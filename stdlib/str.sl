@@ -588,14 +588,15 @@ end
 # ---------------------------------------------------------------------------
 
 #__str_glob_class [*, c, p, pn | i] -> [*, matched | next]
-# Matches the byte c against the class at p[i] ("[abc]", "[a-z]", "[!x]"):
+# Matches the byte c against the class at p[i] ("[abc]", "[a-z]", "[!x]"
+# or "[^x]"):
 # whether it matched, and the index after the class (i itself when the
 # class has no "]").
 word __str_glob_class
     with c p pn i in
         i @ 1 + 0 0
         with j ng m in
-            j @ pn @ < if p @ j @ + c@ '!' == if 1 ng swap ! j @ 1 + j swap ! end end
+            j @ pn @ < if p @ j @ + c@ dup '!' == swap '^' == or if 1 ng swap ! j @ 1 + j swap ! end end
             j @
             with start in
                 begin
@@ -622,8 +623,8 @@ end
 
 #glob_match? [*, addr, len, pattern_addr | pattern_len] -> [* | flag]
 # 1 when the whole string matches the glob pattern: * matches any run of
-# bytes, ? any one byte, [abc] [a-z] a byte of the class, [!abc] a byte
-# not in it; any other byte matches itself.
+# bytes, ? any one byte, [abc] [a-z] a byte of the class, [!abc] (or
+# [^abc]) a byte not in it; any other byte matches itself, as fnmatch's.
 word glob_match?
     with s sn p pn in
         0 0 -1 0

@@ -3663,7 +3663,8 @@ static void ct_with_word(CompileTimeVM *vm, Word *word) {
         int64_t *cells = (int64_t *)xmalloc(n * sizeof(int64_t));
         memset(cells, 0, n * sizeof(int64_t));
         CtValue *values = (CtValue *)xmalloc(n * sizeof(CtValue));
-        memset(values, 0, n * sizeof(CtValue));
+        /* (each slot the integer 0 its cell holds: a stored nil is nil) */
+        for (size_t i = 0; i < n; i++) values[i] = ct_make_int(0);
         vm->with_frames[vm->with_len] = cells;
         vm->with_values[vm->with_len] = values;
         vm->with_sizes[vm->with_len] = n;
@@ -3711,8 +3712,7 @@ static bool ct_with_cell_access(CompileTimeVM *vm, bool store) {
             cells[i] = value.kind == CT_INT ? value.as.i64 : ct_value_to_int(value);
         } else {
             vm->stack.len--;
-            bool same = slot->kind != CT_NIL
-                        && (slot->kind == CT_INT ? slot->as.i64 : ct_value_to_int(*slot)) == cells[i];
+            bool same = (slot->kind == CT_INT ? slot->as.i64 : ct_value_to_int(*slot)) == cells[i];
             ct_stack_push(&vm->stack, same ? *slot : ct_make_int(cells[i]));
         }
         return true;
@@ -61546,12 +61546,13 @@ static char *asm_optimize(const char *text) {
  * text changes, nasm runs only when the .asm is newer than the .o, and the
  * linker only when its inputs changed. */
 
-#define L2C_CACHE_FORMAT "l2c-build-cache 2"
+#define L2C_CACHE_FORMAT "l2c-build-cache 3"
 
 typedef struct {
     char *asm_text;
     char *header;          /* the C ABI header, or NULL */
     bool uses_libc, uses_libm;
+    StrVec pragma;         /* the options the source's flags lines give */
 } CachedBuild;
 
 static void mkdir_parents(const char *path) {
@@ -61606,6 +61607,32 @@ static int cache_file_cmp(const void *a, const void *b) {
 /* L2_CACHE_MAX_MB (default 512; 0: no limit): least recently used first,
  * the cache directory's files are deleted until it holds at most 80% of the
  * limit, once it holds more (as the Python compiler's prune_cache_dir). */
+/* Options a flags pragma gives apply as if they came first on the command
+ * line (explicit options win), as in the Python compiler: the program
+ * starts again with them.  True when it could not; nothing to do, false. */
+static bool pragma_restart(int argc, char **argv, int program_argc, char **program_argv) {
+    if (!g_l2c_program || !g_pragma_args.len || getenv("L2C_PRAGMA_APPLIED")) return false;
+    setenv("L2C_PRAGMA_APPLIED", "1", 1);
+    char count[32];
+    snprintf(count, sizeof count, "%zu", g_pragma_args.len);
+    setenv("L2C_PRAGMA_ARGS", count, 1);
+    char **next = (char **)xmalloc(((size_t)argc + program_argc + g_pragma_args.len + 3) * sizeof(char *));
+    size_t m = 0;
+    next[m++] = argv[0];
+    for (size_t k = 0; k < g_pragma_args.len; k++) next[m++] = g_pragma_args.data[k];
+    for (int k = 1; k < argc; k++) next[m++] = argv[k];
+    if (program_argv) {
+        next[m++] = (char *)"--";
+        for (int k = 0; k < program_argc; k++) next[m++] = program_argv[k];
+    }
+    next[m] = NULL;
+    fflush(NULL);
+    if (g_l2_stderr_real) l2_capture_flush();
+    execv("/proc/self/exe", next);
+    fprintf(stderr, "[error] could not restart to apply the flags pragma: %s\n", strerror(errno));
+    return true;
+}
+
 static void build_cache_prune(const char *cache_dir) {
     const char *env = getenv("L2_CACHE_MAX_MB");
     long long mb = env && *env ? atoll(env) : 512;
@@ -61685,6 +61712,8 @@ static bool build_cache_load(const char *cache_dir, const char *manifest_path, c
             out->uses_libc = rest[0] == '1';
         } else if (strcmp(line, "libm") == 0) {
             out->uses_libm = rest[0] == '1';
+        } else if (strcmp(line, "pragma") == 0) {
+            VEC_PUSH(&out->pragma, str_dup(rest));
         } else if (strcmp(line, "absent") == 0) {
             ok = access(rest, F_OK) != 0;
         } else if (strcmp(line, "file") == 0) {
@@ -61760,6 +61789,14 @@ static void build_cache_save(const char *cache_dir, const char *manifest_path, c
     cbuf_puts(&m, line);
     free(line);
     bool ok = true;
+    /* The options of the source's flags lines (a hit skips the source: its
+     * -l, -L and the like apply again from here). */
+    for (size_t i = 0; i < g_pragma_args.len && ok; i++) {
+        ok = !strchr(g_pragma_args.data[i], '\n');
+        line = str_printf("pragma %s\n", g_pragma_args.data[i]);
+        cbuf_puts(&m, line);
+        free(line);
+    }
     for (size_t i = 0; i < g_dep_files.len && ok; i++) {
         const char *path = g_dep_files.data[i];
         char *identity = file_identity(path);
@@ -64839,6 +64876,9 @@ int l2_cli(int argc, char **argv) {
         c_header = cached.header;
         uses_libc = cached.uses_libc;
         uses_libm = cached.uses_libm;
+        /* (the source's flags lines, as a compile applies them) */
+        for (size_t k = 0; k < cached.pragma.len; k++) VEC_PUSH(&g_pragma_args, cached.pragma.data[k]);
+        if (pragma_restart(argc, argv, program_argc, program_argv)) return 1;
         goto have_asm;
     }
 
@@ -64885,30 +64925,8 @@ int l2_cli(int argc, char **argv) {
         }
         if (!g_flags_changed) break;
     }
-    /* Options a flags pragma gives apply as if they came first on the
-     * command line (explicit options win), as in the Python compiler: the
-     * program starts again with them. */
-    if (g_l2c_program && g_pragma_args.len && !getenv("L2C_PRAGMA_APPLIED")) {
-        setenv("L2C_PRAGMA_APPLIED", "1", 1);
-        char count[32];
-        snprintf(count, sizeof count, "%zu", g_pragma_args.len);
-        setenv("L2C_PRAGMA_ARGS", count, 1);
-        char **next = (char **)xmalloc(((size_t)argc + program_argc + g_pragma_args.len + 3) * sizeof(char *));
-        size_t m = 0;
-        next[m++] = argv[0];
-        for (size_t k = 0; k < g_pragma_args.len; k++) next[m++] = g_pragma_args.data[k];
-        for (int k = 1; k < argc; k++) next[m++] = argv[k];
-        if (program_argv) {
-            next[m++] = (char *)"--";
-            for (int k = 0; k < program_argc; k++) next[m++] = program_argv[k];
-        }
-        next[m] = NULL;
-        fflush(NULL);
-        if (g_l2_stderr_real) l2_capture_flush();
-        execv("/proc/self/exe", next);
-        fprintf(stderr, "[error] could not restart to apply the flags pragma: %s\n", strerror(errno));
-        return 1;
-    }
+    /* (the flags pragmas' options: the program starts again with them) */
+    if (pragma_restart(argc, argv, program_argc, program_argv)) return 1;
     char *combined = str_join_parts(sources.data, sources.len, NULL, NULL);
     char *source_full = realpath(inputs.data[0], NULL);
     if (!source_full) source_full = dep_abs_path(inputs.data[0]);

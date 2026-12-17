@@ -65,7 +65,7 @@ word main
     # glob patterns
     "main.sl" "*.sl" glob_match? p "main.sl" "*.c" glob_match? p
     "abc" "a?c" glob_match? p "ac" "a?c" glob_match? p
-    "b1" "[a-c][0-9]" glob_match? p "d1" "[!a-c]?" glob_match? p
+    "b1" "[a-c][0-9]" glob_match? p "d1" "[!a-c]?" glob_match? p "d1" "[^a-c]?" glob_match? p "b1" "[^a-c]?" glob_match? p
     "" "*" glob_match? p "x" "" glob_match? p "a*b" "a[*]b" glob_match? p cr
 
     # the PATH lookup

@@ -82,6 +82,9 @@ flags "--rstack-size 4194304"
 
 import stdlib.sl
 import hma.sl
+import float.sl
+import str.sl
+import math.sl
 
 # ---- Running machine code ---------------------------------------------------------
 
@@ -229,12 +232,6 @@ inline :asm fault-addr { lea rax, [rel l2s_vars + 0x37f0]
     mov rcx, 0x116000000
     add rcx, rax
     mov [rel l2s_vars + 0x30a0], rcx
-    mov rcx, 0x11a000000
-    add rcx, rax
-    mov [rel l2s_vars + 0x30a8], rcx
-    mov rcx, 0x11e000000
-    add rcx, rax
-    mov [rel l2s_vars + 0x30b0], rcx
     mov rcx, 0x122000000
     add rcx, rax
     mov [rel l2s_vars + 0x30b8], rcx
@@ -544,8 +541,6 @@ word tables-guard
     l2s-base @ 0x111ffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x115ffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x119ffe000 + 4096 0 syscall.mprotect drop
-    l2s-base @ 0x11dffe000 + 4096 0 syscall.mprotect drop
-    l2s-base @ 0x121ffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x131ffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x135ffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x139ffe000 + 4096 0 syscall.mprotect drop
@@ -666,8 +661,6 @@ word guard-table
     dup 0x111ffe000 >= over 0x111fff000 < and if drop "ctl" ret end
     dup 0x115ffe000 >= over 0x115fff000 < and if drop "marks" ret end
     dup 0x119ffe000 >= over 0x119fff000 < and if drop "anames" ret end
-    dup 0x11dffe000 >= over 0x11dfff000 < and if drop "big-m" ret end
-    dup 0x121ffe000 >= over 0x121fff000 < and if drop "big-d" ret end
     dup 0x131ffe000 >= over 0x131fff000 < and if drop "cs-base" ret end
     dup 0x135ffe000 >= over 0x135fff000 < and if drop "co-base" ret end
     dup 0x139ffe000 >= over 0x139fff000 < and if drop "tdefs" ret end
@@ -1964,14 +1957,6 @@ inline :asm cdecls2 { mov rax, [rel l2s_vars + 0x3110]
     sub r12, 8
     mov [r12], rax
 } ;
-inline :asm big-m { mov rax, [rel l2s_vars + 0x30a8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # big integers for float literals: a
-inline :asm big-d { mov rax, [rel l2s_vars + 0x30b0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # count, then 32-bit limbs, low first
 inline :asm bss { mov rax, [rel l2s_vars + 0x3078]
     sub r12, 8
     mov [r12], rax
@@ -2017,21 +2002,13 @@ word put-dec
     10 % '0' + emit
 end
 
-word hex-digit
-    dup 10 < if
-        '0' +
-    else
-        'a' + 10 -
-    end
-end
-
 #put-hex [* | n] -> [*]
 # (all 64 bits, in hex).
 word put-hex
     "0x" type
     with v in
         16 for
-            v @ r@ 1 - 4 * shr 15 band hex-digit emit
+            v @ r@ 1 - 4 * shr 15 band hex_char emit
         end
     end
 end
@@ -2366,7 +2343,7 @@ word explain
                             ca @ cn @ na @ nl @ lim @ osa
                             with d in
                                 d @ bd @ < if 1 else
-                                    d @ bd @ == bn @ 0 > and if na @ nl @ best @ bn @ s< else 0 end
+                                    d @ bd @ == bn @ 0 > and if na @ nl @ best @ bn @ strcmp 0 < else 0 end
                                 end
                                 if best na @ ! bn nl @ ! bd d @ ! end
                             end
@@ -3081,7 +3058,7 @@ word sort-strings
             l @ @ r@ -
             with i in
                 while i @ 0 > if
-                    l @ i @ list-text l @ i @ 1 - list-text s<
+                    l @ i @ list-text l @ i @ 1 - list-text strcmp 0 <
                 else 0 end do
                     l @ 16 + @ i @ 16 * +
                     with b in
@@ -3158,10 +3135,10 @@ word docs-line
         while dup 0 > if over c@ dup 32 == swap 9 == or else 0 end do 1 - swap 1 + swap end
         0 0
         with t tl ka kn in
-            t @ tl @ "inline word " starts-with? if ka t @ 12 + ! kn tl @ 12 - ! else
-            t @ tl @ "word " starts-with? if ka t @ 5 + ! kn tl @ 5 - ! else
-            t @ tl @ ":asm " starts-with? if ka t @ 5 + ! kn tl @ 5 - ! else
-            t @ tl @ "macro " starts-with? if ka t @ 6 + ! kn tl @ 6 - ! end end end end
+            t @ tl @ "inline word " starts_with? if ka t @ 12 + ! kn tl @ 12 - ! else
+            t @ tl @ "word " starts_with? if ka t @ 5 + ! kn tl @ 5 - ! else
+            t @ tl @ ":asm " starts_with? if ka t @ 5 + ! kn tl @ 5 - ! else
+            t @ tl @ "macro " starts_with? if ka t @ 6 + ! kn tl @ 6 - ! end end end end
             ka @ if
                 while kn @ 0 > if ka @ c@ isc-space? else 0 end do ka ka @ 1 + ! kn kn @ 1 - ! end
                 0
@@ -4105,7 +4082,7 @@ word extern-cstr?
                 with a n in
                     n @ 0 == if 0 ret end
                     a @ n @ + 1 - c@ '*' != if
-                        while n @ 0 > if a @ n @ + 1 - c@ dup alnum? swap '_' == or else 0 end do n n @ 1 - ! end
+                        while n @ 0 > if a @ n @ + 1 - c@ dup is_alnum? swap '_' == or else 0 end do n n @ 1 - ! end
                     end
                     ct-tb-n @
                     with s in
@@ -4333,7 +4310,7 @@ word fx-word-at?
         n @ cn @ < if 0 ret end
         a @ cn @ ca @ cn @ s= not if 0 ret end
         n @ cn @ == if 1 ret end
-        a @ cn @ + c@ dup alnum? swap '_' == or not
+        a @ cn @ + c@ dup is_alnum? swap '_' == or not
     end
 end
 
@@ -4393,14 +4370,14 @@ word fx-asm-effect
                     with s sn in
                         s @ 0
                         with m ml in
-                            while ml @ sn @ < if s @ ml @ + c@ alnum? else 0 end do ml ml @ 1 + ! end
+                            while ml @ sn @ < if s @ ml @ + c@ is_alnum? else 0 end do ml ml @ 1 + ! end
                             ml @ sn @ < if s @ ml @ + c@ c-space? else 0 end
                             with ws in
                                 ml @ 4 == if m @ 4 "call" s= ws @ ml @ sn @ == or and else 0 end if 0 0 0 ret end
                                 ml @ 2 >= if m @ c@ 'j' == ws @ and else 0 end if
                                     1
                                     with all in
-                                        ml @ for m @ r@ 1 - + c@ alpha? not if all 0 ! end end
+                                        ml @ for m @ r@ 1 - + c@ is_alpha? not if all 0 ! end end
                                         all @ if jumps 1 ! end
                                     end
                                 end
@@ -4505,8 +4482,8 @@ word fx-asm-reads
                             with r in
                                 while r @ 3 + j @ <= do
                                     a @ r @ + 3 "r12" s= if
-                                        r @ i @ == if 1 else a @ r @ + 1 - c@ dup alnum? swap '_' == or not end
-                                        a @ r @ + 3 + c@ dup alnum? swap '_' == or not and if uses 1 ! end
+                                        r @ i @ == if 1 else a @ r @ + 1 - c@ dup is_alnum? swap '_' == or not end
+                                        a @ r @ + 3 + c@ dup is_alnum? swap '_' == or not and if uses 1 ! end
                                     end
                                     r r @ 1 + !
                                 end
@@ -5064,7 +5041,7 @@ word rs-asm-effect
                             a @ ml @ + an @ ml @ - fx-skip
                             with b bn in
                                 bn @ 3 >= if b @ 3 "r13" s= else 0 end
-                                if bn @ 3 == if 1 else b @ 3 + c@ alnum? not end else 0 end
+                                if bn @ 3 == if 1 else b @ 3 + c@ is_alnum? not end else 0 end
                                 if
                                     b @ 3 + bn @ 3 - fx-skip
                                     with c cl in
@@ -5385,9 +5362,9 @@ word fx-report
                             i @ 128 * dict +
                             with e in
                                 e @ fx-rec off @ + @ if
-                                    last @ if e @ @ e @ 8 + @ last @ @ last @ 8 + @ s< not
+                                    last @ if e @ @ e @ 8 + @ last @ @ last @ 8 + @ strcmp 0 < not
                                         e @ @ e @ 8 + @ last @ @ last @ 8 + @ s= not and else 1 end
-                                    best @ if e @ @ e @ 8 + @ best @ @ best @ 8 + @ s< else 1 end and if
+                                    best @ if e @ @ e @ 8 + @ best @ @ best @ 8 + @ strcmp 0 < else 1 end and if
                                         best e @ !
                                     end
                                 end
@@ -5528,7 +5505,7 @@ word evs-takes?
                 with q qn in
                     while qn @ 0 > if q @ qn @ + 1 - c@ 32 <= else 0 end do qn qn @ 1 - ! end
                     qn @ 0 > if
-                        q @ qn @ ct-str str-text a @ n @ glob? if 1 ret end
+                        q @ qn @ ct-str str-text a @ n @ 2swap glob_match? if 1 ret end
                     end
                 end
                 pn @ 0 > if p p @ 1 + ! pn pn @ 1 - ! end
@@ -7704,14 +7681,6 @@ word adv
     cur cur @ 1 + !
 end
 
-#space? [* | c] -> [* | flag]
-# White space (as C's isspace).
-word space?
-    with c in
-        c @ 32 == c @ 9 >= c @ 13 <= and or
-    end
-end
-
 #single? [* | c] -> [* | flag]
 # A token of its own.
 word single?
@@ -7732,7 +7701,7 @@ word skip
                 adv
             end
         else
-            peek space? not if
+            peek is_space? not if
                 break
             end
             adv
@@ -7745,7 +7714,7 @@ end
 # white space, a comment, a quote, a backtick, \` and the one-character
 # tokens).
 word word-char?
-    peek space? if
+    peek is_space? if
         0 ret
     end
     peek '#' == peek '"' == or peek '\'' == or peek '`' == or if
@@ -8625,308 +8594,50 @@ end
 # ---- Float literals --------------------------------------------------------
 #
 # A float literal is read as l2c reads it (strtod's decimal form, a '_'
-# only between digits) and rounded correctly: its digits make a big integer
-# M and its power of ten a big integer D (or a factor of M), and the
-# quotient of M by D, scaled to 55 bits, is found exactly; what is left
-# rounds it, half to even.
-
-#limb [*, b | i] -> [* | addr]
-# The address of limb i.
-inline word limb 1 + 8 * + end
-
-#big-trim [* | b] -> [*]
-# No leading zero limbs.
-word big-trim
-    with b in
-        while b @ @ 0 > if b @ b @ @ 1 - limb @ 0 == else 0 end do
-            b @ b @ @ 1 - !
-        end
-    end
-end
-
-#big-set [*, b | v] -> [*]
-# b = v (below 2^32).
-word big-set
-    with b v in
-        b @ 1 !
-        b @ 0 limb v @ !
-        b @ big-trim
-    end
-end
-
-#big-mul-add [*, b, m | a] -> [*]
-# b = b * m + a (m and a below 2^31).
-word big-mul-add
-    0
-    with b m carry i in
-        while i @ b @ @ < do
-            b @ i @ limb dup @ m @ * carry @ +
-            dup 32 shr carry swap !
-            0xffffffff band !
-            i i @ 1 + !
-        end
-        carry @ 0 != if
-            b @ b @ @ limb carry @ !
-            b @ b @ @ 1 + !
-        end
-    end
-end
-
-#big-shl [*, b | k] -> [*]
-# b = b * 2^k.
-word big-shl
-    with b k in
-        b @ big-trim
-        b @ @ 0 == if
-            ret
-        end
-        k @ 32 % 0 0
-        with bits carry i in
-            bits @ 0 > if
-                while i @ b @ @ < do
-                    b @ i @ limb dup @ bits @ shl carry @ bor
-                    dup 32 shr carry swap !
-                    0xffffffff band !
-                    i i @ 1 + !
-                end
-                carry @ 0 != if
-                    b @ b @ @ limb carry @ !
-                    b @ b @ @ 1 + !
-                end
-            end
-        end
-        k @ 32 /
-        with w in
-            w @ 0 > if
-                b @ @
-                with i in
-                    while i @ 0 > do
-                        i i @ 1 - !
-                        b @ i @ w @ + limb b @ i @ limb @ !
-                    end
-                end
-                w @ for
-                    b @ r@ 1 - limb 0 !
-                end
-                b @ b @ @ w @ + !
-            end
-        end
-    end
-end
-
-#big-bits [* | b] -> [* | n]
-# The length of b in bits.
-word big-bits
-    dup big-trim
-    with b in
-        b @ @ 0 == if
-            0 ret
-        end
-        b @ @ 1 - 32 *
-        b @ b @ @ 1 - limb @
-        while dup 0 > do
-            1 shr swap 1 + swap
-        end
-        drop
-    end
-end
-
-#big-cmp [*, a | b] -> [* | order]
-# -1, 0 or 1: a compared with b.
-word big-cmp
-    over big-trim dup big-trim
-    with a b in
-        a @ @ b @ @ < if -1 ret end
-        a @ @ b @ @ > if 1 ret end
-        a @ @
-        with i in
-            while i @ 0 > do
-                i i @ 1 - !
-                a @ i @ limb @ b @ i @ limb @
-                with x y in
-                    x @ y @ < if -1 ret end
-                    x @ y @ > if 1 ret end
-                end
-            end
-        end
-        0
-    end
-end
-
-#big-sub [*, a | b] -> [*]
-# a = a - b (b not above a).
-word big-sub
-    0 0
-    with a b borrow i in
-        while i @ a @ @ < do
-            a @ i @ limb @
-            i @ b @ @ < if b @ i @ limb @ else 0 end -
-            borrow @ -
-            dup 0 < if
-                1 32 shl + borrow 1 !
-            else
-                borrow 0 !
-            end
-            a @ i @ limb swap !
-            i i @ 1 + !
-        end
-        a @ big-trim
-    end
-end
-
-#float-bits [*, negative, digits, scale | ev] -> [* | bits]
-# The double nearest to digits (the
-# big integer at big-m) * 10^(scale + ev), with the sign.
-word float-bits
-    with neg nsig scale ev in
-        scale @ ev @ +
-        0x7ff0000000000000
-        with x inf in
-            big-m big-bits 0 == if
-                0
-            else nsig @ x @ + 309 > if
-                inf @
-            else nsig @ x @ + -324 < if
-                0
-            else
-                big-d 1 big-set
-                x @ 0 > if
-                    x @ for big-m 10 0 big-mul-add end
-                end
-                x @ 0 < if
-                    0 x @ - for big-d 10 0 big-mul-add end
-                end
-                54 big-m big-bits big-d big-bits - -
-                0 0
-                with k q sticky in
-                    k @ 0 > if
-                        big-m k @ big-shl
-                    else
-                        big-d 0 k @ - big-shl
-                    end
-                    big-d 54 big-shl
-                    55 for
-                        q q @ 2 * !
-                        big-m big-d big-cmp 0 >= if
-                            big-m big-d big-sub
-                            q q @ 1 + !
-                        end
-                        big-m 1 big-shl
-                    end
-                    sticky big-m big-bits 0 != !
-                    q @ 1 54 shl >= if
-                        sticky sticky @ q @ 1 band or !
-                        q q @ 1 shr !
-                        k k @ 1 - !
-                    end
-                    # (below the normal range: fewer bits)
-                    k @ 1075 - 0 max
-                    with sh in
-                        sh @ 60 > if
-                            sticky sticky @ q @ 0 != or !
-                            q 0 !
-                        else
-                            sh @ for
-                                sticky sticky @ q @ 1 band or !
-                                q q @ 1 shr !
-                            end
-                        end
-                        k k @ sh @ - !
-                    end
-                    q @ 1 shr 1076 k @ -
-                    with m be in
-                        q @ 1 band sticky @ m @ 1 band or and if
-                            m m @ 1 + !
-                        end
-                        be @ 2047 >= if
-                            inf @
-                        else
-                            be @ 1 - 52 shl m @ + inf @ min
-                        end
-                    end
-                end
-            end
-            end
-            end
-        end
-        neg @ if
-            1 63 shl bor
-        end
-    end
-end
-
-#digit? [* | c] -> [* | flag]
-inline word digit? dup '0' >= swap '9' <= and end
+# only between digits) and rounded correctly, by float.sl's str>float.
 
 #parse-float [*] -> [*, bits | ok]
 # bits 1, or 0 0 when the token is not a float literal.
 word parse-float
-    tok @ tok-len @ 0 0
-    with p n i neg in
+    tok @ tok-len @ 0
+    with p n i in
         n @ 0 == if
             0 0 ret
         end
-        p @ c@ dup digit? over '-' == or over '+' == or swap '.' == or not if
+        p @ c@ dup is_digit? over '-' == or over '+' == or swap '.' == or not if
             0 0 ret
         end
-        big-m 0 !
         p @ c@ '-' == p @ c@ '+' == or if
-            neg p @ c@ '-' == !
             i 1 !
         end
-        0 0 0 0 0 0 0 0 0
-        with point inexp eneg ev edig ndig nsig scale trunc in
+        0 0 0 0 0
+        with point inexp edig ndig under in
             while i @ n @ < do
                 p @ i @ + c@
                 with c in
-                    c @ digit? if
-                        c @ '0' -
-                        with d in
-                            inexp @ if
-                                ev @ 100000 < if
-                                    ev ev @ 10 * d @ + !
-                                end
-                                edig edig @ 1 + !
-                            else
-                                ndig ndig @ 1 + !
-                                nsig @ 800 < if
-                                    nsig @ 0 > d @ 0 != or if
-                                        nsig nsig @ 1 + !
-                                    end
-                                    big-m 10 d @ big-mul-add
-                                    point @ if
-                                        scale scale @ 1 - !
-                                    end
-                                else
-                                    point @ not if
-                                        scale scale @ 1 + !
-                                    end
-                                    d @ 0 != if
-                                        trunc 1 !
-                                    end
-                                end
-                            end
+                    c @ is_digit? if
+                        inexp @ if
+                            edig edig @ 1 + !
+                        else
+                            ndig ndig @ 1 + !
                         end
                     else c @ '_' == if
                         i @ 0 > i @ 1 + n @ < and if
-                            p @ i @ + 1 - c@ digit? p @ i @ + 1 + c@ digit? and
+                            p @ i @ + 1 - c@ is_digit? p @ i @ + 1 + c@ is_digit? and
                         else
                             0
                         end
                         not if
                             0 0 ret
                         end
+                        under 1 !
                     else c @ '.' == point @ not and inexp @ not and if
                         point 1 !
                     else c @ 'e' == c @ 'E' == or inexp @ not and ndig @ 0 > and if
                         inexp 1 !
                         i @ 1 + n @ < if
-                            p @ i @ + 1 + c@
-                            with sg in
-                                sg @ '-' == sg @ '+' == or if
-                                    eneg sg @ '-' == !
-                                    i i @ 1 + !
-                                end
+                            p @ i @ + 1 + c@ dup '-' == swap '+' == or if
+                                i i @ 1 + !
                             end
                         end
                     else
@@ -8941,13 +8652,24 @@ word parse-float
             ndig @ 0 == point @ inexp @ or not or inexp @ edig @ 0 == and or if
                 0 0 ret
             end
-            trunc @ if
-                big-m 10 1 big-mul-add
-                scale scale @ 1 - !
-                nsig nsig @ 1 + !
+            under @ if
+                # (the digits without their '_'s)
+                n @ halloc 0
+                with b k in
+                    n @ for
+                        p @ n @ + r@ - c@ dup '_' == if
+                            drop
+                        else
+                            b @ k @ + swap c! k k @ 1 + !
+                        end
+                    end
+                    b @ k @ str>float
+                    b @ hfree
+                end
+            else
+                p @ n @ str>float
             end
-            neg @ nsig @ scale @ eneg @ if 0 ev @ - else ev @ end float-bits
-            1
+            dup not if nip 0 swap end
         end
     end
 end
@@ -9352,7 +9074,7 @@ word did-you-mean
                                 with d in
                                     d @ bd @ < if 1 else
                                         d @ bd @ == bn @ 0 > and if
-                                            e @ @ e @ 8 + @ best @ bn @ s<
+                                            e @ @ e @ 8 + @ best @ bn @ strcmp 0 <
                                         else 0 end
                                     end
                                     if
@@ -9372,23 +9094,6 @@ word did-you-mean
                     end
                 end
             end
-        end
-    end
-end
-
-#s< [*, a, n, b | m] -> [* | flag]
-# The first before the second in byte order.
-word s<
-    with a n b m in
-        0
-        with i in
-            while i @ n @ < i @ m @ < and do
-                a @ i @ + c@ b @ i @ + c@ != if
-                    a @ i @ + c@ b @ i @ + c@ < ret
-                end
-                i i @ 1 + !
-            end
-            n @ m @ <
         end
     end
 end
@@ -11109,28 +10814,19 @@ word branch
     "    jz " type put-label nl
 end
 
-#alnum? [* | c] -> [* | flag]
-word alnum?
-    with c in
-        c @ '0' >= c @ '9' <= and
-        c @ 'a' >= c @ 'z' <= and or
-        c @ 'A' >= c @ 'Z' <= and or
-    end
-end
-
 #name? [* | extra] -> [* | flag]
 # The token can name a local or a const: a letter or _, then
 # letters, digits, _ and the extra byte (any byte of a UTF-8 sequence
 # counting as a letter).
 word name?
-    tok @ c@ dup alnum? swap '_' == or tok @ c@ 0x7f > or
+    tok @ c@ dup is_alnum? swap '_' == or tok @ c@ 0x7f > or
     tok @ c@ digit-value 10 < not and
     swap
     with extra in
         tok-len @ for
             tok @ tok-len @ + r@ - c@
             with c in
-                c @ alnum? c @ '_' == or c @ 0x7f > or c @ extra @ == or and
+                c @ is_alnum? c @ '_' == or c @ 0x7f > or c @ extra @ == or and
             end
         end
     end
@@ -11156,10 +10852,10 @@ word put-mangled
         n @ for
             a @ n @ + r@ - c@
             with c in
-                c @ alnum? c @ '_' == or if
+                c @ is_alnum? c @ '_' == or if
                     c @ emit
                 else
-                    '_' emit c @ 4 shr hex-digit emit c @ 15 band hex-digit emit
+                    '_' emit c @ 4 shr hex_char emit c @ 15 band hex_char emit
                 end
             end
         end
@@ -11198,24 +10894,64 @@ end
 # them, are written once; with --no-string-dedup each literal has its own).
 word string-index
     with a n in
-        opt-nodedup @ if 0 else nstrings @ end
-        with k in
+        opt-nodedup @ if a @ n @ string-add ret end
+        sl-used @ 2 * sl-cap @ >= if sl-grow end
+        a @ n @ sl-find
+        with i in
+            sl-tab @ i @ 8 * + @ dup if 1 - ret end drop
+            sl-tab @ i @ 8 * + nstrings @ 1 + !
+            sl-used sl-used @ 1 + !
+            a @ n @ string-add
+        end
+    end
+end
+
+#string-add [*, addr | n] -> [* | k]
+# A new literal's number.
+word string-add
+    nstrings @ strings entry
+    with a n e in
+        e @ a @ ! e @ 8 + n @ !
+    end
+    nstrings @ nstrings nstrings @ 1 + !
+end
+
+#sl-find [*, addr | n] -> [* | slot]
+# The slot of the literal with these bytes, or the empty one where it
+# goes (a slot of a number past the literals there are passed over).
+word sl-find
+    with a n in
+        0xcbf29ce484222325 a @ n @ fnv-bytes sl-cap @ 1 - band
+        with i in
             begin
-                k k @ 1 - !
-                k @ 0 < if
-                    break
+                sl-tab @ i @ 8 * + @
+                dup 0 == if drop i @ ret end
+                1 -
+                dup nstrings @ < if
+                    strings entry dup @ swap 8 + @ a @ n @ s= if i @ ret end
+                else
+                    drop
                 end
-                k @ strings entry dup @ swap 8 + @ a @ n @ s= if
-                    break
-                end
+                i i @ 1 + sl-cap @ 1 - band !
             again
-            k @ 0 < if
-                nstrings @ strings entry
-                dup a @ ! 8 + n @ !
-                k nstrings @ !
-                nstrings nstrings @ 1 + !
-            end
-            k @
+        end
+    end
+end
+
+#sl-grow [*] -> [*]
+# The hash of the literals twice as large (4096 slots at first), the
+# literals there are placed in it again.
+word sl-grow
+    sl-tab @ if sl-tab @ hfree end
+    sl-cap @ 2 * 4096 max
+    dup sl-cap swap !
+    8 * dup halloc dup rot 0 fill-bytes sl-tab swap !
+    sl-used nstrings @ !
+    nstrings @ for
+        nstrings @ r@ -
+        with k in
+            k @ strings entry dup @ swap 8 + @ sl-find
+            8 * sl-tab @ + k @ 1 + !
         end
     end
 end
@@ -13797,7 +13533,7 @@ word macro-param-check
     with e params count s in
         tok @ c@
         with c in
-            c @ alpha? c @ '_' == or c @ 128 >= or not
+            c @ is_alpha? c @ '_' == or c @ 128 >= or not
         end
         tok @ tok-len @ "(){};,[]\"'`$" any-of? or if
             "[macro-signature-invalid] invalid macro parameter name '" tb-append tok @ tok-len @ tb-append
@@ -14086,7 +13822,7 @@ end
 # A byte of a parameter's name.
 word name-byte?
     with c in
-        c @ alnum? c @ '_' == or c @ 0x7f > or
+        c @ is_alnum? c @ '_' == or c @ 0x7f > or
     end
 end
 
@@ -14822,10 +14558,6 @@ word tb-fixed
     end
 end
 
-#div-round [*, n | q] -> [* | r]
-# round(n / q).
-word div-round with n q in n @ q @ 2 / + q @ / end end
-
 
 #xm-note [*, src | n] -> [*]
 # The next n bytes the pool takes are copied from src.
@@ -14926,7 +14658,7 @@ word xm-tokens
             # (an :asm body: a ; comment one token to the line's end, as
             # l2c's tokenizer reads a quotation's)
             qa @ if
-                while more if peek space? else 0 end do adv end
+                while more if peek is_space? else 0 end do adv end
                 more if peek ';' == else 0 end if
                     tok-len @ 0 > if
                         ltok tok @ ! ltok-len tok-len @ ! ltok-line tok-line @ ! ltok-file file @ !
@@ -15341,7 +15073,7 @@ word mprof-report
                             b @ 16 + @ a @ 16 + @ >
                             b @ 16 + @ a @ 16 + @ == b @ 32 + @ a @ 32 + @ > and or
                             b @ 16 + @ a @ 16 + @ == b @ 32 + @ a @ 32 + @ == and
-                            b @ @ b @ 8 + @ a @ @ a @ 8 + @ s< and or
+                            b @ @ b @ 8 + @ a @ @ a @ 8 + @ strcmp 0 < and or
                             if
                                 6 for
                                     a @ r@ 1 - 8 * + @ b @ r@ 1 - 8 * + @
@@ -15365,9 +15097,9 @@ word mprof-report
                 with r in
                     "\n[macro-profile] " tb-append r @ @ r @ 8 + @ tb-append ' ' tb-byte
                     r @ 16 + @ tb-dec ' ' tb-byte r @ 24 + @ tb-dec ' ' tb-byte
-                    r @ 32 + @ 1000 div-round 3 tb-fixed ' ' tb-byte
-                    r @ 32 + @ r @ 16 + @ 10 * div-round 2 tb-fixed ' ' tb-byte
-                    r @ 40 + @ 10 div-round 2 tb-fixed
+                    r @ 32 + @ 1000 div_round 3 tb-fixed ' ' tb-byte
+                    r @ 32 + @ r @ 16 + @ 10 * div_round 2 tb-fixed ' ' tb-byte
+                    r @ 40 + @ 10 div_round 2 tb-fixed
                 end
             end
         end
@@ -15396,7 +15128,7 @@ word ev-wanted?
         nsubs @ for
             subs nsubs @ r@ - 32 * +
             with sb in
-                sb @ 24 + @ 1 != if sb @ 8 + @ str-text a @ n @ glob? if 1 ret end end
+                sb @ 24 + @ 1 != if sb @ 8 + @ str-text a @ n @ 2swap glob_match? if 1 ret end end
             end
         end
         0
@@ -15532,7 +15264,7 @@ word prefix-token?
                 a @ n @ + r@ - c@
                 with c in
                     c @ '*' != if
-                        c @ alnum? c @ '_' == or if
+                        c @ is_alnum? c @ '_' == or if
                             ident @ not c @ digit-value 10 < and if
                                 0 ret
                             end
@@ -17002,7 +16734,7 @@ word alias-names
                                 with s3 t3 nm3 in
                                     s3 @ e @ >= if break end
                                     s3 @ t @ > if
-                                        t @ s3 @ over - 10 memchr? if break end
+                                        t @ s3 @ over - 10 index_of_byte 0 >= if break end
                                     end
                                     s3 @ t3 @ over - "(" s= if
                                         prev @ if
@@ -17030,17 +16762,6 @@ word alias-names
                 end
             end
         again
-    end
-end
-
-#memchr? [*, addr, n | byte] -> [* | flag]
-# The byte is in the bytes.
-word memchr?
-    with a n b in
-        0
-        n @ for
-            a @ n @ + r@ - c@ b @ == or
-        end
     end
 end
 
@@ -17184,13 +16905,13 @@ end
 #c-word? [* | c] -> [* | flag]
 # A letter, digit or _ (ASCII).
 word c-word?
-    dup alnum? swap '_' == or
+    dup is_alnum? swap '_' == or
 end
 
 #c-alpha? [* | c] -> [* | flag]
 # A letter or _.
 word c-alpha?
-    dup alnum? over digit? not and swap '_' == or
+    dup is_alnum? over is_digit? not and swap '_' == or
 end
 
 #byte-at [*, addr, n | i] -> [* | byte]
@@ -17205,13 +16926,8 @@ end
 # The first c at i or after (-1: none).
 word find-byte
     with a n i c in
-        while i @ n @ < do
-            a @ i @ + c@ c @ == if
-                i @ ret
-            end
-            i i @ 1 + !
-        end
-        -1
+        a @ i @ + n @ i @ - c @ index_of_byte
+        dup 0 >= if i @ + end
     end
 end
 
@@ -17219,13 +16935,7 @@ end
 # The first pa at i or after (-1: none).
 word find-str
     with a n i pa pn in
-        while i @ pn @ + n @ <= do
-            a @ i @ + pn @ pa @ pn @ s= if
-                i @ ret
-            end
-            i i @ 1 + !
-        end
-        -1
+        a @ n @ pa @ pn @ i @ index_of_from
     end
 end
 
@@ -17634,7 +17344,7 @@ word c-api-macro?
         n @ 1 - for
             a @ n @ + r@ - c@
             with c in
-                c @ 'A' >= c @ 'Z' <= and c @ digit? or c @ '_' == or not if 0 ret end
+                c @ 'A' >= c @ 'Z' <= and c @ is_digit? or c @ '_' == or not if 0 ret end
             end
         end
         a @ n @ "FILE" s= a @ n @ "DIR" s= or a @ n @ "EOF" s= or a @ n @ "NULL" s= or
@@ -17989,7 +17699,7 @@ word c-tokens
                 ch @ c-space? ch @ 0 != and if
                     i i @ 1 + ! continue
                 end
-                ch @ digit? if
+                ch @ is_digit? if
                     i @
                     while dup len @ < if x @ over + c@ c-word? else 0 end do 1 + end
                     with j in
@@ -18697,7 +18407,7 @@ word c-field-decl
                     0
                     wn @ for
                         wa @ wn @ + r@ - c@
-                        dup digit? not if
+                        dup is_digit? not if
                             drop drop cunit-size 0 ! ret
                         end
                         '0' - swap 10 * +
@@ -19972,6 +19682,54 @@ inline :asm ao-n { lea rax, [rel l2s_vars + 0xeb8]
     sub r12, 8
     mov [r12], rax
 } ;
+inline :asm ao-lo { lea rax, [rel l2s_vars + 0x3928]
+    sub r12, 8
+    mov [r12], rax
+} ;        # the addresses the records of the text read
+inline :asm ao-hi { lea rax, [rel l2s_vars + 0x3930]
+    sub r12, 8
+    mov [r12], rax
+} ;        # cover, from the lowest to past the highest
+inline :asm lh-seen { lea rax, [rel l2s_vars + 0x3938]
+    sub r12, 8
+    mov [r12], rax
+} ;      # sc-heads-begin's labels seen: each label's
+inline :asm lh-cap { lea rax, [rel l2s_vars + 0x3940]
+    sub r12, 8
+    mov [r12], rax
+} ;       # number of the scan that saw it last (cells,
+inline :asm lh-gen { lea rax, [rel l2s_vars + 0x3948]
+    sub r12, 8
+    mov [r12], rax
+} ;       # how many), the scan's number
+inline :asm sl-tab { lea rax, [rel l2s_vars + 0x3950]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the string literals by their bytes' hash: each
+inline :asm sl-cap { lea rax, [rel l2s_vars + 0x3958]
+    sub r12, 8
+    mov [r12], rax
+} ;       # slot a literal's number plus 1 (0: empty); the
+inline :asm sl-used { lea rax, [rel l2s_vars + 0x3960]
+    sub r12, 8
+    mov [r12], rax
+} ;      # slots, how many are taken
+inline :asm wp-tab { lea rax, [rel l2s_vars + 0x3968]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the entries compile-time code's &name pushed
+inline :asm wp-n { lea rax, [rel l2s_vars + 0x3970]
+    sub r12, 8
+    mov [r12], rax
+} ;         # (call, jmp and exec_word_ptr run them), how
+inline :asm wp-cap { lea rax, [rel l2s_vars + 0x3978]
+    sub r12, 8
+    mov [r12], rax
+} ;       # many, the room
+inline :asm ct-tail { lea rax, [rel l2s_vars + 0x3980]
+    sub r12, 8
+    mov [r12], rax
+} ;      # a jmp ran its word: the word that jumped ends
 inline :asm ro-on { lea rax, [rel l2s_vars + 0xec0]
     sub r12, 8
     mov [r12], rax
@@ -20121,7 +19879,7 @@ word eo-read
                             a @ t @ q @ @ s @ - + ! a @ 8 + q @ 8 + @ !
                             a @ 16 + q @ 16 + @ ! a @ 24 + q @ 24 + @ !
                         end
-                        ao-n ao-n @ 1 + !
+                        ao-add
                     end
                 end
                 i i @ 1 + !
@@ -20134,12 +19892,27 @@ word eo-read
     end
 end
 
+#ao-add [*] -> [*]
+# The record at ao-n counted, the addresses the records cover widened
+# to its.
+word ao-add
+    ao-n @ 32 * ao-tab @ +
+    dup @ swap 24 + @ 1 max over +
+    with s e in
+        ao-lo @ 0 == s @ ao-lo @ < or if ao-lo s @ ! end
+        e @ ao-hi @ > if ao-hi e @ ! end
+    end
+    ao-n ao-n @ 1 + !
+end
+
 #ao-find [* | addr] -> [* | record]
 # record, or 0: the record of the text compile-time code emitted that
 # the parser reads at that address (a token's at its start, a source's
 # text's in it).
 word ao-find
     ao-tab @ 0 == if drop 0 ret end
+    # (an address no record covers: none, without a look at each)
+    dup ao-lo @ < over ao-hi @ >= or if drop 0 ret end
     ao-n @
     with a i in
         while i @ 0 > do
@@ -20305,19 +20078,30 @@ end
 word tok-column tok @ col-of end
 
 #col-of [* | addr] -> [* | column]
-# Of the byte at addr on its line (from 1, in code points).
-word col-of
-    0
-    with p c in
-        while c @ 4096 < if p @ 1 - c@ dup '\n' != swap 0 != and else 0 end do
-            p p @ 1 - !
-            p @ c@ 0xc0 band 0x80 != if
-                c c @ 1 + !
-            end
-        end
-        c @ 1 +
-    end
-end
+# Of the byte at addr on its line (from 1, in code points; 4097 at
+# most): the bytes back to the line's start that do not continue a UTF-8
+# character, counted.
+:asm col-of {
+    mov rsi, [r12]
+    xor ecx, ecx
+.back:
+    cmp rcx, 4096
+    jae .done
+    movzx eax, byte [rsi - 1]
+    test al, al
+    jz .done
+    cmp al, 10
+    je .done
+    dec rsi
+    and al, 0xc0
+    cmp al, 0x80
+    je .back
+    inc rcx
+    jmp .back
+.done:
+    inc rcx
+    mov [r12], rcx
+} ;
 
 #bt-value [*] -> [* | payload]
 # A backtick token, where the parser's token is.
@@ -21182,6 +20966,10 @@ end
 #ct-late [* | name] -> [*]
 # A word compile-time code names, found as it runs.
 word ct-late
+    dup str-text dup 1 > if over c@ '&' == else 0 end if
+        rot drop swap 1 + swap 1 - ct-word-ptr ret
+    end
+    drop drop
     dup str-text find-name
     with nm e in
         nm @ str-text ct-builtin-id
@@ -21213,6 +21001,72 @@ word ct-late
             end
         end
         nm @ ct-unknown
+    end
+end
+
+#ct-word-ptr [*, addr | n] -> [*]
+# &name in compile-time code: the word's entry, an integer that call,
+# jmp and exec_word_ptr run the word of (as l2c's VM).
+word ct-word-ptr
+    2dup find-name
+    with a n e in
+        e @ 0 == if
+            ct-tb-n @
+            with s in
+                "[ct-word-unavailable] unknown word '" tb-append a @ n @ tb-append
+                "' referenced by pointer during compile-time execution" tb-append
+                s @ tb-take str-text fail
+            end
+        end
+        e @ wp-entry? not if
+            wp-n @ wp-cap @ >= if
+                wp-cap @ 2 * 16 max
+                with cap in
+                    cap @ 8 * halloc
+                    wp-tab @ if
+                        wp-tab @ over wp-n @ 8 * copy-bytes
+                        wp-tab @ hfree
+                    end
+                    wp-tab swap ! wp-cap cap @ !
+                end
+            end
+            wp-tab @ wp-n @ 8 * + e @ !
+            wp-n wp-n @ 1 + !
+        end
+        e @ cpush-int
+    end
+end
+
+#wp-entry? [* | value] -> [* | flag]
+# An entry compile-time code's &name pushed.
+word wp-entry?
+    0 0
+    with v i hit in
+        while i @ wp-n @ < hit @ 0 == and do
+            wp-tab @ i @ 8 * + @ v @ == if hit 1 ! end
+            i i @ 1 + !
+        end
+        hit @
+    end
+end
+
+#ct-wp-call? [* | entry] -> [* | flag]
+# call, jmp or exec_word_ptr given an entry &name pushed: the word run
+# (after jmp's, the word that jumped ends).
+word ct-wp-call?
+    with e in
+        wp-n @ 0 == if 0 ret end
+        e @ @ e @ 8 + @
+        with a n in
+            a @ n @ "call" s= a @ n @ "jmp" s= or a @ n @ "exec_word_ptr" s= or not if 0 ret end
+        end
+        ct-sp @ 16 - dup ct-floor @ < if drop 0 ret end
+        dup @ 0 != if drop 0 ret end
+        8 + @ dup wp-entry? not if drop 0 ret end
+        cpop drop drop
+        ct-call
+        e @ @ e @ 8 + @ "jmp" s= if ct-tail 1 ! end
+        1
     end
 end
 
@@ -21435,7 +21289,7 @@ end
 #quote-sep? [* | c] -> [* | flag]
 # A byte that ends a token in a quotation.
 word quote-sep?
-    dup space? over single? or swap '`' == or
+    dup is_space? over single? or swap '`' == or
 end
 
 #starts-token? [*, p | q0] -> [* | flag]
@@ -22427,7 +22281,7 @@ word ident-text?
         n @ for
             a @ n @ + r@ - c@
             with c in
-                c @ alnum? c @ '_' == or c @ 0x80 >= or not if
+                c @ is_alnum? c @ '_' == or c @ 0x80 >= or not if
                     0 ret
                 end
             end
@@ -24664,7 +24518,7 @@ word b-op-emit
     end
 end
 
-inline :asm bo-names { lea rax, [rel l2s_vars + 0x4240]
+inline :asm bo-names { lea rax, [rel l2s_vars + 0x3918]
     sub r12, 8
     mov [r12], rax
 } ;      # the words ct-parser-register-block-opener named: a block (0: none
@@ -24686,7 +24540,7 @@ word bo-find
     end
 end
 
-inline :asm bo-seen { lea rax, [rel l2s_vars + 0x4248]
+inline :asm bo-seen { lea rax, [rel l2s_vars + 0x3920]
     sub r12, 8
     mov [r12], rax
 } ;       # a scan read a word of bo-names (find-regular's question)
@@ -25760,7 +25614,7 @@ word rw-commit
                             t @ 32 + a @ ! t @ 40 + n @ ! t @ 48 + v @ !
                             ao-n @ 32 * ao-tab @ +
                             with q in q @ a @ ! q @ 8 + 0 ! q @ 16 + t @ ! q @ 24 + n @ ! end
-                            ao-n ao-n @ 1 + !
+                            ao-add
                         end
                     end
                 end
@@ -26485,7 +26339,7 @@ word cpop-stage
         with s in
             ct-tb-n @ tb-top-frame
             with f in
-                f @ ct-tb + ct-tb-n @ f @ - 2dup "ct-rewrite-rule-get-" starts-with? if
+                f @ ct-tb + ct-tb-n @ f @ - 2dup "ct-rewrite-rule-get-" starts_with? if
                     2drop "[rewrite-query-invalid] "
                 else
                     2dup "ct-rewrite-run-on-list" s= >r "ct-rewrite-dry-run" s= r> or if
@@ -28189,6 +28043,7 @@ word ct-run
                             arg @ 0xffffffff band dict + ct-resolve ct-call
                             ct-op-loc ol @ !
                         end
+                        ct-tail @ if ct-tail 0 ! ret end
                     [4] => arg @ 0xffff band arg @ 16 shr builtin-at
                     [5] => ip arg @ !
                     [6] => cpop-flag not if ip arg @ ! end
@@ -28211,8 +28066,8 @@ word ct-run
                     [22] => ct-op-loc arg @ ! m-fail
                     [23] => m-default
                     [24] => arg @ bind-value cpush
-                    [25] => arg @ ct-call-or-builtin
-                    [26] => arg @ ct-late
+                    [25] => arg @ ct-call-or-builtin ct-tail @ if ct-tail 0 ! ret end
+                    [26] => arg @ ct-late ct-tail @ if ct-tail 0 ! ret end
                     [27] => ct-exec-wanted? if "__with_leave" ct-exec-begin ct-exec-end end
                     [28] =>
                         ct-exec-wanted? if "CT" ct-exec-begin 1 cpush-int ct-exec-end else 1 cpush-int end
@@ -29292,7 +29147,7 @@ word own-check
                     scr @ hfree
                 end
                 0 == oa-why @ 0 != and if
-                    oa-why @ dup strlen "unknown label " starts-with? oa-why @ dup strlen "extern functions" s= or not
+                    oa-why @ dup strlen "unknown label " starts_with? oa-why @ dup strlen "extern functions" s= or not
                 else 0 end
                 oa-why @ oa-free
                 with bad why in
@@ -29473,10 +29328,6 @@ end
 
 # ---- The cells an :asm body certainly reads (as l2c's) ----
 
-#lc@ [* | addr] -> [* | c]
-# The byte, lowercased.
-word lc@ c@ dup 'A' >= over 'Z' <= and if 32 + end end
-
 #ws? [* | c] -> [* | flag]
 word ws? dup 32 == swap 9 == or end
 
@@ -29490,7 +29341,7 @@ word idb?
 end
 
 #r12-at? [* | addr] -> [* | flag]
-word r12-at? dup lc@ 'r' == over 1 + c@ '1' == and swap 2 + c@ '2' == and end
+word r12-at? dup c@ char_lower 'r' == over 1 + c@ '1' == and swap 2 + c@ '2' == and end
 
 #skip-ws [*, addr | end] -> [* | addr']
 word skip-ws
@@ -29508,7 +29359,7 @@ word lc-is?
         0
         with i in
             while i @ n @ < do
-                a @ i @ + lc@ sa @ i @ + c@ != if 0 ret end
+                a @ i @ + c@ char_lower sa @ i @ + c@ != if 0 ret end
                 i i @ 1 + !
             end
         end
@@ -29526,7 +29377,7 @@ word asm-num
         end
         10
         with base in
-            p @ 1 + e @ < if p @ c@ '0' == p @ 1 + lc@ 'x' == and else 0 end if
+            p @ 1 + e @ < if p @ c@ '0' == p @ 1 + c@ char_lower 'x' == and else 0 end if
                 base 16 ! p p @ 2 + !
             else
                 p @ e @ < if p @ c@ '0' == else 0 end if base 8 ! end
@@ -29567,7 +29418,7 @@ word asm-line
         a @
         with m in
             while m @ e @ < if m @ c@ ws? not else 0 end do m m @ 1 + ! end
-            e @ 1 - c@ ':' == m @ 1 - c@ ':' == or a @ lc@ 'j' == or
+            e @ 1 - c@ ':' == m @ 1 - c@ ':' == or a @ c@ char_lower 'j' == or
             a @ m @ a @ - asm-stop? or if moved @ depth @ 1 ret end
             0 0 a @
             with plain indexed b in
@@ -29633,7 +29484,7 @@ word asm-line
                             t @ e @ asm-num
                             with amount nx in
                                 nx @ t @ != nx @ e @ == and if
-                                    a @ lc@ 'a' == if amount @ else 0 amount @ - end
+                                    a @ c@ char_lower 'a' == if amount @ else 0 amount @ - end
                                     moved @ + depth @ 0 ret
                                 end
                             end
@@ -29649,7 +29500,7 @@ word asm-line
                     while oe @ ops @ > if oe @ 1 - c@ ws? else 0 end do oe oe @ 1 - ! end
                     oe @ ops @ -
                     with ol in
-                        ol @ 3 == ol @ 4 == if ops @ 3 + lc@ dup 'd' == over 'w' == or swap 'b' == or else 0 end or
+                        ol @ 3 == ol @ 4 == if ops @ 3 + c@ char_lower dup 'd' == over 'w' == or swap 'b' == or else 0 end or
                         if ops @ r12-at? else 0 end
                     end
                 end
@@ -30849,20 +30700,7 @@ end
 #env-value [*, a | n] -> [* | addr]
 # The value of the environment variable named a n (a C
 # string), 0 when it is not set.
-word env-value
-    envp
-    with a n e in
-        0
-        begin
-            e @ @ dup 0 == if drop break end
-            dup a @ n @ memeq over n @ + c@ '=' == and if
-                n @ + 1 + nip break
-            end
-            drop
-            e e @ 8 + !
-        again
-    end
-end
+word env-value getenv if drop else 2drop 0 end end
 
 #fnv-bytes [*, h, a | n] -> [* | h']
 # FNV-1a over the bytes.
@@ -36498,7 +36336,7 @@ word put-source-embed
                         k @ i @ > if ", " type end
                         "0x" type
                         k @ n @ < if a @ k @ + c@ else 0 end
-                        dup 4 shr hex-digit emit 15 band hex-digit emit
+                        dup 4 shr hex_char emit 15 band hex_char emit
                         k k @ 1 + !
                     end
                 end
@@ -36658,7 +36496,7 @@ word put-hex-bytes
     with a n in
         n @ for
             a @ n @ + r@ - c@
-            dup 4 shr hex-digit emit 15 band hex-digit emit
+            dup 4 shr hex_char emit 15 band hex_char emit
         end
     end
 end
@@ -36707,7 +36545,7 @@ word put-sysv-wrappers
                                 with wa wn in
                                     wn @ for
                                         wa @ wn @ + r@ - c@
-                                        dup 4 shr hex-digit pool-byte 15 band hex-digit pool-byte
+                                        dup 4 shr hex_char pool-byte 15 band hex_char pool-byte
                                     end
                                 end
                                 pool-free @ over -
@@ -36943,7 +36781,7 @@ word tb-ct-argv
                 a @ n @ "--ct-argv" s= i @ 1 + argc < and if
                     i i @ 1 + !
                     argv i @ 8 * + @ dup strlen tb-quoted
-                else a @ n @ "--ct-argv=" starts-with? if
+                else a @ n @ "--ct-argv=" starts_with? if
                     a @ 10 + n @ 10 - tb-quoted
                 end end
             end
@@ -36984,7 +36822,7 @@ word run-argv0
                     a @
                 end
             end
-        else a @ n @ "../" starts-with? a @ n @ "./" starts-with? or if
+        else a @ n @ "../" starts_with? a @ n @ "./" starts_with? or if
             a @
         else
             "./" pool-str a @ n @ pool-append 0 pool-byte
@@ -37006,7 +36844,7 @@ word ct-argv-list
                     i i @ 1 + !
                     dst @ k @ 8 * + argv i @ 8 * + @ !
                     k k @ 1 + !
-                else a @ n @ "--ct-argv=" starts-with? if
+                else a @ n @ "--ct-argv=" starts_with? if
                     dst @ k @ 8 * + a @ 10 + !
                     k k @ 1 + !
                 end end
@@ -37096,7 +36934,7 @@ word tb-hex
     dup 15 > if
         dup 4 shr tb-hex
     end
-    15 band hex-digit tb-byte
+    15 band hex_char tb-byte
 end
 
 #lk-own? [* | addr] -> [* | flag]
@@ -37586,7 +37424,7 @@ end
 word lk-demangle
     with a n in
         n @ 2 > if a @ 2 "w_" s= else 0 end
-        n @ 2 > if a @ c@ '?' == a @ 1 + c@ alpha? and else 0 end or
+        n @ 2 > if a @ c@ '?' == a @ 1 + c@ is_alpha? and else 0 end or
         not if
             a @ n @ ret
         end
@@ -37602,8 +37440,8 @@ word lk-demangle
                     0
                 end
                 if
-                    a @ i @ 1 + + c@ hex-value 4 shl a @ i @ 2 + + c@ hex-value bor
-                    dup alnum? over '_' == or if
+                    a @ i @ 1 + + c@ hex_digit_value 4 shl a @ i @ 2 + + c@ hex_digit_value bor
+                    dup is_alnum? over '_' == or if
                         drop a @ i @ + c@ pool-byte i i @ 1 + !
                     else
                         pool-byte i i @ 3 + !
@@ -37635,23 +37473,6 @@ end
 # 0-9 or a-f.
 word lower-hex?
     dup '0' >= over '9' <= and swap dup 'a' >= swap 'f' <= and or
-end
-
-#alpha? [* | c] -> [* | flag]
-word alpha?
-    dup 'a' >= over 'z' <= and swap dup 'A' >= swap 'Z' <= and or
-end
-
-#hex-value [* | c] -> [* | value]
-# A hex digit's.
-word hex-value
-    dup '9' <= if
-        '0' - ret
-    end
-    dup 'a' >= if
-        'a' - 10 + ret
-    end
-    'A' - 10 +
 end
 
 #lk-load-names [*] -> [*]
@@ -37704,7 +37525,7 @@ word lk-nm-line
         0 0
         with v i in
             while i @ n @ < if a @ i @ + c@ 32 != else 0 end do
-                v v @ 4 shl a @ i @ + c@ hex-value bor !
+                v v @ 4 shl a @ i @ + c@ hex_digit_value bor !
                 i i @ 1 + !
             end
             i i @ 1 + !
@@ -38232,62 +38053,6 @@ end
 # run with each event whose name its pattern (* ? [...], as fnmatch's)
 # matches, given its own copy of the event.
 
-#glob? [*, pa, pn, sa | sn] -> [* | flag]
-# The name matches the pattern.
-word glob?
-    with pa pn sa sn in
-        pn @ 0 == if
-            sn @ 0 == ret
-        end
-        pa @ c@ '*' == if
-            sn @ 1 + for
-                pa @ 1 + pn @ 1 - sa @ sn @ + r@ - 1 + r@ 1 - glob? if
-                    1 ret
-                end
-            end
-            0 ret
-        end
-        sn @ 0 == if
-            0 ret
-        end
-        pa @ c@ '[' == if
-            # (a set: its characters and ranges, ! or ^ for its complement)
-            1 0
-            with i neg in
-                i @ pn @ < if pa @ i @ + c@ dup '!' == swap '^' == or else 0 end if
-                    neg 1 ! i 2 !
-                end
-                0 i @
-                with hit j in
-                    while j @ pn @ < if pa @ j @ + c@ ']' != j @ i @ == or else 0 end do
-                        j @ 2 + pn @ < if pa @ j @ 1 + + c@ '-' == pa @ j @ 2 + + c@ ']' != and else 0 end if
-                            sa @ c@ pa @ j @ + c@ >= sa @ c@ pa @ j @ 2 + + c@ <= and if
-                                hit 1 !
-                            end
-                            j j @ 3 + !
-                        else
-                            sa @ c@ pa @ j @ + c@ == if
-                                hit 1 !
-                            end
-                            j j @ 1 + !
-                        end
-                    end
-                    j @ pn @ < if
-                        hit @ neg @ != if
-                            pa @ j @ + 1 + pn @ j @ - 1 - sa @ 1 + sn @ 1 - glob? ret
-                        end
-                        0 ret
-                    end
-                end
-            end
-        end
-        pa @ c@ '?' == pa @ c@ sa @ c@ == or if
-            pa @ 1 + pn @ 1 - sa @ 1 + sn @ 1 - glob? ret
-        end
-        0
-    end
-end
-
 #cpop-event [*, addr | n] -> [* | map]
 # An event's map, checked (the word's name in the error).
 word cpop-event
@@ -38649,7 +38414,7 @@ word ev-publish
                 subs i @ 32 * +
                 with sb in
                     sb @ 24 + @ dup 0 == swap dup 1 > if entry-eligible? else drop 0 end or if
-                        sb @ 8 + @ str-text na @ nn @ glob?
+                        sb @ 8 + @ str-text na @ nn @ 2swap glob_match?
                         sb @ ev-excluded? not and
                         nn @ 11 >= if na @ 11 "ct.execute." s= else 0 end if sb @ ev-running? not and end
                     else
@@ -39097,8 +38862,8 @@ word ct-exec-wanted?
         nsubs @ for
             sb subs nsubs @ r@ - 32 * + !
             sb @ 24 + @ 1 != if
-                sb @ 8 + @ str-text "ct.execute.begin" glob?
-                sb @ 8 + @ str-text "ct.execute.end" glob? or
+                sb @ 8 + @ str-text "ct.execute.begin" 2swap glob_match?
+                sb @ 8 + @ str-text "ct.execute.end" 2swap glob_match? or
                 if 1 ret end
             end
         end
@@ -39358,7 +39123,7 @@ word ctp-report
                         ctp-tab @ i @ 32 * + ctp-tab @ j @ 32 * +
                         with a b in
                             b @ 24 + @ a @ 24 + @ >
-                            b @ 24 + @ a @ 24 + @ == b @ @ b @ 8 + @ a @ @ a @ 8 + @ s< and or
+                            b @ 24 + @ a @ 24 + @ == b @ @ b @ 8 + @ a @ @ a @ 8 + @ strcmp 0 < and or
                             if
                                 4 for
                                     a @ r@ 1 - 8 * + @ b @ r@ 1 - 8 * + @
@@ -39381,7 +39146,7 @@ word ctp-report
                 ctp-tab @ rows @ r@ - 32 * +
                 with r in
                     r @ 16 + @ dup dec-len 10 tb-pad tb-dec ' ' tb-byte
-                    r @ 24 + @ 1000 div-round
+                    r @ 24 + @ 1000 div_round
                     dup 1000 / dec-len 4 + 12 tb-pad
                     3 tb-fixed
                     "  " tb-append r @ @ r @ 8 + @ tb-append '\n' tb-byte
@@ -39406,6 +39171,7 @@ word ct-call-body
     with e in
         e @ 104 + @ 0 == if
             e @ 120 + @ if
+                e @ ct-wp-call? if ret end
                 e @ asm-run ret
             end
             e @ 32 + @ 7 == if
@@ -40038,18 +39804,8 @@ word b-string-split
     end
 end
 
-#starts-with? [*, addr, n, prefix-addr | prefix-n] -> [* | flag]
-word starts-with?
-    with a n pa pn in
-        pn @ n @ > if
-            0 ret
-        end
-        a @ pn @ pa @ pn @ s=
-    end
-end
-
 word b-starts-with
-    cpop-text cpop-text 2swap-texts starts-with? cpush-int
+    cpop-text cpop-text 2swap-texts starts_with? cpush-int
 end
 
 #2swap-texts [*, pa, pn, ta | tn] -> [*, ta, tn, pa | pn]
@@ -40122,7 +39878,7 @@ word b-identifier
                 a @ n @ + r@ - c@
                 with c in
                     # (a byte of a non-ASCII character is one, as l2c's)
-                    c @ alnum? c @ '_' == or c @ 0x80 >= or not if
+                    c @ is_alnum? c @ '_' == or c @ 0x80 >= or not if
                         0 cpush-int ret
                     end
                 end
@@ -40617,7 +40373,7 @@ word b-string-replace
             "string-replace: the text to replace is empty" fail-tok
         end
         while i @ tn @ < do
-            ta @ i @ + tn @ i @ - oa @ on @ starts-with? if
+            ta @ i @ + tn @ i @ - oa @ on @ starts_with? if
                 ra @ rn @ tb-append
                 i i @ on @ + !
             else
@@ -40741,7 +40497,7 @@ word tr-add
                     with a in
                         a @ t @ q @ @ + ! a @ 8 + 0 ! a @ 16 + q @ 16 + @ ! a @ 24 + q @ 24 + @ !
                     end
-                    ao-n ao-n @ 1 + !
+                    ao-add
                 end
             end
             i i @ 1 + !
@@ -40897,7 +40653,7 @@ word add-builtin-names
                     end
                     ta @ i @ + j @ i @ -
                     with na nn in
-                        na @ nn @ pa @ pn @ starts-with? if
+                        na @ nn @ pa @ pn @ starts_with? if
                             na @ nn @ defined-name? not if
                                 l @ na @ nn @ ct-str sorted-insert
                             end
@@ -40937,7 +40693,7 @@ word b-def-names
             i @ 128 * dict +
             with e in
                 e @ 80 + @ if
-                    e @ @ e @ 8 + @ pa @ pn @ starts-with? if
+                    e @ @ e @ 8 + @ pa @ pn @ starts_with? if
                         l @ e @ @ e @ 8 + @ ct-str sorted-insert
                     end
                 end
@@ -41100,7 +40856,7 @@ word syn-ao
                         t @ a @ q @ @ + ! t @ 8 + q @ 8 + @ !
                         t @ 16 + q @ 16 + @ ! t @ 24 + q @ 24 + @ !
                     end
-                    ao-n ao-n @ 1 + !
+                    ao-add
                 end
             end
         end
@@ -43495,10 +43251,10 @@ word user-label-num
                 n @ for
                     a @ n @ + r@ - c@
                     with c in
-                        c @ alnum? c @ '_' == or if
+                        c @ is_alnum? c @ '_' == or if
                             c @ tb-byte
                         else
-                            '_' tb-byte c @ 4 shr hex-digit tb-byte c @ 15 band hex-digit tb-byte
+                            '_' tb-byte c @ 4 shr hex_char tb-byte c @ 15 band hex_char tb-byte
                         end
                     end
                 end
@@ -43704,7 +43460,7 @@ word effect=
         0
         with i in
             while i @ n @ < do
-                a @ i @ + c@ lower-byte dup '_' == if drop '-' end
+                a @ i @ + c@ char_lower dup '_' == if drop '-' end
                 b @ i @ + c@ != if
                     0 ret
                 end
@@ -43712,14 +43468,6 @@ word effect=
             end
         end
         1
-    end
-end
-
-#lower-byte [* | c] -> [* | c]
-# Lower case.
-word lower-byte
-    dup 'A' >= over 'Z' <= and if
-        32 +
     end
 end
 
@@ -44003,7 +43751,7 @@ word asm-body-log
     with a n ot on otl in
         a @
         with b in
-            while b @ a @ n @ + < if b @ c@ space? else 0 end do b b @ 1 + ! end
+            while b @ a @ n @ + < if b @ c@ is_space? else 0 end do b b @ 1 + ! end
             b @ a @ n @ + < if
                 lineno @ b @
                 with l q in
@@ -44314,9 +44062,11 @@ word compile-flags
 end
 
 #prag-out [*, addr | n] -> [*]
-# A flags pragma's -o: the output, unless the command line names one.
+# A flags pragma's -o: the output, unless the command line names one
+# (noted with the words for the linker, for the build cache).
 word prag-out
     out-path @ if 2drop ret end
+    2dup 'o' -rot prag-link
     pool-free @ rot rot pool-append 0 pool-byte
     out-path swap !
 end
@@ -44416,7 +44166,7 @@ end
 
 #prag-link [*, kind, addr | n] -> [*]
 # A flags pragma's word for the linker: 'l' a library, 'L' a directory,
-# 'q' an argument as it is; once each.
+# 'q' an argument as it is ('o' the output, not the linker's); once each.
 word prag-link
     with k a n in
         prag-list @ 0 == if prag-list list-make ! end
@@ -46475,7 +46225,7 @@ word pv-ident?
         n @ for
             a @ n @ + r@ - c@
             with c in
-                c @ alnum? c @ '_' == or not if 0 ret end
+                c @ is_alnum? c @ '_' == or not if 0 ret end
             end
         end
         1
@@ -48091,7 +47841,7 @@ word fe-render
                             ao-n @ o-max < if
                                 ao-n @ 32 * ao-tab @ +
                                 with q in q @ p @ ! q @ 8 + 0 ! q @ 16 + t @ ! q @ 24 + ln @ ! end
-                                ao-n ao-n @ 1 + !
+                                ao-add
                             end
                             p p @ ln @ + !
                             rc rc @ la @ ln @ cp-count + !
@@ -48781,7 +48531,7 @@ word rc-label-line?
         with i in
             while i @ n @ < if
                 a @ i @ + c@
-                with c in c @ alnum? c @ '_' == or c @ '.' == or c @ '$' == or c @ '@' == or end
+                with c in c @ is_alnum? c @ '_' == or c @ '.' == or c @ '$' == or c @ '@' == or end
             else 0 end do
                 i i @ 1 + !
             end
@@ -48886,7 +48636,7 @@ word rc-asm-line
                         # (the name after it)
                         i @
                         with j in
-                            while j @ n @ < if a @ j @ + c@ dup alnum? swap '_' == or else 0 end do j j @ 1 + ! end
+                            while j @ n @ < if a @ j @ + c@ dup is_alnum? swap '_' == or else 0 end do j j @ 1 + ! end
                             a @ i @ + j @ i @ - rc-word-ref
                             i j @ !
                         end
@@ -48912,12 +48662,12 @@ word rc-keyword
         with k in
             k @ 0 == k @ n @ >= or if 0 ret end
             a @ k @ "call" s= a @ k @ "global" s= or a @ k @ "extern" s= or not if 0 ret end
-            a @ 1 - c@ dup alnum? swap '_' == or if 0 ret end
+            a @ 1 - c@ dup is_alnum? swap '_' == or if 0 ret end
             k @
             with j in
                 while j @ n @ < if a @ j @ + c@ dup ' ' == swap '\t' == or else 0 end do j j @ 1 + ! end
                 j @ k @ == j @ n @ >= or if 0 ret end
-                a @ j @ + c@ dup alpha? swap '_' == or not if 0 ret end
+                a @ j @ + c@ dup is_alpha? swap '_' == or not if 0 ret end
                 j @
             end
         end
@@ -50594,19 +50344,19 @@ word sc-heads-begin
     sc-hb @
     with p n saved in
         sc-hb sc-hn @ !
+        lh-gen lh-gen @ 1 + !
         0
         with i in
             while i @ n @ < do
                 p @ i @ 32 * +
                 with o in
-                    o @ @ dup 8 == swap 9 == or o @ 24 + @ 0 == and if
-                        o @ 8 + @ 0
-                        with lb seen in
-                            i @ for
-                                p @ r@ 1 - 32 * +
-                                dup @ 10 == over 24 + @ 0 == and swap 8 + @ lb @ == and if seen 1 ! end
+                    o @ 24 + @ 0 == if
+                        o @ @ 10 == if o @ 8 + @ lh-saw end
+                        o @ @ dup 8 == swap 9 == or if
+                            o @ 8 + @
+                            with lb in
+                                lb @ lh-seen? if lb @ sc-head? not if lb @ sc-head-add end end
                             end
-                            seen @ if lb @ sc-head? not if lb @ sc-head-add end end
                         end
                     end
                 end
@@ -50615,6 +50365,33 @@ word sc-heads-begin
         end
         saved @
     end
+end
+
+#lh-saw [* | label] -> [*]
+# The label seen by this scan (the table grown to hold it).
+word lh-saw
+    with lb in
+        lb @ 0 < if "[internal] a label numbered below 0" l2s-die end
+        lb @ lh-cap @ >= if
+            lb @ 2 * 1024 max
+            with cap in
+                cap @ 8 * halloc
+                dup cap @ 8 * 0 fill-bytes
+                lh-seen @ if
+                    lh-seen @ over lh-cap @ 8 * copy-bytes
+                    lh-seen @ hfree
+                end
+                lh-seen swap ! lh-cap cap @ !
+            end
+        end
+        lh-seen @ lb @ 8 * + lh-gen @ !
+    end
+end
+
+#lh-seen? [* | label] -> [* | flag]
+# This scan saw the label (before the place it is at).
+word lh-seen?
+    dup lh-cap @ < if 8 * lh-seen @ + @ lh-gen @ == else drop 0 end
 end
 
 #sc-heads-end [* | saved] -> [*]
@@ -52800,15 +52577,15 @@ word label-of?
                 while i @ n @ < do
                     a @ i @ + c@
                     with c in
-                        c @ alnum? c @ '_' == or if
+                        c @ is_alnum? c @ '_' == or if
                             p @ ln @ >= if 0 ret end
                             la @ p @ + c@ c @ != if 0 ret end
                             p p @ 1 + !
                         else
                             p @ 3 + ln @ > if 0 ret end
                             la @ p @ + c@ '_' != if 0 ret end
-                            la @ p @ + 1 + c@ c @ 4 shr hex-digit != if 0 ret end
-                            la @ p @ + 2 + c@ c @ 15 band hex-digit != if 0 ret end
+                            la @ p @ + 1 + c@ c @ 4 shr hex_char != if 0 ret end
+                            la @ p @ + 2 + c@ c @ 15 band hex_char != if 0 ret end
                             p p @ 3 + !
                         end
                     end
@@ -53174,12 +52951,12 @@ word mangle-at
             with i in
                 while i @ n @ < do
                     a @ i @ + c@
-                    dup alnum? over '_' == or if
+                    dup is_alnum? over '_' == or if
                         d @ k @ + swap c! k k @ 1 + !
                     else
                         d @ k @ + '_' c!
-                        dup 4 shr hex-digit d @ k @ + 1 + swap c!
-                        15 band hex-digit d @ k @ + 2 + swap c!
+                        dup 4 shr hex_char d @ k @ + 1 + swap c!
+                        15 band hex_char d @ k @ + 2 + swap c!
                         k k @ 3 + !
                     end
                     i i @ 1 + !
@@ -53229,7 +53006,7 @@ end
 #dce-label-char? [* | c] -> [* | flag]
 # A byte of a label (as l2c's reading of names in the code).
 word dce-label-char?
-    dup alnum? over '_' == or over '$' == or over '.' == or over '@' == or swap '?' == or
+    dup is_alnum? over '_' == or over '$' == or over '.' == or over '@' == or swap '?' == or
 end
 
 #dce-name [*, addr | n] -> [*]
@@ -54576,7 +54353,7 @@ word ao-refs-of
         with q cnt in
             while q @ 3 + on @ <= do
                 oa @ q @ + c@ ao-lc 'r' ==
-                if q @ 0 == if 1 else oa @ q @ + 1 - c@ alnum? not end else 0 end
+                if q @ 0 == if 1 else oa @ q @ + 1 - c@ is_alnum? not end else 0 end
                 if
                     0
                     oa @ q @ + on @ q @ - "rel" ao-prefix?
@@ -59852,8 +59629,8 @@ word oa-probe
                         while dup oa-tb 8 + @ < over 60 < and do
                             dup oa-tb @ + c@
                             with b in
-                                2dup 2 * + b @ 4 shr hex-digit c!
-                                2dup 2 * + 1 + b @ 15 band hex-digit c!
+                                2dup 2 * + b @ 4 shr hex_char c!
+                                2dup 2 * + 1 + b @ 15 band hex_char c!
                             end
                             1 +
                         end
@@ -60395,9 +60172,9 @@ word tb-link-args
                     i @ argc < if
                         " -L" tb-append argv i @ 8 * + @ dup strlen tb-append
                     end
-                else a @ n @ "-l" starts-with? if
+                else a @ n @ "-l" starts_with? if
                     a @ 2 + n @ 2 - tb-lib
-                else a @ n @ "-L" starts-with? a @ n @ "-Wl," starts-with? or if
+                else a @ n @ "-L" starts_with? a @ n @ "-Wl," starts_with? or if
                     a @ n @ tb-quoted
                 else a @ n @ "-I" s= a @ n @ "-D" s= or a @ n @ "-o" s= or a @ n @ "--artifact" s= or if
                     skip 1 !
@@ -62864,7 +62641,7 @@ word asm-mov-rax
                     else -1 end end end
                     dup 0 < if
                         drop
-                        c @ alnum? c @ '_' == or if 0 0 ret end
+                        c @ is_alnum? c @ '_' == or if 0 0 ret end
                         v @ 1 ret
                     end
                     v @ base @ * + v swap !
@@ -63099,7 +62876,7 @@ word bc-load
                 ln 0 !
                 while p @ ln @ + b @ n @ + < if p @ ln @ + c@ '\n' != else 0 end do ln ln @ 1 + ! end
                 first @ if
-                    p @ ln @ "l2s-build-cache 1" s=
+                    p @ ln @ "l2s-build-cache 2" s=
                     first 0 !
                 else
                     p @ ln @ bc-line-ok?
@@ -63145,6 +62922,15 @@ word bc-line-ok?
             a @ 4 + n @ 4 - bc-key @ str-text s= ret
         end
         n @ 4 > if a @ 4 "asm " s= else 0 end if 2 ret end
+        # (a flags pragma's word for the linker, or its output: a hit
+        # does not read the source)
+        n @ 8 > if a @ 7 "pragma " s= else 0 end if
+            a @ 7 + c@ a @ 8 + n @ 8 -
+            with k pa pn in
+                k @ 'o' == if pa @ pn @ prag-out else k @ pa @ pn @ prag-link end
+            end
+            1 ret
+        end
         n @ 7 > if a @ 7 "absent " s= else 0 end if
             ct-tb-n @
             with s in
@@ -63200,7 +62986,7 @@ word bc-save
     bc-dir @ bc-mkdirs
     ct-tb-n @
     with s in
-        "l2s-build-cache 1\nkey " tb-append bc-key @ str-text tb-append
+        "l2s-build-cache 2\nkey " tb-append bc-key @ str-text tb-append
         "\nasm " tb-append
         ct-tb-n @
         with ah in
@@ -63217,6 +63003,16 @@ word bc-save
             end
         end
         '\n' tb-byte
+        # (the flags pragmas' words for the linker and output)
+        prag-list @ if
+            0
+            with i in
+                while i @ prag-list @ @ < do
+                    "pragma " tb-append prag-list @ i @ list-text tb-append '\n' tb-byte
+                    i i @ 1 + !
+                end
+            end
+        end
         bc-deps @ if
             0
             with i in
@@ -63429,10 +63225,10 @@ word tb-label
         n @ for
             a @ n @ + r@ - c@
             with c in
-                c @ alnum? c @ '_' == or if
+                c @ is_alnum? c @ '_' == or if
                     c @ tb-byte
                 else
-                    '_' tb-byte c @ 4 shr hex-digit tb-byte c @ 15 band hex-digit tb-byte
+                    '_' tb-byte c @ 4 shr hex_char tb-byte c @ 15 band hex_char tb-byte
                 end
             end
         end
@@ -63447,7 +63243,7 @@ word tb-mod-tag
     with a n in
         n @ for
             a @ n @ + r@ - c@
-            dup alnum? over '_' == or not if drop '_' end
+            dup is_alnum? over '_' == or not if drop '_' end
             tb-byte
         end
     end
@@ -64053,7 +63849,7 @@ word main
                 else opt @ 'l' == opt @ 'L' == or if
                     # (for the linker: read again when it runs)
                     n @ 2 == if take 5 ! end
-                else a @ n @ "-Wl," starts-with? if
+                else a @ n @ "-Wl," starts_with? if
                 else a @ n @ "-h" s= if
                     usage
                 else a @ n @ "-v" s= a @ n @ "-W" s= or if

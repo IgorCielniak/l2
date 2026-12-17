@@ -29,12 +29,18 @@ printf 'word l2s-root-dir "%s/" end\n' "$tree" > "$gen/l2s_root.sl"
 quiet='[note] word exit: priority 0 is below the selected priority 100; retained as a shadowed candidate'
 quiet2='[note] word env-value: using priority 1 over 0'
 quiet3='[note] word envp: using priority 1 over 0'
+# (a word of libl2s.sl's that has l2s's name by chance would take the
+# place of l2s's everywhere: -W redefine finds one, and the build fails)
 build() {
     local err status=0
     exec 3>&1
-    err=$("$l2s" "$root/selfhost/libl2s.sl" -I "$gen" "$@" 2>&1 1>&3) || status=$?
+    err=$("$l2s" "$root/selfhost/libl2s.sl" -I "$gen" -W redefine "$@" 2>&1 1>&3) || status=$?
     exec 3>&-
     if [ -n "$err" ]; then printf '%s\n' "$err" | grep -v -x -F -e "$quiet" -e "$quiet2" -e "$quiet3" >&2 || true; fi
+    if [ "$status" = 0 ] && printf '%s\n' "$err" | grep -q '^warning\[warning-redefine\]'; then
+        echo "[error] libl2s.sl redefines a word of l2s.sl's (see above)" >&2
+        status=1
+    fi
     return $status
 }
 # (--library-dce: the words the C and L2 entry points reach, not l2s's

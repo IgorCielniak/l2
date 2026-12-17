@@ -11794,8 +11794,20 @@ class CompileTimeVM:
             if isinstance(definition, AsmDefinition):
                 if self.runtime_mode:
                     self._run_jit(word)
-                else:
-                    self._run_asm_definition(word)
+                    return
+                if word.name in ("call", "jmp", "exec_word_ptr") and self.stack:
+                    # `&name call` (or jmp, exec_word_ptr): compile-time code's
+                    # word pointer is a handle to the Word, not native code,
+                    # so the call runs that word here (as l2c's VM); after a
+                    # jmp's the word that jumped ends.
+                    target = self._handles.objects.get(self.stack[-1]) if type(self.stack[-1]) is int else None
+                    if isinstance(target, Word):
+                        self.pop()
+                        self._call_word(target)
+                        if word.name == "jmp":
+                            raise _CTVMReturn()
+                        return
+                self._run_asm_definition(word)
                 return
             # Whole-word JIT for regular definitions in runtime mode
             if self.runtime_mode and isinstance(definition, Definition):

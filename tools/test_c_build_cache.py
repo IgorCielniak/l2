@@ -188,6 +188,29 @@ class CBuildCacheTests(unittest.TestCase):
         self.exe.unlink()
         self.assertIn("[info] built", self.build().stdout)
 
+    @unittest.skipUnless(shutil.which("cc"), "needs cc for the library")
+    def test_flags_lines_apply_on_a_hit(self) -> None:
+        # A hit does not read the source: its flags line's -L, -l and -o
+        # apply all the same.
+        (self.dir / "twice.c").write_text("long twice(long x) { return 2 * x; }\n")
+        subprocess.run(["cc", "-shared", "-fPIC", "-o", str(self.dir / "libtwice.so"), str(self.dir / "twice.c")],
+                       check=True)
+        out = self.dir / "flagged"
+        src = self.dir / "f.sl"
+        src.write_text(f'import stdlib.sl\nflags "-L {self.dir} -l twice -o {out}"\nextern long twice(long x)\n'
+                       'word main 21 twice puti cr 0 end\n')
+        env = {**os.environ, "LD_LIBRARY_PATH": str(self.dir)}
+        hits = []
+        for _ in range(2):
+            proc = subprocess.run([str(L2C), str(src), "--temp-dir", str(self.temp), "-v", "1"], cwd=ROOT,
+                                  capture_output=True, text=True, timeout=120)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            hits.append(self.hit(proc))
+            run = subprocess.run([str(out)], capture_output=True, text=True, timeout=30, env=env)
+            self.assertEqual(run.stdout, "42\n")
+            out.unlink()
+        self.assertEqual(hits, [False, True])
+
     def test_runs_are_not_cached(self) -> None:
         self.build()
         proc = subprocess.run([str(L2C), str(self.src), "--script", "--temp-dir", str(self.temp), "-I", str(self.inc),

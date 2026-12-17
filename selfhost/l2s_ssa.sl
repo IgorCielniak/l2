@@ -617,8 +617,8 @@ end
 #tx-hex [* | u] -> [*]
 # In hex (lower case).
 word tx-hex
-    dup 16 u< if hex-digit tx-char ret end
-    dup 4 shr tx-hex 15 band hex-digit tx-char
+    dup 16 u< if hex_char tx-char ret end
+    dup 4 shr tx-hex 15 band hex_char tx-char
 end
 #tx-cstr [* | s] -> [*]
 # A C string ((null) for 0).
@@ -945,7 +945,7 @@ word ssa-list-begin?
     over over
     "    ; list begin\n    mov rax, [rel list_capture_sp]\n    lea rdx, [rel list_capture_stack]\n    mov [rdx + rax*8], r12\n    inc rax\n    mov [rel list_capture_sp], rax\n"
     with pa pn in
-        pa @ pn @ starts-with? if pn @ - swap pn @ + swap 1 else 0 end
+        pa @ pn @ starts_with? if pn @ - swap pn @ + swap 1 else 0 end
     end
 end
 
@@ -981,7 +981,7 @@ word ssa-list-end?
             o @ 160 + ssa-text "    mov r12, rbx\n" s= not if 0 ret end
             o @ 64 + ssa-text
             with b bn in
-                b @ bn @ "    cmp rcx, rdx\n    je " starts-with? not if 0 ret end
+                b @ bn @ "    cmp rcx, rdx\n    je " starts_with? not if 0 ret end
                 # (the je's label: up to the line's end)
                 24
                 with k in
@@ -1005,7 +1005,7 @@ end
 # entry, or 0: the word a label (w_ and its name mangled) names.
 word ssa-label-word
     with a n in
-        a @ n @ "w_" starts-with? not if 0 ret end
+        a @ n @ "w_" starts_with? not if 0 ret end
         a a @ 2 + ! n n @ 2 - !
         # (each _ and two hex digits as its byte, else the label as it is)
         n @ 1 + ca-alloc 0 0
@@ -1161,7 +1161,7 @@ word ssa-text-ops
                 drop
                 a m def @ ssa-user-label if continue end
                 # (a call written as text: of a word defined later than it)
-                a @ m @ "    call w_" starts-with? if
+                a @ m @ "    call w_" starts_with? if
                     9
                     with j in
                         while j @ m @ < if a @ j @ + c@ '\n' != else 0 end do j j @ 1 + ! end
@@ -1178,7 +1178,7 @@ word ssa-text-ops
                     end
                 end
                 # (a word's address: the whole text, the push of it next)
-                a @ m @ "    lea rax, [rel " starts-with? m @ 19 > and if
+                a @ m @ "    lea rax, [rel " starts_with? m @ 19 > and if
                     a @ m @ + 2 - c@ ']' == a @ m @ + 1 - c@ '\n' == and
                     i @ 1 + n @ < if p @ i @ 1 + 32 * + @ 1 == else 0 end and if
                         a @ 18 + m @ 20 - ssa-label-word
@@ -1405,7 +1405,7 @@ end
 # starts with it.
 word ssa-eat-at
     with pa pm s n in
-        pa @ @ pm @ @ s @ n @ starts-with? if
+        pa @ @ pm @ @ s @ n @ starts_with? if
             pa @ dup @ n @ + ! pm @ dup @ n @ - ! 1
         else
             0
@@ -1491,7 +1491,7 @@ word ssa-user-label
     with pa pm def in
         pa @ @ pm @ @
         with a m in
-            a @ m @ "L_" starts-with? if
+            a @ m @ "L_" starts_with? if
                 0
                 with j in
                     while j @ m @ < if a @ j @ + c@ ssa-lab-char? else 0 end do j j @ 1 + ! end
@@ -1502,7 +1502,7 @@ word ssa-user-label
                     end
                 end
             end
-            a @ m @ "    jmp L_" starts-with? if
+            a @ m @ "    jmp L_" starts_with? if
                 8
                 with j in
                     while j @ m @ < if a @ j @ + c@ ssa-lab-char? else 0 end do j j @ 1 + ! end
@@ -1523,7 +1523,7 @@ end
 # label ("; push L", sub r12, lea of L, the store), skipped; e the word it
 # names, or 1 for a C function's or a label no word has.
 word ssa-label-push
-    over over "    ; push " starts-with? not if 0 ret end
+    over over "    ; push " starts_with? not if 0 ret end
     over over
     with a n a0 n0 in
         a a @ 11 + ! n n @ 11 - !
@@ -1533,11 +1533,11 @@ word ssa-label-push
             l @ 0 == l @ n @ >= or if a0 @ n0 @ 0 ret end
             a @ l @ + 1 + n @ l @ - 1 -
             with b bn in
-                b @ bn @ "    sub r12, 8\n    lea rax, [rel " starts-with? not if a0 @ n0 @ 0 ret end
+                b @ bn @ "    sub r12, 8\n    lea rax, [rel " starts_with? not if a0 @ n0 @ 0 ret end
                 b b @ 33 + ! bn bn @ 33 - !
                 bn @ l @ 21 + < if a0 @ n0 @ 0 ret end
                 b @ l @ a @ l @ streq not if a0 @ n0 @ 0 ret end
-                b @ l @ + bn @ l @ - "]\n    mov [r12], rax\n" starts-with? not if a0 @ n0 @ 0 ret end
+                b @ l @ + bn @ l @ - "]\n    mov [r12], rax\n" starts_with? not if a0 @ n0 @ 0 ret end
                 b @ l @ + 21 + bn @ l @ - 21 -
                 a @ l @ ssa-label-word
                 with e in
@@ -1774,10 +1774,10 @@ word ssa-word-label-new
         a @ c@ c-isdigit if "_" tx-append end
         while i @ n @ < do
             a @ i @ + c@
-            dup alnum? over '_' == or if
+            dup is_alnum? over '_' == or if
                 tx-char
             else
-                '_' tx-char dup 4 shr hex-digit tx-char 15 band hex-digit tx-char
+                '_' tx-char dup 4 shr hex_char tx-char 15 band hex_char tx-char
             end
             i i @ 1 + !
         end

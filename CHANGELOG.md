@@ -57,6 +57,31 @@ numbers: a build is the commit it comes from, which both compilers print with
   `regex.sl` has `regex_escape`, `regex_split` and `regex_find_all`;
   `hash.sl` Adler-32; `term.sl` `term_size`, `term_color?` and the SGR
   colours.  test.sl's diffs and colour check are diff.sl's and term.sl's.
+- l2s is written with more of the stdlib: float literals are read by
+  float.sl's `str>float` (its own big-integer reader is gone), event
+  patterns matched by str.sl's `glob_match?`, and `starts_with?`,
+  `index_of_from`, `index_of_byte`, `is_space?`, `is_digit?`, `is_alpha?`,
+  `is_alnum?`, `char_lower`, `strcmp`, `hex_char`, `hex_digit_value`,
+  `div_round` and `getenv` take the place of its own copies.
+  `glob_match?` takes `[^x]` as well as `[!x]`, as fnmatch does.
+- l2s compiles faster (its own build: 1.42 s to 1.37 s, at -O3 4.60 s to
+  4.51 s): a token is looked up in the records of the text compile-time
+  code emitted only when one covers its address (each token went through
+  every record once a module's compile-time code had emitted text), string
+  literals are deduplicated through a hash of their bytes, a word's loop
+  heads are found in one pass, and a token's column is counted in asm.
+- l2c: a nil stored in a `with` local by compile-time code reads back as
+  nil (it read 0), as in l2s and the Python compiler.
+- l2c and l2s: a build the cache serves keeps what the source's `flags`
+  lines give (`-l`, `-L`, `-o`): the second build of a file with
+  `flags "-l libsqlite3.so.0"` failed to link.
+- `&name call`, `&name jmp` and `&name exec_word_ptr` in compile-time code
+  run the word in l2s and the Python compiler, as in l2c (l2s did not know
+  `&name` there; the Python compiler's `call` stopped with a memory fault
+  and its `jmp` went on with the word that jumped).
+- libl2 (l2s's): the block openers `ct-parser-register-block-opener`
+  registers belong to the context that registered them. The library's
+  build fails when libl2s.sl defines a word of l2s.sl's name by chance.
 - The examples, tests and tools use the stdlib's words for what they wrote
   by hand: `+!`, `space`, `shell_quote`, `memcpy`; tools/l2test.sl's own
   string, glob, sort and file helpers are gone (str.sl's, fs.sl's,

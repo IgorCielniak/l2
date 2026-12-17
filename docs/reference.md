@@ -1107,7 +1107,7 @@ The rest are in `stdlib/str.sl` (`import str.sl`):
 | `str_copy`, `str_cat` | `[*, addr \| len] -> [*, addr \| len]`, `[*, a, alen, b \| blen] -> [*, addr \| len]`: a new string; free it with `str_free` |
 | `split`, `split_char`, `join` | a string list of the parts between separators; the parts joined with a separator |
 | `lines` | `[*, addr \| len] -> [* \| sl]`: the lines, as a string list (a final newline does not start another line) |
-| `glob_match?` | `[*, addr, len, pattern \| plen] -> [* \| flag]`: whether the whole string matches a glob (`*`, `?`, `[a-z]`, `[!x]`) |
+| `glob_match?` | `[*, addr, len, pattern \| plen] -> [* \| flag]`: whether the whole string matches a glob (`*`, `?`, `[a-z]`, `[!x]` or `[^x]`, as fnmatch) |
 | `hex_digit_value`, `hex_char` | `[* \| byte] -> [* \| value]` (-1 for a non-digit), `[* \| value] -> [* \| byte]` (lowercase) |
 
 ```l2

@@ -1,0 +1,38 @@
+PASS  captures stderr
+PASS  no check failed yet
+XFAIL a check failed: a check fails on purpose
+PASS  fixtures/first
+after-all ran
+PASS  fixtures/second
+PASS  booleans
+PASS  characters
+PASS  both
+
+PASS captures stderr (tests/general/testlib_more_test.sl:17)
+
+PASS no check failed yet (tests/general/testlib_more_test.sl:23)
+
+XFAIL a check failed (tests/general/testlib_more_test.sl:30)
+  tests/general/testlib_more_test.sl:31: assert= failed
+      1 2 assert=
+      expected: 2
+        actual: 1
+  stdout:
+    failed? 1
+
+PASS fixtures/first (tests/general/testlib_more_test.sl:40)
+  stdout:
+    first ran
+
+PASS fixtures/second (tests/general/testlib_more_test.sl:45)
+  stdout:
+    second ran
+
+PASS booleans (tests/general/testlib_more_test.sl:52)
+
+PASS characters (tests/general/testlib_more_test.sl:57)
+
+PASS both (tests/general/testlib_more_test.sl:62)
+
+7 passed, 1 xfailed (seed 5)
+@only: 1 other tests not run

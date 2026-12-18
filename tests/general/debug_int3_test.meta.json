@@ -1,0 +1,5 @@
+{
+  "description": "int3 with no debugger ends the program with SIGTRAP (-5); natively only: at compile time the compiler reports the signal as status 133, and under --leak-check the ptrace tracer takes the trap and the program goes on",
+  "expected_exit": -5,
+  "ct_run_main": false
+}

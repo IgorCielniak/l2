@@ -5,7 +5,7 @@ longer run) compare it with what it printed when the two agreed, kept in
 tools/goldens/NAME.json as {key: text}.  After a deliberate change, record
 the new output again and review the diff:
 
-    L2_UPDATE_GOLDENS=1 python3 tools/test_c_vm_parity.py
+    L2_UPDATE_GOLDENS=1 build/l2tests/test_c_vm_parity     # tools/l2tests/run.sh builds it
     git diff tools/goldens
 """
 

@@ -1,0 +1,61 @@
+# `make install` into a prefix in the scratch directory: the installed
+# l2c and l2 compile and run a program from another directory (finding
+# the installed stdlib), pkg-config describes libl2, the man pages are
+# there, and `make uninstall` removes everything it installed.
+#
+# The install is main.c's l2c and libl2 whatever the target, built in
+# build/install: under L2_TARGET=l2s the test is skipped (the l2c run
+# checks it, and two runs at once would build build/install together).
+#
+#   build/l2c tools/l2tests/test_install.sl -o build/l2tests/test_install
+#   build/l2tests/test_install
+
+import ./tools_support.sl
+
+#make [*, target, target_len, prefix | prefix_len] -> [*]
+# Runs `make -s TARGET PREFIX=prefix` in the root.
+word make
+    with t tn p pn in
+        "make" cmd_new "-s" cmd_arg t @ tn @ cmd_arg "PREFIX=" p @ pn @ str_cat cmd_arg root cmd_cwd
+        1200000 cmd_timeout run
+    end
+end
+
+@timeout 1800000
+test "make install and make uninstall"
+    l2s? if "make install installs main.c's l2c and libl2 whatever the target (checked in the l2c run)" skip-test end
+    "make" have? not if "no make" skip-test end
+    "prefix" scratch-path
+    with p pn in
+        "install" p @ pn @ make ok
+        "bin/l2c bin/l2 lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2c.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl"
+        split_ws
+        with files in
+            files @ strlist_len upto
+                files @ swap strlist_get p @ pn @ 2swap path_join exists? assert-true
+            end
+        end
+        "work" mkdir-scratch
+        with w wn in
+            "work/p.sl" "import stdlib.sl\nword main \"installed\" puts 0 end\n" write-scratch 2drop
+            p @ pn @ "bin/l2c" path_join cmd_new "p.sl" cmd_arg "-o" cmd_arg "p" cmd_arg w @ wn @ cmd_cwd run ok
+            "work/p" exe-out "installed\n" assert-str=
+            # (L2_COMPILER=l2c: the installed l2 runs the installed l2c, or
+            # fails, not falling back to main.py)
+            p @ pn @ "bin/l2" path_join cmd_new "run" cmd_arg "p.sl" cmd_arg w @ wn @ cmd_cwd
+            "XDG_CACHE_HOME" w @ wn @ ".cache" path_join cmd_env "L2_COMPILER" "l2c" cmd_env run
+            code 0 assert=
+            out "installed\n" assert-str=
+        end
+        "pkg-config" have? if
+            "pkg-config" cmd_new "--libs" cmd_arg "libl2" cmd_arg
+            "PKG_CONFIG_PATH" p @ pn @ "lib/pkgconfig" path_join cmd_env run
+            out "-ll2" assert-contains
+        end
+        "uninstall" p @ pn @ make ok
+        # (the files and links left in the prefix)
+        "find" cmd_new p @ pn @ cmd_arg "(" cmd_arg "-type" cmd_arg "f" cmd_arg "-o" cmd_arg "-type" cmd_arg
+        "l" cmd_arg ")" cmd_arg "-print" cmd_arg run
+        out "" assert-str=
+    end
+end

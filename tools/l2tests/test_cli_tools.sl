@@ -1,0 +1,417 @@
+# The command-line tools of the compiler under test (support.sl's
+# l2c-path): --version, --ct-run-main, --emit-asm -o -, --annotate-asm,
+# --emit-ir, --emit-tokens, --align, -lPATH, the assembler or linker
+# failing or missing, --clean keeping the compiler's files, project
+# settings in a flags pragma, -v 1 timing, builds of one name at once,
+# --watch, the REPL's :doc/:effect/:stack and multi-line input, and the
+# `l2` entry point (new, build, run, test, shebang scripts), which runs
+# build/l2c whatever the target.  Each test works in its scratch directory.
+#
+#   build/l2c tools/l2tests/test_cli_tools.sl -o build/l2tests/test_cli_tools
+#   build/l2tests/test_cli_tools
+
+import ./tools_support.sl
+
+#program [*] -> [*]
+# Writes p.sl to the scratch directory: a program with a float, a string
+# with an escape, a loop, a branch and a word pointer.
+word program
+    "p.sl" "import stdlib.sl
+word sq dup * end
+word f 1.5 drop 0.1 drop \"a\\tb\" drop 3 for 1 drop end 1 if 2 else 3 end drop &sq drop end
+word main
+    3 sq puti cr f
+    0
+end
+" write-scratch 2drop
+end
+
+#cache-env [* | cmd] -> [* | cmd]
+# Gives the command XDG_CACHE_HOME in DIR/.cache of the scratch directory
+# and L2_COMPILER=l2c (the l2 entry point fails without l2c, not falling
+# back to main.py).
+word cache-env
+    "XDG_CACHE_HOME" ".cache" scratch-path cmd_env "L2_COMPILER" "l2c" cmd_env
+end
+
+#cli [*, args | args_len] -> [*]
+# Runs the compiler under test in the scratch directory with the
+# arguments (split at spaces) and cache-env.
+word cli comp-cmd cache-env run end
+
+#cli-out [*, args | args_len] -> [*, addr | len]
+# cli, which must succeed: its stdout.
+word cli-out cli ok out end
+
+test "--version names the commit and the compiler"
+    "git" cmd_new "-C" cmd_arg root cmd_arg "rev-parse --short=12 HEAD" args run
+    out trim
+    with head hn in
+        "--version" cli
+        out trim "^l2 \\S+ \\((l2c|l2s)\\)$" assert-match
+        out trim split_ws
+        with w in
+            w @ strlist_len 3 assert=
+            w @ strlist_len 3 == if
+                w @ 2 strlist_get "(" target-name str_cat ")" str_cat assert-str=
+                hn @ if w @ 1 strlist_get head @ hn @ assert-starts-with end
+            end
+        end
+    end
+end
+
+# --ct-run-main exits with main's status (128 + N for signal N) and builds
+# the executable all the same.
+test "--ct-run-main exits with main's status"
+    "three.sl" "import stdlib.sl\nword main \"ran\" puts 3 end\n" write-scratch 2drop
+    "trap.sl" "import stdlib.sl\nword main 1 0 / end\n" write-scratch 2drop
+    "three.sl --no-cache --ct-run-main -o three" cli
+    rc 3 assert=
+    out "ran" assert-contains
+    "three" scratch-path exists? assert-true
+    "trap.sl --no-cache --ct-run-main -o trap" cli
+    # (SIGFPE)
+    rc 136 assert=
+end
+
+#rt-source [*, name | name_len] -> [*, addr | len]
+# The program of a runtime-only case: main prints "ran" and reaches the
+# runtime-only word a directly, through a word, through an inline word's
+# body, or through a word compile-time code flags after the call.
+word rt-source
+    with n nn in
+        n @ nn @ "direct" streq if
+            "word a 1 end runtime-only\nword main \"ran\" puts a drop 0 end\n" ret
+        end
+        n @ nn @ "through" streq if
+            "word a 1 end runtime-only\nword b a 1 + end\nword main \"ran\" puts b drop 0 end\n" ret
+        end
+        n @ nn @ "inline" streq if
+            "word a 1 end runtime-only\ninline word w a 2 + end\nword main \"ran\" puts w drop 0 end\n" ret
+        end
+        "word a 1 end\nword b a end
+word q \"a\" map-new \"runtime-only\" 1 map-set ct-definition-set-flags-by-name drop end
+compile-time q\nword main \"ran\" puts b drop 0 end\n"
+    end
+end
+
+# main runs at compile time with --ct-run-main (--script, --leak-check): a
+# runtime-only word it calls is ct-runtime-only-target at the call, and
+# main does not run; a plain build runs it.
+test-each "--ct-run-main refuses a runtime-only word" ( "direct" ) ( "through" ) ( "inline" ) ( "late" )
+    with n nn in
+        n @ nn @ ".sl" str_cat "import stdlib.sl\n" n @ nn @ rt-source str_cat write-scratch 2drop
+        "--ct-run-main" "--script" "--leak-check"
+        3 for
+            with m mn in
+                n @ nn @ ".sl --no-cache " str_cat m @ mn @ str_cat cli
+                rc 1 assert=
+                out "ran" assert-not-contains
+                err "error[ct-runtime-only-target]: word 'a' is runtime-only and cannot be executed at compile time"
+                assert-contains
+            end
+        end
+        n @ nn @ ".sl --no-cache -o prog" str_cat cli ok
+        "prog" exe-out "ran\n" assert-str=
+    end
+end
+
+test "a runtime-only word main does not reach is no error"
+    "unused.sl" "import stdlib.sl\nword a 1 end runtime-only\nword u a end\nword main \"ran\" puts 0 end\n"
+    write-scratch 2drop
+    "unused.sl --no-cache --script" cli
+    rc 0 assert=
+    out "ran\n" assert-str=
+end
+
+#rebuild-report [*, flags | flags_len] -> [*, addr | len]
+# Builds m.sl with the flags: the lines of its stdout and stderr but the
+# [info] ones, with the [macro-profile] lines (their timings vary, and
+# their order by them) as their first four fields, in name order, at the
+# end.
+word rebuild-report
+    "m.sl -o m --temp-dir t " 2swap str_cat cli ok
+    out+err lines strlist_new strlist_new
+    with sl plain prof in
+        sl @ strlist_len upto
+            sl @ swap strlist_get
+            with l ln in
+                l @ ln @ "[info]" starts_with? not if
+                    l @ ln @ "[macro-profile]" starts_with? if
+                        l @ ln @ split_ws
+                        with w in
+                            "" w @ strlist_len 4 min upto
+                                with i in
+                                    i @ if " " str_cat end
+                                    w @ i @ strlist_get str_cat
+                                end
+                            end
+                        end
+                        prof @ -rot strlist_push prof swap !
+                    else
+                        plain @ l @ ln @ strlist_push plain swap !
+                    end
+                end
+            end
+        end
+        plain @ strlist-show prof @ strlist_sort strlist-show str_cat
+    end
+end
+
+# --ct-break, --macro-preview and --macro-profile report again when
+# nothing changed (a cached build would skip what they report).
+test-each "reports on unchanged rebuilds" ( "--ct-break probe" ) ( "--macro-preview" ) ( "--macro-profile" )
+    "m.sl" "import stdlib.sl\nword probe 1 drop end\ncompile-time probe
+macro twice (x) `$x $x` emit ;\nword main 3 twice + puti cr 0 end\n" write-scratch 2drop
+    with f fn in
+        f @ fn @ rebuild-report
+        f @ fn @ rebuild-report
+        with a an b bn in
+            an @ 0 assert>
+            a @ an @ b @ bn @ assert-str=
+        end
+    end
+end
+
+#line-before [*, sl, label | label_len] -> [*, addr | len]
+# The line before the first that is LABEL in the list ("" when it is not
+# there or is the first).
+word line-before
+    with sl a n in
+        sl @ a @ n @ strlist_index_of
+        dup 0 > if 1 - sl @ swap strlist_get else drop "" end
+    end
+end
+
+# --align aligns each word, also one after a word's `ret` (the pass over
+# the assembly takes code after a ret out, not an `align`).
+test "--align after a return"
+    "a.sl" "import stdlib.sl\nword two 2 end noinline\nword three 3 end noinline
+word main two three + puti cr 0 end\n" write-scratch 2drop
+    "a.sl --align --emit-asm -o a.asm --no-cache" cli ok
+    # the stripped lines that are not empty
+    "a.asm" read-scratch lines strlist_new
+    with all sl in
+        all @ strlist_len upto
+            all @ swap strlist_get trim dup if sl @ -rot strlist_push sl swap ! else 2drop end
+        end
+        sl @ "w_two:" line-before "align 16" assert-str=
+        sl @ "w_three:" line-before "align 16" assert-str=
+        sl @ "w_main:" line-before "align 16" assert-str=
+    end
+end
+
+# -lPATH (joined) links the library at PATH, as -l PATH does.
+test-each "a joined library path" ( "-l ./libtwo.a" ) ( "-l./libtwo.a" )
+    with f fn in
+        "two.c" "long two(void) { return 2; }\n" write-scratch 2drop
+        "cc -c -o two.o two.c && ar rcs libtwo.a two.o" sh-ok
+        "uses.sl" "import stdlib.sl\nextern long two()\nword main two puti cr 0 end\n" write-scratch 2drop
+        "uses.sl --no-cache -o uses " f @ fn @ str_cat cli ok
+        "uses" exe-out "2\n" assert-str=
+    end
+end
+
+# nasm (or ld) failing: its message, then `[error] command failed` and
+# exit status 1, no traceback.
+test "the assembler failing"
+    "bad.sl" "import stdlib.sl\n:asm bad {\n    mov rax, [r12]   # not a nasm comment\n} ;
+word main 1 bad drop 0 end\n" write-scratch 2drop
+    "bad.sl --no-cache -o bad" comp-cmd "L2_BACKEND" "nasm" cmd_env run
+    rc 1 assert=
+    err "[error] command failed" assert-contains
+    out+err "Traceback" assert-not-contains
+end
+
+# nasm or ld not on PATH: `[error] failed to exec TOOL`, then `[error]
+# command failed` and exit status 1, no traceback.
+test-each "a missing tool" ( "nasm" "ld" ) ( "ld" "nasm" )
+    "nasm" have? "ld" have? and not if "nasm and ld are needed" skip-test end
+    "ok.sl" "import stdlib.sl\nword main 1 puti cr 0 end\n" write-scratch 2drop
+    with m mn p pn in
+        # a directory with the present one alone, as PATH
+        "no-" m @ mn @ str_cat mkdir-scratch
+        with bin binn in
+            p @ pn @ which drop bin @ binn @ p @ pn @ path_join symlink
+            "ok.sl --no-cache -o ok --temp-dir t-" m @ mn @ str_cat comp-cmd cache-env
+            "PATH" bin @ binn @ cmd_env
+            # (nasm's backend: l2s's default is its own assembler, no tool)
+            "L2_BACKEND" "nasm" cmd_env run
+        end
+        rc 1 assert=
+        err "[error] failed to exec " m @ mn @ str_cat ": No such file or directory" str_cat assert-contains
+        err "[error] command failed" assert-contains
+        out+err "Traceback" assert-not-contains
+    end
+end
+
+test "assembly to stdout, and annotated"
+    program
+    "p.sl --no-cache --emit-asm -o -" cli-out "w_main:" assert-contains
+    "-" scratch-path exists? assert-false
+    "p.sl --no-cache --emit-asm --annotate-asm -o -" cli-out
+    2dup "    ; p.sl:5  3 sq puti cr f" assert-contains
+    "%line" assert-not-contains
+    "p.sl --no-cache --emit-asm --annotate-asm --debug -o -" cli-out "%line" assert-contains
+end
+
+test "IR and tokens"
+    program
+    "p.sl --emit-ir" cli-out
+    2dup "word f\n  literal 1.5\n  word drop\n  literal 0.1\n" assert-contains
+    2dup "  literal \"a\\tb\"\n" assert-contains
+    "  word_ptr sq\n" assert-contains
+    "p.sl --emit-tokens" cli-out "1:1\timport\n1:8\tstdlib.sl\n2:1\tword\n" assert-starts-with
+end
+
+test "--clean keeps the compiler"
+    "b/sub" mkdir-scratch 2drop
+    "b/x.o" "" write-scratch 2drop
+    "b/l2c" "" write-scratch 2drop
+    "--clean --temp-dir " "b" scratch-path str_cat cli
+    code 0 assert=
+    "b" scratch-path listdir
+    with dl in
+        dl @ dl_len 1 assert=
+        dl @ dl_len 1 == if dl @ 0 dl_name "l2c" assert-str= end
+    end
+end
+
+test "options in a flags pragma"
+    "src" mkdir-scratch 2drop
+    "src/main.sl" "import stdlib.sl\nword main \"hi\" puts 0 end\n" write-scratch 2drop
+    "project.sl" "flags \"-o out/app -O2\"\nimport src/main.sl\n" write-scratch 2drop
+    "project.sl --no-cache" cli ok
+    "out/app" exe-out "hi\n" assert-str=
+end
+
+test "-v 1 times the phases"
+    program
+    "p.sl --no-cache -v 1 -o p" cli
+    err "[v1] parse and code emission:" assert-contains
+    err "[v1] total:" assert-contains
+end
+
+# Sources of one name share <temp>/<stem>.asm and .o: builds of them at
+# once wait for each other.
+test "builds of one name at once"
+    8 upto
+        with i in
+            "d" i @ int>s str_cat
+            with d dn in
+                d @ dn @ mkdir-scratch 2drop
+                d @ dn @ "/prog.sl" str_cat
+                "import stdlib.sl\nword main " i @ int>s str_cat " puti cr 0 end\n" str_cat write-scratch 2drop
+            end
+        end
+    end
+    # (the eight builds started together by the shell, each one's output
+    # and status kept in its directory)
+    "sh" cmd_new "-c" cmd_arg
+    "for i in 0 1 2 3 4 5 6 7; do (\"$0\" d$i/prog.sl --no-cache -o d$i/prog > d$i/log 2>&1; echo $? > d$i/rc) & done; wait"
+    cmd_arg l2c-path cmd_arg scratch cmd_cwd "NO_COLOR" "1" cmd_env cache-env run
+    8 upto
+        with i in
+            "d" i @ int>s str_cat
+            with d dn in
+                d @ dn @ "/rc" str_cat read-scratch "0\n" streq not if
+                    "the build of " d @ dn @ str_cat "/prog.sl failed:\n" str_cat
+                    d @ dn @ "/log" str_cat read-scratch str_cat fail-test
+                end
+                d @ dn @ "/prog" str_cat exe-out i @ int>s "\n" str_cat assert-str=
+            end
+        end
+    end
+end
+
+@timeout 120000
+test "--watch builds again when the source changes"
+    "w.sl" "import stdlib.sl\nword main 1 puti cr 0 end\n" write-scratch 2drop
+    # (the watcher's stdout and stderr in watch.log; exec: the pid is the
+    # compiler's)
+    "sh" cmd_new "-c" cmd_arg "exec \"$0\" w.sl -o w --watch > watch.log 2>&1" cmd_arg
+    l2c-path cmd_arg scratch cmd_cwd "NO_COLOR" "1" cmd_env
+    dup cmd_spawn swap cmd_free
+    monotonic_ns 60000000000 +
+    with pid deadline in
+        while "w" scratch-path exists? not monotonic_ns deadline @ < and do 200 sleep_ms end
+        500 sleep_ms
+        "w.sl" "import stdlib.sl\nword main 2 puti cr 0 end\n" write-scratch 2drop
+        # (a run may find the program being written again)
+        while monotonic_ns deadline @ < do
+            300 sleep_ms
+            "w" exe-out "2\n" streq if break end
+        end
+        "w" exe-out
+        pid @ 15 kill drop pid @ 0 waitpid 2drop
+        "2\n" assert-str=
+    end
+    "watch.log" read-scratch "[watch] w.sl changed; building again" assert-contains
+end
+
+test "--check-integrity, --docs and the REPL"
+    "--check-integrity" cli out "ok\n" assert-str=
+    "--docs --docs-query puts" cli
+    out "puts" assert-contains
+    out "[*, addr | len] -> [*]" assert-contains
+    "--repl" comp-cmd cache-env
+    "word sq\n  dup *\nend\n5 sq puti cr\n7 8\n:stack\n:doc puts\n:effect strlen\n:quit\n" cmd_stdin run
+    out "25" assert-contains
+    out "[7 8]" assert-contains
+    out "puts [*, addr | len] -> [*]" assert-contains
+    out "[* | addr] -> [* | len]" assert-contains
+end
+
+#l2-in [*, dir, dir_len, args | args_len] -> [*]
+# Runs the l2 entry point (the root's l2) in DIR (in the scratch
+# directory) with the arguments, NO_COLOR=1 and cache-env's settings for
+# DIR.
+word l2-in
+    with d dn a an in
+        "l2" root-path cmd_new a @ an @ args
+        d @ dn @ scratch-path cmd_cwd "NO_COLOR" "1" cmd_env
+        "XDG_CACHE_HOME" d @ dn @ "/.cache" str_cat scratch-path cmd_env "L2_COMPILER" "l2c" cmd_env
+        run
+    end
+end
+
+#require-build-l2c [*] -> [*]
+# Skips the test without build/l2c (the one the l2 entry point runs).
+word require-build-l2c
+    "build/l2c" root-path 2dup exists? if 2drop ret end
+    " not built" str_cat skip-test
+end
+
+# (-O3 with --release)
+test-each "the l2 entry point" ( "" ) ( "--release" )
+    require-build-l2c
+    with f fn in
+        "demo" f @ fn @ "-" "_" replace str_cat
+        with name nn in
+            "." "new " name @ nn @ str_cat l2-in
+            code 0 assert=
+            name @ nn @ "run " f @ fn @ str_cat l2-in
+            code 0 assert=
+            out "Hello from " name @ nn @ str_cat "!\n" str_cat assert-str=
+            name @ nn @ "test " f @ fn @ str_cat l2-in
+            code 0 == not if "l2 test failed:\n" report str_cat fail-test end
+            out "1 passed, 0 failed" assert-contains
+            name @ nn @ "build " f @ fn @ str_cat l2-in
+            code 0 assert=
+            name @ nn @ "/build/" str_cat name @ nn @ str_cat scratch-path exists? assert-true
+        end
+    end
+end
+
+test "a shebang script"
+    require-build-l2c
+    "hello.sl" "#!/usr/bin/env -S l2 run\nimport stdlib.sl\nword main argc puti cr 0 end\n" write-scratch
+    2dup 493 chmod drop
+    cmd_new "a" cmd_arg "b" cmd_arg scratch cmd_cwd
+    "PATH" root ":" str_cat "PATH" getenv drop str_cat cmd_env
+    "XDG_CACHE_HOME" ".c" scratch-path cmd_env "L2_COMPILER" "l2c" cmd_env
+    run
+    code 0 assert=
+    out "3\n" assert-str=
+    "build" scratch-path exists? assert-false
+end

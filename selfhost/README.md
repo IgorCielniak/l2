@@ -157,7 +157,8 @@ assembler (`ld` links a program that calls C functions, with libc and libm).
   `-O0` (and `--fast-build`) turns them all off; `--no-peephole`,
   `--no-loop-unroll`, `--no-folding`, `--no-auto-inline`, `--no-asm-opt` and
   `--no-string-dedup` each its part; `L2_OPT_DISABLE` turns rules off by l2c's
-  names, so `tools/test_optimizer_mutation.py --compiler PATH` runs on l2s.
+  names, so `tools/l2tests/test_optimizer_mutation.sl` (built and run with
+  `L2C=PATH`) runs on l2s.
   The cache is on where l2c's is: not with `-O0`, `--fast-build`,
   `--no-peephole` or `--no-auto-inline`, nor in the builds above that are not
   plain; there the code of each op is l2c's code of it with the cache off.
@@ -426,7 +427,7 @@ assembly.
 - Its `--debug` and `--crash-handler` builds carry l2c's frame table and DWARF
   (`.debug_frame` and `.debug_info`; `--debug`'s `.debug_line` too), the same
   text as l2c's, written by its own assembler: gdb and perf unwind and name
-  l2s's programs' words as l2c's (`tools/test_debug_frame.py` checks both
+  l2s's programs' words as l2c's (`tools/l2tests/test_debug_frame.sl` checks both
   compilers). Its `--profile` builds carry the frame table as l2c's.
 - Its labels are l2c's (the name's letters, digits and `_` kept, any other byte as `_`
   and its two hex digits), so the assembly lines the tests' `*.asm.require` files ask
@@ -656,7 +657,7 @@ The test suite and the tools' tests run against l2s as they run against l2c:
 ```bash
 python3 test.py --compiler selfhost/l2s           # the suite, built by l2s
 python3 run_test_matrix.py --target l2s           # every suite, against l2s
-L2_TARGET=l2s python3 tools/test_c_frontend.py    # one of the tools' tests
+L2_TARGET=l2s L2C=selfhost/l2s tools/l2tests/run.sh tools/l2tests/test_c_frontend.sl   # one of the tools' suites
 ```
 
 `run_test_matrix.py --target l2s` builds l2c, libl2 and l2s's library, runs
@@ -668,7 +669,7 @@ under `tools/l2tests/`, and each tool test that names a target with
 libraries `build/libl2s.so` and `build/libl2s.a`). A build that is missing
 fails the test there instead of skipping it.
 
-`tools/test_selfhost.py` (part of both matrices) checks the compilers of this
+`tools/l2tests/test_selfhost.sl` (part of both matrices) checks the compilers of this
 directory against l2c:
 - the fixed point of both compilers, and that every stage-0 build (l2c at
   `-O0` to `-O3`, the Python compiler) writes the same text;

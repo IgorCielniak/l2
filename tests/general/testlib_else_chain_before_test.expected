@@ -1,0 +1,7 @@
+PASS  chains/classifies
+PASS  chains/names (-4 "negative")
+PASS  chains/names (0 "zero")
+PASS  chains/names (9 "positive")
+PASS  chains/a class from 1 to 3
+
+5 passed (seed 1)

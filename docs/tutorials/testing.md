@@ -392,19 +392,21 @@ and the Python compiler.
 
 ## Tests that drive the compiler
 
-The suites in `tools/l2tests` test the compilers themselves. `tools/l2tests/support.sl`
-gives them a few words:
+The suites in `tools/l2tests` test the compilers themselves (every check of the
+compilers from the outside is one of them). `tools/l2tests/support.sl` gives them
+a few words:
 
-- `l2c` and `python-l2` (`l2c-in` and `python-l2-in` to run in a given directory) make
-  a command, and `arg` and `args` add its arguments.
-- `run` runs the command. `code`, `out` and `err` then give its exit code, stdout and
-  stderr.
-- `out+err` gives both outputs as one string, and `lines-of` splits a text into
-  lines.
-- `write-scratch` writes a file into the test's own scratch directory and gives its
-  path, `read-scratch` reads one back, and `scratch` and `scratch-path` name that
-  directory and paths in it. `root` and `root-path` name the repository and paths
-  in it.
+- `l2c` (`l2c-in` to run in a given directory) makes a command running the
+  compiler under test (`build/l2c`, or `selfhost/l2s` with `L2_TARGET=l2s`, or
+  what `L2C` names), and `cmd_arg` and `args` add its arguments.
+- `run` runs the command. `code`, `out` and `err` then give its exit code, stdout
+  and stderr, and `out+err` both.
+- `write-scratch` writes a file into the test's own scratch directory and gives
+  its path, `read-scratch` reads one back, and `scratch` and `scratch-path` name
+  that directory and paths in it. `root` and `root-path` name the repository and
+  paths in it.
+- `golden` compares a text with the one recorded in `tools/goldens/NAME.json`
+  (`L2_UPDATE_GOLDENS=1` records it instead).
 
 The commands run with `NO_COLOR=1`. A test looks like this:
 
@@ -412,7 +414,7 @@ The commands run with `NO_COLOR=1`. A test looks like this:
 test "compiles"
     "prog.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
     with p pn in
-        l2c p @ pn @ arg "--no-artifact" arg run
+        l2c p @ pn @ cmd_arg "--no-artifact" cmd_arg run
     end
     code 0 assert=
     err "error" assert-not-contains
@@ -437,9 +439,9 @@ and a long loop split over a few rows of `test-each` runs at once too.
 ## The corpus runner
 
 `tools/l2test.sl` runs the corpus under `tests/`, the examples and the
-documentation's examples. It is `test.py` written in L2: the same cases, files,
-checks, modes and messages, with each case in a process of its own and several at
-once:
+documentation's examples, with each case in a process of its own and several at
+once (`test.py` is the same runner in Python, kept but no longer run by the
+matrix):
 
 ```bash
 build/l2c tools/l2test.sl -o build/l2test
@@ -450,7 +452,7 @@ build/l2test --compiler build/l2c --durations 10     # the ten slowest cases
 ```
 
 `build/l2test --help` lists its options, which are `test.py`'s; without `--compiler`
-it tests the Python compiler, as `test.py` does. l2c runs the file's
+it tests `$L2C`, else `build/l2c`. l2c runs the file's
 compile-time code with the Keystone assembler. Set `L2_KEYSTONE_PATH` as `test.py` and
 `tools/l2tests/run.sh` do, or build it with `tools/l2tests/run.sh tools/l2test.sl --
 ARGS`.
@@ -460,7 +462,8 @@ It differs from `test.py` in these ways:
 - A failure's diff is its own line diff, not difflib's.
 - Regular expressions go through `regex.sl`. The corpus's expressions are in the
   syntax both read.
-- A Python module named in `requires` is looked for in the repository's `.venv`.
+- A Python module named in `requires` is looked for with the repository's `.venv`
+  Python, else `python3`.
 - The summary ends with the run's time.
 - A program's output is read until the program ends, not until every process that
   inherited its output closes it.

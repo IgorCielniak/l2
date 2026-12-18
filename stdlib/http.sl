@@ -90,38 +90,45 @@ end
 
 #http_parse_request_line [* | req] -> [* | ok]
 # Splits "METHOD /path?query HTTP/1.1" into the method, path and query
-# fields; 0 when the request line is malformed.
+# fields; 0 when the request line (the bytes before the first CR or LF) is
+# malformed: no space after the method, or none after the target.
 word http_parse_request_line
     with req in
-        req @ http_raw 32 index_of_byte
-        dup 0 <= if
-            drop 0
-        else
-            with method_len in
-                req @ 24 req @ http_buf __http_field!
-                req @ 32 method_len @ __http_field!
-                req @ http_buf method_len @ + 1 +
-                req @ 16 + @ method_len @ - 1 -
-                with target target_len in
-                    target @ target_len @ 32 index_of_byte
-                    dup 0 <= if
-                        drop 0
-                    else
-                        with tlen in
-                            target @ tlen @ 63 index_of_byte
-                            dup 0 < if drop tlen @ end
-                            with plen in
-                                req @ 40 target @ __http_field!
-                                req @ 48 plen @ __http_field!
-                                plen @ tlen @ < if
-                                    req @ 56 target @ plen @ + 1 + __http_field!
-                                    req @ 64 tlen @ plen @ - 1 - __http_field!
-                                else
-                                    req @ 56 target @ __http_field!
-                                    req @ 64 0 __http_field!
+        # (the request line: up to the first CR or LF)
+        req @ http_raw 10 index_of_byte dup 0 < if drop req @ 16 + @ end
+        req @ http_raw 13 index_of_byte dup 0 < if drop req @ 16 + @ end
+        min
+        with line_len in
+            req @ http_buf line_len @ 32 index_of_byte
+            dup 0 <= if
+                drop 0
+            else
+                with method_len in
+                    req @ 24 req @ http_buf __http_field!
+                    req @ 32 method_len @ __http_field!
+                    req @ http_buf method_len @ + 1 +
+                    line_len @ method_len @ - 1 -
+                    with target target_len in
+                        target @ target_len @ 32 index_of_byte
+                        dup 0 <= if
+                            drop 0
+                        else
+                            with tlen in
+                                target @ tlen @ 63 index_of_byte
+                                dup 0 < if drop tlen @ end
+                                with plen in
+                                    req @ 40 target @ __http_field!
+                                    req @ 48 plen @ __http_field!
+                                    plen @ tlen @ < if
+                                        req @ 56 target @ plen @ + 1 + __http_field!
+                                        req @ 64 tlen @ plen @ - 1 - __http_field!
+                                    else
+                                        req @ 56 target @ __http_field!
+                                        req @ 64 0 __http_field!
+                                    end
                                 end
+                                1
                             end
-                            1
                         end
                     end
                 end

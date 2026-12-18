@@ -2,8 +2,8 @@ import stdlib.sl
 
 # One word per peephole rule over words (the rule is in the word's name);
 # the .asm.golden file pins what each compiles to, so turning a rule off
-# (L2_OPT_DISABLE, tools/test_optimizer_mutation.py) shows up.  The inputs
-# come from argc, so nothing folds to a constant.  Built with
+# (L2_OPT_DISABLE, tools/l2tests/test_optimizer_mutation.sl) shows up.  The
+# inputs come from argc, so nothing folds to a constant.  Built with
 # --no-auto-inline (the meta file): the stack cache, which makes most
 # shuffles free anyway, is off then.
 

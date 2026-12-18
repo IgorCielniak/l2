@@ -19015,7 +19015,8 @@ word shadow-check
         end
         0
         with i in
-            while i @ nincs @ < do
+            # (nincs and l2s's own two: shadow-dir names the last two)
+            while i @ nincs @ 2 + < do
                 i @ 0 == if "" else i @ 1 == if "stdlib/" else
                     i @ nincs @ < if i @ incs entry dup @ swap 8 + @ else 0 0 end
                 end end
@@ -61759,15 +61760,15 @@ word uses-eval?
 end
 
 #tb-eval-lib [*] -> [*]
-# l2s's library for the link, quoted: L2S_LIB's path, else the
-# build/libl2s.a beside l2s's directory (tools/build_libl2s.sh makes it).
+# l2s's library for the link, quoted: L2S_LIB's path, else build/libl2s.a
+# under the root l2s reads its stdlib from (tools/build_libl2s.sh makes it).
 word tb-eval-lib
     "L2S_LIB" oa-getenv
     dup if dup c@ 0 != else 0 end if
         dup strlen tb-quoted ret
     end
     drop
-    " '" tb-append 0 incs entry dup @ swap 8 + @ tb-append "../build/libl2s.a'" tb-append
+    " '" tb-append 0 incs entry dup @ swap 8 + @ tb-append "build/libl2s.a'" tb-append
 end
 
 #write-temp-asm [*] -> [* | changed]
@@ -64977,7 +64978,7 @@ word eval-lib-path
     drop
     ct-tb-n @
     with s in
-        0 incs entry dup @ swap 8 + @ tb-append "../build/libl2s.a" tb-append
+        0 incs entry dup @ swap 8 + @ tb-append "build/libl2s.a" tb-append
         s @ tb-cstr
     end
 end

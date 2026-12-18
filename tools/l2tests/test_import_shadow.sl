@@ -1,0 +1,74 @@
+# `import name.sl` finding a file next to the importer that has the name
+# of a module on the include path (a stdlib module) warns: the local file
+# hides the module.  `import ./name.sl` asks for the local file and does
+# not warn.  Checked on the compiler under test (support.sl's l2c-path),
+# with and without the build cache (its directory in the test's scratch
+# directory), the files in the scratch directory.
+#
+#   build/l2c tools/l2tests/test_import_shadow.sl -o build/l2tests/test_import_shadow
+#   build/l2tests/test_import_shadow
+
+import ./tools_support.sl
+
+#sources [*] -> [*]
+# Writes strbuf.sl (defining mine, 42) and the programs importing it as
+# strbuf.sl (bare.sl) and as ./strbuf.sl (explicit.sl).
+word sources
+    "strbuf.sl" "word mine 42 end\n" write-scratch 2drop
+    "bare.sl" "import stdlib.sl\nimport strbuf.sl\nword main mine puti cr 0 end\n" write-scratch 2drop
+    "explicit.sl" "import stdlib.sl\nimport ./strbuf.sl\nword main mine puti cr 0 end\n" write-scratch 2drop
+end
+
+#script [*, dir, dir_len, name, name_len, flags | flags_len] -> [*]
+# Runs the scratch directory's NAME with --script, the flags and the build
+# directory t in the scratch directory, in DIR, with the target's
+# settings; it must succeed and print 42.
+word script
+    with d dn n nn f fn in
+        d @ dn @ l2c-in n @ nn @ scratch-path cmd_arg "--script" cmd_arg f @ fn @ args
+        "--temp-dir" cmd_arg "t" scratch-path cmd_arg target-env run ok
+        out "42\n" assert-contains
+    end
+end
+
+#shown [*, path, path_len, dir | dir_len] -> [*, addr | len]
+# The absolute path as the compiler shows it from DIR: relative to DIR
+# when it is inside it, else as it is.
+word shown
+    "/" str_cat strip_prefix drop
+end
+
+#warning [*, dir | dir_len] -> [*, addr | len]
+# The warning for bare.sl, its paths as the compiler shows them from DIR
+# (the working directory).
+word warning
+    with d dn in
+        "`import strbuf.sl` finds " "strbuf.sl" scratch-path d @ dn @ shown str_cat
+        ", next to it, which hides " str_cat
+        "stdlib/strbuf.sl" root-path d @ dn @ shown str_cat
+        "; rename the local file, or write `import ./strbuf.sl`" str_cat
+    end
+end
+
+# (from the root, whose stdlib/ is the stdlib)
+test-each "a local file hiding a stdlib module warns" ( "--no-cache" ) ( "" )
+    with f fn in
+        sources
+        root "bare.sl" f @ fn @ script
+        err root warning assert-contains
+        root "explicit.sl" f @ fn @ script
+        err "hides" assert-not-contains
+    end
+end
+
+# The hidden module is looked for in the compiler's own stdlib directory
+# too, not only in the working directory's stdlib/ (l2s's shadow-check
+# stopped before its own two include directories, and warned only from the
+# root).
+test "a local file hiding a stdlib module warns from any directory"
+    sources
+    scratch "bare.sl" "--no-cache" script
+    err scratch warning assert-contains
+    scratch "explicit.sl" "--no-cache" script
+    err "hides" assert-not-contains
+end

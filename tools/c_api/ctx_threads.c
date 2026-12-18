@@ -1,5 +1,5 @@
 /* libl2 contexts: separate definitions, the sandbox, and evals from four
- * threads at once (tools/test_l2_ctx.py builds and runs it). */
+ * threads at once (tools/l2tests/test_l2_ctx.sl builds and runs it). */
 #include <stdio.h>
 #include <string.h>
 #include <pthread.h>

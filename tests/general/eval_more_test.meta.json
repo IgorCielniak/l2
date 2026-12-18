@@ -1,0 +1,9 @@
+{
+  "description": "eval.sl's eval-ok?, eval-file, compile-word and jit-asm through l2s's library, linked by name (libs) whatever --libl2 says, as eval.sl's words are l2s's; natively only (l2c cannot run eval.sl's :asm words at compile time: its body could not be JIT-compiled)",
+  "ct_run_main": false,
+  "stderr_regex": "unknown word 'nosuchword'[\\s\\S]*eval_file: cannot read /tmp/l2_eval_more_[0-9]+\\.sl[\\s\\S]*unknown word 'nosuchword2'[\\s\\S]*cannot read the instruction",
+  "native_only": true,
+  "libs": [
+    "build/libl2s.a"
+  ]
+}

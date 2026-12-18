@@ -61,19 +61,20 @@ examples/bf.sl -o bf`).
 
 ## In the test suite
 
-`test.py` compiles every example. Those whose `.meta.json` has
+The corpus runner (`tools/l2test.sl`) compiles every example. Those whose `.meta.json` has
 `"run_example": true` are also run, with the meta file's `args` and the `.stdin`
 file as input, and their output is compared with the `.expected` file (and
 standard error with `.stderr`, when there is one):
 
 ```bash
-python3 test.py --compiler build/l2c examples/
-python3 test.py --compiler build/l2c --update examples/wordfreq   # rewrite its .expected
+build/l2tests/l2test --compiler build/l2c examples/
+build/l2tests/l2test --compiler build/l2c --update examples/wordfreq   # rewrite its .expected
 ```
 
 An example that runs without an `.expected` file is only checked for running
 cleanly; to give a new one an expected output, create the file empty and run
 `--update` on it.
 
-The servers and the snake game need a network or a terminal, so the suite only
-compiles them.
+The servers and the snake game need a network or a terminal, so the corpus only
+compiles them; `tools/l2tests/test_examples_run.sl` runs snake under a
+pseudo-terminal and drives the HTTP server over a socket.

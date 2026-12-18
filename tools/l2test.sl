@@ -2,30 +2,37 @@
 #
 #   l2c tools/l2test.sl -o build/l2test
 #   build/l2test --compiler build/l2c --build-dir build/matrix/mine
-#   build/l2test --compiler selfhost/l2s_eval -j 8 general/ 'ct/*'
+#   build/l2test --compiler selfhost/l2s --libl2 l2s -j 8 general/ 'ct/*'
 #   tools/l2tests/run.sh tools/l2test.sl -- --compiler build/l2c
 #
 # (l2c runs this file's compile-time code with the Keystone assembler:
 # L2_KEYSTONE_PATH names it, as tools/l2tests/run.sh and test.py find it in
 # the .venv.)  The summary ends with the run's time; --durations N lists
-# the slowest cases.
+# the slowest cases.  run_test_matrix.py runs the corpus with it in each
+# mode (--ct-run-main, --script, --leak-check, --flags, --libl2,
+# L2_CHECK_RSTACK=1, L2_BACKEND=nasm), for l2c and for l2s.
 #
 # Run it from the repository's root (or name it with --root).  It finds the
 # cases test.py finds (tests/, examples/, the l2 examples of README.md and
 # docs/, extra_tests/ and --extra), reads their files as test.py does (the
 # .meta.json, .expected, .stderr, .compile.expected, .stdin, .args, .c,
 # .asm.forbid, .asm.require and .asm.golden next to each), builds each with
-# the compiler and checks it the same way, and reports in test.py's words.
-# Each case runs in a process of its own, at most -j of them at once (the
-# CPUs by default); cases that build a program of one name never run at the
-# same time.  `--help` lists the options.
+# the compiler (--compiler, else $L2C, else build/l2c) and checks it the
+# same way, and reports in test.py's words.  The use_l2 cases link the
+# libl2 --libl2 names, built first when it is stale; on an ARM host the
+# programs run under qemu-x86_64 ($L2_QEMU).  Each case runs in a process
+# of its own, at most -j of them at once (the CPUs by default); cases that
+# build a program of one name never run at the same time.  `--help` lists
+# the options.
 #
 # What differs from test.py: a failure's diff is a line diff of this
 # program's own (not difflib's), regular expressions are regex.sl's (the
 # corpus's are in the syntax both read), a Python module named in
-# "requires" is looked for in the repository's .venv, and a program's
-# output is read until it ends, not until every process that inherited it
-# closes it.
+# "requires" is looked for by the .venv's Python (else python3), not by the
+# one running test.py, and a program's output is read until it ends, not
+# until every process that inherited it closes it.  test.py also takes
+# documentation examples from main.py's _L2_CT_REF_TEXT and
+# _LANG_REF_ENTRIES; main.py (frozen) has neither, so there are none.
 
 import stdlib.sl
 import strbuf.sl
@@ -280,10 +287,13 @@ global g_build_reln
 global g_build_default      # the build directory is root/build
 global g_docdir
 global g_docdirn
-global g_compiler           # the compiler's path, or 0 for main.py
+global g_compiler           # the compiler's path
 global g_compilern
-global g_python
+global g_python             # the Python that looks for the modules "requires" names
 global g_pythonn
+global g_libl2              # --libl2: 1 for l2c's library (main.c's), 0 for l2s's
+global g_qemu               # the emulator programs run under on an ARM host, or 0
+global g_qemun
 global g_flags              # --flags, split (a string list)
 global g_patterns
 global g_run_example
@@ -1229,21 +1239,26 @@ word run
                     st @ @ 0xffff band
                     dup 0x7f band 0 == if 8 shr 0xff band else 0x7f band neg end
                 end
-                killed @ if
-                    drop 124
-                    eb @ strbuf_len 0 > if
-                        eb @ strbuf_str + 1 - c@ 10 != if eb @ 10 strbuf_append_char drop end
+                # (timed_out: 1 + the length of stderr before the note)
+                killed @ if eb @ strbuf_len 1 + else 0 end
+                with tmark in
+                    killed @ if
+                        drop 124
+                        eb @ strbuf_len 0 > if
+                            eb @ strbuf_str + 1 - c@ 10 != if eb @ 10 strbuf_append_char drop end
+                        end
+                        eb @ "<timed out after " strbuf_append tmo @ 1000 / strbuf_append_int "." strbuf_append
+                        tmo @ 1000 % dup 0 == if drop "0" strbuf_append else
+                            dup 100 % 0 == if 100 / strbuf_append_int else
+                            dup 10 % 0 == if 10 / dup 10 < if "0" strbuf_append end strbuf_append_int else
+                            dup 100 < if "0" strbuf_append end dup 10 < if "0" strbuf_append end strbuf_append_int
+                            end end
+                        end
+                        "s>" strbuf_append drop
                     end
-                    eb @ "<timed out after " strbuf_append tmo @ 1000 / strbuf_append_int "." strbuf_append
-                    tmo @ 1000 % dup 0 == if drop "0" strbuf_append else
-                        dup 100 % 0 == if 100 / strbuf_append_int else
-                        dup 10 % 0 == if 10 / dup 10 < if "0" strbuf_append end strbuf_append_int else
-                        dup 100 < if "0" strbuf_append end dup 10 < if "0" strbuf_append end strbuf_append_int
-                        end end
-                    end
-                    "s>" strbuf_append drop
+                    ob @ strbuf_detach eb @ strbuf_detach new-proc
+                    dup tmark @ Proc.timed_out!
                 end
-                ob @ strbuf_detach eb @ strbuf_detach new-proc
             end
         end
     end
@@ -1783,10 +1798,11 @@ end
 # ---------------------------------------------------------------------------
 
 #vm-forced? [* | leak] -> [* | flag]
-# Whether main is interpreted rather than run as native code: another
-# compiler than main.py (except for --leak-check), or L2_CT_RUN_VM.
+# Whether main is interpreted rather than run as native code: the compilers
+# run main in their VM, except for --leak-check, which traces the built
+# program (or L2_CT_RUN_VM asks for the VM there too).
 word vm-forced?
-    g_compiler @ 0 != swap not and if 1 else g_vm_env @ end
+    not if 1 else g_vm_env @ end
 end
 
 #script-mode? [* | c] -> [* | flag]
@@ -1914,16 +1930,17 @@ end
 # Runs the compiler on the case (_compile).
 word compile
     with c libs s sn in
-        strlist_new
-        g_compiler @ if
-            g_compiler @ g_compilern @ strlist_push
-        else
-            g_python @ g_pythonn @ strlist_push g_root @ g_rootn @ "main.py" join-path strlist_push
-        end
+        strlist_new g_compiler @ g_compilern @ strlist_push
         s @ sn @ strlist_push "-o" strlist_push c @ c-binary strlist_push "--no-cache" strlist_push
         g_build_default @ not if "--temp-dir" strlist_push g_build @ g_buildn @ strlist_push end
         c @ Case.libs@ strlist_len for
-            "-l" strlist_push c @ Case.libs@ c @ Case.libs@ strlist_len r@ - strlist_get strlist_push
+            c @ Case.libs@ c @ Case.libs@ strlist_len r@ - strlist_get
+            with l ln in
+                # (libl2 named by its path is the library --libl2 chose,
+                # which comes with the use_l2 ones)
+                l @ ln @ "build/libl2.a" streq l @ ln @ "build/libl2eval.a" streq or c @ Case.usel2@ and
+                not if "-l" strlist_push l @ ln @ strlist_push end
+            end
         end
         libs @ strlist_len for
             "-l" strlist_push libs @ libs @ strlist_len r@ - strlist_get strlist_push
@@ -1977,11 +1994,22 @@ word c-timeout
     Case.tmo@ dup 0 < if drop g_timeout_ms @ end
 end
 
+#emulated [* | argv] -> [* | argv]
+# The command of a program to run, under the emulator on an ARM host
+# (wrap_runtime_command; not when it already runs the emulator).
+word emulated
+    g_qemu @ not if ret end
+    dup 0 strlist_get path_base g_qemu @ g_qemun @ path_base streq if ret end
+    with argv in
+        strlist_new g_qemu @ g_qemun @ strlist_push argv @ strs-push
+    end
+end
+
 #run-binary [* | c] -> [* | proc]
 # Runs the case's program (_run_binary).
 word run-binary
     with c in
-        strlist_new c @ runtime-entry strlist_push c @ runtime-args strs-push
+        strlist_new c @ runtime-entry strlist_push c @ runtime-args strs-push emulated
         c @ case-env c @ stdin-data c @ c-timeout run
     end
 end
@@ -1994,14 +2022,21 @@ word find-cc
     "clang" find-program
 end
 
+#libl2-path [*] -> [*, addr | len]
+# The static libl2 the use_l2 cases link: build/libl2s.a (l2s's, the
+# default) or build/libl2c.a (main.c's, --libl2 l2c).
+word libl2-path
+    g_root @ g_rootn @ g_libl2 @ if "build/libl2c.a" else "build/libl2s.a" end join-path
+end
+
 #native-libs [* | c] -> [*, libs | ok]
-# Builds the case's C fixture (NAME.c next to it) or names libl2 (l2s's,
-# build/libl2s.a, as test.py links it): the libraries to link; ok 0 when
-# that failed (the note says why).
+# Builds the case's C fixture (NAME.c next to it) or names libl2 (the
+# library --libl2 chose): the libraries to link; ok 0 when that failed (the
+# note says why).
 word native-libs
     with c in
         c @ Case.usel2@ if
-            g_root @ g_rootn @ "build/libl2s.a" join-path
+            libl2-path
             2dup exists not if
                 "l2 library missing after build: " 2swap str_cat 0 -1 check 0 0 ret
             end
@@ -2085,8 +2120,14 @@ word events-error
             ls @ strlist_len for
                 ls @ ls @ strlist_len r@ - strlist_get json_parse
                 dup 0 == if drop 1 bad swap ! break end
-                dup "type" json_get dup 0 == if drop dup "event" json_get end
-                json_str str_copy types @ -rot strlist_push types swap !
+                # (a record's "type", else its "event"; one that is no object
+                # names nothing)
+                dup json_type JSON_OBJECT == if
+                    dup "type" json_get dup 0 == if drop dup "event" json_get end
+                    dup if dup json_type JSON_STRING == else 0 end if
+                        json_str str_copy types @ -rot strlist_push types swap !
+                    else drop end
+                end
                 json_free
             end
             bad @ if "event stream contains invalid JSON: " json_error str_cat 1 ret end
@@ -2134,11 +2175,16 @@ word run-external
                     format-proc "failed to compile external caller:\n" 2swap str_cat 0 -1 check 0 0 ret
                 end
                 drop
-                strlist_new exe @ exen @ strlist_push c @ runtime-args strs-push
+                strlist_new exe @ exen @ strlist_push c @ runtime-args strs-push emulated
                 c @ case-env c @ stdin-data c @ c-timeout run
-                dup Proc.code@ 124 == if
-                    dup p-err "\nexternal caller timed out" str_cat 2 pick swap Proc.err_len! over swap Proc.err!
+                # (read as text: "\r\n" as "\n"; a timeout's note is test.py's
+                # for a caller)
+                dup Proc.timed_out@ if
+                    dup Proc.err@ over Proc.timed_out@ 1 - "\nexternal caller timed out" str_cat
+                    2 pick swap Proc.err_len! over swap Proc.err!
                 end
+                dup p-out translate-newlines 2 pick swap Proc.out_len! over swap Proc.out!
+                dup p-err translate-newlines 2 pick swap Proc.err_len! over swap Proc.err!
                 1
             end
         end
@@ -2380,14 +2426,48 @@ word venv-site
     end
 end
 
+global g_modules            # string list: a module's name, "1" or "0" (whether Python finds it), ...
+
 #module? [*, name | namen] -> [* | flag]
-# Whether a Python module of that name is installed in the root's .venv.
+# Whether Python (the root's .venv's, else python3) finds a module of that
+# name, as test.py asks its own (importlib.util.find_spec); the answer is
+# kept, so ask in the runner before the cases' processes start.
 word module?
     with m mn in
-        venv-site not if 2drop 0 ret end
-        with s sn in
-            s @ sn @ m @ mn @ join-path dir?
-            s @ sn @ m @ mn @ ".py" str_cat join-path exists or
+        g_modules @ 0 == if strlist_new g_modules swap ! end
+        -1 g_modules @ strlist_len 2 / for
+            g_modules @ strlist_len 2 / r@ - 2 *
+            with i in
+                g_modules @ i @ strlist_get m @ mn @ streq if drop i @ end
+            end
+        end
+        dup 0 >= if g_modules @ swap 1 + strlist_get "1" streq ret end drop
+        strlist_new g_python @ g_pythonn @ strlist_push "-c" strlist_push
+        "import importlib.util, sys\ntry:\n    found = importlib.util.find_spec(sys.argv[1]) is not None\nexcept (ImportError, ValueError):\n    found = False\nsys.exit(0 if found else 1)\n"
+        strlist_push m @ mn @ strlist_push
+        g_base_env @ 0 -1 -1 run Proc.code@ 0 ==
+        dup g_modules @ m @ mn @ str_copy strlist_push rot if "1" else "0" end strlist_push g_modules swap !
+    end
+end
+
+#deps-missing? [* | c] -> [* | flag]
+# Whether a module the case requires is missing.
+word deps-missing?
+    Case.requires@
+    with rq in
+        0 rq @ strlist_len for rq @ rq @ strlist_len r@ - strlist_get module? not or end
+    end
+end
+
+#find-modules [* | cases] -> [*]
+# Asks Python once for each module the cases' "requires" name.
+word find-modules
+    with cs in
+        cs @ da_len for
+            cs @ cs @ da_len r@ - da_get Case.requires@
+            with rq in
+                rq @ strlist_len for rq @ rq @ strlist_len r@ - strlist_get module? drop end
+            end
         end
     end
 end
@@ -2596,46 +2676,64 @@ end
 global g_l2_failure         # why libl2 could not be built, or 0
 global g_l2_failuren
 
-#l2s-newest [*] -> [* | seconds]
+#l2s-newest [*] -> [* | ns]
 # The time of the latest change of l2s or of a source of its library
 # (a missing one counts for nothing).
 word l2s-newest
-    -1
-    g_root @ g_rootn @ "selfhost/l2s" join-path str_copy file_mtime max
-    g_root @ g_rootn @ "selfhost/l2s.sl" join-path str_copy file_mtime max
-    g_root @ g_rootn @ "selfhost/libl2s.sl" join-path str_copy file_mtime max
-    g_root @ g_rootn @ "selfhost/l2s_ssa.sl" join-path str_copy file_mtime max
-    g_root @ g_rootn @ "selfhost/l2s_ssa_c.sl" join-path str_copy file_mtime max
+    0
+    g_root @ g_rootn @ "selfhost/libl2s.sl" join-path str_copy file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s.sl" join-path str_copy file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s_ssa.sl" join-path str_copy file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s_ssa_c.sl" join-path str_copy file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s" join-path str_copy file_mtime_ns max
+end
+
+#build-libl2 [*] -> [* | proc]
+# Builds the library --libl2 chose when it is stale: l2c's by make (when
+# main.c is newer), l2s's by tools/build_libl2s.sh when build/libl2s.a or
+# build/libl2s.so is missing or older than l2s or its sources; the result
+# of the build (0 when nothing needed one).
+word build-libl2
+    g_libl2 @ if
+        strlist_new "make" strlist_push "-s" strlist_push "build/libl2c.a" strlist_push "build/libl2c.so" strlist_push
+        g_base_env @ 0 -1 -1 run ret
+    end
+    g_root @ g_rootn @ "build/libl2s.a" join-path g_root @ g_rootn @ "build/libl2s.so" join-path
+    with a an so son in
+        a @ an @ exists so @ son @ exists and if
+            a @ an @ str_copy file_mtime_ns so @ son @ str_copy file_mtime_ns min l2s-newest >=
+        else 0 end
+        if 0 ret end
+        strlist_new "bash" strlist_push g_root @ g_rootn @ "tools/build_libl2s.sh" join-path strlist_push
+        g_base_env @ 0 -1 -1 run
+    end
 end
 
 #ensure-libl2 [* | cases] -> [*]
-# Builds build/libl2s.a and build/libl2s.so (l2s's library, libl2's by
-# default) when a selected case needs them and they are missing or older
-# than l2s or its sources (tools/build_libl2s.sh, under
-# build/libl2s.build-lock as test.py takes it).
+# Builds libl2 (build/libl2s.* or, with --libl2 l2c, build/libl2c.*) when
+# a selected case that runs (not skipped, its metadata right) needs it and
+# it is stale, under build/libl2s.build-lock or build/libl2c.build-lock as
+# test.py takes them (runs side by side share build/); a failure is the
+# result of every case that links it.
 word ensure-libl2
     with cs in
-        0 cs @ da_len for cs @ cs @ da_len r@ - da_get Case.usel2@ or end
+        0 cs @ da_len for
+            cs @ cs @ da_len r@ - da_get
+            dup Case.usel2@ over Case.skip@ not and over Case.merr_len@ 0 == and swap deps-missing? not and or
+        end
         not if ret end
-        g_root @ g_rootn @ "build/libl2s.a" join-path g_root @ g_rootn @ "build/libl2s.so" join-path
-        with a an so son in
-            g_root @ g_rootn @ "build" join-path str_copy mkdir_p drop
-            g_root @ g_rootn @ "build/libl2s.build-lock" join-path str_copy drop 0x80241 420 syscall.open
-            dup 0 >= if dup 2 syscall.flock drop end
-            with lk in
-                a @ an @ exists so @ son @ exists and if
-                    a @ an @ str_copy file_mtime so @ son @ str_copy file_mtime min l2s-newest >=
-                else 0 end
-                not if
-                    strlist_new "bash" strlist_push g_root @ g_rootn @ "tools/build_libl2s.sh" join-path strlist_push
-                    g_base_env @ 0 -1 -1 run
-                    dup Proc.code@ if
-                        format-proc "failed to build l2 library:\n" 2swap str_cat
-                        g_l2_failuren swap ! g_l2_failure swap !
-                    else drop end
-                end
-                lk @ 0 >= if lk @ syscall.close drop end
-            end
+        g_root @ g_rootn @ "build" join-path str_copy mkdir_p drop
+        g_root @ g_rootn @ g_libl2 @ if "build/libl2c.build-lock" else "build/libl2s.build-lock" end join-path
+        str_copy drop 0x80241 420 syscall.open
+        dup 0 >= if dup 2 syscall.flock drop end
+        with lk in
+            build-libl2 dup if
+                dup Proc.code@ if
+                    format-proc g_libl2 @ if "failed to build l2 library:\n" else "failed to build libl2s:\n" end
+                    2swap str_cat g_l2_failuren swap ! g_l2_failure swap !
+                else drop end
+            else drop end
+            lk @ 0 >= if lk @ syscall.close drop end
         end
     end
 end
@@ -2712,7 +2810,8 @@ word run-cases
                         dup "fixture" g_l2_failure @ g_l2_failuren @ 0 -1 fail
                         1 Case.done! drop
                     else
-                        dup Case.merr_len@ over Case.skip@ or over Case.requires@ strlist_len or if
+                        # (a case decided without running anything: in this process)
+                        dup Case.merr_len@ over Case.skip@ or over deps-missing? or if
                             dup run-case 1 Case.done! drop
                         else
                             pids @ idxs @ fds @ launch
@@ -2770,7 +2869,9 @@ word usage
     "Runs the L2 test corpus as test.py does, many cases at a time.\n\n" out
     "  patterns              glob or substring filters for case names\n" out
     "  -j, --jobs N          cases at once (default: the CPUs)\n" out
-    "  --compiler PATH       the compiler to test (default: main.py)\n" out
+    "  --compiler PATH       the compiler to test, such as selfhost/l2s (default: $L2C, else build/l2c)\n" out
+    "  --libl2 l2s|l2c       the libl2 the use_l2 cases link: l2s's (build/libl2s.a, by\n" out
+    "                        tools/build_libl2s.sh; the default) or main.c's (build/libl2c.a, by make)\n" out
     "  --flags \"FLAGS\"       compiler flags for every case (the asm checks are then skipped)\n" out
     "  --build-dir DIR       directory for compiled programs (default build)\n" out
     "  --tests-dir DIR       directory of .sl cases (default tests)\n" out
@@ -2873,6 +2974,11 @@ word handle-arg
         a @ an @ "-j" starts_with? an @ 2 > and if a @ 2 + an @ 2 - parse-int-arg 1 max g_jobs swap ! ret end
         a @ an @ "--compiler" opt-value if str_copy g_compilern swap ! g_compiler swap ! ret end 2drop
         a @ an @ "--flags" opt-value if set-flags ret end 2drop
+        a @ an @ "--libl2" opt-value if
+            2dup "l2c" streq if 2drop 1 g_libl2 swap ! ret end
+            2dup "l2s" streq if 2drop 0 g_libl2 swap ! ret end
+            "argument --libl2: invalid choice: '" 2swap "' (choose from l2c, l2s)" s+3 arg-error ret
+        end 2drop
         a @ an @ "--build-dir" opt-value if g_bdn swap ! g_bd swap ! ret end 2drop
         a @ an @ "--tests-dir" opt-value if g_tdn swap ! g_td swap ! ret end 2drop
         a @ an @ "--examples-dir" opt-value if g_edn swap ! g_ed swap ! ret end 2drop
@@ -2892,7 +2998,7 @@ end
 word valued-option?
     with a an in
         0
-        "-j --jobs --compiler --flags --build-dir --tests-dir --examples-dir --root --run-example --extra --runtime-timeout --durations"
+        "-j --jobs --compiler --libl2 --flags --build-dir --tests-dir --examples-dir --root --run-example --extra --runtime-timeout --durations"
         ' ' split_char
         with opts in
             opts @ strlist_len for
@@ -2957,7 +3063,8 @@ word setup
     g_build_reln swap ! g_build_rel swap !
     g_build @ g_buildn @ "_doc_examples" join-path g_docdirn swap ! g_docdir swap !
     g_build @ g_buildn @ str_copy mkdir_p drop
-    g_compiler @ if g_compiler @ g_compilern @ resolve g_compilern swap ! g_compiler swap ! end
+    # (commands run in the root, as test.py's)
+    g_root @ g_rootn @ str_copy drop syscall.chdir drop
     g_root @ g_rootn @ ".venv/bin/python" join-path 2dup exists not if 2drop "python3" end
     g_pythonn swap ! g_python swap !
     strlist_new envp
@@ -2967,6 +3074,20 @@ word setup
             e @ 8 + e swap !
         end
         sl @ g_base_env swap !
+    end
+    # the compiler: --compiler, else $L2C, else build/l2c
+    g_compiler @ not if
+        g_base_env @ "L2C" env-get if dup 0 == if 2drop "build/l2c" end else 2drop "build/l2c" end
+        g_compilern swap ! g_compiler swap !
+    end
+    g_compiler @ g_compilern @ resolve g_compilern swap ! g_compiler swap !
+    # an ARM host runs the programs under qemu-x86_64 (or $L2_QEMU)
+    65 6 * alloc dup syscall.uname drop 260 + dup strlen
+    with m mn in
+        m @ mn @ to_lower 2dup "arm" starts_with? -rot "aarch" starts_with? or if
+            g_base_env @ "L2_QEMU" env-get not if 2drop "qemu-x86_64" end
+            g_qemun swap ! g_qemu swap !
+        end
     end
     "L2_CT_RUN_VM" env-flag g_vm_env swap !
     "L2_CHECK_RSTACK" env-flag g_rstack_env swap !
@@ -2984,9 +3105,14 @@ end
 word main
     parse-args
     setup
+    g_qemu @ if
+        g_qemu @ g_qemun @ find-program nip nip not g_qemun @ 0 == or if
+            "[error] " g_qemu @ g_qemun @ " not found; install qemu-user or set L2_QEMU" s+3 eputs 1 ret
+        end
+    end
     g_tests @ g_testsn @ dir? not if "tests directory not found" eputs 1 ret end
-    g_compiler @ 0 == g_root @ g_rootn @ "main.py" join-path exists not and if
-        "main.py missing; cannot compile tests" eputs 1 ret
+    g_compiler @ g_compilern @ exists not if
+        g_compiler @ g_compilern @ " missing: build it first (make, or tools/build_l2_lib.sh)" str_cat eputs 1 ret
     end
     discover
     64 da_new
@@ -2997,6 +3123,7 @@ word main
     with sel in
         sel @ da_len 0 == if "no tests matched the provided filters" eputs 1 ret end
         g_list @ if sel @ sel @ da_len print-listing 0 ret end
+        sel @ find-modules
         sel @ ensure-libl2
         monotonic_ns
         sel @ sel @ da_len run-cases

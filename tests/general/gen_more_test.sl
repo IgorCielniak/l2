@@ -1,0 +1,41 @@
+# gen.sl's gen_push_arg, which no other test calls: the arguments of a
+# generator's word pushed one by one before it starts (the last one pushed
+# on top), as many as the word takes; and gen_new_arg's single argument
+# with gen_push_arg's after it.
+import stdlib.sl
+import gen.sl
+
+#range [*, from, to | step] -> [*]
+# Yields from, from + step, ... while below to.
+word range
+    with from to step in
+        from @ while dup to @ < do dup gen_yield step @ + end drop
+    end
+end
+
+#show_all [* | gen] -> [*]
+# Prints every value the generator yields, then frees it.
+word show_all
+    dup foreach_gen puti 32 putc end cr
+    gen_free
+end
+
+word main
+    &range gen_new
+    dup 3 gen_push_arg
+    dup 20 gen_push_arg
+    dup 4 gen_push_arg
+    show_all
+    # gen_new_arg's argument below the ones pushed after it
+    &range 10 gen_new_arg
+    dup 13 gen_push_arg
+    dup 1 gen_push_arg
+    show_all
+    # nothing to yield: from is not below to
+    &range gen_new
+    dup 5 gen_push_arg dup 5 gen_push_arg dup 1 gen_push_arg
+    dup gen_next puti 32 putc puti 32 putc
+    dup gen_done? puti cr
+    gen_free
+    0
+end

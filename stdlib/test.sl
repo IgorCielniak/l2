@@ -493,6 +493,24 @@ word __l2t-done
 end
 compile-only
 
+# test, test-each, property and the fixtures open blocks that `end` closes:
+# the compilers' scans ahead for an `end` (an else-if chain's closed by one
+# `end`, a with's) count them as such, so the ends of a test after a word
+# are not taken for the word's.
+#__l2t-register [*] -> [*]
+word __l2t-register
+    "test" ct-parser-register-block-opener
+    "test-each" ct-parser-register-block-opener
+    "property" ct-parser-register-block-opener
+    "before-each" ct-parser-register-block-opener
+    "after-each" ct-parser-register-block-opener
+    "before-all" ct-parser-register-block-opener
+    "after-all" ct-parser-register-block-opener
+end
+immediate
+compile-only
+__l2t-register
+
 #test [*] -> [*]
 # `test "NAME" BODY end`: declares a test.
 word test

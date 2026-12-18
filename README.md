@@ -65,7 +65,7 @@ If you've used **Forth** or **Factor**, L2 will feel familiar. If you've hand-wr
 **Optional:**
 
 - NASM, for `--backend nasm`, the `--debug` build of an object or a library, the
-  tests that compare the own assembler with nasm (`tools/test_x86_encoder.py`),
+  tests that compare the own assembler with nasm (`tools/l2tests/test_x86_encoder.sl`),
   and the Python compiler (which assembles with nasm by default).
 - Keystone: `l2c` assembles the `:asm` bodies compile-time code runs with its own
   assembler and, failing that, with keystone; main.c's `libl2` uses it for its
@@ -122,16 +122,15 @@ Run the test suite, with each compiler (see [CONTRIBUTING.md](CONTRIBUTING.md) f
 modes and the full matrix):
 
 ```bash
-python3 test.py                          # build/l2c (the default)
-python3 test.py --compiler selfhost/l2s
+tools/l2tests/run.sh tools/l2test.sl -- --compiler build/l2c     # build the runner, run the corpus
+build/l2tests/l2test --compiler selfhost/l2s                     # again, with l2s
+tools/l2tests/run.sh                                             # the suites of tools/l2tests
 ```
 
-`tools/l2test.sl` is the same runner written in L2. It runs the cases several at a
-time, in a process each:
-
-```bash
-tools/l2tests/run.sh tools/l2test.sl -- --compiler build/l2c
-```
+`tools/l2test.sl`, the corpus runner, is written in L2 and runs the cases several
+at a time, in a process each; the suites in `tools/l2tests` test the compilers
+from the outside (`test.py` is the corpus runner in Python, no longer run by the
+matrix).
 
 Unit tests for your own L2 code use `stdlib/test.sl`. You declare tests at the top
 level with `test "name" ... end`, and the program runs them in parallel:
@@ -849,7 +848,7 @@ compile daemon (it has none, and starts in about a millisecond),
 `--ct-vm`, `--docs-html`, and the documentation server's (`--docs-serve`,
 `--docs-host`, `--docs-port`, `--docs-no-browser`, `--docs-root`, `--docs-all`,
 `--docs-include-tests`); `--no-daemon` and `--force-stdlib` are accepted and do
-nothing (`tools/test_c_flags.py` checks the options). `--docs` (with `--docs-query`),
+nothing (`tools/l2tests/test_c_flags.sl` checks the options). `--docs` (with `--docs-query`),
 `--repl` and `--check-integrity` are in both.
 The `l2` command (`./l2 build`, `./l2 run`, ...) runs `l2c` (`build/l2c`, an installed
 one, or one on the `PATH`); `--release` before a command's other options adds `-O3`.
@@ -922,7 +921,7 @@ unless `-o` names it; `ld` links a program that calls C functions or libraries, 
 `--artifact` makes an object that `ld` or `ar` takes; `--run` runs it); `--emit-asm`
 writes the assembly instead, to stdout with `-o -`. `l2s --help` lists its options.
 
-`tools/test_selfhost.py` checks this for both compilers, with stage 0 built by each
+`tools/l2tests/test_selfhost.sl` checks this for both compilers, with stage 0 built by each
 compiler and level. It also checks that the programs stage 1 builds behave as l2c's
 builds of them (`selfhost/tests/features.sl`, `selfhost/hello.sl` and the test
 programs l2s takes), and the error messages.
@@ -1270,7 +1269,7 @@ themselves (an object that `ld` links when the program has externs or libraries,
 `--artifact`, `--pie` and `--libc`). The encoder writes nasm's bytes for every
 instruction nasm takes in 64-bit mode: the common ones by hand-written cases, the rest
 from nasm's instruction table (`tools/gen_x86_table.py` turns nasm's `insns.dat` into
-it), matched and encoded as nasm does (`tools/test_x86_encoder.py` checks it against
+it), matched and encoded as nasm does (`tools/l2tests/test_x86_encoder.sl` checks it against
 nasm). `--backend nasm` (or `L2_BACKEND=nasm`) uses `nasm` and `ld` instead, as does
 the `--debug` build of an object or a library, and any program the own assembler
 cannot build.
@@ -1530,7 +1529,7 @@ main.c's library has its own compiler (in C), which supports the compile-time la
 the value, list, map, string, token and parser words, macros and quotations, `match`,
 language packs, the rewrite engine, events, diagnostics and error recovery, and token
 provenance, `cstruct`, `cimport` and custom frontends: the language `l2c` compiles.
-`tools/test_c_vm_parity.py` checks every word the C compiler implements against recorded
+`tools/l2tests/test_c_vm_parity.sl` checks every word the C compiler implements against recorded
 results, and `tools/eval_parity.py` runs the test suite through eval and compares with the
 compiled programs' output.
 

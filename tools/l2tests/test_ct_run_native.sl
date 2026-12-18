@@ -1,0 +1,360 @@
+# --ct-run-main and --script run the program's `main` after parsing, with
+# the --ct-argv items as its arguments and its result as the exit status;
+# --leak-check runs it as native code traced with ptrace.  Checked on the
+# compiler under test (support.sl's l2c-path), which runs --script's `main`
+# in its compile-time VM (native code that switches stacks, as async.sl's
+# tasks, too: the VM follows the switches).  The compiles run from the root
+# (the programs import stdlib/stdlib.sl from there), with the target's
+# settings, an empty stdin and the build directory in the scratch
+# directory.
+#
+#   build/l2c tools/l2tests/test_ct_run_native.sl -o build/l2tests/test_ct_run_native
+#   build/l2tests/test_ct_run_native
+
+import ./tools_support.sl
+import net.sl
+
+#ct-cmd [*, path, path_len, flags | flags_len] -> [* | cmd]
+# The compiler compiling PATH (absolute, or in the scratch directory) with
+# the flags (split at spaces), from the root, with the target's settings,
+# an empty stdin and the build directory t in the scratch directory; not
+# yet run.
+word ct-cmd
+    with p pn f fn in
+        p @ pn @ "/" starts_with? not if p @ pn @ scratch-path pn swap ! p swap ! end
+        l2c p @ pn @ cmd_arg f @ fn @ args "--temp-dir" cmd_arg "t" scratch-path cmd_arg
+        target-env "" cmd_stdin
+    end
+end
+
+#ct-run [*, path, path_len, flags | flags_len] -> [*]
+# Runs ct-cmd.
+word ct-run ct-cmd run end
+
+#program-output [*] -> [*, addr | len]
+# The last run's stdout without the compiler's [info] and [ctvm] lines:
+# the program's own output.
+word program-output
+    out lines
+    with sl in
+        "" sl @ strlist_len upto
+            sl @ swap strlist_get
+            with l ln in
+                l @ ln @ "[info]" starts_with? l @ ln @ "[ctvm]" starts_with? or not if
+                    l @ ln @ str_cat "\n" str_cat
+                end
+            end
+        end
+    end
+end
+
+#argv-program [*] -> [*]
+# Writes prog.sl: main prints CT, argc, its first argument and a line of
+# its stdin, and exits with 7.
+word argv-program
+    "prog.sl" "import stdlib/stdlib.sl
+word main
+    \"ct \" write_buf CT puti cr
+    \"argc \" write_buf argc puti cr
+    \"arg \" write_buf 1 argv@ dup strlen write_buf cr
+    64 alloc dup 64 input \"in \" write_buf write_buf cr
+    7
+end
+" write-scratch 2drop
+end
+
+# As the compiled program: main's result is the exit status.
+test-each "the CT flag, argv, stdin and the exit code" ( "--ct-run-main --no-artifact" ) ( "--script" )
+    argv-program
+    " --ct-argv hello" str_cat "prog.sl" 2swap ct-cmd "piped" cmd_stdin run
+    rc 7 assert=
+    program-output "ct 1\nargc 2\narg hello\nin piped\n" assert-str=
+end
+
+# In the compiled program `CT` is 0.
+test "CT in the compiled program"
+    argv-program
+    "prog.sl" "-o " "prog" scratch-path str_cat ct-run ok
+    "prog" prog "hello" cmd_arg "piped" cmd_stdin run
+    rc 7 assert=
+    out "ct 0\nargc 2\narg hello\nin piped\n" assert-str=
+end
+
+test "a crash reports its signal, and main runs once"
+    "crash.sl" "import stdlib/stdlib.sl\nword main 0 0 ! 0 end\n" write-scratch 2drop
+    "crash.sl" "--script" ct-run
+    rc 139 assert=
+    # `compile-time main` already ran it: --script does not run it again
+    "once.sl" "import stdlib/stdlib.sl\nword main \"ran\" puts end\ncompile-time main\n" write-scratch 2drop
+    "once.sl" "--script" ct-run
+    rc 0 assert=
+    program-output "ran\n" assert-str=
+end
+
+# Macros, immediate words and compile-time list/map code run while
+# parsing; their result is what `main` prints.
+test "compile-time metaprogramming is unchanged"
+    "meta.sl" "import stdlib/stdlib.sl
+macro list-score `$( list-new 1 list-append 4 list-append 9 list-append list-length 10 * )` emit ;
+macro sum-all match [ $( $x:int )*, \\; ] => `0 $( $x + )*` emit end ;
+macro twice (x) `$x $x +` emit ;
+word main list-score puti cr sum-all 1 2 3 ; puti cr twice 21 puti cr 0 end
+" write-scratch 2drop
+    "meta.sl" "--script" ct-run
+    rc 0 assert=
+    program-output "30\n6\n42\n" assert-str=
+end
+
+#mmap-prelude [*] -> [*, addr | len]
+# raw_mmap and raw_munmap (the system calls made by :asm words), helper
+# (allocating 64 bytes) and make-list.
+word mmap-prelude
+    "import stdlib/stdlib.sl
+:asm raw_mmap {
+ mov rax, 9
+ xor rdi, rdi
+ mov rsi, 8192
+ mov rdx, 3
+ mov r10, 34
+ mov r8, -1
+ xor r9, r9
+ syscall
+ sub r12, 8
+ mov [r12], rax
+} ;
+:asm raw_munmap {
+ mov rsi, [r12]
+ mov rdi, [r12 + 8]
+ add r12, 16
+ mov rax, 11
+ syscall
+} ;
+word helper 64 alloc drop end
+word make-list [ 1 2 3 ] end
+"
+end
+
+#leak-case [*, prelude, prelude_len, name, name_len, body, body_len | leaks] -> [*, addr | len]
+# Runs main = BODY (after the prelude, in NAME.sl) with --leak-check.
+# LEAKS: 1 when the check must fail, 0 when it must pass, -1 not checked.
+# Its report (stdout and stderr) is left, to be checked for a fragment.
+word leak-case
+    with pa pn n nn b bn leaks in
+        n @ nn @ ".sl" str_cat pa @ pn @ "word main " str_cat b @ bn @ str_cat " 0 end\n" str_cat write-scratch
+        "--leak-check" ct-run
+        leaks @ 0 >= if
+            out+err "mmap leak check " leaks @ if "failed" else "passed" end str_cat assert-contains
+            rc leaks @ assert=
+        end
+        out+err
+    end
+end
+
+# --leak-check traces the program's own mmap / munmap / mremap system
+# calls, whichever word makes them.
+# ( case, main's body, 1 leaks / 0 does not / -1 not checked, a fragment of the report )
+test-each "--leak-check tracks mmap system calls"
+    ( "balanced" "64 alloc 64 free raw_mmap 8192 raw_munmap" 0 "mmap_calls=2 munmap_calls=2" )
+    ( "direct_leak" "raw_mmap drop" 1 "leaked_regions=1 leaked_bytes=8192" )
+    ( "list_leak" "[ 1 2 3 ] drop" 1 "leaked_regions=1 leaked_bytes=32" )
+    ( "list_freed" "[ 1 2 3 ] dup @ 1 + 8 * free" 0 "leaked_regions=0" )
+    ( "partial" "raw_mmap dup 4096 raw_munmap 4096 + 4096 raw_munmap" 0 "munmap_calls=2" )
+    ( "middle" "raw_mmap dup 4096 + 4096 raw_munmap 4096 raw_munmap" 0 "anomalies=0" )
+    ( "two_regions" "raw_mmap raw_mmap 2dup < if swap end drop 16384 raw_munmap" -1 "munmap_calls=1" )
+    ( "sites" "helper helper make-list drop" 1
+      "2 regions, 128 bytes still mapped, mapped in mmap <- alloc <- helper <- main\n[ctvm]   32 bytes at 0x" )
+    with n nn b bn leaks f fn in
+        # (middle: unmapping the end, then the start, of a region, the
+        # kernel's ranges; two_regions: one munmap over two neighbouring
+        # regions; sites: each leak names the word that mapped it and that
+        # word's callers)
+        mmap-prelude n @ nn @ b @ bn @ leaks @ leak-case
+        f @ fn @ assert-contains
+    end
+end
+
+# (in main, or in raw_munmap <- main: l2c copies the small :asm word into
+# main, l2s keeps it a call under --leak-check)
+test "--leak-check reports an munmap of memory the program did not map"
+    mmap-prelude "bad_unmap" "4294967296 4096 raw_munmap" 1 leak-case
+    "munmap of 0x100000000 \\(4096 bytes\\), which the program did not map, in (raw_munmap <- )?main\n"
+    assert-match
+end
+
+# The dynamic loader's and libc's own mappings are not the program's.
+test "--leak-check leaves out libc's mappings"
+    "libc.sl" "import stdlib/stdlib.sl\nextern labs 1 1\nword main -5 labs puti cr 0 end\n" write-scratch 2drop
+    "libc.sl" "--leak-check -l c" ct-run ok
+    out "5\n" assert-contains
+    out "mmap leak check passed: leaked_regions=0 leaked_bytes=0 mmap_calls=0" assert-contains
+end
+
+#fd-prelude [*] -> [*, addr | len]
+# open-file (opens /etc/hostname) and pipe-ends (a pipe's two ends).
+word fd-prelude
+    "import stdlib/stdlib.sl\nimport stdlib/linux.sl
+word open-file \"/etc/hostname\" drop 0 0 syscall.open end
+word pipe-ends 16 alloc dup syscall.pipe drop dup @ 4294967295 band swap dup 4 + @ 4294967295 band swap 16 free end
+"
+end
+
+# Descriptors the program opens and does not close, and closes of
+# descriptors that are not open, fail the check with their call sites.
+# ( case, main's body, 1 leaks / 0 does not, a fragment of the report )
+test-each "--leak-check tracks file descriptors"
+    ( "closed" "open-file syscall.close drop pipe-ends syscall.close drop syscall.close drop" 0
+      "fd leak check passed: leaked_fds=0 opened=3 closed=3 anomalies=0" )
+    ( "leak" "open-file drop" 1 "fd 3 (open) still open, opened in open-file <- main" )
+    ( "pipe_leak" "pipe-ends syscall.close drop drop" 1 "fd 3 (pipe) still open, opened in pipe-ends <- main" )
+    ( "double_close" "open-file dup syscall.close drop syscall.close drop" 1
+      "close of fd 3, which is not open (closed twice?), in main" )
+    ( "dup2" "open-file dup 9 syscall.dup2 drop syscall.close drop" 1 "fd 9 (dup2) still open, opened in main" )
+    ( "stdio" "1 syscall.close drop" 0 "leaked_fds=0" )
+    with n nn b bn leaks f fn in
+        "fd_" n @ nn @ str_cat ".sl" str_cat
+        fd-prelude "word main " str_cat b @ bn @ str_cat " 0 end\n" str_cat write-scratch
+        "--leak-check" ct-run
+        out+err "fd leak check " leaks @ if "failed" else "passed" end str_cat assert-contains
+        out+err f @ fn @ assert-contains
+        rc leaks @ assert=
+    end
+end
+
+test "async tasks run under --leak-check"
+    "tests/async_tasks.sl" root-path "--leak-check" ct-run ok
+    out "fd leak check passed: leaked_fds=0 opened=2 closed=2" assert-contains
+    "tests/async_tasks.expected" root-path file_read drop program-output 2swap assert-str=
+end
+
+# ---------------------------------------------------------------------------
+#  examples/http_server_async.sl under --script
+# ---------------------------------------------------------------------------
+
+#free-port [*] -> [* | port]
+# A TCP port of the loopback interface that was free a moment ago (bound
+# to port 0, the kernel's choice, and closed).
+word free-port
+    INADDR_LOOPBACK 0 1 tcp_listen
+    dup 0 < if drop "cannot bind a socket" fail-test -1 end
+    32 alloc 16 alloc
+    with fd sa len in
+        len @ 16 !
+        fd @ sa @ len @ syscall.getsockname drop
+        fd @ sock_close
+        sa @ 2 + c@ 8 shl sa @ 3 + c@ bor
+    end
+end
+
+#send-text [*, fd, addr | len] -> [*]
+# Writes the text to the socket.
+word send-text write_all drop end
+
+#recv-all [* | fd] -> [*, addr | len]
+# Reads the socket to its end (the server closes each connection), then
+# closes it.
+word recv-all dup fd_read_all drop rot sock_close end
+
+#connect [* | port] -> [* | fd]
+# A connection to 127.0.0.1:PORT (the test fails without one).
+word connect
+    INADDR_LOOPBACK swap tcp_connect
+    dup 0 < if drop "cannot connect to the server" fail-test -1 end
+end
+
+#request-text [*, port, path | path_len] -> [*, addr | len]
+# A GET request for PATH as Python's http.client writes it.
+word request-text
+    with port p pn in
+        "GET " p @ pn @ str_cat " HTTP/1.1\r\nHost: 127.0.0.1:" str_cat port @ int>s str_cat
+        "\r\nAccept-Encoding: identity\r\n\r\n" str_cat
+    end
+end
+
+#response [*, addr | len] -> [*, addr | len]
+# A response as "STATUS BODY": the status code of its first line and the
+# body after its headers ("" when it has no headers' end).
+word response
+    with a n in
+        a @ n @ "\r\n\r\n" index_of
+        dup 0 < if drop "" ret end
+        with he in
+            a @ n @ 32 index_of_byte
+            dup 0 < if drop "" ret end
+            1 + a @ + 3 " " str_cat
+            a @ he @ + 4 + n @ he @ - 4 - str_cat
+        end
+    end
+end
+
+#request [*, port, path | path_len] -> [*, addr | len]
+# GET PATH from 127.0.0.1:PORT: the response (response's form).
+word request
+    with port p pn in
+        port @ connect
+        dup port @ p @ pn @ request-text send-text
+        recv-all response
+    end
+end
+
+#read-line [* | fd] -> [*, addr | len]
+# A line read from the descriptor, without its newline ("" at its end).
+word read-line
+    64 strbuf_new 1 alloc
+    with fd sb c in
+        begin
+            fd @ c @ 1 read 1 < if break end
+            c @ c@ 10 == if break end
+            sb @ c @ c@ strbuf_append_char sb swap !
+        again
+        sb @ strbuf_detach
+    end
+end
+
+# (async.sl's tasks, in the compile-time VM: an accepting task and one per
+# connection, an idle connection that must not block the others, 20
+# clients at once)
+@timeout 180000
+test "an async HTTP server runs under --script"
+    free-port
+    # (the server's stderr in the scratch directory's server.err; timeout(1)
+    # ends it should the test not)
+    "sh" cmd_new "-c" cmd_arg "exec timeout 150 \"$@\" 2> \"$0\"" cmd_arg "server.err" scratch-path cmd_arg
+    l2c-path cmd_arg "examples/http_server_async.sl" root-path cmd_arg "--script --ct-argv" args
+    over int>s cmd_arg "--temp-dir" cmd_arg "t" scratch-path cmd_arg
+    root cmd_cwd target-env "NO_COLOR" "1" cmd_env
+    dup >r cmd_spawn_pipes r> cmd_free
+    with port pid in_fd out_fd in
+        in_fd @ syscall.close drop
+        pid @ 0 < if "cannot start the server" fail-test end
+        out_fd @ read-line
+        while 2dup "[info]" starts_with? do 2drop out_fd @ read-line end
+        trim "listening on http://127.0.0.1:" port @ int>s str_cat assert-str=
+        # an idle connection, its request unfinished
+        port @ connect
+        with idle in
+            idle @ "GET /echo HT" send-text
+            port @ "/hello" request "200 Hello from L2!\n" assert-str=
+            # twenty at once: all connected and asked, then read
+            20 da_new
+            with conns in
+                20 for
+                    port @ connect dup port @ "/hello" request-text send-text
+                    conns @ swap da_push conns swap !
+                end
+                conns @ da_len upto
+                    conns @ swap da_get recv-all response "200 Hello from L2!\n" assert-str=
+                end
+            end
+            idle @ "TP/1.1\r\n\r\n" send-text
+            idle @ recv-all "HTTP/1.1 200 OK" assert-starts-with
+        end
+        port @ "/shutdown" request "200 bye\n" assert-str=
+        out_fd @ fd_read_all drop
+        out_fd @ syscall.close drop
+        pid @ wait_code
+        with o on status in
+            status @ 0 == not if "the server failed:\n" "server.err" read-scratch str_cat fail-test end
+            o @ on @ "served 23 requests, shutting down" assert-contains
+        end
+    end
+end

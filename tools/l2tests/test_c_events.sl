@@ -280,3 +280,133 @@ word main 0 end
     code 0 assert=
     out "marker call seen" assert-contains
 end
+
+# ---------------------------------------------------------------------------
+#  The compiler's own events on whole programs
+# ---------------------------------------------------------------------------
+#
+# The events that name the program's own file are compared with those
+# recorded in tools/goldens/test_c_events.json.  Timestamps, handle ids,
+# intrinsic flags, sizes of generated code, rewrite.applied's start and
+# end (positions in the parser's own token list) and the positions in
+# other files are left out, so the stdlib's and libs/' changes do not
+# change them.
+
+#keep-only [*, node, keys | keys_len] -> [*]
+# Removes the object's members whose key is not one of KEYS (separated by
+# spaces).
+word keep-only
+    32 split_char
+    with o keys in
+        0
+        while dup o @ json_len < do
+            o @ over json_key_at keys @ -rot strlist_has? if
+                1 +
+            else
+                o @ o @ 2 pick json_key_at json_remove 2drop
+            end
+        end
+        drop
+    end
+end
+
+#remove-keys [*, node, keys | keys_len] -> [*]
+# Removes the object's members with any of KEYS (separated by spaces).
+word remove-keys
+    32 split_char
+    with o keys in
+        keys @ strlist_len for
+            keys @ keys @ strlist_len r@ - strlist_get
+            with k kn in
+                begin o @ k @ kn @ json_remove nip not if break end again
+            end
+        end
+    end
+end
+
+#kind? [*, node, kind | kind_len] -> [* | flag]
+# Whether the node is an object whose "kind" is the string.
+word kind?
+    with o k kn in
+        o @ json_type JSON_OBJECT != if 0 ret end
+        o @ "kind" json_get dup json_type JSON_STRING != if drop 0 ret end
+        json_str k @ kn @ streq
+    end
+end
+
+#handle? [* | node] -> [* | flag]
+# Whether the node stands for a handle (its id is left out).
+word handle?
+    with o in
+        o @ "DefinitionHandle" kind? o @ "RewriteHandle" kind? or
+        o @ "TokenHookHandle" kind? or o @ "EventSubscriptionHandle" kind? or
+    end
+end
+
+#clean [*, node, own | own_len] -> [*]
+# Removes from the payload (in place) what changes from run to run or
+# with other files: see above.  OWN is the program's path.
+word clean
+    with n own ownn in
+        n @ json_type match
+            [JSON_ARRAY] =>
+                n @ json_len upto n @ swap json_at own @ ownn @ clean end
+            [JSON_OBJECT] =>
+                n @ handle? if n @ "kind" keep-only ret end
+                n @ "SourceOrigin" kind? if
+                    n @ "path" json_get dup if json_str own @ ownn @ streq else drop 0 end
+                    not if n @ "kind path" keep-only ret end
+                end
+                n @ "timestamp_ns duration_ns restore-point-id size_bytes compile-time-intrinsic? runtime-intrinsic? emission-intrinsic?" remove-keys
+                n @ json_len upto 24 * n @ 8 + @ + 16 + @ own @ ownn @ clean end
+                n @ "restore-point" json_get dup json_type JSON_OBJECT == if "id pos" remove-keys else drop end
+            [_] => 0 drop
+        end
+    end
+end
+
+#program-events [*, program | program_len] -> [*, addr | len]
+# The compiler's events naming the program's own file, a line each:
+# "EVENT PAYLOAD" (the payload cleaned and written as Python's json.dumps
+# with sorted keys), with the root's path as <root>.
+word program-events
+    with p pn in
+        p @ pn @ root-path
+        with own ownn in
+            l2c p @ pn @ cmd_arg "--no-artifact" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg
+            "--events-stream" cmd_arg "events.jsonl" scratch-path cmd_arg run
+            code 0 assert=
+            256 strbuf_new
+            "events.jsonl" read-scratch lines
+            with sb sl in
+                sl @ strlist_len for
+                    sl @ sl @ strlist_len r@ - strlist_get
+                    2dup own @ ownn @ contains? if
+                        json_parse
+                        with row in
+                            row @ "payload" json_get
+                            dup own @ ownn @ clean
+                            row @ "event" json_get json_str
+                            with pl ev evn in
+                                ev @ evn @ "rewrite.applied" streq if pl @ "start end" remove-keys end
+                                sb @ ev @ evn @ strbuf_append 32 strbuf_append_char
+                                pl @ py-json strbuf_append 10 strbuf_append_char drop
+                            end
+                        end
+                    else 2drop end
+                end
+                sb @ strbuf_str rel-root
+            end
+        end
+    end
+end
+
+@timeout 300000
+test-each "a program's own events are the recorded ones" ( "tests/fib.sl" ) ( "tests/general/with_frames.sl" )
+        ( "tests/general/const_decl.sl" ) ( "tests/macros/match_repetition.sl" )
+        ( "tests/ct/meta_rewrite_superpowers.sl" ) ( "tests/general/http_lib.sl" )
+        ( "extra_tests/fn_dsl_test.sl" )
+    with p pn in
+        "test_c_events" p @ pn @ p @ pn @ program-events golden
+    end
+end

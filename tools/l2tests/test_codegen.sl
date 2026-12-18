@@ -1,0 +1,178 @@
+# What the code generator of the compiler under test (support.sl's
+# l2c-path) does with small words, by -O level: small words are inlined
+# (not with -O0, --fast-build, --no-auto-inline or `noinline`), -O2 inlines
+# larger ones and copies a word for a constant argument, a branch's tail
+# call is a jump, --strip and --small make smaller executables, and the
+# program's output stays the same.
+#
+#   build/l2c tools/l2tests/test_codegen.sl -o build/l2tests/test_codegen
+#   build/l2tests/test_codegen
+
+import ./support.sl
+
+#ok [*, what | what_len] -> [*]
+# Fails the test (with WHAT and the run's output) unless the last run
+# exited with 0.
+word ok
+    code 0 == if 2drop ret end
+    " failed (exit " str_cat code int>s str_cat "):\n" str_cat out+err str_cat fail-test
+end
+
+#compile [*, src, src_len, out, out_len, flags | flags_len] -> [*]
+# Compiles SRC to OUT with --no-cache and the flags (split at spaces), in
+# the root; the test fails when the compiler does.
+word compile
+    with s sn o on f fn in
+        l2c s @ sn @ cmd_arg "-o" cmd_arg o @ on @ cmd_arg "--no-cache" cmd_arg f @ fn @ args run
+        "compiling with '" f @ fn @ str_cat "'" str_cat ok
+    end
+end
+
+#stdout-of [*, exe | exe_len] -> [*, addr | len]
+# What the program writes to stdout.
+word stdout-of cmd_new run out end
+
+#body [*, asm, asm_len, label, label_len, end | end_len] -> [*, addr | len]
+# The assembly from after "\nLABEL:" up to the next "\nEND" (to its end
+# when there is none).
+word body
+    with a an l ln e en in
+        "\n" l @ ln @ str_cat ":" str_cat
+        with p pn in
+            a @ an @ p @ pn @ index_of
+            dup 0 < if drop "no " p @ pn @ str_cat " in the assembly" str_cat fail-test 0 end
+            pn @ +
+        end
+        with from in
+            a @ from @ + an @ from @ -
+            2dup "\n" e @ en @ str_cat index_of
+            dup 0 < if drop else nip end
+        end
+    end
+end
+
+#main-body [*, asm | asm_len] -> [*, addr | len]
+# main's code: from w_main: to its first ret.
+word main-body "w_main" "ret" body end
+
+const SOURCE "import stdlib.sl
+
+word sq dup * end
+word cube dup sq * end
+word kept dup * end noinline
+word longer dup 1 + dup 2 + dup 3 + + + + 4 - end
+
+word main
+    argc 2 + sq puti cr
+    argc 1 + cube puti cr
+    argc 3 + kept puti cr
+    argc longer puti cr
+    0
+end
+"
+
+#levels-asm [*, flags | flags_len] -> [*, addr | len]
+# Builds SOURCE with the flags, checks the program's output, and gives
+# main's code from its assembly (--emit-asm with the same flags).
+word levels-asm
+    with f fn in
+        "p.sl" SOURCE write-scratch
+        with src srcn in
+            src @ srcn @ "p" scratch-path f @ fn @ compile
+            "p" scratch-path stdout-of "9\n8\n16\n10\n" assert-str=
+            src @ srcn @ "p.asm" scratch-path f @ fn @ " --emit-asm" str_cat compile
+            "p.asm" read-scratch main-body
+        end
+    end
+end
+
+test "small words are inlined by default"
+    "" levels-asm
+    2dup "call w_sq" assert-not-contains
+    2dup "call w_cube" assert-not-contains
+    2dup "call w_kept" assert-contains           # noinline
+    "call w_longer" assert-contains              # 14 ops: -O2 only
+end
+
+test "-O2 inlines larger words"
+    "-O2" levels-asm
+    2dup "call w_longer" assert-not-contains
+    "call w_kept" assert-contains
+end
+
+test-each "no inlining" ( "-O0" ) ( "--fast-build" ) ( "--no-auto-inline" )
+    levels-asm "call w_sq" assert-contains
+end
+
+const SCALE "import stdlib.sl
+word scale dup 2 * swap 3 * + dup 7 % swap 5 / + 1 + dup 2 * + 3 - end
+word main 10 scale puti cr argc 9 + scale puti cr 0 end
+"
+
+#scale-body [*, flags | flags_len] -> [*, addr | len]
+# Builds SCALE with the flags (an executable and its assembly), checks the
+# output and gives main's code.
+word scale-body
+    with f fn in
+        "c.sl" SCALE write-scratch
+        with src srcn in
+            src @ srcn @ "c.asm" scratch-path f @ fn @ " --emit-asm" str_cat compile
+            src @ srcn @ "c" scratch-path f @ fn @ compile
+            "c" scratch-path stdout-of "33\n33\n" assert-str=
+            "c.asm" read-scratch main-body
+        end
+    end
+end
+
+test "-O2 copies a word for a constant"
+    # 17 ops: called at -O1; at -O2 the call with 10 is folded away.
+    "" scale-body "call w_scale" count_of 2 assert=
+    "-O2" scale-body
+    2dup "call w_scale" count_of 1 assert=
+    "mov qword [r12 - 8], 33" assert-contains
+end
+
+test "a branch's tail calls jump"
+    "t.sl" "import stdlib.sl
+word g 1 + end noinline
+word h 2 + end noinline
+word f 0 > if 10 g else 20 h end end
+word main argc f puti cr 0 end
+" write-scratch "t.asm" scratch-path "--emit-asm" compile
+    "t.asm" read-scratch "w_f" "w_main:" body
+    2dup "jmp w_g" assert-contains
+    2dup "jmp w_h" assert-contains
+    "call w_" assert-not-contains
+end
+
+#has-symtab? [*, exe | exe_len] -> [* | flag]
+# Whether readelf -S lists a .symtab section in the file.
+word has-symtab?
+    "readelf" cmd_new -rot cmd_arg "-S" cmd_arg run out ".symtab" contains?
+end
+
+test "--strip and --small"
+    "h.sl" "import stdlib.sl\nword main 65 putc 10 putc 0 end\n" write-scratch
+    with src srcn in
+        0 0 0
+        with plain stripped small in
+            "" "--strip" "--small"
+            3 for
+                with f fn in
+                    "h" f @ fn @ str_cat scratch-path
+                    with exe exen in
+                        src @ srcn @ exe @ exen @ f @ fn @ compile
+                        exe @ exen @ stdout-of "A\n" assert-str=
+                        # the symbols only without a flag
+                        exe @ exen @ has-symtab? fn @ 0 == assert=
+                        exe @ exen @ file_size
+                        f @ fn @ "--strip" streq if stripped swap ! else
+                        f @ fn @ "--small" streq if small swap ! else plain swap ! end end
+                    end
+                end
+            end
+            stripped @ plain @ assert<
+            small @ 2048 assert<
+        end
+    end
+end

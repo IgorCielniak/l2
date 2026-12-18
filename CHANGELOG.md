@@ -45,6 +45,60 @@ numbers: a build is the commit it comes from, which both compilers print with
   are about 4 times faster (a body's stack needs and whether it can call
   out read once, the runtime's stack labels looked up once, a body that
   cannot call back run without the lock and context bookkeeping).
+- The test suite is written in L2. Every Python test the matrix ran
+  (`tools/test_*.py` but the Python compiler's frozen ones, and
+  `test_sysv_wrappers.py`) is a suite in `tools/l2tests/` now, with the same
+  checks, and is gone: the build cache, the CLI tools and options, the
+  diagnostics, lints, stack, leak and event checks and the compile-time VM
+  against `tools/goldens` (read and recorded as `tools/golden.py` does, the
+  files unchanged), the random program suites (`test_stack_cache`, `test_ir`,
+  `test_fold_property`, `test_diff_fuzz`, which make the Python tests'
+  programs through `stdlib/mt.sl`, CPython's generator), the own assembler
+  against nasm, DWARF, gdb, the profiler and coverage, libl2's API, contexts and
+  eval, `l2 fmt`, the editors, the examples and `test_selfhost` (stage 0 to 2
+  of both self-hosted compilers in a scratch directory). Each suite runs with
+  l2c and, built by l2s, with `L2_TARGET=l2s`.  `tools/l2tests/support.sl`
+  chooses the compiler as `tools/l2_target.py` did (`l2c-path`, `lib-so`,
+  `lib-a`, `require`), keeps a run's Python-style status (`rc`), compares with
+  and records the goldens (`golden`, `L2_UPDATE_GOLDENS=1`) and writes JSON as
+  Python's `json.dumps` does (`py-json`); `run.sh` shows a suite's build
+  warnings and takes `--build-only`. The random suites' Python options are
+  environment variables (`L2_FUZZ_SEED`, `L2_IR_N`, `L2_FOLD_SEED`,
+  `L2_MUTATION_RULES`, ...).
+- `tools/l2test.sl` does what `test.py` does, and the matrix runs the corpus
+  with it in every mode (built once, before the suites): `--libl2 l2s|l2c`
+  (the library built when stale, as `test.py` builds it), `--compiler`
+  defaulting to `$L2C`, else `build/l2c` (it was main.py), `requires` looked
+  up with Python, qemu on an ARM host, an external caller's time limit,
+  commands run in `--root`. `make test` runs it. `test.py` stays, unused by the
+  matrix.
+- New tests: `test_options` (what `-I`, `--include`, `-D`, `--rstack-size`,
+  `--stack-size`, `--no-dce`, `--align`, `--no-string-dedup`, `--word-table`,
+  `--dump-ir`, each optimizer switch, `--strip`, `--small`, `--source-embed`,
+  `--check`, `--run`, `--force`, `--temp-dir`, `--no-stack-check`,
+  `--no-extern-type-check`, `--watch`, `--docs-query`, l2s's `--library-dce`,
+  `--extern-runtime` and `-L` do), `test_tutorials` (the debugging, embedding
+  and testing tutorials' examples built and run, their output checked against
+  the text the tutorial shows), and corpus tests for the stdlib words no test
+  called (str, hash, encoding, bigint, bitset, core, csv, mt, uuid, fs, io,
+  fmt, log, time, tz, process, net, dns, http, http_async, tls, poll, async,
+  threads, termios, bufio, diff, mem, debug, gen, meta, eval, lambda, control,
+  test.sl's own words, libs/fn.sl).
+- Fixes the new tests found: l2c took a `with` local named `here` for the
+  source position (the program crashed); l2c's compile-time data cells: a
+  data line naming a symbol (meta.sl's `__meta_source_catalog`) left its
+  fixup waiting, and the next data label's cell (a `global` declared after
+  `import meta.sl`) was overwritten with the symbol's address before each
+  `:asm` word ran under `--ct-run-main` and `--script`; l2c's `--emit-ir`
+  wrote a compile-only redefinition's earlier body; l2s linked a program
+  importing `eval.sl` with `<root>/../build/libl2s.a` (since its stdlib moved
+  to the root's) and warned of a local file hiding a stdlib module only from
+  the repository's root; `http_parse_request_line` looked for its spaces past
+  the request line (a line with none took the headers into the path);
+  `ct-executing?` was always 0 (it is `CT` now); an else-if chain closed by
+  one `end` before a `test` (or `test-each`, `property`, a fixture) counted
+  the test's ends as its own (`test.sl` registers them as block openers).
+
 - Native code at compile time runs as in a program, in l2c and l2s: a word
   pointer compile-time code makes (`&name`) is the address of a stub native
   code can call (the word runs in the VM), and an `:asm` word that switches

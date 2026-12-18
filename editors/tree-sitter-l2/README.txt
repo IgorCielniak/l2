@@ -22,7 +22,7 @@ src/tree_sitter/) is not checked in.  Generate it with the tree-sitter CLI
     tree-sitter test
     tree-sitter parse ../../examples/snake.sl
 
-`python3 tools/test_editors.py` checks the grammar and queries without the
+`tools/l2tests/test_editors.sl` checks the grammar and queries (with node) without the
 CLI and runs generate, the corpus and a parse of every .sl file in the
 repository when `tree-sitter` is on the PATH.
 

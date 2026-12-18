@@ -1,0 +1,374 @@
+# The command-line flags of the compiler under test (support.sl's
+# l2c-path), with its diagnostics and output compared with the text
+# recorded in tools/goldens/test_c_flags.json (the scratch directory and
+# the root's path written as <dir> and <root>):
+#
+# * commented-out options (a / after the dashes) are ignored with their
+#   values, and a program gets them as they are after `--`;
+# * --check-references: the recorded errors and exit status;
+# * --dump-cfg: the recorded Graphviz text (generated label numbers aside);
+# * --macro-expansion-limit: the recorded error at the recorded place;
+# * --ct-argv: main sees its argc under --script;
+# * --check-rstack: a compile-time word that leaves the return stack
+#   changed stops the compile with the recorded error; L2_CHECK_RSTACK's
+#   value is trimmed, and 0, no and empty mean off;
+# * a program without main is an error (emission-main-missing);
+# * --artifact obj with -o naming the object the build writes;
+# * --no-string-dedup, --no-extern-type-check, --word-table, --no-dce,
+#   --source-embed: what they change in the assembly or the report;
+# * --help: every option it lists is one the compiler takes;
+# * --run runs the program and exits with its status, `--` passes it
+#   arguments (--script too); --dbg, --run with --no-artifact are refused;
+#   --check-integrity, --docs, --check and --force-stdlib work, and
+#   --docs-serve points to main.py.
+#
+# Each compile runs from the root with --temp-dir SCRATCH/build (before a
+# `--`), as the Python test (tools/test_c_flags.py) ran it.
+#
+#   build/l2c tools/l2tests/test_c_flags.sl -o build/l2tests/test_c_flags
+#   build/l2tests/test_c_flags
+
+import ./parity_support.sl
+
+#compile [*] -> [* | cmd]
+# The compiler under test, run in the root, with a time limit of 120
+# seconds.
+word compile l2c 120000 cmd_timeout end
+
+#temp-dir [* | cmd] -> [* | cmd]
+# Adds --temp-dir SCRATCH/build.
+word temp-dir "--temp-dir" cmd_arg "build" scratch-path cmd_arg end
+
+#tout [*] -> [*, addr | len]
+# The last run's stdout as text (py-text).
+word tout out py-text end
+
+#terr [*] -> [*, addr | len]
+# The last run's stderr as text (py-text).
+word terr err py-text end
+
+#tfile [*, path | path_len] -> [*, addr | len]
+# A file's contents as text (py-text; "" when it cannot be read).
+word tfile file_read not if 2drop "" ret end py-text end
+
+#recorded [*, key, key_len, text | text_len] -> [*]
+# The text, with the scratch directory and the root written as <dir> and
+# <root>, is the one recorded under KEY.
+word recorded
+    with k kn t tn in
+        "test_c_flags" k @ kn @ t @ tn @ scratch "<dir>" replace rel-root golden
+    end
+end
+
+#last-lines [*, addr, len | n] -> [* | sl]
+# The last n lines of the text (fewer when it has fewer).
+word last-lines
+    with a an n in
+        a @ an @ py-splitlines
+        with sl in
+            strlist_new
+            sl @ strlist_len n @ - 0 max sl @ strlist_len
+            with from to in
+                to @ from @ - upto from @ + sl @ swap strlist_get strlist_push end
+            end
+        end
+    end
+end
+
+#line-count [*, addr, len, line | line_len] -> [* | n]
+# How many lines of the text are the line.
+word line-count
+    with a an l ln in
+        0
+        a @ an @ py-splitlines
+        with sl in
+            sl @ strlist_len upto sl @ swap strlist_get l @ ln @ streq if 1 + end end
+        end
+    end
+end
+
+#first-line [*, addr | len] -> [*, addr | len]
+# The text's first line ("" when it has none).
+word first-line
+    py-splitlines dup strlist_len if 0 strlist_get else drop "" end
+end
+
+#assert-ok [*] -> [*]
+# A check: the last run's exit status is 0 (a failure shows the status and
+# stderr).
+word assert-ok
+    rc 0 == if ret end
+    "exit " rc int>s str_cat ":\n" str_cat terr str_cat "" assert-str=
+end
+
+#elf? [*, path | path_len] -> [* | flag]
+# Whether the file starts as an ELF file does (\x7fELF).
+word elf?
+    file_read not if 2drop 0 ret end
+    with a n in
+        n @ 4 >=
+        a @ c@ 127 == and a @ 1 + c@ 69 == and a @ 2 + c@ 76 == and a @ 3 + c@ 70 == and
+    end
+end
+
+#args-program [*] -> [*, addr | len]
+# A program printing its arguments, a line each.
+word args-program
+    "import stdlib.sl\nword main 1 while dup argc < do dup arg puts 1 + end drop 0 end\n"
+end
+
+test "commented-out options"
+    # A / after an option's dashes comments it out, with the value it
+    # takes; after `--` the program gets the argument as it is.
+    "args.sl" args-program write-scratch
+    "prog" scratch-path "other" scratch-path
+    with src srcn prog progn other othern in
+        compile src @ srcn @ cmd_arg "--/help" cmd_arg "-/o" cmd_arg other @ othern @ cmd_arg
+        "--/emit-asm" cmd_arg "--/temp-dir" cmd_arg "zz" scratch-path cmd_arg "--/bogus" cmd_arg
+        "--/dump-cfg" cmd_arg "c.dot" scratch-path cmd_arg "-o" cmd_arg prog @ progn @ cmd_arg
+        "--run" cmd_arg temp-dir "--" cmd_arg "--/x" cmd_arg "y" cmd_arg run
+        assert-ok
+        tout 2 last-lines "\n" join "--/x\ny" assert-str=
+        prog @ progn @ exists? assert-true
+        other @ othern @ exists? assert-false
+        "zz" scratch-path exists? assert-false
+        "c.dot" scratch-path exists? assert-false
+        tout "usage:" assert-not-contains
+        # (an option's value is never a comment: --ct-argv --/x gives "--/x")
+        compile src @ srcn @ cmd_arg "--ct-run-main" cmd_arg "--no-artifact" cmd_arg
+        "--ct-argv" cmd_arg "--/x" cmd_arg "--/ct-argv" cmd_arg "z" cmd_arg temp-dir run
+        assert-ok
+        tout first-line "--/x" assert-str=
+        tout "z" line-count 0 assert=
+        # (a value given with = goes with its option; an attached one too)
+        compile src @ srcn @ cmd_arg "--/temp-dir=x" cmd_arg "-/o" other @ othern @ str_cat cmd_arg
+        "-o" cmd_arg prog @ progn @ cmd_arg temp-dir run
+        assert-ok
+        other @ othern @ exists? assert-false
+    end
+end
+
+test "--check-references"
+    "refs.sl" "import stdlib.sl\nword unused_typo misspelled_word end\nword main 0 end\n" write-scratch
+    compile -rot cmd_arg "--no-artifact" cmd_arg "--check-references" cmd_arg temp-dir run
+    rc 1 assert=
+    "check_references" terr recorded
+    terr "reference-unknown" assert-contains
+    "clean.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
+    compile -rot cmd_arg "--no-artifact" cmd_arg "--check-references" cmd_arg temp-dir run
+    rc 0 assert=
+end
+
+test "--dump-cfg"
+    "cfg.sl" "import stdlib.sl
+word helper 3 0 for 1 + end end
+word loopy begin dup 0 == if drop break end 1 - again end
+word main 5 helper puti cr 0 if \"yes\" puts else \"no\" puts end 3 loopy 0 end
+" write-scratch
+    "c.dot" scratch-path
+    with src srcn dot dotn in
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--dump-cfg" cmd_arg dot @ dotn @ cmd_arg
+        temp-dir run
+        tout "[info] wrote " dot @ dotn @ str_cat assert-contains
+        "dump_cfg" dot @ dotn @ tfile labels recorded
+    end
+end
+
+test "--macro-expansion-limit"
+    "limit.sl" "import stdlib.sl
+macro a () `b` emit ;
+macro b () `c` emit ;
+macro c () `1` emit ;
+word main a puti cr 0 end
+" write-scratch
+    with src srcn in
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--macro-expansion-limit" cmd_arg "2" cmd_arg
+        temp-dir run
+        rc 0 assert!=
+        "macro_expansion_limit" terr recorded
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--macro-expansion-limit" cmd_arg "3" cmd_arg
+        temp-dir run
+        rc 0 assert=
+        compile src @ srcn @ cmd_arg "--macro-expansion-limit" cmd_arg "0" cmd_arg temp-dir run
+        terr ">= 1" assert-contains
+    end
+end
+
+test "--ct-argv"
+    "argv.sl" "import stdlib.sl\nword main argc puti cr 0 end\n" write-scratch
+    compile -rot cmd_arg "--script" cmd_arg "--ct-argv" cmd_arg "a" cmd_arg "--ct-argv=b" cmd_arg
+    temp-dir run
+    tout first-line "3" assert-str=
+end
+
+test "--check-rstack at compile time"
+    compile "tests/ct/ct_rstack_check.sl" cmd_arg "--no-artifact" cmd_arg "--check-rstack" cmd_arg
+    temp-dir run
+    rc 0 assert!=
+    "check_rstack" terr recorded
+end
+
+# L2_CHECK_RSTACK's value is trimmed; 0, no and empty mean off.
+test-each "L2_CHECK_RSTACK" ( " 0" 0 ) ( "no " 0 ) ( "" 0 ) ( "   " 0 ) ( "1" 1 ) ( " yes " 1 )
+    with v vn on in
+        l2c 300000 cmd_timeout "L2_CHECK_RSTACK" v @ vn @ cmd_env
+        "tests/general/hello.sl" root-path cmd_arg "--no-cache --emit-asm -o -" args run
+        tout "__rstack_fail" contains? on @ assert=
+    end
+end
+
+test "a program without main"
+    "nomain.sl" "import stdlib.sl\nword helper 1 end\n" write-scratch
+    with src srcn in
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg temp-dir run
+        rc 0 assert!=
+        "missing_main" terr recorded
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--artifact" cmd_arg "shared" cmd_arg
+        temp-dir run
+        rc 0 assert=
+    end
+end
+
+# (-o naming the object the build writes, TEMP_DIR/STEM.o: it is the output
+# already, nothing is copied onto itself)
+test-each "an object into its temp dir" ( "build/obj.o" ) ( "other.o" )
+    scratch-path
+    "obj.sl" "import stdlib.sl\nword f 1 end\n" write-scratch
+    with o on src srcn in
+        compile src @ srcn @ cmd_arg "--artifact" cmd_arg "obj" cmd_arg "-o" cmd_arg o @ on @ cmd_arg
+        temp-dir run
+        assert-ok
+        o @ on @ elf? assert-true
+    end
+end
+
+test "codegen switches"
+    "gen.sl" "import stdlib.sl
+extern long labs(long x)
+word unused 7 end
+word main \"hi\" puts \"hi\" puts 0 end
+" write-scratch
+    "out.asm" scratch-path
+    with src srcn asm asmn in
+        # the assembly of the program compiled with the flag ("" for none)
+        "" "--no-string-dedup" "--no-dce" "--word-table" "--source-embed"
+        5 for
+            with f fn in
+                compile src @ srcn @ cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg asm @ asmn @ cmd_arg
+                fn @ if f @ fn @ cmd_arg end
+                temp-dir run
+                assert-ok
+                asm @ asmn @ tfile
+                with t tn in
+                    f @ fn @ match
+                        [""] =>
+                            t @ tn @ ": db 104, 105, 0" count_of 1 assert=
+                            t @ tn @ "w_unused:" assert-not-contains
+                        ["--no-string-dedup"] =>
+                            t @ tn @ ": db 104, 105, 0" count_of 2 assert=
+                        ["--no-dce"] =>
+                            t @ tn @ "w_unused:" assert-contains
+                        ["--word-table"] =>
+                            t @ tn @ "l2_word_table:" assert-contains
+                        [_] =>
+                            t @ tn @ "l2_source_embed:" assert-contains
+                            t @ tn @ "l2_source_catalog:" assert-contains
+                    end
+                end
+            end
+        end
+    end
+    "ext.sl" "import stdlib.sl\nextern long labs(long x)\nword main labs drop 0 end\n" write-scratch
+    with bad badn in
+        compile bad @ badn @ cmd_arg "--no-artifact" cmd_arg temp-dir run
+        terr "[extern-type-check]" assert-contains
+        compile bad @ badn @ cmd_arg "--no-artifact" cmd_arg "--no-extern-type-check" cmd_arg temp-dir run
+        terr "[extern-type-check]" assert-not-contains
+    end
+end
+
+#help-options [*, addr | len] -> [* | sl]
+# The options --help's text lists (r"(?:^  |, )(-{1,2}[A-Za-z][A-Za-z0-9-]*)"
+# at any line), each once, sorted.
+word help-options
+    "(?m)(?:^  |, )(-{1,2}[A-Za-z][A-Za-z0-9-]*)" 0 regex_compile
+    strlist_new 0
+    with t tn re sl at in
+        begin
+            re @ t @ tn @ at @ regex_search_from not if break end
+            re @ 0 regex_group nip at swap !
+            re @ 1 regex_group over - swap t @ + swap
+            2dup sl @ -rot strlist_has? if 2drop else sl @ -rot strlist_push sl swap ! end
+        again
+        re @ regex_free
+        sl @ strlist_sort
+    end
+end
+
+@timeout 600000
+test "--help"
+    compile "--help" cmd_arg temp-dir run
+    assert-ok
+    tout "usage: " target-name str_cat assert-contains
+    # Every option it lists is one the compiler takes.
+    "help.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
+    tout help-options
+    with src srcn sl in
+        sl @ strlist_len 0 assert>
+        sl @ strlist_len upto
+            sl @ swap strlist_get
+            with o on in
+                # (--repl and --watch run until stopped)
+                o @ on @ "-h" streq o @ on @ "--help" streq or
+                o @ on @ "--repl" streq or o @ on @ "--watch" streq or not if
+                    # In the scratch directory: an option taking a path
+                    # writes "1" there.
+                    scratch l2c-in 120000 cmd_timeout src @ srcn @ cmd_arg o @ on @ cmd_arg
+                    "1" cmd_arg "--no-artifact" cmd_arg temp-dir run
+                    terr "unknown option" contains? if
+                        o @ on @ ": " str_cat terr str_cat "" assert-str=
+                    end
+                end
+            end
+        end
+    end
+end
+
+test "--run and refusals"
+    "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
+    with src srcn in
+        compile src @ srcn @ cmd_arg "-o" cmd_arg "prog" scratch-path cmd_arg "--run" cmd_arg temp-dir run
+        assert-ok
+        tout "42" assert-contains
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--run" cmd_arg temp-dir run
+        terr "--no-artifact" assert-contains
+        compile src @ srcn @ cmd_arg "--artifact" cmd_arg "shared" cmd_arg "--dbg" cmd_arg temp-dir run
+        terr "--artifact exe" assert-contains
+        # The program's exit status is the build's, and `--` passes it
+        # arguments.
+        "status.sl" "import stdlib.sl\nword main argc puti cr 7 end\n" write-scratch
+        with st stn in
+            compile st @ stn @ cmd_arg "-o" cmd_arg "status" scratch-path cmd_arg "--run" cmd_arg
+            temp-dir "--" cmd_arg "a" cmd_arg "b" cmd_arg run
+            rc 7 assert=
+            tout trim 1 last-lines "" join "3" assert-str=
+            compile st @ stn @ cmd_arg "--script" cmd_arg temp-dir "--" cmd_arg "x" cmd_arg run
+            rc 7 assert=
+            tout trim "2" assert-str=
+        end
+        # --check-integrity, --docs, --check, --force-stdlib; --docs-serve
+        # is main.py's.
+        compile "--check-integrity" cmd_arg temp-dir run
+        tout "ok\n" assert-str=
+        compile "--docs" cmd_arg "--docs-query" cmd_arg "puts" cmd_arg temp-dir run
+        tout "puts" assert-contains
+        compile src @ srcn @ cmd_arg "--docs-serve" cmd_arg temp-dir run
+        rc 0 assert!=
+        terr "main.py" assert-contains
+        compile src @ srcn @ cmd_arg "--check" cmd_arg temp-dir run
+        rc 0 assert=
+        "a.out" scratch-path exists? assert-false
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--force-stdlib" cmd_arg temp-dir run
+        rc 0 assert=
+    end
+end

@@ -1,0 +1,7 @@
+{
+  "description": "an else-if chain closed by one end, before test.sl declarations whose bodies hold ends (the pattern * keeps the case out of --leak-check runs: the runner does not free its tables)",
+  "env": {
+    "L2TEST_OPTS": "-v --no-timing -j 1 --seed=1"
+  },
+  "args": ["*"]
+}

@@ -1,0 +1,6 @@
+{
+    "description": "control.sl, lambda.sl and meta.sl compile-time words; meta-runtime-get-source-embedded needs --source-embed",
+    "compile_args": [
+        "--source-embed"
+    ]
+}

@@ -41,5 +41,6 @@ The bodies of :asm definitions are highlighted with an installed assembly
 grammar for the scope source.asm when there is one, and with a small NASM
 fallback otherwise.
 
-`python3 tools/test_editors.py VSCodeExtension` checks the manifest, the
+`build/l2tests/test_editors 'VS Code*'` (tools/l2tests/run.sh
+tools/l2tests/test_editors.sl builds it) checks the manifest, the
 files it names, the indentation rules and the grammar's regexes.

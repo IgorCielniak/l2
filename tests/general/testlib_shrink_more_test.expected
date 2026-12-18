@@ -1,0 +1,18 @@
+
+FAIL booleans are 0 (tests/general/testlib_shrink_more_test.sl:9)
+  tests/general/testlib_shrink_more_test.sl:9: property falsified after 3 of 100 cases (seed 11, shrunk in 0 steps)
+      input: 1
+  tests/general/testlib_shrink_more_test.sl:10: assert= failed
+      0 assert=
+      expected: 0
+        actual: 1
+
+FAIL characters come before m (tests/general/testlib_shrink_more_test.sl:13)
+  tests/general/testlib_shrink_more_test.sl:13: property falsified after 3 of 100 cases (seed 11, shrunk in 1 steps)
+      input: 109
+  tests/general/testlib_shrink_more_test.sl:14: assert< failed
+      109 assert<
+          left: 109
+         right: 109
+
+0 passed, 2 failed (seed 11)

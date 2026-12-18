@@ -19,6 +19,27 @@
 #   build/l2c tools/l2tests/test_c_events.sl -o build/l2tests/test_c_events
 #   build/l2tests/test_c_events -j 8 -v
 #
+# What it gives (each word's comment says more):
+#
+#   the compiler under test   l2c, l2c-in DIR, l2c-path, lib-so, lib-a, l2s?,
+#                             target, target-name, target-env, require,
+#                             required? (tools/l2_target.py's choices:
+#                             L2_TARGET, L2C, L2_LIB, L2_LIB_STATIC,
+#                             L2_REQUIRE_TARGET)
+#   other programs            python-in DIR, have?, nasm-version,
+#                             nasm-reference?, require-nasm-reference
+#   a run                     args, run (600 s unless the command has a
+#                             cmd_timeout), code, rc (Python's returncode:
+#                             -SIG for a signal), signal, out, err, out+err
+#   files                     root, root-path, scratch, scratch-path,
+#                             write-scratch, read-scratch
+#   recorded results          golden, golden-report, report, golden-doc,
+#                             rel-root (tools/goldens/NAME.json, as
+#                             tools/golden.py reads and writes them;
+#                             L2_UPDATE_GOLDENS=1 records)
+#   JSON                      json-sort, py-json (Python's json.dumps with
+#                             sort_keys=True), env-set?, int>s
+#
 # The commands run through env(1) with NO_COLOR=1 and without
 # L2_FORCE_COLOR, so a compiler's messages carry no color.  A test's
 # scratch directory is build/l2tests/scratch/RUNNER/TEST (the pids of the
@@ -29,6 +50,8 @@ import stdlib.sl
 import str.sl
 import fs.sl
 import process.sl
+import json.sl
+import arr.sl
 import test.sl
 
 global __sup_root
@@ -38,6 +61,7 @@ global __sup_outn
 global __sup_err
 global __sup_errn
 global __sup_code
+global __sup_status
 global __sup_runner
 global __sup_scratch
 global __sup_scratchn
@@ -130,18 +154,138 @@ word __sup_command
     end
 end
 
-#l2c-in [*, dir | dir_len] -> [* | cmd]
-# The compiler under test run in DIR: the one L2C names (absolute, or
-# relative to the root), else build/l2c.  The test is skipped when it is not
-# built, and fails instead under L2_REQUIRE_TARGET=1 (as the matrix runs).
-word l2c-in
-    "L2C" getenv if root-path else 2drop "build/l2c" root-path end
-    2dup is_file? not if
-        "L2_REQUIRE_TARGET" getenv nip nip if
-            "the compiler under test is not built (L2C, or tools/build_l2_lib.sh)" fail-test
-        end
-        "the compiler under test is not built (L2C, or tools/build_l2_lib.sh)" skip-test
+# ---------------------------------------------------------------------------
+#  The compiler under test (as tools/l2_target.py chooses it)
+# ---------------------------------------------------------------------------
+#
+# L2_TARGET=l2c (the default) tests main.c's compiler and library:
+# build/l2c, build/libl2c.so and build/libl2c.a; L2_TARGET=l2s tests l2s's:
+# selfhost/l2s, build/libl2s.so and build/libl2s.a.  L2C, L2_LIB and
+# L2_LIB_STATIC name each one on its own, over L2_TARGET.  A test whose
+# build is missing is skipped, unless L2_REQUIRE_TARGET=1 (the matrix sets
+# it): then it fails, so a suite cannot pass by not running.
+
+#env-set? [*, name | name_len] -> [* | flag]
+# Whether the environment variable is set to something other than "" and
+# "0".
+word env-set?
+    getenv if
+        dup 0 == if 2drop 0 ret end
+        "0" streq not
+    else 2drop 0 end
+end
+
+#target [*] -> [*, addr | len]
+# The target's name, "l2c" or "l2s" (L2_TARGET, l2c when it is not set or
+# empty); a test fails on any other.
+word target
+    "L2_TARGET" getenv not over 0 == or if 2drop "l2c" ret end
+    2dup "l2c" streq if ret end
+    2dup "l2s" streq if ret end
+    2drop "L2_TARGET must be l2c or l2s" fail-test "l2c"
+end
+
+#__sup_target_path [*, env, env_len, l2c_default, l2c_len, l2s_default | l2s_len] -> [*, addr | len]
+# The path the environment variable names (relative ones from the root),
+# else the target's default; absolute.
+word __sup_target_path
+    with e en c cn s sn in
+        e @ en @ getenv over 0 != and if root-path ret end
+        2drop
+        target "l2s" streq if s @ sn @ else c @ cn @ end root-path
     end
+end
+
+#l2c-path [*] -> [*, addr | len]
+# The compiler under test: L2C, else build/l2c (selfhost/l2s for
+# L2_TARGET=l2s), as an absolute path.
+word l2c-path "L2C" "build/l2c" "selfhost/l2s" __sup_target_path end
+
+#lib-so [*] -> [*, addr | len]
+# The target's shared eval library: L2_LIB, else build/libl2c.so
+# (build/libl2s.so for l2s).
+word lib-so "L2_LIB" "build/libl2c.so" "build/libl2s.so" __sup_target_path end
+
+#lib-a [*] -> [*, addr | len]
+# The target's static eval library: L2_LIB_STATIC, else build/libl2c.a
+# (build/libl2s.a for l2s).
+word lib-a "L2_LIB_STATIC" "build/libl2c.a" "build/libl2s.a" __sup_target_path end
+
+#l2s? [*] -> [* | flag]
+# Whether the compiler under test is l2s (L2_TARGET=l2s, or an L2C whose
+# name starts with l2s).
+word l2s?
+    target "l2s" streq if 1 ret end
+    l2c-path path_base "l2s" starts_with?
+end
+
+#target-name [*] -> [*, addr | len]
+# The compiler under test's name for itself: "l2s" or "l2c".
+word target-name l2s? if "l2s" else "l2c" end end
+
+#required? [*] -> [* | flag]
+# Whether a missing build fails the test (L2_REQUIRE_TARGET=1) instead of
+# skipping it.
+word required? "L2_REQUIRE_TARGET" env-set? end
+
+#require [*, path, path_len, why | why_len] -> [*]
+# Goes on when the file exists; else the test is skipped (or fails under
+# L2_REQUIRE_TARGET=1) with "PATH not built (WHY)".
+word require
+    with p pn w wn in
+        p @ pn @ exists? if ret end
+        p @ pn @ " not built" str_cat
+        wn @ if " (" str_cat w @ wn @ str_cat ")" str_cat end
+        required? if "L2_REQUIRE_TARGET: " 2swap str_cat fail-test else skip-test end
+    end
+end
+
+#target-env [* | cmd] -> [* | cmd]
+# Gives the command the target's settings (L2_TARGET, L2C, L2_LIB,
+# L2_LIB_STATIC), as l2_target.env() does for a child process.
+word target-env
+    "L2_TARGET" target cmd_env
+    "L2C" l2c-path cmd_env
+    "L2_LIB" lib-so cmd_env
+    "L2_LIB_STATIC" lib-a cmd_env
+end
+
+#have? [*, name | name_len] -> [* | flag]
+# Whether a program of that name is on PATH.
+word have? which nip nip end
+
+#nasm-version [*] -> [*, addr | len]
+# nasm's version ("2.16.03"), or "" when it is not installed.
+word nasm-version
+    "nasm" have? not if "" ret end
+    "nasm" cmd_new "-v" cmd_arg dup cmd_output drop rot cmd_free
+    split_ws
+    with sl in
+        sl @ strlist_len 2 > if sl @ 0 strlist_get "NASM" streq else 0 end
+        if sl @ 2 strlist_get else "" end
+    end
+end
+
+#nasm-reference? [*] -> [* | flag]
+# Whether this nasm encodes as the own assembler does: NASM 2.x (the own
+# assembler's table is NASM 2.16.03's, CI's nasm; NASM 3 encodes some
+# instructions differently), so byte-for-byte comparisons with nasm hold.
+word nasm-reference? nasm-version "2." starts_with? end
+
+#require-nasm-reference [*] -> [*]
+# Skips the test unless nasm-reference? (with why).
+word require-nasm-reference
+    nasm-reference? if ret end
+    "the own assembler matches NASM 2.16's encodings (its table, CI's nasm); this nasm is "
+    nasm-version dup 0 == if 2drop "missing" end str_cat skip-test
+end
+
+#l2c-in [*, dir | dir_len] -> [* | cmd]
+# The compiler under test (l2c-path) run in DIR.  The test is skipped when
+# it is not built, and fails instead under L2_REQUIRE_TARGET=1 (as the
+# matrix runs).
+word l2c-in
+    l2c-path 2dup "the compiler under test (L2C, or tools/build_l2_lib.sh)" require
     __sup_command
 end
 
@@ -171,18 +315,81 @@ word args
     end
 end
 
+#__sup_wait [*, pid | deadline] -> [* | status]
+# Waits for the child: its wait status; past the deadline (when not 0) it
+# is killed, and the status is -1.
+word __sup_wait
+    with pid dl in
+        dl @ 0 == if pid @ 0 waitpid nip ret end
+        100000
+        begin
+            pid @ WNOHANG waitpid
+            over pid @ == if nip nip ret end
+            over 0 < if 2drop drop -1 ret end
+            2drop
+            monotonic_ns dl @ >= if
+                drop pid @ 9 syscall.kill drop pid @ 0 waitpid 2drop -1 ret
+            end
+            dup sleep_ns 2 * 20000000 min
+        again
+    end
+end
+
+#__sup_capture [* | cmd] -> [*, out, out_len, err, err_len | status]
+# cmd_capture keeping the child's wait status (-1 when it ran past its
+# time limit and was killed).
+word __sup_capture
+    "l2-stderr" drop 1 syscall.memfd_create
+    open_pipe
+    with cmd err out_r out_w in
+        err @ 0 < out_r @ 0 < or if "cannot capture a command's output" fail-test end
+        cmd @ __cmd_deadline
+        cmd @ -1 out_w @ err @ __cmd_fork3
+        out_w @ syscall.close drop
+        dup 0 < if "cannot start a command" fail-test end
+        swap
+        with pid dl in pid @ out_r @ dl @ __cmd_read pid @ dl @ __sup_wait end
+        out_r @ syscall.close drop
+        with pid a n st in
+            err @ 0 0 syscall.lseek drop
+            err @ fd_read_all drop
+            err @ syscall.close drop
+            with b m in a @ n @ b @ m @ st @ end
+        end
+    end
+end
+
 #run [* | cmd] -> [*]
-# Runs the command and frees it; code, out and err give what it did.
+# Runs the command and frees it; code, out and err give what it did.  A
+# command with no time limit of its own (cmd_timeout) gets 600 seconds.
 word run
-    dup cmd_capture
+    dup 48 + @ 0 == if 600000 cmd_timeout end
+    dup __sup_capture
+    dup __sup_status swap !
+    dup 0 < if drop -110 else exit_code end
     __sup_code swap ! __sup_errn swap ! __sup_err swap ! __sup_outn swap ! __sup_out swap !
     cmd_free
 end
 
 #code [*] -> [* | code]
 # The exit code of the last run (128 plus the signal that ended it, 127
-# when the program could not be started).
+# when the program could not be started, -110 when it ran past its time
+# limit).
 word code __sup_code @ end
+
+#signal [*] -> [* | sig]
+# The signal that ended the last run's program, or 0 when it exited (or
+# timed out).
+word signal
+    __sup_status @ dup 0 < if drop 0 ret end
+    dup wifsignaled if wtermsig else drop 0 end
+end
+
+#rc [*] -> [* | code]
+# The last run's exit code as Python's subprocess gives it: minus the
+# signal that ended the program, else its exit status (-110 for a
+# timeout).
+word rc signal dup if neg else drop code end end
 
 #out [*] -> [*, addr | len]
 # The last run's stdout.
@@ -195,6 +402,199 @@ word err __sup_err @ __sup_errn @ end
 #out+err [*] -> [*, addr | len]
 # The last run's stdout and stderr, one after the other (a new string).
 word out+err out err str_cat end
+
+# ---------------------------------------------------------------------------
+#  Text, JSON as Python writes it, and recorded output (tools/golden.py)
+# ---------------------------------------------------------------------------
+
+#rel-root [*, addr | len] -> [*, addr | len]
+# The text with the root's path written as <root> (a new string).
+word rel-root root "<root>" replace end
+
+#report [*] -> [*, addr | len]
+# The last run as the goldens record it: "exit RC\n--- stdout\nOUT---
+# stderr\nERR" (rc), with the root's path written as <root>.
+word report
+    "exit " rc int>s str_cat "\n--- stdout\n" str_cat out str_cat
+    "--- stderr\n" str_cat err str_cat rel-root
+end
+
+#json-sort [* | node] -> [* | node]
+# Sorts the members of every object in the tree by key, in place: byte
+# order, which is code point order (Python's sort_keys=True).
+word json-sort
+    dup json_type match
+        [JSON_ARRAY] =>
+            dup json_len upto over swap json_at json-sort drop end
+        [JSON_OBJECT] =>
+            dup 8 + @ over 16 + @ 24 &__strlist_cmp sort_records
+            dup json_len upto 24 * over 8 + @ + 16 + @ json-sort drop end
+        [_] => 0 drop
+    end
+end
+
+#__sup_u4 [*, sb | v] -> [* | sb]
+# Appends \uXXXX (lowercase hexadecimal) for the 16-bit value.
+word __sup_u4
+    with sb v in
+        sb @ "\\u" strbuf_append drop
+        4 for sb @ v @ r@ 1 - 4 * shr 15 band hex_char strbuf_append_char drop end
+        sb @
+    end
+end
+
+#__sup_py_str [*, sb, addr | len] -> [* | sb]
+# Appends the string quoted as Python's json.dumps writes it (with
+# ensure_ascii): \" \\ \n \r \t \b \f, \u00XX for the other control
+# characters and \uXXXX for every code point past ASCII (a surrogate pair
+# past U+FFFF; a byte that is not UTF-8 as U+FFFD).
+word __sup_py_str
+    with sb a n in
+        sb @ 34 strbuf_append_char drop
+        while n @ 0 > do
+            a @ n @ utf8_decode
+            with cp size in
+                a a @ size @ + ! n n @ size @ - !
+                cp @ match
+                    [34] => sb @ "\\\"" strbuf_append
+                    [92] => sb @ "\\\\" strbuf_append
+                    [10] => sb @ "\\n" strbuf_append
+                    [13] => sb @ "\\r" strbuf_append
+                    [9] => sb @ "\\t" strbuf_append
+                    [8] => sb @ "\\b" strbuf_append
+                    [12] => sb @ "\\f" strbuf_append
+                    [_] =>
+                        cp @ 32 >= cp @ 127 < and if
+                            sb @ cp @ strbuf_append_char
+                        else cp @ 65536 >= if
+                            sb @ cp @ 65536 - 10 shr 55296 + __sup_u4
+                            cp @ 65536 - 1023 band 56320 + __sup_u4
+                        else
+                            sb @ cp @ __sup_u4
+                        end end
+                end
+                drop
+            end
+        end
+        sb @ 34 strbuf_append_char
+    end
+end
+
+#py-json-emit [*, sb | node] -> [* | sb]
+# Appends the node as Python's json.dumps writes it by default: ", "
+# between items, ": " after keys, strings as __sup_py_str writes them
+# (members in their order: json-sort them first for sort_keys).
+word py-json-emit
+    with sb n in
+        n @ json_type match
+            [JSON_STRING] => sb @ n @ json_str __sup_py_str
+            [JSON_ARRAY] =>
+                sb @ 91 strbuf_append_char drop
+                n @ json_len upto
+                    dup if sb @ ", " strbuf_append drop end
+                    n @ swap json_at sb @ swap py-json-emit drop
+                end
+                sb @ 93 strbuf_append_char
+            [JSON_OBJECT] =>
+                sb @ 123 strbuf_append_char drop
+                n @ json_len upto
+                    dup if sb @ ", " strbuf_append drop end
+                    24 * n @ 8 + @ +
+                    sb @ over @ 2 pick 8 + @ __sup_py_str ": " strbuf_append drop
+                    16 + @ sb @ swap py-json-emit drop
+                end
+                sb @ 125 strbuf_append_char
+            [_] => sb @ n @ json_emit
+        end
+    end
+end
+
+#py-json [* | node] -> [*, addr | len]
+# The node as Python's json.dumps(node, sort_keys=True) writes it (a new
+# string; the node's objects are sorted in place).
+word py-json json-sort 64 strbuf_new swap py-json-emit strbuf_detach end
+
+global __sup_gold
+global __sup_gold_name
+global __sup_gold_namen
+
+#golden-path [*, name | name_len] -> [*, addr | len]
+# tools/goldens/NAME.json, absolute (a new string).
+word golden-path "tools/goldens/" 2swap str_cat ".json" str_cat root-path end
+
+#__sup_read_json [*, path | path_len] -> [* | node]
+# The file's JSON, or a new empty object when it cannot be read or parsed.
+word __sup_read_json
+    file_read if json_parse else 2drop 0 end
+    dup 0 == if drop json_new_object end
+end
+
+#golden-doc [*, name | name_len] -> [* | node]
+# The recorded texts of tools/goldens/NAME.json, an object of strings by
+# key (read once in a process; an empty object when there is no file).
+word golden-doc
+    with a n in
+        __sup_gold @ if
+            __sup_gold_name @ __sup_gold_namen @ a @ n @ streq if __sup_gold @ ret end
+        end
+        a @ n @ golden-path __sup_read_json __sup_gold swap !
+        a @ n @ "" str_cat __sup_gold_namen swap ! __sup_gold_name swap !
+        __sup_gold @
+    end
+end
+
+#golden-record [*, name, name_len, key, key_len, text | text_len] -> [*]
+# Records the text under KEY in tools/goldens/NAME.json, rewritten as
+# tools/golden.py writes it (sorted keys, an indent of 1, a final newline),
+# under a lock (build/l2tests/goldens-NAME.lock), as tests run at once.
+word golden-record
+    with nm nmn k kn a an in
+        "build/l2tests" root-path mkdir_p drop
+        "build/l2tests/goldens-" nm @ nmn @ str_cat ".lock" str_cat root-path drop
+        0x80241 420 syscall.open
+        with fd in
+            fd @ 0 >= if fd @ 2 syscall.flock drop end
+            nm @ nmn @ golden-path __sup_read_json
+            with doc in
+                doc @ k @ kn @ json_get dup if json_str a @ an @ streq else drop 0 end
+                not if
+                    doc @ k @ kn @ a @ an @ json_new_str json_set drop
+                    doc @ json-sort drop
+                    4096 strbuf_new doc @ 1 json_emit_pretty 10 strbuf_append_char strbuf_str
+                    nm @ nmn @ golden-path 2swap file_write 0 < if "cannot write the goldens" fail-test end
+                end
+            end
+            fd @ 0 >= if fd @ syscall.close drop end
+        end
+    end
+end
+
+#golden [*, name, name_len, key, key_len, text | text_len] -> [*]
+# Checks the text against the one recorded under KEY in
+# tools/goldens/NAME.json (tools/golden.py's files): a failure shows how
+# they differ.  Under L2_UPDATE_GOLDENS=1 the text is recorded instead
+# (golden-record); review the change with git diff tools/goldens.
+word golden
+    with nm nmn k kn a an in
+        "L2_UPDATE_GOLDENS" env-set? if nm @ nmn @ k @ kn @ a @ an @ golden-record ret end
+        nm @ nmn @ golden-doc k @ kn @ json_get
+        dup 0 == if
+            drop "no recorded output for '" k @ kn @ str_cat "' in tools/goldens/" str_cat
+            nm @ nmn @ str_cat ".json (record it: L2_UPDATE_GOLDENS=1)" str_cat fail-test 0
+        end
+        json_str
+        with e en in
+            a @ an @ e @ en @
+            "tools/goldens/" nm @ nmn @ str_cat ".json" str_cat
+            k @ kn @ " (record it again: L2_UPDATE_GOLDENS=1)" str_cat
+            __l2t_streq
+        end
+    end
+end
+
+#golden-report [*, name, name_len, key | key_len] -> [*]
+# golden of the last run's report.
+word golden-report report golden end
 
 #main [*] -> [* | status]
 # Runs the tests, then removes the runner's scratch directories.

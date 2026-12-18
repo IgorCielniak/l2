@@ -1,0 +1,185 @@
+# threads.sl's words no other test calls: futex_wait (a value that
+# differs: -11; a sleep ended by futex_wake) and futex_wake (no one
+# waiting: 0); thread_yield in a spin loop; cond_init, cond_new,
+# cond_free and cond_broadcast (one broadcast wakes all three waiting
+# threads); rw_read_lock and rw_read_unlock (two readers at once, a writer
+# kept waiting until the last reader leaves); thread_puts, thread_eputs and
+# thread_puti from a thread; thread_hrealloc (the bytes kept); and
+# exit_process from a thread ending the whole process (in a child process,
+# whose main thread waits for that thread forever).
+import stdlib.sl
+import hma.sl
+import mem.sl
+import process.sl
+import threads.sl
+import gvars.sl
+
+global cell
+global flag
+global cond
+global lock
+global waiting
+global rw
+
+#sleeper [* | arg] -> [* | res]
+# Sleeps on the futex cell while it holds 0: futex_wait's result.
+word sleeper drop cell @ 0 futex_wait end
+
+word futexes
+    8 alloc cell swap !
+    cell @ 0 !
+    # the value is not the one expected: at once
+    cell @ 5 futex_wait puti 32 putc
+    cell @ 1 futex_wake puti cr
+    &sleeper 0 thread_spawn
+    with t in
+        # wake it (again and again, until it was sleeping when woken)
+        begin cell @ 1 futex_wake 0 > t @ thread_done? or if break end thread_yield again
+        t @ thread_join puti cr
+        t @ thread_free
+    end
+    cell @ 8 free
+end
+
+#spinner [* | arg] -> [* | res]
+# Waits for the flag with thread_yield, then answers with arg + 1.
+word spinner
+    begin flag @ atomic_load 0 != if 1 + ret end thread_yield again
+end
+
+word yielding
+    8 alloc flag swap !
+    flag @ 0 atomic_store
+    &spinner 41 thread_spawn
+    with t in
+        thread_yield
+        flag @ 1 atomic_store
+        t @ thread_join puti cr
+        t @ thread_free
+    end
+    flag @ 8 free
+end
+
+#waiter [* | arg] -> [* | res]
+# Counts itself waiting, then waits on the condition variable until the
+# flag is set: 1.
+word waiter
+    drop
+    lock @ mutex_lock
+    waiting 1 atomic_add drop
+    while flag @ @ 0 == do cond @ lock @ cond_wait end
+    lock @ mutex_unlock
+    1
+end
+
+word conditions
+    cond_new cond swap !
+    mutex_new lock swap !
+    # a condition variable made in a cell of one's own: 0
+    8 alloc dup 99 ! dup cond_init dup @ puti cr 8 free
+    8 alloc flag swap !
+    flag @ 0 !
+    0 waiting swap !
+    &waiter 0 thread_spawn &waiter 0 thread_spawn &waiter 0 thread_spawn
+    with a b c in
+        # all three waiting (each counted itself, under the lock)
+        begin waiting atomic_load 3 == if break end thread_yield again
+        lock @ mutex_lock
+        flag @ 1 !
+        cond @ cond_broadcast
+        lock @ mutex_unlock
+        a @ thread_join b @ thread_join + c @ thread_join + puti cr
+        a @ thread_free b @ thread_free c @ thread_free
+    end
+    flag @ 8 free
+    cond @ cond_free lock @ mutex_free
+end
+
+#reader [* | arg] -> [* | res]
+# Takes the lock for reading (while main holds it so too), says so through
+# the flag, and gives it back: 1.
+word reader
+    drop
+    rw @ rw_read_lock
+    flag @ 1 atomic_store
+    rw @ rw_read_unlock
+    1
+end
+
+#writer [* | arg] -> [* | res]
+# Takes the lock for writing and records that in the flag: 2.
+word writer
+    drop
+    rw @ rw_write_lock
+    flag @ 2 atomic_store
+    rw @ rw_write_unlock
+    2
+end
+
+word readwrite
+    rw_new rw swap !
+    8 alloc flag swap !
+    flag @ 0 atomic_store
+    rw @ rw_read_lock
+    # a second reader gets in while main reads
+    &reader 0 thread_spawn
+    with t in
+        t @ thread_join puti 32 putc
+        flag @ atomic_load puti cr
+        t @ thread_free
+    end
+    # a writer waits while main reads
+    flag @ 0 atomic_store
+    &writer 0 thread_spawn
+    with t in
+        10 for thread_yield end
+        flag @ atomic_load puti 32 putc
+        rw @ rw_read_unlock
+        t @ thread_join puti 32 putc
+        flag @ atomic_load puti cr
+        t @ thread_free
+    end
+    flag @ 8 free
+    rw @ rw_free
+end
+
+#printer [* | arg] -> [* | res]
+# Prints lines of its own, and grows a block of the heap: 1 when its
+# bytes were kept.
+word printer
+    drop
+    "from a thread" thread_puts
+    12345 thread_puti
+    "to stderr from a thread" thread_eputs
+    16 thread_halloc
+    dup 16 77 memset_bytes
+    8192 thread_hrealloc
+    dup 15 + c@ 77 == swap
+    dup 8191 + 1 c!
+    thread_hfree
+end
+
+word printing
+    &printer 0 thread_spawn
+    with t in
+        t @ thread_join puti cr
+        t @ thread_free
+    end
+end
+
+#ender [* | arg] -> [* | res]
+# Ends the whole process with exit code arg.
+word ender exit_process 0 end
+
+word ending
+    fork
+    dup 0 == if
+        drop
+        &ender 7 thread_spawn
+        # only the thread's exit_process ends this
+        thread_join 100 exit
+    end
+    0 waitpid nip exit_code puti cr
+end
+
+word main futexes yielding conditions readwrite printing ending 0 end

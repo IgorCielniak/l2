@@ -1,0 +1,7 @@
+{
+  "description": "tls_ctx_trust_file, tls_connect, tls_accept and tls_close: a client trusting a certificate file and a server in a child process over a socket pair",
+  "libs": [
+    "libssl.so.3|libssl.so.4",
+    "libcrypto.so.3|libcrypto.so.4"
+  ]
+}

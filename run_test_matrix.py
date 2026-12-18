@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """Run the full L2 test matrix and summarize each suite.
 
-The compiler's integrity check and the build of l2c and libl2 (l2s's
-library by default, main.c's as libl2c) run first;
-then the suites run --jobs at a time (each test.py suite in a build
+The compiler's integrity check, the build of l2c and libl2 (l2s's
+library by default, main.c's as libl2c) and the build of tools/l2test.sl
+(the corpus runner, into build/l2tests/l2test) run first;
+then the suites run --jobs at a time (each corpus suite in a build
 directory of its own, build/matrix/NAME, removed when it passes), and last,
 one at a time, the suites that measure time.
 
+The corpus (tests/, examples/, the l2 examples of README.md and docs/,
+extra_tests/) runs through tools/l2test.sl in each mode; test.py, its
+Python twin, finds and checks the same cases but is no longer run here.
+
 --target l2s runs the matrix against l2s (selfhost/l2s and its library,
-build/libl2s.*) instead: test.py in each of its modes, the L2 suites and
-every tools test that checks a compiler other than the Python one
-(tools/l2_target.py), with L2_TARGET=l2s.  Either way a test whose build is
-missing fails (L2_REQUIRE_TARGET=1) instead of passing by being skipped."""
+build/libl2s.*) instead: the corpus in each mode (l2test built by l2s),
+the L2 suites and every tools test that checks a compiler other than the
+Python one (tools/l2_target.py), with L2_TARGET=l2s.  Either way a test
+whose build is missing fails (L2_REQUIRE_TARGET=1) instead of passing by
+being skipped."""
 
 from __future__ import annotations
 
@@ -70,18 +76,29 @@ class TestResult:
 
 
 # Run before the others, in this order (the l2c suites and many tools need
-# build/l2c).
-PREREQUISITES = ("Compiler integrity", "Build runtime library", "Build l2s library")
+# build/l2c; the corpus suites run the l2test the last one builds, so that
+# suites running side by side do not each build it again).
+PREREQUISITES = ("Compiler integrity", "Build runtime library", "Build l2s library", "Build l2test")
+# The corpus runner tools/l2test.sl, as "Build l2test" builds it.
+L2TEST = "build/l2tests/l2test"
 # Run after the others, alone: they measure time.
 SERIAL = ("Python: tools/test_ct_list_perf.py",)
 
 
 class TestMatrix:
-    def __init__(self, root: Path, timeout: float, target: str = "l2c") -> None:
+    def __init__(self, root: Path, timeout: float, target: str = "l2c", jobs: int = 1) -> None:
         self.root = root
         self.timeout = timeout
         self.python = sys.executable
         self.target = target
+        # Cases a corpus suite runs at once: the CPUs shared by the suites
+        # that run side by side.
+        self.case_jobs = max(1, (os.cpu_count() or 2) // max(1, jobs))
+
+    def corpus(self, *options: str) -> list[str]:
+        """A run of the corpus through l2test (its build directory is added
+        by with_build_dir)."""
+        return [L2TEST, "-j", str(self.case_jobs), *options]
 
     def tracked_files(self) -> Optional[set[Path]]:
         """Files git tracks (or has staged), or None outside a git checkout."""
@@ -101,7 +118,7 @@ class TestMatrix:
         out = []
         for path in paths:
             text = path.read_text(errors="replace")
-            if "l2_target" in text or path.name == "test_selfhost.py" or any(
+            if "l2_target" in text or any(
                     re.search(rf"^(?:import|from) {re.escape(u)}\b", text, re.M) for u in users):
                 out.append(path)
         return out
@@ -122,28 +139,26 @@ class TestMatrix:
             # Scratch test files lying around in a checkout are not part of the suite.
             python_tests = [path for path in python_tests if path.resolve() in tracked]
             l2_tests = [path for path in l2_tests if path.resolve() in tracked]
+        suite = self.corpus("--compiler", "build/l2c")
         return [
             ("Build runtime library", ["bash", "tools/build_l2_lib.sh"]),
-            # The suite through l2c (built by the step above), in each mode.
-            ("l2c runtime suite", [self.python, "test.py", "--compiler", "build/l2c"]),
-            ("l2c compile-time main", [self.python, "test.py", "--compiler", "build/l2c", "--ct-run-main"]),
-            ("l2c script mode", [self.python, "test.py", "--compiler", "build/l2c", "--script"]),
-            ("l2c leak-check mode", [self.python, "test.py", "--compiler", "build/l2c", "--leak-check"]),
+            ("Build l2test", ["bash", "tools/l2tests/run.sh", "--build-only", "tools/l2test.sl"]),
+            # The corpus through l2c (built by the step above), in each mode.
+            ("l2c runtime suite", suite),
+            ("l2c compile-time main", suite + ["--ct-run-main"]),
+            ("l2c script mode", suite + ["--script"]),
+            ("l2c leak-check mode", suite + ["--leak-check"]),
             # Every word checks its return stack (statically and as it runs).
-            ("l2c return-stack check", ["env", "L2_CHECK_RSTACK=1", self.python, "test.py", "--compiler", "build/l2c"]),
+            ("l2c return-stack check", ["env", "L2_CHECK_RSTACK=1", *suite]),
             # (the tests that use eval link l2s's library, libl2's; here main.c's)
-            ("l2c with main.c's libl2", [self.python, "test.py", "--compiler", "build/l2c", "--libl2", "l2c"]),
+            ("l2c with main.c's libl2", suite + ["--libl2", "l2c"]),
             # (the own assembler is l2c's default: nasm and ld when asked for)
-            ("l2c nasm backend", ["env", "L2_BACKEND=nasm", self.python, "test.py", "--compiler", "build/l2c"]),
+            ("l2c nasm backend", ["env", "L2_BACKEND=nasm", *suite]),
             # -O3: the words that call nothing through the SSA form (l2c and l2s).
-            ("l2c -O3 runtime suite", [self.python, "test.py", "--compiler", "build/l2c", "--flags=-O3"]),
-            ("l2c -O3 nasm backend", ["env", "L2_BACKEND=nasm", self.python, "test.py", "--compiler", "build/l2c",
-                                      "--flags=-O3"]),
+            ("l2c -O3 runtime suite", suite + ["--flags=-O3"]),
+            ("l2c -O3 nasm backend", ["env", "L2_BACKEND=nasm", *suite, "--flags=-O3"]),
             # (no automatic inlining under --leak-check: the words call each other)
-            ("l2c -O3 leak-check mode", [self.python, "test.py", "--compiler", "build/l2c", "--flags=-O3", "--leak-check"]),
-            # The corpus through tools/l2test.sl, the runner written in L2.
-            ("l2test runtime suite", ["bash", "tools/l2tests/run.sh", "tools/l2test.sl", "--", "--compiler", "build/l2c",
-                                      "--build-dir", "build/matrix/l2test_runtime_suite"]),
+            ("l2c -O3 leak-check mode", suite + ["--flags=-O3", "--leak-check"]),
             *[
                 (f"Python: {path.relative_to(self.root).as_posix()}", [self.python, str(path.relative_to(self.root))])
                 for path in python_tests
@@ -157,8 +172,8 @@ class TestMatrix:
 
     def l2s_commands(self) -> list[tuple[str, list[str]]]:
         """The matrix against l2s: its fixed point checked by the tools tests,
-        test.py through selfhost/l2s in each mode, the L2 suites and the
-        tools tests that name a target."""
+        the corpus through selfhost/l2s in each mode (l2test built by l2s),
+        the L2 suites and the tools tests that name a target."""
         python_tests = sorted(p for p in (self.root / "tools").glob("test_*.py") if "vendor" not in p.parts
                               and p.relative_to(self.root).as_posix() not in FROZEN_PYTHON_COMPILER_TESTS)
         tracked = self.tracked_files()
@@ -169,11 +184,12 @@ class TestMatrix:
         python_tests = self.target_aware(python_tests)
         l2s = "selfhost/l2s"
         env = ["env", "L2_TARGET=l2s", "L2_REQUIRE_TARGET=1", f"L2C={self.root / l2s}"]
-        suite = [self.python, "test.py", "--compiler", l2s, "--libl2", "l2s"]
+        suite = self.corpus("--compiler", l2s, "--libl2", "l2s")
         return [
             # (l2c and libl2 too: some tests compare l2s with them)
             ("Build runtime library", ["bash", "tools/build_l2_lib.sh"]),
             ("Build l2s library", ["bash", "tools/build_libl2s.sh"]),
+            ("Build l2test", [*env, "bash", "tools/l2tests/run.sh", "--build-only", "tools/l2test.sl"]),
             ("l2s runtime suite", suite),
             ("l2s -O0 runtime suite", suite + ["--flags=-O0"]),
             ("l2s -O2 runtime suite", suite + ["--flags=-O2"]),
@@ -183,9 +199,7 @@ class TestMatrix:
             ("l2s leak-check mode", suite + ["--leak-check"]),
             ("l2s -O3 leak-check mode", suite + ["--flags=-O3", "--leak-check"]),
             ("l2s return-stack check", ["env", "L2_CHECK_RSTACK=1", *suite]),
-            ("l2s with l2c's libl2", [self.python, "test.py", "--compiler", l2s, "--libl2", "l2c"]),
-            ("l2test runtime suite", [*env, "bash", "tools/l2tests/run.sh", "tools/l2test.sl", "--", "--compiler",
-                                      l2s, "--build-dir", "build/matrix/l2s_l2test_runtime_suite"]),
+            ("l2s with l2c's libl2", self.corpus("--compiler", l2s, "--libl2", "l2c")),
             *[
                 (f"Python: {p.relative_to(self.root).as_posix()}", [*env, self.python, str(p.relative_to(self.root))])
                 for p in python_tests
@@ -202,8 +216,8 @@ class TestMatrix:
         return self.root / "build" / "matrix" / slug
 
     def with_build_dir(self, name: str, command: list[str]) -> list[str]:
-        """A test.py command with a build directory of its own."""
-        if "test.py" not in command:
+        """A corpus run (l2test, or test.py) with a build directory of its own."""
+        if "test.py" not in command and L2TEST not in command:
             return command
         return command + ["--build-dir", str(self.build_dir(name).relative_to(self.root))]
 
@@ -307,7 +321,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     root = Path(__file__).resolve().parent
-    matrix = TestMatrix(root, args.timeout, args.target)
+    matrix = TestMatrix(root, args.timeout, args.target, args.jobs)
     commands = matrix.commands()
     if args.only:
         commands = [(n, c) for n, c in commands

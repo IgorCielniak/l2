@@ -1,0 +1,429 @@
+# The --sysv-wrappers flag of the compiler under test (support.sl's
+# l2c-path): compiling with `--artifact obj|static|shared --sysv-wrappers`
+# emits System V ABI wrapper functions under the generated `l2_<word>`
+# names.  Each wrapper takes an argument count followed by its L2 stack
+# arguments:
+#
+#   1. obj artifact: symbols exported, a C driver links and gets the right
+#      values
+#   2. static archive: a C driver links against the .a and gets the right
+#      values
+#   3. shared object: a C driver links against the .so and gets the right
+#      values
+#   4. recursion, loops and composition through the wrappers
+#   5. without the flag, no wrapper symbols are exported
+#   6. --artifact exe rejects the wrapper flag
+#   7. turning the flag on invalidates the assembly cache
+#
+# A C compiler (cc, gcc or clang) is needed; nm is used for the symbol
+# checks when there is one.  Each test builds in its scratch directory,
+# from the root, with the target's settings.
+#
+#   build/l2c tools/l2tests/test_sysv_wrappers.sl -o build/l2tests/test_sysv_wrappers
+#   build/l2tests/test_sysv_wrappers
+
+import ./tools_support.sl
+
+#lib-source [*] -> [*, addr | len]
+# Words with and without stack-effect comments, one consuming its
+# argument and pushing nothing, one leaving the stack as it is.
+word lib-source
+    "import stdlib.sl
+
+word add2  # (a b -- c)
+    +
+end
+
+word sub2  # (a b -- c)
+    -
+end
+
+word add3  # (a b c -- d)
+    + +
+end
+
+word forty_two  # (-- n)
+    42
+end
+
+# No stack-effect comment on purpose: wrappers must not depend on it.
+word incr
+    1 +
+end
+
+# Consumes its argument and pushes nothing: negative stack balance, so the
+# wrapper must return 0 (not the unconsumed argument slot).
+word sink
+    drop
+end
+
+# Leaves the stack untouched: zero balance, wrapper must return 0.
+word noop
+end
+"
+end
+
+#driver-source [*] -> [*, addr | len]
+# A C driver calling lib-source's wrappers.  Repeated calls and printf
+# between them check that callee-saved registers are kept and the L2
+# stacks set up again on every entry.
+word driver-source
+    "#include <stdio.h>
+#include <stdint.h>
+
+extern long l2_add2(size_t argc, ...);
+extern long l2_sub2(size_t argc, ...);
+extern long l2_add3(size_t argc, ...);
+extern long l2_forty_two(size_t argc, ...);
+extern long l2_incr(size_t argc, ...);
+extern long l2_sink(size_t argc, ...);
+extern long l2_noop(size_t argc, ...);
+
+int main(void) {
+    int fails = 0;
+    fails += l2_add2(2, 3, 4) != 7;          /* basic call */
+    fails += l2_add2(2, (int64_t)-5, (int64_t)5) != 0; /* 64-bit negative arg */
+    fails += l2_sub2(2, 10, 3) != 7;         /* first argument is deepest */
+    fails += l2_sub2(2, 3, 10) != -7;
+    fails += l2_add3(3, 1, 2, 3) != 6;       /* three args */
+    fails += l2_forty_two(0) != 42;          /* zero args */
+    fails += l2_incr(1, 41) != 42;           /* inferred stack effect */
+    fails += l2_incr(1, (int64_t)-1) != 0;
+    fails += l2_sink(1, 12345) != 0;         /* no result */
+    fails += l2_noop(0) != 0;                /* no result */
+    fails += l2_add2(2, 100, 23) != 123;     /* repeated calls */
+    fails += l2_add3(3, 0, 0, 0) != 0;
+    if (fails) {
+        printf(\"FAIL (%d checks failed)\\n\", fails);
+        return 1;
+    }
+    printf(\"sysv_wrappers ok\\n\");
+    return 0;
+}
+"
+end
+
+#complex-source [*] -> [*, addr | len]
+# Words with recursion, while loops, two arguments and calls of each
+# other.
+word complex-source
+    "import stdlib.sl
+
+word fib  # (n -- fib)
+    dup 2 < if
+    else
+        dup 1 - fib
+        swap 2 - fib
+        2dup + -rot 2drop
+    end
+end
+
+word sum_to  # (n -- sum)
+    0 swap
+    while dup 0 > do
+        swap over + swap
+        1 -
+    end
+    drop
+end
+
+word gcd  # (a b -- gcd)
+    while dup 0 != do
+        swap over %
+    end
+    drop
+end
+
+word collatz  # (n -- steps)
+    0 swap
+    while dup 1 > do
+        dup 2 % 0 == if
+            2 /
+        else
+            3 * 1 +
+        end
+        swap 1 + swap
+    end
+    drop
+end
+
+word countdown  # (n -- n)
+    dup 0 <= if
+        drop 0
+    else
+        1 - countdown 1 +
+    end
+end
+
+# Straight-line words: arity is inferred without a stack-effect comment.
+word min
+    2dup < if drop else nip end
+end
+
+word max
+    2dup > if drop else nip end
+end
+
+# Composition: clamp_pair calls the user word min.
+word clamp_pair  # (a b -- min)
+    min
+end
+"
+end
+
+#complex-driver [*] -> [*, addr | len]
+# A C driver checking complex-source's words against C versions of them.
+word complex-driver
+    "#include <stdio.h>
+#include <stdint.h>
+
+extern long l2_fib(size_t argc, ...);
+extern long l2_sum_to(size_t argc, ...);
+extern long l2_gcd(size_t argc, ...);
+extern long l2_collatz(size_t argc, ...);
+extern long l2_countdown(size_t argc, ...);
+extern long l2_min(size_t argc, ...);
+extern long l2_max(size_t argc, ...);
+extern long l2_clamp_pair(size_t argc, ...);
+
+static long c_collatz(long n) {
+    long s = 0;
+    while (n > 1) { n = (n % 2 == 0) ? n / 2 : 3 * n + 1; s++; }
+    return s;
+}
+static long c_gcd(long a, long b) {
+    while (b != 0) { long t = a % b; a = b; b = t; }
+    return a;
+}
+static long c_fib(long n) {
+    if (n < 2) return n;
+    return c_fib(n - 1) + c_fib(n - 2);
+}
+
+int main(void) {
+    int fails = 0;
+    fails += l2_fib(1, 0) != 0;
+    fails += l2_fib(1, 1) != 1;
+    fails += l2_fib(1, 10) != 55;
+    fails += l2_fib(1, 15) != 610;
+
+    fails += l2_sum_to(1, 0) != 0;
+    fails += l2_sum_to(1, 1) != 1;
+    fails += l2_sum_to(1, 100) != 5050;
+    fails += l2_sum_to(1, 1000) != 500500;
+
+    fails += l2_gcd(2, 12, 18) != 6;
+    fails += l2_gcd(2, 17, 5) != 1;
+    fails += l2_gcd(2, 100, 75) != 25;
+    fails += l2_gcd(2, 1071, 462) != 21;
+
+    fails += l2_collatz(1, 1) != 0;
+    fails += l2_collatz(1, 6) != 8;
+    fails += l2_collatz(1, 27) != c_collatz(27);
+    fails += l2_collatz(1, 97) != c_collatz(97);
+    fails += l2_collatz(1, 871) != c_collatz(871);
+
+    fails += l2_countdown(1, 0) != 0;
+    fails += l2_countdown(1, 1) != 1;
+    fails += l2_countdown(1, 500) != 500;
+
+    fails += l2_min(2, 7, 3) != 3;
+    fails += l2_max(2, 7, 3) != 7;
+    fails += l2_clamp_pair(2, 5, 9) != 5;
+    fails += l2_clamp_pair(2, 12, 9) != 9;
+    fails += l2_clamp_pair(2, (int64_t)-4, (int64_t)2) != -4;
+
+    /* Interleaved repeated calls: no state may leak between entries. */
+    for (long i = 0; i <= 20; i++)
+        fails += l2_fib(1, i) != c_fib(i);
+    for (long i = 1; i <= 50; i++)
+        fails += l2_sum_to(1, i) != i * (i + 1) / 2;
+    fails += l2_gcd(2, 12, 18) != 6;
+    fails += l2_collatz(1, 27) != c_collatz(27);
+
+    if (fails) {
+        printf(\"FAIL (%d checks failed)\\n\", fails);
+        return 1;
+    }
+    printf(\"complex sysv wrappers ok\\n\");
+    return 0;
+}
+"
+end
+
+#wrapper-symbols [*] -> [* | sl]
+# The wrappers of lib-source's words.
+word wrapper-symbols
+    "l2_add2 l2_sub2 l2_add3 l2_forty_two l2_incr l2_sink l2_noop" split_ws
+end
+
+#complex-symbols [*] -> [* | sl]
+# The wrappers of complex-source's words.
+word complex-symbols
+    "l2_fib l2_sum_to l2_gcd l2_collatz l2_countdown l2_min l2_max l2_clamp_pair" split_ws
+end
+
+#cc [*] -> [*, addr | len]
+# The C compiler: cc, gcc or clang, the first on PATH (the test fails
+# without one).
+word cc
+    "cc" have? if "cc" ret end
+    "gcc" have? if "gcc" ret end
+    "clang" have? if "clang" ret end
+    "no C compiler found (expected one of: cc, gcc, clang)" fail-test ""
+end
+
+#compile [*, source, source_len, out, out_len, artifact, artifact_len, extra | extra_len] -> [*]
+# Compiles SOURCE to OUT (both in the scratch directory) as the artifact,
+# with the extra arguments, the build directory tmp (not the outputs':
+# l2c copies its NAME.o there to -o, and fails when -o is that file),
+# from the root, with the target's settings.
+word compile
+    with s sn o on a an e en in
+        l2c s @ sn @ scratch-path cmd_arg "-o" cmd_arg o @ on @ scratch-path cmd_arg
+        "--artifact" cmd_arg a @ an @ cmd_arg "--temp-dir" cmd_arg "tmp" scratch-path cmd_arg
+        e @ en @ args target-env run
+    end
+end
+
+#compiled [*, source, source_len, out, out_len, artifact, artifact_len, extra | extra_len] -> [*]
+# compile, which must succeed and make OUT.
+word compiled
+    with s sn o on a an e en in
+        s @ sn @ o @ on @ a @ an @ e @ en @ compile ok
+        o @ on @ scratch-path exists? not if "the compiler made no output" fail-test end
+    end
+end
+
+#text-symbols [*, path | path_len] -> [* | sl]
+# The global text symbols (nm's T) of the file in the scratch directory,
+# or 0 without nm (or when nm fails).
+word text-symbols
+    "nm" have? not if 2drop 0 ret end
+    "nm" cmd_new -rot scratch-path cmd_arg run
+    code 0 != if 0 ret end
+    out lines strlist_new
+    with sl syms in
+        sl @ strlist_len upto
+            sl @ swap strlist_get split_ws
+            with w in
+                w @ strlist_len 3 == if
+                    w @ 1 strlist_get "T" streq if
+                        syms @ w @ 2 strlist_get strlist_push syms swap !
+                    end
+                end
+            end
+        end
+        syms @
+    end
+end
+
+#missing [*, syms | wanted] -> [*, addr | len]
+# The wanted symbols that are not in syms, joined by ", ".
+word missing
+    with syms want in
+        ""
+        want @ strlist_len upto
+            want @ swap strlist_get
+            2dup syms @ -rot strlist_has? if 2drop else
+                2swap dup if ", " str_cat end 2swap str_cat
+            end
+        end
+    end
+end
+
+#present [*, syms | wanted] -> [*, addr | len]
+# The wanted symbols that are in syms, joined by ", ".
+word present
+    with syms want in
+        ""
+        want @ strlist_len upto
+            want @ swap strlist_get
+            2dup syms @ -rot strlist_has? not if 2drop else
+                2swap dup if ", " str_cat end 2swap str_cat
+            end
+        end
+    end
+end
+
+#exports [*, path, path_len | wanted] -> [*]
+# The file exports the wanted symbols (checked when there is nm).
+word exports
+    -rot text-symbols
+    dup if swap missing "" assert-str= else 2drop end
+end
+
+#link-run [*, driver, driver_len, artifact, artifact_len, extra, extra_len, exe, exe_len, expected | expected_len] -> [*]
+# Links the C driver (in the scratch directory) with the artifact and the
+# extra cc arguments into EXE, runs it: it must exit 0 and print EXPECTED.
+word link-run
+    with d dn a an x xn e en w wn in
+        cc cmd_new d @ dn @ scratch-path cmd_arg a @ an @ scratch-path cmd_arg
+        x @ xn @ args "-o" cmd_arg e @ en @ scratch-path cmd_arg scratch cmd_cwd run
+        code 0 != if "the C link failed:\n" report str_cat fail-test end
+        e @ en @ prog run
+        code 0 assert=
+        out w @ wn @ assert-contains
+    end
+end
+
+test "an obj artifact"
+    cc 2drop
+    "libsysv.sl" lib-source write-scratch 2drop
+    "libsysv.sl" "libsysv.o" "obj" "--sysv-wrappers --force" compiled
+    "libsysv.o" wrapper-symbols exports
+    # (the internal w_ label is there too)
+    "libsysv.o" text-symbols dup if "w_add2" strlist_has? assert-true else drop end
+    "driver.c" driver-source write-scratch 2drop
+    "driver.c" "libsysv.o" "" "sysv_obj_runner" "sysv_wrappers ok" link-run
+end
+
+test "a static archive"
+    cc 2drop
+    "libsysv.sl" lib-source write-scratch 2drop
+    "libsysv.sl" "libsysv.a" "static" "--sysv-wrappers --force" compiled
+    "libsysv.a" wrapper-symbols exports
+    "driver.c" driver-source write-scratch 2drop
+    "driver.c" "libsysv.a" "" "sysv_static_runner" "sysv_wrappers ok" link-run
+end
+
+test "a shared object"
+    cc 2drop
+    "libsysv.sl" lib-source write-scratch 2drop
+    "libsysv.sl" "libsysv.so" "shared" "--sysv-wrappers --force" compiled
+    "driver.c" driver-source write-scratch 2drop
+    "driver.c" "libsysv.so" "-Wl,-rpath," scratch str_cat "sysv_shared_runner" "sysv_wrappers ok" link-run
+end
+
+test "recursion, loops and composition"
+    cc 2drop
+    "libcomplex.sl" complex-source write-scratch 2drop
+    "libcomplex.sl" "libcomplex.o" "obj" "--sysv-wrappers --force" compiled
+    "libcomplex.o" complex-symbols exports
+    "complex_driver.c" complex-driver write-scratch 2drop
+    "complex_driver.c" "libcomplex.o" "-g" "sysv_complex_runner" "complex sysv wrappers ok" link-run
+end
+
+test "no wrappers without the flag"
+    "nm" have? not if "nm not available" skip-test end
+    "libsysv.sl" lib-source write-scratch 2drop
+    "libsysv.sl" "libsysv_plain.o" "obj" "--force" compiled
+    "libsysv_plain.o" text-symbols wrapper-symbols present "" assert-str=
+end
+
+test "--artifact exe rejects the wrappers"
+    "libsysv.sl" lib-source write-scratch 2drop
+    "libsysv.sl" "sysv_warn_exe" "exe" "--sysv-wrappers --force" compile
+    code 0 assert!=
+    out+err "--c-abi requires --artifact shared, static, or obj" assert-contains
+end
+
+test "turning the flag on invalidates the assembly cache"
+    "nm" have? not if "nm not available" skip-test end
+    "cached.sl" lib-source write-scratch 2drop
+    # without the flag first (filling the cache), then with it: the
+    # cached assembly must not be used
+    "cached.sl" "cached.o" "obj" "" compiled
+    "cached.sl" "cached.o" "obj" "--sysv-wrappers" compiled
+    "cached.o" wrapper-symbols exports
+end

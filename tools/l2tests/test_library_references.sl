@@ -1,0 +1,88 @@
+# Every word called (or referenced by pointer) from a definition or macro
+# body in stdlib/*.sl and libs/*.sl must exist once that file is imported:
+# the --check-references lint.  Unknown words are otherwise reported only
+# when a definition is emitted or run, so a typo in an unused library word
+# would never fail a build.  Checked with the compiler under test
+# (support.sl's l2c-path), run from the root.
+#
+#   build/l2c tools/l2tests/test_library_references.sl -o build/l2tests/test_library_references
+#   build/l2tests/test_library_references
+
+import ./tools_support.sl
+
+#check [*, path, path_len, flags | flags_len] -> [*]
+# Compiles the file with --no-artifact --no-cache and the flags, from the
+# root, with the target's settings.
+word check
+    with p pn f fn in
+        l2c p @ pn @ cmd_arg "--no-artifact --no-cache" args f @ fn @ args target-env run
+    end
+end
+
+#libraries [*] -> [* | sl]
+# stdlib/*.sl and libs/*.sl, as paths from the root, in order.
+word libraries
+    strlist_new
+    with sl in
+        "stdlib" "libs"
+        2 for
+            with dir dirn in
+                dir @ dirn @ root-path listdir
+                with dl in
+                    dl @ dl_len upto
+                        dl @ swap dl_name
+                        2dup ".sl" ends_with? if
+                            dir @ dirn @ "/" str_cat 2swap str_cat sl @ -rot strlist_push sl swap !
+                        else 2drop end
+                    end
+                end
+            end
+        end
+        sl @ strlist_sort
+    end
+end
+
+#unresolved [*, library | library_len] -> [*, addr | len]
+# The --check-references lint over the library, imported: its errors (an
+# unknown word, or a file that does not compile), with its stderr when
+# any; "" when it is clean.
+word unresolved
+    with l ln in
+        "refs.sl" "import stdlib.sl\nimport " l @ ln @ str_cat "\nword main 0 end\n" str_cat write-scratch
+        "--check-references" check
+        ""
+        err lines
+        with sl in
+            sl @ strlist_len upto
+                sl @ swap strlist_get 2dup "error" starts_with? if str_cat "\n" str_cat else 2drop end
+            end
+        end
+        dup 0 == code 0 != and if 2drop "exit status " code int>s str_cat "\n" str_cat end
+        dup if l @ ln @ ":\n" str_cat 2swap str_cat err str_cat end
+    end
+end
+
+# The libraries are split between four tests, which run at once.
+test-each "every reference resolves" ( 0 ) ( 1 ) ( 2 ) ( 3 )
+    libraries
+    with shard sl in
+        sl @ strlist_len 10 assert>
+        sl @ strlist_len upto
+            dup 4 % shard @ == if
+                sl @ swap strlist_get unresolved "" assert-str=
+            else drop end
+        end
+    end
+end
+
+test "unknown words in unused definitions are reported"
+    "bad.sl" "word unused typo-word end\nmacro m () `x` emit nope ;\nword main 0 end\n" write-scratch
+    with p pn in
+        p @ pn @ "" check
+        code 0 == not if "the plain build failed:\n" report str_cat fail-test end
+        p @ pn @ "--check-references" check
+        code 1 assert=
+        err "'unused' refers to unknown word 'typo-word'" assert-contains
+        err "'m' refers to unknown word 'nope'" assert-contains
+    end
+end

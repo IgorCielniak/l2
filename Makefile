@@ -154,8 +154,9 @@ warnings:
 	$(CC) -O2 -Wall -Wextra -Werror -fsyntax-only -fPIC -DL2_AS_LIBRARY main.c
 	$(CC) -O2 -Wall -Wextra -Werror -fsyntax-only tools/l2c_main.c
 
+# (the corpus through tools/l2test.sl, the runner written in L2)
 test: all
-	$(PYTHON) test.py
+	bash tools/l2tests/run.sh tools/l2test.sl -- --compiler $(BUILD)/l2c
 
 matrix: all
 	$(PYTHON) run_test_matrix.py

@@ -1,0 +1,291 @@
+# The test suite's programs (tests/**/*.sl) run through eval (the target's
+# libl2, in eval_support.sl's eval host: eval_file, then main) print what
+# the compiled programs print, as their .expected files say, apart from the
+# known differences listed below with their reasons (tools/eval_parity.py's
+# KNOWN_DIFFERENCES; that script stays, a tool of its own).  A listed
+# program that matches now fails the test too.
+#
+# A program that expects a compile error must make eval fail; one that
+# reads stdin gets its .stdin (or its meta's "stdin"); one that expects a
+# nonzero exit must exit with it.  Programs the eval host cannot run the
+# same way are skipped: compile-only ones, native-only ones (async stacks),
+# ones built for a C caller, ones that link a library other than libc,
+# take arguments or compiler flags, and ones without a .expected.  A
+# program's companion C file (NAME.c) is built as a shared library and
+# preloaded.  The programs run from the repository's root, with the
+# environment their meta gives, and 60 seconds each (their processes are
+# killed as a group past it).  The programs are split into four tests by
+# their index in path order.
+#
+#   build/l2c tools/l2tests/test_eval_parity.sl -o build/l2tests/test_eval_parity
+#   build/l2tests/test_eval_parity
+
+import ./eval_support.sl
+
+const SHARDS 4
+
+#known-differences [*] -> [* | sl]
+# The programs (paths without .sl) whose eval output differs from the
+# compiled program's for a reason that is not a bug in the compiler:
+#   tests/general/start_override: eval calls main; there is no _start to
+#     override
+#   tests/general/no_stdlib_ct_operator: eval'd compile-time code has '>'
+#     without the stdlib
+#   tests/general/no_stdlib_ct_pick: eval'd compile-time code has 'pick'
+#     without the stdlib
+#   tests/general/testlib_junit: the report's program name is argv[0], the
+#     source file under eval
+# and for l2s:
+#   tests/general/no_stdlib_stack_word: l2s's eval runs native code on the
+#     caller's stack, in a session with the stdlib loaded: `nip` is there
+#     without an import, and takes the caller's value below the one the
+#     text pushed (libl2's VM stack underflows)
+word known-differences
+    strlist_new
+    "tests/general/start_override" strlist_push
+    "tests/general/no_stdlib_ct_operator" strlist_push
+    "tests/general/no_stdlib_ct_pick" strlist_push
+    "tests/general/testlib_junit" strlist_push
+    l2s? if "tests/general/no_stdlib_stack_word" strlist_push end
+end
+
+#truthy? [* | node] -> [* | flag]
+# Whether the JSON value is true as Python takes it (0 for a missing one:
+# a 0 node): not null, false, 0, "" or empty.
+word truthy?
+    dup 0 == if ret end
+    dup json_type match
+        [JSON_NULL] => drop 0
+        [JSON_BOOL] => json_bool
+        [JSON_INT] => json_int 0 !=
+        [JSON_STRING] => json_str nip 0 !=
+        [JSON_ARRAY] => json_len 0 !=
+        [JSON_OBJECT] => json_len 0 !=
+        [_] => drop 1
+    end
+end
+
+#other-than? [*, node, allowed | allowed_len] -> [* | flag]
+# Whether the JSON array holds a string that is not one of ALLOWED
+# (separated by spaces); 0 for a missing one.
+word other-than?
+    32 split_char
+    with a ok in
+        0
+        a @ 0 != if
+            a @ json_type JSON_ARRAY == if
+                a @ json_len upto
+                    a @ swap json_at
+                    dup json_type JSON_STRING == if
+                        json_str ok @ -rot strlist_has? not if drop 1 end
+                    else drop drop 1 end
+                end
+            end
+        end
+    end
+end
+
+#stem [*, path | path_len] -> [*, addr | len]
+# The path without its .sl.
+word stem 3 - end
+
+#companion [*, path, path_len, ext | ext_len] -> [*, addr | len]
+# The program's companion file with the extension (".expected", ...): its
+# stem and EXT (a new string).
+word companion 2swap stem 2swap str_cat end
+
+#meta-of [*, path | path_len] -> [* | node]
+# The program's NAME.meta.json, or an empty object.
+word meta-of
+    ".meta.json" companion file_read if json_parse else 2drop 0 end
+    dup 0 == if drop json_new_object end
+end
+
+#skip-reason [*, path, path_len | meta] -> [*, addr | len]
+# Why the eval host cannot run the program as test.py runs it, or "".
+word skip-reason
+    with p pn m in
+        m @ "compile_only" json_get truthy? if "compile-only" ret end
+        m @ "native_only" json_get truthy? if "native only" ret end
+        m @ "external_caller" json_get truthy? if "built for a C caller" ret end
+        # (the host links libl2 and libc: a program that calls eval itself,
+        # use_l2, or needs only libc runs as it is)
+        m @ "libs" json_get "libc.so.6 c" other-than? if "links a library" ret end
+        m @ "args" json_get truthy? if "takes arguments" ret end
+        m @ "compile_args" json_get "--no-cache" other-than? if "compile flags" ret end
+        m @ "expect_compile_error" json_get truthy? not
+        p @ pn @ ".expected" companion exists? not and if "no .expected" ret end
+        ""
+    end
+end
+
+global __ep_found
+
+#/string-rest [*, addr, len | n] -> [*, addr | len]
+# The string without its first n bytes (a new string).
+word /string-rest
+    with a n k in a @ k @ + n @ k @ - str_copy end
+end
+
+#__ep_visit [*, path, path_len | type] -> [*]
+# walk's callback: keeps a .sl file outside build directories (as a path
+# from the root) that has a .expected or expects a compile error.
+word __ep_visit
+    DT_REG != if 2drop ret end
+    2dup ".sl" ends_with? not if 2drop ret end
+    root nip 1 + /string-rest
+    with r rn in
+        "/" r @ rn @ str_cat "/build/" contains? if ret end
+        r @ rn @ ".expected" companion root-path exists?
+        r @ rn @ root-path meta-of "expect_compile_error" json_get truthy? or
+        if __ep_found @ r @ rn @ strlist_push __ep_found swap ! end
+    end
+end
+
+#parity-programs [*] -> [* | sl]
+# The programs eval is compared on, as paths from the root, in order.
+word parity-programs
+    strlist_new __ep_found swap !
+    "tests" root-path &__ep_visit walk drop
+    __ep_found @ strlist_sort
+end
+
+#stdin-of [*, path, path_len | meta] -> [*, addr | len]
+# The program's stdin: its NAME.stdin, else its meta's "stdin", else "".
+word stdin-of
+    with p pn m in
+        p @ pn @ ".stdin" companion file_read if ret end 2drop
+        m @ "stdin" json_get dup truthy? if json_str else drop "" end
+    end
+end
+
+#preload [*, path | path_len] -> [*, addr | len]
+# The program's companion C file (NAME.c) built as a shared library in
+# the scratch directory (test.py links it into the program), or "" when
+# it has none.
+word preload
+    with p pn in
+        p @ pn @ ".c" companion
+        2dup exists? not if 2drop "" ret end
+        "lib" p @ pn @ stem path_base str_cat ".so" str_cat scratch-path
+        with c cn lib libn in
+            "cc" cmd_new "-shared" cmd_arg "-fPIC" cmd_arg "-O2" cmd_arg c @ cn @ cmd_arg
+            "-o" cmd_arg lib @ libn @ cmd_arg run
+            code 0 != if "cannot build " c @ cn @ str_cat ":\n" str_cat err str_cat fail-test end
+            lib @ libn @
+        end
+    end
+end
+
+#normalize [*, addr | len] -> [*, addr | len]
+# The text without \r before a newline and without trailing newlines, as
+# test.py compares.
+word normalize
+    "\r\n" "\n" replace
+    while dup 0 > if 2dup + 1 - c@ 10 == else 0 end do 1 - end
+end
+
+#first-error [*] -> [*, addr | len]
+# The last run's first stderr line with "[error]", or "".
+word first-error
+    err lines
+    with sl in
+        ""
+        sl @ strlist_len for
+            sl @ sl @ strlist_len r@ - strlist_get
+            2dup "[error]" contains? 3 pick 0 == and if 2swap 2drop else 2drop end
+        end
+    end
+end
+
+#parity [*, rel | rel_len] -> [*, verdict, note | note_len]
+# Runs the program (a path from the root) through eval and compares:
+# verdict 0 when it is skipped (the note says why), 1 when it gives what
+# the compiled program does, 2 when it differs (the note says how).
+word parity
+    with r rn in
+        r @ rn @ root-path
+        with p pn in
+            p @ pn @ meta-of
+            with m in
+                p @ pn @ m @ skip-reason dup if 0 -rot ret end 2drop
+                # (from the root, as test.py runs the compiled program: the
+                # host's eval_file finds its imports next to it; under
+                # timeout(1), which kills its process group past 60 s)
+                "timeout" cmd_new "-k" cmd_arg "5" cmd_arg "60" cmd_arg
+                eval-host cmd_arg r @ rn @ cmd_arg root cmd_cwd
+                p @ pn @ m @ stdin-of cmd_stdin
+                m @ "env" json_get
+                dup 0 != if
+                    dup json_type JSON_OBJECT == if
+                        with cmd env in
+                            env @ json_len upto
+                                cmd @ env @ 2 pick json_key_at env @ 4 pick json_at json_str cmd_env
+                                cmd swap ! drop
+                            end
+                            cmd @
+                        end
+                    else drop end
+                else drop end
+                eval-env
+                p @ pn @ preload dup if "LD_PRELOAD" 2swap cmd_env else 2drop end
+                90000 cmd_timeout run
+                code 124 == code -110 == or if 2 "timed out" ret end
+                m @ "expect_compile_error" json_get truthy? if
+                    # its compile error must stop eval too
+                    rc 0 != if 1 "" else 2 "eval did not fail" end ret
+                end
+                m @ "expected_exit" json_get dup if json_int else drop 0 end rc ==
+                out normalize p @ pn @ ".expected" companion file_read drop normalize streq and
+                if 1 "" ret end
+                2 first-error dup 0 == if
+                    2drop rc 0 == if "output differs" else "eval failed" end
+                end
+            end
+        end
+    end
+end
+
+#parity-shard [* | shard] -> [*]
+# Compares the programs whose index is SHARD modulo SHARDS: none may
+# differ unless it is a known difference, and no known difference may
+# match.
+word parity-shard
+    eval-host 2drop
+    known-differences parity-programs strlist_new strlist_new
+    with shard known progs unexpected stale in
+        progs @ strlist_len 100 assert>
+        progs @ strlist_len upto
+            dup SHARDS % shard @ == if
+                progs @ swap strlist_get
+                with r rn in
+                    r @ rn @ parity
+                    with verdict note notelen in
+                        r @ rn @ stem
+                        with name namen in
+                            verdict @ 2 == known @ name @ namen @ strlist_has? not and if
+                                unexpected @ name @ namen @ ": " str_cat note @ notelen @ str_cat
+                                strlist_push unexpected swap !
+                            end
+                            verdict @ 1 == known @ name @ namen @ strlist_has? and if
+                                stale @ name @ namen @ strlist_push stale swap !
+                            end
+                        end
+                    end
+                end
+            else drop end
+        end
+        # (the programs that differ without being known)
+        unexpected @ "\n" join "" assert-str=
+        # (known differences that match now: remove them from the list)
+        stale @ "\n" join "" assert-str=
+    end
+end
+
+# (the eval host is built once, in the runner)
+before-all eval-host-prebuild end
+
+@timeout 900000
+test-each "eval gives the compiled programs' output" ( 0 ) ( 1 ) ( 2 ) ( 3 )
+    parity-shard
+end

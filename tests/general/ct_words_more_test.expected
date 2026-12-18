@@ -1,0 +1,13 @@
+zero
+(else) nonzero
+-
+(else) 0
+(else) (else) +
+(else) (else) 22
+if-base
+36
+word source_probe
+    1 2 +
+end
+0 0
+1

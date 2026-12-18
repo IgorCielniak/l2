@@ -22,5 +22,6 @@ block; `else ... if` on one line goes on with the same chain.
 The language server is `l2 lsp` (LSP over stdin/stdout); each README shows
 how to connect it.
 
-python3 tools/test_editors.py checks them (parts whose tools, such as the
-tree-sitter CLI, vim or emacs, are not installed are skipped).
+tools/l2tests/test_editors.sl checks them (tools/l2tests/run.sh
+tools/l2tests/test_editors.sl builds and runs it; parts whose tools, such as
+the tree-sitter CLI, vim or emacs, are not installed are skipped).

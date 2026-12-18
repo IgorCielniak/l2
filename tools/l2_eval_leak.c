@@ -1,5 +1,5 @@
-/* Repeated eval through libl2 (tools/test_eval_leaks.py builds this against
- * the AddressSanitizer library): memory a run keeps grows with each eval
+/* Repeated eval through libl2 (tools/l2tests/test_eval_leaks.sl builds this
+ * against the target's library): memory a run keeps grows with each eval
  * only if eval leaks. Prints the resident size after warm-up and at the end. */
 #include <stdio.h>
 #include <stdlib.h>

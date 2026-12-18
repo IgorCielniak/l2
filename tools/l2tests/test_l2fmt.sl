@@ -1,0 +1,233 @@
+# The formatter (tools/l2fmt.py, `l2 fmt`; both stay Python and run here
+# as programs): indentation by block, spacing, effect comments; strings,
+# quotations and :asm bodies kept; the tokens of every .sl file of
+# stdlib/, libs/, examples/, tests/ (recursively) and extra_tests/
+# unchanged by formatting (as the compiler under test's --emit-tokens
+# lists them) and formatting idempotent; --check and --diff.
+#
+#   build/l2c tools/l2tests/test_l2fmt.sl -o build/l2tests/test_l2fmt
+#   build/l2tests/test_l2fmt
+
+import ./support.sl
+
+#messy [*] -> [*, addr | len]
+# A program written carelessly.
+word messy
+    "import stdlib.sl
+
+#sq   [* |  x]->[* | y]
+word sq
+dup    *     # squared
+end
+
+macro twice ( )
+`dup +`   emit
+;
+
+:asm raw {
+        mov rax, [r12]
+   ret
+} ;
+
+word main
+\t3 sq puti cr
+  5 for
+  r@ 2 % 0 == if \"even\" puts
+  else
+  \"odd   spaced\" puts
+  end
+end
+    3 match
+        [1 | 2] => 1
+    end drop
+\"multi
+   line\" drop
+    0
+end
+"
+end
+
+#tidy [*] -> [*, addr | len]
+# The program messy gives, as the formatter writes it.
+word tidy
+    "import stdlib.sl
+
+#sq [* | x] -> [* | y]
+word sq
+    dup *     # squared
+end
+
+macro twice ( )
+    `dup +` emit
+;
+
+:asm raw {
+        mov rax, [r12]
+   ret
+} ;
+
+word main
+    3 sq puti cr
+    5 for
+        r@ 2 % 0 == if \"even\" puts
+        else
+            \"odd   spaced\" puts
+        end
+    end
+    3 match
+        [1 | 2] => 1
+    end drop
+    \"multi
+   line\" drop
+    0
+end
+"
+end
+
+#l2fmt [*] -> [* | cmd]
+# tools/l2fmt.py, run in the root.
+word l2fmt root python-in "tools/l2fmt.py" root-path cmd_arg end
+
+#format [*, text | text_len] -> [*, addr | len]
+# The text as the formatter writes it (l2fmt.py - reads stdin; a new
+# string).
+word format
+    l2fmt "-" cmd_arg -rot cmd_stdin 120000 cmd_timeout run
+    code 0 assert=
+    out "" str_cat
+end
+
+test "the example"
+    messy format tidy assert-str=
+    tidy format tidy assert-str=
+end
+
+global __fmt_files
+
+#__fmt_visit [*, path, path_len | type] -> [*]
+# walk's callback: keeps a .sl file (its absolute path, a copy).
+word __fmt_visit
+    DT_REG != if 2drop ret end
+    2dup ".sl" ends_with? if
+        str_copy __fmt_files @ -rot strlist_push __fmt_files swap !
+    else 2drop end
+end
+
+#sl-files [*, dir | dir_len] -> [*]
+# Adds the .sl files directly in DIR (from the root) to the list.
+word sl-files
+    root-path
+    with d dn in
+        d @ dn @ listdir
+        dup 0 < if drop ret end
+        with dl in
+            dl @ dl_len upto
+                dl @ swap dl_name
+                2dup ".sl" ends_with? if
+                    d @ dn @ 2swap path_join DT_REG __fmt_visit
+                else 2drop end
+            end
+        end
+    end
+end
+
+#repository-files [*] -> [* | sl]
+# stdlib/*.sl, libs/*.sl, examples/*.sl, tests/**/*.sl and extra_tests/*.sl
+# (absolute paths).
+word repository-files
+    strlist_new __fmt_files swap !
+    "stdlib" sl-files "libs" sl-files "examples" sl-files
+    "tests" root-path &__fmt_visit walk drop
+    "extra_tests" sl-files
+    __fmt_files @
+end
+
+#tokens [*, path | path_len] -> [*, addr, len | ok]
+# The file's tokens as the compiler under test lists them (--emit-tokens,
+# with the target's settings), a line each without its position (the
+# text after the first tab); ok is 0 when it does not tokenize (a test of
+# a lexer error).
+word tokens
+    with p pn in
+        l2c p @ pn @ cmd_arg "--emit-tokens" cmd_arg target-env 60000 cmd_timeout run
+        code 0 != if "" 0 ret end
+        256 strbuf_new
+        out lines
+        with sb sl in
+            sl @ strlist_len upto
+                sl @ swap strlist_get 9 str_cut drop 2swap 2drop
+                sb @ -rot strbuf_append 10 strbuf_append_char drop
+            end
+            sb @ strbuf_detach 1
+        end
+    end
+end
+
+@timeout 900000
+test "the repository's tokens are kept"
+    l2c-path "the compiler under test (L2C, or tools/build_l2_lib.sh)" require
+    repository-files
+    with files in
+        files @ strlist_len 100 assert>
+        "before" scratch-path mkdir_p drop
+        "after" scratch-path mkdir_p drop
+        # Copies of each file, a/N.sl as it is and b/N.sl to format: the
+        # formatter formats every b/N.sl in place, at once.
+        l2fmt
+        files @ strlist_len upto
+            with cmd i in
+                files @ i @ strlist_get file_read drop
+                with t tn in
+                    "before/" i @ int>s str_cat ".sl" str_cat scratch-path t @ tn @ file_write drop
+                    "after/" i @ int>s str_cat ".sl" str_cat scratch-path
+                    2dup t @ tn @ file_write drop
+                    cmd @ -rot cmd_arg
+                end
+            end
+        end
+        600000 cmd_timeout run
+        code 0 assert=
+        code 0 != if err fail-test end
+        # formatting the formatted files changes nothing
+        l2fmt "--check" cmd_arg
+        files @ strlist_len upto
+            int>s "after/" 2swap str_cat ".sl" str_cat scratch-path cmd_arg
+        end
+        600000 cmd_timeout run
+        code 0 assert=
+        out "" assert-str=
+        files @ strlist_len upto
+            with i in
+                "before/" i @ int>s str_cat ".sl" str_cat scratch-path tokens
+                with b bn ok in
+                    ok @ if
+                        "after/" i @ int>s str_cat ".sl" str_cat scratch-path tokens drop
+                        b @ bn @ streq not if
+                            "the tokens of " files @ i @ strlist_get str_cat
+                            " changed when formatted" str_cat fail-test
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+test "--check, --diff and l2 fmt"
+    "m.sl" messy write-scratch
+    with m mn in
+        l2fmt "--check" cmd_arg m @ mn @ cmd_arg run
+        code 1 assert=
+        out trim "would reformat " m @ mn @ str_cat assert-str=
+        l2fmt "--diff" cmd_arg m @ mn @ cmd_arg run
+        code 1 assert=
+        out "+    dup *     # squared" assert-contains
+        "l2" root-path cmd_new "fmt" cmd_arg m @ mn @ cmd_arg 120000 cmd_timeout run
+        code 0 assert=
+        code 0 != if err fail-test end
+        m @ mn @ file_read drop tidy assert-str=
+        l2fmt "--check" cmd_arg m @ mn @ cmd_arg run
+        code 0 assert=
+        out "" assert-str=
+    end
+end

@@ -1,0 +1,5 @@
+{
+  "description": "test.sl's gen-bool and gen-char shrinking the input of a falsified property",
+  "env": {"L2TEST_OPTS": "-q --no-timing -j 1 --seed 11"},
+  "expected_exit": 1
+}

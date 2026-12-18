@@ -1,6 +1,8 @@
 # The lints (-W NAME, -W all, --lint), --explain, --error-limit and
-# --diagnostics-format json/sarif, in l2c (or $L2C): each case is checked
-# for what it must report.
+# --diagnostics-format json/sarif, in the compiler under test (support.sl's
+# l2c-path): each case is checked for what it must report, and its whole
+# report (status, stdout, stderr, the checkout's path as <root>) is the one
+# recorded in tools/goldens/test_lints.json.
 #
 #   build/l2c tools/l2tests/test_lints.sl -o build/l2tests/test_lints
 #   build/l2tests/test_lints
@@ -20,6 +22,10 @@ end
 #lint [*, args | args_len] -> [*]
 # lint-in in the root.
 word lint root 2swap lint-in end
+
+#recorded [*, key | key_len] -> [*]
+# The last run's report is the one recorded under KEY.
+word recorded "test_lints" 2swap golden-report end
 
 #case [*, addr | len] -> [*, addr | len]
 # A file of tools/diagnostic_cases, as an absolute path.
@@ -78,20 +84,28 @@ end
 
 test "the lints are off by default"
     "lints.sl" case " --no-artifact --no-cache" str_cat lint
+    "off by default" recorded
     err "warning[warning-" assert-not-contains
 end
 
-test-each "each lint reports" ( "warning-self-recursion" 1 ) ( "warning-unreachable" 3 )
-        ( "warning-idiom" 5 ) ( "warning-typed-effects" 1 ) ( "warning-exit-code" 2 )
-        ( "warning-main-effect" 1 ) ( "warning-unused" 1 )
-    with c cn n in
-        "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format json" str_cat lint
-        err codes c @ cn @ count-of n @ assert=
+test "each lint reports"
+    "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format json" str_cat lint
+    "--lint json" recorded
+    err codes
+    with sl in
+        sl @ "warning-self-recursion" count-of 1 assert=
+        sl @ "warning-unreachable" count-of 3 assert=
+        sl @ "warning-idiom" count-of 5 assert=
+        sl @ "warning-typed-effects" count-of 1 assert=
+        sl @ "warning-exit-code" count-of 2 assert=
+        sl @ "warning-main-effect" count-of 1 assert=
+        sl @ "warning-unused" count-of 1 assert=
     end
 end
 
 test "one lint"
     "lints.sl" case " --no-artifact --no-cache -W idiom --diagnostics-format json" str_cat lint
+    "-W idiom" recorded
     err codes
     with sl in
         sl @ "warning-idiom" count-of 0 assert>
@@ -104,12 +118,14 @@ end
 
 test "--Werror"
     "lints.sl" case " --no-artifact --no-cache -W unused --Werror" str_cat lint
+    "--Werror" recorded
     code 1 assert=
     err "error[warning-unused]: 'never' is never used" assert-contains
 end
 
 test "lints across files"
     "tools/lint_cases" root-path "main.sl --no-artifact --no-cache --lint --diagnostics-format json" lint-in
+    "multi-file" recorded
     err records messages
     with sl in
         sl @ "'helper_unused' is never used" count-of 0 assert>
@@ -125,12 +141,14 @@ test "lints across files"
     end
 end
 
-test-each "text and SARIF reports" ( "text" ) ( "sarif" )
-    "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format " str_cat 2swap str_cat lint
+test "a text report"
+    "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format text" str_cat lint
+    "--lint text" recorded
 end
 
 test "a SARIF log"
     "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format sarif" str_cat lint
+    "--lint sarif" recorded
     err lines dup strlist_len 1 - strlist_get json_parse
     with log in
         log @ "version" json_get json_str "2.1.0" assert-str=
@@ -149,6 +167,7 @@ end
 
 test "did you mean, and a fix"
     "did_you_mean.sl" case " --no-artifact --no-cache --diagnostics-format json" str_cat lint
+    "did you mean" recorded
     err records 0 da_get
     dup "helps" json_get 0 json_at json_str "did you mean 'putc'?" assert-str=
     "fixes" json_get 128 strbuf_new swap json_emit strbuf_str
@@ -201,15 +220,28 @@ end
 
 test "--explain with a code it does not know"
     "--explain warnig-unused" lint
+    "--explain typo" recorded
     code 2 assert=
     err "did you mean 'warning-unused'?" assert-contains
 end
 
-test-each "--error-limit" ( "1" 1 ) ( "2" 2 )
-    "errors.sl" "word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n"
-    write-scratch
-    with limit limitn n p pn in
-        p @ pn @ " --no-artifact --no-cache --error-limit " str_cat limit @ limitn @ str_cat lint
-        err "error[parser-nested-definition]" count_of n @ assert=
+# (the case is written next to tools/lint_cases' as the recorded reports
+# name it, and both limits are checked in one test)
+test "--error-limit"
+    "tools/lint_cases/errors.sl" root-path
+    2dup "word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n" file_write drop
+    with p pn in
+        p @ pn @ " --no-artifact --no-cache --error-limit 1" str_cat lint
+        p @ pn @ unlink drop
+        "--error-limit 1" recorded
+        err "error[parser-nested-definition]" count_of 1 assert=
+    end
+    "tools/lint_cases/errors.sl" root-path
+    2dup "word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n" file_write drop
+    with p pn in
+        p @ pn @ " --no-artifact --no-cache --error-limit 2" str_cat lint
+        p @ pn @ unlink drop
+        "--error-limit 2" recorded
+        err "error[parser-nested-definition]" count_of 2 assert=
     end
 end

@@ -73,11 +73,11 @@ word __meta-runtime-source
 	meta-runtime-get-source-embedded
 end
 
-# Provide a runtime body for ct-executing? for codegen paths that reference it.
-# Compile-time/runtime intrinsics still override behavior in VM execution modes.
 #ct-executing? [*] -> [* | flag]
+# 1 in code running at compile time (in a compile-time word, or a program's
+# main under --ct-run-main or --script), 0 in a running program: CT.
 word ct-executing?
-	0
+	CT
 end
 
 # meta-runtime-get-source

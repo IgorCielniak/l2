@@ -15153,7 +15153,7 @@ static void ct_intrinsic_definition_prefer_l2_by_name_ev(CompileTimeVM *vm) { ca
 /* The built-in words that are compile-time only (the Python compiler's
  * compile_only words): a running program cannot call them.  The C VM's other
  * built-ins (stack words, arithmetic) are fast paths for runtime words.
- * tools/test_c_vm_parity.py checks this list against the Python compiler. */
+ * tools/l2tests/test_c_vm_parity.sl checks this list against the Python compiler. */
 static const char *const l2_ct_only_words[] = {
     "ct-control-add-close-op", "ct-control-depth", "ct-control-frame-new", "ct-control-get",
     "ct-control-get?", "ct-control-peek", "ct-control-pop", "ct-control-push",
@@ -31272,7 +31272,7 @@ static void emit_reach_walk(Dictionary *dict, StrMap *reach, StrVec *work_vec) {
  * are reported from the definitions as parsed ("[stack-check] warning: ..."). */
 
 /* The documented effects of the compile-time built-ins, in values (the CT
- * reference in docs.py; tools/test_c_stack_check.py keeps it in step). */
+ * reference in docs.py; tools/l2tests/test_c_stack_check.sl keeps it in step). */
 static const struct { const char *name; int in, out; } ct_effect_table[] = {
     {"CT", 0, 1},
     {"ct-control-add-close-op", 3, 1},
@@ -32732,7 +32732,7 @@ static bool opt_is_word(Op *op, const char *name) {
 }
 
 /* Optimizer rules turned off by name, L2_OPT_DISABLE="name,name" (a
- * testing switch, as the Python compiler's: tools/test_optimizer_mutation.py
+ * testing switch, as the Python compiler's: tools/l2tests/test_optimizer_mutation.sl
  * checks that turning off any one rule changes the output of some test). */
 static bool opt_rule_off(const char *name) {
     static const char *list;
@@ -60299,7 +60299,9 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    if (PT_IS("here")) {
+    /* (a `with` local named here is the local) */
+    int here_depth, here_slot;
+    if (PT_IS("here") && !parser_find_with_local(parser, token.lexeme, &here_depth, &here_slot)) {
         SourceLocation *loc = location_for_token(parser, token);
         char *text = str_printf("%s:%d:%d", loc->path, loc->line, loc->column);
         parser_emit_literal(parser, LIT_STRING, 0, 0.0, text);
@@ -63452,12 +63454,15 @@ static char *cli_render_ir(Parser *parser) {
     for (size_t i = 0; i < n; i++) {
         Word *w = list[i].word;
         free(list[i].path);
+        /* (a compile-only redefinition keeps the previous definition for
+         * the program: the one written here is its compile-time one) */
+        Definition *def = w->ct_definition ? w->ct_definition : w->definition;
         cbuf_puts(&b, "word ");
         cbuf_puts(&b, w->name);
         cbuf_puts(&b, "\n");
-        for (size_t k = 0; k < w->definition->body.len; k++) {
+        for (size_t k = 0; k < def->body.len; k++) {
             cbuf_puts(&b, "  ");
-            ir_put_op(&b, &w->definition->body.data[k]);
+            ir_put_op(&b, &def->body.data[k]);
             cbuf_puts(&b, "\n");
         }
         cbuf_puts(&b, "end\n");
@@ -68175,6 +68180,9 @@ static void ct_note_data_line(CompileTimeVM *vm, const char *line) {
             strmap_set(&g_ct_symbols, name, mem);
             g_ct_last_data_bytes.len = 0;
             ct_data_directive(colon + 1, &g_ct_last_data_bytes);
+            /* (the cells naming symbols are the block's, made above: none
+             * waits for the next block, whose cells it would overwrite) */
+            while (g_ct_data_pending_len) free(g_ct_data_pending[--g_ct_data_pending_len].name);
             g_ct_last_data_label = name;
             name = NULL;
         }

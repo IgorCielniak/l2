@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The asm of the words a test file defines, as .asm.golden files hold it
-(test.py compares them; tools/test_optimizer_mutation.py uses them).
+(test.py compares them; tools/l2tests/test_optimizer_mutation.sl and
+tools/l2test.sl have copies of it in L2).
 
     golden_asm.py PROGRAM.asm SOURCE.sl     print it
 

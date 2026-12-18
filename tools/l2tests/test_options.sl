@@ -1,0 +1,476 @@
+# The compiler options that no other suite checks for what they do, in the
+# compiler under test (support.sl's l2c-path, l2c or l2s): import paths
+# (-I, --include), -D, the stacks' sizes, what reaches the assembly
+# (--no-dce, --align, --no-string-dedup, --word-table, --dump-ir), each
+# optimizer switch (the code changes, the output does not), the
+# executable's form (--strip, --small, --source-embed), --check, --run,
+# --force, --temp-dir, the stack and extern checks' switches, --watch,
+# --docs-query, and l2s's library options (--library-dce,
+# --extern-runtime, -L).
+#
+#   build/l2c tools/l2tests/test_options.sl -o build/l2tests/test_options
+#   build/l2tests/test_options
+
+import ./support.sl
+import time.sl
+
+#prog [*] -> [*, addr | len]
+# A small program: a word with an effect comment, a word nothing calls,
+# the same string twice.
+word prog
+"import stdlib.sl
+#sq [* | x] -> [* | y]
+word sq dup * end
+word unused_word 42 puti cr end
+word main 7 sq puti cr \"hello\" puts \"hello\" puts 0 end
+"
+end
+
+#build [*, name, name_len, src, src_len, args | args_len] -> [*]
+# Writes the source to NAME.sl in the scratch directory and compiles it
+# there with the arguments (split at spaces) and --no-cache: code, out
+# and err are the compiler's.
+word build
+    with n nn s sn a an in
+        n @ nn @ ".sl" str_cat s @ sn @ write-scratch
+        with p pn in
+            scratch l2c-in p @ pn @ cmd_arg a @ an @ args "--no-cache" cmd_arg run
+        end
+    end
+end
+
+#asm-of [*, src, src_len, args | args_len] -> [*, addr | len]
+# The assembly the compiler writes for the source with the arguments
+# (--emit-asm), as a new string.
+word asm-of
+    with s sn a an in
+        "asmprog" s @ sn @ "--emit-asm -o asmprog.asm " a @ an @ str_cat build
+        code 0 assert=
+        "asmprog.asm" read-scratch
+    end
+end
+
+#exe [*, name | name_len] -> [*]
+# Runs the program NAME of the scratch directory: code, out and err are
+# its.
+word exe
+    scratch-path scratch 2swap __sup_command run
+end
+
+#count-lines-with [*, text, text_len, part | part_len] -> [* | n]
+# How many lines of the text contain the part.
+word count-lines-with
+    with t tn p pn in
+        t @ tn @ lines
+        with sl in
+            0
+            sl @ strlist_len for
+                sl @ sl @ strlist_len r@ - strlist_get p @ pn @ contains? if 1 + end
+            end
+        end
+    end
+end
+
+#l2s-only [*] -> [*]
+# Skips the test unless the compiler under test is l2s (the option is
+# l2s's).
+word l2s-only l2s? not if "an option of l2s's (l2c has none)" skip-test end end
+
+#l2c-only [*] -> [*]
+# Skips the test unless the compiler under test is l2c.
+word l2c-only l2s? if "an option of l2c's (l2s has none)" skip-test end end
+
+# ---------------------------------------------------------------------------
+#  Imports and definitions
+# ---------------------------------------------------------------------------
+
+#with-module [*] -> [*, addr | len]
+# A source importing mymod.sl, which is in the inc directory of the
+# scratch directory (written here), and choosing a word with ifdef FAST.
+word with-module
+    "inc" scratch-path mkdir_p drop
+    "inc/mymod.sl" "word helper 5 end\n" write-scratch 2drop
+"import stdlib.sl
+import mymod.sl
+ifdef FAST
+word mode \"fast\" end
+elsedef
+word mode \"slow\" end
+endif
+word main helper puti cr mode puts 0 end
+"
+end
+
+test "an import is found only through -I"
+    "imp" with-module "-o imp" build
+    code 1 assert=
+    err "error[import-unresolved]: cannot import 'mymod.sl'" assert-contains
+    "imp" with-module "-I inc -o imp" build
+    code 0 assert=
+    "imp" exe out "5\nslow\n" assert-str=
+end
+
+test "--include is -I"
+    l2c-only
+    "imp" with-module "--include inc -o imp" build
+    code 0 assert=
+    "imp" exe out "5\nslow\n" assert-str=
+end
+
+test "-D defines a symbol for ifdef"
+    "imp" with-module "-I inc -D FAST -o imp" build
+    code 0 assert=
+    "imp" exe out "5\nfast\n" assert-str=
+end
+
+# ---------------------------------------------------------------------------
+#  The stacks
+# ---------------------------------------------------------------------------
+
+#deep-rstack [*] -> [*, addr | len]
+# A program keeping 3000 cells on the return stack at its deepest (24000
+# bytes), and printing their sum.
+word deep-rstack
+"import stdlib.sl
+#deep [* | n] -> [* | sum]
+word deep dup 0 == if ret end dup >r 1 - deep r> + end
+word main 3000 deep puti cr 0 end
+"
+end
+
+#deep-dstack [*] -> [*, addr | len]
+# A program keeping 20000 cells on the data stack (160000 bytes), and
+# printing their sum.
+word deep-dstack
+"import stdlib.sl
+word main 20000 for r@ end 0 20000 for + end puti cr 0 end
+"
+end
+
+test-each "--rstack-size" ( "--rstack-size 8192" 139 ) ( "--rstack-size 1048576" 0 ) ( "" 0 )
+    with a an want in
+        "rs" deep-rstack "-o rs --stack-guard " a @ an @ str_cat build
+        code 0 assert=
+        "rs" exe code want @ assert=
+        want @ 0 == if out "4501500\n" assert-str= end
+    end
+end
+
+test-each "--stack-size" ( "--stack-size 65536" 139 ) ( "--stack-size 1048576" 0 )
+    with a an want in
+        "ds" deep-dstack "-o ds --stack-guard " a @ an @ str_cat build
+        code 0 assert=
+        "ds" exe code want @ assert=
+        want @ 0 == if out "200010000\n" assert-str= end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  What reaches the assembly
+# ---------------------------------------------------------------------------
+
+test "--no-dce emits the words nothing calls"
+    prog "" asm-of "unused_word" count-lines-with 0 assert=
+    prog "--no-dce" asm-of "unused_word" count-lines-with 0 assert>
+end
+
+test "--align aligns words and loop heads"
+    prog "" asm-of "align 16" count-lines-with
+    prog "--align" asm-of "align 16" count-lines-with
+    assert<
+end
+
+test "--no-string-dedup keeps each literal"
+    # (the literal's bytes: "hello" as 104, 101, 108, 108, 111)
+    prog "" asm-of "104, 101, 108, 108, 111" count-lines-with 1 assert=
+    prog "--no-string-dedup" asm-of "104, 101, 108, 108, 111" count-lines-with 2 assert=
+end
+
+test "--word-table emits l2_word_table"
+    prog "" asm-of "l2_word_table" count-lines-with 0 assert=
+    prog "--word-table" asm-of "l2_word_table" count-lines-with 0 assert>
+end
+
+test "--dump-ir prints the SSA form of -O3"
+    "ir" prog "-O3 --dump-ir --no-artifact" build
+    code 0 assert=
+    out+err "[ir] word sq\n  b0():\n    v1 = mul v0 v0" assert-contains
+    out+err "[ir] word main" assert-contains
+    "ir" prog "--dump-ir --no-artifact" build
+    out+err "[ir] word" assert-not-contains
+end
+
+# ---------------------------------------------------------------------------
+#  The optimizer's switches: other code, the same output
+# ---------------------------------------------------------------------------
+
+#opt-prog [*] -> [*, addr | len]
+# A program for every optimization: arithmetic of constants, a loop, small
+# words to inline, foldable stdlib words, a shuffle the peephole pass
+# removes.
+word opt-prog
+"import stdlib.sl
+#add3 [*, a, b | c] -> [* | d]
+word add3 + + end
+#twice [* | x] -> [* | y]
+word twice 2 * end
+word main
+    2 3 + puti cr
+    0 4 for 1 + end puti cr
+    1 2 3 add3 twice puti cr
+    5 dup drop 0 + puti cr
+    3 7 max puti cr -5 abs puti cr 100 7 / puti cr
+    0
+end
+"
+end
+
+test-each "an optimizer switch" ( "--no-folding" ) ( "--no-peephole" ) ( "--no-loop-unroll" )
+        ( "--no-auto-inline" ) ( "--no-asm-opt" ) ( "-O0" ) ( "-O3" ) ( "--fast-build" )
+    with a an in
+        opt-prog "" asm-of opt-prog a @ an @ asm-of assert-str!=
+        "opt" opt-prog "-o opt " a @ an @ str_cat build
+        code 0 assert=
+        "opt" exe code 0 assert=
+        out "5\n4\n12\n5\n7\n5\n14\n" assert-str=
+    end
+end
+
+test-each "an optimization level the same as the default" ( "-O1" ) ( "-O2" )
+    with a an in
+        opt-prog "" asm-of opt-prog a @ an @ asm-of assert-str=
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The executable
+# ---------------------------------------------------------------------------
+
+#symbols [*, name | name_len] -> [*, addr | len]
+# What nm prints for the scratch directory's file NAME (its stdout and
+# stderr).
+word symbols
+    "nm" have? not if 2drop "nm is not installed" skip-test "" ret end
+    scratch-path "nm" cmd_new -rot cmd_arg run out+err
+end
+
+test "--strip and --small"
+    "plain" prog "-o plain" build code 0 assert=
+    "stripped" prog "-o stripped --strip" build code 0 assert=
+    "small" prog "-o small --small" build code 0 assert=
+    "plain" symbols "no symbols" assert-not-contains
+    "stripped" symbols "no symbols" assert-contains
+    "small" symbols "no symbols" assert-contains
+    "stripped" scratch-path file_size "plain" scratch-path file_size assert<
+    "small" scratch-path file_size "stripped" scratch-path file_size assert<=
+    "small" exe code 0 assert=
+    out "49\nhello\nhello\n" assert-str=
+end
+
+test "--source-embed puts the source in the executable"
+    "plain" prog "-o plain" build code 0 assert=
+    "embedded" prog "-o embedded --source-embed" build code 0 assert=
+    "plain" read-scratch "word unused_word 42 puti cr end" assert-not-contains
+    "embedded" read-scratch "word unused_word 42 puti cr end" assert-contains
+    "embedded" exe out "49\nhello\nhello\n" assert-str=
+end
+
+# ---------------------------------------------------------------------------
+#  The build
+# ---------------------------------------------------------------------------
+
+test "--check compiles without an artifact"
+    "chk" prog "--check -o chk" build
+    code 0 assert=
+    "chk" scratch-path exists? assert-false
+    "chk" "import stdlib.sl\nword main nosuchword 0 end\n" "--check -o chk" build
+    code 1 assert=
+    err "unknown word 'nosuchword'" assert-contains
+end
+
+test "--run runs the program it built"
+    "ran" prog "--run -o ran" build
+    code 0 assert=
+    out "49\nhello\nhello\n" assert-contains
+end
+
+test "--force builds again what is up to date"
+    "f" prog "-o f" build code 0 assert=
+    "f.sl" scratch-path with p pn in
+        scratch l2c-in p @ pn @ cmd_arg "-o f" args run
+        out+err "f is up to date" assert-contains
+        scratch l2c-in p @ pn @ cmd_arg "-o f --force" args run
+        out+err "[info] built" assert-contains
+    end
+end
+
+test "--temp-dir holds the build's files"
+    "t" prog "-o t --temp-dir tmpd" build
+    code 0 assert=
+    "tmpd/t.asm" scratch-path exists? assert-true
+    "t" exe out "49\nhello\nhello\n" assert-str=
+end
+
+#bad-effect [*] -> [*, addr | len]
+# A word whose effect comment is wrong, called as the comment says.
+word bad-effect
+"import stdlib.sl
+#two [* | x] -> [*, a | b]
+word two drop end
+word main 1 two 2drop 0 end
+"
+end
+
+test "--no-stack-check"
+    "se" bad-effect "--check" build
+    err "warning: stack effect: word 'two' has the comment [1 in] -> [2 out] (net +1) but its net effect is -1" assert-contains
+    err "[stack-check] warning: in 'main'" assert-contains
+    "se" bad-effect "--check --no-stack-check" build
+    code 0 assert=
+    err "warning" assert-not-contains
+end
+
+test "--no-extern-type-check"
+    "ext" "import stdlib.sl\nextern long labs(long x)\nword main labs drop 0 end\n" "-o ext" build
+    err "[extern-type-check] warning: in 'main': extern 'labs' expects 1 argument, but only 0 values on the stack" assert-contains
+    "ext" "import stdlib.sl\nextern long labs(long x)\nword main labs drop 0 end\n" "-o ext --no-extern-type-check" build
+    code 0 assert=
+    err "extern-type-check" assert-not-contains
+end
+
+#read-until [*, fd, text, text_len, n, deadline | buf] -> [* | found]
+# Reads the descriptor into the strbuf until the text occurs n times in
+# what was read, or the deadline (monotonic_ns) passes: whether it did.
+word read-until
+    with fd t tn n dl sb in
+        begin
+            sb @ strbuf_str t @ tn @ count_of n @ >= if 1 ret end
+            monotonic_ns dl @ >= if 0 ret end
+            8 alloc
+            with pfd in
+                pfd @ fd @ 1 32 shl bor !
+                pfd @ 1 100 syscall.poll
+                pfd @ 8 free
+            end
+            0 > if
+                sb @ 4096 strbuf_reserve
+                dup strbuf_data over strbuf_len + fd @ swap 4096 syscall.read
+                dup 0 <= if 2drop 0 ret end
+                over 8 + swap over @ + ! drop
+            end
+        again
+    end
+end
+
+@timeout 120000
+test "--watch builds again when the source changes"
+    "w" prog "--check" build
+    "w.sl" scratch-path
+    with p pn in
+        scratch l2c-in p @ pn @ cmd_arg "-o w --watch --no-cache" args cmd_spawn_pipes
+        with pid in_fd out_fd in
+            in_fd @ syscall.close drop
+            4096 strbuf_new
+            with sb in
+                out_fd @ "[watch] built" 1 monotonic_ns 60000000000 + sb @ read-until assert-true
+                p @ pn @ prog "# changed\n" str_cat file_write drop
+                out_fd @ "[watch] built" 2 monotonic_ns 60000000000 + sb @ read-until assert-true
+                sb @ strbuf_str "[watch] w.sl changed; building again" assert-contains
+            end
+            pid @ 15 kill drop
+            pid @ wait_code drop
+            out_fd @ syscall.close drop
+        end
+    end
+end
+
+test "--docs --docs-query lists the matching words"
+    l2c "--docs --docs-query strlist_has" args "" cmd_stdin run
+    code 0 assert=
+    out "strlist_has?" assert-contains
+    out "[*, sl, addr | len] -> [* | flag]" assert-contains
+    out "stdlib/str.sl:" assert-contains
+end
+
+# ---------------------------------------------------------------------------
+#  l2s's library options
+# ---------------------------------------------------------------------------
+
+#lib-src [*] -> [*, addr | len]
+# A library: two preserved words (one calls a helper) and a word nothing
+# keeps.
+word lib-src
+"import stdlib.sl
+preserve word kept 1 + end
+word dropped 2 + end
+word helper 3 + end
+preserve word kept2 helper end
+"
+end
+
+test "--library-dce emits only what the preserved words reach"
+    l2s-only
+    lib-src "--artifact obj" asm-of
+    with a an in
+        a @ an @ "w_dropped:" count-lines-with 0 assert>
+        a @ an @ "w_kept:" count-lines-with 0 assert>
+    end
+    lib-src "--artifact obj --library-dce" asm-of
+    with a an in
+        a @ an @ "w_dropped:" count-lines-with 0 assert=
+        a @ an @ "w_kept:" count-lines-with 0 assert>
+        a @ an @ "w_kept2:" count-lines-with 0 assert>
+    end
+end
+
+test "--extern-runtime takes the runtime's labels from the program"
+    l2s-only
+    "lib" lib-src "--artifact obj -o lib.o" build code 0 assert=
+    "lib.o" symbols
+    with a an in
+        a @ an @ " dstack\n" contains? assert-true
+        a @ an @ "U dstack" contains? assert-false
+    end
+    "lib" lib-src "--artifact obj --extern-runtime -o lib.o" build code 0 assert=
+    "lib.o" symbols "U dstack" assert-contains
+end
+
+test "-L and a C library"
+    l2s-only
+    "cc" have? not if "cc is not installed" skip-test end
+    "clib" scratch-path mkdir_p drop
+    "clib/triple.c" "long triple(long x) { return 3 * x; }\n" write-scratch
+    with c cn in
+        "cc" cmd_new "-c" cmd_arg c @ cn @ cmd_arg "-o" cmd_arg "clib/triple.o" scratch-path cmd_arg run
+        code 0 assert=
+        "ar" cmd_new "rcs" cmd_arg "clib/libtriple.a" scratch-path cmd_arg "clib/triple.o" scratch-path cmd_arg run
+        code 0 assert=
+    end
+    "tri" "import stdlib.sl\nextern long triple(long x)\nword main 14 triple puti cr 0 end\n"
+    "-o tri -L clib -l triple" build
+    code 0 assert=
+    "tri" exe out "42\n" assert-str=
+end
+
+# ---------------------------------------------------------------------------
+#  --emit-ir
+# ---------------------------------------------------------------------------
+
+test "--emit-ir writes a compile-only redefinition's own body"
+    # (a compile-only word redefined keeps the earlier definition for the
+    # program; the one the file wrote is the one --emit-ir prints, in l2c
+    # as in l2s)
+"import stdlib.sl
+import control.sl
+word else
+    \"word\" \"else-taken\" ct-op-emit
+end
+immediate
+compile-only
+control-override else
+word main 0 end
+" with s sn in "redef" s @ sn @ "--emit-ir" build end
+    code 0 assert=
+    out "word else\n  literal \"word\"\n  literal \"else-taken\"\n  word ct-op-emit\nend\n" assert-contains
+    out "ct-control-pop" assert-not-contains
+end

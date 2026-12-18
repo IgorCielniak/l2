@@ -1,0 +1,391 @@
+# The DWARF debugging information of --debug and --crash-handler builds
+# (.debug_info, .debug_abbrev and, with --debug, .debug_line): one
+# subprogram per word, named as the word (-O3's register body and the
+# plain one alike), and --debug's source lines.  Both compilers write it
+# as text in the assembly, the same from build/l2c and selfhost/l2s, that
+# nasm and the own assemblers (an executable, and an object ld links)
+# assemble alike; a default or --profile build is without it.  gdb names
+# the frames of bt by their words, breaks at a word (break WORD) and at a
+# line (break FILE:LINE), and steps through the source lines (step into a
+# word, next over it).  The compilers are build/l2c, selfhost/l2s and the
+# compiler under test (debug_support.sl's debug-compilers).
+#
+#   build/l2c tools/l2tests/test_debug_info.sl -o build/l2tests/test_debug_info
+#   build/l2tests/test_debug_info
+
+import ./debug_support.sl
+
+# (a word a line, sq called twice from sumsq)
+const LINES "import stdlib.sl
+word sq
+    dup *
+end noinline
+word sumsq
+    sq
+    swap sq
+    +
+end noinline
+word main
+    3 4
+    sumsq
+    puti cr
+    0
+end
+"
+
+#program [*, name | name_len] -> [*, addr | len]
+# The source of the program called NAME (deep, regs, ccall or lines).
+word program
+    2dup "deep" streq if 2drop DEEP ret end
+    2dup "regs" streq if 2drop REGS ret end
+    2dup "ccall" streq if 2drop CCALL ret end
+    "lines" streq if LINES ret end
+    "no such program" fail-test ""
+end
+
+#source [*, name | name_len] -> [*, path | path_len]
+# Writes the program NAME to NAME.sl in the scratch directory: its path.
+word source 2dup ".sl" str_cat 2swap program write-scratch end
+
+#dwarf-text [*, asm | asm_len] -> [*, addr | len]
+# The assembly's DWARF information: from its .debug_info section (after
+# .debug_frame) to its end ("" without one).
+word dwarf-text
+    2dup "section .debug_info" index_of
+    dup 0 < if drop 2drop "" else tuck - -rot + swap end
+end
+
+#subprograms [*, exe | exe_len] -> [* | sl]
+# The names of .debug_info's subprograms (readelf --debug-dump=info).
+word subprograms
+    with e en in "readelf" "--debug-dump=info" e @ en @ tool end
+    "DW_AT_name\\s*:\\s*(?:\\(indirect string, offset: 0x[0-9a-f]+\\): )?(\\S+)" 0 1 find-groups
+end
+
+#frame-names [*, addr | len] -> [* | sl]
+# The function names of gdb's bt.
+word frame-names
+    "^#\\d+\\s+(?:0x[0-9a-f]+ in )?(\\S+) \\(" REGEX_MULTILINE 1 find-groups
+end
+
+#first [*, sl | n] -> [*, addr | len]
+# The list's first n strings joined by spaces (all when it has fewer).
+word first
+    with sl n in
+        ""
+        sl @ strlist_len n @ min upto
+            dup if >r " " str_cat r> end
+            sl @ swap strlist_get str_cat
+        end
+    end
+end
+
+test-each "the same text from l2c and l2s" ( "deep" "-O0" ) ( "deep" "-O3" ) ( "regs" "-O0" ) ( "regs" "-O3" ) ( "ccall" "-O0" ) ( "ccall" "-O3" ) ( "lines" "-O0" ) ( "lines" "-O3" )
+    require-binutils
+    with nm nmn lv lvn in
+        both-compilers
+        with c cn s sn in
+            nm @ nmn @ source
+            with src srcn in
+                c @ cn @ src @ srcn @ nm @ nmn @ "_l2c.asm" str_cat scratch-path
+                "--crash-handler " lv @ lvn @ str_cat " --emit-asm" str_cat build-in
+                s @ sn @ src @ srcn @ nm @ nmn @ "_l2s.asm" str_cat scratch-path
+                "--crash-handler " lv @ lvn @ str_cat " --emit-asm" str_cat build-in
+                nm @ nmn @ "_l2c.asm" str_cat read-scratch dwarf-text
+                nm @ nmn @ "_l2s.asm" str_cat read-scratch dwarf-text
+                with a an b bn in
+                    an @ 0 assert>
+                    a @ an @ b @ bn @ assert-str=
+                end
+            end
+        end
+    end
+end
+
+#hex-dump [*, exe, exe_len, section | section_len] -> [*, addr | len]
+# readelf's hex dump of the section, or "" when the file has none (no
+# "Hex dump" in what readelf prints).
+word hex-dump
+    with e en s sn in
+        "readelf" "-x " s @ sn @ str_cat e @ en @ tool
+        2dup "Hex dump" contains? not if 2drop "" end
+    end
+end
+
+#__sec [*, acc, acc_len, exe, exe_len, section | section_len] -> [*, addr | len]
+# Appends "SECTION=LENGTH" (the length of its hex dump) to the text, after
+# a space when it is not empty, when the file has the section.
+word __sec
+    with e en s sn in
+        e @ en @ s @ sn @ hex-dump nip
+        dup if
+            with l in
+                dup if " " str_cat end
+                s @ sn @ str_cat "=" str_cat l @ int>s str_cat
+            end
+        else drop end
+    end
+end
+
+#dwarf-sections [*, exe | exe_len] -> [*, addr | len]
+# The DWARF sections the file has, of .debug_info, .debug_abbrev and
+# .debug_line, joined by spaces (in that order), each with the length of
+# its dump: ".debug_info=1234 ...".
+word dwarf-sections
+    with e en in
+        "" e @ en @ ".debug_info" __sec e @ en @ ".debug_abbrev" __sec e @ en @ ".debug_line" __sec
+    end
+end
+
+#names-of [*, addr | len] -> [*, addr | len]
+# A dwarf-sections text without the lengths.
+word names-of
+    32 split_char
+    with sl in
+        ""
+        sl @ strlist_len upto
+            sl @ swap strlist_get 61 str_cut drop 2drop
+            2swap dup if " " str_cat end 2swap str_cat
+        end
+    end
+end
+
+#has-all? [*, sl, names | names_len] -> [* | flag]
+# Whether the list holds each word of NAMES (a string, split at spaces).
+word has-all?
+    32 split_char
+    with sl want in
+        1
+        want @ strlist_len upto
+            want @ swap strlist_get sl @ -rot strlist_has? and
+        end
+    end
+end
+
+#backend-sections [*, compiler, compiler_len, src, src_len, flags, flags_len, want, want_len, backend | backend_len] -> [*, addr | len]
+# Builds SRC with the flags and --backend BACKEND (into
+# lines_COMPILER_BACKEND) and checks it: the DWARF sections WANT (names
+# joined by spaces), none of their labels in the symbols, and, when it has
+# them, readelf reading them without a warning and a subprogram for each
+# of sq, sumsq and main.  Its dwarf-sections text.
+word backend-sections
+    with c cn s sn f fn w wn b bn in
+        "lines_" c @ cn @ path_base str_cat "_" str_cat b @ bn @ str_cat scratch-path
+        with exe exen in
+            c @ cn @ s @ sn @ exe @ exen @ f @ fn @ " --backend " str_cat b @ bn @ str_cat build-in
+            "nm" "" exe @ exen @ tool
+            2dup "l2ln" assert-not-contains "l2dw" assert-not-contains
+            wn @ if
+                "readelf" "--debug-dump=info,abbrev,line" exe @ exen @ tool err str_cat
+                "Warning" assert-not-contains
+                exe @ exen @ subprograms "sq sumsq main" has-all? assert-true
+            end
+            exe @ exen @ dwarf-sections
+            2dup names-of w @ wn @ assert-str=
+        end
+    end
+end
+
+@timeout 600000
+test-each "the sections" ( "--crash-handler" ) ( "--debug" ) ( "--debug -O3" ) ( "--profile" ) ( "" )
+    # .debug_info and .debug_abbrev in --crash-handler and --debug builds,
+    # .debug_line in --debug's, the same from nasm and the own assembler
+    # (but for the addresses); none in a default or --profile build; no
+    # labels of theirs in the symbols; readelf reads them.
+    require-binutils
+    with f fn in
+        # (what the flags give)
+        f @ fn @ "--crash-handler" starts_with? if ".debug_info .debug_abbrev" else
+        f @ fn @ "--debug" starts_with? if ".debug_info .debug_abbrev .debug_line" else "" end end
+        debug-compilers "lines" source
+        with want wantn cs src srcn in
+            cs @ strlist_len upto
+                cs @ swap strlist_get
+                with c cn in
+                    # the same sections from both, their dumps of the same length
+                    c @ cn @ src @ srcn @ f @ fn @ want @ wantn @ "native" backend-sections
+                    c @ cn @ src @ srcn @ f @ fn @ want @ wantn @ "nasm" backend-sections
+                    assert-str=
+                    # .debug_abbrev's bytes the same
+                    "lines_" c @ cn @ path_base str_cat "_native" str_cat scratch-path ".debug_abbrev" hex-dump
+                    "lines_" c @ cn @ path_base str_cat "_nasm" str_cat scratch-path ".debug_abbrev" hex-dump
+                    assert-str=
+                end
+            end
+        end
+    end
+end
+
+#obj-sections [*, compiler, compiler_len, src, src_len, backend | backend_len] -> [*, addr | len]
+# Builds SRC as an object with --crash-handler and --backend BACKEND: the
+# names of its DWARF sections and their relocation sections (readelf -S),
+# sorted, joined by spaces.
+word obj-sections
+    with c cn s sn b bn in
+        "lines_" c @ cn @ path_base str_cat "_" str_cat b @ bn @ str_cat ".o" str_cat scratch-path
+        with obj objn in
+            c @ cn @ s @ sn @ obj @ objn @ "--crash-handler --artifact obj --backend " b @ bn @ str_cat build-in
+            "readelf" "-S -W" obj @ objn @ tool
+            "\\] (\\.(?:rela\\.)?debug_\\w+)" 0 1 find-groups strlist_sort show
+        end
+    end
+end
+
+test "the object's sections"
+    # The own assembler's object and nasm's carry the same DWARF sections,
+    # their relocations ld applies (--artifact obj).
+    require-binutils
+    debug-compilers "lines" source
+    with cs src srcn in
+        cs @ strlist_len upto
+            cs @ swap strlist_get
+            with c cn in
+                c @ cn @ src @ srcn @ "native" obj-sections
+                c @ cn @ src @ srcn @ "nasm" obj-sections
+                assert-str=
+            end
+        end
+    end
+end
+
+test-each "a subprogram for every word" ( "-O0" ) ( "-O3" )
+    # A subprogram for each word's code: its w_ body and, at -O3, its
+    # register body (wr_), both named as the word.
+    require-binutils
+    with lv lvn in
+        debug-compilers "regs" source
+        with cs src srcn in
+            cs @ strlist_len upto
+                cs @ swap strlist_get
+                with c cn in
+                    "regs_" c @ cn @ path_base str_cat scratch-path
+                    with exe exen in
+                        c @ cn @ src @ srcn @ exe @ exen @ "--crash-handler " lv @ lvn @ str_cat build-in
+                        exe @ exen @ subprograms
+                        "nm" "" exe @ exen @ tool " [tT] wr?_(\\w+)$" REGEX_MULTILINE 1 find-groups
+                        with names words in
+                            words @ strlist_len 0 assert>
+                            words @ strlist_len upto
+                                words @ swap strlist_get
+                                2dup names @ -rot strlist_has? if 2drop else
+                                    "no subprogram " 2swap str_cat " in: " str_cat names @ show str_cat fail-test
+                                end
+                            end
+                            names @ strlist_len upto
+                                names @ swap strlist_get
+                                with a n in
+                                    a @ n @ "w_" starts_with? a @ n @ "wr_" starts_with? or a @ n @ "L_" starts_with? or
+                                    if "an internal label named: " a @ n @ str_cat fail-test end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+@timeout 600000
+test-each "gdb's frame names" ( "--debug -O0" ) ( "--debug -O3" ) ( "--crash-handler -O3" )
+    # gdb's bt names each frame by its word (no internal labels).
+    require-binutils require-gdb
+    with f fn in
+        debug-compilers "deep" source
+        with cs src srcn in
+            cs @ strlist_len upto
+                cs @ swap strlist_get
+                with c cn in
+                    "deep_" c @ cn @ path_base str_cat scratch-path
+                    with exe exen in
+                        c @ cn @ src @ srcn @ exe @ exen @ f @ fn @ build-in
+                        exe @ exen @ "run\nbt" gdb-out frame-names show DEEP_WORDS assert-str=
+                    end
+                end
+            end
+        end
+    end
+end
+
+#pcs [*, addr | len] -> [* | sl]
+# The values of gdb's "$N = 0x..." lines, in order.
+word pcs "^\\$\\d+ = (0x[0-9a-f]+)" REGEX_MULTILINE 1 find-groups end
+
+@timeout 600000
+test-each "gdb's break WORD" ( "--debug -O0" ) ( "--crash-handler -O3" )
+    # break WORD stops at the word's entry (-O3's register body when it
+    # has one).
+    require-binutils require-gdb
+    with f fn in
+        debug-compilers "regs" source
+        with cs src srcn in
+            cs @ strlist_len upto
+                cs @ swap strlist_get
+                with c cn in
+                    "regs_" c @ cn @ path_base str_cat scratch-path
+                    with exe exen in
+                        c @ cn @ src @ srcn @ exe @ exen @ f @ fn @ build-in
+                        exe @ exen @ "break d2\nrun\np/x $pc\nbt" gdb-out
+                        with o on in
+                            o @ on @ pcs
+                            dup strlist_len 0 == if "gdb printed no $pc" fail-test end
+                            dup strlist_len 1 - strlist_get parse_int drop
+                            # (the entries of w_d2 and wr_d2)
+                            "nm" "" exe @ exen @ tool "^([0-9a-f]+) [tT] wr?_d2$" REGEX_MULTILINE 1 find-groups
+                            with pc entries in
+                                0
+                                entries @ strlist_len upto
+                                    entries @ swap strlist_get parse_hex drop pc @ == or
+                                end
+                                assert-true
+                            end
+                            o @ on @ frame-names 3 first "d2 d1 main" assert-str=
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+@timeout 600000
+test-each "gdb's source lines" ( "-O0" ) ( "-O3" ) ( "-O0 --backend nasm" )
+    # break FILE:LINE, list, step into a word and next over one, at -O0
+    # and -O3, from nasm's assembly and the own assembler's.
+    require-binutils require-gdb
+    with f fn in
+        debug-compilers "lines" source
+        with cs src srcn in
+            cs @ strlist_len upto
+                cs @ swap strlist_get
+                with c cn in
+                    "lines_" c @ cn @ path_base str_cat scratch-path
+                    with exe exen in
+                        c @ cn @ src @ srcn @ exe @ exen @ "--debug " f @ fn @ str_cat build-in
+                        exe @ exen @
+                        "break lines.sl:12\nrun\ninfo line *$pc\nstep\ninfo line *$pc\nstep\ninfo line *$pc\nfinish\ninfo line *$pc\nnext\ninfo line *$pc\nbt\nlist 2,4"
+                        gdb-out
+                        with o on in
+                            # (12 in main; step into sumsq at 6, into sq at 3;
+                            # finish back in sumsq at 7 (the call ended 6), next
+                            # to 8)
+                            o @ on @ "^Line (\\d+) of \"\\S*lines\\.sl\"" REGEX_MULTILINE 1 find-groups show
+                            "12 6 3 7 8" assert-str=
+                            o @ on @ frame-names 3 first "sumsq main _start" assert-str=
+                            o @ on @ "dup *" assert-contains
+                        end
+                        # (break at a word's name and its file's line agree)
+                        exe @ exen @ "break sq\nbreak lines.sl:3\ninfo breakpoints" gdb-out
+                        "^\\d+\\s+breakpoint\\s+keep\\s+y\\s+(0x[0-9a-f]+)" REGEX_MULTILINE 1 find-groups
+                        with bp in
+                            bp @ strlist_len 2 assert=
+                            bp @ strlist_len 2 == if
+                                bp @ 0 strlist_get bp @ 1 strlist_get assert-str=
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end

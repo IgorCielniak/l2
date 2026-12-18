@@ -1,0 +1,5 @@
+{
+  "description": "test.sl's @only, after-all, capture-stderr, test-failed?, gen-bool and gen-char in tests that pass (the pattern * keeps the case out of --leak-check runs: the runner does not free its tables)",
+  "env": {"L2TEST_OPTS": "-v --no-timing -j 1 --seed 5 --show-output"},
+  "args": ["*"]
+}

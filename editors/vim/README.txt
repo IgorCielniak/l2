@@ -72,6 +72,7 @@ Language server
 
   Tree-sitter highlighting for Neovim: editors/tree-sitter-l2/README.txt.
 
-`python3 tools/test_editors.py VimRuntime` checks that the files load,
+`build/l2tests/test_editors 'vim/*'` (tools/l2tests/run.sh
+tools/l2tests/test_editors.sl builds it) checks that the files load,
 highlight the main constructs and indent a sample and formatted stdlib
 files as `l2 fmt` does.

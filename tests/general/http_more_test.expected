@@ -1,0 +1,81 @@
+1 1
+128 1 0
+118 1 0
+1
+0
+74 1 0
+72 0 1
+1 GET|/a/b|x=1
+12
+56
+128 1 0
+0 0 0
+0 0 0
+1 GET|/|
+1 POST|/submit|
+1 DELETE|/x|a=1&b=2
+1 GET|/|
+1 OPTIONS|*|
+0
+0
+0
+0
+0
+0
+-1
+0
+1234
+7
+-1
+-1
+3
+HTTP/1.1 404 Not Found\r
+Content-Type: text/html\r
+Content-Length: 5\r
+Server: l2\r
+Connection: close\r
+X-Extra: 1\r
+\r
+
+HTTP/1.1 200 OK\r
+Content-Type: text/plain\r
+Content-Length: 5\r
+Server: l2\r
+Connection: close\r
+\r
+hello
+HTTP/1.1 200 OK\r
+Content-Type: text/plain\r
+Content-Length: 5\r
+Server: l2\r
+Connection: close\r
+\r
+
+103
+1 108
+HTTP/1.1 201 Created\r
+Content-Type: application/json\r
+Content-Length: 2\r
+Server: l2\r
+Connection: close\r
+\r
+{}
+-9
+1 GET|/hello|who=l2
+98
+96
+HTTP/1.1 200 OK\r
+Content-Type: text/plain\r
+Content-Length: 3\r
+Server: l2\r
+Connection: close\r
+\r
+hi
+HTTP/1.1 200 OK\r
+Content-Type: text/plain\r
+Content-Length: 1\r
+Server: l2\r
+Connection: close\r
+\r
+!
+0

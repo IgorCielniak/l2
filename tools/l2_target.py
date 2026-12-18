@@ -1,4 +1,5 @@
-"""The compiler program and eval library the tools' tests check.
+"""The compiler program and eval library the Python tools check (the L2
+suites in tools/l2tests choose the same way: support.sl's l2c-path).
 
 By default they are main.c's: build/l2c, build/libl2c.so and build/libl2c.a
 (make or tools/build_l2_lib.sh).  L2_TARGET=l2s makes them l2s's:
@@ -10,7 +11,7 @@ each one on its own, over L2_TARGET.
 A test whose build is missing is skipped, unless L2_REQUIRE_TARGET=1 (the
 matrix sets it): then it fails, so a suite cannot pass by not running.
 
-    L2_TARGET=l2s python3 tools/test_c_flags.py
+    L2_TARGET=l2s python3 tools/c_diagnostics_parity.py
     python3 run_test_matrix.py --target l2s
 """
 

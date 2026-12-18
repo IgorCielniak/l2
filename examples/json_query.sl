@@ -142,8 +142,8 @@ word main
     end
     with doc in
         bw_stdout doc @ 0 pp bw_cr bw_flush drop
-        1 while dup argc < do
-            doc @ over argv@ dup strlen query
+        1 while dup active_argc < do
+            doc @ over active_arg query
             1 +
         end drop
         doc @ json_free

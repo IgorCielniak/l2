@@ -337,8 +337,10 @@ delimiter byte, `br_int` reads a decimal number after skipping white space, and
 [getting started](getting_started.md#command-line-arguments)). `argparse.sl`
 parses options: declare them, parse, then ask for the values by name.
 
-`ap_parse` parses the program's own arguments. `ap_parse_args` parses any array of
-C strings, which lets this example run with fixed command lines. A list literal
+`ap_parse` parses the program's own arguments. An argument with a `/` after its
+dashes is commented out and ignored, with the value its option would take
+(`--/name x`, `-/n x`; `--/name=x` carries its own), up to a `--`. `ap_parse_args`
+parses any array of C strings, which lets this example run with fixed command lines. A list literal
 `[ ... ]` is a count followed by the cells, so `list 8 +` is an array of the cells,
 and `"x" drop` is the address of a NUL-terminated string:
 

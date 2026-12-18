@@ -6,6 +6,16 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Options can be commented out with a `/` after their dashes: `--/help` is not
+  `--help`, and `-/o FILE`, `--/jobs 4` drop the value too (`--/jobs=4` carries its
+  own; the optional values of `--dump-cfg`, `--macro-profile` and `--ct-profile`
+  go as the options take them). Only the arguments before `--` count. l2c and l2s
+  (both `--help` say so), `argparse.sl`, `test.sl`'s runner (and `L2TEST_OPTS`),
+  `tools/l2test.sl` and the examples (on io.sl's new `active_argc` and
+  `active_arg`; `arg_commented?` and `arg_comments_out?` for a parser of its own)
+  read their command lines this way. An option's own value is never taken for a
+  comment (`--ct-argv --/x` gives main `--/x`). The Python compiler is frozen and
+  does not have it.
 - More stdlib words for what programs wrote by hand:
   - `str.sl`: `str_cut`, `strip_prefix`, `strip_suffix`, `strcasecmp`,
     `streq_ci`, `split_ws`, `edit_distance` (bounded, with swaps),

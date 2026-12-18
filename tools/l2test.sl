@@ -2787,6 +2787,7 @@ word usage
     "  -v, --verbose         show the commands\n" out
     "  --root DIR            the repository (default: the current directory)\n" out
     "  -h, --help            this help\n" out
+    "An option with a / after its dashes (--/update, -/j 4) is commented out:\nignored, with its value.\n" out
 end
 
 #arg-error [*, msg | msgn] -> [*]
@@ -2883,6 +2884,23 @@ word handle-arg
     end
 end
 
+#valued-option? [*, arg | argn] -> [* | flag]
+# The commented-out argument is an option that takes the next argument as
+# its value.
+word valued-option?
+    with a an in
+        0
+        "-j --jobs --compiler --flags --build-dir --tests-dir --examples-dir --root --run-example --extra --runtime-timeout --durations"
+        ' ' split_char
+        with opts in
+            opts @ strlist_len for
+                a @ an @ opts @ opts @ strlist_len r@ - strlist_get arg_comments_out? or
+            end
+            opts @ strlist_free
+        end
+    end
+end
+
 #parse-args [*] -> [*]
 word parse-args
     strlist_new g_patterns swap !
@@ -2896,7 +2914,13 @@ word parse-args
     "build" g_bdn swap ! g_bd swap !
     1 g_ai swap !
     while g_ai @ argc < do
-        g_ai @ argv@ dup strlen handle-arg
+        g_ai @ argv@ dup strlen
+        2dup arg_commented? if
+            # (commented out: --/update is not --update; -/j 4 drops the 4 too)
+            valued-option? g_ai @ 1 + argc < and if g_ai @ 1 + g_ai swap ! end
+        else
+            handle-arg
+        end
         g_ai @ 1 + g_ai swap !
     end
     g_rdn @ if

@@ -758,6 +758,101 @@ word guard-table
     drop 0 0
 end
 
+#set-argc [* | n] -> [*]
+# The argument count argc gives.
+:asm set-argc {
+    extern sys_argc
+    mov rax, [r12]
+    add r12, 8
+    mov [rel sys_argc], rax
+} ;
+
+#value-option-c? [*, addr | n] -> [* | flag]
+# An option that takes the next argument as its value (l2c's
+# cli_value_options).
+word value-option-c?
+    with a n in
+        a @ n @ "-o" s= a @ n @ "-D" s= or a @ n @ "-W" s= or a @ n @ "-I" s= or
+        a @ n @ "--include" s= or a @ n @ "-l" s= or a @ n @ "-L" s= or a @ n @ "-v" s= or
+        a @ n @ "--verbose" s= or a @ n @ "--artifact" s= or a @ n @ "--temp-dir" s= or
+        a @ n @ "--backend" s= or a @ n @ "--stack-size" s= or a @ n @ "--rstack-size" s= or
+        a @ n @ "--hot-words" s= or a @ n @ "--ct-break" s= or a @ n @ "--ct-time-limit" s= or
+        a @ n @ "--ct-memory-limit" s= or a @ n @ "--max-expansions" s= or
+        a @ n @ "--ct-max-depth" s= or a @ n @ "--explain" s= or
+        a @ n @ "--diagnostics-format" s= or a @ n @ "--error-limit" s= or
+        a @ n @ "--docs-query" s= or a @ n @ "--macro-expansion-limit" s= or
+        a @ n @ "--ct-argv" s= or a @ n @ "--events-stream" s= or a @ n @ "--events-filter" s= or
+        a @ n @ "--events-ring" s= or
+    end
+end
+
+#comment-takes-value? [*, addr, n | next] -> [* | flag]
+# The commented-out argument takes next (a C string) as the value it would
+# take without its /: "-/o FILE", "--/temp-dir DIR"; an optional value
+# (--dump-cfg, --macro-profile, --ct-profile) as the option reads it (as
+# l2c's cli_comment_takes_value).
+word comment-takes-value?
+    with a n nx in
+        a @ n @ "-o" arg_comments_out? a @ n @ "-D" arg_comments_out? or
+        a @ n @ "-W" arg_comments_out? or a @ n @ "-I" arg_comments_out? or
+        a @ n @ "--include" arg_comments_out? or a @ n @ "-l" arg_comments_out? or
+        a @ n @ "-L" arg_comments_out? or a @ n @ "-v" arg_comments_out? or
+        a @ n @ "--verbose" arg_comments_out? or a @ n @ "--artifact" arg_comments_out? or
+        a @ n @ "--temp-dir" arg_comments_out? or a @ n @ "--backend" arg_comments_out? or
+        a @ n @ "--stack-size" arg_comments_out? or a @ n @ "--rstack-size" arg_comments_out? or
+        a @ n @ "--hot-words" arg_comments_out? or a @ n @ "--ct-break" arg_comments_out? or
+        a @ n @ "--ct-time-limit" arg_comments_out? or
+        a @ n @ "--ct-memory-limit" arg_comments_out? or
+        a @ n @ "--max-expansions" arg_comments_out? or
+        a @ n @ "--ct-max-depth" arg_comments_out? or a @ n @ "--explain" arg_comments_out? or
+        a @ n @ "--diagnostics-format" arg_comments_out? or
+        a @ n @ "--error-limit" arg_comments_out? or a @ n @ "--docs-query" arg_comments_out? or
+        a @ n @ "--macro-expansion-limit" arg_comments_out? or
+        a @ n @ "--ct-argv" arg_comments_out? or a @ n @ "--events-stream" arg_comments_out? or
+        a @ n @ "--events-filter" arg_comments_out? or a @ n @ "--events-ring" arg_comments_out? or if 1 ret end
+        a @ n @ "--dump-cfg" arg_comments_out? a @ n @ "--macro-profile" arg_comments_out? or if
+            nx @ c@ '-' != ret
+        end
+        a @ n @ "--ct-profile" arg_comments_out? if
+            nx @ c@ '-' != nx @ dup strlen ".sl" has-text? not and ret
+        end
+        0
+    end
+end
+
+#drop-commented-args [*] -> [*]
+# The arguments before `--` without those commented out (a / after their
+# dashes: --/help is not --help) and the values they would take, in place
+# (as l2c's cli_drop_commented).
+word drop-commented-args
+    1 1
+    with o i in
+        while i @ argc < do
+            argv i @ 8 * + @ dup strlen
+            with a n in
+                a @ n @ "--" s= if
+                    # (the program's arguments as they are)
+                    while i @ argc < do
+                        argv o @ 8 * + argv i @ 8 * + @ ! o o @ 1 + ! i i @ 1 + !
+                    end
+                else a @ n @ arg_commented? if
+                    i @ 1 + argc < if
+                        a @ n @ argv i @ 1 + 8 * + @ comment-takes-value? if i i @ 1 + ! end
+                    end
+                    i i @ 1 + !
+                else
+                    # (an option's value as it is: --ct-argv --/x gives main "--/x")
+                    i @ 1 + argc < if a @ n @ value-option-c? else 0 end if
+                        argv o @ 8 * + a @ ! o o @ 1 + ! i i @ 1 + !
+                    end
+                    argv o @ 8 * + argv i @ 8 * + @ ! o o @ 1 + ! i i @ 1 + !
+                end
+            end
+        end
+        o @ set-argc
+    end
+end
+
 word heap-init
     # (shared through a memfd, for the helper calling C functions at
     # compile time; private when it cannot be)
@@ -60054,6 +60149,9 @@ word usage
     "without one) to NASM assembly and builds the program with its own" say
     "assembler (and ld when it links; nasm with --backend nasm)." say
     nl
+    "An option with a / after its dashes (--/help, -/o FILE) is commented out:" say
+    "ignored, with the value it takes (before --)." say
+    nl
     "options:" say
     "  -h, --help          show this help and exit" say
     "  -o OUTPUT           output path: a.out, or libSTEM.so, libSTEM.a or STEM.o" say
@@ -63853,6 +63951,7 @@ word run-built
 end
 
 word main
+    drop-commented-args
     heap-init
     t-start now-ns !
     lg-lim 0x1800000 !

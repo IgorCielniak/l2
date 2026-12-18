@@ -93,6 +93,16 @@ word main
     dup "nope" ap_get puti puti puti cr
     dup "nope" 5 ap_get_int puti puti cr
 
+    # commented out (with the value an option would take), not after --
+    "--/help" "-/v" "--/mode" "x" "-/vm" "y" "--/level=3" "--/bogus" "-/q" "a" "b" 11 parse
+    "verbose" show "mode" show "level" show show_pos
+    "-/m600" "a" "b" "--" "--/mode" 5 parse
+    "mode" show show_pos
+    "a" "b" "--/mode" 3 parse
+    "mode" show show_pos
+    "--/level=3" "a" "-/vl9" "b" 4 parse
+    "level" show "verbose" show show_pos
+
     # mistakes
     "--bogus" "a" "b" 3 parse
     "-x" 1 parse

@@ -63733,6 +63733,9 @@ static const char l2c_help_text[] =
     "\n"
     "main.c's L2 compiler (the Python driver is main.py).\n"
     "\n"
+    "An option with a / after its dashes (--/help, -/o FILE) is commented out:\n"
+    "ignored, with the value it takes (before --).\n"
+    "\n"
     "options:\n"
     "  -h, --help            show this help message and exit\n"
     "  -o OUTPUT             output path (defaults vary by artifact)\n"
@@ -63913,6 +63916,62 @@ static const char l2c_help_text[] =
     "                        recursion, unreachable, idiom, typed-effects, exit-\n"
     "                        code, main-effect, unused, unused-import\n";
 /* END GENERATED L2C HELP */
+
+/* The options that take the next argument as their value. */
+static const char *const cli_value_options[] = {
+    "-o", "-D", "-W", "-I", "--include", "-l", "-L", "-v", "--verbose", "--artifact", "--temp-dir",
+    "--backend", "--stack-size", "--rstack-size", "--hot-words", "--ct-break", "--ct-time-limit",
+    "--ct-memory-limit", "--max-expansions", "--ct-max-depth", "--explain", "--diagnostics-format",
+    "--error-limit", "--docs-query", "--macro-expansion-limit", "--ct-argv", "--events-stream",
+    "--events-filter", "--events-ring", NULL};
+
+static bool cli_value_option(const char *arg) {
+    for (size_t k = 0; cli_value_options[k]; k++) {
+        if (strcmp(arg, cli_value_options[k]) == 0) return true;
+    }
+    return false;
+}
+
+/* An argument commented out: a / after its dashes ("--/help", "-/o"). */
+static bool cli_arg_commented(const char *a) {
+    return a[0] == '-' && (a[1] == '/' || (a[1] == '-' && a[2] == '/'));
+}
+
+/* Whether the commented-out argument a takes next as the value it would
+ * take without its /: "-/o FILE", "--/temp-dir DIR"; an optional value
+ * (--dump-cfg, --macro-profile, --ct-profile) as the option reads it. */
+static bool cli_comment_takes_value(const char *a, const char *next) {
+    char name[256];
+    int dashes = a[1] == '/' ? 1 : 2;
+    if (snprintf(name, sizeof name, "%.*s%s", dashes, a, a + dashes + 1) >= (int)sizeof name) return false;
+    if (dashes == 2 && strchr(name, '=')) return false;
+    if (cli_value_option(name)) return true;
+    if (!strcmp(name, "--dump-cfg") || !strcmp(name, "--macro-profile")) return next[0] != '-';
+    if (!strcmp(name, "--ct-profile")) return next[0] != '-' && !strstr(next, ".sl");
+    return false;
+}
+
+/* The arguments before `--` without those commented out (and the values
+ * they would take), in place: the new count. *pragma_end (the end of the
+ * flags pragmas' arguments) moves with them. */
+static int cli_drop_commented(int argc, char **argv, int *pragma_end) {
+    int out = 1, before = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!cli_arg_commented(argv[i])) {
+            /* (an option's value as it is: --ct-argv --/x gives main "--/x") */
+            if (cli_value_option(argv[i]) && i + 1 < argc) argv[out++] = argv[i++];
+            argv[out++] = argv[i];
+            continue;
+        }
+        int drop = i + 1 < argc && cli_comment_takes_value(argv[i], argv[i + 1]) ? 2 : 1;
+        for (int k = i; k < i + drop; k++) {
+            if (k < *pragma_end) before++;
+        }
+        i += drop - 1;
+    }
+    *pragma_end -= before;
+    return out;
+}
 
 /* --ct-run-main: main runs (after the program was compiled, as in the
  * Python compiler), with the --ct-argv items as its arguments; *exit_code
@@ -64241,6 +64300,9 @@ int l2_cli(int argc, char **argv) {
         pragma_end = 1 + atoi(getenv("L2C_PRAGMA_ARGS"));
         unsetenv("L2C_PRAGMA_ARGS");
     }
+    /* (an option with a / after its dashes is commented out: --/help is not
+     * --help, and -/o FILE drops FILE too) */
+    argc = cli_drop_commented(argc, argv, &pragma_end);
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
         if (strcmp(arg, "-D") == 0 && i + 1 < argc) {
@@ -64591,14 +64653,8 @@ int l2_cli(int argc, char **argv) {
         if (arg[0] == '-') {
             /* An option of a value given none: the Python compiler's report
              * (argparse's), not an unknown option. */
-            static const char *const value_options[] = {
-                "-o", "-D", "-W", "-I", "--include", "-l", "-L", "-v", "--verbose", "--artifact", "--temp-dir",
-                "--backend", "--stack-size", "--rstack-size", "--hot-words", "--ct-break", "--ct-time-limit",
-                "--ct-memory-limit", "--max-expansions", "--ct-max-depth", "--explain", "--diagnostics-format",
-                "--error-limit", "--docs-query", "--macro-expansion-limit", "--ct-argv", "--events-stream",
-                "--events-filter", "--events-ring", NULL};
-            for (size_t k = 0; value_options[k]; k++) {
-                if (strcmp(arg, value_options[k]) != 0) continue;
+            for (size_t k = 0; cli_value_options[k]; k++) {
+                if (strcmp(arg, cli_value_options[k]) != 0) continue;
                 bool verbose = strcmp(arg, "-v") == 0 || strcmp(arg, "--verbose") == 0;
                 fprintf(stderr, "[error] argument %s: expected one argument\n", verbose ? "-v/--verbose" : arg);
                 return 2;

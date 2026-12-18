@@ -1,0 +1,5 @@
+{
+  "description": "io.sl's commented-out arguments (--/name, -/n) on the program's real argv: skipped by active_argc and active_arg up to a -- (main at compile time is left out: --ct-argv cannot take a value starting with '-')",
+  "args": ["one", "--/two", "-/x", "three", "--", "--/four", "five"],
+  "ct_run_main": false
+}

@@ -201,8 +201,8 @@ end
 word main
     &by_key sm_new_cmp store swap !
     16 halloc probe swap !
-    argc 2 >= if
-        1 argv@ dup strlen path_len swap ! path swap !
+    active_argc 2 >= if
+        1 active_arg path_len swap ! path swap !
     else
         "/tmp/l2-kvstore-" 64 strbuf_new -rot strbuf_append
         syscall.getpid strbuf_append_int strbuf_detach

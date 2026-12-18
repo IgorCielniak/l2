@@ -43,7 +43,7 @@ end
 #quick? [*] -> [* | flag]
 # With an argument (`game_of_life quick`: what the test suite runs) a few
 # generations without the pause between them.
-word quick? argc 1 > end
+word quick? active_argc 1 > end
 
 #frame_sleep [*] -> [*]
 # The pause between two generations (none when quick?).

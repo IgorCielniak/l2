@@ -1068,6 +1068,9 @@ hi
 | `putiln`, `putuln` | `[* \| n] -> [*]`: `puti cr`, `putu cr` |
 | `put_cells` | `[*, addr \| n] -> [*]`: n cells in decimal, spaces between, then a newline (`arr_put` for a list) |
 | `arg` | `[* \| n] -> [*, addr \| len]`: command-line argument n as a string, `0 0` past the last |
+| `active_argc`, `active_arg` | `[*] -> [* \| n]`, `[* \| n] -> [*, addr \| len]`: `argc` and `arg` without the commented-out arguments (`--/help`, `-/v`) before a `--` |
+| `arg_commented?` | `[*, addr \| len] -> [* \| flag]`: the argument is commented out: a `/` after its dashes (`-/...`, `--/...`) |
+| `arg_comments_out?` | `[*, addr, len, opt \| optn] -> [* \| flag]`: the argument is the option opt commented out with no `=value` in it (`--/jobs` of `--jobs`, `-/j` of `-j`), so its value is dropped too |
 | `getenv` | `[*, name_addr \| name_len] -> [*, addr, len \| found]`: an environment variable (`env_lookup` for another environment) |
 | `read_all`, `write_all` | `[*, fd, buf \| len] -> [* \| n]`: read or write until all `len` bytes are done (or the input ends) |
 | `getc` | `[*] -> [* \| char]`: a byte from stdin, -1 at the end or on an error |

@@ -111,7 +111,9 @@ def option_blocks(text: str) -> list:
 
 def help_text() -> str:
     lines = ["usage: l2c SOURCE.sl [options] [-- program arguments]", "",
-             "main.c's L2 compiler (the Python driver is main.py).", "", "options:",
+             "main.c's L2 compiler (the Python driver is main.py).", "",
+             "An option with a / after its dashes (--/help, -/o FILE) is commented out:",
+             "ignored, with the value it takes (before --).", "", "options:",
              "  -h, --help            show this help message and exit"]
     for names, block in option_blocks(python_help()):
         if names and not any(name in NOT_IN_L2C or name in ("-h", "--help") for name in names):

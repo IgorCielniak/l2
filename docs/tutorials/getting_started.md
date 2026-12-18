@@ -967,6 +967,13 @@ Run without arguments, it prints only the count. With some:
 `l2 run args.sl one 42` passes everything after the file name to the program. For
 real option parsing (`-v`, `--name=value`, `--help`), use `argparse.sl`.
 
+An argument with a `/` after its dashes is *commented out*: `--/help` is not
+`--help`, and `-/o FILE` drops `FILE` with it. The compilers, `argparse.sl`,
+`test.sl`'s runner and the examples skip such arguments (up to a `--`, after which
+every argument is the program's as written). A program of its own does the same with
+`active_argc` and `active_arg n` in place of `argc` and `argv@` (`arg_commented?`
+tells one argument).
+
 ## Reading input
 
 `getc` reads one byte from standard input, `[*] -> [* | byte]`, and pushes -1 at

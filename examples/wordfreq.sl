@@ -110,8 +110,8 @@ end
 #top_n [*] -> [* | n]
 # How many words to print: the first argument, else DEFAULT_TOP.
 word top_n
-    argc 2 < if DEFAULT_TOP ret end
-    1 argv@ dup strlen parse_int if else drop DEFAULT_TOP end
+    active_argc 2 < if DEFAULT_TOP ret end
+    1 active_arg parse_int if else drop DEFAULT_TOP end
 end
 
 word main

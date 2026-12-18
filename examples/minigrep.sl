@@ -205,7 +205,7 @@ word run_demo
 end
 
 word main
-    argc 1 == if
+    active_argc 1 == if
         run_demo 0
     else
         argv 8 + argc 1 - minigrep

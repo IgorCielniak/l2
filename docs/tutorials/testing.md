@@ -364,7 +364,9 @@ With `--no-fork` the tests run one after the other in the runner's own process,
 with no time limits; a test that takes values it was not given still fails on its
 own, without taking the runner's.
 
-Options in `L2TEST_OPTS` come before the command line's, which suits CI. The human
+Options in `L2TEST_OPTS` come before the command line's, which suits CI. An option
+with a `/` after its dashes is commented out: `L2TEST_OPTS="-v --/seed 7"` runs
+without the seed (the value goes with the option). The human
 report is colored on a terminal and plain when `NO_COLOR` is set or the output is not
 a terminal. The TAP, JSON and JUnit reports hold the same results and messages for
 other tools.

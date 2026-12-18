@@ -70,6 +70,33 @@ class CFlagTests(unittest.TestCase):
                                "--temp-dir", str(self.dir / "pybuild"), *program], cwd=ROOT, capture_output=True,
                               text=True, timeout=300)
 
+    def test_commented_out_options(self) -> None:
+        # A / after an option's dashes comments it out, with the value it
+        # takes; after `--` the program gets the argument as it is.
+        src = str(self.write("args.sl", """
+            import stdlib.sl
+            word main 1 while dup argc < do dup arg puts 1 + end drop 0 end
+        """))
+        out, other = self.dir / "prog", self.dir / "other"
+        c = self.l2c(src, "--/help", "-/o", str(other), "--/emit-asm", "--/temp-dir", str(self.dir / "zz"),
+                     "--/bogus", "--/dump-cfg", str(self.dir / "c.dot"), "-o", str(out), "--run", "--",
+                     "--/x", "y")
+        self.assertEqual(c.returncode, 0, c.stderr)
+        self.assertEqual(c.stdout.splitlines()[-2:], ["--/x", "y"])
+        self.assertTrue(out.exists())
+        for gone in (other, self.dir / "zz", self.dir / "c.dot"):
+            self.assertFalse(gone.exists(), gone)
+        self.assertNotIn("usage:", c.stdout)
+        # (an option's value is never a comment: --ct-argv --/x gives "--/x")
+        c = self.l2c(src, "--ct-run-main", "--no-artifact", "--ct-argv", "--/x", "--/ct-argv", "z")
+        self.assertEqual(c.returncode, 0, c.stderr)
+        self.assertEqual(c.stdout.splitlines()[0], "--/x")
+        self.assertNotIn("z", c.stdout.splitlines()[1:])
+        # (a value given with = goes with its option; an attached one too)
+        c = self.l2c(src, "--/temp-dir=x", "-/o" + str(other), "-o", str(out))
+        self.assertEqual(c.returncode, 0, c.stderr)
+        self.assertFalse(other.exists())
+
     def test_check_references(self) -> None:
         src = str(self.write("refs.sl", """
             import stdlib.sl

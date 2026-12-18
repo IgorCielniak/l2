@@ -361,6 +361,83 @@ word arg
     argv@ dup strlen
 end
 
+# An argument written with a / after its dashes is commented out: "--/help"
+# is not --help, "-/v" is not -v. Programs ignore it (with the value it
+# would take, "-/o FILE"), up to a "--".
+
+#arg_commented? [*, addr | len] -> [* | flag]
+# The argument is commented out: "-/..." or "--/...".
+word arg_commented?
+    with a n in
+        n @ 2 < if 0 ret end
+        a @ c@ '-' != if 0 ret end
+        a @ 1 + c@ '/' == if 1 ret end
+        n @ 3 >= if a @ 1 + c@ '-' == a @ 2 + c@ '/' == and else 0 end
+    end
+end
+
+#arg_comments_out? [*, addr, len, opt | optn] -> [* | flag]
+# The argument is the option opt commented out with no value in it:
+# "--/jobs" of "--jobs" and "-/j" of "-j" (not "--/jobs=4", which takes
+# its value with it). For a program to drop the value that follows too.
+word arg_comments_out?
+    with a n o on in
+        a @ n @ arg_commented? not if 0 ret end
+        a @ 1 + c@ '/' == if 1 else 2 end
+        with d in
+            n @ on @ 1 + != if 0 ret end
+            on @ d @ <= if 0 ret end
+            a @ o @ d @ memeq not if 0 ret end
+            o @ d @ + c@ '-' == if 0 ret end
+            a @ d @ + 1 + o @ d @ + on @ d @ - memeq
+        end
+    end
+end
+
+#active_argc [*] -> [* | n]
+# The number of arguments not commented out (before a "--"; after it every
+# one counts), the program's name included.
+word active_argc
+    0 0 0
+    with i k past in
+        while i @ argc < do
+            i @ arg
+            past @ if 2drop 1
+            else 2dup "--" streq if 2drop past 1 ! 1
+            else arg_commented? not
+            end
+            if k k @ 1 + ! end
+            i i @ 1 + !
+        end
+        k @
+    end
+end
+
+#active_arg [* | n] -> [*, addr | len]
+# The n-th argument not commented out (0: the program's name), or 0 0 when
+# there is none: arg on the command line as written without its comments.
+word active_arg
+    0 0
+    with n i past in
+        n @ 0 < if 0 0 ret end
+        while i @ argc < do
+            i @ arg
+            past @ if 0
+            else 2dup "--" streq if past 1 ! 0
+            else 2dup arg_commented?
+            end
+            if
+                2drop
+            else
+                n @ 0 == if ret end
+                2drop n n @ 1 - !
+            end
+            i i @ 1 + !
+        end
+        0 0
+    end
+end
+
 #env_lookup [*, env, name_addr | name_len] -> [*, addr, len | found]
 # The value of a variable in env, a NULL-terminated array of "NAME=value"
 # C strings; found is 0 (and addr len 0 0) when it is not there.

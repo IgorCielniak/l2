@@ -780,6 +780,12 @@ Common options:
 `./build/l2c --help` lists every option; `selfhost/l2s --help` lists l2s's (l2c's,
 with a few of its own).
 
+An option with a `/` after its dashes is commented out, so a command line can keep an
+option it does not use now: `--/help` is ignored, and `-/o FILE` or `--/temp-dir DIR`
+drops the value too (`--/temp-dir=DIR` carries its own). Only the arguments before
+`--` count; the program gets those after it as written. `argparse.sl`, `test.sl`'s
+runner, `l2test` and the examples read their command lines the same way.
+
 ### l2c: the compiler in C
 
 `l2c` is built from [main.c](main.c), which is also the source of main.c's runtime

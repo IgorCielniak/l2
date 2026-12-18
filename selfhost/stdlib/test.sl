@@ -2309,6 +2309,8 @@ options:
   --color WHEN         auto (default), always or never; NO_COLOR is honored
   -h, --help           this help
 Options in the environment variable L2TEST_OPTS come before the command line's.
+An option with a / after its dashes (--/verbose, -/j 4) is commented out:
+ignored, with its value.
 " write_buf
 end
 
@@ -2420,6 +2422,17 @@ word __l2t_opt
     "unknown option " __l2t_bad_arg
 end
 
+#__l2t_valued? [*, addr | len] -> [* | flag]
+# The commented-out argument is an option that takes the next argument as
+# its value.
+word __l2t_valued?
+    with a n in
+        a @ n @ "--/format" streq a @ n @ "-/o" streq or a @ n @ "--/output" streq or
+        a @ n @ "-/j" streq or a @ n @ "--/jobs" streq or a @ n @ "--/timeout" streq or
+        a @ n @ "--/seed" streq or a @ n @ "--/slowest" streq or a @ n @ "--/color" streq or
+    end
+end
+
 const L2T_MAX_ARGS 256
 
 #__l2t_args [*] -> [*]
@@ -2435,7 +2448,12 @@ word __l2t_args
         __l2t_argi @ __l2t_ac @ >= if break end
         __l2t_argi @ __l2t_av@
         __l2t_argi dup @ 1 + !
-        __l2t_opt
+        2dup arg_commented? if
+            # (commented out: --/help is not --help; -/o FILE drops FILE too)
+            __l2t_valued? __l2t_argi @ __l2t_ac @ < and if __l2t_argi dup @ 1 + ! end
+        else
+            __l2t_opt
+        end
     again
     __l2t_jobs @ 1 < if cpu_count __l2t_jobs swap ! end
 end

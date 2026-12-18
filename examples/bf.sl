@@ -158,8 +158,8 @@ word bf
 end
 
 word main
-    argc 2 >= if
-        1 argv@ dup strlen file_read not if "cannot read the program" die end
+    active_argc 2 >= if
+        1 active_arg file_read not if "cannot read the program" die end
         2dup bf str_free
         0 exit
     end

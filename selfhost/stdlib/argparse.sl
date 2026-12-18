@@ -22,6 +22,8 @@
 #                               be an option, taking the rest or the next
 #                               argument as its value)
 #   --                          everything after it is positional
+#   --/name, -/n, -/n VALUE     commented out: ignored, with the value the
+#                               option would take (io.sl's arg_commented?)
 #   anything else               a positional argument ("-" and "-5" too,
 #                               unless -5 is a declared short option)
 # The declared positionals take the first positional arguments in order and
@@ -326,6 +328,30 @@ word __ap_cstr
     8 * + @ dup strlen
 end
 
+#__ap_commented_value? [*, ap, addr, len | more] -> [* | flag]
+# The commented-out argument would take the next one as its value (more:
+# there is a next one): "--/name" of an option without "=VALUE", or
+# "-/abc" ending in an option's letter.
+word __ap_commented_value?
+    with ap a n more in
+        more @ not if 0 ret end
+        a @ 1 + c@ '/' == if
+            2 with j in
+                while j @ n @ < do
+                    ap @ a @ j @ + c@ __ap_find_short
+                    dup 0 == if drop 0 ret end
+                    24 + @ 1 == if j @ 1 + n @ == ret end
+                    j j @ 1 + !
+                end
+            end
+            0 ret
+        end
+        a @ 3 + n @ 3 - '=' index_of_byte 0 >= if 0 ret end
+        ap @ a @ 3 + n @ 3 - __ap_find
+        dup if 24 + @ 1 == else drop 0 end
+    end
+end
+
 #ap_parse_args [*, ap, argv | argc] -> [* | status]
 # Parses argc arguments from the array argv of C strings (without the
 # program name): AP_OK, AP_HELP (the help was printed) or AP_ERROR.
@@ -345,6 +371,12 @@ word ap_parse_args
         while i @ argc @ < do
             argv @ i @ __ap_cstr
             with a n in
+                only_pos @ not if a @ n @ arg_commented? else 0 end if
+                    # commented out, and the value it would take
+                    ap @ a @ n @ i @ 1 + argc @ < __ap_commented_value? if i i @ 1 + ! end
+                    i i @ 1 + !
+                    continue
+                end
                 only_pos @ n @ 2 < or a @ c@ 45 != or if
                     # a positional argument
                     ap @ 56 + @ ap @ 64 + @ 16 * +

@@ -48,6 +48,21 @@ status 0
 0
 000
 15
+status 0
+verbose count=0 value=0[]
+mode count=0 value=0[]
+level count=0 value=0[]
+positionals: a b
+status 0
+mode count=0 value=0[]
+positionals: a b --/mode
+status 0
+mode count=0 value=0[]
+positionals: a b
+status 0
+level count=0 value=0[]
+verbose count=0 value=0[]
+positionals: a b
 status 2: unknown option --bogus
 status 2: unknown option -x
 status 2: unknown option -x

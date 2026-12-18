@@ -1,1 +1,4 @@
-{ "description": "a thread with an empty data stack in a loop keeps running while the thread mapped above it is freed (optimized code reads a cell above the empty stack, inside the thread's own mapping); native code only", "native_only": true }
+{
+  "description": "a thread with an empty data stack in a loop keeps running while the thread mapped above it is freed (optimized code reads a cell above the empty stack, inside the thread's own mapping); native code only: the subject is the compiled code's read, which compile-time execution (it interprets spin) has none of, and its 30 million iterations take half a minute or more interpreted",
+  "native_only": true
+}

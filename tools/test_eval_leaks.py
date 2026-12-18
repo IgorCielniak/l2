@@ -3,7 +3,8 @@
 a small bound per call (tools/l2_eval_leak.c, built against the target's
 library: build/libl2c.so, or l2s's).
 Each eval kept about 4.4 KB before its tokens, top-level ops, their places
-and the import map were freed."""
+and the import map were freed; l2s's about 1 KB before its top-level code
+(its words, records, text and code) was given back after it ran."""
 
 from __future__ import annotations
 

@@ -153,7 +153,10 @@ compile-time l2s-vars-decl
 # slot's next to last page is a guard, so that a table that fills its slot stops
 # l2s with its name (on-fault) rather than writing over the next one.  After
 # the tables, at 0x34f800000: the code compile-time :asm words run, then
-# their data.  l2s's variables are in its own bss (l2s_vars).
+# their data.  After it, at 0x39f800000, 16 GiB: the memory compile-time
+# code maps (an anonymous private mmap, served from there: see cth-mmap),
+# which C functions the helper runs see too.  l2s's variables are in its
+# own bss (l2s_vars).
 
 # the region's address (a cell of l2s's own, not in it)
 inline :asm l2s-base { lea rax, [rel l2s_vars + 0x3ff8]
@@ -865,10 +868,10 @@ word heap-init
     with repl fd in
         fd @ 0 >= repl @ and if fd @ 1 3 syscall drop fd -1 ! end
         fd @ 0 >= if
-            fd @ 0x39f800000 2 77 syscall 0 != if fd @ 1 3 syscall drop fd -1 ! end
+            fd @ 0x79f800000 2 77 syscall 0 != if fd @ 1 3 syscall drop fd -1 ! end
         end
         # (reserved, nothing usable in it yet)
-        0x20000000 0x39f800000 0 0x4022 -1 0 syscall.mmap
+        0x20000000 0x79f800000 0 0x4022 -1 0 syscall.mmap
         dup 0 < if
             2 "l2s: cannot map memory\n" syscall.write drop
             1 exit
@@ -882,6 +885,7 @@ word heap-init
                 r @ 0x34f800000 3 0x11 fd @ 0 syscall.mmap r @ ==
                 r @ 0x34f800000 + 0x10000000 7 0x11 fd @ 0x34f800000 syscall.mmap r @ 0x34f800000 + == and
                 r @ 0x35f800000 + 0x40000000 3 0x11 fd @ 0x35f800000 syscall.mmap r @ 0x35f800000 + == and
+                r @ 0x39f800000 + 0x400000000 3 0x11 fd @ 0x39f800000 syscall.mmap r @ 0x39f800000 + == and
                 if mem-fd fd @ ! drop 1 else fd @ 1 3 syscall drop end
             end
             not if
@@ -15725,6 +15729,11 @@ word compile-callback
                         # (it calls the word)
                         cur-def @ cur-def e @ ! w @ wn @ call-add cur-def swap !
                         e @ put-def-label
+                        # (the text from here is its :asm body too, which
+                        # compile-time code runs, as l2c's .cb word's:
+                        # written into a buffer of its own, then to the
+                        # output and kept)
+                        cb-text-begin
                         "    lea rax, [rel " type w @ wn @ put-cb-label "]" say
                         "    sub r12, 8" say
                         "    mov [r12], rax" say
@@ -15824,6 +15833,7 @@ word compile-callback
                         "    ret" say
                         # (and the ret l2c's :asm definition ends with)
                         "    ret" say
+                        e @ cb-text-end
                         rc-end
                         e @ publish
                     end
@@ -16636,6 +16646,14 @@ word flags-arg
     drop drop drop 0 0 0
 end
 
+inline :asm kept-n { lea rax, [rel l2s_vars + 0x43c8]
+    sub r12, 8
+    mov [r12], rax
+} ;   # what was read that may outlive the text it was in, counted: a
+      # form other than top-level code, a preprocessor directive, a
+      # compile-time call (libl2s gives back an eval's top-level code, its
+      # words and their records, when its text read none: see ev-reclaim)
+
 #add-define [*, addr | n] -> [*]
 # (a copy: a define's line is made blank).
 word add-define
@@ -16694,6 +16712,7 @@ word preprocess
                         with kind a n in
                             tok-line line @ !
                             kind @ 0 != if
+                                kept-n kept-n @ 1 + !
                                 kind @ 1 == kind @ 2 == or kind @ 5 == or kind @ 6 == or n @ 0 == and if
                                     "a directive without its name" fail
                                 end
@@ -21225,14 +21244,6 @@ inline :asm ctx-entry-fn { lea rax, [rel l2s_vars + 0x4320]
     sub r12, 8
     mov [r12], rax
 } ; # &ctx-enter, for ct-native-stub
-inline :asm ctx-stub-page { lea rax, [rel l2s_vars + 0x4328]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ctx-stub-used { lea rax, [rel l2s_vars + 0x4330]
-    sub r12, 8
-    mov [r12], rax
-} ;
 
 # A context's mapping: a guard page, its native stack (32 MiB), l2s's data
 # and return stacks (1 MiB each), the compile-time data, return and loop
@@ -21591,27 +21602,496 @@ word ctx-native-call
     end
 end
 
+inline :asm cb-body-at { lea rax, [rel l2s_vars + 0x4330]
+    sub r12, 8
+    mov [r12], rax
+} ;   # the output's obuf, on and a buffer for a callback's entry text
+      # (cells 0x4330, 0x4338, 0x4340)
+
+#cb-text-begin [*] -> [*]
+# The text written from here goes to a buffer of its own (see cb-text-end).
+word cb-text-begin
+    cb-body-at 16 + @ 0 == if 65536 halloc cb-body-at 16 + swap ! end
+    cb-body-at obuf @ ! cb-body-at 8 + on @ !
+    obuf cb-body-at 16 + @ ! on 0 !
+end
+
+#cb-text-end [* | entry] -> [*]
+# The text written since cb-text-begin: the entry's :asm body, and written
+# to the output as it would have been.
+word cb-text-end
+    obuf @ on @
+    obuf cb-body-at @ ! on cb-body-at 8 + @ !
+    with e a n in
+        e @ 120 + a @ n @ ct-str !
+        a @ n @ type
+    end
+end
+#ctx-stub-next [*] -> [* | addr]
+# The cell of the next word pointer's stub (0: none made yet), in the
+# region (libl2s's contexts have one each).
+word ctx-stub-next code-limit 0x3f8 + end
+
+#code-limit [*] -> [* | addr]
+# The end of the code region's room for code: the 1 MiB above it, below
+# the region's guard page (tables-guard), has the dispatch of word
+# pointers (ctx-dispatch), the trap of system calls (cth-trap) and the
+# stubs of word pointers.
+word code-limit asm-code-base asm-code-size + 0x102000 - end
+
+#ctx-helper-pid-at [* | dispatch] -> [* | addr]
+# The cell the helper's pid is kept in (shared memory: both read it).
+word ctx-helper-pid-at 0x100 + end
+
+#ctx-dispatch [*] -> [* | addr]
+# Where the stubs go (rdi the word's entry), at the start of the stubs'
+# area, made the first time: in l2s, ct-native-stub; in the helper (a C
+# function there called a word back: its pid is the one kept at
+# ctx-helper-pid-at), a request to l2s, which runs the word and answers
+# with the r12 it leaves (see helper-ask).
+word ctx-dispatch
+    code-limit
+    dup @ 0 != if ret end
+    with d in
+        ct-tb-n @
+        with s in
+            "    push rdi\n    mov eax, 39\n    syscall\n    pop rdi\n    mov rcx, " tb-append d @ ctx-helper-pid-at tb-dec
+            "\n    cmp rax, [rcx]\n    je .helper\n    mov rax, " tb-append &ct-native-stub tb-dec
+            "\n    jmp rax\n.helper:\n    sub rsp, 40\n    mov qword [rsp], 4\n    mov [rsp + 8], rdi\n" tb-append
+            "    mov [rsp + 16], r12\n    mov [rsp + 24], r13\n    mov edi, 5\n    mov rsi, rsp\n    mov edx, 32\n" tb-append
+            "    mov eax, 1\n    syscall\n    mov edi, 4\n    mov rsi, rsp\n    mov edx, 8\n    xor eax, eax\n" tb-append
+            "    syscall\n    mov r12, [rsp]\n    add rsp, 40\n    ret\n" tb-append
+            oa-resolver @ 0 oa-resolver swap !
+            with ores in
+                ct-tb s @ + ct-tb-n @ s @ - d @ d @ 0x100 oa-flat
+                oa-resolver ores @ !
+            end
+            oa-free
+            ct-tb-n s @ !
+            0 == if "cannot make the dispatch of word pointers at compile time" fail-tok end
+        end
+        d @
+    end
+end
+
+# ---- The memory compile-time code maps ---------------------------------------
+#
+# In l2c compile-time code and the C functions it calls share one process,
+# so a C function reads and writes what the code mapped (`alloc` and
+# qsort).  In l2s C runs in the helper, which sees l2s's memfd only: an
+# anonymous private mmap compile-time code makes (no address asked, no
+# MAP_FIXED) is served from the memfd's last 16 GiB (the heap, mapped by
+# both), its munmap and mremap too; other system calls are made as they
+# are.  The code's syscall instructions are calls of the trap (cth-trap,
+# written by batch-text-ct), which hands those three to cth-syscall on a
+# stack of its own, one at a time.
+
+inline :asm cth-vars { lea rax, [rel l2s_vars + 0x4348]
+    sub r12, 8
+    mov [r12], rax
+} ;   # the trap's lock, its stacks' block, the heap's next address and
+      # end, the free ranges (address, length: by address) and their count
+      # (cells 0x4348 to 0x4370; 0x43a8: the process the heap is served in)
+
+inline word cth-lock cth-vars end
+inline word cth-block cth-vars 8 + end
+inline word cth-next cth-vars 16 + end
+inline word cth-end cth-vars 24 + end
+inline word cth-free cth-vars 32 + end
+inline word cth-nfree cth-vars 40 + end
+inline word cth-free-max 65536 end
+inline word cth-pid cth-vars 0x60 + end
+# (cth-vars 0x68 to 0x78: cth-fork's and cth-private's cells)
+
+#cth-ours? [* | addr] -> [* | flag]
+word cth-ours?
+    dup l2s-base @ 0x39f800000 + >= swap cth-end @ < and
+end
+
+#cth-free-del [* | i] -> [*]
+# The free range i out of the list.
+word cth-free-del
+    with i in
+        cth-free @ i @ 1 + 16 * + cth-free @ i @ 16 * + cth-nfree @ i @ - 1 - 16 * copy-bytes
+        cth-nfree cth-nfree @ 1 - !
+    end
+end
+
+#cth-take [* | n] -> [* | addr]
+# n bytes (whole pages) of the heap: the first free range that has them,
+# else from its next address (0: none).
+word cth-take
+    with n in
+        0
+        with i in
+            while i @ cth-nfree @ < do
+                cth-free @ i @ 16 * +
+                with f in
+                    f @ 8 + @ n @ >= if
+                        f @ @
+                        f @ 8 + @ n @ == if
+                            i @ cth-free-del
+                        else
+                            f @ dup @ n @ + ! f @ 8 + dup @ n @ - !
+                        end
+                        ret
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        cth-next @ n @ + cth-end @ > if 0 ret end
+        cth-next @ dup n @ + cth-next swap !
+    end
+end
+
+#cth-give [*, addr | n] -> [*]
+# A range of the heap given back: its pages dropped (zeros when taken
+# again), merged with the free ranges it touches, the heap's next address
+# lowered when it ends there.
+word cth-give
+    with a n in
+        n @ 0 <= if ret end
+        a @ n @ 3 syscall.mprotect drop
+        a @ n @ 9 syscall.madvise drop
+        a @ a @ n @ +
+        with lo hi in
+            # (the ranges it touches or overlaps, merged into it)
+            0
+            with i in
+                while i @ cth-nfree @ < do
+                    cth-free @ i @ 16 * +
+                    with f in
+                        f @ @ hi @ <= f @ @ f @ 8 + @ + lo @ >= and if
+                            f @ @ lo @ < if lo f @ @ ! end
+                            f @ @ f @ 8 + @ + hi @ > if hi f @ @ f @ 8 + @ + ! end
+                            i @ cth-free-del
+                        else
+                            i i @ 1 + !
+                        end
+                    end
+                end
+            end
+            hi @ cth-next @ >= if
+                cth-next lo @ !
+                ret
+            end
+            cth-nfree @ cth-free-max >= if ret end
+            # (kept by address)
+            0
+            with i in
+                while i @ cth-nfree @ < if cth-free @ i @ 16 * + @ lo @ < else 0 end do
+                    i i @ 1 + !
+                end
+                cth-free @ i @ 16 * + dup 16 + cth-nfree @ i @ - 16 * copy-bytes
+                cth-free @ i @ 16 * + dup lo @ ! 8 + hi @ lo @ - !
+                cth-nfree cth-nfree @ 1 + !
+            end
+        end
+    end
+end
+
+#cth-mmap [*, addr, len, prot | flags] -> [*, result | handled]
+# An anonymous private mapping with no address asked, from the heap
+# (zeros: a range given back had its pages dropped).
+word cth-mmap
+    with addr len prot flags in
+        addr @ 0 != if 0 0 ret end
+        flags @ 0x0f band 2 != flags @ 0x20 band 0 == or if 0 0 ret end
+        # (MAP_FIXED, MAP_32BIT, MAP_GROWSDOWN, MAP_HUGETLB, MAP_SYNC,
+        # MAP_FIXED_NOREPLACE: made as they are)
+        flags @ 0x1C0150 band if 0 0 ret end
+        len @ 0 <= if -22 1 ret end
+        len @ 4095 + -4096 band
+        with n in
+            n @ cth-take
+            dup 0 == if drop -12 1 ret end
+            prot @ 3 != if dup n @ prot @ syscall.mprotect drop end
+            1
+        end
+    end
+end
+
+#cth-munmap [*, addr | len] -> [*, result | handled]
+word cth-munmap
+    with a len in
+        a @ cth-ours? not if 0 0 ret end
+        a @ 4095 band 0 != len @ 0 <= or if -22 1 ret end
+        a @ len @ 4095 + -4096 band cth-end @ a @ - min cth-give
+        0 1
+    end
+end
+
+#cth-mremap [*, old, oldlen, newlen | flags] -> [*, result | handled]
+# A mapping of the heap grown (in place when it ends at the heap's next
+# address, else moved: MREMAP_MAYMOVE) or shrunk.
+word cth-mremap
+    with old ol nl flags in
+        old @ cth-ours? not if 0 0 ret end
+        old @ 4095 band 0 != nl @ 0 <= or flags @ 2 band 0 != or if -22 1 ret end
+        ol @ 4095 + -4096 band nl @ 4095 + -4096 band
+        with o n in
+            n @ o @ <= if
+                old @ n @ + o @ n @ - cth-give
+                old @ 1 ret
+            end
+            old @ o @ + cth-next @ == old @ n @ + cth-end @ <= and if
+                cth-next old @ n @ + !
+                old @ 1 ret
+            end
+            flags @ 1 band 0 == if -12 1 ret end
+            n @ cth-take
+            dup 0 == if drop -12 1 ret end
+            with new in
+                old @ new @ o @ copy-bytes
+                old @ o @ cth-give
+                new @ 1
+            end
+        end
+    end
+end
+
+#cth-syscall [*, nr, a0, a1, a2, a3, a4 | a5] -> [*, result | handled]
+# mmap, munmap or mremap compile-time code makes, served by the heap
+# (handled 1, the call's result) when it is one of its (else 0: made as
+# it is).
+word cth-syscall
+    with nr a0 a1 a2 a3 a4 a5 in
+        mem-fd @ 0 < cth-block @ 0 == or if 0 0 ret end
+        # (a process compile-time code forked maps memory of its own: the
+        # heap's list is this process's)
+        0 39 syscall cth-pid @ != if 0 0 ret end
+        nr @ 9 == if a0 @ a1 @ a2 @ a3 @ cth-mmap ret end
+        nr @ 11 == if a0 @ a1 @ cth-munmap ret end
+        nr @ 25 == if a0 @ a1 @ a2 @ a3 @ cth-mremap ret end
+        # (a process of its own: fork, a clone without CLONE_VM)
+        nr @ 57 == nr @ 56 == if a0 @ 0x100 band 0 == else 0 end or
+        nr @ 435 == if a0 @ @ 0x100 band 0 == else 0 end or if
+            nr @ a0 @ a1 @ a2 @ a3 @ a4 @ a5 @ cth-fork ret
+        end
+        0 0
+    end
+end
+
+#cth-fork [*, nr, a0, a1, a2, a3, a4 | a5] -> [*, result | handled]
+# A process of its own made (the call given): the region (tables,
+# stacks, code, data, heap) is a shared memfd's, so the child copies it
+# into one of its own and maps that (cth-private) while the parent waits
+# (a pipe), as fork's copy is the parent's memory when it forked.
+word cth-fork
+    with nr a0 a1 a2 a3 a4 a5 in
+        cth-vars 0x68 +
+        with pb in
+            pb @ 0x80000 2 293 syscall 0 < if
+                a0 @ a1 @ a2 @ a3 @ a4 @ a5 @ 6 nr @ syscall 1 ret
+            end
+            pb @ @ 0xffffffff band pb @ @ 32 shr
+            with rfd wfd in
+                a0 @ a1 @ a2 @ a3 @ a4 @ a5 @ 6 nr @ syscall
+                dup 0 == if
+                    rfd @ syscall.close drop
+                    cth-private
+                    wfd @ pb @ 1 syscall.write drop
+                    wfd @ syscall.close drop
+                    1 ret
+                end
+                wfd @ syscall.close drop
+                dup 0 > if rfd @ pb @ 1 syscall.read drop end
+                rfd @ syscall.close drop
+                1
+            end
+        end
+    end
+end
+
+#cth-private [*] -> [*]
+# In a process compile-time code forked: the region copied into a memfd of
+# its own (the parts the old one has data in) and mapped from it at the
+# same places, the guard pages again, the parent's helper left (a C call
+# starts one of its own), the heap its.
+word cth-private
+    cth-vars 0x68 +
+    with pb in
+        "l2s\0" drop 1 2 319 syscall
+        dup 0 < if drop ret end
+        mem-fd @
+        with new old in
+            new @ 0x79f800000 2 77 syscall 0 != if new @ syscall.close drop ret end
+            0
+            with off in
+                begin
+                    old @ off @ 3 3 8 syscall
+                    dup 0 < if drop break end
+                    old @ over 4 3 8 syscall
+                    with d h in
+                        pb @ d @ ! pb @ 8 + d @ !
+                        while
+                            pb @ @ h @ < if
+                                old @ pb @ new @ pb @ 8 + h @ pb @ @ - 0 6 326 syscall 0 >
+                            else 0 end
+                        do end
+                        off h @ !
+                    end
+                again
+            end
+            l2s-base @
+            with r in
+                r @ 0x34f800000 3 0x11 new @ 0 syscall.mmap drop
+                r @ 0x34f800000 + 0x10000000 7 0x11 new @ 0x34f800000 syscall.mmap drop
+                r @ 0x35f800000 + 0x40000000 3 0x11 new @ 0x35f800000 syscall.mmap drop
+                r @ 0x39f800000 + 0x400000000 3 0x11 new @ 0x39f800000 syscall.mmap drop
+            end
+            tables-guard
+            old @ syscall.close drop
+            mem-fd new @ !
+            helper-in @ if
+                helper-in @ syscall.close drop helper-out @ syscall.close drop
+                helper-in 0 ! helper-out 0 !
+            end
+            0 39 syscall cth-pid swap !
+        end
+    end
+end
+
+#cth-trap [*] -> [* | addr]
+# The trap: a system call (rax and its arguments as syscall's) made, or for
+# mmap, munmap, mremap, fork and a clone with no stack of its own handed to
+# cth-syscall first, the registers kept but rax, rcx and r11 (as syscall
+# keeps them); a clone onto a stack of its own returns there.
+word cth-trap
+    code-limit 0x200 +
+    dup @ 0 != if ret end
+    with d in
+        ct-tb-n @
+        with s in
+            "    cmp rax, 9\n    je .mm\n    cmp rax, 11\n    je .mm\n    cmp rax, 25\n    je .mm\n" tb-append
+            "    cmp rax, 57\n    je .mm\n    cmp rax, 56\n    je .clone\n    cmp rax, 435\n    je .clone3\n" tb-append
+            "    syscall\n    ret\n" tb-append
+            # (a child on a stack of its own returns there: the return
+            # address its top, the kernel given the stack 8 bytes lower)
+            ".clone:\n    test rsi, rsi\n    jz .mm\n    mov rcx, [rsp]\n    mov [rsi - 8], rcx\n    sub rsi, 8\n" tb-append
+            "    syscall\n    lea rsi, [rsi + 8]\n    ret\n" tb-append
+            ".clone3:\n    mov rcx, [rdi + 40]\n    test rcx, rcx\n    jz .mm\n    add rcx, [rdi + 48]\n" tb-append
+            "    mov r11, [rsp]\n    mov [rcx - 8], r11\n    sub qword [rdi + 48], 8\n    syscall\n" tb-append
+            "    test rax, rax\n    jz .c3\n    add qword [rdi + 48], 8\n.c3:\n    ret\n" tb-append
+            ".mm:\n    pushfq\n    push rbx\n    push rcx\n    push rdx\n    push rsi\n" tb-append
+            "    push rdi\n    push rbp\n    push r8\n    push r9\n    push r10\n    push r11\n    push r12\n" tb-append
+            "    push r13\n    push r14\n    push r15\n    push rax\n    mov rbx, " tb-append cth-lock tb-dec
+            "\n.spin:\n    mov ecx, 1\n    xchg rcx, [rbx]\n    test rcx, rcx\n    jz .got\n    pause\n    jmp .spin\n" tb-append
+            ".got:\n    mov rbp, rsp\n    mov rcx, [rbx + 8]\n    lea rsp, [rcx + 0x40000]\n" tb-append
+            "    lea r12, [rcx + 0x50000]\n    lea r13, [rcx + 0x60000]\n    sub r12, 56\n" tb-append
+            "    mov rax, [rbp]\n    mov [r12 + 48], rax\n    mov rax, [rbp + 80]\n    mov [r12 + 40], rax\n" tb-append
+            "    mov rax, [rbp + 88]\n    mov [r12 + 32], rax\n    mov rax, [rbp + 96]\n    mov [r12 + 24], rax\n" tb-append
+            "    mov rax, [rbp + 48]\n    mov [r12 + 16], rax\n    mov rax, [rbp + 64]\n    mov [r12 + 8], rax\n" tb-append
+            "    mov rax, [rbp + 56]\n    mov [r12], rax\n    mov rax, " tb-append &cth-syscall tb-dec
+            "\n    call rax\n    mov rcx, [r12]\n    mov rax, [r12 + 8]\n    mov rsp, rbp\n    mov r11, " tb-append cth-lock tb-dec
+            "\n    mov qword [r11], 0\n    test rcx, rcx\n    jz .raw\n    mov [rsp], rax\n    pop rax\n" tb-append
+            "    pop r15\n    pop r14\n    pop r13\n    pop r12\n    pop r11\n    pop r10\n    pop r9\n    pop r8\n" tb-append
+            "    pop rbp\n    pop rdi\n    pop rsi\n    pop rdx\n    pop rcx\n    pop rbx\n    popfq\n    ret\n" tb-append
+            ".raw:\n    pop rax\n    pop r15\n    pop r14\n    pop r13\n    pop r12\n    pop r11\n    pop r10\n" tb-append
+            "    pop r9\n    pop r8\n    pop rbp\n    pop rdi\n    pop rsi\n    pop rdx\n    pop rcx\n    pop rbx\n" tb-append
+            "    popfq\n    syscall\n    ret\n" tb-append
+            oa-resolver @ 0 oa-resolver swap !
+            with ores in
+                ct-tb s @ + ct-tb-n @ s @ - d @ d @ 0x1f8 oa-flat
+                oa-resolver ores @ !
+            end
+            oa-free
+            ct-tb-n s @ !
+            0 == if "cannot make the trap of system calls at compile time" fail-tok end
+        end
+        d @
+    end
+end
+
+#cth-init [*] -> [*]
+# The heap's bounds, its list of free ranges, the trap's stacks and the
+# trap (at code-limit + 0x200).
+word cth-init
+    cth-block @ 0 == if
+        0 0x60000 3 0x22 -1 0 syscall.mmap cth-block swap !
+        0 cth-free-max 16 * 3 0x22 -1 0 syscall.mmap cth-free swap !
+        cth-nfree 0 !
+        l2s-base @ 0x39f800000 + dup cth-next swap ! 0x400000000 + cth-end swap !
+        0 39 syscall cth-pid swap !
+    end
+    # (in each region: libl2s's contexts have one each, their labels too)
+    "__l2s_systrap" cth-trap sym-add
+end
+
+#batch-text-ct [*, start | end] -> [*]
+# batch-text's lines with each syscall instruction a call of the trap
+# (cth-trap: compile-time code's mappings are the heap's).
+word batch-text-ct
+    with p e in
+        while p @ e @ < do
+            p @
+            with q in
+                while q @ e @ < if q @ c@ '\n' != else 0 end do
+                    q q @ 1 + !
+                end
+                p @ q @ p @ - line-extern? not if
+                    p @ q @ p @ - systrap-line '\n' tb-byte
+                end
+                p q @ 1 + !
+            end
+        end
+    end
+end
+
+#asm-name-char? [* | c] -> [* | flag]
+word asm-name-char?
+    with c in
+        c @ 'a' >= c @ 'z' <= and c @ 'A' >= c @ 'Z' <= and or
+        c @ '0' >= c @ '9' <= and or
+        c @ '_' == or c @ '.' == or c @ '$' == or c @ '@' == or c @ '?' == or
+    end
+end
+
+#systrap-line [*, addr | n] -> [*]
+# A line of an :asm body, in the text buffer: a syscall instruction (after
+# a label or not) as `call __l2s_systrap`.
+word systrap-line
+    with a n in
+        0 0
+        with i j in
+            2 for
+                while i @ n @ < if a @ i @ + c@ dup ' ' == swap '\t' == or else 0 end do i i @ 1 + ! end
+                j i @ !
+                while j @ n @ < if a @ j @ + c@ asm-name-char? else 0 end do j j @ 1 + ! end
+                # (a label: the instruction after it)
+                j @ n @ < if a @ j @ + c@ ':' == else 0 end r@ 2 == and if
+                    i j @ 1 + !
+                end
+            end
+            a @ i @ + j @ i @ - "syscall" lc-is?
+            j @ n @ < if a @ j @ + c@ dup ' ' == over '\t' == or swap ';' == or else 1 end and if
+                a @ i @ tb-append "call __l2s_systrap" tb-append a @ j @ + n @ j @ - tb-append
+            else
+                a @ n @ tb-append
+            end
+        end
+    end
+end
+
 #ctx-stub [* | entry] -> [* | addr]
 # A word pointer's stub: `mov rdi, ENTRY; mov rax, ct-native-stub; jmp
-# rax` (32 bytes each, 128 to a page).
+# rax` (32 bytes), in the code region (rwx) above code-limit, so that
+# compile-time asm reaches it with a call of 32 bits (`call NAME`, as its
+# code is there), apart from the code being assembled.
 word ctx-stub
-    with e in
-        ctx-stub-page @ 0 == ctx-stub-used @ 128 == or if
-            0 4096 3 0x22 -1 0 syscall.mmap ctx-stub-page swap ! ctx-stub-used 0 !
-        else
-            ctx-stub-page @ 4096 3 syscall.mprotect drop
-        end
-        ctx-stub-page @ ctx-stub-used @ 32 * +
-        with p in
-            p @ 0xBF48 u16!
-            p @ 2 + e @ !
-            p @ 10 + 0xB848 u16!
-            p @ 12 + &ct-native-stub !
-            p @ 20 + 0xE0FF u16!
-            ctx-stub-used ctx-stub-used @ 1 + !
-            ctx-stub-page @ 4096 5 syscall.mprotect drop
-            p @
-        end
+    ctx-stub-next @ 0 == if ctx-stub-next code-limit 0x400 + ! end
+    ctx-stub-next @
+    with p in
+        p @ 32 + code-limit 0x100000 + > if "too many word pointers at compile time" fail-tok end
+        ctx-stub-next p @ 32 + !
+        p @ 0xBF48 u16!
+        p @ 2 + over !
+        drop
+        p @ 10 + 0xB848 u16!
+        p @ 12 + ctx-dispatch !
+        p @ 20 + 0xE0FF u16!
+        p @
     end
 end
 
@@ -21630,6 +22110,14 @@ word ct-word-ptr
             end
         end
         # (the value: its stub, native code's to call; see ctx-stub)
+        e @ wp-stub cpush-int
+    end
+end
+
+#wp-stub [* | entry] -> [* | stub]
+# The stub of the word's pointer (made at the first need, then kept).
+word wp-stub
+    with e in
         e @ wp-value dup 0 == if
             drop
             wp-n @ wp-cap @ >= if
@@ -21647,7 +22135,6 @@ word ct-word-ptr
             wp-tab @ wp-n @ 16 * + dup e @ ! 8 + over !
             wp-n wp-n @ 1 + !
         end
-        cpush-int
     end
 end
 
@@ -29158,6 +29645,7 @@ end
 #sym-add [*, addr, n | address] -> [*]
 # A label placed (again: its new place).
 word sym-add
+    sym-gen sym-gen @ 1 + !
     with a n v in
         nsyms @ for
             asm-syms nsyms @ r@ - 16 * +
@@ -29435,6 +29923,11 @@ word asm-init
         "l2_c_stacks" d @ 1056992 + sym-add
         data-next d @ 1057008 + !
     end
+    # (the word pointers' dispatch and the trap of system calls made now,
+    # before any code is assembled: making them assembles, which a stub
+    # made while another body is being assembled could not)
+    ctx-dispatch drop
+    cth-init
 end
 
 inline :asm ks-lib { lea rax, [rel l2s_vars + 0x17b0]
@@ -29804,7 +30297,7 @@ end
 word ks-code
     with e in
         ks-ready? not if 0 ret end
-        code-next @ 0x10000 + asm-code-base asm-code-size + > if 0 ret end
+        code-next @ 0x10000 + code-limit > if 0 ret end
         e @ 120 + @ str-text
         ct-tb-n @ 0
         with a n s code in
@@ -29838,9 +30331,57 @@ end
 
 #ct-label-at [*, a | n] -> [*, address | flag]
 # A label's place in compile-time memory (for the own
-# assembler).
+# assembler); a word's (by its name, or w_ and its name, as `call w_NAME`):
+# its pointer's stub, which runs it in the VM (as l2c's).
 word ct-label-at
-    sym-find dup 0 !=
+    2dup sym-find dup if nip nip 1 ret end drop
+    with a n in
+        n @ 2 > if a @ 2 "w_" s= else 0 end if a @ 2 + n @ 2 - else a @ n @ end
+        find-name
+        # (a word's label, as put-name writes it: its name decoded)
+        dup 0 == n @ 2 > and if a @ 2 "w_" s= if drop a @ 2 + n @ 2 - unmangle-find end end
+        dup if dup 104 + @ over 120 + @ or 0 != else 0 end if wp-stub 1 ret end
+        drop 0 0
+    end
+end
+
+#hex-digit [* | c] -> [* | value]
+# A lowercase hexadecimal digit's value (-1: none).
+word hex-digit
+    dup '0' >= over '9' <= and if '0' - ret end
+    dup 'a' >= over 'f' <= and if 'a' - 10 + ret end
+    drop -1
+end
+
+#unmangle-find [*, addr | n] -> [* | entry]
+# The word whose label (after w_) is the text, put-mangled's way (_ and
+# two hexadecimal digits for a byte; a _ before a leading digit): 0 none.
+word unmangle-find
+    ct-tb-n @
+    with a n s in
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@
+                dup '_' == i @ 2 + n @ < and if
+                    a @ i @ + 1 + c@ hex-digit a @ i @ + 2 + c@ hex-digit
+                    with hi lo in
+                        hi @ 0 >= lo @ 0 >= and if
+                            drop hi @ 4 shl lo @ bor tb-byte i i @ 3 + !
+                        else
+                            tb-byte i i @ 1 + !
+                        end
+                    end
+                else
+                    tb-byte i i @ 1 + !
+                end
+            end
+        end
+        ct-tb s @ + ct-tb-n @ s @ - find-name
+        # (a name starting with a digit: its _ first)
+        dup 0 == n @ 1 > and if a @ c@ '_' == if drop a @ 1 + n @ 1 - find-name end end
+        ct-tb-n s @ !
+    end
 end
 
 #ct-data-label-at [*, a | n] -> [*, address | flag]
@@ -29863,12 +30404,12 @@ word own-code
             ct-tb-n @
             with s in
                 "default rel\n__l2s_word:\n" tb-append
-                a @ a @ n @ + batch-text
+                a @ a @ n @ + batch-text-ct
                 "\n    ret\n" tb-append
                 oa-resolver @ &ct-label-at oa-resolver swap !
                 with ores in
                     ct-tb s @ + ct-tb-n @ s @ - code-next @ code-next @
-                    asm-code-base asm-code-size + code-next @ - oa-flat
+                    code-limit code-next @ - oa-flat
                     oa-resolver ores @ !
                 end
                 oa-free
@@ -29913,7 +30454,7 @@ word asm-code
                 0 code-next @ put-equs
                 "__l2s_word:\n" tb-append
                 # (its extern lines left out: the labels are placed)
-                a @ a @ n @ + batch-text
+                a @ a @ n @ + batch-text-ct
                 "\n    ret\n" tb-append
                 ct-tb s @ + ct-tb-n @ s @ - asm-nasm
                 ct-tb-n s @ !
@@ -29922,7 +30463,7 @@ word asm-code
                 end
             end
         end
-        code-next @ asm-code-base asm-code-size + code-next @ - asm-read
+        code-next @ code-limit code-next @ - asm-read
         dup 0 < if
             drop 0 ret
         end
@@ -30147,12 +30688,94 @@ word asm-line
     end
 end
 
+inline :asm asm-need-tab { lea rax, [rel l2s_vars + 0x4378]
+    sub r12, 8
+    mov [r12], rax
+} ;   # asm-need's results by body (1024 of: the body's record, the
+      # result, asm-plain?'s)
+
 #asm-need [* | entry] -> [* | n]
 # The data stack cells the :asm word's body certainly reads: the deepest
 # [r12+k] of its straight-line start, as l2c's (and the Python compiler's)
-# check of a compile-time call.
+# check of a compile-time call; kept by the body's record (a body given
+# anew is another record).
 word asm-need
     120 + @ dup 0 == if ret end
+    asm-body-slot 8 + @
+end
+
+#asm-plain? [* | entry] -> [* | flag]
+# The :asm word's body calls nothing, makes no system call, jumps through
+# no register or memory and leaves rsp alone (as l2c's asm_def_ct_plain):
+# it cannot call a word back, block or switch stacks, so it runs without a
+# native call's bookkeeping (the VM's lock let go, its context put back).
+# A word in it that only looks like one of those keeps it out (safe).
+word asm-plain?
+    120 + @ dup 0 == if ret end
+    asm-body-slot 16 + @
+end
+
+#asm-body-slot [* | body] -> [* | slot]
+# The body's slot of asm-need-tab, its results read once.
+word asm-body-slot
+    asm-need-tab @ 0 == if
+        0 32768 3 0x22 -1 0 syscall.mmap asm-need-tab swap !
+    end
+    dup 4 shr 1023 band 32 * asm-need-tab @ +
+    with b slot in
+        slot @ @ b @ != if
+            b @ asm-need-text slot @ 8 + swap !
+            b @ str-text asm-plain-text slot @ 16 + swap !
+            slot @ b @ !
+        end
+        slot @
+    end
+end
+
+#asm-plain-text [*, addr | n] -> [* | flag]
+word asm-plain-text
+    with a n in
+        a @ n @ "call" has-text? a @ n @ "syscall" has-text? or a @ n @ "sysenter" has-text? or
+        a @ n @ "rsp" has-text? or a @ n @ "esp" has-text? or a @ n @ "jmp r" has-text? or
+        a @ n @ "jmp q" has-text? or a @ n @ "jmp [" has-text? or a @ n @ "jmp e" has-text? or
+        a @ n @ "int " has-text? or a @ n @ "int3" has-text? or a @ n @ "ret" has-text? or
+        a @ n @ "push" has-text? or a @ n @ "pop" has-text? or a @ n @ "leave" has-text? or
+        a @ n @ "enter" has-text? or not
+    end
+end
+
+inline :asm sym-gen { lea rax, [rel l2s_vars + 0x4380]
+    sub r12, 8
+    mov [r12], rax
+} ;   # bumped by each sym-add; then rt-syms's (0x4388: the count it was at,
+      # 0x4390 to 0x43a0 the places)
+
+#rt-syms [*] -> [*, dstack, dstack_top | rstack_top]
+# The runtime's stacks' labels' places (kept while no label is placed).
+word rt-syms
+    sym-gen 8 +
+    with c in
+        c @ @ sym-gen @ != if
+            "dstack" sym-find c @ 8 + swap !
+            "dstack_top" sym-find c @ 16 + swap !
+            "rstack_top" sym-find c @ 24 + swap !
+            c @ sym-gen @ !
+        end
+        c @ 8 + @ c @ 16 + @ c @ 24 + @
+    end
+end
+
+#asm-need-clear [*] -> [*]
+# asm-need's and rt-syms's results forgotten (libl2s: another context's,
+# whose records may be at the same places).
+word asm-need-clear
+    asm-need-tab @ dup if 32768 0 fill-bytes else drop end
+    sym-gen 8 + -1 !
+end
+
+#asm-need-text [* | body] -> [* | n]
+# asm-need's result, read from the body's text.
+word asm-need-text
     str-text over + 0 0
     with p e moved depth in
         begin
@@ -30191,7 +30814,7 @@ word asm-run
         ctx-native? if
             0 ctx-cur @ @ ctx-cur @ 8 + @
         else
-            "dstack" sym-find "dstack_top" sym-find "rstack_top" sym-find
+            rt-syms
         end
         ct-sp @ ct-floor @ - 16 /
         # (fewer cells than its start reads: as l2c's, an underflow; a
@@ -30263,7 +30886,11 @@ word asm-run
                 top @ sp @ - 8 /
                 with ncell in
                     sp @ snap @ ncell @ 8 * copy-bytes
-                    fn @ sp @ rtop @ ctx-native-call
+                    e @ asm-plain? if
+                        fn @ sp @ rtop @ native-run
+                    else
+                        fn @ sp @ rtop @ ctx-native-call
+                    end
                     # (in a word native code called, cells it took from
                     # below the values: the native stack goes on from there)
                     ctx-native? if
@@ -31286,7 +31913,7 @@ word helper-text
         end
         "section .bss\nbuf: resq 4\nksh: resq 1\nksenc: resq 1\nkssz: resq 1\nkscnt: resq 1\nsection .text\n" tb-append
         ks @ if "main:\n" else "_start:\n" end tb-append
-        "    and rsp, -16\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 8\n    xor eax, eax\n    syscall\n    cmp rax, 8\n    jne .exit\n    mov rbx, [buf]\n    mov rdi, rbx\n    mov rsi, 0x34f800000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    xor r9, r9\n    mov eax, 9\n    syscall\n    cmp rax, rbx\n    jne .exit\n    mov rdi, 0x34f800000\n    add rdi, rbx\n    mov rsi, 0x10000000\n    mov rdx, 7\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x34f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x34f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x35f800000\n    add rdi, rbx\n    mov rsi, 0x40000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x35f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x35f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov qword [buf], 1\n.reply:\n    mov edi, 5\n    lea rsi, [buf]\n    mov edx, 8\n    mov eax, 1\n    syscall\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 32\n    xor eax, eax\n    syscall\n    cmp rax, 32\n    jne .exit\n    cmp qword [buf], 3\n    je .ks\n    cmp qword [buf], 1\n    je .sym\n    mov rcx, [buf + 8]\n    mov r12, [buf + 16]\n    mov r13, [buf + 24]\n    call rcx\n    mov [buf], r12\n    jmp .reply\n.sym:\n    xor edi, edi\n    mov rsi, [buf + 8]\n    call dlsym wrt ..plt\n    mov [buf], rax\n    jmp .reply\n.exit:\n    mov eax, 60\n    xor edi, edi\n    syscall\n" tb-append
+        "    and rsp, -16\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 8\n    xor eax, eax\n    syscall\n    cmp rax, 8\n    jne .exit\n    mov rbx, [buf]\n    mov rdi, rbx\n    mov rsi, 0x34f800000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    xor r9, r9\n    mov eax, 9\n    syscall\n    cmp rax, rbx\n    jne .exit\n    mov rdi, 0x34f800000\n    add rdi, rbx\n    mov rsi, 0x10000000\n    mov rdx, 7\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x34f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x34f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x35f800000\n    add rdi, rbx\n    mov rsi, 0x40000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x35f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x35f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x39f800000\n    add rdi, rbx\n    mov rsi, 0x400000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x39f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x39f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov qword [buf], 1\n.reply:\n    mov rax, [buf]\n    mov [buf + 8], rax\n    mov qword [buf], 0\n    mov edi, 5\n    lea rsi, [buf]\n    mov edx, 16\n    mov eax, 1\n    syscall\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 32\n    xor eax, eax\n    syscall\n    cmp rax, 32\n    jne .exit\n    cmp qword [buf], 3\n    je .ks\n    cmp qword [buf], 1\n    je .sym\n    mov rcx, [buf + 8]\n    mov r12, [buf + 16]\n    mov r13, [buf + 24]\n    call rcx\n    mov [buf], r12\n    jmp .reply\n.sym:\n    xor edi, edi\n    mov rsi, [buf + 8]\n    call dlsym wrt ..plt\n    mov [buf], rax\n    jmp .reply\n.exit:\n    mov eax, 60\n    xor edi, edi\n    syscall\n" tb-append
         ks @ if
             ".ks:\n    cmp qword [ksh], 0\n    jne .ksgo\n    mov edi, 4\n    mov esi, 8\n    lea rdx, [ksh]\n    call ks_open wrt ..plt\n    test eax, eax\n    jz .ksgo\n    mov qword [buf], -100000\n    jmp .reply\n.ksgo:\n    mov rdi, [ksh]\n    mov rsi, [buf + 8]\n    mov rdx, [buf + 16]\n    lea rcx, [ksenc]\n    lea r8, [kssz]\n    lea r9, [kscnt]\n    call ks_asm wrt ..plt\n    test eax, eax\n    jnz .kserr\n    mov rcx, [kssz]\n    mov rsi, [ksenc]\n    test rsi, rsi\n    jz .ksnone\n    cmp rcx, 0x10000\n    ja .ksbig\n    mov rdi, [buf + 24]\n    rep movsb\n    mov rdi, [ksenc]\n    call ks_free wrt ..plt\n    mov rax, [kssz]\n    mov [buf], rax\n    jmp .reply\n.ksbig:\n    mov rdi, [ksenc]\n    call ks_free wrt ..plt\n    mov qword [buf], -100001\n    jmp .reply\n.ksnone:\n    mov qword [buf], 0\n    jmp .reply\n.kserr:\n    mov rdi, [ksh]\n    call ks_errno wrt ..plt\n    movsxd rax, eax\n    mov [kscnt], rax\n    mov edi, eax\n    call ks_strerror wrt ..plt\n    mov rsi, rax\n    mov rdi, [buf + 24]\n.kscp:\n    mov al, [rsi]\n    mov [rdi], al\n    inc rsi\n    inc rdi\n    test al, al\n    jnz .kscp\n    mov rax, [kscnt]\n    neg rax\n    mov [buf], rax\n    jmp .reply\n" tb-append
         else
@@ -31407,17 +32034,48 @@ word helper-cache-path
 end
 
 #helper-ask [*, op, x, y | z] -> [* | reply]
-# A request to the helper and its reply.
+# A request to the helper and its reply (a tag, 0, and the value).  While
+# it runs C, C may call a word back (a callback's entry calls the word's
+# stub, which in the helper asks l2s: tag 4, the word, its r12 and r13):
+# the word runs here, in a context of its own on those stacks (shared
+# memory), and the helper gets the r12 it leaves.
 word helper-ask
     helper-hook @ dup if call ret end drop
     helper-io
     with op x y z b in
         b @ op @ ! b @ 8 + x @ ! b @ 16 + y @ ! b @ 24 + z @ !
         helper-out @ b @ 32 write-all
-        helper-in @ b @ 8 read-full not if
-            "the helper calling C functions at compile time stopped (a fault in C code?)" fail-tok
+        begin
+            helper-in @ b @ 16 read-full not if
+                "the helper calling C functions at compile time stopped (a fault in C code?)" fail-tok
+            end
+            b @ @ 4 == if
+                helper-in @ b @ 16 + 16 read-full not if
+                    "the helper calling C functions at compile time stopped (a fault in C code?)" fail-tok
+                end
+                b @ 8 + @ b @ 16 + @ b @ 24 + @ ctx-run-for-helper
+                b @ swap !
+                helper-out @ b @ 8 write-all
+                continue
+            end
+            b @ 8 + @ ret
+        again
+    end
+end
+
+#ctx-run-for-helper [*, entry, r12 | r13] -> [* | r12']
+# A word C called back in the helper (see helper-ask): run in a context of
+# its own on the native stacks given, the VM's state as it was after.
+word ctx-run-for-helper
+    ctx-cur @ ctx-vacant @
+    with e sp rp me vac in
+        0 ctx-block-size 3 0x4022 -1 0 syscall.mmap
+        with blk in
+            blk @ 0 < if "no memory to run a word C called back at compile time" fail-tok end
+            blk @ e @ sp @ rp @ ctx-enter
+            blk @ ctx-block-size syscall.munmap drop
         end
-        b @ @
+        vac @ not if me @ ctx-install end
     end
 end
 
@@ -31529,17 +32187,20 @@ word helper-init
                     path @ args @ envp 3 59 syscall drop
                     127 1 60 syscall
                 end
-                0 < if
+                dup 0 < if
                     "cannot call C functions at compile time: cannot start the helper" fail-tok
                 end
+                # (its pid, where the stubs' dispatch reads it: see ctx-dispatch)
+                ctx-dispatch ctx-helper-pid-at swap !
             end
             qr @ syscall.close drop pw @ syscall.close drop
             helper-out qw @ ! helper-in pr @ !
             # (the region's address, where it maps l2s's memory)
             b @ l2s-base @ !
             qw @ b @ 8 write-all
-            # (ready: its memory mapped; its file no longer needed)
-            pr @ b @ 8 read-full not if
+            # (ready: its memory mapped; its file no longer needed; a reply
+            # is a tag, 0, and the value)
+            pr @ b @ 16 read-full not if
                 "cannot call C functions at compile time: the helper did not start" fail-tok
             end
             helper-tmp @ if helper-bin @ 1 87 syscall drop end
@@ -31611,7 +32272,7 @@ word extern-code
                 end
             end
         end
-        code-next @ asm-code-base asm-code-size + code-next @ - asm-read
+        code-next @ code-limit code-next @ - asm-read
         dup 0 < if
             "out of memory for code at compile time" fail-tok
         end
@@ -31662,7 +32323,7 @@ word extern-code-own
             oa-resolver @ &ct-label-at oa-resolver swap !
             with ores in
                 ct-tb s @ + ct-tb-n @ s @ - code-next @ code-next @
-                asm-code-base asm-code-size + code-next @ - oa-flat
+                code-limit code-next @ - oa-flat
                 oa-resolver ores @ !
             end
             oa-free
@@ -39812,6 +40473,7 @@ word ctp-report
 end
 
 word ct-call-body
+    kept-n kept-n @ 1 + !
     with e in
         e @ 104 + @ 0 == if
             e @ 120 + @ if
@@ -45005,6 +45667,8 @@ word compile-forms
         tok-len @ 0 == if
             break
         end
+        # (top-level code's taken back below)
+        kept-n kept-n @ 1 + !
         prio-check
         rewrite? if
             continue
@@ -45182,7 +45846,7 @@ word compile-forms
                 s @ tb-take str-text fail-tok
             end
         end
-        top-eval @ if top-run continue end
+        top-eval @ if kept-n kept-n @ 1 - ! top-run continue end
         top-check
     again
 end
@@ -45872,7 +46536,17 @@ word pv-line-log
             ret
         end
         a @ c@ '"' == a @ c@ '\'' == or if 1 0 0 lg-put ret end
-        a @ n @ num-line? if 1 0 0 lg-put ret end
+        # (an integer's value in the record, as the parse logs it: the
+        # stack checks read a constant branch's and a syscall's count)
+        a @ n @ num-line? if
+            tok @ tok-len @
+            with ta tn in
+                tok a @ ! tok-len n @ !
+                parse-number not if drop 0 end
+                tok ta @ ! tok-len tn @ !
+            end
+            1 swap 0 lg-put ret
+        end
         a @ n @ "syntax" s= a @ n @ "CT" s= or if 1 0 0 lg-put ret end
         n @ 7 > if a @ 7 "binding" s= a @ 7 + c@ 2 == and else 0 end if 1 0 0 lg-put ret end
         a @ n @ "ret" s= if 9 0 0 lg-put ret end

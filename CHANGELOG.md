@@ -6,6 +6,45 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2c runs a program's own `:asm _start` at compile time as the kernel
+  starts a program (`--ct-run-main`, `--script`): entered as native code on
+  a process's initial stack (argc, argv, envp), its `call main` running main
+  in the VM (a word called by its own name in compile-time asm is its stub,
+  as `call w_NAME`); compile-time asm has the runtime's `rstack` and
+  `rstack_top`.  `start_override` runs at compile time too.
+- l2c's compile-time VM is several times faster (a loop in compile-time
+  code about 6 to 8 times, one in `--script`'s main about 5 times): a word's name class (fast dispatch,
+  operator, stack effect) is worked out once per word instead of searched
+  by name at each call; an operation's word lookup is cached until the
+  dictionary changes; an integer value is made without zeroing a token's
+  room; an :asm call no longer asks for its thread's id (a system call
+  each time), scans its body once, keeps a small stack's cells on the C
+  stack, and runs a body that cannot call back, block or switch stacks
+  without the lock, guard and context bookkeeping a native call needs.
+- l2s at compile time as l2c: C functions read and write the memory
+  compile-time code maps (`alloc`, `realloc`; an anonymous private mmap,
+  its munmap and mremap, served from a heap in the memfd the helper calling
+  C maps too, through a trap the code's `syscall`s call), so `qsort` sorts
+  a buffer `alloc` made, and a callback (`NAME.cb`) given to C runs the word
+  when C calls it (the helper asks l2s, which runs it on the native stacks
+  C called it with); `call NAME` and `call w_NAME` in compile-time asm call
+  the word (a stub within a 32-bit call's reach, its label `w_` and the
+  name as put-name writes it). Fixes in l2s: a process compile-time code
+  forks has a copy of l2s's memory of its own (it shared the memfd with
+  its parent: the parent read the child's 0 as fork's result, and a child
+  that went on ran the parent's code); the stack checks of a compile-time
+  word read its integers (a constant branch took the other way, a syscall's
+  literal count was 0: false stack-effect warnings); libl2s's eval lets the
+  VM's lock go while compile-time code's C function runs (a callback C
+  called there waited for the lock its own thread held); libl2s's eval gives
+  back an eval's top-level code once it ran (its words, their records, its
+  text and code: about 1 KB an eval was kept) when its text read nothing
+  that may outlive it (a definition, declaration, import, directive or
+  compile-time call; a string, data, float, alias or macro expansion) and
+  nothing was added after it (l2s counts such forms in kept-n). Its calls of `:asm` words
+  are about 4 times faster (a body's stack needs and whether it can call
+  out read once, the runtime's stack labels looked up once, a body that
+  cannot call back run without the lock and context bookkeeping).
 - Native code at compile time runs as in a program, in l2c and l2s: a word
   pointer compile-time code makes (`&name`) is the address of a stub native
   code can call (the word runs in the VM), and an `:asm` word that switches

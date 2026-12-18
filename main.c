@@ -749,6 +749,13 @@ typedef struct {
      * generation its symbols were resolved in (+1; 0: none yet). */
     void *ct_jit_fn;
     int ct_jit_gen;
+    /* asm_ct_volatile of the body, for the body it was read from */
+    const char *ct_volatile_body;
+    bool ct_volatile;
+    /* The body cannot leave the code's own flow (asm_ct_plain), for the
+     * body it was read from */
+    const char *ct_plain_body;
+    bool ct_plain;
     StackEffect fx;
     int ct_required_depth;   /* asm_required_depth + 1; 0: not yet known */
     /* What the optimizers read from the body, for the body it was read
@@ -902,6 +909,13 @@ struct Word {
     /* A definition that lost to a higher-priority one: parsed, never
      * installed or emitted. */
     bool shadowed;
+    /* What its name is to the compile-time VM, worked out at its first
+     * call (the lists are searched by name; a call is too frequent for
+     * that): 1 known, 2 a fast-dispatch word, 4 an operator name, 8 a
+     * stack built-in with an effect (name_eff_in values taken).  0 again
+     * when it is renamed. */
+    uint8_t name_class;
+    int8_t name_eff_in;
 };
 
 enum { WITH_NONE = 0, WITH_ENTER, WITH_LEAVE, WITH_CELL };
@@ -1083,6 +1097,10 @@ static void declaration_source(Parser *parser, Word *word, const Token *first, c
     word->source_text = ct_strndup(src + start, (size_t)(end - start));
 }
 
+/* Changes to any dictionary's words (a word registered, removed or
+ * renamed): a lookup cached before it is looked up again. */
+static uint64_t g_dict_gen = 1;
+
 static Word *dictionary_lookup(Dictionary *dict, const char *name) {
     Word *word = (Word *)strmap_get(&dict->words, name);
     if (!word && dict->pending_consts.len && strmap_has(&dict->pending_consts, name)) {
@@ -1120,6 +1138,23 @@ static CandList *cand_list(Dictionary *dict, const char *name, bool create) {
 
 static void dictionary_register(Dictionary *dict, Word *word) {
     strmap_set(&dict->words, word->name, word);
+    g_dict_gen++;
+}
+
+/* dictionary_lookup of a name the compile-time VM's code holds (the
+ * pointer of an operation's name, the same each time it runs): kept in a
+ * small table until the dictionary changes (g_dict_gen), as a call is too
+ * frequent for a hash lookup each time. */
+static Word *dictionary_lookup_op(Dictionary *dict, const char *name) {
+    static struct { const char *name; const Dictionary *dict; uint64_t gen; Word *word; } cache[1024];
+    size_t i = ((uintptr_t)name >> 3) & 1023;
+    if (cache[i].name == name && cache[i].dict == dict && cache[i].gen == g_dict_gen) return cache[i].word;
+    Word *word = dictionary_lookup(dict, name);
+    cache[i].name = name;
+    cache[i].dict = dict;
+    cache[i].gen = g_dict_gen;
+    cache[i].word = word;
+    return word;
 }
 
 typedef struct {
@@ -1994,8 +2029,11 @@ static CtValue ct_make_nil(void) {
 }
 
 static CtValue ct_make_int(int64_t i) {
-    CtValue v = {0};
+    /* (its kind, sub and payload: the rest of the union, a token's room,
+     * is not an integer's to read, and zeroing it costs every value made) */
+    CtValue v;
     v.kind = CT_INT;
+    v.sub = 0;
     v.as.i64 = i;
     return v;
 }
@@ -3354,7 +3392,18 @@ __asm__(
     "    movl $1, %eax\n"
     "    jmpq *56(%rdi)\n"
     ".size l2_ct_longjmp, .-l2_ct_longjmp\n"
+    /* l2_ct_enter_start(code, sp): a program's own _start entered as the
+     * kernel enters it, rsp at its argc (it never returns). */
+    ".globl l2_ct_enter_start\n"
+    ".hidden l2_ct_enter_start\n"
+    ".type l2_ct_enter_start, @function\n"
+    "l2_ct_enter_start:\n"
+    "    movq %rsi, %rsp\n"
+    "    xorl %ebp, %ebp\n"
+    "    jmpq *%rdi\n"
+    ".size l2_ct_enter_start, .-l2_ct_enter_start\n"
 );
+__attribute__((noreturn)) void l2_ct_enter_start(void *code, void *sp);
 
 /* The stacks a callback C calls starts from (l2_c_stacks: see
  * ct_symbol_address): each context's own. */
@@ -3432,7 +3481,7 @@ struct CtCtx {
     void *return_sp;            /* l2_ct_native_enter_c's, waiting for it to finish */
     void *jit_rec[8];           /* the outermost: its native call running now */
     bool jit_pending;
-    long jit_tid;               /* the thread that made it */
+    long jit_tid;               /* the thread the VM runs on (the outermost's) */
 };
 
 /* The VM whose :asm code ran natively last (a stub enters it, also from a
@@ -3462,6 +3511,8 @@ static CtCtx *ct_ctx_base(CompileTimeVM *vm) {
         vm->ctx_base = (CtCtx *)xmalloc(sizeof(CtCtx));
         memset(vm->ctx_base, 0, sizeof(CtCtx));
         vm->ctx_base->vm = vm;
+        /* (once: a native call is too frequent for the system call) */
+        vm->ctx_base->jit_tid = syscall(SYS_gettid);
     }
     return vm->ctx_base;
 }
@@ -3668,27 +3719,23 @@ static bool ct_native_call(CompileTimeVM *vm, CtNativeCall *call) {
     } else {
         CtCtx *outer = ct_ctx_base(vm);
         bool pending = outer->jit_pending;
-        long tid = outer->jit_tid;
         void *rec[8];
         memcpy(rec, outer->jit_rec, sizeof(rec));
         size_t depth = l2_trampoline_depth(false, 0);
         if (l2_ct_setjmp(outer->jit_rec)) {
             outer = vm->ctx_base;
             outer->jit_pending = pending;
-            outer->jit_tid = tid;
             memcpy(outer->jit_rec, rec, sizeof(rec));
             l2_trampoline_depth(true, depth);
             ct_ctx_install(vm, NULL);
             exit(1);
         }
         outer->jit_pending = true;
-        outer->jit_tid = syscall(SYS_gettid);
         ct_vm_unlock();
         if (call->ffi) l2_ct_ffi_invoke(call->ffi);
         else call->sp = l2_invoke_trampoline_ct(call->fn, call->sp);
         ct_vm_lock();
         outer->jit_pending = pending;
-        outer->jit_tid = tid;
         memcpy(outer->jit_rec, rec, sizeof(rec));
     }
     /* (kept: a thread the code started may call a word after it returns) */
@@ -3817,7 +3864,15 @@ static void ct_intrinsic_emit(CompileTimeVM *vm);
  * CtValue (they are large): the values it pushes and pops are made in
  * these helpers' frames. */
 __attribute__((noinline)) static void ct_push_int(CtValueVec *stack, int64_t value) {
-    ct_stack_push(stack, ct_make_int(value));
+    /* (written in place: an integer's fields, no whole value copied) */
+    if (stack->len == stack->cap) {
+        ct_stack_push(stack, ct_make_int(value));
+        return;
+    }
+    CtValue *slot = &stack->data[stack->len++];
+    slot->kind = CT_INT;
+    slot->sub = 0;
+    slot->as.i64 = value;
 }
 
 __attribute__((noinline)) static bool ct_pop_flag(CompileTimeVM *vm) {
@@ -3986,7 +4041,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
                 }
                 goto done;
             }
-            Word *word = dictionary_lookup(vm->dictionary, name);
+            Word *word = dictionary_lookup_op(vm->dictionary, name);
             if (!word) {
                 /* (at the call of the word running, as the Python compiler
                  * reports it, and as a word nothing defines is reported) */
@@ -4340,6 +4395,36 @@ static char *l2_read_eval_file(const char *path, long *out_len);
  * is unknown, makes the build uncacheable (g_ct_effects). */
 static bool g_ct_effects;
 static void dep_note(const char *path, bool absent);
+
+static bool asm_ct_volatile(const char *body);
+
+/* asm_ct_volatile of a definition's body, read once (a call is too
+ * frequent to scan its text each time). */
+static bool asm_def_ct_volatile(AsmDefinition *def) {
+    if (def->ct_volatile_body != def->body) {
+        def->ct_volatile = def->body && asm_ct_volatile(def->body);
+        def->ct_volatile_body = def->body;
+    }
+    return def->ct_volatile;
+}
+
+/* An :asm body that calls nothing, makes no system call, jumps through no
+ * register or memory and leaves rsp alone: it cannot call a word back, block
+ * or switch stacks, so the VM runs it without a native call's bookkeeping
+ * (letting go of its lock, a guard, a context put back).  A word in it
+ * that only looks like one of those keeps it out, which is safe. */
+static bool asm_def_ct_plain(AsmDefinition *def) {
+    if (def->ct_plain_body != def->body) {
+        const char *b = def->body ? def->body : "call";
+        static const char *const leave[] = {"call", "syscall", "sysenter", "rsp", "esp", "jmp r", "jmp q", "jmp [",
+                                            "jmp e", "int ", "int3", "ret", "push", "pop", "leave", "enter", NULL};
+        bool plain = true;
+        for (size_t i = 0; leave[i] && plain; i++) plain = strstr(b, leave[i]) == NULL;
+        def->ct_plain = plain;
+        def->ct_plain_body = def->body;
+    }
+    return def->ct_plain;
+}
 
 static bool asm_ct_volatile(const char *body) {
     const char *p = body;
@@ -4706,12 +4791,35 @@ static bool ct_operator_name(const char *name) {
     return false;
 }
 
+static bool ct_fast_dispatch_name(const char *name);
+
+/* The word's name class (see Word.name_class), worked out once. */
+static uint8_t ct_word_name_class(const Word *cword) {
+    Word *word = (Word *)cword;
+    if (word->name_class) return word->name_class;
+    uint8_t c = 1;
+    if (ct_fast_dispatch_name(word->name)) c |= 2;
+    if (ct_operator_name(word->name)) c |= 4;
+    int in = 0, out = 0;
+    bool found = builtin_effect_lookup(word->name, &in, &out);
+    if (!found) {
+        if (strcmp(word->name, "-rot") == 0) in = 3, found = true;
+        else if (strcmp(word->name, "2dup") == 0 || strcmp(word->name, "2drop") == 0) in = 2, found = true;
+    }
+    if (found) {
+        c |= 8;
+        word->name_eff_in = (int8_t)in;
+    }
+    word->name_class = c;
+    return c;
+}
+
 static bool ct_word_bare_operator(const Word *word) {
     if (!word || g_l2_eval_depth || !word->ct_intrinsic || word->definition || word->asm_def || word->is_extern || word->intrinsic
         || word->macro_body || word->macro_expansion) {
         return false;
     }
-    return ct_operator_name(word->name);
+    return (ct_word_name_class(word) & 4) != 0;
 }
 /* --check-rstack: words check their return stack at each return. */
 static bool emit_rstack_check = false;
@@ -4871,7 +4979,7 @@ static void ct_word_call_events(CompileTimeVM *vm, Word *word) {
     if (!l2_events_enabled || g_ct_execute_quiet || (!l2_event_sub_len && !g_event_stream) || word->macro_body
         || word->macro_expansion
         || (node_call && word->ct_intrinsic && !word->compile_time_override && !word->immediate
-            && ct_fast_dispatch_name(word->name))
+            && (ct_word_name_class(word) & 2))
         || emit_word_undefined(word)) {
         g_ct_node_call = node_call;
         ct_word_call_body(vm, word);
@@ -4958,14 +5066,11 @@ static void ct_fault_handler_install(void) {
 /* A stack built-in given fewer values than it takes: an error (as the
  * Python compiler checks them). */
 static void ct_check_builtin_need(CompileTimeVM *vm, Word *word) {
-    int need_in, need_out;
     /* (the stack words the table leaves to their :asm bodies: their
-     * values, a string one, as the Python compiler's built-ins count) */
-    bool found = builtin_effect_lookup(word->name, &need_in, &need_out);
-    if (!found) {
-        if (strcmp(word->name, "-rot") == 0) need_in = 3, found = true;
-        else if (strcmp(word->name, "2dup") == 0 || strcmp(word->name, "2drop") == 0) need_in = 2, found = true;
-    }
+     * values, a string one, as the Python compiler's built-ins count;
+     * worked out once per word, ct_word_name_class) */
+    bool found = (ct_word_name_class(word) & 8) != 0;
+    int need_in = found ? word->name_eff_in : 0;
     if (found && vm->stack.len < (size_t)need_in) ct_stack_reach(vm, (size_t)need_in);
     if (!vm->runtime_mode && vm->stack.len < 3 && !ct_word_bare_operator(word) && found
         && vm->stack.len < (size_t)need_in) {
@@ -5007,7 +5112,7 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
      * event calls it). */
     bool node_call = g_ct_node_call;
     g_ct_node_call = false;
-    bool fast = node_call && !vm->runtime_mode && ct_fast_dispatch_name(word->name);
+    bool fast = node_call && !vm->runtime_mode && (ct_word_name_class(word) & 2);
     /* A stack built-in given fewer values than it takes (as the Python
      * compiler checks them). */
     if (!word->definition || (fast && word->ct_intrinsic && !word->immediate && !word->compile_time_override)) {
@@ -5089,7 +5194,7 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
             return;
         }
         if (word->ct_asm_def) {
-            if (word->ct_asm_def->body && asm_ct_volatile(word->ct_asm_def->body)) g_ct_effects = true;
+            if (asm_def_ct_volatile(word->ct_asm_def)) g_ct_effects = true;
             if (ct_try_asm_io(vm, word, word->ct_asm_def)) {
                 vm->call_stack.len--;
                 return;
@@ -5152,7 +5257,7 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
         }
         if (word->asm_def || word->ct_asm_def) {
             AsmDefinition *asm_def = word->ct_asm_def ? word->ct_asm_def : word->asm_def;
-            if (!vm->runtime_mode && asm_def->body && asm_ct_volatile(asm_def->body)) g_ct_effects = true;
+            if (!vm->runtime_mode && asm_def_ct_volatile(asm_def)) g_ct_effects = true;
             if (ct_try_asm_io(vm, word, asm_def)) {
                 vm->call_stack.len--;
                 return;
@@ -10014,7 +10119,10 @@ static void cand_remove(Parser *parser, CandList *list, size_t index) {
     memmove(&list->items[index], &list->items[index + 1], (list->len - index - 1) * sizeof(WordCand));
     list->len--;
     cand_select(parser, name);
-    if (!list->len) strmap_set(&parser->dictionary->words, name, NULL);
+    if (!list->len) {
+        strmap_set(&parser->dictionary->words, name, NULL);
+        g_dict_gen++;
+    }
     if (notifying) cand_change_event(parser, "unregister", name, handle, before, previous);
     free(name);
 }
@@ -10053,7 +10161,7 @@ static void lang_show_owned(Parser *parser, LangPack *pack, bool show) {
             Word *word = dictionary_lookup(parser->dictionary, pack->owned[i]);
             if (word) {
                 pack->hidden[i] = word;
-                strmap_set(&parser->dictionary->words, pack->owned[i], NULL);
+                strmap_set(&parser->dictionary->words, pack->owned[i], NULL); g_dict_gen++;
             }
         }
     }
@@ -11996,7 +12104,7 @@ static void lang_drop_owned(Parser *parser, LangPack *pack, long index) {
         /* Its owned candidate goes; another may be selected. */
         cand_remove(parser, cand_list(parser->dictionary, pack->owned[index], false), cand_index);
     } else if (!pack->hidden[index]) {
-        strmap_set(&parser->dictionary->words, pack->owned[index], NULL);
+        strmap_set(&parser->dictionary->words, pack->owned[index], NULL); g_dict_gen++;
     }
     memmove(&pack->owned[index], &pack->owned[index + 1], (pack->owned_len - (size_t)index - 1) * sizeof(char *));
     memmove(&pack->owned_macro[index], &pack->owned_macro[index + 1],
@@ -14562,8 +14670,9 @@ static void ct_definition_rename(CompileTimeVM *vm, bool by_name) {
                 (old_list->len - old_index - 1) * sizeof(WordCand));
         old_list->len--;
     }
-    strmap_set(&vm->dictionary->words, old_name, NULL);
+    strmap_set(&vm->dictionary->words, old_name, NULL); g_dict_gen++;
     word->name = str_dup(new_name);
+    word->name_class = 0;
     if (word->definition) word->definition->name = word->name;
     if (word->asm_def) word->asm_def->name = word->name;
     dictionary_register(vm->dictionary, word);
@@ -14678,7 +14787,10 @@ static void ct_definition_unregister(CompileTimeVM *vm, bool by_name) {
     Word *word = ct_pop_definition_target(vm, op, by_name);
     bool ok = word && (word->definition || word->asm_def || word->macro_body || word->macro_expansion
                        || word->is_extern);
-    if (ok) strmap_set(&vm->dictionary->words, word->name, NULL);
+    if (ok) {
+        strmap_set(&vm->dictionary->words, word->name, NULL);
+        g_dict_gen++;
+    }
     ct_stack_push(&vm->stack, ct_make_int(ok));
 }
 static void ct_intrinsic_definition_unregister(CompileTimeVM *vm) { ct_definition_unregister(vm, false); }
@@ -56568,7 +56680,7 @@ static void parser_skip_to_recovery_point(Parser *parser) {
         word->def_created = false;
         free(before);
         if (created && dictionary_lookup(parser->dictionary, word->name) == word) {
-            strmap_set(&parser->dictionary->words, word->name, NULL);     /* (no such word) */
+            strmap_set(&parser->dictionary->words, word->name, NULL); g_dict_gen++;     /* (no such word) */
         }
     }
     parser->control_len = 0;
@@ -64663,6 +64775,42 @@ static char *cli_run_argv0(const char *explicit_output) {
     return str_printf("./%s", path);
 }
 
+static void *ct_asm_code(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def);
+
+/* A program's own :asm _start run as native code (in the child running the
+ * program): the stack the kernel gives a process (argc, argv, NULL, envp,
+ * NULL, an empty auxiliary vector), rsp at its argc; the words it calls
+ * (`call main`) run in the VM through their stubs.  It does not return
+ * (its exit system call ends the run); when its code cannot be made, the
+ * run goes on with main. */
+static void ct_run_native_start(CompileTimeVM *vm, Word *start, char **argv, size_t argc) {
+#if defined(L2_CT_NATIVE_CONTEXTS)
+    void *code = ct_asm_code(vm, start, start->asm_def);
+    if (!code) return;
+    size_t envc = 0;
+    while (argv[argc + 1 + envc]) envc++;
+    size_t cells = 1 + argc + 1 + envc + 1 + 2;
+    size_t size = (size_t)8 << 20;
+    char *stack = (char *)mmap(NULL, size, PROT_READ | PROT_WRITE,
+                               MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK, -1, 0);
+    if (stack == MAP_FAILED) return;
+    uint64_t *sp = (uint64_t *)(((uintptr_t)stack + size - cells * 8) & ~(uintptr_t)15);
+    size_t k = 0;
+    sp[k++] = argc;
+    for (size_t i = 0; i < argc; i++) sp[k++] = (uint64_t)(uintptr_t)argv[i];
+    sp[k++] = 0;
+    for (size_t i = 0; i < envc; i++) sp[k++] = (uint64_t)(uintptr_t)argv[argc + 1 + i];
+    sp[k++] = 0;
+    sp[k++] = 0;    /* AT_NULL */
+    sp[k++] = 0;
+    g_ct_native_vm = vm;
+    ct_vm_unlock();
+    l2_ct_enter_start(code, sp);
+#else
+    (void)vm; (void)start; (void)argv; (void)argc;
+#endif
+}
+
 static bool cli_run_main(CompileTimeVM *vm, Dictionary *dict, StrVec *ct_argv, const char *explicit_output,
                          int *exit_code, StrVec *libs, const char *source, const char *temp_dir, bool source_embed) {
     (void)libs;      /* loaded before the parse */
@@ -64671,9 +64819,11 @@ static bool cli_run_main(CompileTimeVM *vm, Dictionary *dict, StrVec *ct_argv, c
         fprintf(stderr, "[error] --ct-run-main requested but 'main' is not defined\n");
         return false;
     }
-    /* The program's own _start, when it defines one, is where it starts. */
+    /* The program's own _start, when it defines one, is where it starts
+     * (an :asm one as native code, entered as the kernel enters it). */
     Word *start = dictionary_lookup(dict, "_start");
     if (start && start->definition) entry = start;
+    Word *native_start = start && !start->definition && start->asm_def ? start : NULL;
     /* Already run by a `compile-time main` directive: not again. */
     if (entry->ct_directive_ran) return true;
     if (source && !cli_load_run_sidecar(source, temp_dir)) return false;
@@ -64737,6 +64887,7 @@ static bool cli_run_main(CompileTimeVM *vm, Dictionary *dict, StrVec *ct_argv, c
         /* main runs as the program: runtime mode (strings as addr len,
          * match on values). */
         vm->runtime_mode = true;
+        if (native_start) ct_run_native_start(vm, native_start, run_argv, ct_argv->len + 1);
         ct_word_call(vm, entry);
         int code = 0;
         /* As a program's _start: the value main leaves is the exit status. */
@@ -67886,6 +68037,11 @@ static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
         uint64_t *dstack = (uint64_t *)native_stack_alloc(L2_CT_DSTACK_CELLS * sizeof(uint64_t));
         strmap_set(&g_ct_symbols, "dstack", dstack);
         strmap_set(&g_ct_symbols, "dstack_top", dstack + L2_CT_DSTACK_CELLS);
+        /* and a return stack, as the runtime's (code that sets r13 itself,
+         * as a program's own _start, takes it) */
+        uint64_t *rstack = (uint64_t *)native_stack_alloc(L2_CT_DSTACK_CELLS * sizeof(uint64_t));
+        strmap_set(&g_ct_symbols, "rstack", rstack);
+        strmap_set(&g_ct_symbols, "rstack_top", rstack + L2_CT_DSTACK_CELLS);
         /* The program's list-literal capture stack (is_brk_heap_addr reads
          * past its end to find the start of the brk heap). */
         uint64_t *capture = (uint64_t *)calloc(1024 + 1, sizeof(uint64_t));
@@ -68067,7 +68223,7 @@ static bool ct_asm_defines_label(const char *body, const char *name, size_t n) {
 }
 
 static char *ct_asm_resolve_symbols_impl(CompileTimeVM *vm, const char *body) {
-    if (!strstr(body, "[rel ") && !strstr(body, "call w_")) {
+    if (!strstr(body, "[rel ") && !strstr(body, "call ")) {
         return str_dup(body);
     }
     static const char *scratch_regs[] = {"r11", "r10", "r9", "r8", "rsi", "rdi", "rdx", "rcx", "rbx", NULL};
@@ -68085,14 +68241,27 @@ static char *ct_asm_resolve_symbols_impl(CompileTimeVM *vm, const char *body) {
         char *comment = strchr(line, ';');
         const char *op = line;
         while (*op == ' ' || *op == '\t') op++;
-        if (strncmp(op, "call w_", 7) == 0 && (!comment || comment > op)) {
+        Word *named = NULL;
+        if (strncmp(op, "call ", 5) == 0 && strncmp(op, "call w_", 7) != 0 && (!comment || comment > op) && vm) {
+            /* (a word called by its own name, as a program's _start calls
+             * main: its stub, as `call w_NAME`) */
+            const char *name = op + 5;
+            while (*name == ' ' || *name == '\t') name++;
+            size_t n = strcspn(name, " \t;");
+            char *sym = ct_strndup(name, n);
+            Word *w = n && !ct_asm_defines_label(body, sym, n) ? dictionary_lookup(vm->dictionary, sym) : NULL;
+            if (w && (w->definition || w->asm_def)) named = w;
+            free(sym);
+        }
+        if ((named || strncmp(op, "call w_", 7) == 0) && (!comment || comment > op)) {
             /* A call of a word: the VM runs it (ct_word_stub); rax is free
              * (words take nothing in registers). */
             const char *name = op + 5;
+            while (*name == ' ' || *name == '\t') name++;
             size_t n = strcspn(name, " \t;");
             char *sym = ct_strndup(name, n);
             if (!ct_asm_defines_label(body, sym, n)) {
-                void *stub = ct_word_stub(vm, sym);
+                void *stub = named ? (void *)(uintptr_t)ct_word_ptr_handle(named) : ct_word_stub(vm, sym);
                 free(sym);
                 if (!stub) {
                     ok = false;
@@ -68427,18 +68596,19 @@ static void *ct_word_stub(CompileTimeVM *vm, const char *sym) {
     return fn;
 }
 
-static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def) {
-    if (!vm || !word || !word->name) return false;
-    if (!asm_def || !asm_def->body) return false;
+/* An :asm word's code as a function the trampoline calls (made once: the
+ * symbols it uses keep their memory, unless a bss replaced since gives them
+ * new places); NULL when it cannot be made. */
+static void *ct_asm_code(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def) {
     /* The definition's code, made once: the symbols it uses keep their
      * memory, unless a bss replaced since gives them new places. */
     void *fn = asm_def->ct_jit_gen == g_ct_replaced_bss_gen + 1 ? asm_def->ct_jit_fn : NULL;
-    if (fn) goto run;
+    if (fn) return fn;
     char *body = ct_asm_resolve_symbols(vm, asm_def->body);
-    if (!body) return false;
+    if (!body) return NULL;
     if (!l2_ct_asm_is_jit_safe(body)) {
         free(body);
-        return false;
+        return NULL;
     }
 
     // Cached by body text: the program's own :asm words (and redefinitions
@@ -68475,7 +68645,7 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
             if (l2_compile_try_jit(word->name, (long)strlen(word->name),
                                     &page, &sz) != 0) {
                 free(body);
-                return false;
+                return NULL;
             }
             fn = page;
         }
@@ -68485,7 +68655,14 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
     asm_def->ct_jit_fn = fn;
     asm_def->ct_jit_gen = g_ct_replaced_bss_gen + 1;
 
-run:;
+    return fn;
+}
+
+static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def) {
+    if (!vm || !word || !word->name) return false;
+    if (!asm_def || !asm_def->body) return false;
+    void *fn = ct_asm_code(vm, word, asm_def);
+    if (!fn) return false;
     /* (data cells naming symbols: their addresses, as a program's linker
      * writes them) */
     if (g_ct_data_fixup_len) ct_data_fixups_apply(vm);
@@ -68526,7 +68703,11 @@ run:;
     uintptr_t sp = base;
     /* value_cell[i]: the first cell (counted from the bottom) of value i. */
     size_t values = vm->stack.len;
-    size_t *value_cell = (size_t *)xmalloc((values + 1) * sizeof(size_t));
+    /* (on the C stack for a stack of a few values, the usual case: a call
+     * is too frequent for two allocations) */
+    size_t value_cell_small[33];
+    uint64_t snapshot_small[65];
+    size_t *value_cell = values < 33 ? value_cell_small : (size_t *)xmalloc((values + 1) * sizeof(size_t));
     // Push bottom first so TOS ends up at [sp].
     for (size_t i = 0; i < values; i++) {
         CtValue *v = &vm->stack.data[i];
@@ -68551,7 +68732,7 @@ run:;
         }
     }
     value_cell[values] = (base - sp) / 8;
-    uint64_t *snapshot = (uint64_t *)xmalloc((cells + 1) * sizeof(uint64_t));
+    uint64_t *snapshot = cells < 65 ? snapshot_small : (uint64_t *)xmalloc((cells + 1) * sizeof(uint64_t));
     memcpy(snapshot, (const void *)sp, cells * sizeof(uint64_t));
 
     /* eval_env and l2_compile's code take the caller's cells from here up. */
@@ -68562,7 +68743,15 @@ run:;
      * pointers run in contexts of their own, and the call may come back
      * after another context ran (see ct_native_call). */
     CtNativeCall call = {fn, (uint64_t)sp, NULL};
-    bool exit_during = ct_native_call(vm, &call);
+    bool exit_during = false;
+    if (asm_def_ct_plain(asm_def)) {
+        /* (code that stays in its own flow: see asm_def_ct_plain) */
+        call.sp = vm->ctx_installed && vm->ctx_installed->native_top
+                  ? l2_native_call(fn, call.sp, vm->ctx_installed->native_r13)
+                  : l2_invoke_trampoline(fn, call.sp);
+    } else {
+        exit_during = ct_native_call(vm, &call);
+    }
     uintptr_t new_sp = (uintptr_t)call.sp;
 #else
     uintptr_t new_sp = (uintptr_t)l2_invoke_trampoline(fn, (uint64_t)sp);
@@ -68573,8 +68762,8 @@ run:;
         /* (cells it took from below the context's own: the native stack
          * goes on from where it left it) */
         if (new_sp > base) {
-            free(snapshot);
-            free(value_cell);
+            if (snapshot != snapshot_small) free(snapshot);
+            if (value_cell != value_cell_small) free(value_cell);
             vm->stack.len = 0;
             ctx->native_top = new_sp;
             if (exit_during) ct_stack_push(&vm->stack, vm->exit_value);
@@ -68584,8 +68773,8 @@ run:;
 #endif
     if (new_sp > base || new_sp < (uintptr_t)scratch) {
         // Reject an invalid stack pointer without altering the CT stack.
-        free(snapshot);
-        free(value_cell);
+        if (snapshot != snapshot_small) free(snapshot);
+        if (value_cell != value_cell_small) free(value_cell);
         if (!persistent) free(scratch);
         return false;
     }
@@ -68608,8 +68797,8 @@ run:;
         keep++;
     }
     size_t first_cell = value_cell[keep];
-    free(snapshot);
-    free(value_cell);
+    if (snapshot != snapshot_small) free(snapshot);
+    if (value_cell != value_cell_small) free(value_cell);
     vm->stack.len = keep;
     // Push bottom-first into the CT VM stack so TOS remains the same.
     for (size_t c = first_cell; c < new_len; c++) {

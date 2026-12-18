@@ -1,0 +1,4 @@
+{
+  "description": "the stack checks read the literals of a compile-time word as those of a runtime word: a constant branch and a syscall literal count give no false stack-effect warning (the compile output is [info] lines, and under --ct-run-main the program output)",
+  "compile_output_regex": "\\A(\\[info\\] [^\\n]*\\n?|[0-9 ]+\\n?)*\\Z"
+}

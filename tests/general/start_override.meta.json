@@ -1,4 +1,3 @@
 {
-  "description": "a program with its own :asm _start (it prints before main); the VMs cannot run _start, it runs natively",
-  "native_only": true
+  "description": "a program with its own :asm _start (it prints before main): natively, and at compile time, where the run enters it as native code as the kernel would (argc on its stack) and its call of main runs main in the VM"
 }

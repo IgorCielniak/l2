@@ -623,10 +623,10 @@ end
 
 #code-end [*] -> [* | addr]
 # The end of the code region's part for code (thunks after it,
-# taken from the region's end down: below its next to last page, which
-# tables-guard makes unusable, so more than a page of them fit).
+# taken from code-limit down: the word pointers' stubs are above it, the
+# region's guard page above them).
 word code-end
-    thunk-lo @ dup 0 == if drop asm-code-base asm-code-size + 0x2000 - end
+    thunk-lo @ dup 0 == if drop code-limit end
 end
 
 #thunk [* | addr] -> [* | thunk]
@@ -845,41 +845,16 @@ end
 # A request of compile-time code's C calls (l2s's helper-ask) answered
 # here, in the process the library is in, with its C functions: 1 a
 # function's address (dlsym), 2 code calling one run on the stacks at y
-# and z (the data stack's top it leaves); keystone (3) is not here.
+# and z (the data stack's top it leaves), the VM's lock let go while it
+# runs, as for a native call (a callback C calls runs the word: its stub
+# takes the lock); keystone (3) is not here.
 word lib-helper
     with op x y z in
         op @ 1 == if x @ c-dlsym ret end
-        op @ 2 == if x @ y @ z @ lib-c-run ret end
+        op @ 2 == if x @ y @ z @ ctx-native-call ret end
         -1
     end
 end
-
-#lib-c-run [*, code, sp | rtop] -> [* | sp']
-# The code run with r12 at sp, r13 at rtop: the r12 it leaves.
-:asm lib-c-run {
-    mov rax, [r12 + 16]
-    mov rcx, [r12 + 8]
-    mov rdx, [r12]
-    add r12, 16
-    push rbp
-    push r12
-    push r13
-    push r14
-    push r15
-    push rbx
-    mov r12, rcx
-    mov r13, rdx
-    call rax
-    mov rax, r12
-    pop rbx
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbp
-    mov [r12], rax
-}
-;
 
 #c-call1 [*, arg | fn] -> [* | ret]
 # A C function of one argument called.
@@ -1507,6 +1482,99 @@ word ev-rc-rollback
     end
 end
 
+# ---- An eval's top-level code given back -----------------------------------
+#
+# An eval's top-level code is a word of its own (__l2s_top_N): its entry,
+# its ops' records and its code stayed after it ran, about 1 KB an eval.
+# When the text read nothing that may outlive it (kept-n: no definition,
+# declaration, import, directive or compile-time call; no string, data,
+# float, alias, symbol or macro expansion) and nothing was added after it
+# by the time its code returned (a nested eval keeping what it made: the
+# tables are given back from their ends), its top-level words, their
+# records, its text and its code are given back: the next eval's take
+# their places.  Nothing else can point into them: the code is the top
+# level's, which only its own run called, and its words have no names a
+# text can use.
+
+inline word ev-snap-n 23 end
+
+#ev-snap [*] -> [* | snap]
+# The tables' sizes (halloc'd, ev-snap-n cells): the ones ev-reclaim
+# gives back first (8), then the ones that tell whether it can (the
+# last, top-n, the top-level words read).
+word ev-snap
+    ev-snap-n 8 * halloc
+    with b in
+        nwords @ lg-n @ ncalls @ nrefs @ code-next @ nfiles @ src-free @ ct-free @
+        kept-n @ nstrings @ nbss @ nalias @ flt-n @ ct-data-n @ ct-bss-n @ ct-pre-n @
+        st-n @ syscall-put @ mt-n @ ds-n @ ndefs @ data-next @ top-n @
+        ev-snap-n for b @ r@ 1 - 8 * + swap ! end
+        b @
+    end
+end
+
+#ev-snap-same? [*, a, b, from | to] -> [* | flag]
+# The two snapshots' cells from to to are the same.
+word ev-snap-same?
+    with a b i e in
+        while i @ e @ < do
+            a @ i @ 8 * + @ b @ i @ 8 * + @ != if 0 ret end
+            i i @ 1 + !
+        end
+        1
+    end
+end
+
+#ev-reclaim [*, before | read] -> [*]
+# The eval's top-level words and what they took given back, when its
+# text read nothing else (before: the snapshot from before it, read: from
+# after it was read).
+word ev-reclaim
+    with a b in
+        # (not in compile-time code: the compile of another text is going on)
+        ct-calls @ 0 != if ret end
+        # (top-n, the last, counts its top-level words)
+        a @ b @ 8 ev-snap-n 1 - ev-snap-same? not if ret end
+        # (its words are its top-level code's)
+        b @ @ a @ @ - b @ 176 + @ a @ 176 + @ - != if ret end
+        ev-snap
+        with c in
+            b @ c @ 0 ev-snap-n ev-snap-same? c @ hfree not if ret end
+        end
+        a @ @ b @ @
+        with lo hi in
+            hi @ lo @ - for lo @ r@ + 1 - 128 * dict + ev-unlink end
+            lo @ 128 * dict + hi @ lo @ - 128 * 0 fill-bytes
+            lo @ 48 * taints + hi @ lo @ - 48 * 0 fill-bytes
+            lo @ 48 * irecs + hi @ lo @ - 48 * 0 fill-bytes
+            lo @ 64 * lw-tab + hi @ lo @ - 64 * 0 fill-bytes
+            lo @ 64 * fx-tab + hi @ lo @ - 64 * 0 fill-bytes
+            lo @ 8 * own-tab + hi @ lo @ - 8 * 0 fill-bytes
+            lo @ reached + hi @ lo @ - 0 fill-bytes
+            # (the optimizer's ops of them)
+            lo @
+            with i in
+                while i @ hi @ < do
+                    i @ rc-dcap @ < if
+                        rc-defs @ i @ 16 * +
+                        dup @ dup if hfree else drop end
+                        dup 0 ! 8 + 0 !
+                    end
+                    rc-info @ if i @ rc-icap @ < if rc-info @ i @ 8 * + 0 ! end end
+                    rc-dl @ if i @ rc-dlcap @ < if
+                        rc-dl @ i @ 8 * +
+                        dup @ dup if hfree else drop end
+                        0 !
+                    end end
+                    i i @ 1 + !
+                end
+            end
+        end
+        nwords a @ @ ! lg-n a @ 8 + @ ! ncalls a @ 16 + @ ! nrefs a @ 24 + @ !
+        code-next a @ 32 + @ ! nfiles a @ 40 + @ ! src-free a @ 48 + @ ! ct-free a @ 56 + @ !
+    end
+end
+
 #ceval [*, a, n, target | mode] -> [* | sp]
 # An eval of the text on the stack at target (mode
 # 0 eval: its results added; 1 eval_env: the stack it sees, its results
@@ -1516,35 +1584,43 @@ word ceval
     "<eval>"
     with a n t m pa pn in
         lib-init
-        m @ 2 == if
-            pa a @ ! pn n @ !
-            a @ n @ read-eval-file
-            dup 0 < if 2drop ev-failed 1 ! t @ ret end
-            n swap ! a swap !
-        end
-        prog-mode @ if 1 1 32 syscall 2 1 2 33 syscall drop else -1 end
-        a @ n @ pa @ pn @ lib-compile
-        with saved run ok in
-            saved @ 0 >= if saved @ 1 2 33 syscall drop saved @ 1 3 syscall drop end
-            ok @ if
-                lib-flush
-                ev-args
-                1 lib-guard
-                t @ run @ lib-run
-                0 lib-guard
-                lib-fault @ if
-                    drop t @ lib-fault-report
-                else dup t @ > t @ lib-stk-top == and if
-                    # (more taken than the C host's empty stack had)
-                    drop t @
-                    "[error] eval: stack underflow\n" 2 -rot write-all
-                    ev-failed 1 !
+        # (the tables as they were, and after the text was read: its
+        # top-level code given back after it ran, see ev-reclaim)
+        ev-snap
+        with before in
+            m @ 2 == if
+                pa a @ ! pn n @ !
+                a @ n @ read-eval-file
+                dup 0 < if 2drop before @ hfree ev-failed 1 ! t @ ret end
+                n swap ! a swap !
+            end
+            prog-mode @ if 1 1 32 syscall 2 1 2 33 syscall drop else -1 end
+            a @ n @ pa @ pn @ lib-compile
+            ev-snap
+            with saved run ok read in
+                saved @ 0 >= if saved @ 1 2 33 syscall drop saved @ 1 3 syscall drop end
+                ok @ if
+                    lib-flush
+                    ev-args
+                    1 lib-guard
+                    t @ run @ lib-run
+                    0 lib-guard
+                    lib-fault @ if
+                        drop t @ lib-fault-report
+                    else dup t @ > t @ lib-stk-top == and if
+                        # (more taken than the C host's empty stack had)
+                        drop t @
+                        "[error] eval: stack underflow\n" 2 -rot write-all
+                        ev-failed 1 !
+                    else
+                        # (ended: an eval its code ran that failed is not this one)
+                        ev-failed 0 !
+                        before @ read @ ev-reclaim
+                    end end
                 else
-                    # (ended: an eval its code ran that failed is not this one)
-                    ev-failed 0 !
-                end end
-            else
-                t @
+                    t @
+                end
+                before @ hfree read @ hfree
             end
         end
     end
@@ -1742,6 +1818,7 @@ word ctx-switch
         else
             drop l2s-vars 0x4000 0 memset_bytes
         end
+        asm-need-clear
         cur-ctx c @ !
     end
 end

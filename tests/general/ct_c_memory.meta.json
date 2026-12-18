@@ -1,0 +1,6 @@
+{
+  "description": "Native code at compile time sees the memory compile-time code maps: C sorts and writes alloc buffers (a callback C calls back), mremap moves one, a forked process has its own copy, a thread runs, call w_NAME calls a word",
+  "libs": [
+    "libc.so.6"
+  ]
+}

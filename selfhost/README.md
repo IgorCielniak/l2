@@ -545,6 +545,19 @@ needed and kept in l2s's cache directory (`$XDG_CACHE_HOME/l2s`, else
 `~/.cache/l2s`), named by a hash of its source and of the keystone linked, so later
 compiles start it at once.
 
+What compile-time code maps is the C functions' too, as it is in l2c's one
+process: the memfd's last 16 GiB is a heap both map, and an anonymous private
+`mmap` compile-time code makes with no address asked (`alloc`, `realloc`'s
+`mremap`, a buffer for `qsort` or `memset`), its `munmap` and its `mremap`, are
+served from it (a range given back has its pages dropped, zeros when it is taken
+again); the code's `syscall` instructions are calls of a trap that hands those
+three to l2s and makes the others as they are. A callback (`NAME.cb`) given to a C
+function runs the word when C calls it: in the helper the entry asks l2s, which
+runs the word in a context of its own on the native stacks C called it with, as
+l2c runs it, and answers with the data stack it leaves. `call NAME` and
+`call w_NAME` in compile-time asm call a word as `&NAME` does (its stub is within
+a 32-bit call's reach).
+
 Rewrites (`ct-rewrite-*`, `meta.sl`) work as in l2c (a rule sees a quotation as
 its backticks and tokens, as l2c's rules do), with one limit that is an error
 (`l2s cannot read this body: ...`): a body read later (a compile-time word's,

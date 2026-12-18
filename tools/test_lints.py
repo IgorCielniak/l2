@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """The lints (-W NAME, -W all, --lint), --explain, --error-limit and
---diagnostics-format json/sarif, in both compilers: each case is checked
-for what it must report, and the two compilers must report the same."""
+--diagnostics-format json/sarif: each case is checked for what it must
+report, and its whole report (status, stdout, stderr, the checkout's path as
+<root>) is the one recorded in tools/goldens/test_lints.json
+(tools/golden.py)."""
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -15,64 +18,68 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import l2_target  # noqa: E402
+from golden import Goldens  # noqa: E402
 
 L2C = l2_target.L2C
+GOLDENS = Goldens("test_lints")
 CASES = ROOT / "tools" / "lint_cases"
 LINTS = ROOT / "tools" / "diagnostic_cases" / "lints.sl"
 TYPO = ROOT / "tools" / "diagnostic_cases" / "did_you_mean.sl"
 
-sys.path.insert(0, str(ROOT))
 
-
-def run(compiler: str, args: list, cwd: Path = ROOT) -> tuple:
-    cmd = ([sys.executable, str(ROOT / "main.py"), "--no-daemon"] if compiler == "python" else [str(L2C)]) + args
+def run(args: list, cwd: Path = ROOT) -> tuple:
     env = dict(os.environ, NO_COLOR="1")
     env.pop("L2_FORCE_COLOR", None)
-    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, env=env, timeout=300)
+    proc = subprocess.run([str(L2C)] + args, cwd=cwd, capture_output=True, text=True, env=env, timeout=300)
     return proc.returncode, proc.stdout, proc.stderr
 
 
-def both(args: list, cwd: Path = ROOT) -> tuple:
-    py = run("python", args, cwd)
-    if not L2C.exists():
-        return py, py
-    return py, run("l2c", args, cwd)
+def explain_codes() -> list:
+    """Every code --explain knows: main.c's diag_explain table."""
+    table = re.search(r"diag_explain\[\] = \{\n(.*?)\n\};", (ROOT / "main.c").read_text(), re.S)
+    return re.findall(r'^    \{"([^"]+)",', table.group(1), re.M)
 
 
 def codes(stderr: str) -> list:
     return [json.loads(line)["code"] for line in stderr.splitlines() if line.startswith("{")]
 
 
+@l2_target.built(L2C)
 class LintTests(unittest.TestCase):
+    def report(self, key: str, args: list, cwd: Path = ROOT) -> tuple:
+        """l2c's (status, stdout, stderr), checked against the recorded one."""
+        result = run(args, cwd)
+        rc, out, err = result
+        GOLDENS.check(self, key, f"exit {rc}\n--- stdout\n{out}--- stderr\n{err}".replace(str(ROOT), "<root>"))
+        return result
+
     def test_lints_off_by_default(self) -> None:
-        py, c = both([str(LINTS), "--no-artifact", "--no-cache"])
-        self.assertNotIn("warning[warning-", py[2])
-        self.assertEqual(py[2], c[2])
+        c = self.report("off by default", [str(LINTS), "--no-artifact", "--no-cache"])
+        self.assertNotIn("warning[warning-", c[2])
 
     def test_each_lint(self) -> None:
-        py, c = both([str(LINTS), "--no-artifact", "--no-cache", "--lint", "--diagnostics-format", "json"])
-        self.assertEqual(py, c)
-        found = codes(py[2])
+        c = self.report("--lint json", [str(LINTS), "--no-artifact", "--no-cache", "--lint", "--diagnostics-format",
+                                        "json"])
+        found = codes(c[2])
         for code, count in (("warning-self-recursion", 1), ("warning-unreachable", 3), ("warning-idiom", 5),
                             ("warning-typed-effects", 1), ("warning-exit-code", 2), ("warning-main-effect", 1),
                             ("warning-unused", 1)):
             self.assertEqual(found.count(code), count, (code, found))
 
     def test_one_lint(self) -> None:
-        py, c = both([str(LINTS), "--no-artifact", "--no-cache", "-W", "idiom", "--diagnostics-format", "json"])
-        self.assertEqual(py, c)
-        self.assertEqual(set(codes(py[2])) - {""}, {"warning-idiom"})
+        c = self.report("-W idiom", [str(LINTS), "--no-artifact", "--no-cache", "-W", "idiom", "--diagnostics-format",
+                                     "json"])
+        self.assertEqual(set(codes(c[2])) - {""}, {"warning-idiom"})
 
     def test_werror(self) -> None:
-        py, c = both([str(LINTS), "--no-artifact", "--no-cache", "-W", "unused", "--Werror"])
-        self.assertEqual(py, c)
-        self.assertEqual(py[0], 1)
-        self.assertIn("error[warning-unused]: 'never' is never used", py[2])
+        c = self.report("--Werror", [str(LINTS), "--no-artifact", "--no-cache", "-W", "unused", "--Werror"])
+        self.assertEqual(c[0], 1)
+        self.assertIn("error[warning-unused]: 'never' is never used", c[2])
 
     def test_multi_file(self) -> None:
-        py, c = both(["main.sl", "--no-artifact", "--no-cache", "--lint", "--diagnostics-format", "json"], CASES)
-        self.assertEqual(py, c)
-        records = [json.loads(line) for line in py[2].splitlines() if line.startswith("{")]
+        c = self.report("multi-file", ["main.sl", "--no-artifact", "--no-cache", "--lint", "--diagnostics-format",
+                                       "json"], CASES)
+        records = [json.loads(line) for line in c[2].splitlines() if line.startswith("{")]
         messages = [r["message"] for r in records]
         self.assertIn("'helper_unused' is never used", messages)
         self.assertIn("'other_word' is never used", messages)
@@ -83,9 +90,9 @@ class LintTests(unittest.TestCase):
 
     def test_text_and_sarif(self) -> None:
         for fmt in ("text", "sarif"):
-            py, c = both([str(LINTS), "--no-artifact", "--no-cache", "--lint", "--diagnostics-format", fmt])
-            self.assertEqual(py, c, fmt)
-        log = json.loads(py[2].strip().splitlines()[-1])
+            c = self.report(f"--lint {fmt}", [str(LINTS), "--no-artifact", "--no-cache", "--lint",
+                                              "--diagnostics-format", fmt])
+        log = json.loads(c[2].strip().splitlines()[-1])
         self.assertEqual(log["version"], "2.1.0")
         rules = [r["ruleId"] for r in log["runs"][0]["results"]]
         self.assertIn("warning-idiom", rules)
@@ -93,39 +100,32 @@ class LintTests(unittest.TestCase):
         self.assertTrue(fixes)
 
     def test_did_you_mean_and_fixit(self) -> None:
-        py, c = both([str(TYPO), "--no-artifact", "--no-cache", "--diagnostics-format", "json"])
-        self.assertEqual(py, c)
-        record = json.loads([line for line in py[2].splitlines() if line.startswith("{")][0])
+        c = self.report("did you mean", [str(TYPO), "--no-artifact", "--no-cache", "--diagnostics-format", "json"])
+        record = json.loads([line for line in c[2].splitlines() if line.startswith("{")][0])
         self.assertEqual(record["helps"][0], "did you mean 'putc'?")
         self.assertEqual(record["fixes"], [{"line": 3, "column": 13, "length": 4, "replacement": "putc"}])
 
     def test_explain(self) -> None:
-        import l2_main
-        for code in l2_main.explain_codes():
-            py, c = both(["--explain", code])
-            self.assertEqual(py, c, code)
-            self.assertEqual(py[0], 0)
-            self.assertTrue(py[1].startswith(code + "\n"))
-        py, c = both(["--explain", "warnig-unused"])
-        self.assertEqual(py, c)
-        self.assertEqual(py[0], 2)
-        self.assertIn("did you mean 'warning-unused'?", py[2])
+        known = explain_codes()
+        self.assertIn("warning-unused", known)
+        for code in known:
+            c = run(["--explain", code])
+            self.assertEqual(c[0], 0, code)
+            self.assertTrue(c[1].startswith(code + "\n"), code)
+        c = self.report("--explain typo", ["--explain", "warnig-unused"])
+        self.assertEqual(c[0], 2)
+        self.assertIn("did you mean 'warning-unused'?", c[2])
 
     def test_error_limit(self) -> None:
         source = CASES / "errors.sl"
         source.write_text("word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n")
         try:
             for limit, expected in (("1", 1), ("2", 2)):
-                py, c = both([str(source), "--no-artifact", "--no-cache", "--error-limit", limit])
-                self.assertEqual(py, c)
-                self.assertEqual(py[2].count("error[parser-nested-definition]"), expected)
+                c = self.report(f"--error-limit {limit}", [str(source), "--no-artifact", "--no-cache", "--error-limit",
+                                                           limit])
+                self.assertEqual(c[2].count("error[parser-nested-definition]"), expected)
         finally:
             source.unlink()
-
-    def test_generated_tables(self) -> None:
-        proc = subprocess.run([sys.executable, str(ROOT / "tools" / "gen_diag_codes.py"), "--check"],
-                              capture_output=True, text=True)
-        self.assertEqual(proc.returncode, 0, proc.stdout)
 
 
 if __name__ == "__main__":

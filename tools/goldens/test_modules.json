@@ -1,0 +1,3 @@
+{
+ "geom.l2i": "# Interface of the compiled module geom (--artifact module): import it to\n# call the module's words; the flags line links the module's object.\nflags \"<dir>/geom.o\"\n\n#square [* | x] -> [* | y]\n:asm square {\n    extern l2m_geom_w_square\n    call l2m_geom_w_square\n}\n;\n\n#hyp2 [*, a | b] -> [* | c]\n:asm hyp2 {\n    extern l2m_geom_w_hyp2\n    call l2m_geom_w_hyp2\n}\n;\n\n:asm greet {\n    extern l2m_geom_w_greet\n    call l2m_geom_w_greet\n}\n;\n"
+}

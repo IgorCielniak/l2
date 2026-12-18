@@ -1,4 +1,4 @@
-# tls - TLS connections through OpenSSL (libssl and libcrypto 3)
+# tls - TLS connections through OpenSSL (libssl and libcrypto 3 or 4)
 #
 #   tls_client_ctx                    # checks servers against the system's CAs
 #   dup fd "example.com" tls_connect  # ssl and 1 when the handshake succeeded
@@ -10,7 +10,8 @@
 #   dup client_fd tls_accept          # ssl and 1
 #
 # Importing the module links the program with libssl.so.3 and
-# libcrypto.so.3 (its flags line).  A client context checks the server's
+# libcrypto.so.3, or the .so.4 ones where OpenSSL 3 is not installed (its
+# flags line names both: the first installed is linked).  A client context checks the server's
 # certificate chain against the system's trusted CAs and the host name
 # given to tls_connect (also sent as SNI); TLS 1.2 is the oldest version
 # either side accepts.  tls_ctx_trust_file and tls_ctx_trust_ctx add
@@ -40,7 +41,7 @@
 import stdlib.sl
 import net.sl
 
-flags "-l libssl.so.3 -l libcrypto.so.3"
+flags "-l libssl.so.3|libssl.so.4 -l libcrypto.so.3|libcrypto.so.4"
 
 const TLS_WANT_READ -2
 const TLS_WANT_WRITE -3

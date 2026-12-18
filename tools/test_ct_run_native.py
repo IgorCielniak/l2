@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""--ct-run-main and --script run the program's `main` as native code (a
-separate executable run as a child process); compile-time code still runs in
-the VM while parsing.  L2_CT_RUN_VM=1 runs `main` in the VM instead."""
+"""--ct-run-main and --script run the program's `main` after parsing, with
+the --ct-argv items as its arguments and its result as the exit status;
+--leak-check runs it as native code traced with ptrace.  Checked on the
+compiler under test (tools/l2_target.py), which runs --script's `main` in its
+compile-time VM (native code that switches stacks, as async.sl's tasks, too:
+the VM follows the switches)."""
 
 from __future__ import annotations
 
 import http.client
-import os
+import re
 import socket
 import subprocess
 import sys
@@ -15,19 +18,19 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
+L2C = l2_target.L2C
 
 
-def compile_cmd(source: Path, *flags: str, env_vm: bool = False, stdin: str | None = None,
+def compile_cmd(source: Path, *flags: str, stdin: str | None = None,
                 timeout: float = 300) -> subprocess.CompletedProcess:
-    env = dict(os.environ)
-    env.pop("L2_CT_RUN_VM", None)
-    if env_vm:
-        env["L2_CT_RUN_VM"] = "1"
     return subprocess.run(
-        [sys.executable, str(ROOT / "main.py"), str(source), "--no-daemon", *flags],
+        [str(L2C), str(source), *flags],
         cwd=ROOT, capture_output=True, text=True, input=stdin if stdin is not None else "",
-        timeout=timeout, env=env,
+        timeout=timeout, env=l2_target.env(),
     )
 
 
@@ -36,6 +39,7 @@ def program_output(proc: subprocess.CompletedProcess) -> str:
                    if not line.startswith(("[info]", "[ctvm]")))
 
 
+@l2_target.built(L2C)
 class NativeCompileTimeRunTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory(prefix="l2-ctrun-")
@@ -61,14 +65,11 @@ class NativeCompileTimeRunTests(unittest.TestCase):
             "end\n"))
         expected = "ct 1\nargc 2\narg hello\nin piped\n"
         for flags in (("--ct-run-main", "--no-artifact"), ("--script",)):
-            for vm in (False, True):
-                with self.subTest(flags=flags, vm=vm):
-                    proc = compile_cmd(source, *flags, "--ct-argv", "hello", env_vm=vm, stdin="piped")
-                    if not vm:
-                        # As the compiled program: main's result is the exit
-                        # status (the VM fallback ignores it).
-                        self.assertEqual(proc.returncode, 7, proc.stderr)
-                    self.assertEqual(program_output(proc), expected)
+            with self.subTest(flags=flags):
+                proc = compile_cmd(source, *flags, "--ct-argv", "hello", stdin="piped")
+                # As the compiled program: main's result is the exit status.
+                self.assertEqual(proc.returncode, 7, proc.stderr)
+                self.assertEqual(program_output(proc), expected)
         # In the compiled program `CT` is 0.
         exe = self.tmp / "prog"
         proc = compile_cmd(source, "-o", str(exe))
@@ -88,17 +89,15 @@ class NativeCompileTimeRunTests(unittest.TestCase):
 
     def test_compile_time_metaprogramming_is_unchanged(self) -> None:
         # Macros, immediate words and compile-time list/map code run while
-        # parsing; their result is what the native `main` prints.
+        # parsing; their result is what `main` prints.
         source = self.write("meta.sl", (
             "import stdlib/stdlib.sl\n"
             "macro list-score `$( list-new 1 list-append 4 list-append 9 list-append list-length 10 * )` emit ;\n"
             "macro sum-all match [ $( $x:int )*, \\; ] => `0 $( $x + )*` emit end ;\n"
             "macro twice (x) `$x $x +` emit ;\n"
             "word main list-score puti cr sum-all 1 2 3 ; puti cr twice 21 puti cr 0 end\n"))
-        for vm in (False, True):
-            with self.subTest(vm=vm):
-                proc = compile_cmd(source, "--script", env_vm=vm)
-                self.assertEqual((proc.returncode, program_output(proc)), (0, "30\n6\n42\n"), proc.stderr)
+        proc = compile_cmd(source, "--script")
+        self.assertEqual((proc.returncode, program_output(proc)), (0, "30\n6\n42\n"), proc.stderr)
 
     def test_leak_check_tracks_mmap_syscalls(self) -> None:
         # --leak-check traces the program's own mmap / munmap / mremap system
@@ -123,8 +122,11 @@ class NativeCompileTimeRunTests(unittest.TestCase):
             "sites": ("helper helper make-list drop", True,
                       "2 regions, 128 bytes still mapped, mapped in mmap <- alloc <- helper <- main\n"
                       "[ctvm]   32 bytes at 0x"),
+            # (in main, or in raw_munmap <- main: l2c copies the small :asm
+            # word into main, l2s keeps it a call under --leak-check)
             "bad_unmap": ("4294967296 4096 raw_munmap", True,
-                          "munmap of 0x100000000 (4096 bytes), which the program did not map, in main"),
+                          re.compile(r"munmap of 0x100000000 \(4096 bytes\), which the program did not map, "
+                                     r"in (raw_munmap <- )?main\n")),
         }
         raw += "word helper 64 alloc drop end\nword make-list [ 1 2 3 ] end\n"
         for name, (body, leaks, fragment) in cases.items():
@@ -135,7 +137,10 @@ class NativeCompileTimeRunTests(unittest.TestCase):
                 if leaks is not None:
                     self.assertIn("mmap leak check " + ("failed" if leaks else "passed"), report)
                     self.assertEqual(proc.returncode, 1 if leaks else 0, report)
-                self.assertIn(fragment, report)
+                if isinstance(fragment, re.Pattern):
+                    self.assertRegex(report, fragment)
+                else:
+                    self.assertIn(fragment, report)
 
         # The dynamic loader's and libc's own mappings are not the program's.
         source = self.write("libc.sl", "import stdlib/stdlib.sl\nextern labs 1 1\nword main -5 labs puti cr 0 end\n")
@@ -180,16 +185,22 @@ class NativeCompileTimeRunTests(unittest.TestCase):
         self.assertEqual(program_output(proc), (ROOT / "tests/async_tasks.expected").read_text())
 
     def test_async_http_server_runs_under_script(self) -> None:
+        # (async.sl's tasks, in the compile-time VM: an accepting task and
+        # one per connection, an idle connection that must not block the
+        # others, 20 clients at once)
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         proc = subprocess.Popen(
-            [sys.executable, str(ROOT / "main.py"), str(ROOT / "examples/http_server_async.sl"),
-             "--script", "--no-daemon", "--ct-argv", str(port)],
-            cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            [str(L2C), str(ROOT / "examples/http_server_async.sl"), "--script", "--ct-argv", str(port)],
+            cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            env=l2_target.env())
         idle = None
         try:
-            self.assertEqual(proc.stdout.readline().strip(), f"listening on http://127.0.0.1:{port}")
+            line = proc.stdout.readline()
+            while line.startswith("[info]"):
+                line = proc.stdout.readline()
+            self.assertEqual(line.strip(), f"listening on http://127.0.0.1:{port}")
 
             def request(path: str):
                 conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)

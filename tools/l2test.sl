@@ -2272,7 +2272,9 @@ word run-case
                         ST_FAILED == if c @ "compile" fail-check ret end
                     end
                 end
-                ctexec @ g_flags @ strlist_len or not if
+                # (of a plain build: under L2_CHECK_RSTACK every word gets
+                # the check, and l2s writes each word's code as it is)
+                ctexec @ g_rstack_env @ or g_flags @ strlist_len or not if
                     c @ check-asm-forbid ST_FAILED == if c @ "asm" fail-check ret end
                     c @ check-asm-require ST_FAILED == if c @ "asm" fail-check ret end
                 end

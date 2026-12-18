@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Debugging L2 programs with gdb: --debug maps the code to .sl lines (a
-breakpoint on a word stops at its source, the runtime after it maps to
-<generated>, or to no line in l2c's and l2s's builds), the commands of tools/gdb/l2.py (l2-break, l2-stack,
-l2-rstack, l2-bt, l2-word) with both compilers, and `l2 debug` handing gdb
-the built program and the script."""
+breakpoint on a word stops at its source, the runtime after it maps to no
+line), the commands of tools/gdb/l2.py (l2-break, l2-stack, l2-rstack, l2-bt,
+l2-word), and `l2 debug` handing gdb the built program and the script."""
 
 from __future__ import annotations
 
@@ -60,15 +59,13 @@ class GdbTests(unittest.TestCase):
                     self.assertEqual([line.split(" ")[1] for line in lines], ["inner?", "outer", "main", "_start"],
                                      out)
                     self.assertIn("g.sl:3", lines[1])
-                    # (nasm -g's line for it in the Python compiler's; no line
-                    # in l2c's and l2s's own .debug_line)
-                    if name == "python":
-                        self.assertIn("<generated>", lines[3])
-                    else:
-                        self.assertNotIn(" at ", lines[3])
+                    # (no line in the compiler's own .debug_line)
+                    self.assertNotIn(" at ", lines[3])
                     self.assertEqual(out.splitlines()[-1], "inner?")
 
     def test_l2_debug(self) -> None:
+        if not (ROOT / "build" / "l2c").exists():
+            self.skipTest("build/l2c not built (l2 debug builds with it)")
         with tempfile.TemporaryDirectory(prefix="l2-gdb-") as tmp:
             source = Path(tmp) / "g.sl"
             source.write_text(PROGRAM)
@@ -76,7 +73,9 @@ class GdbTests(unittest.TestCase):
             fake.mkdir()
             (fake / "gdb").write_text('#!/bin/sh\nfor a in "$@"; do echo "$a"; done\n')
             (fake / "gdb").chmod(0o755)
-            env = dict(os.environ, PATH=f"{fake}:{os.environ['PATH']}", XDG_CACHE_HOME=str(Path(tmp) / ".c"))
+            # (L2_COMPILER=l2c: l2 fails without l2c, not falling back to main.py)
+            env = dict(os.environ, PATH=f"{fake}:{os.environ['PATH']}", XDG_CACHE_HOME=str(Path(tmp) / ".c"),
+                       L2_COMPILER="l2c")
             proc = subprocess.run([str(ROOT / "l2"), "debug", str(source), "x", "y"], cwd=tmp, capture_output=True,
                                   text=True, env=env, timeout=300)
             self.assertEqual(proc.returncode, 0, proc.stderr)

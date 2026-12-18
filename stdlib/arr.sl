@@ -412,38 +412,40 @@ word __fw-append-lex-at
 end
 compile-only
 
+#__fw-append-words [*, out, tpl | text] -> [* | out]
+# Appends the space-separated words of text to out as tokens, each with the
+# template token's origin.
+word __fw-append-words
+    " " string-split
+    with out tpl words in
+        0 while dup words @ list-length < do
+            out @ tpl @ 2 pick words @ swap list-get __fw-append-lex-at out swap !
+            1 +
+        end
+        drop out @
+    end
+end
+compile-only
+
 #foreach [*] -> [*]
 # `arr foreach ... end` runs the body once per element of the list arr,
-# first to last, with the element on top of the stack.  The body consumes
-# it and keeps the two cells below (data address and index) as they are.
+# first to last, with the element on top of the stack; the body takes it
+# and sees the caller's stack under it.  The list's data, the index and
+# the length live in a with frame of the loop's own: `ret`, `break` and
+# `continue` work as in any with block (nothing to drop), and r@ in the
+# body reads that frame, not the counter of a `for` around the loop.
 word foreach
     # Capture the 'foreach' token before the body is consumed; it anchors
     # the generated tokens.
     ct-parser-current
     __fw-collect-body
     with tpl body in
-        list-new with out in
-            out out @ tpl @ "dup" __fw-append-lex-at !
-            out out @ tpl @ "@" __fw-append-lex-at !
-            out out @ tpl @ "swap" __fw-append-lex-at !
-            out out @ tpl @ "8" __fw-append-lex-at !
-            out out @ tpl @ "+" __fw-append-lex-at !
-            out out @ tpl @ "swap" __fw-append-lex-at !
-            out out @ tpl @ "0" __fw-append-lex-at !
-            out out @ tpl @ "swap" __fw-append-lex-at !
-            out out @ tpl @ "for" __fw-append-lex-at !
-            out out @ tpl @ "2dup" __fw-append-lex-at !
-            out out @ tpl @ "8" __fw-append-lex-at !
-            out out @ tpl @ "*" __fw-append-lex-at !
-            out out @ tpl @ "+" __fw-append-lex-at !
-            out out @ tpl @ "@" __fw-append-lex-at !
-            out out @ body @ list-extend !
-            out out @ tpl @ "1" __fw-append-lex-at !
-            out out @ tpl @ "+" __fw-append-lex-at !
-            out out @ tpl @ "end" __fw-append-lex-at !
-            out out @ tpl @ "2drop" __fw-append-lex-at !
-            out @ ct-parser-inject
-        end
+        list-new tpl @
+        "dup 8 + swap @ 0 swap with __fe_d __upto_i __upto_e in while __upto_i @ __upto_e @ < do __fe_d @ __upto_i @ 8 * + @ __upto_i 1 +!"
+        __fw-append-words
+        body @ list-extend
+        tpl @ "end end" __fw-append-words
+        ct-parser-inject
     end
 end
 immediate

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The runtime checks, in both compilers and with the nasm and native
-backends: --crash-handler names the signal, the word and its callers;
---stack-guard turns a stack overflow into a crash it can name;
---check-dstack stops a word whose data stack lacks the inputs of its effect
-comment; --debug turns all three on; --stack-size sets the data stack.
-A library keeps the data stack checks of its words; --coverage needs a
-program.  In a thread (threads.sl) the crash handler runs on the thread's
+"""The runtime checks, in the compiler under test (tools/l2_target.py) and
+with the nasm and native backends: --crash-handler names the signal, the
+word and its callers; --stack-guard turns a stack overflow into a crash it
+can name; --check-dstack stops a word whose data stack lacks the inputs of
+its effect comment; --debug turns all three on; --stack-size sets the data
+stack.  A library keeps the data stack checks of its words; --coverage needs
+a program.  In a thread (threads.sl) the crash handler runs on the thread's
 alternate signal stack and reports the thread's stacks."""
 
 from __future__ import annotations
@@ -124,7 +124,10 @@ word main argc 1 - &worker swap thread_spawn thread_join drop 0 end
                 rc, _, err = self.run_with(exe, ["a", "b"])
                 self.assertEqual(rc, 139)
                 self.assertIn("(data stack overflow) in word grow", err)
-                self.assertIn("data stack: 8192 cells", err)   # the thread's 64 KiB
+                # (the thread's 64 KiB, less the 64 bytes threads.sl keeps
+                # free above its top: optimized code may read a cell or two
+                # above an empty stack)
+                self.assertIn("data stack: 8184 cells", err)
                 rc, _, err = self.run_with(exe, ["a", "b", "c"])
                 self.assertEqual(rc, 139)
                 self.assertIn("(return stack overflow or data stack underflow) in word rgrow", err)
@@ -133,7 +136,6 @@ word main argc 1 - &worker swap thread_spawn thread_join drop 0 end
                 self.assertIn("error: segmentation fault in word ngrow", err)
 
     def test_library(self) -> None:
-        asm = {}
         for cname, compiler in compilers():
             for artifact in ("shared", "static", "obj"):
                 with self.subTest(compiler=cname, artifact=artifact), tempfile.TemporaryDirectory() as tmp:
@@ -154,12 +156,7 @@ word main argc 1 - &worker swap thread_spawn thread_join drop 0 end
                                                           "--no-cache", "--emit-asm", "-o", str(tmp / "out.asm")],
                                               capture_output=True, text=True, cwd=ROOT)
                         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-                        asm[cname] = (tmp / "out.asm").read_text()
-                        self.assertIn("__l2_dstack_fail:", asm[cname])
-        # (l2s has its own code generator: the check's label above is what
-        # its text is held to)
-        if len(asm) == 2 and not l2_target.IS_L2S:
-            self.assertEqual(asm["python"], asm[l2_target.NAME])
+                        self.assertIn("__l2_dstack_fail:", (tmp / "out.asm").read_text())
 
 
 if __name__ == "__main__":

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Coverage in both compilers: a --coverage build records the source lines
-it reaches in l2cov.out (also when the program exits through a syscall);
-OUTPUT.covmap lists the points, the same with both compilers; a label's
+"""Coverage in l2c (or l2s, L2_TARGET=l2s): a --coverage build records the
+source lines it reaches in l2cov.out (also when the program exits through a
+syscall); OUTPUT.covmap lists the points; a label's
 line counts when a jump reaches it; tools/l2cov.py reports the lines not run
 and the words that never ran; `l2 cov` does it in one command."""
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import subprocess
@@ -57,8 +56,7 @@ class CoverageTests(unittest.TestCase):
                     run = subprocess.run([str(exe)], cwd=tmp, capture_output=True, text=True, timeout=60)
                     self.assertEqual((run.returncode, run.stdout), (0, "positive\n"))
                     covmap = Path(f"{exe}.covmap").read_text()
-                    # (the stdlib each compiler reads: l2s's copy in selfhost/stdlib
-                    # is the same files)
+                    # (the stdlib each compiler reads, by its path)
                     maps.append(re.sub(r"(?m)^[^\t]*/stdlib/", "<stdlib>/", covmap))
                     counts = (Path(tmp) / "l2cov.out").read_bytes()
                     mine = {}
@@ -106,45 +104,6 @@ class CoverageTests(unittest.TestCase):
             self.assertIn("the program exited with 3", proc.stdout)
             self.assertIn("2/3 lines", proc.stdout)
             self.assertIn('not run 5: "after" puts', proc.stdout)
-
-    @l2_target.built(L2C)
-    def test_same_assembly(self) -> None:
-        if l2_target.IS_L2S:
-            # (l2s has its own code generator: its points are held to the
-            # Python compiler's, in order, and count the same runs)
-            for rel in ("tests/fib.sl", "tests/general/runtime_match.sl", "tests/general/callbacks.sl"):
-                with self.subTest(program=rel), tempfile.TemporaryDirectory(prefix="l2-cov-") as tmp:
-                    got = []
-                    meta = (ROOT / rel).with_suffix(".meta.json")
-                    libs = json.loads(meta.read_text()).get("libs", []) if meta.exists() else []
-                    flags = [f for lib in libs for f in ("-l", lib)]
-                    fixture = (ROOT / rel).with_suffix(".c")
-                    if fixture.exists():
-                        # (its C side, as test.py builds it)
-                        obj, lib = Path(tmp) / "fixture.o", Path(tmp) / "libfixture.a"
-                        subprocess.run(["cc", "-O2", "-fno-stack-protector", "-c", str(fixture), "-o", str(obj)],
-                                       check=True, timeout=120)
-                        subprocess.run(["ar", "rcs", str(lib), str(obj)], check=True, timeout=60)
-                        flags += ["-l", str(lib)]
-                    for name, cmd in compilers():
-                        exe = Path(tmp) / f"p_{name}"
-                        build = subprocess.run(cmd + [str(ROOT / rel), "--no-cache", "--coverage", *flags,
-                                                      "--temp-dir", str(Path(tmp) / f"t_{name}"), "-o", str(exe)],
-                                               cwd=ROOT, capture_output=True, text=True, timeout=300)
-                        self.assertEqual(build.returncode, 0, build.stderr)
-                        (Path(tmp) / "l2cov.out").unlink(missing_ok=True)
-                        subprocess.run([str(exe)], cwd=tmp, capture_output=True, timeout=60)
-                        counts = (Path(tmp) / "l2cov.out").read_bytes()
-                        covmap = Path(f"{exe}.covmap").read_text()
-                        got.append((covmap, counts[:len(covmap.splitlines())]))
-                    self.assertEqual(len(got), 2)
-                    self.assertEqual(got[0][0], got[1][0])
-                    self.assertEqual(got[0][1], got[1][1])
-            return
-        proc = subprocess.run([sys.executable, str(ROOT / "tools/c_asm_parity.py"), "--flags=--coverage",
-                               "tests/fib.sl", "tests/general/runtime_match.sl", "tests/general/callbacks.sl"],
-                              cwd=ROOT, capture_output=True, text=True, timeout=600)
-        self.assertIn("3 programs: 3 same", proc.stdout, proc.stdout + proc.stderr)
 
 
 if __name__ == "__main__":

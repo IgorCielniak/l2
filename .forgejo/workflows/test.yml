@@ -61,8 +61,10 @@ jobs:
         run: bash tools/fetch_keystone.sh
 
       - name: Run the full test matrix
-        # All suites: runtime, compile-time main, script, leak-check, integrity,
-        # the runtime library build, the -O3 suites, and every Python test file.
+        # All suites, through l2c: runtime, compile-time main, script,
+        # leak-check, return-stack check, the runtime library build, the
+        # backends, the -O3 suites, and the tools' test files (the Python
+        # compiler, main.py, is frozen and not tested).
         run: python3 run_test_matrix.py
         timeout-minutes: 60
 
@@ -85,34 +87,6 @@ jobs:
 
       - name: Compile with warnings as errors
         run: make warnings
-
-  docs:
-    # The reference (the stdlib, the language and the compile-time words) as
-    # one HTML page, kept as an artifact of each run.
-    runs-on: docker
-    container:
-      image: python:3.14-trixie
-
-    steps:
-      - name: Install dependencies
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends nodejs git
-
-      - uses: https://code.forgejo.org/actions/checkout@v4
-
-      - name: Let git read the checkout (another owner in the container)
-        run: git config --global --add safe.directory '*'
-
-      - name: Build the reference page
-        run: python3 main.py --no-daemon --docs-html build/docs/l2-reference.html
-
-      - name: Upload the reference page
-        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
-        with:
-          name: l2-reference
-          path: build/docs/l2-reference.html
-          if-no-files-found: error
 
   asan:
     # l2c built with AddressSanitizer and UBSan compiles the whole suite
@@ -154,7 +128,7 @@ jobs:
         timeout-minutes: 30
 
   perf-gate:
-    # Compile-time performance against the pull request's base commit
+    # l2c's compile time against the pull request's base commit
     # (interleaved A/B runs, so machine noise affects both sides alike).
     if: github.event_name == 'pull_request'
     runs-on: docker
@@ -182,6 +156,11 @@ jobs:
 
       - name: Check out the base commit
         run: git worktree add ../l2-base ${{ github.event.pull_request.base.sha }}
+
+      - name: Build l2c in both checkouts
+        run: |
+          make build/l2c
+          make -C ../l2-base build/l2c
 
       - name: Compare compile time with the base
         run: python3 tools/bench_compile.py --ab ../l2-base --runs 9 --max-file-regression 5 --max-geomean 0
@@ -216,6 +195,11 @@ jobs:
 
       - name: Check out the base commit
         run: git worktree add ../l2-base ${{ github.event.pull_request.base.sha }}
+
+      - name: Build l2c in both checkouts
+        run: |
+          make build/l2c
+          make -C ../l2-base build/l2c
 
       - name: Compare runtime speed with the base
         run: python3 tools/bench_runtime.py --ab ../l2-base -n 5 --max-regression 15

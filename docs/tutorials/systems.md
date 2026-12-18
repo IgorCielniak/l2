@@ -222,7 +222,7 @@ word main
 
     # errors come back as negative errno values
     "/no/such/file" drop O_RDONLY 0 syscall.open puti cr     # ENOENT
-    -1 syscall.close puti cr                                 # EBADF
+    -1 0 SEEK_SET syscall.lseek puti cr                      # EBADF
     0
 end
 ```

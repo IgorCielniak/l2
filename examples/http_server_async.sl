@@ -29,7 +29,6 @@ import http_async.sl
 const DEFAULT_PORT 8080
 const BACKLOG 64
 const REQ_CAP 8192
-const SHUT_RD 0
 
 global server_fd
 global running

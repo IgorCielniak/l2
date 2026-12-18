@@ -1,152 +1,84 @@
 #!/usr/bin/env python3
-"""The compile-time tests (tools/test_ct_*.py) exercise the Python compiler
-in-process.  This runs them with the compiler's entry points recorded, then
-builds each recorded L2 scenario with main.c's compiler (build/l2c
---emit-asm: parse, compile-time code, emission) and checks that it accepts
-and rejects the same scenarios.
+"""The L2 scenarios of the compile-time tests (tools/test_ct_*.py, which
+exercise the Python compiler, now frozen and no longer run), built with the
+compiler under test (build/l2c --emit-asm: parse, compile-time code,
+emission): each must be accepted or rejected as recorded.
 
-    python3 tools/c_ct_scenarios.py             # summary, then each mismatch
+The scenarios are kept in tools/goldens/ct_scenarios.json (each one's files
+and which of them is compiled; taken from the compile-time tests' runs),
+the results in tools/goldens/test_c_ct_scenarios.json.
 
-Exits 1 when a scenario disagrees that KNOWN_DIFFERENCES does not list (by
-test id), or a listed test agrees now."""
+    python3 tools/c_ct_scenarios.py             # summary, then each difference
+    L2_UPDATE_GOLDENS=1 python3 tools/c_ct_scenarios.py   # record the results
+
+Exits 1 when a scenario's result is not the recorded one."""
 
 from __future__ import annotations
 
-import collections
-import contextlib
-import hashlib
-import importlib
-import io
+import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "tools"))
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import l2_target  # noqa: E402
+from golden import GOLDEN_DIR, Goldens  # noqa: E402
 
 L2C = l2_target.L2C
-
-KNOWN_DIFFERENCES: dict = {
-}
+SCENARIOS = GOLDEN_DIR / "ct_scenarios.json"
 
 
-def record(store: Path) -> list:
-    """Run the compile-time test suites with Compiler.compile_file,
-    compile_source and parse_file recorded: each outermost call's source (and
-    a copy of its directory) and whether the Python compiler accepted it."""
-    import l2_main
-    records: list = []
-    depth = [0]
-    current = [""]
-
-    def snapshot(path: Path) -> str:
-        path = Path(path).resolve()
-        if ROOT in path.parents and not str(path).startswith(tempfile.gettempdir()):
-            return str(path)
-        key = hashlib.sha1(f"{path}{len(records)}".encode()).hexdigest()[:12]
-        shutil.copytree(path.parent, store / key, dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns("*.o", "build"))
-        return str(store / key / path.name)
-
-    def wrap(name: str) -> None:
-        orig = getattr(l2_main.Compiler, name)
-
-        def run(self, *args, **kwargs):
-            if depth[0]:
-                return orig(self, *args, **kwargs)
-            depth[0] += 1
-            entry = {"test": current[0]}
-            try:
-                if name == "compile_source":
-                    path = store / f"source_{len(records)}.sl"
-                    path.write_text(args[0] if args else kwargs["source"], encoding="utf-8")
-                    entry["path"] = str(path)
-                else:
-                    entry["path"] = snapshot(args[0] if args else kwargs["path"])
-                result = orig(self, *args, **kwargs)
-                entry["ok"] = True
-                return result
-            except BaseException:
-                entry["ok"] = False
-                raise
-            finally:
-                depth[0] -= 1
-                if "path" in entry:
-                    records.append(entry)
-        setattr(l2_main.Compiler, name, run)
-
-    for name in ("compile_file", "compile_source", "parse_file"):
-        wrap(name)
-
-    class Result(unittest.TextTestResult):
-        def startTest(self, test):
-            current[0] = test.id()
-            super().startTest(test)
-
-    for module in sorted(p.stem for p in (ROOT / "tools").glob("test_ct_*.py")):
-        suite = unittest.defaultTestLoader.loadTestsFromModule(importlib.import_module(module))
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            unittest.TextTestRunner(stream=io.StringIO(), resultclass=Result).run(suite)
-    return records
+def scenarios() -> dict:
+    """{key: {"main": file name, "files": {name: text}}}; a key is the
+    test id it came from and its number there."""
+    return json.loads(SCENARIOS.read_text(encoding="utf-8"))
 
 
-def replay(entry: dict, work: Path) -> tuple:
-    path = Path(entry["path"])
+def replay(scenario: dict, work: Path) -> tuple:
+    """("accepted" or "rejected", the first error line)."""
+    src = Path(tempfile.mkdtemp(prefix="src-", dir=work))
     out = Path(tempfile.mkdtemp(prefix="build-", dir=work))
+    for name, text in scenario["files"].items():
+        (src / name).write_text(text, encoding="utf-8")
     try:
-        proc = subprocess.run([str(L2C), str(path), "-o", str(out / "p.asm"), "--emit-asm", "--temp-dir", str(out),
-                               "-I", str(ROOT), "-I", str(ROOT / "stdlib")],
-                              cwd=path.parent, capture_output=True, text=True, errors="replace", timeout=120)
+        proc = subprocess.run([str(L2C), str(src / scenario["main"]), "-o", str(out / "p.asm"), "--emit-asm",
+                               "--temp-dir", str(out), "-I", str(ROOT), "-I", str(ROOT / "stdlib")],
+                              cwd=src, capture_output=True, text=True, errors="replace", timeout=120)
     except subprocess.TimeoutExpired:
-        return entry, False, "[error] timed out"
+        return "rejected", "timed out"
     note = next((line for line in proc.stderr.splitlines() if "error" in line.lower()), "")
-    return entry, proc.returncode == 0, note
+    return ("accepted" if proc.returncode == 0 else "rejected"), note
 
 
-def compare() -> tuple:
-    """(agreeing scenario count, {test id: [notes]} of disagreeing ones)."""
+def results() -> dict:
+    """{key: (verdict, first error line)} of every scenario, built with the
+    compiler under test."""
+    items = sorted(scenarios().items())
     with tempfile.TemporaryDirectory(prefix="l2-ct-scenarios-") as tmp:
-        store = Path(tmp) / "scenarios"
-        store.mkdir()
-        records = record(store)
         with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-            results = list(pool.map(lambda e: replay(e, Path(tmp)), records))
-    differ: dict = collections.defaultdict(list)
-    agree = 0
-    for entry, c_ok, note in results:
-        if c_ok == entry["ok"]:
-            agree += 1
-        else:
-            how = "C accepts what Python rejects" if c_ok else f"C rejects what Python accepts: {note[:100]}"
-            test_id = entry["test"].split(".", 1)[1] if entry["test"].count(".") >= 3 else entry["test"]
-            differ[test_id].append(how)
-    return agree, len(results), dict(differ)
+            done = pool.map(lambda item: replay(item[1], Path(tmp)), items)
+            return {key: result for (key, _), result in zip(items, done)}
 
 
 def main() -> int:
     if not l2_target.require(L2C):
         print(f"{L2C} is not built (tools/build_l2_lib.sh)", file=sys.stderr)
         return 2
-    agree, total, differ = compare()
-    unexpected = {t: v for t, v in differ.items() if t not in KNOWN_DIFFERENCES}
-    print(f"{total} scenarios: {agree} agree; {len(differ)} tests differ ({len(differ) - len(unexpected)} known)")
-    for test_id, notes in sorted(differ.items()):
-        known = KNOWN_DIFFERENCES.get(test_id)
-        print(f"differ  {test_id}: {notes[0]}" + (f" (x{len(notes)})" if len(notes) > 1 else "")
-              + (f"  [known: {known}]" if known else ""))
-    stale = [t for t in KNOWN_DIFFERENCES if t not in differ]
-    for test_id in stale:
-        print(f"agrees  {test_id}: listed as a known difference; remove it from KNOWN_DIFFERENCES")
-    return 1 if unexpected or stale else 0
+    goldens = Goldens("test_c_ct_scenarios")
+    found = results()
+    differ = {key: (goldens.expected(key, verdict), verdict, note) for key, (verdict, note) in found.items()}
+    differ = {key: d for key, d in differ.items() if d[0] != d[1]}
+    goldens.prune()
+    accepted = sum(1 for verdict, _ in found.values() if verdict == "accepted")
+    print(f"{len(found)} scenarios ({accepted} accepted): {len(found) - len(differ)} as recorded, "
+          f"{len(differ)} differ")
+    for key, (expected, verdict, note) in sorted(differ.items()):
+        print(f"differ  {key}: {verdict} now, {expected or 'nothing'} recorded" + (f"\n  {note}" if note else ""))
+    return 1 if differ else 0
 
 
 if __name__ == "__main__":

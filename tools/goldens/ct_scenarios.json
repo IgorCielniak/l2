@@ -1,0 +1,1772 @@
+{
+ "test_ct_control.CloseOpTests.test_end_is_atomic#1": {
+  "files": {
+   "c.sl": "import stdlib.sl\nword open-bad\n  \"custom\" ct-control-frame-new\n  \"label\" \"L_first\" ct-control-add-close-op\n  dup \"close_ops\" ct-control-get drop \"not-a-descriptor\" list-append drop\n  ct-control-push\nend\nimmediate compile-only\nword main open-bad end 0 end\n"
+  },
+  "main": "c.sl"
+ },
+ "test_ct_control.CloseOpTests.test_nil_close_ops_closes_cleanly_and_data_is_not_cloned#1": {
+  "files": {
+   "c.sl": "import stdlib.sl\nword open-plain \"plain\" ct-control-frame-new ct-control-push end\nimmediate compile-only\nword open-data\n  \"d\" ct-control-frame-new\n  list-new >r\n  \"data\" r@ ct-control-add-close-op ct-control-push\n  r> 5 list-append drop\nend\nimmediate compile-only\nword a open-plain end end\nword b open-data end end\nword main 0 end\n"
+  },
+  "main": "c.sl"
+ },
+ "test_ct_control.CloseOpTests.test_unsupported_close_op_fails_at_emission#1": {
+  "files": {
+   "c.sl": "import stdlib.sl\nword open-weird \"w\" ct-control-frame-new \"no_such_op\" 1 ct-control-add-close-op ct-control-push end\nimmediate compile-only\nword main open-weird end 0 end\n"
+  },
+  "main": "c.sl"
+ },
+ "test_ct_control.OpAndLabelTests.test_last_line#1": {
+  "files": {
+   "c.sl": "import stdlib.sl\nword check ct-parser-last-line 3 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "c.sl"
+ },
+ "test_ct_control.OpAndLabelTests.test_op_emit_keeps_data_by_reference#1": {
+  "files": {
+   "c.sl": "import stdlib.sl\nword emit-list list-new dup \"data\" swap ct-op-emit 7 list-append drop end\nimmediate compile-only\nword body emit-list end\nword main 0 end\n"
+  },
+  "main": "c.sl"
+ },
+ "test_ct_control.OpAndLabelTests.test_unsupported_op_fails_at_emission#1": {
+  "files": {
+   "c.sl": "import stdlib.sl\nword bad \"no_such_op\" 1 ct-op-emit end\nimmediate compile-only\nword main bad 0 end\n"
+  },
+  "main": "c.sl"
+ },
+ "test_ct_control.OpenerAndOverrideTests.test_removing_a_builtin_opener_keeps_the_construct#1": {
+  "files": {
+   "c.sl": "import stdlib.sl\nword drop-for \"for\" ct-parser-unregister-block-opener end\ncompile-time drop-for\nword count 0 3 for 1 + end end\nword check count 3 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "c.sl"
+ },
+ "test_ct_control.OpenerAndOverrideTests.test_unavailable_override_handler_is_an_error#1": {
+  "files": {
+   "c.sl": "import stdlib.sl\nword reg \"while\" ct-control-register-override end\ncompile-time reg\nword main 0 while 0 do end 0 end\n"
+  },
+  "main": "c.sl"
+ },
+ "test_ct_control.OpenerAndOverrideTests.test_unregistered_name_uses_the_builtin#1": {
+  "files": {
+   "c.sl": "import stdlib.sl\nword reg \"if\" ct-control-register-override \"if\" ct-control-unregister-override end\ncompile-time reg\nword pick 1 if 7 else 8 end end\nword check pick 7 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "c.sl"
+ },
+ "test_ct_definitions.DispatchTests.test_ct_calls_observe_new_selection#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword helper 1 end\nword use helper end\nword first use 1 == static-assert end\ncompile-time first\nword helper 2 end\nword second use 2 == static-assert end\ncompile-time second\nword drop_it \"helper\" ct-definition-candidates 0 list-get \"handle\" map-get drop\n    ct-definition-unregister static-assert end\ncompile-time drop_it\nword third use 1 == static-assert end\ncompile-time third\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.DispatchTests.test_runtime_only_winner_does_not_fall_through#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword pickx 1 end\npriority 1\nword pickx 2 end runtime-only\nword probe pickx drop end\ncompile-time probe\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.LifecycleWordTests.test_bodies_assembly_and_set_asm#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword body_word 1 2 + end\n:asm raw { nop };\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.LifecycleWordTests.test_clone#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\npriority 3\nword orig ( a -- b ) 1 + end\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.LifecycleWordTests.test_clone_does_not_copy_intrinsic_baselines#1": {
+  "files": {
+   "d.sl": "word CT 7 end\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.LifecycleWordTests.test_owned_candidates_reject_generic_mutation#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword owned 1 end\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.LifecycleWordTests.test_rename#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword src 1 end\nword src 2 end\npriority 5\nword dst 3 end\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.LifecycleWordTests.test_renamed_candidate_becomes_newest_and_is_emitted#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword helper_a 41 end\nword helper 1 end\nword main helper 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.LifecycleWordTests.test_set_flags#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword flagged 1 end\n:asm raw { nop };\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.LifecycleWordTests.test_set_priority_by_handle_and_name#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword pickx 1 end\nword pickx 2 end\nword solo 3 end\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.LifecycleWordTests.test_unregister_by_name_needs_a_unique_candidate#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword twice 1 end\nword twice 2 end\nword once 3 end\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.PreferL2Tests.test_prefer_l2_errors_and_missing_names#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword rt 1 end runtime-only\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.PreferL2Tests.test_prefer_l2_runs_definition_instead_of_intrinsic#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword list-new 77 end\nword probe \"list-new\" ct-definition-prefer-l2-by-name drop end\ncompile-time probe\nword check list-new 77 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.RecordAndHandleTests.test_argument_errors#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword plain 1 end\ninline word fast 2 end\n:asm raw { nop };\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.RecordAndHandleTests.test_handle_identity_and_staleness#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword plain 1 end\ninline word fast 2 end\n:asm raw { nop };\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.RecordAndHandleTests.test_record_shape_and_immutability#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword plain 1 end\ninline word fast 2 end\n:asm raw { nop };\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.RecordAndHandleTests.test_records_are_detached_snapshots#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword plain 1 end\ninline word fast 2 end\n:asm raw { nop };\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.RegisterSourceTests.test_batch_returns_handles_and_publishes_per_candidate#1": {
+  "files": {
+   "d.sl": "            import stdlib.sl\n            word batch\n                \"word one 1 end\n# between\n:asm two { nop };\" ct-definition-register-source\n                dup list-length 2 == static-assert\n                0 list-get ct-definition-source static-assert \"word one 1 end\" string-equal? static-assert\n            end\n            compile-time batch\n            word main one drop 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.RegisterSourceTests.test_requires_an_active_compilation#1": {
+  "files": {
+   "d.sl": "word main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.RegisterSourceTests.test_validation_failure_registers_nothing#1": {
+  "files": {
+   "d.sl": "            import stdlib.sl\n            word bad \"word leaked 1 end\nword broken else end\" ct-definition-register-source drop end\n            compile-time bad\n            word main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.RegisterSourceTests.test_validation_failure_registers_nothing#2": {
+  "files": {
+   "d.sl": "            import stdlib.sl\n            word bad \"word ok 1 end\nextern foo 1 1\" ct-definition-register-source drop end\n            compile-time bad\n            word main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.SelectionTests.test_equal_priority_newest_wins_and_unregister_reveals_fallback#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword pickx 1 end\nword pickx 2 end\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.SelectionTests.test_intrinsic_only_names_have_no_candidates#1": {
+  "files": {
+   "d.sl": "word main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.SelectionTests.test_priority_and_registration_order#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\npriority 5\nword pickx 1 end\nword pickx 2 end\npriority -3\nword pickx 3 end\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.SelectionTests.test_source_definition_keeps_intrinsic_baselines#1": {
+  "files": {
+   "d.sl": "word CT 7 end\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.SourceTests.test_exact_declaration_slices#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\npriority 2\nword spaced   1   # comment\n  2 + end\n:asm raw {\n  nop\n};\nmacro twice (x) `$x $x` emit ;\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.SourceTests.test_generated_definitions_have_no_source#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nmacro defconst (name value) `word $name $value end` emit ;\ndefconst seven 7\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.StagingAndOrderTests.test_partial_definition_is_invisible_to_ct_code#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword probe \"staged\" ct-definition-exists? 0 == static-assert end\nword staged compile-time probe 1 end\nword after \"staged\" ct-definition-exists? static-assert end\ncompile-time after\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.StagingAndOrderTests.test_predeclare_completes_the_same_candidate#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword a\n    ct-definition-predeclare-all\n    b 42 == static-assert\nend compile-time a\nword b 42 end\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.StagingAndOrderTests.test_shadowed_registration_publishes_without_selection_change#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\npriority 1\nword shadow 1 end\nword shadow 2 end\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_definitions.StagingAndOrderTests.test_source_events_follow_word_compile_end#1": {
+  "files": {
+   "d.sl": "import stdlib.sl\nword first 1 end\nword main 0 end\n"
+  },
+  "main": "d.sl"
+ },
+ "test_ct_events_ext.EventDefaultsTests.test_definition_events_only_when_wanted#1": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword watcher drop end\nword setup \"compiler.error*\" \"watcher\" nil ct-event-subscribe drop end\ncompile-time setup\nword later 1 drop end\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.EventDefaultsTests.test_definition_events_only_when_wanted#2": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword watcher drop end\nword setup \"definition.candidates.changed\" \"watcher\" nil ct-event-subscribe drop end\ncompile-time setup\nword later 1 drop end\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.ExecutionEventTests.test_execution_events_only_when_wanted#1": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword watcher drop end\nword setup \"compiler.error*\" \"watcher\" nil ct-event-subscribe drop end\ncompile-time setup\nword later 1 drop end\ncompile-time later\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.ExecutionEventTests.test_execution_events_only_when_wanted#2": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword watcher drop end\nword setup \"ct.execute.end\" \"watcher\" nil ct-event-subscribe drop end\ncompile-time setup\nword later 1 drop end\ncompile-time later\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.ExecutionEventTests.test_other_subscribers_still_see_a_handlers_calls#1": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword marker 0 drop end\nword caller drop marker end\nword counter\n  event-payload \"word\" map-get drop \"marker\" string-equal? if \"marker call seen\" ct-diagnostic-note end\nend\nword setup\n  \"ct.execute.begin\" \"counter\" nil ct-event-subscribe drop\n  \"app.evt\" \"caller\" nil ct-event-subscribe drop\n  \"app.evt\" nil ct-event-emit drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.ExecutionEventTests.test_wildcard_handler_does_not_reenter_on_its_own_calls#1": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword watcher event-name \"app.\" string-starts-with? if \"saw app event\" ct-diagnostic-note end end\nword setup \"*\" \"watcher\" nil ct-event-subscribe drop \"app.evt\" nil ct-event-emit drop end\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.HandlerFailureTests.test_exclusions_unwind_after_recovery#1": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword flaky drop \"flaky\" ct-parser-error end\nword fixer drop ct-recovery-resume drop end\nword setup\n  \"app.*\" \"flaky\" nil ct-event-subscribe drop\n  \"compiler.error\" \"fixer\" nil ct-event-subscribe drop\n  \"app.one\" nil ct-event-emit drop\n  \"app.two\" nil ct-event-emit drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.HandlerFailureTests.test_failing_subscription_is_excluded_from_its_nested_dispatch#1": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword bad drop \"always fails\" ct-parser-error end\nword setup\n  \"app.evt\" \"bad\" nil ct-event-subscribe drop\n  \"compiler.error*\" \"bad\" nil ct-event-subscribe drop\n  \"app.evt\" nil ct-event-emit drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.HandlerFailureTests.test_resumed_failure_continues_the_dispatch#1": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword bad drop \"bad handler\" ct-parser-error end\nword good drop \"good ran\" ct-diagnostic-note end\nword fixer\n  event-payload dup \"event-handler\" map-get static-assert\n  \"handler\" map-get drop \"bad\" string-equal? static-assert\n  \"diagnostic\" map-get drop diagnostic-code \"ct-parser-error-raised\" string-equal? static-assert\n  ct-recovery-resume drop\nend\nword setup\n  \"app.evt\" \"bad\" nil ct-event-subscribe drop\n  \"app.evt\" \"good\" nil ct-event-subscribe drop\n  \"compiler.error\" \"fixer\" nil ct-event-subscribe drop\n  \"app.evt\" nil ct-event-emit drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.HandlerFailureTests.test_wrapper_error_for_stack_imbalance_is_recoverable#1": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword leaky drop 1 end\nword fixer\n  event-payload \"diagnostic\" map-get drop diagnostic-code\n  \"event-handler-failed\" string-equal? static-assert\n  ct-recovery-resume drop\nend\nword setup\n  \"compiler.error.recovery_error\" \"fixer\" nil ct-event-subscribe drop\n  \"app.evt\" \"leaky\" nil ct-event-subscribe drop\n  \"app.evt\" nil ct-event-emit drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.OwnedSubscriptionTests.test_ineligible_owner_skips_and_bad_owners_fail#1": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword owned 1 end\nword listener drop \"heard\" ct-diagnostic-note end\nword setup\n  \"p\" ct-lang-create drop \"p\" \"owned\" ct-lang-register-word drop\n  \"app.evt\" \"listener\" \"owned\" ct-definition-candidates 0 list-get \"handle\" map-get drop\n  ct-event-subscribe drop\n  \"app.evt\" nil ct-event-emit drop\n  \"p\" ct-lang-activate drop\n  \"app.evt\" nil ct-event-emit drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.OwnedSubscriptionTests.test_ineligible_owner_skips_and_bad_owners_fail#2": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword setup \"e\" \"x\" 5 ct-event-subscribe drop end\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.OwnedSubscriptionTests.test_ineligible_owner_skips_and_bad_owners_fail#3": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword gone 1 end\nword setup\n  \"gone\" ct-definition-candidates 0 list-get \"handle\" map-get drop\n  \"gone\" ct-definition-unregister-by-name drop\n  \"e\" \"x\" rot ct-event-subscribe drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.OwnedSubscriptionTests.test_owned_subscription_lifecycle#1": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword owner_word 1 end\nword listener drop \"heard\" ct-diagnostic-note end\nword setup\n  \"app.evt\" \"listener\" \"owner_word\" ct-definition-candidates 0 list-get \"handle\" map-get drop\n  ct-event-subscribe drop\n  \"app.evt\" nil ct-event-emit drop\n  \"owner_word\" ct-definition-unregister-by-name static-assert\n  \"app.evt\" nil ct-event-emit drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.StreamTests.test_stream_controls_without_a_sink#1": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword check\n  ct-event-stream-enabled? 0 == static-assert\n  0 ct-event-stream-set-enabled 0 == static-assert\nend\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_events_ext.StreamTests.test_stream_controls_without_a_sink#2": {
+  "files": {
+   "e.sl": "import stdlib.sl\nword check 1 ct-event-stream-set-enabled drop end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "e.sl"
+ },
+ "test_ct_fast_paths.PlainDefinitionTests.test_events_still_see_each_call#1": {
+  "files": {
+   "prog.sl": "import stdlib.sl\nword f 1 drop end\nword check 1 2 + drop f end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "prog.sl"
+ },
+ "test_ct_frontend.FrontendHeaderTests.test_frontend_frame_and_origin#1": {
+  "files": {
+   "calc.sl": "import stdlib.sl\n\n# calc-strip-header [* | tokens] -> [* | tokens]\nword calc-strip-header\n  dup list-length 0 == if exit end\n  dup 0 list-get token-lexeme \"frontend\" string-equal? 0 == if exit end\n  dup list-length 2 > if\n    dup 2 list-get token-line over 0 list-get token-line == if 3 else 2 end\n  else 2 end\n  over list-length list-slice\nend\ncompile-only\n\n# calc-emit [*, out | token] -> [* | out]\nword calc-emit\n  dup token-lexeme \"plus\" string-equal? if \"+\" token-with-lexeme list-append exit end\n  dup token-lexeme \"say\" string-equal? if\n    dup \"puti\" token-with-lexeme rot swap list-append\n    swap \"cr\" token-with-lexeme list-append exit\n  end\n  list-append\nend\ncompile-only\n\n# frontend-parse [*, text | path] -> [* | tokens]\nword frontend-parse\n  ct-tokenizer-run calc-strip-header\n  list-new swap\n  dup list-length for\n    dup i list-get rot swap calc-emit swap\n  end\n  drop\nend\ncompile-only\n\nword calc-parse frontend-parse end\ncompile-only\n\nword bad-two drop drop 1 2 end\ncompile-only\nword bad-item drop drop list-new \"x\" list-append end\ncompile-only\nword bad-fail drop drop \"boom\" ct-parser-error end\ncompile-only\nword bad-runtime drop drop list-new end\nruntime-only\n",
+   "prog.sl": "frontend \"calc.sl\"\nword main 2 3 plus say 0 end\n"
+  },
+  "main": "prog.sl"
+ },
+ "test_ct_frontend.FrontendHeaderTests.test_implementation_loaded_once#1": {
+  "files": {
+   "a.sl": "frontend \"calc.sl\"\nword a 1 1 plus end\n",
+   "b.sl": "frontend \"calc.sl\"\nword b 2 2 plus end\n",
+   "calc.sl": "import stdlib.sl\n\n# calc-strip-header [* | tokens] -> [* | tokens]\nword calc-strip-header\n  dup list-length 0 == if exit end\n  dup 0 list-get token-lexeme \"frontend\" string-equal? 0 == if exit end\n  dup list-length 2 > if\n    dup 2 list-get token-line over 0 list-get token-line == if 3 else 2 end\n  else 2 end\n  over list-length list-slice\nend\ncompile-only\n\n# calc-emit [*, out | token] -> [* | out]\nword calc-emit\n  dup token-lexeme \"plus\" string-equal? if \"+\" token-with-lexeme list-append exit end\n  dup token-lexeme \"say\" string-equal? if\n    dup \"puti\" token-with-lexeme rot swap list-append\n    swap \"cr\" token-with-lexeme list-append exit\n  end\n  list-append\nend\ncompile-only\n\n# frontend-parse [*, text | path] -> [* | tokens]\nword frontend-parse\n  ct-tokenizer-run calc-strip-header\n  list-new swap\n  dup list-length for\n    dup i list-get rot swap calc-emit swap\n  end\n  drop\nend\ncompile-only\n\nword calc-parse frontend-parse end\ncompile-only\n\nword bad-two drop drop 1 2 end\ncompile-only\nword bad-item drop drop list-new \"x\" list-append end\ncompile-only\nword bad-fail drop drop \"boom\" ct-parser-error end\ncompile-only\nword bad-runtime drop drop list-new end\nruntime-only\n",
+   "main.sl": "import stdlib.sl\nimport a.sl\nimport b.sl\nword main a b + puti cr 0 end\n"
+  },
+  "main": "main.sl"
+ },
+ "test_ct_frontend.ParserDrivenImportTests.test_import_is_deduplicated#1": {
+  "files": {
+   "calc.sl": "import stdlib.sl\n\n# calc-strip-header [* | tokens] -> [* | tokens]\nword calc-strip-header\n  dup list-length 0 == if exit end\n  dup 0 list-get token-lexeme \"frontend\" string-equal? 0 == if exit end\n  dup list-length 2 > if\n    dup 2 list-get token-line over 0 list-get token-line == if 3 else 2 end\n  else 2 end\n  over list-length list-slice\nend\ncompile-only\n\n# calc-emit [*, out | token] -> [* | out]\nword calc-emit\n  dup token-lexeme \"plus\" string-equal? if \"+\" token-with-lexeme list-append exit end\n  dup token-lexeme \"say\" string-equal? if\n    dup \"puti\" token-with-lexeme rot swap list-append\n    swap \"cr\" token-with-lexeme list-append exit\n  end\n  list-append\nend\ncompile-only\n\n# frontend-parse [*, text | path] -> [* | tokens]\nword frontend-parse\n  ct-tokenizer-run calc-strip-header\n  list-new swap\n  dup list-length for\n    dup i list-get rot swap calc-emit swap\n  end\n  drop\nend\ncompile-only\n\nword calc-parse frontend-parse end\ncompile-only\n\nword bad-two drop drop 1 2 end\ncompile-only\nword bad-item drop drop list-new \"x\" list-append end\ncompile-only\nword bad-fail drop drop \"boom\" ct-parser-error end\ncompile-only\nword bad-runtime drop drop list-new end\nruntime-only\n",
+   "lib.sl": "word one 1 end\n",
+   "main.sl": "import stdlib.sl\nimport lib.sl\nimport \"lib.sl\"\nword main one puti cr 0 end\n"
+  },
+  "main": "main.sl"
+ },
+ "test_ct_macros.BindingAndExecutionTests.test_bindings_are_repeatable_values#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro twice (x) $x token-lexeme $x token-lexeme string-equal? static-assert `$x $x +` emit ;\nword check twice 21 42 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.BindingAndExecutionTests.test_failed_body_discards_pending_output#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro bad `999` emit \"boom\" ct-parser-error ;\nword main bad 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.BindingAndExecutionTests.test_fast_path_matches_general_path#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro fast (a b) `$a $b +` emit ;\nmacro slow (a b) 0 drop `$a $b +` emit ;\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.BindingAndExecutionTests.test_fast_path_matches_general_path#2": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro fast (a b) `$a $b +` emit ;  macro slow (a b) 0 drop `$a $b +` emit ;\nword check fast 2 3 slow 2 3 == 1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.BindingAndExecutionTests.test_generated_macro_definition#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro make_twice `macro twice (y) \\` \\$y \\$y + \\` emit ;` emit ;  make_twice\nword check twice 21 42 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.BindingAndExecutionTests.test_isolated_stack_discards_leftovers#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro noisy 1 2 3 `4` emit ;\nword check 10 noisy + 14 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.BindingAndExecutionTests.test_macro_context#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword ctx_name ct-macro-context \"macro\" map-get drop end compile-only\nmacro inner\n  ct-macro-context\n  dup \"macro\" map-get drop \"inner\" string-equal? static-assert\n  dup \"expansion-trace\" map-get drop list-length 2 == static-assert\n  dup \"call-site\" map-get drop nil? 0 == static-assert\n  \"definition-origin\" map-get drop nil? 0 == static-assert\n;\nmacro outer ctx_name \"outer\" string-equal? static-assert inner ;\nword main outer 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.BindingAndExecutionTests.test_macro_context#2": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe ct-macro-context drop end\ncompile-time probe\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.BindingAndExecutionTests.test_nested_direct_call_and_emitted_call#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\n\nmacro increment (x) `$x 1 +` emit ;\nmacro increment_next increment ;\nmacro add (x y) `$x $y +` emit ;\nmacro add_twice (x) `add $x $x` emit ;\n\nword check increment_next 41 42 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.BindingAndExecutionTests.test_nested_direct_call_and_emitted_call#2": {
+  "files": {
+   "m.sl": "import stdlib.sl\n\nmacro increment (x) `$x 1 +` emit ;\nmacro increment_next increment ;\nmacro add (x y) `$x $y +` emit ;\nmacro add_twice (x) `add $x $x` emit ;\n\nword check add_twice 21 42 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.BindingAndExecutionTests.test_unbound_name_is_an_error#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro m (x) $y drop ;\nword main m 1 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.BindingAndExecutionTests.test_winner_first_selection#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro pick `1` emit ;\npriority 1\nword pick 2 end\nword check pick 2 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.BindingAndExecutionTests.test_winner_first_selection#2": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro rt `1` emit ;\nword mark \"rt\" map-new \"runtime-only\" 1 map-set ct-definition-set-flags-by-name drop end\ncompile-time mark\nword main rt 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_arguments_are_not_expanded#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro answer `42` emit ;  macro grab (x) $x token-lexeme \"answer\" string-equal? static-assert `1` emit ;\nword check grab answer 1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_commas_are_ordinary_tokens#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro second (a b) $b token-lexeme \",\" string-equal? static-assert `7` emit ;\nword check second x , 7 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_empty_expansion#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro erase (x) ;\nword check 41 erase 99 1 + 42 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_insufficient_arguments#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro add (x y) `$x $y +` emit ;\nword main 0 end\nadd 1\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_invalid_parameter_lists#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro m (x x) `1` emit ;\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_invalid_parameter_lists#2": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro m (if) `1` emit ;\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_invalid_parameter_lists#3": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro m (end) `1` emit ;\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_invalid_parameter_lists#4": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro m (1x) `1` emit ;\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_invalid_parameter_lists#5": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro m (x `1` emit ;\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_quotation_argument_is_one_value#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro run (code) $code emit ;\nword check run `40 2 +` 42 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_semicolon_inside_a_block_is_not_the_terminator#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro m 1 if `;` drop end `5` emit ;\nword check m 5 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_unterminated_macro#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword main 0 end\nmacro m `1` emit\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_zero_and_fixed_arity#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro answer `42` emit ;\nword check answer 42 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_zero_and_fixed_arity#2": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro add (x y) `$x $y +` emit ;\nword check add 20 22 42 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.DefinitionAndArgumentTests.test_zero_and_fixed_arity#3": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro add () `1` emit ;\nword check add 1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.EventTests.test_failed_expansion_event#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro bad \"boom\" ct-parser-error ;\nword main bad 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.EventTests.test_macro_expansion_events#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro child (x) `$x 1 +` emit ;\nmacro parent child ;\nword main parent 41 drop 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.EventTests.test_no_payloads_without_listeners#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro m `1` emit ;\nword main m drop 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.MacroRecordTests.test_get_returns_detached_record#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro add (x y) `$x $y +` emit ;\nword plain 1 end\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.MacroRecordTests.test_set_body_of_a_word#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword value 1 end\nword change \"value\" `40 2 +` ct-definition-set-body-by-name static-assert end\ncompile-time change\nword check value 42 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.MacroRecordTests.test_set_body_of_a_word#2": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro add (x y) `$x $y +` emit ;\nword plain 1 end\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.MacroRecordTests.test_set_does_not_execute_the_body#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro add (x y) `$x $y +` emit ;\nword plain 1 end\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.MacroRecordTests.test_set_targets#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro add (x y) `$x $y +` emit ;\nword plain 1 end\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.MacroRecordTests.test_set_updates_in_place_and_publishes_update#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro add (x y) `$x $y +` emit ;\nword plain 1 end\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.MacroRecordTests.test_set_validates_atomically#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro add (x y) `$x $y +` emit ;\nword plain 1 end\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.PackAdoptionTests.test_register_macro_adopts_the_selected_candidate#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nmacro m `1` emit ;\nword setup\n  \"pack\" ct-lang-create drop\n  \"pack\" ct-lang-activate drop\n  \"pack\" \"m\" ct-lang-register-macro static-assert\n  \"pack\" \"m\" ct-lang-register-macro 0 == static-assert\n  \"pack\" \"missing\" ct-lang-register-macro 0 == static-assert\nend\ncompile-time setup\nword check m 1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_macros.RetirementTests.test_retired_words_are_gone#1": {
+  "files": {
+   "m.sl": "word main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.InputAndBindingTests.test_bindings_are_values_in_clause_bodies#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$x, $y:syntax] =>\n      $x token-lexeme \"a\" string-equal? static-assert\n      $x token-lexeme \"a\" string-equal? static-assert\n      $y syntax-length 2 == static-assert\n      `$x $y` emit\n  end\nend immediate compile-only\nword a 40 end\nword check probe a `2 +` 42 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.InputAndBindingTests.test_break_out_of_a_clause_restores_bindings#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  0 begin\n    match\n      [.] => 1 +\n      [$stop] => break\n    end\n  again\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe . . . ; 3 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.InputAndBindingTests.test_helpers_do_not_see_caller_bindings#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword helper `$x` drop end compile-only\nword probe match [$x] => helper end end immediate compile-only\nword main probe a 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.InputAndBindingTests.test_nested_match_and_shadowing#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$x, then] =>\n      match\n        [$x] => $x token-lexeme \"inner\" string-equal? static-assert\n      end\n      $x token-lexeme \"outer\" string-equal? static-assert\n  end\nend immediate compile-only\nword check probe outer then inner end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.InputAndBindingTests.test_quotation_is_one_input_value#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$q:syntax] => 1  [_] => 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe `1 2 +`  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.InputAndBindingTests.test_quotation_is_one_input_value#2": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$q:syntax] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe x  2 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.InputAndBindingTests.test_quotation_is_one_input_value#3": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$q:ident] => 1  [$q] => 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe `x`  2 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.InputAndBindingTests.test_quotation_is_one_input_value#4": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$a, $a] => 1  [_] => 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe `p q` `p q`  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.InputAndBindingTests.test_unterminated_quotation_in_input#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [$q] => end end immediate compile-only\nword main probe `1 2\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_insufficient_input_fails_the_clause#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [a, b, c] => 1 [_] => 2 end drop end immediate compile-only\nword main 0 end\nprobe\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_literal_is_exact_spelling#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [0] => 1  [_] => 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe 0x0 drop 2 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_literals_and_first_match_order#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [0, +, $x] => 1  [0] => 2  [_] => 3\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe 0 + 9  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_literals_and_first_match_order#2": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [0, +, $x] => 1  [0] => 2  [_] => 3\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe 0  2 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_literals_and_first_match_order#3": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [0, +, $x] => 1  [0] => 2  [_] => 3\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe 5 drop 3 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_no_clause_errors_without_advancing#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [a] => end end immediate compile-only\nword main probe zzz 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_repeated_binding_requires_equal_values#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$a, $a] => 1  [_] => 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe x x  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_repeated_binding_requires_equal_values#2": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$a, $a] => 1  [_] => ct-parser-consume drop ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe x y  2 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:ident] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe foo  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#10": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:string] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe \"s\"  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#11": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:string] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe s  2 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#12": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:char] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe 'c'  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#13": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:literal] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe \"s\"  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#14": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:literal] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe true  2 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#15": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:any] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe anything  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#2": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:ident] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe 1x  2 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#3": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:int] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe -12  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#4": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:int] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe 0x1f  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#5": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:int] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe 1.5  2 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#6": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:float] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe 1.5  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#7": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:float] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe 2  2 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#8": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:number] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe 2  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_typed_constraints#9": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$v:number] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe 2.5  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_wildcard_and_escapes#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [*, *] => 1  [_] => 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe a b  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_wildcard_and_escapes#2": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [\\*] => 1  [_] => 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe *  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_wildcard_and_escapes#3": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [\\*] => 1  [_] => ct-parser-consume drop 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe x  2 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_wildcard_and_escapes#4": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [a, \\,, b] => 1  [_] => 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe a , b  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_wildcard_and_escapes#5": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [\\_] => 1  [_] => 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe _  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.PatternTests.test_wildcard_and_escapes#6": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [\\$x] => 1  [_] => 2\n  end\n  int>string ct-parser-current swap token-with-lexeme list-new swap list-append list>syntax emit\nend immediate compile-only\nword check probe $x  1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.RuntimeTests.test_bindings_in_runtime_match_are_rejected#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword main 1 match [$x] => end 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.RuntimeTests.test_match_without_input_stream#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [_] => end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_duplicate_pattern_warning_ignores_binding_names#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe\n  match\n    [$a, x] => 1 drop\n    [$b, x] => 2 drop\n    [$a:int, x] => 3 drop\n    [_] =>\n  end\nend compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#10": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [$x:intt] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#11": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [$x:Int] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#12": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [$if] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#13": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [$end] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#14": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [$1x] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#15": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [_] => 1 [a] => 2 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#16": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [a] => 1 [_] => _ end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#2": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [a,] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#3": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [a,,b] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#4": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [a b] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#5": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [\\] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#6": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [$*rest] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#7": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [!x] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#8": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [foo?] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_invalid_patterns#9": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [$x+] => 1 end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_match_needs_a_clause#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match 1 drop end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_match.ValidationTests.test_validated_even_when_not_executed#1": {
+  "files": {
+   "m.sl": "import stdlib.sl\nword probe match [a] => 1 0 if match [foo?] => 2 end end end end compile-only\nword main 0 end\n"
+  },
+  "main": "m.sl"
+ },
+ "test_ct_native_equivalents.AgreementTests.test_booleans_act_as_integers#1": {
+  "files": {
+   "n.sl": "import stdlib.sl\nword main 0 end\n"
+  },
+  "main": "n.sl"
+ },
+ "test_ct_native_equivalents.StackPreservationTests.test_string_mode_keeps_strings_below#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword check 7 \"keep\" \"\" puts \"keep\" string-equal? static-assert 7 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_native_equivalents.StackPreservationTests.test_strings_below_a_native_word#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword check 5 \"ab\" 1 2 + drop drop 5 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_native_equivalents.StackPreservationTests.test_strings_below_a_native_word#2": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword check 5 \"ab\" 1 2 == drop drop 5 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_native_equivalents.StackPreservationTests.test_strings_below_integer_words#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword check 5 \"ab\" 1 2 == drop drop 5 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_native_equivalents.StackPreservationTests.test_strings_below_integer_words#2": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword check 5 \"ab\" dup string-length 2 == static-assert drop 5 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_native_equivalents.StringCellTests.test_other_values_are_type_errors#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword check list-new 1 + drop end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_native_equivalents.StringCellTests.test_other_values_are_type_errors#2": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword check nil 1 - drop end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_native_equivalents.StringCellTests.test_other_values_are_type_errors#3": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword check 1 list-new < drop end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_native_equivalents.StringCellTests.test_string_below_an_integer_operand#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword check 5 \"xy\" + drop 5 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_native_equivalents.StringCellTests.test_string_length_cell_takes_part#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword check \"abc\" 1 + 4 == static-assert drop end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_native_equivalents.StringCellTests.test_string_length_cell_takes_part#2": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword check \"abcd\" 2 - 2 == static-assert drop end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_native_equivalents.StringCellTests.test_string_length_cell_takes_part#3": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword check \"abc\" 3 == static-assert drop end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_native_equivalents.StringCellTests.test_string_length_cell_takes_part#4": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword check \"abc\" 3 > 0 == static-assert drop end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_output.BssTests.test_append_keeps_the_standard_layout#1": {
+  "files": {
+   "o.sl": "import stdlib.sl\nword setup\n\"ct_extra: resq 4\" ct-output-append-bss\nend\ncompile-time setup\n\nword main { 1 2 } drop 0 end\n"
+  },
+  "main": "o.sl"
+ },
+ "test_ct_output.BssTests.test_set_replaces_and_clear_empties_but_compiler_bss_stays#1": {
+  "files": {
+   "o.sl": "import stdlib.sl\nword setup\nlist-new \"ct_only: resq 1\" list-append ct-output-set-bss\nend\ncompile-time setup\n\nword main { 1 2 } drop 0 end\n"
+  },
+  "main": "o.sl"
+ },
+ "test_ct_output.BssTests.test_set_replaces_and_clear_empties_but_compiler_bss_stays#2": {
+  "files": {
+   "o.sl": "import stdlib.sl\nword setup\nct-output-clear-bss \"after: resq 2\" ct-output-append-bss\nend\ncompile-time setup\n\nword main { 1 2 } drop 0 end\n"
+  },
+  "main": "o.sl"
+ },
+ "test_ct_output.DataTests.test_fragments_keep_order_after_definition_data#1": {
+  "files": {
+   "o.sl": "import stdlib.sl\nword setup\n\"ct_a: dq 1\" ct-output-append-data \"ct_b: dq 2\" ct-output-append-data\nend\ncompile-time setup\n\nword main \"ok\" puts 0 end\n"
+  },
+  "main": "o.sl"
+ },
+ "test_ct_output.DataTests.test_set_and_clear_keep_compiler_data#1": {
+  "files": {
+   "o.sl": "import stdlib.sl\nword setup\n\"ct_a: dq 1\" ct-output-append-data list-new \"ct_c: dq 3\" list-append ct-output-set-data\nend\ncompile-time setup\n\nword main \"ok\" puts 0 end\n"
+  },
+  "main": "o.sl"
+ },
+ "test_ct_output.DataTests.test_set_and_clear_keep_compiler_data#2": {
+  "files": {
+   "o.sl": "import stdlib.sl\nword setup\n\"ct_a: dq 1\" ct-output-append-data ct-output-clear-data\nend\ncompile-time setup\n\nword main \"ok\" puts 0 end\n"
+  },
+  "main": "o.sl"
+ },
+ "test_ct_output.TextPreambleTests.test_does_not_affect_default_startup#1": {
+  "files": {
+   "o.sl": "import stdlib.sl\nword setup\n\"; mentions _start: but owns nothing\" ct-output-append-text-preamble\nend\ncompile-time setup\n\nword main \"ok\" puts 0 end\n"
+  },
+  "main": "o.sl"
+ },
+ "test_ct_output.TextPreambleTests.test_explicit_start_definition_still_suppresses_the_stub#1": {
+  "files": {
+   "o.sl": "           import stdlib.sl\n           word setup\n\n           end\n           compile-time setup\n           :asm _start { mov rax, 60\nxor rdi, rdi\nsyscall } ;\n           word main \"ok\" puts 0 end\n"
+  },
+  "main": "o.sl"
+ },
+ "test_ct_output.TextPreambleTests.test_placement_after_runtime_prelude_before_definitions#1": {
+  "files": {
+   "o.sl": "import stdlib.sl\nword setup\n\"; PRE-1\" ct-output-append-text-preamble \"; PRE-2\" ct-output-append-text-preamble\nend\ncompile-time setup\n\nword main \"ok\" puts 0 end\n"
+  },
+  "main": "o.sl"
+ },
+ "test_ct_output.TextPreambleTests.test_set_and_clear#1": {
+  "files": {
+   "o.sl": "import stdlib.sl\nword setup\n\"; GONE\" ct-output-append-text-preamble list-new \"; A\" list-append \"; B\" list-append ct-output-set-text-preamble\nend\ncompile-time setup\n\nword main \"ok\" puts 0 end\n"
+  },
+  "main": "o.sl"
+ },
+ "test_ct_output.TextPreambleTests.test_set_and_clear#2": {
+  "files": {
+   "o.sl": "import stdlib.sl\nword setup\n\"; GONE\" ct-output-append-text-preamble ct-output-clear-text-preamble\nend\ncompile-time setup\n\nword main \"ok\" puts 0 end\n"
+  },
+  "main": "o.sl"
+ },
+ "test_ct_packs.GlobalHookTests.test_global_hook_binds_a_candidate#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\nword hook token-lexeme \"gone\" string-equal? end\nword install \"hook\" ct-parser-set-token-hook end\ncompile-time install\nword redefine `word hook drop 0 end` emit end\ncompile-time redefine\nword value 3 gone end\nword stop ct-parser-clear-token-hook ct-parser-clear-token-hook end\ncompile-time stop\nword gone 4 end\nword after gone end\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.GlobalHookTests.test_global_hook_rejections#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"missing\" ct-parser-set-token-hook\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.GlobalHookTests.test_global_hook_rejections#2": {
+  "files": {
+   "p.sl": "import stdlib.sl\nmacro mac `1` emit ;\nword check\n\"mac\" ct-parser-set-token-hook\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.GlobalHookTests.test_global_hook_rejections#3": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"list-new\" ct-parser-set-token-hook\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.LifecycleTests.test_create_activate_deactivate_remove#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\n\"p\" ct-lang-create 1 == static-assert\n\"p\" ct-lang-create 0 == static-assert\n\"p\" ct-lang-exists? static-assert\n\"p\" ct-lang-active? 0 == static-assert\n\"missing\" ct-lang-active? 0 == static-assert\n\"missing\" ct-lang-exists? 0 == static-assert\n\"p\" ct-lang-activate 1 == static-assert\n\"p\" ct-lang-activate 0 == static-assert\n\"p\" ct-lang-active? static-assert\n\"b\" ct-lang-create drop\nct-lang-list dup list-length 2 == static-assert 0 list-get \"b\" string-equal? static-assert\nct-lang-list-active dup list-length 1 == static-assert 0 list-get \"p\" string-equal? static-assert\n\"p\" ct-lang-deactivate 1 == static-assert\n\"p\" ct-lang-deactivate 0 == static-assert\n\"p\" ct-lang-remove 1 == static-assert\n\"p\" ct-lang-remove 0 == static-assert\n\"missing\" ct-lang-status 0 == static-assert nil? static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.LifecycleTests.test_names_are_exact#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\n\" p\" ct-lang-create static-assert\n\"p\" ct-lang-exists? 0 == static-assert\n\"P\" ct-lang-create static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.LifecycleTests.test_unknown_and_empty_names#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"nope\" ct-lang-activate\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.LifecycleTests.test_unknown_and_empty_names#10": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"p\" ct-lang-create drop \"p\" \"\" ct-lang-add-token-hook\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.LifecycleTests.test_unknown_and_empty_names#11": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"p\" ct-lang-create drop \"p\" \"\" ct-lang-register-word\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.LifecycleTests.test_unknown_and_empty_names#2": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"nope\" ct-lang-deactivate\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.LifecycleTests.test_unknown_and_empty_names#3": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"nope\" nil ct-lang-set-meta\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.LifecycleTests.test_unknown_and_empty_names#4": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"nope\" \"h\" ct-lang-add-token-hook\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.LifecycleTests.test_unknown_and_empty_names#5": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"nope\" \"w\" ct-lang-register-word\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.LifecycleTests.test_unknown_and_empty_names#6": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"nope\" \"r\" list-new \"a\" list-append list-new ct-lang-add-grammar-rewrite-named\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.LifecycleTests.test_unknown_and_empty_names#7": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"\" ct-lang-create\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.LifecycleTests.test_unknown_and_empty_names#8": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"\" ct-lang-exists?\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.LifecycleTests.test_unknown_and_empty_names#9": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"\" ct-lang-remove\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.MetadataAndStatusTests.test_metadata_is_validated_and_detached#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\n\"p\" ct-lang-create drop\n\"p\" ct-lang-get-meta static-assert map-length 0 == static-assert\nmap-new \"k\" list-new 1 list-append map-set >r\n\"p\" r@ ct-lang-set-meta static-assert\nr> \"k\" map-get drop 2 list-append drop\n\"p\" ct-lang-get-meta drop \"k\" map-get drop list-length 1 == static-assert\n\"p\" nil ct-lang-set-meta static-assert\n\"p\" ct-lang-get-meta static-assert map-length 0 == static-assert\n\"nope\" ct-lang-get-meta 0 == static-assert nil? static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.MetadataAndStatusTests.test_metadata_is_validated_and_detached#2": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\n\"p\" ct-lang-create drop\n\"p\" map-new \"tok\" 0 ct-parser-peek map-set ct-lang-set-meta\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.MetadataAndStatusTests.test_status_shape#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\n\"p\" ct-lang-create drop\n\"p\" \"h1\" ct-lang-add-token-hook drop\n\"p\" \"h2\" ct-lang-add-token-hook 5 ct-lang-set-token-hook-priority drop\n\"p\" \"r\" list-new \"aa\" list-append list-new \"bb\" list-append ct-lang-add-reader-rewrite-named drop\n\"p\" ct-lang-status static-assert\ndup map-keys list-length 8 == static-assert\ndup \"token_hooks\" map-get drop\n  dup 0 list-get \"handler\" map-get drop \"h2\" string-equal? static-assert\n  dup 0 list-get map-length 5 == static-assert\n  0 list-get \"active?\" map-get drop 0 == static-assert\ndup \"reader_rewrites\" map-get drop 0 list-get \"name\" map-get drop \"r\" string-equal? static-assert\n\"words\" map-get drop list-length 0 == static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.ResourceTests.test_activation_gates_owned_words_and_macros#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\nword value 1 end\npriority 5 word value 2 end\nmacro seven `7` emit ;\nword setup\n  \"p\" ct-lang-create drop\n  \"p\" \"value\" ct-lang-register-word static-assert\n  \"p\" \"seven\" ct-lang-register-macro static-assert\n  \"p\" \"seven\" ct-lang-register-word 0 == static-assert\n  \"p\" \"value\" ct-lang-get-resource-priority static-assert 5 == static-assert\nend\ncompile-time setup\nword inactive value 1 == static-assert end\ncompile-time inactive\nword on \"p\" ct-lang-activate static-assert end\ncompile-time on\nword active value 2 == static-assert end\ncompile-time active\nword active_macro seven end\nword off \"p\" ct-lang-deactivate static-assert end\ncompile-time off\nword inactive_again value 1 == static-assert end\ncompile-time inactive_again\nword check\n  active_macro 7 == static-assert\n  \"p\" ct-lang-status drop dup \"words\" map-get drop 0 list-get \"value\" string-equal? static-assert\n  \"macros\" map-get drop 0 list-get \"seven\" string-equal? static-assert\nend\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.ResourceTests.test_activation_publishes_definition_events#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\nword value 1 end\nword setup\n  \"p\" ct-lang-create drop\n  \"p\" \"value\" ct-lang-register-word drop\n  \"p\" ct-lang-activate drop\n  \"p\" ct-lang-activate drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.ResourceTests.test_generic_mutation_of_owned_candidates_is_rejected#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\nword value 1 end\nword check\n\n\"p\" ct-lang-create drop \"p\" ct-lang-activate drop\n\"p\" \"value\" ct-lang-register-word drop\n\"value\" ct-definition-candidates 0 list-get \"handle\" map-get drop 9 ct-definition-set-priority\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.ResourceTests.test_owned_rewrites_follow_activation_and_enabled#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\n\"p\" ct-lang-create drop\n\"p\" \"r\" list-new \"x\" list-append list-new \"1\" list-append ct-lang-add-grammar-rewrite-named >r\n\"grammar\" list-new \"x\" list-append ct-rewrite-run-on-list drop 0 list-get \"x\" string-equal? static-assert\n\"p\" ct-lang-activate drop\n\"grammar\" list-new \"x\" list-append ct-rewrite-run-on-list drop 0 list-get \"1\" string-equal? static-assert\nr@ 0 ct-rewrite-rule-set-enabled drop\n\"p\" ct-lang-deactivate drop \"p\" ct-lang-activate drop\nr> ct-rewrite-rule-get-enabled drop 0 == static-assert\n\"grammar\" list-new \"x\" list-append ct-rewrite-run-on-list drop 0 list-get \"x\" string-equal? static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.ResourceTests.test_remove_cleans_up_only_its_own_resources#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\n\"a\" ct-lang-create drop \"a\" ct-lang-activate drop\n\"b\" ct-lang-create drop \"b\" ct-lang-activate drop\n\"a\" \"r\" list-new \"x\" list-append list-new \"1\" list-append ct-lang-add-grammar-rewrite-named drop\n\"b\" \"r\" list-new \"x\" list-append list-new \"2\" list-append ct-lang-add-grammar-rewrite-named drop\n\"a\" \"h\" ct-lang-add-token-hook >r\n\"a\" ct-lang-remove static-assert\nr> ct-lang-remove-token-hook 0 == static-assert\nct-rewrite-list-grammar list-length 1 == static-assert\n\"grammar\" list-new \"x\" list-append ct-rewrite-run-on-list drop 0 list-get \"2\" string-equal? static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.ResourceTests.test_replacement_priority_and_unregistration#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\nword value 1 end\nword check\n\n\"p\" ct-lang-create drop \"p\" ct-lang-activate drop\n\"p\" \"value\" ct-lang-register-word static-assert\n`word value 2 end` emit\n\nend\ncompile-time check\n\nword step2\n  \"p\" \"value\" ct-lang-register-word static-assert\n  \"value\" ct-definition-candidates list-length 1 == static-assert\n  value 2 == static-assert\n  \"p\" \"value\" -3 ct-lang-set-resource-priority static-assert\n  \"p\" \"value\" ct-lang-get-resource-priority drop -3 == static-assert\n  \"p\" \"missing\" 1 ct-lang-set-resource-priority 0 == static-assert\n  \"p\" \"missing\" ct-lang-get-resource-priority 0 == static-assert nil? static-assert\n  \"p\" \"value\" ct-lang-unregister-resource static-assert\n  \"p\" \"value\" ct-lang-unregister-resource 0 == static-assert\n  \"value\" ct-definition-exists? 0 == static-assert\nend\ncompile-time step2\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.TokenHookTests.test_chain_order_injection_order_and_consumption#1": {
+  "files": {
+   "p.sl": "    import stdlib.sl\n\nword first_hook   # tags `tok` tokens; never consumes\n  token-lexeme \"tok\" string-equal? if `1` emit end 0\nend\nword second_hook\n  token-lexeme \"tok\" string-equal? if `2` emit end 0\nend\nword consumer\n  token-lexeme \"tok\" string-equal?\nend\n\n    word setup\n      \"p\" ct-lang-create drop \"p\" ct-lang-activate drop\n      \"p\" \"second_hook\" ct-lang-add-token-hook drop\n      \"p\" \"first_hook\" ct-lang-add-token-hook drop\n      \"p\" \"consumer\" ct-lang-add-token-hook -1 ct-lang-set-token-hook-priority drop\n    end\n    compile-time setup\n    word value tok + end\n    word main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.TokenHookTests.test_disabled_hooks_and_inactive_packs_do_not_run#1": {
+  "files": {
+   "p.sl": "    import stdlib.sl\n\nword first_hook   # tags `tok` tokens; never consumes\n  token-lexeme \"tok\" string-equal? if `1` emit end 0\nend\nword second_hook\n  token-lexeme \"tok\" string-equal? if `2` emit end 0\nend\nword consumer\n  token-lexeme \"tok\" string-equal?\nend\n\n    word setup\n      \"p\" ct-lang-create drop\n      \"p\" \"consumer\" ct-lang-add-token-hook drop\n      \"q\" ct-lang-create drop \"q\" ct-lang-activate drop\n      \"q\" \"consumer\" ct-lang-add-token-hook 0 ct-lang-set-token-hook-enabled static-assert\n    end\n    compile-time setup\n    word tok 5 end\n    word value tok end\n    word check value 5 == static-assert end\n    compile-time check\n    word main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.TokenHookTests.test_handle_operations#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\n\"p\" ct-lang-create drop\n\"p\" \"h\" ct-lang-add-token-hook\ndup 3 ct-lang-set-token-hook-priority static-assert\ndup 0 ct-lang-set-token-hook-enabled static-assert\ndup ct-lang-remove-token-hook static-assert\ndup ct-lang-remove-token-hook 0 == static-assert\ndup 1 ct-lang-set-token-hook-priority 0 == static-assert\n1 ct-lang-set-token-hook-enabled 0 == static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.TokenHookTests.test_handle_operations#2": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n1 ct-lang-remove-token-hook\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.TokenHookTests.test_handle_operations#3": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword check\n\"p\" ct-lang-create drop \"p\" \"h\" ct-lang-add-token-hook \"x\" ct-lang-set-token-hook-priority\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.TokenHookTests.test_hook_failures#1": {
+  "files": {
+   "p.sl": "import stdlib.sl\n\nword setup\n  \"p\" ct-lang-create drop \"p\" ct-lang-activate drop\n  \"p\" \"missing_hook\" ct-lang-add-token-hook drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.TokenHookTests.test_hook_failures#2": {
+  "files": {
+   "p.sl": "import stdlib.sl\nword two drop 1 1 end\nword setup\n  \"p\" ct-lang-create drop \"p\" ct-lang-activate drop\n  \"p\" \"two\" ct-lang-add-token-hook drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.TokenHookTests.test_hook_failures#3": {
+  "files": {
+   "p.sl": "import stdlib.sl\nword none drop end\nword setup\n  \"p\" ct-lang-create drop \"p\" ct-lang-activate drop\n  \"p\" \"none\" ct-lang-add-token-hook drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.TokenHookTests.test_hook_failures#4": {
+  "files": {
+   "p.sl": "import stdlib.sl\nmacro mac `1` emit ;\nword setup\n  \"p\" ct-lang-create drop \"p\" ct-lang-activate drop\n  \"p\" \"mac\" ct-lang-add-token-hook drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_packs.TokenHookTests.test_hook_failures#5": {
+  "files": {
+   "p.sl": "import stdlib.sl\nword rt drop 0 end runtime-only\nword setup\n  \"p\" ct-lang-create drop \"p\" ct-lang-activate drop\n  \"p\" \"rt\" ct-lang-add-token-hook drop\nend\ncompile-time setup\nword main 0 end\n"
+  },
+  "main": "p.sl"
+ },
+ "test_ct_recovery.ChainTests.test_history_is_appended_after_dispatch#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword count\n  event-payload \"recoverable\" map-get drop if\n    ct-diagnostic-list list-length puti cr\n  end\nend on-event compiler.error\nword main nosuchword 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_recovery.ChainTests.test_limit_is_snapshotted_per_chain#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword retry\n  event-payload dup \"recoverable\" map-get drop if\n    99 ct-recovery-set-retry-limit drop\n    ct-recovery-resume drop\n  end drop\nend on-event compiler.error\nword setup 2 ct-recovery-set-retry-limit drop end\ncompile-time setup\nword trigger missing_word end\ncompile-time trigger\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_recovery.ChainTests.test_terminal_after_limit#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword retry\n  event-payload \"recoverable\" map-get drop if ct-recovery-resume drop end\nend on-event compiler.error\nword setup 3 ct-recovery-set-retry-limit drop end\ncompile-time setup\nword trigger missing_word end\ncompile-time trigger\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_recovery.PublicationTests.test_category_event_then_general_event#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword main nosuchword 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_recovery.PublicationTests.test_unrecoverable_error_is_published_once#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword main 0\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_recovery.ResumeTests.test_parse_stage_recovery#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword repair\n  event-payload dup \"recoverable\" map-get drop if\n    \"word helper 42 end\" ct-definition-register-source drop\n    ct-recovery-resume drop\n  end drop\nend on-event compiler.error\n\nword trigger helper drop end\ncompile-time trigger\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_recovery.ResumeTests.test_successful_recovery_lifecycle#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword repair\n  event-payload dup \"recoverable\" map-get drop if\n    \"word helper 42 end\" ct-definition-register-source drop\n    ct-recovery-resume drop\n  end drop\nend on-event compiler.error\n\nword main helper drop 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.InfixTests.test_empty_and_errors#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check\nlist-new fn-infix>postfix list-length 0 == static-assert\nend\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.InfixTests.test_empty_and_errors#2": {
+  "files": {
+   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check\nlist-new \"(\" list-append \"a\" list-append fn-infix>postfix drop\nend\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.InfixTests.test_empty_and_errors#3": {
+  "files": {
+   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check\nlist-new \"a\" list-append \")\" list-append fn-infix>postfix drop\nend\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.InfixTests.test_empty_and_errors#4": {
+  "files": {
+   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check\nlist-new \"a\" list-append 3 list-append fn-infix>postfix drop\nend\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.InfixTests.test_no_grammar_validation#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check list-new \"+\" list-append \"+\" list-append \"a\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.InfixTests.test_precedence_associativity_and_parentheses#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check list-new \"a\" list-append \"+\" list-append \"b\" list-append \"*\" list-append \"c\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.InfixTests.test_precedence_associativity_and_parentheses#2": {
+  "files": {
+   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check list-new \"(\" list-append \"a\" list-append \"+\" list-append \"b\" list-append \")\" list-append \"*\" list-append \"c\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.InfixTests.test_precedence_associativity_and_parentheses#3": {
+  "files": {
+   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check list-new \"a\" list-append \"-\" list-append \"b\" list-append \"-\" list-append \"c\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.InfixTests.test_precedence_associativity_and_parentheses#4": {
+  "files": {
+   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check list-new \"a\" list-append \"/\" list-append \"b\" list-append \"%\" list-append \"c\" list-append \"+\" list-append \"d\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.LoopIndexTests.test_index_and_nesting#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\n\nword check\n\nlist-new 3 for i list-append end\ndup 0 list-get 0 == static-assert\n2 list-get 2 == static-assert\n0 2 for 3 for i + end end 6 == static-assert\n\nend\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.LoopIndexTests.test_outside_a_loop#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\n\nword check\ni drop\nend\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.SourceTests.test_catalog_lists_only_selected_definitions#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword dual 1 end\npriority 2 word dual 2 end\nword main dual drop 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.SourceTests.test_ct_lookup_follows_the_selected_candidate#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nimport stdlib/meta.sl\nword pick 1 end\npriority 3 word pick 3 end\npriority 3 word pick 33 end\npriority 1 word pick 2 end\nword check\n  \"pick\" meta-runtime-get-source\n  over \"33\" string-contains? static-assert\n  swap string-utf8-length == static-assert\n  \"missing\" meta-runtime-get-source 0 == static-assert \"\" string-equal? static-assert\nend\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.SourceTests.test_source_less_selected_candidate_does_not_fall_back#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword base 1 end\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_reflection.StaticAssertTests.test_failure_is_a_diagnostic_at_the_call_site#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\n\nword check\n1 2 + 4 == static-assert\nend\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.EventTests.test_rewrite_applied_events#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword setup \"seven\" list-new \"seven\" list-append list-new \"7\" list-append ct-rewrite-add-grammar-named drop end\ncompile-time setup\nword main seven drop 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.EventTests.test_simulations_publish_no_events#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\nlist-new \"a\" list-append list-new \"b\" list-append ct-rewrite-add-grammar drop\n\"grammar\" list-new \"a\" list-append \"a\" list-append ct-rewrite-run-on-list\nlist-length 2 == static-assert\ndup 0 list-get \"b\" string-equal? static-assert drop\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.GuardTests.test_guard_failures#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\n\nword setup\n  \"g\" list-new \"trigger\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n  \"missing_guard\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.GuardTests.test_guard_failures#2": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword two drop 1 1 end\nword setup\n  \"g\" list-new \"trigger\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n  \"two\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.GuardTests.test_guard_failures#3": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword none drop end\nword setup\n  \"g\" list-new \"trigger\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n  \"none\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.GuardTests.test_guard_failures#4": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword str drop \"y\" end\nword setup\n  \"g\" list-new \"trigger\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n  \"str\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.GuardTests.test_guard_failures#5": {
+  "files": {
+   "r.sl": "import stdlib.sl\nmacro mac `1` emit ;\nword setup\n  \"g\" list-new \"trigger\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n  \"mac\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.GuardTests.test_guard_payload_and_rejection#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword only_big   # payload -- applies?\n  dup \"stage\" map-get drop \"grammar\" string-equal? static-assert\n  dup \"rule\" map-get drop \"big\" string-equal? static-assert\n  dup \"handle\" map-get drop nil? 0 == static-assert\n  dup \"pattern\" map-get drop list-length 2 == static-assert\n  dup \"replacement\" map-get drop list-length 1 == static-assert\n  dup \"end\" map-get drop over \"start\" map-get drop - 2 == static-assert\n  dup map-length 8 == static-assert\n  \"captures\" map-get drop \"n\" map-get drop try-string>int drop 10 >\nend\nword check\n  \"big\" list-new \"big\" list-append \"$n:int\" list-append list-new \"1000\" list-append ct-rewrite-add-grammar-named\n  \"only_big\" ct-rewrite-rule-set-guard static-assert\n  \"grammar\" list-new \"big\" list-append \"3\" list-append \"big\" list-append \"30\" list-append ct-rewrite-run-on-list\n  list-length 1 == static-assert\n  dup list-length 3 == static-assert\n  dup 1 list-get \"3\" string-equal? static-assert\n  2 list-get \"1000\" string-equal? static-assert\nend\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.LoopAndBudgetTests.test_live_budget_is_shared_across_stages#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword setup\n  list-new \"r\" list-append list-new \"g\" list-append ct-rewrite-add-reader drop\n  list-new \"g\" list-append list-new \"1\" list-append ct-rewrite-add-grammar drop\n  1 ct-rewrite-set-max-steps\nend\ncompile-time setup\nword main r end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.LoopAndBudgetTests.test_live_loop_is_recoverable_and_reported#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword setup \"ping\" list-new \"ping\" list-append list-new \"pong\" list-append ct-rewrite-add-grammar-named drop\n           \"pong\" list-new \"pong\" list-append list-new \"ping\" list-append ct-rewrite-add-grammar-named drop end\ncompile-time setup\nword main ping end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PipelineAndScopeTests.test_pipeline_gates_live_rules_and_scope_restores#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword kw 1 end\nword setup\n  \"kw\" list-new \"kw\" list-append list-new \"42\" list-append ct-rewrite-add-grammar-named\n  \"special\" ct-rewrite-rule-set-pipeline drop\nend\ncompile-time setup\nword before kw end\nword on\n  ct-rewrite-scope-push 1 == static-assert\n  \"grammar\" \"special\" 1 ct-rewrite-set-pipeline-active\nend\ncompile-time on\nword during kw end\nword off ct-rewrite-scope-pop static-assert ct-rewrite-scope-pop 0 == static-assert end\ncompile-time off\nword after kw end\nword check before 1 == static-assert during 42 == static-assert after 1 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_ambiguous_by_name_query#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\n\"r\" list-new \"a\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named drop\n\"r\" list-new \"b\" list-append list-new \"2\" list-append ct-rewrite-add-grammar-named drop\n\"grammar\" \"r\" ct-rewrite-rule-get-enabled\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_clear_removes_only_unowned_rules#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\n\"pack\" ct-lang-create drop\n\"pack\" \"owned\" list-new \"a\" list-append list-new \"1\" list-append ct-lang-add-grammar-rewrite-named >r\nlist-new \"b\" list-append list-new \"2\" list-append ct-rewrite-add-grammar\nlist-new \"c\" list-append list-new \"3\" list-append ct-rewrite-add-grammar drop\nct-rewrite-clear-grammar 2 == static-assert\nct-rewrite-remove 0 == static-assert\nct-rewrite-list-grammar list-length 1 == static-assert\nct-rewrite-list-grammar 0 list-get \"handle\" map-get drop r> == static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_control_defaults_and_values#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\nct-rewrite-get-max-steps 100000 == static-assert\nct-rewrite-loop-detection? static-assert\n\"grammar\" ct-rewrite-list-active-pipelines dup list-length 1 == static-assert\n0 list-get \"default\" string-equal? static-assert\n0 ct-rewrite-set-max-steps ct-rewrite-get-max-steps 0 == static-assert\n0 ct-rewrite-set-loop-detection ct-rewrite-loop-detection? 0 == static-assert\n\"grammar\" \"b\" 1 ct-rewrite-set-pipeline-active\n\"grammar\" \"a\" 1 ct-rewrite-set-pipeline-active\n\"grammar\" \"default\" 0 ct-rewrite-set-pipeline-active\n\"grammar\" ct-rewrite-list-active-pipelines dup list-length 2 == static-assert\n0 list-get \"a\" string-equal? static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_controls_validate_their_inputs#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n-1 ct-rewrite-set-max-steps\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_controls_validate_their_inputs#2": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\"x\" ct-rewrite-set-loop-detection\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_controls_validate_their_inputs#3": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\"grammar\" \"\" 1 ct-rewrite-set-pipeline-active\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_controls_validate_their_inputs#4": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\"other\" \"p\" 1 ct-rewrite-set-pipeline-active\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_controls_validate_their_inputs#5": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\"grammar\" \"p\" \"yes\" ct-rewrite-set-pipeline-active\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_controls_validate_their_inputs#6": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\"grammar\" list-new \"a\" list-append -1 ct-rewrite-dry-run\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_controls_validate_their_inputs#7": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\"grammar\" list-new 1 list-append ct-rewrite-run-on-list\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_controls_validate_their_inputs#8": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\" grammar\" list-new \"a\" list-append ct-rewrite-run-on-list\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_handle_properties_and_stale_handles#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\n\"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\ndup 5 ct-rewrite-rule-set-priority static-assert\ndup ct-rewrite-rule-get-priority static-assert 5 == static-assert\ndup 0 ct-rewrite-rule-set-enabled static-assert\ndup ct-rewrite-rule-get-enabled static-assert 0 == static-assert\ndup \"pipe\" ct-rewrite-rule-set-pipeline static-assert\ndup ct-rewrite-rule-get-pipeline static-assert \"pipe\" string-equal? static-assert\ndup \"guard_word\" ct-rewrite-rule-set-guard static-assert\ndup ct-rewrite-rule-get-guard static-assert \"guard_word\" string-equal? static-assert\ndup nil ct-rewrite-rule-set-guard static-assert\ndup ct-rewrite-rule-get-guard static-assert nil? static-assert\n\"grammar\" \"r\" ct-rewrite-rule-get-priority static-assert 5 == static-assert\n\"grammar\" \"nope\" ct-rewrite-rule-get-priority 0 == static-assert nil? static-assert\ndup ct-rewrite-remove static-assert\ndup ct-rewrite-remove 0 == static-assert\ndup 1 ct-rewrite-rule-set-priority 0 == static-assert\nct-rewrite-rule-get-priority 0 == static-assert nil? static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#1": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        dup \"1\" ct-rewrite-rule-set-enabled\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#2": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        dup \"\" ct-rewrite-rule-set-pipeline\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#3": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        dup \"\" ct-rewrite-rule-set-guard\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#4": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        \"x\" 1 ct-rewrite-rule-set-priority\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#5": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        1 ct-rewrite-remove\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#6": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        1 ct-rewrite-rule-get-priority\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#7": {
+  "files": {
+   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        \"Grammar\" \"r\" ct-rewrite-rule-get-priority\n\nend\ncompile-time check\n\nword main 0 end\n"
+  },
+  "main": "r.sl"
+ },
+ "test_ct_syntax.EmitTests.test_emit_inserts_at_the_current_position#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword push_two `2` emit end immediate compile-only\nword check 40 push_two + 42 == static-assert end\ncompile-time check\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.EmitTests.test_emit_without_an_input_stream#1": {
+  "files": {
+   "s.sl": "word main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.EmitTests.test_emitted_definition_is_processed_in_source_order#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword define_answer `word generated_answer 42 end` emit end\ncompile-time define_answer\nword check generated_answer 42 == static-assert end\ncompile-time check\nword main generated_answer drop 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.GensymAndLimitTests.test_expansion_depth_limit#1": {
+  "files": {
+   "s.sl": "word main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.GensymAndLimitTests.test_gensym#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword lambda_1 0 end\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.QuotationTests.test_bound_splices_insert_tokens_and_syntax#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.QuotationTests.test_compile_only_words_may_hold_quotations#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword helper `1` drop end compile-only\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.QuotationTests.test_escapes#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword q `\\$name \\` \\\\ ` end\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.QuotationTests.test_invalid_escape#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword q `\\n` end\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.QuotationTests.test_literal_tokens_keep_their_source_origin#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword q `foo bar` end\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.QuotationTests.test_ordinary_tokenization_strings_and_comments#1": {
+  "files": {
+   "s.sl": "           import stdlib.sl\n           word q `\"a b\" x # comment\ny` end\n           word main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.QuotationTests.test_quotation_in_runtime_code_is_rejected#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword main `1` drop 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.QuotationTests.test_quotation_is_an_immutable_token_sequence#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword q `1 2 +` end\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.QuotationTests.test_quotation_is_an_immutable_token_sequence#2": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword q `` end\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.QuotationTests.test_unbound_splice_is_an_error_when_used#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword q `a $missing b` drop end\ncompile-time q\nword main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.QuotationTests.test_unterminated_quotation#1": {
+  "files": {
+   "s.sl": "import stdlib.sl\nword q `1 2\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.SyntaxApiTests.test_equality_compares_lexemes#1": {
+  "files": {
+   "s.sl": "word main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.SyntaxApiTests.test_json_projection#1": {
+  "files": {
+   "s.sl": "word main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.SyntaxApiTests.test_length_get_and_negative_index#1": {
+  "files": {
+   "s.sl": "word main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.SyntaxApiTests.test_list_round_trip_keeps_tokens#1": {
+  "files": {
+   "s.sl": "word main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.SyntaxApiTests.test_slice_and_concat#1": {
+  "files": {
+   "s.sl": "word main 0 end\n"
+  },
+  "main": "s.sl"
+ },
+ "test_ct_syntax.SyntaxApiTests.test_type_errors#1": {
+  "files": {
+   "s.sl": "word main 0 end\n"
+  },
+  "main": "s.sl"
+ }
+}

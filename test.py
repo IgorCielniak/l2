@@ -558,7 +558,9 @@ class TestRunner:
         self.doc_examples_dir = self.build_dir / DOC_EXAMPLES_DIRNAME
         self.build_dir.mkdir(parents=True, exist_ok=True)
         self.main_py = self.root / "main.py"
-        self.compiler = resolve_path(root, args.compiler) if getattr(args, "compiler", None) else None
+        # (the Python compiler, main.py, is frozen and no longer tested: l2c
+        # by default, $L2C or --compiler for another build)
+        self.compiler = resolve_path(root, getattr(args, "compiler", None) or os.environ.get("L2C") or "build/l2c")
         self.extra_flags = (getattr(args, "flags", "") or "").split()
         self.base_env = os.environ.copy()
         self._module_cache: Dict[str, bool] = {}
@@ -638,9 +640,6 @@ class TestRunner:
                 # Allow opt-in runnable examples without fixture files.
                 config.smoke_run = True
         compile_expected = source.with_suffix(".compile.expected")
-        if self.compiler is None and source.with_suffix(".py.compile.expected").exists():
-            # The Python compiler's own text, where it differs from l2c's.
-            compile_expected = source.with_suffix(".py.compile.expected")
         return TestCase(
             name=relative,
             source=source,
@@ -727,10 +726,10 @@ class TestRunner:
         return artifact or None
 
     def _vm_forced(self, leak_check: bool = False) -> bool:
-        """main is interpreted, not run natively: L2_CT_RUN_VM=1, or a
-        compiler other than main.py (l2c runs main in its VM, except for
-        --leak-check, which traces the built program)."""
-        if self.compiler is not None and not leak_check:
+        """main is interpreted, not run natively: the compilers run main in
+        their VM, except for --leak-check, which traces the built program
+        (or L2_CT_RUN_VM=1 asks for the VM there too)."""
+        if not leak_check:
             return True
         return os.environ.get("L2_CT_RUN_VM", "").strip().lower() not in ("", "0", "false", "no")
 
@@ -750,10 +749,8 @@ class TestRunner:
         return True
 
     def compiler_cmd(self) -> List[str]:
-        """The command that compiles a test: main.py, or --compiler's."""
-        if self.compiler is not None:
-            return [str(self.compiler)]
-        return [sys.executable, str(self.main_py)]
+        """The command that compiles a test: build/l2c, or --compiler's."""
+        return [str(self.compiler)]
 
     def _ct_run_main_for_case(self, case: TestCase) -> bool:
         if case.config.native_only and self._vm_forced():
@@ -788,8 +785,8 @@ class TestRunner:
         if not self.tests_dir.exists():
             print("tests directory not found", file=sys.stderr)
             return 1
-        if not self.main_py.exists():
-            print("main.py missing; cannot compile tests", file=sys.stderr)
+        if not self.compiler.exists():
+            print(f"{self.compiler} missing: build it first (make, or tools/build_l2_lib.sh)", file=sys.stderr)
             return 1
         selected = [case for case in self.cases if match_patterns(case.name, self.args.patterns)]
         if not selected:
@@ -869,20 +866,23 @@ class TestRunner:
                 if status == "failed":
                     duration = time.perf_counter() - start
                     return CaseResult(case, status, "compile", note, details, duration)
-        # The asm checks: of a build (--script and --leak-check write none).
-        asm_status, asm_note, asm_details = ("passed", "", None) if script_mode or leak_check_mode or self.extra_flags \
+        # The asm checks: of a plain build (--script and --leak-check write
+        # none; under L2_CHECK_RSTACK every word gets the return-stack check,
+        # and l2s writes each word's code as it is, not in registers).
+        rstack_checked = os.environ.get("L2_CHECK_RSTACK", "").strip().lower() not in ("", "0", "false", "no")
+        plain_build = not (script_mode or leak_check_mode or self.extra_flags or rstack_checked)
+        asm_status, asm_note, asm_details = ("passed", "", None) if not plain_build \
             else self._check_asm_forbidden_patterns(case)
         if asm_status == "failed":
             duration = time.perf_counter() - start
             return CaseResult(case, asm_status, "asm", asm_note, asm_details, duration)
-        asm_status, asm_note, asm_details = ("passed", "", None) if script_mode or leak_check_mode or self.extra_flags \
+        asm_status, asm_note, asm_details = ("passed", "", None) if not plain_build \
             else self._check_asm_required_patterns(case)
         if asm_status == "failed":
             duration = time.perf_counter() - start
             return CaseResult(case, asm_status, "asm", asm_note, asm_details, duration)
         # Golden asm is the plain build's (not with the return-stack check
         # every word gets under L2_CHECK_RSTACK).
-        rstack_checked = os.environ.get("L2_CHECK_RSTACK", "").strip().lower() not in ("", "0", "false", "no")
         if case.asm_golden.exists() and not (script_mode or leak_check_mode or rstack_checked or self.extra_flags
                                              or self._ct_run_main_for_case(case)):
             asm_path = case.build_dir / f"{case.binary_stub}.asm"
@@ -1250,11 +1250,6 @@ class TestRunner:
                     if proc.returncode != 0:
                         raise RuntimeError("failed to build libl2s:\n" + self._format_process_output(proc))
             self._l2_ready = True
-        if self.compiler is None and self._leak_check_mode_for_case(case):
-            # (the Python compiler's leak check counts the system calls of
-            # all the executable's code, the library's arenas too when it is
-            # linked in; l2c and l2s leave out its code by its labels)
-            return [str(so_path), "c"]
         return [str(lib_path), "c"]
 
     def _build_l2c_libs(self, case: TestCase) -> None:
@@ -1712,7 +1707,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
                         help="timeout in seconds for running a test's program (default 300; a test's runtime_timeout "
                              "comes first), so a program that hangs fails rather than stopping the suite")
     parser.add_argument("--compiler", default=None,
-                        help="the compiler to test: an executable such as build/l2c (default: main.py)")
+                        help="the compiler to test: an executable such as selfhost/l2s (default: $L2C, else build/l2c; "
+                             "the Python compiler, main.py, is frozen and not tested)")
     parser.add_argument("--flags", default="",
                         help="compiler flags for every test (one string, e.g. \"-O3\"); the tests' asm checks "
                              "are then skipped")

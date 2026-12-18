@@ -157,16 +157,6 @@ word python-in
     __sup_command
 end
 
-#python-l2-in [*, dir | dir_len] -> [* | cmd]
-# The Python compiler (main.py --no-daemon) run in DIR.
-word python-l2-in
-    python-in "main.py" root-path cmd_arg "--no-daemon" cmd_arg
-end
-
-#python-l2 [*] -> [* | cmd]
-# The Python compiler, run in the root.
-word python-l2 root python-l2-in end
-
 #args [*, cmd, addr | len] -> [* | cmd]
 # Adds the words of the text (split at spaces) as arguments.
 word args

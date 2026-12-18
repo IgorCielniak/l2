@@ -1,6 +1,6 @@
 # Each construct l2s takes, its output compared with the program l2c builds
 # (tools/test_selfhost.py).
-import ../stdlib/stdlib.sl
+import ../../stdlib/stdlib.sl
 import out.sl
 import ../tests/out.sl
 import out.sl as o

@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""Differential fuzzing of the two compilers (seeded, deterministic):
+"""Differential fuzzing of the compiler's optimization levels, and of its
+diagnostics against the recorded ones (seeded, deterministic):
 
-* random valid programs (tools/test_stack_cache.py's generator): both emit
-  byte-identical assembly at -O0, -O1 and -O2, and a sample of them, built
-  by each compiler, prints the same and exits the same;
-* random token soup inside definitions: both report the same errors (codes,
-  messages, places) or both compile;
+* random valid programs (tools/test_stack_cache.py's generator), built at
+  -O0, -O1 and -O2, print the same and exit the same, and a sample of them
+  prints what is recorded;
+* random token soup inside definitions: the recorded errors (codes,
+  messages, places), or a compile;
 * random nests of blocks (else-chains on one line or several, closed by one
-  `end` or one per block; `with` blocks, loops, `match`): what one compiler
-  takes the other takes too, with the same assembly;
-* random valid programs built by l2c at -O2 and at -O3 (its SSA form,
-  checked after each pass by L2_IR_VERIFY) print the same and exit the same.
+  `end` or one per block; `with` blocks, loops, `match`): the compiler takes
+  the recorded ones, and those built at -O0 and -O2 run alike;
+* random valid programs built at -O2 and at -O3 (its SSA form, checked
+  after each pass by L2_IR_VERIFY) print the same and exit the same.
 
-L2_FUZZ_ITERATIONS scales the counts; L2_FUZZ_SEED picks another seed."""
+The recorded texts are in tools/goldens/test_diff_fuzz.json (tools/golden.py),
+for the default seed.  L2_FUZZ_ITERATIONS scales the counts (the programs
+past the recorded ones are checked across levels only); L2_FUZZ_SEED picks
+another seed (then across levels only)."""
 
 from __future__ import annotations
 
@@ -26,18 +30,17 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import l2_target  # noqa: E402
+import test_stack_cache  # noqa: E402
+from golden import Goldens  # noqa: E402
 
 L2C = l2_target.L2C
-sys.path.insert(0, str(ROOT / "tools"))
+GOLDENS = Goldens("test_diff_fuzz")
 
-import test_stack_cache  # noqa: E402
-
-ITERATIONS = int(os.environ.get("L2_FUZZ_ITERATIONS", "40"))
-SEED = int(os.environ.get("L2_FUZZ_SEED", "20261201"))
-PYTHON = [sys.executable, str(ROOT / "main.py"), "--no-daemon"]
+DEFAULT_ITERATIONS, DEFAULT_SEED = 40, 20261201
+ITERATIONS = int(os.environ.get("L2_FUZZ_ITERATIONS", str(DEFAULT_ITERATIONS)))
+SEED = int(os.environ.get("L2_FUZZ_SEED", str(DEFAULT_SEED)))
 REPORT = re.compile(r"^((error|warning)(\[[^\]]*\])?: |  --> )")
 
 SOUP = ["dup", "drop", "swap", "over", "rot", "+", "-", "*", "/", "mod", "=", "<", "if", "else", "end", "for",
@@ -99,25 +102,36 @@ def blocks_program(rng: random.Random) -> str:
     return f"import stdlib.sl\nword f\n    {body}\nend\nword main 3 f 0 end\n"
 
 
-def behaviour(path: Path, problems: list, levels: tuple = ("-O0", "-O1", "-O2")) -> list:
-    """problems, and more when a program built by l2s at a level does not
-    build or run as the Python compiler's does (its output and status)."""
-    def build_run(cmd: list, tag: str) -> tuple:
-        exe = path.with_suffix(f".{tag}")
-        build = run(cmd + [str(path), "--no-cache", "-o", str(exe), "--temp-dir", str(path) + f".{tag}t"], path.parent)
-        if build.returncode != 0:
-            return ("no build", build.returncode)
-        try:
-            proc = run([str(exe)], path.parent, timeout=20)
-            return (proc.returncode, proc.stdout)
-        except subprocess.TimeoutExpired:
-            return ("timeout", "")
-    reference = build_run(PYTHON, "py")
-    for level in levels:
-        got = build_run([str(L2C), level], "c" + level[1:])
+def recorded(index: int, per: int) -> bool:
+    """Whether the index-th program of a kind made per iteration has a
+    recorded text (the default seed's first DEFAULT_ITERATIONS * per)."""
+    return SEED == DEFAULT_SEED and index < DEFAULT_ITERATIONS * per
+
+
+def build_run(path: Path, level: str) -> tuple:
+    """(exit status, output) of the program built at level."""
+    exe = path.with_suffix("." + level[1:])
+    build = run([str(L2C), level, str(path), "--no-cache", "-o", str(exe), "--temp-dir", f"{path}{level}.t"],
+                path.parent)
+    if build.returncode != 0:
+        return ("no build", build.returncode, build.stderr[-300:])
+    try:
+        proc = run([str(exe)], path.parent, timeout=20)
+        return (proc.returncode, proc.stdout)
+    except subprocess.TimeoutExpired:
+        return ("timeout", "")
+
+
+def behaviour(path: Path, levels: tuple) -> tuple:
+    """(the program's status and output at the first level, the problems: a
+    level where they differ)."""
+    reference = build_run(path, levels[0])
+    problems = []
+    for level in levels[1:]:
+        got = build_run(path, level)
         if got != reference:
-            problems.append(f"{path.name} {level}: python {reference!r} vs {l2_target.NAME} {got!r}")
-    return problems
+            problems.append(f"{path.name}: {levels[0]} {reference!r} vs {level} {got!r}")
+    return reference, problems
 
 
 @l2_target.built(L2C)
@@ -129,7 +143,7 @@ class DifferentialFuzz(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def test_same_assembly_and_behaviour(self) -> None:
+    def test_levels_behave_alike(self) -> None:
         rng = random.Random(SEED)
         sources = []
         for index in range(ITERATIONS):
@@ -137,38 +151,12 @@ class DifferentialFuzz(unittest.TestCase):
             path.write_text(test_stack_cache.gen_program(rng))
             sources.append(path)
 
-        def one(path: Path) -> list:
-            problems = []
-            if l2_target.IS_L2S:
-                # (l2s has its own code generator: each level's program
-                # behaves as the Python compiler's)
-                return behaviour(path, problems)
-            for level in ("-O0", "-O1", "-O2"):
-                args = [str(path), "--no-cache", level, "--emit-asm", "-o", "-", "--temp-dir", str(path) + ".t"]
-                py, c = run(PYTHON + args, self.dir), run([str(L2C), *args], self.dir)
-                if (py.returncode, py.stdout) != (c.returncode, c.stdout):
-                    problems.append(f"{path.name} {level}: the assembly differs")
-            if int(path.stem[1:]) % 4 == 0:
-                outs = []
-                for name, cmd in (("py", PYTHON), ("c", [str(L2C)])):
-                    exe = path.with_suffix(f".{name}")
-                    build = run(cmd + [str(path), "--no-cache", "-o", str(exe), "--temp-dir", str(path) + f".{name}t"],
-                                self.dir)
-                    if build.returncode != 0:
-                        problems.append(f"{path.name}: {name} did not build: {build.stderr[-300:]}")
-                        return problems
-                    try:
-                        proc = run([str(exe)], self.dir, timeout=20)
-                        outs.append((proc.returncode, proc.stdout))
-                    except subprocess.TimeoutExpired:
-                        outs.append(("timeout", ""))
-                if outs[0] != outs[1]:
-                    problems.append(f"{path.name}: python {outs[0]!r} vs l2c {outs[1]!r}")
-            return problems
-
         with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-            problems = [p for result in pool.map(one, sources) for p in result]
-        self.assertEqual(problems, [])
+            results = list(pool.map(lambda path: behaviour(path, ("-O0", "-O1", "-O2")), sources))
+        self.assertEqual([p for _, problems in results for p in problems], [])
+        for index, (reference, _) in enumerate(results):
+            if index % 4 == 0 and recorded(index, 1):
+                GOLDENS.check(self, f"run g{index}", repr(reference))
 
     def test_o3_behaves_as_o2(self) -> None:
         rng = random.Random(SEED + 2)
@@ -209,22 +197,24 @@ class DifferentialFuzz(unittest.TestCase):
             path.write_text(soup_program(rng))
             sources.append(path)
 
-        def report(cmd: list, path: Path) -> tuple:
-            proc = run(cmd + [str(path), "--no-cache", "--no-artifact", "--temp-dir", str(path) + ".t"], self.dir)
-            lines = [line.rstrip() for line in proc.stderr.splitlines() if REPORT.match(line)]
-            return proc.returncode != 0, lines
-
-        def one(path: Path) -> list:
-            py, c = report(PYTHON, path), report([str(L2C)], path)
-            if py != c:
-                return [f"{path.name}: {path.read_text().splitlines()[1]}\n  python {py}\n  l2c    {c}"]
-            return []
+        def report(path: Path) -> str:
+            """The exit status and the report's headline and place lines
+            (failed only with an error's)."""
+            proc = run([str(L2C), str(path), "--no-cache", "--no-artifact", "--temp-dir", str(path) + ".t"], self.dir)
+            lines = [line.rstrip().replace(str(self.dir), "<dir>") for line in proc.stderr.splitlines()
+                     if REPORT.match(line)]
+            if proc.returncode not in (0, 1) or (proc.returncode and not any(l.startswith("error") for l in lines)):
+                lines.append(f"(unexpected: {proc.stderr[-300:]!r})")
+            return "\n".join([f"exit {proc.returncode}", *lines])
 
         with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-            problems = [p for result in pool.map(one, sources) for p in result]
-        self.assertEqual(problems, [], "\n".join(problems[:10]))
+            reports = list(pool.map(report, sources))
+        for index, (path, text) in enumerate(zip(sources, reports)):
+            self.assertNotIn("(unexpected:", text, path.read_text().splitlines()[1])
+            if recorded(index, 3):
+                GOLDENS.check(self, f"soup s{index}", text)
 
-    def test_same_blocks(self) -> None:
+    def test_blocks(self) -> None:
         rng = random.Random(SEED + 3)
         sources = []
         for index in range(ITERATIONS * 3):
@@ -232,24 +222,23 @@ class DifferentialFuzz(unittest.TestCase):
             path.write_text(blocks_program(rng))
             sources.append(path)
 
-        def one(path: Path) -> list:
-            args = [str(path), "--no-cache", "--emit-asm", "-o", "-", "--temp-dir", str(path) + ".t"]
-            py, c = run(PYTHON + args, self.dir), run([str(L2C), *args], self.dir)
-            # (a program neither takes, the generator's nest being no valid
-            # one, is no finding)
-            if py.returncode and c.returncode:
-                return []
-            if l2_target.IS_L2S and py.returncode == c.returncode:
-                return behaviour(path, [], ("-O1",))
-            if (py.returncode, py.stdout) != (c.returncode, c.stdout):
-                what = "the assembly differs" if py.returncode == c.returncode else \
-                    f"python exits {py.returncode}, l2c {c.returncode}"
-                return [f"{path.name}: {what}"]
-            return []
+        def one(path: Path) -> tuple:
+            """(whether the compiler takes the program, the problems of one
+            it takes: -O0 and -O2 builds that do not run alike)."""
+            proc = run([str(L2C), str(path), "--no-cache", "--no-artifact", "--temp-dir", str(path) + ".t"], self.dir)
+            if proc.returncode:
+                # (a program the generator's nest makes no valid one is
+                # refused, as recorded)
+                return f"exit {proc.returncode}", []
+            return "takes", behaviour(path, ("-O0", "-O2"))[1]
 
         with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-            problems = [p for result in pool.map(one, sources) for p in result]
+            results = list(pool.map(one, sources))
+        problems = [p for _, found in results for p in found]
         self.assertEqual(problems, [], "\n".join(problems[:10]))
+        for index, (status, _) in enumerate(results):
+            if recorded(index, 3):
+                GOLDENS.check(self, f"blocks b{index}", status)
 
 
 if __name__ == "__main__":

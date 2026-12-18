@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """--check-rstack's static check: every stdlib and libs module is free of
 return stack warnings, and the kinds of bug it exists for are reported (the
-old find / rfind, toint and emit_strs)."""
+old find / rfind, toint and emit_strs).  Checked on the compiler under test
+(tools/l2_target.py)."""
 
 from __future__ import annotations
 
@@ -11,18 +12,22 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
+L2C = l2_target.L2C
 
 
 def warnings_for(source: Path, out: Path) -> list:
     proc = subprocess.run(
-        [sys.executable, str(ROOT / "main.py"), str(source), "-o", str(out), "--check-rstack",
-         "--no-daemon", "--no-cache"],
-        cwd=ROOT, capture_output=True, text=True, timeout=300)
+        [str(L2C), str(source), "-o", str(out), "--check-rstack", "--no-cache"],
+        cwd=ROOT, capture_output=True, text=True, timeout=300, env=l2_target.env())
     return [line for line in (proc.stdout + proc.stderr).splitlines()
             if line.startswith("warning: return stack")]
 
 
+@l2_target.built(L2C)
 class RstackStaticCheckTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory(prefix="l2-rstack-")

@@ -473,7 +473,9 @@ end
 
 #exit-entry [*] -> [* | addr]
 # Where eval'd code's exit goes (its code left on the stack): the
-# end of the eval running, else the process's end.
+# end of the eval running, else the process's end; in a thread the eval's
+# code started (not the one holding the library's lock), that thread's
+# end, as natively.
 :asm exit-entry {
     lea rax, [rel .go]
     sub r12, 8
@@ -483,7 +485,11 @@ end
     mov rax, [rel lib_vars + 32]
     test rax, rax
     jz .real
-    mov rsp, rax
+    mov eax, 186
+    syscall
+    cmp rax, [rel lib_vars + 64]
+    jne .real
+    mov rsp, [rel lib_vars + 32]
     jmp [rel lib_vars + 40]
 .real:
     mov rdi, [r12]
@@ -617,9 +623,10 @@ end
 
 #code-end [*] -> [* | addr]
 # The end of the code region's part for code (thunks after it,
-# taken from the region's end down).
+# taken from the region's end down: below its next to last page, which
+# tables-guard makes unusable, so more than a page of them fit).
 word code-end
-    thunk-lo @ dup 0 == if drop asm-code-base asm-code-size + end
+    thunk-lo @ dup 0 == if drop asm-code-base asm-code-size + 0x2000 - end
 end
 
 #thunk [* | addr] -> [* | thunk]

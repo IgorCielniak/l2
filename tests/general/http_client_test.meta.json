@@ -1,1 +1,3 @@
-{"description": "http.sl's client against a server in a forked child on a loopback port; native code only (the VMs cannot fork)", "native_only": true}
+{
+  "description": "http.sl's client against a server in a forked child on a loopback port (natively, and at compile time, where the VM forks with the process)"
+}

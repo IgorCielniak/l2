@@ -320,6 +320,7 @@ def compare(fuzz: int = 20000, seed: int = 1) -> tuple:
 
 
 @unittest.skipUnless(shutil.which("nasm"), "needs nasm")
+@unittest.skipUnless(l2_target.nasm_is_reference(), l2_target.nasm_reference_why())
 @l2_target.built(L2C)
 class EncoderTests(unittest.TestCase):
     def test_nasm_bytes(self) -> None:

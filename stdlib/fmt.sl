@@ -469,6 +469,18 @@ word eprintf
     strbuf_free
 end
 
+#dief [*, args ..., fmt_addr | fmt_len] -> [*]
+# io.sl's die with a formatted message: "error: ", the text and a newline
+# on stderr, then exit status 1.
+#   i n "list index %d out of range (length %d)" dief
+word dief
+    64 strbuf_new "error: " strbuf_append
+    dup >r __fmt_into r>
+    '\n' strbuf_append_char
+    strbuf_str ewrite_buf
+    1 exit
+end
+
 #bw_printf [*, bw, args ..., fmt_addr | fmt_len] -> [* | bw]
 # Appends the formatted text to a bufio writer.
 word bw_printf

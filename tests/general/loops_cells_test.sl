@@ -40,6 +40,7 @@ word main
         l @ arr_data l @ arr_len 3 upper_bound puti space
         l @ arr_data l @ arr_len -5 lower_bound puti space
         l @ arr_data l @ arr_len 99 upper_bound puti cr
+        l @ arr_free
     end
 
     # records sort stably: equal keys keep their order

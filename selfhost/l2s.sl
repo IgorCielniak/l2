@@ -14,7 +14,9 @@
 #   :asm NAME { ... } ;         a word of assembly, its body copied as it is
 #   import PATH                 a file, once (next to the importing file, as
 #                               the path says, in stdlib/, in the -I
-#                               directories, next to l2s and in its stdlib/)
+#                               directories, in l2s's install: the nearest
+#                               directory up from it with a stdlib/, and in
+#                               that stdlib/)
 #   import PATH as P            its names as P.NAME
 #   cimport "H.h" [as P]        a C header, through the C preprocessor: its
 #                               functions, structs, unions, enum constants
@@ -136,7 +138,7 @@ import math.sl
 
 
 # l2s's variables: a cell each, in its bss
-word l2s-vars-decl "l2s_vars: resb 0x4300" ct-output-append-bss end
+word l2s-vars-decl "l2s_vars: resb 0x4400" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 
@@ -6398,17 +6400,96 @@ word check-references
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ 96 + @ 0 == if
+                # (a macro of code: its body compiled, as l2c compiles it
+                # when it is defined)
+                e @ 112 + @ 2 band e @ 104 + @ 0 != and if
+                    e @ macro-refs-of
+                else e @ 96 + @ 0 == if
                     e @ @ e @ 8 + @ find-name
                     with s in
                         s @ if s @ lw-rec 40 + @ else 0 end if s @ refs-of end
                     end
-                end
+                end end
             end
             i i @ 1 + !
         end
     end
     dg-errs @ if dg-finish end
+end
+
+#macro-refs-of [* | entry] -> [*]
+# The unknown words a macro of code names: the names its compiled body
+# finds as it runs (operation 26), placed at their first place in it.
+word macro-refs-of
+    dup 104 + @
+    with e r in
+        r @ 32 + @ dup 0 == if drop r @ ct-compile end
+        dup 8 + @ 0
+        with code n i in
+            while i @ n @ < do
+                code @ 16 + i @ 16 * + dup @ 26 == if
+                    8 + @ str-text
+                    dup 1 > if over c@ '&' == else 0 end if 1 - swap 1 + swap end
+                    with a k in
+                        a @ k @ "exit" s= a @ k @ "CT" s= or
+                        k @ 4 >= if a @ 4 "__wl" s= else 0 end or
+                        k @ 7 >= if a @ 7 "__with_" s= else 0 end or
+                        a @ k @ ct-builtin-id 0 != or a @ c@ '`' == or
+                        not if a @ k @ find-name 0 == else 0 end if
+                            ct-tb-n @
+                            with s in
+                                "'" tb-append e @ @ e @ 8 + @ tb-append "' refers to unknown word '" tb-append
+                                a @ k @ tb-append "'" tb-append
+                                s @ tb-take str-text
+                            end
+                            "reported by --check-references; a word that is never emitted or run would otherwise compile"
+                            note+
+                            a @ k @ did-you-mean
+                            r @ a @ k @ macro-ref-place
+                            with ln col in
+                                r @ 24 + @ file-abs-path str-text
+                                with ma mn pa pn in
+                                    "error" "reference-unknown" ma @ mn @ pa @ pn @ ln @ col @ 1 dg-render
+                                end
+                            end
+                            dg-errs dg-errs @ 1 + !
+                        end
+                    end
+                else
+                    drop
+                end
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+#macro-ref-place [*, rec, addr | n] -> [*, line | column]
+# The name's first place as a token in the body whose record it is (its
+# start and the input's end, its line): the line and column (1 and 1 when
+# it is not there).
+word macro-ref-place
+    with r a n in
+        r @ @ r @ 16 + @
+        with p ln in
+            while p @ n @ + r @ 8 + @ <= do
+                p @ c@ '\n' == if ln ln @ 1 + ! end
+                p @ c@ 32 > if p @ 1 - c@ 32 <= else 0 end
+                if p @ n @ a @ n @ s= if p @ n @ + c@ 32 <= else 0 end else 0 end
+                if
+                    # (the column: back to the line's start, or a NUL before
+                    # the text)
+                    p @
+                    with q in
+                        while q @ 1 - c@ dup '\n' != swap 0 != and do q q @ 1 - ! end
+                        ln @ p @ q @ - 1 + ret
+                    end
+                end
+                p p @ 1 + !
+            end
+            1 1
+        end
+    end
 end
 
 #refs-of [* | entry] -> [*]
@@ -15138,7 +15219,8 @@ end
 # --macro-profile's report written to the file.
 word mprof-write
     with d dn pa pn in
-        pa @ pn @ c-string drop 0x241 420 syscall.open
+        # (its directories made, as l2c makes them)
+        pa @ pn @ c-string drop dup oa-mkdirs 0x241 420 syscall.open
         dup 0 < if drop "cannot write the macro profile" l2s-die end
         dup d @ dn @ write-all syscall.close drop
         ct-tb-n @
@@ -19297,6 +19379,8 @@ word ct-init
     ct-free ct-heap !
     ct-sp ct-stack ! ct-floor ct-stack !
     ct-rp ct-rstack ! ct-lp ct-lstack !
+    # (held: the VM runs; see ct-native-stub)
+    ctx-lock-cell 1 ! ctx-entry-fn &ctx-enter !
     cg-base cg-tmp !
     cg-else -1 !
 end
@@ -19364,7 +19448,8 @@ end noinline
 word cpop
     ct-sp @ 16 -
     dup ct-floor @ < if
-        underflow
+        # (in a word native code called: the native stack goes on below)
+        1 ct-reach if drop ct-sp @ 16 - else underflow end
     end
     ct-sp over !
     val@
@@ -19475,10 +19560,13 @@ end
 #cslot [* | i] -> [* | addr]
 # The value i places below the top (0: the top).
 word cslot
-    1 + 16 * ct-sp @ swap -
+    dup 1 + 16 * ct-sp @ swap -
     dup ct-floor @ < if
+        # (in a word native code called: the native stack goes on below)
+        over 1 + ct-reach if drop 1 + 16 * ct-sp @ swap - ret end
         underflow
     end
+    nip
 end
 
 #underflow [*] -> [*]
@@ -21099,6 +21187,434 @@ word ct-late
     end
 end
 
+# ---- Native code that switches stacks, at compile time ----------------------
+#
+# As l2c's VM: an :asm word compile-time code runs is native code, and a
+# word pointer compile-time code makes (&name) is the address of a stub
+# that runs the word in the VM when native code calls it.  Native code may
+# switch stacks, as a coroutine does (gen.sl's generators, async.sl's
+# tasks, a program's own): so that compile-time execution follows it as it
+# would run natively, a word native code calls runs in a context of its
+# own, a mapping (ctx-block-size) with
+#   - its native stack, l2s's data and return stacks (where the VM's calls
+#     nest: the native stack a coroutine library makes is small);
+#   - the VM's state (the compile-time data, return and loop stacks, the
+#     call stack, the places of calls: ctx-save's cells), its arrays in
+#     the order of the VM's own (so their checks hold);
+#   - the native stacks it was called with: its data stack goes on from
+#     the native one (a value below its own is taken from there, its
+#     result is left there), and the :asm words it runs get those stacks.
+# A native call that comes back to a context other than the one last
+# running (a coroutine resumed or suspended) puts that context's state in
+# the VM.  Native code may start threads that call such words: the VM runs
+# one context at a time, under a lock every native call lets go of.
+
+inline :asm ctx-cur { lea rax, [rel l2s_vars + 0x4300]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the context whose state is the VM's (0: the outermost)
+inline :asm ctx-outer { lea rax, [rel l2s_vars + 0x4308]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the outermost's record (its state while another's is in)
+inline :asm ctx-vacant { lea rax, [rel l2s_vars + 0x4310]
+    sub r12, 8
+    mov [r12], rax
+} ;   # the VM holds no context's state (one finished)
+inline :asm ctx-entry-fn { lea rax, [rel l2s_vars + 0x4320]
+    sub r12, 8
+    mov [r12], rax
+} ; # &ctx-enter, for ct-native-stub
+inline :asm ctx-stub-page { lea rax, [rel l2s_vars + 0x4328]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ctx-stub-used { lea rax, [rel l2s_vars + 0x4330]
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+# A context's mapping: a guard page, its native stack (32 MiB), l2s's data
+# and return stacks (1 MiB each), the compile-time data, return and loop
+# stacks, call stack and places (2 MiB each), its record, asm-run's
+# scratch (512 KiB).
+inline word ctx-block-size 0x2C82000 end
+inline word ctx-arrays 0x2201000 end
+inline word ctx-rec-at 0x2C01000 end
+
+# A context's record: [+0] where its data stack goes on natively (0: the
+# outermost's), [+8] the return stack native code called it with, [+16]
+# ctx-save's cells.
+
+#ctx-save [* | rec] -> [*]
+# The VM's state into the record.
+:asm ctx-save {
+    mov rdi, [r12]
+    add r12, 8
+    mov rax, [rel l2s_vars + 0x240]
+    mov [rdi + 16], rax
+    mov rax, [rel l2s_vars + 0x248]
+    mov [rdi + 24], rax
+    mov rax, [rel l2s_vars + 0x250]
+    mov [rdi + 32], rax
+    mov rax, [rel l2s_vars + 0x258]
+    mov [rdi + 40], rax
+    mov rax, [rel l2s_vars + 0x968]
+    mov [rdi + 48], rax
+    mov rax, [rel l2s_vars + 0x928]
+    mov [rdi + 56], rax
+    mov rax, [rel l2s_vars + 0x930]
+    mov [rdi + 64], rax
+    mov rax, [rel l2s_vars + 0x938]
+    mov [rdi + 72], rax
+    mov rax, [rel l2s_vars + 0x970]
+    mov [rdi + 80], rax
+    mov rax, [rel l2s_vars + 0x3980]
+    mov [rdi + 88], rax
+    mov rax, [rel l2s_vars + 0x4e8]
+    mov [rdi + 96], rax
+    mov rax, [rel l2s_vars + 0x3120]
+    mov [rdi + 104], rax
+    mov rax, [rel l2s_vars + 0x3128]
+    mov [rdi + 112], rax
+    mov rax, [rel l2s_vars + 0x3130]
+    mov [rdi + 120], rax
+    mov rax, [rel l2s_vars + 0x3370]
+    mov [rdi + 128], rax
+    mov rax, [rel l2s_vars + 0x3378]
+    mov [rdi + 136], rax
+} ;
+
+#ctx-load [* | rec] -> [*]
+# The record's state into the VM.
+:asm ctx-load {
+    mov rdi, [r12]
+    add r12, 8
+    mov rax, [rdi + 16]
+    mov [rel l2s_vars + 0x240], rax
+    mov rax, [rdi + 24]
+    mov [rel l2s_vars + 0x248], rax
+    mov rax, [rdi + 32]
+    mov [rel l2s_vars + 0x250], rax
+    mov rax, [rdi + 40]
+    mov [rel l2s_vars + 0x258], rax
+    mov rax, [rdi + 48]
+    mov [rel l2s_vars + 0x968], rax
+    mov rax, [rdi + 56]
+    mov [rel l2s_vars + 0x928], rax
+    mov rax, [rdi + 64]
+    mov [rel l2s_vars + 0x930], rax
+    mov rax, [rdi + 72]
+    mov [rel l2s_vars + 0x938], rax
+    mov rax, [rdi + 80]
+    mov [rel l2s_vars + 0x970], rax
+    mov rax, [rdi + 88]
+    mov [rel l2s_vars + 0x3980], rax
+    mov rax, [rdi + 96]
+    mov [rel l2s_vars + 0x4e8], rax
+    mov rax, [rdi + 104]
+    mov [rel l2s_vars + 0x3120], rax
+    mov rax, [rdi + 112]
+    mov [rel l2s_vars + 0x3128], rax
+    mov rax, [rdi + 120]
+    mov [rel l2s_vars + 0x3130], rax
+    mov rax, [rdi + 128]
+    mov [rel l2s_vars + 0x3370], rax
+    mov rax, [rdi + 136]
+    mov [rel l2s_vars + 0x3378], rax
+} ;
+
+#ctx-outer-rec [*] -> [* | rec]
+# The outermost context's record (made at the first need).
+word ctx-outer-rec
+    ctx-outer @ dup 0 == if
+        drop 160 halloc dup 160 0 fill-bytes dup ctx-outer swap !
+    end
+end
+
+#ctx-install [* | ctx] -> [*]
+# The context's state put in the VM (0: the outermost's), the state there
+# kept in its own.
+word ctx-install
+    with c in
+        ctx-vacant @ 0 == ctx-cur @ c @ == and if ret end
+        ctx-vacant @ 0 == if
+            ctx-cur @ dup 0 == if drop ctx-outer-rec end ctx-save
+        end
+        c @ dup 0 == if drop ctx-outer-rec end ctx-load
+        ctx-cur c @ ! ctx-vacant 0 !
+    end
+end
+
+#ctx-native? [*] -> [* | flag]
+# The VM runs a word native code called.
+word ctx-native?
+    ctx-vacant @ 0 == ctx-cur @ 0 != and
+end
+
+#ct-reach [* | n] -> [* | flag]
+# In a word native code called, the values below its own taken from the
+# native stack it was called with (as many as it takes to have n): 1 when
+# it has them.  (Only at the bottom of its stack: not in a macro's frame.)
+word ct-reach
+    with n in
+        ctx-native? not if 0 ret end
+        ct-floor @ ct-stack != if 0 ret end
+        ctx-cur @ n @ ct-sp @ ct-floor @ - 16 / -
+        with c k in
+            k @ 0 <= if 1 ret end
+            # the values there moved up k places, the new ones under them
+            ct-sp @ ct-floor @ - 16 /
+            with len in
+                len @ for
+                    ct-floor @ r@ 1 - 16 * + val@
+                    ct-floor @ r@ 1 - k @ + 16 * + rot rot val!
+                end
+            end
+            k @ for
+                ct-floor @ k @ r@ - 16 * +
+                0 c @ @ 8 r@ 1 - * + @ val!
+            end
+            ct-sp ct-sp @ k @ 16 * + !
+            c @ dup @ k @ 8 * + !
+            1
+        end
+    end
+end
+
+#ctx-cells-out [* | top] -> [* | sp]
+# The compile-time stack's values as native cells ending at top (as
+# asm-run passes them, the bottom one highest): the stack pointer.
+word ctx-cells-out
+    with top in
+        top @ 0
+        with sp i in
+            while ct-floor @ i @ 16 * + ct-sp @ < do
+                ct-floor @ i @ 16 * + val@
+                with k v in
+                    k @ 1 == if
+                        sp sp @ 16 - !
+                        sp @ 8 + v @ 8 + @ !
+                        sp @ v @ @ !
+                    else
+                        sp sp @ 8 - !
+                        k @ 0 == if
+                            sp @ v @ !
+                        else
+                            k @ 7 == if
+                                sp @ 0 !
+                            else
+                                k @ 6 == if
+                                    sp @ v @ 8 + !
+                                else
+                                    sp @ 0x4c32 48 shl k @ 32 shl bor v @ l2s-base @ - 3 shr bor !
+                                end
+                            end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+            sp @
+        end
+    end
+end
+
+# The VM's lock: 0 free, 1 held, 2 held with threads waiting (futex).
+inline :asm ctx-lock-cell { lea rax, [rel l2s_vars + 0x4318]
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+#ct-vm-lock [*] -> [*]
+:asm ct-vm-lock {
+    xor eax, eax
+    mov ecx, 1
+    lock cmpxchg [rel l2s_vars + 0x4318], rcx
+    jz .done
+.wait:
+    mov eax, 2
+    xchg rax, [rel l2s_vars + 0x4318]
+    test rax, rax
+    jz .done
+    lea rdi, [rel l2s_vars + 0x4318]
+    mov esi, 128
+    mov edx, 2
+    xor r10d, r10d
+    mov eax, 202
+    syscall
+    jmp .wait
+.done:
+} ;
+
+#ct-vm-unlock [*] -> [*]
+:asm ct-vm-unlock {
+    xor eax, eax
+    xchg rax, [rel l2s_vars + 0x4318]
+    cmp rax, 2
+    jne .done
+    lea rdi, [rel l2s_vars + 0x4318]
+    mov esi, 129
+    mov edx, 1
+    mov eax, 202
+    syscall
+.done:
+} ;
+
+#ct-native-stub [*] -> [*]
+# Where a word pointer's stub goes (rdi the word's entry), called by
+# native code (r12 its data stack, r13 its return stack): the lock taken,
+# a context's mapping made, ctx-enter run on its stacks, then the mapping
+# gone, the lock let go; r12 the data stack after, rbp and r13 kept.
+:asm ct-native-stub {
+    push rbp
+    push rbx
+    push r13
+    push r14
+    push r15
+    mov r14, rdi
+    xor eax, eax
+    mov ecx, 1
+    lock cmpxchg [rel l2s_vars + 0x4318], rcx
+    jz .locked
+.wait:
+    mov eax, 2
+    xchg rax, [rel l2s_vars + 0x4318]
+    test rax, rax
+    jz .locked
+    lea rdi, [rel l2s_vars + 0x4318]
+    mov esi, 128
+    mov edx, 2
+    xor r10d, r10d
+    mov eax, 202
+    syscall
+    jmp .wait
+.locked:
+    push r12
+    xor edi, edi
+    mov rsi, 0x2C82000
+    mov edx, 3
+    mov r10d, 0x24022
+    mov r8, -1
+    xor r9d, r9d
+    mov eax, 9
+    syscall
+    pop rdx
+    mov r15, rax
+    mov rbx, rsp
+    mov rcx, r13
+    lea rsp, [r15 + 0x2001000]
+    lea r13, [r15 + 0x2201000]
+    lea r12, [r15 + 0x2101000]
+    sub r12, 32
+    mov [r12 + 24], r15
+    mov [r12 + 16], r14
+    mov [r12 + 8], rdx
+    mov [r12], rcx
+    xor ebp, ebp
+    push rbx
+    push r15
+    call [rel l2s_vars + 0x4320]
+    mov rax, [r12]
+    pop r15
+    pop rbx
+    mov rsp, rbx
+    push rax
+    mov rdi, r15
+    mov rsi, 0x2C82000
+    mov eax, 11
+    syscall
+    xor eax, eax
+    xchg rax, [rel l2s_vars + 0x4318]
+    cmp rax, 2
+    jne .unlocked
+    lea rdi, [rel l2s_vars + 0x4318]
+    mov esi, 129
+    mov edx, 1
+    mov eax, 202
+    syscall
+.unlocked:
+    pop r12
+    pop r15
+    pop r14
+    pop r13
+    pop rbx
+    pop rbp
+    ret
+} ;
+
+#ctx-enter [*, block, entry, nsp | nr13] -> [* | nsp']
+# A word native code called through its pointer, run in a context of its
+# own (block its mapping, nsp and nr13 the stacks it was called with): the
+# native data stack after it.
+word ctx-enter
+    with b e nsp nr13 in
+        b @ ctx-rec-at +
+        with c in
+            c @ nsp @ ! c @ 8 + nr13 @ !
+            ctx-vacant @ 0 == if
+                ctx-cur @ dup 0 == if drop ctx-outer-rec end ctx-save
+            end
+            # (its state: arrays of its own, empty; the calls running counted
+            # as they were, the place of the code that called it)
+            ct-calls @ ct-op-loc @
+            with calls loc in
+                c @ ctx-save
+                b @ ctx-arrays +
+                with a in
+                    c @ 16 + a @ ! c @ 24 + a @ !
+                    c @ 32 + a @ 0x200000 + ! c @ 40 + a @ 0x400000 + !
+                    c @ 48 + 0 ! c @ 56 + 0 ! c @ 64 + loc @ ! c @ 72 + 0 !
+                    c @ 80 + 0 ! c @ 88 + 0 ! c @ 96 + calls @ !
+                    c @ 104 + a @ ! c @ 112 + a @ 0x200000 + ! c @ 120 + a @ 0x400000 + !
+                    c @ 128 + a @ 0x600000 + ! c @ 136 + a @ 0x800000 + !
+                end
+            end
+            c @ ctx-load ctx-cur c @ ! ctx-vacant 0 !
+            e @ ct-call
+            c @ @ ctx-cells-out
+            ctx-vacant 1 ! ctx-cur 0 !
+        end
+    end
+end
+
+#ctx-native-call [*, code, sp | rp] -> [* | sp']
+# native-run, the lock let go for its time, and this context's state put
+# back in the VM after it (the call may come back after others ran).
+word ctx-native-call
+    ctx-cur @ ctx-vacant @
+    with code sp rp me vac in
+        ct-vm-unlock
+        code @ sp @ rp @ native-run
+        ct-vm-lock
+        me @ ctx-install
+    end
+end
+
+#ctx-stub [* | entry] -> [* | addr]
+# A word pointer's stub: `mov rdi, ENTRY; mov rax, ct-native-stub; jmp
+# rax` (32 bytes each, 128 to a page).
+word ctx-stub
+    with e in
+        ctx-stub-page @ 0 == ctx-stub-used @ 128 == or if
+            0 4096 3 0x22 -1 0 syscall.mmap ctx-stub-page swap ! ctx-stub-used 0 !
+        else
+            ctx-stub-page @ 4096 3 syscall.mprotect drop
+        end
+        ctx-stub-page @ ctx-stub-used @ 32 * +
+        with p in
+            p @ 0xBF48 u16!
+            p @ 2 + e @ !
+            p @ 10 + 0xB848 u16!
+            p @ 12 + &ct-native-stub !
+            p @ 20 + 0xE0FF u16!
+            ctx-stub-used ctx-stub-used @ 1 + !
+            ctx-stub-page @ 4096 5 syscall.mprotect drop
+            p @
+        end
+    end
+end
+
 #ct-word-ptr [*, addr | n] -> [*]
 # &name in compile-time code: the word's entry, an integer that call,
 # jmp and exec_word_ptr run the word of (as l2c's VM).
@@ -21113,32 +21629,48 @@ word ct-word-ptr
                 s @ tb-take str-text fail
             end
         end
-        e @ wp-entry? not if
+        # (the value: its stub, native code's to call; see ctx-stub)
+        e @ wp-value dup 0 == if
+            drop
             wp-n @ wp-cap @ >= if
                 wp-cap @ 2 * 16 max
                 with cap in
-                    cap @ 8 * halloc
+                    cap @ 16 * halloc
                     wp-tab @ if
-                        wp-tab @ over wp-n @ 8 * copy-bytes
+                        wp-tab @ over wp-n @ 16 * copy-bytes
                         wp-tab @ hfree
                     end
                     wp-tab swap ! wp-cap cap @ !
                 end
             end
-            wp-tab @ wp-n @ 8 * + e @ !
+            e @ ctx-stub
+            wp-tab @ wp-n @ 16 * + dup e @ ! 8 + over !
             wp-n wp-n @ 1 + !
         end
-        e @ cpush-int
+        cpush-int
     end
 end
 
-#wp-entry? [* | value] -> [* | flag]
-# An entry compile-time code's &name pushed.
-word wp-entry?
+#wp-entry [* | value] -> [* | entry]
+# The entry of a value compile-time code's &name pushed (0: none).
+word wp-entry
     0 0
     with v i hit in
         while i @ wp-n @ < hit @ 0 == and do
-            wp-tab @ i @ 8 * + @ v @ == if hit 1 ! end
+            wp-tab @ i @ 16 * + 8 + @ v @ == if hit wp-tab @ i @ 16 * + @ ! end
+            i i @ 1 + !
+        end
+        hit @
+    end
+end
+
+#wp-value [* | entry] -> [* | value]
+# The value &name pushes for an entry (0: none made yet).
+word wp-value
+    0 0
+    with e i hit in
+        while i @ wp-n @ < hit @ 0 == and do
+            wp-tab @ i @ 16 * + @ e @ == if hit wp-tab @ i @ 16 * + 8 + @ ! end
             i i @ 1 + !
         end
         hit @
@@ -21157,7 +21689,7 @@ word ct-wp-call?
         end
         ct-sp @ 16 - dup ct-floor @ < if drop 0 ret end
         dup @ 0 != if drop 0 ret end
-        8 + @ dup wp-entry? not if drop 0 ret end
+        8 + @ wp-entry dup 0 == if drop 0 ret end
         cpop drop drop
         ct-call
         e @ @ e @ 8 + @ "jmp" s= if ct-tail 1 ! end
@@ -29654,13 +30186,20 @@ word asm-run
         dup 0 == if
             "cannot run at compile time" e @ @ e @ 8 + @ file @ tok-line @ fail-at
         end
-        "dstack" sym-find "dstack_top" sym-find "rstack_top" sym-find
+        # (in a word native code called: the native stacks it was called
+        # with, its values going on from where the native ones are)
+        ctx-native? if
+            0 ctx-cur @ @ ctx-cur @ 8 + @
+        else
+            "dstack" sym-find "dstack_top" sym-find "rstack_top" sym-find
+        end
         ct-sp @ ct-floor @ - 16 /
         # (fewer cells than its start reads: as l2c's, an underflow; a
-        # string is two)
+        # string is two; in a word native code called the native stack goes
+        # on below)
         e @ asm-need
         with nv need in
-            need @ nv @ > if
+            need @ nv @ > ctx-native? not and if
                 nv @ 0
                 with av i in
                     while i @ nv @ < do
@@ -29682,7 +30221,8 @@ word asm-run
             end
             nv @
         end
-        asm-scr asm-scr 0x40000 +
+        # (a context's own: one suspended in its call keeps them)
+        ctx-native? if ctx-cur @ 0x1000 + else asm-scr end dup 0x40000 +
         with fn lo top rtop values vcell snap in
             values @ 16000 > if
                 "too many values on the compile-time stack for an :asm word" fail-tok
@@ -29723,7 +30263,14 @@ word asm-run
                 top @ sp @ - 8 /
                 with ncell in
                     sp @ snap @ ncell @ 8 * copy-bytes
-                    fn @ sp @ rtop @ native-run
+                    fn @ sp @ rtop @ ctx-native-call
+                    # (in a word native code called, cells it took from
+                    # below the values: the native stack goes on from there)
+                    ctx-native? if
+                        dup top @ > if
+                            ctx-cur @ swap ! ct-sp ct-floor @ ! ret
+                        end
+                    end
                     dup top @ > over lo @ < or if
                         "an :asm word at compile time left its data stack" e @ @ e @ 8 + @ file @ tok-line @ fail-at
                     end
@@ -36851,7 +37398,9 @@ word build-program
     ct-tb-n @
     with s in
         "nasm -f elf64 -o '" tb-append 1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append
-        "' && ld -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
+        # (-z noexecstack: nasm's object has no .note.GNU-stack, and ld
+        # warns of an executable stack when it links libraries with one)
+        "' && ld -z noexecstack -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
         # (linked as the program is: its -l libraries, archives and objects)
         ".o'" tb-append tb-link-args
         " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2; s=$?; rm -f '" tb-append
@@ -59104,7 +59653,9 @@ word oa-patch
                 s @ oa-addr s @ oa-sym@ 24 + @
                 with sv sf in
                     oa-obj @ not if
-                        k @ 3 == sv @ 0 < and if s @ oa-unknown ret end
+                        # (an undefined weak extern is 0, as a linker
+                        # makes it: meta.sl's l2_source_catalog in eval)
+                        k @ 3 == sv @ 0 < and sf @ 0x100 band 0 == and if s @ oa-unknown ret end
                         sv @ 0 < if sv 0 ! end
                         k @ 2 == if
                             sv @ a @ + p @ d @ + -
@@ -60327,9 +60878,84 @@ word tb-quoted
     end
 end
 
+#lib-there? [*, dir, dn, file | fn] -> [* | flag]
+# The file is in the directory.
+word lib-there?
+    pool-free @
+    with d dn f fn start in
+        d @ dn @ pool-append "/" pool-append f @ fn @ pool-append 0 pool-byte
+        start @ file-there?
+        pool-free start @ !
+    end
+end
+
+#lib-installed? [*, addr | n] -> [* | flag]
+# -l's file (libNAME.so for a plain name) is in an -L directory or one of
+# the system's library directories.
+word lib-installed?
+    with a n in
+        a @ n @ "/" has-text? if
+            pool-free @ a @ n @ c-string drop file-there? swap pool-free swap ! ret
+        end
+        a @ n @ ".so" has-text? a @ n @ ".a" has-text? or not
+        pool-free @
+        with plain start in
+            plain @ if "lib" pool-append a @ n @ pool-append ".so" pool-append else a @ n @ pool-append end
+            start @ pool-free @ start @ -
+            with f fn in
+                0 1
+                with hit i in
+                    while i @ argc < hit @ 0 == and do
+                        argv i @ 8 * + @ dup strlen
+                        with b bn in
+                            b @ bn @ "-L" s= i @ 1 + argc < and if
+                                argv i @ 1 + 8 * + @ dup strlen f @ fn @ lib-there? hit swap !
+                            else b @ bn @ "-L" starts_with? bn @ 2 > and if
+                                b @ 2 + bn @ 2 - f @ fn @ lib-there? hit swap !
+                            end end
+                        end
+                        i i @ 1 + !
+                    end
+                    hit @ 0 == if "/lib64" f @ fn @ lib-there? hit swap ! end
+                    hit @ 0 == if "/usr/lib64" f @ fn @ lib-there? hit swap ! end
+                    hit @ 0 == if "/lib" f @ fn @ lib-there? hit swap ! end
+                    hit @ 0 == if "/usr/lib" f @ fn @ lib-there? hit swap ! end
+                    hit @ 0 == if "/usr/local/lib" f @ fn @ lib-there? hit swap ! end
+                    hit @ 0 == if "/lib/x86_64-linux-gnu" f @ fn @ lib-there? hit swap ! end
+                    hit @ 0 == if "/usr/lib/x86_64-linux-gnu" f @ fn @ lib-there? hit swap ! end
+                    pool-free start @ !
+                    hit @
+                end
+            end
+        end
+    end
+end
+
+#lib-choose [*, addr | n] -> [*, addr | n]
+# -l with alternatives, NAME|NAME2|... (a library whose file name differs
+# by version, as OpenSSL's libssl.so.3 and libssl.so.4): the first one
+# installed, else the first (l2c's lib_choose).
+word lib-choose
+    with a n in
+        a @ n @ '|' oa-chr dup 0 < if drop a @ n @ ret end
+        a @ swap a @ n @
+        with fa fk p m in
+            begin
+                p @ m @ '|' oa-chr dup 0 < if drop m @ end
+                with k in
+                    p @ k @ lib-installed? if p @ k @ ret end
+                    k @ m @ >= if fa @ fk @ ret end
+                    p p @ k @ + 1 + ! m m @ k @ - 1 - !
+                end
+            again
+        end
+    end
+end
+
 #tb-lib [*, addr | n] -> [*]
-# -l's argument, as l2c passes it to ld.
+# -l's argument, as l2c passes it to ld (alternatives: the first installed).
 word tb-lib
+    lib-choose
     with a n in
         a @ n @ "/" has-text? if
             a @ n @ tb-quoted ret
@@ -63816,14 +64442,19 @@ word write-output
                     end
                 end
                 art-kind @ 3 == if
-                    "cp" tb-append op @ dup strlen tb-quoted oa @ on2 @ tb-quoted
+                    # (-o naming the object itself, as TEMP_DIR/STEM.o:
+                    # nothing to copy)
+                    "{ test" tb-append op @ dup strlen tb-quoted " -ef" tb-append oa @ on2 @ tb-quoted
+                    " || cp" tb-append op @ dup strlen tb-quoted oa @ on2 @ tb-quoted "; }" tb-append
                 end
                 art-kind @ 2 == if
                     "rm -f" tb-append oa @ on2 @ tb-quoted " && ar rcs" tb-append oa @ on2 @ tb-quoted
                     op @ dup strlen tb-quoted
                 end
                 art-kind @ 1 == if
-                    "rm -f" tb-append oa @ on2 @ tb-quoted " && ld -shared -o" tb-append oa @ on2 @ tb-quoted
+                    # (-z noexecstack: nasm's object has no .note.GNU-stack,
+                    # and ld warns of an executable stack without it)
+                    "rm -f" tb-append oa @ on2 @ tb-quoted " && ld -z noexecstack -shared -o" tb-append oa @ on2 @ tb-quoted
                     op @ dup strlen tb-quoted
                     uses-eval? if tb-eval-lib end
                     uses-c? if
@@ -63836,7 +64467,7 @@ word write-output
                 art-kind @ 0 == if "rm -f" tb-append oa @ on2 @ tb-quoted " && " tb-append end
                 art-kind @ 0 == opt-libc @ and if
                     # (--libc: the C compiler links it, with libc's start)
-                    "cc -o" tb-append oa @ on2 @ tb-quoted op @ dup strlen tb-quoted
+                    "cc -Wl,-z,noexecstack -o" tb-append oa @ on2 @ tb-quoted op @ dup strlen tb-quoted
                     opt-pie @ if " -pie" else " -no-pie" end tb-append
                     opt-strip @ if " -s" tb-append end
                     opt-strip @ 2 == if " -Wl,-z,noseparate-code" tb-append end
@@ -63844,7 +64475,7 @@ word write-output
                     tb-link-args
                     " -lm" tb-append
                 else art-kind @ 0 == if
-                    "ld -o" tb-append oa @ on2 @ tb-quoted op @ dup strlen tb-quoted
+                    "ld -z noexecstack -o" tb-append oa @ on2 @ tb-quoted op @ dup strlen tb-quoted
                     opt-strip @ if " -s" tb-append end
                     opt-strip @ 2 == if " -z noseparate-code" tb-append end
                     opt-pie @ if " -pie" tb-append end

@@ -2,8 +2,8 @@
 """Runtime benchmarks: build each tools/bench/runtime/*.sl with a compiler
 and time its run (best of N).
 
-    python3 tools/bench_runtime.py                  # main.py, best of 3
-    python3 tools/bench_runtime.py --l2c -n 5       # build/l2c
+    python3 tools/bench_runtime.py                  # build/l2c, best of 3
+    python3 tools/bench_runtime.py -n 5             # best of 5
     python3 tools/bench_runtime.py --flags=-O2      # extra compiler flags
     python3 tools/bench_runtime.py --json out.json  # also write the results
     python3 tools/bench_runtime.py --ab ../l2-base --max-regression 10
@@ -33,9 +33,8 @@ BENCH = ROOT / "tools" / "bench" / "runtime"
 
 
 def build(root: Path, source: Path, out: Path, use_l2c: bool, flags: list, compiler: str | None = None) -> None:
-    cmd = ([compiler] if compiler else [str(root / "build" / "l2c")] if use_l2c
-           else [sys.executable, str(root / "main.py"), "--no-daemon"]) + [str(source), "-o", str(out), "--no-cache",
-                                                                         *flags]
+    # (l2c always: the Python compiler, main.py, is frozen and not measured)
+    cmd = [compiler or str(root / "build" / "l2c"), str(source), "-o", str(out), "--no-cache", *flags]
     subprocess.run(cmd, check=True, capture_output=True, cwd=root)
 
 
@@ -47,7 +46,7 @@ def run_once(exe: Path) -> tuple:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--l2c", action="store_true")
+    parser.add_argument("--l2c", action="store_true", help="accepted for old command lines: l2c is always used")
     parser.add_argument("-n", type=int, default=3)
     parser.add_argument("--flags", default="")
     parser.add_argument("--json", default=None)

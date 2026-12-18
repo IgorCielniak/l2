@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """The event stream of main.c's compiler (build/l2c): --events-stream,
---events-filter, --events-ring, --no-events and --no-events-json, as the
-Python compiler's (the scenarios of test_ct_events.py and
-test_ct_events_ext.py that use the stream), and the compiler's own events
-compared with the Python compiler's on whole programs
-(tools/c_events_parity.py).
+--events-filter, --events-ring, --no-events and --no-events-json (the
+scenarios of test_ct_events.py and test_ct_events_ext.py that use the
+stream), and the compiler's own events on whole programs: the events that
+name the program's own file, compared with those recorded in
+tools/goldens/test_c_events.json (tools/golden.py).  Timestamps, handle ids,
+intrinsic flags, sizes of generated code, rewrite.applied's start and end
+(positions in the parser's own token list) and the positions in other files
+are left out, so the stdlib's and libs/' changes do not change them.
 
 Needs build/l2c (tools/build_l2_lib.sh)."""
 
@@ -19,11 +22,44 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import l2_target  # noqa: E402
+from golden import Goldens  # noqa: E402
 
 L2C = l2_target.L2C
+GOLDENS = Goldens("test_c_events")
+
+PROGRAMS = [
+    "tests/fib.sl",
+    "tests/general/with_frames.sl",
+    "tests/general/const_decl.sl",
+    "tests/macros/match_repetition.sl",
+    "tests/ct/meta_rewrite_superpowers.sl",
+    "tests/general/http_lib.sl",
+    "extra_tests/fn_dsl_test.sl",
+]
+INTRINSIC_FLAGS = ("compile-time-intrinsic?", "runtime-intrinsic?", "emission-intrinsic?")
+HANDLES = ("DefinitionHandle", "RewriteHandle", "TokenHookHandle", "EventSubscriptionHandle")
+
+
+def _clean(value, own: str):
+    """The value without timestamps, durations, handle ids, intrinsic flags,
+    sizes, or positions in files other than own (the program's path)."""
+    if isinstance(value, dict):
+        if value.get("kind") in HANDLES:
+            return {"kind": value["kind"]}
+        if value.get("kind") == "SourceOrigin" and value.get("path") != own:
+            return {"kind": "SourceOrigin", "path": value.get("path")}
+        out = {k: _clean(v, own) for k, v in value.items()
+               if k not in ("timestamp_ns", "duration_ns", "restore-point-id", "size_bytes")
+               and k not in INTRINSIC_FLAGS}
+        if isinstance(value.get("restore-point"), dict):
+            out["restore-point"] = {k: v for k, v in out["restore-point"].items() if k not in ("id", "pos")}
+        return out
+    if isinstance(value, list):
+        return [_clean(v, own) for v in value]
+    return value
+
 
 CYCLE = 'map-new list-new dup list-append "cycle" swap map-set "bad.row" swap ct-event-emit drop'
 
@@ -212,11 +248,22 @@ class CEventStreamTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("marker call seen", proc.stdout)
 
-    def test_events_match_the_python_compiler(self) -> None:
-        import c_events_parity
-        results = c_events_parity.compare(c_events_parity.DEFAULT_PROGRAMS)
-        differ = {name: notes for name, notes in results.items() if notes}
-        self.assertEqual(differ, {})
+    def test_program_events(self) -> None:
+        for program in PROGRAMS:
+            with self.subTest(program=program):
+                own, stream = str(ROOT / program), self.dir / "events.jsonl"
+                proc = subprocess.run([str(L2C), program, "--no-artifact", "--temp-dir", str(self.dir / "build"),
+                                       "--events-stream", str(stream)], cwd=ROOT, capture_output=True, text=True,
+                                      errors="replace", timeout=300)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                text = ""
+                for row in (json.loads(line) for line in stream.read_text().splitlines() if own in line):
+                    payload = _clean(row["payload"], own)
+                    if row["event"] == "rewrite.applied":
+                        payload.pop("start", None)
+                        payload.pop("end", None)
+                    text += f"{row['event']} {json.dumps(payload, sort_keys=True)}\n"
+                GOLDENS.check(self, program, text.replace(str(ROOT), "<root>"))
 
 
 if __name__ == "__main__":

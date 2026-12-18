@@ -111,8 +111,8 @@ L2 has three compilers for one language:
   written in L2, which compiles itself and takes l2c's options; libl2 is its
   library by default (see [Self-hosted compilers](#self-hosted-compilers));
 - the Python compiler (`main.py`, with `l2_main.py`), **frozen since 2026-12-06**:
-  it stays in the repository as the reference the tests compare `l2c` with and
-  gets no new features. What came later (`-O3`, the own assembler as the default
+  it stays in the repository as it is, with no new features and no fixes, and
+  the tests no longer run it (since 2026-12-18). What came later (`-O3`, the own assembler as the default
   backend, the DWARF debug information, `--profile`'s call chains, ...) is in
   `l2c` and `l2s` only. See [l2c: the compiler in C](#l2c-the-compiler-in-c).
 
@@ -122,9 +122,8 @@ Run the test suite, with each compiler (see [CONTRIBUTING.md](CONTRIBUTING.md) f
 modes and the full matrix):
 
 ```bash
-python3 test.py --compiler build/l2c
+python3 test.py                          # build/l2c (the default)
 python3 test.py --compiler selfhost/l2s
-python3 test.py                      # the frozen Python compiler (the default)
 ```
 
 `tools/l2test.sl` is the same runner written in L2. It runs the cases several at a
@@ -525,6 +524,40 @@ end
 compile-time build-lookup-table
 ```
 
+### Native code at compile time
+
+Compile-time code runs `:asm` words as native code, and a word pointer it makes
+(`&name`) is a real code address: native code can call it, and the word runs in the
+compile-time VM. Code that switches stacks therefore runs at compile time as it runs in
+a program, with no support for the library in the compiler: `gen.sl`'s generators,
+`async.sl`'s tasks and a program's own coroutines, OS threads (`threads.sl`), C
+functions calling `callback` words (`qsort`), and signal handlers. A word native code
+calls runs in a context of its own (its stacks, the VM's state), on the native stacks it
+was called with: values below its own are taken from the native data stack, and its
+result is left there. The VM follows the stack switches, and runs one thread's words at
+a time while native code runs in parallel. Values pass through native code as cells
+(a string as its address and length, a list or map as a handle), so a generator can
+yield a compile-time list:
+
+```
+import stdlib.sl
+import gen.sl
+
+word count-to 1 swap for dup gen_yield 1 + end drop end
+
+# SUM: 1 + 2 + ... + 10, computed by a generator while compiling
+word SUM
+  ct-parser-current
+  0 &count-to 10 gen_new_arg
+  while dup gen_pull do rot + swap end
+  gen_free
+  int>string token-with-lexeme list-new swap list-append ct-parser-inject
+end
+immediate compile-only
+
+word main SUM puti cr 0 end   # prints: 55
+```
+
 ### Quotations and `emit`
 
 Backticks quote source as a compile-time value: `` `1 2 +` `` is an immutable
@@ -759,7 +792,7 @@ compiler parses them: parameters, the `doc` metadata a library sets with
 Common options:
 
 - `-o FILE`: Output executable name (default `a.out`)
-- `-l PATH`: Link against a library (`.so`, `.a`, or system lib like `c`)
+- `-l PATH`: Link against a library (`.so`, `.a`, or system lib like `c`); `-l libssl.so.3|libssl.so.4` links the first of them that is installed (a library whose file name differs by version)
 - `--check`: Parse and check without generating output
 - `--check-references`: Also report unknown words in every definition and macro, even
   unused ones (normally an unknown word is reported only when its definition is used,
@@ -790,9 +823,8 @@ runner, `l2test` and the examples read their command lines the same way.
 
 `l2c` is built from [main.c](main.c), which is also the source of main.c's runtime
 library. The Python compiler (`main.py`, with `l2_main.py`) is **frozen**: since
-2026-12-06 it gets no new features, and it is kept as the reference the tests compare
-`l2c` with (same diagnostics, same compile-time events, the same assembly up to `-O2`
-for what both have); new work goes into `l2c` and `l2s`. Build `l2c` together with
+2026-12-06 it gets no new features, and since 2026-12-18 no fixes and no tests; it is
+kept as it is. New work goes into `l2c` and `l2s`. Build `l2c` together with
 the library:
 
 ```bash
@@ -836,8 +868,8 @@ code, location, source line, notes and help, going on after a parse error to rep
 `--diagnostics-format json` or `sarif`; `--explain CODE`); and runs a program under `--leak-check`, tracing
 its memory mappings and file descriptors.  The tools `tools/c_compile_parity.py`,
 `tools/c_stack_check_parity.py`, `tools/c_diagnostics_parity.py`,
-`tools/c_leak_check_parity.py` and `tools/c_ct_scenarios.py` compare it with the Python
-compiler on the test suite, and `tools/c_asm_parity.py` compares the assembly.
+`tools/c_leak_check_parity.py` and `tools/c_ct_scenarios.py` check it on the test suite
+against results recorded in `tools/goldens/` (see CONTRIBUTING.md, "Recorded results").
 
 It keeps the Python compiler's build cache (in `<temp>/.l2cache/l2c`): an unchanged
 program with the same options is not compiled again (`-v 1` reports the hit), and the
@@ -845,8 +877,7 @@ assembler and the linker run only when their inputs changed (`[info] … is up t
 rebuilds everything, `--no-cache` skips the cache, `--clean` removes the temp directory.
 A compile that runs `compile-time` code or reports warnings is not cached.  It writes the
 event stream (`--events-stream PATH`, `--events-filter`, `--events-ring`, `--no-events`,
-`--no-events-json`) with the Python compiler's events and JSON form
-(`tools/c_events_parity.py` compares the two), and has the previews (`--preview`,
+`--no-events-json`) with the Python compiler's events and JSON form, and has the previews (`--preview`,
 `--macro-preview`, `--macro-profile`).  It looks for imports as described in
 [Modules & Imports](#modules--imports).
 
@@ -870,8 +901,8 @@ data stack, `r13` the return stack).
   diagnostics and lints, libraries with C wrappers (`--artifact`, `--c-abi`),
   `--ct-run-main` and `--script`. Every test program compiles with it and behaves as
   l2c's build (`python3 test.py --compiler selfhost/l2s`). It is written with the
-  stdlib, and its programs import it as l2c's do: `selfhost/stdlib` is a copy of
-  `stdlib/`. l2c remains the primary compiler.
+  stdlib, and its programs import it as l2c's do, from the repository's `stdlib/`
+  (l2s looks up from its executable's directory for it). l2c remains the primary compiler.
 
 `selfhost/l2s` is built, not kept in the repository: `make` and
 `tools/build_l2_lib.sh` build it with `l2c -O3` when it is missing, and
@@ -1273,13 +1304,13 @@ sent with each request, so a daemon compile uses the client's values.
 starts) turns off the worker's preparation.
 
 Run-time performance is tracked with `tools/bench_runtime.py` (the programs of
-`tools/bench/runtime`, built by a compiler and timed; `--l2c`, `--compiler`, `--flags`,
-`--ab` for another checkout), and the Python compiler's compile time with
+`tools/bench/runtime`, built by `l2c` and timed; `--compiler`, `--flags`,
+`--ab` for another checkout), and `l2c`'s compile time with
 `tools/bench_compile.py`. To compare this checkout against another one (for example a
 worktree of `main`), run an interleaved A/B:
 
 ```bash
-python3 tools/bench_runtime.py --l2c --ab ../l2-main --max-regression 10
+python3 tools/bench_runtime.py --ab ../l2-main --max-regression 10
 python3 tools/bench_compile.py --ab ../l2-main --runs 9 --max-file-regression 5 --max-geomean 0
 ```
 
@@ -1499,9 +1530,9 @@ main.c's library has its own compiler (in C), which supports the compile-time la
 the value, list, map, string, token and parser words, macros and quotations, `match`,
 language packs, the rewrite engine, events, diagnostics and error recovery, and token
 provenance, `cstruct`, `cimport` and custom frontends: the language `l2c` compiles.
-`tools/test_c_vm_parity.py` checks that every word the C compiler implements behaves as
-in the Python compiler, and `tools/eval_parity.py` runs the test suite through eval and
-compares with the compiled programs' output.
+`tools/test_c_vm_parity.py` checks every word the C compiler implements against recorded
+results, and `tools/eval_parity.py` runs the test suite through eval and compares with the
+compiled programs' output.
 
 The same compiler is also a program, `build/l2c`: see
 [l2c: the compiler in C](#l2c-the-compiler-in-c).

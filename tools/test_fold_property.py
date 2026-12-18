@@ -3,10 +3,10 @@
 stdlib's foldable words give the same results folded (the default build
 computes them while compiling), unfolded (--no-folding: at run time),
 unoptimized (-O0) and in the compile-time VM (--ct-run-main with
-L2_CT_RUN_VM=1), with both compilers, and those results are what x86-64
-gives (each word is modelled here).
+L2_CT_RUN_VM=1), and those results are what x86-64 gives (each word is
+modelled here).  The compiler is build/l2c (L2_TARGET's: tools/l2_target.py).
 
-    test_fold_property.py [--seed N] [--count N] [--compiler python|l2c|both] [-v]
+    test_fold_property.py [--seed N] [--count N] [-v]
 
 The default seed is fixed, so a run is repeatable; another seed explores
 other expressions.  Divisors are never 0 or -1 (those trap, as in C).
@@ -27,9 +27,6 @@ from typing import Callable, Dict, List, Sequence, Tuple
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import l2_target  # noqa: E402
-
-sys.path.insert(0, str(ROOT / "tools"))
-
 from golden_asm import golden_word_asm  # noqa: E402
 
 MASK = (1 << 64) - 1
@@ -170,30 +167,29 @@ def program(expressions: Sequence[str]) -> str:
 _ARITHMETIC = re.compile(r"^\s+(imul|idiv|div|cmov\w+|set\w+|rol|ror|sar|shr|shl|neg|not)\b", re.MULTILINE)
 
 
-def build_and_run(compiler: str, source: Path, flags: List[str], tmp: Path) -> Tuple[str, str]:
+def build_and_run(source: Path, flags: List[str], tmp: Path) -> Tuple[str, str]:
     """(stdout, the asm of the program's words) of one build (for the
     compile-time VM: its output, no asm)."""
-    tag = f"{compiler}{''.join(flags).replace('-', '_')}"
+    tag = f"l2c{''.join(flags).replace('-', '_')}"
     exe = tmp / tag
     asm = tmp / f"{tag}.asm"
-    cmd = ([sys.executable, str(ROOT / "main.py"), "--no-daemon"] if compiler == "python"
-           else [str(l2_target.L2C)])
+    cmd = [str(l2_target.L2C)]
     base = [str(source), "--no-cache", "--temp-dir", str(tmp / f"t{tag}"), *flags]
     if "--ct-run-main" in flags:
         env = dict(os.environ, L2_CT_RUN_VM="1")
         proc = subprocess.run(cmd + base + ["--no-artifact"], cwd=ROOT, capture_output=True, text=True,
                               timeout=600, env=env)
         if proc.returncode != 0:
-            raise RuntimeError(f"{compiler} {' '.join(flags)}: exited {proc.returncode}\n{proc.stderr[-2000:]}")
+            raise RuntimeError(f"{' '.join(flags)}: exited {proc.returncode}\n{proc.stderr[-2000:]}")
         return proc.stdout, ""
     for extra, out in (([], exe), (["--emit-asm"], asm)):
         proc = subprocess.run(cmd + base + extra + ["-o", str(out)], cwd=ROOT, capture_output=True, text=True,
                               timeout=600)
         if proc.returncode != 0:
-            raise RuntimeError(f"{compiler} {' '.join(flags)}: compile failed\n{proc.stderr[-2000:]}")
+            raise RuntimeError(f"{' '.join(flags)}: compile failed\n{proc.stderr[-2000:]}")
     run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
     if run.returncode != 0:
-        raise RuntimeError(f"{compiler} {' '.join(flags)}: the program exited {run.returncode}")
+        raise RuntimeError(f"{' '.join(flags)}: the program exited {run.returncode}")
     return run.stdout, golden_word_asm(asm.read_text(), source.read_text())
 
 
@@ -202,14 +198,12 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--seed", type=int, default=20261201)
     parser.add_argument("--count", type=int, default=300)
     parser.add_argument("--depth", type=int, default=4)
-    parser.add_argument("--compiler", choices=("python", "l2c", "both"), default="both")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
     gen = Generator(random.Random(args.seed))
     cases = [gen.expr(args.depth) for _ in range(args.count)]
     expected = [value for _, value in cases]
-    compilers = ["python", "l2c"] if args.compiler == "both" else [args.compiler]
-    if "l2c" in compilers and not l2_target.require(l2_target.L2C):
+    if not l2_target.require(l2_target.L2C):
         print(f"{l2_target.L2C} is missing (make l2c)")
         return 2
     failures = 0
@@ -218,30 +212,29 @@ def main(argv: Sequence[str]) -> int:
         tmp = Path(tmp_name)
         source = tmp / "fold_property.sl"
         source.write_text(program([text for text, _ in cases]))
-        for compiler in compilers:
-            for flags in ([], ["--no-folding"], ["-O0"], ["--ct-run-main", "--no-folding"]):
-                label = f"{compiler} {' '.join(flags) or 'default'}"
-                try:
-                    out, asm = build_and_run(compiler, source, flags, tmp)
-                except RuntimeError as exc:
-                    print(f"{label}: {exc}")
-                    failures += 1
-                    continue
-                got = out.split()
-                wrong = [(i, cases[i][0], expected[i], got[i] if i < len(got) else "(nothing)")
-                         for i in range(len(cases)) if i >= len(got) or got[i] != str(expected[i])]
-                folded_left = _ARITHMETIC.findall(asm) if not flags else []
-                if not flags and folded_left:
-                    print(f"{label}: not folded: {len(folded_left)} arithmetic instructions left "
-                          f"({', '.join(sorted(set(folded_left)))})")
-                    failures += 1
-                if wrong:
-                    failures += 1
-                    print(f"{label}: {len(wrong)}/{len(cases)} wrong")
-                    for i, text, want, have in wrong[:10 if not args.verbose else len(wrong)]:
-                        print(f"  e{i}: {text}\n      expected {want}, got {have}")
-                elif args.verbose or not folded_left:
-                    print(f"{label}: {len(cases)} expressions right")
+        for flags in ([], ["--no-folding"], ["-O0"], ["--ct-run-main", "--no-folding"]):
+            label = f"{l2_target.NAME} {' '.join(flags) or 'default'}"
+            try:
+                out, asm = build_and_run(source, flags, tmp)
+            except RuntimeError as exc:
+                print(f"{label}: {exc}")
+                failures += 1
+                continue
+            got = out.split()
+            wrong = [(i, cases[i][0], expected[i], got[i] if i < len(got) else "(nothing)")
+                     for i in range(len(cases)) if i >= len(got) or got[i] != str(expected[i])]
+            folded_left = _ARITHMETIC.findall(asm) if not flags else []
+            if not flags and folded_left:
+                print(f"{label}: not folded: {len(folded_left)} arithmetic instructions left "
+                      f"({', '.join(sorted(set(folded_left)))})")
+                failures += 1
+            if wrong:
+                failures += 1
+                print(f"{label}: {len(wrong)}/{len(cases)} wrong")
+                for i, text, want, have in wrong[:10 if not args.verbose else len(wrong)]:
+                    print(f"  e{i}: {text}\n      expected {want}, got {have}")
+            elif args.verbose or not folded_left:
+                print(f"{label}: {len(cases)} expressions right")
     return 1 if failures else 0
 
 

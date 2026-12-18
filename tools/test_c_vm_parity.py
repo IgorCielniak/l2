@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Every compile-time word main.c's VM implements behaves as in the
-Python compiler.  Each snippet runs once in the Python CT VM (a word run with
-`compile-time`) and once in the C VM (`eval_program`, which runs `main` at
-compile time); the printed output must match.
+"""Every compile-time word the compiler's VM implements behaves as recorded.
+Each snippet runs in the VM of the eval library (`eval_program`, which runs
+`main` at compile time) and its printed output must be the one recorded in
+tools/goldens/test_c_vm_parity.json, l2c's output from when it agreed with
+the Python compiler's VM (now frozen).  After a deliberate change:
+
+    L2_UPDATE_GOLDENS=1 python3 tools/test_c_vm_parity.py
 
 Snippets are grouped per word; a snippet is (prelude, body): the prelude
 holds helper definitions (immediate words for the parser words), the body
@@ -21,10 +24,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import l2_target  # noqa: E402
+from golden import Goldens  # noqa: E402
 
-sys.path.insert(0, str(ROOT))
-
-import l2_main
+GOLDENS = Goldens("test_c_vm_parity")
 
 PRINT_TOKEN = 'consume-print'
 PARSER_PRELUDE = """
@@ -842,14 +844,12 @@ def l2_string(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
 
 
-def python_output(prelude: str, body: str, tmp: Path) -> str:
-    path = tmp / "py.sl"
-    path.write_text(f"import stdlib.sl\n{prelude}\nword __p {body} end\ncompile-time __p\nword main end\n",
-                    encoding="utf-8")
-    result = subprocess.run([sys.executable, str(ROOT / "main.py"), str(path), "--no-artifact"],
-                            capture_output=True, text=True, cwd=ROOT)
-    out = "".join(line + "\n" for line in result.stdout.splitlines() if not line.startswith("[info]"))
-    return out if result.returncode == 0 else out + "<error>\n"
+def host_program(host: Path, exe: Path, *libs: str) -> None:
+    """Build a program that calls the eval library with the compiler under
+    test."""
+    subprocess.run([str(l2_target.L2C), str(host), "-o", str(exe), "--temp-dir", str(host.parent),
+                    *[arg for lib in libs for arg in ("-l", lib)]],
+                   check=True, capture_output=True, cwd=ROOT)
 
 
 def c_outputs(snippets: dict, tmp: Path) -> dict:
@@ -862,9 +862,8 @@ def c_outputs(snippets: dict, tmp: Path) -> dict:
     host = tmp / "host.sl"
     host.write_text("\n".join(lines) + "\n", encoding="utf-8")
     exe = tmp / "host"
-    subprocess.run([sys.executable, str(ROOT / "main.py"), "--no-daemon", str(host), "-o", str(exe),
-                    "-l", str(l2_target.LIB_SO)], check=True, capture_output=True, cwd=ROOT)
-    env = dict(os.environ, LD_LIBRARY_PATH=str(ROOT / "build"))
+    host_program(host, exe, str(l2_target.LIB_SO))
+    env = dict(os.environ, LD_LIBRARY_PATH=str(l2_target.LIB_SO.parent))
     result = subprocess.run([str(exe)], capture_output=True, text=True, env=env, cwd=ROOT)
     outputs = {}
     current = None
@@ -877,20 +876,26 @@ def c_outputs(snippets: dict, tmp: Path) -> dict:
     return outputs
 
 
-@l2_target.built(l2_target.LIB_SO)
+@l2_target.built(l2_target.L2C, l2_target.LIB_SO)
 class CVmParityTests(unittest.TestCase):
+    ran: set = set()
+
+    def setUp(self) -> None:
+        self.ran.add(self._testMethodName)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        # (when recording all of them: drop the keys of snippets gone since)
+        if cls.ran == set(unittest.defaultTestLoader.getTestCaseNames(cls)):
+            GOLDENS.prune()
+
     def test_compile_time_only_words_match(self) -> None:
-        # main.c's l2_ct_only_words is the set of its built-ins the Python
-        # compiler marks compile-only (the others are runtime words there).
+        # main.c's l2_ct_only_words: its built-ins a running program cannot
+        # call (the ones the Python compiler marked compile-only).
         table = re.search(r"l2_ct_only_words\[\] = \{(.*?)NULL", (ROOT / "main.c").read_text(), re.S).group(1)
         listed = set(re.findall(r'"((?:[^"\\]|\\.)*)"', table))
-        dictionary = l2_main.Compiler().dictionary
-        expected = set()
-        for name in c_words():
-            word = dictionary.lookup(name)
-            if word is not None and word.compile_only:
-                expected.add(name)
-        self.assertEqual(sorted(listed ^ expected), [])
+        self.assertEqual(sorted(listed - c_words()), [], "listed but not a built-in")
+        GOLDENS.check(self, "compile-only built-ins", "".join(f"{name}\n" for name in sorted(listed)))
 
     def test_running_program_cannot_call_compile_time_words(self) -> None:
         source = ('extern eval 2 0\nextern l2_eval_last_failed 0 1\nimport stdlib.sl\n'
@@ -903,22 +908,19 @@ class CVmParityTests(unittest.TestCase):
             host = Path(tmp) / "host.sl"
             host.write_text(source, encoding="utf-8")
             exe = Path(tmp) / "host"
-            subprocess.run([sys.executable, str(ROOT / "main.py"), "--no-daemon", str(host), "-o", str(exe),
-                            "-l", str(l2_target.LIB_A), "-l", "c"], check=True, capture_output=True,
-                           cwd=ROOT)
+            host_program(host, exe, str(l2_target.LIB_A), "c")
             result = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(result.stdout, "1\n1\n0\n")
         self.assertIn("word 'i' is compile-time only and cannot be used at runtime", result.stderr)
         self.assertIn("word 'list-new' is compile-time only and cannot be used at runtime", result.stderr)
 
     def test_cimport_declarations_match(self) -> None:
-        # cimport turns a header into the same extern, cstruct, cunion and
-        # const lines in both compilers (main.c's parser is built into a
-        # small harness).
-        headers = [ROOT / "tests/general/cimport_structs.h"]
-        headers += [Path("/usr/include") / name for name in ("math.h", "string.h", "stdio.h", "stdlib.h", "pthread.h")]
-        headers += sorted((ROOT / "raylib").rglob("raylib.h"))[:1]
-        compiler = l2_main.Compiler()
+        # cimport turns a header into extern, cstruct, cunion and const lines
+        # (main.c's parser is built into a small harness): the checkout's
+        # header as recorded, the system's (which vary between machines)
+        # read without failing.
+        local = ROOT / "tests/general/cimport_structs.h"
+        system = [Path("/usr/include") / name for name in ("math.h", "string.h", "stdio.h", "stdlib.h", "pthread.h")]
         with tempfile.TemporaryDirectory(prefix="l2-cimport-") as tmp:
             harness = Path(tmp) / "harness.c"
             harness.write_text(f'#include "{ROOT / "main.c"}"\n'
@@ -930,24 +932,24 @@ class CVmParityTests(unittest.TestCase):
             exe = Path(tmp) / "harness"
             subprocess.run(["cc", "-w", "-DL2_AS_LIBRARY", str(harness), "-o", str(exe), "-ldl", "-lm"],
                            check=True, capture_output=True)
-            for header in headers:
+            for header in [local, *system]:
                 if not header.exists():
                     continue
                 with self.subTest(header=str(header)):
-                    raw = header.read_text(errors="replace")
-                    text = compiler._preprocess_c_header(header, raw)
-                    expected = (l2_main._parse_c_header_externs(text) + l2_main._parse_c_header_structs(text)
-                                + l2_main._parse_c_header_consts(raw, text))
                     result = subprocess.run([str(exe), str(header)], capture_output=True, text=True)
-                    self.assertEqual([line for line in result.stdout.splitlines() if line], expected)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    lines = "".join(line + "\n" for line in result.stdout.splitlines() if line)
+                    if header == local:
+                        GOLDENS.check(self, f"cimport {header.relative_to(ROOT)}", lines)
+                    else:
+                        self.assertTrue(lines.startswith(("extern ", "cstruct ", "cunion ", "const ")), lines[:200])
 
     def test_every_c_word_has_a_snippet(self) -> None:
         self.assertEqual(sorted(c_words() - set(SNIPPETS) - NOT_COMPARED), [])
 
-    def test_stack_underflow_is_an_error_in_both(self) -> None:
-        # An empty-stack pop fails before anything is printed (the Python VM
-        # used to read past its stack for an :asm word such as puti; the C VM
-        # used to pop nil, so `drop` passed).
+    def test_stack_underflow_is_an_error(self) -> None:
+        # An empty-stack pop fails before anything is printed (the C VM used
+        # to pop nil, so `drop` passed).
         cases = {
             "puti on empty": ("", "puti cr"),
             "+ on empty": ("", "+ puti cr"),
@@ -957,23 +959,19 @@ class CVmParityTests(unittest.TestCase):
             "valid": ("", "2 3 + puti cr"),
         }
         with tempfile.TemporaryDirectory(prefix="l2-parity-underflow-") as tmp:
-            tmp_path = Path(tmp)
-            c = c_outputs(cases, tmp_path)
-            for name, (prelude, body) in cases.items():
-                with self.subTest(case=name):
-                    expected = "5\n" if name == "valid" else "<error>\n"
-                    self.assertEqual(python_output(prelude, body, tmp_path), expected)
-                    self.assertEqual(c.get(name), expected)
+            c = c_outputs(cases, Path(tmp))
+        for name in cases:
+            with self.subTest(case=name):
+                self.assertEqual(c.get(name), "5\n" if name == "valid" else "<error>\n")
 
     def test_outputs_match(self) -> None:
         with tempfile.TemporaryDirectory(prefix="l2-parity-") as tmp:
-            tmp_path = Path(tmp)
-            c = c_outputs(SNIPPETS, tmp_path)
-            self.assertIn("end", c, "the C host program stopped early")
-            for name, (prelude, body) in SNIPPETS.items():
-                with self.subTest(word=name):
-                    self.assertEqual(c.get(name), python_output(prelude, body, tmp_path),
-                                     f"{name}: C (first) vs Python (second)")
+            c = c_outputs(SNIPPETS, Path(tmp))
+        self.assertIn("end", c, "the host program stopped early")
+        for name in SNIPPETS:
+            with self.subTest(word=name):
+                self.assertIsNotNone(c.get(name), f"{name}: no output")
+                GOLDENS.check(self, name, c[name])
 
 
 if __name__ == "__main__":

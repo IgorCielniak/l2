@@ -1,4 +1,4 @@
-# --check-rstack's static check, in both compilers: every stdlib and libs
+# --check-rstack's static check, in l2c (or $L2C): every stdlib and libs
 # module is free of return stack warnings, and the kinds of bug it exists
 # for are reported (the old find / rfind, toint and emit_strs).
 #
@@ -7,18 +7,12 @@
 
 import ./support.sl
 
-#compiler [*, which | which_len] -> [* | cmd]
-# The compiler named "python" or "l2c", run in the root.
-word compiler
-    "python" streq if python-l2 else l2c end
-end
-
-#rstack-warnings [*, which, which_len, source | source_len] -> [* | sl]
+#rstack-warnings [*, source | source_len] -> [* | sl]
 # Compiles the source with --check-rstack: the return stack warnings, in
 # order.
 word rstack-warnings
-    with w wn s sn in
-        w @ wn @ compiler s @ sn @ cmd_arg "-o" cmd_arg s @ sn @ ".out" str_cat cmd_arg
+    with s sn in
+        l2c s @ sn @ cmd_arg "-o" cmd_arg s @ sn @ ".out" str_cat cmd_arg
         "--check-rstack --no-cache" args run
         out+err lines
         with sl in
@@ -64,21 +58,20 @@ word show
     end
 end
 
-# The modules are split among eight tests, which run at once.
+# The modules are split between two tests, which run at once.
 @timeout 600000
-test-each "stdlib and libs are clean" ( "python" 0 ) ( "python" 1 ) ( "python" 2 ) ( "python" 3 )
-        ( "python" 4 ) ( "python" 5 ) ( "python" 6 ) ( "python" 7 ) ( "l2c" 0 ) ( "l2c" 1 )
+test-each "stdlib and libs are clean" ( 0 ) ( 1 )
     modules
-    with w wn shard sl in
+    with shard sl in
         sl @ strlist_len 40 assert>
         sl @ strlist_len for
             sl @ strlist_len r@ -
-            dup w @ wn @ "python" streq if 8 else 2 end % shard @ == if
+            dup 2 % shard @ == if
                 sl @ swap strlist_get
                 with m mn in
                     m @ mn @ path_dir path_base "_" str_cat m @ mn @ path_stem str_cat ".sl" str_cat
                     "import stdlib.sl\nimport " m @ mn @ str_cat "\nword main 0 end\n" str_cat write-scratch
-                    w @ wn @ 2swap rstack-warnings show
+                    rstack-warnings show
                     # a module with warnings is named before them
                     dup if m @ mn @ ":\n" str_cat 2swap str_cat end
                     "" assert-str=
@@ -88,7 +81,7 @@ test-each "stdlib and libs are clean" ( "python" 0 ) ( "python" 1 ) ( "python" 2
     end
 end
 
-test-each "unbalanced words are reported" ( "python" ) ( "l2c" )
+test "unbalanced words are reported"
     "bad.sl" "import stdlib.sl
 import str.sl
 # find before its fix: a miss returns with its index still pushed

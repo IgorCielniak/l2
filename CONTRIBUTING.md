@@ -126,10 +126,12 @@ The same tests run in other modes:
 Each mode also takes `--compiler build/l2c` or `--compiler selfhost/l2s`, and
 `--flags` (`--flags=-O3`). With `l2c`, `--ct-run-main` and `--script` run `main`
 in its compile-time VM (in a child process); `l2s` builds the program and runs
-it. Tests that the VM cannot run (task switching between native stacks,
-callbacks) say `"native_only": true` in their `.meta.json`, and `test.py` runs
-them as programs instead in those two modes with `--compiler` (and with
-`L2_CT_RUN_VM=1`).
+it. The VM runs native code that switches stacks (tasks, generators), threads,
+callbacks and signal handlers as a program does (see "Native code at compile
+time" in the README). Tests it still cannot run (a program's own `_start`, the
+run-time checks of a build, ones too slow interpreted) say `"native_only":
+true` in their `.meta.json`, and `test.py` runs them as programs instead in
+those two modes with `--compiler` (and with `L2_CT_RUN_VM=1`).
 
 ### The runner in L2: `tools/l2test.sl`
 
@@ -220,40 +222,40 @@ tools/l2tests/run.sh tools/l2tests/test_lints.sl -- -v -j 4  # one suite, a line
 A new suite that tests the compilers from the outside belongs here rather than in
 Python.
 
-## Comparing the compilers
+## Recorded results
 
-Besides `test.py`, these tools compare `l2c` with the Python compiler on the test
-suite (with `L2_TARGET=l2s`, `l2s` with it). Each takes file names to check only
-those, and exits 1 on a difference:
-
-| Tool | Compares |
-|---|---|
-| `tools/c_asm_parity.py` | the assembly of every test program (`-v FILE` shows a diff); it must be byte-identical. `l2s`'s programs are compared with `l2c`'s by what they do instead: the same builds, exit status and output |
-| `tools/c_compile_parity.py` | what the programs `l2c` builds print and their exit codes, against the `.expected` files |
-| `tools/c_diagnostics_parity.py` | errors, warnings, notes and help: codes, messages, places and counts, over `tools/diagnostic_cases` and the tests that must fail |
-| `tools/c_stack_check_parity.py` | the stack-effect and return-stack warnings, over the tests, the examples and `tools/stack_check_cases` |
-| `tools/c_leak_check_parity.py` | `--leak-check` reports, over the tests and `tools/leak_check_cases` |
-| `tools/c_events_parity.py` | the event streams (`--events-stream`); `--all` for every test |
-| `tools/c_ct_scenarios.py` | the compile-time scenarios of `tools/test_ct_*.py`: accepted and rejected alike |
-| `tools/eval_parity.py` | the test programs run through eval (`libl2`) against their `.expected` files |
-| `tools/test_c_vm_parity.py` | every compile-time word of the library's VM against the Python VM |
-| `tools/test_c_flags.py` | the command-line flags `l2c` takes |
-| `tools/test_diff_fuzz.py` | random programs: the same assembly at `-O0`, `-O1`, `-O2` and the same behaviour, and the same behaviour at `-O3` as at `-O2`; random token soup: the same errors (`L2_FUZZ_ITERATIONS`, `L2_FUZZ_SEED`) |
-
-Some tools keep a `KNOWN_DIFFERENCES` list; a listed difference that disappears
-fails the run too, so the list stays true.
-
-Two generators keep shared text in step with the Python compiler; run them after
-changing an option's help or a diagnostic:
+With the Python compiler frozen, the tools that compared `l2c` with it check
+`l2c` against results recorded once (while the two still agreed) in
+`tools/goldens/`, written by `tools/golden.py` (with `L2_TARGET=l2s`, `l2s`
+against the same recordings). Paths are written as `<root>` and `<tmp>`. A
+change that alters a recorded result fails the test with a diff; when the
+change is meant, record again and review the diff before committing it:
 
 ```bash
-python3 tools/gen_l2c_help.py        # l2c --help from main.py's option help
-python3 tools/gen_diag_codes.py      # diagnostic categories, phases and help (main.c and l2s.sl)
-python3 tools/gen_diag_codes.py --check && python3 tools/gen_l2c_help.py --check
+L2_UPDATE_GOLDENS=1 python3 tools/test_c_diagnostics.py
+git diff tools/goldens
 ```
 
-An option whose help is `l2c`'s own (the frozen Python driver describes its own
-behaviour) has its text in `L2C_BLOCKS` in `tools/gen_l2c_help.py`.
+| Tool | Checks |
+|---|---|
+| `tools/c_compile_parity.py` | what the programs `l2c` builds print and their exit codes, against the `.expected` files |
+| `tools/c_diagnostics_parity.py` | errors, warnings, notes and help (codes, messages, places, counts) over `tools/diagnostic_cases` and the tests that must fail, against `tools/goldens/test_c_diagnostics.json` |
+| `tools/c_stack_check_parity.py` | the stack-effect and return-stack warnings over the tests, the examples and `tools/stack_check_cases`; a file with no recording must have none |
+| `tools/c_leak_check_parity.py` | `--leak-check` reports over the tests and `tools/leak_check_cases` (addresses masked) |
+| `tools/c_ct_scenarios.py` | the compile-time scenarios taken once from the frozen `tools/test_ct_*.py` (`tools/goldens/ct_scenarios.json`): accepted or rejected, as recorded |
+| `tools/eval_parity.py` | the test programs run through eval (`libl2`) against their `.expected` files |
+| `tools/test_c_vm_parity.py` | every compile-time word of the library's VM, snippet by snippet |
+| `tools/test_c_flags.py`, `tools/test_c_previews.py`, `tools/test_c_events.py`, `tools/test_lints.py`, `tools/test_modules.py` | the flags, previews, the program's own events, lints and `.l2i` interfaces |
+| `tools/test_diff_fuzz.py` | random programs: the same behaviour at `-O0`, `-O1`, `-O2` and `-O3`, with every fourth one's output recorded for the default seed; random token soup and block nests: the diagnostics recorded (`L2_FUZZ_ITERATIONS`, `L2_FUZZ_SEED`) |
+
+`tools/c_asm_parity.py` and `tools/c_events_parity.py` still run `main.py`; only
+the frozen tests use them.
+
+`main.c`'s diagnostic tables (codes, help, `--explain`) and its `--help` text were
+generated from the Python compiler's (`tools/gen_diag_codes.py`,
+`tools/gen_l2c_help.py`, between `GENERATED` markers). With it frozen they are
+edited by hand now, in `main.c` and, for `--explain` and the compile-time
+built-ins' effects, `selfhost/l2s.sl` alike; the generators are no longer run.
 
 ## The own assembler and `-O3` in `l2s`
 
@@ -268,11 +270,17 @@ python3 tools/gen_l2s_ssa.py --check   # exit 1 when it is not main.c's
 ```
 
 The encoder's instruction table comes from NASM's `x86/insns.dat`
-(`python3 tools/gen_x86_table.py --nasm-src DIR`, a NASM 2.16.03 source tree).
+(`python3 tools/gen_x86_table.py --nasm-src DIR`, a NASM 2.16.03 source tree), and
+CI's nasm is 2.16.03. NASM 3 encodes some instructions differently (fewer
+prefixes, shorter forms such as `cdqe` for `movsxd rax, eax`, other jump sizes,
+operand sizes it assumes), so the byte-for-byte comparisons with nasm
+(`test_x86_encoder`, `test_own_asm`'s programs, `test_selfhost`'s objects) run
+with a 2.x nasm only and are skipped, saying why, with another
+(`tools/l2_target.py`'s `nasm_is_reference`).
 
 | Tool | Checks |
 |---|---|
-| `tools/test_own_asm.py` | the own assembler against NASM, byte for byte (`--diff` for the first difference), and the programs each backend builds |
+| `tools/test_own_asm.py` | `l2c`'s own assembler against NASM, byte for byte: each test program's `.text` (`--backend native` against `nasm -f bin` of `--emit-asm`), its object built with each backend (code, data, relocations), and random instructions in an `:asm` word (`--diff`, `--objects`, `--instructions SEED` list every difference) |
 | `tools/test_x86_encoder.py` | every template of the instruction table, and random instructions, against NASM's bytes |
 | `tools/test_ir.py` | random words at `-O3` against the unoptimized build (`L2_IR_VERIFY` checks the SSA form after each pass) |
 | `tools/test_debug_frame.py`, `tools/test_debug_info.py`, `tools/test_gdb.py` | the DWARF of `--debug` and `--crash-handler` builds (`.debug_frame`, `.debug_info`, `.debug_line`), the same from `l2c` and `l2s`, and gdb's `bt`, breakpoints and stepping on it |
@@ -293,7 +301,7 @@ with `--update` and read their diff.
 ### Mutation testing
 
 ```bash
-python3 tools/test_optimizer_mutation.py                     # Python and l2c
+python3 tools/test_optimizer_mutation.py                     # l2c
 python3 tools/test_optimizer_mutation.py --compiler l2c RULE
 python3 tools/test_optimizer_mutation.py --compiler selfhost/l2s
 ```
@@ -339,16 +347,12 @@ what x86-64 gives.
   comparisons with it stay true; where `l2c` and `l2s` now deliberately differ
   from it, the test says so (`NAME.py.compile.expected`, a `KNOWN_DIFFERENCES`
   entry, `L2C_BLOCKS`).
-- **Byte-identical assembly up to `-O2`.** For the same program and options at
-  `-O0` to `-O2`, `l2c` writes the Python compiler's assembly;
-  `tools/c_asm_parity.py`, `tools/test_diff_fuzz.py` and the golden tests check
-  it. `-O3` is `l2c`'s and `l2s`'s alone, and `l2s`'s is `l2c`'s
-  (`tools/test_selfhost.py`).
+- **`l2s`'s code is `l2c`'s.** The golden tests pin `l2c`'s assembly, and at
+  `-O3` `l2s` writes `l2c`'s code word for word (`tools/test_selfhost.py`).
 - **`l2s` compiles itself.** `selfhost/l2s_min.sl` and `selfhost/l2s.sl` stay
   valid L2 that every compiler takes, and each stays inside the subset it
-  implements; `tools/test_selfhost.py` checks their fixed points. `stdlib/` and
-  `selfhost/stdlib/` stay identical (`diff -r stdlib selfhost/stdlib` prints
-  nothing).
+  implements; `tools/test_selfhost.py` checks their fixed points. There is one
+  `stdlib/`, the repository's: l2s finds it by looking up from its executable.
 - **Tests for every change.** A feature or a fix comes with a test (a program with
   its `.expected`, a diagnostic case, a golden file, or a `tools/test_*.py` case)
   that fails without it.

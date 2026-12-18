@@ -12,8 +12,9 @@ Each wrapper takes an argument count followed by its L2 stack arguments:
     5. --artifact exe rejects the unsupported wrapper flag
   6. toggling the flag invalidates the assembly cache
 
-Requires a C compiler (cc/gcc/clang); nm is used for symbol checks when
-available. Run directly:  python3 test_sysv_wrappers.py
+Built by the compiler under test (tools/l2_target.py: build/l2c, or
+L2_TARGET=l2s).  Requires a C compiler (cc/gcc/clang); nm is used for symbol
+checks when available. Run directly:  python3 test_sysv_wrappers.py
 """
 
 import shutil
@@ -22,7 +23,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parent.resolve()
-L2_MAIN = ROOT / "l2_main.py"
+sys.path.insert(0, str(ROOT / "tools"))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 WORK = ROOT / "build" / "sysv_wrappers_test"
 
 LIB_SOURCE = """\
@@ -270,13 +274,17 @@ def _run(cmd, **kwargs) -> subprocess.CompletedProcess:
         cwd=ROOT,
         capture_output=True,
         text=True,
+        env=l2_target.env(),
         **kwargs,
     )
 
 
-def _compile(src: Path, out: Path, artifact: str, *extra: str, temp_dir: Path = WORK) -> subprocess.CompletedProcess:
+# (the build directory is not the outputs' own: l2c copies its NAME.o there
+# to -o, and fails when -o is that file)
+def _compile(src: Path, out: Path, artifact: str, *extra: str,
+             temp_dir: Path = WORK / "tmp") -> subprocess.CompletedProcess:
     return _run([
-        sys.executable, L2_MAIN, src,
+        L2C, src,
         "-o", out,
         "--artifact", artifact,
         "--temp-dir", temp_dir,
@@ -456,12 +464,12 @@ def test_cache_invalidation() -> None:
     obj = cache_dir / "cached.o"
 
     # First compile WITHOUT the flag (populates the asm cache).
-    first = _compile(src, obj, "obj", temp_dir=cache_dir)
+    first = _compile(src, obj, "obj", temp_dir=cache_dir / "tmp")
     if first.returncode != 0:
         _report(False, "cache seed compile", first.stderr.strip()[:200])
         return
     # Second compile WITH the flag must not reuse the cached asm.
-    second = _compile(src, obj, "obj", "--sysv-wrappers", temp_dir=cache_dir)
+    second = _compile(src, obj, "obj", "--sysv-wrappers", temp_dir=cache_dir / "tmp")
     if second.returncode != 0:
         _report(False, "cache flag compile", second.stderr.strip()[:200])
         return
@@ -472,6 +480,9 @@ def test_cache_invalidation() -> None:
 
 
 def main() -> int:
+    if not l2_target.require(L2C):
+        print(f"skip: {L2C} not built")
+        return 0
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if cc is None:
         print("error: no C compiler found (expected one of: cc, gcc, clang)", file=sys.stderr)

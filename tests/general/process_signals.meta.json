@@ -1,4 +1,3 @@
 {
-  "description": "signal handlers written in L2: the handler is a callback word (NAME.cb), which only native code can hand to the kernel (the VMs cannot run a callback's entry point)",
-  "native_only": true
+  "description": "signal handlers written in L2: the handler is a callback word (NAME.cb) handed to the kernel (natively, and at compile time, where the signal runs the word's stub)"
 }

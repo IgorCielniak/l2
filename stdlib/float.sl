@@ -285,6 +285,45 @@ end
     fstp qword [r12]
 } ;
 
+#ffloordivmod [*, x1 | x2] -> [*, q | r]
+# Python's divmod on doubles: q is x1 / x2 rounded down (a whole number),
+# and r the remainder, 0 or with x2's sign (a zero r has x2's sign).  Both
+# are worked out from fmod as Python does, so they agree with each other:
+# 1.0 0.1 gives 9.0 and 0.09999999999999995 (1.0 0.1 f/ ffloor is 10.0).
+# A 0.0 x2 gives nan twice.
+word ffloordivmod
+    with x y in
+        x @ y @ fmod
+        x @ over f- y @ f/
+        with m d in
+            m @ 0.0 f== if
+                m y @ 0 < if -0.0 else 0.0 end !          # copysign(0, y)
+            else
+                y @ 0.0 f< m @ 0.0 f< != if
+                    m m @ y @ f+ !
+                    d d @ 1.0 f- !
+                end
+            end
+            d @ 0.0 f== if
+                x @ y @ f/ 0 < if -0.0 else 0.0 end       # copysign(0, x / y)
+            else
+                d @ ffloor
+                d @ over f- 0.5 f> if 1.0 f+ end
+            end
+            m @
+        end
+    end
+end
+
+#ffloordiv [*, x1 | x2] -> [* | q]
+# x1 / x2 rounded down, as Python's // on doubles (see ffloordivmod).
+word ffloordiv ffloordivmod drop end
+
+#ffloormod [*, x1 | x2] -> [* | r]
+# The remainder of ffloordiv: 0 or with x2's sign, as Python's % on
+# doubles (fmod's has x1's sign).
+word ffloormod ffloordivmod nip end
+
 # Exponentials, logarithms and trigonometry (the x87 unit's, in 80-bit
 # precision, rounded once to a double)
 

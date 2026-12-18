@@ -1,9 +1,7 @@
 # The event stream of main.c's compiler (build/l2c): --events-stream,
 # --events-filter, --events-ring, --no-events and --no-events-json, the
 # compile-time words that emit events, subscribe to them and switch the
-# stream, and the compiler's own events compared with the Python
-# compiler's (tools/c_events_parity.py).  Each test compiles a program in
-# its scratch directory.
+# stream.  Each test compiles a program in its scratch directory.
 #
 #   build/l2c tools/l2tests/test_c_events.sl -o build/l2tests/test_c_events
 #   build/l2tests/test_c_events
@@ -281,11 +279,4 @@ word main 0 end
 " prog run
     code 0 assert=
     out "marker call seen" assert-contains
-end
-
-@timeout 300000
-test "the events match the Python compiler's"
-    root python-in "tools/c_events_parity.py" root-path cmd_arg run
-    out+err "0 differ" assert-contains
-    code 0 assert=
 end

@@ -795,7 +795,10 @@ word of the program or the stdlib.
 
 `flags "OPTIONS"` at the start of a line gives compiler options from the source, as
 if they were on the command line: `flags "-lc -O2"`. `-I` paths in it are relative to
-the file.
+the file. A library named with alternatives, `-l libssl.so.3|libssl.so.4`, is the first
+of them installed (in the `-L` directories or the system's library directories), so a
+module can take either version of a library whose file name changes with it (as
+`tls.sl` does).
 
 ### `define`, `ifdef`, `ifndef`, `elsedef`, `endif`
 
@@ -1058,7 +1061,7 @@ hi
 | `putu` | `[* \| n] -> [*]`: an unsigned decimal |
 | `cr` | `[*] -> [*]`: a newline |
 | `ewrite_buf`, `eputs`, `ecr` | the same on stderr |
-| `die` | `[*, addr \| len] -> [*]`: `error: ` and the message on stderr, exit status 1 |
+| `die` | `[*, addr \| len] -> [*]`: `error: ` and the message on stderr, exit status 1 (fmt.sl's `dief` formats the message as `printf` does) |
 | `read` | `[*, fd, buf \| len] -> [* \| n]`: bytes read (0 at the end), or a negative errno |
 | `input` | `[*, buf \| len] -> [* \| n]`: `read` from stdin |
 | `open_pipe` | `[*] -> [*, read_fd \| write_fd]`: a new pipe, both ends closed on exec; the negative errno twice on failure |
@@ -1154,13 +1157,13 @@ effect comment.
 
 | Module | What it has |
 |---|---|
-| `str.sl`, `strbuf.sl`, `fmt.sl` | string utilities: searching, splitting (`split_ws`, `str_cut`), `strip_prefix`, case-blind comparison, `edit_distance`, padding, `indent`/`dedent`, C escapes, UTF-8 offsets, `digit_value`; string lists (`strlist_sort`, `strlist_index_of`, ...); a growable string buffer with number, binary and editing words (`strbuf_append_uint`, `_hex`, `_fixed`, `_le`, `_be`, `strbuf_insert`, ...); printf-style formatting (`printf`, `sprintf`, `bprintf` into a buffer) |
+| `str.sl`, `strbuf.sl`, `fmt.sl` | string utilities: searching, splitting (`split_ws`, `str_cut`), `strip_prefix`, case-blind comparison, `edit_distance`, padding, `indent`/`dedent`, C escapes, UTF-8 offsets, `digit_value`; string lists (`strlist_sort`, `strlist_index_of`, ...); a growable string buffer with number, binary and editing words (`strbuf_append_uint`, `_hex`, `_fixed`, `_le`, `_be`, `strbuf_insert`, ...); printf-style formatting (`printf`, `sprintf`, `bprintf` into a buffer, `dief` to stop with a formatted error) |
 | `encoding.sl` | hexadecimal (`to_hex`, `from_hex`, `hex_encode`), base64 and base64url, percent-encoding (`url_encode`), LEB128 |
-| `float.sl`, `math.sl` | doubles: arithmetic and comparisons (`f+`, `f<=`, `fnan?`), the math words (`fsqrt`, `ffloor`, `fround`, `fmod`, `fsin`, `fatan2`, `fexp`, `flog`, `fpow`, ...), writing them (`f>str_f` fixed, `f>str_e` with an exponent, `f>str_g` the shorter, all correctly rounded; `f>str_short`, the shortest text that reads back the same; `fputln`) and reading them (`str>float`); integer powers, gcd, square roots, rounding to multiples (`align_up`), floor and rounded division, `cmp`, `mix64`, saturating and checked arithmetic, bit counts |
-| `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (`foreach`, sorting, ...); the counted loops `upto` and `range`; `sort_by` (stable, by a comparator) on cells and `sort_records` on records of any size; `lower_bound`, `upper_bound`; growable arrays of cells, with edits at an index (`da_insert`, `da_remove`, `da_swap_remove`), `da_extend`, `da_find`, `da_reverse`, `da_each`, `da_sort_by` |
+| `float.sl`, `math.sl` | doubles: arithmetic and comparisons (`f+`, `f<=`, `fnan?`), the math words (`fsqrt`, `ffloor`, `fround`, `fmod`, `fsin`, `fatan2`, `fexp`, `flog`, `fpow`, ...), writing them (`f>str_f` fixed, `f>str_e` with an exponent, `f>str_g` the shorter, all correctly rounded; `f>str_short`, the shortest text that reads back the same; `fputln`) and reading them (`str>float`); integer powers, gcd, square roots, rounding to multiples (`align_up`), floor and rounded division (also of doubles: `ffloordiv`, `ffloormod`, `ffloordivmod`, as Python's `//` and `%`), `cmp`, `mix64`, saturating and checked arithmetic, bit counts |
+| `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (`foreach`, sorting, ...); the counted loops `upto` and `range`; `sort_by` (stable, by a comparator) on cells and `sort_records` on records of any size; `lower_bound`, `upper_bound`; growable arrays of cells, with edits at an index (`da_insert`, `da_remove`, `da_swap_remove`), `da_extend`, `da_find`, `da_reverse`, `da_each`, `da_sort_by`; new arrays from one: `da_slice`, `da_map`, `da_filter`; `da_get_or`, a lookup that is never outside the array |
 | `hashmap.sl`, `smap.sl`, `set.sl`, `sortedmap.sl`, `deque.sl`, `pq.sl`, `intern.sl` | hash maps keyed by cells; maps keyed by strings (copies of the keys, or the caller's); sets of integers and of strings, an ordered map, a double-ended queue, a priority queue, string interning |
 | `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
-| `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once; pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`) |
+| `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once; pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`, `slab_reset` to give it all back) |
 | `gvars.sl` | `global` and `sized_global` (see [Globals](#globals)) |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |

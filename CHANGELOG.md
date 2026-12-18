@@ -6,6 +6,97 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Native code at compile time runs as in a program, in l2c and l2s: a word
+  pointer compile-time code makes (`&name`) is the address of a stub native
+  code can call (the word runs in the VM), and an `:asm` word that switches
+  stacks (gen.sl's `gen_next` and `gen_yield`, async.sl's tasks, a program's
+  own coroutines) runs as native code: a word native code calls runs in a
+  context of its own (a C stack, the VM's state) on the native stacks it was
+  called with, values below its own taken from the native data stack, and a
+  native call that comes back to another context puts that context's state
+  in the VM.  OS threads (threads.sl) run with the VM under a lock every
+  native call lets go of (`exit` in a thread ends it alone, as natively);
+  C functions call `callback` words (l2c: its C calls let go of the lock
+  too), signal handlers included.  Nothing in the compilers knows those
+  libraries' words.  `gen_compile_time`, `ct_own_coroutine` (a fiber
+  library of the test's own) and the async, generator, thread, callback and
+  signal tests run at compile time too (`native_only` gone from them), as
+  does `tools/test_ct_run_native.py`'s async HTTP server under `--script`.
+  l2c's own `call w_NAME` stubs for callbacks gave way to the same stubs.
+- `arr.sl`'s `foreach` keeps the list's data, the index and the length in a
+  `with` frame of its own, as `upto` and `range` do: the body sees the
+  caller's stack right under the element (no more two loop cells to `pick`
+  past), and `ret`, `break` and `continue` in it need nothing dropped (a `ret`
+  left the two cells on the data stack and the loop's counter on the return
+  stack, which `--check-rstack` and `L2_CHECK_RSTACK=1` reported).
+- `meta.sl`'s `meta-runtime-get-source-embedded` looks the catalog up itself
+  (in L2, as l2s's runtime does), reading `--source-embed`'s
+  `l2_source_catalog` through a weak reference: no `extern` of l2c's C
+  `l2_source_catalog_lookup`, and no libl2 linked for it (0 0 without the
+  catalog).  l2c no longer takes an `extern l2_source_catalog:weak` line for
+  the catalog itself (it left the catalog out), and its compile-time VM
+  writes a symbol's address into a data cell naming it (`dq NAME`, before
+  :asm code runs, as a linker does): `l2_source_catalog` is the catalog of
+  the program it runs.
+- Fixes found by the matrix: l2s's `--check-references` checks macro bodies
+  too (as l2c: a macro of code compiled for it, its unknown names placed);
+  libl2s's eval ends only the thread when a thread its code started runs
+  `exit` (it jumped onto the eval's thread's stack), and its thunks for C
+  functions start below the code region's guard page (more than 256 of them,
+  three system headers' worth, faulted); `test.py` and `tools/l2test.sl` skip
+  the `.asm.forbid`/`.asm.require` patterns under `L2_CHECK_RSTACK` (as the
+  golden asm: l2s writes each word's code as it is there);
+  `test_runtime_checks` expects a thread's 8184 data stack cells (64 KiB less
+  the 64 bytes threads.sl keeps free), `test_ct_run_native` either compiler's
+  place for a bad munmap; the byte comparisons with nasm run with NASM 2.x
+  only (the table's and CI's version: NASM 3 encodes differently).
+- `-l A|B|...` (on the command line, in a `flags` line, in a test's `libs`)
+  links the first of the libraries that is installed, in l2c and l2s;
+  `tls.sl` names `libssl.so.3|libssl.so.4` and `libcrypto.so.3|libcrypto.so.4`,
+  so it works where OpenSSL 4 is installed instead of 3.
+- l2s: its links of nasm's objects take `-z noexecstack` (no ld warning of
+  an executable stack, as with its own assembler's objects and l2c's),
+  `--macro-profile` makes its file's directories (as l2c), and its assembler
+  for eval and compile-time code takes an undefined weak symbol in a data
+  cell as 0, as a linker does (meta.sl's `l2_source_catalog`).
+- `l2c` and `l2s` with `--artifact obj` (or `module`) and `-o` naming the
+  object the build writes (`TEMP_DIR/STEM.o`) no longer fail with `cp`'s
+  "are the same file".
+- `mt.sl` imports `arr.sl` (it uses `upto`): a program importing only
+  `stdlib.sl` and `mt.sl` did not parse. `examples/http_server_async.sl` no
+  longer redefines `net.sl`'s `SHUT_RD`.
+- `slab.sl`: `slab_reset` gives back all of slab's memory (its chunks, its
+  power-of-two blocks in use or free, its lists); slab remembers what it got
+  from `halloc` for it.
+- `--leak-check` passes on the whole suite: the tests free what they
+  allocate (`slab_reset`, `hshutdown` for the allocators' own memory), and
+  closing an fd twice or `-1` to show `EBADF` (an anomaly to the fd check) is
+  gone from `stdlib_helpers_test` and the systems tutorial (`lseek` on `-1`).
+- The Python compiler (`main.py`, `l2_main.py`) is frozen completely: no
+  features, no fixes, and no test runs it. `test.py` tests `build/l2c` by
+  default (`$L2C` or `--compiler` for another); `run_test_matrix.py` and CI
+  drop its suites (the runtime suite in each mode, its native and keystone
+  backends, `--check-integrity`) and the tools tests of its internals, daemon,
+  CT VM and the tools built on it (`FROZEN_PYTHON_COMPILER_TESTS`), and the
+  docs job that built the HTML reference with it. `tools/l2_target.py`'s
+  `compilers()` gives the compiler under test alone. The tests that compared
+  `l2c` with it compare `l2c` with its own output recorded while the two
+  agreed (`tools/goldens/`, `tools/golden.py`; `L2_UPDATE_GOLDENS=1` records
+  again); those that only checked the same assembly, program output or events
+  are out of the matrix. `tools/bench_compile.py` and `tools/bench_runtime.py`
+  time `l2c` (the CI gates build it in both checkouts).
+- `selfhost/stdlib/`, the copy of `stdlib/` that l2s read, is gone: l2s finds
+  the repository's `stdlib/` by looking up from its executable (`L2_ROOT`
+  names another tree), `selfhost/tests/` import `../../stdlib/stdlib.sl`, and
+  `tools/test_selfhost.py` gives the stage-0 and stage-1 compilers it builds
+  in temporary directories `L2_ROOT`.
+- `dyn_arr.sl`: `da_slice` (a new array of a range, clamped), `da_map` and
+  `da_filter` (new arrays; the function sees the caller's stack under the
+  element, as `da_each`'s), `da_get_or` (a default outside the array).
+  `float.sl`: `ffloordivmod`, `ffloordiv` and `ffloormod`, Python's `divmod`,
+  `//` and `%` on doubles, worked out from `fmod` as Python does (`1.0 0.1
+  ffloordiv` is 9.0, not `f/ ffloor`'s 10.0). `fmt.sl`: `dief`, `die` with a
+  printf-style message.
 - Options can be commented out with a `/` after their dashes: `--/help` is not
   `--help`, and `-/o FILE`, `--/jobs 4` drop the value too (`--/jobs=4` carries its
   own; the optional values of `--dump-cfg`, `--macro-profile` and `--ct-profile`

@@ -1,5 +1,5 @@
 # Output for the tests: features.sl imports this file twice (it is read once).
-import ../stdlib/stdlib.sl
+import ../../stdlib/stdlib.sl
 word putn
     dup 0 < if
         '-' putc 0 swap -

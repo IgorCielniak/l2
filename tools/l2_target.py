@@ -72,19 +72,13 @@ def require(*paths: Path, why: str = "") -> bool:
     return not gone
 
 
-def python_compiler() -> list:
-    import sys
-    return [sys.executable, str(ROOT / "main.py"), "--no-daemon"]
-
-
 def compilers() -> list:
-    """The Python compiler (the reference) and the target, as (label,
-    command) pairs.  Without the target's build only the Python compiler,
-    unless L2_REQUIRE_TARGET=1."""
-    out = [("python", python_compiler())]
-    if require(L2C):
-        out.append((NAME, [str(L2C)]))
-    return out
+    """The compiler under test as a (label, command) pair, in a list (the
+    Python compiler, main.py, is frozen and no longer tested).  Without its
+    build the calling test is skipped, or fails with L2_REQUIRE_TARGET=1."""
+    if not require(L2C):
+        raise unittest.SkipTest(f"{L2C} not built")
+    return [(NAME, [str(L2C)])]
 
 
 def env(extra: dict | None = None) -> dict:
@@ -97,3 +91,31 @@ def env(extra: dict | None = None) -> dict:
     if extra:
         e.update(extra)
     return e
+
+
+def nasm_version() -> str:
+    """nasm's version ("2.16.03"), or "" when it is not installed."""
+    import shutil
+    import subprocess
+    if not shutil.which("nasm"):
+        return ""
+    out = subprocess.run(["nasm", "-v"], capture_output=True, text=True).stdout.split()
+    return out[2] if len(out) > 2 and out[0] == "NASM" else ""
+
+
+# The own assembler's encodings are NASM 2.16's (its instruction table is
+# generated from NASM 2.16.03's insns.dat, and CI's nasm is that version);
+# NASM 3 encodes some instructions differently (fewer prefixes, shorter
+# forms such as cdqe for movsxd rax, eax, other jump sizes, operand sizes
+# it assumes), so byte-for-byte comparisons with nasm hold only for 2.x.
+NASM_REFERENCE = "2."
+
+
+def nasm_is_reference() -> bool:
+    return nasm_version().startswith(NASM_REFERENCE)
+
+
+def nasm_reference_why() -> str:
+    return (f"the own assembler matches NASM 2.16's encodings (its table, CI's nasm); this nasm is "
+            f"{nasm_version() or 'missing'}")
+

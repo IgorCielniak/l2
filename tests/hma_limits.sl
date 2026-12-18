@@ -19,5 +19,6 @@ word main
     hfree
     9223372036854775807 halloc puti 32 putc      # 0
     4611686018427387905 halloc puti cr           # 0
+    hshutdown                                    # the heap halloc started
     0
 end

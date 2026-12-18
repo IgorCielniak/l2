@@ -1,4 +1,3 @@
 {
-  "description": "async I/O over a pipe larger than its buffer (tasks switch native stacks: native only)",
-  "native_only": true
+  "description": "async I/O over a pipe larger than its buffer (tasks switch native stacks, natively and at compile time)"
 }

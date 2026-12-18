@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Compile the test suite's and the examples' programs, and the cases in
-tools/stack_check_cases (programs written to be warned about), with both
-compilers (--no-artifact) and compare their stack-check warnings: the data
-stack analysis ("warning: stack effect: ..."), the call-site checks
+tools/stack_check_cases (programs written to be warned about), with the
+compiler under test (--no-artifact) and check its stack-check warnings
+against those recorded in tools/goldens/test_c_stack_check.json (l2c's,
+from when they matched the Python compiler's, now frozen): the data stack
+analysis ("warning: stack effect: ..."), the call-site checks
 ("[stack-check] ...", "[extern-type-check] ...") and, with --check-rstack,
-the return stack analysis ("warning: return stack: ...").
+the return stack analysis ("warning: return stack: ...").  A file with no
+recorded warnings must have none.
 
-    python3 tools/c_stack_check_parity.py            # summary, then each mismatch
+    python3 tools/c_stack_check_parity.py            # summary, then each difference
     python3 tools/c_stack_check_parity.py tests/x.sl # only these files
+    L2_UPDATE_GOLDENS=1 python3 tools/c_stack_check_parity.py   # record them
 
-Exits 1 when a file's warnings differ."""
+Exits 1 when a file's warnings differ from the recorded ones."""
 
 from __future__ import annotations
 
@@ -21,6 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import golden  # noqa: E402
 import l2_target  # noqa: E402
 
 L2C = l2_target.L2C
@@ -37,46 +42,59 @@ def sources(selected: list) -> list:
 
 
 def warnings(cmd: list) -> tuple:
+    """(the sorted warning lines as one text, the exit status); None for a
+    compile that timed out."""
     try:
         proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors="replace", timeout=300)
     except subprocess.TimeoutExpired:
         return None, "timed out"
     lines = (proc.stdout + "\n" + proc.stderr).splitlines()
-    return sorted(line for line in lines if line.startswith(PREFIXES)), proc.returncode
+    found = sorted(line.replace(str(ROOT), "<root>") for line in lines if line.startswith(PREFIXES))
+    return "".join(line + "\n" for line in found), proc.returncode
 
 
 def check(source: Path) -> tuple:
+    """(the file, its warnings); None for warnings when it does not compile
+    (not checked)."""
     rel = source.relative_to(ROOT).as_posix()
-    py, py_rc = warnings([sys.executable, str(ROOT / "main.py"), rel, "--no-daemon", "--no-cache", "--no-artifact",
-                          "--check-rstack"])
-    c, c_rc = warnings([str(L2C), rel, "--no-artifact", "--check-rstack"])
-    if py_rc != 0 or c_rc != 0:
-        return rel, None, None      # does not compile (with one or both): not compared
-    return rel, py, c
+    text, rc = warnings([str(L2C), rel, "--no-artifact", "--check-rstack"])
+    return rel, text if rc == 0 else None
 
 
-def compare(selected: list) -> list:
-    """(file, python's warnings, l2c's) of each file both compile."""
+def results(selected: list) -> list:
+    """(file, warnings) of each file, None for one that does not compile."""
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         return list(pool.map(check, sources(selected)))
+
+
+def expected(goldens: golden.Goldens, rel: str, text: str) -> str:
+    """The recorded warnings of a file ("" when none are recorded).  When
+    recording, only a file that is warned about is kept."""
+    if golden.UPDATE and not text:
+        return ""
+    return goldens.expected(rel, text) or ""
 
 
 def main() -> int:
     if not l2_target.require(L2C):
         print(f"{L2C} is not built (tools/build_l2_lib.sh)", file=sys.stderr)
         return 2
-    results = compare(sys.argv[1:])
-    compared = [r for r in results if r[1] is not None]
-    differ = [r for r in compared if r[1] != r[2]]
-    warned = sum(1 for r in compared if r[1])
-    print(f"{len(compared)} compiled ({warned} with warnings): {len(compared) - len(differ)} same, "
-          f"{len(differ)} differ; {len(results) - len(compared)} not compiled by both")
-    for rel, py, c in differ:
+    goldens = golden.Goldens("test_c_stack_check")
+    found = results(sys.argv[1:])
+    compiled = [(rel, text, expected(goldens, rel, text)) for rel, text in found if text is not None]
+    if not sys.argv[1:]:
+        goldens.prune()
+    differ = [r for r in compiled if r[1] != r[2]]
+    warned = sum(1 for r in compiled if r[1])
+    print(f"{len(compiled)} compiled ({warned} with warnings): {len(compiled) - len(differ)} as recorded, "
+          f"{len(differ)} differ; {len(found) - len(compiled)} not compiled")
+    for rel, text, recorded in differ:
         print(f"differ  {rel}")
-        for line in sorted(set(py) - set(c)):
-            print(f"  python only: {line}")
-        for line in sorted(set(c) - set(py)):
-            print(f"  c only:      {line}")
+        now, then = set(text.splitlines()), set(recorded.splitlines())
+        for line in sorted(then - now):
+            print(f"  recorded only: {line}")
+        for line in sorted(now - then):
+            print(f"  now only:      {line}")
     return 1 if differ else 0
 
 

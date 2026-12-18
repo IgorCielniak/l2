@@ -30,6 +30,29 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 
+# The Python compiler (main.py, l2_main.py) is frozen: no fixes, no features,
+# not tested.  These test files check it alone (its internals, its daemon, its
+# CT VM, the tools built on it) or only that l2c agrees with it; they are kept
+# but not run.
+FROZEN_PYTHON_COMPILER_TESTS = frozenset(f"tools/{name}.py" for name in (
+    "test_asm_code_cache", "test_build_cache_key", "test_compile_determinism", "test_const",
+    "test_ct_audit_regressions", "test_ct_control", "test_ct_definitions", "test_ct_diagnostics",
+    "test_ct_events", "test_ct_events_ext", "test_ct_fast_paths", "test_ct_frontend", "test_ct_list_perf",
+    "test_ct_macros", "test_ct_match", "test_ct_native_equivalents", "test_ct_output", "test_ct_packs",
+    "test_ct_parser_stream", "test_ct_recovery", "test_ct_reflection", "test_ct_rewrites", "test_ct_rng",
+    "test_ct_syntax", "test_ct_tokenizer", "test_ct_tokens", "test_ct_values", "test_daemon",
+    "test_daemon_management", "test_docs_metadata", "test_event_bus", "test_fuzz", "test_lsp",
+    "test_nasm_parallel", "test_review_followups", "test_stack_effect_check", "test_stack_effects",
+    "test_warm_stdlib",
+    # (main.c's diagnostic tables against the Python compiler's: they are
+    # edited by hand now)
+    "test_gen_diag_codes",
+    # (l2c compared with the Python compiler, and nothing else: the same
+    # assembly, the same program output, the same events)
+    "test_c_asm_parity", "test_c_compile_parity", "test_c_events_all",
+))
+
+
 @dataclass
 class TestResult:
     name: str
@@ -90,7 +113,8 @@ class TestMatrix:
         for directory in (self.root / "tools", self.root / "tests", self.root / "extra_tests"):
             if directory.exists():
                 python_tests.update(directory.rglob("test_*.py"))
-        python_tests = sorted(path for path in python_tests if "vendor" not in path.parts)
+        python_tests = sorted(path for path in python_tests if "vendor" not in path.parts
+                              and path.relative_to(self.root).as_posix() not in FROZEN_PYTHON_COMPILER_TESTS)
         # Suites written in L2 with stdlib/test.sl, built by l2c and run.
         l2_tests = sorted((self.root / "tools" / "l2tests").glob("test_*.sl"))
         tracked = self.tracked_files()
@@ -99,22 +123,13 @@ class TestMatrix:
             python_tests = [path for path in python_tests if path.resolve() in tracked]
             l2_tests = [path for path in l2_tests if path.resolve() in tracked]
         return [
-            ("L2 runtime suite", [self.python, "test.py"]),
-            ("L2 compile-time main", [self.python, "test.py", "--ct-run-main"]),
-            ("L2 script mode", [self.python, "test.py", "--script"]),
-            ("L2 leak-check mode", [self.python, "test.py", "--leak-check"]),
-            # Every word checks its return stack (statically and as it runs).
-            ("L2 return-stack check", ["env", "L2_CHECK_RSTACK=1", self.python, "test.py"]),
-            # The own assembler and ELF writer, with each encoder.
-            ("L2 native backend", ["env", "L2_BACKEND=native", self.python, "test.py"]),
-            ("L2 keystone backend", ["env", "L2_BACKEND=keystone", self.python, "test.py"]),
-            ("Compiler integrity", [self.python, "main.py", "--check-integrity"]),
             ("Build runtime library", ["bash", "tools/build_l2_lib.sh"]),
             # The suite through l2c (built by the step above), in each mode.
             ("l2c runtime suite", [self.python, "test.py", "--compiler", "build/l2c"]),
             ("l2c compile-time main", [self.python, "test.py", "--compiler", "build/l2c", "--ct-run-main"]),
             ("l2c script mode", [self.python, "test.py", "--compiler", "build/l2c", "--script"]),
             ("l2c leak-check mode", [self.python, "test.py", "--compiler", "build/l2c", "--leak-check"]),
+            # Every word checks its return stack (statically and as it runs).
             ("l2c return-stack check", ["env", "L2_CHECK_RSTACK=1", self.python, "test.py", "--compiler", "build/l2c"]),
             # (the tests that use eval link l2s's library, libl2's; here main.c's)
             ("l2c with main.c's libl2", [self.python, "test.py", "--compiler", "build/l2c", "--libl2", "l2c"]),
@@ -144,7 +159,8 @@ class TestMatrix:
         """The matrix against l2s: its fixed point checked by the tools tests,
         test.py through selfhost/l2s in each mode, the L2 suites and the
         tools tests that name a target."""
-        python_tests = sorted(p for p in (self.root / "tools").glob("test_*.py") if "vendor" not in p.parts)
+        python_tests = sorted(p for p in (self.root / "tools").glob("test_*.py") if "vendor" not in p.parts
+                              and p.relative_to(self.root).as_posix() not in FROZEN_PYTHON_COMPILER_TESTS)
         tracked = self.tracked_files()
         l2_tests = sorted((self.root / "tools" / "l2tests").glob("test_*.sl"))
         if tracked is not None:
@@ -279,7 +295,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
                         help="maximum seconds allowed for each suite (default: 1800)")
     parser.add_argument("--list", action="store_true", help="list planned commands without running them")
     parser.add_argument("--target", choices=("l2c", "l2s"), default="l2c",
-                        help="the compiler the matrix checks besides the Python one (default: l2c)")
+                        help="the compiler the matrix checks (default: l2c)")
     parser.add_argument("--only", action="append", default=[], metavar="TEXT",
                         help="run only the suites whose name contains TEXT (repeatable; the builds still run)")
     parser.add_argument("-v", "--verbose", action="store_true", help="print captured output for every suite")

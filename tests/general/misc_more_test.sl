@@ -35,7 +35,7 @@ word main
     1 da_remove puti space 99 da_remove puti space -1 da_remove puti space show
     0 da_swap_remove puti space show
     dup da_last puti space dup 7 da_find puti space dup 42 da_find puti cr
-    [ 10 20 30 ] arr_data 3 da_extend show
+    [ 10 20 30 ] with xs in xs @ arr_data 3 da_extend xs @ arr_free end show
     da_reverse show
     0 over &add_to da_each puti cr
     &by_desc da_sort_by show
@@ -43,7 +43,7 @@ word main
     da_free
 
     space 3 spaces 0 spaces -2 spaces 42 putiln -1 putuln
-    [ 1 -2 3 ] arr_put [ ] arr_put
+    [ 1 -2 3 ] dup arr_put arr_free [ ] dup arr_put arr_free
     0 arg nip 0 > puti 99 arg puti puti -1 arg puti putiln
 
     7 2 div_round puti space -7 2 div_round puti space 5 3 div_round puti space
@@ -83,7 +83,8 @@ word main
 
     # RFC 4231 test cases 1 and 2, and a key longer than a block
     64 alloc with out in
-        20 alloc dup 20 11 memset_bytes 20 "Hi There" out @ hmac_sha256
+        20 alloc dup 20 11 memset_bytes
+        dup 20 "Hi There" out @ hmac_sha256 20 free
         out @ 32 to_hex 2dup puts str_free
         "Jefe" "what do ya want for nothing?" out @ hmac_sha256
         out @ 32 to_hex 2dup puts str_free

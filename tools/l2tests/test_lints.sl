@@ -1,7 +1,6 @@
 # The lints (-W NAME, -W all, --lint), --explain, --error-limit and
-# --diagnostics-format json/sarif, in both compilers: each case is checked
-# for what it must report, and the two compilers must report the same (when
-# build/l2c is not built, only the Python compiler's report is checked).
+# --diagnostics-format json/sarif, in l2c (or $L2C): each case is checked
+# for what it must report.
 #
 #   build/l2c tools/l2tests/test_lints.sl -o build/l2tests/test_lints
 #   build/l2tests/test_lints
@@ -9,42 +8,18 @@
 import ./support.sl
 import json.sl
 
-global py-code
-global py-out
-global py-outn
-global py-err
-global py-errn
-
-#both-in [*, dir, dir_len, args | args_len] -> [*]
-# Runs the Python compiler, then build/l2c (when it is built), in DIR with
-# the arguments (split at spaces); py-code, py-out and py-err keep the
-# Python compiler's results, code, out and err build/l2c's (the Python
-# compiler's again without build/l2c).
-word both-in
+#lint-in [*, dir, dir_len, args | args_len] -> [*]
+# Runs l2c in DIR with the arguments (split at spaces): code, out and err
+# are its results.
+word lint-in
     with d dn a an in
-        d @ dn @ python-l2-in a @ an @ args run
-        code py-code swap ! out py-outn swap ! py-out swap ! err py-errn swap ! py-err swap !
-        "build/l2c" root-path is_file? if
-            d @ dn @ l2c-in a @ an @ args run
-        end
+        d @ dn @ l2c-in a @ an @ args run
     end
 end
 
-#both [*, args | args_len] -> [*]
-# both-in in the root.
-word both root 2swap both-in end
-
-#py-out@ [*] -> [*, addr | len]
-word py-out@ py-out @ py-outn @ end
-
-#py-err@ [*] -> [*, addr | len]
-word py-err@ py-err @ py-errn @ end
-
-#assert-same [*] -> [*]
-# The two compilers' exit codes, stdouts and stderrs are the same.
-macro assert-same
-    `code py-code @ assert= out py-out@ assert-str= err py-err@ assert-str=` emit
-;
+#lint [*, args | args_len] -> [*]
+# lint-in in the root.
+word lint root 2swap lint-in end
 
 #case [*, addr | len] -> [*, addr | len]
 # A file of tools/diagnostic_cases, as an absolute path.
@@ -102,25 +77,22 @@ word messages
 end
 
 test "the lints are off by default"
-    "lints.sl" case " --no-artifact --no-cache" str_cat both
-    py-err@ "warning[warning-" assert-not-contains
-    err py-err@ assert-str=
+    "lints.sl" case " --no-artifact --no-cache" str_cat lint
+    err "warning[warning-" assert-not-contains
 end
 
 test-each "each lint reports" ( "warning-self-recursion" 1 ) ( "warning-unreachable" 3 )
         ( "warning-idiom" 5 ) ( "warning-typed-effects" 1 ) ( "warning-exit-code" 2 )
         ( "warning-main-effect" 1 ) ( "warning-unused" 1 )
     with c cn n in
-        "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format json" str_cat both
-        assert-same
-        py-err@ codes c @ cn @ count-of n @ assert=
+        "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format json" str_cat lint
+        err codes c @ cn @ count-of n @ assert=
     end
 end
 
 test "one lint"
-    "lints.sl" case " --no-artifact --no-cache -W idiom --diagnostics-format json" str_cat both
-    assert-same
-    py-err@ codes
+    "lints.sl" case " --no-artifact --no-cache -W idiom --diagnostics-format json" str_cat lint
+    err codes
     with sl in
         sl @ "warning-idiom" count-of 0 assert>
         sl @ strlist_len for
@@ -131,16 +103,14 @@ test "one lint"
 end
 
 test "--Werror"
-    "lints.sl" case " --no-artifact --no-cache -W unused --Werror" str_cat both
-    assert-same
-    py-code @ 1 assert=
-    py-err@ "error[warning-unused]: 'never' is never used" assert-contains
+    "lints.sl" case " --no-artifact --no-cache -W unused --Werror" str_cat lint
+    code 1 assert=
+    err "error[warning-unused]: 'never' is never used" assert-contains
 end
 
 test "lints across files"
-    "tools/lint_cases" root-path "main.sl --no-artifact --no-cache --lint --diagnostics-format json" both-in
-    assert-same
-    py-err@ records messages
+    "tools/lint_cases" root-path "main.sl --no-artifact --no-cache --lint --diagnostics-format json" lint-in
+    err records messages
     with sl in
         sl @ "'helper_unused' is never used" count-of 0 assert>
         sl @ "'other_word' is never used" count-of 0 assert>
@@ -156,13 +126,12 @@ test "lints across files"
 end
 
 test-each "text and SARIF reports" ( "text" ) ( "sarif" )
-    "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format " str_cat 2swap str_cat both
-    assert-same
+    "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format " str_cat 2swap str_cat lint
 end
 
 test "a SARIF log"
-    "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format sarif" str_cat both
-    py-err@ lines dup strlist_len 1 - strlist_get json_parse
+    "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format sarif" str_cat lint
+    err lines dup strlist_len 1 - strlist_get json_parse
     with log in
         log @ "version" json_get json_str "2.1.0" assert-str=
         log @ "runs" json_get 0 json_at "results" json_get
@@ -179,18 +148,16 @@ test "a SARIF log"
 end
 
 test "did you mean, and a fix"
-    "did_you_mean.sl" case " --no-artifact --no-cache --diagnostics-format json" str_cat both
-    assert-same
-    py-err@ records 0 da_get
+    "did_you_mean.sl" case " --no-artifact --no-cache --diagnostics-format json" str_cat lint
+    err records 0 da_get
     dup "helps" json_get 0 json_at json_str "did you mean 'putc'?" assert-str=
     "fixes" json_get 128 strbuf_new swap json_emit strbuf_str
     "[{\"line\":3,\"column\":13,\"length\":4,\"replacement\":\"putc\"}]" assert-str=
 end
 
 #explain-codes [*] -> [* | sl]
-# Every code --explain knows: the codes of main.c's generated table
-# (tools/gen_diag_codes.py writes it from the Python compiler's registry;
-# "the generated tables" checks that they agree).
+# Every code --explain knows: the codes of main.c's table (between its
+# DIAGNOSTIC EXPLAIN markers).
 word explain-codes
     "main.c" root-path file_read not if 2drop strlist_new ret end
     with src srcn in
@@ -223,10 +190,9 @@ test-each "--explain" ( 0 ) ( 1 ) ( 2 ) ( 3 )
             dup 4 % shard @ == if
                 sl @ swap strlist_get
                 with c cn in
-                    "--explain " c @ cn @ str_cat both
-                    assert-same
-                    py-code @ 0 assert=
-                    py-out@ c @ cn @ "\n" str_cat starts_with? assert-true
+                    "--explain " c @ cn @ str_cat lint
+                    code 0 assert=
+                    out c @ cn @ "\n" str_cat starts_with? assert-true
                 end
             else drop end
         end
@@ -234,23 +200,16 @@ test-each "--explain" ( 0 ) ( 1 ) ( 2 ) ( 3 )
 end
 
 test "--explain with a code it does not know"
-    "--explain warnig-unused" both
-    assert-same
-    py-code @ 2 assert=
-    py-err@ "did you mean 'warning-unused'?" assert-contains
+    "--explain warnig-unused" lint
+    code 2 assert=
+    err "did you mean 'warning-unused'?" assert-contains
 end
 
 test-each "--error-limit" ( "1" 1 ) ( "2" 2 )
     "errors.sl" "word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n"
     write-scratch
     with limit limitn n p pn in
-        p @ pn @ " --no-artifact --no-cache --error-limit " str_cat limit @ limitn @ str_cat both
-        assert-same
-        py-err@ "error[parser-nested-definition]" count_of n @ assert=
+        p @ pn @ " --no-artifact --no-cache --error-limit " str_cat limit @ limitn @ str_cat lint
+        err "error[parser-nested-definition]" count_of n @ assert=
     end
-end
-
-test "the generated tables"
-    root python-in "tools/gen_diag_codes.py" root-path cmd_arg "--check" cmd_arg run
-    code 0 assert=
 end

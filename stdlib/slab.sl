@@ -4,7 +4,7 @@
 #
 # A block of up to 1008 bytes comes from a free list of its size class
 # (16-byte steps, its header included) or is cut from a chunk of 1 MiB;
-# freeing puts it back on its list (the chunks are never given back).  A
+# freeing puts it back on its list (the chunks are kept until slab_reset).  A
 # larger block, up to 1 GiB, is a power of two of bytes from hma.sl's
 # halloc, also kept on a list of its class when freed; a larger one still
 # is halloc's and goes back to it.  Blocks are 16-byte aligned and not
@@ -12,21 +12,23 @@
 # threads takes a lock around these words.
 #
 # The cell before a block holds its class (0: halloc's own, its size in
-# the cell before that).
+# the cell before that).  slab_reset gives back everything slab holds.
 
 import stdlib.sl
 import hma.sl
 
 #__slab_reserve [*] -> [*]
 word __slab_reserve
-    "slab_state: resq 3" ct-output-append-bss
+    "slab_state: resq 4" ct-output-append-bss
 end
 immediate compile-only
 __slab_reserve
 
 #__slab_state [*] -> [* | addr]
 # The class lists (an array of 136 cells, made at the first call), the
-# chunk's next free byte and its end.
+# chunk's next free byte, its end, and the list of what slab got from
+# halloc (its chunks and its blocks of a power of two, each linked
+# through its first cell).
 :asm __slab_state {
     lea rax, [rel slab_state]
     sub r12, 8
@@ -44,6 +46,13 @@ __slab_reserve
     mov [r12], rax
 }
 ;
+
+#__slab_track [* | q] -> [* | q]
+# Puts q, a block from halloc, on the list slab_reset gives back.
+word __slab_track
+    __slab_state 24 + @ over swap !
+    __slab_state 24 + over !
+end
 
 #__slab_pop [* | c] -> [* | p]
 # A block from class c's list, or 0.
@@ -65,6 +74,7 @@ word slab_alloc
             drop
             1 c @ 100 - shl 16 + halloc
             dup 0 == if ret end
+            __slab_track
             dup 8 + c @ !
             16 +
         end
@@ -76,10 +86,11 @@ word slab_alloc
             c @ __slab_pop dup if ret end
             drop
             __slab_state 8 + @ c @ 16 * + __slab_state 16 + @ > if
-                1048592 halloc
+                1048608 halloc
                 dup 0 == if ret end
-                dup 1048592 + __slab_state 16 + swap !
-                15 + -16 band __slab_state 8 + swap !
+                __slab_track
+                dup 1048608 + __slab_state 16 + swap !
+                23 + -16 band __slab_state 8 + swap !
             end
             __slab_state 8 + @
             dup 8 + c @ !
@@ -114,6 +125,22 @@ word slab_free
         p @ list @ @ !
         list @ p @ !
     end
+end
+
+#slab_reset [*] -> [*]
+# Gives back all of slab's memory: its chunks, its blocks of up to 1 GiB
+# (in use or free) and its lists.  Every such block is invalid after it;
+# a block over 1 GiB is halloc's and stays until slab_free gives it back.
+# slab_alloc starts again from nothing.
+word slab_reset
+    __slab_state @ 0 == if ret end
+    __slab_state 24 + @
+    while dup do dup @ swap hfree end drop
+    __slab_state @ hfree
+    __slab_state 0 !
+    __slab_state 8 + 0 !
+    __slab_state 16 + 0 !
+    __slab_state 24 + 0 !
 end
 
 #slab_realloc [*, p | n] -> [* | p']

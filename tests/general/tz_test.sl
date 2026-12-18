@@ -8,6 +8,7 @@ word show
     with tz in
         [ 0 1700000000 1711846799 1711846800 1729990799 1729990800 2000000000 4102444800 -2000000000 ] with l in
             l @ arr_len upto l @ arr_data swap cells + @ tz @ swap tz_offset puti 32 putc end
+            l @ arr_free
         end cr tz @ tz_free
     end
 end

@@ -802,6 +802,7 @@ typedef struct Word Word;
 static Token token_derive(const Token *template, const char *lexeme, const char *kind, const char *name,
                           const Token *trigger, Word *def);
 typedef struct CompileTimeVM CompileTimeVM;
+typedef struct CtCtx CtCtx;
 typedef struct Parser Parser;
 
 /* forward-declare ct intrinsic used in bootstrap */
@@ -1972,6 +1973,16 @@ struct CompileTimeVM {
     size_t *with_sizes;
     size_t with_len;
     size_t with_cap;
+    /* Contexts of words native code called (see l2_ct_native_enter_c):
+     * the one whose state is in the VM (NULL: the outermost), the
+     * outermost's while another's is, and whether the VM holds none (a
+     * context finished, and native code goes on). */
+    CtCtx *ctx_installed;
+    CtCtx *ctx_base;
+    bool ctx_vacant;
+    /* What a running program's `exit` left on top: the result, also when
+     * it ran in a context that native code called. */
+    CtValue exit_value;
 };
 
 static CtList *rw_pack_rules(Parser *parser, const char *pack, int stage);
@@ -2614,6 +2625,10 @@ static char *parser_new_label(Parser *parser, const char *prefix) {
 
 static void ct_vm_init(CompileTimeVM *vm, Parser *parser) {
     g_recovery_vm = vm;
+    vm->ctx_installed = NULL;
+    vm->ctx_base = NULL;
+    vm->ctx_vacant = false;
+    vm->exit_value = ct_make_int(0);
     vm->parser = parser;
     vm->dictionary = parser->dictionary;
     ct_stack_init(&vm->stack);
@@ -2668,10 +2683,15 @@ static void ct_trace_error(CompileTimeVM *vm, const char *msg) {
     exit(1);
 }
 
+static bool ct_stack_reach(CompileTimeVM *vm, size_t n);
+static bool ct_ctx_native(CompileTimeVM *vm);
+static void ct_exit_thread(CompileTimeVM *vm);
+
 // Pop the data stack; popping an empty one is an error, as in the Python
 // compile-time VM (it used to yield nil, so `drop` on an empty stack passed).
+// (In a word native code called, the native stack goes on below.)
 static CtValue ct_pop(CompileTimeVM *vm) {
-    if (!vm->stack.len) {
+    if (!vm->stack.len && !ct_stack_reach(vm, 1)) {
         /* (as the Python compiler words it) */
         g_pending_error_code = "ct-stack-underflow";
         ct_trace_error(vm, "compile-time stack underflow");
@@ -2751,20 +2771,10 @@ static char *ct_string_from_value(CtValue v);
 // Try a JIT-safe :asm word on an integer-only CT stack; otherwise use the
 // existing CT execution path.
 static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def);
+/* The nesting of l2_invoke_trampoline's calls (set: made value). */
+static size_t l2_trampoline_depth(bool set, size_t value);
 
 static const char *ct_kind_name(CtValueKind kind);
-
-/* Whether an asm body moves rsp to another stack (a coroutine's switch, as
- * gen.sl's gen_next and gen_yield): the word it runs there would be the VM's
- * own, not native code. */
-static bool ct_asm_switches_stacks(const char *body) {
-    for (const char *p = body; (p = strstr(p, "mov rsp,")) != NULL; p += 8) {
-        const char *src = p + 8;
-        while (*src == ' ' || *src == '\t') src++;
-        if (strncmp(src, "rbp", 3) != 0) return true;
-    }
-    return false;
-}
 
 /* An :asm word neither ct_try_asm_io nor ct_try_asm_jit could run.  Its
  * machine code works on raw 8-byte cells, so it cannot take a list, map,
@@ -2779,12 +2789,6 @@ static void ct_asm_unrunnable(CompileTimeVM *vm, Word *word) {
                              ct_kind_name(vm->stack.data[i].kind), vm->stack.len - 1 - i);
             break;
         }
-    }
-    AsmDefinition *asm_def = word->ct_asm_def ? word->ct_asm_def : word->asm_def;
-    if (!msg && asm_def && asm_def->body && ct_asm_switches_stacks(asm_def->body)) {
-        msg = str_printf("[ct-asm-failed] asm word '%s' cannot run at compile time: it switches stacks (a coroutine, "
-                         "as gen.sl's), which l2c's compile-time VM cannot do; build the program and run it",
-                         word->name);
     }
     if (!msg) {
         msg = l2_ks_available()
@@ -3081,29 +3085,36 @@ __attribute__((noinline)) static bool ct_word_call_native(CompileTimeVM *vm, Wor
 #endif
 }
 
-/* Word pointers (`&name`) made at compile time: the value is the Word's
- * address, recorded here so `call`/`jmp` can tell it from a native address. */
+/* Word pointers (`&name`) made at compile time: the value is the address of
+ * a stub that native code can call (it runs the word in the VM: see
+ * l2_ct_native_enter_c), or the Word's address where there is none;
+ * recorded here so `call`/`jmp` can tell it from a native address. */
 static Word **g_ct_word_ptrs;
+static int64_t *g_ct_word_ptr_values;
 static size_t g_ct_word_ptr_len;
 static size_t g_ct_word_ptr_cap;
+static void *ct_word_native_stub(Word *word);
 
 static int64_t ct_word_ptr_handle(Word *word) {
     for (size_t i = 0; i < g_ct_word_ptr_len; i++) {
         if (g_ct_word_ptrs[i] == word) {
-            return (int64_t)(uintptr_t)word;
+            return g_ct_word_ptr_values[i];
         }
     }
     if (g_ct_word_ptr_len == g_ct_word_ptr_cap) {
         g_ct_word_ptr_cap = g_ct_word_ptr_cap ? g_ct_word_ptr_cap * 2 : 16;
         g_ct_word_ptrs = (Word **)xrealloc(g_ct_word_ptrs, g_ct_word_ptr_cap * sizeof(Word *));
+        g_ct_word_ptr_values = (int64_t *)xrealloc(g_ct_word_ptr_values, g_ct_word_ptr_cap * sizeof(int64_t));
     }
-    g_ct_word_ptrs[g_ct_word_ptr_len++] = word;
-    return (int64_t)(uintptr_t)word;
+    void *stub = ct_word_native_stub(word);
+    g_ct_word_ptrs[g_ct_word_ptr_len] = word;
+    g_ct_word_ptr_values[g_ct_word_ptr_len] = (int64_t)(uintptr_t)(stub ? stub : (void *)word);
+    return g_ct_word_ptr_values[g_ct_word_ptr_len++];
 }
 
 static Word *ct_word_ptr_target(int64_t value) {
     for (size_t i = 0; i < g_ct_word_ptr_len; i++) {
-        if ((int64_t)(uintptr_t)g_ct_word_ptrs[i] == value) {
+        if (g_ct_word_ptr_values[i] == value) {
             return g_ct_word_ptrs[i];
         }
     }
@@ -3206,6 +3217,528 @@ static void l2_call_on_stack(void (*fn)(void *), void *arg, void *top) {
  * stays on it there. */
 static bool ct_vm_stack_ready(void) {
     return false;
+}
+#endif
+
+/* ---- Native code that switches stacks, at compile time ------------------
+ * An :asm word runs at compile time as native code (ct_try_asm_jit), and a
+ * word pointer made at compile time (&name) is the address of a stub that
+ * runs the word in the VM when native code calls it.  Native code may
+ * switch stacks, as a coroutine does (gen.sl's generators, async.sl's
+ * tasks, or a program's own): it saves the stack pointers, moves to
+ * others, and later comes back by restoring them.  So that compile-time
+ * execution follows it as it would run natively, a word that native code
+ * calls runs in a context of its own:
+ *   - a C stack of its own, where the VM's calls nest (a native stack a
+ *     coroutine library allocates is small, and the VM's frames are not);
+ *   - the VM's execution state of its own: data, return and loop stacks,
+ *     call stack, with and match frames, ... (CtExecState);
+ *   - the native stacks it was called with: its data stack goes on from
+ *     the native one (a value it needs below its own is taken from there,
+ *     its result is left there), and the :asm words it runs get those
+ *     stacks, as they would natively.
+ * A native call that comes back to a context other than the one last
+ * running (a coroutine resumed or suspended) puts that context's state in
+ * the VM.  Native code may also start threads (threads.sl's clone(2)) that
+ * call such words: the VM runs one context at a time, under a lock that
+ * every native call lets go of (so native code runs in parallel, as it
+ * would, and a thread waiting natively does not hold the VM).  Nothing here
+ * knows any library's words. */
+
+#if defined(L2_HAVE_NATIVE_CALL)
+#define L2_CT_NATIVE_CONTEXTS 1
+#include <sys/syscall.h>
+#include <linux/futex.h>
+/* (No AddressSanitizer fiber annotations: the switches native code makes
+ * itself, which it cannot be told of, would leave them wrong; without
+ * them it keeps to the stack bounds it knows, which is safe.) */
+
+/* l2_ct_switch: saves the callee-saved registers and the stack pointer at
+ * *save and goes on where `to` was saved (by l2_ct_switch, or a frame set
+ * up to start at l2_ct_coro_start, which calls r12 with rbx).
+ * l2_ct_native_enter: a word pointer's stub jumps here with the Word in
+ * rdi; native L2 code called it (r12 its data stack, r13 its return
+ * stack); the word runs in the VM, r12 is its stack after it, and every
+ * other register a word keeps (rbp, r13) is as it was.
+ * l2_ct_setjmp / l2_ct_longjmp: setjmp and longjmp that may go from one
+ * stack to another (glibc's checked longjmp refuses that). */
+void l2_ct_switch(void **save, void *to);
+void l2_ct_coro_start(void);
+void l2_ct_native_enter(void);
+__attribute__((returns_twice)) int l2_ct_setjmp(void **buf);
+__attribute__((noreturn)) void l2_ct_longjmp(void **buf);
+__asm__(
+    ".text\n"
+    ".globl l2_ct_switch\n"
+    ".hidden l2_ct_switch\n"
+    ".type l2_ct_switch, @function\n"
+    "l2_ct_switch:\n"
+    "    pushq %rbp\n"
+    "    pushq %rbx\n"
+    "    pushq %r12\n"
+    "    pushq %r13\n"
+    "    pushq %r14\n"
+    "    pushq %r15\n"
+    "    movq %rsp, (%rdi)\n"
+    "    movq %rsi, %rsp\n"
+    "    popq %r15\n"
+    "    popq %r14\n"
+    "    popq %r13\n"
+    "    popq %r12\n"
+    "    popq %rbx\n"
+    "    popq %rbp\n"
+    "    ret\n"
+    ".size l2_ct_switch, .-l2_ct_switch\n"
+    ".globl l2_ct_coro_start\n"
+    ".hidden l2_ct_coro_start\n"
+    ".type l2_ct_coro_start, @function\n"
+    "l2_ct_coro_start:\n"
+    "    .cfi_startproc\n"
+    "    .cfi_undefined rip\n"
+    "    movq %rbx, %rdi\n"
+    "    callq *%r12\n"
+    "    ud2\n"
+    "    .cfi_endproc\n"
+    ".size l2_ct_coro_start, .-l2_ct_coro_start\n"
+    ".globl l2_ct_native_enter\n"
+    ".hidden l2_ct_native_enter\n"
+    ".type l2_ct_native_enter, @function\n"
+    "l2_ct_native_enter:\n"
+    "    pushq %rbp\n"
+    "    pushq %rbx\n"
+    "    pushq %r13\n"
+    "    pushq %r14\n"
+    "    pushq %r15\n"
+    "    movq %rsp, %rbx\n"
+    "    andq $-16, %rsp\n"
+    "    movq %r12, %rsi\n"
+    "    movq %r13, %rdx\n"
+    "    callq l2_ct_native_enter_c\n"
+    "    movq %rbx, %rsp\n"
+    "    movq %rax, %r12\n"
+    "    popq %r15\n"
+    "    popq %r14\n"
+    "    popq %r13\n"
+    "    popq %rbx\n"
+    "    popq %rbp\n"
+    "    ret\n"
+    ".size l2_ct_native_enter, .-l2_ct_native_enter\n"
+    ".globl l2_ct_setjmp\n"
+    ".hidden l2_ct_setjmp\n"
+    ".type l2_ct_setjmp, @function\n"
+    "l2_ct_setjmp:\n"
+    "    movq %rbx, 0(%rdi)\n"
+    "    movq %rbp, 8(%rdi)\n"
+    "    movq %r12, 16(%rdi)\n"
+    "    movq %r13, 24(%rdi)\n"
+    "    movq %r14, 32(%rdi)\n"
+    "    movq %r15, 40(%rdi)\n"
+    "    leaq 8(%rsp), %rdx\n"
+    "    movq %rdx, 48(%rdi)\n"
+    "    movq (%rsp), %rdx\n"
+    "    movq %rdx, 56(%rdi)\n"
+    "    xorl %eax, %eax\n"
+    "    ret\n"
+    ".size l2_ct_setjmp, .-l2_ct_setjmp\n"
+    ".globl l2_ct_longjmp\n"
+    ".hidden l2_ct_longjmp\n"
+    ".type l2_ct_longjmp, @function\n"
+    "l2_ct_longjmp:\n"
+    "    movq 0(%rdi), %rbx\n"
+    "    movq 8(%rdi), %rbp\n"
+    "    movq 16(%rdi), %r12\n"
+    "    movq 24(%rdi), %r13\n"
+    "    movq 32(%rdi), %r14\n"
+    "    movq 40(%rdi), %r15\n"
+    "    movq 48(%rdi), %rsp\n"
+    "    movl $1, %eax\n"
+    "    jmpq *56(%rdi)\n"
+    ".size l2_ct_longjmp, .-l2_ct_longjmp\n"
+);
+
+/* The stacks a callback C calls starts from (l2_c_stacks: see
+ * ct_symbol_address): each context's own. */
+static uint64_t g_ct_c_stacks[2];
+
+/* The VM's state of one execution (a context's). */
+typedef struct {
+    CtValueVec stack, rstack;
+    IntVec loop_remaining, loop_begin, loop_initial, loop_rdepth;
+    StrVec call_stack;
+    char **binding_names;
+    CtValue *binding_values;
+    size_t binding_len;
+    CtValueVec unquote_values;
+    IntVec unquote_depths;
+    char ***match_saved_names;
+    CtValue **match_saved_values;
+    size_t *match_saved_lens;
+    size_t match_saved_len, match_saved_cap;
+    int64_t **with_frames;
+    CtValue **with_values;
+    size_t *with_sizes;
+    size_t with_len, with_cap;
+    SourceLocation **call_sites;
+    size_t call_sites_cap;
+    SourceLocation *op_loc;
+    char *vm_stack;             /* the C stack it runs on (ct_execute_nodes' room check) */
+    size_t vm_stack_size;
+    jmp_buf *exit_guard;
+    uint64_t c_stacks[2];       /* l2_c_stacks */
+} CtExecState;
+
+#define CT_EXEC_FIELDS(X) X(stack) X(rstack) X(loop_remaining) X(loop_begin) X(loop_initial) X(loop_rdepth) \
+    X(call_stack) X(binding_names) X(binding_values) X(binding_len) X(unquote_values) X(unquote_depths) \
+    X(match_saved_names) X(match_saved_values) X(match_saved_lens) X(match_saved_len) X(match_saved_cap) \
+    X(with_frames) X(with_values) X(with_sizes) X(with_len) X(with_cap)
+
+static void ct_exec_save(CompileTimeVM *vm, CtExecState *st) {
+#define CT_EXEC_SAVE(field) st->field = vm->field;
+    CT_EXEC_FIELDS(CT_EXEC_SAVE)
+#undef CT_EXEC_SAVE
+    st->call_sites = g_ct_call_sites;
+    st->call_sites_cap = g_ct_call_sites_cap;
+    st->op_loc = g_ct_op_loc;
+    st->vm_stack = g_ct_vm_stack;
+    st->vm_stack_size = g_ct_vm_stack_size;
+    st->exit_guard = g_l2_exit_guard;
+    st->c_stacks[0] = g_ct_c_stacks[0];
+    st->c_stacks[1] = g_ct_c_stacks[1];
+}
+
+static void ct_exec_load(CompileTimeVM *vm, const CtExecState *st) {
+#define CT_EXEC_LOAD(field) vm->field = st->field;
+    CT_EXEC_FIELDS(CT_EXEC_LOAD)
+#undef CT_EXEC_LOAD
+    g_ct_call_sites = st->call_sites;
+    g_ct_call_sites_cap = st->call_sites_cap;
+    g_ct_op_loc = st->op_loc;
+    g_ct_vm_stack = st->vm_stack;
+    g_ct_vm_stack_size = st->vm_stack_size;
+    g_l2_exit_guard = st->exit_guard;
+    g_ct_c_stacks[0] = st->c_stacks[0];
+    g_ct_c_stacks[1] = st->c_stacks[1];
+}
+
+struct CtCtx {
+    CompileTimeVM *vm;
+    CtExecState state;          /* its state while another context's is in the VM */
+    Word *word;                 /* the word native code called */
+    uint64_t native_top;        /* its data stack goes on from here up (0: the outermost context) */
+    uint64_t native_r13;        /* the return stack native code called it with */
+    char *cstack;               /* its C stack: a guard page, then the stack */
+    size_t cstack_size;
+    void *sp;                   /* its C stack pointer at its last switch */
+    void *return_sp;            /* l2_ct_native_enter_c's, waiting for it to finish */
+    void *jit_rec[8];           /* the outermost: its native call running now */
+    bool jit_pending;
+    long jit_tid;               /* the thread that made it */
+};
+
+/* The VM whose :asm code ran natively last (a stub enters it, also from a
+ * thread that code started). */
+static CompileTimeVM *g_ct_native_vm;
+
+/* The VM's lock: 0 free, 1 held, 2 held with threads waiting.  The thread
+ * that runs compile-time code holds it; a native call lets it go. */
+static int g_ct_vm_lock = 1;
+
+static void ct_vm_unlock(void) {
+    if (__atomic_exchange_n(&g_ct_vm_lock, 0, __ATOMIC_RELEASE) == 2) {
+        syscall(SYS_futex, &g_ct_vm_lock, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
+    }
+}
+
+static void ct_vm_lock(void) {
+    int expected = 0;
+    if (__atomic_compare_exchange_n(&g_ct_vm_lock, &expected, 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return;
+    while (__atomic_exchange_n(&g_ct_vm_lock, 2, __ATOMIC_ACQUIRE) != 0) {
+        syscall(SYS_futex, &g_ct_vm_lock, FUTEX_WAIT_PRIVATE, 2, NULL, NULL, 0);
+    }
+}
+
+static CtCtx *ct_ctx_base(CompileTimeVM *vm) {
+    if (!vm->ctx_base) {
+        vm->ctx_base = (CtCtx *)xmalloc(sizeof(CtCtx));
+        memset(vm->ctx_base, 0, sizeof(CtCtx));
+        vm->ctx_base->vm = vm;
+    }
+    return vm->ctx_base;
+}
+
+/* Puts x's state in the VM (NULL: the outermost context's), keeping the
+ * state there in its context. */
+static void ct_ctx_install(CompileTimeVM *vm, CtCtx *x) {
+    if (!vm->ctx_vacant && vm->ctx_installed == x) return;
+    if (!vm->ctx_vacant) ct_exec_save(vm, vm->ctx_installed ? &vm->ctx_installed->state : &ct_ctx_base(vm)->state);
+    ct_exec_load(vm, x ? &x->state : &ct_ctx_base(vm)->state);
+    vm->ctx_installed = x;
+    vm->ctx_vacant = false;
+}
+
+static bool ct_ctx_native(CompileTimeVM *vm) {
+    return vm->ctx_installed && vm->ctx_installed->native_top;
+}
+
+/* A context's data stack below its own values is the native one it was
+ * called with: values taken from there (n in all, when it has fewer). */
+static bool ct_stack_reach(CompileTimeVM *vm, size_t n) {
+    if (vm->stack.len >= n) return true;
+    if (!ct_ctx_native(vm)) return false;
+    CtCtx *c = vm->ctx_installed;
+    size_t k = n - vm->stack.len;
+    size_t len = vm->stack.len;
+    for (size_t i = 0; i < k; i++) ct_stack_push(&vm->stack, ct_make_int(0));
+    memmove(vm->stack.data + k, vm->stack.data, len * sizeof(CtValue));
+    for (size_t i = 0; i < k; i++) {
+        vm->stack.data[i] = ct_make_int(*(int64_t *)(uintptr_t)(c->native_top + 8 * (k - 1 - i)));
+    }
+    c->native_top += 8 * k;
+    return true;
+}
+
+/* `exit` in a running program, on a thread it started (not the process's
+ * first): that thread ends, as `exit` (exit(2), not exit_group) ends it
+ * natively; the VM is the other threads'. */
+static void ct_exit_thread(CompileTimeVM *vm) {
+    if (syscall(SYS_gettid) == getpid()) return;
+    int code = vm->stack.len && vm->stack.data[vm->stack.len - 1].kind == CT_INT
+               ? (int)vm->stack.data[vm->stack.len - 1].as.i64 : 0;
+    fflush(stdout);
+    ct_vm_unlock();
+    syscall(SYS_exit, code);
+}
+
+/* C stacks of contexts, kept for the next ones. */
+#define CT_CTX_STACK_BYTES ((size_t)64 << 20)
+static char **g_ct_ctx_stack_pool;
+static size_t g_ct_ctx_stack_pool_len, g_ct_ctx_stack_pool_cap;
+
+static bool ct_ctx_stack_get(CtCtx *c) {
+    if (g_ct_ctx_stack_pool_len) {
+        c->cstack = g_ct_ctx_stack_pool[--g_ct_ctx_stack_pool_len];
+        c->cstack_size = CT_CTX_STACK_BYTES;
+        return true;
+    }
+    void *p = mmap(NULL, CT_CTX_STACK_BYTES, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK, -1, 0);
+    if (p == MAP_FAILED) return false;
+    mprotect(p, 4096, PROT_NONE);
+    c->cstack = (char *)p;
+    c->cstack_size = CT_CTX_STACK_BYTES;
+    return true;
+}
+
+static void ct_ctx_stack_put(CtCtx *c) {
+    if (g_ct_ctx_stack_pool_len == g_ct_ctx_stack_pool_cap) {
+        g_ct_ctx_stack_pool_cap = g_ct_ctx_stack_pool_cap * 2 + 4;
+        g_ct_ctx_stack_pool = (char **)xrealloc(g_ct_ctx_stack_pool, g_ct_ctx_stack_pool_cap * sizeof(char *));
+    }
+    g_ct_ctx_stack_pool[g_ct_ctx_stack_pool_len++] = c->cstack;
+}
+
+/* An error in a context native code called: raised again where the
+ * outermost context's native call is (its guard takes it, or the compile
+ * stops). */
+__attribute__((noreturn)) static void ct_ctx_error(CompileTimeVM *vm) {
+    CtCtx *b = vm->ctx_base;
+    /* (in a thread the code started, as a crash there: the process ends) */
+    if (!b || !b->jit_pending || b->jit_tid != syscall(SYS_gettid)) {
+        g_l2_exit_guard = NULL;
+        exit(1);
+    }
+    l2_ct_longjmp(b->jit_rec);
+}
+
+/* A context's first C frame: its word, under a guard of its own. */
+static void ct_ctx_run(void *arg) {
+    CtCtx *c = (CtCtx *)arg;
+    jmp_buf relay;
+    if (setjmp(relay) != 0) ct_ctx_error(c->vm);
+    g_l2_exit_guard = &relay;
+    ct_word_call(c->vm, c->word);
+    g_l2_exit_guard = NULL;
+    l2_ct_switch(&c->sp, c->return_sp);
+    __builtin_unreachable();
+}
+
+/* Writes the VM's data stack as native cells ending at top (a string is its
+ * address and length, nil 0, another object a handle): the stack pointer. */
+static uint64_t ct_ctx_cells_out(CompileTimeVM *vm, uint64_t top);
+
+/* A word pointer's stub, called by native code: the word runs in a context
+ * of its own. */
+__attribute__((visibility("hidden"))) uint64_t l2_ct_native_enter_c(Word *word, uint64_t r12, uint64_t r13);
+__attribute__((visibility("hidden"))) uint64_t l2_ct_native_enter_c(Word *word, uint64_t r12, uint64_t r13) {
+    ct_vm_lock();
+    CompileTimeVM *vm = g_ct_native_vm;
+    if (!vm) {
+        fprintf(stderr, "[error] word '%s' (a pointer made at compile time) called by native code outside "
+                        "compile-time execution\n", word->name);
+        exit(1);
+    }
+    CtCtx *c = (CtCtx *)xmalloc(sizeof(CtCtx));
+    memset(c, 0, sizeof(*c));
+    c->vm = vm;
+    c->word = word;
+    c->native_top = r12;
+    c->native_r13 = r13;
+    if (!ct_ctx_stack_get(c)) {
+        free(c);
+        fprintf(stderr, "[error] no memory for a stack to run '%s' at compile time\n", word->name);
+        exit(1);
+    }
+    /* (the calls below it in error traces: the context's that is running) */
+    CtExecState *st = &c->state;
+    ct_stack_init(&st->stack);
+    ct_stack_init(&st->rstack);
+    ct_stack_init(&st->unquote_values);
+    size_t calls = vm->ctx_vacant ? 0 : vm->call_stack.len;
+    for (size_t i = 0; i < calls; i++) VEC_PUSH(&st->call_stack, vm->call_stack.data[i]);
+    st->call_sites_cap = calls * 2 + 16;
+    st->call_sites = (SourceLocation **)xmalloc(st->call_sites_cap * sizeof(*st->call_sites));
+    if (calls) memcpy(st->call_sites, g_ct_call_sites, calls * sizeof(*st->call_sites));
+    st->op_loc = g_ct_op_loc;
+    st->vm_stack = c->cstack;
+    st->vm_stack_size = c->cstack_size;
+    /* (a callback its C calls make starts below the one running now, if
+     * any: 16 KiB on) */
+    st->c_stacks[0] = g_ct_c_stacks[0] ? g_ct_c_stacks[0] - 16384 : 0;
+    st->c_stacks[1] = g_ct_c_stacks[1] ? g_ct_c_stacks[1] - 16384 : 0;
+    ct_ctx_install(vm, c);
+    /* l2_ct_switch's frame: r15 r14 r13 r12 rbx rbp, the return address;
+     * l2_ct_coro_start calls with the stack 16-byte aligned. */
+    uintptr_t top = ((uintptr_t)c->cstack + c->cstack_size) & ~(uintptr_t)15;
+    void **frame = (void **)(top - 72);
+    frame[0] = frame[1] = frame[2] = NULL;
+    frame[3] = (void *)ct_ctx_run;
+    frame[4] = c;
+    frame[5] = NULL;
+    frame[6] = (void *)l2_ct_coro_start;
+    c->sp = frame;
+    l2_ct_switch(&c->return_sp, c->sp);
+    /* Its word returned (it ran last: its state is the VM's). */
+    uint64_t sp = ct_ctx_cells_out(vm, c->native_top);
+    VEC_FREE(&vm->stack);
+    VEC_FREE(&vm->rstack);
+    VEC_FREE(&vm->loop_remaining);
+    VEC_FREE(&vm->loop_begin);
+    VEC_FREE(&vm->loop_initial);
+    VEC_FREE(&vm->loop_rdepth);
+    VEC_FREE(&vm->call_stack);
+    VEC_FREE(&vm->unquote_values);
+    VEC_FREE(&vm->unquote_depths);
+    free(g_ct_call_sites);
+    g_ct_call_sites = NULL;
+    g_ct_call_sites_cap = 0;
+    vm->ctx_installed = NULL;
+    vm->ctx_vacant = true;
+    ct_ctx_stack_put(c);
+    free(c);
+    ct_vm_unlock();
+    return sp;
+}
+
+/* A native call the VM makes (an :asm word's code, a C function): the VM's
+ * lock let go for its time (a word it calls through a stub, from this
+ * thread or another, takes it), and, as it may come back after other
+ * contexts ran, this context's state put back in the VM.  An error in a
+ * context the outermost one's call ran is raised again here.  True when a
+ * running program's `exit` ran during the call (in another context: the
+ * caller pushes its code). */
+typedef struct {
+    void *fn;
+    uint64_t sp;            /* r12 for the code; its r12 after */
+    int64_t *ffi;           /* or a C call's block (l2_ct_ffi_invoke) */
+} CtNativeCall;
+
+static uint64_t l2_invoke_trampoline_ct(void *fn, uint64_t r12_in);
+void l2_ct_ffi_invoke(int64_t *block) __attribute__((visibility("hidden")));
+
+static bool ct_native_call(CompileTimeVM *vm, CtNativeCall *call) {
+    bool exiting_before = vm->exit_requested;
+    CompileTimeVM *saved_vm = g_ct_native_vm;
+    g_ct_native_vm = vm;
+    CtCtx *ctx = vm->ctx_installed;
+    if (ctx && ctx->native_top) {
+        ct_vm_unlock();
+        if (call->ffi) l2_ct_ffi_invoke(call->ffi);
+        else call->sp = l2_native_call(call->fn, call->sp, ctx->native_r13);
+        ct_vm_lock();
+    } else {
+        CtCtx *outer = ct_ctx_base(vm);
+        bool pending = outer->jit_pending;
+        long tid = outer->jit_tid;
+        void *rec[8];
+        memcpy(rec, outer->jit_rec, sizeof(rec));
+        size_t depth = l2_trampoline_depth(false, 0);
+        if (l2_ct_setjmp(outer->jit_rec)) {
+            outer = vm->ctx_base;
+            outer->jit_pending = pending;
+            outer->jit_tid = tid;
+            memcpy(outer->jit_rec, rec, sizeof(rec));
+            l2_trampoline_depth(true, depth);
+            ct_ctx_install(vm, NULL);
+            exit(1);
+        }
+        outer->jit_pending = true;
+        outer->jit_tid = syscall(SYS_gettid);
+        ct_vm_unlock();
+        if (call->ffi) l2_ct_ffi_invoke(call->ffi);
+        else call->sp = l2_invoke_trampoline_ct(call->fn, call->sp);
+        ct_vm_lock();
+        outer->jit_pending = pending;
+        outer->jit_tid = tid;
+        memcpy(outer->jit_rec, rec, sizeof(rec));
+    }
+    /* (kept: a thread the code started may call a word after it returns) */
+    if (saved_vm) g_ct_native_vm = saved_vm;
+    ct_ctx_install(vm, ctx);
+    return !exiting_before && vm->exit_requested;
+}
+
+/* Word pointers' stubs: `mov rdi, WORD; mov rax, l2_ct_native_enter; jmp
+ * rax`, 32 bytes each, 128 to a page. */
+static uint8_t *g_ct_stub_page;
+static size_t g_ct_stub_used;
+
+static void *ct_word_native_stub(Word *word) {
+    if (!g_ct_stub_page || g_ct_stub_used == 128) {
+        void *p = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (p == MAP_FAILED) return NULL;
+        g_ct_stub_page = (uint8_t *)p;
+        g_ct_stub_used = 0;
+    } else if (mprotect(g_ct_stub_page, 4096, PROT_READ | PROT_WRITE) != 0) {
+        return NULL;
+    }
+    uint8_t *code = g_ct_stub_page + 32 * g_ct_stub_used++;
+    void *target = (void *)l2_ct_native_enter;
+    code[0] = 0x48; code[1] = 0xBF;
+    memcpy(code + 2, &word, 8);
+    code[10] = 0x48; code[11] = 0xB8;
+    memcpy(code + 12, &target, 8);
+    code[20] = 0xFF; code[21] = 0xE0;
+    if (mprotect(g_ct_stub_page, 4096, PROT_READ | PROT_EXEC) != 0) return NULL;
+    __builtin___clear_cache((char *)code, (char *)code + 22);
+    return code;
+}
+#else
+static bool ct_ctx_native(CompileTimeVM *vm) {
+    (void)vm;
+    return false;
+}
+
+static bool ct_stack_reach(CompileTimeVM *vm, size_t n) {
+    return vm->stack.len >= n;
+}
+
+static void ct_exit_thread(CompileTimeVM *vm) {
+    (void)vm;
+}
+
+static void *ct_word_native_stub(Word *word) {
+    (void)word;
+    return NULL;
 }
 #endif
 
@@ -3445,7 +3978,11 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
                  * of the stack as the eval's result.  In compile-time code it
                  * returns from the current word. */
                 if (vm->runtime_mode) {
+                    /* (in a thread the program started: as natively, the
+                     * thread alone ends) */
+                    ct_exit_thread(vm);
                     vm->exit_requested = true;
+                    vm->exit_value = vm->stack.len ? vm->stack.data[vm->stack.len - 1] : ct_make_int(0);
                 }
                 goto done;
             }
@@ -3988,7 +4525,14 @@ static void ct_call_extern(CompileTimeVM *vm, Word *word) {
     }
     block[15] = stacked;
     block[16] = vec;   /* al: the vector registers used (printf and friends) */
+#if defined(L2_CT_NATIVE_CONTEXTS)
+    /* (C may call words back, from this thread or others: see
+     * ct_native_call) */
+    CtNativeCall call = {NULL, 0, block};
+    bool exit_during = ct_native_call(vm, &call);
+#else
     l2_ct_ffi_invoke(block);
+#endif
     int64_t result = ct_type_is_float(word->extern_ret_type) ? block[18] : block[17];
     if (word->extern_ret_type && c_type_is_single(word->extern_ret_type)) {
         /* A float result: widened to the double L2 works with. */
@@ -4007,6 +4551,14 @@ static void ct_call_extern(CompileTimeVM *vm, Word *word) {
     }
     free(block);
     free(args);
+#if defined(L2_CT_NATIVE_CONTEXTS)
+    /* (a running program's `exit` in a word C called back: its code is the
+     * result, every word returning) */
+    if (exit_during) {
+        ct_stack_push(&vm->stack, vm->exit_value);
+        return;
+    }
+#endif
     if (ret_layout) {
         ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)ret_mem));
         return;
@@ -4414,6 +4966,7 @@ static void ct_check_builtin_need(CompileTimeVM *vm, Word *word) {
         if (strcmp(word->name, "-rot") == 0) need_in = 3, found = true;
         else if (strcmp(word->name, "2dup") == 0 || strcmp(word->name, "2drop") == 0) need_in = 2, found = true;
     }
+    if (found && vm->stack.len < (size_t)need_in) ct_stack_reach(vm, (size_t)need_in);
     if (!vm->runtime_mode && vm->stack.len < 3 && !ct_word_bare_operator(word) && found
         && vm->stack.len < (size_t)need_in) {
         VEC_PUSH(&vm->call_stack, str_dup(word->name));
@@ -4426,7 +4979,9 @@ static void ct_check_builtin_need(CompileTimeVM *vm, Word *word) {
 /* An :asm word given fewer cells than it reads (a string counts two);
  * compile-time code only, as in the Python compiler. */
 static void ct_check_asm_need(CompileTimeVM *vm, Word *word) {
-    if (!vm->runtime_mode && word->asm_def && !word->definition && word->asm_def->body) {
+    /* (in a word native code called, the cells below its own are the
+     * native stack's, there for the code) */
+    if (!vm->runtime_mode && word->asm_def && !word->definition && word->asm_def->body && !ct_ctx_native(vm)) {
         if (!word->asm_def->ct_required_depth) {
             word->asm_def->ct_required_depth = asm_required_depth(word->asm_def->body) + 1;
         }
@@ -62476,11 +63031,16 @@ static char *root_unit_text(const char *path, StrVec *defines) {
     return b.data;
 }
 
+static bool ct_asm_defines_label(const char *body, const char *name, size_t n);
+
 static char *append_source_embed(char *asm_text, const char *root_text, Dictionary *dict) {
     CBuf blocks = {0};
     cbuf_puts(&blocks, "");
-    if (root_text && *root_text && !strstr(asm_text, "l2_source_embed:")) source_embed_text_block(&blocks, root_text);
-    if (!strstr(asm_text, "l2_source_catalog:")) {
+    /* (a definition of the label, not a mention: `extern l2_source_catalog:weak`
+     * in an :asm body, as meta.sl's, is one) */
+    if (root_text && *root_text && !ct_asm_defines_label(asm_text, "l2_source_embed", 15))
+        source_embed_text_block(&blocks, root_text);
+    if (!ct_asm_defines_label(asm_text, "l2_source_catalog", 17)) {
         if (blocks.len) cbuf_puts(&blocks, "\n");
         source_catalog_block(&blocks, dict);
     }
@@ -63973,6 +64533,45 @@ static int cli_drop_commented(int argc, char **argv, int *pragma_end) {
     return out;
 }
 
+/* -l with alternatives, NAME|NAME2|... (a library whose installed file name
+ * differs by version, as OpenSSL's libssl.so.3 and libssl.so.4): the first
+ * one found in the -L directories given so far or the system's library
+ * directories, else the first.  A plain NAME is the file libNAME.so. */
+static char *lib_choose(const char *lib, const StrVec *libs) {
+    if (!strchr(lib, '|')) return str_dup(lib);
+    static const char *const system_dirs[] = {"/lib64", "/usr/lib64", "/lib", "/usr/lib", "/usr/local/lib",
+                                              "/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", NULL};
+    char *first = NULL;
+    for (const char *p = lib; *p;) {
+        const char *bar = strchr(p, '|');
+        size_t n = bar ? (size_t)(bar - p) : strlen(p);
+        char *alt = str_printf("%.*s", (int)n, p);
+        if (!first) first = str_dup(alt);
+        bool plain = !strchr(alt, '/') && !strstr(alt, ".so") && !strstr(alt, ".a");
+        char *file = plain ? str_printf("lib%s.so", alt) : str_dup(alt);
+        bool found = strchr(alt, '/') && access(alt, F_OK) == 0;
+        for (size_t i = 0; libs && i < libs->len && !found; i++) {
+            if (strncmp(libs->data[i], "-L", 2) != 0) continue;
+            char *path = str_printf("%s/%s", libs->data[i] + 2, file);
+            found = access(path, F_OK) == 0;
+            free(path);
+        }
+        for (size_t d = 0; system_dirs[d] && !found; d++) {
+            char *path = str_printf("%s/%s", system_dirs[d], file);
+            found = access(path, F_OK) == 0;
+            free(path);
+        }
+        free(file);
+        if (found) {
+            free(first);
+            return alt;
+        }
+        free(alt);
+        p = bar ? bar + 1 : p + n;
+    }
+    return first ? first : str_dup(lib);
+}
+
 /* --ct-run-main: main runs (after the program was compiled, as in the
  * Python compiler), with the --ct-argv items as its arguments; *exit_code
  * gets the value it leaves.  Returns false when there is no main. */
@@ -64212,7 +64811,10 @@ static void cli_sidecar_libs(const char *source, StrVec *libs) {
         if (!q || (close && close < q)) break;
         const char *e = strchr(q + 1, '"');
         if (!e) break;
-        char *lib = ct_strndup(q + 1, (size_t)(e - q - 1));
+        char *named = ct_strndup(q + 1, (size_t)(e - q - 1));
+        /* (alternatives, NAME|NAME2: the first installed one) */
+        char *lib = lib_choose(named, libs);
+        free(named);
         if (*lib) {
             bool seen = false;
             for (size_t i = 0; i < libs->len; i++) if (!strcmp(libs->data[i], lib)) seen = true;
@@ -64627,7 +65229,9 @@ int l2_cli(int argc, char **argv) {
         /* -l LIB or -lLIB (as the Python compiler's option): a path is
          * linked as it is, a file name by -l:NAME, a name by -lNAME. */
         if ((strcmp(arg, "-l") == 0 && i + 1 < argc) || (strncmp(arg, "-l", 2) == 0 && arg[2])) {
-            const char *lib = arg[2] ? arg + 2 : argv[++i];
+            /* (alternatives, NAME|NAME2: the first installed one) */
+            char *chosen = lib_choose(arg[2] ? arg + 2 : argv[++i], &libs);
+            const char *lib = chosen;
             if (strchr(lib, '/')) {
                 VEC_PUSH(&libs, str_dup(lib));
             } else if (strstr(lib, ".so") || strstr(lib, ".a")) {
@@ -64635,6 +65239,7 @@ int l2_cli(int argc, char **argv) {
             } else {
                 VEC_PUSH(&libs, str_printf("-l%s", lib));
             }
+            free(chosen);
             continue;
         }
         /* Linker options, passed on as the Python compiler does. */
@@ -65379,8 +65984,14 @@ have_asm:
     if (!need_link) need_link = mtime_before(output, obj_path);
     if (need_link) {
         if (strcmp(artifact, "obj") == 0 || strcmp(artifact, "module") == 0) {
-            char *cmd[] = {"cp", obj_path, (char *)output, NULL};
-            run_cmd(cmd);
+            /* (-o naming the object itself, as TEMP_DIR/STEM.o: nothing to copy) */
+            struct stat obj_st, out_st;
+            bool same = stat(obj_path, &obj_st) == 0 && stat(output, &out_st) == 0
+                        && obj_st.st_dev == out_st.st_dev && obj_st.st_ino == out_st.st_ino;
+            if (!same) {
+                char *cmd[] = {"cp", obj_path, (char *)output, NULL};
+                run_cmd(cmd);
+            }
         } else if (strcmp(artifact, "static") == 0) {
             unlink(output);
             char *cmd[] = {"ar", "rcs", (char *)output, obj_path, NULL};
@@ -66999,6 +67610,40 @@ static char *ct_intern_string(const char *text) {
 extern uint64_t sys_argc __attribute__((weak));
 extern uint64_t sys_argv __attribute__((weak));
 
+/* Data cells naming a symbol (`dq NAME`): the symbol's address, written in
+ * before :asm code runs (ct_data_fixups_apply), once the VM knows it (a
+ * data or bss label, the runtime's buffers, l2_source_catalog: the catalog
+ * of the program the VM runs, 0 without one), as the linker writes it in a
+ * program.  Names a declaration's directives met, at offsets of its bytes,
+ * until ct_data_block makes them cells. */
+typedef struct { uint64_t *cell; char *name; } CtDataFixup;
+static CtDataFixup *g_ct_data_fixups;
+static size_t g_ct_data_fixup_len, g_ct_data_fixup_cap;
+typedef struct { size_t offset; char *name; } CtDataPending;
+static CtDataPending *g_ct_data_pending;
+static size_t g_ct_data_pending_len, g_ct_data_pending_cap;
+
+static void ct_data_pending_add(size_t offset, const char *name, size_t n) {
+    if (g_ct_data_pending_len == g_ct_data_pending_cap) {
+        g_ct_data_pending_cap = g_ct_data_pending_cap * 2 + 8;
+        g_ct_data_pending = (CtDataPending *)xrealloc(g_ct_data_pending,
+                                                      g_ct_data_pending_cap * sizeof(*g_ct_data_pending));
+    }
+    g_ct_data_pending[g_ct_data_pending_len].offset = offset;
+    g_ct_data_pending[g_ct_data_pending_len++].name = str_printf("%.*s", (int)n, name);
+}
+
+static void *ct_symbol_address(CompileTimeVM *vm, const char *name);
+
+static void ct_data_fixups_apply(CompileTimeVM *vm) {
+    for (size_t i = 0; i < g_ct_data_fixup_len; i++) {
+        CtDataFixup *f = &g_ct_data_fixups[i];
+        void *addr = strcmp(f->name, "l2_source_catalog") == 0 ? (void *)g_l2_vm_source_catalog
+                                                                : ct_symbol_address(vm, f->name);
+        *f->cell = (uint64_t)(uintptr_t)addr;
+    }
+}
+
 static int64_t ct_data_int(const char *text) {
     while (*text == ' ' || *text == '\t') text++;
     if (text[0] == '\'' && text[1] && text[2] == '\'') {
@@ -67102,6 +67747,12 @@ static bool ct_data_directive(const char *p, CBuf *out) {
             if (*p) p++;
             continue;
         }
+        /* (a symbol's address, in a cell: written in later) */
+        if (unit == 8 && times == 1 && (isalpha((unsigned char)*p) || *p == '_')) {
+            size_t n = 0;
+            while (p[n] && (isalnum((unsigned char)p[n]) || p[n] == '_' || p[n] == '.' || p[n] == '$')) n++;
+            ct_data_pending_add(out->len + one.len, p, n);
+        }
         int64_t value = ct_data_int(p);
         while (*p && *p != ',') p++;
         cbuf_putn(&one, (const char *)&value, unit);
@@ -67129,6 +67780,19 @@ static bool ct_data_continuation(const char *line, CBuf *out) {
 static void *ct_data_block(const CBuf *bytes) {
     uint8_t *mem = (uint8_t *)ct_data_calloc(bytes->len + 16);
     if (bytes->len) memcpy(mem, bytes->data, bytes->len);
+    for (size_t i = 0; i < g_ct_data_pending_len; i++) {
+        if (g_ct_data_pending[i].offset + 8 > bytes->len) {
+            free(g_ct_data_pending[i].name);
+            continue;
+        }
+        if (g_ct_data_fixup_len == g_ct_data_fixup_cap) {
+            g_ct_data_fixup_cap = g_ct_data_fixup_cap * 2 + 8;
+            g_ct_data_fixups = (CtDataFixup *)xrealloc(g_ct_data_fixups, g_ct_data_fixup_cap * sizeof(*g_ct_data_fixups));
+        }
+        g_ct_data_fixups[g_ct_data_fixup_len].cell = (uint64_t *)(mem + g_ct_data_pending[i].offset);
+        g_ct_data_fixups[g_ct_data_fixup_len++].name = g_ct_data_pending[i].name;
+    }
+    g_ct_data_pending_len = 0;
     return ct_data_register(mem, bytes->len);
 }
 
@@ -67206,7 +67870,6 @@ static void *ct_replaced_bss_address(StrVec *bss, const char *name) {
 
 /* The address a compile-time asm word uses for `name`, or NULL. */
 #define L2_CT_DSTACK_CELLS 65536
-static uint64_t g_ct_c_stacks[2];
 
 static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
     if (!g_ct_symbols_ready) {
@@ -67733,6 +68396,14 @@ static void *ct_word_stub(CompileTimeVM *vm, const char *sym) {
         free(label);
     }
     if (!word) return NULL;
+#if defined(L2_CT_NATIVE_CONTEXTS)
+    /* (the stub of word pointers: the word runs in a context of its own) */
+    void *native_stub = (void *)(uintptr_t)ct_word_ptr_handle(word);
+    if (native_stub != (void *)word) {
+        strmap_set(&stubs, sym, native_stub);
+        return native_stub;
+    }
+#endif
     g_ct_stub_vm = vm;
     uint8_t code[64];
     size_t n = 0;
@@ -67763,8 +68434,6 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
      * memory, unless a bss replaced since gives them new places. */
     void *fn = asm_def->ct_jit_gen == g_ct_replaced_bss_gen + 1 ? asm_def->ct_jit_fn : NULL;
     if (fn) goto run;
-    /* (the words it switches to run on the VM's C stack: not native code) */
-    if (ct_asm_switches_stacks(asm_def->body)) return false;
     char *body = ct_asm_resolve_symbols(vm, asm_def->body);
     if (!body) return false;
     if (!l2_ct_asm_is_jit_safe(body)) {
@@ -67817,6 +68486,9 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
     asm_def->ct_jit_gen = g_ct_replaced_bss_gen + 1;
 
 run:;
+    /* (data cells naming symbols: their addresses, as a program's linker
+     * writes them) */
+    if (g_ct_data_fixup_len) ct_data_fixups_apply(vm);
     // The stack as runtime cells: a string is its (address, length), nil is
     // 0, a list, map or token travels as a handle and is restored afterwards.
     size_t cells = 0;
@@ -67826,19 +68498,31 @@ run:;
     }
     size_t headroom = 64;
     size_t cap = cells + headroom;
-    /* The data stack the code runs on: the persistent one (the program's
-     * `dstack` .. `dstack_top`, so depth and stack-bounds checks see the
-     * VM's cells), or a larger one of its own. */
-    bool persistent = cap <= L2_CT_DSTACK_CELLS;
+    /* The data stack the code runs on: in a word native code called, the
+     * native one it was called with (its cells go on from there, as the
+     * code would find them natively); else the persistent one (the
+     * program's `dstack` .. `dstack_top`, so depth and stack-bounds checks
+     * see the VM's cells), or a larger one of its own. */
+#if defined(L2_CT_NATIVE_CONTEXTS)
+    CtCtx *ctx = vm->ctx_installed;
+    bool native = ctx && ctx->native_top;
+#else
+    bool native = false;
+#endif
+    bool persistent = !native && cap <= L2_CT_DSTACK_CELLS;
     static uint64_t *jit_dstack;
     if (persistent && !jit_dstack) jit_dstack = (uint64_t *)ct_symbol_address(vm, "dstack");
-    uint64_t *scratch = persistent ? jit_dstack : (uint64_t *)xmalloc(cap * sizeof(uint64_t));
+    uint64_t *scratch = native ? NULL : persistent ? jit_dstack : (uint64_t *)xmalloc(cap * sizeof(uint64_t));
     if (persistent) {
         cap = L2_CT_DSTACK_CELLS;       /* not cleared: a program's stack is not either */
-    } else {
+    } else if (!native) {
         memset(scratch, 0, cap * sizeof(uint64_t));
     }
+#if defined(L2_CT_NATIVE_CONTEXTS)
+    uintptr_t base = native ? (uintptr_t)ctx->native_top : (uintptr_t)(scratch + cap);
+#else
     uintptr_t base = (uintptr_t)(scratch + cap);
+#endif
     uintptr_t sp = base;
     /* value_cell[i]: the first cell (counted from the bottom) of value i. */
     size_t values = vm->stack.len;
@@ -67873,8 +68557,31 @@ run:;
     /* eval_env and l2_compile's code take the caller's cells from here up. */
     uintptr_t saved_top = g_l2_eval_stack_top_override;
     g_l2_eval_stack_top_override = base;
+#if defined(L2_CT_NATIVE_CONTEXTS)
+    /* The code may switch stacks: words it calls through compile-time
+     * pointers run in contexts of their own, and the call may come back
+     * after another context ran (see ct_native_call). */
+    CtNativeCall call = {fn, (uint64_t)sp, NULL};
+    bool exit_during = ct_native_call(vm, &call);
+    uintptr_t new_sp = (uintptr_t)call.sp;
+#else
     uintptr_t new_sp = (uintptr_t)l2_invoke_trampoline(fn, (uint64_t)sp);
+#endif
     g_l2_eval_stack_top_override = saved_top;
+#if defined(L2_CT_NATIVE_CONTEXTS)
+    if (native) {
+        /* (cells it took from below the context's own: the native stack
+         * goes on from where it left it) */
+        if (new_sp > base) {
+            free(snapshot);
+            free(value_cell);
+            vm->stack.len = 0;
+            ctx->native_top = new_sp;
+            if (exit_during) ct_stack_push(&vm->stack, vm->exit_value);
+            return true;
+        }
+    } else
+#endif
     if (new_sp > base || new_sp < (uintptr_t)scratch) {
         // Reject an invalid stack pointer without altering the CT stack.
         free(snapshot);
@@ -67915,8 +68622,43 @@ run:;
         }
     }
     if (!persistent) free(scratch);
+#if defined(L2_CT_NATIVE_CONTEXTS)
+    /* (a running program's `exit` in a context the call ran: its code is
+     * the result, every word returning) */
+    if (exit_during) ct_stack_push(&vm->stack, vm->exit_value);
+#endif
     return true;
 }
+
+#if defined(L2_CT_NATIVE_CONTEXTS)
+static uint64_t ct_ctx_cells_out(CompileTimeVM *vm, uint64_t top) {
+    /* bottom first, so the top of the stack ends at the lowest address */
+    size_t cells = 0;
+    for (size_t i = 0; i < vm->stack.len; i++) cells += vm->stack.data[i].kind == CT_STR ? 2 : 1;
+    uint64_t sp = top - 8 * cells;
+    uint64_t at = top;
+    for (size_t i = 0; i < vm->stack.len; i++) {
+        CtValue *v = &vm->stack.data[i];
+        if (v->kind == CT_INT) {
+            at -= 8;
+            *(uint64_t *)(uintptr_t)at = (uint64_t)v->as.i64;
+        } else if (v->kind == CT_STR) {
+            char *interned = ct_intern_string(v->as.str ? v->as.str : "");
+            at -= 8;
+            *(uint64_t *)(uintptr_t)at = (uint64_t)(uintptr_t)interned;
+            at -= 8;
+            *(uint64_t *)(uintptr_t)at = (uint64_t)strlen(interned);
+        } else if (v->kind == CT_NIL) {
+            at -= 8;
+            *(uint64_t *)(uintptr_t)at = 0;
+        } else {
+            at -= 8;
+            *(uint64_t *)(uintptr_t)at = ct_handle_for(v);
+        }
+    }
+    return sp;
+}
+#endif
 
 void *l2_compile(const char *source, long source_len) {
     if (!source || source_len < 0) {
@@ -68038,6 +68780,15 @@ void l2_release(void *fn_ptr) {
 #define L2_TRAMPOLINE_LEVELS 8
 static __thread uint64_t *g_l2_trampoline_rstacks = NULL;
 static __thread size_t g_l2_trampoline_depth = 0;
+
+static uint64_t l2_invoke_trampoline_ct(void *fn, uint64_t r12_in) {
+    return l2_invoke_trampoline(fn, r12_in);
+}
+
+static size_t l2_trampoline_depth(bool set, size_t value) {
+    if (set) g_l2_trampoline_depth = value;
+    return g_l2_trampoline_depth;
+}
 
 uint64_t l2_invoke_trampoline(void *fn, uint64_t r12_in) {
     if (!g_l2_trampoline_rstacks) {

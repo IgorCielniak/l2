@@ -8,13 +8,12 @@ word pointers, characters and escapes; the source file named):
 
 * stage 0 (built by l2c) compiles the compiler to stage 1, stage 1 compiles
   it again, and the two assembly texts are the same;
-* stage 0 built by the Python compiler, and by l2c at -O0..-O3, writes the
-  same text as well;
+* stage 0 built by l2c at -O0..-O3 writes the same text as well;
 * programs compiled by stage 1 run as l2c builds them
   (selfhost/tests/features.sl for l2s);
 * errors name the file and the line, and exit with status 1;
-* l2s compiles selfhost/hello.sl with the copy of the stdlib in
-  selfhost/stdlib, and every test program of tests/ it takes (those without
+* l2s compiles selfhost/hello.sl with the repository's stdlib, and every
+  test program of tests/ it takes (those without
   compile flags) prints what the test expects.
 
 Needs build/l2c, nasm and ld."""
@@ -35,10 +34,17 @@ import unittest
 from pathlib import Path
 from typing import Optional
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 L2C = ROOT / "build" / "l2c"
 LIBL2 = ROOT / "build" / "libl2.a"
 SELFHOST = ROOT / "selfhost"
+# (the stage-0 and stage-1 compilers are built in temporary directories, far
+# from any stdlib/: they take this checkout's, as selfhost/l2s finds it by
+# looking up from its own directory)
+os.environ["L2_ROOT"] = str(ROOT)
 # (l2s.sl's options for its assembly on stdout, instead of the program)
 ASM_STDOUT = ["--emit-asm", "-o", "-"]
 # (stage 0 built by l2c with its own assembler: nasm takes many minutes on
@@ -209,13 +215,10 @@ class SelfHostChecks:
         self.assertEqual(stage2.stdout, self.boot.stage1_asm)
 
     def test_stage0_builds_agree(self) -> None:
-        builds = [([str(L2C)], (flag, *STAGE0_FLAGS)) for flag in ("-O0", "-O1", "-O2", "-O3")]
-        builds.append(([sys.executable, str(ROOT / "main.py")], ()))
-        for compiler, flags in builds:
-            with self.subTest(compiler=compiler[-1], flags=flags):
-                name = "stage0" + flags[0].replace("-", "_") if flags else "stage0"
-                name += "_py" if len(compiler) > 1 else ""
-                stage0 = self.boot.build_l2(compiler, self.SOURCE, name, flags)
+        for level in ("-O0", "-O1", "-O2", "-O3"):
+            with self.subTest(flags=level):
+                stage0 = self.boot.build_l2([str(L2C)], self.SOURCE, "stage0" + level.replace("-", "_"),
+                                            (level, *STAGE0_FLAGS))
                 self.assertEqual(self.boot.compile(stage0, self.SOURCE).stdout, self.boot.stage1_asm)
 
     def run_both(self, source: Path, text: str | None = None, args: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
@@ -757,7 +760,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         clean = {key: value for key, value in os.environ.items() if key != "L2_BACKEND"}
 
         def build(source: Path, out: Path, *options: str, env: dict | None = None) -> str:
-            # (selfhost/tests/ with selfhost's stdlib, from its directory, as test_features builds it)
+            # (selfhost/tests/ from its directory, as test_features builds it)
             mine = source.parent == SELFHOST / "tests"
             result = subprocess.run([stage1, *([] if mine else own), str(source), *options, "-o", str(out)],
                                     cwd=source.parent if mine else ROOT, capture_output=True, text=True,
@@ -793,6 +796,10 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                     continue        # (its compile-only words are not a library's)
                 build(source, work / f"{stem}.nasm.o", "--artifact", "obj", "--backend", "nasm")
                 build(source, work / f"{stem}.own.o", "--artifact", "obj", env={**clean, "L2_BACKEND": "native"})
+                # (byte for byte: with the nasm the own assembler's encodings
+                # are of, see l2_target.nasm_is_reference)
+                if not l2_target.nasm_is_reference():
+                    continue
                 for name in (".text", ".data"):
                     self.assertEqual(section(work / f"{stem}.own.o", name), section(work / f"{stem}.nasm.o", name))
                 self.assertEqual(layout(work / f"{stem}.own.o"), layout(work / f"{stem}.nasm.o"))
@@ -837,7 +844,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         C functions and :asm words at compile time."""
         work = self.tmp / "pie"
         work.mkdir(exist_ok=True)
-        own = ["-I", str(SELFHOST), "-I", str(SELFHOST / "stdlib")]
+        own = ["-I", str(SELFHOST), "-I", str(ROOT / "stdlib")]
         clean = {key: value for key, value in os.environ.items() if key != "L2_BACKEND"}
 
         def run(compiler: Path, *args: str) -> subprocess.CompletedProcess:

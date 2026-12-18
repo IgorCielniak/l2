@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""Run the test suite's programs with --leak-check through both compilers
-and compare what they report: the program's output, the mmap and fd leak
-reports (addresses masked) and the exit status.
+"""Run the test suite's programs with --leak-check through the compiler
+under test and check what it reports against the reports recorded in
+tools/goldens/test_c_leak_check.json (l2c's, from when they matched the
+Python compiler's, now frozen): the program's output, the mmap and fd leak
+reports (call sites included, addresses masked) and the exit status.
 
     python3 tools/c_leak_check_parity.py             # summary, then each difference
     python3 tools/c_leak_check_parity.py tests/x.sl  # only these files
+    L2_UPDATE_GOLDENS=1 python3 tools/c_leak_check_parity.py   # record them
 
 The tests are those test.py's leak-check mode runs (not compile-only, not
 expecting a compile error or a nonzero exit, without arguments), and the
-cases in tools/leak_check_cases.  Exits 1 when a test's report differs."""
+cases in tools/leak_check_cases.  Exits 1 when a test's report differs from
+the recorded one, or none is recorded."""
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import re
@@ -24,9 +29,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import l2_target  # noqa: E402
+from golden import Goldens  # noqa: E402
 
 L2C = l2_target.L2C
 _ADDRESS = re.compile(r"0x[0-9a-f]+")
+# (an assembler's own warnings, `file.asm:12: warning: ...`: they depend on
+# its version)
+_ASSEMBLER_NOTE = re.compile(r"^\S+:\d+: (warning|note): ")
 
 
 def meta_of(source: Path) -> dict:
@@ -51,26 +60,30 @@ def sources(selected: list) -> list:
     return found
 
 
-def run(cmd: list) -> tuple:
+def run(cmd: list, tmp: str) -> str:
+    """The run's output (without the compiler's and the assembler's warnings
+    and notes) and its exit status, as one text: addresses masked, the
+    temporary directory named <tmp> and the checkout <root>."""
     try:
         proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors="replace", timeout=300)
     except subprocess.TimeoutExpired:
-        return ("timed out",), None
-    lines = [_ADDRESS.sub("0x?", line) for line in (proc.stdout + proc.stderr).splitlines()
-             if not line.startswith(("warning: ", "[warn]", "[note]", "[info] built"))]
-    return tuple(lines), proc.returncode
+        return "timed out\n"
+    lines = [_ADDRESS.sub("0x?", line).replace(tmp, "<tmp>").replace(str(ROOT), "<root>")
+             for line in (proc.stdout + proc.stderr).splitlines()
+             if not line.startswith(("warning: ", "[warn]", "[note]", "[info] built"))
+             and not _ASSEMBLER_NOTE.match(line)]
+    return "".join(line + "\n" for line in lines) + f"exit {proc.returncode}\n"
 
 
 def check(source: Path) -> tuple:
+    """(the test, its report)."""
     rel = source.relative_to(ROOT).as_posix()
     with tempfile.TemporaryDirectory(prefix="l2-leak-") as tmp:
-        py = run([sys.executable, str(ROOT / "main.py"), rel, "--no-daemon", "--no-cache", "--leak-check",
-                  "--temp-dir", tmp])
-        c = run([str(L2C), rel, "--leak-check", "--temp-dir", tmp])
-    return rel, py, c
+        return rel, run([str(L2C), rel, "--leak-check", "--temp-dir", tmp], tmp)
 
 
-def compare(selected: list) -> list:
+def reports(selected: list) -> list:
+    """(test, report) of each test (of SELECTED, when given)."""
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         return list(pool.map(check, sources(selected)))
 
@@ -79,15 +92,21 @@ def main() -> int:
     if not l2_target.require(L2C):
         print(f"{L2C} is not built (tools/build_l2_lib.sh)", file=sys.stderr)
         return 2
-    results = compare(sys.argv[1:])
-    differ = [r for r in results if r[1] != r[2]]
-    print(f"{len(results)} programs: {len(results) - len(differ)} same, {len(differ)} differ")
-    for rel, py, c in differ:
-        print(f"differ  {rel}: python exit {py[1]}, l2c exit {c[1]}")
-        for line in sorted(set(py[0]) - set(c[0]))[:6]:
-            print(f"  python only: {line}")
-        for line in sorted(set(c[0]) - set(py[0]))[:6]:
-            print(f"  l2c only:    {line}")
+    goldens = Goldens("test_c_leak_check")
+    results = reports(sys.argv[1:])
+    differ = [(rel, goldens.expected(rel, text), text) for rel, text in results]
+    differ = [d for d in differ if d[1] != d[2]]
+    if not sys.argv[1:]:
+        goldens.prune()
+    print(f"{len(results)} programs: {len(results) - len(differ)} as recorded, {len(differ)} differ")
+    for rel, expected, text in differ:
+        if expected is None:
+            print(f"differ  {rel}: nothing recorded")
+            continue
+        print(f"differ  {rel}")
+        for line in list(difflib.unified_diff(expected.splitlines(), text.splitlines(), "recorded", L2C.name,
+                                              lineterm="", n=1))[:12]:
+            print("    " + line)
     return 1 if differ else 0
 
 

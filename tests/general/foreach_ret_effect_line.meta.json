@@ -1,4 +1,4 @@
 {
   "description": "the stack-effect check reports a ret in a foreach body (tokens the foreach word injects) at the ret's own line",
-  "compile_output_regex": "returns with different stack effects: \\+1 \\(at its end\\), \\+4 \\(at line 9\\)"
+  "compile_output_regex": "returns with different stack effects: \\+1 \\(at its end\\), \\+2 \\(at line 10\\)"
 }

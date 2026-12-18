@@ -26,21 +26,21 @@ class InstallTests(unittest.TestCase):
                                   text=True, timeout=1200)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             for rel in ("bin/l2c", "bin/l2", "lib/libl2.a", "lib/libl2.so", "lib/pkgconfig/libl2.pc",
-                        "include/l2.h", "share/man/man1/l2c.1", "share/man/man1/l2.1", "share/l2/stdlib/stdlib.sl",
-                        "share/l2/l2_main.py"):
+                        "include/l2.h", "share/man/man1/l2c.1", "share/man/man1/l2.1", "share/l2/stdlib/stdlib.sl"):
                 self.assertTrue((prefix / rel).exists(), rel)
             work = Path(tmp) / "work"
             work.mkdir()
             (work / "p.sl").write_text('import stdlib.sl\nword main "installed" puts 0 end\n')
-            env = dict(os.environ, XDG_CACHE_HOME=str(work / ".cache"))
+            # (L2_COMPILER=l2c: the installed l2 runs the installed l2c, or
+            # fails, not falling back to main.py)
+            env = dict(os.environ, XDG_CACHE_HOME=str(work / ".cache"), L2_COMPILER="l2c")
             proc = subprocess.run([str(prefix / "bin" / "l2c"), "p.sl", "-o", "p"], cwd=work, capture_output=True,
                                   text=True, timeout=300)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(subprocess.run([str(work / "p")], capture_output=True, text=True).stdout, "installed\n")
-            for flag in ([], ["--python"]):
-                proc = subprocess.run([str(prefix / "bin" / "l2"), "run", *flag, "p.sl"], cwd=work,
-                                      capture_output=True, text=True, timeout=300, env=env)
-                self.assertEqual((proc.returncode, proc.stdout), (0, "installed\n"), proc.stderr)
+            proc = subprocess.run([str(prefix / "bin" / "l2"), "run", "p.sl"], cwd=work, capture_output=True,
+                                  text=True, timeout=300, env=env)
+            self.assertEqual((proc.returncode, proc.stdout), (0, "installed\n"), proc.stderr)
             if shutil.which("pkg-config"):
                 proc = subprocess.run(["pkg-config", "--libs", "libl2"], capture_output=True, text=True,
                                       env=dict(os.environ, PKG_CONFIG_PATH=str(prefix / "lib" / "pkgconfig")))

@@ -1,4 +1,3 @@
 {
-  "description": "OS threads made with clone(2) on stacks of their own, futex mutexes, condition variables and semaphores, atomics; native code only (the VMs cannot run threads)",
-  "native_only": true
+  "description": "OS threads made with clone(2) on stacks of their own, futex mutexes, condition variables and semaphores, atomics (natively, and at compile time, where the VM runs one thread's words at a time and native code in parallel)"
 }

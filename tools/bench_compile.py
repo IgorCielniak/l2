@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Compile-time performance benchmark for the CT API refactor.
 
-Times the Python compiler front end and code generation (`--emit-asm
---no-cache --no-daemon`) over a fixed benchmark set, so NASM/ld time and
-cache hits do not affect the result. Each file is compiled several times and
-the median wall-clock time is reported.
+Times l2c's front end and code generation (`build/l2c --emit-asm
+--no-cache`) over a fixed benchmark set, so assembling, linking and cache
+hits do not affect the result; each tree is timed with its own build/l2c.
+Each file is compiled several times and the median wall-clock time is
+reported.
 
 Usage:
     python3 tools/bench_compile.py                   # run, print table
@@ -98,8 +99,7 @@ def generate_large(words: int = 1500) -> str:
 
 def compile_once(path: str, out_dir: Path, tree: Path = ROOT) -> float:
     target = out_dir / (Path(path).stem + ".asm")
-    cmd = [sys.executable, "main.py", path, "--emit-asm", "--no-cache",
-           "--no-daemon", "-o", str(target)]
+    cmd = [str(tree / "build" / "l2c"), path, "--emit-asm", "--no-cache", "-o", str(target)]
     started = time.perf_counter()
     proc = subprocess.run(cmd, cwd=tree, capture_output=True, text=True, stdin=subprocess.DEVNULL)
     elapsed = time.perf_counter() - started

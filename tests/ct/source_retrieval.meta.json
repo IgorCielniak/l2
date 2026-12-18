@@ -1,4 +1,5 @@
 {
-  "compile_args": ["--source-embed"],
-  "use_l2": true
+  "compile_args": [
+    "--source-embed"
+  ]
 }

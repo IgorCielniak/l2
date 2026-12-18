@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the interactive examples instead of only compiling them: snake under a
 pseudo-terminal with scripted keys, and the HTTP server driven over a real
-socket."""
+socket.  Built by the compiler under test (tools/l2_target.py)."""
 
 from __future__ import annotations
 
@@ -17,16 +17,20 @@ import time
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build" / "examples_run"
+L2C = l2_target.L2C
 
 
 def compile_example(name: str) -> Path:
     BUILD.mkdir(parents=True, exist_ok=True)
     out = BUILD / name
     proc = subprocess.run(
-        [sys.executable, str(ROOT / "main.py"), str(ROOT / "examples" / f"{name}.sl"), "-o", str(out)],
-        cwd=ROOT, capture_output=True, text=True, timeout=300,
+        [str(L2C), str(ROOT / "examples" / f"{name}.sl"), "-o", str(out)],
+        cwd=ROOT, capture_output=True, text=True, timeout=300, env=l2_target.env(),
     )
     if proc.returncode != 0:
         raise AssertionError(f"compiling {name} failed:\n{proc.stdout}{proc.stderr}")
@@ -59,6 +63,7 @@ def read_until(fd: int, needle: bytes, timeout: float, seen: bytearray) -> bool:
     return True
 
 
+@l2_target.built(L2C)
 class SnakeTests(unittest.TestCase):
     def test_snake_steers_quits_and_restores_the_terminal(self) -> None:
         binary = compile_example("snake")
@@ -99,6 +104,7 @@ class SnakeTests(unittest.TestCase):
         self.assertEqual(after[3], before[3])
 
 
+@l2_target.built(L2C)
 class HttpServerTests(unittest.TestCase):
     def test_http_server_routes(self) -> None:
         binary = compile_example("http_server")
@@ -177,6 +183,7 @@ def cpu_ticks(pid: int) -> int:
     return int(fields[11]) + int(fields[12])        # utime + stime
 
 
+@l2_target.built(L2C)
 class AsyncHttpServerTests(unittest.TestCase):
     def request(self, port: int, method: str, path: str):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)

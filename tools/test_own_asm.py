@@ -1,22 +1,28 @@
 #!/usr/bin/env python3
-"""The own assembler (--backend native|keystone) against NASM.
+"""The compiler's own assembler (--backend native|keystone) against NASM, for
+the compiler under test (tools/l2_target.py).
 
-* Byte for byte: each test program's assembly, laid out by the own
-  assembler, is assembled by NASM (-f bin, the sections at the same
-  addresses); the native encoder's .text must be NASM's.
+* Executables: each test program's executable, as the own assembler and ELF
+  writer lay it out, has the .text NASM makes of the program's assembly
+  (-f bin, the sections at the executable's addresses).
+* Objects: each program as an object (--artifact obj) has the same code,
+  data and relocations with --backend native as with --backend nasm.
+* Instructions: random instructions, in an :asm word, encode as NASM's.
 * Behaviour: the programs built with each backend print what the test
   expects (test.py with L2_BACKEND).
 
-    python3 tools/test_own_asm.py            # unittest
-    python3 tools/test_own_asm.py --diff     # the first differing instructions
+    python3 tools/test_own_asm.py                   # unittest
+    python3 tools/test_own_asm.py --diff            # the executables that differ
+    python3 tools/test_own_asm.py --objects         # the objects that differ
+    python3 tools/test_own_asm.py --instructions [SEED]
 """
 
 from __future__ import annotations
 
 import glob
-import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -24,10 +30,6 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-
-import l2_main  # noqa: E402
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import l2_target  # noqa: E402
 
@@ -41,32 +43,68 @@ def programs() -> list:
     return out
 
 
-def emit_asm(source: str, tmp: Path) -> str:
-    """The program's assembly (l2c: the same text as main.py's)."""
+def l2c(source: str, *flags: str) -> subprocess.CompletedProcess:
+    return subprocess.run([str(L2C), source, "--no-cache", *flags], capture_output=True, text=True, cwd=ROOT,
+                          env=l2_target.env())
+
+
+def fell_back(proc: subprocess.CompletedProcess) -> str:
+    """Why the own assembler left the build to nasm ('' when it did not)."""
+    for line in proc.stdout.splitlines():
+        if line.startswith("[info] backend ") and line.endswith("; using nasm"):
+            return line.split(": ", 1)[1].rsplit("; using nasm", 1)[0]
+    return ""
+
+
+def own_build(source: str, out: Path, tmp: Path, *flags: str):
+    """Builds source with --backend native: '' when the own assembler built
+    it; None when it is not compared (the program does not build with nasm
+    either, or the own assembler does not take its syntax, `cannot read
+    ...` as `wrt ..plt`, and nasm builds it, as designed); else what is
+    wrong."""
+    proc = l2c(source, *flags, "--backend", "native", "-o", str(out), "--temp-dir", str(tmp / "build-native"))
+    if proc.returncode == 0 and out.exists():
+        why = fell_back(proc)
+        return None if why.startswith("cannot read") else f"own assembler: {why}" if why else ""
+    nasm_out = tmp / "nasm-build"
+    nasm = l2c(source, *flags, "--backend", "nasm", "-o", str(nasm_out), "--temp-dir", str(tmp / "build-nasm"))
+    if nasm.returncode != 0 or not nasm_out.exists():
+        return None
+    return f"builds with nasm, not native: {(proc.stdout + proc.stderr).strip()[-300:]}"
+
+
+def emit_asm(source: str, tmp: Path, *flags: str) -> str:
+    """The program's assembly."""
     out = tmp / "p.asm"
-    compiler = [str(L2C)] if L2C.exists() else [sys.executable, str(ROOT / "main.py"), "--no-daemon"]
-    proc = subprocess.run(compiler + [source, "--emit-asm", "-o", str(out), "--no-cache"], capture_output=True,
-                          text=True, cwd=ROOT)
+    proc = l2c(source, "--emit-asm", "-o", str(out), *flags)
     return out.read_text() if proc.returncode == 0 and out.exists() else ""
 
 
-def nasm_text(asm: str, layout) -> bytes:
-    """NASM's .text of asm with its sections where the own assembler put them."""
+def elf_sections(data: bytes) -> dict:
+    """An ELF64 file's sections: name -> (address, file offset, size)."""
+    shoff, = struct.unpack_from("<Q", data, 0x28)
+    shnum, shstrndx = struct.unpack_from("<HH", data, 0x3C)
+    headers = [struct.unpack_from("<IIQQQQIIQQ", data, shoff + 64 * i) for i in range(shnum)]
+    strtab_off = headers[shstrndx][4]
+    out = {}
+    for h in headers:
+        name = data[strtab_off + h[0]:data.index(b"\0", strtab_off + h[0])].decode()
+        out[name] = (h[3], h[4], h[5])
+    return out
+
+
+def nasm_text(asm: str, sections: dict, size: int) -> bytes:
+    """NASM's .text of asm with its sections at the addresses in sections."""
     with tempfile.TemporaryDirectory(prefix="l2-own-asm-") as tmp:
         src = Path(tmp) / "x.asm"
         lines = ["bits 64", "%use smartalign", "alignmode p6"]     # (as the compilers run NASM)
         for line in asm.splitlines():
-            stripped = line.strip()
-            low = stripped.lower()
-            if low.startswith("section .text"):
-                line = f"section .text start={layout.text_addr} align=1"
-            elif low.startswith("section .data"):
-                line = f"section .data start={layout.data_addr} align=1"
-            elif low.startswith("section .bss"):
-                line = f"section .bss start={layout.bss_addr} nobits align=1"
-            elif low.startswith("section .note"):
-                line = ""
-            elif low.startswith("global ") or low.startswith("extern "):
+            low = line.strip().lower()
+            for name in (".text", ".data", ".bss"):
+                if low.startswith("section " + name):
+                    extra = " nobits" if name == ".bss" else ""
+                    line = f"section {name} start={sections.get(name, (0,))[0]}{extra} align=1"
+            if low.startswith(("section .note", "global ", "extern ")):
                 line = ""
             lines.append(line)
         src.write_text("\n".join(lines) + "\n")
@@ -74,29 +112,32 @@ def nasm_text(asm: str, layout) -> bytes:
         proc = subprocess.run(["nasm", "-f", "bin", str(src), "-o", str(out)], capture_output=True, text=True)
         if proc.returncode != 0:
             raise RuntimeError(proc.stderr[:2000])
-        return out.read_bytes()[:len(layout.text)]
+        return out.read_bytes()[:size]
 
 
-def compare(source: str) -> str:
-    """'' when the native .text is NASM's; else what differs."""
+def compare(source: str):
+    """'' when the own assembler's executable has NASM's .text, else what
+    differs; None when not compared (see own_build; a program with externs
+    is linked by ld)."""
     with tempfile.TemporaryDirectory(prefix="l2-own-asm-") as tmp:
         asm = emit_asm(source, Path(tmp))
-    if not asm:
+        if not asm or any(line.lstrip().lower().startswith("extern ") for line in asm.splitlines()):
+            return None
+        exe = Path(tmp) / "p"
+        problem = own_build(source, exe, Path(tmp))
+        if problem != "":
+            return problem
+        data = exe.read_bytes()
+    sections = elf_sections(data)
+    _, off, size = sections[".text"]
+    text = data[off:off + size]
+    reference = nasm_text(asm, sections, size)
+    if reference == text:
         return ""
-    try:
-        module = l2_main.parse_nasm_module(asm)
-        layout = l2_main.assemble_module(module, "native")
-    except l2_main.OwnAsmError as exc:
-        if "extern" in str(exc):
-            return ""
-        return f"own assembler: {exc}"
-    reference = nasm_text(asm, layout)
-    if reference == layout.text:
-        return ""
-    for i, (a, b) in enumerate(zip(reference, layout.text)):
+    for i, (a, b) in enumerate(zip(reference, text)):
         if a != b:
-            return f"first difference at .text+{i:#x}: nasm {reference[i:i + 12].hex()} own {layout.text[i:i + 12].hex()}"
-    return f"lengths differ: nasm {len(reference)} own {len(layout.text)}"
+            return f"first difference at .text+{i:#x}: nasm {reference[i:i + 12].hex()} own {text[i:i + 12].hex()}"
+    return f"lengths differ: nasm {len(reference)} own {len(text)}"
 
 
 R64 = ["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"] + [f"r{i}" for i in range(8, 16)]
@@ -231,24 +272,50 @@ def nasm_listing_bytes(lines: list) -> list:
 
 
 def compare_instructions(lines: list) -> list:
+    """The instructions of lines (in an :asm word) whose own encoding is not
+    NASM's, as [(line, NASM's bytes, the own assembler's)] (after one of
+    another length, the rest are out of step); or the own assembler's
+    refusal.  `xchg a, b` of two registers may be NASM's `xchg b, a` (the
+    same operation: NASM 3 encodes it the other way round from NASM 2)."""
     reference = nasm_listing_bytes(lines)
-    encoder = l2_main._X86Encoder(lambda name: None)
+    regs = set(R64 + R32 + R16 + R8)
+    swapped = []
+    for line in lines:
+        ops = line[5:].split(", ") if line.startswith("xchg ") else []
+        swapped.append(f"xchg {ops[1]}, {ops[0]}" if len(ops) == 2 and set(ops) <= regs else line)
+    alternative = nasm_listing_bytes(swapped)
+    with tempfile.TemporaryDirectory(prefix="l2-own-asm-") as tmp:
+        src = Path(tmp) / "probe.sl"
+        src.write_text(":asm __own_asm_probe {\n" + "".join(f"    {line}\n" for line in lines)
+                       + "}\n;\nword main 0 end\n")
+        texts = {}
+        for backend in ("native", "nasm"):
+            obj = Path(tmp) / f"{backend}.o"
+            proc = l2c(str(src), "--artifact", "obj", "-O0", "--no-dce", "--backend", backend, "-o", str(obj),
+                       "--temp-dir", str(Path(tmp) / f"build-{backend}"))
+            if proc.returncode != 0:
+                return [("(build)", backend, (proc.stdout + proc.stderr).strip()[-300:])]
+            if fell_back(proc):
+                return [("(own assembler)", "", fell_back(proc))]
+            texts[backend] = elf_object_summary(obj.read_bytes())[0]
+    want_all = b"".join(reference)
+    start = texts["nasm"].find(want_all)
+    if start < 0:
+        return [("(nasm)", "", "the probe's bytes are not in NASM's object")]
+    own = texts["native"]
+    offset = start
     bad = []
-    for line, want in zip(lines, reference):
-        try:
-            item = l2_main._asm_parse_instruction(line, {}, "", False)
-            got = encoder.encode(item, 0)
-        except l2_main.OwnAsmError as exc:
-            got = f"error: {exc}".encode()
-        if got != want:
-            bad.append((line, want.hex(), got.hex() if isinstance(got, bytes) else got))
+    for line, want, other in zip(lines, reference, alternative):
+        got = own[offset:offset + len(want)]
+        if got not in (want, other):
+            bad.append((line, want.hex(), got.hex()))
+        offset += len(want)
     return bad
 
 
 def elf_object_summary(data: bytes) -> tuple:
     """(.text bytes, .data bytes, relocations as (section, offset, type,
     symbol or section name, addend)) of an ELF64 relocatable object."""
-    import struct
     shoff, = struct.unpack_from("<Q", data, 0x28)
     shnum, shstrndx = struct.unpack_from("<HH", data, 0x3C)
     headers = [struct.unpack_from("<IIQQQQIIQQ", data, shoff + 64 * i) for i in range(shnum)]
@@ -285,26 +352,24 @@ def elf_object_summary(data: bytes) -> tuple:
     return body(".text"), body(".data"), sorted(relocs)
 
 
-def compare_object(source: str) -> str:
-    """'' when the own assembler's object has NASM's code, data and
-    relocations (a call's PC32 may be PLT32 here)."""
+def compare_object(source: str):
+    """'' when the program's object (--artifact obj) has the same code, data
+    and relocations with --backend native as with --backend nasm (a call's
+    PC32 may be PLT32 here), else what differs; None when not compared (see
+    own_build)."""
     with tempfile.TemporaryDirectory(prefix="l2-own-asm-") as tmp:
-        asm = emit_asm(source, Path(tmp))
-        if not asm:
-            return ""
-        asm_path = Path(tmp) / "p.asm"
-        asm_path.write_text(asm)
-        nasm_obj = Path(tmp) / "nasm.o"
-        if subprocess.run(["nasm", "-f", "elf64", *l2_main._NASM_ALIGN, str(asm_path), "-o", str(nasm_obj)],
-                          capture_output=True).returncode:
-            return ""
-        own_obj = Path(tmp) / "own.o"
-        try:
-            l2_main.write_object_with_own_backend(asm, own_obj, "native")
-        except l2_main.OwnAsmError as exc:
-            return f"own assembler: {exc}"
-        a = elf_object_summary(nasm_obj.read_bytes())
-        b = elf_object_summary(own_obj.read_bytes())
+        own = Path(tmp) / "own.o"
+        problem = own_build(source, own, Path(tmp), "--artifact", "obj")
+        if problem != "":
+            return problem
+        nasm = Path(tmp) / "nasm.o"
+        proc = l2c(source, "--artifact", "obj", "--backend", "nasm", "-o", str(nasm),
+                   "--temp-dir", str(Path(tmp) / "build-nasm"))
+        if proc.returncode != 0 or not nasm.exists():
+            return f"builds with native, not nasm: {(proc.stdout + proc.stderr).strip()[-300:]}"
+        objects = {"nasm": nasm.read_bytes(), "native": own.read_bytes()}
+        a = elf_object_summary(objects["nasm"])
+        b = elf_object_summary(objects["native"])
     if a[0] != b[0]:
         i = next(k for k in range(min(len(a[0]), len(b[0]))) if a[0][k] != b[0][k]) if any(
             x != y for x, y in zip(a[0], b[0])) else min(len(a[0]), len(b[0]))
@@ -318,88 +383,49 @@ def compare_object(source: str) -> str:
     return ""
 
 
-def compare_compilers(source: str, backend: str = "native") -> str:
-    """'' when main.py and l2c build the same executable with backend (or
-    both fall back to nasm and ld)."""
-    with tempfile.TemporaryDirectory(prefix="l2-own-asm-") as tmp:
-        outs = []
-        for name, cmd in (("python", [sys.executable, str(ROOT / "main.py"), "--no-daemon"]), ("l2c", [str(L2C)])):
-            exe = Path(tmp) / name
-            proc = subprocess.run(cmd + [source, "-o", str(exe), "--no-cache", "--backend", backend,
-                                         "--temp-dir", str(Path(tmp) / f"build-{name}")],
-                                  capture_output=True, text=True, cwd=ROOT)
-            fell_back = f"backend {backend}:" in proc.stdout
-            data = exe.read_bytes() if exe.exists() and not fell_back else b""
-            if b"ld-linux" in data:
-                # linked against shared libraries: ld's command lines differ, the objects must not
-                obj = Path(tmp) / f"build-{name}" / (Path(source).stem + ".o")
-                data = obj.read_bytes() if obj.exists() else b"no object"
-            outs.append((proc.returncode, fell_back, data))
-        (rc_a, fb_a, a), (rc_b, fb_b, b) = outs
-        meta = Path(source).with_suffix(".meta.json")
-        if l2_target.IS_L2S and rc_a and meta.exists() and json.loads(meta.read_text()).get("use_l2"):
-            # (built without libl2, which it calls: l2s's program has
-            # l2_source_catalog_lookup's answer without it, as libl2's for
-            # a program with no sources embedded)
-            return ""
-        if (rc_a, fb_a) != (rc_b, fb_b):
-            return f"python rc {rc_a} fallback {fb_a}, {l2_target.NAME} rc {rc_b} fallback {fb_b}"
-        # (l2s has its own code generator: the same program builds, or
-        # falls back, with both; its text is held to nasm's by the tests
-        # below)
-        if a != b and not l2_target.IS_L2S:
-            return f"executables differ ({len(a)} and {len(b)} bytes)"
-        return ""
-
-
+@l2_target.built(L2C)
 @unittest.skipUnless(shutil.which("nasm"), "nasm is not installed")
 class OwnAssemblerTests(unittest.TestCase):
-    def test_objects_are_nasms(self) -> None:
+    def check_programs(self, compare_one) -> None:
         from concurrent.futures import ThreadPoolExecutor
         sources = programs()
         with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-            results = list(pool.map(compare_object, sources))
+            results = list(pool.map(compare_one, sources))
         self.assertEqual([(os.path.relpath(s, ROOT), r) for s, r in zip(sources, results) if r], [])
+        # (most are the own assembler's: a program it gives to nasm is not compared)
+        self.assertGreater(results.count(""), len(sources) // 2)
 
-    @l2_target.built(L2C)
-    def test_compilers_build_the_same_executable(self) -> None:
-        from concurrent.futures import ThreadPoolExecutor
-        sources = programs()
-        with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-            results = list(pool.map(compare_compilers, sources))
-        self.assertEqual([(os.path.relpath(s, ROOT), r) for s, r in zip(sources, results) if r], [])
+    @unittest.skipUnless(l2_target.nasm_is_reference(), l2_target.nasm_reference_why())
+    def test_objects_are_nasms(self) -> None:
+        self.check_programs(compare_object)
 
     def test_random_instructions(self) -> None:
         import random
         lines = random_instructions(random.Random(1), 3000)
         self.assertEqual(compare_instructions(lines)[:10], [])
 
+    @unittest.skipUnless(l2_target.nasm_is_reference(), l2_target.nasm_reference_why())
     def test_text_is_nasms(self) -> None:
-        failures = [(p, msg) for p in programs() for msg in [compare(p)] if msg]
-        self.assertEqual(failures, [])
+        self.check_programs(compare)
+
+
+def report(compare_one) -> int:
+    from concurrent.futures import ThreadPoolExecutor
+    sources = programs()
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        results = list(pool.map(compare_one, sources))
+    bad = [(s, r) for s, r in zip(sources, results) if r]
+    for s, r in bad:
+        print(f"{os.path.relpath(s, ROOT)}: {r}")
+    print(f"{len(sources)} programs, {results.count('')} compared, {len(bad)} differ")
+    return 1 if bad else 0
 
 
 def main() -> int:
     if "--objects" in sys.argv:
-        from concurrent.futures import ThreadPoolExecutor
-        sources = programs()
-        with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-            results = list(pool.map(compare_object, sources))
-        bad = [(s, r) for s, r in zip(sources, results) if r]
-        for s, r in bad[:20]:
-            print(f"{os.path.relpath(s, ROOT)}: {r}")
-        print(f"{len(sources)} programs, {len(bad)} differ")
-        return 1 if bad else 0
-    if "--compilers" in sys.argv:
-        from concurrent.futures import ThreadPoolExecutor
-        sources = programs()
-        with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-            results = list(pool.map(compare_compilers, sources))
-        bad = [(s, r) for s, r in zip(sources, results) if r]
-        for s, r in bad:
-            print(f"{os.path.relpath(s, ROOT)}: {r}")
-        print(f"{len(sources)} programs, {len(bad)} differ")
-        return 1 if bad else 0
+        return report(compare_object)
+    if "--diff" in sys.argv:
+        return report(compare)
     if "--instructions" in sys.argv:
         import random
         lines = random_instructions(random.Random(int(sys.argv[-1]) if sys.argv[-1].isdigit() else 1), 3000)
@@ -407,15 +433,6 @@ def main() -> int:
         for line, want, got in bad[:30]:
             print(f"{line:40} nasm {want:30} own {got}")
         print(f"{len(lines)} instructions, {len(bad)} differ")
-        return 1 if bad else 0
-    if "--diff" in sys.argv:
-        bad = 0
-        for p in programs():
-            msg = compare(p)
-            if msg:
-                bad += 1
-                print(f"{os.path.relpath(p, ROOT)}: {msg}")
-        print(f"{len(programs())} programs, {bad} differ")
         return 1 if bad else 0
     unittest.main()
     return 0

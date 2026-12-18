@@ -117,6 +117,15 @@ word da_get
     swap da_data swap 8 * + @
 end
 
+#da_get_or [*, arr, i | default] -> [* | x]
+# The element at index i, or default when i is outside the array
+# (negative or not below the length).
+word da_get_or
+    with arr i default in
+        i @ arr @ da_len u< if arr @ i @ da_get else default @ end
+    end
+end
+
 #da_set [*, arr, x | i] -> [*]
 # Set element at index i to x
 word da_set
@@ -263,4 +272,61 @@ end
 # stable).
 word da_sort_by
     over da_data 2 pick da_len rot sort_by
+end
+
+#da_slice [*, arr, from | to] -> [* | arr]
+# A new array of the elements from index from up to, not including, index
+# to.  Both are clamped to 0 .. the length, and a to before from gives an
+# empty array; arr is unchanged.  Free it with da_free.
+word da_slice
+    with arr from to in
+        arr @ da_len
+        with n in
+            from @ 0 max n @ min
+            to @ 0 max n @ min
+            over max
+        end
+        with lo hi in
+            hi @ lo @ - da_new
+            arr @ da_data lo @ cells + hi @ lo @ - da_extend
+        end
+    end
+end
+
+#da_map [*, arr | fn] -> [* | arr]
+# A new array of what the word at fn gives for each element, first to
+# last; fn is [* | x] -> [* | y], called with the element on top of the
+# caller's stack.  arr is unchanged.  Free the result with da_free.
+word da_map
+    with arr fn in
+        arr @ da_len da_new
+        with out in
+            arr @ da_len upto
+                arr @ swap da_get fn @ call
+                out @ swap da_push out swap !
+            end
+            out @
+        end
+    end
+end
+
+#da_filter [*, arr | fn] -> [* | arr]
+# A new array of the elements for which the word at fn gives a nonzero
+# flag, in their order; fn is [* | x] -> [* | flag], called with the
+# element on top of the caller's stack.  arr is unchanged.  Free the result
+# with da_free.
+word da_filter
+    with arr fn in
+        arr @ da_len da_new
+        with out in
+            arr @ da_len upto
+                with i in
+                    arr @ i @ da_get fn @ call if
+                        out @ arr @ i @ da_get da_push out swap !
+                    end
+                end
+            end
+            out @
+        end
+    end
 end

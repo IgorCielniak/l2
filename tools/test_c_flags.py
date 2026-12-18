@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
-"""The Python compiler's command-line flags in main.c's compiler (build/l2c),
-compared with the Python compiler where both print something:
+"""The command-line flags of main.c's compiler (build/l2c), with its
+diagnostics and output compared with the text recorded in
+tools/goldens/test_c_flags.json (tools/golden.py):
 
-* --check-references: the same errors and exit status;
-* --dump-cfg: the same Graphviz text (generated label numbers aside);
-* --macro-expansion-limit: the same error at the same place;
-* --ct-argv: main sees the same argc under --script;
+* --check-references: the recorded errors and exit status;
+* --dump-cfg: the recorded Graphviz text (generated label numbers aside);
+* --macro-expansion-limit: the recorded error at the recorded place;
+* --ct-argv: main sees its argc under --script;
 * --check-rstack: a compile-time word that leaves the return stack changed
-  stops the compile with the same error;
+  stops the compile with the recorded error;
 * a program without main is an error (emission-main-missing);
 * --no-string-dedup, --no-extern-type-check, --word-table, --no-dce,
   --source-embed: what they change in the assembly or the report;
 * --run runs the program and exits with its status, `--` passes it
-  arguments (--script too); --dbg, --run with --no-artifact are refused as in
-  Python; l2c has --repl, --check-integrity and --docs of its own, and
-  --docs-serve and --docs-html point to main.py.
+  arguments (--script too); --dbg, --run with --no-artifact are refused;
+  l2c has --repl, --check-integrity and --docs of its own, and --docs-serve
+  and --docs-html point to main.py.
 
 (tools/c_compile_parity.py runs the suite's tests that use --source-embed,
 --word-table and --no-dce.)  Needs build/l2c (tools/build_l2_lib.sh)."""
@@ -33,8 +34,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import l2_target  # noqa: E402
+from golden import Goldens  # noqa: E402
 
 L2C = l2_target.L2C
+GOLDENS = Goldens("test_c_flags")
 
 
 @l2_target.built(L2C)
@@ -64,11 +67,10 @@ class CFlagTests(unittest.TestCase):
         return subprocess.run([str(L2C), *opts, "--temp-dir", str(self.dir / "build"), *program], cwd=cwd,
                               capture_output=True, text=True, timeout=120)
 
-    def python(self, *args: str) -> subprocess.CompletedProcess:
-        opts, program = self._split(args)
-        return subprocess.run([sys.executable, str(ROOT / "main.py"), "--no-daemon", "--no-cache", *opts,
-                               "--temp-dir", str(self.dir / "pybuild"), *program], cwd=ROOT, capture_output=True,
-                              text=True, timeout=300)
+    def golden(self, key: str, text: str) -> None:
+        """text against the recorded one, with the test's directory and the
+        checkout's path as <dir> and <root>."""
+        GOLDENS.check(self, key, text.replace(str(self.dir), "<dir>").replace(str(ROOT), "<root>"))
 
     def test_commented_out_options(self) -> None:
         # A / after an option's dashes comments it out, with the value it
@@ -103,8 +105,9 @@ class CFlagTests(unittest.TestCase):
             word unused_typo misspelled_word end
             word main 0 end
         """))
-        py, c = self.python(src, "--no-artifact", "--check-references"), self.l2c(src, "--no-artifact", "--check-references")
-        self.assertEqual((c.returncode, c.stderr), (py.returncode, py.stderr))
+        c = self.l2c(src, "--no-artifact", "--check-references")
+        self.assertEqual(c.returncode, 1)
+        self.golden("check_references", c.stderr)
         self.assertIn("reference-unknown", c.stderr)
         clean = str(self.write("clean.sl", "import stdlib.sl\nword main 0 end\n"))
         self.assertEqual(self.l2c(clean, "--no-artifact", "--check-references").returncode, 0)
@@ -116,11 +119,9 @@ class CFlagTests(unittest.TestCase):
             word loopy begin dup 0 == if drop break end 1 - again end
             word main 5 helper puti cr 0 if "yes" puts else "no" puts end 3 loopy 0 end
         """))
-        self.python(src, "--no-artifact", "--dump-cfg", str(self.dir / "py.dot"))
         c = self.l2c(src, "--no-artifact", "--dump-cfg", str(self.dir / "c.dot"))
         self.assertIn(f"[info] wrote {self.dir / 'c.dot'}", c.stdout)
-        labels = lambda text: re.sub(r"L_([a-z_]+)_\d+", r"L_\1_N", text)
-        self.assertEqual(labels((self.dir / "c.dot").read_text()), labels((self.dir / "py.dot").read_text()))
+        self.golden("dump_cfg", re.sub(r"L_([a-z_]+)_\d+", r"L_\1_N", (self.dir / "c.dot").read_text()))
 
     def test_macro_expansion_limit(self) -> None:
         src = str(self.write("limit.sl", """
@@ -130,46 +131,48 @@ class CFlagTests(unittest.TestCase):
             macro c () `1` emit ;
             word main a puti cr 0 end
         """))
-        py = self.python(src, "--no-artifact", "--macro-expansion-limit", "2")
         c = self.l2c(src, "--no-artifact", "--macro-expansion-limit", "2")
         self.assertNotEqual(c.returncode, 0)
-        self.assertEqual(c.stderr, py.stderr)
+        self.golden("macro_expansion_limit", c.stderr)
         self.assertEqual(self.l2c(src, "--no-artifact", "--macro-expansion-limit", "3").returncode, 0)
         self.assertIn(">= 1", self.l2c(src, "--macro-expansion-limit", "0").stderr)
 
     def test_ct_argv(self) -> None:
         src = str(self.write("argv.sl", "import stdlib.sl\nword main argc puti cr 0 end\n"))
-        py = self.python(src, "--script", "--ct-argv", "a", "--ct-argv", "b")
         c = self.l2c(src, "--script", "--ct-argv", "a", "--ct-argv=b")
         self.assertEqual(c.stdout.splitlines()[0], "3")
-        self.assertEqual(c.stdout.splitlines()[0], py.stdout.splitlines()[0])
 
     def test_check_rstack_at_compile_time(self) -> None:
         src = "tests/ct/ct_rstack_check.sl"
-        py, c = self.python(src, "--no-artifact", "--check-rstack"), self.l2c(src, "--no-artifact", "--check-rstack")
+        c = self.l2c(src, "--no-artifact", "--check-rstack")
         self.assertNotEqual(c.returncode, 0)
-        self.assertEqual(c.stderr, py.stderr)
+        self.golden("check_rstack", c.stderr)
 
     def test_check_rstack_variable(self) -> None:
-        """L2_CHECK_RSTACK's value is read alike (trimmed; 0, false, no and
-        empty mean off)."""
+        """L2_CHECK_RSTACK's value is trimmed; 0, no and empty mean off."""
         hello = str(ROOT / "tests" / "general" / "hello.sl")
         for value in (" 0", "no ", "", "   ", "1", " yes "):
-            outputs = []
-            for cmd in ([str(L2C)], [sys.executable, str(ROOT / "main.py"), "--no-daemon"]):
-                env = dict(os.environ, L2_CHECK_RSTACK=value)
-                proc = subprocess.run(cmd + [hello, "--no-cache", "--emit-asm", "-o", "-"], cwd=ROOT, env=env,
-                                      capture_output=True, text=True, timeout=300)
-                outputs.append("__rstack_fail" in proc.stdout)
-            self.assertEqual(outputs[0], outputs[1], repr(value))
-            self.assertEqual(outputs[0], value.strip() not in ("", "0", "no"), repr(value))
+            env = dict(os.environ, L2_CHECK_RSTACK=value)
+            proc = subprocess.run([str(L2C), hello, "--no-cache", "--emit-asm", "-o", "-"], cwd=ROOT, env=env,
+                                  capture_output=True, text=True, timeout=300)
+            self.assertEqual("__rstack_fail" in proc.stdout, value.strip() not in ("", "0", "no"), repr(value))
 
     def test_missing_main(self) -> None:
         src = str(self.write("nomain.sl", "import stdlib.sl\nword helper 1 end\n"))
-        py, c = self.python(src, "--no-artifact"), self.l2c(src, "--no-artifact")
+        c = self.l2c(src, "--no-artifact")
         self.assertNotEqual(c.returncode, 0)
-        self.assertEqual(c.stderr, py.stderr)
+        self.golden("missing_main", c.stderr)
         self.assertEqual(self.l2c(src, "--no-artifact", "--artifact", "shared").returncode, 0)
+
+    def test_object_into_its_temp_dir(self) -> None:
+        # (-o naming the object the build writes, TEMP_DIR/STEM.o: it is
+        # the output already, nothing is copied onto itself)
+        src = str(self.write("obj.sl", "import stdlib.sl\nword f 1 end\n"))
+        for out in (self.dir / "build" / "obj.o", self.dir / "other.o"):
+            with self.subTest(out=out.name):
+                c = self.l2c(src, "--artifact", "obj", "-o", str(out))
+                self.assertEqual(c.returncode, 0, c.stderr)
+                self.assertEqual(out.read_bytes()[:4], b"\x7fELF")
 
     def test_codegen_switches(self) -> None:
         src = str(self.write("gen.sl", """
@@ -196,10 +199,6 @@ class CFlagTests(unittest.TestCase):
         self.assertNotIn("[extern-type-check]", self.l2c(bad, "--no-artifact", "--no-extern-type-check").stderr)
 
     def test_help(self) -> None:
-        # Generated from the Python driver's help (tools/gen_l2c_help.py).
-        check = subprocess.run([sys.executable, str(ROOT / "tools" / "gen_l2c_help.py"), "--check"],
-                               capture_output=True, text=True)
-        self.assertEqual(check.returncode, 0, check.stdout)
         proc = self.l2c("--help")
         self.assertEqual(proc.returncode, 0)
         self.assertIn(f"usage: {l2_target.NAME}", proc.stdout)
@@ -221,11 +220,10 @@ class CFlagTests(unittest.TestCase):
         self.assertIn("--artifact exe", self.l2c(src, "--artifact", "shared", "--dbg").stderr)
         # The program's exit status is the build's, and `--` passes it arguments.
         status = str(self.write("status.sl", "import stdlib.sl\nword main argc puti cr 7 end\n"))
-        for run in (self.l2c, self.python):
-            proc = run(status, "-o", str(self.dir / "status"), "--run", "--", "a", "b")
-            self.assertEqual((proc.returncode, proc.stdout.strip().splitlines()[-1]), (7, "3"), proc.stderr)
-            proc = run(status, "--script", "--", "x")
-            self.assertEqual((proc.returncode, proc.stdout.strip()), (7, "2"), proc.stderr)
+        proc = self.l2c(status, "-o", str(self.dir / "status"), "--run", "--", "a", "b")
+        self.assertEqual((proc.returncode, proc.stdout.strip().splitlines()[-1]), (7, "3"), proc.stderr)
+        proc = self.l2c(status, "--script", "--", "x")
+        self.assertEqual((proc.returncode, proc.stdout.strip()), (7, "2"), proc.stderr)
         # l2c has its own --check-integrity, --docs and --repl now.
         self.assertEqual(self.l2c("--check-integrity").stdout, "ok\n")
         self.assertIn("puts", self.l2c("--docs", "--docs-query", "puts").stdout)

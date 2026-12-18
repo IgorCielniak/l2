@@ -1,5 +1,4 @@
 {
-  "description": "an effect comment with alternatives leaving different numbers of values (gen_pull's) has varying outputs: no false stack-effect warning for a word looping with foreach_gen; generators switch native stacks: native only",
-  "compile_output_regex": "\\A(\\[info\\] [^\\n]*\\n?)*\\Z",
-  "native_only": true
+  "description": "an effect comment with alternatives leaving different numbers of values (gen_pull's) has varying outputs: no false stack-effect warning for a word looping with foreach_gen (the compile output is [info] lines, and under --ct-run-main the program's output)",
+  "compile_output_regex": "\\A(\\[info\\] [^\\n]*\\n?|[0-9 ]+\\n?)*\\Z"
 }

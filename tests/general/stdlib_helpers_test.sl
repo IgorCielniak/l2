@@ -106,7 +106,6 @@ word main
             a @ "xy" sock_send_all p a @ syscall.close drop
             b @ buf @ 4 1000 sock_recv_exact p buf @ 2 show
             b @ close p
-            b @ close p
             buf @ 16 free
         end
         cr

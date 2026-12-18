@@ -389,10 +389,10 @@ end
 3
 ```
 
-Inside a `foreach` body, the item is on top, and below it are two cells of the loop
-(the data address and the index). The body must consume the item and leave those two
-alone; to reach what was on the stack before the list, `pick` past them, as in
-`tally-all` in [Hash maps](#hash-maps) below.
+Inside a `foreach` body, the item is on top, and below it is whatever was on the stack
+before the list: the loop keeps its own state in a `with` frame, so the body works on
+the caller's values directly, as `tally-all` in [Hash maps](#hash-maps) below does.
+`break`, `continue` and `ret` work in it with nothing to drop.
 
 ### Growable arrays
 
@@ -534,8 +534,8 @@ end
 
 #tally-all [*, hm | list] -> [* | hm]
 word tally-all
-  foreach                    # hm data index x
-    3 pick swap tally drop
+  foreach                    # hm x
+    tally
   end
 end
 

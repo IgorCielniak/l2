@@ -15,7 +15,6 @@ word qf 2dup q str_free end
 # A new string's bytes in hex, then frees it.
 word qh 2dup to_hex qf str_free end
 word showlist dup strlist_len upto over swap strlist_get q end strlist_free cr end
-word pr dup strlist_len upto over swap strlist_get q end drop cr end
 word main
   "key=value=x" 61 str_cut puti space q q cr
   "novalue" 61 str_cut puti space q q cr
@@ -41,8 +40,8 @@ word main
   strbuf_free cr
   strlist_new "b" strlist_push "a" strlist_push "c" strlist_push "a" strlist_push
   dup "c" strlist_index_of puti space dup "z" strlist_index_of puti space dup "a" strlist_has? puti space
-  strlist_new "x" strlist_push strlist_extend dup strlist_len puti space
-  strlist_sort pr
+  strlist_new "x" strlist_push dup >r strlist_extend r> strlist_free dup strlist_len puti space
+  strlist_sort showlist
   "héllo" 2 utf8_offset puti space "héllo" 9 utf8_offset puti space "héllo" 2 utf8_truncate q "héllo" 3 utf8_truncate q "ab" 5 utf8_truncate q cr
   "abc-1.2/x_y" shell_quote qf "" shell_quote qf "a b" shell_quote qf "it's" shell_quote qf cr
   "7" drop c@ 10 digit_value puti space "f" drop c@ 16 digit_value puti space "F" drop c@ 16 digit_value puti space

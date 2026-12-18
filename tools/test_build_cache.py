@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The build cache in both compilers: one entry per option set (switching
-options back and forth hits), L2_CACHE_DIR (a shared cache), the size limit
+"""The compiler's build cache: one entry per option set (switching options
+back and forth hits), L2_CACHE_DIR (a shared cache), the size limit
 (L2_CACHE_MAX_MB, least recently used first), and reproducible builds: the
 same program gives byte-identical executables whatever the build directory
-or output name, from either compiler and backend."""
+or output name, with either backend."""
 
 from __future__ import annotations
 
@@ -66,7 +66,7 @@ class BuildCacheTests(unittest.TestCase):
     def test_size_limit(self) -> None:
         for name, cmd in compilers():
             shared = self.dir / f"lru_{name}"
-            sub = shared / ("asm" if name == "python" else name)
+            sub = shared / name
             sub.mkdir(parents=True)
             for index in range(3):
                 junk = sub / f"old{index}.asm"
@@ -87,12 +87,8 @@ class BuildCacheTests(unittest.TestCase):
                                        "-o", str(out)])
                     binaries[(name, backend, index)] = out.read_bytes()
         for backend in ("nasm", "native"):
-            # (l2s has a code generator of its own: each compiler's builds
-            # agree among themselves)
-            for compiler in ({"python", "l2s"} if l2_target.IS_L2S else {None}):
-                values = {data for (name, b, index), data in binaries.items()
-                          if b == backend and compiler in (None, name)}
-                self.assertEqual(len(values), 1, (backend, compiler))
+            values = {data for (name, b, index), data in binaries.items() if b == backend}
+            self.assertEqual(len(values), 1, backend)
 
 
 if __name__ == "__main__":

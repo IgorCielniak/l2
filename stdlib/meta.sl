@@ -25,26 +25,44 @@
 #  Runtime helpers
 # ---------------------------------------------------------------------------
 
-# Runtime lookup in the embedded catalog of selected-definition sources
-# (built with --source-embed).  Exact name bytes; NULL/0 when unavailable.
-# C signature: const char *l2_source_catalog_lookup(const char *name, long name_len, long *out_len)
-extern const char *l2_source_catalog_lookup(const char *name, long name_len, long *out_len)
+# The catalog of selected-definition sources --source-embed puts in the
+# program (l2_source_catalog: a count, then per definition its name, the
+# name's length, its source and the source's length), read through a weak
+# reference: 0 without one.  The lookup is the program's own code (as
+# l2s's runtime has it), no library's.
+#__meta-catalog-decl [*] -> [*]
+word __meta-catalog-decl
+	"extern l2_source_catalog:weak" ct-output-append-data
+	"__meta_source_catalog: dq l2_source_catalog" ct-output-append-data
+end
+compile-only
+compile-time __meta-catalog-decl
+
+#__meta-source-catalog [*] -> [* | catalog]
+:asm __meta-source-catalog {
+	mov rax, [rel __meta_source_catalog]
+	sub r12, 8
+	mov [r12], rax
+} ;
 
 #meta-runtime-get-source-embedded [*, name_ptr | name_len] -> [*, src_ptr | src_len]
 # The source of the definition named name_ptr/name_len, from the catalog
 # embedded with --source-embed; 0 0 when the name or the catalog is
 # missing.  The text is part of the program: do not free it.
 word meta-runtime-get-source-embedded
-	8 alloc >r
-	r@ l2_source_catalog_lookup
-	dup 0 ==
-	if
-		drop
-		r> 8 free
-		0 0
-	else
-		r@ @
-		r> 8 free
+	__meta-source-catalog
+	with name len cat in
+		cat @ 0 == if 0 0 ret end
+		cat @ 8 + cat @ @
+		for
+			dup 8 + @ len @ == if
+				dup @ len @ name @ len @ streq if
+					dup 16 + @ swap 24 + @ rdrop ret
+				end
+			end
+			32 +
+		end
+		drop 0 0
 	end
 end
 

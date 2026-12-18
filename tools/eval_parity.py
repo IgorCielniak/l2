@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Run the test suite's programs through eval (main.c's compiler, running
 code as a compiled program would)
-and compare each one's output with its .expected file (the Python
-compiler's output).
+and compare each one's output with its .expected file.
 
     python3 tools/eval_parity.py              # summary, then each mismatch
     python3 tools/eval_parity.py -v           # also the matching tests
@@ -105,7 +104,7 @@ def build_host(tmp: Path) -> Path:
     exe = tmp / "eval_host"
     # libl2.so (not .a): eval'd code finds libl2's functions (eval, l2_compile,
     # ...) with dlsym, as a program linking libl2 does.
-    subprocess.run([sys.executable, str(ROOT / "main.py"), str(source), "-o", str(exe), "--no-daemon",
+    subprocess.run([str(l2_target.L2C), str(source), "-o", str(exe), "--no-cache",
                     "-l", str(l2_target.LIB_SO), "-l", "c"], check=True, capture_output=True, cwd=ROOT)
     return exe
 

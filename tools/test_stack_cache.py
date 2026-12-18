@@ -2,10 +2,11 @@
 """Randomized check of the stack cache: programs built from the words it
 models (stack shuffles, arithmetic, comparisons, memory, the return stack,
 `with` cells, if/else and for loops) print the same with the cache (the
-default) as without it (--no-peephole).
+default) as without it (--no-peephole), built by the compiler under test
+(tools/l2_target.py) or --compiler.
 
-    python3 tools/test_stack_cache.py              # 60 programs, seed 1
-    python3 tools/test_stack_cache.py -n 500 --seed 7 --compiler build/l2c
+    python3 tools/test_stack_cache.py              # 60 programs (seed 2), 30 at -O2 (seed 3)
+    python3 tools/test_stack_cache.py -n 500 --seed 7 --compiler selfhost/l2s
 """
 
 from __future__ import annotations
@@ -143,24 +144,14 @@ def check(count: int, seed: int, compiler: list, flags: Sequence[str] = ()) -> l
     return failures
 
 
-def python_compiler() -> list:
-    return [sys.executable, str(ROOT / "main.py"), "--no-daemon"]
-
-
+@l2_target.built(l2_target.L2C)
 class StackCacheTests(unittest.TestCase):
     def test_random_programs(self) -> None:
-        failures = check(60, 1, python_compiler())
+        failures = check(60, 2, [str(l2_target.L2C)])
         self.assertEqual([], [(i, text) for i, text, _, _ in failures[:3]])
 
     def test_random_programs_o2(self) -> None:
-        failures = check(30, 3, python_compiler(), ["-O2"])
-        self.assertEqual([], [(i, text) for i, text, _, _ in failures[:3]])
-
-    def test_random_programs_l2c(self) -> None:
-        l2c = l2_target.L2C
-        if not l2_target.require(l2c):
-            self.skipTest(f"{l2c} not built")
-        failures = check(60, 2, [str(l2c)])
+        failures = check(30, 3, [str(l2_target.L2C)], ["-O2"])
         self.assertEqual([], [(i, text) for i, text, _, _ in failures[:3]])
 
 
@@ -174,7 +165,7 @@ def main() -> int:
     if rest or len(sys.argv) == 1:
         unittest.main(argv=[sys.argv[0], *rest])
         return 0
-    compiler = [args.compiler] if args.compiler else python_compiler()
+    compiler = [args.compiler or str(l2_target.L2C)]
     failures = check(args.n, args.seed, compiler, args.flags.split())
     for i, text, plain, cached in failures[:5]:
         print(f"--- program {i}\n{text}--- without the cache: {plain!r}\n--- with it: {cached!r}\n")

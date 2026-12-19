@@ -68907,7 +68907,12 @@ word main
             with a n in
                 a @ 0 0 syscall.open
                 dup 0 < if
-                    "cannot open the input" l2s-die
+                    # (as l2c's: an error of no place)
+                    drop ct-tb-n @
+                    with s in
+                        "failed to read " tb-append a @ n @ tb-append
+                        ct-tb s @ + ct-tb-n @ s @ - fail
+                    end
                 end
                 main-file nfiles @ files entry !
                 input-dirless a @ n @ "/" has-text? not !

@@ -3678,21 +3678,29 @@ test "eval library"
         1800000 cmd_timeout run ran-ok
         # (the stdlib's exit under the library's own is no news)
         err "[note]" assert-not-contains
-        # (built with --library-dce: the words its entries reach, so fewer
-        # than l2s's; its size is no measure, its dynamic symbol table
-        # holding every word's name)
+        # (built with --library-dce: the words its entries reach; l2_cli's
+        # are l2s's main and the driver)
         scratch "nm" cmd-in lib @ libn @ "libl2s.so" path_join cmd_arg run ran-ok out nm-words
+        with names in
+            names @ "w_cevalc" strlist_has? assert-true
+            names @ "w_libjit" strlist_has? assert-true
+            names @ "w_libcli" strlist_has? assert-true
+            names @ "w_main" strlist_has? assert-true
+        end
+        # (--l2-only: libl2s-l2.a, the library for L2 programs without the
+        # C API, the same for them; without l2_cli, fewer words than l2s's,
+        # main not among them; a library's size is no measure, its dynamic
+        # symbol table holding every word's name)
+        root "bash" cmd-in "tools/build_libl2s.sh" root-path cmd_arg "--l2-only" cmd_arg "L2S" s1 cmd_env
+        "L2S_OUT" lib @ libn @ cmd_env 1800000 cmd_timeout run ran-ok
+        scratch "nm" cmd-in "--defined-only" cmd_arg lib @ libn @ "libl2s-l2.a" path_join cmd_arg run ran-ok
+        out nm-words
         scratch "nm" cmd-in s1 cmd_arg run ran-ok out nm-words
         with names words in
             names @ "w_cevalc" strlist_has? assert-true
-            names @ "w_libjit" strlist_has? assert-true
             names @ "w_main" strlist_has? assert-false
             names @ strlist_len words @ strlist_len 9 * 10 / assert<
         end
-        # (--l2-only: libl2s-l2.a, the library for L2 programs without the
-        # C API, the same for them)
-        root "bash" cmd-in "tools/build_libl2s.sh" root-path cmd_arg "--l2-only" cmd_arg "L2S" s1 cmd_env
-        "L2S_OUT" lib @ libn @ cmd_env 1800000 cmd_timeout run ran-ok
         scratch "nm" cmd-in "--defined-only" cmd_arg lib @ libn @ "libl2s-l2.a" path_join cmd_arg run ran-ok
         out line-list strlist_new
         with sl defined in

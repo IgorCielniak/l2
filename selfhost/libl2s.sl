@@ -918,6 +918,13 @@ word lib-dirs
     end
 end
 
+#add-own-dirs [*] -> [*]
+# l2s's main's (l2_cli's child): the library's tree, as lib-dirs's, in
+# place of the one up from the executable (the C host's), chosen over
+# l2s's by its priority.
+priority 1
+word add-own-dirs lib-dirs end
+
 #lib-init [*] -> [*]
 # The session made (once): l2s's state as its main sets it up, the
 # labels of compile-time memory placed, the session's exit and the
@@ -1698,6 +1705,125 @@ word libjit
     end
 end
 
+#libksasm [*, src, out-buf | out-len] -> [* | status]
+# l2_ks_assemble's, with l2s's own assembler (no keystone): the text (a C
+# string) assembled at address 0, its bytes in a buffer from the host's
+# malloc, which the caller frees with free() (status 0; -1: it cannot be
+# assembled, or there is no libc, the reason on stderr).
+word libksasm
+    with src ob ol in
+        src @ 0 == ob @ 0 == or ol @ 0 == or if -1 ret end
+        ob @ 0 ! ol @ 0 !
+        lib-init
+        "malloc" c-sym
+        dup 0 == if
+            drop 2 "[error] l2_ks_assemble: no malloc (the host has no libc)\n" write-all -1 ret
+        end
+        src @ dup strlen dup 16 * 65536 + 0 0
+        with mal a n room dest len in
+            # (the bytes at most room: assembled again into twice the room
+            # while there is not enough)
+            begin
+                room @ halloc dest swap !
+                dest @ room @ 0 fill-bytes
+                len a @ n @ 0 dest @ room @ oa-flat !
+                len @ if break end
+                dest @ hfree
+                oa-why @ dup strlen "out of room for the code" s= room @ 0x40000000 < and not if
+                    ct-tb-n @
+                    with s in
+                        "[error] l2_ks_assemble: " tb-append oa-why @ dup strlen tb-append '\n' tb-byte
+                        2 ct-tb s @ + ct-tb-n @ s @ - write-all
+                        ct-tb-n s @ !
+                    end
+                    oa-free -1 ret
+                end
+                oa-free
+                room room @ 2 * !
+            again
+            # (the text's bytes alone, as keystone's, when there is no data
+            # or bss; else the three, the padding between them zeros)
+            oa-db 8 + @ oa-bssn @ or 0 == if len oa-tend @ ! end
+            len @ mal @ c-call1
+            dup 0 == if drop dest @ hfree oa-free -1 ret end
+            dup dest @ len @ memcpy 2drop
+            ob @ swap ! ol @ len @ !
+            dest @ hfree oa-free 0
+        end
+    end
+end
+
+#libcli [*, argc | argv] -> [* | status]
+# l2_cli's: l2s's command line run on the arguments (argv[0] the
+# program's name), in a child process, as the l2s program would; its exit
+# status (128 and the signal: killed by one).  The child's argv is a copy
+# with the environment after it, as a program's: l2s reads it there.
+word libcli
+    with n av in
+        n @ 1 < av @ 0 == or if 1 ret end
+        # (nothing of the library's set up: the child's l2s sets up its own)
+        "environ" drop c-dlsym dup if @ end
+        with env in
+            0 env @ if begin env @ over 8 * + @ 0 == if break end 1 + again end
+            with ec in
+                0 n @ ec @ + 3 + 8 * 3 0x22 -1 0 syscall.mmap
+                dup 0 < if drop 1 ret end
+                with arr in
+                    n @ for arr @ r@ 1 - 8 * + av @ r@ 1 - 8 * + @ ! end
+                    arr @ n @ 8 * + 0 !
+                    ec @ for arr @ n @ r@ + 8 * + env @ r@ 1 - 8 * + @ ! end
+                    arr @ n @ ec @ + 1 + 8 * + 0 !
+                    # (the host's buffered output written first)
+                    "fflush" drop c-dlsym dup if 0 swap c-call1 end drop
+                    0 57 syscall
+                    dup 0 == if
+                        drop
+                        lib-unguard
+                        n @ set-argc arr @ set-argv
+                        main exit
+                    end
+                    dup 0 < if drop 1 ret end
+                    # (the status in the array's last cell)
+                    arr @ n @ ec @ + 2 + 8 * +
+                    with pid st in
+                        st @ 0 !
+                        begin
+                            pid @ st @ 0 0 4 61 syscall
+                            dup -4 != if
+                                0 < if 1 ret end
+                                break
+                            end
+                            drop
+                        again
+                        st @ @
+                        arr @ n @ ec @ + 3 + 8 * syscall.munmap drop
+                        dup 0x7f band 0 == if 8 shr 0xff band else 0x7f band 128 + end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#set-argv [* | addr] -> [*]
+# The argument array argv gives.
+:asm set-argv {
+    extern sys_argv
+    mov rax, [r12]
+    add r12, 8
+    mov [rel sys_argv], rax
+}
+;
+
+#lib-unguard [*] -> [*]
+# In a child that runs l2s's main: no eval running, so that exit ends it.
+:asm lib-unguard {
+    mov qword [rel lib_vars + 0], 0
+    mov qword [rel lib_vars + 32], 0
+    mov qword [rel lib_vars + 48], 0
+}
+;
+
 #lib-ct-main [* | entry] -> [* | status]
 # The word run at compile time, on a stack of its own (status 0).
 word lib-ct-main
@@ -1896,6 +2022,8 @@ preserve :asm lib-c-entries {
 
 ; the lock: recursive, by thread id (rax, rcx and r11 changed)
 l2s_lock:
+    ; (rcx kept: syscall's, and an entry's third argument)
+    push rcx
     push rdx
     mov eax, 186
     syscall
@@ -1917,6 +2045,7 @@ l2s_lock:
 .mine:
     inc qword [rel lib_vars + 72]
     pop rdx
+    pop rcx
     ret
 
 l2s_unlock:
@@ -2292,9 +2421,32 @@ l2_invoke_trampoline:
     pop rbx
     ret
 
+; (the own assembler's, always there: keystone is not needed)
 global l2_ks_available:function
 l2_ks_available:
-    xor eax, eax
+    mov eax, 1
+    ret
+
+; l2_cli (argc, argv): l2s's command line, its exit status
+global l2_cli:function
+l2_cli:
+    mov rdx, rsi
+    movsxd rsi, edi
+    lea rdi, [rel w_libcli]
+    mov r8d, 2
+    call l2s_cword
+    ret
+
+; l2_ks_assemble (src, uint8_t **out_buf, size_t *out_len): 0, or -1
+global l2_ks_assemble:function
+l2_ks_assemble:
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    lea rdi, [rel w_libksasm]
+    mov r8d, 3
+    call l2s_cword
+    movsxd rax, eax
     ret
 
 global l2_ctx_new:function
@@ -2441,6 +2593,8 @@ lib_own_c:
     dq lib_own_l2_jit_release, 14, l2_jit_release
     dq lib_own_l2_invoke_trampoline, 20, l2_invoke_trampoline
     dq lib_own_l2_ks_available, 15, l2_ks_available
+    dq lib_own_l2_ks_assemble, 14, l2_ks_assemble
+    dq lib_own_l2_cli, 6, l2_cli
     dq lib_own_l2_ctx_new, 10, l2_ctx_new
     dq lib_own_l2_ctx_free, 11, l2_ctx_free
     dq lib_own_l2_ctx_set_sandbox, 18, l2_ctx_set_sandbox
@@ -2470,6 +2624,8 @@ lib_own_l2_release: db "l2_release"
 lib_own_l2_jit_release: db "l2_jit_release"
 lib_own_l2_invoke_trampoline: db "l2_invoke_trampoline"
 lib_own_l2_ks_available: db "l2_ks_available"
+lib_own_l2_ks_assemble: db "l2_ks_assemble"
+lib_own_l2_cli: db "l2_cli"
 lib_own_l2_ctx_new: db "l2_ctx_new"
 lib_own_l2_ctx_free: db "l2_ctx_free"
 lib_own_l2_ctx_set_sandbox: db "l2_ctx_set_sandbox"

@@ -35632,16 +35632,22 @@ static int run_cmd_status(char *const argv[]) {
     return 127;
 }
 
+static int l2_cli_main(int argc, char **argv);
+
+/* l2_cli from a host (not the l2c program): the compiler's state is its
+ * process's, and an error ends the process, so it runs in a child; the
+ * host's buffered output is written first. */
 static int run_l2_cli_in_child(int argc, char **argv) {
+    fflush(NULL);
     pid_t pid = fork();
     if (pid < 0) {
         fprintf(stderr, "[error] fork failed: %s\n", strerror(errno));
         return 127;
     }
     if (pid == 0) {
-        int rc = l2_cli(argc, argv);
+        int rc = l2_cli_main(argc, argv);
         fflush(NULL);
-        _exit(rc == 0 ? 0 : 1);
+        _exit(rc & 0xff);
     }
     int status = 0;
     if (waitpid(pid, &status, 0) < 0) {
@@ -49333,7 +49339,7 @@ static int64_t g_asm_flat_addr = -1;
 static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
     memset(out, 0, sizeof *out);
     strmap_init(&out->symbols);
-    AsmEncoder enc = {&out->symbols, NULL, &mod->equs};
+    AsmEncoder enc = {&out->symbols, NULL, &mod->equs, false};
     AsmItemVec *items = &mod->text;
     int64_t header_size = 64 + 56 * 3;
     /* .text after the headers, at a 64-byte boundary: the code sits on the
@@ -49877,7 +49883,7 @@ static void asm_assemble_relocatable(AsmModule *mod, bool keystone, AsmObject *o
     strmap_init(&obj->label_offset);
     StrMap text_labels;
     strmap_init(&text_labels);
-    AsmEncoder enc = {&text_labels, NULL, &mod->equs};
+    AsmEncoder enc = {&text_labels, NULL, &mod->equs, false};
     AsmItemVec *items = &mod->text;
     asm_object_place(obj, &mod->data, 2, NULL, &text_labels);
     asm_object_place(obj, &mod->bss, 3, NULL, &text_labels);
@@ -50649,7 +50655,7 @@ static int own_asm_probe(const char *path) {
     AsmEqus equs = {0};
     StrMap symbols;
     strmap_init(&symbols);
-    AsmEncoder enc = {&symbols, NULL, &equs};
+    AsmEncoder enc = {&symbols, NULL, &equs, false};
     char *save = NULL;
     for (char *line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         char *trimmed = asm_trim(line, strlen(line));
@@ -67051,6 +67057,11 @@ static void cli_sidecar_libs(const char *source, StrVec *libs) {
 }
 
 int l2_cli(int argc, char **argv) {
+    if (!g_l2c_program) return run_l2_cli_in_child(argc, argv);
+    return l2_cli_main(argc, argv);
+}
+
+static int l2_cli_main(int argc, char **argv) {
     if (getenv("L2_ASM_PROBE")) return own_asm_probe(getenv("L2_ASM_PROBE"));
     if (g_l2c_program) ct_fault_handler_install();
     const char *backend_flag = NULL;
@@ -71619,6 +71630,7 @@ void l2_jit_release(void *fn_ptr) {
 
 #ifndef L2_AS_LIBRARY
 int main(int argc, char **argv) {
+    l2_cli_set_program();
     return l2_cli(argc, argv);
 }
 #endif

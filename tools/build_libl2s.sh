@@ -24,11 +24,12 @@ mkdir -p "$gen"
 printf 'word l2s-root-dir "%s/" end\n' "$tree" > "$gen/l2s_root.sl"
 # (l2s's diagnostics on stderr, but for the notes that the stdlib's exit is
 # below the library's own, which libl2s.sl defines to end an eval, not l2s,
-# and that l2s's env-value and envp are below the library's, which a C
-# host's getenv and environ answer)
+# and that l2s's env-value, envp and add-own-dirs are below the library's,
+# which a C host's getenv, environ and the library's tree answer)
 quiet='[note] word exit: priority 0 is below the selected priority 100; retained as a shadowed candidate'
 quiet2='[note] word env-value: using priority 1 over 0'
 quiet3='[note] word envp: using priority 1 over 0'
+quiet4='[note] word add-own-dirs: using priority 1 over 0'
 # (a word of libl2s.sl's that has l2s's name by chance would take the
 # place of l2s's everywhere: -W redefine finds one, and the build fails)
 build() {
@@ -36,7 +37,7 @@ build() {
     exec 3>&1
     err=$("$l2s" "$root/selfhost/libl2s.sl" -I "$gen" -W redefine "$@" 2>&1 1>&3) || status=$?
     exec 3>&-
-    if [ -n "$err" ]; then printf '%s\n' "$err" | grep -v -x -F -e "$quiet" -e "$quiet2" -e "$quiet3" >&2 || true; fi
+    if [ -n "$err" ]; then printf '%s\n' "$err" | grep -v -x -F -e "$quiet" -e "$quiet2" -e "$quiet3" -e "$quiet4" >&2 || true; fi
     if [ "$status" = 0 ] && printf '%s\n' "$err" | grep -q '^warning\[warning-redefine\]'; then
         echo "[error] libl2s.sl redefines a word of l2s.sl's (see above)" >&2
         status=1

@@ -1,7 +1,8 @@
 # libl2's contexts (l2_ctx_*) in the target's shared library (lib-so:
 # build/libl2c.so, or l2s's build/libl2s.so): separate definitions, the
 # sandbox and evals from threads (tools/c_api/ctx_threads.c, built with
-# cc), and the Python bindings (libs/l2.py, run as a Python program with
+# cc), l2_cli and l2_ks_assemble (tools/c_api/cli_asm.c), and the Python
+# bindings (libs/l2.py, run as a Python program with
 # L2_LIB naming that library).
 #
 #   build/l2c tools/l2tests/test_l2_ctx.sl -o build/l2tests/test_l2_ctx
@@ -42,6 +43,33 @@ thread 3: 400
 " assert-str=
     err "[eval-sandboxed] 'syscall' is not allowed" assert-contains
     err "[eval-sandboxed] an :asm definition is not allowed" assert-contains
+end
+
+test "l2_cli and l2_ks_assemble from C"
+    "cc" have? not if "needs cc" skip-test end
+    need-lib
+    with lib libn in
+        "cc" cmd_new "-o" cmd_arg "cli_asm" scratch-path cmd_arg
+        "tools/c_api/cli_asm.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
+        lib @ libn @ cmd_arg "-Wl,-rpath," lib @ libn @ path_dir str_cat cmd_arg run
+        code 0 assert=
+        code 0 != if err fail-test end
+    end
+    "prog.sl" "import stdlib.sl\nword main \"built by l2_cli\" puts 0 end\n" write-scratch 2drop
+    "cli_asm" scratch-path cmd_new "prog.sl" scratch-path cmd_arg "prog" scratch-path cmd_arg
+    300000 cmd_timeout run
+    code 0 assert=
+    # (the compile's [info] line between: the child's, on the same stdout;
+    # libl2c without keystone has no l2_ks_assemble)
+    out "before\n" assert-starts-with
+    out "cli: 0\ncli missing: 1\n" assert-contains
+    out "asm: unavailable" contains? not if
+        out "asm: 0 b8 2a 00 00 00 48 01 d8 c3\nasm bad: -1 0\n" assert-contains
+    end
+    out "eval: 0 5\n" assert-ends-with
+    err "failed to read /nonexistent/none.sl" assert-contains
+    "prog" scratch-path cmd_new run
+    out "built by l2_cli\n" assert-str=
 end
 
 test "the Python bindings"

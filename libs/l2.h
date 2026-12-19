@@ -38,8 +38,10 @@ extern "C" {
 #endif
 
 /*
- * Run the existing L2 CLI driver from C.
- * Returns 0 on success, non-zero on failure.
+ * Run the compiler's command line from C, as the l2c (libl2c) or l2s
+ * (libl2s) program would: argv[0] is the program's name.  It runs in a
+ * child of the host, so a failed compile returns its status (non-zero)
+ * and the host goes on.  Returns 0 on success.
  */
 int l2_cli(int argc, char **argv);
 
@@ -165,7 +167,9 @@ void l2_release(void *fn_ptr);
 uint64_t l2_invoke_trampoline(void *fn, uint64_t r12_in);
 
 /*
- * Keystone-backed JIT (optional; loaded via dlopen at first use).
+ * Keystone-backed JIT (optional; loaded via dlopen at first use).  libl2s
+ * has no use for keystone: its own assembler does all three, and
+ * l2_ks_available() is 1.
  *
  *   l2_ks_available()      returns 1 if libkeystone can be loaded and
  *                          the engine successfully opened; 0 otherwise.

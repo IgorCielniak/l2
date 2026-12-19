@@ -334,8 +334,10 @@ The libraries differ here:
 - l2s's compiles any snippet with l2s and its own assembler, string literals and
   calls of earlier evals' words included. Its code is never freed (a definition
   may still point at it), so `l2_release` does nothing. `l2_jit_from_asm(src,
-  len)` assembles x86-64 text (NASM syntax) with the same assembler, and
-  `l2_ks_available()` is 0: it has no use for keystone.
+  len)` assembles x86-64 text (NASM syntax) with the same assembler, and so does
+  `l2_ks_assemble(src, &buf, &len)`, its bytes in a `malloc` buffer the caller
+  frees (the text's alone, at address 0, as keystone's). `l2_ks_available()` is
+  1: it needs no keystone.
 - main.c's assembles the snippet with keystone when it can, so a snippet should be
   self-contained. One it cannot assemble (one with a string literal, or one calling
   a word an eval defined, as `limit` above) runs through eval when it is called,
@@ -343,6 +345,20 @@ The libraries differ here:
   not from a stack a C host made for `l2_invoke_trampoline`. `l2_jit_from_asm`
   assembles with keystone (`l2_jit_release` frees it), and `l2_ks_available()`
   tells whether keystone could be loaded.
+
+## The compiler's command line
+
+`l2_cli(argc, argv)` runs the compiler on a command line, as the `l2c` or `l2s`
+program would (`argv[0]` is the program's name), and returns its exit status. It
+runs in a child of the host, so a failed compile returns 1 and the host goes on.
+The diagnostics go to the host's stderr, and the host's buffered output is
+written first. l2s's finds the stdlib in the library's tree (`$L2_ROOT` when it is
+set).
+
+```c
+char *args[] = {"l2", "prog.sl", "-o", "prog", NULL};
+int status = l2_cli(4, args);
+```
 
 ## Eval from an L2 program
 

@@ -1454,7 +1454,7 @@ ownership rules all modules follow are in
 | Data structures | `arr.sl` (list literals: sorting, searching), `dyn_arr.sl`, `deque.sl`, `hashmap.sl`, `set.sl`, `sortedmap.sl`, `pq.sl`, `intern.sl` |
 | Text | `str.sl`, `strbuf.sl`, `fmt.sl` (printf-style formatting), `encoding.sl` (hex, base64, percent-encoding), `regex.sl` (a backtracking matcher), `json.sl`, `csv.sl`, `ini.sl`, `diff.sl` (line diffs), `url.sl` |
 | Numbers | `math.sl` (integer math), `float.sl` (doubles), `bigint.sl` (integers of any size), `rand.sl` (xorshift64*, PCG32), `mt.sl` (Python's Mersenne Twister), `hash.sl` (FNV-1a, CRC-32, Adler-32, SHA-256, SHA-1, SipHash), `compress.sl` (inflate, zlib, gzip), `uuid.sl`, `bitset.sl` |
-| System | `linux.sl` (the system call numbers and flags), `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` (time zones), `poll.sl` (epoll, timerfd, eventfd), `term.sl`, `termios.sl`, `argparse.sl`, `log.sl` |
+| System | `linux.sl` (the system call numbers and flags), `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` (time zones), `poll.sl` (epoll, timerfd, eventfd), `term.sl`, `termios.sl`, `linedit.sl` (line editing with history and completion), `argparse.sl`, `log.sl` |
 | Network | `net.sl` (TCP and UDP sockets, IPv4 and IPv6), `dns.sl` (a stub resolver), `tls.sl` (TLS through OpenSSL), `http.sl` (an HTTP/1.1 server toolkit and client), `http_async.sl` (the server words for `async.sl`'s tasks) |
 | Concurrency | `threads.sl` (threads, mutexes, condition variables, atomics), `async.sl` (cooperative tasks with non-blocking I/O), `gen.sl` (generators) |
 | Language | `gvars.sl` (`global`), `defer.sl`, `debug.sl` (`dump`, `assert`, ...), `test.sl` (unit tests), `eval.sl` (L2 text compiled and run by the program), `control.sl` and the compile-time libraries of [More Metaprogramming](#more-metaprogramming) |
@@ -1480,6 +1480,30 @@ puts it in `PREFIX/bin`). It runs `l2c`:
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.py`); the language server (`tools/l2lsp.py`) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the stdlib's words, the interactive prompt, a diagnostic code |
+
+### The REPL
+
+`l2 repl` (or `l2c --repl`, `l2s --repl`) is an interactive prompt on the eval
+runtime: `--repl FILE` loads FILE first. Definitions (`word`, `:asm`, `extern`,
+`macro`, `struct`, ...) and imports extend the session; any other line runs at once,
+and its values stay on the stack. A definition or block goes on over several lines
+until it is closed (or end a line with `\`). The commands:
+
+| Command | Does |
+|---|---|
+| `:stack`, `:clear` | show the data stack (`<N> ...`); empty it, keeping the definitions |
+| `:words [filter]` | the defined words, those containing the filter |
+| `:type`, `:doc`, `:effect`, `:asm WORD` | a word's definition, documentation comment, stack effect, assembly |
+| `:call WORD` | run a word |
+| `:show`, `:load FILE`, `:reset` | the session's source; a file added to it; a fresh session |
+| `:edit [FILE]`, `:seteditor [CMD]` | edit the session (or FILE) in `$EDITOR` and reload it; set the editor |
+| `:help`, `:quit` (`:q`) | the commands; leave |
+
+On a terminal the line is edited in place (`stdlib/linedit.sl`, the same keys in
+l2c): the arrows, Home and End, Ctrl-A/E, Ctrl-B/F, Alt-B/F, Ctrl-K/U/W, Ctrl-L,
+Ctrl-C (drop the line) and Ctrl-D (at an empty line, leave). Up and Down go through
+the history, kept in `TEMP_DIR/repl_history` (`build/` by default, its last 1000
+lines), and Tab completes a word's name.
 
 A file starting with `#!/usr/bin/env -S l2 run` runs as a script. [editors/](editors/)
 has editor support (a tree-sitter grammar, a VS Code extension, Vim and Emacs modes),

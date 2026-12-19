@@ -9,11 +9,11 @@
 # cleanly, indents as `l2 fmt` does).  Parts whose tools (node, cc,
 # tree-sitter, vim, nvim, emacs) are missing are skipped.
 #
-# The formatter is tools/l2fmt.py, run as a program.  The VS Code regexes
-# are Oniguruma's (TextMate's); they are checked, converted where they can
-# be, with Python's re module (a small python3 program; regex.sl has no
-# lookaround), as the Python test did.  Not target-aware: no compiler is
-# run.
+# The formatter is tools/l2fmt.sl, built by the compiler under test and
+# run as a program.  The VS Code regexes are Oniguruma's (TextMate's); they
+# are checked, converted where they can be, with Python's re module (a
+# small python3 program; regex.sl has no lookaround), as the Python test
+# did.
 #
 #   build/l2c tools/l2tests/test_editors.sl -o build/l2tests/test_editors
 #   build/l2tests/test_editors
@@ -229,10 +229,10 @@ word read-file
 end
 
 #format-text [*, text | text_len] -> [*, addr | len]
-# The text as the formatter writes it (tools/l2fmt.py -, reading stdin; a
-# new string).
+# The text as the formatter writes it (tools/l2fmt.sl's -, reading stdin;
+# a new string).
 word format-text
-    root python-in "tools/l2fmt.py" root-path cmd_arg "-" cmd_arg -rot cmd_stdin
+    l2fmt-cmd "-" cmd_arg -rot cmd_stdin
     120000 cmd_timeout run
     out "" str_cat
 end
@@ -1518,7 +1518,7 @@ global __scan_quote
 
 #closing [*, line, line_len, i | quote] -> [* | j]
 # The index of the byte closing a string ('"', with backslash escapes) or
-# quotation ('`') from i on, or -1 (l2fmt.py's _closing).
+# quotation ('`') from i on, or -1 (libs/l2fmt.sl's __lf_closing).
 word closing
     with a n i q in
         i @
@@ -1531,7 +1531,7 @@ word closing
 end
 
 #split-tokens [*, line | line_len] -> [* | sl]
-# The line's code tokens as l2fmt.py's split_line finds them (a string or
+# The line's code tokens as libs/l2fmt.sl's __lf_split finds them (a string or
 # quotation in a token is part of it; one open at the end of the line
 # stays open in __scan_quote, its closing byte, for the next line).
 word split-tokens

@@ -1,6 +1,6 @@
 " Vim indent file for L2 (.sl)
 "
-" Indents as `l2 fmt` (tools/l2fmt.py) does: one shiftwidth per open block
+" Indents as `l2 fmt` (libs/l2fmt.sl) does: one shiftwidth per open block
 " (word/if/for/while/begin/with/match/struct ... end or again, macro ... ;,
 " { ... }); end, again, else, ;, } and a do or => that starts a line sit at
 " the level of their block's first line; `else ... if` on one line goes on

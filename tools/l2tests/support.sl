@@ -272,6 +272,22 @@ end
 # The compiler under test, run in the root.
 word l2c root l2c-in end
 
+global __sup_l2fmt          # the formatter this test built (a path), or 0
+
+#l2fmt-cmd [*] -> [* | cmd]
+# The formatter (tools/l2fmt.sl, `l2 fmt`), run in the root: built by the
+# compiler under test into the test's scratch directory the first time the
+# test asks for it (the test fails when that build does).
+word l2fmt-cmd
+    __sup_l2fmt @ 0 == if
+        "l2fmt" scratch-path str_copy drop __sup_l2fmt swap !
+        l2c "tools/l2fmt.sl" root-path cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "l2fmt-build" scratch-path cmd_arg
+        "-o" cmd_arg __sup_l2fmt @ dup strlen cmd_arg target-env 300000 cmd_timeout run
+        code 0 != if "building tools/l2fmt.sl failed:\n" err str_cat fail-test end
+    end
+    root __sup_l2fmt @ dup strlen __sup_command
+end
+
 #python-in [*, dir | dir_len] -> [* | cmd]
 # The Python interpreter (the root's .venv when it has one, else python3)
 # run in DIR.

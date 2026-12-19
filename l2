@@ -111,6 +111,30 @@ def source_or_project(args: list) -> tuple:
     return str(project), opts, rest, project.parent
 
 
+def l2_tool(name: str) -> Path | None:
+    """A tool written in L2 (tools/NAME.sl): installed beside this script
+    (tools/NAME), else built by l2c into build/NAME when it is missing or
+    older than its sources (tools/NAME.sl, libs/NAME.sl, the stdlib)."""
+    installed = ROOT / "tools" / name
+    if installed.is_file() and os.access(installed, os.X_OK):
+        return installed
+    source = ROOT / "tools" / f"{name}.sl"
+    built = ROOT / "build" / name
+    sources = [source, ROOT / "libs" / f"{name}.sl", *sorted((ROOT / "stdlib").glob("*.sl"))]
+    newest = max(p.stat().st_mtime for p in sources if p.exists())
+    if built.exists() and built.stat().st_mtime >= newest:
+        return built
+    if not L2C.exists():
+        sys.stderr.write(f"l2: {name} needs l2c to be built (make builds it)\n")
+        return None
+    done = subprocess.run([str(L2C), str(source), "--no-cache", "-o", str(built)], cwd=ROOT,
+                          capture_output=True, text=True)
+    if done.returncode != 0:
+        sys.stderr.write(done.stdout + done.stderr)
+        return None
+    return built
+
+
 def run_cmd(cmd: list, cwd: Path | None = None) -> int:
     try:
         return subprocess.run(cmd, cwd=cwd).returncode
@@ -335,7 +359,8 @@ def main(argv: list) -> int:
     if cmd == "new":
         return cmd_new(args)
     if cmd == "fmt":
-        return run_cmd([sys.executable, str(ROOT / "tools" / "l2fmt.py"), *args])
+        tool = l2_tool("l2fmt")
+        return run_cmd([str(tool), *args]) if tool else 1
     if cmd == "stack":
         if len(args) != 2:
             sys.exit("usage: l2 stack FILE WORD")

@@ -1478,7 +1478,7 @@ puts it in `PREFIX/bin`). It runs `l2c`:
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
-| `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.py`); the language server (`tools/l2lsp.py`) |
+| `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.py`) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the stdlib's words, the interactive prompt, a diagnostic code |
 
 ### The REPL

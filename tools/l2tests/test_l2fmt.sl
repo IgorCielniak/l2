@@ -1,5 +1,5 @@
-# The formatter (tools/l2fmt.py, `l2 fmt`; both stay Python and run here
-# as programs): indentation by block, spacing, effect comments; strings,
+# The formatter (tools/l2fmt.sl over libs/l2fmt.sl, `l2 fmt`; built by the
+# compiler under test): indentation by block, spacing, effect comments; strings,
 # quotations and :asm bodies kept; the tokens of every .sl file of
 # stdlib/, libs/, examples/, tests/ (recursively) and extra_tests/
 # unchanged by formatting (as the compiler under test's --emit-tokens
@@ -91,11 +91,11 @@ end
 end
 
 #l2fmt [*] -> [* | cmd]
-# tools/l2fmt.py, run in the root.
-word l2fmt root python-in "tools/l2fmt.py" root-path cmd_arg end
+# The formatter, run in the root.
+word l2fmt l2fmt-cmd end
 
 #format [*, text | text_len] -> [*, addr | len]
-# The text as the formatter writes it (l2fmt.py - reads stdin; a new
+# The text as the formatter writes it (l2fmt - reads stdin; a new
 # string).
 word format
     l2fmt "-" cmd_arg -rot cmd_stdin 120000 cmd_timeout run

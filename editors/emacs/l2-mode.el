@@ -251,7 +251,7 @@
 
 ;;;; Indentation
 ;;
-;; The scan of `l2 fmt' (tools/l2fmt.py): the state at a line is the stack
+;; The scan of `l2 fmt' (libs/l2fmt.sl): the state at a line is the stack
 ;; of open blocks (e: closed by end/again, ;: a macro, }: a { block), the
 ;; string or quotation still open, and the level of the :asm line whose
 ;; body the line is in.

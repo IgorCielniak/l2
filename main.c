@@ -49666,6 +49666,11 @@ static bool own_asm_write_out(const char *path, const CBuf *image, bool exec, co
     if (!direct) {
         if (exec) chmod(tmp, 0755);
         rename(tmp, path);
+    } else if (exec) {
+        /* (path.tmp a directory, say: path executable all the same; a
+         * device keeps its mode) */
+        struct stat st;
+        if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) chmod(path, 0755);
     }
     free(tmp);
     return true;

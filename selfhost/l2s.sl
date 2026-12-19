@@ -64420,6 +64420,17 @@ word oa-write-file
                 path @ 0x241 mode @ syscall.open
                 dup 0 < if drop "cannot write " tmp @ dup strlen oa-fail2 ret end
                 dup a @ n @ write-all
+                # (path.tmp a directory, say: a regular file made executable
+                # all the same, as l2c's; a device keeps its mode)
+                mode @ 420 != if
+                    144 halloc
+                    with st in
+                        dup st @ 2 5 syscall 0 == if
+                            st @ 24 + u32@ 0xf000 band 0x8000 == if dup mode @ 2 91 syscall drop end
+                        end
+                        st @ hfree
+                    end
+                end
                 syscall.close drop
                 ret
             end

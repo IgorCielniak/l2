@@ -13,7 +13,7 @@
                                       the workspace's .sl files
     textDocument/rename               renames a word defined in the workspace
     textDocument/documentSymbol       the definitions of the file
-    textDocument/formatting           tools/l2fmt.py
+    textDocument/formatting           l2 fmt - (tools/l2fmt.sl)
 
 Run without arguments for the server; `l2lsp.py --stack FILE WORD` prints the
 stack after each token of WORD (the hover's stack, for a whole word).
@@ -37,7 +37,6 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 import l2_main  # noqa: E402
-import l2fmt  # noqa: E402
 
 KEYWORDS = sorted({"word", "end", "inline", ":asm", "macro", "const", "extern", "callback", "import", "cimport",
                    "priority", "compile-time", "immediate", "compile-only", "noinline", "preserve", "struct",
@@ -564,7 +563,9 @@ class Server:
     def formatting(self, params: Dict[str, Any]) -> List[Dict[str, Any]]:
         uri = params["textDocument"]["uri"]
         text = self.documents.get(uri, "")
-        formatted = l2fmt.format_text(text)
+        done = subprocess.run([sys.executable, str(ROOT / "l2"), "fmt", "-"], input=text, capture_output=True,
+                              text=True)
+        formatted = done.stdout if done.returncode == 0 else text
         if formatted == text:
             return []
         lines = text.split("\n")

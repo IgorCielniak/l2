@@ -15,7 +15,7 @@ Editor support for L2
 Each directory has its own README.txt (the Emacs mode's instructions are
 at the top of l2-mode.el).
 
-All of them indent as `l2 fmt` (tools/l2fmt.py) does: four spaces per
+All of them indent as `l2 fmt` (libs/l2fmt.sl) does: four spaces per
 block; else, end, again, ; and } at the level of the line that opened the
 block; `else ... if` on one line goes on with the same chain.
 

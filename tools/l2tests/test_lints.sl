@@ -245,3 +245,21 @@ test "--error-limit"
         err "error[parser-nested-definition]" count_of 2 assert=
     end
 end
+
+test "columns and lengths count characters"
+    # (é and ñ: two bytes each; the places as the Python compiler gave them)
+    "chars.sl" "import stdlib.sl\nword main\n    \"é\" drop putti cr\n    0\nend\n" write-scratch
+    with pa pn in
+        scratch "--check --diagnostics-format json " pa @ pn @ str_cat lint-in
+        err
+        2dup "\"line\":3,\"column\":14,\"length\":1," assert-contains
+        "\"fixes\":[{\"line\":3,\"column\":14,\"length\":5,\"replacement\":\"puti\"}]" assert-contains
+        scratch "--check " pa @ pn @ str_cat lint-in
+        err "chars.sl:3:14\n" assert-contains
+    end
+    "idiom.sl" "import stdlib.sl\nword main\n    \"ñ\" drop 1 2 swap swap drop drop 0\nend\n" write-scratch
+    with pa pn in
+        scratch "--check --lint --diagnostics-format json " pa @ pn @ str_cat lint-in
+        out err str_cat "\"line\":3,\"column\":18,\"length\":4,\"notes\":[],\"helps\":[],\"fixes\":[{\"line\":3,\"column\":18,\"length\":9,\"replacement\":\"\"}]" assert-contains
+    end
+end

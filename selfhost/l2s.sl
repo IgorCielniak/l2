@@ -7201,14 +7201,15 @@ end
 # The fixes of the helps a did-you-mean
 # gives, as l2c's: the name suggested in place of the text at the place
 # (up to white space); and of an idiom lint's `A B` that does nothing, the
-# two words deleted (fx-buf: line, column, length, replacement).
+# two words deleted (fx-buf: line, column, length, replacement; the
+# column and the length in characters).
 word dg-fixes
     fx-n 0 !
     with pa pn line col in
         pa @ pn @ line @ source-line not if
             2drop ret
         end
-        col @ 1 - 0
+        2dup col @ 1 - cp-offset 0
         with sa sn i k in
             i @ sn @ > if ret end
             fx-ca @ fx-cn @ "warning-idiom" s= if fx-ma @ c@ '`' == else 0 end if
@@ -7228,7 +7229,7 @@ word dg-fixes
                         if
                             fx-buf fx-n @ + line @ !
                             fx-buf fx-n @ + 8 + col @ !
-                            fx-buf fx-n @ + 16 + k @ !
+                            fx-buf fx-n @ + 16 + sa @ i @ + k @ cp-count !
                             fx-buf fx-n @ + 24 + b @ 14 + !
                             fx-buf fx-n @ + 32 + j @ 16 - !
                             fx-n fx-n @ 40 + !
@@ -7287,7 +7288,7 @@ word idiom-fix
                                 ra @ gap @ + lb @ ma @ sp @ + 1 + lb @ s= if
                                     fx-buf fx-n @ + line @ !
                                     fx-buf fx-n @ + 8 + col @ !
-                                    fx-buf fx-n @ + 16 + gap @ lb @ + !
+                                    fx-buf fx-n @ + 16 + ra @ gap @ lb @ + cp-count !
                                     fx-buf fx-n @ + 24 + 0 !
                                     fx-buf fx-n @ + 32 + 0 !
                                     fx-n fx-n @ 40 + !

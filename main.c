@@ -1272,12 +1272,24 @@ static long asm_raw_body_end(const char *src, size_t len, size_t pos) {
     return -1;
 }
 
+/* Columns count characters (UTF-8 sequences), as the Python compiler's. */
+static bool utf8_lead(char c) {
+    return ((unsigned char)c & 0xC0) != 0x80;
+}
+
+/* The characters of the n bytes at s. */
+static int utf8_chars(const char *s, size_t n) {
+    int count = 0;
+    for (size_t i = 0; i < n; i++) count += utf8_lead(s[i]);
+    return count;
+}
+
 static void tokenizer_advance_to(Tokenizer *tokenizer, size_t target) {
     while (tokenizer->index < target) {
         if (tokenizer->source[tokenizer->index] == '\n') {
             tokenizer->line++;
             tokenizer->column = 0;
-        } else {
+        } else if (utf8_lead(tokenizer->source[tokenizer->index])) {
             tokenizer->column++;
         }
         tokenizer->index++;
@@ -1495,7 +1507,7 @@ static bool tokenizer_next_basic(Tokenizer *tokenizer, Token *out) {
                 if (c == '\n') {
                     line++;
                     col = 0;
-                } else {
+                } else if (utf8_lead(c)) {
                     col++;
                 }
                 if (escape) {
@@ -1637,8 +1649,8 @@ static bool tokenizer_next_basic(Tokenizer *tokenizer, Token *out) {
                 size_t start = idx;
                 int token_line = line;
                 int token_col = col;
+                col += utf8_chars(src + idx, tok_len);
                 idx += tok_len;
-                col += (int)tok_len;
                 out->lexeme = str_dup(matched_tok);
                 out->line = token_line;
                 out->column = token_col;
@@ -1686,8 +1698,8 @@ static bool tokenizer_next_basic(Tokenizer *tokenizer, Token *out) {
             if (token_hit) {
                 break;
             }
+            if (utf8_lead(c)) col++;
             idx++;
-            col++;
         }
         size_t tok_len = idx - start;
         if (tok_len) {
@@ -1704,8 +1716,8 @@ static bool tokenizer_next_basic(Tokenizer *tokenizer, Token *out) {
             tokenizer->column = col;
             return true;
         }
+        if (utf8_lead(src[idx])) col++;
         idx++;
-        col++;
     }
 
     tokenizer->index = idx;
@@ -56640,15 +56652,27 @@ static DiagWhere diag_where_loc(SourceLocation *loc, int length) {
 static DiagWhere diag_where_token(Parser *parser, const Token *t) {
     DiagWhere w = {0};
     if (!parser || !t || !t->lexeme) return w;
-    size_t n = strlen(t->lexeme);
+    size_t n = (size_t)utf8_chars(t->lexeme, strlen(t->lexeme));
     bool multiline = strchr(t->lexeme, '\n') != NULL;
     if (!t->src && t->place_src && t->place_end > t->place_start) {
         /* A token copied from another: the span of the one it was copied
          * from (as the Python compiler's origin). */
-        n = (size_t)(t->place_end - t->place_start);
-        multiline = memchr(t->place_src + t->place_start, '\n', n) != NULL;
+        size_t bytes = (size_t)(t->place_end - t->place_start);
+        multiline = memchr(t->place_src + t->place_start, '\n', bytes) != NULL;
+        n = (size_t)utf8_chars(t->place_src + t->place_start, bytes);
     }
     return diag_where_loc(location_for_token(parser, *t), multiline ? 1 : (int)n);
+}
+
+/* The byte offset of the (1-based) character column in the text: its
+ * end when the line is shorter. */
+static size_t diag_byte_at(const char *s, int column) {
+    size_t i = 0;
+    for (int c = 1; s[i] && c < column; c++) {
+        i++;
+        while (s[i] && !utf8_lead(s[i])) i++;
+    }
+    return i;
 }
 
 /* Line `line` of the file, or NULL. */
@@ -56728,18 +56752,19 @@ static size_t diag_fixes(const char *code, const char *message, DiagWhere where,
     if (!where.path || where.line <= 0 || where.column <= 0) return 0;
     char *text = diag_source_line(where.path, where.line);
     if (!text) return 0;
-    if ((size_t)where.column > strlen(text)) {
+    if (where.column > utf8_chars(text, strlen(text))) {
         free(text);
         return 0;
     }
-    const char *rest = text + where.column - 1;
+    const char *rest = text + diag_byte_at(text, where.column);
     for (size_t i = 0; helps && i < helps->len && n < 4; i++) {
         const char *h = helps->data[i];
         size_t hl = strlen(h);
         if (strncmp(h, "did you mean '", 14) != 0 || hl < 17 || strcmp(h + hl - 2, "'?") != 0) continue;
-        int length = 0;
-        while (rest[length] && !isspace((unsigned char)rest[length])) length++;
-        if (length) fixes[n++] = (DiagFix){where.line, where.column, length, ct_strndup(h + 14, hl - 16)};
+        size_t bytes = 0;
+        while (rest[bytes] && !isspace((unsigned char)rest[bytes])) bytes++;
+        if (bytes)
+            fixes[n++] = (DiagFix){where.line, where.column, utf8_chars(rest, bytes), ct_strndup(h + 14, hl - 16)};
     }
     if (code && !strcmp(code, "warning-idiom") && message[0] == '`' && n < 4) {
         const char *sp = strchr(message + 1, ' ');
@@ -56750,7 +56775,7 @@ static size_t diag_fixes(const char *code, const char *message, DiagWhere where,
                 size_t gap = la;
                 while (rest[gap] == ' ' || rest[gap] == '\t') gap++;
                 if (gap > la && !strncmp(rest + gap, sp + 1, lb))
-                    fixes[n++] = (DiagFix){where.line, where.column, (int)(gap + lb), str_dup("")};
+                    fixes[n++] = (DiagFix){where.line, where.column, utf8_chars(rest, gap + lb), str_dup("")};
             }
         }
     }
@@ -57014,10 +57039,11 @@ static CtValue diag_line_column_origin(void) {
     where.column = g_diag_column;
     where.length = 1;
     char *src = diag_source_line(where.path, where.line);
-    if (src && where.column > 0 && (size_t)where.column <= strlen(src)) {
+    if (src && where.column > 0 && where.column <= utf8_chars(src, strlen(src))) {
+        const char *word = src + diag_byte_at(src, where.column);
         size_t n = 0;
-        while (src[where.column - 1 + n] && !isspace((unsigned char)src[where.column - 1 + n])) n++;
-        if (n) where.length = (int)n;
+        while (word[n] && !isspace((unsigned char)word[n])) n++;
+        if (n) where.length = utf8_chars(word, n);
     }
     free(src);
     g_diag_origin_always = true;
@@ -57315,10 +57341,11 @@ static bool diag_report_text_body(Parser *parser, const char *text, const char *
             where.column = g_diag_column;
             where.length = 1;
             char *src = diag_source_line(where.path, where.line);
-            if (src && where.column > 0 && (size_t)where.column <= strlen(src)) {
+            if (src && where.column > 0 && where.column <= utf8_chars(src, strlen(src))) {
+                const char *word = src + diag_byte_at(src, where.column);
                 size_t n = 0;
-                while (src[where.column - 1 + n] && !isspace((unsigned char)src[where.column - 1 + n])) n++;
-                if (n) where.length = (int)n;
+                while (word[n] && !isspace((unsigned char)word[n])) n++;
+                if (n) where.length = utf8_chars(word, n);
             }
             free(src);
         }

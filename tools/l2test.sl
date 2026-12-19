@@ -5,9 +5,7 @@
 #   build/l2test --compiler selfhost/l2s --libl2 l2s -j 8 general/ 'ct/*'
 #   tools/l2tests/run.sh tools/l2test.sl -- --compiler build/l2c
 #
-# (l2c runs this file's compile-time code with the Keystone assembler:
-# L2_KEYSTONE_PATH names it, as tools/l2tests/run.sh and test.py find it in
-# the .venv.)  The summary ends with the run's time; --durations N lists
+# The summary ends with the run's time; --durations N lists
 # the slowest cases.  run_test_matrix.py runs the corpus with it in each
 # mode (--ct-run-main, --script, --leak-check, --flags, --libl2,
 # L2_CHECK_RSTACK=1, L2_BACKEND=nasm), for l2c and for l2s.
@@ -27,9 +25,9 @@
 #
 # What differs from test.py: a failure's diff is a line diff of this
 # program's own (not difflib's), regular expressions are regex.sl's (the
-# corpus's are in the syntax both read), a Python module named in
-# "requires" is looked for by the .venv's Python (else python3), not by the
-# one running test.py, and a program's output is read until it ends, not
+# corpus's are in the syntax both read), a library named in "requires"
+# (keystone) is looked for as a file (requirement-met?), not as a Python
+# module, and a program's output is read until it ends, not
 # until every process that inherited it closes it.  test.py also takes
 # documentation examples from main.py's _L2_CT_REF_TEXT and
 # _LANG_REF_ENTRIES; main.py (frozen) has neither, so there are none.
@@ -289,8 +287,6 @@ global g_docdir
 global g_docdirn
 global g_compiler           # the compiler's path
 global g_compilern
-global g_python             # the Python that looks for the modules "requires" names
-global g_pythonn
 global g_libl2              # --libl2: 1 for l2c's library (main.c's), 0 for l2s's
 global g_qemu               # the emulator programs run under on an ARM host, or 0
 global g_qemun
@@ -2278,7 +2274,7 @@ word run-case
         strlist_new
         c @ Case.requires@ strlist_len for
             c @ Case.requires@ c @ Case.requires@ strlist_len r@ - strlist_get
-            2dup module? if 2drop else strlist_push end
+            2dup requirement-met? if 2drop else strlist_push end
         end
         dup strlist_len if
             strlist_sort ", " join "missing dependency: " 2swap str_cat
@@ -2408,45 +2404,36 @@ word nob-check
     end
 end
 
-#venv-site [*] -> [*, addr, len | found]
-# The site-packages directory of the root's .venv.
-word venv-site
-    g_root @ g_rootn @ ".venv/lib" join-path
-    2dup str_copy listdir dup 0 < if drop 2drop 0 0 0 ret end
-    with lib libn dl in
-        0 0 0
-        dl @ dl_len for
-            dup 0 == if
-                drop 2drop
-                lib @ libn @ dl @ dl @ dl_len r@ - dl_name join-path "site-packages" join-path
-                2dup dir?
-            end
-        end
-        dl @ dl_free
-    end
-end
+global g_requirements       # string list: a requirement's name, "1" or "0" (whether it is met), ...
 
-global g_modules            # string list: a module's name, "1" or "0" (whether Python finds it), ...
-
-#module? [*, name | namen] -> [* | flag]
-# Whether Python (the root's .venv's, else python3) finds a module of that
-# name, as test.py asks its own (importlib.util.find_spec); the answer is
-# kept, so ask in the runner before the cases' processes start.
-word module?
+#requirement-met? [*, name | namen] -> [* | flag]
+# Whether the library a case requires is there: libNAME.a or libNAME.so in
+# the root's tools/vendor, the file $L2_KEYSTONE_PATH names (for keystone),
+# or libNAME.so in the system's library directories.  The answer is kept.
+word requirement-met?
     with m mn in
-        g_modules @ 0 == if strlist_new g_modules swap ! end
-        -1 g_modules @ strlist_len 2 / for
-            g_modules @ strlist_len 2 / r@ - 2 *
+        g_requirements @ 0 == if strlist_new g_requirements swap ! end
+        -1 g_requirements @ strlist_len 2 / for
+            g_requirements @ strlist_len 2 / r@ - 2 *
             with i in
-                g_modules @ i @ strlist_get m @ mn @ streq if drop i @ end
+                g_requirements @ i @ strlist_get m @ mn @ streq if drop i @ end
             end
         end
-        dup 0 >= if g_modules @ swap 1 + strlist_get "1" streq ret end drop
-        strlist_new g_python @ g_pythonn @ strlist_push "-c" strlist_push
-        "import importlib.util, sys\ntry:\n    found = importlib.util.find_spec(sys.argv[1]) is not None\nexcept (ImportError, ValueError):\n    found = False\nsys.exit(0 if found else 1)\n"
-        strlist_push m @ mn @ strlist_push
-        g_base_env @ 0 -1 -1 run Proc.code@ 0 ==
-        dup g_modules @ m @ mn @ str_copy strlist_push rot if "1" else "0" end strlist_push g_modules swap !
+        dup 0 >= if g_requirements @ swap 1 + strlist_get "1" streq ret end drop
+        0
+        "lib" m @ mn @ str_cat
+        with ln lnn in
+            g_root @ g_rootn @ "tools/vendor" join-path ln @ lnn @ ".a" str_cat join-path exists or
+            g_root @ g_rootn @ "tools/vendor" join-path ln @ lnn @ ".so" str_cat join-path exists or
+            m @ mn @ "keystone" streq if
+                g_base_env @ "L2_KEYSTONE_PATH" env-get if exists else 2drop 0 end or
+            end
+            "/usr/lib/x86_64-linux-gnu" ln @ lnn @ ".so" str_cat join-path exists or
+            "/usr/lib64" ln @ lnn @ ".so" str_cat join-path exists or
+            "/usr/lib" ln @ lnn @ ".so" str_cat join-path exists or
+            "/usr/local/lib" ln @ lnn @ ".so" str_cat join-path exists or
+        end
+        dup g_requirements @ m @ mn @ str_copy strlist_push rot if "1" else "0" end strlist_push g_requirements swap !
     end
 end
 
@@ -2455,20 +2442,7 @@ end
 word deps-missing?
     Case.requires@
     with rq in
-        0 rq @ strlist_len for rq @ rq @ strlist_len r@ - strlist_get module? not or end
-    end
-end
-
-#find-modules [* | cases] -> [*]
-# Asks Python once for each module the cases' "requires" name.
-word find-modules
-    with cs in
-        cs @ da_len for
-            cs @ cs @ da_len r@ - da_get Case.requires@
-            with rq in
-                rq @ strlist_len for rq @ rq @ strlist_len r@ - strlist_get module? drop end
-            end
-        end
+        0 rq @ strlist_len for rq @ rq @ strlist_len r@ - strlist_get requirement-met? not or end
     end
 end
 
@@ -3065,8 +3039,6 @@ word setup
     g_build @ g_buildn @ str_copy mkdir_p drop
     # (commands run in the root, as test.py's)
     g_root @ g_rootn @ str_copy drop syscall.chdir drop
-    g_root @ g_rootn @ ".venv/bin/python" join-path 2dup exists not if 2drop "python3" end
-    g_pythonn swap ! g_python swap !
     strlist_new envp
     with sl e in
         while e @ @ do
@@ -3093,11 +3065,7 @@ word setup
     "L2_CHECK_RSTACK" env-flag g_rstack_env swap !
     g_root @ g_rootn @ "tools/vendor/libkeystone.so" join-path 2dup exists if
         g_ksn swap ! g_ks swap !
-    else
-        2drop venv-site if "keystone/libkeystone.so" join-path 2dup exists if
-            g_ksn swap ! g_ks swap ! else 2drop end
-        else 2drop end
-    end
+    else 2drop end
     g_jobs @ 0 == if cpu_count g_jobs swap ! end
     1 isatty g_base_env @ "NO_COLOR" env-get nip nip not and g_color swap !
 end
@@ -3123,7 +3091,6 @@ word main
     with sel in
         sel @ da_len 0 == if "no tests matched the provided filters" eputs 1 ret end
         g_list @ if sel @ sel @ da_len print-listing 0 ret end
-        sel @ find-modules
         sel @ ensure-libl2
         monotonic_ns
         sel @ sel @ da_len run-cases

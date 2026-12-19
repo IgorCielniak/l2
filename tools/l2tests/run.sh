@@ -34,16 +34,6 @@ if [ ${#suites[@]} -eq 0 ]; then
     suites=(tools/l2tests/test_*.sl)
 fi
 
-# The compile-time assembler: the Python keystone package's library, as
-# test.py finds it, when the environment does not name one.
-if [ -z "${L2_KEYSTONE_PATH:-}" ]; then
-    for lib in .venv/lib/python*/site-packages/keystone/libkeystone.so; do
-        if [ -f "$lib" ]; then
-            export L2_KEYSTONE_PATH="$PWD/$lib"
-        fi
-    done
-fi
-
 mkdir -p build/l2tests
 status=0
 for src in "${suites[@]}"; do

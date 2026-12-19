@@ -121,35 +121,14 @@ word read-scratch
     scratch-path file_read not if 2drop "" end
 end
 
-#keystone [*] -> [*, addr | len]
-# The libkeystone.so of the root's .venv (the Python keystone package's),
-# or an empty string when it has none.
-word keystone
-    ".venv/lib" root-path 2dup listdir
-    dup 0 < if drop 2drop "" ret end
-    with lib libn dl in
-        "" dl @ dl_len for
-            dl @ dl @ dl_len r@ - dl_name
-            2dup "python" starts_with? if
-                lib @ libn @ 2swap path_join "site-packages/keystone/libkeystone.so" path_join
-                2dup is_file? if 2swap 2drop else 2drop end
-            else 2drop end
-        end
-    end
-end
-
 #__sup_command [*, dir, dir_len, prog | prog_len] -> [* | cmd]
-# env(1) running PROG in DIR (when not empty), with NO_COLOR=1, no
-# L2_FORCE_COLOR, and L2_KEYSTONE_PATH set to the root's .venv's keystone
-# when the environment does not set it (as test.py does).
+# env(1) running PROG in DIR (when not empty), with NO_COLOR=1 and no
+# L2_FORCE_COLOR.
 word __sup_command
     with d dn p pn in
         "env" cmd_new "-u" cmd_arg "L2_FORCE_COLOR" cmd_arg
         dn @ if "-C" cmd_arg d @ dn @ cmd_arg end
         "NO_COLOR=1" cmd_arg
-        "L2_KEYSTONE_PATH" getenv nip nip not if
-            keystone dup if "L2_KEYSTONE_PATH=" 2swap str_cat cmd_arg else 2drop end
-        end
         p @ pn @ cmd_arg
     end
 end

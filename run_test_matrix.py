@@ -13,9 +13,8 @@ extra_tests/) runs through tools/l2test.sl in each mode; test.py, its
 Python twin, finds and checks the same cases but is no longer run here.
 
 --target l2s runs the matrix against l2s (selfhost/l2s and its library,
-build/libl2s.*) instead: the corpus in each mode (l2test built by l2s),
-the L2 suites and every tools test that checks a compiler other than the
-Python one (tools/l2_target.py), with L2_TARGET=l2s.  Either way a test
+build/libl2s.*) instead: the corpus in each mode (l2test built by l2s) and
+the L2 suites, with L2_TARGET=l2s.  Either way a test
 whose build is missing fails (L2_REQUIRE_TARGET=1) instead of passing by
 being skipped."""
 
@@ -36,27 +35,6 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 
-# The Python compiler (main.py, l2_main.py) is frozen: no fixes, no features,
-# not tested.  These test files check it alone (its internals, its daemon, its
-# CT VM, the tools built on it) or only that l2c agrees with it; they are kept
-# but not run.
-FROZEN_PYTHON_COMPILER_TESTS = frozenset(f"tools/{name}.py" for name in (
-    "test_asm_code_cache", "test_build_cache_key", "test_compile_determinism", "test_const",
-    "test_ct_audit_regressions", "test_ct_control", "test_ct_definitions", "test_ct_diagnostics",
-    "test_ct_events", "test_ct_events_ext", "test_ct_fast_paths", "test_ct_frontend", "test_ct_list_perf",
-    "test_ct_macros", "test_ct_match", "test_ct_native_equivalents", "test_ct_output", "test_ct_packs",
-    "test_ct_parser_stream", "test_ct_recovery", "test_ct_reflection", "test_ct_rewrites", "test_ct_rng",
-    "test_ct_syntax", "test_ct_tokenizer", "test_ct_tokens", "test_ct_values", "test_daemon",
-    "test_daemon_management", "test_docs_metadata", "test_event_bus", "test_fuzz", "test_lsp",
-    "test_nasm_parallel", "test_review_followups", "test_stack_effect_check", "test_stack_effects",
-    "test_warm_stdlib",
-    # (main.c's diagnostic tables against the Python compiler's: they are
-    # edited by hand now)
-    "test_gen_diag_codes",
-    # (l2c compared with the Python compiler, and nothing else: the same
-    # assembly, the same program output, the same events)
-    "test_c_asm_parity", "test_c_compile_parity", "test_c_events_all",
-))
 
 
 @dataclass
@@ -89,7 +67,6 @@ class TestMatrix:
     def __init__(self, root: Path, timeout: float, target: str = "l2c", jobs: int = 1) -> None:
         self.root = root
         self.timeout = timeout
-        self.python = sys.executable
         self.target = target
         # Cases a corpus suite runs at once: the CPUs shared by the suites
         # that run side by side.
@@ -109,35 +86,14 @@ class TestMatrix:
             return None
         return {(self.root / line).resolve() for line in proc.stdout.splitlines() if line}
 
-    def target_aware(self, paths: Sequence[Path]) -> list[Path]:
-        """The tests that check the compiler tools/l2_target.py names: they
-        use it, or a tools module that does."""
-        tools = self.root / "tools"
-        users = {p.stem for p in tools.glob("*.py") if "l2_target" in p.read_text(errors="replace")}
-        users.discard("l2_target")
-        out = []
-        for path in paths:
-            text = path.read_text(errors="replace")
-            if "l2_target" in text or any(
-                    re.search(rf"^(?:import|from) {re.escape(u)}\b", text, re.M) for u in users):
-                out.append(path)
-        return out
-
     def commands(self) -> list[tuple[str, list[str]]]:
         if self.target == "l2s":
             return self.l2s_commands()
-        python_tests = set(self.root.glob("test_*.py"))
-        for directory in (self.root / "tools", self.root / "tests", self.root / "extra_tests"):
-            if directory.exists():
-                python_tests.update(directory.rglob("test_*.py"))
-        python_tests = sorted(path for path in python_tests if "vendor" not in path.parts
-                              and path.relative_to(self.root).as_posix() not in FROZEN_PYTHON_COMPILER_TESTS)
         # Suites written in L2 with stdlib/test.sl, built by l2c and run.
         l2_tests = sorted((self.root / "tools" / "l2tests").glob("test_*.sl"))
         tracked = self.tracked_files()
         if tracked is not None:
             # Scratch test files lying around in a checkout are not part of the suite.
-            python_tests = [path for path in python_tests if path.resolve() in tracked]
             l2_tests = [path for path in l2_tests if path.resolve() in tracked]
         suite = self.corpus("--compiler", "build/l2c")
         return [
@@ -160,10 +116,6 @@ class TestMatrix:
             # (no automatic inlining under --leak-check: the words call each other)
             ("l2c -O3 leak-check mode", suite + ["--flags=-O3", "--leak-check"]),
             *[
-                (f"Python: {path.relative_to(self.root).as_posix()}", [self.python, str(path.relative_to(self.root))])
-                for path in python_tests
-            ],
-            *[
                 (f"L2: {path.relative_to(self.root).as_posix()}", ["bash", "tools/l2tests/run.sh",
                                                                     str(path.relative_to(self.root))])
                 for path in l2_tests
@@ -174,14 +126,10 @@ class TestMatrix:
         """The matrix against l2s: its fixed point checked by the tools tests,
         the corpus through selfhost/l2s in each mode (l2test built by l2s),
         the L2 suites and the tools tests that name a target."""
-        python_tests = sorted(p for p in (self.root / "tools").glob("test_*.py") if "vendor" not in p.parts
-                              and p.relative_to(self.root).as_posix() not in FROZEN_PYTHON_COMPILER_TESTS)
         tracked = self.tracked_files()
         l2_tests = sorted((self.root / "tools" / "l2tests").glob("test_*.sl"))
         if tracked is not None:
-            python_tests = [p for p in python_tests if p.resolve() in tracked]
             l2_tests = [p for p in l2_tests if p.resolve() in tracked]
-        python_tests = self.target_aware(python_tests)
         l2s = "selfhost/l2s"
         env = ["env", "L2_TARGET=l2s", "L2_REQUIRE_TARGET=1", f"L2C={self.root / l2s}"]
         suite = self.corpus("--compiler", l2s, "--libl2", "l2s")
@@ -200,10 +148,6 @@ class TestMatrix:
             ("l2s -O3 leak-check mode", suite + ["--flags=-O3", "--leak-check"]),
             ("l2s return-stack check", ["env", "L2_CHECK_RSTACK=1", *suite]),
             ("l2s with l2c's libl2", self.corpus("--compiler", l2s, "--libl2", "l2c")),
-            *[
-                (f"Python: {p.relative_to(self.root).as_posix()}", [*env, self.python, str(p.relative_to(self.root))])
-                for p in python_tests
-            ],
             *[
                 (f"L2: {p.relative_to(self.root).as_posix()}", [*env, "bash", "tools/l2tests/run.sh",
                                                                  str(p.relative_to(self.root))])

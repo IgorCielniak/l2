@@ -88,6 +88,7 @@ import float.sl
 import str.sl
 import math.sl
 import linedit.sl
+import smap.sl
 
 # ---- Running machine code ---------------------------------------------------------
 
@@ -51519,7 +51520,12 @@ end
 # The runtime's labels other code reaches (first: an :asm body may name
 # them extern, which nasm takes only after their definition); a library's
 # weak, so that a program linking it (or two libraries) has one of each.
+# The stacks' sizes before them, as l2c's: in the header, so that nasm in
+# parallel parts (np-plan) repeats them in each.
 word put-runtime-globals
+    "%define DSTK_BYTES " type opt-dsz @ dup 0 == if drop 65536 end put-dec nl
+    "%define RSTK_BYTES " type opt-rsz @ dup 0 == if drop 65536 end put-dec nl
+    "%define PRINT_BUF_BYTES 128" say
     opt-rtx @ if
         "extern sys_argc\nextern sys_argv\nextern dstack\nextern dstack_top\nextern rstack\nextern rstack_top" say
         # (the eval library's code between two labels: --leak-check traces
@@ -51660,9 +51666,6 @@ word epilogue
         "alignb 16" say
         "bss_list_" type dup put-dec ": resq " type bss entry @ 1 + put-dec nl
     end
-    "%define DSTK_BYTES " type opt-dsz @ dup 0 == if drop 65536 end put-dec nl
-    "%define RSTK_BYTES " type opt-rsz @ dup 0 == if drop 65536 end put-dec nl
-    "%define PRINT_BUF_BYTES 128" say
     ct-pre-n @ if
         "section .text" say
         ct-pre ct-pre-n @ type
@@ -68488,6 +68491,1179 @@ word tb-fingerprint
     end
 end
 
+# ---- nasm in parallel parts -------------------------------------------------
+#
+# As l2c's (nasm_plan_parts, run_nasm_parallel) and the Python compiler's
+# (_nasm_plan_parts, _run_nasm_parallel): the same parts.  nasm is single-
+# threaded, and on a large file each pass only lengthens the jumps the
+# pass before moved out of reach (a chain of jumps over each other takes a
+# pass per link: l2s.sl's code needs some 500 passes).  A large executable
+# is split into parts assembled by concurrent nasm processes, then joined
+# with ld -r into the one object the link expects.  Part 0 keeps all but
+# whole word definitions (w_NAME: blocks) that can move: the header, data,
+# bss, _start, and any block that is exported, uses nasm's preprocessor,
+# data or alignment directives, quotes or externs, or that could fall
+# through into its neighbour.  A label used across parts gets a hidden
+# alias at the same address (__l2_part_NAME); the part using it maps the
+# name to the alias with %define, so no original name becomes global.  If
+# a part fails or prints anything, the whole file is assembled the normal
+# way, so errors and warnings are nasm's own.  L2_NASM_PARALLEL=0 turns it
+# off; =force splits a file of any size.
+
+#np-sp? [* | c] -> [* | flag]
+# Python's whitespace (str.split's), in ASCII.
+word np-sp?
+    dup 32 == over 9 >= 2 pick 13 <= and or
+    swap dup 0x1c >= swap 0x1f <= and or
+end
+
+#np-alpha? [* | c] -> [* | flag]
+word np-alpha? dup 'a' >= over 'z' <= and swap dup 'A' >= swap 'Z' <= and or end
+
+#np-digit? [* | c] -> [* | flag]
+word np-digit? dup '0' >= swap '9' <= and end
+
+#np-idc? [* | c] -> [* | flag]
+# A name's character: [A-Za-z0-9_.$@#~?].
+word np-idc?
+    dup np-alpha? over np-digit? or over '_' == or over '.' == or over '$' == or
+    over '@' == or over '#' == or over '~' == or swap '?' == or
+end
+
+#np-id0? [* | c] -> [* | flag]
+# A name's first character: [A-Za-z_.?@].
+word np-id0? dup np-alpha? over '_' == or over '.' == or over '?' == or swap '@' == or end
+
+#np-sym0? [* | c] -> [* | flag]
+# A defined symbol's first character: [A-Za-z_?].
+word np-sym0? dup np-alpha? over '_' == or swap '?' == or end
+
+#np-wch? [* | c] -> [* | flag]
+# A regex word character (\w, a byte past ASCII one).
+word np-wch? dup np-alpha? over np-digit? or over '_' == or swap 0x80 >= or end
+
+#np-hex? [* | c] -> [* | flag]
+word np-hex? dup np-digit? over 'a' >= 2 pick 'f' <= and or swap dup 'A' >= swap 'F' <= and or end
+
+#np-lc [* | c] -> [* | c]
+word np-lc dup 'A' >= over 'Z' <= and if 32 + end end
+
+#np-ieq? [*, a, n, b | m] -> [* | flag]
+# The two the same but for the case of ASCII letters.
+word np-ieq?
+    with a n b m in
+        n @ m @ != if 0 ret end
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@ np-lc b @ i @ + c@ np-lc != if 0 ret end
+                i i @ 1 + !
+            end
+        end
+        1
+    end
+end
+
+#np-eol [*, t, at | n] -> [* | pos]
+# The next newline from at on (n: none).
+word np-eol
+    with t at n in
+        at @
+        while dup n @ < if t @ over + c@ '\n' != else 0 end do 1 + end
+    end
+end
+
+#np-code [*, t, s | e] -> [*, a | n]
+# t[s, e) less its comment and the whitespace around it (in place).
+word np-code
+    with t s e in
+        s @
+        while dup e @ < if t @ over + c@ ';' != else 0 end do 1 + end
+        e swap !
+        while s @ e @ < if t @ s @ + c@ np-sp? else 0 end do s s @ 1 + ! end
+        while e @ s @ > if t @ e @ + 1 - c@ np-sp? else 0 end do e e @ 1 - ! end
+        t @ s @ + e @ s @ -
+    end
+end
+
+#np-kw? [*, t, at, n, kw, kwn | boundary] -> [* | flag]
+# The keyword at t[at] (any case), and when boundary no word character
+# after it.
+word np-kw?
+    with t at n ka kn bd in
+        at @ kn @ + n @ > if 0 ret end
+        t @ at @ + kn @ ka @ kn @ np-ieq? not if 0 ret end
+        bd @ not if 1 ret end
+        at @ kn @ + n @ == if 1 ret end
+        t @ at @ kn @ + + c@ np-wch? not
+    end
+end
+
+#np-skip-blank [*, t, at | n] -> [* | pos]
+# Past the spaces and tabs at t[at].
+word np-skip-blank
+    with t at n in
+        at @
+        while dup n @ < if t @ over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+    end
+end
+
+# A buffer (32 bytes): its bytes, their count, its room, and whether a
+# line was put (np-ln: a newline before each but the first).
+
+#np-buf [*] -> [* | b]
+word np-buf
+    32 halloc
+    dup 256 halloc !
+    dup 8 + 0 ! dup 16 + 256 ! dup 24 + 0 !
+end
+
+#np-put [*, b, a | n] -> [*]
+word np-put
+    with b a n in
+        b @ 8 + @ n @ + b @ 16 + @ > if
+            b @ 16 + @ 2 * b @ 8 + @ n @ + max
+            dup halloc
+            dup b @ @ b @ 8 + @ memcpy 2drop
+            b @ @ hfree
+            b @ swap !
+            b @ 16 + swap !
+        end
+        b @ @ b @ 8 + @ + a @ n @ memcpy 2drop
+        b @ 8 + dup @ n @ + !
+    end
+end
+
+#np-putc [*, b | c] -> [*]
+word np-putc with b c in b @ c 1 np-put end end
+
+#np-ln [*, b, a | n] -> [*]
+# A line: a newline before it, but for the buffer's first.
+word np-ln
+    with b a n in
+        b @ 24 + @ if b @ '\n' np-putc end
+        b @ 24 + 1 !
+        b @ a @ n @ np-put
+    end
+end
+
+#np-text [* | b] -> [*, a | n]
+word np-text dup @ swap 8 + @ end
+
+#np-uncomment [*, t, s | e] -> [* | b]
+# t[s, e) without its comments (; to the line's end), in a new buffer.
+word np-uncomment
+    np-buf
+    with t s e b in
+        while s @ e @ < do
+            s @
+            while dup e @ < if t @ over + c@ ';' != else 0 end do 1 + end
+            with semi in
+                b @ t @ s @ + semi @ s @ - np-put
+                semi @ e @ < if t @ semi @ e @ np-eol else e @ end s swap !
+            end
+        end
+        b @
+    end
+end
+
+#np-idents [*, t, n | set] -> [*]
+# The names t reads (each [A-Za-z_.?@][A-Za-z0-9_.$@#~?]*) in the set,
+# borrowed from t.
+word np-idents
+    0
+    with t n set i in
+        while i @ n @ < do
+            t @ i @ + c@ np-id0? not if
+                i i @ 1 + !
+            else
+                i @
+                with s in
+                    i i @ 1 + !
+                    while i @ n @ < if t @ i @ + c@ np-idc? else 0 end do i i @ 1 + ! end
+                    set @ t @ s @ + i @ s @ - 1 smap_set drop
+                end
+            end
+        end
+    end
+end
+
+#np-last [*, t, s | e] -> [*, a | n]
+# The mnemonic the last code line of t[s, e) starts with (after any
+# label), lower or upper case; ":" for a line that is only a label, ""
+# for none.
+word np-last
+    with t s e in
+        begin
+            e @
+            with st in
+                while st @ s @ > if t @ st @ + 1 - c@ '\n' != else 0 end do st st @ 1 - ! end
+                t @ st @ e @ np-code
+                with ca cn in
+                    cn @ if
+                        0
+                        with k in
+                            while k @ cn @ < if ca @ k @ + c@ np-sp? not else 0 end do k k @ 1 + ! end
+                            k @ if ca @ k @ + 1 - c@ ':' == else 0 end if
+                                k @
+                                while dup cn @ < if ca @ over + c@ np-sp? else 0 end do 1 + end
+                                dup
+                                while dup cn @ < if ca @ over + c@ np-sp? not else 0 end do 1 + end
+                                with r q in
+                                    q @ r @ > if ca @ r @ + q @ r @ - else ":" end
+                                end
+                            else
+                                ca @ k @
+                            end
+                        end
+                        ret
+                    end
+                end
+                st @ s @ <= if "" ret end
+                e st @ 1 - !
+            end
+        again
+    end
+end
+
+#np-exit? [*, a | n] -> [* | flag]
+# ret or jmp.
+word np-exit? 2dup "ret" np-ieq? -rot "jmp" np-ieq? or end
+
+#np-slots [* | sm] -> [*, slots | n]
+# The map's slots (32 bytes each: a hash, 2 or more for an entry; the
+# key's address and length; the value).
+word np-slots dup 16 + @ swap 8 + @ end
+
+#np-keys [* | sm] -> [*, recs | n]
+# The map's keys (16 bytes each: address, length), sorted (byte order).
+word np-keys
+    np-slots
+    with sl n in
+        n @ 16 * 16 max halloc 0
+        with recs k in
+            0
+            with i in
+                while i @ n @ < do
+                    sl @ i @ 32 * +
+                    dup @ 2 >= if
+                        dup 8 + @ recs @ k @ 16 * + swap !
+                        16 + @ recs @ k @ 16 * + 8 + swap !
+                        k k @ 1 + !
+                    else drop end
+                    i i @ 1 + !
+                end
+            end
+            recs @ k @ 16 &np-str<= np-msort
+            recs @ k @
+        end
+    end
+end
+
+#np-str<= [*, x | y] -> [* | flag]
+# The record x's string before y's or the same (byte order).
+word np-str<=
+    with x y in x @ @ x @ 8 + @ y @ @ y @ 8 + @ strcmp 0 <= end
+end
+
+#np-cell<= [*, x | y] -> [* | flag]
+word np-cell<= swap @ swap @ <= end
+
+#np-msort [*, recs, n, size | le] -> [*]
+# The n records of size bytes at recs sorted, stably (a merge sort; le
+# [*, x | y] -> [* | flag] the records' order, by address).
+word np-msort
+    with recs n size le in
+        n @ 2 < if ret end
+        n @ size @ * halloc
+        recs @ 1
+        with tmp src w in
+            while w @ n @ < do
+                0
+                with lo in
+                    while lo @ n @ < do
+                        lo @ w @ + n @ min lo @ w @ 2 * + n @ min
+                        with mid hi in
+                            lo @ mid @ lo @
+                            with i j k in
+                                while k @ hi @ < do
+                                    j @ hi @ >= if
+                                        1
+                                    else
+                                        i @ mid @ < if
+                                            src @ i @ size @ * + src @ j @ size @ * + le @ call
+                                        else 0 end
+                                    end
+                                    if
+                                        tmp @ k @ size @ * + src @ i @ size @ * + size @ memcpy 2drop i i @ 1 + !
+                                    else
+                                        tmp @ k @ size @ * + src @ j @ size @ * + size @ memcpy 2drop j j @ 1 + !
+                                    end
+                                    k k @ 1 + !
+                                end
+                            end
+                        end
+                        lo lo @ w @ 2 * + !
+                    end
+                end
+                # (the merged run back where the next merge reads it)
+                src @ tmp @ n @ size @ * memcpy 2drop
+                w w @ 2 * !
+            end
+            tmp @ hfree
+        end
+    end
+end
+
+# The plan's state (np-plan's cx, 176 bytes): +0 the text (a newline put
+# first, for the scan), +8 its length, +16 the globals, +24 the externs,
+# +32 NAME equ NUMBER's values (16-byte records), +40 who defines each
+# label (its part + 1), +48 the header's %defines (16-byte records), +56
+# and +64 the .note.GNU-stack section's line, +72 the blocks that can
+# move (24 bytes: start, end, lines), +80 the code's lines, +88 the
+# blocks', +96 the parts at most, +112 each block's part, +120 the parts
+# used and +128 their count, +136 each part's text, +144 the names each
+# part reads, +152 the labels it takes from another (records, count),
+# +160 the labels aliased, +168 where the first w_ block is.
+
+#np-rec [*, buf, a | n] -> [*]
+# A 16-byte record of the text put.
+word np-rec with b a n in b @ a 8 np-put b @ n 8 np-put end end
+
+#np-names-into [*, set, a | n] -> [*]
+# A global's or extern's names (NAME[:kind], ...) in the set.
+word np-names-into
+    with set a n in
+        0
+        with i in
+            begin
+                i @
+                while dup n @ < if a @ over + c@ ',' != else 0 end do 1 + end
+                with e in
+                    i @
+                    while dup e @ < if a @ over + c@ ':' != else 0 end do 1 + end
+                    with c in
+                        while i @ c @ < if a @ i @ + c@ np-sp? else 0 end do i i @ 1 + ! end
+                        while c @ i @ > if a @ c @ + 1 - c@ np-sp? else 0 end do c c @ 1 - ! end
+                        set @ a @ i @ + c @ i @ - 1 smap_set drop
+                    end
+                    e @ n @ >= if ret end
+                    i e @ 1 + !
+                end
+            again
+        end
+    end
+end
+
+#np-kw-index [*, t, q | n] -> [* | k]
+# The directive at t[q] (1 section, 2 segment, 3 global, 4 extern, 5
+# default, 6 bits, 7 cpu, 8 absolute, 9 org; 0 none).
+word np-kw-index
+    with t q n in
+        t @ q @ n @ "section" 1 np-kw? if 1 ret end
+        t @ q @ n @ "segment" 1 np-kw? if 2 ret end
+        t @ q @ n @ "global" 1 np-kw? if 3 ret end
+        t @ q @ n @ "extern" 1 np-kw? if 4 ret end
+        t @ q @ n @ "default" 1 np-kw? if 5 ret end
+        t @ q @ n @ "bits" 1 np-kw? if 6 ret end
+        t @ q @ n @ "cpu" 1 np-kw? if 7 ret end
+        t @ q @ n @ "absolute" 1 np-kw? if 8 ret end
+        t @ q @ n @ "org" 1 np-kw? if 9 ret end
+        0
+    end
+end
+
+#np-directives [* | cx] -> [* | ok]
+# The header's %defines, the sections, globals and externs; 0 for
+# anything else (a [directive], another %, an unknown section, default,
+# bits, cpu, absolute, org): the file is assembled whole.
+word np-directives
+    with cx in
+        cx @ @ cx @ 8 + @
+        with t n in
+            0
+            with p in
+                while p @ n @ < do
+                    t @ p @ 1 + n @ np-skip-blank
+                    with q in
+                        q @ n @ < if
+                            t @ q @ + c@
+                            with c in
+                                c @ '%' == c @ '[' == or if c @ 0 else 0 t @ q @ n @ np-kw-index end
+                                with kind kw in
+                                    kind @ kw @ or if
+                                        t @ p @ t @ p @ 1 + n @ np-eol np-code
+                                        with la ln in
+                                            kind @ '[' == if 0 ret end
+                                            kind @ '%' == if
+                                                ln @ 8 >= if la @ 8 "%define " np-ieq? else 0 end
+                                                p @ cx @ 168 + @ < and not if 0 ret end
+                                                cx @ 48 + @ la @ ln @ np-rec
+                                            else
+                                                kw @ 5 >= if 0 ret end
+                                                0
+                                                while dup ln @ < if la @ over + c@ np-sp? not else 0 end do 1 + end
+                                                while dup ln @ < if la @ over + c@ np-sp? else 0 end do 1 + end
+                                                with b in
+                                                    kw @ 3 < if
+                                                        b @
+                                                        while dup ln @ < if la @ over + c@ np-sp? not else 0 end do 1 + end
+                                                        la @ b @ + swap b @ -
+                                                        with na nn in
+                                                            na @ nn @ ".note.GNU-stack" s=
+                                                            with note in
+                                                                note @ na @ nn @ ".text" s= or na @ nn @ ".data" s= or
+                                                                na @ nn @ ".bss" s= or not if 0 ret end
+                                                                note @ if cx @ 56 + la @ ! cx @ 64 + ln @ ! end
+                                                            end
+                                                        end
+                                                    else
+                                                        b @ ln @ >= if 0 ret end
+                                                        kw @ 3 == if cx @ 16 + @ else cx @ 24 + @ end
+                                                        la @ b @ + ln @ b @ - np-names-into
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    t @ p @ 1 + n @ np-eol p swap !
+                end
+            end
+        end
+        1
+    end
+end
+
+#np-blank? [*, t, q | n] -> [* | flag]
+# A space or a tab at t[q].
+word np-blank? with t q n in q @ n @ < if t @ q @ + c@ dup 32 == swap 9 == or else 0 end end end
+
+#np-equs [* | cx] -> [*]
+# Each NAME equ NUMBER (put in the parts that read NAME; the last one's).
+word np-equs
+    with cx in
+        cx @ @ cx @ 8 + @
+        with t n in
+            0
+            with p in
+                while p @ n @ < do
+                    t @ p @ 1 + n @ np-skip-blank
+                    with q in
+                        q @ n @ < if t @ q @ + c@ np-sym0? else 0 end if
+                            q @
+                            with s in
+                                q q @ 1 + !
+                                while q @ n @ < if t @ q @ + c@ np-idc? else 0 end do q q @ 1 + ! end
+                                q @
+                                with ne in
+                                    t @ q @ n @ np-blank? if
+                                        t @ q @ n @ np-skip-blank q swap !
+                                        t @ q @ n @ "equ" 0 np-kw? if
+                                            q q @ 3 + !
+                                            t @ q @ n @ np-blank? if
+                                                t @ q @ n @ np-skip-blank q swap !
+                                                q @
+                                                with vs in
+                                                    q @ n @ < if t @ q @ + c@ '-' == else 0 end if q q @ 1 + ! end
+                                                    q @
+                                                    with ds in
+                                                        q @ 2 + n @ < if
+                                                            t @ q @ + c@ '0' == t @ q @ + 1 + c@ 'x' == and t @ q @ + 2 + c@ np-hex? and
+                                                        else 0 end
+                                                        if
+                                                            q q @ 2 + !
+                                                            while q @ n @ < if t @ q @ + c@ np-hex? else 0 end do q q @ 1 + ! end
+                                                            1
+                                                        else
+                                                            while q @ n @ < if t @ q @ + c@ np-digit? else 0 end do q q @ 1 + ! end
+                                                            q @ ds @ !=
+                                                        end
+                                                        if
+                                                            q @
+                                                            with ve in
+                                                                t @ q @ n @ np-skip-blank q swap !
+                                                                q @ n @ < if t @ q @ + c@ ';' == else 0 end if t @ q @ n @ np-eol q swap ! end
+                                                                q @ n @ < if t @ q @ + c@ '\n' == else 1 end if
+                                                                    cx @ 32 + @ t @ s @ + ne @ s @ -
+                                                                    16 halloc dup t @ vs @ + ! dup 8 + ve @ vs @ - !
+                                                                    smap_set drop
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    t @ p @ 1 + n @ np-eol p swap !
+                end
+            end
+        end
+    end
+end
+
+#np-boundary [*, t, p | n] -> [*, kind, a | len]
+# Whether the line after t[p] begins a segment: 1 a w_NAME: block (its
+# name), 2 _start:, 3 a section (its name); 0 none.
+word np-boundary
+    with t p n in
+        p @ 1 +
+        with q in
+            q @ 1 + n @ < if t @ q @ + c@ 'w' == t @ q @ + 1 + c@ '_' == and else 0 end if
+                q @ 2 +
+                while dup n @ < if t @ over + c@ np-idc? else 0 end do 1 + end
+                with r in
+                    r @ n @ < if t @ r @ + c@ ':' == else 0 end if 1 t @ q @ + r @ q @ - ret end
+                end
+            end
+            q @ 7 + n @ <= if t @ q @ + 7 "_start:" s= else 0 end if 2 0 0 ret end
+            t @ q @ n @ np-skip-blank
+            with r in
+                t @ r @ n @ "section" 0 np-kw? t @ r @ n @ "segment" 0 np-kw? or if
+                    r @ 7 +
+                    with sp in
+                        t @ sp @ n @ np-skip-blank
+                        with ns in
+                            ns @
+                            while dup n @ < if t @ over + c@ np-sp? not else 0 end do 1 + end
+                            with re in
+                                re @ sp @ > ns @ sp @ > and re @ ns @ > and if 3 t @ ns @ + re @ ns @ - ret end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        0 0 0
+    end
+end
+
+#np-unmovable? [*, a | n] -> [* | flag]
+# A directive a block that moves cannot have (any case).
+word np-unmovable?
+    "align alignb times section segment global extern common default bits cpu struc endstruc istruc iend at incbin org absolute static required use16 use32 use64 equ warning db dw dd dq dt do dy dz resb resw resd resq rest reso resy resz"
+    0
+    with a n la ln i in
+        while i @ ln @ < do
+            i @
+            while dup ln @ < if la @ over + c@ 32 != else 0 end do 1 + end
+            with e in
+                a @ n @ la @ i @ + e @ i @ - np-ieq? if 1 ret end
+                i e @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+#np-movable? [*, cx, s | e] -> [* | flag]
+# The block t[s, e) can move: without $$, quotes, a directive of
+# np-unmovable?'s, a global's label, or an extern's name.
+word np-movable?
+    with cx s e in
+        cx @ @ s @ e @ np-uncomment
+        with b in
+            b @ np-text
+            with ca cn in
+                ca @ cn @ "$$" contains? ca @ cn @ "\"" contains? or
+                ca @ cn @ "'" contains? or ca @ cn @ "`" contains? or if 0 ret end
+                0
+                with i in
+                    begin
+                        while i @ cn @ < if ca @ i @ + c@ dup np-sp? swap ',' == or else 0 end do i i @ 1 + ! end
+                        i @
+                        while dup cn @ < if ca @ over + c@ dup np-sp? swap ',' == or not else 0 end do 1 + end
+                        with e2 in
+                            e2 @ i @ == if break end
+                            ca @ i @ + e2 @ i @ - np-unmovable? if 0 ret end
+                            i e2 @ !
+                        end
+                    again
+                end
+                cx @ 16 + @ np-slots
+                with sl k in
+                    0
+                    with j in
+                        while j @ k @ < do
+                            sl @ j @ 32 * +
+                            dup @ 2 >= if
+                                dup 8 + @ swap 16 + @
+                                with na nn in
+                                    np-buf
+                                    with nb in
+                                        nb @ na @ nn @ np-put nb @ ':' np-putc
+                                        ca @ cn @ nb @ np-text contains?
+                                        nb @ @ hfree nb @ hfree
+                                        if 0 ret end
+                                    end
+                                end
+                            else drop end
+                            j j @ 1 + !
+                        end
+                    end
+                end
+                cx @ 24 + @ smap_len if
+                    64 smap_new_borrowed
+                    with seen in
+                        ca @ cn @ seen @ np-idents
+                        seen @ np-slots
+                        with sl k in
+                            0
+                            with j in
+                                while j @ k @ < do
+                                    sl @ j @ 32 * +
+                                    dup @ 2 >= if
+                                        dup 8 + @ swap 16 + @
+                                        cx @ 24 + @ -rot smap_has? nip if 0 ret end
+                                    else drop end
+                                    j j @ 1 + !
+                                end
+                            end
+                        end
+                    end
+                end
+                1
+            end
+        end
+    end
+end
+
+#np-segments [* | cx] -> [*]
+# The text's segments between boundaries (w_NAME:, _start:, a section)
+# counted; the w_ blocks of the text section that may move noted (nothing
+# runs into them: the code before ends in ret or jmp; and they do not run
+# out, ending in one too).
+word np-segments
+    with cx in
+        cx @ @ cx @ 8 + @
+        1 0 0 0 0 0
+        with t n term seca secn prev pna pnn in
+            0
+            with p in
+                begin
+                    p @ n @ >=
+                    with atend in
+                        atend @ if 0 0 0 else t @ p @ n @ np-boundary end
+                        with bk ba bn in
+                            bk @ 0 != atend @ or if
+                                prev @ atend @ if n @ else p @ end
+                                with ss se in
+                                    0 ss @
+                                    with lines i in
+                                        while i @ se @ < do
+                                            t @ i @ + c@ '\n' == if lines lines @ 1 + ! end
+                                            i i @ 1 + !
+                                        end
+                                        cx @ 80 + dup @ lines @ + !
+                                        t @ ss @ se @ np-last
+                                        with la ln in
+                                            pnn @ if
+                                                la @ ln @ np-exit?
+                                                with ex in
+                                                    term @ ex @ and if cx @ 16 + @ pna @ pnn @ smap_has? nip not else 0 end if
+                                                        cx @ ss @ se @ np-movable? if
+                                                            cx @ 72 + @ ss 8 np-put
+                                                            cx @ 72 + @ se 8 np-put
+                                                            cx @ 72 + @ lines 8 np-put
+                                                            cx @ 88 + dup @ lines @ + !
+                                                        end
+                                                    end
+                                                    term ex @ !
+                                                end
+                                            else
+                                                ln @ if la @ ln @ "section" np-ieq? la @ ln @ "segment" np-ieq? or not else 0 end if
+                                                    term la @ ln @ np-exit? !
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                                pnn 0 !
+                                atend @ if ret end
+                                prev p @ !
+                                bk @ 3 == if seca ba @ ! secn bn @ ! end
+                                bk @ 1 == if seca @ secn @ ".text" s= if pna ba @ ! pnn bn @ ! end end
+                            end
+                        end
+                    end
+                    t @ p @ 1 + n @ np-eol p swap !
+                again
+            end
+        end
+    end
+end
+
+#np-balance [* | cx] -> [* | ok]
+# Each block in a part: the largest first, each to the part with the
+# fewest lines so far (part 0 starts with all that stays); 0 when one
+# part has them all.
+word np-balance
+    with cx in
+        cx @ 72 + @ dup @ swap 8 + @ 24 / cx @ 96 + @
+        with blocks nb np in
+            np @ 8 * halloc nb @ 1 max 8 * halloc nb @ 1 max 8 * halloc np @ 8 * halloc
+            with loads order asg inuse in
+                loads @ np @ 8 * 0 fill-bytes
+                inuse @ np @ 8 * 0 fill-bytes
+                loads @ cx @ 80 + @ cx @ 88 + @ - !
+                # (more lines first, then the earlier)
+                0
+                with i in
+                    while i @ nb @ < do
+                        order @ i @ 8 * + 0x7fffffff blocks @ i @ 24 * + 16 + @ - 32 shl i @ bor !
+                        i i @ 1 + !
+                    end
+                end
+                order @ nb @ 8 &np-cell<= np-msort
+                0
+                with i in
+                    while i @ nb @ < do
+                        order @ i @ 8 * + @ 0xffffffff band 0 1
+                        with idx part c in
+                            while c @ np @ < do
+                                loads @ c @ 8 * + @ loads @ part @ 8 * + @ < if part c @ ! end
+                                c c @ 1 + !
+                            end
+                            asg @ idx @ 8 * + part @ !
+                            loads @ part @ 8 * + dup @ blocks @ idx @ 24 * + 16 + @ + !
+                            inuse @ part @ 8 * + 1 !
+                        end
+                        i i @ 1 + !
+                    end
+                end
+                np @ 1 + 8 * halloc 1 1
+                with used k c in
+                    used @ 0 !
+                    while c @ np @ < do
+                        inuse @ c @ 8 * + @ if used @ k @ 8 * + c @ ! k k @ 1 + ! end
+                        c c @ 1 + !
+                    end
+                    cx @ 112 + asg @ !
+                    cx @ 120 + used @ !
+                    cx @ 128 + k @ !
+                    loads @ hfree order @ hfree inuse @ hfree
+                    k @ 2 >=
+                end
+            end
+        end
+    end
+end
+
+#np-bodies [* | cx] -> [*]
+# Each part's text: the blocks given it, part 0's all the rest.
+word np-bodies
+    with cx in
+        cx @ @ cx @ 8 + @ cx @ 72 + @ dup @ swap 8 + @ 24 / cx @ 112 + @ cx @ 96 + @
+        with t n blocks nb asg np in
+            np @ 8 * halloc
+            with bodies in
+                bodies @ np @ 8 * 0 fill-bytes
+                0
+                with u in
+                    while u @ cx @ 128 + @ < do
+                        bodies @ cx @ 120 + @ u @ 8 * + @ 8 * + np-buf !
+                        u u @ 1 + !
+                    end
+                end
+                0 0
+                with pos i in
+                    while i @ nb @ < do
+                        asg @ i @ 8 * + @ blocks @ i @ 24 * +
+                        with part bl in
+                            part @ if
+                                bodies @ @ t @ pos @ + bl @ @ pos @ - np-put
+                                bodies @ part @ 8 * + @ t @ bl @ @ + bl @ 8 + @ bl @ @ - np-put
+                                pos bl @ 8 + @ !
+                            end
+                        end
+                        i i @ 1 + !
+                    end
+                    bodies @ @ t @ pos @ + n @ pos @ - np-put
+                end
+                # (less the newline put first for the scan)
+                bodies @ @
+                with b0 in
+                    b0 @ @ dup 1 + b0 @ 8 + @ 1 - memmove
+                    b0 @ 8 + dup @ 1 - !
+                end
+                cx @ 136 + bodies @ !
+            end
+        end
+    end
+end
+
+#np-owners [* | cx] -> [* | ok]
+# Which part defines each label (0: one is defined twice, the file is
+# assembled whole).
+word np-owners
+    with cx in
+        0
+        with u in
+            while u @ cx @ 128 + @ < do
+                cx @ 120 + @ u @ 8 * + @
+                with part in
+                    cx @ 136 + @ part @ 8 * + @ np-text 0
+                    with b len p in
+                        while p @ len @ < do
+                            b @ p @ len @ np-skip-blank
+                            with q in
+                                q @ len @ < if b @ q @ + c@ np-sym0? else 0 end if
+                                    q @
+                                    with s in
+                                        q q @ 1 + !
+                                        while q @ len @ < if b @ q @ + c@ np-idc? else 0 end do q q @ 1 + ! end
+                                        q @ len @ < if b @ q @ + c@ ':' == else 0 end if
+                                            cx @ 40 + @ b @ s @ + q @ s @ - smap_has? nip if 0 ret end
+                                            cx @ 40 + @ b @ s @ + q @ s @ - part @ 1 + smap_set drop
+                                        end
+                                    end
+                                end
+                            end
+                            b @ p @ len @ np-eol 1 + p swap !
+                        end
+                    end
+                end
+                u u @ 1 + !
+            end
+        end
+        1
+    end
+end
+
+#np-imports [* | cx] -> [*]
+# The names each part reads, and those of them another part defines (its
+# imports, sorted; aliased).
+word np-imports
+    with cx in
+        cx @ 96 + @ 8 * halloc cx @ 96 + @ 16 * halloc
+        with ment imps in
+            0
+            with u in
+                while u @ cx @ 128 + @ < do
+                    cx @ 120 + @ u @ 8 * + @ 256 smap_new_borrowed
+                    with part set in
+                        ment @ part @ 8 * + set @ !
+                        # (the uncommented text kept: the names are its)
+                        cx @ 136 + @ part @ 8 * + @ np-text 0 swap np-uncomment
+                        np-text set @ np-idents
+                        set @ np-keys
+                        with recs k in
+                            k @ 16 * 16 max halloc 0 0
+                            with out m i in
+                                while i @ k @ < do
+                                    recs @ i @ 16 * +
+                                    with r in
+                                        cx @ 40 + @ r @ @ r @ 8 + @ smap_get
+                                        with smx own found in
+                                            found @ if own @ 1 - part @ != else 0 end if
+                                                out @ m @ 16 * + r @ @ !
+                                                out @ m @ 16 * + 8 + r @ 8 + @ !
+                                                m m @ 1 + !
+                                                cx @ 160 + @ r @ @ r @ 8 + @ 1 smap_set drop
+                                            end
+                                        end
+                                    end
+                                    i i @ 1 + !
+                                end
+                                imps @ part @ 16 * + out @ !
+                                imps @ part @ 16 * + 8 + m @ !
+                            end
+                            recs @ hfree
+                        end
+                    end
+                    u u @ 1 + !
+                end
+            end
+            cx @ 144 + ment @ !
+            cx @ 152 + imps @ !
+        end
+    end
+end
+
+#np-owner [*, cx, a | n] -> [* | part+1]
+# Who defines the label (0: none).
+word np-owner with cx a n in cx @ 40 + @ a @ n @ smap_get drop nip end end
+
+#np-texts [* | cx] -> [* | parts]
+# The parts' texts (a buffer each, in the order of the parts used): part
+# 0's the header's, the others' the header's %defines, the equs they
+# read and a text section; the imports' externs and %defines, the
+# aliases' globals, the text, and the aliases' equs.
+word np-texts
+    with cx in
+        cx @ 160 + @ np-keys
+        cx @ 128 + @ 8 * halloc
+        with al aln res in
+            0
+            with u in
+                while u @ cx @ 128 + @ < do
+                    cx @ 120 + @ u @ 8 * + @ np-buf
+                    with part out in
+                        part @ if
+                            cx @ 48 + @ np-text 16 / 0
+                            with hd hn i in
+                                while i @ hn @ < do
+                                    out @ hd @ i @ 16 * + @ hd @ i @ 16 * + 8 + @ np-ln
+                                    i i @ 1 + !
+                                end
+                            end
+                            cx @ 144 + @ part @ 8 * + @ np-keys 0
+                            with recs k i in
+                                while i @ k @ < do
+                                    recs @ i @ 16 * +
+                                    with r in
+                                        cx @ 32 + @ r @ @ r @ 8 + @ smap_get
+                                        with smx v found in
+                                            found @ if
+                                                out @ r @ @ r @ 8 + @ np-ln
+                                                out @ " equ " np-put
+                                                out @ v @ @ v @ 8 + @ np-put
+                                            end
+                                        end
+                                    end
+                                    i i @ 1 + !
+                                end
+                                recs @ hfree
+                            end
+                        end
+                        cx @ 152 + @ part @ 16 * + dup @ swap 8 + @ 0
+                        with ir ik i in
+                            while i @ ik @ < do
+                                ir @ i @ 16 * + dup @ swap 8 + @
+                                with na nn in
+                                    out @ "extern __l2_part_" np-ln out @ na @ nn @ np-put
+                                    out @ "%define " np-ln out @ na @ nn @ np-put
+                                    out @ " __l2_part_" np-put out @ na @ nn @ np-put
+                                end
+                                i i @ 1 + !
+                            end
+                        end
+                        0
+                        with i in
+                            while i @ aln @ < do
+                                al @ i @ 16 * + dup @ swap 8 + @
+                                with na nn in
+                                    cx @ na @ nn @ np-owner part @ 1 + == if
+                                        out @ "global __l2_part_" np-ln out @ na @ nn @ np-put out @ ":hidden" np-put
+                                    end
+                                end
+                                i i @ 1 + !
+                            end
+                        end
+                        part @ if out @ "section .text" np-ln end
+                        out @ 24 + @ if out @ '\n' np-putc end
+                        out @ 24 + 1 !
+                        out @ cx @ 136 + @ part @ 8 * + @ np-text np-put
+                        part @ cx @ 64 + @ 0 != and if out @ cx @ 56 + @ cx @ 64 + @ np-ln end
+                        0
+                        with i in
+                            while i @ aln @ < do
+                                al @ i @ 16 * + dup @ swap 8 + @
+                                with na nn in
+                                    cx @ na @ nn @ np-owner part @ 1 + == if
+                                        out @ "__l2_part_" np-ln out @ na @ nn @ np-put
+                                        out @ " equ " np-put out @ na @ nn @ np-put
+                                    end
+                                end
+                                i i @ 1 + !
+                            end
+                        end
+                        out @ '\n' np-putc
+                        res @ u @ 8 * + out @ !
+                    end
+                    u u @ 1 + !
+                end
+            end
+            res @
+        end
+    end
+end
+
+#np-plan [*, a, n, parts | force] -> [*, texts | count]
+# The assembly split into at most parts texts (buffers), their count; 0
+# 0 when it is assembled whole (small, or not safely split; force: of
+# any size).
+word np-plan
+    with a n np force in
+        n @ 2 + halloc 176 halloc
+        with t cx in
+            t @ '\n' c!
+            t @ 1 + a @ n @ memcpy 2drop
+            cx @ 176 0 fill-bytes
+            cx @ t @ !
+            cx @ 8 + n @ 1 + !
+            cx @ 16 + 64 smap_new_borrowed !
+            cx @ 24 + 64 smap_new_borrowed !
+            cx @ 32 + 64 smap_new_borrowed !
+            cx @ 40 + 4096 smap_new_borrowed !
+            cx @ 48 + np-buf !
+            cx @ 72 + np-buf !
+            cx @ 96 + np @ !
+            cx @ 160 + 256 smap_new_borrowed !
+            t @ n @ 1 + "\nw_" index_of dup 0 < if drop 0x7fffffffffffffff end cx @ 168 + swap !
+            cx @ np-directives not if 0 0 ret end
+            cx @ np-equs
+            cx @ np-segments
+            cx @ 88 + @ 0 == if 0 0 ret end
+            force @ not cx @ 88 + @ 1500 < and if 0 0 ret end
+            cx @ np-balance not if 0 0 ret end
+            cx @ np-bodies
+            cx @ np-owners not if 0 0 ret end
+            cx @ np-imports
+            cx @ np-texts cx @ 128 + @
+        end
+    end
+end
+
+#np-cpus [*] -> [* | n]
+# The processors the process may run on (sched_getaffinity; 1: unknown).
+word np-cpus
+    128 halloc
+    with m in
+        m @ 128 0 fill-bytes
+        0 128 m @ 3 204 syscall
+        dup 1 < if drop m @ hfree 1 ret end
+        0 0
+        with nb c i in
+            while i @ nb @ < do
+                m @ i @ + c@
+                while dup do dup 1 band c @ + c swap ! 1 shr end drop
+                i i @ 1 + !
+            end
+            m @ hfree
+            c @ 1 max
+        end
+    end
+end
+
+#np-run [* | obj] -> [* | joined]
+# The assembly (code, on) assembled in parallel parts into the object
+# (TEMP/STEM.o): 1; 0 when it is not split, or anything about the parts
+# differs from a clean assembly (nasm is then run on the whole file).
+# Not with the frame table (--profile, --crash-handler): it lists the
+# code in the order written, which the parts' join would change.
+word np-run
+    with op in
+        opt-prof @ opt-ch @ or if 0 ret end
+        "L2_NASM_PARALLEL" oa-getenv dup if dup strlen 0 swap np-code else 0 end
+        with ma mn in
+            ma @ if ma @ mn @ "0" np-ieq? if 0 ret end end
+            ma @ if ma @ mn @ "force" np-ieq? else 0 end
+        end
+        np-cpus 4 min
+        with force np in
+            np @ 2 < if 0 ret end
+            code on @ np @ force @ np-plan
+            with texts count in
+                count @ 0 == if 0 ret end
+                opt-tmp @ dup 0 == if drop "build" c-string drop end dup strlen
+                input-stem
+                ct-tb-n @
+                with da dn sa sn s in
+                    # (each part's text in TEMP/STEM.partI.asm)
+                    0
+                    with i in
+                        while i @ count @ < do
+                            ct-tb-n @
+                            with s2 in
+                                da @ dn @ tb-append "/" tb-append sa @ sn @ tb-append ".part" tb-append i @ tb-dec
+                                ".asm" tb-append 0 tb-byte
+                                ct-tb s2 @ + 0x241 0x1a4 syscall.open
+                                ct-tb-n s2 @ !
+                                dup 0 < if drop ct-tb-n s @ ! 0 ret end
+                                with fd in
+                                    fd @ texts @ i @ 8 * + @ np-text write-all
+                                    fd @ syscall.close drop
+                                end
+                            end
+                            i i @ 1 + !
+                        end
+                    end
+                    # (the parts' nasm at once, in TEMP with their bare names,
+                    # as the whole file's; any status or output but a clean
+                    # one, or the join's, and the whole file is assembled)
+                    "cd" tb-append da @ dn @ tb-quoted " || exit 1\n" tb-append
+                    0
+                    with i in
+                        while i @ count @ < do
+                            "nasm -f elf64 --before '%use smartalign' --before 'alignmode p6' -o" tb-append
+                            sa @ sn @ i @ ".o" np-tb-part
+                            sa @ sn @ i @ ".asm" np-tb-part
+                            " >" tb-append sa @ sn @ i @ ".out" np-tb-part " 2>&1 & p" tb-append i @ tb-dec "=$!\n" tb-append
+                            i i @ 1 + !
+                        end
+                    end
+                    "s=0\n" tb-append
+                    0
+                    with i in
+                        while i @ count @ < do
+                            "wait $p" tb-append i @ tb-dec " || s=1\n" tb-append
+                            "test -s" tb-append sa @ sn @ i @ ".out" np-tb-part " && s=1\n" tb-append
+                            i i @ 1 + !
+                        end
+                    end
+                    "if test $s = 0; then\n  L=$(command -v ld.lld || command -v ld) && \"$L\" -r -o" tb-append
+                    sa @ sn @ ".o.tmp" np-tb-cat
+                    0
+                    with i in
+                        while i @ count @ < do sa @ sn @ i @ ".o" np-tb-part i i @ 1 + ! end
+                    end
+                    " >" tb-append sa @ sn @ 0 ".out" np-tb-part " 2>&1 && test ! -s" tb-append sa @ sn @ 0 ".out" np-tb-part
+                    " && mv" tb-append sa @ sn @ ".o.tmp" np-tb-cat sa @ sn @ ".o" np-tb-cat
+                    "\n  r=$?\nelse\n  r=1\nfi\nrm -f" tb-append sa @ sn @ ".o.tmp" np-tb-cat
+                    0
+                    with i in
+                        while i @ count @ < do
+                            sa @ sn @ i @ ".asm" np-tb-part sa @ sn @ i @ ".o" np-tb-part sa @ sn @ i @ ".out" np-tb-part
+                            i i @ 1 + !
+                        end
+                    end
+                    "\nexit $r" tb-append
+                    ct-tb s @ + ct-tb-n @ s @ - sh-run
+                    ct-tb-n s @ !
+                    0 ==
+                end
+            end
+        end
+    end
+end
+
+#np-tb-esc [*, a | n] -> [*]
+# The text for inside sh's single quotes (each ' as '\'').
+word np-tb-esc
+    with a n in
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@ dup 39 == if drop "'\\''" tb-append else tb-byte end
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+#np-tb-cat [*, stem, n, suffix | suffix-n] -> [*]
+# STEM and the suffix, quoted for sh (a space before it).
+word np-tb-cat
+    with sa sn xa xn in " '" tb-append sa @ sn @ np-tb-esc xa @ xn @ np-tb-esc "'" tb-append end
+end
+
+#np-tb-part [*, stem, n, i, suffix | suffix-n] -> [*]
+# STEM.partI and the suffix, quoted for sh (a space before it).
+word np-tb-part
+    with sa sn i xa xn in
+        " '" tb-append sa @ sn @ np-tb-esc ".part" tb-append i @ tb-dec xa @ xn @ np-tb-esc "'" tb-append
+    end
+end
+
 #tb-quoted2 [*, addr, n, addr2 | n2] -> [*]
 # The two texts together, in single quotes for sh, a space before them.
 word tb-quoted2
@@ -68566,30 +69742,35 @@ word write-output
                     opt-force @ changed @ or op @ file-there? not or op @ ap @ mtime-before? or
                 else 0 end
                 if
-                    opt-debug @ asm-dwarf? not and if
-                        "nasm -f elf64 --before '%use smartalign' --before 'alignmode p6' -g -F dwarf -o" tb-append
-                        op @ dup strlen ".tmp" tb-quoted2 ap @ dup strlen tb-quoted
-                    else
-                        "(cd" tb-append
-                        opt-tmp @ dup 0 == if drop "build" c-string drop end dup strlen tb-quoted
-                        " && nasm -f elf64 --before '%use smartalign' --before 'alignmode p6' -o" tb-append
-                        input-stem ".o.tmp" tb-quoted2 input-stem ".asm" tb-quoted2 ")" tb-append
-                    end
-                    " >&2 && mv" tb-append op @ dup strlen ".tmp" tb-quoted2 op @ dup strlen tb-quoted
-                    # (the frame table's labels (..@l2pf_N, ..@l2cfi_cie) and
-                    # the DWARF information's (..@l2ln_N, ..@l2dw_*) are nasm
-                    # symbols like any other: out of the object, so that gdb
-                    # and perf name the code by its words, as l2c's)
-                    opt-prof @ opt-ch @ or if
-                        " && { test ! -x /usr/bin/objcopy || /usr/bin/objcopy --wildcard '--strip-symbol=..@l2pf_*' '--strip-symbol=..@l2cfi_*' '--strip-symbol=..@l2ln_*' '--strip-symbol=..@l2dw_*'" tb-append
-                        op @ dup strlen tb-quoted " >&2; true; }" tb-append
-                    end
                     vb-t0 now-ns !
-                    ct-tb s @ + ct-tb-n @ s @ - sh-run
-                    ct-tb-n s @ !
-                    0 != if
-                        # (the tool's own message said, then l2c's)
-                        2 "[error] command failed\n" write-all 1 exit
+                    # (an executable without --debug: in parallel parts when
+                    # it is large, as l2c's)
+                    opt-debug @ not art-kind @ 0 == and if op @ np-run else 0 end
+                    not if
+                        opt-debug @ asm-dwarf? not and if
+                            "nasm -f elf64 --before '%use smartalign' --before 'alignmode p6' -g -F dwarf -o" tb-append
+                            op @ dup strlen ".tmp" tb-quoted2 ap @ dup strlen tb-quoted
+                        else
+                            "(cd" tb-append
+                            opt-tmp @ dup 0 == if drop "build" c-string drop end dup strlen tb-quoted
+                            " && nasm -f elf64 --before '%use smartalign' --before 'alignmode p6' -o" tb-append
+                            input-stem ".o.tmp" tb-quoted2 input-stem ".asm" tb-quoted2 ")" tb-append
+                        end
+                        " >&2 && mv" tb-append op @ dup strlen ".tmp" tb-quoted2 op @ dup strlen tb-quoted
+                        # (the frame table's labels (..@l2pf_N, ..@l2cfi_cie) and
+                        # the DWARF information's (..@l2ln_N, ..@l2dw_*) are nasm
+                        # symbols like any other: out of the object, so that gdb
+                        # and perf name the code by its words, as l2c's)
+                        opt-prof @ opt-ch @ or if
+                            " && { test ! -x /usr/bin/objcopy || /usr/bin/objcopy --wildcard '--strip-symbol=..@l2pf_*' '--strip-symbol=..@l2cfi_*' '--strip-symbol=..@l2ln_*' '--strip-symbol=..@l2dw_*'" tb-append
+                            op @ dup strlen tb-quoted " >&2; true; }" tb-append
+                        end
+                        ct-tb s @ + ct-tb-n @ s @ - sh-run
+                        ct-tb-n s @ !
+                        0 != if
+                            # (the tool's own message said, then l2c's)
+                            2 "[error] command failed\n" write-all 1 exit
+                        end
                     end
                     "assemble (nasm)" now-ns vb-t0 @ - v1-line
                 end

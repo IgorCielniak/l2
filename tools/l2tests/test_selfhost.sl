@@ -805,12 +805,33 @@ word py-has?
     end
 end
 
+#lib-present? [*, name | name_len] -> [* | flag]
+# Whether the library a test requires is there, as tools/l2test.sl looks
+# for it: libNAME.a or .so in tools/vendor, $L2_KEYSTONE_PATH for
+# keystone, or libNAME.so in the system's library directories.
+word lib-present?
+    with a n in
+        "lib" a @ n @ str_cat
+        with la ln in
+            la @ ln @ ".a" str_cat "tools/vendor" root-path 2swap path_join exists?
+            la @ ln @ ".so" str_cat "tools/vendor" root-path 2swap path_join exists? or
+            a @ n @ "keystone" streq if
+                "L2_KEYSTONE_PATH" getenv if exists? else 2drop 0 end or
+            end
+            "/usr/lib/x86_64-linux-gnu" la @ ln @ ".so" str_cat path_join exists? or
+            "/usr/lib64" la @ ln @ ".so" str_cat path_join exists? or
+            "/usr/lib" la @ ln @ ".so" str_cat path_join exists? or
+            "/usr/local/lib" la @ ln @ ".so" str_cat path_join exists? or
+        end
+    end
+end
+
 #requires-ok? [* | meta] -> [* | flag]
-# Whether every Python module the test requires is there.
+# Whether every library the test requires is there.
 word requires-ok?
     "requires" json_get
     with r in
-        1 r @ if r @ json_len upto r @ swap json_at json_str py-has? and end end
+        1 r @ if r @ json_len upto r @ swap json_at json_str lib-present? and end end
     end
 end
 

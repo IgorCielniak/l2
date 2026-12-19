@@ -1,0 +1,249 @@
+# Runtime benchmarks: builds each tools/bench/runtime/*.sl with l2c and
+# times its run (best of N).
+#
+#   build/bench_runtime                     # build/l2c, best of 3
+#   build/bench_runtime -n 5                # best of 5
+#   build/bench_runtime --flags=-O2         # extra compiler flags
+#   build/bench_runtime --json out.json     # also write the results
+#   build/bench_runtime --ab ../l2-base --max-regression 10
+#       # this checkout against another one (the programs of this one,
+#       # built by each checkout's build/l2c, runs interleaved); exits 1
+#       # when a program is more than 10% slower here
+#   build/bench_runtime --flags=-O3 --vs-flags=-O2 --max-regression 10
+#       # the same compiler with other flags as the base: -O3 against -O2
+#   build/bench_runtime --compiler build/session/l2c ...
+#       # another l2c (with --ab, the other checkout's own is the base's)
+#
+# Each program prints one line; it must be the same with every compiler,
+# checkout and flag set.  (--l2c is taken for old command lines.)
+
+import stdlib.sl
+import str.sl
+import strbuf.sl
+import dyn_arr.sl
+import fs.sl
+import process.sl
+import argparse.sl
+import json.sl
+import float.sl
+import time.sl
+
+global br_root
+global br_root_n
+global br_tmp      # the directory the programs are built in
+global br_tmp_n
+
+#set-root [*] -> [*]
+# The repository: the directory above build/, where the executable is.
+word set-root
+    "/proc/self/exe" realpath
+    if
+        2drop "."
+    else
+        path_dir path_dir
+    end
+    br_root_n swap ! br_root swap !
+end
+
+#fail-run [*, addr | len] -> [*]
+# The message on stderr, and exit status 1.
+word fail-run eputs 1 exit end
+
+#build [*, root, root_len, compiler, compiler_len, source, source_len, out, out_len | flags] -> [*]
+# Builds the program in ROOT with the compiler (ROOT/build/l2c for "") and
+# the flags (a string of words); a failure ends the run.
+word build
+    with ra rn ca cn sa sn oa on fl in
+        cn @ if ca @ cn @ else ra @ rn @ "build/l2c" path_join end
+        cmd_new sa @ sn @ cmd_arg "-o" cmd_arg oa @ on @ cmd_arg "--no-cache" cmd_arg
+        fl @ strlist_len upto fl @ swap strlist_get cmd_arg end
+        ra @ rn @ cmd_cwd
+        dup cmd_capture
+        with cmd xa xn ea en code in
+            code @ 0 != if
+                "bench_runtime: building " sa @ sn @ str_cat " failed:\n" str_cat xa @ xn @ str_cat
+                ea @ en @ str_cat fail-run
+            end
+            xa @ xn @ str_free ea @ en @ str_free cmd @ cmd_free
+        end
+    end
+end
+
+#run-once [*, exe | exe_len] -> [*, ns, out | out_len]
+# One run of the program: how long it took, and its output stripped (a
+# new string); a failure ends the run.
+word run-once
+    with ea en in
+        ea @ en @ cmd_new
+        monotonic_ns
+        with cmd t0 in
+            cmd @ cmd_output
+            monotonic_ns t0 @ -
+            with oa on code ns in
+                code @ 0 != if "bench_runtime: " ea @ en @ str_cat " failed" str_cat fail-run end
+                cmd @ cmd_free
+                ns @ oa @ on @ trim str_copy oa @ on @ str_free
+            end
+        end
+    end
+end
+
+#tenths [*, sb, n | width] -> [* | sb]
+# n tenths as a number with one decimal, right-aligned in WIDTH.
+word tenths
+    with sb n w in
+        16 strbuf_new n @ 1 strbuf_append_fixed
+        with t in
+            sb @ dup strbuf_len w @ + t @ strbuf_len - 32 strbuf_pad_to t @ strbuf_str strbuf_append
+            t @ strbuf_free
+        end
+    end
+end
+
+#ms-tenths [* | ns] -> [* | tenths]
+# Nanoseconds as tenths of a millisecond, rounded.
+word ms-tenths 50000 + 100000 / end
+
+#change-tenths [*, ns | base_ns] -> [* | tenths]
+# (ns / base_ns - 1) * 100 in tenths of a percent, rounded.
+word change-tenths
+    with a b in
+        a @ b @ - 2000 *
+        dup 0 < if b @ - else b @ + end
+        b @ 2 * /
+    end
+end
+
+#seconds [* | ns] -> [* | node]
+# The nanoseconds as seconds rounded to four decimals (a JSON number).
+word seconds
+    50000 + 100000 / int>float 10000 int>float f/ json_new_float
+end
+
+word main
+    set-root
+    "bench_runtime" "Times the runtime benchmarks." ap_new
+    "l2c" 0 "accepted for old command lines: l2c is always used" ap_flag
+    "n" 'n' "the runs of each program (best of them; default 3)" ap_option
+    "flags" 0 "the compiler's flags" ap_option
+    "json" 0 "write the results as JSON" ap_option
+    "ab" 0 "compare with the compiler of another checkout" ap_option
+    "vs-flags" 0 "compare with the same compiler given these flags instead of --flags" ap_option
+    "compiler" 0 "the l2c to build with" ap_option
+    "max-regression" 0 "exit 1 when a program is more than PCT% slower than the base" ap_option
+    dup ap_parse
+    dup AP_HELP == if drop ap_free 0 ret end
+    AP_OK != if ap_free 2 ret end
+    with ap in
+        ap @ "n" "3" ap_get_or parse_int not if "bench_runtime: -n takes a number" fail-run end
+        ap @ "flags" "" ap_get_or split_ws
+        ap @ "ab" ap_get not if 2drop 0 0 end
+        ap @ "vs-flags" ap_get
+        ap @ "compiler" ap_get if realpath drop else 2drop 0 0 end
+        ap @ "max-regression" ap_get if parse_int drop else 2drop -1 end
+        with runs flags aba abn va vn vs ca cn maxr in
+            abn @ vs @ and if "bench_runtime: --ab and --vs-flags both name the base" fail-run end
+            vs @ if va @ vn @ split_ws else 0 end
+            json_new_object 0 abn @ if aba @ abn @ realpath drop else 0 0 end
+            with vflags results failed bra brn in
+                "l2-bench-run-" mkdtemp drop br_tmp_n swap ! br_tmp swap !
+                "tools/bench/runtime" br_root @ br_root_n @ 2swap path_join
+                with da dn in
+                    da @ dn @ listdir
+                    dup 0 < if "bench_runtime: no tools/bench/runtime" fail-run end
+                    strlist_new
+                    with dl names in
+                        dl @ dl_len upto
+                            dl @ swap dl_name
+                            2dup ".sl" ends_with? if
+                                names @ -rot str_copy strlist_push names swap !
+                            else
+                                2drop
+                            end
+                        end
+                        names @ strlist_sort
+                        dup strlist_len upto
+                            over swap strlist_get
+                            2dup path_stem str_copy
+                            3 pick 3 pick da @ dn @ 2swap path_join
+                            with na nn stem stn src srcn in
+                                br_tmp @ br_tmp_n @ stem @ stn @ path_join
+                                2dup ".base" str_cat
+                                with exe exen base basen in
+                                    br_root @ br_root_n @ ca @ cn @ src @ srcn @ exe @ exen @ flags @ build
+                                    abn @ if
+                                        bra @ brn @ "" src @ srcn @ base @ basen @ flags @ build
+                                    end
+                                    vs @ if
+                                        br_root @ br_root_n @ ca @ cn @ src @ srcn @ base @ basen @ vflags @ build
+                                    end
+                                    abn @ vs @ or
+                                    -1 -1 0 0
+                                    with two best bbest oa on in
+                                        runs @ for
+                                            oa @ if oa @ on @ str_free end
+                                            exe @ exen @ run-once on swap ! oa swap !
+                                            best @ 0 < over best @ < or if best swap ! else drop end
+                                            two @ if
+                                                base @ basen @ run-once
+                                                with ns2 ba bn in
+                                                    ba @ bn @ oa @ on @ streq not if
+                                                        stem @ stn @ ": output differs from the base: " str_cat
+                                                        oa @ on @ str_cat " vs " str_cat ba @ bn @ str_cat puts
+                                                        failed 1 !
+                                                    end
+                                                    ba @ bn @ str_free
+                                                    bbest @ 0 < ns2 @ bbest @ < or if bbest ns2 @ ! end
+                                                end
+                                            end
+                                        end
+                                        json_new_object "seconds" best @ seconds json_set
+                                        "output" oa @ on @ json_new_str json_set
+                                        256 strbuf_new stem @ stn @ strbuf_append 12 32 strbuf_pad_to
+                                        " " strbuf_append best @ ms-tenths 9 tenths " ms" strbuf_append
+                                        with entry sb in
+                                            two @ if
+                                                entry @ "base_seconds" bbest @ seconds json_set drop
+                                                best @ bbest @ change-tenths
+                                                with ch in
+                                                    sb @ "   base " strbuf_append bbest @ ms-tenths 9 tenths
+                                                    " ms   " strbuf_append
+                                                    ch @ 0 >= if "+" else "" end
+                                                    16 strbuf_new -rot strbuf_append ch @ 1 strbuf_append_fixed
+                                                    with cs in
+                                                        dup strbuf_len 6 + cs @ strbuf_len - 32 strbuf_pad_to
+                                                        cs @ strbuf_str strbuf_append "%" strbuf_append
+                                                        cs @ strbuf_free
+                                                    end
+                                                    drop
+                                                    maxr @ 0 >= ch @ maxr @ 10 * > and if
+                                                        sb @ "   REGRESSION" strbuf_append drop
+                                                        failed 1 !
+                                                    end
+                                                end
+                                            end
+                                            sb @ "   " strbuf_append oa @ on @ strbuf_append strbuf_str puts
+                                            sb @ strbuf_free
+                                            results @ stem @ stn @ entry @ json_set drop
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        drop
+                    end
+                end
+                br_tmp @ br_tmp_n @ rm_tree drop
+                ap @ "json" ap_get if
+                    with ja jn in
+                        256 strbuf_new results @ 2 json_emit_pretty 10 strbuf_append_char strbuf_str
+                        ja @ jn @ 2swap file_write drop
+                    end
+                else
+                    2drop
+                end
+                failed @
+            end
+        end
+    end
+end

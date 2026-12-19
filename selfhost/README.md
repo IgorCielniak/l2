@@ -341,7 +341,7 @@ and l2s links `build/libl2s.a` beside its own directory into it (`L2S_LIB` names
 another, such as `build/libl2s-l2.a`, the library without the C API, which
 `make libl2s-l2` or `tools/build_libl2s.sh --l2-only` builds). It is the default
 `libl2` too: `make` and `tools/build_l2_lib.sh` copy it to `build/libl2.a` and
-`build/libl2.so` (unless `L2_LIB_FROM=main.c`), and `python3 test.py` links the
+`build/libl2.so` (unless `L2_LIB_FROM=main.c`), and `build/l2tests/l2test` links the
 tests that use eval with it, with each compiler (`--libl2 l2c` links main.c's
 instead).
 
@@ -410,7 +410,7 @@ assembly.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`
   and `linux.sl` unchanged, and every other stdlib file.
   `hello.sl` works.
-- The whole test suite passes through it: `python3 test.py --compiler
+- The whole test suite passes through it: `build/l2tests/l2test --compiler
   selfhost/l2s` builds the test programs of `tests/` (441), `extra_tests/`,
   `examples/` and the examples of `README.md` and `docs/` with l2s and checks
   their output, their compile errors and the assembly lines their tests ask for,

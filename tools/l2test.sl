@@ -1,4 +1,5 @@
-# l2test - runs the test corpus as test.py does, many tests at a time
+# l2test - runs the test corpus, many tests at a time (it replaced test.py,
+# the runner in Python, whose words and behaviour it keeps)
 #
 #   l2c tools/l2test.sl -o build/l2test
 #   build/l2test --compiler build/l2c --build-dir build/matrix/mine
@@ -2826,7 +2827,7 @@ end
 #usage [*] -> [*]
 word usage
     "usage: l2test [options] [patterns ...]\n" out
-    "Runs the L2 test corpus as test.py does, many cases at a time.\n\n" out
+    "Runs the L2 test corpus, many cases at a time.\n\n" out
     "  patterns              glob or substring filters for case names\n" out
     "  -j, --jobs N          cases at once (default: the CPUs)\n" out
     "  --compiler PATH       the compiler to test, such as selfhost/l2s (default: $L2C, else build/l2c)\n" out

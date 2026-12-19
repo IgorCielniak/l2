@@ -4,7 +4,10 @@ name: Tests
 # with the `docker` label: change `runs-on` if your runner registered another.
 # Actions come from code.forgejo.org (absolute URLs, whatever the instance's
 # DEFAULT_ACTIONS_URL); JavaScript actions need node in the container, so
-# each job installs nodejs first.
+# each job installs nodejs first. No job needs Python: the tests and the
+# tools they run are L2 (gdb's own Python runs tools/gdb/l2.py). The images
+# are buildpack-deps:trixie, the base of the python:*-trixie ones the jobs
+# used before (the same system libraries: libssl, libdw, ...).
 
 on:
   push:
@@ -20,18 +23,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.13", "3.14"]
+        target: [l2c, l2s]
     # trixie: NASM 2.16.03, whose output the own assemblers reproduce byte
     # for byte (tools/l2tests/test_own_asm.sl; 2.16.01 encodes xchg reg, reg the
     # other way round).
     container:
-      image: python:${{ matrix.python-version }}-trixie
+      image: buildpack-deps:trixie
 
     steps:
       - name: Install system dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends nodejs git build-essential nasm binutils unzip gdb
+          apt-get install -y --no-install-recommends nodejs git ca-certificates curl build-essential nasm binutils unzip gdb
 
       - uses: https://code.forgejo.org/actions/checkout@v4
 
@@ -40,16 +43,10 @@ jobs:
 
       - name: Record the tool versions
         run: |
-          python3 --version
           nasm -v
           ld -v
           gcc --version | head -1
           gdb --version | head -1
-
-      - name: Install Python dependencies
-        run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install -r requirements.txt
 
       - name: Cache the vendored libkeystone
         uses: https://code.forgejo.org/actions/cache@v4
@@ -61,24 +58,24 @@ jobs:
         run: bash tools/fetch_keystone.sh
 
       - name: Run the full test matrix
-        # All suites, through l2c: runtime, compile-time main, script,
-        # leak-check, return-stack check, the runtime library build, the
-        # backends, the -O3 suites, and the tools' test files (the Python
-        # compiler, main.py, is frozen and not tested).
-        run: make matrix
-        timeout-minutes: 60
+        # All suites, through l2c or l2s (tools/matrix.sl): runtime,
+        # compile-time main, script, leak-check, return-stack check, the
+        # runtime library build, the backends, the optimization levels, and
+        # the L2 suites of tools/l2tests.
+        run: make matrix MATRIX_ARGS="--target ${{ matrix.target }}"
+        timeout-minutes: 90
 
   warnings:
     # main.c with -Wall -Wextra -Werror, as a library, a program and PIC.
     runs-on: docker
     container:
-      image: python:3.14-trixie
+      image: buildpack-deps:trixie
 
     steps:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends nodejs git build-essential
+          apt-get install -y --no-install-recommends nodejs git ca-certificates build-essential
 
       - uses: https://code.forgejo.org/actions/checkout@v4
 
@@ -90,41 +87,39 @@ jobs:
 
   asan:
     # l2c built with AddressSanitizer and UBSan compiles the whole suite
-    # (tools/sanitize_sweep.py reports any finding with its program), then
+    # (build/sanitize_sweep reports any finding with its program), then
     # runs the suite through it.
     runs-on: docker
     container:
-      image: python:3.14-trixie
+      image: buildpack-deps:trixie
 
     steps:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends nodejs git build-essential nasm binutils unzip
+          apt-get install -y --no-install-recommends nodejs git ca-certificates curl build-essential nasm binutils unzip
 
       - uses: https://code.forgejo.org/actions/checkout@v4
 
       - name: Let git read the checkout (another owner in the container)
         run: git config --global --add safe.directory '*'
 
-      - name: Install Python dependencies
-        run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install -r requirements.txt
-
       - name: Build l2c with the sanitizers
         run: |
+          bash tools/fetch_keystone.sh
           bash tools/build_l2_lib.sh
-          make asan
+          make asan build/sanitize_sweep
 
       - name: Compile every test program
-        run: python3 tools/sanitize_sweep.py
+        run: build/sanitize_sweep
         timeout-minutes: 30
 
       - name: The suite through the sanitized l2c
         env:
           ASAN_OPTIONS: detect_leaks=0
-        run: python3 test.py --compiler build/asan/l2c
+        run: |
+          bash tools/l2tests/run.sh --build-only tools/l2test.sl
+          build/l2tests/l2test --compiler build/asan/l2c
         timeout-minutes: 30
 
   perf-gate:
@@ -133,13 +128,13 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: docker
     container:
-      image: python:3.14-trixie
+      image: buildpack-deps:trixie
 
     steps:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends nodejs git build-essential nasm binutils unzip
+          apt-get install -y --no-install-recommends nodejs git ca-certificates curl build-essential nasm binutils unzip
 
       - uses: https://code.forgejo.org/actions/checkout@v4
         with:
@@ -148,22 +143,19 @@ jobs:
       - name: Let git read the checkout (another owner in the container)
         run: git config --global --add safe.directory '*'
 
-      - name: Install Python dependencies
-        run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install -r requirements.txt
-          bash tools/fetch_keystone.sh
+      - name: Fetch vendored libkeystone
+        run: bash tools/fetch_keystone.sh
 
       - name: Check out the base commit
         run: git worktree add ../l2-base ${{ github.event.pull_request.base.sha }}
 
       - name: Build l2c in both checkouts
         run: |
-          make build/l2c
+          make build/l2c build/bench_compile
           make -C ../l2-base build/l2c
 
       - name: Compare compile time with the base
-        run: python3 tools/bench_compile.py --ab ../l2-base --runs 9 --max-file-regression 5 --max-geomean 0
+        run: build/bench_compile --ab ../l2-base --runs 9 --max-file-regression 5 --max-geomean 0
         timeout-minutes: 30
 
   runtime-bench:
@@ -173,13 +165,13 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: docker
     container:
-      image: python:3.14-trixie
+      image: buildpack-deps:trixie
 
     steps:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends nodejs git build-essential nasm binutils unzip
+          apt-get install -y --no-install-recommends nodejs git ca-certificates build-essential nasm binutils unzip
 
       - uses: https://code.forgejo.org/actions/checkout@v4
         with:
@@ -188,21 +180,16 @@ jobs:
       - name: Let git read the checkout (another owner in the container)
         run: git config --global --add safe.directory '*'
 
-      - name: Install Python dependencies
-        run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install -r requirements.txt
-
       - name: Check out the base commit
         run: git worktree add ../l2-base ${{ github.event.pull_request.base.sha }}
 
       - name: Build l2c in both checkouts
         run: |
-          make build/l2c
+          make build/l2c build/bench_runtime
           make -C ../l2-base build/l2c
 
       - name: Compare runtime speed with the base
-        run: python3 tools/bench_runtime.py --ab ../l2-base -n 5 --max-regression 15
+        run: build/bench_runtime --ab ../l2-base -n 5 --max-regression 15
         timeout-minutes: 20
 
   o3-bench:
@@ -211,27 +198,22 @@ jobs:
     # more than 10% slower with -O3 fails the job.
     runs-on: docker
     container:
-      image: python:3.14-trixie
+      image: buildpack-deps:trixie
 
     steps:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends nodejs git build-essential nasm binutils
+          apt-get install -y --no-install-recommends nodejs git ca-certificates build-essential nasm binutils
 
       - uses: https://code.forgejo.org/actions/checkout@v4
 
       - name: Let git read the checkout (another owner in the container)
         run: git config --global --add safe.directory '*'
 
-      - name: Install Python dependencies
-        run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install -r requirements.txt
-
       - name: Build l2c
-        run: make build/l2c
+        run: make build/l2c build/bench_runtime
 
       - name: Compare -O3 with -O2
-        run: python3 tools/bench_runtime.py --l2c --flags=-O3 --vs-flags=-O2 -n 5 --max-regression 10
+        run: build/bench_runtime --flags=-O3 --vs-flags=-O2 -n 5 --max-regression 10
         timeout-minutes: 20

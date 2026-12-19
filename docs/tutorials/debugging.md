@@ -946,8 +946,9 @@ To compare two builds of the same program fairly:
   compiler cannot know that.
 - **Take the best of several runs**, on an otherwise idle machine.
 
-`tools/bench_runtime.py` builds the programs in `tools/bench/runtime/` without the
-cache and times the best of several runs; `--l2c --flags=-O3 --vs-flags=-O2` compares
+`build/bench_runtime` (`tools/bench_runtime.sl`; `make build/bench_runtime`) builds
+the programs in `tools/bench/runtime/` without the cache and times the best of several
+runs; `--flags=-O3 --vs-flags=-O2` compares
 two flag sets of the same compiler, and `--ab ../other-checkout` two checkouts'
 compilers.
 

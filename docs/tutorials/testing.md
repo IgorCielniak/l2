@@ -440,8 +440,7 @@ and a long loop split over a few rows of `test-each` runs at once too.
 
 `tools/l2test.sl` runs the corpus under `tests/`, the examples and the
 documentation's examples, with each case in a process of its own and several at
-once (`test.py` is the same runner in Python, kept but no longer run by the
-matrix):
+once (it replaced `test.py`, the runner in Python):
 
 ```bash
 build/l2c tools/l2test.sl -o build/l2test
@@ -451,24 +450,25 @@ build/l2test --compiler build/l2c --ct-run-main -x
 build/l2test --compiler build/l2c --durations 10     # the ten slowest cases
 ```
 
-`build/l2test --help` lists its options, which are `test.py`'s; without `--compiler`
+`build/l2test --help` lists its options, which were `test.py`'s; without `--compiler`
 it tests `$L2C`, else `build/l2c`. l2c runs the file's
-compile-time code with the Keystone assembler. Set `L2_KEYSTONE_PATH` as `test.py` and
-`tools/l2tests/run.sh` do, or build it with `tools/l2tests/run.sh tools/l2test.sl --
+compile-time code with the Keystone assembler. Set `L2_KEYSTONE_PATH` as
+`tools/l2tests/run.sh` does, or build it with `tools/l2tests/run.sh tools/l2test.sl --
 ARGS`.
 
-It differs from `test.py` in these ways:
+It differed from `test.py` in these ways:
 
 - A failure's diff is its own line diff, not difflib's.
 - Regular expressions go through `regex.sl`. The corpus's expressions are in the
   syntax both read.
-- A Python module named in `requires` is looked for with the repository's `.venv`
-  Python, else `python3`.
+- A library named in `requires` (`keystone`) is looked for as a file:
+  `libNAME.a` or `.so` in `tools/vendor`, `$L2_KEYSTONE_PATH`, or the system's
+  library directories; a case whose library is missing is skipped.
 - The summary ends with the run's time.
 - A program's output is read until the program ends, not until every process that
   inherited its output closes it.
 
-Over the corpus, it gives every case the same status and message as `test.py`, with
+Over the corpus, it gave every case the same status and message as `test.py`, with
 l2c in each mode and with l2s.
 
 ## Common mistakes

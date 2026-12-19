@@ -129,8 +129,7 @@ tools/l2tests/run.sh                                             # the suites of
 
 `tools/l2test.sl`, the corpus runner, is written in L2 and runs the cases several
 at a time, in a process each; the suites in `tools/l2tests` test the compilers
-from the outside (`test.py` is the corpus runner in Python, no longer run by the
-matrix).
+from the outside. No test needs Python.
 
 Unit tests for your own L2 code use `stdlib/test.sl`. You declare tests at the top
 level with `test "name" ... end`, and the program runs them in parallel:
@@ -915,7 +914,7 @@ data stack, `r13` the return stack).
   debugging builds (`--debug`, `--crash-handler`, `--profile`, `--coverage`), the
   diagnostics and lints, libraries with C wrappers (`--artifact`, `--c-abi`),
   `--ct-run-main` and `--script`. Every test program compiles with it and behaves as
-  l2c's build (`python3 test.py --compiler selfhost/l2s`). It is written with the
+  l2c's build (`build/l2tests/l2test --compiler selfhost/l2s`). It is written with the
   stdlib, and its programs import it as l2c's do, from the repository's `stdlib/`
   (l2s looks up from its executable's directory for it). l2c remains the primary compiler.
 
@@ -1160,7 +1159,7 @@ cannot be followed while compiling and is left to the run-time check. Words that
 
 `L2_CHECK_RSTACK` set to anything but an empty string, `0`, `false` or `no` turns the
 check on in each compiler as the flag does, so a whole run can be checked without
-changing its command lines (`L2_CHECK_RSTACK=1 python3 test.py`). While it is on, no
+changing its command lines (`L2_CHECK_RSTACK=1 build/l2tests/l2test`). While it is on, no
 `word` is inlined automatically, since each word checks its own returns. Without the
 check, a word that leaves cells on the return stack still returns to its caller (return
 addresses are on the native stack, `rsp`, not on the return stack); the stray cells
@@ -1323,19 +1322,20 @@ sent with each request, so a daemon compile uses the client's values.
 `L2_ASM_CACHE=0` turns both pack files off; `L2_NO_ASM_PREWARM=1` (when the daemon
 starts) turns off the worker's preparation.
 
-Run-time performance is tracked with `tools/bench_runtime.py` (the programs of
+Run-time performance is tracked with `tools/bench_runtime.sl` (the programs of
 `tools/bench/runtime`, built by `l2c` and timed; `--compiler`, `--flags`,
 `--ab` for another checkout), and `l2c`'s compile time with
-`tools/bench_compile.py`. To compare this checkout against another one (for example a
-worktree of `main`), run an interleaved A/B:
+`tools/bench_compile.sl` (`make build/bench_runtime build/bench_compile` builds
+them). To compare this checkout against another one (for example a worktree of
+`main`), run an interleaved A/B:
 
 ```bash
-python3 tools/bench_runtime.py --ab ../l2-main --max-regression 10
-python3 tools/bench_compile.py --ab ../l2-main --runs 9 --max-file-regression 5 --max-geomean 0
+build/bench_runtime --ab ../l2-main --max-regression 10
+build/bench_compile --ab ../l2-main --runs 9 --max-file-regression 5 --max-geomean 0
 ```
 
-`bench_runtime.py` exits with status 1 when a program is more than 10% slower here;
-`bench_compile.py` when a file is more than 5% slower, or the geometric mean is
+`bench_runtime` exits with status 1 when a program is more than 10% slower here;
+`bench_compile` when a file is more than 5% slower, or the geometric mean is
 slower at all.
 
 ### Debugging & Profiling
@@ -1546,7 +1546,7 @@ python3 main.py --docs-html l2-docs.html
   [embedding L2](docs/tutorials/embedding.md) with libl2 from C and Python,
   [testing](docs/tutorials/testing.md) with `stdlib/test.sl`
 - **Examples**: Start with [examples/](examples/) (Game of Life, Snake, HTTP servers, eval_runtime)
-- **Tests**: Run `python3 test.py --compiler build/l2c` to see the test suite
+- **Tests**: Run `make matrix` (or `./l2 test`) to see the test suite
 - **Stdlib**: Browse [stdlib/](stdlib/) for reusable words and patterns (see [The standard library](#the-standard-library))
 
 ---
@@ -1567,9 +1567,9 @@ is one of them:
 
 `make` and `tools/build_l2_lib.sh` build both and copy the chosen one to
 `build/libl2.a` and `build/libl2.so` (and `make install` installs it).
-`python3 test.py` links the tests that use eval with l2s's library
+`build/l2tests/l2test` links the tests that use eval with l2s's library
 (`--libl2 l2c`: main.c's), and the tools' tests check main.c's with `l2c` and l2s's
-with `l2s` (`L2_TARGET=l2s`, see [tools/l2_target.py](tools/l2_target.py)). The
+with `l2s` (`L2_TARGET=l2s`, see [tools/l2tests/support.sl](tools/l2tests/support.sl)). The
 Python compiler's `--ct-vm c` runs main.c's compiler from `build/libl2.so`, so it
 needs main.c's library there.
 

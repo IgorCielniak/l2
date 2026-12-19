@@ -18,15 +18,17 @@ run the tests, and what a change needs.
 
 ## Building
 
-You need a C compiler, GNU `ld`, NASM, Python 3.12 or newer and Linux x86-64.
+You need a C compiler, GNU `ld`, NASM and Linux x86-64 (Python 3.12 or newer
+only for the frozen Python compiler, the Python bindings and the generators
+below).
 `l2c` and `l2s` build programs with their own assembler and ELF writer by default
 (`ld` links the ones that call C or are libraries), so most of their builds do
 not run NASM; the Python compiler does (it uses nasm and ld by default), as do
 `--backend nasm` (or `L2_BACKEND=nasm`), the `--debug` build of an object or a
 library, and the tests that compare the own assembler with nasm's bytes (NASM
-2.16.03, which it reproduces). For the tests, also install the Python
-packages (`python3 -m pip install -r requirements.txt`: keystone-engine);
-`gdb` is used by the debugger tests when installed.
+2.16.03, which it reproduces). For the tests, `bash tools/fetch_keystone.sh`
+vendors libkeystone (the tests that need it are skipped without it); `gdb` is
+used by the debugger tests when installed. No test needs Python.
 
 ```bash
 bash tools/build_l2_lib.sh             # build/l2c, build/libl2.a, build/libl2.so,
@@ -59,7 +61,7 @@ Makefile targets:
 | Target | Does |
 |---|---|
 | `make warnings` | compiles `main.c` with `-Wall -Wextra -Werror` (library, program, PIC) |
-| `make asan` | `build/asan/l2c` with AddressSanitizer and UBSan; `python3 tools/sanitize_sweep.py` compiles every test program with it |
+| `make asan` | `build/asan/l2c` with AddressSanitizer and UBSan; `build/sanitize_sweep` (`make build/sanitize_sweep`) compiles every test program with it |
 | `make libl2s-l2` | `build/libl2s-l2.a`: l2s's library for L2 programs only, without the C API |
 | `make man` | the man pages `l2c(1)` and `l2(1)` in `build/man` |
 | `make test`, `make matrix` | the corpus through `tools/l2test.sl` with `l2c`; every suite (`build/l2matrix`, `tools/matrix.sl`) |
@@ -132,9 +134,8 @@ A test in `tests/general` named like a stdlib module (`fmt.sl`) is found by the
 other tests there that import that module, instead of the module: name it
 `MODULE_test.sl`.
 
-`test.py` is the same runner in Python (the same cases, files, options and
-messages; `python3 test.py --compiler build/l2c`). The matrix no longer runs it.
-What differs in `tools/l2test.sl`: a diff is its own line diff, regular
+`tools/l2test.sl` replaced `test.py`, the runner in Python (the same cases,
+files, options and messages). What differed from it: a diff is its own line diff, regular
 expressions go through `stdlib/regex.sl`, output is compared as bytes, and the
 summary ends with the run's time.
 
@@ -155,8 +156,8 @@ Each mode also takes `--compiler build/l2c` or `--compiler selfhost/l2s`, and
 `--flags` (`--flags=-O3`). In `--ct-run-main` and `--script` both compilers
 build the program and run it (`main` runs as native code, its exit status the
 compiler's); `l2c`'s compile-time VM runs `main` only for a `compile-time main`
-directive. (`"native_only": true` in a `.meta.json` is read by the frozen
-Python runner, test.py, alone.) A case that cannot be traced by
+directive. (`"native_only": true` in a `.meta.json` was read by the
+Python runner alone; the L2 one ignores it.) A case that cannot be traced by
 `--leak-check` (a test runner that keeps its tables, a program with arguments)
 is left out of that mode.
 
@@ -364,10 +365,10 @@ x86-64 gives.
 
 - `python3 main.py --check-integrity`, `./build/l2c --check-integrity` and
   `selfhost/l2s --check-integrity`: each compiler's own tables.
-- `python3 tools/bench_compile.py --ab ../other-checkout` and
-  `python3 tools/bench_runtime.py --ab ../other-checkout`: compile and run time
-  against another checkout.
-- `python3 tools/bench_runtime.py --l2c --flags=-O3 --vs-flags=-O2`: the run time
+- `build/bench_compile --ab ../other-checkout` and
+  `build/bench_runtime --ab ../other-checkout`: compile and run time against
+  another checkout (`make build/bench_compile build/bench_runtime`).
+- `build/bench_runtime --flags=-O3 --vs-flags=-O2`: the run time
   of the programs `l2c -O3` builds against `-O2` (CI fails a program more than
   10% slower with `-O3`).
 

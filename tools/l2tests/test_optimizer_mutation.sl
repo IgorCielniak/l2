@@ -7,9 +7,9 @@
 # rules ask opt_rule_off for), the programs with an .asm.golden file
 # (tests/**/NAME.asm.golden next to NAME.sl) are compiled with that rule
 # turned off (L2_OPT_DISABLE=RULE); the rule is covered when the asm of some
-# program's words (golden-asm: tools/golden_asm.py's view, which test.py
+# program's words (golden-asm: tools/golden_asm.py's view, which l2test
 # compares) then differs from its golden file.  Without any rule turned off
-# every program must match its golden file (run `python3 test.py --update`
+# every program must match its golden file (run `build/l2tests/l2test --update`
 # after a deliberate codegen change); the rules are tried on the programs
 # that do.  A failure lists each program that does not match, or each rule
 # not covered.  The rules are split between two tests, which run at once.
@@ -354,7 +354,7 @@ word matching
                 if ok @ s @ sn @ strlist_push ok swap !
                 else
                     sb @ s @ sn @ root "/" str_cat strip_prefix drop strbuf_append
-                    ": does not match its .asm.golden (update it with test.py --update)\n" strbuf_append drop
+                    ": does not match its .asm.golden (update it with l2test --update)\n" strbuf_append drop
                 end
             end
         end

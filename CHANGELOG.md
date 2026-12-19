@@ -6,6 +6,15 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- No test or CI job needs Python. `test.py` is gone (`tools/l2test.sl`,
+  `build/l2tests/l2test`, is the corpus runner), and so is
+  `requirements.txt` (`tools/fetch_keystone.sh` vendors libkeystone). The
+  sanitizer sweep and the benchmarks are L2 programs: `tools/sanitize_sweep.sl`,
+  `tools/bench_runtime.sl` and `tools/bench_compile.sl` (`make
+  build/sanitize_sweep build/bench_runtime build/bench_compile`), with the
+  options and output of the Python ones they replace (`bench_runtime` still
+  takes `--l2c`, and ignores it). CI runs on `buildpack-deps:trixie`, without
+  pip, and runs the matrix through l2s as well as l2c.
 - The `l2` driver is an L2 program, `tools/l2.sl` (built into `build/l2` by
   `make`; the checkout's `./l2` is a shell script that runs it, building it
   with `build/l2c` when it is missing or older than its source), and has no

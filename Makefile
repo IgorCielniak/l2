@@ -184,6 +184,17 @@ test: all
 matrix: all $(BUILD)/l2matrix
 	$(BUILD)/l2matrix $(MATRIX_ARGS)
 
+# (the sanitizer sweep, make asan's build/asan/l2c over every test program,
+# and the compile-time and runtime benchmarks)
+$(BUILD)/sanitize_sweep: tools/sanitize_sweep.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
+	$(BUILD)/l2c tools/sanitize_sweep.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+
+$(BUILD)/bench_compile: tools/bench_compile.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
+	$(BUILD)/l2c tools/bench_compile.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+
+$(BUILD)/bench_runtime: tools/bench_runtime.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
+	$(BUILD)/l2c tools/bench_runtime.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+
 $(BUILD)/l2matrix: tools/matrix.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
 	$(BUILD)/l2c tools/matrix.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 

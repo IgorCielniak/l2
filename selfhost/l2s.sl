@@ -6283,6 +6283,8 @@ word callee-effect
     with e in
         e @ @ e @ 8 + @ builtin-effect dup if ret end drop drop drop
         e @ 32 + @ 7 == if 0 0 0 ret end
+        # (a callback's word pushes its C entry: [*] -> [* | fn_ptr], as l2c's)
+        e @ 112 + @ 0x200000 band if 0 1 1 ret end
         e @ fx-decl
         fd-x @ if fd-in @ fd-out @ 1 ret end
         e @ fx-rec
@@ -6301,10 +6303,34 @@ end
 # "s" unless n is 1.
 word plural-s 1 != if "s" else "" end end
 
+inline :asm vb { lea rax, [rel l2s_vars + 0x39e8]
+    sub r12, 8
+    mov [r12], rax
+} ;        # -v's state (see "-v: what the passes and the emission did"; 0: none)
+
+inline :asm vb-t0 { lea rax, [rel l2s_vars + 0x39f0]
+    sub r12, 8
+    mov [r12], rax
+} ;        # when a tool -v times began (ns)
+
+#vb-level [*] -> [* | level]
+# -v's level (0 without -v).
+word vb-level vb @ dup if 224 + @ end end
+
+#vb-say [* | start] -> [*]
+# The line built on ct-tb from start, on stderr (ct-tb-n back to start).
+word vb-say
+    with s in
+        2 ct-tb s @ + ct-tb-n @ s @ - write-all
+        ct-tb-n s @ !
+    end
+end
+
 #call-sites [*] -> [*]
 # The check.
 word call-sites
     opt-nofx @ opt-noext @ and if ret end
+    vb @ if vb @ 232 + 0 ! end
     mark-reached
     ct-tb-n @ 0
     with sx nx in
@@ -6331,6 +6357,8 @@ word call-sites
         end
         ct-tb-n @ sx @ > if
             2 ct-tb sx @ + ct-tb-n @ sx @ - write-all
+        else
+            vb-level 1 >= if vb @ 232 + @ 0 == else 0 end if "[v1] type-check: no issues found\n" tb-append sx @ vb-say end
         end
         ct-tb-n sx @ !
     end
@@ -6459,6 +6487,25 @@ word cs-place
     end
 end
 
+#cs-skipped [*, entry | record] -> [*]
+# -v 3's note of a call to a C function the check cannot follow (the
+# stack's depth unknown before it).
+word cs-skipped
+    with e p in
+        p @ 8 + @ p @ 16 + @ find-name
+        with ce in
+            ce @ if ce @ 32 + @ 7 == else 0 end if ce @ extern-c? else 0 end if
+                ct-tb-n @
+                with s in
+                    "[v3] type-check: '" tb-append e @ @ e @ 8 + @ tb-append "' -> extern '" tb-append
+                    ce @ @ ce @ 8 + @ tb-append "' skipped (unknown depth)\n" tb-append
+                    s @ vb-say
+                end
+            end
+        end
+    end
+end
+
 #call-sites-of [*, entry | pass] -> [*]
 # The issues of one definition (pass 0 its extern calls',
 # 1 the stack's), appended to ct-tb.
@@ -6474,6 +6521,7 @@ word call-sites-of
             while p @ q @ < do
                 p @ @
                 with k in
+                    dk @ 0 == k @ 3 == and pass @ 0 == and vb-level 3 >= and if e @ p @ cs-skipped end
                     k @ 13 == if
                         lst @ dk @ ! lst @ 8 + d @ ! lst lst @ 16 + !
                     else k @ 14 == if
@@ -7401,6 +7449,8 @@ inline :asm chk-errs { lea rax, [rel l2s_vars + 0x4238]
 # --Werror, a record of its own in --diagnostics-format json/sarif.
 word chk-notice
     with ca cn ta tn f l c in
+        # (-v: the call-site check's warnings counted, see call-sites)
+        vb @ if vb @ 232 + dup @ 1 + ! end
         0
         with w in
             while w @ 9 + tn @ <= if ta @ w @ + 9 "warning: " s= not else 0 end do w w @ 1 + ! end
@@ -10197,6 +10247,13 @@ end
 word emit-word-events
     ev-quiet? if ret end
     "emit.section" ev-wanted? "word.compile.end" ev-wanted? or not if ret end
+    emit-word-walk
+end
+
+#emit-word-walk [*] -> [*]
+# emit-words-of each definition the program keeps, in the order of
+# their definitions (see emit-word-events).
+word emit-word-walk
     mark-reached
     0
     with i in
@@ -10213,7 +10270,9 @@ word emit-word-events
                 e @ rg-emit-before
                 # (l2c's emission stops at a word it cannot emit: its error)
                 reached i @ + c@ if e @ word-fails? else 0 end if
-                    ret
+                    # (-v's count goes on, as l2c's; its v3 lines stop at it)
+                    vb @ if vb @ 216 + @ else 0 end not if ret end
+                    vb @ 240 + @ 0 == if vb @ 240 + vb @ 6624 + @ 1 + ! end
                 end
                 e @ 112 + @ 0x2000000 band if
                     e @ 112 + dup @ -33554433 band !
@@ -10281,12 +10340,22 @@ word word-fails?
     end
 end
 
+#vb-rt? [* | entry] -> [* | flag]
+# While -v counts the definitions emitted: one compile-only by what it
+# calls alone (l2c's runtime word).
+word vb-rt?
+    vb @ if vb @ 216 + @ else 0 end if 112 + @ 0x8020000 band 0x8000000 == else drop 0 end
+end
+
 #emit-word-event [* | entry] -> [*]
 # Its events (see emit-word-events), when the program keeps it.
 word emit-word-event
     with e in
-        e @ 32 + @ 0 == e @ 32 + @ 2 == or
-        e @ 112 + @ 0x20004 band 0 == and e @ 80 + @ 0 != and reached e @ dict - 128 / + c@ 0 != and
+        # (-v counting: one compile-only by its callees alone is l2c's
+        # runtime word, which its emission fails at)
+        e @ 32 + @ 0 == e @ 32 + @ 2 == or e @ vb-rt? or
+        e @ 112 + @ 0x20004 band 0 == e @ vb-rt? or
+        and e @ 80 + @ 0 != and reached e @ dict - 128 / + c@ 0 != and
         # (an inline word is in its callers, but main, and a
         # struct's, l2c's regular words)
         e @ 32 + @ 2 == e @ 112 + @ 0x800000 band 0 == and e @ 112 + @ 128 band 0 != or
@@ -10369,10 +10438,20 @@ word rg-emit-before
     end
 end
 
+#vb-note [* | entry] -> [*]
+# A definition the emission publishes word.compile.end of, noted for -v
+# (see vb-emitting).
+word vb-note
+    vb @ 6592 + @ vb @ 6624 + @ 8 * + swap !
+    vb @ 6624 + dup @ 1 + !
+end
+
 #emit-events-of [*, entry | size] -> [*]
 # emit.section and word.compile.end of the word emitted.
 word emit-events-of
     with e sz in
+        # (-v counting the definitions emitted: noted, no events)
+        vb @ if vb @ 216 + @ else 0 end if e @ vb-note ret end
         map-make
         with pl in
             pl @ "section" 1 "text" ct-str map-sput
@@ -12021,7 +12100,7 @@ word word-pointer
     end
     # (l2c's push of a label; in a plain build one op, of the ops between
     # 22 and 23, the 22 noting it for the call-site checks)
-    rc-st? if 22 1 opt-cfg @ if tok @ tok-len @ ct-str else 0 end rc-put end
+    rc-st? if 22 1 opt-cfg @ opt-verbose @ 2 >= or if tok @ tok-len @ ct-str else 0 end rc-put end
     "    ; push " type tok @ tok-len @ put-name nl
     "    sub r12, 8" say
     "    lea rax, [rel " type tok @ tok-len @ put-name "]" say
@@ -16328,7 +16407,7 @@ word put-extern-call
                 "a variadic C function takes the count of its extra arguments, a literal, last" fail-tok
             end
             # (the stack cache's constants on top pushed as literals before it, as l2c's)
-            rc-st? if 20 0 opt-cfg @ if lit-val @ else 0 end rc-put end
+            rc-st? if 20 0 opt-cfg @ opt-verbose @ 2 >= or if lit-val @ else 0 end rc-put end
             pushed -1 !
             lit-val @ +
         end
@@ -36746,7 +36825,7 @@ word long-value
             2 "' (choose from 'nasm', 'keystone', 'native')\n" write-all
             2 exit
         end
-        # (-v N: the own assembler's times on stderr from 1 on; an integer,
+        # (-v N: the compile's report on stderr from 1 on (l2c's levels); an integer,
         # checked as l2c and the Python compiler check it)
         oa @ on @ "-v" s= oa @ on @ "--verbose" s= or if
             tok @ tok-len @
@@ -55429,6 +55508,964 @@ word rc-unroll
     end
 end
 
+# ---- -v: what the passes and the emission did, as l2c's --------------------
+#
+# l2c's lines (the Python compiler's levels), on stderr: -v 1 the
+# definitions and the optimizations on, each pass's time, the definitions
+# DCE leaves out, the call-site check, how many definitions are emitted,
+# the times of the emission and the compile, the asm post-opt's rewrites;
+# 2 each definition (its ops as read), what the peephole and the folding
+# did to one, DCE's names, the rewrites by kind; 3 each emitted
+# definition's ops; 4 each change as a diff (difflib's, as l2c's) and each
+# asm post-opt pass's rewrites.  The ops after the passes are l2s's (see
+# "Runtime bodies as ops"), written as l2c's.
+#
+# The state (vb, 8192 bytes): at 0 the asm post-opt's rewrites by kind (11
+# cells, in l2c's order), 96 their count before a pass, 192 the most
+# rounds a region took, 200 when the emission started, 208 when the
+# passes did, 256 each round's (10) passes' (7) rewrites by kind, 6416 a
+# byte a round's pass ran, 6496 a diff's lists (see vb-diff).
+
+#vb-time [*, label, label_n | t0] -> [*]
+# "[v1] LABEL: Xms", the time since t0 (ns), in ms with two decimals.
+word vb-time
+    now-ns swap -
+    ct-tb-n @
+    with a n t s in
+        "[v1] " tb-append a @ n @ tb-append ": " tb-append
+        t @ 10000 / dup 100 / tb-dec '.' tb-byte
+        100 % dup 10 < if '0' tb-byte end tb-dec "ms\n" tb-append
+        s @ vb-say
+    end
+end
+
+#vb-pass-time [*, pass | t0] -> [*]
+# -v's line of a pass over the words (0 unroll, 1 peephole, 2 folding):
+# its time since t0.
+word vb-pass-time
+    with p t0 in
+        p @
+        match
+            [0] => "loop unrolling"
+            [1] => "peephole optimization"
+            [_] => "constant folding"
+        end
+        t0 @ vb-time
+    end
+end
+
+#tb-vb-hex2 [* | byte] -> [*]
+word tb-vb-hex2
+    dup 4 shr "0123456789abcdef" drop + c@ tb-byte
+    15 band "0123456789abcdef" drop + c@ tb-byte
+end
+
+#tb-vb-repr [*, addr | n] -> [*]
+# Text as Python's repr writes a string (in single quotes, or double
+# ones when it has a single quote and no double one).
+word tb-vb-repr
+    with a n in
+        0 0
+        with sq dq in
+            n @ for
+                a @ n @ + r@ - c@
+                dup '\'' == if sq 1 ! end
+                '"' == if dq 1 ! end
+            end
+            sq @ dq @ not and if '"' else '\'' end
+            with q in
+                q @ tb-byte
+                0
+                with i in
+                    while i @ n @ < do
+                        a @ i @ + c@
+                        with c in
+                            c @ q @ == c @ '\\' == or if
+                                '\\' tb-byte c @ tb-byte
+                            else
+                                c @ '\n' == if
+                                    "\\n" tb-append
+                                else
+                                    c @ '\t' == if
+                                        "\\t" tb-append
+                                    else
+                                        c @ '\r' == if
+                                            "\\r" tb-append
+                                        else
+                                            c @ 32 < c @ 127 == or if
+                                                "\\x" tb-append c @ tb-vb-hex2
+                                            else
+                                                c @ tb-byte
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        i i @ 1 + !
+                    end
+                end
+                q @ tb-byte
+            end
+        end
+    end
+end
+
+#vb-kind [* | op] -> [*, addr | n]
+# The op's kind as l2c's ("": one of l2s's own, not shown).
+word vb-kind
+    # (a word's address named, a C call)
+    dup @ 22 == if
+        dup 8 + @ 2 == if drop "word" ret end
+        dup 8 + @ 1 == swap 16 + @ 0 != and if "word_ptr" else "" end ret
+    end
+    @
+    match
+        [3] => "literal" [16] => "literal" [20] => "literal"
+        [7] => "word" [17] => "word" [18] => "word" [19] => "word"
+        [8] => "branch_zero" [9] => "jump" [10] => "label"
+        [11] => "for_begin" [12] => "for_end" [13] => "for_drop" [14] => "ret"
+        [_] => ""
+    end
+end
+
+#vb-op? [* | op] -> [* | flag]
+# One of l2c's ops.
+word vb-op? vb-kind nip 0 != end
+
+#vb-count [*, ops | n] -> [* | count]
+# How many of the ops are l2c's.
+word vb-count
+    with p n in
+        0
+        n @ for
+            p @ n @ r@ - 32 * + vb-op? +
+        end
+    end
+end
+
+#tb-vb-name [* | op] -> [*]
+# A word op's name: the word's, or l2c's of a with frame's word.
+word tb-vb-name
+    dup @
+    with o k in
+        k @ 7 == if o @ 8 + @ o @ 16 + @ tb-append ret end
+        k @ 22 == if o @ 16 + @ dup @ swap 8 + @ tb-append ret end
+        k @ 17 == if "__wl_" tb-append o @ 8 + @ tb-dec '_' tb-byte o @ 16 + @ tb-dec ret end
+        k @ 18 == if "__with_enter_" tb-append o @ 8 + @ tb-dec ret end
+        "__with_leave" tb-append
+    end
+end
+
+#tb-vb-label [* | label] -> [*]
+# A label's name in quotes, as Python's repr.
+word tb-vb-label '\'' tb-byte tb-vb-lname '\'' tb-byte end
+
+#tb-vb-end [*, loop | end] -> [*]
+# A for loop's end label's name: one named by its prefix alone has
+# l2c's number after the loop label's (an unrolled copy's: its
+# original's, with the copy's __unrU_K).
+word tb-vb-end
+    with lp en in
+        en @ 0 >= en @ rc-lcap @ < and lp @ 0 >= and lp @ rc-lcap @ < and if
+            en @ 24 * rc-lsfx @ + lp @ 24 * rc-lsfx @ +
+            with re rl in
+                re @ @ rl @ @ 0 != and if
+                    rl @ @ 1 - re @ @ 1 - tb-vb-end
+                    "__unr" tb-append re @ 8 + @ tb-dec '_' tb-byte re @ 16 + @ tb-dec ret
+                end
+            end
+        end
+        lp @ dup 0 >= over pv-lmc @ < and if pv-lm @ swap 8 * + @ else drop 0 end
+        en @ dup 0 >= over pv-lmc @ < and if pv-lm @ swap 8 * + @ else drop 0 end
+        with lv ev in
+            lv @ 0 != ev @ 0xffffffff band 0 == and ev @ 0 != and if
+                "L_" tb-append ev @ 32 shr pv-prefix tb-append '_' tb-byte
+                lv @ 0xffffffff band 1 + tb-dec ret
+            end
+        end
+        en @ tb-vb-lname
+    end
+end
+
+#tb-vb-lname [* | label] -> [*]
+# A label's name as l2c's (rc-lname's, into ct-tb): an unrolled copy's
+# with its __unrU_K, compile-time code's as given.
+word tb-vb-lname
+    dup 0 >= over rc-lcap @ < and if
+        dup 24 * rc-lsfx @ + dup @ if
+            nip
+            dup @ 1 - tb-vb-lname "__unr" tb-append dup 8 + @ tb-dec '_' tb-byte 16 + @ tb-dec ret
+        end
+        drop
+    end
+    rc-st @ cel-n @ 0 > and if
+        dup 1 cl-name dup if tb-append drop ret end 2drop
+    end
+    tb-pv-label
+end
+
+#vb-digits [* | bits] -> [*, digits, n | point]
+# A finite non-zero double's exact decimal digits (no leading or
+# trailing zeros; a heap buffer) and where its point is: the value is
+# 0.DIGITS times 10 to point.
+word vb-digits
+    dup 52 shr 0x7ff band swap 0xfffffffffffff band
+    with ex fr in
+        # (the value: m times 2 to e2)
+        ex @ 0 == if fr @ -1074 else fr @ 1 52 shl bor ex @ 1075 - end
+        with m e2 in
+            # (m times 2^e2, or m times 5^-e2 over 10^-e2, in base 1e9
+            # limbs, the lowest first)
+            200 8 * halloc 0
+            with lim nl in
+                lim @ m @ 1000000000 % !
+                lim @ 8 + m @ 1000000000 / 1000000000 % !
+                lim @ 16 + m @ 1000000000 / 1000000000 / !
+                nl 3 !
+                e2 @ 0 >= if 2 e2 @ else 5 0 e2 @ - end
+                with f times in
+                    times @ for
+                        0
+                        with carry in
+                            0
+                            with i in
+                                while i @ nl @ < do
+                                    lim @ i @ 8 * + dup @ f @ * carry @ +
+                                    with a v in
+                                        a @ v @ 1000000000 % !
+                                        carry v @ 1000000000 / !
+                                    end
+                                    i i @ 1 + !
+                                end
+                            end
+                            carry @ if lim @ nl @ 8 * + carry @ ! nl nl @ 1 + ! end
+                        end
+                    end
+                end
+                while nl @ 1 > if lim @ nl @ 1 - 8 * + @ 0 == else 0 end do nl nl @ 1 - ! end
+                # (the digits: the top limb's, then 9 of each)
+                nl @ 9 * 16 + halloc 0
+                with d nd in
+                    lim @ nl @ 1 - 8 * + @
+                    with top in
+                        top @ 0 == if
+                            d @ '0' c! nd 1 !
+                        else
+                            20 halloc 0
+                            with t nt in
+                                while top @ 0 > do t @ nt @ + top @ 10 % '0' + c! nt nt @ 1 + ! top top @ 10 / ! end
+                                nt @ for d @ nd @ + t @ r@ 1 - + c@ c! nd nd @ 1 + ! end
+                                t @ hfree
+                            end
+                        end
+                    end
+                    nl @ 1 - for
+                        lim @ r@ 1 - 8 * + @
+                        9 for
+                            dup r@ 1 - for 10 / end 10 %
+                            '0' + d @ nd @ + swap c! nd nd @ 1 + !
+                        end
+                        drop
+                    end
+                    lim @ hfree
+                    # (the point: past the integer's digits, or that many
+                    # places in from the right)
+                    e2 @ 0 >= if nd @ else nd @ e2 @ + end
+                    with pt in
+                        while nd @ 1 > if d @ nd @ 1 - + c@ '0' == else 0 end do nd nd @ 1 - ! end
+                        d @ nd @ pt @
+                    end
+                end
+            end
+        end
+    end
+end
+
+#vb-round [*, digits, n, point | p] -> [*, digits, n | point]
+# The digits rounded to p of them (half to even, by the exact rest): a
+# new buffer, and its point.
+word vb-round
+    with d n pt p in
+        p @ 2 + halloc
+        with r in
+            n @ p @ <= if
+                r @ d @ n @ memmove r @ n @ pt @ ret
+            end
+            r @ d @ p @ memmove
+            # (up: the rest over a half, or a half and the last digit odd)
+            d @ p @ + c@ '5' >
+            d @ p @ + c@ '5' == if
+                n @ p @ 1 + > if 1 else d @ p @ 1 - + c@ '0' - 1 band end or
+            end
+            if
+                p @
+                with i in
+                    begin
+                        i @ 0 == if
+                            # (all nines: 1 and one more place)
+                            r @ '1' c! p @ 1 > if r @ 1 + p @ 1 - '0' fill-bytes end
+                            r @ p @ pt @ 1 + ret
+                        end
+                        r @ i @ 1 - + dup c@ '9' == if '0' c! i i @ 1 - ! else dup c@ 1 + c! break end
+                    again
+                end
+            end
+            p @
+            with k in
+                while k @ 1 > if r @ k @ 1 - + c@ '0' == else 0 end do k k @ 1 - ! end
+                r @ k @ pt @
+            end
+        end
+    end
+end
+
+#tb-vb-sci [*, digits, n | point] -> [*]
+# The digits as d.ddde+XX.
+word tb-vb-sci
+    with d n pt in
+        d @ c@ tb-byte
+        n @ 1 > if '.' tb-byte d @ 1 + n @ 1 - tb-append end
+        'e' tb-byte pt @ 1 -
+        dup 0 < if '-' tb-byte 0 swap - else '+' tb-byte end
+        dup 10 < if '0' tb-byte end tb-dec
+    end
+end
+
+#tb-vb-float [* | bits] -> [*]
+# A double as Python's repr writes it: the fewest digits that read back,
+# fixed when its exponent is -4 to 15.
+word tb-vb-float
+    with b in
+        b @ 63 shr if '-' tb-byte end
+        b @ 52 shr 0x7ff band 0x7ff == if
+            b @ 0xfffffffffffff band if "nan" else "inf" end tb-append ret
+        end
+        b @ 0x7fffffffffffffff band 0 == if "0.0" tb-append ret end
+        b @ 0x7fffffffffffffff band vb-digits
+        with d n pt in
+            1
+            with p in
+                begin
+                    d @ n @ pt @ p @ vb-round
+                    with rd rn rp in
+                        # (read back: the shortest that gives the bits)
+                        ct-tb-n @
+                        with s in
+                            rd @ rn @ rp @ tb-vb-sci
+                            ct-tb s @ + ct-tb-n @ s @ - str>float drop
+                            ct-tb-n s @ !
+                            b @ 0x7fffffffffffffff band == p @ 17 >= or if
+                                rp @ 1 -
+                                with x in
+                                    x @ -4 >= x @ 16 < and if
+                                        rp @ 0 <= if
+                                            "0." tb-append 0 rp @ - for '0' tb-byte end rd @ rn @ tb-append
+                                        else
+                                            rp @ rn @ >= if
+                                                rd @ rn @ tb-append rp @ rn @ - for '0' tb-byte end ".0" tb-append
+                                            else
+                                                rd @ rp @ tb-append '.' tb-byte rd @ rp @ + rn @ rp @ - tb-append
+                                            end
+                                        end
+                                    else
+                                        rd @ rn @ rp @ tb-vb-sci
+                                    end
+                                end
+                                rd @ hfree d @ hfree ret
+                            end
+                        end
+                        rd @ hfree
+                    end
+                    p p @ 1 + !
+                again
+            end
+        end
+    end
+end
+
+
+#tb-vb-data [* | op] -> [*]
+# The op's data as Python's repr of l2c's (None when it has none).
+word tb-vb-data
+    dup @
+    with o k in
+        k @ 3 == if
+            o @ 24 + @ 2 == if o @ 8 + @ tb-vb-float else o @ 8 + @ tb-dec end
+            ret
+        end
+        k @ 16 == if o @ 8 + @ strings entry dup @ swap 8 + @ tb-vb-repr ret end
+        k @ 20 == if o @ 16 + @ tb-idec ret end
+        k @ 7 == if o @ 8 + @ o @ 16 + @ tb-vb-repr ret end
+        k @ 22 == if
+            o @ 8 + @ 2 == if o @ 16 + @ dup @ swap 8 + @ else o @ 16 + @ str-text end tb-vb-repr ret
+        end
+        k @ 17 >= k @ 19 <= and if '\'' tb-byte o @ tb-vb-name '\'' tb-byte ret end
+        k @ 8 >= k @ 10 <= and if o @ 8 + @ tb-vb-label ret end
+        k @ 11 == k @ 12 == or if
+            "{'loop': " tb-append o @ 8 + @ tb-vb-label
+            ", 'end': " tb-append
+            '\'' tb-byte o @ 8 + @ o @ 16 + @ tb-vb-end '\'' tb-byte
+            '}' tb-byte
+            ret
+        end
+        "None" tb-append
+    end
+end
+
+#tb-vb-line [* | op] -> [*]
+# The op as -v 4's diff shows it: a literal or a word as written,
+# another op as [kind] data.
+word tb-vb-line
+    "  " tb-append
+    dup @
+    with o k in
+        k @ 3 == k @ 16 == or k @ 20 == or if o @ tb-vb-data ret end
+        k @ 7 == k @ 17 >= k @ 19 <= and or if o @ tb-vb-name ret end
+        k @ 22 == o @ 8 + @ 2 == and if o @ tb-vb-name ret end
+        '[' tb-byte o @ vb-kind tb-append ']' tb-byte
+        k @ 13 == k @ 14 == or not if ' ' tb-byte o @ tb-vb-data end
+    end
+end
+
+#vb-lines [*, ops | n] -> [*, list | count]
+# The ops of l2c's as -v 4's lines (records of the text's address and
+# length, 16 bytes each).
+word vb-lines
+    over over vb-count
+    with p n c in
+        c @ 16 * 16 max halloc 0
+        with l k in
+            0
+            with i in
+                while i @ n @ < do
+                    p @ i @ 32 * +
+                    dup vb-op? if
+                        ct-tb-n @ swap tb-vb-line tb-take str-text
+                        l @ k @ 16 * +
+                        with ta tn r in r @ ta @ ! r @ 8 + tn @ ! end
+                        k k @ 1 + !
+                    else
+                        drop
+                    end
+                    i i @ 1 + !
+                end
+            end
+            l @ c @
+        end
+    end
+end
+
+#vb-same? [*, list, count, list2 | count2] -> [* | flag]
+# The two lists of lines are the same.
+word vb-same?
+    with a n b m in
+        n @ m @ != if 0 ret end
+        n @ for
+            a @ n @ r@ - 16 * + dup @ swap 8 + @
+            b @ n @ r@ - 16 * + dup @ swap 8 + @
+            s= not if 0 ret end
+        end
+        1
+    end
+end
+
+# A diff's lists in vb at 6496: the ids of a's lines and b's (a line's
+# id: the first equal line's index, a's then b's), b's lines too common
+# to match by (difflib's autojunk), a row of match lengths and the one
+# before it, a's and b's lengths, then a's and b's lines.
+word vb-ia vb @ 6496 + @ end
+word vb-ib vb @ 6504 + @ end
+word vb-pop vb @ 6512 + @ end
+word vb-cur vb @ 6520 + @ end
+word vb-prev vb @ 6528 + @ end
+
+#vb-ids [*, a, n, b | m] -> [*]
+# The diff's lists made for the lines of a and b.
+word vb-ids
+    with a n b m in
+        vb @ 6496 + n @ 8 * 8 + halloc !
+        vb @ 6504 + m @ 8 * 8 + halloc !
+        vb @ 6512 + m @ 8 + halloc !
+        vb @ 6520 + m @ 8 * 8 + halloc !
+        vb @ 6528 + m @ 8 * 8 + halloc !
+        vb-pop m @ 8 + 0 fill-bytes
+        n @ m @ +
+        with t in
+            0
+            with i in
+                while i @ t @ < do
+                    i @ n @ < if a @ i @ 16 * + else b @ i @ n @ - 16 * + end
+                    dup @ swap 8 + @
+                    with la ln in
+                        0
+                        with j in
+                            while j @ i @ < do
+                                j @ n @ < if a @ j @ 16 * + else b @ j @ n @ - 16 * + end
+                                dup @ swap 8 + @ la @ ln @ s= if break end
+                                j j @ 1 + !
+                            end
+                            i @ n @ < if vb-ia i @ 8 * + else vb-ib i @ n @ - 8 * + end j @ !
+                        end
+                    end
+                    i i @ 1 + !
+                end
+            end
+        end
+        # (difflib's autojunk: in a b of 200 lines or more, a line more
+        # than 1% of them is not matched by)
+        m @ 200 >= if
+            m @ 100 / 1 +
+            with ntest in
+                0
+                with j in
+                    while j @ m @ < do
+                        0
+                        with c in
+                            m @ for
+                                vb-ib m @ r@ - 8 * + @ vb-ib j @ 8 * + @ == if c c @ 1 + ! end
+                            end
+                            c @ ntest @ > if vb-pop j @ + 1 c! end
+                        end
+                        j j @ 1 + !
+                    end
+                end
+            end
+        end
+    end
+end
+
+#vb-ids-free [*] -> [*]
+word vb-ids-free
+    vb-ia hfree vb-ib hfree vb-pop hfree vb-cur hfree vb-prev hfree
+end
+
+#vb-longest [*, alo, ahi, blo | bhi] -> [*, i, j | k]
+# difflib's find_longest_match: the longest run of equal lines of
+# a[alo:ahi] and b[blo:bhi] (the earliest in a, then in b).
+word vb-longest
+    with alo ahi blo bhi in
+        alo @ blo @ 0
+        with bi bj bk in
+            vb-prev blo @ 8 * + bhi @ blo @ - 8 * 0 fill-bytes
+            alo @
+            with i in
+                while i @ ahi @ < do
+                    vb-ia i @ 8 * + @
+                    with x in
+                        blo @
+                        with j in
+                            while j @ bhi @ < do
+                                vb-ib j @ 8 * + @ x @ == vb-pop j @ + c@ 0 == and if
+                                    j @ blo @ > if vb-prev j @ 1 - 8 * + @ else 0 end 1 +
+                                    with k in
+                                        vb-cur j @ 8 * + k @ !
+                                        k @ bk @ > if
+                                            bk k @ ! bi i @ k @ - 1 + ! bj j @ k @ - 1 + !
+                                        end
+                                    end
+                                else
+                                    vb-cur j @ 8 * + 0 !
+                                end
+                                j j @ 1 + !
+                            end
+                        end
+                    end
+                    # (the row made the one before)
+                    vb-prev blo @ 8 * + vb-cur blo @ 8 * + bhi @ blo @ - 8 * memmove
+                    i i @ 1 + !
+                end
+            end
+            while bi @ alo @ > bj @ blo @ > and if vb-ia bi @ 1 - 8 * + @ vb-ib bj @ 1 - 8 * + @ == else 0 end do
+                bi bi @ 1 - ! bj bj @ 1 - ! bk bk @ 1 + !
+            end
+            while bi @ bk @ + ahi @ < bj @ bk @ + bhi @ < and
+                if vb-ia bi @ bk @ + 8 * + @ vb-ib bj @ bk @ + 8 * + @ == else 0 end do
+                bk bk @ 1 + !
+            end
+            bi @ bj @ bk @
+        end
+    end
+end
+
+#vb-blocks [*, n | m] -> [*, blocks | count]
+# difflib's get_matching_blocks: the runs of equal lines (i, j, k: 24
+# bytes each) in order, adjacent ones joined, then (n, m, 0).
+word vb-blocks
+    with n m in
+        n @ m @ + 2 + 24 * halloc 0
+        n @ m @ + 2 + 32 * halloc 0
+        with bl nb q nq in
+            # (the ranges to look in: alo, ahi, blo, bhi)
+            q @ 0 ! q @ 8 + n @ ! q @ 16 + 0 ! q @ 24 + m @ ! nq 1 !
+            while nq @ 0 > do
+                nq nq @ 1 - !
+                q @ nq @ 32 * +
+                dup @ over 8 + @ 2 pick 16 + @ 3 pick 24 + @
+                with r alo ahi blo bhi in
+                    alo @ ahi @ blo @ bhi @ vb-longest
+                    with i j k in
+                        k @ if
+                            bl @ nb @ 24 * +
+                            dup i @ ! dup 8 + j @ ! 16 + k @ !
+                            nb nb @ 1 + !
+                            alo @ i @ < blo @ j @ < and if
+                                q @ nq @ 32 * +
+                                dup alo @ ! dup 8 + i @ ! dup 16 + blo @ ! 24 + j @ !
+                                nq nq @ 1 + !
+                            end
+                            i @ k @ + ahi @ < j @ k @ + bhi @ < and if
+                                q @ nq @ 32 * +
+                                dup i @ k @ + ! dup 8 + ahi @ ! dup 16 + j @ k @ + ! 24 + bhi @ !
+                                nq nq @ 1 + !
+                            end
+                        end
+                    end
+                end
+            end
+            q @ hfree
+            # (in order: an insertion sort by i, then j)
+            1
+            with x in
+                while x @ nb @ < do
+                    bl @ x @ 24 * + dup @ over 8 + @ rot 16 + @ x @
+                    with ti tj tk y in
+                        while y @ 0 > if
+                            bl @ y @ 1 - 24 * + dup @ ti @ > swap dup @ ti @ == swap 8 + @ tj @ > and or
+                        else 0 end do
+                            bl @ y @ 24 * + bl @ y @ 1 - 24 * + 24 memmove
+                            y y @ 1 - !
+                        end
+                        bl @ y @ 24 * + dup ti @ ! dup 8 + tj @ ! 16 + tk @ !
+                    end
+                    x x @ 1 + !
+                end
+            end
+            # (adjacent runs joined)
+            0 0
+            with x w in
+                while x @ nb @ < do
+                    bl @ x @ 24 * +
+                    with b in
+                        w @ 0 > if
+                            bl @ w @ 1 - 24 * +
+                            with l in
+                                l @ @ l @ 16 + @ + b @ @ == l @ 8 + @ l @ 16 + @ + b @ 8 + @ == and if
+                                    l @ 16 + dup @ b @ 16 + @ + !
+                                else
+                                    bl @ w @ 24 * + b @ 24 memmove w w @ 1 + !
+                                end
+                            end
+                        else
+                            bl @ w @ 24 * + b @ 24 memmove w w @ 1 + !
+                        end
+                    end
+                    x x @ 1 + !
+                end
+                bl @ w @ 24 * +
+                dup n @ ! dup 8 + m @ ! 16 + 0 !
+                bl @ w @ 1 +
+            end
+        end
+    end
+end
+
+#vb-codes [*, blocks | count] -> [*, codes | ncodes]
+# difflib's get_opcodes: the tag (1 equal, 2 replace, 3 delete, 4
+# insert) and i1, i2, j1, j2 of each run (40 bytes).
+word vb-codes
+    with bl nb in
+        nb @ 2 * 1 + 40 * halloc 0 0 0
+        with c nc i j in
+            0
+            with x in
+                while x @ nb @ < do
+                    bl @ x @ 24 * +
+                    dup @ over 8 + @ rot 16 + @
+                    with ai bj sz in
+                        0
+                        i @ ai @ < j @ bj @ < and if drop 2 end
+                        dup 0 == i @ ai @ < and if drop 3 end
+                        dup 0 == j @ bj @ < and if drop 4 end
+                        with tag in
+                            tag @ if
+                                c @ nc @ 40 * +
+                                dup tag @ ! dup 8 + i @ ! dup 16 + ai @ ! dup 24 + j @ ! 32 + bj @ !
+                                nc nc @ 1 + !
+                            end
+                        end
+                        i ai @ sz @ + ! j bj @ sz @ + !
+                        sz @ if
+                            c @ nc @ 40 * +
+                            dup 1 ! dup 8 + ai @ ! dup 16 + i @ ! dup 24 + bj @ ! 32 + j @ !
+                            nc nc @ 1 + !
+                        end
+                    end
+                    x x @ 1 + !
+                end
+            end
+            c @ nc @
+        end
+    end
+end
+
+#tb-vb-range [*, start | stop] -> [*]
+# A range of a hunk's header, as difflib writes it.
+word tb-vb-range
+    with a b in
+        b @ a @ -
+        with len in
+            len @ 1 == if a @ 1 + tb-dec ret end
+            len @ 0 == if a @ tb-dec ",0" tb-append ret end
+            a @ 1 + tb-dec ',' tb-byte len @ tb-dec
+        end
+    end
+end
+
+# The diff being written: (in vb at 6544) its two lists of lines, the
+# definition's name and the pass's.
+word vb-da vb @ 6544 + @ end
+word vb-db vb @ 6552 + @ end
+
+#vb-diff-line [*, list, i, prefix | prefix_n] -> [*]
+# "[v4]  PREFIX LINE".
+word vb-diff-line
+    with l i pa pn in
+        ct-tb-n @
+        with s in
+            "[v4]     " tb-append pa @ pn @ tb-append
+            l @ i @ 16 * + dup @ swap 8 + @ tb-append '\n' tb-byte
+            s @ vb-say
+        end
+    end
+end
+
+#vb-hunk [*, group | count] -> [*]
+# A hunk of the diff: its header, its lines.
+word vb-hunk
+    with g ng in
+        ng @ 1 == if g @ @ 1 == else 0 end if ret end
+        ct-tb-n @
+        with s in
+            "[v4]   " tb-append vb @ 6576 + @ vb @ 6584 + @ tb-append " '" tb-append
+            vb @ 6560 + @ vb @ 6568 + @ tb-append "' @@ -" tb-append
+            g @ 8 + @ g @ ng @ 1 - 40 * + 16 + @ tb-vb-range " +" tb-append
+            g @ 24 + @ g @ ng @ 1 - 40 * + 32 + @ tb-vb-range " @@\n" tb-append
+            s @ vb-say
+        end
+        0
+        with x in
+            while x @ ng @ < do
+                g @ x @ 40 * +
+                dup @ over 8 + @ 2 pick 16 + @ 3 pick 24 + @ 4 pick 32 + @
+                with c tag i1 i2 j1 j2 in
+                    tag @ 1 == if
+                        i2 @ i1 @ - for vb-da i2 @ r@ - " " vb-diff-line end
+                    else
+                        i2 @ i1 @ - for vb-da i2 @ r@ - "- " vb-diff-line end
+                        j2 @ j1 @ - for vb-db j2 @ r@ - "+ " vb-diff-line end
+                    end
+                end
+                x x @ 1 + !
+            end
+        end
+    end
+end
+
+#vb-diff [*, name, name_n, pass, pass_n, a, n, b | m] -> [*]
+# -v 4: the change a pass made to a definition (a's lines to b's), as a
+# unified diff with one line of context (as l2c's, by difflib).
+word vb-diff
+    with na nn pa pn a n b m in
+        vb @ 6544 + a @ ! vb @ 6552 + b @ ! vb @ 6560 + na @ ! vb @ 6568 + nn @ !
+        vb @ 6576 + pa @ ! vb @ 6584 + pn @ !
+        a @ n @ b @ m @ vb-ids
+        n @ m @ vb-blocks
+        over swap vb-codes
+        rot hfree
+        vb-ids-free
+        with c nc in
+            nc @ 0 == if c @ hfree ret end
+            # (the first and last runs of equal lines cut to one line)
+            c @ @ 1 == if
+                c @ 8 + dup @ c @ 16 + @ 1 - max !
+                c @ 24 + dup @ c @ 32 + @ 1 - max !
+            end
+            c @ nc @ 1 - 40 * +
+            with l in
+                l @ @ 1 == if
+                    l @ 16 + dup @ l @ 8 + @ 1 + min !
+                    l @ 32 + dup @ l @ 24 + @ 1 + min !
+                end
+            end
+            nc @ 2 * 2 + 40 * halloc 0
+            with g ng in
+                0
+                with x in
+                    while x @ nc @ < do
+                        c @ x @ 40 * +
+                        dup @ over 8 + @ 2 pick 16 + @ 3 pick 24 + @ 4 pick 32 + @
+                        with r tag i1 i2 j1 j2 in
+                            tag @ 1 == i2 @ i1 @ - 2 > and if
+                                g @ ng @ 40 * +
+                                dup 1 ! dup 8 + i1 @ ! dup 16 + i1 @ 1 + ! dup 24 + j1 @ ! 32 + j1 @ 1 + !
+                                ng ng @ 1 + !
+                                g @ ng @ vb-hunk
+                                ng 0 !
+                                i1 i2 @ 1 - ! j1 j2 @ 1 - !
+                            end
+                            g @ ng @ 40 * +
+                            dup tag @ ! dup 8 + i1 @ ! dup 16 + i2 @ ! dup 24 + j1 @ ! 32 + j2 @ !
+                            ng ng @ 1 + !
+                        end
+                        x x @ 1 + !
+                    end
+                end
+                ng @ if g @ ng @ vb-hunk end
+                g @ hfree
+            end
+            c @ hfree
+        end
+    end
+end
+
+#vb-before [* | pass] -> [*]
+# -v 2 and up, before the peephole or the folding over a word: its ops'
+# count (in vb at 6600) and with 4 their lines (6608, 6616).
+word vb-before
+    vb-level 2 < over 0 == or if drop ret end
+    drop
+    rc-wp @ rc-wn @ vb-count vb @ 6600 + swap !
+    vb-level 4 >= if
+        rc-wp @ rc-wn @ vb-lines vb @ 6616 + swap ! vb @ 6608 + swap !
+    end
+end
+
+#vb-change [*, pass, pass_n, entry, was, now | pass_id] -> [*]
+# "[v2] PASS 'NAME': WAS -> NOW ops (N removed)" ("folded" for the
+# folding).
+word vb-change
+    with pa pn e was now p in
+        ct-tb-n @
+        with s in
+            "[v2] " tb-append pa @ pn @ tb-append " '" tb-append e @ @ e @ 8 + @ tb-append "': " tb-append
+            was @ tb-dec " -> " tb-append now @ tb-dec " ops (" tb-append was @ now @ - tb-dec
+            p @ 1 == if " removed)\n" else " folded)\n" end tb-append
+            s @ vb-say
+        end
+    end
+end
+
+#vb-after [*, pass | entry] -> [*]
+# -v 2 and up, after the peephole or the folding over a word: what it
+# did ("[v2] PASS 'NAME': A -> B ops (C removed)", with 4 the diff).
+word vb-after
+    with p e in
+        vb-level 2 < p @ 0 == or if ret end
+        p @ 1 == if "peephole" else "constant-fold" end
+        vb @ 6600 + @ rc-wp @ rc-wn @ vb-count
+        with pa pn was now in
+            vb-level 4 >= if
+                rc-wp @ rc-wn @ vb-lines
+                with bl bn in
+                    vb @ 6608 + @ vb @ 6616 + @ bl @ bn @ vb-same? not if
+                        pa @ pn @ e @ was @ now @ p @ vb-change
+                        e @ @ e @ 8 + @ pa @ pn @ vb @ 6608 + @ vb @ 6616 + @ bl @ bn @ vb-diff
+                    end
+                    bl @ hfree
+                end
+                vb @ 6608 + @ hfree
+            else
+                was @ now @ != if pa @ pn @ e @ was @ now @ p @ vb-change end
+            end
+        end
+    end
+end
+
+#vb-emit-ops [* | entry] -> [*]
+# -v 3: an emitted definition and its ops (after the passes).
+word vb-emit-ops
+    with e in
+        ct-tb-n @
+        with s in
+            e @ 112 + @ 0x200010 band if
+                "[v3] emit asm '" tb-append e @ @ e @ 8 + @ tb-append "' (body ops: 0)\n" tb-append
+                s @ vb-say
+                ret
+            end
+            e @ rc-rec dup @ swap 8 + @
+            with p n in
+                "[v3] emit def '" tb-append e @ @ e @ 8 + @ tb-append "' (body ops: " tb-append
+                p @ n @ vb-count tb-dec ")\n" tb-append
+                s @ vb-say
+                0 0
+                with i k in
+                    while i @ n @ < do
+                        p @ i @ 32 * +
+                        dup vb-op? if
+                            ct-tb-n @
+                            with o t in
+                                "[v3]   [" tb-append k @ tb-dec "] " tb-append o @ vb-kind tb-append '(' tb-byte
+                                o @ tb-vb-data ")\n" tb-append
+                                t @ vb-say
+                            end
+                            k k @ 1 + !
+                        else
+                            drop
+                        end
+                        i i @ 1 + !
+                    end
+                end
+            end
+        end
+    end
+end
+
+#vb-ao+ [* | kind] -> [*]
+# An asm post-opt rewrite of that kind (0 collapsed_blank_runs, 1
+# forwarded_stack_loads, 2 inverted_conditional_branches, 3
+# removed_dead_stack_stores, 4 removed_jump_to_next_label, 5
+# removed_nops, 6 removed_redundant_labels, 7 removed_self_moves, 8
+# removed_trivial_arith, 9 removed_unreachable_after_terminator, 10
+# threaded_jump_targets), counted for -v.
+word vb-ao+
+    vb @ dup 0 == if 2drop ret end
+    swap 8 * + dup @ 1 + !
+end
+
+#vb-ao-snap [*] -> [*]
+# The rewrites' counts as a region's rounds begin.
+word vb-ao-snap
+    vb @ 0 == if ret end
+    vb @ 96 + vb @ 88 memmove
+end
+
+#vb-ao-pass [*, round | pass] -> [*]
+# A pass of a round over a region (A to G: 0 to 6): what it rewrote,
+# added to its round's for -v 4.
+word vb-ao-pass
+    vb @ 0 == if 2drop ret end
+    with r p in
+        r @ 7 * p @ + 
+        with rp in
+            vb @ 6416 + rp @ + 1 c!
+            11 for
+                11 r@ -
+                with k in
+                    vb @ 256 + rp @ 88 * + k @ 8 * + dup @ vb @ k @ 8 * + @ vb @ 96 + k @ 8 * + @ - + !
+                end
+            end
+        end
+    end
+    vb-ao-snap
+end
+
+#vb-ao-rounds [* | rounds] -> [*]
+# How many rounds a region took (the most of them kept).
+word vb-ao-rounds
+    vb @ 0 == if drop ret end
+    vb @ 192 + dup @ rot max !
+end
 #rc-load [* | entry] -> [*]
 # Its ops, the ops the passes read.
 word rc-load
@@ -55475,21 +56512,24 @@ end
 #rc-pass-all [* | pass] -> [*]
 # One pass (0 unroll, 1 peephole, 2 folding) over each word.
 word rc-pass-all
-    rc-from @
-    with pass i in
+    rc-from @ now-ns
+    with pass i t0 in
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
                 e @ rc-opt? if
                     e @ rc-load rc-chg 0 !
+                    pass @ vb-before
                     pass @ 0 == if rc-unroll end
                     pass @ 1 == if rc-peephole end
                     pass @ 2 == if rc-fold end
+                    pass @ e @ vb-after
                     rc-chg @ if e @ rc-save end
                 end
             end
             i i @ 1 + !
         end
+        vb-level 1 >= if pass @ t0 @ vb-pass-time end
     end
 end
 
@@ -57445,6 +58485,14 @@ word ao-rule-a
             i @ ao-parse-line if ao-a-drop? else 0 end
             if
                 ao-chg 1 !
+                # (-v's count: a nop, a self move or trivial arithmetic)
+                ao-id
+                with id in
+                    8
+                    id @ 1 == id @ 2 == or id @ 13 == or if drop 7 end
+                    id @ 12 == if drop 5 end
+                    vb-ao+
+                end
             else
                 k @ i @ != if
                     ao-l @ k @ 16 * + ao-l @ i @ 16 * + 16 memmove
@@ -57478,11 +58526,12 @@ word ao-rule-b
                         with ta tn in
                             ta @ tn @ oa @ on @ s= not if
                                 ma @ mn @ ta @ tn @ i @ ao-render drop
+                                10 vb-ao+
                             end
                             isj @ if 16 ao-on? else 0 end if
                                 i @ 1 + ao-next-code
                                 dup 0 >= if
-                                    ao-line ao-label-only if ta @ tn @ s= if i @ ao-blank end else 2drop end
+                                    ao-line ao-label-only if ta @ tn @ s= if i @ ao-blank 4 vb-ao+ end else 2drop end
                                 else
                                     drop
                                 end
@@ -57508,6 +58557,7 @@ word ao-rule-c
                 with parsed in
                     dead @ parsed @ and if 32 ao-on? ao-id 17 < and else 0 end if
                         i @ ao-blank
+                        9 vb-ao+
                     else
                         parsed @ if ao-id dup 14 >= swap 16 <= and if dead 1 ! end end
                     end
@@ -57546,6 +58596,7 @@ word ao-rule-d
                                         if
                                             va @ vn @ 0 ao-op i @ ao-render if
                                                 j @ ao-blank
+                                                2 vb-ao+
                                                 i k2 @ !
                                             end
                                         end
@@ -57699,6 +58750,7 @@ word ao-rule-e
                                             if
                                                 sa @ sn @ ao-hold-name da @ dn @ ao-hold-name na na @ 1 + !
                                                 i @ ao-blank
+                                                6 vb-ao+
                                             end
                                         end
                                     end
@@ -57733,6 +58785,7 @@ word ao-rule-e
                                         with s2 in
                                             ao-mb ao-mn @ ao-hold
                                             ct-tb s2 @ + ao-mn @ ma @ mn @ i @ ao-render drop
+                                            10 vb-ao+
                                             ct-tb-n s2 @ !
                                         end
                                     end
@@ -57830,6 +58883,7 @@ word ao-plain-reg ao-gpr64 dup 12 == over 7 == or if drop -1 end end
 # A load of the cell into dst (line i), the cell held by a
 # register: a move from it, or nothing when dst holds it.
 word ao-forward
+    1 vb-ao+
     with c dst i in
         0 0
         with same j in
@@ -57945,6 +58999,7 @@ word ao-g-line
                 cell @ ao-cell-find
                 dup if
                     dup 16 + @ ao-blank
+                    3 vb-ao+
                     16 + i @ !
                 else
                     drop
@@ -58102,14 +59157,22 @@ word ao-region
                 end
             end
         end
+        vb-ao-snap
         0
         with round in
             while round @ 10 < do
                 ao-chg 0 !
-                ao-rule-a ao-rule-b ao-rule-c ao-rule-d ao-rule-e ao-rule-f ao-rule-g
+                ao-rule-a round @ 0 vb-ao-pass
+                ao-rule-b round @ 1 vb-ao-pass
+                ao-rule-c round @ 2 vb-ao-pass
+                ao-rule-d round @ 3 vb-ao-pass
+                ao-rule-e round @ 4 vb-ao-pass
+                256 ao-on? if ao-rule-f round @ 5 vb-ao-pass end
+                512 ao-on? if ao-rule-g round @ 6 vb-ao-pass end
                 ao-chg @ 0 == if break end
                 round round @ 1 + !
             end
+            round @ 1 + 10 min vb-ao-rounds
         end
         # (written back, a run of blank lines one)
         p @ obuf @ -
@@ -58123,7 +59186,9 @@ word ao-region
                         with a n in
                             a @ n @ ao-code? not if a @ n @ ao-trim nip 0 == else 0 end if
                                 blank blank @ 1 + !
-                                blank @ 1 > if 1024 ao-on? else 0 end not if a @ n @ ao-hold "\n" ao-hold end
+                                blank @ 1 > if 1024 ao-on? else 0 end
+                                dup if 0 vb-ao+ end
+                                not if a @ n @ ao-hold "\n" ao-hold end
                             else
                                 blank 0 !
                                 a @ n @ ao-hold "\n" ao-hold
@@ -63175,7 +64240,6 @@ word asm-dwarf? code on @ "\nsection .debug_info " oa-find end
 # assembles, 1 the object is at obj-path (the output for --artifact obj),
 # 2 the executable is built.
 word oa-step
-    v1-emitted
     oa-backend
     with op bk in
         bk @ 1 == if 0 ret end
@@ -63361,7 +64425,8 @@ word usage
     "  --ct-time-limit SECONDS, --ct-memory-limit MB" say
     "                      time and memory parsing and compile-time code may take" say
     "  --max-expansions N  macro expansions a compile may do (default: 1000000)" say
-    "  -v/--verbose N      1 and up: the own assembler's times on stderr" say
+    "  -v/--verbose N      on stderr, as l2c's: 1 the steps' times and counts, 2 each" say
+    "                      definition and pass, 3 the ops emitted, 4 the passes' diffs" say
     "  --no-cache          build without the build cache (L2_CACHE_DIR)" say
     "  --force             build again, even when the cache has the output" say
     "  --force-stdlib, --events-ring N" say
@@ -65724,11 +66789,9 @@ word v1-total
 end
 
 #v1-emitted [*] -> [*]
-# -v 1's lines when the program's assembly is written: the time to parse
-# and emit it, its size.
+# -v 1's line when the program's assembly is written: its size.
 word v1-emitted
     opt-verbose @ 1 < if ret end
-    "parse and code emission" now-ns t-start @ - v1-line
     ct-tb-n @
     with s in
         "[v1] assembly size: " tb-append on @ tb-dec " bytes\n" tb-append
@@ -65741,6 +66804,308 @@ inline :asm t-start { lea rax, [rel l2s_vars + 0x3640]
     sub r12, 8
     mov [r12], rax
 } ;    # when l2s started (ns)
+
+# -v's lines of the compile's steps (see "-v: what the passes and the
+# emission did").
+
+#vb-init [*] -> [*]
+# -v's state made (with -v 1 or more).
+word vb-init
+    opt-verbose @ 1 < if ret end
+    vb @ if ret end
+    8192 halloc dup 8192 0 fill-bytes dup 224 + opt-verbose @ ! vb swap !
+end
+
+#vb-def? [* | entry] -> [* | flag]
+# A definition of the program l2c's -v counts: a word, an inline or
+# compile-time one or an :asm one, the one of its name seen.
+word vb-def?
+    with e in
+        e @ 80 + @ 0 == if 0 ret end
+        # (a macro, compiled as a compile-time word: not a definition)
+        e @ 112 + @ 2 band if 0 ret end
+        e @ 32 + @
+        with k in
+            k @ 0 == k @ 2 == or k @ 6 == or
+        end
+    end
+end
+
+#vb-ct? [* | entry] -> [* | flag]
+# The definition is compile-only to l2c (a word compile-only only by
+# the compile-time words it uses is not).
+word vb-ct?
+    112 + @ dup 4 band 0 != swap 0x8000000 band 0 == and
+end
+
+#vb-def-line [* | entry] -> [*]
+# -v 2's line of a definition.
+word vb-def-line
+    ct-tb-n @
+    with e s in
+        e @ 112 + @ 0x200010 band if
+            "[v2] asm '" tb-append e @ @ e @ 8 + @ tb-append "'\n" tb-append
+        else
+            "[v2] def '" tb-append e @ @ e @ 8 + @ tb-append "': " tb-append
+            e @ lw-rec dup 40 + @ if dup 24 + @ swap 16 + @ - 48 / else drop 0 end tb-dec
+            " ops, inline=" tb-append e @ 32 + @ 2 == if "True" else "False" end tb-append
+            ", compile_only=" tb-append e @ vb-ct? if "True" else "False" end tb-append
+            '\n' tb-byte
+        end
+        s @ vb-say
+    end
+end
+
+#vb-def-lines [*] -> [*]
+# -v 2's line of each definition, in the order of their definitions (one
+# compile-time code registered at the place its name was first used, as
+# the emission's, see emit-word-walk).
+word vb-def-lines
+    nwords @ 1 + halloc dup nwords @ 1 + 0 fill-bytes
+    1
+    with done i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ vb-def? done @ i @ + c@ 0 == and if e @ vb-def-line end
+                e @ 80 + @ 0 == e @ 112 + @ 0x10000 band 0 != and if
+                    e @ @ e @ 8 + @ find-name
+                    with x in
+                        x @ e @ > if x @ vb-def? else 0 end if
+                            x @ dict - 128 / done @ + 1 c!
+                            x @ vb-def-line
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+        done @ hfree
+    end
+end
+
+#vb-start [*] -> [*]
+# -v's lines as the passes begin: the definitions, the optimizations on
+# (and with 2 each definition).
+word vb-start
+    opt-verbose @ 1 < if ret end
+    vb-init
+    vb @ 208 + now-ns !
+    0 0 1
+    with nd na i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            dup vb-def? if
+                112 + @ 0x200010 band if na na @ 1 + ! else nd nd @ 1 + ! end
+            else
+                drop
+            end
+            i i @ 1 + !
+        end
+        ct-tb-n @
+        with s in
+            "[v1] definitions: " tb-append nd @ tb-dec " high-level, " tb-append na @ tb-dec " asm\n" tb-append
+            s @ vb-say
+            "[v1] optimizations: " tb-append
+            opt-nopass @ 1 band 0 == if "loop-unroll(threshold=8), " tb-append end
+            opt-nopass @ 2 band 0 == if "peephole, " tb-append end
+            opt-nopass @ 4 band 0 == if "constant-folding, " tb-append end
+            opt-noai @ not if "auto-inline, " tb-append end
+            opt-nodedup @ if "string-no-dedup" else "string-dedup" end tb-append
+            opt-noext @ not if ", extern-type-check" tb-append end
+            opt-nofx @ not if ", stack-check" tb-append end
+            '\n' tb-byte
+            s @ vb-say
+        end
+    end
+    opt-verbose @ 2 >= if vb-def-lines end
+end
+
+#vb-dce [*] -> [*]
+# -v's DCE line: how many runtime definitions there are and how many
+# main does not reach (with 2 their names), as l2c's.
+word vb-dce
+    opt-verbose @ 1 < if ret end
+    dce-on? not opt-lib @ or if ret end
+    # (l2c's walk: a definition reading CT keeps the calls of both its
+    # branches, CT not a constant to l2c's optimizer)
+    rch-raw 1 ! mark-reached rch-raw 0 !
+    ct-tb-n @ 0 0
+    with s nrt ngone in
+        "[v2] DCE eliminated: " tb-append
+        1
+        with i in
+            while i @ nwords @ < do
+                i @ 128 * dict +
+                with e in
+                    e @ 32 + @
+                    with k in
+                        k @ 1 != k @ 4 != and k @ 5 != and k @ 6 != and k @ 7 != and
+                        e @ 112 + @ 0x20004 band 0 == and
+                        i @ 48 * taints + 40 + @ 1 == k @ 6 == and or
+                        k @ 6 == e @ 112 + @ 0x20005 band 1 == and or
+                        e @ 112 + @ 0x4000000 band 0 != or
+                        e @ 80 + @ 0 != and
+                        if
+                            nrt nrt @ 1 + !
+                            reached i @ + c@ 0 == e @ @ e @ 8 + @ "main" s= not and if
+                                ngone @ if ", " tb-append end
+                                e @ @ e @ 8 + @ tb-append
+                                ngone ngone @ 1 + !
+                            end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        '\n' tb-byte
+        ngone @ if
+            ct-tb-n @
+            with t in
+                "[v1] DCE: " tb-append nrt @ tb-dec " -> " tb-append nrt @ ngone @ - tb-dec " definitions (" tb-append
+                ngone @ tb-dec " eliminated)\n" tb-append
+                t @ vb-say
+            end
+            opt-verbose @ 2 >= if s @ vb-say end
+        end
+        ct-tb-n s @ !
+    end
+    mark-reached
+end
+
+#vb-emitting [*] -> [*]
+# -v's line of how many definitions are emitted (those whose
+# word.compile.end the emission publishes), and with 3 their ops.
+word vb-emitting
+    opt-verbose @ 1 < if ret end
+    vb @ 6592 + nwords @ 2 * 8 * 8 + halloc !
+    vb @ 6624 + 0 !
+    vb @ 216 + 1 !
+    vb @ 240 + 0 !
+    emit-word-walk
+    vb @ 216 + 0 !
+    ct-tb-n @
+    with s in
+        "[v1] emitting " tb-append vb @ 6624 + @ tb-dec " runtime definitions\n" tb-append
+        s @ vb-say
+    end
+    opt-verbose @ 3 >= if
+        0
+        with x in
+            vb @ 240 + @ dup 0 == if drop vb @ 6624 + @ end
+            with lim in
+            while x @ lim @ < do
+                vb @ 6592 + @ x @ 8 * + @ vb-emit-ops
+                x x @ 1 + !
+            end
+            end
+        end
+    end
+    vb @ 6592 + @ hfree
+    vb @ 200 + now-ns !
+end
+
+#vb-emitted [*] -> [*]
+# -v's lines once the definitions' code is written: the emission's time,
+# the passes' and emission's together, the compile's to here (in ms with
+# one decimal, as l2c's) and the asm post-opt's rewrites.
+word vb-emitted
+    opt-verbose @ 1 < if ret end
+    # (a definition that cannot be emitted: l2c's emission stops there)
+    vb @ 240 + @ if ret end
+    "code emission" vb @ 200 + @ vb-time
+    "total emit" vb @ 208 + @ vb-time
+    "parse and code emission" now-ns t-start @ - v1-line
+    ct-tb-n @
+    with s in
+        "[v1] compilation: " tb-append now-ns t-start @ - 100000 / dup 10 / tb-dec '.' tb-byte 10 % tb-dec "ms\n" tb-append
+        s @ vb-say
+    end
+    vb-ao-report
+end
+
+#vb-ao-name [* | k] -> [*, addr | n]
+word vb-ao-name
+    match
+        [0] => "collapsed_blank_runs" [1] => "forwarded_stack_loads" [2] => "inverted_conditional_branches"
+        [3] => "removed_dead_stack_stores" [4] => "removed_jump_to_next_label" [5] => "removed_nops"
+        [6] => "removed_redundant_labels" [7] => "removed_self_moves" [8] => "removed_trivial_arith"
+        [9] => "removed_unreachable_after_terminator" [_] => "threaded_jump_targets"
+    end
+end
+
+#vb-ao-pass-name [* | pass] -> [*, addr | n]
+word vb-ao-pass-name
+    match
+        [0] => "A/local-cleanup" [1] => "B/jump-threading" [2] => "C/unreachable-prune"
+        [3] => "D/branch-invert" [4] => "E/label-collapse" [5] => "F/forward-loads"
+        [_] => "G/dead-stores"
+    end
+end
+
+#vb-ao-report [*] -> [*]
+# -v's asm post-opt lines: the rewrites (with 2 by kind, with 4 by
+# round and pass), as l2c's.
+word vb-ao-report
+    opt-verbose @ 1 < vb @ 0 == or if ret end
+    opt-o0 @ opt-noasm @ or if ret end
+    ct-tb-n @
+    with s in
+        0
+        11 for vb @ 11 r@ - 8 * + @ + end
+        "[v1] asm post-opt: " tb-append tb-dec " rewrite(s)\n" tb-append
+        s @ vb-say
+        opt-verbose @ 2 >= if
+            11 for
+                11 r@ -
+                with k in
+                    vb @ k @ 8 * + @ if
+                        "[v2] asm post-opt " tb-append k @ vb-ao-name tb-append ": " tb-append
+                        vb @ k @ 8 * + @ tb-dec '\n' tb-byte
+                        s @ vb-say
+                    end
+                end
+            end
+        end
+        opt-verbose @ 4 >= if
+            0
+            with r in
+                while r @ vb @ 192 + @ < do
+                    7 for
+                        r @ 7 * 7 r@ - +
+                        with rp in
+                            vb @ 6416 + rp @ + c@ if
+                                "[v4] asm post-opt round " tb-append r @ 1 + tb-dec ' ' tb-byte
+                                rp @ 7 % vb-ao-pass-name tb-append ": " tb-append
+                                0
+                                with any in
+                                    11 for
+                                        vb @ 256 + rp @ 88 * + 11 r@ - 8 * + @
+                                        dup if
+                                            any @ if ", " tb-append end
+                                            11 r@ - vb-ao-name tb-append "=+" tb-append tb-dec
+                                            any 1 !
+                                        else
+                                            drop
+                                        end
+                                    end
+                                    any @ not if "no changes" tb-append end
+                                end
+                                '\n' tb-byte
+                                s @ vb-say
+                            end
+                        end
+                    end
+                    r r @ 1 + !
+                end
+            end
+            "[v4] asm post-opt rounds_run=" tb-append vb @ 192 + @ tb-dec '\n' tb-byte
+            s @ vb-say
+        end
+    end
+end
+
 
 word info-skipped
     opt-script @ not if
@@ -66881,6 +68246,7 @@ end
 word write-output
     default-output
     mod-on @ if module-asm end
+    v1-emitted
     opt-cabi @ asm-out @ not and if
         write-c-header
     end
@@ -66959,12 +68325,14 @@ word write-output
                         " && { test ! -x /usr/bin/objcopy || /usr/bin/objcopy --wildcard '--strip-symbol=..@l2pf_*' '--strip-symbol=..@l2cfi_*' '--strip-symbol=..@l2ln_*' '--strip-symbol=..@l2dw_*'" tb-append
                         op @ dup strlen tb-quoted " >&2; true; }" tb-append
                     end
+                    vb-t0 now-ns !
                     ct-tb s @ + ct-tb-n @ s @ - sh-run
                     ct-tb-n s @ !
                     0 != if
                         # (the tool's own message said, then l2c's)
                         2 "[error] command failed\n" write-all 1 exit
                     end
+                    "assemble (nasm)" now-ns vb-t0 @ - v1-line
                 end
                 art-kind @ 3 == if
                     # (-o naming the object itself, as TEMP_DIR/STEM.o:
@@ -67017,12 +68385,14 @@ word write-output
                     end
                 end end
                 " >&2" tb-append
+                vb-t0 now-ns !
                 ct-tb s @ + ct-tb-n @ s @ - sh-run
                 ct-tb-n s @ !
                 0 != if
                     # (the tool's own message said, then l2c's)
                     2 "[error] command failed\n" write-all 1 exit
                 end
+                "link" now-ns vb-t0 @ - v1-line
             end
             tp @ fa @ fn @ bc-write
         end
@@ -67340,11 +68710,17 @@ word main
     # (the stack checks as l2c's emission begins: before its errors)
     rstack-check
     fx-analyse
+    vb-start
     # (the optimizer runs where l2c's does, before the call-site checks)
     rc-off @ not if rc-optimize rc-optd 1 ! end
+    vb-dce
+    now-ns
     call-sites
+    opt-nofx @ opt-noext @ and not vb-level 1 >= and if "type/stack checking" rot vb-time else drop end
     ecap-end
+    vb-emitting
     rc-assemble
+    vb-emitted
     emission-events
     check-refs
     check-taints

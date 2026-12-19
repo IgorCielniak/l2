@@ -15670,6 +15670,11 @@ static bool emit_profile = false;
 /* --hot-words: words inlined at their calls up to AUTO_INLINE_OPS_CONSTANT ops. */
 static StrMap g_hot_words;
 static bool g_hot_words_ready = false;
+/* -v: 1 the definitions, the passes and their times; 2 each definition's
+ * ops and what the passes and DCE did to it; 3 the ops each emitted
+ * definition has; 4 each pass's change as a diff (as the Python
+ * compiler's levels, on stderr). */
+static int g_verbose = 0;
 /* l2c's optimizations and stack check (eval compiles without them). */
 static bool emit_stack_check = false;
 static bool emit_peephole = false;
@@ -32756,7 +32761,15 @@ static void fx_check_call_sites(Dictionary *dict, Definition **defs, const OpVec
                 else depth.depth = outer.depth + 1;
                 continue;
             }
-            if (!depth.known) continue;
+            if (!depth.known) {
+                /* (-v 3: an extern call it cannot check) */
+                if (g_verbose >= 3 && emit_extern_check && op->kind == OP_WORD && op->data.word) {
+                    Word *word = dictionary_lookup(dict, op->data.word);
+                    if (word && word->is_extern && word->extern_ret_type)
+                        fprintf(stderr, "[v3] type-check: '%s' -> extern '%s' skipped (unknown depth)\n", def->name, word->name);
+                }
+                continue;
+            }
             switch (op->kind) {
                 case OP_LITERAL:
                     depth.depth += op->lit_kind == LIT_STRING ? 2 : 1;
@@ -32826,6 +32839,7 @@ static void fx_check_call_sites(Dictionary *dict, Definition **defs, const OpVec
                      stack_issues.data[i].text);
         free(stack_issues.data[i].text);
     }
+    if (g_verbose >= 1 && !extern_issues.len && !stack_issues.len) fprintf(stderr, "[v1] type-check: no issues found\n");
     VEC_FREE(&extern_issues);
     VEC_FREE(&stack_issues);
     fflush(stdout);
@@ -34119,6 +34133,445 @@ static bool opt_bodies_same(const OpVec *a, const OpVec *b) {
     return true;
 }
 
+/* The runtime definitions main does not reach: dce.eliminate {name,
+ * reason} for each (publish, before any is emitted, as the Python
+ * compiler), or -v's count of them (and with 2 their names). */
+static void emit_dce(Parser *parser, Dictionary *dict, StrMap *reach, bool publish) {
+    size_t n_runtime = 0;
+    CBuf gone = {NULL, 0, 0};
+    size_t n_gone = 0;
+    for (size_t i = 0; i < parser->module.forms.len; i++) {
+        Form form = parser->module.forms.data[i];
+        const char *name = form.kind == FORM_DEF ? ((Definition *)form.ptr)->name : ((AsmDefinition *)form.ptr)->name;
+        bool ct_only = form.kind == FORM_DEF ? ((Definition *)form.ptr)->compile_only
+                                             : ((AsmDefinition *)form.ptr)->compile_only;
+        if (ct_only || !name || strcmp(name, "<top>") == 0) continue;
+        Word *word = dictionary_lookup(dict, name);
+        if (!word || (form.kind == FORM_DEF ? word->definition != form.ptr : word->asm_def != form.ptr)) continue;
+        /* Only the source's definitions (not words the C compiler makes
+         * itself: `with` locals, its built-in syscall), and only when that
+         * definition is the selected runtime one (not an extern or a
+         * compile-only word taking over its name). */
+        if (!word->has_def_token || word->is_extern || word->compile_only) continue;
+        n_runtime++;
+        if (strmap_has(reach, name)) continue;
+        if (n_gone++) cbuf_puts(&gone, ", ");
+        cbuf_puts(&gone, name);
+        if (!publish) continue;
+        CtMap *payload = ct_map_new();
+        ct_map_put(payload, ct_str_key("name"), ct_make_str(name));
+        ct_map_put(payload, ct_str_key("reason"), ct_make_str("unreachable"));
+        event_publish_any("dce.eliminate", ct_make_map(payload));
+    }
+    if (!publish && n_gone) {
+        fprintf(stderr, "[v1] DCE: %zu -> %zu definitions (%zu eliminated)\n", n_runtime, n_runtime - n_gone, n_gone);
+        if (g_verbose >= 2) fprintf(stderr, "[v2] DCE eliminated: %s\n", gone.data);
+    }
+    free(gone.data);
+}
+
+/* A word's definition a C function of its name took over (not one of
+ * the program's to -v). */
+static bool vb_extern_over(Dictionary *dict, Definition *def) {
+    Word *w = dictionary_lookup(dict, def->name);
+    return w && w->is_extern;
+}
+
+/* A string as Python's repr writes it. */
+static void vb_repr_str(CBuf *b, const char *str) {
+    bool dq = strchr(str, '\'') && !strchr(str, '"');
+    char q = dq ? '"' : '\'';
+    cbuf_putc(b, q);
+    for (const unsigned char *c = (const unsigned char *)str; *c; c++) {
+        char tmp[8];
+        if (*c == q || *c == '\\') {
+            cbuf_putc(b, '\\');
+            cbuf_putc(b, (char)*c);
+        } else if (*c == '\n') cbuf_puts(b, "\\n");
+        else if (*c == '\t') cbuf_puts(b, "\\t");
+        else if (*c == '\r') cbuf_puts(b, "\\r");
+        else if (*c == STRING_NUL) cbuf_puts(b, "\\x00");
+        else if (*c < 32 || *c == 127) {
+            snprintf(tmp, sizeof tmp, "\\x%02x", *c);
+            cbuf_puts(b, tmp);
+        } else cbuf_putc(b, (char)*c);
+    }
+    cbuf_putc(b, q);
+}
+
+/* A float as Python's repr writes it (the shortest that reads back). */
+static void vb_repr_float(CBuf *b, double v) {
+    char tmp[40];
+    if (__builtin_isnan(v)) {
+        cbuf_puts(b, "nan");
+        return;
+    }
+    if (__builtin_isinf(v)) {
+        cbuf_puts(b, v < 0 ? "-inf" : "inf");
+        return;
+    }
+    /* (the fewest digits that read back; fixed when the exponent is in
+     * -4..15, as repr) */
+    int prec = 0;
+    for (; prec < 17; prec++) {
+        snprintf(tmp, sizeof tmp, "%.*e", prec, v);
+        if (strtod(tmp, NULL) == v) break;
+    }
+    char *e = strchr(tmp, 'e');
+    int exp = atoi(e + 1);
+    *e = 0;
+    char digits[24];
+    size_t nd = 0;
+    bool neg = tmp[0] == '-';
+    for (const char *c = tmp; *c; c++) {
+        if (isdigit((unsigned char)*c)) digits[nd++] = *c;
+    }
+    digits[nd] = 0;
+    if (neg) cbuf_putc(b, '-');
+    if (exp >= -4 && exp < 16) {
+        if (exp < 0) {
+            cbuf_puts(b, "0.");
+            for (int z = 0; z < -exp - 1; z++) cbuf_putc(b, '0');
+            cbuf_puts(b, digits);
+        } else {
+            for (int d = 0; d <= exp; d++) cbuf_putc(b, d < (int)nd ? digits[d] : '0');
+            cbuf_putc(b, '.');
+            if ((int)nd > exp + 1) cbuf_puts(b, digits + exp + 1);
+            else cbuf_putc(b, '0');
+        }
+    } else {
+        cbuf_putc(b, digits[0]);
+        if (nd > 1) {
+            cbuf_putc(b, '.');
+            cbuf_puts(b, digits + 1);
+        }
+        snprintf(tmp, sizeof tmp, "e%c%02d", exp < 0 ? '-' : '+', exp < 0 ? -exp : exp);
+        cbuf_puts(b, tmp);
+    }
+}
+
+/* An op's data as Python's repr of it (None when it has none). */
+static void vb_op_data(CBuf *b, const Op *op) {
+    char tmp[32];
+    switch (op->kind) {
+        case OP_LITERAL:
+            if (op->lit_kind == LIT_STRING) vb_repr_str(b, op->data.str);
+            else if (op->lit_kind == LIT_FLOAT) vb_repr_float(b, op->data.f64);
+            else {
+                snprintf(tmp, sizeof tmp, "%lld", (long long)op->data.i64);
+                cbuf_puts(b, tmp);
+            }
+            return;
+        case OP_WORD:
+        case OP_WORD_PTR:
+        case OP_BINDING:
+            vb_repr_str(b, op->data.word ? op->data.word : "");
+            return;
+        case OP_BRANCH_ZERO:
+        case OP_JUMP:
+        case OP_LABEL:
+        case OP_LIST_BEGIN:
+        case OP_LIST_END:
+            if (op->data.label) vb_repr_str(b, op->data.label);
+            else cbuf_puts(b, "None");
+            return;
+        case OP_FOR_BEGIN:
+        case OP_FOR_END:
+            cbuf_puts(b, "{'loop': ");
+            vb_repr_str(b, op->data.loop.loop ? op->data.loop.loop : "");
+            cbuf_puts(b, ", 'end': ");
+            vb_repr_str(b, op->data.loop.end ? op->data.loop.end : "");
+            cbuf_putc(b, '}');
+            return;
+        case OP_MATCH_SELECT:
+            cbuf_puts(b, "<_MatchSpec>");   /* (Python shows the object's address) */
+            return;
+        case OP_BSS_LIST: {
+            const BssList *bss = (const BssList *)op->data.ptr;
+            snprintf(tmp, sizeof tmp, "{'size': %lld, 'values': [", (long long)bss->size);
+            cbuf_puts(b, tmp);
+            for (size_t k = 0; k < bss->value_count; k++) {
+                snprintf(tmp, sizeof tmp, "%s%lld", k ? ", " : "", (long long)bss->values[k]);
+                cbuf_puts(b, tmp);
+            }
+            cbuf_puts(b, "]}");
+            return;
+        }
+        default:
+            cbuf_puts(b, "None");
+    }
+}
+
+/* An op as -v 4's diff shows it: a literal or a word as written, another
+ * op as [kind] data. */
+static char *vb_op_line(const Op *op) {
+    CBuf b = {NULL, 0, 0};
+    cbuf_puts(&b, "  ");
+    if (op->kind == OP_LITERAL) vb_op_data(&b, op);
+    else if (op->kind == OP_WORD) cbuf_puts(&b, op->data.word ? op->data.word : "");
+    else {
+        cbuf_putc(&b, '[');
+        cbuf_puts(&b, op_name(op->kind));
+        cbuf_putc(&b, ']');
+        CBuf d = {NULL, 0, 0};
+        vb_op_data(&d, op);
+        if (strcmp(d.data, "None") != 0) {
+            cbuf_putc(&b, ' ');
+            cbuf_puts(&b, d.data);
+        }
+        free(d.data);
+    }
+    return b.data;
+}
+
+static void vb_op_lines(const OpVec *ops, StrVec *out) {
+    VEC_INIT(out);
+    for (size_t i = 0; i < ops->len; i++) VEC_PUSH(out, vb_op_line(&ops->data[i]));
+}
+
+static void vb_free_lines(StrVec *v) {
+    for (size_t i = 0; i < v->len; i++) free(v->data[i]);
+    VEC_FREE(v);
+}
+
+/* A range of a unified diff's hunk header, as difflib writes it. */
+static void vb_range(char *out, size_t n, size_t start, size_t stop) {
+    size_t begin = start + 1, len = stop - start;
+    if (len == 1) snprintf(out, n, "%zu", begin);
+    else snprintf(out, n, "%zu,%zu", len ? begin : begin - 1, len);
+}
+
+typedef struct { char tag; size_t i1, i2, j1, j2; } VbCode;
+VEC_DECL(VbCodeVec, VbCode);
+
+/* difflib's SequenceMatcher over two lists of lines (as ids): b's
+ * positions of each id (none for an id b holds too often, when b has 200
+ * or more lines), then find_longest_match. */
+typedef struct {
+    const int *a, *b;
+    size_t n, m;
+    size_t **pos;      /* id -> b's positions (ascending), count in npos */
+    size_t *npos;
+    size_t *len1, *stamp1, *len2, *stamp2;
+} VbMatcher;
+
+static void vb_longest(VbMatcher *sm, size_t alo, size_t ahi, size_t blo, size_t bhi, size_t *oi, size_t *oj,
+                       size_t *ok) {
+    size_t besti = alo, bestj = blo, bestsize = 0;
+    size_t *plen = sm->len1, *pstamp = sm->stamp1, *clen = sm->len2, *cstamp = sm->stamp2;
+    for (size_t i = alo; i < ahi; i++) {
+        int id = sm->a[i];
+        size_t *js = sm->pos[id];
+        for (size_t q = 0; js && q < sm->npos[id]; q++) {
+            size_t j = js[q];
+            if (j < blo) continue;
+            if (j >= bhi) break;
+            /* (a stamp is its row + 2: 0, cleared, is no row's) */
+            size_t k = (j > 0 && pstamp[j - 1] == i + 1) ? plen[j - 1] + 1 : 1;
+            clen[j] = k;
+            cstamp[j] = i + 2;
+            if (k > bestsize) {
+                besti = i - k + 1;
+                bestj = j - k + 1;
+                bestsize = k;
+            }
+        }
+        size_t *t = plen; plen = clen; clen = t;
+        t = pstamp; pstamp = cstamp; cstamp = t;
+    }
+    sm->len1 = plen; sm->stamp1 = pstamp; sm->len2 = clen; sm->stamp2 = cstamp;
+    while (besti > alo && bestj > blo && sm->a[besti - 1] == sm->b[bestj - 1]) besti--, bestj--, bestsize++;
+    while (besti + bestsize < ahi && bestj + bestsize < bhi && sm->a[besti + bestsize] == sm->b[bestj + bestsize])
+        bestsize++;
+    *oi = besti;
+    *oj = bestj;
+    *ok = bestsize;
+}
+
+typedef struct { size_t i, j, k; } VbBlock;
+VEC_DECL(VbBlockVec, VbBlock);
+
+static int vb_block_cmp(const void *x, const void *y) {
+    const VbBlock *p = (const VbBlock *)x, *q = (const VbBlock *)y;
+    if (p->i != q->i) return p->i < q->i ? -1 : 1;
+    if (p->j != q->j) return p->j < q->j ? -1 : 1;
+    return p->k < q->k ? -1 : p->k > q->k;
+}
+
+/* -v 4: the change a pass made to a definition, as a unified diff with
+ * one line of context (as the Python compiler's, by difflib). */
+static void vb_diff(const char *name, const char *pass, StrVec *a, StrVec *b) {
+    size_t n = a->len, m = b->len;
+    /* the lines as ids */
+    StrMap ids;
+    strmap_init(&ids);
+    int *ai = (int *)xmalloc((n + 1) * sizeof(int)), *bi = (int *)xmalloc((m + 1) * sizeof(int));
+    int nid = 0;
+    for (size_t pass2 = 0; pass2 < 2; pass2++) {
+        StrVec *v = pass2 ? a : b;
+        int *out = pass2 ? ai : bi;
+        for (size_t i = 0; i < v->len; i++) {
+            void *got = strmap_get(&ids, v->data[i]);
+            if (!got) {
+                got = (void *)(intptr_t)(++nid);
+                strmap_set(&ids, v->data[i], got);
+            }
+            out[i] = (int)(intptr_t)got - 1;
+        }
+    }
+    strmap_free(&ids);
+    VbMatcher sm;
+    sm.a = ai;
+    sm.b = bi;
+    sm.n = n;
+    sm.m = m;
+    sm.npos = (size_t *)calloc((size_t)nid + 1, sizeof(size_t));
+    sm.pos = (size_t **)calloc((size_t)nid + 1, sizeof(size_t *));
+    for (size_t j = 0; j < m; j++) sm.npos[bi[j]]++;
+    size_t ntest = m / 100 + 1;
+    for (int id = 0; id < nid; id++) {
+        /* (difflib's autojunk: an element of more than 1% of b's 200 or
+         * more is not matched by its positions) */
+        if (sm.npos[id] && !(m >= 200 && sm.npos[id] > ntest)) sm.pos[id] = (size_t *)xmalloc(sm.npos[id] * sizeof(size_t));
+        sm.npos[id] = 0;
+    }
+    for (size_t j = 0; j < m; j++) {
+        if (sm.pos[bi[j]]) sm.pos[bi[j]][sm.npos[bi[j]]++] = j;
+    }
+    sm.len1 = (size_t *)calloc(m + 1, sizeof(size_t));
+    sm.stamp1 = (size_t *)calloc(m + 1, sizeof(size_t));
+    sm.len2 = (size_t *)calloc(m + 1, sizeof(size_t));
+    sm.stamp2 = (size_t *)calloc(m + 1, sizeof(size_t));
+    /* get_matching_blocks */
+    VbBlockVec blocks, queue;
+    VEC_INIT(&blocks);
+    VEC_INIT(&queue);
+    {
+        VbBlock q1 = {0, n, 0}, q2 = {0, m, 0};
+        VEC_PUSH(&queue, q1);
+        VEC_PUSH(&queue, q2);
+    }
+    while (queue.len) {
+        VbBlock qb = queue.data[--queue.len], qa = queue.data[--queue.len];
+        size_t alo = qa.i, ahi = qa.j, blo = qb.i, bhi = qb.j;
+        /* (each start's stamps are fresh: cleared for the range) */
+        for (size_t j = 0; j <= m; j++) sm.stamp1[j] = sm.stamp2[j] = 0;
+        size_t i, j, k;
+        vb_longest(&sm, alo, ahi, blo, bhi, &i, &j, &k);
+        if (!k) continue;
+        VbBlock found = {i, j, k};
+        VEC_PUSH(&blocks, found);
+        if (alo < i && blo < j) {
+            VbBlock x = {alo, i, 0}, y = {blo, j, 0};
+            VEC_PUSH(&queue, x);
+            VEC_PUSH(&queue, y);
+        }
+        if (i + k < ahi && j + k < bhi) {
+            VbBlock x = {i + k, ahi, 0}, y = {j + k, bhi, 0};
+            VEC_PUSH(&queue, x);
+            VEC_PUSH(&queue, y);
+        }
+    }
+    if (blocks.len) qsort(blocks.data, blocks.len, sizeof(VbBlock), vb_block_cmp);
+    VbBlockVec merged;
+    VEC_INIT(&merged);
+    for (size_t q = 0; q < blocks.len; q++) {
+        VbBlock *last = merged.len ? &merged.data[merged.len - 1] : NULL;
+        if (last && last->i + last->k == blocks.data[q].i && last->j + last->k == blocks.data[q].j) last->k += blocks.data[q].k;
+        else VEC_PUSH(&merged, blocks.data[q]);
+    }
+    VbBlock sentinel = {n, m, 0};
+    VEC_PUSH(&merged, sentinel);
+    /* get_opcodes */
+    VbCodeVec codes;
+    VEC_INIT(&codes);
+    {
+        size_t i = 0, j = 0;
+        for (size_t q = 0; q < merged.len; q++) {
+            VbBlock *x = &merged.data[q];
+            char tag = i < x->i && j < x->j ? 'r' : i < x->i ? 'd' : j < x->j ? 'i' : 0;
+            if (tag) {
+                VbCode c = {tag, i, x->i, j, x->j};
+                VEC_PUSH(&codes, c);
+            }
+            i = x->i + x->k;
+            j = x->j + x->k;
+            if (x->k) {
+                VbCode c = {'e', x->i, i, x->j, j};
+                VEC_PUSH(&codes, c);
+            }
+        }
+    }
+    VEC_FREE(&merged);
+    VEC_FREE(&blocks);
+    VEC_FREE(&queue);
+    for (int id = 0; id < nid; id++) free(sm.pos[id]);
+    free(sm.pos);
+    free(sm.npos);
+    free(sm.len1);
+    free(sm.stamp1);
+    free(sm.len2);
+    free(sm.stamp2);
+    free(ai);
+    free(bi);
+    if (!codes.len) {
+        VEC_FREE(&codes);
+        return;
+    }
+    bool same = true;
+    for (size_t k = 0; k < codes.len; k++) same = same && codes.data[k].tag == 'e';
+    if (same) {
+        VEC_FREE(&codes);
+        return;
+    }
+    /* (difflib's get_grouped_opcodes with n = 1) */
+    const size_t ctx = 1;
+    VbCode *first = &codes.data[0], *last = &codes.data[codes.len - 1];
+    if (first->tag == 'e') {
+        first->i1 = first->i2 > first->i1 + ctx ? first->i2 - ctx : first->i1;
+        first->j1 = first->j2 > first->j1 + ctx ? first->j2 - ctx : first->j1;
+    }
+    if (last->tag == 'e') {
+        if (last->i2 > last->i1 + ctx) last->i2 = last->i1 + ctx;
+        if (last->j2 > last->j1 + ctx) last->j2 = last->j1 + ctx;
+    }
+    VbCodeVec group;
+    VEC_INIT(&group);
+    for (size_t k = 0; k <= codes.len; k++) {
+        bool flush = k == codes.len;
+        VbCode c = flush ? codes.data[0] : codes.data[k];
+        if (!flush && c.tag == 'e' && c.i2 - c.i1 > 2 * ctx) {
+            VbCode head = {'e', c.i1, c.i1 + ctx, c.j1, c.j1 + ctx};
+            VEC_PUSH(&group, head);
+            flush = true;
+        }
+        if (flush && group.len && !(group.len == 1 && group.data[0].tag == 'e')) {
+            char r1[48], r2[48];
+            vb_range(r1, sizeof r1, group.data[0].i1, group.data[group.len - 1].i2);
+            vb_range(r2, sizeof r2, group.data[0].j1, group.data[group.len - 1].j2);
+            fprintf(stderr, "[v4]   %s '%s' @@ -%s +%s @@\n", pass, name, r1, r2);
+            for (size_t g = 0; g < group.len; g++) {
+                VbCode *x = &group.data[g];
+                if (x->tag == 'e') {
+                    for (size_t q = x->i1; q < x->i2; q++) fprintf(stderr, "[v4]      %s\n", a->data[q]);
+                    continue;
+                }
+                for (size_t q = x->i1; q < x->i2; q++) fprintf(stderr, "[v4]     - %s\n", a->data[q]);
+                for (size_t q = x->j1; q < x->j2; q++) fprintf(stderr, "[v4]     + %s\n", b->data[q]);
+            }
+        }
+        if (flush) group.len = 0;
+        if (k == codes.len) break;
+        if (c.tag == 'e' && c.i2 - c.i1 > 2 * ctx) {
+            c.i1 = c.i2 - ctx;
+            c.j1 = c.j2 - ctx;
+        }
+        VEC_PUSH(&group, c);
+    }
+    VEC_FREE(&group);
+    VEC_FREE(&codes);
+}
+
 static void emit_prepare(Parser *parser, Dictionary *dict) {
     if (g_cli_diagnostics) {
         for (size_t i = 0; i < parser->module.forms.len; i++) {
@@ -34151,6 +34604,30 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
     FxDef *defs;
     size_t count;
     fx_selected(parser, dict, &defs, &count);
+    if (g_verbose >= 1) {
+        size_t n_def = 0, n_asm = 0;
+        for (size_t i = 0; i < count; i++) {
+            if (defs[i].is_asm) n_asm += defs[i].asm_def != g_builtin_syscall_def;   /* (Python's is built in) */
+            else n_def += !vb_extern_over(dict, defs[i].def);
+        }
+        fprintf(stderr, "[v1] definitions: %zu high-level, %zu asm\n", n_def, n_asm);
+        fprintf(stderr, "[v1] optimizations: %s%s%s%s%s%s%s\n", emit_unroll ? "loop-unroll(threshold=8), " : "",
+                emit_peephole ? "peephole, " : "", emit_folding ? "constant-folding, " : "",
+                emit_auto_inline ? "auto-inline, " : "", emit_no_string_dedup ? "string-no-dedup" : "string-dedup",
+                emit_extern_check ? ", extern-type-check" : "", emit_stack_check ? ", stack-check" : "");
+    }
+    if (g_verbose >= 2) {
+        for (size_t i = 0; i < count; i++) {
+            if (defs[i].is_asm) {
+                if (defs[i].asm_def != g_builtin_syscall_def) fprintf(stderr, "[v2] asm '%s'\n", defs[i].asm_def->name);
+                continue;
+            }
+            Definition *def = defs[i].def;
+            if (vb_extern_over(dict, def)) continue;
+            fprintf(stderr, "[v2] def '%s': %zu ops, inline=%s, compile_only=%s\n", def->name, def->body.len,
+                    def->inline_def ? "True" : "False", def->compile_only ? "True" : "False");
+        }
+    }
     StrMap exact;
     strmap_init(&exact);
     if (emit_rstack_check) rs_check(dict, defs, count);
@@ -34176,15 +34653,42 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
             made[i] = defs[i].def->body.data; \
         } \
     } while (0)
+        static const char *const pass_times[] = {"loop unrolling", "peephole optimization", "constant folding"};
         for (int pass = 0; pass < 3; pass++) {
             if ((pass == 0 && !emit_unroll) || (pass == 1 && !emit_peephole) || (pass == 2 && !emit_folding)) continue;
             emit_pass_event("optimization.begin", pass_names[pass]);
+            double t0 = g_verbose >= 1 ? cli_now_ms() : 0;
             for (size_t i = 0; i < count; i++) {
                 if (defs[i].is_asm || (early && !strmap_has(early, defs[i].def->name))) continue;
-                if (pass == 0) OPT_PASS(unroll_constant_loops(dict, defs[i].def), i);
-                else if (pass == 1) OPT_PASS(peephole_optimize(dict, defs[i].def), i);
-                else OPT_PASS(fold_constants(dict, defs[i].def), i);
+                Definition *def = defs[i].def;
+                /* (-v 2: what the peephole and the folding did to it; 4:
+                 * the ops before, for the diff) */
+                bool report = g_verbose >= 2 && pass > 0;
+                size_t was_len = def->body.len;
+                StrVec before;
+                VEC_INIT(&before);
+                if (report && g_verbose >= 4) vb_op_lines(&def->body, &before);
+                if (pass == 0) OPT_PASS(unroll_constant_loops(dict, def), i);
+                else if (pass == 1) OPT_PASS(peephole_optimize(dict, def), i);
+                else OPT_PASS(fold_constants(dict, def), i);
+                if (report && g_verbose >= 4) {
+                    StrVec after;
+                    vb_op_lines(&def->body, &after);
+                    bool changed = before.len != after.len;
+                    for (size_t k = 0; !changed && k < after.len; k++) changed = strcmp(before.data[k], after.data[k]) != 0;
+                    if (changed) {
+                        fprintf(stderr, "[v2] %s '%s': %zu -> %zu ops (%ld %s)\n", pass_names[pass], def->name, was_len,
+                                def->body.len, (long)was_len - (long)def->body.len, pass == 1 ? "removed" : "folded");
+                        vb_diff(def->name, pass_names[pass], &before, &after);
+                    }
+                    vb_free_lines(&after);
+                } else if (report && was_len != def->body.len) {
+                    fprintf(stderr, "[v2] %s '%s': %zu -> %zu ops (%ld %s)\n", pass_names[pass], def->name, was_len,
+                            def->body.len, (long)was_len - (long)def->body.len, pass == 1 ? "removed" : "folded");
+                }
+                vb_free_lines(&before);
             }
+            if (g_verbose >= 1) fprintf(stderr, "[v1] %s: %.2fms\n", pass_times[pass], cli_now_ms() - t0);
             emit_pass_event("optimization.end", pass_names[pass]);
         }
         /* Each opens work for the other (the peephole turns `x -1 bor` into
@@ -34211,7 +34715,13 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
         free(made);
         if (early) strmap_free(early);
     }
+    if (g_verbose >= 1 && !emit_library_mode && !emit_no_dce) {
+        StrMap *reach = emit_reachable_words(parser, dict);
+        emit_dce(parser, dict, reach, false);
+        strmap_free(reach);
+    }
     if (emit_stack_check || emit_extern_check) {
+        double t0 = g_verbose >= 1 ? cli_now_ms() : 0;
         StrMap *reach = emit_library_mode || emit_no_dce ? NULL : emit_reachable_words(parser, dict);
         Definition **runtime = (Definition **)xmalloc(sizeof(Definition *) * (count + 1));
         OpVec *bodies = (OpVec *)xmalloc(sizeof(OpVec) * (count + 1));
@@ -34231,6 +34741,7 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
         if (emit_stack_check) fx_check_ct_call_sites(dict, defs, parsed, count);
         free(runtime);
         if (reach) strmap_free(reach);
+        if (g_verbose >= 1) fprintf(stderr, "[v1] type/stack checking: %.2fms\n", cli_now_ms() - t0);
     }
     strmap_free(&exact);
     free(parsed);
@@ -34470,6 +34981,33 @@ static void drop_unused_words(StrVec *text, WordBlockVec *blocks, StrVec *data) 
     strmap_free(&index);
 }
 
+/* Whether a definition of the module is emitted: a runtime one main
+ * reaches (any, without DCE), the word's selected definition, not an
+ * inline one living in its callers (unless preserved; the entry point
+ * and a word whose address is taken are emitted). */
+static bool emit_form_wanted(Dictionary *dict, Form form, StrMap *reach, StrMap *pointed) {
+    if (form.kind == FORM_DEF) {
+        Definition *def = (Definition *)form.ptr;
+        if (def->compile_only || (reach && !strmap_has(reach, def->name))) return false;
+        Word *word = dictionary_lookup(dict, def->name);
+        /* (a C function over a word of its name: the word's body is not the
+         * program's, as in the Python compiler) */
+        if (!word || word->definition != def || word->is_extern) return false;
+        return !(def->inline_def && !def->preserve_def && strcmp(def->name, "main") != 0
+                 && !strmap_has(pointed, def->name));
+    }
+    if (form.kind != FORM_ASM) return false;
+    AsmDefinition *def = (AsmDefinition *)form.ptr;
+    bool is_start = def->name && strcmp(def->name, "_start") == 0;
+    if (def->compile_only || (reach && !strmap_has(reach, def->name) && !is_start)) return false;
+    Word *word = dictionary_lookup(dict, def->name);
+    if (!word || word->asm_def != def || word->is_extern) return false;
+    /* The built-in syscall is emitted where it is used. */
+    if (def == g_builtin_syscall_def && g_cli_diagnostics) return false;
+    return !(def->inline_def && !def->preserve_def && strcmp(def->name, "main") != 0
+             && !strmap_has(pointed, def->name));
+}
+
 static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
     Emission emission;
     emission_init(&emission);
@@ -34566,28 +35104,7 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
     g_cfg_len = 0;
     StrVec exported;   /* library mode: the emitted words, in order */
     VEC_INIT(&exported);
-    if (reach && event_wanted("dce.eliminate")) {
-        /* dce.eliminate {name, reason} for each runtime definition main does
-         * not reach, before any is emitted (as the Python compiler). */
-        for (size_t i = 0; i < parser->module.forms.len; i++) {
-            Form form = parser->module.forms.data[i];
-            const char *name = form.kind == FORM_DEF ? ((Definition *)form.ptr)->name : ((AsmDefinition *)form.ptr)->name;
-            bool ct_only = form.kind == FORM_DEF ? ((Definition *)form.ptr)->compile_only
-                                                 : ((AsmDefinition *)form.ptr)->compile_only;
-            if (ct_only || !name || strmap_has(reach, name) || strcmp(name, "<top>") == 0) continue;
-            Word *word = dictionary_lookup(dict, name);
-            if (!word || (form.kind == FORM_DEF ? word->definition != form.ptr : word->asm_def != form.ptr)) continue;
-            /* Only the source's definitions (not words the C compiler makes
-             * itself: `with` locals, its built-in syscall), and only when that
-             * definition is the selected runtime one (not an extern or a
-             * compile-only word taking over its name). */
-            if (!word->has_def_token || word->is_extern || word->compile_only) continue;
-            CtMap *payload = ct_map_new();
-            ct_map_put(payload, ct_str_key("name"), ct_make_str(name));
-            ct_map_put(payload, ct_str_key("reason"), ct_make_str("unreachable"));
-            event_publish_any("dce.eliminate", ct_make_map(payload));
-        }
-    }
+    if (reach && event_wanted("dce.eliminate")) emit_dce(parser, dict, reach, true);
     /* Library mode: every runtime definition is exported (sorted labels). */
     if (emit_library_mode) {
         StrVec labels;
@@ -34628,24 +35145,37 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
             if (op->kind == OP_WORD_PTR && op->data.word) strmap_set(&pointed, op->data.word, (void *)1);
         }
     }
+    /* -v: how many are emitted, the time it takes; 3: each one's ops */
+    double emit_t0 = g_verbose >= 1 ? cli_now_ms() : 0;
+    if (g_verbose >= 1) {
+        size_t n_emitted = 0;
+        for (size_t i = 0; i < parser->module.forms.len; i++)
+            n_emitted += emit_form_wanted(dict, parser->module.forms.data[i], reach, &pointed);
+        fprintf(stderr, "[v1] emitting %zu runtime definitions\n", n_emitted);
+    }
     for (size_t i = 0; i < parser->module.forms.len; i++) {
         Form form = parser->module.forms.data[i];
+        if (form.kind == FORM_ASM && ((AsmDefinition *)form.ptr)->name
+            && strcmp(((AsmDefinition *)form.ptr)->name, "_start") == 0) user_start = true;
+        if (!emit_form_wanted(dict, form, reach, &pointed)) continue;
         if (form.kind == FORM_DEF) {
             Definition *def = (Definition *)form.ptr;
-            if (def->compile_only || (reach && !strmap_has(reach, def->name))) {
-                continue;
-            }
-            Word *word = dictionary_lookup(dict, def->name);
-            /* (a C function over a word of its name: the word's body is not
-             * the program's, as in the Python compiler) */
-            if (!word || word->definition != def || word->is_extern) {
-                continue;
-            }
-            /* An inline word lives in its callers (unless preserved; the
-             * entry point and a word whose address is taken are emitted). */
-            if (def->inline_def && !def->preserve_def && strcmp(def->name, "main") != 0
-                && !strmap_has(&pointed, def->name)) continue;
             if (emit_library_mode && !def->immediate) VEC_PUSH(&exported, str_dup(def->name));
+            if (g_verbose >= 3) {
+                CBuf v3 = {NULL, 0, 0};
+                char *head = str_printf("[v3] emit def '%s' (body ops: %zu)\n", def->name, def->body.len);
+                cbuf_puts(&v3, head);
+                free(head);
+                for (size_t k = 0; k < def->body.len; k++) {
+                    char *at = str_printf("[v3]   [%zu] %s(", k, op_name(def->body.data[k].kind));
+                    cbuf_puts(&v3, at);
+                    free(at);
+                    vb_op_data(&v3, &def->body.data[k]);
+                    cbuf_puts(&v3, ")\n");
+                }
+                fputs(v3.data, stderr);
+                free(v3.data);
+            }
             int64_t started = monotonic_ns();
             size_t block_start = emission.text.len;
             emit_definition(&ctx, def);
@@ -34671,24 +35201,10 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
                 }
                 g_cfg_defs[g_cfg_len++] = def;
             }
-        } else if (form.kind == FORM_ASM) {
+        } else {
             AsmDefinition *def = (AsmDefinition *)form.ptr;
-            bool is_start = def->name && strcmp(def->name, "_start") == 0;
-            if (is_start) user_start = true;
-            if (def->compile_only || (reach && !strmap_has(reach, def->name) && !is_start)) {
-                continue;
-            }
-            Word *word = dictionary_lookup(dict, def->name);
-            if (!word || word->asm_def != def || word->is_extern) {
-                continue;
-            }
-            /* The built-in syscall is emitted where it is used. */
-            if (def == g_builtin_syscall_def && g_cli_diagnostics) continue;
-            /* An inline asm word lives in its callers (unless preserved; the
-             * entry point and a word whose address is taken are emitted). */
-            if (def->inline_def && !def->preserve_def && strcmp(def->name, "main") != 0
-                && !strmap_has(&pointed, def->name)) continue;
             if (emit_library_mode && !def->immediate) VEC_PUSH(&exported, str_dup(def->name));
+            if (g_verbose >= 3) fprintf(stderr, "[v3] emit asm '%s' (body ops: 0)\n", def->name);
             int64_t started = monotonic_ns();
             size_t block_start = emission.text.len;
             emit_asm_definition(&ctx, def);
@@ -34699,6 +35215,7 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
             if (emit_word_table && strcmp(def->name, "_start") != 0) VEC_PUSH(&table_names, def->name);
         }
     }
+    if (g_verbose >= 1) fprintf(stderr, "[v1] code emission: %.2fms\n", cli_now_ms() - emit_t0);
     if (emit_rstack_check) {
         /* Reports the word (its name follows the call) and ends the program,
          * every thread of it, with 134 (exit_group). */
@@ -34928,7 +35445,9 @@ static Emission cli_emit_module(Parser *parser, Dictionary *dict, bool debug) {
         if (setjmp(guard) == 0) {
             g_l2_exit_guard = &guard;
             g_emit_restartable = true;
+            double t0 = g_verbose >= 1 ? cli_now_ms() : 0;
             Emission emission = emit_module(parser, dict, debug);
+            if (g_verbose >= 1) fprintf(stderr, "[v1] total emit: %.2fms\n", cli_now_ms() - t0);
             g_emit_restartable = false;
             g_l2_exit_guard = outer;
             if (parser->ct_vm) recovery_finish_chain(parser->ct_vm, "emit", "success", ct_make_nil());
@@ -62119,6 +62638,43 @@ static bool ao_all_digits(const char *s) {
     return true;
 }
 
+/* What the asm post-optimizer rewrote, by kind (as the Python compiler's
+ * stats, for -v 1 and 2), and with -v 4 what each pass of each round did. */
+enum {
+    AO_COLLAPSED_BLANK_RUNS, AO_FORWARDED_STACK_LOADS, AO_INVERTED_CONDITIONAL_BRANCHES,
+    AO_REMOVED_DEAD_STACK_STORES, AO_REMOVED_JUMP_TO_NEXT_LABEL, AO_REMOVED_NOPS,
+    AO_REMOVED_REDUNDANT_LABELS, AO_REMOVED_SELF_MOVES, AO_REMOVED_TRIVIAL_ARITH,
+    AO_REMOVED_UNREACHABLE_AFTER_TERMINATOR, AO_THREADED_JUMP_TARGETS, AO_NSTATS
+};
+static const char *const g_ao_stat_names[AO_NSTATS] = {
+    "collapsed_blank_runs", "forwarded_stack_loads", "inverted_conditional_branches",
+    "removed_dead_stack_stores", "removed_jump_to_next_label", "removed_nops",
+    "removed_redundant_labels", "removed_self_moves", "removed_trivial_arith",
+    "removed_unreachable_after_terminator", "threaded_jump_targets",
+};
+static long g_ao_stats[AO_NSTATS];
+static StrVec *g_ao_logs;   /* (NULL: not kept) */
+
+/* A pass's line of the -v 4 log: the counts it added (since `before`). */
+static void ao_log_pass(int round, const char *pass, const long *before) {
+    if (!g_ao_logs) return;
+    CBuf b = {NULL, 0, 0};
+    char *head = str_printf("round %d %s: ", round, pass);
+    cbuf_puts(&b, head);
+    free(head);
+    bool any = false;
+    for (int k = 0; k < AO_NSTATS; k++) {
+        long d = g_ao_stats[k] - before[k];
+        if (!d) continue;
+        char *part = str_printf("%s%s=+%ld", any ? ", " : "", g_ao_stat_names[k], d);
+        cbuf_puts(&b, part);
+        free(part);
+        any = true;
+    }
+    if (!any) cbuf_puts(&b, "no changes");
+    VEC_PUSH(g_ao_logs, b.data);
+}
+
 static bool ao_forward_stack_loads(StrVec *lines) {
     bool changed = false;
     int64_t offset = 0;
@@ -62154,6 +62710,7 @@ static bool ao_forward_stack_loads(StrVec *lines) {
             if (c && c->nregs) {
                 bool same = false;
                 for (int j = 0; j < c->nregs; j++) same = same || !strcmp(c->regs[j], insn.ops[0]);
+                g_ao_stats[AO_FORWARDED_STACK_LOADS]++;
                 if (same) {
                     ao_set(lines, i, str_dup(""));
                 } else {
@@ -62265,6 +62822,7 @@ static bool ao_drop_dead_stack_stores(StrVec *lines) {
             for (size_t j = 0; j < pending.len; j++) {
                 if (pending.data[j].cell != cell) continue;
                 ao_set(lines, pending.data[j].line, str_dup(""));
+                g_ao_stats[AO_REMOVED_DEAD_STACK_STORES]++;
                 pending.data[j].line = i;
                 changed = found = true;
                 break;
@@ -62359,8 +62917,12 @@ static char *asm_optimize(const char *text) {
      * the line itself) */
     unsigned char *a_done = (unsigned char *)calloc(lines.len + 1, 1);
     g_ao_kept = a_done;
+    int rounds_run = 0;
     for (int round = 0; round < 10; round++) {
         bool changed = false;
+        long before[AO_NSTATS];
+        rounds_run = round + 1;
+        memcpy(before, g_ao_stats, sizeof before);
         /* A: local no-ops */
         size_t k = 0;
         for (size_t i = 0; i < lines.len; i++) {
@@ -62375,10 +62937,15 @@ static char *asm_optimize(const char *text) {
             static const char *const cand[] = {"nop", "mov", "xchg", "lea", "add", "sub", "or", "xor", "shl", "shr",
                                                "sar", "imul", "mul", NULL};
             bool candidate = false;
+            int stat = AO_REMOVED_TRIVIAL_ARITH;
             for (size_t c = 0; cand[c] && !candidate; c++) candidate = cand[c][0] == hint[0] && strcmp(cand[c], hint) == 0;
             if (candidate && ao_parse(lines.data[i], &insn)) {
                 const char *m = insn.mnem;
-                if (strcmp(m, "nop") == 0) drop = on_nop;
+                if (strcmp(m, "mov") == 0 || strcmp(m, "xchg") == 0 || strcmp(m, "lea") == 0) stat = AO_REMOVED_SELF_MOVES;
+                if (strcmp(m, "nop") == 0) {
+                    drop = on_nop;
+                    stat = AO_REMOVED_NOPS;
+                }
                 else if (insn.nops >= 1 && asm_gpr32(insn.ops[0])) drop = false;   /* clears the upper half */
                 else if ((strcmp(m, "mov") == 0 || strcmp(m, "xchg") == 0) && insn.nops == 2
                          && strcmp(insn.ops[0], insn.ops[1]) == 0) drop = on_self_move;
@@ -62398,6 +62965,7 @@ static char *asm_optimize(const char *text) {
             }
             if (drop) {
                 free(lines.data[i]);
+                g_ao_stats[stat]++;
                 changed = true;
             } else {
                 lines.data[k] = lines.data[i];
@@ -62405,6 +62973,8 @@ static char *asm_optimize(const char *text) {
             }
         }
         lines.len = k;
+        ao_log_pass(round + 1, "A/local-cleanup", before);
+        memcpy(before, g_ao_stats, sizeof before);
         /* B: jump threading, jumps to the next label */
         StrMap pos;
         ao_label_positions(&lines, &pos);
@@ -62419,17 +62989,21 @@ static char *asm_optimize(const char *text) {
             snprintf(new_target, sizeof new_target, "%s", target);
             if (strcmp(new_target, insn.ops[0]) != 0) {
                 ao_set(&lines, i, ao_render(insn.mnem, new_target, lines.data[i]));
+                g_ao_stats[AO_THREADED_JUMP_TARGETS]++;
                 changed = true;
             }
             if (strcmp(insn.mnem, "jmp") == 0 && on_next) {
                 long j = ao_next_code(&lines, i + 1);
                 if (j >= 0 && ao_label_only(lines.data[j], label, sizeof label) && strcmp(label, new_target) == 0) {
                     ao_set(&lines, i, str_dup(""));
+                    g_ao_stats[AO_REMOVED_JUMP_TO_NEXT_LABEL]++;
                     changed = true;
                 }
             }
         }
         strmap_free(&pos);
+        ao_log_pass(round + 1, "B/jump-threading", before);
+        memcpy(before, g_ao_stats, sizeof before);
         /* C: code after an unconditional terminator, up to a label */
         bool unreachable = false;
         for (size_t i = 0; i < lines.len; i++) {
@@ -62444,6 +63018,7 @@ static char *asm_optimize(const char *text) {
             if (unreachable && parsed && on_unreachable && strcmp(insn.mnem, "align") != 0
                 && strcmp(insn.mnem, "alignb") != 0) {
                 ao_set(&lines, i, str_dup(""));
+                g_ao_stats[AO_REMOVED_UNREACHABLE_AFTER_TERMINATOR]++;
                 changed = true;
                 continue;
             }
@@ -62451,6 +63026,8 @@ static char *asm_optimize(const char *text) {
                 unreachable = true;
             }
         }
+        ao_log_pass(round + 1, "C/unreachable-prune", before);
+        memcpy(before, g_ao_stats, sizeof before);
         /* D: jcc L1; jmp L2; L1:  ->  jncc L2; L1: */
         for (size_t i = 0; on_invert && i < lines.len;) {
             ao_hint(lines.data[i], hint, sizeof hint);
@@ -62464,12 +63041,15 @@ static char *asm_optimize(const char *text) {
                 && ao_label_only(lines.data[k2], label, sizeof label) && strcmp(label, insn.ops[0]) == 0) {
                 ao_set(&lines, i, ao_render(inv, jump.ops[0], lines.data[i]));
                 ao_set(&lines, (size_t)j, str_dup(""));
+                g_ao_stats[AO_INVERTED_CONDITIONAL_BRANCHES]++;
                 changed = true;
                 i = (size_t)k2 + 1;
                 continue;
             }
             i++;
         }
+        ao_log_pass(round + 1, "D/branch-invert", before);
+        memcpy(before, g_ao_stats, sizeof before);
         /* E: adjacent labels */
         bool adjacent = false, pending = false;
         for (size_t i = 0; i < lines.len && !adjacent; i++) {
@@ -62553,6 +63133,7 @@ static char *asm_optimize(const char *text) {
                     if (ao_label_only(lines.data[j], dst, sizeof dst) && !strmap_has(&referenced, src)) {
                         strmap_set(&alias, src, str_dup(dst));
                         ao_set(&lines, i, str_dup(""));
+                        g_ao_stats[AO_REMOVED_REDUNDANT_LABELS]++;
                         changed = true;
                     }
                     break;
@@ -62570,15 +63151,25 @@ static char *asm_optimize(const char *text) {
                 }
                 if (strcmp(mapped, insn.ops[0]) != 0) {
                     ao_set(&lines, i, ao_render(insn.mnem, mapped, lines.data[i]));
+                    g_ao_stats[AO_THREADED_JUMP_TARGETS]++;
                     changed = true;
                 }
             }
             strmap_free(&referenced);
         }
+        ao_log_pass(round + 1, "E/label-collapse", before);
         /* F: loads of data stack cells a register holds */
-        if (on_forward && ao_forward_stack_loads(&lines)) changed = true;
+        if (on_forward) {
+            memcpy(before, g_ao_stats, sizeof before);
+            if (ao_forward_stack_loads(&lines)) changed = true;
+            ao_log_pass(round + 1, "F/forward-loads", before);
+        }
         /* G: stores to data stack cells overwritten before any read */
-        if (on_dead_stores && ao_drop_dead_stack_stores(&lines)) changed = true;
+        if (on_dead_stores) {
+            memcpy(before, g_ao_stats, sizeof before);
+            if (ao_drop_dead_stack_stores(&lines)) changed = true;
+            ao_log_pass(round + 1, "G/dead-stores", before);
+        }
         if (!changed) break;
     }
     /* Runs of blank lines become one. */
@@ -62595,6 +63186,7 @@ static char *asm_optimize(const char *text) {
         if (!*a) {
             if (++blank > 1 && on_blank) {
                 free(lines.data[i]);
+                g_ao_stats[AO_COLLAPSED_BLANK_RUNS]++;
                 continue;
             }
         } else {
@@ -62609,6 +63201,7 @@ static char *asm_optimize(const char *text) {
     out[k++] = '\n';
     out[k] = 0;
     VEC_FREE(&lines);
+    if (g_ao_logs) VEC_PUSH(g_ao_logs, str_printf("rounds_run=%d", rounds_run));
     return out;
 }
 
@@ -66781,6 +67374,7 @@ int l2_cli(int argc, char **argv) {
                 return 2;
             }
             verbose = (int)level;
+            g_verbose = verbose;
             continue;
         }
         if (strcmp(arg, "--events-stream") == 0 && i + 1 < argc) { events_stream = argv[++i]; continue; }
@@ -67442,7 +68036,29 @@ int l2_cli(int argc, char **argv) {
     cli_compile_end(&vm, source_full, stem, strlen(asm_text));
     if (ct_run_main && !cli_run_main(&vm, &dict, &ct_argv, explicit_output, &ct_run_exit_code, &libs, source_full, temp_dir, source_embed)) return 1;
     CLI_PHASE("parse and code emission");
-    if (!o0 && !fast_build && !no_asm_opt) asm_text = asm_optimize(asm_text);   /* as the Python compiler */
+    if (verbose >= 1) fprintf(stderr, "[v1] compilation: %.1fms\n", cli_now_ms() - t_start);
+    if (!o0 && !fast_build && !no_asm_opt) {
+        /* as the Python compiler, with -v its counts of what it rewrote */
+        StrVec logs;
+        VEC_INIT(&logs);
+        memset(g_ao_stats, 0, sizeof g_ao_stats);
+        g_ao_logs = verbose >= 4 ? &logs : NULL;
+        asm_text = asm_optimize(asm_text);
+        g_ao_logs = NULL;
+        if (verbose >= 1) {
+            long total = 0;
+            for (int k = 0; k < AO_NSTATS; k++) total += g_ao_stats[k];
+            fprintf(stderr, "[v1] asm post-opt: %ld rewrite(s)\n", total);
+        }
+        for (int k = 0; verbose >= 2 && k < AO_NSTATS; k++) {
+            if (g_ao_stats[k]) fprintf(stderr, "[v2] asm post-opt %s: %ld\n", g_ao_stat_names[k], g_ao_stats[k]);
+        }
+        for (size_t k = 0; k < logs.len; k++) {
+            fprintf(stderr, "[v4] asm post-opt %s\n", logs.data[k]);
+            free(logs.data[k]);
+        }
+        VEC_FREE(&logs);
+    }
     if (!library && (emit_profile || emit_crash_handler)) asm_text = frame_table(asm_text);
     CLI_PHASE("asm post-opt");
     if (verbose >= 1) fprintf(stderr, "[v1] assembly size: %zu bytes\n", strlen(asm_text));

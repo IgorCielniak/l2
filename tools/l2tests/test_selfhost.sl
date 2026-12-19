@@ -1989,6 +1989,50 @@ test-each "repl commands"
     end
 end
 
+#vb-report [*, prog, prog_len, file, file_len, level | level_len] -> [*, addr | len]
+# PROG's -v LEVEL report of the file's compile (its assembly written to
+# the scratch directory): the [vN] lines, their times as T, without the
+# steps only one compiler reports and the asm post-opt's counts (of its
+# own assembly).
+word vb-report
+    with p pn f fn l ln in
+        scratch p @ pn @ cmd-in f @ fn @ root-path cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg
+        "-o" cmd_arg "vb.asm" scratch-path cmd_arg "-v" cmd_arg l @ ln @ cmd_arg 300000 cmd_timeout run
+        err line-list
+        with sl in
+            strlist_new
+            sl @ strlist_len for
+                sl @ sl @ strlist_len r@ - strlist_get
+                with a n in
+                    a @ n @ "^\\[v[1-4]\\] " 0 re-search?
+                    a @ n @ "^\\[v1\\] (load and preprocess|parse and code emission|compilation|assembly size|backend|assemble|link|total)|asm post-opt" 0 re-search? not and
+                    if a @ n @ "[0-9.]+ms$" 0 "Tms" re-replace strlist_push end
+                end
+            end
+            joined
+        end
+    end
+end
+
+# -v 2 to 4 (the definitions, the passes, the ops emitted and the
+# passes' diffs) as l2c's, on programs whose ops l2s keeps as l2c's (a
+# list literal, a match and a variadic call's count are l2s's own code).
+@timeout 600000
+test-each "verbose levels"
+    ( "tests/general/for_with_unroll.sl" "4" ) ( "tests/general/goto.sl" "4" )
+    ( "tests/general/callbacks.sl" "3" ) ( "tests/general/float_compare_nan.sl" "4" )
+    ( "tests/general/custom_control_structures.sl" "4" ) ( "tests/general/cimport_structs.sl" "2" )
+    ( "tests/optimizer/ir_dead_stores.sl" "4" ) ( "tests/general/rstack_effects.sl" "4" )
+    need-l2s
+    with f fn l ln in
+        beside-stdlib
+        ref-path f @ fn @ l @ ln @ vb-report
+        2dup "[v1] definitions: " assert-contains
+        f @ fn @
+        "l2s" scratch-path f @ fn @ l @ ln @ vb-report vs
+    end
+end
+
 @timeout 300000
 test "--ct-break"
     need-l2s

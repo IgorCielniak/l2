@@ -27,6 +27,7 @@
 
 import stdlib.sl
 import termios.sl
+import str.sl
 
 # An editor: (each buffer an address, a length and a capacity)
 #   0   the line                24  the cursor (a byte offset)

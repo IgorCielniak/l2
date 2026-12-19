@@ -2831,7 +2831,7 @@ word ir_word
             b @ tx-begin "l2s: calls " tx-append word_ @ @ tx-cstr ", which the form does not take" tx-append tx-string ir_fail
             ret
         end
-        word_ @ 56 + @ if word_ @ @ "CT" drop c-strcmp 0 == else 0 end if
+        word_ @ 56 + @ if word_ @ @ "CT" drop c-strcmp 0 == else 0 end if emit_ct_run_main @ not else 0 end if
             b @ b @ 0 ir_const ir_push
             ret
         end

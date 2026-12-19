@@ -3838,7 +3838,12 @@ __attribute__((noinline)) static void ct_execute_nodes_on_vm_stack(CompileTimeVM
     }
 }
 
+/* Compile-time code run (bodies and immediate words), counted: an eval
+ * whose text ran none gives its top-level code back (l2_eval_reclaim). */
+static uint64_t g_ct_runs;
+
 static void ct_execute_nodes(CompileTimeVM *vm, OpVec *nodes) {
+    g_ct_runs++;
     /* On the VM's stack: the room left; elsewhere: move to it. */
     uintptr_t room = (uintptr_t)__builtin_frame_address(0) - (uintptr_t)g_ct_vm_stack;
     if (room < g_ct_vm_stack_size) {
@@ -60548,6 +60553,7 @@ word_reference:;
         return;
     }
     if (word && word->immediate) {
+        g_ct_runs++;
         /* What an immediate word emits is read right after it, in order. */
         CompileTimeVM *vm = parser->ct_vm;
         TokenVec emitted;
@@ -66803,6 +66809,74 @@ int eval_program(const char *source, long source_len) {
     return result;
 }
 
+/* An eval's top-level code given back once it ran: its `<top>`
+ * definitions (their ops' names and labels, each once), its tokens' texts,
+ * the parser's copy of its source and its file spans.  Only when reading it
+ * made nothing that may outlive it (l2_eval_reclaimable): about 0.5 KB an
+ * eval was kept.  The names' lookups cached by pointer (dictionary_lookup_op)
+ * are forgotten. */
+static bool l2_eval_reclaimable(Parser *parser, size_t forms0, uint64_t gen0, uint64_t runs0) {
+    if (g_dict_gen != gen0 || g_ct_runs != runs0) return false;
+    for (size_t i = forms0; i < parser->module.forms.len; i++) {
+        Form *f = &parser->module.forms.data[i];
+        Definition *d = f->kind == FORM_DEF ? (Definition *)f->ptr : NULL;
+        if (!d || !d->name || strcmp(d->name, "<top>") != 0) return false;
+    }
+    /* (no token an expansion, rewrite or hook made, nor one put in) */
+    for (size_t i = 0; i < parser->tokens.len; i++) {
+        Token *t = &parser->tokens.data[i];
+        if (t->chain || t->origin || t->canonical || (t->src && t->src != parser->source)) return false;
+    }
+    return true;
+}
+
+static int ptr_cmp(const void *a, const void *b);
+
+/* The names and labels of a body's ops, freed (each once). */
+static void l2_eval_free_op_strings(OpVec *body) {
+    char **names = (char **)xmalloc((body->len + 1) * sizeof(char *));
+    size_t n = 0;
+    for (size_t k = 0; k < body->len; k++) {
+        Op *op = &body->data[k];
+        if (op->kind == OP_WORD && op->data.word) names[n++] = op->data.word;
+        else if ((op->kind == OP_JUMP || op->kind == OP_BRANCH_ZERO || op->kind == OP_LABEL) && op->data.label)
+            names[n++] = op->data.label;
+    }
+    qsort(names, n, sizeof(char *), ptr_cmp);
+    for (size_t k = 0; k < n; k++) if (!k || names[k] != names[k - 1]) free(names[k]);
+    free(names);
+}
+
+static void l2_eval_reclaim(Parser *parser, size_t forms0) {
+    for (size_t i = forms0; i < parser->module.forms.len; i++) {
+        Definition *d = (Definition *)parser->module.forms.data[i].ptr;
+        VEC_FREE(&d->body);
+        free(d->name);
+        free(d);
+    }
+    parser->module.forms.len = forms0;
+    char **lex = (char **)xmalloc((parser->tokens.len + 1) * sizeof(char *));
+    size_t n = 0;
+    for (size_t i = 0; i < parser->tokens.len; i++) if (parser->tokens.data[i].lexeme) lex[n++] = parser->tokens.data[i].lexeme;
+    qsort(lex, n, sizeof(char *), ptr_cmp);
+    for (size_t k = 0; k < n; k++) if (!k || lex[k] != lex[k - 1]) free(lex[k]);
+    free(lex);
+    parser->tokens.len = 0;
+    parser->pos = 0;
+    parser->has_last_token = false;
+    parser->has_dispatch_token = false;
+    free(parser->source);
+    parser->source = NULL;
+    /* (its path, which its places named: the next eval's parser forgets
+     * it without freeing it, as a kept definition's places may name it) */
+    free(parser->primary_path);
+    parser->primary_path = NULL;
+    for (size_t i = 0; i < parser->file_spans.len; i++) free(parser->file_spans.data[i].path);
+    VEC_FREE(&parser->file_spans);
+    VEC_INIT(&parser->file_spans);
+    g_dict_gen++;
+}
+
 static int l2_eval_inline_run(L2EvalContext *ctx, const char *source, long source_len) {
     char *owned_source = NULL;
     char *root_dir = NULL;
@@ -66854,7 +66928,10 @@ static int l2_eval_inline_run(L2EvalContext *ctx, const char *source, long sourc
         dup2(STDERR_FILENO, STDOUT_FILENO);
     }
     g_alias_source = combined;
+    size_t forms0 = ctx->parser.module.forms.len;
+    uint64_t gen0 = g_dict_gen, runs0 = g_ct_runs;
     parse_tokens(&ctx->parser, combined);
+    bool reclaim = l2_eval_reclaimable(&ctx->parser, forms0, gen0, runs0);
     if (saved_stdout >= 0) {
         fflush(stdout);
         dup2(saved_stdout, STDOUT_FILENO);
@@ -66891,8 +66968,11 @@ static int l2_eval_inline_run(L2EvalContext *ctx, const char *source, long sourc
                 free(locs[k]);
             }
             free(locs);
+            /* (an eval's own: its ops' names and labels too) */
+            if (reclaim && i >= forms0) l2_eval_free_op_strings(&def->body);
             VEC_FREE(&def->body);
             if (ctx->vm.exit_requested) {
+                reclaim = false;
                 break;      /* `exit` ended the program */
             }
         }
@@ -66901,6 +66981,7 @@ static int l2_eval_inline_run(L2EvalContext *ctx, const char *source, long sourc
     if (ctx->vm.stack.len > 0) {
         result = (int)ct_value_to_int(ct_stack_peek(&ctx->vm.stack));
     }
+    if (reclaim) l2_eval_reclaim(&ctx->parser, forms0);
 
     free(owned_source);
     free(combined);

@@ -2,9 +2,9 @@
 # a small bound per call (tools/l2_eval_leak.c, built with cc against the
 # target's shared library: build/libl2c.so, or l2s's build/libl2s.so).
 # Each eval kept about 4.4 KB before its tokens, top-level ops, their
-# places and the import map were freed; l2s's about 1 KB before its
-# top-level code (its words, records, text and code) was given back after
-# it ran.
+# places and the import map were freed; then about 0.5 KB (l2c's) and
+# 1 KB (l2s's) before an eval's top-level code (its words or definitions,
+# records, tokens, text and code) was given back after it ran.
 #
 #   build/l2c tools/l2tests/test_eval_leaks.sl -o build/l2tests/test_eval_leaks
 #   build/l2tests/test_eval_leaks
@@ -40,10 +40,11 @@ test "the memory kept per eval"
         code 0 assert=
         code 0 != if err fail-test end
         "leak" scratch-path 2dup 500 rss-growth -rot 3000 rss-growth
-        # (bytes per eval over the 2500 more: below 1 KB)
+        # (bytes per eval over the 2500 more: below 256, as an eval of
+        # top-level code alone keeps none)
         swap - 1024 *
         with kept in
-            kept @ 1024 2500 * < not if
+            kept @ 256 2500 * < not if
                 kept @ 2500 / int>s " bytes kept per eval" str_cat fail-test
             end
         end

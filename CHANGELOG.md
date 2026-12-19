@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- libl2c's eval gives back an eval's top-level code once it ran, as
+  libl2s's does (its `<top>` definitions, their ops' names and labels, its
+  tokens, the parser's copy of its text, its path and file spans: about
+  0.5 KB an eval was kept) when reading it changed no word, ran no
+  compile-time code and expanded nothing; the names' cached lookups are
+  forgotten.  The eval leak test allows 256 bytes an eval (it was 1 KB).
 - Fixes in l2c and l2s: the optimizer's rules put in or take out only the
   stdlib's words of their names (a word of the program's own named `inc`,
   `dec`, `dup`, ...: `word inc 1 + end` had its `1 +` rewritten to a call

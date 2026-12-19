@@ -1,6 +1,6 @@
 # `make install` into a prefix in the scratch directory: the installed
-# l2c and l2 compile and run a program from another directory (finding
-# the installed stdlib), pkg-config describes libl2, the man pages are
+# l2c, l2s and l2 compile and run a program from another directory
+# (finding the installed stdlib), pkg-config describes libl2, the man pages are
 # there, and `make uninstall` removes everything it installed.
 #
 # The install is main.c's l2c and libl2 whatever the target, built in
@@ -28,7 +28,7 @@ test "make install and make uninstall"
     "prefix" scratch-path
     with p pn in
         "install" p @ pn @ make ok
-        "bin/l2c bin/l2 lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2c.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2lsp"
+        "bin/l2c bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2c.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2lsp"
         split_ws
         with files in
             files @ strlist_len upto
@@ -55,6 +55,16 @@ test "make install and make uninstall"
             p @ pn @ "bin/l2" path_join cmd_new "prof" cmd_arg "p.sl" cmd_arg w @ wn @ cmd_cwd
             "XDG_CACHE_HOME" w @ wn @ ".cache" path_join cmd_env "L2_COMPILER" "l2c" cmd_env run
             out "installed\n" assert-contains
+            # (the installed l2s, beside its stdlib, and l2 running it)
+            p @ pn @ "bin/l2s" path_join cmd_new "p.sl" cmd_arg "-o" cmd_arg "ps" cmd_arg w @ wn @ cmd_cwd run ok
+            "work/ps" exe-out "installed\n" assert-str=
+            p @ pn @ "bin/l2s" path_join cmd_new "--version" cmd_arg w @ wn @ cmd_cwd run
+            out "unknown" assert-not-contains out "(l2s)" assert-contains
+            p @ pn @ "bin/l2" path_join cmd_new "run" cmd_arg "--compiler" cmd_arg "l2s" cmd_arg "p.sl" cmd_arg
+            w @ wn @ cmd_cwd "XDG_CACHE_HOME" w @ wn @ ".cache" path_join cmd_env run
+            code 0 assert= out "installed\n" assert-str=
+            p @ pn @ "bin/l2" path_join cmd_new "version" cmd_arg "--compiler" cmd_arg "l2s" cmd_arg run
+            out "(l2s)" assert-contains
             p @ pn @ "bin/l2" path_join cmd_new "stack" cmd_arg "p.sl" cmd_arg "main" cmd_arg w @ wn @ cmd_cwd run
             code 0 assert= out "\"installed\"  [addr len]" assert-contains
         end

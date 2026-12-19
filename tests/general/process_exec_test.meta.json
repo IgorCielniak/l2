@@ -1,0 +1,5 @@
+{
+  "description": "cmd_exec replaces the program (main at compile time is left out: it would replace the compiler)",
+  "expected_exit": 4,
+  "ct_run_main": false
+}

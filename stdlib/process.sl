@@ -548,6 +548,28 @@ word cmd_run
     swap __cmd_wait
 end
 
+#cmd_exec [* | cmd] -> [* | err]
+# Replaces the program with the command, in its directory and with its
+# environment (its stdin text and time limit are not used): returns only
+# when it cannot, with a negative errno (-2 when the program is not
+# found).
+word cmd_exec
+    with cmd in
+        cmd @ 32 + @ if
+            cmd @ 32 + @ strbuf_data syscall.chdir dup 0 < if ret end
+            drop
+        end
+        cmd @ __cmd_path
+        dup 0 == if drop -2 ret end
+        cmd @ __cmd_argv cmd @ __cmd_envp
+        with path argv env in
+            path @ argv @ env @ execve
+            path @ hfree argv @ hfree
+            env @ envp != if env @ hfree end
+        end
+    end
+end
+
 #cmd_spawn_pipes [* | cmd] -> [*, pid, stdin_fd | stdout_fd]
 # Starts the command with pipes as its stdin and stdout: write its input
 # to stdin_fd (close it to end the input), read its output from stdout_fd,

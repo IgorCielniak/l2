@@ -27,7 +27,7 @@ or build a .vsix and install it:
     npx vsce package
     code --install-extension l2-0.1.0.vsix
 
-The language server is `l2 lsp`.  When the l2 script is not on the PATH,
+The language server is `l2 lsp`.  When the l2 command is not on the PATH,
 set "l2.serverCommand" to its path (for example
 "/home/me/l2/l2").  Settings:
 

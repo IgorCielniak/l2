@@ -415,3 +415,39 @@ test "a shebang script"
     out "3\n" assert-str=
     "build" scratch-path exists? assert-false
 end
+
+#l2-env-in [*, dir, dir_len, compiler, compiler_len, args | args_len] -> [*]
+# l2-in with L2_COMPILER set to the compiler ("" for none).
+word l2-env-in
+    with d dn c cn a an in
+        "l2" root-path cmd_new a @ an @ args
+        d @ dn @ scratch-path cmd_cwd "NO_COLOR" "1" cmd_env
+        "XDG_CACHE_HOME" d @ dn @ "/.cache" str_cat scratch-path cmd_env
+        cn @ if "L2_COMPILER" c @ cn @ cmd_env else "L2_COMPILER" cmd_unset_env end
+        run
+    end
+end
+
+test "the l2 entry point's compiler"
+    require-build-l2c
+    "selfhost/l2s" root-path exists? not if "selfhost/l2s not built" skip-test end
+    "pick" mkdir-scratch 2drop
+    "pick/v.sl" "import stdlib.sl\nword main 0 end\n" write-scratch 2drop
+    # (--compiler, --l2s, L2_COMPILER, then project.sl's line; l2c without them)
+    "pick" "" "version" l2-env-in out "(l2c)" assert-contains
+    "pick" "" "version --compiler l2s" l2-env-in out "(l2s)" assert-contains
+    "pick" "" "version --l2s" l2-env-in out "(l2s)" assert-contains
+    "pick" "l2s" "version" l2-env-in out "(l2s)" assert-contains
+    "pick" "l2s" "version --compiler l2c" l2-env-in out "(l2c)" assert-contains
+    "pick/project.sl" "# compiler: l2s\nimport v.sl\n" write-scratch 2drop
+    "pick" "" "version" l2-env-in out "(l2s)" assert-contains
+    "pick" "" "run" l2-env-in code 0 assert=
+    "pick" "" "version --compiler " "selfhost/l2s" root-path str_cat l2-env-in out "(l2s)" assert-contains
+    # (no such compiler; the Python compiler is not run)
+    "pick" "" "version --compiler /nonexistent/l2x" l2-env-in
+    code 1 assert= err "/nonexistent/l2x does not exist" assert-contains
+    "pick" "python" "version" l2-env-in
+    code 1 assert= err "the Python compiler is frozen" assert-contains
+    "pick" "" "nosuch" l2-env-in
+    code 2 assert= err "unknown command 'nosuch'" assert-contains
+end

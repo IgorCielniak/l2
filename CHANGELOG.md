@@ -6,6 +6,21 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The `l2` driver is an L2 program, `tools/l2.sl` (built into `build/l2` by
+  `make`; the checkout's `./l2` is a shell script that runs it, building it
+  with `build/l2c` when it is missing or older than its source), and has no
+  Python left. It takes the compiler from `--compiler l2c|l2s|PATH` (or
+  `--l2c`, `--l2s`), `L2_COMPILER`, or a `# compiler: l2s` line in
+  `project.sl`, and l2c without them; it no longer runs `main.py`. `make
+  install` installs the driver, and l2s beside the stdlib (`PREFIX/bin/l2s`;
+  its `--version` reads the install's `COMMIT`, as l2c's does). In a checkout,
+  `l2 test` without arguments outside a project runs the repository's suite.
+  `process.sl` has `cmd_exec`, which replaces the program with a command.
+- The language server, the formatter and the coverage and profile reports
+  are L2 (`libs/lsp.sl`, a library for language servers, with
+  `libs/l2lsp.sl`; `libs/l2fmt.sl`, `libs/l2cov.sl`, `libs/l2prof.sl`), in
+  place of the Python tools. l2c's columns count characters, as l2s's do.
+
 - Return stack effects, continued: a `...` named after the data stack's top
   input counts that many cells (`#rpick [* | n] -> [* | x]  R: [*, n ... | x]
   -> [*, n ... | x]`), known where a literal comes before the call (`2 rpick`

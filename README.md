@@ -867,9 +867,9 @@ compile daemon (it has none, and starts in about a millisecond),
 nothing (`tools/l2tests/test_c_flags.sl` checks the options). `--docs` (with `--docs-query`),
 `--repl` and `--check-integrity` are in both.
 The `l2` command (`./l2 build`, `./l2 run`, ...) runs `l2c` (`build/l2c`, an installed
-one, or one on the `PATH`); `--release` before a command's other options adds `-O3`.
-`--python` (or `L2_COMPILER=python`) runs the frozen `main.py` instead, as does `l2`
-when there is no `l2c`.
+one, or one on the `PATH`); `--release` before a command's other options adds `-O3`, and
+`--compiler l2s` (or `L2_COMPILER=l2s`, or a `# compiler: l2s` line in `project.sl`)
+builds with l2s. It no longer runs the frozen `main.py`.
 
 Like the Python compiler, it checks stack effects (`--no-stack-check`) and, with
 `--check-rstack`, the return stack (statically and at run time); optimizes (peephole
@@ -1471,7 +1471,9 @@ tools' own code is there too: `l2fmt.sl`, `l2cov.sl`, `l2prof.sl` and `l2lsp.sl`
 ## Tools
 
 The `l2` command is the toolchain's one entry point (`./l2 --help`; `make install`
-puts it in `PREFIX/bin`). It runs `l2c`:
+puts it in `PREFIX/bin`). It is an L2 program, `tools/l2.sl`: `make` builds it into
+`build/l2`, and the checkout's `./l2` runs that (building it with `build/l2c` when it is
+missing or older than its source). It runs `l2c`, or l2s with `--compiler l2s`:
 
 | Command | Does |
 |---|---|

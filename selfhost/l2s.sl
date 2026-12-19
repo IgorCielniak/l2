@@ -19577,7 +19577,13 @@ word print-version
                         st2 @ 0 == on @ 0 > and if "-dirty" tb-append end
                     end
                 else
-                    "unknown" tb-append
+                    # (an install: the commit make install wrote beside it)
+                    cs-free @ "cat '" cs-str da @ dn @ cs-str "/COMMIT' 2>/dev/null" cs-str 0 cs-byte
+                    sh-out
+                    with ca cn st3 in
+                        while cn @ 0 > if ca @ cn @ + 1 - c@ c-space? else 0 end do cn cn @ 1 - ! end
+                        st3 @ 0 == cn @ 0 > and if ca @ cn @ tb-append else "unknown" tb-append end
+                    end
                 end
                 " (l2s)\n" tb-append
                 1 ct-tb s @ + ct-tb-n @ s @ - write-all

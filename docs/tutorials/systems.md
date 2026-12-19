@@ -547,7 +547,9 @@ A command can carry more than its arguments: `cmd_env` and `cmd_unset_env` chang
 the child's environment, `cmd_cwd` runs it in another directory, `cmd_stdin` gives
 it bytes as its stdin, and `cmd_timeout` kills it (code -110) when it runs past a
 number of milliseconds. A command line for a shell that must hold a string from
-outside quotes it with `shell_quote` first.
+outside quotes it with `shell_quote` first. `cmd_exec` runs a command in place of the
+program, as `exec` in a shell does (its directory and environment applied); it returns
+only when it cannot, with a negative errno.
 
 ```l2
 import stdlib.sl

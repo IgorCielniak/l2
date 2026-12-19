@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the man pages: l2c(1) from the option table both compilers share
 (the Python driver's argparse help, as tools/gen_l2c_help.py uses it) and
-l2(1) from the `l2` entry point's command list.
+l2(1) from the `l2` driver's usage text (`l2 --help`, tools/l2.sl).
 
     python3 tools/gen_man.py [OUT_DIR]     # default build/man
 """
@@ -63,13 +63,10 @@ def l2c_page(version: str) -> str:
 
 
 def l2_page(version: str) -> str:
-    import importlib.machinery
-    import importlib.util
-    loader = importlib.machinery.SourceFileLoader("l2_entry", str(ROOT / "l2"))
-    spec = importlib.util.spec_from_loader("l2_entry", loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    doc = module.__doc__.strip().splitlines()
+    import subprocess
+    # (the driver's usage text, tools/l2.sl's)
+    doc = subprocess.run([str(ROOT / "l2"), "--help"], capture_output=True, text=True,
+                         check=True).stdout.strip().splitlines()
     commands = [line.strip() for line in doc if line.startswith("    l2 ")]
     prose = "\n".join(line for line in doc[doc.index("") + 1:] if not line.startswith("    l2 ")).strip()
     out = [f'.TH L2 1 "" "l2 {version}" "User Commands"', ".SH NAME", "l2 \\- the L2 toolchain's entry point",

@@ -56,7 +56,7 @@ endif
 L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl
 
 all: $(BUILD)/l2c $(BUILD)/libl2.a $(BUILD)/libl2.so $(BUILD)/libl2c.a $(BUILD)/libl2c.so \
-     $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp
+     $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2
 
 $(BUILD):
 	mkdir -p $@
@@ -110,6 +110,9 @@ $(BUILD)/l2cov: tools/l2cov.sl libs/l2cov.sl $(wildcard stdlib/*.sl) $(BUILD)/l2
 $(BUILD)/l2prof: tools/l2prof.sl libs/l2prof.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
 	$(BUILD)/l2c tools/l2prof.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
+$(BUILD)/l2: tools/l2.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
+	$(BUILD)/l2c tools/l2.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+
 $(BUILD)/l2lsp: tools/l2lsp.sl libs/l2lsp.sl libs/lsp.sl libs/l2fmt.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
 	$(BUILD)/l2c tools/l2lsp.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
@@ -146,6 +149,11 @@ $(BUILD)/install/libl2.a: $(BUILD)/install/$(LIBL2_STEM).a $(BUILD)/libl2.from
 $(BUILD)/install/l2c: tools/l2c_main.c $(BUILD)/install/l2_shared.o $(KS_STATIC)
 	$(CC) $(CFLAGS) -rdynamic -o $@ tools/l2c_main.c $(BUILD)/install/l2_shared.o $(KS_LINK) -ldl -lm
 
+# (l2s finds its stdlib beside it, in SHARE)
+$(BUILD)/install/l2s: selfhost/l2s.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
+	@mkdir -p $(BUILD)/install
+	$(BUILD)/l2c selfhost/l2s.sl -O3 --no-cache --temp-dir $(BUILD)/install/tmp -o $@ >/dev/null
+
 $(BUILD)/install/libl2.pc: $(BUILD)/install/share.stamp
 	mkdir -p $(BUILD)/install
 	printf '%s\n' "prefix=$(PREFIX)" 'libdir=$${prefix}/lib' 'includedir=$${prefix}/include' '' \
@@ -175,8 +183,8 @@ test: all
 matrix: all
 	$(PYTHON) run_test_matrix.py
 
-install: $(BUILD)/install/l2c $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/install/libl2.pc man \
-         $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp
+install: $(BUILD)/install/l2c $(BUILD)/install/l2s $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/install/libl2.pc man \
+         $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib/pkgconfig $(DESTDIR)$(PREFIX)/include \
 	    $(DESTDIR)$(PREFIX)/share/man/man1 $(DESTDIR)$(SHARE)
 	install -m 755 $(BUILD)/install/l2c $(DESTDIR)$(PREFIX)/bin/l2c
@@ -186,8 +194,8 @@ install: $(BUILD)/install/l2c $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so
 	install -m 644 libs/l2.h $(DESTDIR)$(PREFIX)/include/l2.h
 	install -m 644 $(BUILD)/man/man1/l2c.1 $(BUILD)/man/man1/l2.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 	cp -r stdlib libs $(DESTDIR)$(SHARE)/
-	install -m 644 main.py l2_main.py l2_client.py docs.py $(DESTDIR)$(SHARE)/
-	install -m 755 l2 $(DESTDIR)$(SHARE)/l2
+	install -m 755 $(BUILD)/l2 $(DESTDIR)$(SHARE)/l2
+	install -m 755 $(BUILD)/install/l2s $(DESTDIR)$(SHARE)/l2s
 	echo '$(VERSION)' > $(DESTDIR)$(SHARE)/COMMIT
 	install -d $(DESTDIR)$(SHARE)/tools/gdb
 	install -m 644 tools/gdb/l2.py $(DESTDIR)$(SHARE)/tools/gdb/l2.py
@@ -196,13 +204,14 @@ install: $(BUILD)/install/l2c $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so
 	install -m 755 $(BUILD)/l2prof $(DESTDIR)$(SHARE)/tools/l2prof
 	install -m 755 $(BUILD)/l2lsp $(DESTDIR)$(SHARE)/tools/l2lsp
 	ln -sf $(SHARE)/l2 $(DESTDIR)$(PREFIX)/bin/l2
+	ln -sf $(SHARE)/l2s $(DESTDIR)$(PREFIX)/bin/l2s
 	if [ -f tools/vendor/libkeystone.so ]; then \
 	    install -d $(DESTDIR)$(SHARE)/tools/vendor; \
 	    install -m 755 tools/vendor/libkeystone.so $(DESTDIR)$(SHARE)/tools/vendor/libkeystone.so; \
 	fi
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/l2c $(DESTDIR)$(PREFIX)/bin/l2 $(DESTDIR)$(PREFIX)/lib/libl2.a \
+	rm -f $(DESTDIR)$(PREFIX)/bin/l2c $(DESTDIR)$(PREFIX)/bin/l2 $(DESTDIR)$(PREFIX)/bin/l2s $(DESTDIR)$(PREFIX)/lib/libl2.a \
 	    $(DESTDIR)$(PREFIX)/lib/libl2.so $(DESTDIR)$(PREFIX)/lib/pkgconfig/libl2.pc \
 	    $(DESTDIR)$(PREFIX)/include/l2.h $(DESTDIR)$(PREFIX)/share/man/man1/l2c.1 \
 	    $(DESTDIR)$(PREFIX)/share/man/man1/l2.1

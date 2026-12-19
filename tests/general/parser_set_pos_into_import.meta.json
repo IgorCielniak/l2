@@ -1,0 +1,3 @@
+{
+  "description": "ct-parser-set-pos back into a finished import (imported by an import): its text is read again from there, then each importer's after its import (l2s ended the input at the import's end)"
+}

@@ -8261,12 +8261,14 @@ word push-input
     mdepth @ 47 shr 1000 >= if
         "macro expansion too deep" fail
     end
-    32 ct-alloc
+    40 ct-alloc
     with start e m in
         m @ cur @ !
         m @ 8 + src-end @ !
         m @ 16 + lineno @ !
         m @ 24 + mdepth @ !
+        # (the file read after it: none, the same; see import-resume)
+        m @ 32 + 0 !
         cur start @ !
         src-end e @ !
         mdepth mdepth @ 47 shr 1 + 47 shl m @ bor !
@@ -8281,6 +8283,7 @@ word pop-input
         src-end m @ 8 + @ !
         lineno m @ 16 + @ !
         mdepth m @ 24 + @ !
+        m @ 32 + @ dup if file swap ! else drop end
     end
 end
 
@@ -16688,6 +16691,13 @@ inline :asm std-cache { lea rax, [rel l2s_vars + 0x43d0]
 } ;   # the stdlib's real path with a / after it (a ct-str; 0: not found
       # yet), the last file file-stdlib? was asked about and its answer
       # (cells 0x43d0 to 0x43e0)
+
+inline :asm imp-conts { lea rax, [rel l2s_vars + 0x43e8]
+    sub r12, 8
+    mov [r12], rax
+} ;   # each import's importer's state after it (a halloc'd cell a file,
+      # by its index: 0 none) and the cells there is room for (0x43e8,
+      # 0x43f0; see import-resume)
 
 #add-define [*, addr | n] -> [*]
 # (a copy: a define's line is made blank).
@@ -27348,6 +27358,55 @@ inline :asm rw-freezing { lea rax, [rel l2s_vars + 0x37e0]
     mov [r12], rax
 } ;  # a body compiled by rw-freeze
 
+#rw-freeze-text [*, entry | rec] -> [*]
+# An inline word's body made the text the rules and hooks in force make of
+# it, read with them now (as l2c reads a body once, its uses copying its
+# ops): its uses read that text again with none (its record's epoch -1),
+# from a file record of its own (its file's name, the body's first line;
+# the lines its tokens were on kept, the columns not).
+word rw-freeze-text
+    lex-state tok-count @ pl-off @ events-off @ file @
+    with e r c en l d mf t n tl otc opl oev of in
+        pl-off 1 ! events-off 1 !
+        r @ lex-record file r @ 24 + @ !
+        mdepth @ ct-tb-n @ r @ 16 + @
+        with base s last in
+            begin
+                token
+                tok-len @ 0 == if break end
+                mdepth @ base @ == r @ 64 + @ 0 != and if
+                    tok @ r @ 64 + @ >= if break end
+                end
+                rewrite-in? if continue end
+                tok-line @ last @ > if
+                    tok-line @ last @ - for 10 tb-byte end
+                    last tok-line @ !
+                else
+                    ' ' tb-byte
+                end
+                tok @ tok-len @ tb-append
+            again
+            "\nend\n" tb-append
+            ct-tb s @ + ct-tb-n @ s @ - ct-str str-text
+            ct-tb-n s @ !
+            with a ln in
+                nfiles @ files entry
+                with g in
+                    g @ r @ 24 + @ @ ! g @ 8 + r @ 24 + @ 8 + @ !
+                    g @ 16 + 0 ! g @ 24 + 0 ! g @ 48 + 0 ! g @ 56 + 0 !
+                    g @ 40 + a @ ! g @ 32 + a @ ln @ + !
+                    nfiles nfiles @ 1 + !
+                    e @ 40 + a @ ! e @ 48 + r @ 16 + @ ! e @ 56 + g @ !
+                    r @ a @ ! r @ 8 + a @ ln @ + ! r @ 24 + g @ !
+                    r @ 64 + a @ ln @ + 4 - !
+                end
+            end
+        end
+        c @ en @ l @ d @ mf @ t @ n @ tl @ lex-leave
+        tok-count otc @ ! pl-off opl @ ! events-off oev @ ! file of @ !
+    end
+end
+
 # The bodies defined since the last change of the rules that may be read
 # later (inline words', and those not compiled to operations yet: any word
 # can run at compile time), classified (see above); a word's not read
@@ -27389,6 +27448,14 @@ word rw-classify
                                         dup -2 == pk @ or if
                                             e @ rw-freeze
                                         end
+                                    end
+                                    # (an inline word's: its text as the rules
+                                    # make it, which its uses read with none;
+                                    # not while token hooks run, which may
+                                    # emit operations rather than tokens)
+                                    dup -2 == k @ 2 == and e @ cur-def @ != and rw-freezing @ not and
+                                    hooks-live? not and if
+                                        drop e @ r @ rw-freeze-text -1
                                     end
                                     r @ 56 + swap !
                                 end
@@ -30811,6 +30878,7 @@ end
 # whose records may be at the same places).
 word asm-need-clear
     asm-need-tab @ dup if 32768 0 fill-bytes else drop end
+    imp-conts 0 ! imp-conts 8 + 0 !
     std-cache 8 + 0 !
     sym-gen 8 + -1 !
 end
@@ -35587,6 +35655,11 @@ word pos-state
             tok cur @ ! tok-len 0 ! tok-line lineno @ !
         end
         tok-count q @ !
+        # (in a finished import's text: its importer's read after it, the
+        # state kept at the position)
+        mdepth @ mfloor @ == file @ 0 != and if
+            file @ imp-cont-at @ if import-resume end
+        end
         at-end 0 !
         1
     end
@@ -49322,6 +49395,50 @@ word compile-source
     end
 end
 
+#imp-cont-at [* | file] -> [* | cell]
+# The cell of the importer's state after the file's import (0: none).
+word imp-cont-at
+    files - 64 /
+    with i in
+        i @ imp-conts 8 + @ >= if
+            i @ 1 + 256 max imp-conts 8 + @ 2 * max
+            with c in
+                c @ 8 * halloc
+                dup c @ 8 * 0 fill-bytes
+                imp-conts @ if
+                    imp-conts @ over imp-conts 8 + @ 8 * copy-bytes
+                    imp-conts @ hfree
+                end
+                imp-conts swap ! imp-conts 8 + c @ !
+            end
+        end
+        imp-conts @ i @ 8 * +
+    end
+end
+
+#import-resume [*] -> [*]
+# The reader, put back in an import's text the parse has finished
+# (ct-parser-set-pos), made to go on in its importer after it when the
+# text ends, and so on up: as l2c's reader, which reads an import's tokens
+# among its importer's.
+word import-resume
+    cur @ src-end @ lineno @ file @
+    with pc pe pl pf in
+        pf @ imp-cont-at @
+        with k in
+            cur k @ @ ! src-end k @ 8 + @ ! lineno k @ 16 + @ ! file k @ 24 + @ !
+            mdepth k @ 32 + @ ! mfloor k @ 40 + @ !
+            # (the importer an import's too)
+            mdepth @ mfloor @ == file @ 0 != and if
+                file @ imp-cont-at @ if import-resume end
+            end
+            pc @ pe @ push-input
+            mdepth @ 0x7fffffffffff band 32 + file @ !
+            file pf @ ! lineno pl @ !
+        end
+    end
+end
+
 #compile-file [*, path-addr, path-len | fd] -> [*]
 # The file's text read and compiled.
 word compile-file
@@ -49373,6 +49490,14 @@ word compile-file
                 end
                 rec @ start @ compile-source
                 cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mfloor omf @ !
+                # (the importer's state after it: where a reader put back
+                # in its text goes on, see import-resume)
+                48 ct-alloc
+                with k in
+                    k @ cur @ ! k @ 8 + src-end @ ! k @ 16 + lineno @ ! k @ 24 + file @ !
+                    k @ 32 + mdepth @ ! k @ 40 + mfloor @ !
+                    rec @ imp-cont-at k @ !
+                end
                 pl-base
             end
         end

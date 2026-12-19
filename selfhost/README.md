@@ -444,11 +444,13 @@ as one (a quotation, an `:asm` body, a constant's value, the names of a
 tokens l2c's reader and parser have (a quotation's backticks and tokens, an
 `:asm` body and its `}`, the cells a `with` sets, a constant's value, none for
 an `import`), and `ct-parser-slice` gives them, with the tokens compile-time
-code emitted, at their lines and columns.  One limit is left: going back into
-an imported file the parse has finished and reading past its end again ends
-the input there (l2s reads an import as a compile of its own, nested in the
-importer's).  `token-expansion-chain` gives l2c's frames (a frontend's, each
-macro's, rewrite's and token hook's, outermost first).
+code emitted, at their lines and columns.  Going back into an imported file the
+parse has finished reads it again from there and then each importer's text after
+its import, as l2c reads the imports' tokens among their importer's (l2s reads an
+import as a compile of its own, nested in the importer's: each import keeps its
+importer's state after it, and the reader put back in its text has them below
+it).  `token-expansion-chain` gives l2c's frames (a frontend's, each macro's,
+rewrite's and token hook's, outermost first).
 
 The stack checks are l2c's for compile-time words too: the effect each
 immediate or compile-only word's body has against its comment, its returns
@@ -560,16 +562,19 @@ l2c runs it, and answers with the data stack it leaves. `call NAME` and
 a 32-bit call's reach).
 
 Rewrites (`ct-rewrite-*`, `meta.sl`) work as in l2c (a rule sees a quotation as
-its backticks and tokens, as l2c's rules do), with one limit that is an error
-(`l2s cannot read this body: ...`): a body read later (a compile-time word's,
-an inline word's) that the rules in force at its definition would change, when
-the rules have changed since. A rewrite loop is caught by the step budget only.
+its backticks and tokens, as l2c's rules do).  A body read later is read with
+the rules in force at its definition, as l2c reads a body once: when the rules
+change, a word's that they would change is compiled for compile time then, and an
+inline word's is made the text they make of it, which its uses (and a run at
+compile time) read with none.  A rewrite loop is caught by the step budget only.
 
 Language packs (`ct-lang-*`) and token hooks (`ct-parser-set-token-hook`) work as
 in l2c. Compile-time words and macros are compiled as they are defined, as in l2c
 (a word they name that is not defined yet is looked up when they run). Another
 body read later (a word run at compile time, an inline word) has the hooks run on
-it again, and reading it after the packs or hooks changed is an error.
+it again; an inline word's read while token hooks run (which may emit operations,
+not tokens) is an error (`l2s cannot read this body: ...`) when it is read after
+the packs or hooks changed.
 
 l2s takes l2c's options for checks at run time and writes l2c's code for them:
 `--check-rstack` (a word whose return stack changed ends the program with 134,

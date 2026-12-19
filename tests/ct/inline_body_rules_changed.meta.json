@@ -1,0 +1,3 @@
+{
+  "description": "an inline word read with the rewrite rules in force at its definition, its uses (and a run at compile time) after the rules changed copying what they made of it (l2s stopped: it could not read the body again)"
+}

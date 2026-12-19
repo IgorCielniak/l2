@@ -6,6 +6,16 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s reads as l2c in two places it stopped at: ct-parser-set-pos back into
+  an import the parse has finished reads it again from there and then each
+  importer's text after its import (each import keeps its importer's state
+  after it, and the reader put back in its text has them below it: an
+  input's frame names the file read after it); an inline word's body the
+  rewrite rules in force at its definition would change is made, when the
+  rules change, the text they make of it, which its uses and a run at
+  compile time read with none (it was an error: "l2s cannot read this
+  body").  An inline word read while token hooks run is still that error
+  when the packs or hooks change.
 - libl2c's eval gives back an eval's top-level code once it ran, as
   libl2s's does (its `<top>` definitions, their ops' names and labels, its
   tokens, the parser's copy of its text, its path and file spans: about

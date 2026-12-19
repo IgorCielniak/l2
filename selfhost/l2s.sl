@@ -13769,18 +13769,27 @@ inline :asm mn-cur { lea rax, [rel l2s_vars + 0x1db0]
 } ;      # the record of the match whose tests are read (0: none kept)
 
 #mn-begin [* | done] -> [* | rec]
-# rec, or 0: a match's record begun, its op made (-O3's SSA form on).
+# rec, or 0: a match's record begun, its op made (-O3's SSA form on);
+# without the SSA form, in a plain build, a record without the op, for
+# the jump table (+40 set, see mjt-finish).
 word mn-begin
-    rc-st? rc-mute @ not and if ssa-on? else 0 end not if drop mn-cur 0 ! 0 ret end
-    64 dup halloc
-    with d n r in
-        r @ n @ 0 fill-bytes
-        r @ d @ !
-        r @ 48 + 64 !
-        r @ 56 + 64 48 * halloc !
-        mn-cur r @ !
-        24 r @ 0 rc-put
-        r @
+    rc-st? rc-mute @ not and
+    with d ok in
+        ok @ if ssa-on? else 0 end
+        dup 0 == if drop ok @ opt-cfg @ not and opt-cov @ not and if 2 else 0 end end
+        with m in
+            m @ 0 == if mn-cur 0 ! 0 ret end
+            64 halloc
+            with r in
+                r @ 64 0 fill-bytes
+                r @ d @ !
+                r @ 48 + 64 !
+                r @ 56 + 64 48 * halloc !
+                mn-cur r @ !
+                m @ 2 == if r @ 40 + 1 ! else 24 r @ 0 rc-put end
+                r @
+            end
+        end
     end
 end
 
@@ -13801,6 +13810,8 @@ word mn-clause
         r @ r @ 16 + @ mn-clause-at
         with c in
             c @ h @ ! c @ 8 + nx @ ! c @ 16 + 0 ! c @ 24 + 16 40 * halloc ! c @ 32 + 0 !
+            # (for the jump table: where its tests' ops begin)
+            r @ 40 + @ if rc-flush c @ 40 + rc-n @ ! end
         end
         r @ 16 + dup @ 1 + !
     end
@@ -13991,6 +14002,202 @@ word compile-match
     end
 end
 
+# ---- A dense match's jump table ---------------------------------------------
+#
+# As l2c's (rt_match_jump_table): a match whose clauses test integers
+# alone, without guards (a last [_] its default), with at least 4 values
+# spanning at most 4 times as many and 4096, picks its clause from a table
+# of 32-bit offsets, indexed by the value less the lowest.  The clauses are
+# compiled as any match's, their tests' ops noted (mn-clause); at its end
+# those ops are taken out and the table's code put in their place: each
+# clause's entry jumps to its code, which drops the value, the table's
+# miss to the default's (or past the clauses, where the value is dropped).
+
+#mjt-has? [*, value, values | count] -> [* | flag]
+# The value is among the (value, clause) records, 16 bytes each.
+word mjt-has?
+    with v vs n in
+        n @ for vs @ r@ 1 - 16 * + @ v @ == if 1 ret end end
+        0
+    end
+end
+
+#mjt-plan [* | rec] -> [*, default, values, count | flag]
+# The match's distinct values, each with the first clause that tests it
+# (a heap buffer), and its default clause (-1: none); flag 0 when it
+# cannot have a table (a guard, a test of another kind).
+word mjt-plan
+    with r in
+        -1 0 0 r @ 16 + @
+        with def vals cnt nc in
+            nc @ 0 == if def @ 0 0 0 ret end
+            0
+            nc @ for r @ r@ 1 - mn-clause-at 16 + @ + end
+            16 * 16 max halloc vals swap !
+            0
+            with c in
+                while c @ nc @ < do
+                    r @ c @ mn-clause-at
+                    with cl in
+                        cl @ 32 + @ if vals @ hfree def @ 0 0 0 ret end
+                        0
+                        with t in
+                            while t @ cl @ 16 + @ < do
+                                cl @ 24 + @ t @ 40 * +
+                                with ts in
+                                    ts @ @ 4 == cl @ 16 + @ 1 == and c @ nc @ 1 - == and if
+                                        def c @ !
+                                    else
+                                        ts @ @ 0 != if vals @ hfree def @ 0 0 0 ret end
+                                        ts @ 8 + @ vals @ cnt @ mjt-has? not if
+                                            vals @ cnt @ 16 * + dup ts @ 8 + @ ! 8 + c @ !
+                                            cnt cnt @ 1 + !
+                                        end
+                                    end
+                                end
+                                t t @ 1 + !
+                            end
+                        end
+                    end
+                    c c @ 1 + !
+                end
+            end
+            def @ vals @ cnt @ 1
+        end
+    end
+end
+
+#mjt-end-at [*, start | label] -> [* | end]
+# The index of the label's op from start on (-1: none): a clause's tests
+# end where its code's label is.
+word mjt-end-at
+    with i l in
+        while i @ rc-n @ < do
+            rc-ops @ i @ 32 * +
+            dup @ 10 == swap 8 + @ l @ == and if i @ ret end
+            i i @ 1 + !
+        end
+        -1
+    end
+end
+
+#mjt-name [* | n] -> [*]
+# The table's labels: L_mjt_N_ (N the match's).
+word mjt-name "L_mjt_" type put-dec "_" type end
+
+#mjt-finish [* | rec] -> [*]
+# The match's tests replaced by its jump table, when it can have one.
+word mjt-finish
+    dup 0 == if drop ret end
+    dup 40 + @ 0 == if drop ret end
+    dup 8 + @ 1 != if drop ret end
+    dup mjt-plan
+    with r def vals cnt ok in
+        ok @ not if ret end
+        cnt @ 4 < if vals @ hfree ret end
+        vals @ @ vals @ @ r @ 16 + @
+        with lo hi nc in
+            cnt @ for vals @ r@ 1 - 16 * + @ dup lo @ min lo swap ! hi @ max hi swap ! end
+            # (the span, unsigned: hi less lo is exact modulo 2^64)
+            hi @ lo @ - dup 4096 u< swap 1 + cnt @ 4 * <= and not if vals @ hfree ret end
+            # (where each clause's tests end: its code's label)
+            nc @ 8 * halloc
+            with ends in
+                0
+                with c in
+                    while c @ nc @ < do
+                        r @ c @ mn-clause-at
+                        dup 40 + @ swap @ mjt-end-at
+                        dup 0 < if drop ends @ hfree vals @ hfree ret end
+                        ends @ c @ 8 * + swap !
+                        c c @ 1 + !
+                    end
+                end
+                # (the tests' ops out, the last clause's first)
+                nc @ for
+                    r @ r@ 1 - mn-clause-at 40 + @ ends @ r@ 1 - 8 * + @
+                    with st en in
+                        rc-ops @ st @ 32 * + rc-ops @ en @ 32 * + rc-n @ en @ - 32 * memmove
+                        rc-n rc-n @ en @ st @ - - !
+                    end
+                end
+                ends @ hfree
+            end
+            hi @ lo @ - 1 +
+            r @ 0 mn-clause-at 40 + @
+            rc-flush rc-n @
+            new-label
+            with span s0 p0 tl in
+                # (each value's clause, -1 none)
+                span @ 8 * halloc
+                with slots in
+                    span @ for slots @ r@ 1 - 8 * + -1 ! end
+                    cnt @ for
+                        vals @ r@ 1 - 16 * + dup @ lo @ - 8 * slots @ + swap 8 + @ !
+                    end
+                    "    mov rax, [r12]" say
+                    "    mov rcx, " type lo @ put-sdec nl
+                    "    sub rax, rcx" say
+                    "    cmp rax, " type span @ 1 - put-dec nl
+                    "    ja " type tl @ mjt-name "m" say
+                    "    lea rcx, [rel " type tl @ mjt-name "t]" say
+                    "    movsxd rax, dword [rcx + rax*4]" say
+                    "    add rax, rcx" say
+                    "    jmp rax" say
+                    "    align 4" say
+                    tl @ mjt-name "t:" say
+                    0
+                    with k in
+                        while k @ span @ < do
+                            "    dd " type
+                            k @ 8 + span @ min k @
+                            with stop j in
+                                while j @ stop @ < do
+                                    j @ k @ > if ", " type end
+                                    tl @ mjt-name
+                                    slots @ j @ 8 * + @ dup 0 < if drop "m" type else put-dec end
+                                    " - " type tl @ mjt-name "t" type
+                                    j j @ 1 + !
+                                end
+                            end
+                            nl
+                            k k @ 8 + !
+                        end
+                    end
+                    slots @ hfree
+                end
+                # (each clause's entry: a jump to its code, which drops the
+                # value; the miss's to the default's, else past the clauses)
+                0
+                with c in
+                    while c @ nc @ < do
+                        c @ def @ != if
+                            tl @ mjt-name c @ put-dec ":" say
+                            r @ c @ mn-clause-at @ jump
+                        end
+                        c c @ 1 + !
+                    end
+                end
+                tl @ mjt-name "m:" say
+                def @ 0 >= if r @ def @ mn-clause-at @ else r @ nc @ 1 - mn-clause-at 8 + @ end jump
+                rc-flush
+                # (the table's ops before the clauses')
+                rc-n @ p0 @ -
+                with tn in
+                    tn @ 32 * halloc
+                    with tmp in
+                        tmp @ rc-ops @ p0 @ 32 * + tn @ 32 * memcpy 2drop
+                        rc-ops @ s0 @ tn @ + 32 * + rc-ops @ s0 @ 32 * + p0 @ s0 @ - 32 * memmove
+                        rc-ops @ s0 @ 32 * + tmp @ tn @ 32 * memcpy 2drop
+                        tmp @ hfree
+                    end
+                end
+            end
+        end
+        vals @ hfree
+    end
+end
+
 #compile-match-clauses [*] -> [*]
 # The match's clauses and its end (see compile-match).
 word compile-match-clauses
@@ -14166,6 +14373,7 @@ word compile-match-clauses
         done @ def-label
         # (its first op l2c's match_select, at the match)
         mix @ 0 >= mix @ rc-n @ < and if rc-ln @ mix @ 8 * + mpl @ 2 bor ! end
+        sr @ mjt-finish
     end
 end
 

@@ -860,11 +860,11 @@ bash tools/build_l2_lib.sh --rebuild   # all of it again, selfhost/l2s too (buil
 
 It takes the Python compiler's options (`./build/l2c --help`), with the same meaning
 (and has the options added since the Python compiler was frozen), except those of the
-compile daemon (it has none, and starts in about a millisecond),
-`--ct-vm`, `--docs-html`, and the documentation server's (`--docs-serve`,
-`--docs-host`, `--docs-port`, `--docs-no-browser`, `--docs-root`, `--docs-all`,
-`--docs-include-tests`); `--no-daemon` and `--force-stdlib` are accepted and do
-nothing (`tools/l2tests/test_c_flags.sl` checks the options). `--docs` (with `--docs-query`),
+compile daemon (`--no-daemon` and `--force-stdlib` too: it has no daemon, and starts
+in about a millisecond), `--ct-vm`, `--docs-html`, and the documentation server's
+(`--docs-serve`, `--docs-host`, `--docs-port`, `--docs-no-browser`, `--docs-root`,
+`--docs-all`, `--docs-include-tests`); `tools/l2tests/test_c_flags.sl` checks the
+options. `--docs` (with `--docs-query`),
 `--repl` and `--check-integrity` are in both.
 The `l2` command (`./l2 build`, `./l2 run`, ...) runs `l2c` (`build/l2c`, an installed
 one, or one on the `PATH`); `--release` before a command's other options adds `-O3`, and

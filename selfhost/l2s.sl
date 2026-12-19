@@ -37352,9 +37352,6 @@ word long-option?
         a @ n @ "--no-cache" s= if
             bc-off 1 ! 1 ret
         end
-        # (l2c's: it has no daemon prefixes to rebuild, nor has l2s;
-        # --no-daemon, which l2c takes and ignores)
-        a @ n @ "--force-stdlib" s= a @ n @ "--no-daemon" s= or if 1 ret end
         a @ n @ "--no-auto-inline" s= if opt-noai 1 ! 1 ret end
         a @ n @ "--fast-build" s= if
             opt-nofx 1 ! opt-noext 1 ! opt-nopass 7 ! opt-o0 1 ! opt-noai 1 ! 1 ret
@@ -64830,9 +64827,7 @@ word usage
     "                      definition and pass, 3 the ops emitted, 4 the passes' diffs" say
     "  --no-cache          build without the build cache (L2_CACHE_DIR)" say
     "  --force             build again, even when the cache has the output" say
-    "  --force-stdlib, --events-ring N, --no-daemon" say
-    "                      l2c's (its daemon's stdlib and event replay), taken" say
-    "                      and ignored" say
+    "  --events-ring N     l2c's (its event replay), taken and ignored" say
     nl
     1 errbuf on @ write-all
     0 exit

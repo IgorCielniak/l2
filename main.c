@@ -67306,7 +67306,6 @@ static int l2_cli_main(int argc, char **argv) {
         if (strcmp(arg, "--word-table") == 0) { word_table = true; continue; }
         if (strcmp(arg, "--source-embed") == 0) { source_embed = true; continue; }
         if (strcmp(arg, "--check-references") == 0) { check_references = true; continue; }
-        if (strcmp(arg, "--force-stdlib") == 0) continue;     /* l2c has no daemon prefixes to rebuild */
         if (strcmp(arg, "--check-integrity") == 0) return cli_check_integrity();
         if (strcmp(arg, "--repl") == 0) { repl = true; continue; }
         if (strcmp(arg, "--docs") == 0) {
@@ -67395,7 +67394,6 @@ static int l2_cli_main(int argc, char **argv) {
         if (strncmp(arg, "--macro-profile=", 16) == 0) { macro_profile = arg + 16; continue; }
         if (strcmp(arg, "--force") == 0) { force = true; no_cache = true; continue; }
         if (strcmp(arg, "--clean") == 0) { clean = true; continue; }
-        if (strcmp(arg, "--no-daemon") == 0) continue;      /* l2c has no daemon */
         if (strcmp(arg, "--dbg") == 0) {
             dbg_after = true;       /* gdb on the program after the build (as the Python compiler) */
             continue;

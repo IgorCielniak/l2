@@ -19,8 +19,8 @@
 # * --help: every option it lists is one the compiler takes;
 # * --run runs the program and exits with its status, `--` passes it
 #   arguments (--script too); --dbg, --run with --no-artifact are refused;
-#   --check-integrity, --docs, --check and --force-stdlib work, and
-#   --docs-serve points to main.py.
+#   --check-integrity, --docs and --check work, --docs-serve points to
+#   main.py, and the Python compiler's daemon options are unknown.
 #
 # Each compile runs from the root with --temp-dir SCRATCH/build (before a
 # `--`), as the Python test (tools/test_c_flags.py) ran it.
@@ -356,8 +356,8 @@ test "--run and refusals"
             rc 7 assert=
             tout trim "2" assert-str=
         end
-        # --check-integrity, --docs, --check, --force-stdlib; --docs-serve
-        # is main.py's.
+        # --check-integrity, --docs, --check; --docs-serve is main.py's, and
+        # its daemon's options are not l2c's or l2s's.
         compile "--check-integrity" cmd_arg temp-dir run
         tout "ok\n" assert-str=
         compile "--docs" cmd_arg "--docs-query" cmd_arg "puts" cmd_arg temp-dir run
@@ -369,6 +369,8 @@ test "--run and refusals"
         rc 0 assert=
         "a.out" scratch-path exists? assert-false
         compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--force-stdlib" cmd_arg temp-dir run
-        rc 0 assert=
+        rc 0 assert!=
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--no-daemon" cmd_arg temp-dir run
+        rc 0 assert!=
     end
 end

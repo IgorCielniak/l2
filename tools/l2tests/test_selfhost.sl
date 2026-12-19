@@ -3891,7 +3891,7 @@ end
 
 # The helper calling C functions at compile time is built once and kept
 # in l2s's cache directory ($XDG_CACHE_HOME/l2s): a second compile runs no
-# nasm.
+# nasm (nor the first, without keystone: see the test after this).
 @timeout 300000
 test "the compile-time helper's cache"
     need-l2s
@@ -3905,11 +3905,50 @@ test "the compile-time helper's cache"
     end
     # (the helper's build is its elf64 assembly; each call's code is
     # assembled on its own)
-    "nasm.log" read-scratch line-list
-    with sl in 0 sl @ strlist_len upto sl @ swap strlist_get "elf64" contains? + end 1 assert= end
+    0
+    "nasm.log" scratch-path exists? if
+        drop
+        "nasm.log" read-scratch line-list
+        with sl in 0 sl @ strlist_len upto sl @ swap strlist_get "elf64" contains? + end end
+    end
+    1 assert<=
     "cache/l2s" scratch-path listdir
     with dl in
         0 dl @ 0 >= if dl @ dl_len upto dl @ swap dl_name "helper-" starts_with? + end end 1 assert=
+    end
+end
+
+# Without keystone the helper is written by l2s itself: an executable
+# needing libc.so.6 and libm.so.6, its code l2s's own assembler's; no
+# nasm, ld or cc on the PATH.  The tree (L2_ROOT) is a copy of the stdlib,
+# without tools/vendor's keystone.
+@timeout 300000
+test "the compile-time helper without nasm, ld or keystone"
+    need-l2s
+    scratch "mkdir -p tree bin && cp -r '" root "stdlib" path_join str_cat
+    "' tree/ && for t in sh cp mv rm; do ln -s \"$(command -v $t)\" bin/$t; done" str_cat shell
+    "c.sl" "import stdlib.sl\nimport float.sl\nextern long labs(long x)\nextern double sqrt(double x)\nword show -7 labs puti cr 6.25 sqrt f>str puts end\ncompile-time show\nword main 0 end\n"
+    write-scratch 2drop
+    2 for
+        scratch s1-in "c.sl --no-artifact" args "L2_ROOT" "tree" scratch-path cmd_env
+        "PATH" "bin" scratch-path cmd_env "XDG_CACHE_HOME" "cache" scratch-path cmd_env run ran-ok
+        out "7\n2.500000\n" assert-starts-with
+    end
+    "cache/l2s" scratch-path listdir
+    with dl in
+        0 dl @ 0 >= if dl @ dl_len upto dl @ swap dl_name "helper-" starts_with? + end end 1 assert=
+        # (an executable, ET_EXEC, needing libm)
+        0 0
+        with na nn in
+            dl @ dl_len upto
+                dl @ swap dl_name 2dup "helper-" starts_with? if nn swap ! na swap ! else 2drop end
+            end
+            "cache/l2s" scratch-path na @ nn @ path_join file_read drop
+            with ha hn in
+                ha @ 16 + c@ 2 assert=
+                ha @ hn @ "libm.so.6" contains? assert-true
+            end
+        end
     end
 end
 

@@ -32710,22 +32710,26 @@ end
 # 3: the NUL-terminated text at the first assembled by keystone at the
 # address the second, its bytes written to the third: their count, 0 when
 # there are none, or minus keystone's error number, its message written
-# there), replies (a number) written to fd 5.  With keystone (ks) it is
+# there), replies (a number) written to fd 5.  With keystone (ks 1) it is
 # linked with libc's start, which runs keystone's constructors; without it
-# op 3 replies -1.
+# op 3 replies -1: linked by ld (ks 0), or (ks 2) written by l2s itself
+# (helper-elf), dlsym called through the slot at 0x400200.
 word helper-text
     ct-tb-n @
     with ks s in
-        "bits 64\ndefault rel\nextern dlsym\n" tb-append
-        ks @ if
+        "bits 64\ndefault rel\n" tb-append
+        ks @ 2 != if "extern dlsym\n" tb-append end
+        ks @ 1 == if
             "global main\nextern ks_open\nextern ks_asm\nextern ks_free\nextern ks_errno\nextern ks_strerror\n" tb-append
         else
             "global _start\n" tb-append
         end
         "section .bss\nbuf: resq 4\nksh: resq 1\nksenc: resq 1\nkssz: resq 1\nkscnt: resq 1\nsection .text\n" tb-append
-        ks @ if "main:\n" else "_start:\n" end tb-append
-        "    and rsp, -16\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 8\n    xor eax, eax\n    syscall\n    cmp rax, 8\n    jne .exit\n    mov rbx, [buf]\n    mov rdi, rbx\n    mov rsi, 0x34f800000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    xor r9, r9\n    mov eax, 9\n    syscall\n    cmp rax, rbx\n    jne .exit\n    mov rdi, 0x34f800000\n    add rdi, rbx\n    mov rsi, 0x10000000\n    mov rdx, 7\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x34f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x34f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x35f800000\n    add rdi, rbx\n    mov rsi, 0x40000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x35f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x35f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x39f800000\n    add rdi, rbx\n    mov rsi, 0x400000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x39f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x39f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov qword [buf], 1\n.reply:\n    mov rax, [buf]\n    mov [buf + 8], rax\n    mov qword [buf], 0\n    mov edi, 5\n    lea rsi, [buf]\n    mov edx, 16\n    mov eax, 1\n    syscall\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 32\n    xor eax, eax\n    syscall\n    cmp rax, 32\n    jne .exit\n    cmp qword [buf], 3\n    je .ks\n    cmp qword [buf], 1\n    je .sym\n    mov rcx, [buf + 8]\n    mov r12, [buf + 16]\n    mov r13, [buf + 24]\n    call rcx\n    mov [buf], r12\n    jmp .reply\n.sym:\n    xor edi, edi\n    mov rsi, [buf + 8]\n    call dlsym wrt ..plt\n    mov [buf], rax\n    jmp .reply\n.exit:\n    mov eax, 60\n    xor edi, edi\n    syscall\n" tb-append
-        ks @ if
+        ks @ 1 == if "main:\n" else "_start:\n" end tb-append
+        "    and rsp, -16\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 8\n    xor eax, eax\n    syscall\n    cmp rax, 8\n    jne .exit\n    mov rbx, [buf]\n    mov rdi, rbx\n    mov rsi, 0x34f800000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    xor r9, r9\n    mov eax, 9\n    syscall\n    cmp rax, rbx\n    jne .exit\n    mov rdi, 0x34f800000\n    add rdi, rbx\n    mov rsi, 0x10000000\n    mov rdx, 7\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x34f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x34f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x35f800000\n    add rdi, rbx\n    mov rsi, 0x40000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x35f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x35f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x39f800000\n    add rdi, rbx\n    mov rsi, 0x400000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x39f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x39f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov qword [buf], 1\n.reply:\n    mov rax, [buf]\n    mov [buf + 8], rax\n    mov qword [buf], 0\n    mov edi, 5\n    lea rsi, [buf]\n    mov edx, 16\n    mov eax, 1\n    syscall\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 32\n    xor eax, eax\n    syscall\n    cmp rax, 32\n    jne .exit\n    cmp qword [buf], 3\n    je .ks\n    cmp qword [buf], 1\n    je .sym\n    mov rcx, [buf + 8]\n    mov r12, [buf + 16]\n    mov r13, [buf + 24]\n    call rcx\n    mov [buf], r12\n    jmp .reply\n.sym:\n    xor edi, edi\n    mov rsi, [buf + 8]\n" tb-append
+        ks @ 2 == if "    mov rax, 0x400200\n    call [rax]\n" else "    call dlsym wrt ..plt\n" end tb-append
+        "    mov [buf], rax\n    jmp .reply\n.exit:\n    mov eax, 60\n    xor edi, edi\n    syscall\n" tb-append
+        ks @ 1 == if
             ".ks:\n    cmp qword [ksh], 0\n    jne .ksgo\n    mov edi, 4\n    mov esi, 8\n    lea rdx, [ksh]\n    call ks_open wrt ..plt\n    test eax, eax\n    jz .ksgo\n    mov qword [buf], -100000\n    jmp .reply\n.ksgo:\n    mov rdi, [ksh]\n    mov rsi, [buf + 8]\n    mov rdx, [buf + 16]\n    lea rcx, [ksenc]\n    lea r8, [kssz]\n    lea r9, [kscnt]\n    call ks_asm wrt ..plt\n    test eax, eax\n    jnz .kserr\n    mov rcx, [kssz]\n    mov rsi, [ksenc]\n    test rsi, rsi\n    jz .ksnone\n    cmp rcx, 0x10000\n    ja .ksbig\n    mov rdi, [buf + 24]\n    rep movsb\n    mov rdi, [ksenc]\n    call ks_free wrt ..plt\n    mov rax, [kssz]\n    mov [buf], rax\n    jmp .reply\n.ksbig:\n    mov rdi, [ksenc]\n    call ks_free wrt ..plt\n    mov qword [buf], -100001\n    jmp .reply\n.ksnone:\n    mov qword [buf], 0\n    jmp .reply\n.kserr:\n    mov rdi, [ksh]\n    call ks_errno wrt ..plt\n    movsxd rax, eax\n    mov [kscnt], rax\n    mov edi, eax\n    call ks_strerror wrt ..plt\n    mov rsi, rax\n    mov rdi, [buf + 24]\n.kscp:\n    mov al, [rsi]\n    mov [rdi], al\n    inc rsi\n    inc rdi\n    test al, al\n    jnz .kscp\n    mov rax, [kscnt]\n    neg rax\n    mov [buf], rax\n    jmp .reply\n" tb-append
         else
             ".ks:\n    mov qword [buf], -1\n    jmp .reply\n" tb-append
@@ -32906,11 +32910,15 @@ word helper-init
     begin
         # (kept from an earlier run when its source and keystone are the
         # same)
-        ks-on @ helper-text 2dup helper-cache-path helper-bin swap !
+        ks-on @ if 1 else 2 end helper-text 2dup helper-cache-path helper-bin swap !
         helper-bin @ dup if 1 2 21 syscall 0 == else drop 0 end if
             2drop break
         end
-        # (its source, as the .s file; built beside it)
+        # (without keystone: written by l2s itself, with its own assembler;
+        # with it, its source as the .s file, built beside it by nasm and cc)
+        ks-on @ not if
+            1 asm-tmp drop helper-elf
+        else
         asm-nasm-src not if
             "cannot call C functions at compile time: cannot write the helper" fail-tok
         end
@@ -32930,6 +32938,7 @@ word helper-init
             1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
             ct-tb s @ + ct-tb-n @ s @ - sh-run
             ct-tb-n s @ !
+        end
         end
         dup 0 == if
             drop
@@ -32964,7 +32973,7 @@ word helper-init
         end
         drop
         ks-on @ not if
-            "cannot call C functions at compile time: the helper cannot be built (nasm, ld, libc)" fail-tok
+            "cannot call C functions at compile time: the helper cannot be built" fail-tok
         end
         ks-on 0 !
     again
@@ -33018,6 +33027,86 @@ word helper-init
         end
     end
 end
+
+#helper-elf [* | path] -> [* | status]
+# The helper without keystone (helper-text 2), written to the path as a
+# dynamic executable by l2s itself, its code its own assembler's: one
+# segment at 0x400000 (headers, the loader's name, the dynamic symbols
+# and strings, a hash table, a relocation, the slot at 0x400200 dlsym's
+# address goes in, the dynamic section, the code at 0x400300); libc.so.6
+# and libm.so.6 needed (dlsym finds the functions in them), dlsym its one
+# import.  0, or 1 when it cannot be.
+word helper-elf
+    2 helper-text oa-resolver @ 0x400000 0x300
+    with path ta tn ores base org in
+        oa-resolver 0 !
+        tn @ 64 * 65536 + dup halloc
+        with room b in
+            b @ room @ 0 fill-bytes
+            ta @ tn @ base @ org @ + b @ org @ + room @ org @ - oa-flat
+            oa-resolver ores @ !
+            dup 0 == if drop oa-free b @ hfree 1 ret end
+            org @ +
+            with total in
+                oa-free
+                # (the ELF header: an executable, x86-64, 5 program headers)
+                b @ 0x464c457f u32! b @ 4 + 2 c! b @ 5 + 1 c! b @ 6 + 1 c!
+                b @ 16 + 2 u16! b @ 18 + 62 u16! b @ 20 + 1 u32!
+                b @ 24 + base @ org @ + !
+                b @ 32 + 64 !
+                b @ 52 + 64 u16! b @ 54 + 56 u16! b @ 56 + 5 u16! b @ 58 + 64 u16!
+                # (PT_PHDR, PT_INTERP, PT_LOAD (all of it, rwx), PT_DYNAMIC,
+                # PT_GNU_STACK)
+                b @ 64 + 6 4 0x40 base @ 0x40 + 280 280 8 helper-phdr
+                b @ 120 + 3 4 0x160 base @ 0x160 + 28 28 1 helper-phdr
+                b @ 176 + 1 7 0 base @ total @ total @ 0x1000 helper-phdr
+                b @ 232 + 2 6 0x210 base @ 0x210 + 192 192 8 helper-phdr
+                b @ 288 + 0x6474e551 6 0 0 0 0 16 helper-phdr
+                b @ 0x160 + "/lib64/ld-linux-x86-64.so.2" memcpy 2drop
+                # (the strings: libc.so.6 at 1, libm.so.6 at 11, dlsym at 21)
+                b @ 0x181 + "libc.so.6" memcpy 2drop
+                b @ 0x18b + "libm.so.6" memcpy 2drop
+                b @ 0x195 + "dlsym" memcpy 2drop
+                # (symbol 1: dlsym, a global function, undefined)
+                b @ 0x1b8 + 21 u32! b @ 0x1bc + 0x12 c!
+                # (the hash table: one bucket, two chains)
+                b @ 0x1d0 + 1 u32! b @ 0x1d4 + 2 u32! b @ 0x1d8 + 1 u32!
+                # (R_X86_64_GLOB_DAT of symbol 1 at the slot)
+                b @ 0x1e8 + base @ 0x200 + ! b @ 0x1f0 + 0x100000006 !
+                b @ 0x210 +
+                with d in
+                    d @ 1 1 helper-dyn d @ 16 + 1 11 helper-dyn
+                    d @ 32 + 4 base @ 0x1d0 + helper-dyn d @ 48 + 5 base @ 0x180 + helper-dyn
+                    d @ 64 + 6 base @ 0x1a0 + helper-dyn d @ 80 + 10 27 helper-dyn
+                    d @ 96 + 11 24 helper-dyn d @ 112 + 7 base @ 0x1e8 + helper-dyn
+                    d @ 128 + 8 24 helper-dyn d @ 144 + 9 24 helper-dyn
+                    d @ 160 + 21 0 helper-dyn
+                end
+                path @ 0x241 0x1ed syscall.open
+                dup 0 < if drop b @ hfree 1 ret end
+                with fd in
+                    fd @ b @ total @ write-all
+                    fd @ syscall.close drop
+                end
+                b @ hfree
+                0
+            end
+        end
+    end
+end
+
+#helper-phdr [*, at, type, flags, off, vaddr, filesz, memsz | align] -> [*]
+# A program header (vaddr its physical address too).
+word helper-phdr
+    with at ty fl off va fs ms al in
+        at @ ty @ u32! at @ 4 + fl @ u32! at @ 8 + off @ !
+        at @ 16 + va @ ! at @ 24 + va @ ! at @ 32 + fs @ ! at @ 40 + ms @ ! at @ 48 + al @ !
+    end
+end
+
+#helper-dyn [*, at, tag | value] -> [*]
+# A dynamic section entry.
+word helper-dyn with at tag v in at @ tag @ ! at @ 8 + v @ ! end end
 
 #asm-nasm-src [*, addr | n] -> [* | flag]
 # The text written to the .s file.

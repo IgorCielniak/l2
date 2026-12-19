@@ -401,7 +401,7 @@ again
 end
 compile-only
 
-word fn-translate-prologue-loop   # fn-translate-prologue-loop [* | count] -> [*]
+word fn-translate-prologue-loop   # fn-translate-prologue-loop [* | count] -> [*]  R: [* | l] -> [* | l]
 	dup 0 > if
 		1 -
 		0 rpick ">r" list-append drop
@@ -412,7 +412,7 @@ word fn-translate-prologue-loop   # fn-translate-prologue-loop [* | count] -> [*
 end
 compile-only
 
-word fn-translate-epilogue-loop   # fn-translate-epilogue-loop [* | count] -> [*]
+word fn-translate-epilogue-loop   # fn-translate-epilogue-loop [* | count] -> [*]  R: [* | l] -> [* | l]
 	dup 0 > if
 		1 -
 		0 rpick "rdrop" list-append drop

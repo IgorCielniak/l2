@@ -615,9 +615,10 @@ inline :asm jmp {
 }
 ;
 
-#rpick [* | n] -> [* | x]  R: [*, ... | x] -> [*, ... | x]
-# A copy of the return stack's value n cells down (0 rpick is r@): as deep
-# as n, which the return stack check does not know.
+#rpick [* | n] -> [* | x]  R: [*, n ... | x] -> [*, n ... | x]
+# A copy of the return stack's value n cells down (0 rpick is r@): n + 1
+# cells of its caller's reached, which the return stack check knows when n
+# is a literal (`2 rpick`).
 :asm rpick {
     mov rcx, [r12]         ; get index
     add r12, 8             ; pop

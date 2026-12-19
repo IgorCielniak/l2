@@ -3976,6 +3976,92 @@ word fx-alts-end
     end
 end
 
+#fx-topname [*, addr | n] -> [*, addr | n]
+# The name of a side's top item, without its :type ([* | n:int] gives n;
+# 0 0: none).
+word fx-topname
+    with a n in
+        0 0 0
+        with ta tn st in
+            0
+            with i in
+                while i @ n @ <= do
+                    i @ n @ == if 1 else a @ i @ + c@ dup ',' == swap '|' == or end if
+                        a @ st @ + i @ st @ - fx-trim
+                        with xa xn in
+                            xn @ 0 > if xn @ 1 == if xa @ c@ '*' == else 0 end not else 0 end if
+                                ta xa @ ! tn xn @ !
+                            end
+                        end
+                        st i @ 1 + !
+                    end
+                    i i @ 1 + !
+                end
+            end
+            tn @ 0 == if 0 0 ret end
+            0
+            with i in
+                while i @ tn @ < if ta @ i @ + c@ ':' != else 0 end do i i @ 1 + ! end
+                ta @ i @ fx-trim
+            end
+        end
+    end
+end
+
+#fx-dots? [*, addr | n] -> [* | flag]
+# It has a `...`.
+word fx-dots?
+    with a n in
+        0
+        with i in
+            while i @ 2 + n @ < do
+                a @ i @ + 3 "..." s= if 1 ret end
+                i i @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+#fx-byname [*, addr | n] -> [* | fixed]
+# A side counted by the data stack's top input ([*, n ... | x], n that
+# input's name, in fx-tna): its items other than `n ...`, else -1 (as
+# l2c's fx_side_by_name).
+word fx-byname
+    with a n in
+        0 0 0 0
+        with k c st bad in
+            0
+            with i in
+                while i @ n @ <= do
+                    i @ n @ == if 1 else a @ i @ + c@ dup ',' == swap '|' == or end if
+                        a @ st @ + i @ st @ - fx-trim
+                        with xa xn in
+                            xn @ 0 > if xn @ 1 == if xa @ c@ '*' == else 0 end not else 0 end if
+                                xn @ 3 >= if xa @ xn @ + 3 - 3 "..." s= else 0 end if
+                                    xa @ xn @ 3 - fx-trim
+                                    with ya yn in
+                                        yn @ 0 > yn @ fx-tnn @ == and if ya @ yn @ fx-tna @ fx-tnn @ s= else 0 end if
+                                            c c @ 1 + !
+                                        else
+                                            bad 1 !
+                                        end
+                                    end
+                                else
+                                    xa @ xn @ fx-dots? if bad 1 ! else k k @ 1 + ! end
+                                end
+                            end
+                        end
+                        st i @ 1 + !
+                    end
+                    i i @ 1 + !
+                end
+            end
+            bad @ c @ 1 != or if -1 else k @ end
+        end
+    end
+end
+
 #fx-rclause [*, addr, n | at] -> [*]
 # The return stack's effect, `R: [ins] -> [outs]` (with `|| [outs]`
 # alternatives), from at on: fx-rok and the rest set when there is one (as
@@ -4010,6 +4096,13 @@ word fx-rclause
                         fx-rkn ri @ 0 >= ro @ 0 >= and !
                         fx-rin ri @ 0 max !
                         fx-rout ro @ 0 max !
+                        ri @ 0 < ro @ 0 < and if
+                            a @ r @ + 1 + j @ r @ - 1 - fx-byname
+                            a @ q @ + 1 + k @ q @ - 1 - fx-byname
+                            with bi bo in
+                                bi @ 0 >= bo @ 0 >= and if fx-rbt 1 ! fx-rin bi @ ! fx-rout bo @ ! end
+                            end
+                        end
                     end
                 end
             end
@@ -4049,6 +4142,7 @@ word fx-line
                                             a @ i @ + 1 + j @ i @ - 1 - fx-count fx-in swap !
                                             a @ q @ + 1 + k @ q @ - 1 - fx-count fx-out swap !
                                             a @ n @ k @ 1 + fx-out @ fx-alts fx-out swap !
+                                            a @ i @ + 1 + j @ i @ - 1 - fx-topname fx-tnn swap ! fx-tna swap !
                                             a @ n @ a @ n @ k @ 1 + fx-alts-end fx-rclause
                                             a @ i @ + 1 + j @ i @ - 1 - fx-tag fx-inn swap ! fx-ina swap !
                                             a @ q @ + 1 + k @ q @ - 1 - fx-tag fx-outn swap ! fx-outa swap !
@@ -4135,7 +4229,7 @@ end
 # line or in the comment block just above it (fx-ok 0: none).
 word fx-read
     fx-ok 0 ! fx-in 0 ! fx-out 0 ! fx-ina 0 ! fx-inn 0 ! fx-outa 0 ! fx-outn 0 !
-    fx-rok 0 ! fx-rkn 0 ! fx-rin 0 ! fx-rout 0 !
+    fx-rok 0 ! fx-rkn 0 ! fx-rin 0 ! fx-rout 0 ! fx-rbt 0 !
     dup lw-rec
     with e r in
         r @ @ 0 == r @ 48 + @ 0 == or if ret end
@@ -5320,7 +5414,7 @@ word fx-rdecl
     dup if
         dup 8 + @ swap 16 + @
         with ri ro in
-            fx-rok 1 ! fx-rkn ri @ 0 >= ro @ 0 >= and ! fx-rin ri @ 0 max ! fx-rout ro @ 0 max !
+            fx-rok 1 ! fx-rkn ri @ 0 >= ro @ 0 >= and ! fx-rin ri @ 0 max ! fx-rout ro @ 0 max ! fx-rbt 0 !
         end
     else drop end
 end
@@ -5516,9 +5610,22 @@ word rs-follow
                                                 end
                                                 an @ 5 >= if a @ 5 "__wl_" s= else 0 end if pc pc @ 1 + ! continue end
                                                 a @ an @ rs-effect-of
-                                                with ef in
-                                                    ef @ -1000000000 == if result ef @ ! done 1 ! break end
-                                                    a @ an @ rs-need-of depth @ - dup nd @ > if nd swap ! else drop end
+                                                pc @ 0 > if
+                                                    ops @ pc @ 1 - 48 * + dup @ 1 == over 16 + @ 0 == and if 8 + @ else drop -1 end
+                                                else -1 end
+                                                with ef lv in
+                                                    # (`2 rpick`: an effect counted by the data
+                                                    # stack's top input, a literal here)
+                                                    lv @ 0 >= lv @ 1048576 < and if
+                                                        a @ an @ find-name dup if fx-rdecl fx-rbt @ else drop 0 end
+                                                    else 0 end
+                                                    if
+                                                        ef fx-rout @ fx-rin @ - !
+                                                        fx-rin @ lv @ + depth @ - dup nd @ > if nd swap ! else drop end
+                                                    else
+                                                        ef @ -1000000000 == if result ef @ ! done 1 ! break end
+                                                        a @ an @ rs-need-of depth @ - dup nd @ > if nd swap ! else drop end
+                                                    end
                                                     ef @ -999999999 == if break end
                                                     depth depth @ ef @ + !
                                                 end
@@ -5563,6 +5670,9 @@ word rs-follow
                         end
                     end
                     fx-sp base @ !
+                    e @ fx-rdecl
+                    # (its own R: effect again: following a word not seen yet
+                    # read the callee's)
                     e @ fx-rdecl
                     done @ if
                         # (followed no further: its comment says)
@@ -11672,6 +11782,17 @@ word expand-inline
     pl-off @ pl-off 1 ! >r expand-inline-read r> pl-off swap !
 end
 
+#rs-unprologue [*] -> [*]
+# The word's return stack check prologue (at rs-at) made a comment: the
+# push and the adjustment after it.
+word rs-unprologue
+    obuf @ rs-at @ +
+    with a in
+        a @ c@ 32 == if a @ ';' c! end
+        a @ 13 + 5 "    s" s= a @ 13 + 5 "    a" s= or if a @ 13 + ';' c! end
+    end
+end
+
 #rs-unret [*] -> [*]
 # The return-stack checks of the word's returns so far made comments
 # (its prologue is one: they would pop what it did not push).
@@ -11711,7 +11832,7 @@ word call-entry
         # a comment, as it may jump back past it)
         rs-on @ 1 == if
             e @ @ e @ 8 + @ "jmp" s= if
-                obuf @ rs-at @ + c@ 32 == if obuf @ rs-at @ + ';' c! end
+                rs-unprologue
                 rs-unret
                 # (2: the checks before it still have their label)
                 rs-on 2 !
@@ -20201,6 +20322,18 @@ inline :asm rsw-cap { lea rax, [rel l2s_vars + 0x39c0]
     sub r12, 8
     mov [r12], rax
 } ;      # and room for how many
+inline :asm fx-rbt { lea rax, [rel l2s_vars + 0x39c8]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the R: effect counted by the top input (fx-rin, fx-rout the rest)
+inline :asm fx-tna { lea rax, [rel l2s_vars + 0x39d0]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the name of the data stack's top input
+inline :asm fx-tnn { lea rax, [rel l2s_vars + 0x39d8]
+    sub r12, 8
+    mov [r12], rax
+} ;       # (its length)
 inline :asm ro-on { lea rax, [rel l2s_vars + 0xec0]
     sub r12, 8
     mov [r12], rax
@@ -35830,9 +35963,9 @@ word b-def-set-rstack-effect
         with r in
             r @ e @ 1 + ! r @ 8 + i @ ! r @ 16 + o @ !
         end
-        # (its code written already with a check of no change: the check
-        # dropped)
-        opt-rs @ if i @ 0 < o @ 0 < or i @ o @ != or if e @ rsw-drop end end
+        # (its code written already, with a check of no change: the check
+        # made to allow it)
+        opt-rs @ if e @ o @ i @ - i @ 0 < o @ 0 < or not rsw-patch end
         1 cpush-int
     end
 end
@@ -37101,7 +37234,15 @@ word checks-enter
             fx-rok @ fx-rkn @ not and not if
                 rs-net fx-rok @ if fx-rout @ fx-rin @ - else 0 end !
                 rs-at on @ !
-                "    push r13" say
+                "    push r13" type
+                # (what its R: effect leaves, or takes, the return stack
+                # expected at its returns: r13 is lower by what it leaves;
+                # without one, room for an R: effect declared after the
+                # code, see rsw-patch)
+                rs-net @ 0 > if nl "    sub qword [rsp], " type rs-net @ 8 * put-dec end
+                rs-net @ 0 < if nl "    add qword [rsp], " type 0 rs-net @ - 8 * put-dec end
+                rs-net @ 0 == if " ;" type 27 for 32 emit end end
+                nl
                 rs-on 1 !
                 rs-lab new-label !
             end
@@ -37229,12 +37370,7 @@ end
 # A return from the word (with --check-rstack, its return stack checked).
 word checks-ret
     rs-on @ 1 == if
-        # (lea keeps the flags)
-        rs-net @ 0 > if "    lea r13, [r13 + " type rs-net @ 8 * put-dec "]" say end
-        rs-net @ 0 < if "    lea r13, [r13 - " type 0 rs-net @ - 8 * put-dec "]" say end
         "    cmp r13, [rsp]" say
-        rs-net @ 0 > if "    lea r13, [r13 - " type rs-net @ 8 * put-dec "]" say end
-        rs-net @ 0 < if "    lea r13, [r13 + " type 0 rs-net @ - 8 * put-dec "]" say end
         "    jne L2RS" type rs-lab @ put-dec nl
         "    lea rsp, [rsp + 8]" say
     end
@@ -37255,31 +37391,45 @@ word rsw-add
     end
 end
 
-#rsw-drop [* | entry] -> [*]
-# The word's return stack check made comments: its prologue and the checks
-# at its returns (an R: effect declared after its code was written, which
-# l2s writes as it reads: --check-rstack's static check has it).
-word rsw-drop
-    with e in
+#rsw-patch [*, entry, net | known] -> [*]
+# An R: effect declared after the word's code was written (l2s writes as it
+# reads): the adjustment it makes written in the room its prologue has; one
+# that is not known makes the prologue and the checks at its returns
+# comments.
+word rsw-patch
+    with e net known in
         rsw-n @ for
             rsw-tab @ rsw-n @ r@ - 32 * +
             with r in
                 r @ @ e @ == if
                     r @ 8 + @ r @ 16 + @ r @ 24 + @
                     with b p stop in
-                        # ("    push r13")
-                        b @ p @ + c@ 32 == if b @ p @ + ';' c! end
-                        while p @ stop @ < do
-                            stop @ p @ - 18 >= if b @ p @ + 18 "    cmp r13, [rsp]" s= else 0 end if
-                                # (the cmp, the jne and the lea after it)
-                                3 for
-                                    b @ p @ + ';' c!
+                        known @ if
+                            net @ if
+                                obuf @ on @
+                                with ob o in
+                                    obuf b @ ! on p @ 12 + !
+                                    net @ 0 > if "\n    sub qword [rsp], " type net @ 8 * put-dec end
+                                    net @ 0 < if "\n    add qword [rsp], " type 0 net @ - 8 * put-dec end
+                                    while on @ p @ 41 + < do 32 emit end
+                                    obuf ob @ ! on o @ !
+                                end
+                            end
+                        else
+                            # ("    push r13")
+                            b @ p @ + c@ 32 == if b @ p @ + ';' c! end
+                            while p @ stop @ < do
+                                stop @ p @ - 18 >= if b @ p @ + 18 "    cmp r13, [rsp]" s= else 0 end if
+                                    # (the cmp, the jne and the lea after it)
+                                    3 for
+                                        b @ p @ + ';' c!
+                                        while p @ stop @ < if b @ p @ + c@ '\n' != else 0 end do p p @ 1 + ! end
+                                        p p @ 1 + !
+                                    end
+                                else
                                     while p @ stop @ < if b @ p @ + c@ '\n' != else 0 end do p p @ 1 + ! end
                                     p p @ 1 + !
                                 end
-                            else
-                                while p @ stop @ < if b @ p @ + c@ '\n' != else 0 end do p p @ 1 + ! end
-                                p p @ 1 + !
                             end
                         end
                     end
@@ -37294,7 +37444,7 @@ end
 # After the word: where its failed checks go.
 word checks-leave
     with e in
-        rs-on @ 1 == if e @ rsw-add end
+        rs-on @ 1 == rs-net @ 0 == and obuf @ code == and if e @ rsw-add end
         rs-on @ if
             "L2RS" type rs-lab @ put-dec ":" say
             "    call __rstack_fail" say

@@ -6,6 +6,18 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Return stack effects, continued: a `...` named after the data stack's top
+  input counts that many cells (`#rpick [* | n] -> [* | x]  R: [*, n ... | x]
+  -> [*, n ... | x]`), known where a literal comes before the call (`2 rpick`
+  reaches 3 cells; before, rpick reached none as far as the check knew, and
+  fn.sl's two words that read their caller's list now say so). Under
+  `--check-rstack` a word's prologue adjusts the r13 it saves by its declared
+  effect (`sub qword [rsp], 8`), and its returns compare without adjusting
+  r13. In l2s, a `rstack-effect` after the word's code writes that
+  adjustment into the code: it used to turn the word's check off. l2s also
+  reads a word's own R: effect again after following its callees, which
+  could leave a callee's. `l2 fmt` keeps an R: effect's two spaces and tidies
+  its sides.
 - Return stack effects: a word that uses its caller's return stack says so in
   its comment, with an `R:` effect after the data stack's
   (`#>r [* | x] -> [*]  R: [*] -> [* | x]`, `#index [*] -> [* | n]  R: [* | n]

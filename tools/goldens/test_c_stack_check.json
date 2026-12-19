@@ -4,6 +4,7 @@
  "tests/general/check_dstack_small_word.sl": "[stack-check] warning: in 'main': 'add3' needs 3 values, but only 2 on the stack\n",
  "tests/general/foreach_ret_effect_line.sl": "warning: stack effect: word 'find3' returns with different stack effects: +1 (at its end), +2 (at line 10)\n",
  "tests/general/rstack_check.sl": "warning: return stack: word 'bad' leaves 1 extra cells on the return stack\n",
+ "tests/general/rstack_effect_late.sl": "warning: return stack: word 'main' leaves 1 extra cells on the return stack\nwarning: return stack: word 'wrongly' has the comment R: [0 in] -> [2 out] (net +2) but its net effect on the return stack is +1\n",
  "tests/general/stack_check_json.sl": "[stack-check] warning: in 'main': 'drop' needs 1 value, but only 0 on the stack\nwarning: stack effect: word 'twice' has the comment [1 in] -> [1 out] (net +0) but its net effect is +1\n",
  "tests/general/stack_check_parsed_ops.sl": "[stack-check] warning: in 'add-zero': '+' needs 2 values, but only 1 on the stack\n[stack-check] warning: in 'take-three': 'drop' needs 1 value, but only 0 on the stack\nwarning: stack effect: word 'add-zero' has the comment [0 in] -> [1 out] (net +1) but its net effect is +0\nwarning: stack effect: word 'take-three' has the comment [1 in] -> [0 out] (net -1) but its net effect is -3\n",
  "tests/general/threads_rstack_exit.sl": "warning: return stack: word 'bad' leaves 1 extra cells on the return stack\n",

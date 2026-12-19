@@ -20,6 +20,9 @@ word sq
 dup    *     # squared
 end
 
+#keep [* | x]->[*]   R:[*]  ->  [* | x]
+word keep >r end
+
 macro twice ( )
 `dup +`   emit
 ;
@@ -56,6 +59,9 @@ word tidy
 word sq
     dup *     # squared
 end
+
+#keep [* | x] -> [*]  R: [*] -> [* | x]
+word keep >r end
 
 macro twice ( )
     `dup +` emit

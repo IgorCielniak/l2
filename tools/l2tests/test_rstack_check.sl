@@ -144,3 +144,32 @@ warning: return stack: word 'shallow' reaches 2 cells of its caller's return sta
 warning: return stack: word 'wrong' has the comment R: [0 in] -> [2 out] (net +2) but its net effect on the return stack is +1
 " assert-str=
 end
+
+test "an R: effect counted by the top input (rpick) is known after a literal"
+    "rpick.sl" "import stdlib.sl
+# its caller's second cell: declared
+#second [*] -> [* | x]  R: [*, x | y] -> [*, x | y]
+word second 1 rpick end
+# its caller's third, undeclared
+#third [*] -> [* | x]
+word third 2 rpick end
+# its own cells only
+#own [*] -> [* | x]
+word own 1 >r 2 >r 1 rpick rdrop rdrop end
+# k cells and two more, one of them taken (not known on its own)
+#nth [* | k] -> [*]  R: [*, k ... | a, b] -> [*, k ... | b]
+word nth drop rdrop end
+# after a literal its callers have the effect: balanced, then one left
+#uses [*] -> [*]
+word uses 9 >r 9 >r 9 >r 1 nth rdrop rdrop end
+#leaky [*] -> [*]
+word leaky 9 >r 9 >r 9 >r 1 nth rdrop end
+# not known (n from the stack): not checked
+#any [* | n] -> [* | x]
+word any rpick end
+word main 0 end
+" write-scratch rstack-warnings show
+"warning: return stack: word 'leaky' leaves 1 extra cells on the return stack
+warning: return stack: word 'third' reaches 3 cells of its caller's return stack, but its comment has no R: effect
+" assert-str=
+end

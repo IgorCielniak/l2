@@ -107,7 +107,27 @@ def normalize_effect_comment(comment: str) -> str:
         text = re.sub(r"\s*,\s*", ", ", text)
         return re.sub(r"\s+", " ", text).strip()
 
-    return f"#{m.group(1)} {side(m.group(2))} -> {side(m.group(3))}"
+    def effects(text: str) -> str:
+        # `[in] -> [out] || [in] -> [out] ...`: each side tidied
+        alts = []
+        for alt in text.split("||"):
+            if "->" in alt:
+                ins, outs = alt.split("->", 1)
+                alts.append(f"{side(ins)} -> {side(outs)}")
+            else:
+                alts.append(side(alt))
+        return " || ".join(alts)
+
+    # A return stack effect (`R: [in] -> [out]`) after the data stack's,
+    # two spaces before it as the stdlib writes it.
+    rest, rstack = m.group(3), None
+    r = re.search(r"\s+R:\s*(\[.*)$", rest)
+    if r:
+        rest, rstack = rest[:r.start()], r.group(1)
+    out = f"#{m.group(1)} {effects(m.group(2) + ' -> ' + rest)}"
+    if rstack is not None:
+        out += f"  R: {effects(rstack)}"
+    return out
 
 
 def format_text(text: str) -> str:

@@ -1,0 +1,9 @@
+{
+  "description": "--check-rstack: an R: effect declared after the word's code (rstack-effect) is what the run-time check allows; a word that leaves less than it declares exits 134 naming it",
+  "compile_args": [
+    "--check-rstack"
+  ],
+  "expected_exit": 134,
+  "compile_output_regex": "warning: return stack: word 'wrongly' has the comment R: \\[0 in\\] -> \\[2 out\\] \\(net \\+2\\) but its net effect on the return stack is \\+1",
+  "stderr_regex": "error: return stack changed by word: wrongly"
+}

@@ -724,6 +724,10 @@ typedef struct {
     bool r_known;
     int r_in;
     int r_out;
+    /* `R: [*, n ... | x] -> [*, n ... | x]`: as many cells more on each side
+     * as the data stack's top input, n, says (rpick's); r_in and r_out
+     * count the others.  A call after a literal has a known effect. */
+    bool r_by_top;
 } StackEffect;
 
 typedef struct {
@@ -15684,9 +15688,6 @@ static bool g_cfg_wanted = false;
 static Definition **g_cfg_defs;
 static size_t g_cfg_len, g_cfg_cap;
 static const char *g_rstack_fail_label = NULL;
-/* The cells the word being emitted leaves on the return stack (its R:
- * effect's net), which the check at its returns allows. */
-static int g_rstack_net = 0;
 static bool emit_c_abi = false;
 /* --ct-run-main (--script, --leak-check): main runs at compile time, so a
  * runtime-only word it calls is refused, as the Python compiler does. */
@@ -16628,11 +16629,7 @@ static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const cha
  * checks the return stack against the r13 saved on entry. */
 static void emit_return(FunctionEmitter *builder) {
     if (g_rstack_fail_label) {
-        /* (lea keeps the flags) */
-        int bytes = 8 * g_rstack_net;
-        if (bytes) emit_line(builder, str_printf("    lea r13, [r13 %c %d]", bytes > 0 ? '+' : '-', abs(bytes)));
         emit_line(builder, "    cmp r13, [rsp]");
-        if (bytes) emit_line(builder, str_printf("    lea r13, [r13 %c %d]", bytes > 0 ? '-' : '+', abs(bytes)));
         emit_line(builder, str_printf("    jne %s", g_rstack_fail_label));
         emit_line(builder, "    lea rsp, [rsp + 8]");
     }
@@ -29189,14 +29186,20 @@ static void emit_definition(EmitContext *ctx, Definition *def) {
     bool checked = emit_rstack_check && strcmp(label, "_start") != 0;
     /* (an R: effect written with `...`: not known, not checked) */
     if (def->fx.r_declared && !def->fx.r_known) checked = false;
-    g_rstack_net = def->fx.r_declared ? def->fx.r_out - def->fx.r_in : 0;
+    int rstack_net = def->fx.r_declared ? def->fx.r_out - def->fx.r_in : 0;
     for (size_t i = 0; checked && i < def->body.len; i++) {
         Op *op = &def->body.data[i];
         if (op->kind == OP_WORD && op->data.word && strcmp(op->data.word, "jmp") == 0) checked = false;
     }
     char *fail = checked ? str_printf("%s__rstack_fail", label) : NULL;
     g_rstack_fail_label = fail;
-    if (checked) emit_line(&builder, "    push r13");
+    if (checked) {
+        emit_line(&builder, "    push r13");
+        /* (what its R: effect leaves, or takes, the return stack expected
+         * at its returns: r13 is lower by what it leaves) */
+        int bytes = 8 * rstack_net;
+        if (bytes) emit_line(&builder, str_printf("    %s qword [rsp], %d", bytes > 0 ? "sub" : "add", abs(bytes)));
+    }
     /* --check-dstack: the cells its effect comment takes must be there.  It
      * bounds the main thread's data stack: rax is how far the inputs reach
      * past dstack_top, less one, as an unsigned number, which is below
@@ -31694,7 +31697,6 @@ static char *fx_top_tag(const char *s, size_t n) {
     return y > x ? ct_strndup(s + x, y - x) : NULL;
 }
 
-/* `[ins] -> [outs]` in a line's comment (after its first '#'). */
 /* Past the `|| [...]` alternatives that follow an effect's outputs. */
 static const char *fx_skip_alternatives(const char *r, const char *end) {
     for (;;) {
@@ -31713,7 +31715,58 @@ static const char *fx_skip_alternatives(const char *r, const char *end) {
 /* The return stack's effect, `R: [ins] -> [outs]` (with `|| [outs]`
  * alternatives), right after the data stack's: r_declared and the rest
  * set when there is one. */
-static void fx_parse_rstack_effect(const char *p, const char *end, StackEffect *fx) {
+/* A side counted by the data stack's top input (`[*, n ... | x]`, with n
+ * that input's name): its one `...` item is `NAME ...`; *fixed the others. */
+static bool fx_side_by_name(const char *s, size_t n, const char *name, int *fixed) {
+    if (!name || !*name) return false;
+    int count = 0, counted = 0;
+    size_t start = 0;
+    for (size_t i = 0; i <= n; i++) {
+        if (i == n || s[i] == ',' || s[i] == '|') {
+            size_t a = start, b = i;
+            while (a < b && isspace((unsigned char)s[a])) a++;
+            while (b > a && isspace((unsigned char)s[b - 1])) b--;
+            start = i + 1;
+            if (b == a || (b - a == 1 && s[a] == '*')) continue;
+            const char *dots = NULL;
+            for (size_t k = a; k + 3 <= b; k++) {
+                if (s[k] == '.' && s[k + 1] == '.' && s[k + 2] == '.') { dots = s + k; break; }
+            }
+            if (!dots) { count++; continue; }
+            size_t y = (size_t)(dots - s);
+            while (y > a && isspace((unsigned char)s[y - 1])) y--;
+            if (y - a != strlen(name) || memcmp(s + a, name, y - a) != 0) return false;
+            if ((size_t)(dots - s) + 3 != b) return false;
+            counted++;
+        }
+    }
+    *fixed = count;
+    return counted == 1;
+}
+
+/* The name of a side's top item, without its `:type` (`[* | n:int]` gives
+ * n), or NULL. */
+static char *fx_top_name(const char *s, size_t n) {
+    size_t a = 0, b = 0;
+    bool any = false;
+    size_t start = 0;
+    for (size_t i = 0; i <= n; i++) {
+        if (i == n || s[i] == ',' || s[i] == '|') {
+            size_t x = start, y = i;
+            while (x < y && isspace((unsigned char)s[x])) x++;
+            while (y > x && isspace((unsigned char)s[y - 1])) y--;
+            if (y > x && !(y - x == 1 && s[x] == '*')) { a = x; b = y; any = true; }
+            start = i + 1;
+        }
+    }
+    if (!any) return NULL;
+    const char *colon = memchr(s + a, ':', b - a);
+    if (colon) b = (size_t)(colon - s);
+    while (b > a && isspace((unsigned char)s[b - 1])) b--;
+    return b > a ? ct_strndup(s + a, b - a) : NULL;
+}
+
+static void fx_parse_rstack_effect(const char *p, const char *end, StackEffect *fx, const char *top) {
     while (p < end && isspace((unsigned char)*p)) p++;
     if (end - p < 2 || p[0] != 'R' || p[1] != ':') return;
     p += 2;
@@ -31746,8 +31799,16 @@ static void fx_parse_rstack_effect(const char *p, const char *end, StackEffect *
     fx->r_known = in >= 0 && out >= 0;
     fx->r_in = in < 0 ? 0 : in;
     fx->r_out = out < 0 ? 0 : out;
+    int fin, fout;
+    if (in < 0 && out < 0 && fx_side_by_name(p + 1, (size_t)(close - p - 1), top, &fin)
+        && fx_side_by_name(q + 1, (size_t)(close2 - q - 1), top, &fout)) {
+        fx->r_by_top = true;
+        fx->r_in = fin;
+        fx->r_out = fout;
+    }
 }
 
+/* `[ins] -> [outs]` in a line's comment (after its first '#'). */
 static bool fx_parse_comment_line(const char *line, size_t n, StackEffect *fx) {
     const char *hash = memchr(line, '#', n);
     if (!hash) return false;
@@ -31786,7 +31847,9 @@ static bool fx_parse_comment_line(const char *line, size_t n, StackEffect *fx) {
         fx->out = out < 0 ? 0 : out;
         fx->in_tag = fx_top_tag(p + 1, (size_t)(close - p - 1));
         fx->out_tag = fx_top_tag(q + 1, (size_t)(close2 - q - 1));
-        fx_parse_rstack_effect(fx_skip_alternatives(close2 + 1, end), end, fx);
+        char *top = fx_top_name(p + 1, (size_t)(close - p - 1));
+        fx_parse_rstack_effect(fx_skip_alternatives(close2 + 1, end), end, fx, top);
+        free(top);
         return true;
     }
     return false;
@@ -33689,6 +33752,7 @@ static char *rs_compare(const StackEffect *fx, RsFx got) {
 }
 
 static RsFx rs_effect_of(RsCtx *c, const char *name);
+static StackEffect *rs_fx_of(RsCtx *c, const char *name);
 
 static RsFx rs_analyze(RsCtx *c, Definition *def) {
     OpVec *body = &def->body;
@@ -33779,6 +33843,15 @@ static RsFx rs_analyze(RsCtx *c, Definition *def) {
                         }
                     } else if (strncmp(name, "__wl_", 5) != 0) {
                         RsFx e = rs_effect_of(c, name);
+                        /* (`2 rpick`: an effect counted by the data stack's
+                         * top input, a literal here) */
+                        StackEffect *cfx = rs_fx_of(c, name);
+                        if (cfx && cfx->r_by_top && pc > 0 && body->data[pc - 1].kind == OP_LITERAL
+                            && body->data[pc - 1].lit_kind == LIT_INT && body->data[pc - 1].data.i64 >= 0
+                            && body->data[pc - 1].data.i64 < 1 << 20) {
+                            e.net = cfx->r_out - cfx->r_in;
+                            e.need = cfx->r_in + (int)body->data[pc - 1].data.i64;
+                        }
                         if (e.net == RS_UNKNOWN) { result = RS_UNKNOWN; done = true; stop = true; break; }
                         if (e.need - depth > need) need = e.need - depth;
                         if (e.net == RS_NORETURN) { stop = true; break; }
@@ -33880,6 +33953,17 @@ static RsFx rs_analyze(RsCtx *c, Definition *def) {
     strmap_free(&loop_begin);
     strmap_free(&loop_end);
     return (RsFx){result, need};
+}
+
+/* The effect comment of the word called NAME, or NULL. */
+static StackEffect *rs_fx_of(RsCtx *c, const char *name) {
+    FxDef *found = (FxDef *)strmap_get(&c->by_name, name);
+    if (found) return fxdef_effect(*found);
+    Word *word = dictionary_lookup(c->dict, name);
+    if (!word) return NULL;
+    if (word->definition) return &word->definition->fx;
+    if (word->asm_def) return &word->asm_def->fx;
+    return NULL;
 }
 
 static RsFx rs_effect_of(RsCtx *c, const char *name) {

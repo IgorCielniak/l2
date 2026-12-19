@@ -264,7 +264,10 @@ caller's return stack cells it reads, writes or takes (a `for` counter it reads 
 `r@` is one), and the outputs are what it leaves in their place:
 `R: [* | n] -> [* | n]` reads one, `R: [*] -> [*, a | b]` leaves two. A word without
 an `R:` effect leaves its caller's return stack alone, and `...` on a side
-(`R: [*] -> [*, ...]`) makes the effect unknown: it is not checked. Generated code
+(`R: [*] -> [*, ...]`) makes the effect unknown: it is not checked. A `...` named
+after the data stack's top input counts that many cells: rpick's
+`R: [*, n ... | x] -> [*, n ... | x]` reaches n + 1 cells, which the check knows
+where a literal is pushed before the call (`2 rpick`). Generated code
 declares it with `rstack-effect NAME INPUTS OUTPUTS` (cells). `--check-rstack`
 checks every word against its `R:` effect, and lets each return leave what it
 declares.
@@ -970,7 +973,7 @@ These are the words of `stdlib/core.sl`, `mem.sl` and `io.sl`, which
 | `r@` | `[*] -> [* \| x]  R: [* \| x] -> [* \| x]`: copy the top of the return stack (the `for` counter) |
 | `rdrop` | `[*] -> [*]  R: [* \| x] -> [*]`: drop the top of the return stack |
 | `rswap` | `[*] -> [*]  R: [*, a \| b] -> [*, b \| a]`: swap the top two return stack cells |
-| `rpick` | `[* \| n] -> [* \| x]`: the return stack cell n below the top (its `R:` effect is not known: `R: [*, ... \| x] -> [*, ... \| x]`) |
+| `rpick` | `[* \| n] -> [* \| x]  R: [*, n ... \| x] -> [*, n ... \| x]`: the return stack cell n below the top (`0 rpick` is `r@`) |
 
 ### Arithmetic
 

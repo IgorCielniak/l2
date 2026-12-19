@@ -697,7 +697,9 @@ writes or takes, and the outputs are what it leaves in their place:
 ```
 
 A word without one leaves its caller's return stack alone; `...` on a side makes the
-effect unknown. Generated code declares it with `rstack-effect NAME INPUTS OUTPUTS`
+effect unknown, unless it is named after the data stack's top input, which then
+counts it: `#rpick [* | n] -> [* | x]  R: [*, n ... | x] -> [*, n ... | x]`, known
+after a literal (`2 rpick` reaches 3 cells). Generated code declares it with `rstack-effect NAME INPUTS OUTPUTS`
 (or `ct-definition-set-rstack-effect`). `--check-rstack` checks words against it
 (see [Debugging & Profiling](#debugging--profiling)).
 

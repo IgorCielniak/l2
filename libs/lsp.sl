@@ -727,6 +727,26 @@ word __lsp_waiting?
     end
 end
 
+#__lsp_free [*] -> [*]
+# The library's state freed (lsp_run's end): the handlers, the documents,
+# the input and the strings it keeps.
+word __lsp_free
+    __lsp_requests @ 0 == if ret end
+    __lsp_requests @ smap_free __lsp_notes @ smap_free __lsp_docs @ smap_free
+    0
+    while dup __lsp_doc_uris @ strlist_len < do
+        __lsp_doc_uris @ over strlist_get str_free
+        __lsp_doc_texts @ over da_get dup if strbuf_free else drop end
+        1 +
+    end
+    drop
+    __lsp_doc_uris @ strlist_free __lsp_doc_texts @ da_free __lsp_doc_vers @ da_free
+    __lsp_in @ strbuf_free
+    __lsp_name @ if __lsp_name @ __lsp_name_n @ str_free __lsp_version @ __lsp_version_n @ str_free end
+    __lsp_caps @ if __lsp_caps @ json_free end
+    __lsp_requests 0 ! __lsp_name 0 ! __lsp_caps 0 !
+end
+
 #lsp_run [*] -> [* | status]
 # Serves the client on stdin and stdout until exit (0 after shutdown,
 # else 1) or the end of the input (1).
@@ -746,6 +766,7 @@ word lsp_run
                     m @ json_free
                     not if
                         a @ n @ str_free
+                        __lsp_free
                         __lsp_state @ 2 == if 0 else 1 end ret
                     end
                 end
@@ -754,5 +775,6 @@ word lsp_run
         end
     end
     2drop
+    __lsp_free
     1
 end

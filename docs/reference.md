@@ -258,6 +258,17 @@ declares its effect, one name per cell; `...` marks a varying number of cells
 leave different depths, when the comment disagrees with the body, and when a call
 needs more cells than are on the stack; `--no-stack-check` turns it off.
 
+A word that uses its caller's return stack says so with a second effect after the
+first, marked `R:`: `#>r [* | x] -> [*]  R: [*] -> [* | x]`. The inputs are the
+caller's return stack cells it reads, writes or takes (a `for` counter it reads with
+`r@` is one), and the outputs are what it leaves in their place:
+`R: [* | n] -> [* | n]` reads one, `R: [*] -> [*, a | b]` leaves two. A word without
+an `R:` effect leaves its caller's return stack alone, and `...` on a side
+(`R: [*] -> [*, ...]`) makes the effect unknown: it is not checked. Generated code
+declares it with `rstack-effect NAME INPUTS OUTPUTS` (cells). `--check-rstack`
+checks every word against its `R:` effect, and lets each return leave what it
+declares.
+
 ### `extern`
 
 ```
@@ -885,8 +896,8 @@ its results there. Between words:
 - `r12` points at the top cell of the data stack; a word changes it by its stack
   effect and nothing else.
 - `r13` points at the top of the return stack. A word returns with `r13` as it found
-  it (`--check-rstack` checks this for `word` definitions); only words like `>r`,
-  `r>` and `rdrop` move cells for their caller.
+  it, unless its `R:` effect says otherwise (`--check-rstack` checks this); `>r`,
+  `r>` and `rdrop` are such words.
 - `rbp` points at the current `with` frame. A word that changes it restores it
   before it returns.
 - `rsp` is the native stack: balanced at every return.
@@ -954,12 +965,12 @@ These are the words of `stdlib/core.sl`, `mem.sl` and `io.sl`, which
 
 | Word | Effect |
 |---|---|
-| `>r` | `[* \| x] -> [*]`: move a cell to the return stack |
-| `r>` | `[*] -> [* \| x]`: move it back |
-| `r@` | `[*] -> [* \| x]`: copy the top of the return stack (the `for` counter) |
-| `rdrop` | drop the top of the return stack |
-| `rswap` | swap the top two return stack cells |
-| `rpick` | `[* \| n] -> [* \| x]`: the return stack cell n below the top |
+| `>r` | `[* \| x] -> [*]  R: [*] -> [* \| x]`: move a cell to the return stack |
+| `r>` | `[*] -> [* \| x]  R: [* \| x] -> [*]`: move it back |
+| `r@` | `[*] -> [* \| x]  R: [* \| x] -> [* \| x]`: copy the top of the return stack (the `for` counter) |
+| `rdrop` | `[*] -> [*]  R: [* \| x] -> [*]`: drop the top of the return stack |
+| `rswap` | `[*] -> [*]  R: [*, a \| b] -> [*, b \| a]`: swap the top two return stack cells |
+| `rpick` | `[* \| n] -> [* \| x]`: the return stack cell n below the top (its `R:` effect is not known: `R: [*, ... \| x] -> [*, ... \| x]`) |
 
 ### Arithmetic
 

@@ -715,6 +715,15 @@ typedef struct {
      * NULL. */
     char *in_tag;
     char *out_tag;
+    /* The return stack effect: an `R: [...] -> [...]` after the data
+     * stack's (or declared, ct-definition-set-rstack-effect): r_in cells of
+     * the caller's return stack read or taken, r_out left in their place.
+     * Without one the word leaves the caller's return stack alone; with one
+     * written with `...` (r_known false) it is not known. */
+    bool r_declared;
+    bool r_known;
+    int r_in;
+    int r_out;
 } StackEffect;
 
 typedef struct {
@@ -5329,7 +5338,12 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
     size_t rstack_before = vm->rstack.len;
     SourceLocation *call_loc = g_ct_op_loc;
     ct_execute_nodes(vm, &def->body);
-    if (emit_rstack_check && !vm->runtime_mode && vm->rstack.len != rstack_before) {
+    /* (what its R: effect says it leaves; one written with `...` is not
+     * checked) */
+    bool rs_known = !def->fx.r_declared || def->fx.r_known;
+    long rs_net = def->fx.r_declared ? def->fx.r_out - def->fx.r_in : 0;
+    if (rs_known) rstack_before = (size_t)((long)rstack_before + rs_net);
+    if (emit_rstack_check && rs_known && !vm->runtime_mode && vm->rstack.len != rstack_before) {
         g_ct_op_loc = call_loc;     /* reported at the call */
         long change = (long)vm->rstack.len - (long)rstack_before;
         char *msg = str_printf("[ct-rstack-unbalanced] return stack changed by word '%s' (%+ld cells): it %s the "
@@ -5338,7 +5352,7 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
         g_pending_error_code = "ct-rstack-unbalanced";
         ct_trace_error(vm, msg);
     }
-    if (emit_rstack_check && vm->runtime_mode && !vm->exit_requested && vm->rstack.len != rstack_before) {
+    if (emit_rstack_check && rs_known && vm->runtime_mode && !vm->exit_requested && vm->rstack.len != rstack_before) {
         /* The program's run-time check (--check-rstack): as the compiled
          * program, it names the word and aborts (exit 134). */
         fflush(stdout);
@@ -10484,6 +10498,26 @@ static void ct_intrinsic_definition_set_effect(CompileTimeVM *vm) {
     ct_stack_push(&vm->stack, ct_make_int(1));
 }
 
+/* ct-definition-set-rstack-effect [*, name, inputs | outputs] -> [* | ok]:
+ * declare a word's return stack effect in cells, as an `R:` comment does
+ * (nil: not known). */
+static void ct_intrinsic_definition_set_rstack_effect(CompileTimeVM *vm) {
+    int64_t outputs = ct_pop_effect_count(vm, "ct-definition-set-rstack-effect");
+    int64_t inputs = ct_pop_effect_count(vm, "ct-definition-set-rstack-effect");
+    const char *name = ct_pop_definition_string(vm, "ct-definition-set-rstack-effect", "name");
+    Word *word = dictionary_lookup(vm->dictionary, name);
+    if (!word || !(word->definition || word->asm_def)) {
+        ct_stack_push(&vm->stack, ct_make_int(0));
+        return;
+    }
+    StackEffect *fx = word->definition ? &word->definition->fx : &word->asm_def->fx;
+    fx->r_declared = true;
+    fx->r_known = inputs >= 0 && outputs >= 0;
+    fx->r_in = inputs >= 0 ? (int)inputs : 0;
+    fx->r_out = outputs >= 0 ? (int)outputs : 0;
+    ct_stack_push(&vm->stack, ct_make_int(1));
+}
+
 /* ct-definition-effect [* | name] -> [*, inputs, outputs | found] */
 static void ct_intrinsic_definition_effect(CompileTimeVM *vm) {
     const char *name = ct_pop_definition_string(vm, "ct-definition-effect", "name");
@@ -15173,6 +15207,7 @@ static const char *const l2_ct_only_words[] = {
     "ct-definition-prefer-l2-by-name", "ct-definition-register-source", "ct-definition-rename",
     "ct-definition-rename-by-name", "ct-definition-set-asm", "ct-definition-set-asm-by-name",
     "ct-definition-set-body", "ct-definition-set-body-by-name", "ct-definition-set-effect",
+    "ct-definition-set-rstack-effect",
     "ct-definition-set-flags", "ct-definition-set-flags-by-name", "ct-definition-set-priority",
     "ct-definition-set-priority-by-name", "ct-definition-source", "ct-definition-source-by-name",
     "ct-definition-unregister", "ct-definition-unregister-by-name", "ct-diagnostic-error",
@@ -15372,6 +15407,7 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, "event-payload-set", ct_intrinsic_event_payload_set);
     register_ct_intrinsic(dict, "event-timestamp", ct_intrinsic_event_timestamp);
     register_ct_intrinsic(dict, "ct-definition-set-effect", ct_intrinsic_definition_set_effect);
+    register_ct_intrinsic(dict, "ct-definition-set-rstack-effect", ct_intrinsic_definition_set_rstack_effect);
     register_ct_intrinsic(dict, "ct-definition-effect", ct_intrinsic_definition_effect);
     register_ct_intrinsic(dict, "__meta-runtime-source", ct_intrinsic_meta_runtime_source);
     register_ct_intrinsic(dict, "ct-tokenizer-get-config", ct_intrinsic_tokenizer_get_config);
@@ -15648,6 +15684,9 @@ static bool g_cfg_wanted = false;
 static Definition **g_cfg_defs;
 static size_t g_cfg_len, g_cfg_cap;
 static const char *g_rstack_fail_label = NULL;
+/* The cells the word being emitted leaves on the return stack (its R:
+ * effect's net), which the check at its returns allows. */
+static int g_rstack_net = 0;
 static bool emit_c_abi = false;
 /* --ct-run-main (--script, --leak-check): main runs at compile time, so a
  * runtime-only word it calls is refused, as the Python compiler does. */
@@ -16589,7 +16628,11 @@ static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const cha
  * checks the return stack against the r13 saved on entry. */
 static void emit_return(FunctionEmitter *builder) {
     if (g_rstack_fail_label) {
+        /* (lea keeps the flags) */
+        int bytes = 8 * g_rstack_net;
+        if (bytes) emit_line(builder, str_printf("    lea r13, [r13 %c %d]", bytes > 0 ? '+' : '-', abs(bytes)));
         emit_line(builder, "    cmp r13, [rsp]");
+        if (bytes) emit_line(builder, str_printf("    lea r13, [r13 %c %d]", bytes > 0 ? '-' : '+', abs(bytes)));
         emit_line(builder, str_printf("    jne %s", g_rstack_fail_label));
         emit_line(builder, "    lea rsp, [rsp + 8]");
     }
@@ -29144,6 +29187,9 @@ static void emit_definition(EmitContext *ctx, Definition *def) {
     StrVec *outer_inline_stack = g_emit_inline_stack;
     g_emit_inline_stack = &inline_stack;
     bool checked = emit_rstack_check && strcmp(label, "_start") != 0;
+    /* (an R: effect written with `...`: not known, not checked) */
+    if (def->fx.r_declared && !def->fx.r_known) checked = false;
+    g_rstack_net = def->fx.r_declared ? def->fx.r_out - def->fx.r_in : 0;
     for (size_t i = 0; checked && i < def->body.len; i++) {
         Op *op = &def->body.data[i];
         if (op->kind == OP_WORD && op->data.word && strcmp(op->data.word, "jmp") == 0) checked = false;
@@ -31322,6 +31368,7 @@ static const struct { const char *name; int in, out; } ct_effect_table[] = {
     {"ct-definition-set-flags-by-name", 2, 1},
     {"ct-definition-set-priority", 2, 1},
     {"ct-definition-set-priority-by-name", 2, 1},
+    {"ct-definition-set-rstack-effect", 3, 1},
     {"ct-definition-source", 1, 2},
     {"ct-definition-source-by-name", 1, 2},
     {"ct-definition-unregister", 1, 1},
@@ -31648,6 +31695,59 @@ static char *fx_top_tag(const char *s, size_t n) {
 }
 
 /* `[ins] -> [outs]` in a line's comment (after its first '#'). */
+/* Past the `|| [...]` alternatives that follow an effect's outputs. */
+static const char *fx_skip_alternatives(const char *r, const char *end) {
+    for (;;) {
+        const char *q = r;
+        while (q < end && isspace((unsigned char)*q)) q++;
+        if (end - q < 2 || q[0] != '|' || q[1] != '|') return r;
+        q += 2;
+        while (q < end && isspace((unsigned char)*q)) q++;
+        if (q >= end || *q != '[') return r;
+        const char *close = memchr(q + 1, ']', (size_t)(end - q - 1));
+        if (!close) return r;
+        r = close + 1;
+    }
+}
+
+/* The return stack's effect, `R: [ins] -> [outs]` (with `|| [outs]`
+ * alternatives), right after the data stack's: r_declared and the rest
+ * set when there is one. */
+static void fx_parse_rstack_effect(const char *p, const char *end, StackEffect *fx) {
+    while (p < end && isspace((unsigned char)*p)) p++;
+    if (end - p < 2 || p[0] != 'R' || p[1] != ':') return;
+    p += 2;
+    while (p < end && isspace((unsigned char)*p)) p++;
+    if (p >= end || *p != '[') return;
+    const char *close = memchr(p + 1, ']', (size_t)(end - p - 1));
+    if (!close) return;
+    const char *q = close + 1;
+    while (q < end && isspace((unsigned char)*q)) q++;
+    if (end - q < 2 || q[0] != '-' || q[1] != '>') return;
+    q += 2;
+    while (q < end && isspace((unsigned char)*q)) q++;
+    if (q >= end || *q != '[') return;
+    const char *close2 = memchr(q + 1, ']', (size_t)(end - q - 1));
+    if (!close2) return;
+    int in = fx_count_side(p + 1, (size_t)(close - p - 1));
+    int out = fx_count_side(q + 1, (size_t)(close2 - q - 1));
+    for (const char *r = close2 + 1;;) {
+        while (r < end && isspace((unsigned char)*r)) r++;
+        if (end - r < 2 || r[0] != '|' || r[1] != '|') break;
+        r += 2;
+        while (r < end && isspace((unsigned char)*r)) r++;
+        if (r >= end || *r != '[') break;
+        const char *close3 = memchr(r + 1, ']', (size_t)(end - r - 1));
+        if (!close3) break;
+        if (fx_count_side(r + 1, (size_t)(close3 - r - 1)) != out) out = -1;
+        r = close3 + 1;
+    }
+    fx->r_declared = true;
+    fx->r_known = in >= 0 && out >= 0;
+    fx->r_in = in < 0 ? 0 : in;
+    fx->r_out = out < 0 ? 0 : out;
+}
+
 static bool fx_parse_comment_line(const char *line, size_t n, StackEffect *fx) {
     const char *hash = memchr(line, '#', n);
     if (!hash) return false;
@@ -31686,6 +31786,7 @@ static bool fx_parse_comment_line(const char *line, size_t n, StackEffect *fx) {
         fx->out = out < 0 ? 0 : out;
         fx->in_tag = fx_top_tag(p + 1, (size_t)(close - p - 1));
         fx->out_tag = fx_top_tag(q + 1, (size_t)(close2 - q - 1));
+        fx_parse_rstack_effect(fx_skip_alternatives(close2 + 1, end), end, fx);
         return true;
     }
     return false;
@@ -33323,16 +33424,15 @@ static void fold_constants(Dictionary *dict, Definition *def) {
 }
 
 static bool opt_uses_return_stack(Dictionary *dict, OpVec *ops, size_t from, size_t to, StrMap *seen) {
-    static const char *const rwords[] = {">r", "r>", "r@", "rdrop", "rswap", "rpick", "2>r", "2r>", "2rdrop",
-                                         "rover", NULL};
     for (size_t i = from; i < to; i++) {
         Op *op = &ops->data[i];
         if (op->kind != OP_WORD || !op->data.word) continue;
-        for (size_t r = 0; rwords[r]; r++) {
-            if (strcmp(rwords[r], op->data.word) == 0) return true;
-        }
         Word *word = dictionary_lookup(dict, op->data.word);
         if (!word || strmap_has(seen, op->data.word)) continue;
+        /* (a word whose comment gives an R: effect: it uses its caller's
+         * return stack, a loop's counter there) */
+        StackEffect *fx = word->definition ? &word->definition->fx : word->asm_def ? &word->asm_def->fx : NULL;
+        if (fx && fx->r_declared && (!fx->r_known || fx->r_in || fx->r_out)) return true;
         /* (a `with` block's frame words move r13 but leave it as it was,
          * and read no counter: as the Python compiler, which emits them in
          * place, they are no use of the return stack here) */
@@ -33487,10 +33587,17 @@ typedef struct {
     StrMap problems;     /* name -> note */
 } RsCtx;
 
-/* The net return stack cells an asm body pushes, moving r13 only by add /
- * sub of constants; RS_UNKNOWN otherwise. */
-static int rs_asm_effect(const char *body) {
-    int cells = 0;
+/* A word's return stack effect: net cells pushed (RS_UNKNOWN: not known,
+ * RS_NORETURN: it does not return) and how many cells of its caller's
+ * return stack it reaches (reads, writes or takes). */
+typedef struct { int net; int need; } RsFx;
+
+/* The return stack effect of an asm body that moves r13 only by add / sub
+ * of constants: net cells, and the caller's cells its [r13 + N] operands
+ * reach (one with a register index reaches as far as it runs, which is not
+ * counted); net RS_UNKNOWN otherwise. */
+static RsFx rs_asm_effect(const char *body) {
+    int cells = 0, need = 0;
     const char *p = body ? body : "";
     while (*p) {
         const char *eol = strchr(p, '\n');
@@ -33500,6 +33607,26 @@ static int rs_asm_effect(const char *body) {
         for (size_t i = 0; i < n && k + 1 < sizeof line; i++) line[k++] = (char)tolower((unsigned char)p[i]);
         line[k] = 0;
         p = eol ? eol + 1 : p + n;
+        char *semi = strchr(line, ';');
+        if (semi) *semi = 0;
+        /* (the cells its operands reach, before the line moves r13) */
+        for (const char *m = strstr(line, "[r13"); m; m = strstr(m + 1, "[r13")) {
+            const char *o = m + 4;
+            while (isspace((unsigned char)*o)) o++;
+            long off = 0;
+            if (*o == '+') {
+                o++;
+                while (isspace((unsigned char)*o)) o++;
+                char *e;
+                off = strtol(o, &e, 0);
+                if (e == o) continue;
+                o = e;
+                while (isspace((unsigned char)*o)) o++;
+            }
+            if (*o != ']' || off < 0) continue;
+            int cell = (int)(off / 8);
+            if (cell - cells + 1 > need) need = cell - cells + 1;
+        }
         const char *a = line;
         while (isspace((unsigned char)*a)) a++;
         size_t ml = strcspn(a, " \t");
@@ -33512,24 +33639,58 @@ static int rs_asm_effect(const char *body) {
         if (*c != ',') continue;
         bool setter = (ml == 3 && (strncmp(a, "mov", 3) == 0 || strncmp(a, "lea", 3) == 0 || strncmp(a, "pop", 3) == 0))
                       || (ml == 4 && strncmp(a, "xchg", 4) == 0) || (ml >= 4 && strncmp(a, "cmov", 4) == 0);
-        if (setter) return RS_UNKNOWN;
+        if (setter) return (RsFx){RS_UNKNOWN, 0};
         if (ml == 3 && (strncmp(a, "add", 3) == 0 || strncmp(a, "sub", 3) == 0)) {
             c++;
             while (isspace((unsigned char)*c)) c++;
             char *e;
             long amount = strtol(c, &e, 10);
             while (isspace((unsigned char)*e)) e++;
-            if (e == c || (*e && *e != ';')) continue;
-            if (amount % 8) return RS_UNKNOWN;
+            if (e == c || *e) continue;
+            if (amount % 8) return (RsFx){RS_UNKNOWN, 0};
             cells += a[0] == 's' ? (int)(amount / 8) : -(int)(amount / 8);
+            if (-cells > need) need = -cells;
         }
     }
-    return cells;
+    return (RsFx){cells, need};
 }
 
-static int rs_effect_of(RsCtx *c, const char *name);
+/* The effect the word's R: clause declares; without one, none (false: one
+ * written with `...`). */
+static bool rs_declared(const StackEffect *fx, RsFx *out) {
+    if (!fx->r_declared) { *out = (RsFx){0, 0}; return true; }
+    if (!fx->r_known) return false;
+    *out = (RsFx){fx->r_out - fx->r_in, fx->r_in};
+    return true;
+}
 
-static int rs_analyze(RsCtx *c, Definition *def) {
+/* What the word does against what its comment says: a note, or NULL. */
+static char *rs_compare(const StackEffect *fx, RsFx got) {
+    if (fx->r_declared && !fx->r_known) return NULL;
+    int net = fx->r_declared ? fx->r_out - fx->r_in : 0;
+    int in = fx->r_declared ? fx->r_in : 0;
+    if (got.net != net) {
+        if (!fx->r_declared) {
+            return got.net > 0 ? str_printf("leaves %d extra cells on the return stack", got.net)
+                               : str_printf("removes %d cells of its caller's from the return stack", -got.net);
+        }
+        return str_printf("has the comment R: [%d in] -> [%d out] (net %+d) but its net effect on the return stack "
+                          "is %+d", fx->r_in, fx->r_out, net, got.net);
+    }
+    if (got.need > in) {
+        if (!fx->r_declared) {
+            return str_printf("reaches %d cell%s of its caller's return stack, but its comment has no R: effect",
+                              got.need, got.need == 1 ? "" : "s");
+        }
+        return str_printf("reaches %d cell%s of its caller's return stack, but its comment R: [%d in] -> [%d out] "
+                          "takes %d", got.need, got.need == 1 ? "" : "s", fx->r_in, fx->r_out, in);
+    }
+    return NULL;
+}
+
+static RsFx rs_effect_of(RsCtx *c, const char *name);
+
+static RsFx rs_analyze(RsCtx *c, Definition *def) {
     OpVec *body = &def->body;
     size_t n = body->len;
     StrMap labels, loop_begin, loop_end;
@@ -33565,7 +33726,7 @@ static int rs_analyze(RsCtx *c, Definition *def) {
     size_t exit_pc[64];
     size_t exits = 0;
     char *note = NULL;
-    int result = 0;
+    int result = 0, need = 0;
     bool done = false;
     work[work_len++] = (RsWork){0, 0, NULL};
     while (work_len && !done) {
@@ -33617,10 +33778,11 @@ static int rs_analyze(RsCtx *c, Definition *def) {
                             frames = frames->next;
                         }
                     } else if (strncmp(name, "__wl_", 5) != 0) {
-                        int e = rs_effect_of(c, name);
-                        if (e == RS_UNKNOWN) { result = RS_UNKNOWN; done = true; stop = true; break; }
-                        if (e == RS_NORETURN) { stop = true; break; }
-                        depth += e;
+                        RsFx e = rs_effect_of(c, name);
+                        if (e.net == RS_UNKNOWN) { result = RS_UNKNOWN; done = true; stop = true; break; }
+                        if (e.need - depth > need) need = e.need - depth;
+                        if (e.net == RS_NORETURN) { stop = true; break; }
+                        depth += e.net;
                     }
                     pc++;
                     break;
@@ -33669,11 +33831,13 @@ static int rs_analyze(RsCtx *c, Definition *def) {
             if (stop) break;
         }
     }
-    if (!done) {
-        static const char *const rwords[] = {">r", "r>", "r@", "rdrop", "rswap", "rpick", "2>r", "2r>", "2rdrop",
-                                             "rover", NULL};
-        bool rword = false;
-        for (size_t i = 0; rwords[i]; i++) rword = rword || strcmp(rwords[i], def->name) == 0;
+    RsFx declared;
+    bool has_declared = rs_declared(&def->fx, &declared);
+    if (done && result == RS_UNKNOWN && has_declared && def->fx.r_declared) {
+        /* (followed no further: its comment says) */
+        result = declared.net;
+        need = declared.need;
+    } else if (!done) {
         if (!note && exits > 1) {
             for (size_t i = 1; i < exits; i++) {
                 for (size_t j = i; j > 0 && exit_depth[j - 1] > exit_depth[j]; j--) {
@@ -33688,14 +33852,17 @@ static int rs_analyze(RsCtx *c, Definition *def) {
                 free(note);
                 note = more;
             }
-        } else if (!note && exits == 1 && exit_depth[0] != 0 && !rword) {
-            note = exit_depth[0] > 0 ? str_printf("leaves %d extra cells on the return stack", exit_depth[0])
-                                     : str_printf("removes %d cells of its caller's from the return stack",
-                                                  -exit_depth[0]);
+        } else if (!note && exits) {
+            note = rs_compare(&def->fx, (RsFx){exit_depth[0], need});
+        } else if (!note) {
+            note = rs_compare(&def->fx, (RsFx){has_declared ? declared.net : 0, need});
         }
         if (note) {
             strmap_set(&c->problems, def->name, note);
-            result = 0;             /* reported here; its callers are not */
+            /* reported here; its callers are not (they take what its comment
+             * says) */
+            result = has_declared ? declared.net : 0;
+            need = has_declared ? declared.need : 0;
         } else if (!exits) {
             result = RS_NORETURN;
         } else {
@@ -33712,27 +33879,38 @@ static int rs_analyze(RsCtx *c, Definition *def) {
     strmap_free(&labels);
     strmap_free(&loop_begin);
     strmap_free(&loop_end);
-    return result;
+    return (RsFx){result, need};
 }
 
-static int rs_effect_of(RsCtx *c, const char *name) {
-    int *cached = (int *)strmap_get(&c->effects, name);
+static RsFx rs_effect_of(RsCtx *c, const char *name) {
+    RsFx *cached = (RsFx *)strmap_get(&c->effects, name);
     if (cached) return *cached;
-    if (strmap_get(&c->in_progress, name)) return 0;     /* recursion: taken as balanced */
+    if (strmap_get(&c->in_progress, name)) return (RsFx){0, 0};     /* recursion: taken as balanced */
     FxDef *found = (FxDef *)strmap_get(&c->by_name, name);
     FxDef d;
     if (found) {
         d = *found;
     } else {
         Word *word = dictionary_lookup(c->dict, name);
-        if (!word) return RS_UNKNOWN;
+        if (!word) return (RsFx){RS_UNKNOWN, 0};
         if (word->definition) { d.is_asm = false; d.def = word->definition; d.asm_def = NULL; }
         else if (word->asm_def) { d.is_asm = true; d.def = NULL; d.asm_def = word->asm_def; }
-        else return 0;          /* intrinsics and externs keep r13 */
+        else return (RsFx){0, 0};          /* intrinsics and externs keep r13 */
     }
-    int *slot = (int *)xmalloc(sizeof(int));
+    RsFx *slot = (RsFx *)xmalloc(sizeof(RsFx));
     if (d.is_asm) {
-        *slot = rs_asm_effect(d.asm_def->body);
+        StackEffect *fx = &d.asm_def->fx;
+        RsFx got = rs_asm_effect(d.asm_def->body);
+        RsFx declared;
+        bool has_declared = rs_declared(fx, &declared);
+        if (got.net == RS_UNKNOWN) {
+            /* (a stack switch: its comment says, when it has an R: effect) */
+            *slot = has_declared && fx->r_declared ? declared : got;
+        } else {
+            char *note = rs_compare(fx, got);
+            if (note) strmap_set(&c->problems, name, note);
+            *slot = note && has_declared ? declared : got;
+        }
     } else {
         strmap_set(&c->in_progress, name, (void *)1);
         *slot = rs_analyze(c, d.def);
@@ -33751,9 +33929,7 @@ static void rs_check(Dictionary *dict, FxDef *defs, size_t count) {
     strmap_init(&c.in_progress);
     strmap_init(&c.problems);
     for (size_t i = 0; i < count; i++) strmap_set(&c.by_name, fxdef_name(defs[i]), &defs[i]);
-    for (size_t i = 0; i < count; i++) {
-        if (!defs[i].is_asm) rs_effect_of(&c, defs[i].def->name);
-    }
+    for (size_t i = 0; i < count; i++) rs_effect_of(&c, fxdef_name(defs[i]));
     StrVec names;
     VEC_INIT(&names);
     for (size_t i = 0; i < c.problems.cap; i++) {

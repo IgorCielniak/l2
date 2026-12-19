@@ -104,3 +104,43 @@ warning: return stack: word 'old-find' returns with different return stack depth
 warning: return stack: word 'old-toint' removes 2 cells of its caller's from the return stack
 " assert-str=
 end
+
+test "R: effects are declared and checked"
+    "reff.sl" "import stdlib.sl
+# reads its caller's loop counter: declared
+#i [*] -> [* | n]  R: [* | n] -> [* | n]
+word i r@ end
+# the same, undeclared
+#j [*] -> [* | n]
+word j r@ end
+# reaches it through a word that declares it
+#k [*] -> [* | n]
+word k i end
+# leaves two cells, declared
+#frame [* | n] -> [*]  R: [*] -> [*, saved | n]
+word frame 7 >r >r end
+# takes them, declared
+#unframe [*] -> [*, a | b]  R: [*, a | b] -> [*]
+word unframe r> r> swap end
+# declared wrong
+#wrong [* | n] -> [*]  R: [*] -> [*, a, b]
+word wrong >r end
+# reaches deeper than declared
+#shallow [*] -> [*]  R: [* | a] -> [* | a]
+word shallow rswap end
+# not known: not checked
+#vary [* | n] -> [*]  R: [*] -> [*, ...]
+word vary for 0 >r end end
+# generated, declared in cells
+word gpush >r end
+rstack-effect gpush 0 1
+# each balanced in its caller
+word user 3 for i drop end 5 frame unframe 2drop 1 gpush rdrop 2 vary end
+word main 0 end
+" write-scratch rstack-warnings show
+"warning: return stack: word 'j' reaches 1 cell of its caller's return stack, but its comment has no R: effect
+warning: return stack: word 'k' reaches 1 cell of its caller's return stack, but its comment has no R: effect
+warning: return stack: word 'shallow' reaches 2 cells of its caller's return stack, but its comment R: [1 in] -> [1 out] takes 1
+warning: return stack: word 'wrong' has the comment R: [0 in] -> [2 out] (net +2) but its net effect on the return stack is +1
+" assert-str=
+end

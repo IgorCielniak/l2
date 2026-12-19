@@ -303,7 +303,16 @@ exit 134
 ```
 
 The fix is `if drop rdrop 1 ret end`: drop the counter before returning. The same
-holds for cells a word moved there with `>r`. `L2_CHECK_RSTACK=1` turns the check on
+holds for cells a word moved there with `>r`.
+
+A word that is meant to use its caller's return stack says so in its comment, with
+an `R:` effect after the data stack's. A helper that reads the counter of the `for`
+it is called from is `#index [*] -> [* | n]  R: [* | n] -> [* | n]`, and one that
+leaves two cells for its caller is `R: [*] -> [*, a | b]`. `--check-rstack` checks
+such a word against it, allows what it declares at its returns, and follows its
+callers with it. Without one, a word that reads or moves its caller's cells is
+reported: `word 'index' reaches 1 cell of its caller's return stack, but its comment
+has no R: effect`. `L2_CHECK_RSTACK=1` turns the check on
 for every compile, without changing command lines.
 
 ## The crash report

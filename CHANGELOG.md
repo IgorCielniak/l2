@@ -6,6 +6,19 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Return stack effects: a word that uses its caller's return stack says so in
+  its comment, with an `R:` effect after the data stack's
+  (`#>r [* | x] -> [*]  R: [*] -> [* | x]`, `#index [*] -> [* | n]  R: [* | n]
+  -> [* | n]`), or in cells with `rstack-effect NAME IN OUT`
+  (`ct-definition-set-rstack-effect`); `...` makes it unknown. l2c's and l2s's
+  `--check-rstack` check each word, `:asm` ones too, against it: the net change
+  and how far into its caller's return stack it reaches (an `r@` of the caller's
+  loop counter, `rswap`), which a word without an `R:` effect must not do. A
+  call is followed with the callee's effect, the run-time check lets a return
+  leave what the word declares, and the compile-time VM keeps those cells (l2s's
+  dropped every cell a word left). core.sl's `>r`, `r>`, `r@`, `rdrop`, `rswap`
+  and `rpick` declare theirs, in place of the fixed list of names the checkers
+  and the loop unroller had. The Python compiler reads none of it.
 - nasm builds of programs that import meta.sl (`--backend nasm`, and
   `--leak-check`, which assembles with nasm): l2c and l2s define
   `l2_source_catalog` in the file, so meta.sl's `extern l2_source_catalog:weak`

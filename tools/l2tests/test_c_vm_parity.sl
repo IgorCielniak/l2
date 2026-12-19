@@ -586,6 +586,8 @@ immediate compile-only
         "puti cr" str_cat snip
     "ct-definition-effect" "word three 1 2 3 end" "\"three\" 0 3 ct-definition-set-effect drop \"three\" ct-definition-effect puti cr "
         "puti cr puti cr \"nope\" ct-definition-effect puti cr nil? puti cr nil? puti cr" str_cat snip
+    "ct-definition-set-rstack-effect" "word push1 >r end" "\"push1\" 0 1 ct-definition-set-rstack-effect puti cr "
+        "\"nope\" 1 1 ct-definition-set-rstack-effect puti cr \"push1\" nil 1 ct-definition-set-rstack-effect puti cr" str_cat snip
 end
 
 #snippets-21 [*] -> [*]

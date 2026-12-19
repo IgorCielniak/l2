@@ -59,6 +59,13 @@ console and descriptor I/O. Every other module is imported by name (`import str.
 A word that can fail returns a negative errno (`-2` for ENOENT), or a flag on top
 of its results (`parse_int` leaves `value ok`). The comment says which.
 
+## The return stack
+
+A word that reads, takes or leaves cells of its caller's return stack says so with
+an `R:` effect after its data stack effect: `#>r [* | x] -> [*]  R: [*] -> [* | x]`.
+`--check-rstack` checks every word against it, and every module compiles clean
+under it.
+
 ## Name clashes
 
 All words share one namespace, and a redefinition replaces a word everywhere,

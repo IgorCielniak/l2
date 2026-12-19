@@ -687,6 +687,20 @@ stack-effect two 0 2          # NAME INPUTS OUTPUTS
 the checker verify calls to the word. `fn` declares the effect of each function
 with a `return` (its parameters in, one value out).
 
+A word that uses its caller's return stack gives that effect too, after the data
+stack's and marked `R:`. The inputs are the caller's return stack cells it reads,
+writes or takes, and the outputs are what it leaves in their place:
+
+```
+#>r [* | x] -> [*]  R: [*] -> [* | x]
+#index [*] -> [* | n]  R: [* | n] -> [* | n]      # reads the counter of the for it is called from
+```
+
+A word without one leaves its caller's return stack alone; `...` on a side makes the
+effect unknown. Generated code declares it with `rstack-effect NAME INPUTS OUTPUTS`
+(or `ct-definition-set-rstack-effect`). `--check-rstack` checks words against it
+(see [Debugging & Profiling](#debugging--profiling)).
+
 ### Rewrites and Token Hooks
 
 This token hook adds simple comma-separated function-call syntax. A hook owned
@@ -1122,16 +1136,21 @@ report names it.
 `--libc` cannot be combined with `--leak-check` or `--ct-run-main`.
 
 `--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
-as it found it, two ways. While compiling, each word's paths are followed with their
-return stack depth (`>r`, `r>`, `rdrop`, `for` counters, `with` frames, and the net
-effect of each word called), and a word that returns with a different depth, or whose
-branches meet at different depths, is reported:
+as its comment says (as it found it, unless an `R:` effect says otherwise; see
+[Stack effects](#stack-effects)), two ways. While compiling, each word's paths are
+followed with their return stack depth (`for` counters, `with` frames, and the effect
+of each word called, `>r` and `r>` among them), and a word that returns with another
+depth than its `R:` effect gives, reaches further into its caller's return stack than
+it declares (an `r@` of the caller's loop counter), or whose branches meet at
+different depths, is reported:
 
 ```
 warning: return stack: word 'find' returns with different return stack depths on different paths: +0 cells (at a ret), +1 cells (at its end)
 ```
 
-And in the program built, every word saves `r13` on entry and compares it at each return;
+And in the program built, every word saves `r13` on entry and compares it at each return
+(with what its `R:` effect leaves, or takes, allowed; one that is not known is not
+compared);
 a mismatch prints `error: return stack changed by word: NAME` and exits with status 134.
 A loop that moves a varying number of cells to the return stack and back in another loop
 cannot be followed while compiling and is left to the run-time check. Words that use

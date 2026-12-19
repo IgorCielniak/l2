@@ -29,7 +29,7 @@ word choose 0 > if &t1 else &t2 end jmp end
 word count_up dup 100 > if ret end 3 * 1 + &count_up jmp end
 
 # (the caller's two cells taken, and left again swapped)
-#rswap2 [*] -> [*]
+#rswap2 [*] -> [*]  R: [*, a | b] -> [*, b | a]
 word rswap2 r> r> swap >r >r end
 
 #rdeep [* | k] -> [* | x]

@@ -1850,12 +1850,16 @@ def _run_docs_tui(
         "    an empty expansion chain.\n"
         "\n"
         "  ct-definition-set-effect [*, name, inputs | outputs] -> [* | ok]\n"
+        "  ct-definition-set-rstack-effect [*, name, inputs | outputs] -> [* | ok]\n"
         "  ct-definition-effect     [* | name] -> [*, inputs, outputs | found]\n"
         "    Declare / read a word's stack effect in cells (nil: unknown).\n"
         "    A declared effect is checked by the stack checker (calls and the\n"
         "    body's final depth); effect comments count items, not cells, and\n"
         "    are not used for that. `stack-effect NAME IN OUT` (core.sl)\n"
         "    declares one in source; fn declares its functions'.\n"
+        "    ct-definition-set-rstack-effect declares the return stack's, as an\n"
+        "    `R:` comment does (`rstack-effect NAME IN OUT` in source), for\n"
+        "    --check-rstack.\n"
         "\n"
         "  token-slice         [*, token, start | end] -> [* | token]\n"
         "    The code points [start, end) of the lexeme as a new token. A token\n"
@@ -6662,6 +6666,7 @@ _OVERVIEW_OVERRIDES: Dict[str, str] = {
     "token-with-lexeme": "Builds a new token with different text that keeps the template token's source origin and expansion chain, so generated code still points at real source.",
     "ct-definition-set-effect": "Declares a definition's stack effect in cells (inputs and outputs, nil for unknown); the stack checker then verifies calls to it and its body's final depth.",
     "ct-definition-effect": "Pushes a definition's declared inputs and outputs (nil when unknown) and a found flag.",
+    "ct-definition-set-rstack-effect": "Declares a definition's return stack effect in cells, as an `R: [...] -> [...]` comment does: the cells of its caller's return stack it reads or takes, and those it leaves in their place (nil: not known); --check-rstack then checks the word against it and its callers with it.",
     "token-slice": "Takes part of a token's text as a new token; for a token read from source the new token's origin is exactly that part, so code generated from pieces of a token (for example `a+b` split into three) points at the right columns.",
     "lexeme": "Pushes a token's lexeme, or a string unchanged, so a helper can accept either.",
     "token?": "Pushes 1 when the value is a token and 0 otherwise.",
@@ -6794,6 +6799,7 @@ _EXAMPLE_OVERRIDES: Dict[str, str] = {
     "token-with-lexeme": '0 ct-parser-peek "renamed" token-with-lexeme token-lexeme',
     "ct-definition-set-effect": '"main" 0 0 ct-definition-set-effect drop',
     "ct-definition-effect": '"main" ct-definition-effect drop drop drop',
+    "ct-definition-set-rstack-effect": '"main" 0 0 ct-definition-set-rstack-effect drop',
     "token-slice": '0 ct-parser-peek 0 1 token-slice token-lexeme',
     "lexeme": '"text" lexeme puts',
     "token?": '0 ct-parser-peek token? puti cr',

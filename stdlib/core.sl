@@ -109,7 +109,7 @@ inline :asm jmp {
 }
 ;
 
-#r@ [*] -> [* | x]
+#r@ [*] -> [* | x]  R: [* | x] -> [* | x]
 # A copy of the top of the return stack (a `for` loop's counter, or what >r pushed).
 :asm r@ {
     mov rax, [r13]         ; get value from return stack
@@ -567,7 +567,7 @@ inline :asm jmp {
 }
 ;
 
-#>r [* | x] -> [*]
+#>r [* | x] -> [*]  R: [*] -> [* | x]
 # Moves the top value to the return stack.
 :asm >r {
     mov rax, [r12]         ; get value
@@ -577,7 +577,7 @@ inline :asm jmp {
 }
 ;
 
-#r> [*] -> [* | x]
+#r> [*] -> [* | x]  R: [* | x] -> [*]
 # Moves the top of the return stack to the data stack.
 :asm r> {
     mov rax, [r13]         ; get value from return stack
@@ -587,14 +587,14 @@ inline :asm jmp {
 }
 ;
 
-#rdrop [*] -> [*]
+#rdrop [*] -> [*]  R: [* | x] -> [*]
 # Discards the top of the return stack.
 :asm rdrop {
     add r13, 8             ; pop return stack
 }
 ;
 
-#rswap [*] -> [*]
+#rswap [*] -> [*]  R: [*, a | b] -> [*, b | a]
 # Swaps the top two return stack cells.
 :asm rswap {
     mov rax, [r13]         ; get top
@@ -615,8 +615,9 @@ inline :asm jmp {
 }
 ;
 
-#rpick [* | n] -> [* | x]
-# A copy of the return stack's value n cells down (0 rpick is r@).
+#rpick [* | n] -> [* | x]  R: [*, ... | x] -> [*, ... | x]
+# A copy of the return stack's value n cells down (0 rpick is r@): as deep
+# as n, which the return stack check does not know.
 :asm rpick {
     mov rcx, [r12]         ; get index
     add r12, 8             ; pop
@@ -997,6 +998,21 @@ word stack-effect
     ct-parser-consume token-lexeme try-string>int drop
     ct-parser-consume token-lexeme try-string>int drop
     ct-definition-set-effect drop
+end
+immediate
+compile-only
+
+# rstack-effect NAME INPUTS OUTPUTS
+# Declares a definition's return stack effect in cells, as an `R:` comment
+# does (the cells of its caller's return stack it reads or takes, those it
+# leaves in their place), for generated code that has no comment.
+# --check-rstack checks the word against it.
+#rstack-effect [*] -> [*]
+word rstack-effect
+    ct-parser-consume token-lexeme
+    ct-parser-consume token-lexeme try-string>int drop
+    ct-parser-consume token-lexeme try-string>int drop
+    ct-definition-set-rstack-effect drop
 end
 immediate
 compile-only

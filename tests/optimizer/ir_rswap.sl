@@ -25,20 +25,20 @@ word twice
 end noinline
 
 # the caller's cells swapped
-#swap_callers [*] -> [*]
+#swap_callers [*] -> [*]  R: [*, a | b] -> [*, b | a]
 word swap_callers rswap end noinline
 
 #outer [*, a | b] -> [*, c | d]
 word outer >r >r swap_callers r> r> end noinline
 
-#through [*] -> [*]
+#through [*] -> [*]  R: [*, a | b] -> [*, b | a]
 word through swap_callers end noinline
 
 #outer2 [*, a | b] -> [*, c | d]
 word outer2 >r >r through r> r> end noinline
 
 # the caller's top cell taken, the value left there in its place
-#pop_under [* | x] -> [* | y]
+#pop_under [* | x] -> [* | y]  R: [* | y] -> [* | x]
 word pop_under r> swap >r end noinline
 
 #outer3 [* | a] -> [*, b | c]

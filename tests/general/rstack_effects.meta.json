@@ -1,0 +1,6 @@
+{
+  "description": "--check-rstack with R: effects: words that leave, take or read their caller's return stack cells as their comment (or rstack-effect) says pass the run-time check, at compile time too",
+  "compile_args": [
+    "--check-rstack"
+  ]
+}

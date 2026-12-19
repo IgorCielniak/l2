@@ -3953,6 +3953,70 @@ word fx-alts
     end
 end
 
+#fx-alts-end [*, addr, n | at] -> [* | at]
+# Past the `|| [...]` alternatives from at on.
+word fx-alts-end
+    with a n r in
+        begin
+            r @
+            with q in
+                while q @ n @ < if a @ q @ + c@ c-space? else 0 end do q q @ 1 + ! end
+                n @ q @ - 2 >= if a @ q @ + 2 "||" s= else 0 end not if r @ ret end
+                q q @ 2 + !
+                while q @ n @ < if a @ q @ + c@ c-space? else 0 end do q q @ 1 + ! end
+                q @ n @ < if a @ q @ + c@ '[' == else 0 end not if r @ ret end
+                q @ 1 +
+                with e in
+                    while e @ n @ < if a @ e @ + c@ ']' != else 0 end do e e @ 1 + ! end
+                    e @ n @ >= if r @ ret end
+                    r e @ 1 + !
+                end
+            end
+        again
+    end
+end
+
+#fx-rclause [*, addr, n | at] -> [*]
+# The return stack's effect, `R: [ins] -> [outs]` (with `|| [outs]`
+# alternatives), from at on: fx-rok and the rest set when there is one (as
+# l2c's fx_parse_rstack_effect).
+word fx-rclause
+    with a n r in
+        while r @ n @ < if a @ r @ + c@ c-space? else 0 end do r r @ 1 + ! end
+        n @ r @ - 2 >= if a @ r @ + 2 "R:" s= else 0 end not if ret end
+        r r @ 2 + !
+        while r @ n @ < if a @ r @ + c@ c-space? else 0 end do r r @ 1 + ! end
+        r @ n @ < if a @ r @ + c@ '[' == else 0 end not if ret end
+        r @ 1 +
+        with j in
+            while j @ n @ < if a @ j @ + c@ ']' != else 0 end do j j @ 1 + ! end
+            j @ n @ >= if ret end
+            j @ 1 +
+            with q in
+                while q @ n @ < if a @ q @ + c@ c-space? else 0 end do q q @ 1 + ! end
+                n @ q @ - 2 >= if a @ q @ + 2 "->" s= else 0 end not if ret end
+                q q @ 2 + !
+                while q @ n @ < if a @ q @ + c@ c-space? else 0 end do q q @ 1 + ! end
+                q @ n @ < if a @ q @ + c@ '[' == else 0 end not if ret end
+                q @ 1 +
+                with k in
+                    while k @ n @ < if a @ k @ + c@ ']' != else 0 end do k k @ 1 + ! end
+                    k @ n @ >= if ret end
+                    a @ r @ + 1 + j @ r @ - 1 - fx-count
+                    a @ q @ + 1 + k @ q @ - 1 - fx-count
+                    with ri ro in
+                        a @ n @ k @ 1 + ro @ fx-alts ro swap !
+                        fx-rok 1 !
+                        fx-rkn ri @ 0 >= ro @ 0 >= and !
+                        fx-rin ri @ 0 max !
+                        fx-rout ro @ 0 max !
+                    end
+                end
+            end
+        end
+    end
+end
+
 #fx-line [*, addr | n] -> [* | flag]
 # The line's comment (after its first #) documents an effect, the
 # inputs and outputs in brackets, an arrow between them
@@ -3985,6 +4049,7 @@ word fx-line
                                             a @ i @ + 1 + j @ i @ - 1 - fx-count fx-in swap !
                                             a @ q @ + 1 + k @ q @ - 1 - fx-count fx-out swap !
                                             a @ n @ k @ 1 + fx-out @ fx-alts fx-out swap !
+                                            a @ n @ a @ n @ k @ 1 + fx-alts-end fx-rclause
                                             a @ i @ + 1 + j @ i @ - 1 - fx-tag fx-inn swap ! fx-ina swap !
                                             a @ q @ + 1 + k @ q @ - 1 - fx-tag fx-outn swap ! fx-outa swap !
                                             1 ret
@@ -4070,6 +4135,7 @@ end
 # line or in the comment block just above it (fx-ok 0: none).
 word fx-read
     fx-ok 0 ! fx-in 0 ! fx-out 0 ! fx-ina 0 ! fx-inn 0 ! fx-outa 0 ! fx-outn 0 !
+    fx-rok 0 ! fx-rkn 0 ! fx-rin 0 ! fx-rout 0 !
     dup lw-rec
     with e r in
         r @ @ 0 == r @ 48 + @ 0 == or if ret end
@@ -5144,12 +5210,14 @@ end
 # (a stack switch), is not checked.  Its records are fx-tab's (computed,
 # effect, being followed, note), before the stack effect check uses them.
 
-#rs-asm-effect [*, addr | n] -> [* | cells]
-# The return stack cells an :asm body pushes, moving r13
-# only by add or sub of constants (-1000000000: not known).
+#rs-asm-effect [*, addr | n] -> [*, cells | need]
+# The return stack cells an :asm body pushes, moving r13 only by add or
+# sub of constants (-1000000000: not known), and the caller's cells its
+# [r13 + N] operands reach (one with a register index reaches as far as it
+# runs, which is not counted), as l2c's rs_asm_effect.
 word rs-asm-effect
-    0
-    with p left cells in
+    0 0
+    with p left cells need in
         while left @ 0 > do
             0
             with ln in
@@ -5162,6 +5230,41 @@ word rs-asm-effect
                     end
                     ln @ left @ < if ln ln @ 1 + ! end
                     p p @ ln @ + ! left left @ ln @ - !
+                    # (to its comment)
+                    0
+                    with k in
+                        while k @ cn @ < if fx-line-buf k @ + c@ ';' != else 0 end do k k @ 1 + ! end
+                        cn k @ !
+                    end
+                    # (the cells its operands reach, before the line moves r13)
+                    0
+                    with m in
+                        while m @ 4 + cn @ <= do
+                            fx-line-buf m @ + 4 "[r13" s= if
+                                fx-line-buf m @ + 4 + cn @ m @ - 4 - fx-skip
+                                with o on in
+                                    on @ 0 > if o @ c@ '+' == else 0 end if
+                                        o @ 1 + on @ 1 - fx-skip fx-num
+                                        with v ea en ok in
+                                            ok @ if
+                                                ea @ en @ fx-skip
+                                                with d dn in
+                                                    dn @ 0 > if d @ c@ ']' == else 0 end v @ 0 >= and if
+                                                        v @ 8 / cells @ - 1 + dup need @ > if need swap ! else drop end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    else
+                                        on @ 0 > if o @ c@ ']' == else 0 end if
+                                            1 cells @ - dup need @ > if need swap ! else drop end
+                                        end
+                                    end
+                                end
+                            end
+                            m m @ 1 + !
+                        end
+                    end
                     fx-line-buf cn @ fx-skip
                     with a an in
                         0
@@ -5178,18 +5281,19 @@ word rs-asm-effect
                                             ml @ 3 == if a @ 3 "mov" s= a @ 3 "lea" s= or a @ 3 "pop" s= or else 0 end
                                             ml @ 4 == if a @ 4 "xchg" s= else 0 end or
                                             ml @ 4 >= if a @ 4 "cmov" s= else 0 end or
-                                            if -1000000000 ret end
+                                            if -1000000000 0 ret end
                                             ml @ 3 == if a @ 3 "add" s= a @ 3 "sub" s= or else 0 end if
                                                 c @ 1 + cl @ 1 - fx-skip fx-num
                                                 with v ea en ok in
                                                     ok @ if
                                                         ea @ en @ fx-skip
                                                         with d dn in
-                                                            dn @ 0 == if 1 else d @ c@ ';' == end
+                                                            dn @ 0 ==
                                                         end
                                                         if
-                                                            v @ 8 % if -1000000000 ret end
+                                                            v @ 8 % if -1000000000 0 ret end
                                                             a @ c@ 's' == if cells cells @ v @ 8 / + ! else cells cells @ v @ 8 / - ! end
+                                                            0 cells @ - dup need @ > if need swap ! else drop end
                                                         end
                                                     end
                                                 end
@@ -5203,8 +5307,70 @@ word rs-asm-effect
                 end
             end
         end
-        cells @
+        cells @ need @
     end
+end
+
+#fx-rdecl [* | entry] -> [*]
+# Its return stack effect (fx-rok and the rest): declared
+# (ct-definition-set-rstack-effect), else its comment's.
+word fx-rdecl
+    dup fx-read
+    1 + effect-of
+    dup if
+        dup 8 + @ swap 16 + @
+        with ri ro in
+            fx-rok 1 ! fx-rkn ri @ 0 >= ro @ 0 >= and ! fx-rin ri @ 0 max ! fx-rout ro @ 0 max !
+        end
+    else drop end
+end
+
+#rs-compare [*, net | need] -> [* | note]
+# What the word does against what its R: effect (fx-rok and the rest) says:
+# a note (0: none), as l2c's rs_compare.
+word rs-compare
+    with got nd in
+        fx-rok @ fx-rkn @ not and if 0 ret end
+        fx-rok @ if fx-rout @ fx-rin @ - else 0 end
+        fx-rok @ if fx-rin @ else 0 end
+        with net rin in
+            ct-tb-n @
+            with s in
+                got @ net @ != if
+                    fx-rok @ not if
+                        got @ 0 > if
+                            "leaves " tb-append got @ tb-dec " extra cells on the return stack" tb-append
+                        else
+                            "removes " tb-append 0 got @ - tb-dec " cells of its caller's from the return stack" tb-append
+                        end
+                    else
+                        "has the comment R: [" tb-append fx-rin @ tb-dec " in] -> [" tb-append fx-rout @ tb-dec
+                        " out] (net " tb-append net @ tb-sdec ") but its net effect on the return stack is " tb-append
+                        got @ tb-sdec
+                    end
+                    s @ tb-take ret
+                end
+                nd @ rin @ > if
+                    "reaches " tb-append nd @ tb-dec " cell" tb-append nd @ 1 != if "s" tb-append end
+                    fx-rok @ not if
+                        " of its caller's return stack, but its comment has no R: effect" tb-append
+                    else
+                        " of its caller's return stack, but its comment R: [" tb-append fx-rin @ tb-dec
+                        " in] -> [" tb-append fx-rout @ tb-dec " out] takes " tb-append rin @ tb-dec
+                    end
+                    s @ tb-take ret
+                end
+                0
+            end
+        end
+    end
+end
+
+#rs-need-of [*, addr | n] -> [* | need]
+# How many cells of its caller's return stack the word reaches (after
+# rs-effect-of).
+word rs-need-of
+    fx-entry dup if fx-rec 32 + @ else drop 0 end
 end
 
 #rs-effect-of [*, addr | n] -> [* | cells]
@@ -5224,6 +5390,25 @@ word rs-effect-of
                 r @ 16 + @ if 0 ret end
                 e @ 112 + @ 16 band if
                     e @ 120 + @ str-text rs-asm-effect
+                    e @ fx-rdecl
+                    with got nd in
+                        got @ -1000000000 == if
+                            # (a stack switch: its comment says, when it has an R: effect)
+                            fx-rok @ fx-rkn @ and if
+                                r @ 32 + fx-rin @ ! fx-rout @ fx-rin @ -
+                            else got @ end
+                        else
+                            got @ nd @ rs-compare
+                            with note in
+                                note @ if r @ 24 + note @ ! end
+                                note @ fx-rok @ fx-rkn @ and and if
+                                    r @ 32 + fx-rin @ ! fx-rout @ fx-rin @ -
+                                else
+                                    r @ 32 + nd @ ! got @
+                                end
+                            end
+                        end
+                    end
                 else
                     e @ lw-rec 40 + @ if
                         r @ 16 + 1 !
@@ -5279,8 +5464,8 @@ word rs-follow
                         i i @ 1 + !
                     end
                 end
-                0 0 0 0 0 0
-                with nw nex note result done nn in
+                0 0 0 0 0 0 0
+                with nw nex note result done nn nd in
                     work @ 0 ! work @ 8 + 0 ! work @ 16 + 0 ! nw 1 !
                     while nw @ 0 > done @ not and do
                         nw nw @ 1 - !
@@ -5333,6 +5518,7 @@ word rs-follow
                                                 a @ an @ rs-effect-of
                                                 with ef in
                                                     ef @ -1000000000 == if result ef @ ! done 1 ! break end
+                                                    a @ an @ rs-need-of depth @ - dup nd @ > if nd swap ! else drop end
                                                     ef @ -999999999 == if break end
                                                     depth depth @ ef @ + !
                                                 end
@@ -5377,14 +5563,16 @@ word rs-follow
                         end
                     end
                     fx-sp base @ !
-                    done @ if result @ ret end
-                    e @ @ e @ 8 + @
-                    with na nl in
-                        na @ nl @ ">r" s= na @ nl @ "r>" s= or na @ nl @ "r@" s= or na @ nl @ "rdrop" s= or
-                        na @ nl @ "rswap" s= or na @ nl @ "rpick" s= or na @ nl @ "2>r" s= or na @ nl @ "2r>" s= or
-                        na @ nl @ "2rdrop" s= or na @ nl @ "rover" s= or
+                    e @ fx-rdecl
+                    done @ if
+                        # (followed no further: its comment says)
+                        result @ -1000000000 == fx-rok @ fx-rkn @ and and if
+                            e @ fx-rec 32 + fx-rin @ ! fx-rout @ fx-rin @ - ret
+                        end
+                        e @ fx-rec 32 + nd @ !
+                        result @ ret
                     end
-                    with rword in
+                    begin
                         note @ 0 == nex @ 1 > and if
                             1
                             with i in
@@ -5419,19 +5607,22 @@ word rs-follow
                                 end
                                 note s @ tb-take !
                             end
-                        else note @ 0 == nex @ 1 == and ex @ @ 0 != and rword @ not and if
-                            ct-tb-n @
-                            with s in
-                                ex @ @ 0 > if
-                                    "leaves " tb-append ex @ @ tb-dec " extra cells on the return stack" tb-append
-                                else
-                                    "removes " tb-append 0 ex @ @ - tb-dec " cells of its caller's from the return stack" tb-append
-                                end
-                                note s @ tb-take !
-                            end
+                        else note @ 0 == if
+                            nex @ if ex @ @ else fx-rok @ fx-rkn @ and if fx-rout @ fx-rin @ - else 0 end end
+                            nd @ rs-compare note swap !
                         end end
+                        break
+                    again
+                    note @ if
+                        # (reported here; its callers are not: they take what its
+                        # comment says)
+                        e @ fx-rec 24 + note @ !
+                        fx-rok @ fx-rkn @ and if
+                            e @ fx-rec 32 + fx-rin @ ! fx-rout @ fx-rin @ - ret
+                        end
+                        e @ fx-rec 32 + 0 ! 0 ret
                     end
-                    note @ if e @ fx-rec 24 + note @ ! 0 ret end
+                    e @ fx-rec 32 + nd @ !
                     nex @ 0 == if -999999999 ret end
                     ex @ @
                     1
@@ -5462,7 +5653,7 @@ word rstack-check
             with e in
                 e @ 96 + @ 0 == if
                     e @ @ e @ 8 + @ find-name e @ == if
-                        e @ lw-rec 40 + @ e @ 112 + @ 16 band not and if
+                        e @ 112 + @ 16 band if 1 else e @ lw-rec 40 + @ end if
                             e @ @ e @ 8 + @ rs-effect-of drop
                         end
                     end
@@ -6271,7 +6462,7 @@ end
 #ct-effects [*] -> [*, addr | n]
 # The compile-time built-ins' effects, a line "NAME IN OUT" each.
 word ct-effects
-    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
+    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
 end
 # END GENERATED CT EFFECTS
 
@@ -19978,6 +20169,38 @@ inline :asm ct-tail { lea rax, [rel l2s_vars + 0x3980]
     sub r12, 8
     mov [r12], rax
 } ;      # a jmp ran its word: the word that jumped ends
+inline :asm fx-rok { lea rax, [rel l2s_vars + 0x3988]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the effect read has an R: effect (fx-read, fx-rdecl)
+inline :asm fx-rkn { lea rax, [rel l2s_vars + 0x3990]
+    sub r12, 8
+    mov [r12], rax
+} ;      # that R: effect is known (not written with ...)
+inline :asm fx-rin { lea rax, [rel l2s_vars + 0x3998]
+    sub r12, 8
+    mov [r12], rax
+} ;      # its inputs: the caller's return stack cells it reaches
+inline :asm fx-rout { lea rax, [rel l2s_vars + 0x39a0]
+    sub r12, 8
+    mov [r12], rax
+} ;      # its outputs
+inline :asm rs-net { lea rax, [rel l2s_vars + 0x39a8]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the word being emitted's R: effect's net, which its returns' check allows
+inline :asm rsw-tab { lea rax, [rel l2s_vars + 0x39b0]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the words emitted with a return stack check: entry, buffer, start, end (32 bytes each)
+inline :asm rsw-n { lea rax, [rel l2s_vars + 0x39b8]
+    sub r12, 8
+    mov [r12], rax
+} ;      # how many
+inline :asm rsw-cap { lea rax, [rel l2s_vars + 0x39c0]
+    sub r12, 8
+    mov [r12], rax
+} ;      # and room for how many
 inline :asm ro-on { lea rax, [rel l2s_vars + 0xec0]
     sub r12, 8
     mov [r12], rax
@@ -35591,6 +35814,29 @@ word b-def-set-effect
     end
 end
 
+word b-def-set-rstack-effect
+    "ct-definition-set-rstack-effect" cpop-effect-count
+    "ct-definition-set-rstack-effect" cpop-effect-count
+    cpop-text find-name
+    with o i e in
+        e @ 0 == if 1 else e @ def-has-code? not end if
+            0 cpush-int ret
+        end
+        # (kept with the data stack's, under entry + 1)
+        e @ 1 + effect-of
+        dup 0 == if
+            drop effs neffs @ 24 * + neffs neffs @ 1 + !
+        end
+        with r in
+            r @ e @ 1 + ! r @ 8 + i @ ! r @ 16 + o @ !
+        end
+        # (its code written already with a check of no change: the check
+        # dropped)
+        opt-rs @ if i @ 0 < o @ 0 < or i @ o @ != or if e @ rsw-drop end end
+        1 cpush-int
+    end
+end
+
 word b-def-effect
     "name" cpop-def-text find-name
     with e in
@@ -36850,10 +37096,15 @@ word checks-enter
             end
         end
         opt-rs @ if
-            rs-at on @ !
-            "    push r13" say
-            rs-on 1 !
-            rs-lab new-label !
+            # (an R: effect written with `...`: not known, not checked)
+            e @ fx-rdecl
+            fx-rok @ fx-rkn @ not and not if
+                rs-net fx-rok @ if fx-rout @ fx-rin @ - else 0 end !
+                rs-at on @ !
+                "    push r13" say
+                rs-on 1 !
+                rs-lab new-label !
+            end
         end
         opt-ds @ if
             kw-addr @ fx-needs
@@ -36978,9 +37229,64 @@ end
 # A return from the word (with --check-rstack, its return stack checked).
 word checks-ret
     rs-on @ 1 == if
+        # (lea keeps the flags)
+        rs-net @ 0 > if "    lea r13, [r13 + " type rs-net @ 8 * put-dec "]" say end
+        rs-net @ 0 < if "    lea r13, [r13 - " type 0 rs-net @ - 8 * put-dec "]" say end
         "    cmp r13, [rsp]" say
+        rs-net @ 0 > if "    lea r13, [r13 - " type rs-net @ 8 * put-dec "]" say end
+        rs-net @ 0 < if "    lea r13, [r13 + " type 0 rs-net @ - 8 * put-dec "]" say end
         "    jne L2RS" type rs-lab @ put-dec nl
         "    lea rsp, [rsp + 8]" say
+    end
+end
+
+#rsw-add [* | entry] -> [*]
+# The word's code (from rs-at to here) noted as one with a return stack
+# check.
+word rsw-add
+    rsw-n @ rsw-cap @ >= if
+        rsw-cap @ 2 * 64 max
+        with c in rsw-tab rsw-tab @ c @ 32 * hrealloc ! rsw-cap c @ ! end
+    end
+    rsw-tab @ rsw-n @ 32 * +
+    with e r in
+        r @ e @ ! r @ 8 + obuf @ ! r @ 16 + rs-at @ ! r @ 24 + on @ !
+        rsw-n rsw-n @ 1 + !
+    end
+end
+
+#rsw-drop [* | entry] -> [*]
+# The word's return stack check made comments: its prologue and the checks
+# at its returns (an R: effect declared after its code was written, which
+# l2s writes as it reads: --check-rstack's static check has it).
+word rsw-drop
+    with e in
+        rsw-n @ for
+            rsw-tab @ rsw-n @ r@ - 32 * +
+            with r in
+                r @ @ e @ == if
+                    r @ 8 + @ r @ 16 + @ r @ 24 + @
+                    with b p stop in
+                        # ("    push r13")
+                        b @ p @ + c@ 32 == if b @ p @ + ';' c! end
+                        while p @ stop @ < do
+                            stop @ p @ - 18 >= if b @ p @ + 18 "    cmp r13, [rsp]" s= else 0 end if
+                                # (the cmp, the jne and the lea after it)
+                                3 for
+                                    b @ p @ + ';' c!
+                                    while p @ stop @ < if b @ p @ + c@ '\n' != else 0 end do p p @ 1 + ! end
+                                    p p @ 1 + !
+                                end
+                            else
+                                while p @ stop @ < if b @ p @ + c@ '\n' != else 0 end do p p @ 1 + ! end
+                                p p @ 1 + !
+                            end
+                        end
+                    end
+                    r @ 0 !
+                end
+            end
+        end
     end
 end
 
@@ -36988,6 +37294,7 @@ end
 # After the word: where its failed checks go.
 word checks-leave
     with e in
+        rs-on @ 1 == if e @ rsw-add end
         rs-on @ if
             "L2RS" type rs-lab @ put-dec ":" say
             "    call __rstack_fail" say
@@ -40625,19 +40932,27 @@ word ct-call-body
             cd @ fp @ 0 ct-run
             # (--check-rstack: as l2c, a word run at compile time returns
             # with the return stack as it found it)
-            opt-rs @ if ct-rp @ rp @ != else 0 end if
-                ct-rp @ rp @ - 16 /
-                ct-tb-n @
-                with ch s in
-                    "[ct-rstack-unbalanced] return stack changed by word '" tb-append e @ @ e @ 8 + @ tb-append "' (" tb-append
-                    ch @ 0 > if "+" tb-append end
-                    ch @ tb-dec " cells): it " tb-append
-                    ch @ 0 > if "leaves cells on" else "removes its caller's cells from" end tb-append
-                    " the return stack" tb-append
-                    s @ tb-take str-text 0 0 file @ tok-line @ fail-at
+            # (what its R: effect says it leaves stays, as in l2c's VM; one
+            # written with `...` is not checked)
+            opt-rs @ ct-rp @ rp @ != or if e @ fx-rdecl else fx-rok 0 ! end
+            fx-rok @ fx-rkn @ and if fx-rout @ fx-rin @ - 16 * else 0 end
+            with rk in
+                opt-rs @ if
+                    fx-rok @ fx-rkn @ not and if 0 else ct-rp @ rp @ rk @ + != end
+                else 0 end if
+                    ct-rp @ rp @ rk @ + - 16 /
+                    ct-tb-n @
+                    with ch s in
+                        "[ct-rstack-unbalanced] return stack changed by word '" tb-append e @ @ e @ 8 + @ tb-append "' (" tb-append
+                        ch @ 0 > if "+" tb-append end
+                        ch @ tb-dec " cells): it " tb-append
+                        ch @ 0 > if "leaves cells on" else "removes its caller's cells from" end tb-append
+                        " the return stack" tb-append
+                        s @ tb-take str-text 0 0 file @ tok-line @ fail-at
+                    end
                 end
+                ct-lp fp @ ! ct-rp rp @ rk @ + !
             end
-            ct-lp fp @ ! ct-rp rp @ !
             ct-bind-n bn @ ! ct-save-n sn @ !
         end
         ct-calls ct-calls @ 1 - !
@@ -40997,6 +41312,7 @@ word ct-builtin-id
         ["ct-parser-unregister-block-opener"] => 340 ["ct-macro-context"] => 341
         ["ct-tokenizer-get-config"] => 342 ["ct-tokenizer-set-config"] => 343
         ["ct-tokenizer-run"] => 344 ["__meta-runtime-source"] => 345
+        ["ct-definition-set-rstack-effect"] => 346
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -41989,6 +42305,7 @@ word add-builtins
         "ct-definition-rename ct-definition-rename-by-name ct-definition-set-asm " pa @ pn @ l @ add-builtin-names
         "ct-definition-set-asm-by-name ct-definition-set-body " pa @ pn @ l @ add-builtin-names
         "ct-definition-set-body-by-name ct-definition-set-effect " pa @ pn @ l @ add-builtin-names
+        "ct-definition-set-rstack-effect " pa @ pn @ l @ add-builtin-names
         "ct-definition-set-flags ct-definition-set-flags-by-name " pa @ pn @ l @ add-builtin-names
         "ct-definition-set-priority ct-definition-set-priority-by-name " pa @ pn @ l @ add-builtin-names
         "ct-definition-source ct-definition-source-by-name ct-definition-unregister " pa @ pn @ l @ add-builtin-names
@@ -43848,7 +44165,7 @@ word ct-builtin
         [336] => b-session-commit [337] => b-session-rollback [338] => b-parser-slice
         [339] => b-parser-tail [340] => b-unregister-opener [341] => b-macro-context
         [342] => b-tokenizer-get-config [343] => b-tokenizer-set-config
-        [344] => b-tokenizer-run [345] => b-meta-source
+        [344] => b-tokenizer-run [345] => b-meta-source [346] => b-def-set-rstack-effect
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end
@@ -53612,8 +53929,11 @@ word rc-rstack-ops
                     o @ @ 7 == if
                         o @ rc-res
                         with e in
-                            o @ 8 + @ o @ 16 + @ rc-name-id dup 36 >= swap 45 <= and if 1 ret end
                             e @ if
+                                # (a word whose comment gives an R: effect: it uses its
+                                # caller's return stack, a loop's counter there)
+                                e @ fx-rdecl
+                                fx-rok @ if fx-rkn @ not fx-rin @ 0 != or fx-rout @ 0 != or else 0 end if 1 ret end
                                 e @ 112 + @ 16 band e @ 32 + @ 0 == and if
                                     e @ 120 + @ if e @ 120 + @ str-text "r13" has-text? if 1 ret end end
                                 end

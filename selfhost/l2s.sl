@@ -62097,7 +62097,7 @@ word usage
     "  -o OUTPUT           output path: a.out, or libSTEM.so, libSTEM.a or STEM.o" say
     "                      for --artifact shared, static and obj, or STEM.asm with" say
     "                      --emit-asm; - writes the assembly to stdout" say
-    "  -I DIR              add an import search path (repeatable)" say
+    "  -I, --include DIR   add an import search path (repeatable)" say
     "  -D NAME             define NAME for ifdef/ifndef (repeatable)" say
     "  -l LIB              link a library: -l m, -l libfoo.so, or a path" say
     "  -L DIR, -Wl,OPT     passed to ld; FILE.o, FILE.a and FILE.so are linked" say
@@ -66040,6 +66040,8 @@ word main
                 else opt @ '-' == if
                     a @ n @ "--artifact" s= if
                         take 3 !
+                    else a @ n @ "--include" s= if
+                        take 1 !
                     else a @ n @ "--macro-profile" s= if
                         mprof-to "stderr" mprof-ton swap ! ! take 7 !
                     else a @ n @ "--ct-profile" s= if
@@ -66050,7 +66052,7 @@ word main
                         take 6 ! take-a a @ ! take-n n @ !
                     else
                         a @ n @ long-option
-                    end end end end
+                    end end end end end
                 else opt @ 'o' == if
                     n @ 2 == if take 4 ! else out-path a @ 2 + ! end
                 else opt @ 'I' == if

@@ -42,9 +42,10 @@ Install
 
 Language server
 
-  `l2 lsp` speaks LSP on stdin/stdout: diagnostics, hover (stack effects
-  and docs), go-to-definition, completion, references, rename, document
-  symbols, formatting.
+  `l2 lsp` speaks LSP on stdin/stdout: diagnostics and their quick fixes,
+  hover (stack effects and docs), go-to-definition, completion, signature
+  help, references, rename, document and workspace symbols, formatting,
+  folding, semantic tokens.
 
   Neovim 0.11+:
 

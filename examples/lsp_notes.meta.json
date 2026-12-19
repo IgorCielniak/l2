@@ -1,0 +1,4 @@
+{
+  "description": "a language server for plain-text notes on libs/lsp.sl: hover counts a word, TODO lines are warnings; the .stdin is an LSP session",
+  "run_example": true
+}

@@ -2,9 +2,10 @@ L2 for Visual Studio Code
 =========================
 
 Highlighting (a TextMate grammar), indentation, bracket and comment
-handling, snippets, and the L2 language server (`l2 lsp`: diagnostics,
-hover with stack effects and docs, go-to-definition, completion,
-references, rename, document symbols, formatting with `l2 fmt`).
+handling, snippets, and the L2 language server (`l2 lsp`: diagnostics and
+their quick fixes, hover with stack effects and docs, go-to-definition,
+completion, signature help, references, rename, document and workspace
+symbols, formatting with `l2 fmt`, folding, semantic tokens).
 
 Files
   package.json                    the extension manifest

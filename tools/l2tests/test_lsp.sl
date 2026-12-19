@@ -1,0 +1,355 @@
+# The language server (tools/l2lsp.sl over libs/l2lsp.sl and libs/lsp.sl,
+# `l2 lsp`; built by the compiler under test, its diagnostics the compiler
+# under test's): scripted sessions over a small workspace (hover,
+# definition, references, rename, symbols, formatting, completion,
+# signature help, folding, semantic tokens, inlay hints, diagnostics and
+# their quick fixes, ranged changes in UTF-16 positions), the protocol's
+# errors and exit status, and `l2 stack` (--stack).
+#
+#   build/l2c tools/l2tests/test_lsp.sl -o build/l2tests/test_lsp
+#   build/l2tests/test_lsp
+
+import ./support.sl
+
+global __lt_in          # the session's messages (a strbuf)
+global __lt_msgs        # the server's messages (a JSON array)
+
+#lib-text [*] -> [*, addr | len]
+word lib-text
+    "import stdlib.sl
+
+#sq [* | n] -> [* | n2]
+# The square of n.
+word sq dup * end
+"
+end
+
+#main-text [*] -> [*, addr | len]
+word main-text
+    "import lib.sl
+
+#twice [* | n] -> [* | n2]
+word twice
+    2 *
+end
+
+word main
+    3 sq twice puti cr
+    0
+end
+"
+end
+
+#workspace [*] -> [*, addr | len]
+# The workspace (lib.sl and main.sl) in the scratch directory: its path.
+word workspace
+    "ws" scratch-path 2dup mkdir_p drop
+    "ws/lib.sl" lib-text write-scratch 2drop
+    "ws/main.sl" main-text write-scratch 2drop
+end
+
+#uri-of [*, name | name_len] -> [*, addr | len]
+# The URI of a file of the workspace.
+word uri-of "ws/" 2swap str_cat scratch-path "file://" 2swap str_cat end
+
+#quoted [*, addr | len] -> [*, addr | len]
+# The text as a JSON string.
+word quoted json_new_str dup json_to_str rot json_free end
+
+#begin-session [*] -> [*]
+# A new session: initialize, the workspace its root.
+word begin-session
+    1024 strbuf_new __lt_in swap !
+    1 "initialize" "{\"rootUri\":" workspace "file://" 2swap str_cat quoted str_cat "}" str_cat request
+end
+
+#__lt_frame [*, addr | len] -> [*]
+# A message, framed.
+word __lt_frame
+    with a n in
+        __lt_in @ "Content-Length: " strbuf_append n @ strbuf_append_int "\r\n\r\n" strbuf_append
+        a @ n @ strbuf_append drop
+    end
+end
+
+#request [*, id, method, method_len, params | params_len] -> [*]
+word request
+    with id ma mn pa pn in
+        "{\"jsonrpc\":\"2.0\",\"id\":" id @ int>s str_cat ",\"method\":" str_cat ma @ mn @ quoted str_cat
+        ",\"params\":" str_cat pa @ pn @ str_cat "}" str_cat __lt_frame
+    end
+end
+
+#notify [*, method, method_len, params | params_len] -> [*]
+word notify
+    with ma mn pa pn in
+        "{\"jsonrpc\":\"2.0\",\"method\":" ma @ mn @ quoted str_cat
+        ",\"params\":" str_cat pa @ pn @ str_cat "}" str_cat __lt_frame
+    end
+end
+
+#open-doc [*, name | name_len] -> [*]
+# didOpen of the workspace's file (its text as on disk).
+word open-doc
+    with na nn in
+        "ws/" na @ nn @ str_cat read-scratch
+        with ta tn in
+            "textDocument/didOpen"
+            "{\"textDocument\":{\"uri\":" na @ nn @ uri-of quoted str_cat
+            ",\"languageId\":\"l2\",\"version\":1,\"text\":" str_cat ta @ tn @ quoted str_cat "}}" str_cat
+            notify
+        end
+    end
+end
+
+#doc [*, name | name_len] -> [*, addr | len]
+# {"uri": ...} of the workspace's file.
+word doc "{\"uri\":" 2swap uri-of quoted str_cat "}" str_cat end
+
+#at [*, name, name_len, line | character] -> [*, addr | len]
+# Text-document-position params.
+word at
+    with na nn l c in
+        "{\"textDocument\":" na @ nn @ doc str_cat ",\"position\":{\"line\":" str_cat l @ int>s str_cat
+        ",\"character\":" str_cat c @ int>s str_cat "}}" str_cat
+    end
+end
+
+#end-session [*] -> [*]
+# shutdown and exit, the server run on the session; its messages kept.
+word end-session
+    999 "shutdown" "null" request
+    "exit" "null" notify
+    l2lsp-cmd __lt_in @ strbuf_data __lt_in @ strbuf_len cmd_stdin 120000 cmd_timeout run
+    code 0 assert=
+    code 0 != if err fail-test end
+    out messages __lt_msgs swap !
+end
+
+#messages [*, addr | len] -> [* | array]
+# The framed messages of the output, parsed.
+word messages
+    json_new_array 0
+    with a n arr at in
+        while at @ n @ < do
+            a @ at @ + n @ at @ - "\r\n\r\n" index_of
+            with h in
+                h @ 0 < if "a message without its header" fail-test end
+                a @ at @ + 16 + h @ 16 - parse_int drop
+                with len in
+                    at @ h @ + 4 +
+                    with body in
+                        arr @ a @ body @ + len @ json_parse json_push arr swap !
+                        at body @ len @ + !
+                    end
+                end
+            end
+        end
+        arr @
+    end
+end
+
+#reply [* | id] -> [* | message]
+# The server's answer to the request.
+word reply
+    with id in
+        0
+        while dup __lt_msgs @ json_len < do
+            __lt_msgs @ over json_at
+            with m in
+                m @ "id" json_get json_int id @ == m @ "id" json_get 0 != and if drop m @ ret end
+            end
+            1 +
+        end
+        drop
+        "no answer to request " id @ int>s str_cat fail-test 0
+    end
+end
+
+#result [* | id] -> [*, addr | len]
+# The answer's result as compact JSON.
+word result reply "result" json_get json_to_str end
+
+#published [*, uri | uri_len] -> [*, addr | len]
+# The last diagnostics published for the URI, as compact JSON.
+word published
+    0
+    with ua un last in
+        0
+        while dup __lt_msgs @ json_len < do
+            __lt_msgs @ over json_at
+            with m in
+                m @ "method" json_get json_str "textDocument/publishDiagnostics" streq if
+                    m @ "params" json_get "uri" json_get json_str ua @ un @ streq if last m @ ! end
+                end
+            end
+            1 +
+        end
+        drop
+        last @ 0 == if "null" ret end
+        last @ "params" json_get "diagnostics" json_get json_to_str
+    end
+end
+
+test "hover, definition, references and rename"
+    begin-session
+    "main.sl" open-doc
+    2 "textDocument/hover" "main.sl" 8 7 at request
+    3 "textDocument/definition" "main.sl" 8 7 at request
+    4 "textDocument/references" "main.sl" 8 11 at request
+    5 "textDocument/rename" "main.sl" 8 11 at 1 - ",\"newName\":\"double\"}" str_cat request
+    6 "textDocument/rename" "main.sl" 8 16 at 1 - ",\"newName\":\"x\"}" str_cat request
+    7 "textDocument/hover" "main.sl" 4 4 at request
+    end-session
+    2 result
+    2dup "sq [* | n] -> [* | n2]" assert-contains
+    2dup "The square of n." assert-contains
+    2dup "lib.sl:5" assert-contains
+    2dup "stack after `sq`: `[n2]`" assert-contains
+    "{\"start\":{\"line\":8,\"character\":6},\"end\":{\"line\":8,\"character\":8}}" assert-contains
+    3 result "{\"uri\":" "lib.sl" uri-of quoted str_cat
+    ",\"range\":{\"start\":{\"line\":4,\"character\":5},\"end\":{\"line\":4,\"character\":7}}}" str_cat assert-str=
+    "main.sl" uri-of quoted
+    with u un in
+        4 result
+        "[{\"uri\":" u @ un @ str_cat ",\"range\":{\"start\":{\"line\":3,\"character\":5},\"end\":{\"line\":3,\"character\":10}}},"
+        str_cat "{\"uri\":" str_cat u @ un @ str_cat
+        ",\"range\":{\"start\":{\"line\":8,\"character\":9},\"end\":{\"line\":8,\"character\":14}}}]" str_cat assert-str=
+        5 result
+        2dup "{\"changes\":{" u @ un @ str_cat ":[" str_cat assert-starts-with
+        "\"newText\":\"double\"" assert-contains
+    end
+    # puti is the stdlib's: not renamed
+    6 reply "error" json_get
+    dup "code" json_get json_int -32602 assert=
+    "message" json_get json_str "'puti' is defined outside the workspace" assert-contains
+    7 result "stack after `2`: `[n 2]`" assert-contains
+end
+
+test "symbols, formatting, completion, signature help, folding, tokens and hints"
+    begin-session
+    "ws/messy.sl" "import stdlib.sl\nword  f\n1   2 +\nend\n" write-scratch 2drop
+    "main.sl" open-doc
+    "messy.sl" open-doc
+    2 "textDocument/documentSymbol" "{\"textDocument\":" "main.sl" doc str_cat "}" str_cat request
+    3 "textDocument/formatting" "{\"textDocument\":" "messy.sl" doc str_cat ",\"options\":{}}" str_cat request
+    4 "textDocument/formatting" "{\"textDocument\":" "main.sl" doc str_cat ",\"options\":{}}" str_cat request
+    5 "workspace/symbol" "{\"query\":\"SQ\"}" request
+    6 "textDocument/completion" "main.sl" 8 5 at request
+    7 "textDocument/signatureHelp" "main.sl" 8 8 at request
+    8 "textDocument/foldingRange" "{\"textDocument\":" "main.sl" doc str_cat "}" str_cat request
+    9 "textDocument/semanticTokens/full" "{\"textDocument\":" "main.sl" doc str_cat "}" str_cat request
+    10 "textDocument/inlayHint" "{\"textDocument\":" "main.sl" doc str_cat
+    ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":20,\"character\":0}}}" str_cat request
+    end-session
+    # (the stack after each line's last token)
+    10 result "[{\"position\":{\"line\":4,\"character\":7},\"label\":\"[x3]\",\"kind\":1,\"paddingLeft\":true},{\"position\":{\"line\":8,\"character\":22},\"label\":\"[]\",\"kind\":1,\"paddingLeft\":true},{\"position\":{\"line\":9,\"character\":5},\"label\":\"[0]\",\"kind\":1,\"paddingLeft\":true}]" assert-str=
+    2 result
+    2dup "{\"name\":\"twice\",\"kind\":12," assert-contains
+    "{\"name\":\"main\",\"kind\":12," assert-contains
+    3 result "[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":4,\"character\":0}},\"newText\":\"import stdlib.sl\\nword f\\n    1 2 +\\nend\\n\"}]" assert-str=
+    4 result "[]" assert-str=
+    5 result
+    2dup "{\"name\":\"sq\",\"kind\":12," assert-contains
+    "lib.sl" assert-contains
+    6 result
+    2dup "{\"label\":\"twice\",\"kind\":3,\"detail\":\"[* | n] -> [* | n2]\"}" assert-contains
+    2dup "{\"label\":\"dup\",\"kind\":3,\"detail\":\"[* | x] -> [*, x | x]\"}" assert-contains
+    2dup "{\"label\":\"while\",\"kind\":14}" assert-contains
+    "\"label\":\"__" assert-not-contains
+    7 result "{\"signatures\":[{\"label\":\"sq [* | n] -> [* | n2]\",\"parameters\":[{\"label\":\"n\"}]}],\"activeSignature\":0,\"activeParameter\":0}" assert-str=
+    8 result "[{\"startLine\":3,\"endLine\":5},{\"startLine\":7,\"endLine\":10}]" assert-str=
+    # import (keyword), the comment, word twice, 2 *, end, ...
+    9 result "{\"data\":[0,0,6,0,0,2,0,26,6,0,1,0,4,0,0,0,5,5,1,0,1,4,1,4,0,0,2,1,1,0,1,0,3,0,0," assert-starts-with
+end
+
+test "diagnostics and their quick fixes"
+    begin-session
+    "ws/bad.sl" "import stdlib.sl\n\nword main\n    \"é\" drop putti cr\n    0\nend\n" write-scratch 2drop
+    "bad.sl" open-doc
+    2 "textDocument/codeAction" "{\"textDocument\":" "bad.sl" doc str_cat
+    ",\"range\":{\"start\":{\"line\":3,\"character\":13},\"end\":{\"line\":3,\"character\":13}},\"context\":{\"diagnostics\":[]}}"
+    str_cat request
+    end-session
+    "bad.sl" uri-of published
+    # (é: two bytes, one UTF-16 unit)
+    "[{\"range\":{\"start\":{\"line\":3,\"character\":13},\"end\":{\"line\":3,\"character\":14}},\"severity\":1,\"code\":\"emission-unknown-word\",\"source\":\"l2\",\"message\":\"unknown word 'putti'\"}]" assert-str=
+    2 result
+    2dup "\"title\":\"fix: unknown word 'putti'\",\"kind\":\"quickfix\"" assert-contains
+    "{\"range\":{\"start\":{\"line\":3,\"character\":13},\"end\":{\"line\":3,\"character\":18}},\"newText\":\"puti\"}" assert-contains
+end
+
+test "ranged changes"
+    begin-session
+    "main.sl" open-doc
+    # (line 8 "    3 sq twice ...": sq becomes 𝄞x sq, two UTF-16 units before it)
+    "textDocument/didChange" "{\"textDocument\":{\"uri\":" "main.sl" uri-of quoted str_cat
+    ",\"version\":2},\"contentChanges\":[{\"range\":{\"start\":{\"line\":8,\"character\":6},\"end\":{\"line\":8,\"character\":6}},\"text\":\"𝄞x \"}]}"
+    str_cat notify
+    2 "textDocument/hover" "main.sl" 8 10 at request
+    3 "textDocument/hover" "main.sl" 8 7 at request
+    end-session
+    2 result "{\"start\":{\"line\":8,\"character\":10},\"end\":{\"line\":8,\"character\":12}}" assert-contains
+    3 result "stack after `𝄞x`: `[?]`" assert-contains
+    "main.sl" uri-of published "unknown word '𝄞x'" assert-contains
+end
+
+test "the protocol's errors and exit status"
+    1024 strbuf_new __lt_in swap !
+    1 "textDocument/hover" "{}" request
+    2 "initialize" "{\"rootUri\":null}" request
+    3 "nope/nope" "{}" request
+    999 "shutdown" "null" request
+    4 "textDocument/hover" "{}" request
+    "exit" "null" notify
+    l2lsp-cmd __lt_in @ strbuf_data __lt_in @ strbuf_len cmd_stdin 120000 cmd_timeout run
+    code 0 assert=
+    out messages __lt_msgs swap !
+    1 reply "error" json_get "code" json_get json_int -32002 assert=
+    2 reply "result" json_get "serverInfo" json_get "name" json_get json_str "l2lsp" assert-str=
+    3 reply "error" json_get "code" json_get json_int -32601 assert=
+    4 reply "error" json_get "code" json_get json_int -32600 assert=
+    # exit before shutdown: status 1
+    1024 strbuf_new __lt_in swap !
+    1 "initialize" "{}" request
+    "exit" "null" notify
+    l2lsp-cmd __lt_in @ strbuf_data __lt_in @ strbuf_len cmd_stdin 120000 cmd_timeout run
+    code 1 assert=
+end
+
+test "l2 stack"
+    "stack.sl" "import stdlib.sl
+
+#sq [* | n] -> [* | n2]
+word sq dup * end
+
+#area [*, w | h] -> [* | a]
+word area
+    * 2 sq +
+    \"hi\" 2drop
+    &sq drop
+    1 if 3 else 4 end
+end
+" write-scratch
+    with pa pn in
+        l2lsp-cmd "--stack" cmd_arg pa @ pn @ cmd_arg "area" cmd_arg run
+        code 0 assert=
+        out "area [*, w | h] -> [* | a]
+      8:5  *      [x3]
+      8:7  2      [x3 2]
+      8:9  sq     [x3 n2]
+     8:12  +      [x3]
+      9:5  \"hi\"   [x3 addr len]
+     9:10  2drop  [x3]
+     10:5  &sq    [x3 &sq]
+     10:9  drop   [x3]
+     11:5  1      [x3 1]
+     11:7  if     [x3]
+    11:10  3      [x3 3]
+    11:17  4      [x3 3 4]
+" assert-str=
+        l2lsp-cmd "--stack" cmd_arg pa @ pn @ cmd_arg "nope" cmd_arg run
+        code 1 assert=
+        out "l2 stack: no word 'nope' in " assert-starts-with
+    end
+end

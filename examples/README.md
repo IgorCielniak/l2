@@ -19,6 +19,7 @@ example is the input the test suite gives it, so it is a good first run.
 | [snake.sl](snake.sl) | the Snake game in the terminal, in real time (WASD to steer, q to quit) |
 | [http_server.sl](http_server.sl) | an HTTP/1.1 server on raw syscalls, one connection at a time (127.0.0.1:8080, `/shutdown` stops it) |
 | [http_server_async.sl](http_server_async.sl) | the same server with a task of `async.sl` per connection |
+| [lsp_notes.sl](lsp_notes.sl) | a language server for plain-text notes on `libs/lsp.sl`: hover counts the word, each TODO is a warning; its `.stdin` is an editor's session |
 | [eval_runtime.sl](eval_runtime.sl) | `eval` and `eval_program` from `libl2`: L2 source compiled and run by the program itself |
 | [hma_test.sl](hma_test.sl) | the `hma.sl` heap: allocations, frees and its free list |
 | [time_accuracy.sl](time_accuracy.sl) | measures a one-second sleep with the monotonic clock |
@@ -35,6 +36,7 @@ the program):
 ./l2 run examples/json_query.sl name servers.0.host < examples/json_query.stdin
 ./l2 run examples/calc.sl              # type expressions, Ctrl-D to end
 ./l2 run examples/game_of_life.sl
+./l2 run examples/lsp_notes.sl < examples/lsp_notes.stdin
 ```
 
 or build an executable with `l2c` and run it:

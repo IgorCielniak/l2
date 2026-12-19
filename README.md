@@ -1460,8 +1460,11 @@ ownership rules all modules follow are in
 | Language | `gvars.sl` (`global`), `defer.sl`, `debug.sl` (`dump`, `assert`, ...), `test.sl` (unit tests), `eval.sl` (L2 text compiled and run by the program), `control.sl` and the compile-time libraries of [More Metaprogramming](#more-metaprogramming) |
 
 [libs/](libs/) has larger libraries: `fn.sl` (functions with parameters, infix
-expressions and `return`, a compile-time DSL) and `nob.sl` (running shell commands
-from build programs).
+expressions and `return`, a compile-time DSL), `nob.sl` (running shell commands
+from build programs) and `lsp.sl` (language servers: the protocol over stdin and
+stdout, the open documents with their changes, UTF-16 positions; a server gives
+its handlers for the methods it answers, as `l2lsp.sl`, the L2 server, does). The
+tools' own code is there too: `l2fmt.sl`, `l2cov.sl`, `l2prof.sl` and `l2lsp.sl`.
 
 ---
 
@@ -1478,7 +1481,7 @@ puts it in `PREFIX/bin`). It runs `l2c`:
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
-| `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.py`) |
+| `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the stdlib's words, the interactive prompt, a diagnostic code |
 
 ### The REPL

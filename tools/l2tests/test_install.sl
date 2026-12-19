@@ -28,7 +28,7 @@ test "make install and make uninstall"
     "prefix" scratch-path
     with p pn in
         "install" p @ pn @ make ok
-        "bin/l2c bin/l2 lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2c.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof"
+        "bin/l2c bin/l2 lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2c.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2lsp"
         split_ws
         with files in
             files @ strlist_len upto
@@ -46,7 +46,7 @@ test "make install and make uninstall"
             "XDG_CACHE_HOME" w @ wn @ ".cache" path_join cmd_env "L2_COMPILER" "l2c" cmd_env run
             code 0 assert=
             out "installed\n" assert-str=
-            # (the installed tools: l2 fmt, cov and prof run them)
+            # (the installed tools: l2 fmt, cov, prof and stack run them)
             p @ pn @ "bin/l2" path_join cmd_new "fmt" cmd_arg "-" cmd_arg "word main\n0\nend\n" cmd_stdin run
             code 0 assert= out "word main\n    0\nend\n" assert-str=
             p @ pn @ "bin/l2" path_join cmd_new "cov" cmd_arg "p.sl" cmd_arg w @ wn @ cmd_cwd
@@ -55,6 +55,8 @@ test "make install and make uninstall"
             p @ pn @ "bin/l2" path_join cmd_new "prof" cmd_arg "p.sl" cmd_arg w @ wn @ cmd_cwd
             "XDG_CACHE_HOME" w @ wn @ ".cache" path_join cmd_env "L2_COMPILER" "l2c" cmd_env run
             out "installed\n" assert-contains
+            p @ pn @ "bin/l2" path_join cmd_new "stack" cmd_arg "p.sl" cmd_arg "main" cmd_arg w @ wn @ cmd_cwd run
+            code 0 assert= out "\"installed\"  [addr len]" assert-contains
         end
         "pkg-config" have? if
             "pkg-config" cmd_new "--libs" cmd_arg "libl2" cmd_arg

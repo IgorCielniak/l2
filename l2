@@ -114,13 +114,13 @@ def source_or_project(args: list) -> tuple:
 def l2_tool(name: str) -> Path | None:
     """A tool written in L2 (tools/NAME.sl): installed beside this script
     (tools/NAME), else built by l2c into build/NAME when it is missing or
-    older than its sources (tools/NAME.sl, libs/NAME.sl, the stdlib)."""
+    older than its sources (tools/NAME.sl, libs/*.sl, the stdlib)."""
     installed = ROOT / "tools" / name
     if installed.is_file() and os.access(installed, os.X_OK):
         return installed
     source = ROOT / "tools" / f"{name}.sl"
     built = ROOT / "build" / name
-    sources = [source, ROOT / "libs" / f"{name}.sl", *sorted((ROOT / "stdlib").glob("*.sl"))]
+    sources = [source, *sorted((ROOT / "libs").glob("*.sl")), *sorted((ROOT / "stdlib").glob("*.sl"))]
     newest = max(p.stat().st_mtime for p in sources if p.exists())
     if built.exists() and built.stat().st_mtime >= newest:
         return built
@@ -371,9 +371,14 @@ def main(argv: list) -> int:
     if cmd == "stack":
         if len(args) != 2:
             sys.exit("usage: l2 stack FILE WORD")
-        return run_cmd([sys.executable, str(ROOT / "tools" / "l2lsp.py"), "--stack", *args])
+        tool = l2_tool("l2lsp")
+        return run_cmd([str(tool), "--root", str(ROOT), "--stack", *args]) if tool else 1
     if cmd == "lsp":
-        os.execv(sys.executable, [sys.executable, str(ROOT / "tools" / "l2lsp.py"), *args])
+        tool = l2_tool("l2lsp")
+        if tool is None:
+            return 1
+        compiler = ["--compiler", str(L2C)] if L2C.exists() else []
+        os.execv(str(tool), [str(tool), "--root", str(ROOT), *compiler, *args])
     if cmd in ("docs", "repl", "explain", "clean", "version"):
         compiler, args = compiler_cmd(args)
         flag = {"docs": ["--docs"], "repl": ["--repl"], "explain": ["--explain"], "clean": ["--clean"],

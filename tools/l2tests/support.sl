@@ -275,6 +275,7 @@ word l2c root l2c-in end
 global __sup_l2fmt          # the formatter this test built (a path), or 0
 global __sup_l2cov          # the coverage tool this test built, or 0
 global __sup_l2prof         # the profile tool this test built, or 0
+global __sup_l2lsp          # the language server this test built, or 0
 
 #__sup_tool [*, cell, name | name_len] -> [* | path]
 # A tool written in L2 (tools/NAME.sl): built by the compiler under test
@@ -312,6 +313,15 @@ end
 # directory.
 word l2prof-cmd
     scratch __sup_l2prof "l2prof" __sup_tool dup strlen __sup_command
+end
+
+#l2lsp-cmd [*] -> [* | cmd]
+# The language server (tools/l2lsp.sl, `l2 lsp` and `l2 stack`), run in
+# the scratch directory: the root's stdlib, the compiler under test's
+# diagnostics.
+word l2lsp-cmd
+    scratch __sup_l2lsp "l2lsp" __sup_tool dup strlen __sup_command
+    "--root" cmd_arg root cmd_arg "--compiler" cmd_arg l2c-path cmd_arg
 end
 
 #python-in [*, dir | dir_len] -> [* | cmd]

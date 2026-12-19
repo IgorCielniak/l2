@@ -1,0 +1,13 @@
+Content-Length: 140
+
+{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"hoverProvider":true,"textDocumentSync":2},"serverInfo":{"name":"notes","version":"1.0"}}}Content-Length: 258
+
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///notes/today.txt","diagnostics":[{"range":{"start":{"line":1,"character":0},"end":{"line":1,"character":4}},"severity":2,"source":"notes","message":"something left to do"}]}}Content-Length: 183
+
+{"jsonrpc":"2.0","id":2,"result":{"contents":{"kind":"markdown","value":"**milk**: 3 times in this note"},"range":{"start":{"line":1,"character":25},"end":{"line":1,"character":29}}}}Content-Length: 120
+
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///notes/today.txt","diagnostics":[]}}Content-Length: 180
+
+{"jsonrpc":"2.0","id":3,"result":{"contents":{"kind":"markdown","value":"**Zoë**: once in this note"},"range":{"start":{"line":1,"character":11},"end":{"line":1,"character":14}}}}Content-Length: 38
+
+{"jsonrpc":"2.0","id":4,"result":null}

@@ -17,9 +17,15 @@
 #   \n \t \r \f \v \0 \xHH   those bytes; \ before any other byte: the byte
 #   ^ $          the start and the end (before a final newline too), or of
 #                any line with REGEX_MULTILINE
-#   (...)        a group (numbered from 1 by its "("); (?:...) one without a
+#   (...)        a group (numbered from 1 by its "("); (?P<name>...) one
+#                too (the name is not kept); (?:...) one without a
 #                number; (?i) (?m) (?s) at the start set REGEX_ICASE,
 #                REGEX_MULTILINE, REGEX_DOTALL
+#   (?=...) (?!...)    what follows matches, does not match (taking none
+#                of it)
+#   (?<=...) (?<!...)  what comes before matches, does not match (a part of
+#                a fixed width: "look-behind requires fixed-width pattern"
+#                else); the groups in a look-around keep no place
 #   a|b          either
 #   * + ? {n} {n,} {,m} {n,m}   repetition, greedy; followed by ? lazy
 #
@@ -57,11 +63,14 @@ const __RE_NWORDB 11
 const __RE_STRBEG 12
 const __RE_STREND 13
 const __RE_PROGRESS 14
+const __RE_LOOKI 15
+const __RE_LOOKEND 16
 const __RE_CAT 20
 const __RE_ALT 21
 const __RE_REP 22
 const __RE_GROUP 23
 const __RE_EMPTY 24
+const __RE_LOOK 25
 
 # A compiled regex (heap allocated, 10 cells):
 #   [re +  0]  the instructions
@@ -100,6 +109,7 @@ global __rx_pc
 global __rx_sp
 global __rx_steps
 global __rx_limit
+global __rx_floor
 
 #regex_error [*] -> [*, addr | len]
 # Why the last regex_compile failed (an empty string when it did not).
@@ -151,7 +161,7 @@ word __re_free_node
     dup @ dup __RE_CAT == swap __RE_ALT == or if
         dup 8 + @ __re_free_node dup 16 + @ __re_free_node
     end
-    dup @ dup __RE_REP == swap __RE_GROUP == or if dup 8 + @ __re_free_node end
+    dup @ dup __RE_REP == over __RE_GROUP == or swap __RE_LOOK == or if dup 8 + @ __re_free_node end
     dup @ __RE_CLASS == if dup 8 + @ hfree end
     hfree
 end
@@ -341,12 +351,74 @@ word __re_close
     __re_peek ')' == if __re_adv else "missing ), unterminated subpattern" __re_fail end
 end
 
+#__re_width [* | node] -> [* | width]
+# How many bytes the node matches, -1 when that varies.
+word __re_width
+    dup @
+    with nd k in
+        k @ __RE_CHAR == k @ __RE_ANY == or k @ __RE_ANYNL == or k @ __RE_CLASS == or if 1 ret end
+        k @ __RE_CAT == k @ __RE_ALT == or if
+            nd @ 8 + @ __re_width nd @ 16 + @ __re_width
+            with x y in
+                x @ 0 < y @ 0 < or if -1 ret end
+                k @ __RE_CAT == if x @ y @ + ret end
+                x @ y @ == if x @ else -1 end
+            end
+            ret
+        end
+        k @ __RE_GROUP == if nd @ 8 + @ __re_width ret end
+        k @ __RE_REP == if
+            nd @ 16 + @ nd @ 24 + @ != if -1 ret end
+            nd @ 8 + @ __re_width dup 0 < if ret end
+            nd @ 16 + @ *
+            ret
+        end
+        0
+    end
+end
+
+#__re_look [* | kind] -> [* | node]
+# A look-around (its "(?=", "(?!", "(?<=" or "(?<!" taken): kind 0
+# ahead, 1 not ahead, 2 behind, 3 not behind.
+word __re_look
+    __re_alt __re_close
+    with kind child in
+        __RE_LOOK child @ kind @ __re_node
+        kind @ 2 >= if
+            child @ __re_width
+            dup 0 < if drop "look-behind requires fixed-width pattern" __re_fail 0 end
+            over 24 + swap !
+        end
+    end
+end
+
+#__re_capture [*] -> [* | node]
+# A numbered group, its "(" taken.
+word __re_capture
+    __re_ng @ __re_ng dup @ 1 + !
+    with idx in
+        __re_alt __re_close
+        __RE_GROUP swap idx @ __re_node
+    end
+end
+
 #__re_group [*] -> [* | node]
 # A group (the "(" taken).
 word __re_group
     __re_peek '?' == if
         __re_adv
         __re_peek ':' == if __re_adv __re_alt __re_close ret end
+        __re_peek '=' == if __re_adv 0 __re_look ret end
+        __re_peek '!' == if __re_adv 1 __re_look ret end
+        __re_peek '<' == __re_peek2 '=' == and if __re_adv __re_adv 2 __re_look ret end
+        __re_peek '<' == __re_peek2 '!' == and if __re_adv __re_adv 3 __re_look ret end
+        __re_peek 'P' == __re_peek2 '<' == and if
+            __re_adv __re_adv
+            0
+            while __re_peek dup 0 >= swap '>' != and do __re_adv 1 + end
+            __re_peek '>' != swap 0 == or if "missing >, unterminated name" __re_fail __re_empty ret end
+            __re_adv __re_capture ret
+        end
         0
         begin
             __re_peek __re_flagbit dup 0 == if drop break end
@@ -357,11 +429,7 @@ word __re_group
         end
         drop "unsupported group syntax after (?" __re_fail __re_empty ret
     end
-    __re_ng @ __re_ng dup @ 1 + !
-    with idx in
-        __re_alt __re_close
-        __RE_GROUP swap idx @ __re_node
-    end
+    __re_capture
 end
 
 #__re_atom [*] -> [* | node]
@@ -609,6 +677,15 @@ word __re_gen
             ret
         end
         k @ __RE_REP == if nd @ __re_gen_rep end
+        k @ __RE_LOOK == if
+            # (the part after it: where to go on when it holds)
+            __RE_LOOKI 0 nd @ 16 + @ nd @ 24 + @ 4 * + __re_emit
+            with at in
+                nd @ 8 + @ __re_gen
+                __RE_LOOKEND 0 0 __re_emit drop
+                at @ __re_ins 8 + __re_nprog @ !
+            end
+        end
     end
 end
 
@@ -761,6 +838,8 @@ word __rx_step
             [__RE_NWORDB] => __rx_prev __re_isword __rx_cur __re_isword == __rx_zw
             [__RE_STRBEG] => __rx_sp @ 0 == __rx_zw
             [__RE_STREND] => __rx_sp @ __rx_n @ == __rx_zw
+            [__RE_LOOKI] => a @ b @ __rx_look
+            [__RE_LOOKEND] => 3
             [__RE_PROGRESS] =>
                 __rx_caps @ a @ 8 * + @ __rx_sp @ != if
                     __rx_pc dup @ 1 + !
@@ -773,12 +852,77 @@ word __rx_step
     end
 end
 
+#__rx_unwind [* | top] -> [*]
+# Takes the backtracking stack down to top, undoing the captures made
+# since (the choices left are dropped).
+word __rx_unwind
+    with t0 in
+        while __rx_top @ t0 @ > do
+            __rx_top dup @ 1 - !
+            __rx_top @ 16 * __rx_stk @ + dup @ swap 8 + @
+            over 0 < if
+                swap neg 1 - 8 * __rx_caps @ + swap !
+            else
+                2drop
+            end
+        end
+    end
+end
+
+#__rx_sub [* | target] -> [* | found]
+# Runs a look-around's instructions to its end (at the position target,
+# when that is not -1).
+word __rx_sub
+    with target in
+        begin
+            __rx_steps dup @ 1 + !
+            __rx_steps @ __rx_limit @ > if 0 ret end
+            __rx_step
+            dup 1 == if
+                drop
+            else
+                3 == if
+                    target @ 0 < __rx_sp @ target @ == or if 1 ret end
+                end
+                __rx_backtrack not if 0 ret end
+            end
+        again
+    end
+end
+
+#__rx_look [*, after | how] -> [* | r]
+# A look-around (how: its kind, plus 4 times its width behind): 1 when it
+# holds (on at after, the position as it was), else 0.
+word __rx_look
+    dup 3 band swap 4 /
+    with after kind w in
+        __rx_pc @ __rx_sp @ __rx_floor @ __rx_top @
+        with pc0 sp0 floor0 top0 in
+            sp0 @ kind @ 2 >= if w @ - end
+            dup 0 < if
+                drop 0
+            else
+                __rx_sp swap ! pc0 @ 1 + __rx_pc swap ! top0 @ __rx_floor swap !
+                kind @ 2 >= if sp0 @ else -1 end __rx_sub
+            end
+            top0 @ __rx_unwind
+            floor0 @ __rx_floor swap ! sp0 @ __rx_sp swap !
+            kind @ 1 band if not end
+            if
+                after @ __rx_pc swap ! 1
+            else
+                0
+            end
+        end
+    end
+end
+
 #__rx_backtrack [*] -> [* | ok]
 # Resumes at the last choice left (undoing the captures made since); 0
-# when there is none.
+# when there is none (above the floor a look-around started at).
 word __rx_backtrack
     begin
-        __rx_top @ 0 == if 0 ret end
+        __rx_top @ __rx_floor @ <= if 0 ret end
         __rx_top dup @ 1 - !
         __rx_top @ 16 * __rx_stk @ + dup @ swap 8 + @
         over 0 < if
@@ -792,7 +936,7 @@ end
 #__rx_exec [* | start] -> [* | matched]
 # Tries a match at the position.
 word __rx_exec
-    __rx_sp swap ! 0 __rx_pc swap ! 0 __rx_top swap !
+    __rx_sp swap ! 0 __rx_pc swap ! 0 __rx_top swap ! 0 __rx_floor swap !
     __rx_ncaps @ for __rx_caps @ r@ 1 - 8 * + -1 ! end
     begin
         __rx_steps dup @ 1 + !

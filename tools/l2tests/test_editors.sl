@@ -11,15 +11,16 @@
 #
 # The formatter is tools/l2fmt.sl, built by the compiler under test and
 # run as a program.  The VS Code regexes are Oniguruma's (TextMate's); they
-# are checked, converted where they can be, with Python's re module (a
-# small python3 program; regex.sl has no lookaround), as the Python test
-# did.
+# are checked, converted where they can be, with stdlib/regex.sl (Python's
+# re syntax, look-arounds and named groups included), as the Python test
+# did with Python's re.
 #
 #   build/l2c tools/l2tests/test_editors.sl -o build/l2tests/test_editors
 #   build/l2tests/test_editors
 
 import ./support.sl
 import dyn_arr.sl
+import regex.sl
 
 #sample [*] -> [*, addr | len]
 # A program using most of the syntax, formatted as `l2 fmt` formats it
@@ -970,12 +971,12 @@ test "VS Code: no node_modules in the tree"
     out "node_modules/" assert-not-contains
 end
 
-#onig>py [*, pattern | pattern_len] -> [*, addr, len | ok]
-# The pattern for Python's re, or ok 0 when it uses Oniguruma syntax re
-# has no equivalent for (\G \K \g \k \p{ (?~): named groups (?<name> as
+#onig>re [*, pattern | pattern_len] -> [*, addr, len | ok]
+# The pattern for regex.sl (Python's re syntax), or ok 0 when it uses
+# Oniguruma syntax re has no equivalent for (\G \K \g \k \p{ (?~): named groups (?<name> as
 # (?P<name>, \h and \H as hexadecimal digits and their complement, \z as
 # \Z.
-word onig>py
+word onig>re
     with p pn in
         p @ pn @ "\\G" contains? p @ pn @ "\\K" contains? or p @ pn @ "\\g" contains? or
         p @ pn @ "\\k" contains? or p @ pn @ "\\p{" contains? or p @ pn @ "(?~" contains? or
@@ -1007,32 +1008,47 @@ word onig>py
     end
 end
 
-#py-re [* | request] -> [* | response]
-# Python's re on the request, {"compile": [PATTERN...], "search":
+#re-run [* | request] -> [* | response]
+# regex.sl on the request, {"compile": [PATTERN...], "search":
 # [[PATTERN, TEXT]...]}: {"compile": [null or the error...], "search":
-# [true or false...]} (re.compile, re.search).
-word py-re
-    json_to_str
-    root python-in "-c" cmd_arg "import json, re, sys
-req = json.load(sys.stdin)
-out = {\"compile\": [], \"search\": []}
-for p in req[\"compile\"]:
-    try:
-        re.compile(p)
-        out[\"compile\"].append(None)
-    except re.error as exc:
-        out[\"compile\"].append(str(exc))
-for p, s in req[\"search\"]:
-    out[\"search\"].append(bool(re.search(p, s)))
-print(json.dumps(out))
-" cmd_arg -rot cmd_stdin 120000 cmd_timeout run
-    code 0 != if "python's re failed:\n" err str_cat fail-test end
-    out json_parse
-    dup 0 == if "python's re printed no JSON" fail-test end
+# [true or false...]} (regex_compile, regex_search).
+word re-run
+    json_new_object "compile" json_new_array json_set "search" json_new_array json_set
+    with req out in
+        req @ "compile" json_get
+        with cs in
+            cs @ json_len upto
+                cs @ swap json_at json_str 0 regex_compile
+                dup 0 == if
+                    drop regex_error json_new_str
+                else
+                    regex_free json_new_null
+                end
+                out @ "compile" json_get swap json_push drop
+            end
+        end
+        req @ "search" json_get
+        with ss in
+            ss @ json_len upto
+                ss @ swap json_at
+                with pair in
+                    pair @ 0 json_at json_str 0 regex_compile
+                    dup 0 == if
+                        drop 0
+                    else
+                        dup pair @ 1 json_at json_str regex_search swap regex_free
+                    end
+                    json_new_bool
+                    out @ "search" json_get swap json_push drop
+                end
+            end
+        end
+        out @
+    end
 end
 
 #re-request [*] -> [* | request]
-# An empty request for py-re.
+# An empty request for re-run.
 word re-request
     json_new_object "compile" json_new_array json_set "search" json_new_array json_set
 end
@@ -1078,8 +1094,8 @@ test "VS Code: the language configuration"
                 re-request
                 with req in
                     # both convert and compile
-                    inc @ incn @ onig>py assert-true req @ -rot re-compile
-                    dec @ decn @ onig>py assert-true req @ -rot re-compile
+                    inc @ incn @ onig>re assert-true req @ -rot re-compile
+                    dec @ decn @ onig>re assert-true req @ -rot re-compile
                     # lines that open a block, lines that do not; lines that
                     # close one, lines that do not
                     "word main\n    dup 0 < if\n    else dup 0 == if\nmacro twice (x)\n    10 for\n    with a b in\n    match\nstruct Point\n:asm raw {\n    begin"
@@ -1095,7 +1111,7 @@ test "VS Code: the language configuration"
                         others @ strlist_len upto req @ inc @ incn @ others @ 4 pick strlist_get re-search drop end
                         closes @ strlist_len upto req @ dec @ decn @ closes @ 4 pick strlist_get re-search drop end
                         rest @ strlist_len upto req @ dec @ decn @ rest @ 4 pick strlist_get re-search drop end
-                        req @ py-re
+                        req @ re-run
                         with res in
                             res @ "compile" jget 0 json_at json_type JSON_NULL assert=
                             res @ "compile" jget 1 json_at json_type JSON_NULL assert=
@@ -1184,14 +1200,14 @@ test "VS Code: the TextMate grammar"
         with req wheres pats in
             __tm_patterns @ strlist_len upto
                 with i in
-                    __tm_patterns @ i @ strlist_get onig>py if
+                    __tm_patterns @ i @ strlist_get onig>re if
                         2dup req @ -rot re-compile
                         pats -rot add
                         wheres __tm_wheres @ i @ strlist_get add
                     else 2drop end
                 end
             end
-            req @ py-re "compile" jget
+            req @ re-run "compile" jget
             with res in
                 strlist_new 0
                 pats @ strlist_len upto
@@ -1208,7 +1224,7 @@ test "VS Code: the TextMate grammar"
                     end
                 end
                 with failures compiled in
-                    # (the patterns Python's re refuses)
+                    # (the patterns regex.sl refuses)
                     failures @ "\n" join "" assert-str=
                     compiled @ 20 assert>
                 end

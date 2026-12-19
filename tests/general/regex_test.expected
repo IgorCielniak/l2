@@ -18,6 +18,22 @@ PASS  matching/does not match ("aaa" "(a*)*b")
 PASS  matching/does not match ("    call w_dup_top2\n" "call\\s+w_dup_top\\b")
 PASS  matching/does not match ("ab" "[")
 PASS  matching/does not match ("ab" "(a")
+PASS  matching/looks ahead and behind ("foobar" "foo(?=bar)" "foo")
+PASS  matching/looks ahead and behind ("foobaz" "foo(?!bar)" "foo")
+PASS  matching/looks ahead and behind ("xbar" "(?<=x)bar" "bar")
+PASS  matching/looks ahead and behind ("ybar" "(?<!x)bar" "bar")
+PASS  matching/looks ahead and behind ("say end." "(?<![\\w-])end(?![\\w-])" "end")
+PASS  matching/looks ahead and behind ("ab12" "(?<=[a-z]{2})\\d+" "12")
+PASS  matching/looks ahead and behind ("q: abc" "(?<=(?:q|r): )a(?=bc)" "a")
+PASS  matching/looks ahead and behind ("word main" "(?P<kw>word)\\s+(?P<name>\\w+)" "word main")
+PASS  matching/look-arounds that fail ("foobaz" "foo(?=bar)")
+PASS  matching/look-arounds that fail ("foobar" "foo(?!bar)")
+PASS  matching/look-arounds that fail ("ybar" "(?<=x)bar")
+PASS  matching/look-arounds that fail ("xbar" "(?<!x)bar")
+PASS  matching/look-arounds that fail ("endian" "\\bend(?![\\w-])")
+PASS  matching/look-arounds that fail ("the-end" "(?<![\\w-])end")
+PASS  matching/look-arounds that fail ("bar" "(?<=x)bar")
+PASS  matching/a look-around backtracks inside, and the match around it
 PASS  matching/anchors before a final newline
 PASS  groups/numbers groups by their parenthesis
 PASS  groups/repetition is greedy, or lazy with ?
@@ -29,7 +45,8 @@ PASS  groups/\b in a set is a backspace
 PASS  replacing/replaces every match, with groups
 PASS  replacing/a match of nothing keeps the next byte
 PASS  errors/a wrong pattern says why
+PASS  errors/a look-behind of a varying width is refused
 PASS  errors/huge or nested counts are refused
 PASS  an escaped string matches itself, whole
 
-33 passed (seed 1)
+50 passed (seed 1)

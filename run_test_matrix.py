@@ -147,6 +147,9 @@ class TestMatrix:
             ("l2s leak-check mode", suite + ["--leak-check"]),
             ("l2s -O3 leak-check mode", suite + ["--flags=-O3", "--leak-check"]),
             ("l2s return-stack check", ["env", "L2_CHECK_RSTACK=1", *suite]),
+            # (the own assembler is l2s's default too: nasm and ld when asked for)
+            ("l2s nasm backend", ["env", "L2_BACKEND=nasm", *suite]),
+            ("l2s -O3 nasm backend", ["env", "L2_BACKEND=nasm", *suite, "--flags=-O3"]),
             ("l2s with l2c's libl2", self.corpus("--compiler", l2s, "--libl2", "l2c")),
             *[
                 (f"L2: {p.relative_to(self.root).as_posix()}", [*env, "bash", "tools/l2tests/run.sh",

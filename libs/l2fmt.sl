@@ -31,6 +31,7 @@ global __lf_stack       # the open blocks: what closes each ('e' end, ';', '}')
 global __lf_asm         # inside an :asm body (until its `}`)
 global __lf_pieces      # a line's pieces: kind (0 a token, 1 a quotation's text), offset, length
 global __lf_out         # the formatted text
+global __lf_loops       # 1 when `upto` and `range` open blocks (the text defines no word of the name)
 
 # ---------------------------------------------------------------------------
 #  Bytes and text
@@ -213,6 +214,7 @@ word __lf_opener?
         a @ n @ "struct" streq or a @ n @ "cstruct" streq or a @ n @ "cunion" streq or
         # (the stdlib's loops: arr.sl, gen.sl)
         a @ n @ "foreach" streq or a @ n @ "foreachwith" streq or a @ n @ "foreach_gen" streq or
+        __lf_loops @ if a @ n @ "upto" streq or a @ n @ "range" streq or end
     end
 end
 
@@ -573,6 +575,7 @@ end
 word l2fmt_format
     with a n in
         __lf_quote 0 ! __lf_asm 0 !
+        __lf_loops a @ n @ "word upto" __lf_defines? a @ n @ "word range" __lf_defines? or not !
         __lf_stack @ dup if da_free else drop end
         16 da_new __lf_stack swap !
         n @ n @ 4 / + 64 + strbuf_new __lf_out swap !
@@ -597,6 +600,28 @@ word l2fmt_format
             end
             sb @ strbuf_detach
         end
+    end
+end
+
+#__lf_defines? [*, addr, len, def_addr | def_len] -> [* | flag]
+# 1 when a line of the text starts with the definition ("word upto"
+# followed by a space or the line's end; spaces before it too): a
+# program's own word of the name, where the stdlib's block is not meant.
+word __lf_defines?
+    with a n da dn in
+        0
+        while dup n @ < do
+            while dup n @ < if a @ over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+            dup n @ >= if drop 0 ret end
+            a @ over + n @ 2 pick - da @ dn @ starts_with? if
+                dup dn @ + n @ >= if drop 1 ret end
+                a @ over + dn @ + c@ dup 32 == swap 10 == or if drop 1 ret end
+            end
+            a @ over + n @ 2 pick - 10 index_of_byte
+            dup 0 < if 2drop 0 ret end
+            + 1 +
+        end
+        drop 0
     end
 end
 

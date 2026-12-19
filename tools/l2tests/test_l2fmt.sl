@@ -108,6 +108,15 @@ test "the example"
     tidy format tidy assert-str=
 end
 
+# (arr.sl's upto and range blocks; a program's own word of the name is
+# a word)
+test "upto and range blocks"
+    "word main\n5 upto\nputi\nend\n1 4 range\ndrop\nend\n0\nend\n" format
+    "word main\n    5 upto\n        puti\n    end\n    1 4 range\n        drop\n    end\n    0\nend\n" assert-str=
+    "word upto 0 end\nword main\n3 upto\ndrop 0\nend\n" format
+    "word upto 0 end\nword main\n    3 upto\n    drop 0\nend\n" assert-str=
+end
+
 global __fmt_files
 
 #__fmt_visit [*, path, path_len | type] -> [*]

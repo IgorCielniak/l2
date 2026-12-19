@@ -889,6 +889,9 @@ struct Word {
      * word that uses compile-time words). */
     bool explicit_compile_only;
     bool has_def_token;
+    /* Its definition was read from the stdlib's directory (see
+     * opt_word_stdlib). */
+    bool stdlib_def;
     bool prefer_l2;
     /* Set for words eval read from the host program's embedded source: the
      * definition it read, so a later redefinition by eval'd code is not
@@ -31716,6 +31719,24 @@ static bool fx_modifier_line(const char *s, size_t n) {
     return items > 0;
 }
 
+/* Where a comment starts on a definition's own line, from its keyword on:
+ * the first '#' outside a string or character literal (as the lexer reads
+ * them: to the next unescaped quote), else end (a literal still open at
+ * the line's end, or none). */
+static const char *fx_line_comment(const char *p, const char *end) {
+    for (; p < end; p++) {
+        if (*p == '#') return p;
+        if (*p == '"' || *p == '\'') {
+            char q = *p;
+            for (p++; p < end && *p != q; p++) {
+                if (*p == '\\' && p + 1 < end) p++;
+            }
+            if (p >= end) return end;
+        }
+    }
+    return end;
+}
+
 /* The `[...] -> [...]` comment of the definition that `token` (`word`,
  * `:asm`) starts, written on its line or in the comment block just above
  * it.  Only a definition written in its source has one. */
@@ -31736,8 +31757,9 @@ static void fx_read_comment(const Token *token, const char *name, StackEffect *f
     const char *starts[41];
     size_t lens[41];
     int count = 0;
-    starts[count] = line_start;
-    lens[count++] = (size_t)(line_end - line_start);
+    /* (its own line's comment: not a '#' in a string on it) */
+    starts[count] = fx_line_comment(src + token->start, line_end);
+    lens[count++] = (size_t)(line_end - starts[0]);
     const char *cursor = line_start;
     while (cursor > src && count < 40) {
         const char *prev_end = cursor - 1;
@@ -32774,11 +32796,46 @@ static const char *const peephole_rules[][5] = {
     {"dup", "bxor", "=", "drop", "#0"}, {"dup", "==", "=", "drop", "#1"}, {"dup", "-", "=", "drop", "#0"},
 };
 
+/* Whether the file at path is in the stdlib's directory (the root's
+ * stdlib/, as l2_default_root_dir finds it); kept per path. */
+static bool path_in_stdlib(const char *path) {
+    static char *stdlib_root = NULL;
+    static StrMap known;
+    if (!stdlib_root) {
+        char *root = l2_default_root_dir();
+        char *dir = path_join(root, "stdlib");
+        char *real = realpath(dir, NULL);
+        stdlib_root = str_printf("%s/", real ? real : dir);
+        free(real);
+        free(dir);
+        free(root);
+        strmap_init(&known);
+    }
+    void *was = strmap_get(&known, path);
+    if (was) return was == (void *)2;
+    char *real = realpath(path, NULL);
+    bool inside = real && strncmp(real, stdlib_root, strlen(stdlib_root)) == 0;
+    free(real);
+    strmap_set(&known, path, (void *)(intptr_t)(inside ? 2 : 1));
+    return inside;
+}
+
+/* Whether the word of that name means what the optimizer's rules take it
+ * to: the compiler's own, or the stdlib's (its definition read from the
+ * stdlib's directory).  A word of the program's of the name (one it
+ * defined, or redefined: `word inc 1 + end`, which rewriting `1 +` to
+ * `inc` made call itself) is not. */
+static bool opt_word_stdlib(Dictionary *dict, const char *name) {
+    Word *w = dictionary_lookup(dict, name);
+    return !w || !w->has_def_token || w->stdlib_def;
+}
+
 /* A word a rewrite may put in: one the program has at run time (a
- * program without the stdlib may not have `inc`, `2drop` or `not`). */
+ * program without the stdlib may not have `inc`, `2drop` or `not`), and
+ * the stdlib's (opt_word_stdlib). */
 static bool opt_word_usable(Dictionary *dict, const char *name) {
     Word *w = dictionary_lookup(dict, name);
-    return w && !w->compile_only && !emit_word_undefined(w);
+    return w && !w->compile_only && !emit_word_undefined(w) && opt_word_stdlib(dict, name);
 }
 
 static bool opt_repl_usable(Dictionary *dict, const char *const *repl) {
@@ -32912,7 +32969,8 @@ static void peephole_optimize(Dictionary *dict, Definition *def) {
             for (size_t i = 0; i < nodes.len;) {
                 Op *node = &nodes.data[i];
                 if (!rot3_off && node->kind == OP_WORD && i + 2 < nodes.len && opt_is_word(node, "rot")
-                    && opt_is_word(&nodes.data[i + 1], "rot") && opt_is_word(&nodes.data[i + 2], "rot")) {
+                    && opt_is_word(&nodes.data[i + 1], "rot") && opt_is_word(&nodes.data[i + 2], "rot")
+                    && opt_word_stdlib(dict, "rot")) {
                     i += 3;
                     changed = true;
                     continue;
@@ -32921,6 +32979,7 @@ static void peephole_optimize(Dictionary *dict, Definition *def) {
                 if (node->kind == OP_WORD && i + 1 < nodes.len && nodes.data[i + 1].kind == OP_WORD) {
                     for (size_t r = 0; r < ARRAY_LEN(peephole_rules); r++) {
                         if (!word_off[r] && opt_is_word(node, peephole_rules[r][0]) && opt_is_word(&nodes.data[i + 1], peephole_rules[r][1])
+                            && opt_word_stdlib(dict, peephole_rules[r][0]) && opt_word_stdlib(dict, peephole_rules[r][1])
                             && (!peephole_rules[r][2] || opt_repl_usable(dict, &peephole_rules[r][3]))) {
                             if (peephole_rules[r][2]) opt_push_repl(&out, &peephole_rules[r][3], node->loc);
                             i += 2;
@@ -32949,26 +33008,26 @@ static void peephole_optimize(Dictionary *dict, Definition *def) {
                 Op *node = &nodes.data[i];
                 if (node->kind == OP_LITERAL && node->lit_kind != LIT_STRING && i + 1 < n) {
                     Op *b = &nodes.data[i + 1];
-                    if (!lit_dup_off && opt_is_word(b, "dup")) {
+                    if (!lit_dup_off && opt_is_word(b, "dup") && opt_word_stdlib(dict, "dup")) {
                         VEC_PUSH(&out, *node);
                         VEC_PUSH(&out, *node);
                         i += 2;
                         changed = true;
                         continue;
                     }
-                    if (!lit_drop_off && opt_is_word(b, "drop")) {
+                    if (!lit_drop_off && opt_is_word(b, "drop") && opt_word_stdlib(dict, "drop")) {
                         i += 2;
                         changed = true;
                         continue;
                     }
                     if (b->kind == OP_LITERAL && b->lit_kind != LIT_STRING && i + 2 < n) {
                         Op *c = &nodes.data[i + 2];
-                        if (!lit_2drop_off && opt_is_word(c, "2drop")) {
+                        if (!lit_2drop_off && opt_is_word(c, "2drop") && opt_word_stdlib(dict, "2drop")) {
                             i += 3;
                             changed = true;
                             continue;
                         }
-                        if (!lit_swap_off && opt_is_word(c, "swap")) {
+                        if (!lit_swap_off && opt_is_word(c, "swap") && opt_word_stdlib(dict, "swap")) {
                             VEC_PUSH(&out, *b);
                             VEC_PUSH(&out, *node);
                             i += 3;
@@ -32983,13 +33042,13 @@ static void peephole_optimize(Dictionary *dict, Definition *def) {
                         bool done = false;
                         for (size_t r = 0; r < ARRAY_LEN(literal_rules) && !done; r++) {
                             if (literal_off[r] || literal_rules[r].k != k || strcmp(literal_rules[r].word, w) != 0
-                                || !opt_repl_usable(dict, literal_rules[r].repl))
+                                || !opt_word_stdlib(dict, w) || !opt_repl_usable(dict, literal_rules[r].repl))
                                 continue;
                             opt_push_repl(&out, literal_rules[r].repl, loc);
                             done = true;
                         }
                         if (!done && !pow2_off && strcmp(w, "*") == 0 && k > 1 && (k & (k - 1)) == 0
-                            && opt_word_usable(dict, "shl")) {
+                            && opt_word_stdlib(dict, "*") && opt_word_usable(dict, "shl")) {
                             int bits = 0;
                             while ((INT64_C(1) << (bits + 1)) <= k && bits < 62) bits++;
                             VEC_PUSH(&out, opt_int_op(bits, loc));
@@ -34837,23 +34896,18 @@ static L2EvalContext g_nested_env_ctx[L2_EVAL_NESTING];
  * or jmp, or C functions.  The stdlib's own words still work. */
 static bool g_eval_sandbox = false;
 
+static bool path_in_stdlib(const char *path);
+
 static bool sandbox_token_in_stdlib(Parser *parser, Token token) {
-    static char *stdlib_root = NULL;
-    if (!stdlib_root) {
-        char *root = l2_default_root_dir();
-        char *dir = path_join(root, "stdlib");
-        char *real = realpath(dir, NULL);
-        stdlib_root = str_printf("%s/", real ? real : dir);
-        free(real);
-        free(dir);
-        free(root);
-    }
     SourceLocation *loc = location_for_token(parser, token);
     const char *path = loc->full_path ? loc->full_path : loc->path;
-    char *real = path ? realpath(path, NULL) : NULL;
-    bool inside = real && strncmp(real, stdlib_root, strlen(stdlib_root)) == 0;
-    free(real);
-    return inside;
+    return path && path_in_stdlib(path);
+}
+
+/* The word's definition origin (def_token) noted: whether it was read
+ * from the stdlib (opt_word_stdlib). */
+static void word_note_origin(Parser *parser, Word *word) {
+    word->stdlib_def = word->has_def_token && sandbox_token_in_stdlib(parser, word->def_token);
 }
 
 static void sandbox_refuse(Parser *parser, Token token, const char *what) {
@@ -37047,6 +37101,10 @@ typedef struct {
     StrMap *symbols;           /* label -> address + 1 (0: not placed) */
     StrMap *overrides;         /* label -> address + 1 in place of its own (or NULL) */
     AsmEqus *equs;             /* the module's equ constants (or NULL) */
+    /* Encoding for a size only, at an address that is not the
+     * instruction's: a short jump's reach is not checked (its size is
+     * the same whatever its target). */
+    bool sizing;
 } AsmEncoder;
 
 static void ab_put(AsmBytes *out, const unsigned char *p, size_t n) {
@@ -47383,7 +47441,7 @@ static bool x86_encode_insn(AsmEncoder *enc, X86Insn *ins, int64_t addr, AsmByte
         bool known;
         int64_t target = x86_value(&o, f->op, &known);
         int64_t disp = target - (addr + (int64_t)o.n);
-        if (f->size == 1 && known && f->op->symbol && (disp < -128 || disp > 127)) {
+        if (f->size == 1 && known && f->op->symbol && (disp < -128 || disp > 127) && !(enc && enc->sizing)) {
             snprintf(msg, sizeof msg, "short jump is out of range (%s)", text);
             *why = msg;
             return false;
@@ -48459,14 +48517,22 @@ typedef struct { AsmEncoder *enc; int64_t addr; bool keystone; } AsmSizeCtx;
 
 static int64_t asm_native_size(AsmItem *item, void *ctx) {
     AsmSizeCtx *c = (AsmSizeCtx *)ctx;
-    return (int64_t)asm_encode_native(c->enc, item, c->addr).n;
+    c->enc->sizing = true;
+    int64_t n = (int64_t)asm_encode_native(c->enc, item, c->addr).n;
+    c->enc->sizing = false;
+    return n;
 }
 
 static AsmBytes asm_object_encode(AsmEncoder *enc, AsmItem *item, int64_t addr, bool keystone);
 
 static int64_t asm_object_size(AsmItem *item, void *ctx) {
     AsmSizeCtx *c = (AsmSizeCtx *)ctx;
-    return (int64_t)asm_object_encode(c->enc, item, 0, c->keystone).n;
+    /* (at 0, its labels placed: a loop's target is out of a short
+     * jump's reach from there) */
+    c->enc->sizing = true;
+    int64_t n = (int64_t)asm_object_encode(c->enc, item, 0, c->keystone).n;
+    c->enc->sizing = false;
+    return n;
 }
 
 /* Where asm_assemble lays .text out when it is not an executable's (-1: the
@@ -53314,6 +53380,7 @@ static void parser_finish_macro(Parser *parser) {
     if (parser->macro_recording.def_token.lexeme) {
         word->def_token = parser->macro_recording.def_token;
         word->has_def_token = true;
+        word_note_origin(parser, word);
     }
     if (parser->macro_recording.toks.len == parser->macro_recording.tokens.len) {
         word->macro_expansion_toks = parser->macro_recording.toks.data;
@@ -53350,6 +53417,7 @@ static Word *const_materialize(Dictionary *dict, const char *name, int64_t prior
     word->macro_expansion_toks[0] = entry->value;
     word->def_token = entry->const_token;
     word->has_def_token = true;
+    word_note_origin(parser, word);
     declaration_source(parser, word, &entry->const_token, &entry->value);
     if (!word->shadowed) dictionary_register(dict, word);
     cand_register(parser, word);
@@ -53500,6 +53568,7 @@ static void extern_register(Parser *parser, Word *word, Token at) {
     word->immediate = false;
     word->def_token = at;
     word->has_def_token = true;
+    word_note_origin(parser, word);
     /* Its declaration's text (the source catalog has it, as in Python). */
     if (parser->has_last_token) declaration_source(parser, word, &at, &parser->last_token);
     cand_register(parser, word);
@@ -57584,6 +57653,7 @@ static void parser_run_loop_body(Parser *parser) {
             word->source_start = token.src ? token.start : token.place_start;
             word->def_token = token;
             word->has_def_token = true;
+            word_note_origin(parser, word);
             if (parser->definition_stack_len + 1 > parser->definition_stack_cap) {
                 parser->definition_stack_cap = parser->definition_stack_cap ? parser->definition_stack_cap * 2 : 8;
                 parser->definition_stack = xrealloc(parser->definition_stack, parser->definition_stack_cap * sizeof(Word *));
@@ -58017,6 +58087,7 @@ static void parser_run_loop_body(Parser *parser) {
             word->inline_def = def->inline_def;
             word->def_token = token;         /* its `:asm`, the definition's origin */
             word->has_def_token = true;
+            word_note_origin(parser, word);
             declaration_source(parser, word, &token, &term);
             Form form = {0};
             form.kind = FORM_ASM;
@@ -58075,6 +58146,7 @@ static void parser_run_loop_body(Parser *parser) {
             word->definition = NULL;
             word->def_token = token;
             word->has_def_token = true;
+            word_note_origin(parser, word);
             if (parser->has_last_token) declaration_source(parser, word, &token, &parser->last_token);
             Form form = {0};
             form.kind = FORM_ASM;
@@ -58734,6 +58806,7 @@ static void parser_finish_macro_body(Parser *parser) {
     word->macro_tokens = body_tokens;
     word->def_token = parser->macro_body.start_token;
     word->has_def_token = parser->macro_body.start_token.lexeme != NULL;
+    word_note_origin(parser, word);
     if (!parser->macro_body.recompile) {
         /* This declaration's text (none when its tokens have no text of
          * their own); a new body set by ct-macro-set keeps the old one. */
@@ -61227,7 +61300,9 @@ static int lk_run(const char *exe_in, char *const argv[], StrMap *label_names, b
     int status;
     waitpid(pid, &status, 0);
     if (!WIFSTOPPED(status)) return -1;
-    long options = PTRACE_O_TRACESYSGOOD | PTRACE_O_EXITKILL;
+    /* (exec stops as events: a plain SIGTRAP is then the program's own, an
+     * int3's, and goes to it) */
+    long options = PTRACE_O_TRACESYSGOOD | PTRACE_O_EXITKILL | PTRACE_O_TRACEEXEC;
     if (filtered) options |= PTRACE_O_TRACESECCOMP | PTRACE_O_TRACEFORK | PTRACE_O_TRACEVFORK | PTRACE_O_TRACECLONE;
     ptrace(PTRACE_SETOPTIONS, pid, NULL, (void *)options);
 
@@ -61315,7 +61390,9 @@ static int lk_run(const char *exe_in, char *const argv[], StrMap *label_names, b
                 children[child_len++] = wpid;
             }
             int sig = WSTOPSIG(status);
-            int passed = ((status >> 16) || sig == SIGTRAP || sig == SIGSTOP) ? 0 : sig;
+            /* (an event's stop, and the SIGSTOP a traced child starts with,
+             * are the tracer's; a SIGTRAP, an int3's, is the child's) */
+            int passed = ((status >> 16) || (!known && sig == SIGSTOP)) ? 0 : sig;
             ptrace(PTRACE_CONT, wpid, NULL, (void *)(intptr_t)passed);
             continue;
         }
@@ -61357,7 +61434,7 @@ static int lk_run(const char *exe_in, char *const argv[], StrMap *label_names, b
             continue;
         }
         if (stop != (SIGTRAP | 0x80)) {
-            deliver = stop == SIGTRAP ? 0 : stop;   /* a signal for the program */
+            deliver = (status >> 16) ? 0 : stop;    /* a signal for the program (not an event's stop) */
             continue;
         }
         ptrace(PTRACE_GETREGS, pid, NULL, &regs);
@@ -68284,6 +68361,29 @@ static char *ct_asm_resolve_symbols_impl(CompileTimeVM *vm, const char *body) {
                 continue;
             }
             free(sym);
+        }
+        if (!named && strncmp(op, "call ", 5) == 0 && (!comment || comment > op)) {
+            /* A call of a function the body declared extern (eval.sl's
+             * l2s_eval, of libl2s, which -l loads): its address in this
+             * process, as the linker puts it in the program (a register,
+             * a label of the body's own or a name nothing has: as written) */
+            const char *name = op + 5;
+            while (*name == ' ' || *name == '\t') name++;
+            size_t n = strcspn(name, " \t;");
+            void *fn = NULL;
+            if (n && (isalpha((unsigned char)name[0]) || name[0] == '_') && !ct_asm_defines_label(body, name, n)) {
+                char *sym = ct_strndup(name, n);
+                fn = dlsym(RTLD_DEFAULT, sym);
+                free(sym);
+            }
+            if (fn) {
+                VEC_PUSH(&out, str_printf("    mov rax, 0x%llx", (unsigned long long)(uintptr_t)fn));
+                VEC_PUSH(&out, str_dup("    call rax"));
+                free(line);
+                if (!line_end) break;
+                cursor = line_end + 1;
+                continue;
+            }
         }
         if (rel && (!comment || rel < comment)) {
             const char *lname = rel + 5;

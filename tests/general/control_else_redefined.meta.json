@@ -1,0 +1,3 @@
+{
+  "description": "an else defined after control.sl made else a control word is its handler too (l2s ran its own else, which cannot close control.sl's if frame)"
+}

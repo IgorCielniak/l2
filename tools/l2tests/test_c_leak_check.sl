@@ -151,3 +151,27 @@ end
 test "the cases are there"
     "tools/leak_check_cases" ".sl" files-in strlist_len 0 assert>
 end
+
+# An int3 in a traced program: the tracer passes its SIGTRAP on (an exec's
+# stop is the tracer's event, not a signal), so the program ends there and
+# the compiler reports status 133; in a process the program forks too.
+test "an int3 ends the traced program"
+    traceable
+    "trace-int3" scratch-path
+    with tmp tmpn in
+        l2c "tests/general/debug_int3_test.sl" cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg
+        tmp @ tmpn @ cmd_arg run
+        rc 133 assert=
+        out "before" contains? assert-true
+        out "not reached" contains? assert-false
+        "int3_fork.sl"
+        "import stdlib.sl\nimport debug.sl\nword main\n    0 57 syscall\n    dup 0 == if drop \"child\" puts int3 \"child not reached\" puts 0 1 60 syscall end\n    0 0 0 4 61 syscall drop \"parent\" puts 0\nend\n"
+        write-scratch
+        with p pn in
+            l2c p @ pn @ cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp @ tmpn @ cmd_arg run
+            out "child\n" contains? assert-true
+            out "child not reached" contains? assert-false
+            out "parent" contains? assert-true
+        end
+    end
+end

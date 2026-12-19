@@ -4039,6 +4039,32 @@ word fx-modifiers?
     end
 end
 
+#fx-line-comment [*, from | end] -> [* | at]
+# Where a comment starts on a definition's own line, from its keyword on:
+# the first '#' outside a string or character literal (as the lexer reads
+# them: to the next unescaped quote), else end (a literal still open at
+# the line's end, or none), as l2c's fx_line_comment.
+word fx-line-comment
+    with p e in
+        while p @ e @ < do
+            p @ c@
+            with c in
+                c @ '#' == if p @ ret end
+                c @ '"' == c @ '\'' == or if
+                    p p @ 1 + !
+                    while p @ e @ < if p @ c@ c @ != else 0 end do
+                        p @ c@ '\\' == p @ 1 + e @ < and if p p @ 1 + ! end
+                        p p @ 1 + !
+                    end
+                    p @ e @ >= if e @ ret end
+                end
+            end
+            p p @ 1 + !
+        end
+        e @
+    end
+end
+
 #fx-read [* | entry] -> [*]
 # The effect comment of the definition, on its keyword's
 # line or in the comment block just above it (fx-ok 0: none).
@@ -4063,7 +4089,9 @@ word fx-read
                 kw @
                 with le in
                     while le @ c@ '\n' != if le @ c@ 0 != else 0 end do le le @ 1 + ! end
-                    fx-lines ls @ ! fx-lines 8 + le @ ls @ - !
+                    # (its own line's comment: not a '#' in a string on it)
+                    kw @ le @ fx-line-comment
+                    with cs in fx-lines cs @ ! fx-lines 8 + le @ cs @ - ! end
                 end
                 1
                 with cnt in
@@ -16654,6 +16682,13 @@ inline :asm kept-n { lea rax, [rel l2s_vars + 0x43c8]
       # compile-time call (libl2s gives back an eval's top-level code, its
       # words and their records, when its text read none: see ev-reclaim)
 
+inline :asm std-cache { lea rax, [rel l2s_vars + 0x43d0]
+    sub r12, 8
+    mov [r12], rax
+} ;   # the stdlib's real path with a / after it (a ct-str; 0: not found
+      # yet), the last file file-stdlib? was asked about and its answer
+      # (cells 0x43d0 to 0x43e0)
+
 #add-define [*, addr | n] -> [*]
 # (a copy: a define's line is made blank).
 word add-define
@@ -24502,7 +24537,9 @@ end
 inline :asm ovr-pend { lea rax, [rel l2s_vars + 0x3620]
     sub r12, 8
     mov [r12], rax
-} ;     # the control words overridden with no word of the name (bits)
+} ;     # the control words overridden with no word of the name (bits),
+        # and (the bits 8 up) those overridden by name: a definition made
+        # after it is the override too, as l2c's (by name)
 
 inline :asm ovr-told { lea rax, [rel l2s_vars + 0x9d8]
     sub r12, 8
@@ -24544,8 +24581,9 @@ word control-override?
         0 ret
     end
     find-word
-    tok @ tok-len @ override-bit ovr-pend @ band
-    with e pend in
+    tok @ tok-len @ override-bit
+    dup ovr-pend @ band swap 8 shl ovr-pend @ band
+    with e pend named in
         # (registered with no word of the name: l2c's word of none, no
         # handler)
         e @ 0 == if
@@ -24559,7 +24597,7 @@ word control-override?
             end
             0 ret
         end
-        e @ 112 + @ 32 band 0 == pend @ 0 == and if
+        e @ 112 + @ 32 band 0 == pend @ 0 == and named @ 0 == and if
             0 ret
         end
         e @ 112 + @ 1 band 0 == if
@@ -25709,8 +25747,10 @@ word b-override
             end
             doset @ if
                 e @ 112 + dup @ 32 bor !
+                ovr-pend ovr-pend @ bit @ 8 shl bor !
             else
                 e @ 112 + dup @ dup 32 band - !
+                ovr-pend ovr-pend @ bit @ 8 shl bor bit @ 8 shl - !
             end
         end
     end
@@ -30771,6 +30811,7 @@ end
 # whose records may be at the same places).
 word asm-need-clear
     asm-need-tab @ dup if 32768 0 fill-bytes else drop end
+    std-cache 8 + 0 !
     sym-gen 8 + -1 !
 end
 
@@ -39286,7 +39327,9 @@ word lk-run
             st @ @ 0xff band 0x7f != if
                 "--leak-check: cannot trace the program here" l2s-die
             end
-            0x4200 pid @ 0 0x100001 4 101 syscall drop
+            # (TRACESYSGOOD, EXITKILL and TRACEEXEC: an exec's stop is an
+            # event, so a plain SIGTRAP is the program's own, an int3's)
+            0x4200 pid @ 0 0x100011 4 101 syscall drop
             pid @ lk-inherited
             ct-tb-n @
             with s in
@@ -39313,7 +39356,8 @@ word lk-run
                                 sv @ 8 shr 0xff band
                                 with stop in
                                     stop @ 0x85 != if
-                                        stop @ 5 != if deliver stop @ ! end
+                                        # (a signal for the program, not an event's stop)
+                                        sv @ 16 shr 0 == if deliver stop @ ! end
                                     else
                                         12 pid @ 0 lk-regs @ 4 101 syscall drop
                                         lk-regs @
@@ -52640,6 +52684,56 @@ word rc-lrule
 end
 
 
+#real-path-of [*, addr | n] -> [*, addr' | n']
+# The real path of the file (its links followed, as realpath gives it),
+# in ct-tb's room past ct-tb-n (used before ct-tb grows again); n' 0 when
+# it cannot be opened.
+word real-path-of
+    ct-tb-n @
+    with a n s in
+        a @ n @ tb-append 0 tb-byte
+        ct-tb s @ + 0x200000 0 3 2 syscall
+        with fd in
+            ct-tb-n s @ !
+            fd @ 0 < if 0 0 ret end
+            "/proc/self/fd/" tb-append fd @ tb-dec 0 tb-byte
+            ct-tb s @ + ct-tb s @ + 8192 + 4096 3 89 syscall
+            fd @ 1 3 syscall drop
+            ct-tb-n s @ !
+            dup 0 > if ct-tb s @ + 8192 + swap else drop 0 0 end
+        end
+    end
+end
+
+#file-stdlib? [* | file] -> [* | flag]
+# The file (a files entry; 0: none, a built-in's) is in the stdlib's
+# directory (the second import directory, its real path), as l2c's
+# path_in_stdlib (the optimizer's rules take only the stdlib's words for
+# what they mean: opt_word_stdlib).
+word file-stdlib?
+    dup 0 == if drop 1 ret end
+    dup std-cache 8 + @ == if drop std-cache 16 + @ ret end
+    with f in
+        std-cache @ 0 == if
+            1 incs entry dup @ swap 8 + @ real-path-of
+            with a n in
+                ct-tb-n @
+                with s in
+                    a @ n @ tb-append n @ 0 > if '/' tb-byte end
+                    ct-tb s @ + ct-tb-n @ s @ - ct-str std-cache swap !
+                    ct-tb-n s @ !
+                end
+            end
+        end
+        f @ @ f @ 8 + @ real-path-of
+        std-cache @ str-text
+        with a n sa sn in
+            sn @ 0 > n @ sn @ > and if a @ sn @ sa @ sn @ s= else 0 end
+            std-cache 8 + f @ ! std-cache 16 + over !
+        end
+    end
+end
+
 #rc-opt-init [*] -> [*]
 # The rules, each name's word (when usable), the rules turned off.
 word rc-opt-init
@@ -52665,7 +52759,9 @@ word rc-opt-init
             rc-nm @ i @ 16 * + @ if
                 i @ rc-nm-text find-name
                 with e in
-                    e @ if e @ 112 + @ 4 band 0 == e @ 32 + @ 6 != and else 0 end if
+                    # (the stdlib's: file-stdlib?)
+                    e @ if e @ 112 + @ 4 band 0 == e @ 32 + @ 6 != and else 0 end
+                    if e @ lw-rec 8 + @ file-stdlib? else 0 end if
                         rc-use @ i @ 8 * + e @ !
                     end
                 end
@@ -52741,7 +52837,11 @@ word rc-enid
     dup rc-irec
     with e r in
         r @ @ 4 band not if
-            r @ r @ @ e @ @ e @ 8 + @ rc-name-id 8 shl bor 4 bor !
+            # (a word of a rule's name that is not the stdlib's: none of
+            # the rules is its, as l2c's opt_word_stdlib)
+            e @ @ e @ 8 + @ rc-name-id
+            dup if e @ lw-rec 8 + @ file-stdlib? not if drop 0 end end
+            r @ r @ @ rot 8 shl bor 4 bor !
         end
         r @ @ 8 shr 255 band
     end

@@ -288,6 +288,103 @@ test "--check compiles without an artifact"
     err "unknown word 'nosuchword'" assert-contains
 end
 
+#table-loop-src [*] -> [*, addr | len]
+# A dense match (a jump table, `dd` label differences after an `align`)
+# and, after it, a word whose loop is a short jump.
+word table-loop-src
+"import stdlib.sl
+word m match
+    [1] => 3
+    [2] => 6
+    [3] => 9
+    [4] => 12
+    [5] => 15
+    [6] => 18
+    [7] => 21
+    [8] => 24
+    [9] => 27
+    [10] => 30
+    [11] => 33
+    [12] => 36
+    [13] => 39
+    [14] => 42
+    [15] => 45
+    [16] => 48
+    [17] => 51
+    [18] => 54
+    [19] => 57
+    [20] => 60
+    [21] => 63
+    [22] => 66
+    [23] => 69
+    [24] => 72
+    [25] => 75
+    [26] => 78
+    [27] => 81
+    [28] => 84
+    [29] => 87
+    [30] => 90
+    [31] => 93
+    [32] => 96
+    [33] => 99
+    [34] => 102
+    [35] => 105
+    [36] => 108
+    [37] => 111
+    [38] => 114
+    [39] => 117
+    [40] => 120
+    [41] => 123
+    [42] => 126
+    [43] => 129
+    [44] => 132
+    [45] => 135
+    [46] => 138
+    [47] => 141
+    [48] => 144
+    [49] => 147
+    [50] => 150
+    [51] => 153
+    [52] => 156
+    [53] => 159
+    [54] => 162
+    [55] => 165
+    [56] => 168
+    [57] => 171
+    [58] => 174
+    [59] => 177
+    [60] => 180
+    [61] => 183
+    [62] => 186
+    [63] => 189
+    [64] => 192
+    [65] => 195
+    [66] => 198
+    [67] => 201
+    [68] => 204
+    [69] => 207
+    [70] => 210
+    [_] => 0
+end end
+:asm lp {
+    mov rcx, 8
+.again:
+    nop
+    loop .again
+} ;
+word main 3 m drop lp 0 end
+"
+end
+
+test "--artifact obj lays a short jump after a jump table out itself"
+    # (the own assembler sized each instruction at 0 with its labels
+    # placed: the loop out of reach, the object left to nasm)
+    "tabloop" table-loop-src "--artifact obj --backend native -o tabloop.o" build
+    code 0 assert=
+    "tabloop.o" scratch-path exists? assert-true
+    out+err "using nasm" contains? assert-false
+end
+
 test "--run runs the program it built"
     "ran" prog "--run -o ran" build
     code 0 assert=

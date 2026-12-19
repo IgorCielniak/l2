@@ -6,6 +6,21 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixes in l2c and l2s: the optimizer's rules put in or take out only the
+  stdlib's words of their names (a word of the program's own named `inc`,
+  `dec`, `dup`, ...: `word inc 1 + end` had its `1 +` rewritten to a call
+  of itself); a word's effect comment on its own line is read past its
+  string and character literals (a `#name [..] -> [..]` in a string there
+  was taken for it); `--leak-check`'s tracer passes a SIGTRAP on to the
+  program (an `int3` ended nothing: the program went on), in a process it
+  forks too (exec stops are the tracer's events).  In l2c: compile-time asm
+  calls a function its body declares `extern` at its address in the
+  compiler (eval.sl's words run at compile time with `-l build/libl2s.a`);
+  `--artifact obj --backend native` lays out a short jump after a jump
+  table itself (each instruction was sized at 0 with its labels placed: a
+  `loop` out of reach, the object left to nasm).  In l2s: a control word's
+  override is the name's (an `else` defined after control.sl's ran l2s's
+  own else, which cannot close control.sl's if frame).
 - l2c runs a program's own `:asm _start` at compile time as the kernel
   starts a program (`--ct-run-main`, `--script`): entered as native code on
   a process's initial stack (argc, argv, envp), its `call main` running main

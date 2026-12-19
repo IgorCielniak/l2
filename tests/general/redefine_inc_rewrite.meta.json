@@ -1,0 +1,3 @@
+{
+  "description": "a word of the program named as one an optimizer rule names (inc, dec) is not the stdlib's: no rule puts it in or takes it out (1 + in a redefined inc was made a call of itself)"
+}

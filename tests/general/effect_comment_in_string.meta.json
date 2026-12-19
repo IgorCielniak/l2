@@ -1,0 +1,4 @@
+{
+  "description": "a #name [..] -> [..] in a string on a word's line is not the word's effect comment (a false stack-effect warning), a comment after the string is: no warning (the compile output is [info] lines, and under --ct-run-main the program's output)",
+  "compile_output_regex": "\\A(\\[info\\] [^\\n]*\\n?|#banner [^\\n]*\\n|banner\\n|#\\n)*\\Z"
+}

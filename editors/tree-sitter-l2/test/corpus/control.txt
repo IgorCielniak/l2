@@ -185,6 +185,8 @@ Stdlib loop macros
 word main
     gen foreach_gen puti end
     arr foreach drop end
+    3 upto puti end
+    1 4 range drop end
 end
 
 --------------------------------------------------------------------------------
@@ -196,6 +198,13 @@ end
     (loop_block
       (word))
     (word)
+    (loop_block
+      (word))
+    (number)
+    (loop_block
+      (word))
+    (number)
+    (number)
     (loop_block
       (word))))
 

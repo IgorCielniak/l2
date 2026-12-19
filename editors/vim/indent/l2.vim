@@ -18,7 +18,7 @@ setlocal indentexpr=GetL2Indent()
 setlocal indentkeys=0=end,0=again,0=else,0=do,0==>,0;,0},!^F,o,O
 setlocal autoindent nosmartindent nolisp
 
-let b:undo_indent = 'setlocal indentexpr< indentkeys< autoindent< smartindent< lisp< | unlet! b:l2_indent_cache'
+let b:undo_indent = 'setlocal indentexpr< indentkeys< autoindent< smartindent< lisp< | unlet! b:l2_indent_cache b:l2_own b:l2_own_size b:l2_own_tick'
 
 if exists('*GetL2Indent')
   finish
@@ -31,7 +31,7 @@ set cpo&vim
 " macro) or } (a { block), or pop one of them.
 let s:effect = {'macro': '+;', '{': '+}', 'end': '-e', 'again': '-e', ';': '-;', '}': '-}'}
 for s:w in ['word', 'if', 'for', 'while', 'begin', 'with', 'match', 'struct', 'cstruct', 'cunion',
-      \ 'foreach', 'foreachwith', 'foreach_gen']
+      \ 'foreach', 'foreachwith', 'foreach_gen', 'upto', 'range']
   let s:effect[s:w] = '+e'
 endfor
 unlet s:w
@@ -44,7 +44,7 @@ let s:asm_label = '^\s*[A-Za-z_.$?@][A-Za-z0-9_.$?@#~]*:'
 " The line that ends an :asm body: a } before any ; comment.
 let s:asm_end = '^[^;]*}'
 " A line that may open or close a block (most lines do neither).
-let s:blocky = '\%#=1\C\%(^\|[ \t]\)\%(word\|if\|for\|while\|begin\|with\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|macro\|end\|again\|else\|;\|:asm\)\%([ \t]\|$\)\|[{}]'
+let s:blocky = '\%#=1\C\%(^\|[ \t]\)\%(word\|if\|for\|while\|begin\|with\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|upto\|range\|macro\|end\|again\|else\|;\|:asm\)\%([ \t]\|$\)\|[{}]'
 " A line that may change the state at all: one that may open or close a
 " block, or a string or quotation.
 let s:changes = s:blocky . '\|["`]'
@@ -84,7 +84,14 @@ function! s:Split(line, st) abort
   return split(line, '[ \t]\+')
 endfunction
 
+" upto and range are a program's own words, not blocks, in a file that
+" defines a word of the name (as l2 fmt reads them); GetL2Indent sets it.
+let s:own = {}
+
 function! s:Track(tok, st) abort
+  if has_key(s:own, a:tok)
+    return
+  endif
   let effect = get(s:effect, a:tok, '')
   if effect ==# ''
     if a:tok[0] ==# '}'
@@ -180,6 +187,18 @@ endfunction
 " asked about, the state before and after it and the lines above it.
 function! GetL2Indent() abort
   let lnum = v:lnum
+  " (looked for again after a change that is not to indentation alone)
+  if get(b:, 'l2_own_size', -1) != line('$') || b:changedtick - get(b:, 'l2_own_tick', -9) > 1
+    let b:l2_own = {}
+    for w in ['upto', 'range']
+      if search('\C^\s*word\s\+' . w . '\%(\s\|$\)', 'nw') > 0
+        let b:l2_own[w] = 1
+      endif
+    endfor
+    let b:l2_own_size = line('$')
+  endif
+  let b:l2_own_tick = b:changedtick
+  let s:own = b:l2_own
   let cache = get(b:, 'l2_indent_cache', {})
   let above = 0
   if !empty(cache) && cache.lnum < lnum && cache.size == line('$')

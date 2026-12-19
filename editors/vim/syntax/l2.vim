@@ -41,7 +41,7 @@ syn keyword l2Builtin @ ! c@ c! @64 !64 call jmp depth emit syscall
 syn keyword l2Operator + - * / % == != < > <= >= = and or not band bor bxor bnot shl shr sar neg
 syn keyword l2Operator f+ f- f* f/
 syn keyword l2Conditional if else
-syn keyword l2Repeat for while do begin again break continue foreach foreachwith foreach_gen
+syn keyword l2Repeat for while do begin again break continue foreach foreachwith foreach_gen upto range
 syn keyword l2Keyword end in match when =>
 syn keyword l2Keyword with nextgroup=l2Locals skipwhite
 syn keyword l2Return ret exit

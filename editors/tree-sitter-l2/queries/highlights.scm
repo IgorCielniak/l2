@@ -32,7 +32,8 @@
 
 ((word) @keyword.repeat
   (#any-of? @keyword.repeat
-    "for" "while" "do" "begin" "again" "break" "continue" "foreach" "foreachwith" "foreach_gen"))
+    "for" "while" "do" "begin" "again" "break" "continue" "foreach" "foreachwith" "foreach_gen"
+    "upto" "range"))
 
 ((word) @keyword
   (#any-of? @keyword "end" "with" "in" "match" "when" "=>"))
@@ -103,6 +104,8 @@
   "foreach"
   "foreachwith"
   "foreach_gen"
+  "upto"
+  "range"
 ] @keyword.repeat
 
 "ret" @keyword.return

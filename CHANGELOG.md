@@ -18,6 +18,11 @@ numbers: a build is the commit it comes from, which both compilers print with
   `process.sl` has `cmd_exec`, which replaces the program with a command,
   and `cmd_spawn_fds`, which starts one with the descriptors given as its
   stdin, stdout and stderr.
+- `regex.sl` has look-arounds, `(?=...)`, `(?!...)`, `(?<=...)` and `(?<!...)`
+  (a look-behind of a fixed width, as Python's), and `(?P<name>...)` groups.
+  `tools/l2tests/test_editors.sl` checks the VS Code grammar's patterns with
+  it, no longer with Python's `re`. `l2 fmt`, and the vim, emacs, VS Code and
+  tree-sitter support, indent `upto` and `range` blocks.
 - `make matrix` runs `tools/matrix.sl` (built into `build/l2matrix`), which
   replaces `run_test_matrix.py`: the same suites, options (`--target l2s`,
   `-j`, `--only`, `--timeout`, `--list`, `-v`; `MATRIX_ARGS` in make) and

@@ -288,7 +288,7 @@ module.exports = grammar({
 
     // The stdlib's loop macros (arr.sl, gen.sl), closed by `end`.
     loop_block: $ => seq(
-      choice('foreach', 'foreachwith', 'foreach_gen'),
+      choice('foreach', 'foreachwith', 'foreach_gen', 'upto', 'range'),
       repeat($._item),
       $._end,
     ),

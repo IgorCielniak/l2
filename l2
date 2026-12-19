@@ -6,7 +6,7 @@
     l2 debug [OPTIONS] [FILE [ARGS]] build with --debug and run it in gdb (l2-stack, l2-bt, ...)
     l2 cov [OPTIONS] [FILE [ARGS]]   build with --coverage, run, and report the lines and words that ran
     l2 prof [OPTIONS] [FILE [ARGS]]  build with --profile, run, and report the busiest words
-                                     (l2prof.out stays; tools/l2prof.py --hot writes --hot-words input)
+                                     (l2prof.out stays; l2prof --hot writes --hot-words input)
     l2 check [OPTIONS] [FILE]        parse and compile without writing anything
     l2 lint [OPTIONS] [FILE]         check with every lint on (--lint)
     l2 asm [OPTIONS] [FILE]          print the assembly, with source lines (--annotate-asm)
@@ -135,9 +135,9 @@ def l2_tool(name: str) -> Path | None:
     return built
 
 
-def run_cmd(cmd: list, cwd: Path | None = None) -> int:
+def run_cmd(cmd: list, cwd: Path | None = None, env: dict | None = None) -> int:
     try:
-        return subprocess.run(cmd, cwd=cwd).returncode
+        return subprocess.run(cmd, cwd=cwd, env=env).returncode
     except KeyboardInterrupt:
         return 130
 
@@ -221,7 +221,11 @@ def cmd_cov(args: list) -> int:
     code = run_cmd([str(exe), *program_args])
     if code != 0:
         print(f"l2 cov: the program exited with {code}")
-    return run_cmd([sys.executable, str(ROOT / "tools" / "l2cov.py"), str(exe), "l2cov.out"])
+    tool = l2_tool("l2cov")
+    if tool is None:
+        return 1
+    # (L2_ROOT: the stdlib the report leaves out is this tree's)
+    return run_cmd([str(tool), str(exe), "l2cov.out"], env={**os.environ, "L2_ROOT": str(ROOT)})
 
 
 def cmd_prof(args: list) -> int:
@@ -238,7 +242,10 @@ def cmd_prof(args: list) -> int:
     code = run_cmd([str(exe), *program_args])
     if code != 0:
         print(f"l2 prof: the program exited with {code}")
-    return run_cmd([sys.executable, str(ROOT / "tools" / "l2prof.py"), str(exe), "l2prof.out"])
+    tool = l2_tool("l2prof")
+    if tool is None:
+        return 1
+    return run_cmd([str(tool), str(exe), "l2prof.out"])
 
 
 def cmd_compile(args: list, extra: list) -> int:

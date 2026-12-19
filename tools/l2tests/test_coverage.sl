@@ -1,7 +1,7 @@
 # Coverage in the compiler under test (support.sl's l2c-path): a
 # --coverage build records the source lines it reaches in l2cov.out (also
 # when the program exits through a syscall); OUTPUT.covmap lists the
-# points; a label's line counts when a jump reaches it; tools/l2cov.py
+# points; a label's line counts when a jump reaches it; tools/l2cov.sl
 # reports the lines not run and the words that never ran; `l2 cov` does it
 # in one command.
 #
@@ -33,10 +33,11 @@ end
 word in-scratch cmd_new scratch cmd_cwd 60000 cmd_timeout run end
 
 #l2cov [*, exe | exe_len] -> [*]
-# Runs tools/l2cov.py on the program, in the scratch directory.
+# Runs the coverage tool (tools/l2cov.sl) on the program, in the scratch
+# directory.
 word l2cov
     with e en in
-        scratch python-in "tools/l2cov.py" root-path cmd_arg e @ en @ cmd_arg 60000 cmd_timeout run
+        l2cov-cmd e @ en @ cmd_arg 60000 cmd_timeout run
     end
 end
 

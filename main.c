@@ -66556,12 +66556,12 @@ static const char l2c_help_text[] =
     "                        information (.debug_frame: gdb, perf, valgrind) and\n"
     "                        a function per word (.debug_info)\n"
     "  --coverage            the program records the source lines it reaches in\n"
-    "                        l2cov.out; OUTPUT.covmap lists them (tools/l2cov.py,\n"
+    "                        l2cov.out; OUTPUT.covmap lists them (tools/l2cov.sl,\n"
     "                        l2 cov report it)\n"
     "  --profile             the program samples where it runs every millisecond of\n"
-    "                        CPU time into l2prof.out (tools/l2prof.py, l2 prof\n"
+    "                        CPU time into l2prof.out (tools/l2prof.sl, l2 prof\n"
     "                        report it)\n"
-    "  --hot-words FILE      the words FILE lists (one per line; l2prof.py --hot\n"
+    "  --hot-words FILE      the words FILE lists (one per line; l2prof --hot\n"
     "                        writes it) are inlined at their calls when up to 32\n"
     "                        ops, as words called with a constant at -O2\n"
     "  --check-dstack        each word checks that its data stack holds the inputs\n"
@@ -67157,7 +67157,7 @@ static int l2_cli_main(int argc, char **argv) {
         if (strcmp(arg, "--profile") == 0) { emit_profile = true; continue; }
         if (strcmp(arg, "--coverage") == 0) { emit_coverage = true; continue; }
         if (strcmp(arg, "--hot-words") == 0 && i + 1 < argc) {
-            /* One word per line, `#` comments (l2prof.py --hot writes it). */
+            /* One word per line, `#` comments (l2prof --hot writes it). */
             const char *path = argv[++i];
             char *text = read_text_file(path);
             if (!text) {
@@ -67967,7 +67967,7 @@ static int l2_cli_main(int argc, char **argv) {
         uses_libm = g_emit_uses_libm;
     }
     if (emit_coverage && output) {
-        /* The coverage points (tools/l2cov.py reads them with l2cov.out). */
+        /* The coverage points (tools/l2cov.sl reads them with l2cov.out). */
         CBuf map = {0};
         cbuf_puts(&map, "");
         for (size_t i = 0; i < g_cov_len; i++) {

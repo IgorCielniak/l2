@@ -1,0 +1,1264 @@
+# l2prof.sl: the profile report of a program built with --profile
+# (`l2 prof`, tools/l2prof.sl)
+#
+#   args l2prof_run     # -> status; args: a string list, as l2prof's command line
+#
+# A program built with --profile writes, every millisecond of its CPU
+# time, a sample to l2prof.out: the address it runs at and the return
+# addresses of the words it is in (see the usage text below).  The report
+# reads the program's code symbols with nm (and its source lines with
+# addr2line, for --lines), and is the Python tool's (tools/l2prof.py) was:
+# the same tables, the same order (words with as many samples as each
+# other in the order they first come up), the same numbers.
+
+import stdlib.sl
+import str.sl
+import strbuf.sl
+import fs.sl
+import smap.sl
+import hashmap.sl
+import float.sl
+import dyn_arr.sl
+import process.sl
+
+# The first cell of a profile with call chains ("L2PROF\0\2").
+const __LP_MAGIC 0x0200464f5250324c
+# Why a sample's chain ends: at the program's start (or where its code
+# returns to code outside it), and the walk's stops.
+const __LP_COMPLETE 0
+
+global __lp_out         # the report (a strbuf)
+global __lp_names       # each name (a string list of copies); a name's id is its index
+global __lp_ids         # name -> id
+global __lp_saddr       # the code symbols' addresses, in order
+global __lp_ssym        # their names (a string list)
+global __lp_sid         # the id of each one's word name
+global __lp_slide       # where the program ran, less where nm says
+global __lp_flat        # every sample's words (ids), innermost first, one after the other
+global __lp_off         # where each sample's words start in __lp_flat
+global __lp_len         # how many words each sample has
+global __lp_end         # why each sample's chain ends
+global __lp_first       # each sample's address (where it ran)
+global __lp_walked      # whether the samples have call chains
+global __lp_base        # where the program loaded __l2_install_profiler (walked)
+global __lp_self        # samples per name id taken in its own code
+global __lp_incl        # samples per name id taken in it or its callees
+global __lp_stamp       # per name id, the last sample counted for it (+1)
+global __lp_count       # counts the comparators read (per id)
+global __lp_kids        # the call tree: each node's children (a da, or 0)
+global __lp_nname       # each node's name id
+global __lp_ncount      # each node's samples
+global __lp_child       # (node, name) -> node
+
+#__lp_usage [*] -> [*, addr | len]
+word __lp_usage
+    "l2prof: the profile of an L2 program built with --profile.
+
+    l2prof PROGRAM [SAMPLES]          the words the program spent its time in
+                                      (SAMPLES: l2prof.out by default)
+    options:
+      --top N                         the N busiest words (default 20)
+      --lines                         also the busiest source lines (a --debug build)
+      --callers WORD                  the words WORD was called from, by the time
+                                      spent in WORD and its callees (repeatable)
+      --callees WORD                  the words WORD called, likewise (repeatable)
+      --chains                        for each of the --top busiest words, its most
+                                      common callers' chains (WORD <- CALLER <- ...)
+      --depth N                       the callers --chains shows (default 4)
+      --tree                          the call tree from main down, each word with
+                                      the time spent in it and its callees
+      --min PERCENT                   the least share of the samples --tree shows,
+                                      and that --hot takes (default 1 for --tree,
+                                      2 for --hot)
+      --collapsed FILE                write the samples' call chains as collapsed
+                                      stacks (root;...;word COUNT), the input of
+                                      flame graph tools (flamegraph.pl, speedscope)
+      --hot FILE                      write the words with at least --min percent of
+                                      the samples to FILE, for --hot-words (profile-guided
+                                      inlining)
+
+A program built with --profile writes, every millisecond of its CPU time, a
+sample to l2prof.out in its working directory: the address it runs at and
+the return addresses of the words it is in (l2c and l2s builds; the
+compiler emits a table of how far rsp is from the return address at each
+point of the code, and the profiler walks the stack with it, up to 64
+words deep).  Each address is counted for the word whose code holds it
+(inlined words count for the word they were inlined into); the runtime's
+own code (_start, the stdlib's assembly) counts under its labels.  A
+word's \"self\" time is the samples taken in its own code, its total time
+those taken in it or in a word it called (each sample once, recursion or
+not).  A chain the walk could not finish starts at \"[unknown]\" in --tree and
+--collapsed (code whose frame is not known: a C function's, a coroutine's
+switch), \"[deeper]\" (past the depth limit) or \"[other stack]\" (a thread's
+or coroutine's own stack).  Profiles of the Python compiler's builds hold the
+addresses alone (no callers).  `l2 prof FILE [ARGS]` builds, runs and
+reports in one go."
+end
+
+# ---------------------------------------------------------------------------
+#  Output
+# ---------------------------------------------------------------------------
+
+#__lp_append [*, addr | len] -> [*]
+# Text added to the report's line.
+word __lp_append __lp_out @ -rot strbuf_append drop end
+
+#__lp_put [*, addr | len] -> [*]
+# The rest of a line of the report.
+word __lp_put __lp_append __lp_out @ 10 strbuf_append_char drop end
+
+#__lp_flush [*] -> [*]
+# The report so far, on stdout.
+word __lp_flush
+    1 __lp_out @ strbuf_data __lp_out @ strbuf_len write_all drop
+    __lp_out @ 0 strbuf_truncate drop
+end
+
+#__lp_spaces [* | n] -> [*]
+word __lp_spaces
+    while dup 0 > do " " __lp_append 1 - end
+    drop
+end
+
+#__lp_ulen [*, addr | len] -> [* | n]
+# The characters in the UTF-8 text (its bytes but the continuation ones).
+word __lp_ulen
+    0 0
+    with a n i c in
+        while i @ n @ < do
+            a @ i @ + c@ 192 band 128 != if c c @ 1 + ! end
+            i i @ 1 + !
+        end
+        c @
+    end
+end
+
+#__lp_right [*, addr, len | width] -> [*]
+# The text right-aligned in WIDTH characters.
+word __lp_right
+    with a n w in
+        w @ a @ n @ __lp_ulen - __lp_spaces a @ n @ __lp_append
+    end
+end
+
+#__lp_left [*, addr, len | width] -> [*]
+# The text left-aligned in WIDTH characters.
+word __lp_left
+    with a n w in
+        a @ n @ __lp_append w @ a @ n @ __lp_ulen - __lp_spaces
+    end
+end
+
+#__lp_int [*, n | width] -> [*]
+# The number right-aligned in WIDTH characters.
+word __lp_int swap int>str rot __lp_right end
+
+#__lp_pct [*, part, whole | prec] -> [*, addr | len]
+# 100 * part / whole (0 for a whole of 0) with PREC digits after the point.
+word __lp_pct
+    with p w d in
+        w @ 0 == if 0 int>float else p @ int>float 100 int>float f* w @ int>float f/ end
+        d @ f>str_f
+    end
+end
+
+#__lp_pctw [*, part, whole | width] -> [*]
+# The share with 2 digits after the point, right-aligned in WIDTH.
+word __lp_pctw
+    with p w n in
+        p @ w @ 2 __lp_pct n @ __lp_right
+    end
+end
+
+#__lp_row [*, part, whole | count] -> [*]
+# A row's "  12.34      123  " start: the share and the count.
+word __lp_row
+    with p w c in
+        p @ w @ 6 __lp_pctw " " __lp_append c @ 8 __lp_int "  " __lp_append
+    end
+end
+
+#__lp_name [* | id] -> [*, addr | len]
+word __lp_name __lp_names @ swap strlist_get end
+
+#__lp_say_err [*, addr | len] -> [*]
+# A line on stderr (the report so far first on stdout).
+word __lp_say_err __lp_flush eputs end
+
+# ---------------------------------------------------------------------------
+#  Names
+# ---------------------------------------------------------------------------
+
+#__lp_intern [*, addr | len] -> [* | id]
+# The name's id (a new one, with a copy of it, the first time).
+word __lp_intern
+    with a n in
+        __lp_ids @ a @ n @ smap_get if nip ret end
+        2drop
+        a @ n @ str_copy
+        with ca cn in
+            __lp_names @ strlist_len
+            __lp_names @ ca @ cn @ strlist_push __lp_names swap !
+            __lp_ids @ ca @ cn @ 3 pick smap_set __lp_ids swap !
+        end
+    end
+end
+
+#__lp_hex2 [*, addr, len | at] -> [* | byte]
+# The byte _XX (lowercase hex digits) at AT writes, or -1.
+word __lp_hex2
+    with a n at in
+        at @ 3 + n @ > if -1 ret end
+        a @ at @ + c@ 95 != if -1 ret end
+        0 1
+        with v k in
+            while k @ 3 < do
+                a @ at @ + k @ + c@
+                with c in
+                    c @ 48 >= c @ 57 <= and if
+                        v v @ 16 * c @ 48 - + !
+                    else
+                        c @ 97 >= c @ 102 <= and not if -1 ret end
+                        v v @ 16 * c @ 87 - + !
+                    end
+                end
+                k k @ 1 + !
+            end
+            v @
+        end
+    end
+end
+
+#__lp_alnum? [* | byte] -> [* | flag]
+word __lp_alnum?
+    with b in
+        b @ 48 >= b @ 57 <= and if 1 ret end
+        b @ 65 >= b @ 90 <= and if 1 ret end
+        b @ 97 >= b @ 122 <= and
+    end
+end
+
+#__lp_need [* | byte] -> [* | n]
+# The bytes of a UTF-8 character that starts with the byte (from 0xc2 on).
+word __lp_need
+    dup 224 < if drop 2 ret end
+    240 < if 3 ret end
+    4
+end
+
+#__lp_utf8? [*, seq | n] -> [* | flag]
+# Whether the N bytes at SEQ are one well-formed UTF-8 character (of 2 to
+# 4 bytes).
+word __lp_utf8?
+    with s n in
+        s @ c@ __lp_need
+        n @ != if 0 ret end
+        s @ c@ 244 > if 0 ret end
+        s @ c@ s @ 1 + c@
+        with b0 b1 in
+            b0 @ 224 == b1 @ 160 < and if 0 ret end
+            b0 @ 237 == b1 @ 159 > and if 0 ret end
+            b0 @ 240 == b1 @ 144 < and if 0 ret end
+            b0 @ 244 == b1 @ 143 > and if 0 ret end
+        end
+        1
+    end
+end
+
+#__lp_seq [*, addr, len, at, byte, seq | need] -> [*, got | follow]
+# The bytes of a UTF-8 character _XX writes from AT on (BYTE the first),
+# into SEQ: as many as are there (up to NEED, each from 0x80 to 0xbf), and
+# where the text after them starts.
+word __lp_seq
+    with a n at b seq need in
+        seq @ b @ c! 1 at @ 3 +
+        with got follow in
+            while got @ need @ < do
+                a @ n @ follow @ __lp_hex2
+                dup 128 < over 191 > or if drop got @ follow @ ret end
+                seq @ got @ + swap c!
+                got got @ 1 + ! follow follow @ 3 + !
+            end
+            got @ follow @
+        end
+    end
+end
+
+#__lp_word_name [*, addr | len] -> [*, addr | len]
+# The source name of a word label (w_NAME, the bytes of NAME's UTF-8 other
+# than ASCII letters, digits and _ written _XX: one ASCII byte, or a whole
+# character's), or the symbol itself; a register body wr_NAME (l2c -O3) is
+# the word too.  A new string.
+word __lp_word_name
+    2dup "wr_" starts_with? if
+        3 - swap 3 + swap
+    else
+        2dup "w_" starts_with? not if str_copy ret end
+        2 - swap 2 + swap
+    end
+    0 over 1 + strbuf_new 8 alloc
+    with a n at sb seq in
+        while at @ n @ < do
+            a @ n @ at @ __lp_hex2 0
+            with b done in
+                b @ 0 >= b @ 128 < and b @ __lp_alnum? not and b @ 95 != and if
+                    sb @ b @ strbuf_append_char sb swap !
+                    at at @ 3 + !
+                    done 1 !
+                end
+                done @ not b @ 194 >= and if
+                    b @ __lp_need
+                    with need in
+                        a @ n @ at @ b @ seq @ need @ __lp_seq
+                        with got follow in
+                            got @ need @ == if
+                                seq @ got @ __lp_utf8? if
+                                    sb @ seq @ got @ strbuf_append sb swap !
+                                    at follow @ !
+                                    done 1 !
+                                end
+                            end
+                        end
+                    end
+                end
+                done @ not if
+                    sb @ a @ at @ + c@ strbuf_append_char sb swap !
+                    at at @ 1 + !
+                end
+            end
+        end
+        seq @ 8 free
+        sb @ strbuf_detach
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The symbols and the samples
+# ---------------------------------------------------------------------------
+
+#__lp_keep_symbol? [*, addr | len] -> [* | flag]
+# Whether nm's code symbol is one of the program's labels: not nasm's
+# local ones (NAME.local, and the profiler's ..@ ones) nor the compiler's
+# branch labels.
+word __lp_keep_symbol?
+    with a n in
+        a @ n @ 46 index_of_byte 0 >= if 0 ret end
+        a @ n @ "L_" starts_with? if 0 ret end
+        a @ n @ "l2cb_" starts_with? not
+    end
+end
+
+#__lp_symbols [*, program | program_len] -> [* | ok]
+# The program's code symbols (nm -n), and the name id of each; 0 (the
+# error said) when nm fails.
+word __lp_symbols
+    with pa pn in
+        256 da_new __lp_saddr swap ! strlist_new __lp_ssym swap ! 256 da_new __lp_sid swap !
+        "nm" cmd_new "-n" cmd_arg pa @ pn @ cmd_arg cmd_capture
+        with oa on ea en code in
+            code @ 0 != if
+                "l2prof: cannot read the symbols of " pa @ pn @ str_cat ": " str_cat
+                ea @ en @ trim str_cat __lp_say_err 0 ret
+            end
+            oa @ on @ lines 0
+            with sl i in
+                while i @ sl @ strlist_len < do
+                    sl @ i @ strlist_get split_ws
+                    with f in
+                        f @ strlist_len 3 == if
+                            f @ 1 strlist_get
+                            with ta tn in
+                                tn @ 1 == if
+                                    ta @ c@ 116 == ta @ c@ 84 == or if
+                                        f @ 2 strlist_get __lp_keep_symbol? if
+                                            f @ 0 strlist_get parse_hex drop
+                                            __lp_saddr @ swap da_push __lp_saddr swap !
+                                            f @ 2 strlist_get str_copy
+                                            with sa sn in
+                                                __lp_ssym @ sa @ sn @ strlist_push __lp_ssym swap !
+                                                sa @ sn @ __lp_word_name 2dup __lp_intern -rot str_free
+                                                __lp_sid @ swap da_push __lp_sid swap !
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        f @ strlist_free
+                    end
+                    i i @ 1 + !
+                end
+                sl @ strlist_free
+            end
+        end
+        1
+    end
+end
+
+#__lp_find [* | address] -> [* | index]
+# The index of the last symbol at or before the address, or -1.
+word __lp_find
+    __lp_saddr @ da_len 0
+    with x hi lo in
+        # (bisect_right, then one back)
+        while lo @ hi @ < do
+            lo @ hi @ + 2 /
+            with mid in
+                x @ __lp_saddr @ mid @ da_get < if hi mid @ ! else lo mid @ 1 + ! end
+            end
+        end
+        lo @ 1 -
+    end
+end
+
+#__lp_sym [* | index] -> [*, addr | len]
+# The symbol at the index ("?" for -1).
+word __lp_sym
+    dup 0 < if drop "?" ret end
+    __lp_ssym @ swap strlist_get
+end
+
+#__lp_id_of [* | index] -> [* | id]
+# The name id of the symbol at the index.
+word __lp_id_of
+    dup 0 < if drop "?" __lp_intern ret end
+    __lp_sid @ swap da_get
+end
+
+#__lp_same_word? [*, inner | outer] -> [* | flag]
+# Whether OUTER (the caller in a chain) is wr_NAME and INNER w_NAME: the
+# -O3 entry calling its register body, one word.
+word __lp_same_word?
+    with i o in
+        i @ __lp_sym "w_" starts_with? not if 0 ret end
+        o @ __lp_sym "wr_" starts_with? not if 0 ret end
+        i @ __lp_sym 2 - swap 2 + swap o @ __lp_sym 3 - swap 3 + swap streq
+    end
+end
+
+#__lp_add_chain [*, addr, n | end] -> [*]
+# A sample: the N addresses at ADDR (where it ran, then the return
+# addresses, the call the byte before each) as its words.
+word __lp_add_chain
+    with a n e in
+        __lp_first @ a @ @ da_push __lp_first swap !
+        __lp_end @ e @ da_push __lp_end swap !
+        __lp_off @ __lp_flat @ da_len da_push __lp_off swap !
+        0 -1 0
+        with k prev count in
+            while k @ n @ < do
+                a @ k @ 8 * + @ k @ if 1 - end __lp_slide @ - __lp_find
+                with idx in
+                    k @ 0 > idx @ prev @ __lp_same_word? and not if
+                        __lp_flat @ idx @ __lp_id_of da_push __lp_flat swap !
+                        count count @ 1 + !
+                    end
+                    prev idx @ !
+                end
+                k k @ 1 + !
+            end
+            __lp_len @ count @ da_push __lp_len swap !
+        end
+    end
+end
+
+#__lp_header [*, addr | len] -> [*]
+# Whether the profile (the bytes of l2prof.out) has call chains, and where
+# the program it was taken of loaded __l2_install_profiler.
+word __lp_header
+    8 /
+    with a n in
+        n @ 0 == if 0 else a @ @ __LP_MAGIC == end __lp_walked swap !
+        __lp_walked @ n @ 1 > and if __lp_base a @ 8 + @ ! end
+    end
+end
+
+#__lp_peek [*, addr | len] -> [* | flag]
+# Whether the profile holds a sample.
+word __lp_peek
+    8 /
+    with a n in
+        n @ 0 == if 0 ret end
+        a @ @ __LP_MAGIC != if 1 ret end
+        n @ 4 < if 0 ret end
+        a @ 24 + @ 4294967295 band
+        with m in
+            m @ 0 != 4 m @ + n @ <= and
+        end
+    end
+end
+
+#__lp_load [*, addr | len] -> [*]
+# The samples in the profile (the bytes of l2prof.out): with call chains
+# after the header, else an address a sample (the Python compiler's).
+word __lp_load
+    8 /
+    with a n in
+        __lp_walked @ not if
+            0
+            while dup n @ < do
+                a @ over 8 * + 1 1 __lp_add_chain
+                1 +
+            end
+            drop ret
+        end
+        3
+        with at in
+            while at @ n @ < do
+                a @ at @ 8 * + @
+                with head in
+                    head @ 4294967295 band
+                    with m in
+                        m @ 0 == at @ 1 + m @ + n @ > or if ret end
+                        a @ at @ 1 + 8 * + m @ head @ 32 shr __lp_add_chain
+                        at at @ 1 + m @ + !
+                    end
+                end
+            end
+        end
+    end
+end
+
+#__lp_base_slide [*] -> [*]
+# How far the program ran from where nm says (a position-independent
+# program runs where it was loaded): from __l2_install_profiler's address.
+word __lp_base_slide
+    __lp_slide 0 !
+    __lp_walked @ not if ret end
+    0
+    while dup __lp_ssym @ strlist_len < do
+        __lp_ssym @ over strlist_get "__l2_install_profiler" streq if
+            __lp_base @ __lp_saddr @ rot da_get - __lp_slide swap ! ret
+        end
+        1 +
+    end
+    drop
+end
+
+#__lp_nsamples [*] -> [* | n]
+word __lp_nsamples __lp_len @ da_len end
+
+#__lp_word [*, sample | k] -> [* | id]
+# Word k (from the innermost) of the sample.
+word __lp_word swap __lp_off @ swap da_get + __lp_flat @ swap da_get end
+
+#__lp_outer [* | end] -> [* | id]
+# What stands for the callers a chain the walk did not finish lacks.
+word __lp_outer
+    dup 2 == if drop "[deeper]" __lp_intern ret end
+    dup 3 == if drop "[other stack]" __lp_intern ret end
+    drop "[unknown]" __lp_intern
+end
+
+#__lp_zeros [*] -> [* | da]
+# An array of a 0 per name id.
+word __lp_zeros
+    __lp_names @ strlist_len 64 + dup da_new swap
+    for 0 da_push end
+end
+
+#__lp_cmp_count [*, a | b] -> [* | order]
+# The ids by their counts in __lp_count, most first.
+word __lp_cmp_count
+    __lp_count @ swap da_get swap __lp_count @ swap da_get -
+end
+
+#__lp_cmp_incl [*, a | b] -> [* | order]
+# The ids by their counts, most first, then by their names.
+word __lp_cmp_incl
+    with a b in
+        __lp_count @ b @ da_get __lp_count @ a @ da_get -
+        dup 0 != if ret end
+        drop a @ __lp_name b @ __lp_name strcmp
+    end
+end
+
+#__lp_most [*, ids | counts] -> [* | ids]
+# The ids sorted by their counts, most first (as they were for equal ones).
+word __lp_most
+    __lp_count swap !
+    &__lp_cmp_count da_sort_by
+end
+
+#__lp_tally [*] -> [* | order]
+# Each word's self and total samples, and the words in the order they
+# first come up as where a sample ran (__lp_count: that order's list).
+word __lp_tally
+    __lp_zeros __lp_self swap ! __lp_zeros __lp_incl swap ! __lp_zeros __lp_stamp swap !
+    64 da_new 0
+    with order s in
+        while s @ __lp_nsamples < do
+            __lp_len @ s @ da_get 0 > if
+                s @ 0 __lp_word
+                with w in
+                    __lp_self @ w @ da_get 0 == if order @ w @ da_push order swap ! end
+                    __lp_self @ __lp_self @ w @ da_get 1 + w @ da_set
+                end
+            end
+            0
+            while dup __lp_len @ s @ da_get < do
+                s @ over __lp_word
+                with w in
+                    __lp_stamp @ w @ da_get s @ 1 + != if
+                        __lp_stamp @ s @ 1 + w @ da_set
+                        __lp_incl @ __lp_incl @ w @ da_get 1 + w @ da_set
+                    end
+                end
+                1 +
+            end
+            drop
+            s s @ 1 + !
+        end
+        order @
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The report's parts
+# ---------------------------------------------------------------------------
+
+#__lp_take [*, ids | top] -> [* | n]
+# How many of the ids a table of the TOP first shows.
+word __lp_take swap da_len min 0 max end
+
+#__lp_busiest [*, order, top | total] -> [*]
+# The words the samples were taken in, most first: their share, samples
+# and (with call chains) total share.
+word __lp_busiest
+    with order top total in
+        # (the names' widest, 4 for none)
+        order @ top @ __lp_take 0 == if 4 else 0 end 0
+        while dup order @ top @ __lp_take < do
+            order @ over da_get __lp_name __lp_ulen rot max swap
+            1 +
+        end
+        drop
+        with width in
+            "%" 6 __lp_right " " __lp_append "samples" 8 __lp_right "  " __lp_append "word" width @ __lp_left
+            __lp_walked @ if "  total%" __lp_append end
+            "" __lp_put
+            0
+            while dup order @ top @ __lp_take < do
+                order @ over da_get
+                with w in
+                    __lp_self @ w @ da_get total @ over __lp_row
+                    w @ __lp_name width @ __lp_left
+                    __lp_walked @ if
+                        "  " __lp_append __lp_incl @ w @ da_get total @ 6 __lp_pctw
+                    end
+                    "" __lp_put
+                end
+                1 +
+            end
+            drop
+        end
+    end
+end
+
+#__lp_totals [*, top | total] -> [*]
+# The words by their total time (in them or their callees), most first.
+word __lp_totals
+    with top total in
+        "" __lp_put
+        "total%" 6 __lp_right " " __lp_append "samples" 8 __lp_right "  word (in it or its callees)" __lp_put
+        64 da_new 0
+        with ids w in
+            while w @ __lp_incl @ da_len < do
+                __lp_incl @ w @ da_get 0 > if ids @ w @ da_push ids swap ! end
+                w w @ 1 + !
+            end
+            __lp_count __lp_incl @ !
+            ids @ &__lp_cmp_incl da_sort_by drop
+            0
+            while dup ids @ top @ __lp_take < do
+                ids @ over da_get
+                with i in
+                    __lp_incl @ i @ da_get total @ over __lp_row i @ __lp_name __lp_put
+                end
+                1 +
+            end
+            drop
+            ids @ da_free
+        end
+    end
+end
+
+#__lp_related [*, word, word_len, step, top, total, title | title_len] -> [*]
+# The words WORD was called from (step 1, "callers") or called (step -1,
+# "callees"): per sample, each one once (recursion of the word itself left
+# out), by the share of the samples WORD is in.  A caller the walk did not
+# reach is [unknown] (or [deeper], [other stack]); the time in WORD's own
+# code is (self).
+word __lp_related
+    with wa wn step top total ta tn in
+        wa @ wn @ __lp_intern __lp_zeros __lp_zeros 64 da_new 0 0
+        with w counts stamp order within s in
+            while s @ __lp_nsamples < do
+                0 0
+                with k found in
+                    while k @ __lp_len @ s @ da_get < do
+                        s @ k @ __lp_word w @ == if
+                            found 1 !
+                            k @ step @ +
+                            with j in
+                                j @ 0 < if
+                                    "(self)" __lp_intern
+                                else
+                                    j @ __lp_len @ s @ da_get >= if
+                                        __lp_end @ s @ da_get
+                                        dup __LP_COMPLETE == if drop "(root)" __lp_intern else __lp_outer end
+                                    else
+                                        s @ j @ __lp_word
+                                    end
+                                end
+                            end
+                            with o in
+                                o @ w @ != stamp @ o @ da_get s @ 1 + != and if
+                                    stamp @ s @ 1 + o @ da_set
+                                    counts @ o @ da_get 0 == if order @ o @ da_push order swap ! end
+                                    counts @ counts @ o @ da_get 1 + o @ da_set
+                                end
+                            end
+                        end
+                        k k @ 1 + !
+                    end
+                    found @ if within within @ 1 + ! end
+                end
+                s s @ 1 + !
+            end
+            "" __lp_put
+            within @ 0 == if
+                ta @ tn @ __lp_append " of " __lp_append wa @ wn @ __lp_append ": no samples in it" __lp_put ret
+            end
+            ta @ tn @ __lp_append " of " __lp_append wa @ wn @ __lp_append " (" __lp_append
+            __lp_self @ w @ da_get total @ 2 __lp_pct __lp_append "% of the samples in it, " __lp_append
+            within @ total @ 2 __lp_pct __lp_append "% with its callees)" __lp_put
+            "%" 6 __lp_right " " __lp_append "of all" 7 __lp_right " " __lp_append "samples" 8 __lp_right
+            "  " __lp_append ta @ tn @ 1 - __lp_put
+            order @ counts @ __lp_most drop
+            0
+            while dup order @ top @ __lp_take < do
+                order @ over da_get counts @ swap da_get
+                with c in
+                    c @ within @ 6 __lp_pctw " " __lp_append c @ total @ 7 __lp_pctw " " __lp_append
+                    c @ 8 __lp_int "  " __lp_append
+                end
+                order @ over da_get __lp_name __lp_put
+                1 +
+            end
+            drop
+        end
+    end
+end
+
+global __lp_keys        # a counter's strings (a string list of copies), in the order they came
+global __lp_kcount      # each one's count
+global __lp_kmap        # string -> its index
+
+#__lp_counter [*] -> [*]
+# A new, empty counter of strings.
+word __lp_counter
+    strlist_new __lp_keys swap ! 64 da_new __lp_kcount swap ! 64 smap_new_borrowed __lp_kmap swap !
+end
+
+#__lp_count_str [*, addr | len] -> [*]
+# Counts the string once more (it is copied the first time).
+word __lp_count_str
+    with a n in
+        __lp_kmap @ a @ n @ smap_get if
+            nip __lp_kcount @ over da_get 1 + swap __lp_kcount @ -rot da_set ret
+        end
+        2drop
+        a @ n @ str_copy
+        with ca cn in
+            __lp_kmap @ ca @ cn @ __lp_keys @ strlist_len smap_set __lp_kmap swap !
+            __lp_keys @ ca @ cn @ strlist_push __lp_keys swap !
+            __lp_kcount @ 1 da_push __lp_kcount swap !
+        end
+    end
+end
+
+#__lp_cmp_kcount [*, a | b] -> [* | order]
+word __lp_cmp_kcount __lp_kcount @ swap da_get swap __lp_kcount @ swap da_get - end
+
+#__lp_cmp_key [*, a | b] -> [* | order]
+word __lp_cmp_key __lp_keys @ swap strlist_get rot __lp_keys @ swap strlist_get 2swap strcmp end
+
+#__lp_kindex [* | cmp] -> [* | ids]
+# The counter's indexes, sorted by the comparator (stable).
+word __lp_kindex
+    __lp_keys @ strlist_len dup da_new swap 0
+    while 2dup > do rot over da_push -rot 1 + end
+    2drop swap da_sort_by
+end
+
+#__lp_chains [*, order, top, depth | total] -> [*]
+# For each of the busiest words, its callers' most common chains.
+word __lp_chains
+    with order top depth total in
+        0
+        while dup order @ top @ __lp_take < do
+            order @ over da_get
+            with w in
+                __lp_counter
+                0
+                while dup __lp_nsamples < do
+                    dup __lp_len @ swap da_get 0 > if
+                        dup 0 __lp_word w @ == if
+                            dup dup __lp_len @ swap da_get 64 strbuf_new 0
+                            with s n sb k in
+                                while k @ n @ < k @ depth @ <= and do
+                                    k @ if sb @ " <- " strbuf_append drop end
+                                    sb @ s @ k @ __lp_word __lp_name strbuf_append drop
+                                    k k @ 1 + !
+                                end
+                                n @ depth @ <= __lp_end @ s @ da_get __LP_COMPLETE != and if
+                                    sb @ " <- " strbuf_append __lp_end @ s @ da_get __lp_outer __lp_name strbuf_append drop
+                                end
+                                sb @ strbuf_data sb @ strbuf_len __lp_count_str
+                                sb @ strbuf_free
+                            end
+                        end
+                    end
+                    1 +
+                end
+                drop
+                "" __lp_put
+                __lp_self @ w @ da_get
+                with c in
+                    w @ __lp_name __lp_append ": " __lp_append c @ total @ 2 __lp_pct __lp_append
+                    "% of the samples, by its callers" __lp_put
+                    &__lp_cmp_kcount __lp_kindex
+                    with ids in
+                        0
+                        while dup ids @ 5 __lp_take < do
+                            ids @ over da_get
+                            with i in
+                                __lp_kcount @ i @ da_get
+                                with m in
+                                    m @ c @ 6 __lp_pctw " " __lp_append m @ 8 __lp_int "  " __lp_append
+                                end
+                                __lp_keys @ i @ strlist_get __lp_put
+                            end
+                            1 +
+                        end
+                        drop
+                    end
+                end
+            end
+            1 +
+        end
+        drop
+    end
+end
+
+#__lp_rooted [*, sample | sb] -> [*]
+# The sample's chain outermost first, its names between ;s ([unknown] (or
+# [deeper], [other stack]) before one the walk did not finish).
+word __lp_rooted
+    with s sb in
+        __lp_end @ s @ da_get __LP_COMPLETE != if
+            sb @ __lp_end @ s @ da_get __lp_outer __lp_name strbuf_append drop
+            __lp_len @ s @ da_get if sb @ 59 strbuf_append_char drop end
+        end
+        __lp_len @ s @ da_get
+        while dup 0 > do
+            1 -
+            sb @ s @ 2 pick __lp_word __lp_name strbuf_append drop
+            dup if sb @ 59 strbuf_append_char drop end
+        end
+        drop
+    end
+end
+
+#__lp_node [*, parent | name] -> [* | node]
+# The child of the call tree's node with the name (a new one the first
+# time).
+word __lp_node
+    with p nm in
+        __lp_child @ p @ 2097152 * nm @ + 1 + hm_get if nip ret end
+        2drop
+        __lp_nname @ da_len
+        with n in
+            __lp_nname @ nm @ da_push __lp_nname swap !
+            __lp_ncount @ 0 da_push __lp_ncount swap !
+            __lp_kids @ 0 da_push __lp_kids swap !
+            __lp_kids @ p @ da_get dup 0 == if drop 4 da_new end
+            n @ da_push __lp_kids @ swap p @ da_set
+            __lp_child @ p @ 2097152 * nm @ + 1 + n @ hm_set __lp_child swap !
+            n @
+        end
+    end
+end
+
+#__lp_step [*, node | name] -> [* | node]
+# The child with the name, its count one more.
+word __lp_step
+    __lp_node dup __lp_ncount @ swap da_get 1 + over __lp_ncount @ -rot da_set
+end
+
+#__lp_cmp_node [*, a | b] -> [* | order]
+word __lp_cmp_node __lp_ncount @ swap da_get swap __lp_ncount @ swap da_get - end
+
+#__lp_show [*, node, indent, total | minimum] -> [*]
+# The node's children, busiest first (those with less than MINIMUM percent
+# of the samples left out), each with the children of its own below it.
+word __lp_show
+    with node indent total minimum in
+        __lp_kids @ node @ da_get dup 0 == if drop ret end
+        da_clone &__lp_cmp_node da_sort_by
+        with kids in
+            0
+            while dup kids @ da_len < do
+                kids @ over da_get
+                with c in
+                    __lp_ncount @ c @ da_get
+                    with n in
+                        n @ int>float 100 int>float f* total @ int>float f/ minimum @ f< not if
+                            n @ total @ n @ __lp_row indent @ 2 * __lp_spaces
+                            __lp_nname @ c @ da_get __lp_name __lp_put
+                            c @ indent @ 1 + total @ minimum @ __lp_show
+                        end
+                    end
+                end
+                1 +
+            end
+            drop
+            kids @ da_free
+        end
+    end
+end
+
+#__lp_tree [*, total | minimum] -> [*]
+# The call tree from the outermost callers down.
+word __lp_tree
+    with total minimum in
+        1 da_new -1 da_push __lp_nname swap ! 1 da_new 0 da_push __lp_ncount swap !
+        1 da_new 0 da_push __lp_kids swap ! 1024 hm_new __lp_child swap !
+        0
+        while dup __lp_nsamples < do
+            with s in
+                0
+                __lp_end @ s @ da_get __LP_COMPLETE != if __lp_end @ s @ da_get __lp_outer __lp_step end
+                __lp_len @ s @ da_get
+                while dup 0 > do
+                    1 - swap s @ 2 pick __lp_word __lp_step swap
+                end
+                2drop
+                s @ 1 +
+            end
+        end
+        drop
+        "" __lp_put
+        "total%" 6 __lp_right " " __lp_append "samples" 8 __lp_right "  call tree (at least " __lp_append
+        minimum @ 6 f>str_g __lp_append "%)" __lp_put
+        0 0 total @ minimum @ __lp_show
+    end
+end
+
+#__lp_collapsed [*, path | path_len] -> [*]
+# The samples' chains as collapsed stacks (root;...;word COUNT, sorted),
+# written to the file.
+word __lp_collapsed
+    with pa pn in
+        __lp_counter
+        0
+        while dup __lp_nsamples < do
+            64 strbuf_new
+            with sb in
+                dup sb @ __lp_rooted
+                sb @ strbuf_data sb @ strbuf_len __lp_count_str
+                sb @ strbuf_free
+            end
+            1 +
+        end
+        drop
+        &__lp_cmp_key __lp_kindex 4096 strbuf_new
+        with ids sb in
+            0
+            while dup ids @ da_len < do
+                ids @ over da_get
+                with i in
+                    sb @ __lp_keys @ i @ strlist_get strbuf_append 32 strbuf_append_char
+                    __lp_kcount @ i @ da_get int>str strbuf_append 10 strbuf_append_char sb swap !
+                end
+                1 +
+            end
+            drop
+            pa @ pn @ sb @ strbuf_data sb @ strbuf_len file_write drop
+            "wrote " __lp_append ids @ da_len int>str __lp_append " call chain" __lp_append
+            ids @ da_len 1 != if "s" __lp_append end
+            " to " __lp_append pa @ pn @ __lp_put
+        end
+    end
+end
+
+#__lp_lines [*, program, program_len, top | total] -> [*]
+# The source lines the samples were taken at (addr2line over a --debug
+# build), most first.
+word __lp_lines
+    with pa pn top total in
+        "" __lp_put
+        "%" 6 __lp_right " " __lp_append "samples" 8 __lp_right "  source line" __lp_put
+        # (the distinct addresses, in order)
+        __lp_first @ da_clone da_sort
+        with sorted in
+            64 da_new 0
+            with distinct i in
+                while i @ sorted @ da_len < do
+                    sorted @ i @ da_get __lp_slide @ -
+                    distinct @ da_len 0 == if 1 else distinct @ dup da_len 1 - da_get over != end
+                    if distinct @ swap da_push distinct swap ! else drop end
+                    i i @ 1 + !
+                end
+                distinct @ da_len 0 == if ret end
+                "addr2line" cmd_new "-e" cmd_arg pa @ pn @ cmd_arg
+                i 0 !
+                while i @ distinct @ da_len < do
+                    "0x" distinct @ i @ da_get int>hex str_cat
+                    with ha hn in ha @ hn @ cmd_arg ha @ hn @ str_free end
+                    i i @ 1 + !
+                end
+                cmd_output drop lines
+                with where in
+                    __lp_counter
+                    i 0 !
+                    while i @ __lp_first @ da_len < do
+                        # (the line of the address: its index among the distinct ones)
+                        __lp_first @ i @ da_get __lp_slide @ -
+                        0 distinct @ da_len
+                        with x lo hi in
+                            while lo @ hi @ < do
+                                lo @ hi @ + 2 /
+                                with mid in
+                                    distinct @ mid @ da_get x @ < if lo mid @ 1 + ! else hi mid @ ! end
+                                end
+                            end
+                            lo @ where @ strlist_len < if where @ lo @ strlist_get else "??:0" end
+                            __lp_count_str
+                        end
+                        i i @ 1 + !
+                    end
+                    &__lp_cmp_kcount __lp_kindex
+                    with ids in
+                        0
+                        while dup ids @ top @ __lp_take < do
+                            ids @ over da_get
+                            with k in
+                                __lp_kcount @ k @ da_get total @ over __lp_row
+                                __lp_keys @ k @ strlist_get __lp_put
+                            end
+                            1 +
+                        end
+                        drop
+                    end
+                end
+            end
+        end
+    end
+end
+
+#__lp_hot [*, order, total, minimum, path | path_len] -> [*]
+# The words with at least MINIMUM percent of the samples (their own code's)
+# written to the file, a line each, for --hot-words.
+word __lp_hot
+    with order total minimum pa pn in
+        256 strbuf_new 0 0
+        with sb i n in
+            while i @ order @ da_len < do
+                order @ i @ da_get
+                with w in
+                    __lp_self @ w @ da_get int>float 100 int>float f* total @ int>float f/ minimum @ f< not
+                    w @ __lp_name "_" starts_with? not and if
+                        sb @ w @ __lp_name strbuf_append 10 strbuf_append_char sb swap !
+                        n n @ 1 + !
+                    end
+                end
+                i i @ 1 + !
+            end
+            pa @ pn @ sb @ strbuf_data sb @ strbuf_len file_write drop
+            "wrote " __lp_append n @ int>str __lp_append " hot word" __lp_append
+            n @ 1 != if "s" __lp_append end
+            " to " __lp_append pa @ pn @ __lp_put
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The command line
+# ---------------------------------------------------------------------------
+
+global __lp_opts        # the options' values (cells, see l2prof_run)
+
+#__lp_opt [* | k] -> [* | addr]
+# The address of option cell k.
+word __lp_opt 8 * __lp_opts @ + end
+
+#__lp_number [*, addr, len | float] -> [*, value | ok]
+# The option's value: an integer, or (FLOAT) a double; 0 (said) when it is
+# not one.
+word __lp_number
+    with a n fl in
+        a @ n @ fl @ if str>float else parse_int end
+        dup not if
+            "l2prof: not a number: " a @ n @ str_cat __lp_say_err
+        end
+    end
+end
+
+#l2prof_run [* | args] -> [* | status]
+# The profile tool's command line (a string list: PROGRAM [SAMPLES] and
+# the options in the usage text): the report on stdout, and its exit
+# status.
+word l2prof_run
+    # (the options: 0 top, 1 hot, 2 hot's length, 3 minimum, 4 minimum
+    # given, 5 lines, 6 chains, 7 depth, 8 tree, 9 collapsed, 10 its
+    # length, 11 callers, 12 callees, 13 positionals)
+    14 8 * alloc __lp_opts swap !
+    0 __lp_opt 20 ! 7 __lp_opt 4 ! 11 __lp_opt strlist_new ! 12 __lp_opt strlist_new !
+    13 __lp_opt strlist_new !
+    4096 strbuf_new __lp_out swap !
+    0
+    with args i in
+        while i @ args @ strlist_len < do
+            args @ i @ strlist_get
+            with t tn in
+                # (the options that take a value: their cell, or -1)
+                -1
+                t @ tn @ "--top" streq if drop 0 end
+                t @ tn @ "--hot" streq if drop 1 end
+                t @ tn @ "--min" streq if drop 3 end
+                t @ tn @ "--depth" streq if drop 7 end
+                t @ tn @ "--collapsed" streq if drop 9 end
+                t @ tn @ "--callers" streq if drop 11 end
+                t @ tn @ "--callees" streq if drop 12 end
+                with k in
+                    k @ 0 >= if
+                        i i @ 1 + !
+                        i @ args @ strlist_len >= if
+                            "l2prof: " t @ tn @ str_cat " needs a value" str_cat __lp_say_err 2 ret
+                        end
+                        args @ i @ strlist_get
+                        with va vn in
+                            k @ 0 == k @ 7 == or if
+                                va @ vn @ 0 __lp_number not if drop 2 ret end
+                                k @ __lp_opt swap !
+                            end
+                            k @ 3 == if
+                                va @ vn @ 1 __lp_number not if drop 2 ret end
+                                3 __lp_opt swap ! 4 __lp_opt 1 !
+                            end
+                            k @ 1 == k @ 9 == or if
+                                k @ __lp_opt va @ ! k @ 1 + __lp_opt vn @ !
+                            end
+                            k @ 11 == k @ 12 == or if
+                                k @ __lp_opt dup @ va @ vn @ strlist_push !
+                            end
+                        end
+                    else
+                        t @ tn @ "--lines" streq if 5 __lp_opt 1 ! end
+                        t @ tn @ "--chains" streq if 6 __lp_opt 1 ! end
+                        t @ tn @ "--tree" streq if 8 __lp_opt 1 ! end
+                        t @ tn @ "-h" streq t @ tn @ "--help" streq or if __lp_usage puts 0 ret end
+                        t @ tn @ "--lines" streq t @ tn @ "--chains" streq or t @ tn @ "--tree" streq or not if
+                            13 __lp_opt dup @ t @ tn @ strlist_push !
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    13 __lp_opt @
+    with pos in
+        pos @ strlist_len 0 == if __lp_usage puts 2 ret end
+        pos @ 0 strlist_get
+        pos @ strlist_len 1 > if pos @ 1 strlist_get else "l2prof.out" end
+        with pa pn sa sn in
+            pa @ pn @ is_file? not if
+                "l2prof: no program " pa @ pn @ str_cat " (give the executable the profile was taken of)" str_cat
+                __lp_say_err 2 ret
+            end
+            sa @ sn @ is_file? not if
+                "l2prof: no profile " sa @ sn @ str_cat " (run a --profile build first)" str_cat __lp_say_err 2 ret
+            end
+            strlist_new __lp_names swap ! 256 smap_new_borrowed __lp_ids swap !
+            4096 da_new __lp_flat swap ! 256 da_new __lp_off swap ! 256 da_new __lp_len swap !
+            256 da_new __lp_end swap ! 256 da_new __lp_first swap !
+            sa @ sn @ file_read drop
+            with da dn in
+                # (the symbols are read once the profile has samples: a
+                # chain's addresses are kept until then)
+                da @ dn @ __lp_peek not if
+                    "l2prof: no samples in " sa @ sn @ str_cat
+                    " (did the program run for at least a millisecond of CPU time?)" str_cat __lp_put __lp_flush 1 ret
+                end
+                pa @ pn @ __lp_symbols not if 1 ret end
+                da @ dn @ __lp_header __lp_base_slide
+                da @ dn @ __lp_load
+            end
+            "(self)" __lp_intern drop "(root)" __lp_intern drop "[unknown]" __lp_intern drop
+            "[deeper]" __lp_intern drop "[other stack]" __lp_intern drop "?" __lp_intern drop
+            __lp_tally __lp_self @ __lp_most
+            __lp_nsamples 0 __lp_opt @
+            with order total top in
+                total @ int>str __lp_append " samples (" __lp_append total @ int>str __lp_append " ms of CPU time)" __lp_append
+                __lp_walked @ if
+                    0 0
+                    while dup total @ < do
+                        __lp_end @ over da_get __LP_COMPLETE == if swap 1 + swap end
+                        1 +
+                    end
+                    drop
+                    "; " __lp_append total @ 1 __lp_pct __lp_append "% with their whole call chain" __lp_append
+                end
+                "" __lp_put
+                order @ top @ total @ __lp_busiest
+                __lp_walked @ top @ 0 > and if top @ total @ __lp_totals end
+                11 __lp_opt @
+                with sl in
+                    0
+                    while dup sl @ strlist_len < do
+                        sl @ over strlist_get 1 top @ total @ "callers" __lp_related
+                        1 +
+                    end
+                    drop
+                end
+                12 __lp_opt @
+                with sl in
+                    0
+                    while dup sl @ strlist_len < do
+                        sl @ over strlist_get -1 top @ total @ "callees" __lp_related
+                        1 +
+                    end
+                    drop
+                end
+                6 __lp_opt @ if order @ top @ 7 __lp_opt @ total @ __lp_chains end
+                8 __lp_opt @ if
+                    total @ 4 __lp_opt @ if 3 __lp_opt @ else 1 int>float end __lp_tree
+                end
+                9 __lp_opt @ if 9 __lp_opt @ 10 __lp_opt @ __lp_collapsed end
+                5 __lp_opt @ if pa @ pn @ top @ total @ __lp_lines end
+                1 __lp_opt @ if
+                    order @ total @ 4 __lp_opt @ if 3 __lp_opt @ else 2 int>float end
+                    1 __lp_opt @ 2 __lp_opt @ __lp_hot
+                end
+            end
+        end
+    end
+    __lp_flush
+    0
+end
+
+#l2prof_main [*] -> [* | status]
+# l2prof_run on the program's arguments (after its name).
+word l2prof_main
+    strlist_new 1
+    with sl i in
+        while i @ argc < do
+            sl @ i @ arg strlist_push sl swap !
+            i i @ 1 + !
+        end
+        sl @ l2prof_run
+    end
+end

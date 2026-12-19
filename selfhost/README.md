@@ -636,7 +636,7 @@ lines. An object's or a library's `--debug` build goes to `nasm -g -F dwarf`
 (with the `%line` lines the assembly carries). `--dbg` runs the program under gdb.
 `--coverage` builds a program that records the source lines it reaches in
 `l2cov.out` (its counters mapped over the file) and writes `OUTPUT.covmap`, the
-points, for `tools/l2cov.py`; code l2c's inliner copies into another word is
+points, for `tools/l2cov.sl`; code l2c's inliner copies into another word is
 that word's lines there.
 `--docs` lists the documented words of the stdlib beside l2s (l2c's: of its
 source root), `--docs-query` those whose name or comment holds the query.
@@ -645,7 +645,7 @@ runs the word NAME (not a built-in), and `--ct-profile [PATH]` the calls and
 time of each word it runs, as l2c does.
 
 `--profile` builds a program that samples where it runs, and the words it was
-called from, to `l2prof.out` (`tools/l2prof.py` reports it), with the frame
+called from, to `l2prof.out` (`tools/l2prof.sl` reports it), with the frame
 table l2c's builds carry, made the same way; `--hot-words FILE` inlines the words it lists
 (one a line) at their calls when up to 32 ops, as l2c does. `--watch` builds, then builds again each time a
 `.sl` file under the source's directory or an `-I` directory changes. `--repl`

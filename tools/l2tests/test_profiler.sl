@@ -1,14 +1,14 @@
 # The runtime profiler and profile-guided inlining in the compiler under
 # test (support.sl's l2c-path): --profile builds sample where they run into
-# l2prof.out (also with the own assembler), tools/l2prof.py attributes the
+# l2prof.out (also with the own assembler), tools/l2prof.sl attributes the
 # samples to words and writes the hot ones (--hot), --hot-words inlines
 # them, and `l2 prof` does it in one command.  l2c's and l2s's builds also
 # record the words each sample was called from (walked with the frame table
-# they emit), which l2prof.py reports as callers, callees, chains, a call
+# they emit), which l2prof reports as callers, callees, chains, a call
 # tree and collapsed stacks; the frame table of an :asm word is the same
-# from build/l2c and selfhost/l2s.  l2prof.py's word names and its reading
-# of both formats of l2prof.out are checked through its functions (run by
-# Python).
+# from build/l2c and selfhost/l2s.  l2prof's word names (libs/l2prof.sl's,
+# called here) and its reading of both formats of l2prof.out are checked
+# too.
 #
 #   build/l2c tools/l2tests/test_profiler.sl -o build/l2tests/test_profiler
 #   build/l2tests/test_profiler
@@ -16,6 +16,7 @@
 import ./support.sl
 import float.sl
 import regex.sl
+import ../../libs/l2prof.sl
 
 #ok [*, what | what_len] -> [*]
 # Fails the test (with WHAT and the run's output) unless the last run
@@ -69,7 +70,8 @@ ret=0
 "
 
 #magic [*] -> [* | n]
-# l2prof.py's MAGIC: the bytes "L2PROF\0\2" as a little-endian cell.
+# The first cell of a profile with call chains: the bytes "L2PROF\0\2" as
+# a little-endian cell.
 word magic
     8 alloc dup "L2PROF" memcpy 2drop
     dup 6 + 0 c! dup 7 + 2 c! @
@@ -108,11 +110,11 @@ word after
 end
 
 #l2prof [*, args | args_len] -> [*]
-# Runs tools/l2prof.py with the arguments (split at spaces) in the scratch
-# directory.
+# Runs the profile tool (tools/l2prof.sl) with the arguments (split at
+# spaces) in the scratch directory.
 word l2prof
     with a an in
-        scratch python-in "tools/l2prof.py" root-path cmd_arg a @ an @ args 300000 cmd_timeout run
+        l2prof-cmd a @ an @ args 300000 cmd_timeout run
     end
 end
 
@@ -143,7 +145,7 @@ test-each "profile and hot words" ( "nasm" ) ( "native" )
                 code 0 assert= out "180000600\n" assert-str=
                 "l2prof.out" scratch-path file_size 80 assert>
                 exe @ exen @ " l2prof.out --hot hot.txt" str_cat l2prof
-                "l2prof.py" ok
+                "l2prof" ok
                 out lines
                 with sl in
                     sl @ 2 2 field "slow" assert-str=
@@ -164,13 +166,13 @@ test-each "profile and hot words" ( "nasm" ) ( "native" )
     end
 end
 
-test "l2prof.py names the missing file"
-    # (no traceback): the program, or the profile ("/proc/self/exe" is
-    # the Python interpreter, a program that is there)
+test "l2prof names the missing file"
+    # the program, or the profile ("/proc/self/exe" is the tool, a
+    # program that is there)
     "nope" scratch-path l2prof
-    code 2 assert= err "no program" assert-contains err "Traceback" assert-not-contains
+    code 2 assert= err "no program" assert-contains
     "/proc/self/exe " "none.out" scratch-path str_cat l2prof
-    code 2 assert= err "no profile" assert-contains err "Traceback" assert-not-contains
+    code 2 assert= err "no profile" assert-contains
 end
 
 test "l2 prof"
@@ -223,7 +225,7 @@ test-each "call chains" ( "-O0" "nasm" ) ( "-O0" "native" ) ( "-O3" "nasm" ) ( "
                 dup @ magic assert=
                 16 + @ 64 assert=
                 exe @ exen @ " l2prof.out --callers leaf --callees top --tree --collapsed stacks.txt" str_cat l2prof
-                "l2prof.py" ok
+                "l2prof" ok
                 out lines 0 strlist_get
                 "([\\d.]+)% with their whole call chain" 0 regex_compile
                 with fa fan re in
@@ -334,55 +336,59 @@ test "the frame table of an :asm word"
     end
 end
 
-#py-l2prof [*, code | code_len] -> [*, addr | len]
-# What the Python code prints, run with tools/l2prof.py imported as
-# l2prof (in the scratch directory, with sys.argv[1] the scratch
-# directory).
-word py-l2prof
-    with c cn in
-        scratch python-in "-c" cmd_arg
-        "import sys; sys.path.insert(0, '" "tools" root-path str_cat "'); import l2prof\n" str_cat
-        c @ cn @ str_cat cmd_arg
-        scratch cmd_arg run
-        "python" ok
-        out
-    end
+#word-name-of [*, symbol | symbol_len] -> [*, addr | len]
+# The source name l2prof gives the label, in brackets.
+word word-name-of
+    __lp_word_name "[" 2swap str_cat "]" str_cat
 end
 
-test "l2prof.py's word names"
-    "for s in ('w_ir_address', 'wr_vec_2droom', 'w_x_2b_2b', 'w__c3_a9t_c3_a9', '__l2_prof_handler'):
-    print(ascii(l2prof.word_name(s)))
-" py-l2prof
-    "'ir_address'\n'vec-room'\n'x++'\n'\\xe9t\\xe9'\n'__l2_prof_handler'\n" assert-str=
+test "l2prof's word names"
+    "w_ir_address" word-name-of "[ir_address]" assert-str=
+    "wr_vec_2droom" word-name-of "[vec-room]" assert-str=
+    "w_x_2b_2b" word-name-of "[x++]" assert-str=
+    "w__c3_a9t_c3_a9" word-name-of "[été]" assert-str=
+    "__l2_prof_handler" word-name-of "[__l2_prof_handler]" assert-str=
+    # (an incomplete or ill-formed character, and upper-case digits, stay
+    # as they are)
+    "w__c3x" word-name-of "[_c3x]" assert-str=
+    "w__e0_80_80" word-name-of "[_e0_80_80]" assert-str=
+    "w__2B" word-name-of "[_2B]" assert-str=
 end
 
 test "the two formats of l2prof.out"
     # l2prof.out of the Python compiler's builds (an address a sample) and
-    # of l2c's and l2s's (a header, then each sample's chain).
-    3 cells alloc
-    with b in
-        b @ 0 0x401000 cell! b @ 1 0x401010 cell! b @ 2 0x401000 cell!
-        "old.out" b @ 3 cells write-scratch 2drop
+    # of l2c's and l2s's (a header, then each sample's chain), read with
+    # any program's symbols (the tool's own).
+    l2prof-cmd drop
+    "l2prof" scratch-path
+    with exe exen in
+        3 cells alloc
+        with b in
+            b @ 0 0x401000 cell! b @ 1 0x401010 cell! b @ 2 0x401000 cell!
+            "old.out" b @ 3 cells write-scratch 2drop
+        end
+        exe @ exen @ " old.out --collapsed old.txt" str_cat l2prof
+        "l2prof" ok
+        out "3 samples (3 ms of CPU time)\n" starts_with? assert-true
+        out "whole call chain" assert-not-contains
+        "old.txt" read-scratch "[unknown];" starts_with? assert-true
+        11 cells alloc
+        with b in
+            b @ 0 magic cell! b @ 1 0x401234 cell! b @ 2 64 cell!
+            b @ 3 3 cell! b @ 4 0x401000 cell! b @ 5 0x401100 cell! b @ 6 0x401200 cell!
+            # (UNKNOWN_FRAME in the high half)
+            b @ 7 1 1 32 shl bor cell! b @ 8 0x401010 cell!
+            # (cut short)
+            b @ 9 5 cell! b @ 10 0x401000 cell!
+            "new.out" b @ 11 cells write-scratch 2drop
+        end
+        exe @ exen @ " new.out --collapsed new.txt" str_cat l2prof
+        "l2prof" ok
+        out "2 samples (2 ms of CPU time); 50.0% with their whole call chain\n" starts_with? assert-true
+        "new.txt" read-scratch lines
+        with sl in
+            sl @ strlist_len 2 assert=
+            sl @ 0 strlist_get "[unknown];" starts_with? sl @ 1 strlist_get "[unknown];" starts_with? != assert-true
+        end
     end
-    11 cells alloc
-    with b in
-        b @ 0 magic cell! b @ 1 0x401234 cell! b @ 2 64 cell!
-        b @ 3 3 cell! b @ 4 0x401000 cell! b @ 5 0x401100 cell! b @ 6 0x401200 cell!
-        # (UNKNOWN_FRAME in the high half)
-        b @ 7 1 1 32 shl bor cell! b @ 8 0x401010 cell!
-        # (cut short)
-        b @ 9 5 cell! b @ 10 0x401000 cell!
-        "new.out" b @ 11 cells write-scratch 2drop
-    end
-    "import os
-d = sys.argv[1]
-p = l2prof.read_profile(os.path.join(d, 'old.out'))
-print(p.chains == [(0x401000,), (0x401010,), (0x401000,)], p.walked is False)
-p = l2prof.read_profile(os.path.join(d, 'new.out'))
-print(p.base == 0x401234, p.walked is True)
-print(p.chains == [(0x401000, 0x401100, 0x401200), (0x401010,)])
-print(p.ends == [l2prof.COMPLETE, l2prof.UNKNOWN_FRAME])
-print(l2prof.MAGIC)
-" py-l2prof
-    "True True\nTrue True\nTrue\nTrue\n" magic int>s str_cat "\n" str_cat assert-str=
 end

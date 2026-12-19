@@ -668,8 +668,8 @@ catches such leaks in that code.
 ## Profiling
 
 `--profile` makes the program sample where it is, every millisecond of CPU time,
-into `l2prof.out` in its working directory; `tools/l2prof.py` reads the samples
-with the program's symbols and reports. This program spends its time in two places:
+into `l2prof.out` in its working directory; `build/l2prof` (`make` builds it from
+`tools/l2prof.sl`) reads the samples with the program's symbols and reports. This program spends its time in two places:
 
 ```l2
 import stdlib.sl
@@ -714,7 +714,7 @@ end
 
 ```bash
 build/l2c primes.sl --profile -o primes && ./primes
-python3 tools/l2prof.py primes
+build/l2prof primes
 ```
 
 ```text
@@ -741,11 +741,11 @@ time worth listing, but 90% total: its callee is the cost.
 The same samples, other views:
 
 ```bash
-python3 tools/l2prof.py primes --tree                 # the call tree from main down
-python3 tools/l2prof.py primes --callers 'prime?'     # who called it, by time
-python3 tools/l2prof.py primes --callees main         # what it called, by time
-python3 tools/l2prof.py primes --chains --top 2       # the busiest words' call chains
-python3 tools/l2prof.py primes --collapsed stacks.txt # input for flame graphs
+build/l2prof primes --tree                 # the call tree from main down
+build/l2prof primes --callers 'prime?'     # who called it, by time
+build/l2prof primes --callees main         # what it called, by time
+build/l2prof primes --chains --top 2       # the busiest words' call chains
+build/l2prof primes --collapsed stacks.txt # input for flame graphs
 ```
 
 ```text
@@ -803,7 +803,7 @@ shares shift toward the words that move many values; use it to find lines, and a
 plain `--profile` build for the proportions.
 
 `./l2 prof FILE.sl` builds with `--profile`, runs, and prints the report in one
-step. `l2prof.py --hot FILE` writes the words above a share of the samples, and
+step. `l2prof --hot FILE` writes the words above a share of the samples, and
 `--hot-words FILE` inlines those at their calls in the next build (profile-guided
 inlining). `perf record --call-graph dwarf ./prog` works on `--profile`,
 `--crash-handler` and `--debug` builds, which carry the frame information perf

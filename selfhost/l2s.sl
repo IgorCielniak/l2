@@ -56961,7 +56961,7 @@ word rc-inline-ops
 end
 
 # ---- --hot-words: the words a profile found the program spends its time in
-# (tools/l2prof.py --hot writes the file), inlined at their calls when up
+# (l2prof --hot writes the file), inlined at their calls when up
 # to 32 ops, as a word called with a constant at -O2 (l2c's)
 
 inline :asm hot-ws { lea rax, [rel l2s_vars + 0x1df0]
@@ -64733,10 +64733,10 @@ word usage
     "                      unwind with; an object's or a library's from nasm)" say
     "  --dbg               launch gdb on the built program after the build" say
     "  --coverage          the program records the source lines it reaches in" say
-    "                      l2cov.out; OUTPUT.covmap lists them (tools/l2cov.py," say
+    "                      l2cov.out; OUTPUT.covmap lists them (tools/l2cov.sl," say
     "                      l2 cov report it)" say
     "  --profile           the program samples where it runs each millisecond of" say
-    "                      its CPU time to l2prof.out (tools/l2prof.py reports it)" say
+    "                      its CPU time to l2prof.out (tools/l2prof.sl reports it)" say
     "  --repl              an interactive prompt (the source file, when one is" say
     "                      given, loaded first): definitions and the values left" say
     "                      on the stack stay between inputs (:help in it)" say
@@ -64749,7 +64749,7 @@ word usage
     "                      cannot assemble goes to nasm (with a line saying why" say
     "                      when native was asked for)" say
     "                      (keystone always does: l2s has no keystone encoder)" say
-    "  --hot-words FILE    the words FILE lists (one per line; l2prof.py --hot" say
+    "  --hot-words FILE    the words FILE lists (one per line; l2prof --hot" say
     "                      writes it) are inlined at their calls when up to 32" say
     "                      ops, as words called with a constant at -O2" say
     "  --pie               a position-independent executable (loaded at a random" say

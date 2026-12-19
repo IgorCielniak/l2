@@ -2200,7 +2200,7 @@ end
 
 #coverage-of [* | l2s] -> [*, report, report_len, points | points_len]
 # l2c or stage 1 builds tests/fib.sl with --coverage, the program runs and
-# writes l2cov.out: tools/l2cov.py's report, and the points of the program
+# writes l2cov.out: the coverage tool's (tools/l2cov.sl) report, and the points of the program
 # its covmap lists (sorted, each once, a line each).
 word coverage-of
     with l in
@@ -2211,7 +2211,7 @@ word coverage-of
             "l2cov.out" scratch-path unlink drop
             scratch p @ pn @ cmd-in run code 0 assert=
             "l2cov.out" scratch-path exists? assert-true
-            root python-in "tools/l2cov.py" root-path cmd_arg p @ pn @ cmd_arg "l2cov.out" scratch-path cmd_arg run
+            l2cov-cmd p @ pn @ cmd_arg "l2cov.out" scratch-path cmd_arg run
             out
             p @ pn @ ".covmap" str_cat read-at line-list strlist_new
             with sl keep in
@@ -2265,7 +2265,7 @@ test "--profile"
     "busy.sl" busy-source write-scratch 2drop
     scratch s1-own-in "busy.sl --profile -o busy" args run ran-ok
     scratch "busy" scratch-path cmd-in run out "200000000\n" assert-str=
-    root python-in "tools/l2prof.py" root-path cmd_arg "busy" scratch-path cmd_arg "l2prof.out" scratch-path cmd_arg run
+    l2prof-cmd "busy" scratch-path cmd_arg "l2prof.out" scratch-path cmd_arg run
     out line-list
     with sl in
         # (the rows after the two lines of the head: spin first, no branch
@@ -2284,7 +2284,7 @@ test "--profile"
     end
     # (each sample with the words it was called from, walked with l2s's
     # frame table)
-    root python-in "tools/l2prof.py" root-path cmd_arg "busy" scratch-path cmd_arg "l2prof.out" scratch-path cmd_arg
+    l2prof-cmd "busy" scratch-path cmd_arg "l2prof.out" scratch-path cmd_arg
     "--callers spin" args run
     out "callers of spin" split
     with sl in

@@ -55,7 +55,8 @@ endif
 # (what l2s's library is built from)
 L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl
 
-all: $(BUILD)/l2c $(BUILD)/libl2.a $(BUILD)/libl2.so $(BUILD)/libl2c.a $(BUILD)/libl2c.so
+all: $(BUILD)/l2c $(BUILD)/libl2.a $(BUILD)/libl2.so $(BUILD)/libl2c.a $(BUILD)/libl2c.so \
+     $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof
 
 $(BUILD):
 	mkdir -p $@
@@ -102,6 +103,12 @@ $(BUILD)/l2c: tools/l2c_main.c $(BUILD)/l2_shared.o $(KS_STATIC)
 # The formatter (`l2 fmt`), a program written in L2.
 $(BUILD)/l2fmt: tools/l2fmt.sl libs/l2fmt.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
 	$(BUILD)/l2c tools/l2fmt.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+
+$(BUILD)/l2cov: tools/l2cov.sl libs/l2cov.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
+	$(BUILD)/l2c tools/l2cov.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+
+$(BUILD)/l2prof: tools/l2prof.sl libs/l2prof.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
+	$(BUILD)/l2c tools/l2prof.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 # The installed build looks for the stdlib in $(SHARE), compiled in: the
 # stamp holds it and changes with PREFIX, so another prefix rebuilds it.
@@ -166,7 +173,7 @@ matrix: all
 	$(PYTHON) run_test_matrix.py
 
 install: $(BUILD)/install/l2c $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/install/libl2.pc man \
-         $(BUILD)/l2fmt
+         $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib/pkgconfig $(DESTDIR)$(PREFIX)/include \
 	    $(DESTDIR)$(PREFIX)/share/man/man1 $(DESTDIR)$(SHARE)
 	install -m 755 $(BUILD)/install/l2c $(DESTDIR)$(PREFIX)/bin/l2c
@@ -181,8 +188,10 @@ install: $(BUILD)/install/l2c $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so
 	echo '$(VERSION)' > $(DESTDIR)$(SHARE)/COMMIT
 	install -d $(DESTDIR)$(SHARE)/tools/gdb
 	install -m 644 tools/gdb/l2.py $(DESTDIR)$(SHARE)/tools/gdb/l2.py
-	install -m 755 tools/l2prof.py tools/l2cov.py tools/l2lsp.py $(DESTDIR)$(SHARE)/tools/
+	install -m 755 tools/l2lsp.py $(DESTDIR)$(SHARE)/tools/
 	install -m 755 $(BUILD)/l2fmt $(DESTDIR)$(SHARE)/tools/l2fmt
+	install -m 755 $(BUILD)/l2cov $(DESTDIR)$(SHARE)/tools/l2cov
+	install -m 755 $(BUILD)/l2prof $(DESTDIR)$(SHARE)/tools/l2prof
 	ln -sf $(SHARE)/l2 $(DESTDIR)$(PREFIX)/bin/l2
 	if [ -f tools/vendor/libkeystone.so ]; then \
 	    install -d $(DESTDIR)$(SHARE)/tools/vendor; \

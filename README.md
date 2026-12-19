@@ -1420,20 +1420,20 @@ Profiles and coverage:
 
 ```bash
 l2 prof source.sl                     # build with --profile, run, report the busiest words
-l2c source.sl --profile -o prog && ./prog && python3 tools/l2prof.py prog --tree
+l2c source.sl --profile -o prog && ./prog && build/l2prof prog --tree
 l2 cov source.sl                      # build with --coverage, run, report the lines run
 ```
 
 A `--profile` build samples the program every millisecond of its CPU time into
 `l2prof.out`: the address it runs at and the return addresses of the words it is in,
-up to 64 deep, found with the frame table. `tools/l2prof.py PROGRAM` reports each
+up to 64 deep, found with the frame table. `build/l2prof PROGRAM` (tools/l2prof.sl) reports each
 word's own time and its total (with its callees); `--callers WORD`, `--callees WORD`,
 `--chains` (the busiest words' commonest caller chains), `--tree` (the call tree),
 `--collapsed FILE` (collapsed stacks for flame graph tools) and `--lines` (source lines,
 for a `--debug` build) look closer. `--hot FILE` writes the busiest words to a file
 that `--hot-words FILE` takes: those words are then inlined at their calls (up to 32
 operations). A `--coverage` build records the source lines it reaches in `l2cov.out`
-and lists them in `PROGRAM.covmap`; `tools/l2cov.py PROGRAM` reports the lines and the
+and lists them in `PROGRAM.covmap`; `l2 cov FILE` (or `build/l2cov PROGRAM`) reports the lines and the
 words that ran and those that did not.
 
 ---

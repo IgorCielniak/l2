@@ -273,19 +273,45 @@ end
 word l2c root l2c-in end
 
 global __sup_l2fmt          # the formatter this test built (a path), or 0
+global __sup_l2cov          # the coverage tool this test built, or 0
+global __sup_l2prof         # the profile tool this test built, or 0
+
+#__sup_tool [*, cell, name | name_len] -> [* | path]
+# A tool written in L2 (tools/NAME.sl): built by the compiler under test
+# into the test's scratch directory the first time the test asks for it
+# (the cell holds its path then; the test fails when that build does).
+word __sup_tool
+    with c na nn in
+        c @ @ 0 == if
+            c @ na @ nn @ scratch-path str_copy drop !
+            l2c "tools/" na @ nn @ str_cat ".sl" str_cat root-path cmd_arg "--no-cache" cmd_arg
+            "--temp-dir" cmd_arg na @ nn @ "-build" str_cat scratch-path cmd_arg
+            "-o" cmd_arg c @ @ dup strlen cmd_arg target-env 300000 cmd_timeout run
+            code 0 != if "building tools/" na @ nn @ str_cat ".sl failed:\n" str_cat err str_cat fail-test end
+        end
+        c @ @
+    end
+end
 
 #l2fmt-cmd [*] -> [* | cmd]
-# The formatter (tools/l2fmt.sl, `l2 fmt`), run in the root: built by the
-# compiler under test into the test's scratch directory the first time the
-# test asks for it (the test fails when that build does).
+# The formatter (tools/l2fmt.sl, `l2 fmt`), run in the root (see __sup_tool).
 word l2fmt-cmd
-    __sup_l2fmt @ 0 == if
-        "l2fmt" scratch-path str_copy drop __sup_l2fmt swap !
-        l2c "tools/l2fmt.sl" root-path cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "l2fmt-build" scratch-path cmd_arg
-        "-o" cmd_arg __sup_l2fmt @ dup strlen cmd_arg target-env 300000 cmd_timeout run
-        code 0 != if "building tools/l2fmt.sl failed:\n" err str_cat fail-test end
-    end
-    root __sup_l2fmt @ dup strlen __sup_command
+    root __sup_l2fmt "l2fmt" __sup_tool dup strlen __sup_command
+end
+
+#l2cov-cmd [*] -> [* | cmd]
+# The coverage tool (tools/l2cov.sl, `l2 cov`), run in the scratch
+# directory, with L2_ROOT the root (whose stdlib its report leaves out).
+word l2cov-cmd
+    scratch __sup_l2cov "l2cov" __sup_tool dup strlen __sup_command
+    "L2_ROOT" root cmd_env
+end
+
+#l2prof-cmd [*] -> [* | cmd]
+# The profile tool (tools/l2prof.sl, `l2 prof`), run in the scratch
+# directory.
+word l2prof-cmd
+    scratch __sup_l2prof "l2prof" __sup_tool dup strlen __sup_command
 end
 
 #python-in [*, dir | dir_len] -> [* | cmd]

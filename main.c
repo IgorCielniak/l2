@@ -19973,8 +19973,10 @@ static void ir_call(IrBuilder *b, Word *word) {
 }
 
 static void ir_word(IrBuilder *b, Word *word) {
-    if (word->in_place && strcmp(word->name, "CT") == 0) {
-        /* whether code runs at compile time: not at run time */
+    if (word->in_place && strcmp(word->name, "CT") == 0 && !emit_ct_run_main) {
+        /* whether code runs at compile time: not at run time (under
+         * --ct-run-main its code, whose constant the run's copy of the
+         * program switches) */
         ir_push(b, ir_const(b, 0));
         return;
     }

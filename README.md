@@ -1905,9 +1905,9 @@ To contribute:
 1. Fork or branch
 2. Make changes in `l2c` (`main.c`) and `l2s` (`selfhost/l2s.sl`; rebuild it with
    `tools/build_l2_lib.sh --rebuild`); the Python compiler is frozen
-3. Test: `python3 test.py --compiler build/l2c`, `python3 test.py --compiler
-   selfhost/l2s`, and `python3 run_test_matrix.py` (`--target l2s` for l2s) for
-   everything
+3. Test: `build/l2tests/l2test --compiler build/l2c`, `build/l2tests/l2test
+   --compiler selfhost/l2s --libl2 l2s`, and `make matrix` (`MATRIX_ARGS="--target
+   l2s"` for l2s) for everything
 4. Submit a PR with a clear description
 
 [CONTRIBUTING.md](CONTRIBUTING.md) describes the test suite and its modes, the tools that

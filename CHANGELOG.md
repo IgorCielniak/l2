@@ -15,7 +15,14 @@ numbers: a build is the commit it comes from, which both compilers print with
   install` installs the driver, and l2s beside the stdlib (`PREFIX/bin/l2s`;
   its `--version` reads the install's `COMMIT`, as l2c's does). In a checkout,
   `l2 test` without arguments outside a project runs the repository's suite.
-  `process.sl` has `cmd_exec`, which replaces the program with a command.
+  `process.sl` has `cmd_exec`, which replaces the program with a command,
+  and `cmd_spawn_fds`, which starts one with the descriptors given as its
+  stdin, stdout and stderr.
+- `make matrix` runs `tools/matrix.sl` (built into `build/l2matrix`), which
+  replaces `run_test_matrix.py`: the same suites, options (`--target l2s`,
+  `-j`, `--only`, `--timeout`, `--list`, `-v`; `MATRIX_ARGS` in make) and
+  table. Each suite's output goes to `build/matrix/logs/NAME.log` while it
+  runs, kept when the suite does not pass.
 - The language server, the formatter and the coverage and profile reports
   are L2 (`libs/lsp.sl`, a library for language servers, with
   `libs/l2lsp.sl`; `libs/l2fmt.sl`, `libs/l2cov.sl`, `libs/l2prof.sl`), in

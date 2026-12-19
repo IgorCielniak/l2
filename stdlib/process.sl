@@ -539,6 +539,13 @@ word __cmd_fork -1 __cmd_fork3 end
 # for it with wait_code), or a negative errno.
 word cmd_spawn -1 -1 __cmd_fork end
 
+#cmd_spawn_fds [*, cmd, in_fd, out_fd | err_fd] -> [* | pid]
+# Starts the command with the descriptors as its stdin, stdout and stderr
+# (-1 for the program's own; the command's stdin text, when it has one,
+# for an in_fd of -1): its pid (wait for it with wait_code or waitpid),
+# or a negative errno.  The descriptors stay open in the program.
+word cmd_spawn_fds __cmd_fork3 end
+
 #cmd_run [* | cmd] -> [* | code]
 # Runs the command and waits for it: its exit code (-110 when its time
 # limit ran out).

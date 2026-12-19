@@ -432,7 +432,7 @@ tools/l2tests/run.sh                                  # every suite
 tools/l2tests/run.sh tools/l2tests/test_lints.sl -- -v 'explain*'
 ```
 
-`run_test_matrix.py` runs each suite as a row of the matrix. A suite of this kind
+`make matrix` (`tools/matrix.sl`) runs each suite as a row of the matrix. A suite of this kind
 starts processes, so its time goes to the compilers it runs. Its tests run at once,
 and a long loop split over a few rows of `test-each` runs at once too.
 

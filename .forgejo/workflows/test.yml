@@ -65,7 +65,7 @@ jobs:
         # leak-check, return-stack check, the runtime library build, the
         # backends, the -O3 suites, and the tools' test files (the Python
         # compiler, main.py, is frozen and not tested).
-        run: python3 run_test_matrix.py
+        run: make matrix
         timeout-minutes: 60
 
   warnings:

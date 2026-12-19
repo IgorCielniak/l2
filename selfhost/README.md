@@ -6,7 +6,7 @@ language. `l2s.sl` (l2s) is a second implementation of `l2c` (`main.c`): it take
 the whole language and l2c's options, writes l2c's code (its optimizer is
 l2c's; its `-O3` SSA form and the table-driven part of its x86-64 encoder are
 main.c's code translated into L2), and builds programs with its own assembler. l2c is the main compiler; l2s is held
-to it: the test suite runs through both (`run_test_matrix.py --target l2s`, see
+to it: the test suite runs through both (`make matrix MATRIX_ARGS="--target l2s"`, see
 [Tests](#tests)), and l2s's library, `libl2s`, is the default `libl2`, the eval
 library programs link.
 
@@ -414,7 +414,7 @@ assembly.
   selfhost/l2s` builds the test programs of `tests/` (441), `extra_tests/`,
   `examples/` and the examples of `README.md` and `docs/` with l2s and checks
   their output, their compile errors and the assembly lines their tests ask for,
-  as it does with l2c; `run_test_matrix.py --target l2s` runs it at `-O0`, `-O2`
+  as it does with l2c; the l2s matrix (`build/l2matrix --target l2s`) runs it at `-O0`, `-O2`
   and `-O3`, with `--ct-run-main`, `--script` and `--leak-check`, with the
   return-stack check and with main.c's library, and runs the tools' tests
   against l2s (`L2_TARGET=l2s`, see `tools/l2_target.py`).
@@ -660,13 +660,13 @@ it was before it) carries on with the stack emptied.
 The test suite and the tools' tests run against l2s as they run against l2c:
 
 ```bash
-python3 test.py --compiler selfhost/l2s           # the suite, built by l2s
-python3 run_test_matrix.py --target l2s           # every suite, against l2s
+build/l2tests/l2test --compiler selfhost/l2s --libl2 l2s   # the corpus, built by l2s
+make matrix MATRIX_ARGS="--target l2s"            # every suite, against l2s
 L2_TARGET=l2s L2C=selfhost/l2s tools/l2tests/run.sh tools/l2tests/test_c_frontend.sl   # one of the tools' suites
 ```
 
-`run_test_matrix.py --target l2s` builds l2c, libl2 and l2s's library, runs
-`test.py` through `selfhost/l2s` in each of its modes (the default, `-O0`,
+`build/l2matrix --target l2s` builds l2c, libl2 and l2s's library, runs
+the corpus through `selfhost/l2s` in each of its modes (the default, `-O0`,
 `-O2`, `-O3`, `--ct-run-main`, `--script`, `--leak-check` and `-O3
 --leak-check`, `L2_CHECK_RSTACK=1`, and with main.c's library), the L2 suites
 under `tools/l2tests/`, and each tool test that names a target with

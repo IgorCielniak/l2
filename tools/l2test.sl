@@ -6,7 +6,7 @@
 #   tools/l2tests/run.sh tools/l2test.sl -- --compiler build/l2c
 #
 # The summary ends with the run's time; --durations N lists
-# the slowest cases.  run_test_matrix.py runs the corpus with it in each
+# the slowest cases.  tools/matrix.sl runs the corpus with it in each
 # mode (--ct-run-main, --script, --leak-check, --flags, --libl2,
 # L2_CHECK_RSTACK=1, L2_BACKEND=nasm), for l2c and for l2s.
 #

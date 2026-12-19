@@ -62,7 +62,7 @@ Makefile targets:
 | `make asan` | `build/asan/l2c` with AddressSanitizer and UBSan; `python3 tools/sanitize_sweep.py` compiles every test program with it |
 | `make libl2s-l2` | `build/libl2s-l2.a`: l2s's library for L2 programs only, without the C API |
 | `make man` | the man pages `l2c(1)` and `l2(1)` in `build/man` |
-| `make test`, `make matrix` | the corpus through `tools/l2test.sl` with `l2c`, `python3 run_test_matrix.py` |
+| `make test`, `make matrix` | the corpus through `tools/l2test.sl` with `l2c`; every suite (`build/l2matrix`, `tools/matrix.sl`) |
 | `make install`, `make uninstall` | installs (removes) `l2c`, `l2`, the libraries, `l2.h`, `libl2.pc`, the man pages, and the stdlib, the Python compiler and the tools under `PREFIX/share/l2` |
 
 The Python compiler needs no build. It compiles through a background daemon by
@@ -80,10 +80,9 @@ Every test is written in L2, in two kinds:
   drive the compilers and tools from the outside (options, diagnostics, recorded
   results, the self-hosted compilers, random programs, the libraries).
 
-`python3 run_test_matrix.py` runs all of it. The Python compiler (`main.py`,
-`l2_main.py`) is frozen: no test runs it, and its own Python tests
-(`tools/test_ct_*.py` and the others `run_test_matrix.py` lists as frozen) are
-kept but not run.
+`make matrix` runs all of it (`tools/matrix.sl`, built into `build/l2matrix`).
+The Python compiler (`main.py`, `l2_main.py`) is frozen: no test runs it, and its
+own Python tests (`tools/test_ct_*.py`) are kept but not run.
 
 ### The corpus: `tools/l2test.sl`
 
@@ -228,18 +227,19 @@ The randomized suites take their seeds and sizes from the environment
 ### The full matrix
 
 ```bash
-python3 run_test_matrix.py                # every suite, half the CPUs at a time
-python3 run_test_matrix.py -j 8           # 8 suites at a time
-python3 run_test_matrix.py --list         # the suites and their commands
-python3 run_test_matrix.py --only l2c     # only the suites whose name has "l2c"
-python3 run_test_matrix.py --target l2s   # the matrix against l2s
+make matrix                               # every suite, half the CPUs at a time
+make matrix MATRIX_ARGS="--target l2s"    # the matrix against l2s
+build/l2matrix -j 8                       # 8 suites at a time (make builds build/l2matrix)
+build/l2matrix --list                     # the suites and their commands
+build/l2matrix --only l2c                 # only the suites whose name has "l2c"
 ```
 
 It builds `l2c`, `libl2` and `tools/l2test.sl` first (`build/l2tests/l2test`),
 then runs in parallel: the corpus through `l2test` in each mode above with `l2c`
 (also at `-O3`, with main.c's `libl2` and with the nasm backend), each in a build
 directory of its own (`build/matrix/NAME`, removed when it passes), and every
-tracked `tools/l2tests/test_*.sl`. It prints a table and exits 1 when a suite
+tracked `tools/l2tests/test_*.sl`; each suite's output goes to
+`build/matrix/logs/NAME.log` while it runs, kept when it does not pass. It prints a table and exits 1 when a suite
 fails; `-v` prints every suite's output, `--timeout` limits each suite (1800 s by
 default).
 
@@ -401,4 +401,4 @@ x86-64 gives.
 - Run the corpus with each compiler and the suites for the part you changed while
   you work. Before you submit: `tools/l2test.sl` with `l2c` and `l2s`, each by
   default and with `--flags -O3`; `tools/l2tests/test_selfhost.sl`; and
-  `python3 run_test_matrix.py` (and `--target l2s`).
+  `make matrix` (and `make matrix MATRIX_ARGS="--target l2s"`).

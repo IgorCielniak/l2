@@ -4,8 +4,9 @@
 #   make L2_LIB_FROM=main.c    the same, libl2 main.c's instead of l2s's
 #   make libl2s-l2             build/libl2s-l2.a: l2s's library for L2 programs only, without
 #                              the C API (L2S_LIB=build/libl2s-l2.a makes l2s link it for eval.sl)
-#   make test                  the test suite (Python compiler)
-#   make matrix                every suite, both compilers (run_test_matrix.py)
+#   make test                  the corpus through tools/l2test.sl with l2c
+#   make matrix                every suite (build/l2matrix, tools/matrix.sl; MATRIX_ARGS="--target l2s"
+#                              for l2s's, "-j 8", "--only TEXT", "--list")
 #   make man                   build/man/man1/l2c.1 and l2.1
 #   make asan                  build/asan/l2c with AddressSanitizer and UBSan
 #   make warnings              main.c with -Wall -Wextra -Werror (library, program, PIC)
@@ -180,8 +181,11 @@ warnings:
 test: all
 	bash tools/l2tests/run.sh tools/l2test.sl -- --compiler $(BUILD)/l2c
 
-matrix: all
-	$(PYTHON) run_test_matrix.py
+matrix: all $(BUILD)/l2matrix
+	$(BUILD)/l2matrix $(MATRIX_ARGS)
+
+$(BUILD)/l2matrix: tools/matrix.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
+	$(BUILD)/l2c tools/matrix.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 install: $(BUILD)/install/l2c $(BUILD)/install/l2s $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/install/libl2.pc man \
          $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2

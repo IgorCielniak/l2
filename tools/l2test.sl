@@ -309,7 +309,6 @@ global g_durations          # --durations N: the N slowest cases are listed
 global g_ks                 # libkeystone.so, or 0
 global g_ksn
 global g_base_env           # the environment, a string list of "NAME=value"
-global g_vm_env             # L2_CT_RUN_VM asks for main in the VM
 global g_rstack_env         # L2_CHECK_RSTACK is set
 
 # ---------------------------------------------------------------------------
@@ -348,7 +347,6 @@ struct Case
     field errre_len 8
     field cre 8
     field cre_len 8
-    field native 8
     field tmo 8
     field ext 8
     field ext_len 8
@@ -595,7 +593,6 @@ word read-meta
             c @ m @ "stdout_regex" meta-regex c @ swap Case.outre_len! c @ swap Case.outre!
             c @ m @ "stderr_regex" meta-regex c @ swap Case.errre_len! c @ swap Case.errre!
             c @ m @ "compile_output_regex" meta-regex c @ swap Case.cre_len! c @ swap Case.cre!
-            c @ c @ m @ "native_only" meta-flag Case.native!
             m @ "runtime_timeout" json_get dup if
                 json-secs>ms dup 0 <= if
                     drop c @ "runtime_timeout must be > 0" meta-fail
@@ -1793,19 +1790,10 @@ end
 #  Modes
 # ---------------------------------------------------------------------------
 
-#vm-forced? [* | leak] -> [* | flag]
-# Whether main is interpreted rather than run as native code: the compilers
-# run main in their VM, except for --leak-check, which traces the built
-# program (or L2_CT_RUN_VM asks for the VM there too).
-word vm-forced?
-    not if 1 else g_vm_env @ end
-end
-
 #script-mode? [* | c] -> [* | flag]
 word script-mode?
     with c in
         g_script @ not if 0 ret end
-        c @ Case.native@ 0 vm-forced? and if 0 ret end
         c @ Case.ext_len@ 0 != c @ Case.ctrm@ 0 == or if 0 ret end
         c @ Case.xcerr@ c @ Case.conly@ or not
     end
@@ -1815,7 +1803,6 @@ end
 # Whether the case's main runs at compile time under --ct-run-main.
 word ctrm?
     with c in
-        c @ Case.native@ 0 vm-forced? and if 0 ret end
         c @ Case.ctrm@ 0 >= if g_ctrm @ c @ Case.ctrm@ and ret end
         g_ctrm @ not if 0 ret end
         c @ Case.xcerr@ not
@@ -1863,7 +1850,6 @@ end
 word leak-mode?
     with c in
         g_leak @ not if 0 ret end
-        c @ Case.native@ 1 vm-forced? and if 0 ret end
         c @ Case.ext_len@ 0 != c @ Case.ctrm@ 0 == or if 0 ret end
         c @ Case.conly@ c @ Case.xcerr@ or if 0 ret end
         c @ Case.xexit@ 0 != if 0 ret end
@@ -3061,7 +3047,6 @@ word setup
             g_qemun swap ! g_qemu swap !
         end
     end
-    "L2_CT_RUN_VM" env-flag g_vm_env swap !
     "L2_CHECK_RSTACK" env-flag g_rstack_env swap !
     g_root @ g_rootn @ "tools/vendor/libkeystone.so" join-path 2dup exists if
         g_ksn swap ! g_ks swap !

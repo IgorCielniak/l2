@@ -39053,10 +39053,42 @@ word put-guard
     end
 end
 
-#build-program [*] -> [*]
+#build-program [* | own] -> [*]
 # The program assembled and linked, as 1 asm-tmp (for --ct-run-main
-# and --leak-check).
+# and --leak-check): with own, by l2s's own assembler when it can (the
+# executable itself without a library to link, else the object ld links),
+# as l2c's; else, and when it cannot, by nasm and ld.
 word build-program
+    opt-debug @ not and if
+        oa-user-libs? not opt-libc @ not and if
+            code on @ 1 asm-tmp drop 0 oa-build-exe if oa-free ret end
+        end
+        oa-free
+        # (its object: the executable's path and .o)
+        1 asm-tmp dup 3 + halloc
+        with pa pn ob in
+            ob @ pa @ pn @ memcpy 2drop
+            ob @ pn @ + ".o" memcpy 2drop ob @ pn @ + 2 + 0 c!
+            code on @ ob @ oa-build-obj
+            ob @ hfree
+        end
+        oa-free
+        if
+            ct-tb-n @
+            with s in
+                "ld -z noexecstack -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
+                ".o'" tb-append tb-link-args
+                " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2; s=$?; rm -f '" tb-append
+                1 asm-tmp tb-append ".o'; exit $s" tb-append
+                ct-tb s @ + ct-tb-n @ s @ - sh-run
+                ct-tb-n s @ !
+                0 != if
+                    "the program to run cannot be built (ld)" l2s-die
+                end
+            end
+            ret
+        end
+    end
     0 asm-tmp drop 0x241 0x180 syscall.open
     dup 0 < if
         "cannot write the program to run" l2s-die
@@ -39195,7 +39227,7 @@ word run-program
         run-entry dup 0 != swap ct-ran-entry @ == and if
             0 ret
         end
-        build-program
+        1 build-program
         asm-cmd 0x80000 + 1 asm-tmp drop
         with av bin in
             av @ run-argv0 !
@@ -40250,7 +40282,7 @@ end
 # calls that map memory or open descriptors in the ledgers), then the
 # report; the program's exit status, or 1 when something is reported.
 word lk-run
-    build-program
+    0 build-program
     lk-load-exe
     lk-lib-range
     216 lk-alloc lk-regs swap !

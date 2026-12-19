@@ -1,8 +1,9 @@
 import stdlib.sl
 
 # A word run at compile time, then optimized (its constant `0 if` folded
-# away: a new body), then interpreted again (--script with L2_CT_RUN_VM=1):
-# the compile-time VM's label positions of the old body are not reused.
+# away: a new body), then run again in the program (main, built from the
+# new body; under --script too): the compile-time run's label positions of
+# the old body are not reused.
 word __t_reserve
     "t_buf: resb 64" ct-output-append-bss
 end

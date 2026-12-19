@@ -1,8 +1,9 @@
 {
-  "description": "edges of the test runner of test.sl: values taken that a test was not given, fail-test in a forked check, properties failing by fail-test or underflow, a failed before-all, one-line tests' source, skip after a failure, @timeout 0, inf in assert-float~, empty assert-contains, capture blocks ended early; native only (a test taking values it was not given reads below its stack, which the compile-time VMs refuse)",
+  "description": "edges of the test runner of test.sl: values taken that a test was not given, fail-test in a forked check, properties failing by fail-test or underflow, a failed before-all, one-line tests' source, skip after a failure, @timeout 0, inf in assert-float~, empty assert-contains, capture blocks ended early; not under --ct-run-main or --script (CT is 1 in the program they run, and test.sl then runs its tests as at compile time, unforked)",
   "env": {
     "L2TEST_OPTS": "--no-timing -j 1 --seed=1 --show-output"
   },
   "expected_exit": 1,
-  "native_only": true
+  "native_only": true,
+  "ct_run_main": false
 }

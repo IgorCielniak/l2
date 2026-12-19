@@ -36860,6 +36860,7 @@ typedef struct {
     AsmItemVec text, data, bss;
     AsmItemVec debug[ASM_DEBUG_SECTIONS];
     StrVec globals, externs;
+    StrVec weak_externs;       /* the externs declared NAME:weak */
     AsmEqus equs;
     StrVec scopes;             /* the label scopes the instructions point to */
     /* each global's ELF st_info (binding and type): global, weak with
@@ -37715,7 +37716,9 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
                     mod->global_info[mod->globals.len] = info;
                     VEC_PUSH(&mod->globals, trimmed);
                 } else {
-                    VEC_PUSH(&mod->externs, str_dup(trimmed[0] == '$' ? trimmed + 1 : trimmed));
+                    const char *bare = trimmed[0] == '$' ? trimmed + 1 : trimmed;
+                    VEC_PUSH(&mod->externs, str_dup(bare));
+                    if ((info & 0xf0) == 0x20) VEC_PUSH(&mod->weak_externs, str_dup(bare));
                     free(trimmed);
                 }
             }
@@ -49339,6 +49342,9 @@ static int64_t g_asm_flat_addr = -1;
 static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
     memset(out, 0, sizeof *out);
     strmap_init(&out->symbols);
+    /* An undefined weak extern is 0, as ld makes it (a label of the
+     * file's own, placed below, replaces it). */
+    for (size_t i = 0; i < mod->weak_externs.len; i++) strmap_set(&out->symbols, mod->weak_externs.data[i], (void *)1);
     AsmEncoder enc = {&out->symbols, NULL, &mod->equs, false};
     AsmItemVec *items = &mod->text;
     int64_t header_size = 64 + 56 * 3;
@@ -50040,8 +50046,10 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
         bool used = asm_is_global(mod, names[i]);
         for (size_t r = 0; r < obj->nrelocs && !used; r++) if (!strcmp(obj->relocs[r].symbol, names[i])) used = true;
         if (!used || asm_label_section(obj, names[i])) continue;
+        /* (an undefined weak reference: 0 when nothing defines it) */
+        bool weak = strvec_contains(&mod->weak_externs, names[i]);
         strmap_set(&sym_index, names[i], (void *)(intptr_t)(symtab.len / 24 + 1));
-        asm_put_symbol(&symtab, &strtab, names[i], 0x10, 0, 0);
+        asm_put_symbol(&symtab, &strtab, names[i], weak ? 0x20 : 0x10, 0, 0);
     }
     free(names);
     CBuf rela[4 + ASM_DEBUG_SECTIONS];
@@ -63922,26 +63930,6 @@ static Word *catalog_word(Dictionary *dict, Word *w) {
     return held ? held->state : w;
 }
 
-/* The catalog source_catalog_block embeds, in memory for a run in the VM. */
-static void source_catalog_install(Dictionary *dict) {
-    StrMap *words = &dict->words;
-    unsigned long long *catalog = (unsigned long long *)xmalloc((words->len * 4 + 1) * sizeof(unsigned long long));
-    size_t n = 0;
-    for (size_t i = 0; i < words->cap; i++) {
-        Word *w = catalog_word(dict, words->keys && words->keys[i] ? (Word *)words->values[i] : NULL);
-        if (!(w && w->handle_id && w->source_text && w->source_text[0])) continue;
-        unsigned long long *record = catalog + 1 + n * 4;
-        record[0] = (unsigned long long)(uintptr_t)words->keys[i];
-        record[1] = strlen(words->keys[i]);
-        record[2] = (unsigned long long)(uintptr_t)w->source_text;
-        record[3] = strlen(w->source_text);
-        n++;
-    }
-    catalog[0] = n;
-    free(g_l2_vm_source_catalog);
-    g_l2_vm_source_catalog = catalog;
-}
-
 static void source_catalog_block(CBuf *b, Dictionary *dict) {
     StrMap *words = &dict->words;
     CatalogRow *rows = (CatalogRow *)xmalloc((words->len + 1) * sizeof(CatalogRow));
@@ -66593,8 +66581,8 @@ static const char l2c_help_text[] =
     "                        relink); implies --no-cache\n"
     "  --check-references    report every unknown word in all definitions and macro\n"
     "                        bodies, including unused ones\n"
-    "  --ct-run-main         run 'main' after parsing, in the compile-time VM;\n"
-    "                        the compiler exits with its status\n"
+    "  --ct-run-main         build the program after parsing and run it (CT 1 in\n"
+    "                        it); the compiler exits with its status\n"
     "  --ct-argv ARG         append argv item used during --ct-run-main/--script\n"
     "                        execution (repeatable)\n"
     "  --leak-check          run 'main' as native code traced with ptrace and fail\n"
@@ -66798,35 +66786,6 @@ static void cli_load_run_libs(StrVec *libs) {
     VEC_FREE(&dirs);
 }
 
-/* A sibling SOURCE.c (a test's C companion) built into a shared library in
- * TEMP_DIR and loaded, so main's calls of its functions run, as the Python
- * compiler's --ct-run-main does. */
-static void mkdir_parents(const char *path);
-static bool cli_load_run_sidecar(const char *source, const char *temp_dir) {
-    size_t n = strlen(source);
-    if (n < 3 || strcmp(source + n - 3, ".sl") != 0) return true;
-    char *c_path = str_printf("%.*s.c", (int)(n - 3), source);
-    bool ok = true;
-    if (access(c_path, F_OK) == 0) {
-        const char *slash = strrchr(source, '/');
-        const char *stem = slash ? slash + 1 : source;
-        mkdir_parents(temp_dir);
-        char *so_path = str_printf("%s/%.*s.ctlib.so", temp_dir, (int)(strlen(stem) - 3), stem);
-        char *cmd = str_printf("cc -shared -fPIC '%s' -o '%s'", c_path, so_path);
-        if (system(cmd) != 0) {
-            fprintf(stderr, "[error] failed to build compile-time sidecar library: %s\n", cmd);
-            ok = false;
-        } else if (!dlopen(so_path, RTLD_NOW | RTLD_GLOBAL)) {
-            fprintf(stderr, "[error] failed to load %s: %s\n", so_path, dlerror());
-            ok = false;
-        }
-        free(cmd);
-        free(so_path);
-    }
-    free(c_path);
-    return ok;
-}
-
 /* A compile-time run's argv[0], as the Python compiler's: the output's path
  * relative to the working directory ("./build/app"), or as given when it
  * lies outside it. */
@@ -66842,89 +66801,95 @@ static char *cli_run_argv0(const char *explicit_output) {
     return str_printf("./%s", path);
 }
 
-static void *ct_asm_code(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def);
+static void stem_lock(const char *temp_dir, const char *stem);
+static void stem_unlock(void);
 
-/* A program's own :asm _start run as native code (in the child running the
- * program): the stack the kernel gives a process (argc, argv, NULL, envp,
- * NULL, an empty auxiliary vector), rsp at its argc; the words it calls
- * (`call main`) run in the VM through their stubs.  It does not return
- * (its exit system call ends the run); when its code cannot be made, the
- * run goes on with main. */
-static void ct_run_native_start(CompileTimeVM *vm, Word *start, char **argv, size_t argc) {
-#if defined(L2_CT_NATIVE_CONTEXTS)
-    void *code = ct_asm_code(vm, start, start->asm_def);
-    if (!code) return;
-    size_t envc = 0;
-    while (argv[argc + 1 + envc]) envc++;
-    size_t cells = 1 + argc + 1 + envc + 1 + 2;
-    size_t size = (size_t)8 << 20;
-    char *stack = (char *)mmap(NULL, size, PROT_READ | PROT_WRITE,
-                               MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK, -1, 0);
-    if (stack == MAP_FAILED) return;
-    uint64_t *sp = (uint64_t *)(((uintptr_t)stack + size - cells * 8) & ~(uintptr_t)15);
-    size_t k = 0;
-    sp[k++] = argc;
-    for (size_t i = 0; i < argc; i++) sp[k++] = (uint64_t)(uintptr_t)argv[i];
-    sp[k++] = 0;
-    for (size_t i = 0; i < envc; i++) sp[k++] = (uint64_t)(uintptr_t)argv[argc + 1 + i];
-    sp[k++] = 0;
-    sp[k++] = 0;    /* AT_NULL */
-    sp[k++] = 0;
-    g_ct_native_vm = vm;
-    ct_vm_unlock();
-    l2_ct_enter_start(code, sp);
-#else
-    (void)vm; (void)start; (void)argv; (void)argc;
-#endif
+/* How the program a compile-time run runs is built (as the build would
+ * build it, CT 1 in it): the assembly as emitted, made final as the
+ * output's, then assembled and linked in TEMP_DIR as STEM.ctrun. */
+typedef struct {
+    bool optimize;            /* the asm post-optimizer (not -O0, --fast-build, --no-asm-opt) */
+    bool own;                 /* the own assembler when the program needs no linker */
+    bool debug;
+    const char *embed_root;   /* --source-embed: the root file, else NULL */
+    StrVec *defines;
+    Dictionary *dict;
+    StrVec *libs;
+    const char *temp_dir;
+    const char *stem;
+} CtRunBuild;
+
+/* The program built (ASM_TEXT, taken): its path, in TEMP_DIR. */
+static char *cli_ctrun_build(char *asm_text, const CtRunBuild *b) {
+    if (b->optimize) asm_text = asm_optimize(asm_text);
+    if (emit_profile || emit_crash_handler) asm_text = frame_table(asm_text);
+    if (b->embed_root) {
+        char *root_text = root_unit_text(b->embed_root, b->defines);
+        asm_text = append_source_embed(asm_text, root_text, b->dict);
+        free(root_text);
+    }
+    for (char *at = strstr(asm_text, L2_CT_FLAG_OFF); at; at = strstr(at, L2_CT_FLAG_OFF)) {
+        memcpy(at, L2_CT_FLAG_ON, strlen(L2_CT_FLAG_ON));
+    }
+    mkdir_parents(b->temp_dir);
+    stem_lock(b->temp_dir, b->stem);
+    char *asm_path = str_printf("%s/%s.ctrun.asm", b->temp_dir, b->stem);
+    char *obj_path = str_printf("%s/%s.ctrun.o", b->temp_dir, b->stem);
+    char *exe_path = str_printf("%s/%s.ctrun", b->temp_dir, b->stem);
+    unlink(exe_path);
+    StrVec libs;
+    VEC_INIT(&libs);
+    for (size_t i = 0; i < b->libs->len; i++) VEC_PUSH(&libs, str_dup(b->libs->data[i]));
+    const char *why = NULL;
+    bool built = b->own && !b->debug && !libs.len && own_asm_build(asm_text, exe_path, false, 0, &why);
+    if (!built) {
+        if (g_emit_uses_libc && !strvec_contains(&libs, "-lc")) VEC_PUSH(&libs, str_dup("-lc"));
+        if (g_emit_uses_libm && !strvec_contains(&libs, "-lm")) VEC_PUSH(&libs, str_dup("-lm"));
+        if (!(b->own && !b->debug && own_asm_object(asm_text, obj_path, false, &why))) {
+            write_file(asm_path, asm_text);
+            if (b->debug || !run_nasm_parallel(asm_path, obj_path, asm_text))
+                run_nasm(asm_path, obj_path, b->debug && !asm_has_dwarf(asm_text));
+            unlink(asm_path);
+        }
+        run_linker(obj_path, exe_path, b->debug, &libs, false, false);
+        unlink(obj_path);
+    }
+    for (size_t i = 0; i < libs.len; i++) free(libs.data[i]);
+    VEC_FREE(&libs);
+    free(asm_path);
+    free(obj_path);
+    free(asm_text);
+    stem_unlock();     /* (not held while the program runs) */
+    return exe_path;
 }
 
+/* --ct-run-main: the program built and run as native code, as l2s and the
+ * Python compiler run it (argv[0] the output's name, then the --ct-argv
+ * items; the environment l2c's); its exit status is the compile's.  Not
+ * run when a `compile-time main` directive ran it already. */
 static bool cli_run_main(CompileTimeVM *vm, Dictionary *dict, StrVec *ct_argv, const char *explicit_output,
-                         int *exit_code, StrVec *libs, const char *source, const char *temp_dir, bool source_embed) {
-    (void)libs;      /* loaded before the parse */
+                         int *exit_code, char *asm_text, const CtRunBuild *build) {
     Word *entry = dictionary_lookup(dict, "main");
     if (!entry) {
+        free(asm_text);
         fprintf(stderr, "[error] --ct-run-main requested but 'main' is not defined\n");
         return false;
     }
-    /* The program's own _start, when it defines one, is where it starts
-     * (an :asm one as native code, entered as the kernel enters it). */
+    /* The program's own _start, when it defines one, is where it starts. */
     Word *start = dictionary_lookup(dict, "_start");
     if (start && start->definition) entry = start;
-    Word *native_start = start && !start->definition && start->asm_def ? start : NULL;
     /* Already run by a `compile-time main` directive: not again. */
-    if (entry->ct_directive_ran) return true;
-    if (source && !cli_load_run_sidecar(source, temp_dir)) return false;
-    if (source_embed) source_catalog_install(dict);
-    /* eval'd code sees the program's words, as in a program built with
-     * --source-embed. */
-    if (source) {
-        long text_len = 0;
-        char *text = l2_read_eval_file(source, &text_len);
-        if (text) {
-            l2_set_embedded_source(text, text_len);
-            free(text);
-        }
+    if (entry->ct_directive_ran) {
+        free(asm_text);
+        return true;
     }
-    /* The program starts with its data as declared, not as compile-time
-     * code left it. */
-    ct_data_reset();
-    /* main's argv: the program's name, then the --ct-argv items. */
-    /* argv, then the environment after its NULL, as the kernel lays them
-     * out: `envp` is found past argv. */
-    extern char **environ;
-    size_t env_count = 0;
-    while (environ && environ[env_count]) env_count++;
-    char **run_argv = (char **)xmalloc((ct_argv->len + env_count + 3) * sizeof(char *));
+    char *exe = cli_ctrun_build(asm_text, build);
+    char **run_argv = (char **)xmalloc((ct_argv->len + 2) * sizeof(char *));
     run_argv[0] = cli_run_argv0(explicit_output);
     for (size_t i = 0; i < ct_argv->len; i++) run_argv[i + 1] = ct_argv->data[i];
     run_argv[ct_argv->len + 1] = NULL;
-    for (size_t i = 0; i < env_count; i++) run_argv[ct_argv->len + 2 + i] = environ[i];
-    run_argv[ct_argv->len + 2 + env_count] = NULL;
-    g_ct_argc_cell = ct_argv->len + 1;
-    g_ct_argv_cell = (uint64_t)(uintptr_t)run_argv;
-    ct_vm_reset(vm);
-    /* The Python compiler runs main as native code: one ct.execute pair
-     * (runtime mode) and none for the words it calls. */
+    /* main runs as the program: one ct.execute pair (runtime mode), as the
+     * Python compiler's. */
     CtExecFrame run_frame = {entry->name, true, {0, 0}};
     clock_gettime(CLOCK_MONOTONIC, &run_frame.started);
     if (event_wanted("ct.execute.begin")) {
@@ -66933,52 +66898,29 @@ static bool cli_run_main(CompileTimeVM *vm, Dictionary *dict, StrVec *ct_argv, c
         ct_map_put(payload, ct_str_key("runtime_mode"), ct_make_bool(true));
         ct_event_publish(vm, "ct.execute.begin", ct_make_map(payload), NULL);
     }
-    /* main runs in a child process, as the Python compiler runs it natively:
-     * the program's exit (a syscall), a crash or an abort ends the program,
-     * not the compile.  Its exit status is the program's.  Its stderr is
-     * the real one, not the compile's capture of its own messages. */
     l2_capture_end();
     fflush(NULL);
-    /* A failure of the VM itself (an error it reports, then exit()) is a
-     * compile error, unlike the program's own exit (the exit syscall, or
-     * _exit below): the child says so through this pipe. */
-    int failure_pipe[2] = {-1, -1};
-    if (pipe(failure_pipe) != 0) failure_pipe[0] = failure_pipe[1] = -1;
+    extern char **environ;
     pid_t child = fork();
     if (child == 0) {
-        if (failure_pipe[0] >= 0) close(failure_pipe[0]);
-        g_run_failure_fd = failure_pipe[1];
-        g_run_failure_pid = getpid();
-        setvbuf(stdout, NULL, _IONBF, 0);
-        g_ct_execute_quiet++;
-        /* main runs as the program: runtime mode (strings as addr len,
-         * match on values). */
-        vm->runtime_mode = true;
-        if (native_start) ct_run_native_start(vm, native_start, run_argv, ct_argv->len + 1);
-        ct_word_call(vm, entry);
-        int code = 0;
-        /* As a program's _start: the value main leaves is the exit status. */
-        if (vm->stack.len && vm->stack.data[vm->stack.len - 1].kind == CT_INT) {
-            code = (int)(vm->stack.data[vm->stack.len - 1].as.i64 & 0xFF);
-        }
-        fflush(stdout);
-        fflush(stderr);
-        _exit(code);
+        execve(exe, run_argv, environ);
+        fprintf(stderr, "[error] --ct-run-main: cannot run %s: %s\n", exe, strerror(errno));
+        _exit(127);
     }
-    if (failure_pipe[1] >= 0) close(failure_pipe[1]);
     int status = 0;
-    if (child < 0 || waitpid(child, &status, 0) < 0) {
+    bool ran = child >= 0 && waitpid(child, &status, 0) >= 0;
+    unlink(exe);
+    free(exe);
+    free(run_argv[0]);
+    free(run_argv);
+    if (!ran) {
         fprintf(stderr, "[error] --ct-run-main: cannot run main: %s\n", strerror(errno));
-        if (failure_pipe[0] >= 0) close(failure_pipe[0]);
         return false;
     }
-    char mark = 0;
-    bool vm_failed = failure_pipe[0] >= 0 && read(failure_pipe[0], &mark, 1) == 1;
-    if (failure_pipe[0] >= 0) close(failure_pipe[0]);
     if (WIFEXITED(status)) *exit_code = WEXITSTATUS(status);
     else if (WIFSIGNALED(status)) *exit_code = 128 + WTERMSIG(status);
     if (event_wanted("ct.execute.end")) ct_execute_end_publish(vm, &run_frame);
-    return !vm_failed;
+    return true;
 }
 
 /* <temp>/<stem>.lock, held from the first file of a build written there to
@@ -67924,6 +67866,8 @@ static int l2_cli_main(int argc, char **argv) {
     /* --check-references also checks unused macros, so they are kept. */
     if (!check_references) cli_drop_unused_macros(&parser);
 
+    CtRunBuild ctrun_build = {!o0 && !fast_build && !no_asm_opt, true, debug, source_embed ? inputs.data[0] : NULL,
+                              &cli_defines, &dict, &libs, temp_dir, stem};
     if (leak_check) {
         /* The program, built with CT on, runs traced (lk_run). */
         emit_ct_run_main = true;
@@ -67931,7 +67875,6 @@ static int l2_cli_main(int argc, char **argv) {
         char *asm_text = emission_snapshot(&emission);
         if (event_wanted("compile.end")) cli_compile_end(&vm, source_full, stem, strlen(asm_text));
         if (!o0 && !fast_build && !no_asm_opt) asm_text = asm_optimize(asm_text);
-        if (emit_profile || emit_crash_handler) asm_text = frame_table(asm_text);
         g_l2_exit_guard = NULL;
         l2_capture_end();
         diag_flush();
@@ -67945,26 +67888,11 @@ static int l2_cli_main(int argc, char **argv) {
             fflush(stdout);
             return 0;
         }
-        if (source_embed) {
-            char *root_text = root_unit_text(inputs.data[0], &cli_defines);
-            asm_text = append_source_embed(asm_text, root_text, &dict);
-            free(root_text);
-        }
-        for (char *at = strstr(asm_text, L2_CT_FLAG_OFF); at; at = strstr(at, L2_CT_FLAG_OFF)) {
-            memcpy(at, L2_CT_FLAG_ON, strlen(L2_CT_FLAG_ON));
-        }
-        mkdir(temp_dir, 0755);
-        stem_lock(temp_dir, stem);
-        char *asm_path = str_printf("%s/%s.ctrun.asm", temp_dir, stem);
-        char *obj_path = str_printf("%s/%s.ctrun.o", temp_dir, stem);
-        char *exe_path = str_printf("%s/%s.ctrun", temp_dir, stem);
-        write_file(asm_path, asm_text);
-        if (g_emit_uses_libc && !strvec_contains(&libs, "-lc")) VEC_PUSH(&libs, str_dup("-lc"));
-        if (g_emit_uses_libm && !strvec_contains(&libs, "-lm")) VEC_PUSH(&libs, str_dup("-lm"));
-        if (debug || !run_nasm_parallel(asm_path, obj_path, asm_text))
-            run_nasm(asm_path, obj_path, debug && !asm_has_dwarf(asm_text));
-        unlink(exe_path);
-        run_linker(obj_path, exe_path, debug, &libs, false, false);
+        /* (nasm's object, linked by ld: the symbols the trace names) */
+        CtRunBuild lk_build = ctrun_build;
+        lk_build.optimize = false;
+        lk_build.own = false;
+        char *exe_path = cli_ctrun_build(asm_text, &lk_build);
         /* Call sites are named by the words' labels. */
         StrMap labels;
         strmap_init(&labels);
@@ -67980,8 +67908,8 @@ static int l2_cli_main(int argc, char **argv) {
         char *argv0 = cli_run_argv0(explicit_output);
         char *run_argv[] = {argv0, NULL};
         bool issues = false;
-        stem_unlock();     /* (not held while the program runs) */
         int code = lk_run(exe_path, run_argv, &labels, &issues);
+        unlink(exe_path);
         if (code < 0) {
             fprintf(stderr, "[error] --leak-check: cannot trace the program here\n");
             return 1;
@@ -68005,7 +67933,8 @@ static int l2_cli_main(int argc, char **argv) {
         emit_library_mode = false;
         g_l2_exit_guard = NULL;
         l2_capture_end();
-        if (ct_run_main && !cli_run_main(&vm, &dict, &ct_argv, explicit_output, &ct_run_exit_code, &libs, source_full, temp_dir, source_embed)) return 1;
+        if (ct_run_main && !cli_run_main(&vm, &dict, &ct_argv, explicit_output, &ct_run_exit_code,
+                                         emission_snapshot(&emission), &ctrun_build)) return 1;
         if (preview) cli_print_preview(preview_text);
         if (g_emit_ir) {
             fputs(g_ir_text ? g_ir_text : "", stdout);
@@ -68045,7 +67974,8 @@ static int l2_cli_main(int argc, char **argv) {
         free(map.data);
     }
     cli_compile_end(&vm, source_full, stem, strlen(asm_text));
-    if (ct_run_main && !cli_run_main(&vm, &dict, &ct_argv, explicit_output, &ct_run_exit_code, &libs, source_full, temp_dir, source_embed)) return 1;
+    if (ct_run_main && !cli_run_main(&vm, &dict, &ct_argv, explicit_output, &ct_run_exit_code, str_dup(asm_text),
+                                     &ctrun_build)) return 1;
     CLI_PHASE("parse and code emission");
     if (verbose >= 1) fprintf(stderr, "[v1] compilation: %.1fms\n", cli_now_ms() - t_start);
     if (!o0 && !fast_build && !no_asm_opt) {

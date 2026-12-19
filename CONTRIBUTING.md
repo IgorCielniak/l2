@@ -151,17 +151,13 @@ The same cases run in other modes:
 | `L2_CHECK_RSTACK=1 l2test` | with every word checking its return stack |
 | `L2_BACKEND=nasm l2test` | built by nasm and ld instead of the own assembler |
 | `l2test --libl2 l2c` | the `use_l2` cases linked with main.c's `libl2` instead of l2s's |
-| `L2_CT_RUN_VM=1 l2test --ct-run-main` | with `main` interpreted by the compile-time VM |
 
 Each mode also takes `--compiler build/l2c` or `--compiler selfhost/l2s`, and
-`--flags` (`--flags=-O3`). With `l2c`, `--ct-run-main` and `--script` run `main`
-in its compile-time VM (in a child process); `l2s` builds the program and runs
-it. The VM runs native code that switches stacks (tasks, generators), threads,
-callbacks and signal handlers as a program does (see "Native code at compile
-time" in the README). Cases it still cannot run (a program's own `_start`, the
-run-time checks of a build, ones too slow interpreted) say `"native_only":
-true` in their `.meta.json`, and the runner runs them as programs instead in
-those two modes (and with `L2_CT_RUN_VM=1`). A case that cannot be traced by
+`--flags` (`--flags=-O3`). In `--ct-run-main` and `--script` both compilers
+build the program and run it (`main` runs as native code, its exit status the
+compiler's); `l2c`'s compile-time VM runs `main` only for a `compile-time main`
+directive. (`"native_only": true` in a `.meta.json` is read by the frozen
+Python runner, test.py, alone.) A case that cannot be traced by
 `--leak-check` (a test runner that keeps its tables, a program with arguments)
 is left out of that mode.
 

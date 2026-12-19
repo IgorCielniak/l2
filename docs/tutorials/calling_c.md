@@ -442,9 +442,9 @@ extra cell, or takes one too many, corrupts it for the code after the C call.
 A callback is called while the program is inside a C call it made (as here, from
 `qsort`), or from a signal handler that interrupted L2 code; the stdlib's
 `signal_handle` (`stdlib/process.sl`) installs a callback word as a handler.
-Callbacks run in a built program. l2c's `--ct-run-main` and `--script` cannot take
-a callback's address (the error is `ct-asm-failed`), so build the program and run
-it.
+Callbacks run in a built program, and so under `--ct-run-main` and `--script`, which
+build the program and run it. Code l2c runs at compile time (a `compile-time` word, a
+macro) cannot take a callback's address (the error is `ct-asm-failed`).
 
 ## Common mistakes
 

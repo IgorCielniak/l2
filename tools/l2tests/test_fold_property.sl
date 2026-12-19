@@ -1,8 +1,8 @@
 # A property test of constant folding: random arithmetic expressions over
 # the stdlib's foldable words give the same results folded (the default
 # build computes them while compiling), unfolded (--no-folding: at run
-# time), unoptimized (-O0) and in the compile-time VM (--ct-run-main with
-# L2_CT_RUN_VM=1), and those results are what x86-64 gives (each word is
+# time), unoptimized (-O0) and at compile time (main run by a
+# `compile-time main` directive: l2c's VM, l2s's own code), and those results are what x86-64 gives (each word is
 # modelled here); the folded build leaves no arithmetic instruction in the
 # expressions' words.  The compiler is the one under test (support.sl's
 # l2c-path: L2C, L2_TARGET).  Divisors are never 0 or -1 (those trap, as
@@ -374,18 +374,21 @@ end
 
 #fold-build [*, src, src_len, flags | flags_len] -> [*, out, out_len | sl]
 # The source built with the flags and run: its output and the arithmetic
-# left in its words (folded-left); for --ct-run-main the compile-time VM's
-# output (L2_CT_RUN_VM=1) and no list.  A build or run that fails fails
+# left in its words (folded-left); with --no-artifact the output of main
+# run at compile time (a `compile-time main` directive) and no list.  A build or run that fails fails
 # the test.
 word fold-build
     with s sn f fn in
         "l2c" f @ fn @ "-" "_" replace 32 split_char "" join str_cat
         with tag tagn in
-            "fold_property.sl" s @ sn @ write-scratch
+            f @ fn @ "--no-artifact" contains?
+            with ct in
+                "fold_property.sl" s @ sn @ ct @ if "compile-time main\n" str_cat end write-scratch
+            end
             with p pn in
-                f @ fn @ "--ct-run-main" contains? if
+                f @ fn @ "--no-artifact" contains? if
                     l2c p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
-                    f @ fn @ args "--no-artifact" cmd_arg "L2_CT_RUN_VM" "1" cmd_env run
+                    f @ fn @ args run
                     code if "exited " code int>s str_cat "\n" str_cat err 2000 char-tail str_cat fail-test end
                     out str_copy 0 ret
                 end
@@ -409,7 +412,7 @@ word fold-build
 end
 
 @timeout 900000
-test-each "expressions give the model's values" ( "" ) ( "--no-folding" ) ( "-O0" ) ( "--ct-run-main --no-folding" )
+test-each "expressions give the model's values" ( "" ) ( "--no-folding" ) ( "-O0" ) ( "--no-folding --no-artifact" )
     with f fn in
         fold-cases
         with cs in

@@ -3421,23 +3421,45 @@ word help+
     end
 end
 
-#dg-lines [*, buf, n, prefix-a, prefix-n | pad] -> [*]
-# Each line of the buffer, after the prefix.
+#dg-lines [*, buf, n, kind | pad] -> [*]
+# The notes or helps (lines in buf), each a line of the diagnostic: kind 0
+# a note without the source line, 1 a help without it, 2 a note under it,
+# 3 a help under it (pad: the width of its line number), in l2c's colours
+# when they are on (dg-hue).
 word dg-lines
-    with b n pa pn pad in
+    with b n kind pad in
         while n @ 0 > do
             0
             with k in
                 while b @ k @ + c@ '\n' != do
                     k k @ 1 + !
                 end
-                "  " type pad @ for ' ' emit end
-                pa @ pn @ type b @ k @ type nl
+                "  " type
+                kind @ 2 >= if "\e[1;34m" dg-esc pad @ for ' ' emit end end
+                kind @ 2 == if " |" type "\e[0m" dg-esc ' ' emit end
+                kind @ 3 == if " = " type end
+                kind @ 1 band if
+                    "\e[1;36m" dg-esc "help" type "\e[0m" dg-esc ": " type b @ k @ type
+                else
+                    "\e[1;36m" dg-esc "= note: " type b @ k @ type "\e[0m" dg-esc
+                end
+                nl
                 b b @ k @ + 1 + !
                 n n @ k @ - 1 - !
             end
         end
     end
+end
+
+#dg-esc [*, addr | n] -> [*]
+# An escape of the diagnostic's colours (nothing when they are off).
+word dg-esc dg-hue @ if type else 2drop end end
+
+#dg-level-color [*, level-a | level-n] -> [*, addr | n]
+# The level's colour: an error's red, a warning's yellow, another's blue.
+word dg-level-color
+    2dup "error" s= if 2drop "\e[1;31m" ret end
+    "warning" s= if "\e[1;33m" else "\e[1;34m" end
 end
 
 # ---- Lints ------------------------------------------------------------------
@@ -6313,6 +6335,11 @@ inline :asm vb-t0 { lea rax, [rel l2s_vars + 0x39f0]
     mov [r12], rax
 } ;        # when a tool -v times began (ns)
 
+inline :asm dg-hue { lea rax, [rel l2s_vars + 0x39f8]
+    sub r12, 8
+    mov [r12], rax
+} ;        # the diagnostic being rendered is in colour (color-on? of stderr)
+
 #vb-level [*] -> [* | level]
 # -v's level (0 without -v).
 word vb-level vb @ dup if 224 + @ end end
@@ -7552,47 +7579,52 @@ word dg-render
     obuf @ on @
     with la ln ca cn ma mn pa pn line col len sb so in
         obuf dg-buf ! on dg-n @ !
-        la @ ln @ type
+        # (in l2c's colours when stderr takes them)
+        dg-hue 2 color-on? !
+        la @ ln @ dg-level-color dg-esc la @ ln @ type
         cn @ 0 > if
-            "[" type ca @ cn @ type "]" type
+            "\e[2m" dg-esc "[" type ca @ cn @ type "]" type
         end
-        ": " type ma @ mn @ type nl
+        "\e[0m" dg-esc "\e[1m" dg-esc ": " type ma @ mn @ type "\e[0m" dg-esc nl
         pn @ 0 > if pa @ c@ '<' == else 0 end if
             # (a place in a text of compile-time code's: alone, as l2c's)
-            "  --> " type pa @ pn @ type ":" type line @ put-dec
+            "  " type "\e[1;34m" dg-esc "-->" type "\e[0m" dg-esc ' ' emit
+            pa @ pn @ type ":" type line @ put-dec
             col @ 0 > if ":" type col @ put-dec end
             nl
         else pn @ 0 > line @ 0 > and if
-            "  --> " type pa @ pn @ type ":" type line @ put-dec
+            "  " type "\e[1;34m" dg-esc "-->" type "\e[0m" dg-esc ' ' emit
+            pa @ pn @ type ":" type line @ put-dec
             col @ 0 > if
                 ":" type col @ put-dec
             end
             nl
             pa @ pn @ line @ source-line not if
                 2drop
-                nt-buf nt-n @ "= note: " 0 dg-lines
-                hp-buf hp-n @ "help: " 0 dg-lines
+                nt-buf nt-n @ 0 0 dg-lines
+                hp-buf hp-n @ 1 0 dg-lines
             else
                 line @ dec-width
                 with sa sn pad in
-                    "  " type pad @ for ' ' emit end " |" say
-                    "  " type line @ put-dec " | " type sa @ sn @ type nl
+                    "  " type "\e[1;34m" dg-esc pad @ for ' ' emit end " |" type "\e[0m" dg-esc nl
+                    "  " type "\e[1;34m" dg-esc line @ put-dec " |" type "\e[0m" dg-esc ' ' emit sa @ sn @ type nl
                     col @ 0 > if
-                        "  " type pad @ for ' ' emit end " | " type
+                        "  " type "\e[1;34m" dg-esc pad @ for ' ' emit end " |" type "\e[0m" dg-esc ' ' emit
                         col @ 1 - for ' ' emit end
+                        la @ ln @ dg-level-color dg-esc
                         len @ 1 max for '^' emit end
-                        nl
+                        "\e[0m" dg-esc nl
                     end
-                    nt-buf nt-n @ " | = note: " pad @ dg-lines
+                    nt-buf nt-n @ 2 pad @ dg-lines
                     hp-n @ 0 > if
-                        "  " type pad @ for ' ' emit end " |" say
-                        hp-buf hp-n @ " = help: " pad @ dg-lines
+                        "  " type "\e[1;34m" dg-esc pad @ for ' ' emit end " |" type "\e[0m" dg-esc nl
+                        hp-buf hp-n @ 3 pad @ dg-lines
                     end
                 end
             end
         else
-            nt-buf nt-n @ "= note: " 0 dg-lines
-            hp-buf hp-n @ "help: " 0 dg-lines
+            nt-buf nt-n @ 0 0 dg-lines
+            hp-buf hp-n @ 1 0 dg-lines
         end end
         dg-n on @ !
         obuf sb @ ! on so @ !
@@ -10017,6 +10049,22 @@ inline :asm rp { lea rax, [rel l2s_vars + 0x39e0]
     mov [r12], rax
 } ;           # --repl's session (see repl-run; 0: none)
 
+#same-signature? [*, entry | entry'] -> [* | flag]
+# The two externs' signatures are the same: their results, parameters,
+# whether they are variadic or bare calls (one without a signature, an
+# extern under a word's name: the same).
+word same-signature?
+    with a b in
+        a @ 32 + @ 7 == b @ 32 + @ 7 == and not if 1 ret end
+        a @ 40 + @ b @ 40 + @
+        with sa sb in
+            sa @ 0 == sb @ 0 == or if 1 ret end
+            sa @ 8 + @ sb @ 8 + @ != if 0 ret end
+            sa @ sb @ sa @ 8 + @ 4 + 8 * memeq
+        end
+    end
+end
+
 #shadow-notice [*, old | new] -> [*]
 # A definition of a name defined before, told (as l2c tells it).
 word shadow-notice
@@ -10042,8 +10090,10 @@ word shadow-notice
                         ret
                     end
                 else
+                    # (an extern declared again with the same signature, as
+                    # l2c's: another one is a redefinition)
                     old @ extern? e @ extern? and if
-                        ret
+                        old @ e @ same-signature? if ret end
                     end
                 end
             end
@@ -36997,8 +37047,9 @@ word long-option?
         a @ n @ "--no-cache" s= if
             bc-off 1 ! 1 ret
         end
-        # (l2c's: it has no daemon prefixes to rebuild, nor has l2s)
-        a @ n @ "--force-stdlib" s= if 1 ret end
+        # (l2c's: it has no daemon prefixes to rebuild, nor has l2s;
+        # --no-daemon, which l2c takes and ignores)
+        a @ n @ "--force-stdlib" s= a @ n @ "--no-daemon" s= or if 1 ret end
         a @ n @ "--no-auto-inline" s= if opt-noai 1 ! 1 ret end
         a @ n @ "--fast-build" s= if
             opt-nofx 1 ! opt-noext 1 ! opt-nopass 7 ! opt-o0 1 ! opt-noai 1 ! 1 ret
@@ -64429,7 +64480,7 @@ word usage
     "                      definition and pass, 3 the ops emitted, 4 the passes' diffs" say
     "  --no-cache          build without the build cache (L2_CACHE_DIR)" say
     "  --force             build again, even when the cache has the output" say
-    "  --force-stdlib, --events-ring N" say
+    "  --force-stdlib, --events-ring N, --no-daemon" say
     "                      l2c's (its daemon's stdlib and event replay), taken" say
     "                      and ignored" say
     nl

@@ -2033,6 +2033,46 @@ test-each "verbose levels"
     end
 end
 
+#diag-files [*] -> [*]
+# The programs the diagnostics tests build, in the scratch directory: an
+# error, a checker's warning, two headers declaring labs differently.
+word diag-files
+    "err.sl" "import stdlib.sl\nword main\n  1 if 2 end\n  frob 0\nend\n" write-scratch 2drop
+    "warn.sl" "import stdlib.sl\nword main 1 + puti cr 0 end\n" write-scratch 2drop
+    "a.h" "long labs(long x);\n" write-scratch 2drop
+    "b.h" "int labs(int x);\n" write-scratch 2drop
+    "redef.sl" "import stdlib.sl\ncimport \"a.h\"\ncimport \"b.h\"\nword main -5 labs puti cr 0 end\n" write-scratch 2drop
+end
+
+#diag-run [*, prog, prog_len, file, file_len, name, name_len, value | value_len] -> [*, addr | len]
+# PROG building the file in the scratch directory with NAME=VALUE (none
+# when NAME is empty) in its environment: its status and stderr.
+word diag-run
+    with p pn f fn k kn v vn in
+        scratch p @ pn @ cmd-in f @ fn @ cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "out" cmd_arg
+        kn @ if k @ kn @ v @ vn @ cmd_env end
+        120000 cmd_timeout run
+        rep-err
+    end
+end
+
+# Diagnostics in l2c's colours (L2_FORCE_COLOR, CLICOLOR_FORCE, NO_COLOR,
+# CLICOLOR, else whether stderr is a terminal), byte for byte, and the
+# warning of an extern declared again with another signature.
+@timeout 300000
+test-each "diagnostics"
+    ( "err.sl" "L2_FORCE_COLOR" "1" ) ( "err.sl" "CLICOLOR_FORCE" "1" ) ( "err.sl" "L2_FORCE_COLOR" "0" )
+    ( "err.sl" "CLICOLOR" "0" ) ( "warn.sl" "L2_FORCE_COLOR" "yes" ) ( "redef.sl" "" "" )
+    need-l2s
+    with f fn k kn v vn in
+        beside-stdlib
+        diag-files
+        ref-path f @ fn @ k @ kn @ v @ vn @ diag-run
+        f @ fn @
+        "l2s" scratch-path f @ fn @ k @ kn @ v @ vn @ diag-run vs
+    end
+end
+
 @timeout 300000
 test "--ct-break"
     need-l2s

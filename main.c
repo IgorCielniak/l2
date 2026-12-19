@@ -63240,6 +63240,12 @@ static char *append_source_embed(char *asm_text, const char *root_text, Dictiona
     if (!ct_asm_defines_label(asm_text, "l2_source_catalog", 17)) {
         if (blocks.len) cbuf_puts(&blocks, "\n");
         source_catalog_block(&blocks, dict);
+        /* (meta.sl's `extern l2_source_catalog:weak` made a comment: nasm
+         * 2.x does not take an extern of a label the file defines) */
+        for (char *m = strstr(asm_text, "extern l2_source_catalog:weak"); m;
+             m = strstr(m + 1, "extern l2_source_catalog:weak")) {
+            if (m == asm_text || m[-1] == '\n' || m[-1] == ' ' || m[-1] == '\t') *m = ';';
+        }
     }
     size_t len = strlen(asm_text);
     while (len && isspace((unsigned char)asm_text[len - 1])) len--;

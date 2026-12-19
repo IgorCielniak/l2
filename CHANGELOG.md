@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- nasm builds of programs that import meta.sl (`--backend nasm`, and
+  `--leak-check`, which assembles with nasm): l2c and l2s define
+  `l2_source_catalog` in the file, so meta.sl's `extern l2_source_catalog:weak`
+  is made a comment there (NASM 2.16 stopped with "label inconsistently
+  redefined").
 - l2s reads as l2c in two places it stopped at: ct-parser-set-pos back into
   an import the parse has finished reads it again from there and then each
   importer's text after its import (each import keeps its importer's state

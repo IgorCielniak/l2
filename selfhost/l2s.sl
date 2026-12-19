@@ -49685,6 +49685,25 @@ word epilogue
         end
     end
     put-flts
+    opt-se @ if
+        # (meta.sl's `extern l2_source_catalog:weak` made a comment: the
+        # catalog is defined below, and nasm 2.x does not take an extern of
+        # a label the file defines)
+        ct-data ct-data-n @
+        with a n in
+            0
+            with i in
+                while i @ 29 + n @ <= do
+                    a @ i @ + c@ 'e' == if
+                        a @ i @ + 29 "extern l2_source_catalog:weak" s=
+                        i @ 0 == if 1 else a @ i @ + 1 - c@ dup '\n' == over ' ' == or swap '\t' == or end and
+                        if a @ i @ + ';' c! end
+                    end
+                    i i @ 1 + !
+                end
+            end
+        end
+    end
     ct-data ct-data-n @ type
     opt-ch @ opt-lib @ not and if
         put-crash-data

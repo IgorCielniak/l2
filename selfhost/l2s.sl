@@ -87,6 +87,7 @@ import hma.sl
 import float.sl
 import str.sl
 import math.sl
+import linedit.sl
 
 # ---- Running machine code ---------------------------------------------------------
 
@@ -9961,6 +9962,11 @@ word notice-out
     end
 end
 
+inline :asm rp { lea rax, [rel l2s_vars + 0x39e0]
+    sub r12, 8
+    mov [r12], rax
+} ;           # --repl's session (see repl-run; 0: none)
+
 #shadow-notice [*, old | new] -> [*]
 # A definition of a name defined before, told (as l2c tells it).
 word shadow-notice
@@ -9975,7 +9981,8 @@ word shadow-notice
         with now before in
             # (none for a definition compile-time code made or gave a body,
             # a cimport'd extern under a word, an extern declared again)
-            old @ 112 + @ e @ 112 + @ bor 0x10000 band tail-quiet @ or if
+            # (nor in the REPL, as l2c's)
+            old @ 112 + @ e @ 112 + @ bor 0x10000 band tail-quiet @ or rp @ 0 != or if
                 ret
             end
             now @ before @ < if e @ else now @ before @ > if old @ else 0 end end
@@ -44532,20 +44539,51 @@ end
 
 #def-line? [*, line-a, line-n, key-a, key-n, name-a | name-n] -> [* | flag]
 # The line defines the
-# name with the keyword (a space, a tab or the line's end after it).
+# name with the keyword (a space, a tab, a carriage return or the line's
+# end after it).
 word def-line?
     with la ll ka kn wa wn in
         ll @ kn @ wn @ + < if 0 ret end
         la @ kn @ ka @ kn @ s= not if 0 ret end
         la @ kn @ + wn @ wa @ wn @ s= not if 0 ret end
         ll @ kn @ wn @ + == if 1 ret end
-        la @ kn @ wn @ + + c@ dup ' ' == swap '\t' == or
+        la @ kn @ wn @ + + c@ dup ' ' == over '\t' == or swap '\r' == or
+    end
+end
+
+#line-defines? [*, line-a, line-n, name-a | name-n] -> [* | flag]
+# The line defines the name: its word, inline word, :asm, inline
+# :asm, macro, const or variable line, at its start, or its extern line
+# (extern NAME ..., or extern RET NAME(...)), as l2c's REPL finds it.
+word line-defines?
+    with la ll wa wn in
+        la @ ll @ "inline word " wa @ wn @ def-line? if 1 ret end
+        la @ ll @ "word " wa @ wn @ def-line? if 1 ret end
+        la @ ll @ ":asm " wa @ wn @ def-line? if 1 ret end
+        la @ ll @ "inline :asm " wa @ wn @ def-line? if 1 ret end
+        la @ ll @ "macro " wa @ wn @ def-line? if 1 ret end
+        la @ ll @ "const " wa @ wn @ def-line? if 1 ret end
+        la @ ll @ "variable " wa @ wn @ def-line? if 1 ret end
+        la @ ll @ "extern " wa @ wn @ def-line? if 1 ret end
+        ll @ 7 > if la @ 7 "extern " s= else 0 end if
+            7
+            with i in
+                while i @ wn @ + ll @ < do
+                    la @ i @ + 1 - c@ dup ' ' == swap '*' == or
+                    if la @ i @ + wn @ wa @ wn @ s= else 0 end
+                    if la @ i @ + wn @ + c@ '(' == else 0 end
+                    if 1 ret end
+                    i i @ 1 + !
+                end
+            end
+        end
+        0
     end
 end
 
 #repl-find [*, name-a | name-n] -> [*, path | line]
-# Where the stdlib defines the word (its word,
-# :asm or macro line; 0 0: nowhere).
+# Where the stdlib defines the word (line-defines?; 0 0:
+# nowhere).
 word repl-find
     0 0
     with wa wn rp rl in
@@ -44570,14 +44608,7 @@ word repl-find
                                 while dup tn @ < if ta @ over + c@ '\n' != else 0 end do 1 + end
                                 with e in
                                     ln ln @ 1 + !
-                                    ta @ i @ + e @ i @ -
-                                    with la ll in
-                                        la @ ll @ "inline word " wa @ wn @ def-line?
-                                        la @ ll @ "word " wa @ wn @ def-line? or
-                                        la @ ll @ ":asm " wa @ wn @ def-line? or
-                                        la @ ll @ "macro " wa @ wn @ def-line? or
-                                        if rp path @ ! rl ln @ ! end
-                                    end
+                                    ta @ i @ + e @ i @ - wa @ wn @ line-defines? if rp path @ ! rl ln @ ! end
                                     i e @ 1 + !
                                 end
                             end
@@ -44590,80 +44621,394 @@ word repl-find
     end
 end
 
-#repl-doc [*, cmd-a, cmd-n, word-a | word-n] -> [*]
-# :doc (the comment lines above the
-# definition, nearest first, as l2c's) or :effect (its [...] -> [...]).
-word repl-doc
-    with ca cn wa wn in
-        wa @ wn @ find-name 0 == if
-            "word '" out-text wa @ wn @ out-text "' not found\n" out-text ret
+# ---- --repl: the session ---------------------------------------------------
+#
+# The session's record (rp): at 0 its import lines, 8 the files loaded, 16
+# the definitions typed (lists of strings), 24 the editor (a string's
+# record), 32 the colours on, 40 the line editor, 48 the temp directory and
+# 56 the session's source file (C strings).
+
+#rp-c [*, code | n] -> [*]
+# A colour's code to stdout when the colours are on.
+word rp-c
+    rp @ 32 + @ if out-text else 2drop end
+end
+
+#rp-say [*, code, n, text | tn] -> [*]
+# A line in a colour.
+word rp-say
+    with ca cn ta tn in
+        ca @ cn @ rp-c ta @ tn @ out-text "\e[0m" rp-c "\n" out-text
+    end
+end
+
+#tb-rp-c [*, code | n] -> [*]
+# A colour's code to the text builder when the colours are on.
+word tb-rp-c
+    rp @ 32 + @ if tb-append else 2drop end
+end
+
+#tb-rp-udec [* | n] -> [*]
+# The cell as an unsigned number.
+word tb-rp-udec
+    dup 0 < if
+        dup 1 shr 5 /
+        with n q in
+            q @ tb-rp-udec
+            n @ q @ 10 * - '0' + tb-byte
         end
-        wa @ wn @ repl-find
-        with path dl in
-            path @ 0 == if "no source for '" out-text wa @ wn @ out-text "'\n" out-text ret end
-            path @ file-read
-            with ta tn in
-                # (the starts of the lines before the definition's)
-                dl @ 8 * ct-alloc 0 0
-                with starts k i in
-                    while k @ dl @ < i @ tn @ < and do
-                        starts @ k @ 8 * + i @ !
-                        k k @ 1 + !
-                        while i @ tn @ < if ta @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
-                        i i @ 1 + !
-                    end
-                    ca @ cn @ ":effect" s= 0 0
-                    with eff found stop in
-                        dl @ 1 - for
-                            stop @ not if
-                                starts @ r@ 1 - 8 * + @
-                                dup
-                                while dup tn @ < if ta @ over + c@ '\n' != else 0 end do 1 + end
-                                over - swap ta @ + swap
-                                with la ll in
-                                    while ll @ 0 > if la @ c@ dup ' ' == swap '\t' == or else 0 end do
-                                        la la @ 1 + ! ll ll @ 1 - !
-                                    end
-                                    ll @ 0 == if 1 else la @ c@ '#' != end if
-                                        stop 1 !
-                                    else
-                                        la la @ 1 + ! ll ll @ 1 - !
-                                        eff @ if
-                                            0
-                                            ll @ for la @ ll @ + r@ - c@ '[' == over 0 == and if drop ll @ r@ - 1 + end end
-                                            with b in
-                                                b @ if
-                                                    la @ b @ 1 - + ll @ b @ - 1 +
-                                                    with ba bn in
-                                                        ba @ bn @ "->" has-text? if
-                                                            ba @ bn @ out-text "\n" out-text
-                                                            found 1 ! stop 1 !
-                                                        end
-                                                    end
-                                                end
-                                            end
-                                        else
-                                            while ll @ 0 > if la @ c@ ' ' == else 0 end do la la @ 1 + ! ll ll @ 1 - ! end
-                                            la @ ll @ out-text "\n" out-text
-                                            found 1 !
-                                        end
+        ret
+    end
+    tb-udec
+end
+
+#tb-rp-uhex [* | n] -> [*]
+# The cell in hex (unsigned).
+word tb-rp-uhex
+    dup 4 shr dup if tb-rp-uhex else drop end
+    15 band hex_char tb-byte
+end
+
+#rp-push [*, list, a | n] -> [*]
+# A string added to the list.
+word rp-push
+    ct-str 1 swap list-push
+end
+
+#rp-source [*] -> [*, a | n]
+# The session's source: its imports, the files loaded and the definitions
+# typed, as l2c's (the Python compiler's _repl_build_source).
+word rp-source
+    ct-tb-n @ 1
+    with s first in
+        3 for
+            rp @ 3 r@ - 8 * + @
+            with l in
+                l @ @ for
+                    first @ not if '\n' tb-byte end
+                    first 0 !
+                    l @ l @ @ r@ - list-text tb-append
+                end
+            end
+        end
+        '\n' tb-byte
+        s @ tb-take str-text
+    end
+end
+
+#rp-first-token [*, a | n] -> [*, a | n]
+# The text's first token.
+word rp-first-token
+    with a n in
+        0
+        while dup n @ < if a @ over + c@ dup ' ' == over '\t' == or over '\r' == or swap '\n' == or else 0 end do 1 + end
+        dup
+        while dup n @ < if a @ over + c@ dup ' ' == over '\t' == or over '\r' == or swap '\n' == or not else 0 end do 1 + end
+        over - swap a @ + swap
+    end
+end
+
+#rp-def-keyword? [*, a | n] -> [* | flag]
+# The token starts a definition (the input is kept in the session).
+word rp-def-keyword?
+    with a n in
+        a @ n @ "word" s= a @ n @ "inline" s= or a @ n @ ":asm" s= or a @ n @ ":py" s= or
+        a @ n @ "macro" s= or a @ n @ "const" s= or a @ n @ "extern" s= or a @ n @ "struct" s= or
+        a @ n @ "cstruct" s= or a @ n @ "cunion" s= or a @ n @ "variable" s= or a @ n @ "flags" s= or
+        a @ n @ "callback" s= or
+    end
+end
+
+#rp-defines-main? [*, a | n] -> [* | flag]
+# A line of the text starts the definition of main.
+word rp-defines-main?
+    0
+    with a n i in
+        while i @ n @ < do
+            i @
+            while dup n @ < if a @ over + c@ '\n' != else 0 end do 1 + end
+            with e in
+                i @
+                while dup e @ < if a @ over + c@ dup ' ' == swap '\t' == or else 0 end do 1 + end
+                with t in
+                    3 for
+                        "inline word " r@ 1 == if 2drop "word " end r@ 2 == if 2drop ":asm " end
+                        with ka kn in
+                            e @ t @ - kn @ > if a @ t @ + kn @ ka @ kn @ s= else 0 end if
+                                t @ kn @ +
+                                while dup e @ < if a @ over + c@ dup ' ' == swap '\t' == or else 0 end do 1 + end
+                                with m in
+                                    e @ m @ - 4 >= if a @ m @ + 4 "main" s= else 0 end if
+                                        e @ m @ - 4 == if 1 ret end
+                                        a @ m @ + 4 + c@ dup ' ' == over '\t' == or swap '\r' == or if 1 ret end
                                     end
                                 end
                             end
                         end
-                        found @ not if
-                            "no " out-text ca @ 1 + cn @ 1 - out-text " comment for '" out-text
-                            wa @ wn @ out-text "'\n" out-text
+                    end
+                end
+                i e @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+#rp-def-line [*, text-a, text-n, name-a | name-n] -> [* | line]
+# The text's last line that defines the name (line-defines?); 0: none.
+word rp-def-line
+    0 0 0
+    with ta tn wa wn i ln found in
+        while i @ tn @ < do
+            i @
+            while dup tn @ < if ta @ over + c@ '\n' != else 0 end do 1 + end
+            with e in
+                ln ln @ 1 + !
+                ta @ i @ + e @ i @ - wa @ wn @ line-defines? if found ln @ ! end
+                i e @ 1 + !
+            end
+        end
+        found @
+    end
+end
+
+#rp-locate [*, name-a | name-n] -> [*, text-a, text-n | line]
+# Where the word is defined: the text and its line there; the session
+# first (the newest definition), then the stdlib (0 0 0: nowhere).
+word rp-locate
+    with wa wn in
+        2 for
+            rp @ r@ 1 == if 8 else 16 end + @
+            with l in
+                l @ @ for
+                    l @ r@ 1 - list-text
+                    with ta tn in
+                        ta @ tn @ wa @ wn @ rp-def-line
+                        dup if ta @ tn @ rot ret end
+                        drop
+                    end
+                end
+            end
+        end
+        wa @ wn @ repl-find
+        with path line in
+            path @ 0 == if 0 0 0 ret end
+            path @ file-read line @
+        end
+    end
+end
+
+#rp-text-line [*, text-a, text-n | k] -> [*, a | n]
+# Line k (from 1) of the text, without its end (n -1: past the end).
+word rp-text-line
+    0
+    with ta tn k i in
+        k @ 1 - for
+            while i @ tn @ < if ta @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
+            i @ tn @ >= if ta @ -1 ret end
+            i i @ 1 + !
+        end
+        i @ tn @ >= k @ 1 > and if ta @ -1 ret end
+        i @
+        while dup tn @ < if ta @ over + c@ '\n' != else 0 end do 1 + end
+        i @ -
+        dup 0 > if ta @ i @ + over + 1 - c@ '\r' == if 1 - end end
+        ta @ i @ + swap
+    end
+end
+
+#rp-doc-lines [*, text-a, text-n | line] -> [* | list]
+# The comment lines above the definition, in order, their # and the
+# spaces around them taken off (as the Python compiler's _repl_word_doc).
+word rp-doc-lines
+    list-make
+    with ta tn dl out in
+        dl @
+        with first in
+            dl @ 1 - for
+                ta @ tn @ r@ rp-text-line
+                with la ll in
+                    0
+                    while dup ll @ < if la @ over + c@ dup ' ' == swap '\t' == or else 0 end do 1 + end
+                    dup ll @ < if la @ over + c@ '#' == else 0 end
+                    nip not if break end
+                end
+                first first @ 1 - !
+            end
+            dl @ first @ - for
+                ta @ tn @ dl @ r@ - rp-text-line
+                with la ll in
+                    0
+                    while dup ll @ < if la @ over + c@ dup ' ' == swap '\t' == or else 0 end do 1 + end
+                    1 +
+                    while dup ll @ < if la @ over + c@ dup ' ' == over '\t' == or over '\r' == or swap '\n' == or else 0 end do 1 + end
+                    ll @
+                    with b e in
+                        while e @ b @ > if la @ e @ + 1 - c@ dup ' ' == over '\t' == or swap '\r' == or else 0 end do e e @ 1 - ! end
+                        out @ la @ b @ + e @ b @ - rp-push
+                    end
+                end
+            end
+        end
+        out @
+    end
+end
+
+#rp-def-source [*, text-a, text-n | line] -> [* | list]
+# The definition's lines: from its first to its end (a word), its }
+# (:asm), its ; (a macro), or the first alone.
+word rp-def-source
+    list-make
+    with ta tn dl out in
+        ta @ tn @ dl @ rp-text-line
+        with sa sn in
+            sn @ 0 < if out @ ret end
+            sn @ 5 >= if sa @ 5 ":asm " s= else 0 end
+            sn @ 6 >= if sa @ 6 "macro " s= else 0 end
+            sn @ 5 >= if sa @ 5 "word " s= else 0 end sn @ 12 >= if sa @ 12 "inline word " s= else 0 end or
+            ct-tb-n @
+            with asm mac wrd s in
+                500 for
+                    ta @ tn @ dl @ 500 + r@ - rp-text-line
+                    with la ll in
+                        ll @ 0 < if break end
+                        out @ la @ ll @ rp-push
+                        la @ ll @ tb-append '\n' tb-byte
+                        ll @
+                        while dup 0 > if la @ over + 1 - c@ dup ' ' == over '\t' == or swap '\r' == or else 0 end do 1 - end
+                        with e in
+                            wrd @ if ct-tb s @ + ct-tb-n @ s @ - repl-depth 0 <= if break end end
+                            asm @ if la @ ll @ "}" has-text? if break end end
+                            mac @ if e @ 0 > if la @ e @ + 1 - c@ ';' == else 0 end if break end end
+                            asm @ mac @ or wrd @ or not if break end
+                        end
+                    end
+                end
+                ct-tb-n s @ !
+            end
+        end
+        out @
+    end
+end
+
+#rp-trim [*, a | n] -> [*, a | n]
+# Without the white space around it.
+word rp-trim
+    with a n in
+        while n @ 0 > if a @ c@ dup ' ' == over '\t' == or over '\r' == or swap '\n' == or else 0 end do a a @ 1 + ! n n @ 1 - ! end
+        while n @ 0 > if a @ n @ + 1 - c@ dup ' ' == over '\t' == or over '\r' == or swap '\n' == or else 0 end do n n @ 1 - ! end
+        a @ n @
+    end
+end
+
+#rp-parse-dec [*, a | n] -> [*, value | ok]
+# A decimal number (a - before it).
+word rp-parse-dec
+    0 0
+    with a n v neg in
+        n @ 0 > if a @ c@ '-' == else 0 end if neg 1 ! a a @ 1 + ! n n @ 1 - ! end
+        n @ 0 == if 0 0 ret end
+        n @ for
+            a @ n @ + r@ - c@
+            dup '0' < over '9' > or if drop 0 0 ret end
+            '0' - v v @ 10 * rot + !
+        end
+        neg @ if 0 v @ - else v @ end 1
+    end
+end
+
+#rp-extern [*, text-a, text-n, line, name-a | name-n] -> [* | rec]
+# An extern's declaration (the line): `extern RET NAME(PARAMS)` gives (at
+# 0) 1, its result type (8, 16) and parameters (24, 32); `extern NAME IN
+# OUT` 2 and its counts (40, 48); 0 neither.
+word rp-extern
+    56 ct-alloc
+    with ta tn dl wa wn r in
+        ta @ tn @ dl @ rp-text-line
+        with la ll in
+            ll @ 7 < if r @ ret end
+            la @ 7 "extern " s= not if r @ ret end
+            0 -1
+            with open close in
+                ll @ for ll @ r@ - la @ over + c@ '(' == open @ 0 == and if open swap ! else drop end end
+                ll @ for r@ 1 - la @ over + c@ ')' == close @ 0 < and if close swap ! else drop end end
+                open @ 0 > close @ open @ > and if
+                    # (the name: just before the parenthesis)
+                    open @ wn @ - 7 >= if la @ open @ + wn @ - wn @ wa @ wn @ s= else 0 end if
+                        r @ 1 !
+                        la @ 7 + open @ wn @ - 7 - rp-trim
+                        with ra rn in r @ 8 + ra @ ! r @ 16 + rn @ ! end
+                        la @ open @ + 1 + close @ open @ - 1 - rp-trim
+                        with pa pn in r @ 24 + pa @ ! r @ 32 + pn @ ! end
+                    end
+                    r @ ret
+                end
+            end
+            # (extern NAME IN OUT: its tokens)
+            la @ 7 + ll @ 7 -
+            with a n in
+                0 0
+                with k ia in
+                    4 for
+                        a @ n @ rp-first-token
+                        with xa xn in
+                            xn @ 0 == if break end
+                            k @ 1 == if xa @ xn @ rp-parse-dec if r @ 40 + swap ! ia 1 ! else drop end end
+                            k @ 2 == ia @ and if xa @ xn @ rp-parse-dec if r @ 48 + swap ! r @ 2 ! else drop end end
+                            k k @ 1 + !
+                            xa @ xn @ + a @ - n @ swap - a xa @ xn @ + !
+                            n swap !
                         end
                     end
                 end
             end
         end
+        r @
+    end
+end
+
+#rp-show-stack [*] -> [*]
+# :stack: <depth> and the values, as l2c's (a negative or large cell
+# with its hex too).
+word rp-show-stack
+    ct-sp @ ct-stack - 16 /
+    with nv in
+        nv @ 0 == if "\e[2m" "<empty stack>" rp-say ret end
+        ct-tb-n @
+        with s in
+            "\e[2m" tb-rp-c '<' tb-byte nv @ tb-dec '>' tb-byte "\e[0m" tb-rp-c
+            nv @ for
+                ct-stack nv @ r@ - 16 * +
+                with v in
+                    ' ' tb-byte
+                    v @ @ 0 == if
+                        v @ 8 + @
+                        with x in
+                            x @ 0 < x @ 0xffff > or if
+                                x @ tb-rp-udec " (0x" tb-append x @ tb-rp-uhex ')' tb-byte
+                            else
+                                x @ tb-dec
+                            end
+                        end
+                    else
+                        v @ @ 1 == if
+                            '"' tb-byte v @ 8 + @ str-text tb-append '"' tb-byte
+                        else
+                            "<value>" tb-append
+                        end
+                    end
+                end
+            end
+            '\n' tb-byte
+            ct-tb s @ + ct-tb-n @ s @ - out-text
+            ct-tb-n s @ !
+        end
     end
 end
 
 #repl-words [*, a | n] -> [*]
-# :words [filter]: the defined words' names, sorted.
+# :words [filter]: the defined words' names, sorted, in columns as wide as
+# the longest and two more, over 80 columns, then their count.
 word repl-words
     list-make
     with fa fn l in
@@ -44675,28 +45020,929 @@ word repl-words
                     nn @ 0 > nn @ 2 < if 1 else na @ 2 "__" s= not end and
                     fn @ 0 == if 1 else na @ nn @ fa @ fn @ has-text? end and
                     e @ 80 + @ and if
-                        l @ 1 na @ nn @ ct-str list-push
+                        l @ na @ nn @ rp-push
                     end
                 end
             end
         end
+        l @ @ 0 == if "\e[2m" "no matching words" rp-say ret end
         l @ sort-strings
-        ct-tb-n @ 0 0
-        with s pa pn in
+        # (the names once each)
+        list-make 0 0
+        with u pa pn in
             l @ @ for
                 l @ l @ @ r@ - list-text
                 with na nn in
                     na @ nn @ pa @ pn @ s= not if
-                        ct-tb-n @ s @ > if ' ' tb-byte end
-                        na @ nn @ tb-append
+                        u @ na @ nn @ rp-push
                         pa na @ ! pn nn @ !
                     end
                 end
             end
-            '\n' tb-byte
-            ct-tb s @ + ct-tb-n @ s @ - out-text
-            ct-tb-n s @ !
+            0
+            with w in
+                u @ @ for u @ r@ 1 - list-text nip w @ max w swap ! end
+                w w @ 2 + !
+                80 w @ / 1 max
+                with cols in
+                    0
+                    with i in
+                        while i @ u @ @ < do
+                            ct-tb-n @
+                            with s in
+                                cols @ for
+                                    i @ cols @ + r@ - u @ @ <
+                                    if
+                                        i @ cols @ + r@ -
+                                        with k in
+                                            k @ i @ > if "  " tb-append end
+                                            u @ k @ list-text
+                                            with na nn in
+                                                na @ nn @ tb-append
+                                                w @ nn @ - for ' ' tb-byte end
+                                            end
+                                        end
+                                    end
+                                end
+                                while ct-tb-n @ s @ > if ct-tb ct-tb-n @ + 1 - c@ ' ' == else 0 end do ct-tb-n ct-tb-n @ 1 - ! end
+                                '\n' tb-byte
+                                ct-tb s @ + ct-tb-n @ s @ - out-text
+                                ct-tb-n s @ !
+                            end
+                            i i @ cols @ + !
+                        end
+                    end
+                end
+                ct-tb-n @
+                with s in
+                    '(' tb-byte u @ @ tb-dec " words)" tb-append
+                    "\e[2m" ct-tb s @ + ct-tb-n @ s @ - rp-say
+                    ct-tb-n s @ !
+                end
+            end
         end
+    end
+end
+
+#rp-not-found [*, a | n] -> [*]
+# word 'NAME' not found, in red.
+word rp-not-found
+    ct-tb-n @
+    with a n s in
+        "word '" tb-append a @ n @ tb-append "' not found" tb-append
+        "\e[31m" ct-tb s @ + ct-tb-n @ s @ - rp-say
+        ct-tb-n s @ !
+    end
+end
+
+#rp-say-word [*, code, n, before, bn, name, nn, after | an] -> [*]
+# A line in a colour: the texts and the name between them.
+word rp-say-word
+    ct-tb-n @
+    with ca cn ba bn wa wn aa an s in
+        ba @ bn @ tb-append wa @ wn @ tb-append aa @ an @ tb-append
+        ca @ cn @ ct-tb s @ + ct-tb-n @ s @ - rp-say
+        ct-tb-n s @ !
+    end
+end
+
+#rp-type [*, a | n] -> [*]
+# :type: the word's kind, tags, and its signature (an extern) or source.
+word rp-type
+    with wa wn in
+        wa @ wn @ find-name
+        dup 0 == if drop wa @ wn @ rp-not-found ret end
+        wa @ wn @ rp-locate
+        with e ta tn dl in
+            # (its kind: as l2c names it)
+            ta @ tn @ dl @ rp-text-line
+            with la ll in
+                ll @ 0 < if 0 0 else la @ ll @ end
+                with sa sn in
+                    "word"
+                    sn @ 5 >= if sa @ 5 ":asm " s= else 0 end sn @ 12 >= if sa @ 12 "inline :asm " s= else 0 end or if 2drop "asm" end
+                    e @ 32 + @ 5 == e @ 32 + @ 1 == or e @ 112 + @ 2 band 0 != or if 2drop "macro" end
+                    e @ extern? if 2drop "extern" end
+                    with ka kn in
+                        "  " out-text "\e[1m" rp-c wa @ wn @ out-text "\e[0m" rp-c
+                        "  " out-text "\e[36m" rp-c ka @ kn @ out-text "\e[0m" rp-c "\n" out-text
+                    end
+                    ct-tb-n @
+                    with s in
+                        e @ 112 + @ 1 band if " immediate" tb-append end
+                        e @ 112 + @ 4 band if " compile-only" tb-append end
+                        e @ 32 + @ 2 == sn @ 7 >= if sa @ 7 "inline " s= else 0 end or if " inline" tb-append end
+                        e @ 72 + @ if " priority=" tb-append e @ 72 + @ tb-dec end
+                        ct-tb-n @ s @ > if
+                            "  " out-text "\e[2m" rp-c "  tags: " out-text "\e[0m" rp-c "\e[33m" rp-c
+                            ct-tb s @ + 1 + ct-tb-n @ s @ - 1 - out-text "\e[0m" rp-c "\n" out-text
+                        end
+                        ct-tb-n s @ !
+                    end
+                end
+            end
+            ta @ 0 == if ret end
+            e @ extern? if
+                ta @ tn @ dl @ wa @ wn @ rp-extern
+                with x in
+                    x @ @ 1 == if
+                        "  " out-text "\e[2m" rp-c "  sig:  " out-text "\e[0m" rp-c "\e[32m" rp-c
+                        x @ 8 + @ x @ 16 + @ out-text " " out-text wa @ wn @ out-text "(" out-text
+                        x @ 24 + @ x @ 32 + @ out-text ")" out-text "\e[0m" rp-c "\n" out-text
+                        ret
+                    end
+                    x @ @ 2 == if
+                        ct-tb-n @
+                        with s in
+                            "  " tb-append "\e[2m" tb-rp-c "  args: " tb-append "\e[0m" tb-rp-c
+                            x @ 40 + @ tb-dec " in, " tb-append x @ 48 + @ tb-dec " out\n" tb-append
+                            ct-tb s @ + ct-tb-n @ s @ - out-text
+                            ct-tb-n s @ !
+                        end
+                        ret
+                    end
+                end
+            end
+            ta @ tn @ dl @ rp-def-source
+            with src in
+                src @ @ 12 <= if src @ @ else 10 end
+                with shown in
+                    shown @ for
+                        "    " out-text "\e[2m" rp-c src @ shown @ r@ - list-text out-text "\e[0m" rp-c "\n" out-text
+                    end
+                    shown @ src @ @ < if
+                        ct-tb-n @
+                        with s in
+                            "    " tb-append "\e[2m" tb-rp-c "... (" tb-append src @ @ tb-dec " lines total)" tb-append
+                            "\e[0m" tb-rp-c '\n' tb-byte
+                            ct-tb s @ + ct-tb-n @ s @ - out-text
+                            ct-tb-n s @ !
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#rp-doc [*, word-a, word-n | effect] -> [*]
+# :doc (the comment lines above the definition, in order) or :effect (the
+# [...] -> [...] of the first of them that has one; an extern's C
+# signature; the cells ct-definition-set-effect declared).
+word rp-doc
+    with wa wn eff in
+        wa @ wn @ find-name
+        dup 0 == if drop wa @ wn @ rp-not-found ret end
+        wa @ wn @ rp-locate
+        with e ta tn dl in
+            eff @ ta @ 0 != and e @ extern? and if
+                ta @ tn @ dl @ wa @ wn @ rp-extern
+                with x in
+                    x @ @ 1 == if
+                        "[" out-text x @ 24 + @ x @ 32 + @ out-text "] -> [" out-text
+                        x @ 8 + @ x @ 16 + @ out-text "]  (C function)\n" out-text ret
+                    end
+                    x @ @ 2 == if
+                        ct-tb-n @
+                        with s in
+                            x @ 40 + @ tb-dec " in -> " tb-append x @ 48 + @ tb-dec " out\n" tb-append
+                            ct-tb s @ + ct-tb-n @ s @ - out-text
+                            ct-tb-n s @ !
+                        end
+                        ret
+                    end
+                end
+            end
+            ta @ if ta @ tn @ dl @ rp-doc-lines else list-make end
+            0
+            with doc found in
+                doc @ @ for
+                    found @ eff @ and not if
+                        doc @ doc @ @ r@ - list-text
+                        with la ll in
+                            eff @ not if
+                                la @ ll @ out-text "\n" out-text found 1 !
+                            else
+                                0
+                                ll @ for la @ ll @ + r@ - c@ '[' == over 0 == and if drop ll @ r@ - 1 + end end
+                                with b in
+                                    b @ if
+                                        la @ b @ 1 - + ll @ b @ - 1 +
+                                        with ba bn in
+                                            ba @ bn @ "->" has-text? if
+                                                ba @ bn @ out-text "\n" out-text found 1 !
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                found @ if ret end
+                eff @ if
+                    "no effect comment for '" out-text wa @ wn @ out-text "'\n" out-text
+                    ret
+                end
+                "\e[2m" "no documentation comment for '" wa @ wn @ "'" rp-say-word
+            end
+        end
+    end
+end
+
+#rp-write [*, path, a | n] -> [* | ok]
+# The text written to the file (C string path).
+word rp-write
+    with p a n in
+        p @ 0x241 420 syscall.open
+        dup 0 < if drop 0 ret end
+        with fd in
+            fd @ a @ n @ write-all
+            fd @ 1 3 syscall drop
+        end
+        1
+    end
+end
+
+#rp-write-source [* | with-main] -> [*]
+# The session's source written to its file (a main added for a program:
+# with-main).
+word rp-write-source
+    with wm in
+        rp-source
+        with a n in
+            rp @ 56 + @ oa-mkdirs
+            wm @ if a @ n @ rp-defines-main? not else 0 end if
+                ct-tb-n @
+                with s in
+                    a @ n @ tb-append "\nword main 0 end\n" tb-append
+                    rp @ 56 + @ ct-tb s @ + ct-tb-n @ s @ - rp-write drop
+                    ct-tb-n s @ !
+                end
+            else
+                rp @ 56 + @ a @ n @ rp-write drop
+            end
+        end
+    end
+end
+
+#rp-wait [* | pid] -> [* | status]
+# The child's end: its wait status.
+word rp-wait
+    16 ct-alloc
+    with pid st in
+        st @ 0 !
+        begin
+            pid @ st @ 0 0 4 61 syscall
+            -4 != if break end
+        again
+        st @ @
+    end
+end
+
+#rp-compile [* | opts] -> [* | ok]
+# l2s (this one) run on the session's source with the options (a list),
+# its output to /dev/null.
+word rp-compile
+    with opts in
+        opts @ @ nincs @ 2 * + 4 + 8 * ct-alloc
+        with av in
+            av @ "l2s" c-copy !
+            av @ 8 + rp @ 56 + @ !
+            2
+            with k in
+                opts @ @ for
+                    av @ k @ 8 * + opts @ opts @ @ r@ - list-text drop !
+                    k k @ 1 + !
+                end
+                nincs @ 2 > if
+                    nincs @ 2 - for
+                        nincs @ r@ - incs entry dup @ swap 8 + @
+                        with ia in_ in
+                            av @ k @ 8 * + "-I" c-copy !
+                            av @ k @ 1 + 8 * + ia @ in_ @ c-copy !
+                            k k @ 2 + !
+                        end
+                    end
+                end
+                av @ k @ 8 * + 0 !
+            end
+            0 57 syscall
+            dup 0 == if
+                drop
+                "/dev/null" c-copy 1 0 3 2 syscall
+                dup 0 >= if 1 2 33 syscall drop else drop end
+                "/proc/self/exe" c-copy av @ envp 3 59 syscall drop
+                127 exit
+            end
+            dup 0 < if drop 0 ret end
+            rp-wait 0xffff band 0 ==
+        end
+    end
+end
+
+#rp-asm [*, a | n] -> [*]
+# :asm: the code the word compiles to, from its label to the next word's
+# (the session's source built with every word kept).
+word rp-asm
+    with wa wn in
+        wa @ wn @ find-name 0 == if wa @ wn @ rp-not-found ret end
+        1 rp-write-source
+        ct-tb-n @
+        with s in
+            rp @ 48 + @ dup strlen tb-append "/repl.asm" tb-append 0 tb-byte
+            s @ tb-take str-text drop
+        end
+        list-make
+        with ap opts in
+            opts @ "--emit-asm" rp-push opts @ "--no-dce" rp-push opts @ "--no-cache" rp-push
+            opts @ "-o" rp-push opts @ ap @ dup strlen rp-push
+            opts @ rp-compile not if "\e[31m" "[repl] cannot compile the session" rp-say ret end
+            ap @ file-read
+            ct-tb-n @
+            with ta tn s in
+                "w_" tb-append wa @ wn @ tb-rp-label ':' tb-byte
+                ct-tb s @ + ct-tb-n @ s @ -
+                0 0 0
+                with la ll found i first in
+                    s @ ct-tb-n @ +
+                    with os in
+                        while i @ tn @ < do
+                            i @
+                            while dup tn @ < if ta @ over + c@ '\n' != else 0 end do 1 + end
+                            with e in
+                                ta @ i @ + e @ i @ -
+                                with xa xn in
+                                    found @ not if
+                                        xa @ xn @ la @ ll @ s= if found 1 ! xa @ xn @ tb-append end
+                                    else
+                                        xn @ 3 >= if xa @ 2 "w_" s= if xa @ xn @ + 1 - c@ ':' == else 0 end else 0 end
+                                        xn @ 12 >= if xa @ 12 "; __ORIGIN__" s= else 0 end or if break end
+                                        '\n' tb-byte xa @ xn @ tb-append
+                                    end
+                                end
+                                i e @ 1 + !
+                            end
+                        end
+                        found @ if
+                            while ct-tb-n @ os @ > if ct-tb ct-tb-n @ + 1 - c@ dup ' ' == over '\t' == or over '\r' == or swap '\n' == or else 0 end do
+                                ct-tb-n ct-tb-n @ 1 - !
+                            end
+                            '\n' tb-byte
+                            ct-tb os @ + ct-tb-n @ os @ - out-text
+                        else
+                            "[repl] '" out-text wa @ wn @ out-text "' has no code of its own (an intrinsic, or inlined)\n" out-text
+                        end
+                    end
+                end
+                ct-tb-n s @ !
+            end
+        end
+    end
+end
+
+#rp-restart [*, var, vn, value | valn] -> [*]
+# The REPL started again in this process (execve), the variable set in
+# its environment: L2_REPL_RESET for a fresh session, L2_REPL_RELOAD the
+# edited source's path (as l2c's); the editor in L2_REPL_EDITOR.
+word rp-restart
+    with va vn xa xn in
+        rp @ 40 + @ le_history_save
+        0
+        with n in
+            envp
+            while dup @ do 8 + n n @ 1 + ! end
+            drop
+            n @ 3 + 8 * ct-alloc 0
+            with env k in
+                n @ for
+                    envp n @ r@ - 8 * + @
+                    with v in
+                        v @ dup strlen
+                        with a l in
+                            l @ 8 >= if a @ 8 "L2_REPL_" s= else 0 end not if
+                                env @ k @ 8 * + v @ ! k k @ 1 + !
+                            end
+                        end
+                    end
+                end
+                ct-tb-n @
+                with s in
+                    va @ vn @ tb-append '=' tb-byte xa @ xn @ tb-append 0 tb-byte
+                    env @ k @ 8 * + s @ tb-take str-text drop ! k k @ 1 + !
+                end
+                ct-tb-n @
+                with s in
+                    "L2_REPL_EDITOR=" tb-append rp @ 24 + @ str-text tb-append 0 tb-byte
+                    env @ k @ 8 * + s @ tb-take str-text drop ! k k @ 1 + !
+                end
+                env @ k @ 8 * + 0 !
+                "/proc/self/exe" c-copy argv env @ 3 59 syscall drop
+                "\e[31m" "[repl] cannot restart" rp-say
+            end
+        end
+    end
+end
+
+#rp-same-file? [*, path | path2] -> [* | flag]
+# The two C-string paths name the same file (its device and inode).
+word rp-same-file?
+    144 ct-alloc 144 ct-alloc
+    with p q sp sq in
+        p @ sp @ 2 4 syscall 0 != if 0 ret end
+        q @ sq @ 2 4 syscall 0 != if 0 ret end
+        sp @ @ sq @ @ == sp @ 8 + @ sq @ 8 + @ == and
+    end
+end
+
+#rp-edit [*, a | n] -> [*]
+# :edit [file]: the session's source written, the editor run on it (or on
+# the file), and the session reloaded from it when it was the session's.
+word rp-edit
+    with fa fn in
+        0 rp-write-source
+        fn @ if fa @ fn @ c-copy else rp @ 56 + @ end
+        with target in
+            target @ 0 2 21 syscall 0 != if
+                target @ oa-mkdirs
+                target @ 0x441 420 syscall.open dup 0 >= if 1 3 syscall drop else drop end
+            end
+            ct-tb-n @
+            with s in
+                rp @ 24 + @ str-text tb-append " \"$1\"" tb-append 0 tb-byte
+                s @ tb-take str-text drop
+            end
+            6 8 * ct-alloc
+            with cmd av in
+                av @ "sh" c-copy ! av @ 8 + "-c" c-copy ! av @ 16 + cmd @ !
+                av @ 24 + "sh" c-copy ! av @ 32 + target @ ! av @ 40 + 0 !
+                0 57 syscall
+                dup 0 == if
+                    drop "/bin/sh" c-copy av @ envp 3 59 syscall drop 127 exit
+                end
+                dup 0 < if drop 0x7f00 else rp-wait end
+                with st in
+                    st @ 0x7f band 0 != st @ 8 shr 255 band 127 == or if
+                        "\e[31m" "[repl] failed to launch editor: " rp @ 24 + @ str-text "" rp-say-word
+                        ret
+                    end
+                end
+            end
+            target @ rp @ 56 + @ rp-same-file? if
+                "L2_REPL_RELOAD" rp @ 56 + @ dup strlen rp-restart
+            end
+        end
+    end
+end
+
+#rp-fork [*] -> [* | child]
+# What follows runs in a child process (1) that goes on as the prompt
+# when it succeeds; when it fails (an error ends l2s) the parent, as it
+# was before, goes on (0, its stack emptied, as l2c's after an error).
+word rp-fork
+    0 57 syscall
+    dup 0 == if drop 1 ret end
+    dup 0 < if drop 1 ret end
+    rp-wait
+    with st in
+        st @ 0x7f band 0 == st @ 8 shr 255 band 0 == and if 0 exit end
+        ct-sp ct-stack !
+        0
+    end
+end
+
+#rp-load [*, path | n] -> [*]
+# A file's text compiled into the session (its imports found from its
+# directory), in a child (see rp-fork).
+word rp-load
+    with pa pn in
+        pa @ pn @ c-copy
+        with p in
+            144 ct-alloc
+            with st in
+                p @ st @ 2 4 syscall 0 == if st @ 24 + @ 0xf000 band 0x8000 == else 0 end
+            end
+            not if "\e[31m" "[repl] file not found: " pa @ pn @ "" rp-say-word ret end
+            rp-fork if
+                p @ file-read
+                with ta tn in
+                    ta @ tn @ pa @ pn @ compile-text
+                    rp @ 8 + @ ta @ tn @ rp-push
+                end
+                "\e[2m" "[repl] loaded " pa @ pn @ "" rp-say-word
+            else
+                "\e[31m" "[repl] failed to load " pa @ pn @ "" rp-say-word
+            end
+        end
+    end
+end
+
+#rp-reload [*, path | n] -> [*]
+# The source the editor left, compiled again: its import lines the
+# session's imports, the rest its definitions.
+word rp-reload
+    with pa pn in
+        pa @ pn @ c-copy file-read
+        with ta tn in
+            ta @ 0 == if "\e[31m" "[repl] failed to reload edited source: " pa @ pn @ "" rp-say-word ret end
+            list-make ct-tb-n @ 0
+            with imps s i in
+                while i @ tn @ < do
+                    i @
+                    while dup tn @ < if ta @ over + c@ '\n' != else 0 end do 1 + end
+                    with e in
+                        ta @ i @ + e @ i @ -
+                        with la ll in
+                            0
+                            while dup ll @ < if la @ over + c@ dup ' ' == swap '\t' == or else 0 end do 1 + end
+                            with t in
+                                ll @ t @ - 7 >= if la @ t @ + 7 "import " s= else 0 end if
+                                    imps @ la @ t @ + ll @ t @ - rp-trim rp-push
+                                else
+                                    la @ ll @ tb-append '\n' tb-byte
+                                end
+                            end
+                        end
+                        i e @ 1 + !
+                    end
+                end
+                imps @ @ if rp @ imps @ ! end
+                rp @ @
+                with l in
+                    l @ @ for
+                        l @ l @ @ r@ - list-text ct-tb-n @
+                        with ia in_ q in
+                            ia @ in_ @ tb-append '\n' tb-byte
+                            q @ tb-take str-text "<repl>" compile-text
+                        end
+                    end
+                end
+                s @ tb-take str-text rp-trim
+                with ba bn in
+                    bn @ if
+                        rp-fork if
+                            ba @ bn @ pa @ pn @ compile-text
+                            rp @ 8 + @ ba @ bn @ rp-push
+                        end
+                    end
+                end
+            end
+        end
+        "\e[2m" "[repl] reloaded session source from editor" rp-say
+    end
+end
+
+#rp-help-line [*, cmd, cn, desc | dn] -> [*]
+# A command and what it does.
+word rp-help-line
+    with ca cn da dn in
+        "  " out-text "\e[32m" rp-c ca @ cn @ out-text
+        20 cn @ - 0 max for " " out-text end
+        "\e[0m" rp-c " " out-text da @ dn @ out-text "\n" out-text
+    end
+end
+
+#rp-help [*] -> [*]
+# :help, as l2c's.
+word rp-help
+    "\e[1m" "[repl] commands:" rp-say
+    ":help" "show this help" rp-help-line
+    ":stack" "display the data stack" rp-help-line
+    ":clear" "clear the data stack (keep definitions)" rp-help-line
+    ":words [filter]" "list defined words (optionally filtered)" rp-help-line
+    ":type <word>" "show word info / signature" rp-help-line
+    ":doc <word>" "the documentation comment above the word's definition" rp-help-line
+    ":effect <word>" "the word's stack effect" rp-help-line
+    ":asm <word>" "the assembly the word compiles to" rp-help-line
+    ":show" "display current session source" rp-help-line
+    ":reset" "clear everything — fresh VM and dictionary" rp-help-line
+    ":load <file>" "load a source file into the session" rp-help-line
+    ":call <word>" "execute a word" rp-help-line
+    ":edit [file]" "open session file or given file in editor" rp-help-line
+    ":seteditor [cmd]" "show/set editor command (default from $EDITOR)" rp-help-line
+    ":quit | :q" "exit the REPL" rp-help-line
+    "\e[1m" "[repl] free-form input:" rp-say
+    "  definitions (word/:asm/extern/macro/struct/...) extend the session\n" out-text
+    "  imports add to session imports\n" out-text
+    "  other lines run immediately (values stay on the stack)\n" out-text
+    "  multiline: a definition or block goes on until it is closed (or end lines with \\)\n" out-text
+end
+
+#tb-rp-label [*, a | n] -> [*]
+# The name as its label is written (l2c's sanitize_label: letters, digits
+# and _ kept, any other byte _ and its two hex digits; _ before a digit at
+# the start; a for an empty name).
+word tb-rp-label
+    with a n in
+        n @ 0 == if 'a' tb-byte ret end
+        a @ c@ dup '0' >= swap '9' <= and if '_' tb-byte end
+        n @ for
+            a @ n @ + r@ - c@
+            with c in
+                c @ 'a' >= c @ 'z' <= and c @ 'A' >= c @ 'Z' <= and or c @ '0' >= c @ '9' <= and or c @ '_' == or if
+                    c @ tb-byte
+                else
+                    '_' tb-byte c @ 4 shr hex_char tb-byte c @ 15 band hex_char tb-byte
+                end
+            end
+        end
+    end
+end
+
+#rp-complete [*, le, prefix | n] -> [*]
+# Tab's candidates: the commands (after a :), else the words (the __ ones
+# when the prefix starts so), each with a space after it.
+word rp-complete
+    with le pa pn in
+        pn @ 0 > if pa @ c@ ':' == else 0 end if
+            ":help:show:reset:load :call :edit :seteditor :quit:q:stack:words :type :doc :effect :asm :clear"
+            with ca cn in
+                0
+                with i in
+                    while i @ cn @ < do
+                        i @ 1 +
+                        while dup cn @ < if ca @ over + c@ ':' != else 0 end do 1 + end
+                        with e in
+                            ca @ i @ + e @ i @ -
+                            with xa xn in
+                                xn @ pn @ >= if xa @ pn @ pa @ pn @ s= else 0 end if le @ xa @ xn @ le_add_candidate end
+                            end
+                            i e @ !
+                        end
+                    end
+                end
+            end
+            ret
+        end
+        pn @ 2 >= if pa @ 2 "__" s= else 0 end
+        with under in
+            nwords @ for
+                nwords @ r@ - 128 * dict +
+                with e in
+                    e @ 80 + @ if
+                        e @ @ e @ 8 + @
+                        with na nn in
+                            nn @ pn @ >= if na @ pn @ pa @ pn @ s= else 0 end
+                            nn @ 2 >= if na @ 2 "__" s= not else 1 end under @ or and
+                            if
+                                ct-tb-n @
+                                with s in
+                                    na @ nn @ tb-append ' ' tb-byte
+                                    le @ ct-tb s @ + ct-tb-n @ s @ - le_add_candidate
+                                    ct-tb-n s @ !
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#rp-env-flag [*, a | n] -> [* | flag]
+# The variable as l2c reads a flag: 1 (1, true, yes, on), 0 (0, false,
+# no, off, in any case), -1 (unset, or another value).
+word rp-env-flag
+    oa-getenv
+    dup 0 == if drop -1 ret end
+    dup strlen
+    ct-tb-n @
+    with a n s in
+        n @ for a @ n @ + r@ - c@ dup 'A' >= over 'Z' <= and if 32 + end tb-byte end
+        ct-tb s @ + n @
+        with la ll in
+            ct-tb-n s @ !
+            la @ ll @ "1" s= la @ ll @ "true" s= or la @ ll @ "yes" s= or la @ ll @ "on" s= or if 1 ret end
+            la @ ll @ "0" s= la @ ll @ "false" s= or la @ ll @ "no" s= or la @ ll @ "off" s= or if 0 ret end
+        end
+        -1
+    end
+end
+
+#color-on? [* | fd] -> [* | flag]
+# Colours, as l2c decides them: L2_FORCE_COLOR, CLICOLOR_FORCE, NO_COLOR,
+# CLICOLOR, then whether fd is a terminal.
+word color-on?
+    with fd in
+        "L2_FORCE_COLOR" rp-env-flag dup 0 >= if 1 == ret end drop
+        "CLICOLOR_FORCE" rp-env-flag 1 == if 1 ret end
+        "NO_COLOR" oa-getenv if 0 ret end
+        "CLICOLOR" rp-env-flag 0 == if 0 ret end
+        fd @ isatty
+    end
+end
+
+#rp-init [*] -> [*]
+# The session's record (see rp).
+word rp-init
+    64 ct-alloc
+    with r in
+        rp r @ !
+        r @ list-make ! r @ 8 + list-make ! r @ 16 + list-make !
+        r @ @ "import stdlib.sl" rp-push
+        "L2_REPL_EDITOR" oa-getenv dup if dup c@ 0 == if drop 0 end end
+        dup 0 == if drop "EDITOR" oa-getenv dup if dup c@ 0 == if drop 0 end end end
+        dup 0 == if drop "vim" else dup strlen end
+        ct-str r @ 24 + swap !
+        r @ 32 + 1 color-on? !
+        r @ 40 + le_new !
+        opt-tmp @ dup 0 == if drop "build" c-string drop end
+        dup r @ 48 + swap !
+        ct-tb-n @
+        with t s in
+            t @ dup strlen tb-append "/repl.sl" tb-append 0 tb-byte
+            r @ 56 + s @ tb-take str-text drop !
+        end
+        r @ 40 + @ le_tty? if
+            ct-tb-n @
+            with s in
+                r @ 48 + @ dup strlen tb-append "/repl_history" tb-append
+                r @ 40 + @ s @ tb-take str-text le_history_file
+            end
+        end
+    end
+end
+
+#rp-quit [*] -> [*]
+# The REPL's end: its history kept.
+word rp-quit
+    rp @ 40 + @ le_history_save
+    0 exit
+end
+
+#rp-command [*, a | n] -> [*]
+# A command (the input starting with :).
+word rp-command
+    with ca cn in
+        0
+        while dup cn @ < if ca @ over + c@ dup ' ' == swap '\t' == or not else 0 end do 1 + end
+        with cl in
+            cl @
+            while dup cn @ < if ca @ over + c@ dup ' ' == swap '\t' == or else 0 end do 1 + end
+            ca @ over + cn @ rot -
+            with aa an in
+                ca @ cl @
+                with c n in
+                    c @ n @ ":quit" s= c @ n @ ":q" s= or if rp-quit end
+                    c @ n @ ":type" s= c @ n @ ":doc" s= or c @ n @ ":effect" s= or c @ n @ ":asm" s= or
+                    c @ n @ ":call" s= or c @ n @ ":load" s= or an @ 0 == and if
+                        "\e[31m" "[repl] usage: " c @ n @ c @ n @ ":load" s= if " <file>" else " <word>" end rp-say-word
+                        ret
+                    end
+                    c @ n @ ":help" s= if rp-help ret end
+                    c @ n @ ":stack" s= if rp-show-stack ret end
+                    c @ n @ ":clear" s= if ct-sp ct-stack ! "\e[2m" "stack cleared" rp-say ret end
+                    c @ n @ ":words" s= if aa @ an @ repl-words ret end
+                    c @ n @ ":type" s= if aa @ an @ rp-type ret end
+                    c @ n @ ":doc" s= if aa @ an @ 0 rp-doc ret end
+                    c @ n @ ":effect" s= if aa @ an @ 1 rp-doc ret end
+                    c @ n @ ":asm" s= if aa @ an @ rp-asm ret end
+                    c @ n @ ":show" s= if
+                        rp-source
+                        with sa sn in
+                            while sn @ 0 > if sa @ sn @ + 1 - c@ dup ' ' == over '\t' == or over '\r' == or swap '\n' == or else 0 end do
+                                sn sn @ 1 - !
+                            end
+                            sa @ sn @ out-text "\n" out-text
+                        end
+                        ret
+                    end
+                    c @ n @ ":reset" s= if "L2_REPL_RESET" "1" rp-restart ret end
+                    c @ n @ ":load" s= if aa @ an @ rp-load ret end
+                    c @ n @ ":call" s= if
+                        aa @ an @ find-name 0 == if
+                            aa @ an @ "main" s= if
+                                "\e[31m" "[repl] cannot call main; no user-defined main present" rp-say
+                            else
+                                aa @ an @ rp-not-found
+                            end
+                            ret
+                        end
+                        rp-fork if aa @ an @ repl-eval end
+                        ret
+                    end
+                    c @ n @ ":edit" s= if aa @ an @ rp-edit ret end
+                    c @ n @ ":seteditor" s= if
+                        an @ 0 == if
+                            "[repl] editor: " out-text rp @ 24 + @ str-text out-text "\n" out-text
+                        else
+                            rp @ 24 + aa @ an @ ct-str !
+                            "[repl] editor set to: " out-text aa @ an @ out-text "\n" out-text
+                        end
+                        ret
+                    end
+                    "\e[31m" "[repl] unknown command " c @ n @ " (:help lists them)" rp-say-word
+                end
+            end
+        end
+    end
+end
+
+#rp-record [*, a | n] -> [*]
+# An input that ran: an import kept in the session's imports, a
+# definition in its definitions (a main replacing the one before).
+word rp-record
+    rp-trim
+    with a n in
+        a @ n @ rp-first-token
+        with fa fn in
+            fa @ fn @ "import" s= if rp @ @ a @ n @ rp-push ret end
+            fa @ fn @ rp-def-keyword? not if ret end
+        end
+        a @ n @ rp-defines-main? if
+            rp @ 16 + @ list-make
+            with old new in
+                old @ @ for
+                    old @ old @ @ r@ - list-text
+                    with da dn in
+                        da @ dn @ rp-defines-main? not if new @ da @ dn @ rp-push end
+                    end
+                end
+                rp @ 16 + new @ !
+            end
+        end
+        rp @ 16 + @ a @ n @ rp-push
+    end
+end
+
+#repl-run [*] -> [*]
+# --repl [FILE]: the prompt, as l2c's (the Python compiler's): definitions
+# and the stack's values stay between inputs, a definition or block goes
+# on until it is closed; FILE is loaded first; :help lists the commands.
+# Each input runs in a child process that goes on as the prompt when it
+# succeeds; when it fails (an error ends l2s) its parent, as it was before
+# the input, goes on.
+word repl-run
+    rp-init
+    "import stdlib.sl\n" "<repl>" compile-text
+    "L2_REPL_RELOAD" oa-getenv "L2_REPL_RESET" oa-getenv
+    with reload reset in
+        reload @ if
+            reload @ dup strlen rp-reload
+        else
+            reset @ if
+                "\e[2m" "[repl] session reset — fresh VM and dictionary" rp-say
+            else
+                in-path @ if in-path @ dup strlen rp-load end
+                "\e[1m" "[repl] L2 interactive (l2s) — type :help for commands, :quit to exit" rp-say
+                "\e[2m" "[repl] state persists across evaluations; :reset to start fresh" rp-say
+            end
+        end
+    end
+    rp @ 40 + @ &rp-complete le_set_completer
+    ct-tb-n @
+    with s in
+        "\e[32m\e[1m" tb-rp-c "l2> " tb-append "\e[0m" tb-rp-c
+        s @ tb-take str-text
+    end
+    ct-tb-n @
+    with s in
+        "\e[2m" tb-rp-c "... " tb-append "\e[0m" tb-rp-c
+        s @ tb-take str-text
+    end
+    0 0
+    with pa pn ca cn qa qn in
+        begin
+            rp @ 40 + @ qn @ if ca @ cn @ else pa @ pn @ end 4 le_read
+            with la ln in
+                ln @ 0 < if "\n" out-text rp-quit end
+                rp @ 40 + @ le_interrupted? if qn 0 ! continue end
+                la @ ln @ rp-trim
+                with ta tn in
+                    qn @ 0 == tn @ 0 > and if ta @ c@ ':' == else 0 end if
+                        ta @ tn @ rp-command
+                        continue
+                    end
+                    tn @ 0 == if continue end
+                end
+                # (the pending input: its own buffer, past the builder's)
+                qa @ 0 == if 1048576 ct-alloc qa swap ! end
+                ln @ 0 > if la @ ln @ + 1 - c@ '\\' == else 0 end
+                with more in
+                    more @ if ln ln @ 1 - ! end
+                    qn @ ln @ + 1 + 1048576 < if
+                        la @ qa @ qn @ + ln @ copy-bytes
+                        qa @ qn @ + ln @ + '\n' c!
+                        qn qn @ ln @ + 1 + !
+                    end
+                    more @ if continue end
+                end
+                qa @ qn @ repl-depth 0 > if continue end
+                qn @ ct-alloc
+                with ba in
+                    qa @ ba @ qn @ copy-bytes
+                    qn @
+                    with bn in
+                        qn 0 !
+                        rp-fork if
+                            ba @ bn @ repl-eval
+                            ba @ bn @ rp-record
+                        end
+                    end
+                end
+            end
+        again
     end
 end
 
@@ -44716,6 +45962,7 @@ word repl-eval
             fa @ fn @ "word" s= fa @ fn @ "inline" s= or fa @ fn @ ":asm" s= or fa @ fn @ "macro" s= or
             fa @ fn @ "import" s= or fa @ fn @ "const" s= or fa @ fn @ "extern" s= or fa @ fn @ "struct" s= or
             fa @ fn @ "variable" s= or fa @ fn @ "flags" s= or fa @ fn @ "callback" s= or
+            fa @ fn @ "cstruct" s= or fa @ fn @ "cunion" s= or
             if
                 a @ n @ "<repl>" compile-text ret
             end
@@ -44745,118 +45992,6 @@ word repl-eval
                 end
             end
         end
-    end
-end
-
-#repl-line [*] -> [*, a | n]
-# A line of stdin, without its end (n -1: none left); read a byte
-# at a time, so an input a failed child read is read again by its parent.
-word repl-line
-    ct-tb-n @ 0
-    with s got in
-        begin
-            0 ct-tb ct-tb-n @ + 1 syscall.read
-            1 < if
-                got @ not if ct-tb-n s @ ! 0 -1 ret end
-                break
-            end
-            got 1 !
-            ct-tb ct-tb-n @ + c@ '\n' == if break end
-            ct-tb-n ct-tb-n @ 1 + !
-        again
-        s @ tb-take str-text
-        while dup 0 > if over over + 1 - c@ '\r' == else 0 end do 1 - end
-    end
-end
-
-#repl-run [*] -> [*]
-# --repl: the prompt, as l2c's: definitions and the stack's values stay
-# between inputs, a definition or block goes on until it is closed.  Each
-# input runs in a child process that goes on as the prompt when it
-# succeeds; when it fails (an error ends l2s) its parent, as it was before
-# the input, goes on.
-word repl-run
-    "import stdlib.sl\n" "<repl>" compile-text
-    "[repl] L2 interactive (l2s) - :help lists the commands, :quit leaves\n" out-text
-    ct-tb-n @ 0 0
-    with s pa pn in
-        begin
-            pn @ if "... " else "l2> " end out-text
-            repl-line
-            with la ln in
-                ln @ 0 < if "\n" out-text 0 exit end
-                0
-                while dup ln @ < if la @ over + c@ dup ' ' == swap '\t' == or else 0 end do 1 + end
-                with t in
-                    pn @ 0 == t @ ln @ < and if la @ t @ + c@ ':' == else 0 end if
-                        la @ t @ + ln @ t @ -
-                        with ca cn in
-                            0
-                            while dup cn @ < if ca @ over + c@ dup ' ' == swap '\t' == or not else 0 end do 1 + end
-                            with cl in
-                                cl @
-                                while dup cn @ < if ca @ over + c@ dup ' ' == swap '\t' == or else 0 end do 1 + end
-                                dup
-                                while dup cn @ < if ca @ over + c@ dup ' ' == swap '\t' == or not else 0 end do 1 + end
-                                over - swap ca @ + swap
-                                with aa an in
-                                    ca @ cl @ ":quit" s= ca @ cl @ ":q" s= or if 0 exit end
-                                    ca @ cl @ ":help" s= if
-                                        "  :stack           the values on the stack\n  :clear           empty the stack\n" out-text
-                                        "  :words [filter]  the defined words\n  :doc <word>      its documentation comment\n" out-text
-                                        "  :effect <word>   its stack effect\n  :quit | :q       leave\n" out-text
-                                        "  anything else is L2: definitions stay, values stay on the stack\n" out-text
-                                    else ca @ cl @ ":stack" s= if
-                                        ct-tb-n @
-                                        with q in
-                                            tb-ct-values '\n' tb-byte
-                                            ct-tb q @ + ct-tb-n @ q @ - out-text
-                                            ct-tb-n q @ !
-                                        end
-                                    else ca @ cl @ ":clear" s= if
-                                        ct-sp ct-stack !
-                                    else ca @ cl @ ":words" s= if
-                                        aa @ an @ repl-words
-                                    else ca @ cl @ ":doc" s= ca @ cl @ ":effect" s= or if
-                                        ca @ cl @ aa @ an @ repl-doc
-                                    else
-                                        "[repl] unknown command " out-text ca @ cl @ out-text " (:help lists them)\n" out-text
-                                    end end end end end
-                                end
-                            end
-                        end
-                    else
-                        # (the pending input: its own buffer, past the builder's)
-                        pa @ 0 == if 1048576 ct-alloc pa swap ! end
-                        pn @ ln @ + 1 + 1048576 < if
-                            la @ pa @ pn @ + ln @ copy-bytes
-                            pa @ pn @ + ln @ + '\n' c!
-                            pn pn @ ln @ + 1 + !
-                        end
-                        pa @ pn @ repl-depth 0 > not if
-                            0 57 syscall
-                            dup 0 == if
-                                drop
-                                pa @ pn @ repl-eval
-                                pn 0 !
-                            else
-                                # (the parent waits: the child's end is the
-                                # REPL's; its failure, this input's)
-                                16 ct-alloc
-                                with pid st in
-                                    st @ 0 !
-                                    pid @ st @ 0 0 4 61 syscall drop
-                                    st @ @ 0x7f band 0 == st @ @ 8 shr 255 band 0 == and if 0 exit end
-                                    # (the input failed: the stack emptied, as l2c's)
-                                    ct-sp ct-stack !
-                                    pn 0 !
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        again
     end
 end
 
@@ -62144,7 +63279,8 @@ word usage
     "                      l2 cov report it)" say
     "  --profile           the program samples where it runs each millisecond of" say
     "                      its CPU time to l2prof.out (tools/l2prof.py reports it)" say
-    "  --repl              an interactive prompt: definitions and the values left" say
+    "  --repl              an interactive prompt (the source file, when one is" say
+    "                      given, loaded first): definitions and the values left" say
     "                      on the stack stay between inputs (:help in it)" say
     "  --watch             build, then build again each time a .sl file under the" say
     "                      source's directory or an -I directory changes" say

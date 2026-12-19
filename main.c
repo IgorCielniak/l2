@@ -26,6 +26,8 @@
 #include <setjmp.h>
 #include <signal.h>
 #include <sys/resource.h>
+#include <sys/ioctl.h>
+#include <termios.h>
 #include <sys/ptrace.h>
 #include <sys/user.h>
 #include <sys/prctl.h>
@@ -195,6 +197,8 @@ static int g_l2_eval_depth = 0;
 /* The file an eval reads (eval_file), or NULL for source text: its path
  * names the source and its directory resolves relative imports. */
 static const char *g_l2_eval_path = NULL;
+static bool g_repl_on = false;      /* --repl: its eval's errors are the session's */
+static bool g_l2_eval_failed;
 
 /* Program mode (l2_eval_program_mode): eval'd code runs as a compiled
  * program would. */
@@ -5297,7 +5301,9 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
             return;
         }
         char *message;
-        if (g_l2_eval_depth > 0 && !word->host_seeded) {
+        if (g_repl_on) {
+            message = str_printf("[error] unknown word '%s'\n", word->name);
+        } else if (g_l2_eval_depth > 0 && !word->host_seeded) {
             message = str_printf(
                     "[error] eval: unknown word '%s'\n"
                     "[error] if it is one of the program's own words, build the program with "
@@ -64078,6 +64084,8 @@ static int repl_open_depth(const char *text) {
 
 /* Where the stdlib defines `name` (its `word`, `:asm` or `macro` line):
  * the file and the line, or *path NULL. */
+static bool repl_line_defines(const char *line, size_t len, const char *name);
+
 static void repl_find_definition(const char *name, char **path, int *line_out) {
     *path = NULL;
     if (!g_docs_files.len) {
@@ -64095,15 +64103,9 @@ static void repl_find_definition(const char *name, char **path, int *line_out) {
             char *nl = strchr(line, '\n');
             size_t len = nl ? (size_t)(nl - line) : strlen(line);
             line_no++;
-            const char *kw[] = {"inline word ", "word ", ":asm ", "macro ", NULL};
-            for (int k = 0; kw[k]; k++) {
-                size_t kl = strlen(kw[k]), nlen = strlen(name);
-                if (len >= kl + nlen && !strncmp(line, kw[k], kl) && !strncmp(line + kl, name, nlen)
-                    && (line[kl + nlen] == ' ' || line[kl + nlen] == '\n' || line[kl + nlen] == '\t')) {
-                    *path = str_dup(g_docs_files.data[f]);
-                    *line_out = line_no;
-                    break;
-                }
+            if (repl_line_defines(line, len, name)) {
+                *path = str_dup(g_docs_files.data[f]);
+                *line_out = line_no;
             }
             line = nl ? nl + 1 : line + len;
         }
@@ -64111,113 +64113,1225 @@ static void repl_find_definition(const char *name, char **path, int *line_out) {
     }
 }
 
-/* --repl: an interactive prompt on the eval runtime.  Definitions and the
- * values left on the stack stay between inputs; a definition or block goes
- * on until it is closed.  Commands: :help :stack :clear :words [F]
- * :doc W :effect W :quit. */
-static int cli_repl(void) {
-    L2EvalContext *ctx = l2_eval_ctx_pick(&g_eval_ctx, g_nested_eval_ctx);
-    l2_eval_ctx_init(ctx);
-    ctx->vm.stack.len = 0;
+/* ---- The REPL's line editor -------------------------------------------
+ *
+ * On a terminal: the line is edited in place (the arrows, Home/End,
+ * Ctrl-A/E/B/F/K/U/W/L/D, Alt-B/F), Up/Down (Ctrl-P/N) go through the
+ * history, Tab completes the word before the cursor (one candidate is put
+ * in; several put in what they share, or are listed).  Otherwise lines are
+ * read a byte at a time (what a restarted REPL is to read stays unread). */
+
+typedef void (*LeComplete)(void *ud, const char *prefix, StrVec *out);
+
+typedef struct {
+    StrVec hist;
+    char *hist_path;    /* NULL: none kept */
+    bool tty;
+    bool interrupted;   /* the last line ended with Ctrl-C */
+} LineEd;
+
+static int le_getc(void) {
+    unsigned char c;
+    for (;;) {
+        ssize_t n = read(0, &c, 1);
+        if (n == 1) return c;
+        if (n < 0 && errno == EINTR) continue;
+        return -1;
+    }
+}
+
+static void le_write(const char *s, size_t n) {
+    while (n) {
+        ssize_t w = write(1, s, n);
+        if (w < 0 && errno == EINTR) continue;
+        if (w <= 0) return;
+        s += w;
+        n -= (size_t)w;
+    }
+}
+
+static void le_history_load(LineEd *le) {
+    if (!le->hist_path) return;
+    char *text = read_text_file(le->hist_path);
+    if (!text) return;
+    for (char *line = text; *line;) {
+        char *nl = strchr(line, '\n');
+        size_t len = nl ? (size_t)(nl - line) : strlen(line);
+        if (len) VEC_PUSH(&le->hist, strndup(line, len));
+        line = nl ? nl + 1 : line + len;
+    }
+    free(text);
+}
+
+/* The last 1000 lines. */
+static void le_history_save(LineEd *le) {
+    if (!le->hist_path) return;
+    char *dir = str_dup(le->hist_path);
+    char *slash = strrchr(dir, '/');
+    if (slash) {
+        *slash = 0;
+        mkdir_parents(dir);
+    }
+    free(dir);
+    FILE *f = fopen(le->hist_path, "w");
+    if (!f) return;
+    for (size_t i = le->hist.len > 1000 ? le->hist.len - 1000 : 0; i < le->hist.len; i++)
+        fprintf(f, "%s\n", le->hist.data[i]);
+    fclose(f);
+}
+
+static void le_history_add(LineEd *le, const char *line) {
+    if (!le->hist_path || !*line) return;
+    if (le->hist.len && !strcmp(le->hist.data[le->hist.len - 1], line)) return;
+    VEC_PUSH(&le->hist, str_dup(line));
+}
+
+/* Columns (characters, not bytes) in s[0, n). */
+static size_t le_width(const char *s, size_t n) {
+    size_t k = 0;
+    for (size_t i = 0; i < n; i++) k += ((unsigned char)s[i] & 0xC0) != 0x80;
+    return k;
+}
+
+static size_t le_prev(CBuf *b, size_t pos) {
+    if (pos) pos--;
+    while (pos && ((unsigned char)b->data[pos] & 0xC0) == 0x80) pos--;
+    return pos;
+}
+
+static size_t le_next(CBuf *b, size_t pos) {
+    if (pos < b->len) pos++;
+    while (pos < b->len && ((unsigned char)b->data[pos] & 0xC0) == 0x80) pos++;
+    return pos;
+}
+
+static void le_insert(CBuf *b, size_t *pos, const char *s, size_t n) {
+    cbuf_putn(b, s, n);
+    memmove(b->data + *pos + n, b->data + *pos, b->len - n - *pos);
+    memcpy(b->data + *pos, s, n);
+    *pos += n;
+}
+
+static void le_delete(CBuf *b, size_t from, size_t to) {
+    memmove(b->data + from, b->data + to, b->len - to);
+    b->len -= to - from;
+    b->data[b->len] = 0;
+}
+
+static void le_set(CBuf *b, size_t *pos, const char *s) {
+    b->len = 0;
+    b->data[0] = 0;
+    cbuf_puts(b, s);
+    *pos = b->len;
+}
+
+static void le_refresh(const char *prompt, size_t prompt_width, CBuf *b, size_t pos) {
+    CBuf o = {0};
+    cbuf_puts(&o, "\r");
+    cbuf_puts(&o, prompt);
+    cbuf_putn(&o, b->data, b->len);
+    cbuf_puts(&o, "\x1b[K\r");
+    size_t col = prompt_width + le_width(b->data, pos);
+    if (col) {
+        char t[32];
+        snprintf(t, sizeof t, "\x1b[%zuC", col);
+        cbuf_puts(&o, t);
+    }
+    le_write(o.data, o.len);
+    free(o.data);
+}
+
+static int le_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+
+static void le_complete(CBuf *b, size_t *pos, LeComplete complete, void *ud) {
+    size_t start = *pos;
+    while (start > 0 && b->data[start - 1] != ' ' && b->data[start - 1] != '\t') start--;
+    char *prefix = strndup(b->data + start, *pos - start);
+    size_t pl = strlen(prefix);
+    StrVec cands;
+    VEC_INIT(&cands);
+    complete(ud, prefix, &cands);
+    if (!cands.len) {
+        le_write("\a", 1);
+    } else {
+        size_t common = strlen(cands.data[0]);
+        for (size_t i = 1; i < cands.len; i++) {
+            size_t k = 0;
+            while (k < common && cands.data[i][k] == cands.data[0][k]) k++;
+            common = k;
+        }
+        if (common > pl) {
+            le_insert(b, pos, cands.data[0] + pl, common - pl);
+        } else {
+            /* (the candidates, in columns as wide as the terminal) */
+            struct winsize ws;
+            size_t width = ioctl(1, TIOCGWINSZ, &ws) == 0 && ws.ws_col ? ws.ws_col : 80;
+            size_t w = 0;
+            for (size_t i = 0; i < cands.len; i++) {
+                /* (listed without the space a candidate ends with) */
+                size_t cl = strlen(cands.data[i]);
+                while (cl && cands.data[i][cl - 1] == ' ') cands.data[i][--cl] = 0;
+                size_t l = le_width(cands.data[i], cl);
+                if (l > w) w = l;
+            }
+            w += 2;
+            size_t cols = width / w ? width / w : 1;
+            qsort(cands.data, cands.len, sizeof(char *), le_cmp);
+            CBuf o = {0};
+            cbuf_puts(&o, "\r\n");
+            for (size_t i = 0; i < cands.len; i++) {
+                cbuf_puts(&o, cands.data[i]);
+                bool last = i + 1 == cands.len || (i + 1) % cols == 0;
+                if (last) {
+                    cbuf_puts(&o, "\r\n");
+                } else {
+                    for (size_t k = le_width(cands.data[i], strlen(cands.data[i])); k < w; k++) cbuf_putc(&o, ' ');
+                }
+            }
+            le_write(o.data, o.len);
+            free(o.data);
+        }
+    }
+    for (size_t i = 0; i < cands.len; i++) free(cands.data[i]);
+    free(cands.data);
+    free(prefix);
+}
+
+/* A line (malloc'd, without its end), or NULL at the end of the input. */
+static char *le_read(LineEd *le, const char *prompt, size_t prompt_width, LeComplete complete, void *ud) {
+    le->interrupted = false;
+    CBuf b = {0};
+    cbuf_puts(&b, "");
+    if (!le->tty) {
+        fputs(prompt, stdout);
+        fflush(stdout);
+        bool got = false;
+        for (;;) {
+            int c = le_getc();
+            if (c < 0) break;
+            got = true;
+            if (c == '\n') break;
+            cbuf_putc(&b, (char)c);
+        }
+        if (!got) {
+            free(b.data);
+            return NULL;
+        }
+        while (b.len && b.data[b.len - 1] == '\r') b.data[--b.len] = 0;
+        return b.data;
+    }
+    fflush(stdout);
+    struct termios orig, raw;
+    tcgetattr(0, &orig);
+    raw = orig;
+    raw.c_lflag &= ~(tcflag_t)(ICANON | ECHO | ISIG | IEXTEN);
+    raw.c_iflag &= ~(tcflag_t)(IXON | ICRNL | BRKINT | INPCK | ISTRIP);
+    raw.c_cc[VMIN] = 1;
+    raw.c_cc[VTIME] = 0;
+    tcsetattr(0, TCSADRAIN, &raw);
+    size_t pos = 0, hi = le->hist.len;
+    char *editing = NULL;      /* the line written before the history was browsed */
+    bool eof = false;
+    le_refresh(prompt, prompt_width, &b, pos);
+    for (;;) {
+        int c = le_getc();
+        if (c < 0) {
+            eof = b.len == 0;
+            break;
+        }
+        if (c == '\r' || c == '\n') break;
+        int up = 0;
+        if (c == 3) {
+            le_write("^C", 2);
+            le_set(&b, &pos, "");
+            le->interrupted = true;
+            break;
+        } else if (c == 4) {
+            if (!b.len) {
+                eof = true;
+                break;
+            }
+            if (pos < b.len) le_delete(&b, pos, le_next(&b, pos));
+        } else if (c == 127 || c == 8) {
+            if (pos) {
+                size_t p = le_prev(&b, pos);
+                le_delete(&b, p, pos);
+                pos = p;
+            }
+        } else if (c == 1) {
+            pos = 0;
+        } else if (c == 5) {
+            pos = b.len;
+        } else if (c == 2) {
+            pos = le_prev(&b, pos);
+        } else if (c == 6) {
+            pos = le_next(&b, pos);
+        } else if (c == 11) {
+            b.len = pos;
+            b.data[pos] = 0;
+        } else if (c == 21) {
+            le_delete(&b, 0, pos);
+            pos = 0;
+        } else if (c == 23) {
+            size_t p = pos;
+            while (p && b.data[p - 1] == ' ') p--;
+            while (p && b.data[p - 1] != ' ') p--;
+            le_delete(&b, p, pos);
+            pos = p;
+        } else if (c == 12) {
+            le_write("\x1b[H\x1b[2J", 7);
+        } else if (c == 16) {
+            up = -1;
+        } else if (c == 14) {
+            up = 1;
+        } else if (c == 9) {
+            if (complete) le_complete(&b, &pos, complete, ud);
+        } else if (c == 27) {
+            int c1 = le_getc();
+            int key = 0;
+            if (c1 == '[' || c1 == 'O') {
+                int c2 = le_getc();
+                if (c2 >= '0' && c2 <= '9') {
+                    int num = c2 - '0', c3;
+                    while ((c3 = le_getc()) >= '0' && c3 <= '9') num = num * 10 + c3 - '0';
+                    while (c3 == ';' || (c3 >= '0' && c3 <= '9')) c3 = le_getc();
+                    if (c3 == '~') key = num == 3 ? 'X' : num == 1 || num == 7 ? 'H' : num == 4 || num == 8 ? 'F' : 0;
+                    else key = c3;
+                } else {
+                    key = c2;
+                }
+            } else if (c1 == 'b' || c1 == 'f') {
+                key = c1;
+            } else if (c1 == 127) {
+                size_t p = pos;
+                while (p && b.data[p - 1] == ' ') p--;
+                while (p && b.data[p - 1] != ' ') p--;
+                le_delete(&b, p, pos);
+                pos = p;
+            }
+            if (key == 'A') up = -1;
+            else if (key == 'B') up = 1;
+            else if (key == 'C') pos = le_next(&b, pos);
+            else if (key == 'D') pos = le_prev(&b, pos);
+            else if (key == 'H') pos = 0;
+            else if (key == 'F') pos = b.len;
+            else if (key == 'X' && pos < b.len) le_delete(&b, pos, le_next(&b, pos));
+            else if (key == 'b') {
+                while (pos && b.data[pos - 1] == ' ') pos--;
+                while (pos && b.data[pos - 1] != ' ') pos--;
+            } else if (key == 'f') {
+                while (pos < b.len && b.data[pos] == ' ') pos++;
+                while (pos < b.len && b.data[pos] != ' ') pos++;
+            }
+        } else if (c >= 32) {
+            char ch = (char)c;
+            le_insert(&b, &pos, &ch, 1);
+        }
+        if (up < 0 && hi > 0) {
+            if (hi == le->hist.len) {
+                free(editing);
+                editing = str_dup(b.data);
+            }
+            le_set(&b, &pos, le->hist.data[--hi]);
+        } else if (up > 0 && hi < le->hist.len) {
+            hi++;
+            le_set(&b, &pos, hi == le->hist.len ? (editing ? editing : "") : le->hist.data[hi]);
+        }
+        le_refresh(prompt, prompt_width, &b, pos);
+    }
+    if (!eof) {
+        if (!le->interrupted) le_refresh(prompt, prompt_width, &b, b.len);
+        le_write("\n", 1);
+    }
+    tcsetattr(0, TCSADRAIN, &orig);
+    free(editing);
+    if (eof) {
+        free(b.data);
+        return NULL;
+    }
+    le_history_add(le, b.data);
+    return b.data;
+}
+
+/* ---- The REPL ---------------------------------------------------------- */
+
+#define REPL_RESET "\033[0m"
+#define REPL_BOLD "\033[1m"
+#define REPL_DIM "\033[2m"
+#define REPL_GREEN "\033[32m"
+#define REPL_CYAN "\033[36m"
+#define REPL_YELLOW "\033[33m"
+#define REPL_RED "\033[31m"
+
+typedef struct {
+    L2EvalContext *ctx;
+    StrVec imports;      /* the session's import lines */
+    StrVec file_defs;    /* the text of the files loaded */
+    StrVec defs;         /* the definitions typed */
+    char *temp_dir;
+    char *src_path;      /* the session's source, for :asm, :type, :edit */
+    char *editor;
+    StrVec *include_dirs;
+    bool color;
+} Repl;
+
+static const char *rc(Repl *r, const char *code) { return r->color ? code : ""; }
+
+/* A line in a colour. */
+static void repl_say(Repl *r, const char *code, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    fputs(rc(r, code), stdout);
+    vprintf(fmt, ap);
+    fputs(rc(r, REPL_RESET), stdout);
+    putchar('\n');
+    va_end(ap);
+}
+
+/* The session's source: its imports, the files loaded and the definitions
+ * typed (as the Python compiler's _repl_build_source). */
+static char *repl_source(Repl *r) {
+    CBuf b = {0};
+    cbuf_puts(&b, "");
+    StrVec *parts[] = {&r->imports, &r->file_defs, &r->defs};
+    bool first = true;
+    for (int p = 0; p < 3; p++) {
+        for (size_t i = 0; i < parts[p]->len; i++) {
+            if (!first) cbuf_puts(&b, "\n");
+            cbuf_puts(&b, parts[p]->data[i]);
+            first = false;
+        }
+    }
+    cbuf_puts(&b, "\n");
+    return b.data;
+}
+
+/* The first token of the text (static). */
+static const char *repl_first_token(const char *text) {
+    static char tok[64];
+    text += strspn(text, " \t\r\n");
+    size_t n = strcspn(text, " \t\r\n");
+    if (n >= sizeof tok) n = sizeof tok - 1;
+    memcpy(tok, text, n);
+    tok[n] = 0;
+    return tok;
+}
+
+/* Whether a line of the text starts the definition of `main`. */
+static bool repl_defines_main(const char *text) {
+    for (const char *line = text; *line;) {
+        const char *t = line + strspn(line, " \t");
+        const char *kw[] = {"word ", ":asm ", "inline word ", NULL};
+        for (int k = 0; kw[k]; k++) {
+            size_t kl = strlen(kw[k]);
+            if (!strncmp(t, kw[k], kl)) {
+                const char *n = t + kl + strspn(t + kl, " \t");
+                if (!strncmp(n, "main", 4) && (!n[4] || isspace((unsigned char)n[4]))) return true;
+            }
+        }
+        const char *nl = strchr(line, '\n');
+        line = nl ? nl + 1 : line + strlen(line);
+    }
+    return false;
+}
+
+static bool repl_def_keyword(const char *tok) {
+    static const char *const kws[] = {"word", "inline", ":asm", ":py", "macro", "const", "extern", "struct",
+                                      "cstruct", "cunion", "variable", "flags", "callback", NULL};
+    for (int k = 0; kws[k]; k++) {
+        if (!strcmp(tok, kws[k])) return true;
+    }
+    return false;
+}
+
+/* Whether the line (len bytes) defines the name: its `word`, `inline word`,
+ * `:asm`, `inline :asm`, `macro`, `const` or `variable` line, at its start,
+ * or its `extern` line (extern NAME ..., or extern RET NAME(...)). */
+static bool repl_line_defines(const char *line, size_t len, const char *name) {
+    size_t nlen = strlen(name);
+    const char *kw[] = {"inline word ", "word ", ":asm ", "inline :asm ", "macro ", "const ", "variable ", "extern ", NULL};
+    for (int k = 0; kw[k]; k++) {
+        size_t kl = strlen(kw[k]);
+        if (len >= kl + nlen && !strncmp(line, kw[k], kl) && !strncmp(line + kl, name, nlen)
+            && (len == kl + nlen || line[kl + nlen] == ' ' || line[kl + nlen] == '\t' || line[kl + nlen] == '\r'))
+            return true;
+    }
+    if (len > 7 && !strncmp(line, "extern ", 7)) {
+        for (size_t i = 7; i + nlen < len; i++) {
+            if ((line[i - 1] == ' ' || line[i - 1] == '*') && !strncmp(line + i, name, nlen) && line[i + nlen] == '(')
+                return true;
+        }
+    }
+    return false;
+}
+
+/* The line of the text that defines the name (repl_line_defines), the last
+ * one; 0: none. */
+static int repl_def_line(const char *text, const char *name) {
+    int found = 0, line_no = 0;
+    for (const char *line = text; *line;) {
+        const char *nl = strchr(line, '\n');
+        size_t len = nl ? (size_t)(nl - line) : strlen(line);
+        line_no++;
+        if (repl_line_defines(line, len, name)) found = line_no;
+        line = nl ? nl + 1 : line + len;
+    }
+    return found;
+}
+
+/* Where the word is defined: the text (malloc'd) and its line there; the
+ * session first (the newest definition), then the stdlib.  NULL: nowhere. */
+static char *repl_locate(Repl *r, const char *name, int *line) {
+    StrVec *parts[] = {&r->defs, &r->file_defs};
+    for (int p = 0; p < 2; p++) {
+        for (size_t i = parts[p]->len; i-- > 0;) {
+            int l = repl_def_line(parts[p]->data[i], name);
+            if (l) {
+                *line = l;
+                return str_dup(parts[p]->data[i]);
+            }
+        }
+    }
+    char *path = NULL;
+    repl_find_definition(name, &path, line);
+    if (!path) return NULL;
+    char *text = read_text_file(path);
+    free(path);
+    return text;
+}
+
+/* Line n (1-based) of the text, without its end; NULL past the end. */
+static const char *repl_text_line(const char *text, int n, size_t *len) {
+    const char *line = text;
+    for (int k = 1; k < n; k++) {
+        const char *nl = strchr(line, '\n');
+        if (!nl) return NULL;
+        line = nl + 1;
+    }
+    if (!*line && n > 1) return NULL;
+    const char *nl = strchr(line, '\n');
+    *len = nl ? (size_t)(nl - line) : strlen(line);
+    if (*len && line[*len - 1] == '\r') (*len)--;
+    return line;
+}
+
+/* An extern's declaration (the line at def_line): `extern RET NAME(PARAMS)`
+ * gives its result type and parameters (malloc'd), `extern NAME IN OUT` its
+ * counts; false: neither. */
+static bool repl_extern_decl(const char *text, int def_line, const char *name, char **ret, char **params, long *in,
+                             long *out) {
+    size_t len;
+    const char *s = repl_text_line(text, def_line, &len);
+    *ret = *params = NULL;
+    if (!s || len < 7 || strncmp(s, "extern ", 7)) return false;
+    char *line = strndup(s, len);
+    char *open = strchr(line, '(');
+    char *close = strrchr(line, ')');
+    bool ok = false;
+    if (open && close && close > open) {
+        char *n = open;
+        size_t nl = strlen(name);
+        while (n > line && (size_t)(n - line) >= nl && strncmp(n - nl, name, nl)) n--;
+        char *r0 = line + 7, *r1 = n - nl;
+        while (r0 < r1 && isspace((unsigned char)*r0)) r0++;
+        while (r1 > r0 && isspace((unsigned char)r1[-1])) r1--;
+        char *p0 = open + 1, *p1 = close;
+        while (p0 < p1 && isspace((unsigned char)*p0)) p0++;
+        while (p1 > p0 && isspace((unsigned char)p1[-1])) p1--;
+        *ret = strndup(r0, (size_t)(r1 - r0));
+        *params = strndup(p0, (size_t)(p1 - p0));
+        ok = true;
+    } else {
+        char nm[256];
+        ok = sscanf(line, "extern %255s %ld %ld", nm, in, out) == 3;
+    }
+    free(line);
+    return ok;
+}
+
+/* The comment lines above the definition, in order, their `#` and the
+ * spaces around them taken off (as the Python compiler's _repl_word_doc). */
+static void repl_doc_lines(const char *text, int def_line, StrVec *out) {
+    int first = def_line;
+    for (int ln = def_line - 1; ln >= 1; ln--) {
+        size_t len;
+        const char *s = repl_text_line(text, ln, &len);
+        size_t lead = 0;
+        while (lead < len && (s[lead] == ' ' || s[lead] == '\t')) lead++;
+        if (lead == len || s[lead] != '#') break;
+        first = ln;
+    }
+    for (int ln = first; ln < def_line; ln++) {
+        size_t len;
+        const char *s = repl_text_line(text, ln, &len);
+        size_t a = 0;
+        while (a < len && (s[a] == ' ' || s[a] == '\t')) a++;
+        a++;
+        while (a < len && isspace((unsigned char)s[a])) a++;
+        size_t e = len;
+        while (e > a && isspace((unsigned char)s[e - 1])) e--;
+        VEC_PUSH(out, strndup(s + a, e - a));
+    }
+}
+
+static void repl_free_strs(StrVec *v) {
+    for (size_t i = 0; i < v->len; i++) free(v->data[i]);
+    free(v->data);
+    VEC_INIT(v);
+}
+
+/* The definition's lines: from its first to its `end` (a word), its `}`
+ * (:asm), its `;` (a macro), or the first alone. */
+static void repl_def_source(const char *text, int def_line, StrVec *out) {
+    size_t len;
+    const char *s = repl_text_line(text, def_line, &len);
+    if (!s) return;
+    bool is_asm = !strncmp(s, ":asm ", 5), is_macro = !strncmp(s, "macro ", 6);
+    bool is_word = !strncmp(s, "word ", 5) || !strncmp(s, "inline word ", 12);
+    CBuf acc = {0};
+    cbuf_puts(&acc, "");
+    for (int ln = def_line; ln < def_line + 500; ln++) {
+        s = repl_text_line(text, ln, &len);
+        if (!s) break;
+        VEC_PUSH(out, strndup(s, len));
+        cbuf_putn(&acc, s, len);
+        cbuf_puts(&acc, "\n");
+        size_t e = len;
+        while (e && isspace((unsigned char)s[e - 1])) e--;
+        if (is_word && repl_open_depth(acc.data) <= 0) break;
+        if (is_asm && memchr(s, '}', len)) break;
+        if (is_macro && e && s[e - 1] == ';') break;
+        if (!is_word && !is_asm && !is_macro) break;
+    }
+    free(acc.data);
+}
+
+static void repl_show_stack(Repl *r) {
+    CtValueVec *st = &r->ctx->vm.stack;
+    if (!st->len) {
+        repl_say(r, REPL_DIM, "<empty stack>");
+        return;
+    }
+    printf("%s<%zu>%s", rc(r, REPL_DIM), st->len, rc(r, REPL_RESET));
+    for (size_t i = 0; i < st->len; i++) {
+        CtValue v = st->data[i];
+        if (v.kind == CT_STR) {
+            printf(" \"%s\"", v.as.str);
+        } else if (v.kind == CT_INT) {
+            uint64_t u = (uint64_t)v.as.i64;
+            if (v.as.i64 < 0 || u > 0xFFFF) printf(" %llu (0x%llx)", (unsigned long long)u, (unsigned long long)u);
+            else printf(" %lld", (long long)v.as.i64);
+        } else {
+            printf(" <value>");
+        }
+    }
+    putchar('\n');
+}
+
+static void repl_words(Repl *r, const char *filter) {
+    StrVec names;
+    VEC_INIT(&names);
+    Dictionary *d = &r->ctx->dict;
+    for (size_t i = 0; i < d->words.cap; i++) {
+        const char *k = d->words.keys && d->words.values[i] ? d->words.keys[i] : NULL;
+        if (k && (!filter[0] || strstr(k, filter)) && strncmp(k, "__", 2)) VEC_PUSH(&names, (char *)k);
+    }
+    if (!names.len) {
+        repl_say(r, REPL_DIM, "no matching words");
+        free(names.data);
+        return;
+    }
+    qsort(names.data, names.len, sizeof(char *), fx_strcmp);
+    size_t w = 0;
+    for (size_t i = 0; i < names.len; i++) {
+        if (strlen(names.data[i]) > w) w = strlen(names.data[i]);
+    }
+    w += 2;
+    size_t cols = 80 / w ? 80 / w : 1;
+    for (size_t i = 0; i < names.len; i += cols) {
+        CBuf row = {0};
+        cbuf_puts(&row, "");
+        for (size_t k = i; k < i + cols && k < names.len; k++) {
+            if (k > i) cbuf_puts(&row, "  ");
+            cbuf_puts(&row, names.data[k]);
+            for (size_t p = strlen(names.data[k]); p < w; p++) cbuf_putc(&row, ' ');
+        }
+        while (row.len && row.data[row.len - 1] == ' ') row.data[--row.len] = 0;
+        printf("%s\n", row.data);
+        free(row.data);
+    }
+    repl_say(r, REPL_DIM, "(%zu words)", names.len);
+    free(names.data);
+}
+
+static void repl_type(Repl *r, const char *name) {
+    Word *w = dictionary_lookup(&r->ctx->dict, name);
+    if (!w) {
+        repl_say(r, REPL_RED, "word '%s' not found", name);
+        return;
+    }
+    const char *kind = w->is_extern                          ? "extern"
+                       : w->macro_expansion || w->macro_body ? "macro"
+                       : w->asm_def                          ? "asm"
+                       : w->definition                       ? "word"
+                       : w->intrinsic || w->ct_intrinsic     ? "builtin"
+                       : w->macro                            ? "immediate/macro"
+                                                             : "unknown";
+    printf("  %s%s%s  %s%s%s\n", rc(r, REPL_BOLD), name, rc(r, REPL_RESET), rc(r, REPL_CYAN), kind, rc(r, REPL_RESET));
+    CBuf tags = {0};
+    cbuf_puts(&tags, "");
+    if (w->immediate) cbuf_puts(&tags, " immediate");
+    if (w->explicit_compile_only) cbuf_puts(&tags, " compile-only");
+    if (w->runtime_only) cbuf_puts(&tags, " runtime-only");
+    if (w->inline_def) cbuf_puts(&tags, " inline");
+    if (w->compile_time_override) cbuf_puts(&tags, " ct-override");
+    if (w->priority) {
+        char t[48];
+        snprintf(t, sizeof t, " priority=%lld", (long long)w->priority);
+        cbuf_puts(&tags, t);
+    }
+    if (tags.len) printf("  %s  tags: %s%s%s%s\n", rc(r, REPL_DIM), rc(r, REPL_RESET), rc(r, REPL_YELLOW), tags.data + 1,
+                         rc(r, REPL_RESET));
+    free(tags.data);
+    int line = 0;
+    char *text = repl_locate(r, name, &line);
+    if (!text) return;
+    char *ret, *params;
+    long in, out;
+    if (w->is_extern && repl_extern_decl(text, line, name, &ret, &params, &in, &out)) {
+        if (ret) printf("  %s  sig:  %s%s%s %s(%s)%s\n", rc(r, REPL_DIM), rc(r, REPL_RESET), rc(r, REPL_GREEN), ret, name,
+                        params, rc(r, REPL_RESET));
+        else printf("  %s  args: %s%ld in, %ld out\n", rc(r, REPL_DIM), rc(r, REPL_RESET), in, out);
+        free(ret);
+        free(params);
+        free(text);
+        return;
+    }
+    StrVec src;
+    VEC_INIT(&src);
+    repl_def_source(text, line, &src);
+    size_t shown = src.len <= 12 ? src.len : 10;
+    for (size_t i = 0; i < shown; i++) printf("    %s%s%s\n", rc(r, REPL_DIM), src.data[i], rc(r, REPL_RESET));
+    if (shown < src.len) printf("    %s... (%zu lines total)%s\n", rc(r, REPL_DIM), src.len, rc(r, REPL_RESET));
+    repl_free_strs(&src);
+    free(text);
+}
+
+static void repl_doc(Repl *r, const char *name, bool effect) {
+    Word *w = dictionary_lookup(&r->ctx->dict, name);
+    if (!w) {
+        repl_say(r, REPL_RED, "word '%s' not found", name);
+        return;
+    }
+    int line = 0;
+    char *text = repl_locate(r, name, &line);
+    char *ret, *params;
+    long in, out;
+    if (effect && text && w->is_extern && repl_extern_decl(text, line, name, &ret, &params, &in, &out)) {
+        if (ret) printf("[%s] -> [%s]  (C function)\n", params, ret);
+        else printf("%ld in -> %ld out\n", in, out);
+        free(ret);
+        free(params);
+        free(text);
+        return;
+    }
+    StrVec doc;
+    VEC_INIT(&doc);
+    if (text) repl_doc_lines(text, line, &doc);
+    free(text);
+    bool found = false;
+    for (size_t i = 0; i < doc.len && !(effect && found); i++) {
+        if (!effect) {
+            printf("%s\n", doc.data[i]);
+            found = true;
+            continue;
+        }
+        const char *br = strchr(doc.data[i], '[');
+        if (br && strstr(br, "->")) {
+            printf("%s\n", br);
+            found = true;
+        }
+    }
+    repl_free_strs(&doc);
+    if (found) return;
+    if (effect && w->effect_declared) {
+        printf("%lld in -> %lld out\n", (long long)w->effect_inputs, (long long)w->effect_outputs);
+        return;
+    }
+    if (effect) printf("no effect comment for '%s'\n", name);
+    else repl_say(r, REPL_DIM, "no documentation comment for '%s'", name);
+}
+
+/* The session's source written to its file (a `main` added for a
+ * program: `with_main`). */
+static void repl_write_source(Repl *r, bool with_main) {
+    char *src = repl_source(r);
+    if (with_main && !repl_defines_main(src)) {
+        char *more = str_printf("%s\nword main 0 end\n", src);
+        free(src);
+        src = more;
+    }
+    mkdir_parents(r->temp_dir);
+    write_file(r->src_path, src);
+    free(src);
+}
+
+/* The compiler (this one) run on the session's source with the options;
+ * its output to /dev/null. */
+static bool repl_compile(Repl *r, const char *const *opts) {
+    StrVec av;
+    VEC_INIT(&av);
+    VEC_PUSH(&av, "l2c");
+    VEC_PUSH(&av, r->src_path);
+    for (int k = 0; opts[k]; k++) VEC_PUSH(&av, (char *)opts[k]);
+    for (size_t k = 0; k < r->include_dirs->len; k++) {
+        VEC_PUSH(&av, "-I");
+        VEC_PUSH(&av, r->include_dirs->data[k]);
+    }
+    VEC_PUSH(&av, NULL);
+    fflush(stdout);
+    fflush(stderr);
+    pid_t pid = fork();
+    if (pid == 0) {
+        int fd = open("/dev/null", O_WRONLY);
+        if (fd >= 0) dup2(fd, 1);
+        execv("/proc/self/exe", av.data);
+        _exit(127);
+    }
+    int st = 1;
+    if (pid > 0) waitpid(pid, &st, 0);
+    free(av.data);
+    return pid > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+}
+
+static void repl_asm(Repl *r, const char *name) {
+    if (!dictionary_lookup(&r->ctx->dict, name)) {
+        repl_say(r, REPL_RED, "word '%s' not found", name);
+        return;
+    }
+    repl_write_source(r, true);
+    char *asm_path = path_join(r->temp_dir, "repl.asm");
+    const char *opts[] = {"--emit-asm", "--no-dce", "--no-cache", "-o", asm_path, NULL};
+    if (!repl_compile(r, opts)) {
+        repl_say(r, REPL_RED, "[repl] cannot compile the session");
+        free(asm_path);
+        return;
+    }
+    char *text = read_text_file(asm_path);
+    free(asm_path);
+    char *san = sanitize_label(name);
+    char *label = str_printf("w_%s:", san);
+    free(san);
+    bool found = false;
+    CBuf out = {0};
+    cbuf_puts(&out, "");
+    for (char *line = text; line && *line;) {
+        char *nl = strchr(line, '\n');
+        size_t len = nl ? (size_t)(nl - line) : strlen(line);
+        if (!found) {
+            found = len == strlen(label) && !strncmp(line, label, len);
+            if (found) cbuf_putn(&out, line, len);
+        } else {
+            if ((len >= 3 && !strncmp(line, "w_", 2) && line[len - 1] == ':') || !strncmp(line, "; __ORIGIN__", 12))
+                break;
+            cbuf_puts(&out, "\n");
+            cbuf_putn(&out, line, len);
+        }
+        line = nl ? nl + 1 : line + len;
+    }
+    while (out.len && isspace((unsigned char)out.data[out.len - 1])) out.data[--out.len] = 0;
+    if (found) printf("%s\n", out.data);
+    else printf("[repl] '%s' has no code of its own (an intrinsic, or inlined)\n", name);
+    free(out.data);
+    free(label);
+    free(text);
+}
+
+/* Code run in the session: true when it ran without an error. */
+static bool repl_eval(Repl *r, const char *text, const char *path) {
+    const char *saved = g_l2_eval_path;
+    if (path) g_l2_eval_path = path;
+    l2_eval_inline_with_ctx(r->ctx, text, (long)strlen(text));
+    g_l2_eval_path = saved;
+    fflush(stdout);
+    return !g_l2_eval_failed;
+}
+
+/* A file's text run in the session, its directory searched first for its
+ * imports. */
+static bool repl_eval_file(Repl *r, const char *path, const char *text) {
+    char *dir = str_dup(path);
+    char *slash = strrchr(dir, '/');
+    if (slash) *slash = 0;
+    else strcpy(dir, ".");
+    StrVec *inc = &r->ctx->include_dirs;
+    VEC_PUSH(inc, NULL);
+    memmove(inc->data + 1, inc->data, (inc->len - 1) * sizeof(char *));
+    inc->data[0] = dir;
+    bool ok = repl_eval(r, text, path);
+    memmove(inc->data, inc->data + 1, (inc->len - 1) * sizeof(char *));
+    inc->len--;
+    free(dir);
+    return ok;
+}
+
+static bool repl_load(Repl *r, const char *path) {
+    struct stat st;
+    char *text = stat(path, &st) == 0 && S_ISREG(st.st_mode) ? read_text_file(path) : NULL;
+    if (!text) {
+        repl_say(r, REPL_RED, "[repl] file not found: %s", path);
+        return false;
+    }
+    bool ok = repl_eval_file(r, path, text);
+    if (ok) {
+        VEC_PUSH(&r->file_defs, text);
+        repl_say(r, REPL_DIM, "[repl] loaded %s", path);
+    } else {
+        repl_say(r, REPL_RED, "[repl] failed to load %s", path);
+        free(text);
+    }
+    return ok;
+}
+
+/* The source the editor left, read again: its import lines the session's
+ * imports, the rest its definitions. */
+static void repl_reload(Repl *r, const char *path) {
+    char *text = read_text_file(path);
+    if (!text) {
+        repl_say(r, REPL_RED, "[repl] failed to reload edited source: %s", path);
+        return;
+    }
+    CBuf rest = {0};
+    cbuf_puts(&rest, "");
+    StrVec imports;
+    VEC_INIT(&imports);
+    for (char *line = text; *line;) {
+        char *nl = strchr(line, '\n');
+        size_t len = nl ? (size_t)(nl - line) : strlen(line);
+        const char *t = line + strspn(line, " \t");
+        if (!strncmp(t, "import ", 7)) {
+            size_t tl = len - (size_t)(t - line);
+            while (tl && isspace((unsigned char)t[tl - 1])) tl--;
+            VEC_PUSH(&imports, strndup(t, tl));
+        } else {
+            cbuf_putn(&rest, line, len);
+            cbuf_puts(&rest, "\n");
+        }
+        line = nl ? nl + 1 : line + len;
+    }
+    free(text);
+    if (imports.len) {
+        repl_free_strs(&r->imports);
+        r->imports = imports;
+    }
+    for (size_t i = 0; i < r->imports.len; i++) {
+        char *line = str_printf("%s\n", r->imports.data[i]);
+        repl_eval(r, line, NULL);
+        free(line);
+    }
+    char *body = rest.data;
+    size_t a = strspn(body, " \t\r\n"), e = strlen(body);
+    while (e > a && isspace((unsigned char)body[e - 1])) e--;
+    if (e > a) {
+        char *defs = strndup(body + a, e - a);
+        repl_eval_file(r, path, defs);
+        VEC_PUSH(&r->file_defs, defs);
+    }
+    free(rest.data);
+    repl_say(r, REPL_DIM, "[repl] reloaded session source from editor");
+}
+
+/* The REPL started again in this process (exec), the variable set:
+ * L2_REPL_RESET for a fresh session, L2_REPL_RELOAD the edited source's
+ * path. */
+static void repl_restart(Repl *r, LineEd *le, char **argv, const char *var, const char *value) {
+    le_history_save(le);
+    setenv(var, value, 1);
+    setenv("L2_REPL_EDITOR", r->editor, 1);
+    fflush(stdout);
+    fflush(stderr);
+    execv("/proc/self/exe", argv);
+    repl_say(r, REPL_RED, "[repl] cannot restart: %s", strerror(errno));
+    unsetenv(var);
+}
+
+static void repl_edit(Repl *r, LineEd *le, char **argv, const char *arg) {
+    repl_write_source(r, false);
+    const char *target = arg[0] ? arg : r->src_path;
+    struct stat st;
+    if (stat(target, &st) != 0) {
+        char *dir = str_dup(target);
+        char *slash = strrchr(dir, '/');
+        if (slash) {
+            *slash = 0;
+            mkdir_parents(dir);
+        }
+        free(dir);
+        FILE *f = fopen(target, "a");
+        if (f) fclose(f);
+    }
+    char *cmd = str_printf("%s \"$1\"", r->editor);
+    fflush(stdout);
+    pid_t pid = fork();
+    if (pid == 0) {
+        execl("/bin/sh", "sh", "-c", cmd, "sh", target, (char *)NULL);
+        _exit(127);
+    }
+    int status = 1;
+    if (pid > 0) waitpid(pid, &status, 0);
+    free(cmd);
+    if (pid < 0 || !WIFEXITED(status) || WEXITSTATUS(status) == 127) {
+        repl_say(r, REPL_RED, "[repl] failed to launch editor: %s", r->editor);
+        return;
+    }
+    char *a = realpath(target, NULL), *b = realpath(r->src_path, NULL);
+    bool session = a && b && !strcmp(a, b);
+    free(a);
+    free(b);
+    if (session) repl_restart(r, le, argv, "L2_REPL_RELOAD", r->src_path);
+}
+
+static void repl_help(Repl *r) {
+    static const char *const cmds[][2] = {
+        {":help", "show this help"},
+        {":stack", "display the data stack"},
+        {":clear", "clear the data stack (keep definitions)"},
+        {":words [filter]", "list defined words (optionally filtered)"},
+        {":type <word>", "show word info / signature"},
+        {":doc <word>", "the documentation comment above the word's definition"},
+        {":effect <word>", "the word's stack effect"},
+        {":asm <word>", "the assembly the word compiles to"},
+        {":show", "display current session source"},
+        {":reset", "clear everything — fresh VM and dictionary"},
+        {":load <file>", "load a source file into the session"},
+        {":call <word>", "execute a word"},
+        {":edit [file]", "open session file or given file in editor"},
+        {":seteditor [cmd]", "show/set editor command (default from $EDITOR)"},
+        {":quit | :q", "exit the REPL"},
+    };
+    repl_say(r, REPL_BOLD, "[repl] commands:");
+    for (size_t i = 0; i < ARRAY_LEN(cmds); i++)
+        printf("  %s%-20s%s %s\n", rc(r, REPL_GREEN), cmds[i][0], rc(r, REPL_RESET), cmds[i][1]);
+    repl_say(r, REPL_BOLD, "[repl] free-form input:");
+    printf("  definitions (word/:asm/extern/macro/struct/...) extend the session\n"
+           "  imports add to session imports\n"
+           "  other lines run immediately (values stay on the stack)\n"
+           "  multiline: a definition or block goes on until it is closed (or end lines with \\)\n");
+}
+
+static void repl_complete(void *ud, const char *prefix, StrVec *out) {
+    Repl *r = (Repl *)ud;
+    if (prefix[0] == ':') {
+        static const char *const cmds[] = {":help", ":show", ":reset", ":load ", ":call ", ":edit ", ":seteditor ",
+                                           ":quit", ":q", ":stack", ":words ", ":type ", ":doc ", ":effect ",
+                                           ":asm ", ":clear", NULL};
+        for (int k = 0; cmds[k]; k++) {
+            if (!strncmp(cmds[k], prefix, strlen(prefix))) VEC_PUSH(out, str_dup(cmds[k]));
+        }
+        return;
+    }
+    Dictionary *d = &r->ctx->dict;
+    size_t pl = strlen(prefix);
+    for (size_t i = 0; i < d->words.cap; i++) {
+        const char *k = d->words.keys && d->words.values[i] ? d->words.keys[i] : NULL;
+        if (!k || strncmp(k, prefix, pl) || (!strncmp(k, "__", 2) && strncmp(prefix, "__", 2))) continue;
+        VEC_PUSH(out, str_printf("%s ", k));
+    }
+}
+
+/* L2_FORCE_COLOR, CLICOLOR_FORCE, NO_COLOR, CLICOLOR, then whether stdout
+ * is a terminal. */
+static bool repl_color(void) {
+    int forced = diag_env_flag("L2_FORCE_COLOR");
+    if (forced >= 0) return forced == 1;
+    if (diag_env_flag("CLICOLOR_FORCE") == 1) return true;
+    if (getenv("NO_COLOR")) return false;
+    if (diag_env_flag("CLICOLOR") == 0) return false;
+    return isatty(1);
+}
+
+/* --repl [FILE]: an interactive prompt on the eval runtime, as the Python
+ * compiler's.  Definitions and the values left on the stack stay between
+ * inputs; a definition or block goes on until it is closed.  FILE is
+ * loaded first.  :help lists the commands. */
+static int cli_repl(const char *file, StrVec *include_dirs, const char *temp_dir, char **argv) {
+    Repl r = {0};
+    g_repl_on = true;
+    r.ctx = l2_eval_ctx_pick(&g_eval_ctx, g_nested_eval_ctx);
+    l2_eval_ctx_init(r.ctx);
+    for (size_t k = include_dirs->len; k-- > 0;) {
+        StrVec *inc = &r.ctx->include_dirs;
+        VEC_PUSH(inc, NULL);
+        memmove(inc->data + 1, inc->data, (inc->len - 1) * sizeof(char *));
+        inc->data[0] = str_dup(include_dirs->data[k]);
+    }
+    r.ctx->vm.stack.len = 0;
+    r.include_dirs = include_dirs;
+    r.temp_dir = str_dup(temp_dir);
+    r.src_path = path_join(temp_dir, "repl.sl");
+    r.color = repl_color();
+    VEC_INIT(&r.imports);
+    VEC_INIT(&r.file_defs);
+    VEC_INIT(&r.defs);
+    VEC_PUSH(&r.imports, str_dup("import stdlib.sl"));
+    const char *ed = getenv("L2_REPL_EDITOR");
+    if (!ed || !*ed) ed = getenv("EDITOR");
+    r.editor = str_dup(ed && *ed ? ed : "vim");
+    char *reset = getenv("L2_REPL_RESET") ? str_dup(getenv("L2_REPL_RESET")) : NULL;
+    char *reload = getenv("L2_REPL_RELOAD") ? str_dup(getenv("L2_REPL_RELOAD")) : NULL;
+    unsetenv("L2_REPL_RESET");
+    unsetenv("L2_REPL_RELOAD");
+    unsetenv("L2_REPL_EDITOR");
     const char *prelude = "import stdlib.sl\n";
-    l2_eval_inline_with_ctx(ctx, prelude, (long)strlen(prelude));
-    printf("[repl] L2 interactive (l2c) - :help lists the commands, :quit leaves\n");
+    l2_eval_inline_with_ctx(r.ctx, prelude, (long)strlen(prelude));
+    LineEd le = {0};
+    VEC_INIT(&le.hist);
+    le.tty = isatty(0) && isatty(1);
+    if (le.tty) {
+        le.hist_path = path_join(temp_dir, "repl_history");
+        le_history_load(&le);
+    }
+    if (reload) {
+        repl_reload(&r, reload);
+    } else if (reset) {
+        repl_say(&r, REPL_DIM, "[repl] session reset — fresh VM and dictionary");
+    } else {
+        if (file) repl_load(&r, file);
+        repl_say(&r, REPL_BOLD, "[repl] L2 interactive (l2c) — type :help for commands, :quit to exit");
+        repl_say(&r, REPL_DIM, "[repl] state persists across evaluations; :reset to start fresh");
+    }
+    char *prompt = str_printf("%sl2> %s", r.color ? REPL_GREEN REPL_BOLD : "", rc(&r, REPL_RESET));
+    char *cont = str_printf("%s... %s", rc(&r, REPL_DIM), rc(&r, REPL_RESET));
     CBuf pending = {0};
     cbuf_puts(&pending, "");
-    char *line = NULL;
-    size_t cap = 0;
     for (;;) {
-        fputs(pending.len ? "... " : "l2> ", stdout);
-        fflush(stdout);
-        ssize_t n = getline(&line, &cap, stdin);
-        if (n < 0) {
+        char *line = le_read(&le, pending.len ? cont : prompt, 4, repl_complete, &r);
+        if (!line) {
             putchar('\n');
             break;
         }
-        while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
-        const char *t = line;
-        while (*t == ' ' || *t == '\t') t++;
-        if (!pending.len && t[0] == ':') {
-            char cmd[32] = "", arg[256] = "";
-            sscanf(t, "%31s %255s", cmd, arg);
-            if (!strcmp(cmd, ":quit") || !strcmp(cmd, ":q")) break;
-            if (!strcmp(cmd, ":help")) {
-                printf("  :stack           the values on the stack\n  :clear           empty the stack\n"
-                       "  :words [filter]  the defined words\n  :doc <word>      its documentation comment\n"
-                       "  :effect <word>   its stack effect\n  :quit | :q       leave\n"
-                       "  anything else is L2: definitions stay, values stay on the stack\n");
-            } else if (!strcmp(cmd, ":stack")) {
-                printf("[");
-                for (size_t i = 0; i < ctx->vm.stack.len; i++) {
-                    CtValue v = ctx->vm.stack.data[i];
-                    if (v.kind == CT_INT) printf("%s%lld", i ? " " : "", (long long)v.as.i64);
-                    else if (v.kind == CT_STR) printf("%s\"%s\"", i ? " " : "", v.as.str);
-                    else printf("%s<value>", i ? " " : "");
-                }
-                printf("]\n");
-            } else if (!strcmp(cmd, ":clear")) {
-                ctx->vm.stack.len = 0;
-            } else if (!strcmp(cmd, ":words")) {
-                StrVec names;
-                VEC_INIT(&names);
-                for (size_t i = 0; i < ctx->dict.words.cap; i++) {
-                    const char *k = ctx->dict.words.keys && ctx->dict.words.values[i] ? ctx->dict.words.keys[i] : NULL;
-                    if (k && (!arg[0] || strstr(k, arg)) && strncmp(k, "__", 2)) VEC_PUSH(&names, (char *)k);
-                }
-                qsort(names.data, names.len, sizeof(char *), fx_strcmp);
-                for (size_t i = 0; i < names.len; i++) printf("%s%s", i ? " " : "", names.data[i]);
-                printf("\n");
-                free(names.data);
-            } else if (!strcmp(cmd, ":doc") || !strcmp(cmd, ":effect")) {
-                Word *w = arg[0] ? dictionary_lookup(&ctx->dict, arg) : NULL;
-                char *path = NULL;
-                int def_line = 0;
-                if (w) repl_find_definition(arg, &path, &def_line);
-                if (!w) {
-                    printf("word '%s' not found\n", arg);
-                } else if (!path) {
-                    printf("no source for '%s'\n", arg);
-                } else {
-                    bool found = false;
-                    for (int ln = def_line - 1; ln >= 1; ln--) {
-                        char *src = diag_source_line(path, ln);
-                        if (!src || src[strspn(src, " \t")] != '#') {
-                            free(src);
-                            break;
-                        }
-                        const char *body = src + strspn(src, " \t") + 1;
-                        if (!strcmp(cmd, ":effect")) {
-                            const char *br = strchr(body, '[');
-                            if (br && strstr(br, "->")) {
-                                printf("%s\n", br);
-                                found = true;
-                                free(src);
-                                break;
-                            }
-                        } else {
-                            printf("%s\n", body + strspn(body, " "));
-                            found = true;
-                        }
-                        free(src);
-                    }
-                    if (!found) printf("no %s comment for '%s'\n", cmd + 1, arg);
-                }
-                free(path);
-            } else {
-                printf("[repl] unknown command %s (:help lists them)\n", cmd);
-            }
+        if (le.interrupted) {
+            pending.len = 0;
+            pending.data[0] = 0;
+            free(line);
             continue;
         }
+        const char *t = line + strspn(line, " \t");
+        size_t tl = strlen(t);
+        while (tl && isspace((unsigned char)t[tl - 1])) tl--;
+        char *stripped = strndup(t, tl);
+        if (!pending.len && stripped[0] == ':') {
+            char cmd[32] = "";
+            size_t cl = strcspn(stripped, " \t");
+            snprintf(cmd, sizeof cmd, "%.*s", (int)(cl < 31 ? cl : 31), stripped);
+            const char *arg = stripped + cl + strspn(stripped + cl, " \t");
+            if (!strcmp(cmd, ":quit") || !strcmp(cmd, ":q")) {
+                free(stripped);
+                free(line);
+                break;
+            }
+            bool wants_word = !strcmp(cmd, ":type") || !strcmp(cmd, ":doc") || !strcmp(cmd, ":effect")
+                              || !strcmp(cmd, ":asm") || !strcmp(cmd, ":call") || !strcmp(cmd, ":load");
+            if (wants_word && !arg[0]) {
+                repl_say(&r, REPL_RED, "[repl] usage: %s <%s>", cmd, strcmp(cmd, ":load") ? "word" : "file");
+            } else if (!strcmp(cmd, ":help")) {
+                repl_help(&r);
+            } else if (!strcmp(cmd, ":stack")) {
+                repl_show_stack(&r);
+            } else if (!strcmp(cmd, ":clear")) {
+                r.ctx->vm.stack.len = 0;
+                repl_say(&r, REPL_DIM, "stack cleared");
+            } else if (!strcmp(cmd, ":words")) {
+                repl_words(&r, arg);
+            } else if (!strcmp(cmd, ":type")) {
+                repl_type(&r, arg);
+            } else if (!strcmp(cmd, ":doc") || !strcmp(cmd, ":effect")) {
+                repl_doc(&r, arg, !strcmp(cmd, ":effect"));
+            } else if (!strcmp(cmd, ":asm")) {
+                repl_asm(&r, arg);
+            } else if (!strcmp(cmd, ":show")) {
+                char *src = repl_source(&r);
+                size_t n = strlen(src);
+                while (n && isspace((unsigned char)src[n - 1])) src[--n] = 0;
+                printf("%s\n", src);
+                free(src);
+            } else if (!strcmp(cmd, ":reset")) {
+                repl_restart(&r, &le, argv, "L2_REPL_RESET", "1");
+            } else if (!strcmp(cmd, ":load")) {
+                repl_load(&r, arg);
+            } else if (!strcmp(cmd, ":call")) {
+                if (!dictionary_lookup(&r.ctx->dict, arg)) {
+                    if (!strcmp(arg, "main")) repl_say(&r, REPL_RED, "[repl] cannot call main; no user-defined main present");
+                    else repl_say(&r, REPL_RED, "word '%s' not found", arg);
+                } else {
+                    char *code = str_printf("%s\n", arg);
+                    repl_eval(&r, code, NULL);
+                    free(code);
+                }
+            } else if (!strcmp(cmd, ":edit")) {
+                repl_edit(&r, &le, argv, arg);
+            } else if (!strcmp(cmd, ":seteditor")) {
+                if (!arg[0]) {
+                    printf("[repl] editor: %s\n", r.editor);
+                } else {
+                    free(r.editor);
+                    r.editor = str_dup(arg);
+                    printf("[repl] editor set to: %s\n", r.editor);
+                }
+            } else {
+                repl_say(&r, REPL_RED, "[repl] unknown command %s (:help lists them)", cmd);
+            }
+            fflush(stdout);
+            free(stripped);
+            free(line);
+            continue;
+        }
+        bool blank = !stripped[0];
+        free(stripped);
+        if (blank) {
+            free(line);
+            continue;
+        }
+        /* (a line ending with \ goes on: the line as typed, without it) */
+        size_t ll = strlen(line);
+        bool more = line[ll - 1] == '\\';
+        if (more) line[ll - 1] = 0;
         cbuf_puts(&pending, line);
         cbuf_puts(&pending, "\n");
+        free(line);
+        if (more) continue;
         if (repl_open_depth(pending.data) > 0) continue;
-        l2_eval_inline_with_ctx(ctx, pending.data, (long)pending.len);
-        fflush(stdout);
+        char *block = str_dup(pending.data);
         pending.len = 0;
         pending.data[0] = 0;
+        const char *first = repl_first_token(block);
+        bool is_import = !strcmp(first, "import");
+        bool is_def = repl_def_keyword(first);
+        bool ok = repl_eval(&r, block, NULL);
+        size_t bl = strlen(block);
+        while (bl && isspace((unsigned char)block[bl - 1])) block[--bl] = 0;
+        if (ok && is_import) {
+            VEC_PUSH(&r.imports, block);
+        } else if (ok && is_def) {
+            if (repl_defines_main(block)) {
+                size_t k = 0;
+                for (size_t i = 0; i < r.defs.len; i++) {
+                    if (repl_defines_main(r.defs.data[i])) free(r.defs.data[i]);
+                    else r.defs.data[k++] = r.defs.data[i];
+                }
+                r.defs.len = k;
+            }
+            VEC_PUSH(&r.defs, block);
+        } else {
+            free(block);
+        }
     }
-    free(line);
+    le_history_save(&le);
     free(pending.data);
+    free(prompt);
+    free(cont);
+    free(reset);
+    free(reload);
     return 0;
 }
 
@@ -65367,7 +66481,7 @@ int l2_cli(int argc, char **argv) {
     bool no_artifact = false;
     bool script_mode = false;   /* --script: quiet about the artifact it does not build */
     int ct_run_exit_code = 0;   /* main's exit status under --ct-run-main */
-    bool no_cache = false, force = false, clean = false;
+    bool no_cache = false, force = false, clean = false, repl = false;
     int verbose = 0;
     double t_start = cli_now_ms(), t_mark = t_start;
 #define CLI_PHASE(label) do { \
@@ -65614,7 +66728,7 @@ int l2_cli(int argc, char **argv) {
         if (strcmp(arg, "--check-references") == 0) { check_references = true; continue; }
         if (strcmp(arg, "--force-stdlib") == 0) continue;     /* l2c has no daemon prefixes to rebuild */
         if (strcmp(arg, "--check-integrity") == 0) return cli_check_integrity();
-        if (strcmp(arg, "--repl") == 0) return cli_repl();
+        if (strcmp(arg, "--repl") == 0) { repl = true; continue; }
         if (strcmp(arg, "--docs") == 0) {
             const char *query = "";
             for (int k = i + 1; k + 1 < argc; k++) {
@@ -65793,6 +66907,7 @@ int l2_cli(int argc, char **argv) {
         VEC_PUSH(&inputs, str_dup(arg));
     }
 
+    if (repl) return cli_repl(inputs.len ? inputs.data[0] : NULL, &include_dirs, temp_dir, argv);
     for (int i = 0; i < program_argc; i++) VEC_PUSH(&ct_argv, str_dup(program_argv[i]));
     if (strcmp(artifact, "exe") != 0 && (run_after || dbg_after)) {
         fprintf(stderr, "[error] --run/--dbg are only available when --artifact exe is selected\n");

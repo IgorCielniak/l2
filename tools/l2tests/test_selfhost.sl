@@ -1951,6 +1951,44 @@ test-each "repl" ( "" ) ( ":quit\n:stack\n" ) ( "frobnicate\n:stack\n4 sq\n:stac
     end
 end
 
+#repl-run-with [*, prog, prog_len, args, args_len, color, input | input_len] -> [*, addr | len]
+# As repl-run, with the arguments (separated by semicolons) and, when
+# color is not 0, L2_FORCE_COLOR=1.
+word repl-run-with
+    with p pn a an col t tn in
+        scratch p @ pn @ cmd-in a @ an @ semi-args
+        col @ if "L2_FORCE_COLOR" "1" cmd_env end
+        t @ tn @ cmd_stdin 120000 cmd_timeout run
+        rep-out "(l2s)" "(l2c)" replace "stderr: " str_cat err nip 0 != int>s str_cat
+    end
+end
+
+#repl-files [*] -> [*]
+# The files the REPL sessions load and edit, in the scratch directory.
+word repl-files
+    "lib.sl" "# A cube.\n# cube [* | x] -> [* | x*x*x]\nword cube dup dup * * end\n" write-scratch 2drop
+    "ed.sh" "printf 'word tw 2 * end\\n' >> \"$1\"\n" write-scratch 2drop
+end
+
+@timeout 300000
+test-each "repl commands"
+    ( "--repl" 0 "word sq dup * end\n:type sq\n:type puts\n:type dup\n:show\n:asm sq\n:call sq\n:stack\n-1 70000\n:stack\n" )
+    ( "--repl" 0 "const K 5\nextern int abs(int x)\nextern labs2 1 1\n:type K\n:type abs\n:type labs2\n:effect abs\n:effect labs2\n:reset\n:show\n:stack\n" )
+    ( "--repl" 0 ":load lib.sl\n:type cube\n:doc cube\n:effect cube\n:load nosuch.sl\n:call main\n:type\n:seteditor ed\n:seteditor\n:show\n" )
+    ( "--repl" 0 "word f\n  1 if\n    2\n  else\n    3\n  end\nend\nf f \\\n+\n:stack\n:show\n" )
+    ( "--repl" 0 ":seteditor sh ed.sh\nword three 3 end\n:edit\n:show\n4 tw three\n:stack\n" )
+    ( "--repl;lib.sl" 0 "3 cube\n:stack\n:show\n" )
+    ( "--repl" 1 "word sq dup * end\n:type sq\n:stack\n4 sq\n:stack\n:words sq\n:doc nosuch\n:help\n:frob\n" )
+    need-l2s
+    with aa an col ia in_ in
+        beside-stdlib
+        repl-files
+        ref-path aa @ an @ col @ ia @ in_ @ repl-run-with
+        ia @ in_ @
+        "l2s" scratch-path aa @ an @ col @ ia @ in_ @ repl-run-with vs
+    end
+end
+
 @timeout 300000
 test "--ct-break"
     need-l2s

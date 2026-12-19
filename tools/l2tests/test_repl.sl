@@ -1,0 +1,247 @@
+# The REPL of the compiler under test (support.sl's l2c-path) on a
+# terminal: line editing (the cursor keys, Backspace, Ctrl-A/E/U/W), the
+# history (Up, and the file it is kept in), Tab completion (one candidate
+# put in, several listed), Ctrl-C dropping a definition being typed,
+# Ctrl-D ending the session.  The REPL runs on a pseudo-terminal this test
+# opens (/dev/ptmx), in the scratch directory; a key is sent, then the
+# output read until it has been quiet a while.
+#
+#   build/l2c tools/l2tests/test_repl.sl -o build/l2tests/test_repl
+#   build/l2tests/test_repl
+
+import ./tools_support.sl
+import time.sl
+
+# A session: (at 0) the terminal's master side, 8 the REPL's pid, 16 its
+# output so far (a strbuf).
+
+#pty-wait-quiet [*, pty | quiet_ms] -> [*]
+# The REPL's output read until none comes for quiet_ms (20 s at most).
+word pty-wait-quiet
+    8 alloc
+    with p q pfd in
+        monotonic_ns 20000000000 +
+        with deadline in
+            begin
+                monotonic_ns deadline @ > if break end
+                pfd @ p @ @ u32!
+                pfd @ 4 + 1 u16!
+                pfd @ 1 q @ 3 7 syscall
+                dup 0 <= if drop break end
+                drop
+                4096 alloc
+                with buf in
+                    p @ @ buf @ 4096 3 0 syscall
+                    dup 0 <= if drop buf @ 4096 free break end
+                    with n in p @ 16 + @ buf @ n @ strbuf_append p @ 16 + swap ! end
+                    buf @ 4096 free
+                end
+            again
+        end
+        pfd @ 8 free
+    end
+end
+
+#pty-start [*, args | args_len] -> [* | pty]
+# The compiler under test run with the arguments (split at spaces) on a
+# new terminal, in the scratch directory, with NO_COLOR=1; its first
+# prompt waited for.
+word pty-start
+    with a an in
+        24 alloc
+        with p in
+            p @ 16 + 4096 strbuf_new !
+            "/dev/ptmx" drop 0x102 0 3 2 syscall
+            dup 0 < if "cannot open /dev/ptmx" fail-test end
+            p @ swap !
+            8 alloc
+            with v in
+                v @ 0 !
+                p @ @ 0x40045431 v @ 3 16 syscall drop
+                p @ @ 0x80045430 v @ 3 16 syscall drop
+                "/dev/pts/" v @ u32@ int>s str_cat
+                with sa sn in
+                    # (the argument vector: the compiler, then the arguments)
+                    a @ an @ ' ' split_char
+                    with parts in
+                        parts @ strlist_len 2 + 8 * alloc
+                        with av in
+                            av @ l2c-path drop !
+                            0
+                            with k in
+                                parts @ strlist_len for
+                                    parts @ parts @ strlist_len r@ - strlist_get
+                                    with xa xn in
+                                        xn @ if av @ k @ 1 + 8 * + xa @ xn @ str_copy drop ! k k @ 1 + ! end
+                                    end
+                                end
+                                av @ k @ 1 + 8 * + 0 !
+                            end
+                            # (the environment: this one's, NO_COLOR=1 added)
+                            0 envp
+                            with n e in
+                                while e @ n @ 8 * + @ do n n @ 1 + ! end
+                                n @ 2 + 8 * alloc
+                                with env in
+                                    env @ e @ n @ 8 * memmove
+                                    env @ n @ 8 * + "NO_COLOR=1" drop !
+                                    env @ n @ 1 + 8 * + 0 !
+                                    scratch str_copy drop
+                                    with dir in
+                                        0 57 syscall
+                                        dup 0 == if
+                                            drop
+                                            0 112 syscall drop
+                                            sa @ sn @ str_copy drop 2 0 3 2 syscall
+                                            with s in
+                                                s @ 0x540e 0 3 16 syscall drop
+                                                s @ 0 2 33 syscall drop
+                                                s @ 1 2 33 syscall drop
+                                                s @ 2 2 33 syscall drop
+                                            end
+                                            dir @ 1 80 syscall drop
+                                            av @ @ av @ env @ 3 59 syscall drop
+                                            127 exit
+                                        end
+                                        p @ 8 + swap !
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                v @ 8 free
+            end
+            p @ 1000 pty-wait-quiet
+            p @
+        end
+    end
+end
+
+#pty-send [*, pty, keys | keys_len] -> [*]
+# The keys typed, then the output read until it has been quiet 400 ms.
+word pty-send
+    with p a n in
+        p @ @ a @ n @ 3 1 syscall drop
+        p @ 400 pty-wait-quiet
+    end
+end
+
+#pty-key [*, pty | byte] -> [*]
+# One key (a control character) typed.
+word pty-key
+    with p b in
+        p @ b 1 pty-send
+    end
+end
+
+#pty-text [* | pty] -> [*, addr | len]
+# The output so far, without its escape sequences (ESC [ ... letter) and
+# carriage returns.
+word pty-text
+    16 + @ dup strbuf_data swap strbuf_len
+    with a n in
+        n @ 1 + strbuf_new
+        with sb in
+            0
+            with i in
+                while i @ n @ < do
+                    a @ i @ + c@
+                    with c in
+                        c @ 27 == if
+                            i i @ 2 + !
+                            while i @ n @ < if a @ i @ + c@ dup 'A' >= over 'Z' <= and swap dup 'a' >= swap 'z' <= and or not else 0 end do
+                                i i @ 1 + !
+                            end
+                        else
+                            c @ 13 != c @ 7 != and if sb @ c @ strbuf_append_char sb swap ! end
+                        end
+                    end
+                    i i @ 1 + !
+                end
+            end
+            sb @ dup strbuf_data swap strbuf_len
+        end
+    end
+end
+
+#pty-end [* | pty] -> [* | code]
+# Ctrl-D typed, the REPL's end waited for: its exit code (-1: killed).
+word pty-end
+    with p in
+        p @ 4 pty-key
+        p @ 8 + @ monotonic_ns 20000000000 + __sup_wait
+        dup 0x7f band 0 == if 8 shr 255 band else drop -1 end
+        p @ @ 1 3 syscall drop
+    end
+end
+
+test "editing a line and the history"
+    "--repl" pty-start
+    with p in
+        p @ "2 3 +\r" pty-send
+        # (Up twice brings back "2 3 +"; the 3 replaced by a 4)
+        p @ "\e[A\e[D\e[D" pty-send
+        p @ 127 pty-key
+        p @ "4\r" pty-send
+        p @ ":stack\r" pty-send
+        p @ pty-text "<2> 5 6\n" assert-contains
+        # (Ctrl-A goes to the start, Ctrl-E to the end, Ctrl-U deletes to
+        # the start, Ctrl-W the word before the cursor)
+        p @ "10 20" pty-send p @ 1 pty-key p @ "7 " pty-send p @ 5 pty-key p @ " +\r" pty-send
+        p @ ":stack\r" pty-send
+        p @ pty-text "<4> 5 6 7 30\n" assert-contains
+        p @ "junk" pty-send p @ 21 pty-key p @ "1 2 junk" pty-send p @ 23 pty-key p @ "+\r" pty-send
+        p @ ":stack\r" pty-send
+        p @ pty-text "<5> 5 6 7 30 3\n" assert-contains
+        p @ pty-end 0 assert=
+    end
+    "build/repl_history" scratch-path exists? assert-true
+    "build/repl_history" read-scratch "2 3 +\n2 4 +\n:stack\n" assert-contains
+end
+
+test "the history kept between sessions"
+    "--repl" pty-start
+    with p in
+        p @ "40 2 +\r" pty-send
+        p @ pty-end 0 assert=
+    end
+    "--repl" pty-start
+    with p in
+        p @ "\e[A\r" pty-send
+        p @ ":stack\r" pty-send
+        p @ pty-text "<1> 42\n" assert-contains
+        p @ pty-end 0 assert=
+    end
+end
+
+test "Tab completion"
+    "--repl" pty-start
+    with p in
+        p @ "word zzalpha 1 end\r" pty-send
+        p @ "word zzbeta 2 end\r" pty-send
+        # (two candidates: listed; then one: put in, a space after it)
+        p @ "zz\t" pty-send
+        p @ pty-text "zzalpha  zzbeta" assert-contains
+        p @ "b\t\r" pty-send
+        p @ ":sta\t\r" pty-send
+        p @ pty-text "<1> 2\n" assert-contains
+        p @ pty-end 0 assert=
+    end
+end
+
+test "Ctrl-C drops what is being typed"
+    "--repl" pty-start
+    with p in
+        p @ "word half\r" pty-send
+        p @ "  2 /\r" pty-send
+        p @ 3 pty-key
+        p @ "7\r" pty-send
+        p @ ":stack\r" pty-send
+        p @ pty-text "^C\n" assert-contains
+        p @ pty-text "<1> 7\n" assert-contains
+        p @ ":words half\r" pty-send
+        p @ pty-text "no matching words" assert-contains
+        p @ pty-end 0 assert=
+    end
+end

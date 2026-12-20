@@ -66604,7 +66604,6 @@ static const char l2c_help_text[] =
     "                        comma-separated event name patterns (fnmatch, e.g.\n"
     "                        'compiler.error*,definition.*') limiting what\n"
     "                        --events-stream writes\n"
-    "  --events-ring N       taken and checked (N >= 0), and ignored: no events\n"
     "                        are kept for replay\n"
     "  --no-events           disable every compiler event, including CT handlers\n"
     "                        and error recovery dispatch\n"
@@ -66773,7 +66772,7 @@ static const char *const cli_value_options[] = {
     "--backend", "--stack-size", "--rstack-size", "--hot-words", "--ct-break", "--ct-time-limit",
     "--ct-memory-limit", "--max-expansions", "--ct-max-depth", "--explain", "--diagnostics-format",
     "--error-limit", "--docs-query", "--macro-expansion-limit", "--ct-argv", "--events-stream",
-    "--events-filter", "--events-ring", NULL};
+    "--events-filter", NULL};
 
 /* An argument that is a number (digits, a - before them allowed). */
 static bool cli_is_number(const char *s) {
@@ -67806,21 +67805,6 @@ static int l2_cli_main(int argc, char **argv) {
         if (strncmp(arg, "--events-stream=", 16) == 0) { events_stream = arg + 16; continue; }
         if (strcmp(arg, "--events-filter") == 0 && i + 1 < argc) { events_filter = argv[++i]; continue; }
         if (strncmp(arg, "--events-filter=", 16) == 0) { events_filter = arg + 16; continue; }
-        if ((strcmp(arg, "--events-ring") == 0 && i + 1 < argc) || strncmp(arg, "--events-ring=", 14) == 0) {
-            /* l2c keeps no replay ring; the value is checked and ignored. */
-            const char *value = arg[13] == '=' ? arg + 14 : argv[++i];
-            char *end = NULL;
-            long ring = strtol(value, &end, 10);
-            if (!*value || *end) {
-                fprintf(stderr, "[error] argument --events-ring: invalid int value: '%s'\n", value);
-                return 2;
-            }
-            if (ring < 0) {
-                fprintf(stderr, "[error] --events-ring must be >= 0\n");
-                return 2;
-            }
-            continue;
-        }
         if (strcmp(arg, "--no-events") == 0) { no_events = true; continue; }
         if (strcmp(arg, "--no-events-json") == 0) { no_events_json = true; continue; }
         if (strcmp(arg, "--macro-preview") == 0) { macro_preview = true; continue; }

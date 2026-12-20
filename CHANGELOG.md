@@ -6,6 +6,9 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--events-ring` is gone from both compilers, their help and the docs (it
+  was checked and ignored: neither keeps a replay ring); it is an unknown
+  option now.
 - `--check` checks everything that is checked without running the
   program: every definition's words (as `--check-references`) and the
   return stack's effects (as `--check-rstack`), with the stack effects and

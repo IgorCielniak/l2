@@ -789,7 +789,6 @@ word value-option-c?
         a @ n @ "--diagnostics-format" s= or a @ n @ "--error-limit" s= or
         a @ n @ "--docs-query" s= or a @ n @ "--macro-expansion-limit" s= or
         a @ n @ "--ct-argv" s= or a @ n @ "--events-stream" s= or a @ n @ "--events-filter" s= or
-        a @ n @ "--events-ring" s= or
     end
 end
 
@@ -825,7 +824,7 @@ word comment-takes-value?
         a @ n @ "--error-limit" arg_comments_out? or a @ n @ "--docs-query" arg_comments_out? or
         a @ n @ "--macro-expansion-limit" arg_comments_out? or
         a @ n @ "--ct-argv" arg_comments_out? or a @ n @ "--events-stream" arg_comments_out? or
-        a @ n @ "--events-filter" arg_comments_out? or a @ n @ "--events-ring" arg_comments_out? or if 1 ret end
+        a @ n @ "--events-filter" arg_comments_out? or if 1 ret end
         a @ n @ "--dump-cfg" arg_comments_out? a @ n @ "--macro-profile" arg_comments_out? or if
             nx @ c@ '-' != ret
         end
@@ -37608,7 +37607,7 @@ word value-option?
         a @ n @ "--ct-time-limit" s= or a @ n @ "--ct-memory-limit" s= or
         a @ n @ "--max-expansions" s= or a @ n @ "--explain" s= or a @ n @ "--ct-argv" s= or
         a @ n @ "--diagnostics-format" s= or
-        a @ n @ "--events-stream" s= or a @ n @ "--events-filter" s= or a @ n @ "--events-ring" s= or
+        a @ n @ "--events-stream" s= or a @ n @ "--events-filter" s= or
         a @ n @ "--macro-profile" s= or
     end
 end
@@ -37740,23 +37739,6 @@ word long-value
         end
         oa @ on @ "--macro-profile" s= if mprof-to va @ ! mprof-ton vn @ ! ret end
         oa @ on @ "--events-filter" s= if evs-fa va @ ! evs-fn vn @ ! ret end
-        # (no replay ring: no tooling host keeps one; the value checked as
-        # l2c and the Python compiler check it)
-        oa @ on @ "--events-ring" s= if
-            tok @ tok-len @
-            with ot on2 in
-                tok va @ ! tok-len vn @ !
-                parse-number
-                tok ot @ ! tok-len on2 @ !
-                not if
-                    drop
-                    2 "[error] argument --events-ring: invalid int value: '" write-all 2 va @ vn @ write-all
-                    2 "'\n" write-all 2 exit
-                end
-                0 < if "--events-ring must be >= 0" die-opt end
-            end
-            ret
-        end
         oa @ on @ "--ct-max-depth" s= if oa @ on @ va @ vn @ 1 option-count-cli opt-ctdepth swap ! ret end
         oa @ on @ "--max-expansions" s= if oa @ on @ va @ vn @ 1 option-count-cli exp-budget swap ! ret end
         oa @ on @ "--ct-time-limit" s= if oa @ on @ va @ vn @ 0 option-count-cli 1 + ct-tlim swap ! ret end
@@ -65351,7 +65333,6 @@ word usage
     "                      definition and pass, 3 the ops emitted, 4 the passes' diffs" say
     "  --no-cache          build without the build cache (L2_CACHE_DIR)" say
     "  --force             build again, even when the cache has the output" say
-    "  --events-ring N     taken and checked (N >= 0), and ignored" say
     nl
     1 errbuf on @ write-all
     0 exit

@@ -884,7 +884,7 @@ program with the same options is not compiled again (`-v 1` reports the hit), an
 assembler and the linker run only when their inputs changed (`[info] … is up to date`).  `--force`
 rebuilds everything, `--no-cache` skips the cache, `--clean` removes the temp directory.
 A compile that runs `compile-time` code or reports warnings is not cached.  It writes the
-event stream (`--events-stream PATH`, `--events-filter`, `--events-ring`, `--no-events`,
+event stream (`--events-stream PATH`, `--events-filter`, `--no-events`,
 `--no-events-json`), and has the previews (`--preview`,
 `--macro-preview`, `--macro-profile`).  It looks for imports as described in
 [Modules & Imports](#modules--imports).
@@ -1149,8 +1149,6 @@ compile-time execution, diagnostics, and emitted sections.
 
 `--events-filter` limits what `--events-stream` writes, as comma-separated glob
 patterns, for example `--events-filter 'compiler.error*,definition.*'`.
-`--events-ring N` is accepted and checked (a count of at least 0) for the scripts
-that pass it, but keeps nothing: neither compiler has a replay ring.
 
 ### C ABI library exports
 

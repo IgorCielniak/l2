@@ -216,8 +216,6 @@ assembler (`ld` links a program that calls C functions, with libc and libm).
 - `--dump-cfg [PATH]` writes each word's control flow graph as l2c's
   (Graphviz DOT, `<temp-dir>/SOURCE.cfg.dot` by default); `--align` starts words
   and loop heads at 16-byte boundaries, as l2c's.
-- `--events-ring N` (l2c's event replay; its value is checked) is taken and
-  ignored.
 - `-h`, `--help` lists them all.
 
 `l2s_min.sl` writes assembly only and bootstraps by hand, reading its source on

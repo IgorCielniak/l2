@@ -1,5 +1,5 @@
 # The event stream of main.c's compiler (build/l2c): --events-stream,
-# --events-filter, --events-ring, --no-events and --no-events-json, the
+# --events-filter, --no-events and --no-events-json, the
 # compile-time words that emit events, subscribe to them and switch the
 # stream.  Each test compiles a program in its scratch directory.
 #
@@ -244,10 +244,10 @@ word main 0 end
     out "handled" assert-contains
 end
 
-test "--events-filter and --events-ring"
+test "--events-filter"
     "import stdlib.sl\nword main 0 end\n" prog
     "--events-stream" cmd_arg "events.jsonl" scratch-path cmd_arg
-    "--events-filter" cmd_arg "compile.*" cmd_arg "--events-ring" cmd_arg "16" cmd_arg run
+    "--events-filter" cmd_arg "compile.*" cmd_arg run
     code 0 assert=
     "events.jsonl" rows names
     with sl in
@@ -263,8 +263,10 @@ test "--events-filter and --events-ring"
     "word main 0 end\n" prog "--events-filter" cmd_arg "compile.*" cmd_arg run
     code 0 assert!=
     err "--events-filter needs --events-stream" assert-contains
-    "word main 0 end\n" prog "--events-ring" cmd_arg "-1" cmd_arg run
-    err "--events-ring must be >= 0" assert-contains
+    # (an option no more)
+    "word main 0 end\n" prog "--events-ring" cmd_arg "16" cmd_arg run
+    code 0 assert!=
+    err "--events-ring" assert-contains
 end
 
 test "compile events reach handlers"

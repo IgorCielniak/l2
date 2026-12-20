@@ -12674,7 +12674,8 @@ word ws-free-ends-scan
             end
             # (column 1: the byte before the token starts its line)
             indef @ if tok @ 1 - c@ dup '\n' == swap 0 == or else 0 end if
-                "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or if
+                "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or
+                "preserve" tok= or "priority" tok= or if
                     break
                 end
             end
@@ -12818,7 +12819,8 @@ word fe-build
                 indef @ if tok @ 1 - c@ dup '\n' == swap 0 == or else 0 end
             end
             if
-                "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or if
+                "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or
+                "preserve" tok= or "priority" tok= or if
                     break
                 end
             end
@@ -13583,7 +13585,8 @@ word free-ends-scan
                 break
             end
             tok @ file @ 40 + @ == if 1 else tok @ 1 - c@ '\n' == end if
-                "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or if
+                "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or
+                "preserve" tok= or "priority" tok= or if
                     break
                 end
             end
@@ -34238,10 +34241,13 @@ word rs-check-read
                             token 1 tb-byte k 1 ! da tok @ ! dn tok-len @ !
                         else
                             ":asm" tok= if
+                                # (its body is text, not tokens: skipped as
+                                # the reader skips it)
                                 begin
                                     token
-                                    tok-len @ 0 == "}" tok= or if break end
+                                    tok-len @ 0 == "{" tok= or "}" tok= or if break end
                                 again
+                                "{" tok= if 0 raw-skip token end
                                 token ";" tok= not if bad 1 ! end
                             else
                                 "priority" tok= if
@@ -49029,7 +49035,8 @@ word pv-ends-free-scan
                 break
             end
             tok @ file @ 40 + @ == if 1 else tok @ 1 - c@ '\n' == end if
-                "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or if
+                "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or
+                "preserve" tok= or "priority" tok= or if
                     break
                 end
             end

@@ -1,0 +1,3 @@
+{
+  "description": "an :asm body after a definition with blocks is text: an apostrophe in its comments is no character literal (preserve and priority lines before it too)"
+}

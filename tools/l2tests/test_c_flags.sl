@@ -16,7 +16,8 @@
 # * --artifact obj with -o naming the object the build writes;
 # * --no-string-dedup, --no-extern-type-check, --word-table, --no-dce,
 #   --source-embed: what they change in the assembly or the report;
-# * --help: every option it lists is one the compiler takes;
+# * --help: every option it lists is one the compiler takes, and has a
+#   --help OPTION text, the same in both compilers;
 # * --run runs the program and exits with its status, `--` passes it
 #   arguments (--script too); --dbg, --run with --no-artifact are refused;
 #   --check-integrity, --docs and --check work, and the Python compiler's
@@ -320,7 +321,8 @@ end
 
 @timeout 600000
 test "--help"
-    compile "--help" cmd_arg temp-dir run
+    # (no other option: one would be what --help is about)
+    compile "--help" cmd_arg run
     assert-ok
     tout "usage: " target-name str_cat assert-contains
     # Every option it lists is one the compiler takes.
@@ -523,7 +525,8 @@ end
 # the others (not checked): ARGS, what stdout starts with.
 test-each "print-and-exit options win"
     ( "--version;--artifact;bogus;--frobnicate" "l2 " )
-    ( "--check;--help;--version" "usage: " )
+    ( "--check;--help;--version" "--check\nChecks the source" )
+    ( "--help;--version" "--version\n" )
     ( "--explain;lexer-invalid-escape;--version" "l2 " )
     ( "--check-integrity;--explain;lexer-invalid-escape" "lexer-invalid-escape\n" )
     ( "--docs-query;str_cat;--check-integrity" "ok\n" )
@@ -570,6 +573,58 @@ test-each "--hot-words without inlining"
             mn @ if rc 2 assert= terr ma @ mn @ assert-contains else assert-ok end
         end
     end
+end
+
+#help-text-of [*, compiler, compiler_len, opt | opt_len] -> [*, addr | len]
+# The compiler's --help OPT text (a new string), the compilers' names in it
+# (before a space) made one ("CC ").
+word help-text-of
+    with ca cn oa on in
+        ca @ cn @ cmd_new "--help" cmd_arg oa @ on @ cmd_arg 60000 cmd_timeout run
+        tout "l2c " "CC " replace
+        2dup "l2s " "CC " replace
+        2swap str_free
+    end
+end
+
+# --help OPTION: every option --help lists has a text with examples, its
+# name on the first line, and l2c and l2s give the same one.
+@timeout 600000
+test "--help OPTION"
+    compile "--help" cmd_arg run
+    tout help-options
+    "build/l2c" root-path "selfhost/l2s" root-path
+    with sl ca cn sa sn in
+        ca @ cn @ exists? sa @ sn @ exists? and
+        with both in
+            sl @ strlist_len upto
+                sl @ swap strlist_get
+                with o on in
+                    compile "--help" cmd_arg o @ on @ cmd_arg run
+                    o @ on @ ": " str_cat rc int>str str_cat o @ on @ ": 0" str_cat assert-str=
+                    tout "examples:\n" assert-contains
+                    tout 2dup "\n" index_of 0 max nip o @ on @ index_of 0 >= assert-true
+                    both @ if
+                        ca @ cn @ o @ on @ help-text-of
+                        sa @ sn @ o @ on @ help-text-of
+                        with xa xn ya yn in
+                            o @ on @ ": " str_cat xa @ xn @ str_cat o @ on @ ": " str_cat ya @ yn @ str_cat assert-str=
+                        end
+                    end
+                end
+            end
+        end
+    end
+    # (--help --help: --help's own; an option there is none of: refused)
+    compile "--help" cmd_arg "--help" cmd_arg run
+    tout "-h, --help [OPTION]" assert-starts-with
+    compile "-o" cmd_arg "x" cmd_arg "--help" cmd_arg run
+    tout "-o OUTPUT\n" assert-starts-with
+    compile "--help" cmd_arg "-O3" cmd_arg run
+    tout "-O3\n" assert-starts-with
+    compile "--help" cmd_arg "--frobnicate" cmd_arg run
+    rc 2 assert=
+    terr "[error] --help: no option --frobnicate (--help lists them)" assert-contains
 end
 
 # --check: what is checked without running, nothing written; warnings

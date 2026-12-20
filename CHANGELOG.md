@@ -6,6 +6,14 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--help` with another option (before or after it) prints that option's
+  detailed help, with what it is used with and examples, instead of the
+  list: `l2c --help --check`, `l2s -O3 --help`; `--help --help` is
+  `--help`'s own, and an option there is none of is refused (exit 2). The
+  texts are the same in both compilers (test_c_flags checks every option
+  `--help` lists). `--check-references` (so `--check`) dropped the warnings
+  reported before it, lints included, even when it found nothing; they stay
+  now. l2c's `--help` had a stray line of `--events-ring`'s. Both compilers.
 - `--events-ring` is gone from both compilers, their help and the docs (it
   was checked and ignored: neither keeps a replay ring); it is an unknown
   option now.

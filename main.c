@@ -66546,11 +66546,20 @@ static bool cli_lint_report(void) {
  * compile would report, as the Python compiler stops there.  True when
  * there were any. */
 static bool cli_reference_errors(Parser *parser) {
-    for (size_t i = 0; i < g_diag_out.len; i++) free(g_diag_out.data[i]);
-    g_diag_out.len = 0;
+    /* (the reports so far set aside: they stay when there are none) */
+    StrVec kept = g_diag_out;
+    int kept_warnings = g_diag_warnings;
+    VEC_INIT(&g_diag_out);
     g_diag_warnings = 0;
     int errors = cli_check_references(parser);
-    if (!errors) return false;
+    if (!errors) {
+        VEC_FREE(&g_diag_out);
+        g_diag_out = kept;
+        g_diag_warnings = kept_warnings;
+        return false;
+    }
+    for (size_t i = 0; i < kept.len; i++) free(kept.data[i]);
+    VEC_FREE(&kept);
     diag_flush();
     return true;
 }
@@ -66578,6 +66587,635 @@ static void cli_compile_end(CompileTimeVM *vm, const char *source, const char *a
 }
 
 /* BEGIN L2C HELP */
+/* BEGIN OPTION HELP */
+/* --help OPTION's text of each option (the names it goes by, space-
+ * separated; %c in the text: the compiler's name).  selfhost/l2s.sl has
+ * the same texts (oh-texts); test_c_flags checks both print the same. */
+static const struct { const char *names, *text; } opt_help[] = {
+    {"-h --help",
+     "-h, --help [OPTION]\n"
+     "Prints the options and exits 0.  With another option on the command line\n"
+     "(before or after it), prints that option's help instead: what it does,\n"
+     "what it is used with, and examples.  --help wins over every other option;\n"
+     "nothing is built.\n"
+     "examples:\n"
+     "  %c --help\n"
+     "  %c --help --check\n"
+     "  %c -O3 --help\n"},
+    {"-o",
+     "-o OUTPUT\n"
+     "The path of what is built.  Without it: a.out for a program, libSTEM.so\n"
+     "for --artifact shared, libSTEM.a for static, STEM.o for obj and module,\n"
+     "STEM.asm with --emit-asm (STEM: the source's name without .sl).\n"
+     "Refused with --check and --repl.\n"
+     "examples:\n"
+     "  %c hello.sl -o hello\n"
+     "  %c lib.sl --artifact shared -o build/libmine.so\n"},
+    {"-I --include",
+     "-I DIR, --include DIR\n"
+     "Adds DIR to where imports are looked for (repeatable, in order).  An\n"
+     "`import NAME` is looked for in the importing file's directory, ., ./stdlib,\n"
+     "the -I directories, then the compiler's own root and its stdlib.  --docs\n"
+     "FILE looks there too.  Also -IDIR and --include=DIR.\n"
+     "examples:\n"
+     "  %c app.sl -I libs -I vendor/l2\n"
+     "  %c app.sl --include=../shared\n"},
+    {"--artifact",
+     "--artifact {exe,shared,static,obj,module}\n"
+     "What is built: exe, a program (the default); shared, a shared library\n"
+     "(libSTEM.so); static, a static library (libSTEM.a); obj, an object file\n"
+     "(STEM.o); module, an object and a NAME.l2i interface that programs import.\n"
+     "--run, --dbg, --ct-run-main, --script, --coverage, --profile and --pie need\n"
+     "exe; --c-abi, --library-dce and --extern-runtime need a library.  An object\n"
+     "or a static library is not linked: -l, -L, -Wl, --strip and link files are\n"
+     "refused with them.\n"
+     "examples:\n"
+     "  %c lib.sl --artifact shared\n"
+     "  %c util.sl --artifact module -o util.o\n"
+     "  %c lib.sl --artifact static --c-abi\n"},
+    {"--c-abi --sysv-wrappers",
+     "--c-abi, --sysv-wrappers\n"
+     "A library whose words C calls: a SysV C ABI wrapper for each word (named\n"
+     "as the word, its effect comment giving the arguments and the result) and a\n"
+     "C header beside the output.  Needs --artifact shared, static, obj or\n"
+     "module.\n"
+     "examples:\n"
+     "  %c mathlib.sl --artifact shared --c-abi\n"
+     "  cc main.c -L. -lmathlib\n"},
+    {"--emit-asm",
+     "--emit-asm\n"
+     "Writes the assembly (OUTPUT, or STEM.asm) instead of building: no\n"
+     "assembler, no linker.  Refused with --run, --dbg and --repl.\n"
+     "examples:\n"
+     "  %c hello.sl --emit-asm\n"
+     "  %c hello.sl --emit-asm -O3 -o hello.asm\n"},
+    {"--events-stream",
+     "--events-stream PATH\n"
+     "Writes the compiler's events (compile.begin, definition.*, compiler.error,\n"
+     "the ones compile-time code emits, ...) to PATH as JSON lines, one object\n"
+     "each, as they happen.  --events-filter limits which.  Refused with\n"
+     "--no-events and --no-events-json.\n"
+     "examples:\n"
+     "  %c app.sl --events-stream events.jsonl\n"
+     "  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*'\n"},
+    {"--events-filter",
+     "--events-filter PATTERNS\n"
+     "Comma-separated glob patterns (fnmatch) of the event names --events-stream\n"
+     "writes; the others are not written.  Needs --events-stream.\n"
+     "examples:\n"
+     "  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*,definition.*'\n"},
+    {"--no-events",
+     "--no-events\n"
+     "No compiler events at all: no event file, no compile-time handlers, no\n"
+     "error recovery through them.  Refused with --events-stream.\n"
+     "examples:\n"
+     "  %c app.sl --no-events\n"},
+    {"--no-events-json",
+     "--no-events-json\n"
+     "No event file (--events-stream is refused with it); compile-time handlers,\n"
+     "socket observers and error recovery stay on.\n"
+     "examples:\n"
+     "  %c app.sl --no-events-json\n"},
+    {"--temp-dir",
+     "--temp-dir DIR\n"
+     "Where the compiler keeps its files: the build cache (.l2cache), a copy of\n"
+     "the assembly, the object files, --dump-cfg's graph, the REPL's session\n"
+     "(default: build).  --clean removes the compiler's files from it.\n"
+     "examples:\n"
+     "  %c app.sl --temp-dir /tmp/l2build\n"
+     "  %c --clean --temp-dir /tmp/l2build\n"},
+    {"--debug",
+     "--debug\n"
+     "Debug information: DWARF source lines for each word's code, a function per\n"
+     "word named as the word, and the call frame information gdb and perf unwind\n"
+     "with.  --stack-guard, --crash-handler and --check-dstack act with it.\n"
+     "Refused with --strip and --small, which drop it.\n"
+     "examples:\n"
+     "  %c app.sl --debug -o app && gdb ./app\n"
+     "  %c app.sl --debug --dbg\n"},
+    {"--run",
+     "--run [-- ARGS]\n"
+     "Builds the program, then runs it with the arguments after --; the compiler\n"
+     "exits with its status.  Needs --artifact exe; refused with --emit-asm,\n"
+     "--emit-ir, --emit-tokens, --leak-check, --dbg, --check, --no-artifact and\n"
+     "--script.\n"
+     "examples:\n"
+     "  %c hello.sl --run\n"
+     "  %c grep.sl --run -- pattern file.txt\n"},
+    {"--dbg",
+     "--dbg [-- ARGS]\n"
+     "Builds the program, then runs it under gdb (with the arguments after --).\n"
+     "Use with --debug for source lines.  Needs --artifact exe; refused with\n"
+     "--run and with the options --run is refused with.\n"
+     "examples:\n"
+     "  %c app.sl --debug --dbg\n"},
+    {"--clean",
+     "--clean [SOURCE]\n"
+     "Removes the files the compilers write in the temp directory (--temp-dir,\n"
+     "default build): the build cache, repl.sl, and per source the .asm, .lock,\n"
+     ".ctrun*, .cfg.dot, .link_src, the parallel assembly's parts and the .o\n"
+     "beside its .asm; only SOURCE's when given.  The directory goes too when it\n"
+     "ends up empty.  Other files stay.  Prints what it did and exits; build\n"
+     "options given with it are ignored.\n"
+     "examples:\n"
+     "  %c --clean\n"
+     "  %c --clean app.sl --temp-dir out\n"},
+    {"--repl",
+     "--repl [SOURCE]\n"
+     "An interactive prompt: each line is compiled and run, definitions and the\n"
+     "values left on the stack stay between lines (:help lists its commands).\n"
+     "SOURCE, when given, is loaded first.  Refused with the options that build\n"
+     "or run (-o, --emit-*, --run, --dbg, --artifact, --watch, --check,\n"
+     "--no-artifact, --ct-run-main, --script, --leak-check).\n"
+     "examples:\n"
+     "  %c --repl\n"
+     "  %c --repl mylib.sl\n"},
+    {"-l",
+     "-l LIB\n"
+     "Links the library: -l m is libm, -l libc.so.6 is that file; a name with a\n"
+     "/ or .so or .a in it is a path.  Repeatable; also -lLIB.  Refused with\n"
+     "--artifact obj, static and module, which are not linked.\n"
+     "examples:\n"
+     "  %c app.sl -l m\n"
+     "  %c app.sl -l sqlite3 -l z\n"},
+    {"-L",
+     "-L DIR\n"
+     "Passed to ld: DIR is searched for -l's libraries.  Repeatable; also -LDIR.\n"
+     "Refused with --artifact obj, static and module.\n"
+     "examples:\n"
+     "  %c app.sl -L /opt/lib -l mine\n"},
+    {"-Wl",
+     "-Wl,OPT[,OPT...]\n"
+     "Passes the comma-separated options to ld.  Refused with --artifact obj,\n"
+     "static and module.\n"
+     "examples:\n"
+     "  %c app.sl -Wl,-rpath,/opt/lib\n"},
+    {"--no-folding",
+     "--no-folding\n"
+     "No constant folding: `2 3 +` stays two pushes and an add.\n"
+     "examples:\n"
+     "  %c app.sl --no-folding --emit-asm\n"},
+    {"--no-peephole",
+     "--no-peephole\n"
+     "No peephole rewrites of the op lists (`swap drop` to `nip` and the like).\n"
+     "examples:\n"
+     "  %c app.sl --no-peephole\n"},
+    {"--no-loop-unroll",
+     "--no-loop-unroll\n"
+     "No unrolling of counted loops with a small constant count.\n"
+     "examples:\n"
+     "  %c app.sl --no-loop-unroll\n"},
+    {"--no-auto-inline",
+     "--no-auto-inline\n"
+     "No word is copied into its callers (small words are, by default; larger\n"
+     "ones at -O2).  Refused with --hot-words, whose words would be.\n"
+     "examples:\n"
+     "  %c app.sl --no-auto-inline --debug\n"},
+    {"--no-dce",
+     "--no-dce\n"
+     "Every word is emitted, even the ones main never reaches; eval needs them\n"
+     "for the words only named in eval'd source (with --word-table).\n"
+     "examples:\n"
+     "  %c app.sl --no-dce --word-table\n"},
+    {"--word-table",
+     "--word-table\n"
+     "Emits l2_word_table, each word's name and native address, so eval in\n"
+     "libl2 calls the program's own words natively.  Usually with --no-dce.\n"
+     "examples:\n"
+     "  %c app.sl --word-table --no-dce\n"},
+    {"--no-string-dedup",
+     "--no-string-dedup\n"
+     "Each string literal gets its own copy in the data section (equal ones share\n"
+     "one by default).\n"
+     "examples:\n"
+     "  %c app.sl --no-string-dedup\n"},
+    {"--no-asm-opt",
+     "--no-asm-opt\n"
+     "No optimization of the emitted assembly (the pass after code generation).\n"
+     "examples:\n"
+     "  %c app.sl --no-asm-opt --emit-asm\n"},
+    {"-O0",
+     "-O0\n"
+     "No optimizations: no folding, peephole, unrolling, inlining or assembly\n"
+     "pass.  The last -O given counts.  Refused with --hot-words.\n"
+     "examples:\n"
+     "  %c app.sl -O0 --debug\n"},
+    {"-O1",
+     "-O1\n"
+     "The default optimizations: folding, peephole, unrolling, small words\n"
+     "inlined, the assembly pass.  The last -O given counts.  Refused with\n"
+     "--fast-build.\n"
+     "examples:\n"
+     "  %c app.sl -O3 -O1\n"},
+    {"-O2",
+     "-O2\n"
+     "-O1, and larger words inlined, more so where a call has a constant on top\n"
+     "(slower to compile, larger code).  The last -O given counts.  Refused with\n"
+     "--fast-build.\n"
+     "examples:\n"
+     "  %c app.sl -O2\n"},
+    {"-O3",
+     "-O3\n"
+     "-O2, and words compiled through an SSA form: stack values and `with`\n"
+     "locals in registers, calls of words whose effect comment gives their cells\n"
+     "passing them in registers.  --dump-ir and --ir-report show what it did.\n"
+     "The last -O given counts.  Refused with --fast-build.\n"
+     "examples:\n"
+     "  %c app.sl -O3\n"
+     "  %c app.sl -O3 --ir-report --no-artifact\n"},
+    {"--dump-ir",
+     "--dump-ir\n"
+     "With -O3: prints each word's SSA form, with the registers given to its\n"
+     "values, to stderr.\n"
+     "examples:\n"
+     "  %c app.sl -O3 --dump-ir --no-artifact\n"},
+    {"--ir-report",
+     "--ir-report\n"
+     "With -O3: says for each word whether it went through the SSA form, or why\n"
+     "not, on stderr.\n"
+     "examples:\n"
+     "  %c app.sl -O3 --ir-report --no-artifact\n"},
+    {"--backend",
+     "--backend {native,nasm,keystone}\n"
+     "How the assembly becomes machine code: native, the compiler's own\n"
+     "assembler with its own encoder (the default); keystone, the own assembler\n"
+     "with the keystone library encoding; nasm, nasm and ld.  The own assembler\n"
+     "writes the ELF file itself (ld links its object for programs with externs\n"
+     "or libraries).  L2_BACKEND sets the default.\n"
+     "examples:\n"
+     "  %c app.sl --backend nasm\n"
+     "  L2_BACKEND=keystone %c app.sl\n"},
+    {"--emit-ir",
+     "--emit-ir\n"
+     "Prints the op lists of the program's own definitions, as parsed, and exits\n"
+     "without building.  Refused with --run, --dbg and --repl.\n"
+     "examples:\n"
+     "  %c app.sl --emit-ir | less\n"},
+    {"--emit-tokens",
+     "--emit-tokens\n"
+     "Prints the tokens of the source file, one a line (LINE:COLUMN TOKEN), and\n"
+     "exits without building.  Refused with --run, --dbg and --repl.\n"
+     "examples:\n"
+     "  %c app.sl --emit-tokens\n"},
+    {"--annotate-asm",
+     "--annotate-asm\n"
+     "Puts the source line of the code that follows in the assembly, as a\n"
+     "comment (`; file.sl:12 dup *`).\n"
+     "examples:\n"
+     "  %c app.sl --emit-asm --annotate-asm\n"},
+    {"--pie",
+     "--pie\n"
+     "A position-independent executable: loaded at a random address, linked by\n"
+     "ld with the dynamic loader.  Needs --artifact exe.\n"
+     "examples:\n"
+     "  %c app.sl --pie\n"},
+    {"--libc",
+     "--libc\n"
+     "The C library starts the program (its main calls the L2 main) and is\n"
+     "linked in: C functions, stdio buffers and atexit work as in a C program.\n"
+     "Refused with --leak-check, --ct-run-main and --script.\n"
+     "examples:\n"
+     "  %c app.sl --libc -l m\n"},
+    {"--stack-size",
+     "--stack-size BYTES\n"
+     "The data stack's size (default 65536).\n"
+     "examples:\n"
+     "  %c deep.sl --stack-size 1048576\n"},
+    {"--rstack-size",
+     "--rstack-size BYTES\n"
+     "The return stack's size (default 65536).\n"
+     "examples:\n"
+     "  %c recurse.sl --rstack-size 1048576\n"},
+    {"--stack-guard",
+     "--stack-guard\n"
+     "An inaccessible page below each stack: overflowing one stops the program\n"
+     "with a fault (named by --crash-handler).  With --debug.\n"
+     "examples:\n"
+     "  %c app.sl --debug --stack-guard --crash-handler\n"},
+    {"--crash-handler",
+     "--crash-handler\n"
+     "On a crash, the program prints the signal, the word, the words that called\n"
+     "it and the data stack's depth.  The program has a frame table, DWARF call\n"
+     "frame information (.debug_frame: gdb, perf, valgrind) and a function per\n"
+     "word (.debug_info).  With --debug.\n"
+     "examples:\n"
+     "  %c app.sl --debug --crash-handler\n"},
+    {"--coverage",
+     "--coverage\n"
+     "The program records the source lines it reaches in l2cov.out; OUTPUT.covmap\n"
+     "lists the lines there are.  tools/l2cov.sl (l2 cov) reports them.  Needs\n"
+     "--artifact exe.\n"
+     "examples:\n"
+     "  %c app.sl --coverage -o app && ./app && build/l2cov app\n"},
+    {"--profile",
+     "--profile\n"
+     "The program samples where it runs every millisecond of CPU time into\n"
+     "l2prof.out; tools/l2prof.sl (l2 prof) reports it, and its --hot writes a\n"
+     "--hot-words file.  Needs --artifact exe.\n"
+     "examples:\n"
+     "  %c app.sl --profile -o app && ./app && build/l2prof app\n"},
+    {"--hot-words",
+     "--hot-words FILE\n"
+     "The words FILE lists (one a line; # starts a comment; l2prof --hot writes\n"
+     "it) are inlined at their calls when up to 32 ops, as words called with a\n"
+     "constant at -O2.  Refused with --fast-build, -O0 and --no-auto-inline,\n"
+     "where nothing is inlined.\n"
+     "examples:\n"
+     "  build/l2prof app --hot hot.txt\n"
+     "  %c app.sl --hot-words hot.txt\n"},
+    {"--check-dstack",
+     "--check-dstack\n"
+     "Each word whose effect comment takes cells checks, where it starts, that\n"
+     "the data stack holds them; such a word is not inlined.  With --debug.\n"
+     "examples:\n"
+     "  %c app.sl --debug --check-dstack\n"},
+    {"--align",
+     "--align\n"
+     "Starts words and loop heads at 16-byte boundaries (larger code, sometimes\n"
+     "faster).\n"
+     "examples:\n"
+     "  %c app.sl -O2 --align\n"},
+    {"--strip",
+     "--strip\n"
+     "Drops the symbol table from the executable (ld -s).  Refused with --debug,\n"
+     "and with --artifact obj, static and module, which are not linked.\n"
+     "examples:\n"
+     "  %c app.sl --strip\n"},
+    {"--small",
+     "--small\n"
+     "The smallest executable: --strip, and the ELF headers share the code's\n"
+     "segment.  Refused with --debug.\n"
+     "examples:\n"
+     "  %c hello.sl --small -o hello\n"},
+    {"--fast-build",
+     "--fast-build\n"
+     "Compiles as fast as possible: no optimizations and no checks.  Refused\n"
+     "with -O1, -O2 and -O3, --hot-words and --check.\n"
+     "examples:\n"
+     "  %c app.sl --fast-build --run\n"},
+    {"-v --verbose",
+     "-v [LEVEL], --verbose LEVEL, -vv ... -vvvv\n"
+     "How much the compiler says on stderr: 1, a summary and the timings (-v\n"
+     "alone); 2, per function and what dead-code elimination dropped; 3, full\n"
+     "debug; 4, the optimizations' detail.  -vv to -vvvv are 2 to 4; -v N takes\n"
+     "N only when it is a number; a level outside 0 to 4 is refused.\n"
+     "examples:\n"
+     "  %c app.sl -v\n"
+     "  %c app.sl -v 3\n"
+     "  %c app.sl -vvvv --no-artifact\n"},
+    {"--no-extern-type-check",
+     "--no-extern-type-check\n"
+     "No check of the arguments C functions are called with (a warning when the\n"
+     "stack holds fewer values than an extern takes).  Refused with --check.\n"
+     "examples:\n"
+     "  %c app.sl --no-extern-type-check\n"},
+    {"--no-stack-check",
+     "--no-stack-check\n"
+     "No stack-effect checker: no warnings of words' and call sites' stack\n"
+     "effects against their effect comments.  Refused with --check.\n"
+     "examples:\n"
+     "  %c app.sl --no-stack-check\n"},
+    {"--check-rstack",
+     "--check-rstack\n"
+     "Every word checks that it returns with the return stack as it found it;\n"
+     "the program exits 134 naming the word otherwise.  Words that change it say\n"
+     "so with an R: effect comment.  Also L2_CHECK_RSTACK=1.  --check does the\n"
+     "compile-time half of it.\n"
+     "examples:\n"
+     "  %c app.sl --check-rstack --run\n"},
+    {"--no-cache",
+     "--no-cache\n"
+     "No build cache (the source graph and assembly cache in the temp\n"
+     "directory): everything is compiled again and nothing is stored.\n"
+     "examples:\n"
+     "  %c app.sl --no-cache\n"},
+    {"--force",
+     "--force\n"
+     "Builds again even when the cache has the output: compile, assemble and\n"
+     "link; implies --no-cache.\n"
+     "examples:\n"
+     "  %c app.sl --force\n"},
+    {"--check-references",
+     "--check-references\n"
+     "Reports every unknown word in all definitions and macro bodies, including\n"
+     "the ones main never reaches (by default only the reached ones are\n"
+     "compiled).  --check implies it.\n"
+     "examples:\n"
+     "  %c lib.sl --check-references --no-artifact\n"},
+    {"--ct-run-main",
+     "--ct-run-main\n"
+     "Builds the program after parsing and runs it at compile time (CT is 1 in\n"
+     "it); the compiler exits with its status.  The arguments come from\n"
+     "--ct-argv.  Needs --artifact exe; refused with --libc.\n"
+     "examples:\n"
+     "  %c tool.sl --ct-run-main --ct-argv input.txt\n"},
+    {"--ct-argv",
+     "--ct-argv ARG\n"
+     "An argument of the program --ct-run-main, --script or --leak-check runs\n"
+     "(repeatable, in order).  The arguments of a program --run runs go after --\n"
+     "instead.\n"
+     "examples:\n"
+     "  %c tool.sl --script --ct-argv a.txt --ct-argv b.txt\n"},
+    {"--leak-check",
+     "--leak-check\n"
+     "Runs main as native code traced with ptrace and fails on the memory\n"
+     "mappings and file descriptors it leaves open, or releases without owning\n"
+     "them (as --ct-run-main; no executable is written).  Refused with --run,\n"
+     "--dbg, --libc and --repl.\n"
+     "examples:\n"
+     "  %c app.sl --leak-check\n"
+     "  %c app.sl --leak-check --ct-argv input.txt\n"},
+    {"--source-embed",
+     "--source-embed\n"
+     "Embeds the expanded source in the artifact, for eval in the program to\n"
+     "read (l2_source_embed).\n"
+     "examples:\n"
+     "  %c app.sl --source-embed --word-table\n"},
+    {"--no-artifact",
+     "--no-artifact\n"
+     "Compiles the source and writes no artifact.  Refused with --run and --dbg.\n"
+     "examples:\n"
+     "  %c app.sl --no-artifact -W all\n"},
+    {"--docs",
+     "--docs [FILE]\n"
+     "Lists the documented words (a `#name [...] -> [...]` comment above them)\n"
+     "of the stdlib, or of FILE and the files it imports, with their effect and\n"
+     "place, then their count, and exits.  --docs-query filters them.  build/l2docs\n"
+     "is the interactive browser.\n"
+     "examples:\n"
+     "  %c --docs\n"
+     "  %c app.sl --docs\n"
+     "  %c --docs --docs-query split\n"},
+    {"--docs-query",
+     "--docs-query QUERY\n"
+     "Only the documented words whose name or comment holds QUERY; --docs-query\n"
+     "alone is --docs (the last query given counts).\n"
+     "examples:\n"
+     "  %c --docs-query str_\n"
+     "  %c app.sl --docs-query parse\n"},
+    {"--script",
+     "--script\n"
+     "--no-artifact --ct-run-main: the source runs as a script; the compiler\n"
+     "exits with its status.  Its arguments come from --ct-argv.\n"
+     "examples:\n"
+     "  %c tool.sl --script --ct-argv input.txt\n"},
+    {"--dump-cfg",
+     "--dump-cfg [PATH]\n"
+     "Writes each word's control flow graph as Graphviz DOT (default:\n"
+     "TEMP-DIR/STEM.cfg.dot).  The next argument is PATH only when it does not\n"
+     "start with -.\n"
+     "examples:\n"
+     "  %c app.sl --dump-cfg cfg.dot --no-artifact && dot -Tsvg cfg.dot > cfg.svg\n"},
+    {"--macro-expansion-limit",
+     "--macro-expansion-limit N\n"
+     "The deepest macro expansions may nest (default 256).\n"
+     "examples:\n"
+     "  %c app.sl --macro-expansion-limit 1024\n"},
+    {"--macro-preview",
+     "--macro-preview\n"
+     "Prints each macro expansion and rewrite as it is applied, to stderr, during\n"
+     "parsing.\n"
+     "examples:\n"
+     "  %c app.sl --macro-preview --no-artifact\n"},
+    {"--preview",
+     "--preview\n"
+     "Prints the source as it is after macro expansion and compile-time\n"
+     "execution, and the compile-time code that ran.\n"
+     "examples:\n"
+     "  %c app.sl --preview --no-artifact\n"},
+    {"--macro-profile",
+     "--macro-profile [PATH]\n"
+     "Prints how often each macro expanded and how long it took, to stderr, or\n"
+     "to PATH (- or stdout: stdout).  The next argument is PATH only when it does not\n"
+     "start with -.\n"
+     "examples:\n"
+     "  %c app.sl --macro-profile --no-artifact\n"
+     "  %c app.sl --macro-profile macros.txt\n"},
+    {"-D",
+     "-D NAME\n"
+     "Defines NAME for `ifdef NAME ... endif` and `ifndef` (repeatable; also\n"
+     "-DNAME).\n"
+     "examples:\n"
+     "  %c app.sl -D DEBUG\n"
+     "  %c app.sl -DLINUX -DFAST\n"},
+    {"--check",
+     "--check\n"
+     "Checks the source without running it and writes nothing: parsing, every\n"
+     "definition's words (as --check-references), stack effects, the return\n"
+     "stack (as --check-rstack's checks) and C functions' arguments.  Errors exit\n"
+     "1; warnings exit 0 unless --Werror.  Refused with -o, --emit-*, --run,\n"
+     "--dbg, --ct-run-main, --script, --leak-check, --watch, --repl,\n"
+     "--no-stack-check, --no-extern-type-check and --fast-build.\n"
+     "examples:\n"
+     "  %c app.sl --check\n"
+     "  %c app.sl --check --Werror\n"
+     "  %c lib.sl --check --artifact obj\n"},
+    {"--check-integrity",
+     "--check-integrity\n"
+     "Checks the compiler's own tables (the compile-time effects, the diagnostic\n"
+     "codes, the lints), prints ok or what is wrong, and exits.\n"
+     "examples:\n"
+     "  %c --check-integrity\n"},
+    {"-W",
+     "-W NAME\n"
+     "Turns on a warning: redefine, or a lint: self-recursion, unreachable,\n"
+     "idiom, typed-effects, exit-code, main-effect, unused, unused-import; all\n"
+     "turns on every one (as --lint).  Repeatable; also -WNAME.\n"
+     "examples:\n"
+     "  %c app.sl -W unused -W unreachable\n"
+     "  %c app.sl -W all --Werror --no-artifact\n"},
+    {"--Werror",
+     "--Werror\n"
+     "Warnings are errors: a compile with a warning fails (exit 1).\n"
+     "examples:\n"
+     "  %c app.sl --check --Werror\n"},
+    {"--version",
+     "--version\n"
+     "Prints the compiler's version and exits.  Wins over every option but\n"
+     "--help.\n"
+     "examples:\n"
+     "  %c --version\n"},
+    {"--watch",
+     "--watch\n"
+     "Builds, then builds again each time the source or an .sl file next to it\n"
+     "(or under an -I directory) changes; Ctrl-C stops.  Refused with --check and\n"
+     "--repl.\n"
+     "examples:\n"
+     "  %c app.sl --watch --run\n"},
+    {"--ct-profile",
+     "--ct-profile [PATH]\n"
+     "Times each word compile-time code runs (calls included) and prints the 50\n"
+     "slowest to stderr, or to PATH (stdout: stdout).  The next argument is PATH\n"
+     "only when it does not start with - and is no .sl file.\n"
+     "examples:\n"
+     "  %c app.sl --ct-profile --no-artifact\n"},
+    {"--ct-break",
+     "--ct-break NAME\n"
+     "Each time compile-time code runs NAME, prints the stack and the calls\n"
+     "(repeatable).\n"
+     "examples:\n"
+     "  %c app.sl --ct-break my-macro-helper --no-artifact\n"},
+    {"--ct-time-limit",
+     "--ct-time-limit SECONDS\n"
+     "The time parsing and compile-time code may take (default 300; 0: no\n"
+     "limit).\n"
+     "examples:\n"
+     "  %c gen.sl --ct-time-limit 0\n"},
+    {"--ct-memory-limit",
+     "--ct-memory-limit MB\n"
+     "The memory parsing and compile-time code may use (default 8192; 0: no\n"
+     "limit).\n"
+     "examples:\n"
+     "  %c gen.sl --ct-memory-limit 16384\n"},
+    {"--max-expansions",
+     "--max-expansions N\n"
+     "The macro expansions a compile may do in all (default 1000000).\n"
+     "examples:\n"
+     "  %c dsl.sl --max-expansions 5000000\n"},
+    {"--ct-max-depth",
+     "--ct-max-depth N\n"
+     "How deep compile-time calls may nest (default 1000).\n"
+     "examples:\n"
+     "  %c ctheavy.sl --ct-max-depth 10000\n"},
+    {"--explain",
+     "--explain CODE\n"
+     "Prints what a diagnostic code (as in error[CODE]) means and how to fix it,\n"
+     "and exits; an unknown code names the closest one.\n"
+     "examples:\n"
+     "  %c --explain reference-unknown\n"},
+    {"--diagnostics-format",
+     "--diagnostics-format {text,json,sarif}\n"
+     "How errors and warnings are reported on stderr: text (the default); json,\n"
+     "one object per line, with fix-its; sarif, one SARIF 2.1.0 log at exit.\n"
+     "examples:\n"
+     "  %c app.sl --check --diagnostics-format json\n"},
+    {"--error-limit",
+     "--error-limit N\n"
+     "Stops after N errors (default 20).\n"
+     "examples:\n"
+     "  %c app.sl --check --error-limit 100\n"},
+    {"--lint",
+     "--lint\n"
+     "Turns on every warning and lint (as -W all): self-recursion, unreachable,\n"
+     "idiom, typed-effects, exit-code, main-effect, unused, unused-import.\n"
+     "examples:\n"
+     "  %c app.sl --lint --no-artifact\n"},
+    {"--library-dce",
+     "--library-dce\n"
+     "A library holds only the words its preserve words reach (all its words by\n"
+     "default).  Needs --artifact shared, static, obj or module.\n"
+     "examples:\n"
+     "  %c lib.sl --artifact shared --library-dce\n"},
+    {"--extern-runtime",
+     "--extern-runtime\n"
+     "A library's runtime labels (the stacks, print_buf, ...) are the program's\n"
+     "that links it (extern), not its own, so a program and its L2 libraries\n"
+     "share one runtime.  Needs --artifact shared, static, obj or module.\n"
+     "examples:\n"
+     "  %c plugin.sl --artifact obj --extern-runtime\n"},
+    {NULL, NULL}};
+/* END OPTION HELP */
+
 static const char l2c_help_text[] =
     "usage: l2c SOURCE.sl [options] [-- program arguments]\n"
     "\n"
@@ -66604,7 +67242,6 @@ static const char l2c_help_text[] =
     "                        comma-separated event name patterns (fnmatch, e.g.\n"
     "                        'compiler.error*,definition.*') limiting what\n"
     "                        --events-stream writes\n"
-    "                        are kept for replay\n"
     "  --no-events           disable every compiler event, including CT handlers\n"
     "                        and error recovery dispatch\n"
     "  --no-events-json      disable JSONL event-file output only (CT handlers,\n"
@@ -67383,6 +68020,47 @@ static int cli_clean(const char *temp_dir, const char *source) {
     return 0;
 }
 
+/* The name --help OPTION looks OPTION up by: --NAME=VALUE's --NAME, -Wl's,
+ * -O0 to -O3 as they are, -v's levels -v, another short option's first two
+ * characters (-oFILE: -o). */
+static void cli_help_name(const char *opt, char *out, size_t cap) {
+    size_t n;
+    if (opt[1] == '-') n = strchr(opt, '=') ? (size_t)(strchr(opt, '=') - opt) : strlen(opt);
+    else if (!strncmp(opt, "-Wl", 3)) n = 3;
+    else if (opt[1] == 'O' && opt[2] >= '0' && opt[2] <= '3' && !opt[3]) n = 3;
+    else n = opt[1] ? 2 : 1;
+    snprintf(out, cap, "%.*s", (int)n, opt);
+}
+
+/* --help OPTION: the option's text (opt_help), %c as l2c; an option it has
+ * none of is an error (exit 2). */
+static int cli_option_help(const char *opt) {
+    char name[64];
+    cli_help_name(opt, name, sizeof name);
+    for (size_t i = 0; opt_help[i].names; i++) {
+        const char *ns = opt_help[i].names;
+        size_t len = strlen(name);
+        for (const char *q = ns; *q;) {
+            size_t w = strcspn(q, " ");
+            if (w == len && !strncmp(q, name, len)) {
+                for (const char *t = opt_help[i].text; *t; t++) {
+                    if (t[0] == '%' && t[1] == 'c') {
+                        fputs("l2c", stdout);
+                        t++;
+                    } else {
+                        putchar(*t);
+                    }
+                }
+                return 0;
+            }
+            q += w;
+            while (*q == ' ') q++;
+        }
+    }
+    fprintf(stderr, "[error] --help: no option %s (--help lists them)\n", name);
+    return 2;
+}
+
 /* What the options that print something and exit need, found before the
  * other options are read (cli_print_scan). */
 typedef struct {
@@ -67416,6 +68094,8 @@ static void cli_print_scan(int argc, char **argv, int from, CliPrint *p) {
             continue;
         }
         if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
+            /* (--help --help: --help's own help) */
+            if (p->help && !p->about) p->about = a;
             p->help = true;
             continue;
         }
@@ -67440,7 +68120,8 @@ static void cli_print_scan(int argc, char **argv, int from, CliPrint *p) {
 }
 
 /* The options that print something and exit win over the rest of the
- * command line (whose options are not checked), in this order: --help,
+ * command line (whose options are not checked; --help with one prints its
+ * help), in this order: --help,
  * --version, --explain, --check-integrity, --docs (and --docs-query),
  * --clean.  -1 when none was given, else the exit status. */
 static int cli_print_options(int argc, char **argv, int from) {
@@ -67448,8 +68129,12 @@ static int cli_print_options(int argc, char **argv, int from) {
     cli_print_scan(argc, argv, from, &p);
     int rc = -1;
     if (p.help) {
-        fputs(l2c_help_text, stdout);
-        rc = 0;
+        if (p.about) {
+            rc = cli_option_help(p.about);
+        } else {
+            fputs(l2c_help_text, stdout);
+            rc = 0;
+        }
     } else if (p.version) {
         char *version = l2_version();
         printf("l2 %s (l2c)\n", version);

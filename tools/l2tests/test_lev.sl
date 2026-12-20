@@ -346,6 +346,38 @@ test "the quickfix list: :grep, :cn :cp :cc, its window, gr, :cdiag"
     last-row "(1 of 1) unknown word 'nosuchword'" assert-str=
 end
 
+test "the picker: Ctrl-P and :files, :buffers, pick-from"
+    "pk/sub" scratch-path mkdir_p drop
+    "pk/sub/lev_tools.sl" "x\n" write-scratch 2drop
+    "pk/levels.txt" "y\n" write-scratch 2drop
+    "pk/.hidden/lev.sl" scratch-path path_dir mkdir_p drop "pk/.hidden/lev.sl" "z\n" write-scratch 2drop
+    "pk/a.txt" "a\n" ":l2 \"pk\" chdir drop\r\n^P" "16x60" lev
+    out "files 0/" assert-not-contains
+    out "sub/lev_tools.sl" assert-contains
+    out ".hidden" assert-not-contains
+    # (the letters in order, not side by side; the best first)
+    "pk/a.txt" "a\n" ":l2 \"pk\" chdir drop\r\n^Plvsl" "16x60" lev
+    out "files 1/" assert-contains
+    out "│  sub/lev_tools.sl" assert-contains
+    out "levels.txt" assert-not-contains
+    "pk/a.txt" "a\n" ":l2 \"pk\" chdir drop\r\n^Plev" "16x60" lev
+    out "files 2/" assert-contains
+    # (Enter opens the one chosen; Down chooses the next; Esc closes)
+    "pk/a.txt" "a\n" ":l2 \"pk\" chdir drop\r\n^Plvsl\r" "16x60" lev
+    out " sub/lev_tools.sl " assert-contains
+    "pk/a.txt" "a\n" ":l2 \"pk\" chdir drop\r\n^Pl\e" "16x60" lev
+    out "files" assert-not-contains
+    "pk/a.txt" "a\n" ":l2 \"pk\" chdir drop\r\n^Plevx^H^H^H^Hzzz^U\e\n:files\r" "16x60" lev
+    out "files 3/3" assert-contains
+    "pk/a.txt" "a\n" ":e pk/levels.txt\r\n:buffers\r" "16x60" lev
+    out "buffers 2/2" assert-contains
+    "pk/a.txt" "a\n" ":e pk/levels.txt\r\n:buffers\ra\r" "16x60" lev
+    out " pk/a.txt " assert-contains
+    # (a script's list)
+    "pk/a.txt" "a\n" ":l2 strlist_new \"one\" str_copy strlist_push \"two\" str_copy strlist_push \"pick\" q( str_copy say-str ) pick-from\r\ntw\r" "16x60" lev
+    last-row "two" assert-str=
+end
+
 test "the screen: line numbers, the status line, the mode"
     "s.txt" text3 "jw" "6x40" lev
     out " 1 hello world

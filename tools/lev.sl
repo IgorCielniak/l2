@@ -51,6 +51,10 @@
 #   Ctrl-W x r R K J H L   their places: exchange, rotate, to the top, bottom, left, right
 #   :                      a command line (Up and Down: the ones before)
 #
+# The picker: Ctrl-P (:files) the files under the working directory,
+# :buffers the buffers; typing narrows it (the letters in order), Up Down
+# choose, Enter takes one.  pick-from opens one on a script's list.
+#
 # The quickfix list (places to go through): gr (the word's references),
 # :grep RE [PATH...], :cdiag (the diagnostics); :copen :cclose :clist :cn
 # :cp :cc [N] :cfirst :clast (Enter on a line of its window goes there).
@@ -409,6 +413,12 @@ global g_qf                     # the quickfix list: Qf records (a dyn_arr), the
 global g_qf_i
 global g_qf_buf                 # ... its buffer (0: not made yet), and what made it (a strbuf)
 global g_qf_title
+global g_pick                   # the picker: its candidates (a strlist of new strings; 0: closed),
+global g_pick_q                 # ... what was typed (a strbuf), the candidates that match it
+global g_pick_hits              # ... (indexes, the best first; a dyn_arr), the one chosen,
+global g_pick_sel
+global g_pick_fn                # ... the quotation Enter calls with it [*, addr | len] -> [*],
+global g_pick_title             # ... and the box's title (a strbuf)
 
 #push [*, cell | x] -> [*]
 # Pushes x onto the dyn_arr the cell holds (the cell gets the array back:
@@ -4138,6 +4148,8 @@ word define-commands
     "cfirst" q( 0 qf-go ) cmd-define
     "clast" q( g_qf @ da_len 1 - qf-go ) cmd-define
     "grep" &ex-grep quot cmd-define
+    "files" &c-pick-files quot cmd-define
+    "buffers" &c-pick-buffers quot cmd-define
     "cdiag" &ex-cdiag quot cmd-define
     "earlier" q( -1 ex-earlier-later ) cmd-define
     "later" q( 1 ex-earlier-later ) cmd-define
@@ -4221,6 +4233,8 @@ word define-command-docs
     "cc" ":cc [N]" "the quickfix list's entry N (the one it is at again)" doc-cmd
     "cfirst" ":cfirst" "the quickfix list's first entry" doc-cmd
     "clast" ":clast" "the quickfix list's last entry" doc-cmd
+    "files" ":files" "the files under the working directory in a picker (as Ctrl-P)" doc-cmd
+    "buffers" ":buffers" "the buffers in a picker: Enter shows the one chosen" doc-cmd
     "grep" ":grep RE [PATH...]" "the lines the regex matches in the files (under the directories; the working directory's without a path) on the quickfix list" doc-cmd
     "cdiag" ":cdiag" "the buffer's diagnostics (from :check) on the quickfix list" doc-cmd
     "earlier" ":earlier [N|Ns|Nm|Nh|Nd]" "N changes back in the order they were made (g-), or the text as it was that long before" doc-cmd
@@ -4351,6 +4365,7 @@ word define-keys
     KM_NORMAL "K" &c-hover quot key-map
     KM_NORMAL "gd" &c-definition quot key-map
     KM_NORMAL "gr" &c-references quot key-map
+    KM_NORMAL "<C-p>" &c-pick-files quot key-map
     KM_NORMAL "g-" q( -1 c-undo-step ) key-map
     KM_NORMAL "g+" q( 1 c-undo-step ) key-map
     KM_NORMAL "<C-o>" &c-jump-back quot key-map
@@ -4548,6 +4563,7 @@ word define-key-docs
     KM_NORMAL "L2 FILES" doc-key-head
     KM_NORMAL "K" "the word at the cursor's effect, place and comment, in a box" doc-key
     KM_NORMAL "gd" "to the word's definition (in its file)" doc-key
+    KM_NORMAL "<C-p>" "the files under the working directory in a picker: typing narrows it (the letters in order), Enter opens the one chosen" doc-key
     KM_NORMAL "gr" "the places that name the word on the quickfix list (an L2 file: its tokens in the files the analysis read and the L2 buffers; else its whole-word matches in the buffers)" doc-key
     KM_NORMAL "g- g+" "to the change made before, after this one, on whichever branch of the undo tree" doc-key
     KM_NORMAL "]d [d" "the next diagnostic, the one before" doc-key
@@ -4659,6 +4675,7 @@ end
 word handle
     with k in
         g_popup @ strbuf_reset drop
+        g_pick @ if k @ pick-key ret end
         # (Alt and a key: Esc, then the key, as a terminal sends them)
         k @ TUI_MOD_ALT band k @ TUI_MOD_ALT bnot band 1114112 < and if
             TUI_KEY_ESC handle k @ TUI_MOD_ALT bnot band handle ret
@@ -5767,6 +5784,294 @@ word ex-cdiag
 end
 
 # ---------------------------------------------------------------------------
+#  The picker: a list narrowed by what is typed (the letters in order,
+#  not side by side), for files, buffers and scripts
+# ---------------------------------------------------------------------------
+
+#low [* | byte] -> [* | byte]
+word low dup 65 >= over 90 <= and if 32 + end end
+
+#fuzzy-pass [*, text, text_len, query, query_len, dir | marks] -> [* | score]
+# One way of matching the query's bytes in the text's, in order (case
+# ignored): each as soon as it can from the start (dir 1) or from the end
+# (dir -1).  -1 when they do not match; more for bytes side by side, at a
+# name's start (after / _ - . or a space) and in the last part of a path,
+# less for a long text.  With marks (a dyn_arr; else 0), the positions
+# matched pushed on it.
+word fuzzy-pass
+    with a n qa qn d marks in
+        qn @ 0 == if 1000 n @ - 0 max ret end
+        d @ 0 > if 0 n @ else qn @ 1 - -1 end
+        -100 0 0
+        with j i prev sc slash in
+            a @ n @ 47 last_index_of_byte 1 + slash swap !
+            d @ 0 < if i n @ 1 - ! end
+            while i @ 0 >= i @ n @ < and j @ 0 >= and j @ qn @ < and do
+                a @ i @ + c@ low qa @ j @ + c@ low == if
+                    sc sc @ 10 + !
+                    prev @ i @ d @ - == if sc sc @ 15 + ! end
+                    i @ 0 == if 1 else a @ i @ + 1 - c@ dup 47 == over 95 == or over 45 == or over 46 == or swap 32 == or end
+                    if sc sc @ 20 + ! end
+                    i @ slash @ >= if sc sc @ 5 + ! end
+                    marks @ if marks @ i @ da_push drop end
+                    prev i @ ! j j @ d @ + !
+                end
+                i i @ d @ + !
+            end
+            d @ 0 > if j @ qn @ < else j @ 0 >= end if -1 ret end
+            sc @ n @ - 0 max 1 +
+        end
+    end
+end
+
+#fuzzy-score [*, text, text_len, query | query_len] -> [* | score]
+# How well the query matches the text: fuzzy-pass's better way (-1 when
+# it does not match).
+word fuzzy-score
+    with a n qa qn in
+        a @ n @ qa @ qn @ 1 0 fuzzy-pass
+        a @ n @ qa @ qn @ -1 0 fuzzy-pass
+        max
+    end
+end
+
+#pick-filter [*] -> [*]
+# The candidates that match what was typed, the best first (ties: the
+# shorter, then the first), the first one chosen.
+word pick-filter
+    g_pick_hits @ da_clear drop
+    g_pick_q @ strbuf_str
+    with qa qn in
+        g_pick @ strlist_len upto
+            with i in
+                g_pick @ i @ strlist_get qa @ qn @ fuzzy-score
+                dup 0 >= if
+                    # (ordered by the key: the score's complement, then the index)
+                    1000000 swap - 0 max 20 shl i @ bor
+                    g_pick_hits @ swap da_push g_pick_hits swap !
+                else drop end
+            end
+        end
+    end
+    g_pick_hits @ da_sort g_pick_hits swap !
+    g_pick_hits @ da_len upto
+        with i in g_pick_hits @ dup i @ da_get 1048575 band i @ da_set end
+    end
+    g_pick_sel 0 !
+end
+
+#pick-from [*, list, title, title_len | q] -> [*]
+# The picker opened on the list (a strlist of new strings, which it
+# takes): the quotation [*, addr | len] -> [*] gets the one chosen.
+word pick-from
+    with sl ta tn fn in
+        pick-close
+        g_pick sl @ ! g_pick_fn fn @ !
+        g_pick_title @ strbuf_reset ta @ tn @ strbuf_append drop
+        g_pick_q @ strbuf_reset drop
+        pick-filter
+    end
+end
+
+#pick-close [*] -> [*]
+word pick-close
+    g_pick @ 0 == if ret end
+    g_pick @ strlist_len upto g_pick @ swap strlist_get str_free end
+    g_pick @ strlist_free g_pick 0 !
+end
+
+#pick-key [* | key] -> [*]
+# A key in the picker: typed text narrows it, Backspace and Ctrl-U take
+# back, Up Down (Ctrl-P Ctrl-N, Ctrl-K Ctrl-J, Tab) choose, Enter takes the
+# one chosen, Esc closes it.
+word pick-key
+    with k in
+        k @ TUI_KEY_ESC == k @ 3 == or if pick-close ret end
+        k @ TUI_KEY_ENTER == if
+            g_pick_hits @ da_len 0 == if pick-close ret end
+            g_pick @ g_pick_hits @ g_pick_sel @ da_get strlist_get str_copy g_pick_fn @
+            pick-close
+            with a n fn in a @ n @ fn @ qcall a @ n @ str_free end
+            ret
+        end
+        k @ TUI_KEY_UP == k @ 16 == or k @ 11 == or if g_pick_sel g_pick_sel @ 1 - 0 max ! ret end
+        k @ TUI_KEY_DOWN == k @ 14 == or k @ 10 == or k @ 9 == or if
+            g_pick_sel g_pick_sel @ 1 + g_pick_hits @ da_len 1 - 0 max min ! ret
+        end
+        k @ TUI_KEY_BACKSPACE == k @ 8 == or if
+            g_pick_q @ strbuf_len if
+                g_pick_q @ strbuf_str utf8-last-start g_pick_q @ swap strbuf_truncate drop pick-filter
+            end
+            ret
+        end
+        k @ 21 == if g_pick_q @ strbuf_reset drop pick-filter ret end
+        k @ 32 >= k @ 1114112 < and if g_pick_q @ k @ strbuf_append_utf8 drop pick-filter end
+    end
+end
+
+#utf8-last-start [*, addr | len] -> [* | pos]
+# Where the text's last UTF-8 character starts.
+word utf8-last-start
+    with a n in
+        n @ 0 == if 0 ret end
+        n @ 1 -
+        while dup 0 > if a @ over + c@ 192 band 128 == else 0 end do 1 - end
+    end
+end
+
+#draw-pick [*, rows | cols] -> [*]
+# The picker: a box in the middle, what was typed on its first line (the
+# cursor after it), the candidates under it (the one chosen reversed, the
+# letters matched in bold).
+word draw-pick
+    with rows cols in
+        cols @ 4 - 90 min 20 max cols @ min rows @ 4 - 24 min 5 max rows @ min
+        with w h in
+            rows @ h @ - 2 / cols @ w @ - 2 /
+            h @ 3 -
+            with r c lines in
+                64 strbuf_new 32 strbuf_append_char g_pick_title @ strbuf_str strbuf_append
+                32 strbuf_append_char g_pick_hits @ da_len strbuf_append_int 47 strbuf_append_char
+                g_pick @ strlist_len strbuf_append_int 32 strbuf_append_char
+                with sb in g_scr @ r @ c @ h @ w @ sb @ strbuf_str 0 tui_popup sb @ strbuf_free end
+                g_scr @ r @ 1 + c @ 1 + "> " TUI_BOLD tui_put
+                g_scr @ r @ 1 + rot g_pick_q @ strbuf_str 0 w @ 4 - tui_put_pad
+                g_scr @ r @ 1 + c @ 3 + g_pick_q @ strbuf_str tui_width + w @ c @ + 2 - min tui_cursor
+                # (a window of the candidates that has the chosen one)
+                g_pick_sel @ lines @ - 1 + 0 max
+                with first in
+                    lines @ upto
+                        with i in
+                            first @ i @ + g_pick_hits @ da_len < if
+                                g_pick @ g_pick_hits @ first @ i @ + da_get strlist_get
+                                first @ i @ + g_pick_sel @ == if TUI_REVERSE else 0 end
+                                with a n at in
+                                    g_scr @ r @ i @ + 2 + c @ 1 + "  " at @ tui_put
+                                    g_scr @ r @ i @ + 2 + rot a @ n @ at @ w @ 4 - tui_put_pad
+                                    r @ i @ + 2 + c @ 3 + a @ n @ at @ w @ 4 - pick-bold
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#pick-bold [*, row, col, addr, len, attr | width] -> [*]
+# The text's bytes that the query matches (fuzzy-score's better way)
+# drawn again in bold, on its row from col, in width cells.
+word pick-bold
+    with r c a n at w in
+        g_pick_q @ strbuf_str
+        with qa qn in
+            qn @ 0 == if ret end
+            a @ n @ qa @ qn @ 1 0 fuzzy-pass a @ n @ qa @ qn @ -1 0 fuzzy-pass >= if 1 else -1 end
+            8 da_new
+            with d marks in
+                a @ n @ qa @ qn @ d @ marks @ fuzzy-pass drop
+                # (a byte's cell: the characters that start before it)
+                0 0
+                with x k in
+                    n @ upto
+                        with i in
+                            a @ i @ + c@ 192 band 128 != if
+                                marks @ i @ da_find 0 >= x @ w @ < and if
+                                    g_scr @ r @ c @ x @ + a @ i @ + a @ n @ i @ utf8-len-at at @ TUI_BOLD bor TUI_YELLOW tui_fg tui_put drop
+                                end
+                                x x @ 1 + !
+                            end
+                        end
+                    end
+                end
+                marks @ da_free
+            end
+        end
+    end
+end
+
+#utf8-len-at [*, addr, len | pos] -> [* | n]
+# The bytes of the UTF-8 character that starts at pos.
+word utf8-len-at
+    with a n p in
+        p @ 1 +
+        while dup n @ < if a @ over + c@ 192 band 128 == else 0 end do 1 + end
+        p @ -
+    end
+end
+
+#files-under [*, list, dir, dir_len, prefix | prefix_len] -> [* | list]
+# The files under the directory (not in grep-skip?'s), their paths from
+# it after the prefix, on the list: 50000 at most.
+word files-under
+    with sl da dn pa pn in
+        da @ dn @ listdir
+        dup 0 < if drop sl @ ret end
+        with dl in
+            dl @ dl_len upto
+                with i in
+                    sl @ strlist_len 50000 < if
+                        dl @ i @ dl_name
+                        with na nn in
+                            da @ dn @ na @ nn @ path_join
+                            pn @ if pa @ pn @ na @ nn @ path_join else na @ nn @ str_copy end
+                            with p ppn r rn in
+                                dl @ i @ dl_type DT_DIR == dl @ i @ dl_type DT_UNKNOWN == if p @ ppn @ is_dir? p @ ppn @ is_symlink? not and or end
+                                if
+                                    na @ nn @ grep-skip? not if sl @ p @ ppn @ r @ rn @ files-under sl swap ! end
+                                    r @ rn @ str_free
+                                else
+                                    sl @ r @ rn @ strlist_push sl swap !
+                                end
+                                p @ ppn @ str_free
+                            end
+                        end
+                    end
+                end
+            end
+            dl @ dl_free
+        end
+        sl @
+    end
+end
+
+#open-picked [*, addr | len] -> [*]
+# A file the picker chose, in the window.
+word open-picked
+    with a n in jump-push g_win @ a @ n @ buf-open dup cbuf != if win-show else 2drop end end
+end
+
+#c-pick-files [*] -> [*]
+# Ctrl-P, :files: the picker on the files under the working directory (not
+# the hidden ones or build/'s), Enter opening the one chosen.
+word c-pick-files
+    strlist_new "." "" files-under
+    dup strlist_sort drop
+    "files" &open-picked quot pick-from
+end
+
+#c-pick-buffers [*] -> [*]
+# :buffers: the picker on the buffers' names, Enter showing the one chosen.
+word c-pick-buffers
+    strlist_new
+    g_bufs @ da_len upto
+        g_bufs @ swap da_get
+        with b in b @ help? b @ qf? or not if b @ buf-name str_copy strlist_push end end
+    end
+    "buffers" q( 2dup buf-by-name dup if jump-push g_win @ swap win-show 2drop else drop 2drop end ) pick-from
+end
+
+#buf-by-name [*, addr | len] -> [* | buf]
+# The buffer buf-name names so, 0 for none.
+word buf-by-name
+    with a n in
+        g_bufs @ da_len upto g_bufs @ swap da_get dup buf-name a @ n @ streq if ret end drop end
+        0
+    end
+end
+
+# ---------------------------------------------------------------------------
 #  Highlighting L2
 # ---------------------------------------------------------------------------
 
@@ -6453,6 +6758,7 @@ word draw
         dup Win.col@ over gutter + cur-col rot Win.left@ - +
         g_scr @ -rot tui_cursor
         g_scr @ g_mode @ M_INSERT == if TUI_CURSOR_BAR else TUI_CURSOR_BLOCK end tui_cursor_shape
+        g_pick @ if rows @ cols @ draw-pick g_scr @ TUI_CURSOR_BAR tui_cursor_shape end
     end
 end
 
@@ -9232,6 +9538,7 @@ word lev-init
     32 strbuf_new g_hl_pat swap ! 8 da_new g_shl swap !
     32 strbuf_new g_cmp_typed swap !
     8 da_new g_qf swap ! 64 strbuf_new g_qf_title swap !
+    32 strbuf_new g_pick_q swap ! 64 da_new g_pick_hits swap ! 32 strbuf_new g_pick_title swap !
     g_mode M_NORMAL !
     define-keys
     define-commands

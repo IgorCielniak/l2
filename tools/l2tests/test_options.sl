@@ -280,12 +280,16 @@ end
 # ---------------------------------------------------------------------------
 
 test "--check compiles without an artifact"
-    "chk" prog "--check -o chk" build
+    "chk" prog "--check" build
     code 0 assert=
     "chk" scratch-path exists? assert-false
-    "chk" "import stdlib.sl\nword main nosuchword 0 end\n" "--check -o chk" build
+    "chk" "import stdlib.sl\nword main nosuchword 0 end\n" "--check" build
     code 1 assert=
     err "unknown word 'nosuchword'" assert-contains
+    # (an output path means a build: refused)
+    "chk" prog "--check -o chk" build
+    code 2 assert=
+    "chk" scratch-path exists? assert-false
 end
 
 #table-loop-src [*] -> [*, addr | len]
@@ -422,7 +426,7 @@ test "--no-stack-check"
     "se" bad-effect "--check" build
     err "warning: stack effect: word 'two' has the comment [1 in] -> [2 out] (net +1) but its net effect is -1" assert-contains
     err "[stack-check] warning: in 'main'" assert-contains
-    "se" bad-effect "--check --no-stack-check" build
+    "se" bad-effect "--no-artifact --no-stack-check" build
     code 0 assert=
     err "warning" assert-not-contains
 end

@@ -67219,6 +67219,16 @@ static int check_option_combinations(const char *artifact, int olevel) {
             return 2;
         }
     }
+    if (cli_given("--check")) {
+        static const char *const builds[] = {"-o", "--emit-asm", "--emit-ir", "--emit-tokens", "--ct-run-main", "--script",
+                                             "--leak-check", "--watch", NULL};
+        if ((b = cli_given_any(builds))) return cli_conflict("--check", b, "--check builds and runs nothing");
+        if (cli_given("--no-stack-check"))
+            return cli_conflict("--check", "--no-stack-check", "--no-stack-check turns off the stack-effect checks");
+        if (cli_given("--no-extern-type-check"))
+            return cli_conflict("--check", "--no-extern-type-check", "--no-extern-type-check turns off the C argument checks");
+        if (cli_given("--fast-build")) return cli_conflict("--check", "--fast-build", "--fast-build turns the checks off");
+    }
     if (cli_given("--libc") && (cli_given("--leak-check") || cli_given_any(ct_runs))) {
         fprintf(stderr, "[error] --libc cannot be combined with --leak-check or --ct-run-main (they run the program "
                         "from its own entry point)\n");
@@ -67917,6 +67927,14 @@ static int l2_cli_main(int argc, char **argv) {
         g_ir_enabled = olevel == 3;
         int rc = check_option_combinations(artifact, olevel);
         if (rc) return rc;
+        /* --check: everything that is checked without running the program,
+         * nothing written: every definition's words (--check-references)
+         * and the return stack's effects (--check-rstack's checks), with
+         * the stack effects and C functions' arguments, checked always */
+        if (cli_given("--check")) {
+            check_references = true;
+            emit_rstack_check = true;
+        }
     }
     if (repl) return cli_repl(inputs.len ? inputs.data[0] : NULL, &include_dirs, temp_dir, argv);
     for (int i = 0; i < program_argc; i++) VEC_PUSH(&ct_argv, str_dup(program_argv[i]));

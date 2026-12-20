@@ -26,7 +26,8 @@
 #   of FILE and what it imports; the options that print something and
 #   exit win, in a fixed order, over the others; the last -O counts;
 #   --fast-build with an optimization level and --hot-words where nothing
-#   is inlined are refused;
+#   is inlined are refused; --check checks every definition's words and the
+#   return stack too, and refuses the options that build or run;
 # * --clean removes the compilers' files from the temp directory (a
 #   source's only, when one is given), nothing else, and the directory
 #   when it ends up empty;
@@ -386,6 +387,10 @@ test-each "options that cannot be used together"
     ( "--ct-argv;a" "[error] --ct-argv needs --ct-run-main, --script or --leak-check" )
     ( "--c-abi" "[error] --c-abi requires --artifact shared, static, obj or module" )
     ( "--events-filter;x" "[error] --events-filter needs --events-stream" )
+    ( "--check;-o;x" "[error] --check cannot be used with -o: --check builds and runs nothing" )
+    ( "--check;--emit-asm" "[error] --check cannot be used with --emit-asm: --check builds and runs nothing" )
+    ( "--check;--no-stack-check" "[error] --check cannot be used with --no-stack-check: --no-stack-check turns off the stack-effect checks" )
+    ( "--check;--fast-build" "[error] --check cannot be used with --fast-build: --fast-build turns the checks off" )
     ( "--fast-build;-O2" "[error] --fast-build cannot be used with -O2: --fast-build compiles without optimizations" )
     ( "-O3;--fast-build" "[error] --fast-build cannot be used with -O3: --fast-build compiles without optimizations" )
     ( "--fast-build;-O0;-O1" "[error] --fast-build cannot be used with -O1: --fast-build compiles without optimizations" )
@@ -564,6 +569,31 @@ test-each "--hot-words without inlining"
             aa @ an @ semi-args temp-dir run
             mn @ if rc 2 assert= terr ma @ mn @ assert-contains else assert-ok end
         end
+    end
+end
+
+# --check: what is checked without running, nothing written; warnings
+# fail it only with --Werror.
+test "--check is strict"
+    "cu.sl" "import stdlib.sl\nword g nosuch end\nword main 0 end\n" write-scratch
+    with src srcn in
+        compile src @ srcn @ cmd_arg "--check" cmd_arg temp-dir run
+        rc 1 assert=
+        terr "'g' refers to unknown word 'nosuch'" assert-contains
+    end
+    "cr.sl" "import stdlib.sl\nword g 1 >r end\nword main 0 end\n" write-scratch
+    with src srcn in
+        compile src @ srcn @ cmd_arg "--check" cmd_arg temp-dir run
+        assert-ok
+        terr "word 'g' leaves 1 extra cells on the return stack" assert-contains
+        compile src @ srcn @ cmd_arg "--check" cmd_arg "--Werror" cmd_arg temp-dir run
+        rc 1 assert=
+    end
+    "cs.sl" "import stdlib.sl\n#g [*, x | y] -> [*]\nword g drop end\nword main 0 end\n" write-scratch
+    with src srcn in
+        compile src @ srcn @ cmd_arg "--check" cmd_arg temp-dir run
+        assert-ok
+        terr "word 'g' has the comment [2 in] -> [0 out] (net -2) but its net effect is -1" assert-contains
     end
 end
 

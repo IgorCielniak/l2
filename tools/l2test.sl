@@ -1912,7 +1912,10 @@ end
 word compile
     with c libs s sn in
         strlist_new g_compiler @ g_compilern @ strlist_push
-        s @ sn @ strlist_push "-o" strlist_push c @ c-binary strlist_push "--no-cache" strlist_push
+        # (a case compiled with --check builds nothing: no output path)
+        s @ sn @ strlist_push
+        c @ Case.cargs@ "--check" strlist_index_of 0 < if "-o" strlist_push c @ c-binary strlist_push end
+        "--no-cache" strlist_push
         g_build_default @ not if "--temp-dir" strlist_push g_build @ g_buildn @ strlist_push end
         c @ Case.libs@ strlist_len for
             c @ Case.libs@ c @ Case.libs@ strlist_len r@ - strlist_get

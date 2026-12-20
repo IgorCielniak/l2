@@ -37513,6 +37513,21 @@ word check-option-combinations
                 end
             end
         end
+        "--check" given? if
+            # (the last pushed checked first: l2c's order)
+            "--watch" "--leak-check" "--script" "--ct-run-main" "--emit-tokens" "--emit-ir" "--emit-asm" "-o"
+            8 for
+                2dup given? if "--check" 2swap "--check builds and runs nothing" conflict end
+                2drop
+            end
+            "--no-stack-check" given? if
+                "--check" "--no-stack-check" "--no-stack-check turns off the stack-effect checks" conflict
+            end
+            "--no-extern-type-check" given? if
+                "--check" "--no-extern-type-check" "--no-extern-type-check turns off the C argument checks" conflict
+            end
+            "--fast-build" given? if "--check" "--fast-build" "--fast-build turns the checks off" conflict end
+        end
         "--libc" given? "--leak-check" given? ct-run-given? or and if
             "--libc cannot be combined with --leak-check or --ct-run-main (they run the program from its own entry point)" die-opt
         end
@@ -70715,6 +70730,11 @@ word main
         opt-olev @ 3 >= if opt-o2 1 ! end
         opt-olev @ 4 == if opt-o3 1 ! end
         check-option-combinations
+        # (--check: everything that is checked without running the program,
+        # nothing written: every definition's words, as --check-references,
+        # and the return stack's effects, as --check-rstack, with the stack
+        # effects and C functions' arguments, checked always; l2c's)
+        "--check" given? if opt-chkref 1 ! opt-rs 1 ! end
         put-runtime-globals
         # (--coverage: the ops' places kept, as for --dump-cfg (1), its
         # points written with the code)

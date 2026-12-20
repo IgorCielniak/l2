@@ -6,6 +6,16 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--check` checks everything that is checked without running the
+  program: every definition's words (as `--check-references`) and the
+  return stack's effects (as `--check-rstack`), with the stack effects and
+  C functions' arguments, checked always. It refuses the options that build
+  or run (`-o`, `--emit-asm`, `--emit-ir`, `--emit-tokens`,
+  `--ct-run-main`, `--script`, `--leak-check`, `--watch`) and the ones that
+  turn its checks off (`--no-stack-check`, `--no-extern-type-check`,
+  `--fast-build`). Warnings leave its exit status 0, unless `--Werror`.
+  l2test gives no output path to the cases it compiles with `--check`.
+  Both compilers.
 - The last `-O` given counts (`-O0` won over any other before, wherever
   it came), and `-O4` and the like are unknown options in l2s as in l2c.
   `--fast-build` with `-O1`, `-O2` or `-O3` is refused, and so is

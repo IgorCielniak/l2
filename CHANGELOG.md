@@ -6,6 +6,10 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- evloop.sl: `ev_sched_run [loop sched] -> [sched]` runs async.sl's tasks on
+  the loop (in place of sched_run): a task waiting on a descriptor or timer
+  waits in epoll, the loop's other watchers run meanwhile and may spawn
+  tasks; a descriptor epoll refuses (a regular file) is ready at once.
 - libl2s's eval: a throw its code does not catch ends that eval
   ("[error] eval: uncaught error: MSG", l2_eval_last_failed set), not the
   program (exit 70). The eval's code runs inside a try of the program's

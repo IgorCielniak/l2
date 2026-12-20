@@ -31,6 +31,13 @@
 # cannot be made, a path that is not there) give a negative errno in place
 # of the watcher.
 #
+# async.sl's tasks run on a loop with ev_sched_run (in place of
+# sched_run): a task waiting on a descriptor or a timer waits in the loop,
+# and the loop's watchers run meanwhile.
+#
+#   ev_new 8 sched_new &task sched_spawn
+#   over swap ev_sched_run sched_free           # until the tasks finish
+#
 # Loop layout (48 bytes):
 #   [loop +  0]  the epoll descriptor
 #   [loop +  8]  1 while it runs, until ev_stop
@@ -55,6 +62,7 @@ import poll.sl
 import signalfd.sl
 import inotify.sl
 import process.sl
+import async.sl
 
 const EV_FD 1
 const EV_TIMER 2
@@ -296,3 +304,52 @@ word ev_stop 8 + 0 ! end
 #ev_count [* | loop] -> [* | n]
 # The number of live watchers.
 word ev_count 16 + @ da_len end
+
+# ── Tasks on the loop ────────────────────────────────────────
+
+#ev_sched_run [*, loop | sched] -> [* | sched]
+# Runs async.sl's tasks on the loop, until every one has finished: a task
+# waiting on a descriptor (await_fd, async_read, async_accept,
+# async_sleep_ms, ...) waits in the loop, whose other watchers run
+# meanwhile (a watcher's quotation may spawn tasks).  A descriptor epoll
+# does not take (a regular file, one the loop watches already) makes its
+# task ready at once.
+word ev_sched_run
+    8 da_new 8 da_new
+    with loop sched tasks ws in
+        sched @ __async_set_sched_ptr
+        while sched @ __sched_live do
+            # (a watcher for each task that began to wait)
+            sched @ sched_task_count upto
+                sched @ swap sched_task@
+                with t in
+                    t @ task_status TASK_WAITING == tasks @ t @ da_find 0 < and if
+                        loop @ t @ 56 + @ t @ 64 + @ q( t | drop t @ TASK_READY task_set_status ) ev_on_fd
+                        dup 0 < if
+                            drop t @ TASK_READY task_set_status
+                        else
+                            tasks tasks @ t @ da_push !
+                            ws ws @ rot da_push !
+                        end
+                    end
+                end
+            end
+            # (the loop's events: none waited for while a task can run)
+            loop @ sched @ TASK_READY __sched_any if 0 else -1 end ev_run_once drop
+            # (the watchers of the tasks that can run again ended)
+            tasks @ da_len
+            while dup 0 > do
+                1 -
+                tasks @ over da_get task_status TASK_WAITING != if
+                    ws @ over da_get ev_cancel
+                    tasks @ over da_swap_remove drop drop
+                    ws @ over da_swap_remove drop drop
+                end
+            end
+            drop
+            sched @ __sched_round
+        end
+        tasks @ da_free ws @ da_free
+        sched @
+    end
+end

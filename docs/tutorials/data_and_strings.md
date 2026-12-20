@@ -357,6 +357,42 @@ end
 `utf8_next` takes a string and leaves the rest of it below the next code point, so
 the loop runs until the length reaches 0.
 
+What a reader sees as one character can be several code points: an `e` and a
+combining accent, a flag (two regional indicators), a family emoji (people
+joined by U+200D). `unicode.sl` splits text into these grapheme clusters, and
+tells how many columns a terminal gives it:
+
+```l2
+import stdlib.sl
+import unicode.sl
+
+word main
+  "é 日本 🇵🇱"
+  2dup utf8_count puti " code points, " write_buf
+  2dup grapheme_count puti " clusters, " write_buf
+  2dup str_width puti " columns" puts
+  while dup 0 > do
+    grapheme_next 2dup write_buf "|" write_buf
+    grapheme_width puti " " write_buf
+  end
+  2drop cr
+  "ÉCOLE" utf8_lower 2dup puts str_free
+  "Ωmega" "ωMEGA" utf8_eq_ci puti cr
+  0
+end
+```
+
+```output
+8 code points, 6 clusters, 9 columns
+é|1  |1 日|2 本|2  |1 🇵🇱|2 
+école
+1
+```
+
+`grapheme_next` splits off the first cluster, leaving the rest of the string below
+it. The case words map one code point to one (`ß` stays `ß` in upper case);
+`utf8_eq_ci` compares case folded.
+
 ## Arrays
 
 ### Fixed lists

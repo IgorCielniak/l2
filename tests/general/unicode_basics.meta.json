@@ -1,0 +1,3 @@
+{
+  "description": "unicode.sl: widths, grapheme counts and string widths (combining marks, CJK, flags, a ZWJ family, CR LF, Hangul), the case mappings and folding"
+}

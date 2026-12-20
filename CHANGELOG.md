@@ -6,6 +6,13 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `stdlib/unicode.sl`: terminal widths (`uc_width`, `str_width`), extended
+  grapheme clusters (`grapheme_len`, `grapheme_next`, `grapheme_count`,
+  `grapheme_width`; every case of GraphemeBreakTest.txt passes) and the
+  simple case mappings (`uc_upper`, `uc_lower`, `uc_fold`, `utf8_upper`,
+  `utf8_lower`, `utf8_fold`, `utf8_eq_ci`). `tools/gen_unicode.sl` writes
+  its tables (`stdlib/unicode_tables.sl`, Unicode 15.1) from the Unicode
+  Character Database, and with `--break-test` the conformance test.
 - `stdlib/quot.sl`: quotations, code with the values it captured.
   `q( BODY )` is static (no allocation, nothing to free); `q( a b | BODY )`
   copies the with locals named into it; `curry`, `compose`, `quot` (a word

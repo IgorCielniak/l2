@@ -1358,7 +1358,7 @@ ownership rules all modules follow are in
 |---|---|
 | Memory | `arena.sl` (a bump allocator), `hma.sl` (a heap allocator), `sma.sl` (a small one), `slab.sl` (fast small blocks), `pool.sl` (fixed-size objects) |
 | Data structures | `arr.sl` (list literals: sorting, searching), `dyn_arr.sl`, `deque.sl`, `hashmap.sl`, `set.sl`, `sortedmap.sl`, `pq.sl`, `intern.sl` |
-| Text | `str.sl`, `strbuf.sl`, `fmt.sl` (printf-style formatting), `encoding.sl` (hex, base64, percent-encoding), `regex.sl` (a backtracking matcher), `json.sl`, `csv.sl`, `ini.sl`, `diff.sl` (line diffs), `url.sl` |
+| Text | `str.sl`, `strbuf.sl`, `fmt.sl` (printf-style formatting), `unicode.sl` (widths, grapheme clusters, case), `encoding.sl` (hex, base64, percent-encoding), `regex.sl` (a backtracking matcher), `json.sl`, `csv.sl`, `ini.sl`, `diff.sl` (line diffs), `url.sl` |
 | Numbers | `math.sl` (integer math), `float.sl` (doubles), `bigint.sl` (integers of any size), `rand.sl` (xorshift64*, PCG32), `mt.sl` (Python's Mersenne Twister), `hash.sl` (FNV-1a, CRC-32, Adler-32, SHA-256, SHA-1, SipHash), `compress.sl` (inflate, zlib, gzip), `uuid.sl`, `bitset.sl` |
 | System | `linux.sl` (the system call numbers and flags), `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` (time zones), `poll.sl` (epoll, timerfd, eventfd), `term.sl`, `termios.sl`, `linedit.sl` (line editing with history and completion), `argparse.sl`, `log.sl` |
 | Network | `net.sl` (TCP and UDP sockets, IPv4 and IPv6), `dns.sl` (a stub resolver), `tls.sl` (TLS through OpenSSL), `http.sl` (an HTTP/1.1 server toolkit and client), `http_async.sl` (the server words for `async.sl`'s tasks) |

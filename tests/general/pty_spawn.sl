@@ -8,11 +8,12 @@ import process.sl
 import pty.sl
 
 word main
-    "sh" cmd_new "-c" cmd_arg "stty size; [ -t 0 ] && echo tty; read x; echo got $x" cmd_arg
+    "sh" cmd_new "-c" cmd_arg "read x; stty size; [ -t 0 ] && echo tty; echo got $x" cmd_arg
     with cmd in
         cmd @ 24 80 pty_spawn
         with pid m in
             m @ pty_size swap puti " " write_buf puti cr
+            # (sh reads first: the echo of the line comes before its output)
             m @ "hello\n" write_all drop
             # (the terminal's \r\n read as \n)
             m @ 10000 pty_read_all

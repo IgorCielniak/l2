@@ -1,0 +1,3 @@
+{
+  "description": "libs/text.sl against a plain string: 300 random insertions and deletions (some grouped), the text, every line start, the line of each position and two marks checked after each; a listener rebuilding the text; every change undone and redone; a branch"
+}

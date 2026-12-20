@@ -6,12 +6,22 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `libs/text.sl`: a text buffer for an editor. A piece table (the file as
+  read and an append buffer) with the newlines of each piece, so edits and
+  line <-> position cost O(pieces); marks with a gravity that follow
+  edits; an undo tree (`tb_undo`, `tb_redo`, `tb_redo_branch`, groups);
+  listeners called with each change (for an LSP client); `tb_find` and
+  `tb_regex_find`; `tb_save` writes beside the file and renames it over,
+  keeping its mode and owner, and `tb_changed_on_disk?` notices another
+  writer.
 - `stdlib/pty.sl`: pseudo-terminals. `pty_spawn` runs a process.sl command
   on a new one of the size given (its own session, the slave as its
   terminal), `pty_resize` and `pty_size`, `pty_read_all` reads its output
   until it ends, `pty_open` gives the two descriptors.
-- poll.sl's `wait_fd` keeps its pollfd in a local: no mapping made and
-  freed for each wait.
+- poll.sl's `wait_fd`, `timerfd_read` and `eventfd_signal` keep their
+  buffers in locals, and evloop.sl empties its list of ended watchers in
+  place: no mapping made and freed for each wait or each turn of the loop
+  (the leak checker's counts no longer depend on timing).
 - `stdlib/evloop.sl`: an event loop on epoll that runs a quotation per
   event: descriptors (`ev_on_fd`), timers (`ev_timer`, one-shot or
   repeating), signals (`ev_signal`), file changes (`ev_watch`) and children

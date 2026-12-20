@@ -119,11 +119,9 @@ end
 # How many times the timer expired since the last read (0 when none, as
 # the timer is nonblocking), or a negative errno.
 word timerfd_read
-    8 alloc
-    with fd buf in
-        fd @ buf @ 8 syscall.read
-        dup 8 == if drop buf @ @ else dup -11 == if drop 0 end
-        buf @ 8 free
+    0 with fd buf in
+        fd @ buf 8 syscall.read
+        dup 8 == if drop buf @ else dup -11 == if drop 0 end
     end
 end
 
@@ -136,12 +134,9 @@ end
 #eventfd_signal [*, fd | n] -> [* | res]
 # Adds n to the counter: 0 or a negative errno.
 word eventfd_signal
-    8 alloc
-    with fd n buf in
-        buf @ n @ !
-        fd @ buf @ 8 syscall.write
+    with fd n in
+        fd @ n 8 syscall.write
         dup 8 == if drop 0 end
-        buf @ 8 free
     end
 end
 

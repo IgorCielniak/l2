@@ -1,0 +1,772 @@
+# text - a text buffer for an editor: a piece table with lines, marks,
+# an undo tree and a stream of its changes
+#
+#   "notes.txt" tb_open drop                 # tb (and 0 or a negative errno)
+#   dup 0 "# " tb_insert                     # at the start
+#   dup tb_line_count puti                   # lines
+#   dup 3 tb_line 2dup puts str_free         # line 3 (from 0), without "\n"
+#   dup 10 1 tb_mark_new                     # a mark at 10 that edits move
+#   over tb_undo drop  over tb_redo drop     # back and forth
+#   over tb_save drop                        # to the file, atomically
+#   tb_free
+#
+# Positions are byte offsets, from 0 to tb_len; lines count from 0, each
+# ended by "\n" but the last.  The text is pieces of two strings that
+# never change: the original (the file as read) and an append buffer that
+# every insertion adds to, so an edit costs O(pieces) and keeps no copy
+# of the text.  Each piece knows its newlines, so line <-> position is
+# O(pieces) too.  Words that give text give a new string: free it with
+# str_free.
+#
+# A mark is a position that moves with the text around it.  Its gravity
+# decides an insertion right at it: 0 (left) stays before the new text, 1
+# (right) moves after it.  A mark inside deleted text goes to where the
+# deletion was.
+#
+# Undo: each change is a node of a tree whose root is the text as opened.
+# tb_undo goes to the parent and tb_redo to the child last visited, so
+# changes undone and then replaced by others are kept on another branch
+# (tb_redo_branch picks another child).  Changes between tb_group_begin
+# and tb_group_end make one node: one undo for a command's changes.
+#
+# Listeners (tb_listen) are called after every change to the text, also
+# those undo and redo make, with [*, pos, deleted_len, ins_addr | ins_len]:
+# what an LSP client or a compiler needs to follow the text.
+#
+# Buffer layout (128 bytes):
+#   [tb +  0] the original text      [tb +  8] its length
+#   [tb + 16] the append buffer (a strbuf)
+#   [tb + 24] the pieces (a dyn_arr of piece records)
+#   [tb + 32] the length             [tb + 40] the newlines
+#   [tb + 48] the marks (a dyn_arr)  [tb + 56] the undo node it is at
+#   [tb + 64] the undo tree's root   [tb + 72] the open group's node, or 0
+#   [tb + 80] the listeners (a dyn_arr of quotations)
+#   [tb + 88] the path (a string), 0 for none   [tb + 96] its length
+#   [tb + 104] the file's mtime (ns) when read or saved   [tb + 112] its size
+#   [tb + 120] the undo node saved last (0: the root, when opened)
+# Piece (32 bytes): [+0] 0 the original, 1 the append buffer, [+8] start,
+#   [+16] length, [+24] its newlines.
+# Mark (16 bytes): [+0] position, [+8] gravity.
+# Undo node (48 bytes): [+0] parent, [+8] children (a dyn_arr), [+16] the
+#   edits (a dyn_arr), [+24] the child redo goes to, [+32] its number.
+# Edit (40 bytes): [+0] position, [+8] deleted text, [+16] its length,
+#   [+24] inserted text, [+32] its length (both owned).
+
+import stdlib.sl
+import str.sl
+import strbuf.sl
+import dyn_arr.sl
+import hma.sl
+import fs.sl
+import quot.sl
+import regex.sl
+import gvars.sl
+
+# ---------------------------------------------------------------------------
+#  Pieces
+# ---------------------------------------------------------------------------
+
+#__tb_piece [*, src, start, len | nl] -> [* | piece]
+word __tb_piece
+    32 halloc
+    with s st n nl p in
+        p @ s @ ! p @ 8 + st @ ! p @ 16 + n @ ! p @ 24 + nl @ !
+        p @
+    end
+end
+
+#__tb_ptext [*, tb | piece] -> [*, addr | len]
+# The piece's text.
+word __tb_ptext
+    with tb p in
+        p @ @ if tb @ 16 + @ strbuf_data else tb @ @ end
+        p @ 8 + @ + p @ 16 + @
+    end
+end
+
+#__tb_npieces [* | tb] -> [* | n]
+word __tb_npieces 24 + @ da_len end
+
+#__tb_pget [*, tb | i] -> [* | piece]
+word __tb_pget swap 24 + @ swap da_get end
+
+#__tb_nl [*, addr | len] -> [* | n]
+# The newlines in the bytes.
+word __tb_nl 10 count_byte end
+
+#__tb_split [*, tb | pos] -> [* | i]
+# The index of the piece starting at pos, splitting the piece pos is in
+# (the number of pieces for the end of the text).
+word __tb_split
+    0 0 with tb pos i at in
+        begin
+            i @ tb @ __tb_npieces >= if i @ ret end
+            tb @ i @ __tb_pget
+            with p in
+                at @ pos @ == if i @ ret end
+                at @ p @ 16 + @ + pos @ > if
+                    # split p at pos - at
+                    pos @ at @ -
+                    with k in
+                        tb @ p @ __tb_ptext drop k @ __tb_nl
+                        with lnl in
+                            p @ @ p @ 8 + @ k @ + p @ 16 + @ k @ - p @ 24 + @ lnl @ - __tb_piece
+                            p @ 16 + k @ !
+                            p @ 24 + lnl @ !
+                            tb @ 24 + @ i @ 1 + rot da_insert tb @ 24 + swap !
+                        end
+                    end
+                    i @ 1 + ret
+                end
+                at at @ p @ 16 + @ + !
+            end
+            i i @ 1 + !
+        again
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Making and freeing
+# ---------------------------------------------------------------------------
+
+#__tb_node [* | parent] -> [* | node]
+word __tb_node
+    48 halloc
+    with parent n in
+        n @ parent @ !
+        n @ 8 + 4 da_new !
+        n @ 16 + 4 da_new !
+        n @ 24 + 0 !
+        n @ 32 + 0 !
+        parent @ if
+            parent @ 8 + dup @ n @ da_push !
+            parent @ 24 + n @ !
+        end
+        n @
+    end
+end
+
+#__tb_from [*, addr | len] -> [* | tb]
+# A buffer whose original text is the string (the buffer owns it).
+word __tb_from
+    128 halloc
+    with a n tb in
+        128 for tb @ 128 r@ - + 0 c! end
+        tb @ a @ !
+        tb @ 8 + n @ !
+        tb @ 16 + 64 strbuf_new !
+        tb @ 24 + 8 da_new !
+        n @ 0 > if
+            tb @ 24 + @ 0 0 n @ a @ n @ __tb_nl __tb_piece da_push drop
+        end
+        tb @ 32 + n @ !
+        tb @ 40 + a @ n @ __tb_nl !
+        tb @ 48 + 4 da_new !
+        0 __tb_node
+        tb @ 56 + over ! tb @ 64 + over ! tb @ 120 + swap !
+        tb @ 80 + 2 da_new !
+        tb @
+    end
+end
+
+#tb_new [*] -> [* | tb]
+# An empty buffer with no file.
+word tb_new "" str_copy __tb_from end
+
+#tb_from [*, addr | len] -> [* | tb]
+# A buffer holding a copy of the string, with no file.
+word tb_from str_copy __tb_from end
+
+#__tb_stat [* | tb] -> [*]
+# Notes the file's mtime and size.
+word __tb_stat
+    with tb in
+        tb @ 88 + @ tb @ 96 + @ file_mtime_ns tb @ 104 + swap !
+        tb @ 88 + @ tb @ 96 + @ file_size tb @ 112 + swap !
+    end
+end
+
+#tb_open [*, path_addr | path_len] -> [*, tb | res]
+# A buffer of the file (an empty one when there is no file: res -2, and
+# saving creates it), and 0 or a negative errno.
+word tb_open
+    with p pn in
+        p @ pn @ file_read
+        with a n ok in
+            ok @ if a @ n @ __tb_from 0 else
+                a @ if a @ n @ str_free end
+                tb_new n @
+            end
+        end
+        over 88 + p @ pn @ str_copy >r ! r> 2 pick 96 + swap !
+        over __tb_stat
+    end
+end
+
+#__tb_free_edits [* | node] -> [*]
+word __tb_free_edits
+    16 + @
+    with es in
+        es @ da_len upto
+            es @ swap da_get
+            with e in
+                e @ 8 + @ e @ 16 + @ str_free
+                e @ 24 + @ e @ 32 + @ str_free
+                e @ hfree
+            end
+        end
+        es @ da_free
+    end
+end
+
+#__tb_free_tree [* | node] -> [*]
+word __tb_free_tree
+    with n in
+        n @ 8 + @
+        with cs in
+            cs @ da_len upto cs @ swap da_get __tb_free_tree end
+            cs @ da_free
+        end
+        n @ __tb_free_edits
+        n @ hfree
+    end
+end
+
+#tb_free [* | tb] -> [*]
+# Frees the buffer, its undo tree, its listeners (with qfree) and its
+# marks.
+word tb_free
+    with tb in
+        tb @ 24 + @ dup da_len upto over swap da_get hfree end da_free
+        tb @ 48 + @ dup da_len upto over swap da_get hfree end da_free
+        tb @ 80 + @ dup da_len upto over swap da_get qfree end da_free
+        tb @ 64 + @ __tb_free_tree
+        tb @ @ tb @ 8 + @ str_free
+        tb @ 16 + @ strbuf_free
+        tb @ 88 + @ if tb @ 88 + @ tb @ 96 + @ str_free end
+        tb @ hfree
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Reading
+# ---------------------------------------------------------------------------
+
+#tb_len [* | tb] -> [* | n]
+# The length of the text in bytes.
+word tb_len 32 + @ end
+
+#tb_line_count [* | tb] -> [* | n]
+# The number of lines: the newlines plus one.
+word tb_line_count 40 + @ 1 + end
+
+#tb_slice [*, tb, pos | len] -> [*, addr | len]
+# The len bytes from pos, as a new string (fewer at the end of the text).
+word tb_slice
+    with tb pos n in
+        pos @ 0 max tb @ tb_len min pos swap !
+        n @ tb @ tb_len pos @ - min 0 max n swap !
+        n @ 16 + strbuf_new
+        0
+        with sb at in
+            tb @ __tb_npieces upto
+                n @ 0 <= if drop else
+                    tb @ swap __tb_pget
+                    with p in
+                        p @ 16 + @
+                        with pl in
+                            at @ pl @ + pos @ > if
+                                tb @ p @ __tb_ptext drop
+                                pos @ at @ - 0 max
+                                with pa skip in
+                                    pl @ skip @ - n @ min
+                                    with take in
+                                        sb @ pa @ skip @ + take @ strbuf_append sb swap !
+                                        n n @ take @ - !
+                                        pos pos @ take @ + !
+                                    end
+                                end
+                            end
+                            at at @ pl @ + !
+                        end
+                    end
+                end
+            end
+            sb @ strbuf_detach
+        end
+    end
+end
+
+#tb_text [* | tb] -> [*, addr | len]
+# The whole text, as a new string.
+word tb_text 0 over tb_len tb_slice end
+
+#tb_byte [*, tb | pos] -> [* | byte]
+# The byte at pos, or -1 outside the text.
+word tb_byte
+    0 with tb pos at in
+        pos @ 0 < pos @ tb @ tb_len >= or if -1 ret end
+        tb @ __tb_npieces upto
+            tb @ swap __tb_pget
+            with p in
+                at @ p @ 16 + @ + pos @ > if
+                    tb @ p @ __tb_ptext drop pos @ at @ - + c@ ret
+                end
+                at at @ p @ 16 + @ + !
+            end
+        end
+        -1
+    end
+end
+
+#tb_line_start [*, tb | line] -> [* | pos]
+# Where the line starts (the end of the text for a line past the last).
+word tb_line_start
+    0 with tb line at in
+        line @ 0 <= if 0 ret end
+        tb @ __tb_npieces upto
+            tb @ swap __tb_pget
+            with p in
+                p @ 24 + @ line @ >= if
+                    # the line-th newline is in this piece
+                    tb @ p @ __tb_ptext
+                    with a n in
+                        n @ upto
+                            a @ over + c@ 10 == if
+                                line line @ 1 - !
+                                line @ 0 == if at @ + 1 + ret end
+                            end
+                            drop
+                        end
+                    end
+                end
+                line line @ p @ 24 + @ - !
+                at at @ p @ 16 + @ + !
+            end
+        end
+        tb @ tb_len
+    end
+end
+
+#tb_line_of [*, tb | pos] -> [* | line]
+# The line pos is on.
+word tb_line_of
+    0 0 with tb pos at line in
+        tb @ __tb_npieces upto
+            tb @ swap __tb_pget
+            with p in
+                at @ p @ 16 + @ + pos @ > if
+                    tb @ p @ __tb_ptext drop pos @ at @ - __tb_nl line @ + ret
+                end
+                line line @ p @ 24 + @ + !
+                at at @ p @ 16 + @ + !
+            end
+        end
+        line @
+    end
+end
+
+#tb_line_end [*, tb | line] -> [* | pos]
+# Where the line's text ends (its newline, or the end of the text).
+word tb_line_end
+    with tb line in
+        line @ tb @ tb_line_count 1 - >= if tb @ tb_len ret end
+        tb @ line @ 1 + tb_line_start 1 -
+    end
+end
+
+#tb_line [*, tb | line] -> [*, addr | len]
+# The line's text without its newline, as a new string.
+word tb_line
+    with tb line in
+        tb @ line @ tb_line_start
+        tb @ line @ tb_line_end over -
+        tb @ -rot tb_slice
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Changing: the edits themselves
+# ---------------------------------------------------------------------------
+
+#__tb_move [*, mpos, pos, del, ins | gravity] -> [* | mpos]
+# Where a mark goes when del bytes at pos are replaced by ins bytes:
+# after the replaced text, it moves with what follows; inside it, or at
+# pos, it goes to the start of the new text (gravity 0) or its end (1).
+word __tb_move
+    with mp pos del ins g in
+        mp @ pos @ < if mp @ ret end
+        mp @ pos @ del @ + > del @ 0 > mp @ pos @ del @ + == and or if mp @ ins @ + del @ - ret end
+        pos @ g @ if ins @ + end
+    end
+end
+
+#__tb_notify [*, tb, pos, del, ins_addr | ins_len] -> [*]
+# Moves the marks and calls the listeners.
+word __tb_notify
+    with tb pos del ia in_n in
+        tb @ 48 + @
+        with ms in
+            ms @ da_len upto
+                ms @ swap da_get
+                with m in
+                    m @ m @ @ pos @ del @ in_n @ m @ 8 + @ __tb_move !
+                end
+            end
+        end
+        tb @ 80 + @
+        with ls in
+            ls @ da_len upto
+                pos @ del @ ia @ in_n @ ls @ 5 pick da_get qcall drop
+            end
+        end
+    end
+end
+
+#__tb_delete [*, tb, pos | len] -> [*]
+# Deletes the bytes (no undo record).
+word __tb_delete
+    with tb pos n in
+        n @ 0 <= if ret end
+        tb @ pos @ __tb_split
+        tb @ pos @ n @ + __tb_split
+        with i j in
+            j @ i @ - for
+                tb @ 24 + @ i @ da_remove
+                with arr p in
+                    tb @ 40 + dup @ p @ 24 + @ - !
+                    p @ hfree
+                end
+            end
+        end
+        tb @ 32 + dup @ n @ - !
+    end
+end
+
+#__tb_insert [*, tb, pos, addr | len] -> [*]
+# Inserts the bytes (no undo record).
+word __tb_insert
+    with tb pos a n in
+        n @ 0 <= if ret end
+        tb @ 16 + @ strbuf_len
+        a @ n @ __tb_nl
+        with start nl in
+            tb @ 16 + @ a @ n @ strbuf_append tb @ 16 + swap !
+            tb @ pos @ __tb_split
+            with i in
+                # (typing on: the piece before ends where the append buffer did)
+                i @ 0 > if
+                    tb @ i @ 1 - __tb_pget
+                    with p in
+                        p @ @ 1 == p @ 8 + @ p @ 16 + @ + start @ == and if
+                            p @ 16 + dup @ n @ + !
+                            p @ 24 + dup @ nl @ + !
+                            tb @ 32 + dup @ n @ + !
+                            tb @ 40 + dup @ nl @ + !
+                            ret
+                        end
+                    end
+                end
+                tb @ 24 + @ i @ 1 start @ n @ nl @ __tb_piece da_insert tb @ 24 + swap !
+            end
+            tb @ 32 + dup @ n @ + !
+            tb @ 40 + dup @ nl @ + !
+        end
+    end
+end
+
+#__tb_apply [*, tb, pos, del_len, ins_addr | ins_len] -> [*]
+# Replaces del_len bytes at pos with the text, and tells the marks and
+# listeners.
+word __tb_apply
+    with tb pos dn ia in_n in
+        tb @ pos @ dn @ __tb_delete
+        tb @ pos @ ia @ in_n @ __tb_insert
+        tb @ pos @ dn @ ia @ in_n @ __tb_notify
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Changing, with undo
+# ---------------------------------------------------------------------------
+
+global __tb_counter
+
+#__tb_record [*, tb, pos, del_addr, del_len, ins_addr | ins_len] -> [*]
+# Adds the edit (whose strings it takes) to the open group's node, or to
+# a new node of its own.
+word __tb_record
+    with tb pos da dn ia in_n in
+        tb @ 72 + @ dup 0 == if
+            drop tb @ 56 + @ __tb_node
+            __tb_counter dup @ 1 + ! __tb_counter @ over 32 + swap !
+            tb @ 56 + over !
+        end
+        40 halloc
+        with node e in
+            e @ pos @ ! e @ 8 + da @ ! e @ 16 + dn @ ! e @ 24 + ia @ ! e @ 32 + in_n @ !
+            node @ 16 + dup @ e @ da_push !
+        end
+    end
+end
+
+#tb_replace [*, tb, pos, del_len, addr | len] -> [*]
+# Replaces del_len bytes at pos with the string (an undoable change).
+word tb_replace
+    with tb pos dn a n in
+        pos @ 0 max tb @ tb_len min pos swap !
+        dn @ tb @ tb_len pos @ - min 0 max dn swap !
+        dn @ 0 == n @ 0 == and if ret end
+        tb @ pos @ dn @ tb_slice
+        a @ n @ str_copy
+        with da dl ia il in
+            tb @ pos @ dn @ a @ n @ __tb_apply
+            tb @ pos @ da @ dl @ ia @ il @ __tb_record
+        end
+    end
+end
+
+#tb_insert [*, tb, pos, addr | len] -> [*]
+# Inserts the string at pos.
+word tb_insert with tb pos a n in tb @ pos @ 0 a @ n @ tb_replace end end
+
+#tb_delete [*, tb, pos | len] -> [*]
+# Deletes len bytes at pos.
+word tb_delete with tb pos n in tb @ pos @ n @ "" tb_replace end end
+
+#tb_group_begin [* | tb] -> [*]
+# Starts a group: the changes until tb_group_end are undone as one.
+# Groups do not nest (a begin inside one does nothing).
+word tb_group_begin
+    with tb in
+        tb @ 72 + @ if ret end
+        tb @ 56 + @ __tb_node
+        __tb_counter dup @ 1 + ! __tb_counter @ over 32 + swap !
+        dup tb @ 56 + swap ! tb @ 72 + swap !
+    end
+end
+
+#tb_group_end [* | tb] -> [*]
+# Ends the group (a group with no change leaves no node).
+word tb_group_end
+    with tb in
+        tb @ 72 + @
+        with g in
+            g @ 0 == if ret end
+            tb @ 72 + 0 !
+            g @ 16 + @ da_len 0 == if
+                # (the empty node: off its parent, which is current again)
+                g @ @
+                with parent in
+                    parent @ 8 + @ da_pop 2drop
+                    parent @ 8 + @ dup da_len 0 > if da_last else drop 0 end parent @ 24 + swap !
+                    tb @ 56 + parent @ !
+                end
+                g @ __tb_free_edits g @ 8 + @ da_free g @ hfree
+            end
+        end
+    end
+end
+
+#tb_undo [* | tb] -> [* | flag]
+# Undoes the last change (or group): 1, or 0 at the tree's root.
+word tb_undo
+    with tb in
+        tb @ tb_group_end
+        tb @ 56 + @
+        with n in
+            n @ @ 0 == if 0 ret end
+            n @ 16 + @
+            with es in
+                es @ da_len for
+                    es @ r@ 1 - da_get
+                    with e in
+                        tb @ e @ @ e @ 32 + @ e @ 8 + @ e @ 16 + @ __tb_apply
+                    end
+                end
+            end
+            n @ @ 24 + n @ !
+            tb @ 56 + n @ @ !
+            1
+        end
+    end
+end
+
+#tb_redo [* | tb] -> [* | flag]
+# Redoes the change last undone from here (the child last visited): 1, or
+# 0 when there is none.
+word tb_redo
+    with tb in
+        tb @ tb_group_end
+        tb @ 56 + @ 24 + @
+        with n in
+            n @ 0 == if 0 ret end
+            n @ 16 + @
+            with es in
+                es @ da_len upto
+                    es @ swap da_get
+                    with e in
+                        tb @ e @ @ e @ 16 + @ e @ 24 + @ e @ 32 + @ __tb_apply
+                    end
+                end
+            end
+            tb @ 56 + n @ !
+            1
+        end
+    end
+end
+
+#tb_redo_branch [*, tb | i] -> [* | flag]
+# Makes child i of the change the buffer is at the one tb_redo goes to:
+# 1, or 0 when there is no such child.
+word tb_redo_branch
+    with tb i in
+        tb @ 56 + @ 8 + @
+        with cs in
+            i @ 0 < i @ cs @ da_len >= or if 0 ret end
+            tb @ 56 + @ 24 + cs @ i @ da_get !
+            1
+        end
+    end
+end
+
+#tb_branches [* | tb] -> [* | n]
+# How many changes were made from the change the buffer is at (tb_redo
+# takes one of them).
+word tb_branches 56 + @ 8 + @ da_len end
+
+#tb_modified? [* | tb] -> [* | flag]
+# 1 when the text is not the one last saved (or opened).
+word tb_modified? dup 56 + @ swap 120 + @ != end
+
+# ---------------------------------------------------------------------------
+#  Marks and listeners
+# ---------------------------------------------------------------------------
+
+#tb_mark_new [*, tb, pos | gravity] -> [* | mark]
+# A mark at pos (gravity 0: left, 1: right).
+word tb_mark_new
+    16 halloc
+    with tb pos g m in
+        m @ pos @ 0 max tb @ tb_len min !
+        m @ 8 + g @ !
+        tb @ 48 + dup @ m @ da_push !
+        m @
+    end
+end
+
+#tb_mark_pos [* | mark] -> [* | pos]
+word tb_mark_pos @ end
+
+#tb_mark_set [*, mark | pos] -> [*]
+word tb_mark_set ! end
+
+#tb_mark_free [*, tb | mark] -> [*]
+# Removes the mark from the buffer and frees it.
+word tb_mark_free
+    with tb m in
+        tb @ 48 + @ dup m @ da_find
+        dup 0 >= if da_swap_remove 2drop else 2drop end
+        m @ hfree
+    end
+end
+
+#tb_listen [*, tb | q] -> [*]
+# Calls the quotation ([*, pos, deleted_len, ins_addr | ins_len] -> [*])
+# after each change; the buffer frees it.
+word tb_listen
+    with tb q in tb @ 80 + dup @ q @ da_push ! end
+end
+
+# ---------------------------------------------------------------------------
+#  Searching
+# ---------------------------------------------------------------------------
+
+#tb_find [*, tb, from, addr | len] -> [* | pos]
+# The first position from `from` on where the string is, or -1.
+word tb_find
+    with tb from a n in
+        n @ 0 == if from @ ret end
+        tb @ from @ tb @ tb_len from @ - tb_slice
+        with t tn in
+            t @ tn @ a @ n @ index_of
+            dup 0 >= if from @ + end
+            t @ tn @ str_free
+        end
+    end
+end
+
+#tb_regex_find [*, tb, from | re] -> [*, start | end]
+# The first match of the compiled regex (regex.sl) from `from` on: its
+# start and end, or -1 -1.
+word tb_regex_find
+    with tb from re in
+        tb @ tb_text
+        with t tn in
+            re @ t @ tn @ from @ regex_search_from
+            if re @ 0 regex_group else -1 -1 end
+            t @ tn @ str_free
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Saving
+# ---------------------------------------------------------------------------
+
+#tb_path [* | tb] -> [*, addr | len]
+# The buffer's file ("" for none).
+word tb_path dup 88 + @ dup if swap 96 + @ else nip 0 end end
+
+#tb_set_path [*, tb, addr | len] -> [*]
+# Sets the file the buffer saves to.
+word tb_set_path
+    with tb a n in
+        tb @ 88 + @ if tb @ 88 + @ tb @ 96 + @ str_free end
+        a @ n @ str_copy tb @ 96 + swap ! tb @ 88 + swap !
+        tb @ 104 + 0 ! tb @ 112 + -1 !
+    end
+end
+
+#tb_changed_on_disk? [* | tb] -> [* | flag]
+# 1 when the file's mtime or size is not what it was when read or saved
+# last (something else wrote it).
+word tb_changed_on_disk?
+    with tb in
+        tb @ 88 + @ 0 == if 0 ret end
+        tb @ 88 + @ tb @ 96 + @ file_mtime_ns tb @ 104 + @ !=
+        tb @ 88 + @ tb @ 96 + @ file_size tb @ 112 + @ != or
+    end
+end
+
+#tb_save [* | tb] -> [* | res]
+# Writes the text to the buffer's file: to a new file beside it, renamed
+# over it, keeping its mode and (where it may) its owner; a new file gets
+# 0644.  0 or a negative errno (-22 with no path).
+word tb_save
+    with tb in
+        tb @ 88 + @ 0 == if -22 ret end
+        tb @ 88 + @ tb @ 96 + @
+        with p pn in
+            p @ pn @ file_mode
+            # (the owner, from the struct stat file_mode filled)
+            dup 0 >= if __fs_stat_buf dup 28 + u32@ swap 32 + u32@ else -1 -1 end
+            tb @ tb_text
+            with mode uid gid t tn in
+                p @ pn @ t @ tn @ file_write_atomic
+                t @ tn @ str_free
+                dup 0 < if ret end
+                drop
+                mode @ 0 >= if
+                    p @ pn @ mode @ 4095 band chmod drop
+                    p @ pn @ 0 __fs_cpath dup 0 > if uid @ gid @ syscall.chown end drop
+                else
+                    p @ pn @ 420 chmod drop
+                end
+                tb @ __tb_stat
+                tb @ 120 + tb @ 56 + @ !
+                0
+            end
+        end
+    end
+end

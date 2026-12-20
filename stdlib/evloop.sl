@@ -79,13 +79,12 @@ end
 #__ev_free_dead [* | loop] -> [*]
 # Frees the watchers ended since the last round.
 word __ev_free_dead
-    24 + dup @
-    with slot dead in
+    24 + @
+    with dead in
         dead @ da_len upto
             dead @ swap da_get hfree
         end
-        dead @ da_free
-        slot @ 8 da_new !
+        dead @ da_clear drop
     end
 end
 

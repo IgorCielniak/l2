@@ -211,6 +211,17 @@ test "the undo tree: g- g+, :earlier, :later, :undolist"
     out "2        0 s ago" assert-contains
 end
 
+test "fixes: ^ and $ in searches, e over UTF-8, pastes in normal mode, a map typing itself"
+    "x\nyy\nfoo\n" "/^^foo\r\nx" "x\nyy\noo\n" edits
+    "foo\nyy foo\n" "/foo$\r\nx" "foo\nyy oo\n" edits
+    "aż bż\n" "eex" "aż b\n" edits
+    # (a paste in normal mode goes in as text, its tabs kept; . types it again)
+    "abc\n" "l^[[200~dd ggdG\tx^[[201~" "add ggdG\txbc\n" edits
+    "abc\n" "l^[[200~XY^[[201~." "aXXYYbc\n" edits
+    # (a plain click lets the other cursors go: u undoes what came after alone)
+    "ab\nab\nab\n" "^N^NcZ\e\n^[[<0;2;3M^[[<0;2;3m\nx\nu" "Z\nZ\nab\n" edits
+end
+
 test "writing: :w FILE, :wa, :wqa refused when a buffer cannot be written"
     # (:w FILE over a file there only with !; a copy when the buffer has a file)
     "w" scratch-path mkdir_p drop "w/b.txt" "bee\n" write-scratch 2drop

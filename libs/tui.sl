@@ -379,6 +379,7 @@ end
 sized_global __tui_saved 64     # the termios settings tui_init found
 sized_global __tui_work 64
 global __tui_raw                # 1 between tui_init and tui_end
+global __tui_fd                 # the terminal: a copy of fd 1 tui_init made (0: fd 1 itself)
 global __tui_winch              # 1 when SIGWINCH came since the last key
 global __tui_mouse              # 1 while mouse reports are on
 global __tui_paste              # 1 while bracketed paste is on
@@ -392,7 +393,7 @@ sized_global __tui_pfd 8        # a pollfd
 
 #__tui_write [*, addr | len] -> [*]
 # Writes the bytes to stdout (all of them).
-word __tui_write 1 -rot write_all drop end
+word __tui_write __tui_fd @ dup 0 == if drop 1 end -rot write_all drop end
 
 #__tui_on_winch [* | sig] -> [*]
 word __tui_on_winch drop __tui_winch 1 ! end
@@ -509,6 +510,10 @@ word tui_init
     0 isatty 1 isatty and not if 0 ret end
     __tui_nocolor 1 term_color? not !
     __tui_truecolor __tui_truecolor_env !
+    # (the screen is written to a copy of fd 1: a program that points fd 1
+    # elsewhere for a while, to capture output, still draws, and a crash
+    # then still restores the terminal)
+    __tui_fd @ 0 == if 1 1030 10 syscall.fcntl dup 0 < if drop 0 end __tui_fd swap ! end
     __tui_enter not if 0 ret end
     1 __tui_signals
     1

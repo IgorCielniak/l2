@@ -347,6 +347,7 @@ global g_loop
 global g_msg                    # the message under the windows (a strbuf)
 global g_argx                   # ex-arg's argument with ~ made the home directory (a strbuf)
 global g_failed                 # 1 after an error or a motion that could not move (a macro stops)
+global g_script_depth           # how many scripts are running, one inside another
 global g_play_depth             # how many macros are being played, one inside another
 global g_msg_err
 global g_cmd                    # the command line (a tui_input)
@@ -402,6 +403,7 @@ global g_macro_keys             # its keys
 global g_macros                 # the macros: a dyn_arr of keys per register
 global g_last_macro
 global g_pasting                # 1 between the paste markers
+global g_paste_normal           # 1 while a paste begun in normal mode goes in
 global g_hl                     # each byte's class while a line is drawn (a strbuf)
 global g_ctrlw                  # 1 after Ctrl-W
 global g_vert                   # 1 while :vert runs its command (side by side, the width)
@@ -495,7 +497,7 @@ global g_mc_gen                 # counts mc-clear's (a replay stops when they go
 global g_mc_buf
 global g_mc_keys                # the keys of the command, to run again at each
 global g_mc_mode0               # the mode it started in
-global g_mc_grp                 # 1 while the group of a command at every cursor is open
+global g_mc_grp                 # the text whose group of a command at every cursor is open (0: none)
 global g_mc_play                # 1 while the others run it
 global g_mc_skip                # 1: the command made or moved cursors (not run again)
 global g_mc_pat                 # what Ctrl-N looks for (a strbuf), and 1 for a whole word
@@ -2414,18 +2416,29 @@ word word-fwd
     end
 end
 
+#char-start-at [*, addr | p] -> [* | p]
+# The start of the UTF-8 character whose byte p is.
+word char-start-at
+    with a p in
+        while p @ 0 > if a @ p @ + c@ 192 band 128 == else 0 end do p p @ 1 - ! end
+        p @
+    end
+end
+
 #word-end [*, addr, len | p] -> [* | p]
-# The end of the word (e): the last character of the next word's run.
+# The end of the word (e): the last character of the next word's run (its
+# first byte).
 word word-end
     with a n p in
         p p @ 1 + !
+        while p @ n @ < if a @ p @ + c@ 192 band 128 == else 0 end do p p @ 1 + ! end
         while p @ n @ < if a @ p @ cls-at 0 == else 0 end do p p @ 1 + ! end
-        p @ n @ >= if n @ 1 - 0 max ret end
+        p @ n @ >= if a @ n @ 1 - 0 max char-start-at ret end
         a @ p @ cls-at
         with c in
             while p @ 1 + n @ < if a @ p @ 1 + cls-at c @ == else 0 end do p p @ 1 + ! end
         end
-        p @
+        a @ p @ char-start-at
     end
 end
 
@@ -2600,7 +2613,7 @@ word search-from
     with p d in
         g_search @ strbuf_len 0 == if "no search yet" say-err -1 ret end
         g_hls_on 1 !
-        g_search @ strbuf_str 0 regex_compile
+        g_search @ strbuf_str REGEX_MULTILINE regex_compile
         dup 0 == if drop regex_error say-err -1 ret end
         with re in
             d @ 0 > if
@@ -3594,7 +3607,7 @@ end
 #ins-tab [*] -> [*]
 # Tab: spaces to the next stop of sw columns (expandtab), or a tab.
 word ins-tab
-    g_expand @ not if "\t" ins-text ret end
+    g_expand @ not g_pasting @ or if "\t" ins-text ret end
     " " g_sw @ cur-col g_sw @ % - str_repeat
     2dup ins-text str_free
 end
@@ -3813,7 +3826,12 @@ word insert-key
         k @ 14 == if 1 cmp-step ret end
         k @ 16 == if -1 cmp-step ret end
         k @ TUI_KEY_PASTE_START == if g_pasting 1 ! ret end
-        k @ TUI_KEY_PASTE_END == if g_pasting 0 ! ret end
+        k @ TUI_KEY_PASTE_END == if
+            g_pasting 0 !
+            # (a paste begun in normal mode: back to it, as Esc)
+            g_paste_normal @ if g_paste_normal 0 ! g_rec TUI_KEY_ESC push TUI_KEY_ESC insert-key end
+            ret
+        end
         k @ TUI_KEY_ESC == if
             g_bi @ if bi-finish end
             g_mode M_NORMAL !
@@ -3858,7 +3876,7 @@ word incsearch-show
     g_cmd @ tui_input_text
     with a n in
         n @ 0 == if ret end
-        a @ n @ 0 regex_compile
+        a @ n @ REGEX_MULTILINE regex_compile
         with re in
             re @ 0 == if ret end
             g_sdir @ 0 > if
@@ -5065,6 +5083,16 @@ word handle-one
             k @ help-key if ret end
         end
         g_mode @ M_CMD == if g_rec k @ push k @ cmd-key g_incmd @ idle? and if command-end end ret end
+        # (a paste in normal or visual mode: the text put in at the cursor,
+        # as i would, not run as keys)
+        k @ TUI_KEY_PASTE_START == g_mode @ M_NORMAL == visual? or and cbuf term? not and if
+            visual? if visual-end end
+            reset-op
+            g_incmd @ not if command-start end
+            g_rec 105 push 105 normal-key
+            g_mode @ M_INSERT == if g_rec k @ push g_pasting 1 ! g_paste_normal 1 ! end
+            ret
+        end
         idle? g_incmd @ not and if command-start end
         g_rec k @ push
         k @ normal-key
@@ -6110,7 +6138,7 @@ word ex-grep
     ex-arg dup 0 == if 2drop "grep: a pattern" say-err ret end
     32 split_char
     with parts in
-        parts @ 0 strlist_get 0 regex_compile
+        parts @ 0 strlist_get REGEX_MULTILINE regex_compile
         with re in
             re @ 0 == if regex_error say-err parts @ strlist_free ret end
             "grep " ex-arg str_cat 2dup qf-clear str_free
@@ -7426,7 +7454,8 @@ word mouse-click
             w @ 0 == if ret end
             g_mdrag part @ ! g_mdrag_win w @ !
             part @ 1 != if ret end
-            w @ g_win @ != if visual? if visual-end end end
+            w @ g_win @ != g_bi @ or if mouse-leave-modes end
+            cmp-end
             g_win w @ !
             cbuf term? if ret end
             visual? if visual-end end
@@ -7492,6 +7521,14 @@ word mouse-wheel
     end
 end
 
+#mouse-leave-modes [*] -> [*]
+# The window or tab page about to change under the mouse: insert mode (a
+# block insert, a completion) and visual mode ended as Esc ends them.
+word mouse-leave-modes
+    g_mode @ M_INSERT == if g_rec TUI_KEY_ESC push TUI_KEY_ESC insert-key end
+    visual? if visual-end end
+end
+
 #mouse-event [* | key] -> [*]
 # A mouse key, in any mode.
 word mouse-event
@@ -7508,7 +7545,7 @@ word mouse-event
             ret
         end
         k @ TUI_KEY_CLICK == tabs? and tui_mouse_row 0 == and if
-            tui_mouse_col tab-at-col dup 0 >= if tab-go else drop end ret
+            tui_mouse_col tab-at-col dup 0 >= if mouse-leave-modes tab-go else drop end ret
         end
         k @ TUI_KEY_CLICK == if mouse-click ret end
         k @ TUI_KEY_DRAG == if mouse-drag ret end
@@ -7758,12 +7795,23 @@ word mc-rec-free
     end
 end
 
+#mc-gone [*] -> [*]
+# The last of the other cursors gone: their group closed (in insert mode
+# the insert goes on as a change of its own).
+word mc-gone
+    g_mc_buf 0 ! g_mc_win 0 !
+    g_mc_grp @ if
+        g_mc_grp @ tb_group_end g_mc_grp 0 !
+        g_mode @ M_INSERT == g_replay @ 0 == and g_mc_play @ 0 == and if ctb dup tb_group_begin g_group_tb swap ! end
+    end
+end
+
 #mc-clear [*] -> [*]
 # The other cursors gone (the main one stays).
 word mc-clear
     g_mc @ da_len upto g_mc @ swap da_get mc-rec-free end
     g_mc @ da_clear drop
-    g_mc_buf 0 ! g_mc_win 0 !
+    mc-gone
     g_mc_gen g_mc_gen @ 1 + !
 end
 
@@ -7802,7 +7850,7 @@ word mc-pop
         g_win @ c @ Mc.want@ Win.want!
         c @ 0 Mc.anchor! c @ mc-rec-free
     end
-    mc? not if g_mc_buf 0 ! g_mc_win 0 ! end
+    mc? not if mc-gone end
 end
 
 #mc-merge [*] -> [*]
@@ -7821,7 +7869,7 @@ word mc-merge
             end
         end
     end
-    mc? not if g_mc_buf 0 ! g_mc_win 0 ! end
+    mc? not if mc-gone end
 end
 
 
@@ -7971,13 +8019,13 @@ end
 # One undo group for a command at every cursor.
 word mc-group-begin
     g_mc_grp @ if ret end
-    ctb tb_group_begin g_mc_grp 1 !
+    ctb dup tb_group_begin g_mc_grp swap !
 end
 
 #mc-group-end [*] -> [*]
 word mc-group-end
     g_mc_grp @ 0 == if ret end
-    ctb tb_group_end g_mc_grp 0 !
+    g_mc_grp @ tb_group_end g_mc_grp 0 !
 end
 
 #mc-handle [* | key] -> [*]
@@ -8243,7 +8291,7 @@ word mc-toggle-at
                 with c in
                     c @ Mc.pos@ tb_mark_pos p @ == if
                         c @ mc-rec-free g_mc @ i @ da_remove 2drop
-                        mc? not if g_mc_buf 0 ! g_mc_win 0 ! end
+                        mc? not if mc-gone end
                         mc? if mc-status else "one cursor again" say end
                         ret
                     end
@@ -8277,7 +8325,7 @@ word ex-mcall
         ex-arg str_copy
     end
     with ra rn in
-        ra @ rn @ 0 regex_compile
+        ra @ rn @ REGEX_MULTILINE regex_compile
         ra @ rn @ str_free
     end
     with re in
@@ -8696,7 +8744,7 @@ word hl-regex
         g_hl_pat @ strbuf_str a @ n @ streq if g_hl_re @ ret end
         g_hl_re @ if g_hl_re @ regex_free end
         g_hl_pat @ strbuf_reset a @ n @ strbuf_append drop
-        a @ n @ 0 regex_compile dup g_hl_re swap !
+        a @ n @ REGEX_MULTILINE regex_compile dup g_hl_re swap !
     end
 end
 
@@ -10247,9 +10295,13 @@ end
 # A script's quotation run: what it prints shown, an error it throws
 # reported, and what it leaves on the stack dropped.
 word script-call
+    # (one inside another, as a map that types its own keys: 50 deep at most)
+    g_script_depth @ 50 >= if drop "scripts nested too deep (a map that types its own keys?)" say-err ret end
     capture-begin depth
     with q d in
+        g_script_depth g_script_depth @ 1 + !
         try q @ qcall catch script-error end
+        g_script_depth g_script_depth @ 1 - !
         while depth d @ > do drop end
         capture-end
         with oa on in on @ if oa @ on @ 0 show-output else oa @ on @ str_free end end
@@ -12084,5 +12136,7 @@ word main
         rows @ if rows @ cols @ ka @ kn @ run-headless else run-tui end
     end
     g_run_out @ if g_run_out @ g_run_out_n @ unlink drop end
+    # (a check still running: stopped, its copy of the file removed)
+    g_chk_pid @ if g_chk_pid @ SIGTERM kill drop g_chk_path @ g_chk_pathn @ unlink drop end
     0
 end

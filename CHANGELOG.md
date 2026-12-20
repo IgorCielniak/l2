@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 docs` navigation: `{` `}` go to the previous or next file (the
+  library), category, section or tab (Everything), and in a text or an
+  entry to the previous or next heading; `m` and a letter set a mark, `'`
+  and the letter go back to it; `:` goes to an entry by its name; the
+  library's names in the references' entries and in a word's description
+  are links too. The mouse switch moved from `m` to `M`.
 - `l2 docs` on a terminal 150 columns wide or more shows the list and the
   selected entry side by side; `--theme dark|light|none` chooses the
   colours (none, bold, dim, underline and reverse only, is the default

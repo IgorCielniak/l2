@@ -524,11 +524,12 @@ test "l2docs: the detail view (the stack columns, references, links)"
     out "Calls (3)\n  strbuf_new  strbuf_append  strbuf_detach\n" assert-contains
     out "Called by (" assert-contains out "In the same file (" assert-contains
     out "│ word str_cat" assert-contains
-    # (Tab selects a link, Enter follows it, Backspace goes back)
+    # (Tab selects a link, Enter follows it, Backspace goes back; the
+    # description's str_free first)
     "/str_cat\r\r\t\r" "12x100" screen
-    out "\nstrbuf_new " assert-contains
+    out "\nstr_free " assert-contains
     "/str_cat\r\r\t\t\r" "12x100" screen
-    out "\nstrbuf_append " assert-contains
+    out "\nstrbuf_new " assert-contains
     "/str_cat\r\r\t\r" +backspace "12x100" screen
     out "\nstr_cat " assert-contains
     # (Backspace with nothing before: the list)
@@ -552,6 +553,31 @@ test "l2docs: the split screen, the themes, the position"
     out "L2 docs" assert-contains
     "--theme purple" l2docs
     code 0 assert!= err "--theme takes dark, light or none" assert-contains
+end
+
+test "l2docs: navigation (files, marks, go to, the references' links)"
+    # ({ } the next and the previous file)
+    "}" "8x100" screen
+    out " stdlib/core.sl:" assert-not-contains
+    "}{" "8x100" screen
+    out " stdlib/core.sl:" assert-contains
+    # (: goes to an entry by its name)
+    ":str_cat\r" "12x100" screen
+    out "\nstr_cat " assert-contains out "Stack effect" assert-contains
+    ":ct-lang-activate\r" "12x100" screen
+    out "Section " assert-contains
+    ":nothing_here\r" "8x100" screen
+    out "no entry of that name" assert-contains
+    # (marks: m and a letter, ' and the letter)
+    "jjjma\nGgg'a" "8x100" screen
+    out " 4/" assert-contains
+    "/str_cat\r\rmb\e\n'b" "12x100" screen
+    out "Stack effect" assert-contains
+    "'z" "8x100" screen
+    out "no such mark" assert-contains
+    # (a word the language reference names opens in the library)
+    "2/with\r\r\t\r" "40x100" screen
+    out "Stack effect" assert-contains out "File          stdlib/" assert-contains
 end
 
 test "l2docs on a pseudo-terminal"

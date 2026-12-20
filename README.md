@@ -1450,8 +1450,11 @@ file's other words: Tab selects one, Enter follows it, Backspace goes back;
 a section's text), `]` and `[` go to the next and the previous one, the kind bar over the library's list (`<`
 `>` or a click) and `f` filter the words by kind, `f` also by their cells in and
 out and by file, `e` opens the word's file in `$EDITOR`, and `?` lists the
-keys. A terminal 150 columns wide or more shows the list and the selected
-entry side by side; `--theme light` and `--theme none` (the default when
+keys. `{` `}` go to the previous or next file,
+category, section or heading, `m` and a letter set a mark (`'` and the letter
+go back to it), `:` goes to an entry by its name, and the library's names in
+the references and the descriptions are links too. A terminal 150 columns
+wide or more shows the list and the selected entry side by side; `--theme light` and `--theme none` (the default when
 `NO_COLOR` is set) change the colours. When stdout is not a terminal (or with `--list`) it prints the entries
 the query finds instead, a line each (`--tab lang`, `--tab ct` and `--tab all`
 for the others'); `--help` lists its options. `l2c --docs` and

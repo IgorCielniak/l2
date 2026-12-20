@@ -2139,6 +2139,73 @@ word link-step
     end
 end
 
+#name-byte? [* | byte] -> [* | flag]
+# Whether a byte can be in a word's name as text names one (not white
+# space nor , ; ( ) ` " and quotes).
+word name-byte-in-text?
+    dup 32 > over 44 != and over 59 != and over 40 != and over 41 != and over 96 != and over 34 != and swap 39 != and
+end
+
+#linkable? [*, i, addr, len | code] -> [* | flag]
+# Whether a name in a line of text should link to library entry i: not an
+# operator, a number or a keyword, not a compile-time word in code, and in prose
+# only a name that does not read as a plain word (it holds _ ? ! > @ - or
+# a digit).
+word linkable?
+    with i a n code in
+        n @ 2 < if 0 ret end
+        a @ n @ operator? a @ n @ number? or a @ n @ keyword? or if 0 ret end
+        code @ if i @ E_KIND ent K_CT != ret end
+        n @ upto
+            a @ swap + c@
+            with b in
+                b @ 95 == b @ 63 == or b @ 33 == or b @ 62 == or b @ 64 == or b @ 45 == or b @ is_digit? or if 1 ret end
+            end
+        end
+        0
+    end
+end
+
+#link-names [* | from] -> [*]
+# Links the names of library entries in the detail view's lines from line
+# from on (code lines, g_a_code's, link more of them).
+word link-names
+    g_detail @ TuiView.lines@ g_detail @ TuiView.text@ strbuf_data
+    with from ls base in
+        g_detail @ tui_view_line_count from @ - 0 max upto
+            from @ +
+            with l in
+                ls @ l @ 3 * da_get ls @ l @ 3 * 1 + da_get ls @ l @ 3 * 2 + da_get g_a_code @ ==
+                0
+                with off len code at in
+                    while at @ len @ < do
+                        base @ off @ + at @ + c@ name-byte-in-text? if
+                            at @
+                            while dup len @ < if base @ off @ + over + c@ name-byte-in-text? else 0 end do 1 + end
+                            # (a full stop, a colon at the end of it are the text's)
+                            while dup at @ > if base @ off @ + over 1 - + c@ dup 46 == swap 58 == or else 0 end do 1 - end
+                            with e in
+                                base @ off @ + at @ + e @ at @ -
+                                with ta tn in
+                                    ta @ tn @ ent-named
+                                    with j in
+                                        j @ 0 >= if j @ ta @ tn @ code @ linkable? else 0 end if
+                                            g_detail @ l @ at @ tn @ j @ add-link
+                                        end
+                                    end
+                                end
+                                at e @ at @ 1 + max !
+                            end
+                        else
+                            at at @ 1 + !
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 #follow-link [*] -> [*]
 # Opens the entry the selected link names (the one shown kept for
 # Backspace).
@@ -2190,7 +2257,9 @@ word lib-detail
         i @ E_EFF ent-str nip 0 > if vblank i @ E_EFF ent-str add-stack-columns end
         vblank
         "Description" g_a_head @ vadd
+        g_detail @ tui_view_line_count
         i @ E_DESC ent-str dup 0 == if 2drop "  (none)" g_a_dim @ vadd else 2 add-paras end
+        link-names
         vblank
         "Source" g_a_head @ vadd
         g_texts @ i @ E_FILE ent strlist_get
@@ -2309,8 +2378,8 @@ word fill-detail
     with t i in
         g_links @ da_clear drop g_lsel -1 !
         t @ T_LIB == if i @ lib-detail end
-        t @ T_LANG == if i @ lang-detail end
-        t @ T_CT == if i @ ct-detail end
+        t @ T_LANG == if i @ lang-detail 0 link-names end
+        t @ T_CT == if i @ ct-detail 0 link-names end
         g_detail @ "" g_a_hl @ tui_view_highlight
         g_pv_tab t @ ! g_pv_ent i @ !
     end
@@ -2697,6 +2766,7 @@ end
 # text is (a new string).
 word status-text
     128 strbuf_new 32 strbuf_append_char
+    g_msgn @ if g_msg @ g_msgn @ strbuf_append strbuf_detach ret end
     g_mode @ M_DETAIL == g_tab @ list-tab? not or if
         g_mode @ M_DETAIL == if g_detail @ else cur-view end
         with v in
@@ -2771,7 +2841,11 @@ c                   the language reference's category
 s S                 the compile-time reference's section and scope
 t                   the compile-time reference's whole text, or its entries
 o                   the whole compile-time reference at the entry
-m                   the mouse on or off (clicks, the wheel)
+{ }                 the previous or next file (library), category, section,
+                    tab (Everything); in a text or an entry, heading
+m a-z, ' a-z        set a mark; back to it
+:                   go to an entry by its name
+M                   the mouse on or off (clicks, the wheel)
 Ctrl-L Ctrl-Z       redraw; suspend
 q Ctrl-C            quit
 
@@ -2906,7 +2980,11 @@ word draw
                 end
             end
         end
-        g_searching @ if
+        g_going @ if
+            g_scr @ h @ 1 - 0 "go to:" TUI_BOLD tui_put drop
+            g_goto @ g_scr @ h @ 1 - 7 w @ 36 - 0 tui_input_draw
+            g_scr @ h @ 1 - w @ 28 - "Enter open  Esc cancel" TUI_BOLD TUI_CYAN tfg TUI_DIM w @ tui_hints drop
+        else g_searching @ if
             g_scr @ h @ 1 - 0 "/" TUI_BOLD tui_put drop
             g_mode @ M_DETAIL == if g_dfind @ else g_tab @ tab-input end
             g_scr @ h @ 1 - 1 w @ 30 - 0 tui_input_draw
@@ -2943,6 +3021,159 @@ word set-tab
     g_searching 0 !
 end
 
+global g_pend                   # m or ' waiting for the mark's letter, else 0
+sized_global g_marks 832        # a-z: set, tab, mode, entry (or a text's top row) of each
+global g_going                  # 1 while the bottom line is the go-to prompt
+global g_goto                   # its input
+global g_msg                    # a message for the status line (a string literal), until a key
+global g_msgn
+
+#say [*, addr | len] -> [*]
+# A message in the status line (a string that stays: a literal).
+word say g_msgn swap ! g_msg swap ! end
+
+#mark-set [* | letter] -> [*]
+# Mark letter: the entry shown, or the list's selected one, or the text's
+# place.
+word mark-set
+    'a' - 4 * cells g_marks +
+    with m in
+        m @ 1 !
+        g_mode @ M_DETAIL == if
+            m @ 8 + g_dkind @ ! m @ 16 + M_DETAIL ! m @ 24 + g_dent @ !
+        else
+            m @ 8 + g_tab @ ! m @ 16 + M_LIST !
+            m @ 24 + g_tab @ list-tab? if g_tab @ hit else cur-view tui_view_top end !
+        end
+        "mark set" say
+    end
+end
+
+#mark-jump [* | letter] -> [*]
+# Back to mark letter.
+word mark-jump
+    'a' - 4 * cells g_marks +
+    with m in
+        m @ @ not if "no such mark" say ret end
+        m @ 8 + @ m @ 16 + @ m @ 24 + @
+        with t md e in
+            md @ M_DETAIL == if t @ list-tab? not if t @ set-tab end t @ e @ show-entry ret end
+            t @ set-tab
+            t @ list-tab? if
+                t @ tab-hits
+                with hs in
+                    hs @ da_len upto
+                        with p in hs @ p @ da_get e @ == if t @ tab-list p @ tui_list_select end end
+                    end
+                end
+            else
+                cur-view e @ tui_view_set_top
+            end
+        end
+    end
+end
+
+#pend-key [* | key] -> [*]
+# The letter after m (a mark set) or ' (back to it).
+word pend-key
+    g_pend @ g_pend 0 !
+    with k p in
+        k @ 'a' < k @ 'z' > or if ret end
+        p @ 'm' == if k @ mark-set else k @ mark-jump end
+    end
+end
+
+#hit-group [*, tab | pos] -> [* | group]
+# What groups the list's entries for { and }: the library's file, the
+# language reference's category, the compile-time reference's section,
+# the tab of a hit of the search over every tab.
+word hit-group
+    with t p in
+        t @ tab-hits p @ da_get
+        with i in
+            t @ T_LIB == if i @ E_FILE ent ret end
+            t @ T_LANG == if g_cats @ i @ LE_CAT lang-str strlist_index_of ret end
+            t @ T_CT == if i @ CE_SEC ct ret end
+            i @ 32 shr
+        end
+    end
+end
+
+#group-step [* | step] -> [*]
+# The first entry in the list of the next (1) or previous (-1) group in
+# the groups' order (the library's files, the categories, the sections,
+# the tabs).
+word group-step
+    g_tab @ tab-list tui_list_sel g_tab @ tab-hits da_len -1 -1
+    with d p n best at in
+        n @ 0 == if ret end
+        g_tab @ p @ hit-group
+        with g in
+            n @ upto
+                with q in
+                    g_tab @ q @ hit-group
+                    with x in
+                        d @ 0 > if x @ g @ > else x @ g @ < end
+                        if
+                            at @ 0 < d @ 0 > if x @ best @ < else x @ best @ > end or if best x @ ! at q @ ! end
+                        end
+                    end
+                end
+            end
+            at @ 0 >= if g_tab @ tab-list at @ tui_list_select end
+        end
+    end
+end
+
+#heading-step [*, view | step] -> [*]
+# The view scrolled to its next (1) or previous (-1) heading line (one in
+# g_a_head or g_a_title).
+word heading-step
+    with v d in
+        v @ TuiView.rows@ da_len 0 == if ret end
+        v @ TuiView.rows@ v @ tui_view_top 4 * da_get v @ TuiView.lines@ v @ tui_view_line_count
+        with cur ls n in
+            cur @ d @ +
+            with l in
+                while l @ 0 >= l @ n @ < and if ls @ l @ 3 * 2 + da_get dup g_a_head @ != swap g_a_title @ != and else 0 end do
+                    l l @ d @ + !
+                end
+                l @ 0 >= l @ n @ < and if v @ l @ tui_view_goto end
+            end
+        end
+    end
+end
+
+#go-to [*, addr | len] -> [*]
+# Opens the entry of the name: the library's, else the compile-time
+# reference's, else a section of the language reference's.
+word go-to
+    with a n in
+        n @ 0 == if ret end
+        a @ n @ ent-named
+        dup 0 >= if T_LIB set-tab T_LIB swap show-entry ret end drop
+        nct upto
+            with i in i @ CE_NAME ct-str a @ n @ streq if T_CT set-tab T_CT i @ show-entry ret end end
+        end
+        nlang upto
+            with i in i @ LE_NAME lang-str a @ n @ streq_ci if T_LANG set-tab T_LANG i @ show-entry ret end end
+        end
+        "no entry of that name" say
+    end
+end
+
+#goto-key [* | key] -> [*]
+# A key while the go-to prompt is open.
+word goto-key
+    with k in
+        g_goto @ k @ tui_input_key
+        with res in
+            res @ TUI_INPUT_SUBMIT == if g_going 0 ! g_goto @ tui_input_text go-to ret end
+            res @ TUI_INPUT_CANCEL == if g_going 0 ! end
+        end
+    end
+end
+
 #tab-key? [* | key] -> [* | handled]
 # The keys every view has: another tab, the help, the mouse, quitting.
 word tab-key?
@@ -2954,7 +3185,9 @@ word tab-key?
         k @ 'P' == if T_PHIL set-tab 1 ret end
         k @ 'L' == if T_LIC set-tab 1 ret end
         k @ '?' == k @ TUI_KEY_F1 == or if g_prev g_mode @ ! g_mode M_HELP ! 1 ret end
-        k @ 'm' == if g_mouse g_mouse @ not ! g_headless @ not if g_mouse @ tui_mouse end 1 ret end
+        k @ 'M' == if g_mouse g_mouse @ not ! g_headless @ not if g_mouse @ tui_mouse end 1 ret end
+        k @ 'm' == k @ 39 == or if g_pend k @ ! 1 ret end
+        k @ ':' == if g_going 1 ! g_goto @ "" tui_input_set 1 ret end
         k @ TUI_KEY_CLICK == tui_mouse_row 1 == and if
             g_names @ 0 tui_mouse_col tui_tab_at dup 0 >= if set-tab 1 else drop 0 end ret
         end
@@ -3093,6 +3326,8 @@ word list-key
         k @ TUI_KEY_ENTER == k @ 'l' == or k @ TUI_KEY_RIGHT == or if show-detail ret end
         k @ '/' == if start-search ret end
         k @ 'q' == if g_quit 1 ! ret end
+        k @ '}' == if 1 group-step ret end
+        k @ '{' == if -1 group-step ret end
         k @ TUI_KEY_ESC == if g_tab @ tab-input "" tui_input_set apply-search ret end
         g_tab @ T_LIB == if
             k @ '>' == if 1 kind-step ret end
@@ -3135,6 +3370,8 @@ word view-key
         k @ '/' == if start-search ret end
         k @ 'n' == if cur-view 1 tui_view_find drop ret end
         k @ 'N' == if cur-view -1 tui_view_find drop ret end
+        k @ '}' == if cur-view 1 heading-step ret end
+        k @ '{' == if cur-view -1 heading-step ret end
         k @ 'q' == if g_quit 1 ! ret end
         k @ TUI_KEY_ESC == if cur-view "" g_a_hl @ tui_view_highlight g_tab @ tab-input "" tui_input_set ret end
         g_tab @ T_CT == k @ 't' == and if g_ctfull 0 ! ret end
@@ -3173,6 +3410,8 @@ word detail-key
         k @ '/' == if start-search ret end
         k @ 'n' == if g_detail @ 1 tui_view_find drop ret end
         k @ 'N' == if g_detail @ -1 tui_view_find drop ret end
+        k @ '}' == if g_detail @ 1 heading-step ret end
+        k @ '{' == if g_detail @ -1 heading-step ret end
         k @ 'e' == g_dkind @ T_LIB == and if g_dent @ edit-entry ret end
         k @ 'o' == g_dkind @ T_CT == and if
             T_CT tab-view g_dent @ CE_FROM ct tui_view_goto
@@ -3221,6 +3460,9 @@ word handle
         k @ 26 == if g_headless @ not if tui_suspend g_scr @ tui_invalidate end ret end
         g_mode @ M_HELP == if g_mode g_prev @ ! ret end
         g_mode @ M_FILTER == if k @ filter-key ret end
+        g_msgn 0 !
+        g_pend @ if k @ pend-key ret end
+        g_going @ if k @ goto-key ret end
         g_searching @ if k @ search-key ret end
         g_mode @ M_DETAIL == if k @ detail-key ret end
         g_tab @ list-tab? if k @ list-key else k @ view-key end
@@ -3321,6 +3563,7 @@ word setup
     T_LIC "LICENSE" read-doc text-view
     tui_view_new g_detail swap !
     tui_input_new g_dfind swap !
+    tui_input_new g_goto swap !
     64 strbuf_new g_saved swap !
     strlist_new g_hist swap !
 end

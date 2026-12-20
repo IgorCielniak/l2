@@ -488,6 +488,7 @@ global g_qf_buf                 # ... its buffer (0: not made yet), and what mad
 global g_qf_title
 global g_mc                     # the other cursors (Mc records), their window and buffer
 global g_mc_win
+global g_mc_gen                 # counts mc-clear's (a replay stops when they go)
 global g_mc_buf
 global g_mc_keys                # the keys of the command, to run again at each
 global g_mc_mode0               # the mode it started in
@@ -800,6 +801,8 @@ word buf-retext
         end
         g_group_tb @ b @ Buf.tb@ == if g_group_tb 0 ! end
         g_mc_buf @ b @ == if mc-clear end
+        # (a selection in the old text: let go)
+        g_vanchor @ cbuf b @ == and if g_vanchor 0 ! visual? if g_mode M_NORMAL ! end end
         b @ folds-clear
         b @ Buf.tb@ tb_free
         b @ tb @ Buf.tb!
@@ -1193,6 +1196,17 @@ word win-split
     end
 end
 
+#win-forget [* | win] -> [*]
+# A window about to be freed: what points to it let go (the help's, a
+# drag's, the other cursors', which go at the next key).
+word win-forget
+    with w in
+        g_help_win @ w @ == if g_help_win 0 ! g_help_prev 0 ! end
+        g_mdrag_win @ w @ == if g_mdrag 0 ! g_mdrag_win 0 ! end
+        g_mc_win @ w @ == if g_mc_win -1 ! end
+    end
+end
+
 #win-close [* | win] -> [*]
 # Takes the window out of the layout and frees it (not the last one): its
 # room given to the one next to it; the first window becomes the current
@@ -1206,6 +1220,7 @@ word win-close
             leaf @ Node.kids@ da_free leaf @ hfree
         end
         g_wins @ dup w @ da_find da_remove 2drop
+        w @ win-forget
         w @ Win.buf@ Buf.tb@ w @ Win.cur@ tb_mark_free
         w @ hfree
         g_win @ w @ == if g_win g_wins @ 0 da_get ! end
@@ -4305,8 +4320,8 @@ word define-commands
     "tabnew" &ex-tabnew quot cmd-define
     "tabe" &ex-tabnew quot cmd-define
     "tabedit" &ex-tabnew quot cmd-define
-    "tabclose" q( g_tab @ tab-close ) cmd-define
-    "tabc" q( g_tab @ tab-close ) cmd-define
+    "tabclose" &ex-tabclose quot cmd-define
+    "tabc" &ex-tabclose quot cmd-define
     "tabonly" &ex-tabonly quot cmd-define
     "tabo" &ex-tabonly quot cmd-define
     "tabn" q( ex-arg parse_int if 1 - else drop g_tab @ 1 + end tab-go ) cmd-define
@@ -4413,7 +4428,7 @@ word define-command-docs
     "tabnew" ":tabnew [FILE]" "a tab page after this one, a window on the file (an empty buffer without one)" doc-cmd
     "tabe" ":tabe [FILE]" "the same as :tabnew" doc-cmd
     "tabedit" ":tabedit [FILE]" "the same as :tabnew" doc-cmd
-    "tabclose" ":tabclose" "the tab page closed, its windows with it (not the last one)" doc-cmd
+    "tabclose" ":tabclose [N]" "the tab page (tab page N) closed, its windows with it (not the last one)" doc-cmd
     "tabc" ":tabc" "the same as :tabclose" doc-cmd
     "tabonly" ":tabonly" "the other tab pages closed" doc-cmd
     "tabo" ":tabo" "the same as :tabonly" doc-cmd
@@ -6858,7 +6873,7 @@ word ex-blame
         with oa on ea en code in
             code @ 0 != if
                 "blame: " ea @ en @ dup 0 == if 2drop "git failed" end 10 split_char dup 0 strlist_get str_copy
-                with sl ra rn in sl @ strlist_free 2dup ra @ rn @ str_cat 2swap str_free ra @ rn @ str_free end
+                with sl ra rn in sl @ strlist_free ra @ rn @ str_cat ra @ rn @ str_free end
                 say-str g_msg_err 1 !
             else
                 oa @ on @ blame-text popup
@@ -7472,7 +7487,7 @@ word wins-free
     with ws r in
         ws @ da_len upto
             ws @ swap da_get
-            with w in w @ Win.buf@ Buf.tb@ w @ Win.cur@ tb_mark_free w @ hfree end
+            with w in w @ win-forget w @ Win.buf@ Buf.tb@ w @ Win.cur@ tb_mark_free w @ hfree end
         end
         ws @ da_free
         r @ node-free
@@ -7498,10 +7513,23 @@ word tab-close
             t @ Tab.wins@ t @ Tab.root@ wins-free
             g_tabs @ i @ da_remove 2drop t @ hfree
         end
-        g_help_win @ if g_help_win @ all-wins da_find 0 < if g_help_win 0 ! end end
-        g_tab @ i @ >= g_tab @ 0 > and if g_tab g_tab @ 1 - ! end
-        g_tab @ i @ 1 - max 0 max g_tabs @ da_len 1 - min tab-load
+        # (the current one again; when it was the one closed, the one before
+        # it, or the first)
+        g_tab @ i @ > if g_tab g_tab @ 1 - ! end
+        g_tab @ i @ == if g_tab i @ 1 - 0 max ! end
+        g_tab @ tab-load
         g_tabs @ da_len 1 == if g_tabs @ 0 da_get hfree g_tabs @ da_clear drop g_tab 0 ! end
+    end
+end
+
+#ex-tabclose [*] -> [*]
+# :tabclose [N]: the current tab page closed, or tab page N.
+word ex-tabclose
+    ex-arg nip 0 == if g_tab @ tab-close ret end
+    count-arg
+    with n in
+        tabs? not n @ 1 < or n @ g_tabs @ da_len > or if "no such tab page" say-err ret end
+        n @ 1 - tab-close
     end
 end
 
@@ -7633,6 +7661,7 @@ word mc-clear
     g_mc @ da_len upto g_mc @ swap da_get mc-rec-free end
     g_mc @ da_clear drop
     g_mc_buf 0 ! g_mc_win 0 !
+    g_mc_gen g_mc_gen @ 1 + !
 end
 
 #mc-check [*] -> [*]
@@ -7777,15 +7806,21 @@ word mc-replay
         g_regs @ 0 da_get strbuf_str str_copy g_reglines @ 0 da_get
         # (what the repeat of the main cursor's command keeps: as it was)
         g_rec @ da_clone g_incmd @ g_isdot @ g_changes_at @
-        with mp ma mw mm ra rn rl rk ic id ca in
+        # (and what it ran in: a replay that leaves it, or that lets the
+        # cursors go (a help link followed), stops there)
+        ctb cbuf g_win @ g_mc_gen @ 0
+        with mp ma mw mm ra rn rl rk ic id ca tb0 b0 w0 gen0 stop in
             g_mc_play 1 ! g_replay g_replay @ 1 + !
             g_mc @ da_len upto
+                stop @ if drop continue end
                 g_mc @ swap da_get
                 with c in
                     c @ Mc.pos@ tb_mark_pos cpos!
                     g_vanchor c @ Mc.anchor@ !
                     g_win @ c @ Mc.want@ Win.want!
                     g_mode m0 @ !
+                    # (visual mode without a selection here: one of its character)
+                    g_vanchor @ 0 == visual? and if ctb cpos 0 tb_mark_new g_vanchor swap ! end
                     c @ Mc.reg@ if
                         g_regs @ 0 da_get strbuf_reset c @ Mc.reg@ strbuf_str strbuf_append drop
                         g_reglines @ c @ Mc.regl@ 0 da_set
@@ -7793,6 +7828,8 @@ word mc-replay
                     reset-op
                     ks @ if ks @ da_len upto ks @ swap da_get handle-one end else mc-cmp-apply end
                     reset-op
+                    g_mc_gen @ gen0 @ != if stop 1 ! continue end
+                    ctb tb0 @ != g_win @ w0 @ != or if mc-clear stop 1 ! continue end
                     c @ Mc.pos@ cpos tb_mark_set
                     c @ g_vanchor @ Mc.anchor!
                     c @ g_win @ Win.want@ Mc.want!
@@ -7805,8 +7842,16 @@ word mc-replay
             end
             g_mc_play 0 ! g_replay g_replay @ 1 - !
             g_rec @ da_free g_rec rk @ ! g_incmd ic @ ! g_isdot id @ ! g_changes_at ca @ !
-            mp @ tb_mark_pos cpos! ctb mp @ tb_mark_free
-            g_vanchor ma @ ! g_win @ mw @ Win.want! g_mode mm @ !
+            g_regs @ 0 da_get strbuf_reset ra @ rn @ strbuf_append drop
+            g_reglines @ rl @ 0 da_set
+            # (the main cursor's place and selection again, when their text is)
+            b0 @ Buf.tb@ tb0 @ == g_win @ w0 @ == and if
+                mp @ tb_mark_pos cpos! tb0 @ mp @ tb_mark_free
+                g_vanchor ma @ ! g_win @ mw @ Win.want! g_mode mm @ !
+            else
+                b0 @ Buf.tb@ tb0 @ == if tb0 @ mp @ tb_mark_free end
+                g_vanchor 0 ! visual? if g_mode M_NORMAL ! end
+            end
             # (a cursor's selection without its visual mode: let go)
             visual? not if
                 g_mc @ da_len upto
@@ -7841,6 +7886,8 @@ word mc-handle
     with k in
         mc-check
         mc? not if k @ handle-one ret end
+        # (a plain click: one cursor again, there; the wheel keeps them)
+        k @ TUI_KEY_CLICK == if mc-clear end
         k @ mouse-key? g_pick @ or if k @ handle-one ret end
         k @ TUI_KEY_ESC == g_mode @ M_NORMAL == and idle? and if
             mc-clear "one cursor again" say ret

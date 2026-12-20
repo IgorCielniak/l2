@@ -541,6 +541,12 @@ test "tab pages: :tabnew, gt gT, :tabclose, :tabonly, :tabs, the tab line, sessi
     # (a click on a label goes to its tab page; a change shows +)
     "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n\e[<0;3;1M" "8x50" lev out " 1 ay" assert-contains
     "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\nx\n:tabnew b.txt\r" "8x50" lev out " 1 a.txt +" assert-contains
+    # (closing a tab page with more than one window: the others intact)
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:help\r\n:tabnew b.txt\r\n:q\r\n:q\r" "8x50" lev out " ay" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:help\r\n:tabonly\r" "12x50" lev out "HELP" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew\r\n:help\r\n:tabnew b.txt\r\n:tabclose\r" "12x50" lev out "HELP" assert-contains
+    # (closing a later one stays on the current one)
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:tabnew c.txt\r\n:tabfirst\r\n:tabclose 3\r" "8x50" lev out " 1 ay" assert-contains
     # (a session has them all)
     "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:vs b.txt\r\n:tabnew c.txt\r\n:mksession!\r" "8x50" lev
     "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:source Session.sl\r" "8x50" lev
@@ -577,6 +583,8 @@ test "cursors: Ctrl-N, Ctrl-X, Ctrl-P, Ctrl-Down, V Ctrl-N, :mcall, clicks, one 
     # (Esc: one again; :, u run once)
     "a\nb\n" "^[[1;5B\e\nx" "a\n\n" edits
     "a\nb\n" "^[[1;5B:s/$/!/\r" "a\nb!\n" edits
+    # (a plain click or drag: one cursor again)
+    "abcdef\nabcdef\n" "^[[1;5B^[[<0;9;1M^[[<32;11;1M^[[<0;11;1m\nd" "abcde\nabcdef\n" edits
     # (drawn, counted)
     "e.txt" "a b\na b\n" "^[[1;5B" "6x40" lev last-row "2 cursors" assert-starts-with
     "e.txt" "a b\na b\n" "^[[1;5B\e" "6x40" lev last-row "one cursor again" assert-str=

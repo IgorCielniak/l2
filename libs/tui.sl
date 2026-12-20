@@ -61,7 +61,9 @@
 #
 # tui_init installs handlers for SIGWINCH (the next tui_read_key gives
 # TUI_KEY_RESIZE) and for SIGTERM, SIGHUP, SIGINT and SIGQUIT, which
-# restore the terminal and end the program (128 + the signal).  Raw mode
+# restore the terminal and end the program (128 + the signal), and for the
+# faults (SIGSEGV, SIGBUS, SIGFPE, SIGILL), which restore it and then end
+# the program with the signal as they would without a handler.  Raw mode
 # turns off the keys' signals: Ctrl-C reads as 3 and Ctrl-Z as 26
 # (tui_suspend stops the program as Ctrl-Z would).
 
@@ -446,6 +448,28 @@ end
 word __tui_on_fatal __tui_leave 128 + exit end
 callback void __tui_on_fatal(int sig)
 
+#__tui_on_crash [* | sig] -> [*]
+# A fault (SIGSEGV, SIGBUS, SIGFPE, SIGILL): the terminal restored, the
+# signal's default action back; the faulting instruction then runs again
+# and ends the program with the signal (a core dump as without the
+# handler).
+word __tui_on_crash __tui_leave signal_default drop end
+callback void __tui_on_crash(int sig)
+
+#__tui_crash_signals [* | on] -> [*]
+# The fault signals' handler installed (on) or their default actions.
+word __tui_crash_signals
+    if
+        11 __tui_on_crash.cb signal_handle drop     # SIGSEGV
+        7 __tui_on_crash.cb signal_handle drop      # SIGBUS
+        8 __tui_on_crash.cb signal_handle drop      # SIGFPE
+        4 __tui_on_crash.cb signal_handle drop      # SIGILL
+    else
+        11 signal_default drop 7 signal_default drop
+        8 signal_default drop 4 signal_default drop
+    end
+end
+
 #__tui_signals [* | on] -> [*]
 # Installs tui_init's signal handlers (on) or the default actions.
 word __tui_signals
@@ -455,7 +479,9 @@ word __tui_signals
         SIGHUP __tui_on_fatal.cb signal_handle drop
         SIGINT __tui_on_fatal.cb signal_handle drop
         SIGQUIT __tui_on_fatal.cb signal_handle drop
+        1 __tui_crash_signals
     else
+        0 __tui_crash_signals
         28 signal_default drop      # SIGWINCH
         SIGTERM signal_default drop
         SIGHUP signal_default drop

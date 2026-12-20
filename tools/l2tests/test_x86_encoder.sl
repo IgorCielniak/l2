@@ -35,7 +35,7 @@ global __x86_k
 word table-block
     "main.c" root-path file_read not if "cannot read main.c" fail-test end
     with a n in
-        a @ n @ "/* ---- x86-64 instruction table (tools/gen_x86_table.py; do not edit) ---- */" index_of
+        a @ n @ "/* ---- x86-64 instruction table (" index_of
         a @ n @ "/* ---- end of the x86-64 instruction table ---- */" index_of
         with b e in
             b @ 0 < e @ b @ < or if "main.c has no x86-64 instruction table" fail-test end

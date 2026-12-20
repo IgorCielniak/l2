@@ -38121,7 +38121,7 @@ static bool asm_is_jump(const char *m) {
     return !strcmp(m, "jmp") || (m[0] == 'j' && asm_condition(m + 1) >= 0);
 }
 
-/* ---- x86-64 instruction table (tools/gen_x86_table.py; do not edit) ---- */
+/* ---- x86-64 instruction table (tools/gen_x86_table.sl; do not edit) ---- */
 /*
  * Derived from NASM's x86/insns.dat (NASM 2.16.03):
  *   Copyright 1996-2024 The NASM Authors - All Rights Reserved

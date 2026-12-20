@@ -16,6 +16,10 @@ numbers: a build is the commit it comes from, which both compilers print with
   source, edited by hand alongside main.c: `tools/gen_l2s_ssa.py` and
   `tools/l2s_ssa/` (its C-to-L2 translator, on pycparser) are gone, and so is
   test_selfhost's check that the file is the translation of main.c.
+- `tools/gen_x86_table.sl` writes main.c's x86-64 instruction and register
+  tables from a NASM 2.16.03 source tree (`--nasm-src DIR`, `--check`,
+  `--print`), as `gen_x86_table.py`, now gone, did: the same tables, byte for
+  byte.
 - `tools/gen_linux_sl.sl` writes `stdlib/linux.sl` from `syscall_64.tbl`, the
   same file `gen_linux_sl.py`, now gone, wrote.
 - `make man` runs `tools/gen_man.sl` (built into `build/gen_man`), which

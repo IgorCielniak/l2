@@ -1288,7 +1288,7 @@ l2c and l2s assemble the program with their own assembler and write the executab
 themselves (an object that `ld` links when the program has externs or libraries, or for
 `--artifact`, `--pie` and `--libc`). The encoder writes nasm's bytes for every
 instruction nasm takes in 64-bit mode: the common ones by hand-written cases, the rest
-from nasm's instruction table (`tools/gen_x86_table.py` turns nasm's `insns.dat` into
+from nasm's instruction table (`tools/gen_x86_table.sl` turns nasm's `insns.dat` into
 it), matched and encoded as nasm does (`tools/l2tests/test_x86_encoder.sl` checks it against
 nasm). `--backend nasm` (or `L2_BACKEND=nasm`) uses `nasm` and `ld` instead, as does
 the `--debug` build of an object or a library, and any program the own assembler

@@ -13406,7 +13406,7 @@ static const struct { const char *needle, *code, *category, *phase; } l2_error_c
     {"\001", "ct-diagnostic-raised", "ct_diagnostic", "ct-diagnostic"},
 };
 
-/* BEGIN GENERATED DIAGNOSTIC CODES (tools/gen_diag_codes.py) */
+/* BEGIN DIAGNOSTIC CODES */
 static const struct { const char *code, *category, *phase; } l2_code_registry[] = {
     {"cimport-unreadable", "import_error", "import"},
     {"compilation-aborted", "compilation_error", "compile"},
@@ -13567,7 +13567,7 @@ static const struct { const char *code, *category, *phase; } l2_code_registry[] 
     {"warning-unused", "promoted_warning", "warning"},
     {"warning-unused-import", "promoted_warning", "warning"},
 };
-/* END GENERATED DIAGNOSTIC CODES */
+/* END DIAGNOSTIC CODES */
 
 /* The code its raiser gave the last error, kept for its report after a
  * recovery dispatch read it (l2c). */
@@ -55681,7 +55681,7 @@ static void parser_restore_snapshot(Parser *parser, RestorePoint *selected) {
 
 
 /* Each code's note and help, as the Python compiler gives them. */
-/* BEGIN GENERATED DIAGNOSTIC EXPLAIN (tools/gen_diag_codes.py) */
+/* BEGIN DIAGNOSTIC EXPLAIN */
 static const struct { const char *code, *text; } diag_explain[] = {
     {"cimport-unreadable",
      "cimport-unreadable\n"
@@ -56557,9 +56557,9 @@ static const struct { const char *code, *text; } diag_explain[] = {
      "\n"
      "No word, macro or constant defined by an imported file (or the files it imports) is named in the file that imports it (-W unused-import).\n"},
 };
-/* END GENERATED DIAGNOSTIC EXPLAIN */
+/* END DIAGNOSTIC EXPLAIN */
 
-/* BEGIN GENERATED DIAGNOSTIC HELP (tools/gen_diag_codes.py) */
+/* BEGIN DIAGNOSTIC HELP */
 static const struct { const char *code, *hint, *help1, *help2; } diag_help[] = {
     {"parser-unexpected-eof", "the parser reached end-of-file before closing the current construct", "add the missing closing token such as `end`, `;`, `}`, `)`, or `]`", NULL},
     {"lexer-unterminated-string", "string literal started but was never closed", "add a closing double quote (\")", "escape embedded quotes inside strings"},
@@ -56580,7 +56580,7 @@ static const struct { const char *code, *hint, *help1, *help2; } diag_help[] = {
     {"internal-parser", "the parser raised an unexpected internal exception", "re-run with a minimal reproduction and report this as a compiler bug", NULL},
     {"internal-ct-exception", "unexpected exception while executing compile-time code", "re-run with a reduced repro and report this as a compiler bug", NULL},
 };
-/* END GENERATED DIAGNOSTIC HELP */
+/* END DIAGNOSTIC HELP */
 
 /* L2_FORCE_COLOR, CLICOLOR_FORCE, NO_COLOR, CLICOLOR, then whether stderr
  * is a terminal. */
@@ -66488,7 +66488,7 @@ static void cli_compile_end(CompileTimeVM *vm, const char *source, const char *a
     ct_event_publish(vm, "compile.end", ct_make_map(payload), NULL);
 }
 
-/* BEGIN GENERATED L2C HELP (tools/gen_l2c_help.py) */
+/* BEGIN L2C HELP */
 static const char l2c_help_text[] =
     "usage: l2c SOURCE.sl [options] [-- program arguments]\n"
     "\n"
@@ -66676,7 +66676,7 @@ static const char l2c_help_text[] =
     "  --lint                enable every warning and lint (as -W all): self-\n"
     "                        recursion, unreachable, idiom, typed-effects, exit-\n"
     "                        code, main-effect, unused, unused-import\n";
-/* END GENERATED L2C HELP */
+/* END L2C HELP */
 
 /* The options that take the next argument as their value. */
 static const char *const cli_value_options[] = {

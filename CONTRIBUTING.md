@@ -288,11 +288,12 @@ The Python tools these came from (`tools/c_diagnostics_parity.py`,
 `tools/c_asm_parity.py` and `tools/c_events_parity.py` still run `main.py`, and
 only the frozen tests use them.
 
-`main.c`'s diagnostic tables (codes, help, `--explain`) and its `--help` text were
-generated from the Python compiler's (`tools/gen_diag_codes.py`,
-`tools/gen_l2c_help.py`, between `GENERATED` markers). With it frozen they are
-edited by hand now, in `main.c` and, for `--explain` and the compile-time
-built-ins' effects, `selfhost/l2s.sl` alike; the generators are no longer run.
+`main.c`'s diagnostic tables (codes, help, `--explain`, between `BEGIN` and
+`END` markers) and its `--help` text are edited by hand, in `main.c` and, for
+`--explain` and the compile-time built-ins' effects, `selfhost/l2s.sl` alike
+(they were generated from the Python compiler's once). The man pages come from
+`--help`: `make man` runs `tools/gen_man.sl` (`build/gen_man`), which writes
+l2c(1) from `build/l2c --help` and l2(1) from `build/l2 --help`.
 
 ## The own assembler and `-O3` in `l2s`
 

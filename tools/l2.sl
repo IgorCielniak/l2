@@ -20,27 +20,27 @@ import errno.sl
 word usage
     "l2: one entry point for the L2 toolchain.
 
-    l2 build [OPTIONS] [FILE]        compile FILE, or the project (project.sl)
-    l2 run [OPTIONS] [FILE [ARGS]]   compile and run; what follows FILE goes to the program
-    l2 debug [OPTIONS] [FILE [ARGS]] build with --debug and run it in gdb (l2-stack, l2-bt, ...)
-    l2 cov [OPTIONS] [FILE [ARGS]]   build with --coverage, run, and report the lines and words that ran
-    l2 prof [OPTIONS] [FILE [ARGS]]  build with --profile, run, and report the busiest words
-                                     (l2prof.out stays; l2prof --hot writes --hot-words input)
-    l2 check [OPTIONS] [FILE]        parse and compile without writing anything
-    l2 lint [OPTIONS] [FILE]         check with every lint on (--lint)
-    l2 asm [OPTIONS] [FILE]          print the assembly, with source lines (--annotate-asm)
-    l2 ir [OPTIONS] [FILE]           print the program's op lists (--emit-ir)
-    l2 tokens FILE                   print the file's tokens (--emit-tokens)
-    l2 test [PATH...]                run the project's tests (tests/*.sl against NAME.expected)
-    l2 new NAME                      create a project in the directory NAME
-    l2 fmt [--check] FILE...         format source files (4-space indentation)
-    l2 stack FILE WORD               the stack after each token of WORD (names from effect comments)
-    l2 lsp                           the language server (LSP on stdin/stdout) for editors
-    l2 docs [QUERY]                  the stdlib documentation explorer
-    l2 repl                          the interactive prompt
-    l2 explain CODE                  what a diagnostic code means
-    l2 clean                         remove the build directory's artifacts
-    l2 version                       print the version
+    l2 build [OPTIONS] [FILE]          compile FILE, or the project (project.sl)
+    l2 run [OPTIONS] [FILE [ARGS]]     compile and run; what follows FILE goes to the program
+    l2 debug [OPTIONS] [FILE [ARGS]]   build with --debug and run it in gdb (l2-stack, l2-bt, ...)
+    l2 cov [OPTIONS] [FILE [ARGS]]     build with --coverage, run, and report the lines and words that ran
+    l2 prof [OPTIONS] [FILE [ARGS]]    build with --profile, run, and report the busiest words
+                                       (l2prof.out stays; l2prof --hot writes --hot-words input)
+    l2 check [OPTIONS] [FILE]          parse and compile without writing anything
+    l2 lint [OPTIONS] [FILE]           check with every lint on (--lint)
+    l2 asm [OPTIONS] [FILE]            print the assembly, with source lines (--annotate-asm)
+    l2 ir [OPTIONS] [FILE]             print the program's op lists (--emit-ir)
+    l2 tokens FILE                     print the file's tokens (--emit-tokens)
+    l2 test [PATH...]                  run the project's tests (tests/*.sl against NAME.expected)
+    l2 new NAME                        create a project in the directory NAME
+    l2 fmt [--check] FILE...           format source files (4-space indentation)
+    l2 stack FILE WORD                 the stack after each token of WORD (names from effect comments)
+    l2 lsp                             the language server (LSP on stdin/stdout) for editors
+    l2 docs [QUERY]                    the stdlib documentation explorer
+    l2 repl                            the interactive prompt
+    l2 explain CODE                    what a diagnostic code means
+    l2 clean                           remove the build directory's artifacts
+    l2 version                         print the version
 
 The project is the nearest project.sl in the current directory or a parent:
 an L2 file whose `flags` pragmas hold the build settings (`flags \"-o

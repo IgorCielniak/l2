@@ -28,7 +28,6 @@ PREFIX ?= /usr/local
 DESTDIR ?=
 CC ?= cc
 CFLAGS ?= -O2
-PYTHON ?= python3
 L2_LIB_FROM ?= l2s
 L2S ?= selfhost/l2s
 
@@ -161,8 +160,12 @@ $(BUILD)/install/libl2.pc: $(BUILD)/install/share.stamp
 	    'Name: libl2' 'Description: the L2 compiler, compile-time VM and eval runtime' 'Version: $(VERSION)' \
 	    'Libs: -L$${libdir} -ll2 -ldl' 'Cflags: -I$${includedir}' > $@
 
-man:
-	$(PYTHON) tools/gen_man.py $(BUILD)/man
+$(BUILD)/gen_man: tools/gen_man.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
+	$(BUILD)/l2c tools/gen_man.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+
+# (the pages from build/l2c --help and build/l2 --help)
+man: $(BUILD)/gen_man $(BUILD)/l2
+	$(BUILD)/gen_man $(BUILD)/man
 
 asan: | $(BUILD)
 	mkdir -p $(BUILD)/asan

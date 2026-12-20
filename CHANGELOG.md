@@ -6,6 +6,13 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `make man` runs `tools/gen_man.sl` (built into `build/gen_man`), which
+  replaces `gen_man.py`: l2c(1) comes from `build/l2c --help` (no longer from
+  the Python driver's options), l2(1) from `build/l2 --help`, with a
+  command's continuation lines joined to it (`l2 debug`, missing before, is
+  there). `make install` needs no Python. `gen_l2c_help.py` and
+  `gen_diag_codes.py` are gone: main.c's help and diagnostic tables, and
+  l2s.sl's, are edited by hand.
 - No test or CI job needs Python. `test.py` is gone (`tools/l2test.sl`,
   `build/l2tests/l2test`, is the corpus runner), and so is
   `requirements.txt` (`tools/fetch_keystone.sh` vendors libkeystone). The

@@ -180,8 +180,8 @@ end
 word explain-codes
     "main.c" root-path file_read not if 2drop strlist_new ret end
     with src srcn in
-        src @ srcn @ "BEGIN GENERATED DIAGNOSTIC EXPLAIN" index_of
-        src @ srcn @ "END GENERATED DIAGNOSTIC EXPLAIN" index_of
+        src @ srcn @ "BEGIN DIAGNOSTIC EXPLAIN" index_of
+        src @ srcn @ "END DIAGNOSTIC EXPLAIN" index_of
         with from to in
             src @ from @ + to @ from @ - lines
             with sl in

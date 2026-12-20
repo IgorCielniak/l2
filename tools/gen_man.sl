@@ -64,7 +64,7 @@ word roff
                         c @ 45 == if
                             "\\-" strbuf_append
                         else
-                            c @ 46 == c @ 39 == or i @ 0 == i @ 0 > if ta @ i @ + 1 - c@ 10 == else 0 end or and if
+                            c @ 46 == c @ 39 == or ta @ i @ line-start? and if
                                 "\\&" strbuf_append
                             end
                             c @ strbuf_append_char
@@ -74,6 +74,13 @@ word roff
             end
         end
     end
+end
+
+#line-start? [*, text | i] -> [* | flag]
+# Whether byte i of the text starts a line.
+word line-start?
+    dup 0 == if 2drop 1 ret end
+    + 1 - c@ 10 ==
 end
 
 #line [*, sb, addr | len] -> [* | sb]

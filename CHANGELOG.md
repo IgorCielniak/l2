@@ -6,6 +6,18 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Nothing about threads, coroutines or compile-time printing is tied to the
+  stdlib's names any more:
+  - at -O3 a called `:asm` word that writes rsp (a stack switch, as a
+    coroutine library of a program's own does) keeps no value of its caller
+    in a register across it; before, the values in the registers its body
+    did not name were taken as kept and came back changed;
+  - l2c no longer runs words named `puti`, `putu`, `putc`, `write_buf` and
+    `ewrite_buf` at compile time by their names (a program's own word of
+    one of those names was not run): their code runs, as l2s does;
+  - eval catches a throw its code leaves through `eval_guard`, a word an
+    exception library defines (except.sl does; eval.sl's gives none), not
+    by looking up except.sl's internal names.
 - An l2s built by hand with `-D L2S_FULL_EVAL` opens itself to compile-time
   code: `l2s.NAME` calls l2s's own word NAME, and `l2s-eval` compiles a text
   into the program where it is called (at the top level at once, in a

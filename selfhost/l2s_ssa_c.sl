@@ -11080,6 +11080,39 @@ word ir_asm_clobbers_read
     end
 end
 
+#ir_operand_rsp? [*, p | end] -> [* | flag]
+# The operand text at p starts with rsp (alone).
+word ir_operand_rsp?
+    with p e in
+        while p @ e @ u< if p @ c@ dup 32 == swap 9 == or else 0 end do p dup @ 1 + ! end
+        e @ p @ - 3 < if 0 ret end
+        p @ c@ 32 bor 114 != p @ 1 + c@ 32 bor 115 != or p @ 2 + c@ 32 bor 112 != or if 0 ret end
+        p @ 3 + e @ == if 1 ret end
+        p @ 3 + c@ dup 32 == over 9 == or swap 44 == or
+    end
+end
+
+#ir_asm_switches_stack? [*, mnem, ops | end] -> [* | flag]
+# An instruction that writes rsp whole (mov, lea, xchg, cmov or pop to
+# it): a switch to another stack, as a coroutine's or a thread's; the code
+# it goes on to may change any register before it comes back.
+word ir_asm_switches_stack?
+    with m o e in
+        m @ "xchg" drop c-strcmp 0 ==
+        with xchg in
+            xchg @ m @ "mov" drop c-strcmp 0 == or m @ "movabs" drop c-strcmp 0 == or
+            m @ "lea" drop c-strcmp 0 == or m @ "pop" drop c-strcmp 0 == or
+            m @ c@ 99 == m @ 1 + c@ 109 == and m @ 2 + c@ 111 == and m @ 3 + c@ 118 == and or
+            not if 0 ret end
+            o @ e @ ir_operand_rsp? if 1 ret end
+            xchg @ not if 0 ret end
+            o @
+            while dup e @ u< if dup c@ 44 != else 0 end do 1 + end
+            dup e @ u< if 1 + e @ ir_operand_rsp? else drop 0 end
+        end
+    end
+end
+
 #ir_asm_text_clobbers [*, p | called] -> [* | r]
 word ir_asm_text_clobbers
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -11193,6 +11226,9 @@ word ir_asm_text_clobbers
                 i_3 dup @ 1 + !
             end
             known @ not if
+                1023 cstk fp__ @ ! ret
+            end
+            fp__ @ q @ end_ @ ir_asm_switches_stack? if
                 1023 cstk fp__ @ ! ret
             end
             rep @ if

@@ -1,0 +1,4 @@
+{
+  "description": "a called :asm word that switches rsp to a coroutine of the program's own: at -O3 no value is kept in a register across it; native only (eval's VM does not follow a raw stack switch)",
+  "native_only": true
+}

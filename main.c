@@ -2851,7 +2851,7 @@ static size_t l2_trampoline_depth(bool set, size_t value);
 
 static const char *ct_kind_name(CtValueKind kind);
 
-/* An :asm word neither ct_try_asm_io nor ct_try_asm_jit could run.  Its
+/* An :asm word ct_try_asm_jit could not run.  Its
  * machine code works on raw 8-byte cells, so it cannot take a list, map,
  * string, token or syntax value; carrying on would leave the stack as it was
  * and fail later with a confusing underflow, so stop here instead. */
@@ -2876,63 +2876,6 @@ static void ct_asm_unrunnable(CompileTimeVM *vm, Word *word) {
     free(msg);
 }
 
-static bool ct_try_asm_io(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def) {
-    if (strcmp(word->name, "puti") == 0) {
-        int64_t v = ct_pop_int(vm);
-        fprintf(stdout, "%lld", (long long)v);
-        fflush(stdout);
-        return true;
-    }
-    if (strcmp(word->name, "putu") == 0) {
-        int64_t v = ct_pop_int(vm);
-        fprintf(stdout, "%llu", (unsigned long long)v);
-        fflush(stdout);
-        return true;
-    }
-    /* The stdlib's string writers (string-io words of other names run
-     * their code, their strings as cells). */
-    if (asm_def && asm_def->effect_string_io
-        && (strcmp(word->name, "write_buf") == 0 || strcmp(word->name, "ewrite_buf") == 0)) {
-        CtValue v = ct_pop(vm);
-        if (v.kind == CT_STR) {
-            FILE *out = stdout;
-            if (strcmp(word->name, "ewrite_buf") == 0) {
-                out = stderr;
-            }
-            fputs(v.as.str ? v.as.str : "", out);
-            fflush(out);
-        } else if (v.kind == CT_TOKEN) {
-            FILE *out = stdout;
-            if (strcmp(word->name, "ewrite_buf") == 0) {
-                out = stderr;
-            }
-            fputs(v.as.token.lexeme ? v.as.token.lexeme : "", out);
-            fflush(out);
-        } else {
-            /* A string as runtime cells: address below, length on top. */
-            CtValue addr = ct_pop(vm);
-            if (v.kind == CT_INT && addr.kind == CT_INT && addr.as.i64 && v.as.i64 > 0) {
-                FILE *out = strcmp(word->name, "ewrite_buf") == 0 ? stderr : stdout;
-                fwrite((const void *)(intptr_t)addr.as.i64, 1, (size_t)v.as.i64, out);
-                fflush(out);
-            }
-        }
-        return true;
-    }
-    if (strcmp(word->name, "putc") == 0) {
-        CtValue v = ct_pop(vm);
-        int ch = 0;
-        if (v.kind == CT_INT) {
-            ch = (int)v.as.i64;
-        } else if (v.kind == CT_STR && v.as.str && v.as.str[0]) {
-            ch = (unsigned char)v.as.str[0];
-        }
-        fputc(ch, stdout);
-        fflush(stdout);
-        return true;
-    }
-    return false;
-}
 
 static CtValue ct_eval_quotation(CompileTimeVM *vm, QuoteTemplate *tpl);
 static bool ct_lookup_binding(CompileTimeVM *vm, const char *name, CtValue *out);
@@ -5250,10 +5193,6 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
         }
         if (word->ct_asm_def) {
             if (asm_def_ct_volatile(word->ct_asm_def)) g_ct_effects = true;
-            if (ct_try_asm_io(vm, word, word->ct_asm_def)) {
-                vm->call_stack.len--;
-                return;
-            }
             if (ct_try_asm_jit(vm, word, word->ct_asm_def)) {
                 vm->call_stack.len--;
                 return;
@@ -5313,10 +5252,6 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
         if (word->asm_def || word->ct_asm_def) {
             AsmDefinition *asm_def = word->ct_asm_def ? word->ct_asm_def : word->asm_def;
             if (!vm->runtime_mode && asm_def_ct_volatile(asm_def)) g_ct_effects = true;
-            if (ct_try_asm_io(vm, word, asm_def)) {
-                vm->call_stack.len--;
-                return;
-            }
             if (ct_try_asm_jit(vm, word, asm_def)) {
                 vm->call_stack.len--;
                 return;
@@ -25252,6 +25187,29 @@ static int ir_reg_name_bit(const char *name, size_t n) {
 static int ir_asm_text_clobbers(const char *p, bool called);
 static int ir_asm_clobbers_read(const AsmDefinition *def) { return def->body ? ir_asm_text_clobbers(def->body, false) : IR_ALL_REGS; }
 
+/* Whether operand text at p (to end) starts with rsp (alone). */
+static bool ir_operand_rsp(const char *p, const char *end) {
+    while (p < end && (*p == ' ' || *p == '\t')) p++;
+    if (end - p < 3 || strncasecmp(p, "rsp", 3) != 0) return false;
+    p += 3;
+    return p == end || *p == ' ' || *p == '\t' || *p == ',';
+}
+
+/* An instruction that writes rsp whole (mov, lea, xchg, cmov or pop to
+ * it): a switch to another stack, as a coroutine's or a thread's.  The
+ * code it goes on to (the other side of the switch) may change any
+ * register before it comes back. */
+static bool ir_asm_switches_stack(const char *mnem, const char *ops, const char *end) {
+    bool xchg = strcmp(mnem, "xchg") == 0;
+    if (!xchg && strcmp(mnem, "mov") != 0 && strcmp(mnem, "movabs") != 0 && strcmp(mnem, "lea") != 0
+        && strcmp(mnem, "pop") != 0 && strncmp(mnem, "cmov", 4) != 0)
+        return false;
+    if (ir_operand_rsp(ops, end)) return true;
+    if (!xchg) return false;
+    const char *comma = memchr(ops, ',', (size_t)(end - ops));
+    return comma && ir_operand_rsp(comma + 1, end);
+}
+
 static int ir_asm_text_clobbers(const char *p, bool called) {
     static const char *const plain[] = {
         "mov", "movzx", "movsx", "movsxd", "movabs", "lea", "add", "sub", "adc", "sbb", "and", "or", "xor", "not",
@@ -25332,6 +25290,7 @@ static int ir_asm_text_clobbers(const char *p, bool called) {
             }
         }
         if (!known) return IR_ALL_REGS;
+        if (ir_asm_switches_stack(mnem, q, end)) return IR_ALL_REGS;
         if (rep) mask |= 1 << 1;    /* the count */
         /* every register named, as changed (a one-operand imul: rax and rdx) */
         int operands = 0;
@@ -72416,6 +72375,18 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
     /* (data cells naming symbols: their addresses, as a program's linker
      * writes them) */
     if (g_ct_data_fixup_len) ct_data_fixups_apply(vm);
+    /* (a string-io word takes a token as its text, as a string) */
+    if (asm_def->effect_string_io) {
+        for (size_t i = 0; i < vm->stack.len; i++) {
+            CtValue *v = &vm->stack.data[i];
+            if (v->kind == CT_TOKEN) {
+                const char *lexeme = v->as.token.lexeme ? v->as.token.lexeme : "";
+                *v = ct_make_str(lexeme);
+            }
+        }
+    }
+    /* (what the compiler printed before the code prints) */
+    fflush(stdout);
     // The stack as runtime cells: a string is its (address, length), nil is
     // 0, a list, map or token travels as a handle and is restored afterwards.
     size_t cells = 0;

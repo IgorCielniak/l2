@@ -13,22 +13,38 @@
 # it was.  Eval'd code may itself import eval.sl and eval.  The session is
 # locked while an eval runs: evals from several threads run one at a time.
 
-#eval [*, a | n] -> [* | flag]
-# The text compiled and run: what it leaves and 1, or 0 alone when an
-# error ended it.
-:asm eval {
+#eval_guard [*] -> [*, depth, push, pop, caught, msg | free]
+# What eval runs eval'd code under, so that a throw the code does not
+# catch ends that eval (eval-ok? 0, the error told), not the program: word
+# pointers to the words that give how many tries run, enter a try (its
+# record), leave it, give the error a throw left, its message and free it.
+# An exception library defines its own over this one (except.sl does);
+# this one's are all 0: no guard.
+priority -1
+word eval_guard 0 0 0 0 0 0 end
+
+#_eval_text [*, a | n] -> [* | flag]
+:asm _eval_text {
 extern l2s_eval
     call l2s_eval
 }
 ;
 
-#eval-file [*, path | n] -> [* | flag]
-# The file's text compiled and run, as eval.
-:asm eval-file {
+#_eval_file [*, path | n] -> [* | flag]
+:asm _eval_file {
 extern l2s_eval_file
     call l2s_eval_file
 }
 ;
+
+#eval [*, a | n] -> [* | flag]
+# The text compiled and run: what it leaves and 1, or 0 alone when an
+# error ended it.
+word eval &eval_guard drop _eval_text end
+
+#eval-file [*, path | n] -> [* | flag]
+# The file's text compiled and run, as eval.
+word eval-file &eval_guard drop _eval_file end
 
 #eval-ok? [*] -> [* | flag]
 # The last eval ended without an error.

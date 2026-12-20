@@ -498,17 +498,15 @@ word host-word
 end
 
 #host-exc-find [*] -> [* | flag]
-# The host's except.sl words found (the program has them in its word
-# table).
+# The host's exception words found: what its eval_guard (eval.sl's hook,
+# an exception library's: except.sl's) gives, all of them nonzero.
 word host-exc-find
     host-exc-state @ dup if 0 > ret end
     drop
-    host-exc "exc_depth" host-word !
-    host-exc 8 + "_try_push" host-word !
-    host-exc 16 + "_try_pop" host-word !
-    host-exc 24 + "_caught" host-word !
-    host-exc 32 + "err_msg" host-word !
-    host-exc 40 + "err_free" host-word !
+    "eval_guard" host-word
+    dup 0 == if drop host-exc-state -1 ! 0 ret end
+    call
+    6 for host-exc r@ 1 - 8 * + swap ! end
     1 0
     with ok i in
         while i @ 6 < do

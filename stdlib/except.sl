@@ -221,6 +221,11 @@ word err_msg
     end
 end
 
+#eval_guard [*] -> [*, depth, push, pop, caught, msg | free]
+# eval.sl's hook: eval runs eval'd code inside a try, so a throw the code
+# does not catch ends that eval, not the program.
+word eval_guard &exc_depth &_try_push &_try_pop &_caught &err_msg &err_free end
+
 #err_is? [*, err | code] -> [*, err | flag]
 # The error (kept) has that code.
 word err_is? over err_code == end

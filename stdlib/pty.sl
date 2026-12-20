@@ -120,7 +120,7 @@ end
 word pty_read_all
     with fd ms in
         256 strbuf_new
-        {}:512 8 +
+        tls TLS_PTY_BUF +
         with sb buf in
             begin
                 fd @ POLLIN ms @ wait_fd 0 <= if sb @ strbuf_detach ret end

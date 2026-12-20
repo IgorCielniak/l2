@@ -6,6 +6,30 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The stdlib is thread-safe. What it kept in static memory is in a block of
+  each thread's own, `tls` (core.sl, TLS_SIZE bytes): the innermost try and
+  the deferred words, rand's state, the running async scheduler and
+  generator, the buffers of int>str, uint>str, utc_string and the path,
+  stat, float and sha256 words, json's and regex's last error, getc's byte,
+  bw_stdout's writer and the process, pty and signalfd scratch. List
+  literals are built on a capture stack of the thread's, and depth,
+  stack_bounds and is_stack_addr? measure the thread's data stack. hma.sl's
+  heap, slab.sl, sma.sl and regex's compiler and matcher take a lock, and
+  tz.sl's first zone load too. Until the first thread_spawn none of it
+  costs more than a test of a flag (`l2_tls_on`, which the compilers
+  emit); after it each thread's GS base is a header of its own
+  (threads.sl). puti, putu and putc build their text on the native stack.
+- Removed: `mem` and the runtime's `persistent` and `print_buf` buffers
+  (and `list_capture_tmp`): their users are on `tls` now. The runtime
+  reserves the main thread's block, `__tls_main`, with the stacks.
+- -O3 (l2c and l2s): a word with a register body reached through its stack
+  wrapper (`&w call`, thread_spawn, a quotation) counted its arguments'
+  cells in `depth`: the wrapper now pops them before the call.
+- l2c's keystone backend: an fs:/gs: operand lost its segment (keystone
+  makes the absolute address rip-relative): such an instruction is encoded
+  by the native encoder (l2s's keystone path keeps the native bytes).
+- tests/general/threads_state.sl: eight threads at once through the
+  stdlib's per-thread state.
 - l2s: an apostrophe in an `:asm` body's comment after a definition with a
   `with` around a loop, or with an `if`, was an unterminated character
   literal: the scans matching blocks' ends went on past a `preserve` or

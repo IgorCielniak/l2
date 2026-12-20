@@ -8,24 +8,26 @@ import stdlib.sl
     lea r12, [rel dstack_top]
     mov r15, r12
     lea r13, [rel rstack_top]
-    ; print "hello world\n" before calling main using runtime `print_buf`
-    mov byte [rel print_buf], 'h'
-    mov byte [rel print_buf + 1], 'e'
-    mov byte [rel print_buf + 2], 'l'
-    mov byte [rel print_buf + 3], 'l'
-    mov byte [rel print_buf + 4], 'o'
-    mov byte [rel print_buf + 5], ' '
-    mov byte [rel print_buf + 6], 'w'
-    mov byte [rel print_buf + 7], 'o'
-    mov byte [rel print_buf + 8], 'r'
-    mov byte [rel print_buf + 9], 'l'
-    mov byte [rel print_buf + 10], 'd'
-    mov byte [rel print_buf + 11], 10
-    lea rsi, [rel print_buf]
+    ; print "hello world\n" before calling main, from the native stack
+    sub rsp, 16
+    mov byte [rsp], 'h'
+    mov byte [rsp + 1], 'e'
+    mov byte [rsp + 2], 'l'
+    mov byte [rsp + 3], 'l'
+    mov byte [rsp + 4], 'o'
+    mov byte [rsp + 5], ' '
+    mov byte [rsp + 6], 'w'
+    mov byte [rsp + 7], 'o'
+    mov byte [rsp + 8], 'r'
+    mov byte [rsp + 9], 'l'
+    mov byte [rsp + 10], 'd'
+    mov byte [rsp + 11], 10
+    mov rsi, rsp
     mov rdx, 12
     mov rax, 1
     mov rdi, 1
     syscall
+    add rsp, 16
     call main
     mov rax, 0
     cmp r12, r15

@@ -74,27 +74,15 @@ word bw_new
     end
 end
 
-# The static stdout writer: its header and 4096-byte buffer, in .bss.
-#__bufio_reserve [*] -> [*]
-word __bufio_reserve
-    "bufio_stdout_mem: resb 4144" ct-output-append-bss
-end
-immediate compile-only
-__bufio_reserve
-
 #__bw_stdout_mem [*] -> [* | addr]
-# The static memory of bw_stdout's writer: its 48-byte header, then its
-# 4096-byte buffer.
-:asm __bw_stdout_mem {
-    lea rax, [rel bufio_stdout_mem]
-    sub r12, 8
-    mov [r12], rax
-}
-;
+# The memory of bw_stdout's writer, in the thread's block (core.sl's
+# tls): its 48-byte header, then its 4096-byte buffer.
+word __bw_stdout_mem tls TLS_BW_STDOUT + end
 
 #bw_stdout [*] -> [* | bw]
-# A writer on stdout whose 4096-byte buffer is static memory: nothing to
-# free, but flush it (bw_flush or bw_free) before the program ends.
+# A writer on stdout whose 4096-byte buffer is the thread's own (each
+# thread has one): nothing to free, but flush it (bw_flush or bw_free)
+# before the program (or the thread) ends.
 word bw_stdout
     __bw_stdout_mem
     dup 24 + @ 0 == if

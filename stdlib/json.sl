@@ -81,7 +81,6 @@ const JSON_MAX_DEPTH 512
 # The report of the last parse: offset, line, column, message address and
 # length.
 word __json_emit_data
-    "l2_json_error_state: times 5 dq 0" ct-output-append-data
 end
 immediate compile-only
 
@@ -91,7 +90,12 @@ __json_emit_data
 # The address of the last parse's report: offset, line, column, message
 # address and message length.
 :asm __json_err {
-    lea rax, [rel l2_json_error_state]
+    lea rax, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rax, [gs:8]
+.tls1:
+    add rax, 560
     sub r12, 8
     mov [r12], rax
 }

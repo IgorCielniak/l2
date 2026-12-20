@@ -1,0 +1,3 @@
+{
+  "description": "the stdlib's state is each thread's own: eight threads at once use int>str, uint>str, list literals, try and throw, defer, rand, generators, async schedulers, regex, the float printer, sha256, halloc and slab_alloc, and depth"
+}

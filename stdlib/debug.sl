@@ -190,14 +190,14 @@ word catch_runtime_error
 		else
 			# parent: wait for child and decode wait status
 			swap drop
-			mem 48 +
+			tls 48 +
 			0
 			0
 			syscall.wait4
 			dup 0 < if
 			else
 				drop
-				mem 48 + @
+				tls 48 + @
 				dup 127 band dup 0 == if
 					drop 8 shr 255 band dup 0 != if 256 + end
 				else

@@ -40,6 +40,7 @@ import hma.sl
 import strbuf.sl
 import str.sl
 import arr.sl
+import gvars.sl
 
 const REGEX_ICASE 1
 const REGEX_MULTILINE 2
@@ -83,15 +84,23 @@ const __RE_LOOK 25
 #   [re + 48]  its capacity in entries
 #   [re + 56]  how a match can start: 0 anywhere, 1 with the byte at
 #              [re + 64], 2 at the start of a line, 3 at the start only
+#
+# The compiler's and the matcher's state are the program's cells (the
+# matcher's static: -O3 keeps them in place), so once threads run,
+# regex_compile and regex_search_from take a lock: threads compile and
+# search one at a time (each with regexes of its own: a regex keeps its
+# captures).  The last error (regex_error) is each thread's.
 
 global __re_p
+# (the lock: core.sl's __tls_lock)
+global __re_lock
 global __re_n
 global __re_i
 global __re_flags
 global __re_ng
 global __re_nreg
-global __re_err
-global __re_errlen
+inline word __re_err tls TLS_REGEX 48 + + end
+inline word __re_errlen tls TLS_REGEX 56 + + end
 global __re_prog
 global __re_nprog
 global __re_cap
@@ -710,6 +719,12 @@ end
 # (or 0).  The result is 0 when the pattern is wrong (regex_error says
 # why); free a regex with regex_free.
 word regex_compile
+    __threads_on? if __re_lock __tls_lock __regex_compile __re_lock __tls_unlock else __regex_compile end
+end
+
+#__regex_compile [*, pattern, pattern_len | flags] -> [* | re]
+# regex_compile without the lock.
+word __regex_compile
     __re_flags swap ! __re_n swap ! __re_p swap !
     0 __re_i swap ! 1 __re_ng swap ! 0 __re_nreg swap ! 0 __re_errlen swap ! 0 __re_err swap !
     __re_alt
@@ -976,6 +991,12 @@ end
 # Searches the text from the position start for the first match (see
 # regex_group for where it is).
 word regex_search_from
+    __threads_on? if __re_lock __tls_lock __regex_search_from __re_lock __tls_unlock else __regex_search_from end
+end
+
+#__regex_search_from [*, re, text, text_len | start] -> [* | found]
+# regex_search_from without the lock.
+word __regex_search_from
     with re t n st in
         re @ @ __rx_prog swap !
         re @ 32 + @ __rx_caps swap !

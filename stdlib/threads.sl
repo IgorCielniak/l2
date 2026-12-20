@@ -31,36 +31,35 @@
 # (futex) instead of spinning.  Condition variables may wake spuriously:
 # wait in a loop that tests the condition.
 #
-# Thread safety.  Safe in any number of threads at once:
-#   - the stack, arithmetic, memory and control words, and `with` locals
-#     (every thread has its own stacks)
-#   - alloc, free and realloc (mmap), and arena.sl and pool.sl with an
-#     arena or pool per thread: the way to give a thread a heap of its own
-#   - write_buf and ewrite_buf (one write each), linux.sl's system calls,
-#     time.sl's clocks and sleeps, and everything in this module
-# NOT safe from two threads at once (use them from one thread at a time,
-# for example under a mutex):
-#   - puti, putu, putc, cr, puts, print, uint>str, getc and geti, which share
-#     the print buffer print_buf (puts is write_buf and then cr): threads
-#     print with thread_puts, thread_puti and thread_putsi, one write each
-#   - hma.sl's heap (halloc, hfree, hrealloc) and what allocates from it:
-#     strbuf.sl, str.sl, fmt.sl, json.sl, set.sl, deque.sl, pq.sl,
-#     sortedmap.sl, intern.sl, defer.sl, argparse.sl, fs.sl, process.sl
-#     and net.sl's tcp_listen / tcp_connect.  Hold heap_lock around such
-#     code, or call thread_halloc / thread_hfree / thread_hrealloc
-#   - list literals [ ... ] built at run time (one global capture stack)
-#   - mem and rand (the persistent buffer), and gen.sl generators and
-#     async.sl schedulers, which keep the one running there: use them
-#     from one thread only
-#   - the static buffers of str.sl (int>str), fs.sl (paths, stat),
-#     time.sl (utc_string), process.sl (waitpid, signals), hash.sl
-#     (sha256, the crc32 table), test.sl (the tally), bufio.sl (stdout)
-#   - depth, stack_bounds, is_stack_addr? and print, which measure the main
-#     thread's data stack
+# Thread safety.  The stdlib is safe in any number of threads at once:
+# what it keeps for the code running is in a block of the thread's own
+# (core.sl's tls: the innermost try and the deferred words, rand's state,
+# the async scheduler and the generator running, regex's last error, the
+# buffers of int>str, uint>str, utc_string, the path, stat, float and
+# sha256 words, json's last error, bw_stdout's writer), list literals
+# [ ... ] are built on a capture stack of the thread's, and depth,
+# stack_bounds and is_stack_addr? measure the thread's data stack.  The
+# shared heaps (hma.sl's halloc, hfree and hrealloc, slab.sl's and
+# sma.sl's) and regex's compiler and matcher (regex_compile and
+# regex_search_from: one thread at a time) take a lock.  All of it costs a test of a flag while no thread has been
+# started (the first thread_spawn sets it), and the locks a locked
+# instruction each when there is no contention.
+# What stays the program's (use it from one thread at a time, or under a
+# mutex):
+#   - an object two threads use at once: a strbuf, hashmap, regex (it
+#     keeps its captures), writer, arena, pool, scheduler, ...
+#   - printing: puti, putu, putc, cr and puts are a write or two each, so
+#     the pieces of two threads' lines can mix: thread_puts, thread_puti
+#     and thread_putsi print a line in one write
+#   - settings: log.sl's level and descriptor, hinit and hshutdown,
+#     signal handlers, the current directory
+#   - test.sl's runner (its tally and fixtures)
 #   - C functions (extern): these threads share the main thread's
 #     thread-local storage (errno, malloc's caches), so only one thread
 #     may be in C at a time; and a callback called from C finds the L2
 #     stacks through one global, so callbacks work from one thread only
+#     (nor may a C thread call into L2 code once threads run: it has no
+#     thread header)
 #
 # Under --leak-check only the main thread's system calls are recorded:
 # memory a thread maps must be unmapped by that same thread (or by the
@@ -76,12 +75,17 @@
 #   [t +   24]  its result              [t + 32]  size of the mapping
 #   [t +   40]  data stack top          [t + 48]  return stack top
 #   [t +   56]  native stack top        [t + 64]  thread id (kept)
+#   [t +  128]  the thread's header, its GS segment's base (see core.sl's
+#               tls): itself, its block, its capture block, its data
+#               stack's top and lowest address
 #   [t + 4096]  alternate signal stack (16 KiB), starting with what the
 #               crash handler knows of the thread's stacks: the data
 #               stack's top and lowest address, the start and end of the
 #               data stack's guard page, then of the return stack's, and
 #               the native stack's top
-#   [t + 20480] guard page, native stack, guard page, return stack,
+#   [t + 20480] its block (TLS_SIZE bytes), then its list literals'
+#               capture block (the count, then 1024 cells)
+#   [t + 98304] guard page, native stack, guard page, return stack,
 #               guard page, data stack (its top 64 bytes below the
 #               mapping's end: optimized code may read a cell or two
 #               above an empty stack, which must not be another mapping)
@@ -279,6 +283,10 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
     mov eax, 131
     syscall
     add rsp, 24
+    mov edi, 0x1001             ; ARCH_SET_GS: its header
+    lea rsi, [r15 + 128]
+    mov eax, 158                ; arch_prctl
+    syscall
     mov r12, [r15 + 40]         ; its data stack, with the argument
     sub r12, 8
     mov r13, [r15 + 48]         ; its return stack
@@ -296,6 +304,42 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
     mov eax, 60                 ; exit: this thread only
     syscall
 .out:
+}
+;
+
+#__threads_reserve [*] -> [*]
+# Compile time: the main thread's header (see core.sl's tls), in .bss.
+word __threads_reserve
+    "alignb 64" ct-output-append-bss
+    "__thread_main_hdr: resq 8" ct-output-append-bss
+end
+immediate compile-only
+__threads_reserve
+
+#__thread_tls_on [*] -> [*]
+# Before the first thread starts: the main thread's header filled in and
+# made its GS base, then l2_tls_on set, after which the stdlib finds each
+# thread's state through GS (core.sl's tls).
+:asm __thread_tls_on {
+    cmp qword [rel l2_tls_on], 0
+    jne .done
+    lea rsi, [rel __thread_main_hdr]
+    mov [rsi], rsi
+    lea rax, [rel __tls_main]
+    mov [rsi + 8], rax
+    lea rax, [rel list_capture_sp]
+    mov [rsi + 16], rax
+    lea rax, [rel dstack_top]
+    mov [rsi + 24], rax
+    lea rax, [rel dstack]
+    mov [rsi + 32], rax
+    mov edi, 0x1001             ; ARCH_SET_GS
+    mov eax, 158                ; arch_prctl
+    syscall
+    test rax, rax
+    jnz .done                   ; (refused: no threads' state, and no thread)
+    mov qword [rel l2_tls_on], 1
+.done:
 }
 ;
 
@@ -324,12 +368,13 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 word thread_spawn_sized
     __thread_pages rot __thread_pages rot __thread_pages rot
     with fn arg ds rs ns in
-        ds @ rs @ + ns @ + 32768 + dup alloc
+        __thread_tls_on
+        ds @ rs @ + ns @ + 110592 + dup alloc
         with size t in
             t @ 0 < if
                 t @
             else
-                t @ 24576 + ns @ +
+                t @ 102400 + ns @ +
                 dup 4096 + rs @ +
                 with ntop rtop in
                     t @ 8 + fn @ !
@@ -338,6 +383,13 @@ word thread_spawn_sized
                     t @ 40 + t @ size @ + 64 - !
                     t @ 48 + rtop @ !
                     t @ 56 + ntop @ !
+                    # its header: itself, its block, its capture block,
+                    # its data stack's top and lowest address
+                    t @ 128 + dup !
+                    t @ 136 + t @ 20480 + !
+                    t @ 144 + t @ 86016 + !
+                    t @ 152 + t @ size @ + 64 - !
+                    t @ 160 + rtop @ 4096 + !
                     # what the crash handler knows of the stacks
                     t @ 4096 + t @ size @ + 64 - !
                     t @ 4104 + rtop @ !
@@ -346,7 +398,7 @@ word thread_spawn_sized
                     t @ 4128 + ntop @ !
                     t @ 4136 + ntop @ 4096 + !
                     t @ 4144 + ntop @ !
-                    t @ 20480 + __thread_guard
+                    t @ 98304 + __thread_guard
                     ntop @ __thread_guard
                     rtop @ __thread_guard
                     t @ size @ + 72 - arg @ !
@@ -728,9 +780,9 @@ __threads_emit_data
 ;
 
 #heap_lock [*] -> [*]
-# Takes the lock that serializes hma.sl's heap: hold it around code that
-# allocates or frees with halloc (strbuf, str, fmt, json, ...) while other
-# threads may too.
+# Takes a lock of the program's, for code of its own to hold around a
+# sequence of heap calls that must not be split (halloc, hfree and
+# hrealloc each take hma.sl's lock themselves).
 word heap_lock __heap_mutex mutex_lock end
 
 #heap_unlock [*] -> [*]
@@ -738,16 +790,16 @@ word heap_lock __heap_mutex mutex_lock end
 word heap_unlock __heap_mutex mutex_unlock end
 
 #thread_halloc [* | size] -> [* | ptr]
-# halloc under heap_lock.
-word thread_halloc heap_lock halloc heap_unlock end
+# halloc (safe in threads itself).
+word thread_halloc halloc end
 
 #thread_hfree [* | ptr] -> [*]
-# hfree under heap_lock.
-word thread_hfree heap_lock hfree heap_unlock end
+# hfree (safe in threads itself).
+word thread_hfree hfree end
 
 #thread_hrealloc [*, ptr | new_size] -> [* | new_ptr]
-# hrealloc under heap_lock.
-word thread_hrealloc heap_lock hrealloc heap_unlock end
+# hrealloc (safe in threads itself).
+word thread_hrealloc hrealloc end
 
 # ---------------------------------------------------------------------------
 #  Printing from threads: each line in one write

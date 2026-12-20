@@ -17,12 +17,14 @@ import stdlib.sl
 import gvars.sl
 import hma.sl
 
-sized_global defer_buf   8
+#defer_buf [*] -> [* | addr]
+# The cell holding the running funcs' frames (a cell each), the thread's.
+inline word defer_buf tls TLS_DEFER + end
 
 #defer_count [*] -> [* | addr]
-# The cell counting the running funcs (core's persistent cell 24, where
+# The cell counting the running funcs (the thread block's cell 24, where
 # except.sl's throw reads it).
-inline word defer_count mem 24 + end
+inline word defer_count tls 24 + end
 
 macro cur_frame `defer_buf @ defer_count @ 1 - 8 * +` emit ;
 
@@ -51,7 +53,7 @@ end
 # Starts a frame (with no deferred words yet) for the func being entered.
 word defer_frame
     # (except.sl's throw runs the frames of the funcs it leaves with it)
-    mem 32 + &run_defers !
+    tls 32 + &run_defers !
     defer_count dup @ 1 + !
     # (a cell for each running func's frame)
     defer_buf @ defer_count @ 8 * hrealloc

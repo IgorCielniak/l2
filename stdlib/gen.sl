@@ -38,8 +38,8 @@
 #   [gen + 104]  value        the value yielded last
 #   [gen + 112]  previous     the generator running when this one was resumed
 #
-# The generator running now is kept in the last cell of `persistent`
-# (persistent + 56).
+# The generator running now is kept in a cell of the thread's block
+# (core.sl's tls, + 56).
 
 import mem.sl
 
@@ -121,7 +121,11 @@ end
     mov [rax + 88], r13
     mov [rax + 64], rsp         ; [rsp] = the caller's return address
     mov [rax + 96], rbp
-    lea rcx, [rel persistent]
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rcx, [gs:8]
+.tls1:
     mov rdx, [rcx + 56]
     mov [rax + 112], rdx        ; the generator running before
     mov [rcx + 56], rax
@@ -142,7 +146,11 @@ end
     mov rdi, [rax + 40]
     call rdi
     ; Its word returned: it is done.
-    lea rcx, [rel persistent]
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls2
+    mov rcx, [gs:8]
+.tls2:
     mov rax, [rcx + 56]
     mov qword [rax], 3          ; done
     mov rdx, [rax + 112]
@@ -162,7 +170,11 @@ end
 # Inside a generator's word: hands value to the gen_next that runs it, and
 # goes on from here at the next gen_next.
 :asm gen_yield {
-    lea rcx, [rel persistent]
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls3
+    mov rcx, [gs:8]
+.tls3:
     mov rax, [rcx + 56]         ; the generator running
     mov rdx, [r12]
     add r12, 8
@@ -196,7 +208,11 @@ end
     mov [rax + 88], r13
     mov [rax + 64], rsp         ; [rsp] = the caller's return address
     mov [rax + 96], rbp
-    lea rcx, [rel persistent]
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls4
+    mov rcx, [gs:8]
+.tls4:
     mov rdx, [rcx + 56]
     mov [rax + 112], rdx        ; the generator running before
     mov [rcx + 56], rax
@@ -217,7 +233,11 @@ end
     mov rdi, [rax + 40]
     call rdi
     ; Its word returned: it is done.
-    lea rcx, [rel persistent]
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls5
+    mov rcx, [gs:8]
+.tls5:
     mov rax, [rcx + 56]
     mov qword [rax], 3          ; done
     mov rdx, [rax + 112]

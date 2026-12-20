@@ -13748,12 +13748,18 @@ word put-list-begin
     lst-n lst-n @ 1 + !
     # (its text an op of its own, marked: --dump-cfg's list_begin)
     opt-cfg @ rc-st? and if rc-flush end
+    # The capture block: list_capture_sp's, or (threads running, l2_tls_on
+    # set) the thread's, at [gs:16].  The db is a je over the 9-byte load:
+    # a label-free form every assembler takes (and the IR's text match).
     "    ; list begin" say
-    "    mov rax, [rel list_capture_sp]" say
-    "    lea rdx, [rel list_capture_stack]" say
-    "    mov [rdx + rax*8], r12" say
+    "    lea r11, [rel list_capture_sp]" say
+    "    cmp qword [rel l2_tls_on], 0" say
+    "    db 0x74, 0x09" say
+    "    mov r11, [gs:16]" say
+    "    mov rax, [r11]" say
+    "    mov [r11 + rax*8 + 8], r12" say
     "    inc rax" say
-    "    mov [rel list_capture_sp], rax" say
+    "    mov [r11], rax" say
     opt-cfg @ rc-st? and if rc-last 24 + 1 ! end
 end
 
@@ -13773,15 +13779,18 @@ word put-list-end
         end
         opt-cfg @ rc-st? and if rc-flush end
         "    ; list end" say
-        "    mov rax, [rel list_capture_sp]" say
+        "    lea r11, [rel list_capture_sp]" say
+        "    cmp qword [rel l2_tls_on], 0" say
+        "    db 0x74, 0x09" say
+        "    mov r11, [gs:16]" say
+        "    mov rax, [r11]" say
         "    dec rax" say
-        "    mov [rel list_capture_sp], rax" say
-        "    lea r11, [rel list_capture_stack]" say
-        "    mov rbx, [r11 + rax*8]" say
+        "    mov [r11], rax" say
+        "    mov rbx, [r11 + rax*8 + 8]" say
         "    mov rcx, rbx" say
         "    sub rcx, r12" say
         "    shr rcx, 3" say
-        "    mov [rel list_capture_tmp], rcx" say
+        "    push rcx" say
         "    mov rsi, rcx" say
         "    inc rsi" say
         "    shl rsi, 3" say
@@ -13792,7 +13801,7 @@ word put-list-end
         "    xor r9, r9" say
         "    mov rax, 9" say
         "    syscall" say
-        "    mov rdx, [rel list_capture_tmp]" say
+        "    pop rdx" say
         "    mov [rax], rdx" say
         "    xor rcx, rcx" say
         # (marked: --dump-cfg's list_end, through the push after its loop)
@@ -30964,17 +30973,14 @@ word asm-init
         "dstack_top" d @ 524288 + sym-add
         "rstack" d @ 524288 + sym-add
         "rstack_top" d @ 1048576 + sym-add
-        "print_buf" d @ 1048576 + sym-add
-        "print_buf_end" d @ 1048704 + sym-add
-        "persistent" d @ 1048704 + sym-add
-        "persistent_end" d @ 1048768 + sym-add
         "list_capture_sp" d @ 1048768 + sym-add
-        "list_capture_tmp" d @ 1048776 + sym-add
-        "list_capture_stack" d @ 1048784 + sym-add
+        "list_capture_stack" d @ 1048776 + sym-add
+        "l2_tls_on" d @ 1056968 + sym-add
         "sys_argc" d @ 1056976 + sym-add
         "sys_argv" d @ 1056984 + sym-add
         "l2_c_stacks" d @ 1056992 + sym-add
-        data-next d @ 1057008 + !
+        "__tls_main" d @ 1057024 + sym-add
+        data-next d @ 1122560 + !
     end
     # (the word pointers' dispatch and the trap of system calls made now,
     # before any code is assembled: making them assembles, which a stub
@@ -52260,7 +52266,7 @@ end
 word put-runtime-globals
     "%define DSTK_BYTES " type opt-dsz @ dup 0 == if drop 65536 end put-dec nl
     "%define RSTK_BYTES " type opt-rsz @ dup 0 == if drop 65536 end put-dec nl
-    "%define PRINT_BUF_BYTES 128" say
+    "%define TLS_BYTES 65536" say
     opt-rtx @ if
         "extern sys_argc\nextern sys_argv\nextern dstack\nextern dstack_top\nextern rstack\nextern rstack_top" say
         # (the eval library's code between two labels: --leak-check traces
@@ -52424,8 +52430,7 @@ word epilogue
     # (compile-time code's bss in place of the runtime's has its symbols)
     bss-set @ opt-rtx @ or if
         opt-rtx @ if
-            "extern print_buf\nextern print_buf_end\nextern persistent" say
-            "extern list_capture_sp\nextern list_capture_tmp\nextern list_capture_stack" say
+            "extern list_capture_sp\nextern list_capture_stack\nextern l2_tls_on\nextern __tls_main" say
         end
         "l2_c_stacks: resq 2" say
         ret
@@ -52446,20 +52451,18 @@ word epilogue
     end
     "rstack: resb " type opt-rsz @ dup 0 == if drop 65536 end put-dec nl
     "rstack_top:" say
-    "global print_buf" type rt-weak
-    "global print_buf_end" type rt-weak
-    "global persistent" type rt-weak
-    "print_buf: resb 128" say
-    "print_buf_end:" say
-    "alignb 16" say
-    "persistent: resb 64" say
     "global list_capture_sp" type rt-weak
-    "global list_capture_tmp" type rt-weak
     "global list_capture_stack" type rt-weak
+    "global l2_tls_on" type rt-weak
     "alignb 16" say
     "list_capture_sp: resq 1" say
-    "list_capture_tmp: resq 1" say
     "list_capture_stack: resq 1024" say
+    # (set while threads run: the code finds its thread's state through GS)
+    "l2_tls_on: resq 1" say
+    # (the main thread's block of the stdlib's state: core.sl's tls)
+    "global __tls_main" type rt-weak
+    "alignb 64" say
+    "__tls_main: resb 65536" say
     "l2_c_stacks: resq 2" say
 end
 
@@ -52908,9 +52911,8 @@ end
 word rc-runtime-symbol?
     with a n in
         a @ n @ "sys_argc" s= a @ n @ "sys_argv" s= or a @ n @ "dstack" s= or a @ n @ "dstack_top" s= or
-        a @ n @ "rstack" s= or a @ n @ "rstack_top" s= or a @ n @ "print_buf" s= or a @ n @ "print_buf_end" s= or
-        a @ n @ "persistent" s= or a @ n @ "list_capture_sp" s= or a @ n @ "list_capture_tmp" s= or
-        a @ n @ "list_capture_stack" s= or a @ n @ "data_start" s= or a @ n @ "data_end" s= or
+        a @ n @ "rstack" s= or a @ n @ "rstack_top" s= or a @ n @ "l2_tls_on" s= or a @ n @ "__tls_main" s= or
+        a @ n @ "list_capture_sp" s= or a @ n @ "list_capture_stack" s= or a @ n @ "data_start" s= or a @ n @ "data_end" s= or
     end
 end
 
@@ -60568,7 +60570,10 @@ inline :asm oa-ksbuf { lea rax, [rel l2s_vars + 0x4420]
 # on, with no fixups) encoded by keystone in place of the native encoder's
 # bytes, as l2c's asm_encode_keystone gives keystone the instructions
 # without a symbol; one keystone does not take stops the build (nasm then).
+# An fs:/gs: operand keeps the native encoder's bytes (keystone makes its
+# absolute address rip-relative, as l2c's does).
 word oa-ks-encode
+    2 pick 2 pick "gs:" has-text? 3 pick 3 pick "fs:" has-text? or if drop 2drop ret end
     oa-ksbuf @ 0 == if oa-ksbuf 256 ct-alloc ! end
     ct-tb-n @
     with a n s0 s in

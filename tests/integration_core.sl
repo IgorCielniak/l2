@@ -2,11 +2,19 @@ import ../stdlib/stdlib.sl
 import ../stdlib/io.sl
 
 :asm mem-slot {
-    lea rax, [rel print_buf]
+    lea rax, [rel core_slot]
     sub r12, 8
     mov [r12], rax
 }
 ;
+
+#core-slot-reserve [*] -> [*]
+# Compile time: the 16 bytes mem-slot points at, in .bss.
+word core-slot-reserve
+    "core_slot: resq 2" ct-output-append-bss
+end
+immediate compile-only
+core-slot-reserve
 
 macro square `dup *` emit ;
 

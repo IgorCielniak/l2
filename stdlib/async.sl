@@ -151,15 +151,16 @@ word sched_task@ 8 * swap sched_tasks_ptr + @ end
 # ── The running scheduler (one at a time) ────────────────────
 
 # The scheduler sched_run is running is kept in the first cell of the
-# `persistent` buffer (see `mem`), where the context switch code finds it.
+# thread's block (core.sl's tls), where the context switch code finds it:
+# a thread runs a scheduler of its own.
 
 #__async_sched_ptr [*] -> [* | ptr]
-# The scheduler sched_run is running (the first cell of `mem`).
-word __async_sched_ptr mem @ end
+# The scheduler sched_run is running (the first cell of `tls`).
+word __async_sched_ptr tls @ end
 
 #__async_set_sched_ptr [* | sched] -> [*]
 # Makes sched the scheduler that yield and the task words use.
-word __async_set_sched_ptr mem swap ! end
+word __async_set_sched_ptr tls swap ! end
 
 #sched_current [*] -> [* | sched]
 # The scheduler running the current task (to spawn more tasks from it).
@@ -310,14 +311,22 @@ end
 :asm __async_resume {
     mov rax, [r12]              ; task
     add r12, 8
-    lea rcx, [rel persistent]
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rcx, [gs:8]
+.tls1:
     mov rcx, [rcx]              ; scheduler
     mov [rcx + 24], r12         ; scheduler data stack
     mov [rcx + 48], r13         ; scheduler return stack
     mov [rcx + 32], rsp         ; scheduler native stack ([rsp] = our return address)
     mov [rcx + 72], rbp         ; scheduler `with` frame
     mov qword [rax], 1          ; running
-    lea rdx, [rel persistent]   ; the task's innermost try in, the
+    lea rdx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls2
+    mov rdx, [gs:8]
+.tls2:   ; the task's innermost try in, the
     mov rsi, [rdx + 16]         ; scheduler's out (except.sl)
     mov rdi, [rax + 88]
     mov [rdx + 16], rdi
@@ -338,13 +347,21 @@ end
     mov rdi, [rax + 40]
     call rdi
     ; The task's word returned: it is done.
-    lea rcx, [rel persistent]
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls3
+    mov rcx, [gs:8]
+.tls3:
     mov rcx, [rcx]
     mov rdx, [rcx + 8]
     mov rax, [rcx + 16]
     mov rax, [rax + rdx*8]
     mov qword [rax], 2          ; done
-    lea rdx, [rel persistent]   ; the scheduler's innermost try back
+    lea rdx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls4
+    mov rdx, [gs:8]
+.tls4:   ; the scheduler's innermost try back
     mov rsi, [rax + 88]
     mov [rdx + 16], rsi
     mov r12, [rcx + 24]
@@ -358,7 +375,11 @@ end
 # Task side: saves this task's stacks and returns to the scheduler, which
 # resumes the other ready tasks before this one runs again.
 :asm yield {
-    lea rcx, [rel persistent]
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls5
+    mov rcx, [gs:8]
+.tls5:
     mov rcx, [rcx]              ; scheduler
     mov rdx, [rcx + 8]
     mov rax, [rcx + 16]
@@ -367,7 +388,11 @@ end
     mov [rax + 48], r13
     mov [rax + 16], rsp         ; [rsp] = where the task continues
     mov [rax + 80], rbp
-    lea rdx, [rel persistent]   ; the task's innermost try out, the
+    lea rdx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls6
+    mov rdx, [gs:8]
+.tls6:   ; the task's innermost try out, the
     mov rsi, [rdx + 16]         ; scheduler's in (except.sl)
     mov rdi, [rax + 88]
     mov [rdx + 16], rdi
@@ -504,7 +529,7 @@ word async_sleep_ms
     dup 0 < if drop drop yield ret end
     with ms fd in
         # an itimerspec: no interval, then the first expiry
-        {}:4 8 +
+        tls TLS_SLEEP +
         dup 0 ! dup 8 + 0 !
         dup 16 + ms @ 1000 / ! dup 24 + ms @ 1000 % 1000000 * !
         fd @ 0 rot 0 syscall.timerfd_settime drop

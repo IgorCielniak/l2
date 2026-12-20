@@ -849,7 +849,7 @@ inaccessible page below each stack), `--check-dstack` or `--debug` asks for it.
 | Where | What lives there |
 |---|---|
 | data section | string literals, `global` and `sized_global` variables, what compile-time code adds with `ct-output-append-data` |
-| `.bss` | the stacks, `{ ... }` lists, a 64-byte block `mem` points at |
+| `.bss` | the stacks, `{ ... }` lists, the main thread's block `tls` points at |
 | anonymous mappings | `alloc`, `[ ... ]` lists, structs returned by C functions |
 
 `alloc` (`[* | size] -> [* | addr]`) maps `size` zeroed bytes with `mmap`;
@@ -1021,7 +1021,6 @@ These are the words of `stdlib/core.sl`, `mem.sl` and `io.sl`, which
 | `memzero` | `[*, addr \| len] -> [*]` |
 | `mmap` | `[*, addr, len, prot, flags, fd \| offset] -> [* \| result]` |
 | `munmap` | `[*, addr \| len] -> [* \| result]` |
-| `mem` | `[*] -> [* \| addr]`: a 64-byte block in `.bss`; the stdlib uses its cells at offsets 0 (async.sl's scheduler), 8 (`rand`'s state), 48 (debug.sl's `catch_runtime_error`) and 56 (gen.sl's running generator), and 16 to 40 are free |
 
 A length of 0 or less copies or sets nothing, and `memcmp` and `memeq` take two
 regions of that length as equal. `uint>buf [*, buf, n, base | width] -> [* | end]`
@@ -1048,6 +1047,7 @@ failure.
 | `time` | `[*] -> [* \| seconds]`: since the epoch |
 | `rand` | `[*] -> [* \| n]`: 0 to 32767, from a linear congruential generator seeded from the clock (`stdlib/rand.sl` has better generators) |
 | `srand` | `[* \| seed] -> [*]`: sets `rand`'s state, so the same seed gives the same numbers (0: the next `rand` seeds it from the clock) |
+| `tls` | `[*] -> [* \| block]`: the running thread's block (`TLS_SIZE` bytes) where the stdlib keeps its state: the innermost `try`, `rand`'s state, the running scheduler and generator, the buffers `int>str` and `uint>str` return; each thread has its own (see `threads.sl`) |
 
 ```l2
 import stdlib.sl
@@ -1182,7 +1182,7 @@ effect comment.
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
 | `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd`, `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](tutorials/systems.md#an-event-loop) |
-| `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O and `async_sleep_ms`; generators; OS threads, mutexes, condition variables, semaphores, atomics, bounded channels (`chan_put`, `chan_get`), wait groups, `once` and read-write locks |
+| `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O and `async_sleep_ms`; generators; OS threads (the stdlib's state is each thread's own, and its heaps take a lock once a thread runs), mutexes, condition variables, semaphores, atomics, bounded channels (`chan_put`, `chan_get`), wait groups, `once` and read-write locks |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's; FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
 | `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
 | `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`); DEFLATE decoding (`inflate`, `zlib_decompress`, `gunzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |

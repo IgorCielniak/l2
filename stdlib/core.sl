@@ -24,22 +24,121 @@ inline :asm jmp {
     call rax
 };
 
-# Reserve 64 bytes in .bss
-# persistent: resb 64
-# push the addr of it
+# ---- Per-thread state -----------------------------------------------------
+#
+# What the stdlib keeps for the code running (the innermost try, the async
+# scheduler and generator running, rand's state, the buffers int>str,
+# uint>str, utc_string and the file and float words fill, ...) is in a
+# block of the thread's own, TLS_SIZE bytes: `tls` gives it.  Until
+# threads.sl starts a thread there is one block, __tls_main (the compilers
+# reserve it, TLS_SIZE bytes, with the stacks), and `tls` is a
+# lea and a test; after it (l2_tls_on, a cell the compilers emit, set) the
+# GS segment's base is the running thread's header:
+#   [gs:0]  the header itself      [gs:8]  its block
+#   [gs:16] its list literals' capture block (list_capture_sp's layout:
+#           the count, then 1024 cells)
+#   [gs:24] its data stack's top   [gs:32] its data stack's lowest cell
+# (the main thread's: __tls_main, list_capture_sp, dstack_top, dstack).
+# The block's cells (asm finds the block as `tls` does: see rand):
+#   0 the async scheduler running   8 rand's state   16 the innermost try
+#   24 defer.sl's running funcs   32 the word running their deferred words
+#   40 getc's byte   48 catch_runtime_error's wait status   56 the generator
+#   running; the buffers from 64 (the TLS_ constants).
+# The shared state (hma.sl's heap, slab.sl's) is under a lock once threads
+# run: __tls_lock and __tls_unlock, which do nothing before.
+const TLS_SIZE 65536
+const TLS_UINT_BUF 64
+const TLS_NUM_BUF 96
+const TLS_UTC_BUF 176
+const TLS_PROC 208
+const TLS_STAT 272
+const TLS_SHA 416
+const TLS_JSON_ERR 560
+const TLS_F_STATE 608
+const TLS_F_TEXT 656
+const TLS_F_LIMBS 1056
+const TLS_F_M 1440
+const TLS_F_D 2472
+const TLS_DEFER 3520
+const TLS_REGEX 3584
+const TLS_PATH 4096
+const TLS_EXC 12288
+const TLS_PTY_BUF 39936
+const TLS_SIGINFO 44032
+const TLS_SIGINFO2 44160
+const TLS_SLEEP 44288
+const TLS_BW_STDOUT 45056
 
-#mem [*] -> [* | ptr]
-# The address of the 64-byte `persistent` scratch area.  Its cells: 0 the async scheduler running
-# (async.sl), 8 rand's state, 16 the innermost try (except.sl; async.sl keeps it per task), 24
-# defer.sl's count of running funcs, 32 the word running their deferred words (defer.sl's, for
-# except.sl's throw), 48 catch_runtime_error's wait status (debug.sl), 56 the generator running
-# (gen.sl); 40 is free.
-:asm mem {
-    lea rax, [rel persistent]
+#__threads_on? [*] -> [* | flag]
+# Nonzero once threads run (l2_tls_on): a word with a lock calls its body
+# without one before that.
+inline :asm __threads_on? {
+    mov rax, [rel l2_tls_on]
     sub r12, 8
     mov [r12], rax
 }
 ;
+
+#__tls_lock [* | cell] -> [*]
+# Takes the lock in the cell (0 free) once threads run (l2_tls_on); before
+# that, does nothing.  A futex lock, as threads.sl's mutex_lock: one locked
+# instruction when it is free.
+:asm __tls_lock {
+    mov rdi, [r12]
+    add r12, 8
+    cmp qword [rel l2_tls_on], 0
+    je .done
+    mov ecx, 1
+    xor eax, eax
+    lock cmpxchg [rdi], ecx     ; 0 -> 1: taken at once
+    jz .done
+.wait:
+    mov ecx, 2
+    xchg [rdi], ecx             ; marked as waited for
+    test ecx, ecx
+    jz .done                    ; it was free: taken (as 2)
+    mov esi, 128                ; FUTEX_WAIT_PRIVATE while it is 2
+    mov edx, 2
+    xor r10d, r10d
+    mov eax, 202
+    syscall
+    jmp .wait
+.done:
+}
+;
+
+#__tls_unlock [* | cell] -> [*]
+# Releases the lock __tls_lock took (nothing before threads run).
+:asm __tls_unlock {
+    mov rdi, [r12]
+    add r12, 8
+    cmp qword [rel l2_tls_on], 0
+    je .done
+    xor ecx, ecx
+    xchg [rdi], ecx
+    cmp ecx, 2
+    jne .done                   ; nobody waits
+    mov esi, 129                ; FUTEX_WAKE_PRIVATE one
+    mov edx, 1
+    mov eax, 202
+    syscall
+.done:
+}
+;
+
+#tls [*] -> [* | block]
+# The running thread's block of state (see above).
+:asm tls {
+    lea rax, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rax, [gs:8]
+.tls1:
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
 
 #argc [*] -> [* | n]
 # The number of command-line arguments, the program's name included.
@@ -139,10 +238,14 @@ inline :asm jmp {
 ;
 
 #depth [*] -> [* | n]
-# The number of values on the data stack (before this one).
+# The number of values on the data stack (before this one): the thread's.
 :asm depth {
     extern dstack_top
     lea rax, [rel dstack_top]
+    cmp qword [rel l2_tls_on], 0
+    je .tls2
+    mov rax, [gs:24]
+.tls2:
     sub rax, r12
     sar rax, 3              ; below 0 after an underflow
     sub r12, 8
@@ -947,8 +1050,12 @@ noreturn
 # A pseudo-random number in 0..32767 (a linear congruential generator seeded from the time,
 # or by srand).
 :asm rand {
-    lea rbx, [rel persistent]
-    add rbx, 8             ; its state: persistent's second cell
+    lea rbx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls3
+    mov rbx, [gs:8]
+.tls3:
+    add rbx, 8             ; its state: the thread block's second cell
     mov rax, [rbx]         ; state
     test rax, rax
     jne .seeded
@@ -973,7 +1080,7 @@ noreturn
 
 #srand [* | seed] -> [*]
 # Sets rand's state: the same seed gives the same numbers (0: the next rand seeds it from the time).
-word srand mem 8 + swap ! end
+word srand tls 8 + swap ! end
 
 # nrot [*, x1 ... xN-1, xN | N] -> [*, xN, xN-1 ... x2 | x1]
 # Reverses the order of the N cells below N.

@@ -904,7 +904,7 @@ build/l2c ir.sl -O3 --ir-report -o ir
 ```text
 [ir] sumsq: compiled with its arguments in registers (1 blocks, 6 values, 0 spilled)
 [ir] raw-write: not compiled: a syscall whose number or count is not known
-[ir] main: compiled (1 blocks, 18 values, 0 spilled)
+[ir] main: compiled (1 blocks, 19 values, 0 spilled)
 ```
 
 "With its arguments in registers" means `sumsq` also got a register body that

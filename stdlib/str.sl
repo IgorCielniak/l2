@@ -433,7 +433,6 @@ end
 # The buffer int>base writes to, in .bss.
 #__str_reserve [*] -> [*]
 word __str_reserve
-    "str_num_buf: resb 72" ct-output-append-bss
 end
 immediate compile-only
 __str_reserve
@@ -441,7 +440,12 @@ __str_reserve
 #__str_num_buf [*] -> [* | addr]
 # The static 72-byte buffer int>str, int>hex and int>base write to.
 :asm __str_num_buf {
-    lea rax, [rel str_num_buf]
+    lea rax, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rax, [gs:8]
+.tls1:
+    add rax, 96
     sub r12, 8
     mov [r12], rax
 }

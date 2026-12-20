@@ -91,9 +91,14 @@ word close syscall.close end
 word seek syscall.lseek end
 
 #getc_buffer [*] -> [* | addr]
-# The one-byte buffer getc reads into (the print buffer's first byte).
+# The one-byte buffer getc reads into (a cell of the thread's block).
 :asm getc_buffer {
-    lea rax, [rel print_buf]
+    lea rax, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rax, [gs:8]
+.tls1:
+    add rax, 40
     sub r12, 8
     mov [r12], rax
     ret
@@ -163,12 +168,14 @@ end
 :asm putc {
     mov rax, [r12]
     add r12, 8
-    lea rsi, [rel print_buf]
-    mov [rsi], al
+    sub rsp, 16
+    mov [rsp], al
+    mov rsi, rsp
     mov rax, 1
     mov rdi, 1
     mov rdx, 1
     syscall
+    add rsp, 16
     ret
 }
 ;
@@ -185,7 +192,8 @@ end
     neg rbx
     mov r8, 1
 .puti_pos:
-    lea rsi, [rel print_buf_end]
+    sub rsp, 32
+    lea rsi, [rsp + 32]
     mov rcx, 0
     mov r10, 0xCCCCCCCCCCCCCCCD     ; (2^67 + 2) / 10: x / 10 is the high half of x * r10 >> 3
     cmp rbx, 0
@@ -220,6 +228,7 @@ end
     mov rdi, 1          ; fd: stdout
     mov rdx, rcx        ; length
     syscall
+    add rsp, 32
     ret
 }
 ;
@@ -229,7 +238,8 @@ end
 :asm putu {
     mov rbx, [r12]      ; get uint
     add r12, 8          ; pop
-    lea rsi, [rel print_buf_end]
+    sub rsp, 32
+    lea rsi, [rsp + 32]
     mov rcx, 0
     mov r10, 0xCCCCCCCCCCCCCCCD     ; (2^67 + 2) / 10: x / 10 is the high half of x * r10 >> 3
     cmp rbx, 0
@@ -258,16 +268,22 @@ end
     mov rdi, 1          ; fd: stdout
     mov rdx, rcx        ; length
     syscall
+    add rsp, 32
     ret
 }
 ;
 
 #uint>str [* | uint] -> [*, addr | len]
-# The decimal digits of an unsigned cell, in the print buffer: valid until
-# the next puti, putu or uint>str.
+# The decimal digits of an unsigned cell, in a buffer of the thread's:
+# valid until its next uint>str.
 :asm uint>str {
     mov rbx, [r12]      ; get uint
-    lea rsi, [rel print_buf_end]
+    lea rsi, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls2
+    mov rsi, [gs:8]
+.tls2:
+    add rsi, 96         ; the end of its TLS_UINT_BUF
     mov rcx, 0
     mov r10, 0xCCCCCCCCCCCCCCCD     ; (2^67 + 2) / 10: x / 10 is the high half of x * r10 >> 3
     cmp rbx, 0

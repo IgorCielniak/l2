@@ -3,7 +3,7 @@ import async.sl
 import gen.sl
 import debug.sl
 
-# The words keeping state in `persistent` (mem) use cells of their own:
+# The words keeping state in the thread's block (tls) use cells of their own:
 # rand inside async tasks leaves the scheduler alone, try_call inside a
 # generator leaves the generator running, and srand repeats rand's numbers.
 

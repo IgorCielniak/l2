@@ -943,7 +943,7 @@ end
 # The text starts with a list literal's [ (skipped).
 word ssa-list-begin?
     over over
-    "    ; list begin\n    mov rax, [rel list_capture_sp]\n    lea rdx, [rel list_capture_stack]\n    mov [rdx + rax*8], r12\n    inc rax\n    mov [rel list_capture_sp], rax\n"
+    "    ; list begin\n    lea r11, [rel list_capture_sp]\n    cmp qword [rel l2_tls_on], 0\n    db 0x74, 0x09\n    mov r11, [gs:16]\n    mov rax, [r11]\n    mov [r11 + rax*8 + 8], r12\n    inc rax\n    mov [r11], rax\n"
     with pa pn in
         pa @ pn @ starts_with? if pn @ - swap pn @ + swap 1 else 0 end
     end
@@ -951,7 +951,7 @@ end
 
 # the texts of a list literal's ]: before its loop, its loop, after it
 word ssa-le-a
-    "    ; list end\n    mov rax, [rel list_capture_sp]\n    dec rax\n    mov [rel list_capture_sp], rax\n    lea r11, [rel list_capture_stack]\n    mov rbx, [r11 + rax*8]\n    mov rcx, rbx\n    sub rcx, r12\n    shr rcx, 3\n    mov [rel list_capture_tmp], rcx\n    mov rsi, rcx\n    inc rsi\n    shl rsi, 3\n    xor rdi, rdi\n    mov rdx, 3\n    mov r10, 34\n    mov r8, -1\n    xor r9, r9\n    mov rax, 9\n    syscall\n    mov rdx, [rel list_capture_tmp]\n    mov [rax], rdx\n    xor rcx, rcx\n"
+    "    ; list end\n    lea r11, [rel list_capture_sp]\n    cmp qword [rel l2_tls_on], 0\n    db 0x74, 0x09\n    mov r11, [gs:16]\n    mov rax, [r11]\n    dec rax\n    mov [r11], rax\n    mov rbx, [r11 + rax*8 + 8]\n    mov rcx, rbx\n    sub rcx, r12\n    shr rcx, 3\n    push rcx\n    mov rsi, rcx\n    inc rsi\n    shl rsi, 3\n    xor rdi, rdi\n    mov rdx, 3\n    mov r10, 34\n    mov r8, -1\n    xor r9, r9\n    mov rax, 9\n    syscall\n    pop rdx\n    mov [rax], rdx\n    xor rcx, rcx\n"
 end
 word ssa-le-b
     "\n    mov r8, rdx\n    dec r8\n    sub r8, rcx\n    shl r8, 3\n    mov r9, [r12 + r8]\n    mov [rax + 8 + rcx*8], r9\n    inc rcx\n"
@@ -2053,18 +2053,22 @@ word ssa-reg-stub
                 ", [r12 + " tx-append k @ 8 * tx-int "]" tx-append tx-string ssa-say
                 k k @ 1 + !
             end
+            # (its cells popped before the call, as a register call has
+            # them: the body's depth is the stack's)
+            rw @ IrRegWord.in + @
+            dup 0 > if tx-begin "    add r12, " tx-append dup 8 * tx-int tx-string ssa-say end
+            drop
             tx-begin "    call wr_" tx-append lab @ 2 + tx-cstr tx-string ssa-say
+            rw @ IrRegWord.out + @
+            dup 0 > if tx-begin "    sub r12, " tx-append dup 8 * tx-int tx-string ssa-say end
+            drop
             k 0 !
             while k @ rw @ IrRegWord.out + @ < do
-                tx-begin "    mov [r12 + " tx-append rw @ IrRegWord.in + @ 1 - k @ - 8 * tx-int "], " tx-append
+                tx-begin "    mov [r12 + " tx-append rw @ IrRegWord.out + @ 1 - k @ - 8 * tx-int "], " tx-append
                 k @ 0 == if "rax" else k @ 1 == if "rdx" else k @ 2 == if "rcx" else "rsi" end end end tx-append
                 tx-string ssa-say
                 k k @ 1 + !
             end
-            rw @ IrRegWord.in + @ rw @ IrRegWord.out + @ -
-            dup 0 > if tx-begin "    add r12, " tx-append dup 8 * tx-int tx-string ssa-say end
-            dup 0 < if tx-begin "    sub r12, " tx-append dup 0 swap - 8 * tx-int tx-string ssa-say end
-            drop
             "    ret" say
         end
     end

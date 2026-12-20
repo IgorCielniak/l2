@@ -16992,21 +16992,22 @@ static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *
             emit_line(builder, str_printf("%s:", op->data.loop.end));
             break;
         case OP_LIST_BEGIN:
+            /* The capture block: list_capture_sp's, or (threads running,
+             * l2_tls_on set) the thread's, at [gs:16].  The db is a je over
+             * the 9-byte load: a label-free form every assembler takes. */
             emit_line(builder, "    ; list begin");
-            emit_line(builder, "    mov rax, [rel list_capture_sp]");
-            emit_line(builder, "    lea rdx, [rel list_capture_stack]");
-            emit_line(builder, "    mov [rdx + rax*8], r12");
+            emit_line(builder, "    lea r11, [rel list_capture_sp]");
+            emit_line(builder, "    cmp qword [rel l2_tls_on], 0");
+            emit_line(builder, "    db 0x74, 0x09");
+            emit_line(builder, "    mov r11, [gs:16]");
+            emit_line(builder, "    mov rax, [r11]");
+            emit_line(builder, "    mov [r11 + rax*8 + 8], r12");
             emit_line(builder, "    inc rax");
-            emit_line(builder, "    mov [rel list_capture_sp], rax");
+            emit_line(builder, "    mov [r11], rax");
             break;
         case OP_LIST_END: {
             static const char *const head[] = {
-                "    ; list end", "    mov rax, [rel list_capture_sp]", "    dec rax", "    mov [rel list_capture_sp], rax",
-                "    lea r11, [rel list_capture_stack]", "    mov rbx, [r11 + rax*8]", "    mov rcx, rbx",
-                "    sub rcx, r12", "    shr rcx, 3", "    mov [rel list_capture_tmp], rcx", "    mov rsi, rcx",
-                "    inc rsi", "    shl rsi, 3", "    xor rdi, rdi", "    mov rdx, 3", "    mov r10, 34", "    mov r8, -1",
-                "    xor r9, r9", "    mov rax, 9", "    syscall", "    mov rdx, [rel list_capture_tmp]",
-                "    mov [rax], rdx", "    xor rcx, rcx", NULL};
+                "    ; list end", "    lea r11, [rel list_capture_sp]", "    cmp qword [rel l2_tls_on], 0", "    db 0x74, 0x09", "    mov r11, [gs:16]", "    mov rax, [r11]", "    dec rax", "    mov [r11], rax", "    mov rbx, [r11 + rax*8 + 8]", "    mov rcx, rbx", "    sub rcx, r12", "    shr rcx, 3", "    push rcx", "    mov rsi, rcx", "    inc rsi", "    shl rsi, 3", "    xor rdi, rdi", "    mov rdx, 3", "    mov r10, 34", "    mov r8, -1", "    xor r9, r9", "    mov rax, 9", "    syscall", "    pop rdx", "    mov [rax], rdx", "    xor rcx, rcx", NULL};
             for (size_t k = 0; head[k]; k++) emit_line(builder, head[k]);
             const char *base = op->data.label;
             emit_line(builder, str_printf("%s_copy_loop:", base));
@@ -29290,12 +29291,14 @@ static void emit_definition(EmitContext *ctx, Definition *def) {
     if (sc && reg_word && reg_word->in >= 0 && !checked && !dstack_checked) {
         static const char *const arg_names[6] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
         static const char *const res_names[4] = {"rax", "rdx", "rcx", "rsi"};
+        /* (its cells popped before the call, as a register call has them:
+         * the body's depth is the stack's) */
         for (int k = 0; k < reg_word->in; k++) emit_line(&builder, str_printf("    mov %s, [r12 + %d]", arg_names[k], 8 * k));
+        if (reg_word->in > 0) emit_line(&builder, str_printf("    add r12, %d", 8 * reg_word->in));
         emit_line(&builder, str_printf("    call wr_%s", label + 2));
+        if (reg_word->out > 0) emit_line(&builder, str_printf("    sub r12, %d", 8 * reg_word->out));
         for (int i = 0; i < reg_word->out; i++)
-            emit_line(&builder, str_printf("    mov [r12 + %d], %s", 8 * (reg_word->in - 1 - i), res_names[i]));
-        if (reg_word->in > reg_word->out) emit_line(&builder, str_printf("    add r12, %d", 8 * (reg_word->in - reg_word->out)));
-        else if (reg_word->in < reg_word->out) emit_line(&builder, str_printf("    sub r12, %d", 8 * (reg_word->out - reg_word->in)));
+            emit_line(&builder, str_printf("    mov [r12 + %d], %s", 8 * (reg_word->out - 1 - i), res_names[i]));
         emit_line(&builder, "    ret");
         ir_done = true;
     }
@@ -29548,8 +29551,8 @@ static char *asm_rewrite_keyword(EmitContext *ctx, const char *line, const char 
 /* Labels the runtime prelude, data and bss define. */
 static bool is_runtime_symbol(const char *name) {
     static const char *const names[] = {"sys_argc", "sys_argv", "dstack", "dstack_top", "rstack", "rstack_top",
-                                        "print_buf", "print_buf_end", "persistent", "list_capture_sp",
-                                        "list_capture_tmp", "list_capture_stack", "data_start", "data_end", NULL};
+                                        "l2_tls_on", "__tls_main", "list_capture_sp", "list_capture_stack",
+                                        "data_start", "data_end", NULL};
     for (size_t i = 0; names[i]; i++) if (strcmp(names[i], name) == 0) return true;
     return false;
 }
@@ -29630,13 +29633,13 @@ static void emit_default_prelude(Emission *emission) {
     VEC_PUSH(&emission->text, str_printf("%%define RSTK_BYTES %ld", emit_rstack_bytes));
     if (emit_extern_runtime) {
         /* (the program's: no storage of the library's own) */
-        VEC_PUSH(&emission->text, str_dup("%define PRINT_BUF_BYTES 128"));
+        VEC_PUSH(&emission->text, str_dup("%define TLS_BYTES 65536"));
         for (size_t i = 0; module_runtime_symbols[i]; i++)
             VEC_PUSH(&emission->text, str_printf("extern %s", module_runtime_symbols[i]));
         return;
     }
     static const char *const lines[] = {
-        "%define PRINT_BUF_BYTES 128", "global sys_argc",
+        "%define TLS_BYTES 65536", "global sys_argc",
         "global sys_argv", "section .data", "sys_argc: dq 0", "sys_argv: dq 0", "section .text", NULL};
     for (size_t i = 0; lines[i]; i++) VEC_PUSH(&emission->text, str_dup(lines[i]));
 }
@@ -31268,11 +31271,10 @@ static void emit_default_bss(Emission *emission) {
     static const char *const lines[] = {
         "global dstack", "global dstack_top", "global rstack", "global rstack_top",
         /* (a compiled module linked into the program uses these too) */
-        "global print_buf", "global print_buf_end", "global persistent", "global list_capture_sp",
-        "global list_capture_tmp", "global list_capture_stack", "align 16",
+        "global list_capture_sp", "global list_capture_stack", "global l2_tls_on", "global __tls_main", "align 16",
         "dstack: resb DSTK_BYTES", "dstack_top:", "align 16", "rstack: resb RSTK_BYTES", "rstack_top:", "align 16",
-        "print_buf: resb PRINT_BUF_BYTES", "print_buf_end:", "align 16", "persistent: resb 64", "align 16",
-        "list_capture_sp: resq 1", "list_capture_tmp: resq 1", "list_capture_stack: resq 1024", NULL};
+        "list_capture_sp: resq 1", "list_capture_stack: resq 1024", "l2_tls_on: resq 1", "alignb 64",
+        "__tls_main: resb TLS_BYTES", NULL};
     bool guard = emit_stack_guard && !emit_library_mode;
     for (size_t i = 0; lines[i]; i++) {
         /* --stack-guard: an 8192-byte region below each stack. */
@@ -36887,6 +36889,7 @@ typedef struct {
     char *symbol;              /* a label in it, or NULL */
     bool rip;
     bool strict;               /* a size word was written before it */
+    char seg;                  /* 'f' fs:, 'g' gs:, 0 none */
 } AsmOp;
 
 typedef struct {
@@ -37341,6 +37344,11 @@ static AsmOp asm_parse_operand(const char *raw, AsmEqus *equs, const char *scope
             body += 4;
         } else if (strncasecmp(body, "abs ", 4) == 0) {
             body += 4;
+        }
+        if ((tolower((unsigned char)body[0]) == 'f' || tolower((unsigned char)body[0]) == 'g')
+            && tolower((unsigned char)body[1]) == 's' && body[2] == ':') {
+            op.seg = (char)tolower((unsigned char)body[0]);
+            body += 3;
         }
         int signs[32];
         char *terms[32];
@@ -48409,6 +48417,9 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
     const char *m = item->mnemonic;
     AsmOp *ops = item->ops;
     int n = item->nops;
+    /* (an fs:/gs: operand: the table encoder's) */
+    for (int i = 0; i < n; i++)
+        if (ops[i].kind == 'm' && ops[i].seg) own_asm_fail("%s", item->text);
     char prefix[8] = "";
     for (int i = 0; i < item->nprefixes; i++) {
         const char *p = item->prefixes[i];
@@ -48922,6 +48933,7 @@ static void asm_ks_operand(AsmEncoder *enc, const AsmOp *op, int64_t addr, CBuf 
         cbuf_puts(out, b);
         return;
     }
+    if (op->seg) cbuf_puts(out, op->seg == 'f' ? "fs:" : "gs:");
     CBuf inner = {0};
     cbuf_puts(&inner, "");
     bool any = false;
@@ -48950,9 +48962,14 @@ static void asm_ks_operand(AsmEncoder *enc, const AsmOp *op, int64_t addr, CBuf 
 
 static AsmBytes asm_encode_keystone_at(AsmEncoder *enc, AsmItem *item, int64_t addr);
 
+
 static AsmBytes asm_encode_keystone(AsmEncoder *enc, AsmItem *item, int64_t addr) {
     bool rip = false;
     for (int i = 0; i < item->nops; i++) rip = rip || (item->ops[i].kind == 'm' && item->ops[i].rip);
+    /* (keystone makes an absolute fs:/gs: address rip-relative, as other
+     * absolute ones: the native encoder's form, nasm's) */
+    for (int i = 0; i < item->nops; i++)
+        if (item->ops[i].kind == 'm' && item->ops[i].seg) return asm_encode_native(enc, item, addr);
     if (!rip) return asm_encode_keystone_at(enc, item, addr);
     /* A rip-relative operand is always a disp32: the length with a zero
      * displacement is the instruction's length. */
@@ -50331,16 +50348,14 @@ static void module_interface_words(const char *root_text, StrVec *names, StrVec 
 }
 
 static const char *const module_runtime_symbols[24] = {
-    "sys_argc", "sys_argv", "dstack", "dstack_top", "rstack", "rstack_top", "print_buf", "print_buf_end",
-    "persistent", "list_capture_sp", "list_capture_tmp", "list_capture_stack", NULL};
+    "sys_argc", "sys_argv", "dstack", "dstack_top", "rstack", "rstack_top", "l2_tls_on", "__tls_main",
+    "list_capture_sp", "list_capture_stack", NULL};
 
 static const char *const module_runtime_bss[] = {
-    "global dstack", "global dstack_top", "global rstack", "global rstack_top", "global print_buf",
-    "global print_buf_end", "global persistent", "global list_capture_sp", "global list_capture_tmp",
-    "global list_capture_stack", "align 16", "dstack: resb DSTK_BYTES", "dstack_top:", "align 16",
-    "rstack: resb RSTK_BYTES", "rstack_top:", "align 16", "print_buf: resb PRINT_BUF_BYTES", "print_buf_end:",
-    "align 16", "persistent: resb 64", "align 16", "list_capture_sp: resq 1", "list_capture_tmp: resq 1",
-    "list_capture_stack: resq 1024", NULL};
+    "global dstack", "global dstack_top", "global rstack", "global rstack_top", "global list_capture_sp",
+    "global list_capture_stack", "global l2_tls_on", "global __tls_main", "align 16", "dstack: resb DSTK_BYTES",
+    "dstack_top:", "align 16", "rstack: resb RSTK_BYTES", "rstack_top:", "align 16", "list_capture_sp: resq 1",
+    "list_capture_stack: resq 1024", "l2_tls_on: resq 1", "alignb 64", "__tls_main: resb TLS_BYTES", NULL};
 
 /* A library's assembly as a module's object: the runtime's data comes from
  * the program (extern), only the module's own words are exported, as
@@ -71350,12 +71365,11 @@ static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
         strmap_init(&g_ct_symbols);
         g_ct_symbols_ready = true;
         /* The runtime's buffers (see the program prelude). */
-        uint8_t *persistent = (uint8_t *)ct_data_register(calloc(1, 4096), 4096);
-        strmap_set(&g_ct_symbols, "persistent", persistent);
-        strmap_set(&g_ct_symbols, "persistent_end", persistent + 64);
-        uint8_t *print_buf = (uint8_t *)calloc(1, 128 + 16);
-        strmap_set(&g_ct_symbols, "print_buf", print_buf);
-        strmap_set(&g_ct_symbols, "print_buf_end", print_buf + 128);
+        /* (no threads at compile time: l2_tls_on 0; the main thread's
+         * block of the stdlib's state after it) */
+        uint64_t *tls_on = (uint64_t *)ct_data_register(calloc(1, 4096 + 65536), 4096 + 65536);
+        strmap_set(&g_ct_symbols, "l2_tls_on", tls_on);
+        strmap_set(&g_ct_symbols, "__tls_main", (uint8_t *)tls_on + 4096);
         /* The data stack :asm code runs on in the VM (ct_try_asm_jit). */
         uint64_t *dstack = (uint64_t *)native_stack_alloc(L2_CT_DSTACK_CELLS * sizeof(uint64_t));
         strmap_set(&g_ct_symbols, "dstack", dstack);
@@ -71368,8 +71382,8 @@ static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
         /* The program's list-literal capture stack (is_brk_heap_addr reads
          * past its end to find the start of the brk heap). */
         uint64_t *capture = (uint64_t *)calloc(1024 + 1, sizeof(uint64_t));
-        strmap_set(&g_ct_symbols, "list_capture_stack", capture);
-        strmap_set(&g_ct_symbols, "list_capture_sp", capture + 1024);
+        strmap_set(&g_ct_symbols, "list_capture_sp", capture);
+        strmap_set(&g_ct_symbols, "list_capture_stack", capture + 1);
         /* The stacks a callback C calls runs its word on (callback_asm_body
          * reads them from l2_c_stacks): ones of its own, as the VM's C calls
          * record none. */
@@ -71491,7 +71505,7 @@ static void ct_note_data_line(CompileTimeVM *vm, const char *line) {
     char *name = (char *)xmalloc((size_t)(colon - p) + 1);
     memcpy(name, p, (size_t)(colon - p));
     name[colon - p] = '\0';
-    ct_symbol_address(vm, "persistent");     /* sets up the table */
+    ct_symbol_address(vm, "dstack");     /* sets up the table */
     if (!strmap_get(&g_ct_symbols, name)) {
         void *mem = ct_data_from_line(line, name);
         if (mem) {

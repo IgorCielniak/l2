@@ -5,6 +5,8 @@ import debug.sl
 # sma - small/slow/shit memory allocator
 
 sized_global blocks 16
+# (its lock, once threads run: core.sl's __tls_lock)
+global __sma_lock
 
 # [ blocks_count blocks_ptr ]
 # [ ptr size ptr1 size1 ... ptrN sizeN  ]
@@ -23,6 +25,12 @@ end
 
 # salloc [* | size] -> [* | ptr]
 word salloc
+    __threads_on? if __sma_lock __tls_lock __salloc __sma_lock __tls_unlock else __salloc end
+end
+
+#__salloc [* | size] -> [* | ptr]
+# salloc without the lock.
+word __salloc
     __sma_init
     blocks @ 1 + blocks swap !
     blocks 8 + @
@@ -35,6 +43,12 @@ end
 
 # sfree [* | ptr] -> [*]
 word sfree
+    __threads_on? if __sma_lock __tls_lock __sfree __sma_lock __tls_unlock else __sfree end
+end
+
+#__sfree [* | ptr] -> [*]
+# sfree without the lock.
+word __sfree
     blocks 8 + @
     blocks @
     while dup 0 > do
@@ -63,6 +77,12 @@ end
 # srealloc [*, ptr | new_size] -> [* | new_ptr]
 # 0 when ptr is not a block of ours.
 word srealloc
+    __threads_on? if __sma_lock __tls_lock __srealloc __sma_lock __tls_unlock else __srealloc end
+end
+
+#__srealloc [*, ptr | new_size] -> [* | new_ptr]
+# srealloc without the lock.
+word __srealloc
     0 while dup blocks @ < do
         blocks 8 + @ over 16 * + @ 3 pick == if
             dup 16 * blocks 8 + @ +

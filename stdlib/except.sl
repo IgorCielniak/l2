@@ -74,18 +74,16 @@ const __EXC_RECORDS 2080
 const __EXC_MAX 256
 const __EXC_REC_SIZE 96
 
-#__exc_reserve [*] -> [*]
-# Compile time: the state's block in the program's .bss.
-word __exc_reserve
-    "__exc_mem: resb 26656" ct-output-append-bss
-end
-immediate compile-only
-__exc_reserve
 
 #__exc_mem [*] -> [* | addr]
 # The state's block.
 :asm __exc_mem {
-    lea rax, [rel __exc_mem]
+    lea rax, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rax, [gs:8]
+.tls1:
+    add rax, 12288
     sub r12, 8
     mov [r12], rax
 }
@@ -94,7 +92,7 @@ __exc_reserve
 #exc_depth [*] -> [* | n]
 # How many tries are running (their bodies, not their catch parts).
 word exc_depth
-    0 mem 16 + @
+    0 tls 16 + @
     while dup 0 != do swap 1 + swap 64 + @ end
     drop
 end
@@ -112,10 +110,10 @@ word __try_push
         dup 1 + __exc_mem 16 + swap !
         __EXC_REC_SIZE * __exc_mem __EXC_RECORDS + +
     end
-    dup 64 + mem 16 + @ !
-    dup 72 + mem 24 + @ !
+    dup 64 + tls 16 + @ !
+    dup 72 + tls 24 + @ !
     dup 80 + __exc_mem 24 + @ !
-    mem 16 + over !
+    tls 16 + over !
 end
 
 #__try_save [* | rec] -> [* | flag]
@@ -171,8 +169,8 @@ end
 #__try_pop [*] -> [*]
 # The innermost try's body ended normally: its record goes.
 word __try_pop
-    mem 16 + @
-    dup 64 + @ mem 16 + swap !
+    tls 16 + @
+    dup 64 + @ tls 16 + swap !
     __rec_free
 end
 
@@ -243,10 +241,10 @@ noreturn
 #throw [* | err] -> [*]
 # Ends the innermost try's body with the error (see the top of the file).
 word throw
-    mem 16 + @ dup 0 == if drop __uncaught end
+    tls 16 + @ dup 0 == if drop __uncaught end
     swap __exc_mem 8 + swap !
-    dup 64 + @ mem 16 + swap !
-    while mem 24 + @ over 72 + @ > do mem 32 + @ call end
+    dup 64 + @ tls 16 + swap !
+    while tls 24 + @ over 72 + @ > do tls 32 + @ call end
     dup 80 + @ __exc_mem 24 + swap !
     dup __rec_free
     __try_resume

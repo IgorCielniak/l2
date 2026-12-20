@@ -983,7 +983,7 @@
   ct-output-set-bss    [* | fragment-list] -> [*]
   ct-output-clear-bss  [*] -> [*]
     The runtime BSS buffer, which starts as the standard runtime
-    layout (dstack, rstack, print_buf, persistent, list_capture_*).
+    layout (dstack, rstack, list_capture_*, l2_tls_on, __tls_main).
     Append adds to it; set replaces all of it and clear empties it,
     so a replacement must provide those runtime symbols itself.
     Compiler-generated BSS (for example bss lists) is always emitted

@@ -430,9 +430,9 @@ end
 
 # ---- Public API ----
 
-# halloc [* | size] -> [* | ptr]
-# On successful allocation increments allocation count.
-word halloc
+#__halloc [* | size] -> [* | ptr]
+# halloc without the lock.
+word __halloc
     __h_ensure_init
     __h_req_block_size
     dup 0 == if drop 0 ret end
@@ -472,9 +472,9 @@ word halloc
     rdrop
 end
 
-# hfree [* | ptr] -> [*]
-# Decrements allocation count; if it reaches zero, calls hshutdown.
-word hfree
+#__hfree [* | ptr] -> [*]
+# hfree without the lock.
+word __hfree
     __h_init_flag@ 0 == if drop ret end
     dup 0 == if drop ret end
     8 -
@@ -523,18 +523,17 @@ word hfree
     rdrop
 end
 
-# hrealloc [*, ptr | new_size] -> [* | new_ptr]
-# As C's realloc: when no block of the new size can be had, the result is
-# 0 and the old block stays allocated (keep a copy of ptr to free it).
-word hrealloc
+#__hrealloc [*, ptr | new_size] -> [* | new_ptr]
+# hrealloc without the lock.
+word __hrealloc
     over 0 == if
         swap drop
-        halloc
+        __halloc
         ret
     end
     dup 0 == if
         drop
-        hfree
+        __hfree
         0
         ret
     end
@@ -597,7 +596,7 @@ word hrealloc
     end
 
     # fallback: allocate new, copy, free old
-    over halloc dup 0 == if
+    over __halloc dup 0 == if
         drop drop drop      # ptr is left: it is replaced by the 0 result
         rdrop rdrop
         drop 0 ret
@@ -609,8 +608,33 @@ word hrealloc
     rot drop
     rot swap
     memcpy drop
-    r> hfree
+    r> __hfree
     rdrop rdrop
+end
+
+# The lock the entry points take once threads run (core.sl's __tls_lock):
+# one heap for every thread.
+global __hma_lock
+
+#halloc [* | size] -> [* | ptr]
+# A block of at least size bytes (0 when none can be had); on success the
+# allocation count goes up.  Safe from any number of threads.
+word halloc
+    __threads_on? if __hma_lock __tls_lock __halloc __hma_lock __tls_unlock else __halloc end
+end
+
+#hfree [* | ptr] -> [*]
+# Frees a block from halloc or hrealloc (0: nothing); the count goes down,
+# and at 0 the heap's regions are let go of (hshutdown).
+word hfree
+    __threads_on? if __hma_lock __tls_lock __hfree __hma_lock __tls_unlock else __hfree end
+end
+
+#hrealloc [*, ptr | new_size] -> [* | new_ptr]
+# As C's realloc: when no block of the new size can be had, the result is
+# 0 and the old block stays allocated (keep a copy of ptr to free it).
+word hrealloc
+    __threads_on? if __hma_lock __tls_lock __hrealloc __hma_lock __tls_unlock else __hrealloc end
 end
 
 # halloc_dump [*] -> [*]

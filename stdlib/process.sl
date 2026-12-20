@@ -107,7 +107,6 @@ end
 # (two 4-byte descriptors each), a wait status and a struct sigaction.
 #__process_reserve [*] -> [*]
 word __process_reserve
-    "process_scratch: resb 64" ct-output-append-bss
 end
 immediate compile-only
 __process_reserve
@@ -116,7 +115,12 @@ __process_reserve
 # The static 64-byte scratch memory (two pipes, a wait status, a struct
 # sigaction) the process words pass to system calls.
 :asm __proc_scratch {
-    lea rax, [rel process_scratch]
+    lea rax, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rax, [gs:8]
+.tls1:
+    add rax, 208
     sub r12, 8
     mov [r12], rax
 }
@@ -200,7 +204,7 @@ word pidfd_open 0 syscall.pidfd_open end
 # Waits for the child of a pidfd to end (at once when it has) and gives
 # its exit code; a negative errno.
 word pidfd_reap
-    {}:16 8 +
+    tls TLS_SIGINFO +
     with fd info in
         3 fd @ info @ 4 0 syscall.waitid
         dup 0 < if ret end

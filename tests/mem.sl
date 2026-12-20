@@ -1,11 +1,6 @@
 import ../stdlib/stdlib.sl
 
 word main
-    mem 5 !
-    mem 8 + 6 !
-    mem @ puti cr
-    mem 8 + @ puti cr
-
     10 alloc
     dup
     10 97 memset

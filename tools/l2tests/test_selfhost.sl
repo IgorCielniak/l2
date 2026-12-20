@@ -3655,9 +3655,9 @@ test "compile-time :asm through the own assembler"
     mov qword [r12], rax
 } ;
 :asm keep {
-    lea rax, [rel persistent]
-    mov qword [rax], 7
-    mov rbx, [rel persistent + 0]
+    lea rax, [rel list_capture_stack]
+    mov qword [rax + 8000], 7
+    mov rbx, [rel list_capture_stack + 8000]
     mov [r12], rbx
 } ;
 word k 21 twice 5 keep + end

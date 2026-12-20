@@ -68,7 +68,7 @@ test "the interface"
         "test_modules" "geom.l2i" t @ tn @ scratch "<dir>" replace golden
     end
     "geom.asm" read-scratch
-    2dup "extern print_buf" assert-contains
+    2dup "extern list_capture_sp" assert-contains
     "dstack: resb" assert-not-contains
 end
 

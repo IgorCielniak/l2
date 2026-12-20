@@ -182,7 +182,7 @@ assembler (`ld` links a program that calls C functions, with libc and libm).
   reach (every `w_` label an `:asm` body names counts, a `lea` of a word's
   address too; `main` and `_start` are no roots), as `libl2s` is built.
   `--extern-runtime` (l2s's own too) makes a library's runtime labels (the
-  stacks, `print_buf`, ...) the program's that links it, as `libl2s.a` is built.
+  stacks, `list_capture_sp`, ...) the program's that links it, as `libl2s.a` is built.
   A library has l2c's runtime words: an immediate word (not compile-only) is
   one too, and a word compile-only only through compile-time words whose
   names a runtime definition took over later is read again, from its body's
@@ -300,7 +300,7 @@ l2c l2s_min.sl -o l2s_min
 - **Directives:** `ifdef`, `ifndef`, `elsedef`, `endif`, `define`, and
   `flags "..."` (its `-I` and `-D` options, which l2s also takes on its command line).
 - **Runtime:** the built-in `syscall`, `here`, `CT` (0), an `:asm _start` of the
-  program's own, and l2c's runtime symbols (`print_buf`, `persistent`, ...).
+  program's own, and l2c's runtime symbols (`dstack`, `list_capture_sp`, `l2_tls_on`, ...).
 - **Frontends:** a file that starts with `frontend "impl.sl" [ENTRY]` is read by
   the entry word of the implementation file, run at compile time, as l2c reads it.
 - **Errors:** reported as l2c reports them (its codes, places, notes and helps);
@@ -529,7 +529,7 @@ know, a call) is assembled by `nasm`. The output's data and bss lines compile-ti
 code adds are placed by the own assembler too (by `nasm` when it does not take
 them). In l2s's memory the labels of the
 output's data and bss (`global`, `ct-output-append-bss`, ...) and of l2c's runtime
-(`persistent`, `print_buf`, ...) keep their values between calls. The values on the
+(`list_capture_sp`, `l2_tls_on`, ...) keep their values between calls. The values on the
 compile-time stack are passed as l2c passes them (a string as its address and
 length), and `@` and `!` at compile time read and write memory at an integer
 address. A fault in compile-time code is an error, not a crash. Once such code has

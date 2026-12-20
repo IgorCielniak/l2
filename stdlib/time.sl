@@ -248,7 +248,6 @@ end
 # The buffer utc_string writes to, in .bss.
 #__time_reserve [*] -> [*]
 word __time_reserve
-    "time_utc_buf: resb 32" ct-output-append-bss
 end
 immediate compile-only
 __time_reserve
@@ -256,7 +255,12 @@ __time_reserve
 #__time_utc_buf [*] -> [* | addr]
 # The static 32-byte buffer utc_string writes to.
 :asm __time_utc_buf {
-    lea rax, [rel time_utc_buf]
+    lea rax, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rax, [gs:8]
+.tls1:
+    add rax, 176
     sub r12, 8
     mov [r12], rax
 }

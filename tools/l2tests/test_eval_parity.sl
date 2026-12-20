@@ -56,6 +56,8 @@ word known-differences
         "tests/general/except_finally_defer" strlist_push
         "tests/general/except_try_catch" strlist_push
         "tests/general/except_uncaught" strlist_push
+        # (its threads throw too)
+        "tests/general/threads_state" strlist_push
     end
 end
 

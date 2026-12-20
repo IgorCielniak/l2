@@ -8,8 +8,8 @@
 # larger block, up to 1 GiB, is a power of two of bytes from hma.sl's
 # halloc, also kept on a list of its class when freed; a larger one still
 # is halloc's and goes back to it.  Blocks are 16-byte aligned and not
-# zeroed.  The lists are the program's (one set, no lock): a program with
-# threads takes a lock around these words.
+# zeroed.  The lists are the program's (one set): once threads run,
+# slab_alloc, slab_free and slab_reset take a lock.
 #
 # The cell before a block holds its class (0: halloc's own, its size in
 # the cell before that).  slab_reset gives back everything slab holds.
@@ -19,7 +19,7 @@ import hma.sl
 
 #__slab_reserve [*] -> [*]
 word __slab_reserve
-    "slab_state: resq 4" ct-output-append-bss
+    "slab_state: resq 5" ct-output-append-bss
 end
 immediate compile-only
 __slab_reserve
@@ -28,7 +28,7 @@ __slab_reserve
 # The class lists (an array of 136 cells, made at the first call), the
 # chunk's next free byte, its end, and the list of what slab got from
 # halloc (its chunks and its blocks of a power of two, each linked
-# through its first cell).
+# through its first cell); then the lock (core.sl's __tls_lock).
 :asm __slab_state {
     lea rax, [rel slab_state]
     sub r12, 8
@@ -64,6 +64,12 @@ end
 #slab_alloc [* | n] -> [* | p]
 # n bytes (n >= 0), 16-byte aligned; 0 when the memory cannot be had.
 word slab_alloc
+    __threads_on? if __slab_state 32 + dup >r __tls_lock __slab_alloc r> __tls_unlock else __slab_alloc end
+end
+
+#__slab_alloc [* | n] -> [* | p]
+# slab_alloc without the lock.
+word __slab_alloc
     __slab_state @ 0 == if
         136 cells dup halloc dup rot memzero __slab_state swap !
     end
@@ -117,6 +123,12 @@ end
 #slab_free [* | p] -> [*]
 # Gives the block back (0 is ignored).
 word slab_free
+    __threads_on? if __slab_state 32 + dup >r __tls_lock __slab_free r> __tls_unlock else __slab_free end
+end
+
+#__slab_free [* | p] -> [*]
+# slab_free without the lock.
+word __slab_free
     dup 0 == if drop ret end
     dup 8 - @
     dup 0 == if drop 16 - hfree ret end
@@ -133,6 +145,12 @@ end
 # a block over 1 GiB is halloc's and stays until slab_free gives it back.
 # slab_alloc starts again from nothing.
 word slab_reset
+    __threads_on? if __slab_state 32 + dup >r __tls_lock __slab_reset r> __tls_unlock else __slab_reset end
+end
+
+#__slab_reset [*] -> [*]
+# slab_reset without the lock.
+word __slab_reset
     __slab_state @ 0 == if ret end
     __slab_state 24 + @
     while dup do dup @ swap hfree end drop

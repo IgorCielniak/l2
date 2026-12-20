@@ -406,10 +406,15 @@ end
 ;
 
 #stack_soft_limit_bytes [*] -> [* | bytes]
-# Exact program data-stack capacity (dstack..dstack_top).
+# The data stack's capacity (dstack..dstack_top; a thread's own).
 :asm stack_soft_limit_bytes {
-    lea rax, [rel dstack_top]
     lea rbx, [rel dstack]
+    lea rax, [rel dstack_top]
+    cmp qword [rel l2_tls_on], 0
+    je .main
+    mov rbx, [gs:32]            ; the thread's
+    mov rax, [gs:24]
+.main:
     sub rax, rbx
     sub r12, 8
     mov [r12], rax
@@ -439,10 +444,17 @@ end
 ;
 
 #stack_bounds [*] -> [*, low | high]
-# The data stack's lowest address and its top (dstack .. dstack_top).
+# The data stack's lowest address and its top (dstack .. dstack_top; a
+# thread's own).
 :asm stack_bounds {
-    lea rax, [rel dstack]       ; low
-    lea rbx, [rel dstack_top]   ; high
+    lea rbx, [rel dstack]
+    lea rax, [rel dstack_top]
+    cmp qword [rel l2_tls_on], 0
+    je .main
+    mov rbx, [gs:32]            ; the thread's
+    mov rax, [gs:24]
+.main:
+    xchg rax, rbx               ; low, high
     sub r12, 8
     mov [r12], rax
     sub r12, 8
@@ -490,7 +502,7 @@ end
 ;
 
 #is_stack_addr? [* | addr] -> [* | flag]
-# Exact check against L2 program data-stack allocation (its end included:
+# Exact check against the running thread's data stack (its end included:
 # the stack pointer of an empty stack).
 :asm is_stack_addr? {
     mov rbx, [r12]          ; addr
@@ -498,6 +510,11 @@ end
 
     lea rcx, [rel dstack]       ; low
     lea rdx, [rel dstack_top]   ; high
+    cmp qword [rel l2_tls_on], 0
+    je .main
+    mov rcx, [gs:32]            ; the thread's
+    mov rdx, [gs:24]
+.main:
 
     cmp rbx, rcx
     jb .false

@@ -57,7 +57,7 @@ end
 # The next waiting signal, read (and so no longer waiting): its number, 0
 # when none waits, or a negative errno.
 word signalfd_read
-    {}:16 8 +
+    tls TLS_SIGINFO2 +
     with fd buf in
         fd @ buf @ 128 syscall.read
         dup -11 == if drop 0 ret end

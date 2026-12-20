@@ -534,9 +534,6 @@ end
 # words leaves is valid until the next call of any of them.
 #__float_reserve [*] -> [*]
 word __float_reserve
-    "float_text_buf: resb 400" ct-output-append-bss
-    "float_limbs: resb 384" ct-output-append-bss
-    "float_state: resb 48" ct-output-append-bss
 end
 immediate compile-only
 __float_reserve
@@ -544,7 +541,12 @@ __float_reserve
 #__f_text [*] -> [* | addr]
 # The text buffer.
 :asm __f_text {
-    lea rax, [rel float_text_buf]
+    lea rax, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rax, [gs:8]
+.tls1:
+    add rax, 656
     sub r12, 8
     mov [r12], rax
 }
@@ -553,7 +555,12 @@ __float_reserve
 #__f_limbs [*] -> [* | addr]
 # The pieces of the number being converted.
 :asm __f_limbs {
-    lea rax, [rel float_limbs]
+    lea rax, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls2
+    mov rax, [gs:8]
+.tls2:
+    add rax, 1056
     sub r12, 8
     mov [r12], rax
 }
@@ -563,7 +570,12 @@ __float_reserve
 # The start of the text, the number of pieces, the digit count, the digits
 # after the point, the end of the text and the last exponent.
 :asm __f_state {
-    lea rax, [rel float_state]
+    lea rax, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls3
+    mov rax, [gs:8]
+.tls3:
+    add rax, 608
     sub r12, 8
     mov [r12], rax
 }
@@ -1013,8 +1025,6 @@ word fputln f>str 2dup + 10 c! 1 + write_buf end
 
 #__float_parse_reserve [*] -> [*]
 word __float_parse_reserve
-    "float_big_m: resb 1032" ct-output-append-bss
-    "float_big_d: resb 1032" ct-output-append-bss
 end
 immediate compile-only
 __float_parse_reserve
@@ -1022,7 +1032,12 @@ __float_parse_reserve
 #__fp_m [*] -> [* | b]
 # The big integer M.
 :asm __fp_m {
-    lea rax, [rel float_big_m]
+    lea rax, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls4
+    mov rax, [gs:8]
+.tls4:
+    add rax, 1440
     sub r12, 8
     mov [r12], rax
 }
@@ -1031,7 +1046,12 @@ __float_parse_reserve
 #__fp_d [*] -> [* | b]
 # The big integer D.
 :asm __fp_d {
-    lea rax, [rel float_big_d]
+    lea rax, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls5
+    mov rax, [gs:8]
+.tls5:
+    add rax, 2472
     sub r12, 8
     mov [r12], rax
 }

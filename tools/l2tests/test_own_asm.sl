@@ -566,8 +566,8 @@ end
 # Whether the name is one of the general registers (R64, R32, R16, R8).
 word reg?
     with a n in
-        __ra_r64 @ a @ n @ strlist_has? __ra_r32 @ a @ n @ strlist_has? or
-        __ra_r16 @ a @ n @ strlist_has? or __ra_r8 @ a @ n @ strlist_has? or
+        _ra_r64 @ a @ n @ strlist_has? _ra_r32 @ a @ n @ strlist_has? or
+        _ra_r16 @ a @ n @ strlist_has? or _ra_r8 @ a @ n @ strlist_has? or
     end
 end
 

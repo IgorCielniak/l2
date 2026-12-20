@@ -30,7 +30,7 @@ end
 # spaces) and the root's texts.
 word l2docs
     with a an in
-        __tui_l2docs "l2docs" __sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg a @ an @ args
+        __tui_l2docs "l2docs" _sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg a @ an @ args
         root cmd_cwd run
     end
 end
@@ -45,7 +45,7 @@ end
 # The explorer's screen of that size (ROWSxCOLS) after the keys.
 word screen
     with ka kn sa sn in
-        __tui_l2docs "l2docs" __sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg
+        __tui_l2docs "l2docs" _sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg
         "--screen" cmd_arg sa @ sn @ cmd_arg "--keys" cmd_arg ka @ kn @ cmd_arg root cmd_cwd run
         ok
     end
@@ -757,7 +757,7 @@ test "l2docs: the files and the examples, copying, --query"
     out "  [exited 0]" assert-contains
     out " R run  E lev " assert-contains
     # (E in lev's terminal, LEV_TERM set: a request to lev, OSC 51)
-    __tui_l2docs "l2docs" __sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg
+    __tui_l2docs "l2docs" _sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg
     "--screen" cmd_arg "20x100" cmd_arg "--keys" cmd_arg "1/puts\rE" cmd_arg "LEV_TERM" "1" cmd_env
     root cmd_cwd run ok
     out "\e]51;open " assert-contains out "opened in lev" assert-contains
@@ -778,7 +778,7 @@ end
 test "l2docs on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end
-    __tui_l2docs "l2docs" __sup_tool dup strlen
+    __tui_l2docs "l2docs" _sup_tool dup strlen
     with p pn in
         "(sleep 1; printf /str_cat; sleep 0.5; printf '\\r'; sleep 0.3; printf '\\r'; sleep 0.5; printf q; sleep 0.3; printf q) | "
         "timeout 20 script -qfec \"stty rows 30 cols 100; " str_cat p @ pn @ str_cat " --root " str_cat root str_cat

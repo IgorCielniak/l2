@@ -57,7 +57,7 @@ word sc-check
                                             "program " i @ int>s str_cat " (with the cache " str_cat f @ fn @ str_cat
                                             ", then without it, --no-peephole)" str_cat
                                             t @ tn @
-                                            __l2t_streq
+                                            _l2t_streq
                                         end
                                         failures @ 1 + failures swap !
                                     end

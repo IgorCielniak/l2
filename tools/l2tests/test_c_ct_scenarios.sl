@@ -93,7 +93,7 @@ word verdict-is-recorded
             v @ vn @ r @ rn @
             "tools/goldens/test_c_ct_scenarios.json"
             k @ kn @ en @ if ": " str_cat e @ en @ str_cat end
-            __l2t_streq
+            _l2t_streq
         end
     end
 end

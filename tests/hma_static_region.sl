@@ -7,11 +7,11 @@ import hma.sl
 # the heap grows by while the static one is in use, are mappings.
 
 #in_static [* | p] -> [* | flag]
-word in_static __hma_static - dup 0 >= swap 1048576 < and end
+word in_static _hma_static - dup 0 >= swap 1048576 < and end
 
 word main
     16 halloc dup in_static puti 32 putc
-    hfree __h_init_flag@ puti 32 putc __h_static_used@ puti cr
+    hfree _h_init_flag@ puti 32 putc _h_static_used@ puti cr
     # a round of allocations then frees, again and again: same blocks
     0
     1000 for
@@ -25,13 +25,13 @@ word main
     16 halloc
     2000000 halloc dup in_static puti 32 putc
     dup 1999999 + 7 c! hfree
-    __h_static_used@ puti cr
-    hfree __h_static_used@ puti 32 putc __h_regions@ puti cr
+    _h_static_used@ puti cr
+    hfree _h_static_used@ puti 32 putc _h_regions@ puti cr
     # the static region given back (empty) while a mapping is in use, then
     # taken again when the heap grows
     16 halloc 2000000 halloc
-    swap hfree __h_static_used@ puti 32 putc
-    8000 halloc dup in_static puti 32 putc __h_static_used@ puti cr
+    swap hfree _h_static_used@ puti 32 putc
+    8000 halloc dup in_static puti 32 putc _h_static_used@ puti cr
     hfree hfree
     # hinit with a heap in use: its blocks (in the static region) stay as
     # they are, the new heap a mapping

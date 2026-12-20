@@ -172,6 +172,34 @@ both, import the module under a prefix (`import str.sl as s` gives `s.trim`, and
 the module's own calls keep using its words); to replace a stdlib word on purpose,
 give the new definition a higher priority (`priority 1`).
 
+### Private names
+
+A name a file defines is the file's own when it starts with `__`, or when it is
+defined inside a `private ... end` block:
+
+```
+word __step 2 * end          # private: starts with __
+private
+    word helper 1 + end      # private: in the block
+    const LIMIT 10
+end
+word api __step helper end   # public, as is every other name
+```
+
+Other files cannot see a private name, and two files may each define one of the
+same name: every file's references to its private names are its own, also in the
+code its macros expand to in other files. Each private name is renamed
+`UNIT:NAME` before the file is read, UNIT the file's base name (`ALIAS.base` for a
+copy imported under an alias, `~2`, `~3`, ... added when two files share one); the
+new names show in errors, `--preview` and the assembly. Strings and comments are
+not renamed, and an `extern`'s name stays its C function's: it is never private.
+
+`private` is alone on its line at the top level (not inside a definition, a
+block or a macro body), and its block ends at the first `end` that starts a line
+at or left of `private`'s column, so the definitions in it are indented; blocks do
+not nest. A name the stdlib's files share between them, but that is not part of its
+interface, starts with a single `_` (`_tls_lock`).
+
 ### `word NAME ... end`
 
 A word: its body is a sequence of tokens, run in order. A call pushes nothing
@@ -793,6 +821,13 @@ and the file's own references to them, `&name` included. Words it uses from
 elsewhere, strings and comments are left alone, and the files it imports are
 imported as usual. A file may be imported plainly and under one or more prefixes.
 An aliased extern still calls its C function, under the name after the last dot.
+
+`import PATH only A B ...` (or `import PATH as P only A B ...`, the names
+then `P.A`, `P.B`) brings in only the public names listed, to the end of the line:
+the file is included once more under a hidden prefix, and in the importing file
+alone those names stand for its. Its other names stay hidden, so the importing
+file may define them itself. Listing a name the file does not define publicly, or
+one the importing file defines too, is an error.
 
 ### `cimport`
 

@@ -6,6 +6,18 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Private names, in both compilers: a name a file defines is its own when it
+  starts with `__` or is defined in a `private ... end` block (`private`
+  alone on its line, its definitions indented). Other files cannot see it and
+  may define one of the same name; macros expanding in other files still
+  find their file's. `import PATH only A B` (and `import PATH as P only A
+  B`) brings in only the names listed. The stdlib's names that are shared
+  between its files but not part of its interface now start with one `_`
+  (`_tls_lock`, `_try_push`, `_meta-runtime-source`, ...). l2fmt indents a
+  private block, and the LSP finds the definitions in one. Fixed on the
+  way: a `callback` in a file imported under a prefix defined `P.NAME.cb`
+  while the file's references stayed `NAME.cb`.
+- build.sh also puts the editor in bin/ (bin/lev).
 - lev: windows are sized and moved as in vim: Ctrl-W `+ - < > _ |` (with a
   count before or after Ctrl-W) and `=`, `:res [N]` and `:vert res [N]`
   (`:vert sp` splits as `:vs`); Ctrl-W `x` exchanges a window with the next,

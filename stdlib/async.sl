@@ -158,9 +158,9 @@ word sched_task@ 8 * swap sched_tasks_ptr + @ end
 # The scheduler sched_run is running (the first cell of `tls`).
 word __async_sched_ptr tls @ end
 
-#__async_set_sched_ptr [* | sched] -> [*]
+#_async_set_sched_ptr [* | sched] -> [*]
 # Makes sched the scheduler that yield and the task words use.
-word __async_set_sched_ptr tls swap ! end
+word _async_set_sched_ptr tls swap ! end
 
 #sched_current [*] -> [* | sched]
 # The scheduler running the current task (to spawn more tasks from it).
@@ -410,9 +410,9 @@ end
 
 # ── Scheduler loop ───────────────────────────────────────────
 
-#__sched_any [*, sched | status] -> [* | bool]
+#_sched_any [*, sched | status] -> [* | bool]
 # 1 when some task has the given status.
-word __sched_any
+word _sched_any
     with sched status in
         0
         0 while dup sched @ sched_task_count < do
@@ -425,12 +425,12 @@ word __sched_any
     end
 end
 
-#__sched_live [* | sched] -> [* | bool]
+#_sched_live [* | sched] -> [* | bool]
 # 1 while some task has not finished.
-word __sched_live
-    dup TASK_READY __sched_any
-    over TASK_WAITING __sched_any or
-    swap TASK_RUNNING __sched_any or
+word _sched_live
+    dup TASK_READY _sched_any
+    over TASK_WAITING _sched_any or
+    swap TASK_RUNNING _sched_any or
 end
 
 #__sched_poll [* | sched] -> [*]
@@ -455,7 +455,7 @@ word __sched_poll
         drop
         dup 0 > if
             with n in
-                sched @ TASK_READY __sched_any if 0 else -1 end
+                sched @ TASK_READY _sched_any if 0 else -1 end
                 sched @ 56 + @ n @ rot syscall.poll drop
                 0 while dup n @ < do
                     dup 8 * sched @ 56 + @ + @ 48 shr 65535 band
@@ -473,9 +473,9 @@ word __sched_poll
     end
 end
 
-#__sched_round [* | sched] -> [*]
+#_sched_round [* | sched] -> [*]
 # Resumes each ready task once.
-word __sched_round
+word _sched_round
     0
     while 2dup swap sched_task_count < do
         2dup sched_task@ dup task_status TASK_READY == if
@@ -491,10 +491,10 @@ end
 #sched_run [* | sched] -> [* | sched]
 # Runs the tasks until all of them have finished.
 word sched_run
-    dup __async_set_sched_ptr
-    while dup __sched_live do
+    dup _async_set_sched_ptr
+    while dup _sched_live do
         dup __sched_poll
-        dup __sched_round
+        dup _sched_round
     end
 end
 

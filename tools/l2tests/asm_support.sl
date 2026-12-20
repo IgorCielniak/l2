@@ -18,10 +18,10 @@ import rand.sl
 global __ra_rng
 global __ra_size
 global __ra_imm
-global __ra_r64
-global __ra_r32
-global __ra_r16
-global __ra_r8
+global _ra_r64
+global _ra_r32
+global _ra_r16
+global _ra_r8
 global __ra_index
 
 #env-int [*, name, name_len | default] -> [* | n]
@@ -40,10 +40,10 @@ end
 # R16, R8, and the index registers (R64 without rsp).
 word ra-seed
     RNG_SIZE alloc swap xs64_init __ra_rng swap !
-    "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15" split_ws __ra_r64 swap !
-    "eax ecx edx ebx esp ebp esi edi r8d r9d r10d r11d r12d r13d r14d r15d" split_ws __ra_r32 swap !
-    "ax cx dx bx sp bp si di r8w r9w r10w r11w r12w r13w r14w r15w" split_ws __ra_r16 swap !
-    "al cl dl bl spl bpl sil dil r8b r9b r10b r11b r12b r13b r14b r15b" split_ws __ra_r8 swap !
+    "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15" split_ws _ra_r64 swap !
+    "eax ecx edx ebx esp ebp esi edi r8d r9d r10d r11d r12d r13d r14d r15d" split_ws _ra_r32 swap !
+    "ax cx dx bx sp bp si di r8w r9w r10w r11w r12w r13w r14w r15w" split_ws _ra_r16 swap !
+    "al cl dl bl spl bpl sil dil r8b r9b r10b r11b r12b r13b r14b r15b" split_ws _ra_r8 swap !
     "rax rcx rdx rbx rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15" split_ws __ra_index swap !
 end
 
@@ -63,10 +63,10 @@ word ra-words split_ws dup ra-pick rot strlist_free end
 # The registers of the size in bytes (8, 4, 2 or 1).
 word ra-regs
     match
-        [8] => __ra_r64 @
-        [4] => __ra_r32 @
-        [2] => __ra_r16 @
-        [_] => __ra_r8 @
+        [8] => _ra_r64 @
+        [4] => _ra_r32 @
+        [2] => _ra_r16 @
+        [_] => _ra_r8 @
     end
 end
 
@@ -109,7 +109,7 @@ end
 word ra-mem
     with size in
         strlist_new
-        17 ra-below dup 16 < if __ra_r64 @ swap strlist_get strlist_push else drop end
+        17 ra-below dup 16 < if _ra_r64 @ swap strlist_get strlist_push else drop end
         17 ra-below dup 2 >= if
             2 - __ra_index @ swap strlist_get "*" s+ "1 2 4 8" ra-words s+ strlist_push
         else drop end
@@ -201,15 +201,15 @@ word ra-kind
                 end
             [11] =>
                 "set" "e ne l g le ge b a z nz s ae be" ra-words s+
-                2 ra-below if 1 ra-mem else __ra_r8 @ ra-pick end op1
+                2 ra-below if 1 ra-mem else _ra_r8 @ ra-pick end op1
             [12] =>
                 size @ 1 == if "" 0 ret end
                 "cmov" "e ne l g le ge b a" ra-words s+ ra-r
                 2 ra-below if ra-m else ra-r end op2
             [13] =>
                 4 ra-below match
-                    [0] => "push" __ra_r64 @ ra-pick op1
-                    [1] => "pop" __ra_r64 @ ra-pick op1
+                    [0] => "push" _ra_r64 @ ra-pick op1
+                    [1] => "pop" _ra_r64 @ ra-pick op1
                     [2] => "push" 8 ra-mem op1
                     [_] => "push" "1 -1 1000" ra-words op1
                 end
@@ -220,10 +220,10 @@ word ra-kind
                     8 ra-below match
                         [0] => o @ on @ x @ xn @ y @ yn @ op2
                         [1] => o @ on @ x @ xn @ 0 ra-mem op2
-                        [2] => "movq" x @ xn @ __ra_r64 @ ra-pick op2
-                        [3] => "movq" __ra_r64 @ ra-pick x @ xn @ op2
-                        [4] => "cvtsi2sd" x @ xn @ 2 ra-below if __ra_r32 @ else __ra_r64 @ end ra-pick op2
-                        [5] => "cvttsd2si" 2 ra-below if __ra_r32 @ else __ra_r64 @ end ra-pick x @ xn @ op2
+                        [2] => "movq" x @ xn @ _ra_r64 @ ra-pick op2
+                        [3] => "movq" _ra_r64 @ ra-pick x @ xn @ op2
+                        [4] => "cvtsi2sd" x @ xn @ 2 ra-below if _ra_r32 @ else _ra_r64 @ end ra-pick op2
+                        [5] => "cvttsd2si" 2 ra-below if _ra_r32 @ else _ra_r64 @ end ra-pick x @ xn @ op2
                         [6] => "movsd" x @ xn @ 0 ra-mem op2
                         [_] => "movsd" 0 ra-mem x @ xn @ op2
                     end
@@ -248,8 +248,8 @@ word ra-kind
                 end
             [18] =>
                 4 ra-below match
-                    [0] => "jmp" __ra_r64 @ ra-pick op1
-                    [1] => "call" __ra_r64 @ ra-pick op1
+                    [0] => "jmp" _ra_r64 @ ra-pick op1
+                    [1] => "call" _ra_r64 @ ra-pick op1
                     [2] => "jmp" 8 ra-mem op1
                     [_] => "call" 8 ra-mem op1
                 end

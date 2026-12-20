@@ -96,8 +96,8 @@ const MSG_NOSIGNAL 16384
 #   syscallN -> <argN-1> ... <arg0> <nr> syscallN
 
 # swap impl is provided so this can be used without stdlib
-# ___linux_swap [*, x1 | x2] -> [*, x2 | x1]
-:asm ___linux_swap {
+# _linux_swap [*, x1 | x2] -> [*, x2 | x1]
+:asm _linux_swap {
     mov rax, [r12]
     mov rbx, [r12 + 8]
     mov [r12], rbx
@@ -107,43 +107,43 @@ const MSG_NOSIGNAL 16384
 
 macro syscall0 `
     0
-    ___linux_swap
+    _linux_swap
     syscall
 ` emit ;
 
 macro syscall1 `
     1
-    ___linux_swap
+    _linux_swap
     syscall
 ` emit ;
 
 macro syscall2 `
     2
-    ___linux_swap
+    _linux_swap
     syscall
 ` emit ;
 
 macro syscall3 `
     3
-    ___linux_swap
+    _linux_swap
     syscall
 ` emit ;
 
 macro syscall4 `
     4
-    ___linux_swap
+    _linux_swap
     syscall
 ` emit ;
 
 macro syscall5 `
     5
-    ___linux_swap
+    _linux_swap
     syscall
 ` emit ;
 
 macro syscall6 `
     6
-    ___linux_swap
+    _linux_swap
     syscall
 ` emit ;
 

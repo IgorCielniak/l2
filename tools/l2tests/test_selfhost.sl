@@ -46,7 +46,7 @@ import dyn_arr.sl
 # L2_ROOT set to the root: the stages live far from selfhost/ and take this
 # checkout's stdlib, as selfhost/l2s finds it by looking up from its own
 # directory.
-word cmd-in __sup_command "L2_ROOT" root cmd_env end
+word cmd-in _sup_command "L2_ROOT" root cmd_env end
 
 #ref-path [*] -> [*, addr | len]
 # build/l2c, the reference (whatever the target), as an absolute path.
@@ -2099,7 +2099,7 @@ end
 @timeout 300000
 test "--ct-break"
     need-l2s
-    "ct_store_values.sl --no-artifact --ct-break ct-store-set --ct-break __ct-store-save"
+    "ct_store_values.sl --no-artifact --ct-break ct-store-set --ct-break _ct-store-save"
     with a an in
         "tests/ct" root-path ref-in a @ an @ args "--no-cache" cmd_arg run err
         "tests/ct" root-path s1-own-in a @ an @ args run err 2swap assert-str=
@@ -2394,7 +2394,7 @@ word watch-log
         "a.sl --watch -o prog" args
         open_pipe "/dev/null" O_RDWR 0 open_file
         with cmd r w nul in
-            cmd @ nul @ w @ nul @ __cmd_fork3
+            cmd @ nul @ w @ nul @ _cmd_fork3
             w @ syscall.close drop nul @ syscall.close drop
             with pid in
                 256 strbuf_new g_wbuf swap ! strlist_new g_wlog swap !

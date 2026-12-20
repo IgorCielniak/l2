@@ -467,7 +467,7 @@ inline :asm lib-fault { lea rax, [rel lib_vars + 136]
 inline :asm host-exc { lea rax, [rel lib_vars + 392]
     sub r12, 8
     mov [r12], rax
-} ;      # the host's exc_depth, __try_push, __try_pop, __caught, err_msg, err_free
+} ;      # the host's exc_depth, _try_push, _try_pop, _caught, err_msg, err_free
 inline :asm host-exc-state { lea rax, [rel lib_vars + 440]
     sub r12, 8
     mov [r12], rax
@@ -504,9 +504,9 @@ word host-exc-find
     host-exc-state @ dup if 0 > ret end
     drop
     host-exc "exc_depth" host-word !
-    host-exc 8 + "__try_push" host-word !
-    host-exc 16 + "__try_pop" host-word !
-    host-exc 24 + "__caught" host-word !
+    host-exc 8 + "_try_push" host-word !
+    host-exc 16 + "_try_pop" host-word !
+    host-exc 24 + "_caught" host-word !
     host-exc 32 + "err_msg" host-word !
     host-exc 40 + "err_free" host-word !
     1 0

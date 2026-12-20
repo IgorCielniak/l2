@@ -1,0 +1,19 @@
+error[parser-control-mismatch]: a private block's 'end' is the first 'end' that starts a line at or left of its 'private' (indent the definitions in it)
+  --> ns_private_layout.sl:7:1
+    |
+  7 | end
+    | ^^^
+    | = note: a control keyword tried to close a different control frame
+    |
+    = help: verify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`
+    = help: check source location notes for where the block was opened
+error[parser-control-unclosed]: unclosed private block at EOF
+  --> ns_private_layout.sl:3:1
+    |
+  3 | private
+    | ^^^^^^^
+    | = note: control-flow blocks must be explicitly closed
+    |
+    = help: add missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks
+
+2 error(s) emitted

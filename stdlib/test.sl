@@ -392,11 +392,11 @@ word __l2t-next
 end
 compile-only
 
-#__l2t-finish [*] -> [*]
+#_l2t-finish [*] -> [*]
 # At the end of the input (after the last test): defines run-tests, which
 # runs the runner on the tests declared, and main calling it when the
 # program has no main.
-word __l2t-finish
+word _l2t-finish
     "l2t.n" __l2t-get 1 - int>string "&__l2t_rec_" swap string-append
     `word run-tests $( ) __l2t_main end` emit
     "main" ct-definition-exists? not if
@@ -406,11 +406,11 @@ end
 immediate compile-only
 
 #__l2t-schedule-finish [* | anchor] -> [*]
-# Appends __l2t-finish at the end of the input, once.
+# Appends _l2t-finish at the end of the input, once.
 word __l2t-schedule-finish
     "l2t.finish" __l2t-get if drop ret end
     "l2t.finish" 1 ct-store-set
-    "__l2t-finish" token-with-lexeme
+    "_l2t-finish" token-with-lexeme
     list-new swap list-append __l2t-at-end
 end
 compile-only
@@ -670,126 +670,126 @@ immediate compile-only
 
 #assert= [*] -> [*]
 # `actual expected assert=`: the integers are equal.
-word assert= "__l2t_eq" __l2t-check end
+word assert= "_l2t_eq" __l2t-check end
 immediate compile-only
 
 #assert!= [*] -> [*]
 # `a b assert!=`: the integers differ.
-word assert!= "__l2t_ne" __l2t-check end
+word assert!= "_l2t_ne" __l2t-check end
 immediate compile-only
 
 #assert< [*] -> [*]
 # `a b assert<`: a < b (signed).
-word assert< "__l2t_lt" __l2t-check end
+word assert< "_l2t_lt" __l2t-check end
 immediate compile-only
 
 #assert<= [*] -> [*]
 # `a b assert<=`: a <= b (signed).
-word assert<= "__l2t_le" __l2t-check end
+word assert<= "_l2t_le" __l2t-check end
 immediate compile-only
 
 #assert> [*] -> [*]
 # `a b assert>`: a > b (signed).
-word assert> "__l2t_gt" __l2t-check end
+word assert> "_l2t_gt" __l2t-check end
 immediate compile-only
 
 #assert>= [*] -> [*]
 # `a b assert>=`: a >= b (signed).
-word assert>= "__l2t_ge" __l2t-check end
+word assert>= "_l2t_ge" __l2t-check end
 immediate compile-only
 
 #assert-true [*] -> [*]
 # `flag assert-true`: the flag is nonzero.
-word assert-true "__l2t_true" __l2t-check end
+word assert-true "_l2t_true" __l2t-check end
 immediate compile-only
 
 #assert-false [*] -> [*]
 # `flag assert-false`: the flag is 0.
-word assert-false "__l2t_false" __l2t-check end
+word assert-false "_l2t_false" __l2t-check end
 immediate compile-only
 
 #assert-in-range [*] -> [*]
 # `x lo hi assert-in-range`: lo <= x <= hi (signed).
-word assert-in-range "__l2t_range" __l2t-check end
+word assert-in-range "_l2t_range" __l2t-check end
 immediate compile-only
 
 #assert-str= [*] -> [*]
 # `actual expected assert-str=`: the strings have the same bytes; a
 # failure shows where they differ (a line diff for text of several lines).
-word assert-str= "__l2t_streq" __l2t-check end
+word assert-str= "_l2t_streq" __l2t-check end
 immediate compile-only
 
 #assert-str!= [*] -> [*]
 # `a b assert-str!=`: the strings differ.
-word assert-str!= "__l2t_strne" __l2t-check end
+word assert-str!= "_l2t_strne" __l2t-check end
 immediate compile-only
 
 #assert-contains [*] -> [*]
 # `text part assert-contains`: part occurs in text.
-word assert-contains "__l2t_contains" __l2t-check end
+word assert-contains "_l2t_contains" __l2t-check end
 immediate compile-only
 
 #assert-not-contains [*] -> [*]
 # `text part assert-not-contains`: part does not occur in text.
-word assert-not-contains "__l2t_not_contains" __l2t-check end
+word assert-not-contains "_l2t_not_contains" __l2t-check end
 immediate compile-only
 
 #assert-starts-with [*] -> [*]
 # `text prefix assert-starts-with`.
-word assert-starts-with "__l2t_starts" __l2t-check end
+word assert-starts-with "_l2t_starts" __l2t-check end
 immediate compile-only
 
 #assert-ends-with [*] -> [*]
 # `text suffix assert-ends-with`.
-word assert-ends-with "__l2t_ends" __l2t-check end
+word assert-ends-with "_l2t_ends" __l2t-check end
 immediate compile-only
 
 #assert-match [*] -> [*]
 # `text pattern assert-match`: the regular expression (regex.sl) matches
 # somewhere in the text.
-word assert-match "__l2t_match" __l2t-check end
+word assert-match "_l2t_match" __l2t-check end
 immediate compile-only
 
 #assert-mem= [*] -> [*]
 # `actual expected len assert-mem=`: len bytes are the same.
-word assert-mem= "__l2t_memeq" __l2t-check end
+word assert-mem= "_l2t_memeq" __l2t-check end
 immediate compile-only
 
 #assert-float~ [*] -> [*]
 # `actual expected eps assert-float~`: doubles with |actual - expected| <= eps.
-word assert-float~ "__l2t_feq" __l2t-check end
+word assert-float~ "_l2t_feq" __l2t-check end
 immediate compile-only
 
 #fail-test [*] -> [*]
 # `"why" fail-test`: the test fails with the message, and stops.
-word fail-test "__l2t_fail_test" __l2t-check end
+word fail-test "_l2t_fail_test" __l2t-check end
 immediate compile-only
 
 #assert-stdout [*] -> [*]
 # `"text" assert-stdout ( CODE )`: CODE writes exactly text to stdout.
-word assert-stdout "__l2t_stdout_is" __l2t-block-check end
+word assert-stdout "_l2t_stdout_is" __l2t-block-check end
 immediate compile-only
 
 #assert-stderr [*] -> [*]
 # `"text" assert-stderr ( CODE )`: CODE writes exactly text to stderr.
-word assert-stderr "__l2t_stderr_is" __l2t-block-check end
+word assert-stderr "_l2t_stderr_is" __l2t-block-check end
 immediate compile-only
 
 #assert-raises [*] -> [*]
 # `assert-raises ( CODE )`: CODE, run in a child process, is ended by a
 # signal or exits with a nonzero status (die, a crash, a division by 0).
-word assert-raises "__l2t_raises" __l2t-block-check end
+word assert-raises "_l2t_raises" __l2t-block-check end
 immediate compile-only
 
 #assert-exits [*] -> [*]
 # `N assert-exits ( CODE )`: CODE, run in a child process, exits with N.
-word assert-exits "__l2t_exits" __l2t-block-check end
+word assert-exits "_l2t_exits" __l2t-block-check end
 immediate compile-only
 
 #assert-signal [*] -> [*]
 # `SIG assert-signal ( CODE )`: CODE, run in a child process, is ended by
 # the signal SIG.
-word assert-signal "__l2t_signal" __l2t-block-check end
+word assert-signal "_l2t_signal" __l2t-block-check end
 immediate compile-only
 
 #capture-stdout [*] -> [*]
@@ -1086,9 +1086,9 @@ word skip-test
     __l2t_leave
 end
 
-#__l2t_fail_test [*, msg, msg_len, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_fail_test [*, msg, msg_len, loc, loc_len, expr | expr_len] -> [*]
 # fail-test: a failed check with the message, then the test ends.
-word __l2t_fail_test
+word _l2t_fail_test
     with ma ml la ll ea el in
         __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
         __l2t_childfail 1 !
@@ -1101,9 +1101,9 @@ end
 #  Checks of integers
 # ---------------------------------------------------------------------------
 
-#__l2t_eq [*, actual, expected, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_eq [*, actual, expected, loc, loc_len, expr | expr_len] -> [*]
 # assert=.
-word __l2t_eq
+word _l2t_eq
     with a e la ll ea el in
         a @ e @ == if __l2t_pass ret end
         la @ ll @ ea @ el @ "assert=" __l2t_failhead
@@ -1112,9 +1112,9 @@ word __l2t_eq
     end
 end
 
-#__l2t_ne [*, a, b, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_ne [*, a, b, loc, loc_len, expr | expr_len] -> [*]
 # assert!=.
-word __l2t_ne
+word _l2t_ne
     with a b la ll ea el in
         a @ b @ != if __l2t_pass ret end
         la @ ll @ ea @ el @ "assert!=" __l2t_failhead
@@ -1133,45 +1133,45 @@ word __l2t_order
     end
 end
 
-#__l2t_lt [*, a, b, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_lt [*, a, b, loc, loc_len, expr | expr_len] -> [*]
 # assert<.
-word __l2t_lt
+word _l2t_lt
     with a b la ll ea el in
         a @ b @ a @ b @ < la @ ll @ ea @ el @
     end
     "assert<" __l2t_order
 end
 
-#__l2t_le [*, a, b, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_le [*, a, b, loc, loc_len, expr | expr_len] -> [*]
 # assert<=.
-word __l2t_le
+word _l2t_le
     with a b la ll ea el in
         a @ b @ a @ b @ <= la @ ll @ ea @ el @
     end
     "assert<=" __l2t_order
 end
 
-#__l2t_gt [*, a, b, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_gt [*, a, b, loc, loc_len, expr | expr_len] -> [*]
 # assert>.
-word __l2t_gt
+word _l2t_gt
     with a b la ll ea el in
         a @ b @ a @ b @ > la @ ll @ ea @ el @
     end
     "assert>" __l2t_order
 end
 
-#__l2t_ge [*, a, b, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_ge [*, a, b, loc, loc_len, expr | expr_len] -> [*]
 # assert>=.
-word __l2t_ge
+word _l2t_ge
     with a b la ll ea el in
         a @ b @ a @ b @ >= la @ ll @ ea @ el @
     end
     "assert>=" __l2t_order
 end
 
-#__l2t_true [*, flag, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_true [*, flag, loc, loc_len, expr | expr_len] -> [*]
 # assert-true.
-word __l2t_true
+word _l2t_true
     with f la ll ea el in
         f @ if __l2t_pass ret end
         la @ ll @ ea @ el @ "assert-true" __l2t_failhead
@@ -1179,9 +1179,9 @@ word __l2t_true
     end
 end
 
-#__l2t_false [*, flag, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_false [*, flag, loc, loc_len, expr | expr_len] -> [*]
 # assert-false.
-word __l2t_false
+word _l2t_false
     with f la ll ea el in
         f @ not if __l2t_pass ret end
         la @ ll @ ea @ el @ "assert-false" __l2t_failhead
@@ -1189,9 +1189,9 @@ word __l2t_false
     end
 end
 
-#__l2t_range [*, x, lo, hi, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_range [*, x, lo, hi, loc, loc_len, expr | expr_len] -> [*]
 # assert-in-range.
-word __l2t_range
+word _l2t_range
     with x lo hi la ll ea el in
         x @ lo @ >= x @ hi @ <= and if __l2t_pass ret end
         la @ ll @ ea @ el @ "assert-in-range" __l2t_failhead
@@ -1200,9 +1200,9 @@ word __l2t_range
     end
 end
 
-#__l2t_feq [*, actual, expected, eps, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_feq [*, actual, expected, eps, loc, loc_len, expr | expr_len] -> [*]
 # assert-float~.
-word __l2t_feq
+word _l2t_feq
     with a e eps la ll ea el in
         # (equal values pass: inf and inf too, whose difference is NaN)
         a @ e @ f== if __l2t_pass ret end
@@ -1386,9 +1386,9 @@ word __l2t_strdiff
     end
 end
 
-#__l2t_streq [*, actual, actual_len, expected, expected_len, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_streq [*, actual, actual_len, expected, expected_len, loc, loc_len, expr | expr_len] -> [*]
 # assert-str=.
-word __l2t_streq
+word _l2t_streq
     with a an e en la ll ea el in
         a @ an @ e @ en @ streq if __l2t_pass ret end
         la @ ll @ ea @ el @ "assert-str=" __l2t_failhead
@@ -1396,9 +1396,9 @@ word __l2t_streq
     end
 end
 
-#__l2t_strne [*, a, an, b, bn, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_strne [*, a, an, b, bn, loc, loc_len, expr | expr_len] -> [*]
 # assert-str!=.
-word __l2t_strne
+word _l2t_strne
     with a an b bn la ll ea el in
         a @ an @ b @ bn @ streq not if __l2t_pass ret end
         la @ ll @ ea @ el @ "assert-str!=" __l2t_failhead
@@ -1417,45 +1417,45 @@ word __l2t_str2
     end
 end
 
-#__l2t_contains [*, text, text_len, part, part_len, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_contains [*, text, text_len, part, part_len, loc, loc_len, expr | expr_len] -> [*]
 # assert-contains.
-word __l2t_contains
+word _l2t_contains
     with s sn p pn la ll ea el in
         s @ sn @ p @ pn @ index_of 0 >= s @ sn @ p @ pn @ la @ ll @ ea @ el @
         "assert-contains" "part" __l2t_str2
     end
 end
 
-#__l2t_not_contains [*, text, text_len, part, part_len, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_not_contains [*, text, text_len, part, part_len, loc, loc_len, expr | expr_len] -> [*]
 # assert-not-contains.
-word __l2t_not_contains
+word _l2t_not_contains
     with s sn p pn la ll ea el in
         s @ sn @ p @ pn @ index_of 0 < s @ sn @ p @ pn @ la @ ll @ ea @ el @
         "assert-not-contains" "part" __l2t_str2
     end
 end
 
-#__l2t_starts [*, text, text_len, prefix, prefix_len, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_starts [*, text, text_len, prefix, prefix_len, loc, loc_len, expr | expr_len] -> [*]
 # assert-starts-with.
-word __l2t_starts
+word _l2t_starts
     with s sn p pn la ll ea el in
         s @ sn @ p @ pn @ starts_with? s @ sn @ p @ pn @ la @ ll @ ea @ el @
         "assert-starts-with" "prefix" __l2t_str2
     end
 end
 
-#__l2t_ends [*, text, text_len, suffix, suffix_len, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_ends [*, text, text_len, suffix, suffix_len, loc, loc_len, expr | expr_len] -> [*]
 # assert-ends-with.
-word __l2t_ends
+word _l2t_ends
     with s sn p pn la ll ea el in
         s @ sn @ p @ pn @ ends_with? s @ sn @ p @ pn @ la @ ll @ ea @ el @
         "assert-ends-with" "suffix" __l2t_str2
     end
 end
 
-#__l2t_match [*, text, text_len, pattern, pattern_len, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_match [*, text, text_len, pattern, pattern_len, loc, loc_len, expr | expr_len] -> [*]
 # assert-match.
-word __l2t_match
+word _l2t_match
     with s sn p pn la ll ea el in
         s @ sn @ p @ pn @ regex_matches? s @ sn @ p @ pn @ la @ ll @ ea @ el @
         "assert-match" "pattern" __l2t_str2
@@ -1473,9 +1473,9 @@ word __l2t_outbytes
     end
 end
 
-#__l2t_memeq [*, actual, expected, len, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_memeq [*, actual, expected, len, loc, loc_len, expr | expr_len] -> [*]
 # assert-mem=.
-word __l2t_memeq
+word _l2t_memeq
     with a e n la ll ea el in
         a @ e @ n @ memeq if __l2t_pass ret end
         la @ ll @ ea @ el @ "assert-mem=" __l2t_failhead
@@ -1540,13 +1540,13 @@ word __l2t_out_is
     end
 end
 
-#__l2t_stdout_is [*, expected, expected_len, fn, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_stdout_is [*, expected, expected_len, fn, loc, loc_len, expr | expr_len] -> [*]
 # assert-stdout.
-word __l2t_stdout_is 1 "assert-stdout" __l2t_out_is end
+word _l2t_stdout_is 1 "assert-stdout" __l2t_out_is end
 
-#__l2t_stderr_is [*, expected, expected_len, fn, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_stderr_is [*, expected, expected_len, fn, loc, loc_len, expr | expr_len] -> [*]
 # assert-stderr.
-word __l2t_stderr_is 2 "assert-stderr" __l2t_out_is end
+word _l2t_stderr_is 2 "assert-stderr" __l2t_out_is end
 
 #__l2t_shared [* | size] -> [* | addr]
 # A shared anonymous mapping (seen by child processes too).
@@ -1619,9 +1619,9 @@ word __l2t_child_out
     dup 0 > if "stdout" 2over __l2t_vstr end str_free
 end
 
-#__l2t_raises [*, fn, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_raises [*, fn, loc, loc_len, expr | expr_len] -> [*]
 # assert-raises.
-word __l2t_raises
+word _l2t_raises
     with fn la ll ea el in
         fn @ __l2t_forked
         with st rv oa on xa xn in
@@ -1637,9 +1637,9 @@ word __l2t_raises
     end
 end
 
-#__l2t_exits [*, code, fn, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_exits [*, code, fn, loc, loc_len, expr | expr_len] -> [*]
 # assert-exits.
-word __l2t_exits
+word _l2t_exits
     with code fn la ll ea el in
         fn @ __l2t_forked
         with st rv oa on xa xn in
@@ -1655,9 +1655,9 @@ word __l2t_exits
     end
 end
 
-#__l2t_signal [*, sig, fn, loc, loc_len, expr | expr_len] -> [*]
+#_l2t_signal [*, sig, fn, loc, loc_len, expr | expr_len] -> [*]
 # assert-signal.
-word __l2t_signal
+word _l2t_signal
     with sig fn la ll ea el in
         fn @ __l2t_forked
         with st rv oa on xa xn in

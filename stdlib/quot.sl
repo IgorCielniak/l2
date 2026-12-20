@@ -63,9 +63,9 @@ import lambda.sl
 }
 ;
 
-#__quot_static [*, code | block] -> [* | q]
+#_quot_static [*, code | block] -> [* | q]
 # The static block of a q( ... ): its code set (its count and kind are 0).
-word __quot_static tuck swap ! end
+word _quot_static tuck swap ! end
 
 #__quot_new [*, code | n] -> [* | q]
 # A heap quotation of the code and n cells (not set).
@@ -149,7 +149,7 @@ word __q-define
     dup "word_ptr" swap ct-op-emit
     dup "_qb" string-append                         # body tmpl name blk
     dup "word" swap ct-op-emit
-    "word" "__quot_static" ct-op-emit
+    "word" "_quot_static" ct-op-emit
     list-new                                        # body tmpl name blk out
     3 pick "sized_global" token-with-lexeme list-append
     3 pick 2 pick token-with-lexeme list-append

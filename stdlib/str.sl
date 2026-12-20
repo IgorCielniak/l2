@@ -1081,14 +1081,14 @@ word strlist_extend
     end
 end
 
-#__strlist_cmp [*, p | q] -> [* | n]
+#_strlist_cmp [*, p | q] -> [* | n]
 # strcmp of the strings at two entries of a string list.
-word __strlist_cmp
+word _strlist_cmp
     swap dup @ swap 8 + @ rot dup @ swap 8 + @ strcmp
 end
 
 #strlist_sort [* | sl] -> [* | sl]
 # Sorts the list's strings in place by strcmp (stable).
 word strlist_sort
-    dup da_data over strlist_len 16 &__strlist_cmp sort_records
+    dup da_data over strlist_len 16 &_strlist_cmp sort_records
 end

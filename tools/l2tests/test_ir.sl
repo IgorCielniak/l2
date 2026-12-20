@@ -119,7 +119,7 @@ word ir-block
                     end
                 else x @ 0.07 f< d @ 1 >= and nest @ 2 < and if
                     # a runtime match on a string
-                    __py_rng @ 6 2 py-sample
+                    _py_rng @ 6 2 py-sample
                     with smp in
                         smp @ @ match-str smp @ 8 + @ match-str
                         smp @ 16 free
@@ -620,7 +620,7 @@ end
 # A runtime match on the top cell: values, a range, a guard, a default.
 word ir-match
     with sb d nest cells helpers in
-        __py_rng @ 8 3 py-sample
+        _py_rng @ 8 3 py-sample
         with smp in
             sb @ part "match" +s drop
             3 for
@@ -846,10 +846,10 @@ test-each "random words print the same at -O3 as unoptimized" ( 0 ) ( 1 ) ( 2 ) 
                                 pl @ pln @ fa @ fan @ streq not pl @ pln @ bad-run? or if
                                     fa @ fan @ pl @ pln @
                                     "program " i @ int>s str_cat " (built with -O3 --ir-report, then with --no-peephole)" str_cat
-                                    t @ tn @ __l2t_streq
+                                    t @ tn @ _l2t_streq
                                     pl @ pln @ bad-run? if
                                         pl @ pln @ "" "program " i @ int>s str_cat ": the unoptimized build" str_cat
-                                        "builds, runs in time and is not ended by a signal" __l2t_streq
+                                        "builds, runs in time and is not ended by a signal" _l2t_streq
                                     end
                                 end
                             end

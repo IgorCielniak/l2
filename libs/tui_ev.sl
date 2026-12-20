@@ -31,7 +31,7 @@ import ./tui.sl
 # Calls the quotation with each whole key queued.
 word __tui_ev_keys
     with te in
-        while __tui_incomplete? not tui_pending 0 > and do
+        while _tui_incomplete? not tui_pending 0 > and do
             tui_next_key dup TUI_KEY_NONE == if drop else te @ 8 + @ qcall end
         end
     end
@@ -54,7 +54,7 @@ end
 word __tui_ev_input
     nip
     with te in
-        __tui_read_more
+        _tui_read_more
         dup -11 == over -4 == or if drop ret end
         0 <= if
             te @ 16 + @ ev_cancel te @ 16 + 0 !
@@ -62,7 +62,7 @@ word __tui_ev_input
             ret
         end
         te @ __tui_ev_keys
-        __tui_incomplete? te @ 32 + @ 0 == and if
+        _tui_incomplete? te @ 32 + @ 0 == and if
             te @ 32 + te @ @ 30 0 te @ &__tui_ev_flush quot curry ev_timer !
         end
     end

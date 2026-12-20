@@ -12,7 +12,7 @@
 import ct_store.sl
 
 # [* | event] -> [*]
-word __rewrite-trace-note
+word _rewrite-trace-note
 	"rewrite-trace.on" 0 ct-store-get-or 0 == if drop exit end
 	event-payload
 	"rewrite " over "stage" map-get drop string-append
@@ -35,7 +35,7 @@ compile-only
 #rewrite-trace-on [*] -> [*]
 word rewrite-trace-on
 	"rewrite-trace.subscribed" ct-store-has? 0 == if
-		"rewrite.applied" "__rewrite-trace-note" nil ct-event-subscribe drop
+		"rewrite.applied" "_rewrite-trace-note" nil ct-event-subscribe drop
 		"rewrite-trace.subscribed" 1 ct-store-set
 	end
 	"rewrite-trace.on" 1 ct-store-set

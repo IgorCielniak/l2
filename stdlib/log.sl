@@ -126,7 +126,7 @@ word logf
         2 + for drop end
         ret
     end
-    >r 64 strbuf_new dup >r __fmt_into r> r> swap __log_write
+    >r 64 strbuf_new dup >r _fmt_into r> r> swap __log_write
 end
 
 #log_debug [*, addr | len] -> [*]

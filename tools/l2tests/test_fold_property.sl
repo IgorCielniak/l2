@@ -162,7 +162,7 @@ word fold-literal
         else r @ 0.8 f< if
             -1000 1000 g-int
         else
-            __py_rng @ 64 mt_getrandbits
+            _py_rng @ 64 mt_getrandbits
         end
         dup int>s rot
     end
@@ -423,7 +423,7 @@ test-each "expressions give the model's values" ( "" ) ( "--no-folding" ) ( "-O0
                     left @ strlist_len if
                         "not folded: " left @ strlist_len int>s str_cat " arithmetic instructions left (" str_cat
                         left @ uniq ", " join str_cat ")" str_cat ""
-                        target-name " default" str_cat "the default build folds every expression" __l2t_streq
+                        target-name " default" str_cat "the default build folds every expression" _l2t_streq
                     end
                 end
                 o @ on @ split_ws 0
@@ -441,7 +441,7 @@ test-each "expressions give the model's values" ( "" ) ( "--no-folding" ) ( "-O0
                                             target-name " " str_cat f @ fn @ dup 0 == if 2drop "default" end str_cat
                                             ": e" str_cat i @ int>s str_cat
                                             c @ @ c @ 8 + @
-                                            __l2t_streq
+                                            _l2t_streq
                                         end
                                         wrong 1 +!
                                     end

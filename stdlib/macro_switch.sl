@@ -14,7 +14,7 @@
 # active only while macros are off, so it costs nothing otherwise.
 
 # [* | token] -> [* | handled]
-word __macro-switch-hook
+word _macro-switch-hook
 	dup token-lexeme "macros-on" string-equal? if
 		drop "macro-switch" ct-lang-deactivate drop 1 exit
 	end
@@ -32,7 +32,7 @@ compile-only
 word macros-off
 	"macro-switch" ct-lang-exists? 0 == if
 		"macro-switch" ct-lang-create drop
-		"macro-switch" "__macro-switch-hook" ct-lang-add-token-hook drop
+		"macro-switch" "_macro-switch-hook" ct-lang-add-token-hook drop
 	end
 	"macro-switch" ct-lang-activate drop
 end

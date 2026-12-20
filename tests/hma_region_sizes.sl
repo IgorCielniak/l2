@@ -20,6 +20,6 @@ word main
     3 4 + puti cr
     8 halloc dup 0 != puti cr hfree
     hfree                           # the heap shuts down
-    __h_regions@ puti cr
+    _h_regions@ puti cr
     0
 end

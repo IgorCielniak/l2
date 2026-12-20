@@ -356,9 +356,9 @@ word __fmt_arg
     -rot - 1 - + pick
 end
 
-#__fmt_into [*, args ..., fmt_addr, fmt_len | sb] -> [*]
+#_fmt_into [*, args ..., fmt_addr, fmt_len | sb] -> [*]
 # Appends the formatted text to sb and drops the arguments.
-word __fmt_into
+word _fmt_into
     >r 2dup fmt_cells r> 0 0
     with fa fl n sb i k in
         while i @ fl @ < do
@@ -415,21 +415,21 @@ end
 # Appends the formatted text to the strbuf.
 word strbuf_printf
     2dup fmt_cells 2 + pick
-    __fmt_into
+    _fmt_into
 end
 
 #sprintf [*, args ..., fmt_addr | fmt_len] -> [*, addr | len]
 # The formatted text as a new string (NUL-terminated); free it with
 # str_free.
 word sprintf
-    64 strbuf_new dup >r __fmt_into r>
+    64 strbuf_new dup >r _fmt_into r>
     strbuf_detach
 end
 
 #dprintf [*, fd, args ..., fmt_addr | fmt_len] -> [*]
 # Writes the formatted text to the descriptor fd.
 word dprintf
-    64 strbuf_new dup >r __fmt_into r>
+    64 strbuf_new dup >r _fmt_into r>
     with fd sb in
         fd @ sb @ strbuf_str write_all drop
         sb @ strbuf_free
@@ -441,7 +441,7 @@ end
 # most cap - 1 bytes and a NUL (nothing for a cap of 0); n is the whole
 # text's length, so n >= cap means it was cut.
 word bprintf
-    64 strbuf_new dup >r __fmt_into r>
+    64 strbuf_new dup >r _fmt_into r>
     with buf cap sb in
         cap @ 0 > if
             sb @ strbuf_len cap @ 1 - min
@@ -456,7 +456,7 @@ end
 #printf [*, args ..., fmt_addr | fmt_len] -> [*]
 # Writes the formatted text to stdout.
 word printf
-    64 strbuf_new dup >r __fmt_into r>
+    64 strbuf_new dup >r _fmt_into r>
     dup strbuf_str 1 -rot write_all drop
     strbuf_free
 end
@@ -464,7 +464,7 @@ end
 #eprintf [*, args ..., fmt_addr | fmt_len] -> [*]
 # Writes the formatted text to stderr.
 word eprintf
-    64 strbuf_new dup >r __fmt_into r>
+    64 strbuf_new dup >r _fmt_into r>
     dup strbuf_str 2 -rot write_all drop
     strbuf_free
 end
@@ -475,7 +475,7 @@ end
 #   i n "list index %d out of range (length %d)" dief
 word dief
     64 strbuf_new "error: " strbuf_append
-    dup >r __fmt_into r>
+    dup >r _fmt_into r>
     '\n' strbuf_append_char
     strbuf_str ewrite_buf
     1 exit
@@ -484,7 +484,7 @@ end
 #bw_printf [*, bw, args ..., fmt_addr | fmt_len] -> [* | bw]
 # Appends the formatted text to a bufio writer.
 word bw_printf
-    64 strbuf_new dup >r __fmt_into r>
+    64 strbuf_new dup >r _fmt_into r>
     swap over strbuf_str bw_write
     swap strbuf_free
 end

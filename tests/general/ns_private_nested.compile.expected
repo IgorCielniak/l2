@@ -1,0 +1,28 @@
+error[parser-control-mismatch]: a private block inside a private block
+  --> ns_private_nested.sl:3:5
+    |
+  3 |     private
+    |     ^^^^^^^
+    | = note: a control keyword tried to close a different control frame
+    |
+    = help: verify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`
+    = help: check source location notes for where the block was opened
+error[parser-control-mismatch]: a private block's 'end' is the first 'end' that starts a line at or left of its 'private' (indent the definitions in it)
+  --> ns_private_nested.sl:5:5
+    |
+  5 |     end
+    |     ^^^
+    | = note: a control keyword tried to close a different control frame
+    |
+    = help: verify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`
+    = help: check source location notes for where the block was opened
+error[parser-control-unclosed]: unclosed private block at EOF
+  --> ns_private_nested.sl:2:1
+    |
+  2 | private
+    | ^^^^^^^
+    | = note: control-flow blocks must be explicitly closed
+    |
+    = help: add missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks
+
+3 error(s) emitted

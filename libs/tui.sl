@@ -628,19 +628,19 @@ word __tui_poll
     __tui_pfd 1 rot syscall.poll
 end
 
-#__tui_read_more [*] -> [* | n]
+#_tui_read_more [*] -> [* | n]
 # Reads what stdin has into the queue: the bytes read (0 at its end, a
 # negative errno).
-word __tui_read_more
+word _tui_read_more
     1024 __tui_qn @ - dup 0 <= if drop 0 ret end
     0 __tui_q __tui_qn @ + rot syscall.read
     dup 0 > if __tui_qn over __tui_qn @ + ! end
 end
 
-#__tui_incomplete? [*] -> [* | flag]
+#_tui_incomplete? [*] -> [* | flag]
 # Whether the queue holds the start of an escape sequence and nothing
 # more: an ESC alone, or ESC [ with no final byte yet.
-word __tui_incomplete?
+word _tui_incomplete?
     __tui_qn @ 0 == if 0 ret end
     __tui_q c@ 27 != if 0 ret end
     __tui_qn @ 1 == if 1 ret end
@@ -662,8 +662,8 @@ end
 word tui_read_key
     with t in
         begin
-            __tui_incomplete? if
-                30 __tui_poll 0 > if __tui_read_more 0 > if continue end end
+            _tui_incomplete? if
+                30 __tui_poll 0 > if _tui_read_more 0 > if continue end end
             end
             __tui_qn @ 0 > if
                 tui_next_key dup TUI_KEY_NONE != if ret end drop
@@ -676,7 +676,7 @@ word tui_read_key
                 r @ 0 == if TUI_KEY_NONE ret end
                 r @ 0 < if TUI_KEY_EOF ret end
             end
-            __tui_read_more
+            _tui_read_more
             with r in
                 r @ -4 == if continue end
                 r @ 0 <= if TUI_KEY_EOF ret end
@@ -1351,9 +1351,9 @@ word __tui_wrap_line
     end
 end
 
-#__tui_spaces [*, sb | n] -> [* | sb]
+#_tui_spaces [*, sb | n] -> [* | sb]
 # Appends n spaces.
-word __tui_spaces 0 max for 32 strbuf_append_char end end
+word _tui_spaces 0 max for 32 strbuf_append_char end end
 
 #tui_wrap [*, addr, len | width] -> [* | rows]
 # The rows the text takes wrapped to width columns: each line (the text
@@ -1391,7 +1391,7 @@ word tui_wrap_text
                 3 *
                 with i in
                     i @ 0 > if 10 strbuf_append_char end
-                    rows @ i @ 2 + da_get __tui_spaces
+                    rows @ i @ 2 + da_get _tui_spaces
                     s @ rows @ i @ da_get + rows @ i @ 1 + da_get strbuf_append
                 end
             end

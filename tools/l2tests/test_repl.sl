@@ -171,7 +171,7 @@ end
 word pty-end
     with p in
         p @ 4 pty-key
-        p @ 8 + @ monotonic_ns 20000000000 + __sup_wait
+        p @ 8 + @ monotonic_ns 20000000000 + _sup_wait
         dup 0x7f band 0 == if 8 shr 255 band else drop -1 end
         p @ @ 1 3 syscall drop
     end

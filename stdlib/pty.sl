@@ -83,7 +83,7 @@ word pty_spawn
         pty_open dup 0 < if ret end
         with m s in
             m @ rows @ cols @ pty_resize drop
-            cmd @ __cmd_path cmd @ __cmd_argv cmd @ __cmd_envp
+            cmd @ _cmd_path cmd @ _cmd_argv cmd @ _cmd_envp
             with path argv env in
                 path @ 0 == if
                     argv @ hfree env @ envp != if env @ hfree end

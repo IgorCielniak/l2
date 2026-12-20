@@ -92,7 +92,7 @@ const __RE_LOOK 25
 # captures).  The last error (regex_error) is each thread's.
 
 global __re_p
-# (the lock: core.sl's __tls_lock)
+# (the lock: core.sl's _tls_lock)
 global __re_lock
 global __re_n
 global __re_i
@@ -719,7 +719,7 @@ end
 # (or 0).  The result is 0 when the pattern is wrong (regex_error says
 # why); free a regex with regex_free.
 word regex_compile
-    __threads_on? if __re_lock __tls_lock __regex_compile __re_lock __tls_unlock else __regex_compile end
+    _threads_on? if __re_lock _tls_lock __regex_compile __re_lock _tls_unlock else __regex_compile end
 end
 
 #__regex_compile [*, pattern, pattern_len | flags] -> [* | re]
@@ -991,7 +991,7 @@ end
 # Searches the text from the position start for the first match (see
 # regex_group for where it is).
 word regex_search_from
-    __threads_on? if __re_lock __tls_lock __regex_search_from __re_lock __tls_unlock else __regex_search_from end
+    _threads_on? if __re_lock _tls_lock __regex_search_from __re_lock _tls_unlock else __regex_search_from end
 end
 
 #__regex_search_from [*, re, text, text_len | start] -> [* | found]

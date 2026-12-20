@@ -37,7 +37,7 @@ const SHARDS 4
 #     source file under eval
 # and for l2c:
 #   tests/general/except_*: libl2c's eval runs the words in its VM, where
-#     except.sl's __try_save (an :asm word saving the native registers)
+#     except.sl's _try_save (an :asm word saving the native registers)
 #     cannot be gone back to (l2s's eval runs native code, as a program)
 # and for l2s:
 #   tests/general/no_stdlib_stack_word: l2s's eval runs native code on the

@@ -68,8 +68,8 @@ end
 
 # Runtime body of the compiler's internal source intrinsic; at compile time
 # the intrinsic answers from the selected definition's retained source.
-#__meta-runtime-source [*, name_ptr | name_len] -> [*, src_ptr | src_len]
-word __meta-runtime-source
+#_meta-runtime-source [*, name_ptr | name_len] -> [*, src_ptr | src_len]
+word _meta-runtime-source
 	meta-runtime-get-source-embedded
 end
 
@@ -88,7 +88,7 @@ end
 word meta-runtime-get-source
 	CT 1 ==
 	if
-		__meta-runtime-source
+		_meta-runtime-source
 	else
 		meta-runtime-get-source-embedded
 	end

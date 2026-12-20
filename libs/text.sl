@@ -828,7 +828,7 @@ word tb_save
         with p pn in
             p @ pn @ file_mode
             # (the owner, from the struct stat file_mode filled)
-            dup 0 >= if __fs_stat_buf dup 28 + u32@ swap 32 + u32@ else -1 -1 end
+            dup 0 >= if _fs_stat_buf dup 28 + u32@ swap 32 + u32@ else -1 -1 end
             tb @ tb_text
             with mode uid gid t tn in
                 p @ pn @ t @ tn @ file_write_atomic
@@ -837,7 +837,7 @@ word tb_save
                 drop
                 mode @ 0 >= if
                     p @ pn @ mode @ 4095 band chmod drop
-                    p @ pn @ 0 __fs_cpath dup 0 > if uid @ gid @ syscall.chown end drop
+                    p @ pn @ 0 _fs_cpath dup 0 > if uid @ gid @ syscall.chown end drop
                 else
                     p @ pn @ 420 chmod drop
                 end

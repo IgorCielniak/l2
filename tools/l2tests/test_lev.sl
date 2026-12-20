@@ -45,7 +45,7 @@ word lev
     with fa fn ta tn ka kn sa sn in
         fa @ fn @ ta @ tn @ write-scratch
         with pa pn in
-            __lev_tool "lev" __sup_tool dup strlen cmd_new
+            __lev_tool "lev" _sup_tool dup strlen cmd_new
             # (the file by its name: the editor runs in the scratch directory)
             "--screen" cmd_arg sa @ sn @ cmd_arg "--keys" cmd_arg ka @ kn @ cmd_arg fa @ fn @ cmd_arg
             # (its L2 tree, and the compiler under test for :check)
@@ -897,7 +897,7 @@ end
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end
-    __lev_tool "lev" __sup_tool dup strlen
+    __lev_tool "lev" _sup_tool dup strlen
     with p pn in
         "(sleep 0.5; printf 'ihello from a terminal'; sleep 0.3; printf '\\033'; sleep 0.3; printf ':wq\\r'; sleep 0.3) | "
         "timeout 20 script -qfec \"stty rows 20 cols 60; " str_cat p @ pn @ str_cat " t.txt\" /dev/null" str_cat

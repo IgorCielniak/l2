@@ -101,15 +101,15 @@ end
 #  The generator in use
 # ---------------------------------------------------------------------------
 
-global __py_rng
+global _py_rng
 
 #py-use [* | rng] -> [*]
 # Makes the generator the one the short words below draw from.
-word py-use __py_rng swap ! end
+word py-use _py_rng swap ! end
 
 #g-rnd [*] -> [* | x]
 # random() of the generator in use (a double's bits).
-word g-rnd __py_rng @ mt_random end
+word g-rnd _py_rng @ mt_random end
 
 #g-chance [* | p] -> [* | flag]
 # Whether random() < p (p a double): a draw of the generator in use.
@@ -117,22 +117,22 @@ word g-chance g-rnd swap f< end
 
 #g-int [*, a | b] -> [* | x]
 # randint(a, b) of the generator in use.
-word g-int __py_rng @ -rot mt_randint end
+word g-int _py_rng @ -rot mt_randint end
 
 #g-below [* | n] -> [* | x]
 # randrange(n) of the generator in use (n > 0).
-word g-below __py_rng @ swap mt_randbelow end
+word g-below _py_rng @ swap mt_randbelow end
 
 #g-pick [*, addr | len] -> [*, addr | len]
 # choice of the words of the text (single spaces between them), from the
 # generator in use.
-word g-pick __py_rng @ -rot py-choice end
+word g-pick _py_rng @ -rot py-choice end
 
 #g-pick-by [*, addr, len | sep] -> [*, addr | len]
 # choice of the items of the text separated by the byte SEP, from the
 # generator in use.
-word g-pick-by >r __py_rng @ -rot r> py-choice-by end
+word g-pick-by >r _py_rng @ -rot r> py-choice-by end
 
 #g-pick-cell [* | block] -> [* | x]
 # choice of the cells of a { } block, from the generator in use.
-word g-pick-cell __py_rng @ swap py-choice-cell end
+word g-pick-cell _py_rng @ swap py-choice-cell end

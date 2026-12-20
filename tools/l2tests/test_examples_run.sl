@@ -145,7 +145,7 @@ test "snake steers, quits and restores the terminal"
     with exe exen master slave in
         master @ 0 < if "cannot open a pseudo-terminal" fail-test end
         slave @ lflag
-        exe @ exen @ cmd_new slave @ slave @ slave @ __cmd_fork3
+        exe @ exen @ cmd_new slave @ slave @ slave @ _cmd_fork3
         4096 strbuf_new
         with before pid seen in
             pid @ 0 > assert-true
@@ -302,7 +302,7 @@ word start-server
         open_pipe
         "l2-stderr" drop 1 syscall.memfd_create
         with r w errfd in
-            e @ en @ cmd_new port @ int>s cmd_arg -1 w @ errfd @ __cmd_fork3
+            e @ en @ cmd_new port @ int>s cmd_arg -1 w @ errfd @ _cmd_fork3
             __srv_pid swap !
             w @ syscall.close drop
             r @ __srv_out swap ! errfd @ __srv_err swap !

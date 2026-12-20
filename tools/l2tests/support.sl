@@ -120,10 +120,10 @@ word read-scratch
     scratch-path file_read not if 2drop "" end
 end
 
-#__sup_command [*, dir, dir_len, prog | prog_len] -> [* | cmd]
+#_sup_command [*, dir, dir_len, prog | prog_len] -> [* | cmd]
 # env(1) running PROG in DIR (when not empty), with NO_COLOR=1 and no
 # L2_FORCE_COLOR.
-word __sup_command
+word _sup_command
     with d dn p pn in
         "env" cmd_new "-u" cmd_arg "L2_FORCE_COLOR" cmd_arg
         dn @ if "-C" cmd_arg d @ dn @ cmd_arg end
@@ -264,7 +264,7 @@ end
 # matrix runs).
 word l2c-in
     l2c-path 2dup "the compiler under test (L2C, or tools/build_l2_lib.sh)" require
-    __sup_command
+    _sup_command
 end
 
 #l2c [*] -> [* | cmd]
@@ -276,11 +276,11 @@ global __sup_l2cov          # the coverage tool this test built, or 0
 global __sup_l2prof         # the profile tool this test built, or 0
 global __sup_l2lsp          # the language server this test built, or 0
 
-#__sup_tool [*, cell, name | name_len] -> [* | path]
+#_sup_tool [*, cell, name | name_len] -> [* | path]
 # A tool written in L2 (tools/NAME.sl): built by the compiler under test
 # into the test's scratch directory the first time the test asks for it
 # (the cell holds its path then; the test fails when that build does).
-word __sup_tool
+word _sup_tool
     with c na nn in
         c @ @ 0 == if
             c @ na @ nn @ scratch-path str_copy drop !
@@ -294,16 +294,16 @@ word __sup_tool
 end
 
 #l2fmt-cmd [*] -> [* | cmd]
-# The formatter (tools/l2fmt.sl, `l2 fmt`), run in the root (see __sup_tool).
+# The formatter (tools/l2fmt.sl, `l2 fmt`), run in the root (see _sup_tool).
 word l2fmt-cmd
-    root __sup_l2fmt "l2fmt" __sup_tool dup strlen __sup_command
+    root __sup_l2fmt "l2fmt" _sup_tool dup strlen _sup_command
 end
 
 #l2cov-cmd [*] -> [* | cmd]
 # The coverage tool (tools/l2cov.sl, `l2 cov`), run in the scratch
 # directory, with L2_ROOT the root (whose stdlib its report leaves out).
 word l2cov-cmd
-    scratch __sup_l2cov "l2cov" __sup_tool dup strlen __sup_command
+    scratch __sup_l2cov "l2cov" _sup_tool dup strlen _sup_command
     "L2_ROOT" root cmd_env
 end
 
@@ -311,7 +311,7 @@ end
 # The profile tool (tools/l2prof.sl, `l2 prof`), run in the scratch
 # directory.
 word l2prof-cmd
-    scratch __sup_l2prof "l2prof" __sup_tool dup strlen __sup_command
+    scratch __sup_l2prof "l2prof" _sup_tool dup strlen _sup_command
 end
 
 #l2lsp-cmd [*] -> [* | cmd]
@@ -319,7 +319,7 @@ end
 # the scratch directory: the root's stdlib, the compiler under test's
 # diagnostics.
 word l2lsp-cmd
-    scratch __sup_l2lsp "l2lsp" __sup_tool dup strlen __sup_command
+    scratch __sup_l2lsp "l2lsp" _sup_tool dup strlen _sup_command
     "--root" cmd_arg root cmd_arg "--compiler" cmd_arg l2c-path cmd_arg
 end
 
@@ -328,7 +328,7 @@ end
 # run in DIR.
 word python-in
     ".venv/bin/python" root-path 2dup is_file? not if 2drop "python3" end
-    __sup_command
+    _sup_command
 end
 
 #args [*, cmd, addr | len] -> [* | cmd]
@@ -345,10 +345,10 @@ word args
     end
 end
 
-#__sup_wait [*, pid | deadline] -> [* | status]
+#_sup_wait [*, pid | deadline] -> [* | status]
 # Waits for the child: its wait status; past the deadline (when not 0) it
 # is killed, and the status is -1.
-word __sup_wait
+word _sup_wait
     with pid dl in
         dl @ 0 == if pid @ 0 waitpid nip ret end
         100000
@@ -373,12 +373,12 @@ word __sup_capture
     open_pipe
     with cmd err out_r out_w in
         err @ 0 < out_r @ 0 < or if "cannot capture a command's output" fail-test end
-        cmd @ __cmd_deadline
-        cmd @ -1 out_w @ err @ __cmd_fork3
+        cmd @ _cmd_deadline
+        cmd @ -1 out_w @ err @ _cmd_fork3
         out_w @ syscall.close drop
         dup 0 < if "cannot start a command" fail-test end
         swap
-        with pid dl in pid @ out_r @ dl @ __cmd_read pid @ dl @ __sup_wait end
+        with pid dl in pid @ out_r @ dl @ _cmd_read pid @ dl @ _sup_wait end
         out_r @ syscall.close drop
         with pid a n st in
             err @ 0 0 syscall.lseek drop
@@ -457,7 +457,7 @@ word json-sort
         [JSON_ARRAY] =>
             dup json_len upto over swap json_at json-sort drop end
         [JSON_OBJECT] =>
-            dup 8 + @ over 16 + @ 24 &__strlist_cmp sort_records
+            dup 8 + @ over 16 + @ 24 &_strlist_cmp sort_records
             dup json_len upto 24 * over 8 + @ + 16 + @ json-sort drop end
         [_] => 0 drop
     end
@@ -618,7 +618,7 @@ word golden
             a @ an @ e @ en @
             "tools/goldens/" nm @ nmn @ str_cat ".json" str_cat
             k @ kn @ " (record it again: L2_UPDATE_GOLDENS=1)" str_cat
-            __l2t_streq
+            _l2t_streq
         end
     end
 end

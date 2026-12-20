@@ -1019,10 +1019,10 @@ end
 
 #not-compared [*] -> [* | sl]
 # Words main.c implements that are not CT API words of their own here.
-# __meta-runtime-source is internal (behind stdlib meta-runtime-get-source;
+# _meta-runtime-source is internal (behind stdlib meta-runtime-get-source;
 # test_c_ct_scenarios covers it).
 word not-compared
-    strlist_new "eval_program" strlist_push "__meta-runtime-source" strlist_push
+    strlist_new "eval_program" strlist_push "_meta-runtime-source" strlist_push
 end
 
 # ---------------------------------------------------------------------------

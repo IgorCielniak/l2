@@ -155,9 +155,9 @@ end
 #  Address text: IPv4 dotted quads and IPv6 (RFC 4291, RFC 5952)
 # ---------------------------------------------------------------------------
 
-#__hex_at [*, addr, len | i] -> [* | v]
+#_hex_at [*, addr, len | i] -> [* | v]
 # The hex value of the byte at index i, or -1 (past the end too).
-word __hex_at
+word _hex_at
     2dup <= if drop 2drop -1 else nip + c@ hex_digit_value end
 end
 
@@ -169,10 +169,10 @@ word __num_at
         0 i @
         while
             dup i @ max @ + < if
-                s @ n @ 2 pick __hex_at dup 0 >= swap base @ < and
+                s @ n @ 2 pick _hex_at dup 0 >= swap base @ < and
             else 0 end
         do
-            swap base @ * s @ n @ 3 pick __hex_at + swap 1 +
+            swap base @ * s @ n @ 3 pick _hex_at + swap 1 +
         end
     end
 end

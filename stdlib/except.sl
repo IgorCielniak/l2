@@ -49,7 +49,7 @@
 # library (libl2c) runs eval'd words in its VM, where a throw cannot go
 # back into the try.
 #
-# A word holding a try is compiled as at -O2 under -O3 (its __try_save
+# A word holding a try is compiled as at -O2 under -O3 (its _try_save
 # returns twice, as C's setjmp); every level keeps the registers a caller
 # relies on across a call (rbx, r14, r15) as they were at try.
 
@@ -97,9 +97,9 @@ word exc_depth
     drop
 end
 
-#__try_push [*] -> [* | rec]
+#_try_push [*] -> [* | rec]
 # A record for a try being entered, made the innermost.
-word __try_push
+word _try_push
     __exc_mem @ dup 0 != if
         dup 64 + @ __exc_mem swap !
     else
@@ -116,11 +116,11 @@ word __try_push
     tls 16 + over !
 end
 
-#__try_save [* | rec] -> [* | flag]
+#_try_save [* | rec] -> [* | flag]
 # Saves the registers in rec and pushes 1; a throw to rec comes back
 # here, as from this call, with 0 pushed instead (and the stacks as they
 # were before rec was pushed).
-:asm __try_save {
+:asm _try_save {
     mov rax, [r12]
     mov [rax], rbx
     mov [rax + 8], rbp
@@ -140,7 +140,7 @@ end
 returns-twice
 
 #__try_resume [* | rec] -> [*]
-# Puts back the registers saved in rec and goes on after its __try_save,
+# Puts back the registers saved in rec and goes on after its _try_save,
 # with 0 pushed.
 :asm __try_resume {
     mov rax, [r12]
@@ -166,17 +166,17 @@ word __rec_free
     __exc_mem swap !
 end
 
-#__try_pop [*] -> [*]
+#_try_pop [*] -> [*]
 # The innermost try's body ended normally: its record goes.
-word __try_pop
+word _try_pop
     tls 16 + @
     dup 64 + @ tls 16 + swap !
     __rec_free
 end
 
-#__caught [*] -> [* | err]
+#_caught [*] -> [* | err]
 # The error a catch part was given.
-word __caught __exc_mem 8 + @ end
+word _caught __exc_mem 8 + @ end
 
 #err? [* | x] -> [* | flag]
 # x is an error record (not a code).
@@ -271,17 +271,17 @@ word __fin_push
     8 * __exc_mem 32 + + swap !
 end
 
-#__fin_none [*] -> [*]
+#_fin_none [*] -> [*]
 # The body before a finally part ended normally: no error is pending.
-word __fin_none __try_pop 1 __fin_push end
+word _fin_none _try_pop 1 __fin_push end
 
-#__fin_caught [*] -> [*]
+#_fin_caught [*] -> [*]
 # The body before a finally part threw: its error is pending.
-word __fin_caught __caught __fin_push end
+word _fin_caught _caught __fin_push end
 
-#__fin_end [*] -> [*]
+#_fin_end [*] -> [*]
 # The end of a finally part: a pending error is thrown again.
-word __fin_end
+word _fin_end
     __exc_mem 24 + dup @ 1 - dup rot swap !
     8 * __exc_mem 32 + + @
     dup 1 == if drop else throw end
@@ -292,17 +292,17 @@ end
 word try
     "try_catch" ct-label-new
     "try_end" ct-label-new
-    "word" "__try_push" ct-op-emit
-    "word" "__try_save" ct-op-emit
+    "word" "_try_push" ct-op-emit
+    "word" "_try_save" ct-op-emit
     over "branch_zero" swap ct-op-emit
     "try" ct-control-frame-new
     swap "end" swap ct-control-set
     swap "catch" swap ct-control-set
     # (no catch part: an error is dropped)
-    "word" "__try_pop" ct-control-add-close-op
+    "word" "_try_pop" ct-control-add-close-op
     dup "end" ct-control-get? "jump" swap ct-control-add-close-op
     dup "catch" ct-control-get? "label" swap ct-control-add-close-op
-    "word" "__caught" ct-control-add-close-op
+    "word" "_caught" ct-control-add-close-op
     "word" "drop" ct-control-add-close-op
     dup "end" ct-control-get? "label" swap ct-control-add-close-op
     ct-control-push
@@ -324,10 +324,10 @@ compile-only
 # Compile time: ends a try's body; the catch part runs after a throw.
 word catch
     __try-frame >r
-    "word" "__try_pop" ct-op-emit
+    "word" "_try_pop" ct-op-emit
     r@ "end" ct-control-get? "jump" swap ct-op-emit
     r@ "catch" ct-control-get? "label" swap ct-op-emit
-    "word" "__caught" ct-op-emit
+    "word" "_caught" ct-op-emit
     "catch" ct-control-frame-new
     r@ "end" ct-control-get? "end" swap ct-control-set
     dup "end" ct-control-get? "label" swap ct-control-add-close-op
@@ -340,13 +340,13 @@ immediate compile-only
 # Compile time: ends a try's body; the finally part runs after it either way.
 word finally
     __try-frame >r
-    "word" "__fin_none" ct-op-emit
+    "word" "_fin_none" ct-op-emit
     r@ "end" ct-control-get? "jump" swap ct-op-emit
     r@ "catch" ct-control-get? "label" swap ct-op-emit
-    "word" "__fin_caught" ct-op-emit
+    "word" "_fin_caught" ct-op-emit
     r@ "end" ct-control-get? "label" swap ct-op-emit
     "finally" ct-control-frame-new
-    "word" "__fin_end" ct-control-add-close-op
+    "word" "_fin_end" ct-control-add-close-op
     ct-control-push
     r> drop
 end

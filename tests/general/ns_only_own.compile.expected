@@ -1,0 +1,3 @@
+error[import-malformed]: ns_only_own.sl:2: import ... only split: this file defines split too
+
+1 error(s) emitted

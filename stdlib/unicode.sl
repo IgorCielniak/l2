@@ -83,7 +83,7 @@ const GCB_LVT 13
 # those of an unassigned one.
 word uc_props
     dup 0 < over 1114111 > or if drop 0x10FFFF end
-    16 shl 0xFFFF bor __uc_props __UC_PROPS_N rot __uc_find 0xFFFF band
+    16 shl 0xFFFF bor _uc_props _UC_PROPS_N rot __uc_find 0xFFFF band
 end
 
 #uc_width [* | cp] -> [* | n]
@@ -118,14 +118,14 @@ end
 # The code point in upper case (its simple mapping), or itself.
 word uc_upper
     dup 128 < if dup 97 - 26 u< if 32 - end ret end
-    __uc_upper __UC_UPPER_N __uc_map
+    _uc_upper _UC_UPPER_N __uc_map
 end
 
 #uc_lower [* | cp] -> [* | cp]
 # The code point in lower case (its simple mapping), or itself.
 word uc_lower
     dup 128 < if dup 65 - 26 u< if 32 + end ret end
-    __uc_lower __UC_LOWER_N __uc_map
+    _uc_lower _UC_LOWER_N __uc_map
 end
 
 #uc_fold [* | cp] -> [* | cp]
@@ -133,7 +133,7 @@ end
 # comparison compares), or itself.
 word uc_fold
     dup 128 < if dup 65 - 26 u< if 32 + end ret end
-    __uc_fold __UC_FOLD_N __uc_map
+    _uc_fold _UC_FOLD_N __uc_map
 end
 
 # ---------------------------------------------------------------------------

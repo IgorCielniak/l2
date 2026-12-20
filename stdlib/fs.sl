@@ -62,9 +62,9 @@ __fs_reserve
 }
 ;
 
-#__fs_stat_buf [*] -> [* | addr]
+#_fs_stat_buf [*] -> [* | addr]
 # The static struct stat (144 bytes) that __fs_stat and file_read fill.
-:asm __fs_stat_buf {
+:asm _fs_stat_buf {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls2
@@ -76,11 +76,11 @@ __fs_reserve
 }
 ;
 
-#__fs_cpath [*, addr, len | slot] -> [* | cstr]
+#_fs_cpath [*, addr, len | slot] -> [* | cstr]
 # The path copied, NUL-terminated, into path buffer 0 or 1; -36
 # (ENAMETOOLONG) when it is too long, -22 (EINVAL) when it holds a NUL
 # byte (the system would read a shorter path than the one given).
-word __fs_cpath
+word _fs_cpath
     4096 * __fs_path_buf +
     with a n buf in
         n @ 4096 >= if
@@ -178,8 +178,8 @@ end
 #__fs_stat [*, addr | len] -> [* | res]
 # stat() into the static stat buffer: 0 or a negative errno.
 word __fs_stat
-    0 __fs_cpath dup 0 < if ret end
-    __fs_stat_buf syscall.stat
+    0 _fs_cpath dup 0 < if ret end
+    _fs_stat_buf syscall.stat
 end
 
 #exists? [*, addr | len] -> [* | flag]
@@ -190,7 +190,7 @@ word exists? __fs_stat 0 == end
 # 1 when the path names a directory (a symbolic link is followed), else 0.
 word is_dir?
     __fs_stat 0 == if
-        __fs_stat_buf 24 + @ 4294967295 band S_IFMT band S_IFDIR ==
+        _fs_stat_buf 24 + @ 4294967295 band S_IFMT band S_IFDIR ==
     else
         0
     end
@@ -200,7 +200,7 @@ end
 # 1 for a regular file.
 word is_file?
     __fs_stat 0 == if
-        __fs_stat_buf 24 + @ 4294967295 band S_IFMT band S_IFREG ==
+        _fs_stat_buf 24 + @ 4294967295 band S_IFMT band S_IFREG ==
     else
         0
     end
@@ -209,20 +209,20 @@ end
 #file_size [*, addr | len] -> [* | size]
 # The size in bytes, or a negative errno.
 word file_size
-    __fs_stat dup 0 == if drop __fs_stat_buf 48 + @ end
+    __fs_stat dup 0 == if drop _fs_stat_buf 48 + @ end
 end
 
 #file_mtime [*, addr | len] -> [* | seconds]
 # The time of the last change of the contents (seconds since 1970), or a
 # negative errno.
 word file_mtime
-    __fs_stat dup 0 == if drop __fs_stat_buf 88 + @ end
+    __fs_stat dup 0 == if drop _fs_stat_buf 88 + @ end
 end
 
 #file_mode [*, addr | len] -> [* | mode]
 # The type and permission bits (st_mode), or a negative errno.
 word file_mode
-    __fs_stat dup 0 == if drop __fs_stat_buf 24 + @ 4294967295 band end
+    __fs_stat dup 0 == if drop _fs_stat_buf 24 + @ 4294967295 band end
 end
 
 # ---------------------------------------------------------------------------
@@ -232,7 +232,7 @@ end
 #mkdir_mode [*, addr, len | mode] -> [* | res]
 # Creates a directory with the permission bits mode (less the umask).
 word mkdir_mode
-    -rot 0 __fs_cpath dup 0 < if nip ret end
+    -rot 0 _fs_cpath dup 0 < if nip ret end
     swap syscall.mkdir
 end
 
@@ -258,22 +258,22 @@ end
 #rmdir [*, addr | len] -> [* | res]
 # Removes an empty directory.
 word rmdir
-    0 __fs_cpath dup 0 < if ret end
+    0 _fs_cpath dup 0 < if ret end
     syscall.rmdir
 end
 
 #unlink [*, addr | len] -> [* | res]
 # Removes a file.
 word unlink
-    0 __fs_cpath dup 0 < if ret end
+    0 _fs_cpath dup 0 < if ret end
     syscall.unlink
 end
 
 #rename [*, from_addr, from_len, to_addr | to_len] -> [* | res]
 # Renames (moves) a file or directory, replacing an existing target file.
 word rename
-    1 __fs_cpath dup 0 < if nip nip ret end
-    -rot 0 __fs_cpath dup 0 < if nip ret end
+    1 _fs_cpath dup 0 < if nip nip ret end
+    -rot 0 _fs_cpath dup 0 < if nip ret end
     swap syscall.rename
 end
 
@@ -287,7 +287,7 @@ end
 # bits for a file it creates (0o644 is 420): the descriptor, or a
 # negative errno (-36, ENAMETOOLONG, for a path of 4096 bytes or more).
 word open_file
-    2swap 0 __fs_cpath dup 0 < if nip nip ret end
+    2swap 0 _fs_cpath dup 0 < if nip nip ret end
     -rot syscall.open
 end
 
@@ -298,8 +298,8 @@ word file_read
     O_RDONLY O_CLOEXEC bor 0 open_file
     dup 0 < if 0 swap 0 ret end
     # the size is only a hint: files in /proc report 0
-    dup __fs_stat_buf syscall.fstat drop
-    __fs_stat_buf 48 + @ 0 max 1 + strbuf_new
+    dup _fs_stat_buf syscall.fstat drop
+    _fs_stat_buf 48 + @ 0 max 1 + strbuf_new
     with fd sb in
         begin
             sb @ strbuf_cap sb @ strbuf_len == if sb @ 4096 strbuf_reserve drop end
@@ -543,7 +543,7 @@ end
 #chdir [*, addr | len] -> [* | res]
 # Makes the directory the working directory: 0, or a negative errno.
 word chdir
-    0 __fs_cpath dup 0 < if ret end
+    0 _fs_cpath dup 0 < if ret end
     syscall.chdir
 end
 
@@ -679,9 +679,9 @@ end
 #is_symlink? [*, addr | len] -> [* | flag]
 # 1 when the path itself is a symbolic link (lstat: it is not followed).
 word is_symlink?
-    0 __fs_cpath dup 0 < if drop 0 ret end
-    __fs_stat_buf syscall.lstat 0 == if
-        __fs_stat_buf 24 + @ 4294967295 band S_IFMT band 40960 ==
+    0 _fs_cpath dup 0 < if drop 0 ret end
+    _fs_stat_buf syscall.lstat 0 == if
+        _fs_stat_buf 24 + @ 4294967295 band S_IFMT band 40960 ==
     else
         0
     end
@@ -692,7 +692,7 @@ end
 # or a negative errno.
 word file_mtime_ns
     __fs_stat dup 0 == if
-        drop __fs_stat_buf 88 + @ 1000000000 * __fs_stat_buf 96 + @ +
+        drop _fs_stat_buf 88 + @ 1000000000 * _fs_stat_buf 96 + @ +
     end
 end
 
@@ -700,7 +700,7 @@ end
 # Sets the permission bits of the file (0o644 = 420): 0 or a negative
 # errno.
 word chmod
-    -rot 0 __fs_cpath dup 0 < if nip ret end
+    -rot 0 _fs_cpath dup 0 < if nip ret end
     swap syscall.chmod
 end
 
@@ -715,8 +715,8 @@ word copy_file
     with f fn t tn in
         f @ fn @ O_RDONLY O_CLOEXEC bor 0 open_file
         dup 0 < if ret end
-        dup __fs_stat_buf syscall.fstat drop
-        __fs_stat_buf 24 + @ 4095 band
+        dup _fs_stat_buf syscall.fstat drop
+        _fs_stat_buf 24 + @ 4095 band
         with src mode in
             t @ tn @ O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor mode @ open_file
             dup 0 < if src @ syscall.close drop ret end

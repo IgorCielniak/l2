@@ -5,7 +5,7 @@ import debug.sl
 # sma - small/slow/shit memory allocator
 
 sized_global blocks 16
-# (its lock, once threads run: core.sl's __tls_lock)
+# (its lock, once threads run: core.sl's _tls_lock)
 global __sma_lock
 
 # [ blocks_count blocks_ptr ]
@@ -25,7 +25,7 @@ end
 
 # salloc [* | size] -> [* | ptr]
 word salloc
-    __threads_on? if __sma_lock __tls_lock __salloc __sma_lock __tls_unlock else __salloc end
+    _threads_on? if __sma_lock _tls_lock __salloc __sma_lock _tls_unlock else __salloc end
 end
 
 #__salloc [* | size] -> [* | ptr]
@@ -43,7 +43,7 @@ end
 
 # sfree [* | ptr] -> [*]
 word sfree
-    __threads_on? if __sma_lock __tls_lock __sfree __sma_lock __tls_unlock else __sfree end
+    _threads_on? if __sma_lock _tls_lock __sfree __sma_lock _tls_unlock else __sfree end
 end
 
 #__sfree [* | ptr] -> [*]
@@ -77,7 +77,7 @@ end
 # srealloc [*, ptr | new_size] -> [* | new_ptr]
 # 0 when ptr is not a block of ours.
 word srealloc
-    __threads_on? if __sma_lock __tls_lock __srealloc __sma_lock __tls_unlock else __srealloc end
+    _threads_on? if __sma_lock _tls_lock __srealloc __sma_lock _tls_unlock else __srealloc end
 end
 
 #__srealloc [*, ptr | new_size] -> [* | new_ptr]

@@ -125,7 +125,7 @@ end
 # err are the program's.
 word exe
     with n nn a an in
-        scratch "./" n @ nn @ str_cat __sup_command a @ an @ args run
+        scratch "./" n @ nn @ str_cat _sup_command a @ an @ args run
     end
 end
 

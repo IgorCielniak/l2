@@ -1,0 +1,20 @@
+error[parser-control-mismatch]: 'private' opens a block alone on its line
+  --> ns_private_alone.sl:2:1
+    |
+  2 | private word f 1 end
+    | ^^^^^^^
+    | = note: a control keyword tried to close a different control frame
+    |
+    = help: verify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`
+    = help: check source location notes for where the block was opened
+error[parser-unexpected-end]: unexpected 'end' at 3:1
+  --> ns_private_alone.sl:3:1
+    |
+  3 | end
+    | ^^^
+    | = note: `end` must close an active definition or control block
+    |
+    = help: remove this `end` or add its matching opener earlier
+    = help: check nesting around `if`/`else`/`for`/`while`/`begin`/`word`
+
+2 error(s) emitted

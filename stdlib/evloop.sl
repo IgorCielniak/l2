@@ -317,8 +317,8 @@ word ev_count 16 + @ da_len end
 word ev_sched_run
     8 da_new 8 da_new
     with loop sched tasks ws in
-        sched @ __async_set_sched_ptr
-        while sched @ __sched_live do
+        sched @ _async_set_sched_ptr
+        while sched @ _sched_live do
             # (a watcher for each task that began to wait)
             sched @ sched_task_count upto
                 sched @ swap sched_task@
@@ -335,7 +335,7 @@ word ev_sched_run
                 end
             end
             # (the loop's events: none waited for while a task can run)
-            loop @ sched @ TASK_READY __sched_any if 0 else -1 end ev_run_once drop
+            loop @ sched @ TASK_READY _sched_any if 0 else -1 end ev_run_once drop
             # (the watchers of the tasks that can run again ended)
             tasks @ da_len
             while dup 0 > do
@@ -347,7 +347,7 @@ word ev_sched_run
                 end
             end
             drop
-            sched @ __sched_round
+            sched @ _sched_round
         end
         tasks @ da_free ws @ da_free
         sched @

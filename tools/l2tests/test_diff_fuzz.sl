@@ -211,7 +211,7 @@ word behaviour
                         ra @ ran @
                         nm @ nmn @ ".sl: " str_cat sl @ 0 strlist_get str_cat " vs " str_cat l @ ln @ str_cat
                         "the same status and output at each level"
-                        __l2t_streq
+                        _l2t_streq
                     end
                 end
                 sl @ strlist_free
@@ -282,7 +282,7 @@ word o3-run
             120000 cmd_timeout run
             code if
                 err 300 char-tail "" nm @ nmn @ " " str_cat l @ ln @ str_cat ": did not build" str_cat
-                "the program builds" __l2t_streq
+                "the program builds" _l2t_streq
                 "" ret
             end
             e @ en @ run-exe
@@ -305,7 +305,7 @@ test-each "random programs behave alike at -O2 and -O3 (its SSA form verified)" 
                     with a an b bn in
                         a @ an @ b @ bn @ streq not an @ bn @ and and if
                             b @ bn @ a @ an @ "o" i @ named ".sl: -O3 vs -O2" str_cat
-                            "the same status and output at -O2 and -O3" __l2t_streq
+                            "the same status and output at -O2 and -O3" _l2t_streq
                         end
                     end
                 else str_free 2drop end

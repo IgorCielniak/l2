@@ -28,7 +28,7 @@ __slab_reserve
 # The class lists (an array of 136 cells, made at the first call), the
 # chunk's next free byte, its end, and the list of what slab got from
 # halloc (its chunks and its blocks of a power of two, each linked
-# through its first cell); then the lock (core.sl's __tls_lock).
+# through its first cell); then the lock (core.sl's _tls_lock).
 :asm __slab_state {
     lea rax, [rel slab_state]
     sub r12, 8
@@ -64,7 +64,7 @@ end
 #slab_alloc [* | n] -> [* | p]
 # n bytes (n >= 0), 16-byte aligned; 0 when the memory cannot be had.
 word slab_alloc
-    __threads_on? if __slab_state 32 + dup >r __tls_lock __slab_alloc r> __tls_unlock else __slab_alloc end
+    _threads_on? if __slab_state 32 + dup >r _tls_lock __slab_alloc r> _tls_unlock else __slab_alloc end
 end
 
 #__slab_alloc [* | n] -> [* | p]
@@ -123,7 +123,7 @@ end
 #slab_free [* | p] -> [*]
 # Gives the block back (0 is ignored).
 word slab_free
-    __threads_on? if __slab_state 32 + dup >r __tls_lock __slab_free r> __tls_unlock else __slab_free end
+    _threads_on? if __slab_state 32 + dup >r _tls_lock __slab_free r> _tls_unlock else __slab_free end
 end
 
 #__slab_free [* | p] -> [*]
@@ -145,7 +145,7 @@ end
 # a block over 1 GiB is halloc's and stays until slab_free gives it back.
 # slab_alloc starts again from nothing.
 word slab_reset
-    __threads_on? if __slab_state 32 + dup >r __tls_lock __slab_reset r> __tls_unlock else __slab_reset end
+    _threads_on? if __slab_state 32 + dup >r _tls_lock __slab_reset r> _tls_unlock else __slab_reset end
 end
 
 #__slab_reset [*] -> [*]

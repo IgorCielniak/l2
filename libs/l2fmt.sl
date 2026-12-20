@@ -369,12 +369,14 @@ end
 # The blocks open that `end` closes, and whether the outermost is a
 # definition's (a word's: its `end` is not a control's).
 word __lf_controls
-    0 0
-    with c def in
+    0 0 0
+    with c def p in
+        # (a private block's definitions are outermost too)
+        __lf_depth 0 > if __lf_stack @ 0 da_get 'P' == if p 1 ! end end
         __lf_depth upto
             __lf_stack @ swap da_get dup 1000 % 'e' == swap 'M' == or if c c @ 1 + ! end
         end
-        __lf_depth 0 > if __lf_stack @ 0 da_get 'e' == def swap ! end
+        __lf_depth p @ > if __lf_stack @ p @ da_get 'e' == def swap ! end
         c @ def @ - def @
     end
 end
@@ -392,7 +394,7 @@ word __lf_end
             __lf_top 'M' == if __lf_pop end
             ret
         end
-        top @ 'M' == top @ 'b' == or if __lf_pop ret end
+        top @ 'M' == top @ 'b' == or top @ 'P' == or if __lf_pop ret end
         top @ 1000 % 'e' != if ret end
         top @ 1000 / 0 > if
             __lf_at_la @ __lf_at_i @ 1 + __lf_free_ends
@@ -464,6 +466,8 @@ word __lf_track
         a @ n @ "word" streq a @ n @ "block-opener" streq or if __lf_named 1 ! end
         __lf_func @ if a @ n @ "func" streq if __lf_named 1 ! end end
         a @ n @ "match" streq if 'M' __lf_push ret end
+        # (a private block, at the top level: its definitions one level in)
+        a @ n @ "private" streq __lf_depth 0 == and if 'P' __lf_push ret end
         # (a begin's block closes with again: the compilers count no `end` for it)
         a @ n @ "begin" streq if 'b' __lf_push ret end
         a @ n @ __lf_opener? if 'e' __lf_push ret end

@@ -54,7 +54,7 @@ end
 # Runs the program NAME of the scratch directory: code, out and err are
 # its.
 word exe
-    scratch-path scratch 2swap __sup_command run
+    scratch-path scratch 2swap _sup_command run
 end
 
 #count-lines-with [*, text, text_len, part | part_len] -> [* | n]

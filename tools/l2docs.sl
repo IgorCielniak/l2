@@ -1873,10 +1873,10 @@ word add-paras
                         end
                         m @ 0 == if vblank continue end
                         a @ m @ indent-of 0 > if
-                            ind @ 64 strbuf_new swap __tui_spaces a @ m @ strbuf_append dup strbuf_str g_a_code @ vadd strbuf_free
+                            ind @ 64 strbuf_new swap _tui_spaces a @ m @ strbuf_append dup strbuf_str g_a_code @ vadd strbuf_free
                             continue
                         end
-                        sb @ strbuf_len 0 == if sb @ ind @ __tui_spaces drop else sb @ 32 strbuf_append_char drop end
+                        sb @ strbuf_len 0 == if sb @ ind @ _tui_spaces drop else sb @ 32 strbuf_append_char drop end
                         sb @ a @ m @ strbuf_append drop
                     end
                 end
@@ -1893,7 +1893,7 @@ end
 word append-num
     with sb n w in
         n @ int>str nip
-        with m in sb @ w @ m @ - __tui_spaces n @ strbuf_append_int end
+        with m in sb @ w @ m @ - _tui_spaces n @ strbuf_append_int end
     end
 end
 

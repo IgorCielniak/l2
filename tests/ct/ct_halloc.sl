@@ -7,7 +7,7 @@ word inject-int int>string ct-parser-current swap token-with-lexeme list-new swa
 
 word total
     0 20 for 24 halloc dup 7 ! dup @ rot + swap hfree end
-    100 halloc __hma_static - +
+    100 halloc _hma_static - +
     inject-int
 end immediate
 

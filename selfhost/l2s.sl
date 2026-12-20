@@ -5310,7 +5310,7 @@ word fx-follow-ops
                                                     pc @ 1 >= if o @ 48 - else 0 end pc @ 2 >= if o @ 96 - else 0 end 0 0
                                                     with b1 b2 known argc in
                                                         pc @ 3 >= if
-                                                            b1 @ @ 3 == if b1 @ 8 + @ b1 @ 16 + @ "___linux_swap" s= else 0 end
+                                                            b1 @ @ 3 == if b1 @ 8 + @ b1 @ 16 + @ "_linux_swap" s= else 0 end
                                                             b2 @ @ 1 == and
                                                         else 0 end
                                                         if
@@ -16341,7 +16341,8 @@ end
 
 #prefix-token? [*, addr | n] -> [* | flag]
 # A token that can be part of a C function's type and name
-# (letters, digits, _ and *; - and . after a letter).
+# (letters, digits, _ and *; - . : and ~ after a letter: a private
+# name's unit).
 word prefix-token?
     with a n in
         n @ 0 == if 0 ret end
@@ -16362,7 +16363,7 @@ word prefix-token?
                             end
                             ident 1 !
                         else
-                            ident @ c @ '-' == c @ '.' == or and not if
+                            ident @ c @ '-' == c @ '.' == or c @ ':' == or c @ '~' == or and not if
                                 0 ret
                             end
                         end
@@ -17821,6 +17822,7 @@ word add-aname
         e @ a @ !
         e @ 8 + n @ !
         e @ 16 + st @ !
+        e @ 24 + 0 ! e @ 32 + 0 ! e @ 40 + 0 !
     end
     nanames nanames @ 1 + !
 end
@@ -17910,11 +17912,582 @@ word alias-hit?
     end
 end
 
+# ---- Private names and import ... only -------------------------------------
+#
+# As l2c: a file's private names (a name it defines starting with `__`, or
+# one defined inside a `private ... end` block) become UNIT:NAME in its
+# text before it is read, UNIT the string of the file's unit (its basename,
+# ALIAS.basename for a copy imported under an alias, ~2, ~3... after it
+# when another unit has the string); an aliased copy's other names become
+# ALIAS.NAME, and a name an `import X only` brings in, X's unit string and
+# a dot before it.  Each is a prefix put in the text (anames' entries:
+# private? at 24, the prefix at 32 and 40).
+
+inline :asm ns-units { lea rax, [rel l2s_vars + 0x4430]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the units, 64 bytes each: device, inode, path (address, length),
+        # alias (address, length), its string (address, length)
+inline :asm ns-nunits { lea rax, [rel l2s_vars + 0x4438]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ns-popen { lea rax, [rel l2s_vars + 0x4440]
+    sub r12, 8
+    mov [r12], rax
+} ;     # an open private block: its private's address (0: none)
+inline :asm ns-pfile { lea rax, [rel l2s_vars + 0x4448]
+    sub r12, 8
+    mov [r12], rax
+} ;     # and its file
+inline :asm ns-onames { lea rax, [rel l2s_vars + 0x4450]
+    sub r12, 8
+    mov [r12], rax
+} ;     # an import's only names (address, length; 256 of them), their count
+inline :asm ns-on { lea rax, [rel l2s_vars + 0x4458]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ns-skips { lea rax, [rel l2s_vars + 0x4460]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the text's import ... only lines, not renamed (start, end; 64)
+inline :asm ns-nskip { lea rax, [rel l2s_vars + 0x4468]
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+#ns-skip? [* | addr] -> [* | flag]
+# The text there is an import ... only line's.
+word ns-skip?
+    with a in
+        ns-nskip @ for
+            ns-skips @ ns-nskip @ r@ - 16 * +
+            with r in
+                a @ r @ @ >= a @ r @ 8 + @ < and if 1 ret end
+            end
+        end
+        0
+    end
+end
+
+#ns-taken? [*, a | n] -> [* | flag]
+# A unit has that string.
+word ns-taken?
+    with a n in
+        ns-nunits @ for
+            ns-nunits @ r@ - 64 * ns-units @ +
+            with e in
+                e @ 48 + @ e @ 56 + @ a @ n @ s= if 1 ret end
+            end
+        end
+        0
+    end
+end
+
+#ns-unit [*, dev, ino, pa, pn, aa | an] -> [*, ua | un]
+# The string of the unit of the file (its device and inode; its path
+# when it has none) under the alias (an 0: none), made the first time.
+word ns-unit
+    ns-units @ 0 == if 4096 64 * ct-alloc ns-units swap ! end
+    with dev ino pa pn aa an in
+        ns-nunits @ for
+            ns-nunits @ r@ - 64 * ns-units @ +
+            with e in
+                e @ @ dev @ == e @ 8 + @ ino @ == and e @ 32 + @ e @ 40 + @ aa @ an @ s= and
+                dev @ 0 == if e @ 16 + @ e @ 24 + @ pa @ pn @ s= and end
+                if e @ 48 + @ e @ 56 + @ ret end
+            end
+        end
+        pa @ pn @ dir-length ct-tb-n @
+        with dl s in
+            an @ if aa @ an @ tb-append "." tb-append end
+            pa @ dl @ + pn @ dl @ - tb-append
+            ct-tb-n @ 2
+            with b k in
+                while ct-tb s @ + ct-tb-n @ s @ - ns-taken? do
+                    ct-tb-n b @ !
+                    "~" tb-append k @ tb-dec
+                    k k @ 1 + !
+                end
+            end
+            s @ tb-take str-text
+        end
+        with ua un in
+            ns-nunits @ 64 * ns-units @ +
+            with e in
+                e @ dev @ ! e @ 8 + ino @ ! e @ 16 + pa @ ! e @ 24 + pn @ !
+                e @ 32 + aa @ ! e @ 40 + an @ ! e @ 48 + ua @ ! e @ 56 + un @ !
+            end
+            ns-nunits ns-nunits @ 1 + !
+            ua @ un @
+        end
+    end
+end
+
+#ns-col [*, addr | lo] -> [*, col | first?]
+# The column of a token of a text starting at lo (bytes from its line's
+# start) and whether only blanks come before it on its line.
+word ns-col
+    with a lo in
+        a @ 1
+        with p first in
+            while p @ lo @ > if p @ 1 - c@ '\n' != else 0 end do
+                p @ 1 - c@ dup ' ' != swap '\t' != and if first 0 ! end
+                p p @ 1 - !
+            end
+            a @ p @ - first @
+        end
+    end
+end
+
+#ns-alone? [*, t | e] -> [* | flag]
+# Only blanks (or a comment) after t on its line.
+word ns-alone?
+    with t e in
+        while t @ e @ < if t @ c@ dup ' ' == swap '\t' == or else 0 end do t t @ 1 + ! end
+        t @ e @ >= if 1 ret end
+        t @ c@ dup '\n' == swap '#' == or
+    end
+end
+
+#ns-mark [* | private?] -> [*]
+# The name added last private or not, with no prefix.
+word ns-mark
+    nanames @ 1 - anames entry
+    with pr e in
+        e @ 24 + pr @ ! e @ 32 + 0 ! e @ 40 + 0 !
+    end
+end
+
+#ns-before-paren [*, p | e] -> [*, a | n]
+# The name token just before the first ( from p on its line (n 0: none).
+word ns-before-paren
+    0 0
+    with p e pa pn in
+        p @
+        with q in
+            begin
+                q @ e @ alias-next
+                with s t nm in
+                    p @ s @ e @ ns-same-line? not if 0 0 ret end
+                    s @ t @ over - "(" s= if pa @ pn @ ret end
+                    nm @ if pa s @ ! pn t @ s @ - ! else pn 0 ! end
+                    q t @ !
+                end
+            again
+        end
+    end
+end
+
+#ns-names [*, start | end] -> [*]
+# The names the text defines (alias-names'), each private or not: a
+# private block is a `private` alone on its line, its end the first `end`
+# starting a line at or left of its column (the parser checks the end it
+# closes the block with is that one); an extern's name is its C
+# function's, never private.
+word ns-names
+    nanames 0 !
+    over 0 0
+    with p e lo open ocol in
+        begin
+            p @ e @ alias-next
+            with s t nm in
+                s @ e @ >= if
+                    break
+                end
+                p t @ !
+                nm @ if
+                    # (a column only for a private or a block's end: a long
+                    # line's would cost its length each)
+                    open @ 0 == s @ t @ over - "private" s= and open @ s @ t @ over - "end" s= and or if
+                        s @ lo @ ns-col
+                        with col first in
+                            first @ open @ 0 == and if
+                                t @ e @ ns-alone? if open 1 ! ocol col @ ! continue end
+                            end
+                            first @ open @ and col @ ocol @ <= and if
+                                open 0 ! continue
+                            end
+                        end
+                    end
+                    s @ t @ over - alias-definer? if
+                        p @ e @ alias-next
+                        with s2 t2 nm2 in
+                            nm2 @ if
+                                s2 @ t2 @ over - s @ t @ over - alias-struct? add-aname
+                                open @ s2 @ t2 @ over - "__" starts? or ns-mark
+                            end
+                        end
+                    end
+                    s @ t @ over - "callback" s= if
+                        # (the word's NAME.cb: renamed as a struct's words)
+                        t @ e @ ns-before-paren
+                        dup if
+                            2dup 1 add-aname
+                            open @ rot rot "__" starts? or ns-mark
+                        else
+                            2drop
+                        end
+                    end
+                    s @ t @ over - "extern" s= if
+                        0 p @ 0
+                        with found q prev in
+                            # the token before a ( on the line
+                            begin
+                                q @ e @ alias-next
+                                with s3 t3 nm3 in
+                                    s3 @ e @ >= if break end
+                                    s3 @ t @ > if
+                                        t @ s3 @ over - 10 index_of_byte 0 >= if break end
+                                    end
+                                    s3 @ t3 @ over - "(" s= if
+                                        prev @ if
+                                            found prev @ !
+                                        end
+                                        break
+                                    end
+                                    nm3 @ if s3 @ else 0 end prev swap !
+                                    t t3 @ !
+                                    q t3 @ !
+                                end
+                            again
+                            found @ if
+                                found @ dup e @ alias-next drop nip over - 0 add-aname 0 ns-mark
+                            else
+                                p @ e @ alias-next
+                                if
+                                    over - 0 add-aname 0 ns-mark
+                                else
+                                    drop drop
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        again
+    end
+end
+
+#ns-prefix-str [*, a, n, b | m] -> [*, a' | n']
+# The two texts one after the other, a string of its own.
+word ns-prefix-str
+    ct-tb-n @
+    with a n b m s in
+        a @ n @ tb-append b @ m @ tb-append
+        s @ tb-take str-text
+    end
+end
+
+#ns-prefixes [*, dev, ino, pa | pn] -> [* | any?]
+# The prefix of each name the file (that file, under the alias, if any)
+# defines: its private ones UNIT:, with an alias the others ALIAS.; any:
+# some name has one.
+word ns-prefixes
+    0 0 0 0 0
+    with dev ino pa pn ua un xa xn any in
+        nanames @ for
+            nanames @ r@ - anames entry
+            with e in
+                e @ 24 + @ if
+                    un @ 0 == if
+                        dev @ ino @ pa @ pn @ alias @ alias-len @ ns-unit ":" ns-prefix-str
+                        un swap ! ua swap !
+                    end
+                    e @ 32 + ua @ ! e @ 40 + un @ ! any 1 !
+                else
+                    alias-len @ if
+                        xn @ 0 == if
+                            alias @ alias-len @ "." ns-prefix-str xn swap ! xa swap !
+                        end
+                        e @ 32 + xa @ ! e @ 40 + xn @ ! any 1 !
+                    end
+                end
+            end
+        end
+        any @
+    end
+end
+
+#ns-alias-all [*] -> [*]
+# Each name's prefix ALIAS. (an aliased cimport's declarations).
+word ns-alias-all
+    alias @ alias-len @ "." ns-prefix-str
+    with xa xn in
+        nanames @ for
+            nanames @ r@ - anames entry
+            with e in
+                e @ 32 + xa @ ! e @ 40 + xn @ !
+            end
+        end
+    end
+end
+
+#ns-same-line? [*, from, to | e] -> [* | flag]
+# A token at to (before e) is on the line of from.
+word ns-same-line?
+    with f t e in
+        t @ e @ >= if 0 ret end
+        f @ t @ over - 10 index_of_byte 0 <
+    end
+end
+
+#ns-target-unit [*, pa | pn] -> [*, ua | un]
+# The unit string of the file an import of that path reads (un 0: none
+# found; the import reports it).
+word ns-target-unit
+    tok @ tok-len @
+    with pa pn ot on in
+        tok pa @ ! tok-len pn @ !
+        find-import
+        tok ot @ ! tok-len on @ !
+        with a n fd in
+            fd @ 0 < if 0 0 ret end
+            fd @ statbuf syscall.fstat drop
+            fd @ syscall.close drop
+            statbuf @ statbuf 8 + @ a @ n @ 0 0 ns-unit
+        end
+    end
+end
+
+#ns-fail-plain [*, a | n] -> (does not return)
+# An "[import-malformed] MSG" error of l2c's preprocessor: at no token.
+word ns-fail-plain
+    file @ file 0 !
+    2 pick 19 + 2 pick 19 - ct-str 1 "import-malformed" "import_error" rec-terminal
+    file swap !
+    0 0 0 0 dg-error 2drop dg-finish
+end
+
+#ns-only-fail [*, s, ma, mn, na | nn] -> (does not return)
+# l2c's error for an import ... only at s: "MSG NAME".
+word ns-only-fail
+    ct-tb-n @
+    with s ma mn na nn b in
+        "[import-malformed] " tb-append file @ @ file @ 8 + @ tb-append ":" tb-append
+        1 file @ 40 + @
+        with ln q in
+            while q @ s @ < do q @ c@ '\n' == if ln ln @ 1 + ! end q q @ 1 + ! end
+            ln @ tb-dec
+        end
+        ": import ... only " tb-append ma @ mn @ tb-append na @ nn @ tb-append
+        b @ tb-take str-text ns-fail-plain
+    end
+end
+
+#ns-only-line [*, s, t | e] -> [* | added?]
+# The import at s (t after it): with `only` on its line, the names it
+# lists (ALIAS.NAME with an alias) renamed in this file, the target's unit
+# string and a dot put before them.
+word ns-only-line
+    0 0 0 0
+    with s t e pa pn aa an in
+        t @ e @ alias-next drop
+        with s1 t1 in
+            t @ s1 @ e @ ns-same-line? not if 0 ret end
+            s1 @ c@ '"' == if pa s1 @ 1 + ! pn t1 @ s1 @ - 2 - ! else pa s1 @ ! pn t1 @ s1 @ - ! end
+            t t1 @ !
+        end
+        t @ e @ alias-next drop
+        with s2 t2 in
+            t @ s2 @ e @ ns-same-line? s2 @ t2 @ over - "as" s= and if
+                t2 @ e @ alias-next drop
+                with s3 t3 in
+                    t2 @ s3 @ e @ ns-same-line? if aa s3 @ ! an t3 @ s3 @ - ! t t3 @ ! end
+                end
+            end
+        end
+        t @ e @ alias-next drop
+        with s4 t4 in
+            t @ s4 @ e @ ns-same-line? s4 @ t4 @ over - "only" s= and not if 0 ret end
+            t t4 @ !
+        end
+        # (the line keeps its names)
+        ns-skips @ 0 == if 64 16 * ct-alloc ns-skips swap ! end
+        ns-nskip @ 64 < if
+            t @ e @ over - 10 index_of_byte dup 0 < if drop e @ else t @ + end
+            ns-skips @ ns-nskip @ 16 * + dup s @ ! 8 + swap !
+            ns-nskip ns-nskip @ 1 + !
+        end
+        pa @ pn @ ns-target-unit
+        dup 0 == if 2drop 0 ret end
+        "." ns-prefix-str
+        nanames @
+        with xa xn own in
+            begin
+                t @ e @ alias-next drop
+                with s5 t5 in
+                    t @ s5 @ e @ ns-same-line? not if break end
+                    t t5 @ !
+                    an @ if aa @ an @ "." ns-prefix-str s5 @ t5 @ over - ns-prefix-str else s5 @ t5 @ over - end
+                    with na nn in
+                        # (a name of the file's own: l2c's error)
+                        own @ for
+                            own @ r@ - anames entry
+                            with g in
+                                g @ @ g @ 8 + @ na @ nn @ s= if
+                                    s @ s5 @ t5 @ over - ": this file defines " ns-prefix-str
+                                    na @ nn @ " too" ns-prefix-str ns-only-fail
+                                end
+                            end
+                        end
+                        na @ nn @ 1 add-aname 0 ns-mark
+                        nanames @ 1 - anames entry
+                        with g in
+                            g @ 32 + xa @ ! g @ 40 + xn @ !
+                        end
+                    end
+                end
+            again
+        end
+        1
+    end
+end
+
+#ns-only-scan [*, start | end] -> [* | any?]
+# The imports of the text (first on their lines) with `only`: their
+# names (ns-only-line).
+word ns-only-scan
+    over 0
+    with p e lo any in
+        begin
+            p @ e @ alias-next
+            with s t nm in
+                s @ e @ >= if
+                    break
+                end
+                p t @ !
+                nm @ if s @ t @ over - "import" s= else 0 end if
+                    s @ lo @ ns-col nip if
+                        s @ t @ e @ ns-only-line if any 1 ! end
+                    end
+                end
+            end
+        again
+        any @
+    end
+end
+
+#ns-hit [*, addr | n] -> [* | entry]
+# The name's entry with a prefix (or a struct's whose words NAME.FIELD...
+# it is): 0 for none.
+word ns-hit
+    with a n in
+        nanames @ for
+            nanames @ r@ - anames entry
+            with e in
+                e @ 40 + @ if
+                    e @ @ e @ 8 + @
+                    with ea en in
+                        ea @ en @ a @ n @ s= if
+                            e @ ret
+                        end
+                        e @ 16 + @ n @ en @ 1 + > and if
+                            a @ en @ ea @ en @ s= a @ en @ + c@ '.' == and if
+                                e @ ret
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+#ns-rename-file [*, start | end] -> [*, start' | end']
+# The file's text (file, alias) with its names' prefixes put in, written
+# after it; as it is when it has none.
+word ns-rename-file
+    with s e in
+        ns-nskip 0 !
+        s @ e @ ns-names
+        file @ 16 + @ file @ 24 + @ file @ @ file @ 8 + @ ns-prefixes
+        s @ e @ ns-only-scan or
+        if s @ e @ ns-rename-text else s @ e @ end
+    end
+end
+
+#compile-private [*] -> [*]
+# A `private` outside definitions: a block's start, alone on its line.
+word compile-private
+    ns-popen @ if
+        "[parser-control-mismatch] a private block inside a private block" fail-here
+    end
+    tok @ first-on-line? tok @ tok-len @ + src-end @ ns-alone? and not if
+        "[parser-control-mismatch] 'private' opens a block alone on its line" fail-here
+    end
+    ns-popen tok @ ! ns-pfile file @ !
+end
+
+#ns-end-ok? [*, p | t] -> [* | flag]
+# The `end` at t is the one that closes the private block of the private
+# at p: first on its line at or left of its column, and no line between
+# starts with such an end.
+word ns-end-ok?
+    with p t in
+        file @ 40 + @
+        with lo in
+            p @ lo @ ns-col drop
+            t @ lo @ ns-col
+            with pc tc tf in
+                tf @ 0 == tc @ pc @ > or if 0 ret end
+                p @
+                with k in
+                    while k @ t @ < do
+                        k @ c@ '\n' == if
+                            k @ 1 +
+                            with b in
+                                while b @ t @ < if b @ c@ dup ' ' == swap '\t' == or else 0 end do b b @ 1 + ! end
+                                b @ k @ 1 + - pc @ <= b @ 3 + t @ <= and if
+                                    b @ 3 "end" s= b @ 3 + c@ dup 33 < swap '#' == or and if 0 ret end
+                                end
+                            end
+                        end
+                        k k @ 1 + !
+                    end
+                end
+                1
+            end
+        end
+    end
+end
+
+#compile-private-end [*] -> [*]
+# The `end` of the open private block.
+word compile-private-end
+    ns-pfile @ file @ == if ns-popen @ tok @ ns-end-ok? else 0 end not if
+        "[parser-control-mismatch] a private block's 'end' is the first 'end' that starts a line at or left of its 'private' (indent the definitions in it)" fail-here
+    end
+    ns-popen 0 !
+end
+
+#ns-eof-check [*] -> [*]
+# The file ended in a private block: l2c's error at its private.
+word ns-eof-check
+    ns-popen @ 0 == ns-pfile @ file @ != or if ret end
+    1 file @ 40 + @
+    with ln q in
+        while q @ ns-popen @ < do q @ c@ '\n' == if ln ln @ 1 + ! end q q @ 1 + ! end
+        tok ns-popen @ ! tok-len 7 ! tok-line ln @ !
+    end
+    ns-popen 0 !
+    "[parser-control-unclosed] unclosed private block at EOF" fail-here
+end
+
 #alias-rename [*, start | end] -> [*, start' | end']
 # The text with the file's names as ALIAS.NAME,
 # written after it.
 word alias-rename
-    over over alias-names
+    over over alias-names ns-alias-all ns-rename-text
+end
+
+#ns-rename-text [*, start | end] -> [*, start' | end']
+# The text with each name that has a prefix (anames') and its references
+# (&NAME too, a struct's words NAME.FIELD...) after the prefix, written
+# after it.
+word ns-rename-text
     src-free @
     with p e out in
         p @
@@ -17926,30 +18499,29 @@ word alias-rename
                         break
                     end
                     p t @ !
-                    nm @ if
+                    nm @ if s @ ns-skip? not else 0 end if
                         s @ t @ over -
                         with a n in
-                            a @ c@ '&' == n @ 1 > and
-                            with amp in
-                                amp @ if
-                                    a a @ 1 + ! n n @ 1 - !
-                                end
-                                a @ n @ alias-hit? if
-                                    last @ s @ over - src-append
-                                    amp @ if
-                                        "&" src-append
-                                    end
+                            # (a quotation's backticks and a pointer's & are
+                            # not the name's)
+                            while n @ 0 > if a @ c@ '`' == else 0 end do a a @ 1 + ! n n @ 1 - ! end
+                            while n @ 0 > if a @ n @ + 1 - c@ '`' == else 0 end do n n @ 1 - ! end
+                            n @ 1 > if a @ c@ '&' == else 0 end if a a @ 1 + ! n n @ 1 - ! end
+                            n @ 0 > if a @ n @ ns-hit else 0 end dup if
+                                with h in
+                                    last @ a @ over - src-append
                                     # (not in the file: its origins skip it)
                                     ains-tab @ 0 == if 65536 16 * ct-alloc ains-tab swap ! end
                                     ains-n @ 65536 < if
-                                        ains-tab @ ains-n @ 16 * + dup src-free @ ! 8 + alias-len @ 1 + !
+                                        ains-tab @ ains-n @ 16 * + dup src-free @ ! 8 + h @ 40 + @ !
                                         ains-n ains-n @ 1 + !
                                     end
-                                    alias @ alias-len @ src-append
-                                    "." src-append
+                                    h @ 32 + @ h @ 40 + @ src-append
                                     a @ n @ src-append
-                                    last t @ !
+                                    last a @ n @ + !
                                 end
+                            else
+                                drop
                             end
                         end
                     end
@@ -37280,7 +37852,7 @@ word b-tokenizer-run
 end
 
 #b-meta-source [*] -> [*]
-# __meta-runtime-source [* | name] -> [*, source | length] ("" 0: none)
+# _meta-runtime-source [* | name] -> [*, source | length] ("" 0: none)
 word b-meta-source
     "[ct-argument-type] meta-runtime-get-source expects a name string" cpop-str-as str-text find-name
     with e in
@@ -42476,7 +43048,7 @@ word ct-builtin-id
         ["ct-parser-session-rollback"] => 337 ["ct-parser-slice"] => 338 ["ct-parser-tail"] => 339
         ["ct-parser-unregister-block-opener"] => 340 ["ct-macro-context"] => 341
         ["ct-tokenizer-get-config"] => 342 ["ct-tokenizer-set-config"] => 343
-        ["ct-tokenizer-run"] => 344 ["__meta-runtime-source"] => 345
+        ["ct-tokenizer-run"] => 344 ["_meta-runtime-source"] => 345
         ["ct-definition-set-rstack-effect"] => 346
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
@@ -43457,7 +44029,7 @@ end
 # with the prefix, into the sorted list.
 word add-builtins
     with pa pn l in
-        "CT __meta-runtime-source ct-control-add-close-op ct-control-depth " pa @ pn @ l @ add-builtin-names
+        "CT _meta-runtime-source ct-control-add-close-op ct-control-depth " pa @ pn @ l @ add-builtin-names
         "ct-control-frame-new ct-control-get ct-control-get? ct-control-peek " pa @ pn @ l @ add-builtin-names
         "ct-control-pop ct-control-push ct-control-register-override ct-control-set " pa @ pn @ l @ add-builtin-names
         "ct-control-unregister-override ct-definition-asm ct-definition-asm-by-name " pa @ pn @ l @ add-builtin-names
@@ -45495,6 +46067,16 @@ word compile-text
             rec @ 40 + start @ !
             cur @ src-end @ lineno @ file @ mfloor @
             with oc oe ol of omf in
+                file rec @ !
+                alias-len @
+                with oal in
+                    alias-len 0 !
+                    start @ src-free @ ns-rename-file
+                    drop start swap !
+                    alias-len oal @ !
+                end
+                rec @ 32 + src-free @ !
+                rec @ 40 + start @ !
                 cur start @ ! src-end src-free @ ! lineno 1 ! file rec @ ! mfloor mdepth @ !
                 rec @ start @ compile-source
                 cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mfloor omf @ !
@@ -47007,7 +47589,7 @@ word repl-eval
         repl-n repl-n @ 1 + !
         ct-tb-n @
         with s in
-            "__repl_" tb-append repl-n @ tb-dec
+            "_repl_" tb-append repl-n @ tb-dec
             s @ tb-take
         end
         ct-tb-n @
@@ -47148,7 +47730,7 @@ word compile-const
     tok-len @ 0 == if
         "[definition-const-invalid] 'const' needs a name and a value: const NAME value" fail-dsp
     end
-    '.' name? not if
+    '.' name? tok @ tok-len @ ":" has-text? or not if
         ct-tb-n @
         with s in
             "[definition-const-invalid] invalid const name '" tb-append tok @ tok-len @ tb-append "'" tb-append
@@ -48062,8 +48644,20 @@ word compile-import
         token
         alias tok @ ! alias-len tok-len @ !
     end
+    # only NAME..., on the line
+    tok-line @ ns-only-read
     tok-count imp-pc @ !
     with a n fd in
+        ns-on @ if
+            # (the file under a hidden alias, its own: in this file the
+            # names listed stand for its names, see ns-only-line)
+            fd @ statbuf syscall.fstat drop
+            statbuf @ statbuf 8 + @ a @ n @ 0 0 ns-unit
+            alias-len @ if "." ns-prefix-str alias @ alias-len @ ns-prefix-str end
+            alias-len swap ! alias swap !
+            ns-onames @ 4120 + alias @ ! ns-onames @ 4128 + alias-len @ !
+            ns-onames @ 4136 + a @ ! ns-onames @ 4144 + n @ !
+        end
         # (the import, for the lints: the file it is in, its place, its
         # target and the file it reads)
         nedges @ 48 * edges +
@@ -48077,13 +48671,105 @@ word compile-import
                     fd @ syscall.close drop
                 else
                     g @ 40 + nfiles @ files entry !
-                    a @ n @ fd @ compile-file
+                    # (its imports' only names are theirs)
+                    ns-onames @ ns-on @
+                    with sb sc in
+                        a @ n @ fd @ compile-file
+                        ns-onames sb @ ! ns-on sc @ !
+                    end
                 end
                 break
             again
         end
     end
+    ns-on @ if ns-only-check end
     alias-len 0 !
+end
+
+#ns-line-token [* | line] -> [* | read?]
+# The next token read if it is on the line; else nothing is read.
+word ns-line-token
+    lex-state tok-count @
+    with ln c e l d mf t n tl otc in
+        token
+        tok-len @ 0 > tok-line @ ln @ == and if 1 ret end
+        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+        tok-count otc @ !
+        0
+    end
+end
+
+#ns-only-read [* | line] -> [*]
+# `only NAME...` after an import's path (and alias), on its line: the
+# names read (ns-onames, ns-on).
+word ns-only-read
+    with ln in
+        ns-on 0 !
+        peek-token "only" s= not if ret end
+        ln @ ns-line-token not if ret end
+        262 16 * ct-alloc ns-onames swap !
+        # (the import's line and target, for ns-only-check)
+        ns-onames @ 4096 + imp-line @ ! ns-onames @ 4104 + imp-ta @ ! ns-onames @ 4112 + imp-tn @ !
+        while ln @ ns-line-token do
+            ns-on @ 256 < if
+                ns-onames @ ns-on @ 16 * + dup tok @ ! 8 + tok-len @ !
+                ns-on ns-on @ 1 + !
+            end
+        end
+        ns-on @ 0 == if "[import-malformed] 'only' must be followed by the names to import" ns-fail-plain end
+    end
+end
+
+#ns-public? [*, a | n] -> [* | flag]
+# A name the text read last (ns-names) defines, not private.
+word ns-public?
+    with a n in
+        nanames @ for
+            nanames @ r@ - anames entry
+            with e in
+                e @ @ e @ 8 + @ a @ n @ s= e @ 24 + @ 0 == and if 1 ret end
+            end
+        end
+        0
+    end
+end
+
+#ns-only-check [*] -> [*]
+# Each name an import ... only lists is one the file (under its hidden
+# alias) defines: else l2c's error.
+word ns-only-check
+    # (the file's names, as l2c reads them: its text read again after the
+    # text there)
+    src-free @
+    with save in
+        ns-onames @ 4136 + @ 0 0 syscall.open
+        with fd in
+            fd @ 0 >= if
+                begin
+                    fd @ src-free @ 1048576 syscall.read
+                    dup 0 > if src-free @ + src-free swap ! else drop break end
+                again
+                fd @ syscall.close drop
+            end
+        end
+        save @ src-free @ ns-names
+        src-free save @ !
+    end
+    ns-on @ for
+        ns-onames @ ns-on @ r@ - 16 * +
+        with q in
+            q @ @ q @ 8 + @ ns-public? not if
+                ct-tb-n @
+                with b in
+                    "[import-malformed] " tb-append file @ @ file @ 8 + @ tb-append ":" tb-append ns-onames @ 4096 + @ tb-dec
+                    ": import ... only " tb-append q @ @ q @ 8 + @ tb-append ": " tb-append
+                    ns-onames @ 4104 + @ ns-onames @ 4112 + @ tb-append " defines no public " tb-append q @ @ q @ 8 + @ tb-append
+                    b @ tb-take str-text ns-fail-plain
+                end
+            end
+        end
+    end
+    ns-on 0 !
 end
 
 inline :asm imp-line { lea rax, [rel l2s_vars + 0xad0]
@@ -48450,6 +49136,7 @@ word compile-forms
         token
         disp-set
         tok-len @ 0 == if
+            ns-eof-check
             break
         end
         # (top-level code's taken back below)
@@ -48457,6 +49144,14 @@ word compile-forms
         prio-check
         rewrite? if
             continue
+        end
+        "private" tok= if
+            compile-private continue
+        end
+        ns-popen @ if
+            "end" tok= ctl-n @ ctl-base @ <= and if
+                compile-private-end continue
+            end
         end
         "word" tok= if
             compile-word continue
@@ -52158,18 +52853,24 @@ word compile-file
                         s @ tb-take str-text 0 0 0 0 fe-die
                     end
                 end
-                start @ src-free @ alias-rename
-                drop start swap !
-                alias-len 0 !
             end
-            rec @ 32 + src-free @ !
-            rec @ 40 + start @ !
             cur @ src-end @ lineno @ file @ mfloor @
             with oc oe ol of omf in
-                cur start @ ! src-end src-free @ ! lineno 1 ! file rec @ ! mfloor mdepth @ !
+                # (--emit-tokens: the file's own tokens, before its names
+                # are renamed)
                 opt-tokens @ of @ 0 == and if
                     start @ src-free @ emit-tokens
                 end
+                # (its private names, an alias's, an only's: see ns-names)
+                file rec @ !
+                rec @ start @ src-free @ fe-header not if
+                    start @ src-free @ ns-rename-file
+                    drop start swap !
+                end
+                alias-len 0 !
+                rec @ 32 + src-free @ !
+                rec @ 40 + start @ !
+                cur start @ ! src-end src-free @ ! lineno 1 ! file rec @ ! mfloor mdepth @ !
                 rec @ start @ compile-source
                 cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mfloor omf @ !
                 # (the importer's state after it: where a reader put back

@@ -45,7 +45,7 @@ inline :asm jmp {
 #   40 getc's byte   48 catch_runtime_error's wait status   56 the generator
 #   running; the buffers from 64 (the TLS_ constants).
 # The shared state (hma.sl's heap, slab.sl's) is under a lock once threads
-# run: __tls_lock and __tls_unlock, which do nothing before.
+# run: _tls_lock and _tls_unlock, which do nothing before.
 const TLS_SIZE 65536
 const TLS_UINT_BUF 64
 const TLS_NUM_BUF 96
@@ -69,21 +69,21 @@ const TLS_SIGINFO2 44160
 const TLS_SLEEP 44288
 const TLS_BW_STDOUT 45056
 
-#__threads_on? [*] -> [* | flag]
+#_threads_on? [*] -> [* | flag]
 # Nonzero once threads run (l2_tls_on): a word with a lock calls its body
 # without one before that.
-inline :asm __threads_on? {
+inline :asm _threads_on? {
     mov rax, [rel l2_tls_on]
     sub r12, 8
     mov [r12], rax
 }
 ;
 
-#__tls_lock [* | cell] -> [*]
+#_tls_lock [* | cell] -> [*]
 # Takes the lock in the cell (0 free) once threads run (l2_tls_on); before
 # that, does nothing.  A futex lock, as threads.sl's mutex_lock: one locked
 # instruction when it is free.
-:asm __tls_lock {
+:asm _tls_lock {
     mov rdi, [r12]
     add r12, 8
     cmp qword [rel l2_tls_on], 0
@@ -107,9 +107,9 @@ inline :asm __threads_on? {
 }
 ;
 
-#__tls_unlock [* | cell] -> [*]
-# Releases the lock __tls_lock took (nothing before threads run).
-:asm __tls_unlock {
+#_tls_unlock [* | cell] -> [*]
+# Releases the lock _tls_lock took (nothing before threads run).
+:asm _tls_unlock {
     mov rdi, [r12]
     add r12, 8
     cmp qword [rel l2_tls_on], 0

@@ -3967,7 +3967,7 @@ word cursor-token 0 cpos ll_tok_index end
 word stack-at-cursor
     analyse not if "" str_copy ret end
     cursor-token dup 0 < if drop "" str_copy ret end
-    __ls_stack_at not if 2drop "" str_copy end
+    _ls_stack_at not if 2drop "" str_copy end
 end
 
 #stack-line [*] -> [*, addr | len]
@@ -4031,7 +4031,7 @@ word c-hover
             with ea en in en @ if "  " strbuf_append ea @ en @ strbuf_append end end
             10 strbuf_append_char
             ll_paths @ d @ 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
-            d @ 3 ll_def __ll_ftoks d @ 3 ll_def d @ 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int
+            d @ 3 ll_def _ll_ftoks d @ 3 ll_def d @ 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int
             d @ ll_doc
             with da dn in
                 # (without the header line, which the first line shows)
@@ -4183,7 +4183,7 @@ word rename-in
                 0
                 while dup toks @ ll_ntoks < do
                     toks @ over 4 ll_tok LK_WORD == if
-                        ta @ tn @ toks @ 3 pick ll_text na @ nn @ __ls_name_skip
+                        ta @ tn @ toks @ 3 pick ll_text na @ nn @ _ls_name_skip
                         dup 0 >= if toks @ 2 pick 0 ll_tok + at @ swap da_push at swap ! else drop end
                     end
                     1 +
@@ -5975,7 +5975,7 @@ word ex-doc
             d @ ll_effect with ea en in en @ if "  " strbuf_append ea @ en @ strbuf_append end end
             10 strbuf_append_char
             ll_paths @ d @ 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
-            d @ 3 ll_def __ll_ftoks d @ 3 ll_def d @ 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int
+            d @ 3 ll_def _ll_ftoks d @ 3 ll_def d @ 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int
             "\n\n" strbuf_append
             d @ ll_doc with da dn in dn @ if da @ dn @ strbuf_append "\n\n" strbuf_append end da @ dn @ str_free end
             d @ def-source with sa sn in sa @ sn @ strbuf_append 10 strbuf_append_char sa @ sn @ str_free end
@@ -7918,7 +7918,7 @@ word lev-init
     define-commands
     define-key-docs define-command-docs define-help-topics help-snapshot
     8 da_new g_help_hist swap !
-    __ll_set_root
+    _ll_set_root
 end
 
 #lev-open [* | files] -> [*]

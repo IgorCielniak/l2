@@ -14,20 +14,20 @@
 # The values are kept in the metadata map of a private macro, which macro
 # metadata is designed to hold.
 
-macro __ct-store-anchor () ;
+macro _ct-store-anchor () ;
 
 # [*] -> [* | map]
 word __ct-store-map
-	"__ct-store-anchor" ct-macro-get-by-name
+	"_ct-store-anchor" ct-macro-get-by-name
 	0 == if "ct_store.sl: the store's anchor macro is missing" ct-parser-error end
 	"metadata" map-get drop
 end
 compile-only
 
 # [* | map] -> [*]
-word __ct-store-save
+word _ct-store-save
 	map-new swap "metadata" swap map-set
-	"__ct-store-anchor" swap ct-macro-set-by-name
+	"_ct-store-anchor" swap ct-macro-set-by-name
 	0 == if "ct_store.sl: could not update the store" ct-parser-error end
 end
 compile-only
@@ -35,7 +35,7 @@ compile-only
 # Store a value under a key, replacing any earlier value.
 # [*, key | value] -> [*]
 word ct-store-set
-	__ct-store-map rot rot map-set __ct-store-save
+	__ct-store-map rot rot map-set _ct-store-save
 end
 compile-only
 
@@ -63,7 +63,7 @@ compile-only
 # Remove a key (nothing happens when it is absent).
 # [* | key] -> [*]
 word ct-store-remove
-	__ct-store-map swap map-delete drop __ct-store-save
+	__ct-store-map swap map-delete drop _ct-store-save
 end
 compile-only
 
@@ -77,6 +77,6 @@ compile-only
 # Remove every key.
 # [*] -> [*]
 word ct-store-clear
-	map-new __ct-store-save
+	map-new _ct-store-save
 end
 compile-only

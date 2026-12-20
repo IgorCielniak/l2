@@ -1,0 +1,3 @@
+error[import-malformed]: ns_only_missing.sl:2: import ... only nope: import_helpers/ns_lib_a.sl defines no public nope
+
+1 error(s) emitted

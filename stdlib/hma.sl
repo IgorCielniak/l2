@@ -53,9 +53,9 @@ end
 immediate compile-only
 __hma_reserve
 
-#__hma_static [*] -> [* | addr]
+#_hma_static [*] -> [* | addr]
 # The static region's address.
-:asm __hma_static {
+:asm _hma_static {
     lea rax, [rel hma_static_region]
     sub r12, 8
     mov [r12], rax
@@ -64,10 +64,10 @@ __hma_reserve
 
 # ---- State accessors ----
 
-#__h_init_flag@ [*] -> [* | flag]
+#_h_init_flag@ [*] -> [* | flag]
 # 1 once the heap is initialized (hinit), 0 before that and after
 # hshutdown.
-word __h_init_flag@
+word _h_init_flag@
     h_state @
 end
 
@@ -89,9 +89,9 @@ word __h_free_head!
     h_state 8 + swap !
 end
 
-#__h_regions@ [*] -> [* | region]
+#_h_regions@ [*] -> [* | region]
 # The newest of the mapped regions (its base), or 0.
-word __h_regions@
+word _h_regions@
     h_state 16 + @
 end
 
@@ -126,9 +126,9 @@ word __h_alloc_count!
     h_state 32 + swap !
 end
 
-#__h_static_used@ [*] -> [* | flag]
+#_h_static_used@ [*] -> [* | flag]
 # 1 while the static region is one of the heap's regions.
-word __h_static_used@
+word _h_static_used@
     h_state 40 + @
 end
 
@@ -138,9 +138,9 @@ word __h_static_used!
     h_state 40 + swap !
 end
 
-#__h_spare@ [*] -> [* | region]
+#_h_spare@ [*] -> [* | region]
 # The emptied mapped region kept for the heap's next growth, or 0.
-word __h_spare@
+word _h_spare@
     h_state 48 + @
 end
 
@@ -157,13 +157,13 @@ word __h_region_prev@
     @
 end
 
-# __h_region_next@ [* | region] -> [* | next]
-word __h_region_next@
+# _h_region_next@ [* | region] -> [* | next]
+word _h_region_next@
     8 + @
 end
 
-# __h_region_size@ [* | region] -> [* | size]
-word __h_region_size@
+# _h_region_size@ [* | region] -> [* | size]
+word _h_region_size@
     16 + @
 end
 
@@ -305,12 +305,12 @@ end
 word __h_region_add
     __h_page_align
     dup 4096 < if drop 4096 end
-    dup 1048576 <= __h_static_used@ 0 == and if
-        drop 1048576 __hma_static
+    dup 1048576 <= _h_static_used@ 0 == and if
+        drop 1048576 _hma_static
         1 __h_static_used!
     else
-        __h_spare@ dup 0 != if dup __h_region_size@ 2 pick >= else 0 end if
-            nip dup __h_region_size@ swap 0 __h_spare!
+        _h_spare@ dup 0 != if dup _h_region_size@ 2 pick >= else 0 end if
+            nip dup _h_region_size@ swap 0 __h_spare!
         else
             drop
             dup alloc
@@ -319,9 +319,9 @@ word __h_region_add
     end
     with size base in
         base @ 0 !
-        base @ 8 + __h_regions@ !
+        base @ 8 + _h_regions@ !
         base @ 16 + size @ !
-        __h_regions@ dup 0 != if base @ ! else drop end
+        _h_regions@ dup 0 != if base @ ! else drop end
         base @ __h_regions!
         base @ 24 + 16 1 __h_block_set drop
         base @ 40 + size @ 56 - 0 __h_block_set __h_free_list_insert
@@ -332,10 +332,10 @@ end
 # __h_region_release [* | region] -> [*]
 # Unmaps the region (the static one is marked free instead).
 word __h_region_release
-    dup __hma_static == if
+    dup _hma_static == if
         drop 0 __h_static_used!
     else
-        dup __h_region_size@ free
+        dup _h_region_size@ free
     end
 end
 
@@ -343,16 +343,16 @@ end
 # An emptied region of the live heap: the spare (the larger of it and the
 # spare before, the other one unmapped), or marked free when static.
 word __h_region_retire
-    dup __hma_static == if __h_region_release ret end
-    __h_spare@ dup 0 == if drop __h_spare! ret end
-    over __h_region_size@ over __h_region_size@ > if swap end
+    dup _hma_static == if __h_region_release ret end
+    _h_spare@ dup 0 == if drop __h_spare! ret end
+    over _h_region_size@ over _h_region_size@ > if swap end
     __h_spare! __h_region_release
 end
 
 # __h_unmap_region [* | region] -> [*]
 # Takes the region out of the list and retires it (__h_region_retire).
 word __h_unmap_region
-    dup __h_region_prev@ over __h_region_next@
+    dup __h_region_prev@ over _h_region_next@
     with r prev next in
         prev @ 0 == if next @ __h_regions! else prev @ 8 + next @ ! end
         next @ 0 != if next @ prev @ ! end
@@ -399,13 +399,13 @@ end
 # hshutdown [*] -> [*]
 # Releases all allocator regions and resets allocator state.
 word hshutdown
-    __h_regions@
+    _h_regions@
     while dup 0 != do
-        dup __h_region_next@ swap
+        dup _h_region_next@ swap
         __h_region_release
     end
     drop
-    __h_spare@ dup 0 != if __h_region_release else drop end
+    _h_spare@ dup 0 != if __h_region_release else drop end
     0 __h_spare!
     0 __h_regions!
     0 __h_free_head!
@@ -416,7 +416,7 @@ end
 
 # __h_ensure_init [*] -> [*]
 word __h_ensure_init
-    __h_init_flag@ 0 == if
+    _h_init_flag@ 0 == if
         1048576 hinit
     end
 end
@@ -475,7 +475,7 @@ end
 #__hfree [* | ptr] -> [*]
 # hfree without the lock.
 word __hfree
-    __h_init_flag@ 0 == if drop ret end
+    _h_init_flag@ 0 == if drop ret end
     dup 0 == if drop ret end
     8 -
     dup __h_block_size >r
@@ -612,7 +612,7 @@ word __hrealloc
     rdrop rdrop
 end
 
-# The lock the entry points take once threads run (core.sl's __tls_lock):
+# The lock the entry points take once threads run (core.sl's _tls_lock):
 # one heap for every thread.
 global __hma_lock
 
@@ -620,21 +620,21 @@ global __hma_lock
 # A block of at least size bytes (0 when none can be had); on success the
 # allocation count goes up.  Safe from any number of threads.
 word halloc
-    __threads_on? if __hma_lock __tls_lock __halloc __hma_lock __tls_unlock else __halloc end
+    _threads_on? if __hma_lock _tls_lock __halloc __hma_lock _tls_unlock else __halloc end
 end
 
 #hfree [* | ptr] -> [*]
 # Frees a block from halloc or hrealloc (0: nothing); the count goes down,
 # and at 0 the heap's regions are let go of (hshutdown).
 word hfree
-    __threads_on? if __hma_lock __tls_lock __hfree __hma_lock __tls_unlock else __hfree end
+    _threads_on? if __hma_lock _tls_lock __hfree __hma_lock _tls_unlock else __hfree end
 end
 
 #hrealloc [*, ptr | new_size] -> [* | new_ptr]
 # As C's realloc: when no block of the new size can be had, the result is
 # 0 and the old block stays allocated (keep a copy of ptr to free it).
 word hrealloc
-    __threads_on? if __hma_lock __tls_lock __hrealloc __hma_lock __tls_unlock else __hrealloc end
+    _threads_on? if __hma_lock _tls_lock __hrealloc __hma_lock _tls_unlock else __hrealloc end
 end
 
 # halloc_dump [*] -> [*]

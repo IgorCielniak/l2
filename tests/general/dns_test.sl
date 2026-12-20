@@ -22,7 +22,7 @@ word hex>bytes
                 i i @ 1 + !
             else
                 buf @ k @ +
-                s @ n @ i @ __hex_at 4 shl s @ n @ i @ 1 + __hex_at bor c!
+                s @ n @ i @ _hex_at 4 shl s @ n @ i @ 1 + _hex_at bor c!
                 k k @ 1 + !
                 i i @ 2 + !
             end

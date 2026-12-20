@@ -1,0 +1,3 @@
+error[import-malformed]: ns_only_private.sl:2: import ... only helper: import_helpers/ns_lib_a.sl defines no public helper
+
+1 error(s) emitted

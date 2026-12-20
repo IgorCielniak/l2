@@ -308,10 +308,10 @@ word cmd_timeout
     0 max over 48 + swap !
 end
 
-#__cmd_argv [* | cmd] -> [* | argv]
+#_cmd_argv [* | cmd] -> [* | argv]
 # A NULL-terminated array pointing to the command's strings (free it with
 # hfree).
-word __cmd_argv
+word _cmd_argv
     with cmd in
         cmd @ 8 + @ 1 + 8 * halloc
         cmd @ @ strbuf_data
@@ -380,10 +380,10 @@ word which
     end
 end
 
-#__cmd_path [* | cmd] -> [* | path]
+#_cmd_path [* | cmd] -> [* | path]
 # The program to run, as a new C string (free it with hfree): the name
 # itself when it has a '/', else what which finds; 0 when it finds none.
-word __cmd_path
+word _cmd_path
     @ strbuf_data dup strlen
     with prog n in
         prog @ n @ 47 index_of_byte 0 >= n @ 0 == or if
@@ -422,10 +422,10 @@ word __cmd_changed?
     end
 end
 
-#__cmd_envp [* | cmd] -> [* | envp]
+#_cmd_envp [* | cmd] -> [* | envp]
 # The environment for the command: the program's, or with the changes a
 # new NULL-terminated array (free it with hfree when it is not envp).
-word __cmd_envp
+word _cmd_envp
     with cmd in
         cmd @ 24 + @ 0 == if envp ret end
         0 envp while dup @ do 8 + swap 1 + swap end drop
@@ -473,14 +473,14 @@ word __cmd_stdin_fd
     end
 end
 
-#__cmd_fork3 [*, cmd, in_fd, out_fd | err_fd] -> [* | pid]
+#_cmd_fork3 [*, cmd, in_fd, out_fd | err_fd] -> [* | pid]
 # Starts the command: in the child, in_fd, out_fd and err_fd (when not -1)
 # become its stdin, stdout and stderr (the command's stdin text, when it
 # has one, for an in_fd of -1).  The child's pid, or a negative errno.
-word __cmd_fork3
+word _cmd_fork3
     with cmd in_fd out_fd err_fd in
         -1 in_fd @ 0 < if drop cmd @ __cmd_stdin_fd dup in_fd swap ! end
-        cmd @ __cmd_path cmd @ __cmd_argv cmd @ __cmd_envp
+        cmd @ _cmd_path cmd @ _cmd_argv cmd @ _cmd_envp
         with own_in path argv env in
             fork
             dup 0 == if
@@ -501,9 +501,9 @@ word __cmd_fork3
     end
 end
 
-#__cmd_deadline [* | cmd] -> [* | deadline]
+#_cmd_deadline [* | cmd] -> [* | deadline]
 # When the command's time is up (monotonic_ns), 0 without a limit.
-word __cmd_deadline
+word _cmd_deadline
     48 + @ dup if 1000000 * monotonic_ns + end
 end
 
@@ -527,10 +527,10 @@ word __cmd_wait
     end
 end
 
-#__cmd_read [*, fd | deadline] -> [*, addr | len]
+#_cmd_read [*, fd | deadline] -> [*, addr | len]
 # Reads the descriptor to its end, or until the deadline (when not 0), as
 # a new string.
-word __cmd_read
+word _cmd_read
     dup 0 == if drop fd_read_all drop ret end
     with fd dl in
         4096 strbuf_new
@@ -554,8 +554,8 @@ word __cmd_read
 end
 
 #__cmd_fork [*, cmd, in_fd | out_fd] -> [* | pid]
-# __cmd_fork3 keeping the program's stderr.
-word __cmd_fork -1 __cmd_fork3 end
+# _cmd_fork3 keeping the program's stderr.
+word __cmd_fork -1 _cmd_fork3 end
 
 #cmd_spawn [* | cmd] -> [* | pid]
 # Starts the command with the program's stdin and stdout: its pid (wait
@@ -567,13 +567,13 @@ word cmd_spawn -1 -1 __cmd_fork end
 # (-1 for the program's own; the command's stdin text, when it has one,
 # for an in_fd of -1): its pid (wait for it with wait_code or waitpid),
 # or a negative errno.  The descriptors stay open in the program.
-word cmd_spawn_fds __cmd_fork3 end
+word cmd_spawn_fds _cmd_fork3 end
 
 #cmd_run [* | cmd] -> [* | code]
 # Runs the command and waits for it: its exit code (-110 when its time
 # limit ran out).
 word cmd_run
-    dup __cmd_deadline swap
+    dup _cmd_deadline swap
     cmd_spawn dup 0 < if nip ret end
     swap __cmd_wait
 end
@@ -589,9 +589,9 @@ word cmd_exec
             cmd @ 32 + @ strbuf_data syscall.chdir dup 0 < if ret end
             drop
         end
-        cmd @ __cmd_path
+        cmd @ _cmd_path
         dup 0 == if drop -2 ret end
-        cmd @ __cmd_argv cmd @ __cmd_envp
+        cmd @ _cmd_argv cmd @ _cmd_envp
         with path argv env in
             path @ argv @ env @ execve
             path @ hfree argv @ hfree
@@ -634,7 +634,7 @@ word cmd_output
         drop nip 0 strbuf_new strbuf_detach rot ret
     end
     with cmd out_r out_w in
-        cmd @ __cmd_deadline
+        cmd @ _cmd_deadline
         cmd @ -1 out_w @ __cmd_fork
         out_w @ syscall.close drop
         dup 0 < if
@@ -643,7 +643,7 @@ word cmd_output
             0 strbuf_new strbuf_detach rot
         else
             with dl pid in
-                out_r @ dl @ __cmd_read
+                out_r @ dl @ _cmd_read
                 out_r @ syscall.close drop
                 pid @ dl @ __cmd_wait
             end
@@ -667,8 +667,8 @@ word cmd_capture
         >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
     end
     with cmd err out_r out_w in
-        cmd @ __cmd_deadline
-        cmd @ -1 out_w @ err @ __cmd_fork3
+        cmd @ _cmd_deadline
+        cmd @ -1 out_w @ err @ _cmd_fork3
         out_w @ syscall.close drop
         dup 0 < if
             nip
@@ -677,7 +677,7 @@ word cmd_capture
             >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
         end
         swap
-        with pid dl in pid @ out_r @ dl @ __cmd_read pid @ dl @ __cmd_wait end
+        with pid dl in pid @ out_r @ dl @ _cmd_read pid @ dl @ __cmd_wait end
         out_r @ syscall.close drop
         with pid a n code in
             err @ 0 0 syscall.lseek drop

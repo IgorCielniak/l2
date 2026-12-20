@@ -208,7 +208,7 @@ word as-recorded
         t @ tn @
         "test_c_stack_check" golden-doc k @ kn @ json_get json_str
         dup 0 == if 2drop "" end
-        "tools/goldens/test_c_stack_check.json" k @ kn @ __l2t_streq
+        "tools/goldens/test_c_stack_check.json" k @ kn @ _l2t_streq
     end
 end
 

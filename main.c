@@ -1730,6 +1730,9 @@ static bool tokenizer_next_basic(Tokenizer *tokenizer, Token *out) {
 
 struct Parser {
     Dictionary *dictionary;
+    /* The `private` of the open private block (private_open). */
+    Token private_tok;
+    bool private_open;
     Token dispatch_token;           /* the token the main loop is handling */
     bool has_dispatch_token;
     Reader *reader;
@@ -5285,7 +5288,7 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
     /* (an operator's own definition too: its built-in is l2c's alone, the
      * Python compiler has none for the definition to inherit) */
     bool prefer_def = (word->definition && (word->immediate || (word->compile_only && !fast)
-                                            || (vm->runtime_mode && strcmp(word->name, "__meta-runtime-source") != 0)
+                                            || (vm->runtime_mode && strcmp(word->name, "_meta-runtime-source") != 0)
                                             || ct_operator_name(word->name)));
     /* (an operator without its definition: unknown, as below) */
     bool bare = !vm->runtime_mode && ct_word_bare_operator(word);
@@ -14345,7 +14348,7 @@ static void ct_definition_body(CompileTimeVM *vm, bool by_name) {
 static void ct_intrinsic_definition_body(CompileTimeVM *vm) { ct_definition_body(vm, false); }
 static void ct_intrinsic_definition_body_by_name(CompileTimeVM *vm) { ct_definition_body(vm, true); }
 
-/* __meta-runtime-source (behind stdlib meta-runtime-get-source), at compile
+/* _meta-runtime-source (behind stdlib meta-runtime-get-source), at compile
  * time: [* | name] -> [*, source | byte length] of the selected definition
  * ("" 0 when there is none).  A running program: [*, addr | len] ->
  * [*, source addr | len] from the catalog of --source-embed (0 0 without
@@ -15450,7 +15453,7 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, "ct-definition-set-effect", ct_intrinsic_definition_set_effect);
     register_ct_intrinsic(dict, "ct-definition-set-rstack-effect", ct_intrinsic_definition_set_rstack_effect);
     register_ct_intrinsic(dict, "ct-definition-effect", ct_intrinsic_definition_effect);
-    register_ct_intrinsic(dict, "__meta-runtime-source", ct_intrinsic_meta_runtime_source);
+    register_ct_intrinsic(dict, "_meta-runtime-source", ct_intrinsic_meta_runtime_source);
     register_ct_intrinsic(dict, "ct-tokenizer-get-config", ct_intrinsic_tokenizer_get_config);
     register_ct_intrinsic(dict, "ct-tokenizer-set-config", ct_intrinsic_tokenizer_set_config);
     register_ct_intrinsic(dict, "ct-tokenizer-run", ct_intrinsic_tokenizer_run);
@@ -16353,7 +16356,7 @@ static bool emit_pop_literal_lines(FunctionEmitter *builder, int64_t *value) {
 static int g_syscall_label_counter = 0;
 
 /* `syscall` inline (as the Python compiler's intrinsic): with the count and
- * number as literals before it (`<argc> <nr>` or `<nr> <argc> ___linux_swap`),
+ * number as literals before it (`<argc> <nr>` or `<nr> <argc> _linux_swap`),
  * just the registers it uses; else the count is read and clamped. */
 static void emit_syscall_inline(FunctionEmitter *builder) {
     int64_t argc = -1, nr = 0;
@@ -32472,12 +32475,12 @@ static Fx fx_follow(FxCtx *c, FxDef d) {
                     } else if (strncmp(name, "__with_", 7) == 0) {
                         /* frames: the cells are stored by `!` */
                     } else if (strcmp(name, "syscall") == 0) {
-                        /* `<args> <nr> <argc> ___linux_swap syscall` or `<args> <argc> <nr> syscall` */
+                        /* `<args> <nr> <argc> _linux_swap syscall` or `<args> <argc> <nr> syscall` */
                         bool known = false;
                         int64_t argc = 0;
                         Op *b1 = pc >= 1 ? &body->data[pc - 1] : NULL;
                         Op *b2 = pc >= 2 ? &body->data[pc - 2] : NULL;
-                        if (pc >= 3 && b1->kind == OP_WORD && b1->data.word && strcmp(b1->data.word, "___linux_swap") == 0
+                        if (pc >= 3 && b1->kind == OP_WORD && b1->data.word && strcmp(b1->data.word, "_linux_swap") == 0
                             && b2->kind == OP_LITERAL && b2->lit_kind == LIT_INT) {
                             argc = b2->data.i64;
                             known = true;
@@ -51663,26 +51666,65 @@ static char *resolve_import(const char *base_dir, const char *import_path, StrVe
 /* The depth of the file being expanded (0: the root). */
 static int g_import_depth;
 
-/* The combined-source lines of an aliased file's own text, with the alias
- * and the names it renames. */
+/* The combined-source lines of a file's own text, with the names its
+ * tokens are renamed from and to: its private names (`__NAME`, or defined
+ * in a `private ... end` block) as UNIT:NAME, an aliased file's other names
+ * as ALIAS.NAME, and the names an `import ... only` brings in.  pmap: a
+ * struct name, for the words NAME.FIELD... its struct makes. */
 typedef struct {
     int start_line, end_line;     /* [start, end) in the combined source */
-    const char *alias;
-    StrMap *names, *prefixes;
+    StrMap *map, *pmap;
 } AliasRange;
 static AliasRange *g_alias_ranges;
 static size_t g_alias_range_len, g_alias_range_cap;
-/* The aliased file being expanded (its segments become ranges). */
+/* The file being expanded (its segments become ranges). */
 static struct {
     bool active;
     const char *path;
     int depth;
-    const char *alias;
-    StrMap *names, *prefixes;
+    StrMap *map, *pmap;
 } g_alias_emit;
+
+/* The units of the compile: a file's text included plainly ("path") or
+ * under an alias ("path\001alias"), each named by a string of its own (its
+ * private names' prefix), and the strings taken. */
+static StrMap g_ns_units, g_ns_unit_taken;
+static bool g_ns_ready;
 
 static void alias_ranges_reset(void) {
     g_alias_range_len = 0;
+    if (g_ns_ready) {
+        strmap_free(&g_ns_units);
+        strmap_free(&g_ns_unit_taken);
+    }
+    strmap_init(&g_ns_units);
+    strmap_init(&g_ns_unit_taken);
+    g_ns_ready = true;
+}
+
+/* The string naming a unit: the file's basename (ALIAS.basename for an
+ * aliased copy), with ~2, ~3... after it when another unit has it. */
+static const char *ns_unit(const char *path, const char *alias) {
+    if (!g_ns_ready) alias_ranges_reset();
+    char *real = realpath(path, NULL);
+    char *key = str_printf("%s\001%s", real ? real : path, alias ? alias : "");
+    free(real);
+    const char *have = (const char *)strmap_get(&g_ns_units, key);
+    if (have) {
+        free(key);
+        return have;
+    }
+    const char *slash = strrchr(path, '/');
+    const char *base = slash ? slash + 1 : path;
+    char *name = alias ? str_printf("%s.%s", alias, base) : str_dup(base);
+    for (int k = 2; strmap_has(&g_ns_unit_taken, name); k++) {
+        free(name);
+        name = alias ? str_printf("%s.%s~%d", alias, base, k) : str_printf("%s~%d", base, k);
+    }
+    strmap_set(&g_ns_unit_taken, name, (void *)1);
+    strmap_set(&g_ns_units, key, name);
+    free(key);
+    return name;
 }
 
 static void alias_range_add(int start_line, int end_line) {
@@ -51690,29 +51732,44 @@ static void alias_range_add(int start_line, int end_line) {
         g_alias_range_cap = g_alias_range_cap ? g_alias_range_cap * 2 : 8;
         g_alias_ranges = (AliasRange *)xrealloc(g_alias_ranges, g_alias_range_cap * sizeof(AliasRange));
     }
-    g_alias_ranges[g_alias_range_len++] = (AliasRange){start_line, end_line, g_alias_emit.alias,
-                                                       g_alias_emit.names, g_alias_emit.prefixes};
+    g_alias_ranges[g_alias_range_len++] = (AliasRange){start_line, end_line, g_alias_emit.map, g_alias_emit.pmap};
 }
 
-/* A token of an aliased file's text named by it (or a pointer to one):
- * alias.NAME, in place (as the Python compiler renames the tokens). */
+/* A token of a file's text that its range renames (or a pointer to one):
+ * its new name, in place. */
 static void alias_token_rename(Token *tok) {
     if (!tok->lexeme || !tok->lexeme[0] || tok->lexeme[0] == '"' || tok->lexeme[0] == '\'') return;
-    for (size_t r = 0; r < g_alias_range_len; r++) {
-        AliasRange *range = &g_alias_ranges[r];
-        if (tok->line < range->start_line || tok->line >= range->end_line) continue;
-        const char *w = tok->lexeme;
-        bool amp = w[0] == '&' && w[1];
-        const char *core = amp ? w + 1 : w;
-        bool hit = strmap_has(range->names, core);
-        for (size_t i = 0; !hit && i < range->prefixes->cap; i++) {
-            const char *p = range->prefixes->keys[i];
-            if (!p || !range->prefixes->values[i]) continue;
-            size_t pl = strlen(p);
-            if (strlen(core) > pl + 1 && strncmp(core, p, pl) == 0 && core[pl] == '.') hit = true;
+    size_t lo = 0, hi = g_alias_range_len;
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        if (tok->line < g_alias_ranges[mid].start_line) hi = mid;
+        else if (tok->line >= g_alias_ranges[mid].end_line) lo = mid + 1;
+        else {
+            lo = mid;
+            break;
         }
-        if (hit) tok->lexeme = str_printf("%s%s.%s", amp ? "&" : "", range->alias, core);
+    }
+    if (lo >= g_alias_range_len || tok->line < g_alias_ranges[lo].start_line
+        || tok->line >= g_alias_ranges[lo].end_line) return;
+    AliasRange *range = &g_alias_ranges[lo];
+    if (!range->map->len && !range->pmap->len) return;
+    const char *w = tok->lexeme;
+    bool amp = w[0] == '&' && w[1];
+    const char *core = amp ? w + 1 : w;
+    const char *to = (const char *)strmap_get(range->map, core);
+    if (to) {
+        tok->lexeme = str_printf("%s%s", amp ? "&" : "", to);
         return;
+    }
+    if (!range->pmap->len) return;
+    for (const char *dot = strchr(core, '.'); dot; dot = strchr(dot + 1, '.')) {
+        char *head = ct_strndup(core, (size_t)(dot - core));
+        const char *pto = (const char *)strmap_get(range->pmap, head);
+        free(head);
+        if (pto && dot[1]) {
+            tok->lexeme = str_printf("%s%s%s", amp ? "&" : "", pto, dot);
+            return;
+        }
     }
 }
 
@@ -52156,6 +52213,148 @@ static void alias_names(const char *text, StrMap *names, StrMap *prefixes) {
     free(toks);
 }
 
+/* A name a file's text defines (see alias_names): a struct's (its words
+ * NAME.FIELD...), a private one. */
+typedef struct {
+    char *name;
+    bool is_struct, priv;
+} NsDef;
+
+/* The names the text defines, each private when it starts with `__` or is
+ * defined inside a `private ... end` block: a `private` alone on its line,
+ * whose block ends at the first `end` that starts a line at or left of the
+ * `private`'s column (the parser checks the end it closes the block with
+ * is that one). */
+static NsDef *ns_defs(const char *text, size_t *count) {
+    static const char *const defining[] = {"word", ":asm", ":py", "macro", "const", "struct", "cstruct", "global",
+                                           "sized_global", "cunion", NULL};
+    size_t n = 0, len = 0, cap = 16;
+    AliasTok *toks = alias_lex(text, &n);
+    NsDef *out = (NsDef *)xmalloc(cap * sizeof(NsDef));
+    bool open = false;
+    size_t open_col = 0;
+    for (size_t k = 0; k < n; k++) {
+        if (!toks[k].name) continue;
+        bool first = k == 0 || toks[k - 1].line != toks[k].line;
+        if (first) {
+            size_t bol = toks[k].start;
+            while (bol > 0 && text[bol - 1] != '\n') bol--;
+            size_t col = toks[k].start - bol;
+            if (!open && alias_tok_is(text, &toks[k], "private") && (k + 1 == n || toks[k + 1].line != toks[k].line)) {
+                open = true;
+                open_col = col;
+                continue;
+            }
+            if (open && col <= open_col && alias_tok_is(text, &toks[k], "end")) {
+                open = false;
+                continue;
+            }
+        }
+        const AliasTok *found = NULL;
+        bool is_struct = false, is_extern = false;
+        for (size_t d = 0; defining[d]; d++) {
+            if (alias_tok_is(text, &toks[k], defining[d]) && k + 1 < n && toks[k + 1].name) {
+                found = &toks[k + 1];
+                is_struct = d == 5 || d == 6 || d == 9;
+            }
+        }
+        if (!found && alias_tok_is(text, &toks[k], "extern")) {
+            for (size_t m = k + 1; m < n && toks[m].line == toks[k].line; m++) {
+                if (alias_tok_is(text, &toks[m], "(")) {
+                    if (m - 1 > k && toks[m - 1].name) found = &toks[m - 1];
+                    break;
+                }
+            }
+            if (!found && k + 1 < n && toks[k + 1].name) found = &toks[k + 1];
+            is_extern = true;
+        }
+        if (!found && alias_tok_is(text, &toks[k], "callback")) {
+            /* (the word's NAME.cb: renamed as a struct's words) */
+            for (size_t m = k + 1; m < n && toks[m].line == toks[k].line; m++) {
+                if (alias_tok_is(text, &toks[m], "(")) {
+                    if (m - 1 > k && toks[m - 1].name) found = &toks[m - 1];
+                    break;
+                }
+            }
+            is_struct = true;
+        }
+        if (!found) continue;
+        if (len == cap) {
+            cap *= 2;
+            out = (NsDef *)xrealloc(out, cap * sizeof(NsDef));
+        }
+        char *name = ct_strndup(text + found->start, found->end - found->start);
+        /* (an extern's name is its C function's: public) */
+        out[len++] = (NsDef){name, is_struct, !is_extern && (open || strncmp(name, "__", 2) == 0)};
+    }
+    free(toks);
+    *count = len;
+    return out;
+}
+
+/* The rename maps of a unit of text (path, alias: NULL for a plain
+ * include): its private names as UNIT:NAME, and with an alias its other
+ * names as ALIAS.NAME.  publics (when given) gets its public names. */
+static void ns_unit_maps(const char *text, const char *path, const char *alias, StrMap *map, StrMap *pmap,
+                         StrMap *publics) {
+    strmap_init(map);
+    strmap_init(pmap);
+    size_t n = 0;
+    NsDef *defs = ns_defs(text, &n);
+    const char *unit = NULL;
+    for (size_t i = 0; i < n; i++) {
+        char *to = NULL;
+        if (defs[i].priv) {
+            if (!unit) unit = ns_unit(path, alias);
+            to = str_printf("%s:%s", unit, defs[i].name);
+        } else {
+            if (publics) strmap_set(publics, defs[i].name, (void *)(uintptr_t)(defs[i].is_struct ? 2 : 1));
+            if (alias) to = str_printf("%s.%s", alias, defs[i].name);
+        }
+        if (to) {
+            if (!strmap_has(map, defs[i].name)) strmap_set(map, defs[i].name, str_dup(to));
+            if (defs[i].is_struct && !strmap_has(pmap, defs[i].name)) strmap_set(pmap, defs[i].name, str_dup(to));
+            free(to);
+        }
+        free(defs[i].name);
+    }
+    free(defs);
+}
+
+static char *import_read_path(const char *text, size_t n, size_t *pos);
+static char *import_read_alias(const char *text, size_t n, size_t *pos);
+
+/* The units of the files a text's `import ... only` lines read, made in
+ * their order (as l2s makes them when it reads the text, before its
+ * imports). */
+static void ns_only_prealloc(const char *text, const char *path, const char *base_dir, StrVec *include_dirs) {
+    size_t n = strlen(text);
+    for (size_t i = 0; i < n;) {
+        size_t e = i;
+        while (e < n && text[e] != '\n') e++;
+        size_t p = i;
+        while (p < e && (text[p] == ' ' || text[p] == '\t')) p++;
+        if (p + 7 <= e && memcmp(text + p, "import", 6) == 0 && (text[p + 6] == ' ' || text[p + 6] == '\t')) {
+            size_t q = p + 6;
+            while (q < e && (text[q] == ' ' || text[q] == '\t')) q++;
+            char *target = import_read_path(text, e, &q);
+            char *alias = target ? import_read_alias(text, e, &q) : NULL;
+            size_t r = q;
+            while (r < e && (text[r] == ' ' || text[r] == '\t')) r++;
+            if (target && r + 4 < e && memcmp(text + r, "only", 4) == 0 && (text[r + 4] == ' ' || text[r + 4] == '\t')) {
+                g_resolve_importer = path[0] == '<' ? NULL : path;
+                char *resolved = resolve_import(base_dir, target, include_dirs);
+                g_resolve_importer = NULL;
+                if (resolved) ns_unit(resolved, NULL);
+                free(resolved);
+            }
+            free(target);
+            free(alias);
+        }
+        i = e + 1;
+    }
+}
+
 /* `text` with the names it defines, and its references to them, as
  * alias.NAME (a new string). */
 static char *alias_rename_text(const char *text, const char *alias) {
@@ -52218,6 +52417,33 @@ static char *import_read_alias(const char *text, size_t n, size_t *pos) {
     }
     *pos = p;
     return ct_strndup(text + s0, p - s0);
+}
+
+/* `only NAME...` after an import's path (and alias), on its line: the
+ * names (NULL without it); *pos moves past them. */
+static StrVec *import_read_only(const char *text, size_t n, size_t *pos) {
+    size_t p = *pos;
+    while (p < n && (text[p] == ' ' || text[p] == '\t')) p++;
+    if (p + 4 > n || memcmp(text + p, "only", 4) != 0
+        || !(p + 4 == n || text[p + 4] == ' ' || text[p + 4] == '\t' || text[p + 4] == '\n' || text[p + 4] == '\r'
+             || text[p + 4] == '#'))
+        return NULL;
+    p += 4;
+    StrVec *names = (StrVec *)xmalloc(sizeof(StrVec));
+    VEC_INIT(names);
+    for (;;) {
+        while (p < n && (text[p] == ' ' || text[p] == '\t')) p++;
+        if (p >= n || text[p] == '\n' || text[p] == '#') break;
+        size_t s0 = p;
+        while (p < n && !isspace((unsigned char)text[p])) p++;
+        VEC_PUSH(names, ct_strndup(text + s0, p - s0));
+    }
+    if (!names->len) {
+        fprintf(stderr, "[error] [import-malformed] 'only' must be followed by the names to import\n");
+        exit(1);
+    }
+    *pos = p;
+    return names;
 }
 
 /* The C symbol of extern `name`: an aliased extern (c.abs) calls the
@@ -53729,6 +53955,7 @@ static char *expand_imports_text(const char *text, const char *span_path, const 
             exit(1);
         }
         char *alias = import_read_alias(text, n, &p);
+        StrVec *only = import_read_only(text, n, &p);
         {
             size_t bol = tok;
             while (bol > 0 && text[bol - 1] != '\n') bol--;
@@ -53737,8 +53964,59 @@ static char *expand_imports_text(const char *text, const char *span_path, const 
                                                     str_dup(import_path), real ? real : str_dup(resolved)}));
         }
         import_emit_segment(&parts, text, seg_start, tok, span_path, seg_line, spans, line_counter);
-        char *expanded = alias ? expand_imports_aliased(resolved, alias, include_dirs, visited, spans, line_counter)
-                               : expand_imports(resolved, include_dirs, visited, spans, line_counter);
+        char *expanded;
+        if (only) {
+            /* (the file's names under a hidden alias, its own: in this file
+             * the names listed stand for them) */
+            const char *unit = ns_unit(resolved, NULL);
+            char *hidden = alias ? str_printf("%s.%s", unit, alias) : str_dup(unit);
+            expanded = expand_imports_aliased(resolved, hidden, include_dirs, visited, spans, line_counter);
+            char *content = read_text_file(resolved);
+            StrMap map, pmap, publics;
+            strmap_init(&publics);
+            ns_unit_maps(content ? content : "", resolved, NULL, &map, &pmap, &publics);
+            free(content);
+            for (size_t k = 0; k < only->len; k++) {
+                const char *name = only->data[k];
+                if (!strmap_has(&publics, name)) {
+                    fprintf(stderr, "[error] [import-malformed] %s:%d: import ... only %s: %s defines no public %s\n",
+                            span_path, line, name, import_path, name);
+                    exit(1);
+                }
+                char *seen = alias ? str_printf("%s.%s", alias, name) : str_dup(name);
+                size_t nd = 0;
+                NsDef *own = ns_defs(text, &nd);
+                bool clash = false;
+                for (size_t d = 0; d < nd; d++) {
+                    clash = clash || strcmp(own[d].name, seen) == 0;
+                    free(own[d].name);
+                }
+                free(own);
+                if (clash) {
+                    fprintf(stderr, "[error] [import-malformed] %s:%d: import ... only %s: this file defines %s too\n",
+                            span_path, line, name, seen);
+                    exit(1);
+                }
+                /* (UNIT. before the name: a struct's words too) */
+                char *to = str_printf("%s.%s", unit, seen);
+                if (g_alias_emit.active && g_alias_emit.map) {
+                    strmap_set(g_alias_emit.map, seen, str_dup(to));
+                    strmap_set(g_alias_emit.pmap, seen, str_dup(to));
+                }
+                free(seen);
+                free(to);
+            }
+            strmap_free(&map);
+            strmap_free(&pmap);
+            strmap_free(&publics);
+            for (size_t k = 0; k < only->len; k++) free(only->data[k]);
+            VEC_FREE(only);
+            free(only);
+            free(hidden);
+        } else {
+            expanded = alias ? expand_imports_aliased(resolved, alias, include_dirs, visited, spans, line_counter)
+                             : expand_imports(resolved, include_dirs, visited, spans, line_counter);
+        }
         free(alias);
         if (expanded && *expanded) {
             VEC_PUSH(&parts, expanded);
@@ -53843,9 +54121,19 @@ static char *expand_imports(const char *path, StrVec *include_dirs, StrMap *visi
         return marker;
     }
     char *base_dir = path_dirname(path);
+    StrMap *map = (StrMap *)xmalloc(sizeof(StrMap)), *pmap = (StrMap *)xmalloc(sizeof(StrMap));
+    ns_unit_maps(content, path, NULL, map, pmap, NULL);
+    ns_only_prealloc(content, path, base_dir, include_dirs);
+    __typeof__(g_alias_emit) outer = g_alias_emit;
+    g_alias_emit.active = true;
+    g_alias_emit.path = path;
+    g_alias_emit.depth = g_import_depth + 1;
+    g_alias_emit.map = map;
+    g_alias_emit.pmap = pmap;
     g_import_depth++;
     char *out = expand_imports_text(content, path, base_dir, include_dirs, visited, spans, line_counter);
     g_import_depth--;
+    g_alias_emit = outer;
     free(content);
     free(base_dir);
     if (events) import_event("import.end", path);
@@ -53880,15 +54168,19 @@ static char *expand_imports_aliased(const char *path, const char *alias, StrVec 
     if (events) import_event("import.begin", path);
     /* The file's text as written; its own lines are renamed when they are
      * tokenized, so each token keeps its place in the file. */
-    StrMap *names = (StrMap *)xmalloc(sizeof(StrMap)), *prefixes = (StrMap *)xmalloc(sizeof(StrMap));
-    alias_names(content, names, prefixes);
+    StrMap *map = (StrMap *)xmalloc(sizeof(StrMap)), *pmap = (StrMap *)xmalloc(sizeof(StrMap));
+    ns_unit_maps(content, path, alias, map, pmap, NULL);
+    {
+        char *dir = path_dirname(path);
+        ns_only_prealloc(content, path, dir, include_dirs);
+        free(dir);
+    }
     __typeof__(g_alias_emit) outer = g_alias_emit;
     g_alias_emit.active = true;
     g_alias_emit.path = path;
     g_alias_emit.depth = g_import_depth + 1;
-    g_alias_emit.alias = str_dup(alias);
-    g_alias_emit.names = names;
-    g_alias_emit.prefixes = prefixes;
+    g_alias_emit.map = map;
+    g_alias_emit.pmap = pmap;
     char *base_dir = path_dirname(path);
     g_import_depth++;
     char *out = expand_imports_text(content, path, base_dir, include_dirs, visited, spans, line_counter);
@@ -53911,13 +54203,21 @@ static char *expand_imports_from_source(const char *content, const char *base_di
         return str_dup("");
     }
     strmap_set(visited, key, (void *)1);
-    if (g_l2_eval_path) {
-        char *dir = path_dirname(g_l2_eval_path);
-        char *out = expand_imports_text(content, g_l2_eval_path, dir, include_dirs, visited, spans, line_counter);
-        free(dir);
-        return out;
-    }
-    return expand_imports_text(content, "<eval>", base_dir, include_dirs, visited, spans, line_counter);
+    const char *path = g_l2_eval_path ? g_l2_eval_path : "<eval>";
+    StrMap *map = (StrMap *)xmalloc(sizeof(StrMap)), *pmap = (StrMap *)xmalloc(sizeof(StrMap));
+    ns_unit_maps(content, path, NULL, map, pmap, NULL);
+    char *dir = g_l2_eval_path ? path_dirname(g_l2_eval_path) : NULL;
+    ns_only_prealloc(content, path, dir ? dir : base_dir, include_dirs);
+    __typeof__(g_alias_emit) outer = g_alias_emit;
+    g_alias_emit.active = true;
+    g_alias_emit.path = path;
+    g_alias_emit.depth = g_import_depth;
+    g_alias_emit.map = map;
+    g_alias_emit.pmap = pmap;
+    char *out = expand_imports_text(content, path, dir ? dir : base_dir, include_dirs, visited, spans, line_counter);
+    free(dir);
+    g_alias_emit = outer;
+    return out;
 }
 
 /* 'c' is the character's code: one byte, or an escape (\n \t \r \0 \\
@@ -54074,6 +54374,9 @@ static bool is_default_control_word(const char *lexeme) {
 /* An L2 identifier: an ASCII letter, '_' or a non-ASCII byte first, ASCII
  * digits too after that; '.' counts as '_' (qualified names). */
 static bool const_name_valid(const char *name) {
+    /* (a private one, UNIT:NAME: its NAME) */
+    const char *colon = strrchr(name, ':');
+    if (colon && colon > name) name = colon + 1;
     if (!name[0] || is_parse_keyword(name) || is_default_control_word(name)) return false;
     for (size_t i = 0; name[i]; i++) {
         unsigned char ch = (unsigned char)name[i];
@@ -58372,6 +58675,72 @@ static void parser_run_loop(Parser *parser) {
     }
 }
 
+/* The column of a token of a text (bytes from its line's start) and
+ * whether only blanks come before it on its line. */
+static size_t private_column(const char *src, int at, bool *first) {
+    int bol = at;
+    while (bol > 0 && src[bol - 1] != '\n') bol--;
+    *first = true;
+    for (int k = bol; k < at; k++) *first = *first && (src[k] == ' ' || src[k] == '\t');
+    return (size_t)(at - bol);
+}
+
+/* A `private` opening a block outside any definition: alone on its line,
+ * not inside another block. */
+static void parser_private_open(Parser *parser, Token token) {
+    g_diag_at = token;
+    g_diag_at_set = true;
+    if (parser->private_open) {
+        fprintf(stderr, "[error] [parser-control-mismatch] a private block inside a private block\n");
+        exit(1);
+    }
+    bool first = false, alone = token.src != NULL;
+    if (token.src) {
+        private_column(token.src, token.start, &first);
+        int k = token.end;
+        while (token.src[k] == ' ' || token.src[k] == '\t') k++;
+        alone = first && (token.src[k] == '\n' || token.src[k] == '\0' || token.src[k] == '#');
+    }
+    if (!alone) {
+        fprintf(stderr, "[error] [parser-control-mismatch] 'private' opens a block alone on its line\n");
+        exit(1);
+    }
+    g_diag_at_set = false;
+    parser->private_tok = token;
+    parser->private_open = true;
+}
+
+/* The `end` of a private block: the first `end` starting a line at or left
+ * of its `private`'s column, as the names the block defines were found
+ * before the parse (ns_defs). */
+static void parser_private_close(Parser *parser, Token token) {
+    Token open = parser->private_tok;
+    bool first = false, ok = token.src && token.src == open.src;
+    size_t col = 0, pcol = 0;
+    if (ok) {
+        bool pfirst;
+        pcol = private_column(open.src, open.start, &pfirst);
+        col = private_column(token.src, token.start, &first);
+        ok = first && col <= pcol;
+        /* (no line between starts with such an `end`) */
+        for (int k = open.end; ok && k < token.start; k++) {
+            if (open.src[k] != '\n') continue;
+            int b = k + 1;
+            while (b < token.start && (open.src[b] == ' ' || open.src[b] == '\t')) b++;
+            if ((size_t)(b - (k + 1)) <= pcol && b + 3 <= token.start && strncmp(open.src + b, "end", 3) == 0
+                && (isspace((unsigned char)open.src[b + 3]) || open.src[b + 3] == '#')) ok = b == token.start;
+        }
+    }
+    if (!ok) {
+        g_diag_at = token;
+        g_diag_at_set = true;
+        fprintf(stderr, "[error] [parser-control-mismatch] a private block's 'end' is the first 'end' that starts a "
+                        "line at or left of its 'private' (indent the definitions in it)\n");
+        exit(1);
+    }
+    parser->private_open = false;
+}
+
 static void parser_run_loop_body(Parser *parser) {
     while (!parser_eof(parser)) {
         if (parser->run_depth == 1) parser_mark_restore_point(parser);
@@ -58498,6 +58867,16 @@ static void parser_run_loop_body(Parser *parser) {
             op.data.label = str_dup(label);
             parser_emit_op(parser, op);
             continue;
+        }
+        if (!parser->current_def && !parser->control_len && !parser->macro_body.active) {
+            if (strcmp(token.lexeme, "private") == 0) {
+                parser_private_open(parser, token);
+                continue;
+            }
+            if (parser->private_open && strcmp(token.lexeme, "end") == 0) {
+                parser_private_close(parser, token);
+                continue;
+            }
         }
         if (strcmp(token.lexeme, "word") == 0) {
             if (parser_eof(parser)) {
@@ -59345,6 +59724,9 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
             free(msg);
         }
         if (parser->current_def) diag_report(parser, "parser-definition-unclosed", "unclosed definition at EOF", &at);
+        if (parser->private_open) {
+            diag_report(parser, "parser-control-unclosed", "unclosed private block at EOF", &parser->private_tok);
+        }
         if (parser->control_len) diag_report(parser, "parser-control-unclosed", "unclosed control structure at EOF", &at);
         diag_finish();
     }
@@ -59358,6 +59740,12 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
     }
     if (parser->current_def) {
         fprintf(stderr, "[error] unclosed definition at EOF\n");
+        exit(1);
+    }
+    if (parser->private_open) {
+        g_diag_at = parser->private_tok;
+        g_diag_at_set = true;
+        fprintf(stderr, "[error] [parser-control-unclosed] unclosed private block at EOF\n");
         exit(1);
     }
 }

@@ -344,7 +344,7 @@ end
 
 #__time_tz_reserve [*] -> [*]
 # The cell local_offset keeps its zone in, and the lock its first call
-# takes (core.sl's __tls_lock), in .bss.
+# takes (core.sl's _tls_lock), in .bss.
 word __time_tz_reserve
     "time_local_tz: resq 2" ct-output-append-bss
 end
@@ -366,9 +366,9 @@ __time_tz_reserve
 word local_offset
     __time_tz @ 0 == if
         # (one thread reads the zone; another waits for it)
-        __time_tz 8 + __tls_lock
+        __time_tz 8 + _tls_lock
         __time_tz @ 0 == if __time_tz tz_local ! end
-        __time_tz 8 + __tls_unlock
+        __time_tz 8 + _tls_unlock
     end
     __time_tz @ swap tz_offset
 end

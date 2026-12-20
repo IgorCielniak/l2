@@ -37,6 +37,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 - l2docs: `E` opens the entry's file at its line in lev, `R` runs an
   example (the terminal handed to it; under `--screen` its output is
   shown under its entry).
+- text.sl keeps where its lines start, as far as asked for, forgetting
+  the lines after an edit: `tb_line_start` is O(1) and `tb_line_of` a
+  binary search once known (lev drew line 60000 of main.c in 1 s, now
+  in 20 ms). lev keeps the highlighter's state at every 256th line,
+  `keyword?` is a map, and in a text over 100 KB the stack line waits
+  for the typing to pause.
 - tree-sitter-l2: `try_block` (except.sl's `try`, with a `catch_clause` or
   a `finally_clause`), highlighted, folded and indented.
 - l2c's eval library lets the compile-time VM's lock go when an eval

@@ -101,6 +101,7 @@ import evloop.sl
 import pty.sl
 import poll.sl
 import except.sl
+import time.sl
 
 extern eval 2 0
 extern eval_file 2 0
@@ -135,9 +136,10 @@ const NK_COLS 2
 struct Buf
     field tb 8                  # the text (text.sl)
     field last 8                # where its last change was: undo puts the cursor there
-    field hl_chg 8              # the highlighting state cached: changes, line, state
-    field hl_line 8
+    field hl_line 8             # the highlighting state cached: a line (-1: none) and its state
     field hl_state 8
+    field hl_marks 8            # the states at every 256th line, as far as known (a dyn_arr)
+    field hl_dirty 8            # where the first change since is, plus 1 (0: none)
     field marks 8               # a-z: text.sl marks, 0 for unset (26 cells)
     field diags 8               # the compiler's diagnostics (a dyn_arr of Diag records)
     field diag_chg 8            # the changes the text had when they were made, -1 for none
@@ -238,6 +240,7 @@ global g_rec                    # the keys of the command being typed
 global g_replay                 # > 0 while . plays keys
 global g_isdot                  # 1 while the command is .
 global g_changes                # changes made to any text (the listeners count)
+global g_keywords               # keyword?'s words (an smap), made when first asked
 global g_changes_at             # ... when the command began
 global g_group_tb               # the text a command's undo group is open on
 global g_incmd                  # 1 between a command's first key and its end
@@ -283,6 +286,8 @@ global g_chk_code               # ... its exit code
 global g_chk_w                  # ... the loop's watchers of its output and its end
 global g_chk_cw
 global g_idle_timer             # the timer that checks after a pause in the typing
+global g_changed_at             # when a text last changed (monotonic_ns)
+global g_stk_timer              # the redraw after a pause, for the stack line of a big text
 global g_autocheck              # 1: L2 files are checked as they change (:set check)
 global g_eval_ready             # 1 once the eval session has the libraries scripts use
 global g_run_out                # where :run builds programs (a path; 0: not yet)
@@ -532,11 +537,11 @@ word buf-new
     with tb b in
         b @ tb @ Buf.tb!
         b @ 0 Buf.last!
-        b @ -1 Buf.hl_chg!
+        b @ 0 Buf.hl_line! b @ 0 Buf.hl_state! b @ 0 Buf.hl_marks! b @ 0 Buf.hl_dirty!
         b @ 208 halloc dup 208 0 memset Buf.marks!
         b @ 4 da_new Buf.diags! b @ -1 Buf.diag_chg!
         b @ 0 Buf.term! b @ 0 Buf.name! b @ 0 Buf.namen!
-        tb @ q( b | 2drop drop b @ swap Buf.last! g_changes g_changes @ 1 + ! ) tb_listen
+        tb @ q( b | 2drop drop dup b @ swap Buf.last! b @ swap hl-touch g_changes g_changes @ 1 + ! g_changed_at monotonic_ns ! ) tb_listen
         g_bufs b @ push
         b @
     end
@@ -2608,7 +2613,8 @@ word ex-edit
                     26 upto 8 * b @ Buf.marks@ + dup @ if b @ Buf.tb@ over @ tb_mark_free end 0 ! end
                     b @ Buf.tb@ tb_free
                     b @ tb @ Buf.tb!
-                    tb @ q( b | 2drop drop b @ swap Buf.last! g_changes g_changes @ 1 + ! ) tb_listen
+                    b @ 1 Buf.hl_dirty!
+                    tb @ q( b | 2drop drop dup b @ swap Buf.last! b @ swap hl-touch g_changes g_changes @ 1 + ! g_changed_at monotonic_ns ! ) tb_listen
                     g_wins @ da_len upto
                         g_wins @ swap da_get
                         dup Win.buf@ b @ == if dup tb @ 0 0 tb_mark_new Win.cur! end
@@ -3135,6 +3141,14 @@ end
 # the cursor or the text moves).
 word stack-line
     g_stk_buf @ cbuf == g_stk_chg @ g_changes @ == and g_stk_pos @ cpos == and if g_stk_text @ g_stk_n @ ret end
+    # (in a big text, while the typing goes on, the stack shown stays: the
+    # analysis, of the whole text, runs once it pauses)
+    g_headless @ not g_stk_text @ 0 != and g_stk_buf @ cbuf == and g_stk_chg @ g_changes @ != and
+    ctb tb_len 100000 > and monotonic_ns g_changed_at @ - 300000000 < and if
+        g_stk_timer @ if g_stk_timer @ ev_cancel end
+        g_stk_timer g_loop @ 320 0 q( drop g_stk_timer 0 ! draw g_scr @ tui_render ) ev_timer !
+        g_stk_text @ g_stk_n @ ret
+    end
     g_stk_text @ if g_stk_text @ g_stk_n @ str_free end
     stack-at-cursor g_stk_n swap ! g_stk_text swap !
     g_stk_buf cbuf ! g_stk_chg g_changes @ ! g_stk_pos cpos !
@@ -3597,12 +3611,17 @@ const HL_EFFECT 6
 word keyword?
     with a n in
         n @ 0 == n @ 9 > or if 0 ret end
-        " word end if else while do for with in begin again ret break continue import const global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat "
-        32 strbuf_new 32 strbuf_append_char a @ n @ strbuf_append 32 strbuf_append_char
-        with ka kn sb in
-            ka @ kn @ sb @ strbuf_str contains?
-            sb @ strbuf_free
+        g_keywords @ 0 == if
+            64 smap_new
+            "word end if else while do for with in begin again ret break continue import const global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat"
+            split_ws
+            with sl in
+                sl @ strlist_len upto sl @ swap strlist_get 1 smap_set end
+                sl @ strlist_free
+            end
+            g_keywords swap !
         end
+        g_keywords @ a @ n @ smap_has? nip
     end
 end
 
@@ -3691,6 +3710,43 @@ word hl-line
     end
 end
 
+#hl-next-state [*, addr, len | state] -> [* | state]
+# The state the next line starts in, as hl-line gives it, without classing
+# the bytes (a string open at the line's end: 1).
+word hl-next-state
+    0
+    with a n st i in
+        st @ if
+            while i @ n @ < if a @ i @ + c@ 34 != else 0 end do
+                a @ i @ + c@ 92 == if i i @ 2 + ! else i i @ 1 + ! end
+            end
+            i @ n @ >= if 1 ret end
+            i i @ 1 + !
+        end
+        while i @ n @ < do
+            a @ i @ + c@
+            with c in
+                c @ 32 == c @ 9 == or if
+                    i i @ 1 + !
+                else
+                    c @ 35 == if 0 ret end
+                    c @ 34 == if
+                        i i @ 1 + !
+                        while i @ n @ < if a @ i @ + c@ 34 != else 0 end do
+                            a @ i @ + c@ 92 == if i i @ 2 + ! else i i @ 1 + ! end
+                        end
+                        i @ n @ >= if 1 ret end
+                        i i @ 1 + !
+                    else
+                        while i @ n @ < if a @ i @ + c@ dup 32 != swap 9 != and else 0 end do i i @ 1 + ! end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
 #hl-attr [* | class] -> [* | attr]
 word hl-attr
     with c in
@@ -3707,36 +3763,64 @@ end
 #l2-file? [* | buf] -> [* | flag]
 word l2-file? Buf.tb@ tb_path ".sl" ends_with? end
 
+#hl-touch [*, buf | pos] -> [*]
+# A change at pos: what the highlighting knows after its line is forgotten
+# (at the next draw).
+word hl-touch
+    with b p in
+        b @ Buf.hl_dirty@ dup 0 == swap p @ 1 + > or if b @ p @ 1 + Buf.hl_dirty! end
+    end
+end
+
+#hl-sync [* | buf] -> [*]
+# The states known for lines after the first change forgotten.
+word hl-sync
+    with b in
+        b @ Buf.hl_dirty@ 0 == if ret end
+        b @ Buf.tb@ dup b @ Buf.hl_dirty@ 1 - over tb_len min tb_line_of
+        with tb c in
+            b @ Buf.hl_marks@ dup if
+                while dup da_len 1 > if dup da_len 1 - 256 * c @ > else 0 end do da_pop drop end
+                b @ swap Buf.hl_marks!
+            else
+                drop
+            end
+            b @ Buf.hl_line@ c @ > if b @ -1 Buf.hl_line! end
+        end
+        b @ 0 Buf.hl_dirty!
+    end
+end
+
 #hl-state-at [* | line] -> [* | state]
-# Whether the line starts inside a string (a cache per buffer: kept while
-# the text does not change).
+# Whether the line starts inside a string: from the nearest line before it
+# whose state is known (the line asked for last, every 256th line), the
+# lines between highlighted.
 word hl-state-at
     cbuf
     with l b in
-        b @ Buf.hl_chg@ g_changes @ == b @ Buf.hl_line@ l @ <= and if
-            b @ Buf.hl_line@ b @ Buf.hl_state@
-        else
-            0 0
+        b @ hl-sync
+        b @ Buf.hl_marks@ 0 == if b @ 16 da_new 0 da_push Buf.hl_marks! end
+        b @ Buf.hl_marks@ dup da_len 1 - l @ 256 / min
+        with ms k in
+            k @ 256 * ms @ k @ da_get
         end
         with from st in
-            from @ l @ < if
-                from @ lstart l @ lstart over - slice
-                with a n in
-                    0
-                    with i in
-                        while i @ n @ < do
-                            a @ i @ + n @ i @ - 10 index_of_byte
-                            dup 0 < if drop n @ i @ - end
-                            with len in
-                                a @ i @ + len @ st @ hl-line st swap !
-                                i i @ len @ + 1 + !
-                            end
-                        end
+            b @ Buf.hl_line@ from @ > b @ Buf.hl_line@ l @ <= and if
+                from b @ Buf.hl_line@ ! st b @ Buf.hl_state@ !
+            end
+            from @
+            while dup l @ < do
+                with i in
+                    i @ ltext
+                    with a n in a @ n @ st @ hl-next-state st swap ! a @ n @ str_free end
+                    i @ 1 +
+                    dup 256 % 0 == over 256 / b @ Buf.hl_marks@ da_len == and if
+                        b @ Buf.hl_marks@ st @ da_push b @ swap Buf.hl_marks!
                     end
-                    a @ n @ str_free
                 end
             end
-            b @ g_changes @ Buf.hl_chg! b @ l @ Buf.hl_line! b @ st @ Buf.hl_state!
+            drop
+            b @ l @ Buf.hl_line! b @ st @ Buf.hl_state!
             st @
         end
     end

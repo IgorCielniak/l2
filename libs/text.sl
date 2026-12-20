@@ -14,9 +14,10 @@
 # ended by "\n" but the last.  The text is pieces of two strings that
 # never change: the original (the file as read) and an append buffer that
 # every insertion adds to, so an edit costs O(pieces) and keeps no copy
-# of the text.  Each piece knows its newlines, so line <-> position is
-# O(pieces) too.  Words that give text give a new string: free it with
-# str_free.
+# of the text.  Each piece knows its newlines, and where each line starts
+# is kept as far as it was asked for (an edit forgets the lines after it):
+# line -> position is O(1) and position -> line O(log lines) once known.
+# Words that give text give a new string: free it with str_free.
 #
 # A mark is a position that moves with the text around it.  Its gravity
 # decides an insertion right at it: 0 (left) stays before the new text, 1
@@ -44,6 +45,7 @@
 #   [tb + 88] the path (a string), 0 for none   [tb + 96] its length
 #   [tb + 104] the file's mtime (ns) when read or saved   [tb + 112] its size
 #   [tb + 120] the undo node saved last (0: the root, when opened)
+#   [tb + 128] where the lines start, as far as known (a dyn_arr; 0 none)
 # Piece (32 bytes): [+0] 0 the original, 1 the append buffer, [+8] start,
 #   [+16] length, [+24] its newlines.
 # Mark (16 bytes): [+0] position, [+8] gravity.
@@ -149,9 +151,9 @@ end
 #__tb_from [*, addr | len] -> [* | tb]
 # A buffer whose original text is the string (the buffer owns it).
 word __tb_from
-    128 halloc
+    136 halloc
     with a n tb in
-        128 for tb @ 128 r@ - + 0 c! end
+        136 for tb @ 136 r@ - + 0 c! end
         tb @ a @ !
         tb @ 8 + n @ !
         tb @ 16 + 64 strbuf_new !
@@ -244,6 +246,7 @@ word tb_free
         tb @ @ tb @ 8 + @ str_free
         tb @ 16 + @ strbuf_free
         tb @ 88 + @ if tb @ 88 + @ tb @ 96 + @ str_free end
+        tb @ 128 + @ if tb @ 128 + @ da_free end
         tb @ hfree
     end
 end
@@ -319,38 +322,96 @@ word tb_byte
     end
 end
 
+#__tb_lines_to [*, tb | line] -> [* | starts]
+# Where the lines start (a dyn_arr: line i at [i]), known through the line
+# (through the last line, for a line past it).
+word __tb_lines_to
+    with tb line in
+        tb @ 128 + @ 0 == if tb @ 128 + 64 da_new 0 da_push ! end
+        tb @ 128 + @ da_len line @ > if tb @ 128 + @ ret end
+        # (on from the start of the last line known)
+        tb @ 128 + @ dup da_len 1 - da_get 0
+        with s at in
+            tb @ __tb_npieces upto
+                tb @ swap __tb_pget
+                with p in
+                    at @ p @ 16 + @ + s @ > if
+                        tb @ p @ __tb_ptext
+                        s @ at @ - 0 max
+                        with a n o in
+                            while o @ n @ < tb @ 128 + @ da_len line @ <= and do
+                                a @ o @ + n @ o @ - 10 index_of_byte
+                                dup 0 < if
+                                    drop n @ o swap !
+                                else
+                                    o @ + 1 + dup o swap !
+                                    at @ + tb @ 128 + @ swap da_push tb @ 128 + swap !
+                                end
+                            end
+                        end
+                        tb @ 128 + @ da_len line @ > if tb @ 128 + @ ret end
+                    end
+                    at at @ p @ 16 + @ + !
+                end
+            end
+        end
+        tb @ 128 + @
+    end
+end
+
+#__tb_cut_lines [*, tb | pos] -> [*]
+# The starts of the lines after pos forgotten (an edit at pos moves them).
+word __tb_cut_lines
+    with tb pos in
+        tb @ 128 + @ 0 == if ret end
+        while tb @ 128 + @ da_len 1 > if tb @ 128 + @ dup da_len 1 - da_get pos @ > else 0 end do
+            tb @ 128 + @ da_pop drop tb @ 128 + swap !
+        end
+    end
+end
+
 #tb_line_start [*, tb | line] -> [* | pos]
 # Where the line starts (the end of the text for a line past the last).
 word tb_line_start
-    0 with tb line at in
+    with tb line in
         line @ 0 <= if 0 ret end
-        tb @ __tb_npieces upto
-            tb @ swap __tb_pget
-            with p in
-                p @ 24 + @ line @ >= if
-                    # the line-th newline is in this piece
-                    tb @ p @ __tb_ptext
-                    with a n in
-                        n @ upto
-                            a @ over + c@ 10 == if
-                                line line @ 1 - !
-                                line @ 0 == if at @ + 1 + ret end
-                            end
-                            drop
-                        end
-                    end
-                end
-                line line @ p @ 24 + @ - !
-                at at @ p @ 16 + @ + !
-            end
+        tb @ line @ __tb_lines_to
+        dup da_len line @ > if line @ da_get ret end
+        drop tb @ tb_len
+    end
+end
+
+#__tb_line_in [*, starts | pos] -> [* | line]
+# The line pos is on, by the lines' starts (pos before the last one's).
+word __tb_line_in
+    0 2 pick da_len 1 -
+    with ls pos lo hi in
+        # (ls[lo] <= pos < ls[hi])
+        while hi @ lo @ - 1 > do
+            lo @ hi @ + 2 /
+            dup ls @ swap da_get pos @ <= if lo swap ! else hi swap ! end
         end
-        tb @ tb_len
+        lo @
     end
 end
 
 #tb_line_of [*, tb | pos] -> [* | line]
 # The line pos is on.
 word tb_line_of
+    over 128 + @
+    with tb pos ls in
+        ls @ if
+            ls @ da_len 1 > if
+                ls @ dup da_len 1 - da_get pos @ > if ls @ pos @ __tb_line_in ret end
+            end
+        end
+        tb @ pos @ __tb_line_of_scan
+    end
+end
+
+#__tb_line_of_scan [*, tb | pos] -> [* | line]
+# The line pos is on, counting the newlines before it.
+word __tb_line_of_scan
     0 0 with tb pos at line in
         tb @ __tb_npieces upto
             tb @ swap __tb_pget
@@ -428,6 +489,7 @@ end
 word __tb_delete
     with tb pos n in
         n @ 0 <= if ret end
+        tb @ pos @ __tb_cut_lines
         tb @ pos @ __tb_split
         tb @ pos @ n @ + __tb_split
         with i j in
@@ -448,6 +510,7 @@ end
 word __tb_insert
     with tb pos a n in
         n @ 0 <= if ret end
+        tb @ pos @ __tb_cut_lines
         tb @ 16 + @ strbuf_len
         a @ n @ __tb_nl
         with start nl in

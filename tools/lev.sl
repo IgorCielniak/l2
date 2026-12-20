@@ -5687,6 +5687,47 @@ word opt-var
     drop 0
 end
 
+#opt-at [* | i] -> [* | id]
+# The option listed i-th in the help: tabstop and shiftwidth first, then
+# the others as numbered.
+word opt-at
+    dup 2 < if 12 + ret end
+    dup 13 < if 1 - ret end
+    drop 14
+end
+
+#opt-short [* | id] -> [*, addr | len]
+# The option's short name (its name when it has none).
+word opt-short
+    dup 1 == if drop "et" ret end
+    dup 2 == if drop "nu" ret end
+    dup 3 == if drop "ai" ret end
+    dup 4 == if drop "hls" ret end
+    dup 5 == if drop "is" ret end
+    dup 6 == if drop "ic" ret end
+    dup 7 == if drop "scs" ret end
+    dup 12 == if drop "ts" ret end
+    dup 13 == if drop "sw" ret end
+    dup 14 == if drop "cb" ret end
+    opt-name
+end
+
+#opt-show-short [*, sb | id] -> [* | sb]
+# opt-show with the short name.
+word opt-show-short
+    with sb i in
+        i @ opt-kind
+        with k in
+            k @ 0 == if
+                sb @ i @ opt-var @ not if "no" strbuf_append end i @ opt-short strbuf_append ret
+            end
+            sb @ i @ opt-short strbuf_append 61 strbuf_append_char
+            k @ 1 == if i @ opt-var @ strbuf_append_int ret end
+            i @ opt-var @ if "unnamed" strbuf_append end
+        end
+    end
+end
+
 #opt-kind [* | id] -> [* | kind]
 # 0 on or off, 1 a number, 2 a word.
 word opt-kind
@@ -6504,16 +6545,18 @@ word doc-cmd-head with ta tn in "" "" ta @ tn @ doc-cmd end end
 word define-command-docs
     16 da_new g_cmddocs swap !
     "FILES AND QUITTING" doc-cmd-head
-    "w write" ":w [FILE]" "write the buffer to its file (to FILE, which it is the buffer of from then on)" doc-cmd
-    "q quit" ":q" "close the window; the last one quits lev.  Refused while the buffer has changes not written and no other window shows it, and, in the last window, while any buffer has: :q! closes all the same" doc-cmd
+    "w write" ":w [FILE]" "write the buffer to its file (to FILE, which it is the buffer of from then on).  A file something else wrote since it was read, or one opened with -R, is written over only with :w!" doc-cmd
+    "q quit" ":q" "close the window; the last one quits lev.  Refused while the buffer has changes not written and no other window shows it, and, in the last window, while any buffer has; in a terminal's window while its program runs: :q! closes all the same (and ends the program)" doc-cmd
     "wq" ":wq" "write, then :q" doc-cmd
     "x" ":x" "write when the buffer changed, then :q" doc-cmd
     "qa qall" ":qa" "quit (refused while a buffer has changes not written or a terminal's program runs, which it names: :qa! quits all the same)" doc-cmd
     "wa" ":wa" "write every changed buffer (an error for one without a file)" doc-cmd
     "wqa" ":wqa" "write the changed buffers, then quit (not when one could not be written)" doc-cmd
     "xa" ":xa" "the same as :wqa" doc-cmd
-    "e edit" ":e FILE" "the file in the window, or a directory's listing (:e! without FILE reads the buffer's file again, its changes dropped)" doc-cmd
+    "e edit" ":e [FILE]" "the file in the window, or a directory's listing; without FILE the buffer's file read again (refused when it has changes, which :e! drops); :e # the buffer the window showed before (Ctrl-^)" doc-cmd
     "recover" ":recover[!]" "the buffer's text made its recovery copy's (kept in ~/.local/state/lev/recover while it has changes not written; lev says when a file opened has one); :recover! drops the copy" doc-cmd
+    "r read" ":r FILE, :r !CMD" "the file's lines, or the command's output, below the cursor's line" doc-cmd
+    "!" ":!CMD, :{range}!CMD" "the command in a terminal's window; with a range the lines given to it and replaced by its output (:%!sort)" doc-cmd
     "open" ":open [FILE|DIR]" "a new empty buffer in the window; with FILE the file there, with DIR its listing (Enter opens the line's file or directory, - goes up, R reads it again)" doc-cmd
     "WINDOWS AND BUFFERS" doc-cmd-head
     "sp split" ":sp [FILE]" "split the window: the file (or this buffer) in a new one above" doc-cmd
@@ -6525,12 +6568,6 @@ word define-command-docs
     "bn" ":bn" "the next buffer in the window" doc-cmd
     "bp" ":bp" "the buffer before" doc-cmd
     "b" ":b N|NAME" "buffer N (as :ls numbers them), or the one whose name has NAME in it" doc-cmd
-    "r read" ":r FILE, :r !CMD" "the file's lines, or the command's output, below the cursor's line" doc-cmd
-    "!" ":!CMD, :{range}!CMD" "the command in a terminal's window; with a range the lines given to it and replaced by its output (:%!sort)" doc-cmd
-    "g global" ":[range]g/RE/CMD" "CMD (a : command) on each line RE matches (the whole file without a range); :g! and :v the lines it does not match; without CMD the lines shown" doc-cmd
-    "v vglobal" ":[range]v/RE/CMD" "the same as :g!" doc-cmd
-    "sor sort" ":[range]sort[!] [n] [i] [u]" "the lines (all without a range) sorted: n by their first number, i case ignored, u the same ones once, ! the other way" doc-cmd
-    "norm normal" ":[range]normal KEYS" "the keys (as maps write them: <Esc>, <CR>) run in normal mode, on each line of the range" doc-cmd
     "ls" ":ls" "the buffers: % the window's, # its alternate, + one with changes not written" doc-cmd
     "bd bdelete" ":bd[!] [N|NAME]" "the buffer deleted (the window's without N): its windows show another; one with changes only with !" doc-cmd
     "copen" ":copen" "the quickfix list in a window at the bottom (Enter on a line goes to its place)" doc-cmd
@@ -6545,7 +6582,7 @@ word define-command-docs
     "clast" ":clast" "the quickfix list's last entry" doc-cmd
     "files" ":files" "the files under the working directory in a picker (as Ctrl-P)" doc-cmd
     "buffers" ":buffers" "the buffers in a picker: Enter shows the one chosen" doc-cmd
-    "mksession" ":mksession[!] [FILE]" "the buffers, the windows (their files, cursors, sizes) and the options written as a script (Session.sl by default) that lev -S FILE or :source FILE runs" doc-cmd
+    "mksession" ":mksession[!] [FILE]" "the buffers, the tab pages and windows (their files, cursors, sizes; not those of no file), the folds and the options written as a script (Session.sl by default) that lev -S FILE or :source FILE runs" doc-cmd
     "mks" ":mks[!] [FILE]" "the same as :mksession" doc-cmd
     "tabnew" ":tabnew [FILE]" "a tab page after this one, a window on the file (an empty buffer without one)" doc-cmd
     "tabe" ":tabe [FILE]" "the same as :tabnew" doc-cmd
@@ -6573,14 +6610,18 @@ word define-command-docs
     "later" ":later [N|Ns|Nm|Nh|Nd]" "N changes on (g+), or the text as it was that long after" doc-cmd
     "undolist" ":undolist" "the last change of each branch of the undo tree: its number, how many changes, when" doc-cmd
     "EDITING" doc-cmd-head
-    "s" ":[range]s/re/text/[g]" "in each line, the first match of the regex (each one, with g) replaced by text, where \\1 ... are the groups; the character after s is the delimiter" doc-cmd
+    "s" ":[range]s/re/text/[g]" "in each line, the first match of the regex (each one, with g; i: case ignored, I: not) replaced by text, where & is the match, \\1 ... the groups and \\r a new line; the character after s is the delimiter (\\/ in the regex: the delimiter itself); an empty regex is the last search, and :s alone does the last again" doc-cmd
     "d" ":[range]d" "delete the lines" doc-cmd
+    "g global" ":[range]g/RE/CMD" "CMD (a : command) on each line RE matches (the whole file without a range); :g! and :v the lines it does not match; without CMD the lines shown" doc-cmd
+    "v vglobal" ":[range]v/RE/CMD" "the same as :g!" doc-cmd
+    "sor sort" ":[range]sort[!] [n] [i] [u]" "the lines (all without a range) sorted: n by their first number, i case ignored, u the same ones once, ! the other way" doc-cmd
+    "norm normal" ":[range]normal KEYS" "the keys (as maps write them: <Esc>, <CR>) run in normal mode, on each line of the range" doc-cmd
     ">" ":[range]>" "indent the lines by sw columns" doc-cmd
     "<" ":[range]<" "unindent them" doc-cmd
     "set" ":set OPTION..." "set options: see |options|" doc-cmd
     "noh" ":noh" "the search's matches no longer highlighted, until the next search" doc-cmd
     "L2 FILES" doc-cmd-head
-    "check" ":check" "the compiler's check of the L2 file, now" doc-cmd
+    "check" ":check" "the compiler's check of the L2 file, now (with :set check it runs after each :w too)" doc-cmd
     "stack" ":stack" "the stack after the token at the cursor, as a message" doc-cmd
     "doc" ":doc [WORD]" "the word's effect, place, comment and source (the word at the cursor's without WORD), in a window" doc-cmd
     "expand" ":expand" "what the macros on the cursor's line expand to (the compiler's --macro-preview)" doc-cmd
@@ -6860,6 +6901,7 @@ word define-key-docs
     KM_MOTION "w W" "the next word's start (W: words between spaces)" doc-key
     KM_MOTION "e E" "the word's end" doc-key
     KM_MOTION "b B" "the word's start, back" doc-key
+    KM_MOTION "ge gE" "back to the end of the word before (gE: of words between spaces)" doc-key
     KM_MOTION "IN THE TEXT" doc-key-head
     KM_MOTION "gg" "the first line (with a count: line count)" doc-key
     KM_MOTION "G" "the last line (with a count: line count)" doc-key
@@ -6871,11 +6913,10 @@ word define-key-docs
     KM_MOTION "SEARCHING" doc-key-head
     KM_MOTION "/ ?" "/{re}<CR>, ?{re}<CR>: the regex searched forward, back (an empty one: the last again)" doc-key
     KM_MOTION "n N" "the last search again, the other way" doc-key
-    KM_MOTION "* #" "the word at the cursor searched forward, back" doc-key
+    KM_MOTION "* #" "the word at the cursor (or the next one on its line) searched forward, back" doc-key
     KM_MOTION "MARKS" doc-key-head
     KM_MOTION "'" "'{a-z}: the mark's line, its first non-blank (m{a-z} sets a mark)" doc-key
     KM_MOTION "`" "`{a-z}: the mark ('' and ``: where the cursor was before the last jump; '< '>: the last selection's ends)" doc-key
-    KM_MOTION "ge gE" "back to the end of the word, the WORD before" doc-key
     KM_MOTION "TEXT OBJECTS (AFTER AN OPERATOR, OR IN VISUAL MODE)" doc-key-head
     KM_MOTION "iw aw" "the word (a run of spaces is one too); aw with the spaces after it, else before" doc-key
     KM_MOTION "iW aW" "the same for words between spaces" doc-key
@@ -6887,10 +6928,9 @@ word define-key-docs
     KM_MOTION "ip ap" "the paragraph's lines; ap with the blank lines after it" doc-key
     # normal mode
     KM_NORMAL "INSERTING" doc-key-head
-    KM_NORMAL "i <Insert>" "insert before the cursor" doc-key
+    KM_NORMAL "i <Insert>" "insert before the cursor (with a count, what is typed goes in count times: 3ix<Esc>; a I A o O too)" doc-key
     KM_NORMAL "a" "insert after it" doc-key
     KM_NORMAL "gi" "insert where insert mode last ended in the buffer" doc-key
-    KM_NORMAL "<C-^>" "the buffer the window showed before (:e #)" doc-key
     KM_NORMAL "I" "insert at the line's first non-blank" doc-key
     KM_NORMAL "A" "insert at the line's end" doc-key
     KM_NORMAL "o" "a new line below, indented as this one, to type on" doc-key
@@ -6922,7 +6962,7 @@ word define-key-docs
     KM_VISUAL "\"" "\"{c}: the register the operator uses (as in normal mode)" doc-key
     KM_NORMAL "m" "m{a-z}: a mark at the cursor (' and ` go to it)" doc-key
     KM_NORMAL "q" "q{a-z}: the keys recorded into a macro, until q again" doc-key
-    KM_NORMAL "@" "@{a-z}: the macro played (count times); @@ the last one again" doc-key
+    KM_NORMAL "@" "@{a-z}: the macro played (count times); @@ the last one again; @: the last : command again" doc-key
     KM_NORMAL "SCROLLING" doc-key-head
     KM_NORMAL "<C-d> <C-u>" "half a window down, up" doc-key
     KM_NORMAL "<C-e> <C-y>" "the text a line (count lines) up, down: the cursor stays on its line while it shows"  doc-key
@@ -6942,7 +6982,6 @@ word define-key-docs
     KM_NORMAL "L2 FILES" doc-key-head
     KM_NORMAL "K" "the word at the cursor's effect, place and comment, in a box" doc-key
     KM_NORMAL "gd" "to the word's definition (in its file)" doc-key
-    KM_NORMAL "gv" "the last selection again" doc-key
     KM_NORMAL "<C-n>" "cursors: the word at the cursor selected, then each time another cursor on the next place with it (selected too); a command then runs at every cursor" doc-key
     KM_NORMAL "<C-x>" "with other cursors: the main one to the next place instead" doc-key
     KM_NORMAL "<C-Down> <C-Up>" "another cursor on the line below, above" doc-key
@@ -6957,9 +6996,11 @@ word define-key-docs
     KM_NORMAL "]d [d" "the next diagnostic, the one before" doc-key
     KM_NORMAL "MODES, WINDOWS, FILES" doc-key-head
     KM_NORMAL "v V <C-v>" "visual mode: characters, lines, a block (|visual|)" doc-key
+    KM_NORMAL "gv" "the last selection again" doc-key
     KM_NORMAL ":" "the command line (|commands|)" doc-key
     KM_NORMAL "<C-w>" "<C-w>{c}: the windows (|windows|)" doc-key
     KM_NORMAL "<C-g>" "the file's name, whether it changed, its lines" doc-key
+    KM_NORMAL "<C-^>" "the buffer the window showed before (:e #)" doc-key
     KM_NORMAL "ZZ" "write when it changed, then close (:x)" doc-key
     KM_NORMAL "ZQ" "close without writing (:q!)" doc-key
     KM_NORMAL "<F1>" "this help" doc-key
@@ -13336,7 +13377,8 @@ word help-cmd-line
             parts @ strlist_len upto
                 parts @ swap strlist_get
                 with a n in
-                    a @ n @ cmd-default? if
+                    # (! is read by the command line itself)
+                    a @ n @ cmd-default? a @ n @ "!" streq or if
                         seen @ a @ n @ 1 smap_set drop
                         sb @ ":" a @ n @ help-anchor drop
                         ls @ strbuf_len if ls @ 32 strbuf_append_char drop end
@@ -13413,6 +13455,8 @@ word define-help-topics
     "insert" "the keys of insert mode" &help-insert help-topic-add
     "cursors" "more than one cursor: Ctrl-N, Ctrl-Down, :mcall" &help-cursors help-topic-add
     "windows" "windows and buffers: Ctrl-W, :sp, :vs, :b" &help-windows help-topic-add
+    "files" "lev's arguments, files, changes on disk, recovery copies, sessions" &help-files help-topic-add
+    "registers" "registers and the clipboard" &help-registers help-topic-add
     "commands" "the : commands, ranges, the command line's keys" &help-commands help-topic-add
     "options" ":set, and the options as they are now" &help-options help-topic-add
     "l2" "L2 files: the stack, K, gd, the checks, :rename, :fmt" &help-l2 help-topic-add
@@ -13464,8 +13508,8 @@ word help-index
     "LEV
 
 lev is a modal text editor, written in L2 and for L2: vi's keys, windows,
-L2 files highlighted, analysed and checked as they are typed, programs in
-windows, and scripts in L2 that call the editor's own words.
+L2 files highlighted, analysed as they are typed and checked when written,
+programs in windows, and scripts in L2 that call the editor's own words.
 
 THIS HELP
 " strbuf_append
@@ -13664,12 +13708,90 @@ THE KEYS
     "<Tab>" "spaces to the next stop of sw columns (expandtab), or a tab (:set noet)" help-row
     "<C-w>" "delete the word before the cursor" help-row
     "<C-u>" "delete back to the line's first non-blank" help-row
+    "<C-r>" "<C-r>{c}: the register's text typed (a-z, \", 0, + * the clipboard)" help-row
+    "<C-c>" "as <Esc>" help-row
     "<C-n> <C-p>" "complete the word: the next candidate, the one before (round through what was typed)" help-row
     "<C-y> <C-e>" "while completing: keep the candidate, put back what was typed" help-row
     "<Left> <Right>" "a character left, right" help-row
     "<Up> <Down>" "the line above, below (the column kept)" help-row
     "<Home> <End>" "the line's start, its end" help-row
     "<F1>" "this help (insert mode ends first)" help-row
+end
+
+#help-files [* | sb] -> [* | sb]
+# The files topic's text: starting lev, files, what keeps work from
+# being lost.
+word help-files
+    "FILES
+
+lev [OPTIONS] [+LINE|+/PAT|+CMD] [FILE|DIR|-]... opens each file in a
+buffer, the first in the window:
+
+" strbuf_append
+    "-o -O -p" "a window for each file, one above another, side by side, or a tab page each" help-row
+    "+LINE +" "the first file at the line, at the last line" help-row
+    "+/PAT" "at the pattern's first match" help-row
+    "-c CMD, +CMD" "the : command run once the files are open (more than one: in turn)" help-row
+    "-R" "read-only: :w refuses (:w! writes), the status line says [RO]" help-row
+    "-" "a buffer of what stdin gives (:w FILE writes it); the keys then come from the terminal" help-row
+    "DIR" "a listing of the directory: <CR> opens the line's file or directory, - goes up, R reads it again" help-row
+    "-u INIT" "the script run at start (NONE: none; see |scripting|)" help-row
+    "-S SESSION" "a session :mksession wrote, made again" help-row
+    "--" "what follows are files" help-row
+    "
+CHANGES ON DISK
+When something else writes a file lev has open, lev reads it again when
+the buffer has no changes (when a window shows it, or the terminal gets
+the focus back), and says so; with changes it warns, and :w refuses to
+write over the other's text (:w! does, :e! takes it).  A file whose
+every line ends in CR LF is read without the CRs and written with them
+([dos]).
+
+RECOVERY COPIES
+While a buffer has changes not written, lev keeps a copy of its text in
+~/.local/state/lev/recover ($XDG_STATE_HOME/lev when that is set), two
+seconds after the typing stops, and when lev is ended by a signal (a
+hangup, SIGTERM) or crashes.  A copy goes when the buffer is written or
+lev quits as asked.  Opening a file that has one says so: :recover takes
+its text (u takes it back), :recover! drops it.  Another lev editing the
+same file is named instead.  However lev ends, the terminal is given back
+(a small process waits for it).
+
+SESSIONS
+:mksession [FILE] writes the buffers, the tab pages and windows (their
+files, cursors, sizes), the folds and the options as a script; lev -S
+FILE or :source FILE makes them again.  Windows of no file (terminals,
+the help, the quickfix list) are left out.
+
+COMMANDS
+" strbuf_append
+    "e open w r recover mksession" help-cmds-of
+end
+
+#help-registers [* | sb] -> [* | sb]
+# The registers topic's text: the registers and the clipboard.
+word help-registers
+    "REGISTERS
+
+\"{c} before a command names the register it uses: y d c x p and their
+kin, visual mode's operators, <C-r>{c} in insert mode and on the
+command line.
+
+" strbuf_append
+    "\"" "the unnamed one: the last yank or delete (the one used without \"{c})" help-row
+    "a-z" "named ones; A-Z appends to a-z" help-row
+    "0" "the last yank" help-row
+    "_" "none: what is deleted into it goes nowhere" help-row
+    "+ *" "the system's clipboard" help-row
+    "
+The clipboard is the system's when there is one: wl-copy and wl-paste
+(Wayland), xclip or xsel (X), else the terminal's (OSC 52, written only).
+lev also keeps it in ~/.local/state/lev, so two levs share it, and a line
+or block yanked in one pastes back in the other as lines or a block.
+:set clipboard=unnamed makes yanks and deletes with no register go to
+the clipboard too, and p without one take it.  LEV_CLIPBOARD=internal
+keeps it inside lev.
+" strbuf_append
 end
 
 #help-windows [* | sb] -> [* | sb]
@@ -13679,9 +13801,11 @@ word help-windows
 
 Each file is in a buffer, and a window shows a buffer.  The windows share
 the screen, above one another and side by side; each has a status line:
-the buffer's name ([+] when it changed since it was written), the
-cursor's line and column, and where the window is in the text (All, Top,
-Bot, a percentage).
+the buffer's name ([+] when it changed since it was written, [dos] when
+its file's lines end in CR LF, which it is written back with, [RO] when it
+was opened with -R), the cursor's line and column, and where the window
+is in the text (All, Top, Bot, a percentage).  A narrow window shows its
+marks and the end of the name before the rest.
 
 CTRL-W, THEN A KEY
 " strbuf_append
@@ -13710,7 +13834,7 @@ windows keep their shares of it.
 
 COMMANDS
 " strbuf_append
-    "sp vs close only res vert bn bp b ls e" help-cmds-of
+    "sp vs close only res vert bn bp b ls bd e" help-cmds-of
 end
 
 #help-commands [* | sb] -> [* | sb]
@@ -13718,18 +13842,45 @@ end
 word help-commands
     "COMMANDS
 
-: starts the command line: <CR> runs it, <Esc> (or <BS> on an empty line)
-cancels it, <Up> and <Down> bring back the lines run before.  On it,
-<Left> <Right> <Home> <End> (<C-b> <C-f> <C-a> <C-e>) move, <BS> <Del>
-<C-d> delete a character, <C-u> <C-k> <C-w> to the start, to the end,
-the word before.  / and ? are search lines, the same way.
+: starts the command line: <CR> runs it, <Esc> or <C-c> (or <BS> on an
+empty line) cancels it, <Up> and <Down> bring back the lines run before.
+On it, <Left> <Right> <Home> <End> (<C-b> <C-f> <C-a> <C-e>) move, <BS>
+<Del> <C-d> delete a character, <C-u> <C-k> <C-w> to the start, to the
+end, the word before.  <Tab> and <S-Tab> complete the word (a command's
+name, a file, a buffer, a help topic, an option; more than one: a box of
+them, <Tab> again the next), <C-r>{c} types a register's text and
+<C-r><C-w> the word at the cursor.  / and ? are search lines, the same
+way.  @: in normal mode runs the last command line again (@@ then too).
 
 A command may start with a range of lines: N (line N), . (the cursor's),
-$ (the last), N,M (from one to the other), % (all of them): :%s/a/b/g,
-:2,5d, :.,$>.  A range alone goes to its line (:12).  ! after the name
-forces the command (:q!, :e!).
+$ (the last), 'x (mark x's), '<,'> (the last selection's, which : in
+visual mode types), each with +N or -N after it (lines down, up; alone:
+from the cursor's), N,M (from one to the other; N;M counts M from N), %
+(all of them): :%s/a/b/g, :2,5d, :.,$>, :.,+3d.  A range alone goes to
+its line (:12).  ! after the name forces the command (:q!, :e!).  A
+name lev does not know is said so.
 " strbuf_append
     help-cmds
+end
+
+#opt-doc [* | id] -> [*, addr | len]
+# What the option does, for the help.
+word opt-doc
+    dup 1 == if drop "expandtab: Tab types spaces, not a tab" ret end
+    dup 2 == if drop "number: the lines' numbers in a column at the left" ret end
+    dup 3 == if drop "autoindent: a new line indented as the one before" ret end
+    dup 4 == if drop "hlsearch: the last search's matches highlighted (:noh until the next)" ret end
+    dup 5 == if drop "incsearch: while / or ? is typed, its matches shown and the cursor at the next" ret end
+    dup 6 == if drop "ignorecase: searches and :s ignore the case" ret end
+    dup 7 == if drop "smartcase: with ignorecase, a pattern with a capital letter does not ignore it" ret end
+    dup 8 == if drop "L2 files checked by the compiler after :w (:check any time; on at start on a terminal)" ret end
+    dup 9 == if drop "under the windows, the stack at the cursor in an L2 file" ret end
+    dup 10 == if drop "the lines changed since git's index marked in the gutter (+ added, ~ changed, _ lines deleted after)" ret end
+    dup 11 == if drop "the mouse: a click puts the cursor there (in its window), a drag selects or moves a status line or a separator, the wheel scrolls; off, the terminal selects text" ret end
+    dup 12 == if drop "tabstop: a tab's columns (1 to 32)" ret end
+    dup 13 == if drop "shiftwidth: the columns of an indent, for > <, Tab and Backspace (1 to 32)" ret end
+    dup 14 == if drop "clipboard: =unnamed: yanks and deletes with no register go to the clipboard too, p without one takes it (=: not)" ret end
+    drop ""
 end
 
 #help-options [* | sb] -> [* | sb]
@@ -13737,23 +13888,19 @@ end
 word help-options
     "OPTIONS
 
-:set NAME... sets options, several at once (:set ts=4 sw=2 noet).  Here
-they are as they are now.
+:set NAME... sets options, several at once (:set ts=4 sw=2 noet): NAME or
+noNAME turns one on or off, NAME! and invNAME the other way, NAME=VALUE
+sets a number or a word, NAME? shows it; :set alone shows them all.  The
+short names (et, nu, ts ...) do as well.  Here they are as they are now.
 
 " strbuf_append
-    "ts=" g_tabstop @ int>str str_cat
-    with a n in a @ n @ "tabstop: a tab's columns (1 to 32)" help-row a @ n @ str_free end
-    "sw=" g_sw @ int>str str_cat
-    with a n in a @ n @ "shiftwidth: the columns of an indent, for > <, Tab and Backspace (1 to 32)" help-row a @ n @ str_free end
-    g_expand @ if "et" else "noet" end "expandtab (et, noet): Tab types spaces, not a tab" help-row
-    g_number @ if "nu" else "nonu" end "number (nu, nonu): the lines' numbers in a column at the left" help-row
-    g_mouse @ if "mouse" else "nomouse" end "the mouse: a click puts the cursor there (in its window), a drag selects or moves a status line or a separator, the wheel scrolls; off, the terminal selects text" help-row
-    g_git @ if "git" else "nogit" end "the lines changed since git's index marked in the gutter (+ added, ~ changed, _ lines deleted after)" help-row
-    g_hls @ if "hls" else "nohls" end "hlsearch (hls, nohls): the last search's matches highlighted (:noh until the next)" help-row
-    g_incsearch @ if "is" else "nois" end "incsearch (is, nois): while / or ? is typed, its matches shown and the cursor at the next" help-row
-    g_autoindent @ if "ai" else "noai" end "autoindent (ai, noai): a new line indented as the one before" help-row
-    g_autocheck @ if "check" else "nocheck" end "check, nocheck: L2 files checked by the compiler after :w (:check any time; on at start on a terminal)" help-row
-    g_showstack @ if "stack" else "nostack" end "stack, nostack: under the windows, the stack at the cursor in an L2 file" help-row
+    14 upto
+        opt-at
+        with i in
+            32 strbuf_new i @ opt-show-short strbuf_detach
+            with a n in a @ n @ i @ opt-doc help-row a @ n @ str_free end
+        end
+    end
 end
 
 #help-l2 [* | sb] -> [* | sb]
@@ -13767,8 +13914,9 @@ it as `l2 lsp` does (libs/l2lsp.sl's analysis of the file and its
 imports).  Under the windows, in normal mode, is the stack after the
 token at the cursor, as `l2 stack` follows it (:set nostack hides it).
 
-The compiler checks the file (--check, on a copy of the text) when the
-typing pauses (:set check, on at start on a terminal) and at :check: a
+The compiler checks the file (--check, on a copy of the text) after each
+:w (:set check, on at start on a terminal; a file is not checked, its
+compile-time code not run, just because it was opened) and at :check: a
 diagnostic's place is underlined, its line's number red for an error,
 yellow for a warning, and its message is shown under the windows when the
 cursor is on its line.  The checks run the tree's l2s; --compiler PATH
@@ -13798,11 +13946,13 @@ In such a window, i a I A o O type to the program (<Esc> goes back to
 normal mode, <C-\\> sends the program an Esc), and <CR> on a line naming
 a place (FILE:LINE or FILE:LINE:COL, as the compilers' errors do) goes
 there, in a window showing a file.  A program's buffer is no file's: :w
-refuses it.
+refuses it, and :q refuses its window while the program runs (:q! ends
+it).  :!CMD runs a command in such a window too; :{range}!CMD filters the
+lines through it instead.
 
 COMMANDS
 " strbuf_append
-    "term repl run test send docs db break" help-cmds-of
+    "term ! repl run test send docs db break" help-cmds-of
 end
 
 #help-scripting [* | sb] -> [* | sb]
@@ -13822,7 +13972,11 @@ COMMANDS
     "
 What a script prints is shown as a message (in a box when it is longer
 than a line).  An error thrown in a script (except.sl's throw), or one
-that does not compile, is reported, and the editor goes on.  The maps,
+that does not compile, is reported, and the editor goes on; so is a
+fault in its code (a bad address, a division by 0, calls too deep), and
+Ctrl-C stops a script that runs too long (or a :expand that hangs).  The
+scripts' imports come from the L2 tree lev is in (or $L2_ROOT, or one in
+~/.local/share/l2, /usr/local/share/l2 or /usr/share/l2).  The maps,
 commands, hooks, timers and words a script makes are its own: sourced
 again, it replaces them; :unload, or an error at its top level, takes
 them away, and the ones they replaced come back.

@@ -1481,13 +1481,14 @@ lines), and Tab completes a word's name.
 
 ### The editor
 
-`l2 lev [FILE...]` (`build/lev`, `tools/lev.sl`) is a modal editor written in L2,
+`l2 lev [FILE|DIR|-...]` (`build/lev`, `tools/lev.sl`) is a modal editor written in L2,
 on `libs/text.sl` (the text: a piece table, marks, an undo tree), `libs/tui.sl`
 and `stdlib/evloop.sl`. `:help [TOPIC]` (or F1, in normal, visual and insert mode) opens
 its help in the window: the modes, each mode's keys and the `:` commands (listed from
 the editor's keymaps and command table, so a script's maps and commands are there
-too, with what `key-doc` and `command-doc` say of them), L2 files, programs in
-windows, scripting and the words a script calls. Enter follows a `|link|`, Tab goes
+too, with what `key-doc` and `command-doc` say of them), files and recovery,
+registers and the clipboard, L2 files, programs in windows, scripting and the
+words a script calls. Enter follows a `|link|`, Tab goes
 to the next one, Ctrl-O back, `/` searches, and q or Esc puts back what the window
 showed. `:help KEYS` goes to a key's line (`:help gU`, `:help <C-w>`), `:help :NAME`
 to a command's. Its keys are vi's:
@@ -1497,13 +1498,18 @@ to a command's. Its keys are vi's:
   `H M L`, `/ ? n N * #`, marks), the operators `d c y > < g~ gu gU` on a motion,
   a text object (`iw aw i( a( i" a" ip ap` ...) or twice for lines, `x X D C s S
   Y p P J r ~`, `u` and Ctrl-R on an undo tree, `.` (the last change again),
-  registers (`"a`, `"+` the system's clipboard through OSC 52), macros (`qa`,
-  `@a`), the jump list (Ctrl-O back and Tab forward over `G gg / n N % { }`, marks,
-  `:N` and `gd`; its places follow the edits).
-- **Insert mode** (`i a I A o O`) types, indenting new lines as the one before;
-  Tab inserts spaces to the next stop, Backspace takes them back; Esc leaves it.
-- **Visual mode** (`v` characters, `V` lines) selects with the motions; an
-  operator acts on the selection, `p` replaces it.
+  registers (`"a`, `"A` appends, `"0` the last yank, `"_` none, `"+` the system's
+  clipboard through wl-copy, xclip or xsel, else OSC 52, shared between levs),
+  macros (`qa`, `@a`, `@@`, `@:`), the jump list (Ctrl-O back and Tab forward over
+  `G gg / n N % { }`, marks, `:N` and `gd`; its places follow the edits), folds
+  (`zf zo zc za zR zM`), several cursors (Ctrl-N, Ctrl-Down).
+- **Insert mode** (`i a I A o O`, a count repeating what is typed) types,
+  indenting new lines as the one before; Tab inserts spaces to the next stop,
+  Backspace takes them back, Ctrl-R types a register, Ctrl-N completes a word; Esc
+  leaves it.
+- **Visual mode** (`v` characters, `V` lines, Ctrl-V a block; `gv` the last one
+  again) selects with the motions; an operator acts on the selection, `p` replaces
+  it, `I` and `A` insert on each line.
 - **Windows**: `:sp` and `:vs` split, Ctrl-W with `h j k l w c o` moves between
   them and closes them. Ctrl-W `+ - < > _ |` (a count for how much) and `=` size
   them, `:res [N]` and `:vert res [N]` too; Ctrl-W `x` exchanges a window with the
@@ -1511,10 +1517,20 @@ to a command's. Its keys are vi's:
   the bottom, the far left or right. Each keeps its share of the screen when the
   terminal changes size, and none gets less than a line of text and its status
   line, or a column.
-- **Commands**: `:w [FILE]`, `:q`, `:wq`, `:x`, `:qa`, `:wa`, `:e FILE`, `:e!`,
-  `:bn`, `:bp`, `:b N`, `:ls`, `:N`, `:[range]s/re/text/[g]` (regex.sl), `:[range]d`,
-  `:[range]>`, `:[range]<`,
-  `:set ts=N sw=N et noet nu nonu ai noai`.
+- **Commands**: `:w [FILE]`, `:q`, `:wq`, `:x`, `:qa`, `:wa`, `:e [FILE|DIR]`, `:e!`,
+  `:e #` (Ctrl-^), `:open`, `:r FILE`, `:r !CMD`, `:!CMD`, `:bn`, `:bp`, `:b N|NAME`,
+  `:bd`, `:ls`, `:N`, `:[range]s/re/text/[gi]` (regex.sl), `:[range]d`, `:[range]>`,
+  `:[range]<`, `:g/re/CMD`, `:v`, `:sort`, `:normal`, `:{range}!CMD` (a filter),
+  tab pages (`:tabnew`, `gt`), the quickfix list (`:grep`, `:copen`, `:cn`),
+  sessions (`:mksession`, `lev -S`), `:set` (`:set ts=4 sw=2 noet ic scs`,
+  `:set nu?`, `:set` alone lists them). Ranges are vi's (`'<,'>`, `'a`, `.,+3`, `%`);
+  Tab completes the command line.
+- **Files**: `lev -o/-O/-p FILES` (windows or tab pages), `+N`, `+/PAT`, `-c CMD`,
+  `-R`, `-` (stdin), a directory's listing. A file something else wrote is read
+  again when the buffer has no changes, and `:w` refuses to write over it (`:w!`);
+  CRLF files stay CRLF. Changes not written are kept in recovery copies in
+  `~/.local/state/lev/recover` (written after a pause, on a hangup, SIGTERM or a
+  crash; `:recover` takes one), and the terminal is given back however lev ends.
 
 L2 files are highlighted (comments, strings, numbers, keywords, the names being
 defined, effect comments), and lev knows them as `l2 lsp` does (`libs/l2lsp.sl`'s
@@ -1523,7 +1539,7 @@ analysis of the file and its imports):
 - under the windows, the stack after the token at the cursor, as `l2 stack`
   follows it (`:set nostack` hides it);
 - the compiler's diagnostics (`--check`, run in the background on a copy of the
-  text when the typing pauses, and by `:check`): the place underlined, the line
+  text after each `:w`, and by `:check`; opening a file runs none of its code): the place underlined, the line
   number in red or yellow, the message under the windows when the cursor is on
   its line; `]d` and `[d` go to the next and the previous one;
 - `K` shows the word at the cursor's effect, file and line and comment; `gd` goes
@@ -1589,7 +1605,8 @@ The script API includes `cursor`, `cursor!`, `insert`, `delete`, `buf-text`,
 `mode-leave`, `mode`, `key-doc` and `command-doc` (what `:help` says of a script's keys
 and commands), and every other word of the editor's is callable too. What a script prints shows as
 a message. An error thrown in a script (except.sl's `throw`) is reported, and so is
-one that doesn't compile; the editor goes on. The session gets only the compile-time
+one that doesn't compile, a fault in its code (a bad address, a division by 0, calls
+too deep), and Ctrl-C stops one that runs too long; the editor goes on. The session gets only the compile-time
 words of quot.sl, except.sl, arr.sl and gvars.sl (`q(`, `try`, `upto`/`range`,
 `global`). Their runtime words, and any other, are the editor's own, so a script
 shares the editor's heap and its `try`. A script's `import` would compile separate

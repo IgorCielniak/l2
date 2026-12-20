@@ -191,6 +191,25 @@ word wait_code
     0 waitpid swap dup 0 < if nip else drop exit_code end
 end
 
+#pidfd_open [* | pid] -> [* | fd]
+# A descriptor for the child (close-on-exec): readable (POLLIN, EPOLLIN)
+# once it has ended, so a poller can wait for it; a negative errno.
+word pidfd_open 0 syscall.pidfd_open end
+
+#pidfd_reap [* | pidfd] -> [* | code]
+# Waits for the child of a pidfd to end (at once when it has) and gives
+# its exit code; a negative errno.
+word pidfd_reap
+    {}:16 8 +
+    with fd info in
+        3 fd @ info @ 4 0 syscall.waitid
+        dup 0 < if ret end
+        drop
+        # si_code: 1 exited, else ended by the signal si_status
+        info @ 8 + i32@ 1 == if info @ 24 + i32@ else info @ 24 + i32@ 128 + end
+    end
+end
+
 # ---------------------------------------------------------------------------
 #  Commands
 # ---------------------------------------------------------------------------

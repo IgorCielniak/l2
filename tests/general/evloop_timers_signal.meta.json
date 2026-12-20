@@ -1,0 +1,3 @@
+{
+  "description": "evloop.sl: one-shot timers run in the order of their times, a repeating timer until cancelled, a signal sent to the program once, and every watcher ended at the end."
+}

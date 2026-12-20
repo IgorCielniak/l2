@@ -494,6 +494,25 @@ word await_readable POLLIN await_fd end
 # Suspends the current task until fd is writable (POLLOUT).
 word await_writable POLLOUT await_fd end
 
+#async_sleep_ms [* | ms] -> [*]
+# Suspends the current task for ms milliseconds (it waits on a timer
+# descriptor, so the other tasks run meanwhile, and the scheduler sleeps
+# when none can); 0 or less only yields.
+word async_sleep_ms
+    dup 0 <= if drop yield ret end
+    CLOCK_MONOTONIC 526336 syscall.timerfd_create
+    dup 0 < if drop drop yield ret end
+    with ms fd in
+        # an itimerspec: no interval, then the first expiry
+        {}:4 8 +
+        dup 0 ! dup 8 + 0 !
+        dup 16 + ms @ 1000 / ! dup 24 + ms @ 1000 % 1000000 * !
+        fd @ 0 rot 0 syscall.timerfd_settime drop
+        fd @ await_readable
+        fd @ syscall.close drop
+    end
+end
+
 # ── Non-blocking I/O for tasks ───────────────────────────────
 
 #set_nonblocking [* | fd] -> [* | result]

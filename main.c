@@ -5453,6 +5453,9 @@ static void ct_intrinsic_rot(CompileTimeVM *vm) {
 
 static void ct_intrinsic_pick(CompileTimeVM *vm) {
     int64_t idx = ct_pop_int(vm);
+    /* (in a word native code called, the cells below its own are the
+     * native stack's) */
+    if (idx >= 0 && (size_t)(idx + 1) > vm->stack.len) ct_stack_reach(vm, (size_t)idx + 1);
     if (vm->runtime_mode && idx >= 0 && (size_t)(idx + 1) > vm->stack.len) {
         /* A running program reads past its live stack: the stack's
          * memory, zero where nothing was pushed. */

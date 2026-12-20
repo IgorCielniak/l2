@@ -51,7 +51,7 @@ let s:asm_label = '^\s*[A-Za-z_.$?@][A-Za-z0-9_.$?@#~]*:'
 " The line that ends an :asm body: a } before any ; comment.
 let s:asm_end = '^[^;]*}'
 " A line that may open or close a block (most lines do neither).
-let s:blocky_words = 'word\|if\|for\|while\|begin\|with\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|upto\|range\|try\|func\|fend\|macro\|end\|again\|else\|;\|:asm\|=>\|block-opener'
+let s:blocky_words = 'word\|if\|for\|while\|begin\|with\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|upto\|range\|try\|func\|fend\|macro\|end\|again\|else\|;\|:asm\|=>\|block-opener\|q(\|)'
 let s:blocky = '\%#=1\C\%(^\|[ \t]\)\%(' . s:blocky_words . '\)\%([ \t]\|$\)\|[{}]'
 " A definition at a line's start: the compilers' scans for a definition's
 " `end`s stop at one.
@@ -262,6 +262,13 @@ function! s:Track(tok, rest, st) abort
     call s:Push(a:st, ';')
   elseif tok ==# '{' || tok[-2 :] ==# '){'
     call s:Push(a:st, '}')
+  elseif tok ==# 'q(' && !has_key(s:own, 'q')
+    " (quot.sl's quotation: its `)` closes it)
+    call s:Push(a:st, ')')
+  elseif tok ==# ')'
+    if s:Top(a:st) ==# ')'
+      call s:Pop(a:st)
+    endif
   elseif tok ==# '=>'
     if s:Top(a:st) ==# 'M'
       call s:Push(a:st, 'C')
@@ -332,6 +339,7 @@ function! s:Step(st, raw) abort
     if first ==# 'end' || first ==# 'again' || first ==# 'else' || first ==# 'do'
           \ || first ==# ';' || first ==# '}' || (first ==# '=>' && s:Top(a:st) !=# 'M')
           \ || ((first ==# 'catch' || first ==# 'finally') && !has_key(s:own, 'try'))
+          \ || (first ==# ')' && s:Top(a:st) ==# ')')
       let level = s:OpenLevel(a:st)
     endif
   endif
@@ -442,7 +450,7 @@ function! GetL2Indent() abort
   " (looked for again after a change that is not to indentation alone)
   if get(b:, 'l2_own_size', -1) != line('$') || b:changedtick - get(b:, 'l2_own_tick', -9) > 1
     let b:l2_own = {}
-    for w in ['upto', 'range', 'try']
+    for w in ['upto', 'range', 'try', 'q']
       if search('\C^\s*word\s\+' . w . '\%(\s\|$\)', 'nw') > 0
         let b:l2_own[w] = 1
       endif

@@ -32,7 +32,7 @@ import fs.sl
 import diff.sl
 
 global __lf_quote       # the closing byte of a quotation open at a line's end (0: none)
-global __lf_stack       # the open blocks: what closes each ('e' end, ';', '}'; 'M' a match, 'C' its clause, 'b' a begin)
+global __lf_stack       # the open blocks: what closes each ('e' end, ';', '}', ')'; 'M' a match, 'C' its clause, 'b' a begin)
 global __lf_from        # the line each opened on (a line opening several is one level)
 global __lf_asm         # inside an :asm body (until its `}`)
 global __lf_pieces      # a line's pieces: kind (0 a token, 1 a quotation's text), offset, length
@@ -42,6 +42,7 @@ global __lf_try         # 1 when except.sl's `try` opens a block, `catch` and `f
                         # text names except.sl and defines no word try)
 global __lf_func        # 1 when defer.sl's `func NAME ... fend` is a definition (the text names
                         # defer.sl and defines no macro func)
+global __lf_quot        # 1 when quot.sl's `q(` opens a block its `)` closes (the text defines no word q)
 global __lf_extra       # more words opening blocks: test.sl's, and those the text registers (a string list)
 global __lf_named       # 1 after a token whose next one is a name (word, block-opener): not tracked
 global __lf_lines       # the text's lines (a string list)
@@ -470,6 +471,10 @@ word __lf_track
         a @ n @ "{" streq
         n @ 1 > if a @ n @ + 1 - c@ '{' == a @ n @ + 2 - c@ ')' == and or end
         if '}' __lf_push ret end
+        __lf_quot @ if
+            a @ n @ "q(" streq if ')' __lf_push ret end
+            a @ n @ ")" streq if ')' __lf_pop_if ret end
+        end
         a @ n @ "=>" streq if __lf_top 'M' == if 'C' __lf_push end ret end
         a @ n @ __lf_end? if __lf_end ret end
         a @ n @ "again" streq if __lf_top dup 'b' == swap 1000 % 'e' == or if __lf_pop end ret end
@@ -723,6 +728,7 @@ word __lf_format_line
                     __lf_try @ if t @ tn @ "catch" streq or t @ tn @ "finally" streq or end
                     t @ tn @ "do" streq __lf_depth 0 > and or
                     t @ tn @ ";" streq or t @ tn @ "}" streq or
+                    __lf_quot @ if t @ tn @ ")" streq __lf_top ')' == and or end
                     t @ tn @ "=>" streq __lf_depth 0 > and __lf_top 'M' != and or
                     if __lf_depth 0 > if level __lf_open_level ! end end
                 end
@@ -831,6 +837,7 @@ word l2fmt_format
         __lf_loops a @ n @ "word upto" __lf_defines? a @ n @ "word range" __lf_defines? or not !
         __lf_try a @ n @ "word try" __lf_defines? not a @ n @ "except.sl" contains? and !
         __lf_func a @ n @ "macro func" __lf_defines? not a @ n @ "defer.sl" contains? and !
+        __lf_quot a @ n @ "word q" __lf_defines? not !
         __lf_named 0 !
         a @ n @ __lf_extras
         __lf_stack @ dup if da_free else drop end

@@ -1,0 +1,3 @@
+{
+  "description": "evloop.sl: a child's exit code, inotify events on a write, a rename and a delete, a pipe's data; each step starts the next, and the loop ends when no watcher is left."
+}

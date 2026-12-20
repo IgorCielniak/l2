@@ -6,6 +6,18 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `stdlib/evloop.sl`: an event loop on epoll that runs a quotation per
+  event: descriptors (`ev_on_fd`), timers (`ev_timer`, one-shot or
+  repeating), signals (`ev_signal`), file changes (`ev_watch`) and children
+  (`ev_child`); `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`. Under it,
+  `stdlib/signalfd.sl` (`sig_block`, `sig_unblock`, `signalfd_new`,
+  `signalfd_read`), `stdlib/inotify.sl` (`inotify_add`, `inotify_read`,
+  `inotify_next`, the `IN_` bits) and process.sl's `pidfd_open` and
+  `pidfd_reap`. async.sl's `async_sleep_ms` waits on a timer.
+- libl2c's eval: `pick` in a word native code called (a quotation reached
+  through `qcall`'s jump) read 0 below the word's own cells; it reads the
+  native stack's, as the other stack words do.
+- `l2 fmt`, Vim and Emacs indent the body of a `q( ... )` quotation.
 - `stdlib/unicode.sl`: terminal widths (`uc_width`, `str_width`), extended
   grapheme clusters (`grapheme_len`, `grapheme_next`, `grapheme_count`,
   `grapheme_width`; every case of GraphemeBreakTest.txt passes) and the

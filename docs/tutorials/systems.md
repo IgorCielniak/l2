@@ -1082,6 +1082,70 @@ and accepting. `examples/http_server_async.sl` serves many connections this way.
 A generator's or task's stacks are small (8 KiB of data stack): deep recursion
 inside one faults on the guard page below its stack.
 
+## An event loop
+
+`evloop.sl` waits on many things at once with one epoll descriptor: descriptors,
+timers, signals, file changes and children. Each watcher has a quotation
+(`quot.sl`) the loop runs when its event comes:
+
+```l2
+import stdlib.sl
+import process.sl
+import evloop.sl
+
+word main
+    ev_new
+    0 box_new
+    with loop n in
+        # every 10 ms; the third run stops the loop
+        loop @ 10 10 q( loop n |
+            drop n @ dup box@ 1 + box!
+            "tick " write_buf n @ box@ puti cr
+            n @ box@ 3 == if loop @ ev_stop end ) ev_timer drop
+        # SIGUSR1 is blocked now: it waits for the loop to read it
+        loop @ SIGUSR1 q( "got signal " write_buf puti cr ) ev_signal drop
+        SIGUSR1 raise drop
+        loop @ ev_run
+        "watchers left: " write_buf loop @ ev_count puti cr
+        n @ box_free
+        loop @ ev_free
+    end
+    0
+end
+```
+
+```output
+got signal 10
+tick 1
+tick 2
+tick 3
+watchers left: 2
+```
+
+`ev_timer` takes the first delay and the interval in milliseconds (an interval of
+0 runs once). `q( loop n | ... )` copies the two locals into the quotation: the
+loop to stop, and the box the runs count in, since a copy of a plain number would
+not change between calls. The loop frees each quotation when its watcher ends, at
+`ev_cancel` or `ev_free`. `ev_run` returns at `ev_stop`, or when no watcher is
+left.
+
+The other watchers:
+
+```l2
+# docs:skip-check (parts of a program: loop, sock and pid are its own)
+loop @ sock EPOLLIN q( drop ... ) ev_on_fd          # sock is readable
+loop @ "src" IN_CREATE IN_MODIFY bor
+    q( ... ) ev_watch                                 # [*, mask, name_addr | name_len]
+loop @ pid q( "exited with " write_buf puti cr ) ev_child
+```
+
+`ev_watch` reads inotify events (`inotify.sl`) and gives each one's mask and the
+name of the file in the watched directory. `ev_child` gives the child's exit code
+once and reaps it; the watcher then ends. `signalfd.sl`, `inotify.sl`, `poll.sl`'s
+`timerfd_new` and `process.sl`'s `pidfd_open` are the descriptors underneath, for
+a program with its own loop. In `async.sl`'s tasks, `async_sleep_ms` waits on a
+timer while the other tasks run.
+
 ## Cleanup with `defer`
 
 `defer.sl` runs words when a function ends, the most recently deferred first. A

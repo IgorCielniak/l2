@@ -466,6 +466,33 @@ test "git: the gutter's signs, ]c [c, :blame, :gdiff, :git"
     "nogit.txt" "a\n" "Ob\e" "6x40" lev out " 1 b" assert-contains
 end
 
+test "sessions: :mksession, :source"
+    "ses" scratch-path mkdir_p drop
+    "ses/b.txt" lines12 write-scratch 2drop "ses/c.txt" "c1\nc2\nc3\nc4\nc5\nc6\n" write-scratch 2drop
+    # (run from ses/: the session's paths from there)
+    "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n9G\n:vs b.txt\r\n7G\n:sp c.txt\r\n5G\n:set sw=7\r\n:mksession!\r" "20x60" lev
+    last-row "session written to Session.sl" assert-str=
+    "ses/Session.sl" read-scratch
+    with ta tn in
+        ta @ tn @ "\"c.txt\" 4 0 " assert-contains
+        ta @ tn @ " ses-cols\n" assert-contains
+        ta @ tn @ " ses-rows\n" assert-contains
+        ta @ tn @ " sw=7 " assert-contains
+    end
+    "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n9G\n:vs b.txt\r\n7G\n:sp c.txt\r\n5G\n:mks\r" "20x60" lev
+    last-row "mksession: Session.sl is there (add ! to write over it)" assert-str=
+    "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n9G\n:vs b.txt\r\n7G\n:sp c.txt\r\n5G" "20x60" lev
+    out str_copy
+    with oa on in
+        # (the windows, files, cursors and sizes again: the same screen)
+        "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n:source Session.sl\r\n:l2 \"\" str_copy say-str\r" "20x60" lev
+        out oa @ on @ assert-str=
+        oa @ on @ str_free
+    end
+    "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n:source Session.sl\r\n:l2 g_sw @ int>str str_copy say-str\r" "20x60" lev
+    last-row "7" assert-str=
+end
+
 test "the screen: line numbers, the status line, the mode"
     "s.txt" text3 "jw" "6x40" lev
     out " 1 hello world

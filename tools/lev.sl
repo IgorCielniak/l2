@@ -51,6 +51,10 @@
 #   Ctrl-W x r R K J H L   their places: exchange, rotate, to the top, bottom, left, right
 #   :                      a command line (Up and Down: the ones before)
 #
+# Sessions: :mksession [FILE] writes the buffers, the windows and the
+# options as an L2 script (Session.sl); lev -S FILE or :source FILE makes
+# them again.
+#
 # Git: in a file git's index has, the gutter marks the lines changed
 # since (+ added, ~ changed, _ lines deleted after; :set nogit turns it
 # off); ]c [c go to the next change, the one before; :blame (the cursor's
@@ -445,6 +449,9 @@ global g_qf                     # the quickfix list: Qf records (a dyn_arr), the
 global g_qf_i
 global g_qf_buf                 # ... its buffer (0: not made yet), and what made it (a strbuf)
 global g_qf_title
+global g_session                # -S's session (a string; 0: none)
+global g_session_n
+global g_ses                    # a session being made again: the frames of its windows (a dyn_arr)
 global g_git                    # 1: the lines changed since git's index marked in the gutter
 global g_pick                   # the picker: its candidates (a strlist of new strings; 0: closed),
 global g_pick_q                 # ... what was typed (a strbuf), the candidates that match it
@@ -4213,6 +4220,8 @@ word define-commands
     "grep" &ex-grep quot cmd-define
     "fold" &ex-fold quot cmd-define
     "blame" &ex-blame quot cmd-define
+    "mksession" &ex-mksession quot cmd-define
+    "mks" &ex-mksession quot cmd-define
     "gdiff" &ex-gdiff quot cmd-define
     "git" &ex-git quot cmd-define
     "folddefs" &c-folddefs quot cmd-define
@@ -4303,6 +4312,8 @@ word define-command-docs
     "clast" ":clast" "the quickfix list's last entry" doc-cmd
     "files" ":files" "the files under the working directory in a picker (as Ctrl-P)" doc-cmd
     "buffers" ":buffers" "the buffers in a picker: Enter shows the one chosen" doc-cmd
+    "mksession" ":mksession[!] [FILE]" "the buffers, the windows (their files, cursors, sizes) and the options written as a script (Session.sl by default) that lev -S FILE or :source FILE runs" doc-cmd
+    "mks" ":mks[!] [FILE]" "the same as :mksession" doc-cmd
     "blame" ":blame" "who changed the cursor's line last, when, and the commit's summary" doc-cmd
     "gdiff" ":gdiff" "the buffer's changes since git's index (the text as it is now), in a window" doc-cmd
     "git" ":git ARGS" "git ARGS in a window, in the file's directory" doc-cmd
@@ -6850,6 +6861,235 @@ word shell-quote-in
         end
         39 strbuf_append_char strbuf_detach
     end
+end
+
+# ---------------------------------------------------------------------------
+#  Sessions: :mksession writes the buffers, the windows and their files,
+#  cursors and sizes, and the options as an L2 script; lev -S FILE or
+#  :source FILE makes them again
+# ---------------------------------------------------------------------------
+
+#ses-start [*] -> [*]
+# A session's start: the current window the only one.
+word ses-start
+    while g_wins @ da_len 1 > do
+        g_wins @ 0 da_get dup g_win @ == if drop g_wins @ 1 da_get end win-close
+    end
+    g_ses @ da_clear drop
+end
+
+#ses-buffer [*, path | path_len] -> [*]
+# A buffer of the file (open, not shown).
+word ses-buffer buf-open drop end
+
+#ses-divide [*, weights..., n | kind] -> [*]
+# The current window split into n (NK_ROWS: top to bottom; NK_COLS: left
+# to right), their shares the weights (the first deepest): the first of
+# them made the current one, the next ones for ses-next.
+word ses-divide
+    layout-all
+    with n kind in
+        g_win @ 8 da_new
+        with w0 fr in
+            fr @ 0 da_push fr swap !
+            n @ 1 - upto
+                drop
+                g_win w0 @ !
+                kind @ w0 @ Win.buf@ win-split
+                fr @ g_win @ da_push fr swap !
+            end
+            fr @ w0 @ da_push fr swap !
+            # (the weights: the last one on top)
+            n @ upto
+                n @ swap - fr @ swap da_get Win.node@ swap Node.wt!
+            end
+            g_win fr @ 1 da_get !
+            g_ses @ fr @ da_push g_ses swap !
+        end
+    end
+end
+
+#ses-rows [*, weights... | n] -> [*]
+word ses-rows NK_ROWS ses-divide end
+
+#ses-cols [*, weights... | n] -> [*]
+word ses-cols NK_COLS ses-divide end
+
+#ses-next [*] -> [*]
+# The next window of the last ses-divide made the current one.
+word ses-next
+    g_ses @ da_last
+    with fr in
+        fr @ 0 da_get 1 +
+        with i in
+            fr @ i @ 0 da_set
+            g_win fr @ i @ 1 + da_get !
+        end
+    end
+end
+
+#ses-done [*] -> [*]
+# The last ses-divide's windows all made.
+word ses-done g_ses @ da_pop da_free drop end
+
+#ses-edit [*, path, path_len, line, col | top] -> [*]
+# The current window on the file, the cursor at the line and the byte in
+# it (from 0), its first line shown top.
+word ses-edit
+    with pa pn l c t in
+        pa @ pn @ buf-open dup cbuf != if g_win @ swap win-show else drop end
+        l @ 0 max nlines 1 - min
+        with ln in ln @ lstart c @ 0 max + ln @ lend min cpos! end
+        clamp-normal set-want
+        g_win @ t @ 0 max nlines 1 - min Win.top!
+    end
+end
+
+#leaf-wins [*, list | node] -> [* | list]
+# The windows under the node, in the order the layout has them, pushed on
+# the list.
+word leaf-wins
+    with l n in
+        n @ Node.kind@ NK_WIN == if l @ n @ Node.win@ da_push ret end
+        n @ Node.kids@ da_len upto n @ Node.kids@ swap da_get l @ swap leaf-wins l swap ! end
+        l @
+    end
+end
+
+#ses-focus [* | i] -> [*]
+# Window i (in the layout's order) made the current one.
+word ses-focus
+    8 da_new g_root @ leaf-wins
+    with i l in
+        i @ 0 >= i @ l @ da_len < and if g_win l @ i @ da_get ! end
+        l @ da_free
+    end
+end
+
+#l2-string [*, sb, addr | len] -> [* | sb]
+# The text as an L2 string literal, on the strbuf.
+word l2-string
+    with sb a n in
+        sb @ 34 strbuf_append_char drop
+        n @ upto
+            a @ swap + c@
+            with ch in
+                ch @ 34 == ch @ 92 == or if sb @ 92 strbuf_append_char drop end
+                ch @ 10 == if sb @ "\\n" strbuf_append drop else sb @ ch @ strbuf_append_char drop end
+            end
+        end
+        sb @ 34 strbuf_append_char
+    end
+end
+
+#ses-emit [*, sb | node] -> [* | sb]
+# The script that makes the node's windows again in the current one.
+word ses-emit
+    with sb n in
+        n @ Node.kind@ NK_WIN == if
+            n @ Node.win@
+            with w in
+                w @ Win.buf@ git-file? not if sb @ "# (a window of no file)\n" strbuf_append ret end
+                w @ Win.buf@ Buf.tb@ w @ Win.cur@ tb_mark_pos
+                with tb p in
+                    tb @ p @ tb_line_of
+                    with l in
+                        tb @ tb_path ses-path
+                        with pa pn in sb @ pa @ pn @ l2-string drop pa @ pn @ str_free end
+                        sb @ 32 strbuf_append_char
+                        l @ strbuf_append_int 32 strbuf_append_char
+                        p @ tb @ l @ tb_line_start - strbuf_append_int 32 strbuf_append_char
+                        w @ Win.top@ strbuf_append_int " ses-edit\n" strbuf_append
+                    end
+                end
+            end
+            ret
+        end
+        n @ Node.kids@
+        with kids in
+            kids @ da_len upto kids @ swap da_get Node.wt@ sb @ swap strbuf_append_int 32 strbuf_append_char drop end
+            sb @ kids @ da_len strbuf_append_int
+            n @ Node.kind@ NK_ROWS == if " ses-rows\n" else " ses-cols\n" end strbuf_append drop
+            kids @ da_len upto
+                with i in
+                    i @ if sb @ "ses-next\n" strbuf_append drop end
+                    sb @ kids @ i @ da_get ses-emit drop
+                end
+            end
+            sb @ "ses-done\n" strbuf_append
+        end
+    end
+end
+
+#ses-path [*, addr | len] -> [*, addr | len]
+# A file's path as a session has it: from the working directory when it
+# is under it, else absolute (a new string).
+word ses-path
+    path_abs getcwd
+    with a n ca cn in
+        n @ cn @ > if a @ n @ ca @ cn @ starts_with? a @ cn @ + c@ 47 == and else 0 end
+        ca @ cn @ str_free
+        if a @ cn @ + 1 + n @ cn @ - 1 - str_copy a @ n @ str_free ret end
+        a @ n @
+    end
+end
+
+#ses-text [*] -> [*, addr | len]
+# The session as a script (a new string).
+word ses-text
+    1024 strbuf_new
+    "# lev's session: lev -S FILE, or :source FILE\nses-start\n" strbuf_append
+    g_bufs @ da_len upto
+        g_bufs @ swap da_get
+        with b in
+            b @ git-file? if
+                b @ Buf.tb@ tb_path ses-path
+                with pa pn in pa @ pn @ l2-string " ses-buffer\n" strbuf_append pa @ pn @ str_free end
+            end
+        end
+    end
+    g_root @ ses-emit
+    8 da_new g_root @ leaf-wins
+    with l in l @ g_win @ da_find strbuf_append_int " ses-focus\n" strbuf_append l @ da_free end
+    "\"set ts=" strbuf_append g_tabstop @ strbuf_append_int " sw=" strbuf_append g_sw @ strbuf_append_int
+    g_expand @ if " et" else " noet" end strbuf_append
+    g_number @ if " nu" else " nonu" end strbuf_append
+    g_autoindent @ if " ai" else " noai" end strbuf_append
+    g_hls @ if " hls" else " nohls" end strbuf_append
+    g_incsearch @ if " is" else " nois" end strbuf_append
+    g_git @ if " git" else " nogit" end strbuf_append
+    "\" ex-run\n" strbuf_append
+    strbuf_detach
+end
+
+#ex-mksession [*] -> [*]
+# :mksession [FILE]: the session written to the file (Session.sl by
+# default; one already there only with !).
+word ex-mksession
+    ex-arg dup 0 == if 2drop "Session.sl" end str_copy
+    with fa fn in
+        fa @ fn @ exists? g_bang @ not and if
+            "mksession: " fa @ fn @ str_cat " is there (add ! to write over it)" str_cat say-str g_msg_err 1 !
+            fa @ fn @ str_free ret
+        end
+        ses-text
+        with ta tn in
+            fa @ fn @ ta @ tn @ file_write 0 < if
+                "mksession: cannot write " fa @ fn @ str_cat say-str g_msg_err 1 !
+            else
+                "session written to " fa @ fn @ str_cat say-str
+            end
+            ta @ tn @ str_free
+        end
+        fa @ fn @ str_free
+    end
+end
+
+#load-session [*] -> [*]
+# -S's session, after the init script.
+word load-session
+    g_session @ 0 == if ret end
+    g_session @ g_session_n @ source drop
 end
 
 # ---------------------------------------------------------------------------
@@ -10361,7 +10601,7 @@ word lev-init
     g_hls 1 ! g_hls_on 1 ! g_incsearch 1 ! g_is_pos -1 !
     32 strbuf_new g_hl_pat swap ! 8 da_new g_shl swap !
     32 strbuf_new g_cmp_typed swap !
-    8 da_new g_qf swap ! 64 strbuf_new g_qf_title swap ! g_git 1 !
+    8 da_new g_qf swap ! 64 strbuf_new g_qf_title swap ! g_git 1 ! 4 da_new g_ses swap !
     32 strbuf_new g_pick_q swap ! 64 da_new g_pick_hits swap ! 32 strbuf_new g_pick_title swap !
     g_mode M_NORMAL !
     define-keys
@@ -10394,6 +10634,7 @@ word run-headless
         g_headless 1 !
         # (without a terminal, only -u's script)
         g_init @ if load-init end
+        load-session
         g_win @ buf-shown
         draw
         ka @ kn @ 10 split_char
@@ -10436,6 +10677,7 @@ word run-tui
     ev_new g_loop swap !
     g_loop @ &on-key quot tui_ev_attach
     load-init
+    load-session
     g_win @ buf-shown
     with te in
         g_autocheck 1 ! check-start
@@ -10480,6 +10722,10 @@ word main
                         i @ 1 + arg str_copy g_compiler_n swap ! g_compiler swap !
                         i i @ 2 + ! continue
                     end
+                    a @ n @ "-S" streq i @ 1 + argc < and if
+                        i @ 1 + arg str_copy g_session_n swap ! g_session swap !
+                        i i @ 2 + ! continue
+                    end
                     a @ n @ "-u" streq i @ 1 + argc < and if
                         i @ 1 + arg str_copy g_init_n swap ! g_init swap !
                         i i @ 2 + ! continue
@@ -10489,7 +10735,7 @@ word main
                         i i @ 2 + ! continue
                     end
                     a @ n @ "--help" streq a @ n @ "-h" streq or if
-                        "usage: lev [-u INIT] [--compiler PATH] [+LINE] [FILE...]\n       lev --screen ROWSxCOLS --keys KEYS [FILE...]\n\n-u INIT: the script evaluated at start (NONE: none; by default\n  ~/.config/lev/init.sl and plugins/*.sl, on a terminal)\n--compiler PATH: the compiler that checks L2 files (the tree's l2s by default)\n\nIn lev, :help (or F1) is the help: the modes, the keys, the commands,\nscripting." puts 0 exit
+                        "usage: lev [-u INIT] [-S SESSION] [--compiler PATH] [+LINE] [FILE...]\n       lev --screen ROWSxCOLS --keys KEYS [FILE...]\n\n-u INIT: the script evaluated at start (NONE: none; by default\n  ~/.config/lev/init.sl and plugins/*.sl, on a terminal)\n-S SESSION: the session (from :mksession) made again, after INIT\n--compiler PATH: the compiler that checks L2 files (the tree's l2s by default)\n\nIn lev, :help (or F1) is the help: the modes, the keys, the commands,\nscripting." puts 0 exit
                     end
                     n @ 1 > a @ c@ 43 == and if a @ 1 + n @ 1 - parse_int if first swap ! else drop end i i @ 1 + ! continue end
                     files @ a @ n @ strlist_push files swap !

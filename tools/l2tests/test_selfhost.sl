@@ -793,18 +793,6 @@ word program-options
     end
 end
 
-#py-has? [*, module | module_len] -> [* | flag]
-# Whether the Python interpreter (support.sl's python-in) has the module,
-# as the Python test asked of its own (importlib.util.find_spec).
-word py-has?
-    with a n in
-        root python-in "-c" cmd_arg
-        "import importlib.util, sys; sys.exit(importlib.util.find_spec(sys.argv[1]) is None)" cmd_arg
-        a @ n @ cmd_arg run
-        code 0 ==
-    end
-end
-
 #lib-present? [*, name | name_len] -> [* | flag]
 # Whether the library a test requires is there, as tools/l2test.sl looks
 # for it: libNAME.a or .so in tools/vendor, $L2_KEYSTONE_PATH for
@@ -3234,7 +3222,7 @@ end
 # Runs ssa-cmd.
 word ssa-asm ssa-cmd run end
 
-# -O3: l2c's SSA form (main.c's, translated by tools/gen_l2s_ssa.py): the
+# -O3: l2c's SSA form (main.c's, in selfhost/l2s_ssa_c.sl): the
 # code of the words of l2c's tests of it is l2c's, word for word (branch
 # labels and string literals renumbered), --ir-report tells what l2c's
 # tells of them, and the programs run as l2c builds them.
@@ -3329,13 +3317,6 @@ test-each "SSA form: its switches" ( "L2_IR_OFF=ir_rotate,ir_late_saves,ir_slot_
             end
         end
     end
-end
-
-@timeout 300000
-test "SSA form: the translation is main.c's"
-    need-l2s
-    "pycparser" py-has? not if "pycparser is not installed" skip-test end
-    root python-in "tools/gen_l2s_ssa.py" root-path cmd_arg "--check" cmd_arg run ran-ok
 end
 
 # --preview prints l2c's report: the compile-time code the parse ran (a

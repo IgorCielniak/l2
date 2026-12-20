@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The x86-64 instruction table of the own assembler, from NASM's.
 
-The native encoder (main.c's, which l2s carries translated by
-tools/gen_l2s_ssa.py) encodes the instructions it has no hand-written case
+The native encoder (main.c's, which l2s carries in
+selfhost/l2s_ssa_c.sl) encodes the instructions it has no hand-written case
 for from NASM's instruction table, matched and encoded as NASM matches and
 encodes them, so that it writes NASM's bytes.  This script turns NASM's
 x86/insns.dat (with the operand flags of include/opflags.h and

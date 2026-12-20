@@ -2,8 +2,8 @@
 # graph of values in SSA form, its passes over that graph, the allocation
 # of registers and the code written from it, with the words called with
 # their arguments in registers (wr_NAME).  The pass is l2c's own code
-# (main.c's "The SSA form" through "Code for the SSA form"), translated
-# into L2 by tools/c2l2.py: l2s_ssa_c.sl, which is not edited by hand.
+# (main.c's "The SSA form" through "Code for the SSA form"), in L2 in
+# l2s_ssa_c.sl (translated from the C once, edited by hand since).
 # This file is the C world that code sees: its memory model, the C library
 # it calls, and l2c's structures (Word, Definition, Op, EmitContext ...)
 # made from l2s's dictionary and ops.
@@ -12,10 +12,10 @@
 # bytes, a char 1), a struct a field per cell; scalar locals are a with
 # frame's cells, struct and array locals are on a stack of their own
 # (cstk), globals in a block of memory (cglob).  A 32-bit int is kept
-# sign-extended in its cell (sx32 where C narrows).  The structs c2l2.py
-# lays out as C does (PACKED_STRUCTS: the form's values, made by the
-# million) hold their ints in 4 bytes and their bools in 1, read and
-# written by ci32@, cu32@ and ci32!.
+# sign-extended in its cell (sx32 where C narrows).  The structs the
+# translation laid out as C does (PACKED_STRUCTS: the form's values, made
+# by the million) hold their ints in 4 bytes and their bools in 1, read
+# and written by ci32@, cu32@ and ci32!.
 
 inline :asm cstk { lea rax, [rel l2s_vars + 0x3400]
     sub r12, 8

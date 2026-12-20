@@ -298,14 +298,10 @@ l2c(1) from `build/l2c --help` and l2(1) from `build/l2 --help`.
 ## The own assembler and `-O3` in `l2s`
 
 `l2s` carries `l2c`'s SSA form (`-O3`) and its table encoder (the own
-assembler's instructions that its hand-written cases do not cover) translated
-into L2 (`selfhost/l2s_ssa_c.sl`). After changing either in `main.c`, write the
-translation again (it needs `pip install pycparser`):
-
-```bash
-python3 tools/gen_l2s_ssa.py           # write selfhost/l2s_ssa_c.sl
-python3 tools/gen_l2s_ssa.py --check   # exit 1 when it is not main.c's
-```
+assembler's instructions that its hand-written cases do not cover) in L2, in
+`selfhost/l2s_ssa_c.sl` (translated from main.c's C once). It is edited by
+hand: a change to either in `main.c` is made there too (test_selfhost's `-O3`
+tests compare the two compilers' code word for word).
 
 The encoder's instruction table comes from NASM's `x86/insns.dat`
 (`python3 tools/gen_x86_table.py --nasm-src DIR`, a NASM 2.16.03 source tree), and

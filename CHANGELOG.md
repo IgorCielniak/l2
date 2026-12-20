@@ -6,6 +6,10 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `selfhost/l2s_ssa_c.sl` (l2c's SSA form and table encoder in L2) is
+  source, edited by hand alongside main.c: `tools/gen_l2s_ssa.py` and
+  `tools/l2s_ssa/` (its C-to-L2 translator, on pycparser) are gone, and so is
+  test_selfhost's check that the file is the translation of main.c.
 - `make man` runs `tools/gen_man.sl` (built into `build/gen_man`), which
   replaces `gen_man.py`: l2c(1) comes from `build/l2c --help` (no longer from
   the Python driver's options), l2(1) from `build/l2 --help`, with a

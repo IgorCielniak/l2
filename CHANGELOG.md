@@ -26,6 +26,9 @@ numbers: a build is the commit it comes from, which both compilers print with
   line goes there; `:doc WORD` shows a word's effect, place, comment and
   source; `:send` types the definition at the cursor (or a range) to the
   REPL. text.sl: `tb_mark_saved`.
+- lev: Esc or Enter on a line autoindent indented, with nothing typed
+  after the indentation, takes it away; `i{` of a block whose braces end
+  and start lines is linewise (`di{` leaves `{` and `}`); `:>` and `:<`.
 - l2docs: `E` opens the entry's file at its line in lev, `R` runs an
   example (the terminal handed to it; under `--screen` its output is
   shown under its entry).

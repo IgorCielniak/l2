@@ -226,6 +226,7 @@ global g_tabstop
 global g_sw
 global g_expand                 # spaces for Tab
 global g_autoindent
+global g_ai_line                # the line autoindent indented in this insert, -1 for none
 global g_number
 global g_dot                    # the keys of the last change
 global g_rec                    # the keys of the command being typed
@@ -1000,7 +1001,39 @@ end
 
 #enter-insert [* | pos] -> [*]
 # Insert mode, the cursor at pos.
-word enter-insert cpos! g_mode M_INSERT ! end
+word enter-insert cpos! g_mode M_INSERT ! g_ai_line -1 ! end
+
+#ai-set [* | indent_len] -> [*]
+# The cursor's line counts as autoindented when autoindent gave it an
+# indentation (its length): Esc or Enter with nothing after it there
+# takes the indentation away.
+word ai-set
+    g_autoindent @ and if cline else -1 end g_ai_line swap !
+end
+
+#ws-line? [* | line] -> [* | flag]
+# Whether the line is spaces and tabs only (and not empty).
+word ws-line?
+    ltext
+    with a n in
+        n @ 0 == if 0 ret end
+        n @ upto a @ swap + c@ dup 32 != swap 9 != and if 0 ret end end
+        1
+    end
+end
+
+#ai-drop [*] -> [*]
+# The indentation autoindent gave the cursor's line taken away when the
+# line has nothing else.
+word ai-drop
+    g_ai_line @ cline == if
+        cline ws-line? if
+            cline lstart
+            with s in s @ cline lend s @ - del s @ cpos! end
+        end
+    end
+    g_ai_line -1 !
+end
 
 #op-delete [*, start, end | lines] -> [*]
 # Deletes the range, put in the register first.
@@ -1051,6 +1084,7 @@ word op-change
                 g_autoindent @ if s @ ia @ in_ @ ins end
                 ia @ in_ @ str_free
                 s @ in_ @ g_autoindent @ * + enter-insert
+                in_ @ ai-set
             end
             ret
         end
@@ -1278,6 +1312,13 @@ word tobj-pair
                 e @ 0 < if -1 ret end
                 g_mkind MK_EXCL !
                 ar @ if g_tstart st @ ! e @ 1 + ret end
+                # (the lines between when the pair's open ends its line and
+                # its close starts one, after the indentation: linewise)
+                ctb st @ 1 + tb_byte 10 == e @ line-of first-nonblank e @ == and
+                st @ line-of 1 + e @ line-of 1 - <= and if
+                    g_mkind MK_LINE !
+                    g_tstart st @ line-of 1 + lstart ! e @ line-of 1 - lstart ret
+                end
                 g_tstart st @ 1 + ! e @
             end
         end
@@ -1783,6 +1824,7 @@ word c-open
                 p @ "\n" ins
                 g_autoindent @ if p @ 1 + ia @ in_ @ ins end
                 p @ 1 + in_ @ g_autoindent @ * + enter-insert
+                in_ @ ai-set
             end
         else
             cline lstart
@@ -1790,6 +1832,7 @@ word c-open
                 p @ "\n" ins
                 g_autoindent @ if p @ ia @ in_ @ ins end
                 p @ in_ @ g_autoindent @ * + enter-insert
+                in_ @ ai-set
             end
         end
         ia @ in_ @ str_free
@@ -2141,9 +2184,10 @@ word ins-text with a n in cpos dup a @ n @ ins n @ + cpos! end end
 # Enter: a new line, indented as this one (autoindent, not while pasting).
 word ins-newline
     cline indent-of
+    ai-drop
     with ia in_ in
         "\n" ins-text
-        g_autoindent @ g_pasting @ not and if ia @ in_ @ ins-text end
+        g_autoindent @ g_pasting @ not and if ia @ in_ @ ins-text in_ @ ai-set end
         ia @ in_ @ str_free
     end
 end
@@ -2209,6 +2253,7 @@ word insert-key
         k @ TUI_KEY_PASTE_END == if g_pasting 0 ! ret end
         k @ TUI_KEY_ESC == if
             g_mode M_NORMAL !
+            ai-drop
             cpos cline lstart > if cpos prev-char cpos! end
             clamp-normal set-want
             command-end
@@ -2335,6 +2380,10 @@ word ex-run
         # (a name: letters, then letters, digits, - and _)
         while i @ n @ < if a @ i @ + c@ over i @ < name-byte? else 0 end do i i @ 1 + ! end
         with ns in
+            # (or > or <, the lines shifted)
+            i @ ns @ == i @ n @ < and if
+                a @ i @ + c@ dup 62 == swap 60 == or if i i @ 1 + ! end
+            end
             a @ ns @ + i @ ns @ -
             with na nn in
                 # (s takes what follows it at once: :s/a/b/)
@@ -2629,6 +2678,8 @@ word define-commands
     "noh" q( ) cmd-define
     "d" &ex-delete quot cmd-define
     "s" &ex-subst quot cmd-define
+    ">" q( ex-range 1 shift-lines ) cmd-define
+    "<" q( ex-range -1 shift-lines ) cmd-define
     "fmt" &c-format quot cmd-define
     "check" q( cbuf l2-file? if check-start g_headless @ if diags-say end else "check: not an L2 file" say-err end ) cmd-define
     "stack" q( stack-line dup if say else 2drop "no stack here" say end ) cmd-define

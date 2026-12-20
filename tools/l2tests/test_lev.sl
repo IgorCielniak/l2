@@ -149,6 +149,10 @@ test "text objects"
     "a\nb\n\nc\n" "dip" "\nc\n" edits
     "a\nb\n\nc\n" "dap" "c\n" edits
     "one two three\n" "wviwd" "one  three\n" edits
+    # (i{ of a block on lines of its own: the lines)
+    "x {\n    a\n    b\n}\n" "jdi{" "x {\n}\n" edits
+    "x {\n    a\n    b\n}\n" "jci{y\e" "x {\n    y\n}\n" edits
+    "x {a b}\n" "fadi{" "x {}\n" edits
 end
 
 test "undo, redo, the repeat"
@@ -192,6 +196,8 @@ test "search, substitute and other commands"
     text3 ":%d\r" "" edits
     text3 ":3\rx" "hello world\nsecond line\n  hird\n" edits
     text3 "3Gx" "hello world\nsecond line\n  hird\n" edits
+    text3 ":2,3>\r" "hello world\n    second line\n      third\n" edits
+    text3 ":3<\r" "hello world\nsecond line\nthird\n" edits
 end
 
 test "insert mode: indentation, Tab, Backspace, words"
@@ -205,6 +211,10 @@ test "insert mode: indentation, Tab, Backspace, words"
     "a\n" "A\r^?^?b\e" "b\n" edits
     "one two\n" "A^W^Wx\e" "x\n" edits
     "ab\n" "ix\e" "xab\n" edits
+    # (an indentation autoindent gave and nothing followed: taken away)
+    "    a\n" "o\e" "    a\n\n" edits
+    "    a\n" "o\r\rb\e" "    a\n\n\n    b\n" edits
+    "    a\n" "ob\e" "    a\n    b\n" edits
 end
 
 test "the screen: line numbers, the status line, the mode"

@@ -52,7 +52,7 @@ numbers: a build is the commit it comes from, which both compilers print with
   private block, and the LSP finds the definitions in one. Fixed on the
   way: a `callback` in a file imported under a prefix defined `P.NAME.cb`
   while the file's references stayed `NAME.cb`.
-- build.sh also puts the editor in bin/ (bin/lev).
+- build.sh also puts the editor and the debugger in bin/ (bin/lev, bin/l2db).
 - lev: windows are sized and moved as in vim: Ctrl-W `+ - < > _ |` (with a
   count before or after Ctrl-W) and `=`, `:res [N]` and `:vert res [N]`
   (`:vert sp` splits as `:vs`); Ctrl-W `x` exchanges a window with the next,

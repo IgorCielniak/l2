@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds l2c, l2s, the editor lev and the test runner into bin/:
+# Builds l2c, l2s, the editor lev, the debugger l2db and the test runner
+# into bin/:
 #
-#   ./build.sh        # bin/l2c, bin/l2s, bin/lev, bin/test (and build/: the libraries,
+#   ./build.sh        # bin/l2c, bin/l2s, bin/lev, bin/l2db, bin/test (and build/: the libraries,
 #                     # the tools, build/l2matrix)
 #   ./build.sh -f     # (--force) all of it again, whether or not it changed
 #   ./bin/test        # then the whole test suite, with l2c and with l2s
@@ -17,8 +18,8 @@
 #   it, then it builds itself until two builds are the same), with l2c and
 #   the libraries;
 # - make: build/l2c, the libraries, the tools and build/l2matrix;
-# - bin/l2c, bin/l2s and bin/lev: copies of build/l2c, selfhost/l2s and
-#   build/lev;
+# - bin/l2c, bin/l2s, bin/lev and bin/l2db: copies of build/l2c,
+#   selfhost/l2s, build/lev and build/l2db;
 # - bin/test: tools/testsuite.sl compiled by build/l2c, when it is missing or
 #   older than it, the stdlib or build/l2c (bin/test checks the same itself, and
 #   builds itself again).
@@ -75,7 +76,7 @@ else
 fi
 
 mkdir -p bin
-for pair in "build/l2c:bin/l2c" "selfhost/l2s:bin/l2s" "build/lev:bin/lev"; do
+for pair in "build/l2c:bin/l2c" "selfhost/l2s:bin/l2s" "build/lev:bin/lev" "build/l2db:bin/l2db"; do
     from="${pair%%:*}"
     to="${pair##*:}"
     if [[ "${FORCE}" == 1 ]] || ! cmp -s "${from}" "${to}"; then

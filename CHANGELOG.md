@@ -6,6 +6,10 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- libl2s: `l2_words_mark` and `l2_words_forget FROM TO` (libs/l2.h): the
+  definitions made between two marks taken away, later evals seeing the ones
+  they hid (libl2c: stubs, 0). lev's `:unload` (and a failed `:source`) takes
+  away the words the script defined.
 - evloop.sl: `ev_sched_run [loop sched] -> [sched]` runs async.sl's tasks on
   the loop (in place of sched_run): a task waiting on a descriptor or timer
   waits in epoll, the loop's other watchers run meanwhile and may spawn

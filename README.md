@@ -1554,9 +1554,9 @@ table, so eval'd code calls the editor's own words natively. On a terminal it
 evaluates `~/.config/lev/init.sl` (or `$LEV_INIT`, or under `$XDG_CONFIG_HOME`) at start,
 then `~/.config/lev/plugins/*.sl`; `-u FILE` evaluates FILE instead (`-u NONE`, nothing).
 `:source FILE` evaluates a file and `:l2 CODE` a line (showing what it leaves on the
-stack). The maps, commands, hooks and timers a script makes are its own: sourcing it again
-replaces them, `:unload FILE` takes them away (the maps and commands they replaced
-come back), and so does an error in the script. A script maps keys and defines commands with quotations:
+stack). The maps, commands, hooks, timers and words a script makes are its own: sourcing it
+again replaces them, `:unload FILE` takes them away (the maps, commands and words they
+replaced come back), and so does an error in the script, a throw at its top level included. A script maps keys and defines commands with quotations:
 
 ```
 "<C-t>" q( "TODO: " insert ) nmap                 # nmap vmap omap (a motion: leaves a position)
@@ -1948,6 +1948,20 @@ extern l2_eval_last_failed 0 1
 
   "nosuchword" get_stack_top eval_env
   l2_eval_last_failed if "eval failed" puts end
+```
+
+A throw the eval'd code does not catch (except.sl's, the program's) ends that eval
+too ("uncaught error: MSG" on stderr), not the program. `l2_words_mark` and
+`l2_words_forget` take definitions away again: the ones made between two marks are not
+seen by later evals, which see the ones they hid (lev's `:unload` does this; libl2c's
+eval keeps every definition):
+
+```
+extern l2_words_mark 0 1
+extern l2_words_forget 2 1
+
+  l2_words_mark  "word hi 2 puti cr end" eval  l2_words_mark
+  l2_words_forget drop                          # hi: the one before, if any
 ```
 
 ---

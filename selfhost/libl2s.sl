@@ -2102,6 +2102,53 @@ word ctx-eval
     end
 end
 
+#wordsmarkc [*, x | y] -> [* | mark]
+# For l2_words_mark: the definitions so far.
+word wordsmarkc 2drop 0 ctx-switch nwords @ end
+
+#wordsforgetc [*, from | to] -> [* | n]
+# For l2_words_forget: the definitions made between two marks taken away,
+# so that later evals do not see them, and the ones they hid seen again
+# (unless taken away too).  Code compiled to call them keeps calling
+# them.  How many there were.
+word wordsforgetc
+    0 ctx-switch
+    nwords @ min 0
+    with lo hi cnt in
+        lo @ 0 max
+        while dup hi @ < do
+            dup 128 * dict +
+            with e in
+                e @ 8 + @ 0 > if
+                    cnt cnt @ 1 + !
+                    e @ @ e @ 8 + @ e @ 80 + @
+                    # (nameless: not found again, not seen again)
+                    e @ 80 + 0 ! e @ 8 + 0 !
+                    if
+                        2dup find-name 0 == if 2dup words-reveal end
+                    end
+                    2drop
+                end
+            end
+            1 +
+        end
+        drop
+        cnt @
+    end
+end
+
+#words-reveal [*, a | n] -> [*]
+# The newest definition of the name (one not taken away) seen.
+word words-reveal
+    over over bucket @
+    with a n e in
+        while e @ 0 != do
+            e @ @ e @ 8 + @ a @ n @ s= if e @ 80 + 1 ! ret end
+            e e @ 64 + @ !
+        end
+    end
+end
+
 # ---- The entry points ------------------------------------------------------
 #
 # l2s_eval and the others are the L2 words stdlib/eval.sl names: called
@@ -2126,6 +2173,7 @@ word ctxevalc
     ctx-eval
     ev-depth ev-depth @ 1 - !
 end
+
 
 preserve :asm lib-c-entries {
     ret
@@ -2209,6 +2257,67 @@ l2s_centry:
     pop rbp
     pop rbx
     ret
+
+; rdi the word, rsi and rdx its two cells -> rax its top: an L2 word of
+; the library from C, as l2s_centry calls cevalc (lock, stacks)
+l2s_lcall:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    push rdx
+    push rsi
+    push rdi
+    call l2s_lock
+    pop rdi
+    pop rsi
+    pop rdx
+    mov rax, [rel lib_vars + 48]
+    test rax, rax
+    jnz .nested
+    lea r12, [rel lib_stk_top]
+    lea r13, [rel lib_rstk_top]
+    jmp .keep
+.nested:
+    mov rax, [rel lib_vars + 104]
+    test rax, rax
+    jz .keep
+    lea r12, [rax - 64]
+.keep:
+    sub r12, 16
+    mov [r12 + 8], rsi
+    mov [r12], rdx
+    call rdi
+    mov rax, [r12]
+    push rax
+    call l2s_unlock
+    pop rax
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+
+; long l2_words_mark (void): a mark of the definitions so far
+global l2_words_mark:function
+l2_words_mark:
+    lea rdi, [rel w_wordsmarkc]
+    xor esi, esi
+    xor edx, edx
+    jmp l2s_lcall
+
+; long l2_words_forget (long from, long to): the definitions made between
+; two marks taken away (later evals see the ones they hid); how many
+global l2_words_forget:function
+l2_words_forget:
+    mov rdx, rsi
+    mov rsi, rdi
+    lea rdi, [rel w_wordsforgetc]
+    jmp l2s_lcall
 
 ; l2s_eval: eval's L2 word (stdlib/eval.sl): ( a n -- results... flag )
 global l2s_eval:function

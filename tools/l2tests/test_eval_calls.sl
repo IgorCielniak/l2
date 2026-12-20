@@ -97,3 +97,47 @@ test "a throw eval'd code does not catch ends the eval, not the program"
         end
     end
 end
+
+#forget-source [*] -> [*, addr | len]
+word forget-source
+    "extern eval 2 0
+extern l2_eval_last_failed 0 1
+extern l2_words_mark 0 1
+extern l2_words_forget 2 1
+import stdlib.sl
+
+word main
+    \"import stdlib.sl\\nword hi 1 puti cr end\" eval
+    l2_words_mark
+    \"word hi 2 puti cr end\\nword two 22 puti cr end\" eval
+    l2_words_mark
+    \"hi two\" eval
+    l2_words_forget puti cr
+    \"hi\" eval
+    \"two\" eval l2_eval_last_failed puti cr
+    0
+end
+"
+end
+
+@timeout 300000
+test "l2_words_forget: the definitions between two marks taken away"
+    l2s? not if "libl2s's (libl2c keeps every definition)" skip-test end
+    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    with la ln in
+        "forget.sl" forget-source write-scratch
+        with p pn in
+            "forget" scratch-path
+            with e en in
+                l2c p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+                "--no-dce" cmd_arg "--word-table" cmd_arg
+                "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
+                code 0 assert=
+                e @ en @ cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
+                code 0 assert=
+                out "2\n22\n2\n1\n1\n" assert-str=
+                err "unknown word 'two'" assert-contains
+            end
+        end
+    end
+end

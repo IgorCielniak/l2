@@ -116,6 +116,8 @@ import time.sl
 extern eval 2 0
 extern eval_file 2 0
 extern l2_eval_last_failed 0 1
+extern l2_words_mark 0 1
+extern l2_words_forget 2 1
 extern setenv 3 1
 
 const M_NORMAL 0
@@ -866,6 +868,9 @@ const OW_MAP 0
 const OW_CMD 1
 const OW_TIMER 2
 const OW_HOOK 3
+# (the words a script defined: from the mark in the keymap's cell to the
+# one in the timer's)
+const OW_WORDS 4
 
 #own [*, kind, keymap, key, key_len, prev | new] -> [* | rec]
 # A registration recorded as the script's being sourced.
@@ -914,6 +919,7 @@ word rec-undo
     with r in
         r @ 16 + @ OW_TIMER == if r @ 64 + @ dup if ev_cancel else drop end ret end
         r @ 16 + @ OW_HOOK == if r @ 56 + @ hook-remove ret end
+        r @ 16 + @ OW_WORDS == if r @ 24 + @ r @ 64 + @ l2_words_forget drop ret end
         r @ 56 + @
         with nw in
             nw @ 0 == if r @ 48 + @ dup if dup owned-forget qfree else drop end ret end
@@ -5493,7 +5499,14 @@ word source
             with oa on in
                 g_owner ka @ ! g_owner_n kn @ !
                 capture-begin
+                l2_words_mark
                 a @ n @ eval_file
+                # (its words: taken away with the rest of what it did)
+                l2_words_mark 2dup < if
+                    swap OW_WORDS swap "" 0 0 own 64 + swap !
+                else
+                    2drop
+                end
                 capture-end l2_eval_last_failed
                 g_owner oa @ ! g_owner_n on @ !
                 with outa outn failed in

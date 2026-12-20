@@ -79,6 +79,13 @@ int l2_eval_cstr(const char *source);
  */
 int l2_eval_last_failed(void);
 
+/* A mark of the session's definitions, and the definitions made between two
+ * marks taken away: later evals do not see them, and see the ones they hid
+ * again; compiled code calling them keeps calling them.  l2_words_forget
+ * returns how many.  (libl2c keeps every definition: 0.) */
+long l2_words_mark(void);
+long l2_words_forget(long from, long to);
+
 /*
  * Contexts: each keeps its own definitions between evals.  The calls are
  * thread-safe (one lock; evals run one at a time).

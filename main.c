@@ -70219,6 +70219,19 @@ int l2_eval_last_failed(void) {
     return g_l2_eval_failed ? 1 : 0;
 }
 
+/* libl2s's l2_words_mark and l2_words_forget (a program's script's words
+ * taken away again): this library keeps every definition, so the marks
+ * are all 0 and nothing is taken away. */
+long l2_words_mark(void) {
+    return 0;
+}
+
+long l2_words_forget(long from, long to) {
+    (void)from;
+    (void)to;
+    return 0;
+}
+
 static bool ct_value_to_runtime_cells(const CtValue *value, uint64_t cells[2], size_t *cell_count) {
     if (!value || !cells || !cell_count) {
         return false;

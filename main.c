@@ -70103,7 +70103,37 @@ static bool g_l2_eval_failed = false;
  * a stack underflow, ...) is reported and ends this eval only, leaving the
  * context's stacks empty and returning -1, instead of ending the process.
  * Definitions the source made before the error stay in the context. */
+static int l2_eval_inline_guarded(L2EvalContext *ctx, const char *source, long source_len);
+
+/* The VM's lock in a program that links the library (not the compiler,
+ * whose compile-time code holds it from the start and lets it go for each
+ * native call): held while an eval runs and let go when it returns, so
+ * that the program's native code, between evals, can call the words and
+ * quotations eval made (their stubs take the lock).  The lock is held from
+ * the start (for the compiler), so the first eval of the first thread
+ * holds it already. */
+static bool g_ct_vm_host_released;
+static __thread int t_l2_host_eval_depth;
+
 static int l2_eval_inline_with_ctx(L2EvalContext *ctx, const char *source, long source_len) {
+#if defined(L2_HAVE_NATIVE_CALL)
+    bool host = !g_l2c_program && t_l2_host_eval_depth++ == 0;
+    if (host && g_ct_vm_host_released) ct_vm_lock();
+    int rc = l2_eval_inline_guarded(ctx, source, source_len);
+    if (host) {
+        g_ct_vm_host_released = true;
+        ct_vm_unlock();
+    }
+    if (!g_l2c_program) t_l2_host_eval_depth--;
+    return rc;
+#else
+    (void)g_ct_vm_host_released;
+    (void)t_l2_host_eval_depth;
+    return l2_eval_inline_guarded(ctx, source, source_len);
+#endif
+}
+
+static int l2_eval_inline_guarded(L2EvalContext *ctx, const char *source, long source_len) {
     jmp_buf guard;
     jmp_buf *outer_guard = g_l2_exit_guard;
     volatile int result = -1;

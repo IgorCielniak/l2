@@ -37,6 +37,10 @@ numbers: a build is the commit it comes from, which both compilers print with
 - l2docs: `E` opens the entry's file at its line in lev, `R` runs an
   example (the terminal handed to it; under `--screen` its output is
   shown under its entry).
+- l2c's eval library lets the compile-time VM's lock go when an eval
+  returns to the program that linked it: a quotation or a word eval made,
+  called by the program's native code between evals, waited for the lock
+  for ever (test_eval_calls.sl).
 - l2c's eval library: a stub for a word pointer no longer makes its page
   writable while another thread may be running a stub on it (a crash of
   threads under eval, now and then under load); the stubs read their words

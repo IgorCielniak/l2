@@ -47,6 +47,7 @@
 import ../libs/tui.sl
 import ../libs/tui_ev.sl
 import ../libs/text.sl
+import ../libs/l2lsp.sl
 import stdlib.sl
 import str.sl
 import strbuf.sl
@@ -91,6 +92,19 @@ struct Buf
     field hl_line 8
     field hl_state 8
     field marks 8               # a-z: text.sl marks, 0 for unset (26 cells)
+    field diags 8               # the compiler's diagnostics (a dyn_arr of Diag records)
+    field diag_chg 8            # the changes the text had when they were made, -1 for none
+end
+
+# A diagnostic: where (line and column from 0, the length in bytes), how
+# bad (1 error, 2 warning, 3 a note) and its message (a string it owns).
+struct Diag
+    field line 8
+    field col 8
+    field len 8
+    field sev 8
+    field msg 8
+    field msgn 8
 end
 
 struct Win
@@ -175,6 +189,34 @@ global g_pasting                # 1 between the paste markers
 global g_hl                     # each byte's class while a line is drawn (a strbuf)
 global g_ctrlw                  # 1 after Ctrl-W
 global g_tstart                 # a text object's start (-1: the motion is not one)
+global g_compiler               # the compiler the checks run (a path)
+global g_compiler_n
+global g_ana_buf                # the buffer l2lsp.sl's analysis is of, and its changes then
+global g_ana_chg
+global g_ana_path               # the path and text it was given (kept while it lives)
+global g_ana_pathn
+global g_ana_text
+global g_ana_textn
+global g_popup                  # the text K shows over the windows (a strbuf; empty: none)
+global g_jumps                  # where gd jumped from: buffer and position pairs (a dyn_arr)
+global g_chk_pid                # the check running: the compiler's pid (0: none), its output
+global g_chk_fd
+global g_chk_out
+global g_chk_buf                # ... the buffer, the changes the text had, the copy checked
+global g_chk_chg
+global g_chk_path
+global g_chk_pathn
+global g_chk_code               # ... its exit code
+global g_chk_w                  # ... the loop's watchers of its output and its end
+global g_chk_cw
+global g_idle_timer             # the timer that checks after a pause in the typing
+global g_autocheck              # 1: L2 files are checked as they change (:set check)
+global g_showstack              # 1: the stack at the cursor shown under the windows (:set stack)
+global g_stk_text               # the stack shown: its text, and the buffer, changes and position
+global g_stk_n
+global g_stk_buf
+global g_stk_chg
+global g_stk_pos
 
 #push [*, cell | x] -> [*]
 # Pushes x onto the dyn_arr the cell holds (the cell gets the array back:
@@ -410,6 +452,7 @@ word buf-new
         b @ 0 Buf.last!
         b @ -1 Buf.hl_chg!
         b @ 208 halloc dup 208 0 memset Buf.marks!
+        b @ 4 da_new Buf.diags! b @ -1 Buf.diag_chg!
         tb @ q( b | 2drop drop b @ swap Buf.last! g_changes g_changes @ 1 + ! ) tb_listen
         g_bufs b @ push
         b @
@@ -2357,6 +2400,10 @@ word ex-set
                 a @ n @ "nonu" streq a @ n @ "nonumber" streq or if g_number 0 ! end
                 a @ n @ "ai" streq a @ n @ "autoindent" streq or if g_autoindent 1 ! end
                 a @ n @ "noai" streq a @ n @ "noautoindent" streq or if g_autoindent 0 ! end
+                a @ n @ "check" streq if g_autocheck 1 ! end
+                a @ n @ "nocheck" streq if g_autocheck 0 ! end
+                a @ n @ "stack" streq if g_showstack 1 ! end
+                a @ n @ "nostack" streq if g_showstack 0 ! end
                 a @ n @ "ts=" starts_with? if a @ 3 + n @ 3 - parse_int if 1 max 32 min g_tabstop swap ! else drop end end
                 a @ n @ "sw=" starts_with? if a @ 3 + n @ 3 - parse_int if 1 max 32 min g_sw swap ! else drop end end
             end
@@ -2478,6 +2525,9 @@ word define-commands
     "noh" q( ) cmd-define
     "d" &ex-delete quot cmd-define
     "s" &ex-subst quot cmd-define
+    "fmt" &c-format quot cmd-define
+    "check" q( cbuf l2-file? if check-start g_headless @ if diags-say end else "check: not an L2 file" say-err end ) cmd-define
+    "stack" q( stack-line dup if say else 2drop "no stack here" say end ) cmd-define
 end
 
 # ---------------------------------------------------------------------------
@@ -2570,6 +2620,11 @@ word define-keys
     KM_MOTION "ap" q( 1 tobj-para ) key-map
     KM_MOTION "`" q( 96 m-mark ) key-map
     # commands
+    KM_NORMAL "K" &c-hover quot key-map
+    KM_NORMAL "gd" &c-definition quot key-map
+    KM_NORMAL "<C-o>" &c-jump-back quot key-map
+    KM_NORMAL "]d" q( 1 c-next-diag ) key-map
+    KM_NORMAL "[d" q( -1 c-next-diag ) key-map
     KM_NORMAL "i" q( 0 c-insert ) key-map
     KM_NORMAL "<Insert>" q( 0 c-insert ) key-map
     KM_NORMAL "a" q( 1 c-insert ) key-map
@@ -2701,17 +2756,453 @@ end
 # A key, in the mode the editor is in.
 word handle
     with k in
+        g_popup @ strbuf_reset drop
         # (Alt and a key: Esc, then the key, as a terminal sends them)
         k @ TUI_MOD_ALT band k @ TUI_MOD_ALT bnot band 1114112 < and if
             TUI_KEY_ESC handle k @ TUI_MOD_ALT bnot band handle ret
         end
         g_macro @ if g_macro_keys k @ push end
-        g_mode @ M_INSERT == if g_rec k @ push k @ insert-key ret end
+        g_mode @ M_INSERT == if g_rec k @ push k @ insert-key arm-idle ret end
         g_mode @ M_CMD == if g_rec k @ push k @ cmd-key g_incmd @ idle? and if command-end end ret end
         idle? g_incmd @ not and if command-start end
         g_rec k @ push
         k @ normal-key
         g_incmd @ idle? and if command-end end
+        g_changes @ cbuf Buf.diag_chg@ != if arm-idle end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  L2: the analysis (l2lsp.sl), the stack at the cursor, K, gd, :fmt
+# ---------------------------------------------------------------------------
+
+#buf-abs [* | buf] -> [*, addr | len]
+# The buffer's file as an absolute path (a new string; in the working
+# directory for a buffer with none).
+word buf-abs Buf.tb@ tb_path dup 0 == if 2drop "unnamed.sl" end path_abs end
+
+#analyse [*] -> [* | ok]
+# The current buffer analysed for its text as it is now: 1 for an L2 file.
+word analyse
+    cbuf l2-file? not if 0 ret end
+    g_ana_buf @ cbuf == g_ana_chg @ g_changes @ == and if 1 ret end
+    cbuf buf-abs ctb tb_text
+    with pa pn ta tn in
+        pa @ pn @ ta @ tn @ ll_analyse
+        # (the analysis keeps the path and the text: the ones before go now)
+        g_ana_path @ if g_ana_path @ g_ana_pathn @ str_free g_ana_text @ g_ana_textn @ str_free end
+        g_ana_path pa @ ! g_ana_pathn pn @ ! g_ana_text ta @ ! g_ana_textn tn @ !
+        g_ana_buf cbuf ! g_ana_chg g_changes @ !
+        1
+    end
+end
+
+#cursor-token [*] -> [* | i]
+# The index of the analysed document's token at the cursor (or before it).
+word cursor-token 0 cpos ll_tok_index end
+
+#stack-at-cursor [*] -> [*, addr | len]
+# The stack after the token at the cursor, when it is in a word's body
+# (a new string; "" outside one, or outside L2).
+word stack-at-cursor
+    analyse not if "" str_copy ret end
+    cursor-token dup 0 < if drop "" str_copy ret end
+    __ls_stack_at not if 2drop "" str_copy end
+end
+
+#stack-line [*] -> [*, addr | len]
+# The stack at the cursor, as shown (the analysis's string, kept until
+# the cursor or the text moves).
+word stack-line
+    g_stk_buf @ cbuf == g_stk_chg @ g_changes @ == and g_stk_pos @ cpos == and if g_stk_text @ g_stk_n @ ret end
+    g_stk_text @ if g_stk_text @ g_stk_n @ str_free end
+    stack-at-cursor g_stk_n swap ! g_stk_text swap !
+    g_stk_buf cbuf ! g_stk_chg g_changes @ ! g_stk_pos cpos !
+    g_stk_text @ g_stk_n @
+end
+
+#name-at-cursor [*] -> [*, addr | len]
+# The token at the cursor (a new string, "" for none).
+word name-at-cursor
+    ctb tb_text cpos
+    with a n p in
+        p @ n @ < if a @ p @ + c@ byte-class 0 != else 0 end not if a @ n @ str_free "" str_copy ret end
+        p @ p @
+        with st e in
+            while st @ 0 > if a @ st @ 1 - + c@ byte-class 0 != else 0 end do st st @ 1 - ! end
+            while e @ n @ < if a @ e @ + c@ byte-class 0 != else 0 end do e e @ 1 + ! end
+            a @ st @ + e @ st @ - str_copy
+        end
+        a @ n @ str_free
+    end
+end
+
+#short-path [*, addr | len] -> [*, addr | len]
+# A path in the L2 tree from the tree (a part of the path), else the path.
+word short-path
+    with a n in
+        a @ n @ ll_root @ ll_root_n @ starts_with? n @ ll_root_n @ > and if
+            a @ ll_root_n @ + c@ 47 == if a @ ll_root_n @ + 1 + n @ ll_root_n @ - 1 - ret end
+        end
+        a @ n @
+    end
+end
+
+#c-hover [*] -> [*]
+# K: the word at the cursor's effect, where it is defined and its comment,
+# in a box over the windows (until the next key).
+word c-hover
+    analyse not if "K: not an L2 file" say-err ret end
+    name-at-cursor
+    with a n in
+        a @ n @ ll_find
+        with d in
+            d @ 0 < if "not defined in the analysis: " a @ n @ str_cat say-str g_msg_err 1 ! a @ n @ str_free ret end
+            g_popup @ strbuf_reset a @ n @ strbuf_append
+            d @ ll_effect
+            with ea en in en @ if "  " strbuf_append ea @ en @ strbuf_append end end
+            10 strbuf_append_char
+            ll_paths @ d @ 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
+            d @ 3 ll_def __ll_ftoks d @ 3 ll_def d @ 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int
+            d @ ll_doc
+            with da dn in
+                # (without the header line, which the first line shows)
+                a @ n @ " [" str_cat
+                with ha hn in
+                    da @ dn @ ha @ hn @ starts_with? if
+                        da @ dn @ 10 index_of_byte dup 0 < if drop dn @ end
+                        da @ over + dn @ rot - dup if 1 - swap 1 + swap end
+                    else
+                        da @ dn @
+                    end
+                    ha @ hn @ str_free
+                end
+                with xa xn in
+                    xn @ if 10 strbuf_append_char 10 strbuf_append_char xa @ xn @ strbuf_append end
+                end
+                da @ dn @ str_free
+            end
+            drop
+        end
+        a @ n @ str_free
+    end
+end
+
+#jump-push [*] -> [*]
+# The cursor's place, for Ctrl-O.
+word jump-push g_jumps cbuf push g_jumps cpos push end
+
+#c-jump-back [*] -> [*]
+# Ctrl-O: back to where gd jumped from.
+word c-jump-back
+    g_jumps @ da_len 2 < if "no jump to go back to" say-err ret end
+    g_jumps @ da_pop swap da_pop
+    with pos arr b in
+        g_jumps arr @ !
+        b @ cbuf != if g_win @ b @ win-show end
+        pos @ cpos! clamp-normal set-want
+    end
+end
+
+#c-definition [*] -> [*]
+# gd: to the definition of the word at the cursor (its file opened when it
+# is another; Ctrl-O goes back).
+word c-definition
+    analyse not if "gd: not an L2 file" say-err ret end
+    name-at-cursor
+    with a n in
+        a @ n @ ll_find
+        a @ n @ str_free
+        with d in
+            d @ 0 < if "no definition found" say-err ret end
+            jump-push
+            d @ 3 ll_def 0 != if
+                ll_paths @ d @ 3 ll_def strlist_get str_copy
+                with pa pn in
+                    g_win @ pa @ pn @ buf-open win-show
+                    pa @ pn @ str_free
+                end
+            end
+            d @ 4 ll_def cpos! clamp-normal set-want
+        end
+    end
+end
+
+#c-format [*] -> [*]
+# :fmt: the buffer formatted as `l2 fmt` does (one change; the cursor
+# kept on its line).
+word c-format
+    cbuf l2-file? not if "fmt: not an L2 file" say-err ret end
+    cline ctb tb_text
+    with l a n in
+        a @ n @ l2fmt_format
+        with fa fn in
+            fa @ fn @ a @ n @ streq if "already formatted" say else
+                ctb 0 n @ fa @ fn @ tb_replace
+                l @ nlines 1 - min first-nonblank cpos!
+            end
+            fa @ fn @ str_free
+        end
+        a @ n @ str_free
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  L2: diagnostics, from the compiler run in the background
+# ---------------------------------------------------------------------------
+
+#find-compiler [*] -> [*]
+# The compiler the checks run: --compiler, else the tree's l2s (a
+# checkout's selfhost/l2s, an install's l2s), its build/l2c, then l2s on
+# the PATH.
+word find-compiler
+    g_compiler @ if ret end
+    "selfhost/l2s" "l2s" "build/l2c"
+    3 upto
+        drop
+        ll_root @ ll_root_n @ 2swap path_join
+        2dup is_file? if g_compiler_n swap ! g_compiler swap ! ret end
+        str_free
+    end
+    "l2s" str_copy g_compiler_n swap ! g_compiler swap !
+end
+
+#diags-clear [* | buf] -> [*]
+word diags-clear
+    Buf.diags@
+    with ds in
+        ds @ da_len upto ds @ swap da_get dup Diag.msg@ over Diag.msgn@ str_free hfree end
+        ds @ da_clear drop
+    end
+end
+
+#sev-code [*, addr | len] -> [* | severity]
+# 1 for "error", 2 for "warning", 3 for anything else.
+word sev-code
+    2dup "error" streq if 2drop 1 ret end
+    "warning" streq if 2 else 3 end
+end
+
+#diags-say [*] -> [*]
+# How many diagnostics the current buffer has, as the message.
+word diags-say
+    cbuf Buf.diags@ da_len
+    dup 0 == if drop "no diagnostics" say ret end
+    64 strbuf_new swap strbuf_append_int " diagnostic" strbuf_append
+    cbuf Buf.diags@ da_len 1 > if 115 strbuf_append_char end
+    strbuf_detach say-str
+end
+
+#jint [*, node, key | key_len] -> [* | n]
+# The record's number (0 when it has none).
+word jint json_get dup if json_int end end
+
+#jstr [*, node, key | key_len] -> [*, addr | len]
+# The record's string ("" when it has none).
+word jstr json_get dup if json_str else drop "" end end
+
+#diags-parse [*, buf, out | out_len] -> [*]
+# The compiler's JSON lines: the buffer's diagnostics (those in its file;
+# the others at its first line).
+word diags-parse
+    with b oa on in
+        b @ diags-clear
+        oa @ on @ lines
+        with sl in
+            sl @ strlist_len upto
+                sl @ swap strlist_get trim
+                2dup "{" starts_with? if json_parse else 2drop 0 end
+                with r in
+                    r @ if
+                        Diag.size halloc
+                        with d in
+                            d @ r @ "line" jint 1 - 0 max Diag.line!
+                            d @ r @ "column" jint 1 - 0 max Diag.col!
+                            d @ r @ "length" jint 1 max Diag.len!
+                            r @ "severity" jstr
+                            sev-code d @ swap Diag.sev!
+                            r @ "message" jstr str_copy d @ swap Diag.msgn! d @ swap Diag.msg!
+                            # (a place in another file: at the first line)
+                            r @ "path" jstr g_chk_path @ g_chk_pathn @ streq not if
+                                d @ 0 Diag.line! d @ 0 Diag.col! d @ 1 Diag.len!
+                            end
+                            b @ Buf.diags@ d @ da_push b @ swap Buf.diags!
+                        end
+                        r @ json_free
+                    end
+                end
+            end
+            sl @ strlist_free
+        end
+    end
+end
+
+#check-done [* | code] -> [*]
+# The compiler ended (with the exit code): its output read to the end, the
+# diagnostics kept, its copy removed.  A compiler that failed and said
+# nothing as JSON: its output's first line as an error.
+word check-done
+    g_chk_w @ if g_chk_w @ ev_cancel g_chk_w 0 ! end
+    g_chk_code swap !
+    g_chk_fd @ chk-read-all
+    g_chk_fd @ close drop
+    g_chk_path @ g_chk_pathn @ unlink drop
+    # (the paths in the records: the copy's, the file's in place)
+    g_chk_buf @ g_chk_out @ strbuf_str diags-parse
+    g_chk_buf @ g_chk_chg @ Buf.diag_chg!
+    g_chk_code @ 0 != g_chk_buf @ Buf.diags@ da_len 0 == and if
+        g_chk_out @ strbuf_str 2dup 10 index_of_byte dup 0 < if drop else nip end
+        "check: " g_compiler @ g_compiler_n @ str_cat ": " str_cat 2swap str_cat
+        g_chk_code @ 127 == if " (not found)" str_cat end
+        say-str g_msg_err 1 !
+    end
+    g_chk_path @ g_chk_pathn @ str_free
+    g_chk_pid 0 ! g_chk_cw 0 !
+    g_headless @ not if draw g_scr @ tui_render end
+end
+
+#chk-read-all [* | fd] -> [*]
+# What the compiler wrote, read into g_chk_out (until it would block).
+word chk-read-all
+    4096 alloc 1
+    with fd buf go in
+        while go @ do
+            fd @ buf @ 4096 read
+            dup 0 <= if drop go 0 ! else g_chk_out @ buf @ rot strbuf_append drop end
+        end
+        buf @ 4096 free
+    end
+end
+
+#check-start [*] -> [*]
+# The current buffer (an L2 file) checked: its text in a copy beside its
+# file (so its imports resolve as the file's), the compiler run on it in
+# the background with --check, its JSON diagnostics read as it writes
+# them.
+word check-start
+    g_chk_pid @ if ret end
+    cbuf l2-file? not if ret end
+    find-compiler
+    cbuf buf-abs
+    with pa pn in
+        64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int 45 strbuf_append_char
+        pa @ pn @ path_base_of strbuf_append strbuf_detach
+        2dup pa @ pn @ path_dir 2swap path_join 2swap str_free
+        with xa xn in
+            ctb tb_text
+            with ta tn in xa @ xn @ ta @ tn @ file_write ta @ tn @ str_free end
+            0 < if xa @ xn @ str_free pa @ pn @ str_free ret end
+            g_chk_path xa @ ! g_chk_pathn xn @ !
+        end
+        g_compiler @ g_compiler_n @ cmd_new g_chk_path @ g_chk_pathn @ cmd_arg "--check" cmd_arg
+        "--artifact" cmd_arg "obj" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
+        pa @ pn @ path_dir cmd_cwd
+        open_pipe
+        with cmd r w in
+            g_headless @ not if r @ dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop end
+            cmd @ -1 w @ w @ cmd_spawn_fds
+            w @ close drop
+            cmd @ cmd_free
+            with pid in
+                pid @ 0 < if r @ close drop g_chk_path @ g_chk_pathn @ unlink drop g_chk_path @ g_chk_pathn @ str_free
+                    pa @ pn @ str_free "cannot run " g_compiler @ g_compiler_n @ str_cat say-str g_msg_err 1 ! ret end
+                g_chk_pid pid @ ! g_chk_fd r @ !
+                g_chk_out @ strbuf_reset drop
+                g_chk_buf cbuf ! g_chk_chg g_changes @ !
+                g_headless @ if
+                    # (no loop: read to its end and waited for)
+                    r @ chk-read-all pid @ wait_code
+                    check-done
+                else
+                    g_chk_w g_loop @ r @ EPOLLIN q( drop g_chk_fd @ chk-read-all ) ev_on_fd !
+                    g_chk_cw g_loop @ pid @ &check-done quot ev_child !
+                end
+            end
+        end
+        pa @ pn @ str_free
+    end
+end
+
+#path_base_of [*, addr | len] -> [*, addr | len]
+# The file's name in the path (a part of it).
+word path_base_of
+    with a n in
+        a @ n @ 47 last_index_of_byte
+        dup 0 < if drop a @ n @ else 1 + a @ over + n @ rot - end
+    end
+end
+
+#idle-check [*] -> [*]
+# After a pause in the typing: the buffer checked when it changed since.
+word idle-check
+    g_idle_timer 0 !
+    g_autocheck @ not if ret end
+    cbuf Buf.diag_chg@ g_changes @ != if check-start end
+end
+
+#arm-idle [*] -> [*]
+# The check after the next pause of 400 ms (the timer set again).
+word arm-idle
+    g_headless @ if ret end
+    g_autocheck @ not if ret end
+    g_idle_timer @ if g_idle_timer @ ev_cancel end
+    g_idle_timer g_loop @ 400 0 q( drop idle-check ) ev_timer !
+end
+
+#diag-at-line [* | line] -> [* | diag]
+# The worst diagnostic on the line, 0 for none.
+word diag-at-line
+    0
+    with l best in
+        cbuf Buf.diags@ dup da_len upto
+            over swap da_get
+            dup Diag.line@ l @ == if
+                best @ 0 == if best over ! end
+                dup Diag.sev@ best @ Diag.sev@ < if best over ! end
+            end
+            drop
+        end
+        drop
+        best @
+    end
+end
+
+#diag-attr [*, line, at | attr] -> [* | attr]
+# The attribute with the diagnostics' marks at the line's byte: curly
+# underlined, red for an error, yellow for a warning, blue for a note.
+word diag-attr
+    with l at a in
+        cbuf Buf.diags@ dup da_len upto
+            over swap da_get
+            dup Diag.line@ l @ == if
+                dup Diag.col@ at @ <= over Diag.col@ 2 pick Diag.len@ + at @ > and if
+                    dup Diag.sev@ diag-color a @ TUI_UNDERCURL bor swap tui_fg a swap !
+                end
+            end
+            drop
+        end
+        drop
+        a @
+    end
+end
+
+#diag-color [* | severity] -> [* | color]
+word diag-color dup 1 == if drop TUI_RED ret end 2 == if TUI_YELLOW else TUI_BLUE end end
+
+#c-next-diag [* | dir] -> [*]
+# ]d (1) and [d (-1): the next or previous line with a diagnostic.
+word c-next-diag
+    cbuf Buf.diags@ cline -1
+    with d ds l best in
+        ds @ da_len upto
+            ds @ swap da_get Diag.line@
+            with dl in
+                d @ 0 > dl @ l @ > and if best @ 0 < dl @ best @ < or if best dl @ ! end end
+                d @ 0 < dl @ l @ < and if best @ 0 < dl @ best @ > or if best dl @ ! end end
+            end
+        end
+        best @ 0 < if "no more diagnostics" say ret end
+        best @ dup lstart swap diag-at-line Diag.col@ + best @ lend min cpos! clamp-normal set-want
     end
 end
 
@@ -2931,6 +3422,7 @@ word draw-line
                             col @ left @ >= col @ cw @ + left @ - x0 @ + xe @ <= and if
                                 hl @ if g_hl @ strbuf_data p @ + c@ hl-attr else 0 end
                                 ls @ p @ + ss @ >= ls @ p @ + se @ < and if TUI_REVERSE bor end
+                                l @ p @ rot diag-attr
                                 with at in
                                     col @ left @ - x0 @ +
                                     with x in
@@ -2966,14 +3458,32 @@ word draw-line
     end
 end
 
-#status-text [* | win] -> [*, addr | len]
-# The window's status line's text, a new string.
+#status-text [*, win | width] -> [*, addr | len]
+# The window's status line's text, a new string: the name cut at its start
+# (to "…" and its end) when the text would be wider.
 word status-text
-    with w in
-        64 strbuf_new 32 strbuf_append_char
-        w @ Win.buf@ buf-name strbuf_append
-        w @ Win.buf@ Buf.tb@ tb_modified? if " [+]" strbuf_append end
-        strbuf_detach
+    with w wd in
+        w @ Win.buf@ buf-name
+        w @ Win.buf@ Buf.tb@ tb_modified? if 5 else 1 end
+        with a n extra in
+            # (the bytes of the name that fit, from its end: whole characters)
+            n @ extra @ + wd @ > if
+                wd @ extra @ - 1 - 0 max
+                with keep in
+                    n @ keep @ - 0 max
+                    while dup n @ < if a @ over + c@ 192 band 128 == else 0 end do 1 + end
+                    with from in n n @ from @ - ! a a @ from @ + ! end
+                    1
+                end
+            else
+                0
+            end
+            64 strbuf_new 32 strbuf_append_char
+            swap if "…" strbuf_append end
+            a @ n @ strbuf_append
+            extra @ 5 == if " [+]" strbuf_append end
+            strbuf_detach
+        end
     end
 end
 
@@ -2997,8 +3507,9 @@ word draw-win
                                     gw @ if
                                         # (int>str's buffer is static: not freed)
                                         l @ 1 + int>str
-                                        with na nn in
-                                            g_scr @ r @ w @ Win.col@ gw @ nn @ - 1 - + na @ nn @ TUI_BRIGHT TUI_BLACK + tui_color tui_put drop
+                                        l @ diag-at-line dup if Diag.sev@ diag-color tui_color TUI_BOLD bor else drop TUI_BRIGHT TUI_BLACK + tui_color end
+                                        with na nn at in
+                                            g_scr @ r @ w @ Win.col@ gw @ nn @ - 1 - + na @ nn @ at @ tui_put drop
                                         end
                                     end
                                     w @ r @ l @ ss @ se @ draw-line
@@ -3032,7 +3543,7 @@ word draw-win
                     with pw in
                         pw @ w @ Win.w@ 2 - < if g_scr @ r @ w @ Win.col@ w @ Win.w@ + pw @ - pa @ pn @ at @ tui_put drop else pw 0 ! end
                         # (the name in what is left, cut to fit)
-                        w @ status-text
+                        w @ w @ Win.w@ pw @ - status-text
                         with sa sn in g_scr @ r @ w @ Win.col@ sa @ sn @ at @ w @ Win.w@ pw @ - tui_put_pad sa @ sn @ str_free end
                     end
                     pa @ pn @ str_free
@@ -3067,6 +3578,57 @@ word draw-seps
     end
 end
 
+#draw-info [*, rows | cols] -> [*]
+# Under the windows in normal mode, when there is no message: the
+# diagnostic on the cursor's line, else the stack at the cursor.
+word draw-info
+    with rows cols in
+        cline diag-at-line
+        dup if
+            with d in
+                g_scr @ rows @ 1 - 0 d @ Diag.msg@ d @ Diag.msgn@ d @ Diag.sev@ diag-color tui_color cols @ 14 - 0 max tui_put_pad
+            end
+            ret
+        end
+        drop
+        g_showstack @ not if ret end
+        cbuf l2-file? not if ret end
+        stack-line
+        with sa sn in
+            sn @ if g_scr @ rows @ 1 - 0 sa @ sn @ TUI_BRIGHT TUI_BLACK + tui_color cols @ 14 - 0 max tui_put_pad end
+        end
+    end
+end
+
+#draw-popup [*, rows | cols] -> [*]
+# K's text in a box by the cursor (below it, or above when there is no
+# room), wrapped to fit.
+word draw-popup
+    with rows cols in
+        g_popup @ strbuf_str cols @ 8 - 76 min 10 max tui_wrap_text
+        with ta tn in
+            ta @ tn @ 10 split_char
+            with ls in
+                0 ls @ strlist_len upto ls @ swap strlist_get tui_width max end 2 +
+                ls @ strlist_len 2 + rows @ 3 - min
+                g_win @ cline over Win.top@ - swap Win.row@ +
+                with w h cr in
+                    cr @ 1 + h @ + rows @ 1 - <= if cr @ 1 + else cr @ h @ - 0 max end
+                    g_win @ Win.col@ g_win @ gutter + cols @ w @ - 2 - min 0 max
+                    with r c in
+                        g_scr @ r @ c @ h @ w @ "" 0 tui_popup
+                        ls @ strlist_len h @ 2 - min upto
+                            with i in g_scr @ r @ i @ + 1 + c @ 1 + ls @ i @ strlist_get 0 w @ 2 - tui_put_pad end
+                        end
+                    end
+                end
+                ls @ strlist_free
+            end
+            ta @ tn @ str_free
+        end
+    end
+end
+
 #draw [*] -> [*]
 # Everything onto the screen (tui_render writes what changed).
 word draw
@@ -3075,6 +3637,7 @@ word draw
         g_root @ 0 0 rows @ 1 - 1 max cols @ layout
         g_wins @ da_len upto g_wins @ swap da_get draw-win end
         g_root @ draw-seps
+        g_popup @ strbuf_len if rows @ cols @ draw-popup end
         # the last row: the command line, a message or the mode
         g_scr @ rows @ 1 - 0 1 cols @ 32 0 tui_fill
         g_mode @ M_CMD == if
@@ -3085,6 +3648,7 @@ word draw
         g_msg @ strbuf_len if
             g_scr @ rows @ 1 - 0 g_msg @ strbuf_str g_msg_err @ if TUI_RED tui_color else 0 end cols @ tui_put_pad
         else
+            g_mode @ M_NORMAL == if rows @ cols @ draw-info end
             g_mode @ M_INSERT == if "-- INSERT --" else
                 g_mode @ M_VISUAL == if "-- VISUAL --" else
                     g_mode @ M_VLINE == if "-- VISUAL LINE --" else "" end
@@ -3141,9 +3705,14 @@ word lev-init
     g_regsel -1 ! g_tstart -1 !
     g_tabstop 8 ! g_sw 4 ! g_expand 1 ! g_autoindent 1 ! g_number 1 !
     g_sdir 1 !
+    64 strbuf_new g_popup swap !
+    8 da_new g_jumps swap !
+    64 strbuf_new g_chk_out swap !
+    g_showstack 1 !
     g_mode M_NORMAL !
     define-keys
     define-commands
+    __ll_set_root
 end
 
 #lev-open [* | files] -> [*]
@@ -3207,6 +3776,7 @@ word run-tui
     ev_new g_loop swap !
     g_loop @ &on-key quot tui_ev_attach
     with te in
+        g_autocheck 1 ! check-start
         draw g_scr @ tui_render
         g_loop @ ev_run
         te @ tui_ev_detach
@@ -3244,12 +3814,16 @@ word main
                         cols swap ! rows swap !
                         i i @ 2 + ! continue
                     end
+                    a @ n @ "--compiler" streq i @ 1 + argc < and if
+                        i @ 1 + arg str_copy g_compiler_n swap ! g_compiler swap !
+                        i i @ 2 + ! continue
+                    end
                     a @ n @ "--keys" streq i @ 1 + argc < and if
                         i @ 1 + arg kn swap ! ka swap !
                         i i @ 2 + ! continue
                     end
                     a @ n @ "--help" streq a @ n @ "-h" streq or if
-                        "usage: lev [+LINE] [FILE...]\n       lev --screen ROWSxCOLS --keys KEYS [FILE...]" puts 0 exit
+                        "usage: lev [--compiler PATH] [+LINE] [FILE...]\n       lev --screen ROWSxCOLS --keys KEYS [FILE...]\n\n--compiler PATH: the compiler that checks L2 files (the tree's l2s by default)" puts 0 exit
                     end
                     n @ 1 > a @ c@ 43 == and if a @ 1 + n @ 1 - parse_int if first swap ! else drop end i i @ 1 + ! continue end
                     files @ a @ n @ strlist_push files swap !

@@ -47,6 +47,8 @@ word lev
             __lev_tool "lev" __sup_tool dup strlen cmd_new
             # (the file by its name: the editor runs in the scratch directory)
             "--screen" cmd_arg sa @ sn @ cmd_arg "--keys" cmd_arg ka @ kn @ cmd_arg fa @ fn @ cmd_arg
+            # (its L2 tree, and the compiler under test for :check)
+            "--compiler" cmd_arg l2c-path cmd_arg "L2_ROOT" root cmd_env
             scratch cmd_cwd run
             ok
         end
@@ -279,6 +281,59 @@ test "an L2 file: drawn highlighted all the way through"
     # (the editor's own source: strings over lines, comments, effects)
     "lev.sl" "tools/lev.sl" root-path file_read drop "G^B^B^Bgg/q( \r" "30x100" lev
     out "lev.sl" assert-contains
+end
+
+# A program with a mistake on its fourth line.
+word prog
+    "import stdlib.sl\n\n#twice [* | a] -> [* | b]\nword twice\n    2 * dup\n    drop\nend\n\nword main\n    3 twice nosuchword puti cr 0\nend\n"
+end
+
+#last-row [*] -> [*, addr | len]
+# The screen's last row (the message row), its spaces at the end cut.
+word last-row
+    out
+    with a n in
+        n @ 0 > if a @ n @ + 1 - c@ 10 == if n n @ 1 - ! end end
+        a @ n @ 10 last_index_of_byte
+        dup 0 < if drop a @ n @ else 1 + a @ over + n @ rot - end
+        rtrim
+    end
+end
+
+test "an L2 file: the stack at the cursor, K, gd, :check, ]d, :fmt"
+    # (the stack after the token at the cursor, as `l2 stack` follows it)
+    "p.sl" prog "5Gww" "12x60" lev last-row "[x x]" assert-str=
+    "p.sl" prog "5G" "12x60" lev last-row "[a 2]" assert-str=
+    "p.sl" prog "10Gw" "12x60" lev last-row "[b]" assert-str=
+    # (outside a word's body: no stack)
+    "p.sl" prog "3G" "12x60" lev last-row "" assert-str=
+    # (:set nostack)
+    "p.sl" prog ":set nostack\r5Gw" "12x60" lev last-row "" assert-str=
+    # K: the effect, the file and line, the comment
+    "p.sl" prog "5GwwK" "16x60" lev
+    out "dup  [* | x] -> [*, x | x]" assert-contains
+    out "stdlib/core.sl:" assert-contains
+    out "Copies the top value." assert-contains
+    out "┌" assert-contains
+    # (any key closes it)
+    "p.sl" prog "5GwwKl" "16x60" lev out "┌" assert-not-contains
+    # gd: to the definition (its name), ^O back
+    "p.sl" prog "10Gwgd" "12x60" lev out " p.sl                                              4:6  Top" assert-contains
+    "p.sl" prog "10Gwgd^O" "12x60" lev out "10:7  Top" assert-contains
+    "p.sl" prog "10Gwwwwgd" "12x60" lev out "stdlib/io.sl" assert-contains
+    # :check: the compiler's diagnostics, the cursor's line's under the windows
+    "p.sl" prog ":check\r" "12x60" lev last-row "1 diagnostic" assert-str=
+    "p.sl" prog ":check\r]d" "12x60" lev
+    last-row "unknown word 'nosuchword'" assert-str=
+    out "10:13  Top" assert-contains
+    "p.sl" prog ":check\rG[d" "12x60" lev out "10:13  Top" assert-contains
+    "p.sl" "word main\n    0\nend\n" ":check\r" "12x60" lev last-row "no diagnostics" assert-str=
+    "e.txt" "text\n" ":check\r" "12x60" lev last-row "check: not an L2 file" assert-str=
+    # :fmt: formatted as l2 fmt formats, undone as one change
+    "f.sl" "word f\n1 +\n  dup\nend\n" ":fmt\r:w\r" "8x40" lev
+    "f.sl" read-scratch "word f\n    1 +\n    dup\nend\n" assert-str=
+    "f.sl" "word f\n1 +\nend\n" ":fmt\ru:w\r" "8x40" lev
+    "f.sl" read-scratch "word f\n1 +\nend\n" assert-str=
 end
 
 test "on a pseudo-terminal"

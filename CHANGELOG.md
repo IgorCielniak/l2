@@ -12,6 +12,10 @@ numbers: a build is the commit it comes from, which both compilers print with
   `:s` with regex.sl, split windows, the ex commands for files and
   buffers, L2 highlighting. Keymaps map key sequences to quotations.
   `--screen`/`--keys` run it without a terminal; tools/l2tests/test_lev.sl.
+- lev knows L2 files through libs/l2lsp.sl's analysis: the stack at the
+  cursor, the compiler's diagnostics checked in the background as the typing
+  pauses (`:check`, `]d`, `[d`), `K` (a word's effect, place and comment),
+  `gd` and Ctrl-O, `:fmt`.
 - text.sl: an undo group open with no change yet does not make the text
   modified (`tb_modified?`, and what `tb_save` records as saved).
 - `libs/tui.sl`: the mouse's three buttons, releases and drags with the

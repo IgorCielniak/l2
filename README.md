@@ -1448,8 +1448,22 @@ and `stdlib/evloop.sl`. Its keys are vi's:
   `:set ts=N sw=N et noet nu nonu ai noai`.
 
 L2 files are highlighted (comments, strings, numbers, keywords, the names being
-defined, effect comments). `lev --screen ROWSxCOLS --keys KEYS FILE` runs without a
-terminal and prints the screen: tools/l2tests/test_lev.sl tests it so.
+defined, effect comments), and lev knows them as `l2 lsp` does (`libs/l2lsp.sl`'s
+analysis of the file and its imports):
+
+- under the windows, the stack after the token at the cursor, as `l2 stack`
+  follows it (`:set nostack` hides it);
+- the compiler's diagnostics (`--check`, run in the background on a copy of the
+  text when the typing pauses, and by `:check`): the place underlined, the line
+  number in red or yellow, the message under the windows when the cursor is on
+  its line; `]d` and `[d` go to the next and the previous one;
+- `K` shows the word at the cursor's effect, file and line and comment; `gd` goes
+  to its definition (in its file), Ctrl-O back;
+- `:fmt` formats the buffer as `l2 fmt` does (one change, for `u`).
+
+The checks run the tree's l2s (`--compiler PATH` for another).
+`lev --screen ROWSxCOLS --keys KEYS FILE` runs without a terminal and prints the
+screen: tools/l2tests/test_lev.sl tests it so.
 
 A file starting with `#!/usr/bin/env -S l2 run` runs as a script. [editors/](editors/)
 has editor support (a tree-sitter grammar, a VS Code extension, Vim and Emacs modes),

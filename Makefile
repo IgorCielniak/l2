@@ -124,8 +124,8 @@ $(BUILD)/l2lsp: tools/l2lsp.sl libs/l2lsp.sl libs/lsp.sl libs/l2fmt.sl $(wildcar
 $(BUILD)/l2docs: tools/l2docs.sl libs/tui.sl $(wildcard stdlib/*.sl) $(L2S)
 	$(L2S) tools/l2docs.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-# The editor (`l2 lev`), on libs/text.sl, libs/tui.sl and evloop.sl.
-$(BUILD)/lev: tools/lev.sl libs/text.sl libs/tui.sl libs/tui_ev.sl $(wildcard stdlib/*.sl) $(L2S)
+# The editor (`l2 lev`), on libs/text.sl, libs/tui.sl, evloop.sl and libs/l2lsp.sl.
+$(BUILD)/lev: tools/lev.sl libs/text.sl libs/tui.sl libs/tui_ev.sl libs/l2lsp.sl libs/l2fmt.sl $(wildcard stdlib/*.sl) $(L2S)
 	$(L2S) tools/lev.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 # The installed build looks for the stdlib in $(SHARE), compiled in: the

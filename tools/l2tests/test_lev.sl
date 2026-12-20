@@ -547,6 +547,41 @@ test "tab pages: :tabnew, gt gT, :tabclose, :tabonly, :tabs, the tab line, sessi
     out " 1 b.txt   2 c.txt" assert-contains out " 1 sea" assert-contains
 end
 
+test "cursors: Ctrl-N, Ctrl-X, Ctrl-P, Ctrl-Down, V Ctrl-N, :mcall, clicks, one change for u"
+    # (Ctrl-N: the word, then each next place with it; a command at each)
+    "foo bar foo\nfoo baz\n" "^N^N^Ncqux\e" "qux bar qux\nqux baz\n" edits
+    "foo bar foo\nfoo baz\n" "^N^N^Xc1\e" "1 bar foo\n1 baz\n" edits
+    "foo bar foo\nfoo baz\n" "^N^N^N^PcZ\e" "Z bar Z\nfoo baz\n" edits
+    "foo bar foo\nfoo baz\n" "^N^N^Ncqux\e\nu" "foo bar foo\nfoo baz\n" edits
+    # (a whole word from normal mode; the selection's text from visual mode)
+    "ab abc ab\n" "^N^Nc-\e" "- abc -\n" edits
+    "ab abc ab\n" "vl^N^Nc-\e" "- -c -\n" edits
+    # (insert mode at each, counts, text objects, .)
+    "a1\nb2\nc3\n" "^[[1;5B^[[1;5BAx\e" "a1x\nb2x\nc3x\n" edits
+    "a(1)\na(2)\n" "^[[1;5Bf(ci(z\e" "a(z)\na(z)\n" edits
+    "ab cd\nab cd\n" "^[[1;5Bwiq\e\n." "ab qqcd\nab qqcd\n" edits
+    "abcdef\nabcdef\n" "^[[1;5B2x" "cdef\ncdef\n" edits
+    # (insert mode's completion: the main cursor's word at each)
+    "alpha alps\nx\ny\n" "j^[[1;5BA al^N^N!\e" "alpha alps\nx alps!\ny alps!\n" edits
+    # (each its own unnamed register)
+    "x1 y\nx2 y\n" "^[[1;5Byiw$p" "x1 yx1\nx2 yx2\n" edits
+    # (V or Ctrl-V then Ctrl-N: one on each line)
+    "a1\nb2\nc3\n" "Vjj^NIy\e" "ya1\nyb2\nyc3\n" edits
+    "a1\nb2\nc3\n" "l^Vjj^NAy\e" "a1y\nb2y\nc3y\n" edits
+    # (:mcall, at each match)
+    "k=1\nk=2\n" ":mcall =\r\nr:" "k:1\nk:2\n" edits
+    "one two\none two\n" "w:mcall\r\ndw" "one \none \n" edits
+    # (Ctrl- or Alt-click: one there, or not)
+    "abcdef\nabcdef\n" "^[[<16;7;2M^[[<16;7;2m\nx" "bcdef\nabcef\n" edits
+    "abcdef\nabcdef\n" "^[[<16;7;2M^[[<16;7;2m\n^[[<16;7;2M^[[<16;7;2m\nx" "bcdef\nabcdef\n" edits
+    # (Esc: one again; :, u run once)
+    "a\nb\n" "^[[1;5B\e\nx" "a\n\n" edits
+    "a\nb\n" "^[[1;5B:s/$/!/\r" "a\nb!\n" edits
+    # (drawn, counted)
+    "e.txt" "a b\na b\n" "^[[1;5B" "6x40" lev last-row "2 cursors" assert-starts-with
+    "e.txt" "a b\na b\n" "^[[1;5B\e" "6x40" lev last-row "one cursor again" assert-str=
+end
+
 test "the screen: line numbers, the status line, the mode"
     "s.txt" text3 "jw" "6x40" lev
     out " 1 hello world

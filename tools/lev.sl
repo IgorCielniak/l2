@@ -51,6 +51,15 @@
 #   Ctrl-W x r R K J H L   their places: exchange, rotate, to the top, bottom, left, right
 #   :                      a command line (Up and Down: the ones before)
 #
+# Cursors: Ctrl-N selects the word at the cursor, then puts another
+# cursor on each next place with it (in visual mode: with the selection's
+# text; V or Ctrl-V: one on each line); Ctrl-X skips a place, Ctrl-P lets
+# the newest go; Ctrl-Down Ctrl-Up add one below, above; Ctrl- or
+# Alt-click one there; :mcall [RE] one at each match.  Every command then
+# runs at each cursor (c d y p, insert mode, motions, .; one change for
+# u), each with its own selection and unnamed register; Esc twice: one
+# cursor again.
+#
 # Tab pages, each with its own windows: :tabnew [FILE], gt gT (:tabn
 # :tabp, a count: that one), :tabclose (:q on its last window too),
 # :tabonly, :tabs; their names on the top line while there is more than
@@ -226,6 +235,17 @@ const GS_ADD 1                  # the line added
 const GS_CHANGE 2               # changed
 const GS_DEL 3                  # lines deleted after it
 const GS_DEL_TOP 4              # lines deleted before it (the first)
+
+# Another cursor (besides the window's): its place, its selection's other
+# end (a mark; 0: none), the column j and k keep, its unnamed register (a
+# strbuf; 0: the main one's) and that register's kind.
+struct Mc
+    field pos 8
+    field anchor 8
+    field want 8
+    field reg 8
+    field regl 8
+end
 
 # A tab page: its windows and their layout, and the current one, while
 # another tab page is the editor's.
@@ -466,6 +486,20 @@ global g_qf                     # the quickfix list: Qf records (a dyn_arr), the
 global g_qf_i
 global g_qf_buf                 # ... its buffer (0: not made yet), and what made it (a strbuf)
 global g_qf_title
+global g_mc                     # the other cursors (Mc records), their window and buffer
+global g_mc_win
+global g_mc_buf
+global g_mc_keys                # the keys of the command, to run again at each
+global g_mc_mode0               # the mode it started in
+global g_mc_grp                 # 1 while the group of a command at every cursor is open
+global g_mc_play                # 1 while the others run it
+global g_mc_skip                # 1: the command made or moved cursors (not run again)
+global g_mc_pat                 # what Ctrl-N looks for (a strbuf), and 1 for a whole word
+global g_mc_whole
+global g_mc_word                # the word the main cursor's completion chose
+global g_mc_draw                # drawing: 1 in the cursors' window, their places (sorted) and
+global g_mc_dpos                # ... their selections (start, end pairs)
+global g_mc_dsel
 global g_tabs                   # the tab pages (Tab records; empty while there is one) and the
 global g_tab                    # ... current one's index
 global g_tab_ends               # where each tab's label ends on the tab line (for the mouse)
@@ -765,6 +799,7 @@ word buf-retext
             end
         end
         g_group_tb @ b @ Buf.tb@ == if g_group_tb 0 ! end
+        g_mc_buf @ b @ == if mc-clear end
         b @ folds-clear
         b @ Buf.tb@ tb_free
         b @ tb @ Buf.tb!
@@ -1434,6 +1469,16 @@ word key-named
         a @ n @ "lt" streq if 60 ret end
         a @ n @ "Bar" streq if 124 ret end
         a @ n @ "S-Tab" streq if TUI_KEY_BACKTAB ret end
+        # (C- A- S- before a named key: C-Down, A-Up, S-Left ...)
+        n @ 3 > if a @ 1 + c@ 45 == else 0 end if
+            a @ 2 + n @ 2 - key-named
+            dup if
+                a @ c@ 67 == if TUI_MOD_CTRL bor ret end
+                a @ c@ 65 == if TUI_MOD_ALT bor ret end
+                a @ c@ 83 == if TUI_MOD_SHIFT bor ret end
+            end
+            drop
+        end
         n @ 3 == a @ 1 + c@ 45 == and if
             a @ c@ 67 == if a @ 2 + c@ tui_ctrl ret end
             a @ c@ 65 == if a @ 2 + c@ TUI_MOD_ALT bor ret end
@@ -1801,7 +1846,7 @@ word command-start
     g_rec @ da_clear drop
     g_isdot 0 !
     g_changes_at g_changes @ !
-    g_replay @ 0 == if ctb dup tb_group_begin g_group_tb swap ! end
+    g_replay @ 0 == g_mc_grp @ 0 == and if ctb dup tb_group_begin g_group_tb swap ! end
     g_msg @ strbuf_reset drop
 end
 
@@ -1811,7 +1856,7 @@ end
 word command-end
     g_incmd 0 !
     g_replay @ 0 == if
-        g_group_tb @ if g_group_tb @ tb_group_end g_group_tb 0 ! end
+        g_group_tb @ g_mc_grp @ 0 == and if g_group_tb @ tb_group_end g_group_tb 0 ! end
         g_changes @ g_changes_at @ != g_isdot @ not and if
             g_dot @ da_clear drop
             g_rec @ da_len upto g_dot g_rec @ rot da_get push end
@@ -3333,7 +3378,8 @@ word c-dot
     g_dot @ da_clone
     with k keys in
         g_replay g_replay @ 1 + !
-        k @ upto drop keys @ da_len upto keys @ swap da_get handle end end
+        # (at the main cursor: the others run the . again)
+        k @ upto drop keys @ da_len upto keys @ swap da_get handle-one end end
         g_replay g_replay @ 1 - !
         keys @ da_free
     end
@@ -4255,6 +4301,7 @@ word define-commands
     "grep" &ex-grep quot cmd-define
     "fold" &ex-fold quot cmd-define
     "blame" &ex-blame quot cmd-define
+    "mcall" &ex-mcall quot cmd-define
     "tabnew" &ex-tabnew quot cmd-define
     "tabe" &ex-tabnew quot cmd-define
     "tabedit" &ex-tabnew quot cmd-define
@@ -4377,6 +4424,7 @@ word define-command-docs
     "tabfirst" ":tabfirst" "the first tab page" doc-cmd
     "tablast" ":tablast" "the last tab page" doc-cmd
     "tabs" ":tabs" "the tab pages and their windows' files" doc-cmd
+    "mcall" ":mcall [RE]" "a cursor at each match of the regex (without one: of the word at the cursor, or what Ctrl-N looks for)" doc-cmd
     "blame" ":blame" "who changed the cursor's line last, when, and the commit's summary" doc-cmd
     "gdiff" ":gdiff" "the buffer's changes since git's index (the text as it is now), in a window" doc-cmd
     "git" ":git ARGS" "git ARGS in a window, in the file's directory" doc-cmd
@@ -4514,7 +4562,14 @@ word define-keys
     KM_NORMAL "gr" &c-references quot key-map
     KM_NORMAL "gt" q( g_count @ if g_count @ 1 - else g_tab @ 1 + end tab-go g_count 0 ! ) key-map
     KM_NORMAL "gT" q( g_tab @ count1 - tab-go g_count 0 ! ) key-map
-    KM_NORMAL "<C-p>" &c-pick-files quot key-map
+    KM_NORMAL "<C-p>" q( mc? if c-mc-back else c-pick-files end ) key-map
+    KM_NORMAL "<C-n>" &c-mc-next quot key-map
+    KM_NORMAL "<C-x>" q( mc? if c-mc-skip end ) key-map
+    KM_NORMAL "<C-Down>" q( 1 c-mc-line ) key-map
+    KM_NORMAL "<C-Up>" q( -1 c-mc-line ) key-map
+    KM_VISUAL "<C-n>" &c-mc-next quot key-map
+    KM_VISUAL "<C-x>" q( mc? if c-mc-skip end ) key-map
+    KM_VISUAL "<C-p>" q( mc? if c-mc-back else q( m-up ) run-motion end ) key-map
     KM_NORMAL "g-" q( -1 c-undo-step ) key-map
     KM_NORMAL "g+" q( 1 c-undo-step ) key-map
     KM_NORMAL "<C-o>" &c-jump-back quot key-map
@@ -4737,7 +4792,13 @@ word define-key-docs
     KM_NORMAL "L2 FILES" doc-key-head
     KM_NORMAL "K" "the word at the cursor's effect, place and comment, in a box" doc-key
     KM_NORMAL "gd" "to the word's definition (in its file)" doc-key
-    KM_NORMAL "<C-p>" "the files under the working directory in a picker: typing narrows it (the letters in order), Enter opens the one chosen" doc-key
+    KM_NORMAL "<C-n>" "cursors: the word at the cursor selected, then each time another cursor on the next place with it (selected too); a command then runs at every cursor" doc-key
+    KM_NORMAL "<C-x>" "with other cursors: the main one to the next place instead" doc-key
+    KM_NORMAL "<C-Down> <C-Up>" "another cursor on the line below, above" doc-key
+    KM_VISUAL "<C-n>" "another cursor on the next place with the selection's text (V or Ctrl-V: a cursor on each of its lines)" doc-key
+    KM_VISUAL "<C-x>" "with other cursors: the main one to the next place instead" doc-key
+    KM_VISUAL "<C-p>" "with other cursors: the main one let go (else the line above)" doc-key
+    KM_NORMAL "<C-p>" "the files under the working directory in a picker: typing narrows it (the letters in order), Enter opens the one chosen (with other cursors: the main one let go)" doc-key
     KM_NORMAL "gt" "the next tab page (with a count: tab page count)" doc-key
     KM_NORMAL "gT" "the tab page before (count back)" doc-key
     KM_NORMAL "gr" "the places that name the word on the quickfix list (an L2 file: its tokens in the files the analysis read and the L2 buffers; else its whole-word matches in the buffers)" doc-key
@@ -4848,8 +4909,18 @@ word term-normal-key
 end
 
 #handle [* | key] -> [*]
-# A key, in the mode the editor is in.
+# A key, in the mode the editor is in (at every cursor, when there are
+# more than one).
 word handle
+    with k in
+        g_mc_play @ mc? not or if k @ handle-one ret end
+        k @ mc-handle
+    end
+end
+
+#handle-one [* | key] -> [*]
+# A key at the main cursor.
+word handle-one
     with k in
         g_popup @ strbuf_reset drop
         g_pick @ if k @ pick-key ret end
@@ -4858,7 +4929,7 @@ word handle
         k @ TUI_MOD_ALT band k @ TUI_MOD_ALT bnot band 1114112 < and if
             TUI_KEY_ESC handle k @ TUI_MOD_ALT bnot band handle ret
         end
-        g_macro @ if g_macro_keys k @ push end
+        g_macro @ g_mc_play @ not and if g_macro_keys k @ push end
         g_mode @ M_INSERT == cbuf term? and if k @ term-key ret end
         g_mode @ M_INSERT == if g_rec k @ push k @ insert-key arm-idle ret end
         # (in a terminal's buffer: i a I A o O type to its program, Enter
@@ -7185,6 +7256,7 @@ end
 
 #mouse-key? [* | key] -> [* | flag]
 word mouse-key?
+    tui_key_base
     with k in
         k @ TUI_KEY_CLICK == k @ TUI_KEY_WHEEL_UP == or k @ TUI_KEY_WHEEL_DOWN == or
         k @ TUI_KEY_DRAG == or k @ TUI_KEY_RELEASE == or
@@ -7309,6 +7381,14 @@ word mouse-event
         g_mouse @ not if ret end
         # (where the windows are now)
         layout-all
+        # (Ctrl- or Alt-click in the window's text: a cursor there, or not)
+        k @ tui_key_base TUI_KEY_CLICK == k @ TUI_MOD_CTRL TUI_MOD_ALT bor band 0 != and if
+            tui_mouse_row tui_mouse_col win-under
+            with w part in
+                w @ g_win @ == part @ 1 == and cbuf term? not and if tui_mouse_row tui_mouse_col mouse-pos mc-toggle-at end
+            end
+            ret
+        end
         k @ TUI_KEY_CLICK == tabs? and tui_mouse_row 0 == and if
             tui_mouse_col tab-at-col dup 0 >= if tab-go else drop end ret
         end
@@ -7524,6 +7604,625 @@ word tab-files
             with a n in sb @ "    " strbuf_append a @ n @ strbuf_append 10 strbuf_append_char drop end
         end
         sb @
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Cursors: more than one, each with its own place, selection, column and
+#  unnamed register; a command typed at the main one runs again at each
+#  of the others (one change for u)
+# ---------------------------------------------------------------------------
+
+#mc? [*] -> [* | flag]
+# Whether there are cursors besides the main one.
+word mc? g_mc @ da_len 0 > end
+
+#mc-rec-free [* | rec] -> [*]
+word mc-rec-free
+    with c in
+        g_mc_buf @ Buf.tb@ c @ Mc.pos@ tb_mark_free
+        c @ Mc.anchor@ if g_mc_buf @ Buf.tb@ c @ Mc.anchor@ tb_mark_free end
+        c @ Mc.reg@ if c @ Mc.reg@ strbuf_free end
+        c @ hfree
+    end
+end
+
+#mc-clear [*] -> [*]
+# The other cursors gone (the main one stays).
+word mc-clear
+    g_mc @ da_len upto g_mc @ swap da_get mc-rec-free end
+    g_mc @ da_clear drop
+    g_mc_buf 0 ! g_mc_win 0 !
+end
+
+#mc-check [*] -> [*]
+# The other cursors gone when the window or its buffer is not theirs.
+word mc-check
+    mc? not if ret end
+    g_win @ g_mc_win @ != cbuf g_mc_buf @ != or if mc-clear end
+end
+
+#mc-push [*] -> [*]
+# The main cursor kept as one of the others (its selection's other end
+# with it: visual mode gets another for the main one when it needs one).
+word mc-push
+    mc? not if g_mc_win g_win @ ! g_mc_buf cbuf ! end
+    Mc.size halloc
+    with c in
+        c @ ctb cpos 0 tb_mark_new Mc.pos!
+        c @ g_vanchor @ Mc.anchor! g_vanchor 0 !
+        c @ g_win @ Win.want@ Mc.want!
+        c @ 0 Mc.reg! c @ 0 Mc.regl!
+        g_mc @ c @ da_push g_mc swap !
+    end
+end
+
+#mc-pop [*] -> [*]
+# The last of the other cursors made the main one (the main one gone).
+word mc-pop
+    mc? not if ret end
+    g_mc @ da_pop nip
+    with c in
+        c @ Mc.pos@ tb_mark_pos cpos!
+        g_vanchor @ if ctb g_vanchor @ tb_mark_free end
+        g_vanchor c @ Mc.anchor@ !
+        g_vanchor @ 0 == visual? and if g_mode M_NORMAL ! end
+        g_win @ c @ Mc.want@ Win.want!
+        c @ 0 Mc.anchor! c @ mc-rec-free
+    end
+    mc? not if g_mc_buf 0 ! g_mc_win 0 ! end
+end
+
+#mc-merge [*] -> [*]
+# Cursors at the same place made one (the main one kept).
+word mc-merge
+    mc? not if ret end
+    g_mc @ da_len
+    with i in
+        while i @ 0 > do
+            i i @ 1 - !
+            g_mc @ i @ da_get Mc.pos@ tb_mark_pos
+            with p in
+                p @ cpos ==
+                i @ upto g_mc @ swap da_get Mc.pos@ tb_mark_pos p @ == or end
+                if g_mc @ i @ da_get mc-rec-free g_mc @ i @ da_remove 2drop end
+            end
+        end
+    end
+    mc? not if g_mc_buf 0 ! g_mc_win 0 ! end
+end
+
+
+#mc-global? [* | keys] -> [* | flag]
+# Whether the command's keys are one the main cursor alone runs: a :
+# command, a search typed (/ ?), undo and redo, macros, marks, folds,
+# windows and tab pages, the help, K, gd, gr, the jumps.
+word mc-global?
+    with ks in
+        0
+        with i in
+            # (past a count, a register, a count)
+            ks @ i mc-skip-count
+            i @ ks @ da_len < if ks @ i @ da_get 34 == else 0 end if i i @ 2 + ! end
+            ks @ i mc-skip-count
+            i @ ks @ da_len >= if 0 ret end
+            ks @ i @ da_get
+            with k in
+                k @ 58 == k @ 47 == or k @ 63 == or k @ 117 == or k @ 18 == or if 1 ret end
+                k @ 113 == k @ 64 == or k @ 23 == or k @ 122 == or k @ 90 == or if 1 ret end
+                k @ 109 == k @ 75 == or k @ 15 == or k @ 9 == or k @ TUI_KEY_F1 == or if 1 ret end
+                k @ 103 == i @ 1 + ks @ da_len < and if
+                    ks @ i @ 1 + da_get
+                    with k2 in
+                        k2 @ 45 == k2 @ 43 == or k2 @ 116 == or k2 @ 84 == or k2 @ 100 == or k2 @ 114 == or
+                    end
+                    ret
+                end
+                0
+            end
+        end
+    end
+end
+
+#mc-skip-count [*, keys | var] -> [*]
+# The index in the variable moved past the count's digits there.
+word mc-skip-count
+    with ks v in
+        while v @ @ ks @ da_len < if
+            ks @ v @ @ da_get dup 49 >= over 57 <= and swap 48 == v @ @ 0 > and or
+        else 0 end do v @ v @ @ 1 + ! end
+    end
+end
+
+
+#mc-cmp-apply [*] -> [*]
+# At another cursor: the word being typed there made the one the main
+# cursor's completion chose.
+word mc-cmp-apply
+    cmp-prefix-start
+    with st in
+        ctb st @ cpos st @ - g_mc_word @ strbuf_str tb_replace
+        st @ g_mc_word @ strbuf_len + cpos!
+    end
+end
+
+#mc-cmp-take [*] -> [*]
+# The main cursor's word (where its completion started to the cursor) the
+# others' too.
+word mc-cmp-take
+    g_mc_word @ strbuf_reset g_cmp_start @ cpos g_cmp_start @ - slice
+    with a n in a @ n @ strbuf_append drop a @ n @ str_free end
+    0 M_INSERT mc-replay
+end
+
+#mc-cmp-key [* | key] -> [* | done]
+# Insert mode's completion with other cursors: Ctrl-N, Ctrl-P at the main
+# cursor alone; the word chosen (Ctrl-Y, or another key typed) at the
+# others too; 0 when the key still has to go to each.
+word mc-cmp-key
+    with k in
+        g_cmp @ 0 == k @ 14 == k @ 16 == or or if k @ handle-one 1 ret end
+        k @ 25 == k @ 5 == or if k @ handle-one mc-cmp-take 1 ret end
+        mc-cmp-take 0
+    end
+end
+
+#mc-replay [*, keys | mode] -> [*]
+# The command's keys run again at each of the other cursors, in the mode
+# it started in, each with its own place, selection, column and unnamed
+# register; the main cursor's put back after.
+word mc-replay
+    with ks m0 in
+        ctb cpos 0 tb_mark_new g_vanchor @ g_win @ Win.want@ g_mode @
+        g_regs @ 0 da_get strbuf_str str_copy g_reglines @ 0 da_get
+        # (what the repeat of the main cursor's command keeps: as it was)
+        g_rec @ da_clone g_incmd @ g_isdot @ g_changes_at @
+        with mp ma mw mm ra rn rl rk ic id ca in
+            g_mc_play 1 ! g_replay g_replay @ 1 + !
+            g_mc @ da_len upto
+                g_mc @ swap da_get
+                with c in
+                    c @ Mc.pos@ tb_mark_pos cpos!
+                    g_vanchor c @ Mc.anchor@ !
+                    g_win @ c @ Mc.want@ Win.want!
+                    g_mode m0 @ !
+                    c @ Mc.reg@ if
+                        g_regs @ 0 da_get strbuf_reset c @ Mc.reg@ strbuf_str strbuf_append drop
+                        g_reglines @ c @ Mc.regl@ 0 da_set
+                    end
+                    reset-op
+                    ks @ if ks @ da_len upto ks @ swap da_get handle-one end else mc-cmp-apply end
+                    reset-op
+                    c @ Mc.pos@ cpos tb_mark_set
+                    c @ g_vanchor @ Mc.anchor!
+                    c @ g_win @ Win.want@ Mc.want!
+                    c @ Mc.reg@ 0 == if c @ 32 strbuf_new Mc.reg! end
+                    c @ Mc.reg@ strbuf_reset g_regs @ 0 da_get strbuf_str strbuf_append drop
+                    c @ g_reglines @ 0 da_get Mc.regl!
+                    g_regs @ 0 da_get strbuf_reset ra @ rn @ strbuf_append drop
+                    g_reglines @ rl @ 0 da_set
+                end
+            end
+            g_mc_play 0 ! g_replay g_replay @ 1 - !
+            g_rec @ da_free g_rec rk @ ! g_incmd ic @ ! g_isdot id @ ! g_changes_at ca @ !
+            mp @ tb_mark_pos cpos! ctb mp @ tb_mark_free
+            g_vanchor ma @ ! g_win @ mw @ Win.want! g_mode mm @ !
+            # (a cursor's selection without its visual mode: let go)
+            visual? not if
+                g_mc @ da_len upto
+                    g_mc @ swap da_get
+                    with c in c @ Mc.anchor@ if ctb c @ Mc.anchor@ tb_mark_free c @ 0 Mc.anchor! end end
+                end
+            end
+            ra @ rn @ str_free
+        end
+    end
+end
+
+#mc-group-begin [*] -> [*]
+# One undo group for a command at every cursor.
+word mc-group-begin
+    g_mc_grp @ if ret end
+    ctb tb_group_begin g_mc_grp 1 !
+end
+
+#mc-group-end [*] -> [*]
+word mc-group-end
+    g_mc_grp @ 0 == if ret end
+    ctb tb_group_end g_mc_grp 0 !
+end
+
+#mc-handle [* | key] -> [*]
+# A key while there are other cursors: the main cursor gets it; once the
+# command is complete (or has gone into insert mode; in insert mode each
+# key) it runs at the others too.  Esc in normal mode with nothing typed
+# lets them go.
+word mc-handle
+    with k in
+        mc-check
+        mc? not if k @ handle-one ret end
+        k @ mouse-key? g_pick @ or if k @ handle-one ret end
+        k @ TUI_KEY_ESC == g_mode @ M_NORMAL == and idle? and if
+            mc-clear "one cursor again" say ret
+        end
+        g_mode @ M_INSERT == if
+            mc-group-begin
+            g_cmp @ k @ 14 == k @ 16 == or or if k @ mc-cmp-key if ret end end
+            g_mc_keys @ da_clear drop g_mc_keys @ k @ da_push g_mc_keys swap !
+            k @ handle-one
+            g_mc_keys @ M_INSERT mc-replay
+            g_mode @ M_INSERT != if mc-group-end end
+            mc-merge
+            ret
+        end
+        idle? g_mode @ M_CMD != and
+        if
+            g_mc_keys @ da_clear drop g_mc_mode0 g_mode @ ! g_mc_skip 0 !
+            mc-group-begin
+        end
+        g_mc_keys @ k @ da_push g_mc_keys swap !
+        k @ handle-one
+        mc-check
+        idle? g_mode @ M_CMD != and g_mode @ M_INSERT == or if
+            g_mc_skip @ not mc? and if
+                g_mc_keys @ mc-global? not if g_mc_keys @ g_mc_mode0 @ mc-replay end
+            end
+            g_mode @ M_INSERT != if mc-group-end end
+            g_mc_keys @ da_clear drop
+            mc-merge
+        end
+    end
+end
+
+#mc-word-bounds [*] -> [*, start, end | found]
+# The word at the cursor (in an L2 file a name: what is not a space; else
+# letters, digits, _): where it starts and ends (not included).
+word mc-word-bounds
+    cline lstart cline lend cpos
+    with ls le p in
+        p @ le @ < if cbuf ctb p @ tb_byte name-byte-in? else 0 end not if 0 0 0 ret end
+        p @ p @
+        with s e in
+            while s @ ls @ > if cbuf ctb s @ 1 - tb_byte name-byte-in? else 0 end do s s @ 1 - ! end
+            while e @ le @ < if cbuf ctb e @ tb_byte name-byte-in? else 0 end do e e @ 1 + ! end
+            s @ e @ 1
+        end
+    end
+end
+
+#mc-whole? [*, start | end] -> [* | flag]
+# Whether the text between is a whole word (no word byte just before or
+# after it).
+word mc-whole?
+    with s e in
+        s @ 0 > if cbuf ctb s @ 1 - tb_byte name-byte-in? else 0 end if 0 ret end
+        e @ tlen < if cbuf ctb e @ tb_byte name-byte-in? else 0 end if 0 ret end
+        1
+    end
+end
+
+#mc-taken? [* | pos] -> [* | flag]
+# Whether a cursor (the main one, or another) or a selection starts there.
+word mc-taken?
+    with p in
+        cpos p @ == g_vanchor @ if g_vanchor @ tb_mark_pos p @ == or end if 1 ret end
+        g_mc @ da_len upto
+            g_mc @ swap da_get
+            with c in
+                c @ Mc.pos@ tb_mark_pos p @ ==
+                c @ Mc.anchor@ if c @ Mc.anchor@ tb_mark_pos p @ == or end
+                if 1 ret end
+            end
+        end
+        0
+    end
+end
+
+#mc-find [* | from] -> [* | pos]
+# The next place after from (round the end) where the cursors' text is
+# (a whole word when it came from a word), not one a cursor is at; -1 for
+# none.
+word mc-find
+    with from in
+        g_mc_pat @ strbuf_len 0 == if -1 ret end
+        ctb tb_text
+        g_mc_pat @ strbuf_str
+        with ta tn pa pn in
+            -1
+            2 upto
+                with round in
+                    round @ 0 == if from @ else 0 end
+                    with at in
+                        begin
+                            at @ tn @ > if break end
+                            ta @ at @ + tn @ at @ - pa @ pn @ index_of
+                            dup 0 < if drop break end
+                            at @ +
+                            with s in
+                                round @ 1 == s @ from @ >= and if break end
+                                g_mc_whole @ if s @ s @ pn @ + mc-whole? else 1 end s @ mc-taken? not and if
+                                    drop s @ ta @ tn @ str_free ret
+                                end
+                                at s @ 1 + !
+                            end
+                        again
+                    end
+                end
+            end
+            ta @ tn @ str_free
+        end
+    end
+end
+
+#mc-select [* | start] -> [*]
+# The main cursor on the cursors' text at start, selected (visual mode).
+word mc-select
+    with s in
+        g_vanchor @ if ctb g_vanchor @ tb_mark_free end
+        ctb s @ 0 tb_mark_new g_vanchor swap !
+        g_mode M_VISUAL !
+        s @ g_mc_pat @ strbuf_len + prev-char s @ max cpos! set-want
+    end
+end
+
+
+#mc-status [*] -> [*]
+word mc-status
+    g_mc @ da_len 1 + int>str " cursors (Ctrl-N the next, Ctrl-X skip it, Ctrl-P back; Esc, Esc: one again)" str_cat say-str
+end
+
+#c-mc-next [*] -> [*]
+# Ctrl-N: in normal mode the word at the cursor selected (the first
+# time), then each time another cursor on the next place with that text,
+# selected too; in visual mode the selection's text the one looked for.
+# In V or Ctrl-V's visual modes: a cursor on each of its lines.
+word c-mc-next
+    g_mc_skip 1 !
+    mc-check
+    g_mode @ M_VLINE == g_mode @ M_VBLOCK == or if mc-lines ret end
+    g_mode @ M_VISUAL == if
+        sel-range
+        with s e in
+            s @ e @ s @ - slice
+            with ta tn in
+                ta @ tn @ g_mc_pat @ strbuf_str streq not if
+                    g_mc_pat @ strbuf_reset ta @ tn @ strbuf_append drop g_mc_whole 0 !
+                end
+                ta @ tn @ str_free
+            end
+            e @ mc-find
+            with p in
+                p @ 0 < if "no more places with it" say-err ret end
+                mc-push p @ mc-select mc-status
+            end
+        end
+        ret
+    end
+    mc? not if
+        mc-word-bounds not if 2drop "no word at the cursor" say-err ret end
+        with s e in
+            s @ e @ s @ - slice with xa xn in g_mc_pat @ strbuf_reset xa @ xn @ strbuf_append drop xa @ xn @ str_free end
+            g_mc_whole 1 !
+            s @ mc-select
+            "1 cursor (Ctrl-N: one on the next place with it)" say
+        end
+        ret
+    end
+    cpos 1 + mc-find
+    with p in
+        p @ 0 < if "no more places with it" say-err ret end
+        mc-push p @ cpos! set-want mc-status
+    end
+end
+
+#c-mc-skip [*] -> [*]
+# Ctrl-X with other cursors: the main one to the next place instead (this
+# one let go).
+word c-mc-skip
+    g_mc_skip 1 !
+    g_mode @ M_VISUAL == if sel-range nip else cpos 1 + end mc-find
+    with p in
+        p @ 0 < if "no more places with it" say-err ret end
+        g_mode @ M_VISUAL == if p @ mc-select else p @ cpos! set-want end
+        mc-status
+    end
+end
+
+#c-mc-back [*] -> [*]
+# Ctrl-P with other cursors: the main one let go, the one before it the
+# main one.
+word c-mc-back
+    g_mc_skip 1 !
+    mc-pop
+    mc? if mc-status else "one cursor again" say end
+end
+
+#mc-lines [*] -> [*]
+# Visual mode by lines or a block: a cursor on each of its lines (at the
+# block's left column, or the cursor's), the main one on the cursor's
+# line; visual mode ends.
+word mc-lines
+    g_vanchor @ tb_mark_pos line-of cline
+    g_mode @ M_VBLOCK == if blk-rect drop nip nip else g_win @ Win.want@ end
+    with l1 l2 col in
+        cline
+        visual-end
+        with lm in
+            l1 @ l2 @ max 1 + l1 @ l2 @ min - upto
+                l1 @ l2 @ min +
+                with l in
+                    l @ lm @ != if l @ col @ goto-col cpos! mc-push end
+                end
+            end
+            lm @ col @ goto-col cpos!
+        end
+        g_win @ col @ Win.want!
+    end
+    mc-status
+end
+
+#c-mc-line [* | dir] -> [*]
+# Ctrl-Down (1), Ctrl-Up (-1): another cursor on the line below, above
+# (at the column kept), the main one there.
+word c-mc-line
+    with d in
+        g_mc_skip 1 !
+        mc-check
+        visual? if visual-end end
+        cline d @ +
+        with l in
+            l @ 0 < l @ nlines >= or if ret end
+            mc-push
+            l @ g_win @ Win.want@ goto-col cpos!
+        end
+        mc-status
+    end
+end
+
+#mc-toggle-at [* | pos] -> [*]
+# Ctrl- or Alt-click: a cursor there (the main one), or the one there let
+# go.
+word mc-toggle-at
+    with p in
+        mc-check
+        visual? if visual-end end
+        p @ cpos == if mc? if c-mc-back end ret end
+        g_mc @ da_len upto
+            with i in
+                g_mc @ i @ da_get
+                with c in
+                    c @ Mc.pos@ tb_mark_pos p @ == if
+                        c @ mc-rec-free g_mc @ i @ da_remove 2drop
+                        mc? not if g_mc_buf 0 ! g_mc_win 0 ! end
+                        mc? if mc-status else "one cursor again" say end
+                        ret
+                    end
+                end
+            end
+        end
+        mc-push p @ cpos! set-want mc-status
+    end
+end
+
+#ex-mcall [*] -> [*]
+# :mcall [RE]: a cursor at each match of the regex (without one: of the
+# word at the cursor, or of what Ctrl-N looks for); the main one at the
+# first from the cursor on.
+word ex-mcall
+    mc-check
+    visual? if visual-end end
+    ex-arg nip 0 == if
+        g_mc_pat @ strbuf_len 0 == if
+            mc-word-bounds not if 2drop "mcall: no word at the cursor" say-err ret end
+            with s e in s @ e @ s @ - slice with xa xn in g_mc_pat @ strbuf_reset xa @ xn @ strbuf_append drop xa @ xn @ str_free end g_mc_whole 1 ! end
+        end
+        g_mc_pat @ strbuf_str regex_escape
+        g_mc_whole @ if
+            with ea en in
+                "\\b" ea @ en @ str_cat ea @ en @ str_free
+                with xa xn in xa @ xn @ "\\b" str_cat xa @ xn @ str_free end
+            end
+        end
+    else
+        ex-arg str_copy
+    end
+    with ra rn in
+        ra @ rn @ 0 regex_compile
+        ra @ rn @ str_free
+    end
+    with re in
+        re @ 0 == if regex_error say-err ret end
+        8 da_new 0
+        with found at in
+            begin
+                ctb at @ re @ tb_regex_find
+                with s e in
+                    s @ 0 < if break end
+                    found @ s @ da_push found swap !
+                    at e @ s @ 1 + max !
+                end
+                at @ tlen > if break end
+            again
+            re @ regex_free
+            found @ da_len 0 == if found @ da_free "mcall: no match" say-err ret end
+            mc-clear
+            # (the main one: the first match from the cursor on, else the first)
+            -1
+            found @ da_len upto
+                with i in dup 0 < found @ i @ da_get cpos >= and if drop i @ end end
+            end
+            dup 0 < if drop 0 end
+            with m in
+                found @ da_len upto
+                    with i in i @ m @ != if found @ i @ da_get cpos! mc-push end end
+                end
+                found @ m @ da_get cpos! set-want
+            end
+            found @ da_free
+            mc? if mc-status end
+        end
+    end
+end
+
+
+#mc-draw-prep [*] -> [*]
+# The current window's other cursors, sorted, and their selections, for
+# draw-line.
+word mc-draw-prep
+    g_mc_dpos @ da_clear drop g_mc_dsel @ da_clear drop
+    g_mc_draw 0 !
+    mc? not if ret end
+    g_win @ g_mc_win @ != if ret end
+    g_mc_draw 1 !
+    g_mc @ da_len upto
+        g_mc @ swap da_get
+        with c in
+            c @ Mc.pos@ tb_mark_pos
+            with p in
+                g_mc_dpos @ p @ da_push g_mc_dpos swap !
+                c @ Mc.anchor@ visual? and if
+                    c @ Mc.anchor@ tb_mark_pos
+                    with a in
+                        g_mode @ M_VLINE == if a @ p @ range-lines else a @ p @ min a @ p @ max next-char end
+                        with s e in g_mc_dsel @ s @ da_push e @ da_push g_mc_dsel swap ! end
+                    end
+                end
+            end
+        end
+    end
+    g_mc_dpos @ da_sort drop
+end
+
+#sorted-has? [*, arr | x] -> [* | flag]
+# Whether the sorted dyn_arr has the value (a binary search).
+word sorted-has?
+    with a x in
+        0 a @ da_len
+        with lo hi in
+            while lo @ hi @ < do
+                lo @ hi @ + 2 /
+                with m in a @ m @ da_get x @ < if lo m @ 1 + ! else hi m @ ! end end
+            end
+            lo @ a @ da_len < if a @ lo @ da_get x @ == else 0 end
+        end
+    end
+end
+
+
+#mc-cell [*, attr | pos] -> [* | attr]
+# A cell's attribute with the other cursors: one of them black on cyan,
+# their selections reversed.
+word mc-cell
+    g_mc_draw @ 0 == if drop ret end
+    with at p in
+        g_mc_dpos @ p @ sorted-has? if at @ TUI_BLACK tui_fg TUI_CYAN tui_bg ret end
+        g_mc_dsel @ da_len 2 / upto
+            2 *
+            with i in
+                g_mc_dsel @ i @ da_get p @ <= g_mc_dsel @ i @ 1 + da_get p @ > and if at @ TUI_REVERSE bor ret end
+            end
+        end
+        at @
     end
 end
 
@@ -7908,6 +8607,7 @@ word draw-line
                                 end
                                 ls @ p @ + ss @ >= ls @ p @ + se @ < and if TUI_REVERSE bor end
                                 p @ in-match? if TUI_BLACK tui_fg TUI_YELLOW tui_bg end
+                                ls @ p @ + mc-cell
                                 l @ p @ rot diag-attr
                                 with at in
                                     col @ left @ - x0 @ +
@@ -7936,6 +8636,10 @@ word draw-line
                     # (a selected line's end shows as one cell)
                     ls @ n @ + ss @ >= ls @ n @ + se @ < and col @ left @ >= and if
                         col @ left @ - x0 @ + dup xe @ < if g_scr @ r @ rot 32 TUI_REVERSE tui_set else drop end
+                    end
+                    # (another cursor at the line's end)
+                    g_mc_draw @ if g_mc_dpos @ ls @ n @ + sorted-has? col @ left @ >= and else 0 end if
+                        col @ left @ - x0 @ + dup xe @ < if g_scr @ r @ rot 32 0 TUI_BLACK tui_fg TUI_CYAN tui_bg tui_set else drop end
                     end
                 end
             end
@@ -8011,7 +8715,7 @@ word draw-win
         g_win @
         w @ g_win swap !
         with saved in
-            w @ saved @ == if scroll-to-cursor end
+            w @ saved @ == if scroll-to-cursor mc-draw-prep else g_mc_draw 0 ! end
             w @ gutter sel-range w @ saved @ != if 2drop -1 -1 end
             w @ saved @ == g_mode @ M_VBLOCK == and if blk-rect else -1 -1 0 0 end
             cbuf folds-fix
@@ -8228,6 +8932,10 @@ word draw
             g_mode @ M_NORMAL == g_umode @ not and if rows @ cols @ draw-info end
             mode-label
             with ma mn in g_scr @ rows @ 1 - 0 ma @ mn @ TUI_BOLD tui_put drop end
+            mc? if
+                g_mc @ da_len 1 + int>str " cursors" str_cat
+                with ca cn in g_scr @ rows @ 1 - cols @ 26 - 0 max ca @ cn @ TUI_BOLD tui_put drop ca @ cn @ str_free end
+            end
             # (insert mode in an L2 file: the effect of the word typed)
             g_mode @ M_INSERT == if
                 insert-hint
@@ -10169,6 +10877,7 @@ word define-help-topics
     "motions" "the motions and the text objects" &help-motions help-topic-add
     "visual" "the keys of visual mode" &help-visual help-topic-add
     "insert" "the keys of insert mode" &help-insert help-topic-add
+    "cursors" "more than one cursor: Ctrl-N, Ctrl-Down, :mcall" &help-cursors help-topic-add
     "windows" "windows and buffers: Ctrl-W, :sp, :vs, :b" &help-windows help-topic-add
     "commands" "the : commands, ranges, the command line's keys" &help-commands help-topic-add
     "options" ":set, and the options as they are now" &help-options help-topic-add
@@ -10360,6 +11069,41 @@ each line of it: what is typed on the first goes on the others when Esc
 ends the insert (a block's yank pastes as a block).
 " strbuf_append
     KM_VISUAL help-keys
+end
+
+#help-cursors [* | sb] -> [* | sb]
+# The cursors topic's text.
+word help-cursors
+    "CURSORS
+
+Every command typed runs at each cursor: motions, operators (c d y > ...),
+insert mode (each key typed goes in at all of them), visual mode, p, x,
+r, ~, . and counts.  Each cursor has its own selection, column and
+unnamed register (a y at each, then a p at each, pastes each one's own
+text).  All the changes of a command are one change for u.  The others
+are drawn black on cyan, the last row counts them.
+
+<C-n>         in normal mode the word at the cursor selected; again (and
+              in visual mode, with the selection's text): another cursor
+              on the next place with it (round the end), selected too
+<C-x>         the main cursor to the next place instead of this one
+<C-p>         the newest cursor let go, the one before it the main one
+V or <C-v> then <C-n>
+              a cursor on each line of the selection
+<C-Down> <C-Up>
+              another cursor on the line below, above
+Ctrl-click, Alt-click
+              a cursor there, or the one there let go
+:mcall [RE]   a cursor at each match of the regex (without one: each
+              place with the word at the cursor)
+<Esc>         in normal mode with nothing typed: one cursor again (an
+              Esc first ends visual or insert mode)
+
+The commands that are about the editor, not the text, run once, at the
+main cursor: : commands, / and ? searches, u and Ctrl-R, q and @, marks,
+folds (z), windows (Ctrl-W), K, gd, gr, the jumps.  Changing the window
+or the buffer lets the others go.
+" strbuf_append
 end
 
 #help-insert [* | sb] -> [* | sb]
@@ -11039,6 +11783,8 @@ word lev-init
     32 strbuf_new g_hl_pat swap ! 8 da_new g_shl swap !
     32 strbuf_new g_cmp_typed swap !
     8 da_new g_qf swap ! 64 strbuf_new g_qf_title swap ! g_git 1 ! 4 da_new g_ses swap ! g_mouse 1 !
+    8 da_new g_mc swap ! 16 da_new g_mc_keys swap ! 32 strbuf_new g_mc_pat swap ! 32 strbuf_new g_mc_word swap !
+    8 da_new g_mc_dpos swap ! 8 da_new g_mc_dsel swap !
     4 da_new g_tabs swap ! g_tab 0 ! 8 da_new g_tab_ends swap ! 8 da_new g_allw swap !
     32 strbuf_new g_pick_q swap ! 64 da_new g_pick_hits swap ! 32 strbuf_new g_pick_title swap !
     g_mode M_NORMAL !

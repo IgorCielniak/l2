@@ -18,7 +18,7 @@ import time.sl
 # A small program: a word with an effect comment, a word nothing calls,
 # the same string twice.
 word prog
-"import stdlib.sl
+    "import stdlib.sl
 #sq [* | x] -> [* | y]
 word sq dup * end
 word unused_word 42 puti cr end
@@ -90,7 +90,7 @@ word l2c-only l2s? if "an option of l2c's (l2s has none)" skip-test end end
 word with-module
     "inc" scratch-path mkdir_p drop
     "inc/mymod.sl" "word helper 5 end\n" write-scratch 2drop
-"import stdlib.sl
+    "import stdlib.sl
 import mymod.sl
 ifdef FAST
 word mode \"fast\" end
@@ -131,7 +131,7 @@ end
 # A program keeping 3000 cells on the return stack at its deepest (24000
 # bytes), and printing their sum.
 word deep-rstack
-"import stdlib.sl
+    "import stdlib.sl
 #deep [* | n] -> [* | sum]
 word deep dup 0 == if ret end dup >r 1 - deep r> + end
 word main 3000 deep puti cr 0 end
@@ -142,7 +142,7 @@ end
 # A program keeping 20000 cells on the data stack (160000 bytes), and
 # printing their sum.
 word deep-dstack
-"import stdlib.sl
+    "import stdlib.sl
 word main 20000 for r@ end 0 20000 for + end puti cr 0 end
 "
 end
@@ -209,7 +209,7 @@ end
 # words to inline, foldable stdlib words, a shuffle the peephole pass
 # removes.
 word opt-prog
-"import stdlib.sl
+    "import stdlib.sl
 #add3 [*, a, b | c] -> [* | d]
 word add3 + + end
 #twice [* | x] -> [* | y]
@@ -226,7 +226,7 @@ end
 end
 
 test-each "an optimizer switch" ( "--no-folding" ) ( "--no-peephole" ) ( "--no-loop-unroll" )
-        ( "--no-auto-inline" ) ( "--no-asm-opt" ) ( "-O0" ) ( "-O3" ) ( "--fast-build" )
+    ( "--no-auto-inline" ) ( "--no-asm-opt" ) ( "-O0" ) ( "-O3" ) ( "--fast-build" )
     with a an in
         opt-prog "" asm-of opt-prog a @ an @ asm-of assert-str!=
         "opt" opt-prog "-o opt " a @ an @ str_cat build
@@ -296,7 +296,7 @@ end
 # A dense match (a jump table, `dd` label differences after an `align`)
 # and, after it, a word whose loop is a short jump.
 word table-loop-src
-"import stdlib.sl
+    "import stdlib.sl
 word m match
     [1] => 3
     [2] => 6
@@ -415,7 +415,7 @@ end
 #bad-effect [*] -> [*, addr | len]
 # A word whose effect comment is wrong, called as the comment says.
 word bad-effect
-"import stdlib.sl
+    "import stdlib.sl
 #two [* | x] -> [*, a | b]
 word two drop end
 word main 1 two 2drop 0 end
@@ -501,7 +501,7 @@ end
 # A library: two preserved words (one calls a helper) and a word nothing
 # keeps.
 word lib-src
-"import stdlib.sl
+    "import stdlib.sl
 preserve word kept 1 + end
 word dropped 2 + end
 word helper 3 + end
@@ -558,7 +558,7 @@ test "--emit-ir writes a compile-only redefinition's own body"
     # (a compile-only word redefined keeps the earlier definition for the
     # program; the one the file wrote is the one --emit-ir prints, in l2c
     # as in l2s)
-"import stdlib.sl
+    "import stdlib.sl
 import control.sl
 word else
     \"word\" \"else-taken\" ct-op-emit

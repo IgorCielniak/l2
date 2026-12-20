@@ -180,7 +180,7 @@ end
 # (a register body) the same; any other symbol is itself.
 word word-name
     2dup "wr_" starts_with? if 3 - swap 3 + swap else
-    2dup "w_" starts_with? if 2 - swap 2 + swap else ret end end
+        2dup "w_" starts_with? if 2 - swap 2 + swap else ret end end
     0 64 strbuf_new
     with a n at sb in
         while at @ n @ < do

@@ -64275,8 +64275,9 @@ static int edit_distance(const char *a, const char *b, int limit) {
 }
 
 /* The known runtime word closest to an unknown name (at most a third of its
- * length away, 1 to 3 edits; the first in byte order among the closest), or
- * NULL; as the Python compiler's did_you_mean. */
+ * length away, 1 to 3 edits, and fewer edits than its length: a word that
+ * replaces every character is no guess; the first in byte order among the
+ * closest), or NULL. */
 static const char *did_you_mean(Dictionary *dict, const char *name) {
     int len = (int)strlen(name);
     int limit = len / 3 < 1 ? 1 : len / 3 > 3 ? 3 : len / 3;
@@ -64290,6 +64291,7 @@ static const char *did_you_mean(Dictionary *dict, const char *name) {
         for (const char *c = w->name; *c && !space; c++) space = isspace((unsigned char)*c);
         if (space) continue;
         int distance = edit_distance(name, w->name, limit);
+        if (distance >= len) continue;
         if (distance < best_distance || (distance == best_distance && best && strcmp(w->name, best) < 0)) {
             best = w->name;
             best_distance = distance;

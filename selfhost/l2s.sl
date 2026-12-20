@@ -9844,7 +9844,7 @@ end
 #did-you-mean [*, addr | n] -> [*]
 # "did you mean 'NAME'?", of the runtime word closest to the
 # name (as l2c's did_you_mean: up to a third of its length away, 1 to 3
-# edits, the first in byte order of the closest).
+# edits and fewer than its length, the first in byte order of the closest).
 word did-you-mean
     with a n in
         n @ 3 / 1 max 3 min 0 0
@@ -9871,7 +9871,7 @@ word did-you-mean
                                             e @ @ e @ 8 + @ best @ bn @ strcmp 0 <
                                         else 0 end
                                     end
-                                    if
+                                    d @ n @ < and if
                                         best e @ @ ! bn e @ 8 + @ ! bd d @ !
                                     end
                                 end

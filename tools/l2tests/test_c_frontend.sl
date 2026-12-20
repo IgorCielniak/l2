@@ -156,18 +156,18 @@ test "a word named frontends is not a header"
 end
 
 test-each "a bad header is an error"
-        ( "frontend calc.sl" "frontend-header-invalid" )
-        ( "frontend \"calc.sl\" a b" "frontend-header-invalid" )
-        ( "frontend" "frontend-header-invalid" )
-        ( "frontend \"\"" "frontend-header-invalid" )
-        ( "frontend \"calc.sl\" 9x" "frontend-header-invalid" )
-        ( "frontend \"calc.sl\" (" "frontend-header-invalid" )
-        ( "frontend \"unterminated" "frontend-header-invalid" )
-        ( "frontend \"nope.sl\"" "frontend-implementation-unavailable" )
-        ( "frontend \"calc.sl\" no-such-entry" "frontend-entry-unavailable" )
-        ( "frontend \"calc.sl\" bad-runtime" "frontend-entry-unavailable" )
-        ( "frontend \"calc.sl\" bad-two" "frontend-invalid-result" )
-        ( "frontend \"calc.sl\" bad-item" "frontend-invalid-result" )
+    ( "frontend calc.sl" "frontend-header-invalid" )
+    ( "frontend \"calc.sl\" a b" "frontend-header-invalid" )
+    ( "frontend" "frontend-header-invalid" )
+    ( "frontend \"\"" "frontend-header-invalid" )
+    ( "frontend \"calc.sl\" 9x" "frontend-header-invalid" )
+    ( "frontend \"calc.sl\" (" "frontend-header-invalid" )
+    ( "frontend \"unterminated" "frontend-header-invalid" )
+    ( "frontend \"nope.sl\"" "frontend-implementation-unavailable" )
+    ( "frontend \"calc.sl\" no-such-entry" "frontend-entry-unavailable" )
+    ( "frontend \"calc.sl\" bad-runtime" "frontend-entry-unavailable" )
+    ( "frontend \"calc.sl\" bad-two" "frontend-invalid-result" )
+    ( "frontend \"calc.sl\" bad-item" "frontend-invalid-result" )
     with h hn c cn in
         with-calc
         "prog.sl" h @ hn @ "\nword main 0 end\n" str_cat put
@@ -229,4 +229,3 @@ word main peek-chain 1 2 plus say 0 end
     assert-contains
     out "3\n" assert-str=
 end
-

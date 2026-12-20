@@ -23,7 +23,7 @@ import ./parity_support.sl
 #preview-source [*] -> [*, addr | len]
 # The program written as prog.sl.
 word preview-source
-"import stdlib.sl
+    "import stdlib.sl
 macro sq (x) `$x $x *` emit ;
 word helper 3 0 for 1 + end end
 word setup \"hello\" drop 42 end
@@ -85,7 +85,7 @@ word trace
 end
 
 test-each "--preview" ( "prog.sl" ) ( "tests/ct/meta_rewrite_superpowers.sl" )
-        ( "extra_tests/fn_dsl_test.sl" ) ( "tests/macros/match_repetition.sl" )
+    ( "extra_tests/fn_dsl_test.sl" ) ( "tests/macros/match_repetition.sl" )
     with name namen in
         name @ namen @ source "--preview" compile
         out py-text trace
@@ -118,7 +118,7 @@ word previews
 end
 
 test-each "--macro-preview" ( "prog.sl" ) ( "tests/ct/meta_rewrite_superpowers.sl" )
-        ( "extra_tests/fn_dsl_test.sl" ) ( "tests/macros/match_repetition.sl" )
+    ( "extra_tests/fn_dsl_test.sl" ) ( "tests/macros/match_repetition.sl" )
     with name namen in
         name @ namen @ source "--macro-preview" compile
         err py-text previews
@@ -161,7 +161,7 @@ word profile-rows
 end
 
 test-each "--macro-profile" ( "tests/ct/meta_rewrite_superpowers.sl" )
-        ( "extra_tests/fn_dsl_test.sl" ) ( "tests/macros/match_repetition.sl" )
+    ( "extra_tests/fn_dsl_test.sl" ) ( "tests/macros/match_repetition.sl" )
     with name namen in
         name @ namen @ "--macro-profile" compile
         err py-text profile-rows

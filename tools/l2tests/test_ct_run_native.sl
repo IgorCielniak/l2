@@ -162,7 +162,7 @@ test-each "--leak-check tracks mmap system calls"
     ( "middle" "raw_mmap dup 4096 + 4096 raw_munmap 4096 raw_munmap" 0 "anomalies=0" )
     ( "two_regions" "raw_mmap raw_mmap 2dup < if swap end drop 16384 raw_munmap" -1 "munmap_calls=1" )
     ( "sites" "helper helper make-list drop" 1
-      "2 regions, 128 bytes still mapped, mapped in mmap <- alloc <- helper <- main\n[ctvm]   32 bytes at 0x" )
+    "2 regions, 128 bytes still mapped, mapped in mmap <- alloc <- helper <- main\n[ctvm]   32 bytes at 0x" )
     with n nn b bn leaks f fn in
         # (middle: unmapping the end, then the start, of a region, the
         # kernel's ranges; two_regions: one munmap over two neighbouring
@@ -203,11 +203,11 @@ end
 # ( case, main's body, 1 leaks / 0 does not, a fragment of the report )
 test-each "--leak-check tracks file descriptors"
     ( "closed" "open-file syscall.close drop pipe-ends syscall.close drop syscall.close drop" 0
-      "fd leak check passed: leaked_fds=0 opened=3 closed=3 anomalies=0" )
+    "fd leak check passed: leaked_fds=0 opened=3 closed=3 anomalies=0" )
     ( "leak" "open-file drop" 1 "fd 3 (open) still open, opened in open-file <- main" )
     ( "pipe_leak" "pipe-ends syscall.close drop drop" 1 "fd 3 (pipe) still open, opened in pipe-ends <- main" )
     ( "double_close" "open-file dup syscall.close drop syscall.close drop" 1
-      "close of fd 3, which is not open (closed twice?), in main" )
+    "close of fd 3, which is not open (closed twice?), in main" )
     ( "dup2" "open-file dup 9 syscall.dup2 drop syscall.close drop" 1 "fd 9 (dup2) still open, opened in main" )
     ( "stdio" "1 syscall.close drop" 0 "leaked_fds=0" )
     with n nn b bn leaks f fn in

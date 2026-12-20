@@ -6,6 +6,18 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 fmt` knows the test library's blocks (`test`, `test-each`, `property`,
+  the fixtures) and the words a file makes block openers, so the test
+  suites format cleanly; a line opening several blocks is one level, a
+  match clause's body is one level in from its pattern, an else-if chain
+  closed by several `end`s is read as the compilers read it (nested ifs),
+  `begin` closes only with `again`, `'"'` starts no string, and the spaces
+  ending a line inside a string are kept (they were stripped, changing
+  the string). The Vim and Emacs indentation follow the same rules. The
+  test suites are formatted.
+- An unknown word's "did you mean" hint no longer offers a word that
+  replaces every character of it (`K`: "did you mean '!'?"), in l2c and
+  l2s.
 - `l2 docs` has a Files tab (the library's files by their header comments,
   each one's entries as links) and an Examples tab (`examples/*.sl`: the
   header, the library words it uses, the source in colour), both in the

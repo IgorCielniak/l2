@@ -129,6 +129,52 @@ test "an if after an else on its line"
     "word f\n    a if\n        b\n    else c if 1 if 2 end\n        d\n    end\nend\n" assert-str=
 end
 
+# The test library's blocks, and a word the text makes a block opener; a
+# definition's name opens nothing.
+test "test blocks and registered block openers"
+    "test \"a\"\n1 2 assert=\nend\ntest-each \"b\" ( 1 ) ( 2 )\ndrop\nend\n" format
+    "test \"a\"\n    1 2 assert=\nend\ntest-each \"b\" ( 1 ) ( 2 )\n    drop\nend\n" assert-str=
+    "\"blk\" ct-parser-register-block-opener\nword f\nblk\n1\nend\nend\n" format
+    "\"blk\" ct-parser-register-block-opener\nword f\n    blk\n        1\n    end\nend\n" assert-str=
+    "word test\n1\nend\nword f\ntest\nend\n" format
+    "word test\n    1\nend\nword f\n    test\nend\n" assert-str=
+end
+
+# A line opening several blocks is one level; their closers on one line
+# go back to it.
+test "one level for each line that opens blocks"
+    "word f\nwhile dup 3 < if\ndup 1 ==\nelse 0 end do\n1 +\nend\nn @ upto with i in\ni @\nend end\nend\n" format
+    "word f\n    while dup 3 < if\n        dup 1 ==\n    else 0 end do\n        1 +\n    end\n    n @ upto with i in\n        i @\n    end end\nend\n" assert-str=
+end
+
+# A match clause's body is one level in from its pattern; the next
+# pattern and the match's end go back.
+test "match clauses"
+    "word f\nmatch\n[1] =>\n2 3\n[_] => 4\nend\nmatch\n[5]\nwhen dup 0 >\n=>\n6\nend\nend\n" format
+    "word f\n    match\n        [1] =>\n            2 3\n        [_] => 4\n    end\n    match\n        [5]\n        when dup 0 >\n        =>\n            6\n    end\nend\n" assert-str=
+end
+
+# An else-if chain shares one end, unless more follow than the blocks
+# around it need: then they close it as nested ifs (as the compilers read
+# it); a begin's block closes with again, not end.
+test "else-if chains closed by one end or by several"
+    "word f\nx if 1\nelse y if 2\nelse 3\nend\n4\nend\n" format
+    "word f\n    x if 1\n    else y if 2\n    else 3\n    end\n    4\nend\n" assert-str=
+    "word f\nx if 1\nelse y if 2\nelse 3\nend end\n4\nend\n" format
+    "word f\n    x if 1\n    else y if 2\n    else 3\n    end end\n    4\nend\n" assert-str=
+    "word f\nbegin\nx if 1 else y if 2 else 3 end end\n5\nagain\nend\n" format
+    "word f\n    begin\n        x if 1 else y if 2 else 3 end end\n        5\n    again\nend\n" assert-str=
+end
+
+# '"' and '`' are characters: they start no string; the spaces ending a
+# line inside a string are the string's.
+test "character literals and the spaces in a string"
+    "word f\ndup '\"' == if\n1\nend\nend\n" format
+    "word f\n    dup '\"' == if\n        1\n    end\nend\n" assert-str=
+    "word f\n\"a  \nb \n\" puts  \nend\n" format
+    "word f\n    \"a  \nb \n\" puts\nend\n" assert-str=
+end
+
 global __fmt_files
 
 #__fmt_visit [*, path, path_len | type] -> [*]

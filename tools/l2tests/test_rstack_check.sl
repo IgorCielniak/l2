@@ -99,7 +99,7 @@ word fine 5 >r 3 for 1 if rdrop rdrop ret end end rdrop end
 word calls-old-toint old-toint end
 word main 0 end
 " write-scratch rstack-warnings show
-"warning: return stack: word 'branchy' two paths reach op 4 with return stack depths 1 and 0 (a loop or branch pushes or pops without undoing it)
+    "warning: return stack: word 'branchy' two paths reach op 4 with return stack depths 1 and 0 (a loop or branch pushes or pops without undoing it)
 warning: return stack: word 'old-find' returns with different return stack depths on different paths: +0 cells (at a ret), +1 cells (at its end)
 warning: return stack: word 'old-toint' removes 2 cells of its caller's from the return stack
 " assert-str=
@@ -138,7 +138,7 @@ rstack-effect gpush 0 1
 word user 3 for i drop end 5 frame unframe 2drop 1 gpush rdrop 2 vary end
 word main 0 end
 " write-scratch rstack-warnings show
-"warning: return stack: word 'j' reaches 1 cell of its caller's return stack, but its comment has no R: effect
+    "warning: return stack: word 'j' reaches 1 cell of its caller's return stack, but its comment has no R: effect
 warning: return stack: word 'k' reaches 1 cell of its caller's return stack, but its comment has no R: effect
 warning: return stack: word 'shallow' reaches 2 cells of its caller's return stack, but its comment R: [1 in] -> [1 out] takes 1
 warning: return stack: word 'wrong' has the comment R: [0 in] -> [2 out] (net +2) but its net effect on the return stack is +1
@@ -169,7 +169,7 @@ word leaky 9 >r 9 >r 9 >r 1 nth rdrop end
 word any rpick end
 word main 0 end
 " write-scratch rstack-warnings show
-"warning: return stack: word 'leaky' leaves 1 extra cells on the return stack
+    "warning: return stack: word 'leaky' leaves 1 extra cells on the return stack
 warning: return stack: word 'third' reaches 3 cells of its caller's return stack, but its comment has no R: effect
 " assert-str=
 end

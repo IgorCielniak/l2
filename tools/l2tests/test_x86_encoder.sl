@@ -287,9 +287,11 @@ word operand-forms
                         end
                         dc @ "BRDCAST_MASK" k has? v @ vn @ last-field "[" starts_with? and if
                             dc @ "BRSIZE_MASK" k band
-                            dup "BR_BITS16" k == if drop 16 else
-                            dup "BR_BITS32" k == if drop 32 else
-                            "BR_BITS64" k == if 64 else 0 end end end
+                            dup "BR_BITS16" k == if drop 16
+                            else dup "BR_BITS32" k == if drop 32
+                            else "BR_BITS64" k == if 64
+                            else 0
+                            end
                             with br in
                                 br @ size @ 0 != and if
                                     v @ vn @ last-field "{1to" str_cat size @ br @ / int>s str_cat "}" str_cat
@@ -314,13 +316,13 @@ word code-kinds
         while i @ bn @ < do
             b @ i @ + c@ i i @ 1 + !
             with c in
-                c @ 1 >= c @ 4 <= and if i i @ c @ + ! else
-                c @ 8 >= c @ 11 <= and c @ 121 >= c @ 123 <= and or if i i @ 1 + ! else
-                c @ 160 >= c @ 163 <= and c @ 168 == or if i i @ 3 + ! else
-                c @ 176 >= c @ 179 <= and c @ 184 == or if i i @ 2 + ! else
-                c @ 40 >= c @ 43 <= and c @ 52 >= c @ 59 <= and or c @ 248 == or c @ 249 == or if 1 rel swap ! else
-                c @ 252 >= c @ 254 <= and if 'x' c @ 252 - + vs swap ! end
-                end end end end end
+                c @ 1 >= c @ 4 <= and if i i @ c @ + !
+                else c @ 8 >= c @ 11 <= and c @ 121 >= c @ 123 <= and or if i i @ 1 + !
+                else c @ 160 >= c @ 163 <= and c @ 168 == or if i i @ 3 + !
+                else c @ 176 >= c @ 179 <= and c @ 184 == or if i i @ 2 + !
+                else c @ 40 >= c @ 43 <= and c @ 52 >= c @ 59 <= and or c @ 248 == or c @ 249 == or if 1 rel swap !
+                else c @ 252 >= c @ 254 <= and if 'x' c @ 252 - + vs swap !
+                end
             end
         end
         rel @ vs @

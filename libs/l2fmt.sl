@@ -4,20 +4,25 @@
 #   argc-style use: l2fmt_main          # the command line of tools/l2fmt.sl
 #
 # What it changes, and nothing else:
-# - indentation: 4 spaces per block level.  A block is a definition (`word
+# - indentation: 4 spaces for each line whose blocks are still open (the
+#   blocks a line opens are one level).  A block is a definition (`word
 #   ... end`, `macro ... ;`, `struct`/`cstruct`/`cunion ... end`, `{ ... }`)
-#   or a control structure (`if`, `for`, `while`, `begin`, `with`, `match`
-#   ... `end`/`again`); `else` and a `do` that starts a line sit at the
-#   level of their block's opening line.
+#   or a control structure (`if`, `for`, `while`, `begin ... again`,
+#   `with`, `match`, arr.sl's loops, the test library's `test`,
+#   `test-each`, `property` and fixtures, a word the text makes a block
+#   opener ... `end`); `else`, a closer and a `do` that start a line sit at
+#   the level of their block's opening line; a match clause's body is one
+#   level in from its `[PATTERN] =>`.  An `else ... if` chain on one line
+#   shares one `end`, unless more follow than the blocks around it need:
+#   then it is nested ifs, as the compilers read it.
 # - spacing: runs of spaces and tabs between tokens become one space; the
 #   spaces before a trailing comment are kept (at least one); trailing
 #   spaces go; the file ends with one newline.
 # - effect comments (`#name [a, b | c] -> [d]`): one space around `->` and
 #   after each comma, single spaces elsewhere.
 # Strings, character literals, backtick quotations (also over several
-# lines) and :asm bodies are left exactly as they are, so the tokens of a
-# file never change.  The output is the same as the Python formatter's
-# (tools/l2fmt.py) was, byte for byte.
+# lines, the spaces ending their lines included) and :asm bodies are left
+# exactly as they are, so the tokens of a file never change.
 
 import stdlib.sl
 import str.sl
@@ -27,11 +32,18 @@ import fs.sl
 import diff.sl
 
 global __lf_quote       # the closing byte of a quotation open at a line's end (0: none)
-global __lf_stack       # the open blocks: what closes each ('e' end, ';', '}')
+global __lf_stack       # the open blocks: what closes each ('e' end, ';', '}'; 'M' a match, 'C' its clause, 'b' a begin)
+global __lf_from        # the line each opened on (a line opening several is one level)
 global __lf_asm         # inside an :asm body (until its `}`)
 global __lf_pieces      # a line's pieces: kind (0 a token, 1 a quotation's text), offset, length
 global __lf_out         # the formatted text
 global __lf_loops       # 1 when `upto` and `range` open blocks (the text defines no word of the name)
+global __lf_extra       # more words opening blocks: test.sl's, and those the text registers (a string list)
+global __lf_named       # 1 after a token whose next one is a name (word, block-opener): not tracked
+global __lf_lines       # the text's lines (a string list)
+global __lf_lineno      # the line being formatted
+global __lf_at_la       # the token being tracked: its line (the address its pieces count from)
+global __lf_at_i        # and its piece
 
 # ---------------------------------------------------------------------------
 #  Bytes and text
@@ -139,6 +151,16 @@ word __lf_text
     end
 end
 
+#__lf_char_len [*, addr, len | i] -> [* | n]
+# The length of the character literal at i ('x' 3, '\x' 4), or 0.
+word __lf_char_len
+    with a n i in
+        i @ 2 + n @ < if a @ i @ + 2 + c@ 39 == if 3 ret end end
+        i @ 3 + n @ < if a @ i @ + 1 + c@ 92 == a @ i @ + 3 + c@ 39 == and if 4 ret end end
+        0
+    end
+end
+
 #__lf_split [*, addr | len] -> [* | comment]
 # The line's pieces (in __lf_pieces): its code tokens and quotations' text,
 # and the offset of its trailing comment (to the end of the line), or -1.
@@ -169,6 +191,8 @@ word __lf_split
             # inside it is part of it)
             i @
             with start in
+                # (a character literal: '"' and '`' start no string)
+                a @ i @ + c@ 39 == if a @ n @ i @ __lf_char_len i swap i @ + ! end
                 while i @ n @ < if a @ i @ + c@ __lf_blank? not else 0 end do
                     # (a double quote, 34, or a backtick, 96)
                     a @ i @ + c@ dup 34 == swap 96 == or if
@@ -193,7 +217,43 @@ end
 # ---------------------------------------------------------------------------
 
 #__lf_push [* | closer] -> [*]
-word __lf_push __lf_stack @ swap da_push __lf_stack swap ! end
+word __lf_push
+    __lf_stack @ swap da_push __lf_stack swap !
+    __lf_from __lf_from @ __lf_lineno @ da_push !
+end
+
+#__lf_pop [*] -> [*]
+# The innermost block closed.
+word __lf_pop
+    __lf_stack @ da_pop drop drop
+    __lf_from @ da_pop drop drop
+end
+
+#__lf_level [* | depth] -> [* | level]
+# The indentation level inside the outermost depth blocks: the lines that
+# opened them (blocks opened on one line are one level).
+word __lf_level
+    0 with d n in
+        d @ upto
+            with i in
+                i @ 0 == if 1 else __lf_from @ i @ da_get __lf_from @ i @ 1 - da_get != end
+                if n n @ 1 + ! end
+            end
+        end
+        n @
+    end
+end
+
+#__lf_open_level [*] -> [* | level]
+# The level of the line that opened the innermost block (where its closer,
+# else or do sits when it starts a line).
+word __lf_open_level
+    __lf_depth 1 -
+    with k in
+        while k @ 0 > if __lf_from @ k @ 1 - da_get __lf_from @ k @ da_get == else 0 end do k k @ 1 - ! end
+        k @ __lf_level
+    end
+end
 
 #__lf_depth [*] -> [* | n]
 word __lf_depth __lf_stack @ da_len end
@@ -202,7 +262,7 @@ word __lf_depth __lf_stack @ da_len end
 # The innermost block closed, when that closes it.
 word __lf_pop_if
     __lf_depth 0 == if drop ret end
-    __lf_stack @ __lf_depth 1 - da_get == if __lf_stack @ da_pop drop drop end
+    __lf_stack @ __lf_depth 1 - da_get 1000 % == if __lf_pop end
 end
 
 #__lf_opener? [*, addr | len] -> [* | flag]
@@ -215,22 +275,189 @@ word __lf_opener?
         # (the stdlib's loops: arr.sl, gen.sl)
         a @ n @ "foreach" streq or a @ n @ "foreachwith" streq or a @ n @ "foreach_gen" streq or
         __lf_loops @ if a @ n @ "upto" streq or a @ n @ "range" streq or end
+        # (test.sl's blocks, a text's own block-opener words)
+        dup not if drop __lf_extra @ a @ n @ strlist_has? end
     end
+end
+
+#__lf_def_start? [*, addr | len] -> [* | flag]
+# A token that starts a definition at a line's start: the compilers' scans
+# for the `end`s of a definition stop at one.
+word __lf_def_start?
+    with a n in
+        a @ n @ "word" streq a @ n @ ":asm" streq or a @ n @ ":py" streq or
+        a @ n @ "extern" streq or a @ n @ "inline" streq or
+    end
+end
+
+#__lf_free_ends [*, line | first] -> [* | n]
+# The `end`s from the piece first of the line on (then the next lines', up
+# to a definition at a line's start) that close blocks open before it, as
+# the compilers count them: an else-if chain shares one `end` unless more
+# follow than the other open blocks need.
+word __lf_free_ends
+    __lf_pieces @ __lf_quote @ 0 0 64 da_new 0
+    with la first sp sq free depth ch split in
+        64 for ch ch @ -1 da_push ! end
+        __lf_lineno @ first @
+        with ln k in
+            begin
+                while k @ __lf_npieces < do
+                    k @ __lf_kind 0 == if
+                        la @ k @ __lf_text
+                        with t tn in
+                            t @ tn @ "end" streq if
+                                depth @ 64 < if ch @ -1 depth @ da_set end
+                                depth @ if depth depth @ 1 - ! else free free @ 1 + ! end
+                            else t @ tn @ "if" streq if
+                                depth @ 64 < if ch @ depth @ da_get ln @ == else 0 end if
+                                    ch @ -1 depth @ da_set
+                                else
+                                    depth depth @ 1 + !
+                                    depth @ 64 < if ch @ -1 depth @ da_set end
+                                end
+                            else t @ tn @ "else" streq if
+                                depth @ 64 < if ch @ ln @ depth @ da_set end
+                            else t @ tn @ __lf_opener? t @ tn @ "begin" streq not and if
+                                depth depth @ 1 + !
+                                depth @ 64 < if ch @ -1 depth @ da_set end
+                            end
+                        end
+                    end
+                    k k @ 1 + !
+                end
+                ln ln @ 1 + !
+                ln @ __lf_lines @ strlist_len >= if break end
+                __lf_lines @ ln @ strlist_get
+                with a n in
+                    split @ not if __lf_pieces 0 ! split 1 ! end
+                    a @ n @ __lf_split drop
+                    la a @ !
+                    # (a definition at the line's start: the scan stops)
+                    __lf_npieces 0 > if
+                        0 __lf_kind 0 == __lf_pieces @ 1 da_get 0 == and if
+                            a @ 0 __lf_text __lf_def_start? if break end
+                        end
+                    end
+                end
+                k 0 !
+            again
+        end
+        split @ if __lf_pieces @ da_free end
+        __lf_pieces sp @ ! __lf_quote sq @ !
+        ch @ da_free
+        free @
+    end
+end
+
+#__lf_controls [*] -> [*, controls | in_definition]
+# The blocks open that `end` closes, and whether the outermost is a
+# definition's (a word's: its `end` is not a control's).
+word __lf_controls
+    0 0
+    with c def in
+        __lf_depth upto
+            __lf_stack @ swap da_get dup 1000 % 'e' == swap 'M' == or if c c @ 1 + ! end
+        end
+        __lf_depth 0 > if __lf_stack @ 0 da_get 'e' == def swap ! end
+        c @ def @ - def @
+    end
+end
+
+#__lf_end [*] -> [*]
+# An `end`: it closes the innermost block; an else-if chain merged into it
+# (each `if` 1000 more) becomes nested blocks, as many as the `end`s after
+# it need, the rest still sharing this one.
+word __lf_end
+    __lf_depth 0 == if ret end
+    __lf_stack @ __lf_depth 1 - da_get
+    with top in
+        top @ 'C' == if
+            __lf_pop
+            __lf_top 'M' == if __lf_pop end
+            ret
+        end
+        top @ 'M' == top @ 'b' == or if __lf_pop ret end
+        top @ 1000 % 'e' != if ret end
+        top @ 1000 / 0 > if
+            __lf_at_la @ __lf_at_i @ 1 + __lf_free_ends
+            __lf_controls
+            with free controls def in
+                free @ def @ - controls @ 1 - -
+                dup top @ 1000 / > if drop top @ 1000 / end
+                with levels in
+                    levels @ 0 > if
+                        __lf_stack @ top @ levels @ 1000 * - __lf_depth 1 - da_set
+                        levels @ 1 - for
+                            __lf_stack __lf_stack @ 'e' da_push !
+                            __lf_from __lf_from @ dup __lf_depth 2 - da_get da_push !
+                        end
+                        ret
+                    end
+                end
+            end
+        end
+        __lf_pop
+    end
+end
+
+#__lf_top [*] -> [* | closer]
+# The innermost block's closer (0: none).
+word __lf_top __lf_depth 0 == if 0 ret end __lf_stack @ __lf_depth 1 - da_get end
+
+#__lf_clause_start [* | line] -> [*]
+# A line in a match's clause starting the next clause (`[PATTERN] ... =>`)
+# or with the match's `end`: the clause's body ends before it.
+word __lf_clause_start
+    with la in
+        __lf_top 'C' != if ret end
+        0
+        while dup __lf_npieces < if dup __lf_kind 0 != else 0 end do 1 + end
+        dup __lf_npieces >= if drop ret end
+        la @ over __lf_text
+        with f t tn in
+            t @ tn @ "end" streq if __lf_pop ret end
+            t @ c@ '[' != if ret end
+            f @
+            while dup __lf_npieces < do
+                dup __lf_kind 0 == if
+                    la @ over __lf_text 2dup "=>" streq -rot "when" streq or if drop __lf_pop ret end
+                end
+                1 +
+            end
+            drop
+        end
+    end
+end
+
+#__lf_chain [*] -> [*]
+# An `if` continuing the else-if chain of the innermost block.
+word __lf_chain
+    __lf_depth 0 == if ret end
+    __lf_stack @ dup __lf_depth 1 - da_get 1000 + __lf_depth 1 - da_set
 end
 
 #__lf_closer? [*, addr | len] -> [* | flag]
 word __lf_closer? 2dup "end" streq -rot "again" streq or end
 
 #__lf_track [*, addr | len] -> [*]
-# The blocks the token opens or closes.
+# The blocks the token opens or closes (a definition's name, and the word
+# after block-opener, are names: they open nothing).
 word __lf_track
     with a n in
+        __lf_named @ if __lf_named 0 ! ret end
+        a @ n @ "word" streq a @ n @ "block-opener" streq or if __lf_named 1 ! end
+        a @ n @ "match" streq if 'M' __lf_push ret end
+        # (a begin's block closes with again: the compilers count no `end` for it)
+        a @ n @ "begin" streq if 'b' __lf_push ret end
         a @ n @ __lf_opener? if 'e' __lf_push ret end
         a @ n @ "macro" streq if ';' __lf_push ret end
         a @ n @ "{" streq
         n @ 1 > if a @ n @ + 1 - c@ '{' == a @ n @ + 2 - c@ ')' == and or end
         if '}' __lf_push ret end
-        a @ n @ __lf_closer? if 'e' __lf_pop_if ret end
+        a @ n @ "=>" streq if __lf_top 'M' == if 'C' __lf_push end ret end
+        a @ n @ "end" streq if __lf_end ret end
+        a @ n @ "again" streq if __lf_top dup 'b' == swap 1000 % 'e' == or if __lf_pop end ret end
         a @ n @ ";" streq if ';' __lf_pop_if ret end
         a @ n @ "}" streq n @ 1 > a @ c@ '}' == and or if '}' __lf_pop_if end
     end
@@ -454,10 +681,11 @@ word __lf_format_line
         # (the rest of a quotation over several lines: as it is)
         __lf_quote @ if
             ra @ rn @ __lf_split drop
-            ra @ rn @ __lf_rstrip __lf_line
+            # (its spaces at the end are the quotation's while it goes on)
+            __lf_quote @ if ra @ rn @ else ra @ rn @ __lf_rstrip end __lf_line
             0
             while dup __lf_npieces < do
-                dup __lf_kind 0 == if dup ra @ swap __lf_text __lf_track end
+                dup __lf_kind 0 == if __lf_at_la ra @ ! __lf_at_i over ! dup ra @ swap __lf_text __lf_track end
                 1 +
             end
             drop ret
@@ -465,7 +693,8 @@ word __lf_format_line
         ra @ rn @ __lf_strip nip 0 == if "" __lf_line ret end
         ra @ rn @ __lf_lstrip_blank
         2dup __lf_split
-        -1 __lf_depth
+        2 pick __lf_clause_start
+        -1 __lf_depth __lf_level
         with la ln cm first level in
             # (the first token: a closer, else, a `do` or `=>` in a block, or
             # `;` or `}` sits at the level of its block's opening line)
@@ -478,8 +707,8 @@ word __lf_format_line
                     t @ tn @ __lf_closer? t @ tn @ "else" streq or
                     t @ tn @ "do" streq __lf_depth 0 > and or
                     t @ tn @ ";" streq or t @ tn @ "}" streq or
-                    t @ tn @ "=>" streq __lf_depth 0 > and or
-                    if level @ 0 > if level level @ 1 - ! end end
+                    t @ tn @ "=>" streq __lf_depth 0 > and __lf_top 'M' != and or
+                    if __lf_depth 0 > if level __lf_open_level ! end end
                 end
             end
             # (the pieces joined by one space, the comment after the spaces
@@ -517,7 +746,7 @@ word __lf_format_line
                         end
                     end
                 end
-                sb @ strbuf_data sb @ strbuf_len __lf_rstrip __lf_line
+                sb @ strbuf_data sb @ strbuf_len __lf_quote @ not if __lf_rstrip end __lf_line
                 sb @ strbuf_free
             end
             # (the blocks this line opens and closes)
@@ -540,8 +769,9 @@ word __lf_format_line
                                     # it comes in the else's own block, the
                                     # blocks opened after the `else` closed)
                                     t @ tn @ "if" streq after_else @ and __lf_depth base @ == and if
-                                        after_else 0 !
+                                        after_else 0 ! __lf_chain
                                     else
+                                        __lf_at_la la @ ! __lf_at_i i @ !
                                         t @ tn @ __lf_track
                                         __lf_depth base @ < if after_else 0 ! end
                                     end
@@ -583,13 +813,19 @@ word l2fmt_format
     with a n in
         __lf_quote 0 ! __lf_asm 0 !
         __lf_loops a @ n @ "word upto" __lf_defines? a @ n @ "word range" __lf_defines? or not !
+        __lf_named 0 !
+        a @ n @ __lf_extras
         __lf_stack @ dup if da_free else drop end
         16 da_new __lf_stack swap !
+        __lf_from @ dup if da_free else drop end
+        16 da_new __lf_from swap !
         n @ n @ 4 / + 64 + strbuf_new __lf_out swap !
         a @ n @ lines
         with sl in
             0
+            __lf_lines sl @ !
             while dup sl @ strlist_len < do
+                __lf_lineno over !
                 dup sl @ swap strlist_get __lf_format_line
                 1 +
             end
@@ -600,12 +836,83 @@ word l2fmt_format
         __lf_out @
         with sb in
             while sb @ strbuf_len 0 > if
-                    sb @ strbuf_data sb @ strbuf_len + 1 - c@ 10 ==
-                    sb @ strbuf_len 1 == if 1 else sb @ strbuf_data sb @ strbuf_len + 2 - c@ 10 == end and
-                else 0 end do
+                sb @ strbuf_data sb @ strbuf_len + 1 - c@ 10 ==
+                sb @ strbuf_len 1 == if 1 else sb @ strbuf_data sb @ strbuf_len + 2 - c@ 10 == end and
+            else 0 end do
                 sb @ sb @ strbuf_len 1 - strbuf_truncate drop
             end
             sb @ strbuf_detach
+        end
+    end
+end
+
+#__lf_extra_add [*, text, text_len, name | name_len] -> [*]
+# The word opens blocks in this text, unless the text defines it.
+word __lf_extra_add
+    with a n na nn in
+        nn @ 0 == if ret end
+        __lf_extra @ na @ nn @ strlist_has? if ret end
+        "word " na @ nn @ str_cat
+        with da dn in
+            a @ n @ da @ dn @ __lf_defines? not if
+                __lf_extra __lf_extra @ na @ nn @ str_copy strlist_push !
+            end
+            da @ dn @ str_free
+        end
+    end
+end
+
+#__lf_extras [*, addr | len] -> [*]
+# The words that open blocks in the text besides the language's: the test
+# library's (test, test-each, property and the fixtures), and those the
+# text registers itself (`"NAME" ct-parser-register-block-opener`,
+# `block-opener NAME`).
+word __lf_extras
+    with a n in
+        __lf_extra @ dup if
+            dup strlist_len upto over swap strlist_get str_free end strlist_free
+        else drop end
+        strlist_new __lf_extra swap !
+        a @ n @ "test" __lf_extra_add a @ n @ "test-each" __lf_extra_add
+        a @ n @ "property" __lf_extra_add
+        a @ n @ "before-each" __lf_extra_add a @ n @ "after-each" __lf_extra_add
+        a @ n @ "before-all" __lf_extra_add a @ n @ "after-all" __lf_extra_add
+        0
+        with at in
+            while at @ n @ < do
+                a @ at @ + n @ at @ - "ct-parser-register-block-opener" index_of
+                dup 0 < if drop n @ at swap ! continue end
+                at @ +
+                with k in
+                    # (the string just before it: `"NAME" ct-parser-...`)
+                    k @ 2 - dup 0 >= if
+                        a @ over + c@ 34 == if
+                            dup 1 - while dup 0 >= if a @ over + c@ 34 != else 0 end do 1 - end
+                            with q e in
+                                e @ 0 >= if a @ n @ a @ e @ + 1 + q @ e @ - 1 - __lf_extra_add end
+                            end
+                        else drop end
+                    else drop end
+                    at k @ 1 + !
+                end
+            end
+        end
+        0
+        with at in
+            while at @ n @ < do
+                a @ at @ + n @ at @ - "block-opener " index_of
+                dup 0 < if drop n @ at swap ! continue end
+                at @ + 13 +
+                with k in
+                    # (`block-opener NAME`, at a line's start or after a space)
+                    k @ 13 - dup 0 == if drop 1 else 1 - a @ swap + c@ __lf_ws? end if
+                        k @
+                        while dup n @ < if a @ over + c@ __lf_ws? not else 0 end do 1 + end
+                        with e in a @ n @ a @ k @ + e @ k @ - __lf_extra_add end
+                    end
+                    at k @ !
+                end
+            end
         end
     end
 end
@@ -752,11 +1059,14 @@ word __lf_usage
     l2fmt -                  format standard input to standard output
 
 What it changes, and nothing else:
-- indentation: 4 spaces per block level.  A block is a definition (`word ...
-  end`, `macro ... ;`, `struct`/`cstruct`/`cunion ... end`, `{ ... }`) or a
-  control structure (`if`, `for`, `while`, `begin`, `with`, `match` ...
-  `end`/`again`); `else` and a `do` that starts a line sit at the level of
-  their block's opening line.
+- indentation: 4 spaces for each line whose blocks are still open (the blocks
+  a line opens are one level).  A block is a definition (`word ... end`,
+  `macro ... ;`, `struct`/`cstruct`/`cunion ... end`, `{ ... }`) or a control
+  structure (`if`, `for`, `while`, `begin ... again`, `with`, `match`, the
+  stdlib's loops, the test library's `test`, `test-each`, `property` and
+  fixtures, a word the file makes a block opener ... `end`); `else`, a closer
+  and a `do` that start a line sit at the level of their block's opening
+  line; a match clause's body is one level in from its `[PATTERN] =>`.
 - spacing: runs of spaces and tabs between tokens become one space; the
   spaces before a trailing comment are kept (at least one); trailing spaces
   go; the file ends with one newline.

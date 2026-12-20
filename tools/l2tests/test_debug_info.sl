@@ -195,8 +195,10 @@ test-each "the sections" ( "--crash-handler" ) ( "--debug" ) ( "--debug -O3" ) (
     require-binutils
     with f fn in
         # (what the flags give)
-        f @ fn @ "--crash-handler" starts_with? if ".debug_info .debug_abbrev" else
-        f @ fn @ "--debug" starts_with? if ".debug_info .debug_abbrev .debug_line" else "" end end
+        f @ fn @ "--crash-handler" starts_with? if ".debug_info .debug_abbrev"
+        else f @ fn @ "--debug" starts_with? if ".debug_info .debug_abbrev .debug_line"
+        else ""
+        end
         debug-compilers "lines" source
         with want wantn cs src srcn in
             cs @ strlist_len upto

@@ -15,7 +15,7 @@ import ./support.sl
 #module-source [*] -> [*, addr | len]
 # geom.sl: a module of words other programs link in compiled form.
 word module-source
-"import stdlib.sl
+    "import stdlib.sl
 
 # A module of words other programs link in compiled form.
 
@@ -34,7 +34,7 @@ end
 #program-source [*] -> [*, addr | len]
 # app.sl: a program calling the module's words through its interface.
 word program-source
-"import stdlib.sl
+    "import stdlib.sl
 import geom.l2i
 
 word main 3 4 hyp2 puti cr 7 square puti cr greet 0 end

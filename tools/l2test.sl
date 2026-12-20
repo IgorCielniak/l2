@@ -748,12 +748,14 @@ word json-esc
         sb @ '"' strbuf_append_char drop
         n @ for
             a @ n @ + r@ - c@
-            dup '"' == over '\\' == or if sb @ '\\' strbuf_append_char swap strbuf_append_char drop else
-            dup 10 == if drop sb @ "\\n" strbuf_append drop else
-            dup 32 < if sb @ "\\u00" strbuf_append over 16 / '0' + strbuf_append_char
-                swap 15 band dup 10 < if '0' else 87 end + strbuf_append_char drop else
+            dup '"' == over '\\' == or if sb @ '\\' strbuf_append_char swap strbuf_append_char drop
+            else dup 10 == if drop sb @ "\\n" strbuf_append drop
+            else dup 32 < if
+                sb @ "\\u00" strbuf_append over 16 / '0' + strbuf_append_char
+                swap 15 band dup 10 < if '0' else 87 end + strbuf_append_char drop
+            else
                 sb @ swap strbuf_append_char drop
-            end end end
+            end
         end
         sb @ '"' strbuf_append_char
     end
@@ -933,14 +935,14 @@ word discover
             g_extra @ g_extra @ strlist_len r@ - strlist_get strlist_push
         end
         with extra in
-        extra @ strlist_len for
-            extra @ extra @ strlist_len r@ - strlist_get resolve
-            2dup dir? if
-                with p pn in sl @ p @ pn @ ".sl" 1 find-files sl swap ! end
-            else
-                sl @ -rot strlist_push sl swap !
+            extra @ strlist_len for
+                extra @ extra @ strlist_len r@ - strlist_get resolve
+                2dup dir? if
+                    with p pn in sl @ p @ pn @ ".sl" 1 find-files sl swap ! end
+                else
+                    sl @ -rot strlist_push sl swap !
+                end
             end
-        end
         end
         64 da_new strlist_new
         with cases seen in
@@ -1242,9 +1244,9 @@ word run
                         eb @ "<timed out after " strbuf_append tmo @ 1000 / strbuf_append_int "." strbuf_append
                         tmo @ 1000 % dup 0 == if drop "0" strbuf_append else
                             dup 100 % 0 == if 100 / strbuf_append_int else
-                            dup 10 % 0 == if 10 / dup 10 < if "0" strbuf_append end strbuf_append_int else
-                            dup 100 < if "0" strbuf_append end dup 10 < if "0" strbuf_append end strbuf_append_int
-                            end end
+                                dup 10 % 0 == if 10 / dup 10 < if "0" strbuf_append end strbuf_append_int else
+                                    dup 100 < if "0" strbuf_append end dup 10 < if "0" strbuf_append end strbuf_append_int
+                                end end
                         end
                         "s>" strbuf_append drop
                     end
@@ -1370,9 +1372,10 @@ word lcs-diff
                             he @ r@ -
                             with q in
                                 ops @ q @ 0 op@
-                                dup 0 == if drop sb @ " " strbuf_append a @ ops @ q @ 1 op@ strlist_get sb-line drop else
-                                1 == if sb @ "-" strbuf_append a @ ops @ q @ 1 op@ strlist_get sb-line drop
-                                else sb @ "+" strbuf_append b @ ops @ q @ 2 op@ strlist_get sb-line drop end end
+                                dup 0 == if drop sb @ " " strbuf_append a @ ops @ q @ 1 op@ strlist_get sb-line drop
+                                else 1 == if sb @ "-" strbuf_append a @ ops @ q @ 1 op@ strlist_get sb-line drop
+                                else sb @ "+" strbuf_append b @ ops @ q @ 2 op@ strlist_get sb-line drop
+                                end
                             end
                         end
                         he @ p swap !

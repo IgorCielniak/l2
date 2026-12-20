@@ -422,7 +422,7 @@ end
 # A program in l2s_min's language: its own :asm primitives, recursion, a
 # while loop, a string holding a #, and an exit status.
 word min-sample
-":asm dup { mov rax, [r12]
+    ":asm dup { mov rax, [r12]
  sub r12, 8
  mov [r12], rax } ;
 :asm drop { add r12, 8 } ;
@@ -528,7 +528,7 @@ end
 
 @timeout 300000
 test-each "errors" ( "word main frob end\n" "l2s: unknown word: frob\n" )
-                   ( ":asm nop { } ;\n" "l2s: unknown word: main\n" )
+    ( ":asm nop { } ;\n" "l2s: unknown word: main\n" )
     need-min
     with t tn m mn in
         "err.sl" t @ tn @ write-scratch min-s1 2swap 0 compile-file
@@ -1138,7 +1138,7 @@ end
 #features-output [*] -> [*, addr | len]
 # What selfhost/tests/features.sl prints.
 word features-output
-"10 5 300 110172111
+    "10 5 300 110172111
 0 42 125 521
 1 14 111
 11762 15 40 2
@@ -1423,7 +1423,7 @@ end
 
 @timeout 300000
 test-each "options: diagnostics as records" ( "const_address_unknown" "json" ) ( "const_address_unknown" "sarif" )
-        ( "compile_error_handler_bad_source" "json" ) ( "compile_error_handler_bad_source" "sarif" )
+    ( "compile_error_handler_bad_source" "json" ) ( "compile_error_handler_bad_source" "sarif" )
     need-l2s
     with nm nmn fm fmn in
         "--diagnostics-format " fm @ fmn @ str_cat " " str_cat nm @ nmn @ str_cat ".sl -o " str_cat
@@ -1459,23 +1459,23 @@ end
 
 @timeout 300000
 test-each "lints"
-        ( "tools/diagnostic_cases" "lints.sl --lint" )
-        ( "tools/diagnostic_cases" "lints.sl -W all --diagnostics-format json" )
-        ( "tools/diagnostic_cases" "lints.sl -W idiom --diagnostics-format json" )
-        ( "tools/diagnostic_cases" "lints.sl -W unused --Werror" )
-        ( "tools/diagnostic_cases" "lints.sl --lint --diagnostics-format sarif" )
-        ( "tools/diagnostic_cases" "did_you_mean.sl --diagnostics-format json" )
-        ( "tools/lint_cases" "main.sl --lint --diagnostics-format json" )
-        ( "tests/ct" "ct_handler_named_stack_word.sl -W redefine" )
-        ( "tests/ct" "meta_more_test.sl" )
-        ( "tests/general" "cimport_features.sl --lint" )
-        ( "tests/general" "custom_control_structures.sl --lint" )
-        ( "tests/general" "match_guard_word_only.sl --lint" )
-        ( "tests" "alloc.sl --lint" )
-        ( "tests/ct" "meta_test.sl --check-references" )
-        ( "tests/macros" "quotation_unquote.sl --check-references --lint" )
-        ( "" "refs.sl --check-references" )
-        ( "" "refs.sl --check-references --diagnostics-format json" )
+    ( "tools/diagnostic_cases" "lints.sl --lint" )
+    ( "tools/diagnostic_cases" "lints.sl -W all --diagnostics-format json" )
+    ( "tools/diagnostic_cases" "lints.sl -W idiom --diagnostics-format json" )
+    ( "tools/diagnostic_cases" "lints.sl -W unused --Werror" )
+    ( "tools/diagnostic_cases" "lints.sl --lint --diagnostics-format sarif" )
+    ( "tools/diagnostic_cases" "did_you_mean.sl --diagnostics-format json" )
+    ( "tools/lint_cases" "main.sl --lint --diagnostics-format json" )
+    ( "tests/ct" "ct_handler_named_stack_word.sl -W redefine" )
+    ( "tests/ct" "meta_more_test.sl" )
+    ( "tests/general" "cimport_features.sl --lint" )
+    ( "tests/general" "custom_control_structures.sl --lint" )
+    ( "tests/general" "match_guard_word_only.sl --lint" )
+    ( "tests" "alloc.sl --lint" )
+    ( "tests/ct" "meta_test.sl --check-references" )
+    ( "tests/macros" "quotation_unquote.sl --check-references --lint" )
+    ( "" "refs.sl --check-references" )
+    ( "" "refs.sl --check-references --diagnostics-format json" )
     need-l2s
     with d dn a an in
         "refs.sl" "import stdlib.sl\nword f dupp frob &mian end\nword main 0 end\n" write-scratch 2drop
@@ -1503,13 +1503,13 @@ end
 
 @timeout 300000
 test-each "stack checks"
-        ( "tools/stack_check_cases" "effects_definitions.sl --diagnostics-format json" )
-        ( "tools/stack_check_cases" "effects_return_stack.sl --check-rstack --diagnostics-format sarif" )
-        ( "tools/stack_check_cases" "effects_definitions.sl --no-stack-check" )
-        ( "tools/stack_check_cases" "effects_externs.sl --no-extern-type-check" )
-        ( "tools/stack_check_cases" "effects_externs.sl --fast-build" )
-        ( "tests/general" "rstack_check.sl --check-rstack" )
-        ( "" "first.sl" )
+    ( "tools/stack_check_cases" "effects_definitions.sl --diagnostics-format json" )
+    ( "tools/stack_check_cases" "effects_return_stack.sl --check-rstack --diagnostics-format sarif" )
+    ( "tools/stack_check_cases" "effects_definitions.sl --no-stack-check" )
+    ( "tools/stack_check_cases" "effects_externs.sl --no-extern-type-check" )
+    ( "tools/stack_check_cases" "effects_externs.sl --fast-build" )
+    ( "tests/general" "rstack_check.sl --check-rstack" )
+    ( "" "first.sl" )
     need-l2s
     with d dn a an in
         "first.sl" "import stdlib.sl\n# bad [* | a] -> [*]\nword bad dup end\nword main frob 0 end\n"
@@ -1791,8 +1791,8 @@ end
 # nasm-reference?; else that part is left out, as the Python test did).
 @timeout 300000
 test-each "native backend" ( "tests/fib.sl" ) ( "tests/alloc.sl" ) ( "tests/general/hash_test.sl" )
-        ( "tests/general/threads_test.sl" ) ( "tests/general/extern_implicit_int.sl" )
-        ( "selfhost/tests/features.sl" )
+    ( "tests/general/threads_test.sl" ) ( "tests/general/extern_implicit_int.sl" )
+    ( "selfhost/tests/features.sl" )
     need-l2s
     with r rn in
         "native" scratch-path 2dup mkdir_p drop r @ rn @ path_stem path_join
@@ -2211,7 +2211,7 @@ end
 
 @timeout 300000
 test-each "--debug: --run and --dbg without an executable" ( "--dbg --no-artifact" ) ( "--run --no-artifact" )
-        ( "--run --artifact obj" ) ( "--dbg --artifact static" )
+    ( "--run --artifact obj" ) ( "--dbg --artifact static" )
     need-l2s
     with x xn in
         "tests" root-path ref-in "--no-cache fib.sl" args x @ xn @ args "-o" cmd_arg "x" scratch-path cmd_arg run
@@ -2497,7 +2497,7 @@ end
 
 @timeout 300000
 test-each "--macro-preview and --macro-profile" ( "tests" "fib.sl" ) ( "tests/ct" "ct_store_values.sl" )
-        ( "tests/macros" "macro_variadic_args.sl" ) ( "tests/macros" "match_alternatives.sl" )
+    ( "tests/macros" "macro_variadic_args.sl" ) ( "tests/macros" "match_alternatives.sl" )
     need-l2s
     with d dn nm nmn in
         d @ dn @ root-path
@@ -2520,7 +2520,7 @@ end
 # Macros named in macros' bodies: they run when the body does, their
 # arguments read from the input then, their text the body's output.
 word nested-source
-"import stdlib.sl
+    "import stdlib.sl
 macro pair (a b) `$a $b +` emit ;
 macro gen0 () `100` emit ;
 macro gen1 (x) `$x 1000 +` emit ;
@@ -2903,7 +2903,7 @@ end
 #opt-source [*] -> [*, addr | len]
 # A program with something for each pass of the optimizer.
 word opt-source
-"import stdlib.sl
+    "import stdlib.sl
 word sq dup * end
 word sum3 0 3 for r@ + end end
 word f 1.5 drop 0.1 drop \"a\\tb\" drop 2 3 + drop 1 if 2 else 3 end drop &sq drop end
@@ -2967,7 +2967,7 @@ end
 
 @timeout 300000
 test-each "optimizer: --emit-ir" ( "" "opt.sl" ) ( "tests/optimizer" "codegen.sl" ) ( "tests/general" "else_if_chains.sl" )
-        ( "tests/general" "str_test.sl" )
+    ( "tests/general" "str_test.sl" )
     need-l2s
     with d dn nm nmn in
         "opt.sl" opt-source write-scratch 2drop
@@ -3024,7 +3024,7 @@ end
 # Words main does not reach, one copied inline, ones reached through a
 # word pointer, an :asm body's call, and preserve.
 word dce-source
-"import stdlib.sl
+    "import stdlib.sl
 word unused 1 2 + puti cr end
 word unused_too unused end
 word used 40 + end noinline
@@ -3092,8 +3092,8 @@ end
 
 @timeout 300000
 test-each "dce: the words of test programs" ( "tests" "hashmap.sl" ) ( "tests/general" "callback_narrow.sl" )
-        ( "tests/general" "inline_preserve.sl" ) ( "tests/optimizer" "peephole_words.sl" )
-        ( "tests/general" "else_if_chains.sl" )
+    ( "tests/general" "inline_preserve.sl" ) ( "tests/optimizer" "peephole_words.sl" )
+    ( "tests/general" "else_if_chains.sl" )
     need-l2s
     with d dn nm nmn in
         d @ dn @ root-path nm @ nmn @ "" 1 dce-words but-syscall
@@ -3144,7 +3144,7 @@ end
 # The builtin syscall with literals before it: a count out of [0, 6]
 # stays on the stack for the code that clamps it, -1 too.
 word sys-source
-"import stdlib.sl
+    "import stdlib.sl
 word main
     -1 39 syscall 0 > puti cr
     0 0 0 0 0 0 7 39 syscall 0 > puti cr
@@ -3242,13 +3242,13 @@ word ssa-asm ssa-cmd run end
 # tells of them, and the programs run as l2c builds them.
 @timeout 300000
 test-each "SSA form"
-        ( "ir_bounds" ) ( "ir_close_loops" ) ( "ir_cmp_floor" ) ( "ir_copy_loops" ) ( "ir_count_loops" )
-        ( "ir_dead_stores" ) ( "ir_div_nonneg" ) ( "ir_divmod" ) ( "ir_fold_addr" ) ( "ir_forward_puts" )
-        ( "ir_hoist_common" ) ( "ir_known_branches" ) ( "ir_late_saves" ) ( "ir_lea_arith" ) ( "ir_licm" )
-        ( "ir_load_ops" ) ( "ir_low_bits" ) ( "ir_memory_ops" ) ( "ir_minmax_regs" ) ( "ir_mod_div" )
-        ( "ir_mul_steps" ) ( "ir_pre_loads" ) ( "ir_rotate" ) ( "ir_rswap" ) ( "ir_shrink_wrap" )
-        ( "ir_sign_flags" ) ( "ir_sink_adj" ) ( "ir_sink_counts" ) ( "ir_slot_ops" ) ( "ir_thread_known" )
-        ( "ir_asm_regs" )
+    ( "ir_bounds" ) ( "ir_close_loops" ) ( "ir_cmp_floor" ) ( "ir_copy_loops" ) ( "ir_count_loops" )
+    ( "ir_dead_stores" ) ( "ir_div_nonneg" ) ( "ir_divmod" ) ( "ir_fold_addr" ) ( "ir_forward_puts" )
+    ( "ir_hoist_common" ) ( "ir_known_branches" ) ( "ir_late_saves" ) ( "ir_lea_arith" ) ( "ir_licm" )
+    ( "ir_load_ops" ) ( "ir_low_bits" ) ( "ir_memory_ops" ) ( "ir_minmax_regs" ) ( "ir_mod_div" )
+    ( "ir_mul_steps" ) ( "ir_pre_loads" ) ( "ir_rotate" ) ( "ir_rswap" ) ( "ir_shrink_wrap" )
+    ( "ir_sign_flags" ) ( "ir_sink_adj" ) ( "ir_sink_counts" ) ( "ir_slot_ops" ) ( "ir_thread_known" )
+    ( "ir_asm_regs" )
     need-l2s
     with nm nmn in
         "tests/optimizer/" nm @ nmn @ str_cat ".sl" str_cat root-path
@@ -3298,7 +3298,7 @@ end
 # have l2c's code.
 @timeout 300000
 test-each "SSA form: its switches" ( "L2_IR_OFF=ir_rotate,ir_late_saves,ir_slot_ops,ir_split_frame,ir_gvn_keep_loads" )
-        ( "L2_IR_REGS=3" ) ( "L2_IR_NO_REGISTER_CALLS=1" ) ( "L2_IR_SKIP=ack,is_even" ) ( "L2_IR_VERIFY=1" )
+    ( "L2_IR_REGS=3" ) ( "L2_IR_NO_REGISTER_CALLS=1" ) ( "L2_IR_SKIP=ack,is_even" ) ( "L2_IR_VERIFY=1" )
     need-l2s
     with e en in
         e @ en @ 61 str_cut drop
@@ -3340,8 +3340,8 @@ end
 # an expansion, the places the macros' text gives.
 @timeout 300000
 test-each "--preview" ( "tests/ct" "ct_store_values.sl" "--preview" )
-        ( "tests/macros" "macro_variadic_args.sl" "--preview" ) ( "tests/general" "flags_preview.sl" "" )
-        ( "extra_tests" "fn_dsl_test.sl" "--preview" )
+    ( "tests/macros" "macro_variadic_args.sl" "--preview" ) ( "tests/general" "flags_preview.sl" "" )
+    ( "extra_tests" "fn_dsl_test.sl" "--preview" )
     need-l2s
     with d dn nm nmn f fn in
         d @ dn @ root-path ref-in nm @ nmn @ cmd_arg "--no-cache --no-artifact" args f @ fn @ args run
@@ -3478,7 +3478,7 @@ end
 #defs-source [*] -> [*, addr | len]
 # A program with each kind of definition, and a macro left unused.
 word defs-source
-"import stdlib.sl
+    "import stdlib.sl
 const K 3
 const UNUSED 4
 inline word twice dup + end
@@ -3503,56 +3503,56 @@ end
 # (split at semicolons) and the events compared (event-names).
 @timeout 300000
 test-each "--events-stream"
-        ( "extra_tests" "c_extern_structs.sl;-O0" "@defs" )
-        ( "tests/general" "cimport_structs.sl;-O0" "@defs" )
-        ( "tests/general" "cimport_system_headers.sl;-O0" "@defs" )
-        ( "tests/general" "cimport_builtin_syscall.sl;-O0" "@defs" )
-        ( "tests/general" "import_alias.sl" "*" )
-        ( "tests" "defer_test.sl" "@defs" )
-        ( "tests/ct" "meta_test.sl" "@defs" )
-        ( "tests/macros" "macro_engine_superpowers.sl" "@defs" )
-        ( "tests/ct" "meta_rewrite_superpowers.sl" "@defs" )
-        ( "tests/general" "ifdef.sl" "compile.begin" )
-        ( "tests/general" "flags_pragma.sl" "compile.begin" )
-        ( "tests/general" "builtin_form_shadowed.sl;-O0" "dce.eliminate" )
-        ( "tests/general" "callback_narrow.sl;-O0" "dce.eliminate" )
-        ( "tests" "fib.sl;-O0" "emit.section word.compile.end" )
-        ( "tests" "fib.sl" "@events" )
-        ( "tests/general" "with_frames.sl" "@events" )
-        ( "tests/ct" "event_handler.sl" "@events" )
-        ( "tests/ct" "event_objects.sl" "@events" )
-        ( "" "defs.sl" "@events" )
-        ( "" "defs.sl;-O0" "@events dce.eliminate" )
-        ( "examples" "game_of_life.sl;-O0" "dce.eliminate compile.begin compile.end" )
-        ( "" "defs.sl;--events-filter;compile.*, definition.selection.*" "*" )
-        ( "tests/general" "flags_pragma.sl" "import.begin import.end" )
-        ( "tests/general" "define_directive.sl" "import.begin import.end" )
-        ( "tests/general" "import_empty_target.sl" "import.begin import.end" )
-        ( "tests/ct" "ct_number_to_text.sl" "macro.expansion" )
-        ( "tests/ct" "ct_store_values.sl" "@ct" )
-        ( "tests/general" "foreach_test.sl" "@ct" )
-        ( "tests/ct" "ct_halloc.sl" "@ct" )
-        ( "tests/ct" "flags_ct_run_main.sl" "@ct" )
-        ( "tests/macros" "unquote_empty.sl" "@ct" )
-        ( "tests/ct" "source_retrieval.sl" "@ct" )
-        ( "tests/ct" "compile_error_recovery_parse.sl" "@recovery" )
-        ( "tests/ct" "compile_error_retry_limit.sl" "@recovery" )
-        ( "tests/ct" "compile_error_handler_fails_at_eof.sl" "@recovery" )
-        ( "tests/general" "compile_error_handler_bad_source.sl" "@recovery" )
-        ( "tests/ct" "meta_more_test.sl" "compile.diagnostic" )
-        ( "tests/ct" "meta_more_test.sl;-O0" "*" )
-        ( "tests/general" "const_address_unknown.sl;-O0" "*" )
-        ( "tests/general" "import_empty_target.sl;-O0" "*" )
-        ( "tests/general/import_helpers" "eval_file_prog.sl;-O0" "*" )
-        ( "tests/general" "fn_typecheck_fail.sl;-O0" "*" )
-        ( "tests/ct" "ct_set_body_parse_error.sl;-O0" "*" )
-        ( "tests/ct" "compile_error_recovery_in_block.sl;-O0" "*" )
-        ( "tests/ct" "ct_handler_immediate.sl;-O0" "*" )
-        ( "tests/ct" "ct_handler_leftover_once.sl;-O0" "*" )
-        ( "tests/macros" "macro_variadic_args.sl;-O0" "*" )
-        ( "tests/macros" "quotation_unquote_unclosed.sl;-O0" "*" )
-        ( "extra_tests" "fn_dsl_test.sl;-O0" "*" )
-        ( "tests/ct" "ct_asm_invalid_instruction.sl;-O0" "*" )
+    ( "extra_tests" "c_extern_structs.sl;-O0" "@defs" )
+    ( "tests/general" "cimport_structs.sl;-O0" "@defs" )
+    ( "tests/general" "cimport_system_headers.sl;-O0" "@defs" )
+    ( "tests/general" "cimport_builtin_syscall.sl;-O0" "@defs" )
+    ( "tests/general" "import_alias.sl" "*" )
+    ( "tests" "defer_test.sl" "@defs" )
+    ( "tests/ct" "meta_test.sl" "@defs" )
+    ( "tests/macros" "macro_engine_superpowers.sl" "@defs" )
+    ( "tests/ct" "meta_rewrite_superpowers.sl" "@defs" )
+    ( "tests/general" "ifdef.sl" "compile.begin" )
+    ( "tests/general" "flags_pragma.sl" "compile.begin" )
+    ( "tests/general" "builtin_form_shadowed.sl;-O0" "dce.eliminate" )
+    ( "tests/general" "callback_narrow.sl;-O0" "dce.eliminate" )
+    ( "tests" "fib.sl;-O0" "emit.section word.compile.end" )
+    ( "tests" "fib.sl" "@events" )
+    ( "tests/general" "with_frames.sl" "@events" )
+    ( "tests/ct" "event_handler.sl" "@events" )
+    ( "tests/ct" "event_objects.sl" "@events" )
+    ( "" "defs.sl" "@events" )
+    ( "" "defs.sl;-O0" "@events dce.eliminate" )
+    ( "examples" "game_of_life.sl;-O0" "dce.eliminate compile.begin compile.end" )
+    ( "" "defs.sl;--events-filter;compile.*, definition.selection.*" "*" )
+    ( "tests/general" "flags_pragma.sl" "import.begin import.end" )
+    ( "tests/general" "define_directive.sl" "import.begin import.end" )
+    ( "tests/general" "import_empty_target.sl" "import.begin import.end" )
+    ( "tests/ct" "ct_number_to_text.sl" "macro.expansion" )
+    ( "tests/ct" "ct_store_values.sl" "@ct" )
+    ( "tests/general" "foreach_test.sl" "@ct" )
+    ( "tests/ct" "ct_halloc.sl" "@ct" )
+    ( "tests/ct" "flags_ct_run_main.sl" "@ct" )
+    ( "tests/macros" "unquote_empty.sl" "@ct" )
+    ( "tests/ct" "source_retrieval.sl" "@ct" )
+    ( "tests/ct" "compile_error_recovery_parse.sl" "@recovery" )
+    ( "tests/ct" "compile_error_retry_limit.sl" "@recovery" )
+    ( "tests/ct" "compile_error_handler_fails_at_eof.sl" "@recovery" )
+    ( "tests/general" "compile_error_handler_bad_source.sl" "@recovery" )
+    ( "tests/ct" "meta_more_test.sl" "compile.diagnostic" )
+    ( "tests/ct" "meta_more_test.sl;-O0" "*" )
+    ( "tests/general" "const_address_unknown.sl;-O0" "*" )
+    ( "tests/general" "import_empty_target.sl;-O0" "*" )
+    ( "tests/general/import_helpers" "eval_file_prog.sl;-O0" "*" )
+    ( "tests/general" "fn_typecheck_fail.sl;-O0" "*" )
+    ( "tests/ct" "ct_set_body_parse_error.sl;-O0" "*" )
+    ( "tests/ct" "compile_error_recovery_in_block.sl;-O0" "*" )
+    ( "tests/ct" "ct_handler_immediate.sl;-O0" "*" )
+    ( "tests/ct" "ct_handler_leftover_once.sl;-O0" "*" )
+    ( "tests/macros" "macro_variadic_args.sl;-O0" "*" )
+    ( "tests/macros" "quotation_unquote_unclosed.sl;-O0" "*" )
+    ( "extra_tests" "fn_dsl_test.sl;-O0" "*" )
+    ( "tests/ct" "ct_asm_invalid_instruction.sl;-O0" "*" )
     need-l2s
     with d dn a an nm nmn in
         "defs.sl" defs-source write-scratch 2drop
@@ -3567,7 +3567,7 @@ end
 
 @timeout 300000
 test-each "--events-stream: its options' errors" ( "--events-filter;x" ) ( "--events-stream;@/e.jsonl;--no-events" )
-        ( "--events-stream;@/e.jsonl;--no-events-json" ) ( "--events-stream;@/missing/e.jsonl" )
+    ( "--events-stream;@/e.jsonl;--no-events-json" ) ( "--events-stream;@/missing/e.jsonl" )
     need-l2s
     with a an in
         "defs.sl" defs-source write-scratch 2drop
@@ -3809,7 +3809,7 @@ end
 #evlib-source [*] -> [*, addr | len]
 # A program using stdlib/eval.sl's words, from two threads too.
 word evlib-source
-"import stdlib.sl
+    "import stdlib.sl
 import eval.sl
 import threads.sl
 
@@ -3860,7 +3860,7 @@ end
 #evopt-source [*] -> [*, addr | len]
 # Evals whose code the optimizer folds and copies inline, across evals.
 word evopt-source
-"import stdlib.sl
+    "import stdlib.sl
 import eval.sl
 
 word main
@@ -3887,9 +3887,9 @@ end
 # and c.sl).
 @timeout 300000
 test-each "compile-time run modes" ( "" "extra_tests/args.sl --script --ct-argv foo" )
-        ( "" "extra_tests/args.sl --ct-run-main --ct-argv foo -o @/args" ) ( "" "extra_tests/ct_test.sl --script" )
-        ( "" "extra_tests/ct_test.sl --ct-run-main --no-artifact" ) ( "" "extra_tests/ct_test.sl --leak-check" )
-        ( "@" "c.sl --script -l @/libadd.so" )
+    ( "" "extra_tests/args.sl --ct-run-main --ct-argv foo -o @/args" ) ( "" "extra_tests/ct_test.sl --script" )
+    ( "" "extra_tests/ct_test.sl --ct-run-main --no-artifact" ) ( "" "extra_tests/ct_test.sl --leak-check" )
+    ( "@" "c.sl --script -l @/libadd.so" )
     need-l2s
     with d dn a an in
         "add.c" "long add3(long a, long b, long c) { return a + b + c; }\n" write-scratch 2drop
@@ -3982,42 +3982,42 @@ end
 # (by its absolute path) before the text.
 @timeout 300000
 test-each "errors"
-        ( 1 "word main frob end\n" )
-        ( 1 "word main 1 if 2\n" )
-        ( 1 "word main break end\n" )
-        ( 1 "word main 18446744073709551616 end\n" )
-        ( 1 "word main 'ab' end\n" )
-        ( 1 "word main 007 end\n" )
-        ( 1 "word main \"a\\q\" end\n" )
-        ( 1 "word main '\\q' end\n" )
-        ( 0 "word f 1 end\ncompile-only\nword main f end\n" )
-        ( 0 "word f 1 end\ncompile-only\nword main &f end\n" )
-        ( 0 "word f frob end\nimmediate\nword main f end\n" )
-        ( 0 "word f drop end\nimmediate\nf\n" )
-        ( 0 "word p ct-control-pop drop end\nimmediate compile-only\nword main 1 if p end end\n" )
-        ( 0 "word r list-new \"q\" list-append \"*\" list-append \"z\" list-append list-new ct-rewrite-add-grammar drop end\ncompile-time r\nword main q `x` z end\n" )
-        ( 0 "word f 1 end\nimmediate\nword main &f drop end\n" )
-        ( 0 "macro m match [ x ] => end ;\nword main m y end\n" )
-        ( 0 "word f \"a\" 1 string-append end\nimmediate\nf\n" )
-        ( 0 "word f end\n" )
-        ( 0 "word main with 1x in end end\n" )
-        ( 0 "word main 1 with x in x\n" )
-        ( 0 "word main 1 [ 2\n" )
-        ( 0 "word w 1 end\nword s \"p\" ct-lang-create drop \"p\" \"w\" ct-lang-register-word drop end\ncompile-time s\nword main w end\n" )
-        ( 0 "word main \"abc\n" )
-        ( 0 "word main 1 do end\n" )
-        ( 0 "end\n" )
-        ( 0 ":asm f { nop\n" )
-        ( 0 "inline word f f end\n" )
-        ( 0 "inline word f f end\nword main f end\n" )
-        ( 0 "inline word f f end\nword g f end\nword main g end\n" )
-        ( 0 "word main k end\nconst k 1\n" )
-        ( 0 "const k k\nword main k end\n" )
-        ( 0 "const k 1\nword main &k end\n" )
-        ( 0 "const a-b 1\n" )
-        ( 0 "const k\n" )
-        ( 0 "macro m `nosuchword` emit ;\nword main m 0 end\n" )
-        ( 0 "macro m ( ) `1 nosuchword` emit ;\nword main\n   m 0 end\n" )
+    ( 1 "word main frob end\n" )
+    ( 1 "word main 1 if 2\n" )
+    ( 1 "word main break end\n" )
+    ( 1 "word main 18446744073709551616 end\n" )
+    ( 1 "word main 'ab' end\n" )
+    ( 1 "word main 007 end\n" )
+    ( 1 "word main \"a\\q\" end\n" )
+    ( 1 "word main '\\q' end\n" )
+    ( 0 "word f 1 end\ncompile-only\nword main f end\n" )
+    ( 0 "word f 1 end\ncompile-only\nword main &f end\n" )
+    ( 0 "word f frob end\nimmediate\nword main f end\n" )
+    ( 0 "word f drop end\nimmediate\nf\n" )
+    ( 0 "word p ct-control-pop drop end\nimmediate compile-only\nword main 1 if p end end\n" )
+    ( 0 "word r list-new \"q\" list-append \"*\" list-append \"z\" list-append list-new ct-rewrite-add-grammar drop end\ncompile-time r\nword main q `x` z end\n" )
+    ( 0 "word f 1 end\nimmediate\nword main &f drop end\n" )
+    ( 0 "macro m match [ x ] => end ;\nword main m y end\n" )
+    ( 0 "word f \"a\" 1 string-append end\nimmediate\nf\n" )
+    ( 0 "word f end\n" )
+    ( 0 "word main with 1x in end end\n" )
+    ( 0 "word main 1 with x in x\n" )
+    ( 0 "word main 1 [ 2\n" )
+    ( 0 "word w 1 end\nword s \"p\" ct-lang-create drop \"p\" \"w\" ct-lang-register-word drop end\ncompile-time s\nword main w end\n" )
+    ( 0 "word main \"abc\n" )
+    ( 0 "word main 1 do end\n" )
+    ( 0 "end\n" )
+    ( 0 ":asm f { nop\n" )
+    ( 0 "inline word f f end\n" )
+    ( 0 "inline word f f end\nword main f end\n" )
+    ( 0 "inline word f f end\nword g f end\nword main g end\n" )
+    ( 0 "word main k end\nconst k 1\n" )
+    ( 0 "const k k\nword main k end\n" )
+    ( 0 "const k 1\nword main &k end\n" )
+    ( 0 "const a-b 1\n" )
+    ( 0 "const k\n" )
+    ( 0 "macro m `nosuchword` emit ;\nword main m 0 end\n" )
+    ( 0 "macro m ( ) `1 nosuchword` emit ;\nword main\n   m 0 end\n" )
     need-l2s
     with f t tn in
         f @ if "import " "stdlib/stdlib.sl" root-path str_cat "\n" str_cat t @ tn @ str_cat else t @ tn @ end

@@ -35,7 +35,7 @@ end
 word on_thread sorted_spread end
 
 # pthread_create's start routine: [* | arg] -> [* | result]
-word started sorted_spread r@ drop end
+word started sorted_spread end
 callback void* started(void* arg)
 
 #started_twice [* | arg] -> [* | result]

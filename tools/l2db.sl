@@ -24,6 +24,9 @@
 #   quit [q]                            end the program and l2db
 #   help [h]
 #
+# In a window of lev (LEV_TERM set: its :db) each stop is shown in lev's
+# file window too, by an OSC 51 request.
+#
 # Lines come from the program's DWARF line table (--debug); without it the
 # breakpoints on words, stepi, the stacks and where still work.  The data
 # stack is read from memory: --debug keeps no cell in a register between
@@ -91,6 +94,7 @@ global g_cur_file               # where list shows (a file of the line table, fr
 global g_cur_line
 global g_cwd                    # the working directory, and its length
 global g_cwdn
+global g_lev                    # run in a lev window (LEV_TERM): the stops shown in its file window
 
 # ---------------------------------------------------------------------------
 #  Output
@@ -404,6 +408,17 @@ word show-line
     end
 end
 
+#lev-show [*, file | line] -> [*]
+# Asks the lev this runs in to show the place (an OSC 51 request), in its
+# file window.
+word lev-show
+    with f l in
+        256 strbuf_new "\e]51;show " strbuf_append f @ file-name strbuf_append 58 strbuf_append_char
+        l @ strbuf_append_int 7 strbuf_append_char
+        dup strbuf_str write_buf strbuf_free
+    end
+end
+
 #show-place [* | address] -> [*]
 # "WORD at FILE:LINE" and the line (list's place from then on).
 word show-place
@@ -414,6 +429,7 @@ word show-place
         " at " write_buf f @ file-shown write_buf ":" write_buf l @ say-int "" say
         f @ l @ show-line
         g_cur_file f @ ! g_cur_line l @ !
+        g_lev @ if f @ l @ lev-show end
     end
 end
 
@@ -922,6 +938,7 @@ word main
     g_prog swap !
     216 alloc g_regs swap ! 8 alloc g_cell swap !
     getcwd g_cwdn swap ! g_cwd swap !
+    "LEV_TERM" getenv nip nip g_lev swap !
     64 da_new g_bps swap !
     le_new
     "" str_copy

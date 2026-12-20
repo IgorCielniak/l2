@@ -303,7 +303,7 @@ test "an L2 file: drawn highlighted all the way through"
 end
 
 # A program with a mistake on its fourth line.
-word prog
+word mistake-prog
     "import stdlib.sl\n\n#twice [* | a] -> [* | b]\nword twice\n    2 * dup\n    drop\nend\n\nword main\n    3 twice nosuchword puti cr 0\nend\n"
 end
 
@@ -321,31 +321,31 @@ end
 
 test "an L2 file: the stack at the cursor, K, gd, :check, ]d, :fmt"
     # (the stack after the token at the cursor, as `l2 stack` follows it)
-    "p.sl" prog "5Gww" "12x60" lev last-row "[x x]" assert-str=
-    "p.sl" prog "5G" "12x60" lev last-row "[a 2]" assert-str=
-    "p.sl" prog "10Gw" "12x60" lev last-row "[b]" assert-str=
+    "p.sl" mistake-prog "5Gww" "12x60" lev last-row "[x x]" assert-str=
+    "p.sl" mistake-prog "5G" "12x60" lev last-row "[a 2]" assert-str=
+    "p.sl" mistake-prog "10Gw" "12x60" lev last-row "[b]" assert-str=
     # (outside a word's body: no stack)
-    "p.sl" prog "3G" "12x60" lev last-row "" assert-str=
+    "p.sl" mistake-prog "3G" "12x60" lev last-row "" assert-str=
     # (:set nostack)
-    "p.sl" prog ":set nostack\r5Gw" "12x60" lev last-row "" assert-str=
+    "p.sl" mistake-prog ":set nostack\r5Gw" "12x60" lev last-row "" assert-str=
     # K: the effect, the file and line, the comment
-    "p.sl" prog "5GwwK" "16x60" lev
+    "p.sl" mistake-prog "5GwwK" "16x60" lev
     out "dup  [* | x] -> [*, x | x]" assert-contains
     out "stdlib/core.sl:" assert-contains
     out "Copies the top value." assert-contains
     out "┌" assert-contains
     # (any key closes it)
-    "p.sl" prog "5GwwKl" "16x60" lev out "┌" assert-not-contains
+    "p.sl" mistake-prog "5GwwKl" "16x60" lev out "┌" assert-not-contains
     # gd: to the definition (its name), ^O back
-    "p.sl" prog "10Gwgd" "12x60" lev out " p.sl                                              4:6  Top" assert-contains
-    "p.sl" prog "10Gwgd^O" "12x60" lev out "10:7  Top" assert-contains
-    "p.sl" prog "10Gwwwwgd" "12x60" lev out "stdlib/io.sl" assert-contains
+    "p.sl" mistake-prog "10Gwgd" "12x60" lev out " p.sl                                              4:6  Top" assert-contains
+    "p.sl" mistake-prog "10Gwgd^O" "12x60" lev out "10:7  Top" assert-contains
+    "p.sl" mistake-prog "10Gwwwwgd" "12x60" lev out "stdlib/io.sl" assert-contains
     # :check: the compiler's diagnostics, the cursor's line's under the windows
-    "p.sl" prog ":check\r" "12x60" lev last-row "1 diagnostic" assert-str=
-    "p.sl" prog ":check\r]d" "12x60" lev
+    "p.sl" mistake-prog ":check\r" "12x60" lev last-row "1 diagnostic" assert-str=
+    "p.sl" mistake-prog ":check\r]d" "12x60" lev
     last-row "unknown word 'nosuchword'" assert-str=
     out "10:13  Top" assert-contains
-    "p.sl" prog ":check\rG[d" "12x60" lev out "10:13  Top" assert-contains
+    "p.sl" mistake-prog ":check\rG[d" "12x60" lev out "10:13  Top" assert-contains
     "p.sl" "word main\n    0\nend\n" ":check\r" "12x60" lev last-row "no diagnostics" assert-str=
     "e.txt" "text\n" ":check\r" "12x60" lev last-row "check: not an L2 file" assert-str=
     # :fmt: formatted as l2 fmt formats, undone as one change
@@ -505,6 +505,18 @@ test "programs in windows: :term, :run, :repl, a place's line, :doc"
     "o.txt" "a\nb\nc\nd\n" write-scratch 2drop
     "t.txt" "x\n" ":term printf '\\033]51;open o.txt:3\\007'; sleep 1\r" "14x50" lev
     out " 3 c\n 4 d\n~\n~\n o.txt                                   3:1  All" assert-contains
+    # :db: the file built with --debug and run in l2db, in a window that takes
+    # the keys; a stop shown in the file's window; :break from there
+    "d.sl" "import stdlib.sl\n\nword sq\n    dup *\nend\n\nword main\n    7 sq puti cr\n    0\nend\n" ":db\rbreak sq\rrun\r" "24x60" lev
+    out "(l2db) break sq\nBreakpoint 1 at 0x" assert-contains
+    out "Breakpoint 1, sq at d.sl:4\n4           dup *\n" assert-contains
+    out " d.sl                                              4:1  " assert-contains
+    last-row "-- INSERT --" assert-contains
+    "d.sl" "import stdlib.sl\n\nword sq\n    dup *\nend\n\nword main\n    7 sq puti cr\n    0\nend\n" ":db\r\e^Ww8G:break\r^Wwirun\r" "24x60" lev
+    out "(l2db) break d.sl:8\nBreakpoint 1 at 0x" assert-contains
+    out "Breakpoint 1, main at d.sl:8\n" assert-contains
+    "d.sl" "x\n" ":break\r" "6x60" lev
+    last-row "break: no debugger running (:db starts one)" assert-contains
     # :doc WORD
     "r.sl" "import stdlib.sl\nword main\n    \"hi from run\" puts\n    0\nend\n" ":doc puts\r" "20x70" lev
     out " 1 puts  [*, addr | len] -> [*]\n 2 stdlib/io.sl:" assert-contains

@@ -2908,6 +2908,8 @@ word define-commands
     "fix" &ex-fix quot cmd-define
     "expand" &ex-expand quot cmd-define
     "docs" &ex-docs quot cmd-define
+    "db" &ex-db quot cmd-define
+    "break" &ex-break quot cmd-define
 end
 
 # ---------------------------------------------------------------------------
@@ -4493,7 +4495,8 @@ end
 
 #term-requests [* | buf] -> [*]
 # What the terminal's program asked of lev (vt.sl's OSC 51 requests): open
-# FILE:LINE (l2docs' E), in the window that shows a file.
+# FILE:LINE (l2docs' E), in the window that shows a file; show FILE:LINE
+# (l2db's stops) there too, the terminal's window keeping the keys.
 word term-requests
     Buf.term@ Term.vt@ vt_take_requests
     with ra rn in
@@ -4502,7 +4505,9 @@ word term-requests
             with sl in
                 sl @ strlist_len upto
                     sl @ swap strlist_get
-                    2dup "open " starts_with? if 5 - swap 5 + swap open-place else 2drop end
+                    2dup "open " starts_with? if 5 - swap 5 + swap open-place continue end
+                    2dup "show " starts_with? if 5 - swap 5 + swap show-place continue end
+                    2drop
                 end
                 sl @ strlist_free
             end
@@ -4528,6 +4533,17 @@ word open-place
         end
         jump-push
         l @ 1 - 0 max nlines 1 - min dup lstart c @ 1 max 1 - + swap lend min cpos! clamp-normal set-want
+    end
+end
+
+#show-place [*, addr | len] -> [*]
+# FILE:LINE[:COL] shown in the window that shows a file, the current window
+# and the mode kept.
+word show-place
+    g_win @ g_mode @
+    with w m in
+        open-place
+        g_win w @ ! g_mode m @ !
     end
 end
 
@@ -4773,18 +4789,57 @@ word ex-repl
     "[repl]" term-start
 end
 
-#repl-buf [*] -> [* | buf]
-# The REPL window's buffer last started and still running, or 0.
-word repl-buf
-    0
-    g_bufs @ da_len upto
-        g_bufs @ swap da_get
-        with b in
-            b @ term? if
-                b @ Buf.term@ Term.done@ not b @ buf-name "[repl]" starts_with? and if drop b @ end
+#running-term [*, name | name_len] -> [* | buf]
+# The window's buffer whose name starts with NAME last started and still
+# running, or 0.
+word running-term
+    with na nn in
+        0
+        g_bufs @ da_len upto
+            g_bufs @ swap da_get
+            with b in
+                b @ term? if
+                    b @ Buf.term@ Term.done@ not b @ buf-name na @ nn @ starts_with? and if drop b @ end
+                end
             end
         end
     end
+end
+
+#repl-buf [*] -> [* | buf]
+# The REPL window's buffer last started and still running, or 0.
+word repl-buf "[repl]" running-term end
+
+#ex-db [*] -> [*]
+# :db [ARGS]: the buffer (an L2 file) written when it changed, then built
+# with --debug and run in l2db (`l2 db`), in a window that takes the keys;
+# its stops are shown in the file's window.
+word ex-db
+    cbuf l2-file? not if "db: not an L2 file" say-err ret end
+    ctb tb_modified? if ex-write not if ret end end
+    "l2" root-file
+    with la ln in
+        la @ ln @ cmd_new "db" cmd_arg ctb tb_path cmd_arg
+        ex-arg dup if split_ws with ws in ws @ strlist_len upto ws @ swap strlist_get cmd_arg end ws @ strlist_free end else 2drop end
+        "[db] " ctb tb_path str_cat term-start-named
+        la @ ln @ str_free
+    end
+    cbuf term? if g_mode M_INSERT ! cbuf term-cursor cpos! end
+end
+
+#ex-break [*] -> [*]
+# :break: a breakpoint at the cursor's line, in the debugger's window
+# (:db).
+word ex-break
+    "[db]" running-term
+    dup 0 == if drop "break: no debugger running (:db starts one)" say-err ret end
+    64 strbuf_new "break " strbuf_append ctb tb_path strbuf_append 58 strbuf_append_char
+    cline 1 + strbuf_append_int 10 strbuf_append_char
+    with b sb in
+        b @ sb @ strbuf_str term-send
+        sb @ strbuf_free
+    end
+    "breakpoint sent to the debugger" say
 end
 
 #indented? [* | line] -> [* | flag]

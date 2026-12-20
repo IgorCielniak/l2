@@ -1517,6 +1517,11 @@ lines that scrolled off it:
 - `:test [ARGS]` runs `l2 test`.
 - `:[range]send` types lines to the REPL's window: the definition at the cursor
   when no range is given. It starts the REPL when none is running.
+- `:docs [QUERY]` runs the documentation explorer; its `E` opens the entry's file in
+  lev (an OSC 51 request: lev's terminals set `LEV_TERM`).
+- `:db [ARGS]` builds the L2 file with `--debug` and runs it in `l2db` (`l2 db`). Each
+  stop is shown in the file's window, and the debugger keeps the keys. `:break` in the
+  file's window sets a breakpoint at the cursor's line.
 
 In such a window, `i` (or `a I A o O`) types to the program, and Esc goes back to
 normal mode (Ctrl-\ sends an Esc to the program). Enter on a line that names a place (`FILE:LINE[:COL]`, as the compilers'

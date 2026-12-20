@@ -11,6 +11,9 @@ numbers: a build is the commit it comes from, which both compilers print with
   where, the data and return stacks, regs, x, list. `libs/elf.sl` reads an
   ELF program's sections, symbols and DWARF line table, and decodes L2's
   labels (`elf_word_name`, l2prof's before). tools/l2tests/test_l2db.sl.
+- lev: `:db [ARGS]` (the file in l2db, in a window; each stop shown in the
+  file's window, by an OSC 51 `show` request), `:break` (a breakpoint at the
+  cursor's line, sent to it).
 - `l2 lev`: lev, a modal editor in L2 (`tools/lev.sl`). Normal, insert and
   visual modes with vi's keys: counts, motions, operators on motions and
   text objects, the undo tree, `.`, registers, marks, macros, search and

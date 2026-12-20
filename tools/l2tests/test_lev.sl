@@ -391,6 +391,20 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
     "more.sl" "\"hey\" q( \"hey there\" message ) command\n" write-scratch 2drop
     "s.txt" "abc\n" ":source more.sl\r:hey\r" "6x40" lev last-row "hey there" assert-str=
     "s.txt" "abc\n" ":hey\r" "6x40" lev last-row "not a command: hey" assert-str=
+    # (a script's maps and commands: replaced when it is sourced again, taken
+    # away by :unload, the ones before put back; and when it fails)
+    "p1.sl" "\"x\" q( \"p1 x\" message ) nmap\n\"hi\" q( \"p1 hi\" message ) command\n" write-scratch 2drop
+    "p2.sl" "\"x\" q( \"p2 x\" message ) nmap\n" write-scratch 2drop
+    "p3.sl" "\"x\" q( \"p3 x\" message ) nmap\nnosuchword\n" write-scratch 2drop
+    "s.txt" "abc\n" ":so p1.sl\r:so p1.sl\rx" "6x40" lev last-row "p1 x" assert-str=
+    "s.txt" "abc\n" ":so p1.sl\r:unload p1.sl\rx:w\r" "6x40" lev "s.txt" read-scratch "bc\n" assert-str=
+    "s.txt" "abc\n" ":so p1.sl\r:unload p1.sl\r:hi\r" "6x40" lev last-row "not a command: hi" assert-str=
+    "s.txt" "abc\n" ":so p1.sl\r:so p2.sl\r:unload p1.sl\rx" "6x40" lev last-row "p2 x" assert-str=
+    "s.txt" "abc\n" ":so p1.sl\r:so p2.sl\r:unload p2.sl\rx" "6x40" lev last-row "p1 x" assert-str=
+    "s.txt" "abc\n" ":so p1.sl\r:so p2.sl\r:unload p1.sl\r:unload p2.sl\rx:w\r" "6x40" lev
+    "s.txt" read-scratch "bc\n" assert-str=
+    "s.txt" "abc\n" ":so p3.sl\rx:w\r" "6x60" lev "s.txt" read-scratch "bc\n" assert-str=
+    "s.txt" "abc\n" ":unload p9.sl\r" "6x60" lev last-row "unload: nothing of p9.sl" assert-str=
     __lev_init 0 !
 end
 

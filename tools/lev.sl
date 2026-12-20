@@ -66,8 +66,11 @@
 # eval'd code calls the editor's own words.  At start (on a terminal) lev
 # evaluates ~/.config/lev/init.sl ($LEV_INIT, or $XDG_CONFIG_HOME/lev/),
 # then ~/.config/lev/plugins/*.sl; -u FILE evaluates FILE instead (-u NONE:
-# nothing).  :source FILE evaluates a file, :l2 CODE a line.  A script
-# maps keys and defines commands with quotations:
+# nothing).  :source FILE evaluates a file, :l2 CODE a line; the maps,
+# commands and timers a script makes are its own (sourced again, it
+# replaces them; :unload FILE, or an error in it, takes them away and puts
+# back the ones they replaced).  A script maps keys and defines commands
+# with quotations:
 #
 #   "<C-t>" q( "now" message ) nmap        # nmap vmap omap: normal, visual, motion
 #   "hello" q( cmd-arg message ) command   # :hello ARG
@@ -263,6 +266,9 @@ global g_ana_pathn
 global g_ana_text
 global g_ana_textn
 global g_popup                  # the text K shows over the windows (a strbuf; empty: none)
+global g_owned                  # what scripts registered (maps, commands, timers): records, oldest first
+global g_owner                  # the script being sourced (a real path), whose they are; 0 for none
+global g_owner_n
 global g_jumps                  # the jump list: buffer and mark pairs (a dyn_arr), oldest first
 global g_jidx                   # the entry Ctrl-O and Ctrl-I are at (the list's length: none)
 global g_jump                   # 1 while a motion that is a jump runs
@@ -817,6 +823,122 @@ word parse-keys
     end
 end
 
+# ---------------------------------------------------------------------------
+#  What scripts registered
+# ---------------------------------------------------------------------------
+#
+# A map, a command or a timer a script makes while it is sourced is
+# recorded as the script's: :source FILE again, or :unload FILE, takes
+# them away (a map or a command back to the one before), and so does an
+# error in the script.  A record is 9 cells: the owner (a string), the
+# kind, the keymap, the keys or the name (a string), the quotation before
+# (0: none), the script's, and a timer's watcher (0 once it ran).
+
+const OW_MAP 0
+const OW_CMD 1
+const OW_TIMER 2
+
+#own [*, kind, keymap, key, key_len, prev | new] -> [* | rec]
+# A registration recorded as the script's being sourced.
+word own
+    with k km ka kn pv nw in
+        72 halloc
+        with r in
+            g_owner @ g_owner_n @ str_copy
+            with oa on in r @ oa @ ! r @ 8 + on @ ! end
+            r @ 16 + k @ ! r @ 24 + km @ !
+            ka @ kn @ str_copy
+            with sa sn in r @ 32 + sa @ ! r @ 40 + sn @ ! end
+            r @ 48 + pv @ ! r @ 56 + nw @ ! r @ 64 + 0 !
+            g_owned r @ push
+            r @
+        end
+    end
+end
+
+#owned-forget [* | q] -> [*]
+# A quotation freed elsewhere: no record keeps it any more.
+word owned-forget
+    with q in
+        g_owned @ da_len upto
+            g_owned @ swap da_get
+            with r in
+                r @ 48 + @ q @ == if r @ 48 + 0 ! end
+                r @ 56 + @ q @ == if r @ 56 + 0 ! end
+            end
+        end
+    end
+end
+
+#rec-map [* | rec] -> [* | smap]
+# The map a map's or a command's record is in.
+word rec-map
+    dup 16 + @ OW_CMD == if drop g_cmds @ ret end
+    24 + @ g_maps @ swap da_get
+end
+
+#rec-undo [* | rec] -> [*]
+# Takes the registration away: a timer cancelled; a map or a command back
+# to the one before, when it is still the script's (else whoever came after
+# keeps it, and the one before is theirs to put back).
+word rec-undo
+    with r in
+        r @ 16 + @ OW_TIMER == if r @ 64 + @ dup if ev_cancel else drop end ret end
+        r @ 56 + @
+        with nw in
+            nw @ 0 == if r @ 48 + @ dup if dup owned-forget qfree else drop end ret end
+            r @ rec-map r @ 32 + @ r @ 40 + @ smap_get
+            with sm cur found in
+                found @ cur @ nw @ == and if
+                    r @ 48 + @ if
+                        sm @ r @ 32 + @ r @ 40 + @ r @ 48 + @ smap_set drop
+                    else
+                        sm @ r @ 32 + @ r @ 40 + @ smap_remove 2drop
+                    end
+                else
+                    # (who came after it puts the one before back)
+                    g_owned @ da_len upto
+                        g_owned @ swap da_get
+                        dup 48 + @ nw @ == if 48 + r @ 48 + @ ! else drop end
+                    end
+                end
+            end
+            nw @ owned-forget
+            r @ 16 + @ OW_MAP == if nw @ qfree end
+        end
+    end
+end
+
+#unload-owner [*, path | path_len] -> [* | n]
+# Takes away what the script registered (the newest first): how many.
+word unload-owner
+    g_owned @ da_len 0
+    with a n i count in
+        while i @ 0 > do
+            i i @ 1 - !
+            g_owned @ i @ da_get
+            with r in
+                r @ @ r @ 8 + @ a @ n @ streq if
+                    r @ rec-undo
+                    g_owned @ i @ da_remove drop g_owned swap !
+                    r @ @ r @ 8 + @ str_free r @ 32 + @ r @ 40 + @ str_free
+                    r @ hfree
+                    count count @ 1 + !
+                end
+            end
+        end
+        count @
+    end
+end
+
+#owner-key [*, path | path_len] -> [*, addr | len]
+# The name a script's registrations go by: its real path (else the path),
+# a new string.
+word owner-key
+    2dup realpath 0 == if 2swap 2drop ret end
+    2drop str_copy
+end
+
 #key-map [*, keymap, addr, len | q] -> [*]
 # Makes the keys (a notation, as parse-keys reads) run the quotation in the
 # keymap (KM_NORMAL, KM_MOTION, KM_VISUAL); a motion's quotation gives a
@@ -828,12 +950,16 @@ word key-map
         with ks in
             ks @ keys-enc
             with ea en in
-                g_maps @ km @ da_get ea @ en @ smap_get if
-                    qfree
-                else
-                    drop
+                g_maps @ km @ da_get ea @ en @ smap_get not if drop 0 end
+                with sm prev in
+                    # (a script's keeps the one before, to put it back)
+                    g_owner @ if
+                        OW_MAP km @ ea @ en @ prev @ q @ own drop
+                    else
+                        prev @ if prev @ owned-forget prev @ qfree end
+                    end
+                    sm @ ea @ en @ q @ smap_set drop
                 end
-                ea @ en @ q @ smap_set drop
                 ea @ en @ str_free
             end
             # the prefixes, so that the first keys wait for the others
@@ -2339,7 +2465,13 @@ end
 # Makes :NAME run the quotation (the range, ! and argument in g_ra, g_rb,
 # g_bang, g_arg and g_argn).
 word cmd-define
-    with a n q in g_cmds @ a @ n @ q @ smap_set drop end
+    with a n q in
+        g_owner @ if
+            g_cmds @ a @ n @ smap_get not if drop 0 end
+            with sm prev in OW_CMD 0 a @ n @ prev @ q @ own drop end
+        end
+        g_cmds @ a @ n @ q @ smap_set drop
+    end
 end
 
 #parse-line-addr [*, addr, len | i] -> [*, line | i]
@@ -2691,6 +2823,7 @@ word define-commands
     "source" q( ex-arg dup 0 == if 2drop "source: a file" say-err else str_copy 2dup source drop str_free end ) cmd-define
     "so" q( ex-arg dup 0 == if 2drop "source: a file" say-err else str_copy 2dup source drop str_free end ) cmd-define
     "l2" q( ex-arg str_copy 2dup run-l2 str_free ) cmd-define
+    "unload" &ex-unload quot cmd-define
     "term" &ex-term quot cmd-define
     "repl" &ex-repl quot cmd-define
     "run" &ex-build-run quot cmd-define
@@ -4683,15 +4816,40 @@ end
 # output shown.
 word source
     eval-ready
-    capture-begin
     with a n in
-        a @ n @ eval_file
-        capture-end l2_eval_last_failed
-        with oa on failed in
-            failed @ on @ 0 == and if "error in " a @ n @ str_cat say-str g_msg_err 1 ! oa @ on @ str_free 0 ret end
-            oa @ on @ failed @ show-output
-            failed @ not
+        # (what it registered before taken away, and again when it fails)
+        a @ n @ owner-key
+        with ka kn in
+            ka @ kn @ unload-owner drop
+            g_owner @ g_owner_n @
+            with oa on in
+                g_owner ka @ ! g_owner_n kn @ !
+                capture-begin
+                a @ n @ eval_file
+                capture-end l2_eval_last_failed
+                g_owner oa @ ! g_owner_n on @ !
+                with outa outn failed in
+                    failed @ if ka @ kn @ unload-owner drop end
+                    ka @ kn @ str_free
+                    failed @ outn @ 0 == and if "error in " a @ n @ str_cat say-str g_msg_err 1 ! outa @ outn @ str_free 0 ret end
+                    outa @ outn @ failed @ show-output
+                    failed @ not
+                end
+            end
         end
+    end
+end
+
+#ex-unload [*] -> [*]
+# :unload FILE: what the script registered taken away.
+word ex-unload
+    ex-arg dup 0 == if 2drop "unload: a file" say-err ret end
+    owner-key
+    with ka kn in
+        ka @ kn @ unload-owner
+        dup 0 == if drop "unload: nothing of " ka @ kn @ str_cat say-str g_msg_err 1 ! ka @ kn @ str_free ret end
+        int>str " registrations taken away" str_cat say-str
+        ka @ kn @ str_free
     end
 end
 
@@ -4746,7 +4904,11 @@ word after
     script-q
     with ms sq in
         g_headless @ if sq @ qcall ret end
-        g_loop @ ms @ 0 q( sq | drop sq @ qcall draw g_scr @ tui_render ) ev_timer drop
+        g_owner @ if OW_TIMER 0 "" 0 0 own else 0 end
+        with r in
+            g_loop @ ms @ 0 q( sq r | drop r @ if r @ 64 + 0 ! end sq @ qcall draw g_scr @ tui_render ) ev_timer
+            r @ if r @ 64 + swap ! else drop end
+        end
     end
 end
 
@@ -4880,6 +5042,7 @@ word lev-init
     g_sdir 1 !
     64 strbuf_new g_popup swap !
     8 da_new g_jumps swap !
+    8 da_new g_owned swap !
     64 strbuf_new g_chk_out swap !
     g_showstack 1 !
     g_mode M_NORMAL !

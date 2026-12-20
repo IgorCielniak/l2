@@ -1486,7 +1486,9 @@ table, so eval'd code calls the editor's own words natively. On a terminal it
 evaluates `~/.config/lev/init.sl` (or `$LEV_INIT`, or under `$XDG_CONFIG_HOME`) at start,
 then `~/.config/lev/plugins/*.sl`; `-u FILE` evaluates FILE instead (`-u NONE`, nothing).
 `:source FILE` evaluates a file and `:l2 CODE` a line (showing what it leaves on the
-stack). A script maps keys and defines commands with quotations:
+stack). The maps, commands and timers a script makes are its own: sourcing it again
+replaces them, `:unload FILE` takes them away (the maps and commands they replaced
+come back), and so does an error in the script. A script maps keys and defines commands with quotations:
 
 ```
 "<C-t>" q( "TODO: " insert ) nmap                 # nmap vmap omap (a motion: leaves a position)

@@ -30,7 +30,10 @@ numbers: a build is the commit it comes from, which both compilers print with
   after the indentation, takes it away; `i{` of a block whose braces end
   and start lines is linewise (`di{` leaves `{` and `}`); `:>` and `:<`;
   a jump list (Ctrl-O back, Tab forward, over `G gg / ? n N * # % { } H M
-  L`, marks, `:N` and `gd`), its places marks that follow the edits.
+  L`, marks, `:N` and `gd`), its places marks that follow the edits;
+  a script's maps, commands and timers are recorded as its own: sourcing
+  it again replaces them, `:unload FILE` (or an error in the script) takes
+  them away and puts back the ones they replaced.
 - l2docs: `E` opens the entry's file at its line in lev, `R` runs an
   example (the terminal handed to it; under `--screen` its output is
   shown under its entry).

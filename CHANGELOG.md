@@ -6,6 +6,13 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s's `--backend keystone` assembles with keystone for real (it went to
+  nasm, "l2s has no keystone encoder"): its own assembler has keystone
+  encode each instruction that names no symbol, as l2c does, through the
+  helper that calls C at compile time (linked with
+  `tools/vendor/libkeystone.a`); without keystone it goes to nasm, saying
+  why. The matrix runs the corpus with `L2_BACKEND=keystone` for both
+  compilers.
 - l2c takes `--library-dce` (a library holds only the words its preserved
   words reach) and `--extern-runtime` (a library's runtime labels, the
   stacks, `print_buf` and the rest, are the program's that links it), as

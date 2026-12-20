@@ -84,9 +84,11 @@ assembler (`ld` links a program that calls C functions, with libc and libm).
   it writes nasm's bytes for every instruction nasm takes in 64-bit mode. What
   it does not take goes to `nasm` (the `--debug` build of an object or a
   library; an instruction nasm rejects too), with l2c's line `[info] backend
-  native: WHY; using nasm` when native was asked for (`--backend keystone`
-  always says it, l2s having no keystone encoder); as the default it goes
-  quietly. `-v 1` prints its phases' times.
+  native: WHY; using nasm` when native was asked for; as the default it goes
+  quietly. `--backend keystone` has keystone (`tools/vendor/libkeystone.a`,
+  linked into the helper that calls C at compile time) encode each
+  instruction that names no symbol, as l2c does, and the native encoder the
+  rest. `-v 1` prints its phases' times.
 - `-I DIR`, `-D NAME`, and l2c's checks, tables and run options (below).
 - `--check` compiles without writing anything; `--error-limit N`,
   `--ct-max-depth N` and `--macro-expansion-limit N` set l2c's limits;

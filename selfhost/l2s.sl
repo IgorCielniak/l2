@@ -60463,6 +60463,37 @@ inline :asm oa-times { lea rax, [rel l2s_vars + 0x1c60]
     mov [r12], rax
 } ;     # the phases' times (ns): start, parse,
                                         # layout, encode, write (5 cells)
+inline :asm oa-ks { lea rax, [rel l2s_vars + 0x4418]
+    sub r12, 8
+    mov [r12], rax
+} ;  # --backend keystone: instructions keystone encodes
+inline :asm oa-ksbuf { lea rax, [rel l2s_vars + 0x4420]
+    sub r12, 8
+    mov [r12], rax
+} ;  # where keystone's bytes go (shared with the helper)
+
+#oa-ks-encode [*, a, n | s0] -> [*]
+# --backend keystone: the instruction (its text; its bytes .text's from s0
+# on, with no fixups) encoded by keystone in place of the native encoder's
+# bytes, as l2c's asm_encode_keystone gives keystone the instructions
+# without a symbol; one keystone does not take stops the build (nasm then).
+word oa-ks-encode
+    oa-ksbuf @ 0 == if oa-ksbuf 256 ct-alloc ! end
+    ct-tb-n @
+    with a n s0 s in
+        a @ n @ ks-intel 0 oa-ksbuf @ ks-asm
+        ct-tb-n s @ !
+        with k in
+            k @ 0 > k @ 64 <= and if
+                oa-tb 8 + s0 @ !
+                oa-tb oa-ksbuf @ k @ oa-put
+            else
+                "keystone cannot assemble " a @ n @ oa-fail2
+            end
+        end
+    end
+end
+
 inline :asm opt-backend { lea rax, [rel l2s_vars + 0x1c88]
     sub r12, 8
     mov [r12], rax
@@ -62890,6 +62921,10 @@ word oa-instr
                 oa-why 0 !
                 a0 @ n0 @ oa-table
             end
+            # (--backend keystone: an instruction without symbols keystone's)
+            oa-ks @ oa-isjump @ not and oa-why @ 0 == and if
+                oa-tfx 8 + @ f0 @ == oa-tb 8 + @ s0 @ > and if a0 @ n0 @ s0 @ oa-ks-encode end
+            end
             oa-isjump @ not if s0 @ f0 @ oa-blob end
         end
         oa-seq oa-seq @ 1 + !
@@ -64892,6 +64927,10 @@ word oa-free
     oa-hash 0 !
 end
 
+#oa-done [*] -> [*]
+# The own assembler's build over: its buffers freed, keystone off.
+word oa-done oa-free oa-ks 0 ! end
+
 #oa-assemble [*, a, n | obj] -> [* | flag]
 # The assembly read and its .text laid out (at the address
 # l2c's executable puts it, or at 0 in an object), .data and .bss placed
@@ -65166,20 +65205,27 @@ word oa-step
         with ra rn try in
             opt-debug @ asm-dwarf? not and if ra "--debug" rn swap ! ! try 0 ! end
             bk @ 2 == if
-                rn @ 0 == if ra "l2s has no keystone encoder" rn swap ! ! try 0 ! end
+                rn @ 0 == if
+                    ks-ready? if
+                        oa-ks 1 !
+                    else
+                        ra "keystone is not found (tools/vendor/libkeystone.a, linked into the helper)" rn swap ! !
+                        try 0 !
+                    end
+                end
             end
             try @ art-kind @ 0 == and oa-user-libs? not and opt-pie @ not and opt-libc @ not and if
-                code on @ out-path @ opt-strip @ oa-build-exe if oa-times-line oa-free 2 ret end
+                code on @ out-path @ opt-strip @ oa-build-exe if oa-times-line oa-done 2 ret end
                 oa-why @ dup strlen "extern" oa-find not if
                     ra oa-why @ ! rn oa-why @ strlen ! try 0 !
                 end
             end
             try @ if
                 oa-free
-                code on @ op @ oa-build-obj if oa-times-line oa-free 1 ret end
+                code on @ op @ oa-build-obj if oa-times-line oa-done 1 ret end
                 ra oa-why @ ! rn oa-why @ strlen !
             end
-            oa-free
+            oa-done
             # (said when a backend was asked for; the default goes to nasm
             # quietly)
             bk @ 4 == if 0 ret end

@@ -1841,8 +1841,19 @@ test "native backend: libraries, the default, what goes to nasm"
             "[info] built " w @ wn @ "dbg" path_join str_cat "\n" str_cat assert-str=
             h @ hn @ w @ wn @ "dbg.o" path_join "--backend native --debug --artifact obj" "" native-build
             line-list 0 strlist_get "[info] backend native: --debug; using nasm" assert-str=
+            # (keystone: the own assembler with keystone's encodings, no nasm;
+            # an instruction keystone encodes otherwise than the native
+            # encoder: its bytes)
             h @ hn @ w @ wn @ "ks" path_join "--backend keystone" "" native-build
-            line-list 0 strlist_get "[info] backend keystone: l2s has no keystone encoder; using nasm" assert-str=
+            "[info] built " w @ wn @ "ks" path_join str_cat "\n" str_cat assert-str=
+            scratch w @ wn @ "ks" path_join cmd-in run
+            code 0 assert=
+            w @ wn @ "ks.sl" path_join ":asm z8 {\n    mov r8, 0\n} ;\nword main z8 0 end\n" write-at
+            w @ wn @ "ks.sl" path_join w @ wn @ "ks.o" path_join "--backend keystone --artifact obj" "" native-build 2drop
+            w @ wn @ "ks.sl" path_join w @ wn @ "kn.o" path_join "--backend native --artifact obj" "" native-build 2drop
+            w @ wn @ "ks.o" path_join ".text" section str_copy
+            w @ wn @ "kn.o" path_join ".text" section
+            streq assert-false
             # (an instruction outside the hand-written cases: nasm's table, no
             # nasm run)
             w @ wn @ "odd.sl" path_join ":asm odd {\n    fsqrt\n    vpaddq ymm0, ymm1, ymm2\n} ;\nword main odd 0 end\n"

@@ -1522,3 +1522,88 @@ test "on a pseudo-terminal"
     out "\e[?1049l" assert-contains
     "t.txt" read-scratch "hello from a terminal\n" assert-str=
 end
+
+test "on a pseudo-terminal: a script's exit, a fault and Ctrl-C give the terminal back"
+    "script" have? not if "no script" skip-test end
+    "timeout" have? not if "no timeout" skip-test end
+    __lev_tool "lev" _sup_tool dup strlen
+    with p pn in
+        # (lev killed: tui_guard's process gives the terminal back)
+        "(sleep 0.5; printf ':l2 getpid 9 kill drop\\r'; sleep 0.5) | "
+        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p @ pn @ str_cat " -u NONE t.txt\" /dev/null" str_cat
+        sh
+        code 137 assert= out "\e[?1049l" assert-contains
+        # (a fault and a runaway script stopped, lev goes on: l2s's eval
+        # library, where a script's code is the editor's; l2c's runs it in
+        # its VM)
+        target "l2c" streq if ret end
+        # (Ctrl-C a key until the script runs: sent well after it starts)
+        "(sleep 0.5; printf ':l2 0 @\\r'; sleep 2; printf ':l2 begin again\\r'; sleep 2; printf '\\003'; sleep 0.5; printf 'ihi\\033:wq\\r'; sleep 0.5) | "
+        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p @ pn @ str_cat " -u NONE t.txt\" /dev/null" str_cat
+        sh
+        code 0 assert= out "script: it faulted: SIGSEGV" assert-contains out "stopped (Ctrl-C)" assert-contains
+        "t.txt" read-scratch "hi\n" assert-str=
+    end
+end
+
+#fuzz-pieces [*] -> [* | list]
+# What the fuzzer's key sequences are made of (^X: Ctrl-X): motions,
+# operators, modes, windows, folds, registers, a few : commands; none
+# that quits or runs a program.
+word fuzz-pieces
+    "j k h l w b e W B E 0 $ ^^ gg G x X dd dw cw cc yy p P u ^R o O i a A I ^[ ^[ abc ^M v V ^V > < J ~ . n N * # % fa tb ; , /a^M ?b^M zf zo zc za zR zM zd ^Wv ^Ws ^Ww ^Wc ^Wo ^W> ^W+ ^W= gt gT ma 'a `a qa q @a \"ay \"ap \"+p ^A ^X 2 3 ^I gv gi ge ^E ^Y ^O ^D ^U ^F ^B R r s S C D Y ^C ^N ^? ^H ^W ^U ^K ^^ :sp^M :vs^M :tabnew^M :tabc^M :s/a/b/g^M :g/a/d^M :sort^M :%norm_Ax^M :3,4fold^M :e!^M :bn^M :ls^M :copen^M :help^M :set_nu!^M :undo^M :redo^M"
+    32 split_char
+    # (_ a space inside a piece)
+    dup strlist_len upto
+        over swap strlist_get
+        with a n in n @ upto a @ swap + dup c@ 95 == if 32 c! else drop end end end
+    end
+end
+
+#fuzz-next [* | seed] -> [*, seed' | n]
+# The next number from the seed (an LCG; n from 0 to 2^31).
+word fuzz-next 1103515245 * 12345 + 2147483647 band dup end
+
+test "the keys fuzzed: no crash, no hang (a fixed seed; LEV_FUZZ_RUNS and LEV_FUZZ_SEED for more)"
+    "e.txt" "abc\nbab\n\tcab ab\nlast line a\n\nb b b\n" write-scratch 2drop
+    fuzz-pieces
+    "LEV_FUZZ_SEED" getenv if parse_int drop else 2drop 7 end
+    "LEV_FUZZ_RUNS" getenv if parse_int drop else 2drop 200 end
+    0
+    with ps seed runs bad in
+        runs @ upto
+            drop
+            # (1 to 40 pieces, a screen from 3x10 to 32x109)
+            256 strbuf_new
+            seed @ fuzz-next 40 % 1 + swap seed swap !
+            upto drop seed @ fuzz-next ps @ strlist_len % swap seed swap ! ps @ swap strlist_get strbuf_append end
+            strbuf_detach ctl-keys
+            seed @ fuzz-next 30 % 3 + swap fuzz-next 100 % 10 + swap seed swap !
+            with ka kn rows cols in
+                __lev_tool "lev" _sup_tool dup strlen cmd_new
+                "--screen" cmd_arg rows @ int>str str_copy 2dup >r >r "x" str_cat cols @ int>str str_cat r> r> str_free
+                with sa sn in sa @ sn @ cmd_arg sa @ sn @ str_free end
+                "--keys" cmd_arg ka @ kn @ cmd_arg "-u" cmd_arg "NONE" cmd_arg "e.txt" cmd_arg
+                "--compiler" cmd_arg l2c-path cmd_arg "L2_ROOT" root cmd_env
+                "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env
+                scratch cmd_cwd
+                dup cmd_capture
+                with cmd oa on ea en code in
+                    code @ 0 != if
+                        "lev failed (" ewrite_buf code @ int>str ewrite_buf ") on the keys " ewrite_buf ka @ kn @ ewrite_buf
+                        " at " ewrite_buf rows @ int>str ewrite_buf "x" ewrite_buf cols @ int>str eputs
+                        ea @ en @ eputs
+                        bad bad @ 1 + !
+                    end
+                    cmd @ cmd_free oa @ on @ str_free ea @ en @ str_free
+                end
+                ka @ kn @ str_free
+                # (the file as it was: a :w of a fuzzed run kept out of the next)
+                "e.txt" "abc\nbab\n\tcab ab\nlast line a\n\nb b b\n" write-scratch 2drop
+            end
+            bad @ 5 >= if break end
+        end
+        bad @ 0 assert=
+        ps @ strlist_free
+    end
+end

@@ -12432,6 +12432,10 @@ end
 word eval-ready
     g_eval_ready @ if ret end
     g_eval_ready 1 !
+    # (no tree: the library's own, scripts without its compile-time words)
+    "stdlib/core.sl" root-file 2dup is_file? -rot str_free not if
+        "no L2 tree found for scripts' imports (set L2_ROOT, or put the tree in ~/.local/share/l2)" say-err ret
+    end
     "L2_ROOT" cstr ll_root @ ll_root_n @ cstr 0 setenv drop
     4096 strbuf_new
     "quot.sl" lib-ct-words "except.sl" lib-ct-words "arr.sl" lib-ct-words "gvars.sl" lib-ct-words
@@ -14341,10 +14345,10 @@ end
 # lev -: a buffer of what stdin gives (no file: :w FILE writes it), the
 # keys read from the terminal after it.
 word stdin-buf
-    0 fd_read_all drop tb_from
+    0 fd_read_all drop 2dup tb_from
     with a n tb in a @ n @ str_free tb @ end
     buf-new
-    dup "[stdin]" str_copy
+    "[stdin]" str_copy
     with b na nn in b @ na @ Buf.name! b @ nn @ Buf.namen! b @ end
     # (the keys: the terminal, as stdin was a pipe)
     "/dev/tty" O_RDWR 0 open_file dup 0 >= if dup 0 syscall.dup2 drop close drop else drop end

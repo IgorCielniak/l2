@@ -2485,16 +2485,37 @@ word ll_print_defs
     drop 0
 end
 
+#__ll_tree? [*, dir | dir_len] -> [* | flag]
+# Whether the directory holds an L2 tree (its stdlib/core.sl).
+word __ll_tree? "stdlib/core.sl" path_join 2dup is_file? -rot str_free end
+
 #_ll_set_root [*] -> [*]
 # The L2 tree: $L2_ROOT, else the one the executable is in (DIR/build or
-# DIR/tools beside DIR/stdlib).
+# DIR/tools beside DIR/stdlib; an install's PREFIX/share/l2/tools), else
+# an installed one ($XDG_DATA_HOME/l2 or ~/.local/share/l2,
+# /usr/local/share/l2, /usr/share/l2); the executable's when none is.
 word _ll_set_root
-    "L2_ROOT" getenv if
-        str_copy
-    else
-        2drop "/proc/self/exe" realpath drop path_dir path_dir
+    "L2_ROOT" getenv if str_copy ll_root_n swap ! ll_root swap ! ret end
+    2drop
+    "/proc/self/exe" realpath drop path_dir path_dir
+    2dup __ll_tree? if ll_root_n swap ! ll_root swap ! ret end
+    strlist_new
+    "XDG_DATA_HOME" getenv if "l2" path_join else
+        2drop "HOME" getenv if ".local/share/l2" path_join else 2drop "" str_copy end
     end
-    ll_root_n swap ! ll_root swap !
+    strlist_push "/usr/local/share/l2" strlist_push "/usr/share/l2" strlist_push
+    with ea en dirs in
+        dirs @ strlist_len upto
+            dirs @ swap strlist_get
+            2dup __ll_tree? if
+                str_copy ll_root_n swap ! ll_root swap !
+                ea @ en @ str_free dirs @ 0 strlist_get str_free dirs @ strlist_free ret
+            end
+            2drop
+        end
+        dirs @ 0 strlist_get str_free dirs @ strlist_free
+        ea @ en @ ll_root_n swap ! ll_root swap !
+    end
 end
 
 #__ll_usage [*] -> [*]

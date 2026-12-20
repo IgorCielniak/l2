@@ -372,6 +372,12 @@ global g_want_end               # 1 after $
 global g_regs                   # the registers: unnamed, a-z (strbufs), and their kinds
 global g_reglines
 global g_regsel                 # the register a command uses ("x), -1 for none
+global g_regapp                 # 1: "A-"Z, the register is appended to
+global g_yanking                # 1 while a yank puts its text in a register ("0 too)
+global g_clip_tool              # the system clipboard's program (clip-tool; 0: not looked for yet)
+global g_ic                     # 1: searches ignore case (:set ignorecase), but for a capital
+global g_scs                    # ... typed with smartcase
+global g_clip_unnamed           # 1: what has no register goes to the clipboard (:set clipboard=unnamed)
 global g_search                 # the last search (a strbuf) and its direction
 global g_sdir
 global g_vanchor                # visual mode's other end (a mark)
@@ -1762,41 +1768,226 @@ word km-prefix? rot g_prefs @ swap da_get -rot smap_has? nip end
 #  Registers
 # ---------------------------------------------------------------------------
 
+#state-path [*, name | name_len] -> [*, addr | len]
+# A file in lev's state directory: $XDG_STATE_HOME/lev/NAME, else
+# ~/.local/state/lev/NAME (a new string; "" with neither set).
+word state-path
+    with na nn in
+        "XDG_STATE_HOME" getenv drop dup 0 > if
+            "lev" path_join
+        else
+            2drop "HOME" getenv drop dup 0 == if 2drop "" str_copy ret end
+            ".local/state/lev" path_join
+        end
+        2dup na @ nn @ path_join 2swap str_free
+    end
+end
+
+#clip-internal? [*] -> [* | flag]
+# LEV_CLIPBOARD=internal: the clipboard is lev's own, not the system's.
+word clip-internal? "LEV_CLIPBOARD" getenv drop "internal" streq end
+
+#clip-tool [*] -> [* | tool]
+# The system clipboard's program: 2 wl-copy (Wayland), 3 xclip, 4 xsel
+# (X); 1 none (found once).
+word clip-tool
+    g_clip_tool @ if g_clip_tool @ ret end
+    1
+    clip-internal? not if
+        "WAYLAND_DISPLAY" getenv drop nip 0 > if
+            "wl-copy" which if str_free drop 2 else 2drop end
+        end
+        dup 1 == "DISPLAY" getenv drop nip 0 > and if
+            "xclip" which if str_free drop 3 else 2drop end
+            dup 1 == if "xsel" which if str_free drop 4 else 2drop end end
+        end
+    end
+    dup g_clip_tool swap !
+end
+
+#clip-copy-sh [* | tool] -> [*, addr | len]
+# The shell line that puts its stdin on the system clipboard (the
+# program's helper left running with its output nowhere).
+word clip-copy-sh
+    dup 2 == if drop "exec wl-copy >/dev/null 2>&1" ret end
+    3 == if "exec xclip -selection clipboard >/dev/null 2>&1" ret end
+    "exec xsel --clipboard --input >/dev/null 2>&1"
+end
+
+#clip-paste-cmd [* | tool] -> [* | cmd]
+# The command that prints the system clipboard.
+word clip-paste-cmd
+    dup 2 == if drop "wl-paste" cmd_new "--no-newline" cmd_arg ret end
+    3 == if "xclip" cmd_new "-selection" cmd_arg "clipboard" cmd_arg "-o" cmd_arg ret end
+    "xsel" cmd_new "--clipboard" cmd_arg "--output" cmd_arg
+end
+
+#clip-write [*, addr, len | kind] -> [*]
+# The text to the clipboard: lev's own file (for the other lev's, with its
+# kind: characters, lines, a block), and the system's when there is one
+# (else the terminal's, OSC 52).
+word clip-write
+    with a n l in
+        "clipboard" state-path
+        with pa pn in
+            pn @ if
+                pa @ pn @ path_dir mkdir_p drop
+                n @ 32 + strbuf_new "lev-clipboard " strbuf_append l @ strbuf_append_int 10 strbuf_append_char
+                a @ n @ strbuf_append strbuf_detach
+                with ta tn in pa @ pn @ ta @ tn @ file_write_atomic drop ta @ tn @ str_free end
+            end
+            pa @ pn @ str_free
+        end
+        clip-tool
+        with t in
+            t @ 1 == if g_headless @ not clip-internal? not and if a @ n @ tui_clipboard end ret end
+            "sh" cmd_new "-c" cmd_arg t @ clip-copy-sh cmd_arg a @ n @ cmd_stdin 2000 cmd_timeout
+            dup cmd_run drop cmd_free
+        end
+    end
+end
+
+#clip-system [*] -> [*, addr, len | ok]
+# The system clipboard's text (a new string), when there is a system
+# clipboard and it has some.
+word clip-system
+    clip-tool
+    with t in
+        t @ 1 == if 0 0 0 ret end
+        t @ clip-paste-cmd 1000 cmd_timeout
+        dup cmd_capture
+        with c oa on ea en code in
+            ea @ en @ str_free c @ cmd_free
+            code @ 0 != on @ 0 == or if oa @ on @ str_free 0 0 0 ret end
+            oa @ on @ 1
+        end
+    end
+end
+
+#clip-read [*] -> [*]
+# The clipboard register (27) made the clipboard's text: the system's when
+# it has some (lines when it ends a line; lev's kind when it is what lev
+# put there), else what a lev put in its file, else as it is.
+word clip-read
+    0 0 -1
+    with la ln lk in
+        "clipboard" state-path
+        with pa pn in
+            pn @ if
+                pa @ pn @ file_read
+                with fa fn ok in
+                    ok @ if
+                        fa @ fn @ "lev-clipboard " starts_with? if
+                            fa @ fn @ 10 index_of_byte
+                            with nl in
+                                nl @ 14 > if
+                                    fa @ nl @ + 1 + fn @ nl @ - 1 - str_copy ln swap ! la swap !
+                                    fa @ 14 + nl @ 14 - parse_int not if drop 0 end lk swap !
+                                end
+                            end
+                        end
+                        fa @ fn @ str_free
+                    end
+                end
+            end
+            pa @ pn @ str_free
+        end
+        clip-system if
+            with sa sn in
+                lk @ 0 >= if sa @ sn @ la @ ln @ streq else 0 end
+                if
+                    sa @ sn @ str_free
+                else
+                    sn @ 0 > if sa @ sn @ + 1 - c@ 10 == else 0 end lk swap !
+                    la @ if la @ ln @ str_free end
+                    la sa @ ! ln sn @ !
+                end
+            end
+        else
+            2drop
+        end
+        lk @ 0 >= if
+            g_regs @ 27 da_get strbuf_reset la @ ln @ strbuf_append drop
+            g_reglines @ lk @ 27 da_set
+        end
+        la @ if la @ ln @ str_free end
+    end
+end
+
 #reg-index [* | char] -> [* | index]
 # The register a character names: 0 the unnamed one ("), 1-26 a-z (A-Z
-# too), 27 the system's clipboard (+ and *); -1 for none.
+# too: appended to), 27 the clipboard (+ and *), 28 the last yank (0), 29
+# the black hole (_); -1 for none.
 word reg-index
     with c in
         c @ 34 == if 0 ret end
         c @ 97 >= c @ 122 <= and if c @ 96 - ret end
         c @ 65 >= c @ 90 <= and if c @ 64 - ret end
         c @ 43 == c @ 42 == or if 27 ret end
+        c @ 48 == if 28 ret end
+        c @ 95 == if 29 ret end
         -1
+    end
+end
+
+#reg-put [*, reg, addr, len | lines] -> [*]
+# The text in the register (after what it has, with append).
+word reg-put
+    with r a n l in
+        g_regapp @ r @ 1 >= and r @ 26 <= and g_regs @ r @ da_get strbuf_len 0 > and if
+            g_regs @ r @ da_get
+            with sb in
+                # (lines after characters, or the other way: lines)
+                l @ g_reglines @ r @ da_get or
+                with k in
+                    k @ if
+                        sb @ strbuf_len 0 > if sb @ strbuf_str + 1 - c@ 10 != if sb @ 10 strbuf_append_char drop end end
+                    end
+                    sb @ a @ n @ strbuf_append drop
+                    k @ if sb @ strbuf_str + 1 - c@ 10 != if sb @ 10 strbuf_append_char drop end end
+                    g_reglines @ k @ 1 min l @ 2 == if drop 2 end r @ da_set
+                end
+            end
+            ret
+        end
+        g_regs @ r @ da_get strbuf_reset a @ n @ strbuf_append drop
+        g_reglines @ l @ r @ da_set
     end
 end
 
 #reg-set [*, addr, len | lines] -> [*]
 # Puts the text in the register the command names and in the unnamed one
-# (the clipboard's goes to the terminal too).
+# (a yank in "0 too; the clipboard's on the system's clipboard; "_ keeps
+# nothing).  With clipboard=unnamed what has no register goes to the
+# clipboard too.
 word reg-set
     with a n l in
-        g_regsel @ 0 max
+        g_regsel @
         with r in
-            r @ 27 == if a @ n @ tui_clipboard end
-            g_regs @ r @ da_get strbuf_reset a @ n @ strbuf_append drop
-            g_reglines @ l @ r @ da_set
-            r @ 0 != if
-                g_regs @ 0 da_get strbuf_reset a @ n @ strbuf_append drop
-                g_reglines @ l @ 0 da_set
+            r @ 29 == if ret end
+            r @ 0 < g_clip_unnamed @ and if r 27 ! end
+            r @ 0 max a @ n @ l @ reg-put
+            r @ 27 == if g_regs @ 27 da_get strbuf_str g_reglines @ 27 da_get clip-write end
+            # (the unnamed register: what the named one has now)
+            r @ 0 > if
+                g_regs @ r @ da_get strbuf_str str_copy
+                with ca cn in 0 ca @ cn @ g_reglines @ r @ da_get reg-put ca @ cn @ str_free end
             end
+            g_yanking @ r @ 0 <= r @ 27 == or and if 28 a @ n @ l @ reg-put end
         end
     end
 end
 
 #reg-get [*] -> [*, addr, len | lines]
-# The register the command names (borrowed).
+# The register the command names (borrowed): the clipboard's read from
+# the system first; "_ empty.  With clipboard=unnamed no register is the
+# clipboard.
 word reg-get
-    g_regsel @ 0 max
+    g_regsel @
+    dup 29 == if drop "" 0 ret end
+    dup 0 < g_clip_unnamed @ and if drop 27 end
+    0 max
+    dup 27 == if clip-read end
     dup g_regs @ swap da_get strbuf_str rot g_reglines @ swap da_get
 end
 
@@ -1830,22 +2021,50 @@ word indent-of
     dup first-nonblank swap lstart tuck - slice
 end
 
+#indent-text [* | width] -> [*, addr | len]
+# Indentation of the width in columns: tabs and spaces, or spaces alone
+# with expandtab (a new string).
+word indent-text
+    with w in
+        32 strbuf_new
+        g_expand @ not if w @ g_tabstop @ / upto drop 9 strbuf_append_char end w w @ g_tabstop @ % ! end
+        w @ upto drop 32 strbuf_append_char end
+        strbuf_detach
+    end
+end
+
+#indent-width [* | line] -> [* | width]
+# The width in columns of the line's indentation.
+word indent-width
+    dup lstart swap first-nonblank
+    with s e in
+        0 e @ s @ - 0 max upto
+            s @ + ctb swap tb_byte 9 == if g_tabstop @ over g_tabstop @ % - + else 1 + end
+        end
+    end
+end
+
 #shift-lines [*, first, last | dir] -> [*]
 # Indents the lines by sw columns (dir 1) or takes up to sw columns of
-# indentation away (-1); empty lines stay empty.
+# indentation away (-1), counting columns (a tab is as wide as it shows),
+# the indentation made again of tabs and spaces (spaces with expandtab);
+# empty lines stay empty.
 word shift-lines
     with l1 l2 d in
         l1 @
         while dup l2 @ <= do
             with l in
-                d @ 0 > if
-                    l @ lend l @ lstart > if
-                        " " g_sw @ str_repeat
-                        with sa sn in l @ lstart sa @ sn @ ins sa @ sn @ str_free end
+                l @ lend l @ lstart > if
+                    l @ indent-width
+                    with w in
+                        d @ 0 > if w @ g_sw @ + else w @ g_sw @ - 0 max end
+                        indent-text
+                        with ia in_ in
+                            l @ lstart l @ first-nonblank l @ lstart - 0 max
+                            with s k in ctb s @ k @ ia @ in_ @ tb_replace end
+                            ia @ in_ @ str_free
+                        end
                     end
-                else
-                    l @ first-nonblank l @ lstart - g_sw @ min
-                    with k in l @ lstart k @ del end
                 end
                 l @ 1 +
             end
@@ -1896,7 +2115,7 @@ end
 # Forgets what was half typed.
 word reset-op
     g_op 0 ! g_opcount 0 ! g_count 0 ! g_charq 0 ! g_pend @ da_clear drop
-    g_regsel -1 ! g_ctrlw 0 !
+    g_regsel -1 ! g_regapp 0 ! g_ctrlw 0 !
 end
 
 # ---------------------------------------------------------------------------
@@ -1967,10 +2186,11 @@ word op-yank
             l @ n @ 0 > and if
                 a @ n @ + 1 - c@ 10 != if a @ n @ "\n" str_cat a @ n @ str_free n swap ! a swap ! end
             end
-            a @ n @ l @ reg-set
+            g_yanking 1 ! a @ n @ l @ reg-set g_yanking 0 !
             a @ n @ str_free
         end
-        s @ cpos!
+        # (lines yanked from the cursor's line on: the cursor stays)
+        l @ s @ line-of cline == and not if s @ cpos! end
     end
 end
 
@@ -2294,7 +2514,7 @@ end
 word m-left
     cpos cline lstart
     with p ls in
-        count1 upto drop p @ ls @ > if p p @ prev-char ! end end
+        count1 p @ ls @ - min upto drop p @ ls @ > if p p @ prev-char ! end end
         p @
     end
 end
@@ -2307,7 +2527,7 @@ word m-right
         l @ lend
         g_op @ 0 == g_mode @ M_NORMAL == and if drop l @ last-char end
         with lim in
-            count1 upto drop p @ lim @ < if p p @ next-char ! end end
+            count1 lim @ p @ - 0 max min upto drop p @ lim @ < if p p @ next-char ! end end
             p @ lim @ min
         end
     end
@@ -2416,15 +2636,6 @@ word word-fwd
     end
 end
 
-#char-start-at [*, addr | p] -> [* | p]
-# The start of the UTF-8 character whose byte p is.
-word char-start-at
-    with a p in
-        while p @ 0 > if a @ p @ + c@ 192 band 128 == else 0 end do p p @ 1 - ! end
-        p @
-    end
-end
-
 #word-end [*, addr, len | p] -> [* | p]
 # The end of the word (e): the last character of the next word's run (its
 # first byte).
@@ -2457,25 +2668,51 @@ word word-back
     end
 end
 
+#words-in [*, lo, hi | how] -> [* | pos]
+# m-words's work on the text from lo to hi.
+word words-in
+    with lo hi how in
+        lo @ hi @ lo @ - slice cpos lo @ - dup
+        with a n p q in
+            count1 upto
+                with i in
+                    q p @ !
+                    how @ 0 == if a @ n @ p @ word-fwd p swap ! end
+                    how @ 1 == if
+                        # (cw on a word's last character: that character)
+                        i @ 0 == g_op @ 99 == and if a @ n @ p @ 1 - word-end else a @ n @ p @ word-end end
+                        p swap !
+                    end
+                    how @ 2 == if a @ n @ p @ word-back p swap ! end
+                    # (nowhere further: the count's rest is the same)
+                    p @ q @ == i @ 0 > g_op @ 99 != or how @ 1 != or and if break end
+                end
+            end
+            a @ n @ str_free
+            # (an operator with w: when the last word moved over ends its line,
+            # the end of that line, not the next line's first word)
+            how @ 0 == g_op @ and if
+                p @ lo @ + line-of q @ lo @ + line-of > if q @ lo @ + line-of lend lo @ - p swap ! end
+            end
+            p @ lo @ +
+        end
+    end
+end
+
 #m-words [* | how] -> [* | pos]
 # w (0), e (1) or b (2), count times, over the whole text.
 word m-words
-    ctb tb_text cpos
-    with how a n p in
-        count1 upto
-            drop
-            how @ 0 == if a @ n @ p @ word-fwd p swap ! end
-            how @ 1 == if a @ n @ p @ word-end p swap ! end
-            how @ 2 == if a @ n @ p @ word-back p swap ! end
+    # (the lines around the cursor, as far as the count could go; the
+    # whole text when the words run off them)
+    cline count1 2 + - 0 max lstart
+    cline count1 2 + + nlines 1 - min lend
+    with how lo hi in
+        lo @ hi @ how @ words-in
+        dup lo @ <= lo @ 0 > and over hi @ >= hi @ tlen < and or if
+            drop 0 tlen how @ words-in
         end
-        a @ n @ str_free
         g_big 0 !
         how @ 1 == if g_mkind MK_INCL ! end
-        # (an operator with w stops at the end of the line the cursor is on)
-        how @ 0 == g_op @ and if
-            p @ line-of cline > if cline lend p swap ! end
-        end
-        p @
     end
 end
 
@@ -2491,36 +2728,45 @@ end
 #m-words-big [*, big | how] -> [* | pos]
 word m-words-big swap g_big swap ! m-words end
 
+#char-start-at [*, addr | p] -> [* | p]
+# The start of the UTF-8 character whose byte p is.
+word char-start-at
+    with a p in
+        while p @ 0 > if a @ p @ + c@ 192 band 128 == else 0 end do p p @ 1 - ! end
+        p @
+    end
+end
+
 #find-char [*, how | char] -> [* | pos]
 # On the line: the count'th char after the cursor (f: 0), before it (F:
 # 1), before that one (t: 2), after the one before (T: 3); -1 for none.
+# Characters, not bytes: f finds a non-ASCII one too.
 word find-char
     with how ch in
         g_last_f how @ ! g_last_fc ch @ !
         cline dup ltext rot lstart
-        cpos
-        with a n ls p in
-            p @ ls @ - count1
-            with off k in
-                how @ 1 == how @ 3 == or if
+        with a n ls in
+            cpos ls @ - count1
+            with q k in
+                how @ 0 == how @ 2 == or if
                     while k @ 0 > do
-                        off off @ 1 - !
-                        how @ 3 == k @ 1 == and if off @ 0 > if a @ off @ + 1 - c@ ch @ == if k 0 ! off off @ 1 - ! end end end
-                        off @ 0 < if a @ n @ str_free -1 ret end
-                        a @ off @ + c@ ch @ == if k k @ 1 - ! end
+                        q @ n @ < if a @ q @ + n @ q @ - utf8_decode nip q @ + q swap ! end
+                        q @ n @ >= if a @ n @ str_free -1 ret end
+                        a @ q @ + n @ q @ - utf8_decode drop ch @ == if k k @ 1 - ! end
                     end
+                    how @ 2 == if a @ q @ 1 - char-start-at q swap ! end
                     a @ n @ str_free
-                    how @ 3 == if off @ 1 + else off @ end ls @ + ret
+                    g_mkind MK_INCL !
+                    q @ ls @ + ret
                 end
                 while k @ 0 > do
-                    off off @ 1 + !
-                    how @ 2 == k @ 1 == and if off @ 1 + n @ < if a @ off @ + 1 + c@ ch @ == if k 0 ! end end end
-                    off @ n @ >= if a @ n @ str_free -1 ret end
-                    a @ off @ + c@ ch @ == if k k @ 1 - ! end
+                    q @ 0 <= if a @ n @ str_free -1 ret end
+                    a @ q @ 1 - char-start-at q swap !
+                    a @ q @ + n @ q @ - utf8_decode drop ch @ == if k k @ 1 - ! end
                 end
+                how @ 3 == if a @ q @ + n @ q @ - utf8_decode nip q @ + q swap ! end
                 a @ n @ str_free
-                off @ ls @ +
-                g_mkind MK_INCL !
+                q @ ls @ +
             end
         end
     end
@@ -2606,6 +2852,19 @@ word m-screen
     end
 end
 
+#search-flags [*, addr | len] -> [* | flags]
+# How a search's pattern is compiled: ^ and $ at each line; case ignored
+# with ignorecase, but for a pattern with a capital in it with smartcase.
+word search-flags
+    with a n in
+        REGEX_MULTILINE
+        g_ic @ if
+            0 n @ upto a @ swap + c@ dup 65 >= swap 90 <= and or end
+            g_scs @ and not if REGEX_ICASE bor end
+        end
+    end
+end
+
 #search-from [*, pos | dir] -> [* | pos]
 # The next match of the last search from pos (forward: after it; back:
 # before it), round the end; -1 for none.
@@ -2613,7 +2872,7 @@ word search-from
     with p d in
         g_search @ strbuf_len 0 == if "no search yet" say-err -1 ret end
         g_hls_on 1 !
-        g_search @ strbuf_str REGEX_MULTILINE regex_compile
+        g_search @ strbuf_str 2dup search-flags regex_compile
         dup 0 == if drop regex_error say-err -1 ret end
         with re in
             d @ 0 > if
@@ -3407,17 +3666,64 @@ word v-paste
     end
 end
 
+#count-key? [* | key] -> [* | flag]
+# Whether the key is a count's digit (0 only after another).
+word count-key? dup 48 >= swap 57 <= and end
+
+#dot-keys [*, keys | count] -> [* | keys]
+# The last change's keys with the count in place of theirs (a new
+# dyn_arr): the digits before the command, after a register ("x), and
+# after an operator (d c y < > =) taken out, the count put first.
+word dot-keys
+    with ks n in
+        16 da_new 0 0
+        with out i op in
+            n @ int>str
+            with ca cn in cn @ upto ca @ swap + c@ out swap push end end
+            begin
+                i @ ks @ da_len >= if break end
+                ks @ i @ da_get
+                with k in
+                    k @ count-key? i @ 0 == op @ or k @ 48 != and and if
+                        i i @ 1 + ! continue
+                    end
+                    k @ 34 == if
+                        out k @ push
+                        i @ 1 + ks @ da_len < if out ks @ i @ 1 + da_get push end
+                        i i @ 2 + ! continue
+                    end
+                    out k @ push
+                    i i @ 1 + !
+                    # (digits right after the first key, an operator: its count)
+                    k @ 100 == k @ 99 == or k @ 121 == or k @ 60 == or k @ 62 == or k @ 61 == or op swap !
+                    op @ not if
+                        # (the rest as it is)
+                        while i @ ks @ da_len < do out ks @ i @ da_get push i i @ 1 + ! end
+                    end
+                    op @ if
+                        while i @ ks @ da_len < if ks @ i @ da_get count-key? else 0 end do i i @ 1 + ! end
+                        while i @ ks @ da_len < do out ks @ i @ da_get push i i @ 1 + ! end
+                    end
+                end
+            again
+            out @
+        end
+    end
+end
+
 #c-dot [*] -> [*]
-# .: the last change's keys again (count times).
+# .: the last change's keys again; a count given replaces the change's.
 word c-dot
     g_isdot 1 !
     g_dot @ da_len 0 == if ret end
-    count1 g_count 0 !
-    g_dot @ da_clone
-    with k keys in
+    g_count @ g_count 0 !
+    with n in
+        n @ if g_dot @ n @ dot-keys else g_dot @ da_clone end
+    end
+    with keys in
         g_replay g_replay @ 1 + !
         # (at the main cursor: the others run the . again)
-        k @ upto drop keys @ da_len upto keys @ swap da_get handle-one end end
+        keys @ da_len upto keys @ swap da_get handle-one end
         g_replay g_replay @ 1 - !
         keys @ da_free
     end
@@ -3477,8 +3783,9 @@ word mark-set-char
 end
 
 #reg-char [* | key] -> [*]
-# The register after ": the next command uses it.
+# The register after ": the next command uses it (A-Z: appended to).
 word reg-char
+    dup 65 >= over 90 <= and g_regapp swap !
     reg-index dup 0 < if drop reset-op ret end
     g_regsel swap !
 end
@@ -3523,7 +3830,7 @@ word ctrlw-char
         with r c h in
             # (a count typed after Ctrl-W)
             k @ 49 >= k @ 57 <= and k @ 48 == g_count @ 0 > and or if
-                g_count g_count @ 10 * k @ 48 - + ! g_ctrlw 1 ! ret
+                g_count g_count @ 10 * k @ 48 - + 99999999 min ! g_ctrlw 1 ! ret
             end
             k @ ctrlw-layout if ret end
             k @ 115 == k @ 19 == or k @ 83 == or if NK_ROWS user-split ret end
@@ -3876,7 +4183,7 @@ word incsearch-show
     g_cmd @ tui_input_text
     with a n in
         n @ 0 == if ret end
-        a @ n @ REGEX_MULTILINE regex_compile
+        a @ n @ 2dup search-flags regex_compile
         with re in
             re @ 0 == if ret end
             g_sdir @ 0 > if
@@ -4250,35 +4557,175 @@ word ex-ls
     strbuf_detach say-str
 end
 
+#opt-id [*, addr | len] -> [* | id]
+# The option the name (or its short name) is: 1 to 14, 0 for none.
+word opt-id
+    with a n in
+        a @ n @ "expandtab" streq a @ n @ "et" streq or if 1 ret end
+        a @ n @ "number" streq a @ n @ "nu" streq or if 2 ret end
+        a @ n @ "autoindent" streq a @ n @ "ai" streq or if 3 ret end
+        a @ n @ "hlsearch" streq a @ n @ "hls" streq or if 4 ret end
+        a @ n @ "incsearch" streq a @ n @ "is" streq or if 5 ret end
+        a @ n @ "ignorecase" streq a @ n @ "ic" streq or if 6 ret end
+        a @ n @ "smartcase" streq a @ n @ "scs" streq or if 7 ret end
+        a @ n @ "check" streq if 8 ret end
+        a @ n @ "stack" streq if 9 ret end
+        a @ n @ "git" streq if 10 ret end
+        a @ n @ "mouse" streq if 11 ret end
+        a @ n @ "tabstop" streq a @ n @ "ts" streq or if 12 ret end
+        a @ n @ "shiftwidth" streq a @ n @ "sw" streq or if 13 ret end
+        a @ n @ "clipboard" streq a @ n @ "cb" streq or if 14 ret end
+        0
+    end
+end
+
+#opt-name [* | id] -> [*, addr | len]
+word opt-name
+    dup 1 == if drop "expandtab" ret end
+    dup 2 == if drop "number" ret end
+    dup 3 == if drop "autoindent" ret end
+    dup 4 == if drop "hlsearch" ret end
+    dup 5 == if drop "incsearch" ret end
+    dup 6 == if drop "ignorecase" ret end
+    dup 7 == if drop "smartcase" ret end
+    dup 8 == if drop "check" ret end
+    dup 9 == if drop "stack" ret end
+    dup 10 == if drop "git" ret end
+    dup 11 == if drop "mouse" ret end
+    dup 12 == if drop "tabstop" ret end
+    dup 13 == if drop "shiftwidth" ret end
+    dup 14 == if drop "clipboard" ret end
+    drop ""
+end
+
+#opt-var [* | id] -> [* | var]
+# The variable that holds the option.
+word opt-var
+    dup 1 == if drop g_expand ret end
+    dup 2 == if drop g_number ret end
+    dup 3 == if drop g_autoindent ret end
+    dup 4 == if drop g_hls ret end
+    dup 5 == if drop g_incsearch ret end
+    dup 6 == if drop g_ic ret end
+    dup 7 == if drop g_scs ret end
+    dup 8 == if drop g_autocheck ret end
+    dup 9 == if drop g_showstack ret end
+    dup 10 == if drop g_git ret end
+    dup 11 == if drop g_mouse ret end
+    dup 12 == if drop g_tabstop ret end
+    dup 13 == if drop g_sw ret end
+    dup 14 == if drop g_clip_unnamed ret end
+    drop 0
+end
+
+#opt-kind [* | id] -> [* | kind]
+# 0 on or off, 1 a number, 2 a word.
+word opt-kind
+    dup 12 == if drop 1 ret end
+    dup 13 == if drop 1 ret end
+    dup 14 == if drop 2 ret end
+    drop 0
+end
+
+#opt-changed [* | id] -> [*]
+# What an option changed sets off.
+word opt-changed
+    with i in
+        i @ 4 == g_hls @ and if g_hls_on 1 ! end
+        i @ 10 == if git-forget-all end
+        i @ 11 == if g_mouse @ tui_mouse end
+    end
+end
+
+#opt-show [*, sb | id] -> [* | sb]
+# "name=value", or "name" / "noname" for one on or off.
+word opt-show
+    with sb i in
+        i @ opt-kind
+        with k in
+            k @ 0 == if
+                sb @ i @ opt-var @ not if "no" strbuf_append end i @ opt-name strbuf_append ret
+            end
+            sb @ i @ opt-name strbuf_append 61 strbuf_append_char
+            k @ 1 == if i @ opt-var @ strbuf_append_int ret end
+            i @ opt-var @ if "unnamed" strbuf_append end
+        end
+    end
+end
+
+#opt-set1 [*, addr | len] -> [* | ok]
+# One of :set's words: NAME (on, or shown for a number), noNAME, invNAME
+# or NAME! (the other way), NAME? (shown), NAME=VALUE; an error said for
+# one that is not an option.
+word opt-set1
+    with a n in
+        # (name=value)
+        a @ n @ 61 index_of_byte
+        with eq in
+            eq @ 0 > if
+                a @ eq @ opt-id
+                with i in
+                    i @ 0 == i @ opt-kind 0 == or if "unknown option: " a @ eq @ str_cat say-str g_msg_err 1 ! 0 ret end
+                    a @ eq @ + 1 + n @ eq @ - 1 -
+                    with va vn in
+                        i @ opt-kind 1 == if
+                            va @ vn @ parse_int not if drop "a number: " a @ n @ str_cat say-str g_msg_err 1 ! 0 ret end
+                            1 max 32 min i @ opt-var swap !
+                        else
+                            va @ vn @ "unnamed" streq va @ vn @ "unnamedplus" streq or i @ opt-var swap !
+                        end
+                    end
+                    i @ opt-changed 1 ret
+                end
+            end
+        end
+        # (name? and name!)
+        n @ 1 > if a @ n @ + 1 - c@ else 0 end
+        with last in
+            last @ 63 == if
+                a @ n @ 1 - opt-id
+                with i in
+                    i @ 0 == if "unknown option: " a @ n @ 1 - str_cat say-str g_msg_err 1 ! 0 ret end
+                    32 strbuf_new i @ opt-show strbuf_detach say-str 1 ret
+                end
+            end
+            last @ 33 == if a @ n @ 1 - opt-id else 0 end
+            a @ n @ "inv" starts_with? if drop a @ 3 + n @ 3 - opt-id end
+            with t in
+                t @ if
+                    t @ opt-kind 0 != if "not on or off: " a @ n @ str_cat say-str g_msg_err 1 ! 0 ret end
+                    t @ opt-var dup @ not ! t @ opt-changed 1 ret
+                end
+            end
+        end
+        a @ n @ opt-id
+        with i in
+            i @ if
+                i @ opt-kind 0 == if i @ opt-var 1 ! i @ opt-changed 1 ret end
+                32 strbuf_new i @ opt-show strbuf_detach say-str 1 ret
+            end
+        end
+        a @ n @ "no" starts_with? if a @ 2 + n @ 2 - opt-id else 0 end
+        with i in
+            i @ if i @ opt-kind 0 == else 0 end if i @ opt-var 0 ! i @ opt-changed 1 ret end
+        end
+        "unknown option: " a @ n @ str_cat say-str g_msg_err 1 ! 0
+    end
+end
+
 #ex-set [*] -> [*]
-# :set ts=N sw=N et noet nu nonu ai noai.
+# :set: the options as they are (:set alone); NAME, noNAME, NAME!,
+# invNAME, NAME?, NAME=VALUE (see |options|).
 word ex-set
-    ex-arg 32 split_char
+    ex-arg nip 0 == if
+        64 strbuf_new
+        14 upto 1 + opt-show 10 strbuf_append_char end
+        strbuf_detach 2dup popup str_free ret
+    end
+    ex-arg split_ws
     with parts in
         parts @ strlist_len upto
-            parts @ swap strlist_get
-            with a n in
-                a @ n @ "et" streq a @ n @ "expandtab" streq or if g_expand 1 ! end
-                a @ n @ "noet" streq a @ n @ "noexpandtab" streq or if g_expand 0 ! end
-                a @ n @ "nu" streq a @ n @ "number" streq or if g_number 1 ! end
-                a @ n @ "nonu" streq a @ n @ "nonumber" streq or if g_number 0 ! end
-                a @ n @ "ai" streq a @ n @ "autoindent" streq or if g_autoindent 1 ! end
-                a @ n @ "noai" streq a @ n @ "noautoindent" streq or if g_autoindent 0 ! end
-                a @ n @ "check" streq if g_autocheck 1 ! end
-                a @ n @ "nocheck" streq if g_autocheck 0 ! end
-                a @ n @ "stack" streq if g_showstack 1 ! end
-                a @ n @ "nostack" streq if g_showstack 0 ! end
-                a @ n @ "hls" streq a @ n @ "hlsearch" streq or if g_hls 1 ! g_hls_on 1 ! end
-                a @ n @ "nohls" streq a @ n @ "nohlsearch" streq or if g_hls 0 ! end
-                a @ n @ "git" streq if g_git 1 ! git-forget-all end
-                a @ n @ "mouse" streq if g_mouse 1 ! 1 tui_mouse end
-                a @ n @ "nomouse" streq if g_mouse 0 ! 0 tui_mouse end
-                a @ n @ "nogit" streq if g_git 0 ! git-forget-all end
-                a @ n @ "is" streq a @ n @ "incsearch" streq or if g_incsearch 1 ! end
-                a @ n @ "nois" streq a @ n @ "noincsearch" streq or if g_incsearch 0 ! end
-                a @ n @ "ts=" starts_with? if a @ 3 + n @ 3 - parse_int if 1 max 32 min g_tabstop swap ! else drop end end
-                a @ n @ "sw=" starts_with? if a @ 3 + n @ 3 - parse_int if 1 max 32 min g_sw swap ! else drop end end
-            end
+            parts @ swap strlist_get dup if opt-set1 drop else 2drop end
         end
         parts @ strlist_free
     end
@@ -4322,7 +4769,7 @@ word ex-subst
             a @ 1 + n @ 1 - d @ split_char
             with parts in
                 parts @ strlist_len 2 < if parts @ strlist_free "s/re/text/[g]" say-err ret end
-                parts @ 0 strlist_get 0 regex_compile
+                parts @ 0 strlist_get 2dup search-flags REGEX_MULTILINE - regex_compile
                 dup 0 == if drop parts @ strlist_free regex_error say-err ret end
                 parts @ strlist_len 2 > if parts @ 2 strlist_get 103 index_of_byte 0 >= else 0 end
                 ex-range
@@ -4753,6 +5200,7 @@ word define-keys
     KM_NORMAL "q" q( c-q ) key-map
     KM_NORMAL "@" q( g_charq &play-char ! ) key-map
     KM_NORMAL "\"" q( g_charq &reg-char ! ) key-map
+    KM_VISUAL "\"" q( g_charq &reg-char ! ) key-map
     KM_NORMAL "<C-d>" q( 0 c-scroll ) key-map
     KM_NORMAL "<C-u>" q( 1 c-scroll ) key-map
     KM_NORMAL "<C-f>" q( 2 c-scroll ) key-map
@@ -4906,7 +5354,8 @@ word define-key-docs
     KM_NORMAL "u" "undo" doc-key
     KM_NORMAL "<C-r>" "redo (the undo tree keeps every branch)" doc-key
     KM_NORMAL "REGISTERS, MARKS, MACROS" doc-key-head
-    KM_NORMAL "\"" "\"{c}: the register the next command uses: a-z, \" the unnamed one, + or * the system's clipboard" doc-key
+    KM_NORMAL "\"" "\"{c}: the register the next command uses: a-z (A-Z appends), \" the unnamed one, 0 the last yank, _ none, + or * the clipboard (see |registers|)" doc-key
+    KM_VISUAL "\"" "\"{c}: the register the operator uses (as in normal mode)" doc-key
     KM_NORMAL "m" "m{a-z}: a mark at the cursor (' and ` go to it)" doc-key
     KM_NORMAL "q" "q{a-z}: the keys recorded into a macro, until q again" doc-key
     KM_NORMAL "@" "@{a-z}: the macro played (count times); @@ the last one again" doc-key
@@ -4993,7 +5442,7 @@ word normal-key
         # a count
         g_pend @ da_len 0 == if
             k @ 49 >= k @ 57 <= and k @ 48 == g_count @ 0 > and or if
-                g_count g_count @ 10 * k @ 48 - + !
+                g_count g_count @ 10 * k @ 48 - + 99999999 min !
                 ret
             end
         end
@@ -6138,7 +6587,7 @@ word ex-grep
     ex-arg dup 0 == if 2drop "grep: a pattern" say-err ret end
     32 split_char
     with parts in
-        parts @ 0 strlist_get REGEX_MULTILINE regex_compile
+        parts @ 0 strlist_get 2dup search-flags regex_compile
         with re in
             re @ 0 == if regex_error say-err parts @ strlist_free ret end
             "grep " ex-arg str_cat 2dup qf-clear str_free
@@ -8744,7 +9193,7 @@ word hl-regex
         g_hl_pat @ strbuf_str a @ n @ streq if g_hl_re @ ret end
         g_hl_re @ if g_hl_re @ regex_free end
         g_hl_pat @ strbuf_reset a @ n @ strbuf_append drop
-        a @ n @ REGEX_MULTILINE regex_compile dup g_hl_re swap !
+        a @ n @ 2dup search-flags regex_compile dup g_hl_re swap !
     end
 end
 
@@ -11964,8 +12413,8 @@ word lev-init
     8 da_new g_maps swap ! 8 da_new g_prefs swap !
     KM_COUNT upto drop g_maps 64 smap_new push g_prefs 64 smap_new push end
     16 smap_new g_umodes swap ! 32 strbuf_new g_umode_label swap !
-    28 da_new g_regs swap ! 28 da_new g_reglines swap !
-    28 upto drop g_regs 16 strbuf_new push g_reglines 0 push end
+    30 da_new g_regs swap ! 30 da_new g_reglines swap !
+    30 upto drop g_regs 16 strbuf_new push g_reglines 0 push end
     27 da_new g_macros swap !
     27 upto drop g_macros 8 da_new push end
     8 da_new g_macro_keys swap !

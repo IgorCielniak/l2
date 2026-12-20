@@ -50,6 +50,8 @@ word lev
             "--screen" cmd_arg sa @ sn @ cmd_arg "--keys" cmd_arg ka @ kn @ cmd_arg fa @ fn @ cmd_arg
             # (its L2 tree, and the compiler under test for :check)
             "--compiler" cmd_arg l2c-path cmd_arg "L2_ROOT" root cmd_env
+            # (the clipboard lev's own, its state in the scratch directory)
+            "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env
             __lev_init @ if "-u" cmd_arg __lev_init @ dup strlen cmd_arg end
             scratch cmd_cwd run
             ok
@@ -220,6 +222,40 @@ test "fixes: ^ and $ in searches, e over UTF-8, pastes in normal mode, a map typ
     "abc\n" "l^[[200~XY^[[201~." "aXXYYbc\n" edits
     # (a plain click lets the other cursors go: u undoes what came after alone)
     "ab\nab\nab\n" "^N^NcZ\e\n^[[<0;2;3M^[[<0;2;3m\nx\nu" "Z\nZ\nab\n" edits
+end
+
+test "motions as vim: cw at a word's end, d3w over lines, t next to it, f non-ASCII, N., >> in columns, huge counts"
+    "ab cd\n" "lcwX\e" "aX cd\n" edits
+    "abc def ghi\n" "llc2wZ\e" "abZ ghi\n" edits
+    "a b\nc d\n" "d3w" "d\n" edits
+    "a b\nc\n" "wdw" "a \nc\n" edits
+    "ax\n" "txiY\e" "Yax\n" edits
+    "abcx\n" "llctxY\e" "abYx\n" edits
+    "abżcż\n" "2fżx" "abżc\n" edits
+    "1\n2\n3\n4\n5\n6\n7\n8\n9\n" "2dd3." "6\n7\n8\n9\n" edits
+    "abcdefghij\n" "2x.3." "hij\n" edits
+    "a\n" ":set noet\r\n>>>>" "\ta\n" edits
+    "\t\tfoo\n" ":set noet\r\n<<" "\t    foo\n" edits
+    "abcdef\n" "999999999lx" "abcde\n" edits
+    "a b c\n" "99999999wx" "a b \n" edits
+end
+
+test "registers: \"0, \"_, \"A-\"Z, \"x in visual mode, the clipboard (between lev's too), clipboard=unnamed"
+    "foo\n" "\"Ayy\"ayy\"Ayy\"ap" "foo\nfoo\nfoo\n" edits
+    "a\nb\n" "yyjdd\"0p" "a\na\n" edits
+    "a\nb\n" "yyj\"_ddp" "a\na\n" edits
+    "hello world\n" "viw\"ay$\"ap" "hello worldhello\n" edits
+    "  hello\n" "flyyiY\e" "  heYllo\n" edits
+    # (the clipboard: one lev's yank another's paste, a block as a block)
+    "ab\ncd\n" "l^Vj\"+y" "ab\ncd\n" edits
+    "xy\nzw\n" "\"+p" "xby\nzdw\n" edits
+    "q\n" ":set cb=unnamed\r\nyyp" "q\nq\n" edits
+    "e.txt" "a\n" ":set ts=3 ts? \r" "6x40" lev last-row "tabstop=3" assert-str=
+    "e.txt" "a\n" ":set bogus\r" "6x40" lev last-row "unknown option: bogus" assert-str=
+    "e.txt" "a\n" ":set nu! nu?\r" "6x40" lev last-row "nonumber" assert-str=
+    # (ignorecase, smartcase)
+    "x\nFoo\n" ":set ic\r\n/foo\r\nx" "x\noo\n" edits
+    "x\nfoo\nFoo\n" ":set ic scs\r\n/Foo\r\nx" "x\nfoo\noo\n" edits
 end
 
 test "writing: :w FILE, :wa, :wqa refused when a buffer cannot be written"

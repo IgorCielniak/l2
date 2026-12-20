@@ -157,7 +157,7 @@ word __tb_from
         tb @ 16 + 64 strbuf_new !
         tb @ 24 + 8 da_new !
         n @ 0 > if
-            tb @ 24 + @ 0 0 n @ a @ n @ __tb_nl __tb_piece da_push drop
+            tb @ 24 + dup @ 0 0 n @ a @ n @ __tb_nl __tb_piece da_push !
         end
         tb @ 32 + n @ !
         tb @ 40 + a @ n @ __tb_nl !
@@ -635,9 +635,19 @@ end
 # takes one of them).
 word tb_branches 56 + @ 8 + @ da_len end
 
+#__tb_here [* | tb] -> [* | node]
+# The undo node the text is at: the parent of a group open with no change
+# yet (which ends as no node).
+word __tb_here
+    with tb in
+        tb @ 56 + @
+        dup tb @ 72 + @ == if dup 16 + @ da_len 0 == if @ end end
+    end
+end
+
 #tb_modified? [* | tb] -> [* | flag]
 # 1 when the text is not the one last saved (or opened).
-word tb_modified? dup 56 + @ swap 120 + @ != end
+word tb_modified? dup __tb_here swap 120 + @ != end
 
 # ---------------------------------------------------------------------------
 #  Marks and listeners
@@ -764,7 +774,7 @@ word tb_save
                     p @ pn @ 420 chmod drop
                 end
                 tb @ __tb_stat
-                tb @ 120 + tb @ 56 + @ !
+                tb @ 120 + tb @ __tb_here !
                 0
             end
         end

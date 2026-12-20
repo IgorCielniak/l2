@@ -6,6 +6,14 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 lev`: lev, a modal editor in L2 (`tools/lev.sl`). Normal, insert and
+  visual modes with vi's keys: counts, motions, operators on motions and
+  text objects, the undo tree, `.`, registers, marks, macros, search and
+  `:s` with regex.sl, split windows, the ex commands for files and
+  buffers, L2 highlighting. Keymaps map key sequences to quotations.
+  `--screen`/`--keys` run it without a terminal; tools/l2tests/test_lev.sl.
+- text.sl: an undo group open with no change yet does not make the text
+  modified (`tb_modified?`, and what `tb_save` records as saved).
 - `libs/tui.sl`: the mouse's three buttons, releases and drags with the
   modifiers (`tui_mouse_button`); bracketed paste (`tui_paste`), focus
   reports (`tui_focus`) and the kitty keyboard protocol

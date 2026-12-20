@@ -39,6 +39,7 @@ word usage
     l2 docs [OPTIONS] [QUERY]          the documentation explorer: the library's words, the
                                        language and compile-time references (a listing
                                        when not on a terminal; --help lists its options)
+    l2 lev [FILE...]                   the editor (modal, as vi; lev --help)
     l2 repl                            the interactive prompt
     l2 explain CODE                    what a diagnostic code means
     l2 clean                           remove the build directory's artifacts
@@ -756,6 +757,7 @@ word dispatch
             args @ append exec-list 1 ret
         end
         ca @ cn @ "docs" streq if args @ "l2docs" cmd-tool ret end
+        ca @ cn @ "lev" streq if args @ "lev" cmd-tool ret end
         ca @ cn @ "repl" streq if args @ "--repl" cmd-flag ret end
         ca @ cn @ "explain" streq if args @ "--explain" cmd-flag ret end
         ca @ cn @ "clean" streq if args @ "--clean" cmd-flag ret end

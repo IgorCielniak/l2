@@ -1,0 +1,3266 @@
+# lev - a modal text editor, in L2 and for L2
+#
+#   lev [FILE...]                  edit the files (the first one shown)
+#   lev +N FILE                    with the cursor on line N
+#   lev --screen RxC --keys TEXT [FILE...]
+#                                  no terminal: TEXT's keys on a screen of
+#                                  R rows and C columns, then the screen
+#                                  printed, unless the keys quit (the parts
+#                                  of TEXT between newlines are read one
+#                                  after the other, so an ESC at the end of
+#                                  a part is the Esc key)
+#
+# Three modes, as in vi.  Normal: the keys move and run commands; a count
+# before one repeats it (3j, 2dd).  Insert (i a o ... ): the keys type
+# text, Esc goes back.  Visual (v, V): the motions select, an operator
+# acts on the selection.
+#
+# Normal mode:
+#   h j k l, arrows        left, down, up, right     w b e W B E  words
+#   0 ^ $                  line start, first non-blank, end
+#   gg G  {N}G             first line, last, line N  { }  paragraphs
+#   f F t T {c}  ; ,       to a character on the line, again, back
+#   %                      the matching bracket      H M L  the window's lines
+#   / ? {re}  n N  * #     search (a regex) forward, back, again, the word
+#   Ctrl-D Ctrl-U Ctrl-F Ctrl-B   half and whole pages   zz zt zb  scroll
+#   i a I A o O            insert: before, after, line start, end, below, above
+#   d c y > <  {motion}    delete, change, copy (yank), indent, unindent:
+#                          dd cc yy >> << for lines, dw, c$, y} ...
+#   x X D C s S Y          dl dh d$ c$ cl cc yy
+#   p P                    paste after, before      "{a-z}  a register
+#   u Ctrl-R               undo, redo (an undo tree: lev keeps every branch)
+#   .                      repeat the last change   r{c} ~ J  replace, case, join
+#   m{a-z} '{a-z} `{a-z}   set a mark, back to its line, to it
+#   q{a-z} @{a-z} @@       record a macro, play it, again
+#   v V                    visual: characters, lines (o: the other end)
+#   Ctrl-W s v w h j k l c o   windows: split, side by side, next, move, close, only
+#   :                      a command line (Up and Down: the ones before)
+#
+# Commands: :w [FILE]  :q  :q!  :wq  :x  :qa  :wa  :e FILE  :e!  :sp [FILE]
+# :vs [FILE]  :close  :only  :bn  :bp  :b N  :ls  :N (to line N)
+# :[range]s/re/text/[g]  :[range]d  :noh  :set ts=N sw=N et noet nu nonu
+# ai noai.  A range is N, N,M, . $ or %.
+#
+# Files ending in .sl are highlighted as L2: comments, strings, numbers,
+# the language's keywords and the names being defined.
+
+import ../libs/tui.sl
+import ../libs/tui_ev.sl
+import ../libs/text.sl
+import stdlib.sl
+import str.sl
+import strbuf.sl
+import dyn_arr.sl
+import smap.sl
+import fs.sl
+import hma.sl
+import quot.sl
+import unicode.sl
+import regex.sl
+import evloop.sl
+
+const M_NORMAL 0
+const M_INSERT 1
+const M_VISUAL 2
+const M_VLINE 3
+const M_CMD 4
+
+# What a motion covers with an operator: up to the position (not
+# included), up to it and the character there, or whole lines.
+const MK_EXCL 0
+const MK_INCL 1
+const MK_LINE 2
+
+# The keymaps: what keys do in normal mode, the motions (normal and visual
+# mode, and after an operator), visual mode's own.
+const KM_NORMAL 0
+const KM_MOTION 1
+const KM_VISUAL 2
+const KM_COUNT 3
+
+# Layout nodes: a window, or nodes above one another (rows) or side by
+# side (columns).
+const NK_WIN 0
+const NK_ROWS 1
+const NK_COLS 2
+
+struct Buf
+    field tb 8                  # the text (text.sl)
+    field last 8                # where its last change was: undo puts the cursor there
+    field hl_chg 8              # the highlighting state cached: changes, line, state
+    field hl_line 8
+    field hl_state 8
+    field marks 8               # a-z: text.sl marks, 0 for unset (26 cells)
+end
+
+struct Win
+    field buf 8
+    field cur 8                 # the cursor: a mark of the buffer's text
+    field want 8                # the column j and k keep (-1: the line's end)
+    field top 8                 # the first line shown
+    field left 8                # the first column shown
+    field row 8                 # where it is on the screen: its text, its status line below
+    field col 8
+    field h 8
+    field w 8
+    field node 8                # its layout node
+end
+
+struct Node
+    field kind 8
+    field win 8
+    field kids 8                # the children (a dyn_arr), for rows and columns
+    field up 8                  # the parent, 0 for the root
+end
+
+global g_scr
+global g_bufs                   # every buffer (a dyn_arr)
+global g_wins                   # every window
+global g_win                    # the current one
+global g_root                   # the layout's root node
+global g_mode
+global g_quit
+global g_headless
+global g_loop
+global g_msg                    # the message under the windows (a strbuf)
+global g_msg_err
+global g_cmd                    # the command line (a tui_input)
+global g_cmdkind                # ':', '/' or '?'
+global g_hist                   # the command lines before (a strlist), and where Up is
+global g_hist_at
+global g_count                  # the count typed (0: none)
+global g_op                     # the operator waiting for a motion (its key), 0 for none
+global g_opcount
+global g_opreg
+global g_pend                   # the keys of a mapping not complete yet (a dyn_arr)
+global g_charq                  # the word a character goes to next (f t r m ' " q @), or 0
+global g_charq_arg
+global g_maps                   # the keymaps: a smap each (keys -> quotation)
+global g_prefs                  # each keymap's prefixes (a smap each)
+global g_mkind                  # the motion's kind (MK_...)
+global g_keepwant               # 1 after j, k: the column kept
+global g_want_end               # 1 after $
+global g_regs                   # the registers: unnamed, a-z (strbufs), and their kinds
+global g_reglines
+global g_regsel                 # the register a command uses ("x), -1 for none
+global g_search                 # the last search (a strbuf) and its direction
+global g_sdir
+global g_vanchor                # visual mode's other end (a mark)
+global g_tabstop
+global g_sw
+global g_expand                 # spaces for Tab
+global g_autoindent
+global g_number
+global g_dot                    # the keys of the last change
+global g_rec                    # the keys of the command being typed
+global g_replay                 # > 0 while . plays keys
+global g_isdot                  # 1 while the command is .
+global g_changes                # changes made to any text (the listeners count)
+global g_changes_at             # ... when the command began
+global g_group_tb               # the text a command's undo group is open on
+global g_incmd                  # 1 between a command's first key and its end
+global g_cmds                   # the : commands (a smap: name -> quotation)
+global g_ra                     # a : command's range (lines, -1 for none), its !, its argument
+global g_rb
+global g_bang
+global g_arg
+global g_argn
+global g_last_f                 # the last f F t T and its character, for ; and ,
+global g_last_fc
+global g_macro                  # the register being recorded into (1-26), 0 for none
+global g_macro_keys             # its keys
+global g_macros                 # the macros: a dyn_arr of keys per register
+global g_last_macro
+global g_pasting                # 1 between the paste markers
+global g_hl                     # each byte's class while a line is drawn (a strbuf)
+global g_ctrlw                  # 1 after Ctrl-W
+global g_tstart                 # a text object's start (-1: the motion is not one)
+
+#push [*, cell | x] -> [*]
+# Pushes x onto the dyn_arr the cell holds (the cell gets the array back:
+# it moves as it grows).
+word push over @ swap da_push ! end
+
+# ---------------------------------------------------------------------------
+#  Messages
+# ---------------------------------------------------------------------------
+
+#say [*, addr | len] -> [*]
+# Shows the text under the windows.
+word say g_msg @ strbuf_reset -rot strbuf_append drop g_msg_err 0 ! end
+
+#say-err [*, addr | len] -> [*]
+# Shows the text as an error.
+word say-err say g_msg_err 1 ! end
+
+#say-str [*, addr | len] -> [*]
+# Shows the text and frees it.
+word say-str 2dup say str_free end
+
+# ---------------------------------------------------------------------------
+#  The current window, its buffer, positions and lines
+# ---------------------------------------------------------------------------
+
+#cbuf [*] -> [* | buf]
+word cbuf g_win @ Win.buf@ end
+
+#ctb [*] -> [* | tb]
+word ctb g_win @ Win.buf@ Buf.tb@ end
+
+#cpos [*] -> [* | pos]
+# The cursor.
+word cpos g_win @ Win.cur@ tb_mark_pos end
+
+#cpos! [* | pos] -> [*]
+# Moves the cursor (kept in the text).
+word cpos! 0 max ctb tb_len min g_win @ Win.cur@ swap tb_mark_set end
+
+#tlen [*] -> [* | n]
+word tlen ctb tb_len end
+
+#nlines [*] -> [* | n]
+# The lines shown: a newline at the very end ends the last line (it does
+# not start another).
+word nlines
+    ctb dup tb_line_count swap
+    dup tb_len dup 0 > if 1 - tb_byte 10 == if 1 - end else 2drop end
+    1 max
+end
+
+#line-of [* | pos] -> [* | line]
+word line-of ctb swap tb_line_of end
+
+#lstart [* | line] -> [* | pos]
+word lstart ctb swap tb_line_start end
+
+#lend [* | line] -> [* | pos]
+# Where the line's text ends (its newline).
+word lend ctb swap tb_line_end end
+
+#ltext [* | line] -> [*, addr | len]
+# The line's text, a new string.
+word ltext ctb swap tb_line end
+
+#cline [*] -> [* | line]
+word cline cpos line-of end
+
+#blank-line? [* | line] -> [* | flag]
+word blank-line? dup lend swap lstart == end
+
+#count1 [*] -> [* | n]
+# The count, 1 for none.
+word count1 g_count @ 1 max end
+
+# ---------------------------------------------------------------------------
+#  Characters in a line: grapheme clusters, columns
+# ---------------------------------------------------------------------------
+
+#g-next [*, addr, len | off] -> [* | off]
+# The offset after the character at off (len at the end).
+word g-next
+    with a n off in
+        off @ n @ >= if n @ ret end
+        a @ off @ + n @ off @ - grapheme_len off @ +
+    end
+end
+
+#g-prev [*, addr, len | off] -> [* | off]
+# The start of the character before off (0 at the start).
+word g-prev
+    0 with a n off p in
+        off @ 0 <= if 0 ret end
+        begin
+            a @ n @ p @ g-next
+            dup off @ >= if drop p @ ret end
+            p swap !
+        again
+    end
+end
+
+#g-width [*, addr, len, off | col] -> [* | w]
+# The columns the character at off takes when it starts at col: a tab
+# goes to the next tab stop, a control character shows as ^X.
+word g-width
+    with a n off col in
+        a @ off @ + c@
+        dup 9 == if drop g_tabstop @ col @ g_tabstop @ % - ret end
+        dup 32 < swap 127 == or if 2 ret end
+        a @ off @ + a @ n @ off @ g-next off @ - grapheme_width 1 max
+    end
+end
+
+#off-col [*, addr, len | off] -> [* | col]
+# The column the character at off starts at.
+word off-col
+    0 0 with a n off p col in
+        while p @ off @ < p @ n @ < and do
+            col a @ n @ p @ col @ g-width col @ + !
+            p a @ n @ p @ g-next !
+        end
+        col @
+    end
+end
+
+#col-off [*, addr, len | col] -> [* | off]
+# The character at column col (the one covering it), n past the end.
+word col-off
+    0 0 with a n want p col in
+        while p @ n @ < do
+            a @ n @ p @ col @ g-width col @ +
+            dup want @ > if drop p @ ret end
+            col swap !
+            p a @ n @ p @ g-next !
+        end
+        n @
+    end
+end
+
+#cur-col [*] -> [* | col]
+# The cursor's column.
+word cur-col
+    cline dup ltext rot lstart
+    with a n ls in a @ n @ cpos ls @ - off-col a @ n @ str_free end
+end
+
+#first-nonblank [* | line] -> [* | pos]
+# The line's first character that is not a space or a tab.
+word first-nonblank
+    dup ltext rot lstart
+    0 with a n ls i in
+        while i @ n @ < do
+            a @ i @ + c@ dup 32 != swap 9 != and if break end
+            i i @ 1 + !
+        end
+        a @ n @ str_free
+        ls @ i @ +
+    end
+end
+
+#last-char [* | line] -> [* | pos]
+# The start of the line's last character (its start when it is empty).
+word last-char
+    dup ltext rot lstart
+    with a n ls in a @ n @ a @ n @ n @ g-prev ls @ + a @ n @ str_free nip nip end
+end
+
+#next-char [* | pos] -> [* | pos]
+# The position after the character at pos, in its line (the line's end
+# at most).
+word next-char
+    dup line-of dup ltext rot lstart
+    with p a n ls in
+        a @ n @ p @ ls @ - g-next ls @ +
+        a @ n @ str_free
+    end
+end
+
+#prev-char [* | pos] -> [* | pos]
+# The start of the character before pos in its line (the line's start at
+# least).
+word prev-char
+    dup line-of dup ltext rot lstart
+    with p a n ls in
+        a @ n @ p @ ls @ - g-prev ls @ +
+        a @ n @ str_free
+    end
+end
+
+#clamp-normal [*] -> [*]
+# In normal mode the cursor is on a character: not past the line's last
+# one, not past the last line.
+word clamp-normal
+    cline nlines >= if nlines 1 - last-char cpos! end
+    cline dup lstart swap lend
+    with ls le in
+        cpos le @ >= le @ ls @ > and if cline last-char cpos! end
+    end
+end
+
+#goto-col [*, line | col] -> [* | pos]
+# The position on the line at the column (want: -1 for the line's end),
+# on a character outside insert mode.
+word goto-col
+    with l c in
+        l @ ltext l @ lstart
+        with a n ls in
+            c @ 0 < if n @ else a @ n @ c @ col-off end
+            g_mode @ M_INSERT != g_op @ 0 == and if
+                dup n @ >= n @ 0 > and if drop a @ n @ n @ g-prev end
+            end
+            ls @ +
+            a @ n @ str_free
+        end
+    end
+end
+
+#set-want [*] -> [*]
+# The column j and k keep: the cursor's.
+word set-want g_win @ g_want_end @ if -1 else cur-col end Win.want! end
+
+# ---------------------------------------------------------------------------
+#  Buffers and windows
+# ---------------------------------------------------------------------------
+
+#buf-new [* | tb] -> [* | buf]
+# A buffer of the text; its changes counted and the last one's place kept.
+word buf-new
+    Buf.size halloc
+    with tb b in
+        b @ tb @ Buf.tb!
+        b @ 0 Buf.last!
+        b @ -1 Buf.hl_chg!
+        b @ 208 halloc dup 208 0 memset Buf.marks!
+        tb @ q( b | 2drop drop b @ swap Buf.last! g_changes g_changes @ 1 + ! ) tb_listen
+        g_bufs b @ push
+        b @
+    end
+end
+
+#buf-name [* | buf] -> [*, addr | len]
+# Its file, "[No Name]" for none.
+word buf-name Buf.tb@ tb_path dup 0 == if 2drop "[No Name]" end end
+
+#buf-find [*, addr | len] -> [* | buf]
+# The buffer of the file, 0 for none.
+word buf-find
+    with a n in
+        g_bufs @ da_len upto
+            g_bufs @ swap da_get
+            dup Buf.tb@ tb_path a @ n @ streq if ret end
+            drop
+        end
+        0
+    end
+end
+
+#buf-open [*, addr | len] -> [* | buf]
+# The buffer of the file (one already open, or a new one: empty for a file
+# that is not there yet, which saving makes).
+word buf-open
+    2dup buf-find dup if nip nip ret end
+    drop
+    2dup tb_open
+    with a n tb res in
+        res @ -2 == if "\"" a @ n @ str_cat "\" [New]" str_cat say-str end
+        res @ 0 < res @ -2 != and if
+            "cannot read " a @ n @ str_cat ": " str_cat res @ strerror str_cat say-str
+            g_msg_err 1 !
+        end
+        tb @ buf-new
+    end
+end
+
+#win-new [* | buf] -> [* | win]
+# A window on the buffer, its cursor at the start.
+word win-new
+    Win.size halloc
+    with b w in
+        w @ b @ Win.buf!
+        w @ b @ Buf.tb@ 0 0 tb_mark_new Win.cur!
+        w @ 0 Win.want! w @ 0 Win.top! w @ 0 Win.left!
+        w @ 0 Win.row! w @ 0 Win.col! w @ 1 Win.h! w @ 1 Win.w!
+        g_wins w @ push
+        w @
+    end
+end
+
+#win-show [*, win | buf] -> [*]
+# Shows the buffer in the window, the cursor at the start.
+word win-show
+    with w b in
+        w @ Win.buf@ Buf.tb@ w @ Win.cur@ tb_mark_free
+        w @ b @ Win.buf!
+        w @ b @ Buf.tb@ 0 0 tb_mark_new Win.cur!
+        w @ 0 Win.want! w @ 0 Win.top! w @ 0 Win.left!
+    end
+end
+
+#node-new [*, kind | win] -> [* | node]
+word node-new
+    Node.size halloc
+    with k w n in
+        n @ k @ Node.kind! n @ w @ Node.win! n @ 4 da_new Node.kids! n @ 0 Node.up!
+        w @ if w @ n @ Win.node! end
+        n @
+    end
+end
+
+#node-replace [*, old | new] -> [*]
+# Puts the node new where old is in the layout.
+word node-replace
+    with o n in
+        n @ o @ Node.up@ Node.up!
+        o @ Node.up@ 0 == if g_root n @ ! ret end
+        o @ Node.up@ Node.kids@
+        with kids in kids @ n @ kids @ o @ da_find da_set end
+    end
+end
+
+#win-split [*, kind | buf] -> [*]
+# A window on the buffer above the current one (NK_ROWS) or left of it
+# (NK_COLS), made the current one: its cursor where the old one's is when
+# the buffer is the same.
+word win-split
+    with kind b in
+        b @ win-new
+        with nw in
+            b @ cbuf == if nw @ Win.cur@ cpos tb_mark_set nw @ g_win @ Win.top@ Win.top! end
+            g_win @ Win.node@
+            with old in
+                NK_WIN nw @ node-new
+                with leaf in
+                    old @ Node.up@ dup if Node.kind@ kind @ == else drop 0 end if
+                        old @ Node.up@
+                        with par in par @ Node.kids@ dup old @ da_find leaf @ da_insert par @ swap Node.kids! end
+                        leaf @ old @ Node.up@ Node.up!
+                    else
+                        kind @ 0 node-new
+                        with par in
+                            old @ par @ node-replace
+                            par @ Node.kids@ leaf @ da_push old @ da_push par @ swap Node.kids!
+                            leaf @ par @ Node.up! old @ par @ Node.up!
+                        end
+                    end
+                end
+            end
+            g_win nw @ !
+        end
+    end
+end
+
+#win-close [* | win] -> [*]
+# Takes the window out of the layout and frees it (not the last one); the
+# window next to it becomes the current one.
+word win-close
+    with w in
+        g_wins @ da_len 2 < if ret end
+        w @ Win.node@
+        with leaf in
+            leaf @ Node.up@
+            with par in
+                par @ Node.kids@ dup leaf @ da_find da_remove 2drop
+                par @ Node.kids@ da_len 1 == if
+                    par @ Node.kids@ 0 da_get
+                    with only in
+                        par @ only @ node-replace
+                        par @ Node.kids@ da_free par @ hfree
+                    end
+                end
+            end
+            leaf @ Node.kids@ da_free leaf @ hfree
+        end
+        g_wins @ dup w @ da_find da_remove 2drop
+        w @ Win.buf@ Buf.tb@ w @ Win.cur@ tb_mark_free
+        w @ hfree
+        g_win @ w @ == if g_win g_wins @ 0 da_get ! end
+    end
+end
+
+#layout [*, node, row, col, h | w] -> [*]
+# Gives the node's windows their places: rows split the height (each
+# window's last row its status line), columns the width (a column of │
+# between two).
+word layout
+    with n r c h w in
+        n @ Node.kind@ NK_WIN == if
+            n @ Node.win@
+            with win in
+                win @ r @ Win.row! win @ c @ Win.col!
+                win @ h @ 1 - 1 max Win.h! win @ w @ 1 max Win.w!
+            end
+            ret
+        end
+        n @ Node.kids@ dup da_len
+        with kids k in
+            n @ Node.kind@ NK_ROWS == if
+                h @ k @ /
+                with each in
+                    k @ upto
+                        with i in
+                            kids @ i @ da_get r @ i @ each @ * + c @
+                            i @ k @ 1 - == if h @ i @ each @ * - else each @ end w @ layout
+                        end
+                    end
+                end
+            else
+                w @ k @ 1 - - k @ /
+                with each in
+                    k @ upto
+                        with i in
+                            kids @ i @ da_get r @ c @ i @ each @ 1 + * + h @
+                            i @ k @ 1 - == if w @ i @ each @ 1 + * - else each @ end layout
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Keymaps
+# ---------------------------------------------------------------------------
+
+#keys-enc [* | keys] -> [*, addr | len]
+# The keys (a dyn_arr) as a keymap's key, a new string.
+word keys-enc
+    with ks in
+        32 strbuf_new
+        ks @ da_len upto ks @ swap da_get strbuf_append_int 44 strbuf_append_char end
+        strbuf_detach
+    end
+end
+
+#key-named [*, addr | len] -> [* | key]
+# The key a <name> stands for (without the brackets): Esc, CR, Enter, Tab,
+# BS, Del, Up, Down, Left, Right, Home, End, PageUp, PageDown, Space, lt,
+# Bar, F1-F12, S-Tab, C-x (Ctrl and a letter), A-x (Alt); 0 for none.
+word key-named
+    with a n in
+        a @ n @ "Esc" streq if TUI_KEY_ESC ret end
+        a @ n @ "CR" streq a @ n @ "Enter" streq or if TUI_KEY_ENTER ret end
+        a @ n @ "Tab" streq if TUI_KEY_TAB ret end
+        a @ n @ "BS" streq if TUI_KEY_BACKSPACE ret end
+        a @ n @ "Del" streq if TUI_KEY_DELETE ret end
+        a @ n @ "Up" streq if TUI_KEY_UP ret end
+        a @ n @ "Down" streq if TUI_KEY_DOWN ret end
+        a @ n @ "Left" streq if TUI_KEY_LEFT ret end
+        a @ n @ "Right" streq if TUI_KEY_RIGHT ret end
+        a @ n @ "Home" streq if TUI_KEY_HOME ret end
+        a @ n @ "End" streq if TUI_KEY_END ret end
+        a @ n @ "PageUp" streq if TUI_KEY_PGUP ret end
+        a @ n @ "PageDown" streq if TUI_KEY_PGDN ret end
+        a @ n @ "Space" streq if 32 ret end
+        a @ n @ "lt" streq if 60 ret end
+        a @ n @ "Bar" streq if 124 ret end
+        a @ n @ "S-Tab" streq if TUI_KEY_BACKTAB ret end
+        n @ 3 == a @ 1 + c@ 45 == and if
+            a @ c@ 67 == if a @ 2 + c@ tui_ctrl ret end
+            a @ c@ 65 == if a @ 2 + c@ TUI_MOD_ALT bor ret end
+        end
+        n @ 2 >= a @ c@ 70 == and if
+            a @ 1 + n @ 1 - parse_int if 1 - TUI_KEY_F1 + ret end
+            drop
+        end
+        0
+    end
+end
+
+#parse-keys [*, addr | len] -> [* | keys]
+# The keys of a notation (dd, gg, <C-w>s, <Esc>): a new dyn_arr.
+word parse-keys
+    8 da_new
+    with a n ks in
+        while n @ 0 > do
+            a @ c@ 60 == if
+                a @ n @ 62 index_of_byte
+                dup 1 > if
+                    with e in
+                        a @ 1 + e @ 1 - key-named
+                        dup if
+                            ks swap push
+                            a a @ e @ + 1 + ! n n @ e @ - 1 - !
+                            continue
+                        end
+                        drop
+                    end
+                else
+                    drop
+                end
+            end
+            a @ n @ utf8_decode
+            with cp size in
+                ks cp @ push
+                a a @ size @ + ! n n @ size @ - !
+            end
+        end
+        ks @
+    end
+end
+
+#key-map [*, keymap, addr, len | q] -> [*]
+# Makes the keys (a notation, as parse-keys reads) run the quotation in the
+# keymap (KM_NORMAL, KM_MOTION, KM_VISUAL); a motion's quotation gives a
+# position ([*] -> [* | pos], -1 for none).  Keys mapped before are
+# mapped again.
+word key-map
+    with km a n q in
+        a @ n @ parse-keys
+        with ks in
+            ks @ keys-enc
+            with ea en in
+                g_maps @ km @ da_get ea @ en @ smap_get if
+                    qfree
+                else
+                    drop
+                end
+                ea @ en @ q @ smap_set drop
+                ea @ en @ str_free
+            end
+            # the prefixes, so that the first keys wait for the others
+            ks @ da_len 1 - upto
+                with i in
+                    ks @ 0 i @ 1 + da_slice
+                    with pk in
+                        pk @ keys-enc
+                        with pa pn in g_prefs @ km @ da_get pa @ pn @ 1 smap_set drop pa @ pn @ str_free end
+                        pk @ da_free
+                    end
+                end
+            end
+            ks @ da_free
+        end
+    end
+end
+
+#km-get [*, keymap, addr | len] -> [*, q | found]
+word km-get rot g_maps @ swap da_get -rot smap_get rot drop end
+
+#km-prefix? [*, keymap, addr | len] -> [* | flag]
+word km-prefix? rot g_prefs @ swap da_get -rot smap_has? nip end
+
+# ---------------------------------------------------------------------------
+#  Registers
+# ---------------------------------------------------------------------------
+
+#reg-index [* | char] -> [* | index]
+# The register a character names: 0 the unnamed one ("), 1-26 a-z (A-Z
+# too), 27 the system's clipboard (+ and *); -1 for none.
+word reg-index
+    with c in
+        c @ 34 == if 0 ret end
+        c @ 97 >= c @ 122 <= and if c @ 96 - ret end
+        c @ 65 >= c @ 90 <= and if c @ 64 - ret end
+        c @ 43 == c @ 42 == or if 27 ret end
+        -1
+    end
+end
+
+#reg-set [*, addr, len | lines] -> [*]
+# Puts the text in the register the command names and in the unnamed one
+# (the clipboard's goes to the terminal too).
+word reg-set
+    with a n l in
+        g_regsel @ 0 max
+        with r in
+            r @ 27 == if a @ n @ tui_clipboard end
+            g_regs @ r @ da_get strbuf_reset a @ n @ strbuf_append drop
+            g_reglines @ l @ r @ da_set
+            r @ 0 != if
+                g_regs @ 0 da_get strbuf_reset a @ n @ strbuf_append drop
+                g_reglines @ l @ 0 da_set
+            end
+        end
+    end
+end
+
+#reg-get [*] -> [*, addr, len | lines]
+# The register the command names (borrowed).
+word reg-get
+    g_regsel @ 0 max
+    dup g_regs @ swap da_get strbuf_str rot g_reglines @ swap da_get
+end
+
+# ---------------------------------------------------------------------------
+#  Changing the text
+# ---------------------------------------------------------------------------
+
+#ins [*, pos, addr | len] -> [*]
+word ins with p a n in ctb p @ a @ n @ tb_insert end end
+
+#del [*, pos | len] -> [*]
+word del dup 0 > if ctb -rot tb_delete else 2drop end end
+
+#slice [*, pos | len] -> [*, addr | len]
+# The text from pos, a new string.
+word slice ctb -rot tb_slice end
+
+#range-lines [*, from | to] -> [*, start | end]
+# The lines from from's to to's, whole: the start of the first and the
+# start of the line after the last (the text's end for the last line).
+word range-lines
+    with a b in
+        a @ b @ min line-of lstart
+        a @ b @ max line-of 1 + lstart
+    end
+end
+
+#indent-of [* | line] -> [*, addr | len]
+# The line's indentation (its leading spaces and tabs), a new string.
+word indent-of
+    dup first-nonblank swap lstart tuck - slice
+end
+
+#shift-lines [*, first, last | dir] -> [*]
+# Indents the lines by sw columns (dir 1) or takes up to sw columns of
+# indentation away (-1); empty lines stay empty.
+word shift-lines
+    with l1 l2 d in
+        l1 @
+        while dup l2 @ <= do
+            with l in
+                d @ 0 > if
+                    l @ lend l @ lstart > if
+                        " " g_sw @ str_repeat
+                        with sa sn in l @ lstart sa @ sn @ ins sa @ sn @ str_free end
+                    end
+                else
+                    l @ first-nonblank l @ lstart - g_sw @ min
+                    with k in l @ lstart k @ del end
+                end
+                l @ 1 +
+            end
+        end
+        drop
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Commands: their start and end (undo groups, the repeat)
+# ---------------------------------------------------------------------------
+
+#command-start [*] -> [*]
+# A command's first key: an undo group opens for its changes, its keys are
+# kept for the repeat.
+word command-start
+    g_incmd 1 !
+    g_rec @ da_clear drop
+    g_isdot 0 !
+    g_changes_at g_changes @ !
+    g_replay @ 0 == if ctb dup tb_group_begin g_group_tb swap ! end
+    g_msg @ strbuf_reset drop
+end
+
+#command-end [*] -> [*]
+# The command is complete: its group ends; when it changed the text, its
+# keys are what . repeats.
+word command-end
+    g_incmd 0 !
+    g_replay @ 0 == if
+        g_group_tb @ if g_group_tb @ tb_group_end g_group_tb 0 ! end
+        g_changes @ g_changes_at @ != g_isdot @ not and if
+            g_dot @ da_clear drop
+            g_rec @ da_len upto g_dot g_rec @ rot da_get push end
+        end
+    end
+end
+
+#idle? [*] -> [* | flag]
+# 1 when no command is half typed.
+word idle?
+    g_pend @ da_len 0 == g_op @ 0 == and g_count @ 0 == and g_charq @ 0 == and
+    g_regsel @ 0 < and g_ctrlw @ 0 == and
+    g_mode @ M_NORMAL == g_mode @ M_VISUAL == or g_mode @ M_VLINE == or and
+end
+
+#reset-op [*] -> [*]
+# Forgets what was half typed.
+word reset-op
+    g_op 0 ! g_opcount 0 ! g_count 0 ! g_charq 0 ! g_pend @ da_clear drop
+    g_regsel -1 ! g_ctrlw 0 !
+end
+
+# ---------------------------------------------------------------------------
+#  Operators
+# ---------------------------------------------------------------------------
+
+#enter-insert [* | pos] -> [*]
+# Insert mode, the cursor at pos.
+word enter-insert cpos! g_mode M_INSERT ! end
+
+#op-delete [*, start, end | lines] -> [*]
+# Deletes the range, put in the register first.
+word op-delete
+    with s e l in
+        s @ e @ s @ - slice
+        with a n in
+            l @ if
+                n @ 0 > a @ n @ + 1 - c@ 10 != and if
+                    a @ n @ "\n" str_cat a @ n @ str_free n swap ! a swap !
+                end
+            end
+            a @ n @ l @ reg-set
+            a @ n @ str_free
+        end
+        s @ e @ s @ - del
+        s @ cpos!
+        l @ if cline first-nonblank cpos! end
+    end
+end
+
+#op-yank [*, start, end | lines] -> [*]
+word op-yank
+    with s e l in
+        s @ e @ s @ - slice
+        with a n in
+            l @ n @ 0 > and if
+                a @ n @ + 1 - c@ 10 != if a @ n @ "\n" str_cat a @ n @ str_free n swap ! a swap ! end
+            end
+            a @ n @ l @ reg-set
+            a @ n @ str_free
+        end
+        s @ cpos!
+    end
+end
+
+#op-change [*, start, end | lines] -> [*]
+# Deletes the range and goes to insert mode there; for lines the last
+# newline stays (and the first line's indentation, with autoindent).
+word op-change
+    with s e l in
+        l @ if
+            e @ tlen < e @ 0 > and if e @ 1 - ctb swap tb_byte 10 == if e e @ 1 - ! end end
+            s @ e @ s @ - slice 1 reg-set_lines
+            s @ line-of indent-of
+            with ia in_ in
+                s @ e @ s @ - del
+                g_autoindent @ if s @ ia @ in_ @ ins end
+                ia @ in_ @ str_free
+                s @ in_ @ g_autoindent @ * + enter-insert
+            end
+            ret
+        end
+        s @ e @ s @ - slice
+        with a n in a @ n @ 0 reg-set a @ n @ str_free end
+        s @ e @ s @ - del
+        s @ enter-insert
+    end
+end
+
+#reg-set_lines [*, addr, len | lines] -> [*]
+# reg-set for a string to free (a newline ended when it holds lines).
+word reg-set_lines
+    with a n l in
+        l @ n @ 0 > and a @ n @ + 1 - c@ 10 != and if
+            a @ n @ "\n" str_cat a @ n @ str_free n swap ! a swap !
+        end
+        a @ n @ l @ reg-set
+        a @ n @ str_free
+    end
+end
+
+#op-case [*, start, end | how] -> [*]
+# Changes the case of the range: 0 swaps it, 1 upper, 2 lower.
+word op-case
+    with s e how in
+        s @ e @ s @ - slice
+        with a n in
+            how @ 1 == if a @ n @ utf8_upper else
+                how @ 2 == if a @ n @ utf8_lower else a @ n @ __lev_swapcase end
+            end
+            with ua un in
+                ua @ un @ a @ n @ streq not if s @ n @ ctb -rot ua @ un @ tb_replace end
+                ua @ un @ str_free
+            end
+            a @ n @ str_free
+        end
+        s @ cpos!
+    end
+end
+
+#__lev_swapcase [*, addr | len] -> [*, addr | len]
+# The text with each letter's case swapped, a new string.
+word __lev_swapcase
+    with a n in
+        n @ strbuf_new
+        while n @ 0 > do
+            a @ n @ utf8_decode
+            with cp size in
+                cp @ uc_upper cp @ == if cp @ uc_lower else cp @ uc_upper end
+                with c in
+                    8 alloc
+                    with buf in buf @ c @ utf8_encode buf @ swap strbuf_append buf @ 8 free end
+                end
+                a a @ size @ + ! n n @ size @ - !
+            end
+        end
+        strbuf_detach
+    end
+end
+
+#apply-op [*, from, to | kind] -> [*]
+# Runs the operator waiting on the text between the positions.
+word apply-op
+    with a b kind in
+        a @ b @ min a @ b @ max
+        with s e in
+            kind @ MK_LINE == if s @ e @ range-lines e swap ! s swap ! end
+            kind @ MK_INCL == if e e @ next-char ! end
+            kind @ MK_LINE ==
+            with l in
+                g_op @
+                with op in
+                    op @ 100 == if s @ e @ l @ op-delete end
+                    op @ 121 == if s @ e @ l @ op-yank end
+                    op @ 99 == if s @ e @ l @ op-change end
+                    op @ 62 == op @ 60 == or if
+                        s @ line-of e @ 1 - s @ max line-of op @ 62 == if 1 else -1 end shift-lines
+                        s @ line-of first-nonblank cpos!
+                    end
+                    op @ 126 == if s @ e @ 0 op-case end
+                    op @ 85 == if s @ e @ 1 op-case end
+                    op @ 117 == if s @ e @ 2 op-case end
+                end
+            end
+        end
+        g_op 0 ! g_opcount 0 ! g_count 0 ! g_regsel -1 !
+        g_mode @ M_INSERT != if clamp-normal end
+    end
+end
+
+#start-op [* | op] -> [*]
+# An operator: it waits for a motion (or itself again, for lines).
+word start-op
+    g_op swap ! g_opcount g_count @ ! g_count 0 !
+end
+
+#op-lines [*] -> [*]
+# The operator typed twice: count lines from the cursor's.
+word op-lines
+    g_opcount @ 1 max g_count @ 1 max *
+    cline
+    with k l in
+        l @ k @ + 1 - nlines 1 - min
+        with l2 in l @ lstart l2 @ lstart MK_LINE apply-op end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Motions
+# ---------------------------------------------------------------------------
+
+#motion-finish [* | pos] -> [*]
+# Where a motion went: the operator waiting acts up to there, or the
+# cursor moves there.  -1: nowhere (the command is cancelled); -2: the
+# motion waits for more (a character, the command line).
+word motion-finish
+    dup -2 == if drop ret end
+    dup 0 < if drop reset-op g_tstart -1 ! ret end
+    g_tstart @ 0 >= if g_tstart @ g_tstart -1 ! tobj-finish ret end
+    g_op @ if cpos swap g_mkind @ apply-op ret end
+    cpos!
+    g_mode @ M_NORMAL == if clamp-normal end
+    g_keepwant @ not if set-want end
+    g_count 0 !
+end
+
+#run-motion [* | q] -> [*]
+# Runs a motion's quotation (the operator's count and the motion's
+# multiplied).
+word run-motion
+    g_op @ if g_opcount @ g_count @ or if g_count g_opcount @ 1 max g_count @ 1 max * ! end end
+    g_mkind MK_EXCL ! g_keepwant 0 ! g_want_end 0 ! g_tstart -1 !
+    qcall
+    motion-finish
+end
+
+#tobj-finish [*, pos | start] -> [*]
+# A text object from start to pos: the operator's range, or visual mode's
+# selection.
+word tobj-finish
+    with p st in
+        g_op @ if st @ p @ g_mkind @ apply-op ret end
+        g_mode @ M_VISUAL == g_mode @ M_VLINE == or not if reset-op ret end
+        g_mkind @ MK_LINE == if g_mode M_VLINE ! end
+        g_vanchor @ st @ tb_mark_set
+        g_mkind @ MK_EXCL == p @ st @ > and if
+            # (the last byte of the last character)
+            p @ 1 -
+            while dup st @ > if dup ctb swap tb_byte 192 band 128 == else 0 end do 1 - end
+            cpos!
+        else
+            p @ cpos!
+        end
+        g_count 0 !
+    end
+end
+
+#tobj-word [* | around] -> [* | pos]
+# iw (0) and aw (1): the word at the cursor (a run of spaces is one too),
+# with the spaces after it (or before it, when none follow).
+word tobj-word
+    ctb tb_text cpos
+    with ar a n p in
+        p @ n @ >= if a @ n @ str_free g_big 0 ! -1 ret end
+        a @ p @ cls-at p @ p @
+        with c st e in
+            while st @ 0 > if a @ st @ 1 - cls-at c @ == a @ st @ 1 - + c@ 10 != and else 0 end do st st @ 1 - ! end
+            while e @ n @ < if a @ e @ cls-at c @ == a @ e @ + c@ 10 != and else 0 end do e e @ 1 + ! end
+            ar @ if
+                e @
+                while e @ n @ < if a @ e @ + c@ dup 32 == swap 9 == or else 0 end do e e @ 1 + ! end
+                e @ == if
+                    while st @ 0 > if a @ st @ 1 - + c@ dup 32 == swap 9 == or else 0 end do st st @ 1 - ! end
+                end
+            end
+            a @ n @ str_free
+            g_big 0 !
+            g_tstart st @ ! g_mkind MK_EXCL !
+            e @
+        end
+    end
+end
+
+#find-open [*, addr, from, open | close] -> [* | i]
+# The open bracket at or before from that is not closed before from, -1
+# for none.
+word find-open
+    0 with a i o c depth in
+        while i @ 0 >= do
+            a @ i @ + c@ o @ == if depth @ 0 == if i @ ret end depth depth @ 1 - ! end
+            a @ i @ + c@ c @ == if depth depth @ 1 + ! end
+            i i @ 1 - !
+        end
+        -1
+    end
+end
+
+#find-close [*, addr, len, from, open | close] -> [* | i]
+# The close bracket that closes an open one just before from, -1 for none.
+word find-close
+    0 with a n i o c depth in
+        while i @ n @ < do
+            a @ i @ + c@ c @ == if depth @ 0 == if i @ ret end depth depth @ 1 - ! end
+            a @ i @ + c@ o @ == if depth depth @ 1 + ! end
+            i i @ 1 + !
+        end
+        -1
+    end
+end
+
+#tobj-pair [*, open, close | around] -> [* | pos]
+# i( a( and the other brackets: inside the pair around the cursor, or with
+# the brackets.
+word tobj-pair
+    ctb tb_text cpos
+    with o c ar a n p in
+        p @ n @ < if a @ p @ + c@ c @ == else 0 end if p @ 1 - else p @ end
+        a @ swap o @ c @ find-open
+        with st in
+            st @ 0 < if a @ n @ str_free -1 ret end
+            a @ n @ st @ 1 + o @ c @ find-close
+            with e in
+                a @ n @ str_free
+                e @ 0 < if -1 ret end
+                g_mkind MK_EXCL !
+                ar @ if g_tstart st @ ! e @ 1 + ret end
+                g_tstart st @ 1 + ! e @
+            end
+        end
+    end
+end
+
+#tobj-quote [*, quote | around] -> [* | pos]
+# i" a" i' a' i` a`: inside the quotes around the cursor on its line (the
+# quotes pair up from the line's start; the first pair after the cursor
+# when it is in none), or with them.
+word tobj-quote
+    cline dup ltext rot lstart cpos
+    with qc ar a n ls p in
+        p @ ls @ - -1 -1 0
+        with off st e i in
+            while i @ n @ < e @ 0 < and do
+                a @ i @ + c@ qc @ == if i @ 0 > if a @ i @ + 1 - c@ 92 != else 1 end else 0 end if
+                    st @ 0 < if st i @ ! else i @ off @ >= if e i @ ! else st -1 ! end end
+                end
+                i i @ 1 + !
+            end
+            a @ n @ str_free
+            e @ 0 < if -1 ret end
+            g_mkind MK_EXCL !
+            ar @ if g_tstart ls @ st @ + ! ls @ e @ + 1 + ret end
+            g_tstart ls @ st @ + 1 + ! ls @ e @ +
+        end
+    end
+end
+
+#tobj-para [* | around] -> [* | pos]
+# ip (0) and ap (1): the paragraph's lines (the empty lines after it too).
+word tobj-para
+    cline dup
+    with ar l1 l2 in
+        l1 @ blank-line?
+        with b in
+            while l1 @ 0 > if l1 @ 1 - blank-line? b @ == else 0 end do l1 l1 @ 1 - ! end
+            while l2 @ 1 + nlines < if l2 @ 1 + blank-line? b @ == else 0 end do l2 l2 @ 1 + ! end
+            ar @ if
+                while l2 @ 1 + nlines < if l2 @ 1 + blank-line? b @ != else 0 end do l2 l2 @ 1 + ! end
+            end
+        end
+        g_mkind MK_LINE !
+        g_tstart l1 @ lstart !
+        l2 @ lstart
+    end
+end
+
+#m-left [*] -> [* | pos]
+word m-left
+    cpos cline lstart
+    with p ls in
+        count1 upto drop p @ ls @ > if p p @ prev-char ! end end
+        p @
+    end
+end
+
+#m-right [*] -> [* | pos]
+# Right, to the line's last character (to its end after an operator).
+word m-right
+    cpos cline
+    with p l in
+        l @ lend
+        g_op @ 0 == g_mode @ M_NORMAL == and if drop l @ last-char end
+        with lim in
+            count1 upto drop p @ lim @ < if p p @ next-char ! end end
+            p @ lim @ min
+        end
+    end
+end
+
+#m-down [*] -> [* | pos]
+word m-down
+    g_mkind MK_LINE ! g_keepwant 1 !
+    cline count1 +
+    dup nlines >= if g_op @ if drop -1 ret end drop nlines 1 - end
+    g_win @ Win.want@ goto-col
+end
+
+#m-up [*] -> [* | pos]
+word m-up
+    g_mkind MK_LINE ! g_keepwant 1 !
+    cline count1 -
+    dup 0 < if g_op @ if drop -1 ret end drop 0 end
+    g_win @ Win.want@ goto-col
+end
+
+#m-bol [*] -> [* | pos]
+word m-bol cline lstart end
+
+#m-first [*] -> [* | pos]
+word m-first cline first-nonblank end
+
+#m-eol [*] -> [* | pos]
+# The line's end: its last character (count - 1 lines down).
+word m-eol
+    g_mkind MK_INCL ! g_want_end 1 !
+    cline count1 1 - + nlines 1 - min
+    dup lend over lstart == if lstart g_mkind MK_EXCL ! ret end
+    g_mode @ M_INSERT == if lend ret end
+    last-char
+end
+
+#m-line [*] -> [* | pos]
+# Line count (G), the last for none.
+word m-line
+    g_mkind MK_LINE !
+    g_count @ if g_count @ 1 - else nlines 1 - end
+    0 max nlines 1 - min first-nonblank
+end
+
+#m-top [*] -> [* | pos]
+# Line count (gg), the first for none.
+word m-top
+    g_mkind MK_LINE !
+    g_count @ if g_count @ 1 - else 0 end
+    0 max nlines 1 - min first-nonblank
+end
+
+#byte-class [* | byte] -> [* | class]
+# For w, b and e: 0 a space, 1 a letter, digit, _ or a byte of a
+# character past ASCII, 2 other punctuation.
+word byte-class
+    with c in
+        c @ 32 == c @ 9 == or c @ 10 == or c @ 13 == or if 0 ret end
+        c @ 128 >= if 1 ret end
+        c @ 48 >= c @ 57 <= and if 1 ret end
+        c @ 65 >= c @ 90 <= and if 1 ret end
+        c @ 97 >= c @ 122 <= and if 1 ret end
+        c @ 95 == if 1 ret end
+        2
+    end
+end
+
+global g_big                    # 1 for W B E: only spaces part words
+
+#cls-at [*, addr | i] -> [* | class]
+word cls-at + c@ byte-class dup 0 != g_big @ and if drop 1 end end
+
+#word-fwd [*, addr, len | p] -> [* | p]
+# The start of the next word (w): past the word at p, then past spaces,
+# stopping at an empty line.
+word word-fwd
+    with a n p in
+        p @ n @ >= if n @ ret end
+        a @ p @ cls-at
+        with c in
+            c @ 0 != if
+                while p @ n @ < if a @ p @ cls-at c @ == else 0 end do p p @ 1 + ! end
+            end
+            while p @ n @ < if a @ p @ cls-at 0 == else 0 end do
+                a @ p @ + c@ 10 == p @ 1 + n @ < and if
+                    a @ p @ + 1 + c@ 10 == if p @ 1 + ret end
+                end
+                p p @ 1 + !
+            end
+            p @
+        end
+    end
+end
+
+#word-end [*, addr, len | p] -> [* | p]
+# The end of the word (e): the last character of the next word's run.
+word word-end
+    with a n p in
+        p p @ 1 + !
+        while p @ n @ < if a @ p @ cls-at 0 == else 0 end do p p @ 1 + ! end
+        p @ n @ >= if n @ 1 - 0 max ret end
+        a @ p @ cls-at
+        with c in
+            while p @ 1 + n @ < if a @ p @ 1 + cls-at c @ == else 0 end do p p @ 1 + ! end
+        end
+        p @
+    end
+end
+
+#word-back [*, addr, len | p] -> [* | p]
+# The start of the word before (b).
+word word-back
+    with a n p in
+        p @ 0 <= if 0 ret end
+        p p @ 1 - !
+        while p @ 0 > if a @ p @ cls-at 0 == else 0 end do p p @ 1 - ! end
+        a @ p @ cls-at
+        with c in
+            while p @ 0 > if a @ p @ 1 - cls-at c @ == else 0 end do p p @ 1 - ! end
+        end
+        p @
+    end
+end
+
+#m-words [* | how] -> [* | pos]
+# w (0), e (1) or b (2), count times, over the whole text.
+word m-words
+    ctb tb_text cpos
+    with how a n p in
+        count1 upto
+            drop
+            how @ 0 == if a @ n @ p @ word-fwd p swap ! end
+            how @ 1 == if a @ n @ p @ word-end p swap ! end
+            how @ 2 == if a @ n @ p @ word-back p swap ! end
+        end
+        a @ n @ str_free
+        g_big 0 !
+        how @ 1 == if g_mkind MK_INCL ! end
+        # (an operator with w stops at the end of the line the cursor is on)
+        how @ 0 == g_op @ and if
+            p @ line-of cline > if cline lend p swap ! end
+        end
+        p @
+    end
+end
+
+#m-w [*] -> [* | pos]
+# w; cw is ce on a word.
+word m-w
+    g_op @ 99 == if
+        cpos ctb swap tb_byte byte-class 0 != if g_big @ 1 m-words-big ret end
+    end
+    0 m-words
+end
+
+#m-words-big [*, big | how] -> [* | pos]
+word m-words-big swap g_big swap ! m-words end
+
+#find-char [*, how | char] -> [* | pos]
+# On the line: the count'th char after the cursor (f: 0), before it (F:
+# 1), before that one (t: 2), after the one before (T: 3); -1 for none.
+word find-char
+    with how ch in
+        g_last_f how @ ! g_last_fc ch @ !
+        cline dup ltext rot lstart
+        cpos
+        with a n ls p in
+            p @ ls @ - count1
+            with off k in
+                how @ 1 == how @ 3 == or if
+                    while k @ 0 > do
+                        off off @ 1 - !
+                        how @ 3 == k @ 1 == and if off @ 0 > if a @ off @ + 1 - c@ ch @ == if k 0 ! off off @ 1 - ! end end end
+                        off @ 0 < if a @ n @ str_free -1 ret end
+                        a @ off @ + c@ ch @ == if k k @ 1 - ! end
+                    end
+                    a @ n @ str_free
+                    how @ 3 == if off @ 1 + else off @ end ls @ + ret
+                end
+                while k @ 0 > do
+                    off off @ 1 + !
+                    how @ 2 == k @ 1 == and if off @ 1 + n @ < if a @ off @ + 1 + c@ ch @ == if k 0 ! end end end
+                    off @ n @ >= if a @ n @ str_free -1 ret end
+                    a @ off @ + c@ ch @ == if k k @ 1 - ! end
+                end
+                a @ n @ str_free
+                off @ ls @ +
+                g_mkind MK_INCL !
+            end
+        end
+    end
+end
+
+#f-char [* | key] -> [*]
+# The character after f F t T: the motion goes on with it.
+word f-char g_charq_arg @ swap find-char motion-finish end
+
+#m-fchar [* | how] -> [* | pos]
+# f F t T: wait for the character.
+word m-fchar g_charq_arg swap ! g_charq &f-char ! -2 end
+
+#m-repeat-f [* | reverse] -> [* | pos]
+# ; (0) and , (1): the last f F t T again (the other way for ,).
+word m-repeat-f
+    g_last_fc @ 0 == if drop -1 ret end
+    if g_last_f @ 1 bxor else g_last_f @ end
+    g_last_f @ g_last_fc @
+    with how lf lc in
+        how @ lc @ find-char
+        g_last_f lf @ !
+    end
+end
+
+#m-match [*] -> [* | pos]
+# %: the bracket matching the one at the cursor or after it on the line.
+word m-match
+    g_mkind MK_INCL !
+    ctb tb_text cpos cline lend
+    with a n p le in
+        while p @ le @ < if a @ p @ + c@ "()[]{}" rot index_of_byte 0 < else 0 end do p p @ 1 + ! end
+        p @ le @ >= if a @ n @ str_free -1 ret end
+        a @ p @ + c@
+        with c in
+            "([{)]}" c @ index_of_byte
+            with k in
+                "([{)]}" drop k @ 3 + 6 % + c@
+                with mate in
+                    k @ 3 < if 1 else -1 end 1
+                    with dir depth in
+                        while depth @ 0 > do
+                            p p @ dir @ + !
+                            p @ 0 < p @ n @ >= or if a @ n @ str_free -1 ret end
+                            a @ p @ + c@ c @ == if depth depth @ 1 + ! end
+                            a @ p @ + c@ mate @ == if depth depth @ 1 - ! end
+                        end
+                    end
+                end
+            end
+        end
+        a @ n @ str_free
+        p @
+    end
+end
+
+#m-para [* | dir] -> [* | pos]
+# } (1) and { (-1): the next or previous empty line.
+word m-para
+    cline
+    with d l in
+        count1 upto
+            drop
+            # (past empty lines, then to the next one)
+            while l @ d @ + 0 >= l @ d @ + nlines < and if l @ blank-line? else 0 end do l l @ d @ + ! end
+            while l @ d @ + 0 >= l @ d @ + nlines < and if l @ d @ + blank-line? not else 0 end do l l @ d @ + ! end
+            l l @ d @ + 0 max nlines 1 - min !
+        end
+        d @ 0 > l @ nlines 1 - == and l @ blank-line? not and if l @ lend ret end
+        l @ lstart
+    end
+end
+
+#m-screen [* | where] -> [* | pos]
+# H (0), M (1), L (2): a line of the window.
+word m-screen
+    g_mkind MK_LINE !
+    g_win @ Win.top@ g_win @ Win.h@ nlines g_win @ Win.top@ - min
+    with w top h in
+        w @ 0 == if top @ count1 1 - + else top @ h @ + count1 - end
+        w @ 1 == if drop top @ h @ 1 - 2 / + end
+        top @ max top @ h @ + 1 - min first-nonblank
+    end
+end
+
+#search-from [*, pos | dir] -> [* | pos]
+# The next match of the last search from pos (forward: after it; back:
+# before it), round the end; -1 for none.
+word search-from
+    with p d in
+        g_search @ strbuf_len 0 == if "no search yet" say-err -1 ret end
+        g_search @ strbuf_str 0 regex_compile
+        dup 0 == if drop regex_error say-err -1 ret end
+        with re in
+            d @ 0 > if
+                ctb p @ 1 + tlen min re @ tb_regex_find drop
+                dup 0 < if drop ctb 0 re @ tb_regex_find drop dup 0 >= if "search hit BOTTOM, continuing at TOP" say end end
+            else
+                -1 0
+                with best from in
+                    begin
+                        ctb from @ re @ tb_regex_find
+                        with s e in
+                            s @ 0 < s @ p @ >= or if break end
+                            best s @ ! from e @ s @ 1 + max !
+                        end
+                        from @ tlen > if break end
+                    again
+                    best @ 0 < if
+                        # (round the start: the last match of all)
+                        from 0 !
+                        begin
+                            ctb from @ re @ tb_regex_find
+                            with s e in
+                                s @ 0 < if break end
+                                best s @ ! from e @ s @ 1 + max !
+                            end
+                            from @ tlen > if break end
+                        again
+                        best @ 0 >= if "search hit TOP, continuing at BOTTOM" say end
+                    end
+                    best @
+                end
+            end
+            re @ regex_free
+            dup 0 < if g_search @ strbuf_str "pattern not found: " 2swap str_cat say-str g_msg_err 1 ! end
+        end
+    end
+end
+
+#m-search-next [* | reverse] -> [* | pos]
+# n (0) and N (1).
+word m-search-next
+    g_sdir @ swap if neg end cpos
+    with d p in
+        count1 upto
+            drop
+            p @ 0 >= if p @ d @ search-from p swap ! end
+        end
+        p @
+    end
+end
+
+#m-search [* | dir] -> [* | pos]
+# / (1) and ? (-1): the command line, then the search.
+word m-search
+    g_cmdkind over 0 > if 47 else 63 end !
+    g_sdir swap !
+    g_cmd @ "" tui_input_set
+    g_mode @ g_charq_arg swap !
+    g_mode M_CMD !
+    -2
+end
+
+#word-under [*] -> [*, addr | len]
+# The word at the cursor, a new string ("" for none).
+word word-under
+    ctb tb_text cpos
+    with a n p in
+        p @ n @ < if a @ p @ cls-at 1 == else 0 end not if a @ n @ str_free "" str_copy ret end
+        p @ p @
+        with s e in
+            while s @ 0 > if a @ s @ 1 - cls-at 1 == else 0 end do s s @ 1 - ! end
+            while e @ n @ < if a @ e @ cls-at 1 == else 0 end do e e @ 1 + ! end
+            a @ s @ + e @ s @ - str_copy
+        end
+        a @ n @ str_free
+    end
+end
+
+#regex-quote [*, addr | len] -> [*, addr | len]
+# The text as a regex matching it, a new string.
+word regex-quote
+    with a n in
+        n @ 2 * strbuf_new
+        n @ upto
+            a @ swap + c@
+            dup "\\.^$|?*+()[]{}" rot index_of_byte 0 >= if swap 92 strbuf_append_char swap end
+            strbuf_append_char
+        end
+        strbuf_detach
+    end
+end
+
+#m-star [* | dir] -> [* | pos]
+# * (1) and # (-1): the word at the cursor searched as a word.
+word m-star
+    word-under
+    with d a n in
+        n @ 0 == if a @ n @ str_free "no word under the cursor" say-err -1 ret end
+        a @ n @ regex-quote
+        with qa qn in
+            g_search @ strbuf_reset "\\b" strbuf_append qa @ qn @ strbuf_append "\\b" strbuf_append drop
+            qa @ qn @ str_free
+        end
+        a @ n @ str_free
+        g_sdir d @ !
+        0 m-search-next
+    end
+end
+
+#mark-of [* | char] -> [* | pos]
+# Where the mark a-z of the buffer is, -1 for none.
+word mark-of
+    dup 97 < over 122 > or if drop -1 ret end
+    97 - 8 * cbuf Buf.marks@ + @
+    dup 0 == if drop -1 ret end
+    tb_mark_pos
+end
+
+#mark-char [* | key] -> [*]
+# The character after ' or `: to the mark (its line's first non-blank
+# for ').
+word mark-char
+    mark-of
+    dup 0 < if drop "mark not set" say-err reset-op ret end
+    g_charq_arg @ 39 == if line-of first-nonblank g_mkind MK_LINE ! end
+    motion-finish
+end
+
+#m-mark [* | how] -> [* | pos]
+word m-mark g_charq_arg swap ! g_charq &mark-char ! -2 end
+
+# ---------------------------------------------------------------------------
+#  Normal mode's commands
+# ---------------------------------------------------------------------------
+
+#c-insert [* | how] -> [*]
+# i (0) a (1) I (2) A (3).
+word c-insert
+    with h in
+        h @ 0 == if cpos enter-insert ret end
+        h @ 1 == if cpos next-char enter-insert ret end
+        h @ 2 == if cline first-nonblank enter-insert ret end
+        cline lend enter-insert
+    end
+end
+
+#c-open [* | below] -> [*]
+# o (1) and O (0): a new line below or above, indented as this one.
+word c-open
+    cline indent-of
+    with b ia in_ in
+        b @ if
+            cline lend
+            with p in
+                p @ "\n" ins
+                g_autoindent @ if p @ 1 + ia @ in_ @ ins end
+                p @ 1 + in_ @ g_autoindent @ * + enter-insert
+            end
+        else
+            cline lstart
+            with p in
+                p @ "\n" ins
+                g_autoindent @ if p @ ia @ in_ @ ins end
+                p @ in_ @ g_autoindent @ * + enter-insert
+            end
+        end
+        ia @ in_ @ str_free
+    end
+end
+
+#c-op-motion [*, op | q] -> [*]
+# The operator on the motion (x is d and l).
+word c-op-motion swap start-op run-motion end
+
+#c-paste [* | after] -> [*]
+# p (1) and P (0): the register's text after or before the cursor (its
+# lines below or above the cursor's).
+word c-paste
+    reg-get
+    with af a n l in
+        n @ 0 == if ret end
+        a @ n @ count1 str_repeat
+        with ta tn in
+            l @ if
+                af @ if cline 1 + else cline end
+                with tl in
+                    tl @ nlines >= if
+                        # (after the last line: a newline before it)
+                        tlen
+                        with e in
+                            e @ 0 > if ctb e @ 1 - tb_byte 10 != else 0 end if
+                                e @ "\n" ins e @ 1 + ta @ tn @ 1 - ins e @ 1 + line-of first-nonblank cpos!
+                            else
+                                e @ ta @ tn @ ins e @ line-of first-nonblank cpos!
+                            end
+                        end
+                    else
+                        tl @ lstart ta @ tn @ ins tl @ first-nonblank cpos!
+                    end
+                end
+            else
+                af @ if cpos next-char else cpos end
+                with p in
+                    p @ ta @ tn @ ins
+                    p @ tn @ + 1 - p @ max cpos!
+                    p @ tn @ + prev-char p @ max cpos!
+                end
+            end
+            ta @ tn @ str_free
+        end
+        clamp-normal
+    end
+end
+
+#c-undo [* | redo] -> [*]
+# u (0) and Ctrl-R (1), count times.
+word c-undo
+    with r in
+        0
+        count1 upto
+            drop
+            r @ if ctb tb_redo else ctb tb_undo end
+            dup if swap 1 + swap end
+            not if break end
+        end
+        0 == if r @ if "already at newest change" else "already at oldest change" end say ret end
+        cbuf Buf.last@ cpos! clamp-normal set-want
+    end
+end
+
+#c-join [*] -> [*]
+# J: count lines (two at least) joined, a space between them.
+word c-join
+    count1 1 - 1 max
+    upto
+        drop
+        cline 1 + nlines >= if ret end
+        cline lend cline 1 + first-nonblank
+        with e nb in
+            e @ nb @ e @ - del
+            # (a space between, but before a ) or after a space, or for an empty line)
+            e @ tlen < if ctb e @ tb_byte 10 != else 0 end e @ cline lstart > and if
+                ctb e @ tb_byte 41 != ctb e @ 1 - tb_byte 32 != and if e @ " " ins end
+            end
+            e @ cpos!
+        end
+    end
+    clamp-normal
+end
+
+#c-replace-char [* | key] -> [*]
+# The character after r: replaces count characters.
+word c-replace-char
+    with k in
+        k @ TUI_KEY_ESC == if ret end
+        cpos count1 0
+        with p cnt got in
+            p @ cnt @ upto drop dup next-char tuck != if got got @ 1 + ! end end
+            with e in
+                got @ cnt @ < if ret end
+                k @ TUI_KEY_ENTER == if ctb p @ e @ p @ - "\n" tb_replace p @ 1 + cpos! ret end
+                8 alloc
+                with buf in
+                    buf @ k @ utf8_encode
+                    with bl in
+                        buf @ bl @ cnt @ str_repeat
+                        with ra rn in
+                            ctb p @ e @ p @ - ra @ rn @ tb_replace
+                            p @ rn @ + bl @ - cpos!
+                            ra @ rn @ str_free
+                        end
+                    end
+                    buf @ 8 free
+                end
+            end
+        end
+    end
+end
+
+#c-tilde [*] -> [*]
+# ~: the case of count characters swapped, the cursor after them.
+word c-tilde
+    cpos dup count1 upto drop next-char end
+    with p e in
+        p @ e @ 0 op-case
+        e @ cpos! clamp-normal
+    end
+end
+
+#c-scroll [* | how] -> [*]
+# Ctrl-D (0) Ctrl-U (1) Ctrl-F (2) Ctrl-B (3): half a window or a window,
+# the cursor moving as much.
+word c-scroll
+    with h in
+        g_win @ Win.h@
+        h @ 2 < if 2 / 1 max end
+        h @ 1 == h @ 3 == or if neg end
+        with k in
+            g_win @ g_win @ Win.top@ k @ + nlines 1 - min 0 max Win.top!
+            cline k @ + 0 max nlines 1 - min first-nonblank cpos!
+        end
+    end
+end
+
+#c-z [* | how] -> [*]
+# zz (0) zt (1) zb (2): the cursor's line in the middle, at the top, at
+# the bottom.
+word c-z
+    with h in
+        cline
+        h @ 0 == if g_win @ Win.h@ 2 / - end
+        h @ 2 == if g_win @ Win.h@ 1 - - end
+        0 max g_win @ swap Win.top!
+    end
+end
+
+#c-visual [* | mode] -> [*]
+# v and V: visual mode, or out of it, or the other kind.
+word c-visual
+    with m in
+        g_mode @ m @ == if g_mode M_NORMAL ! clamp-normal ret end
+        g_mode @ M_NORMAL == if ctb cpos 0 tb_mark_new g_vanchor swap ! end
+        g_mode m @ !
+    end
+end
+
+#visual-end [*] -> [*]
+# Out of visual mode.
+word visual-end
+    g_vanchor @ if ctb g_vanchor @ tb_mark_free g_vanchor 0 ! end
+    g_mode @ M_VISUAL == g_mode @ M_VLINE == or if g_mode M_NORMAL ! end
+end
+
+#v-op [* | op] -> [*]
+# An operator on the selection.
+word v-op
+    g_mode @ M_VLINE == if MK_LINE else MK_INCL end
+    g_vanchor @ tb_mark_pos cpos
+    with op kind a b in
+        visual-end
+        g_op op @ !
+        a @ b @ kind @ apply-op
+    end
+end
+
+#v-other [*] -> [*]
+# o in visual mode: the cursor to the selection's other end.
+word v-other
+    g_vanchor @ tb_mark_pos cpos
+    with a b in g_vanchor @ b @ tb_mark_set a @ cpos! set-want end
+end
+
+#v-paste [*] -> [*]
+# p in visual mode: the selection replaced by the register (which gets the
+# text replaced).
+word v-paste
+    reg-get
+    with a n l in
+        a @ n @ str_copy l @
+        sel-range
+        with ca cn cl ss se in
+            # (pasted after the cursor when the selection reached the line's
+            # end, or for lines the text's end)
+            g_mode @ M_VLINE == if se @ tlen >= else se @ se @ prev-char line-of lend >= end
+            with atend in
+                100 v-op
+                g_regs @ 0 da_get strbuf_str str_copy g_reglines @ 0 da_get
+                with da dn dl in
+                    ca @ cn @ cl @ reg-set
+                    cl @ g_mode @ M_NORMAL == and cl @ not or if atend @ c-paste end
+                    da @ dn @ dl @ reg-set
+                    da @ dn @ str_free
+                end
+            end
+            ca @ cn @ str_free
+        end
+    end
+end
+
+#c-dot [*] -> [*]
+# .: the last change's keys again (count times).
+word c-dot
+    g_isdot 1 !
+    g_dot @ da_len 0 == if ret end
+    count1 g_count 0 !
+    g_dot @ da_clone
+    with k keys in
+        g_replay g_replay @ 1 + !
+        k @ upto drop keys @ da_len upto keys @ swap da_get handle end end
+        g_replay g_replay @ 1 - !
+        keys @ da_free
+    end
+end
+
+#macro-char [* | key] -> [*]
+# The register after q: records the keys into it.
+word macro-char
+    reg-index
+    dup 1 < over 26 > or if drop reset-op ret end
+    g_macro swap !
+    g_macro_keys @ da_clear drop
+end
+
+#c-q [*] -> [*]
+# q: the recording ends, or one starts (with the register next).
+word c-q
+    g_macro @ if
+        # (the q that ends it is not part of it)
+        g_macro_keys @ dup da_len 0 > if da_pop drop end drop
+        g_macros @ g_macro @ da_get da_clear g_macro_keys @ da_data g_macro_keys @ da_len da_extend g_macros @ swap g_macro @ da_set
+        g_macro 0 !
+        ret
+    end
+    g_charq &macro-char !
+end
+
+#play-char [* | key] -> [*]
+# The register after @ (@ again: the last one played): its keys, count
+# times.
+word play-char
+    dup 64 == if drop g_last_macro @ else reg-index end
+    dup 1 < over 26 > or if drop "no such macro" say-err ret end
+    dup g_last_macro swap !
+    g_macros @ swap da_get da_clone
+    count1 g_count 0 !
+    with keys k in
+        k @ upto drop keys @ da_len upto keys @ swap da_get handle end end
+        keys @ da_free
+    end
+end
+
+#mark-set-char [* | key] -> [*]
+# The letter after m: the mark at the cursor.
+word mark-set-char
+    dup 97 < over 122 > or if drop ret end
+    97 - 8 * cbuf Buf.marks@ +
+    dup @ if dup @ ctb swap tb_mark_free end
+    ctb cpos 0 tb_mark_new !
+end
+
+#reg-char [* | key] -> [*]
+# The register after ": the next command uses it.
+word reg-char
+    reg-index dup 0 < if drop reset-op ret end
+    g_regsel swap !
+end
+
+#c-cmdline [*] -> [*]
+# :.
+word c-cmdline
+    g_cmdkind 58 ! g_cmd @ "" tui_input_set g_charq_arg g_mode @ ! g_mode M_CMD !
+    g_hist @ strlist_len g_hist_at swap !
+end
+
+#win-at [*, row | col] -> [* | win]
+# The window with the cell (its text or its status line), 0 for none.
+word win-at
+    with r c in
+        g_wins @ da_len upto
+            g_wins @ swap da_get
+            with w in
+                r @ w @ Win.row@ >= r @ w @ Win.row@ w @ Win.h@ + <= and
+                c @ w @ Win.col@ >= and c @ w @ Win.col@ w @ Win.w@ + < and if w @ ret end
+            end
+        end
+        0
+    end
+end
+
+#ctrlw-char [* | key] -> [*]
+# The key after Ctrl-W.
+word ctrlw-char
+    with k in
+        g_win @ dup Win.row@ over Win.col@ rot Win.h@
+        with r c h in
+            k @ 115 == k @ 19 == or k @ 83 == or if NK_ROWS cbuf win-split ret end
+            k @ 118 == k @ 22 == or if NK_COLS cbuf win-split ret end
+            k @ 119 == k @ 23 == or if
+                g_wins @ g_win @ da_find 1 + g_wins @ da_len % g_wins @ swap da_get g_win swap ! ret
+            end
+            k @ 99 == k @ 113 == or if
+                g_wins @ da_len 1 > if g_win @ win-close else "the last window" say-err end ret
+            end
+            k @ 111 == if
+                while g_wins @ da_len 1 > do
+                    g_wins @ 0 da_get dup g_win @ == if drop g_wins @ 1 da_get end win-close
+                end
+                ret
+            end
+            0 0
+            with dr dc in
+                k @ 104 == k @ TUI_KEY_LEFT == or if dr 0 ! dc -2 ! end
+                k @ 108 == k @ TUI_KEY_RIGHT == or if dr 0 ! dc g_win @ Win.w@ 1 + ! end
+                k @ 106 == k @ TUI_KEY_DOWN == or if dr h @ 1 + ! dc 0 ! end
+                k @ 107 == k @ TUI_KEY_UP == or if dr -2 ! dc 0 ! end
+                dr @ dc @ or if
+                    r @ dr @ + c @ dc @ + win-at dup if g_win swap ! else drop end
+                end
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Insert mode
+# ---------------------------------------------------------------------------
+
+#ins-text [*, addr | len] -> [*]
+# Types the text at the cursor.
+word ins-text with a n in cpos dup a @ n @ ins n @ + cpos! end end
+
+#ins-newline [*] -> [*]
+# Enter: a new line, indented as this one (autoindent, not while pasting).
+word ins-newline
+    cline indent-of
+    with ia in_ in
+        "\n" ins-text
+        g_autoindent @ g_pasting @ not and if ia @ in_ @ ins-text end
+        ia @ in_ @ str_free
+    end
+end
+
+#ins-backspace [*] -> [*]
+# Backspace: the character before the cursor deleted (the line joined to
+# the one above at its start); in indentation of spaces, back to the tab
+# stop before with expandtab.
+word ins-backspace
+    cpos
+    with p in
+        p @ 0 == if ret end
+        cline lstart
+        with ls in
+            p @ ls @ == if p @ 1 - 1 del p @ 1 - cpos! ret end
+            g_expand @ g_pasting @ not and if
+                ls @ p @ ls @ - slice
+                with a n in
+                    a @ n @ trim nip 0 ==
+                    with allsp in
+                        allsp @ if
+                            n @ 1 - g_sw @ / g_sw @ *
+                            with to in a @ n @ str_free ls @ to @ + p @ ls @ to @ + - del ls @ to @ + cpos! ret end
+                        end
+                    end
+                    a @ n @ str_free
+                end
+            end
+            p @ prev-char
+            with q in q @ p @ q @ - del q @ cpos! end
+        end
+    end
+end
+
+#ins-tab [*] -> [*]
+# Tab: spaces to the next stop of sw columns (expandtab), or a tab.
+word ins-tab
+    g_expand @ not if "\t" ins-text ret end
+    " " g_sw @ cur-col g_sw @ % - str_repeat
+    2dup ins-text str_free
+end
+
+#ins-word-back [*] -> [*]
+# Ctrl-W: the word before the cursor deleted.
+word ins-word-back
+    cpos cline lstart
+    with p ls in
+        p @ ls @ == if ins-backspace ret end
+        ctb tb_text
+        with a n in
+            a @ n @ p @ word-back ls @ max
+            a @ n @ str_free
+            with q in q @ p @ q @ - del q @ cpos! end
+        end
+    end
+end
+
+#insert-key [* | key] -> [*]
+# A key in insert mode.
+word insert-key
+    with k in
+        k @ TUI_KEY_PASTE_START == if g_pasting 1 ! ret end
+        k @ TUI_KEY_PASTE_END == if g_pasting 0 ! ret end
+        k @ TUI_KEY_ESC == if
+            g_mode M_NORMAL !
+            cpos cline lstart > if cpos prev-char cpos! end
+            clamp-normal set-want
+            command-end
+            ret
+        end
+        k @ TUI_KEY_ENTER == if ins-newline ret end
+        k @ TUI_KEY_BACKSPACE == k @ 8 == or if ins-backspace ret end
+        k @ TUI_KEY_TAB == if ins-tab ret end
+        k @ 23 == if ins-word-back ret end
+        k @ 21 == if cline first-nonblank cpos @ min dup cpos swap - swap dup cpos! swap del ret end
+        k @ TUI_KEY_DELETE == if
+            cpos cline lend < if cpos dup next-char over - del else cpos tlen < if cpos 1 del end end ret
+        end
+        k @ TUI_KEY_LEFT == if cpos cline lstart > if cpos prev-char cpos! end set-want ret end
+        k @ TUI_KEY_RIGHT == if cpos next-char cpos! set-want ret end
+        k @ TUI_KEY_UP == if cline 0 > if cline 1 - g_win @ Win.want@ goto-col cpos! end ret end
+        k @ TUI_KEY_DOWN == if cline 1 + nlines < if cline 1 + g_win @ Win.want@ goto-col cpos! end ret end
+        k @ TUI_KEY_HOME == if cline lstart cpos! set-want ret end
+        k @ TUI_KEY_END == if cline lend cpos! g_win @ -1 Win.want! ret end
+        k @ 32 >= k @ 1114112 < and if
+            8 alloc
+            with buf in buf @ k @ utf8_encode buf @ swap ins-text buf @ 8 free end
+            set-want
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The command line
+# ---------------------------------------------------------------------------
+
+#cmd-done [*] -> [*]
+# Back from the command line to the mode before it.
+word cmd-done
+    g_mode g_charq_arg @ dup M_CMD == if drop M_NORMAL end !
+    g_mode @ M_NORMAL == if clamp-normal end
+end
+
+#cmd-key [* | key] -> [*]
+# A key on the command line.
+word cmd-key
+    with k in
+        k @ TUI_KEY_BACKSPACE == g_cmd @ tui_input_text nip 0 == and if k TUI_KEY_ESC ! end
+        g_cmdkind @ 58 == if
+            k @ TUI_KEY_UP == k @ TUI_KEY_DOWN == or if
+                g_hist_at @ k @ TUI_KEY_UP == if 1 - else 1 + end 0 max g_hist @ strlist_len min
+                dup g_hist_at swap !
+                dup g_hist @ strlist_len < if g_hist @ swap strlist_get g_cmd @ -rot tui_input_set else drop g_cmd @ "" tui_input_set end
+                ret
+            end
+        end
+        g_cmd @ k @ tui_input_key
+        with res in
+            res @ TUI_INPUT_CANCEL == if cmd-done reset-op ret end
+            res @ TUI_INPUT_SUBMIT == if
+                g_cmd @ tui_input_text str_copy
+                with a n in
+                    cmd-done
+                    g_cmdkind @ 58 == if
+                        n @ 0 > if g_hist @ a @ n @ strlist_push g_hist swap ! end
+                        a @ n @ ex-run
+                    else
+                        n @ 0 > if g_search @ strbuf_reset a @ n @ strbuf_append drop end
+                        cpos g_sdir @ search-from motion-finish
+                    end
+                    a @ n @ str_free
+                end
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  : commands
+# ---------------------------------------------------------------------------
+
+#cmd-define [*, addr, len | q] -> [*]
+# Makes :NAME run the quotation (the range, ! and argument in g_ra, g_rb,
+# g_bang, g_arg and g_argn).
+word cmd-define
+    with a n q in g_cmds @ a @ n @ q @ smap_set drop end
+end
+
+#parse-line-addr [*, addr, len | i] -> [*, line | i]
+# A line number in a range at i (N . $), -1 and i for none.
+word parse-line-addr
+    with a n i in
+        i @ n @ >= if -1 i @ ret end
+        a @ i @ + c@
+        dup 46 == if drop cline i @ 1 + ret end
+        dup 36 == if drop nlines 1 - i @ 1 + ret end
+        dup 48 >= swap 57 <= and if
+            0 with v in
+                while i @ n @ < if a @ i @ + c@ dup 48 >= swap 57 <= and else 0 end do
+                    v v @ 10 * a @ i @ + c@ 48 - + ! i i @ 1 + !
+                end
+                v @ 1 - 0 max i @
+            end
+            ret
+        end
+        -1 i @
+    end
+end
+
+#ex-run [*, addr | len] -> [*]
+# Runs a : command line.
+word ex-run
+    0 with a n i in
+        while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
+        g_ra -1 ! g_rb -1 !
+        i @ n @ < if a @ i @ + c@ 37 == else 0 end if
+            g_ra 0 ! g_rb nlines 1 - ! i i @ 1 + !
+        else
+            a @ n @ i @ parse-line-addr i swap ! g_ra swap !
+            g_ra @ 0 >= if
+                g_rb g_ra @ !
+                i @ n @ < if a @ i @ + c@ 44 == else 0 end if
+                    a @ n @ i @ 1 + parse-line-addr i swap ! g_rb swap !
+                    g_rb @ 0 < if g_rb g_ra @ ! end
+                end
+            end
+        end
+        i @
+        while i @ n @ < if a @ i @ + c@ dup 97 >= swap 122 <= and else 0 end do i i @ 1 + ! end
+        with ns in
+            a @ ns @ + i @ ns @ -
+            with na nn in
+                # (s takes what follows it at once: :s/a/b/)
+                nn @ 0 == g_ra @ 0 >= and if g_rb @ nlines 1 - min first-nonblank cpos! set-want ret end
+                nn @ 0 == if ret end
+                g_bang 0 !
+                i @ n @ < if a @ i @ + c@ 33 == else 0 end if g_bang 1 ! i i @ 1 + ! end
+                while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
+                g_arg a @ i @ + ! g_argn n @ i @ - !
+                g_cmds @ na @ nn @ smap_get
+                if nip qcall ret end
+                2drop
+                "not a command: " na @ nn @ str_cat say-str g_msg_err 1 !
+            end
+        end
+    end
+end
+
+#ex-arg [*] -> [*, addr | len]
+# The command's argument, its spaces at the end left out.
+word ex-arg g_arg @ g_argn @ rtrim end
+
+#ex-write [*] -> [* | ok]
+# :w's work: the buffer to its file (the argument names one): 1 when
+# written.
+word ex-write
+    ex-arg nip 0 > if ctb ex-arg tb_set_path end
+    ctb tb_path nip 0 == if "no file name" say-err 0 ret end
+    # (a text that does not end its last line gets the newline that does)
+    tlen 0 > if ctb tlen 1 - tb_byte 10 != if tlen "\n" ins end end
+    ctb tb_save
+    dup 0 < if
+        "cannot write " ctb tb_path str_cat ": " str_cat rot strerror str_cat say-str g_msg_err 1 ! 0 ret
+    end
+    drop
+    64 strbuf_new 34 strbuf_append_char ctb tb_path strbuf_append "\" " strbuf_append
+    nlines strbuf_append_int "L, " strbuf_append tlen strbuf_append_int "B written" strbuf_append
+    strbuf_detach say-str
+    1
+end
+
+#modified-elsewhere? [*] -> [* | flag]
+# 1 when the current buffer is changed and no other window shows it.
+word modified-elsewhere?
+    ctb tb_modified? not if 0 ret end
+    0 g_wins @ da_len upto g_wins @ swap da_get Win.buf@ cbuf == if 1 + end end
+    2 <
+end
+
+#ex-quit [*] -> [*]
+# :q: the window closed (the editor ends with the last one); a buffer
+# changed and not saved stops it, but with !.
+word ex-quit
+    g_bang @ not modified-elsewhere? and if "no write since last change (add ! to override)" say-err ret end
+    g_wins @ da_len 1 > if g_win @ win-close ret end
+    g_bang @ not if
+        g_bufs @ da_len upto
+            g_bufs @ swap da_get Buf.tb@ tb_modified? if
+                "a buffer has changes not written (:wa, or :qa!)" say-err ret
+            end
+        end
+    end
+    g_quit 1 !
+end
+
+#ex-edit [*] -> [*]
+# :e FILE: the file in the window (:e! reads the file again).
+word ex-edit
+    ex-arg nip 0 == if
+        g_bang @ not if "no file name (:e! to read this one again)" say-err ret end
+        ctb tb_path nip 0 == if "no file name" say-err ret end
+        ctb tb_path str_copy
+        with a n in
+            a @ n @ tb_open drop
+            with tb in
+                # (a new buffer for the file, the old one's text freed)
+                cbuf
+                with b in
+                    g_wins @ da_len upto
+                        g_wins @ swap da_get
+                        dup Win.buf@ b @ == if dup Win.buf@ Buf.tb@ over Win.cur@ tb_mark_free dup 0 Win.cur! end
+                        drop
+                    end
+                    26 upto 8 * b @ Buf.marks@ + dup @ if b @ Buf.tb@ over @ tb_mark_free end 0 ! end
+                    b @ Buf.tb@ tb_free
+                    b @ tb @ Buf.tb!
+                    tb @ q( b | 2drop drop b @ swap Buf.last! g_changes g_changes @ 1 + ! ) tb_listen
+                    g_wins @ da_len upto
+                        g_wins @ swap da_get
+                        dup Win.buf@ b @ == if dup tb @ 0 0 tb_mark_new Win.cur! end
+                        drop
+                    end
+                end
+            end
+            a @ n @ str_free
+        end
+        g_group_tb 0 !
+        ret
+    end
+    g_bang @ not modified-elsewhere? and if "no write since last change (add ! to override)" say-err ret end
+    ex-arg buf-open
+    g_win @ swap win-show
+    g_group_tb 0 !
+end
+
+#ex-split [* | kind] -> [*]
+# :sp and :vs: the window split, the file (or this buffer) in the new one.
+word ex-split
+    ex-arg nip 0 > if ex-arg buf-open else cbuf end
+    win-split
+end
+
+#ex-buffer [* | how] -> [*]
+# :bn (1), :bp (-1), :b N (0).
+word ex-buffer
+    with h in
+        g_bufs @ cbuf da_find
+        h @ 0 == if drop ex-arg parse_int not if drop "a buffer's number" say-err ret end 1 - end
+        h @ +
+        g_bufs @ da_len + g_bufs @ da_len %
+        g_win @ g_bufs @ rot da_get win-show
+    end
+end
+
+#ex-ls [*] -> [*]
+# :ls: the buffers, the current one marked.
+word ex-ls
+    64 strbuf_new
+    g_bufs @ da_len upto
+        with i in
+            i @ 0 > if "  " strbuf_append end
+            i @ 1 + strbuf_append_int
+            g_bufs @ i @ da_get
+            with b in
+                b @ cbuf == if "%" else " " end strbuf_append
+                b @ Buf.tb@ tb_modified? if "+" else " " end strbuf_append
+                b @ buf-name strbuf_append
+            end
+        end
+    end
+    strbuf_detach say-str
+end
+
+#ex-set [*] -> [*]
+# :set ts=N sw=N et noet nu nonu ai noai.
+word ex-set
+    ex-arg 32 split_char
+    with parts in
+        parts @ strlist_len upto
+            parts @ swap strlist_get
+            with a n in
+                a @ n @ "et" streq a @ n @ "expandtab" streq or if g_expand 1 ! end
+                a @ n @ "noet" streq a @ n @ "noexpandtab" streq or if g_expand 0 ! end
+                a @ n @ "nu" streq a @ n @ "number" streq or if g_number 1 ! end
+                a @ n @ "nonu" streq a @ n @ "nonumber" streq or if g_number 0 ! end
+                a @ n @ "ai" streq a @ n @ "autoindent" streq or if g_autoindent 1 ! end
+                a @ n @ "noai" streq a @ n @ "noautoindent" streq or if g_autoindent 0 ! end
+                a @ n @ "ts=" starts_with? if a @ 3 + n @ 3 - parse_int if 1 max 32 min g_tabstop swap ! else drop end end
+                a @ n @ "sw=" starts_with? if a @ 3 + n @ 3 - parse_int if 1 max 32 min g_sw swap ! else drop end end
+            end
+        end
+        parts @ strlist_free
+    end
+end
+
+#ex-range [*] -> [*, first | last]
+# The command's lines: its range, the cursor's line for none.
+word ex-range
+    g_ra @ 0 < if cline cline ret end
+    g_ra @ g_rb @ min 0 max nlines 1 - min
+    g_ra @ g_rb @ max 0 max nlines 1 - min
+end
+
+#ex-delete [*] -> [*]
+# :[range]d.
+word ex-delete
+    ex-range
+    with l1 l2 in l1 @ lstart l2 @ lstart MK_LINE g_op 100 ! apply-op end
+end
+
+#ex-subst [*] -> [*]
+# :[range]s/re/text/[g]: in each line, the first match (each one with g)
+# replaced; the delimiter is the character after s.
+word ex-subst
+    g_arg @ g_argn @
+    with a n in
+        n @ 2 < if "s/re/text/[g]" say-err ret end
+        a @ c@
+        with d in
+            a @ 1 + n @ 1 - d @ split_char
+            with parts in
+                parts @ strlist_len 2 < if parts @ strlist_free "s/re/text/[g]" say-err ret end
+                parts @ 0 strlist_get 0 regex_compile
+                dup 0 == if drop parts @ strlist_free regex_error say-err ret end
+                parts @ strlist_len 2 > if parts @ 2 strlist_get 103 index_of_byte 0 >= else 0 end
+                ex-range
+                0
+                with re all l1 l2 count in
+                    l1 @
+                    while dup l2 @ <= do
+                        with l in
+                            l @ ltext
+                            with ta tn in
+                                re @ ta @ tn @ regex_search if
+                                    all @ if
+                                        re @ ta @ tn @ parts @ 1 strlist_get regex_replace
+                                    else
+                                        re @ 0 regex_group
+                                        with s e in
+                                            ta @ s @ str_copy
+                                            re @ ta @ s @ + e @ s @ - parts @ 1 strlist_get regex_replace
+                                            2dup >r >r str_cat r> r> str_free
+                                            ta @ e @ + tn @ e @ - str_cat
+                                        end
+                                    end
+                                    with ra rn in
+                                        ctb l @ lstart l @ lend l @ lstart - ra @ rn @ tb_replace
+                                        ra @ rn @ str_free
+                                        count count @ 1 + !
+                                        l @ first-nonblank cpos!
+                                    end
+                                end
+                                ta @ tn @ str_free
+                            end
+                            l @ 1 +
+                        end
+                    end
+                    drop
+                    re @ regex_free
+                    count @ 0 == if "pattern not found" say-err end
+                end
+                parts @ strlist_free
+            end
+        end
+        clamp-normal set-want
+    end
+end
+
+#ex-wall [*] -> [*]
+# :wa: every changed buffer written.
+word ex-wall
+    g_bufs @ da_len upto
+        g_bufs @ swap da_get Buf.tb@
+        dup tb_modified? if dup tb_path nip if tb_save drop else drop end else drop end
+    end
+end
+
+#define-commands [*] -> [*]
+# The : commands.
+word define-commands
+    "w" q( ex-write drop ) cmd-define
+    "write" q( ex-write drop ) cmd-define
+    "q" &ex-quit quot cmd-define
+    "quit" &ex-quit quot cmd-define
+    "wq" q( ex-write if ex-quit end ) cmd-define
+    "x" q( ctb tb_modified? if ex-write else 1 end if ex-quit end ) cmd-define
+    "qa" q( g_bang @ if g_quit 1 ! else
+        0 g_bufs @ da_len upto g_bufs @ swap da_get Buf.tb@ tb_modified? or end
+        if "a buffer has changes not written (:wa, or :qa!)" say-err else g_quit 1 ! end
+    end ) cmd-define
+    "wa" &ex-wall quot cmd-define
+    "wqa" q( ex-wall g_quit 1 ! ) cmd-define
+    "e" &ex-edit quot cmd-define
+    "edit" &ex-edit quot cmd-define
+    "sp" q( NK_ROWS ex-split ) cmd-define
+    "split" q( NK_ROWS ex-split ) cmd-define
+    "vs" q( NK_COLS ex-split ) cmd-define
+    "vsplit" q( NK_COLS ex-split ) cmd-define
+    "close" q( g_wins @ da_len 1 > if g_win @ win-close else "the last window" say-err end ) cmd-define
+    "only" q( while g_wins @ da_len 1 > do g_wins @ 0 da_get dup g_win @ == if drop g_wins @ 1 da_get end win-close end ) cmd-define
+    "bn" q( 1 ex-buffer ) cmd-define
+    "bp" q( -1 ex-buffer ) cmd-define
+    "b" q( 0 ex-buffer ) cmd-define
+    "ls" &ex-ls quot cmd-define
+    "set" &ex-set quot cmd-define
+    "noh" q( ) cmd-define
+    "d" &ex-delete quot cmd-define
+    "s" &ex-subst quot cmd-define
+end
+
+# ---------------------------------------------------------------------------
+#  The keys of normal and visual mode
+# ---------------------------------------------------------------------------
+
+#define-keys [*] -> [*]
+# The default keymaps.
+word define-keys
+    # motions
+    KM_MOTION "h" q( m-left ) key-map
+    KM_MOTION "<Left>" q( m-left ) key-map
+    KM_MOTION "<BS>" q( m-left ) key-map
+    KM_MOTION "l" q( m-right ) key-map
+    KM_MOTION "<Right>" q( m-right ) key-map
+    KM_MOTION "<Space>" q( m-right ) key-map
+    KM_MOTION "j" q( m-down ) key-map
+    KM_MOTION "<Down>" q( m-down ) key-map
+    KM_MOTION "<C-n>" q( m-down ) key-map
+    KM_MOTION "k" q( m-up ) key-map
+    KM_MOTION "<Up>" q( m-up ) key-map
+    KM_MOTION "<C-p>" q( m-up ) key-map
+    KM_MOTION "<CR>" q( m-down g_mkind MK_LINE ! dup 0 >= if line-of first-nonblank end g_keepwant 0 ! ) key-map
+    KM_MOTION "+" q( m-down dup 0 >= if line-of first-nonblank end g_keepwant 0 ! ) key-map
+    KM_MOTION "-" q( m-up dup 0 >= if line-of first-nonblank end g_keepwant 0 ! ) key-map
+    KM_MOTION "0" q( m-bol ) key-map
+    KM_MOTION "<Home>" q( m-bol ) key-map
+    KM_MOTION "^" q( m-first ) key-map
+    KM_MOTION "$" q( m-eol ) key-map
+    KM_MOTION "<End>" q( m-eol ) key-map
+    KM_MOTION "gg" q( m-top ) key-map
+    KM_MOTION "G" q( m-line ) key-map
+    KM_MOTION "w" q( m-w ) key-map
+    KM_MOTION "W" q( g_big 1 ! m-w ) key-map
+    KM_MOTION "e" q( 1 m-words ) key-map
+    KM_MOTION "E" q( g_big 1 ! 1 m-words ) key-map
+    KM_MOTION "b" q( 2 m-words ) key-map
+    KM_MOTION "B" q( g_big 1 ! 2 m-words ) key-map
+    KM_MOTION "f" q( 0 m-fchar ) key-map
+    KM_MOTION "F" q( 1 m-fchar ) key-map
+    KM_MOTION "t" q( 2 m-fchar ) key-map
+    KM_MOTION "T" q( 3 m-fchar ) key-map
+    KM_MOTION ";" q( 0 m-repeat-f ) key-map
+    KM_MOTION "," q( 1 m-repeat-f ) key-map
+    KM_MOTION "%" q( m-match ) key-map
+    KM_MOTION "}" q( 1 m-para ) key-map
+    KM_MOTION "{" q( -1 m-para ) key-map
+    KM_MOTION "H" q( 0 m-screen ) key-map
+    KM_MOTION "M" q( 1 m-screen ) key-map
+    KM_MOTION "L" q( 2 m-screen ) key-map
+    KM_MOTION "n" q( 0 m-search-next ) key-map
+    KM_MOTION "N" q( 1 m-search-next ) key-map
+    KM_MOTION "/" q( 1 m-search ) key-map
+    KM_MOTION "?" q( -1 m-search ) key-map
+    KM_MOTION "*" q( 1 m-star ) key-map
+    KM_MOTION "#" q( -1 m-star ) key-map
+    KM_MOTION "'" q( 39 m-mark ) key-map
+    # text objects
+    KM_MOTION "iw" q( 0 tobj-word ) key-map
+    KM_MOTION "aw" q( 1 tobj-word ) key-map
+    KM_MOTION "iW" q( g_big 1 ! 0 tobj-word ) key-map
+    KM_MOTION "aW" q( g_big 1 ! 1 tobj-word ) key-map
+    KM_MOTION "i(" q( 40 41 0 tobj-pair ) key-map
+    KM_MOTION "i)" q( 40 41 0 tobj-pair ) key-map
+    KM_MOTION "ib" q( 40 41 0 tobj-pair ) key-map
+    KM_MOTION "a(" q( 40 41 1 tobj-pair ) key-map
+    KM_MOTION "a)" q( 40 41 1 tobj-pair ) key-map
+    KM_MOTION "ab" q( 40 41 1 tobj-pair ) key-map
+    KM_MOTION "i[" q( 91 93 0 tobj-pair ) key-map
+    KM_MOTION "i]" q( 91 93 0 tobj-pair ) key-map
+    KM_MOTION "a[" q( 91 93 1 tobj-pair ) key-map
+    KM_MOTION "a]" q( 91 93 1 tobj-pair ) key-map
+    KM_MOTION "i{" q( 123 125 0 tobj-pair ) key-map
+    KM_MOTION "i}" q( 123 125 0 tobj-pair ) key-map
+    KM_MOTION "iB" q( 123 125 0 tobj-pair ) key-map
+    KM_MOTION "a{" q( 123 125 1 tobj-pair ) key-map
+    KM_MOTION "a}" q( 123 125 1 tobj-pair ) key-map
+    KM_MOTION "aB" q( 123 125 1 tobj-pair ) key-map
+    KM_MOTION "i<lt>" q( 60 62 0 tobj-pair ) key-map
+    KM_MOTION "i>" q( 60 62 0 tobj-pair ) key-map
+    KM_MOTION "a<lt>" q( 60 62 1 tobj-pair ) key-map
+    KM_MOTION "a>" q( 60 62 1 tobj-pair ) key-map
+    KM_MOTION "i\"" q( 34 0 tobj-quote ) key-map
+    KM_MOTION "a\"" q( 34 1 tobj-quote ) key-map
+    KM_MOTION "i'" q( 39 0 tobj-quote ) key-map
+    KM_MOTION "a'" q( 39 1 tobj-quote ) key-map
+    KM_MOTION "i`" q( 96 0 tobj-quote ) key-map
+    KM_MOTION "a`" q( 96 1 tobj-quote ) key-map
+    KM_MOTION "ip" q( 0 tobj-para ) key-map
+    KM_MOTION "ap" q( 1 tobj-para ) key-map
+    KM_MOTION "`" q( 96 m-mark ) key-map
+    # commands
+    KM_NORMAL "i" q( 0 c-insert ) key-map
+    KM_NORMAL "<Insert>" q( 0 c-insert ) key-map
+    KM_NORMAL "a" q( 1 c-insert ) key-map
+    KM_NORMAL "I" q( 2 c-insert ) key-map
+    KM_NORMAL "A" q( 3 c-insert ) key-map
+    KM_NORMAL "o" q( 1 c-open ) key-map
+    KM_NORMAL "O" q( 0 c-open ) key-map
+    KM_NORMAL "d" q( 100 start-op ) key-map
+    KM_NORMAL "c" q( 99 start-op ) key-map
+    KM_NORMAL "y" q( 121 start-op ) key-map
+    KM_NORMAL ">" q( 62 start-op ) key-map
+    KM_NORMAL "<lt>" q( 60 start-op ) key-map
+    KM_NORMAL "g~" q( 126 start-op ) key-map
+    KM_NORMAL "gU" q( 85 start-op ) key-map
+    KM_NORMAL "gu" q( 117 start-op ) key-map
+    KM_NORMAL "x" q( 100 q( m-right ) c-op-motion ) key-map
+    KM_NORMAL "<Del>" q( 100 q( m-right ) c-op-motion ) key-map
+    KM_NORMAL "X" q( 100 q( m-left ) c-op-motion ) key-map
+    KM_NORMAL "D" q( 100 q( m-eol ) c-op-motion ) key-map
+    KM_NORMAL "C" q( 99 q( m-eol ) c-op-motion ) key-map
+    KM_NORMAL "s" q( 99 q( m-right ) c-op-motion ) key-map
+    KM_NORMAL "S" q( 99 start-op op-lines ) key-map
+    KM_NORMAL "Y" q( 121 start-op op-lines ) key-map
+    KM_NORMAL "p" q( 1 c-paste ) key-map
+    KM_NORMAL "P" q( 0 c-paste ) key-map
+    KM_NORMAL "u" q( 0 c-undo ) key-map
+    KM_NORMAL "<C-r>" q( 1 c-undo ) key-map
+    KM_NORMAL "J" q( c-join ) key-map
+    KM_NORMAL "r" q( g_charq &c-replace-char ! ) key-map
+    KM_NORMAL "~" q( c-tilde ) key-map
+    KM_NORMAL "." q( c-dot ) key-map
+    KM_NORMAL "v" q( M_VISUAL c-visual ) key-map
+    KM_NORMAL "V" q( M_VLINE c-visual ) key-map
+    KM_NORMAL ":" q( c-cmdline ) key-map
+    KM_NORMAL "m" q( g_charq &mark-set-char ! ) key-map
+    KM_NORMAL "q" q( c-q ) key-map
+    KM_NORMAL "@" q( g_charq &play-char ! ) key-map
+    KM_NORMAL "\"" q( g_charq &reg-char ! ) key-map
+    KM_NORMAL "<C-d>" q( 0 c-scroll ) key-map
+    KM_NORMAL "<C-u>" q( 1 c-scroll ) key-map
+    KM_NORMAL "<C-f>" q( 2 c-scroll ) key-map
+    KM_NORMAL "<PageDown>" q( 2 c-scroll ) key-map
+    KM_NORMAL "<C-b>" q( 3 c-scroll ) key-map
+    KM_NORMAL "<PageUp>" q( 3 c-scroll ) key-map
+    KM_NORMAL "zz" q( 0 c-z ) key-map
+    KM_NORMAL "zt" q( 1 c-z ) key-map
+    KM_NORMAL "zb" q( 2 c-z ) key-map
+    KM_NORMAL "ZZ" q( "x" ex-run ) key-map
+    KM_NORMAL "ZQ" q( "q!" ex-run ) key-map
+    KM_NORMAL "<C-w>" q( g_ctrlw 1 ! ) key-map
+    KM_NORMAL "<C-g>" q( 64 strbuf_new 34 strbuf_append_char cbuf buf-name strbuf_append "\" " strbuf_append
+        ctb tb_modified? if "[+] " strbuf_append end nlines strbuf_append_int " lines" strbuf_append strbuf_detach say-str ) key-map
+    KM_NORMAL "<C-l>" q( g_headless @ not if g_scr @ tui_invalidate end ) key-map
+    # visual mode
+    KM_VISUAL "<Esc>" q( visual-end clamp-normal ) key-map
+    KM_VISUAL "v" q( M_VISUAL c-visual ) key-map
+    KM_VISUAL "V" q( M_VLINE c-visual ) key-map
+    KM_VISUAL "o" q( v-other ) key-map
+    KM_VISUAL "d" q( 100 v-op ) key-map
+    KM_VISUAL "x" q( 100 v-op ) key-map
+    KM_VISUAL "<Del>" q( 100 v-op ) key-map
+    KM_VISUAL "y" q( 121 v-op ) key-map
+    KM_VISUAL "c" q( 99 v-op ) key-map
+    KM_VISUAL "s" q( 99 v-op ) key-map
+    KM_VISUAL ">" q( 62 v-op ) key-map
+    KM_VISUAL "<lt>" q( 60 v-op ) key-map
+    KM_VISUAL "~" q( 126 v-op ) key-map
+    KM_VISUAL "U" q( 85 v-op ) key-map
+    KM_VISUAL "u" q( 117 v-op ) key-map
+    KM_VISUAL "J" q( g_vanchor @ tb_mark_pos line-of cline
+        with a b in visual-end a @ b @ min cpos! a @ b @ - abs 1 + g_count swap ! c-join end ) key-map
+    KM_VISUAL "p" q( v-paste ) key-map
+    KM_VISUAL ":" q( visual-end c-cmdline ) key-map
+end
+
+# ---------------------------------------------------------------------------
+#  Keys: the dispatch
+# ---------------------------------------------------------------------------
+
+#normal-key [* | key] -> [*]
+# A key in normal or visual mode.
+word normal-key
+    with k in
+        g_charq @ if
+            g_charq @ g_charq 0 !
+            k @ swap call
+            ret
+        end
+        g_ctrlw @ if g_ctrlw 0 ! k @ ctrlw-char g_count 0 ! ret end
+        k @ TUI_KEY_ESC == g_pend @ da_len 0 == and if
+            g_op @ g_count @ or g_regsel @ 0 >= or if reset-op ret end
+            g_mode @ M_NORMAL != if visual-end clamp-normal end
+            ret
+        end
+        # a count
+        g_pend @ da_len 0 == if
+            k @ 49 >= k @ 57 <= and k @ 48 == g_count @ 0 > and or if
+                g_count g_count @ 10 * k @ 48 - + !
+                ret
+            end
+        end
+        g_pend k @ push
+        # the operator again: lines
+        g_op @ if g_pend @ da_len 1 == k @ g_op @ == and if g_pend @ da_clear drop op-lines ret end end
+        g_pend @ keys-enc
+        with ea en in
+            g_op @ 0 == if
+                g_mode @ M_NORMAL == if KM_NORMAL else KM_VISUAL end ea @ en @ km-get
+                if
+                    ea @ en @ str_free g_pend @ da_clear drop qcall
+                    # (a command waiting for a character keeps the count for it)
+                    g_charq @ 0 == if g_count 0 ! end
+                    ret
+                end
+                drop
+            end
+            KM_MOTION ea @ en @ km-get
+            if ea @ en @ str_free g_pend @ da_clear drop run-motion ret end
+            drop
+            g_op @ 0 == if g_mode @ M_NORMAL == if KM_NORMAL else KM_VISUAL end ea @ en @ km-prefix? else 0 end
+            KM_MOTION ea @ en @ km-prefix? or
+            ea @ en @ str_free
+            not if reset-op end
+        end
+    end
+end
+
+#handle [* | key] -> [*]
+# A key, in the mode the editor is in.
+word handle
+    with k in
+        # (Alt and a key: Esc, then the key, as a terminal sends them)
+        k @ TUI_MOD_ALT band k @ TUI_MOD_ALT bnot band 1114112 < and if
+            TUI_KEY_ESC handle k @ TUI_MOD_ALT bnot band handle ret
+        end
+        g_macro @ if g_macro_keys k @ push end
+        g_mode @ M_INSERT == if g_rec k @ push k @ insert-key ret end
+        g_mode @ M_CMD == if g_rec k @ push k @ cmd-key g_incmd @ idle? and if command-end end ret end
+        idle? g_incmd @ not and if command-start end
+        g_rec k @ push
+        k @ normal-key
+        g_incmd @ idle? and if command-end end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Highlighting L2
+# ---------------------------------------------------------------------------
+
+const HL_TEXT 0
+const HL_COMMENT 1
+const HL_STRING 2
+const HL_NUMBER 3
+const HL_KEYWORD 4
+const HL_NAME 5
+const HL_EFFECT 6
+
+#keyword? [*, addr | len] -> [* | flag]
+# One of the language's words that shape code.
+word keyword?
+    with a n in
+        n @ 0 == n @ 9 > or if 0 ret end
+        " word end if else while do for with in begin again ret break continue import const global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat "
+        32 strbuf_new 32 strbuf_append_char a @ n @ strbuf_append 32 strbuf_append_char
+        with ka kn sb in
+            ka @ kn @ sb @ strbuf_str contains?
+            sb @ strbuf_free
+        end
+    end
+end
+
+#definer? [*, addr | len] -> [* | flag]
+# A word followed by the name it defines.
+word definer?
+    with a n in
+        a @ n @ "word" streq a @ n @ "macro" streq or a @ n @ "const" streq or
+        a @ n @ "global" streq or a @ n @ "struct" streq or a @ n @ "field" streq or
+        a @ n @ "inline" streq or a @ n @ "sized_global" streq or
+    end
+end
+
+#number? [*, addr | len] -> [* | flag]
+word number?
+    with a n in
+        n @ 0 == if 0 ret end
+        a @ c@ 39 == n @ 3 >= and if 1 ret end
+        a @ n @ parse_int nip if 1 ret end
+        a @ c@ 45 == n @ 1 > and if a @ 1 + c@ else a @ c@ end
+        dup 48 >= swap 57 <= and
+    end
+end
+
+#hl-set [*, from, to | class] -> [*]
+# The bytes' class in g_hl.
+word hl-set
+    with f t c in
+        f @ t @ < if g_hl @ strbuf_data f @ + t @ f @ - c @ memset end
+    end
+end
+
+#hl-line [*, addr, len | state] -> [* | state]
+# Classes the line's bytes into g_hl (its length set): the state is 1
+# when the line starts inside a string, and the result the state the next
+# line starts in.
+word hl-line
+    0 0
+    with a n st i prev in
+        g_hl @ strbuf_reset n @ 0 strbuf_pad_to drop
+        st @ if
+            begin
+                i @ n @ >= if 0 n @ HL_STRING hl-set 1 ret end
+                a @ i @ + c@ 92 == if i i @ 2 + ! continue end
+                a @ i @ + c@ 34 == if break end
+                i i @ 1 + !
+            again
+            i i @ 1 + !
+            0 i @ HL_STRING hl-set
+        end
+        begin
+            while i @ n @ < if a @ i @ + c@ dup 32 == swap 9 == or else 0 end do i i @ 1 + ! end
+            i @ n @ >= if break end
+            i @
+            with t in
+                a @ t @ + c@ 35 == if
+                    t @ 0 == n @ 2 > and if a @ n @ " [" contains? else 0 end
+                    if HL_EFFECT else HL_COMMENT end
+                    t @ n @ rot hl-set
+                    0 ret
+                end
+                a @ t @ + c@ 34 == if
+                    i i @ 1 + !
+                    begin
+                        i @ n @ >= if t @ n @ HL_STRING hl-set 1 ret end
+                        a @ i @ + c@ 92 == if i i @ 2 + ! continue end
+                        a @ i @ + c@ 34 == if break end
+                        i i @ 1 + !
+                    again
+                    i i @ 1 + !
+                    t @ i @ n @ min HL_STRING hl-set
+                    prev 0 !
+                    continue
+                end
+                while i @ n @ < if a @ i @ + c@ dup 32 != swap 9 != and else 0 end do i i @ 1 + ! end
+                a @ t @ + i @ t @ -
+                with ta tn in
+                    prev @ if t @ i @ HL_NAME hl-set prev 0 ! continue end
+                    ta @ tn @ definer? if t @ i @ HL_KEYWORD hl-set prev 1 ! continue end
+                    ta @ tn @ keyword? if t @ i @ HL_KEYWORD hl-set continue end
+                    ta @ tn @ number? if t @ i @ HL_NUMBER hl-set end
+                end
+            end
+        again
+        0
+    end
+end
+
+#hl-attr [* | class] -> [* | attr]
+word hl-attr
+    with c in
+        c @ HL_COMMENT == if TUI_BRIGHT TUI_BLACK + tui_color ret end
+        c @ HL_STRING == if TUI_GREEN tui_color ret end
+        c @ HL_NUMBER == if TUI_MAGENTA tui_color ret end
+        c @ HL_KEYWORD == if TUI_YELLOW tui_color ret end
+        c @ HL_NAME == if TUI_BLUE TUI_BRIGHT + tui_color TUI_BOLD bor ret end
+        c @ HL_EFFECT == if TUI_CYAN tui_color ret end
+        0
+    end
+end
+
+#l2-file? [* | buf] -> [* | flag]
+word l2-file? Buf.tb@ tb_path ".sl" ends_with? end
+
+#hl-state-at [* | line] -> [* | state]
+# Whether the line starts inside a string (a cache per buffer: kept while
+# the text does not change).
+word hl-state-at
+    cbuf
+    with l b in
+        b @ Buf.hl_chg@ g_changes @ == b @ Buf.hl_line@ l @ <= and if
+            b @ Buf.hl_line@ b @ Buf.hl_state@
+        else
+            0 0
+        end
+        with from st in
+            from @ l @ < if
+                from @ lstart l @ lstart over - slice
+                with a n in
+                    0
+                    with i in
+                        while i @ n @ < do
+                            a @ i @ + n @ i @ - 10 index_of_byte
+                            dup 0 < if drop n @ i @ - end
+                            with len in
+                                a @ i @ + len @ st @ hl-line st swap !
+                                i i @ len @ + 1 + !
+                            end
+                        end
+                    end
+                    a @ n @ str_free
+                end
+            end
+            b @ g_changes @ Buf.hl_chg! b @ l @ Buf.hl_line! b @ st @ Buf.hl_state!
+            st @
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Drawing
+# ---------------------------------------------------------------------------
+
+#digits [* | n] -> [* | k]
+word digits 1 swap while dup 9 > do 10 / swap 1 + swap end drop end
+
+#gutter [* | win] -> [* | cols]
+# The columns of the line numbers (0 without them).
+word gutter g_number @ not if drop 0 ret end Win.buf@ drop nlines digits 1 + 3 max end
+
+#scroll-to-cursor [*] -> [*]
+# The window's top line and first column moved so that the cursor shows.
+word scroll-to-cursor
+    g_win @ cline cur-col
+    with w l c in
+        l @ w @ Win.top@ < if w @ l @ Win.top! end
+        l @ w @ Win.top@ w @ Win.h@ + >= if w @ l @ w @ Win.h@ - 1 + Win.top! end
+        w @ Win.w@ w @ gutter - 1 max
+        with tw in
+            c @ w @ Win.left@ < if w @ c @ Win.left! end
+            c @ w @ Win.left@ tw @ + >= if w @ c @ tw @ - 1 + Win.left! end
+        end
+    end
+end
+
+#sel-range [*] -> [*, start | end]
+# Visual mode's selection (positions, end not included), -1 -1 outside.
+word sel-range
+    g_mode @ M_VISUAL == g_mode @ M_VLINE == or not if -1 -1 ret end
+    g_vanchor @ tb_mark_pos cpos
+    g_mode @ M_VLINE == if range-lines ret end
+    2dup min -rot max next-char
+end
+
+#draw-line [*, win, row, line, sel_s | sel_e] -> [*]
+# A line of text in the window's row: highlighted, the selection reversed.
+word draw-line
+    with w r l ss se in
+        w @ Win.col@ w @ gutter + w @ Win.col@ w @ Win.w@ + w @ Win.left@
+        l @ ltext l @ lstart
+        with x0 xe left a n ls in
+            w @ Win.buf@ l2-file?
+            dup if l @ hl-state-at a @ n @ rot hl-line drop end
+            with hl in
+                0 0
+                with p col in
+                    while p @ n @ < do
+                        a @ n @ p @ col @ g-width
+                        a @ n @ p @ g-next
+                        with cw np in
+                            col @ left @ >= col @ cw @ + left @ - x0 @ + xe @ <= and if
+                                hl @ if g_hl @ strbuf_data p @ + c@ hl-attr else 0 end
+                                ls @ p @ + ss @ >= ls @ p @ + se @ < and if TUI_REVERSE bor end
+                                with at in
+                                    col @ left @ - x0 @ +
+                                    with x in
+                                        a @ p @ + c@
+                                        dup 9 == if
+                                            drop g_scr @ r @ x @ 1 cw @ 32 at @ tui_fill
+                                        else
+                                            dup 32 < over 127 == or if
+                                                g_scr @ r @ x @ 94 at @ tui_set
+                                                64 + 127 band
+                                                with cc in g_scr @ r @ x @ 1 + cc @ at @ tui_set end
+                                            else
+                                                drop a @ p @ + n @ p @ - utf8_decode drop
+                                                with cp in g_scr @ r @ x @ cp @ at @ tui_set end
+                                                cw @ 2 == if g_scr @ r @ x @ 1 + 0 at @ tui_set end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            col col @ cw @ + !
+                            p np @ !
+                        end
+                    end
+                    # (a selected line's end shows as one cell)
+                    ls @ n @ + ss @ >= ls @ n @ + se @ < and col @ left @ >= and if
+                        col @ left @ - x0 @ + dup xe @ < if g_scr @ r @ rot 32 TUI_REVERSE tui_set else drop end
+                    end
+                end
+            end
+            a @ n @ str_free
+        end
+    end
+end
+
+#status-text [* | win] -> [*, addr | len]
+# The window's status line's text, a new string.
+word status-text
+    with w in
+        64 strbuf_new 32 strbuf_append_char
+        w @ Win.buf@ buf-name strbuf_append
+        w @ Win.buf@ Buf.tb@ tb_modified? if " [+]" strbuf_append end
+        strbuf_detach
+    end
+end
+
+#draw-win [* | win] -> [*]
+word draw-win
+    with w in
+        g_win @
+        w @ g_win swap !
+        with saved in
+            w @ saved @ == if scroll-to-cursor end
+            w @ gutter sel-range w @ saved @ != if 2drop -1 -1 end
+            with gw ss se in
+                w @ Win.h@ upto
+                    with i in
+                        w @ Win.top@ i @ +
+                        with l in
+                            w @ Win.row@ i @ +
+                            with r in
+                                g_scr @ r @ w @ Win.col@ 1 w @ Win.w@ 32 0 tui_fill
+                                l @ nlines < if
+                                    gw @ if
+                                        # (int>str's buffer is static: not freed)
+                                        l @ 1 + int>str
+                                        with na nn in
+                                            g_scr @ r @ w @ Win.col@ gw @ nn @ - 1 - + na @ nn @ TUI_BRIGHT TUI_BLACK + tui_color tui_put drop
+                                        end
+                                    end
+                                    w @ r @ l @ ss @ se @ draw-line
+                                else
+                                    g_scr @ r @ w @ Win.col@ "~" TUI_BLUE tui_color tui_put drop
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            # the status line
+            w @ Win.row@ w @ Win.h@ +
+            w @ saved @ == if TUI_REVERSE TUI_BOLD bor else TUI_REVERSE end
+            with r at in
+                g_scr @ r @ w @ Win.col@ 1 w @ Win.w@ 32 at @ tui_fill
+                64 strbuf_new
+                cline 1 + strbuf_append_int 58 strbuf_append_char cur-col 1 + strbuf_append_int
+                "  " strbuf_append
+                nlines w @ Win.h@ <= if "All" strbuf_append else
+                    w @ Win.top@ 0 == if "Top" strbuf_append else
+                        w @ Win.top@ w @ Win.h@ + nlines >= if "Bot" strbuf_append else
+                            w @ Win.top@ 100 * nlines w @ Win.h@ - / strbuf_append_int 37 strbuf_append_char
+                        end
+                    end
+                end
+                32 strbuf_append_char
+                strbuf_detach
+                with pa pn in
+                    pa @ pn @ tui_width
+                    with pw in
+                        pw @ w @ Win.w@ 2 - < if g_scr @ r @ w @ Win.col@ w @ Win.w@ + pw @ - pa @ pn @ at @ tui_put drop else pw 0 ! end
+                        # (the name in what is left, cut to fit)
+                        w @ status-text
+                        with sa sn in g_scr @ r @ w @ Win.col@ sa @ sn @ at @ w @ Win.w@ pw @ - tui_put_pad sa @ sn @ str_free end
+                    end
+                    pa @ pn @ str_free
+                end
+            end
+            g_win saved @ !
+        end
+    end
+end
+
+#draw-seps [* | node] -> [*]
+# The │ between windows side by side.
+word draw-seps
+    with n in
+        n @ Node.kind@ NK_WIN == if ret end
+        n @ Node.kids@
+        with kids in
+            kids @ da_len upto
+                with i in
+                    kids @ i @ da_get draw-seps
+                    n @ Node.kind@ NK_COLS == i @ kids @ da_len 1 - < and if
+                        kids @ i @ da_get
+                        while dup Node.kind@ NK_WIN != do Node.kids@ dup da_len 1 - da_get end
+                        Node.win@
+                        with w in
+                            g_scr @ w @ Win.row@ w @ Win.col@ w @ Win.w@ + w @ Win.h@ 1 + TUI_REVERSE tui_vline
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#draw [*] -> [*]
+# Everything onto the screen (tui_render writes what changed).
+word draw
+    g_scr @ tui_rows g_scr @ tui_cols
+    with rows cols in
+        g_root @ 0 0 rows @ 1 - 1 max cols @ layout
+        g_wins @ da_len upto g_wins @ swap da_get draw-win end
+        g_root @ draw-seps
+        # the last row: the command line, a message or the mode
+        g_scr @ rows @ 1 - 0 1 cols @ 32 0 tui_fill
+        g_mode @ M_CMD == if
+            g_scr @ rows @ 1 - 0 g_cmdkind @ 0 tui_set
+            g_cmd @ g_scr @ rows @ 1 - 1 cols @ 1 - 0 tui_input_draw
+            ret
+        end
+        g_msg @ strbuf_len if
+            g_scr @ rows @ 1 - 0 g_msg @ strbuf_str g_msg_err @ if TUI_RED tui_color else 0 end cols @ tui_put_pad
+        else
+            g_mode @ M_INSERT == if "-- INSERT --" else
+                g_mode @ M_VISUAL == if "-- VISUAL --" else
+                    g_mode @ M_VLINE == if "-- VISUAL LINE --" else "" end
+                end
+            end
+            with ma mn in g_scr @ rows @ 1 - 0 ma @ mn @ TUI_BOLD tui_put drop end
+            g_macro @ if
+                g_scr @ rows @ 1 - 20 "recording @" TUI_BOLD tui_put
+                with c in g_scr @ rows @ 1 - c @ g_macro @ 96 + TUI_BOLD tui_set end
+            end
+        end
+        # the keys of a command half typed
+        64 strbuf_new
+        g_count @ if g_count @ strbuf_append_int end
+        g_op @ if g_op @ strbuf_append_char end
+        g_pend @ da_len upto g_pend @ swap da_get dup 127 < over 32 >= and if strbuf_append_char else drop end end
+        strbuf_detach
+        with ka kn in
+            kn @ 0 > if g_scr @ rows @ 1 - cols @ 12 - 0 max ka @ kn @ 0 tui_put drop end
+            ka @ kn @ str_free
+        end
+        # the cursor
+        g_win @ cline over Win.top@ - over Win.row@ + swap
+        dup Win.col@ over gutter + cur-col rot Win.left@ - +
+        g_scr @ -rot tui_cursor
+        g_scr @ g_mode @ M_INSERT == if TUI_CURSOR_BAR else TUI_CURSOR_BLOCK end tui_cursor_shape
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Running
+# ---------------------------------------------------------------------------
+
+#lev-init [*] -> [*]
+# The editor's state, before any file.
+word lev-init
+    8 da_new g_bufs swap !
+    8 da_new g_wins swap !
+    64 strbuf_new g_msg swap !
+    tui_input_new g_cmd swap !
+    strlist_new g_hist swap !
+    8 da_new g_pend swap !
+    8 da_new g_maps swap ! 8 da_new g_prefs swap !
+    KM_COUNT upto drop g_maps 64 smap_new push g_prefs 64 smap_new push end
+    28 da_new g_regs swap ! 28 da_new g_reglines swap !
+    28 upto drop g_regs 16 strbuf_new push g_reglines 0 push end
+    27 da_new g_macros swap !
+    27 upto drop g_macros 8 da_new push end
+    8 da_new g_macro_keys swap !
+    64 strbuf_new g_search swap !
+    64 strbuf_new g_hl swap !
+    16 da_new g_dot swap ! 16 da_new g_rec swap !
+    32 smap_new g_cmds swap !
+    g_regsel -1 ! g_tstart -1 !
+    g_tabstop 8 ! g_sw 4 ! g_expand 1 ! g_autoindent 1 ! g_number 1 !
+    g_sdir 1 !
+    g_mode M_NORMAL !
+    define-keys
+    define-commands
+end
+
+#lev-open [* | files] -> [*]
+# A buffer for each file (an empty one for none), the first in a window.
+word lev-open
+    with files in
+        files @ strlist_len 0 == if tb_new buf-new else
+            files @ strlist_len upto files @ swap strlist_get buf-open drop end
+            g_bufs @ 0 da_get
+        end
+        win-new
+        dup g_win swap !
+        NK_WIN swap node-new g_root swap !
+    end
+end
+
+#run-headless [*, rows, cols, keys | keys_len] -> [*]
+# The keys on a screen of that size, without a terminal (each part
+# between newlines read on its own), then the screen printed.
+word run-headless
+    with r c ka kn in
+        r @ c @ tui_screen_new g_scr swap !
+        g_headless 1 !
+        draw
+        ka @ kn @ 10 split_char
+        with parts in
+            parts @ strlist_len upto
+                parts @ swap strlist_get tui_feed
+                begin
+                    tui_next_key dup TUI_KEY_NONE == if drop break end
+                    handle
+                    g_quit @ if break end
+                again
+                g_quit @ if break end
+            end
+            parts @ strlist_free
+        end
+        # (the screen, unless the editor quit)
+        g_quit @ not if draw g_scr @ tui_text write_buf end
+    end
+end
+
+#on-key [* | key] -> [*]
+# A key from the terminal (the loop calls it).
+word on-key
+    dup TUI_KEY_RESIZE == if drop g_scr @ tui_term_size tui_screen_resize draw g_scr @ tui_render ret end
+    dup TUI_KEY_EOF == if drop g_loop @ ev_stop ret end
+    dup 26 == g_mode @ M_NORMAL == and if drop tui_suspend g_scr @ tui_invalidate draw g_scr @ tui_render ret end
+    handle
+    g_quit @ if g_loop @ ev_stop ret end
+    # (more keys waiting: drawn after them)
+    tui_pending 0 == if draw g_scr @ tui_render end
+end
+
+#run-tui [*] -> [*]
+# The editor on the terminal until it quits.
+word run-tui
+    tui_init not if "lev: cannot use the terminal" eputs 1 exit end
+    tui_term_size tui_screen_new g_scr swap !
+    1 tui_paste
+    ev_new g_loop swap !
+    g_loop @ &on-key quot tui_ev_attach
+    with te in
+        draw g_scr @ tui_render
+        g_loop @ ev_run
+        te @ tui_ev_detach
+    end
+    g_loop @ ev_free
+    tui_end
+end
+
+#parse-screen [*, addr | len] -> [*, rows, cols | ok]
+# ROWSxCOLS.
+word parse-screen
+    120 split_char
+    with parts in
+        parts @ strlist_len 2 == if
+            parts @ 0 strlist_get parse_int parts @ 1 strlist_get parse_int
+            with r rok c cok in r @ c @ rok @ cok @ and r @ 2 > and c @ 9 > and end
+        else
+            0 0 0
+        end
+        parts @ strlist_free
+    end
+end
+
+word main
+    lev-init
+    strlist_new 0 0 0 0 -1
+    with files rows cols ka kn first in
+        1
+        with i in
+            while i @ argc < do
+                i @ arg
+                with a n in
+                    a @ n @ "--screen" streq i @ 1 + argc < and if
+                        i @ 1 + arg parse-screen not if "lev: --screen takes ROWSxCOLS" eputs 2 exit end
+                        cols swap ! rows swap !
+                        i i @ 2 + ! continue
+                    end
+                    a @ n @ "--keys" streq i @ 1 + argc < and if
+                        i @ 1 + arg kn swap ! ka swap !
+                        i i @ 2 + ! continue
+                    end
+                    a @ n @ "--help" streq a @ n @ "-h" streq or if
+                        "usage: lev [+LINE] [FILE...]\n       lev --screen ROWSxCOLS --keys KEYS [FILE...]" puts 0 exit
+                    end
+                    n @ 1 > a @ c@ 43 == and if a @ 1 + n @ 1 - parse_int if first swap ! else drop end i i @ 1 + ! continue end
+                    files @ a @ n @ strlist_push files swap !
+                    i i @ 1 + !
+                end
+            end
+        end
+        files @ lev-open
+        files @ strlist_free
+        first @ 0 > if first @ 1 - nlines 1 - min first-nonblank cpos! end
+        rows @ if rows @ cols @ ka @ kn @ run-headless else run-tui end
+    end
+    0
+end

@@ -1,0 +1,297 @@
+# The editor (tools/lev.sl, `l2 lev`), built by the compiler under test:
+# its commands run without a terminal (--screen, --keys) on files in the
+# scratch directory, each checked by the file it leaves (the keys end
+# with :w) or by the screen it shows; and, when `script` is there, a run
+# on a pseudo-terminal.
+#
+#   build/l2c tools/l2tests/test_lev.sl -o build/l2tests/test_lev
+#   build/l2tests/test_lev
+
+import ./tools_support.sl
+
+global __lev_tool           # the editor this test built (a path), or 0
+
+#ctl-keys [*, addr | len] -> [*, addr | len]
+# The keys with ^X written for Ctrl-X (^? for Backspace, ^^ for ^), a new
+# string.
+word ctl-keys
+    with a n in
+        n @ strbuf_new
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@ 94 == i @ 1 + n @ < and if
+                    a @ i @ + 1 + c@
+                    dup 94 == if drop 94 else dup 63 == if drop 127 else 64 - end end
+                    strbuf_append_char
+                    i i @ 2 + !
+                    continue
+                end
+                a @ i @ + c@ strbuf_append_char
+                i i @ 1 + !
+            end
+        end
+        strbuf_detach
+    end
+end
+
+#lev [*, file, file_len, text, text_len, keys, keys_len, size | size_len] -> [*]
+# Writes the text to the file (in the scratch directory) and runs the
+# editor on it with the keys (^X for Ctrl-X, see ctl-keys) on a screen of
+# the size (ROWSxCOLS): out is the screen.
+word lev
+    2swap ctl-keys 2swap
+    with fa fn ta tn ka kn sa sn in
+        fa @ fn @ ta @ tn @ write-scratch
+        with pa pn in
+            __lev_tool "lev" __sup_tool dup strlen cmd_new
+            # (the file by its name: the editor runs in the scratch directory)
+            "--screen" cmd_arg sa @ sn @ cmd_arg "--keys" cmd_arg ka @ kn @ cmd_arg fa @ fn @ cmd_arg
+            scratch cmd_cwd run
+            ok
+        end
+    end
+end
+
+#edits [*, text, text_len, keys, keys_len, expected | expected_len] -> [*]
+# The file the keys (then :w) leave of the text.
+word edits
+    with ta tn ka kn ea en in
+        "e.txt" ta @ tn @ ka @ kn @ "\n:w\r" str_cat "6x40" lev
+        "e.txt" read-scratch ea @ en @ assert-str=
+    end
+end
+
+#text3 [*] -> [*, addr | len]
+word text3 "hello world\nsecond line\n  third\n" end
+
+test "moving, inserting, writing"
+    text3 "jwiNEW \e" "hello world\nsecond NEW line\n  third\n" edits
+    text3 "jjA!\e" "hello world\nsecond line\n  third!\n" edits
+    text3 "GI-\e" "hello world\nsecond line\n  -third\n" edits
+    text3 "oNEXT\e" "hello world\nNEXT\nsecond line\n  third\n" edits
+    text3 "jjOprev\e" "hello world\nsecond line\n  prev\n  third\n" edits
+    text3 "$a.\e" "hello world.\nsecond line\n  third\n" edits
+    # (a file that ends without a newline gets one)
+    "x" "A!\e" "x!\n" edits
+    "" "ihello\e" "hello\n" edits
+end
+
+test "operators and motions"
+    text3 "dd" "second line\n  third\n" edits
+    text3 "2dd" "  third\n" edits
+    text3 "Gdd" "hello world\nsecond line\n" edits
+    text3 "dw" "world\nsecond line\n  third\n" edits
+    text3 "d$" "\nsecond line\n  third\n" edits
+    text3 "wD" "hello \nsecond line\n  third\n" edits
+    text3 "3x" "lo world\nsecond line\n  third\n" edits
+    text3 "$X" "hello word\nsecond line\n  third\n" edits
+    text3 "cwHEY\e" "HEY world\nsecond line\n  third\n" edits
+    text3 "jjccnew\e" "hello world\nsecond line\n  new\n" edits
+    text3 "wC!\e" "hello !\nsecond line\n  third\n" edits
+    text3 "dfo" " world\nsecond line\n  third\n" edits
+    text3 "dto" "o world\nsecond line\n  third\n" edits
+    text3 "2fox" "hello wrld\nsecond line\n  third\n" edits
+    text3 "$Fox" "hello wrld\nsecond line\n  third\n" edits
+    text3 "fo;x" "hello wrld\nsecond line\n  third\n" edits
+    text3 "dj" "  third\n" edits
+    text3 "jdk" "  third\n" edits
+    text3 "dG" "" edits
+    text3 "jdgg" "  third\n" edits
+    text3 "yyp" "hello world\nhello world\nsecond line\n  third\n" edits
+    text3 "yyjP" "hello world\nhello world\nsecond line\n  third\n" edits
+    text3 "ddp" "second line\nhello world\n  third\n" edits
+    text3 "xp" "ehllo world\nsecond line\n  third\n" edits
+    text3 "ywP" "hello hello world\nsecond line\n  third\n" edits
+    text3 "J" "hello world second line\n  third\n" edits
+    text3 "3J" "hello world second line third\n" edits
+    text3 ">>" "    hello world\nsecond line\n  third\n" edits
+    text3 "jj<<" "hello world\nsecond line\nthird\n" edits
+    text3 ">j" "    hello world\n    second line\n  third\n" edits
+    text3 "3rX" "XXXlo world\nsecond line\n  third\n" edits
+    text3 "~~~" "HELlo world\nsecond line\n  third\n" edits
+    text3 "gUw" "HELLO world\nsecond line\n  third\n" edits
+    text3 "g~~" "HELLO WORLD\nsecond line\n  third\n" edits
+    "a (b) c\n" "%x" "a (b c\n" edits
+    "a\nb\n\nc\n" "}dd" "a\nb\nc\n" edits
+end
+
+test "visual mode"
+    text3 "vjd" "econd line\n  third\n" edits
+    text3 "Vjd" "  third\n" edits
+    text3 "wvey$p" "hello worldworld\nsecond line\n  third\n" edits
+    text3 "vj~" "HELLO WORLD\nSecond line\n  third\n" edits
+    text3 "Vj>" "    hello world\n    second line\n  third\n" edits
+    text3 "lvlohd" "lo world\nsecond line\n  third\n" edits
+    text3 "VjJ" "hello world second line\n  third\n" edits
+    text3 "yiwwviwp" "hello hello\nsecond line\n  third\n" edits
+    text3 "yiwjviwp" "hello world\nhello line\n  third\n" edits
+    text3 "yyjVp" "hello world\nhello world\n  third\n" edits
+    text3 "yyGVp" "hello world\nsecond line\nhello world\n" edits
+end
+
+test "text objects"
+    "hello world foo\n" "wdiw" "hello  foo\n" edits
+    "hello world foo\n" "wdaw" "hello foo\n" edits
+    "hello world foo\n" "$daw" "hello world\n" edits
+    "a b c d\n" "wwciwX\e" "a b X d\n" edits
+    "f(a, (b), c)\n" "fbdi(" "f(a, (), c)\n" edits
+    "f(a, (b), c)\n" "fbda(" "f(a, , c)\n" edits
+    "f(a, (b), c)\n" "fadib" "f()\n" edits
+    "f(a, (b), c)\n" "di(" "f(a, (b), c)\n" edits
+    "x [1 2] y\n" "f1ci[z\e" "x [z] y\n" edits
+    "say \"abc\" and \"d\"\n" "fbdi\"" "say \"\" and \"d\"\n" edits
+    "say \"abc\" and \"d\"\n" "fdda\"" "say \"abc\" and \n" edits
+    "a\nb\n\nc\n" "dip" "\nc\n" edits
+    "a\nb\n\nc\n" "dap" "c\n" edits
+    "one two three\n" "wviwd" "one  three\n" edits
+end
+
+test "undo, redo, the repeat"
+    text3 "ddu" text3 edits
+    text3 "dwdwuu" text3 edits
+    text3 "dwu^R" "world\nsecond line\n  third\n" edits
+    text3 "ccA\e\nuccB\e\nu" text3 edits
+    # (an insertion is one change: one undo)
+    text3 "ione \e\nitwo \e\nu" "one hello world\nsecond line\n  third\n" edits
+    text3 "iab\e\n." "aabbhello world\nsecond line\n  third\n" edits
+    text3 "iab\e\nj." "abhello world\nsabecond line\n  third\n" edits
+    text3 "cwX\e\nw." "X X\nsecond line\n  third\n" edits
+    text3 "x.." "lo world\nsecond line\n  third\n" edits
+    text3 "ddj." "second line\n" edits
+    text3 "A;\e\nj." "hello world;\nsecond line;\n  third\n" edits
+    text3 "x3." "o world\nsecond line\n  third\n" edits
+end
+
+test "registers, marks, macros"
+    text3 "\"ayyj\"ap" "hello world\nsecond line\nhello world\n  third\n" edits
+    text3 "\"ayyjyy\"aP" "hello world\nhello world\nsecond line\n  third\n" edits
+    text3 "ma$`ax" "ello world\nsecond line\n  third\n" edits
+    text3 "jjma gg'ax" "hello world\nsecond line\n  hird\n" edits
+    text3 "qaxjq@a" "ello world\necond line\n  third\n" edits
+    text3 "qaxjq2@a" "ello world\necond line\n third\n" edits
+    text3 "qaxjq@a@@" "ello world\necond line\n third\n" edits
+end
+
+test "search, substitute and other commands"
+    text3 "/sec\rx" "hello world\necond line\n  third\n" edits
+    text3 "/o\rnx" "hello wrld\nsecond line\n  third\n" edits
+    text3 "G?o\rx" "hello world\nsecnd line\n  third\n" edits
+    text3 "?o\rx" "hello world\nsecnd line\n  third\n" edits
+    text3 "*x" "ello world\nsecond line\n  third\n" edits
+    text3 "d/th\r" "third\n" edits
+    text3 ":%s/o/0/g\r" "hell0 w0rld\nsec0nd line\n  third\n" edits
+    text3 ":s/o/0/\r" "hell0 world\nsecond line\n  third\n" edits
+    text3 ":2,3s/i/I/\r" "hello world\nsecond lIne\n  thIrd\n" edits
+    text3 ":%s/(\\w+) (\\w+)/\\2 \\1/\r" "world hello\nline second\n  third\n" edits
+    text3 ":2d\r" "hello world\n  third\n" edits
+    text3 ":%d\r" "" edits
+    text3 ":3\rx" "hello world\nsecond line\n  hird\n" edits
+    text3 "3Gx" "hello world\nsecond line\n  hird\n" edits
+end
+
+test "insert mode: indentation, Tab, Backspace, words"
+    "    a\n" "A\rb\e" "    a\n    b\n" edits
+    "    a\n" "o^Hx\e" "    a\nx\n" edits
+    "    a\n" "o^H^Hx\e" "    ax\n" edits
+    "    a\n" ":set noai\rA\rb\e" "    a\nb\n" edits
+    "x\n" "A\ty\e" "x   y\n" edits
+    "x\n" ":set noet\rA\ty\e" "x\ty\n" edits
+    "a\n" "A\r^?b\e" "ab\n" edits
+    "a\n" "A\r^?^?b\e" "b\n" edits
+    "one two\n" "A^W^Wx\e" "x\n" edits
+    "ab\n" "ix\e" "xab\n" edits
+end
+
+test "the screen: line numbers, the status line, the mode"
+    "s.txt" text3 "jw" "6x40" lev
+    out " 1 hello world
+ 2 second line
+ 3   third
+~
+ s.txt                         2:8  All
+
+" assert-str=
+    "s.txt" text3 "i" "5x40" lev
+    out "-- INSERT --" assert-contains
+    "s.txt" text3 "V" "5x40" lev
+    out "-- VISUAL LINE --" assert-contains
+    "s.txt" text3 "dd:set nonu\r" "5x40" lev
+    out "second line
+  third
+~
+ s.txt [+]                     1:1  All
+
+" assert-str=
+    "s.txt" text3 ":nope\r" "5x40" lev
+    out "not a command: nope" assert-contains
+    "s.txt" text3 ":q\r" "5x40" lev
+    out "" assert-str=
+    "s.txt" text3 "x:q\r" "5x40" lev
+    out "no write since last change" assert-contains
+end
+
+test "windows: split, side by side, moving, closing"
+    "b.txt" "b1\nb2\n" "" "4x10" lev
+    "s.txt" text3 ":sp b.txt\r" "12x40" lev
+    out " 1 b1
+ 2 b2
+~
+~
+ b.txt                         1:1  All
+ 1 hello world
+ 2 second line
+ 3   third
+~
+~
+ s.txt                         1:1  All
+
+" assert-str=
+    "s.txt" text3 ":vs b.txt\r^Wlj" "6x40" lev
+    out " 1 b1              │ 1 hello world
+ 2 b2              │ 2 second line
+~                  │ 3   third
+~                  │~
+ b.txt    1:1  All │ s.txt     2:1  All
+
+" assert-str=
+    "s.txt" text3 ":sp\r^Wc:q\r" "6x40" lev
+    out "" assert-str=
+    "s.txt" text3 ":sp\r:vs\r^Wo" "6x40" lev
+    out "│" assert-not-contains
+end
+
+test "long lines, tabs, wide characters"
+    "w.txt" "\tTab\t|x\n日本語 wide\nLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLEND\n" "" "6x30" lev
+    out " 1         Tab     |x
+ 2 日本語 wide
+ 3 LLLLLLLLLLLLLLLLLLLLLLLLLLL
+~
+ w.txt               1:1  All
+
+" assert-str=
+    "w.txt" "\tTab\t|x\n日本語 wide\nLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLEND\n" "jj$" "6x30" lev
+    out "LLLLLLLLLLLLLLLLLLLLEND" assert-contains
+    out " 3:43  All" assert-contains
+end
+
+test "an L2 file: drawn highlighted all the way through"
+    # (the editor's own source: strings over lines, comments, effects)
+    "lev.sl" "tools/lev.sl" root-path file_read drop "G^B^B^Bgg/q( \r" "30x100" lev
+    out "lev.sl" assert-contains
+end
+
+test "on a pseudo-terminal"
+    "script" have? not if "no script" skip-test end
+    "timeout" have? not if "no timeout" skip-test end
+    __lev_tool "lev" __sup_tool dup strlen
+    with p pn in
+        "(sleep 0.5; printf 'ihello from a terminal'; sleep 0.3; printf '\\033'; sleep 0.3; printf ':wq\\r'; sleep 0.3) | "
+        "timeout 20 script -qfec \"stty rows 20 cols 60; " str_cat p @ pn @ str_cat " t.txt\" /dev/null" str_cat
+        sh
+    end
+    code 0 assert=
+    out "\e[?1049h" assert-contains
+    out "\e[?1049l" assert-contains
+    "t.txt" read-scratch "hello from a terminal\n" assert-str=
+end

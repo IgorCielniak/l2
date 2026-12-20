@@ -1399,6 +1399,7 @@ missing or older than its source). It runs l2s, or l2c with `--compiler l2c`:
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
+| `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
 
 ### The REPL
 
@@ -1423,6 +1424,32 @@ l2c): the arrows, Home and End, Ctrl-A/E, Ctrl-B/F, Alt-B/F, Ctrl-K/U/W, Ctrl-L,
 Ctrl-C (drop the line) and Ctrl-D (at an empty line, leave). Up and Down go through
 the history, kept in `TEMP_DIR/repl_history` (`build/` by default, its last 1000
 lines), and Tab completes a word's name.
+
+### The editor
+
+`l2 lev [FILE...]` (`build/lev`, `tools/lev.sl`) is a modal editor written in L2,
+on `libs/text.sl` (the text: a piece table, marks, an undo tree), `libs/tui.sl`
+and `stdlib/evloop.sl`. Its keys are vi's:
+
+- **Normal mode** moves and edits, a count before a command repeating it: the
+  motions (`h j k l`, `w b e`, `0 ^ $`, `gg G`, `f t F T` with `; ,`, `%`, `{ }`,
+  `H M L`, `/ ? n N * #`, marks), the operators `d c y > < g~ gu gU` on a motion,
+  a text object (`iw aw i( a( i" a" ip ap` ...) or twice for lines, `x X D C s S
+  Y p P J r ~`, `u` and Ctrl-R on an undo tree, `.` (the last change again),
+  registers (`"a`), macros (`qa`, `@a`).
+- **Insert mode** (`i a I A o O`) types, indenting new lines as the one before;
+  Tab inserts spaces to the next stop, Backspace takes them back; Esc leaves it.
+- **Visual mode** (`v` characters, `V` lines) selects with the motions; an
+  operator acts on the selection, `p` replaces it.
+- **Windows**: `:sp` and `:vs` split, Ctrl-W with `h j k l w c o` moves between
+  them and closes them.
+- **Commands**: `:w [FILE]`, `:q`, `:wq`, `:x`, `:qa`, `:wa`, `:e FILE`, `:e!`,
+  `:bn`, `:bp`, `:b N`, `:ls`, `:N`, `:[range]s/re/text/[g]` (regex.sl), `:[range]d`,
+  `:set ts=N sw=N et noet nu nonu ai noai`.
+
+L2 files are highlighted (comments, strings, numbers, keywords, the names being
+defined, effect comments). `lev --screen ROWSxCOLS --keys KEYS FILE` runs without a
+terminal and prints the screen: tools/l2tests/test_lev.sl tests it so.
 
 A file starting with `#!/usr/bin/env -S l2 run` runs as a script. [editors/](editors/)
 has editor support (a tree-sitter grammar, a VS Code extension, Vim and Emacs modes),

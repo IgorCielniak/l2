@@ -51,6 +51,10 @@
 #   Ctrl-W x r R K J H L   their places: exchange, rotate, to the top, bottom, left, right
 #   :                      a command line (Up and Down: the ones before)
 #
+# The quickfix list (places to go through): gr (the word's references),
+# :grep RE [PATH...], :cdiag (the diagnostics); :copen :cclose :clist :cn
+# :cp :cc [N] :cfirst :clast (Enter on a line of its window goes there).
+#
 # Commands: :w [FILE]  :q  :q!  :wq  :x  :qa  :wa  :e FILE  :e!  :sp [FILE]
 # :earlier [N|Ns|Nm|Nh|Nd]  :later [...]  :undolist (the undo tree's branches)
 # :vs [FILE]  :close  :only  :res [N]  :vert CMD  :bn  :bp  :b N  :ls  :N (to line N)
@@ -216,6 +220,17 @@ struct Diag
     field flen 8
     field frep 8
     field frepn 8
+end
+
+# An entry of the quickfix list: a place (the file, line and column from
+# 1) and its text (strings it owns).
+struct Qf
+    field path 8
+    field pathn 8
+    field line 8
+    field col 8
+    field text 8
+    field textn 8
 end
 
 struct Win
@@ -390,6 +405,10 @@ global g_cmp                    # insert mode's completion: the candidates (a st
 global g_cmp_i                  # ... the one in the text (-1: what was typed),
 global g_cmp_start              # ... where the word starts, and what was typed (a strbuf)
 global g_cmp_typed
+global g_qf                     # the quickfix list: Qf records (a dyn_arr), the entry it is at,
+global g_qf_i
+global g_qf_buf                 # ... its buffer (0: not made yet), and what made it (a strbuf)
+global g_qf_title
 
 #push [*, cell | x] -> [*]
 # Pushes x onto the dyn_arr the cell holds (the cell gets the array back:
@@ -3814,6 +3833,10 @@ end
 # The command's argument, its spaces at the end left out.
 word ex-arg g_arg @ g_argn @ rtrim end
 
+#count-arg [*] -> [* | n]
+# A : command's argument as a count: 1 without one.
+word count-arg ex-arg dup 0 == if 2drop 1 ret end parse_int not if drop 1 end end
+
 #ex-write [*] -> [* | ok]
 # :w's work: the buffer to its file (the argument names one): 1 when
 # written.
@@ -4104,6 +4127,18 @@ word define-commands
     "bp" q( -1 ex-buffer ) cmd-define
     "b" q( 0 ex-buffer ) cmd-define
     "ls" &ex-ls quot cmd-define
+    "copen" &ex-copen quot cmd-define
+    "cclose" &ex-cclose quot cmd-define
+    "clist" &ex-clist quot cmd-define
+    "cn" q( g_qf_i @ count-arg + qf-go ) cmd-define
+    "cnext" q( g_qf_i @ count-arg + qf-go ) cmd-define
+    "cp" q( g_qf_i @ count-arg - qf-go ) cmd-define
+    "cprev" q( g_qf_i @ count-arg - qf-go ) cmd-define
+    "cc" q( ex-arg parse_int if 1 - else drop g_qf_i @ end qf-go ) cmd-define
+    "cfirst" q( 0 qf-go ) cmd-define
+    "clast" q( g_qf @ da_len 1 - qf-go ) cmd-define
+    "grep" &ex-grep quot cmd-define
+    "cdiag" &ex-cdiag quot cmd-define
     "earlier" q( -1 ex-earlier-later ) cmd-define
     "later" q( 1 ex-earlier-later ) cmd-define
     "undolist" &ex-undolist quot cmd-define
@@ -4176,6 +4211,18 @@ word define-command-docs
     "bp" ":bp" "the buffer before" doc-cmd
     "b" ":b N" "buffer N (as :ls numbers them)" doc-cmd
     "ls" ":ls" "the buffers: % the window's, + one with changes not written" doc-cmd
+    "copen" ":copen" "the quickfix list in a window at the bottom (Enter on a line goes to its place)" doc-cmd
+    "cclose" ":cclose" "the quickfix list's window closed" doc-cmd
+    "clist" ":clist" "the quickfix list, over the windows" doc-cmd
+    "cn" ":cn [N]" "the quickfix list's next entry (N on)" doc-cmd
+    "cnext" ":cnext [N]" "the same as :cn" doc-cmd
+    "cp" ":cp [N]" "the quickfix list's entry before (N back)" doc-cmd
+    "cprev" ":cprev [N]" "the same as :cp" doc-cmd
+    "cc" ":cc [N]" "the quickfix list's entry N (the one it is at again)" doc-cmd
+    "cfirst" ":cfirst" "the quickfix list's first entry" doc-cmd
+    "clast" ":clast" "the quickfix list's last entry" doc-cmd
+    "grep" ":grep RE [PATH...]" "the lines the regex matches in the files (under the directories; the working directory's without a path) on the quickfix list" doc-cmd
+    "cdiag" ":cdiag" "the buffer's diagnostics (from :check) on the quickfix list" doc-cmd
     "earlier" ":earlier [N|Ns|Nm|Nh|Nd]" "N changes back in the order they were made (g-), or the text as it was that long before" doc-cmd
     "later" ":later [N|Ns|Nm|Nh|Nd]" "N changes on (g+), or the text as it was that long after" doc-cmd
     "undolist" ":undolist" "the last change of each branch of the undo tree: its number, how many changes, when" doc-cmd
@@ -4303,6 +4350,7 @@ word define-keys
     # commands
     KM_NORMAL "K" &c-hover quot key-map
     KM_NORMAL "gd" &c-definition quot key-map
+    KM_NORMAL "gr" &c-references quot key-map
     KM_NORMAL "g-" q( -1 c-undo-step ) key-map
     KM_NORMAL "g+" q( 1 c-undo-step ) key-map
     KM_NORMAL "<C-o>" &c-jump-back quot key-map
@@ -4500,6 +4548,7 @@ word define-key-docs
     KM_NORMAL "L2 FILES" doc-key-head
     KM_NORMAL "K" "the word at the cursor's effect, place and comment, in a box" doc-key
     KM_NORMAL "gd" "to the word's definition (in its file)" doc-key
+    KM_NORMAL "gr" "the places that name the word on the quickfix list (an L2 file: its tokens in the files the analysis read and the L2 buffers; else its whole-word matches in the buffers)" doc-key
     KM_NORMAL "g- g+" "to the change made before, after this one, on whichever branch of the undo tree" doc-key
     KM_NORMAL "]d [d" "the next diagnostic, the one before" doc-key
     KM_NORMAL "MODES, WINDOWS, FILES" doc-key-head
@@ -4622,6 +4671,10 @@ word handle
         # Ctrl-W o are what they are elsewhere)
         g_mode @ M_NORMAL == cbuf term? and idle? and if
             k @ term-normal-key if ret end
+        end
+        # (in the quickfix list's buffer: Enter goes to the entry)
+        g_mode @ M_NORMAL == cbuf qf? and idle? and if
+            k @ qf-key if ret end
         end
         # (in the help: q closes it, Enter follows a link)
         g_mode @ M_NORMAL == cbuf help? and idle? and if
@@ -5276,6 +5329,441 @@ word c-next-diag
         best @ 0 < if "no more diagnostics" say ret end
         best @ dup lstart swap diag-at-line Diag.col@ + best @ lend min cpos! clamp-normal set-want
     end
+end
+
+# ---------------------------------------------------------------------------
+#  The quickfix list: places to go through (gr's references, :grep's
+#  matches, :cdiag's diagnostics)
+# ---------------------------------------------------------------------------
+
+#qf-clear [*, title | title_len] -> [*]
+# The list emptied, for what the title says made it next.
+word qf-clear
+    g_qf @ da_len upto
+        g_qf @ swap da_get
+        with e in e @ Qf.path@ e @ Qf.pathn@ str_free e @ Qf.text@ e @ Qf.textn@ str_free e @ hfree end
+    end
+    g_qf @ da_clear drop g_qf_i 0 !
+    g_qf_title @ strbuf_reset -rot strbuf_append drop
+end
+
+#qf-add [*, path, path_len, line, col, text | text_len] -> [*]
+# An entry at the end of the list (the strings copied; the text's spaces
+# at its ends cut).
+word qf-add
+    with pa pn l c ta tn in
+        Qf.size halloc
+        with e in
+            pa @ pn @ str_copy
+            with xa xn in e @ xa @ Qf.path! e @ xn @ Qf.pathn! end
+            ta @ tn @ trim str_copy
+            with xa xn in e @ xa @ Qf.text! e @ xn @ Qf.textn! end
+            e @ l @ Qf.line! e @ c @ Qf.col!
+            g_qf e @ push
+        end
+    end
+end
+
+#qf? [* | buf] -> [* | flag]
+word qf? dup 0 != swap g_qf_buf @ == and end
+
+#rel-path [*, addr | len] -> [*, addr | len]
+# A path under the working directory from there (a part of the path),
+# else as short-path makes it.
+word rel-path
+    getcwd
+    with a n ca cn in
+        n @ cn @ > if a @ n @ ca @ cn @ starts_with? a @ cn @ + c@ 47 == and else 0 end
+        ca @ cn @ str_free
+        if a @ cn @ + 1 + n @ cn @ - 1 - ret end
+        a @ n @ short-path
+    end
+end
+
+#qf-text [*] -> [*, addr | len]
+# The list as its buffer shows it: FILE:LINE:COL: TEXT lines (a new
+# string).
+word qf-text
+    256 strbuf_new
+    g_qf @ da_len upto
+        g_qf @ swap da_get
+        with e in
+            e @ Qf.path@ e @ Qf.pathn@ rel-path strbuf_append 58 strbuf_append_char
+            e @ Qf.line@ strbuf_append_int 58 strbuf_append_char e @ Qf.col@ strbuf_append_int
+            ": " strbuf_append e @ Qf.text@ e @ Qf.textn@ strbuf_append 10 strbuf_append_char
+        end
+    end
+    strbuf_detach
+end
+
+#qf-refresh [*] -> [*]
+# The list's buffer (when there is one) made the list again.
+word qf-refresh
+    g_qf_buf @ 0 == if ret end
+    qf-text
+    with a n in
+        a @ n @ tb_from dup tb_mark_saved
+        g_qf_buf @ swap buf-retext
+        a @ n @ str_free
+    end
+end
+
+#qf-buf [*] -> [* | buf]
+# The list's buffer, made the first time.
+word qf-buf
+    g_qf_buf @ if g_qf_buf @ ret end
+    qf-text
+    with a n in
+        a @ n @ tb_from dup tb_mark_saved buf-new
+        with b in
+            "[Quickfix List]" str_copy
+            with xa xn in b @ xa @ Buf.name! b @ xn @ Buf.namen! end
+            g_qf_buf b @ !
+        end
+        a @ n @ str_free
+        g_qf_buf @
+    end
+end
+
+#qf-window [*] -> [* | win]
+# The window that shows the list, 0 for none.
+word qf-window
+    g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ qf? if ret end drop end
+    0
+end
+
+#qf-target [*] -> [* | win]
+# The window an entry is shown in: the current one, unless it is the
+# list's (or a terminal's): then another that shows a file.
+word qf-target
+    g_win @ Win.buf@ dup qf? swap term? or not if g_win @ ret end
+    g_wins @ da_len upto
+        g_wins @ swap da_get
+        dup Win.buf@ dup qf? swap term? or not if ret end
+        drop
+    end
+    g_win @
+end
+
+#qf-go [* | i] -> [*]
+# To entry i of the list (its file in a window that shows files), the
+# list's buffer's cursor on its line.
+word qf-go
+    with i in
+        g_qf @ da_len 0 == if "the quickfix list is empty" say-err ret end
+        i @ 0 max g_qf @ da_len 1 - min i swap !
+        g_qf_i i @ !
+        qf-window dup if
+            with qw in qw @ Win.cur@ qw @ Win.buf@ Buf.tb@ i @ tb_line_start tb_mark_set end
+        else drop end
+        g_qf @ i @ da_get
+        with e in
+            jump-push
+            qf-target g_win swap !
+            e @ Qf.path@ e @ Qf.pathn@ buf-open
+            dup cbuf != if g_win @ swap win-show else drop end
+            e @ Qf.line@ 1 - 0 max nlines 1 - min
+            with l in l @ lstart e @ Qf.col@ 1 max 1 - + l @ lend min cpos! end
+            clamp-normal set-want
+            64 strbuf_new 40 strbuf_append_char i @ 1 + strbuf_append_int " of " strbuf_append
+            g_qf @ da_len strbuf_append_int ") " strbuf_append e @ Qf.text@ e @ Qf.textn@ strbuf_append
+            strbuf_detach say-str
+        end
+    end
+end
+
+#qf-done [*] -> [*]
+# The list made: its buffer made again, the first entry gone to, and the
+# list's window opened when there is more than one.
+word qf-done
+    qf-refresh
+    g_qf @ da_len 0 == if "nothing found: " g_qf_title @ strbuf_str str_cat say-str g_msg_err 1 ! ret end
+    g_qf @ da_len 1 > qf-window 0 == and if ex-copen end
+    0 qf-go
+end
+
+#ex-copen [*] -> [*]
+# :copen: the list in a window at the bottom, ten lines high (the window
+# that shows it already, when there is one); the cursor stays.
+word ex-copen
+    qf-window dup if drop ret end drop
+    NK_ROWS win-room? not if "not enough room" say-err ret end
+    g_win @
+    with prev in
+        NK_ROWS qf-buf win-split
+        NK_ROWS 0 win-to-edge
+        NK_ROWS g_qf @ da_len 10 min 2 max win-resize
+        g_win @ Win.cur@ g_win @ Win.buf@ Buf.tb@ g_qf_i @ tb_line_start tb_mark_set
+        g_win prev @ !
+    end
+end
+
+#ex-cclose [*] -> [*]
+# :cclose: the list's window closed.
+word ex-cclose
+    qf-window dup if win-close else drop end
+end
+
+#ex-clist [*] -> [*]
+# :clist: the list, over the windows.
+word ex-clist
+    g_qf @ da_len 0 == if "the quickfix list is empty" say ret end
+    qf-text
+    with a n in
+        g_qf_title @ strbuf_str "\n" str_cat 2dup a @ n @ str_cat 2swap str_free
+        2dup popup str_free
+        a @ n @ str_free
+    end
+end
+
+#qf-key [* | key] -> [* | done]
+# Normal mode in the list's buffer: Enter goes to the entry on the line.
+word qf-key
+    TUI_KEY_ENTER == if cline qf-go 1 ret end
+    0
+end
+
+#refs-in [*, path, path_len, text, text_len, name | name_len] -> [*]
+# The tokens NAME (and &NAME) of the text on the quickfix list.
+word refs-in
+    with pa pn ta tn na nn in
+        ta @ tn @ ll_tokens
+        with toks in
+            0
+            while dup toks @ ll_ntoks < do
+                toks @ over 4 ll_tok LK_WORD == if
+                    ta @ tn @ toks @ 3 pick ll_text na @ nn @ _ls_name_skip
+                    dup 0 >= if
+                        toks @ 2 pick 0 ll_tok +
+                        with at in
+                            ta @ tn @ at @ line-end-of
+                            at @ while dup 0 > if ta @ over 1 - + c@ 10 != else 0 end do 1 - end
+                            with le ls in
+                                0 ta @ at @ ls @ do-count-lines
+                                with ln in
+                                    pa @ pn @ ln @ 1 + at @ ls @ - 1 + ta @ ls @ + le @ ls @ - qf-add
+                                end
+                            end
+                        end
+                    else drop end
+                end
+                1 +
+            end
+            drop
+            toks @ da_free
+        end
+    end
+end
+
+#do-count-lines [*, n, addr, pos | from] -> [* | n]
+# n plus the newlines of the text before pos (the line pos is on, from 0).
+word do-count-lines
+    drop
+    with n a p in
+        n @ p @ upto a @ swap + c@ 10 == if 1 + end end
+    end
+end
+
+#c-references [*] -> [*]
+# gr: the places that name the word at the cursor on the quickfix list:
+# in an L2 file, the tokens NAME and &NAME of the files the analysis read
+# (the buffers' texts for those open) and of the other L2 buffers; else
+# the word's whole-word matches in the buffers.
+word c-references
+    name-at-cursor
+    over c@ 38 == over 1 > and if
+        with oa on in oa @ 1 + on @ 1 - str_copy oa @ on @ str_free end
+    end
+    with na nn in
+        nn @ 0 == if "no word at the cursor" say-err na @ nn @ str_free ret end
+        "references of " na @ nn @ str_cat 2dup qf-clear str_free
+        cbuf l2-file? analyse and if
+            # (the files analysed, a buffer's text for one open)
+            ll_paths @ strlist_len upto
+                with i in
+                    ll_paths @ i @ strlist_get
+                    with fa fn in
+                        fa @ fn @ buf-find
+                        dup if Buf.tb@ tb_text else drop ll_texts @ i @ strlist_get str_copy end
+                        with ta tn in fa @ fn @ ta @ tn @ na @ nn @ refs-in ta @ tn @ str_free end
+                    end
+                end
+            end
+            # (and the L2 buffers the analysis did not read)
+            g_bufs @ da_len upto
+                g_bufs @ swap da_get
+                with b in
+                    b @ term? not b @ l2-file? and if
+                        b @ buf-abs
+                        with fa fn in
+                            ll_paths @ fa @ fn @ strlist_index_of 0 < if
+                                b @ Buf.tb@ tb_text
+                                with ta tn in fa @ fn @ ta @ tn @ na @ nn @ refs-in ta @ tn @ str_free end
+                            end
+                            fa @ fn @ str_free
+                        end
+                    end
+                end
+            end
+        else
+            na @ nn @ regex_escape
+            with ea en in
+                "\\b" ea @ en @ str_cat
+                with xa xn in xa @ xn @ "\\b" str_cat xa @ xn @ str_free end
+                ea @ en @ str_free
+            end
+            with ra rn in
+                ra @ rn @ 0 regex_compile
+                with re in
+                    re @ if
+                        g_bufs @ da_len upto
+                            g_bufs @ swap da_get
+                            with b in b @ term? not b @ qf? not and if b @ re @ grep-buf end end
+                        end
+                        re @ regex_free
+                    end
+                end
+                ra @ rn @ str_free
+            end
+        end
+        na @ nn @ str_free
+        qf-done
+    end
+end
+
+#grep-text [*, path, path_len, text, text_len | re] -> [*]
+# The text's lines the regex matches on the quickfix list (where on each
+# the first match starts).
+word grep-text
+    with pa pn ta tn re in
+        0 0
+        with ls ln in
+            while ls @ tn @ < do
+                ta @ tn @ ls @ line-end-of
+                with le in
+                    re @ ta @ ls @ + le @ ls @ - regex_search if
+                        re @ 0 regex_group drop
+                        with ms in pa @ pn @ ln @ 1 + ta @ ls @ + le @ ls @ - ms @ off-col 1 + ta @ ls @ + le @ ls @ - qf-add end
+                    end
+                    ls le @ 1 + ! ln ln @ 1 + !
+                end
+            end
+        end
+    end
+end
+
+#grep-buf [*, buf | re] -> [*]
+# The buffer's lines the regex matches on the quickfix list.
+word grep-buf
+    with b re in
+        b @ Buf.tb@ tb_text
+        with ta tn in
+            b @ Buf.tb@ tb_path dup 0 == if 2drop b @ buf-name end ta @ tn @ re @ grep-text
+            ta @ tn @ str_free
+        end
+    end
+end
+
+#grep-skip? [*, name | name_len] -> [* | flag]
+# A directory :grep does not go into: one starting with a dot, build/,
+# node_modules/.
+word grep-skip?
+    with a n in
+        n @ 0 > if a @ c@ 46 == else 0 end
+        a @ n @ "build" streq or a @ n @ "node_modules" streq or
+    end
+end
+
+#grep-file [*, path, path_len | re] -> [*]
+# The file's matches (a buffer's text for one open; not a file with a NUL
+# in its first 4096 bytes, taken as binary).
+word grep-file
+    with pa pn re in
+        pa @ pn @ buf-find
+        dup if re @ grep-buf ret end
+        drop
+        pa @ pn @ file_read not if 2drop ret end
+        with ta tn in
+            ta @ tn @ 4096 min 0 index_of_byte 0 < if pa @ pn @ ta @ tn @ re @ grep-text end
+            ta @ tn @ str_free
+        end
+    end
+end
+
+#grep-tree [*, dir, dir_len | re] -> [*]
+# The files under the directory (not grep-skip?'s), in order.
+word grep-tree
+    with da dn re in
+        da @ dn @ listdir
+        dup 0 < if drop ret end
+        with dl in
+            dl @ dl_len upto
+                with i in
+                    dl @ i @ dl_name
+                    with na nn in
+                        dn @ 1 == if da @ c@ 46 == else 0 end if na @ nn @ str_copy else da @ dn @ na @ nn @ path_join end
+                        with p pn in
+                            p @ pn @ is_dir? if
+                                na @ nn @ grep-skip? not p @ pn @ is_symlink? not and if p @ pn @ re @ grep-tree end
+                            else
+                                p @ pn @ re @ grep-file
+                            end
+                            p @ pn @ str_free
+                        end
+                    end
+                end
+            end
+            dl @ dl_free
+        end
+    end
+end
+
+#ex-grep [*] -> [*]
+# :grep RE [PATH...]: the lines the regex matches in the files (and the
+# files under the directories) on the quickfix list; without a path, the
+# files under the working directory.
+word ex-grep
+    ex-arg dup 0 == if 2drop "grep: a pattern" say-err ret end
+    32 split_char
+    with parts in
+        parts @ 0 strlist_get 0 regex_compile
+        with re in
+            re @ 0 == if regex_error say-err parts @ strlist_free ret end
+            "grep " ex-arg str_cat 2dup qf-clear str_free
+            parts @ strlist_len 1 == if "." re @ grep-tree else
+                parts @ strlist_len 1 - upto
+                    1 + parts @ swap strlist_get
+                    with pa pn in
+                        pn @ if
+                            pa @ pn @ is_dir? if pa @ pn @ re @ grep-tree else pa @ pn @ re @ grep-file end
+                        end
+                    end
+                end
+            end
+            re @ regex_free
+        end
+        parts @ strlist_free
+    end
+    qf-done
+end
+
+#ex-cdiag [*] -> [*]
+# :cdiag: the buffer's diagnostics (from the last check) on the quickfix
+# list.
+word ex-cdiag
+    "diagnostics of " cbuf buf-name str_cat 2dup qf-clear str_free
+    cbuf Buf.diags@
+    with ds in
+        ds @ da_len upto
+            ds @ swap da_get
+            with d in
+                cbuf Buf.tb@ tb_path dup 0 == if 2drop cbuf buf-name end
+                d @ Diag.line@ 1 + d @ Diag.col@ 1 + d @ Diag.msg@ d @ Diag.msgn@ qf-add
+            end
+        end
+    end
+    g_qf @ da_len 0 == if qf-refresh "no diagnostics (:check makes them)" say ret end
+    qf-done
 end
 
 # ---------------------------------------------------------------------------
@@ -8743,6 +9231,7 @@ word lev-init
     g_hls 1 ! g_hls_on 1 ! g_incsearch 1 ! g_is_pos -1 !
     32 strbuf_new g_hl_pat swap ! 8 da_new g_shl swap !
     32 strbuf_new g_cmp_typed swap !
+    8 da_new g_qf swap ! 64 strbuf_new g_qf_title swap !
     g_mode M_NORMAL !
     define-keys
     define-commands

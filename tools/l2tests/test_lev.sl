@@ -311,6 +311,41 @@ test "insert mode: completion, the effect of the word typed"
     last-row "swap  [*, x1 | x2] -> [*, x2 | x1]" assert-contains
 end
 
+test "the quickfix list: :grep, :cn :cp :cc, its window, gr, :cdiag"
+    "q2.txt" "nothing\nfoo two\n" write-scratch 2drop
+    "q1.txt" "foo bar\nbaz foo\n" ":grep foo q1.txt q2.txt\r" "16x60" lev
+    out "q1.txt:2:5: baz foo" assert-contains
+    out "q2.txt:2:1: foo two" assert-contains
+    out "[Quickfix List]" assert-contains
+    last-row "(1 of 3) foo bar" assert-str=
+    "q1.txt" "foo bar\nbaz foo\n" ":grep foo q1.txt q2.txt\r\n:cn 2\r" "16x60" lev
+    last-row "(3 of 3) foo two" assert-str=
+    out " q2.txt " assert-contains
+    "q1.txt" "foo bar\nbaz foo\n" ":grep foo q1.txt q2.txt\r\n:clast\r\n:cp\r" "16x60" lev
+    last-row "(2 of 3) baz foo" assert-str=
+    "q1.txt" "foo bar\nbaz foo\n" ":grep foo q1.txt q2.txt\r\n:cc 2\r\n:cclose\r" "16x60" lev
+    out "[Quickfix List]" assert-not-contains
+    out "2:5" assert-contains
+    # (Enter on a line of the list's window: to its place, in the window
+    # above)
+    "q1.txt" "foo bar\nbaz foo\n" ":grep foo q1.txt q2.txt\r\n^Wjjj\r" "16x60" lev
+    last-row "(3 of 3) foo two" assert-str=
+    "q1.txt" "foo bar\n" ":grep zzz q1.txt\r" "16x60" lev
+    last-row "nothing found: grep zzz q1.txt" assert-str=
+    # (gr in an L2 file: the name's tokens, &NAME too)
+    "m.sl" "import stdlib.sl\nword helper 1 end\nword main\n    helper helper drop &helper drop\nend\n"
+    "jw\ngr" "16x70" lev
+    out "m.sl:4:25: helper helper drop &helper drop" assert-contains
+    last-row "(1 of 4) word helper 1 end" assert-str=
+    # (elsewhere, the lines with the word as a whole word, in the buffers)
+    "w.txt" "ab abc\nabc\nabc ab\n" "gr" "16x60" lev
+    out "w.txt:3:5: abc ab" assert-contains
+    out "w.txt:2:" assert-not-contains
+    last-row "(1 of 2) ab abc" assert-str=
+    "d.sl" "import stdlib.sl\nword main\n    nosuchword\nend\n" ":check\r\n:cdiag\r" "16x70" lev
+    last-row "(1 of 1) unknown word 'nosuchword'" assert-str=
+end
+
 test "the screen: line numbers, the status line, the mode"
     "s.txt" text3 "jw" "6x40" lev
     out " 1 hello world

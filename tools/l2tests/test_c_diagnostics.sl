@@ -1,6 +1,6 @@
 # The compiler under test (support.sl's l2c-path) reports errors as
 # recorded in tools/goldens/test_c_diagnostics.json (l2c's reports from
-# when they matched the Python compiler's, now frozen): the codes,
+# when they matched the Python compiler's, since removed): the codes,
 # messages, locations, source excerpts, notes and help, several parse
 # errors per compile (at most 20), then the count.  Warnings, notes and the
 # redefinition reports are checked too.

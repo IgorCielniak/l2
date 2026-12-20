@@ -67,8 +67,7 @@ ar rcs "${BUILD_DIR}/libl2c.a" "${BUILD_DIR}/l2_static.o"
 cc -O2 -fPIC -DL2_AS_LIBRARY -DL2_SOURCE_ROOT=\"${ROOT_DIR}\" -c "${ROOT_DIR}/main.c" -o "${BUILD_DIR}/l2_shared.o"
 cc -shared -o "${BUILD_DIR}/libl2c.so" "${BUILD_DIR}/l2_shared.o" -ldl
 
-# main.c's compiler as a program (tools/c_compile_parity.py compares what it
-# builds with the Python compiler's programs), with keystone linked in when
+# main.c's compiler as a program, with keystone linked in when
 # tools/build_keystone_static.sh has built tools/vendor/libkeystone.a (as the
 # Makefile links it: main.c refers to its functions weakly).
 KS_LINK=()

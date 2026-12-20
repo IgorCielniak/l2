@@ -74,6 +74,9 @@ end
 
 test "the Python bindings"
     need-lib
+    ".venv/bin/python" root-path is_file? not if
+        "python3" have? not if "Python is not installed" skip-test end
+    end
     with lib libn in
         root python-in "-c" cmd_arg
         "import sys

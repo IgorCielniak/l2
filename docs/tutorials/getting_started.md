@@ -11,8 +11,7 @@ explains them by example.
 
 ## Building the compiler
 
-You need Linux on x86-64, a C compiler (`cc`), Python 3.12 or newer, NASM and GNU
-`ld`. From the root of the repository:
+You need Linux on x86-64, a C compiler (`cc`), NASM and GNU `ld`. From the root of the repository:
 
 ```bash
 make                           # or: bash tools/build_l2_lib.sh
@@ -20,15 +19,14 @@ make                           # or: bash tools/build_l2_lib.sh
 
 This writes `build/l2c`, the compiler, and the runtime library (`build/libl2.a`,
 `build/libl2.so`). If `selfhost/l2s` (the compiler written in L2) is not there yet,
-the build makes it first. There are three compilers for the same language:
+the build makes it first. There are two compilers for the same language:
 
 | Compiler | What it is |
 |---|---|
 | `build/l2c` | the compiler in C; the one to use |
 | `selfhost/l2s` | the self-hosted compiler, written in L2; it compiles every program here too |
-| `python3 main.py` | the Python reference compiler; frozen, kept for the tests to compare with |
 
-All three are run as `COMPILER FILE -o PROGRAM`, and every example in this tutorial
+Both are run as `COMPILER FILE -o PROGRAM`, and every example in this tutorial
 behaves the same with each of them.
 
 ## Your first program

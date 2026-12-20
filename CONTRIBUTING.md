@@ -1,30 +1,26 @@
 # Contributing to L2
 
-L2 has three compilers for one language:
+L2 has two compilers for one language:
 
 - `l2c`, built from `main.c` (which is also a runtime library, `libl2c`): the
   primary compiler;
 - `l2s`, the self-hosted compiler, written in L2 (`selfhost/l2s.sl`; its binary
   `selfhost/l2s` is not tracked, the build makes it), with its library
-  `selfhost/libl2s.sl`, which is `libl2` by default;
-- the Python compiler (`main.py`, which drives `l2_main.py`).
+  `selfhost/libl2s.sl`, which is `libl2` by default.
 
-The Python compiler is **frozen**: it gets no new features. It stays as the
-reference implementation for what it already does, and the tests still compare
-`l2c` and `l2s` with it (diagnostics, compile-time events, assembly up to
-`-O2`). New features (`-O3` and what comes after) go into `l2c` and `l2s`
-alike: every suite can run against either. This file says how to build, how to
-run the tests, and what a change needs.
+A third, in Python (`main.py`, `l2_main.py`), was frozen on 2026-12-06 and
+removed on 2026-12-20; the results recorded from it (`tools/goldens/`) stay.
+Every feature goes into `l2c` and `l2s` alike: every suite can run against
+either. This file says how to build, how to run the tests, and what a change
+needs.
 
 ## Building
 
-You need a C compiler, GNU `ld`, NASM and Linux x86-64 (Python 3.12 or newer
-only for the frozen Python compiler, the Python bindings and the generators
-below).
+You need a C compiler, GNU `ld`, NASM and Linux x86-64 (Python 3 only for
+the Python bindings, `libs/l2.py`, and gdb's helper, `tools/gdb/l2.py`).
 `l2c` and `l2s` build programs with their own assembler and ELF writer by default
 (`ld` links the ones that call C or are libraries), so most of their builds do
-not run NASM; the Python compiler does (it uses nasm and ld by default), as do
-`--backend nasm` (or `L2_BACKEND=nasm`), the `--debug` build of an object or a
+not run NASM; `--backend nasm` (or `L2_BACKEND=nasm`), the `--debug` build of an object or a
 library, and the tests that compare the own assembler with nasm's bytes (NASM
 2.16.03, which it reproduces). For the tests, `bash tools/fetch_keystone.sh`
 vendors libkeystone (the tests that need it are skipped without it); `gdb` is
@@ -65,11 +61,7 @@ Makefile targets:
 | `make libl2s-l2` | `build/libl2s-l2.a`: l2s's library for L2 programs only, without the C API |
 | `make man` | the man pages `l2c(1)` and `l2(1)` in `build/man` |
 | `make test`, `make matrix` | the corpus through `tools/l2test.sl` with `l2c`; every suite (`build/l2matrix`, `tools/matrix.sl`) |
-| `make install`, `make uninstall` | installs (removes) `l2c`, `l2`, the libraries, `l2.h`, `libl2.pc`, the man pages, and the stdlib, the Python compiler and the tools under `PREFIX/share/l2` |
-
-The Python compiler needs no build. It compiles through a background daemon by
-default; after changing `l2_main.py` the daemon reloads itself, and
-`python3 main.py --daemon-stop` (or `L2_DAEMON=0`) takes it out of the picture.
+| `make install`, `make uninstall` | installs (removes) `l2c`, `l2`, the libraries, `l2.h`, `libl2.pc`, the man pages, and the stdlib, `l2s` and the tools under `PREFIX/share/l2` |
 
 ## The tests
 
@@ -83,8 +75,6 @@ Every test is written in L2, in two kinds:
   results, the self-hosted compilers, random programs, the libraries).
 
 `make matrix` runs all of it (`tools/matrix.sl`, built into `build/l2matrix`).
-The Python compiler (`main.py`, `l2_main.py`) is frozen: no test runs it, and its
-own Python tests (`tools/test_ct_*.py`) are kept but not run.
 
 ### The corpus: `tools/l2test.sl`
 
@@ -117,7 +107,6 @@ A case `NAME.sl` can have, next to it:
 | `NAME.stderr` | the expected stderr |
 | `NAME.stdin`, `NAME.args` | the program's input and arguments |
 | `NAME.compile.expected` | the expected compiler output: the errors of a test that must fail to compile, or the warnings of one that compiles |
-| `NAME.py.compile.expected` | the Python compiler's own compiler output, where it differs from `l2c`'s and `l2s`'s |
 | `NAME.asm.require`, `NAME.asm.forbid` | lines the assembly must, or must not, contain |
 | `NAME.asm.golden` | the assembly of the words NAME.sl defines (see below) |
 | `NAME.c` | C code compiled and linked into the test program |
@@ -179,8 +168,7 @@ build/l2tests/test_lints 'explain*'                           # after a build: s
 `build/l2tests/NAME` and runs it from the repository's root; it shows the build's
 warnings (a stack-effect warning in a suite is nearly always a bug in it).
 
-The compiler a suite tests is chosen as `tools/l2_target.py` chose it for the
-Python tools: `build/l2c` and main.c's library (`build/libl2c.*`) by default,
+The compiler a suite tests is `build/l2c` and main.c's library (`build/libl2c.*`) by default,
 `selfhost/l2s` and l2s's library (`build/libl2s.*`) with `L2_TARGET=l2s`; `L2C`,
 `L2_LIB` and `L2_LIB_STATIC` name each on its own. A test whose build is
 missing is skipped, unless `L2_REQUIRE_TARGET=1` (the matrix sets it): then it
@@ -253,7 +241,7 @@ skipped.
 
 ## Recorded results
 
-With the Python compiler frozen, the suites that compared `l2c` with it compare
+With the Python compiler gone, the suites that compared `l2c` with it compare
 the compiler under test with results recorded once (while the two still agreed)
 in `tools/goldens/NAME.json` (with `L2_TARGET=l2s`, `l2s` against the same
 recordings). `support.sl`'s `golden` reads and writes them (sorted keys, an
@@ -275,18 +263,12 @@ way (`test_c_leak_check`); one with stack-effect warnings needs them recorded
 | Suite | Checks against the recordings |
 |---|---|
 | `test_c_diagnostics` | errors, warnings, notes and help (codes, messages, places, counts) over `tools/diagnostic_cases` and the cases that must fail |
-| `test_c_stack_check` | the stack-effect and return-stack warnings over the corpus, the examples and `tools/stack_check_cases`, and the compile-time built-ins' effects against `docs.py`'s table |
+| `test_c_stack_check` | the stack-effect and return-stack warnings over the corpus, the examples and `tools/stack_check_cases`, and the compile-time built-ins' effects against `docs/compile_time_reference.txt` |
 | `test_c_leak_check` | `--leak-check` reports over the corpus and `tools/leak_check_cases` (addresses masked) |
-| `test_c_ct_scenarios` | the compile-time scenarios taken once from the frozen `tools/test_ct_*.py` (`tools/goldens/ct_scenarios.json`): accepted or rejected, as recorded |
+| `test_c_ct_scenarios` | the compile-time scenarios taken once from the Python compiler's `tools/test_ct_*.py` (`tools/goldens/ct_scenarios.json`): accepted or rejected, as recorded |
 | `test_c_vm_parity` | every compile-time word of the library's VM, snippet by snippet |
 | `test_c_flags`, `test_c_previews`, `test_c_events`, `test_lints`, `test_modules` | the flags, previews, the program's own events, lints and `.l2i` interfaces |
 | `test_diff_fuzz` | random programs: the same behaviour at `-O0`, `-O1`, `-O2` and `-O3`, with every fourth one's output recorded for the default seed; random token soup and block nests: the diagnostics recorded |
-
-The Python tools these came from (`tools/c_diagnostics_parity.py`,
-`tools/c_stack_check_parity.py`, `tools/c_leak_check_parity.py`,
-`tools/c_ct_scenarios.py`, `tools/eval_parity.py`) remain as command-line tools;
-`tools/c_asm_parity.py` and `tools/c_events_parity.py` still run `main.py`, and
-only the frozen tests use them.
 
 `main.c`'s diagnostic tables (codes, help, `--explain`, between `BEGIN` and
 `END` markers) and its `--help` text are edited by hand, in `main.c` and, for
@@ -361,8 +343,8 @@ x86-64 gives.
 
 ## Other checks
 
-- `python3 main.py --check-integrity`, `./build/l2c --check-integrity` and
-  `selfhost/l2s --check-integrity`: each compiler's own tables.
+- `./build/l2c --check-integrity` and `selfhost/l2s --check-integrity`: each
+  compiler's own tables.
 - `build/bench_compile --ab ../other-checkout` and
   `build/bench_runtime --ab ../other-checkout`: compile and run time against
   another checkout (`make build/bench_compile build/bench_runtime`).
@@ -376,11 +358,6 @@ x86-64 gives.
   into `main.c` and `selfhost/l2s.sl` alike, with the same behaviour, the same
   messages and codes, and tests that run against both (the corpus with each
   `--compiler`, or a suite in `tools/l2tests`, which runs under both targets).
-- **The Python compiler only as the reference.** No new feature goes into
-  `l2_main.py`. A fix to behaviour it shares goes into it too, so that the
-  comparisons with it stay true; where `l2c` and `l2s` now deliberately differ
-  from it, the test says so (`NAME.py.compile.expected`, a `KNOWN_DIFFERENCES`
-  entry, `L2C_BLOCKS`).
 - **`l2s`'s code is `l2c`'s.** The golden tests pin `l2c`'s assembly, and at
   `-O3` `l2s` writes `l2c`'s code word for word (`tools/l2tests/test_selfhost.sl`).
 - **`l2s` compiles itself.** `selfhost/l2s_min.sl` and `selfhost/l2s.sl` stay

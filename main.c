@@ -66516,8 +66516,8 @@ static const char l2c_help_text[] =
     "                        comma-separated event name patterns (fnmatch, e.g.\n"
     "                        'compiler.error*,definition.*') limiting what\n"
     "                        --events-stream writes\n"
-    "  --events-ring N       number of recent events kept for replay (default:\n"
-    "                        8192)\n"
+    "  --events-ring N       taken and checked (N >= 0), and ignored: no events\n"
+    "                        are kept for replay\n"
     "  --no-events           disable every compiler event, including CT handlers\n"
     "                        and error recovery dispatch\n"
     "  --no-events-json      disable JSONL event-file output only (CT handlers,\n"
@@ -67365,7 +67365,7 @@ static int l2_cli_main(int argc, char **argv) {
         if (strcmp(arg, "--events-filter") == 0 && i + 1 < argc) { events_filter = argv[++i]; continue; }
         if (strncmp(arg, "--events-filter=", 16) == 0) { events_filter = arg + 16; continue; }
         if ((strcmp(arg, "--events-ring") == 0 && i + 1 < argc) || strncmp(arg, "--events-ring=", 14) == 0) {
-            /* l2c keeps no replay ring (it has no tooling host); the value is checked as Python checks it. */
+            /* l2c keeps no replay ring; the value is checked and ignored. */
             const char *value = arg[13] == '=' ? arg + 14 : argv[++i];
             char *end = NULL;
             long ring = strtol(value, &end, 10);

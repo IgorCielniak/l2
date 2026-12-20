@@ -1,8 +1,8 @@
 # The test suite's programs (tests/**/*.sl) run through eval (the target's
 # libl2, in eval_support.sl's eval host: eval_file, then main) print what
 # the compiled programs print, as their .expected files say, apart from the
-# known differences listed below with their reasons (tools/eval_parity.py's
-# KNOWN_DIFFERENCES; that script stays, a tool of its own).  A listed
+# known differences listed below with their reasons (those the Python tool
+# tools/eval_parity.py listed, as KNOWN_DIFFERENCES).  A listed
 # program that matches now fails the test too.
 #
 # A program that expects a compile error must make eval fail; one that

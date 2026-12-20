@@ -11,7 +11,7 @@ built from these parts.
 It assumes the basics of [getting started](getting_started.md): words, `with`
 locals, strings as `addr len`, and `main`'s exit status. Every program here was
 built and run with `build/l2c`; the ones followed by their output are run by the
-test suite, with the Python compiler and `selfhost/l2s` too.
+test suite, with `selfhost/l2s` too.
 
 ## Three conventions
 

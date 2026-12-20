@@ -53,7 +53,7 @@ l2c l2s.sl -O3 -o l2s                        # stage 0, built by l2c
 ```
 
 Stage 0 is not stage 1 (its code is l2c's), but every stage 0, built by l2c at
-any `-O` level or by the Python compiler, writes the same text as stage 1, so
+any `-O` level, writes the same text as stage 1, so
 stage 1 is already the fixed point, whatever built stage 0. Build l2s at
 `-O3`: an l2s built at the default level compiles itself about twice as slowly
 (see [Performance](#performance)). `tools/build_libl2s.sh` builds l2s's library
@@ -404,8 +404,7 @@ assembly.
 ## How far it gets
 
 - It compiles itself, at every `-O` level, and stage 1 and stage 2 are
-  identical. Stage 0 built by `l2c` at any `-O` level, or by the Python
-  compiler, writes the same text.
+  identical. Stage 0 built by `l2c` at any `-O` level writes the same text.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`
   and `linux.sl` unchanged, and every other stdlib file.
   `hello.sl` works.
@@ -416,7 +415,7 @@ assembly.
   as it does with l2c; the l2s matrix (`build/l2matrix --target l2s`) runs it at `-O0`, `-O2`
   and `-O3`, with `--ct-run-main`, `--script` and `--leak-check`, with the
   return-stack check and with main.c's library, and runs the tools' tests
-  against l2s (`L2_TARGET=l2s`, see `tools/l2_target.py`).
+  against l2s (`L2_TARGET=l2s`, see `tools/l2tests/support.sl`).
 - Its own assembler is the default backend. Every test program it builds runs
   as the `nasm` build does, and the object of each (and of `l2s.sl`) has nasm's
   `.text` and `.data` bytes, `.bss` size and relocations (offsets and types).
@@ -669,14 +668,14 @@ the corpus through `selfhost/l2s` in each of its modes (the default, `-O0`,
 `-O2`, `-O3`, `--ct-run-main`, `--script`, `--leak-check` and `-O3
 --leak-check`, `L2_CHECK_RSTACK=1`, and with main.c's library), the L2 suites
 under `tools/l2tests/`, and each tool test that names a target with
-`L2_TARGET=l2s` (`tools/l2_target.py`: the compiler `selfhost/l2s`, the
+`L2_TARGET=l2s` (`tools/l2tests/support.sl`: the compiler `selfhost/l2s`, the
 libraries `build/libl2s.so` and `build/libl2s.a`). A build that is missing
 fails the test there instead of skipping it.
 
 `tools/l2tests/test_selfhost.sl` (part of both matrices) checks the compilers of this
 directory against l2c:
 - the fixed point of both compilers, and that every stage-0 build (l2c at
-  `-O0` to `-O3`, the Python compiler) writes the same text;
+  `-O0` to `-O3`) writes the same text;
 - that `selfhost/tests/features.sl` behaves the same built by `l2s` and by `l2c`;
 - the error messages, `hello.sl`, and l2s reading its source on stdin;
 - the programs of `tests/`, `extra_tests/` and `examples/` and the documentation

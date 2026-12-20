@@ -1,6 +1,6 @@
 # The compiler under test (support.sl's l2c-path) runs --leak-check as
 # recorded in tools/goldens/test_c_leak_check.json (l2c's runs, from when
-# they matched the Python compiler's, now frozen): the program's output,
+# they matched the Python compiler's, since removed): the program's output,
 # the mmap and fd leak reports (call sites included) and the exit status.
 #
 # The programs are the cases in tools/leak_check_cases (each must be

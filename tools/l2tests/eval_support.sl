@@ -1,7 +1,7 @@
 # eval_support - what test_c_frontend.sl and test_eval_parity.sl share:
 # the eval host, an L2 program that runs a program's file through libl2's
-# eval_file (the target's shared library), then its main (the HOST of
-# tools/eval_parity.py, which stays as a tool of its own)
+# eval_file (the target's shared library), then its main (as the HOST of
+# the Python tool tools/eval_parity.py did)
 #
 #   import ./eval_support.sl
 #

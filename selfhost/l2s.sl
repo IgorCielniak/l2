@@ -64819,7 +64819,7 @@ word usage
     "                      definition and pass, 3 the ops emitted, 4 the passes' diffs" say
     "  --no-cache          build without the build cache (L2_CACHE_DIR)" say
     "  --force             build again, even when the cache has the output" say
-    "  --events-ring N     l2c's (its event replay), taken and ignored" say
+    "  --events-ring N     taken and checked (N >= 0), and ignored" say
     nl
     1 errbuf on @ write-all
     0 exit

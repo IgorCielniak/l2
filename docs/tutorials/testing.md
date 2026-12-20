@@ -387,8 +387,8 @@ end
 ```
 
 The tests also run under `--ct-run-main` and `--script`, where the compiler runs
-`main` itself (`--ct-argv ARG` passes the runner its options), and with l2c, l2s
-and the Python compiler.
+`main` itself (`--ct-argv ARG` passes the runner its options), and with l2c and
+l2s.
 
 ## Tests that drive the compiler
 

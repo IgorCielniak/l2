@@ -1,21 +1,15 @@
 # L2 language reference
 
 This is the reference for the language the L2 compilers implement: `l2c`
-(`build/l2c`, written in C), the compiler; `selfhost/l2s`, written in L2, which
-takes the same language and options; and the Python compiler (`main.py`), which is
-deprecated: it stays as the reference the tests compare the others with and gets
-no new features (`-O3`, for one, is l2c's and l2s's only). The
-[README](../README.md) introduces the language by example; this document states the
-rules. The standard library, word by word with each word's stack effect and
-comment, is in the documentation listing; the Python compiler's explorer also has
-the compile-time API:
+(`build/l2c`, written in C), the compiler, and `selfhost/l2s`, written in L2, which
+takes the same language and options. The [README](../README.md) introduces the
+language by example; this document states the rules. The standard library, word by
+word with each word's stack effect and comment, is in the documentation listing,
+and the compile-time API in [compile_time_reference.txt](compile_time_reference.txt):
 
 ```bash
 ./build/l2c --docs                     # every documented stdlib word (also: l2 docs)
 ./build/l2c --docs --docs-query puts   # those whose name or comment holds "puts"
-python3 main.py --docs                 # the explorer, with the compile-time API, in the terminal
-python3 main.py --docs-serve           # the same in the browser
-python3 main.py --docs-html l2-docs.html   # as one self-contained HTML page
 ```
 
 Stack effects are written as the stdlib's comments write them:
@@ -774,8 +768,8 @@ zero
 ```
 
 The words compile-time code can use (lists, maps, strings, tokens, the parser, the
-dictionary, rewrites, language packs, events, ...) are listed by the Python
-compiler's explorer (`python3 main.py --docs`, `--docs-html`); `stdlib/meta.sl` has
+dictionary, rewrites, language packs, events, ...) are listed in
+[compile_time_reference.txt](compile_time_reference.txt); `stdlib/meta.sl` has
 higher-level helpers built on them. See
 [tutorials/macros.md](tutorials/macros.md) and [tutorials/ct_dsl.md](tutorials/ct_dsl.md).
 

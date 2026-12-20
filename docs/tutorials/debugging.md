@@ -15,9 +15,7 @@ the tools that close that gap, roughly in the order you reach for them:
 
 It assumes [getting started](getting_started.md), which introduces compile errors
 and the first warnings. The commands use `build/l2c`; `selfhost/l2s` takes the same
-options. The Python compiler (`main.py`) has the warnings, the run-time checks, the
-crash report and `--leak-check`, but its `--debug` builds give gdb source lines
-without the words' names, its profiles have no call chains, and it stops at `-O2`.
+options.
 
 The outputs below are from real runs, trimmed where marked, with file paths shown
 relative to the example's directory.
@@ -817,7 +815,7 @@ unwinds with.
 | `-O0` | no optimization, but small `:asm` words are inlined and the checks run |
 | `-O1` (default) | constant folding, peephole rules, short constant loops unrolled, the stack cache, small words inlined |
 | `-O2` | as `-O1`, with larger words inlined |
-| `-O3` | as `-O2`, with each word compiled through an SSA form: values in registers across the whole word, and words called with their arguments in registers (l2c and l2s; `main.py` stops at `-O2`) |
+| `-O3` | as `-O2`, with each word compiled through an SSA form: values in registers across the whole word, and words called with their arguments in registers |
 
 `l2 build --release` and `l2 run --release` build with `-O3`. A program that
 computes the longest Collatz chain below two million:

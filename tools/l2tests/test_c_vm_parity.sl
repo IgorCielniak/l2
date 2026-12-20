@@ -3,7 +3,7 @@
 # which runs `main` at compile time, called by a host program built with
 # the compiler under test and linked with lib-so) and its printed output
 # must be the one recorded in tools/goldens/test_c_vm_parity.json, l2c's
-# output from when it agreed with the Python compiler's VM (now frozen).
+# output from when it agreed with the Python compiler's VM (since removed).
 # After a deliberate change, record it again and review the diff:
 #
 #   L2_UPDATE_GOLDENS=1 build/l2tests/test_c_vm_parity

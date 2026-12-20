@@ -1,6 +1,6 @@
 # The stack check of the compiler under test (support.sl's l2c-path) warns
 # as recorded in tools/goldens/test_c_stack_check.json (l2c's warnings from
-# when they matched the Python compiler's, now frozen): the data stack
+# when they matched the Python compiler's, since removed): the data stack
 # analysis ("warning: stack effect: ..."), the call-site checks
 # ("[stack-check] ...", "[extern-type-check] ...") and the return stack
 # analysis ("warning: return stack: ...", --check-rstack).  The files are

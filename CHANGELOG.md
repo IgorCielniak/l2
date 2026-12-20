@@ -6,6 +6,13 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- README, CONTRIBUTING, docs/reference.md, the tutorials and selfhost/README
+  describe two compilers, l2c and l2s: the Python compiler's sections (its
+  daemon, its documentation server, its asm cache, `L2_CT_RUN_VM`) are gone,
+  and Python is optional (gdb's helper and libl2's Python bindings; their test
+  is skipped without Python). `--events-ring N`'s help says what it does in
+  both compilers: the value is checked and ignored, as no events are kept for
+  replay.
 - The Python compiler is gone: `main.py`, `l2_main.py`, `l2_client.py` and
   `docs.py` are deleted (frozen since 2026-12-06, run by no test or CI job
   since 2026-12-18). Its compile-time reference, Q&A and philosophy texts are

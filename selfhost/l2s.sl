@@ -1039,6 +1039,10 @@ inline :asm last-entry { lea rax, [rel l2s_vars + 0xe8]
     sub r12, 8
     mov [r12], rax
 } ;
+inline :asm last-def { lea rax, [rel l2s_vars + 0x4428]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the entry of the last word or :asm definition (noreturn's)
 inline :asm force-inline { lea rax, [rel l2s_vars + 0xf0]
     sub r12, 8
     mov [r12], rax
@@ -4639,11 +4643,18 @@ inline :asm lint-s { lea rax, [rel l2s_vars + 0xac8]
     mov [r12], rax
 } ;       # where the message being made starts in ct-tb
 
+#word-noret? [*, addr | n] -> [* | flag]
+# A word marked noreturn (the stdlib's exit, die, abort, abort_msg).
+word word-noret?
+    find-name dup if 112 + @ 0x800000000 band 0 != end
+end
+
 #exit-word? [*, addr | n] -> [* | flag]
-# A word after which a path does not go on.
+# A word after which a path does not go on (exit, also compile-time
+# code's return from a word).
 word exit-word?
     with a n in
-        a @ n @ "exit" s= a @ n @ "die" s= or a @ n @ "abort" s= or a @ n @ "abort_msg" s= or
+        a @ n @ "exit" s= a @ n @ word-noret? or
     end
 end
 
@@ -4793,12 +4804,13 @@ word fx-compare
 end
 
 #fx-noret? [*, addr | n] -> [* | flag]
-# A word that does not return.
+# A word that does not return: a compile-time built-in that does not, or
+# one marked noreturn.
 word fx-noret?
     with a n in
         a @ n @ "exit" s= a @ n @ "ct-parser-error" s= or a @ n @ "ct-parser-error-at" s= or
         a @ n @ "ct-diagnostic-raise" s= or a @ n @ "ct-recovery-jump" s= or a @ n @ "ct-diagnostic-error" s= or
-        a @ n @ "ct-diagnostic-error-at" s= or a @ n @ "die" s= or a @ n @ "abort" s= or
+        a @ n @ "ct-diagnostic-error-at" s= or a @ n @ word-noret? or
     end
 end
 
@@ -5805,7 +5817,8 @@ word rs-follow
                                                 a @ c@ '`' == if pc pc @ 1 + ! continue end
                                                 a @ an @ "jmp" s= if result -1000000000 ! done 1 ! break end
                                                 a @ an @ "exit" s= a @ an @ "ct-parser-error" s= or a @ an @ "ct-parser-error-at" s= or
-                                                a @ an @ "ct-diagnostic-raise" s= or a @ an @ "ct-recovery-jump" s= or if break end
+                                                a @ an @ "ct-diagnostic-raise" s= or a @ an @ "ct-recovery-jump" s= or
+                                                a @ an @ word-noret? or if break end
                                                 an @ 13 > if a @ 13 "__with_enter_" s= else 0 end if
                                                     a @ 13 + an @ 13 - fx-num drop drop drop
                                                     with cells in
@@ -13425,7 +13438,7 @@ word top-stop?
     "extern" tok= or "flags" tok= or "callback" tok= or "cimport" tok= or
     "struct" tok= or "cstruct" tok= or "cunion" tok= or "immediate" tok= or
     "compile-only" tok= or "on-event" tok= or "emit-event" tok= or
-    "compile-time" tok= or "noinline" tok= or "preserve" tok= or
+    "compile-time" tok= or "noinline" tok= or "noreturn" tok= or "preserve" tok= or
     "runtime-only" tok= or "runtime" tok= or "macro" tok= or "inline" tok= or
     "priority" tok= or
 end
@@ -47008,7 +47021,7 @@ word compile-word
     wordno nwords @ !
     last-on on @ !
     last-nrefs nrefs @ !
-    add-word last-entry over !
+    add-word last-entry over ! last-def over !
     dup sbo-apply
     pres @ if dup 112 + dup @ 512 bor ! pres 0 ! end
     dup "regular" publish-def
@@ -47609,7 +47622,8 @@ end
 word compile-asm
     "an :asm definition" sandbox-check
     ds-kw tok @ !
-    token add-word dup
+    token add-word dup last-def swap !
+    dup
     pres @ if dup 112 + dup @ 512 bor ! pres 0 ! end
     # (published after its effect clause, as l2c's: at its name)
     asm-nt tok @ ! asm-nt 8 + tok-len @ ! asm-nt 16 + tok-line @ !
@@ -48448,6 +48462,13 @@ word compile-forms
             last-entry @ if last-entry @ 112 + dup @ 0x40000000 bor ! end
             continue
         end
+        "noreturn" tok= if
+            # (a path does not go on after a call of it: the checks and
+            # lints read it)
+            last-def @ 0 == if "[definition-modifier-invalid] 'noreturn' must follow a definition" tok-fail end
+            last-def @ 112 + dup @ 0x800000000 bor !
+            continue
+        end
         # (the next definition kept whole, as l2c's flag)
         "preserve" tok= if
             preserve-check
@@ -48616,7 +48637,7 @@ word top-run
         wordno nwords @ !
         last-on on @ !
         last-nrefs nrefs @ !
-        add-word last-entry over !
+        add-word last-entry over ! last-def over !
         dup "regular" publish-def
         dup ct-record
         put-def-label

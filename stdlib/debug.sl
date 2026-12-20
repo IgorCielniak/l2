@@ -134,6 +134,7 @@ word abort
 	"abort" eputs
 	1 exit
 end
+noreturn
 
 #abort_msg [*, msg_addr | msg_len] -> [*]
 # Prints the message and a newline to stderr and exits with status 1.
@@ -141,6 +142,7 @@ word abort_msg
 	eputs
 	1 exit
 end
+noreturn
 
 #assert [* | cond] -> [*]
 # Does nothing when cond is nonzero; otherwise prints "assertion failed"

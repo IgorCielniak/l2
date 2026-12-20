@@ -45,7 +45,7 @@ syn keyword l2Repeat for while do begin again break continue foreach foreachwith
 syn keyword l2Keyword end in match when =>
 syn keyword l2Keyword with nextgroup=l2Locals skipwhite
 syn keyword l2Return ret exit
-syn keyword l2Modifier immediate compile-only runtime runtime-only inline preserve noinline priority
+syn keyword l2Modifier immediate compile-only runtime runtime-only inline preserve noinline noreturn priority
 syn keyword l2Directive label goto stack-effect frontend block-opener on-event emit-event
 syn keyword l2Directive compile-time nextgroup=l2DefName skipwhite
 

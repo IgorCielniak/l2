@@ -103,6 +103,41 @@ test "each lint reports"
     end
 end
 
+#noreturn-prog [*] -> [*, addr | len]
+# A program with a word of its own marked noreturn, which one branch of
+# pick-one ends with.
+word noreturn-prog
+    "import stdlib.sl
+
+#fatal [*, addr | len] -> [*]
+word fatal eputs 2 exit end
+noreturn
+
+#pick-one [* | x] -> [* | y]
+word pick-one
+    dup 0 < if drop \"negative\" fatal 7 end
+    1 +
+end
+
+word main 5 pick-one puti cr 0 end
+"
+end
+
+# A word marked noreturn ends its path for the stack effect check, the
+# return stack check and the unreachable lint, as exit does; noreturn
+# needs a definition before it.
+test "a word of the program's marked noreturn"
+    "nr.sl" noreturn-prog write-scratch 2drop
+    "nr.sl" scratch-path " --no-artifact --no-cache -W unreachable --check-rstack" str_cat lint
+    code 0 assert=
+    err "stack effect" assert-not-contains
+    err "unreachable code after 'fatal'" assert-contains
+    "nr2.sl" "noreturn\nword main 0 end\n" write-scratch 2drop
+    "nr2.sl" scratch-path " --no-artifact --no-cache" str_cat lint
+    code 1 assert=
+    err "'noreturn' must follow a definition" assert-contains
+end
+
 test "one lint"
     "lints.sl" case " --no-artifact --no-cache -W idiom --diagnostics-format json" str_cat lint
     "-W idiom" recorded

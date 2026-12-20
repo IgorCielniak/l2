@@ -34,7 +34,7 @@ What the tree looks like
   extern_declaration, callback_declaration (c_parameters),
   preprocessor_directive (ifdef ifndef elsedef endif define),
   flags_directive, priority_directive, compile_time, modifier (immediate,
-  compile-only, inline, preserve, noinline, runtime, runtime-only).
+  compile-only, inline, preserve, noinline, noreturn, runtime, runtime-only).
   Code: if_block (else_clause, else_if_clause), for_block, while_block,
   begin_block, with_block (local names), match_block (match_arm with a
   pattern and an optional guard), loop_block (the stdlib's foreach,

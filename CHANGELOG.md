@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- A `noreturn` modifier after a definition (`word ... end noreturn`,
+  `:asm ... ; noreturn`) says a call of the word ends its path: the stack
+  effect check, `--check-rstack` and the `unreachable` lint read it, in l2c
+  and l2s. The stdlib marks `exit`, `die`, `abort` and `abort_msg` so; the
+  compilers no longer know those four by name (a program's own fatal-error
+  word is now followed as they are).
 - l2s is the main compiler: the `l2` command runs it (l2c when there is
   no l2s; `--compiler l2c`, `--l2c`, `L2_COMPILER=l2c` or a `# compiler: l2c`
   line in project.sl choose l2c) and `make` builds the tools with it. l2c is

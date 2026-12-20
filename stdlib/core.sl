@@ -521,6 +521,7 @@ inline :asm jmp {
     syscall
 }
 ;
+noreturn
 
 #and [*, x1 | x2] -> [* | flag]
 # Logical and: 1 if both are nonzero, else 0.

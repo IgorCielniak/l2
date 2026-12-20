@@ -862,6 +862,7 @@ struct Word {
     char *extern_ret_type;
     bool inline_def;
     bool noinline;              /* never inlined automatically (`noinline` after the definition) */
+    bool noreturn;              /* a path does not go on after a call of it (`noreturn` after the definition) */
     bool ct_directive_ran;      /* run by a `compile-time NAME` directive */
     Definition *definition;
     Definition *ct_definition;
@@ -31687,15 +31688,26 @@ static bool builtin_effect_lookup(const char *name, int *in, int *out) {
     return false;
 }
 
-/* Words after which a path does not go on. */
-static bool fx_no_return_word(const char *name) {
+/* The compile-time built-ins after which a path does not go on (`exit`
+ * is also compile-time code's return from a word). */
+static bool ct_no_return_builtin(const char *name) {
     static const char *const words[] = {"exit", "ct-parser-error", "ct-parser-error-at", "ct-diagnostic-raise",
-                                        "ct-recovery-jump", "ct-diagnostic-error", "ct-diagnostic-error-at",
-                                        "die", "abort", NULL};
+                                        "ct-recovery-jump", "ct-diagnostic-error", "ct-diagnostic-error-at", NULL};
     for (size_t i = 0; words[i]; i++) {
         if (strcmp(words[i], name) == 0) return true;
     }
     return false;
+}
+
+/* A word marked `noreturn` (the stdlib's exit, die, abort, abort_msg). */
+static bool word_noreturn(Dictionary *dict, const char *name) {
+    Word *word = dict ? dictionary_lookup(dict, name) : NULL;
+    return word && word->noreturn;
+}
+
+/* Words after which a path does not go on. */
+static bool fx_no_return_word(Dictionary *dict, const char *name) {
+    return ct_no_return_builtin(name) || word_noreturn(dict, name);
 }
 
 /* Items on one side of `[...]`: those separated by ',' or '|' other than
@@ -32434,7 +32446,7 @@ static Fx fx_follow(FxCtx *c, FxDef d) {
                 case OP_WORD: {
                     const char *name = op->data.word ? op->data.word : "";
                     if (strcmp(name, "jmp") == 0) { gave_up = true; stop = true; break; }
-                    if (fx_no_return_word(name)) { stop = true; break; }
+                    if (fx_no_return_word(c->dict, name)) { stop = true; break; }
                     if (strncmp(name, "__wl_", 5) == 0) {
                         depth++;
                     } else if (strncmp(name, "__with_", 7) == 0) {
@@ -32621,7 +32633,7 @@ static Fx fx_effect_of(FxCtx *c, const char *name) {
         } else if (word->asm_def) {
             d.is_asm = true; d.def = NULL; d.asm_def = word->asm_def;
         } else {
-            if (fx_no_return_word(name)) {
+            if (fx_no_return_word(c->dict, name)) {
                 Fx r = {FX_NORET, 0, -1};
                 return r;
             }
@@ -33887,7 +33899,7 @@ static RsFx rs_analyze(RsCtx *c, Definition *def) {
                     if (strcmp(name, "jmp") == 0) { result = RS_UNKNOWN; done = true; stop = true; break; }
                     if (strcmp(name, "exit") == 0 || strcmp(name, "ct-parser-error") == 0
                         || strcmp(name, "ct-parser-error-at") == 0 || strcmp(name, "ct-diagnostic-raise") == 0
-                        || strcmp(name, "ct-recovery-jump") == 0) { stop = true; break; }
+                        || strcmp(name, "ct-recovery-jump") == 0 || word_noreturn(c->dict, name)) { stop = true; break; }
                     int cells;
                     if (strncmp(name, "__with_enter_", 13) == 0 && sscanf(name + 13, "%d", &cells) == 1) {
                         FxList *node = (FxList *)xmalloc(sizeof(FxList));
@@ -60759,7 +60771,7 @@ static bool parser_try_rewrite(Parser *parser, int stage);
  * macros): a definition of the name shadows the form, as any word. */
 static bool parser_builtin_word_shadowed(Parser *parser, const char *name) {
     static const char *const forms[] = {"immediate", "compile-only", "runtime", "runtime-only", "inline", "preserve",
-                                        "noinline", "on-event", "emit-event", "label", "goto", "compile-time", "here",
+                                        "noinline", "noreturn", "on-event", "emit-event", "label", "goto", "compile-time", "here",
                                         "with", "macro", "struct", "cstruct", "cunion"};
     bool form = false;
     for (size_t i = 0; i < ARRAY_LEN(forms) && !form; i++) form = strcmp(name, forms[i]) == 0;
@@ -61119,6 +61131,14 @@ static void parser_handle_token(Parser *parser, Token token) {
             exit(1);
         }
         parser->last_defined->noinline = true;
+        return;
+    }
+    if (PT_IS("noreturn")) {
+        if (!parser->last_defined) {
+            fprintf(stderr, "[error] [definition-modifier-invalid] 'noreturn' must follow a definition\n");
+            exit(1);
+        }
+        parser->last_defined->noreturn = true;
         return;
     }
     if (PT_IS("compile-only")) {
@@ -66322,8 +66342,8 @@ static const char *lint_top_output_tag(Dictionary *dict, Op *op, char **what) {
     return NULL;
 }
 
-static bool lint_exit_word(const char *name) {
-    return !strcmp(name, "exit") || !strcmp(name, "die") || !strcmp(name, "abort") || !strcmp(name, "abort_msg");
+static bool lint_exit_word(Dictionary *dict, const char *name) {
+    return !strcmp(name, "exit") || word_noreturn(dict, name);
 }
 
 /* The lexemes of a file's tokens, added to `set` (counted in `counts`
@@ -66410,7 +66430,7 @@ static void cli_run_lints(Parser *parser, bool program) {
             if (kind == OP_RET) {
                 dead_after = "ret";
                 reported_dead = false;
-            } else if (kind == OP_WORD && op->data.word && lint_exit_word(op->data.word)) {
+            } else if (kind == OP_WORD && op->data.word && lint_exit_word(parser->dictionary, op->data.word)) {
                 dead_after = op->data.word;
                 reported_dead = false;
             }

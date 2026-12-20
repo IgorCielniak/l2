@@ -319,6 +319,7 @@ word die
     "error: " ewrite_buf eputs
     1 exit
 end
+noreturn
 
 # ---------------------------------------------------------------------------
 #  More output, arguments and the environment

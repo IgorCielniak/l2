@@ -3070,11 +3070,13 @@ word hints-text
     g_mode @ M_DETAIL == if
         g_dkind @ T_LIB == if "Esc back  Tab link  Enter follow  BS before  ] [ next/previous  / find  e edit  ? help" ret end
         g_dkind @ T_CT == if "Esc back  ] next  [ previous  / find  n next  o whole text  ? help" ret end
+        g_dkind @ T_EX == if "Esc back  ] next  [ previous  / find  R run  E lev  ? help" ret end
         "Esc back  ] next  [ previous  / find  n next  ? help" ret
     end
     g_tab @ T_LIB == if "/ search  Enter open  < > kind  f filters  a private  Tab next tab  ? help  q quit" ret end
     g_tab @ T_LANG == if "/ search  Enter open  c category  Tab next tab  ? help  q quit" ret end
     g_tab @ T_ALL == if "/ search (every tab)  Enter open  Tab next tab  ? help  q quit" ret end
+    g_tab @ T_EX == if "/ search  Enter open  R run  E lev  y copy  Tab next tab  ? help  q quit" ret end
     g_tab @ T_FILES >= if "/ search  Enter open  { } file  y copy  Tab next tab  ? help  q quit" ret end
     g_tab @ T_CT == g_ctfull @ not and if "/ search  Enter open  s section  S scope  t whole text  ? help  q quit" ret end
     g_tab @ T_CT == if "/ find  n next  N previous  t entries  Tab next tab  ? help  q quit" ret end
@@ -3102,6 +3104,8 @@ f                   the library's filters: kind, cells, private words, files
 a                   the library's private words (__name) shown or not
 r                   read the library's files again
 e                   edit the entry's file ($VISUAL, $EDITOR or vi)
+E                   open the entry's file at its line in lev
+R                   run the example (its output under its entry with --screen)
 c                   the language reference's category
 s S                 the compile-time reference's section and scope
 t                   the compile-time reference's whole text, or its entries
@@ -3624,6 +3628,138 @@ word edit-entry
     end
 end
 
+#tool-path [*, addr | len] -> [*, addr | len]
+# A program beside this one (a checkout's build/, an install's SHARE/tools)
+# when it is there, else the name, for the PATH: a new string.
+word tool-path
+    with na nn in
+        "/proc/self/exe" realpath drop
+        with ea en in
+            ea @ en @ path_dir na @ nn @ path_join
+            ea @ en @ str_free
+        end
+        2dup is_file? if ret end
+        str_free na @ nn @ str_copy
+    end
+end
+
+#compiler-path [*] -> [*, addr | len]
+# The compiler examples run with: the tree's l2s (a checkout's
+# selfhost/l2s, an install's l2s), else its build/l2c, else l2s on the
+# PATH; a new string.
+word compiler-path
+    "selfhost/l2s" "l2s" "build/l2c"
+    3 upto
+        drop
+        root-path
+        2dup is_file? if ret end
+        str_free
+    end
+    "l2s" str_copy
+end
+
+#cur-file [*] -> [*, path, path_len | line]
+# The file of the entry shown or selected, and its line (1 for a file or
+# an example): a path (no new string), or an empty one with none.
+word cur-file
+    g_mode @ M_DETAIL == if g_dkind @ g_dent @ else g_tab @ dup hit end
+    with t i in
+        i @ 0 < if "" 0 ret end
+        t @ T_ALL == if i @ 32 shr t ! i @ 4294967295 band i ! end
+        t @ T_LIB == if i @ E_FILE ent file-path i @ E_LINE ent ret end
+        t @ T_FILES == if i @ file-path 1 ret end
+        t @ T_EX == if g_expaths @ i @ strlist_get 1 ret end
+        "" 0
+    end
+end
+
+#lev-open [*] -> [*]
+# Opens the entry's file at its line in lev (the editor beside l2docs, or
+# lev on the PATH).
+word lev-open
+    cur-file
+    with fa fn ln in
+        fn @ 0 == if "no file here" say ret end
+        g_headless @ if "lev" say ret end
+        "lev" tool-path
+        with la lan in
+            128 strbuf_new la @ lan @ strbuf_append_shell_quoted
+            " +" strbuf_append ln @ strbuf_append_int 32 strbuf_append_char
+            fa @ fn @ strbuf_append_shell_quoted
+            tui_end
+            dup strbuf_str run_shell drop
+            strbuf_free
+            la @ lan @ str_free
+            tui_init drop g_mouse @ tui_mouse
+            g_scr @ tui_invalidate
+        end
+    end
+end
+
+#run-example [*] -> [*]
+# Builds and runs the example (from the tree's root, where its tests run
+# it) with the terminal handed over to it, then waits for Enter; under
+# --screen, its output and its exit code under its entry.
+word run-example
+    g_mode @ M_DETAIL == if g_dkind @ g_dent @ else g_tab @ dup hit end
+    with t i in
+        t @ T_ALL == i @ 0 >= and if i @ 32 shr t ! i @ 4294967295 band i ! end
+        t @ T_EX != i @ 0 < or if "not an example" say ret end
+        compiler-path
+        with ca cn in
+            # (the program built where temporary files go)
+            64 strbuf_new
+            "TMPDIR" getenv drop dup 0 == if 2drop "/tmp" end strbuf_append
+            "/l2docs-run-" strbuf_append getpid strbuf_append_int
+            with ob in
+                g_headless @ if
+                    ca @ cn @ cmd_new g_expaths @ i @ strlist_get cmd_arg
+                    "--run" cmd_arg "-o" cmd_arg ob @ strbuf_str cmd_arg
+                    root cmd_cwd "" cmd_stdin 30000 cmd_timeout
+                    cmd_capture
+                    with oa on erra errn code in
+                        T_EX i @ show-entry
+                        vblank
+                        g_detail @ dup tui_view_line_count tui_view_goto
+                        "Output" g_a_head @ vadd
+                        oa @ on @ lines
+                        with ls in
+                            ls @ strlist_len upto
+                                ls @ swap strlist_get "  " 2swap str_cat 2dup 0 vadd str_free
+                            end
+                            ls @ strlist_free
+                        end
+                        erra @ errn @ lines
+                        with ls in
+                            ls @ strlist_len upto
+                                ls @ swap strlist_get "  " 2swap str_cat 2dup g_a_dim @ vadd str_free
+                            end
+                            ls @ strlist_free
+                        end
+                        64 strbuf_new "  [exited " strbuf_append code @ strbuf_append_int "]" strbuf_append
+                        dup strbuf_str g_a_dim @ vadd strbuf_free
+                        oa @ on @ str_free erra @ errn @ str_free
+                    end
+                else
+                    256 strbuf_new "cd " strbuf_append root strbuf_append_shell_quoted
+                    " && clear && " strbuf_append ca @ cn @ strbuf_append_shell_quoted
+                    32 strbuf_append_char g_expaths @ i @ strlist_get strbuf_append_shell_quoted
+                    " --run -o " strbuf_append ob @ strbuf_str strbuf_append_shell_quoted
+                    "; printf '\\n[exited %d] Enter: back to l2docs' $?; read _" strbuf_append
+                    tui_end
+                    dup strbuf_str run_shell drop
+                    strbuf_free
+                    tui_init drop g_mouse @ tui_mouse
+                    g_scr @ tui_invalidate
+                end
+                ob @ strbuf_str unlink drop
+                ob @ strbuf_free
+            end
+            ca @ cn @ str_free
+        end
+    end
+end
+
 #reload [*] -> [*]
 # Reads the library's files again.
 word reload
@@ -3652,6 +3788,8 @@ word list-key
         k @ TUI_KEY_ENTER == k @ 'l' == or k @ TUI_KEY_RIGHT == or if show-detail ret end
         k @ '/' == if start-search ret end
         k @ 'q' == if g_quit 1 ! ret end
+        k @ 'E' == if lev-open ret end
+        k @ 'R' == if run-example ret end
         k @ '}' == if 1 group-step ret end
         k @ '{' == if -1 group-step ret end
         k @ TUI_KEY_ESC == if g_tab @ tab-input "" tui_input_set apply-search ret end
@@ -3739,6 +3877,8 @@ word detail-key
         k @ '}' == if g_detail @ 1 heading-step ret end
         k @ '{' == if g_detail @ -1 heading-step ret end
         k @ 'e' == g_dkind @ T_LIB == and if g_dent @ edit-entry ret end
+        k @ 'E' == if lev-open ret end
+        k @ 'R' == if run-example ret end
         k @ 'o' == g_dkind @ T_CT == and if
             T_CT tab-view g_dent @ CE_FROM ct tui_view_goto
             g_ctfull 1 ! T_CT set-tab ret

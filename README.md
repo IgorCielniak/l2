@@ -1470,6 +1470,8 @@ text, with escape sequences left out:
 - `:repl [FILE]` runs the compiler's REPL.
 - `:run` builds and runs the L2 file (`--run`).
 - `:test [ARGS]` runs `l2 test`.
+- `:[range]send` types lines to the REPL's window: the definition at the cursor
+  when no range is given. It starts the REPL when none is running.
 
 In such a window, `i` (or `a I A o O`) types to the program, and Esc goes back to
 normal mode. Enter on a line that names a place (`FILE:LINE[:COL]`, as the compilers'
@@ -1537,7 +1539,8 @@ and source in colour, and links to the words it calls, its callers and its
 file's other words: Tab selects one, Enter follows it, Backspace goes back;
 a section's text), `]` and `[` go to the next and the previous one, the kind bar over the library's list (`<`
 `>` or a click) and `f` filter the words by kind, `f` also by their cells in and
-out and by file, `e` opens the word's file in `$EDITOR`, and `?` lists the
+out and by file, `e` opens the word's file in `$EDITOR`, `E` opens the entry's file at its
+line in lev, `R` runs the example selected or shown, and `?` lists the
 keys. `{` `}` go to the previous or next file,
 category, section or heading, `m` and a letter set a mark (`'` and the letter
 go back to it), `:` goes to an entry by its name, `y` and `n`, `e` or `f` copy

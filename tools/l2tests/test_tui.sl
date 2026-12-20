@@ -751,6 +751,11 @@ test "l2docs: the files and the examples, copying, --query"
     "9/bf\r\r" "80x100" screen
     out "examples/bf.sl" assert-contains out "Brainfuck" assert-contains
     out "Uses (" assert-contains out "Source" assert-contains
+    # (R: the example built and run; with --screen, its output under it)
+    "9/state_machine\rR" "30x100" screen
+    out "\nOutput " assert-contains out "  42       number: integer" assert-contains
+    out "  [exited 0]" assert-contains
+    out " R run  E lev " assert-contains
     "--tab files json" l2docs ok
     out "stdlib/json.sl " assert-starts-with
     "--tab examples brainfuck" l2docs ok

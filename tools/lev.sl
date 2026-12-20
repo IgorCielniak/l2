@@ -54,7 +54,8 @@
 # Programs in windows, on pseudo-terminals (their output the buffer's text,
 # escape sequences left out): :term [CMD] (a shell, or sh -c CMD), :repl
 # [FILE] (the compiler's REPL), :run (the L2 file built and run), :test
-# [ARGS] (`l2 test`).  In such a window i a I A o O type to the program (Esc
+# [ARGS] (`l2 test`); :[range]send types the lines (the definition at the
+# cursor without a range) to the REPL's window, starting one.  In such a window i a I A o O type to the program (Esc
 # back to normal mode, Ctrl-\ sends an Esc) and Enter on a line naming a
 # place (FILE:LINE[:COL], as the compilers' errors do) goes there.  :doc
 # [WORD] shows a word's effect, place, comment and source in a window.
@@ -2639,6 +2640,7 @@ word define-commands
     "run" &ex-build-run quot cmd-define
     "test" &ex-test quot cmd-define
     "doc" &ex-doc quot cmd-define
+    "send" &ex-send quot cmd-define
 end
 
 # ---------------------------------------------------------------------------
@@ -4104,6 +4106,76 @@ word ex-repl
     g_compiler @ g_compiler_n @ cmd_new "--repl" cmd_arg
     ex-arg dup if cmd_arg else 2drop end
     "[repl]" term-start
+end
+
+#repl-buf [*] -> [* | buf]
+# The REPL window's buffer last started and still running, or 0.
+word repl-buf
+    0
+    g_bufs @ da_len upto
+        g_bufs @ swap da_get
+        with b in
+            b @ term? if
+                b @ Buf.term@ Term.done@ not b @ buf-name "[repl]" starts_with? and if drop b @ end
+            end
+        end
+    end
+end
+
+#indented? [* | line] -> [* | flag]
+# Whether the line is blank or starts with a space or a tab.
+word indented?
+    ltext
+    with a n in
+        n @ 0 == if 1 ret end
+        a @ c@ 32 == a @ c@ 9 == or
+    end
+end
+
+#end-line? [* | line] -> [* | flag]
+# Whether the line is a definition's `end` (at its start).
+word end-line? ltext rtrim "end" streq end
+
+#def-lines [*] -> [*, first | last]
+# The lines of the definition at the cursor: from the line above that
+# starts it (not indented) down to its `end` line (the line itself when it
+# ends with end, or when no `end` follows).
+word def-lines
+    cline dup end-line? if 1 - 0 max end
+    while dup 0 > if dup indented? else 0 end do 1 - end
+    dup ltext rtrim
+    with s a n in
+        a @ n @ " end" ends_with? if s @ s @ ret end
+        s @ 1 +
+        while dup nlines < if dup end-line? not else 0 end do 1 + end
+        dup nlines >= if drop s @ s @ cline max ret end
+        s @ swap
+    end
+end
+
+#ex-send [*] -> [*]
+# :[range]send: the lines (the definition at the cursor for no range) typed
+# to the REPL's window, started first (:repl) when there is none.
+word ex-send
+    g_ra @ 0 < if def-lines else ex-range end
+    with l1 l2 in
+        256 strbuf_new
+        l1 @
+        while dup l2 @ <= do
+            dup ltext 3 pick -rot strbuf_append 10 strbuf_append_char drop
+            1 +
+        end
+        drop
+        with sb in
+            # (a REPL started for none, the cursor kept in this window)
+            repl-buf
+            dup 0 == if drop g_win @ ex-repl g_win swap ! repl-buf end
+            dup 0 == if drop sb @ strbuf_free "send: no REPL" say-err ret end
+            sb @ strbuf_str term-send
+            sb @ strbuf_free
+        end
+    end
+    "sent to the REPL" say
 end
 
 #ex-build-run [*] -> [*]

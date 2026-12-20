@@ -395,6 +395,14 @@ test "programs in windows: :term, :run, :repl, a place's line, :doc"
     "t.txt" "x\n" ":repl\r\ni1 2 + puti cr\r" "16x60" lev
     out "l2> 1 2 + puti cr\n" assert-contains
     out " 3\n" assert-contains
+    # :send: the definition at the cursor, then a line, typed to the REPL
+    # (started for it; the cursor stays in the file's window)
+    "s.sl" "import stdlib.sl\n\nword sq\n    dup *\nend\n\n7 sq puti cr\n" "4G:send\r7G:send\r" "24x60" lev
+    out "l2> word sq\n" assert-contains out "...     dup *\n" assert-contains
+    # (the echo of what is typed may come before the REPL's answer)
+    out " 49\n" assert-contains
+    out " s.sl                                              7:1  All" assert-contains
+    last-row "sent to the REPL" assert-contains
     # :doc WORD
     "r.sl" "import stdlib.sl\nword main\n    \"hi from run\" puts\n    0\nend\n" ":doc puts\r" "20x70" lev
     out " 1 puts  [*, addr | len] -> [*]\n 2 stdlib/io.sl:" assert-contains

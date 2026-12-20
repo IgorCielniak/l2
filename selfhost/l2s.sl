@@ -38906,8 +38906,9 @@ word put-crash-data
                 end
             end
             "__l2_crash_words:" say
-            # (--libc: libc's start, none of the program's, as l2c's)
-            "    dq " type n @ opt-libc @ not + put-dec nl
+            # (--libc: libc's start, none of the program's, as l2c's; a
+            # library has none either)
+            "    dq " type n @ opt-libc @ opt-lib @ or not + put-dec nl
             n @ for
                 n @ r@ -
                 with i in
@@ -38920,7 +38921,7 @@ word put-crash-data
                     end
                 end
             end
-            opt-libc @ not if "    dq _start, __l2_crash_n" type n @ put-dec ", 6" say end
+            opt-libc @ opt-lib @ or not if "    dq _start, __l2_crash_n" type n @ put-dec ", 6" say end
             n @ for
                 n @ r@ -
                 with i in
@@ -38928,7 +38929,7 @@ word put-crash-data
                     rows @ i @ 24 * + 8 + @ dup @ swap 8 + @ put-db-bytes
                 end
             end
-            opt-libc @ not if "__l2_crash_n" type n @ put-dec ": " type "_start" put-db-bytes end
+            opt-libc @ opt-lib @ or not if "__l2_crash_n" type n @ put-dec ": " type "_start" put-db-bytes end
             rows @ hfree
         end
     end
@@ -52297,7 +52298,9 @@ word epilogue
         end
     end
     ct-data ct-data-n @ type
-    opt-ch @ opt-lib @ not and if
+    # (a --debug library: the table names its words for its DWARF
+    # information, frame-table's; its labels are its own, as l2c's)
+    opt-ch @ opt-lib @ not opt-debug @ or and if
         put-crash-data
     end
     opt-wt @ if
@@ -69271,6 +69274,22 @@ word tb-fingerprint
     uses-eval? if
         "\neval=" tb-append eval-lib-path dup dup strlen tb-append ':' tb-byte tb-identity drop
     end
+    # (the files flags pragmas link: an imported module's object among them)
+    prag-list @ if
+        0
+        with i in
+            while i @ prag-list @ @ < do
+                prag-list @ i @ list-text
+                with a n in
+                    a @ c@ 'q' == if
+                        "\nfile=" tb-append a @ 1 + n @ 1 - tb-append ':' tb-byte
+                        pool-free @ a @ 1 + n @ 1 - pool-append 0 pool-byte tb-identity drop
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+    end
     1
     with i in
         while i @ run-from @ if run-from @ 1 - else argc end < do
@@ -70985,7 +71004,7 @@ word main
     end
     rename-labels
     epilogue
-    opt-prof @ opt-ch @ or opt-lib @ not and if frame-table end
+    opt-prof @ opt-ch @ or opt-lib @ not opt-debug @ or and if frame-table end
     compile-end-event
     # (--preview's report, as l2c's: before the lints' and the
     # diagnostics', after the program --ct-run-main runs)

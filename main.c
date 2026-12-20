@@ -35383,7 +35383,9 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
     }
     if ((!emit_library_mode || emit_library_dce) && reach && !emit_word_table)
         drop_unused_words(&emission.text, &blocks, &emission.data);
-    if (!emit_library_mode && emit_crash_handler) emit_crash_handler_data(&emission, &blocks, user_start);
+    /* (a --debug library: the table names its words for its DWARF
+     * information, frame_table's; its labels are its own) */
+    if ((!emit_library_mode || ctx.debug) && emit_crash_handler) emit_crash_handler_data(&emission, &blocks, user_start);
     VEC_FREE(&blocks);
     g_in_emission = false;
     return emission;
@@ -67311,8 +67313,7 @@ static const char l2c_help_text[] =
     "                        keystone, then its own ELF writer (ld links an\n"
     "                        object of it for programs with externs or\n"
     "                        libraries), or nasm and ld (L2_BACKEND sets the\n"
-    "                        default; --debug builds of an object or a library\n"
-    "                        use nasm)\n"
+    "                        default)\n"
     "  --emit-ir             print the op lists of the program's own definitions,\n"
     "                        as parsed, and exit\n"
     "  --emit-tokens         print the tokens of the source file (LINE:COLUMN\n"
@@ -69092,7 +69093,7 @@ static int l2_cli_main(int argc, char **argv) {
         }
         VEC_FREE(&logs);
     }
-    if (!library && (emit_profile || emit_crash_handler)) asm_text = frame_table(asm_text);
+    if ((!library || debug) && (emit_profile || emit_crash_handler)) asm_text = frame_table(asm_text);
     CLI_PHASE("asm post-opt");
     if (verbose >= 1) fprintf(stderr, "[v1] assembly size: %zu bytes\n", strlen(asm_text));
     emit_library_mode = false;

@@ -63,8 +63,7 @@ If you've used **Forth** or **Factor**, L2 will feel familiar. If you've hand-wr
 
 **Optional:**
 
-- NASM, for `--backend nasm`, the `--debug` build of an object or a library, and
-  the tests that compare the own assembler with nasm
+- NASM, for `--backend nasm` and the tests that compare the own assembler with nasm
   (`tools/l2tests/test_x86_encoder.sl`).
 - Python 3, only for gdb's L2 helper (`tools/gdb/l2.py`) and the Python bindings of
   libl2 (`libs/l2.py`); nothing else needs it.
@@ -1209,8 +1208,7 @@ instruction nasm takes in 64-bit mode: the common ones by hand-written cases, th
 from nasm's instruction table (`tools/gen_x86_table.sl` turns nasm's `insns.dat` into
 it), matched and encoded as nasm does (`tools/l2tests/test_x86_encoder.sl` checks it against
 nasm). `--backend nasm` (or `L2_BACKEND=nasm`) uses `nasm` and `ld` instead, as does
-the `--debug` build of an object or a library, and any program the own assembler
-cannot build.
+any program the own assembler cannot build.
 
 l2c assembles the body of an `:asm` word compile-time code runs with its own assembler
 (the native encoder, the default backend's) first, then with keystone; an instruction
@@ -1297,8 +1295,8 @@ shows `sumsq () at prog.sl:6` and not an internal label, and `break sumsq` stops
 `list`, `step` (into a word) and `next` (over one) work as in C, and code the compiler
 made (the runtime, `_start`) has no line, so `step` goes past it. The compilers write
 all of it as data in the assembly, so the own assembler writes the program with it and
-nasm needs no `-g` (an object's or a library's `--debug` build still goes to nasm with
-`-g`). gdb stops `bt` at `main`; `set backtrace past-main on` shows `_start` too.
+nasm needs no `-g`; an object's or a library's `--debug` build has it too (its words
+named, its relocations in `.rela.debug_*`), for the program that links it. gdb stops `bt` at `main`; `set backtrace past-main on` shows `_start` too.
 
 ```
 $ l2c prog.sl --debug -o prog && gdb -q prog

@@ -630,8 +630,8 @@ L2 source line of each word's code; the code the compiler made has none),
 `.debug_info` (a function per word, named as the word, `-O3`'s register body
 and the plain one alike) and `.debug_frame`, so gdb's `bt`, `break WORD`,
 `break FILE.sl:LINE`, `list`, `step` and `next` go by the words and the source
-lines. An object's or a library's `--debug` build goes to `nasm -g -F dwarf`
-(with the `%line` lines the assembly carries). `--dbg` runs the program under gdb.
+lines; an object's or a library's `--debug` build has them too (with the
+relocations its link resolves). `--dbg` runs the program under gdb.
 `--coverage` builds a program that records the source lines it reaches in
 `l2cov.out` (its counters mapped over the file) and writes `OUTPUT.covmap`, the
 points, for `tools/l2cov.sl`; code l2c's inliner copies into another word is

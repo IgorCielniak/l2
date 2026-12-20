@@ -7,6 +7,8 @@
 #
 #   build/l2c tools/l2tests/test_modules.sl -o build/l2tests/test_modules
 #   build/l2tests/test_modules
+#
+# A --debug module has its own DWARF information, with every backend.
 
 import ./support.sl
 
@@ -82,5 +84,39 @@ test-each "a program linking the module" ( "nasm" ) ( "native" )
         err "warning" assert-not-contains
         exe @ exen @ cmd_new run
         out "25\n49\nhello from geom\n" assert-str=
+    end
+end
+
+# A --debug module carries its DWARF information (the own assembler's, or
+# nasm's -g): the program linking it has the module's source lines.  (Each
+# backend in a directory of its own, its temp directory there: the variants
+# run at once.)
+@timeout 300000
+test-each "a --debug module: its source lines in the program" ( "nasm" ) ( "native" ) ( "keystone" )
+    "gdb" have? not if "gdb is not installed" skip-test end
+    "dbg_" 2swap str_cat
+    with d dn in
+        d @ dn @ scratch-path mkdir_p drop
+        d @ dn @ "geom.sl" path_join module-source write-scratch
+        d @ dn @ "app.sl" path_join program-source write-scratch
+        d @ dn @ "app" path_join scratch-path
+        d @ dn @ "t" path_join scratch-path
+        d @ 4 + dn @ 4 -
+        with ms msn as asn exe exen t tn b bn in
+            l2c ms @ msn @ cmd_arg "--artifact" cmd_arg "module" cmd_arg "--debug" cmd_arg
+            "-o" cmd_arg d @ dn @ "geom.o" path_join scratch-path cmd_arg "--no-cache" cmd_arg
+            "--backend" cmd_arg b @ bn @ cmd_arg "--temp-dir" cmd_arg t @ tn @ cmd_arg run
+            code 0 != if "the module does not compile:\n" err str_cat fail-test end
+            out "using nasm" assert-not-contains
+            l2c as @ asn @ cmd_arg "--debug" cmd_arg "-o" cmd_arg exe @ exen @ cmd_arg "--no-cache" cmd_arg
+            "--backend" cmd_arg b @ bn @ cmd_arg "--temp-dir" cmd_arg t @ tn @ cmd_arg run
+            code 0 != if "exit " code int>s str_cat ":\n" str_cat out+err str_cat "" assert-str= end
+            exe @ exen @ cmd_new run
+            out "25\n49\nhello from geom\n" assert-str=
+            "gdb" cmd_new "-batch" cmd_arg "-ex" cmd_arg "info line l2m_geom_w_square" cmd_arg
+            exe @ exen @ cmd_arg run
+            out "Line 6 of \"" assert-contains
+            out "geom.sl\"" assert-contains
+        end
     end
 end

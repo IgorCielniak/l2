@@ -1835,12 +1835,12 @@ test "native backend: libraries, the default, what goes to nasm"
             "[info] built " w @ wn @ "dflt" path_join str_cat "\n" str_cat assert-str=
             h @ hn @ w @ wn @ "dflt_dbg" path_join "--debug" "" native-build
             "[info] built " w @ wn @ "dflt_dbg" path_join str_cat "\n" str_cat assert-str=
-            # (what goes to nasm, and why: a --debug program carries its own
-            # DWARF information, a --debug object nasm's -g)
+            # (a --debug program and object carry their own DWARF information:
+            # no nasm)
             h @ hn @ w @ wn @ "dbg" path_join "--backend native --debug" nopath @ nopathn @ native-build
             "[info] built " w @ wn @ "dbg" path_join str_cat "\n" str_cat assert-str=
             h @ hn @ w @ wn @ "dbg.o" path_join "--backend native --debug --artifact obj" "" native-build
-            line-list 0 strlist_get "[info] backend native: --debug; using nasm" assert-str=
+            line-list 0 strlist_get "[info] built " w @ wn @ "dbg.o" path_join str_cat assert-str=
             # (keystone: the own assembler with keystone's encodings, no nasm;
             # an instruction keystone encodes otherwise than the native
             # encoder: its bytes)

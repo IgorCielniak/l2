@@ -6,6 +6,15 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- An object's or a library's `--debug` build (`--artifact obj`, `shared`,
+  `static`, `module`) carries its own DWARF information, as a program's
+  does: its words named (`.debug_info`), their source lines
+  (`.debug_line`) and `.debug_frame`, with their relocations, written by
+  the own assembler (native or keystone) instead of going to `nasm -g`;
+  gdb finds a linked module's lines as with nasm's. Both compilers.
+  l2s's crash table of a library no longer names `_start`, and a program
+  is linked again when an imported module's object changed (l2s said it
+  was up to date).
 - l2s's `--backend keystone` assembles with keystone for real (it went to
   nasm, "l2s has no keystone encoder"): its own assembler has keystone
   encode each instruction that names no symbol, as l2c does, through the

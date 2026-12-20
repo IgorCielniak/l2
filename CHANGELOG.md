@@ -6,6 +6,9 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2test --flags` leaves an `-O1`, `-O2` or `-O3` out for a case built
+  with `--fast-build` (which the compilers refuse with them), so the
+  matrix's -O2 and -O3 runs pass again.
 - An object's or a library's `--debug` build (`--artifact obj`, `shared`,
   `static`, `module`) carries its own DWARF information, as a program's
   does: its words named (`.debug_info`), their source lines

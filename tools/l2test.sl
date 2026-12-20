@@ -1903,6 +1903,27 @@ word strs-push
     end
 end
 
+#flags-push [*, sl | c] -> [* | sl]
+# Adds --flags for the case: without an -O1, -O2 or -O3 for a
+# --fast-build case (it compiles without optimizations; the compilers
+# refuse both).
+word flags-push
+    with sl c in
+        c @ Case.cargs@ "--fast-build" strlist_index_of 0 >=
+        with fast in
+            g_flags @ strlist_len for
+                g_flags @ g_flags @ strlist_len r@ - strlist_get
+                with a n in
+                    fast @ a @ n @ "-O" starts_with? and a @ n @ "-O0" streq not and not if
+                        sl @ a @ n @ strlist_push sl swap !
+                    end
+                end
+            end
+        end
+        sl @
+    end
+end
+
 # ---------------------------------------------------------------------------
 #  Building and running a case
 # ---------------------------------------------------------------------------
@@ -1930,7 +1951,7 @@ word compile
             "-l" strlist_push libs @ libs @ strlist_len r@ - strlist_get strlist_push
         end
         c @ Case.cargs@ strs-push
-        g_flags @ strs-push
+        c @ flags-push
         c @ Case.events@ strlist_len if
             "--events-stream" strlist_push
             g_build @ g_buildn @ c @ c-stub ".events.jsonl" str_cat join-path strlist_push

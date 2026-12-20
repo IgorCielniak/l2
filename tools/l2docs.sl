@@ -2,15 +2,19 @@
 #
 #   l2docs [OPTIONS] [QUERY...]
 #
-# Six tabs: the library (the documented words of stdlib/ and libs/, and
-# of the files --path names: a word's effect comment and the comment block
-# above it), the language reference (docs/reference.md, a section each),
-# the compile-time reference (docs/compile_time_reference.txt, an entry for
-# each word it describes, and the whole text), and the Q&A, philosophy and
-# license texts.  The lists are searched as you type (/), the library also
-# filtered by kind, stack effect and file (f); Enter shows an entry in
-# detail: for a word its effect, its file and line, its comment and its
-# source.  ? lists the keys.
+# Seven tabs: the library (the documented definitions of stdlib/ and
+# libs/, and of the files --path names: a word's effect comment and the
+# comment block above it; a const's, a global's or an extern's comment at
+# the end of its line), the language reference (docs/reference.md, a
+# section each), the compile-time reference
+# (docs/compile_time_reference.txt, an entry for each word it describes,
+# and the whole text), the Q&A, philosophy and license texts, and
+# Everything (the search over all of them).  The lists are searched as you
+# type (/; names loosely when nothing matches; Up and Down for the
+# searches before), the library also filtered by kind (the kind bar: < >),
+# stack effect and file (f); Enter shows an entry in detail: for a word
+# its effect, its file and line, its comment and its source.  ? lists the
+# keys.
 #
 # When stdout is not a terminal (or with --list) it prints the entries the
 # query finds instead, a line each (`name  effect  [path:line]`, the
@@ -28,6 +32,16 @@ import fs.sl
 import process.sl
 import arr.sl
 
+# The tabs.
+const T_LIB 0
+const T_LANG 1
+const T_CT 2
+const T_FAQ 3
+const T_PHIL 4
+const T_LIC 5
+const T_ALL 6                   # every tab's entries the search finds
+const NTABS 7
+
 #usage [*] -> [*, addr | len]
 word usage
     "usage: l2docs [OPTIONS] [QUERY...]
@@ -39,7 +53,8 @@ compile-time references, the Q&A, philosophy and license texts.
                       one l2docs belongs to, or L2_ROOT)
     --path PATH       document the .sl files of PATH too (a file or a
                       directory, searched recursively; can be repeated)
-    --tab NAME        start on a tab: library, lang, ct, faq, philosophy, license
+    --tab NAME        start on a tab: library, lang, ct, faq, philosophy, license,
+                      all (every tab's entries at once)
     --all             show private words (names starting with __) too
     --mouse           take mouse clicks and the wheel
     --list            print the entries the query finds, even on a terminal
@@ -196,9 +211,17 @@ const E_PRIV 10
 const E_ARGS 11
 const E_RETS 12
 
+# (the kinds in the kind bar's order)
 const K_WORD 0
-const K_ASM 1
-const K_MACRO 2
+const K_MACRO 1
+const K_ASM 2
+const K_INLINE 3                # an inline word
+const K_CT 4                    # a compile-time word (immediate or compile-only)
+const K_CONST 5
+const K_GLOBAL 6                # global, sized_global, variable
+const K_STRUCT 7                # struct, cstruct
+const K_EXTERN 8
+const NKINDS 9
 
 global g_ents                   # a dyn_arr, E cells an entry
 global g_rels                   # the files' paths in the tree (a string list of parts of g_paths')
@@ -215,9 +238,30 @@ word ent swap E * + g_ents @ swap da_get end
 word ent-str 2dup ent -rot 1 + ent end
 
 #kind-name [* | kind] -> [*, addr | len]
+# The kind's name (what kind: matches, the list shows).
 word kind-name
+    dup K_MACRO == if drop "macro" ret end
     dup K_ASM == if drop "asm" ret end
-    K_MACRO == if "macro" else "word" end
+    dup K_INLINE == if drop "inline" ret end
+    dup K_CT == if drop "ct" ret end
+    dup K_CONST == if drop "const" ret end
+    dup K_GLOBAL == if drop "global" ret end
+    dup K_STRUCT == if drop "struct" ret end
+    K_EXTERN == if "extern" else "word" end
+end
+
+#kind-label [* | kind] -> [*, addr | len]
+# The kind as the kind bar and the detail view name it (-1: All).
+word kind-label
+    dup 0 < if drop "All" ret end
+    dup K_WORD == if drop "Word" ret end
+    dup K_MACRO == if drop "Macro" ret end
+    dup K_ASM == if drop "Asm" ret end
+    dup K_INLINE == if drop "Inline" ret end
+    dup K_CT == if drop "Compile-time" ret end
+    dup K_CONST == if drop "Const" ret end
+    dup K_GLOBAL == if drop "Global" ret end
+    K_STRUCT == if "Struct" else "Extern" end
 end
 
 #file-path [* | fi] -> [*, addr | len]
@@ -228,21 +272,53 @@ word file-path g_paths @ swap strlist_get end
 # The file's path in the tree.
 word file-rel g_rels @ swap strlist_get end
 
+#def-word-kind [*, addr | len] -> [*, skip | kind]
+# The keyword a definition's line starts with: its length (with the
+# space after it) and the kind it defines; 0 -1 for none.
+word def-word-kind
+    with s n in
+        s @ n @ "inline word " starts_with? if 12 K_INLINE ret end
+        s @ n @ "inline :asm " starts_with? if 12 K_ASM ret end
+        s @ n @ "word " starts_with? if 5 K_WORD ret end
+        s @ n @ ":asm " starts_with? if 5 K_ASM ret end
+        s @ n @ "macro " starts_with? if 6 K_MACRO ret end
+        s @ n @ "const " starts_with? if 6 K_CONST ret end
+        s @ n @ "global " starts_with? if 7 K_GLOBAL ret end
+        s @ n @ "sized_global " starts_with? if 13 K_GLOBAL ret end
+        s @ n @ "variable " starts_with? if 9 K_GLOBAL ret end
+        s @ n @ "struct " starts_with? if 7 K_STRUCT ret end
+        s @ n @ "cstruct " starts_with? if 8 K_STRUCT ret end
+        s @ n @ "extern " starts_with? if 7 K_EXTERN ret end
+        0 -1
+    end
+end
+
 #def-kind [*, addr | len] -> [*, name, name_len | kind]
 # The name a definition's line (white space at its start left out)
-# defines and its kind: `word`, `inline word`, `:asm`, `macro`; -1 for
-# another line.
+# defines and its kind (def-word-kind's, after `priority N` and
+# `preserve`); -1 for another line.  An extern's C form (RET NAME(...))
+# names the function before its parenthesis.
 word def-kind
-    "inline " strip_prefix drop
-    "preserve " strip_prefix drop
-    2dup "word " starts_with? if 5 K_WORD
-    else 2dup ":asm " starts_with? if 5 K_ASM
-    else 2dup "macro " starts_with? if 6 K_MACRO
-    else 2drop 0 0 -1 ret
+    2dup "priority " starts_with? if
+        9 - swap 9 + swap
+        with s n in
+            0 while dup n @ < if s @ over + c@ 32 > else 0 end do 1 + end
+            s @ over + n @ rot - ltrim
+        end
     end
+    "preserve " strip_prefix drop
+    2dup def-word-kind
     with s n skip kind in
+        kind @ 0 < if 0 0 -1 ret end
         s @ skip @ + n @ skip @ - ltrim
         with a m in
+            kind @ K_EXTERN == if a @ m @ 40 index_of_byte else -1 end
+            with p in
+                p @ 0 > if
+                    p @ while dup 0 > if a @ over 1 - + c@ dup 32 > swap 42 != and else 0 end do 1 - end
+                    a @ over + p @ rot - kind @ ret
+                end
+            end
             0 while dup m @ < if a @ over + c@ dup 32 > swap 123 != and else 0 end do 1 + end
             a @ swap kind @
         end
@@ -341,12 +417,52 @@ word parse-block
     end
 end
 
+#one-line-kind? [* | kind] -> [* | flag]
+# Whether a definition of the kind is its line (const, global, extern).
+word one-line-kind?
+    dup K_CONST == over K_GLOBAL == or swap K_EXTERN == or
+end
+
+#ct-word? [*, fi, def | kind] -> [* | flag]
+# Whether a word's definition is followed by `immediate` or
+# `compile-only` (the line after its end).
+word ct-word?
+    with fi def kind in
+        kind @ K_WORD != kind @ K_INLINE != and if 0 ret end
+        g_texts @ fi @ strlist_get
+        with s n in
+            s @ n @ s @ n @ def @ kind @ def-end 1 + line-span trim
+            with a m in
+                a @ m @ "immediate" starts_with? a @ m @ "compile-only" starts_with? or
+            end
+        end
+    end
+end
+
+#tail-comment [*, fi | def] -> [*, addr | len]
+# The comment at the end of a definition's line (after " # "; a new
+# string, 0 0 for none).
+word tail-comment
+    with fi def in
+        g_texts @ fi @ strlist_get def @ line-span
+        with a m in
+            a @ m @ " # " index_of dup 0 < if drop 0 0 ret end
+            3 + with at in a @ at @ + m @ at @ - end trim dup 0 == if 2drop 0 0 ret end
+            str_copy
+        end
+    end
+end
+
 #add-entry [*, fi, name, name_len, kind, block, block_len, def | line] -> [*]
-# An entry for a definition (when it has an effect or a description).
+# An entry for a definition (when it has an effect or a description; a
+# const's, a global's or an extern's description can be the comment at
+# the end of its line).
 word add-entry
     with fi na nn kind ba bn def line in
+        fi @ def @ kind @ ct-word? if kind K_CT ! end
         ba @ bn @ na @ nn @ parse-block
         with ea en da dn in
+            dn @ 0 == kind @ one-line-kind? and if fi @ def @ tail-comment dn swap ! da swap ! end
             en @ 0 == dn @ 0 == and if ret end
             ea @ en @ effect-counts
             with nargs nrets in
@@ -439,6 +555,8 @@ word load-entries
         g_ents @ da_free
         g_ents out @ !
     end
+    NKINDS upto cells g_ktotal + 0 ! end
+    nents upto E_KIND ent cells g_ktotal + 1 +! end
 end
 
 # ---------------------------------------------------------------------------
@@ -519,11 +637,19 @@ word ent-field
     end
 end
 
+#field-has? [*, i, field, addr | len] -> [* | flag]
+# Whether the field of entry i holds the text (the kind: is it).
+word field-has?
+    with i f s n in
+        i @ f @ ent-field s @ n @ f @ 4 == if streq_ci else tui_has_ci? end
+    end
+end
+
 #ent-has? [*, i, addr | len] -> [* | flag]
 # Whether any field of entry i holds the text.
 word ent-has?
     with i s n in
-        5 upto i @ swap ent-field s @ n @ tui_has_ci? if 1 ret end end
+        5 upto i @ swap s @ n @ field-has? if 1 ret end end
         0
     end
 end
@@ -535,20 +661,55 @@ word ent-lacks?
     with i t tn in
         t @ tn @ field-term?
         with f va vn ok in
-            ok @ if i @ f @ ent-field va @ vn @ tui_has_ci? not ret end
+            ok @ if i @ f @ va @ vn @ field-has? not ret end
         end
         i @ t @ tn @ ent-has? not
     end
 end
 
+global g_fuzzy                  # 1 while a search matches names loosely (fuzzy-score)
+
+#fuzzy-at [*, name, name_len, term, term_len | k] -> [* | at]
+# Where the term's k-th letter is in the name when its letters are found
+# in order, each as early as it can be (ignoring the case of ASCII
+# letters), or -1.
+word fuzzy-at
+    0 -1
+    with na nn t tn k j at in
+        k @ 1 + upto
+            t @ swap + c@ char_lower
+            with b in
+                while j @ nn @ < if na @ j @ + c@ char_lower b @ != else 0 end do j j @ 1 + ! end
+                j @ nn @ >= if -1 ret end
+                at j @ ! j j @ 1 + !
+            end
+        end
+        at @
+    end
+end
+
+#fuzzy-score [*, name, name_len, term | term_len] -> [* | score]
+# How well a name holds the term's letters in order (`strcat` in
+# `str_cat`): 60 less the letters between them, 1 at least; 0 when it
+# does not (or the term is shorter than 2).
+word fuzzy-score
+    with na nn t tn in
+        tn @ 2 < if 0 ret end
+        na @ nn @ t @ tn @ tn @ 1 - fuzzy-at
+        dup 0 < if drop 0 ret end
+        na @ nn @ t @ tn @ 0 fuzzy-at - 1 + tn @ - 60 swap - 1 max
+    end
+end
+
 #name-score [*, name, name_len, term | term_len] -> [* | score]
 # How well a name matches a term: 400 equal, 220 starting with it, 140
-# holding it, else 0.
+# holding it, else 0 (fuzzy-score's for a fuzzy search).
 word name-score
     with na nn t tn in
         na @ nn @ t @ tn @ streq_ci if 400 ret end
         na @ nn @ t @ tn @ starts-ci? if 220 ret end
         na @ nn @ t @ tn @ tui_has_ci? if 140 ret end
+        g_fuzzy @ if na @ nn @ t @ tn @ fuzzy-score ret end
         0
     end
 end
@@ -584,7 +745,7 @@ word ent-score
                 t @ tn @ field-term?
                 with f va vn ok in
                     ok @ if
-                        i @ f @ ent-field va @ vn @ tui_has_ci? not if -1 ret end
+                        i @ f @ va @ vn @ field-has? not if -1 ret end
                         f @ 0 == if score score @ 60 + ! end
                         f @ 4 == if score score @ 20 + ! end
                         continue
@@ -600,8 +761,8 @@ word ent-score
     end
 end
 
-# The library's filters (the f panel).
-global g_fkind                  # -1 any, else K_WORD, K_ASM, K_MACRO
+# The library's filters (the f panel, the kind bar).
+global g_fkind                  # -1 any, else a kind
 global g_fargs                  # -1 any, else the inputs
 global g_frets                  # -1 any, else the outputs
 
@@ -610,12 +771,14 @@ global g_frets                  # -1 any, else the outputs
 word ent-kept?
     with i in
         i @ E_PRIV ent g_all @ not and if 0 ret end
-        g_fkind @ 0 >= if i @ E_KIND ent g_fkind @ != if 0 ret end end
         g_fargs @ 0 >= if i @ E_ARGS ent g_fargs @ != if 0 ret end end
         g_frets @ 0 >= if i @ E_RETS ent g_frets @ != if 0 ret end end
         g_fon @ i @ E_FILE ent da_get
     end
 end
+
+sized_global g_kcount 72        # the entries of each kind the search and the other filters find
+sized_global g_ktotal 72        # the library's entries of each kind
 
 #__hit_cmp [*, a | b] -> [* | order]
 # Higher scores first.
@@ -623,9 +786,11 @@ word __hit_cmp @ swap @ - end
 
 #lib-search [*, addr | len] -> [* | hits]
 # The entries the query and the filters find, the best first (a dyn_arr
-# of entry indices; free it with da_free).
+# of entry indices; free it with da_free); g_kcount those of each kind
+# (the kind filter left out).
 word lib-search
     query-terms
+    NKINDS upto cells g_kcount + 0 ! end
     with terms in
         nents 2 * 16 + da_new
         with pairs in
@@ -633,7 +798,16 @@ word lib-search
                 with i in
                     i @ ent-kept? if
                         i @ terms @ ent-score
-                        dup 0 >= if pairs @ swap da_push i @ da_push pairs swap ! else drop end
+                        dup 0 >= if
+                            g_kcount i @ E_KIND ent cells + 1 +!
+                            g_fkind @ 0 < i @ E_KIND ent g_fkind @ == or if
+                                pairs @ swap da_push i @ da_push pairs swap !
+                            else
+                                drop
+                            end
+                        else
+                            drop
+                        end
                     end
                 end
             end
@@ -653,10 +827,10 @@ word pad-to
 end
 
 #print-lib [*, addr | len] -> [*]
-# The library's entries the query finds, a line each (as the Python
-# explorer printed them off a terminal).
+# The library's entries the query finds (loosely when it finds none), a
+# line each.
 word print-lib
-    2dup lib-search
+    2dup T_LIB -rot tab-search
     with qa qn hits in
         hits @ da_len upto
             hits @ swap da_get
@@ -1119,6 +1293,9 @@ end
 # The end of the definition whose line starts at byte at of the text: the
 # lines to its end (end, } ;, or ;), at most 200.
 word def-end
+    dup one-line-kind? if
+        drop with s n at in s @ n @ at @ line-span + s @ - end ret
+    end
     0 0
     with s n at kind depth cnt in
         while at @ n @ < cnt @ 200 < and do
@@ -1156,13 +1333,6 @@ end
 #  The explorer's state
 # ---------------------------------------------------------------------------
 
-const T_LIB 0
-const T_LANG 1
-const T_CT 2
-const T_FAQ 3
-const T_PHIL 4
-const T_LIC 5
-const NTABS 6
 
 const M_LIST 0                  # a tab's list or text
 const M_DETAIL 1                # an entry in detail
@@ -1175,13 +1345,17 @@ global g_mode
 global g_searching              # 1 while the bottom line is the search input
 global g_names                  # the tabs' names (a string list)
 global g_headless               # 1 for --screen
-sized_global g_lists 24         # the lists of the library, language and compile-time tabs
-sized_global g_hits 24          # the entries they show (dyn_arrs of indices)
-sized_global g_inputs 48        # each tab's search (a tui input)
-sized_global g_views 48         # the views of the text tabs (and the compile-time tab's text)
+sized_global g_lists 64         # the lists of the list tabs (by tab)
+sized_global g_hits 64          # the entries they show (dyn_arrs of indices; T_ALL's tab * 2^32 + index)
+sized_global g_inputs 64        # each tab's search (a tui input)
+sized_global g_views 64         # the views of the text tabs (and the compile-time tab's text)
+sized_global g_tlines 64        # the text tabs' lines (string lists)
+sized_global g_tfuzzy 64        # 1 for a list tab whose search matched loosely
 global g_saved                  # a strbuf: the search before the input opened
 global g_detail                 # the detail view
-global g_dtab                   # the tab whose entry it shows
+global g_dtab                   # the tab whose list it shows an entry of
+global g_dkind                  # the tab the entry is of (T_ALL's entries are the others')
+global g_dent                   # the entry
 global g_ctfull                 # 1: the compile-time tab shows the whole text
 global g_lcat                   # the language tab's category (-1 all)
 global g_csec                   # the compile-time tab's section (-1 all)
@@ -1208,6 +1382,7 @@ word tab-view cells g_views + @ end
 # tabs, the last unless it shows the whole text).
 word list-tab?
     dup T_CT == if drop g_ctfull @ not ret end
+    dup T_ALL == if drop 1 ret end
     T_CT <
 end
 
@@ -1331,15 +1506,106 @@ word rank
     end
 end
 
-#tab-search [*, tab, addr | len] -> [* | hits]
+#text-line-score [*, addr, len | terms] -> [* | score]
+# A line of a text tab for the search over every tab: 10 when it holds
+# each term and none of the -TERMs, else -1 (and for no term, or a
+# FIELD:TERM).
+word text-line-score
+    0
+    with s n terms npos in
+        terms @ strlist_len upto
+            terms @ swap strlist_get
+            with t tn in
+                t @ tn @ 58 index_of_byte 0 >= if -1 ret end
+                t @ c@ 45 == tn @ 1 > and if
+                    s @ n @ t @ 1 + tn @ 1 - tui_has_ci? if -1 ret end
+                    continue
+                end
+                s @ n @ t @ tn @ tui_has_ci? not if -1 ret end
+                npos npos @ 1 + !
+            end
+        end
+        npos @ 0 > if 10 else -1 end
+    end
+end
+
+#all-push [*, pairs, tab, index | score] -> [* | pairs]
+# A hit of the search over every tab: its score, its tab * 2^32 + index.
+word all-push
+    with pr t i sc in
+        sc @ 0 < if pr @ ret end
+        pr @ sc @ da_push t @ 32 shl i @ bor da_push
+    end
+end
+
+#all-search [* | terms] -> [* | hits]
+# The search over every tab: the library's, the language and the
+# compile-time references' entries (each tab's filters), and the lines of
+# the Q&A, philosophy and license texts that hold the terms; the best
+# first.
+word all-search
+    nents nlang + nct + 2 * 64 + da_new
+    with terms pairs in
+        nents upto
+            with i in
+                i @ ent-kept? if
+                    g_fkind @ 0 < i @ E_KIND ent g_fkind @ == or if
+                        pairs pairs @ T_LIB i @ i @ terms @ ent-score all-push !
+                    end
+                end
+            end
+        end
+        nlang upto with i in pairs pairs @ T_LANG i @ i @ terms @ lang-score all-push ! end end
+        nct upto with i in pairs pairs @ T_CT i @ i @ terms @ ct-score all-push ! end end
+        T_LIC 1 + T_FAQ - upto
+            T_FAQ +
+            with t in
+                g_tlines t @ cells + @
+                with ls in
+                    ls @ strlist_len upto
+                        with i in pairs pairs @ t @ i @ ls @ i @ strlist_get terms @ text-line-score all-push ! end
+                    end
+                end
+            end
+        end
+        pairs @ da_data pairs @ da_len 2 / 16 &__hit_cmp sort_records
+        pairs @ da_len 2 / 1 + da_new
+        pairs @ da_len 2 / upto 2 * 1 + pairs @ swap da_get da_push end
+        pairs @ da_free
+    end
+end
+
+#tab-search-once [*, tab, addr | len] -> [* | hits]
 # The entries of a list tab the query finds.
-word tab-search
+word tab-search-once
     with t s n in
         t @ T_LIB == if s @ n @ lib-search ret end
         s @ n @ query-terms
         with terms in
-            t @ T_LANG == if nlang terms @ &lang-score rank else nct terms @ &ct-score rank end
+            t @ T_LANG == if
+                nlang terms @ &lang-score rank
+            else t @ T_CT == if
+                nct terms @ &ct-score rank
+            else
+                terms @ all-search
+            end end
             terms @ strlist_free
+        end
+    end
+end
+
+#tab-search [*, tab, addr | len] -> [* | hits]
+# The entries of a list tab the query finds; when it finds none, those it
+# finds matching names loosely (fuzzy-score: `strcat` finds `str_cat`),
+# g_tfuzzy saying so.
+word tab-search
+    with t s n in
+        g_tfuzzy t @ cells + 0 !
+        t @ s @ n @ tab-search-once
+        dup da_len 0 == n @ 0 > and if
+            da_free
+            g_fuzzy 1 ! t @ s @ n @ tab-search-once g_fuzzy 0 !
+            dup da_len 0 > if g_tfuzzy t @ cells + 1 ! end
         end
     end
 end
@@ -1479,7 +1745,7 @@ word lib-detail
         g_detail @ tui_view_clear
         i @ E_NAME ent-str g_a_title @ vadd
         vblank
-        "Kind" i @ E_KIND ent kind-name vadd2
+        "Kind" i @ E_KIND ent kind-label vadd2
         "Stack effect" i @ E_EFF ent-str dup 0 == if 2drop "(none)" end vadd2
         i @ E_EFF ent-str nip 0 > if
             i @ E_ARGS ent i @ E_RETS ent counts-text
@@ -1591,12 +1857,46 @@ word show-detail
     g_tab @ hit
     with i in
         i @ 0 < if ret end
-        g_tab @ T_LIB == if i @ lib-detail end
-        g_tab @ T_LANG == if i @ lang-detail end
-        g_tab @ T_CT == if i @ ct-detail end
+        g_tab @ T_ALL == if i @ 32 shr i @ 4294967295 band all-open ret end
+        g_tab @ i @ show-entry
+    end
+end
+
+#show-entry [*, tab | i] -> [*]
+# The detail view of entry i of a list tab (from the tab shown's list).
+word show-entry
+    with t i in
+        t @ T_LIB == if i @ lib-detail end
+        t @ T_LANG == if i @ lang-detail end
+        t @ T_CT == if i @ ct-detail end
         g_detail @ "" g_a_hl @ tui_view_highlight
-        g_dtab g_tab @ !
+        g_dtab g_tab @ ! g_dkind t @ ! g_dent i @ !
         g_mode M_DETAIL !
+    end
+end
+
+#all-open [*, tab | i] -> [*]
+# Opens a hit of the search over every tab: an entry in detail, a text's
+# line in its tab (the search's terms highlighted there).
+word all-open
+    with t i in
+        t @ list-tab? if t @ i @ show-entry ret end
+        T_ALL tab-input tui_input_text query-terms
+        with terms in
+            t @ tab-view
+            # (the first term that is not a -TERM)
+            0 0
+            terms @ strlist_len upto
+                terms @ swap strlist_get
+                with ba bn ta tn in
+                    bn @ 0 == ta @ c@ 45 != and if ta @ tn @ else ba @ bn @ end
+                end
+            end
+            g_a_hl @ tui_view_highlight
+            terms @ strlist_free
+        end
+        t @ tab-view i @ tui_view_goto
+        t @ set-tab
     end
 end
 
@@ -1604,7 +1904,7 @@ end
 #  Drawing
 # ---------------------------------------------------------------------------
 
-sized_global g_terms 24         # each list tab's search terms (for highlighting)
+sized_global g_terms 64         # each list tab's search terms (for highlighting)
 global g_dfind                  # the detail view's find input
 global g_prev                   # the mode under the help
 global g_mouse
@@ -1630,6 +1930,17 @@ word hl-terms
                             end
                         else
                             drop
+                            # (a fuzzy search: the term's letters where fuzzy-at finds them)
+                            g_tfuzzy t @ cells + @ if s @ n @ ta @ tn @ tn @ 1 - fuzzy-at 0 >= else 0 end if
+                                tn @ upto
+                                    with k in
+                                        s @ s @ n @ ta @ tn @ k @ fuzzy-at tui_width
+                                        with x in
+                                            x @ 1 + mw @ <= if scr @ r @ c @ x @ + 1 a @ tui_attr_range end
+                                        end
+                                    end
+                                end
+                            end
                         end
                     end
                 end
@@ -1641,7 +1952,10 @@ end
 #kind-attr [* | kind] -> [* | attr]
 word kind-attr
     dup K_ASM == if drop TUI_GREEN tui_color ret end
-    K_MACRO == if TUI_MAGENTA tui_color else TUI_CYAN tui_color end
+    dup K_MACRO == if drop TUI_MAGENTA tui_color ret end
+    dup K_INLINE == over K_STRUCT == or if drop TUI_BLUE tui_color ret end
+    dup K_CT == over K_EXTERN == or if drop TUI_RED tui_color ret end
+    dup K_CONST == swap K_GLOBAL == or if TUI_YELLOW tui_color else TUI_CYAN tui_color end
 end
 
 #sel-attr [* | selected] -> [* | attr]
@@ -1656,12 +1970,12 @@ word draw-lib-row
             scr @ r @ c @ 1 w @ 32 a @ tui_fill
             scr @ r @ c @ 1 + i @ E_NAME ent-str a @ TUI_BOLD bor 26 tui_put_pad
             scr @ r @ c @ 1 + i @ E_NAME ent-str a @ TUI_UNDERLINE bor TUI_YELLOW tui_fg T_LIB 25 hl-terms
-            scr @ r @ c @ 28 + i @ E_EFF ent-str a @ w @ 38 - tui_put_pad
+            scr @ r @ c @ 28 + i @ E_EFF ent-str a @ w @ 39 - tui_put_pad
             i @ E_KIND ent
             with k in
                 16 strbuf_new 91 strbuf_append_char k @ kind-name strbuf_append 93 strbuf_append_char
                 dup strbuf_str
-                with ta tn in scr @ r @ c @ w @ + 8 - ta @ tn @ a @ k @ kind-attr bor 8 tui_put_pad end
+                with ta tn in scr @ r @ c @ w @ + 9 - ta @ tn @ a @ k @ kind-attr bor 9 tui_put_pad end
                 strbuf_free
             end
         end
@@ -1700,10 +2014,163 @@ word draw-ct-row
     end
 end
 
+global g_kbar                   # the kind bar's kinds (a dyn_arr: -1 for All, then each the library has)
+
+#kind-bar [* | short] -> [* | names]
+# The kind bar's items: All and each kind the library has, with the
+# entries the search finds (a string list of new strings: free it with
+# free-bar; the kinds in g_kbar), the kinds' short names for short.
+word kind-bar
+    g_kbar @ dup if da_free else drop end
+    16 da_new -1 da_push
+    0 NKINDS upto cells g_kcount + @ + end
+    with short kb all in
+        strlist_new
+        32 strbuf_new short @ if "all " else "All " end strbuf_append all @ strbuf_append_int strbuf_detach strlist_push
+        NKINDS upto
+            with k in
+                g_ktotal k @ cells + @ 0 > if
+                    kb kb @ k @ da_push !
+                    32 strbuf_new short @ if k @ kind-name else k @ kind-label end strbuf_append 32 strbuf_append_char
+                    g_kcount k @ cells + @ strbuf_append_int strbuf_detach strlist_push
+                end
+            end
+        end
+        g_kbar kb @ !
+    end
+end
+
+#free-bar [* | names] -> [*]
+word free-bar
+    with l in
+        l @ strlist_len upto l @ swap strlist_get str_free end
+        l @ strlist_free
+    end
+end
+
+#kind-bar-index [*] -> [* | index]
+# The kind bar's item the kind filter is.
+word kind-bar-index
+    0
+    g_kbar @ da_len upto
+        with i in g_kbar @ i @ da_get g_fkind @ == if drop i @ end end
+    end
+end
+
+#bar-width [*, names, from | to] -> [* | width]
+# The columns tui_tabs takes for the items from..to-1 (and a space).
+word bar-width
+    with l a b in
+        0 b @ a @ - 0 max upto a @ + l @ swap strlist_get tui_width 3 + + end
+    end
+end
+
+#kind-bar-shown [* | cols] -> [*, names | first]
+# The kind bar for a screen cols wide: its items (kind-bar's; the short
+# names when the long ones do not fit) and the first one shown, so that
+# the selected one is.
+word kind-bar-shown
+    with w in
+        0 kind-bar
+        dup 0 over strlist_len bar-width w @ > if free-bar 1 kind-bar end
+        kind-bar-index
+        with l sel in
+            0 while l @ over sel @ 1 + bar-width w @ > over sel @ < and do 1 + end
+            l @ swap
+        end
+    end
+end
+
+#bar-from [*, names | first] -> [* | names2]
+# The items from first on (a string list of the same strings).
+word bar-from
+    with l f in
+        strlist_new l @ strlist_len f @ - 0 max upto f @ + l @ swap strlist_get strlist_push end
+    end
+end
+
+#kind-bar? [*] -> [* | flag]
+# Whether the screen shows the kind bar (the library's list).
+word kind-bar?
+    g_tab @ T_LIB == g_mode @ M_DETAIL != and
+end
+
+#set-kind [* | kind] -> [*]
+# The kind filter (-1 all), the library searched again from its first
+# entry.
+word set-kind
+    g_fkind swap ! T_LIB refresh T_LIB tab-list 0 tui_list_select
+end
+
+#kind-step [* | step] -> [*]
+# The next (1) or the previous (-1) kind of the kind bar.
+word kind-step
+    0 kind-bar free-bar
+    kind-bar-index + g_kbar @ da_len + g_kbar @ da_len %
+    g_kbar @ swap da_get set-kind
+end
+
+#tab-tag [* | tab] -> [*, addr | len]
+# The tab's name in the search over every tab's rows.
+word tab-tag
+    dup T_LIB == if drop "library" ret end
+    dup T_LANG == if drop "language" ret end
+    dup T_CT == if drop "compile-time" ret end
+    dup T_FAQ == if drop "q&a" ret end
+    T_PHIL == if "philosophy" else "license" end
+end
+
+#all-hit [* | n] -> [*, tab | i]
+# The search over every tab's n-th hit: the tab and the index in it.
+word all-hit
+    T_ALL tab-hits swap da_get dup 32 shr swap 4294967295 band
+end
+
+#hit-texts [*, tab | i] -> [*, name, name_len, text | text_len]
+# What a row of the search over every tab shows: the entry's name and
+# its effect or summary, or a text's line number and the line.
+word hit-texts
+    with t i in
+        t @ T_LIB == if i @ E_NAME ent-str i @ E_EFF ent-str ret end
+        t @ T_LANG == if i @ LE_NAME lang-str i @ LE_SUM lang-str ret end
+        t @ T_CT == if
+            i @ CE_NAME ct-str i @ CE_EFF ct-str dup 0 == if 2drop i @ CE_SCOPE ct-str end ret
+        end
+        "line" g_tlines t @ cells + @ i @ strlist_get trim
+    end
+end
+
+#draw-all-row [*, scr, row, col, width, index | selected] -> [*]
+# A row of the search over every tab: the name (a text's line, its
+# number), its effect, summary or text, the tab.
+word draw-all-row
+    with scr r c w idx sel in
+        idx @ all-hit sel @ sel-attr
+        with t i a in
+            scr @ r @ c @ 1 w @ 32 a @ tui_fill
+            t @ i @ hit-texts
+            with na nn ta tn in
+                t @ list-tab? if
+                    scr @ r @ c @ 1 + na @ nn @ a @ TUI_BOLD bor 26 tui_put_pad
+                    scr @ r @ c @ 1 + na @ nn @ a @ TUI_UNDERLINE bor TUI_YELLOW tui_fg T_ALL 25 hl-terms
+                else
+                    32 strbuf_new "line " strbuf_append i @ 1 + strbuf_append_int strbuf_detach
+                    with la ln in scr @ r @ c @ 1 + la @ ln @ a @ TUI_DIM bor 26 tui_put_pad la @ ln @ str_free end
+                end
+                scr @ r @ c @ 28 + ta @ tn @ a @ w @ 43 - tui_put_pad
+                scr @ r @ c @ 28 + ta @ tn @ a @ TUI_UNDERLINE bor TUI_YELLOW tui_fg T_ALL w @ 43 - hl-terms
+            end
+            t @ tab-tag
+            with ga gn in scr @ r @ c @ w @ + 14 - ga @ gn @ a @ TUI_DIM bor 14 tui_put_pad end
+        end
+    end
+end
+
 #tab-total [* | tab] -> [* | n]
 # The entries of a list tab.
 word tab-total
     dup T_LIB == if drop nents ret end
+    dup T_ALL == if drop nents nlang + nct + ret end
     T_LANG == if nlang else nct end
 end
 
@@ -1711,6 +2178,7 @@ end
 # The word that draws a row of a list tab.
 word tab-drawer
     dup T_LIB == if drop &draw-lib-row ret end
+    dup T_ALL == if drop &draw-all-row ret end
     T_LANG == if &draw-lang-row else &draw-ct-row end
 end
 
@@ -1728,6 +2196,7 @@ word header-text
         else
             2drop
         end
+        g_tfuzzy g_tab @ cells + @ if "  (fuzzy)" strbuf_append end
         g_tab @ T_LIB == if
             g_fkind @ 0 >= if "  kind:" strbuf_append g_fkind @ kind-name strbuf_append end
             g_fargs @ 0 >= if "  in:" strbuf_append g_fargs @ strbuf_append_int end
@@ -1764,16 +2233,22 @@ word status-text
         end
         strbuf_detach ret
     end
-    g_tab @ hit
-    with i in
+    g_tab @ hit g_tab @
+    with i t in
         i @ 0 < if "no entries" strbuf_append strbuf_detach ret end
-        g_tab @ T_LIB == if
+        t @ T_ALL == if
+            i @ 32 shr i i @ 4294967295 band ! t swap !
+            t @ list-tab? not if
+                t @ tab-tag strbuf_append ", line " strbuf_append i @ 1 + strbuf_append_int strbuf_detach ret
+            end
+        end
+        t @ T_LIB == if
             i @ E_FILE ent file-rel strbuf_append 58 strbuf_append_char i @ E_LINE ent strbuf_append_int
             i @ E_DESC ent-str 2dup 10 index_of_byte dup 0 >= if nip else drop end
             dup 0 > if 2swap "  " strbuf_append 2swap strbuf_append else 2drop end
         end
-        g_tab @ T_LANG == if i @ LE_SUM lang-str strbuf_append end
-        g_tab @ T_CT == if
+        t @ T_LANG == if i @ LE_SUM lang-str strbuf_append end
+        t @ T_CT == if
             i @ CE_HEAD ct-str strbuf_append
         end
     end
@@ -1784,12 +2259,13 @@ end
 # The keys of the bottom line, for the mode and the tab.
 word hints-text
     g_mode @ M_DETAIL == if
-        g_dtab @ T_LIB == if "Esc back  ] next  [ previous  / find  n next  e edit  ? help" ret end
-        g_dtab @ T_CT == if "Esc back  ] next  [ previous  / find  n next  o whole text  ? help" ret end
+        g_dkind @ T_LIB == if "Esc back  ] next  [ previous  / find  n next  e edit  ? help" ret end
+        g_dkind @ T_CT == if "Esc back  ] next  [ previous  / find  n next  o whole text  ? help" ret end
         "Esc back  ] next  [ previous  / find  n next  ? help" ret
     end
-    g_tab @ T_LIB == if "/ search  Enter open  f filters  a private  Tab next tab  ? help  q quit" ret end
+    g_tab @ T_LIB == if "/ search  Enter open  < > kind  f filters  a private  Tab next tab  ? help  q quit" ret end
     g_tab @ T_LANG == if "/ search  Enter open  c category  Tab next tab  ? help  q quit" ret end
+    g_tab @ T_ALL == if "/ search (every tab)  Enter open  Tab next tab  ? help  q quit" ret end
     g_tab @ T_CT == g_ctfull @ not and if "/ search  Enter open  s section  S scope  t whole text  ? help  q quit" ret end
     g_tab @ T_CT == if "/ find  n next  N previous  t entries  Tab next tab  ? help  q quit" ret end
     "/ find  n next  N previous  g top  G end  Tab next tab  ? help  q quit"
@@ -1797,14 +2273,18 @@ end
 
 #help-text [*] -> [*, addr | len]
 word help-text
-    "Tab Shift-Tab 1-6   another tab (also C compile-time, P philosophy, L license)
+    "Tab Shift-Tab 1-7   another tab (also C compile-time, P philosophy, L license;
+                    7 searches every tab at once)
 Up Down j k         move; PgUp PgDn Ctrl-U Ctrl-D Home End g G
 Enter l Right       open the entry
 Esc h Left q        back from an entry
 ] [                 the next or the previous entry, from an entry
-/                   search, as you type: Enter keeps it, Esc puts the last back
+/                   search, as you type: Enter keeps it, Esc puts the last back;
+                    when nothing matches, names match loosely (strcat: str_cat)
+Up Down (searching) the searches before
 n N                 where the text found occurs next or before (texts, entries)
 Esc                 clear the search (lists)
+< >                 the library's previous or next kind (the kind bar; a click)
 f                   the library's filters: kind, cells, private words, files
 a                   the library's private words (__name) shown or not
 r                   read the library's files again
@@ -1908,10 +2388,21 @@ word draw
         header-text
         with ta tn in g_scr @ 0 ta @ tn @ TUI_REVERSE TUI_BOLD bor tui_bar ta @ tn @ str_free end
         g_scr @ 1 0 g_names @ g_tab @ TUI_DIM TUI_REVERSE TUI_BOLD bor tui_tabs drop
+        kind-bar? if
+            w @ kind-bar-shown
+            with kb first in
+                kb @ first @ bar-from
+                with v in
+                    g_scr @ 2 0 v @ kind-bar-index first @ - 0 TUI_BOLD TUI_UNDERLINE bor TUI_YELLOW tui_fg tui_tabs drop
+                    v @ strlist_free
+                end
+                kb @ free-bar
+            end
+        end
         g_mode @ M_DETAIL == if
             g_detail @ g_scr @ 2 0 h @ 4 - w @ tui_view_draw
         else g_tab @ list-tab? if
-            g_tab @ tab-list g_scr @ 2 0 h @ 4 - w @
+            g_tab @ tab-list g_scr @ kind-bar? 2 + 0 h @ 4 - kind-bar? - w @
             g_tab @ tab-drawer tui_list_draw
         else
             cur-view g_scr @ 2 0 h @ 4 - w @ tui_view_draw
@@ -1961,7 +2452,7 @@ word tab-key?
     with k in
         k @ TUI_KEY_TAB == if g_tab @ 1 + set-tab 1 ret end
         k @ TUI_KEY_BACKTAB == if g_tab @ 1 - set-tab 1 ret end
-        k @ '1' >= k @ '6' <= and if k @ '1' - set-tab 1 ret end
+        k @ '1' >= k @ '7' <= and if k @ '1' - set-tab 1 ret end
         k @ 'C' == if T_CT set-tab 1 ret end
         k @ 'P' == if T_PHIL set-tab 1 ret end
         k @ 'L' == if T_LIC set-tab 1 ret end
@@ -2003,10 +2494,37 @@ word apply-search
     end
 end
 
+global g_hist                   # the searches kept (a string list of new strings)
+global g_hpos                   # where Up and Down are in it (its length: past the last)
+
+#hist-add [*, addr | len] -> [*]
+# Keeps a search in the history (not an empty one, nor the last again).
+word hist-add
+    with a n in
+        n @ 0 == if ret end
+        g_hist @ strlist_len
+        with m in
+            m @ 0 > if g_hist @ m @ 1 - strlist_get a @ n @ streq if ret end end
+        end
+        g_hist g_hist @ a @ n @ str_copy strlist_push !
+    end
+end
+
+#hist-step [* | step] -> [*]
+# The search before (-1) or after (1) in the history in the search line
+# (past the last, an empty one), searched.
+word hist-step
+    g_hpos @ + 0 max g_hist @ strlist_len min
+    dup g_hpos swap !
+    dup g_hist @ strlist_len < if g_hist @ swap strlist_get else drop "" end
+    with a n in search-input a @ n @ tui_input_set apply-search end
+end
+
 #start-search [*] -> [*]
 # Opens the search line (what it holds kept for Esc).
 word start-search
     g_saved @ strbuf_reset search-input tui_input_text strbuf_append drop
+    g_hpos g_hist @ strlist_len !
     g_searching 1 !
 end
 
@@ -2014,9 +2532,12 @@ end
 # A key while the search line is open.
 word search-key
     with k in
+        k @ TUI_KEY_UP == k @ TUI_KEY_DOWN == or g_hist @ strlist_len 0 > and if
+            k @ TUI_KEY_UP == if -1 else 1 end hist-step ret
+        end
         search-input k @ tui_input_key
         with res in
-            res @ TUI_INPUT_SUBMIT == if g_searching 0 ! ret end
+            res @ TUI_INPUT_SUBMIT == if search-input tui_input_text hist-add g_searching 0 ! ret end
             res @ TUI_INPUT_CANCEL == if
                 search-input g_saved @ strbuf_str tui_input_set apply-search g_searching 0 ! ret
             end
@@ -2077,6 +2598,18 @@ word list-key
         k @ 'q' == if g_quit 1 ! ret end
         k @ TUI_KEY_ESC == if g_tab @ tab-input "" tui_input_set apply-search ret end
         g_tab @ T_LIB == if
+            k @ '>' == if 1 kind-step ret end
+            k @ '<' == if -1 kind-step ret end
+            k @ TUI_KEY_CLICK == tui_mouse_row 2 == and if
+                g_scr @ tui_cols kind-bar-shown
+                with kb first in
+                    kb @ first @ bar-from
+                    with v in v @ 0 tui_mouse_col tui_tab_at v @ strlist_free end
+                    kb @ free-bar
+                    dup 0 >= if g_kbar @ swap first @ + da_get set-kind else drop end
+                end
+                ret
+            end
             k @ 'f' == if g_mode M_FILTER ! ret end
             k @ 'a' == if g_all g_all @ not ! T_LIB refresh ret end
             k @ 'r' == if reload ret end
@@ -2135,10 +2668,10 @@ word detail-key
         k @ '/' == if start-search ret end
         k @ 'n' == if g_detail @ 1 tui_view_find drop ret end
         k @ 'N' == if g_detail @ -1 tui_view_find drop ret end
-        k @ 'e' == g_dtab @ T_LIB == and if T_LIB hit edit-entry ret end
-        k @ 'o' == g_dtab @ T_CT == and if
-            T_CT tab-view T_CT hit CE_FROM ct tui_view_goto
-            g_ctfull 1 ! g_mode M_LIST ! ret
+        k @ 'e' == g_dkind @ T_LIB == and if g_dent @ edit-entry ret end
+        k @ 'o' == g_dkind @ T_CT == and if
+            T_CT tab-view g_dent @ CE_FROM ct tui_view_goto
+            g_ctfull 1 ! T_CT set-tab ret
         end
     end
 end
@@ -2163,7 +2696,7 @@ word filter-key
         k @ TUI_KEY_LEFT == k @ TUI_KEY_RIGHT == or k @ 32 == or if
             k @ TUI_KEY_LEFT == if -1 else 1 end
             with d in
-                g_ffield @ 0 == if g_fkind g_fkind @ d @ + 2 + 4 % 1 - ! end
+                g_ffield @ 0 == if g_fkind g_fkind @ d @ + 1 + NKINDS 1 + + NKINDS 1 + % 1 - ! end
                 g_ffield @ 1 == if g_fargs g_fargs @ d @ + 1 + 11 + 11 % 1 - ! end
                 g_ffield @ 2 == if g_frets g_frets @ d @ + 1 + 11 + 11 % 1 - ! end
                 g_ffield @ 3 == if g_all g_all @ not ! end
@@ -2223,20 +2756,21 @@ word text-attr
     end
 end
 
-#text-view [*, addr | len] -> [* | view]
-# A view of a text, a line each, styled by text-attr.
+#text-view [*, tab, addr | len] -> [*]
+# The tab's view of a text, a line each, styled by text-attr (its lines
+# kept in g_tlines, for the search over every tab).
 word text-view
     tui_view_new
-    with s n v in
+    with t s n v in
         s @ n @ doc-lines
         with ls in
             ls @ strlist_len upto
                 ls @ swap strlist_get
                 with a m in v @ a @ m @ a @ m @ text-attr tui_view_add end
             end
-            ls @ strlist_free
+            g_tlines t @ cells + ls @ !
         end
-        v @
+        g_views t @ cells + v @ !
     end
 end
 
@@ -2250,6 +2784,7 @@ word tab-named
         s @ n @ "faq" streq s @ n @ "qa" streq or if T_FAQ ret end
         s @ n @ "philosophy" streq if T_PHIL ret end
         s @ n @ "license" streq if T_LIC ret end
+        s @ n @ "all" streq s @ n @ "everything" streq or if T_ALL ret end
         -1
     end
 end
@@ -2263,16 +2798,18 @@ word setup
     TUI_GREEN tui_color g_a_code swap !
     TUI_REVERSE TUI_YELLOW tui_fg g_a_hl swap !
     strlist_new "1 Library" strlist_push "2 Language" strlist_push "3 Compile-time" strlist_push
-    "4 Q&A" strlist_push "5 Philosophy" strlist_push "6 License" strlist_push g_names swap !
+    "4 Q&A" strlist_push "5 Philosophy" strlist_push "6 License" strlist_push
+    "7 Everything" strlist_push g_names swap !
     NTABS upto g_inputs swap cells + tui_input_new ! end
-    3 upto g_lists swap cells + tui_list_new ! end
-    "docs/compile_time_reference.txt" read-doc text-view g_views T_CT cells + swap !
-    "docs/faq.txt" read-doc text-view g_views T_FAQ cells + swap !
-    "docs/philosophy.txt" read-doc text-view g_views T_PHIL cells + swap !
-    "LICENSE" read-doc text-view g_views T_LIC cells + swap !
+    NTABS upto dup list-tab? over T_CT == or if g_lists swap cells + tui_list_new ! else drop end end
+    T_CT "docs/compile_time_reference.txt" read-doc text-view
+    T_FAQ "docs/faq.txt" read-doc text-view
+    T_PHIL "docs/philosophy.txt" read-doc text-view
+    T_LIC "LICENSE" read-doc text-view
     tui_view_new g_detail swap !
     tui_input_new g_dfind swap !
     64 strbuf_new g_saved swap !
+    strlist_new g_hist swap !
 end
 
 #run-headless [*, rows, cols, keys | keys_len] -> [*]
@@ -2369,6 +2906,51 @@ word print-ct
     end
 end
 
+#tab-file [* | tab] -> [*, addr | len]
+# The file a reference's or a text tab's entries are in (in the tree).
+word tab-file
+    dup T_LANG == if drop "docs/reference.md" ret end
+    dup T_CT == if drop "docs/compile_time_reference.txt" ret end
+    dup T_FAQ == if drop "docs/faq.txt" ret end
+    T_PHIL == if "docs/philosophy.txt" else "LICENSE" end
+end
+
+#print-all [*, addr | len] -> [*]
+# What the search over every tab finds, a line each: the name (a text's
+# line number) and the effect, summary or line, then the tab, the file
+# and the line.
+word print-all
+    T_ALL -rot tab-search
+    with hits in
+        hits @ da_len upto
+            hits @ swap da_get dup 32 shr swap 4294967295 band
+            with t i in
+                t @ i @ hit-texts
+                with na nn ta tn in
+                    t @ list-tab? if
+                        na @ nn @ 24 pad-to
+                    else
+                        "line " write_buf i @ 1 + int>str 19 pad-to
+                    end
+                    32 putc ta @ tn @ dup 0 == if 2drop "(no stack effect)" end write_buf
+                end
+                "  [" write_buf t @ tab-tag write_buf "  " write_buf
+                t @ T_LIB == if
+                    i @ E_FILE ent file-path write_buf 58 putc i @ E_LINE ent puti
+                else
+                    t @ tab-file root-path 2dup write_buf str_free 58 putc
+                    t @ T_LANG == if i @ LE_LINE lang puti end
+                    t @ T_CT == if i @ CE_LINE ct puti end
+                    t @ list-tab? not if i @ 1 + puti end
+                end
+                "]" puts
+            end
+        end
+        hits @ T_ALL tab-total print-count
+        hits @ da_free
+    end
+end
+
 #parse-screen [*, addr | len] -> [*, rows, cols | ok]
 # ROWSxCOLS.
 word parse-screen
@@ -2419,15 +3001,17 @@ word main
         end
         load-entries load-lang load-ct
         list @ rows @ 0 == 0 isatty 1 isatty and not and or if
+            # (every tab's search reads the texts the views hold)
+            tab @ T_ALL == if setup end
             query @ strbuf_str
-            tab @ T_LANG == if print-lang else tab @ T_CT == if print-ct else print-lib end
+            tab @ T_LANG == if print-lang else tab @ T_CT == if print-ct else tab @ T_ALL == if print-all else print-lib end end
             0 exit
         end
         setup
         tab @ tab-input query @ strbuf_str tui_input_set
-        3 upto dup refresh set-terms end
+        NTABS upto dup list-tab? over T_CT == or if dup refresh set-terms else drop end end
         tab @ set-tab
-        tab @ 3 >= query @ strbuf_len 0 > and if apply-search end
+        tab @ list-tab? not query @ strbuf_len 0 > and if apply-search end
         rows @ if rows @ cols @ ka @ kn @ run-headless else run-tui end
     end
     0

@@ -1433,19 +1433,24 @@ The compile-time words are described in
 ### The documentation explorer
 
 `l2 docs [QUERY]` (`build/l2docs`, `tools/l2docs.sl` on `libs/tui.sl`) is a
-terminal interface to the documentation, in six tabs: the library's words (every
-documented word of `stdlib/` and `libs/`), the language reference
-([docs/reference.md](docs/reference.md)) by section, the compile-time reference
-by entry, the Q&A, the philosophy and the license. A search filters a tab as
-you type (`/`; every term must match, `"a phrase"` is one term, `-TERM` leaves
-out, `name:` `effect:` `desc:` `path:` `kind:` look in one field of a word,
-`section:` and `scope:` in the compile-time reference), Enter opens an entry
-(the word's effect, file and line, comment and source; a section's text), `]`
-and `[` go to the next and the previous one, `f` filters the words by kind, by
-their cells in and out and by file, `e` opens the word's file in `$EDITOR`,
-and `?` lists the keys. When stdout is not a terminal (or with `--list`) it
-prints the entries the query finds instead, a line each (`--tab lang` and
-`--tab ct` for the references'); `--help` lists its options. `l2c --docs` and
+terminal interface to the documentation, in seven tabs: the library's entries
+(every documented word, macro, `:asm` word, inline word, compile-time word,
+const, global, struct and extern of `stdlib/` and `libs/`), the language
+reference ([docs/reference.md](docs/reference.md)) by section, the compile-time
+reference by entry, the Q&A, the philosophy, the license, and Everything (the
+search over all of them at once, a text's lines among them). A search filters a
+tab as you type (`/`; every term must match, `"a phrase"` is one term, `-TERM`
+leaves out, `name:` `effect:` `desc:` `path:` `kind:` look in one field of a
+word, `section:` and `scope:` in the compile-time reference; when nothing
+matches, names match loosely, so `strcat` finds `str_cat`; Up and Down in the
+search line go through the searches before), Enter opens an entry (the word's
+effect, file and line, comment and source; a section's text), `]` and `[` go
+to the next and the previous one, the kind bar over the library's list (`<`
+`>` or a click) and `f` filter the words by kind, `f` also by their cells in and
+out and by file, `e` opens the word's file in `$EDITOR`, and `?` lists the
+keys. When stdout is not a terminal (or with `--list`) it prints the entries
+the query finds instead, a line each (`--tab lang`, `--tab ct` and `--tab all`
+for the others'); `--help` lists its options. `l2c --docs` and
 `l2s --docs` list the stdlib's words with their effect comments.
 
 ### Learning Resources

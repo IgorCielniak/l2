@@ -16568,9 +16568,17 @@ static bool emit_auto_inline_word(Word *word, StrVec *inline_stack) {
     return true;
 }
 
+/* A word code cannot call: none, or only a macro (a const used before its
+ * declaration is one once a later use made it: as l2s, an unknown word). */
+static bool emit_word_uncallable(Word *word) {
+    if (emit_word_undefined(word)) return true;
+    return (word->macro_body || word->macro_expansion) && !word->definition && !word->asm_def && !word->is_extern
+           && !word->ct_intrinsic && !word->intrinsic;
+}
+
 static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const char *name, StrVec *inline_stack) {
     Word *word = dictionary_lookup(ctx->dictionary, name);
-    if (word && emit_word_undefined(word)) word = NULL;
+    if (word && emit_word_uncallable(word)) word = NULL;
     while (!word) {
         char *message = str_printf("[error] unknown word '%s' during emission\n", name);
         if (g_emit_restartable) {
@@ -16582,7 +16590,7 @@ static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const cha
         free(message);
         if (!resumed) exit(1);
         word = dictionary_lookup(ctx->dictionary, name);
-        if (word && emit_word_undefined(word)) word = NULL;
+        if (word && emit_word_uncallable(word)) word = NULL;
         if (word) {
             recovery_inline_succeeded(g_recovery_vm);
             /* Defined by the handler: emitted too (its form comes later). */

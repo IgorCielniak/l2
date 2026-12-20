@@ -6,6 +6,18 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 docs`: the library knows more kinds (inline words, compile-time words,
+  consts, globals, structs and externs besides words, macros and `:asm`
+  words), shown in a kind bar over the list with each kind's count (`<` `>`
+  or a click choose one; `kind:` matches a kind's name exactly). A search
+  that finds nothing matches names loosely (`strcat` finds `str_cat`,
+  its letters highlighted, `(fuzzy)` in the header); Up and Down in the
+  search line go through the searches before; a seventh tab, Everything,
+  searches every tab at once (a text's lines too), also off a terminal
+  with `--tab all`.
+- l2c reports an unknown word for a const used before its declaration
+  when a later use has made its macro, as l2s does (it emitted a call nasm
+  could not resolve).
 - `l2test --flags` leaves an `-O1`, `-O2` or `-O3` out for a case built
   with `--fast-build` (which the compilers refuse with them), so the
   matrix's -O2 and -O3 runs pass again.

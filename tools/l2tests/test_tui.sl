@@ -414,6 +414,68 @@ test "l2docs on a screen: the tabs, the help and the filters"
     out " 0 of " assert-contains out "files off:" assert-contains out "no entries" assert-contains
 end
 
+test "l2docs: the kinds (kind:, the kind bar)"
+    "kind:ct while" l2docs ok
+    out "while " assert-starts-with out "stdlib/control.sl:" assert-contains
+    "kind:const AF_UNIX" l2docs ok
+    out "AF_UNIX " assert-starts-with
+    "kind:struct" l2docs ok
+    out "L2tCase " assert-contains
+    "kind:inline" l2docs ok
+    out "puts " assert-contains
+    # (kind: is the kind: struct holds ct, but is not it)
+    "kind:ct L2tCase" l2docs ok
+    out "" assert-str=
+    "" "12x130" screen
+    out "\n All " assert-contains out "   Word " assert-contains out "   Compile-time " assert-contains
+    out "    [asm]    " assert-contains
+    ">" "12x130" screen
+    out "kind:word" assert-contains
+    ">><" "12x130" screen
+    out "kind:word" assert-contains
+    # (a click on the bar: Word)
+    "\e[<0;15;3M" "12x130" screen
+    out "kind:word" assert-contains
+    # (narrow: the short names, the selected one in view)
+    "" "12x60" screen
+    out "\n all " assert-contains
+    "<" "12x60" screen
+    out "kind:struct" assert-contains out "\n all " assert-not-contains
+    "/kind:ct while\r\r" "30x100" screen
+    out "Kind          Compile-time" assert-contains
+    # (the filter panel's kind goes through them all)
+    "f\e[C\e[C\e[C\e[C\e[C\r" "12x100" screen
+    out "kind:ct" assert-contains
+end
+
+test "l2docs: fuzzy names, the search history, every tab at once"
+    # (no name holds strcat: str_cat holds its letters in order)
+    "strcat" l2docs ok
+    out "str_cat " assert-starts-with
+    "/strcat\r" "12x100" screen
+    out "/strcat  (fuzzy)" assert-contains out "\n str_cat  " assert-contains
+    "/str_cat\r" "12x100" screen
+    out "(fuzzy)" assert-not-contains
+    # (Up in the search line: the searches before, Down back)
+    # (Esc clears the search between them: at the end of a part, the Esc key)
+    "/str_cat\r\e\n/strlist_push\r/\e[A\e[A\r" "12x100" screen
+    out "/str_cat\n" assert-contains out "1 of " assert-contains
+    "/str_cat\r\e\n/strlist_push\r/\e[A\e[A\e[B\r" "12x100" screen
+    out "/strlist_push\n" assert-contains
+    # (7: the library, the references and the texts' lines)
+    "7/permission\r" "30x110" screen
+    out "7 Everything" assert-contains
+    out "\n chmod  " assert-contains out "library" assert-contains
+    out "line " assert-contains out "license" assert-contains
+    "7/permission\r\r" "30x110" screen
+    out "Stack effect  [*, addr, len | mode] -> [* | res]" assert-contains
+    "7/ct-lang-activate\r" "20x110" screen
+    out "compile-time" assert-contains
+    "--tab all permission" l2docs ok
+    out "chmod " assert-starts-with out "  [library  " assert-contains
+    out "  [license  " assert-contains out "LICENSE:" assert-contains
+end
+
 test "l2docs on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

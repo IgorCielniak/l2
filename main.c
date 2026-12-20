@@ -3778,30 +3778,43 @@ static bool ct_native_call(CompileTimeVM *vm, CtNativeCall *call) {
     return !exiting_before && vm->exit_requested;
 }
 
-/* Word pointers' stubs: `mov rdi, WORD; mov rax, l2_ct_native_enter; jmp
- * rax`, 32 bytes each, 128 to a page. */
+/* Word pointers' stubs: `mov rdi, [SLOT]; mov rax, l2_ct_native_enter;
+ * jmp rax`, 32 bytes each, 128 to a page.  A page's code is written whole
+ * when it is made, each stub reading its word from its own slot in the
+ * (writable) page after it, and is executable from then on: a new stub
+ * fills a slot, so code another thread is running (a stub on the page) is
+ * never made writable under it. */
 static uint8_t *g_ct_stub_page;
 static size_t g_ct_stub_used;
 
 static void *ct_word_native_stub(Word *word) {
     if (!g_ct_stub_page || g_ct_stub_used == 128) {
-        void *p = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        void *p = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (p == MAP_FAILED) return NULL;
-        g_ct_stub_page = (uint8_t *)p;
+        uint8_t *page = (uint8_t *)p;
+        void *target = (void *)l2_ct_native_enter;
+        for (int i = 0; i < 128; i++) {
+            uint8_t *code = page + 32 * i;
+            /* (mov rdi, [rip + rel]: the slot at 4096 + 8 i, from the end of
+             * the 7-byte instruction) */
+            int32_t rel = (int32_t)(4096 + 8 * i - (32 * i + 7));
+            code[0] = 0x48; code[1] = 0x8B; code[2] = 0x3D;
+            memcpy(code + 3, &rel, 4);
+            code[7] = 0x48; code[8] = 0xB8;
+            memcpy(code + 9, &target, 8);
+            code[17] = 0xFF; code[18] = 0xE0;
+        }
+        if (mprotect(page, 4096, PROT_READ | PROT_EXEC) != 0) {
+            munmap(page, 8192);
+            return NULL;
+        }
+        __builtin___clear_cache((char *)page, (char *)page + 4096);
+        g_ct_stub_page = page;
         g_ct_stub_used = 0;
-    } else if (mprotect(g_ct_stub_page, 4096, PROT_READ | PROT_WRITE) != 0) {
-        return NULL;
     }
-    uint8_t *code = g_ct_stub_page + 32 * g_ct_stub_used++;
-    void *target = (void *)l2_ct_native_enter;
-    code[0] = 0x48; code[1] = 0xBF;
-    memcpy(code + 2, &word, 8);
-    code[10] = 0x48; code[11] = 0xB8;
-    memcpy(code + 12, &target, 8);
-    code[20] = 0xFF; code[21] = 0xE0;
-    if (mprotect(g_ct_stub_page, 4096, PROT_READ | PROT_EXEC) != 0) return NULL;
-    __builtin___clear_cache((char *)code, (char *)code + 22);
-    return code;
+    size_t i = g_ct_stub_used++;
+    memcpy(g_ct_stub_page + 4096 + 8 * i, &word, 8);
+    return g_ct_stub_page + 32 * i;
 }
 #else
 static bool ct_ctx_native(CompileTimeVM *vm) {

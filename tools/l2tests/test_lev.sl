@@ -377,6 +377,32 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
     __lev_init 0 !
 end
 
+test "programs in windows: :term, :run, :repl, a place's line, :doc"
+    # :term CMD: its output (escape sequences left out, \r\n a newline, a
+    # lone \r writing its line again), then its exit code
+    "t.txt" "x\n" ":term printf 'one\\033[31mred\\033[0m\\r\\n50%%\\r100%%\\n'; exit 3\r" "12x50" lev
+    out " 1 onered\n 2 100%\n 3 [exited 3]\n" assert-contains
+    "t.txt" "x\n" ":term true\r" "12x50" lev out " [term] true " assert-contains
+    # (no file's buffer: :w refuses it)
+    "t.txt" "x\n" ":term echo a\r:w\r" "12x60" lev last-row "not a file's buffer" assert-contains
+    # :run: the file built and run
+    "r.sl" "import stdlib.sl\nword main\n    \"hi from run\" puts\n    0\nend\n" ":run\r" "12x60" lev
+    out " 2 hi from run\n 3 [exited 0]\n" assert-contains
+    # Enter on an error's line: to its place, in the file's buffer
+    "r2.sl" "import stdlib.sl\nword main\n    nosuch\n    0\nend\n" ":run\r\ngg/-->\r\r" "14x70" lev
+    out " r2.sl                                                       3:5  All" assert-contains
+    # :repl: typed to in insert mode
+    "t.txt" "x\n" ":repl\r\ni1 2 + puti cr\r" "16x60" lev
+    out "l2> 1 2 + puti cr\n" assert-contains
+    out " 3\n" assert-contains
+    # :doc WORD
+    "r.sl" "import stdlib.sl\nword main\n    \"hi from run\" puts\n    0\nend\n" ":doc puts\r" "20x70" lev
+    out " 1 puts  [*, addr | len] -> [*]\n 2 stdlib/io.sl:" assert-contains
+    out "Writes len bytes at addr" assert-contains
+    out "word puts" assert-contains
+    out " [doc] puts" assert-contains
+end
+
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

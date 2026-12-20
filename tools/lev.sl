@@ -51,6 +51,14 @@
 # diagnostics; --compiler PATH names the compiler, the tree's l2s by
 # default).
 #
+# Programs in windows, on pseudo-terminals (their output the buffer's text,
+# escape sequences left out): :term [CMD] (a shell, or sh -c CMD), :repl
+# [FILE] (the compiler's REPL), :run (the L2 file built and run), :test
+# [ARGS] (`l2 test`).  In such a window i a I A o O type to the program (Esc
+# back to normal mode, Ctrl-\ sends an Esc) and Enter on a line naming a
+# place (FILE:LINE[:COL], as the compilers' errors do) goes there.  :doc
+# [WORD] shows a word's effect, place, comment and source in a window.
+#
 # Scripting, in L2: lev is built with libl2s's eval and its word table, so
 # eval'd code calls the editor's own words.  At start (on a terminal) lev
 # evaluates ~/.config/lev/init.sl ($LEV_INIT, or $XDG_CONFIG_HOME/lev/),
@@ -84,6 +92,8 @@ import quot.sl
 import unicode.sl
 import regex.sl
 import evloop.sl
+import pty.sl
+import poll.sl
 import except.sl
 
 extern eval 2 0
@@ -125,6 +135,26 @@ struct Buf
     field marks 8               # a-z: text.sl marks, 0 for unset (26 cells)
     field diags 8               # the compiler's diagnostics (a dyn_arr of Diag records)
     field diag_chg 8            # the changes the text had when they were made, -1 for none
+    field term 8                # a terminal's buffer: its Term record (0: a file's buffer)
+    field name 8                # a name shown instead of the file's (a string; 0: none)
+    field namen 8
+end
+
+# A program on a pseudo-terminal, its output the buffer's text.
+struct Term
+    field pid 8
+    field fd 8                  # the master (-1 once its output ended)
+    field w 8                   # the loop's watchers of the master and of the program's end
+    field cw 8
+    # (esc: where an escape sequence is: 0 none, 1 after ESC, 2 CSI, 3 a
+    # string (OSC ...), 4 ESC in one, 5 one byte more)
+    field esc 8
+    field cr 8                  # 1 after a \r that no \n followed yet
+    field code 8                # the exit code, once it ended (done 1)
+    field done 8
+    field rows 8                # the size the program was told
+    field cols 8
+    field wait 8                # without a terminal: the milliseconds to wait for output next
 end
 
 # A diagnostic: where (line and column from 0, the length in bytes), how
@@ -243,6 +273,8 @@ global g_chk_cw
 global g_idle_timer             # the timer that checks after a pause in the typing
 global g_autocheck              # 1: L2 files are checked as they change (:set check)
 global g_eval_ready             # 1 once the eval session has the libraries scripts use
+global g_run_out                # where :run builds programs (a path; 0: not yet)
+global g_run_out_n
 global g_init                   # -u's file (a path; 0: the default; "NONE": none)
 global g_init_n
 global g_cap_fd                 # while a script runs: the file its output goes to,
@@ -491,6 +523,7 @@ word buf-new
         b @ -1 Buf.hl_chg!
         b @ 208 halloc dup 208 0 memset Buf.marks!
         b @ 4 da_new Buf.diags! b @ -1 Buf.diag_chg!
+        b @ 0 Buf.term! b @ 0 Buf.name! b @ 0 Buf.namen!
         tb @ q( b | 2drop drop b @ swap Buf.last! g_changes g_changes @ 1 + ! ) tb_listen
         g_bufs b @ push
         b @
@@ -499,7 +532,10 @@ end
 
 #buf-name [* | buf] -> [*, addr | len]
 # Its file, "[No Name]" for none.
-word buf-name Buf.tb@ tb_path dup 0 == if 2drop "[No Name]" end end
+word buf-name
+    dup Buf.name@ if dup Buf.name@ swap Buf.namen@ ret end
+    Buf.tb@ tb_path dup 0 == if 2drop "[No Name]" end
+end
 
 #buf-find [*, addr | len] -> [* | buf]
 # The buffer of the file, 0 for none.
@@ -509,6 +545,22 @@ word buf-find
             g_bufs @ swap da_get
             dup Buf.tb@ tb_path a @ n @ streq if ret end
             drop
+        end
+        # (the same file by another path)
+        a @ n @ realpath 0 != if 2drop 0 ret end
+        with ra rn in
+            g_bufs @ da_len upto
+                g_bufs @ swap da_get
+                dup Buf.tb@ tb_path dup if realpath 0 == else 2drop 0 0 0 end
+                if
+                    with pa pn in pa @ pn @ ra @ rn @ streq pa @ pn @ str_free end
+                    if ra @ rn @ str_free ret end
+                else
+                    2drop
+                end
+                drop
+            end
+            ra @ rn @ str_free
         end
         0
     end
@@ -2308,7 +2360,8 @@ word ex-arg g_arg @ g_argn @ rtrim end
 # :w's work: the buffer to its file (the argument names one): 1 when
 # written.
 word ex-write
-    ex-arg nip 0 > if ctb ex-arg tb_set_path end
+    cbuf Buf.name@ ex-arg nip 0 == and if "not a file's buffer (:w FILE writes it to one)" say-err 0 ret end
+    ex-arg nip 0 > if ctb ex-arg tb_set_path cbuf 0 Buf.name! end
     ctb tb_path nip 0 == if "no file name" say-err 0 ret end
     # (a text that does not end its last line gets the newline that does)
     tlen 0 > if ctb tlen 1 - tb_byte 10 != if tlen "\n" ins end end
@@ -2581,6 +2634,11 @@ word define-commands
     "source" q( ex-arg dup 0 == if 2drop "source: a file" say-err else str_copy 2dup source drop str_free end ) cmd-define
     "so" q( ex-arg dup 0 == if 2drop "source: a file" say-err else str_copy 2dup source drop str_free end ) cmd-define
     "l2" q( ex-arg str_copy 2dup run-l2 str_free ) cmd-define
+    "term" &ex-term quot cmd-define
+    "repl" &ex-repl quot cmd-define
+    "run" &ex-build-run quot cmd-define
+    "test" &ex-test quot cmd-define
+    "doc" &ex-doc quot cmd-define
 end
 
 # ---------------------------------------------------------------------------
@@ -2805,6 +2863,17 @@ word normal-key
     end
 end
 
+#term-normal-key [* | key] -> [* | done]
+# Normal mode in a terminal's buffer: the keys that mean another thing
+# there (1 when the key was one).
+word term-normal-key
+    with k in
+        k @ 105 == k @ 97 == or k @ 73 == or k @ 65 == or k @ 111 == or k @ 79 == or if term-insert 1 ret end
+        k @ TUI_KEY_ENTER == if c-goto-place 1 ret end
+        0
+    end
+end
+
 #handle [* | key] -> [*]
 # A key, in the mode the editor is in.
 word handle
@@ -2815,7 +2884,13 @@ word handle
             TUI_KEY_ESC handle k @ TUI_MOD_ALT bnot band handle ret
         end
         g_macro @ if g_macro_keys k @ push end
+        g_mode @ M_INSERT == cbuf term? and if k @ term-key ret end
         g_mode @ M_INSERT == if g_rec k @ push k @ insert-key arm-idle ret end
+        # (in a terminal's buffer: i a I A o O type to its program, Enter
+        # goes to the place on the line)
+        g_mode @ M_NORMAL == cbuf term? and g_pend @ da_len 0 == and g_op @ 0 == and g_count @ 0 == and if
+            k @ term-normal-key if ret end
+        end
         g_mode @ M_CMD == if g_rec k @ push k @ cmd-key g_incmd @ idle? and if command-end end ret end
         idle? g_incmd @ not and if command-start end
         g_rec k @ push
@@ -3732,6 +3807,507 @@ word draw
 end
 
 # ---------------------------------------------------------------------------
+#  Terminals: programs on pseudo-terminals in windows (:term, :repl, :run,
+#  :test)
+# ---------------------------------------------------------------------------
+
+#term? [* | buf] -> [* | flag]
+word term? Buf.term@ 0 != end
+
+#term-append [*, buf, addr | len] -> [*]
+# Text at the end of the terminal's buffer (counted as saved), the cursors
+# at the end going on with it.
+word term-append
+    with b a n in
+        n @ 0 == if ret end
+        b @ Buf.tb@
+        with tb in
+            tb @ tb_len
+            with old in
+                tb @ old @ a @ n @ tb_insert
+                tb @ tb_mark_saved
+                g_wins @ da_len upto
+                    g_wins @ swap da_get
+                    dup Win.buf@ b @ == if
+                        dup Win.cur@ tb_mark_pos old @ >= if Win.cur@ tb @ tb_len tb_mark_set else drop end
+                    else
+                        drop
+                    end
+                end
+            end
+        end
+    end
+end
+
+#term-cut-line [* | buf] -> [*]
+# A lone \r: the buffer's last line emptied (the program writes it again).
+word term-cut-line
+    Buf.tb@
+    with tb in
+        tb @ tb @ tb @ tb_len tb_line_of tb_line_start
+        tb @ tb_len over -
+        dup 0 > if tb @ -rot tb_delete tb @ tb_mark_saved else 2drop end
+    end
+end
+
+#term-backspace [* | buf] -> [*]
+# A backspace from the program: the byte before the end goes (not a
+# newline).
+word term-backspace
+    Buf.tb@
+    with tb in
+        tb @ tb_len 0 == if ret end
+        tb @ tb @ tb_len 1 - tb_byte 10 == if ret end
+        tb @ tb @ tb_len 1 - 1 tb_delete tb @ tb_mark_saved
+    end
+end
+
+#term-feed [*, buf, addr | len] -> [*]
+# Output of the program into its buffer: escape sequences (colours, cursor
+# movements, titles) left out, \r\n read as a newline, a lone \r as the
+# start of the line written again, backspaces taking a byte back.
+word term-feed
+    with b a n in
+        n @ 16 + strbuf_new
+        with sb in
+            n @ upto a @ swap + c@ b @ swap sb @ swap term-byte end
+            b @ sb @ strbuf_str term-append
+            sb @ strbuf_free
+        end
+    end
+end
+
+#term-byte [*, buf, sb | byte] -> [*]
+# A byte of the program's output: kept in sb (written to the buffer at
+# the end of the part, or before a \r or backspace acts on what is there).
+word term-byte
+    with b sb c in
+        b @ Buf.term@
+        with t in
+            t @ Term.esc@ if t @ t @ Term.esc@ c @ esc-next Term.esc! ret end
+            c @ 27 == if t @ 1 Term.esc! ret end
+            c @ 13 == if t @ 1 Term.cr! ret end
+            c @ 10 == if t @ 0 Term.cr! sb @ 10 strbuf_append_char drop ret end
+            c @ 8 == if b @ sb @ strbuf_str term-append sb @ strbuf_reset drop b @ term-backspace ret end
+            c @ 32 < c @ 9 != and if ret end
+            t @ Term.cr@ if
+                t @ 0 Term.cr!
+                b @ sb @ strbuf_str term-append sb @ strbuf_reset drop b @ term-cut-line
+            end
+            sb @ c @ strbuf_append_char drop
+        end
+    end
+end
+
+#esc-next [*, state | byte] -> [* | state]
+# The escape sequence's state after the byte (0: it ended).
+word esc-next
+    with st c in
+        st @ 1 == if
+            c @ 91 == if 2 ret end
+            c @ 93 == c @ 80 == or c @ 88 == or c @ 94 == or c @ 95 == or if 3 ret end
+            c @ 40 >= c @ 47 <= and if 5 ret end
+            0 ret
+        end
+        st @ 2 == if c @ 64 >= c @ 126 <= and if 0 else 2 end ret end
+        st @ 3 == if c @ 7 == if 0 ret end c @ 27 == if 4 else 3 end ret end
+        st @ 4 == if c @ 92 == if 0 else 3 end ret end
+        0
+    end
+end
+
+#term-ended [*, buf | code] -> [*]
+# The program ended: its exit code at the end of the buffer.
+word term-ended
+    with b code in
+        b @ Buf.term@
+        with t in
+            t @ Term.done@ if ret end
+            t @ 1 Term.done! t @ code @ Term.code!
+            t @ Term.w@ if t @ Term.w@ ev_cancel t @ 0 Term.w! end
+            t @ Term.fd@ 0 >= if t @ Term.fd@ close drop t @ -1 Term.fd! end
+            64 strbuf_new
+            b @ Buf.tb@ dup tb_len 0 > if dup tb_len 1 - tb_byte 10 != if 10 strbuf_append_char end else drop end
+            "[exited " strbuf_append code @ strbuf_append_int "]\n" strbuf_append
+            dup strbuf_str b @ -rot term-append strbuf_free
+            # (typing to it ends)
+            cbuf b @ == g_mode @ M_INSERT == and if g_mode M_NORMAL ! end
+        end
+    end
+end
+
+#term-read [* | buf] -> [* | n]
+# What the program wrote, read (once) and fed: the bytes read (0 or less:
+# its output ended).
+word term-read
+    4096 alloc
+    with b buf in
+        b @ Buf.term@ Term.fd@ buf @ 4096 read
+        dup 0 > if b @ buf @ 2 pick term-feed end
+        buf @ 4096 free
+    end
+end
+
+#term-pump [* | buf] -> [*]
+# Without a terminal: the program's output read until it pauses (the first
+# wait as long as the term's wait, then 150 ms), or ends (then waited for).
+word term-pump
+    dup Buf.term@
+    with b t in
+        t @ Term.done@ if ret end
+        t @ Term.wait@
+        with ms in
+            while t @ Term.fd@ POLLIN ms @ wait_fd 0 > do
+                b @ term-read 0 <= if
+                    b @ t @ Term.pid@ wait_code term-ended ret
+                end
+                ms 150 !
+            end
+            t @ 0 Term.wait!
+        end
+    end
+end
+
+#pump-terms [*] -> [*]
+# Without a terminal: every running program's output read.
+word pump-terms
+    g_bufs @ da_len upto g_bufs @ swap da_get dup term? if term-pump else drop end end
+end
+
+#term-start [*, cmd, name | name_len] -> [*]
+# The command on a pseudo-terminal, its output a new buffer in a window
+# above the current one.
+word term-start
+    with cmd na nn in
+        g_win @ Win.h@ 2 / 5 max g_win @ Win.w@ 20 max
+        with rows cols in
+            cmd @ rows @ cols @ pty_spawn
+            with pid fd in
+                cmd @ cmd_free
+                pid @ 0 == if "cannot start the program: " fd @ strerror str_cat say-str g_msg_err 1 ! ret end
+                tb_new buf-new
+                Term.size halloc dup Term.size 0 memset
+                with b t in
+                    t @ pid @ Term.pid! t @ fd @ Term.fd! t @ rows @ Term.rows! t @ cols @ Term.cols!
+                    t @ 0 Term.w! t @ 0 Term.cw! t @ 5000 Term.wait!
+                    b @ t @ Buf.term!
+                    na @ nn @ str_copy b @ swap Buf.namen! b @ swap Buf.name!
+                    NK_ROWS b @ win-split
+                    g_headless @ if
+                        b @ term-pump
+                    else
+                        t @ g_loop @ fd @ EPOLLIN q( b | drop b @ term-read 0 <= if b @ Buf.term@ dup Term.w@ ev_cancel 0 Term.w! end draw g_scr @ tui_render ) ev_on_fd Term.w!
+                        t @ g_loop @ pid @ q( b | b @ swap term-ended draw g_scr @ tui_render ) ev_child Term.cw!
+                    end
+                end
+            end
+        end
+    end
+end
+
+#term-send [*, buf, addr | len] -> [*]
+# Bytes to the program, as typed.
+word term-send
+    with b a n in
+        b @ Buf.term@
+        with t in
+            t @ Term.done@ if ret end
+            t @ Term.fd@ a @ n @ write_all drop
+            t @ 3000 Term.wait!
+        end
+    end
+end
+
+#key-bytes [* | key] -> [*, addr | len]
+# What a terminal sends for the key (a part of a static buffer; "" for a key
+# it has none for).
+word key-bytes
+    {}:2
+    with k buf in
+        k @ TUI_KEY_ENTER == if "\r" ret end
+        k @ TUI_KEY_UP == if "\e[A" ret end
+        k @ TUI_KEY_DOWN == if "\e[B" ret end
+        k @ TUI_KEY_RIGHT == if "\e[C" ret end
+        k @ TUI_KEY_LEFT == if "\e[D" ret end
+        k @ TUI_KEY_HOME == if "\e[H" ret end
+        k @ TUI_KEY_END == if "\e[F" ret end
+        k @ TUI_KEY_DELETE == if "\e[3~" ret end
+        k @ TUI_KEY_PGUP == if "\e[5~" ret end
+        k @ TUI_KEY_PGDN == if "\e[6~" ret end
+        k @ 1114112 < if buf @ buf @ k @ utf8_encode ret end
+        ""
+    end
+end
+
+#term-key [* | key] -> [*]
+# A key typed to the current buffer's program (insert mode in a terminal's
+# buffer): Esc goes back to normal mode, Ctrl-\ sends an Esc.
+word term-key
+    with k in
+        k @ TUI_KEY_ESC == if g_mode M_NORMAL ! clamp-normal ret end
+        k @ TUI_KEY_PASTE_START == k @ TUI_KEY_PASTE_END == or if ret end
+        k @ 28 == if cbuf "\e" term-send ret end
+        cbuf k @ key-bytes term-send
+        tlen cpos!
+    end
+end
+
+#term-insert [*] -> [*]
+# i a A I o in a terminal's buffer: typing to its program, the cursor at
+# the end.
+word term-insert
+    cbuf Buf.term@ Term.done@ if "the program has ended" say-err ret end
+    g_mode M_INSERT ! tlen cpos!
+end
+
+#term-resize [* | win] -> [*]
+# The program told the window's size when it changed.
+word term-resize
+    dup Win.buf@ Buf.term@
+    with w t in
+        t @ Term.done@ if ret end
+        t @ Term.rows@ w @ Win.h@ != t @ Term.cols@ w @ Win.w@ != or if
+            t @ w @ Win.h@ Term.rows! t @ w @ Win.w@ Term.cols!
+            t @ Term.fd@ w @ Win.h@ 1 max w @ Win.w@ 1 max pty_resize drop
+        end
+    end
+end
+
+#sh-cmd [*, addr | len] -> [* | cmd]
+# sh -c TEXT.
+word sh-cmd
+    with a n in "sh" cmd_new "-c" cmd_arg a @ n @ cmd_arg end
+end
+
+#ex-term [*] -> [*]
+# :term [CMD]: a shell, or the command, in a window.
+word ex-term
+    ex-arg dup 0 == if
+        2drop "SHELL" getenv drop dup 0 == if 2drop "sh" end
+        2dup cmd_new -rot "[term] " 2swap str_cat
+    else
+        2dup sh-cmd -rot "[term] " 2swap str_cat
+    end
+    term-start-named
+end
+
+#term-start-named [*, cmd, name | name_len] -> [*]
+# term-start with a name it frees.
+word term-start-named
+    with c na nn in c @ na @ nn @ term-start na @ nn @ str_free end
+end
+
+#ex-repl [*] -> [*]
+# :repl [FILE]: the compiler's REPL (FILE loaded first), in a window.
+word ex-repl
+    find-compiler
+    g_compiler @ g_compiler_n @ cmd_new "--repl" cmd_arg
+    ex-arg dup if cmd_arg else 2drop end
+    "[repl]" term-start
+end
+
+#ex-build-run [*] -> [*]
+# :run: the buffer (an L2 file) written when it changed, then built and run
+# by the compiler (--run), in a window.
+word ex-build-run
+    cbuf l2-file? not if "run: not an L2 file" say-err ret end
+    ctb tb_modified? if ex-write not if ret end end
+    find-compiler
+    # (the program built where temporary files go, not beside the file)
+    g_compiler @ g_compiler_n @ cmd_new ctb tb_path cmd_arg "--run" cmd_arg
+    "-o" cmd_arg run-output cmd_arg
+    "[run] " ctb tb_path str_cat term-start-named
+end
+
+#run-output [*] -> [*, addr | len]
+# Where :run builds the program: $TMPDIR (else /tmp)/lev-run-PID (a string
+# kept for the next :run).
+word run-output
+    g_run_out @ if g_run_out @ g_run_out_n @ ret end
+    64 strbuf_new
+    "TMPDIR" getenv drop dup 0 == if 2drop "/tmp" end strbuf_append
+    "/lev-run-" strbuf_append getpid strbuf_append_int
+    strbuf_detach g_run_out_n swap ! g_run_out swap !
+    g_run_out @ g_run_out_n @
+end
+
+#ex-test [*] -> [*]
+# :test [ARGS]: `l2 test` (the project's tests) in a window.
+word ex-test
+    "l2" root-file
+    with la ln in
+        la @ ln @ cmd_new "test" cmd_arg
+        ex-arg dup if split_ws with ws in ws @ strlist_len upto ws @ swap strlist_get cmd_arg end ws @ strlist_free end else 2drop end
+        "[test]" term-start
+        la @ ln @ str_free
+    end
+end
+
+#place-in [*, addr | len] -> [*, path, path_len, line, col | found]
+# A place named in the text: the first FILE:LINE or FILE:LINE:COL in it
+# whose file exists (the path a part of the text; line and column from 1,
+# the column 1 when not given).
+word place-in
+    0
+    with a n i in
+        while i @ n @ < do
+            a @ i @ + c@ 58 == i @ 0 > and if
+                a @ n @ i @ place-at
+                with pa pn l c found in found @ if pa @ pn @ l @ c @ 1 ret end end
+            end
+            i i @ 1 + !
+        end
+        0 0 0 0 0
+    end
+end
+
+#place-at [*, addr, len | colon] -> [*, path, path_len, line, col | found]
+# The place whose path ends at the colon (see place-in).
+word place-at
+    with a n i in
+        # (the path: back to a space, a quote, a bracket or the start)
+        i @
+        while dup 0 > if a @ over 1 - + c@ path-byte? else 0 end do 1 - end
+        with st in
+            i @ st @ - 0 == if 0 0 0 0 0 ret end
+            a @ i @ + 1 + n @ i @ - 1 - leading-number
+            with l lk in
+                lk @ 0 == if 0 0 0 0 0 ret end
+                a @ st @ + i @ st @ - is_file? not if 0 0 0 0 0 ret end
+                # (a column after the line: :COL)
+                i @ 1 + lk @ +
+                with j in
+                    j @ 1 + n @ < if a @ j @ + c@ 58 == else 0 end if
+                        a @ j @ + 1 + n @ j @ - 1 - leading-number drop
+                    else
+                        1
+                    end
+                end
+                with c in a @ st @ + i @ st @ - l @ c @ 1 max 1 end
+            end
+        end
+    end
+end
+
+#path-byte? [* | byte] -> [* | flag]
+# Whether the byte goes on a path in a message (not a space, a quote or a
+# bracket).
+word path-byte?
+    with c in
+        c @ 32 <= if 0 ret end
+        c @ 34 == c @ 39 == or c @ 40 == or c @ 41 == or c @ 96 == or not
+    end
+end
+
+#leading-number [*, addr | len] -> [*, n | digits]
+# The number the text starts with, and how many digits it has (0: none).
+word leading-number
+    0 0
+    with a n v k in
+        while k @ n @ < if a @ k @ + c@ dup 48 >= swap 57 <= and else 0 end do
+            v v @ 10 * a @ k @ + c@ 48 - + ! k k @ 1 + !
+        end
+        v @ k @
+    end
+end
+
+#c-goto-place [*] -> [*]
+# Enter in a terminal's buffer: to the place (FILE:LINE:COL) on the
+# cursor's line, in the window below or above that shows a file.
+word c-goto-place
+    cline ltext
+    with a n in
+        a @ n @ place-in
+        with pa pn l c found in
+            found @ not if "no FILE:LINE on this line" say-err a @ n @ str_free ret end
+            pa @ pn @ str_copy
+            with fa fn in
+                file-window g_win swap !
+                g_win @ fa @ fn @ buf-open win-show
+                fa @ fn @ str_free
+            end
+            jump-push
+            l @ 1 - 0 max nlines 1 - min dup lstart c @ 1 max 1 - + swap lend min cpos! clamp-normal set-want
+        end
+        a @ n @ str_free
+    end
+end
+
+#file-window [*] -> [* | win]
+# A window that shows a file's buffer (not a terminal's), the current one
+# when there is none.
+word file-window
+    g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ term? not if ret end drop end
+    g_win @
+end
+
+#def-source [* | def] -> [*, addr | len]
+# The definition's source in its file: from its line to its end (the line
+# that starts with `end`, or its own line when it ends there; a new
+# string).
+word def-source
+    dup 3 ll_def ll_texts @ swap strlist_get rot 5 ll_def
+    with a n at in
+        at @
+        while dup 0 > if a @ over 1 - + c@ 10 != else 0 end do 1 - end
+        with st in
+            a @ n @ st @ line-end-of
+            with e in
+                a @ st @ + e @ st @ - rtrim " end" ends_with? if a @ st @ + e @ st @ - str_copy ret end
+                while e @ n @ < if a @ e @ + 1 + n @ e @ - 1 - "end" starts_with? not else 0 end do
+                    e a @ n @ e @ 1 + line-end-of !
+                end
+                # (the end line too)
+                e @ n @ < if e a @ n @ e @ 1 + line-end-of ! end
+                a @ st @ + e @ st @ - str_copy
+            end
+        end
+    end
+end
+
+#line-end-of [*, addr, len | pos] -> [* | pos]
+# Where the line at pos ends (its newline, or the text's end).
+word line-end-of
+    with a n p in
+        a @ p @ + n @ p @ - 10 index_of_byte
+        dup 0 < if drop n @ else p @ + end
+    end
+end
+
+#ex-doc [*] -> [*]
+# :doc [WORD]: the word's effect, place, comment and source (the word at
+# the cursor without one) in a window.
+word ex-doc
+    analyse not if "doc: not an L2 file" say-err ret end
+    ex-arg dup if str_copy else 2drop name-at-cursor end
+    with a n in
+        a @ n @ ll_find
+        with d in
+            d @ 0 < if "not defined in the analysis: " a @ n @ str_cat say-str g_msg_err 1 ! a @ n @ str_free ret end
+            512 strbuf_new a @ n @ strbuf_append
+            d @ ll_effect with ea en in en @ if "  " strbuf_append ea @ en @ strbuf_append end end
+            10 strbuf_append_char
+            ll_paths @ d @ 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
+            d @ 3 ll_def __ll_ftoks d @ 3 ll_def d @ 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int
+            "\n\n" strbuf_append
+            d @ ll_doc with da dn in dn @ if da @ dn @ strbuf_append "\n\n" strbuf_append end da @ dn @ str_free end
+            d @ def-source with sa sn in sa @ sn @ strbuf_append 10 strbuf_append_char sa @ sn @ str_free end
+            strbuf_detach
+            with ta tn in
+                ta @ tn @ tb_from buf-new
+                with b in
+                    b @ Buf.tb@ tb_mark_saved
+                    "[doc] " a @ n @ str_cat b @ swap Buf.namen! b @ swap Buf.name!
+                    NK_ROWS b @ win-split
+                end
+                ta @ tn @ str_free
+            end
+        end
+        a @ n @ str_free
+    end
+end
+
+# ---------------------------------------------------------------------------
 #  Scripting: eval'd L2 calling the editor's words
 # ---------------------------------------------------------------------------
 
@@ -4162,6 +4738,7 @@ word run-headless
                     handle
                     g_quit @ if break end
                 again
+                pump-terms
                 g_quit @ if break end
             end
             parts @ strlist_free
@@ -4257,5 +4834,6 @@ word main
         first @ 0 > if first @ 1 - nlines 1 - min first-nonblank cpos! end
         rows @ if rows @ cols @ ka @ kn @ run-headless else run-tui end
     end
+    g_run_out @ if g_run_out @ g_run_out_n @ unlink drop end
     0
 end

@@ -1463,6 +1463,19 @@ analysis of the file and its imports):
 
 The checks run the tree's l2s (`--compiler PATH` for another).
 
+Programs run in windows, on pseudo-terminals. Their output becomes the buffer's
+text, with escape sequences left out:
+
+- `:term [CMD]` runs a shell, or `sh -c CMD`.
+- `:repl [FILE]` runs the compiler's REPL.
+- `:run` builds and runs the L2 file (`--run`).
+- `:test [ARGS]` runs `l2 test`.
+
+In such a window, `i` (or `a I A o O`) types to the program, and Esc goes back to
+normal mode. Enter on a line that names a place (`FILE:LINE[:COL]`, as the compilers'
+errors do) goes there, in the file's window. `:doc [WORD]` shows a word's effect,
+place, comment and source in a window.
+
 lev is scripted in L2. It is built with l2s's eval (`build/libl2.a`) and its word
 table, so eval'd code calls the editor's own words natively. On a terminal it
 evaluates `~/.config/lev/init.sl` (or `$LEV_INIT`, or under `$XDG_CONFIG_HOME`) at start,

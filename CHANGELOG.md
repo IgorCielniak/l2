@@ -21,6 +21,14 @@ numbers: a build is the commit it comes from, which both compilers print with
   scripts map keys (`nmap`, `vmap`, `omap`), define commands (`command`,
   `cmd-arg`), set timers (`after`) and edit through the editor's words; their
   output is shown, their errors reported.
+- lev runs programs in windows on pseudo-terminals: `:term`, `:repl`,
+  `:run`, `:test`; typing to them in insert mode, Enter on a FILE:LINE:COL
+  line goes there; `:doc WORD` shows a word's effect, place, comment and
+  source. text.sl: `tb_mark_saved`.
+- l2c's eval library: a stub for a word pointer no longer makes its page
+  writable while another thread may be running a stub on it (a crash of
+  threads under eval, now and then under load); the stubs read their words
+  from a writable page beside the code.
 - A flags pragma's `-L` directories, and `-l` libraries named by a relative
   path with a `/`, are relative to the file (as `-I` already was), in l2c and
   l2s.

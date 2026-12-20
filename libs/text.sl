@@ -649,6 +649,11 @@ end
 # 1 when the text is not the one last saved (or opened).
 word tb_modified? dup __tb_here swap 120 + @ != end
 
+#tb_mark_saved [* | tb] -> [*]
+# The text as it is now counts as the one saved (tb_modified? is 0) without
+# writing it: for a text that is no file's.
+word tb_mark_saved dup 120 + swap __tb_here ! end
+
 # ---------------------------------------------------------------------------
 #  Marks and listeners
 # ---------------------------------------------------------------------------

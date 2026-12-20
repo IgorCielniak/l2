@@ -6,6 +6,14 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- lev: `:help [TOPIC]` (`:h`, F1) shows the help in the window, q puts back
+  what it showed: the modes, each mode's keys and the `:` commands listed
+  from the keymaps and the command table (a script's with what `key-doc` and
+  `command-doc` say), the script words from lev's source; `:help gU`, `:help
+  :w`, `:help cursor!` go to their lines. Fixed on the way: insert mode's
+  Ctrl-U read memory at the cursor's offset, `<Insert>` mapped nothing, `:e!`
+  freed the jump list's marks, and f or Ctrl-W in a terminal's window took
+  the next key as a key typed to its program.
 - The stdlib is thread-safe. What it kept in static memory is in a block of
   each thread's own, `tls` (core.sl, TLS_SIZE bytes): the innermost try and
   the deferred words, rand's state, the running async scheduler and

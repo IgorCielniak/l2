@@ -1483,7 +1483,14 @@ lines), and Tab completes a word's name.
 
 `l2 lev [FILE...]` (`build/lev`, `tools/lev.sl`) is a modal editor written in L2,
 on `libs/text.sl` (the text: a piece table, marks, an undo tree), `libs/tui.sl`
-and `stdlib/evloop.sl`. Its keys are vi's:
+and `stdlib/evloop.sl`. `:help [TOPIC]` (or F1, in normal, visual and insert mode) opens
+its help in the window: the modes, each mode's keys and the `:` commands (listed from
+the editor's keymaps and command table, so a script's maps and commands are there
+too, with what `key-doc` and `command-doc` say of them), L2 files, programs in
+windows, scripting and the words a script calls. Enter follows a `|link|`, Tab goes
+to the next one, Ctrl-O back, `/` searches, and q or Esc puts back what the window
+showed. `:help KEYS` goes to a key's line (`:help gU`, `:help <C-w>`), `:help :NAME`
+to a command's. Its keys are vi's:
 
 - **Normal mode** moves and edits, a count before a command repeating it: the
   motions (`h j k l`, `w b e`, `0 ^ $`, `gg G`, `f t F T` with `; ,`, `%`, `{ }`,
@@ -1574,8 +1581,8 @@ replaced come back), and so does an error in the script, a throw at its top leve
 The script API includes `cursor`, `cursor!`, `insert`, `delete`, `buf-text`,
 `line-text`, `line-count`, `cur-line`, `buf-path`, `message`, `error`, `popup`,
 `pane`, `run`, `keys` (typed as if by the user), `mode-define`, `mode-map`, `mode-enter`,
-`mode-leave` and `mode`,
-and every other word of the editor's is callable too. What a script prints shows as
+`mode-leave`, `mode`, `key-doc` and `command-doc` (what `:help` says of a script's keys
+and commands), and every other word of the editor's is callable too. What a script prints shows as
 a message. An error thrown in a script (except.sl's `throw`) is reported, and so is
 one that doesn't compile; the editor goes on. The session gets only the compile-time
 words of quot.sl, except.sl, arr.sl and gvars.sl (`q(`, `try`, `upto`/`range`,

@@ -558,6 +558,67 @@ test "programs in windows: :term, :run, :repl, a place's line, :doc"
     out " [doc] puts" assert-contains
 end
 
+test "the help: :help, F1, topics, keys and commands looked up, q"
+    # F1 and :help: the index, in the window, its topics listed
+    "s.txt" text3 "\eOP" "40x80" lev
+    out "lev help: index" assert-contains out "TOPICS" assert-contains
+    out "  |motions|" assert-contains out " [help] index" assert-contains
+    "s.txt" text3 ":help\r" "20x80" lev out " [help] index" assert-contains
+    "s.txt" text3 ":h\r" "20x80" lev out " [help] index" assert-contains
+    # (F1 in insert mode and in visual mode too)
+    "s.txt" text3 "ix\eOP" "20x80" lev out " [help] index" assert-contains
+    "s.txt" text3 "vj\eOP" "20x80" lev out " [help] index" assert-contains
+    # a topic, the start of its name
+    "s.txt" text3 ":help motions\r" "60x80" lev
+    out "MOTIONS" assert-contains out "  w W" assert-contains out " [help] motions" assert-contains
+    "s.txt" text3 ":help mot\r" "20x80" lev out " [help] motions" assert-contains
+    # (every key and command lev starts with described: no others listed)
+    "s.txt" text3 ":help normal\r" "200x80" lev out "OTHER KEYS" assert-not-contains out "  <C-w>" assert-contains
+    "s.txt" text3 ":help motions\r" "200x80" lev out "OTHER KEYS" assert-not-contains out "  i( a( i) a) ib ab" assert-contains
+    "s.txt" text3 ":help visual\r" "200x80" lev out "OTHER KEYS" assert-not-contains
+    "s.txt" text3 ":help commands\r" "200x80" lev out "OTHER COMMANDS" assert-not-contains out "  :[range]s/re/text/[g]" assert-contains
+    # a key's line, an operator's twice, a command's, a script word's
+    "s.txt" text3 ":help gU\r" "8x80" lev out "  gU gu" assert-contains out " [help] normal" assert-contains
+    "s.txt" text3 ":help dd\r" "8x80" lev out "  d                   delete" assert-contains
+    "s.txt" text3 ":help iw\r" "8x80" lev out "  iw aw" assert-contains out " [help] motions" assert-contains
+    "s.txt" text3 ":help :w\r" "8x80" lev out "  :w [FILE]" assert-contains out " [help] commands" assert-contains
+    "s.txt" text3 ":help cursor!\r" "8x80" lev out "Moves the cursor." assert-contains out " [help] api" assert-contains
+    # the options as they are
+    "s.txt" text3 ":set ts=3 noet\r:help options\r" "20x80" lev out "  ts=3" assert-contains out "  noet" assert-contains
+    # Enter follows the line's link, Ctrl-O back
+    "s.txt" text3 ":help\rG\r" "20x80" lev out " [help] api" assert-contains
+    "s.txt" text3 ":help\rG\r^O" "20x80" lev out " [help] index" assert-contains
+    "s.txt" text3 ":help\r\t\t\r" "20x80" lev out " [help] modes" assert-contains
+    # q, Esc and :q close it: the window as it was, its buffer intact
+    "s.txt" text3 "jw\eOPq" "6x40" lev
+    out " 1 hello world
+ 2 second line
+ 3   third
+~
+ s.txt                         2:8  All
+
+" assert-str=
+    "s.txt" text3 "jw:help l2\rG\e" "6x40" lev out " s.txt                         2:8  All" assert-contains
+    "s.txt" text3 "jw:help\r:q\r" "6x40" lev out " s.txt                         2:8  All" assert-contains
+    text3 "x\eOPq" "ello world\nsecond line\n  third\n" edits
+    text3 "ia\eOPq" "ahello world\nsecond line\n  third\n" edits
+    # (the help is not edited: what would change it is undone)
+    "s.txt" text3 ":help\rdd" "8x60" lev last-row "the help is not for editing (q closes it)" assert-str=
+    "s.txt" text3 ":help\rdd" "8x60" lev out "lev help: index" assert-contains
+    text3 ":help\rddixy\e\nq" text3 edits
+    # an unknown topic: an error, the window as it was
+    "s.txt" text3 ":help nosuch\r" "6x60" lev
+    last-row "no help for nosuch (:help lists the topics)" assert-str=
+    out " s.txt " assert-contains
+    # a script's keys and commands, with what it says of them
+    "\"<C-t>\" q( \"hi\" message ) nmap\n\"normal\" \"<C-t>\" \"says hi\" key-doc\n\"hey\" q( ) command\n\"x\" q( ) nmap\n" init
+    "s.txt" text3 ":help normal\r" "200x80" lev
+    out "OTHER KEYS" assert-contains out "  <C-t>               says hi (init.sl)" assert-contains
+    out "  x                   (init.sl)" assert-contains out "  x <Del>" assert-not-contains
+    "s.txt" text3 ":help :hey\r" "8x80" lev out "  :hey                (init.sl)" assert-contains
+    __lev_init 0 !
+end
+
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

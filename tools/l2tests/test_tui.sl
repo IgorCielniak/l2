@@ -367,6 +367,163 @@ end
 #  The explorer
 # ---------------------------------------------------------------------------
 
+test "the mouse's buttons, releases and drags, paste, focus, kitty keys"
+    "#show [*, addr | len] -> [*]
+# Each key the bytes give, by name, and the mouse's place.
+word show
+    tui_feed
+    begin
+        tui_next_key dup TUI_KEY_NONE == if drop cr ret end
+        32 putc tui_key_name 2dup write_buf str_free
+        32 putc tui_mouse_row puti 44 putc tui_mouse_col puti
+    again
+end
+
+word main
+    \"\\e[<0;5;3M\\e[<32;6;3M\\e[<0;7;3m\\e[<2;1;1M\\e[<1;2;2M\\e[<20;3;3M\\e[<69;1;1M\" show
+    tui_mouse_button puti cr
+    \"\\e[200~ab\\e[201~\\e[I\\e[O\" show
+    \"\\e[97;5u\\e[13;3u\\e[105;5u\\e[9u\\e[?1u\\e[127u\" show
+    0
+end
+" tui-prog
+    out " Click 2,4 Drag 2,5 Release 2,6 RightClick 0,0 MiddleClick 1,1 Ctrl-Shift-Click 2,2 Shift-WheelDown 2,2
+0
+ PasteStart 2,2 a 2,2 b 2,2 PasteEnd 2,2 FocusIn 2,2 FocusOut 2,2
+ Ctrl-A 2,2 Alt-Enter 2,2 Ctrl-i 2,2 Tab 2,2 Backspace 2,2
+" assert-str=
+end
+
+test "24-bit colours, underline styles, the cursor's shape, the title"
+    "word main
+    1 20 tui_screen_new
+    with scr in
+        0 tui_truecolor
+        scr @ 0 0 \"a\" 0 255 128 0 tui_rgb tui_fg TUI_UNDERCURL bor tui_put drop
+        scr @ 0 1 \"b\" 0 255 128 0 tui_rgb tui_bg TUI_STRIKE bor tui_put drop
+        scr @ TUI_CURSOR_BAR tui_cursor_shape
+        scr @ tui_render 124 putc
+        1 tui_truecolor
+        scr @ tui_invalidate scr @ tui_render 124 putc
+        scr @ tui_render 124 putc
+        255 128 0 tui_rgb puti 32 putc 1 2 3 tui_rgb puti 32 putc 255 128 0 tui_rgb puti 124 putc
+        0 tui_truecolor
+        0 200 200 200 tui_rgb tui_fg
+        with a in scr @ 0 0 \"c\" a @ tui_put drop end
+        scr @ tui_render 124 putc
+        \"a\\tb\" tui_title 124 putc
+        \"hi\" tui_clipboard
+        scr @ tui_screen_free
+    end
+    0
+end
+" tui-prog
+    out 124 split_char
+    with parts in
+        parts @ 0 strlist_get "38;5;214ma" assert-contains
+        parts @ 0 strlist_get "4:3" assert-contains
+        parts @ 0 strlist_get "9;48;5;214mb" assert-contains
+        parts @ 0 strlist_get "\e[6 q" assert-contains
+        parts @ 1 strlist_get "38;2;255;128;0ma" assert-contains
+        parts @ 1 strlist_get "48;2;255;128;0mb" assert-contains
+        parts @ 1 strlist_get " q" assert-not-contains
+        parts @ 2 strlist_get "" assert-str=
+        parts @ 3 strlist_get "256 257 256" assert-str=
+        parts @ 4 strlist_get "38;5;251mc" assert-contains
+        # (each ended by BEL)
+        parts @ 5 strlist_get "\e]2;ab" assert-contains
+        parts @ 5 strlist_get + 1 - c@ 7 assert=
+        parts @ 5 strlist_get nip 7 assert=
+        parts @ 6 strlist_get "\e]52;c;aGk=" assert-contains
+        parts @ 6 strlist_get nip 12 assert=
+    end
+end
+
+test "splits, popups, the menu and Unicode widths"
+    "word main
+    \"é日🇵🇱\" tui_width puti cr
+    0 80 30 1 tui_split puti 32 putc puti 32 putc puti 32 putc puti cr
+    0 80 -20 0 tui_split puti 32 putc puti 32 putc puti 32 putc puti cr
+    80 25 tui_percent puti cr
+    8 20 tui_screen_new
+    with scr in
+        scr @ 6 15 4 10 tui_menu_place swap puti 32 putc puti cr
+        scr @ 0 0 2 6 tui_menu_place swap puti 32 putc puti cr
+        tui_list_new
+        strlist_new \"alpha\" strlist_push \"beta\" strlist_push \"gamma\" strlist_push
+        with l items in
+            l @ 3 tui_list_set_count l @ 1 tui_list_select
+            l @ scr @ 1 2 items @ 0 TUI_REVERSE tui_menu_draw
+            scr @ 3 4 tui_cell nip TUI_REVERSE band puti 32 putc
+            scr @ 4 4 tui_cell nip TUI_REVERSE band puti cr
+            items @ strlist_free l @ tui_list_free
+        end
+        scr @ 7 0 \"x\" 0 tui_put drop
+        scr @ 0 0 3 5 \"\" 0 tui_popup
+        scr @ 3 1 tui_cell nip TUI_DIM band puti cr
+        scr @ 6 0 20 0 tui_hline
+        scr @ tui_text 2dup write_buf str_free
+        scr @ tui_screen_free
+    end
+    0
+end
+" tui-prog
+    out "5
+49 31 30 0
+20 60 60 0
+20
+2 10
+1 0
+0 16
+2
+┌───┐
+│   │
+└───┘─────┐
+  │ alpha │
+  │ beta  │
+  │ gamma │
+────────────────────
+x
+" assert-str=
+end
+
+test "keys from an event loop (libs/tui_ev.sl)"
+    "import " "libs/tui_ev.sl" root-path str_cat "
+import gvars.sl
+import process.sl
+
+global wfd
+global loop
+
+#on-key [* | key] -> [*]
+word on-key
+    32 putc dup tui_key_name 2dup write_buf str_free
+    dup TUI_KEY_ESC == if 28 raise drop end
+    dup TUI_KEY_RESIZE == if wfd @ close drop end
+    TUI_KEY_EOF == if loop @ ev_stop end
+end
+
+word main
+    open_pipe
+    with r w in
+        r @ 0 syscall.dup2 drop r @ close drop
+        wfd w @ !
+    end
+    wfd @ \"a\\e[A\\e\" write_all drop
+    ev_new loop swap !
+    loop @ &on-key quot tui_ev_attach
+    loop @ ev_run cr
+    tui_ev_detach
+    loop @ ev_count puti cr
+    loop @ ev_free
+    0
+end
+" str_cat tui-prog
+    out " a Up Esc Resize EOF
+0
+" assert-str=
+end
+
 test "l2docs lists the library's words when stdout is not a terminal"
     "str_cat" l2docs ok
     out "str_cat                  [*, addr, len, addr2 | len2] -> [*, addr | len]  [" assert-starts-with

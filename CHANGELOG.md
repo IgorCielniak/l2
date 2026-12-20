@@ -6,6 +6,18 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `libs/tui.sl`: the mouse's three buttons, releases and drags with the
+  modifiers (`tui_mouse_button`); bracketed paste (`tui_paste`), focus
+  reports (`tui_focus`) and the kitty keyboard protocol
+  (`tui_kitty_keys`: Ctrl-I apart from Tab); 24-bit colours (`tui_rgb`,
+  written as the 256-colour palette's nearest unless COLORTERM says
+  otherwise, `tui_truecolor`); `TUI_STRIKE`, `TUI_UNDERCURL`,
+  `TUI_UNDERLINE2`; the cursor's shape (`tui_cursor_shape`); the window's
+  title and the clipboard over OSC 52 (`tui_title`, `tui_clipboard`);
+  widths from unicode.sl; `tui_split`, `tui_percent`, `tui_hline`,
+  `tui_vline`, `tui_popup`, `tui_menu_place` and `tui_menu_draw`.
+  `libs/tui_ev.sl` gives the keys, resizes and a lone Esc from an
+  evloop.sl loop.
 - `libs/text.sl`: a text buffer for an editor. A piece table (the file as
   read and an append buffer) with the newlines of each piece, so edits and
   line <-> position cost O(pieces); marks with a gravity that follow

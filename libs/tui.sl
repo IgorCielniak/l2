@@ -1,7 +1,8 @@
-# tui - full-screen terminal programs: raw keyboard input, a screen of
-# styled cells drawn with as little output as it takes, and widgets (a
-# list with a selection, a scrolling text view that wraps, a one-line text
-# input, tabs, bars of key hints, boxes)
+# tui - full-screen terminal programs: raw keyboard and mouse input, a
+# screen of styled cells drawn with as little output as it takes, and
+# widgets (a list with a selection, a scrolling text view that wraps, a
+# one-line text input, tabs, bars of key hints, boxes, popups, a
+# completion menu)
 #
 #   import ../libs/tui.sl                     # (from tools/; libs/tui.sl)
 #
@@ -22,23 +23,36 @@
 # TUI_KEY_ENTER 13, TUI_KEY_ESC 27, TUI_KEY_BACKSPACE 127, Ctrl-A 1 ..
 # Ctrl-Z 26; `char tui_ctrl` gives them), or one of the TUI_KEY_ constants
 # above U+10FFFF for the others (arrows, Home, End, PgUp, PgDn, Insert,
-# Delete, Shift-Tab, F1-F12, mouse clicks and wheel, a resize).  Alt adds
+# Delete, Shift-Tab, F1-F12, the mouse, a resize).  Alt adds
 # TUI_MOD_ALT, and Shift and Ctrl with a special key add TUI_MOD_SHIFT and
 # TUI_MOD_CTRL (tui_key_base strips them).  tui_key_decode decodes a key
 # from bytes, without a terminal (tui_feed and tui_next_key queue bytes and
 # decode them, for programs run without one and for tests).
 #
+# More input, each asked for with its word: tui_mouse (presses of each
+# button, releases, drags and the wheel, where tui_mouse_row,
+# tui_mouse_col and tui_mouse_button tell), tui_paste (pasted text between
+# TUI_KEY_PASTE_START and TUI_KEY_PASTE_END), tui_focus (TUI_KEY_FOCUS_IN,
+# TUI_KEY_FOCUS_OUT) and tui_kitty_keys (the kitty keyboard protocol:
+# Ctrl-I apart from Tab, Esc from Alt).  libs/tui_ev.sl gives the keys
+# from an evloop.sl loop instead of tui_read_key.
+#
 # The screen.  A screen is a grid of cells, each a code point and an
-# attribute: TUI_BOLD, TUI_DIM, TUI_ITALIC, TUI_UNDERLINE, TUI_REVERSE
-# (or-ed together, bor) and a foreground and background colour (tui_fg,
-# tui_bg: TUI_BLACK .. TUI_WHITE, TUI_BRIGHT added for the bright ones,
-# 16-255 for the 256-colour palette).  The words that draw (tui_put,
-# tui_fill, tui_box, the widgets) change the cells; tui_render writes the
-# cells that changed since the last render to the terminal, and the
-# cursor (tui_cursor places and shows it).  Wide characters (CJK, emoji)
-# take two cells; combining marks are dropped.  Rows and columns count from
-# 0.  Colour is left out when NO_COLOR is set or TERM is dumb.  tui_text
-# gives a screen as plain text (tests, a program run without a terminal).
+# attribute: TUI_BOLD, TUI_DIM, TUI_ITALIC, TUI_UNDERLINE, TUI_UNDERCURL,
+# TUI_UNDERLINE2, TUI_STRIKE, TUI_REVERSE (or-ed together, bor) and a
+# foreground and background colour (tui_fg, tui_bg: TUI_BLACK ..
+# TUI_WHITE, TUI_BRIGHT added for the bright ones, 16-255 for the
+# 256-colour palette, tui_rgb for 24-bit ones).  The words that draw
+# (tui_put, tui_fill, tui_box, the widgets) change the cells; tui_render
+# writes the cells that changed since the last render to the terminal,
+# and the cursor (tui_cursor places and shows it, tui_cursor_shape makes
+# it a block, a bar or an underline).  Widths are unicode.sl's: wide
+# characters (CJK, emoji) take two cells; combining marks are dropped.
+# Rows and columns count from 0.  Colour is left out when NO_COLOR is set
+# or TERM is dumb.  tui_text gives a screen as plain text (tests, a
+# program run without a terminal).  tui_split, tui_percent, tui_hline and
+# tui_vline divide the screen; tui_title names the window, tui_clipboard
+# copies text to the system's clipboard.
 #
 # Widgets keep their state in a block of their own (tui_list_new,
 # tui_view_new, tui_input_new; free them with the _free word), take the
@@ -59,6 +73,8 @@ import gvars.sl
 import process.sl
 import termios.sl
 import term.sl
+import encoding.sl
+import unicode.sl
 
 # ---------------------------------------------------------------------------
 #  Keys
@@ -87,13 +103,22 @@ const TUI_KEY_RESIZE 1114144    # the terminal changed size
 const TUI_KEY_CLICK 1114145     # a left mouse click (tui_mouse_row, tui_mouse_col)
 const TUI_KEY_WHEEL_UP 1114146
 const TUI_KEY_WHEEL_DOWN 1114147
+const TUI_KEY_RCLICK 1114148    # a right click, a middle click
+const TUI_KEY_MCLICK 1114149
+const TUI_KEY_RELEASE 1114150   # a mouse button let go (tui_mouse_button: which)
+const TUI_KEY_DRAG 1114151      # the mouse moved with a button down
+const TUI_KEY_PASTE_START 1114152   # bracketed paste (tui_paste): the keys between
+const TUI_KEY_PASTE_END 1114153     # the two were pasted, not typed
+const TUI_KEY_FOCUS_IN 1114154  # the terminal got or lost the focus (tui_focus)
+const TUI_KEY_FOCUS_OUT 1114155
 
 const TUI_MOD_SHIFT 16777216    # 0x1000000
 const TUI_MOD_ALT 33554432      # 0x2000000
 const TUI_MOD_CTRL 67108864     # 0x4000000
 
-global __tui_mrow               # the last click's row and column
+global __tui_mrow               # the last mouse event's row and column
 global __tui_mcol
+global __tui_mbutton            # and its button: 0 left, 1 middle, 2 right
 
 #tui_ctrl [* | char] -> [* | key]
 # The key Ctrl and the letter give (97 tui_ctrl, Ctrl-A, is 1); upper case
@@ -111,6 +136,10 @@ word tui_mouse_row __tui_mrow @ end
 #tui_mouse_col [*] -> [* | col]
 # The column of the last TUI_KEY_CLICK (from 0).
 word tui_mouse_col __tui_mcol @ end
+
+#tui_mouse_button [*] -> [* | button]
+# The button of the last mouse event: 0 left, 1 middle, 2 right.
+word tui_mouse_button __tui_mbutton @ end
 
 #__tui_mods [* | param] -> [* | mods]
 # The modifier bits of a CSI parameter (2 Shift, 3 Alt, 5 Ctrl, sums of
@@ -137,6 +166,8 @@ word __tui_tilde_key
         p @ 17 >= p @ 21 <= and if p @ 17 - TUI_KEY_F1 + 5 + ret end
         p @ 23 == if TUI_KEY_F1 10 + ret end
         p @ 24 == if TUI_KEY_F12 ret end
+        p @ 200 == if TUI_KEY_PASTE_START ret end
+        p @ 201 == if TUI_KEY_PASTE_END ret end
         TUI_KEY_NONE
     end
 end
@@ -154,22 +185,68 @@ word __tui_letter_key
         b @ 70 == if TUI_KEY_END ret end
         b @ 80 >= b @ 83 <= and if b @ 80 - TUI_KEY_F1 + ret end
         b @ 90 == if TUI_KEY_BACKTAB ret end
+        b @ 73 == if TUI_KEY_FOCUS_IN ret end
+        b @ 79 == if TUI_KEY_FOCUS_OUT ret end
         TUI_KEY_NONE
     end
 end
 
+#__tui_mouse_mods [* | button] -> [* | mods]
+# The modifiers of an SGR mouse report's button (4 Shift, 8 Alt, 16 Ctrl).
+word __tui_mouse_mods
+    0
+    over 4 band if TUI_MOD_SHIFT bor end
+    over 8 band if TUI_MOD_ALT bor end
+    swap 16 band if TUI_MOD_CTRL bor end
+end
+
 #__tui_mouse_key [*, button, x, y | final] -> [* | key]
-# The key of an SGR mouse report (ESC [ < button ; x ; y M or m): a press
-# of the left button (its place kept for tui_mouse_row and tui_mouse_col)
-# or the wheel; TUI_KEY_NONE for the others (releases, motion, other
-# buttons).
+# The key of an SGR mouse report (ESC [ < button ; x ; y M or m), with the
+# modifiers held: a press (TUI_KEY_CLICK, TUI_KEY_MCLICK, TUI_KEY_RCLICK),
+# a release (m), a move with a button down (TUI_KEY_DRAG), the wheel; its
+# place and button kept for tui_mouse_row, tui_mouse_col and
+# tui_mouse_button.  A move with no button down is TUI_KEY_NONE.
 word __tui_mouse_key
     with b x y f in
-        b @ 32 band if TUI_KEY_NONE ret end
-        b @ 64 band if b @ 1 band if TUI_KEY_WHEEL_DOWN else TUI_KEY_WHEEL_UP end ret end
-        f @ 77 != b @ 3 band 0 != or if TUI_KEY_NONE ret end
+        b @ 64 band if
+            b @ 1 band if TUI_KEY_WHEEL_DOWN else TUI_KEY_WHEEL_UP end
+            b @ __tui_mouse_mods bor ret
+        end
+        b @ 32 band b @ 3 band 3 == and if TUI_KEY_NONE ret end
         __tui_mrow y @ 1 - ! __tui_mcol x @ 1 - !
-        TUI_KEY_CLICK
+        b @ 3 band 3 != if __tui_mbutton b @ 3 band ! end
+        b @ __tui_mouse_mods
+        b @ 32 band if TUI_KEY_DRAG bor ret end
+        f @ 109 == if TUI_KEY_RELEASE bor ret end
+        __tui_mbutton @
+        dup 0 == if drop TUI_KEY_CLICK bor ret end
+        1 == if TUI_KEY_MCLICK else TUI_KEY_RCLICK end
+        bor
+    end
+end
+
+#__tui_kitty_key [*, code | mods] -> [* | key]
+# The key of a kitty keyboard report (ESC [ code ; mods u): the code
+# point, Enter, Tab, Esc or Backspace, with the modifiers; Ctrl and a
+# letter give the control key, as without the protocol, but for Ctrl-H,
+# Ctrl-I, Ctrl-J and Ctrl-M (the letter with TUI_MOD_CTRL).
+word __tui_kitty_key
+    __tui_mods
+    with c m in
+        c @ 13 == if TUI_KEY_ENTER m @ bor ret end
+        c @ 9 == if TUI_KEY_TAB m @ bor ret end
+        c @ 27 == if TUI_KEY_ESC m @ bor ret end
+        c @ 127 == if TUI_KEY_BACKSPACE m @ bor ret end
+        # (but h, i, j and m: Ctrl and those stay apart from Backspace,
+        # Tab and Enter, as the protocol is for)
+        m @ TUI_MOD_CTRL band c @ 32 bor 97 - 26 u< and if
+            c @ 32 bor
+            dup 104 == over 105 == or over 106 == or swap 109 == or not if
+                c @ 31 band m @ TUI_MOD_CTRL bnot band bor ret
+            end
+        end
+        c @ 57344 >= c @ 63743 <= and if TUI_KEY_NONE ret end
+        c @ m @ bor
     end
 end
 
@@ -178,9 +255,13 @@ end
 # the key and the bytes it takes; a sequence cut short takes every byte
 # and gives TUI_KEY_NONE.
 word __tui_csi
-    2 0 0 0 0 0
-    with s n i p1 p2 p3 np mouse in
-        n @ 2 > if s @ 2 + c@ 60 == if mouse 1 ! i 3 ! end end
+    2 0 0 0 0 0 0
+    with s n i p1 p2 p3 np mouse private in
+        n @ 2 > if
+            s @ 2 + c@ 60 == if mouse 1 ! i 3 ! end
+            # (ESC [ ? or ESC [ >: a terminal's answer, no key)
+            s @ 2 + c@ 63 == s @ 2 + c@ 62 == or if private 1 ! i 3 ! end
+        end
         while i @ n @ < do
             s @ i @ + c@
             with b in
@@ -192,6 +273,8 @@ word __tui_csi
                     np np @ 1 + !
                 else b @ 64 >= b @ 126 <= and if
                     mouse @ if p1 @ p2 @ p3 @ b @ __tui_mouse_key i @ 1 + ret end
+                    private @ if TUI_KEY_NONE i @ 1 + ret end
+                    b @ 117 == if p1 @ p2 @ __tui_kitty_key i @ 1 + ret end
                     b @ 126 == if p1 @ __tui_tilde_key else b @ __tui_letter_key end
                     dup TUI_KEY_NONE != if p2 @ __tui_mods bor end
                     i @ 1 + ret
@@ -242,6 +325,7 @@ end
 # "Ctrl-A", "Alt-x", "a" (a new string; free it with str_free).
 word tui_key_name
     with k in
+        k @ TUI_KEY_EOF == if "EOF" str_copy ret end
         64 strbuf_new
         k @ TUI_MOD_CTRL band if "Ctrl-" strbuf_append end
         k @ TUI_MOD_ALT band if "Alt-" strbuf_append end
@@ -263,11 +347,18 @@ word tui_key_name
             b @ TUI_KEY_CLICK == if "Click" strbuf_append strbuf_detach ret end
             b @ TUI_KEY_WHEEL_UP == if "WheelUp" strbuf_append strbuf_detach ret end
             b @ TUI_KEY_WHEEL_DOWN == if "WheelDown" strbuf_append strbuf_detach ret end
+            b @ TUI_KEY_RCLICK == if "RightClick" strbuf_append strbuf_detach ret end
+            b @ TUI_KEY_MCLICK == if "MiddleClick" strbuf_append strbuf_detach ret end
+            b @ TUI_KEY_RELEASE == if "Release" strbuf_append strbuf_detach ret end
+            b @ TUI_KEY_DRAG == if "Drag" strbuf_append strbuf_detach ret end
+            b @ TUI_KEY_PASTE_START == if "PasteStart" strbuf_append strbuf_detach ret end
+            b @ TUI_KEY_PASTE_END == if "PasteEnd" strbuf_append strbuf_detach ret end
+            b @ TUI_KEY_FOCUS_IN == if "FocusIn" strbuf_append strbuf_detach ret end
+            b @ TUI_KEY_FOCUS_OUT == if "FocusOut" strbuf_append strbuf_detach ret end
             b @ TUI_KEY_F1 >= b @ TUI_KEY_F12 <= and if
                 70 strbuf_append_char b @ TUI_KEY_F1 - 1 + strbuf_append_int strbuf_detach ret
             end
             b @ TUI_KEY_NONE == if "None" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_EOF == if "EOF" strbuf_append strbuf_detach ret end
             b @ TUI_KEY_TAB == if "Tab" strbuf_append strbuf_detach ret end
             b @ TUI_KEY_ENTER == if "Enter" strbuf_append strbuf_detach ret end
             b @ TUI_KEY_ESC == if "Esc" strbuf_append strbuf_detach ret end
@@ -288,7 +379,11 @@ sized_global __tui_work 64
 global __tui_raw                # 1 between tui_init and tui_end
 global __tui_winch              # 1 when SIGWINCH came since the last key
 global __tui_mouse              # 1 while mouse reports are on
+global __tui_paste              # 1 while bracketed paste is on
+global __tui_focus              # 1 while focus reports are on
+global __tui_kitty              # 1 while the kitty keyboard protocol is asked for
 global __tui_nocolor            # 1 when colours are left out
+global __tui_truecolor          # 1 when the terminal takes 24-bit colours
 sized_global __tui_q 1024       # bytes read and not yet decoded
 global __tui_qn
 sized_global __tui_pfd 8        # a pollfd
@@ -329,7 +424,10 @@ word __tui_enter
     __tui_raw_mode not if 0 ret end
     __tui_raw 1 !
     "\e[?1049h\e[?25l\e[?7l\e[2J" __tui_write
-    __tui_mouse @ if "\e[?1000h\e[?1006h" __tui_write end
+    __tui_mouse @ if "\e[?1002h\e[?1006h" __tui_write end
+    __tui_paste @ if "\e[?2004h" __tui_write end
+    __tui_focus @ if "\e[?1004h" __tui_write end
+    __tui_kitty @ if "\e[>1u" __tui_write end
     1
 end
 
@@ -337,7 +435,8 @@ end
 # Undoes __tui_enter.
 word __tui_leave
     __tui_raw @ not if ret end
-    "\e[0m\e[?1000l\e[?1006l\e[?7h\e[?25h\e[?1049l" __tui_write
+    __tui_kitty @ if "\e[<u" __tui_write end
+    "\e[0m\e[0 q\e[?1002l\e[?1006l\e[?2004l\e[?1004l\e[?7h\e[?25h\e[?1049l" __tui_write
     0 21506 __tui_saved syscall.ioctl drop
     __tui_raw 0 !
 end
@@ -365,6 +464,16 @@ word __tui_signals
     end
 end
 
+#__tui_truecolor_env [*] -> [* | flag]
+# 1 when COLORTERM says the terminal takes 24-bit colours.
+word __tui_truecolor_env
+    "COLORTERM" getenv if
+        2dup "truecolor" streq -rot "24bit" streq or
+    else
+        2drop 0
+    end
+end
+
 #tui_init [*] -> [* | ok]
 # Takes over the terminal: stdin in raw mode, the alternate screen, the
 # cursor hidden, the signal handlers (see the top of the file).  0 (and
@@ -373,6 +482,7 @@ word tui_init
     __tui_raw @ if 1 ret end
     0 isatty 1 isatty and not if 0 ret end
     __tui_nocolor 1 term_color? not !
+    __tui_truecolor __tui_truecolor_env !
     __tui_enter not if 0 ret end
     1 __tui_signals
     1
@@ -405,16 +515,66 @@ word tui_suspend
 end
 
 #tui_mouse [* | on] -> [*]
-# Turns mouse reports on or off: clicks of the left button and the wheel
-# become keys (TUI_KEY_CLICK, TUI_KEY_WHEEL_UP, TUI_KEY_WHEEL_DOWN).  While
-# they are on the terminal does not select text with the mouse (Shift and
-# the mouse still do in most terminals).
+# Turns mouse reports on or off: presses, releases, moves with a button
+# down and the wheel become keys (TUI_KEY_CLICK, TUI_KEY_MCLICK,
+# TUI_KEY_RCLICK, TUI_KEY_RELEASE, TUI_KEY_DRAG, TUI_KEY_WHEEL_UP,
+# TUI_KEY_WHEEL_DOWN).  While they are on the terminal does not select
+# text with the mouse (Shift and the mouse still do in most terminals).
 word tui_mouse
     dup __tui_mouse swap !
     __tui_raw @ if
-        if "\e[?1000h\e[?1006h" else "\e[?1000l\e[?1006l" end __tui_write
+        if "\e[?1002h\e[?1006h" else "\e[?1002l\e[?1006l" end __tui_write
     else
         drop
+    end
+end
+
+#__tui_mode [*, on, var, on_addr, on_len, off_addr | off_len] -> [*]
+# Sets the flag and, with the terminal taken, writes what turns it on or off.
+word __tui_mode
+    with on var a an b bn in
+        var @ on @ 0 != !
+        __tui_raw @ if on @ if a @ an @ else b @ bn @ end __tui_write end
+    end
+end
+
+#tui_paste [* | on] -> [*]
+# Turns bracketed paste on or off: text pasted comes between
+# TUI_KEY_PASTE_START and TUI_KEY_PASTE_END (so a program can insert it as
+# it is, not run it as commands).
+word tui_paste __tui_paste "\e[?2004h" "\e[?2004l" __tui_mode end
+
+#tui_focus [* | on] -> [*]
+# Turns focus reports on or off: TUI_KEY_FOCUS_IN and TUI_KEY_FOCUS_OUT
+# when the terminal's window gets or loses the focus.
+word tui_focus __tui_focus "\e[?1004h" "\e[?1004l" __tui_mode end
+
+#tui_kitty_keys [* | on] -> [*]
+# Asks for the kitty keyboard protocol (its first level: keys that are
+# ambiguous otherwise, as Ctrl-I and Tab or Esc and Alt, come apart) or
+# gives it up.  Terminals that do not know it ignore the request.
+word tui_kitty_keys __tui_kitty "\e[>1u" "\e[<u" __tui_mode end
+
+#tui_title [*, addr | len] -> [*]
+# Sets the terminal window's title (control bytes left out).
+word tui_title
+    with a n in
+        n @ 16 + strbuf_new "\e]2;" strbuf_append
+        n @ upto a @ swap + c@ dup 32 < over 127 == or if drop else strbuf_append_char end end
+        7 strbuf_append_char
+        dup strbuf_str __tui_write strbuf_free
+    end
+end
+
+#tui_clipboard [*, addr | len] -> [*]
+# Puts the text on the system clipboard through the terminal (OSC 52;
+# terminals may refuse it, or ask the user first).
+word tui_clipboard
+    base64_encode
+    with a n in
+        n @ 16 + strbuf_new "\e]52;c;" strbuf_append a @ n @ strbuf_append 7 strbuf_append_char
+        dup strbuf_str __tui_write strbuf_free
+        a @ n @ str_free
     end
 end
 
@@ -531,13 +691,19 @@ end
 #
 # An attribute is a cell: the style bits (the low 8), the foreground
 # colour plus one (bits 8-16; 0 for the terminal's own) and the background
-# colour plus one (bits 17-25).
+# colour plus one (bits 17-25).  A colour is 0-255 (the 256-colour
+# palette) or one tui_rgb made, 256 and up: 24-bit, written as such when
+# the terminal takes them (COLORTERM is truecolor or 24bit, or
+# tui_truecolor said so), else as the palette's nearest.
 
 const TUI_BOLD 1
 const TUI_DIM 2
 const TUI_ITALIC 4
 const TUI_UNDERLINE 8
 const TUI_REVERSE 16
+const TUI_STRIKE 32             # crossed out
+const TUI_UNDERCURL 64          # a wavy underline (terminals that do not have one: straight)
+const TUI_UNDERLINE2 128        # a double underline
 
 const TUI_BLACK 0
 const TUI_RED 1
@@ -563,11 +729,68 @@ word tui_bg 1 + 511 band 17 shl swap 66977792 bnot band bor end
 # An attribute of the foreground colour alone (0 swap tui_fg).
 word tui_color 0 swap tui_fg end
 
+sized_global __tui_rgbs 2040    # the colours tui_rgb made: 0xRRGGBB each
+global __tui_nrgb
+
+#__tui_rgb_256 [* | rgb] -> [* | color]
+# The 256-colour palette's colour nearest to 0xRRGGBB: from its 6x6x6
+# cube, or its grey ramp for a grey.
+word __tui_rgb_256
+    dup 16 shr 255 band over 8 shr 255 band rot 255 band
+    with r g b in
+        r @ g @ - abs 10 < g @ b @ - abs 10 < and if
+            r @ g @ + b @ + 3 /
+            dup 8 < if drop 16 ret end
+            dup 238 > if drop 231 ret end
+            8 - 10 / 232 +
+            ret
+        end
+        r @ 5 * 127 + 255 / 36 * g @ 5 * 127 + 255 / 6 * + b @ 5 * 127 + 255 / + 16 +
+    end
+end
+
+#tui_rgb [*, r, g | b] -> [* | color]
+# A 24-bit colour (each part 0-255) to give tui_fg and tui_bg: the same
+# number for the same colour.  There are 255 of them at most: one past
+# those is the palette's nearest.
+word tui_rgb
+    with r g b in
+        r @ 255 band 16 shl g @ 255 band 8 shl bor b @ 255 band bor
+        with rgb in
+            __tui_nrgb @ upto
+                dup 8 * __tui_rgbs + @ rgb @ == if 256 + ret end
+                drop
+            end
+            __tui_nrgb @ 255 >= if rgb @ __tui_rgb_256 ret end
+            __tui_nrgb @ 8 * __tui_rgbs + rgb @ !
+            __tui_nrgb @ 256 +
+            __tui_nrgb __tui_nrgb @ 1 + !
+        end
+    end
+end
+
+#tui_truecolor [* | on] -> [*]
+# Writes tui_rgb's colours as 24-bit ones (on) or as the palette's nearest
+# (tui_init decides from COLORTERM).
+word tui_truecolor __tui_truecolor swap 0 != ! end
+
 #__tui_sgr_color [*, sb, color | base] -> [* | sb]
 # Appends ;N for the colour (0-7 base+N, 8-15 base+60+N-8, else base+8;5;N).
 word __tui_sgr_color
     with sb c base in
         sb @ 59 strbuf_append_char
+        c @ 256 >= if
+            c @ 256 - 8 * __tui_rgbs + @
+            __tui_truecolor @ not if __tui_rgb_256 c swap ! else
+                with rgb in
+                    base @ 8 + strbuf_append_int ";2;" strbuf_append
+                    rgb @ 16 shr 255 band strbuf_append_int 59 strbuf_append_char
+                    rgb @ 8 shr 255 band strbuf_append_int 59 strbuf_append_char
+                    rgb @ 255 band strbuf_append_int
+                end
+                ret
+            end
+        end
         c @ 8 < if base @ c @ + strbuf_append_int ret end
         c @ 16 < if base @ 60 + c @ 8 - + strbuf_append_int ret end
         base @ 8 + strbuf_append_int ";5;" strbuf_append c @ strbuf_append_int
@@ -583,7 +806,10 @@ word __tui_sgr
         a @ TUI_DIM band if ";2" strbuf_append end
         a @ TUI_ITALIC band if ";3" strbuf_append end
         a @ TUI_UNDERLINE band if ";4" strbuf_append end
+        a @ TUI_UNDERCURL band if ";4:3" strbuf_append end
+        a @ TUI_UNDERLINE2 band if ";4:2" strbuf_append end
         a @ TUI_REVERSE band if ";7" strbuf_append end
+        a @ TUI_STRIKE band if ";9" strbuf_append end
         __tui_nocolor @ not if
             a @ 8 sar 511 band dup if 1 - 30 __tui_sgr_color else drop end
             a @ 17 sar 511 band dup if 1 - 40 __tui_sgr_color else drop end
@@ -597,31 +823,10 @@ end
 # ---------------------------------------------------------------------------
 
 #tui_cp_width [* | cp] -> [* | cols]
-# The columns a code point takes: 0 for combining marks and zero-width
-# ones, 2 for East Asian wide and full-width characters and emoji, else 1.
-word tui_cp_width
-    with c in
-        c @ 768 < if 1 ret end
-        c @ 768 >= c @ 879 <= and if 0 ret end              # combining diacritics
-        c @ 4352 < if 1 ret end
-        c @ 4352 >= c @ 4447 <= and if 2 ret end            # Hangul Jamo
-        c @ 6832 >= c @ 6911 <= and if 0 ret end
-        c @ 7616 >= c @ 7679 <= and if 0 ret end
-        c @ 8203 >= c @ 8207 <= and if 0 ret end            # zero-width space, marks
-        c @ 8400 >= c @ 8447 <= and if 0 ret end
-        c @ 11904 >= c @ 42191 <= and c @ 12351 != and if 2 ret end   # CJK .. Yi
-        c @ 44032 >= c @ 55203 <= and if 2 ret end          # Hangul syllables
-        c @ 63744 >= c @ 64255 <= and if 2 ret end
-        c @ 65024 >= c @ 65039 <= and if 0 ret end          # variation selectors
-        c @ 65072 >= c @ 65103 <= and if 2 ret end
-        c @ 65280 >= c @ 65376 <= and if 2 ret end          # full-width forms
-        c @ 65504 >= c @ 65510 <= and if 2 ret end
-        c @ 127744 >= c @ 128591 <= and if 2 ret end        # emoji
-        c @ 129280 >= c @ 129535 <= and if 2 ret end
-        c @ 131072 >= c @ 262141 <= and if 2 ret end
-        1
-    end
-end
+# The columns a code point takes (unicode.sl's uc_width): 0 for combining
+# marks and zero-width ones, 2 for East Asian wide and full-width
+# characters and emoji, else 1.
+word tui_cp_width uc_width end
 
 #tui_width [*, addr | len] -> [* | cols]
 # The columns the UTF-8 text takes (a tab counts as one, as tui_put draws
@@ -701,7 +906,15 @@ struct TuiScreen
     field full 8                # 1: the next render clears and draws everything
     field out 8                 # a strbuf for the output
     field shown 8               # the cursor the last render left (__tui_cursor_key), or -1
+    field cshape 8              # the cursor's shape (TUI_CURSOR_...), and the one shown
+    field shape_shown 8
 end
+
+const TUI_CURSOR_DEFAULT 0      # the terminal's own
+const TUI_CURSOR_BLOCK 2
+const TUI_CURSOR_UNDERLINE 4
+const TUI_CURSOR_BAR 6
+const TUI_CURSOR_BLINK -1       # added to a shape: blinking
 
 #__tui_cells [* | scr] -> [* | bytes]
 # The bytes of a screen's cell grid.
@@ -843,6 +1056,12 @@ end
 #tui_cursor_hide [* | scr] -> [*]
 # Hides the cursor after the next render (tui_clear does too).
 word tui_cursor_hide 0 TuiScreen.cshow! end
+
+#tui_cursor_shape [*, scr | shape] -> [*]
+# The cursor's shape from the next render on: TUI_CURSOR_BLOCK,
+# TUI_CURSOR_UNDERLINE or TUI_CURSOR_BAR (TUI_CURSOR_BLINK added for a
+# blinking one), TUI_CURSOR_DEFAULT for the terminal's own.
+word tui_cursor_shape 0 max 6 min TuiScreen.cshape! end
 
 #tui_put_clip [*, scr, row, col, addr, len, attr | maxcol] -> [* | col]
 # Draws the UTF-8 text from the cell on, in the attribute, up to column
@@ -1023,6 +1242,10 @@ word tui_render
         "\e[?25l" strbuf_append
         scr @ TuiScreen.full@ if "\e[0m\e[2J" strbuf_append scr @ 0 TuiScreen.full! end
         scr @ TuiScreen.rows@ upto scr @ -rot __tui_render_row end
+        scr @ TuiScreen.cshape@ scr @ TuiScreen.shape_shown@ != if
+            "\e[" strbuf_append scr @ TuiScreen.cshape@ strbuf_append_int " q" strbuf_append
+            scr @ dup TuiScreen.cshape@ TuiScreen.shape_shown!
+        end
         # (nothing changed and the cursor where it was: nothing to write)
         dup strbuf_len 6 == scr @ __tui_cursor_key scr @ TuiScreen.shown@ == and if drop ret end
         scr @ dup __tui_cursor_key TuiScreen.shown!
@@ -1280,6 +1503,57 @@ word tui_box
     end
 end
 
+#tui_popup [*, scr, row, col, height, width, addr, len | attr] -> [*]
+# A box over what is drawn there (tui_box: the frame, the title, the
+# inside cleared), with a shadow of dimmed cells below and to its right.
+word tui_popup
+    with scr r c h w ta tn a in
+        scr @ r @ c @ h @ w @ ta @ tn @ a @ tui_box
+        scr @ r @ h @ + c @ 1 + w @ TUI_DIM tui_attr_range
+        h @ 1 - upto
+            scr @ swap r @ + 1 + c @ w @ + 1 TUI_DIM tui_attr_range
+        end
+    end
+end
+
+#tui_split [*, start, size, at | gap] -> [*, start1, size1, start2 | size2]
+# Splits a span of rows or columns in two, gap between them: the first
+# at long (a negative at: the second -at long), each part at least 0.
+word tui_split
+    with st n at gap in
+        at @ 0 < if n @ at @ + gap @ - else at @ end
+        0 max n @ min
+        with a in
+            st @ a @
+            st @ a @ + gap @ + n @ st @ + min
+            n @ a @ - gap @ - 0 max
+        end
+    end
+end
+
+#tui_percent [*, size | percent] -> [* | n]
+# That percent of the size, rounded down.
+word tui_percent * 100 / end
+
+#tui_hline [*, scr, row, col, width | attr] -> [*]
+# A horizontal line (─) of the width.
+word tui_hline with scr r c w a in scr @ r @ c @ 1 w @ 9472 a @ tui_fill end end
+
+#tui_vline [*, scr, row, col, height | attr] -> [*]
+# A vertical line (│) of the height.
+word tui_vline with scr r c h a in scr @ r @ c @ h @ 1 9474 a @ tui_fill end end
+
+#tui_menu_place [*, scr, row, col, height | width] -> [*, row | col]
+# Where a popup of that size goes for the cell (row, col), as completion
+# menus go: on the row below it, or above it when it does not fit there,
+# moved left to fit the screen.
+word tui_menu_place
+    with scr r c h w in
+        r @ 1 + h @ + scr @ tui_rows <= if r @ 1 + else r @ h @ - 0 max end
+        c @ scr @ tui_cols w @ - min 0 max
+    end
+end
+
 #__tui_scrollbar [*, scr, row, col, height, top, total | shown] -> [*]
 # Draws a scroll bar down the column: the track, and the thumb where the
 # rows shown (from row top of total) are.
@@ -1442,6 +1716,47 @@ word tui_list_draw
                     end
                 end
                 n @ hh @ > if scr @ r @ c @ w @ + 1 - h @ top @ n @ hh @ __tui_scrollbar end
+            end
+        end
+    end
+end
+
+#tui_menu_draw [*, lst, scr, row, col, items, attr | sel_attr] -> [*]
+# A completion menu for the cell (row, col): the strings of the strlist
+# (str.sl) in a popup placed by tui_menu_place, ten rows at most, the
+# list's selection in sel_attr; tui_list_key moves it.
+global __tui_menu_items
+global __tui_menu_attr
+global __tui_menu_sel_attr
+
+#__tui_menu_item [*, scr, row, col, width, index | selected] -> [*]
+word __tui_menu_item
+    with scr r c w i sel in
+        sel @ if __tui_menu_sel_attr @ else __tui_menu_attr @ end
+        with a in
+            scr @ r @ c @ " " a @ 1 tui_put_pad
+            scr @ r @ c @ 1 + __tui_menu_items @ i @ strlist_get a @ w @ 1 - tui_put_pad
+        end
+    end
+end
+
+word tui_menu_draw
+    with l scr r c items a sa in
+        items @ strlist_len
+        with n in
+            n @ 0 == if ret end
+            l @ n @ tui_list_set_count
+            0 n @ upto items @ swap strlist_get tui_width max end 2 +
+            with iw in
+                n @ 10 min 2 + iw @ 2 + scr @ tui_cols min
+                with h w in
+                    scr @ r @ c @ h @ w @ tui_menu_place
+                    with mr mc in
+                        scr @ mr @ mc @ h @ w @ "" a @ tui_box
+                        __tui_menu_items items @ ! __tui_menu_attr a @ ! __tui_menu_sel_attr sa @ !
+                        l @ scr @ mr @ 1 + mc @ 1 + h @ 2 - w @ 2 - &__tui_menu_item tui_list_draw
+                    end
+                end
             end
         end
     end

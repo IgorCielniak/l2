@@ -1370,9 +1370,11 @@ expressions and `return`, a compile-time DSL), `nob.sl` (running shell commands
 from build programs) and `lsp.sl` (language servers: the protocol over stdin and
 stdout, the open documents with their changes, UTF-16 positions; a server gives
 its handlers for the methods it answers, as `l2lsp.sl`, the L2 server, does),
-`tui.sl` (terminal interfaces: raw mode restored on exit and on signals, keys and
-the mouse decoded, a screen of cells redrawn where it changed, and lists, wrapped
-text views, a line editor, tabs and bars) and `text.sl` (an editor's text buffer:
+`tui.sl` (terminal interfaces: raw mode restored on exit and on signals, keys,
+the mouse, pasted text and the kitty keyboard protocol decoded, a screen of cells
+in 24-bit colour redrawn where it changed, and lists, wrapped text views, a line
+editor, tabs, bars, popups and a completion menu; `tui_ev.sl` takes its keys
+from an `evloop.sl` loop) and `text.sl` (an editor's text buffer:
 a piece table with line numbers, marks that follow edits, an undo tree, a stream
 of the changes, search, saving that keeps the file's mode). The tools' own code is
 there too:

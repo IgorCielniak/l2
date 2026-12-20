@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Packages: `l2 add URL [NAME] [--ref REF]` (a git repository cloned into
+  `deps/NAME`, a `# dep` line and `flags "-I deps"` in project.sl), `l2.lock`
+  (each dependency's commit), `l2 deps`, `l2 update [NAME...]`, `l2 remove
+  NAME`; a build fetches what deps/ lacks; a dependency's own dependencies
+  go to the same deps/. tools/l2tests/test_packages.sl.
 - `l2 db`: l2db, a debugger written in L2 (`tools/l2db.sl`) on ptrace:
   breakpoints on words and lines, run, continue, step, next, finish, stepi,
   where, the data and return stacks, regs, x, list. `libs/elf.sl` reads an

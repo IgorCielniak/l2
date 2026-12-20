@@ -35,6 +35,11 @@ word usage
     l2 tokens FILE                     print the file's tokens (--emit-tokens)
     l2 test [PATH...]                  run the project's tests (tests/*.sl against NAME.expected)
     l2 new NAME                        create a project in the directory NAME
+    l2 add URL [NAME] [--ref REF]      a dependency: a git repository cloned into deps/NAME
+                                       (import NAME/FILE.sl), its commit kept in l2.lock
+    l2 deps                            the dependencies fetched and checked out at l2.lock's commits
+    l2 update [NAME...]                dependencies moved to their REF's (or branch's) newest commit
+    l2 remove NAME                     a dependency dropped
     l2 fmt [--check] FILE...           format source files (4-space indentation)
     l2 stack FILE WORD                 the stack after each token of WORD (names from effect comments)
     l2 lsp                             the language server (LSP on stdin/stdout) for editors
@@ -54,7 +59,9 @@ an installed one, or one on the PATH; l2c when there is none) builds;
 `--compiler l2c` (or l2s, or a path) before the command's other options
 chooses the compiler, as do L2_COMPILER and a `# compiler: l2c` line in
 project.sl.  `--release`
-builds with -O3.  A file starting with `#!/usr/bin/env -S l2 run` runs as
+builds with -O3.  Dependencies are `# dep NAME URL [REF]` lines in
+project.sl (l2 add writes them, and `flags \"-I deps\"`); a build fetches
+what deps/ lacks.  A file starting with `#!/usr/bin/env -S l2 run` runs as
 a script."
 end
 
@@ -368,6 +375,7 @@ word source-or-project
                 with pa pn in
                     pa @ pn @ g_filen swap ! g_file swap !
                     pa @ pn @ path_dir str_copy g_cwdn swap ! g_cwd swap !
+                    pa @ pn @ auto-deps
                 end
                 g_opts @ sl @ append g_opts swap !
                 ret
@@ -461,6 +469,457 @@ word build-for-run
             end
         end
     end
+end
+
+# ---------------------------------------------------------------------------
+#  Packages: dependencies on git repositories
+# ---------------------------------------------------------------------------
+#
+# project.sl names them with lines `# dep NAME URL [REF]`; each is cloned
+# into the project's deps/NAME (one flat directory, a dependency's own
+# dependencies there too), which `flags "-I deps"` puts on the import path:
+# `import NAME/file.sl`.  l2.lock, beside project.sl, holds the commit of
+# each (NAME URL COMMIT lines): `l2 deps` checks them out, `l2 update`
+# moves them to their REF's newest commit (a branch or a tag; the default
+# branch without one).  Building a project fetches what deps/ lacks.
+
+#dep-lines [*, path | path_len] -> [* | sl]
+# The `# dep NAME URL [REF]` lines of a project file: three strings each
+# (NAME, URL, REF; REF "" for none), copies; none when the file cannot be
+# read.
+word dep-lines
+    strlist_new
+    with pa pn deps in
+        pa @ pn @ file_read not if 2drop deps @ ret end
+        with ta tn in
+            ta @ tn @ lines
+            with ls in
+                ls @ strlist_len upto
+                    ls @ swap strlist_get trim
+                    2dup "# dep " starts_with? if
+                        6 - swap 6 + swap split_ws
+                        with f in
+                            f @ strlist_len 2 < f @ strlist_len 3 > or if
+                                "l2: " pa @ pn @ str_cat ": a dependency's line is `# dep NAME URL [REF]`" str_cat fail
+                            end
+                            deps @ f @ 0 strlist_get str_copy strlist_push
+                            f @ 1 strlist_get str_copy strlist_push
+                            f @ strlist_len 3 == if f @ 2 strlist_get str_copy else "" str_copy end strlist_push
+                            deps swap !
+                            f @ strlist_free
+                        end
+                    else
+                        2drop
+                    end
+                end
+                ls @ strlist_free
+            end
+            ta @ tn @ str_free
+        end
+        deps @
+    end
+end
+
+#lock-lines [*, path | path_len] -> [* | sl]
+# l2.lock's entries: three strings each (NAME, URL, COMMIT); none when
+# there is no lock file.
+word lock-lines
+    strlist_new
+    with pa pn locks in
+        pa @ pn @ file_read not if 2drop locks @ ret end
+        with ta tn in
+            ta @ tn @ lines
+            with ls in
+                ls @ strlist_len upto
+                    ls @ swap strlist_get trim
+                    2dup "#" starts_with? over 0 == or if
+                        2drop
+                    else
+                        split_ws
+                        with f in
+                            f @ strlist_len 3 == if
+                                locks @ f @ 0 strlist_get str_copy strlist_push
+                                f @ 1 strlist_get str_copy strlist_push f @ 2 strlist_get str_copy strlist_push
+                                locks swap !
+                            end
+                            f @ strlist_free
+                        end
+                    end
+                end
+                ls @ strlist_free
+            end
+            ta @ tn @ str_free
+        end
+        locks @
+    end
+end
+
+#triple-find [*, sl, name | name_len] -> [* | i]
+# The entry (of three strings) whose first is the name: its first
+# string's index, or -1.
+word triple-find
+    with sl na nn in
+        sl @ strlist_len 3 / upto
+            3 *
+            with i in
+                sl @ i @ strlist_get na @ nn @ streq if i @ ret end
+            end
+        end
+        -1
+    end
+end
+
+#git [* | sl] -> [*, out, out_len | code]
+# git with the arguments (the list, freed): its stdout trimmed (a new
+# string) and its exit code; its stderr shown when it fails.
+word git
+    with sl in
+        "git" cmd_new
+        sl @ strlist_len upto sl @ swap strlist_get cmd_arg end
+        dup cmd_capture
+        with cmd oa on ea en code in
+            cmd @ cmd_free
+            code @ 0 != if ea @ en @ ewrite_buf end
+            ea @ en @ str_free sl @ strlist_free
+            oa @ on @ trim str_copy oa @ on @ str_free code @
+        end
+    end
+end
+
+#git-in [*, dir | dir_len] -> [* | sl]
+# git's arguments for a command in DIR (-C DIR), to add to.
+word git-in with da dn in strlist_new "-C" strlist_push da @ dn @ strlist_push end end
+
+#rev-commit [*, dir, dir_len, rev | rev_len] -> [*, addr, len | ok]
+# The commit REV names in the clone DIR (a new string).
+word rev-commit
+    with da dn ra rn in
+        da @ dn @ git-in "rev-parse" strlist_push "--verify" strlist_push "--quiet" strlist_push
+        ra @ rn @ "^{commit}" str_cat strlist_push
+        # (rev-parse says nothing on stderr with --quiet)
+        git
+        0 == over 0 > and
+    end
+end
+
+#ref-commit [*, dir, dir_len, ref | ref_len] -> [*, addr, len | ok]
+# The commit a dependency's REF names: origin's branch of that name, else
+# the tag or commit; the default branch (origin/HEAD) for "".
+word ref-commit
+    with da dn ra rn in
+        rn @ 0 == if da @ dn @ "origin/HEAD" rev-commit ret end
+        da @ dn @ "origin/" ra @ rn @ str_cat rev-commit if 1 ret end
+        2drop
+        da @ dn @ ra @ rn @ rev-commit
+    end
+end
+
+#short [*, addr | len] -> [*, addr | len]
+# A commit's first 12 digits.
+word short 12 min end
+
+#sync-dep [*, dir, dir_len, name, name_len, url, url_len, ref, ref_len, locked, locked_len | update] -> [*, addr | len]
+# A dependency cloned when it is missing and checked out at its commit:
+# the locked one (when its URL is the lock's), or REF's newest (update
+# fetches first).  The commit (a new string).
+word sync-dep
+    with da dn na nn ua un ra rn la ln upd in
+        da @ dn @ "deps" path_join na @ nn @ path_join 0
+        with pa pn fresh in
+            pa @ pn @ exists? not if
+                fresh 1 !
+                da @ dn @ "deps" path_join mkdir_p drop
+                "l2: fetching " na @ nn @ str_cat " from " str_cat ua @ un @ str_cat eputs
+                strlist_new "clone" strlist_push "--quiet" strlist_push ua @ un @ strlist_push pa @ pn @ strlist_push
+                git nip nip 0 != if "l2: cannot clone " ua @ un @ str_cat fail end
+            end
+            upd @ if
+                pa @ pn @ git-in "fetch" strlist_push "--quiet" strlist_push "--tags" strlist_push "origin" strlist_push
+                git nip nip 0 != if "l2: cannot fetch " na @ nn @ str_cat fail end
+            end
+            ln @ upd @ not and if la @ ln @ str_copy 1 else pa @ pn @ ra @ rn @ ref-commit end
+            not if
+                # (a clone made for a REF it lacks goes again)
+                2drop fresh @ if pa @ pn @ rm_tree drop end
+                "l2: " na @ nn @ str_cat ": no " str_cat
+                rn @ if "'" ra @ rn @ str_cat "'" str_cat else "default branch" str_copy end str_cat
+                " in " str_cat ua @ un @ str_cat fail
+            end
+            with ca cn in
+                pa @ pn @ "HEAD" rev-commit drop
+                with ha hn in
+                    ha @ hn @ ca @ cn @ streq not if
+                        pa @ pn @ git-in "checkout" strlist_push "--quiet" strlist_push "--detach" strlist_push
+                        ca @ cn @ strlist_push git nip nip
+                        dup 0 != if
+                            # (a commit the clone does not have yet)
+                            drop
+                            pa @ pn @ git-in "fetch" strlist_push "--quiet" strlist_push "--tags" strlist_push "origin" strlist_push git 2drop drop
+                            pa @ pn @ git-in "checkout" strlist_push "--quiet" strlist_push "--detach" strlist_push
+                            ca @ cn @ strlist_push git nip nip
+                        end
+                        0 != if "l2: " na @ nn @ str_cat ": cannot check out " str_cat ca @ cn @ str_cat fail end
+                        "l2: " na @ nn @ str_cat " at " str_cat ca @ cn @ short str_cat eputs
+                    end
+                    ha @ hn @ str_free
+                end
+                ca @ cn @
+            end
+        end
+    end
+end
+
+#write-lock [*, dir, dir_len | entries] -> [*]
+# l2.lock written: the entries (three strings each).
+word write-lock
+    with da dn sl in
+        256 strbuf_new "# l2.lock: the commit of each dependency (l2 deps checks them out, l2 update moves them)\n" strbuf_append
+        sl @ strlist_len 3 / upto
+            3 *
+            with i in
+                sl @ i @ strlist_get strbuf_append 32 strbuf_append_char
+                sl @ i @ 1 + strlist_get strbuf_append 32 strbuf_append_char
+                sl @ i @ 2 + strlist_get strbuf_append 10 strbuf_append_char
+            end
+        end
+        with sb in
+            da @ dn @ "l2.lock" path_join sb @ strbuf_str file_write 0 < if "l2: cannot write l2.lock" fail end
+            sb @ strbuf_free
+        end
+    end
+end
+
+#sync-deps [*, project, project_len, update | names] -> [* | n]
+# Every dependency of the project (and theirs) present at its commit,
+# l2.lock written: how many there are.  update moves the ones NAMES has
+# (all of them when it is empty) to their REF's newest commit.
+word sync-deps
+    with pa pn upd names in
+        pa @ pn @ path_dir
+        with da dn in
+            pa @ pn @ dep-lines da @ dn @ "l2.lock" path_join lock-lines strlist_new 0
+            with deps locks out i in
+                while i @ deps @ strlist_len < do
+                    deps @ i @ strlist_get deps @ i @ 1 + strlist_get deps @ i @ 2 + strlist_get
+                    with na nn ua un ra rn in
+                        out @ na @ nn @ triple-find
+                        dup 0 >= if
+                            out @ swap 1 + strlist_get ua @ un @ streq not if
+                                "l2: two URLs for the dependency " na @ nn @ str_cat fail
+                            end
+                        else
+                            drop
+                            locks @ na @ nn @ triple-find
+                            dup 0 >= if
+                                dup locks @ swap 1 + strlist_get ua @ un @ streq if
+                                    locks @ swap 2 + strlist_get
+                                else
+                                    drop 0 0
+                                end
+                            else
+                                drop 0 0
+                            end
+                            upd @ names @ strlist_len 0 == names @ na @ nn @ strlist_has? or and
+                            with la ln u in
+                                da @ dn @ na @ nn @ ua @ un @ ra @ rn @ la @ ln @ u @ sync-dep
+                                with ca cn in
+                                    out @ na @ nn @ strlist_push ua @ un @ strlist_push ca @ cn @ strlist_push out swap !
+                                end
+                            end
+                            # (its own dependencies, after the project's)
+                            da @ dn @ "deps" path_join na @ nn @ path_join "project.sl" path_join dep-lines
+                            with sub in deps @ sub @ strlist_extend deps swap ! sub @ strlist_free end
+                        end
+                    end
+                    i i @ 3 + !
+                end
+                out @ strlist_len 0 > locks @ strlist_len 0 > or if da @ dn @ out @ write-lock end
+                out @ strlist_len 3 /
+            end
+        end
+    end
+end
+
+#project-or-fail [*] -> [*, addr | len]
+# The project file, or the driver ends: there is none.
+word project-or-fail
+    find-project not if 2drop "l2: no project.sl in this directory or a parent (l2 new NAME makes one)" fail end
+end
+
+#auto-deps [*, project | project_len] -> [*]
+# The project's dependencies fetched when deps/ lacks one.
+word auto-deps
+    with pa pn in
+        pa @ pn @ dep-lines
+        with deps in
+            0
+            deps @ strlist_len 3 / upto
+                3 * deps @ swap strlist_get
+                pa @ pn @ path_dir "deps" path_join 2swap path_join exists? not if drop 1 end
+            end
+            if pa @ pn @ 0 strlist_new sync-deps drop end
+            deps @ strlist_free
+        end
+    end
+end
+
+#cmd-deps [* | args] -> [* | code]
+# l2 deps: the dependencies checked out at l2.lock's commits; each listed.
+word cmd-deps
+    strlist_len if "usage: l2 deps" fail end
+    project-or-fail 2dup 0 strlist_new sync-deps drop
+    path_dir "l2.lock" path_join lock-lines
+    with locks in
+        locks @ strlist_len 3 / upto
+            3 *
+            with i in
+                locks @ i @ strlist_get write_buf "  " write_buf
+                locks @ i @ 2 + strlist_get short write_buf "  " write_buf
+                locks @ i @ 1 + strlist_get puts
+            end
+        end
+    end
+    0
+end
+
+#cmd-update [* | args] -> [* | code]
+# l2 update [NAME...]: the dependencies (those named) at their REF's newest
+# commit.
+word cmd-update
+    project-or-fail rot
+    with pa pn names in
+        pa @ pn @ dep-lines
+        with deps in
+            names @ strlist_len upto
+                names @ swap strlist_get
+                with na nn in
+                    deps @ na @ nn @ triple-find 0 < if "l2: no dependency named " na @ nn @ str_cat fail end
+                end
+            end
+        end
+        pa @ pn @ 1 names @ sync-deps drop
+    end
+    0
+end
+
+#url-name [*, url | url_len] -> [*, addr | len]
+# A dependency's default name: its URL's last part without ".git".
+word url-name
+    path_base
+    2dup ".git" ends_with? if 4 - end
+end
+
+#cmd-add [* | args] -> [* | code]
+# l2 add URL [NAME] [--ref REF]: a dependency added to project.sl (and
+# `flags "-I deps"`, and deps/ to .gitignore), then fetched.
+word cmd-add
+    dup "--ref" take-option not if 2drop "" end
+    with args ra rn in
+        args @ strlist_len 1 < args @ strlist_len 2 > or if "usage: l2 add URL [NAME] [--ref REF]" fail end
+        args @ 0 strlist_get
+        args @ strlist_len 2 == if args @ 1 strlist_get else 2dup url-name end
+        with ua un na nn in
+            nn @ 0 == na @ nn @ "/" index_of 0 >= or if "l2 add: no name for the dependency (l2 add URL NAME)" fail end
+            project-or-fail
+            with pa pn in
+                pa @ pn @ dep-lines na @ nn @ triple-find 0 >= if
+                    "l2 add: " na @ nn @ str_cat " is a dependency already" str_cat fail
+                end
+                # (cloned first: a URL or REF that does not work changes nothing)
+                pa @ pn @ path_dir na @ nn @ ua @ un @ ra @ rn @ 0 0 0 sync-dep str_free
+                pa @ pn @ file_read drop
+                with ta tn in
+                    # (the include path set before the first import: a flags
+                    # pragma counts from where it is)
+                    ta @ tn @ "-I deps" contains? not
+                    ta @ tn @ lines tn @ 64 + strbuf_new
+                    with need ls sb in
+                        ls @ strlist_len upto
+                            ls @ swap strlist_get
+                            2dup trim "import " starts_with? need @ and if
+                                sb @ "flags \"-I deps\"\n" strbuf_append drop need 0 !
+                            end
+                            sb @ -rot strbuf_append 10 strbuf_append_char drop
+                        end
+                        need @ if sb @ "flags \"-I deps\"\n" strbuf_append drop end
+                        sb @ "# dep " strbuf_append na @ nn @ strbuf_append 32 strbuf_append_char ua @ un @ strbuf_append
+                        rn @ if 32 strbuf_append_char ra @ rn @ strbuf_append end
+                        10 strbuf_append_char
+                        pa @ pn @ rot strbuf_str file_write 0 < if "l2 add: cannot write " pa @ pn @ str_cat fail end
+                        sb @ strbuf_free ls @ strlist_free
+                    end
+                    ta @ tn @ str_free
+                end
+                # (deps/ not in the repository: l2.lock names what to fetch)
+                pa @ pn @ path_dir ".gitignore" path_join
+                with ga gn in
+                    ga @ gn @ file_read if
+                        2dup "deps/" contains? not if
+                            dup if 2dup + 1 - c@ 10 != if ga @ gn @ "\n" file_append drop end end
+                            ga @ gn @ "deps/\n" file_append drop
+                        end
+                        str_free
+                    else
+                        2drop ga @ gn @ "deps/\n" file_write drop
+                    end
+                end
+                pa @ pn @ 0 strlist_new sync-deps drop
+                "added " na @ nn @ str_cat ": import " str_cat na @ nn @ str_cat "/FILE.sl" str_cat puts
+            end
+        end
+    end
+    0
+end
+
+#cmd-remove [* | args] -> [* | code]
+# l2 remove NAME: the dependency's line gone, and its lock entry and
+# deps/NAME unless another dependency needs it (and what only it needed).
+word cmd-remove
+    dup strlist_len 1 != if "usage: l2 remove NAME" fail end
+    0 strlist_get
+    project-or-fail
+    with na nn pa pn in
+        pa @ pn @ dep-lines na @ nn @ triple-find 0 < if "l2 remove: no dependency named " na @ nn @ str_cat fail end
+        pa @ pn @ file_read drop
+        with ta tn in
+            ta @ tn @ lines tn @ strbuf_new
+            with ls sb in
+                ls @ strlist_len upto
+                    ls @ swap strlist_get
+                    2dup trim 2dup "# dep " starts_with? if
+                        6 - swap 6 + swap split_ws
+                        dup 0 strlist_get na @ nn @ streq swap strlist_free
+                    else
+                        2drop 0
+                    end
+                    if 2drop else sb @ -rot strbuf_append 10 strbuf_append_char drop end
+                end
+                pa @ pn @ sb @ strbuf_str file_write 0 < if "l2 remove: cannot write " pa @ pn @ str_cat fail end
+                sb @ strbuf_free ls @ strlist_free
+            end
+            ta @ tn @ str_free
+        end
+        # (the lock written again with what is still needed: NAME stays when
+        # another dependency needs it; deps/ keeps only what the lock names)
+        pa @ pn @ 0 strlist_new sync-deps drop
+        pa @ pn @ path_dir
+        with da dn in
+            da @ dn @ "l2.lock" path_join lock-lines da @ dn @ "deps" path_join
+            with locks ea en in
+                ea @ en @ listdir
+                with dl in
+                    dl @ 0 < if dl 0 ! end
+                    dl @ if dl @ dl_len else 0 end upto
+                        dl @ swap dl_name
+                        2dup locks @ -rot triple-find 0 < if ea @ en @ 2swap path_join rm_tree drop else 2drop end
+                    end
+                    dl @ if dl @ dl_free end
+                end
+            end
+        end
+        "removed " na @ nn @ str_cat puts
+    end
+    0
 end
 
 # ---------------------------------------------------------------------------
@@ -754,6 +1213,10 @@ word dispatch
         ca @ cn @ "tokens" streq if args @ "--emit-tokens" words cmd-compile ret end
         ca @ cn @ "test" streq if args @ cmd-test ret end
         ca @ cn @ "new" streq if args @ cmd-new ret end
+        ca @ cn @ "add" streq if args @ cmd-add ret end
+        ca @ cn @ "deps" streq if args @ cmd-deps ret end
+        ca @ cn @ "update" streq if args @ cmd-update ret end
+        ca @ cn @ "remove" streq if args @ cmd-remove ret end
         ca @ cn @ "fmt" streq if args @ "l2fmt" cmd-tool ret end
         ca @ cn @ "stack" streq if
             args @ strlist_len 2 != if "usage: l2 stack FILE WORD" fail end

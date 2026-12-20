@@ -1432,6 +1432,27 @@ missing or older than its source). It runs l2s, or l2c with `--compiler l2c`:
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
+| `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
+
+A project's dependencies are git repositories. `l2 add URL` clones one into the
+project's `deps/NAME` (NAME: the URL's last part without `.git`) and writes a
+`# dep NAME URL [REF]` line to `project.sl`, with `flags "-I deps"` before its first
+import, so the program imports `NAME/FILE.sl`. `l2.lock`, beside `project.sl`, keeps
+each dependency's commit: commit it, and leave `deps/` out of the repository (`l2 add`
+adds it to `.gitignore`). A build fetches what `deps/` lacks at the locked commits, as
+`l2 deps` does. `l2 update [NAME...]` moves dependencies to the newest commit of their
+REF (a branch or a tag; the default branch without one). A dependency's own
+`project.sl` dependencies are fetched into the same `deps/`; `l2 remove NAME` drops
+one, and what only it needed.
+
+```
+$ l2 new app && cd app
+$ l2 add https://example.com/mathlib.git
+l2: fetching mathlib from https://example.com/mathlib.git
+added mathlib: import mathlib/FILE.sl
+$ l2 deps
+mathlib  76b9e051ec60  https://example.com/mathlib.git
+```
 
 ### The REPL
 

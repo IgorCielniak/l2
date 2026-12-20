@@ -2,14 +2,16 @@
 #
 #   l2docs [OPTIONS] [QUERY...]
 #
-# Seven tabs: the library (the documented definitions of stdlib/ and
+# Nine tabs: the library (the documented definitions of stdlib/ and
 # libs/, and of the files --path names: a word's effect comment and the
 # comment block above it; a const's, a global's or an extern's comment at
 # the end of its line), the language reference (docs/reference.md, a
 # section each), the compile-time reference
 # (docs/compile_time_reference.txt, an entry for each word it describes,
-# and the whole text), the Q&A, philosophy and license texts, and
-# Everything (the search over all of them).  The lists are searched as you
+# and the whole text), the Q&A, philosophy and license texts, Everything
+# (the search over all of them), the library's files (their header
+# comments and entries) and the examples (examples/*.sl: the header, the
+# library words each uses, the source).  The lists are searched as you
 # type (/; names loosely when nothing matches; Up and Down for the
 # searches before), the library also filtered by kind (the kind bar: < >),
 # stack effect and file (f); Enter shows an entry in detail: for a word
@@ -32,6 +34,7 @@ import fs.sl
 import process.sl
 import arr.sl
 import smap.sl
+import encoding.sl
 
 # The colours: the theme's.
 global g_theme                  # 0 dark (the default), 1 light, 2 none (NO_COLOR)
@@ -61,21 +64,25 @@ const T_FAQ 3
 const T_PHIL 4
 const T_LIC 5
 const T_ALL 6                   # every tab's entries the search finds
-const NTABS 7
+const T_FILES 7                 # the library's files, by their header comments
+const T_EX 8                    # examples/
+const NTABS 9
 
 #usage [*] -> [*, addr | len]
 word usage
     "usage: l2docs [OPTIONS] [QUERY...]
 
 The L2 documentation explorer: the library's words, the language and
-compile-time references, the Q&A, philosophy and license texts.
+compile-time references, the Q&A, philosophy and license texts, the
+library's files and the examples.
 
     --root DIR        the L2 tree (its stdlib/, libs/ and docs/; default: the
                       one l2docs belongs to, or L2_ROOT)
     --path PATH       document the .sl files of PATH too (a file or a
                       directory, searched recursively; can be repeated)
     --tab NAME        start on a tab: library, lang, ct, faq, philosophy, license,
-                      all (every tab's entries at once)
+                      all (every tab's entries at once), files, examples
+    --query TEXT      the search to start with (as the QUERY arguments)
     --all             show private words (names starting with __) too
     --mouse           take mouse clicks and the wheel
     --theme NAME      the colours: dark (the default), light, or none (the
@@ -187,6 +194,151 @@ word add-dir
         dl @ dl_free
     end
 end
+
+global g_expaths                # the examples: a string list of paths (new strings)
+global g_extexts                # their text
+
+#load-examples [*] -> [*]
+# The .sl files of examples/ (not those of its directories), in the order
+# of their names.
+word load-examples
+    strlist_new g_expaths swap ! strlist_new g_extexts swap !
+    "examples" root-path
+    with da dn in
+        da @ dn @ listdir
+        with dl in
+            dl @ 0 >= if
+                strlist_new
+                dl @ dl_len upto
+                    dl @ swap dl_name
+                    2dup ".sl" ends_with? if str_copy strlist_push else 2drop end
+                end
+                strlist_sort
+                with names in
+                    names @ strlist_len upto
+                        names @ swap strlist_get
+                        with na nn in
+                            da @ dn @ na @ nn @ path_join
+                            with fa fn in
+                                fa @ fn @ file_read
+                                with ta tn ok in
+                                    ok @ if
+                                        g_expaths g_expaths @ fa @ fn @ strlist_push !
+                                        g_extexts g_extexts @ ta @ tn @ strlist_push !
+                                    else
+                                        fa @ fn @ str_free
+                                    end
+                                end
+                            end
+                            na @ nn @ str_free
+                        end
+                    end
+                    names @ strlist_free
+                end
+                dl @ dl_free
+            end
+        end
+        da @ dn @ str_free
+    end
+end
+
+#nex [*] -> [* | n]
+word nex g_expaths @ strlist_len end
+
+#nfiles [*] -> [* | n]
+word nfiles g_paths @ strlist_len end
+
+#header-of [*, addr | len] -> [*, addr | len]
+# A file's header comment: its first lines that are comments (a #! line
+# and blank lines before them left out), as a part of it.
+word header-of
+    0 0
+    with s n at start in
+        # (a #! line)
+        s @ n @ "#!" starts_with? if s @ n @ 10 index_of_byte 1 + dup 0 <= if drop n @ end at swap ! end
+        while at @ n @ < if s @ at @ + c@ 10 == else 0 end do at at @ 1 + ! end
+        at @ start swap !
+        while at @ n @ < if s @ at @ + c@ 35 == else 0 end do
+            s @ at @ + n @ at @ - 10 index_of_byte dup 0 < if drop n @ at @ - end
+            at swap at @ + 1 + n @ min !
+        end
+        s @ start @ + at @ start @ -
+    end
+end
+
+#header-plain [*, addr | len] -> [*, addr | len]
+# A header comment's text: each line without its # and the space after
+# it (a new string).
+word header-plain
+    lines
+    with ls in
+        256 strbuf_new
+        ls @ strlist_len upto
+            ls @ swap strlist_get
+            "#" strip_prefix drop " " strip_prefix drop strbuf_append 10 strbuf_append_char
+        end
+        strbuf_detach
+        ls @ strlist_free
+    end
+end
+
+#header-line [*, addr | len] -> [*, addr | len]
+# A header's first line of text (its first that is not empty, a part of
+# the text).
+word header-line
+    lines
+    with ls in
+        "" ls @ strlist_len upto
+            ls @ swap strlist_get "#" strip_prefix drop trim
+            with a m in dup 0 == m @ 0 > and if 2drop a @ m @ end end
+        end
+        ls @ strlist_free
+    end
+end
+
+#doc-text [*, tab | i] -> [*, addr | len]
+# A file of the Files or the Examples tab: its text.
+word doc-text
+    swap T_FILES == if g_texts @ swap strlist_get else g_extexts @ swap strlist_get end
+end
+
+#doc-name [*, tab | i] -> [*, addr | len]
+# Its name: its path in the tree.
+word doc-name
+    swap T_FILES == if file-rel else g_expaths @ swap strlist_get rel-path end
+end
+
+#doc-score [*, tab, i | terms] -> [* | score]
+# How well a file matches the terms: its name as an entry's, its header
+# 50, its text 10 (the examples'), or -1.
+word doc-score
+    0 with t i terms score in
+        t @ i @ doc-name t @ i @ doc-text header-of t @ i @ doc-text
+        with na nn ha hn ta tn in
+            terms @ strlist_len upto
+                terms @ swap strlist_get
+                with q qn in
+                    q @ c@ 45 == qn @ 1 > and if
+                        na @ nn @ q @ 1 + qn @ 1 - tui_has_ci? ha @ hn @ q @ 1 + qn @ 1 - tui_has_ci? or if -1 ret end
+                        continue
+                    end
+                    na @ nn @ q @ qn @ name-score
+                    dup 0 == if drop ha @ hn @ q @ qn @ tui_has_ci? 50 * end
+                    dup 0 == t @ T_EX == and if drop ta @ tn @ q @ qn @ tui_has_ci? 10 * end
+                    dup 0 == if drop -1 ret end
+                    score swap score @ + !
+                end
+            end
+        end
+        score @
+    end
+end
+
+#__files-score [*, i | terms] -> [* | score]
+word __files-score T_FILES -rot doc-score end
+
+#__ex-score [*, i | terms] -> [* | score]
+word __ex-score T_EX -rot doc-score end
 
 #add-path [*, addr | len] -> [*]
 # A --path argument: a file or a directory.
@@ -1382,13 +1534,14 @@ global g_tab
 global g_mode
 global g_searching              # 1 while the bottom line is the search input
 global g_names                  # the tabs' names (a string list)
+global g_snames                 # shorter ones, for a narrow screen
 global g_headless               # 1 for --screen
-sized_global g_lists 64         # the lists of the list tabs (by tab)
-sized_global g_hits 64          # the entries they show (dyn_arrs of indices; T_ALL's tab * 2^32 + index)
-sized_global g_inputs 64        # each tab's search (a tui input)
-sized_global g_views 64         # the views of the text tabs (and the compile-time tab's text)
-sized_global g_tlines 64        # the text tabs' lines (string lists)
-sized_global g_tfuzzy 64        # 1 for a list tab whose search matched loosely
+sized_global g_lists 128        # the lists of the list tabs (by tab)
+sized_global g_hits 128         # the entries they show (dyn_arrs of indices; T_ALL's tab * 2^32 + index)
+sized_global g_inputs 128       # each tab's search (a tui input)
+sized_global g_views 128        # the views of the text tabs (and the compile-time tab's text)
+sized_global g_tlines 128       # the text tabs' lines (string lists)
+sized_global g_tfuzzy 128       # 1 for a list tab whose search matched loosely
 global g_saved                  # a strbuf: the search before the input opened
 global g_detail                 # the detail view
 global g_dtab                   # the tab whose list it shows an entry of
@@ -1420,7 +1573,7 @@ word tab-view cells g_views + @ end
 # tabs, the last unless it shows the whole text).
 word list-tab?
     dup T_CT == if drop g_ctfull @ not ret end
-    dup T_ALL == if drop 1 ret end
+    dup T_ALL >= if drop 1 ret end
     T_CT <
 end
 
@@ -1582,7 +1735,7 @@ end
 # the Q&A, philosophy and license texts that hold the terms; the best
 # first.
 word all-search
-    nents nlang + nct + 2 * 64 + da_new
+    nents nlang + nct + nfiles + nex + 2 * 64 + da_new
     with terms pairs in
         nents upto
             with i in
@@ -1595,6 +1748,8 @@ word all-search
         end
         nlang upto with i in pairs pairs @ T_LANG i @ i @ terms @ lang-score all-push ! end end
         nct upto with i in pairs pairs @ T_CT i @ i @ terms @ ct-score all-push ! end end
+        nfiles upto with i in pairs pairs @ T_FILES i @ T_FILES i @ terms @ doc-score all-push ! end end
+        nex upto with i in pairs pairs @ T_EX i @ T_EX i @ terms @ doc-score all-push ! end end
         T_LIC 1 + T_FAQ - upto
             T_FAQ +
             with t in
@@ -1624,9 +1779,13 @@ word tab-search-once
                 nlang terms @ &lang-score rank
             else t @ T_CT == if
                 nct terms @ &ct-score rank
+            else t @ T_FILES == if
+                nfiles terms @ &__files-score rank
+            else t @ T_EX == if
+                nex terms @ &__ex-score rank
             else
                 terms @ all-search
-            end end
+            end
             terms @ strlist_free
         end
     end
@@ -2372,6 +2531,80 @@ end
 global g_pv_tab                 # the entry the detail view holds (fill-detail's), its tab
 global g_pv_ent
 
+#__file-ent-cb [*, addr | len] -> [*]
+# (an example's tokens: the library words it names)
+word __file-ent-cb
+    2dup operator? if 2drop ret end
+    ent-named
+    with j in
+        j @ 0 >= if
+            j @ E_KIND ent K_CT != j @ ent-kept? and g_scan_da @ j @ da-has? not and if
+                g_scan_da g_scan_da @ j @ da_push !
+            end
+        end
+    end
+end
+
+#text-tokens [*, addr, len | fn] -> [*]
+# Calls fn [*, addr | len] -> [*] with each token of a source text (its
+# comments and strings left out).
+word text-tokens
+    0
+    with s n f at in
+        while at @ n @ < do
+            s @ at @ + c@
+            with b in
+                b @ 32 <= if
+                    at at @ 1 + !
+                else b @ 35 == if
+                    while at @ n @ < if s @ at @ + c@ 10 != else 0 end do at at @ 1 + ! end
+                else
+                    s @ n @ at @ __tok_end
+                    with t in
+                        b @ 34 != if s @ at @ + t @ at @ - f @ call end
+                        at t @ !
+                    end
+                end end
+            end
+        end
+    end
+end
+
+#doc-detail [*, tab | i] -> [*]
+# The detail view of a library file (its header comment and its entries)
+# or an example (its header, the library words it uses, its source).
+word doc-detail
+    with t i in
+        g_detail @ tui_view_clear
+        t @ i @ doc-name g_a_title @ vadd
+        vblank
+        t @ T_FILES == if i @ file-path else g_expaths @ i @ strlist_get end "File" 2swap vadd2
+        vblank
+        t @ i @ doc-text header-of dup 0 == if
+            2drop "  (no header comment)" g_a_dim @ vadd
+        else
+            header-plain
+            with ha hn in g_detail @ tui_view_line_count ha @ hn @ 2 add-paras link-names ha @ hn @ str_free end
+        end
+        t @ T_FILES == if
+            32 da_new
+            with es in
+                nents upto with j in j @ E_FILE ent i @ == j @ ent-kept? and if es es @ j @ da_push ! end end end
+                es @ "Entries" 400 add-links
+                es @ da_free
+            end
+        else
+            16 da_new g_scan_da swap !
+            t @ i @ doc-text &__file-ent-cb text-tokens
+            g_scan_da @ dup "Uses" 300 add-links da_free
+            vblank
+            "Source" g_a_head @ vadd
+            t @ i @ doc-text
+            with s n in s @ n @ 0 n @ 0 add-source end
+        end
+    end
+end
+
 #fill-detail [*, tab | i] -> [*]
 # The detail view holds entry i of a list tab (scrolled to its top).
 word fill-detail
@@ -2380,6 +2613,7 @@ word fill-detail
         t @ T_LIB == if i @ lib-detail end
         t @ T_LANG == if i @ lang-detail 0 link-names end
         t @ T_CT == if i @ ct-detail 0 link-names end
+        t @ T_FILES == t @ T_EX == or if t @ i @ doc-detail end
         g_detail @ "" g_a_hl @ tui_view_highlight
         g_pv_tab t @ ! g_pv_ent i @ !
     end
@@ -2449,7 +2683,7 @@ end
 #  Drawing
 # ---------------------------------------------------------------------------
 
-sized_global g_terms 64         # each list tab's search terms (for highlighting)
+sized_global g_terms 128        # each list tab's search terms (for highlighting)
 global g_dfind                  # the detail view's find input
 global g_prev                   # the mode under the help
 global g_mouse
@@ -2661,6 +2895,8 @@ word tab-tag
     dup T_LIB == if drop "library" ret end
     dup T_LANG == if drop "language" ret end
     dup T_CT == if drop "compile-time" ret end
+    dup T_FILES == if drop "file" ret end
+    dup T_EX == if drop "example" ret end
     dup T_FAQ == if drop "q&a" ret end
     T_PHIL == if "philosophy" else "license" end
 end
@@ -2681,6 +2917,7 @@ word hit-texts
         t @ T_CT == if
             i @ CE_NAME ct-str i @ CE_EFF ct-str dup 0 == if 2drop i @ CE_SCOPE ct-str end ret
         end
+        t @ T_FILES == t @ T_EX == or if t @ i @ doc-name t @ i @ doc-text header-of header-line ret end
         "line" g_tlines t @ cells + @ i @ strlist_get trim
     end
 end
@@ -2711,11 +2948,34 @@ word draw-all-row
     end
 end
 
+#draw-doc-row [*, scr, row, col, width, index, selected | tab] -> [*]
+# A row of the Files or the Examples tab: the file's name, its header's
+# first line.
+word draw-doc-row
+    with scr r c w idx sel t in
+        t @ tab-hits idx @ da_get sel @ sel-attr
+        with i a in
+            scr @ r @ c @ 1 w @ 32 a @ tui_fill
+            scr @ r @ c @ 1 + t @ i @ doc-name a @ TUI_BOLD bor 34 tui_put_pad
+            scr @ r @ c @ 1 + t @ i @ doc-name a @ TUI_UNDERLINE bor TUI_YELLOW tfg t @ 33 hl-terms
+            scr @ r @ c @ 36 + t @ i @ doc-text header-of header-line a @ w @ 37 - tui_put_pad
+        end
+    end
+end
+
+#draw-files-row [*, scr, row, col, width, index | selected] -> [*]
+word draw-files-row T_FILES draw-doc-row end
+
+#draw-ex-row [*, scr, row, col, width, index | selected] -> [*]
+word draw-ex-row T_EX draw-doc-row end
+
 #tab-total [* | tab] -> [* | n]
 # The entries of a list tab.
 word tab-total
     dup T_LIB == if drop nents ret end
-    dup T_ALL == if drop nents nlang + nct + ret end
+    dup T_ALL == if drop nents nlang + nct + nfiles + nex + ret end
+    dup T_FILES == if drop nfiles ret end
+    dup T_EX == if drop nex ret end
     T_LANG == if nlang else nct end
 end
 
@@ -2724,6 +2984,8 @@ end
 word tab-drawer
     dup T_LIB == if drop &draw-lib-row ret end
     dup T_ALL == if drop &draw-all-row ret end
+    dup T_FILES == if drop &draw-files-row ret end
+    dup T_EX == if drop &draw-ex-row ret end
     T_LANG == if &draw-lang-row else &draw-ct-row end
 end
 
@@ -2797,6 +3059,7 @@ word status-text
         t @ T_CT == if
             i @ CE_HEAD ct-str strbuf_append
         end
+        t @ T_FILES == t @ T_EX == or if t @ i @ doc-name strbuf_append end
     end
     strbuf_detach
 end
@@ -2812,6 +3075,7 @@ word hints-text
     g_tab @ T_LIB == if "/ search  Enter open  < > kind  f filters  a private  Tab next tab  ? help  q quit" ret end
     g_tab @ T_LANG == if "/ search  Enter open  c category  Tab next tab  ? help  q quit" ret end
     g_tab @ T_ALL == if "/ search (every tab)  Enter open  Tab next tab  ? help  q quit" ret end
+    g_tab @ T_FILES >= if "/ search  Enter open  { } file  y copy  Tab next tab  ? help  q quit" ret end
     g_tab @ T_CT == g_ctfull @ not and if "/ search  Enter open  s section  S scope  t whole text  ? help  q quit" ret end
     g_tab @ T_CT == if "/ find  n next  N previous  t entries  Tab next tab  ? help  q quit" ret end
     "/ find  n next  N previous  g top  G end  Tab next tab  ? help  q quit"
@@ -2819,8 +3083,9 @@ end
 
 #help-text [*] -> [*, addr | len]
 word help-text
-    "Tab Shift-Tab 1-7   another tab (also C compile-time, P philosophy, L license;
-                    7 searches every tab at once)
+    "Tab Shift-Tab 1-9   another tab (also C compile-time, P philosophy, L license;
+                    7 searches every tab at once; 8 the library's files, 9
+                    the examples)
 Up Down j k         move; PgUp PgDn Ctrl-U Ctrl-D Home End g G
 Enter l Right       open the entry
 Esc h Left q        back from an entry
@@ -2844,6 +3109,7 @@ o                   the whole compile-time reference at the entry
 { }                 the previous or next file (library), category, section,
                     tab (Everything); in a text or an entry, heading
 m a-z, ' a-z        set a mark; back to it
+yn ye yf            copy the entry's name, effect, or file and line (OSC 52)
 :                   go to an entry by its name
 M                   the mouse on or off (clicks, the wheel)
 Ctrl-L Ctrl-Z       redraw; suspend
@@ -2939,7 +3205,7 @@ word draw
         h @ 8 < w @ 40 < or if g_scr @ 0 0 "the terminal is too small" 0 tui_put drop ret end
         header-text
         with ta tn in g_scr @ 0 ta @ tn @ TUI_REVERSE TUI_BOLD bor tui_bar ta @ tn @ str_free end
-        g_scr @ 1 0 g_names @ g_tab @ TUI_DIM TUI_REVERSE TUI_BOLD bor tui_tabs drop
+        g_scr @ 1 0 w @ tab-names g_tab @ TUI_DIM TUI_REVERSE TUI_BOLD bor tui_tabs drop
         kind-bar? if
             w @ kind-bar-shown
             with kb first in
@@ -3073,11 +3339,64 @@ word mark-jump
     end
 end
 
+#focused [*] -> [*, tab | i]
+# The entry the screen is about: the one shown, or the list's selected
+# one (-1 for none).
+word focused
+    g_mode @ M_DETAIL == if g_dkind @ g_dent @ ret end
+    g_tab @ list-tab? not if g_tab @ -1 ret end
+    g_tab @ dup hit
+    over T_ALL == if nip dup 0 >= if dup 32 shr swap 4294967295 band else T_ALL swap end end
+end
+
+#copy-text [*, addr | len] -> [*]
+# Gives the terminal the text for its clipboard (OSC 52; not on a
+# --screen), and says so.
+word copy-text
+    with a n in
+        g_headless @ not if
+            a @ n @ base64_encode
+            with ba bn in "\e]52;c;" write_buf ba @ bn @ write_buf 7 putc ba @ bn @ str_free end
+        end
+        "copied" say
+    end
+end
+
+#copy-key [* | key] -> [*]
+# What y and the key after it copy of the entry: n its name, e its
+# effect, f its file and line.
+word copy-key
+    focused
+    with k t i in
+        i @ 0 < if ret end
+        k @ 'n' == if
+            t @ T_LIB == if i @ E_NAME ent-str copy-text ret end
+            t @ T_LANG == if i @ LE_NAME lang-str copy-text ret end
+            t @ T_CT == if i @ CE_NAME ct-str copy-text ret end
+            t @ T_FILES == t @ T_EX == or if t @ i @ doc-name copy-text ret end
+        end
+        k @ 'e' == if
+            t @ T_LIB == if i @ E_EFF ent-str copy-text ret end
+            t @ T_CT == if i @ CE_EFF ct-str copy-text ret end
+        end
+        k @ 'f' == if
+            64 strbuf_new
+            t @ T_LIB == if i @ E_FILE ent file-rel strbuf_append 58 strbuf_append_char i @ E_LINE ent strbuf_append_int end
+            t @ T_LANG == if "docs/reference.md:" strbuf_append i @ LE_LINE lang strbuf_append_int end
+            t @ T_CT == if "docs/compile_time_reference.txt:" strbuf_append i @ CE_LINE ct strbuf_append_int end
+            t @ T_FILES == t @ T_EX == or if t @ i @ doc-name strbuf_append end
+            dup strbuf_len if dup strbuf_str copy-text end
+            strbuf_free
+        end
+    end
+end
+
 #pend-key [* | key] -> [*]
-# The letter after m (a mark set) or ' (back to it).
+# The key after m (a mark set), ' (back to it) or y (a copy).
 word pend-key
     g_pend @ g_pend 0 !
     with k p in
+        p @ 'y' == if k @ copy-key ret end
         k @ 'a' < k @ 'z' > or if ret end
         p @ 'm' == if k @ mark-set else k @ mark-jump end
     end
@@ -3174,22 +3493,29 @@ word goto-key
     end
 end
 
+#tab-names [* | cols] -> [* | names]
+# The tabs' names for a screen cols wide: the short ones when the others
+# do not fit.
+word tab-names
+    g_names @ 0 g_names @ strlist_len bar-width < if g_snames @ else g_names @ end
+end
+
 #tab-key? [* | key] -> [* | handled]
 # The keys every view has: another tab, the help, the mouse, quitting.
 word tab-key?
     with k in
         k @ TUI_KEY_TAB == if g_tab @ 1 + set-tab 1 ret end
         k @ TUI_KEY_BACKTAB == if g_tab @ 1 - set-tab 1 ret end
-        k @ '1' >= k @ '7' <= and if k @ '1' - set-tab 1 ret end
+        k @ '1' >= k @ '9' <= and if k @ '1' - set-tab 1 ret end
         k @ 'C' == if T_CT set-tab 1 ret end
         k @ 'P' == if T_PHIL set-tab 1 ret end
         k @ 'L' == if T_LIC set-tab 1 ret end
         k @ '?' == k @ TUI_KEY_F1 == or if g_prev g_mode @ ! g_mode M_HELP ! 1 ret end
         k @ 'M' == if g_mouse g_mouse @ not ! g_headless @ not if g_mouse @ tui_mouse end 1 ret end
-        k @ 'm' == k @ 39 == or if g_pend k @ ! 1 ret end
+        k @ 'm' == k @ 39 == or k @ 'y' == or if g_pend k @ ! 1 ret end
         k @ ':' == if g_going 1 ! g_goto @ "" tui_input_set 1 ret end
         k @ TUI_KEY_CLICK == tui_mouse_row 1 == and if
-            g_names @ 0 tui_mouse_col tui_tab_at dup 0 >= if set-tab 1 else drop 0 end ret
+            g_scr @ tui_cols tab-names 0 tui_mouse_col tui_tab_at dup 0 >= if set-tab 1 else drop 0 end ret
         end
         0
     end
@@ -3532,6 +3858,8 @@ word tab-named
         s @ n @ "philosophy" streq if T_PHIL ret end
         s @ n @ "license" streq if T_LIC ret end
         s @ n @ "all" streq s @ n @ "everything" streq or if T_ALL ret end
+        s @ n @ "files" streq if T_FILES ret end
+        s @ n @ "examples" streq if T_EX ret end
         -1
     end
 end
@@ -3554,7 +3882,11 @@ word setup
     16 da_new g_back swap !
     strlist_new "1 Library" strlist_push "2 Language" strlist_push "3 Compile-time" strlist_push
     "4 Q&A" strlist_push "5 Philosophy" strlist_push "6 License" strlist_push
-    "7 Everything" strlist_push g_names swap !
+    "7 Everything" strlist_push "8 Files" strlist_push "9 Examples" strlist_push g_names swap !
+    strlist_new "1 Lib" strlist_push "2 Lang" strlist_push "3 CT" strlist_push "4 Q&A" strlist_push
+    "5 Phil" strlist_push "6 Lic" strlist_push "7 All" strlist_push "8 Files" strlist_push "9 Ex" strlist_push
+    g_snames swap !
+    load-examples
     NTABS upto g_inputs swap cells + tui_input_new ! end
     NTABS upto dup list-tab? over T_CT == or if g_lists swap cells + tui_list_new ! else drop end end
     T_CT "docs/compile_time_reference.txt" read-doc text-view
@@ -3693,6 +4025,10 @@ word print-all
                 "  [" write_buf t @ tab-tag write_buf "  " write_buf
                 t @ T_LIB == if
                     i @ E_FILE ent file-path write_buf 58 putc i @ E_LINE ent puti
+                else t @ T_FILES == if
+                    i @ file-path write_buf
+                else t @ T_EX == if
+                    g_expaths @ i @ strlist_get write_buf
                 else
                     t @ tab-file root-path 2dup write_buf str_free 58 putc
                     t @ T_LANG == if i @ LE_LINE lang puti end
@@ -3704,6 +4040,26 @@ word print-all
         end
         hits @ T_ALL tab-total print-count
         hits @ da_free
+    end
+end
+
+#print-docs [*, addr, len | tab] -> [*]
+# The files of the Files or the Examples tab the query finds, a line
+# each: the name, its header's first line, the path.
+word print-docs
+    with a n t in
+        t @ a @ n @ tab-search
+        with hits in
+            hits @ da_len upto
+                hits @ swap da_get
+                with i in
+                    t @ i @ doc-name 32 pad-to 32 putc t @ i @ doc-text header-of header-line write_buf
+                    "  [" write_buf t @ T_FILES == if i @ file-path else g_expaths @ i @ strlist_get end write_buf "]" puts
+                end
+            end
+            hits @ t @ tab-total print-count
+            hits @ da_free
+        end
     end
 end
 
@@ -3744,6 +4100,10 @@ word main
                             cols swap ! rows swap ! i i @ 2 + ! continue
                         end
                         a @ n @ "--keys" streq if va @ vn @ kn swap ! ka swap ! i i @ 2 + ! continue end
+                        a @ n @ "--query" streq if
+                            query @ strbuf_len 0 > if query @ 32 strbuf_append_char drop end
+                            query @ va @ vn @ strbuf_append drop i i @ 2 + ! continue
+                        end
                         a @ n @ "--theme" streq if
                             va @ vn @ "dark" streq if g_theme 0 !
                             else va @ vn @ "light" streq if g_theme 1 !
@@ -3766,10 +4126,10 @@ word main
         themed @ not if "NO_COLOR" getenv if nip 0 > if g_theme 2 ! end else 2drop end end
         load-entries load-lang load-ct
         list @ rows @ 0 == 0 isatty 1 isatty and not and or if
-            # (every tab's search reads the texts the views hold)
-            tab @ T_ALL == if setup end
+            # (every tab's search reads the texts the views hold, the examples)
+            tab @ T_ALL >= if setup end
             query @ strbuf_str
-            tab @ T_LANG == if print-lang else tab @ T_CT == if print-ct else tab @ T_ALL == if print-all else print-lib end end
+            tab @ T_LANG == if print-lang else tab @ T_CT == if print-ct else tab @ T_ALL == if print-all else tab @ T_FILES >= if tab @ print-docs else print-lib end end end
             0 exit
         end
         setup

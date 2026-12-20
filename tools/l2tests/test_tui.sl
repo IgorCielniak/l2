@@ -404,9 +404,12 @@ test "l2docs lists the references' entries (--tab)"
 end
 
 test "l2docs on a screen: browsing, search, the detail view"
-    "" "20x100" screen
+    "" "20x130" screen
     out " L2 docs  " assert-starts-with
-    out " 1 Library   2 Language   3 Compile-time   4 Q&A   5 Philosophy   6 License" assert-contains
+    out " 1 Library   2 Language   3 Compile-time   4 Q&A   5 Philosophy   6 License   7 Everything   8 Files   9 Examples" assert-contains
+    # (narrower: the short names)
+    "" "20x100" screen
+    out " 1 Lib   2 Lang   3 CT   4 Q&A   5 Phil   6 Lic   7 All   8 Files   9 Ex" assert-contains
     out "\n !  " assert-contains
     out 10 count_byte 20 assert=
     "/str_cat\n" "12x100" screen
@@ -503,7 +506,7 @@ test "l2docs: fuzzy names, the search history, every tab at once"
     "/str_cat\r\e\n/strlist_push\r/\e[A\e[A\e[B\r" "12x100" screen
     out "/strlist_push\n" assert-contains
     # (7: the library, the references and the texts' lines)
-    "7/permission\r" "30x110" screen
+    "7/permission\r" "30x140" screen
     out "7 Everything" assert-contains
     out "\n chmod  " assert-contains out "library" assert-contains
     out "line " assert-contains out "license" assert-contains
@@ -578,6 +581,31 @@ test "l2docs: navigation (files, marks, go to, the references' links)"
     # (a word the language reference names opens in the library)
     "2/with\r\r\t\r" "40x100" screen
     out "Stack effect" assert-contains out "File          stdlib/" assert-contains
+end
+
+test "l2docs: the files and the examples, copying, --query"
+    # (8: the library's files by their header comments; Enter: the header
+    # and the file's entries)
+    "8/json.sl\r" "12x100" screen
+    out "stdlib/json.sl " assert-contains out "json - parse JSON" assert-contains
+    "8/json.sl\r\r" "300x100" screen
+    out "File          " assert-contains out "Entries (" assert-contains out "json_parse" assert-contains
+    # (9: the examples; Enter: the header, the words it uses, the source)
+    "9/bf\r\r" "80x100" screen
+    out "examples/bf.sl" assert-contains out "Brainfuck" assert-contains
+    out "Uses (" assert-contains out "Source" assert-contains
+    "--tab files json" l2docs ok
+    out "stdlib/json.sl " assert-starts-with
+    "--tab examples brainfuck" l2docs ok
+    out "examples/bf.sl " assert-starts-with
+    # (the search over every tab finds them too)
+    "--tab all brainfuck" l2docs ok
+    out "  [example  " assert-contains out "examples/bf.sl]" assert-contains
+    # (y and n, e or f: the name, the effect, the file and line copied)
+    "/str_cat\ryn" "12x100" screen
+    out " copied" assert-contains
+    "--query str_cat" l2docs ok
+    out "str_cat " assert-starts-with
 end
 
 test "l2docs on a pseudo-terminal"

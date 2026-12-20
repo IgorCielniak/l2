@@ -1433,12 +1433,14 @@ The compile-time words are described in
 ### The documentation explorer
 
 `l2 docs [QUERY]` (`build/l2docs`, `tools/l2docs.sl` on `libs/tui.sl`) is a
-terminal interface to the documentation, in seven tabs: the library's entries
+terminal interface to the documentation, in nine tabs: the library's entries
 (every documented word, macro, `:asm` word, inline word, compile-time word,
 const, global, struct and extern of `stdlib/` and `libs/`), the language
 reference ([docs/reference.md](docs/reference.md)) by section, the compile-time
-reference by entry, the Q&A, the philosophy, the license, and Everything (the
-search over all of them at once, a text's lines among them). A search filters a
+reference by entry, the Q&A, the philosophy, the license, Everything (the
+search over all of them at once, a text's lines among them), the library's
+files (each one's header comment and entries) and the examples (each one's
+header, the library words it uses and its source). A search filters a
 tab as you type (`/`; every term must match, `"a phrase"` is one term, `-TERM`
 leaves out, `name:` `effect:` `desc:` `path:` `kind:` look in one field of a
 word, `section:` and `scope:` in the compile-time reference; when nothing
@@ -1452,10 +1454,11 @@ a section's text), `]` and `[` go to the next and the previous one, the kind bar
 out and by file, `e` opens the word's file in `$EDITOR`, and `?` lists the
 keys. `{` `}` go to the previous or next file,
 category, section or heading, `m` and a letter set a mark (`'` and the letter
-go back to it), `:` goes to an entry by its name, and the library's names in
-the references and the descriptions are links too. A terminal 150 columns
-wide or more shows the list and the selected entry side by side; `--theme light` and `--theme none` (the default when
-`NO_COLOR` is set) change the colours. When stdout is not a terminal (or with `--list`) it prints the entries
+go back to it), `:` goes to an entry by its name, `y` and `n`, `e` or `f` copy
+its name, effect or file and line (OSC 52), and the library's names in the
+references and the descriptions are links too. A terminal 150 columns wide or
+more shows the list and the selected entry side by side; `--theme light` and
+`--theme none` (the default when `NO_COLOR` is set) change the colours. When stdout is not a terminal (or with `--list`) it prints the entries
 the query finds instead, a line each (`--tab lang`, `--tab ct` and `--tab all`
 for the others'); `--help` lists its options. `l2c --docs` and
 `l2s --docs` list the stdlib's words with their effect comments.

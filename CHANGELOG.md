@@ -6,6 +6,14 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 docs` has a Files tab (the library's files by their header comments,
+  each one's entries as links) and an Examples tab (`examples/*.sl`: the
+  header, the library words it uses, the source in colour), both in the
+  search over every tab and off a terminal (`--tab files`, `--tab
+  examples`); `y` and `n`, `e` or `f` copy the entry's name, effect or
+  file and line to the terminal's clipboard (OSC 52); `--query TEXT`
+  starts with a search; the tab bar uses short names when the long ones
+  do not fit.
 - `l2 docs` navigation: `{` `}` go to the previous or next file (the
   library), category, section or tab (Everything), and in a text or an
   entry to the previous or next heading; `m` and a letter set a mark, `'`

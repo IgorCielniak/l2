@@ -207,6 +207,33 @@ test "search, substitute and other commands"
     text3 ":3<\r" "hello world\nsecond line\nthird\n" edits
 end
 
+#cell-attr-keys [*, keys, keys_len, row | col] -> [*, addr | len]
+# The keys, then :l2 code that shows the attribute of the screen's cell
+# at row, col as the message (a new string).
+word cell-attr-keys
+    with ka kn r c in
+        64 strbuf_new ka @ kn @ strbuf_append ":l2 draw g_scr @ " strbuf_append r @ strbuf_append_int
+        32 strbuf_append_char c @ strbuf_append_int " tui_cell nip puti\r" strbuf_append strbuf_detach
+    end
+end
+
+test "search: the matches highlighted, :noh, incsearch"
+    # (a match's cells black on yellow: tui.sl's attribute 524544; "world"
+    # is at column 9, after the numbers)
+    "e.txt" text3 "/wor\r" 0 9 cell-attr-keys "6x40" lev last-row "524544" assert-str=
+    "e.txt" text3 "/wor\r" 0 3 cell-attr-keys "6x40" lev last-row "0" assert-str=
+    "e.txt" text3 "/wor\r:noh\r" 0 9 cell-attr-keys "6x40" lev last-row "0" assert-str=
+    "e.txt" text3 "/wor\r:noh\rn" 0 9 cell-attr-keys "6x40" lev last-row "524544" assert-str=
+    "e.txt" text3 ":set nohls\r/wor\r" 0 9 cell-attr-keys "6x40" lev last-row "0" assert-str=
+    # (while / is typed: the matches of what is typed so far, the cursor
+    # at the next; Esc puts it back)
+    "e.txt" text3 "/thi" "6x40" lev out "3:3" assert-contains
+    "e.txt" text3 "/thi\e\n:l2 cpos puti\r" "6x40" lev last-row "0" assert-str=
+    "e.txt" text3 ":set nois\r/thi" "6x40" lev out "1:1" assert-contains
+    # (an operator's motion from where the search began)
+    text3 "jd/th\r" "hello world\nthird\n" edits
+end
+
 test "insert mode: indentation, Tab, Backspace, words"
     "    a\n" "A\rb\e" "    a\n    b\n" edits
     "    a\n" "o^Hx\e" "    a\nx\n" edits

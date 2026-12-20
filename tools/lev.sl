@@ -47,7 +47,9 @@
 # Commands: :w [FILE]  :q  :q!  :wq  :x  :qa  :wa  :e FILE  :e!  :sp [FILE]
 # :vs [FILE]  :close  :only  :res [N]  :vert CMD  :bn  :bp  :b N  :ls  :N (to line N)
 # :[range]s/re/text/[g]  :[range]d  :[range]> :[range]<  :noh  :set ts=N sw=N et noet nu nonu
-# ai noai.  A range is N, N,M, . $ or %.
+# ai noai hls nohls is nois.  The last search's matches are highlighted
+# (:noh until the next search); while / or ? is typed the matches of what
+# is typed so far are, and the cursor shows the next.  A range is N, N,M, . $ or %.
 #
 # Files ending in .sl are highlighted as L2: comments, strings, numbers,
 # the language's keywords and the names being defined.  lev reads them as
@@ -361,6 +363,13 @@ global g_help_pos               # ... and the column j and k keep
 global g_help_top
 global g_help_left
 global g_help_want
+global g_hls                    # 1: the last search's matches highlighted (:set hls)
+global g_hls_on                 # 0 after :noh, until the next search
+global g_incsearch              # 1: the matches shown, the cursor at the next, while / or ? is typed
+global g_is_pos                 # where the cursor was when / or ? began (-1: not searching)
+global g_hl_pat                 # the pattern hl-regex compiled (a strbuf), and the regex (0: none)
+global g_hl_re
+global g_shl                    # the matches on the line being drawn: start and end pairs (a dyn_arr)
 
 #push [*, cell | x] -> [*]
 # Pushes x onto the dyn_arr the cell holds (the cell gets the array back:
@@ -2371,6 +2380,7 @@ end
 word search-from
     with p d in
         g_search @ strbuf_len 0 == if "no search yet" say-err -1 ret end
+        g_hls_on 1 !
         g_search @ strbuf_str 0 regex_compile
         dup 0 == if drop regex_error say-err -1 ret end
         with re in
@@ -2428,6 +2438,7 @@ end
 word m-search
     g_cmdkind over 0 > if 47 else 63 end !
     g_sdir swap !
+    g_is_pos cpos !
     g_cmd @ "" tui_input_set
     g_mode @ g_charq_arg swap !
     g_mode M_CMD !
@@ -3006,6 +3017,43 @@ end
 #  The command line
 # ---------------------------------------------------------------------------
 
+#incsearch-show [*] -> [*]
+# While / or ? is typed (incsearch): the cursor at the next match of what
+# is typed so far, from where the search began (none: it stays there).
+word incsearch-show
+    g_incsearch @ not if ret end
+    g_cmd @ tui_input_text
+    with a n in
+        n @ 0 == if ret end
+        a @ n @ 0 regex_compile
+        with re in
+            re @ 0 == if ret end
+            g_sdir @ 0 > if
+                ctb g_is_pos @ 1 + tlen min re @ tb_regex_find drop
+                dup 0 < if drop ctb 0 re @ tb_regex_find drop end
+            else
+                # (back: the last match before where it began, round the end)
+                -1 -1 0
+                with best last from in
+                    begin
+                        ctb from @ re @ tb_regex_find
+                        with ms me in
+                            ms @ 0 < if break end
+                            ms @ g_is_pos @ < if best ms @ ! end
+                            last ms @ !
+                            from me @ ms @ 1 + max !
+                        end
+                        from @ tlen > if break end
+                    again
+                    best @ 0 < if last @ else best @ end
+                end
+            end
+            dup 0 >= if cpos! else drop end
+            re @ regex_free
+        end
+    end
+end
+
 #cmd-done [*] -> [*]
 # Back from the command line to the mode before it.
 word cmd-done
@@ -3028,6 +3076,12 @@ word cmd-key
         end
         g_cmd @ k @ tui_input_key
         with res in
+            # (/ and ?: the cursor back where the search began before it
+            # runs, or shown at the match of what is typed so far)
+            g_cmdkind @ 58 != g_is_pos @ 0 >= and if
+                g_is_pos @ cpos!
+                res @ TUI_INPUT_CANCEL == res @ TUI_INPUT_SUBMIT == or if g_is_pos -1 ! else incsearch-show end
+            end
             res @ TUI_INPUT_CANCEL == if cmd-done reset-op ret end
             res @ TUI_INPUT_SUBMIT == if
                 g_cmd @ tui_input_text str_copy
@@ -3287,6 +3341,10 @@ word ex-set
                 a @ n @ "nocheck" streq if g_autocheck 0 ! end
                 a @ n @ "stack" streq if g_showstack 1 ! end
                 a @ n @ "nostack" streq if g_showstack 0 ! end
+                a @ n @ "hls" streq a @ n @ "hlsearch" streq or if g_hls 1 ! g_hls_on 1 ! end
+                a @ n @ "nohls" streq a @ n @ "nohlsearch" streq or if g_hls 0 ! end
+                a @ n @ "is" streq a @ n @ "incsearch" streq or if g_incsearch 1 ! end
+                a @ n @ "nois" streq a @ n @ "noincsearch" streq or if g_incsearch 0 ! end
                 a @ n @ "ts=" starts_with? if a @ 3 + n @ 3 - parse_int if 1 max 32 min g_tabstop swap ! else drop end end
                 a @ n @ "sw=" starts_with? if a @ 3 + n @ 3 - parse_int if 1 max 32 min g_sw swap ! else drop end end
             end
@@ -3420,7 +3478,7 @@ word define-commands
     "b" q( 0 ex-buffer ) cmd-define
     "ls" &ex-ls quot cmd-define
     "set" &ex-set quot cmd-define
-    "noh" q( ) cmd-define
+    "noh" q( g_hls_on 0 ! ) cmd-define
     "d" &ex-delete quot cmd-define
     "s" &ex-subst quot cmd-define
     ">" q( ex-range 1 shift-lines ) cmd-define
@@ -3494,7 +3552,7 @@ word define-command-docs
     ">" ":[range]>" "indent the lines by sw columns" doc-cmd
     "<" ":[range]<" "unindent them" doc-cmd
     "set" ":set OPTION..." "set options: see |options|" doc-cmd
-    "noh" ":noh" "nothing (lev does not highlight searches)" doc-cmd
+    "noh" ":noh" "the search's matches no longer highlighted, until the next search" doc-cmd
     "L2 FILES" doc-cmd-head
     "check" ":check" "the compiler's check of the L2 file, now" doc-cmd
     "stack" ":stack" "the stack after the token at the cursor, as a message" doc-cmd
@@ -4868,6 +4926,64 @@ word vt-attr
     dup 0x1ff band 8 shl over 9 shr 0x1ff band 17 shl bor swap 18 shr 31 band bor
 end
 
+#hl-pattern [*] -> [*, addr | len]
+# The pattern whose matches are highlighted: the one typed while / or ?
+# is (with incsearch), else the last search (with hls, not after :noh);
+# "" for none.
+word hl-pattern
+    g_mode @ M_CMD == g_cmdkind @ 58 != and g_incsearch @ and if
+        g_cmd @ tui_input_text dup if ret end 2drop
+    end
+    g_hls @ g_hls_on @ and if g_search @ strbuf_str ret end
+    ""
+end
+
+#hl-regex [*] -> [* | re]
+# hl-pattern compiled (kept while it is the same), 0 for none or one that
+# does not compile.
+word hl-regex
+    hl-pattern
+    with a n in
+        n @ 0 == if 0 ret end
+        g_hl_pat @ strbuf_str a @ n @ streq if g_hl_re @ ret end
+        g_hl_re @ if g_hl_re @ regex_free end
+        g_hl_pat @ strbuf_reset a @ n @ strbuf_append drop
+        a @ n @ 0 regex_compile dup g_hl_re swap !
+    end
+end
+
+#line-matches [*, addr | len] -> [*]
+# g_shl: where hl-regex matches in the line's text.
+word line-matches
+    g_shl @ da_clear drop
+    hl-regex
+    with a n re in
+        re @ 0 == if ret end
+        0
+        with from in
+            while from @ n @ <= do
+                re @ a @ n @ from @ regex_search_from not if break end
+                re @ 0 regex_group
+                with ms me in
+                    me @ ms @ > if g_shl ms @ push g_shl me @ push end
+                    from me @ ms @ 1 + max !
+                end
+            end
+        end
+    end
+end
+
+#in-match? [* | off] -> [* | flag]
+# Whether the line's byte at off is in a match (g_shl).
+word in-match?
+    with o in
+        0 g_shl @ da_len 2 / upto
+            2 * dup g_shl @ swap da_get swap 1 + g_shl @ swap da_get
+            with ms me in o @ ms @ >= o @ me @ < and if drop 1 ret end end
+        end
+    end
+end
+
 #draw-line [*, win, row, line, sel_s | sel_e] -> [*]
 # A line of text in the window's row: highlighted, the selection reversed.
 word draw-line
@@ -4875,6 +4991,7 @@ word draw-line
         w @ Win.col@ w @ gutter + w @ Win.col@ w @ Win.w@ + w @ Win.left@
         l @ ltext l @ lstart
         with x0 xe left a n ls in
+            a @ n @ line-matches
             w @ Win.buf@ l2-file?
             dup if l @ hl-state-at a @ n @ rot hl-line drop end
             w @ Win.buf@ help? if drop a @ n @ help-hl 1 end
@@ -4891,6 +5008,7 @@ word draw-line
                                     tr @ 0 >= if w @ Win.buf@ Buf.term@ Term.vt@ tr @ col @ vt_cell vt_cell_attr vt-attr else 0 end
                                 end
                                 ls @ p @ + ss @ >= ls @ p @ + se @ < and if TUI_REVERSE bor end
+                                p @ in-match? if TUI_BLACK tui_fg TUI_YELLOW tui_bg end
                                 l @ p @ rot diag-attr
                                 with at in
                                     col @ left @ - x0 @ +
@@ -7351,6 +7469,8 @@ they are as they are now.
     with a n in a @ n @ "shiftwidth: the columns of an indent, for > <, Tab and Backspace (1 to 32)" help-row a @ n @ str_free end
     g_expand @ if "et" else "noet" end "expandtab (et, noet): Tab types spaces, not a tab" help-row
     g_number @ if "nu" else "nonu" end "number (nu, nonu): the lines' numbers in a column at the left" help-row
+    g_hls @ if "hls" else "nohls" end "hlsearch (hls, nohls): the last search's matches highlighted (:noh until the next)" help-row
+    g_incsearch @ if "is" else "nois" end "incsearch (is, nois): while / or ? is typed, its matches shown and the cursor at the next" help-row
     g_autoindent @ if "ai" else "noai" end "autoindent (ai, noai): a new line indented as the one before" help-row
     g_autocheck @ if "check" else "nocheck" end "check, nocheck: L2 files checked by the compiler when the typing pauses (on at start on a terminal)" help-row
     g_showstack @ if "stack" else "nostack" end "stack, nostack: under the windows, the stack at the cursor in an L2 file" help-row
@@ -7913,6 +8033,8 @@ word lev-init
     8 da_new g_owned swap !
     64 strbuf_new g_chk_out swap !
     g_showstack 1 !
+    g_hls 1 ! g_hls_on 1 ! g_incsearch 1 ! g_is_pos -1 !
+    32 strbuf_new g_hl_pat swap ! 8 da_new g_shl swap !
     g_mode M_NORMAL !
     define-keys
     define-commands

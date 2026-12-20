@@ -31,6 +31,7 @@ import dyn_arr.sl
 import fs.sl
 import process.sl
 import arr.sl
+import smap.sl
 
 # The tabs.
 const T_LIB 0
@@ -516,8 +517,11 @@ word __ent_cmp
     end
 end
 
+global g_byname                 # the entries by name (a smap of their names)
+
 #free-entries [*] -> [*]
 word free-entries
+    g_byname @ smap_free
     nents upto E_DESC ent-str dup if str_free else 2drop end end
     g_ents @ da_free
 end
@@ -557,6 +561,17 @@ word load-entries
     end
     NKINDS upto cells g_ktotal + 0 ! end
     nents upto E_KIND ent cells g_ktotal + 1 +! end
+    nents 2 * smap_new_borrowed
+    nents upto
+        with i in i @ E_NAME ent-str i @ smap_set end
+    end
+    g_byname swap !
+end
+
+#ent-named [*, addr | len] -> [* | i]
+# The library's entry of the name, or -1.
+word ent-named
+    g_byname @ -rot smap_get if nip else 2drop -1 end
 end
 
 # ---------------------------------------------------------------------------
@@ -1700,23 +1715,103 @@ word append-num
     end
 end
 
-#add-source [*, addr, len, from | to] -> [*]
+global g_a_kw                   # the syntax colours (set in setup)
+global g_a_str
+global g_a_num
+global g_a_eff
+global g_a_link
+global g_a_linksel
+
+#keyword? [*, addr | len] -> [* | flag]
+# Whether a token is one of the language's words that shape code.
+word keyword?
+    with a n in
+        n @ 0 == n @ 12 > or if 0 ret end
+        "word end if else while do for with in ret begin again break continue macro :asm inline const global sized_global variable struct cstruct field import upto range match case exit immediate compile-only priority preserve extern"
+        32 split_char
+        with ks in
+            0 ks @ strlist_len upto ks @ swap strlist_get a @ n @ streq or end
+            ks @ strlist_free
+        end
+    end
+end
+
+#number? [*, addr | len] -> [* | flag]
+# Whether a token is a number (a digit first, or - and a digit).
+word number?
+    with a n in
+        n @ 0 == if 0 ret end
+        a @ c@ is_digit? if 1 ret end
+        n @ 1 > if a @ c@ 45 == a @ 1 + c@ is_digit? and else 0 end
+    end
+end
+
+#vspan [*, line, offset, len | attr] -> [*]
+# A span of the detail view's line.
+word vspan
+    with l o n a in g_detail @ l @ o @ n @ a @ tui_view_span end
+end
+
+#hl-code [*, line, base, addr, len | asm] -> [*]
+# The syntax colours of a line of source the detail view's line holds from
+# byte base: comments (in an :asm body after ;), strings, characters,
+# numbers, keywords (none in an :asm body) and stack effects.
+word hl-code
+    0
+    with l base s n asm at in
+        while at @ n @ < do
+            s @ at @ + c@
+            with b in
+                b @ 32 <= if
+                    at at @ 1 + !
+                else b @ 35 == asm @ not and b @ 59 == asm @ and or if
+                    s @ at @ + n @ at @ -
+                    with ca cn in
+                        ca @ cn @ "->" contains? ca @ cn @ "[" contains? and if g_a_eff @ else g_a_dim @ end
+                        l @ base @ at @ + cn @ rot vspan
+                    end
+                    at n @ !
+                else
+                    s @ n @ at @ __tok_end
+                    with e in
+                        s @ at @ + e @ at @ -
+                        with ta tn in
+                            0
+                            b @ 34 == b @ 39 == or if drop g_a_str @ end
+                            dup 0 == ta @ tn @ number? and if drop g_a_num @ end
+                            dup 0 == asm @ not and ta @ tn @ keyword? and if drop g_a_kw @ end
+                            dup if l @ base @ at @ + tn @ rot vspan else drop end
+                        end
+                        at e @ !
+                    end
+                end end
+            end
+        end
+    end
+end
+
+#add-source [*, addr, len, from, to | asm] -> [*]
 # Adds the lines of the text between the two byte offsets, numbered from
-# the line of from (a comment line dimmed).
+# the line of from (a comment line dimmed), their syntax coloured.
 word add-source
-    with s n from to in
+    with s n from to asm in
         s @ from @ + to @ from @ - lines
         with ls in
             s @ from @ 10 count_byte 1 +
             with lno in
                 ls @ strlist_len upto
                     with i in
-                        ls @ i @ strlist_get
+                        ls @ i @ strlist_get tui_expand_tabs
                         with a m in
-                            64 strbuf_new lno @ i @ + 6 append-num " │ " strbuf_append a @ m @ strbuf_append
-                            dup strbuf_str
-                            a @ m @ ltrim "#" starts_with? if g_a_dim @ else 0 end vadd
-                            strbuf_free
+                            64 strbuf_new lno @ i @ + 6 append-num " │ " strbuf_append
+                            dup strbuf_len
+                            with sb base in
+                                sb @ a @ m @ strbuf_append strbuf_str
+                                a @ m @ ltrim "#" starts_with? if g_a_dim @ else 0 end vadd
+                                g_detail @ tui_view_line_count 1 - base @ a @ m @ asm @ hl-code
+                                sb @ strbuf_free
+                            end
+                            a @ m @ str_free
                         end
                     end
                 end
@@ -1724,6 +1819,322 @@ word add-source
             ls @ strlist_free
         end
     end
+end
+
+# ---- the stack columns
+
+#effect-side [*, addr | len] -> [* | items]
+# The items of a side of an effect, the top first ("*" left out; a string
+# list of parts of it).
+word effect-side
+    with s n in
+        strlist_new
+        s @ n @ 91 index_of_byte
+        dup 0 < if drop ret end
+        1 + s @ over + n @ rot - 2dup 93 index_of_byte
+        dup 0 < if drop 2drop ret end
+        nip
+        with a m in
+            # (the items, bottom first: split at , and |)
+            strlist_new 0 0
+            with tmp from k in
+                while k @ m @ <= do
+                    k @ m @ == if 1 else a @ k @ + c@ dup 44 == swap 124 == or end
+                    if
+                        a @ from @ + k @ from @ - trim
+                        2dup "*" streq over 0 == or if 2drop else tmp @ -rot strlist_push tmp swap ! end
+                        from k @ 1 + !
+                    end
+                    k k @ 1 + !
+                end
+                tmp @ strlist_len upto
+                    tmp @ tmp @ strlist_len rot - 1 - strlist_get strlist_push
+                end
+                tmp @ strlist_free
+            end
+        end
+    end
+end
+
+#add-stack-columns [*, addr | len] -> [*]
+# The effect drawn as two columns, what the word takes and what it
+# leaves, the top of the stack first (nothing for an effect without
+# brackets on both sides).
+word add-stack-columns
+    2dup "||" index_of dup 0 >= if nip else drop end
+    2dup " R:" index_of dup 0 >= if nip else drop end
+    with s n in
+        s @ n @ "->" index_of
+        dup 0 < if drop ret end
+        with at in
+            s @ at @ effect-side s @ at @ + 2 + n @ at @ - 2 - effect-side
+            with ins outs in
+                ins @ strlist_len outs @ strlist_len max 0 > if
+                    "  Stack         takes (top first)  leaves" 0 vadd
+                    ins @ strlist_len outs @ strlist_len max upto
+                        with k in
+                            64 strbuf_new 16 32 strbuf_pad_to
+                            k @ ins @ strlist_len < if ins @ k @ strlist_get strbuf_append end
+                            35 32 strbuf_pad_to
+                            k @ outs @ strlist_len < if outs @ k @ strlist_get strbuf_append end
+                            dup strbuf_str g_a_code @ vadd strbuf_free
+                        end
+                    end
+                end
+                ins @ strlist_free outs @ strlist_free
+            end
+        end
+    end
+end
+
+# ---- cross-references
+
+global g_links                  # the detail view's links: line, span, tab, entry of each (a dyn_arr)
+global g_lsel                   # the link selected (-1 none)
+global g_back                   # the entries visited before: tab, entry of each (a dyn_arr)
+global g_scan_da                # what body-tokens' callbacks gather
+global g_scan_self
+global g_scan_name
+global g_scan_namen
+global g_scan_hit
+
+#body-tokens [*, i | fn] -> [*]
+# Calls fn [*, addr | len] -> [*] with each token of entry i's
+# definition after its name (its comments and strings left out).
+word body-tokens
+    0
+    with i f named in
+        g_texts @ i @ E_FILE ent strlist_get
+        with s n in
+            s @ n @ i @ E_DEF ent i @ E_KIND ent def-end i @ E_DEF ent
+            with e at in
+                while at @ e @ < do
+                    s @ at @ + c@
+                    with b in
+                        b @ 32 <= if
+                            at at @ 1 + !
+                        else b @ 35 == if
+                            while at @ e @ < if s @ at @ + c@ 10 != else 0 end do at at @ 1 + ! end
+                        else
+                            s @ e @ at @ __tok_end
+                            with t in
+                                s @ at @ + t @ at @ -
+                                with ta tn in
+                                    named @ if
+                                        b @ 34 != if ta @ tn @ f @ call end
+                                    else
+                                        ta @ tn @ i @ E_NAME ent-str streq if named 1 ! end
+                                    end
+                                end
+                                at t @ !
+                            end
+                        end end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#da-has? [*, da | x] -> [* | flag]
+word da-has?
+    with d x in
+        0 d @ da_len upto d @ swap da_get x @ == or end
+    end
+end
+
+#operator? [*, addr | len] -> [* | flag]
+# Whether a name has no letter (+, @, 2dup's digits aside: an operator).
+word operator?
+    with a n in
+        n @ upto a @ swap + c@ is_alpha? if 0 ret end end
+        1
+    end
+end
+
+#__calls-cb [*, addr | len] -> [*]
+word __calls-cb
+    2dup operator? if 2drop ret end
+    ent-named
+    with j in
+        j @ 0 >= j @ g_scan_self @ != and if
+            j @ E_KIND ent K_CT != j @ ent-kept? and g_scan_da @ j @ da-has? not and if
+                g_scan_da g_scan_da @ j @ da_push !
+            end
+        end
+    end
+end
+
+#__callers-cb [*, addr | len] -> [*]
+word __callers-cb
+    g_scan_name @ g_scan_namen @ streq if g_scan_hit 1 ! end
+end
+
+#ref-kind? [* | kind] -> [* | flag]
+# Whether a definition of the kind is L2 code that calls words.
+word ref-kind?
+    dup K_WORD == over K_INLINE == or over K_CT == or swap K_MACRO == or
+end
+
+#calls-of [* | i] -> [* | da]
+# The library's entries entry i's code names (not compile-time words nor
+# operators; those the filters keep), in order (a dyn_arr; free it with
+# da_free).
+word calls-of
+    16 da_new g_scan_da swap !
+    dup g_scan_self swap !
+    dup E_KIND ent ref-kind? if &__calls-cb body-tokens else drop end
+    g_scan_da @
+end
+
+#callers-of [* | i] -> [* | da]
+# The library's entries whose code names entry i (those the filters keep;
+# a dyn_arr).
+word callers-of
+    16 da_new
+    with i out in
+        i @ E_NAME ent-str g_scan_namen swap ! g_scan_name swap !
+        nents upto
+            with j in
+                j @ i @ != j @ E_KIND ent ref-kind? and j @ ent-kept? and if
+                    g_scan_hit 0 ! j @ &__callers-cb body-tokens
+                    g_scan_hit @ if out out @ j @ da_push ! end
+                end
+            end
+        end
+        out @
+    end
+end
+
+#same-file-of [* | i] -> [* | da]
+# The library's other entries of entry i's file (a dyn_arr).
+word same-file-of
+    32 da_new
+    with i out in
+        nents upto
+            with j in
+                j @ i @ != j @ E_FILE ent i @ E_FILE ent == and j @ ent-kept? and if out out @ j @ da_push ! end
+            end
+        end
+        out @
+    end
+end
+
+#add-links [*, entries, title, title_len | most] -> [*]
+# A section of links to library entries: the title (and how many), then
+# their names, a line of them after another (most of them; "and N more").
+word add-links
+    with es ta tn most in
+        es @ da_len 0 == if ret end
+        vblank
+        64 strbuf_new ta @ tn @ strbuf_append " (" strbuf_append es @ da_len strbuf_append_int ")" strbuf_append
+        dup strbuf_str g_a_head @ vadd strbuf_free
+        es @ da_len most @ min
+        128 strbuf_new "  " strbuf_append 16 da_new
+        with shown sb pend in
+            shown @ upto
+                es @ swap da_get
+                with j in
+                    sb @ strbuf_len j @ E_NAME ent-str nip + 78 > sb @ strbuf_len 2 > and if
+                        sb @ strbuf_str 0 vadd sb @ strbuf_reset "  " strbuf_append drop
+                        pend @ da_len 3 / upto
+                            3 * with q in
+                                g_detail @ dup tui_view_line_count 1 - pend @ q @ da_get pend @ q @ 1 + da_get pend @ q @ 2 + da_get add-link
+                            end
+                        end
+                        pend @ da_clear drop
+                    end
+                    pend pend @ sb @ strbuf_len da_push j @ E_NAME ent-str nip da_push j @ da_push !
+                    sb @ j @ E_NAME ent-str strbuf_append "  " strbuf_append drop
+                end
+            end
+            sb @ strbuf_len 2 > if
+                sb @ strbuf_str 0 vadd
+                pend @ da_len 3 / upto
+                    3 * with q in
+                        g_detail @ dup tui_view_line_count 1 - pend @ q @ da_get pend @ q @ 1 + da_get pend @ q @ 2 + da_get add-link
+                    end
+                end
+            end
+            es @ da_len shown @ > if
+                64 strbuf_new "  and " strbuf_append es @ da_len shown @ - strbuf_append_int " more" strbuf_append
+                dup strbuf_str g_a_dim @ vadd strbuf_free
+            end
+            sb @ strbuf_free pend @ da_free
+        end
+    end
+end
+
+#add-link [*, view, line, offset, len | entry] -> [*]
+# A link of the detail view to a library entry: a span (its attribute
+# changes when it is selected), recorded in g_links.
+word add-link
+    with v l o n j in
+        g_links g_links @ l @ da_push v @ TuiView.spans@ da_len 4 / da_push T_LIB da_push j @ da_push !
+        v @ l @ o @ n @ g_a_link @ tui_view_span
+    end
+end
+
+#link-select [* | k] -> [*]
+# Selects link k (-1 none): its span in the selected attribute, the one
+# selected before in the link's, the view scrolled to it when it is not
+# shown.
+word link-select
+    with k in
+        g_detail @ TuiView.spans@
+        with sp in
+            g_lsel @ 0 >= if sp @ g_a_link @ g_links @ g_lsel @ 4 * 1 + da_get 4 * 3 + da_set end
+            g_lsel k @ !
+            k @ 0 < if ret end
+            sp @ g_a_linksel @ g_links @ k @ 4 * 1 + da_get 4 * 3 + da_set
+            g_links @ k @ 4 * da_get
+            with l in
+                g_detail @ TuiView.rows@
+                g_detail @ TuiView.top@ g_detail @ TuiView.height@
+                with rows top h in
+                    rows @ da_len 0 > if
+                        rows @ top @ 4 * da_get
+                        rows @ top @ h @ + 1 - rows @ da_len 4 / 1 - min 4 * da_get
+                        with first last in
+                            l @ first @ < l @ last @ > or if g_detail @ l @ tui_view_goto end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#link-step [* | step] -> [*]
+# The next (1) or the previous (-1) link, round.
+word link-step
+    g_links @ da_len 4 /
+    with d n in
+        n @ 0 == if ret end
+        g_lsel @ 0 < if d @ 0 > if 0 else n @ 1 - end else g_lsel @ d @ + n @ + n @ % end
+        link-select
+    end
+end
+
+#follow-link [*] -> [*]
+# Opens the entry the selected link names (the one shown kept for
+# Backspace).
+word follow-link
+    g_lsel @ 0 < if ret end
+    g_links @ g_lsel @ 4 * 2 + da_get g_links @ g_lsel @ 4 * 3 + da_get
+    with t j in
+        g_back g_back @ g_dkind @ da_push g_dent @ da_push !
+        t @ j @ show-entry
+    end
+end
+
+#go-back [*] -> [* | went]
+# The entry visited before the one shown (1), or 0 when there is none.
+word go-back
+    g_back @ da_len 0 == if 0 ret end
+    g_back @ da_pop swap da_pop nip
+    with j t in t @ j @ show-entry end
+    1
 end
 
 #counts-text [*, args | rets] -> [*, addr | len]
@@ -1753,6 +2164,7 @@ word lib-detail
         end
         64 strbuf_new i @ E_FILE ent file-rel strbuf_append 58 strbuf_append_char i @ E_LINE ent strbuf_append_int
         dup strbuf_str "File" 2swap vadd2 strbuf_free
+        i @ E_EFF ent-str nip 0 > if vblank i @ E_EFF ent-str add-stack-columns end
         vblank
         "Description" g_a_head @ vadd
         i @ E_DESC ent-str dup 0 == if 2drop "  (none)" g_a_dim @ vadd else 2 add-paras end
@@ -1760,8 +2172,11 @@ word lib-detail
         "Source" g_a_head @ vadd
         g_texts @ i @ E_FILE ent strlist_get
         with s n in
-            s @ n @ i @ E_DEF ent s @ n @ i @ E_DEF ent i @ E_KIND ent def-end add-source
+            s @ n @ i @ E_DEF ent s @ n @ i @ E_DEF ent i @ E_KIND ent def-end i @ E_KIND ent K_ASM == add-source
         end
+        i @ calls-of dup "Calls" 200 add-links da_free
+        i @ callers-of dup "Called by" 60 add-links da_free
+        i @ same-file-of dup "In the same file" 120 add-links da_free
     end
 end
 
@@ -1866,6 +2281,7 @@ end
 # The detail view of entry i of a list tab (from the tab shown's list).
 word show-entry
     with t i in
+        g_links @ da_clear drop g_lsel -1 !
         t @ T_LIB == if i @ lib-detail end
         t @ T_LANG == if i @ lang-detail end
         t @ T_CT == if i @ ct-detail end
@@ -2259,7 +2675,7 @@ end
 # The keys of the bottom line, for the mode and the tab.
 word hints-text
     g_mode @ M_DETAIL == if
-        g_dkind @ T_LIB == if "Esc back  ] next  [ previous  / find  n next  e edit  ? help" ret end
+        g_dkind @ T_LIB == if "Esc back  Tab link  Enter follow  BS before  ] [ next/previous  / find  e edit  ? help" ret end
         g_dkind @ T_CT == if "Esc back  ] next  [ previous  / find  n next  o whole text  ? help" ret end
         "Esc back  ] next  [ previous  / find  n next  ? help" ret
     end
@@ -2278,6 +2694,8 @@ word help-text
 Up Down j k         move; PgUp PgDn Ctrl-U Ctrl-D Home End g G
 Enter l Right       open the entry
 Esc h Left q        back from an entry
+Tab Shift-Tab       an entry's links (what it calls, its callers, its file's words)
+Enter Backspace     follow the link; the entry before
 ] [                 the next or the previous entry, from an entry
 /                   search, as you type: Enter keeps it, Esc puts the last back;
                     when nothing matches, names match loosely (strcat: str_cat)
@@ -2658,7 +3076,15 @@ word detail-key
     nav-key
     dup 32 == if drop TUI_KEY_PGDN end
     with k in
+        # (the links: Tab, Shift-Tab, Enter; Backspace the entry before)
+        g_links @ da_len 0 > if
+            k @ TUI_KEY_TAB == if 1 link-step ret end
+            k @ TUI_KEY_BACKTAB == if -1 link-step ret end
+            k @ TUI_KEY_ENTER == g_lsel @ 0 >= and if follow-link ret end
+        end
+        k @ TUI_KEY_BACKSPACE == if go-back if ret end end
         k @ TUI_KEY_ESC == k @ 'q' == or k @ 'h' == or k @ TUI_KEY_LEFT == or k @ TUI_KEY_BACKSPACE == or if
+            g_back @ da_clear drop
             g_mode M_LIST ! ret
         end
         k @ tab-key? if ret end
@@ -2797,6 +3223,14 @@ word setup
     TUI_DIM g_a_dim swap !
     TUI_GREEN tui_color g_a_code swap !
     TUI_REVERSE TUI_YELLOW tui_fg g_a_hl swap !
+    TUI_BOLD TUI_MAGENTA tui_fg g_a_kw swap !
+    TUI_GREEN tui_color g_a_str swap !
+    TUI_CYAN tui_color g_a_num swap !
+    TUI_YELLOW tui_color g_a_eff swap !
+    TUI_UNDERLINE TUI_CYAN tui_fg g_a_link swap !
+    TUI_REVERSE TUI_BOLD bor TUI_CYAN tui_fg g_a_linksel swap !
+    16 da_new g_links swap ! -1 g_lsel swap !
+    16 da_new g_back swap !
     strlist_new "1 Library" strlist_push "2 Language" strlist_push "3 Compile-time" strlist_push
     "4 Q&A" strlist_push "5 Philosophy" strlist_push "6 License" strlist_push
     "7 Everything" strlist_push g_names swap !

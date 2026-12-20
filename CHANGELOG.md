@@ -6,6 +6,13 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 docs`'s detail view of a word: the source in syntax colours
+  (keywords, strings, numbers, comments, stack effects), the stack effect
+  drawn as two columns (what it takes and leaves, the top first), and links:
+  the library words it calls, those that call it and its file's other
+  words; Tab and Shift-Tab select one, Enter follows it, Backspace goes
+  back. `libs/tui.sl`'s views take spans of their own attribute in a line
+  (`tui_view_span`, `tui_view_span_clear`).
 - `l2 docs`: the library knows more kinds (inline words, compile-time words,
   consts, globals, structs and externs besides words, macros and `:asm`
   words), shown in a kind bar over the list with each kind's count (`<` `>`

@@ -1472,6 +1472,7 @@ struct TuiView
     field needle 8              # a strbuf: the text highlighted
     field hlattr 8
     field found 8               # the row the last tui_view_find found, or -1
+    field spans 8               # a dyn_arr: line, offset, length, attribute of each span (tui_view_span)
 end
 
 #tui_view_new [*] -> [* | view]
@@ -1487,6 +1488,7 @@ word tui_view_new
     dup 32 strbuf_new TuiView.needle!
     dup TUI_REVERSE TuiView.hlattr!
     dup -1 TuiView.found!
+    dup 16 da_new TuiView.spans!
 end
 
 #tui_view_free [* | view] -> [*]
@@ -1496,6 +1498,7 @@ word tui_view_free
     dup TuiView.lines@ da_free
     dup TuiView.rows@ da_free
     dup TuiView.needle@ strbuf_free
+    dup TuiView.spans@ da_free
     TuiView.size free
 end
 
@@ -1505,6 +1508,7 @@ word tui_view_clear
     dup TuiView.text@ strbuf_reset drop
     dup TuiView.lines@ da_clear drop
     dup TuiView.rows@ da_clear drop
+    dup TuiView.spans@ da_clear drop
     dup -1 TuiView.wrapw!
     dup 0 TuiView.top!
     dup -1 TuiView.goto!
@@ -1534,6 +1538,48 @@ word tui_view_add
             ea @ en @ str_free
         end
         v @ -1 TuiView.wrapw!
+    end
+end
+
+#tui_view_span [*, view, line, offset, len | attr] -> [*]
+# Draws len bytes of a line from the byte offset (after tabs became
+# spaces) in the attribute: a span of syntax colour, a link (the highlight
+# goes over it).
+word tui_view_span
+    with v l o n a in
+        v @ TuiView.spans@ l @ da_push o @ da_push n @ da_push a @ da_push v @ swap TuiView.spans!
+    end
+end
+
+#tui_view_span_clear [* | view] -> [*]
+# Removes the spans (the lines stay).
+word tui_view_span_clear
+    TuiView.spans@ da_clear drop
+end
+
+#__tui_view_spans_row [*, view, scr, row, col, line, from, addr | len] -> [*]
+# The spans of the line over a row drawn from col: the row's bytes, from
+# byte from of the line.
+word __tui_view_spans_row
+    with v scr r c l f s n in
+        v @ TuiView.spans@
+        with sp in
+            sp @ da_len 4 / upto
+                4 *
+                with j in
+                    sp @ j @ da_get l @ == if
+                        sp @ j @ 1 + da_get f @ - 0 max
+                        sp @ j @ 1 + da_get sp @ j @ 2 + da_get + f @ - n @ min
+                        with a b in
+                            a @ b @ < if
+                                scr @ r @ c @ s @ a @ tui_width + s @ a @ + b @ a @ - tui_width
+                                sp @ j @ 3 + da_get tui_attr_range
+                            end
+                        end
+                    end
+                end
+            end
+        end
     end
 end
 
@@ -1716,6 +1762,14 @@ word tui_view_draw
                                 v @ TuiView.lines@ rows @ at @ da_get 3 * 2 + da_get
                                 with s len x a in
                                     scr @ r @ i @ + x @ s @ len @ a @ c @ w @ + 1 - tui_put_clip drop
+                                    v @ TuiView.spans@ da_len if
+                                        rows @ at @ da_get
+                                        with l in
+                                            v @ scr @ r @ i @ + x @ l @
+                                            rows @ at @ 1 + da_get v @ TuiView.lines@ l @ 3 * da_get -
+                                            s @ len @ __tui_view_spans_row
+                                        end
+                                    end
                                     v @ scr @ r @ i @ + x @ s @ len @ __tui_view_hl_row
                                 end
                             end

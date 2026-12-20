@@ -35,6 +35,12 @@ word l2docs
     end
 end
 
+#+backspace [*, addr | len] -> [*, addr | len]
+# The keys and Backspace (DEL) after them (a new string).
+word +backspace
+    with a n in n @ 2 + strbuf_new a @ n @ strbuf_append 127 strbuf_append_char strbuf_detach end
+end
+
 #screen [*, keys, keys_len, size | size_len] -> [*]
 # The explorer's screen of that size (ROWSxCOLS) after the keys.
 word screen
@@ -323,6 +329,40 @@ status
 " assert-str=
 end
 
+test "a view's spans"
+    "word main
+    3 20 tui_screen_new
+    with scr in
+        tui_view_new
+        with v in
+            v @ \"hello span world\" 0 tui_view_add
+            v @ 0 6 4 TUI_BOLD tui_view_span
+            v @ scr @ 0 0 2 20 tui_view_draw
+            scr @ 0 6 tui_cell TUI_BOLD == puti 32 putc drop
+            scr @ 0 9 tui_cell TUI_BOLD == puti 32 putc drop
+            scr @ 0 10 tui_cell TUI_BOLD == puti 32 putc drop
+            scr @ 0 5 tui_cell 0 == puti cr drop
+            v @ tui_view_span_clear
+            v @ scr @ 0 0 2 20 tui_view_draw
+            scr @ 0 6 tui_cell 0 == puti cr drop
+            # (wrapped: the span on the row its bytes went to)
+            v @ tui_view_clear
+            v @ \"aaaa bbbb cccc\" 0 tui_view_add
+            v @ 0 5 4 TUI_UNDERLINE tui_view_span
+            v @ scr @ 0 0 3 7 tui_view_draw
+            scr @ 1 0 tui_cell TUI_UNDERLINE == puti 32 putc drop
+            scr @ 1 3 tui_cell TUI_UNDERLINE == puti 32 putc drop
+            scr @ 0 0 tui_cell 0 == puti 32 putc drop
+            scr @ 2 0 tui_cell 0 == puti cr drop
+            v @ tui_view_free
+        end
+    end
+    0
+end
+" tui-prog
+    out "1 1 0 1\n1\n1 1 1 1\n" assert-str=
+end
+
 # ---------------------------------------------------------------------------
 #  The explorer
 # ---------------------------------------------------------------------------
@@ -374,7 +414,7 @@ test "l2docs on a screen: browsing, search, the detail view"
     out "/str_cat" assert-contains
     out "\n str_cat  " assert-contains
     "/str_cat\n\r\r" "30x100" screen
-    out "\nstr_cat\n" assert-contains
+    out "\nstr_cat " assert-contains
     out "Stack effect  [*, addr, len, addr2 | len2] -> [*, addr | len]" assert-contains
     out "Cells         4 in, 2 out" assert-contains
     out "File          stdlib/str.sl:" assert-contains
@@ -474,6 +514,26 @@ test "l2docs: fuzzy names, the search history, every tab at once"
     "--tab all permission" l2docs ok
     out "chmod " assert-starts-with out "  [library  " assert-contains
     out "  [license  " assert-contains out "LICENSE:" assert-contains
+end
+
+test "l2docs: the detail view (the stack columns, references, links)"
+    "/str_cat\r\r" "60x100" screen
+    out "Stack         takes (top first)  leaves" assert-contains
+    out "\n                len2               len\n" assert-contains
+    out "\n                addr\n" assert-contains
+    out "Calls (3)\n  strbuf_new  strbuf_append  strbuf_detach\n" assert-contains
+    out "Called by (" assert-contains out "In the same file (" assert-contains
+    out "│ word str_cat" assert-contains
+    # (Tab selects a link, Enter follows it, Backspace goes back)
+    "/str_cat\r\r\t\r" "12x100" screen
+    out "\nstrbuf_new " assert-contains
+    "/str_cat\r\r\t\t\r" "12x100" screen
+    out "\nstrbuf_append " assert-contains
+    "/str_cat\r\r\t\r" +backspace "12x100" screen
+    out "\nstr_cat " assert-contains
+    # (Backspace with nothing before: the list)
+    "/str_cat\r\r" +backspace "12x100" screen
+    out "Stack effect" assert-not-contains out "1 of " assert-contains
 end
 
 test "l2docs on a pseudo-terminal"

@@ -1444,8 +1444,10 @@ leaves out, `name:` `effect:` `desc:` `path:` `kind:` look in one field of a
 word, `section:` and `scope:` in the compile-time reference; when nothing
 matches, names match loosely, so `strcat` finds `str_cat`; Up and Down in the
 search line go through the searches before), Enter opens an entry (the word's
-effect, file and line, comment and source; a section's text), `]` and `[` go
-to the next and the previous one, the kind bar over the library's list (`<`
+effect, also as columns of what it takes and leaves, file and line, comment
+and source in colour, and links to the words it calls, its callers and its
+file's other words: Tab selects one, Enter follows it, Backspace goes back;
+a section's text), `]` and `[` go to the next and the previous one, the kind bar over the library's list (`<`
 `>` or a click) and `f` filter the words by kind, `f` also by their cells in and
 out and by file, `e` opens the word's file in `$EDITOR`, and `?` lists the
 keys. When stdout is not a terminal (or with `--list`) it prints the entries

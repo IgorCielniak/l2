@@ -35570,19 +35570,42 @@ word file-abs-path
 end
 
 #ains-len [* | addr] -> [* | n]
-# The length of an alias's prefix put in the text there (0:
-# none).
+# The length of a prefix put in the text there (an alias's, a private
+# name's unit: 0 for none).  The table is in the order the texts were
+# written, so by address: a binary search.
 word ains-len
     with a in
-        ains-n @
-        with i in
-            while i @ 0 > do
-                i i @ 1 - !
-                ains-tab @ i @ 16 * + dup @ a @ == if 8 + @ ret end drop
+        a @ ains-index
+        with lo in
+            lo @ ains-n @ < if
+                ains-tab @ lo @ 16 * + dup @ a @ == if 8 + @ ret end drop
             end
         end
         0
     end
+end
+
+#ains-index [* | addr] -> [* | i]
+# The first prefix put in the texts at or after addr (ains-n: none).
+word ains-index
+    with a in
+        0 ains-n @
+        with lo hi in
+            while lo @ hi @ < do
+                lo @ hi @ + 2 /
+                with m in
+                    ains-tab @ m @ 16 * + @ a @ u< if lo m @ 1 + ! else hi m @ ! end
+                end
+            end
+            lo @
+        end
+    end
+end
+
+#ains-at [* | i] -> [* | addr]
+# Where prefix i was put (-1, past them all: none).
+word ains-at
+    dup ains-n @ < if 16 * ains-tab @ + @ else drop -1 end
 end
 
 #text-origin [*, text-addr, path, start | end] -> [* | map]
@@ -35593,14 +35616,20 @@ word text-origin
     0 0 1 1 1 1 0 1 1 0 0
     with t path sb eb so eo sl sc el ec off ln col i done in
         eb @ sb @ > if eb @ else sb @ end
-        with lim in
+        # (the next prefix put in the text, as the walk reaches it: the
+        # table is by address)
+        t @ ains-index dup ains-at
+        with lim aj anext in
             while done @ not if i @ lim @ <= else 0 end do
                 i @ sb @ == if
                     so off @ ! sl ln @ ! sc col @ !
                 end
                 i @ eb @ == if
                     eo off @ ! el ln @ ! ec col @ ! done 1 !
-                else ains-n @ if t @ i @ + ains-len else 0 end dup if
+                else t @ i @ + anext @ == if
+                    aj @ 16 * ains-tab @ + 8 + @
+                    aj aj @ 1 + ! anext aj @ ains-at !
+                else 0 end dup if
                     with k in
                         sb @ i @ > sb @ i @ k @ + < and if so off @ ! sl ln @ ! sc col @ ! end
                         eb @ i @ > eb @ i @ k @ + <= and if eo off @ ! el ln @ ! ec col @ ! done 1 ! end

@@ -37,6 +37,8 @@ numbers: a build is the commit it comes from, which both compilers print with
 - l2docs: `E` opens the entry's file at its line in lev, `R` runs an
   example (the terminal handed to it; under `--screen` its output is
   shown under its entry).
+- tree-sitter-l2: `try_block` (except.sl's `try`, with a `catch_clause` or
+  a `finally_clause`), highlighted, folded and indented.
 - l2c's eval library lets the compile-time VM's lock go when an eval
   returns to the program that linked it: a quotation or a word eval made,
   called by the program's native code between evals, waited for the lock

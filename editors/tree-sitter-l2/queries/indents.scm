@@ -13,6 +13,7 @@
   (with_block)
   (match_block)
   (loop_block)
+  (try_block)
 ] @indent.begin
 
 [
@@ -23,6 +24,8 @@
 [
   "else"
   "do"
+  "catch"
+  "finally"
 ] @indent.branch
 
 (macro_definition

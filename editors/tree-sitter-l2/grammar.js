@@ -203,6 +203,7 @@ module.exports = grammar({
       $.with_block,
       $.match_block,
       $.loop_block,
+      $.try_block,
       $.compile_time,
       'break',
       'continue',
@@ -293,6 +294,18 @@ module.exports = grammar({
       repeat($._item),
       $._end,
     ),
+
+    // except.sl's try ... catch ... end and try ... finally ... end
+    try_block: $ => seq(
+      'try',
+      repeat($._item),
+      optional(choice($.catch_clause, $.finally_clause)),
+      $._end,
+    ),
+
+    catch_clause: $ => seq('catch', repeat($._item)),
+
+    finally_clause: $ => seq('finally', repeat($._item)),
 
     // [ ... ]: a list literal, a match pattern, a BSS list
     list: $ => seq('[', repeat(choice($._atom, ';')), ']'),

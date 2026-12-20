@@ -114,6 +114,12 @@
 "ret" @keyword.return
 
 [
+  "try"
+  "catch"
+  "finally"
+] @keyword.exception
+
+[
   "end"
   "with"
   "in"

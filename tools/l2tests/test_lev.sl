@@ -378,6 +378,49 @@ test "the picker: Ctrl-P and :files, :buffers, pick-from"
     last-row "two" assert-str=
 end
 
+#lines12 [*] -> [*, addr | len]
+word lines12 "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\n" end
+
+test "folds: zf zF :fold, zo zc za zR zM zd zE, j k dd over them, :folddefs"
+    "f.txt" lines12 "jzf2j" "10x50" lev
+    out " 2 +-- 3 lines: l2 ---" assert-contains
+    out " 5 l5" assert-contains
+    out " 3 l3" assert-not-contains
+    # (j and k step over a closed fold; the cursor on it in column 1)
+    "f.txt" lines12 "jzf2j\nj" "10x50" lev out "5:1" assert-contains
+    "f.txt" lines12 "jzf2j\njk" "10x50" lev out "2:1" assert-contains
+    "f.txt" lines12 "jzf2j\nzo" "10x50" lev out " 3 l3" assert-contains
+    "f.txt" lines12 "jzf2j\nzozc" "10x50" lev out " 3 l3" assert-not-contains
+    "f.txt" lines12 "jzf2j\nza" "10x50" lev out " 3 l3" assert-contains
+    "f.txt" lines12 "jzf2j\nzaza" "10x50" lev out " 3 l3" assert-not-contains
+    "f.txt" lines12 "jzf2j\nzd" "10x50" lev out " 3 l3" assert-contains
+    "f.txt" lines12 "jzf2j\nzdzo" "10x50" lev last-row "no fold here" assert-str=
+    "f.txt" lines12 "jzF\n3zF" "10x50" lev out "+-- 3 lines: l2" assert-contains
+    "f.txt" lines12 ":3,5fold\r" "10x50" lev out " 3 +-- 3 lines: l3" assert-contains
+    "f.txt" lines12 "Vjjzf" "10x50" lev out " 1 +-- 3 lines: l1" assert-contains
+    # (nested: zR zM all, zE deletes them)
+    "f.txt" lines12 ":2,9fold\r\nzo:4,6fold\r\ngg" "12x50" lev
+    out " 4 +-- 3 lines: l4" assert-contains out " 3 l3" assert-contains
+    "f.txt" lines12 ":2,9fold\r\nzo:4,6fold\r\nzM" "12x50" lev out " 2 +-- 8 lines: l2" assert-contains
+    "f.txt" lines12 ":2,9fold\r\nzo:4,6fold\r\nzR" "12x50" lev out " 5 l5" assert-contains
+    "f.txt" lines12 ":2,9fold\r\nzo:4,6fold\r\nzEzM" "12x50" lev out " 5 l5" assert-contains
+    # (zj zk; dd deletes a closed fold whole; insert mode opens it)
+    "f.txt" lines12 ":5,7fold\r\nzRggzj" "10x50" lev out "5:1" assert-contains
+    "f.txt" lines12 ":5,7fold\r\nzRGzk" "10x50" lev out "7:1" assert-contains
+    "a\nb\nc\nd\n" ":2,3fold\r\ndd" "a\nd\n" edits
+    "a\nb\nc\nd\n" ":2,3fold\r\n2dd" "a\n" edits
+    "f.txt" lines12 ":2,4fold\r\nix" "10x50" lev out " 2 xl2" assert-contains
+    # (a fold moves with the text)
+    "f.txt" lines12 ":3,5fold\r\nggOnew\e" "10x50" lev out " 4 +-- 3 lines: l3" assert-contains
+    # (G past a fold: the window scrolls by display lines)
+    "f.txt" lines12 ":2,9fold\r\nG" "6x50" lev out " 2 +-- 8 lines: l2" assert-contains
+    "f.sl" "import stdlib.sl\n\nword two\n    1\n    1 +\nend\nword one 1 end\n:asm nop {\n    nop\n}\n" ":folddefs\r" "12x60" lev
+    out " 3 +-- 4 lines: word two" assert-contains
+    out " 7 word one 1 end" assert-contains
+    out " 8 +-- 3 lines: :asm nop {" assert-contains
+    last-row "folded 2 definitions" assert-str=
+end
+
 test "the screen: line numbers, the status line, the mode"
     "s.txt" text3 "jw" "6x40" lev
     out " 1 hello world

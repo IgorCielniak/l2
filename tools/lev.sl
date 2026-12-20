@@ -51,6 +51,12 @@
 #   Ctrl-W x r R K J H L   their places: exchange, rotate, to the top, bottom, left, right
 #   :                      a command line (Up and Down: the ones before)
 #
+# Folds (lines shown as one while closed): zf{motion} (zf in visual
+# mode, zF, :[range]fold, :folddefs for an L2 file's definitions) makes
+# one; zo zc za open and close it (zO zC zA all at the cursor), zR zM all,
+# zd zE delete; zj zk go to the next, the one before.  j and k step over a
+# closed fold, dd deletes it whole, insert mode opens it.
+#
 # The picker: Ctrl-P (:files) the files under the working directory,
 # :buffers the buffers; typing narrows it (the letters in order), Up Down
 # choose, Enter takes one.  pick-from opens one on a script's list.
@@ -189,6 +195,16 @@ struct Buf
     field name 8                # a name shown instead of the file's (a string; 0: none)
     field namen 8
     field seen 8                # 1 once a window showed it (the open hooks ran)
+    field folds 8               # its folds (a dyn_arr of Fold records; 0: none yet)
+end
+
+# A fold: lines shown as one while it is closed, from the line its first
+# mark is on to the line its second is on (marks at the lines' starts, so
+# they move with the text).
+struct Fold
+    field m1 8
+    field m2 8
+    field closed 8
 end
 
 # A program on a pseudo-terminal, its output drawn on its screen (vt.sl),
@@ -659,7 +675,7 @@ word buf-new
         b @ 0 Buf.hl_line! b @ 0 Buf.hl_state! b @ 0 Buf.hl_marks! b @ 0 Buf.hl_dirty!
         b @ 208 halloc dup 208 0 memset Buf.marks!
         b @ 4 da_new Buf.diags! b @ -1 Buf.diag_chg!
-        b @ 0 Buf.term! b @ 0 Buf.name! b @ 0 Buf.namen! b @ 0 Buf.seen!
+        b @ 0 Buf.term! b @ 0 Buf.name! b @ 0 Buf.namen! b @ 0 Buf.seen! b @ 0 Buf.folds!
         b @ buf-listen
         g_bufs b @ push
         b @
@@ -697,6 +713,7 @@ word buf-retext
             end
         end
         g_group_tb @ b @ Buf.tb@ == if g_group_tb 0 ! end
+        b @ folds-clear
         b @ Buf.tb@ tb_free
         b @ tb @ Buf.tb!
         b @ 1 Buf.hl_dirty!
@@ -1934,6 +1951,7 @@ word apply-op
                     op @ 126 == if s @ e @ 0 op-case end
                     op @ 85 == if s @ e @ 1 op-case end
                     op @ 117 == if s @ e @ 2 op-case end
+                    op @ 122 == if s @ line-of e @ 1 - s @ max line-of fold-create end
                 end
             end
         end
@@ -1954,6 +1972,15 @@ word op-lines
     g_opcount @ 1 max g_count @ 1 max *
     cline
     with k l in
+        cbuf any-closed? if
+            # (a closed fold counts as one line, and goes whole)
+            cbuf l @ disp-start l swap !
+            l @ k @ 1 - upto drop cbuf swap disp-next end
+            nlines 1 - min
+            cbuf over fold-closed-at if nip nip else 2drop end
+            with l2 in l @ lstart l2 @ lstart MK_LINE apply-op end
+            ret
+        end
         l @ k @ + 1 - nlines 1 - min
         with l2 in l @ lstart l2 @ lstart MK_LINE apply-op end
     end
@@ -2161,16 +2188,29 @@ end
 #m-down [*] -> [* | pos]
 word m-down
     g_mkind MK_LINE ! g_keepwant 1 !
-    cline count1 +
-    dup nlines >= if g_op @ if drop -1 ret end drop nlines 1 - end
+    cbuf any-closed? not if
+        cline count1 +
+        dup nlines >= if g_op @ if drop -1 ret end drop nlines 1 - end
+        g_win @ Win.want@ goto-col ret
+    end
+    # (a closed fold is one line)
+    cline count1 upto drop cbuf swap disp-next end
+    dup nlines >= if g_op @ if drop -1 ret end drop nlines 1 - cbuf swap disp-start end
+    g_op @ if cbuf over fold-closed-at if nip nip else 2drop end end
     g_win @ Win.want@ goto-col
 end
 
 #m-up [*] -> [* | pos]
 word m-up
     g_mkind MK_LINE ! g_keepwant 1 !
-    cline count1 -
-    dup 0 < if g_op @ if drop -1 ret end drop 0 end
+    cbuf any-closed? not if
+        cline count1 -
+        dup 0 < if g_op @ if drop -1 ret end drop 0 end
+        g_win @ Win.want@ goto-col ret
+    end
+    cbuf cline disp-start
+    dup count1 < if g_op @ if drop -1 ret end end
+    count1 upto drop dup 0 > if 1 - cbuf swap disp-start end end
     g_win @ Win.want@ goto-col
 end
 
@@ -2874,6 +2914,9 @@ end
 #v-op [* | op] -> [*]
 # An operator on the selection.
 word v-op
+    dup 122 == g_mode @ M_VBLOCK == and if
+        drop g_vanchor @ tb_mark_pos line-of cline visual-end fold-create ret
+    end
     g_mode @ M_VBLOCK == if blk-op ret end
     g_mode @ M_VLINE == if MK_LINE else MK_INCL end
     g_vanchor @ tb_mark_pos cpos
@@ -4148,6 +4191,8 @@ word define-commands
     "cfirst" q( 0 qf-go ) cmd-define
     "clast" q( g_qf @ da_len 1 - qf-go ) cmd-define
     "grep" &ex-grep quot cmd-define
+    "fold" &ex-fold quot cmd-define
+    "folddefs" &c-folddefs quot cmd-define
     "files" &c-pick-files quot cmd-define
     "buffers" &c-pick-buffers quot cmd-define
     "cdiag" &ex-cdiag quot cmd-define
@@ -4235,6 +4280,8 @@ word define-command-docs
     "clast" ":clast" "the quickfix list's last entry" doc-cmd
     "files" ":files" "the files under the working directory in a picker (as Ctrl-P)" doc-cmd
     "buffers" ":buffers" "the buffers in a picker: Enter shows the one chosen" doc-cmd
+    "fold" ":[range]fold" "a fold over the lines, closed" doc-cmd
+    "folddefs" ":folddefs" "in an L2 file, each definition that takes more than its line folded, closed" doc-cmd
     "grep" ":grep RE [PATH...]" "the lines the regex matches in the files (under the directories; the working directory's without a path) on the quickfix list" doc-cmd
     "cdiag" ":cdiag" "the buffer's diagnostics (from :check) on the quickfix list" doc-cmd
     "earlier" ":earlier [N|Ns|Nm|Nh|Nd]" "N changes back in the order they were made (g-), or the text as it was that long before" doc-cmd
@@ -4417,6 +4464,21 @@ word define-keys
     KM_NORMAL "<PageDown>" q( 2 c-scroll ) key-map
     KM_NORMAL "<C-b>" q( 3 c-scroll ) key-map
     KM_NORMAL "<PageUp>" q( 3 c-scroll ) key-map
+    KM_NORMAL "zf" q( 122 start-op ) key-map
+    KM_NORMAL "zF" q( cline dup count1 + 1 - fold-create g_count 0 ! ) key-map
+    KM_NORMAL "zo" q( 0 c-fold ) key-map
+    KM_NORMAL "zc" q( 1 c-fold ) key-map
+    KM_NORMAL "za" q( 2 c-fold ) key-map
+    KM_NORMAL "zd" q( 3 c-fold ) key-map
+    KM_NORMAL "zO" q( 4 c-fold ) key-map
+    KM_NORMAL "zC" q( 5 c-fold ) key-map
+    KM_NORMAL "zA" q( 6 c-fold ) key-map
+    KM_NORMAL "zE" q( cbuf folds-clear ) key-map
+    KM_NORMAL "zR" q( 0 folds-all ) key-map
+    KM_NORMAL "zM" q( 1 folds-all ) key-map
+    KM_MOTION "zj" q( 1 fold-jump ) key-map
+    KM_MOTION "zk" q( -1 fold-jump ) key-map
+    KM_VISUAL "zf" q( 122 v-op ) key-map
     KM_NORMAL "zz" q( 0 c-z ) key-map
     KM_NORMAL "zt" q( 1 c-z ) key-map
     KM_NORMAL "zb" q( 2 c-z ) key-map
@@ -4498,6 +4560,7 @@ word define-key-docs
     KM_MOTION "gg" "the first line (with a count: line count)" doc-key
     KM_MOTION "G" "the last line (with a count: line count)" doc-key
     KM_MOTION "{ }" "back, forward to an empty line (paragraphs)" doc-key
+    KM_MOTION "zj zk" "the start of the next fold below, the end of the one above" doc-key
     KM_MOTION "%" "the bracket matching the one at the cursor, or after it on the line" doc-key
     KM_MOTION "H M L" "the window's top, middle, bottom line" doc-key
     KM_MOTION "SEARCHING" doc-key-head
@@ -4556,6 +4619,12 @@ word define-key-docs
     KM_NORMAL "<C-f> <PageDown>" "a window down" doc-key
     KM_NORMAL "<C-b> <PageUp>" "a window up" doc-key
     KM_NORMAL "zz zt zb" "the cursor's line in the middle, at the top, at the bottom" doc-key
+    KM_NORMAL "zf" "zf{motion}: a fold over its lines, closed (shown as one line)" doc-key
+    KM_NORMAL "zF" "a fold over count lines from the cursor's" doc-key
+    KM_NORMAL "zo zc za" "the fold at the cursor opened, closed, one or the other" doc-key
+    KM_NORMAL "zO zC zA" "every fold at the cursor opened, closed, one or the other" doc-key
+    KM_NORMAL "zd zE" "the fold at the cursor deleted, every fold deleted" doc-key
+    KM_NORMAL "zR zM" "every fold opened, closed" doc-key
     KM_NORMAL "<C-l>" "the screen drawn again" doc-key
     KM_NORMAL "THE JUMP LIST" doc-key-head
     KM_NORMAL "<C-o>" "back to where the last jump left" doc-key
@@ -4591,6 +4660,7 @@ word define-key-docs
     KM_VISUAL "J" "join its lines" doc-key
     KM_VISUAL "p" "replace it by the register (which gets the text replaced)" doc-key
     KM_VISUAL "r" "r{c}: each of its characters replaced by c" doc-key
+    KM_VISUAL "zf" "a fold over its lines, closed" doc-key
     KM_VISUAL "I A" "insert on each of its lines: before the block, after it (at each line's end after $); for lines and characters at each line's first non-blank, its end" doc-key
     KM_VISUAL ":" "the command line" doc-key
     KM_VISUAL "<F1>" "this help" doc-key
@@ -6072,6 +6142,347 @@ word buf-by-name
 end
 
 # ---------------------------------------------------------------------------
+#  Folds: lines shown as one ("+--  N lines: ..."), zf zF zd zE zo zc za
+#  zO zC zA zR zM zj zk, :fold, :folddefs
+# ---------------------------------------------------------------------------
+
+#fold-lines [*, buf | fold] -> [*, first | last]
+word fold-lines
+    with b f in
+        b @ Buf.tb@ f @ Fold.m1@ tb_mark_pos tb_line_of
+        b @ Buf.tb@ f @ Fold.m2@ tb_mark_pos tb_line_of
+    end
+end
+
+#fold-free [*, buf | fold] -> [*]
+word fold-free
+    with b f in b @ Buf.tb@ dup f @ Fold.m1@ tb_mark_free f @ Fold.m2@ tb_mark_free f @ hfree end
+end
+
+#folds-clear [* | buf] -> [*]
+# Every fold of the buffer deleted.
+word folds-clear
+    with b in
+        b @ Buf.folds@ 0 == if ret end
+        b @ Buf.folds@ da_len upto b @ swap b @ Buf.folds@ swap da_get fold-free end
+        b @ Buf.folds@ da_clear drop
+    end
+end
+
+#folds-fix [* | buf] -> [*]
+# The folds whose lines went (a change took the first past the last, or
+# left one line) deleted.
+word folds-fix
+    with b in
+        b @ Buf.folds@ 0 == if ret end
+        b @ Buf.folds@ da_len
+        while dup 0 > do
+            1 -
+            b @ Buf.folds@ over da_get
+            with f in
+                b @ f @ fold-lines >= if
+                    b @ f @ fold-free
+                    b @ Buf.folds@ over da_remove 2drop
+                end
+            end
+        end
+        drop
+    end
+end
+
+#fold-create [*, first | last] -> [*]
+# A fold of the current buffer over the lines (two at least), closed.
+word fold-create
+    with l1 l2 in
+        l1 @ l2 @ min l1 @ l2 @ max l2 swap ! l1 swap !
+        l2 @ nlines 1 - min l2 swap !
+        l1 @ l2 @ >= if "a fold needs two lines" say-err ret end
+        l1 @ l2 @ fold-add
+        l1 @ first-nonblank cpos! set-want
+    end
+end
+
+#fold-add [*, first | last] -> [*]
+# A closed fold of the current buffer over the lines.
+word fold-add
+    with l1 l2 in
+        cbuf Buf.folds@ 0 == if cbuf 4 da_new Buf.folds! end
+        Fold.size halloc
+        with f in
+            f @ ctb l1 @ lstart 0 tb_mark_new Fold.m1!
+            f @ ctb l2 @ lstart 0 tb_mark_new Fold.m2!
+            f @ 1 Fold.closed!
+            cbuf Buf.folds@ f @ da_push cbuf swap Buf.folds!
+        end
+    end
+end
+
+#fold-closed-at [*, buf | line] -> [*, first, last | found]
+# The outermost closed fold that has the line: its lines.
+word fold-closed-at
+    with b l in
+        b @ Buf.folds@ 0 == if 0 0 0 ret end
+        -1 -1
+        with r1 r2 in
+            b @ Buf.folds@ da_len upto
+                b @ Buf.folds@ swap da_get
+                with f in
+                    f @ Fold.closed@ if
+                        b @ f @ fold-lines
+                        with a z in
+                            a @ l @ <= z @ l @ >= and a @ z @ < and if
+                                r1 @ 0 < a @ r1 @ < or z @ r2 @ > or if r1 a @ ! r2 z @ ! end
+                            end
+                        end
+                    end
+                end
+            end
+            r1 @ r2 @ r1 @ 0 >=
+        end
+    end
+end
+
+#fold-inner [*, buf, line | closed] -> [* | fold]
+# The innermost fold that has the line (closed 1: only closed ones; 0:
+# only open ones; -1: any), 0 for none.
+word fold-inner
+    with b l want in
+        b @ Buf.folds@ 0 == if 0 ret end
+        0 1000000000
+        with best size in
+            b @ Buf.folds@ da_len upto
+                b @ Buf.folds@ swap da_get
+                with f in
+                    want @ 0 < f @ Fold.closed@ want @ == or if
+                        b @ f @ fold-lines
+                        with a z in
+                            a @ l @ <= z @ l @ >= and z @ a @ - size @ < and if best f @ ! size z @ a @ - ! end
+                        end
+                    end
+                end
+            end
+            best @
+        end
+    end
+end
+
+#fold-outer [*, buf, line | closed] -> [* | fold]
+# The outermost fold that has the line (closed as fold-inner's), 0 for
+# none.
+word fold-outer
+    with b l want in
+        b @ Buf.folds@ 0 == if 0 ret end
+        0 -1
+        with best size in
+            b @ Buf.folds@ da_len upto
+                b @ Buf.folds@ swap da_get
+                with f in
+                    want @ 0 < f @ Fold.closed@ want @ == or if
+                        b @ f @ fold-lines
+                        with a z in
+                            a @ l @ <= z @ l @ >= and z @ a @ - size @ > and if best f @ ! size z @ a @ - ! end
+                        end
+                    end
+                end
+            end
+            best @
+        end
+    end
+end
+
+#any-closed? [* | buf] -> [* | flag]
+word any-closed?
+    with b in
+        b @ Buf.folds@ 0 == if 0 ret end
+        b @ Buf.folds@ da_len upto b @ Buf.folds@ swap da_get Fold.closed@ if 1 ret end end
+        0
+    end
+end
+
+#disp-start [*, buf | line] -> [* | line]
+# The line a display line starts on: a closed fold's first, else the line.
+word disp-start
+    with b l in b @ l @ fold-closed-at if drop else 2drop l @ end end
+end
+
+#disp-next [*, buf | line] -> [* | line]
+# The line the next display line starts on.
+word disp-next
+    with b l in b @ l @ fold-closed-at if nip 1 + else 2drop l @ 1 + end end
+end
+
+#disp-rows [*, buf, from | to] -> [* | n]
+# The display lines from the line's to the other's, both counted.
+word disp-rows
+    with b a z in
+        b @ any-closed? not if z @ a @ - 1 + ret end
+        0 b @ a @ disp-start
+        while dup z @ <= do swap 1 + swap b @ swap disp-next end
+        drop
+    end
+end
+
+#disp-back [*, buf, line | n] -> [* | line]
+# The line n display lines above the line's starts on (0 at most).
+word disp-back
+    with b l n in
+        b @ l @ disp-start
+        n @ upto drop dup 0 > if 1 - b @ swap disp-start end end
+    end
+end
+
+#folds-open-at [*, buf | line] -> [*]
+# The folds that have the line opened.
+word folds-open-at
+    with b l in
+        b @ Buf.folds@ 0 == if ret end
+        b @ Buf.folds@ da_len upto
+            b @ Buf.folds@ swap da_get
+            with f in b @ f @ fold-lines l @ >= swap l @ <= and if f @ 0 Fold.closed! end end
+        end
+    end
+end
+
+#c-fold [* | how] -> [*]
+# zo (0) zc (1) za (2) zd (3) zO (4) zC (5) zA (6) at the cursor's line.
+word c-fold
+    with h in
+        cbuf folds-fix
+        cbuf Buf.folds@ 0 == if "no fold here" say-err ret end
+        cbuf cline
+        with b l in
+            b @ l @ -1 fold-inner 0 == if "no fold here" say-err ret end
+            h @ 0 == if b @ l @ 1 fold-outer dup if 0 Fold.closed! else drop end ret end
+            h @ 1 == if b @ l @ 0 fold-inner dup if 1 Fold.closed! b @ l @ disp-start lstart cpos! else drop end ret end
+            h @ 2 == if
+                b @ l @ 1 fold-outer dup if 0 Fold.closed! ret end drop
+                1 c-fold ret
+            end
+            h @ 3 == if
+                b @ l @ -1 fold-inner
+                with f in b @ f @ fold-free b @ Buf.folds@ dup f @ da_find da_remove 2drop end
+                ret
+            end
+            h @ 4 == if b @ l @ folds-open-at ret end
+            h @ 5 == if b @ l @ 1 folds-set-at l @ b @ swap disp-start lstart cpos! ret end
+            h @ 6 == if b @ l @ 1 fold-outer if 4 else 5 end c-fold ret end
+        end
+    end
+end
+
+#folds-set-at [*, buf, line | closed] -> [*]
+# The folds that have the line closed (1) or opened (0).
+word folds-set-at
+    with b l c in
+        b @ Buf.folds@ da_len upto
+            b @ Buf.folds@ swap da_get
+            with f in b @ f @ fold-lines l @ >= swap l @ <= and if f @ c @ Fold.closed! end end
+        end
+    end
+end
+
+#folds-all [* | closed] -> [*]
+# zR (0) zM (1): every fold of the buffer opened, closed.
+word folds-all
+    with c in
+        cbuf Buf.folds@ 0 == if ret end
+        cbuf Buf.folds@ da_len upto cbuf Buf.folds@ swap da_get c @ Fold.closed! end
+        c @ if cbuf cline disp-start lstart cpos! end
+    end
+end
+
+#fold-jump [* | dir] -> [* | pos]
+# zj (1): to the start of the next fold below; zk (-1): to the end of the
+# one above.  -1 for none.
+word fold-jump
+    with d in
+        cbuf folds-fix
+        cbuf Buf.folds@ 0 == if -1 ret end
+        cline -1
+        with l best in
+            cbuf Buf.folds@ da_len upto
+                cbuf swap cbuf Buf.folds@ swap da_get fold-lines
+                with a z in
+                    d @ 0 > a @ l @ > and if best @ 0 < a @ best @ < or if best a @ ! end end
+                    d @ 0 < z @ l @ < and if z @ best @ > if best z @ ! end end
+                end
+            end
+            best @ 0 < if -1 ret end
+            g_mkind MK_LINE !
+            best @ first-nonblank
+        end
+    end
+end
+
+#ex-fold [*] -> [*]
+# :[range]fold: a fold over the lines.
+word ex-fold ex-range fold-create end
+
+#def-head? [*, addr | len] -> [* | flag]
+# Whether an L2 line starts a definition that goes on past it: word,
+# inline word, macro, :asm, struct (at its start, not ended on it).
+word def-head?
+    rtrim
+    with a n in
+        a @ n @ "word " starts_with? a @ n @ "inline word " starts_with? or
+        a @ n @ "macro " starts_with? or a @ n @ "struct " starts_with? or
+        a @ n @ ":asm " starts_with? or
+        not if 0 ret end
+        a @ n @ " end" ends_with? if 0 ret end
+        a @ n @ ":asm " starts_with? a @ n @ "}" ends_with? and if 0 ret end
+        1
+    end
+end
+
+#def-end? [*, addr, len | closer] -> [* | flag]
+# Whether the line ends a definition: `}` for an :asm (closer 125), else
+# `end` at its start.
+word def-end?
+    with a n c in
+        c @ 125 == if n @ 0 > if a @ c@ 125 == else 0 end ret end
+        a @ n @ "end" starts_with? not if 0 ret end
+        n @ 3 == if 1 ret end
+        a @ 3 + c@ byte-class 0 ==
+    end
+end
+
+#line-text-in [*, addr | line] -> [*, addr | len]
+# The line of the current buffer, in its text at addr (a part of it).
+word line-text-in
+    with a l in a @ l @ lstart + l @ lend l @ lstart - end
+end
+
+#c-folddefs [*] -> [*]
+# :folddefs: in an L2 file, each definition (word, macro, :asm, struct ...
+# at the start of a line) that takes more than its line folded, closed.
+word c-folddefs
+    cbuf l2-file? not if "folddefs: not an L2 file" say-err ret end
+    ctb tb_text
+    0 0
+    with a n l count in
+        while l @ nlines < do
+            a @ l @ line-text-in def-head? if
+                a @ l @ line-text-in drop c@ 58 == if 125 else 0 end
+                l @ 1 +
+                with closer k in
+                    while k @ nlines < if a @ k @ line-text-in closer @ def-end? not else 0 end do k k @ 1 + ! end
+                    k @ nlines < if
+                        l @ k @ fold-add
+                        count count @ 1 + !
+                        l k @ !
+                    end
+                end
+            end
+            l l @ 1 + !
+        end
+        a @ n @ str_free
+        count @ 0 == if "folddefs: no definition over more than its line" say ret end
+        "folded " count @ int>str str_cat " definitions" str_cat say-str
+        cbuf cline disp-start first-nonblank cpos! set-want
+    end
+end
+
+# ---------------------------------------------------------------------------
 #  Highlighting L2
 # ---------------------------------------------------------------------------
 
@@ -6323,10 +6734,12 @@ end
 #scroll-to-cursor [*] -> [*]
 # The window's top line and first column moved so that the cursor shows.
 word scroll-to-cursor
+    g_mode @ M_INSERT == if cbuf cline folds-open-at end
     g_win @ cline cur-col
     with w l c in
-        l @ w @ Win.top@ < if w @ l @ Win.top! end
-        l @ w @ Win.top@ w @ Win.h@ + >= if w @ l @ w @ Win.h@ - 1 + Win.top! end
+        w @ cbuf w @ Win.top@ disp-start Win.top!
+        l @ w @ Win.top@ < if w @ cbuf l @ disp-start Win.top! end
+        cbuf w @ Win.top@ l @ disp-rows w @ Win.h@ > if w @ cbuf l @ w @ Win.h@ 1 - disp-back Win.top! end
         w @ Win.w@ w @ gutter - 1 max
         with tw in
             c @ w @ Win.left@ < if w @ c @ Win.left! end
@@ -6514,6 +6927,37 @@ word status-text
     end
 end
 
+#draw-fold-line [*, win, row, line | gutter] -> [*]
+# A closed fold from the line: "+--  N lines: " and its first line, a
+# line of dashes after (the number in the gutter).
+word draw-fold-line
+    with w r l gw in
+        cbuf l @ fold-closed-at drop
+        with l1 l2 in
+            TUI_CYAN tui_color
+            with at in
+                g_scr @ r @ w @ Win.col@ 1 w @ Win.w@ 45 at @ tui_fill
+                gw @ if
+                    g_scr @ r @ w @ Win.col@ 1 gw @ 32 0 tui_fill
+                    l1 @ 1 + int>str
+                    with na nn in g_scr @ r @ w @ Win.col@ gw @ nn @ - 1 - + na @ nn @ TUI_BRIGHT TUI_BLACK + tui_color tui_put drop end
+                end
+                64 strbuf_new "+--" strbuf_append
+                l2 @ l1 @ - 10 < if 32 strbuf_append_char end
+                l2 @ l1 @ - 1 + strbuf_append_int " lines: " strbuf_append
+                l1 @ ltext
+                with ta tn in ta @ tn @ trim strbuf_append ta @ tn @ str_free end
+                32 strbuf_append_char
+                strbuf_detach
+                with fa fn in
+                    g_scr @ r @ w @ Win.col@ gw @ + fa @ fn @ at @ w @ Win.w@ gw @ - fa @ fn @ tui_width min 0 max tui_put_pad
+                    fa @ fn @ str_free
+                end
+            end
+        end
+    end
+end
+
 #draw-win [* | win] -> [*]
 word draw-win
     with w in
@@ -6523,15 +6967,20 @@ word draw-win
             w @ saved @ == if scroll-to-cursor end
             w @ gutter sel-range w @ saved @ != if 2drop -1 -1 end
             w @ saved @ == g_mode @ M_VBLOCK == and if blk-rect else -1 -1 0 0 end
-            with gw ss se bl1 bl2 bc1 bc2 in
+            cbuf folds-fix
+            cbuf w @ Win.top@ disp-start
+            with gw ss se bl1 bl2 bc1 bc2 nl in
                 w @ Win.h@ upto
                     with i in
-                        w @ Win.top@ i @ +
+                        nl @
                         with l in
+                            nl cbuf l @ disp-next !
                             w @ Win.row@ i @ +
                             with r in
                                 g_scr @ r @ w @ Win.col@ 1 w @ Win.w@ 32 0 tui_fill
-                                l @ nlines < if
+                                l @ nlines < cbuf l @ fold-closed-at nip nip and if
+                                    w @ r @ l @ gw @ draw-fold-line
+                                else l @ nlines < if
                                     gw @ if
                                         # (int>str's buffer is static: not freed)
                                         l @ 1 + int>str
@@ -6545,7 +6994,7 @@ word draw-win
                                     draw-line
                                 else
                                     g_scr @ r @ w @ Win.col@ "~" TUI_BLUE tui_color tui_put drop
-                                end
+                                end end
                             end
                         end
                     end
@@ -6754,8 +7203,8 @@ word draw
             ka @ kn @ str_free
         end
         # the cursor
-        g_win @ cline over Win.top@ - over Win.row@ + swap
-        dup Win.col@ over gutter + cur-col rot Win.left@ - +
+        g_win @ cbuf over Win.top@ cline disp-rows 1 - over Win.row@ + swap
+        dup Win.col@ over gutter + cbuf cline fold-closed-at nip nip if over Win.left@ else cur-col end rot Win.left@ - +
         g_scr @ -rot tui_cursor
         g_scr @ g_mode @ M_INSERT == if TUI_CURSOR_BAR else TUI_CURSOR_BLOCK end tui_cursor_shape
         g_pick @ if rows @ cols @ draw-pick g_scr @ TUI_CURSOR_BAR tui_cursor_shape end

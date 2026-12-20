@@ -1,0 +1,105 @@
+|hello  x|
+|world|
+| abc|
+||
+2 4
+|line4|
+|line5|
+|0123456789|
+|abc|
+3 3
+scrolled:
+line1
+     line2
+line3
+reply: ^[[2;3R^[[?62;22c^[[>0;10;1c^[[0n
+|alt|
+|  red|
+||
+||
+1 5
+1
+100 2
+|line4|
+|line5|
+|0123456789|
+|abc|
+1 2
+0
+|┌──┐ 日本|
+||
+||
+||
+0 9
+|┌──┐ 日|
+||
+||
+0 5
+|  XYcdef|
+|012   6789|
+|   lo|
+||
+||
+2 2
+|r1|
+|top|
+||
+|r3|
+|r5|
+2 0
+scrolled:
+||
+|r3|
+|r5|
+||
+|last|
+4 4
+scrolled:
+r1
+top
+my title
+other
+273609
+100
+011
+|�       T|
+||
+||
+||
+||
+0 9
+[] 0
+[$ ] 2
+[$ ls
+abcdefghijk
+$ ] 19
+[$ x
+1
+2
+] 8
+[1
+2
+longlonglong] 16
+[2
+longlonglonglonglonglong] 25
+scrolled:
+$ ls
+abcdefghijk
+$ x
+1
+pending: 
+[
+ full
+
+] 6
+[0123456789
+abcdefghij
+END
+next
+] 31
+[END
+next
+] 9
+scrolled:
+0123456789
+abcdefghij

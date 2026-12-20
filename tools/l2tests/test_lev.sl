@@ -454,29 +454,38 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
 end
 
 test "programs in windows: :term, :run, :repl, a place's line, :doc"
-    # :term CMD: its output (escape sequences left out, \r\n a newline, a
-    # lone \r writing its line again), then its exit code
+    # :term CMD: its output as a terminal shows it (vt.sl: colours, a lone
+    # \r writing its line again, a line too long for the window on rows of
+    # its own, no line numbers), then its exit code
     "t.txt" "x\n" ":term printf 'one\\033[31mred\\033[0m\\r\\n50%%\\r100%%\\n'; exit 3\r" "12x50" lev
-    out " 1 onered\n 2 100%\n 3 [exited 3]\n" assert-contains
+    out "onered\n100%\n[exited 3]\n" assert-contains
+    "t.txt" "x\n" ":term printf '%060d\\n'\r" "12x50" lev
+    out "00000000000000000000000000000000000000000000000000\n0000000000\n[exited 0]\n" assert-contains
+    # (a full-screen program's: the alternate screen, the cursor moved)
+    "t.txt" "x\n" ":term printf '\\033[?1049h\\033[2;3Hfull\\033[4;1Hrow4'; sleep 1\r" "12x50" lev
+    out "\n  full\n\nrow4\n" assert-contains
     "t.txt" "x\n" ":term true\r" "12x50" lev out " [term] true " assert-contains
     # (no file's buffer: :w refuses it)
     "t.txt" "x\n" ":term echo a\r:w\r" "12x60" lev last-row "not a file's buffer" assert-contains
     # :run: the file built and run
     "r.sl" "import stdlib.sl\nword main\n    \"hi from run\" puts\n    0\nend\n" ":run\r" "12x60" lev
-    out " 2 hi from run\n 3 [exited 0]\n" assert-contains
+    out "\nhi from run\n[exited 0]\n" assert-contains
     # Enter on an error's line: to its place, in the file's buffer
     "r2.sl" "import stdlib.sl\nword main\n    nosuch\n    0\nend\n" ":run\r\ngg/-->\r\r" "14x70" lev
     out " r2.sl                                                       3:5  All" assert-contains
     # :repl: typed to in insert mode
     "t.txt" "x\n" ":repl\r\ni1 2 + puti cr\r" "16x60" lev
     out "l2> 1 2 + puti cr\n" assert-contains
-    out " 3\n" assert-contains
+    out "\n3\n" assert-contains
+    # (the stack after each line, when there is one)
+    "t.txt" "x\n" ":repl\r\ni1 2\r" "16x60" lev
+    out "\n<2> 1 2\n" assert-contains
     # :send: the definition at the cursor, then a line, typed to the REPL
     # (started for it; the cursor stays in the file's window)
     "s.sl" "import stdlib.sl\n\nword sq\n    dup *\nend\n\n7 sq puti cr\n" "4G:send\r7G:send\r" "24x60" lev
     out "l2> word sq\n" assert-contains out "...     dup *\n" assert-contains
     # (the echo of what is typed may come before the REPL's answer)
-    out " 49\n" assert-contains
+    out "\n49\n" assert-contains
     out " s.sl                                              7:1  All" assert-contains
     last-row "sent to the REPL" assert-contains
     # :doc WORD

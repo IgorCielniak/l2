@@ -46609,7 +46609,7 @@ word rp-help
     "\e[1m" "[repl] commands:" rp-say
     ":help" "show this help" rp-help-line
     ":stack" "display the data stack" rp-help-line
-    ":autostack [on|off]" "show the stack after each line run" rp-help-line
+    ":autostack [on|off]" "show the stack after each line run (when not empty)" rp-help-line
     ":clear" "clear the data stack (keep definitions)" rp-help-line
     ":words [filter]" "list defined words (optionally filtered)" rp-help-line
     ":type <word>" "show word info / signature" rp-help-line
@@ -46851,9 +46851,10 @@ end
 
 #rp-autostack [*, a | n] -> [*]
 # After an input run: the stack, under :autostack, when it was not a
-# definition or an import.
+# definition or an import and the stack is not empty.
 word rp-autostack
     rp @ 64 + @ not if 2drop ret end
+    ct-sp @ ct-stack - 0 == if 2drop ret end
     rp-trim rp-first-token
     2dup "import" s= if 2drop ret end
     rp-def-keyword? if ret end

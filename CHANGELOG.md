@@ -37,6 +37,14 @@ numbers: a build is the commit it comes from, which both compilers print with
 - l2docs: `E` opens the entry's file at its line in lev, `R` runs an
   example (the terminal handed to it; under `--screen` its output is
   shown under its entry).
+- `libs/vt.sl`: a terminal emulator's screen. xterm's escape sequences
+  (cursor moves, erasing, insert and delete, scroll regions, SGR colours
+  in 16, 256 and 24 bits, the alternate screen, the modes, the reports) on a
+  grid of cells, UTF-8 with wide characters, a resize, the lines that scroll
+  off kept, the screen as text. lev's terminal windows draw through it, in
+  the program's colours, so full-screen programs run in them; they show no
+  line numbers, and their programs are told the window's size (they were
+  not after a split).
 - The REPL's `:autostack [on|off]` (or `L2_REPL_STACK=1`) shows the stack
   after each line run, in l2c and l2s; lev's `:repl` turns it on.
 - lev: `:expand` shows the line's macro expansions, `:rename NEW` renames the word at the cursor in the L2 buffers open

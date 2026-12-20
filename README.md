@@ -1374,9 +1374,12 @@ its handlers for the methods it answers, as `l2lsp.sl`, the L2 server, does),
 the mouse, pasted text and the kitty keyboard protocol decoded, a screen of cells
 in 24-bit colour redrawn where it changed, and lists, wrapped text views, a line
 editor, tabs, bars, popups and a completion menu; `tui_ev.sl` takes its keys
-from an `evloop.sl` loop) and `text.sl` (an editor's text buffer:
+from an `evloop.sl` loop), `text.sl` (an editor's text buffer:
 a piece table with line numbers, marks that follow edits, an undo tree, a stream
-of the changes, search, saving that keeps the file's mode). The tools' own code is
+of the changes, search, saving that keeps the file's mode) and `vt.sl` (a
+terminal emulator's screen: xterm's escape sequences drawn on a grid of cells,
+with colours, scroll regions, the alternate screen and the reports a program
+asks for, the lines that scroll off kept). The tools' own code is
 there too:
 `l2fmt.sl`, `l2cov.sl`, `l2prof.sl` and `l2lsp.sl`.
 
@@ -1412,7 +1415,7 @@ until it is closed (or end a line with `\`). The commands:
 | Command | Does |
 |---|---|
 | `:stack`, `:clear` | show the data stack (`<N> ...`); empty it, keeping the definitions |
-| `:autostack [on\|off]` | show the stack after each line run (`L2_REPL_STACK=1` starts with it on) |
+| `:autostack [on\|off]` | show the stack after each line run, when it is not empty (`L2_REPL_STACK=1` starts with it on) |
 | `:words [filter]` | the defined words, those containing the filter |
 | `:type`, `:doc`, `:effect`, `:asm WORD` | a word's definition, documentation comment, stack effect, assembly |
 | `:call WORD` | run a word |
@@ -1474,8 +1477,10 @@ analysis of the file and its imports):
 
 The checks run the tree's l2s (`--compiler PATH` for another).
 
-Programs run in windows, on pseudo-terminals. Their output becomes the buffer's
-text, with escape sequences left out:
+Programs run in windows, on pseudo-terminals. A terminal emulator
+(`libs/vt.sl`) draws their output, so full-screen programs (vim, less, top)
+work. The buffer's text is the screen, in the program's colours, after the
+lines that scrolled off it:
 
 - `:term [CMD]` runs a shell, or `sh -c CMD`.
 - `:repl [FILE]` runs the compiler's REPL.
@@ -1485,7 +1490,7 @@ text, with escape sequences left out:
   when no range is given. It starts the REPL when none is running.
 
 In such a window, `i` (or `a I A o O`) types to the program, and Esc goes back to
-normal mode. Enter on a line that names a place (`FILE:LINE[:COL]`, as the compilers'
+normal mode (Ctrl-\ sends an Esc to the program). Enter on a line that names a place (`FILE:LINE[:COL]`, as the compilers'
 errors do) goes there, in the file's window. `:doc [WORD]` shows a word's effect,
 place, comment and source in a window.
 

@@ -65904,7 +65904,7 @@ static void repl_help(Repl *r) {
     static const char *const cmds[][2] = {
         {":help", "show this help"},
         {":stack", "display the data stack"},
-        {":autostack [on|off]", "show the stack after each line run"},
+        {":autostack [on|off]", "show the stack after each line run (when not empty)"},
         {":clear", "clear the data stack (keep definitions)"},
         {":words [filter]", "list defined words (optionally filtered)"},
         {":type <word>", "show word info / signature"},
@@ -66124,7 +66124,7 @@ static int cli_repl(const char *file, StrVec *include_dirs, const char *temp_dir
         bool is_import = !strcmp(first, "import");
         bool is_def = repl_def_keyword(first);
         bool ok = repl_eval(&r, block, NULL);
-        if (ok && r.autostack && !is_import && !is_def) repl_show_stack(&r);
+        if (ok && r.autostack && !is_import && !is_def && r.ctx->vm.stack.len) repl_show_stack(&r);
         size_t bl = strlen(block);
         while (bl && isspace((unsigned char)block[bl - 1])) block[--bl] = 0;
         if (ok && is_import) {

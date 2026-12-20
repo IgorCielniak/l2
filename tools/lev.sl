@@ -55,8 +55,9 @@
 # diagnostics; --compiler PATH names the compiler, the tree's l2s by
 # default).
 #
-# Programs in windows, on pseudo-terminals (their output the buffer's text,
-# escape sequences left out): :term [CMD] (a shell, or sh -c CMD), :repl
+# Programs in windows, on pseudo-terminals (their output drawn on a screen,
+# libs/vt.sl, in their colours, the buffer's text the lines that went off
+# it and the screen): :term [CMD] (a shell, or sh -c CMD), :repl
 # [FILE] (the compiler's REPL), :run (the L2 file built and run), :test
 # [ARGS] (`l2 test`); :[range]send types the lines (the definition at the
 # cursor without a range) to the REPL's window, starting one.  In such a window i a I A o O type to the program (Esc
@@ -88,6 +89,7 @@ flags "--no-dce --word-table -l ../build/libl2.a -l c"
 import ../libs/tui.sl
 import ../libs/tui_ev.sl
 import ../libs/text.sl
+import ../libs/vt.sl
 import ../libs/l2lsp.sl
 import stdlib.sl
 import str.sl
@@ -150,16 +152,18 @@ struct Buf
     field namen 8
 end
 
-# A program on a pseudo-terminal, its output the buffer's text.
+# A program on a pseudo-terminal, its output drawn on its screen (vt.sl),
+# the buffer's text the lines that went off it, then the screen's.
 struct Term
     field pid 8
     field fd 8                  # the master (-1 once its output ended)
     field w 8                   # the loop's watchers of the master and of the program's end
     field cw 8
-    # (esc: where an escape sequence is: 0 none, 1 after ESC, 2 CSI, 3 a
-    # string (OSC ...), 4 ESC in one, 5 one byte more)
-    field esc 8
-    field cr 8                  # 1 after a \r that no \n followed yet
+    field vt 8                  # its screen (vt.sl)
+    field hist 8                # where in the buffer the screen's text starts (the lines before went off it)
+    field scr 8                 # the screen's text as the buffer has it, and the cursor's offset in it
+    field scrn 8
+    field scur 8
     field code 8                # the exit code, once it ended (done 1)
     field done 8
     field rows 8                # the size the program was told
@@ -3991,7 +3995,12 @@ word digits 1 swap while dup 9 > do 10 / swap 1 + swap end drop end
 
 #gutter [* | win] -> [* | cols]
 # The columns of the line numbers (0 without them).
-word gutter g_number @ not if drop 0 ret end Win.buf@ drop nlines digits 1 + 3 max end
+word gutter
+    g_number @ not if drop 0 ret end
+    # (a terminal's window: the program's columns, none for numbers)
+    Win.buf@ term? if 0 ret end
+    nlines digits 1 + 3 max
+end
 
 #scroll-to-cursor [*] -> [*]
 # The window's top line and first column moved so that the cursor shows.
@@ -4017,6 +4026,27 @@ word sel-range
     2dup min -rot max next-char
 end
 
+#term-row [*, buf | line] -> [* | row]
+# The row of a terminal's screen the line of its buffer shows (-1: none;
+# the line went off the screen, or the buffer is no terminal's).
+word term-row
+    with b l in
+        b @ term? not if -1 ret end
+        b @ Buf.term@
+        with t in
+            l @ b @ Buf.tb@ t @ Term.hist@ tb_line_of -
+            dup 0 < over t @ Term.vt@ vt_rows >= or if drop -1 end
+        end
+    end
+end
+
+#vt-attr [* | vt_attr] -> [* | attr]
+# A vt.sl attribute as tui.sl's: the colours and bold, dim, italic,
+# underline and reverse.
+word vt-attr
+    dup 0x1ff band 8 shl over 9 shr 0x1ff band 17 shl bor swap 18 shr 31 band bor
+end
+
 #draw-line [*, win, row, line, sel_s | sel_e] -> [*]
 # A line of text in the window's row: highlighted, the selection reversed.
 word draw-line
@@ -4026,7 +4056,8 @@ word draw-line
         with x0 xe left a n ls in
             w @ Win.buf@ l2-file?
             dup if l @ hl-state-at a @ n @ rot hl-line drop end
-            with hl in
+            w @ Win.buf@ l @ term-row
+            with hl tr in
                 0 0
                 with p col in
                     while p @ n @ < do
@@ -4034,7 +4065,9 @@ word draw-line
                         a @ n @ p @ g-next
                         with cw np in
                             col @ left @ >= col @ cw @ + left @ - x0 @ + xe @ <= and if
-                                hl @ if g_hl @ strbuf_data p @ + c@ hl-attr else 0 end
+                                hl @ if g_hl @ strbuf_data p @ + c@ hl-attr else
+                                    tr @ 0 >= if w @ Win.buf@ Buf.term@ Term.vt@ tr @ col @ vt_cell vt_cell_attr vt-attr else 0 end
+                                end
                                 ls @ p @ + ss @ >= ls @ p @ + se @ < and if TUI_REVERSE bor end
                                 l @ p @ rot diag-attr
                                 with at in
@@ -4249,6 +4282,8 @@ word draw
     g_scr @ tui_rows g_scr @ tui_cols
     with rows cols in
         g_root @ 0 0 rows @ 1 - 1 max cols @ layout
+        # (a terminal's program told its window's size)
+        g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ term? if term-resize else drop end end
         g_wins @ da_len upto g_wins @ swap da_get draw-win end
         g_root @ draw-seps
         g_popup @ strbuf_len if rows @ cols @ draw-popup end
@@ -4325,80 +4360,86 @@ word term-append
     end
 end
 
-#term-cut-line [* | buf] -> [*]
-# A lone \r: the buffer's last line emptied (the program writes it again).
-word term-cut-line
-    Buf.tb@
-    with tb in
-        tb @ tb @ tb @ tb_len tb_line_of tb_line_start
-        tb @ tb_len over -
-        dup 0 > if tb @ -rot tb_delete tb @ tb_mark_saved else 2drop end
+#term-at-cursor? [*, win | buf] -> [* | flag]
+# The window shows the terminal's buffer, its cursor on the screen's text
+# (not in the lines that went off it), so it goes on with the program's.
+word term-at-cursor?
+    with w b in
+        w @ Win.buf@ b @ != if 0 ret end
+        w @ Win.cur@ tb_mark_pos b @ Buf.term@ Term.hist@ >=
     end
 end
 
-#term-backspace [* | buf] -> [*]
-# A backspace from the program: the byte before the end goes (not a
-# newline).
-word term-backspace
-    Buf.tb@
-    with tb in
-        tb @ tb_len 0 == if ret end
-        tb @ tb @ tb_len 1 - tb_byte 10 == if ret end
-        tb @ tb @ tb_len 1 - 1 tb_delete tb @ tb_mark_saved
+#term-cursor [* | buf] -> [* | pos]
+# Where the program's cursor is in its buffer.
+word term-cursor
+    Buf.term@ dup Term.hist@ swap Term.scur@ +
+end
+
+#term-redraw [* | buf] -> [*]
+# The buffer brought up to the terminal's screen: the lines that went off
+# it kept before it, the screen's text replaced (only where it changed),
+# the windows on it following the program's cursor; on the alternate
+# screen they show the screen from its top.
+word term-redraw
+    dup Buf.term@
+    with b t in
+        b @ Buf.tb@ t @ Term.vt@
+        with tb v in
+            # (the program's questions answered)
+            v @ vt_take_reply
+            with ra rn in
+                rn @ 0 > t @ Term.fd@ 0 >= and if t @ Term.fd@ ra @ rn @ write_all drop end
+                ra @ rn @ str_free
+            end
+            # (the windows that follow, as they were: on the screen's text, or typing to it)
+            4 da_new
+            g_wins @ da_len upto
+                g_wins @ swap da_get
+                dup b @ term-at-cursor? over Win.buf@ b @ == g_mode @ M_INSERT == and or if da_push else drop end
+            end
+            v @ vt_take_scrolled v @ vt_text
+            with follow sa sn na nn cur in
+                sa @ sn @ na @ nn @ str_cat
+                with ca cn in
+                    # (the parts the old text and the new share, at their start and end)
+                    t @ Term.scr@ t @ Term.scrn@
+                    with oa on in
+                        0 while dup on @ < over cn @ < and if oa @ over + c@ ca @ 2 pick + c@ == else 0 end do 1 + end
+                        0 while dup on @ 3 pick - < over cn @ 4 pick - < and
+                            if oa @ on @ + over - 1 - c@ ca @ cn @ + 2 pick - 1 - c@ == else 0 end do 1 + end
+                        with pre suf in
+                            on @ pre @ - suf @ - cn @ pre @ - suf @ - or if
+                                tb @ t @ Term.hist@ pre @ + on @ pre @ - suf @ - ca @ pre @ + cn @ pre @ - suf @ - tb_replace
+                            end
+                        end
+                        oa @ if oa @ on @ str_free end
+                    end
+                    ca @ cn @ str_free
+                end
+                sa @ sn @ str_free
+                t @ t @ Term.hist@ sn @ + Term.hist!
+                t @ na @ Term.scr! t @ nn @ Term.scrn! t @ cur @ Term.scur!
+                tb @ tb_mark_saved
+                follow @ da_len upto
+                    follow @ swap da_get
+                    dup Win.cur@ b @ term-cursor tb_mark_set
+                    v @ vt_alt? if dup tb @ t @ Term.hist@ tb_line_of Win.top! end
+                    drop
+                end
+                follow @ da_free
+            end
+        end
     end
 end
 
 #term-feed [*, buf, addr | len] -> [*]
-# Output of the program into its buffer: escape sequences (colours, cursor
-# movements, titles) left out, \r\n read as a newline, a lone \r as the
-# start of the line written again, backspaces taking a byte back.
+# Output of the program: drawn on its screen (vt.sl), and the buffer
+# brought up to it.
 word term-feed
     with b a n in
-        n @ 16 + strbuf_new
-        with sb in
-            n @ upto a @ swap + c@ b @ swap sb @ swap term-byte end
-            b @ sb @ strbuf_str term-append
-            sb @ strbuf_free
-        end
-    end
-end
-
-#term-byte [*, buf, sb | byte] -> [*]
-# A byte of the program's output: kept in sb (written to the buffer at
-# the end of the part, or before a \r or backspace acts on what is there).
-word term-byte
-    with b sb c in
-        b @ Buf.term@
-        with t in
-            t @ Term.esc@ if t @ t @ Term.esc@ c @ esc-next Term.esc! ret end
-            c @ 27 == if t @ 1 Term.esc! ret end
-            c @ 13 == if t @ 1 Term.cr! ret end
-            c @ 10 == if t @ 0 Term.cr! sb @ 10 strbuf_append_char drop ret end
-            c @ 8 == if b @ sb @ strbuf_str term-append sb @ strbuf_reset drop b @ term-backspace ret end
-            c @ 32 < c @ 9 != and if ret end
-            t @ Term.cr@ if
-                t @ 0 Term.cr!
-                b @ sb @ strbuf_str term-append sb @ strbuf_reset drop b @ term-cut-line
-            end
-            sb @ c @ strbuf_append_char drop
-        end
-    end
-end
-
-#esc-next [*, state | byte] -> [* | state]
-# The escape sequence's state after the byte (0: it ended).
-word esc-next
-    with st c in
-        st @ 1 == if
-            c @ 91 == if 2 ret end
-            c @ 93 == c @ 80 == or c @ 88 == or c @ 94 == or c @ 95 == or if 3 ret end
-            c @ 40 >= c @ 47 <= and if 5 ret end
-            0 ret
-        end
-        st @ 2 == if c @ 64 >= c @ 126 <= and if 0 else 2 end ret end
-        st @ 3 == if c @ 7 == if 0 ret end c @ 27 == if 4 else 3 end ret end
-        st @ 4 == if c @ 92 == if 0 else 3 end ret end
-        0
+        b @ Buf.term@ Term.vt@ a @ n @ vt_feed
+        b @ term-redraw
     end
 end
 
@@ -4475,6 +4516,7 @@ word term-start
                 Term.size halloc dup Term.size 0 memset
                 with b t in
                     t @ pid @ Term.pid! t @ fd @ Term.fd! t @ rows @ Term.rows! t @ cols @ Term.cols!
+                    t @ rows @ cols @ vt_new dup 1 vt_split_rows Term.vt!
                     t @ 0 Term.w! t @ 0 Term.cw! t @ 5000 Term.wait!
                     b @ t @ Buf.term!
                     na @ nn @ str_copy b @ swap Buf.namen! b @ swap Buf.name!
@@ -4531,10 +4573,24 @@ end
 word term-key
     with k in
         k @ TUI_KEY_ESC == if g_mode M_NORMAL ! clamp-normal ret end
-        k @ TUI_KEY_PASTE_START == k @ TUI_KEY_PASTE_END == or if ret end
-        k @ 28 == if cbuf "\e" term-send ret end
+        cbuf Buf.term@ Term.vt@
+        with v in
+            k @ TUI_KEY_PASTE_START == k @ TUI_KEY_PASTE_END == or if
+                v @ vt_bracketed_paste? if cbuf k @ TUI_KEY_PASTE_START == if "\e[200~" else "\e[201~" end term-send end
+                ret
+            end
+            k @ 28 == if cbuf "\e" term-send ret end
+            v @ vt_app_cursor? if
+                k @ TUI_KEY_UP == if cbuf "\eOA" term-send ret end
+                k @ TUI_KEY_DOWN == if cbuf "\eOB" term-send ret end
+                k @ TUI_KEY_RIGHT == if cbuf "\eOC" term-send ret end
+                k @ TUI_KEY_LEFT == if cbuf "\eOD" term-send ret end
+                k @ TUI_KEY_HOME == if cbuf "\eOH" term-send ret end
+                k @ TUI_KEY_END == if cbuf "\eOF" term-send ret end
+            end
+        end
         cbuf k @ key-bytes term-send
-        tlen cpos!
+        cbuf term-cursor cpos!
     end
 end
 
@@ -4543,7 +4599,7 @@ end
 # the end.
 word term-insert
     cbuf Buf.term@ Term.done@ if "the program has ended" say-err ret end
-    g_mode M_INSERT ! tlen cpos!
+    g_mode M_INSERT ! cbuf term-cursor cpos!
 end
 
 #term-resize [* | win] -> [*]
@@ -4554,7 +4610,9 @@ word term-resize
         t @ Term.done@ if ret end
         t @ Term.rows@ w @ Win.h@ != t @ Term.cols@ w @ Win.w@ != or if
             t @ w @ Win.h@ Term.rows! t @ w @ Win.w@ Term.cols!
+            t @ Term.vt@ w @ Win.h@ 1 max w @ Win.w@ 1 max vt_resize
             t @ Term.fd@ w @ Win.h@ 1 max w @ Win.w@ 1 max pty_resize drop
+            w @ Win.buf@ term-redraw
         end
     end
 end
@@ -4770,11 +4828,39 @@ word leading-number
     end
 end
 
+#term-logical-line [* | line] -> [*, addr | len]
+# The line of a terminal's buffer with the rows a long line wrapped across
+# (those before it and after it that fill the program's columns, as a
+# terminal wraps them) joined to it (a new string).
+word term-logical-line
+    cbuf Buf.term@ Term.cols@
+    with l cols in
+        l @
+        while dup 0 > if dup 1 - ltext with a n in a @ n @ str_width a @ n @ str_free end cols @ >= else 0 end do 1 - end
+        256 strbuf_new
+        with first sb in
+            first @
+            begin
+                dup nlines >= if break end
+                dup ltext
+                with a n in
+                    sb sb @ a @ n @ strbuf_append !
+                    a @ n @ str_width a @ n @ str_free
+                end
+                cols @ < over l @ >= and if break end
+                1 +
+            again
+            drop
+            sb @ strbuf_detach
+        end
+    end
+end
+
 #c-goto-place [*] -> [*]
 # Enter in a terminal's buffer: to the place (FILE:LINE:COL) on the
 # cursor's line, in the window below or above that shows a file.
 word c-goto-place
-    cline ltext
+    cline term-logical-line
     with a n in
         a @ n @ place-in
         with pa pn l c found in

@@ -1,0 +1,3 @@
+{
+  "description": "libs/vt.sl: escape sequences drawn on a screen (cursor moves, wrapping, erasing, insert and delete, a scroll region, the lines scrolled off, reports, the alternate screen, colours, line drawing, wide characters, bad UTF-8, resizing) and the screen as text"
+}

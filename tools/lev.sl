@@ -39,7 +39,11 @@
 #   Ctrl-O Tab             back, forward in the jump list (G gg / ? n N * #
 #                          % { } H M L marks :N gd are jumps)
 #   q{a-z} @{a-z} @@       record a macro, play it, again
-#   v V                    visual: characters, lines (o: the other end)
+#   v V Ctrl-V             visual: characters, lines, a block (o: the other end;
+#                          O: a block's other side; I A: an insert on each line,
+#                          before the block or after it; r{c}: each character;
+#                          $: a block to each line's end; p of a block's yank
+#                          pastes it as a block)
 #   Ctrl-W s v w h j k l c o   windows: split, side by side, next, move, close, only
 #   Ctrl-W + - < > _ | =   their sizes: higher, lower, wider, narrower, the most, equal
 #   Ctrl-W x r R K J H L   their places: exchange, rotate, to the top, bottom, left, right
@@ -135,6 +139,7 @@ const M_INSERT 1
 const M_VISUAL 2
 const M_VLINE 3
 const M_CMD 4
+const M_VBLOCK 5
 
 # What a motion covers with an operator: up to the position (not
 # included), up to it and the character there, or whole lines.
@@ -372,6 +377,13 @@ global g_is_pos                 # where the cursor was when / or ? began (-1: no
 global g_hl_pat                 # the pattern hl-regex compiled (a strbuf), and the regex (0: none)
 global g_hl_re
 global g_shl                    # the matches on the line being drawn: start and end pairs (a dyn_arr)
+global g_bi                     # an insert on many lines (visual block's I A c): 1 while it runs,
+global g_bi_l1                  # ... its lines, the column (-1: each line's end),
+global g_bi_l2
+global g_bi_col
+global g_bi_pad                 # ... 1: shorter lines padded with spaces to the column,
+global g_bi_start               # ... and where the text typed starts (a mark)
+global g_bi_first               # ... 1: at each line's first non-blank
 
 #push [*, cell | x] -> [*]
 # Pushes x onto the dyn_arr the cell holds (the cell gets the array back:
@@ -443,6 +455,10 @@ word cline cpos line-of end
 
 #blank-line? [* | line] -> [* | flag]
 word blank-line? dup lend swap lstart == end
+
+#visual? [*] -> [* | flag]
+# Whether the editor is in visual mode (characters, lines or a block).
+word visual? g_mode @ M_VISUAL == g_mode @ M_VLINE == or g_mode @ M_VBLOCK == or end
 
 #count1 [*] -> [* | n]
 # The count, 1 for none.
@@ -1700,7 +1716,7 @@ end
 word idle?
     g_pend @ da_len 0 == g_op @ 0 == and g_count @ 0 == and g_charq @ 0 == and
     g_regsel @ 0 < and g_ctrlw @ 0 == and
-    g_mode @ M_NORMAL == g_mode @ M_VISUAL == or g_mode @ M_VLINE == or and
+    g_mode @ M_NORMAL == visual? or and
 end
 
 #reset-op [*] -> [*]
@@ -1944,7 +1960,7 @@ end
 word tobj-finish
     with p st in
         g_op @ if st @ p @ g_mkind @ apply-op ret end
-        g_mode @ M_VISUAL == g_mode @ M_VLINE == or not if reset-op ret end
+        visual? not if reset-op ret end
         g_mkind @ MK_LINE == if g_mode M_VLINE ! end
         g_vanchor @ st @ tb_mark_set
         g_mkind @ MK_EXCL == p @ st @ > and if
@@ -2568,6 +2584,7 @@ word c-paste
     reg-get
     with af a n l in
         n @ 0 == if ret end
+        l @ 2 == if a @ n @ af @ paste-block ret end
         a @ n @ count1 str_repeat
         with ta tn in
             l @ if
@@ -2816,18 +2833,325 @@ end
 # Out of visual mode.
 word visual-end
     g_vanchor @ if ctb g_vanchor @ tb_mark_free g_vanchor 0 ! end
-    g_mode @ M_VISUAL == g_mode @ M_VLINE == or if g_mode M_NORMAL ! end
+    visual? if g_mode M_NORMAL ! end
 end
 
 #v-op [* | op] -> [*]
 # An operator on the selection.
 word v-op
+    g_mode @ M_VBLOCK == if blk-op ret end
     g_mode @ M_VLINE == if MK_LINE else MK_INCL end
     g_vanchor @ tb_mark_pos cpos
     with op kind a b in
         visual-end
         g_op op @ !
         a @ b @ kind @ apply-op
+    end
+end
+
+#pos-col [* | pos] -> [* | col]
+# The column of the character at pos.
+word pos-col
+    dup line-of dup ltext rot lstart
+    with p a n ls in a @ n @ p @ ls @ - off-col a @ n @ str_free end
+end
+
+#pos-col-end [* | pos] -> [* | col]
+# The column after the character at pos (one past its start on an empty
+# line or at the line's end).
+word pos-col-end
+    dup pos-col swap dup next-char
+    2dup == if 2drop 1 + else nip pos-col nip end
+end
+
+#blk-rect [*] -> [*, line1, line2, col1 | col2]
+# Visual block's lines (first, last) and columns (from, to: not included;
+# a large number when $ took it to each line's end).
+word blk-rect
+    g_vanchor @ tb_mark_pos cpos
+    with a b in
+        a @ line-of b @ line-of 2dup min -rot max
+        a @ pos-col b @ pos-col min
+        g_win @ Win.want@ 0 < if 1 40 shl else a @ pos-col-end b @ pos-col-end max end
+    end
+end
+
+#blk-span [*, line, col1 | col2] -> [*, start | end]
+# The line's characters between the columns: their positions (the same
+# one twice when the line is too short).
+word blk-span
+    with l c1 c2 in
+        l @ ltext l @ lstart
+        with a n ls in
+            a @ n @ c1 @ col-off ls @ +
+            c2 @ 1 40 shl >= if n @ else a @ n @ c2 @ col-off end ls @ +
+            a @ n @ str_free
+        end
+    end
+end
+
+#blk-text [*] -> [*, addr | len]
+# The block's text: its lines' parts, a newline after each but the last
+# (a new string).
+word blk-text
+    blk-rect
+    with l1 l2 c1 c2 in
+        64 strbuf_new
+        l2 @ l1 @ - 1 + upto
+            l1 @ +
+            with l in
+                l @ l1 @ > if 10 strbuf_append_char end
+                l @ c1 @ c2 @ blk-span over - slice
+                with ta tn in ta @ tn @ strbuf_append ta @ tn @ str_free end
+            end
+        end
+        strbuf_detach
+    end
+end
+
+#blk-yank [*] -> [*]
+# The block's text into the register, as a block.
+word blk-yank blk-text with ta tn in ta @ tn @ 2 reg-set ta @ tn @ str_free end end
+
+#blk-delete [*] -> [*]
+# The block's text deleted from each of its lines (into the register,
+# as a block), the cursor at its top left.
+word blk-delete
+    blk-yank
+    blk-rect
+    with l1 l2 c1 c2 in
+        l2 @ l1 @ - 1 + for
+            l1 @ r@ 1 - + c1 @ c2 @ blk-span over - del
+        end
+        l1 @ c1 @ goto-col cpos!
+    end
+end
+
+#col-pos-pad [*, line, col | pad] -> [* | pos]
+# The position at the column on the line; a line too short for it padded
+# with spaces up to it (pad 1), or -1 (pad 0).
+word col-pos-pad
+    with l c pad in
+        l @ ltext l @ lstart
+        with a n ls in
+            a @ n @ n @ off-col
+            with w in
+                a @ n @ str_free
+                w @ c @ >= if l @ ltext 2dup c @ col-off ls @ + -rot str_free ret end
+                pad @ not if -1 ret end
+                " " c @ w @ - str_repeat
+                with pa pn in ls @ n @ + pa @ pn @ ins pa @ pn @ str_free end
+                ls @ n @ + c @ w @ - +
+            end
+        end
+    end
+end
+
+#bi-start [*, line1, line2, col, pad | pos] -> [*]
+# Insert mode at pos, for an insert on many lines: what is typed there
+# goes on lines line1 to line2 too, at the column (-1: each line's end)
+# when Esc ends it.
+word bi-start
+    with l1 l2 c pad p in
+        g_bi 1 ! g_bi_l1 l1 @ ! g_bi_l2 l2 @ ! g_bi_col c @ ! g_bi_pad pad @ ! g_bi_first 0 !
+        ctb p @ 0 tb_mark_new g_bi_start swap !
+        p @ enter-insert
+    end
+end
+
+#bi-finish [*] -> [*]
+# Esc after an insert on many lines: the text typed on the first line
+# (none when it went past it) on the others too.
+word bi-finish
+    g_bi 0 !
+    g_bi_start @ tb_mark_pos
+    with st in
+        ctb g_bi_start @ tb_mark_free
+        cpos st @ < st @ line-of cline != or if ret end
+        st @ cpos st @ - slice
+        with ta tn in
+            tn @ 0 > if
+                g_bi_l2 @ g_bi_l1 @ - for
+                    g_bi_l1 @ r@ +
+                    with l in
+                        g_bi_first @ if l @ first-nonblank else
+                            g_bi_col @ 0 < if l @ lend else l @ g_bi_col @ g_bi_pad @ col-pos-pad end
+                        end
+                        dup 0 >= if ta @ tn @ ins else drop end
+                    end
+                end
+            end
+            ta @ tn @ str_free
+        end
+    end
+end
+
+#blk-op [* | op] -> [*]
+# An operator on visual block's selection: d y c ~ U u on each line's
+# part, > and < on its lines.
+word blk-op
+    with op in
+        blk-rect
+        with l1 l2 c1 c2 in
+            op @ 100 == if blk-delete visual-end clamp-normal ret end
+            op @ 121 == if blk-yank visual-end l1 @ c1 @ goto-col cpos! ret end
+            op @ 99 == if
+                blk-delete visual-end
+                l1 @ l2 @ c1 @ 0 l1 @ c1 @ 1 col-pos-pad bi-start
+                ret
+            end
+            op @ 62 == op @ 60 == or if
+                visual-end l1 @ l2 @ op @ 62 == if 1 else -1 end shift-lines l1 @ first-nonblank cpos! ret
+            end
+            op @ 126 == op @ 85 == or op @ 117 == or if
+                op @ 126 == if 0 else op @ 85 == if 1 else 2 end end
+                with how in
+                    l2 @ l1 @ - 1 + upto l1 @ + c1 @ c2 @ blk-span how @ op-case end
+                end
+                visual-end l1 @ c1 @ goto-col cpos!
+            end
+        end
+    end
+end
+
+#v-insert [* | append] -> [*]
+# I (0) and A (1) in visual mode: an insert on each of the selection's
+# lines, before the block (I) or after it (A, at each line's end after
+# $); for lines and characters at each line's first non-blank (I) or its
+# end (A).
+word v-insert
+    with ap in
+        g_mode @ M_VBLOCK == if
+            blk-rect
+            with l1 l2 c1 c2 in
+                visual-end
+                ap @ if
+                    c2 @ 1 40 shl >= if
+                        l1 @ l2 @ -1 0 l1 @ lend bi-start
+                    else
+                        l1 @ l2 @ c2 @ 1 l1 @ c2 @ 1 col-pos-pad bi-start
+                    end
+                else
+                    l1 @ l2 @ c1 @ 0 l1 @ c1 @ 1 col-pos-pad bi-start
+                end
+            end
+            ret
+        end
+        g_vanchor @ tb_mark_pos line-of cline 2dup min -rot max
+        with l1 l2 in
+            visual-end
+            ap @ if
+                l1 @ l2 @ -1 0 l1 @ lend bi-start
+            else
+                # (each line's own first non-blank)
+                l1 @ l2 @ 0 0 l1 @ first-nonblank bi-start
+                g_bi_first 1 !
+            end
+        end
+    end
+end
+
+#sel-lines [*] -> [*, first | last]
+# The lines the selection is on (visual mode).
+word sel-lines g_vanchor @ tb_mark_pos line-of cline 2dup min -rot max end
+
+#sel-span [* | line] -> [*, start | end]
+# The selection's part of the line (not its newline): visual block's
+# columns, or the characters or lines selected.
+word sel-span
+    with l in
+        g_mode @ M_VBLOCK == if blk-rect with l1 l2 c1 c2 in l @ c1 @ c2 @ blk-span end ret end
+        sel-range
+        with ss se in ss @ l @ lstart max se @ l @ lend min over max end
+    end
+end
+
+#v-replace-char [* | key] -> [*]
+# r{c} in visual mode: each character selected replaced (newlines kept).
+word v-replace-char
+    with k in
+        k @ TUI_KEY_ESC == k @ TUI_KEY_ENTER == or if visual-end clamp-normal ret end
+        sel-lines
+        8 alloc
+        with l1 l2 buf in
+            buf @ k @ utf8_encode
+            with bl in
+                l2 @ l1 @ - 1 + upto
+                    l1 @ + sel-span
+                    with ps pe in
+                        ps @ pe @ ps @ - slice
+                        with ta tn in
+                            0 0
+                            with cnt p in
+                                while p @ tn @ < do ta @ tn @ p @ g-next p swap ! cnt cnt @ 1 + ! end
+                                buf @ bl @ cnt @ str_repeat
+                                with ra rn in ctb ps @ pe @ ps @ - ra @ rn @ tb_replace ra @ rn @ str_free end
+                            end
+                            ta @ tn @ str_free
+                        end
+                    end
+                end
+            end
+            buf @ 8 free
+            l1 @ sel-span drop
+            visual-end cpos! clamp-normal
+        end
+    end
+end
+
+#blk-other-col [*] -> [*]
+# O in visual block mode: the cursor to the other end of its line of the
+# block (the anchor to the cursor's column).
+word blk-other-col
+    g_mode @ M_VBLOCK != if v-other ret end
+    g_vanchor @ tb_mark_pos
+    with a in
+        a @ line-of cur-col goto-col
+        cline a @ pos-col goto-col
+        with na nc in g_vanchor @ na @ tb_mark_set nc @ cpos! set-want end
+    end
+end
+
+#blk-paste [*] -> [*]
+# p in visual block mode: the block replaced by the register (which gets
+# the block).
+word blk-paste
+    reg-get
+    with a n l in
+        a @ n @ str_copy l @
+        with ca cn cl in
+            blk-delete visual-end
+            g_regs @ 0 da_get strbuf_str str_copy g_reglines @ 0 da_get
+            with da dn dl in
+                ca @ cn @ cl @ reg-set
+                0 c-paste
+                da @ dn @ dl @ reg-set
+                da @ dn @ str_free
+            end
+            ca @ cn @ str_free
+        end
+    end
+end
+
+#paste-block [*, addr, len | after] -> [*]
+# A block's text (lines between newlines) pasted at the cursor's column
+# (after the cursor's character: after 1), a part on each line from the
+# cursor's, lines added at the end and lines too short padded.
+word paste-block
+    with a n af in
+        cline af @ if cpos pos-col-end else cur-col end
+        a @ n @ 10 split_char
+        with l0 c parts in
+            parts @ strlist_len upto
+                with i in
+                    l0 @ i @ + nlines >= if tlen "\n" ins end
+                    l0 @ i @ + c @ 1 col-pos-pad
+                    parts @ i @ strlist_get ins
+                end
+            end
+            parts @ strlist_free
+            l0 @ c @ goto-col cpos!
+        end
     end
 end
 
@@ -2842,6 +3166,7 @@ end
 # p in visual mode: the selection replaced by the register (which gets the
 # text replaced).
 word v-paste
+    g_mode @ M_VBLOCK == if blk-paste ret end
     reg-get
     with a n l in
         a @ n @ str_copy l @
@@ -3084,6 +3409,7 @@ word insert-key
         k @ TUI_KEY_PASTE_START == if g_pasting 1 ! ret end
         k @ TUI_KEY_PASTE_END == if g_pasting 0 ! ret end
         k @ TUI_KEY_ESC == if
+            g_bi @ if bi-finish end
             g_mode M_NORMAL !
             ai-drop
             cpos cline lstart > if cpos prev-char cpos! end
@@ -3816,6 +4142,7 @@ word define-keys
     KM_NORMAL "." q( c-dot ) key-map
     KM_NORMAL "v" q( M_VISUAL c-visual ) key-map
     KM_NORMAL "V" q( M_VLINE c-visual ) key-map
+    KM_NORMAL "<C-v>" q( M_VBLOCK c-visual ) key-map
     KM_NORMAL ":" q( c-cmdline ) key-map
     KM_NORMAL "m" q( g_charq &mark-set-char ! ) key-map
     KM_NORMAL "q" q( c-q ) key-map
@@ -3842,6 +4169,11 @@ word define-keys
     KM_VISUAL "v" q( M_VISUAL c-visual ) key-map
     KM_VISUAL "V" q( M_VLINE c-visual ) key-map
     KM_VISUAL "o" q( v-other ) key-map
+    KM_VISUAL "O" q( blk-other-col ) key-map
+    KM_VISUAL "<C-v>" q( M_VBLOCK c-visual ) key-map
+    KM_VISUAL "I" q( 0 v-insert ) key-map
+    KM_VISUAL "A" q( 1 v-insert ) key-map
+    KM_VISUAL "r" q( g_charq &v-replace-char ! ) key-map
     KM_VISUAL "d" q( 100 v-op ) key-map
     KM_VISUAL "x" q( 100 v-op ) key-map
     KM_VISUAL "<Del>" q( 100 v-op ) key-map
@@ -3971,7 +4303,7 @@ word define-key-docs
     KM_NORMAL "g- g+" "to the change made before, after this one, on whichever branch of the undo tree" doc-key
     KM_NORMAL "]d [d" "the next diagnostic, the one before" doc-key
     KM_NORMAL "MODES, WINDOWS, FILES" doc-key-head
-    KM_NORMAL "v V" "visual mode: characters, lines (|visual|)" doc-key
+    KM_NORMAL "v V <C-v>" "visual mode: characters, lines, a block (|visual|)" doc-key
     KM_NORMAL ":" "the command line (|commands|)" doc-key
     KM_NORMAL "<C-w>" "<C-w>{c}: the windows (|windows|)" doc-key
     KM_NORMAL "<C-g>" "the file's name, whether it changed, its lines" doc-key
@@ -3981,8 +4313,10 @@ word define-key-docs
     # visual mode
     KM_VISUAL "THE SELECTION" doc-key-head
     KM_VISUAL "<Esc>" "back to normal mode" doc-key
-    KM_VISUAL "v V" "characters, lines (the same one again: back to normal mode)" doc-key
+    KM_VISUAL "v V <C-v>" "characters, lines, a block (columns of lines; the same one again: back to normal mode)" doc-key
     KM_VISUAL "o" "the cursor to the selection's other end" doc-key
+    KM_VISUAL "O" "in a block: the cursor to the other end of its line of it" doc-key
+    KM_VISUAL "$" "in a block: to each line's end" doc-key
     KM_VISUAL "OPERATORS ON IT" doc-key-head
     KM_VISUAL "d x <Del>" "delete it" doc-key
     KM_VISUAL "y" "yank it" doc-key
@@ -3991,6 +4325,8 @@ word define-key-docs
     KM_VISUAL "~ U u" "swap its case, upper case, lower case" doc-key
     KM_VISUAL "J" "join its lines" doc-key
     KM_VISUAL "p" "replace it by the register (which gets the text replaced)" doc-key
+    KM_VISUAL "r" "r{c}: each of its characters replaced by c" doc-key
+    KM_VISUAL "I A" "insert on each of its lines: before the block, after it (at each line's end after $); for lines and characters at each line's first non-blank, its end" doc-key
     KM_VISUAL ":" "the command line" doc-key
     KM_VISUAL "<F1>" "this help" doc-key
 end
@@ -5193,7 +5529,8 @@ word draw-win
         with saved in
             w @ saved @ == if scroll-to-cursor end
             w @ gutter sel-range w @ saved @ != if 2drop -1 -1 end
-            with gw ss se in
+            w @ saved @ == g_mode @ M_VBLOCK == and if blk-rect else -1 -1 0 0 end
+            with gw ss se bl1 bl2 bc1 bc2 in
                 w @ Win.h@ upto
                     with i in
                         w @ Win.top@ i @ +
@@ -5210,7 +5547,9 @@ word draw-win
                                             g_scr @ r @ w @ Win.col@ gw @ nn @ - 1 - + na @ nn @ at @ tui_put drop
                                         end
                                     end
-                                    w @ r @ l @ ss @ se @ draw-line
+                                    w @ r @ l @
+                                    l @ bl1 @ >= l @ bl2 @ <= and if l @ bc1 @ bc2 @ blk-span else ss @ se @ end
+                                    draw-line
                                 else
                                     g_scr @ r @ w @ Win.col@ "~" TUI_BLUE tui_color tui_put drop
                                 end
@@ -5300,6 +5639,7 @@ word mode-label
     g_mode @ M_INSERT == if "-- INSERT --" ret end
     g_mode @ M_VISUAL == if "-- VISUAL --" ret end
     g_mode @ M_VLINE == if "-- VISUAL LINE --" ret end
+    g_mode @ M_VBLOCK == if "-- VISUAL BLOCK --" ret end
     g_umode @ g_mode @ M_NORMAL == and if g_umode_label @ strbuf_str ret end
     ""
 end
@@ -6598,6 +6938,7 @@ word mode
     g_mode @ M_INSERT == if "insert" ret end
     g_mode @ M_VISUAL == if "visual" ret end
     g_mode @ M_VLINE == if "visual-line" ret end
+    g_mode @ M_VBLOCK == if "visual-block" ret end
     g_mode @ M_CMD == if "command" ret end
     "normal"
 end
@@ -7469,10 +7810,13 @@ end
 word help-visual
     "VISUAL MODE
 
-v selects characters, V whole lines, from where it started to the cursor.
-The motions and the text objects (|motions|) move the cursor, a count
-before one repeating it.  An operator acts on the selection and ends
-visual mode.
+v selects characters, V whole lines, from where it started to the cursor;
+Ctrl-V a block: the columns between the two on each of their lines ($
+takes it to each line's end).  The motions and the text objects
+(|motions|) move the cursor, a count before one repeating it.  An
+operator acts on the selection and ends visual mode.  I and A insert on
+each line of it: what is typed on the first goes on the others when Esc
+ends the insert (a block's yank pastes as a block).
 " strbuf_append
     KM_VISUAL help-keys
 end

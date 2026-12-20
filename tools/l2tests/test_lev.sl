@@ -134,6 +134,30 @@ test "visual mode"
     text3 "yyGVp" "hello world\nsecond line\nhello world\n" edits
 end
 
+#text4 [*] -> [*, addr | len]
+word text4 "abcdef\nghijkl\nmn\nopqrst\n" end
+
+test "visual block mode and inserts on many lines"
+    text4 "l^Vjjjld" "adef\ngjkl\nm\norst\n" edits
+    text4 "l^Vjjly$p" "abcdefbc\nghijklhi\nmn    n\nopqrst\n" edits
+    text4 "l^VjjjlyP" "abcbcdef\nghihijkl\nmnn\nopqpqrst\n" edits
+    text4 "l^VjjjlIXX\e" "aXXbcdef\ngXXhijkl\nmXXn\noXXpqrst\n" edits
+    text4 "l^VjjjlAYY\e" "abcYYdef\nghiYYjkl\nmn YY\nopqYYrst\n" edits
+    text4 "l^Vjjj$AZ\e" "abcdefZ\nghijklZ\nmnZ\nopqrstZ\n" edits
+    text4 "l^VjjjlrQ" "aQQdef\ngQQjkl\nmQ\noQQrst\n" edits
+    text4 "l^VjjjlcNEW\e" "aNEWdef\ngNEWjkl\nmNEW\noNEWrst\n" edits
+    text4 "l^Vjl~" "aBCdef\ngHIjkl\nmn\nopqrst\n" edits
+    "abcdef\nghijkl\n" "ll^VjlOhd" "aef\ngkl\n" edits
+    "abcdef\nghijkl\n" "ll^Vjlu" "abcdef\nghijkl\n" edits
+    # (lines and characters: at each line's first non-blank, at its end)
+    "a\n  b\nc\n" "VjjI-\e" "-a\n  -b\n-c\n" edits
+    "a\nb\nc\n" "vjA;\e" "a;\nb;\nc\n" edits
+    "abc\ndef\n" "vjrx" "xxx\nxef\n" edits
+    # (undone at once)
+    text4 "l^VjjjlIXX\eu" text4 edits
+    "e.txt" text4 "^Vj" "6x40" lev last-row "-- VISUAL BLOCK --" assert-contains
+end
+
 test "text objects"
     "hello world foo\n" "wdiw" "hello  foo\n" edits
     "hello world foo\n" "wdaw" "hello foo\n" edits

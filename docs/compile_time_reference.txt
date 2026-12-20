@@ -1186,13 +1186,40 @@
   § 12  EVAL
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  eval                [* | source-string] -> [*]
-    Parse and execute a string of L2 code in the CT VM.
-    The string is tokenized, parsed as if it were part of
-    a definition body, and the resulting ops are executed
-    immediately.
+  An l2s built with -D L2S_FULL_EVAL (by hand: build.sh and make
+  build none) opens itself to compile-time code:
 
-      "3 4 +" eval   # pushes 7 onto the CT stack
+      build/l2c selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full
+
+  It carries its own word table (--word-table, --no-dce: about 1.5 MB
+  more), and only compile-time code sees the two below; runtime code
+  naming them is an unknown word, as is any code in an l2s built
+  without the define.  Without it nothing of this is compiled in.
+  Compile-time code so can do whatever l2s can: use it only with
+  sources you trust.
+
+  l2s.NAME                                   (the full l2s only)
+                      [* ...] -> [* ...]
+    l2s's own word NAME (as in selfhost/l2s.sl) called on the
+    compile-time stack: a string is passed as its address and length,
+    the cells it leaves come back as integers.  It runs on l2s's real
+    state (the dictionary, the parser, the output).
+
+      "answer" l2s.find-name   # the entry of the definition, or 0
+
+  l2s-eval                                   (the full l2s only)
+                      [* | source-string] -> [*]
+                      [*, addr | len] -> [*]
+    The text compiled into the program as if it were written there:
+    at the top level (a compile-time directive) at once, so its
+    definitions are there for what follows and its compile-time
+    directives run; inside a definition (an immediate word) right
+    after that definition.  Its errors are the compile's, at its
+    lines in <l2s-eval>.
+
+      word gen "word sq dup * end" l2s-eval end
+      compile-time gen
+      word main 7 sq puti cr 0 end
 
   eval_program        [*, addr | len] -> [* | status]
     Compile the L2 program whose source is the len bytes at addr

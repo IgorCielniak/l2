@@ -31575,7 +31575,6 @@ static const struct { const char *name; int in, out; } ct_effect_table[] = {
     {"diagnostic-related", 1, 1},
     {"diagnostic-severity", 1, 1},
     {"emit", 1, 0},
-    {"eval", 1, 0},
     {"eval_program", 2, 1},
     {"event-name", 1, 1},
     {"event-new", 1, 1},

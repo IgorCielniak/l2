@@ -6,6 +6,17 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- An l2s built by hand with `-D L2S_FULL_EVAL` opens itself to compile-time
+  code: `l2s.NAME` calls l2s's own word NAME, and `l2s-eval` compiles a text
+  into the program where it is called (at the top level at once, in a
+  definition right after it). It carries its word table (about 1.5 MB more)
+  and is as fast; the normal l2s has none of it and is unchanged. Compile-time
+  code then does anything l2s can do, so build it only for sources you trust.
+  The compile-time reference's `eval`, which neither compiler has, is gone
+  from it.
+- build.sh builds keystone (tools/build_keystone_static.sh) when
+  tools/vendor/libkeystone.a is missing, so a fresh clone's tests of the
+  keystone backend pass.
 - Private names, in both compilers: a name a file defines is its own when it
   starts with `__` or is defined in a `private ... end` block (`private`
   alone on its line, its definitions indented). Other files cannot see it and

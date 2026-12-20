@@ -4053,4 +4053,39 @@ test "errors: a body read again under rules added since"
     rep-err "exit 0\n--- stderr\n" assert-str=
 end
 
+# An l2s built with -D L2S_FULL_EVAL: compile-time code calls l2s's own
+# words as l2s.NAME and compiles text into the program with l2s-eval (at
+# the top level at once, in a definition after it); runtime code cannot
+# name them, nor can any code in the l2s built without the define.
+@timeout 600000
+test "L2S_FULL_EVAL: l2s.NAME and l2s-eval"
+    need-l2s
+    root s1-in "selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o" args "l2s-full" scratch-path cmd_arg run ran-ok
+    "l2s-full" scratch-path
+    with fa fn in
+        "p.sl" "import stdlib.sl\nword answer 42 end\nword probe\n    \"answer\" l2s.find-name 0 != puti cr\n    \"nosuch\" l2s.find-name puti cr\n    \"word sq dup * end\\nword hi 5 puti cr end compile-time hi\\n\" l2s-eval\nend\ncompile-time probe\nword gen \"word late 100 + end\" l2s-eval end immediate\nword main 7 sq puti cr gen 1 late puti cr 0 end\n"
+        write-scratch 2drop
+        fa @ fn @ cmd_new "p.sl" scratch-path cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg run ran-ok
+        out "1\n0\n5\n" assert-starts-with
+        "p" scratch-path cmd_new run ran-ok
+        out "49\n101\n" assert-str=
+        # (an error in the text: the compile's, at its line)
+        "e.sl" "import stdlib.sl\nword t \"word ok 1 end\\nword bad nosuch end\\n\" l2s-eval end\ncompile-time t\nword main bad 0 end\n"
+        write-scratch 2drop
+        fa @ fn @ cmd_new "e.sl" scratch-path cmd_arg run
+        code 0 assert!=
+        err "unknown word 'nosuch'" assert-contains
+        err "<l2s-eval>:2:10" assert-contains
+        # (runtime code)
+        "r.sl" "import stdlib.sl\nword main \"x\" l2s.find-name drop 0 end\n" write-scratch 2drop
+        fa @ fn @ cmd_new "r.sl" scratch-path cmd_arg run
+        code 0 assert!=
+        err "unknown word 'l2s.find-name'" assert-contains
+    end
+    # (the l2s built without the define)
+    root s1-in "p.sl" scratch-path cmd_arg run
+    code 0 assert!=
+    err "unknown word 'l2s.find-name' during compile-time execution" assert-contains
+end
+
 end-suite

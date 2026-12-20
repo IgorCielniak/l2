@@ -82,6 +82,14 @@
 # recursion, to --ct-max-depth's 1000 calls, takes more than 64 KiB of it)
 flags "--rstack-size 4194304"
 
+# Built with -D L2S_FULL_EVAL, l2s carries its own word table (every word
+# kept): compile-time code calls its words as l2s.NAME and compiles text
+# into the program with l2s-eval (see fe-bound and fe-eval).  Without the
+# define none of it is there.
+ifdef L2S_FULL_EVAL
+flags "--word-table --no-dce"
+endif
+
 import stdlib.sl
 import hma.sl
 import float.sl
@@ -22730,6 +22738,95 @@ word bare-operator?
     end
 end
 
+ifdef L2S_FULL_EVAL
+global fe-list
+
+#fe-table [*] -> [* | table]
+# l2s's l2_word_table: the count, then (name, its length, its code).
+:asm fe-table {
+    lea rax, [rel l2_word_table]
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+#fe-find [*, addr | n] -> [* | code]
+# The code of l2s's word of that name (0: none).
+word fe-find
+    fe-table dup @ swap 8 + 0
+    with a n k w i in
+        while i @ k @ < do
+            w @ i @ 24 * +
+            with r in
+                r @ 8 + @ n @ == if
+                    r @ @ n @ a @ n @ s= if r @ 16 + @ ret end
+                end
+            end
+            i i @ 1 + !
+        end
+        0
+    end
+end
+
+#fe-bound [*, addr | n] -> [* | entry]
+# l2s.NAME, a name compile-time code runs that is not defined: an :asm
+# word (kept for the name, outside the dictionary) whose body calls l2s's
+# word NAME, its stacks the native call's; 0 when the name is not one.
+word fe-bound
+    with a n in
+        n @ 4 <= if 0 ret end
+        a @ 4 "l2s." s= not if 0 ret end
+        fe-list @
+        with p in
+            while p @ 0 != do
+                p @ @ p @ 8 + @ a @ n @ s= if p @ ret end
+                p p @ 128 + @ !
+            end
+        end
+        a @ 4 + n @ 4 - fe-find
+        with code in
+            code @ 0 == if 0 ret end
+            136 halloc n @ halloc
+            with e na in
+                e @ 136 0 fill-bytes
+                a @ na @ n @ copy-bytes
+                e @ na @ ! e @ 8 + n @ !
+                e @ 88 + -1 !
+                ct-tb-n @
+                with s in
+                    "mov rax, " tb-append code @ tb-dec "\ncall rax\n" tb-append
+                    s @ tb-take e @ 120 + swap !
+                end
+                e @ 128 + fe-list @ !
+                fe-list e @ !
+                e @
+            end
+        end
+    end
+end
+
+#fe-eval [*] -> [*]
+# l2s-eval [*, a | n] -> [*]: the text (a string, or an address and a
+# length) compiled into the program as if it were there: at the top level
+# at once (its definitions there for the code after the call, its
+# compile-time directives run), in a definition after the definition (the
+# form being read when the call ran, as an emitted word's text).  Its
+# errors are the compile's, at its lines in <l2s-eval>.
+word fe-eval
+    cpop
+    with k v in
+        k @ 1 == if v @ str-text else cpop-int v @ end
+    end
+    with a n in
+        cur-def @ 0 == if
+            a @ n @ "<l2s-eval>" compile-text ret
+        end
+        a @ ct-pend ct-pend-n @ + n @ copy-bytes
+        ct-pend ct-pend-n @ + n @ + '\n' c!
+        ct-pend-n ct-pend-n @ n @ + 1 + !
+    end
+end
+endif
+
 #ct-late [* | name] -> [*]
 # A word compile-time code names, found as it runs.
 word ct-late
@@ -22767,6 +22864,10 @@ word ct-late
                 b @ ct-builtin ret
             end
         end
+ifdef L2S_FULL_EVAL
+        nm @ str-text "l2s-eval" s= if fe-eval ret end
+        nm @ str-text fe-bound dup if asm-run ret end drop
+endif
         nm @ ct-unknown
     end
 end
@@ -66169,6 +66270,11 @@ word usage
     "An option with a / after its dashes (--/help, -/o FILE) is commented out:" say
     "ignored, with the value it takes (before --)." say
     nl
+ifdef L2S_FULL_EVAL
+    "Built with L2S_FULL_EVAL: compile-time code calls l2s's own words as" say
+    "l2s.NAME and compiles text into the program with l2s-eval." say
+    nl
+endif
     "options:" say
     "  -h, --help          show this help and exit" say
     "  -o OUTPUT           output path: a.out, or libSTEM.so, libSTEM.a or STEM.o" say

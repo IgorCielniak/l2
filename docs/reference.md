@@ -853,6 +853,17 @@ module can take either version of a library whose file name changes with it (as
 `ifdef NAME ... elsedef ... endif` and `ifndef NAME ... endif` keep or drop the
 source between them before it is parsed. They nest.
 
+### l2s built with `L2S_FULL_EVAL`
+
+`build/l2c selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full` (or the same
+with l2s; build.sh and make never do it) builds an l2s whose compile-time
+code calls any of l2s's own words as `l2s.NAME` and compiles text into the
+program with `l2s-eval`; see § 12 of compile_time_reference.txt.  It carries
+its word table, so it is about 1.5 MB larger; it compiles as fast and writes
+the same programs.  The l2s built without the define has none of it.
+Compile-time code then does anything l2s can do: build it only for sources
+you trust.
+
 ### `frontend`
 
 A file that starts with `frontend "impl.sl" [ENTRY]` is parsed by a frontend

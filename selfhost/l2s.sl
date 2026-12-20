@@ -46409,7 +46409,7 @@ word rp-restart
             envp
             while dup @ do 8 + n n @ 1 + ! end
             drop
-            n @ 3 + 8 * ct-alloc 0
+            n @ 4 + 8 * ct-alloc 0
             with env k in
                 n @ for
                     envp n @ r@ - 8 * + @
@@ -46430,6 +46430,11 @@ word rp-restart
                 ct-tb-n @
                 with s in
                     "L2_REPL_EDITOR=" tb-append rp @ 24 + @ str-text tb-append 0 tb-byte
+                    env @ k @ 8 * + s @ tb-take str-text drop ! k k @ 1 + !
+                end
+                ct-tb-n @
+                with s in
+                    "L2_REPL_STACK=" tb-append rp @ 64 + @ if "1" else "0" end tb-append 0 tb-byte
                     env @ k @ 8 * + s @ tb-take str-text drop ! k k @ 1 + !
                 end
                 env @ k @ 8 * + 0 !
@@ -46604,6 +46609,7 @@ word rp-help
     "\e[1m" "[repl] commands:" rp-say
     ":help" "show this help" rp-help-line
     ":stack" "display the data stack" rp-help-line
+    ":autostack [on|off]" "show the stack after each line run" rp-help-line
     ":clear" "clear the data stack (keep definitions)" rp-help-line
     ":words [filter]" "list defined words (optionally filtered)" rp-help-line
     ":type <word>" "show word info / signature" rp-help-line
@@ -46651,7 +46657,7 @@ end
 word rp-complete
     with le pa pn in
         pn @ 0 > if pa @ c@ ':' == else 0 end if
-            ":help:show:reset:load :call :edit :seteditor :quit:q:stack:words :type :doc :effect :asm :clear"
+            ":help:show:reset:load :call :edit :seteditor :quit:q:stack:words :type :doc :effect :asm :clear:autostack"
             with ca cn in
                 0
                 with i in
@@ -46732,7 +46738,7 @@ end
 #rp-init [*] -> [*]
 # The session's record (see rp).
 word rp-init
-    64 ct-alloc
+    72 ct-alloc
     with r in
         rp r @ !
         r @ list-make ! r @ 8 + list-make ! r @ 16 + list-make !
@@ -46742,6 +46748,7 @@ word rp-init
         dup 0 == if drop "vim" else dup strlen end
         ct-str r @ 24 + swap !
         r @ 32 + 1 color-on? !
+        r @ 64 + "L2_REPL_STACK" rp-env-flag 1 == !
         r @ 40 + le_new !
         opt-tmp @ dup 0 == if drop "build" c-string drop end
         dup r @ 48 + swap !
@@ -46788,6 +46795,13 @@ word rp-command
                     end
                     c @ n @ ":help" s= if rp-help ret end
                     c @ n @ ":stack" s= if rp-show-stack ret end
+                    c @ n @ ":autostack" s= if
+                        aa @ an @ "on" s= if rp @ 64 + 1 ! end
+                        aa @ an @ "off" s= if rp @ 64 + 0 ! end
+                        an @ 0 == if rp @ 64 + dup @ not ! end
+                        "\e[2m" "[repl] the stack after each line: " rp @ 64 + @ if "on" else "off" end "" rp-say-word
+                        ret
+                    end
                     c @ n @ ":clear" s= if ct-sp ct-stack ! "\e[2m" "stack cleared" rp-say ret end
                     c @ n @ ":words" s= if aa @ an @ repl-words ret end
                     c @ n @ ":type" s= if aa @ an @ rp-type ret end
@@ -46833,6 +46847,17 @@ word rp-command
             end
         end
     end
+end
+
+#rp-autostack [*, a | n] -> [*]
+# After an input run: the stack, under :autostack, when it was not a
+# definition or an import.
+word rp-autostack
+    rp @ 64 + @ not if 2drop ret end
+    rp-trim rp-first-token
+    2dup "import" s= if 2drop ret end
+    rp-def-keyword? if ret end
+    rp-show-stack
 end
 
 #rp-record [*, a | n] -> [*]
@@ -46934,6 +46959,7 @@ word repl-run
                         rp-fork if
                             ba @ bn @ repl-eval
                             ba @ bn @ rp-record
+                            ba @ bn @ rp-autostack
                         end
                     end
                 end

@@ -360,6 +360,51 @@ end
 # directory).
 word init "init.sl" 2swap write-scratch 2drop __lev_init "init.sl" drop ! end
 
+test "an L2 file: :rename"
+    # (the word at the cursor, in the L2 buffers open: its uses, &NAME, its
+    # definition and its effect comment; one change for u)
+    "b.sl" "import stdlib.sl\n\n#helper [* | x] -> [* | y]\nword helper twice 1 + end\n" write-scratch 2drop
+    "a.sl" "import stdlib.sl\nimport ./b.sl\n\n#twice [* | x] -> [* | y]\nword twice 2 * end\n\nword main\n    3 twice puti cr\n    &twice drop\n    0\nend\n"
+    ":e b.sl\r:b 1\r5Gw:rename double\r" "16x60" lev
+    last-row "renamed 5 in 2 buffers" assert-str=
+    "a.sl" "import stdlib.sl\nimport ./b.sl\n\n#twice [* | x] -> [* | y]\nword twice 2 * end\n\nword main\n    3 twice puti cr\n    &twice drop\n    0\nend\n"
+    ":e b.sl\r:b 1\r5Gw:rename double\r:wa\r" "16x60" lev
+    "a.sl" read-scratch "import stdlib.sl\nimport ./b.sl\n\n#double [* | x] -> [* | y]\nword double 2 * end\n\nword main\n    3 double puti cr\n    &double drop\n    0\nend\n" assert-str=
+    "b.sl" read-scratch "import stdlib.sl\n\n#helper [* | x] -> [* | y]\nword helper double 1 + end\n" assert-str=
+    "a.sl" "import stdlib.sl\n\nword one 1 end\nword main one 0 end\n" "4G2w:rename uno\ru:w\r" "16x60" lev
+    "a.sl" read-scratch "import stdlib.sl\n\nword one 1 end\nword main one 0 end\n" assert-str=
+    # (refused: no word, or one defined in a file not open)
+    "c.sl" "import stdlib.sl\nimport ./b.sl\nword main 4 helper 0 end\n" "3G3w:rename aid\r" "16x80" lev
+    last-row "rename: helper is defined in b.sl, which is not open" assert-str=
+    "c.sl" "import stdlib.sl\nimport ./b.sl\nword main 4 helper 0 end\n" "3G2w:rename aid\r" "16x80" lev
+    last-row "rename: no definition of 4" assert-str=
+end
+
+test "an L2 file: :fix"
+    # (the compiler's fix for the diagnostic on the line: the name it means)
+    "f.sl" "import stdlib.sl\nword main\n    3 putti cr\n    0\nend\n" ":check\r3G:fix\r:w\r" "10x60" lev
+    "f.sl" read-scratch "import stdlib.sl\nword main\n    3 puti cr\n    0\nend\n" assert-str=
+    "f.sl" "import stdlib.sl\nword main\n    3 putti cr\n    0\nend\n" ":check\r3G:fix\r" "10x60" lev
+    last-row "fix: puti" assert-str=
+    "f.sl" "import stdlib.sl\nword main\n    3 putti cr\n    0\nend\n" ":check\r2G:fix\r" "10x60" lev
+    last-row "fix: no diagnostic on this line" assert-str=
+    "f.sl" "import stdlib.sl\nword main\n    3 putti cr\n    0\nend\n" ":check\r3GAx^[:fix\r" "10x60" lev
+    last-row "fix: the text changed since the check (:check)" assert-str=
+end
+
+test "an L2 file: :expand"
+    # (the compiler's --macro-preview for the cursor's line: one on the
+    # message line, more in a window)
+    "m.sl" "import stdlib.sl\nmacro twice2 (x) `$x $x +` emit ;\nword main\n    twice2 3 puti cr\n    twice2 3 twice2 4 + puti cr\n    0\nend\n"
+    "4G:expand\r" "16x60" lev
+    last-row "twice2 (5): 3 3 +" assert-str=
+    "m.sl" "import stdlib.sl\nmacro twice2 (x) `$x $x +` emit ;\nword main\n    twice2 3 puti cr\n    twice2 3 twice2 4 + puti cr\n    0\nend\n"
+    "5G:expand\r" "16x60" lev
+    out " 1 twice2 (5): 3 3 +\n 2 twice2 (14): 4 4 +\n" assert-contains
+    "m.sl" "import stdlib.sl\nword main\n    0\nend\n" "3G:expand\r" "16x60" lev
+    last-row "expand: no macro on this line" assert-str=
+end
+
 test "scripting: :l2, init scripts, maps, commands, errors, :source"
     # :l2 CODE: its output, and what it leaves on the stack
     "s.txt" "abc\n" ":l2 1 2 + 3\r" "6x40" lev last-row "[3 3]" assert-str=

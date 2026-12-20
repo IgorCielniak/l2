@@ -48,7 +48,9 @@
 # `l2 lsp` does (libs/l2lsp.sl): the stack after the token at the cursor
 # is shown under the windows (:set nostack hides it), K shows the word at
 # the cursor's effect, place and comment, gd goes to its definition
-# (Ctrl-O back), :fmt formats the buffer, and the compiler checks it in the
+# (Ctrl-O back), :expand shows what the line's macros expand to, :fix applies the compiler's fix on the line (a name it
+# suggests), :rename NEW renames the word at the cursor in the L2
+# buffers open, :fmt formats the buffer, and the compiler checks it in the
 # background when the typing pauses (:check at once; ]d [d go to the
 # diagnostics; --compiler PATH names the compiler, the tree's l2s by
 # default).
@@ -174,6 +176,11 @@ struct Diag
     field sev 8
     field msg 8
     field msgn 8
+    field fline 8               # the compiler's fix: where (line, column, length) and
+    field fcol 8                # what goes there (a string; 0: none)
+    field flen 8
+    field frep 8
+    field frepn 8
 end
 
 struct Win
@@ -2836,6 +2843,9 @@ word define-commands
     "test" &ex-test quot cmd-define
     "doc" &ex-doc quot cmd-define
     "send" &ex-send quot cmd-define
+    "rename" &ex-rename quot cmd-define
+    "fix" &ex-fix quot cmd-define
+    "expand" &ex-expand quot cmd-define
 end
 
 # ---------------------------------------------------------------------------
@@ -3316,6 +3326,137 @@ word c-definition
     end
 end
 
+#ex-fix [*] -> [*]
+# :fix: the compiler's fix for the diagnostic on the cursor's line (the
+# name it suggests for an unknown one), while the text is as it checked
+# it.
+word ex-fix
+    cline diag-at-line
+    dup 0 == if drop "fix: no diagnostic on this line" say-err ret end
+    dup Diag.frep@ 0 == if drop "fix: the compiler has none for it" say-err ret end
+    cbuf Buf.diag_chg@ g_changes @ != if drop "fix: the text changed since the check (:check)" say-err ret end
+    with d in
+        d @ Diag.fline@ lstart d @ Diag.fcol@ +
+        with p in
+            p @ d @ Diag.flen@ del
+            p @ d @ Diag.frep@ d @ Diag.frepn@ ins
+            p @ cpos! set-want
+        end
+        d @ Diag.frepn@ 0 == if "fix: deleted" say ret end
+        "fix: " d @ Diag.frep@ d @ Diag.frepn@ str_cat say-str
+    end
+end
+
+#rename-in [*, buf, name, name_len, new | new_len] -> [* | count]
+# Each token NAME (and &NAME) of the buffer's text renamed: one change for
+# u.  How many.
+word rename-in
+    with b na nn ra rn in
+        b @ Buf.tb@ tb_text
+        with ta tn in
+            ta @ tn @ ll_tokens 16 da_new
+            with toks at in
+                0
+                while dup toks @ ll_ntoks < do
+                    toks @ over 4 ll_tok LK_WORD == if
+                        ta @ tn @ toks @ 3 pick ll_text na @ nn @ __ls_name_skip
+                        dup 0 >= if toks @ 2 pick 0 ll_tok + at @ swap da_push at swap ! else drop end
+                    end
+                    1 +
+                end
+                drop
+                toks @ da_free
+                # (and the effect comments that name it: #NAME [...)
+                0
+                while dup tn @ < do
+                    dup 0 == if 1 else ta @ over + 1 - c@ 10 == end
+                    over nn @ + 2 + tn @ <= and if
+                        ta @ over + c@ 35 == if
+                            ta @ over + 1 + nn @ na @ nn @ streq ta @ 2 pick + 1 + nn @ + c@ 32 == and if
+                                at @ over 1 + da_push at swap !
+                            end
+                        end
+                    end
+                    ta @ over + tn @ 2 pick - 10 index_of_byte
+                    dup 0 < if drop drop tn @ else + 1 + end
+                end
+                drop
+                at @ da_sort at swap !
+                # (from the end: the places before stay where they are)
+                at @ da_len
+                with count in
+                    count @ if
+                        b @ Buf.tb@ tb_group_begin
+                        count @
+                        while dup 0 > do
+                            1 -
+                            b @ Buf.tb@ at @ 2 pick da_get nn @ ra @ rn @ tb_replace
+                        end
+                        drop
+                        b @ Buf.tb@ tb_group_end
+                    end
+                    at @ da_free
+                    count @
+                end
+            end
+            ta @ tn @ str_free
+        end
+    end
+end
+
+#ex-rename [*] -> [*]
+# :rename NEW: the word at the cursor renamed in every L2 buffer open (one
+# change in each, for u); the file it is defined in must be one of them.
+word ex-rename
+    cbuf l2-file? not if "rename: not an L2 file" say-err ret end
+    ex-arg dup 0 == if 2drop "rename: a new name" say-err ret end
+    str_copy
+    analyse drop
+    name-at-cursor
+    # (&NAME: the name)
+    over c@ 38 == over 1 > and if
+        with oa on in oa @ 1 + on @ 1 - str_copy oa @ on @ str_free end
+    end
+    with ra rn na nn in
+        nn @ 0 == if "rename: no word at the cursor" say-err ra @ rn @ str_free na @ nn @ str_free ret end
+        na @ nn @ ll_find
+        with d in
+            d @ 0 < if
+                "rename: no definition of " na @ nn @ str_cat say-str g_msg_err 1 !
+                ra @ rn @ str_free na @ nn @ str_free ret
+            end
+            d @ 3 ll_def 0 != if
+                ll_paths @ d @ 3 ll_def strlist_get
+                with fa fn in
+                    fa @ fn @ buf-find 0 == if
+                        "rename: " na @ nn @ str_cat " is defined in " str_cat fa @ fn @ path_base str_cat
+                        ", which is not open" str_cat say-str g_msg_err 1 !
+                        ra @ rn @ str_free na @ nn @ str_free ret
+                    end
+                end
+            end
+        end
+        0 0
+        with count bufs in
+            g_bufs @ da_len upto
+                g_bufs @ swap da_get
+                with b in
+                    b @ term? not b @ l2-file? and if
+                        b @ na @ nn @ ra @ rn @ rename-in
+                        dup if count count @ 2 pick + ! bufs bufs @ 1 + ! end
+                        drop
+                    end
+                end
+            end
+            64 strbuf_new "renamed " strbuf_append count @ strbuf_append_int
+            " in " strbuf_append bufs @ strbuf_append_int
+            bufs @ 1 == if " buffer" else " buffers" end strbuf_append
+            dup strbuf_str str_copy say-str strbuf_free
+        end
+        ra @ rn @ str_free na @ nn @ str_free
+    end
+end
+
 #c-format [*] -> [*]
 # :fmt: the buffer formatted as `l2 fmt` does (one change; the cursor
 # kept on its line).
@@ -3359,7 +3500,12 @@ end
 word diags-clear
     Buf.diags@
     with ds in
-        ds @ da_len upto ds @ swap da_get dup Diag.msg@ over Diag.msgn@ str_free hfree end
+        ds @ da_len upto
+            ds @ swap da_get
+            dup Diag.msg@ over Diag.msgn@ str_free
+            dup Diag.frep@ if dup Diag.frep@ over Diag.frepn@ str_free end
+            hfree
+        end
         ds @ da_clear drop
     end
 end
@@ -3410,6 +3556,16 @@ word diags-parse
                             r @ "severity" jstr
                             sev-code d @ swap Diag.sev!
                             r @ "message" jstr str_copy d @ swap Diag.msgn! d @ swap Diag.msg!
+                            d @ 0 Diag.frep! d @ 0 Diag.frepn!
+                            r @ "fixes" json_get dup if dup json_len 0 > if 0 json_at else drop 0 end end
+                            with f in
+                                f @ if
+                                    d @ f @ "line" jint 1 - 0 max Diag.fline!
+                                    d @ f @ "column" jint 1 - 0 max Diag.fcol!
+                                    d @ f @ "length" jint 0 max Diag.flen!
+                                    f @ "replacement" jstr str_copy d @ swap Diag.frepn! d @ swap Diag.frep!
+                                end
+                            end
                             # (a place in another file: at the first line)
                             r @ "path" jstr g_chk_path @ g_chk_pathn @ streq not if
                                 d @ 0 Diag.line! d @ 0 Diag.col! d @ 1 Diag.len!
@@ -4428,11 +4584,14 @@ word term-start-named
 end
 
 #ex-repl [*] -> [*]
-# :repl [FILE]: the compiler's REPL (FILE loaded first), in a window.
+# :repl [FILE]: the compiler's REPL (FILE loaded first, the stack shown
+# after each line), in a window.
 word ex-repl
     find-compiler
     g_compiler @ g_compiler_n @ cmd_new "--repl" cmd_arg
     ex-arg dup if cmd_arg else 2drop end
+    # (the stack after each line)
+    "L2_REPL_STACK" "1" cmd_env
     "[repl]" term-start
 end
 
@@ -4671,6 +4830,108 @@ word line-end-of
     with a n p in
         a @ p @ + n @ p @ - 10 index_of_byte
         dup 0 < if drop n @ else p @ + end
+    end
+end
+
+#colon-num [*, addr | len] -> [*, addr, len | n]
+# The string before its last colon and the number after it (-1: none).
+word colon-num
+    with a n in
+        a @ n @ 58 last_index_of_byte
+        with k in
+            k @ 0 < if a @ n @ -1 ret end
+            a @ k @
+            a @ k @ + 1 + n @ k @ - 1 - parse_int not if drop -1 end
+        end
+    end
+end
+
+#expansions [*, out, out_len, path, path_len | line] -> [*, addr | len]
+# The --macro-preview lines of the expansions at the line (from 1) of the
+# file: "NAME (COL): EXPANSION" each (a new string, "" for none).
+word expansions
+    with oa on pa pn l in
+        256 strbuf_new oa @ on @ lines
+        with sb sl in
+            sl @ strlist_len upto
+                with i in
+                    sl @ i @ strlist_get
+                    with la ln in
+                        la @ ln @ "[macro-preview] " starts_with?
+                        i @ 1 + sl @ strlist_len < and if
+                            la @ 16 + ln @ 16 -
+                            with ra rn in
+                                # (NAME at PATH:LINE:COL)
+                                ra @ rn @ " at " index_of
+                                dup 0 >= if
+                                    ra @ over ra @ over + 4 + rn @ 2 pick - 4 -
+                                    colon-num with c in colon-num c @ end
+                                    with na nn fa fn li ci in
+                                        fa @ fn @ pa @ pn @ streq li @ l @ == and if
+                                            sb @ strbuf_len 0 > if sb @ 10 strbuf_append_char drop end
+                                            sb @ na @ nn @ strbuf_append " (" strbuf_append ci @ strbuf_append_int
+                                            "): " strbuf_append
+                                            sl @ i @ 1 + strlist_get trim
+                                            2dup "expand: " starts_with? if 8 - swap 8 + swap end
+                                            strbuf_append drop
+                                        end
+                                    end
+                                end
+                                drop
+                            end
+                        end
+                    end
+                end
+            end
+            sl @ strlist_free
+            sb @ strbuf_detach
+        end
+    end
+end
+
+#ex-expand [*] -> [*]
+# :expand: what the macros on the cursor's line expand to (the compiler's
+# --macro-preview of the text as it is), on the message line or, for
+# more than one line, in a window above.
+word ex-expand
+    cbuf l2-file? not if "expand: not an L2 file" say-err ret end
+    find-compiler
+    cbuf buf-abs
+    with pa pn in
+        64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int "-x-" strbuf_append
+        pa @ pn @ path_base_of strbuf_append strbuf_detach
+        2dup pa @ pn @ path_dir 2swap path_join 2swap str_free
+        with xa xn in
+            ctb tb_text
+            with ta tn in xa @ xn @ ta @ tn @ file_write ta @ tn @ str_free end
+            0 < if xa @ xn @ str_free pa @ pn @ str_free "expand: cannot write a copy" say-err ret end
+            g_compiler @ g_compiler_n @ cmd_new xa @ xn @ cmd_arg "--check" cmd_arg "--macro-preview" cmd_arg
+            pa @ pn @ path_dir cmd_cwd
+            dup cmd_capture
+            with cmd oa on ea en code in
+                cmd @ cmd_free
+                xa @ xn @ unlink drop
+                code @ 0 < if "cannot run " g_compiler @ g_compiler_n @ str_cat say-str g_msg_err 1 ! else
+                    ea @ en @ xa @ xn @ cline 1 + expansions
+                    with sa sn in
+                        sn @ 0 == if "expand: no macro on this line" say else
+                            sa @ sn @ 10 index_of_byte 0 < if sa @ sn @ str_copy say-str else
+                                sa @ sn @ tb_from buf-new
+                                with b in
+                                    b @ Buf.tb@ tb_mark_saved
+                                    "[expand]" str_copy b @ swap Buf.namen! b @ swap Buf.name!
+                                    NK_ROWS b @ win-split
+                                end
+                            end
+                        end
+                        sa @ sn @ str_free
+                    end
+                end
+                oa @ on @ str_free ea @ en @ str_free
+            end
+            xa @ xn @ str_free
+        end
+        pa @ pn @ str_free
     end
 end
 

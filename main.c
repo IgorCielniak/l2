@@ -65280,6 +65280,7 @@ typedef struct {
     char *editor;
     StrVec *include_dirs;
     bool color;
+    bool autostack;      /* the stack shown after each line run (:autostack) */
 } Repl;
 
 static const char *rc(Repl *r, const char *code) { return r->color ? code : ""; }
@@ -65855,6 +65856,7 @@ static void repl_restart(Repl *r, LineEd *le, char **argv, const char *var, cons
     le_history_save(le);
     setenv(var, value, 1);
     setenv("L2_REPL_EDITOR", r->editor, 1);
+    setenv("L2_REPL_STACK", r->autostack ? "1" : "0", 1);
     fflush(stdout);
     fflush(stderr);
     execv("/proc/self/exe", argv);
@@ -65902,6 +65904,7 @@ static void repl_help(Repl *r) {
     static const char *const cmds[][2] = {
         {":help", "show this help"},
         {":stack", "display the data stack"},
+        {":autostack [on|off]", "show the stack after each line run"},
         {":clear", "clear the data stack (keep definitions)"},
         {":words [filter]", "list defined words (optionally filtered)"},
         {":type <word>", "show word info / signature"},
@@ -65931,7 +65934,7 @@ static void repl_complete(void *ud, const char *prefix, StrVec *out) {
     if (prefix[0] == ':') {
         static const char *const cmds[] = {":help", ":show", ":reset", ":load ", ":call ", ":edit ", ":seteditor ",
                                            ":quit", ":q", ":stack", ":words ", ":type ", ":doc ", ":effect ",
-                                           ":asm ", ":clear", NULL};
+                                           ":asm ", ":clear", ":autostack", NULL};
         for (int k = 0; cmds[k]; k++) {
             if (!strncmp(cmds[k], prefix, strlen(prefix))) VEC_PUSH(out, str_dup(cmds[k]));
         }
@@ -65977,6 +65980,7 @@ static int cli_repl(const char *file, StrVec *include_dirs, const char *temp_dir
     r.temp_dir = str_dup(temp_dir);
     r.src_path = path_join(temp_dir, "repl.sl");
     r.color = repl_color();
+    r.autostack = diag_env_flag("L2_REPL_STACK") == 1;
     VEC_INIT(&r.imports);
     VEC_INIT(&r.file_defs);
     VEC_INIT(&r.defs);
@@ -66045,6 +66049,11 @@ static int cli_repl(const char *file, StrVec *include_dirs, const char *temp_dir
                 repl_help(&r);
             } else if (!strcmp(cmd, ":stack")) {
                 repl_show_stack(&r);
+            } else if (!strcmp(cmd, ":autostack")) {
+                if (!strcmp(arg, "on")) r.autostack = true;
+                else if (!strcmp(arg, "off")) r.autostack = false;
+                else if (!arg[0]) r.autostack = !r.autostack;
+                repl_say(&r, REPL_DIM, "[repl] the stack after each line: %s", r.autostack ? "on" : "off");
             } else if (!strcmp(cmd, ":clear")) {
                 r.ctx->vm.stack.len = 0;
                 repl_say(&r, REPL_DIM, "stack cleared");
@@ -66115,6 +66124,7 @@ static int cli_repl(const char *file, StrVec *include_dirs, const char *temp_dir
         bool is_import = !strcmp(first, "import");
         bool is_def = repl_def_keyword(first);
         bool ok = repl_eval(&r, block, NULL);
+        if (ok && r.autostack && !is_import && !is_def) repl_show_stack(&r);
         size_t bl = strlen(block);
         while (bl && isspace((unsigned char)block[bl - 1])) block[--bl] = 0;
         if (ok && is_import) {

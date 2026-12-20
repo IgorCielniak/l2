@@ -218,6 +218,22 @@ test "output without a newline stays before the next prompt"
     end
 end
 
+test "the stack after each line (:autostack)"
+    "--repl" pty-start
+    with p in
+        p @ ":autostack\r" pty-send
+        p @ pty-text "the stack after each line: on" assert-contains
+        p @ "2 3\r" pty-send
+        p @ pty-text "<2> 2 3\n" assert-contains
+        p @ "word sq dup * end\r" pty-send
+        p @ "+ sq\r" pty-send
+        p @ pty-text "<1> 25\n" assert-contains
+        p @ ":autostack off\r" pty-send
+        p @ pty-text "the stack after each line: off" assert-contains
+        p @ pty-end 0 assert=
+    end
+end
+
 test "the history kept between sessions"
     "--repl" pty-start
     with p in

@@ -1412,6 +1412,7 @@ until it is closed (or end a line with `\`). The commands:
 | Command | Does |
 |---|---|
 | `:stack`, `:clear` | show the data stack (`<N> ...`); empty it, keeping the definitions |
+| `:autostack [on\|off]` | show the stack after each line run (`L2_REPL_STACK=1` starts with it on) |
 | `:words [filter]` | the defined words, those containing the filter |
 | `:type`, `:doc`, `:effect`, `:asm WORD` | a word's definition, documentation comment, stack effect, assembly |
 | `:call WORD` | run a word |
@@ -1462,6 +1463,13 @@ analysis of the file and its imports):
   its line; `]d` and `[d` go to the next and the previous one;
 - `K` shows the word at the cursor's effect, file and line and comment; `gd` goes
   to its definition (in its file), Ctrl-O back;
+- `:expand` shows what the macros on the cursor's line expand to (the
+  compiler's `--macro-preview`);
+- `:fix` applies the compiler's fix for the diagnostic on the cursor's line (the
+  name a did-you-mean suggests);
+- `:rename NEW` renames the word at the cursor in every L2 buffer open (its uses,
+  `&NAME`, its definition and its effect comment; one change in each), when the
+  file that defines it is one of them;
 - `:fmt` formats the buffer as `l2 fmt` does (one change, for `u`).
 
 The checks run the tree's l2s (`--compiler PATH` for another).

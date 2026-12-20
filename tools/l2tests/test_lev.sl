@@ -336,6 +336,57 @@ test "folds, terminals' keys and output, :l2, cursor!, wide characters, ? on a b
     out "39975:6" assert-contains
 end
 
+test "buffers: :bd, Ctrl-^, :e #, :e again, the cursor kept; :r, :!, :g, :v, :sort, :normal, @:"
+    "d" scratch-path mkdir_p drop "d/b.txt" "bee\n1\n2\n" write-scratch 2drop
+    "d/a.txt" "ay\n" ":e d/b.txt\r\n:bd\r\n:ls\r" "6x60" lev last-row "1% d/a.txt" assert-str=
+    "d/a.txt" "ay\n" "ix\e:bd\r" "6x60" lev last-row "no write since last change in d/a.txt (add ! to override)" assert-str=
+    "d/a.txt" "ay\n" ":e d/b.txt\r\nx:w\r" "6x60" lev "d/a.txt" read-scratch "y\n" assert-str=
+    "d/a.txt" "ay\n" ":e d/b.txt\r\n:e #\r\nx:w\r" "6x60" lev "d/a.txt" read-scratch "y\n" assert-str=
+    "d/a.txt" "ay\n" ":e d/b.txt\r\nG:e #\r\n:e #\r" "6x60" lev out "3:1" assert-contains
+    "d/a.txt" "ay\n" "x:e\r" "6x60" lev last-row "no write since last change (:e! drops the changes)" assert-str=
+    # (:r FILE, :r !CMD, :%!filter, :g, :v, :sort, :normal, @:)
+    "a\nb\n" ":r d/b.txt\r" "a\nbee\n1\n2\nb\n" edits
+    "a\nb\n" ":r !echo hi\r" "a\nhi\nb\n" edits
+    "c\nb\na\nz\n" ":1,3!sort\r" "a\nb\nc\nz\n" edits
+    "a\n" ":%!false\r" "a\n" edits
+    "a1\nb\na2\nc\n" ":g/a/d\r" "b\nc\n" edits
+    "a1\nb\na2\nc\n" ":v/a/d\r" "a1\na2\n" edits
+    "a1\nb\na2\nc\n" ":g/a/normal Ax\r" "a1x\nb\na2x\nc\n" edits
+    "c\nb\na\nb\n" ":sort! u\r" "c\nb\na\n" edits
+    "x10\nx9\n-3\nq\n" ":sort n\r" "q\n-3\nx9\nx10\n" edits
+    "b\nA\na\nB\n" ":sort i\r" "A\na\nb\nB\n" edits
+    "a\nb\nc\n" ":%norm I<<\r" "<<a\n<<b\n<<c\n" edits
+    "a\nb\nc\n" ":s/$/!/\r\nj@:j@@" "a!\nb!\nc!\n" edits
+    # (the history keeps its lines)
+    "e.txt" "a\n" ":set ts=3 ts?\r\n:set sw=2\r\n:^[[A^[[A\r" "6x40" lev last-row "tabstop=3" assert-str=
+end
+
+test "counts on i a o, gi, ge, '', Ctrl-E, * on the next word, Ctrl-R, : completion, read-only lists, :q and :qa"
+    "ab\n" "3ax\e" "axxxb\n" edits
+    "a\n" "3ofoo\e" "a\nfoo\nfoo\nfoo\n" edits
+    "a b\n" "3ix\ew." "xxxa xxxb\n" edits
+    "abc\nd\n" "Ax\ejgiy\e" "abcxy\nd\n" edits
+    "abc def\n" "$gex" "ab def\n" edits
+    "a.b c\n" "$gEx" "a. c\n" edits
+    "  foo x\n" "0*x" "  oo x\n" edits
+    "a\nb\nc\nd\n" "G''x" "\nb\nc\nd\n" edits
+    "foo bar\n" "yiwA ^R\"\e" "foo bar foo\n" edits
+    "foo bar\nfoo\n" ":s/^R^W/X/\r" "X bar\nfoo\n" edits
+    "e.txt" "1\n2\n3\n4\n5\n6\n7\n8\n9\n" "^E^E" "6x40" lev out " 3 3" assert-starts-with
+    # (completion on the : line: names, files, options)
+    "d" scratch-path mkdir_p drop "d/b.txt" "bee\n" write-scratch 2drop
+    "e.txt" "x\n" ":tabne\t" "6x40" lev last-row ":tabnew" assert-str=
+    "e.txt" "x\n" ":e d/b.t\t" "6x40" lev last-row ":e d/b.txt" assert-str=
+    "e.txt" "x\n" ":set nonu\t" "6x40" lev last-row ":set nonumber" assert-str=
+    # (the quickfix list, the help, a listing: not changed)
+    "q1.txt" "one\nfoo\nfoo\n" ":grep foo q1.txt\r\n:copen\r\n^Wjdd" "12x60" lev
+    last-row "the buffer cannot be changed" assert-str= out "q1.txt:2:1: foo" assert-contains
+    "q1.txt" "one\nfoo\nfoo\n" ":grep foo q1.txt\r\n:cn\r\n:cn\r" "12x60" lev last-row "no entry after the last" assert-str=
+    "e.txt" "x\n" "x:qa\r" "6x60" lev last-row "no write since last change in e.txt (:wa, or :qa!)" assert-str=
+    # (a jump into a closed fold opens it)
+    "e.txt" "1\n2\nthree\n4\n5\n" ":2,3fold\r\ngg/three\r" "9x40" lev out " 3 three" assert-contains
+end
+
 test "registers, marks, macros"
     text3 "\"ayyj\"ap" "hello world\nsecond line\nhello world\n  third\n" edits
     text3 "\"ayyjyy\"aP" "hello world\nhello world\nsecond line\n  third\n" edits

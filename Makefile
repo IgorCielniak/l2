@@ -101,25 +101,28 @@ $(BUILD)/libl2.a: $(BUILD)/$(LIBL2_STEM).a $(BUILD)/libl2.from
 $(BUILD)/l2c: tools/l2c_main.c $(BUILD)/l2_shared.o $(KS_STATIC)
 	$(CC) $(CFLAGS) -rdynamic -o $@ tools/l2c_main.c $(BUILD)/l2_shared.o $(KS_LINK) -ldl -lm
 
+# The tools are L2 programs, built by l2s (the main compiler; l2c builds
+# l2s when there is none).
+#
 # The formatter (`l2 fmt`), a program written in L2.
-$(BUILD)/l2fmt: tools/l2fmt.sl libs/l2fmt.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
-	$(BUILD)/l2c tools/l2fmt.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+$(BUILD)/l2fmt: tools/l2fmt.sl libs/l2fmt.sl $(wildcard stdlib/*.sl) $(L2S)
+	$(L2S) tools/l2fmt.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-$(BUILD)/l2cov: tools/l2cov.sl libs/l2cov.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
-	$(BUILD)/l2c tools/l2cov.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+$(BUILD)/l2cov: tools/l2cov.sl libs/l2cov.sl $(wildcard stdlib/*.sl) $(L2S)
+	$(L2S) tools/l2cov.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-$(BUILD)/l2prof: tools/l2prof.sl libs/l2prof.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
-	$(BUILD)/l2c tools/l2prof.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+$(BUILD)/l2prof: tools/l2prof.sl libs/l2prof.sl $(wildcard stdlib/*.sl) $(L2S)
+	$(L2S) tools/l2prof.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-$(BUILD)/l2: tools/l2.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
-	$(BUILD)/l2c tools/l2.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+$(BUILD)/l2: tools/l2.sl $(wildcard stdlib/*.sl) $(L2S)
+	$(L2S) tools/l2.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-$(BUILD)/l2lsp: tools/l2lsp.sl libs/l2lsp.sl libs/lsp.sl libs/l2fmt.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
-	$(BUILD)/l2c tools/l2lsp.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+$(BUILD)/l2lsp: tools/l2lsp.sl libs/l2lsp.sl libs/lsp.sl libs/l2fmt.sl $(wildcard stdlib/*.sl) $(L2S)
+	$(L2S) tools/l2lsp.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 # The documentation explorer (`l2 docs`), on the TUI library libs/tui.sl.
-$(BUILD)/l2docs: tools/l2docs.sl libs/tui.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
-	$(BUILD)/l2c tools/l2docs.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+$(BUILD)/l2docs: tools/l2docs.sl libs/tui.sl $(wildcard stdlib/*.sl) $(L2S)
+	$(L2S) tools/l2docs.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 # The installed build looks for the stdlib in $(SHARE), compiled in: the
 # stamp holds it and changes with PREFIX, so another prefix rebuilds it.

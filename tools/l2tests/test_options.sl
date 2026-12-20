@@ -76,9 +76,6 @@ end
 # l2s's).
 word l2s-only l2s? not if "an option of l2s's (l2c has none)" skip-test end end
 
-#l2c-only [*] -> [*]
-# Skips the test unless the compiler under test is l2c.
-word l2c-only l2s? if "an option of l2c's (l2s has none)" skip-test end end
 
 # ---------------------------------------------------------------------------
 #  Imports and definitions
@@ -111,7 +108,6 @@ test "an import is found only through -I"
 end
 
 test "--include is -I"
-    l2c-only
     "imp" with-module "--include inc -o imp" build
     code 0 assert=
     "imp" exe out "5\nslow\n" assert-str=

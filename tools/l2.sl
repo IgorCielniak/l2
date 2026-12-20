@@ -46,10 +46,11 @@ word usage
 
 The project is the nearest project.sl in the current directory or a parent:
 an L2 file whose `flags` pragmas hold the build settings (`flags \"-o
-build/app -O2\"`) and whose imports are the program.  l2c (build/l2c, an
-installed one, or one on the PATH) builds; `--compiler l2s` (or l2c, or a
-path) before the command's other options chooses the compiler, as do
-L2_COMPILER and a `# compiler: l2s` line in project.sl.  `--release`
+build/app -O2\"`) and whose imports are the program.  l2s (selfhost/l2s,
+an installed one, or one on the PATH; l2c when there is none) builds;
+`--compiler l2c` (or l2s, or a path) before the command's other options
+chooses the compiler, as do L2_COMPILER and a `# compiler: l2c` line in
+project.sl.  `--release`
 builds with -O3.  A file starting with `#!/usr/bin/env -S l2 run` runs as
 a script."
 end
@@ -194,7 +195,8 @@ end
 #compiler-cmd [* | args] -> [*]
 # The compiler's command line (g_compiler) from the driver's options,
 # which it takes from the arguments: --compiler NAME (or --l2c, --l2s),
-# else L2_COMPILER, else the project's, else l2c; --release adds -O3.
+# else L2_COMPILER, else the project's, else l2s (l2c when there is no
+# l2s); --release adds -O3.
 word compiler-cmd
     with args in
         args @ "--release" take-flag
@@ -212,7 +214,9 @@ word compiler-cmd
             nn @ 0 == if
                 find-project if project-compiler if nn swap ! na swap ! else 2drop end else 2drop end
             end
-            nn @ 0 == if "l2c" nn swap ! na swap ! end
+            nn @ 0 == if
+                l2s-path 2dup is_file? if nn swap ! na swap ! else 2drop "l2c" nn swap ! na swap ! end
+            end
             na @ nn @ named-compiler
             with pa pn in
                 pa @ pn @ is_file? not if

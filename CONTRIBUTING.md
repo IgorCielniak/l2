@@ -2,16 +2,19 @@
 
 L2 has two compilers for one language:
 
-- `l2c`, built from `main.c` (which is also a runtime library, `libl2c`): the
-  primary compiler;
-- `l2s`, the self-hosted compiler, written in L2 (`selfhost/l2s.sl`; its binary
+- `l2s`, the main compiler, written in L2 (`selfhost/l2s.sl`; its binary
   `selfhost/l2s` is not tracked, the build makes it), with its library
-  `selfhost/libl2s.sl`, which is `libl2` by default.
+  `selfhost/libl2s.sl`, which is `libl2` by default; the `l2` command runs it
+  and `make` builds the tools with it;
+- `l2c`, built from `main.c` (which is also a runtime library, `libl2c`): the
+  compiler in C, which builds l2s from a fresh checkout.
 
 A third, in Python (`main.py`, `l2_main.py`), was frozen on 2026-12-06 and
 removed on 2026-12-20; the results recorded from it (`tools/goldens/`) stay.
-Every feature goes into `l2c` and `l2s` alike: every suite can run against
-either. This file says how to build, how to run the tests, and what a change
+Since 2026-12-20 `l2c` is frozen: it gets bug fixes, and new features go
+into `l2s` (a suite or corpus case for one skips under `l2c`). Every suite can
+still run against either, and l2s's own source keeps to what l2c compiles,
+so that l2c can build it. This file says how to build, how to run the tests, and what a change
 needs.
 
 ## Building

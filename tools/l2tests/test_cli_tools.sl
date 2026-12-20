@@ -437,14 +437,14 @@ test "the l2 entry point's compiler"
     "selfhost/l2s" root-path exists? not if "selfhost/l2s not built" skip-test end
     "pick" mkdir-scratch 2drop
     "pick/v.sl" "import stdlib.sl\nword main 0 end\n" write-scratch 2drop
-    # (--compiler, --l2s, L2_COMPILER, then project.sl's line; l2c without them)
-    "pick" "" "version" l2-env-in out "(l2c)" assert-contains
-    "pick" "" "version --compiler l2s" l2-env-in out "(l2s)" assert-contains
-    "pick" "" "version --l2s" l2-env-in out "(l2s)" assert-contains
-    "pick" "l2s" "version" l2-env-in out "(l2s)" assert-contains
-    "pick" "l2s" "version --compiler l2c" l2-env-in out "(l2c)" assert-contains
-    "pick/project.sl" "# compiler: l2s\nimport v.sl\n" write-scratch 2drop
+    # (--compiler, --l2c, L2_COMPILER, then project.sl's line; l2s without them)
     "pick" "" "version" l2-env-in out "(l2s)" assert-contains
+    "pick" "" "version --compiler l2c" l2-env-in out "(l2c)" assert-contains
+    "pick" "" "version --l2c" l2-env-in out "(l2c)" assert-contains
+    "pick" "l2c" "version" l2-env-in out "(l2c)" assert-contains
+    "pick" "l2c" "version --compiler l2s" l2-env-in out "(l2s)" assert-contains
+    "pick/project.sl" "# compiler: l2c\nimport v.sl\n" write-scratch 2drop
+    "pick" "" "version" l2-env-in out "(l2c)" assert-contains
     "pick" "" "run" l2-env-in code 0 assert=
     "pick" "" "version --compiler " "selfhost/l2s" root-path str_cat l2-env-in out "(l2s)" assert-contains
     # (no such compiler; the Python compiler is not run)

@@ -105,11 +105,13 @@ selfhost/l2s hello.sl -o hello # the self-hosted compiler: the same program
 
 L2 has two compilers for one language:
 
-- `l2c` (`build/l2c`, from [main.c](main.c)), the primary one, which the `l2`
-  command runs;
-- `l2s` (`selfhost/l2s`, from [selfhost/l2s.sl](selfhost/l2s.sl)), the compiler
-  written in L2, which compiles itself and takes l2c's options; libl2 is its
-  library by default (see [Self-hosted compilers](#self-hosted-compilers)).
+- `l2s` (`selfhost/l2s`, from [selfhost/l2s.sl](selfhost/l2s.sl)), the main one:
+  written in L2, it compiles itself, the `l2` command runs it and the tools are
+  built with it; libl2 is its library by default (see
+  [Self-hosted compilers](#self-hosted-compilers));
+- `l2c` (`build/l2c`, from [main.c](main.c)), the compiler in C, which takes the
+  same options and builds l2s from a fresh checkout. Since 2026-12-20 it is
+  frozen: it gets bug fixes, and new features go into l2s.
 
 A third, in Python, was the first; it was frozen on 2026-12-06 and removed on
 2026-12-20. See [l2c: the compiler in C](#l2c-the-compiler-in-c).
@@ -872,10 +874,10 @@ Building with it:
 
 `./build/l2c --help` lists its options, and `tools/l2tests/test_c_flags.sl` checks
 them; l2s takes the same. It starts in about a millisecond.
-The `l2` command (`./l2 build`, `./l2 run`, ...) runs `l2c` (`build/l2c`, an installed
-one, or one on the `PATH`); `--release` before a command's other options adds `-O3`, and
-`--compiler l2s` (or `L2_COMPILER=l2s`, or a `# compiler: l2s` line in `project.sl`)
-builds with l2s.
+The `l2` command (`./l2 build`, `./l2 run`, ...) runs l2s (`selfhost/l2s`, an
+installed one, or one on the `PATH`; l2c when there is none); `--release` before a
+command's other options adds `-O3`, and `--compiler l2c` (or `L2_COMPILER=l2c`, or a
+`# compiler: l2c` line in `project.sl`) builds with l2c.
 
 It checks stack effects (`--no-stack-check`) and, with
 `--check-rstack`, the return stack (statically and at run time); optimizes (peephole
@@ -924,7 +926,8 @@ data stack, `r13` the return stack).
   `--ct-run-main` and `--script`. Every test program compiles with it and behaves as
   l2c's build (`build/l2tests/l2test --compiler selfhost/l2s`). It is written with the
   stdlib, and its programs import it as l2c's do, from the repository's `stdlib/`
-  (l2s looks up from its executable's directory for it). l2c remains the primary compiler.
+  (l2s looks up from its executable's directory for it). l2s is the main compiler; l2c,
+frozen, builds it from a fresh checkout.
 
 `selfhost/l2s` is built, not kept in the repository: `make` and
 `tools/build_l2_lib.sh` build it with `l2c -O3` when it is missing, and
@@ -1379,7 +1382,7 @@ text views, a line editor, tabs and bars). The tools' own code is there too:
 The `l2` command is the toolchain's one entry point (`./l2 --help`; `make install`
 puts it in `PREFIX/bin`). It is an L2 program, `tools/l2.sl`: `make` builds it into
 `build/l2`, and the checkout's `./l2` runs that (building it with `build/l2c` when it is
-missing or older than its source). It runs `l2c`, or l2s with `--compiler l2s`:
+missing or older than its source). It runs l2s, or l2c with `--compiler l2c`:
 
 | Command | Does |
 |---|---|

@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s is the main compiler: the `l2` command runs it (l2c when there is
+  no l2s; `--compiler l2c`, `--l2c`, `L2_COMPILER=l2c` or a `# compiler: l2c`
+  line in project.sl choose l2c) and `make` builds the tools with it. l2c is
+  frozen (bug fixes; new features go into l2s) and builds l2s from a fresh
+  checkout.
 - `l2 fmt` knows the test library's blocks (`test`, `test-each`, `property`,
   the fixtures) and the words a file makes block openers, so the test
   suites format cleanly; a line opening several blocks is one level, a

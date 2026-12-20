@@ -15666,6 +15666,11 @@ static void emit_pop_to(FunctionEmitter *builder, const char *reg) {
 static void fx_read_comment(const Token *token, const char *name, StackEffect *fx);
 static bool asm_auto_inline_ok(AsmDefinition *def);
 static bool emit_library_mode = false;
+/* --library-dce: a library holds only the words its preserved words reach. */
+static bool emit_library_dce = false;
+/* --extern-runtime: a library's runtime labels (the stacks, print_buf, ...)
+ * are the program's that links it (extern), not its own. */
+static bool emit_extern_runtime = false;
 /* The stacks' sizes (--stack-size, --rstack-size) and the runtime checks
  * (--stack-guard, --crash-handler, --check-dstack; --debug turns them on). */
 static long emit_dstack_bytes = 65536, emit_rstack_bytes = 65536;
@@ -29591,9 +29596,18 @@ static void emit_asm_definition(EmitContext *ctx, AsmDefinition *def) {
  * sizes, argc/argv cells and back to the text section.  The startup stub
  * (_start) is appended after the definitions (emit_default_start). */
 
+static const char *const module_runtime_symbols[24];
+
 static void emit_default_prelude(Emission *emission) {
     VEC_PUSH(&emission->text, str_printf("%%define DSTK_BYTES %ld", emit_dstack_bytes));
     VEC_PUSH(&emission->text, str_printf("%%define RSTK_BYTES %ld", emit_rstack_bytes));
+    if (emit_extern_runtime) {
+        /* (the program's: no storage of the library's own) */
+        VEC_PUSH(&emission->text, str_dup("%define PRINT_BUF_BYTES 128"));
+        for (size_t i = 0; module_runtime_symbols[i]; i++)
+            VEC_PUSH(&emission->text, str_printf("extern %s", module_runtime_symbols[i]));
+        return;
+    }
     static const char *const lines[] = {
         "%define PRINT_BUF_BYTES 128", "global sys_argc",
         "global sys_argv", "section .data", "sys_argc: dq 0", "sys_argv: dq 0", "section .text", NULL};
@@ -31223,6 +31237,7 @@ static void emit_default_start(Emission *emission) {
 }
 
 static void emit_default_bss(Emission *emission) {
+    if (emit_extern_runtime) return;   /* (the program's: emit_default_prelude) */
     static const char *const lines[] = {
         "global dstack", "global dstack_top", "global rstack", "global rstack_top",
         /* (a compiled module linked into the program uses these too) */
@@ -31245,12 +31260,14 @@ static void emit_default_bss(Emission *emission) {
  * words their bodies call or point to, and the names after `call` in asm
  * bodies.  NULL when there is no main (everything is emitted). */
 static StrMap *emit_reachable_words(Parser *parser, Dictionary *dict) {
-    if (!dictionary_lookup(dict, "main")) return NULL;
+    bool has_main = dictionary_lookup(dict, "main") != NULL;
+    /* (--library-dce: a library's roots are its preserved words) */
+    if (!has_main && !(emit_library_mode && emit_library_dce)) return NULL;
     StrMap *reach = (StrMap *)xmalloc(sizeof(StrMap));
     strmap_init(reach);
     StrVec work;
     VEC_INIT(&work);
-    VEC_PUSH(&work, str_dup("main"));
+    if (has_main) VEC_PUSH(&work, str_dup("main"));
     if (dictionary_lookup(dict, "_start")) VEC_PUSH(&work, str_dup("_start"));
     for (size_t i = 0; i < parser->module.forms.len; i++) {
         Form form = parser->module.forms.data[i];
@@ -34655,7 +34672,7 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
     }
     opt_unroll_counter = 0;     /* numbered per module (as the Python compiler) */
     if (emit_unroll || emit_peephole || emit_folding) {
-        StrMap *early = emit_library_mode || emit_no_dce ? NULL : emit_reachable_words(parser, dict);
+        StrMap *early = (emit_library_mode && !emit_library_dce) || emit_no_dce ? NULL : emit_reachable_words(parser, dict);
         static const char *const pass_names[] = {"loop-unroll", "peephole", "constant-fold"};
         /* (a body a pass made here is freed when a later one replaces it; a
          * definition's body from before may be shared, and is left) */
@@ -34737,7 +34754,7 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
     }
     if (emit_stack_check || emit_extern_check) {
         double t0 = g_verbose >= 1 ? cli_now_ms() : 0;
-        StrMap *reach = emit_library_mode || emit_no_dce ? NULL : emit_reachable_words(parser, dict);
+        StrMap *reach = (emit_library_mode && !emit_library_dce) || emit_no_dce ? NULL : emit_reachable_words(parser, dict);
         Definition **runtime = (Definition **)xmalloc(sizeof(Definition *) * (count + 1));
         OpVec *bodies = (OpVec *)xmalloc(sizeof(OpVec) * (count + 1));
         size_t n = 0;
@@ -35112,7 +35129,7 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
         VEC_FREE(&symbols);
     }
 
-    StrMap *reach = emit_library_mode || emit_no_dce ? NULL : emit_reachable_words(parser, dict);
+    StrMap *reach = (emit_library_mode && !emit_library_dce) || emit_no_dce ? NULL : emit_reachable_words(parser, dict);
     ctx.reach = reach;
     StrVec table_names;     /* --word-table: the emitted runtime words */
     VEC_INIT(&table_names);
@@ -35133,6 +35150,7 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
             Word *word = dictionary_lookup(dict, name);
             if (!word || (form.kind == FORM_DEF ? word->definition != form.ptr : word->asm_def != form.ptr)) continue;
             if (form.ptr == g_builtin_syscall_def || word->is_extern) continue;   /* not definitions of the program */
+            if (reach && !strmap_get(reach, name)) continue;                     /* (--library-dce) */
             VEC_PUSH(&labels, (char *)emit_word_label(&ctx, name));
         }
         if (labels.len) qsort(labels.data, labels.len, sizeof(char *), fx_strcmp);
@@ -35363,7 +35381,8 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
             VEC_PUSH(&emission.data, str_printf("%s: dq 0", label));
         }
     }
-    if (!emit_library_mode && reach && !emit_word_table) drop_unused_words(&emission.text, &blocks, &emission.data);
+    if ((!emit_library_mode || emit_library_dce) && reach && !emit_word_table)
+        drop_unused_words(&emission.text, &blocks, &emission.data);
     if (!emit_library_mode && emit_crash_handler) emit_crash_handler_data(&emission, &blocks, user_start);
     VEC_FREE(&blocks);
     g_in_emission = false;
@@ -50271,7 +50290,7 @@ static void module_interface_words(const char *root_text, StrVec *names, StrVec 
     free(comment);
 }
 
-static const char *const module_runtime_symbols[] = {
+static const char *const module_runtime_symbols[24] = {
     "sys_argc", "sys_argv", "dstack", "dstack_top", "rstack", "rstack_top", "print_buf", "print_buf_end",
     "persistent", "list_capture_sp", "list_capture_tmp", "list_capture_stack", NULL};
 
@@ -67235,7 +67254,7 @@ static const char l2c_help_text[] =
     "  --c-abi, --sysv-wrappers\n"
     "                        emit SysV C ABI wrappers and companion C header for\n"
     "                        runtime functions (requires --artifact shared, static,\n"
-    "                        or obj)\n"
+    "                        obj or module)\n"
     "  --emit-asm            stop after generating asm\n"
     "  --events-stream PATH  write compiler events as JSON Lines to a file path\n"
     "  --events-filter PATTERNS\n"
@@ -67244,9 +67263,9 @@ static const char l2c_help_text[] =
     "                        --events-stream writes\n"
     "  --no-events           disable every compiler event, including CT handlers\n"
     "                        and error recovery dispatch\n"
-    "  --no-events-json      disable JSONL event-file output only (CT handlers,\n"
-    "                        socket observers, and recovery stay on)\n"
-    "  --temp-dir TEMP_DIR\n"
+    "  --no-events-json      no event file (handlers and recovery stay on)\n"
+    "  --temp-dir DIR        where the assembly, objects and the build cache go\n"
+    "                        (default: build)\n"
     "  --debug               compile with debug info (DWARF: source lines, a\n"
     "                        function per word named as the word, and the call\n"
     "                        frame information gdb and perf unwind with)\n"
@@ -67255,10 +67274,17 @@ static const char l2c_help_text[] =
     "  --clean               remove the temp build directory and exit\n"
     "  --repl                interactive REPL; source file is optional\n"
     "  -l LIBS               pass library to linker (e.g. -l m or -l libc.so.6)\n"
+    "  -L DIR, -Wl,OPT       passed to ld: a directory -l searches, ld's options\n"
+    "                        (comma-separated)\n"
+    "  --library-dce         a library holds only the words its preserved words\n"
+    "                        reach\n"
+    "  --extern-runtime      a library's runtime labels (the stacks, print_buf,\n"
+    "                        ...) are the program's that links it (extern)\n"
     "  --no-folding          disable constant folding optimization\n"
     "  --no-peephole         disable peephole optimizations\n"
     "  --no-loop-unroll      disable loop unrolling optimization\n"
-    "  --no-auto-inline      disable auto-inlining of small asm bodies\n"
+    "  --no-auto-inline      no automatic inlining (of words and :asm bodies) and no\n"
+    "                        stack cache\n"
     "  --no-dce              disable dead-code elimination: emit every runtime\n"
     "                        word, even ones main never reaches (needed for eval to\n"
     "                        call words only named in eval'd source)\n"
@@ -67334,8 +67360,7 @@ static const char l2c_help_text[] =
     "  --check-rstack        make every word check that it returns with the return\n"
     "                        stack as it found it (exits 134 naming the word\n"
     "                        otherwise; also L2_CHECK_RSTACK=1)\n"
-    "  --no-cache            disable compiler caches (source graph + asm cache)\n"
-    "                        while keeping timestamp-based tool up-to-date checks\n"
+    "  --no-cache            build without the build cache (TEMP_DIR/.l2cache)\n"
     "  --force               force full rebuild (always recompile + assemble +\n"
     "                        relink); implies --no-cache\n"
     "  --check-references    report every unknown word in all definitions and macro\n"
@@ -67351,9 +67376,10 @@ static const char l2c_help_text[] =
     "  --source-embed        embed expanded source code into the final artifact\n"
     "  --no-artifact         compile source but skip producing final output\n"
     "                        artifact\n"
-    "  --docs                open searchable TUI for word/function documentation\n"
-    "  --docs-query DOCS_QUERY\n"
-    "                        initial filter query for --docs mode\n"
+    "  --docs [FILE]         list the documented words (a `#name [...] -> [...]`\n"
+    "                        comment above them) of the stdlib, or of FILE and what\n"
+    "                        it imports, and exit (build/l2docs browses them)\n"
+    "  --docs-query QUERY    only those whose name or comment holds QUERY\n"
     "  --script              shortcut for --no-artifact --ct-run-main\n"
     "  --dump-cfg [PATH]     write Graphviz DOT control-flow dump (default: <temp-\n"
     "                        dir>/<source>.cfg.dot)\n"
@@ -68427,6 +68453,8 @@ static int l2_cli_main(int argc, char **argv) {
         if (strcmp(arg, "--no-string-dedup") == 0) { no_string_dedup = true; continue; }
         if (strcmp(arg, "--no-extern-type-check") == 0) { no_extern_check = true; continue; }
         if (strcmp(arg, "--word-table") == 0) { word_table = true; continue; }
+        if (strcmp(arg, "--library-dce") == 0) { emit_library_dce = true; continue; }
+        if (strcmp(arg, "--extern-runtime") == 0) { emit_extern_runtime = true; continue; }
         if (strcmp(arg, "--source-embed") == 0) { source_embed = true; continue; }
         if (strcmp(arg, "--check-references") == 0) { check_references = true; continue; }
         if (strcmp(arg, "--repl") == 0) { repl = true; continue; }
@@ -68787,6 +68815,8 @@ static int l2_cli_main(int argc, char **argv) {
         cbuf_puts(&k, "lints=");
         for (size_t i = 0; i < ARRAY_LEN(lint_names); i++) cbuf_puts(&k, g_lint_on[i] ? "1" : "0");
         cbuf_puts(&k, emit_annotate ? "\nannotate=1\n" : "\nannotate=0\n");
+        cbuf_puts(&k, emit_library_dce ? "library-dce=1\n" : "library-dce=0\n");
+        cbuf_puts(&k, emit_extern_runtime ? "extern-runtime=1\n" : "extern-runtime=0\n");
         free(self);
         for (size_t i = 0; i < inputs.len; i++) {
             char *full = dep_abs_path(inputs.data[i]);

@@ -6,6 +6,16 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2c takes `--library-dce` (a library holds only the words its preserved
+  words reach) and `--extern-runtime` (a library's runtime labels, the
+  stacks, `print_buf` and the rest, are the program's that links it), as
+  l2s does; both are in its build cache key. The help lists of the two
+  compilers now name the same options: l2c's gained `-L`, `-Wl,`,
+  `--library-dce` and `--extern-runtime`, l2s's `--sysv-wrappers`,
+  `--verbose` and `-O1` to `-O3`; `--docs`, `--no-cache`,
+  `--no-auto-inline`, `--no-events-json`, `--temp-dir`, `--fast-build` and
+  `--c-abi` (module too) say what they do. The README's options paragraphs
+  follow the option changes above.
 - `--help` with another option (before or after it) prints that option's
   detailed help, with what it is used with and examples, instead of the
   list: `l2c --help --check`, `l2s -O3 --help`; `--help --help` is

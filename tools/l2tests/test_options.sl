@@ -5,7 +5,7 @@
 # optimizer switch (the code changes, the output does not), the
 # executable's form (--strip, --small, --source-embed), --check, --run,
 # --force, --temp-dir, the stack and extern checks' switches, --watch,
-# --docs-query, and l2s's library options (--library-dce,
+# --docs-query, and the library options (--library-dce,
 # --extern-runtime, -L).
 #
 #   build/l2c tools/l2tests/test_options.sl -o build/l2tests/test_options
@@ -494,7 +494,7 @@ test "--docs --docs-query lists the matching words"
 end
 
 # ---------------------------------------------------------------------------
-#  l2s's library options
+#  The library options
 # ---------------------------------------------------------------------------
 
 #lib-src [*] -> [*, addr | len]
@@ -510,7 +510,6 @@ preserve word kept2 helper end
 end
 
 test "--library-dce emits only what the preserved words reach"
-    l2s-only
     lib-src "--artifact obj" asm-of
     with a an in
         a @ an @ "w_dropped:" count-lines-with 0 assert>
@@ -525,7 +524,6 @@ test "--library-dce emits only what the preserved words reach"
 end
 
 test "--extern-runtime takes the runtime's labels from the program"
-    l2s-only
     "lib" lib-src "--artifact obj -o lib.o" build code 0 assert=
     "lib.o" symbols
     with a an in
@@ -537,7 +535,6 @@ test "--extern-runtime takes the runtime's labels from the program"
 end
 
 test "-L and a C library"
-    l2s-only
     "cc" have? not if "cc is not installed" skip-test end
     "clib" scratch-path mkdir_p drop
     "clib/triple.c" "long triple(long x) { return 3 * x; }\n" write-scratch

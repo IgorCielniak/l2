@@ -65307,8 +65307,9 @@ word usage
     "  -l LIB              link a library: -l m, -l libfoo.so, or a path" say
     "  -L DIR, -Wl,OPT     passed to ld; FILE.o, FILE.a and FILE.so are linked" say
     "  --artifact KIND     exe (default), shared, static, obj or module" say
-    "  --c-abi             SysV C wrappers for the words and a C header beside the" say
-    "                      output (with --artifact shared, static or obj)" say
+    "  --c-abi, --sysv-wrappers" say
+    "                      SysV C wrappers for the words and a C header beside the" say
+    "                      output (with --artifact shared, static, obj or module)" say
     "  --emit-asm          write the assembly and stop" say
     "  --run               run the program once built, with the arguments after --" say
     "                      (l2s exits with its status)" say
@@ -65334,8 +65335,9 @@ word usage
     "                      main-effect, unused, unused-import), or all" say
     "  --lint              every warning and lint (as -W all)" say
     "  --Werror            treat all warnings as errors" say
-    "  --docs              list the documented words of l2s's stdlib (a `#name" say
-    "                      [...] -> [...]` comment above them) and exit" say
+    "  --docs [FILE]       list the documented words (a `#name [...] -> [...]`" say
+    "                      comment above them) of the stdlib, or of FILE and what it" say
+    "                      imports, and exit (build/l2docs browses them)" say
     "  --docs-query Q      only those whose name or comment holds Q" say
     "  --check-integrity   check l2s's own tables (its diagnostic codes) and exit" say
     "  --clean             remove the temp directory (--temp-dir, build) and exit" say
@@ -65414,11 +65416,12 @@ word usage
     "  --library-dce       a library: emit only the words its preserve words reach" say
     "  --extern-runtime    a library's runtime labels (stacks, print_buf, ...) are" say
     "                      the program's that links it (extern), not its own" say
-    "  --fast-build        no checks (l2c's: no optimizations either)" say
+    "  --fast-build        no optimizations and no checks" say
     "  --emit-ir           print the ops of the program's definitions and exit" say
-    "  -O0..-O3, --no-auto-inline, --no-peephole, --no-folding, --no-loop-unroll," say
-    "  --no-string-dedup, --no-asm-opt" say
-    "                      l2c's optimizer's (its stack cache too; -O3 its SSA form)" say
+    "  -O0, -O1, -O2, -O3, --no-auto-inline, --no-peephole, --no-folding," say
+    "  --no-loop-unroll, --no-string-dedup, --no-asm-opt" say
+    "                      l2c's optimizer's (its stack cache too; -O3 its SSA form;" say
+    "                      the last -O given counts)" say
     "  --dump-ir           -O3: print each word's SSA form, with the registers given" say
     "                      to its values" say
     "  --ir-report         -O3: say for each word whether it went through the SSA" say
@@ -65431,8 +65434,9 @@ word usage
     "  --ct-time-limit SECONDS, --ct-memory-limit MB" say
     "                      time and memory parsing and compile-time code may take" say
     "  --max-expansions N  macro expansions a compile may do (default: 1000000)" say
-    "  -v/--verbose N      on stderr, as l2c's: 1 the steps' times and counts, 2 each" say
-    "                      definition and pass, 3 the ops emitted, 4 the passes' diffs" say
+    "  -v, --verbose [N]   on stderr, as l2c's: 1 the steps' times and counts (-v" say
+    "                      alone), 2 each definition and pass, 3 the ops emitted, 4" say
+    "                      the passes' diffs; -vv to -vvvv are 2 to 4" say
     "  --no-cache          build without the build cache (L2_CACHE_DIR)" say
     "  --force             build again, even when the cache has the output" say
     nl

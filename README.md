@@ -794,7 +794,8 @@ Small stdlib libraries build on these APIs:
 [docs/compile_time_reference.txt](docs/compile_time_reference.txt), and
 `l2 docs [QUERY]` explores the stdlib's words with their effect comments and both
 references (see [the documentation explorer](#the-documentation-explorer));
-`l2c --docs` and `l2s --docs` list the words.
+`l2c --docs` and `l2s --docs` list the words (`--docs FILE`: FILE's and those of
+what it imports).
 
 ---
 
@@ -810,7 +811,11 @@ Common options:
 
 - `-o FILE`: Output executable name (default `a.out`)
 - `-l PATH`: Link against a library (`.so`, `.a`, or system lib like `c`); `-l libssl.so.3|libssl.so.4` links the first of them that is installed (a library whose file name differs by version)
-- `--check`: Parse and check without generating output
+- `--check`: Check everything that can be checked without running the program,
+  writing nothing: every definition's words (as `--check-references`), the stack
+  effects, the return stack (`--check-rstack`'s static half) and C functions'
+  arguments.  Errors exit 1, warnings 0 unless `--Werror`; the options that build
+  or run (`-o`, `--emit-*`, `--run`, ...) are refused with it
 - `--check-references`: Also report unknown words in every definition and macro, even
   unused ones (normally an unknown word is reported only when its definition is used,
   which keeps forward references working)
@@ -818,17 +823,26 @@ Common options:
 - `--no-artifact`: Skip final linking (useful with `--emit-asm`)
 - `-O0`, `-O1`, `-O2`, `-O3`, `--fast-build`: the optimization level (see
   [Optimization levels](#optimization-levels)); `-O3` is the one for release builds
-  (`l2 build --release`)
+  (`l2 build --release`); the last `-O` given counts
 - `--run`: Run the program once built (the arguments after `--` are its own)
 - `--debug`, `--crash-handler`, `--profile`, `--coverage`: builds for gdb, crash
   reports, profiles and coverage (see [Debugging & Profiling](#debugging--profiling))
 - `--backend nasm`: Assemble with nasm and link with ld instead of the own assembler
 - `--force`: Rebuild everything (ignore cache)
 - `--no-cache`: Skip compiler caches but allow tool-level incremental builds
-- `-v LEVEL`: Verbosity (1-4 for timing and diagnostics)
+- `-v [LEVEL]`: Verbosity (1-4 for timing and diagnostics; `-v` alone is 1, `-vv` to
+  `-vvvv` are 2 to 4)
+- `--artifact shared|static|obj|module` with `--library-dce` (only the words the
+  preserved ones reach) and `--extern-runtime` (the runtime's labels are the
+  program's that links the library)
 
-`./build/l2c --help` lists every option; `selfhost/l2s --help` lists l2s's (l2c's,
-with a few of its own).
+`./build/l2c --help` lists every option; `selfhost/l2s --help` lists the same ones.
+`--help OPTION` (in either order) prints one option's detailed help, with what it is
+used with and examples.  Options that contradict each other, or mean nothing with the
+artifact asked for, are refused (exit 2, `[error] A cannot be used with B: REASON`).
+The options that print something and exit win over the rest of the command line, in
+this order: `--help`, `--version`, `--explain`, `--check-integrity`, `--docs`,
+`--clean`.
 
 An option with a `/` after its dashes is commented out, so a command line can keep an
 option it does not use now: `--/help` is ignored, and `-/o FILE` or `--/temp-dir DIR`
@@ -882,7 +896,8 @@ CONTRIBUTING.md, "Recorded results").
 It keeps a build cache (in `<temp>/.l2cache/l2c`): an unchanged
 program with the same options is not compiled again (`-v 1` reports the hit), and the
 assembler and the linker run only when their inputs changed (`[info] … is up to date`).  `--force`
-rebuilds everything, `--no-cache` skips the cache, `--clean` removes the temp directory.
+rebuilds everything, `--no-cache` skips the cache, `--clean [SOURCE]` removes the
+compilers' own files from the temp directory (only SOURCE's when given).
 A compile that runs `compile-time` code or reports warnings is not cached.  It writes the
 event stream (`--events-stream PATH`, `--events-filter`, `--no-events`,
 `--no-events-json`), and has the previews (`--preview`,
@@ -992,7 +1007,8 @@ compiled as at `-O2`, and so is every word under
 form and why the others did not, and `--dump-ir` prints the form with the registers
 given out.
 
-`--fast-build` wins over `-O0`, and `-O0` over `-O2`. Words marked `inline` are
+The last `-O` given counts; `--fast-build` with `-O1`, `-O2` or `-O3` is refused, and
+so is `--hot-words` with `--fast-build`, `-O0` or `--no-auto-inline`. Words marked `inline` are
 inlined at every level, and a call right before a word returns becomes a jump at
 every level. A small `:asm` word is one of at most 8 instructions, without labels
 and without `rsp`. A `word` definition is not inlined automatically when `noinline`

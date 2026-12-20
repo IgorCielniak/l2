@@ -21,6 +21,8 @@
 #   arguments (--script too); --dbg, --run with --no-artifact are refused;
 #   --check-integrity, --docs and --check work, and the Python compiler's
 #   options (--docs-serve, its daemon's) are unknown;
+# * -v alone is level 1, -vv to -vvvv the levels 2 to 4, a level above 4
+#   is refused; --docs-query alone is --docs;
 # * options that contradict each other, or mean nothing with the artifact
 #   asked for, are refused (exit status 2, the message both compilers
 #   print), and the combinations that stay allowed build.
@@ -395,6 +397,45 @@ test-each "options that can be used together" ( "--script;--no-artifact" ) ( "--
             assert-ok
         end
     end
+end
+
+# -v's forms: ARGS (between semicolons), the exit status, the highest
+# level reported ([vN] on stderr; 0 for none) or the error.
+test-each "-v levels"
+    ( "-v" 0 "[v1]" ) ( "-v;--no-cache" 0 "[v1]" ) ( "-vv" 0 "[v2]" ) ( "-vvv" 0 "[v3]" ) ( "-v;3" 0 "[v3]" )
+    ( "-v3" 0 "[v3]" ) ( "--verbose" 0 "[v1]" ) ( "--verbose=2" 0 "[v2]" ) ( "--verbose;0" 0 "" )
+    ( "-v;9" 2 "[error] -v takes a level from 0 to 4 (got 9)" )
+    ( "-vvvvv" 2 "[error] -v takes a level from 0 to 4 (got 5)" )
+    ( "-vx" 2 "[error] argument -v/--verbose: invalid int value: 'x'" )
+    ( "-/v;2" 0 "" )
+    with aa an st ma mn in
+        "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
+        with src srcn in
+            compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg aa @ an @ semi-args temp-dir run
+            rc st @ assert=
+            mn @ if terr ma @ mn @ assert-contains else terr "[v1]" assert-not-contains end
+            # (--no-cache's run: the levels' lines; -vN's level only, not one above it)
+            st @ 0 == mn @ 0 > and if
+                ma @ 2 + c@ '0' -
+                with lv in
+                    "[v" lv @ 1 + int>s str_cat "]" str_cat
+                    with xa xn in terr xa @ xn @ assert-not-contains end
+                end
+            end
+        end
+    end
+end
+
+test "--docs-query alone is --docs"
+    compile "--docs-query" cmd_arg "str_cat" cmd_arg temp-dir run
+    assert-ok
+    tout "str_cat " assert-contains
+    compile "--docs-query=str_cat" cmd_arg temp-dir run
+    tout "str_cat " assert-contains
+    # (the last query, before or after --docs)
+    compile "--docs-query" cmd_arg "nosuchwordanywhere" cmd_arg "--docs" cmd_arg "--docs-query" cmd_arg "str_cat" cmd_arg
+    temp-dir run
+    tout "str_cat " assert-contains
 end
 
 test "--run and refusals"

@@ -66698,11 +66698,20 @@ static const char l2c_help_text[] =
 
 /* The options that take the next argument as their value. */
 static const char *const cli_value_options[] = {
-    "-o", "-D", "-W", "-I", "--include", "-l", "-L", "-v", "--verbose", "--artifact", "--temp-dir",
+    "-o", "-D", "-W", "-I", "--include", "-l", "-L", "--artifact", "--temp-dir",
     "--backend", "--stack-size", "--rstack-size", "--hot-words", "--ct-break", "--ct-time-limit",
     "--ct-memory-limit", "--max-expansions", "--ct-max-depth", "--explain", "--diagnostics-format",
     "--error-limit", "--docs-query", "--macro-expansion-limit", "--ct-argv", "--events-stream",
     "--events-filter", "--events-ring", NULL};
+
+/* An argument that is a number (digits, a - before them allowed). */
+static bool cli_is_number(const char *s) {
+    if (*s == '-') s++;
+    if (!*s) return false;
+    for (; *s; s++)
+        if (!isdigit((unsigned char)*s)) return false;
+    return true;
+}
 
 static bool cli_value_option(const char *arg) {
     for (size_t k = 0; cli_value_options[k]; k++) {
@@ -66726,6 +66735,7 @@ static bool cli_comment_takes_value(const char *a, const char *next) {
     if (dashes == 2 && strchr(name, '=')) return false;
     if (cli_value_option(name)) return true;
     if (!strcmp(name, "--dump-cfg") || !strcmp(name, "--macro-profile")) return next[0] != '-';
+    if (!strcmp(name, "-v") || !strcmp(name, "--verbose")) return cli_is_number(next);
     if (!strcmp(name, "--ct-profile")) return next[0] != '-' && !strstr(next, ".sl");
     return false;
 }
@@ -67461,16 +67471,16 @@ static int l2_cli_main(int argc, char **argv) {
         if (strcmp(arg, "--check-references") == 0) { check_references = true; continue; }
         if (strcmp(arg, "--check-integrity") == 0) return cli_check_integrity();
         if (strcmp(arg, "--repl") == 0) { repl = true; continue; }
-        if (strcmp(arg, "--docs") == 0) {
+        /* (--docs-query alone is --docs too; the query is the last one
+         * given, before or after --docs) */
+        if (strcmp(arg, "--docs") == 0 || (strcmp(arg, "--docs-query") == 0 && i + 1 < argc)
+            || strncmp(arg, "--docs-query=", 13) == 0) {
             const char *query = "";
-            for (int k = i + 1; k + 1 < argc; k++) {
-                if (strcmp(argv[k], "--docs-query") == 0) query = argv[k + 1];
+            for (int k = 1; k < argc; k++) {
+                if (strcmp(argv[k], "--docs-query") == 0 && k + 1 < argc) query = argv[++k];
+                else if (strncmp(argv[k], "--docs-query=", 13) == 0) query = argv[k] + 13;
             }
             return cli_docs(query);
-        }
-        if (strcmp(arg, "--docs-query") == 0 && i + 1 < argc) {
-            i++;
-            continue;
         }
         if ((strcmp(arg, "--macro-expansion-limit") == 0 && i + 1 < argc)
             || strncmp(arg, "--macro-expansion-limit=", 24) == 0) {
@@ -67496,16 +67506,26 @@ static int l2_cli_main(int argc, char **argv) {
             continue;
         }
         if (strncmp(arg, "--dump-cfg=", 11) == 0) { dump_cfg = arg + 11; continue; }
-        if (((strcmp(arg, "-v") == 0 || strcmp(arg, "--verbose") == 0) && i + 1 < argc)
-            || (strncmp(arg, "-v", 2) == 0 && arg[2] && arg[1] != '-') || strncmp(arg, "--verbose=", 10) == 0) {
-            /* -v N, -vN, --verbose N or --verbose=N; l2c: level 1 reports
-             * build cache hits.  An integer, as argparse checks it. */
-            const char *value = arg[1] == '-' ? (arg[9] == '=' ? arg + 10 : argv[++i])
-                                              : (arg[2] ? arg + 2 : argv[++i]);
-            char *end = NULL;
-            long level = strtol(value, &end, 10);
-            if (!*value || *end) {
-                fprintf(stderr, "[error] argument -v/--verbose: invalid int value: '%s'\n", value);
+        if (strcmp(arg, "-v") == 0 || strcmp(arg, "--verbose") == 0 || strncmp(arg, "--verbose=", 10) == 0
+            || (arg[0] == '-' && arg[1] == 'v' && arg[2])) {
+            /* -v alone is level 1, -v N and --verbose N take N when it is a
+             * number; -vN and --verbose=N; -vv, -vvv and -vvvv are the
+             * levels 2 to 4. */
+            const char *value = arg[1] == '-' ? (arg[9] == '=' ? arg + 10 : NULL) : (arg[2] ? arg + 2 : NULL);
+            if (!value && i + 1 < argc && cli_is_number(argv[i + 1])) value = argv[++i];
+            long level = 1;
+            if (value && value[0] == 'v' && strspn(value, "v") == strlen(value)) {
+                level = (long)strlen(value) + 1;
+            } else if (value) {
+                char *end = NULL;
+                level = strtol(value, &end, 10);
+                if (!*value || *end) {
+                    fprintf(stderr, "[error] argument -v/--verbose: invalid int value: '%s'\n", value);
+                    return 2;
+                }
+            }
+            if (level < 0 || level > 4) {
+                fprintf(stderr, "[error] -v takes a level from 0 to 4 (got %ld)\n", level);
                 return 2;
             }
             verbose = (int)level;
@@ -67603,12 +67623,11 @@ static int l2_cli_main(int argc, char **argv) {
             continue;
         }
         if (arg[0] == '-') {
-            /* An option of a value given none: the Python compiler's report
-             * (argparse's), not an unknown option. */
+            /* An option of a value given none: that report, not an unknown
+             * option. */
             for (size_t k = 0; cli_value_options[k]; k++) {
                 if (strcmp(arg, cli_value_options[k]) != 0) continue;
-                bool verbose = strcmp(arg, "-v") == 0 || strcmp(arg, "--verbose") == 0;
-                fprintf(stderr, "[error] argument %s: expected one argument\n", verbose ? "-v/--verbose" : arg);
+                fprintf(stderr, "[error] argument %s: expected one argument\n", arg);
                 return 2;
             }
             fprintf(stderr, "[error] unknown option: %s\n", arg);

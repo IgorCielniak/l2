@@ -780,8 +780,8 @@ end
 word value-option-c?
     with a n in
         a @ n @ "-o" s= a @ n @ "-D" s= or a @ n @ "-W" s= or a @ n @ "-I" s= or
-        a @ n @ "--include" s= or a @ n @ "-l" s= or a @ n @ "-L" s= or a @ n @ "-v" s= or
-        a @ n @ "--verbose" s= or a @ n @ "--artifact" s= or a @ n @ "--temp-dir" s= or
+        a @ n @ "--include" s= or a @ n @ "-l" s= or a @ n @ "-L" s= or
+        a @ n @ "--artifact" s= or a @ n @ "--temp-dir" s= or
         a @ n @ "--backend" s= or a @ n @ "--stack-size" s= or a @ n @ "--rstack-size" s= or
         a @ n @ "--hot-words" s= or a @ n @ "--ct-break" s= or a @ n @ "--ct-time-limit" s= or
         a @ n @ "--ct-memory-limit" s= or a @ n @ "--max-expansions" s= or
@@ -790,6 +790,16 @@ word value-option-c?
         a @ n @ "--docs-query" s= or a @ n @ "--macro-expansion-limit" s= or
         a @ n @ "--ct-argv" s= or a @ n @ "--events-stream" s= or a @ n @ "--events-filter" s= or
         a @ n @ "--events-ring" s= or
+    end
+end
+
+#num-text? [*, addr | n] -> [* | flag]
+# Whether the text is a number (digits, a - before them allowed; l2c's
+# cli_is_number).
+word num-text?
+    with a n in
+        n @ 0 > if a @ c@ '-' == if a a @ 1 + ! n n @ 1 - ! end end
+        n @ 0 > n @ for a @ n @ r@ - + c@ dup '0' >= swap '9' <= and and end
     end
 end
 
@@ -803,8 +813,7 @@ word comment-takes-value?
         a @ n @ "-o" arg_comments_out? a @ n @ "-D" arg_comments_out? or
         a @ n @ "-W" arg_comments_out? or a @ n @ "-I" arg_comments_out? or
         a @ n @ "--include" arg_comments_out? or a @ n @ "-l" arg_comments_out? or
-        a @ n @ "-L" arg_comments_out? or a @ n @ "-v" arg_comments_out? or
-        a @ n @ "--verbose" arg_comments_out? or a @ n @ "--artifact" arg_comments_out? or
+        a @ n @ "-L" arg_comments_out? or a @ n @ "--artifact" arg_comments_out? or
         a @ n @ "--temp-dir" arg_comments_out? or a @ n @ "--backend" arg_comments_out? or
         a @ n @ "--stack-size" arg_comments_out? or a @ n @ "--rstack-size" arg_comments_out? or
         a @ n @ "--hot-words" arg_comments_out? or a @ n @ "--ct-break" arg_comments_out? or
@@ -819,6 +828,10 @@ word comment-takes-value?
         a @ n @ "--events-filter" arg_comments_out? or a @ n @ "--events-ring" arg_comments_out? or if 1 ret end
         a @ n @ "--dump-cfg" arg_comments_out? a @ n @ "--macro-profile" arg_comments_out? or if
             nx @ c@ '-' != ret
+        end
+        # (-v's level: the next argument when it is a number)
+        a @ n @ "-v" arg_comments_out? a @ n @ "--verbose" arg_comments_out? or if
+            nx @ dup strlen num-text? ret
         end
         a @ n @ "--ct-profile" arg_comments_out? if
             nx @ c@ '-' != nx @ dup strlen ".sl" has-text? not and ret
@@ -3324,13 +3337,19 @@ word docs-list
 end
 
 #docs-option [*] -> [*]
-# --docs, with the query --docs-query gives (the last).
+# --docs, with the query --docs-query gives (the last, before or after
+# --docs).
 word docs-option
     0 0 1
     with qa qn i in
-        while i @ 1 + argc < do
-            argv i @ 8 * + @ dup strlen "--docs-query" s= if
-                argv i @ 1 + 8 * + @ dup strlen qn swap ! qa swap !
+        while i @ argc < do
+            argv i @ 8 * + @ dup strlen
+            with xa xn in
+                xa @ xn @ "--docs-query" s= i @ 1 + argc < and if
+                    i i @ 1 + !
+                    argv i @ 8 * + @ dup strlen qn swap ! qa swap !
+                end
+                xa @ xn @ "--docs-query=" starts_with? if xa @ 13 + qa swap ! xn @ 13 - qn swap ! end
             end
             i i @ 1 + !
         end
@@ -37340,6 +37359,21 @@ word option-count-cli
     end
 end
 
+#all-v? [*, addr | n] -> [* | flag]
+# Whether the text is one v or more (-vv's after its -).
+word all-v?
+    with a n in
+        n @ 0 > n @ for a @ n @ r@ - + c@ 'v' == and end
+    end
+end
+
+#verbose-value? [* | i] -> [* | flag]
+# Whether the argument after argv[i] is a number (-v's level).
+word verbose-value?
+    1 + dup argc >= if drop 0 ret end
+    argv swap 8 * + @ dup strlen num-text?
+end
+
 #long-value [*, opt-addr, opt-n, value-addr | value-n] -> [*]
 # An option's value taken.
 word long-value
@@ -37371,21 +37405,35 @@ word long-value
         end
         # (-v N: the compile's report on stderr from 1 on (l2c's levels); an integer,
         # checked as l2c and the Python compiler check it)
+        # (-vv, -vvv, -vvvv: the levels 2 to 4)
         oa @ on @ "-v" s= oa @ on @ "--verbose" s= or if
-            tok @ tok-len @
-            with ot on2 in
-                tok va @ ! tok-len vn @ !
-                parse-number
-                tok ot @ ! tok-len on2 @ !
-                not if
-                    drop
-                    2 "[error] argument -v/--verbose: invalid int value: '" write-all 2 va @ vn @ write-all
-                    2 "'\n" write-all 2 exit
+            va @ vn @ all-v? if
+                vn @ 1 +
+            else
+                tok @ tok-len @
+                with ot on2 in
+                    tok va @ ! tok-len vn @ !
+                    parse-number
+                    tok ot @ ! tok-len on2 @ !
+                    not if
+                        drop
+                        2 "[error] argument -v/--verbose: invalid int value: '" write-all 2 va @ vn @ write-all
+                        2 "'\n" write-all 2 exit
+                    end
                 end
-                opt-verbose swap !
             end
+            dup 0 < over 4 > or if
+                ct-tb-n @
+                with lv s in
+                    "[error] -v takes a level from 0 to 4 (got " tb-append lv @ tb-idec ")\n" tb-append
+                    2 ct-tb s @ + ct-tb-n @ s @ - write-all 2 exit
+                end
+            end
+            opt-verbose swap !
             ret
         end
+        # (--docs-query alone: --docs too)
+        oa @ on @ "--docs-query" s= if docs-option end
         # (the words it lists inlined at their calls when up to 32 ops)
         oa @ on @ "--hot-words" s= if
             va @ file-read over 0 == if
@@ -68049,10 +68097,13 @@ end
 
 #bc-driver-option? [*, addr | n] -> [* | k]
 # An option of the build only, not of the assembly: 1 alone, 2 with
-# the next argument (0: another).
+# the next argument, 3 with the next when it is a number (0: another).
 word bc-driver-option?
     with a n in
-        a @ n @ "-o" s= a @ n @ "--temp-dir" s= or a @ n @ "-v" s= or a @ n @ "--verbose" s= or if 2 ret end
+        a @ n @ "-o" s= a @ n @ "--temp-dir" s= or if 2 ret end
+        # (-v's level, when it is a number, skipped as the next argument)
+        a @ n @ "-v" s= a @ n @ "--verbose" s= or if 3 ret end
+        a @ n @ "-v" starts_with? a @ n @ "--verbose=" starts_with? or if 1 ret end
         a @ n @ "--force" s= a @ n @ "--run" s= or a @ n @ "--dbg" s= or a @ n @ "--no-cache" s= or if 1 ret end
         n @ 2 > if a @ 2 "-o" s= if 1 ret end end
         0
@@ -68077,6 +68128,7 @@ word tb-cache-key
                 else
                     a @ n @ bc-driver-option?
                     dup 2 == if skip 1 ! end
+                    dup 3 == if i @ verbose-value? skip swap ! end
                     0 == if "\narg=" tb-append a @ n @ tb-append end
                 end
             end
@@ -70315,7 +70367,11 @@ word main
                     else a @ n @ "--dump-cfg" s= if
                         opt-cfg 1 ! take 9 !
                     else a @ n @ value-option? if
-                        take 6 ! take-a a @ ! take-n n @ !
+                        a @ n @ "--verbose" s= i @ verbose-value? not and if
+                            opt-verbose 1 !
+                        else
+                            take 6 ! take-a a @ ! take-n n @ !
+                        end
                     else
                         a @ n @ long-option
                     end end end end end
@@ -70332,7 +70388,12 @@ word main
                 else a @ n @ "-h" s= if
                     usage
                 else a @ n @ "-v" s= a @ n @ "-W" s= or if
-                    take 6 ! take-a a @ ! take-n n @ !
+                    # (-v alone: level 1; -v N when N is a number)
+                    a @ n @ "-v" s= i @ verbose-value? not and if
+                        opt-verbose 1 !
+                    else
+                        take 6 ! take-a a @ ! take-n n @ !
+                    end
                 else opt @ 'v' == if
                     # (-vN)
                     "-v" a @ 2 + n @ 2 - long-value
@@ -70366,7 +70427,7 @@ word main
             argv argc 1 - 8 * + @ dup strlen ct-tb-n @
             with a n s in
                 "[error] argument " tb-append
-                a @ n @ "-v" s= a @ n @ "--verbose" s= or if "-v/--verbose" tb-append else a @ n @ tb-append end
+                a @ n @ tb-append
                 ": expected one argument\n" tb-append
                 ecap-end
                 2 ct-tb s @ + ct-tb-n @ s @ - write-all

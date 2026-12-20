@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-v` alone is `-v 1` (it took the next argument as its level: `-v
+  --no-cache` failed), `-v N` and `--verbose N` take N only when it is a
+  number, `-vv`, `-vvv` and `-vvvv` are the levels 2 to 4, and a level
+  outside 0 to 4 is refused. `--docs-query Q` alone is `--docs` with the
+  query (it was ignored), and the last query given counts, before or after
+  `--docs`. Both compilers.
 - Options that contradict each other, or mean nothing with the artifact
   asked for, are refused by both compilers alike (exit status 2, `[error] A
   cannot be used with B: REASON`), where one side was dropped before:

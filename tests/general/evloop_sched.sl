@@ -60,5 +60,6 @@ word main
         end
         loop @ ev_free
     end
+    g_r @ close drop g_w @ close drop
     0
 end

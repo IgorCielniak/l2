@@ -421,6 +421,51 @@ test "folds: zf zF :fold, zo zc za zR zM zd zE, j k dd over them, :folddefs"
     last-row "folded 2 definitions" assert-str=
 end
 
+#git-in [*, args | args_len] -> [*]
+# git with the words of args, in the scratch directory's gr/.
+word git-in
+    32 split_char
+    with sl in
+        "git" cmd_new "-c" cmd_arg "user.name=T" cmd_arg "-c" cmd_arg "user.email=t@t" cmd_arg
+        "-c" cmd_arg "commit.gpgsign=false" cmd_arg
+        sl @ strlist_len upto sl @ swap strlist_get cmd_arg end
+        "gr" scratch-path cmd_cwd run
+        sl @ strlist_free
+    end
+end
+
+test "git: the gutter's signs, ]c [c, :blame, :gdiff, :git"
+    "gr" scratch-path mkdir_p drop
+    "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" write-scratch 2drop
+    "init -q ." git-in "add f.txt" git-in "commit -q -m first" git-in
+    "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" "" "10x40" lev
+    out "  1 one" assert-contains
+    # (a line added, one changed, one deleted after another)
+    "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" "jjcwTHREE\e\njjdd\nggOzero\e" "10x40" lev
+    out "+ 1 zero" assert-contains
+    out "~ 4 THREE" assert-contains
+    out "_ 5 four" assert-contains
+    out "  6 six" assert-contains
+    "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" "Gdd\nggOz\e" "10x40" lev
+    out "‾ 1 z" assert-not-contains out "+ 1 z" assert-contains out "_ 6 five" assert-contains
+    "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" "dd" "10x40" lev out "‾ 1 two" assert-contains
+    # (]c [c from change to change)
+    "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" "jjcwTHREE\e\nGkdd\ngg]c]c" "10x40" lev out "4:1" assert-contains
+    "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" "jjcwTHREE\e\nGkdd\nG2[c" "10x40" lev out "3:1" assert-contains
+    "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" "jjcwTHREE\e\n:set nogit\r" "10x40" lev out " 3 THREE" assert-contains
+    "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" ":blame\r" "10x40" lev
+    out "first" assert-contains out "  T  " assert-contains
+    "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" "Onew\e\n:blame\r" "10x40" lev out "not committed yet" assert-contains
+    "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" "jjcwTHREE\e\n:gdiff\r" "14x50" lev
+    out "- three" assert-contains out "+ THREE" assert-contains out "[gdiff] f.txt" assert-contains
+    "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" ":gdiff\r" "14x50" lev last-row "gdiff: no changes" assert-str=
+    "gr/new.txt" "x\n" write-scratch 2drop
+    "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" ":git status --short\r" "14x60" lev
+    out "?? new.txt" assert-contains
+    # (a file outside git's index: no signs, no column for them)
+    "nogit.txt" "a\n" "Ob\e" "6x40" lev out " 1 b" assert-contains
+end
+
 test "the screen: line numbers, the status line, the mode"
     "s.txt" text3 "jw" "6x40" lev
     out " 1 hello world

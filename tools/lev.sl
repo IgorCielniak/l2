@@ -51,6 +51,11 @@
 #   Ctrl-W x r R K J H L   their places: exchange, rotate, to the top, bottom, left, right
 #   :                      a command line (Up and Down: the ones before)
 #
+# Git: in a file git's index has, the gutter marks the lines changed
+# since (+ added, ~ changed, _ lines deleted after; :set nogit turns it
+# off); ]c [c go to the next change, the one before; :blame (the cursor's
+# line), :gdiff (the changes, unsaved ones too), :git ARGS.
+#
 # Folds (lines shown as one while closed): zf{motion} (zf in visual
 # mode, zF, :[range]fold, :folddefs for an L2 file's definitions) makes
 # one; zo zc za open and close it (zO zC zA all at the cursor), zR zM all,
@@ -131,6 +136,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import dyn_arr.sl
+import diff.sl
 import smap.sl
 import fs.sl
 import hma.sl
@@ -196,7 +202,17 @@ struct Buf
     field namen 8
     field seen 8                # 1 once a window showed it (the open hooks ran)
     field folds 8               # its folds (a dyn_arr of Fold records; 0: none yet)
+    field git_base 8            # its file as git's index has it (a string; 0: not in an index)
+    field git_basen 8
+    field git_state 8           # 0: git not asked yet; 1: asked
+    field git_signs 8           # each line's sign (GS_...; a dyn_arr, 0: none) and the
+    field git_chg 8             # ... changes the text had when they were made (-1: none)
 end
+
+const GS_ADD 1                  # the line added
+const GS_CHANGE 2               # changed
+const GS_DEL 3                  # lines deleted after it
+const GS_DEL_TOP 4              # lines deleted before it (the first)
 
 # A fold: lines shown as one while it is closed, from the line its first
 # mark is on to the line its second is on (marks at the lines' starts, so
@@ -429,6 +445,7 @@ global g_qf                     # the quickfix list: Qf records (a dyn_arr), the
 global g_qf_i
 global g_qf_buf                 # ... its buffer (0: not made yet), and what made it (a strbuf)
 global g_qf_title
+global g_git                    # 1: the lines changed since git's index marked in the gutter
 global g_pick                   # the picker: its candidates (a strlist of new strings; 0: closed),
 global g_pick_q                 # ... what was typed (a strbuf), the candidates that match it
 global g_pick_hits              # ... (indexes, the best first; a dyn_arr), the one chosen,
@@ -676,6 +693,7 @@ word buf-new
         b @ 208 halloc dup 208 0 memset Buf.marks!
         b @ 4 da_new Buf.diags! b @ -1 Buf.diag_chg!
         b @ 0 Buf.term! b @ 0 Buf.name! b @ 0 Buf.namen! b @ 0 Buf.seen! b @ 0 Buf.folds!
+        b @ 0 Buf.git_base! b @ 0 Buf.git_basen! b @ 0 Buf.git_state! b @ 0 Buf.git_signs! b @ -1 Buf.git_chg!
         b @ buf-listen
         g_bufs b @ push
         b @
@@ -4046,6 +4064,8 @@ word ex-set
                 a @ n @ "nostack" streq if g_showstack 0 ! end
                 a @ n @ "hls" streq a @ n @ "hlsearch" streq or if g_hls 1 ! g_hls_on 1 ! end
                 a @ n @ "nohls" streq a @ n @ "nohlsearch" streq or if g_hls 0 ! end
+                a @ n @ "git" streq if g_git 1 ! git-forget-all end
+                a @ n @ "nogit" streq if g_git 0 ! git-forget-all end
                 a @ n @ "is" streq a @ n @ "incsearch" streq or if g_incsearch 1 ! end
                 a @ n @ "nois" streq a @ n @ "noincsearch" streq or if g_incsearch 0 ! end
                 a @ n @ "ts=" starts_with? if a @ 3 + n @ 3 - parse_int if 1 max 32 min g_tabstop swap ! else drop end end
@@ -4192,6 +4212,9 @@ word define-commands
     "clast" q( g_qf @ da_len 1 - qf-go ) cmd-define
     "grep" &ex-grep quot cmd-define
     "fold" &ex-fold quot cmd-define
+    "blame" &ex-blame quot cmd-define
+    "gdiff" &ex-gdiff quot cmd-define
+    "git" &ex-git quot cmd-define
     "folddefs" &c-folddefs quot cmd-define
     "files" &c-pick-files quot cmd-define
     "buffers" &c-pick-buffers quot cmd-define
@@ -4280,6 +4303,9 @@ word define-command-docs
     "clast" ":clast" "the quickfix list's last entry" doc-cmd
     "files" ":files" "the files under the working directory in a picker (as Ctrl-P)" doc-cmd
     "buffers" ":buffers" "the buffers in a picker: Enter shows the one chosen" doc-cmd
+    "blame" ":blame" "who changed the cursor's line last, when, and the commit's summary" doc-cmd
+    "gdiff" ":gdiff" "the buffer's changes since git's index (the text as it is now), in a window" doc-cmd
+    "git" ":git ARGS" "git ARGS in a window, in the file's directory" doc-cmd
     "fold" ":[range]fold" "a fold over the lines, closed" doc-cmd
     "folddefs" ":folddefs" "in an L2 file, each definition that takes more than its line folded, closed" doc-cmd
     "grep" ":grep RE [PATH...]" "the lines the regex matches in the files (under the directories; the working directory's without a path) on the quickfix list" doc-cmd
@@ -4418,6 +4444,8 @@ word define-keys
     KM_NORMAL "<C-o>" &c-jump-back quot key-map
     KM_NORMAL "<Tab>" &c-jump-forward quot key-map
     KM_NORMAL "]d" q( 1 c-next-diag ) key-map
+    KM_MOTION "]c" q( 1 git-hunk ) key-map
+    KM_MOTION "[c" q( -1 git-hunk ) key-map
     KM_NORMAL "[d" q( -1 c-next-diag ) key-map
     KM_NORMAL "i" q( 0 c-insert ) key-map
     KM_NORMAL "<Insert>" q( 0 c-insert ) key-map
@@ -4560,6 +4588,7 @@ word define-key-docs
     KM_MOTION "gg" "the first line (with a count: line count)" doc-key
     KM_MOTION "G" "the last line (with a count: line count)" doc-key
     KM_MOTION "{ }" "back, forward to an empty line (paragraphs)" doc-key
+    KM_MOTION "]c [c" "the start of the next change since git's index, of the one before" doc-key
     KM_MOTION "zj zk" "the start of the next fold below, the end of the one above" doc-key
     KM_MOTION "%" "the bracket matching the one at the cursor, or after it on the line" doc-key
     KM_MOTION "H M L" "the window's top, middle, bottom line" doc-key
@@ -6483,6 +6512,347 @@ word c-folddefs
 end
 
 # ---------------------------------------------------------------------------
+#  Git: the lines changed since the index in the gutter (+ ~ _), ]c [c,
+#  :blame, :gdiff, :git
+# ---------------------------------------------------------------------------
+
+#git-file? [* | buf] -> [* | flag]
+# Whether the buffer is a file's (not a terminal's, the help's, the
+# quickfix list's or one with no file).
+word git-file?
+    with b in
+        b @ term? b @ help? or b @ qf? or if 0 ret end
+        b @ Buf.name@ if 0 ret end
+        b @ Buf.tb@ tb_path nip 0 >
+    end
+end
+
+#git-cmd [* | buf] -> [* | cmd]
+# A git command run in the directory of the buffer's file.
+word git-cmd
+    Buf.tb@ tb_path path_abs
+    with pa pn in
+        "git" cmd_new pa @ pn @ path_dir cmd_cwd
+        pa @ pn @ str_free
+    end
+end
+
+#git-name [* | buf] -> [*, addr | len]
+# The buffer's file's name (in its directory; a part of its path).
+word git-name Buf.tb@ tb_path path_base end
+
+#git-forget [* | buf] -> [*]
+# What git said of the buffer forgotten (asked again when it is drawn).
+word git-forget
+    with b in
+        b @ Buf.git_base@ if b @ Buf.git_base@ b @ Buf.git_basen@ str_free end
+        b @ 0 Buf.git_base! b @ 0 Buf.git_basen! b @ 0 Buf.git_state! b @ -1 Buf.git_chg!
+        b @ Buf.git_signs@ if b @ Buf.git_signs@ da_free b @ 0 Buf.git_signs! end
+    end
+end
+
+#git-forget-all [*] -> [*]
+word git-forget-all g_bufs @ da_len upto g_bufs @ swap da_get git-forget end end
+
+#git-fetch [* | buf] -> [*]
+# The buffer's file as git's index has it (git show :./NAME), once: none
+# when it is not in one (or git is not there).
+word git-fetch
+    with b in
+        b @ Buf.git_state@ if ret end
+        b @ 1 Buf.git_state!
+        g_git @ not if ret end
+        b @ git-file? not if ret end
+        b @ git-cmd "show" cmd_arg
+        ":./" b @ git-name str_cat
+        with xa xn in xa @ xn @ cmd_arg xa @ xn @ str_free end
+        dup cmd_capture
+        with cmd oa on ea en code in
+            cmd @ cmd_free ea @ en @ str_free
+            code @ 0 == if b @ oa @ Buf.git_base! b @ on @ Buf.git_basen! else oa @ on @ str_free end
+        end
+    end
+end
+
+#git-signs [* | buf] -> [* | signs]
+# Each line's sign (a dyn_arr of GS_ values, 0 for none; 0 when the file
+# is not in git's index), made again when the text changed.
+word git-signs
+    with b in
+        b @ git-fetch
+        b @ Buf.git_base@ 0 == if 0 ret end
+        b @ Buf.git_chg@ g_changes @ == b @ Buf.git_signs@ 0 != and if b @ Buf.git_signs@ ret end
+        b @ Buf.git_signs@ if b @ Buf.git_signs@ da_free end
+        b @ Buf.tb@ tb_text
+        with ta tn in
+            b @ Buf.git_base@ b @ Buf.git_basen@ lines ta @ tn @ lines
+            with la lb in
+                lb @ strlist_len 1 max dup da_new
+                with n signs in
+                    n @ upto drop signs @ 0 da_push signs swap ! end
+                    la @ lb @ diff_lines
+                    with ed in
+                        # (a run of removed and added lines between kept ones:
+                        # as many changed as both, the rest added, or a
+                        # deletion's mark on the line before)
+                        0 0 0
+                        with bi dels adds in
+                            ed @ diff_len 1 + upto
+                                with i in
+                                    i @ ed @ diff_len < if ed @ i @ diff_kind else DIFF_SAME end
+                                    with k in
+                                        k @ DIFF_DEL == if dels dels @ 1 + ! end
+                                        k @ DIFF_ADD == if adds adds @ 1 + ! end
+                                        k @ DIFF_SAME == if
+                                            adds @ upto
+                                                with j in
+                                                    bi @ adds @ - j @ +
+                                                    with l in
+                                                        l @ 0 >= l @ n @ < and if signs @ j @ dels @ < if GS_CHANGE else GS_ADD end l @ da_set end
+                                                    end
+                                                end
+                                            end
+                                            dels @ adds @ > if
+                                                adds @ 0 == if
+                                                    bi @ 0 == if signs @ GS_DEL_TOP 0 da_set else signs @ GS_DEL bi @ 1 - n @ 1 - min da_set end
+                                                end
+                                            end
+                                            dels 0 ! adds 0 !
+                                        end
+                                        k @ DIFF_DEL != if bi bi @ 1 + ! end
+                                    end
+                                end
+                            end
+                        end
+                        ed @ diff_free
+                    end
+                    la @ strlist_free lb @ strlist_free
+                    b @ signs @ Buf.git_signs!
+                end
+            end
+            ta @ tn @ str_free
+        end
+        b @ g_changes @ Buf.git_chg!
+        b @ Buf.git_signs@
+    end
+end
+
+#git-sign-at [*, buf | line] -> [* | sign]
+word git-sign-at
+    with b l in
+        b @ git-signs
+        dup 0 == if ret end
+        dup da_len l @ <= l @ 0 < or if drop 0 ret end
+        l @ da_get
+    end
+end
+
+#sign-look [* | sign] -> [*, addr, len | color]
+# How a git sign is drawn.
+word sign-look
+    dup GS_ADD == if drop "+" TUI_GREEN ret end
+    dup GS_CHANGE == if drop "~" TUI_YELLOW ret end
+    GS_DEL == if "_" TUI_RED ret end
+    "‾" TUI_RED
+end
+
+#draw-sign [*, win, row | line] -> [*]
+# The line's sign in the gutter's first column.
+word draw-sign
+    with w r l in
+        cbuf l @ git-sign-at
+        with sg in
+            sg @ 0 == if ret end
+            sg @ sign-look tui_color TUI_BOLD bor
+            with a n at in g_scr @ r @ w @ Win.col@ a @ n @ at @ tui_put drop end
+        end
+    end
+end
+
+#git-hunk [* | dir] -> [* | pos]
+# ]c (1) [c (-1): to the start of the next change below, of the one above
+# (count of them); -1 for none.
+word git-hunk
+    with d in
+        cbuf git-signs
+        with sg in
+            sg @ 0 == if -1 ret end
+            cline
+            count1 upto
+                drop
+                d @ +
+                while dup 0 >= over sg @ da_len < and if
+                    # (past lines without a sign, and the rest of a change)
+                    sg @ over da_get 0 == over 0 > if sg @ 2 pick 1 - da_get sg @ 3 pick da_get == else 0 end or
+                else 0 end do d @ + end
+                dup 0 < over sg @ da_len >= or if drop -1 ret end
+            end
+            g_mkind MK_LINE !
+            nlines 1 - min first-nonblank
+        end
+    end
+end
+
+#ex-blame [*] -> [*]
+# :blame: who changed the cursor's line last, when, and the commit's
+# summary (git blame on the text as it is now).
+word ex-blame
+    cbuf git-file? not if "blame: not a file" say-err ret end
+    cbuf git-cmd "blame" cmd_arg "--porcelain" cmd_arg "-L" cmd_arg
+    cline 1 + int>str "," str_cat cline 1 + int>str str_cat
+    with xa xn in xa @ xn @ cmd_arg xa @ xn @ str_free end
+    "--contents" cmd_arg "-" cmd_arg "--" cmd_arg cbuf git-name cmd_arg
+    ctb tb_text
+    with c ta tn in
+        c @ ta @ tn @ cmd_stdin cmd_capture
+        with oa on ea en code in
+            code @ 0 != if
+                "blame: " ea @ en @ dup 0 == if 2drop "git failed" end 10 split_char dup 0 strlist_get str_copy
+                with sl ra rn in sl @ strlist_free 2dup ra @ rn @ str_cat 2swap str_free ra @ rn @ str_free end
+                say-str g_msg_err 1 !
+            else
+                oa @ on @ blame-text popup
+            end
+            oa @ on @ str_free ea @ en @ str_free
+        end
+        c @ cmd_free ta @ tn @ str_free
+    end
+end
+
+#blame-field [*, lines, key | key_len] -> [*, addr | len]
+# The rest of the first line starting with "KEY " ("" for none; a part of
+# the text).
+word blame-field
+    with sl ka kn in
+        sl @ strlist_len upto
+            sl @ swap strlist_get
+            with a n in
+                n @ kn @ > if a @ n @ ka @ kn @ starts_with? a @ kn @ + c@ 32 == and else 0 end
+                if a @ kn @ + 1 + n @ kn @ - 1 - ret end
+            end
+        end
+        ""
+    end
+end
+
+#blame-text [*, addr | len] -> [*, addr | len]
+# git blame --porcelain's lines for a line, as :blame shows them: the
+# commit, its author and date, its summary (a new string).
+word blame-text
+    lines
+    with sl in
+        256 strbuf_new
+        sl @ 0 strlist_get 32 split_char
+        with f in f @ 0 strlist_get 8 min f @ strlist_free end
+        with ha hn in
+            ha @ hn @ "00000000" streq if "not committed yet" strbuf_append else
+                ha @ hn @ strbuf_append "  " strbuf_append
+                sl @ "author" blame-field strbuf_append "  " strbuf_append
+                sl @ "author-time" blame-field parse_int if date-text with da dn in da @ dn @ strbuf_append da @ dn @ str_free end else drop end
+                10 strbuf_append_char
+                sl @ "summary" blame-field strbuf_append
+            end
+        end
+        sl @ strlist_free
+        strbuf_detach
+    end
+end
+
+#date-text [* | unix_time] -> [*, addr | len]
+# The day of a time (UTC), as YYYY-MM-DD (a new string).
+word date-text
+    86400 /
+    # (days since 1970 to a civil date: Howard Hinnant's algorithm)
+    719468 +
+    with z in
+        z @ 0 >= if z @ else z @ 146096 - end 146097 /
+        with era in
+            z @ era @ 146097 * -
+            with doe in
+                doe @ doe @ 1460 / - doe @ 36524 / + doe @ 146096 / - 365 /
+                with yoe in
+                    yoe @ era @ 400 * +
+                    doe @ 365 yoe @ * yoe @ 4 / + yoe @ 100 / - -
+                    with y doy in
+                        5 doy @ * 2 + 153 /
+                        with mp in
+                            doy @ 153 mp @ * 2 + 5 / - 1 +
+                            mp @ 10 < if mp @ 3 + else mp @ 9 - end
+                            with d m in
+                                m @ 2 <= if y @ 1 + else y @ end
+                                with yy in
+                                    32 strbuf_new yy @ strbuf_append_int 45 strbuf_append_char
+                                    m @ 10 < if 48 strbuf_append_char end m @ strbuf_append_int 45 strbuf_append_char
+                                    d @ 10 < if 48 strbuf_append_char end d @ strbuf_append_int
+                                    strbuf_detach
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#ex-gdiff [*] -> [*]
+# :gdiff: the buffer's changes since git's index (as the text is now, not
+# only what was written), in a window above.
+word ex-gdiff
+    cbuf git-fetch
+    cbuf Buf.git_base@ 0 == if "gdiff: the file is not in git's index" say-err ret end
+    cbuf Buf.git_base@ cbuf Buf.git_basen@ ctb tb_text
+    with ba bn ta tn in
+        ba @ bn @ ta @ tn @ 3 diff_text
+        ta @ tn @ str_free
+        with da dn in
+            dn @ 0 == if da @ dn @ str_free "gdiff: no changes" say ret end
+            da @ dn @ tb_from dup tb_mark_saved buf-new
+            with b in
+                "[gdiff] " cbuf git-name str_cat
+                with na nn in b @ na @ Buf.name! b @ nn @ Buf.namen! end
+                NK_ROWS b @ win-split
+            end
+            da @ dn @ str_free
+        end
+    end
+end
+
+#ex-git [*] -> [*]
+# :git ARGS: git ARGS in a window (in the directory of the buffer's file);
+# what git says of the buffers asked again after.
+word ex-git
+    ex-arg dup 0 == if 2drop "git: what to run (:git status)" say-err ret end
+    "git " 2swap str_cat
+    with ca cn in
+        cbuf git-file? if
+            cbuf Buf.tb@ tb_path path_abs
+            with pa pn in
+                "cd " pa @ pn @ path_dir shell-quote-in str_cat " && " str_cat ca @ cn @ str_cat
+                ca @ cn @ str_free cn swap ! ca swap !
+                pa @ pn @ str_free
+            end
+        end
+        ca @ cn @ sh-cmd "[git]" str_copy term-start-named
+        ca @ cn @ str_free
+    end
+    git-forget-all
+end
+
+#shell-quote-in [*, addr | len] -> [*, addr | len]
+# The text in single quotes for sh (a new string).
+word shell-quote-in
+    with a n in
+        64 strbuf_new 39 strbuf_append_char
+        n @ upto
+            a @ swap + c@
+            dup 39 == if drop "'\\''" strbuf_append else strbuf_append_char end
+        end
+        39 strbuf_append_char strbuf_detach
+    end
+end
+
+# ---------------------------------------------------------------------------
 #  Highlighting L2
 # ---------------------------------------------------------------------------
 
@@ -6727,8 +7097,10 @@ word gutter
     g_number @ not if drop 0 ret end
     # (a terminal's window: the program's columns, none for numbers; the
     # help's: none either)
-    Win.buf@ dup term? swap help? or if 0 ret end
-    nlines digits 1 + 3 max
+    Win.buf@ dup dup term? swap help? or if drop 0 ret end
+    # (a column for git's signs, when the file is in git's index)
+    git-signs 0 != if 1 else 0 end
+    nlines digits 1 + 3 max +
 end
 
 #scroll-to-cursor [*] -> [*]
@@ -6988,6 +7360,7 @@ word draw-win
                                         with na nn at in
                                             g_scr @ r @ w @ Win.col@ gw @ nn @ - 1 - + na @ nn @ at @ tui_put drop
                                         end
+                                        w @ r @ l @ draw-sign
                                     end
                                     w @ r @ l @
                                     l @ bl1 @ >= l @ bl2 @ <= and if l @ bc1 @ bc2 @ blk-span else ss @ se @ end
@@ -7390,6 +7763,7 @@ word term-ended
         with t in
             t @ Term.done@ if ret end
             t @ 1 Term.done! t @ code @ Term.code!
+            git-forget-all
             t @ Term.w@ if t @ Term.w@ ev_cancel t @ 0 Term.w! end
             t @ Term.fd@ 0 >= if t @ Term.fd@ close drop t @ -1 Term.fd! end
             64 strbuf_new
@@ -9419,6 +9793,7 @@ they are as they are now.
     with a n in a @ n @ "shiftwidth: the columns of an indent, for > <, Tab and Backspace (1 to 32)" help-row a @ n @ str_free end
     g_expand @ if "et" else "noet" end "expandtab (et, noet): Tab types spaces, not a tab" help-row
     g_number @ if "nu" else "nonu" end "number (nu, nonu): the lines' numbers in a column at the left" help-row
+    g_git @ if "git" else "nogit" end "the lines changed since git's index marked in the gutter (+ added, ~ changed, _ lines deleted after)" help-row
     g_hls @ if "hls" else "nohls" end "hlsearch (hls, nohls): the last search's matches highlighted (:noh until the next)" help-row
     g_incsearch @ if "is" else "nois" end "incsearch (is, nois): while / or ? is typed, its matches shown and the cursor at the next" help-row
     g_autoindent @ if "ai" else "noai" end "autoindent (ai, noai): a new line indented as the one before" help-row
@@ -9986,7 +10361,7 @@ word lev-init
     g_hls 1 ! g_hls_on 1 ! g_incsearch 1 ! g_is_pos -1 !
     32 strbuf_new g_hl_pat swap ! 8 da_new g_shl swap !
     32 strbuf_new g_cmp_typed swap !
-    8 da_new g_qf swap ! 64 strbuf_new g_qf_title swap !
+    8 da_new g_qf swap ! 64 strbuf_new g_qf_title swap ! g_git 1 !
     32 strbuf_new g_pick_q swap ! 64 da_new g_pick_hits swap ! 32 strbuf_new g_pick_title swap !
     g_mode M_NORMAL !
     define-keys

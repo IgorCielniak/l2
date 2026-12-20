@@ -16,7 +16,9 @@
 #
 # Three modes, as in vi.  Normal: the keys move and run commands; a count
 # before one repeats it (3j, 2dd).  Insert (i a o ... ): the keys type
-# text, Esc goes back.  Visual (v, V): the motions select, an operator
+# text, Esc goes back; Ctrl-N, Ctrl-P complete the word typed (Ctrl-Y,
+# Ctrl-E: keep it, back to what was typed), and in an L2 file the last
+# row shows the effect of the word before the cursor.  Visual (v, V): the motions select, an operator
 # acts on the selection.
 #
 # Normal mode:
@@ -384,6 +386,10 @@ global g_bi_col
 global g_bi_pad                 # ... 1: shorter lines padded with spaces to the column,
 global g_bi_start               # ... and where the text typed starts (a mark)
 global g_bi_first               # ... 1: at each line's first non-blank
+global g_cmp                    # insert mode's completion: the candidates (a strlist; 0: none),
+global g_cmp_i                  # ... the one in the text (-1: what was typed),
+global g_cmp_start              # ... where the word starts, and what was typed (a strbuf)
+global g_cmp_typed
 
 #push [*, cell | x] -> [*]
 # Pushes x onto the dyn_arr the cell holds (the cell gets the array back:
@@ -3402,10 +3408,204 @@ word ins-word-back
     end
 end
 
+#name-byte-in? [*, buf | byte] -> [* | flag]
+# Whether the byte goes on a word completion completes: in an L2 file
+# anything but a space (an L2 name), else a letter, digit, _ or a byte
+# past ASCII.
+word name-byte-in?
+    byte-class swap l2-file? if 0 != else 1 == end
+end
+
+#cmp-prefix-start [*] -> [* | pos]
+# Where the word being typed (before the cursor) starts.
+word cmp-prefix-start
+    cline lstart cpos
+    with ls p in
+        while p @ ls @ > if cbuf ctb p @ 1 - tb_byte name-byte-in? else 0 end do p p @ 1 - ! end
+        p @
+    end
+end
+
+#cmp-add [*, sm, sl, addr, len, prefix | prefix_len] -> [*, sm | sl]
+# The word on the list (once) when it starts with the prefix and is
+# longer.
+word cmp-add
+    with sm sl a n pa pn in
+        n @ pn @ > if a @ n @ pa @ pn @ starts_with? else 0 end if
+            sm @ a @ n @ smap_get nip not if
+                drop
+                sm @ a @ n @ 1 smap_set sm swap !
+                sl @ a @ n @ str_copy strlist_push sl swap !
+            else drop end
+        end
+        sm @ sl @
+    end
+end
+
+#cmp-words [*, sm, sl, buf, prefix | prefix_len] -> [*, sm | sl]
+# The words of the buffer's text that complete the prefix, on the list.
+word cmp-words
+    with sm sl b pa pn in
+        b @ Buf.tb@ tb_text
+        0
+        with a n i in
+            while i @ n @ < do
+                b @ a @ i @ + c@ name-byte-in? if
+                    i @
+                    with st in
+                        while i @ n @ < if b @ a @ i @ + c@ name-byte-in? else 0 end do i i @ 1 + ! end
+                        sm @ sl @ a @ st @ + i @ st @ - pa @ pn @ cmp-add sl swap ! sm swap !
+                    end
+                else
+                    i i @ 1 + !
+                end
+            end
+            a @ n @ str_free
+        end
+        sm @ sl @
+    end
+end
+
+#cmp-candidates [*, prefix | prefix_len] -> [* | sl]
+# What completes the prefix: the current buffer's words, the other
+# buffers', then (in an L2 file) the names the analysis knows (the
+# stdlib's and the imports'): a list of new strings.
+word cmp-candidates
+    with pa pn in
+        64 smap_new strlist_new
+        with sm sl in
+            sm @ sl @ cbuf pa @ pn @ cmp-words sl swap ! sm swap !
+            g_bufs @ da_len upto
+                g_bufs @ swap da_get
+                with b in
+                    b @ cbuf != b @ term? not and if sm @ sl @ b @ pa @ pn @ cmp-words sl swap ! sm swap ! end
+                end
+            end
+            cbuf l2-file? if
+                ana-quick if
+                    ll_ndefs upto
+                        ll_def_name
+                        with da dn in sm @ sl @ da @ dn @ pa @ pn @ cmp-add sl swap ! sm swap ! end
+                    end
+                end
+            end
+            sm @ smap_free
+            sl @
+        end
+    end
+end
+
+#ana-quick [*] -> [* | ok]
+# The current L2 buffer's analysis, made again for a text that changed
+# only when it is small (else the one there is, a little old): 1 when
+# there is one of the buffer.
+word ana-quick
+    cbuf l2-file? not if 0 ret end
+    ctb tb_len 100000 < if analyse ret end
+    g_ana_buf @ cbuf == if 1 ret end
+    analyse
+end
+
+#cmp-show [*] -> [*]
+# The candidate chosen (what was typed for -1) in the text, the cursor
+# after it.
+word cmp-show
+    g_cmp_i @ 0 < if g_cmp_typed @ strbuf_str else g_cmp @ g_cmp_i @ strlist_get end
+    with a n in
+        ctb g_cmp_start @ cpos g_cmp_start @ - a @ n @ tb_replace
+        g_cmp_start @ n @ + cpos!
+    end
+end
+
+#cmp-end [*] -> [*]
+# Completion over: what is in the text stays.
+word cmp-end
+    g_cmp @ 0 == if ret end
+    g_cmp @ strlist_len upto g_cmp @ swap strlist_get str_free end
+    g_cmp @ strlist_free g_cmp 0 !
+end
+
+#cmp-step [* | dir] -> [*]
+# Ctrl-N (1) and Ctrl-P (-1): the next or the one before of the
+# candidates (round through what was typed), a completion started first.
+word cmp-step
+    with d in
+        g_cmp @ 0 == if
+            cmp-prefix-start
+            with st in
+                st @ cpos st @ - slice
+                with pa pn in
+                    pa @ pn @ cmp-candidates
+                    with sl in
+                        sl @ strlist_len 0 == if
+                            sl @ strlist_free pa @ pn @ str_free
+                            pn @ if "no completion" else "nothing to complete" end say-err ret
+                        end
+                        g_cmp sl @ ! g_cmp_start st @ ! g_cmp_i -1 !
+                        g_cmp_typed @ strbuf_reset pa @ pn @ strbuf_append drop
+                    end
+                    pa @ pn @ str_free
+                end
+            end
+        end
+        g_cmp_i @ d @ + 1 +
+        g_cmp @ strlist_len 1 + % dup 0 < if g_cmp @ strlist_len 1 + + end 1 -
+        g_cmp_i swap !
+        cmp-show
+    end
+end
+
+#cmp-key [* | key] -> [* | done]
+# A key while a completion runs: Ctrl-N, Ctrl-P another candidate,
+# Ctrl-Y keeps the one chosen, Ctrl-E puts back what was typed (1 for
+# those); any other key keeps it and goes on as typed (0).
+word cmp-key
+    with k in
+        k @ 14 == if 1 cmp-step 1 ret end
+        k @ 16 == if -1 cmp-step 1 ret end
+        k @ 25 == if cmp-end 1 ret end
+        k @ 5 == if g_cmp_i -1 ! cmp-show cmp-end 1 ret end
+        cmp-end 0
+    end
+end
+
+#insert-hint [*] -> [*, addr | len]
+# In an L2 file: the word before the cursor (or being typed) and its
+# effect, as the analysis knows it (a new string; "" for none).
+word insert-hint
+    cbuf l2-file? not if "" str_copy ret end
+    g_ana_buf @ cbuf != if "" str_copy ret end
+    cpos cline lstart
+    with p ls in
+        while p @ ls @ > if ctb p @ 1 - tb_byte byte-class 0 == else 0 end do p p @ 1 - ! end
+        p @
+        with e in
+            while p @ ls @ > if ctb p @ 1 - tb_byte byte-class 0 != else 0 end do p p @ 1 - ! end
+            e @ p @ == if "" str_copy ret end
+            p @ e @ p @ - slice
+            with a n in
+                a @ n @ ll_find
+                with d in
+                    d @ 0 < if a @ n @ str_free "" str_copy ret end
+                    d @ ll_effect
+                    with ea en in
+                        en @ 0 == if a @ n @ ret end
+                        a @ n @ "  " str_cat a @ n @ str_free
+                        2dup ea @ en @ str_cat 2swap str_free
+                    end
+                end
+            end
+        end
+    end
+end
+
 #insert-key [* | key] -> [*]
 # A key in insert mode.
 word insert-key
     with k in
+        g_cmp @ if k @ cmp-key if ret end end
+        k @ 14 == if 1 cmp-step ret end
+        k @ 16 == if -1 cmp-step ret end
         k @ TUI_KEY_PASTE_START == if g_pasting 1 ! ret end
         k @ TUI_KEY_PASTE_END == if g_pasting 0 ! ret end
         k @ TUI_KEY_ESC == if
@@ -5673,6 +5873,45 @@ word draw-popup
     end
 end
 
+#draw-cmp [*, rows | cols] -> [*]
+# The completion's candidates in a box under the word (above it when
+# there is no room), the chosen one reversed: ten at most, around it.
+word draw-cmp
+    with rows cols in
+        g_win @ g_cmp_start @ line-of over Win.top@ - swap Win.row@ +
+        with cr in
+            # (below the word, or above it when there is more room there)
+            rows @ 2 - cr @ - cr @
+            with below above in
+                g_cmp @ strlist_len 10 min below @ above @ max 2 - 1 max min
+                below @ over 2 + >= below @ above @ >= or
+                with h under in
+                    g_cmp_i @ 0 max h @ 2 / - 0 max g_cmp @ strlist_len h @ - 0 max min
+                    with first in
+                        0 h @ upto first @ + g_cmp @ swap strlist_get tui_width max end 2 + cols @ min
+                        g_win @ Win.col@ g_win @ gutter + g_cmp_start @ pos-col g_win @ Win.left@ - +
+                        with w cc in
+                under @ if cr @ 1 + else cr @ h @ - 2 - 0 max end
+                cc @ cols @ w @ - min 0 max
+                with r c in
+                    g_scr @ r @ c @ h @ 2 + w @ "" 0 tui_popup
+                    h @ upto
+                        with i in
+                            first @ i @ + g_cmp_i @ == if TUI_REVERSE else 0 end
+                            with at in
+                                g_scr @ r @ i @ + 1 + c @ 1 + g_cmp @ first @ i @ + strlist_get at @ w @ 2 - tui_put_pad
+                            end
+                        end
+                    end
+                end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 #draw [*] -> [*]
 # Everything onto the screen (tui_render writes what changed).
 word draw
@@ -5684,6 +5923,7 @@ word draw
         g_wins @ da_len upto g_wins @ swap da_get draw-win end
         g_root @ draw-seps
         g_popup @ strbuf_len if rows @ cols @ draw-popup end
+        g_cmp @ g_mode @ M_INSERT == and if rows @ cols @ draw-cmp end
         # the last row: the command line, a message or the mode
         g_scr @ rows @ 1 - 0 1 cols @ 32 0 tui_fill
         g_mode @ M_CMD == if
@@ -5697,6 +5937,14 @@ word draw
             g_mode @ M_NORMAL == g_umode @ not and if rows @ cols @ draw-info end
             mode-label
             with ma mn in g_scr @ rows @ 1 - 0 ma @ mn @ TUI_BOLD tui_put drop end
+            # (insert mode in an L2 file: the effect of the word typed)
+            g_mode @ M_INSERT == if
+                insert-hint
+                with ha hn in
+                    hn @ if g_scr @ rows @ 1 - 14 ha @ hn @ TUI_BRIGHT TUI_BLACK + tui_color cols @ 26 - 0 max tui_put_pad end
+                    ha @ hn @ str_free
+                end
+            end
             g_macro @ if
                 g_scr @ rows @ 1 - 20 "recording @" TUI_BOLD tui_put
                 with c in g_scr @ rows @ 1 - c @ g_macro @ 96 + TUI_BOLD tui_set end
@@ -7831,7 +8079,10 @@ at the cursor, and <Esc> goes back to normal mode.  What was typed is one
 change, for u, and . types it again.  A new line is indented as the line
 before (autoindent; :set noai turns it off), and an indentation nothing
 was typed after goes again.  Text pasted into the terminal is not
-indented.
+indented.  In an L2 file the last row shows the effect of the word before
+the cursor.  <C-n> and <C-p> complete the word being typed from the
+buffers' words (in an L2 file, also the names the analysis knows), the
+candidates in a box under it.
 
 THE KEYS
 " strbuf_append
@@ -7842,6 +8093,8 @@ THE KEYS
     "<Tab>" "spaces to the next stop of sw columns (expandtab), or a tab (:set noet)" help-row
     "<C-w>" "delete the word before the cursor" help-row
     "<C-u>" "delete back to the line's first non-blank" help-row
+    "<C-n> <C-p>" "complete the word: the next candidate, the one before (round through what was typed)" help-row
+    "<C-y> <C-e>" "while completing: keep the candidate, put back what was typed" help-row
     "<Left> <Right>" "a character left, right" help-row
     "<Up> <Down>" "the line above, below (the column kept)" help-row
     "<Home> <End>" "the line's start, its end" help-row
@@ -8489,6 +8742,7 @@ word lev-init
     g_showstack 1 !
     g_hls 1 ! g_hls_on 1 ! g_incsearch 1 ! g_is_pos -1 !
     32 strbuf_new g_hl_pat swap ! 8 da_new g_shl swap !
+    32 strbuf_new g_cmp_typed swap !
     g_mode M_NORMAL !
     define-keys
     define-commands

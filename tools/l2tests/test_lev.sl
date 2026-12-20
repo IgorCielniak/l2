@@ -291,6 +291,26 @@ test "insert mode: indentation, Tab, Backspace, words"
     "    a\n" "ob\e" "    a\n    b\n" edits
 end
 
+test "insert mode: completion, the effect of the word typed"
+    # (Ctrl-N, Ctrl-P: the words of the buffers that go on what is typed,
+    # round through what was typed; Ctrl-E puts that back)
+    "alpha alphabet beta\nalpine\n" "Goal^N\e" "alpha alphabet beta\nalpine\nalpha\n" edits
+    "alpha alphabet beta\nalpine\n" "Goal^N^N\e" "alpha alphabet beta\nalpine\nalphabet\n" edits
+    "alpha alphabet beta\nalpine\n" "Goal^P\e" "alpha alphabet beta\nalpine\nalpine\n" edits
+    "alpha alphabet beta\nalpine\n" "Goal^N^N^N^N\e" "alpha alphabet beta\nalpine\nal\n" edits
+    "alpha alphabet beta\nalpine\n" "Goal^N^E\e" "alpha alphabet beta\nalpine\nal\n" edits
+    "alpha alphabet beta\nalpine\n" "Goal^N x\e" "alpha alphabet beta\nalpine\nalpha x\n" edits
+    "e.txt" "alpha\n" "ozz^N" "6x40" lev last-row "no completion" assert-str=
+    # (the candidates in a box under the word)
+    "e.txt" "alpha alphabet beta\nalpine\n" "oal^N" "12x40" lev out "│alphabet│" assert-contains
+    # (an L2 file: the names the analysis knows, and the effect of the
+    # word before the cursor)
+    "h.sl" "import stdlib.sl\nword main\n    1 2 swa\n" "GA^N\e\n:w\r" "12x60" lev
+    "h.sl" read-scratch "    1 2 swap" assert-contains
+    "h.sl" "import stdlib.sl\nword main\n    1 2 swap\n" "GA " "12x60" lev
+    last-row "swap  [*, x1 | x2] -> [*, x2 | x1]" assert-contains
+end
+
 test "the screen: line numbers, the status line, the mode"
     "s.txt" text3 "jw" "6x40" lev
     out " 1 hello world

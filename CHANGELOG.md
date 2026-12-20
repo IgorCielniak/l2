@@ -6,6 +6,18 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Options that contradict each other, or mean nothing with the artifact
+  asked for, are refused by both compilers alike (exit status 2, `[error] A
+  cannot be used with B: REASON`), where one side was dropped before:
+  `--strip`/`--small` with `--debug`; `--run`/`--dbg` with `--emit-asm`,
+  `--emit-ir`, `--emit-tokens` or `--leak-check`; `--dbg` with `--run`;
+  `--profile` and `--pie` with a library or an object; `--strip`, `-l`,
+  `-L`, `-Wl,` and link files with `--artifact obj`, `static` or `module`;
+  `--repl` with the options that build or run; `--ct-argv` without
+  `--ct-run-main`, `--script` or `--leak-check`; `--extern-runtime` and
+  `--library-dce` with a program. l2s's `--ct-run-main --artifact shared`
+  crashed (exit 139) and is refused as in l2c. `--c-abi` names `module` among
+  the artifacts it takes. A flags pragma's options are not checked.
 - The REPL (both compilers) keeps output that ends without a newline: `1 1 +
   puti` printed `2` and the prompt's redraw wrote over it. The line editor
   (main.c's and `stdlib/linedit.sl`'s, so any program on it) starts the

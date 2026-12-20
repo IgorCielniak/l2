@@ -415,7 +415,7 @@ test "--artifact exe rejects the wrappers"
     "libsysv.sl" lib-source write-scratch 2drop
     "libsysv.sl" "sysv_warn_exe" "exe" "--sysv-wrappers --force" compile
     code 0 assert!=
-    out+err "--c-abi requires --artifact shared, static, or obj" assert-contains
+    out+err "--c-abi requires --artifact shared, static, obj or module" assert-contains
 end
 
 test "turning the flag on invalidates the assembly cache"

@@ -20,7 +20,10 @@
 # * --run runs the program and exits with its status, `--` passes it
 #   arguments (--script too); --dbg, --run with --no-artifact are refused;
 #   --check-integrity, --docs and --check work, and the Python compiler's
-#   options (--docs-serve, its daemon's) are unknown.
+#   options (--docs-serve, its daemon's) are unknown;
+# * options that contradict each other, or mean nothing with the artifact
+#   asked for, are refused (exit status 2, the message both compilers
+#   print), and the combinations that stay allowed build.
 #
 # Each compile runs from the root with --temp-dir SCRATCH/build (before a
 # `--`), as the Python test (tools/test_c_flags.py) ran it.
@@ -330,6 +333,66 @@ test "--help"
                     end
                 end
             end
+        end
+    end
+end
+
+#semi-args [*, cmd, addr | len] -> [* | cmd]
+# Adds the parts of the text between semicolons as arguments.
+word semi-args
+    59 split_char
+    with cmd sl in
+        sl @ strlist_len for
+            sl @ sl @ strlist_len r@ - strlist_get
+            dup if cmd @ -rot cmd_arg drop else 2drop end
+        end
+        cmd @
+    end
+end
+
+@timeout 300000
+test-each "options that cannot be used together"
+    ( "--strip;--debug" "[error] --strip cannot be used with --debug: --strip drops the debug information --debug adds" )
+    ( "--small;--debug" "[error] --small cannot be used with --debug: --small drops the debug information --debug adds" )
+    ( "--dbg;--run" "[error] --dbg cannot be used with --run: --dbg runs the program itself, under gdb" )
+    ( "--run;--emit-asm" "[error] --run cannot be used with --emit-asm: --emit-asm writes the assembly instead of a program" )
+    ( "--dbg;--emit-ir" "[error] --dbg cannot be used with --emit-ir: --emit-ir prints the IR instead of building a program" )
+    ( "--run;--emit-tokens" "[error] --run cannot be used with --emit-tokens: --emit-tokens prints the tokens instead of building a program" )
+    ( "--run;--leak-check" "[error] --run cannot be used with --leak-check: --leak-check runs the program itself, traced" )
+    ( "--run;--artifact;shared" "[error] --run/--dbg are only available when --artifact exe is selected" )
+    ( "--dbg;--check" "[error] --run/--dbg are not available with --no-artifact" )
+    ( "--libc;--script" "[error] --libc cannot be combined with --leak-check or --ct-run-main" )
+    ( "--ct-run-main;--artifact;shared" "[error] --ct-run-main requires --artifact exe" )
+    ( "--script;--artifact;obj" "[error] --ct-run-main requires --artifact exe" )
+    ( "--coverage;--artifact;static" "[error] --coverage requires --artifact exe" )
+    ( "--profile;--artifact;shared" "[error] --profile cannot be used with --artifact shared: only a program (--artifact exe) is profiled" )
+    ( "--pie;--artifact;obj" "[error] --pie cannot be used with --artifact obj: only a program (--artifact exe) is linked position-independent by it" )
+    ( "--strip;--artifact;static" "[error] --strip cannot be used with --artifact static: an object or a static library is not linked" )
+    ( "-lm;--artifact;obj" "[error] -l cannot be used with --artifact obj: an object or a static library is not linked" )
+    ( "-L;/tmp;--artifact;module" "[error] -L cannot be used with --artifact module: an object or a static library is not linked" )
+    ( "-Wl,-z,now;--artifact;static" "[error] -Wl, cannot be used with --artifact static: an object or a static library is not linked" )
+    ( "extra.o;--artifact;obj" "[error] extra.o cannot be used with --artifact obj: an object or a static library is not linked" )
+    ( "--repl;-o;x" "[error] --repl cannot be used with -o: --repl builds no program" )
+    ( "--repl;--watch" "[error] --repl cannot be used with --watch: --repl builds no program" )
+    ( "--ct-argv;a" "[error] --ct-argv needs --ct-run-main, --script or --leak-check" )
+    ( "--c-abi" "[error] --c-abi requires --artifact shared, static, obj or module" )
+    ( "--events-filter;x" "[error] --events-filter needs --events-stream" )
+    with aa an ma mn in
+        "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
+        with src srcn in
+            compile src @ srcn @ cmd_arg aa @ an @ semi-args temp-dir run
+            rc 2 assert=
+            terr ma @ mn @ assert-contains
+        end
+    end
+end
+
+test-each "options that can be used together" ( "--script;--no-artifact" ) ( "--strip;--artifact;shared;--no-artifact" ) ( "-lm;--artifact;shared;--no-artifact" ) ( "--debug;--artifact;obj;--no-artifact" ) ( "--force;--no-cache;--no-artifact" ) ( "--c-abi;--artifact;module;--no-artifact" )
+    with aa an in
+        "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
+        with src srcn in
+            compile src @ srcn @ cmd_arg aa @ an @ semi-args temp-dir run
+            assert-ok
         end
     end
 end

@@ -140,7 +140,7 @@ import smap.sl
 
 
 # l2s's variables: a cell each, in its bss
-word l2s-vars-decl "l2s_vars: resb 0x4400" ct-output-append-bss end
+word l2s-vars-decl "l2s_vars: resb 0x4500" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 
@@ -6205,9 +6205,6 @@ end
 #events-stream-open [*] -> [*]
 # --events-stream's file opened (after the options are read).
 word events-stream-open
-    events-off @ evs-pa @ 0 != and if "--events-stream cannot be combined with --no-events" die-opt end
-    noev-json @ evs-pa @ 0 != and if "--events-stream cannot be combined with --no-events-json" die-opt end
-    evs-fa @ 0 != evs-pa @ 0 == and if "--events-filter needs --events-stream" die-opt end
     evs-pa @ 0 == if ret end
     evs-pa @ 0x241 0x1b6 syscall.open
     dup 0 < if
@@ -20638,6 +20635,14 @@ inline :asm wp-cap { lea rax, [rel l2s_vars + 0x3978]
     sub r12, 8
     mov [r12], rax
 } ;       # many, the room
+inline :asm opt-given { lea rax, [rel l2s_vars + 0x4400]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the options given, by name (a list; see note-option)
+inline :asm opt-linkf { lea rax, [rel l2s_vars + 0x4408]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the first link file given (FILE.o, .a, .so), 0 for none
 inline :asm ct-rtstr { lea rax, [rel l2s_vars + 0x43f8]
     sub r12, 8
     mov [r12], rax
@@ -37094,6 +37099,178 @@ word rt-rstack-fail
 end
 
 # ---- l2c's options for checks at run time and for eval ----------------------
+
+#note-option [*, addr | n] -> [*]
+# An option given on the command line, kept by name, as l2c's
+# cli_note_option: a value after = left out, and -oFILE, -IDIR, -DNAME,
+# -lLIB, -LDIR, -vN and -WNAME as -o, -I, -D, -l, -L, -v and -W, -Wl,... as
+# -Wl,.
+word note-option
+    opt-given @ 0 == if list-make opt-given swap ! end
+    over swap option-name-len
+    with a n in opt-given @ 1 a @ n @ ct-str list-push end
+end
+
+#option-name-len [*, addr | n] -> [* | n']
+# The length of the option's name (note-option's).
+word option-name-len
+    with a n in
+        a @ 1 + c@ '-' == if
+            0 while dup n @ < if a @ over + c@ '=' != else 0 end do 1 + end
+            ret
+        end
+        a @ n @ "-Wl," starts_with? if 4 ret end
+        n @ 2 > if "oIDlLvW" a @ 1 + c@ has-byte? if 2 ret end end
+        n @
+    end
+end
+
+#has-byte? [*, addr, n | byte] -> [* | flag]
+# Whether the text has the byte.
+word has-byte?
+    with a n b in
+        0 n @ for a @ n @ r@ - + c@ b @ == or end
+    end
+end
+
+#given? [*, addr | n] -> [* | flag]
+# Whether the option was given (note-option's name).
+word given?
+    with a n in
+        opt-given @ 0 == if 0 ret end
+        0 opt-given @ @ for opt-given @ opt-given @ @ r@ - list-text a @ n @ s= or end
+    end
+end
+
+#art-text [*] -> [*, addr | n]
+# The artifact asked for, as --artifact names it.
+word art-text
+    art-kind @ 0 == if "exe" ret end
+    art-kind @ 1 == if "shared" ret end
+    art-kind @ 2 == if "static" ret end
+    mod-on @ if "module" else "obj" end
+end
+
+#conflict [*, a, an, b, bn, reason | reason_n] -> [*]
+# Two options that cannot be given together: the error, exit status 2.
+word conflict
+    with a an b bn r rn in
+        2 "[error] " write-all 2 a @ an @ write-all 2 " cannot be used with " write-all
+        2 b @ bn @ write-all 2 ": " write-all 2 r @ rn @ write-all 2 "\n" write-all
+        2 exit
+    end
+end
+
+#art-conflict [*, a, an, reason | reason_n] -> [*]
+# An option that means nothing with the artifact asked for.
+word art-conflict
+    ct-tb-n @
+    with a an r rn s in
+        "--artifact " tb-append art-text tb-append
+        a @ an @ ct-tb s @ + ct-tb-n @ s @ - r @ rn @ conflict
+    end
+end
+
+#run-given [*] -> [*, addr | n]
+# --run or --dbg, the first given (0 0 for neither).
+word run-given
+    "--run" given? if "--run" ret end
+    "--dbg" given? if "--dbg" ret end
+    0 0
+end
+
+#strip-given [*] -> [*, addr | n]
+# --strip or --small, the first given (0 0 for neither).
+word strip-given
+    "--strip" given? if "--strip" ret end
+    "--small" given? if "--small" ret end
+    0 0
+end
+
+#ct-run-given? [*] -> [* | flag]
+word ct-run-given? "--ct-run-main" given? "--script" given? or end
+
+#check-option-combinations [*] -> [*]
+# Options that contradict each other, or that mean nothing with the
+# artifact asked for: an error (exit status 2) for the first one found, in
+# the order l2c checks them (its check_option_combinations).
+word check-option-combinations
+    art-kind @ 0 == art-kind @ 2 <
+    with isexe islinked in
+        "--repl" given? if
+            # (the last pushed checked first: l2c's order)
+            "--leak-check" "--script" "--ct-run-main" "--no-artifact" "--check" "--watch" "--artifact" "--dbg"
+            "--run" "--emit-tokens" "--emit-ir" "--emit-asm" "-o"
+            13 for
+                2dup given? if "--repl" 2swap "--repl builds no program" conflict end
+                2drop
+            end
+        end
+        strip-given
+        with sa sn in
+            sn @ 0 > "--debug" given? and if
+                ct-tb-n @
+                with s in
+                    sa @ sn @ tb-append " drops the debug information --debug adds" tb-append
+                    sa @ sn @ "--debug" ct-tb s @ + ct-tb-n @ s @ - conflict
+                end
+            end
+        end
+        "--dbg" given? "--run" given? and if "--dbg" "--run" "--dbg runs the program itself, under gdb" conflict end
+        run-given
+        with ra rn in
+            rn @ 0 > if
+                "--emit-asm" given? if ra @ rn @ "--emit-asm" "--emit-asm writes the assembly instead of a program" conflict end
+                "--emit-ir" given? if ra @ rn @ "--emit-ir" "--emit-ir prints the IR instead of building a program" conflict end
+                "--emit-tokens" given? if
+                    ra @ rn @ "--emit-tokens" "--emit-tokens prints the tokens instead of building a program" conflict
+                end
+                "--leak-check" given? if ra @ rn @ "--leak-check" "--leak-check runs the program itself, traced" conflict end
+                isexe @ not if "--run/--dbg are only available when --artifact exe is selected" die-opt end
+                "--no-artifact" given? "--check" given? or "--script" given? or if
+                    "--run/--dbg are not available with --no-artifact" die-opt
+                end
+            end
+        end
+        "--libc" given? "--leak-check" given? ct-run-given? or and if
+            "--libc cannot be combined with --leak-check or --ct-run-main (they run the program from its own entry point)" die-opt
+        end
+        ct-run-given? isexe @ not and if "--ct-run-main requires --artifact exe" die-opt end
+        "--coverage" given? isexe @ not and if
+            "--coverage requires --artifact exe (a program's start maps the counters to l2cov.out)" die-opt
+        end
+        "--profile" given? isexe @ not and if "--profile" "only a program (--artifact exe) is profiled" art-conflict end
+        "--pie" given? isexe @ not and if
+            "--pie" "only a program (--artifact exe) is linked position-independent by it" art-conflict
+        end
+        islinked @ not if
+            strip-given dup 0 > if "an object or a static library is not linked" art-conflict end 2drop
+            "-Wl," "-L" "-l"
+            3 for
+                2dup given? if "an object or a static library is not linked" art-conflict end
+                2drop
+            end
+            opt-linkf @ if opt-linkf @ dup strlen "an object or a static library is not linked" art-conflict end
+        end
+        "--ct-argv" given? ct-run-given? not and "--leak-check" given? not and if
+            "--ct-argv needs --ct-run-main, --script or --leak-check (the arguments of a program --run runs go after --)" die-opt
+        end
+        "--c-abi" given? "--sysv-wrappers" given? or isexe @ and if
+            "--c-abi requires --artifact shared, static, obj or module" die-opt
+        end
+        isexe @ if
+            "--extern-runtime" given? if "--extern-runtime" "it is for a library (--artifact shared, static, obj or module)" art-conflict end
+            "--library-dce" given? if "--library-dce" "it is for a library (--artifact shared, static, obj or module)" art-conflict end
+        end
+        "--events-stream" given? "--no-events" given? and if
+            "--events-stream cannot be combined with --no-events" die-opt
+        end
+        "--events-stream" given? "--no-events-json" given? and if
+            "--events-stream cannot be combined with --no-events-json" die-opt
+        end
+        "--events-filter" given? "--events-stream" given? not and if "--events-filter needs --events-stream" die-opt end
+    end
+end
 
 #long-option [*, addr | n] -> [*]
 # An option starting with --.
@@ -70099,6 +70276,7 @@ word main
                     i argc !
                     continue
                 end
+                take @ 0 == opt @ 0 != and if a @ n @ note-option end
                 take @ 5 == if
                     take 0 !
                 else take @ 7 == if
@@ -70173,6 +70351,7 @@ word main
                         ct-tb s @ + ct-tb-n @ s @ - l2s-die
                     end
                 else a @ n @ link-file? if
+                    opt-linkf @ 0 == if opt-linkf a @ ! end
                 else input @ 0 != if
                     "more than one input file" l2s-die
                 else
@@ -70194,32 +70373,18 @@ word main
                 2 exit
             end
         end
+        check-option-combinations
         put-runtime-globals
         opt-clean @ if clean-temp end
-        opt-cov @ art-kind @ 0 != and if
-            "--coverage requires --artifact exe (a program's start maps the counters to l2cov.out)" die-opt
-        end
         # (--coverage: the ops' places kept, as for --dump-cfg (1), its
         # points written with the code)
         opt-cov @ opt-cfg @ 0 == and if opt-cfg 2 ! end
-        art-kind @ 0 != opt-run @ opt-dbg @ or and if
-            "--run/--dbg are only available when --artifact exe is selected" die-opt
-        end
-        opt-noart @ opt-run @ opt-dbg @ or and if
-            "--run/--dbg are not available with --no-artifact" die-opt
-        end
-        opt-libc @ opt-leak @ opt-ctmain @ or and if
-            "--libc cannot be combined with --leak-check or --ct-run-main (they run the program from its own entry point)" die-opt
-        end
         input @ in-path swap !
         opt-watch @ input @ 0 != and if watch-run end
         opt-repl @ if repl-run end
         # (stdout is the assembly's only when -o - asks for it)
         opt-asm @ opt-noart @ not and out-path @ 0 != and if
             out-path @ c@ '-' == out-path @ 1 + c@ 0 == and asm-out swap !
-        end
-        opt-cabi @ opt-lib @ not and if
-            "--c-abi requires --artifact shared, static, or obj" l2s-die
         end
         events-stream-open
         rstack-env

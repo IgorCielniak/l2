@@ -67055,6 +67055,138 @@ int l2_cli(int argc, char **argv) {
     return l2_cli_main(argc, argv);
 }
 
+/* The options given on the command line, by name, in their order: a value
+ * after `=` left out, and -oFILE, -IDIR, -DNAME, -lLIB, -LDIR, -vN and
+ * -WNAME as -o, -I, -D, -l, -L, -v and -W, -Wl,... as -Wl, (a flags
+ * pragma's options are not in it).  The link files given (FILE.o, .a, .so)
+ * are in g_cli_link_files. */
+static StrVec g_cli_given, g_cli_link_files;
+
+static void cli_note_option(const char *arg) {
+    char *name;
+    if (arg[1] == '-') {
+        const char *eq = strchr(arg, '=');
+        name = eq ? ct_strndup(arg, (size_t)(eq - arg)) : str_dup(arg);
+    } else if (!strncmp(arg, "-Wl,", 4)) {
+        name = str_dup("-Wl,");
+    } else if (arg[1] && strchr("oIDlLvW", arg[1])) {
+        name = ct_strndup(arg, 2);
+    } else {
+        name = str_dup(arg);
+    }
+    VEC_PUSH(&g_cli_given, name);
+}
+
+static bool cli_given(const char *name) {
+    for (size_t i = 0; i < g_cli_given.len; i++)
+        if (!strcmp(g_cli_given.data[i], name)) return true;
+    return false;
+}
+
+/* The first of the names (a NULL-terminated list, in its order) that was
+ * given, or NULL. */
+static const char *cli_given_any(const char *const *names) {
+    for (size_t k = 0; names[k]; k++)
+        if (cli_given(names[k])) return names[k];
+    return NULL;
+}
+
+static int cli_conflict(const char *a, const char *b, const char *reason) {
+    fprintf(stderr, "[error] %s cannot be used with %s: %s\n", a, b, reason);
+    return 2;
+}
+
+/* Options that contradict each other, or that mean nothing with the
+ * artifact asked for: an error (exit status 2) for the first one found, in
+ * the order l2s checks them too (its check-option-combinations); 0 when
+ * there is none. */
+static int check_option_combinations(const char *artifact) {
+    static const char *const no_repl[] = {"-o", "--emit-asm", "--emit-ir", "--emit-tokens", "--run", "--dbg",
+                                          "--artifact", "--watch", "--check", "--no-artifact", "--ct-run-main",
+                                          "--script", "--leak-check", NULL};
+    static const char *const strips[] = {"--strip", "--small", NULL};
+    static const char *const runs[] = {"--run", "--dbg", NULL};
+    static const char *const no_artifacts[] = {"--no-artifact", "--check", "--script", NULL};
+    static const char *const ct_runs[] = {"--ct-run-main", "--script", NULL};
+    static const char *const link_opts[] = {"-l", "-L", "-Wl,", NULL};
+    static const char *const library_opts[] = {"--extern-runtime", "--library-dce", NULL};
+    bool exe = !strcmp(artifact, "exe");
+    bool linked = exe || !strcmp(artifact, "shared");
+    char art[64];
+    snprintf(art, sizeof art, "--artifact %s", artifact);
+    const char *a, *b;
+    if (cli_given("--repl") && (b = cli_given_any(no_repl))) return cli_conflict("--repl", b, "--repl builds no program");
+    if ((a = cli_given_any(strips)) && cli_given("--debug")) {
+        char *reason = str_printf("%s drops the debug information --debug adds", a);
+        int rc = cli_conflict(a, "--debug", reason);
+        free(reason);
+        return rc;
+    }
+    if (cli_given("--dbg") && cli_given("--run")) return cli_conflict("--dbg", "--run", "--dbg runs the program itself, under gdb");
+    if ((a = cli_given_any(runs))) {
+        if (cli_given("--emit-asm")) return cli_conflict(a, "--emit-asm", "--emit-asm writes the assembly instead of a program");
+        if (cli_given("--emit-ir")) return cli_conflict(a, "--emit-ir", "--emit-ir prints the IR instead of building a program");
+        if (cli_given("--emit-tokens"))
+            return cli_conflict(a, "--emit-tokens", "--emit-tokens prints the tokens instead of building a program");
+        if (cli_given("--leak-check")) return cli_conflict(a, "--leak-check", "--leak-check runs the program itself, traced");
+        if (!exe) {
+            fprintf(stderr, "[error] --run/--dbg are only available when --artifact exe is selected\n");
+            return 2;
+        }
+        if (cli_given_any(no_artifacts)) {
+            fprintf(stderr, "[error] --run/--dbg are not available with --no-artifact\n");
+            return 2;
+        }
+    }
+    if (cli_given("--libc") && (cli_given("--leak-check") || cli_given_any(ct_runs))) {
+        fprintf(stderr, "[error] --libc cannot be combined with --leak-check or --ct-run-main (they run the program "
+                        "from its own entry point)\n");
+        return 2;
+    }
+    if (cli_given_any(ct_runs) && !exe) {
+        fprintf(stderr, "[error] --ct-run-main requires --artifact exe\n");
+        return 2;
+    }
+    if (cli_given("--coverage") && !exe) {
+        fprintf(stderr, "[error] --coverage requires --artifact exe (a program's start maps the counters to l2cov.out)\n");
+        return 2;
+    }
+    if (cli_given("--profile") && !exe) return cli_conflict("--profile", art, "only a program (--artifact exe) is profiled");
+    if (cli_given("--pie") && !exe)
+        return cli_conflict("--pie", art, "only a program (--artifact exe) is linked position-independent by it");
+    if (!linked) {
+        if ((a = cli_given_any(strips))) return cli_conflict(a, art, "an object or a static library is not linked");
+        if ((a = cli_given_any(link_opts))) return cli_conflict(a, art, "an object or a static library is not linked");
+        if (g_cli_link_files.len)
+            return cli_conflict(g_cli_link_files.data[0], art, "an object or a static library is not linked");
+    }
+    if (cli_given("--ct-argv") && !cli_given_any(ct_runs) && !cli_given("--leak-check")) {
+        fprintf(stderr, "[error] --ct-argv needs --ct-run-main, --script or --leak-check (the arguments of a program "
+                        "--run runs go after --)\n");
+        return 2;
+    }
+    if ((cli_given("--c-abi") || cli_given("--sysv-wrappers")) && exe) {
+        fprintf(stderr, "[error] --c-abi requires --artifact shared, static, obj or module\n");
+        return 2;
+    }
+    if ((a = cli_given_any(library_opts)) && exe)
+        return cli_conflict(a, art, "it is for a library (--artifact shared, static, obj or module)");
+    if (cli_given("--events-stream")) {
+        if (cli_given("--no-events")) {
+            fprintf(stderr, "[error] --events-stream cannot be combined with --no-events\n");
+            return 2;
+        }
+        if (cli_given("--no-events-json")) {
+            fprintf(stderr, "[error] --events-stream cannot be combined with --no-events-json\n");
+            return 2;
+        }
+    } else if (cli_given("--events-filter")) {
+        fprintf(stderr, "[error] --events-filter needs --events-stream\n");
+        return 2;
+    }
+    return 0;
+}
+
 static int l2_cli_main(int argc, char **argv) {
     if (getenv("L2_ASM_PROBE")) return own_asm_probe(getenv("L2_ASM_PROBE"));
     if (g_l2c_program) ct_fault_handler_install();
@@ -67122,8 +67254,11 @@ static int l2_cli_main(int argc, char **argv) {
     /* (an option with a / after its dashes is commented out: --/help is not
      * --help, and -/o FILE drops FILE too) */
     argc = cli_drop_commented(argc, argv, &pragma_end);
+    VEC_INIT(&g_cli_given);
+    VEC_INIT(&g_cli_link_files);
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
+        if (arg[0] == '-' && arg[1] && i >= pragma_end) cli_note_option(arg);
         if (strcmp(arg, "-D") == 0 && i + 1 < argc) {
             pp_define(argv[++i]);       /* for ifdef / ifndef */
             VEC_PUSH(&cli_defines, str_dup(argv[i]));
@@ -67484,6 +67619,7 @@ static int l2_cli_main(int argc, char **argv) {
              * one, also from a flags pragma). */
             size_t al = strlen(arg);
             if ((al > 2 && (!strcmp(arg + al - 2, ".o") || !strcmp(arg + al - 2, ".a"))) || strstr(arg, ".so")) {
+                if (i >= pragma_end) VEC_PUSH(&g_cli_link_files, str_dup(arg));
                 if (!strvec_contains(&libs, arg)) VEC_PUSH(&libs, str_dup(arg));
                 continue;
             }
@@ -67500,46 +67636,17 @@ static int l2_cli_main(int argc, char **argv) {
         VEC_PUSH(&inputs, str_dup(arg));
     }
 
+    {
+        int rc = check_option_combinations(artifact);
+        if (rc) return rc;
+    }
     if (repl) return cli_repl(inputs.len ? inputs.data[0] : NULL, &include_dirs, temp_dir, argv);
     for (int i = 0; i < program_argc; i++) VEC_PUSH(&ct_argv, str_dup(program_argv[i]));
-    if (strcmp(artifact, "exe") != 0 && (run_after || dbg_after)) {
-        fprintf(stderr, "[error] --run/--dbg are only available when --artifact exe is selected\n");
-        return 2;
-    }
-    if (no_artifact && (run_after || dbg_after)) {
-        fprintf(stderr, "[error] --run/--dbg are not available with --no-artifact\n");
-        return 2;
-    }
-    if (emit_libc_main && (leak_check || ct_run_main)) {
-        fprintf(stderr, "[error] --libc cannot be combined with --leak-check or --ct-run-main (they run the program "
-                        "from its own entry point)\n");
-        return 2;
-    }
-    if (ct_run_main && strcmp(artifact, "exe") != 0) {
-        fprintf(stderr, "[error] --ct-run-main requires --artifact exe\n");
-        return 2;
-    }
-    if (emit_coverage && strcmp(artifact, "exe") != 0) {
-        fprintf(stderr, "[error] --coverage requires --artifact exe (a program's start maps the counters to l2cov.out)\n");
-        return 2;
-    }
     l2_expansion_limit = macro_limit;
     emit_no_dce = no_dce;
     emit_no_string_dedup = no_string_dedup;
     emit_word_table = word_table;
     g_cfg_wanted = dump_cfg != NULL;
-    if (no_events && events_stream) {
-        fprintf(stderr, "[error] --events-stream cannot be combined with --no-events\n");
-        return 2;
-    }
-    if (no_events_json && events_stream) {
-        fprintf(stderr, "[error] --events-stream cannot be combined with --no-events-json\n");
-        return 2;
-    }
-    if (events_filter && !events_stream) {
-        fprintf(stderr, "[error] --events-filter needs --events-stream\n");
-        return 2;
-    }
     g_events_hard_disabled = no_events;
     g_macro_hotness_on = true;
     if (no_events) l2_events_enabled = false;
@@ -67675,10 +67782,6 @@ static int l2_cli_main(int argc, char **argv) {
     emit_inline_ops = fast_build || o0 || no_auto_inline || emit_rstack_check || leak_check ? 0
                       : o2 ? AUTO_INLINE_OPS_O2 : AUTO_INLINE_OPS_O1;
     emit_tail_calls = !leak_check;
-    if (c_abi && !library) {
-        fprintf(stderr, "[error] --c-abi requires --artifact shared, static, or obj\n");
-        return 1;
-    }
     /* The source's stem: the name of a library, its default output and its
      * C header guard. */
     char *stem;

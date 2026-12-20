@@ -83,16 +83,15 @@ end
 # timeout_ms passes (-1: no limit): the events it has (POLLERR, POLLHUP
 # or POLLNVAL, 32, too), 0 when the time ran out, or a negative errno.
 word wait_fd
-    with fd ev ms in
-        8 alloc
-        dup fd @ u32! dup 4 + ev @ u16! dup 6 + 0 u16!
+    0 with fd ev ms pfd in
+        # (the struct pollfd, 8 bytes, in a local)
+        pfd fd @ u32! pfd 4 + ev @ u16! pfd 6 + 0 u16!
         begin
-            dup 1 ms @ syscall.poll
+            pfd 1 ms @ syscall.poll
             dup -4 != if break end
             drop
         again
-        dup 0 > if drop dup 6 + u16@ end
-        swap 8 free
+        dup 0 > if drop pfd 6 + u16@ end
     end
 end
 

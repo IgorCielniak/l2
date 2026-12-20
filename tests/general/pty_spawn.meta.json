@@ -1,0 +1,3 @@
+{
+  "description": "pty.sl: a shell on a pseudo-terminal sees a terminal of the size given, reads what the master writes as typed, and ends; a resize read back; a program PATH does not have"
+}

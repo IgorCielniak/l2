@@ -637,6 +637,40 @@ input to a file first.
 cover. `waitpid` returns `pid status`, and `wifexited`, `wexitstatus`, `wifsignaled`,
 `wtermsig` and `exit_code` decode the status.
 
+A program that behaves differently on a terminal (colours, a pager, line
+editing) can be run on a pseudo-terminal instead of pipes. `pty.sl`'s
+`pty_spawn` starts a command on one of a given size and gives its pid and the
+master descriptor: what is written to the master the program reads as typed, and
+what it prints the master reads, with the terminal's `\r\n` for each newline:
+
+```l2
+import stdlib.sl
+import str.sl
+import process.sl
+import pty.sl
+
+word main
+    "sh" cmd_new "-c" cmd_arg "stty size; [ -t 1 ] && echo on a terminal" cmd_arg
+    with cmd in
+        cmd @ 24 80 pty_spawn
+        with pid m in
+            m @ -1 pty_read_all
+            2dup "\r" "" replace 2dup write_buf str_free str_free
+            pid @ wait_code puti cr
+            m @ close drop
+        end
+        cmd @ cmd_free
+    end
+    0
+end
+```
+
+```output
+24 80
+on a terminal
+0
+```
+
 ## Signals
 
 `signal_handle` installs a handler: an L2 word declared as a C callback, so the

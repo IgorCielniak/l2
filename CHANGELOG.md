@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `stdlib/pty.sl`: pseudo-terminals. `pty_spawn` runs a process.sl command
+  on a new one of the size given (its own session, the slave as its
+  terminal), `pty_resize` and `pty_size`, `pty_read_all` reads its output
+  until it ends, `pty_open` gives the two descriptors.
+- poll.sl's `wait_fd` keeps its pollfd in a local: no mapping made and
+  freed for each wait.
 - `stdlib/evloop.sl`: an event loop on epoll that runs a quotation per
   event: descriptors (`ev_on_fd`), timers (`ev_timer`, one-shot or
   repeating), signals (`ev_signal`), file changes (`ev_watch`) and children

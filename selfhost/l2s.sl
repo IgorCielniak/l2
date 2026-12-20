@@ -13438,7 +13438,7 @@ word top-stop?
     "extern" tok= or "flags" tok= or "callback" tok= or "cimport" tok= or
     "struct" tok= or "cstruct" tok= or "cunion" tok= or "immediate" tok= or
     "compile-only" tok= or "on-event" tok= or "emit-event" tok= or
-    "compile-time" tok= or "noinline" tok= or "noreturn" tok= or "preserve" tok= or
+    "compile-time" tok= or "noinline" tok= or "noreturn" tok= or "returns-twice" tok= or "preserve" tok= or
     "runtime-only" tok= or "runtime" tok= or "macro" tok= or "inline" tok= or
     "priority" tok= or
 end
@@ -34248,7 +34248,8 @@ word rs-check-read
                                     token
                                 else
                                     "inline" tok= "preserve" tok= or "immediate" tok= or
-                                    "compile-only" tok= or "runtime" tok= or not if bad 1 ! end
+                                    "compile-only" tok= or "runtime" tok= or "noinline" tok= or
+                                    "noreturn" tok= or "returns-twice" tok= or not if bad 1 ! end
                                 end
                             end
                         end
@@ -48467,6 +48468,13 @@ word compile-forms
             # lints read it)
             last-def @ 0 == if "[definition-modifier-invalid] 'noreturn' must follow a definition" tok-fail end
             last-def @ 112 + dup @ 0x800000000 bor !
+            continue
+        end
+        "returns-twice" tok= if
+            # (its call may be gone on from again later, as get_addr's: -O3
+            # does not take a word calling it)
+            last-def @ 0 == if "[definition-modifier-invalid] 'returns-twice' must follow a definition" tok-fail end
+            last-def @ 112 + dup @ 0x1000000000 bor !
             continue
         end
         # (the next definition kept whole, as l2c's flag)

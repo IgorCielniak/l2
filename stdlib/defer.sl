@@ -18,31 +18,16 @@ import gvars.sl
 import hma.sl
 
 sized_global defer_buf   8
-sized_global defer_count 8
+
+#defer_count [*] -> [* | addr]
+# The cell counting the running funcs (core's persistent cell 24, where
+# except.sl's throw reads it).
+inline word defer_count mem 24 + end
 
 macro cur_frame `defer_buf @ defer_count @ 1 - 8 * +` emit ;
 
 macro func (name) `word $name defer_frame` emit ;
 macro fend `run_defers end` emit ;
-
-#defer_frame [*] -> [*]
-# Starts a frame (with no deferred words yet) for the func being entered.
-word defer_frame
-    defer_count dup @ 1 + !
-    # (a cell for each running func's frame)
-    defer_buf @ defer_count @ 8 * hrealloc
-    defer_buf swap !
-    8 halloc dup 0 !
-    cur_frame swap !
-end
-
-#defer [* | word_ptr] -> [*]
-# Runs the word when the innermost func ends.
-word defer
-    cur_frame @ dup @ 1 + !
-    cur_frame @ cur_frame @ @ 1 + 8 * hrealloc cur_frame over !
-    cur_frame @ @ 8 * + swap !
-end
 
 #run_defers [*] -> [*]
 # Runs the current frame's deferred words, the most recently deferred first
@@ -60,4 +45,25 @@ word run_defers
         defer_buf @ defer_count @ 8 * hrealloc
         defer_buf swap !
     end
+end
+
+#defer_frame [*] -> [*]
+# Starts a frame (with no deferred words yet) for the func being entered.
+word defer_frame
+    # (except.sl's throw runs the frames of the funcs it leaves with it)
+    mem 32 + &run_defers !
+    defer_count dup @ 1 + !
+    # (a cell for each running func's frame)
+    defer_buf @ defer_count @ 8 * hrealloc
+    defer_buf swap !
+    8 halloc dup 0 !
+    cur_frame swap !
+end
+
+#defer [* | word_ptr] -> [*]
+# Runs the word when the innermost func ends.
+word defer
+    cur_frame @ dup @ 1 + !
+    cur_frame @ cur_frame @ @ 1 + 8 * hrealloc cur_frame over !
+    cur_frame @ @ 8 * + swap !
 end

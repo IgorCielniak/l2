@@ -1130,6 +1130,70 @@ The deferred words run at `fend` and only there: a `ret` out of the middle of a
 a later `fend` runs them by mistake. Leave a `func` only through its end; turn an
 early exit into an `if ... else ... end` around the rest of the body.
 
+## Errors with `try ... catch`
+
+The stdlib's words report a failure as a negative errno, which the caller tests.
+When a failure deep inside a program should end a whole piece of work, `except.sl`
+throws it instead: `throw [* | err]` goes back to the innermost running `try`, from
+any depth, and its `catch` part runs with the error on top. The data stack, the
+return stack (`for` counters, `with` locals) and the native stack are put back as
+they were at the `try`, so the catch part starts with what the body started with,
+plus the error. The deferred words of every `func` left on the way run first.
+
+An error is a cell: a small code (the stdlib's convention, `ENOENT neg`) or an error
+record with a message (`err_new`, `throw_msg`). `err_code` and `err_msg` read
+either kind; a code's message is its `strerror`.
+
+```l2
+import stdlib.sl
+import str.sl
+import errno.sl
+import except.sl
+
+#parse-port [*, addr | len] -> [* | port]
+word parse-port
+    parse_int not if "not a number" throw_msg end
+    dup 1 < over 65535 > or if drop ERANGE neg throw end
+end
+
+#port-or [*, addr, len | default] -> [* | port]
+# The port in the text, or default when it is not one.
+word port-or
+    with d in
+        try
+            parse-port
+        catch                         # [*, addr, len | err]
+            "bad port: " write_buf dup err_msg puts err_free
+            2drop d @
+        end
+    end
+end
+
+word main
+    "8080" 80 port-or puti cr
+    "http" 80 port-or puti cr
+    "99999" 80 port-or puti cr
+    0
+end
+```
+
+```output
+8080
+bad port: not a number
+80
+bad port: Numerical result out of range
+80
+```
+
+Both ways through a `try` meet at its `end`, so the catch part leaves the stack as
+deep as the body does, counting the error it is given; the stack effect check reads
+the two as an `if` and its `else`. `rethrow` passes an error on to the `try` around,
+a `try` with no catch part drops the error, and `try ... finally ... end` runs its
+finally part either way, throwing a pending error again at its `end`. An error
+thrown with no `try` around it is printed to stderr and the program exits 70. Each
+`async.sl` task has its own innermost `try`. Leave a `try` only through its end or
+a throw: a `ret` out of its body leaves the handler in place.
+
 ## The terminal
 
 `term.sl` writes the ANSI escape sequences for the cursor and the screen

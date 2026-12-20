@@ -166,6 +166,18 @@ test "else-if chains closed by one end or by several"
     "word f\n    begin\n        x if 1 else y if 2 else 3 end end\n        5\n    again\nend\n" assert-str=
 end
 
+# except.sl's try opens a block, its catch and finally sit as else does
+# (in a text that names except.sl and defines no word try); defer.sl's
+# func NAME ... fend is a definition (in a text that names defer.sl).
+test "try, catch and finally; func and fend"
+    "import except.sl\nword f\ntry\n1 throw\ncatch\ndrop\nend\ntry 2\nfinally\n3 drop\nend\nend\n" format
+    "import except.sl\nword f\n    try\n        1 throw\n    catch\n        drop\n    end\n    try 2\n    finally\n        3 drop\n    end\nend\n" assert-str=
+    "word f\nwith try in\ntry @\nend\nend\n" format
+    "word f\n    with try in\n        try @\n    end\nend\n" assert-str=
+    "import defer.sl\nfunc g\n&h defer\n1 if\n2\nend\nfend\n" format
+    "import defer.sl\nfunc g\n    &h defer\n    1 if\n        2\n    end\nfend\n" assert-str=
+end
+
 # '"' and '`' are characters: they start no string; the spaces ending a
 # line inside a string are the string's.
 test "character literals and the spaces in a string"

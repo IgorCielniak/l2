@@ -564,7 +564,7 @@ word main
     drop drop drop
     &bad-read catch_runtime_error puti cr     # 11: SIGSEGV
     &check-input catch_runtime_error puti cr  # 257: it exited with status 1
-    &bad-read try puti cr                     # 0: it did not succeed
+    &bad-read try_call puti cr                # 0: it did not succeed
     0
 end
 ```

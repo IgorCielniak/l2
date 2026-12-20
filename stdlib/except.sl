@@ -1,0 +1,364 @@
+# except - try ... catch ... end, throw, and error values
+#
+#   import except.sl
+#
+#   word load-config
+#       try
+#           "cfg.json" file_read dup 0 < if throw end
+#           parse-config
+#       catch                       # [* | err]: the stacks as at try, plus the error
+#           dup ENOENT neg == if drop default-config else rethrow end
+#       end
+#   end
+#
+#   try "boom" throw_msg catch err_msg eputs ecr end
+#   try risky end                   # an error thrown in risky is dropped
+#   try work finally cleanup end    # cleanup runs either way; an error goes on after it
+#
+# `throw [* | err]` ends the innermost running try's body: the data stack,
+# the return stack (`for` counters, `with` locals, `>r` cells) and the
+# native stack are put back as they were at its `try`, the deferred words
+# of every defer.sl func left on the way run (the latest first), and its
+# `catch` part runs with the error on top.  A body that ends normally skips
+# the catch part.  Both ways meet at `end`, so the catch part leaves the
+# stack as deep as the body does, counting the error it is given (the
+# stack effect check sees the two ways as an if and its else).  A thrown
+# error with no try around it is printed to stderr ("uncaught error: ...")
+# and the program exits 70.
+#
+# An error is a cell: a small integer code (the stdlib's convention is a
+# negative errno: `ENOENT neg throw`), or an error record (err_new,
+# throw_msg) holding a code and a message.  err_code and err_msg read
+# either kind; a code's message is its strerror.  Codes are kept between
+# -65535 and 65535: a value above that is taken for a record's address.
+#
+# `try ... finally ... end` runs the finally part after the body whether
+# it ended normally or by a throw; after a throw the error goes on (it is
+# thrown again) at `end`.  The finally part runs with the stack as the
+# body left it, or as it was at try, so a body there leaves the stack as
+# deep as it found it.  To catch and clean up both, nest a try ... catch
+# in a try ... finally.
+#
+# Leave a try only by its end (or a throw): a `ret`, `exit` or `break`
+# out of a try's body leaves its handler in place, as a defer.sl func
+# left by `ret` keeps its frame.  At most 256 tries run at once.  async.sl
+# tasks each have their own innermost try.  Tries in two OS threads at
+# once are not safe (as defer.sl): use them in one thread at a time.
+#
+# l2s's eval (eval.sl, l2 repl) runs tries as a program does; l2c's
+# library (libl2c) runs eval'd words in its VM, where a throw cannot go
+# back into the try.
+#
+# A word holding a try is compiled as at -O2 under -O3 (its __try_save
+# returns twice, as C's setjmp); every level keeps the registers a caller
+# relies on across a call (rbx, r14, r15) as they were at try.
+
+import stdlib.sl
+import errno.sl
+import hma.sl
+
+# The innermost try's record (0: none) is core's persistent cell 16 (mem
+# 16 +), which async.sl keeps per task; defer.sl keeps its count of
+# running funcs in cell 24 and the word running the innermost one's
+# deferred words in cell 32.  The rest is in a block of its own
+# (__exc_mem):
+#   +0   the free records' list
+#   +8   the error being caught
+#   +16  how many records were ever taken
+#   +24  the finally parts' pending errors: how many
+#   +32  ... 256 of them (a cell each; 1 is none: 1 is never an address)
+#   +2080 the records, 96 bytes each:
+#         rbx, rbp, r12, r13, r14, r15, rsp, the address to go on at,
+#         the record around it, defer.sl's count, the pending depth
+const __EXC_RECORDS 2080
+const __EXC_MAX 256
+const __EXC_REC_SIZE 96
+
+#__exc_reserve [*] -> [*]
+# Compile time: the state's block in the program's .bss.
+word __exc_reserve
+    "__exc_mem: resb 26656" ct-output-append-bss
+end
+immediate compile-only
+__exc_reserve
+
+#__exc_mem [*] -> [* | addr]
+# The state's block.
+:asm __exc_mem {
+    lea rax, [rel __exc_mem]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#exc_depth [*] -> [* | n]
+# How many tries are running (their bodies, not their catch parts).
+word exc_depth
+    0 mem 16 + @
+    while dup 0 != do swap 1 + swap 64 + @ end
+    drop
+end
+
+#__try_push [*] -> [* | rec]
+# A record for a try being entered, made the innermost.
+word __try_push
+    __exc_mem @ dup 0 != if
+        dup 64 + @ __exc_mem swap !
+    else
+        drop
+        __exc_mem 16 + @ dup __EXC_MAX >= if
+            drop "try: more than 256 tries run at once" die
+        end
+        dup 1 + __exc_mem 16 + swap !
+        __EXC_REC_SIZE * __exc_mem __EXC_RECORDS + +
+    end
+    dup 64 + mem 16 + @ !
+    dup 72 + mem 24 + @ !
+    dup 80 + __exc_mem 24 + @ !
+    mem 16 + over !
+end
+
+#__try_save [* | rec] -> [* | flag]
+# Saves the registers in rec and pushes 1; a throw to rec comes back
+# here, as from this call, with 0 pushed instead (and the stacks as they
+# were before rec was pushed).
+:asm __try_save {
+    mov rax, [r12]
+    mov [rax], rbx
+    mov [rax + 8], rbp
+    mov rcx, r12
+    add rcx, 8
+    mov [rax + 16], rcx
+    mov [rax + 24], r13
+    mov [rax + 32], r14
+    mov [rax + 40], r15
+    lea rcx, [rsp + 8]
+    mov [rax + 48], rcx
+    mov rcx, [rsp]
+    mov [rax + 56], rcx
+    mov qword [r12], 1
+}
+;
+returns-twice
+
+#__try_resume [* | rec] -> [*]
+# Puts back the registers saved in rec and goes on after its __try_save,
+# with 0 pushed.
+:asm __try_resume {
+    mov rax, [r12]
+    mov rbx, [rax]
+    mov rbp, [rax + 8]
+    mov r12, [rax + 16]
+    mov r13, [rax + 24]
+    mov r14, [rax + 32]
+    mov r15, [rax + 40]
+    mov rsp, [rax + 48]
+    mov rcx, [rax + 56]
+    sub r12, 8
+    mov qword [r12], 0
+    jmp rcx
+}
+;
+noreturn
+
+#__rec_free [* | rec] -> [*]
+# Puts the record on the free list.
+word __rec_free
+    dup 64 + __exc_mem @ !
+    __exc_mem swap !
+end
+
+#__try_pop [*] -> [*]
+# The innermost try's body ended normally: its record goes.
+word __try_pop
+    mem 16 + @
+    dup 64 + @ mem 16 + swap !
+    __rec_free
+end
+
+#__caught [*] -> [* | err]
+# The error a catch part was given.
+word __caught __exc_mem 8 + @ end
+
+#err? [* | x] -> [* | flag]
+# x is an error record (not a code).
+word err?
+    dup 65535 > if
+        @ 0x5252454c32 ==
+    else
+        drop 0
+    end
+end
+
+#err_new [*, code, addr | len] -> [* | err]
+# An error record with the code and the message (the text is kept, not
+# copied: a literal, or memory that outlives the error).
+word err_new
+    32 halloc
+    dup 0x5252454c32 !
+    dup 24 + rot !
+    dup 16 + rot !
+    dup 8 + rot !
+end
+
+#err_free [* | err] -> [*]
+# Frees an error record (a code: nothing).
+word err_free
+    dup err? if dup 0 ! hfree else drop end
+end
+
+#err_code [* | err] -> [* | code]
+# The code of an error: a record's, or the code itself.
+word err_code
+    dup err? if 8 + @ end
+end
+
+#err_msg [* | err] -> [*, addr | len]
+# The message of an error: a record's, or the code's strerror.
+word err_msg
+    dup err? if
+        dup 16 + @ swap 24 + @
+    else
+        strerror
+    end
+end
+
+#err_is? [*, err | code] -> [*, err | flag]
+# The error (kept) has that code.
+word err_is? over err_code == end
+
+#__uncaught [* | err] -> [*]
+# No try runs: reports the error and exits 70.
+word __uncaught
+    "uncaught error: " ewrite_buf
+    dup err_msg ewrite_buf
+    dup err? not if
+        " (" ewrite_buf dup 0 < if "-" ewrite_buf end dup abs uint>str ewrite_buf ")" ewrite_buf
+    end
+    drop ecr
+    70 exit
+end
+noreturn
+
+#throw [* | err] -> [*]
+# Ends the innermost try's body with the error (see the top of the file).
+word throw
+    mem 16 + @ dup 0 == if drop __uncaught end
+    swap __exc_mem 8 + swap !
+    dup 64 + @ mem 16 + swap !
+    while mem 24 + @ over 72 + @ > do mem 32 + @ call end
+    dup 80 + @ __exc_mem 24 + swap !
+    dup __rec_free
+    __try_resume
+end
+noreturn
+
+#rethrow [* | err] -> [*]
+# Throws the error again (from a catch part, to the try around it).
+word rethrow throw end
+noreturn
+
+#throw_msg [*, addr | len] -> [*]
+# Throws a new error record with the message (code 1).
+word throw_msg 1 -rot err_new throw end
+noreturn
+
+#__fin_push [* | err] -> [*]
+# A finally part's pending error (1: none) is kept.
+word __fin_push
+    __exc_mem 24 + @ dup __EXC_MAX >= if
+        drop "try: more than 256 finally parts run at once" die
+    end
+    dup 1 + __exc_mem 24 + swap !
+    8 * __exc_mem 32 + + swap !
+end
+
+#__fin_none [*] -> [*]
+# The body before a finally part ended normally: no error is pending.
+word __fin_none __try_pop 1 __fin_push end
+
+#__fin_caught [*] -> [*]
+# The body before a finally part threw: its error is pending.
+word __fin_caught __caught __fin_push end
+
+#__fin_end [*] -> [*]
+# The end of a finally part: a pending error is thrown again.
+word __fin_end
+    __exc_mem 24 + dup @ 1 - dup rot swap !
+    8 * __exc_mem 32 + + @
+    dup 1 == if drop else throw end
+end
+
+#try [*] -> [*]
+# Compile time: opens a try's body (see the top of the file).
+word try
+    "try_catch" ct-label-new
+    "try_end" ct-label-new
+    "word" "__try_push" ct-op-emit
+    "word" "__try_save" ct-op-emit
+    over "branch_zero" swap ct-op-emit
+    "try" ct-control-frame-new
+    swap "end" swap ct-control-set
+    swap "catch" swap ct-control-set
+    # (no catch part: an error is dropped)
+    "word" "__try_pop" ct-control-add-close-op
+    dup "end" ct-control-get? "jump" swap ct-control-add-close-op
+    dup "catch" ct-control-get? "label" swap ct-control-add-close-op
+    "word" "__caught" ct-control-add-close-op
+    "word" "drop" ct-control-add-close-op
+    dup "end" ct-control-get? "label" swap ct-control-add-close-op
+    ct-control-push
+end
+immediate compile-only
+
+#__try-frame [*] -> [* | frame]
+# Compile time: the try frame a catch or finally closes.
+word __try-frame
+    ct-control-depth 0 == if "'catch' or 'finally' outside a try" ct-parser-error end
+    ct-control-pop
+    dup "type" ct-control-get? "try" string-equal? not if
+        "'catch' or 'finally' outside a try" ct-parser-error
+    end
+end
+compile-only
+
+#catch [*] -> [*]
+# Compile time: ends a try's body; the catch part runs after a throw.
+word catch
+    __try-frame >r
+    "word" "__try_pop" ct-op-emit
+    r@ "end" ct-control-get? "jump" swap ct-op-emit
+    r@ "catch" ct-control-get? "label" swap ct-op-emit
+    "word" "__caught" ct-op-emit
+    "catch" ct-control-frame-new
+    r@ "end" ct-control-get? "end" swap ct-control-set
+    dup "end" ct-control-get? "label" swap ct-control-add-close-op
+    ct-control-push
+    r> drop
+end
+immediate compile-only
+
+#finally [*] -> [*]
+# Compile time: ends a try's body; the finally part runs after it either way.
+word finally
+    __try-frame >r
+    "word" "__fin_none" ct-op-emit
+    r@ "end" ct-control-get? "jump" swap ct-op-emit
+    r@ "catch" ct-control-get? "label" swap ct-op-emit
+    "word" "__fin_caught" ct-op-emit
+    r@ "end" ct-control-get? "label" swap ct-op-emit
+    "finally" ct-control-frame-new
+    "word" "__fin_end" ct-control-add-close-op
+    ct-control-push
+    r> drop
+end
+immediate compile-only
+
+#__exc_register [*] -> [*]
+# Compile time: try opens a block that end closes (for the compilers'
+# scans ahead for an end).
+word __exc_register
+    "try" ct-parser-register-block-opener
+end
+immediate compile-only
+__exc_register

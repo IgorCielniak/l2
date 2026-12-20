@@ -202,6 +202,7 @@ end
 | `preserve word ...`, `inline preserve word ...`, `preserve :asm ...` | the word is emitted even when nothing calls it (for `&NAME`, `--word-table`, C callers) |
 | `word ... end noinline` | the word is never inlined automatically (see the README's optimization levels) |
 | `word ... end noreturn`, `:asm ... ; noreturn` | a call of the word ends its path: the stack effect check, `--check-rstack` and the `unreachable` lint go no further (the stdlib's `exit`, `die`, `abort` and `abort_msg` are marked so) |
+| `word ... end returns-twice`, `:asm ... ; returns-twice` | a call of the word may be gone on from again later, with the registers put back (as C's `setjmp`: core's `get_addr`, except.sl's `try`); `-O3` compiles a word calling it as `-O2` does |
 | `word ... end immediate` | the word runs when the parser meets it, inside a definition or at the top level, instead of being compiled into the caller |
 | `word ... end compile-only` | the word runs only at compile time; a call from runtime code is an error (`emission-compile-only-word`) |
 | `word ... end runtime-only` (or `runtime`) | the word cannot run at compile time (`ct-runtime-only-target`), nor in the `main` that `--ct-run-main`, `--script` and `--leak-check` run at compile time |
@@ -1183,7 +1184,8 @@ effect comment.
 | `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`); DEFLATE decoding (`inflate`, `zlib_decompress`, `gunzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
 | `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
 | `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
-| `argparse.sl`, `test.sl`, `debug.sl`, `defer.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids; words run when a function ends |
+| `argparse.sl`, `test.sl`, `debug.sl`, `defer.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process); words run when a function ends |
+| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, defer.sl's deferred words run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |

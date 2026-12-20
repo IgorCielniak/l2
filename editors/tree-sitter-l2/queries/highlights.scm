@@ -35,6 +35,9 @@
     "for" "while" "do" "begin" "again" "break" "continue" "foreach" "foreachwith" "foreach_gen"
     "upto" "range"))
 
+((word) @keyword.exception
+  (#any-of? @keyword.exception "try" "catch" "finally" "throw" "rethrow" "throw_msg"))
+
 ((word) @keyword
   (#any-of? @keyword "end" "with" "in" "match" "when" "=>"))
 

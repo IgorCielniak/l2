@@ -99,7 +99,7 @@ inline word x86_disp8n__hv_n cglob @ 8976 + end
 inline word x86_disp8n__dup_n cglob @ 8984 + end
 
 # -- the layouts of the structs the C world's glue makes and reads
-inline word Word.size 200 end
+inline word Word.size 208 end
 inline word Word.name 0 end
 inline word Word.immediate 8 end
 inline word Word.compile_only 16 end
@@ -125,6 +125,7 @@ inline word Word.with_a 168 end
 inline word Word.with_b 176 end
 inline word Word.l2s_entry 184 end
 inline word Word.l2s_refused 192 end
+inline word Word.returns_twice 200 end
 inline word Definition.size 192 end
 inline word Definition.name 0 end
 inline word Definition.body 8 end
@@ -1939,8 +1940,8 @@ word ir_flatten
                     b @ tx-begin "calls the inline word " tx-append word_ @ @ tx-cstr ", not inlined" tx-append tx-string ir_fail
                     0 cstk fp__ @ ! ret
                 end
-                word_ @ @ "get_addr" drop c-strcmp 0 == if
-                    b @ "takes the address of its own code (get_addr)" drop str_dup ir_fail
+                word_ @ Word.returns_twice + @ if
+                    b @ tx-begin "calls " tx-append word_ @ @ tx-cstr ", which returns twice (as get_addr)" tx-append tx-string ir_fail
                     0 cstk fp__ @ ! ret
                 end
                 word_ @ 0 0 ir_callable not if word_ @ ir_dynamic_callable not else 0 end if word_ @ @ "jmp" drop c-strcmp 0 != else 0 end if

@@ -19,10 +19,10 @@ endif
 let b:did_indent = 1
 
 setlocal indentexpr=GetL2Indent()
-setlocal indentkeys=0=end,0=again,0=else,0=do,0==>,0;,0},!^F,o,O
+setlocal indentkeys=0=end,0=fend,0=again,0=else,0=catch,0=finally,0=do,0==>,0;,0},!^F,o,O
 setlocal autoindent nosmartindent nolisp
 
-let b:undo_indent = 'setlocal indentexpr< indentkeys< autoindent< smartindent< lisp< | unlet! b:l2_indent_cache b:l2_own b:l2_extra b:l2_own_size b:l2_own_tick'
+let b:undo_indent = 'setlocal indentexpr< indentkeys< autoindent< smartindent< lisp< | unlet! b:l2_indent_cache b:l2_own b:l2_extra b:l2_own_size b:l2_own_tick b:l2_func'
 
 if exists('*GetL2Indent')
   finish
@@ -35,7 +35,7 @@ set cpo&vim
 " test library's, and those the file registers (GetL2Indent sets s:extra).
 let s:openers = {}
 for s:w in ['word', 'if', 'for', 'while', 'begin', 'with', 'match', 'struct', 'cstruct', 'cunion',
-      \ 'foreach', 'foreachwith', 'foreach_gen', 'upto', 'range']
+      \ 'foreach', 'foreachwith', 'foreach_gen', 'upto', 'range', 'try']
   let s:openers[s:w] = 1
 endfor
 unlet s:w
@@ -51,7 +51,7 @@ let s:asm_label = '^\s*[A-Za-z_.$?@][A-Za-z0-9_.$?@#~]*:'
 " The line that ends an :asm body: a } before any ; comment.
 let s:asm_end = '^[^;]*}'
 " A line that may open or close a block (most lines do neither).
-let s:blocky_words = 'word\|if\|for\|while\|begin\|with\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|upto\|range\|macro\|end\|again\|else\|;\|:asm\|=>\|block-opener'
+let s:blocky_words = 'word\|if\|for\|while\|begin\|with\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|upto\|range\|try\|func\|fend\|macro\|end\|again\|else\|;\|:asm\|=>\|block-opener'
 let s:blocky = '\%#=1\C\%(^\|[ \t]\)\%(' . s:blocky_words . '\)\%([ \t]\|$\)\|[{}]'
 " A definition at a line's start: the compilers' scans for a definition's
 " `end`s stop at one.
@@ -90,13 +90,21 @@ function! s:Split(line, st) abort
     let a:st.quote = line[open]
     let line = strpart(line, 0, open) . 'S'
   endif
-  return split(line, '[ \t]\+')
+  let tokens = split(line, '[ \t]\+')
+  " (defer.sl's func NAME ... fend is a definition: read as word ... end)
+  if s:func
+    call map(tokens, {_, t -> t ==# 'fend' ? 'end' : (t ==# 'func' ? 'word' : t)})
+  endif
+  return tokens
 endfunction
 
-" upto and range are a program's own words, not blocks, in a file that
-" defines a word of the name (as l2 fmt reads them); GetL2Indent sets it.
+" upto, range and try (except.sl's) are a program's own words, not blocks,
+" in a file that defines a word of the name, and try in a file that does
+" not name except.sl (as l2 fmt reads them); GetL2Indent sets it.
 let s:own = {}
 let s:extra = {}
+" 1 when the file names defer.sl and defines no macro func.
+let s:func = 0
 
 function! s:Opener(tok) abort
   return (has_key(s:openers, a:tok) && !has_key(s:own, a:tok)) || has_key(s:extra, a:tok)
@@ -181,7 +189,7 @@ function! s:FreeEnds(rest, st) abort
       break
     endif
     let raw = getline(l)
-    if qs.quote ==# '' && raw =~# s:def_start
+    if qs.quote ==# '' && (raw =~# s:def_start || (s:func && raw =~# '\C^func\%(\s\|$\)'))
       break
     endif
     let tokens = s:Split(raw, qs)
@@ -323,6 +331,7 @@ function! s:Step(st, raw) abort
     let first = tokens[0]
     if first ==# 'end' || first ==# 'again' || first ==# 'else' || first ==# 'do'
           \ || first ==# ';' || first ==# '}' || (first ==# '=>' && s:Top(a:st) !=# 'M')
+          \ || ((first ==# 'catch' || first ==# 'finally') && !has_key(s:own, 'try'))
       let level = s:OpenLevel(a:st)
     endif
   endif
@@ -433,16 +442,22 @@ function! GetL2Indent() abort
   " (looked for again after a change that is not to indentation alone)
   if get(b:, 'l2_own_size', -1) != line('$') || b:changedtick - get(b:, 'l2_own_tick', -9) > 1
     let b:l2_own = {}
-    for w in ['upto', 'range']
+    for w in ['upto', 'range', 'try']
       if search('\C^\s*word\s\+' . w . '\%(\s\|$\)', 'nw') > 0
         let b:l2_own[w] = 1
       endif
     endfor
+    " (try is except.sl's: a block only in a file that imports it)
+    if search('\Cexcept\.sl', 'nw') == 0
+      let b:l2_own['try'] = 1
+    endif
+    let b:l2_func = search('\Cdefer\.sl', 'nw') > 0 && search('\C^\s*macro\s\+func\%(\s\|$\)', 'nw') == 0
     let b:l2_extra = s:Extras()
     let b:l2_own_size = line('$')
   endif
   let b:l2_own_tick = b:changedtick
   let s:own = b:l2_own
+  let s:func = get(b:, 'l2_func', 0)
   let s:extra = b:l2_extra
   let cache = get(b:, 'l2_indent_cache', {})
   let above = 0

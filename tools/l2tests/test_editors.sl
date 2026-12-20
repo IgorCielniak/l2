@@ -1251,7 +1251,7 @@ end
 #indent-files [*] -> [* | sl]
 # The formatted repository files the indentation is compared on.
 word indent-files
-    "stdlib/core.sl stdlib/str.sl stdlib/mem.sl stdlib/json.sl stdlib/gen.sl stdlib/arr.sl stdlib/hashmap.sl libs/fn.sl examples/snake.sl stdlib/ini.sl stdlib/test.sl tools/l2tests/support.sl tools/l2tests/test_tui.sl"
+    "stdlib/core.sl stdlib/str.sl stdlib/mem.sl stdlib/json.sl stdlib/gen.sl stdlib/arr.sl stdlib/hashmap.sl libs/fn.sl examples/snake.sl stdlib/ini.sl stdlib/test.sl tools/l2tests/support.sl tools/l2tests/test_tui.sl tests/general/except_try_catch.sl tests/general/except_finally_defer.sl tests/defer_test.sl"
     32 split_char
 end
 

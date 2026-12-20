@@ -5,6 +5,7 @@
     sub r12, 8
     mov [r12], rax
 };
+returns-twice
 
 #jmp [*, args ... | addr] -> [*, results ...]
 # Jumps to addr; the word there decides the effect.  Always inlined: the
@@ -29,8 +30,10 @@ inline :asm jmp {
 
 #mem [*] -> [* | ptr]
 # The address of the 64-byte `persistent` scratch area.  Its cells: 0 the async scheduler running
-# (async.sl), 8 rand's state, 48 catch_runtime_error's wait status (debug.sl), 56 the generator
-# running (gen.sl); 16 to 40 are free.
+# (async.sl), 8 rand's state, 16 the innermost try (except.sl; async.sl keeps it per task), 24
+# defer.sl's count of running funcs, 32 the word running their deferred words (defer.sl's, for
+# except.sl's throw), 48 catch_runtime_error's wait status (debug.sl), 56 the generator running
+# (gen.sl); 40 is free.
 :asm mem {
     lea rax, [rel persistent]
     sub r12, 8

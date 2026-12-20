@@ -1,0 +1,4 @@
+{
+  "description": "except.sl: an error thrown with no try around it is reported and exits 70",
+  "expected_exit": 70
+}

@@ -42,6 +42,7 @@ syn keyword l2Operator + - * / % == != < > <= >= = and or not band bor bxor bnot
 syn keyword l2Operator f+ f- f* f/
 syn keyword l2Conditional if else
 syn keyword l2Repeat for while do begin again break continue foreach foreachwith foreach_gen upto range
+syn keyword l2Exception try catch finally throw rethrow throw_msg
 syn keyword l2Keyword end in match when =>
 syn keyword l2Keyword with nextgroup=l2Locals skipwhite
 syn keyword l2Return ret exit
@@ -115,7 +116,7 @@ syn match l2Character /'\%([^'\\]\|\\x\x\x\|\\.\)'/
 syn match l2Splice /\$\%((\|[^ \t()\[\]{};,#"'`]\+\)/ contained
 syn match l2QuoteEscape /\\[`$]/ contained
 syn cluster l2Code contains=l2Constant,l2Function,l2WordPointer,l2Number,l2Builtin,l2Operator,
-      \l2Conditional,l2Repeat,l2Keyword,l2Return,l2Modifier,l2Directive,l2Define,l2Structure,l2Field,
+      \l2Conditional,l2Repeat,l2Exception,l2Keyword,l2Return,l2Modifier,l2Directive,l2Define,l2Structure,l2Field,
       \l2Include,l2String,l2Character,l2Comment,l2Splice,l2QuoteEscape
 syn region l2Quotation matchgroup=l2QuoteDelim start=/`/ skip=/\\`/ end=/`/ contains=@l2Code
 
@@ -150,6 +151,7 @@ hi def link l2Builtin       Function
 hi def link l2Operator      Operator
 hi def link l2Conditional   Conditional
 hi def link l2Repeat        Repeat
+hi def link l2Exception     Exception
 hi def link l2Keyword       Keyword
 hi def link l2Return        Statement
 hi def link l2Modifier      StorageClass

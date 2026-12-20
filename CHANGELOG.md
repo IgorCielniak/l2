@@ -6,6 +6,25 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `stdlib/except.sl`: `try ... catch ... end`, `try ... finally ... end` and
+  `throw` as library words (the compile-time control-frame API; no compiler
+  change for the blocks). A throw goes back to the innermost running try
+  from any depth with the data, return and native stacks as they were at
+  its `try`, after running the deferred words of the defer.sl funcs it
+  leaves; errors are codes or records (`err_new`, `throw_msg`, `err_code`,
+  `err_msg`, `err_is?`, `err_free`), `rethrow`, an uncaught error is
+  reported and exits 70. async.sl tasks each have their own innermost try.
+  defer.sl's count of running funcs moved to core's persistent cell 24.
+  `l2 fmt`, Vim and Emacs indent `try`/`catch`/`finally` in a file naming
+  except.sl and defer.sl's `func ... fend` in one naming defer.sl; the
+  highlighters know the words.
+- A `returns-twice` modifier marks a word whose call may be gone on from
+  again (core's `get_addr`, except.sl's `__try_save`): `-O3` compiles a
+  word calling one as `-O2`, in l2c and l2s (it knew `get_addr` by name).
+  `noinline`, `noreturn` and `returns-twice` are allowed in a
+  `ct-definition-register-source` text.
+- debug.sl's `try` (a word run in a forked child, as a flag) is renamed
+  `try_call`, leaving `try` to except.sl.
 - A `noreturn` modifier after a definition (`word ... end noreturn`,
   `:asm ... ; noreturn`) says a call of the word ends its path: the stack
   effect check, `--check-rstack` and the `unreachable` lint read it, in l2c

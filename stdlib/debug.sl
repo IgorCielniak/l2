@@ -208,13 +208,14 @@ word catch_runtime_error
 	end
 end
 
-#try [* | ptr] -> [* | ok]
-# Minimal try-like helper:
+#try_call [* | ptr] -> [* | ok]
+# catch_runtime_error as a flag (except.sl's try ... catch is the block
+# that catches a throw):
 # - returns 1 if ptr returns (or exits with status 0)
 # - returns 0 if ptr crashes, exits with another status, or syscall-level
 #   errors occur
 # Note: ptr executes in a forked child, so side effects are isolated.
-word try
+word try_call
 	catch_runtime_error
 	0 ==
 end

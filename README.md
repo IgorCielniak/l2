@@ -1363,7 +1363,7 @@ ownership rules all modules follow are in
 | System | `linux.sl` (the system call numbers and flags), `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` (time zones), `poll.sl` (epoll, timerfd, eventfd), `term.sl`, `termios.sl`, `linedit.sl` (line editing with history and completion), `argparse.sl`, `log.sl` |
 | Network | `net.sl` (TCP and UDP sockets, IPv4 and IPv6), `dns.sl` (a stub resolver), `tls.sl` (TLS through OpenSSL), `http.sl` (an HTTP/1.1 server toolkit and client), `http_async.sl` (the server words for `async.sl`'s tasks) |
 | Concurrency | `threads.sl` (threads, mutexes, condition variables, atomics), `async.sl` (cooperative tasks with non-blocking I/O), `gen.sl` (generators) |
-| Language | `gvars.sl` (`global`), `defer.sl`, `debug.sl` (`dump`, `assert`, ...), `test.sl` (unit tests), `eval.sl` (L2 text compiled and run by the program), `control.sl` and the compile-time libraries of [More Metaprogramming](#more-metaprogramming) |
+| Language | `gvars.sl` (`global`), `defer.sl`, `except.sl` (`try ... catch ... end`, `throw`), `debug.sl` (`dump`, `assert`, ...), `test.sl` (unit tests), `eval.sl` (L2 text compiled and run by the program), `control.sl` and the compile-time libraries of [More Metaprogramming](#more-metaprogramming) |
 
 [libs/](libs/) has larger libraries: `fn.sl` (functions with parameters, infix
 expressions and `return`, a compile-time DSL), `nob.sl` (running shell commands

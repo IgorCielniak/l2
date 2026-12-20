@@ -38,6 +38,10 @@ global __lf_asm         # inside an :asm body (until its `}`)
 global __lf_pieces      # a line's pieces: kind (0 a token, 1 a quotation's text), offset, length
 global __lf_out         # the formatted text
 global __lf_loops       # 1 when `upto` and `range` open blocks (the text defines no word of the name)
+global __lf_try         # 1 when except.sl's `try` opens a block, `catch` and `finally` sit as else (the
+                        # text names except.sl and defines no word try)
+global __lf_func        # 1 when defer.sl's `func NAME ... fend` is a definition (the text names
+                        # defer.sl and defines no macro func)
 global __lf_extra       # more words opening blocks: test.sl's, and those the text registers (a string list)
 global __lf_named       # 1 after a token whose next one is a name (word, block-opener): not tracked
 global __lf_lines       # the text's lines (a string list)
@@ -275,6 +279,8 @@ word __lf_opener?
         # (the stdlib's loops: arr.sl, gen.sl)
         a @ n @ "foreach" streq or a @ n @ "foreachwith" streq or a @ n @ "foreach_gen" streq or
         __lf_loops @ if a @ n @ "upto" streq or a @ n @ "range" streq or end
+        __lf_try @ if a @ n @ "try" streq or end
+        __lf_func @ if a @ n @ "func" streq or end
         # (test.sl's blocks, a text's own block-opener words)
         dup not if drop __lf_extra @ a @ n @ strlist_has? end
     end
@@ -287,7 +293,15 @@ word __lf_def_start?
     with a n in
         a @ n @ "word" streq a @ n @ ":asm" streq or a @ n @ ":py" streq or
         a @ n @ "extern" streq or a @ n @ "inline" streq or
+        __lf_func @ if a @ n @ "func" streq or end
     end
+end
+
+#__lf_end? [*, addr | len] -> [* | flag]
+# end, or defer.sl's fend (which ends its func with one).
+word __lf_end?
+    2dup "end" streq if 2drop 1 ret end
+    __lf_func @ if "fend" streq else 2drop 0 end
 end
 
 #__lf_free_ends [*, line | first] -> [* | n]
@@ -306,7 +320,7 @@ word __lf_free_ends
                     k @ __lf_kind 0 == if
                         la @ k @ __lf_text
                         with t tn in
-                            t @ tn @ "end" streq if
+                            t @ tn @ __lf_end? if
                                 depth @ 64 < if ch @ -1 depth @ da_set end
                                 depth @ if depth depth @ 1 - ! else free free @ 1 + ! end
                             else t @ tn @ "if" streq if
@@ -416,7 +430,7 @@ word __lf_clause_start
         dup __lf_npieces >= if drop ret end
         la @ over __lf_text
         with f t tn in
-            t @ tn @ "end" streq if __lf_pop ret end
+            t @ tn @ __lf_end? if __lf_pop ret end
             t @ c@ '[' != if ret end
             f @
             while dup __lf_npieces < do
@@ -438,7 +452,7 @@ word __lf_chain
 end
 
 #__lf_closer? [*, addr | len] -> [* | flag]
-word __lf_closer? 2dup "end" streq -rot "again" streq or end
+word __lf_closer? 2dup __lf_end? -rot "again" streq or end
 
 #__lf_track [*, addr | len] -> [*]
 # The blocks the token opens or closes (a definition's name, and the word
@@ -447,6 +461,7 @@ word __lf_track
     with a n in
         __lf_named @ if __lf_named 0 ! ret end
         a @ n @ "word" streq a @ n @ "block-opener" streq or if __lf_named 1 ! end
+        __lf_func @ if a @ n @ "func" streq if __lf_named 1 ! end end
         a @ n @ "match" streq if 'M' __lf_push ret end
         # (a begin's block closes with again: the compilers count no `end` for it)
         a @ n @ "begin" streq if 'b' __lf_push ret end
@@ -456,7 +471,7 @@ word __lf_track
         n @ 1 > if a @ n @ + 1 - c@ '{' == a @ n @ + 2 - c@ ')' == and or end
         if '}' __lf_push ret end
         a @ n @ "=>" streq if __lf_top 'M' == if 'C' __lf_push end ret end
-        a @ n @ "end" streq if __lf_end ret end
+        a @ n @ __lf_end? if __lf_end ret end
         a @ n @ "again" streq if __lf_top dup 'b' == swap 1000 % 'e' == or if __lf_pop end ret end
         a @ n @ ";" streq if ';' __lf_pop_if ret end
         a @ n @ "}" streq n @ 1 > a @ c@ '}' == and or if '}' __lf_pop_if end
@@ -705,6 +720,7 @@ word __lf_format_line
                 la @ first @ __lf_text
                 with t tn in
                     t @ tn @ __lf_closer? t @ tn @ "else" streq or
+                    __lf_try @ if t @ tn @ "catch" streq or t @ tn @ "finally" streq or end
                     t @ tn @ "do" streq __lf_depth 0 > and or
                     t @ tn @ ";" streq or t @ tn @ "}" streq or
                     t @ tn @ "=>" streq __lf_depth 0 > and __lf_top 'M' != and or
@@ -813,6 +829,8 @@ word l2fmt_format
     with a n in
         __lf_quote 0 ! __lf_asm 0 !
         __lf_loops a @ n @ "word upto" __lf_defines? a @ n @ "word range" __lf_defines? or not !
+        __lf_try a @ n @ "word try" __lf_defines? not a @ n @ "except.sl" contains? and !
+        __lf_func a @ n @ "macro func" __lf_defines? not a @ n @ "defer.sl" contains? and !
         __lf_named 0 !
         a @ n @ __lf_extras
         __lf_stack @ dup if da_free else drop end

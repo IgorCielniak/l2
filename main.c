@@ -863,6 +863,7 @@ struct Word {
     bool inline_def;
     bool noinline;              /* never inlined automatically (`noinline` after the definition) */
     bool noreturn;              /* a path does not go on after a call of it (`noreturn` after the definition) */
+    bool returns_twice;         /* its call may be gone on from again later (`returns-twice`: get_addr, setjmp's kind) */
     bool ct_directive_ran;      /* run by a `compile-time NAME` directive */
     Definition *definition;
     Definition *ct_definition;
@@ -14906,7 +14907,8 @@ static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
         } else if (strcmp(lx, "priority") == 0 && i + 1 < tokens.len) {
             i++;
         } else if (strcmp(lx, "inline") != 0 && strcmp(lx, "preserve") != 0 && strcmp(lx, "immediate") != 0
-                   && strcmp(lx, "compile-only") != 0 && strcmp(lx, "runtime") != 0) {
+                   && strcmp(lx, "compile-only") != 0 && strcmp(lx, "runtime") != 0 && strcmp(lx, "noinline") != 0
+                   && strcmp(lx, "noreturn") != 0 && strcmp(lx, "returns-twice") != 0) {
             ok = false;
         }
         /* (the parse's own error comes first, as the Python compiler's,
@@ -19383,9 +19385,9 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                     ir_fail(b, str_printf("calls the inline word %s, not inlined", word->name));
                     return false;
                 }
-                if (strcmp(word->name, "get_addr") == 0) {
+                if (word->returns_twice) {
                     /* (a `jmp` back there would find the registers as the code left them) */
-                    ir_fail(b, str_dup("takes the address of its own code (get_addr)"));
+                    ir_fail(b, str_printf("calls %s, which returns twice (as get_addr)", word->name));
                     return false;
                 }
                 if (!ir_callable(word, NULL, NULL) && !ir_dynamic_callable(word) && strcmp(word->name, "jmp") != 0) {
@@ -60771,7 +60773,7 @@ static bool parser_try_rewrite(Parser *parser, int stage);
  * macros): a definition of the name shadows the form, as any word. */
 static bool parser_builtin_word_shadowed(Parser *parser, const char *name) {
     static const char *const forms[] = {"immediate", "compile-only", "runtime", "runtime-only", "inline", "preserve",
-                                        "noinline", "noreturn", "on-event", "emit-event", "label", "goto", "compile-time", "here",
+                                        "noinline", "noreturn", "returns-twice", "on-event", "emit-event", "label", "goto", "compile-time", "here",
                                         "with", "macro", "struct", "cstruct", "cunion"};
     bool form = false;
     for (size_t i = 0; i < ARRAY_LEN(forms) && !form; i++) form = strcmp(name, forms[i]) == 0;
@@ -61139,6 +61141,14 @@ static void parser_handle_token(Parser *parser, Token token) {
             exit(1);
         }
         parser->last_defined->noreturn = true;
+        return;
+    }
+    if (PT_IS("returns-twice")) {
+        if (!parser->last_defined) {
+            fprintf(stderr, "[error] [definition-modifier-invalid] 'returns-twice' must follow a definition\n");
+            exit(1);
+        }
+        parser->last_defined->returns_twice = true;
         return;
     }
     if (PT_IS("compile-only")) {

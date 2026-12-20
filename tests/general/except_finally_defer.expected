@@ -1,0 +1,14 @@
+close c
+close b
+close a
+finally after a throw
+caught -5
+no throw
+finally after the body
+quiet body
+close a
+caught 3
+inner finally
+outer finally
+caught 9
+0

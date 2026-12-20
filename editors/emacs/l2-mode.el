@@ -151,7 +151,7 @@
 (defconst l2-keywords
   '("if" "else" "for" "while" "do" "begin" "again" "break" "continue" "end"
     "with" "in" "match" "when" "=>" "ret" "exit" "foreach" "foreachwith" "foreach_gen"
-    "upto" "range")
+    "upto" "range" "try" "catch" "finally" "throw" "rethrow")
   "Control words.")
 
 (defconst l2-modifiers
@@ -261,7 +261,7 @@
 
 (defconst l2--block-openers
   '("word" "if" "for" "while" "begin" "with" "match" "struct" "cstruct" "cunion"
-    "foreach" "foreachwith" "foreach_gen" "upto" "range")
+    "foreach" "foreachwith" "foreach_gen" "upto" "range" "try")
   "Words that open a block closed by end (or again).")
 
 (defconst l2--test-words
@@ -284,7 +284,12 @@
   "A label in an :asm body.")
 
 (defvar-local l2--own nil
-  "upto and range when the buffer defines a word of the name: not blocks.")
+  "upto, range and try when the buffer defines a word of the name (try also
+when it does not name except.sl): not blocks.")
+
+(defvar-local l2--func nil
+  "Whether the buffer names defer.sl and defines no macro func: its
+func NAME ... fend is a definition.")
 
 (defvar-local l2--extra nil
   "The words the buffer makes block openers (the test library's, unless it
@@ -298,11 +303,23 @@ defines them, and those it registers).")
       (re-search-forward (concat "^[ \t]*word[ \t]+" (regexp-quote name) "\\(?:[ \t]\\|$\\)") nil t))))
 
 (defun l2--refresh ()
-  "Find the buffer's own upto and range and its extra block openers."
+  "Find the buffer's own upto, range and try and its extra block openers."
   (setq l2--own nil)
-  (dolist (w '("upto" "range"))
+  (dolist (w '("upto" "range" "try"))
     (when (l2--defines-p w)
       (push w l2--own)))
+  ;; (try is except.sl's: a block only in a buffer that imports it)
+  (unless (save-excursion
+            (goto-char (point-min))
+            (let ((case-fold-search nil)) (search-forward "except.sl" nil t)))
+    (push "try" l2--own))
+  (setq l2--func (and (save-excursion
+                        (goto-char (point-min))
+                        (let ((case-fold-search nil)) (search-forward "defer.sl" nil t)))
+                      (not (save-excursion
+                             (goto-char (point-min))
+                             (let ((case-fold-search nil))
+                               (re-search-forward "^[ \t]*macro[ \t]+func\\(?:[ \t]\\|$\\)" nil t))))))
   (let ((names (copy-sequence l2--test-words))
         (case-fold-search nil))
     (save-excursion
@@ -326,7 +343,7 @@ defines them, and those it registers).")
   "A line that can change the state."
   (concat "\\(?:^\\|[ \t]\\)\\(?:"
           (regexp-opt (append l2--block-openers l2--extra
-                              '("macro" "end" "again" "else" ";" ":asm" "=>" "block-opener")))
+                              '("macro" "end" "again" "else" ";" ":asm" "=>" "block-opener" "func" "fend")))
           "\\)\\(?:[ \t]\\|$\\)\\|[{}\"`]"))
 
 (defun l2--new-state ()
@@ -400,7 +417,12 @@ A string or quotation still open at the end of LINE stays open in STATE."
       (when open
         (aset state 1 (aref line open))
         (setq line (concat (substring line 0 open) "S"))))
-    (split-string line "[ \t]+" t)))
+    (let ((tokens (split-string line "[ \t]+" t)))
+      ;; (defer.sl's func NAME ... fend is a definition: read as word ... end)
+      (if l2--func
+          (mapcar (lambda (tok) (cond ((equal tok "fend") "end") ((equal tok "func") "word") (t tok)))
+                  tokens)
+        tokens))))
 
 (defun l2--free-ends (rest state)
   "The `end's from REST on (then the next lines', up to a definition at a
@@ -438,7 +460,9 @@ them: an else-if chain shares one `end' unless more follow."
         (if (/= (forward-line 1) 0)
             (setq done t)
           (let ((line (l2--line-string)))
-            (if (and (not (aref qs 1)) (string-match-p l2--def-start-re line))
+            (if (and (not (aref qs 1))
+                     (or (string-match-p l2--def-start-re line)
+                         (and l2--func (string-match-p "\\`func\\(?:[ \t]\\|\\'\\)" line))))
                 (setq done t)
               (setq tokens (l2--split line qs)))))))
     free))
@@ -529,6 +553,8 @@ one ([PATTERN] ... =>) or holds the match's `end'."
              (depth (progn (l2--clause-start state tokens) (length (aref state 0))))
              (level (if (and tokens (> depth 0)
                              (or (member (car tokens) '("end" "again" "else" "do" ";" "}"))
+                                 (and (member (car tokens) '("catch" "finally"))
+                                      (not (member "try" l2--own)))
                                  (and (equal (car tokens) "=>") (not (eq (car (aref state 0)) ?M)))))
                         (l2--open-level state)
                       (l2--level state depth)))
@@ -621,10 +647,10 @@ Only the lines that can change the state are looked at."
       (set-marker end-marker nil))))
 
 (defun l2--electric-indent-p (_char)
-  "Whether the line up to point is end, else, again, do, =>, ; or }."
+  "Whether the line up to point is end, else, catch, finally, again, do, =>, ; or }."
   (let ((case-fold-search nil))
     (string-match-p (rx string-start (* (any " \t"))
-                        (or "end" "else" "again" "do" "=>" ";" "}")
+                        (or "end" "fend" "else" "catch" "finally" "again" "do" "=>" ";" "}")
                         string-end)
                     (buffer-substring-no-properties (line-beginning-position) (point)))))
 

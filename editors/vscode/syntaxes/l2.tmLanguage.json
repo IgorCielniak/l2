@@ -627,6 +627,14 @@
           }
         },
         {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(try|catch|finally|throw|rethrow|throw_msg)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.exception.l2"
+            }
+          }
+        },
+        {
           "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(ret|exit)(?![^\\s()\\[\\]{};,#\\\"'`])",
           "captures": {
             "1": {

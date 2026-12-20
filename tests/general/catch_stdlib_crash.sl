@@ -6,7 +6,7 @@ import debug.sl
 word main
     0 0 &! catch_runtime_error puti cr
     2drop
-    7 &dup try puti cr
+    7 &dup try_call puti cr
     drop
     "still running" puts
     0

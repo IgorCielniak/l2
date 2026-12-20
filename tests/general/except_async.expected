@@ -1,0 +1,8 @@
+a in
+b in
+a throws
+a caught 11
+b out
+b caught 22
+1
+main caught 33

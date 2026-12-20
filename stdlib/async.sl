@@ -31,6 +31,8 @@
 #   [task + 64]  wait_events  poll() events waited for
 #   [task + 72]  native_top   top of its native stack
 #   [task + 80]  frame        saved `with` frame pointer (rbp)
+#   [task + 88]  try          its innermost try (except.sl's), while it
+#                             does not run; the scheduler's while it does
 #
 # Scheduler layout (80 bytes):
 #   [sched +  0]  task_count    [sched +  8]  current_idx
@@ -315,6 +317,11 @@ end
     mov [rcx + 32], rsp         ; scheduler native stack ([rsp] = our return address)
     mov [rcx + 72], rbp         ; scheduler `with` frame
     mov qword [rax], 1          ; running
+    lea rdx, [rel persistent]   ; the task's innermost try in, the
+    mov rsi, [rdx + 16]         ; scheduler's out (except.sl)
+    mov rdi, [rax + 88]
+    mov [rdx + 16], rdi
+    mov [rax + 88], rsi
     mov rsi, [rax + 16]
     test rsi, rsi
     jz .first_run
@@ -337,6 +344,9 @@ end
     mov rax, [rcx + 16]
     mov rax, [rax + rdx*8]
     mov qword [rax], 2          ; done
+    lea rdx, [rel persistent]   ; the scheduler's innermost try back
+    mov rsi, [rax + 88]
+    mov [rdx + 16], rsi
     mov r12, [rcx + 24]
     mov r13, [rcx + 48]
     mov rbp, [rcx + 72]
@@ -357,6 +367,11 @@ end
     mov [rax + 48], r13
     mov [rax + 16], rsp         ; [rsp] = where the task continues
     mov [rax + 80], rbp
+    lea rdx, [rel persistent]   ; the task's innermost try out, the
+    mov rsi, [rdx + 16]         ; scheduler's in (except.sl)
+    mov rdi, [rax + 88]
+    mov [rdx + 16], rdi
+    mov [rax + 88], rsi
     cmp qword [rax], 1
     jne .keep_status            ; a waiting task stays waiting
     mov qword [rax], 0          ; ready

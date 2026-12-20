@@ -19,7 +19,7 @@
 # the slots of finished tasks are reused.  `with` locals live on the task's
 # own return stack, so they are safe in code that yields.
 #
-# Task layout (96 bytes):
+# Task layout (112 bytes):
 #   [task +  0]  status       0=ready, 1=running, 2=done, 3=waiting
 #   [task +  8]  data_sp      saved data stack pointer (r12)
 #   [task + 16]  ret_sp       saved native stack pointer (0 until it first runs)
@@ -33,6 +33,8 @@
 #   [task + 80]  frame        saved `with` frame pointer (rbp)
 #   [task + 88]  try          its innermost try (except.sl's), while it
 #                             does not run; the scheduler's while it does
+#   [task + 96]  its data stack's lowest address and top (stack_bounds_set),
+#                while it does not run; the scheduler's while it does
 #
 # Scheduler layout (80 bytes):
 #   [sched +  0]  task_count    [sched +  8]  current_idx
@@ -177,7 +179,7 @@ end
 #task_new [* | fn_ptr] -> [* | task]
 # A ready task that will run the given word.
 word task_new
-    96 alloc ASYNC_BLOCK_SIZE alloc
+    112 alloc ASYNC_BLOCK_SIZE alloc
     with fn task base in
         base @ __async_guard
         base @ ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + __async_guard
@@ -188,6 +190,8 @@ word task_new
         # (64 bytes kept free above the stack: -O3 code may read a cell or
         # two past an empty one)
         task @ 8 + base @ ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + 64 - !
+        task @ 96 + base @ ASYNC_GUARD_SIZE + !
+        task @ 104 + task @ 8 + @ !
         task @ 48 + base @ ASYNC_GUARD_SIZE 2 * + ASYNC_STACK_SIZE + ASYNC_RSTACK_SIZE + !
         task @ 72 + base @ ASYNC_BLOCK_SIZE + !
         task @
@@ -206,7 +210,7 @@ end
 # Frees a task and its stacks.
 word task_free
     dup task_stack_base ASYNC_BLOCK_SIZE free
-    96 free
+    112 free
 end
 
 # ── Scheduler creation ───────────────────────────────────────
@@ -331,6 +335,14 @@ end
     mov rdi, [rax + 88]
     mov [rdx + 16], rdi
     mov [rax + 88], rsi
+    mov rsi, [rdx + 49408]      ; the data stack's bounds: the task's in, the scheduler's out
+    mov rdi, [rax + 96]         ; (stack_bounds_set)
+    mov [rdx + 49408], rdi
+    mov [rax + 96], rsi
+    mov rsi, [rdx + 49416]
+    mov rdi, [rax + 104]
+    mov [rdx + 49416], rdi
+    mov [rax + 104], rsi
     mov rsi, [rax + 16]
     test rsi, rsi
     jz .first_run
@@ -364,6 +376,10 @@ end
 .tls4:   ; the scheduler's innermost try back
     mov rsi, [rax + 88]
     mov [rdx + 16], rsi
+    mov rsi, [rax + 96]         ; and its data stack's bounds
+    mov [rdx + 49408], rsi
+    mov rsi, [rax + 104]
+    mov [rdx + 49416], rsi
     mov r12, [rcx + 24]
     mov r13, [rcx + 48]
     mov rbp, [rcx + 72]
@@ -397,6 +413,14 @@ end
     mov rdi, [rax + 88]
     mov [rdx + 16], rdi
     mov [rax + 88], rsi
+    mov rsi, [rdx + 49408]      ; the data stack's bounds: the scheduler's in, the task's out
+    mov rdi, [rax + 96]         ; (stack_bounds_set)
+    mov [rdx + 49408], rdi
+    mov [rax + 96], rsi
+    mov rsi, [rdx + 49416]
+    mov rdi, [rax + 104]
+    mov [rdx + 49416], rdi
+    mov [rax + 104], rsi
     cmp qword [rax], 1
     jne .keep_status            ; a waiting task stays waiting
     mov qword [rax], 0          ; ready

@@ -38,7 +38,8 @@
 # buffers of int>str, uint>str, utc_string, the path, stat, float and
 # sha256 words, json's last error, bw_stdout's writer), list literals
 # [ ... ] are built on a capture stack of the thread's, and depth,
-# stack_bounds and is_stack_addr? measure the thread's data stack.  The
+# stack_bounds and is_stack_addr? measure the data stack the code runs on
+# (the thread's, or a coroutine's: mem.sl's stack_bounds_set).  The
 # shared heaps (hma.sl's halloc, hfree and hrealloc, slab.sl's and
 # sma.sl's) and regex's compiler and matcher (regex_compile and
 # regex_search_from: one thread at a time) take a lock.  All of it costs a test of a flag while no thread has been

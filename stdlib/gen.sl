@@ -24,7 +24,7 @@
 # leave its stack as it found it; what it leaves when it returns is dropped
 # with its stacks.  `with` locals live on the generator's own return stack.
 #
-# Generator layout (128 bytes):
+# Generator layout (144 bytes):
 #   [gen +   0]  status       0=new, 1=running, 2=suspended, 3=done
 #   [gen +   8]  data_sp      saved data stack pointer (r12)
 #   [gen +  16]  native_sp    saved native stack pointer (0 until it first runs)
@@ -37,6 +37,8 @@
 #   [gen +  88]  caller r13   [gen + 96]  caller rbp
 #   [gen + 104]  value        the value yielded last
 #   [gen + 112]  previous     the generator running when this one was resumed
+#   [gen + 128]  its data stack's lowest address and top (stack_bounds_set)
+#                while it does not run, its caller's while it runs
 #
 # The generator running now is kept in a cell of the thread's block
 # (core.sl's tls, + 56).
@@ -65,7 +67,7 @@ const GEN_DONE 3
 #gen_new [* | fn_ptr] -> [* | gen]
 # A generator that will run the word at fn_ptr.
 word gen_new
-    128 alloc GEN_BLOCK_SIZE alloc
+    144 alloc GEN_BLOCK_SIZE alloc
     with fn gen base in
         base @ __gen_guard
         base @ GEN_GUARD_SIZE + GEN_STACK_SIZE + __gen_guard
@@ -77,6 +79,8 @@ word gen_new
         # (64 bytes kept free above the stack: -O3 code may read a cell or
         # two past an empty one)
         gen @ 8 + base @ GEN_GUARD_SIZE + GEN_STACK_SIZE + 64 - !
+        gen @ 128 + base @ GEN_GUARD_SIZE + !
+        gen @ 136 + gen @ 8 + @ !
         gen @ 48 + base @ GEN_GUARD_SIZE 2 * + GEN_STACK_SIZE + GEN_RSTACK_SIZE + !
         gen @ 72 + base @ GEN_BLOCK_SIZE + !
         gen @
@@ -106,7 +110,7 @@ word gen_done? @ GEN_DONE == end
 # Frees a generator and its stacks (it need not have finished).
 word gen_free
     dup 24 + @ GEN_BLOCK_SIZE free
-    128 free
+    144 free
 end
 
 #gen_next [* | gen] -> [*, value | 1] || [*, 0 | 0]
@@ -129,6 +133,14 @@ end
     mov rdx, [rcx + 56]
     mov [rax + 112], rdx        ; the generator running before
     mov [rcx + 56], rax
+    mov rdx, [rcx + 49408]      ; the data stack's bounds: its in, the
+    mov rsi, [rax + 128]        ; caller's out (stack_bounds_set)
+    mov [rcx + 49408], rsi
+    mov [rax + 128], rdx
+    mov rdx, [rcx + 49416]
+    mov rsi, [rax + 136]
+    mov [rcx + 49416], rsi
+    mov [rax + 136], rdx
     mov rsi, [rax + 16]
     mov qword [rax], 1          ; running
     test rsi, rsi
@@ -155,6 +167,10 @@ end
     mov qword [rax], 3          ; done
     mov rdx, [rax + 112]
     mov [rcx + 56], rdx
+    mov rdx, [rax + 128]        ; the caller's data stack bounds back
+    mov [rcx + 49408], rdx
+    mov rdx, [rax + 136]
+    mov [rcx + 49416], rdx
     mov r12, [rax + 56]
     mov r13, [rax + 88]
     mov rbp, [rax + 96]
@@ -186,6 +202,14 @@ end
     mov qword [rax], 2          ; suspended
     mov rdx, [rax + 112]
     mov [rcx + 56], rdx
+    mov rdx, [rcx + 49408]      ; the data stack's bounds: the caller's
+    mov rsi, [rax + 128]        ; in, its out (stack_bounds_set)
+    mov [rcx + 49408], rsi
+    mov [rax + 128], rdx
+    mov rdx, [rcx + 49416]
+    mov rsi, [rax + 136]
+    mov [rcx + 49416], rsi
+    mov [rax + 136], rdx
     mov r12, [rax + 56]         ; back on the caller's stacks
     mov r13, [rax + 88]
     mov rbp, [rax + 96]
@@ -216,6 +240,14 @@ end
     mov rdx, [rcx + 56]
     mov [rax + 112], rdx        ; the generator running before
     mov [rcx + 56], rax
+    mov rdx, [rcx + 49408]      ; the data stack's bounds: its in, the
+    mov rsi, [rax + 128]        ; caller's out (stack_bounds_set)
+    mov [rcx + 49408], rsi
+    mov [rax + 128], rdx
+    mov rdx, [rcx + 49416]
+    mov rsi, [rax + 136]
+    mov [rcx + 49416], rsi
+    mov [rax + 136], rdx
     mov rsi, [rax + 16]
     mov qword [rax], 1          ; running
     test rsi, rsi
@@ -242,6 +274,10 @@ end
     mov qword [rax], 3          ; done
     mov rdx, [rax + 112]
     mov [rcx + 56], rdx
+    mov rdx, [rax + 128]        ; the caller's data stack bounds back
+    mov [rcx + 49408], rdx
+    mov rdx, [rax + 136]
+    mov [rcx + 49416], rdx
     mov r12, [rax + 56]
     mov r13, [rax + 88]
     mov rbp, [rax + 96]

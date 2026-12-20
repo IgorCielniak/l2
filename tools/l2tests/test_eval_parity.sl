@@ -54,6 +54,7 @@ word known-differences
     l2s? not if
         "tests/general/except_async" strlist_push
         "tests/general/except_finally_defer" strlist_push
+        "tests/general/except_generator_depth" strlist_push
         "tests/general/except_try_catch" strlist_push
         "tests/general/except_uncaught" strlist_push
         # (its threads throw too)

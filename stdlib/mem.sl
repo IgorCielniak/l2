@@ -444,23 +444,43 @@ end
 ;
 
 #stack_bounds [*] -> [*, low | high]
-# The data stack's lowest address and its top (dstack .. dstack_top; a
-# thread's own).
+# The lowest address and the top of the data stack the code runs on: the
+# thread's own (dstack .. dstack_top, a thread's from threads.sl), or the
+# ones stack_bounds_set gave (a coroutine's stack).  depth and
+# is_stack_addr? measure the same stack.
 :asm stack_bounds {
-    lea rbx, [rel dstack]
-    lea rax, [rel dstack_top]
+    lea rsi, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
-    je .main
-    mov rbx, [gs:32]            ; the thread's
-    mov rax, [gs:24]
-.main:
-    xchg rax, rbx               ; low, high
-    sub r12, 8
-    mov [r12], rax
-    sub r12, 8
-    mov [r12], rbx
+    je .blk
+    mov rsi, [gs:8]
+.blk:
+    mov rcx, [rsi + 49408]      ; a stack of a coroutine's (TLS_DSTACK)
+    mov rdx, [rsi + 49416]
+    test rdx, rdx
+    jnz .have
+    lea rcx, [rel dstack]       ; else the thread's
+    lea rdx, [rel dstack_top]
+    cmp qword [rel l2_tls_on], 0
+    je .have
+    mov rcx, [gs:32]
+    mov rdx, [gs:24]
+.have:
+    sub r12, 16
+    mov [r12 + 8], rcx
+    mov [r12], rdx
 }
 ;
+
+#stack_bounds_set [*, low | high] -> [*]
+# The data stack the code runs on from now on, for depth, stack_bounds
+# and is_stack_addr?: a library that runs code on a data stack of its own
+# (a coroutine's, a generator's, a task's) sets it when it switches to that
+# stack and sets back what stack_bounds gave before when it switches back;
+# 0 0 is the thread's own.  The bounds are the thread's (in its block,
+# core.sl's tls, at TLS_DSTACK).
+word stack_bounds_set
+    tls TLS_DSTACK + with b in b @ 8 + swap ! b @ swap ! end
+end
 
 #native_stack_bounds_estimate [*] -> [*, low | high]
 # An estimate of the native stack's range: rsp minus its soft limit (0 when unlimited) and rsp; 0 0 when
@@ -508,13 +528,22 @@ end
     mov rbx, [r12]          ; addr
     add r12, 8
 
-    lea rcx, [rel dstack]       ; low
-    lea rdx, [rel dstack_top]   ; high
+    lea rsi, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
-    je .main
-    mov rcx, [gs:32]            ; the thread's
+    je .blk
+    mov rsi, [gs:8]
+.blk:
+    mov rcx, [rsi + 49408]      ; a stack of a coroutine's (TLS_DSTACK)
+    mov rdx, [rsi + 49416]
+    test rdx, rdx
+    jnz .have
+    lea rcx, [rel dstack]       ; else the thread's
+    lea rdx, [rel dstack_top]
+    cmp qword [rel l2_tls_on], 0
+    je .have
+    mov rcx, [gs:32]
     mov rdx, [gs:24]
-.main:
+.have:
 
     cmp rbx, rcx
     jb .false

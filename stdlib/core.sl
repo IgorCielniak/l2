@@ -43,7 +43,9 @@ inline :asm jmp {
 #   0 the async scheduler running   8 rand's state   16 the innermost try
 #   24 defer.sl's running funcs   32 the word running their deferred words
 #   40 getc's byte   48 catch_runtime_error's wait status   56 the generator
-#   running; the buffers from 64 (the TLS_ constants).
+#   running; the buffers from 64 (the TLS_ constants); at TLS_DSTACK the
+#   bounds of the data stack the code runs on (lowest address, top), 0 0
+#   for the thread's own: see stack_bounds_set.
 # The shared state (hma.sl's heap, slab.sl's) is under a lock once threads
 # run: _tls_lock and _tls_unlock, which do nothing before.
 const TLS_SIZE 65536
@@ -63,11 +65,12 @@ const TLS_DEFER 3520
 const TLS_REGEX 3584
 const TLS_PATH 4096
 const TLS_EXC 12288
-const TLS_PTY_BUF 39936
+const TLS_PTY_BUF 49664
 const TLS_SIGINFO 44032
 const TLS_SIGINFO2 44160
 const TLS_SLEEP 44288
 const TLS_BW_STDOUT 45056
+const TLS_DSTACK 49408
 
 #_threads_on? [*] -> [* | flag]
 # Nonzero once threads run (l2_tls_on): a word with a lock calls its body
@@ -238,14 +241,28 @@ inline :asm _threads_on? {
 ;
 
 #depth [*] -> [* | n]
-# The number of values on the data stack (before this one): the thread's.
+# The number of values on the data stack (before this one): the stack the
+# code runs on (stack_bounds).
 :asm depth {
+    extern dstack
     extern dstack_top
-    lea rax, [rel dstack_top]
+    lea rsi, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
-    je .tls2
-    mov rax, [gs:24]
-.tls2:
+    je .blk
+    mov rsi, [gs:8]
+.blk:
+    mov rcx, [rsi + 49408]      ; a stack of a coroutine's (TLS_DSTACK)
+    mov rdx, [rsi + 49416]
+    test rdx, rdx
+    jnz .have
+    lea rcx, [rel dstack]       ; else the thread's
+    lea rdx, [rel dstack_top]
+    cmp qword [rel l2_tls_on], 0
+    je .have
+    mov rcx, [gs:32]
+    mov rdx, [gs:24]
+.have:
+    mov rax, rdx
     sub rax, r12
     sar rax, 3              ; below 0 after an underflow
     sub r12, 8

@@ -67,12 +67,15 @@ import hma.sl
 #   +16  how many records were ever taken
 #   +24  the finally parts' pending errors: how many
 #   +32  ... 256 of them (a cell each; 1 is none: 1 is never an address)
-#   +2080 the records, 96 bytes each:
+#   +2080 the records, 112 bytes each:
 #         rbx, rbp, r12, r13, r14, r15, rsp, the address to go on at,
-#         the record around it, defer.sl's count, the pending depth
+#         the record around it, defer.sl's count, the pending depth, and
+#         at +96 the data stack's bounds (core.sl's TLS_DSTACK: a throw
+#         from a generator's or a task's code to a try outside it is
+#         caught on the try's stack)
 const __EXC_RECORDS 2080
 const __EXC_MAX 256
-const __EXC_REC_SIZE 96
+const __EXC_REC_SIZE 112
 
 
 #__exc_mem [*] -> [* | addr]
@@ -113,6 +116,8 @@ word _try_push
     dup 64 + tls 16 + @ !
     dup 72 + tls 24 + @ !
     dup 80 + __exc_mem 24 + @ !
+    dup 96 + tls TLS_DSTACK + @ !
+    dup 104 + tls TLS_DSTACK + 8 + @ !
     tls 16 + over !
 end
 
@@ -251,6 +256,8 @@ word throw
     dup 64 + @ tls 16 + swap !
     while tls 24 + @ over 72 + @ > do tls 32 + @ call end
     dup 80 + @ __exc_mem 24 + swap !
+    dup 96 + @ tls TLS_DSTACK + swap !
+    dup 104 + @ tls TLS_DSTACK + 8 + swap !
     dup __rec_free
     __try_resume
 end

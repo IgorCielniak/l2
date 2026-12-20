@@ -1006,7 +1006,16 @@ These are the words of `stdlib/core.sl`, `mem.sl` and `io.sl`, which
 | `2over` | `[*, a, b, c \| d] -> [*, a, b, c, d, a \| b]` |
 | `3dup`, `4dup` | copy the top three, four cells |
 | `pick` | `[* \| n] -> [* \| x]`: the cell n below the top (`0 pick` is `dup`) |
-| `depth` | `[*] -> [* \| n]`: the number of cells on the data stack (below 0 after the stack underflowed) |
+| `depth` | `[*] -> [* \| n]`: the number of cells on the data stack the code runs on (below 0 after the stack underflowed) |
+
+`depth`, mem.sl's `stack_bounds` and `is_stack_addr?` measure the data stack
+the code runs on: the thread's own, or the one a coroutine runs on.
+A library that runs code on a data stack of its own (gen.sl's generators and
+async.sl's tasks do, and so may a program's own coroutines) says so with
+mem.sl's `stack_bounds_set [*, low | high] -> [*]` when it switches to that
+stack, and when it switches back it sets what `stack_bounds` gave before
+(`0 0` is the thread's own). The bounds are kept per thread, and a `throw`
+caught outside a generator puts back the ones of the `try`.
 
 ### Return stack
 

@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 docs` on a terminal 150 columns wide or more shows the list and the
+  selected entry side by side; `--theme dark|light|none` chooses the
+  colours (none, bold, dim, underline and reverse only, is the default
+  when `NO_COLOR` is set); the status line ends with the selection's
+  place in the list.
 - `l2 docs`'s detail view of a word: the source in syntax colours
   (keywords, strings, numbers, comments, stack effects), the stack effect
   drawn as two columns (what it takes and leaves, the top first), and links:

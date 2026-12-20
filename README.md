@@ -1450,7 +1450,9 @@ file's other words: Tab selects one, Enter follows it, Backspace goes back;
 a section's text), `]` and `[` go to the next and the previous one, the kind bar over the library's list (`<`
 `>` or a click) and `f` filter the words by kind, `f` also by their cells in and
 out and by file, `e` opens the word's file in `$EDITOR`, and `?` lists the
-keys. When stdout is not a terminal (or with `--list`) it prints the entries
+keys. A terminal 150 columns wide or more shows the list and the selected
+entry side by side; `--theme light` and `--theme none` (the default when
+`NO_COLOR` is set) change the colours. When stdout is not a terminal (or with `--list`) it prints the entries
 the query finds instead, a line each (`--tab lang`, `--tab ct` and `--tab all`
 for the others'); `--help` lists its options. `l2c --docs` and
 `l2s --docs` list the stdlib's words with their effect comments.

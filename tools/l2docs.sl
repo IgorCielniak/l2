@@ -33,6 +33,26 @@ import process.sl
 import arr.sl
 import smap.sl
 
+# The colours: the theme's.
+global g_theme                  # 0 dark (the default), 1 light, 2 none (NO_COLOR)
+
+#hue [* | color] -> [* | color]
+# The theme's colour for one of the dark theme's (-1: none).
+word hue
+    g_theme @ 2 == if drop -1 ret end
+    g_theme @ 1 == if
+        dup TUI_YELLOW == if drop TUI_BLUE ret end
+        dup TUI_WHITE == if drop TUI_BLACK ret end
+    end
+end
+
+#tfg [*, attr | color] -> [* | attr]
+# The attribute with the theme's colour (tui_fg's).
+word tfg hue dup 0 < if drop else tui_fg end end
+
+#tcolor [* | color] -> [* | attr]
+word tcolor 0 swap tfg end
+
 # The tabs.
 const T_LIB 0
 const T_LANG 1
@@ -58,6 +78,9 @@ compile-time references, the Q&A, philosophy and license texts.
                       all (every tab's entries at once)
     --all             show private words (names starting with __) too
     --mouse           take mouse clicks and the wheel
+    --theme NAME      the colours: dark (the default), light, or none (the
+                      default when NO_COLOR is set): bold, dim, underline and
+                      reverse only
     --list            print the entries the query finds, even on a terminal
     --screen RxC --keys TEXT
                       run without a terminal on a screen of R rows and C
@@ -2277,17 +2300,54 @@ word show-detail
     end
 end
 
-#show-entry [*, tab | i] -> [*]
-# The detail view of entry i of a list tab (from the tab shown's list).
-word show-entry
+global g_pv_tab                 # the entry the detail view holds (fill-detail's), its tab
+global g_pv_ent
+
+#fill-detail [*, tab | i] -> [*]
+# The detail view holds entry i of a list tab (scrolled to its top).
+word fill-detail
     with t i in
         g_links @ da_clear drop g_lsel -1 !
         t @ T_LIB == if i @ lib-detail end
         t @ T_LANG == if i @ lang-detail end
         t @ T_CT == if i @ ct-detail end
         g_detail @ "" g_a_hl @ tui_view_highlight
+        g_pv_tab t @ ! g_pv_ent i @ !
+    end
+end
+
+#show-entry [*, tab | i] -> [*]
+# The detail view of entry i of a list tab (from the tab shown's list).
+word show-entry
+    with t i in
+        t @ i @ fill-detail
         g_dtab g_tab @ ! g_dkind t @ ! g_dent i @ !
         g_mode M_DETAIL !
+    end
+end
+
+#split? [* | cols] -> [* | flag]
+# Whether the screen shows the list and the selected entry side by side:
+# a list tab's list on a screen 150 columns wide or more.
+word split?
+    150 >= g_mode @ M_DETAIL != and g_tab @ list-tab? and
+end
+
+#preview [*] -> [* | shown]
+# The selected entry in the detail view for the split screen (filled
+# again when the selection moved): 0 when there is none (a text's line of
+# the search over every tab).
+word preview
+    g_tab @ hit
+    with i in
+        i @ 0 < if 0 ret end
+        g_tab @ i @
+        g_tab @ T_ALL == if 2drop i @ 32 shr i @ 4294967295 band end
+        with t j in
+            t @ list-tab? not if 0 ret end
+            t @ g_pv_tab @ != j @ g_pv_ent @ != or if t @ j @ fill-detail end
+            1
+        end
     end
 end
 
@@ -2367,11 +2427,11 @@ end
 
 #kind-attr [* | kind] -> [* | attr]
 word kind-attr
-    dup K_ASM == if drop TUI_GREEN tui_color ret end
-    dup K_MACRO == if drop TUI_MAGENTA tui_color ret end
-    dup K_INLINE == over K_STRUCT == or if drop TUI_BLUE tui_color ret end
-    dup K_CT == over K_EXTERN == or if drop TUI_RED tui_color ret end
-    dup K_CONST == swap K_GLOBAL == or if TUI_YELLOW tui_color else TUI_CYAN tui_color end
+    dup K_ASM == if drop TUI_GREEN tcolor ret end
+    dup K_MACRO == if drop TUI_MAGENTA tcolor ret end
+    dup K_INLINE == over K_STRUCT == or if drop TUI_BLUE tcolor ret end
+    dup K_CT == over K_EXTERN == or if drop TUI_RED tcolor ret end
+    dup K_CONST == swap K_GLOBAL == or if TUI_YELLOW tcolor else TUI_CYAN tcolor end
 end
 
 #sel-attr [* | selected] -> [* | attr]
@@ -2385,7 +2445,7 @@ word draw-lib-row
         with i a in
             scr @ r @ c @ 1 w @ 32 a @ tui_fill
             scr @ r @ c @ 1 + i @ E_NAME ent-str a @ TUI_BOLD bor 26 tui_put_pad
-            scr @ r @ c @ 1 + i @ E_NAME ent-str a @ TUI_UNDERLINE bor TUI_YELLOW tui_fg T_LIB 25 hl-terms
+            scr @ r @ c @ 1 + i @ E_NAME ent-str a @ TUI_UNDERLINE bor TUI_YELLOW tfg T_LIB 25 hl-terms
             scr @ r @ c @ 28 + i @ E_EFF ent-str a @ w @ 39 - tui_put_pad
             i @ E_KIND ent
             with k in
@@ -2407,7 +2467,7 @@ word draw-lang-row
         with i a in
             scr @ r @ c @ 1 w @ 32 a @ tui_fill
             scr @ r @ c @ 1 + i @ LE_NAME lang-str a @ TUI_BOLD bor 30 tui_put_pad
-            scr @ r @ c @ 1 + i @ LE_NAME lang-str a @ TUI_UNDERLINE bor TUI_YELLOW tui_fg T_LANG 29 hl-terms
+            scr @ r @ c @ 1 + i @ LE_NAME lang-str a @ TUI_UNDERLINE bor TUI_YELLOW tfg T_LANG 29 hl-terms
             scr @ r @ c @ 32 + i @ LE_SUM lang-str a @ w @ 56 - tui_put_pad
             scr @ r @ c @ w @ + 23 - i @ LE_CAT lang-str a @ TUI_DIM bor 23 tui_put_pad
         end
@@ -2422,7 +2482,7 @@ word draw-ct-row
         with i a in
             scr @ r @ c @ 1 w @ 32 a @ tui_fill
             scr @ r @ c @ 1 + i @ CE_NAME ct-str a @ TUI_BOLD bor 32 tui_put_pad
-            scr @ r @ c @ 1 + i @ CE_NAME ct-str a @ TUI_UNDERLINE bor TUI_YELLOW tui_fg T_CT 31 hl-terms
+            scr @ r @ c @ 1 + i @ CE_NAME ct-str a @ TUI_UNDERLINE bor TUI_YELLOW tfg T_CT 31 hl-terms
             i @ CE_EFF ct-str dup 0 == if 2drop i @ CE_SCOPE ct-str end
             with ea en in scr @ r @ c @ 34 + ea @ en @ a @ w @ 60 - tui_put_pad end
             scr @ r @ c @ w @ + 25 - g_secs @ i @ CE_SEC ct strlist_get a @ TUI_DIM bor 25 tui_put_pad
@@ -2568,13 +2628,13 @@ word draw-all-row
             with na nn ta tn in
                 t @ list-tab? if
                     scr @ r @ c @ 1 + na @ nn @ a @ TUI_BOLD bor 26 tui_put_pad
-                    scr @ r @ c @ 1 + na @ nn @ a @ TUI_UNDERLINE bor TUI_YELLOW tui_fg T_ALL 25 hl-terms
+                    scr @ r @ c @ 1 + na @ nn @ a @ TUI_UNDERLINE bor TUI_YELLOW tfg T_ALL 25 hl-terms
                 else
                     32 strbuf_new "line " strbuf_append i @ 1 + strbuf_append_int strbuf_detach
                     with la ln in scr @ r @ c @ 1 + la @ ln @ a @ TUI_DIM bor 26 tui_put_pad la @ ln @ str_free end
                 end
                 scr @ r @ c @ 28 + ta @ tn @ a @ w @ 43 - tui_put_pad
-                scr @ r @ c @ 28 + ta @ tn @ a @ TUI_UNDERLINE bor TUI_YELLOW tui_fg T_ALL w @ 43 - hl-terms
+                scr @ r @ c @ 28 + ta @ tn @ a @ TUI_UNDERLINE bor TUI_YELLOW tfg T_ALL w @ 43 - hl-terms
             end
             t @ tab-tag
             with ga gn in scr @ r @ c @ w @ + 14 - ga @ gn @ a @ TUI_DIM bor 14 tui_put_pad end
@@ -2811,7 +2871,7 @@ word draw
             with kb first in
                 kb @ first @ bar-from
                 with v in
-                    g_scr @ 2 0 v @ kind-bar-index first @ - 0 TUI_BOLD TUI_UNDERLINE bor TUI_YELLOW tui_fg tui_tabs drop
+                    g_scr @ 2 0 v @ kind-bar-index first @ - 0 TUI_BOLD TUI_UNDERLINE bor TUI_YELLOW tfg tui_tabs drop
                     v @ strlist_free
                 end
                 kb @ free-bar
@@ -2819,6 +2879,14 @@ word draw
         end
         g_mode @ M_DETAIL == if
             g_detail @ g_scr @ 2 0 h @ 4 - w @ tui_view_draw
+        else w @ split? if
+            # (the list on the left, the selected entry on the right)
+            w @ 9 * 20 / 100 min kind-bar? 2 + h @ 4 - kind-bar? -
+            with lw top ht in
+                g_tab @ tab-list g_scr @ top @ 0 ht @ lw @ g_tab @ tab-drawer tui_list_draw
+                ht @ upto top @ + g_scr @ swap lw @ "│" TUI_DIM tui_put drop end
+                preview if g_detail @ g_scr @ top @ lw @ 2 + ht @ w @ lw @ - 2 - tui_view_draw end
+            end
         else g_tab @ list-tab? if
             g_tab @ tab-list g_scr @ kind-bar? 2 + 0 h @ 4 - kind-bar? - w @
             g_tab @ tab-drawer tui_list_draw
@@ -2827,13 +2895,24 @@ word draw
         end
         status-text
         with ta tn in g_scr @ h @ 2 - ta @ tn @ TUI_DIM tui_bar ta @ tn @ str_free end
+        # (where the selection is in the list, at the right end)
+        g_mode @ M_DETAIL != g_tab @ list-tab? and if
+            g_tab @ tab-hits da_len
+            with nh in
+                nh @ 0 > if
+                    32 strbuf_new 32 strbuf_append_char g_tab @ tab-list tui_list_sel 1 + strbuf_append_int
+                    47 strbuf_append_char nh @ strbuf_append_int 32 strbuf_append_char strbuf_detach
+                    with pa pn in g_scr @ h @ 2 - w @ pn @ - pa @ pn @ TUI_DIM TUI_BOLD bor tui_put drop pa @ pn @ str_free end
+                end
+            end
+        end
         g_searching @ if
             g_scr @ h @ 1 - 0 "/" TUI_BOLD tui_put drop
             g_mode @ M_DETAIL == if g_dfind @ else g_tab @ tab-input end
             g_scr @ h @ 1 - 1 w @ 30 - 0 tui_input_draw
-            g_scr @ h @ 1 - w @ 28 - "Enter keep  Esc cancel" TUI_BOLD TUI_CYAN tui_fg TUI_DIM w @ tui_hints drop
+            g_scr @ h @ 1 - w @ 28 - "Enter keep  Esc cancel" TUI_BOLD TUI_CYAN tfg TUI_DIM w @ tui_hints drop
         else
-            g_scr @ h @ 1 - 1 hints-text TUI_BOLD TUI_CYAN tui_fg TUI_DIM w @ tui_hints drop
+            g_scr @ h @ 1 - 1 hints-text TUI_BOLD TUI_CYAN tfg TUI_DIM w @ tui_hints drop
         end
         g_mode @ M_HELP == if h @ w @ draw-help end
         g_mode @ M_FILTER == if h @ w @ draw-filter end
@@ -3218,17 +3297,17 @@ end
 #setup [*] -> [*]
 # The explorer's state: the tabs, their lists, inputs and views.
 word setup
-    TUI_BOLD TUI_CYAN tui_fg g_a_title swap !
-    TUI_BOLD TUI_YELLOW tui_fg g_a_head swap !
+    TUI_BOLD TUI_CYAN tfg g_a_title swap !
+    TUI_BOLD TUI_YELLOW tfg g_a_head swap !
     TUI_DIM g_a_dim swap !
-    TUI_GREEN tui_color g_a_code swap !
-    TUI_REVERSE TUI_YELLOW tui_fg g_a_hl swap !
-    TUI_BOLD TUI_MAGENTA tui_fg g_a_kw swap !
-    TUI_GREEN tui_color g_a_str swap !
-    TUI_CYAN tui_color g_a_num swap !
-    TUI_YELLOW tui_color g_a_eff swap !
-    TUI_UNDERLINE TUI_CYAN tui_fg g_a_link swap !
-    TUI_REVERSE TUI_BOLD bor TUI_CYAN tui_fg g_a_linksel swap !
+    TUI_GREEN tcolor g_a_code swap !
+    TUI_REVERSE TUI_YELLOW tfg g_a_hl swap !
+    TUI_BOLD TUI_MAGENTA tfg g_a_kw swap !
+    TUI_GREEN tcolor g_a_str swap !
+    TUI_CYAN tcolor g_a_num swap !
+    TUI_YELLOW tcolor g_a_eff swap !
+    TUI_UNDERLINE TUI_CYAN tfg g_a_link swap !
+    TUI_REVERSE TUI_BOLD bor TUI_CYAN tfg g_a_linksel swap !
     16 da_new g_links swap ! -1 g_lsel swap !
     16 da_new g_back swap !
     strlist_new "1 Library" strlist_push "2 Language" strlist_push "3 Compile-time" strlist_push
@@ -3400,8 +3479,8 @@ word main
     strlist_new g_extra swap !
     g_fkind -1 ! g_fargs -1 ! g_frets -1 !
     g_lcat -1 ! g_csec -1 !
-    0 0 0 0 "" 128 strbuf_new 1
-    with tab list rows cols ka kn query i in
+    0 0 0 0 "" 128 strbuf_new 1 0
+    with tab list rows cols ka kn query i themed in
         while i @ argc < do
             i @ arg
             with a n in
@@ -3422,6 +3501,13 @@ word main
                             cols swap ! rows swap ! i i @ 2 + ! continue
                         end
                         a @ n @ "--keys" streq if va @ vn @ kn swap ! ka swap ! i i @ 2 + ! continue end
+                        a @ n @ "--theme" streq if
+                            va @ vn @ "dark" streq if g_theme 0 !
+                            else va @ vn @ "light" streq if g_theme 1 !
+                            else va @ vn @ "none" streq if g_theme 2 !
+                            else "l2docs: --theme takes dark, light or none" die end end end
+                            themed 1 ! i i @ 2 + ! continue
+                        end
                     end
                 end
                 a @ n @ "--all" streq if g_all 1 ! i i @ 1 + ! continue end
@@ -3433,6 +3519,8 @@ word main
                 i i @ 1 + !
             end
         end
+        # (NO_COLOR, set and not empty: no colours, unless --theme says)
+        themed @ not if "NO_COLOR" getenv if nip 0 > if g_theme 2 ! end else 2drop end end
         load-entries load-lang load-ct
         list @ rows @ 0 == 0 isatty 1 isatty and not and or if
             # (every tab's search reads the texts the views hold)

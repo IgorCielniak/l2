@@ -536,6 +536,24 @@ test "l2docs: the detail view (the stack columns, references, links)"
     out "Stack effect" assert-not-contains out "1 of " assert-contains
 end
 
+test "l2docs: the split screen, the themes, the position"
+    # (150 columns or more: the list and the selected entry side by side)
+    "/str_cat\r" "20x170" screen
+    out "  [word]   │ str_cat " assert-contains out "│   Kind          Word" assert-contains
+    "/str_\rj" "20x170" screen
+    out "│   Kind  " assert-contains
+    "/str_cat\r" "20x120" screen
+    out "│   Kind" assert-not-contains
+    # (the position at the status line's end)
+    "jj" "12x100" screen
+    out " 3/" assert-contains
+    "--theme none" l2docs ok
+    "--theme light --screen 10x100 --keys j" l2docs ok
+    out "L2 docs" assert-contains
+    "--theme purple" l2docs
+    code 0 assert!= err "--theme takes dark, light or none" assert-contains
+end
+
 test "l2docs on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

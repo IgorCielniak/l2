@@ -23,6 +23,9 @@
 #   options (--docs-serve, its daemon's) are unknown;
 # * -v alone is level 1, -vv to -vvvv the levels 2 to 4, a level above 4
 #   is refused; --docs-query alone is --docs;
+# * --clean removes the compilers' files from the temp directory (a
+#   source's only, when one is given), nothing else, and the directory
+#   when it ends up empty;
 # * options that contradict each other, or mean nothing with the artifact
 #   asked for, are refused (exit status 2, the message both compilers
 #   print), and the combinations that stay allowed build.
@@ -436,6 +439,49 @@ test "--docs-query alone is --docs"
     compile "--docs-query" cmd_arg "nosuchwordanywhere" cmd_arg "--docs" cmd_arg "--docs-query" cmd_arg "str_cat" cmd_arg
     temp-dir run
     tout "str_cat " assert-contains
+end
+
+#dir-text [*, path | path_len] -> [*, addr | len]
+# The names in the directory, sorted, a line each ("" when it is not there).
+word dir-text
+    2dup exists? not if 2drop "" ret end
+    listdir
+    with dl in
+        strlist_new
+        dl @ dl_len upto dl @ swap dl_name strlist_push end
+        strlist_sort "\n" join
+        dl @ dl_free
+    end
+end
+
+test "--clean"
+    # (a compile's files for the stems p and q, and others: an object no
+    # assembly is beside, a binary, a text, a directory)
+    "cl/sub" scratch-path mkdir_p drop
+    "cl/.l2cache/l2c" scratch-path mkdir_p drop
+    "cl/.l2cache/l2c/k.manifest" "" write-scratch 2drop
+    "p.asm" "p.o" "p.lock" "p.ctrun" "p.ctrun.asm" "p.ctrun.o" "p.cfg.dot" "a.out.link_src" "p.part0.asm"
+    "p.part1.o" "p.part0.out" "other.o" "l2c" "notes.txt" "repl.sl" "q.asm" "q.o"
+    17 for "cl/" 2swap str_cat "" write-scratch 2drop end
+    # (SOURCE: only its stem's)
+    compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl" scratch-path cmd_arg "x/q.sl" cmd_arg run
+    assert-ok
+    tout "[info] removed 2 files from " assert-contains
+    "cl/q.asm" scratch-path exists? assert-false
+    "cl/p.asm" scratch-path exists? assert-true
+    compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl" scratch-path cmd_arg run
+    assert-ok
+    tout "[info] removed 13 files from " assert-contains
+    "cl" scratch-path dir-text "l2c\nnotes.txt\nother.o\nsub" assert-str=
+    # (nothing else in it: the directory goes too)
+    "cl2" scratch-path mkdir_p drop
+    "cl2/r.asm" "" write-scratch 2drop
+    "cl2/r.o" "" write-scratch 2drop
+    compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl2" scratch-path cmd_arg run
+    tout "[info] removed " "cl2" scratch-path str_cat "\n" str_cat assert-contains
+    "cl2" scratch-path exists? assert-false
+    compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl2" scratch-path cmd_arg run
+    tout "does not exist" assert-contains
 end
 
 test "--run and refusals"

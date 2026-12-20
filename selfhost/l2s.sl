@@ -2847,22 +2847,74 @@ word rm-tree
     end
 end
 
-#clean-kept? [*, addr | n] -> [* | flag]
-# A file of l2c's own that --clean keeps.
-word clean-kept?
+#clean-suffix [*, addr | n] -> [* | k]
+# What a compile puts after a stem in its temp directory (the text from a
+# dot on), as l2c's clean_suffix_of: 1 for .o and .o.tmp, 2 for another
+# (.asm, .lock, .ctrun, .ctrun.asm, .ctrun.o, .cfg.dot, .link_src, the
+# parallel assembly's .partN.asm, .partN.o and .partN.out), 0 for none.
+word clean-suffix
     with a n in
-        a @ n @ "l2c" s= a @ n @ "libl2.a" s= or a @ n @ "libl2.so" s= or
-        a @ n @ "libl2eval.a" s= or a @ n @ "libl2eval.so" s= or a @ n @ "scratch_backup" s= or
+        a @ n @ ".o" s= a @ n @ ".o.tmp" s= or if 1 ret end
+        a @ n @ ".ctrun.asm" s= a @ n @ ".ctrun.o" s= or a @ n @ ".ctrun" s= or a @ n @ ".cfg.dot" s= or
+        a @ n @ ".link_src" s= or a @ n @ ".lock" s= or a @ n @ ".asm" s= or if 2 ret end
+        n @ 6 < if 0 ret end
+        a @ 5 ".part" s= not if 0 ret end
+        a @ 5 + c@ dup '0' >= swap '9' <= and not if 0 ret end
+        5
+        with i in
+            while i @ n @ < if a @ i @ + c@ dup '0' >= swap '9' <= and else 0 end do i i @ 1 + ! end
+            a @ i @ + n @ i @ -
+            with ra rn in
+                ra @ rn @ ".asm" s= ra @ rn @ ".o" s= or ra @ rn @ ".out" s= or if 2 else 0 end
+            end
+        end
     end
 end
 
-#clean-temp [*] -> [*]
-# --clean: the temp directory's entries removed (l2c's own files kept),
-# then the directory, if it is empty; exit.
+#clean-own? [*, names, stem, stem_n, addr | n] -> [* | flag]
+# Whether the name, in a temp directory of those names, is a file a
+# compile wrote there (l2c's clean_is_own): .l2cache, repl.sl, or a stem
+# followed by a compile's suffix (the source's stem when stem_n is not 0;
+# for any stem, STEM.o and STEM.o.tmp only when STEM.asm is there too).
+word clean-own?
+    with l sa sn a n in
+        sn @ if
+            n @ sn @ > if a @ sn @ sa @ sn @ s= a @ sn @ + c@ '.' == and else 0 end
+            if a @ sn @ + n @ sn @ - clean-suffix 0 != else 0 end
+            ret
+        end
+        a @ n @ ".l2cache" s= a @ n @ "repl.sl" s= or if 1 ret end
+        1
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@ '.' == if
+                    a @ i @ + n @ i @ - clean-suffix
+                    dup 2 == if drop 1 ret end
+                    1 == if
+                        ct-tb-n @
+                        with s in
+                            a @ i @ tb-append ".asm" tb-append
+                            l @ ct-tb s @ + ct-tb-n @ s @ - list-index-text
+                            ct-tb-n s @ !
+                            0 >= ret
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+#clean-temp [* | source] -> [*]
+# --clean [SOURCE] (source: a C string, 0 for none): the files the compilers wrote in the temp directory
+# removed (SOURCE's only, when given), nothing else; the directory too
+# when nothing is left in it (as l2c's cli_clean).
 word clean-temp
     opt-tmp @ dup 0 == if drop "build" c-string drop end
     144 ct-alloc
-    with d st in
+    with src d st in
         d @ st @ 2 4 syscall 0 < if
             ct-tb-n @
             with s in
@@ -2871,32 +2923,35 @@ word clean-temp
             end
             0 exit
         end
-        d @ dir-names list-make 0
-        with all l kept in
+        src @ if in-path src @ ! input-stem else 0 0 end
+        d @ dir-names 0
+        with sa sn all removed in
             all @ @ for
                 all @ all @ @ r@ - list-text
                 with a n in
-                    a @ n @ clean-kept? if kept kept @ 1 + ! else l @ 1 a @ n @ ct-str list-push end
-                end
-            end
-            l @ @ for
-                l @ l @ @ r@ - list-text d @ rot rot path-in
-                with q in
-                    q @ lstat-dir? if q @ rm-tree else
-                        q @ 1 87 syscall dup 0 < if q @ swap clean-fail end drop
+                    all @ sa @ sn @ a @ n @ clean-own? if
+                        d @ a @ n @ path-in
+                        with q in
+                            # (a directory only when it is the build cache)
+                            q @ lstat-dir? if
+                                a @ n @ ".l2cache" s= if q @ rm-tree removed removed @ 1 + ! end
+                            else
+                                q @ 1 87 syscall dup 0 < if q @ swap clean-fail end drop
+                                removed removed @ 1 + !
+                            end
+                        end
                     end
                 end
             end
             ct-tb-n @
             with s in
-                kept @ if
-                    "[info] removed " tb-append l @ @ tb-dec " entries from " tb-append d @ dup strlen tb-append
-                    " (kept the compiler's own files)\n" tb-append
-                else d @ 1 84 syscall 0 == if
+                removed @ all @ @ == if d @ 1 84 syscall 0 == else 0 end if
                     "[info] removed " tb-append d @ dup strlen tb-append '\n' tb-byte
                 else
-                    "[info] removed " tb-append l @ @ tb-dec " entries from " tb-append d @ dup strlen tb-append '\n' tb-byte
-                end end
+                    "[info] removed " tb-append removed @ tb-dec " file" tb-append
+                    removed @ 1 != if "s" tb-append end
+                    " from " tb-append d @ dup strlen tb-append '\n' tb-byte
+                end
                 1 ct-tb s @ + ct-tb-n @ s @ - write-all
             end
             0 exit
@@ -70436,7 +70491,7 @@ word main
         end
         check-option-combinations
         put-runtime-globals
-        opt-clean @ if clean-temp end
+        opt-clean @ if input @ clean-temp end
         # (--coverage: the ops' places kept, as for --dump-cfg (1), its
         # points written with the code)
         opt-cov @ opt-cfg @ 0 == and if opt-cfg 2 ! end

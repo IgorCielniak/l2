@@ -1,7 +1,7 @@
 # The command-line tools of the compiler under test (support.sl's
 # l2c-path): --version, --ct-run-main, --emit-asm -o -, --annotate-asm,
 # --emit-ir, --emit-tokens, --align, -lPATH, the assembler or linker
-# failing or missing, --clean keeping the compiler's files, project
+# failing or missing, --clean removing only the compilers' files, project
 # settings in a flags pragma, -v 1 timing, builds of one name at once,
 # --watch, the REPL's :doc/:effect/:stack and multi-line input, and the
 # `l2` entry point (new, build, run, test, shebang scripts), which runs
@@ -264,17 +264,21 @@ test "IR and tokens"
     "p.sl --emit-tokens" cli-out "1:1\timport\n1:8\tstdlib.sl\n2:1\tword\n" assert-starts-with
 end
 
-test "--clean keeps the compiler"
+test "--clean removes only the compilers' files"
     "b/sub" mkdir-scratch 2drop
     "b/x.o" "" write-scratch 2drop
+    "b/x.asm" "" write-scratch 2drop
+    "b/y.o" "" write-scratch 2drop
     "b/l2c" "" write-scratch 2drop
     "--clean --temp-dir " "b" scratch-path str_cat cli
     code 0 assert=
     "b" scratch-path listdir
     with dl in
-        dl @ dl_len 1 assert=
-        dl @ dl_len 1 == if dl @ 0 dl_name "l2c" assert-str= end
+        dl @ dl_len 3 assert=
     end
+    "b/y.o" scratch-path exists? assert-true
+    "b/l2c" scratch-path exists? assert-true
+    "b/x.o" scratch-path exists? assert-false
 end
 
 test "options in a flags pragma"

@@ -6,6 +6,14 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--clean [SOURCE]` removes only the files the compilers write in the temp
+  directory: the build cache (`.l2cache`), the REPL's `repl.sl`, and per
+  stem `.asm`, `.lock`, `.ctrun`, `.ctrun.asm`, `.ctrun.o`, `.cfg.dot`,
+  `.link_src`, the parallel assembly's `.partN` files, and `.o` (when the
+  stem's `.asm` is beside it). With SOURCE, only that source's files. The
+  directory goes when nothing is left in it. It removed everything but a
+  short list before: at the repository's root, the libraries and tools in
+  `build/`.
 - `-v` alone is `-v 1` (it took the next argument as its level: `-v
   --no-cache` failed), `-v N` and `--verbose N` take N only when it is a
   number, `-vv`, `-vvv` and `-vvvv` are the levels 2 to 4, and a level

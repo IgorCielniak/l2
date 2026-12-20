@@ -67197,6 +67197,101 @@ static int check_option_combinations(const char *artifact) {
     return 0;
 }
 
+/* The suffixes of the files a compile writes in its temp directory after
+ * the source's stem (or, .link_src, the output's name). */
+static const char *const clean_suffixes[] = {".ctrun.asm", ".ctrun.o", ".ctrun", ".cfg.dot", ".link_src", ".lock",
+                                             ".asm", ".o.tmp", ".o", NULL};
+
+/* REST (from a dot on) is what a compile puts after a stem: one of
+ * clean_suffixes or .partN.asm, .partN.o, .partN.out (the parallel
+ * assembly's parts).  The suffix's index, the parts' -2, -1 for none. */
+static int clean_suffix_of(const char *rest) {
+    for (int k = 0; clean_suffixes[k]; k++)
+        if (!strcmp(rest, clean_suffixes[k])) return k;
+    if (strncmp(rest, ".part", 5) || !isdigit((unsigned char)rest[5])) return -1;
+    rest += 5;
+    while (isdigit((unsigned char)*rest)) rest++;
+    return !strcmp(rest, ".asm") || !strcmp(rest, ".o") || !strcmp(rest, ".out") ? -2 : -1;
+}
+
+/* Whether NAME, in a temp directory whose names are NAMES, is a file a
+ * compile wrote there: .l2cache (the build cache), repl.sl (the REPL's
+ * session), or STEM followed by a compile's suffix (STEM the source's stem
+ * when one is given; for any stem, STEM.o and STEM.o.tmp only when STEM.asm
+ * is there too, so that an object something else made stays). */
+static bool clean_is_own(const char *name, StrVec *names, const char *stem) {
+    if (stem) {
+        size_t n = strlen(stem);
+        return !strncmp(name, stem, n) && name[n] == '.' && clean_suffix_of(name + n) != -1;
+    }
+    if (!strcmp(name, ".l2cache") || !strcmp(name, "repl.sl")) return true;
+    for (const char *dot = strchr(name + 1, '.'); dot; dot = strchr(dot + 1, '.')) {
+        int k = clean_suffix_of(dot);
+        if (k == -1) continue;
+        if (k == -2 || (strcmp(clean_suffixes[k], ".o") && strcmp(clean_suffixes[k], ".o.tmp"))) return true;
+        char *asm_name = str_printf("%.*s.asm", (int)(dot - name), name);
+        bool there = strvec_contains(names, asm_name);
+        free(asm_name);
+        return there;
+    }
+    return false;
+}
+
+/* --clean [SOURCE]: the files the compilers wrote in the temp directory
+ * removed (SOURCE's only, when given), nothing else; the directory too
+ * when nothing is left in it. */
+static int cli_clean(const char *temp_dir, const char *source) {
+    struct stat st;
+    if (stat(temp_dir, &st) != 0) {
+        printf("[info] %s does not exist\n", temp_dir);
+        return 0;
+    }
+    char *stem = NULL;
+    if (source) {
+        const char *b = strrchr(source, '/');
+        b = b ? b + 1 : source;
+        const char *dot = strrchr(b, '.');
+        stem = dot && dot != b ? ct_strndup(b, (size_t)(dot - b)) : str_dup(b);
+    }
+    DIR *dir = opendir(temp_dir);
+    if (!dir) {
+        fprintf(stderr, "[error] cannot read %s: %s\n", temp_dir, strerror(errno));
+        free(stem);
+        return 1;
+    }
+    StrVec names;
+    VEC_INIT(&names);
+    for (struct dirent *ent; (ent = readdir(dir));) {
+        if (strcmp(ent->d_name, ".") && strcmp(ent->d_name, "..")) VEC_PUSH(&names, str_dup(ent->d_name));
+    }
+    closedir(dir);
+    qsort(names.data, names.len, sizeof(char *), fx_strcmp);
+    size_t removed = 0;
+    for (size_t k = 0; k < names.len; k++) {
+        if (!clean_is_own(names.data[k], &names, stem)) continue;
+        char *path = path_join(temp_dir, names.data[k]);
+        struct stat est;
+        bool is_dir = lstat(path, &est) == 0 && S_ISDIR(est.st_mode);
+        /* (a directory only when it is the build cache) */
+        if (is_dir && strcmp(names.data[k], ".l2cache")) {
+            free(path);
+            continue;
+        }
+        if (is_dir ? nftw(path, rm_tree_entry, 16, FTW_DEPTH | FTW_PHYS) != 0 : unlink(path) != 0) {
+            fprintf(stderr, "[error] failed to remove %s: %s\n", path, strerror(errno));
+            free(path);
+            free(stem);
+            return 1;
+        }
+        free(path);
+        removed++;
+    }
+    free(stem);
+    if (removed == names.len && rmdir(temp_dir) == 0) printf("[info] removed %s\n", temp_dir);
+    else printf("[info] removed %zu file%s from %s\n", removed, removed == 1 ? "" : "s", temp_dir);
+    return 0;
+}
+
 static int l2_cli_main(int argc, char **argv) {
     if (getenv("L2_ASM_PROBE")) return own_asm_probe(getenv("L2_ASM_PROBE"));
     if (g_l2c_program) ct_fault_handler_install();
@@ -67690,58 +67785,7 @@ static int l2_cli_main(int argc, char **argv) {
             free(copy);
         }
     }
-    if (clean) {
-        /* As the Python compiler: remove the temp directory and stop. */
-        struct stat st;
-        if (stat(temp_dir, &st) != 0) {
-            printf("[info] %s does not exist\n", temp_dir);
-            return 0;
-        }
-        /* The compiler's own build products and the kept scratch files stay. */
-        static const char *const keep[] = {"l2c", "libl2.a", "libl2.so", "libl2eval.a", "libl2eval.so",
-                                           "scratch_backup", NULL};
-        DIR *dir = opendir(temp_dir);
-        if (!dir) {
-            fprintf(stderr, "[error] failed to remove %s: %s\n", temp_dir, strerror(errno));
-            return 1;
-        }
-        StrVec names;
-        VEC_INIT(&names);
-        struct dirent *ent;
-        while ((ent = readdir(dir))) {
-            if (!strcmp(ent->d_name, ".") || !strcmp(ent->d_name, "..")) continue;
-            bool kept = false;
-            for (size_t k = 0; keep[k] && !kept; k++) kept = !strcmp(keep[k], ent->d_name);
-            if (!kept) VEC_PUSH(&names, str_dup(ent->d_name));
-        }
-        closedir(dir);
-        qsort(names.data, names.len, sizeof(char *), fx_strcmp);
-        size_t kept_count = 0;
-        for (size_t k = 0; keep[k]; k++) {
-            char *path = path_join(temp_dir, keep[k]);
-            struct stat kst;
-            if (lstat(path, &kst) == 0) kept_count++;
-            free(path);
-        }
-        for (size_t k = 0; k < names.len; k++) {
-            char *path = path_join(temp_dir, names.data[k]);
-            struct stat est;
-            if (lstat(path, &est) == 0 && S_ISDIR(est.st_mode)) {
-                if (nftw(path, rm_tree_entry, 16, FTW_DEPTH | FTW_PHYS) != 0) {
-                    fprintf(stderr, "[error] failed to remove %s: %s\n", path, strerror(errno));
-                    return 1;
-                }
-            } else if (unlink(path) != 0) {
-                fprintf(stderr, "[error] failed to remove %s: %s\n", path, strerror(errno));
-                return 1;
-            }
-            free(path);
-        }
-        if (kept_count) printf("[info] removed %zu entries from %s (kept the compiler's own files)\n", names.len, temp_dir);
-        else if (rmdir(temp_dir) == 0) printf("[info] removed %s\n", temp_dir);
-        else printf("[info] removed %zu entries from %s\n", names.len, temp_dir);
-        return 0;
-    }
+    if (clean) return cli_clean(temp_dir, inputs.len ? inputs.data[0] : NULL);
     if (inputs.len == 0) {
         fprintf(stderr, "usage: %s SOURCE.sl [options] [-- program arguments]  (--help lists the options)\n", argv[0]);
         return 1;

@@ -520,6 +520,33 @@ test "the mouse: clicks, the wheel, drags (selections, status lines, separators)
     "abcdef\nghijkl\n" "\e[<0;6;2M\e[<32;7;1M\e[<0;7;1m\nd" "abcjkl\n" edits
 end
 
+test "tab pages: :tabnew, gt gT, :tabclose, :tabonly, :tabs, the tab line, sessions"
+    "tb" scratch-path mkdir_p drop
+    "tb/b.txt" "bee\n" write-scratch 2drop "tb/c.txt" "sea\n" write-scratch 2drop
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r" "8x50" lev
+    out " 1 a.txt   2 b.txt" assert-contains out " 1 bee" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\ngt" "8x50" lev out " 1 ay" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:tabnew c.txt\r\n2gt" "8x50" lev out " 1 bee" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:tabnew c.txt\r\ngT" "8x50" lev out " 1 bee" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:tabnew c.txt\r\n:tabfirst\r" "8x50" lev out " 1 ay" assert-contains
+    # (each its own windows; :q on a tab page's last window closes it)
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:sp b.txt\r\n:tabnew c.txt\r" "12x50" lev out " a.txt " assert-not-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:sp b.txt\r\n:tabnew c.txt\r\ngt" "12x50" lev out " b.txt " assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:q\r" "8x50" lev
+    out "2 b.txt" assert-not-contains out " 1 ay" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:tabnew c.txt\r\n:tabonly\r" "8x50" lev
+    out " 1 sea" assert-contains out "a.txt" assert-not-contains
+    "tb/a.txt" "ay\n" ":tabclose\r" "8x50" lev last-row "the last tab page" assert-str=
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:tabs\r" "12x50" lev out "Tab page 2 (current)" assert-contains
+    # (a click on a label goes to its tab page; a change shows +)
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n\e[<0;3;1M" "8x50" lev out " 1 ay" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\nx\n:tabnew b.txt\r" "8x50" lev out " 1 a.txt +" assert-contains
+    # (a session has them all)
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:vs b.txt\r\n:tabnew c.txt\r\n:mksession!\r" "8x50" lev
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:source Session.sl\r" "8x50" lev
+    out " 1 b.txt   2 c.txt" assert-contains out " 1 sea" assert-contains
+end
+
 test "the screen: line numbers, the status line, the mode"
     "s.txt" text3 "jw" "6x40" lev
     out " 1 hello world

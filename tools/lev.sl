@@ -51,6 +51,11 @@
 #   Ctrl-W x r R K J H L   their places: exchange, rotate, to the top, bottom, left, right
 #   :                      a command line (Up and Down: the ones before)
 #
+# Tab pages, each with its own windows: :tabnew [FILE], gt gT (:tabn
+# :tabp, a count: that one), :tabclose (:q on its last window too),
+# :tabonly, :tabs; their names on the top line while there is more than
+# one (a click there goes to one).
+#
 # The mouse: a click puts the cursor there (its window the current one),
 # a drag selects (or moves a status line, a separator), the wheel scrolls
 # the window under it; :set nomouse leaves the mouse to the terminal.
@@ -221,6 +226,14 @@ const GS_ADD 1                  # the line added
 const GS_CHANGE 2               # changed
 const GS_DEL 3                  # lines deleted after it
 const GS_DEL_TOP 4              # lines deleted before it (the first)
+
+# A tab page: its windows and their layout, and the current one, while
+# another tab page is the editor's.
+struct Tab
+    field root 8
+    field wins 8
+    field win 8
+end
 
 # A fold: lines shown as one while it is closed, from the line its first
 # mark is on to the line its second is on (marks at the lines' starts, so
@@ -453,6 +466,10 @@ global g_qf                     # the quickfix list: Qf records (a dyn_arr), the
 global g_qf_i
 global g_qf_buf                 # ... its buffer (0: not made yet), and what made it (a strbuf)
 global g_qf_title
+global g_tabs                   # the tab pages (Tab records; empty while there is one) and the
+global g_tab                    # ... current one's index
+global g_tab_ends               # where each tab's label ends on the tab line (for the mouse)
+global g_allw                   # all-wins's list
 global g_mouse                  # 1: the mouse clicks, drags and scrolls (:set mouse)
 global g_mdrag                  # what the button down drags: 0 nothing, 1 a selection, 2 a status
 global g_mdrag_win              # ... line, 3 a separator; and the window
@@ -729,10 +746,13 @@ end
 # kept where they were (as far as the new text goes).
 word buf-retext
     with b tb in
-        g_wins @ da_len upto
-            g_wins @ swap da_get
-            dup Win.buf@ b @ == if dup Win.buf@ Buf.tb@ over Win.cur@ tb_mark_free dup 0 Win.cur! end
-            drop
+        all-wins
+        with ws in
+            ws @ da_len upto
+                ws @ swap da_get
+                dup Win.buf@ b @ == if dup Win.buf@ Buf.tb@ over Win.cur@ tb_mark_free dup 0 Win.cur! end
+                drop
+            end
         end
         26 upto 8 * b @ Buf.marks@ + dup @ if b @ Buf.tb@ over @ tb_mark_free end 0 ! end
         # (the jump list's marks go with the old text: new ones in the new)
@@ -751,10 +771,13 @@ word buf-retext
         b @ 1 Buf.hl_dirty!
         b @ buf-listen
         g_changes g_changes @ 1 + !
-        g_wins @ da_len upto
-            g_wins @ swap da_get
-            dup Win.buf@ b @ == if dup tb @ 0 0 tb_mark_new Win.cur! dup 0 Win.top! dup 0 Win.left! end
-            drop
+        all-wins
+        with ws in
+            ws @ da_len upto
+                ws @ swap da_get
+                dup Win.buf@ b @ == if dup tb @ 0 0 tb_mark_new Win.cur! dup 0 Win.top! dup 0 Win.left! end
+                drop
+            end
         end
     end
 end
@@ -1018,6 +1041,7 @@ end
 #layout-all [*] -> [*]
 # Every window given its place on the screen (all of it but the last row).
 word layout-all
+    tabs? if g_root @ 1 0 g_scr @ tui_rows 2 - 1 max g_scr @ tui_cols layout ret end
     g_root @ 0 0 g_scr @ tui_rows 1 - 1 max g_scr @ tui_cols layout
 end
 
@@ -3947,7 +3971,8 @@ end
 # 1 when the current buffer is changed and no other window shows it.
 word modified-elsewhere?
     ctb tb_modified? not if 0 ret end
-    0 g_wins @ da_len upto g_wins @ swap da_get Win.buf@ cbuf == if 1 + end end
+    all-wins
+    with ws in 0 ws @ da_len upto ws @ swap da_get Win.buf@ cbuf == if 1 + end end end
     2 <
 end
 
@@ -3959,6 +3984,7 @@ word ex-quit
     cbuf help? if help-close ret end
     g_bang @ not modified-elsewhere? and if "no write since last change (add ! to override)" say-err ret end
     g_wins @ da_len 1 > if g_win @ win-close ret end
+    tabs? if g_tab @ tab-close ret end
     g_bang @ not if
         g_bufs @ da_len upto
             g_bufs @ swap da_get Buf.tb@ tb_modified? if
@@ -4229,6 +4255,20 @@ word define-commands
     "grep" &ex-grep quot cmd-define
     "fold" &ex-fold quot cmd-define
     "blame" &ex-blame quot cmd-define
+    "tabnew" &ex-tabnew quot cmd-define
+    "tabe" &ex-tabnew quot cmd-define
+    "tabedit" &ex-tabnew quot cmd-define
+    "tabclose" q( g_tab @ tab-close ) cmd-define
+    "tabc" q( g_tab @ tab-close ) cmd-define
+    "tabonly" &ex-tabonly quot cmd-define
+    "tabo" &ex-tabonly quot cmd-define
+    "tabn" q( ex-arg parse_int if 1 - else drop g_tab @ 1 + end tab-go ) cmd-define
+    "tabnext" q( ex-arg parse_int if 1 - else drop g_tab @ 1 + end tab-go ) cmd-define
+    "tabp" q( g_tab @ count-arg - tab-go ) cmd-define
+    "tabprevious" q( g_tab @ count-arg - tab-go ) cmd-define
+    "tabfirst" q( 0 tab-go ) cmd-define
+    "tablast" q( -1 tab-go ) cmd-define
+    "tabs" &ex-tabs quot cmd-define
     "mksession" &ex-mksession quot cmd-define
     "mks" &ex-mksession quot cmd-define
     "gdiff" &ex-gdiff quot cmd-define
@@ -4323,6 +4363,20 @@ word define-command-docs
     "buffers" ":buffers" "the buffers in a picker: Enter shows the one chosen" doc-cmd
     "mksession" ":mksession[!] [FILE]" "the buffers, the windows (their files, cursors, sizes) and the options written as a script (Session.sl by default) that lev -S FILE or :source FILE runs" doc-cmd
     "mks" ":mks[!] [FILE]" "the same as :mksession" doc-cmd
+    "tabnew" ":tabnew [FILE]" "a tab page after this one, a window on the file (an empty buffer without one)" doc-cmd
+    "tabe" ":tabe [FILE]" "the same as :tabnew" doc-cmd
+    "tabedit" ":tabedit [FILE]" "the same as :tabnew" doc-cmd
+    "tabclose" ":tabclose" "the tab page closed, its windows with it (not the last one)" doc-cmd
+    "tabc" ":tabc" "the same as :tabclose" doc-cmd
+    "tabonly" ":tabonly" "the other tab pages closed" doc-cmd
+    "tabo" ":tabo" "the same as :tabonly" doc-cmd
+    "tabn" ":tabn [N]" "the next tab page, or tab page N (as gt)" doc-cmd
+    "tabnext" ":tabnext [N]" "the same as :tabn" doc-cmd
+    "tabp" ":tabp [N]" "the tab page before, N back (as gT)" doc-cmd
+    "tabprevious" ":tabprevious [N]" "the same as :tabp" doc-cmd
+    "tabfirst" ":tabfirst" "the first tab page" doc-cmd
+    "tablast" ":tablast" "the last tab page" doc-cmd
+    "tabs" ":tabs" "the tab pages and their windows' files" doc-cmd
     "blame" ":blame" "who changed the cursor's line last, when, and the commit's summary" doc-cmd
     "gdiff" ":gdiff" "the buffer's changes since git's index (the text as it is now), in a window" doc-cmd
     "git" ":git ARGS" "git ARGS in a window, in the file's directory" doc-cmd
@@ -4458,6 +4512,8 @@ word define-keys
     KM_NORMAL "K" &c-hover quot key-map
     KM_NORMAL "gd" &c-definition quot key-map
     KM_NORMAL "gr" &c-references quot key-map
+    KM_NORMAL "gt" q( g_count @ if g_count @ 1 - else g_tab @ 1 + end tab-go g_count 0 ! ) key-map
+    KM_NORMAL "gT" q( g_tab @ count1 - tab-go g_count 0 ! ) key-map
     KM_NORMAL "<C-p>" &c-pick-files quot key-map
     KM_NORMAL "g-" q( -1 c-undo-step ) key-map
     KM_NORMAL "g+" q( 1 c-undo-step ) key-map
@@ -4682,6 +4738,8 @@ word define-key-docs
     KM_NORMAL "K" "the word at the cursor's effect, place and comment, in a box" doc-key
     KM_NORMAL "gd" "to the word's definition (in its file)" doc-key
     KM_NORMAL "<C-p>" "the files under the working directory in a picker: typing narrows it (the letters in order), Enter opens the one chosen" doc-key
+    KM_NORMAL "gt" "the next tab page (with a count: tab page count)" doc-key
+    KM_NORMAL "gT" "the tab page before (count back)" doc-key
     KM_NORMAL "gr" "the places that name the word on the quickfix list (an L2 file: its tokens in the files the analysis read and the L2 buffers; else its whole-word matches in the buffers)" doc-key
     KM_NORMAL "g- g+" "to the change made before, after this one, on whichever branch of the undo tree" doc-key
     KM_NORMAL "]d [d" "the next diagnostic, the one before" doc-key
@@ -6882,6 +6940,7 @@ end
 #ses-start [*] -> [*]
 # A session's start: the current window the only one.
 word ses-start
+    ex-tabonly
     while g_wins @ da_len 1 > do
         g_wins @ 0 da_get dup g_win @ == if drop g_wins @ 1 da_get end win-close
     end
@@ -6965,6 +7024,11 @@ word leaf-wins
         l @
     end
 end
+
+#ses-tab [*] -> [*]
+# A session's next tab page: one window, on the current buffer until
+# ses-edit shows its file.
+word ses-tab cbuf tab-new end
 
 #ses-focus [* | i] -> [*]
 # Window i (in the layout's order) made the current one.
@@ -7058,9 +7122,19 @@ word ses-text
             end
         end
     end
-    g_root @ ses-emit
-    8 da_new g_root @ leaf-wins
-    with l in l @ g_win @ da_find strbuf_append_int " ses-focus\n" strbuf_append l @ da_free end
+    tabs? if tab-save end
+    tabs? if g_tabs @ da_len else 1 end upto
+        with i in
+            tabs? if g_tabs @ i @ da_get dup Tab.root@ swap Tab.win@ else g_root @ g_win @ end
+            with r w in
+                i @ if "ses-tab\n" strbuf_append end
+                r @ ses-emit
+                8 da_new r @ leaf-wins
+                with l in l @ w @ da_find strbuf_append_int " ses-focus\n" strbuf_append l @ da_free end
+            end
+        end
+    end
+    tabs? if g_tab @ strbuf_append_int " tab-go\n" strbuf_append end
     "\"set ts=" strbuf_append g_tabstop @ strbuf_append_int " sw=" strbuf_append g_sw @ strbuf_append_int
     g_expand @ if " et" else " noet" end strbuf_append
     g_number @ if " nu" else " nonu" end strbuf_append
@@ -7235,11 +7309,221 @@ word mouse-event
         g_mouse @ not if ret end
         # (where the windows are now)
         layout-all
+        k @ TUI_KEY_CLICK == tabs? and tui_mouse_row 0 == and if
+            tui_mouse_col tab-at-col dup 0 >= if tab-go else drop end ret
+        end
         k @ TUI_KEY_CLICK == if mouse-click ret end
         k @ TUI_KEY_DRAG == if mouse-drag ret end
         k @ TUI_KEY_RELEASE == if g_mdrag 0 ! ret end
         k @ TUI_KEY_WHEEL_UP == if -3 mouse-wheel ret end
         k @ TUI_KEY_WHEEL_DOWN == if 3 mouse-wheel ret end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Tab pages: each its own windows (:tabnew, gt gT, :tabclose ...), a
+#  line of their names at the top while there is more than one
+# ---------------------------------------------------------------------------
+
+#tabs? [*] -> [* | flag]
+# Whether there is more than one tab page (and so the tab line).
+word tabs? g_tabs @ da_len 1 > end
+
+#tab-save [*] -> [*]
+# The current tab page's windows kept in its record.
+word tab-save
+    g_tabs @ da_len 0 == if Tab.size halloc g_tabs @ swap da_push g_tabs swap ! g_tab 0 ! end
+    g_tabs @ g_tab @ da_get
+    with t in t @ g_root @ Tab.root! t @ g_wins @ Tab.wins! t @ g_win @ Tab.win! end
+end
+
+#tab-load [* | i] -> [*]
+# Tab page i's windows made the editor's.
+word tab-load
+    with i in
+        g_tabs @ i @ da_get
+        with t in g_root t @ Tab.root@ ! g_wins t @ Tab.wins@ ! g_win t @ Tab.win@ ! end
+        g_tab i @ !
+    end
+end
+
+#tab-go [* | i] -> [*]
+# To tab page i (round: past the last the first).
+word tab-go
+    with i in
+        tabs? not if ret end
+        visual? if visual-end end
+        g_mdrag 0 !
+        tab-save
+        i @ g_tabs @ da_len % dup 0 < if g_tabs @ da_len + end tab-load
+    end
+end
+
+#ex-tabnew [*] -> [*]
+# :tabnew [FILE]: a tab page after the current one, one window on the file
+# (on a new empty buffer without one).
+word ex-tabnew
+    ex-arg nip 0 > if ex-arg buf-open else "" tb_from buf-new end
+    tab-new
+end
+
+#tab-new [* | buf] -> [*]
+# A tab page after the current one, one window on the buffer.
+word tab-new
+    visual? if visual-end end
+    with b in
+        tab-save
+        Tab.size halloc
+        with t in
+            g_tabs @ g_tab @ 1 + t @ da_insert g_tabs swap !
+            g_wins 8 da_new !
+            b @ win-new
+            with w in NK_WIN w @ node-new g_root swap ! g_win w @ ! end
+            g_tab g_tab @ 1 + !
+            tab-save
+        end
+        g_win @ buf-shown
+    end
+end
+
+#wins-free [*, wins | root] -> [*]
+# A tab page's windows and layout freed.
+word wins-free
+    with ws r in
+        ws @ da_len upto
+            ws @ swap da_get
+            with w in w @ Win.buf@ Buf.tb@ w @ Win.cur@ tb_mark_free w @ hfree end
+        end
+        ws @ da_free
+        r @ node-free
+    end
+end
+
+#node-free [* | node] -> [*]
+word node-free
+    with n in
+        n @ Node.kids@ da_len upto n @ Node.kids@ swap da_get node-free end
+        n @ Node.kids@ da_free n @ hfree
+    end
+end
+
+#tab-close [* | i] -> [*]
+# Tab page i closed (not the last one), its windows with it.
+word tab-close
+    with i in
+        tabs? not if "the last tab page" say-err ret end
+        tab-save
+        g_tabs @ i @ da_get
+        with t in
+            t @ Tab.wins@ t @ Tab.root@ wins-free
+            g_tabs @ i @ da_remove 2drop t @ hfree
+        end
+        g_help_win @ if g_help_win @ all-wins da_find 0 < if g_help_win 0 ! end end
+        g_tab @ i @ >= g_tab @ 0 > and if g_tab g_tab @ 1 - ! end
+        g_tab @ i @ 1 - max 0 max g_tabs @ da_len 1 - min tab-load
+        g_tabs @ da_len 1 == if g_tabs @ 0 da_get hfree g_tabs @ da_clear drop g_tab 0 ! end
+    end
+end
+
+#ex-tabonly [*] -> [*]
+# :tabonly: the other tab pages closed.
+word ex-tabonly
+    while tabs? do
+        g_tab @ 0 == if 1 else 0 end tab-close
+    end
+end
+
+#all-wins [*] -> [* | list]
+# Every window of every tab page (a dyn_arr kept until the next call).
+word all-wins
+    g_allw @ da_clear drop
+    tabs? if tab-save end
+    tabs? if
+        g_tabs @ da_len upto
+            g_tabs @ swap da_get Tab.wins@
+            with ws in ws @ da_len upto ws @ swap da_get g_allw @ swap da_push g_allw swap ! end end
+        end
+    else
+        g_wins @ da_len upto g_wins @ swap da_get g_allw @ swap da_push g_allw swap ! end
+    end
+    g_allw @
+end
+
+#tab-name [* | i] -> [*, addr | len]
+# Tab page i's label: its number, its current window's file (its name)
+# and + when that buffer has changes (a new string).
+word tab-name
+    with i in
+        g_tabs @ i @ da_get Tab.win@ Win.buf@
+        with b in
+            32 strbuf_new i @ 1 + strbuf_append_int 32 strbuf_append_char
+            b @ buf-name path_base strbuf_append
+            b @ Buf.tb@ tb_modified? if " +" strbuf_append end
+            strbuf_detach
+        end
+    end
+end
+
+#draw-tabline [* | cols] -> [*]
+# The tab line, on the screen's first row: where each label ends kept for
+# the mouse.
+word draw-tabline
+    with cols in
+        tab-save
+        g_scr @ 0 0 1 cols @ 32 TUI_REVERSE tui_fill
+        strlist_new
+        g_tabs @ da_len upto tab-name strlist_push end
+        with names in
+            g_scr @ 0 0 names @ g_tab @ TUI_REVERSE TUI_BOLD tui_tabs drop
+            names @ strlist_len upto names @ swap strlist_get str_free end
+            names @ strlist_free
+        end
+    end
+end
+
+#tab-at-col [* | col] -> [* | i]
+# The tab page whose label the tab line has at the column (-1 for none).
+word tab-at-col
+    tab-save
+    g_tab_ends @ da_clear drop
+    0
+    g_tabs @ da_len upto
+        tab-name 2dup tui_width -rot str_free 3 + + dup g_tab_ends @ swap da_push g_tab_ends swap !
+    end
+    drop
+    with c in
+        g_tab_ends @ da_len upto
+            with i in g_tab_ends @ i @ da_get c @ > if i @ ret end end
+        end
+        -1
+    end
+end
+
+#ex-tabs [*] -> [*]
+# :tabs: the tab pages and their windows' files, over the windows.
+word ex-tabs
+    tabs? if tab-save end
+    256 strbuf_new
+    tabs? not if "Tab page 1\n" strbuf_append g_wins @ tab-files else
+        g_tabs @ da_len upto
+            with i in
+                "Tab page " strbuf_append i @ 1 + strbuf_append_int i @ g_tab @ == if " (current)" strbuf_append end
+                10 strbuf_append_char
+                g_tabs @ i @ da_get Tab.wins@ tab-files
+            end
+        end
+    end
+    strbuf_detach 2dup popup str_free
+end
+
+#tab-files [*, sb | wins] -> [* | sb]
+word tab-files
+    with sb ws in
+        ws @ da_len upto
+            ws @ swap da_get Win.buf@ buf-name
+            with a n in sb @ "    " strbuf_append a @ n @ strbuf_append 10 strbuf_append_char drop end
+        end
+        sb @
     end
 end
 
@@ -7928,6 +8212,7 @@ word draw
         g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ term? if term-resize else drop end end
         g_wins @ da_len upto g_wins @ swap da_get draw-win end
         g_root @ draw-seps
+        tabs? if cols @ draw-tabline end
         g_popup @ strbuf_len if rows @ cols @ draw-popup end
         g_cmp @ g_mode @ M_INSERT == and if rows @ cols @ draw-cmp end
         # the last row: the command line, a message or the mode
@@ -10754,6 +11039,7 @@ word lev-init
     32 strbuf_new g_hl_pat swap ! 8 da_new g_shl swap !
     32 strbuf_new g_cmp_typed swap !
     8 da_new g_qf swap ! 64 strbuf_new g_qf_title swap ! g_git 1 ! 4 da_new g_ses swap ! g_mouse 1 !
+    4 da_new g_tabs swap ! g_tab 0 ! 8 da_new g_tab_ends swap ! 8 da_new g_allw swap !
     32 strbuf_new g_pick_q swap ! 64 da_new g_pick_hits swap ! 32 strbuf_new g_pick_title swap !
     g_mode M_NORMAL !
     define-keys

@@ -521,8 +521,8 @@ word __lf_format_line
                 sb @ strbuf_free
             end
             # (the blocks this line opens and closes)
-            0 0
-            with i after_else in
+            0 0 0
+            with i after_else base in
                 while i @ __lf_npieces < do
                     i @ __lf_kind 0 == if
                         la @ i @ __lf_text
@@ -533,11 +533,18 @@ word __lf_format_line
                                 i __lf_npieces !
                             else
                                 t @ tn @ "else" streq if
-                                    after_else 1 !
+                                    after_else 1 ! base __lf_depth !
                                 else
                                     # (`else ... if`: the chain goes on, one `end`
-                                    # closes it)
-                                    t @ tn @ "if" streq after_else @ and not if t @ tn @ __lf_track end
+                                    # closes it; the `if` is the chain's when
+                                    # it comes in the else's own block, the
+                                    # blocks opened after the `else` closed)
+                                    t @ tn @ "if" streq after_else @ and __lf_depth base @ == and if
+                                        after_else 0 !
+                                    else
+                                        t @ tn @ __lf_track
+                                        __lf_depth base @ < if after_else 0 ! end
+                                    end
                                 end
                             end
                         end

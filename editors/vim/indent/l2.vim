@@ -146,6 +146,7 @@ function! s:Step(st, raw) abort
     return level
   endif
   let after_else = 0
+  let base = 0
   let index = 0
   for tok in tokens
     if tok ==# ':asm'
@@ -157,10 +158,18 @@ function! s:Step(st, raw) abort
       endif
       break
     endif
+    " (`else ... if`: the if is the chain's in the else's own block, the
+    " blocks opened after the else closed)
     if tok ==# 'else'
       let after_else = 1
-    elseif !(tok ==# 'if' && after_else)
+      let base = len(a:st.stack)
+    elseif tok ==# 'if' && after_else && len(a:st.stack) == base
+      let after_else = 0
+    else
       call s:Track(tok, a:st)
+      if after_else && len(a:st.stack) < base
+        let after_else = 0
+      endif
     endif
     let index += 1
   endfor

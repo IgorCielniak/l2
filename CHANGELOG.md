@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 fmt`, and the vim and emacs indentation, take an `if` after an `else`
+  on its line as the chain's (`else COND if`, closed by one `end`) only in
+  the else's own block, as the tree-sitter scanner does: the `if` of `1 if 2
+  else 3 end 4 if` opens a block of its own, which they missed before
+  (`stdlib/argparse.sl`, `bigint.sl`, `csv.sl`, `time.sl` and `url.sl` are
+  format-clean now).
 - `selfhost/l2s_ssa_c.sl` (l2c's SSA form and table encoder in L2) is
   source, edited by hand alongside main.c: `tools/gen_l2s_ssa.py` and
   `tools/l2s_ssa/` (its C-to-L2 translator, on pycparser) are gone, and so is

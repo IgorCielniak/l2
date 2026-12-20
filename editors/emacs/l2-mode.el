@@ -343,6 +343,7 @@ A string or quotation still open at the end of LINE stays open in STATE."
                         (1- depth)
                       depth))
              (after-else nil)
+             (base 0)
              (rest tokens))
         (while rest
           (let ((token (car rest)))
@@ -355,10 +356,18 @@ A string or quotation still open at the end of LINE stays open in STATE."
                   (aset state 2 level)))
               (setq rest nil))
              (t
+              ;; `else ... if': the if is the chain's in the else's own
+              ;; block, the blocks opened after the else closed.
               (cond
-               ((equal token "else") (setq after-else t))
-               ((and after-else (equal token "if")))
-               (t (l2--track token state)))
+               ((equal token "else")
+                (setq after-else t
+                      base (length (aref state 0))))
+               ((and after-else (equal token "if") (= (length (aref state 0)) base))
+                (setq after-else nil))
+               (t
+                (l2--track token state)
+                (when (and after-else (< (length (aref state 0)) base))
+                  (setq after-else nil))))
               (setq rest (cdr rest))))))
         level)))))
 

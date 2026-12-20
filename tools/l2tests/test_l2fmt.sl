@@ -117,6 +117,18 @@ test "upto and range blocks"
     "word upto 0 end\nword main\n    3 upto\n    drop 0\nend\n" assert-str=
 end
 
+# An `if` after an `else` on its line continues the chain only in the
+# else's own block: not after the `end` that closes it, nor in a block
+# opened after the `else`.
+test "an if after an else on its line"
+    "word f\n1 if 2 else 3 end 4 if\n5\nend\nend\n" format
+    "word f\n    1 if 2 else 3 end 4 if\n        5\n    end\nend\n" assert-str=
+    "word f\nx if\n6\nelse 1 for 2 end 3 if\n7\nend\nend\n" format
+    "word f\n    x if\n        6\n    else 1 for 2 end 3 if\n        7\n    end\nend\n" assert-str=
+    "word f\na if\nb\nelse c if 1 if 2 end\nd\nend\nend\n" format
+    "word f\n    a if\n        b\n    else c if 1 if 2 end\n        d\n    end\nend\n" assert-str=
+end
+
 global __fmt_files
 
 #__fmt_visit [*, path, path_len | type] -> [*]

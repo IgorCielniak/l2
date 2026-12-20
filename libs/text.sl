@@ -50,7 +50,9 @@
 #   [+16] length, [+24] its newlines.
 # Mark (16 bytes): [+0] position, [+8] gravity.
 # Undo node (48 bytes): [+0] parent, [+8] children (a dyn_arr), [+16] the
-#   edits (a dyn_arr), [+24] the child redo goes to, [+32] its number.
+#   edits (a dyn_arr), [+24] the child redo goes to, [+32] its number
+#   (the changes' order, in every buffer: later changes larger), [+40]
+#   when it was made (seconds since 1970).
 # Edit (40 bytes): [+0] position, [+8] deleted text, [+16] its length,
 #   [+24] inserted text, [+32] its length (both owned).
 
@@ -63,6 +65,7 @@ import fs.sl
 import quot.sl
 import regex.sl
 import gvars.sl
+import time.sl
 
 # ---------------------------------------------------------------------------
 #  Pieces
@@ -140,6 +143,7 @@ word __tb_node
         n @ 16 + 4 da_new !
         n @ 24 + 0 !
         n @ 32 + 0 !
+        n @ 40 + realtime drop !
         parent @ if
             parent @ 8 + dup @ n @ da_push !
             parent @ 24 + n @ !
@@ -697,6 +701,181 @@ end
 # How many changes were made from the change the buffer is at (tb_redo
 # takes one of them).
 word tb_branches 56 + @ 8 + @ da_len end
+
+#__tb_nodes [* | tb] -> [* | nodes]
+# Every node of the undo tree, the root first (a dyn_arr to free); not a
+# group open with no change yet (which ends as no node).
+word __tb_nodes
+    8 da_new
+    with tb all in
+        all @ tb @ 64 + @ da_push all swap !
+        0
+        with i in
+            while i @ all @ da_len < do
+                all @ i @ da_get 8 + @
+                with cs in
+                    cs @ da_len upto
+                        cs @ swap da_get
+                        dup tb @ 72 + @ == if dup 16 + @ da_len 0 == else 0 end
+                        if drop else all @ swap da_push all swap ! end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        all @
+    end
+end
+
+#__tb_kids [*, tb | node] -> [* | n]
+# The node's children, not counting a group open with no change yet.
+word __tb_kids
+    with tb nd in
+        nd @ 8 + @ da_len
+        tb @ 72 + @ dup if dup @ nd @ == swap 16 + @ da_len 0 == and if 1 - end else drop end
+    end
+end
+
+#tb_group_end_keep [* | tb] -> [* | node]
+# The group ended, the node the text is at.
+word tb_group_end_keep dup tb_group_end 56 + @ end
+
+#tb_undo_seq [* | tb] -> [* | n]
+# The number of the change the text is at (0: the text as opened): the
+# changes are numbered in the order they were made.
+word tb_undo_seq tb_group_end_keep 32 + @ end
+
+#tb_undo_time [*, tb | n] -> [* | seconds]
+# When change n was made (seconds since 1970; the root: when the text was
+# opened), -1 for no such change.
+word tb_undo_time
+    with tb k in
+        tb @ __tb_nodes
+        with all in
+            -1 all @ da_len upto all @ swap da_get dup 32 + @ k @ == if 40 + @ nip else drop end end
+            all @ da_free
+        end
+    end
+end
+
+#tb_undo_at_time [*, tb | seconds] -> [* | n]
+# The number of the last change made at or before the time (seconds since
+# 1970; 0: the text as opened), -1 when the text was opened after it.
+word tb_undo_at_time
+    with tb t in
+        tb @ __tb_nodes
+        with all in
+            -1 all @ da_len upto
+                all @ swap da_get
+                with nd in nd @ 40 + @ t @ <= if nd @ 32 + @ max end end
+            end
+            all @ da_free
+        end
+    end
+end
+
+#tb_undo_goto [*, tb | n] -> [* | flag]
+# Undoes and redoes changes until the text is as it was right after
+# change n (0: as opened), on whichever branch: 1, or 0 when there is no
+# such change.
+word tb_undo_goto
+    with tb k in
+        tb @ tb_group_end
+        tb @ __tb_nodes
+        with all in
+            0 all @ da_len upto all @ swap da_get dup 32 + @ k @ == if nip else drop end end
+            all @ da_free
+        end
+        with target in
+            target @ 0 == if 0 ret end
+            # (its path up to the root)
+            8 da_new
+            with path in
+                target @ while dup do path @ over da_push path swap ! @ end drop
+                # (back until the text is at a node on the path)
+                begin
+                    tb @ 56 + @
+                    with here in
+                        0 path @ da_len upto path @ swap da_get here @ == or end
+                        if break end
+                    end
+                    tb @ tb_undo drop
+                again
+                # (then down the path, each node's redo child the next)
+                tb @ 56 + @
+                with here in
+                    0 path @ da_len upto dup path @ swap da_get here @ == if nip else drop end end
+                    with at in
+                        at @ for
+                            path @ r@ 1 - da_get
+                            with kid in kid @ @ 24 + kid @ ! end
+                            tb @ tb_redo drop
+                        end
+                    end
+                end
+                path @ da_free
+            end
+            1
+        end
+    end
+end
+
+#tb_undo_step [*, tb | dir] -> [* | flag]
+# To the change made just before the one the text is at (dir -1) or just
+# after it (1), on whichever branch (vi's g- and g+): 1, or 0 when there
+# is none.
+word tb_undo_step
+    with tb d in
+        tb @ tb_undo_seq
+        tb @ __tb_nodes
+        with cur all in
+            -1 all @ da_len upto
+                all @ swap da_get 32 + @
+                with k in
+                    d @ 0 < if
+                        k @ cur @ < if dup 0 < if drop k @ else k @ max end end
+                    else
+                        k @ cur @ > if dup 0 < if drop k @ else k @ min end end
+                    end
+                end
+            end
+            all @ da_free
+            dup 0 < if drop 0 ret end
+            tb @ swap tb_undo_goto
+        end
+    end
+end
+
+#tb_undo_leaves [* | tb] -> [* | leaves]
+# The undo tree's leaves (the last change of each branch), oldest first:
+# a dyn_arr to free of their numbers, depths (the changes from the root)
+# and times, three cells each.
+word tb_undo_leaves
+    dup __tb_nodes
+    8 da_new
+    with tb all out in
+        all @ da_len upto
+            all @ swap da_get
+            with nd in
+                tb @ nd @ __tb_kids 0 == nd @ @ 0 != and if
+                    0 nd @ while dup @ do @ swap 1 + swap end drop
+                    with depth in
+                        # (in the numbers' order)
+                        out @ da_len 3 /
+                        with at in
+                            while at @ 0 > if out @ at @ 1 - 3 * da_get nd @ 32 + @ > else 0 end do at at @ 1 - ! end
+                            out out @ at @ 3 * nd @ 32 + @ da_insert !
+                            out out @ at @ 3 * 1 + depth @ da_insert !
+                            out out @ at @ 3 * 2 + nd @ 40 + @ da_insert !
+                        end
+                    end
+                end
+            end
+        end
+        all @ da_free
+        out @
+    end
+end
 
 #__tb_here [* | tb] -> [* | node]
 # The undo node the text is at: the parent of a group open with no change

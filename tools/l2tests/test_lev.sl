@@ -171,6 +171,22 @@ test "undo, redo, the repeat"
     text3 "x3." "o world\nsecond line\n  third\n" edits
 end
 
+test "the undo tree: g- g+, :earlier, :later, :undolist"
+    # (a, then b; undone, and c on another branch: g- goes to b's text)
+    "x\n" "ia\e\nib\e\nuic\e\ng-" "bax\n" edits
+    "x\n" "ia\e\nib\e\nuic\e\ng-g-g-g+g+" "bax\n" edits
+    "x\n" "ia\e\nib\e\nuic\e\n3g-g+" "ax\n" edits
+    "x\n" "ia\e\nib\e\nuic\e\n:earlier 3\r" "x\n" edits
+    "x\n" "ia\e\nib\e\nuic\e\n:earlier 3\r:later 2\r" "bax\n" edits
+    "x\n" "ia\e\nib\e\n:earlier 1h\r" "x\n" edits
+    "x\n" "ia\e\nib\e\n:earlier 1h\r:later 1h\r" "bax\n" edits
+    "e.txt" "x\n" "g-" "6x50" lev last-row "already at oldest change" assert-str=
+    "e.txt" "x\n" "ia\e\ng-" "6x50" lev last-row "the text as opened" assert-contains
+    "e.txt" "x\n" "ia\e\nib\e\nuic\e\n:undolist\r" "10x50" lev
+    out "number  changes  when" assert-contains
+    out "2        0 s ago" assert-contains
+end
+
 test "registers, marks, macros"
     text3 "\"ayyj\"ap" "hello world\nsecond line\nhello world\n  third\n" edits
     text3 "\"ayyjyy\"aP" "hello world\nhello world\nsecond line\n  third\n" edits

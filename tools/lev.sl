@@ -33,6 +33,7 @@
 #   x X D C s S Y          dl dh d$ c$ cl cc yy
 #   p P                    paste after, before      "{a-z}  a register
 #   u Ctrl-R               undo, redo (an undo tree: lev keeps every branch)
+#   g- g+                  the change before, after, in the order made (any branch)
 #   .                      repeat the last change   r{c} ~ J  replace, case, join
 #   m{a-z} '{a-z} `{a-z}   set a mark, back to its line, to it
 #   Ctrl-O Tab             back, forward in the jump list (G gg / ? n N * #
@@ -45,6 +46,7 @@
 #   :                      a command line (Up and Down: the ones before)
 #
 # Commands: :w [FILE]  :q  :q!  :wq  :x  :qa  :wa  :e FILE  :e!  :sp [FILE]
+# :earlier [N|Ns|Nm|Nh|Nd]  :later [...]  :undolist (the undo tree's branches)
 # :vs [FILE]  :close  :only  :res [N]  :vert CMD  :bn  :bp  :b N  :ls  :N (to line N)
 # :[range]s/re/text/[g]  :[range]d  :[range]> :[range]<  :noh  :set ts=N sw=N et noet nu nonu
 # ai noai hls nohls is nois.  The last search's matches are highlighted
@@ -2615,6 +2617,105 @@ word c-undo
     end
 end
 
+#ago [*, strbuf | seconds] -> [* | strbuf]
+# How long ago a time was (seconds since 1970), appended: "12 s ago".
+word ago
+    realtime drop swap - 0 max
+    with sb t in
+        t @ 60 < if sb @ t @ strbuf_append_int " s ago" strbuf_append ret end
+        t @ 3600 < if sb @ t @ 60 / strbuf_append_int " min ago" strbuf_append ret end
+        t @ 86400 < if sb @ t @ 3600 / strbuf_append_int " h ago" strbuf_append ret end
+        sb @ t @ 86400 / strbuf_append_int " days ago" strbuf_append
+    end
+end
+
+#say-change [*] -> [*]
+# The change the text is at, as the message: its number and when.
+word say-change
+    ctb tb_undo_seq
+    with k in
+        64 strbuf_new
+        cbuf Buf.tb@ tb_group_end_keep @ 0 == if "the text as opened, " strbuf_append else
+            "change #" strbuf_append k @ strbuf_append_int ", " strbuf_append
+        end
+        ctb k @ tb_undo_time ago strbuf_detach say-str
+    end
+end
+
+#undo-steps [*, n | dir] -> [*]
+# n steps back (dir -1) or on (1) in the order the changes were made, on
+# whichever branch (g- g+, :earlier, :later).
+word undo-steps
+    with n d in
+        0
+        n @ upto drop ctb d @ tb_undo_step if 1 + else break end end
+        0 == if d @ 0 < if "already at oldest change" else "already at newest change" end say ret end
+        cbuf Buf.last@ cpos! clamp-normal set-want say-change
+    end
+end
+
+#c-undo-step [* | dir] -> [*]
+# g- (-1) and g+ (1), count times.
+word c-undo-step count1 swap undo-steps end
+
+#undo-at-time [* | seconds] -> [*]
+# To the last change made at or before the time (seconds since 1970).
+word undo-at-time
+    # (before the text was opened: the text as opened)
+    ctb swap tb_undo_at_time 0 max
+    with k in
+        k @ ctb tb_undo_seq == if say-change ret end
+        ctb k @ tb_undo_goto drop
+        cbuf Buf.last@ cpos! clamp-normal set-want say-change
+    end
+end
+
+#ex-earlier-later [* | dir] -> [*]
+# :earlier and :later: N steps (1 without N), or Ns, Nm, Nh, Nd: the
+# text as it was that long before the change it is at (or after it).
+word ex-earlier-later
+    ex-arg
+    with d a n in
+        n @ 0 == if 1 d @ undo-steps ret end
+        a @ n @ + 1 - c@
+        with u in
+            u @ 115 == u @ 109 == or u @ 104 == or u @ 100 == or if
+                a @ n @ 1 - parse_int not if drop "a time: Ns, Nm, Nh or Nd" say-err ret end
+                u @ 109 == if 60 * end u @ 104 == if 3600 * end u @ 100 == if 86400 * end
+                ctb ctb tb_undo_seq tb_undo_time swap d @ * + undo-at-time
+            else
+                a @ n @ parse_int not if drop "a count, or Ns, Nm, Nh or Nd" say-err ret end
+                d @ undo-steps
+            end
+        end
+    end
+end
+
+#ex-undolist [*] -> [*]
+# :undolist: the last change of each branch of the undo tree, oldest
+# first: its number, the changes from the text as opened, when.
+word ex-undolist
+    ctb tb_undo_leaves
+    with ls in
+        ls @ da_len 0 == if "no changes" say ls @ da_free ret end
+        128 strbuf_new "number  changes  when" strbuf_append
+        ls @ da_len 3 / upto
+            3 *
+            with i in
+                10 strbuf_append_char
+                ls @ i @ da_get int>str
+                with na nn in na @ nn @ strbuf_append 8 nn @ - 1 max upto drop 32 strbuf_append_char end end
+                ls @ i @ 1 + da_get int>str
+                with na nn in na @ nn @ strbuf_append 9 nn @ - 1 max upto drop 32 strbuf_append_char end end
+                ls @ i @ 2 + da_get ago
+            end
+        end
+        strbuf_detach
+        with a n in a @ n @ popup a @ n @ str_free end
+        ls @ da_free
+    end
+end
+
 #c-join [*] -> [*]
 # J: count lines (two at least) joined, a space between them.
 word c-join
@@ -3477,6 +3578,9 @@ word define-commands
     "bp" q( -1 ex-buffer ) cmd-define
     "b" q( 0 ex-buffer ) cmd-define
     "ls" &ex-ls quot cmd-define
+    "earlier" q( -1 ex-earlier-later ) cmd-define
+    "later" q( 1 ex-earlier-later ) cmd-define
+    "undolist" &ex-undolist quot cmd-define
     "set" &ex-set quot cmd-define
     "noh" q( g_hls_on 0 ! ) cmd-define
     "d" &ex-delete quot cmd-define
@@ -3546,6 +3650,9 @@ word define-command-docs
     "bp" ":bp" "the buffer before" doc-cmd
     "b" ":b N" "buffer N (as :ls numbers them)" doc-cmd
     "ls" ":ls" "the buffers: % the window's, + one with changes not written" doc-cmd
+    "earlier" ":earlier [N|Ns|Nm|Nh|Nd]" "N changes back in the order they were made (g-), or the text as it was that long before" doc-cmd
+    "later" ":later [N|Ns|Nm|Nh|Nd]" "N changes on (g+), or the text as it was that long after" doc-cmd
+    "undolist" ":undolist" "the last change of each branch of the undo tree: its number, how many changes, when" doc-cmd
     "EDITING" doc-cmd-head
     "s" ":[range]s/re/text/[g]" "in each line, the first match of the regex (each one, with g) replaced by text, where \\1 ... are the groups; the character after s is the delimiter" doc-cmd
     "d" ":[range]d" "delete the lines" doc-cmd
@@ -3670,6 +3777,8 @@ word define-keys
     # commands
     KM_NORMAL "K" &c-hover quot key-map
     KM_NORMAL "gd" &c-definition quot key-map
+    KM_NORMAL "g-" q( -1 c-undo-step ) key-map
+    KM_NORMAL "g+" q( 1 c-undo-step ) key-map
     KM_NORMAL "<C-o>" &c-jump-back quot key-map
     KM_NORMAL "<Tab>" &c-jump-forward quot key-map
     KM_NORMAL "]d" q( 1 c-next-diag ) key-map
@@ -3859,6 +3968,7 @@ word define-key-docs
     KM_NORMAL "L2 FILES" doc-key-head
     KM_NORMAL "K" "the word at the cursor's effect, place and comment, in a box" doc-key
     KM_NORMAL "gd" "to the word's definition (in its file)" doc-key
+    KM_NORMAL "g- g+" "to the change made before, after this one, on whichever branch of the undo tree" doc-key
     KM_NORMAL "]d [d" "the next diagnostic, the one before" doc-key
     KM_NORMAL "MODES, WINDOWS, FILES" doc-key-head
     KM_NORMAL "v V" "visual mode: characters, lines (|visual|)" doc-key

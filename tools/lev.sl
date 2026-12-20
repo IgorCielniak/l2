@@ -40,10 +40,12 @@
 #   q{a-z} @{a-z} @@       record a macro, play it, again
 #   v V                    visual: characters, lines (o: the other end)
 #   Ctrl-W s v w h j k l c o   windows: split, side by side, next, move, close, only
+#   Ctrl-W + - < > _ | =   their sizes: higher, lower, wider, narrower, the most, equal
+#   Ctrl-W x r R K J H L   their places: exchange, rotate, to the top, bottom, left, right
 #   :                      a command line (Up and Down: the ones before)
 #
 # Commands: :w [FILE]  :q  :q!  :wq  :x  :qa  :wa  :e FILE  :e!  :sp [FILE]
-# :vs [FILE]  :close  :only  :bn  :bp  :b N  :ls  :N (to line N)
+# :vs [FILE]  :close  :only  :res [N]  :vert CMD  :bn  :bp  :b N  :ls  :N (to line N)
 # :[range]s/re/text/[g]  :[range]d  :[range]> :[range]<  :noh  :set ts=N sw=N et noet nu nonu
 # ai noai.  A range is N, N,M, . $ or %.
 #
@@ -149,6 +151,11 @@ const NK_WIN 0
 const NK_ROWS 1
 const NK_COLS 2
 
+# The least height of a window (a line of text and its status line) and
+# its least width.
+const WIN_MIN_H 2
+const WIN_MIN_W 1
+
 struct Buf
     field tb 8                  # the text (text.sl)
     field last 8                # where its last change was: undo puts the cursor there
@@ -218,6 +225,11 @@ struct Node
     field win 8
     field kids 8                # the children (a dyn_arr), for rows and columns
     field up 8                  # the parent, 0 for the root
+    field wt 8                  # its share of the parent's height (rows) or width (columns)
+    field row 8                 # where layout put it: its first row and column, its height
+    field col 8                 # and its width
+    field h 8
+    field w 8
 end
 
 global g_scr
@@ -286,6 +298,7 @@ global g_last_macro
 global g_pasting                # 1 between the paste markers
 global g_hl                     # each byte's class while a line is drawn (a strbuf)
 global g_ctrlw                  # 1 after Ctrl-W
+global g_vert                   # 1 while :vert runs its command (side by side, the width)
 global g_tstart                 # a text object's start (-1: the motion is not one)
 global g_compiler               # the compiler the checks run (a path)
 global g_compiler_n
@@ -719,6 +732,7 @@ word node-new
     Node.size halloc
     with k w n in
         n @ k @ Node.kind! n @ w @ Node.win! n @ 4 da_new Node.kids! n @ 0 Node.up!
+        n @ 1 Node.wt! n @ 0 Node.row! n @ 0 Node.col! n @ 0 Node.h! n @ 0 Node.w!
         w @ if w @ n @ Win.node! end
         n @
     end
@@ -735,31 +749,273 @@ word node-replace
     end
 end
 
+#node-ext [*, node | axis] -> [* | n]
+# The node's height (NK_ROWS) or width (NK_COLS), as layout gave it.
+word node-ext swap dup Node.h@ swap Node.w@ rot NK_ROWS == if drop else nip end end
+
+#node-ext! [*, node, axis | n] -> [*]
+word node-ext!
+    with n ax v in ax @ NK_ROWS == if n @ v @ Node.h! else n @ v @ Node.w! end end
+end
+
+#node-min [*, node | axis] -> [* | n]
+# The node's least height (NK_ROWS) or width (NK_COLS): its windows' least
+# sizes, and the │ between the ones side by side.
+word node-min
+    with n ax in
+        n @ Node.kind@ NK_WIN == if ax @ NK_ROWS == if WIN_MIN_H else WIN_MIN_W end ret end
+        n @ Node.kids@ 0
+        with kids m in
+            kids @ da_len upto
+                kids @ swap da_get ax @ node-min
+                n @ Node.kind@ ax @ == if m @ + else m @ max end m swap !
+            end
+            n @ Node.kind@ NK_COLS == ax @ NK_COLS == and if m @ kids @ da_len 1 - + ret end
+            m @
+        end
+    end
+end
+
+#node-count [*, node | axis] -> [* | n]
+# The windows the node has one above another (NK_ROWS) or side by side
+# (NK_COLS), at the most.
+word node-count
+    with n ax in
+        n @ Node.kind@ NK_WIN == if 1 ret end
+        n @ Node.kids@ 0
+        with kids m in
+            kids @ da_len upto
+                kids @ swap da_get ax @ node-count
+                n @ Node.kind@ ax @ == if m @ + else m @ max end m swap !
+            end
+            m @
+        end
+    end
+end
+
+#shares-fix [* | node] -> [*]
+# The node's children's shares made the room each has now.
+word shares-fix
+    with n in
+        n @ Node.kind@ NK_WIN == if ret end
+        n @ Node.kids@
+        with kids in
+            kids @ da_len upto kids @ swap da_get dup n @ Node.kind@ node-ext 1 max Node.wt! end
+        end
+    end
+end
+
+#share-mins [*, kids, axis | room] -> [*]
+# Each child under its least size raised to it, what that takes taken from
+# the others' room over theirs (when the room holds every least size).
+word share-mins
+    with kids ax room in
+        0 kids @ da_len upto kids @ swap da_get ax @ node-min + end
+        room @ > if ret end
+        kids @ da_len upto
+            kids @ swap da_get
+            with kid in
+                kid @ ax @ node-min kid @ ax @ node-ext -
+                with need in
+                    need @ 0 > if
+                        kid @ ax @ kid @ ax @ node-min node-ext!
+                        kids @ da_len upto
+                            kids @ swap da_get
+                            with o in
+                                o @ ax @ node-ext o @ ax @ node-min - need @ min 0 max
+                                with t in
+                                    o @ ax @ o @ ax @ node-ext t @ - node-ext!
+                                    need need @ t @ - !
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#share-out [*, node | room] -> [*]
+# The rows' (columns') room shared out among the children as their shares
+# say, each given its least size when the room holds them all: each
+# child's height (width) set.
+word share-out
+    with n room in
+        n @ Node.kids@ n @ Node.kind@ 0 0 0
+        with kids ax tot cum prev in
+            kids @ da_len upto kids @ swap da_get Node.wt@ 1 max tot @ + tot swap ! end
+            kids @ da_len upto
+                kids @ swap da_get
+                with kid in
+                    cum @ kid @ Node.wt@ 1 max + cum swap !
+                    room @ cum @ * tot @ /
+                    with to in kid @ ax @ to @ prev @ - node-ext! prev to @ ! end
+                end
+            end
+            kids @ ax @ room @ share-mins
+        end
+    end
+end
+
+#layout [*, node, row, col, h | w] -> [*]
+# Gives the node's windows their places: rows share the height (each
+# window's last row its status line), columns the width (a column of │
+# between two).
+word layout
+    with n r c h w in
+        n @ r @ Node.row! n @ c @ Node.col! n @ h @ Node.h! n @ w @ Node.w!
+        n @ Node.kind@ NK_WIN == if
+            n @ Node.win@
+            with win in
+                win @ r @ Win.row! win @ c @ Win.col!
+                win @ h @ 1 - 1 max Win.h! win @ w @ 1 max Win.w!
+            end
+            ret
+        end
+        n @ Node.kids@
+        with kids in
+            n @ Node.kind@ NK_ROWS == if
+                n @ h @ share-out
+                r @
+                with at in
+                    kids @ da_len upto
+                        kids @ swap da_get
+                        with kid in
+                            kid @ at @ c @ kid @ Node.h@ w @ layout
+                            at at @ kid @ Node.h@ + !
+                        end
+                    end
+                end
+            else
+                n @ w @ kids @ da_len 1 - - 0 max share-out
+                c @
+                with at in
+                    kids @ da_len upto
+                        kids @ swap da_get
+                        with kid in
+                            kid @ r @ at @ h @ kid @ Node.w@ layout
+                            at at @ kid @ Node.w@ + 1 + !
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#layout-all [*] -> [*]
+# Every window given its place on the screen (all of it but the last row).
+word layout-all
+    g_root @ 0 0 g_scr @ tui_rows 1 - 1 max g_scr @ tui_cols layout
+end
+
+#node-merge [* | node] -> [*]
+# Rows in rows (columns in columns) given up: the node's children put in
+# its place in its parent, sharing its share.
+word node-merge
+    with n in
+        n @ Node.kind@ NK_WIN == if ret end
+        n @ Node.up@ dup 0 == if drop ret end
+        with p in
+            p @ Node.kind@ n @ Node.kind@ != if ret end
+            n @ Node.kids@ 0
+            with kids tot in
+                kids @ da_len upto kids @ swap da_get Node.wt@ 1 max tot @ + tot swap ! end
+                p @ Node.kids@ dup n @ da_find
+                with at in
+                    at @ da_remove 2drop
+                    kids @ da_len upto
+                        with j in
+                            kids @ j @ da_get
+                            with kid in
+                                kid @ kid @ Node.wt@ 1 max n @ Node.wt@ * tot @ / 1 max Node.wt!
+                                kid @ p @ Node.up!
+                                p @ Node.kids@ at @ j @ + kid @ da_insert p @ swap Node.kids!
+                            end
+                        end
+                    end
+                end
+                kids @ da_free n @ hfree
+            end
+        end
+    end
+end
+
+#node-detach [* | node] -> [*]
+# Takes the node (not the root) out of the layout: its room given to the
+# next one beside it (the one before for the last), a parent left with one
+# child replaced by it.
+word node-detach
+    layout-all
+    with leaf in
+        leaf @ Node.up@
+        with par in
+            par @ shares-fix
+            par @ Node.kids@ dup leaf @ da_find
+            with kids i in
+                kids @ i @ da_remove 2drop
+                kids @ i @ kids @ da_len 1 - min da_get
+                dup Node.wt@ leaf @ Node.wt@ + par @ Node.kind@ NK_COLS == if 1 + end Node.wt!
+            end
+            par @ Node.kids@ da_len 1 == if
+                par @ Node.kids@ 0 da_get
+                with only in
+                    only @ par @ Node.wt@ Node.wt!
+                    par @ only @ node-replace
+                    par @ Node.kids@ da_free par @ hfree
+                    only @ node-merge
+                end
+            end
+        end
+        leaf @ 0 Node.up!
+    end
+end
+
+#win-room? [* | kind] -> [* | flag]
+# 1 when the current window has room for two above one another (NK_ROWS)
+# or side by side.
+word win-room?
+    with kind in
+        layout-all
+        g_win @ Win.node@ kind @ node-ext
+        kind @ NK_ROWS == if WIN_MIN_H 2 * else WIN_MIN_W 2 * 1 + end >=
+    end
+end
+
 #win-split [*, kind | buf] -> [*]
 # A window on the buffer above the current one (NK_ROWS) or left of it
-# (NK_COLS), made the current one: its cursor where the old one's is when
-# the buffer is the same.
+# (NK_COLS), made the current one, the two sharing its room: its cursor
+# where the old one's is when the buffer is the same.
 word win-split
+    layout-all
     with kind b in
         b @ win-new
         with nw in
             b @ cbuf == if nw @ Win.cur@ cpos tb_mark_set nw @ g_win @ Win.top@ Win.top! end
             g_win @ Win.node@
             with old in
+                old @ kind @ node-ext kind @ NK_COLS == if 1 - end 2 max
                 NK_WIN nw @ node-new
-                with leaf in
+                with room leaf in
+                    leaf @ room @ 2 / Node.wt!
                     old @ Node.up@ dup if Node.kind@ kind @ == else drop 0 end if
                         old @ Node.up@
-                        with par in par @ Node.kids@ dup old @ da_find leaf @ da_insert par @ swap Node.kids! end
+                        with par in
+                            par @ shares-fix
+                            par @ Node.kids@ dup old @ da_find leaf @ da_insert par @ swap Node.kids!
+                        end
                         leaf @ old @ Node.up@ Node.up!
                     else
                         kind @ 0 node-new
                         with par in
+                            par @ old @ Node.wt@ Node.wt!
                             old @ par @ node-replace
                             par @ Node.kids@ leaf @ da_push old @ da_push par @ swap Node.kids!
                             leaf @ par @ Node.up! old @ par @ Node.up!
                         end
                     end
+                    old @ room @ room @ 2 / - Node.wt!
                 end
             end
             g_win nw @ !
@@ -768,24 +1024,15 @@ word win-split
 end
 
 #win-close [* | win] -> [*]
-# Takes the window out of the layout and frees it (not the last one); the
-# window next to it becomes the current one.
+# Takes the window out of the layout and frees it (not the last one): its
+# room given to the one next to it; the first window becomes the current
+# one when it was.
 word win-close
     with w in
         g_wins @ da_len 2 < if ret end
         w @ Win.node@
         with leaf in
-            leaf @ Node.up@
-            with par in
-                par @ Node.kids@ dup leaf @ da_find da_remove 2drop
-                par @ Node.kids@ da_len 1 == if
-                    par @ Node.kids@ 0 da_get
-                    with only in
-                        par @ only @ node-replace
-                        par @ Node.kids@ da_free par @ hfree
-                    end
-                end
-            end
+            leaf @ node-detach
             leaf @ Node.kids@ da_free leaf @ hfree
         end
         g_wins @ dup w @ da_find da_remove 2drop
@@ -795,43 +1042,220 @@ word win-close
     end
 end
 
-#layout [*, node, row, col, h | w] -> [*]
-# Gives the node's windows their places: rows split the height (each
-# window's last row its status line), columns the width (a column of │
-# between two).
-word layout
-    with n r c h w in
-        n @ Node.kind@ NK_WIN == if
-            n @ Node.win@
-            with win in
-                win @ r @ Win.row! win @ c @ Win.col!
-                win @ h @ 1 - 1 max Win.h! win @ w @ 1 max Win.w!
+#win-axis-node [*, win | axis] -> [* | node]
+# The node in rows (NK_ROWS) or columns (NK_COLS) whose height (width) is
+# the window's: its own node, or the columns (rows) it is in; 0 when the
+# window has the whole height (width).
+word win-axis-node
+    with w ax in
+        w @ Win.node@
+        while dup Node.up@ dup if Node.kind@ ax @ != else drop 0 end do Node.up@ end
+        dup Node.up@ if ret end
+        drop 0
+    end
+end
+
+#share-take [*, node, axis | need] -> [* | need]
+# Up to need taken from the node's share, down to its least size: the need
+# left.
+word share-take
+    with o ax need in
+        o @ Node.wt@ o @ ax @ node-min - need @ min 0 max
+        with t in o @ o @ Node.wt@ t @ - Node.wt! need @ t @ - end
+    end
+end
+
+#node-resize [*, node | n] -> [*]
+# The node's height in rows (width in columns) made n, as far as its least
+# size and the others' leave it: the room it takes taken from the ones
+# after it first, the nearest first, then from the ones before; the room
+# it gives up given to the next one (the one before, for the last).
+word node-resize
+    with c n in
+        c @ Node.up@ dup Node.kind@ over Node.kids@
+        with p ax kids in
+            p @ shares-fix
+            kids @ c @ da_find kids @ da_len 0 0
+            with i k others tot in
+                k @ upto
+                    kids @ swap da_get
+                    dup Node.wt@ tot @ + tot swap !
+                    dup c @ != if ax @ node-min others @ + others swap ! else drop end
+                end
+                n @ tot @ others @ - min c @ ax @ node-min max
+                with to in
+                    to @ c @ Node.wt@ -
+                    c @ to @ Node.wt!
+                    with d in
+                        d @ 0 > if
+                            k @ i @ 1 + - upto i @ 1 + + kids @ swap da_get ax @ d @ share-take d swap ! end
+                            i @ upto i @ 1 - swap - kids @ swap da_get ax @ d @ share-take d swap ! end
+                        end
+                        d @ 0 < if
+                            i @ k @ 1 - < if i @ 1 + else i @ 1 - end kids @ swap da_get
+                            dup Node.wt@ d @ - Node.wt!
+                        end
+                    end
+                end
             end
-            ret
         end
-        n @ Node.kids@ dup da_len
-        with kids k in
-            n @ Node.kind@ NK_ROWS == if
-                h @ k @ /
-                with each in
-                    k @ upto
-                        with i in
-                            kids @ i @ da_get r @ i @ each @ * + c @
-                            i @ k @ 1 - == if h @ i @ each @ * - else each @ end w @ layout
-                        end
-                    end
-                end
-            else
-                w @ k @ 1 - - k @ /
-                with each in
-                    k @ upto
-                        with i in
-                            kids @ i @ da_get r @ c @ i @ each @ 1 + * + h @
-                            i @ k @ 1 - == if w @ i @ each @ 1 + * - else each @ end layout
+    end
+end
+
+#win-resize [*, axis | n] -> [*]
+# The current window's height (NK_ROWS: its lines of text) or width made n.
+word win-resize
+    layout-all
+    with ax n in
+        g_win @ ax @ win-axis-node
+        dup 0 == if drop ret end
+        n @ ax @ NK_ROWS == if 1 + end node-resize
+    end
+end
+
+#win-grow [*, axis | n] -> [*]
+# The current window's height (NK_ROWS) or width grown by n (shrunk, n
+# below 0).
+word win-grow
+    layout-all
+    with ax n in
+        g_win @ ax @ win-axis-node
+        dup 0 == if drop ret end
+        dup ax @ node-ext n @ + node-resize
+    end
+end
+
+#node-equalize [* | node] -> [*]
+# The windows under the node given the same room, as far as it goes: each
+# child's share the windows it has along the node's way.
+word node-equalize
+    with n in
+        n @ Node.kind@ NK_WIN == if ret end
+        n @ Node.kids@
+        with kids in
+            kids @ da_len upto
+                kids @ swap da_get
+                dup dup n @ Node.kind@ node-count Node.wt!
+                node-equalize
+            end
+        end
+    end
+end
+
+#win-exchange [* | n] -> [*]
+# Ctrl-W x: the current window and the next one in its rows or columns
+# (the one before, for the last; the nth with a count) change places and
+# sizes, the cursor staying where it was on the screen, in the other one.
+# Nothing when that one is split.
+word win-exchange
+    with n in
+        g_win @ Win.node@ dup Node.up@
+        with leaf p in
+            p @ 0 == if ret end
+            p @ Node.kids@ dup leaf @ da_find over da_len
+            with kids i k in
+                n @ if n @ 1 - else i @ k @ 1 - < if i @ 1 + else i @ 1 - end end
+                with j in
+                    j @ 0 < j @ k @ >= or j @ i @ == or if ret end
+                    kids @ j @ da_get
+                    with o in
+                        o @ Node.kind@ NK_WIN != if ret end
+                        leaf @ Node.win@ o @ Node.win@
+                        with a b in
+                            leaf @ b @ Node.win! b @ leaf @ Win.node!
+                            o @ a @ Node.win! a @ o @ Win.node!
+                            g_win b @ !
                         end
                     end
                 end
             end
+        end
+    end
+end
+
+#win-rotate [*, dir | n] -> [*]
+# Ctrl-W r (dir 1) and R (-1): the windows in the current one's rows or
+# columns moved on by one place, n times, the last one becoming the first
+# (the first the last), each keeping its size; none of them may be split.
+word win-rotate
+    with dir n in
+        g_win @ Win.node@ Node.up@
+        with p in
+            p @ 0 == if ret end
+            p @ Node.kids@
+            with kids in
+                kids @ da_len upto
+                    kids @ swap da_get Node.kind@ NK_WIN != if "cannot rotate: a window beside it is split" say-err ret end
+                end
+                n @ 1 max kids @ da_len % upto
+                    dir @ 0 > if
+                        kids @ da_pop 0 swap da_insert kids swap !
+                    else
+                        kids @ 0 da_remove da_push kids swap !
+                    end
+                end
+                p @ kids @ Node.kids!
+            end
+        end
+    end
+end
+
+#win-to-edge [*, kind | first] -> [*]
+# Ctrl-W K J H L: the current window moved to the top (kind NK_ROWS, first
+# 1), the bottom, the far left (NK_COLS, first 1) or the far right, the
+# whole width (height) its own and half the height (width).
+word win-to-edge
+    with kind first in
+        g_wins @ da_len 2 < if ret end
+        g_win @ Win.node@
+        with leaf in
+            leaf @ node-detach
+            g_root @ Node.kind@ kind @ == if
+                g_root @ shares-fix
+                0 g_root @ Node.kids@ da_len upto g_root @ Node.kids@ swap da_get Node.wt@ + end
+                leaf @ swap Node.wt!
+                g_root @ Node.kids@ first @ if 0 else dup da_len end leaf @ da_insert g_root @ swap Node.kids!
+                leaf @ g_root @ Node.up!
+            else
+                kind @ 0 node-new
+                with par in
+                    g_root @
+                    with old in
+                        leaf @ 1 Node.wt! old @ 1 Node.wt!
+                        par @ Node.kids@ first @ if leaf @ da_push old @ da_push else old @ da_push leaf @ da_push end
+                        par @ swap Node.kids!
+                        leaf @ par @ Node.up! old @ par @ Node.up!
+                        g_root par @ !
+                    end
+                end
+            end
+        end
+        g_count @ if kind @ g_count @ win-resize end
+    end
+end
+
+#ctrlw-layout [* | key] -> [* | done]
+# A key after Ctrl-W that sizes or moves the windows (a count before it
+# for how much): 1 when it was one.
+word ctrlw-layout
+    with k in
+        g_count @ 1 max
+        with n in
+            k @ 43 == if NK_ROWS n @ win-grow 1 ret end
+            k @ 45 == if NK_ROWS n @ neg win-grow 1 ret end
+            k @ 62 == if NK_COLS n @ win-grow 1 ret end
+            k @ 60 == if NK_COLS n @ neg win-grow 1 ret end
+            k @ 61 == if g_root @ node-equalize 1 ret end
+            k @ 95 == k @ 31 == or if NK_ROWS g_count @ dup 0 == if drop 100000 end win-resize 1 ret end
+            k @ 124 == if NK_COLS g_count @ dup 0 == if drop 100000 end win-resize 1 ret end
+            k @ 120 == k @ 24 == or if g_count @ win-exchange 1 ret end
+            k @ 114 == k @ 18 == or if 1 n @ win-rotate 1 ret end
+            k @ 82 == if -1 n @ win-rotate 1 ret end
+            k @ 75 == if NK_ROWS 1 win-to-edge 1 ret end
+            k @ 74 == if NK_ROWS 0 win-to-edge 1 ret end
+            k @ 72 == if NK_COLS 1 win-to-edge 1 ret end
+            k @ 76 == if NK_COLS 0 win-to-edge 1 ret end
+            0
         end
     end
 end
@@ -2419,14 +2843,29 @@ word win-at
     end
 end
 
+#user-split [* | kind] -> [*]
+# Ctrl-W s and v: the window split, the buffer in both (refused when there
+# is no room for two).
+word user-split
+    dup win-room? not if drop "not enough room" say-err ret end
+    cbuf win-split
+end
+
 #ctrlw-char [* | key] -> [*]
 # The key after Ctrl-W.
 word ctrlw-char
+    # (the windows' places as they are now: keys typed ahead come before a draw)
+    layout-all
     with k in
         g_win @ dup Win.row@ over Win.col@ rot Win.h@
         with r c h in
-            k @ 115 == k @ 19 == or k @ 83 == or if NK_ROWS cbuf win-split ret end
-            k @ 118 == k @ 22 == or if NK_COLS cbuf win-split ret end
+            # (a count typed after Ctrl-W)
+            k @ 49 >= k @ 57 <= and k @ 48 == g_count @ 0 > and or if
+                g_count g_count @ 10 * k @ 48 - + ! g_ctrlw 1 ! ret
+            end
+            k @ ctrlw-layout if ret end
+            k @ 115 == k @ 19 == or k @ 83 == or if NK_ROWS user-split ret end
+            k @ 118 == k @ 22 == or if NK_COLS user-split ret end
             k @ 119 == k @ 23 == or if
                 g_wins @ g_win @ da_find 1 + g_wins @ da_len % g_wins @ swap da_get g_win swap ! ret
             end
@@ -2765,8 +3204,38 @@ end
 #ex-split [* | kind] -> [*]
 # :sp and :vs: the window split, the file (or this buffer) in the new one.
 word ex-split
+    g_vert @ if drop NK_COLS end
+    dup win-room? not if drop "not enough room" say-err ret end
     ex-arg nip 0 > if ex-arg buf-open else cbuf end
     win-split
+end
+
+#ex-resize [*] -> [*]
+# :res [N]: the window's height made N lines, +N and -N grown and shrunk by
+# N, without N as high as it goes; the width, after :vert.
+word ex-resize
+    g_vert @ if NK_COLS else NK_ROWS end
+    with ax in
+        ex-arg
+        with a n in
+            n @ 0 == if ax @ 100000 win-resize ret end
+            a @ n @ parse_int not if drop "resize: a number" say-err ret end
+            a @ c@ 43 == a @ c@ 45 == or if ax @ swap win-grow ret end
+            ax @ swap 0 max win-resize
+        end
+    end
+end
+
+#ex-vert [*] -> [*]
+# :vert CMD: the command, side by side: :vert sp splits as :vs does, :vert
+# res sizes the width.
+word ex-vert
+    ex-arg dup 0 == if 2drop "vert: a command" say-err ret end
+    str_copy
+    with a n in
+        g_vert 1 ! a @ n @ ex-run g_vert 0 !
+        a @ n @ str_free
+    end
 end
 
 #ex-buffer [* | how] -> [*]
@@ -2940,6 +3409,10 @@ word define-commands
     "split" q( NK_ROWS ex-split ) cmd-define
     "vs" q( NK_COLS ex-split ) cmd-define
     "vsplit" q( NK_COLS ex-split ) cmd-define
+    "res" &ex-resize quot cmd-define
+    "resize" &ex-resize quot cmd-define
+    "vert" &ex-vert quot cmd-define
+    "vertical" &ex-vert quot cmd-define
     "close" q( g_wins @ da_len 1 > if g_win @ win-close else "the last window" say-err end ) cmd-define
     "only" q( while g_wins @ da_len 1 > do g_wins @ 0 da_get dup g_win @ == if drop g_wins @ 1 da_get end win-close end ) cmd-define
     "bn" q( 1 ex-buffer ) cmd-define
@@ -3007,6 +3480,8 @@ word define-command-docs
     "WINDOWS AND BUFFERS" doc-cmd-head
     "sp split" ":sp [FILE]" "split the window: the file (or this buffer) in a new one above" doc-cmd
     "vs vsplit" ":vs [FILE]" "split it side by side: the new window on the left" doc-cmd
+    "res resize" ":res [N]" "the window's height made N lines (+N, -N: grown, shrunk by N; without N: as high as it goes)" doc-cmd
+    "vert vertical" ":vert CMD" "the command side by side: :vert res [N] sizes the width, :vert sp [FILE] splits as :vs" doc-cmd
     "close" ":close" "close the window (not the last one)" doc-cmd
     "only" ":only" "close the other windows" doc-cmd
     "bn" ":bn" "the next buffer in the window" doc-cmd
@@ -3365,7 +3840,7 @@ word normal-key
             k @ swap call
             ret
         end
-        g_ctrlw @ if g_ctrlw 0 ! k @ ctrlw-char g_count 0 ! ret end
+        g_ctrlw @ if g_ctrlw 0 ! k @ ctrlw-char g_ctrlw @ not if g_count 0 ! end ret end
         k @ TUI_KEY_ESC == g_pend @ da_len 0 == and if
             g_op @ g_count @ or g_regsel @ 0 >= or if reset-op ret end
             g_mode @ M_NORMAL != if visual-end clamp-normal ret end
@@ -3388,7 +3863,7 @@ word normal-key
                 g_umode @ ea @ en @ km-get
                 if
                     ea @ en @ str_free g_pend @ da_clear drop qcall
-                    g_charq @ 0 == if g_count 0 ! end
+                    g_charq @ 0 == g_ctrlw @ not and if g_count 0 ! end
                     ret
                 end
                 drop
@@ -3397,8 +3872,8 @@ word normal-key
                 g_mode @ M_NORMAL == if KM_NORMAL else KM_VISUAL end ea @ en @ km-get
                 if
                     ea @ en @ str_free g_pend @ da_clear drop qcall
-                    # (a command waiting for a character keeps the count for it)
-                    g_charq @ 0 == if g_count 0 ! end
+                    # (a command waiting for a character, or for the key after Ctrl-W, keeps the count for it)
+                    g_charq @ 0 == g_ctrlw @ not and if g_count 0 ! end
                     ret
                 end
                 drop
@@ -4461,8 +4936,9 @@ word status-text
         w @ Win.buf@ Buf.tb@ tb_modified? if 5 else 1 end
         with a n extra in
             # (the bytes of the name that fit, from its end: whole characters)
-            n @ extra @ + wd @ > if
-                wd @ extra @ - 1 - 0 max
+            # (a column left between it and the position)
+            n @ extra @ + wd @ >= if
+                wd @ extra @ - 2 - 0 max
                 with keep in
                     n @ keep @ - 0 max
                     while dup n @ < if a @ over + c@ 192 band 128 == else 0 end do 1 + end
@@ -4556,15 +5032,11 @@ word draw-seps
         n @ Node.kids@
         with kids in
             kids @ da_len upto
-                with i in
-                    kids @ i @ da_get draw-seps
-                    n @ Node.kind@ NK_COLS == i @ kids @ da_len 1 - < and if
-                        kids @ i @ da_get
-                        while dup Node.kind@ NK_WIN != do Node.kids@ dup da_len 1 - da_get end
-                        Node.win@
-                        with w in
-                            g_scr @ w @ Win.row@ w @ Win.col@ w @ Win.w@ + w @ Win.h@ 1 + TUI_REVERSE tui_vline
-                        end
+                kids @ swap da_get
+                with kid in
+                    kid @ draw-seps
+                    n @ Node.kind@ NK_COLS == kid @ kids @ da_last != and if
+                        g_scr @ kid @ Node.row@ kid @ Node.col@ kid @ Node.w@ + kid @ Node.h@ TUI_REVERSE tui_vline
                     end
                 end
             end
@@ -4638,7 +5110,7 @@ end
 word draw
     g_scr @ tui_rows g_scr @ tui_cols
     with rows cols in
-        g_root @ 0 0 rows @ 1 - 1 max cols @ layout
+        layout-all
         # (a terminal's program told its window's size)
         g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ term? if term-resize else drop end end
         g_wins @ da_len upto g_wins @ swap da_get draw-win end
@@ -6823,10 +7295,26 @@ CTRL-W, THEN A KEY
     "h j k l" "the window left, below, above, right (the arrows too)" help-row
     "c q" "close the window (not the last one)" help-row
     "o" "only this window: the others closed" help-row
+    "+ -" "the window a line higher, lower (a count before <C-w>, or after it: that many)" help-row
+    "> <" "a column wider, narrower" help-row
+    "_ <C-_>" "as high as it goes (with a count: that many lines)" help-row
+    "|" "as wide as it goes (with a count: that many columns)" help-row
+    "=" "every window the same size, as far as it goes" help-row
+    "x <C-x>" "this window and the next change places (the one before, for the last; with a count, the Nth); the cursor stays where it was on the screen" help-row
+    "r <C-r>" "the windows in this one's row or column rotated: the last one first (none of them split)" help-row
+    "R" "rotated the other way: the first one last" help-row
+    "K J" "this window moved to the top, the bottom: the whole width, half the height" help-row
+    "H L" "moved to the far left, the far right: the whole height, half the width" help-row
     "
+A window is never less than a line of text and its status line high, and a
+column wide (a split without room for two is refused); a window grows
+taking lines (columns) from the ones after it, then from the ones before,
+and gives them to the next one.  When the terminal changes size the
+windows keep their shares of it.
+
 COMMANDS
 " strbuf_append
-    "sp vs close only bn bp b ls e" help-cmds-of
+    "sp vs close only res vert bn bp b ls e" help-cmds-of
 end
 
 #help-commands [* | sb] -> [* | sb]

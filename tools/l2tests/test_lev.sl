@@ -499,6 +499,281 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
     __lev_init 0 !
 end
 
+test "windows: sizes and places"
+    "b.txt" "b1\nb2\n" write-scratch 2drop
+    "c.txt" "c1\n" write-scratch 2drop
+    # Ctrl-W + - _ and :res: the height, a count before Ctrl-W or after it;
+    # never less than a line and the status line; the room taken from the next
+    # window, given to it (to the one before, for the last)
+    "s.txt" text3 ":sp b.txt\r^W2+" "10x30" lev
+    out " 1 b1
+ 2 b2
+~
+~
+~
+ b.txt               1:1  All
+ 1 hello world
+ 2 second line
+ s.txt               1:1  Top
+
+" assert-str=
+    "s.txt" text3 ":sp b.txt\r2^W-" "10x30" lev
+    out " 1 b1
+ b.txt               1:1  Top
+ 1 hello world
+ 2 second line
+ 3   third
+~
+~
+~
+ s.txt               1:1  All
+
+" assert-str=
+    "s.txt" text3 ":sp b.txt\r^W2-" "10x30" lev out " 1 b1\n b.txt               1:1  Top\n 1 hello world" assert-contains
+    "s.txt" text3 ":sp b.txt\r^W9-" "10x30" lev out " 1 b1\n b.txt               1:1  Top\n 1 hello world" assert-contains
+    "s.txt" text3 ":sp b.txt\r^W_" "10x30" lev
+    out " 1 b1
+ 2 b2
+~
+~
+~
+~
+ b.txt               1:1  All
+ 1 hello world
+ s.txt               1:1  Top
+
+" assert-str=
+    "s.txt" text3 ":sp b.txt\r:res\r" "10x30" lev out " b.txt               1:1  All\n 1 hello world\n s.txt" assert-contains
+    "s.txt" text3 ":sp b.txt\r^W3_" "10x30" lev
+    out " 1 b1
+ 2 b2
+~
+ b.txt               1:1  All
+ 1 hello world
+ 2 second line
+ 3   third
+~
+ s.txt               1:1  All
+
+" assert-str=
+    "s.txt" text3 ":sp b.txt\r:res 3\r" "10x30" lev out " 1 b1\n 2 b2\n~\n b.txt" assert-contains
+    "s.txt" text3 ":sp b.txt\r:res -2\r" "10x30" lev out " 1 b1\n b.txt" assert-contains
+    "s.txt" text3 ":sp b.txt\r:res 6\r^Wj:res +1\r" "10x30" lev
+    out " 1 b1
+ 2 b2
+~
+~
+~
+ b.txt               1:1  All
+ 1 hello world
+ 2 second line
+ s.txt               1:1  Top
+
+" assert-str=
+    # Ctrl-W =: the same height each
+    "s.txt" text3 ":sp b.txt\r:sp c.txt\r:res 1\r^W=" "10x30" lev
+    out " 1 c1
+~
+ c.txt               1:1  All
+ 1 b1
+ 2 b2
+ b.txt               1:1  All
+ 1 hello world
+ 2 second line
+ s.txt               1:1  Top
+
+" assert-str=
+    # Ctrl-W > < | and :vert res: the width, never less than a column
+    "s.txt" text3 ":vs b.txt\r^W5>" "6x40" lev
+    out " 1 b1                   │ 1 hello world
+ 2 b2                   │ 2 second line
+~                       │ 3   third
+~                       │~
+ b.txt         1:1  All │ …txt 1:1  All
+
+" assert-str=
+    "s.txt" text3 ":vs b.txt\r^Wl^W2<" "6x40" lev
+    out " 1 b1                │ 1 hello world
+ 2 b2                │ 2 second line
+~                    │ 3   third
+~                    │~
+ b.txt      1:1  All │ s.txt   1:1  All
+
+" assert-str=
+    "s.txt" text3 ":vs b.txt\r:vert res 4\r" "6x40" lev
+    out " 1 b│ 1 hello world
+ 2 b│ 2 second line
+~   │ 3   third
+~   │~
+ …t │ s.txt                    1:1  All
+
+" assert-str=
+    "s.txt" text3 ":vs b.txt\r^W|" "6x40" lev out " b.txt                       1:1  All │" assert-contains
+    "s.txt" text3 ":vs b.txt\r^W10|" "6x40" lev out " 1 b1     │ 1 hello world" assert-contains
+    "s.txt" text3 ":vs b.txt\r^W50<" "6x40" lev
+    out " │ 1 hello world
+ │ 2 second line
+~│ 3   third
+~│~
+…│ s.txt                       1:1  All
+
+" assert-str=
+    "s.txt" text3 ":vert sp b.txt\r" "6x40" lev out " b.txt    1:1  All │ s.txt     1:1  All" assert-contains
+    # (no room for another window: refused)
+    "s.txt" text3 ":sp\r:sp\r" "6x40" lev last-row "not enough room" assert-str=
+    "s.txt" text3 ":vs b.txt\r^W50<^Wv" "6x40" lev last-row "not enough room" assert-str=
+    # (the │ beside each window on the left, split or not)
+    "s.txt" text3 ":vs\r:sp\r" "12x40" lev
+    out " 1 hello world     │ 1 hello world
+ 2 second line     │ 2 second line
+ 3   third         │ 3   third
+~                  │~
+ s.txt    1:1  All │~
+ 1 hello world     │~
+ 2 second line     │~
+ 3   third         │~
+~                  │~
+~                  │~
+ s.txt    1:1  All │ s.txt     1:1  All
+
+" assert-str=
+    # the terminal's new size: each window keeps its share, at least its
+    # least size
+    "s.txt" text3 ":sp b.txt\r^W2-:l2 g_scr @ 20 30 tui_screen_resize\r" "10x30" lev
+    out " 1 b1
+ 2 b2
+~
+ b.txt               1:1  All
+ 1 hello world
+ 2 second line
+ 3   third
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+ s.txt               1:1  All
+
+" assert-str=
+    "s.txt" text3 ":sp b.txt\r^W_:l2 g_scr @ 5 30 tui_screen_resize\r" "10x30" lev
+    out " 1 b1
+ b.txt               1:1  Top
+ 1 hello world
+ s.txt               1:1  Top
+
+" assert-str=
+    "s.txt" text3 ":vs b.txt\r^W5<:l2 g_scr @ 6 60 tui_screen_resize\r" "6x40" lev
+    out " 1 b1                │ 1 hello world
+ 2 b2                │ 2 second line
+~                    │ 3   third
+~                    │~
+ b.txt      1:1  All │ s.txt                       1:1  All
+
+" assert-str=
+    # Ctrl-W x: the window and the next change places, the cursor staying
+    # where it was on the screen (the dd is in b.txt)
+    "s.txt" text3 ":sp b.txt\r:sp c.txt\r^Wxdd" "10x30" lev
+    out " 1 b2
+ b.txt [+]           1:1  All
+ 1 c1
+ c.txt               1:1  All
+ 1 hello world
+ 2 second line
+ 3   third
+~
+ s.txt               1:1  All
+
+" assert-str=
+    # Ctrl-W r R: rotated, each window keeping its size and its cursor
+    "s.txt" text3 ":sp b.txt\r:sp c.txt\r^Wr" "10x30" lev
+    out " 1 hello world
+ 2 second line
+ 3   third
+~
+ s.txt               1:1  All
+ 1 c1
+ c.txt               1:1  All
+ 1 b1
+ b.txt               1:1  Top
+
+" assert-str=
+    "s.txt" text3 ":sp b.txt\r:sp c.txt\r^WRdd" "10x30" lev
+    out " 1 b1
+ b.txt               1:1  Top
+ 1 hello world
+ 2 second line
+ 3   third
+~
+ s.txt               1:1  All
+ 1
+ c.txt [+]           1:1  All
+
+" assert-str=
+    "s.txt" text3 ":sp b.txt\r:sp c.txt\r2^Wr" "10x30" lev out " 1 b1\n b.txt               1:1  Top\n 1 hello world" assert-contains
+    "s.txt" text3 ":sp b.txt\r:vs c.txt\r^Wj^Wr" "10x60" lev last-row "cannot rotate: a window beside it is split" assert-str=
+    # Ctrl-W K J H L: to the top, the bottom, the far left, the far right,
+    # its cursor kept
+    "s.txt" text3 ":sp b.txt\r:vs c.txt\r^Wjj^WK" "10x30" lev
+    out " 1 hello world
+ 2 second line
+ 3   third
+ s.txt               2:1  All
+ 1 c1         │ 1 b1
+~             │ 2 b2
+~             │~
+~             │~
+ …xt 1:1  All │ …txt 1:1  All
+
+" assert-str=
+    "s.txt" text3 ":sp b.txt\r:vs c.txt\r^WJ" "10x30" lev
+    out " 1 b1
+ b.txt               1:1  Top
+ 1 hello world
+ s.txt               1:1  Top
+ 1 c1
+~
+~
+~
+ c.txt               1:1  All
+
+" assert-str=
+    "s.txt" text3 ":sp b.txt\r:vs c.txt\r^WH" "10x30" lev
+    out " 1 c1         │ 1 b1
+~             │ 2 b2
+~             │~
+~             │ …txt 1:1  All
+~             │ 1 hello world
+~             │ 2 second line
+~             │ 3   third
+~             │~
+ …xt 1:1  All │ …txt 1:1  All
+
+" assert-str=
+    "s.txt" text3 ":sp b.txt\r:vs c.txt\r^WL" "10x30" lev
+    out " 1 b1         │ 1 c1
+ 2 b2         │~
+~             │~
+ …xt 1:1  All │~
+ 1 hello world│~
+ 2 second line│~
+ 3   third    │~
+~             │~
+ …xt 1:1  All │ …txt 1:1  All
+
+" assert-str=
+    "s.txt" text3 ":sp b.txt\r:vs c.txt\r3^WK" "10x30" lev out " 1 c1\n~\n~\n c.txt" assert-contains
+    # the help tells of them
+    "s.txt" text3 ":help windows\r" "80x100" lev
+    out "  x <C-x>" assert-contains out "  K J" assert-contains out "  :res [N]" assert-contains
+    "s.txt" text3 ":help :vert\r" "8x80" lev out "  :vert CMD" assert-contains
+end
+
 test "programs in windows: :term, :run, :repl, a place's line, :doc"
     # :term CMD: its output as a terminal shows it (vt.sl: colours, a lone
     # \r writing its line again, a line too long for the window on rows of

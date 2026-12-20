@@ -1505,7 +1505,12 @@ to a command's. Its keys are vi's:
 - **Visual mode** (`v` characters, `V` lines) selects with the motions; an
   operator acts on the selection, `p` replaces it.
 - **Windows**: `:sp` and `:vs` split, Ctrl-W with `h j k l w c o` moves between
-  them and closes them.
+  them and closes them. Ctrl-W `+ - < > _ |` (a count for how much) and `=` size
+  them, `:res [N]` and `:vert res [N]` too; Ctrl-W `x` exchanges a window with the
+  next, `r` and `R` rotate a row or column of them, `K J H L` move one to the top,
+  the bottom, the far left or right. Each keeps its share of the screen when the
+  terminal changes size, and none gets less than a line of text and its status
+  line, or a column.
 - **Commands**: `:w [FILE]`, `:q`, `:wq`, `:x`, `:qa`, `:wa`, `:e FILE`, `:e!`,
   `:bn`, `:bp`, `:b N`, `:ls`, `:N`, `:[range]s/re/text/[g]` (regex.sl), `:[range]d`,
   `:[range]>`, `:[range]<`,

@@ -6,6 +6,17 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- lev: windows are sized and moved as in vim: Ctrl-W `+ - < > _ |` (with a
+  count before or after Ctrl-W) and `=`, `:res [N]` and `:vert res [N]`
+  (`:vert sp` splits as `:vs`); Ctrl-W `x` exchanges a window with the next,
+  `r` and `R` rotate the ones in a row or column, `K J H L` move one to an
+  edge of the screen. Each window keeps its share of its row or column when
+  the terminal changes size and is never less than a line of text and its
+  status line high (a column wide); a split without room for two is refused.
+  Fixed on the way: the │ beside a split window on the left was drawn along
+  its last window only, a count before Ctrl-W was dropped, Ctrl-W h j k l
+  typed ahead of a redraw went by the windows' old places, and a status
+  line's cut name ran into the cursor's position.
 - lev: `:help [TOPIC]` (`:h`, F1) shows the help in the window, q puts back
   what it showed: the modes, each mode's keys and the `:` commands listed
   from the keymaps and the command table (a script's with what `key-doc` and

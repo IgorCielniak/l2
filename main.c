@@ -67181,7 +67181,7 @@ static int cli_conflict(const char *a, const char *b, const char *reason) {
  * artifact asked for: an error (exit status 2) for the first one found, in
  * the order l2s checks them too (its check-option-combinations); 0 when
  * there is none. */
-static int check_option_combinations(const char *artifact) {
+static int check_option_combinations(const char *artifact, int olevel) {
     static const char *const no_repl[] = {"-o", "--emit-asm", "--emit-ir", "--emit-tokens", "--run", "--dbg",
                                           "--artifact", "--watch", "--check", "--no-artifact", "--ct-run-main",
                                           "--script", "--leak-check", NULL};
@@ -67252,6 +67252,17 @@ static int check_option_combinations(const char *artifact) {
     }
     if ((a = cli_given_any(library_opts)) && exe)
         return cli_conflict(a, art, "it is for a library (--artifact shared, static, obj or module)");
+    if (cli_given("--fast-build") && olevel >= 1) {
+        char level[8];
+        snprintf(level, sizeof level, "-O%d", olevel);
+        return cli_conflict("--fast-build", level, "--fast-build compiles without optimizations");
+    }
+    if (cli_given("--hot-words")) {
+        if (cli_given("--fast-build")) return cli_conflict("--hot-words", "--fast-build", "--fast-build does no inlining");
+        if (olevel == 0) return cli_conflict("--hot-words", "-O0", "-O0 does no inlining");
+        if (cli_given("--no-auto-inline"))
+            return cli_conflict("--hot-words", "--no-auto-inline", "--no-auto-inline turns inlining off");
+    }
     if (cli_given("--events-stream")) {
         if (cli_given("--no-events")) {
             fprintf(stderr, "[error] --events-stream cannot be combined with --no-events\n");
@@ -67461,6 +67472,7 @@ static int l2_cli_main(int argc, char **argv) {
     const char *output = NULL;
     const char *artifact = "exe";
     bool c_abi = false;
+    int olevel = -1;            /* the last -O given (-1: none, -O1's code) */
     bool o0 = false, o2 = false, fast_build = false, no_stack_check = false, no_peephole = false, no_folding = false;
     bool no_loop_unroll = false, no_auto_inline = false, leak_check = false, no_asm_opt = false;
     const char *temp_dir = "build";
@@ -67570,12 +67582,12 @@ static int l2_cli_main(int argc, char **argv) {
             c_abi = true;
             continue;
         }
-        if (strcmp(arg, "-O0") == 0) { o0 = true; continue; }
-        if (strcmp(arg, "-O2") == 0) { o2 = true; continue; }
-        if (strcmp(arg, "-O3") == 0) { o2 = true; g_ir_enabled = true; continue; }
+        if (arg[1] == 'O' && arg[2] >= '0' && arg[2] <= '3' && !arg[3]) {
+            olevel = arg[2] - '0';
+            continue;
+        }
         if (strcmp(arg, "--dump-ir") == 0) { g_ir_dump = true; continue; }
         if (strcmp(arg, "--ir-report") == 0) { g_ir_report = true; continue; }
-        if (strcmp(arg, "-O1") == 0) continue;
         if (strcmp(arg, "--fast-build") == 0) { fast_build = true; continue; }
         if (strcmp(arg, "--align") == 0) { emit_align = true; continue; }
         if ((strcmp(arg, "--stack-size") == 0 || strcmp(arg, "--rstack-size") == 0) && i + 1 < argc) {
@@ -67899,7 +67911,11 @@ static int l2_cli_main(int argc, char **argv) {
     }
 
     {
-        int rc = check_option_combinations(artifact);
+        /* (the last -O given counts) */
+        o0 = olevel == 0;
+        o2 = olevel >= 2;
+        g_ir_enabled = olevel == 3;
+        int rc = check_option_combinations(artifact, olevel);
         if (rc) return rc;
     }
     if (repl) return cli_repl(inputs.len ? inputs.data[0] : NULL, &include_dirs, temp_dir, argv);

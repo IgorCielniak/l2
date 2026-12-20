@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The last `-O` given counts (`-O0` won over any other before, wherever
+  it came), and `-O4` and the like are unknown options in l2s as in l2c.
+  `--fast-build` with `-O1`, `-O2` or `-O3` is refused, and so is
+  `--hot-words` with `--fast-build`, `-O0` or `--no-auto-inline`, where
+  nothing is inlined (it was read and ignored). Both compilers.
 - The options that print something and exit win over the rest of the
   command line, whose options are then not checked, in a fixed order:
   `--help`, `--version`, `--explain`, `--check-integrity`, `--docs` (and

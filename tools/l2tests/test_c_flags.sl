@@ -24,7 +24,9 @@
 # * -v alone is level 1, -vv to -vvvv the levels 2 to 4, a level above 4
 #   is refused; --docs-query alone is --docs; --docs FILE lists the words
 #   of FILE and what it imports; the options that print something and
-#   exit win, in a fixed order, over the others;
+#   exit win, in a fixed order, over the others; the last -O counts;
+#   --fast-build with an optimization level and --hot-words where nothing
+#   is inlined are refused;
 # * --clean removes the compilers' files from the temp directory (a
 #   source's only, when one is given), nothing else, and the directory
 #   when it ends up empty;
@@ -384,6 +386,9 @@ test-each "options that cannot be used together"
     ( "--ct-argv;a" "[error] --ct-argv needs --ct-run-main, --script or --leak-check" )
     ( "--c-abi" "[error] --c-abi requires --artifact shared, static, obj or module" )
     ( "--events-filter;x" "[error] --events-filter needs --events-stream" )
+    ( "--fast-build;-O2" "[error] --fast-build cannot be used with -O2: --fast-build compiles without optimizations" )
+    ( "-O3;--fast-build" "[error] --fast-build cannot be used with -O3: --fast-build compiles without optimizations" )
+    ( "--fast-build;-O0;-O1" "[error] --fast-build cannot be used with -O1: --fast-build compiles without optimizations" )
     with aa an ma mn in
         "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
         with src srcn in
@@ -522,6 +527,43 @@ test-each "print-and-exit options win"
         compile aa @ an @ semi-args temp-dir run
         assert-ok
         tout ea @ en @ assert-starts-with
+    end
+end
+
+test "-O: the last one counts"
+    "ol.sl" "import stdlib.sl\nword sq dup * end\nword main 3 sq puti cr 0 end\n" write-scratch
+    with src srcn in
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--no-cache" cmd_arg "-O0" cmd_arg "-O3" cmd_arg
+        "--ir-report" cmd_arg temp-dir run
+        assert-ok
+        terr "[ir] sq: compiled" assert-contains
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--no-cache" cmd_arg "-O3" cmd_arg "-O0" cmd_arg
+        "--ir-report" cmd_arg temp-dir run
+        assert-ok
+        terr "[ir]" assert-not-contains
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "-O4" cmd_arg temp-dir run
+        terr "unknown option: -O4" assert-contains
+        # (--fast-build with -O0 after a level: no optimizations either way)
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "-O2" cmd_arg "-O0" cmd_arg "--fast-build" cmd_arg
+        temp-dir run
+        assert-ok
+    end
+end
+
+# --hot-words FILE with the options that turn inlining off: refused.
+test-each "--hot-words without inlining"
+    ( "--fast-build" "[error] --hot-words cannot be used with --fast-build: --fast-build does no inlining" )
+    ( "-O0" "[error] --hot-words cannot be used with -O0: -O0 does no inlining" )
+    ( "--no-auto-inline" "[error] --hot-words cannot be used with --no-auto-inline: --no-auto-inline turns inlining off" )
+    ( "-O0;-O2" "" )
+    with aa an ma mn in
+        "ol.sl" "import stdlib.sl\nword sq dup * end\nword main 3 sq puti cr 0 end\n" write-scratch
+        "hot.txt" "sq\n" write-scratch
+        with src srcn hot hotn in
+            compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--hot-words" cmd_arg hot @ hotn @ cmd_arg
+            aa @ an @ semi-args temp-dir run
+            mn @ if rc 2 assert= terr ma @ mn @ assert-contains else assert-ok end
+        end
     end
 end
 

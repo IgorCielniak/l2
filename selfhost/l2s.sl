@@ -20831,6 +20831,10 @@ inline :asm opt-linkf { lea rax, [rel l2s_vars + 0x4408]
     sub r12, 8
     mov [r12], rax
 } ;  # the first link file given (FILE.o, .a, .so), 0 for none
+inline :asm opt-olev { lea rax, [rel l2s_vars + 0x4410]
+    sub r12, 8
+    mov [r12], rax
+} ;   # the last -O given, plus 1 (0: none)
 inline :asm ct-rtstr { lea rax, [rel l2s_vars + 0x43f8]
     sub r12, 8
     mov [r12], rax
@@ -37538,6 +37542,20 @@ word check-option-combinations
         isexe @ if
             "--extern-runtime" given? if "--extern-runtime" "it is for a library (--artifact shared, static, obj or module)" art-conflict end
             "--library-dce" given? if "--library-dce" "it is for a library (--artifact shared, static, obj or module)" art-conflict end
+        end
+        "--fast-build" given? opt-olev @ 2 >= and if
+            ct-tb-n @
+            with s in
+                "-O" tb-append opt-olev @ 1 - tb-dec
+                "--fast-build" ct-tb s @ + ct-tb-n @ s @ - "--fast-build compiles without optimizations" conflict
+            end
+        end
+        "--hot-words" given? if
+            "--fast-build" given? if "--hot-words" "--fast-build" "--fast-build does no inlining" conflict end
+            opt-olev @ 1 == if "--hot-words" "-O0" "-O0 does no inlining" conflict end
+            "--no-auto-inline" given? if
+                "--hot-words" "--no-auto-inline" "--no-auto-inline turns inlining off" conflict
+            end
         end
         "--events-stream" given? "--no-events" given? and if
             "--events-stream cannot be combined with --no-events" die-opt
@@ -70658,12 +70676,10 @@ word main
                     "-v" a @ 2 + n @ 2 - long-value
                 else opt @ 'W' == if
                     a @ 2 + n @ 2 - warn-option
-                else opt @ 'O' == n @ 3 == and if
+                else opt @ 'O' == n @ 3 == and a @ 2 + c@ '0' >= and a @ 2 + c@ '3' <= and if
+                    # (the last one counts: set after the options are read)
                     opt-oset 1 !
-                    # (l2c's optimizer levels; -O3: -O2 and the SSA form)
-                    a @ 2 + c@ '0' == if opt-nopass 7 ! opt-o0 1 ! end
-                    a @ 2 + c@ '2' == a @ 2 + c@ '3' == or if opt-o2 1 ! end
-                    a @ 2 + c@ '3' == if opt-o3 1 ! end
+                    opt-olev a @ 2 + c@ '0' - 1 + !
                 else opt @ 0 != if
                     ct-tb-n @
                     with s in
@@ -70693,6 +70709,11 @@ word main
                 2 exit
             end
         end
+        # (l2c's optimizer levels, the last -O given; -O3: -O2 and the SSA
+        # form)
+        opt-olev @ 1 == if opt-nopass dup @ 7 bor ! opt-o0 1 ! end
+        opt-olev @ 3 >= if opt-o2 1 ! end
+        opt-olev @ 4 == if opt-o3 1 ! end
         check-option-combinations
         put-runtime-globals
         # (--coverage: the ops' places kept, as for --dump-cfg (1), its

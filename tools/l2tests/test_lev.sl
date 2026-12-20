@@ -493,6 +493,33 @@ test "sessions: :mksession, :source"
     last-row "7" assert-str=
 end
 
+#lines50 [*] -> [*, addr | len]
+word lines50 64 strbuf_new 50 upto 1 + swap "line " strbuf_append swap strbuf_append_int 10 strbuf_append_char end strbuf_detach end
+
+test "the mouse: clicks, the wheel, drags (selections, status lines, separators)"
+    lines50
+    with ta tn in
+        # (SGR reports: ESC [ < button ; column ; row M, m when let go; from 1)
+        "m.txt" ta @ tn @ "\e[<0;8;5M\e[<0;8;5m" "12x40" lev out "5:5" assert-contains
+        "m.txt" ta @ tn @ "\e[<65;8;5M" "12x40" lev out " 4 line 4" assert-contains out " 3 line 3" assert-not-contains
+        "m.txt" ta @ tn @ "\e[<65;8;5M\e[<65;8;5M\e[<64;8;5M" "12x40" lev out " 4 line 4\n" assert-contains
+        "m.txt" ta @ tn @ "\e[<65;8;5M" "12x40" lev out "4:1" assert-contains
+        "m.txt" ta @ tn @ "\e[<0;6;2M\e[<32;8;4M\e[<0;8;4m" "12x40" lev last-row "-- VISUAL --" assert-str=
+        # (a click in another window makes it the current one; a status
+        # line and a separator move with a drag)
+        "m.txt" ta @ tn @ ":sp\r\n\e[<0;5;10M" "14x40" lev out "4:2" assert-contains
+        "m.txt" ta @ tn @ ":sp\r\n\e[<0;5;6M\e[<32;5;9M\e[<0;5;9m" "14x40" lev
+        out 10 split_char
+        with rows in rows @ 8 strlist_get " m.txt" starts_with? assert-true rows @ strlist_free end
+        "m.txt" ta @ tn @ ":vs\r\n\e[<0;40;3M\e[<32;30;3M\e[<0;30;3m" "14x80" lev
+        out " m.txt              1:1  Top │" assert-contains
+        # (:set nomouse: the clicks do nothing)
+        "m.txt" ta @ tn @ ":set nomouse\r\n\e[<0;8;5M" "12x40" lev out "1:1" assert-contains
+        ta @ tn @ str_free
+    end
+    "abcdef\nghijkl\n" "\e[<0;6;2M\e[<32;7;1M\e[<0;7;1m\nd" "abcjkl\n" edits
+end
+
 test "the screen: line numbers, the status line, the mode"
     "s.txt" text3 "jw" "6x40" lev
     out " 1 hello world

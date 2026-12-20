@@ -51,6 +51,10 @@
 #   Ctrl-W x r R K J H L   their places: exchange, rotate, to the top, bottom, left, right
 #   :                      a command line (Up and Down: the ones before)
 #
+# The mouse: a click puts the cursor there (its window the current one),
+# a drag selects (or moves a status line, a separator), the wheel scrolls
+# the window under it; :set nomouse leaves the mouse to the terminal.
+#
 # Sessions: :mksession [FILE] writes the buffers, the windows and the
 # options as an L2 script (Session.sl); lev -S FILE or :source FILE makes
 # them again.
@@ -449,6 +453,9 @@ global g_qf                     # the quickfix list: Qf records (a dyn_arr), the
 global g_qf_i
 global g_qf_buf                 # ... its buffer (0: not made yet), and what made it (a strbuf)
 global g_qf_title
+global g_mouse                  # 1: the mouse clicks, drags and scrolls (:set mouse)
+global g_mdrag                  # what the button down drags: 0 nothing, 1 a selection, 2 a status
+global g_mdrag_win              # ... line, 3 a separator; and the window
 global g_session                # -S's session (a string; 0: none)
 global g_session_n
 global g_ses                    # a session being made again: the frames of its windows (a dyn_arr)
@@ -4072,6 +4079,8 @@ word ex-set
                 a @ n @ "hls" streq a @ n @ "hlsearch" streq or if g_hls 1 ! g_hls_on 1 ! end
                 a @ n @ "nohls" streq a @ n @ "nohlsearch" streq or if g_hls 0 ! end
                 a @ n @ "git" streq if g_git 1 ! git-forget-all end
+                a @ n @ "mouse" streq if g_mouse 1 ! 1 tui_mouse end
+                a @ n @ "nomouse" streq if g_mouse 0 ! 0 tui_mouse end
                 a @ n @ "nogit" streq if g_git 0 ! git-forget-all end
                 a @ n @ "is" streq a @ n @ "incsearch" streq or if g_incsearch 1 ! end
                 a @ n @ "nois" streq a @ n @ "noincsearch" streq or if g_incsearch 0 ! end
@@ -4786,6 +4795,7 @@ word handle
     with k in
         g_popup @ strbuf_reset drop
         g_pick @ if k @ pick-key ret end
+        k @ mouse-key? if k @ mouse-event ret end
         # (Alt and a key: Esc, then the key, as a terminal sends them)
         k @ TUI_MOD_ALT band k @ TUI_MOD_ALT bnot band 1114112 < and if
             TUI_KEY_ESC handle k @ TUI_MOD_ALT bnot band handle ret
@@ -7058,6 +7068,7 @@ word ses-text
     g_hls @ if " hls" else " nohls" end strbuf_append
     g_incsearch @ if " is" else " nois" end strbuf_append
     g_git @ if " git" else " nogit" end strbuf_append
+    g_mouse @ if " mouse" else " nomouse" end strbuf_append
     "\" ex-run\n" strbuf_append
     strbuf_detach
 end
@@ -7090,6 +7101,146 @@ end
 word load-session
     g_session @ 0 == if ret end
     g_session @ g_session_n @ source drop
+end
+
+# ---------------------------------------------------------------------------
+#  The mouse: a click puts the cursor there (and makes its window the
+#  current one), a drag selects, or moves a status line or a separator,
+#  the wheel scrolls the window under it
+# ---------------------------------------------------------------------------
+
+#mouse-key? [* | key] -> [* | flag]
+word mouse-key?
+    with k in
+        k @ TUI_KEY_CLICK == k @ TUI_KEY_WHEEL_UP == or k @ TUI_KEY_WHEEL_DOWN == or
+        k @ TUI_KEY_DRAG == or k @ TUI_KEY_RELEASE == or
+        k @ TUI_KEY_RCLICK == or k @ TUI_KEY_MCLICK == or
+    end
+end
+
+#win-under [*, row | col] -> [*, win | part]
+# The window at the cell and what of it: 1 its text, 2 its status line, 3
+# the separator at its right; 0 0 for none.
+word win-under
+    with r c in
+        g_wins @ da_len upto
+            g_wins @ swap da_get
+            with w in
+                r @ w @ Win.row@ >= c @ w @ Win.col@ >= and if
+                    r @ w @ Win.row@ w @ Win.h@ + < c @ w @ Win.col@ w @ Win.w@ + < and if w @ 1 ret end
+                    r @ w @ Win.row@ w @ Win.h@ + == c @ w @ Win.col@ w @ Win.w@ + < and if w @ 2 ret end
+                    c @ w @ Win.col@ w @ Win.w@ + == r @ w @ Win.row@ w @ Win.h@ + <= and if w @ 3 ret end
+                end
+            end
+        end
+        0 0
+    end
+end
+
+#mouse-pos [*, row | col] -> [* | pos]
+# Where in the current window's text the cell is (the window's text area:
+# rows past the end on the last line, columns past a line's end at it).
+word mouse-pos
+    with r c in
+        cbuf g_win @ Win.top@ disp-start
+        r @ g_win @ Win.row@ - 0 max upto drop dup nlines 1 - < if cbuf swap disp-next else end end
+        nlines 1 - min
+        c @ g_win @ Win.col@ - g_win @ gutter - 0 max g_win @ Win.left@ +
+        goto-col
+    end
+end
+
+#mouse-click [*] -> [*]
+# A left click: its window made the current one; in its text the cursor
+# there (visual mode ended), on its status line or separator a drag that
+# resizes it.
+word mouse-click
+    tui_mouse_row tui_mouse_col
+    with r c in
+        r @ c @ win-under
+        with w part in
+            w @ 0 == if ret end
+            g_mdrag part @ ! g_mdrag_win w @ !
+            part @ 1 != if ret end
+            w @ g_win @ != if visual? if visual-end end end
+            g_win w @ !
+            cbuf term? if ret end
+            visual? if visual-end end
+            r @ c @ mouse-pos cpos!
+            g_mode @ M_NORMAL == if clamp-normal end
+            set-want
+            g_count 0 ! reset-op
+        end
+    end
+end
+
+#mouse-drag [*] -> [*]
+# The mouse moved with the button down: what the click started goes on.
+word mouse-drag
+    tui_mouse_row tui_mouse_col
+    with r c in
+        g_mdrag @ 0 == if ret end
+        g_mdrag_win @ g_wins @ over da_find 0 < if drop g_mdrag 0 ! ret end
+        with w in
+            g_mdrag @ 2 == if
+                g_win @ g_win w @ ! NK_ROWS r @ w @ Win.row@ - 1 max win-resize g_win swap !
+                ret
+            end
+            g_mdrag @ 3 == if
+                g_win @ g_win w @ ! NK_COLS c @ w @ Win.col@ - 1 max win-resize g_win swap !
+                ret
+            end
+            w @ g_win @ != if ret end
+            cbuf term? if ret end
+            # (in the text: a selection from the click, as v makes one)
+            visual? not g_mode @ M_NORMAL == and if M_VISUAL c-visual end
+            r @ w @ Win.row@ max w @ Win.row@ w @ Win.h@ + 1 - min c @ mouse-pos cpos!
+            set-want
+        end
+    end
+end
+
+#mouse-wheel [* | lines] -> [*]
+# The window under the mouse scrolled (down for more than 0), its cursor
+# kept on a line it shows.
+word mouse-wheel
+    tui_mouse_row tui_mouse_col win-under drop
+    with d w in
+        w @ 0 == if ret end
+        g_win @ g_win w @ !
+        with saved in
+            d @ 0 > if
+                cbuf g_win @ Win.top@ disp-start d @ upto drop dup nlines 1 - < if cbuf swap disp-next end end
+            else
+                cbuf g_win @ Win.top@ 0 d @ - disp-back
+            end
+            nlines 1 - min 0 max
+            g_win @ swap Win.top!
+            # (the cursor onto the lines shown)
+            cline g_win @ Win.top@ < if g_win @ Win.top@ first-nonblank cpos! end
+            cbuf g_win @ Win.top@ cline disp-rows g_win @ Win.h@ > if
+                cbuf g_win @ Win.top@ disp-start g_win @ Win.h@ 1 - upto drop cbuf swap disp-next end
+                nlines 1 - min first-nonblank cpos!
+            end
+            g_mode @ M_NORMAL == if clamp-normal end
+            g_win saved @ !
+        end
+    end
+end
+
+#mouse-event [* | key] -> [*]
+# A mouse key, in any mode.
+word mouse-event
+    with k in
+        g_mouse @ not if ret end
+        # (where the windows are now)
+        layout-all
+        k @ TUI_KEY_CLICK == if mouse-click ret end
+        k @ TUI_KEY_DRAG == if mouse-drag ret end
+        k @ TUI_KEY_RELEASE == if g_mdrag 0 ! ret end
+        k @ TUI_KEY_WHEEL_UP == if -3 mouse-wheel ret end
+        k @ TUI_KEY_WHEEL_DOWN == if 3 mouse-wheel ret end
+    end
 end
 
 # ---------------------------------------------------------------------------
@@ -10033,6 +10184,7 @@ they are as they are now.
     with a n in a @ n @ "shiftwidth: the columns of an indent, for > <, Tab and Backspace (1 to 32)" help-row a @ n @ str_free end
     g_expand @ if "et" else "noet" end "expandtab (et, noet): Tab types spaces, not a tab" help-row
     g_number @ if "nu" else "nonu" end "number (nu, nonu): the lines' numbers in a column at the left" help-row
+    g_mouse @ if "mouse" else "nomouse" end "the mouse: a click puts the cursor there (in its window), a drag selects or moves a status line or a separator, the wheel scrolls; off, the terminal selects text" help-row
     g_git @ if "git" else "nogit" end "the lines changed since git's index marked in the gutter (+ added, ~ changed, _ lines deleted after)" help-row
     g_hls @ if "hls" else "nohls" end "hlsearch (hls, nohls): the last search's matches highlighted (:noh until the next)" help-row
     g_incsearch @ if "is" else "nois" end "incsearch (is, nois): while / or ? is typed, its matches shown and the cursor at the next" help-row
@@ -10601,7 +10753,7 @@ word lev-init
     g_hls 1 ! g_hls_on 1 ! g_incsearch 1 ! g_is_pos -1 !
     32 strbuf_new g_hl_pat swap ! 8 da_new g_shl swap !
     32 strbuf_new g_cmp_typed swap !
-    8 da_new g_qf swap ! 64 strbuf_new g_qf_title swap ! g_git 1 ! 4 da_new g_ses swap !
+    8 da_new g_qf swap ! 64 strbuf_new g_qf_title swap ! g_git 1 ! 4 da_new g_ses swap ! g_mouse 1 !
     32 strbuf_new g_pick_q swap ! 64 da_new g_pick_hits swap ! 32 strbuf_new g_pick_title swap !
     g_mode M_NORMAL !
     define-keys
@@ -10674,6 +10826,7 @@ word run-tui
     tui_init not if "lev: cannot use the terminal" eputs 1 exit end
     tui_term_size tui_screen_new g_scr swap !
     1 tui_paste
+    g_mouse @ tui_mouse
     ev_new g_loop swap !
     g_loop @ &on-key quot tui_ev_attach
     load-init

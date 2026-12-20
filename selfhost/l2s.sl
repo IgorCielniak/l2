@@ -69362,7 +69362,8 @@ word tb-fingerprint
             while i @ prag-list @ @ < do
                 prag-list @ i @ list-text
                 with a n in
-                    a @ c@ 'q' == if
+                    # (and a library -l names by its path: build/libl2.a)
+                    a @ c@ 'q' == a @ c@ 'l' == if a @ 1 + n @ 1 - "/" has-text? else 0 end or if
                         "\nfile=" tb-append a @ 1 + n @ 1 - tb-append ':' tb-byte
                         pool-free @ a @ 1 + n @ 1 - pool-append 0 pool-byte tb-identity drop
                     end

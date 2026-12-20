@@ -51,3 +51,49 @@ test "a quotation eval made, called by the program between evals"
         end
     end
 end
+
+#throw-source [*] -> [*, addr | len]
+word throw-source
+    "extern eval 2 0
+extern l2_eval_last_failed 0 1
+import stdlib.sl
+import except.sl
+
+#boom [*] -> [*]
+word boom 7 \"boom\" err_new throw end
+
+word main
+    \"1 2 + puti cr\" eval l2_eval_last_failed puti cr
+    \"boom\" eval l2_eval_last_failed puti cr
+    \"-2 throw\" eval l2_eval_last_failed puti cr
+    exc_depth puti cr
+    \"40 2 + puti cr\" eval l2_eval_last_failed puti cr
+    try \"boom\" eval \"in try \" write_buf l2_eval_last_failed puti cr catch \"host caught\" puts err_free end
+    exc_depth puti cr
+    0
+end
+"
+end
+
+@timeout 300000
+test "a throw eval'd code does not catch ends the eval, not the program"
+    # (libl2c's eval, frozen, ends the program: exit 70)
+    l2s? not if "libl2s's (libl2c's eval ends the program)" skip-test end
+    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    with la ln in
+        "throw.sl" throw-source write-scratch
+        with p pn in
+            "throw" scratch-path
+            with e en in
+                l2c p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+                "--no-dce" cmd_arg "--word-table" cmd_arg
+                "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
+                code 0 assert=
+                e @ en @ cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
+                code 0 assert=
+                out "3\n0\n1\n1\n0\n42\n0\nin try 1\n0\n" assert-str=
+                err "[error] eval: uncaught error: boom\n[error] eval: uncaught error: No such file or directory\n[error] eval: uncaught error: boom\n" assert-str=
+            end
+        end
+    end
+end

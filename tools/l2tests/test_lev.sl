@@ -465,6 +465,11 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
     "more.sl" "\"hey\" q( \"hey there\" message ) command\n" write-scratch 2drop
     "s.txt" "abc\n" ":source more.sl\r:hey\r" "6x40" lev last-row "hey there" assert-str=
     "s.txt" "abc\n" ":hey\r" "6x40" lev last-row "not a command: hey" assert-str=
+    # (an error thrown at a script's top level: reported, what it registered
+    # undone, the editor goes on)
+    "bad.sl" "\"hey\" q( \"hey there\" message ) command\n\"it broke\" throw_msg\n" write-scratch 2drop
+    "s.txt" "abc\n" ":source bad.sl\r" "6x60" lev last-row "[error] eval: uncaught error: it broke" assert-str=
+    "s.txt" "abc\n" ":source bad.sl\r:hey\r" "6x60" lev last-row "not a command: hey" assert-str=
     # (a script's maps and commands: replaced when it is sourced again, taken
     # away by :unload, the ones before put back; and when it fails)
     "p1.sl" "\"x\" q( \"p1 x\" message ) nmap\n\"hi\" q( \"p1 hi\" message ) command\n" write-scratch 2drop

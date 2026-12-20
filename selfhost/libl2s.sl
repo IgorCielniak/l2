@@ -289,8 +289,28 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8]
     lea rdx, [rel .back]
     mov [rel lib_vars + 40], rdx
     mov [rel lib_vars + 32], rsp
+    ; (a try record of the host's, armed by lib-run-caught: a throw to it
+    ; comes back here, as an exit does, the stack as it was)
+    mov rdx, [rel lib_vars + 384]
+    test rdx, rdx
+    jz .norec
+    mov qword [rel lib_vars + 384], 0
+    mov [rdx], rbx
+    mov [rdx + 8], rbp
+    mov [rdx + 16], rcx
+    mov [rdx + 24], r13
+    mov [rdx + 32], r14
+    mov [rdx + 40], r15
+    mov [rdx + 48], rsp
+    lea r8, [rel .thrown]
+    mov [rdx + 56], r8
+.norec:
     mov r12, rcx
     call rax
+    jmp .back
+.thrown:
+    add r12, 8
+    mov qword [rel lib_vars + 136], -1
 .back:
     mov rcx, r12
     pop rbp
@@ -444,9 +464,99 @@ inline :asm lib-fault { lea rax, [rel lib_vars + 136]
     mov [r12], rax
 } ;      # the signal that ended the eval's code (lib-guard)
 
+inline :asm host-exc { lea rax, [rel lib_vars + 392]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the host's exc_depth, __try_push, __try_pop, __caught, err_msg, err_free
+inline :asm host-exc-state { lea rax, [rel lib_vars + 440]
+    sub r12, 8
+    mov [r12], rax
+} ;      # 0: not looked for, 1: the host has them, -1: not
+
+#lib-arm [* | rec] -> [*]
+# The record lib-run fills (the host's try record around the code).
+:asm lib-arm {
+    mov rax, [r12]
+    add r12, 8
+    mov [rel lib_vars + 384], rax
+}
+;
+
+#host-word [*, a | n] -> [* | addr]
+# The program's word of that name (its l2_word_table), or 0.
+word host-word
+    word-table dup 0 == if nip nip ret end
+    dup @ swap 8 + swap 0
+    with a n w k i in
+        while i @ k @ < do
+            w @ i @ 24 * +
+            with r in r @ @ r @ 8 + @ a @ n @ s= if r @ 16 + @ ret end end
+            i i @ 1 + !
+        end
+        0
+    end
+end
+
+#host-exc-find [*] -> [* | flag]
+# The host's except.sl words found (the program has them in its word
+# table).
+word host-exc-find
+    host-exc-state @ dup if 0 > ret end
+    drop
+    host-exc "exc_depth" host-word !
+    host-exc 8 + "__try_push" host-word !
+    host-exc 16 + "__try_pop" host-word !
+    host-exc 24 + "__caught" host-word !
+    host-exc 32 + "err_msg" host-word !
+    host-exc 40 + "err_free" host-word !
+    1 0
+    with ok i in
+        while i @ 6 < do
+            host-exc i @ 8 * + @ 0 == if ok 0 ! end
+            i i @ 1 + !
+        end
+        host-exc-state ok @ if 1 else -1 end !
+        ok @
+    end
+end
+
+#lib-run-caught [*, sp | run] -> [* | sp']
+# lib-run inside a try of the host's (except.sl in the program): a throw
+# the eval's code does not catch ends the eval (lib-fault -1, the stack as
+# it was), not the host; the tries the code left (an exit in one) undone.
+word lib-run-caught
+    host-exc-find not if lib-run ret end
+    host-exc @ call
+    with d0 in
+        host-exc 8 + @ call lib-arm
+        lib-run
+        lib-fault @ -1 != if
+            while host-exc @ call d0 @ > do host-exc 16 + @ call end
+        end
+    end
+end
+
+#lib-thrown-report [*] -> [*]
+# The error a throw ended the eval with, told; ev-failed set.
+word lib-thrown-report
+    ct-tb-n @
+    with s in
+        "[error] eval: uncaught error: " tb-append
+        host-exc 24 + @ call
+        dup host-exc 32 + @ call tb-append
+        host-exc 40 + @ call
+        "\n" tb-append
+        2 ct-tb s @ + ct-tb-n @ s @ - write-all
+        ct-tb-n s @ !
+    end
+    lib-fault 0 !
+    ev-failed 1 !
+end
+
 #lib-fault-report [*] -> [*]
 # The error of eval'd code ended by a fault (lib-guard), on stderr.
 word lib-fault-report
+    lib-fault @ -1 == if lib-thrown-report ret end
     ct-tb-n @
     with s in
         lib-fault @
@@ -1610,7 +1720,7 @@ word ceval
                     lib-flush
                     ev-args
                     1 lib-guard
-                    t @ run @ lib-run
+                    t @ run @ lib-run-caught
                     0 lib-guard
                     lib-fault @ if
                         drop t @ lib-fault-report

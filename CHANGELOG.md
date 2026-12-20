@@ -6,6 +6,16 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- libl2s's eval: a throw its code does not catch ends that eval
+  ("[error] eval: uncaught error: MSG", l2_eval_last_failed set), not the
+  program (exit 70). The eval's code runs inside a try of the program's
+  except.sl (found in its word table), whose catch is in lib-run, so the
+  library's state is put back as after an exit. lev: one thrown at a script
+  file's top level is reported and what the script registered is undone.
+  (libl2c's eval, frozen, still ends the program.)
+- l2s: a library a flags pragma's `-l` names by its path (lev's
+  `-l ../build/libl2.a`) is among the output's inputs: changed, the program
+  is linked again (it stayed "up to date").
 - Packages: `l2 add URL [NAME] [--ref REF]` (a git repository cloned into
   `deps/NAME`, a `# dep` line and `flags "-I deps"` in project.sl), `l2.lock`
   (each dependency's commit), `l2 deps`, `l2 update [NAME...]`, `l2 remove
@@ -20,8 +30,7 @@ numbers: a build is the commit it comes from, which both compilers print with
   `mode`: a mode's keys first, the others normal mode's, Esc leaves it) and
   `keys` (keys handled as if typed). An error thrown by `:l2` code is
   reported (the code runs as a quotation inside a try, as a map's); it ended
-  lev before. One thrown at a script file's top level still ends it: a try
-  around eval would unwind past libl2s's entry.
+  lev before.
 - lev: `:db [ARGS]` (the file in l2db, in a window; each stop shown in the
   file's window, by an OSC 51 `show` request), `:break` (a breakpoint at the
   cursor's line, sent to it).

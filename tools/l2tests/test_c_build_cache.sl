@@ -239,6 +239,31 @@ test "the flags line applies on a hit"
     end
 end
 
+# A library a flags line's -l names by its path is among the output's
+# inputs: changed, the program is linked again.
+test "a library the flags line links changed: linked again"
+    "cc" have? not if "needs cc for the library" skip-test end
+    "ar" have? not if "needs ar for the library" skip-test end
+    "lib.sl"
+    "import stdlib.sl\nflags \"-l ./libk.a -o " "lprog" scratch-path str_cat
+    "\"\nextern long k(long x)\nword main 21 k puti cr 0 end\n" str_cat
+    write-scratch
+    with src sn in
+        "k.c" "long k(long x) { return 2 * x; }\n" write-scratch 2drop
+        "cc -c -o k.o k.c && ar rcs libk.a k.o" sh-ok
+        l2c src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg run ok
+        "lprog" prog run out "42\n" assert-str=
+        # (l2c links it again each time)
+        l2c src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--no-cache" cmd_arg run ok
+        l2s? if out "is up to date" assert-contains end
+        "k.c" "long k(long x) { return 3 * x; }\n" write-scratch 2drop
+        "sleep 0.01; cc -c -o k.o k.c && rm -f libk.a && ar rcs libk.a k.o" sh-ok
+        l2c src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--no-cache" cmd_arg run ok
+        out "is up to date" assert-not-contains
+        "lprog" prog run out "63\n" assert-str=
+    end
+end
+
 test "runs are not cached"
     setup
     "" build

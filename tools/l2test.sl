@@ -2845,6 +2845,8 @@ word usage
     "  --leak-check          run eligible cases through the compiler's --leak-check\n" out
     "  --runtime-timeout S   seconds a program may run (default 300)\n" out
     "  --update              write the expectation files from the actual output\n" out
+    "  --golden-asm ASM SRC  print the view a NAME.asm.golden file holds of ASM (the\n" out
+    "                        assembly of SRC's words, labels renumbered), and exit\n" out
     "  --stop-on-fail, -x    stop after the first failure\n" out
     "  --list                list the cases\n" out
     "  --durations N         list the N slowest cases\n" out
@@ -2917,6 +2919,17 @@ word set-flags
     end
 end
 
+#print-golden-asm [*] -> [*]
+# --golden-asm PROGRAM.asm SOURCE.sl: prints the view a NAME.asm.golden
+# file holds (the assembly of the words the source defines, labels
+# renumbered), and exits.
+word print-golden-asm
+    "--golden-asm" next-arg slurp not if "--golden-asm: cannot read the assembly" arg-error end
+    "--golden-asm" next-arg slurp not if "--golden-asm: cannot read the source" arg-error end
+    golden-asm out
+    0 syscall.exit_group drop
+end
+
 #handle-arg [*, arg | argn] -> [*]
 # One argument of the command line (an option takes its value with it).
 word handle-arg
@@ -2924,6 +2937,7 @@ word handle-arg
         a @ an @ "-h" streq a @ an @ "--help" streq or if usage 0 syscall.exit_group drop end
         a @ an @ "--list" streq if 1 g_list swap ! ret end
         a @ an @ "--update" streq if 1 g_update swap ! ret end
+        a @ an @ "--golden-asm" streq if print-golden-asm end
         a @ an @ "--stop-on-fail" streq a @ an @ "-x" streq or if 1 g_stop swap ! ret end
         a @ an @ "--ct-run-main" streq if 1 g_ctrm swap ! ret end
         a @ an @ "--leak-check" streq if 1 g_leak swap ! ret end

@@ -256,8 +256,8 @@ skipped.
 With the Python compiler frozen, the suites that compared `l2c` with it compare
 the compiler under test with results recorded once (while the two still agreed)
 in `tools/goldens/NAME.json` (with `L2_TARGET=l2s`, `l2s` against the same
-recordings). `support.sl`'s `golden` reads them and writes them as
-`tools/golden.py` does; paths are written as `<root>` and `<tmp>`. A change that
+recordings). `support.sl`'s `golden` reads and writes them (sorted keys, an
+indent of 1, as the Python tool that first wrote them did); paths are written as `<root>` and `<tmp>`. A change that
 alters a recorded result fails the test with a diff; when the change is meant,
 record again (`L2_UPDATE_GOLDENS=1` with the suite's program) and review the
 diff before committing it:
@@ -326,7 +326,7 @@ with a 2.x nasm only and are skipped, saying why, with another
 
 A test with a `NAME.asm.golden` file has the assembly of the words it defines
 compared with that file, branch and data labels renumbered
-(`tools/golden_asm.py PROGRAM.asm SOURCE.sl` prints it), with every compiler, in
+(`build/l2tests/l2test --golden-asm PROGRAM.asm SOURCE.sl` prints it), with every compiler, in
 the plain build (not in `--ct-run-main`, `--script`, `--leak-check`, `--flags`
 or `L2_CHECK_RSTACK` runs). To add one, create the file empty and run
 `build/l2tests/l2test --compiler build/l2c --update NAME`. `tests/optimizer/` pins the peephole rules this

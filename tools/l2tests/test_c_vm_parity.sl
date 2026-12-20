@@ -1240,7 +1240,7 @@ end
 #prune-goldens [*] -> [*]
 # Under L2_UPDATE_GOLDENS=1: drops the keys of tools/goldens/
 # test_c_vm_parity.json no test of this suite asks for (snippets gone
-# since), under golden-record's lock, written as tools/golden.py writes it.
+# since), under golden-record's lock, written as golden-record writes it.
 word prune-goldens
     "L2_UPDATE_GOLDENS" env-set? not if ret end
     strlist_new "compile-only built-ins" strlist_push

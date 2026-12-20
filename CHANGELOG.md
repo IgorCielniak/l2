@@ -16,6 +16,9 @@ numbers: a build is the commit it comes from, which both compilers print with
   source, edited by hand alongside main.c: `tools/gen_l2s_ssa.py` and
   `tools/l2s_ssa/` (its C-to-L2 translator, on pycparser) are gone, and so is
   test_selfhost's check that the file is the translation of main.c.
+- `build/l2tests/l2test --golden-asm PROGRAM.asm SOURCE.sl` prints the view a
+  `NAME.asm.golden` file holds, as `tools/golden_asm.py`, now gone, did;
+  `tools/golden.py`, which no test used any more, is gone too.
 - `tools/gen_x86_table.sl` writes main.c's x86-64 instruction and register
   tables from a NASM 2.16.03 source tree (`--nasm-src DIR`, `--check`,
   `--print`), as `gen_x86_table.py`, now gone, did: the same tables, byte for

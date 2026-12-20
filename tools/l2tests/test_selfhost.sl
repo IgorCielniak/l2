@@ -2539,7 +2539,7 @@ test "--macro-preview: a macro named in a macro's body"
 end
 
 # ---------------------------------------------------------------------------
-#  Assembly compared word by word (tools/golden_asm.py's way)
+#  Assembly compared word by word (l2test's golden-asm way)
 # ---------------------------------------------------------------------------
 
 #safe-label [*, name | name_len] -> [*, addr | len]
@@ -2601,7 +2601,7 @@ end
 
 #renumber [*, nums, line, line_len, re | mode] -> [*, nums, addr | len]
 # The line with each label the regex matches numbered in order of first
-# sight (nums keeps the numbers given).  Mode 0: golden_asm.py's (PREFIX_N
+# sight (nums keeps the numbers given).  Mode 0: golden-asm's (PREFIX_N
 # of L_..., str and flt); 1: the stack cache test's (syscall and bss_list
 # too, a match followed by a letter or digit not taken, and __inlN,
 # __unrN); 2: the SSA test's (KIND#N; str and S one kind).
@@ -2659,7 +2659,7 @@ word asm-head
 end
 
 #golden-word-asm [*, asm, asm_len, source | source_len] -> [*, addr | len]
-# tools/golden_asm.py's golden_word_asm: the code of the words the source
+# tools/l2test.sl's golden-asm: the code of the words the source
 # defines (each w_NAME: block still written, with the branch labels and
 # directives that follow it), its labels L_..., str_N and flt_N numbered
 # in order.

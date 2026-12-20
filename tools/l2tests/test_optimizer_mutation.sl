@@ -7,7 +7,7 @@
 # rules ask opt_rule_off for), the programs with an .asm.golden file
 # (tests/**/NAME.asm.golden next to NAME.sl) are compiled with that rule
 # turned off (L2_OPT_DISABLE=RULE); the rule is covered when the asm of some
-# program's words (golden-asm: tools/golden_asm.py's view, which l2test
+# program's words (golden-asm: l2test's view, which it
 # compares) then differs from its golden file.  Without any rule turned off
 # every program must match its golden file (run `build/l2tests/l2test --update`
 # after a deliberate codegen change); the rules are tried on the programs
@@ -223,7 +223,7 @@ word s+3
 end
 
 #golden-asm [*, asm, asmn, src | srcn] -> [*, addr | len]
-# tools/golden_asm.py's golden_word_asm (tools/l2test.sl's copy): the
+# tools/l2test.sl's golden-asm (a copy of it): the
 # assembly of the `w_NAME:` blocks of the words the source defines (with
 # their L_ and . labels; not the runtime's code, directives or data), each
 # line without trailing white space, and the branch and data labels

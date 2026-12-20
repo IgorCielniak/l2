@@ -34,8 +34,7 @@
 #   files                     root, root-path, scratch, scratch-path,
 #                             write-scratch, read-scratch
 #   recorded results          golden, golden-report, report, golden-doc,
-#                             rel-root (tools/goldens/NAME.json, as
-#                             tools/golden.py reads and writes them;
+#                             rel-root (tools/goldens/NAME.json;
 #                             L2_UPDATE_GOLDENS=1 records)
 #   JSON                      json-sort, py-json (Python's json.dumps with
 #                             sort_keys=True), env-set?, int>s
@@ -435,7 +434,7 @@ word err __sup_err @ __sup_errn @ end
 word out+err out err str_cat end
 
 # ---------------------------------------------------------------------------
-#  Text, JSON as Python writes it, and recorded output (tools/golden.py)
+#  Text, JSON as Python writes it, and recorded output (tools/goldens)
 # ---------------------------------------------------------------------------
 
 #rel-root [*, addr | len] -> [*, addr | len]
@@ -576,8 +575,9 @@ end
 
 #golden-record [*, name, name_len, key, key_len, text | text_len] -> [*]
 # Records the text under KEY in tools/goldens/NAME.json, rewritten as
-# tools/golden.py writes it (sorted keys, an indent of 1, a final newline),
-# under a lock (build/l2tests/goldens-NAME.lock), as tests run at once.
+# Python's json.dump first wrote it (sorted keys, an indent of 1, a final
+# newline), under a lock (build/l2tests/goldens-NAME.lock), as tests run at
+# once.
 word golden-record
     with nm nmn k kn a an in
         "build/l2tests" root-path mkdir_p drop
@@ -602,7 +602,7 @@ end
 
 #golden [*, name, name_len, key, key_len, text | text_len] -> [*]
 # Checks the text against the one recorded under KEY in
-# tools/goldens/NAME.json (tools/golden.py's files): a failure shows how
+# tools/goldens/NAME.json: a failure shows how
 # they differ.  Under L2_UPDATE_GOLDENS=1 the text is recorded instead
 # (golden-record); review the change with git diff tools/goldens.
 word golden

@@ -311,7 +311,7 @@ end
 
 #folded-left [*, asm, asm_len, src | src_len] -> [* | sl]
 # The arithmetic instructions (arith?) left in the asm of the words the
-# source defines (golden_asm.py's golden_word_asm: the blocks of their
+# source defines (l2test's golden-asm view: the blocks of their
 # w_NAME labels, with the L_ and . labels inside them): their mnemonics.
 word folded-left
     with a an s sn in

@@ -31,6 +31,8 @@
 #   u Ctrl-R               undo, redo (an undo tree: lev keeps every branch)
 #   .                      repeat the last change   r{c} ~ J  replace, case, join
 #   m{a-z} '{a-z} `{a-z}   set a mark, back to its line, to it
+#   Ctrl-O Tab             back, forward in the jump list (G gg / ? n N * #
+#                          % { } H M L marks :N gd are jumps)
 #   q{a-z} @{a-z} @@       record a macro, play it, again
 #   v V                    visual: characters, lines (o: the other end)
 #   Ctrl-W s v w h j k l c o   windows: split, side by side, next, move, close, only
@@ -38,7 +40,7 @@
 #
 # Commands: :w [FILE]  :q  :q!  :wq  :x  :qa  :wa  :e FILE  :e!  :sp [FILE]
 # :vs [FILE]  :close  :only  :bn  :bp  :b N  :ls  :N (to line N)
-# :[range]s/re/text/[g]  :[range]d  :noh  :set ts=N sw=N et noet nu nonu
+# :[range]s/re/text/[g]  :[range]d  :[range]> :[range]<  :noh  :set ts=N sw=N et noet nu nonu
 # ai noai.  A range is N, N,M, . $ or %.
 #
 # Files ending in .sl are highlighted as L2: comments, strings, numbers,
@@ -261,7 +263,9 @@ global g_ana_pathn
 global g_ana_text
 global g_ana_textn
 global g_popup                  # the text K shows over the windows (a strbuf; empty: none)
-global g_jumps                  # where gd jumped from: buffer and position pairs (a dyn_arr)
+global g_jumps                  # the jump list: buffer and mark pairs (a dyn_arr), oldest first
+global g_jidx                   # the entry Ctrl-O and Ctrl-I are at (the list's length: none)
+global g_jump                   # 1 while a motion that is a jump runs
 global g_chk_pid                # the check running: the compiler's pid (0: none), its output
 global g_chk_fd
 global g_chk_out
@@ -1171,7 +1175,7 @@ word apply-op
                 end
             end
         end
-        g_op 0 ! g_opcount 0 ! g_count 0 ! g_regsel -1 !
+        g_op 0 ! g_opcount 0 ! g_count 0 ! g_regsel -1 ! g_jump 0 !
         g_mode @ M_INSERT != if clamp-normal end
     end
 end
@@ -1203,9 +1207,10 @@ end
 # motion waits for more (a character, the command line).
 word motion-finish
     dup -2 == if drop ret end
-    dup 0 < if drop reset-op g_tstart -1 ! ret end
-    g_tstart @ 0 >= if g_tstart @ g_tstart -1 ! tobj-finish ret end
-    g_op @ if cpos swap g_mkind @ apply-op ret end
+    dup 0 < if drop reset-op g_tstart -1 ! g_jump 0 ! ret end
+    g_tstart @ 0 >= if g_tstart @ g_tstart -1 ! g_jump 0 ! tobj-finish ret end
+    g_op @ if g_jump 0 ! cpos swap g_mkind @ apply-op ret end
+    g_jump @ if jump-push g_jump 0 ! end
     cpos!
     g_mode @ M_NORMAL == if clamp-normal end
     g_keepwant @ not if set-want end
@@ -2387,7 +2392,7 @@ word ex-run
             a @ ns @ + i @ ns @ -
             with na nn in
                 # (s takes what follows it at once: :s/a/b/)
-                nn @ 0 == g_ra @ 0 >= and if g_rb @ nlines 1 - min first-nonblank cpos! set-want ret end
+                nn @ 0 == g_ra @ 0 >= and if jump-push g_rb @ nlines 1 - min first-nonblank cpos! set-want ret end
                 nn @ 0 == if ret end
                 g_bang 0 !
                 i @ n @ < if a @ i @ + c@ 33 == else 0 end if g_bang 1 ! i i @ 1 + ! end
@@ -2722,8 +2727,8 @@ word define-keys
     KM_MOTION "^" q( m-first ) key-map
     KM_MOTION "$" q( m-eol ) key-map
     KM_MOTION "<End>" q( m-eol ) key-map
-    KM_MOTION "gg" q( m-top ) key-map
-    KM_MOTION "G" q( m-line ) key-map
+    KM_MOTION "gg" q( g_jump 1 ! m-top ) key-map
+    KM_MOTION "G" q( g_jump 1 ! m-line ) key-map
     KM_MOTION "w" q( m-w ) key-map
     KM_MOTION "W" q( g_big 1 ! m-w ) key-map
     KM_MOTION "e" q( 1 m-words ) key-map
@@ -2736,19 +2741,19 @@ word define-keys
     KM_MOTION "T" q( 3 m-fchar ) key-map
     KM_MOTION ";" q( 0 m-repeat-f ) key-map
     KM_MOTION "," q( 1 m-repeat-f ) key-map
-    KM_MOTION "%" q( m-match ) key-map
-    KM_MOTION "}" q( 1 m-para ) key-map
-    KM_MOTION "{" q( -1 m-para ) key-map
-    KM_MOTION "H" q( 0 m-screen ) key-map
-    KM_MOTION "M" q( 1 m-screen ) key-map
-    KM_MOTION "L" q( 2 m-screen ) key-map
-    KM_MOTION "n" q( 0 m-search-next ) key-map
-    KM_MOTION "N" q( 1 m-search-next ) key-map
-    KM_MOTION "/" q( 1 m-search ) key-map
-    KM_MOTION "?" q( -1 m-search ) key-map
-    KM_MOTION "*" q( 1 m-star ) key-map
-    KM_MOTION "#" q( -1 m-star ) key-map
-    KM_MOTION "'" q( 39 m-mark ) key-map
+    KM_MOTION "%" q( g_jump 1 ! m-match ) key-map
+    KM_MOTION "}" q( g_jump 1 ! 1 m-para ) key-map
+    KM_MOTION "{" q( g_jump 1 ! -1 m-para ) key-map
+    KM_MOTION "H" q( g_jump 1 ! 0 m-screen ) key-map
+    KM_MOTION "M" q( g_jump 1 ! 1 m-screen ) key-map
+    KM_MOTION "L" q( g_jump 1 ! 2 m-screen ) key-map
+    KM_MOTION "n" q( g_jump 1 ! 0 m-search-next ) key-map
+    KM_MOTION "N" q( g_jump 1 ! 1 m-search-next ) key-map
+    KM_MOTION "/" q( g_jump 1 ! 1 m-search ) key-map
+    KM_MOTION "?" q( g_jump 1 ! -1 m-search ) key-map
+    KM_MOTION "*" q( g_jump 1 ! 1 m-star ) key-map
+    KM_MOTION "#" q( g_jump 1 ! -1 m-star ) key-map
+    KM_MOTION "'" q( g_jump 1 ! 39 m-mark ) key-map
     # text objects
     KM_MOTION "iw" q( 0 tobj-word ) key-map
     KM_MOTION "aw" q( 1 tobj-word ) key-map
@@ -2782,11 +2787,12 @@ word define-keys
     KM_MOTION "a`" q( 96 1 tobj-quote ) key-map
     KM_MOTION "ip" q( 0 tobj-para ) key-map
     KM_MOTION "ap" q( 1 tobj-para ) key-map
-    KM_MOTION "`" q( 96 m-mark ) key-map
+    KM_MOTION "`" q( g_jump 1 ! 96 m-mark ) key-map
     # commands
     KM_NORMAL "K" &c-hover quot key-map
     KM_NORMAL "gd" &c-definition quot key-map
     KM_NORMAL "<C-o>" &c-jump-back quot key-map
+    KM_NORMAL "<Tab>" &c-jump-forward quot key-map
     KM_NORMAL "]d" q( 1 c-next-diag ) key-map
     KM_NORMAL "[d" q( -1 c-next-diag ) key-map
     KM_NORMAL "i" q( 0 c-insert ) key-map
@@ -3069,20 +3075,74 @@ word c-hover
     end
 end
 
+#jump-drop-last [*] -> [*]
+# The jump list's last entry removed (its mark freed).
+word jump-drop-last
+    g_jumps @ da_pop swap da_pop
+    with m arr b in
+        g_jumps arr @ !
+        b @ Buf.tb@ m @ tb_mark_free
+    end
+end
+
+#jump-count [*] -> [* | n]
+word jump-count g_jumps @ da_len 2 / end
+
+#jump-at [* | i] -> [*, buf | pos]
+word jump-at
+    2 * g_jumps @ over da_get swap 1 + g_jumps @ swap da_get tb_mark_pos
+end
+
+#jump-go [* | i] -> [*]
+# To the jump list's entry.
+word jump-go
+    dup g_jidx swap !
+    jump-at
+    with b pos in
+        b @ cbuf != if g_win @ b @ win-show end
+        pos @ tlen min cpos! clamp-normal set-want
+    end
+end
+
 #jump-push [*] -> [*]
-# The cursor's place, for Ctrl-O.
-word jump-push g_jumps cbuf push g_jumps cpos push end
+# The cursor recorded as a jump (before a jump: G, gg, a search, %, { },
+# marks, :N, gd): the entries after the one Ctrl-O went back to dropped,
+# the same line not twice in a row, the oldest dropped past 100.
+word jump-push
+    while jump-count g_jidx @ > do jump-drop-last end
+    jump-count 0 > if
+        jump-count 1 - jump-at
+        with b pos in
+            b @ cbuf == if pos @ tlen min line-of cline == if jump-count g_jidx swap ! ret end end
+        end
+    end
+    g_jumps cbuf push g_jumps ctb cpos 0 tb_mark_new push
+    jump-count 100 > if
+        g_jumps @ 0 da_remove swap 0 da_remove
+        with b arr m in
+            g_jumps arr @ !
+            b @ Buf.tb@ m @ tb_mark_free
+        end
+    end
+    jump-count g_jidx swap !
+end
+
+#c-jump-forward [*] -> [*]
+# Ctrl-I (Tab): forward in the jump list, after Ctrl-O.
+word c-jump-forward
+    g_jidx @ jump-count 1 - >= if "no jump to go forward to" say-err ret end
+    g_jidx @ 1 + jump-go
+end
 
 #c-jump-back [*] -> [*]
-# Ctrl-O: back to where gd jumped from.
+# Ctrl-O: back in the jump list (the cursor recorded first, for Ctrl-I).
 word c-jump-back
-    g_jumps @ da_len 2 < if "no jump to go back to" say-err ret end
-    g_jumps @ da_pop swap da_pop
-    with pos arr b in
-        g_jumps arr @ !
-        b @ cbuf != if g_win @ b @ win-show end
-        pos @ cpos! clamp-normal set-want
+    g_jidx @ jump-count == if
+        jump-push
+        jump-count 1 - g_jidx swap !
     end
+    g_jidx @ 1 < if "no jump to go back to" say-err ret end
+    g_jidx @ 1 - jump-go
 end
 
 #c-definition [*] -> [*]

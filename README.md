@@ -1436,7 +1436,9 @@ and `stdlib/evloop.sl`. Its keys are vi's:
   `H M L`, `/ ? n N * #`, marks), the operators `d c y > < g~ gu gU` on a motion,
   a text object (`iw aw i( a( i" a" ip ap` ...) or twice for lines, `x X D C s S
   Y p P J r ~`, `u` and Ctrl-R on an undo tree, `.` (the last change again),
-  registers (`"a`), macros (`qa`, `@a`).
+  registers (`"a`, `"+` the system's clipboard through OSC 52), macros (`qa`,
+  `@a`), the jump list (Ctrl-O back and Tab forward over `G gg / n N % { }`, marks,
+  `:N` and `gd`; its places follow the edits).
 - **Insert mode** (`i a I A o O`) types, indenting new lines as the one before;
   Tab inserts spaces to the next stop, Backspace takes them back; Esc leaves it.
 - **Visual mode** (`v` characters, `V` lines) selects with the motions; an
@@ -1445,6 +1447,7 @@ and `stdlib/evloop.sl`. Its keys are vi's:
   them and closes them.
 - **Commands**: `:w [FILE]`, `:q`, `:wq`, `:x`, `:qa`, `:wa`, `:e FILE`, `:e!`,
   `:bn`, `:bp`, `:b N`, `:ls`, `:N`, `:[range]s/re/text/[g]` (regex.sl), `:[range]d`,
+  `:[range]>`, `:[range]<`,
   `:set ts=N sw=N et noet nu nonu ai noai`.
 
 L2 files are highlighted (comments, strings, numbers, keywords, the names being

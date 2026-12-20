@@ -179,6 +179,13 @@ test "registers, marks, macros"
     text3 "qaxjq@a" "ello world\necond line\n  third\n" edits
     text3 "qaxjq2@a" "ello world\necond line\n third\n" edits
     text3 "qaxjq@a@@" "ello world\necond line\n third\n" edits
+    # (the jump list: Ctrl-O back, Tab forward; its places follow the edits)
+    "a\nb\nc\nd\n" "G^Ox" "\nb\nc\nd\n" edits
+    "a\nb\nc\nd\n" "G^O\tx" "a\nb\nc\n\n" edits
+    "a\nb\nc\nd\n" "Ggg^O^Ox" "\nb\nc\nd\n" edits
+    "a\nb\nc\nd\n" "3Gggdd^Ox" "b\n\nd\n" edits
+    "a\nb\nc\nd\n" "/c\r^Ox" "\nb\nc\nd\n" edits
+    "a\nb\nc\nd\n" ":3\r^Ox" "\nb\nc\nd\n" edits
 end
 
 test "search, substitute and other commands"

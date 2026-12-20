@@ -1,7 +1,9 @@
 # `make install` into a prefix in the scratch directory: the installed
 # l2c, l2s and l2 compile and run a program from another directory
-# (finding the installed stdlib), pkg-config describes libl2, the man pages are
-# there, and `make uninstall` removes everything it installed.
+# (finding the installed stdlib), the installed tools run (the
+# documentation explorer finding the installed texts), pkg-config describes
+# libl2, the man pages are there, and `make uninstall` removes everything it
+# installed.
 #
 # The install is main.c's l2c and libl2 whatever the target, built in
 # build/install: under L2_TARGET=l2s the test is skipped (the l2c run
@@ -28,7 +30,7 @@ test "make install and make uninstall"
     "prefix" scratch-path
     with p pn in
         "install" p @ pn @ make ok
-        "bin/l2c bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2c.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2lsp"
+        "bin/l2c bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2c.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/docs/reference.md share/l2/docs/compile_time_reference.txt share/l2/docs/faq.txt share/l2/docs/philosophy.txt share/l2/LICENSE"
         split_ws
         with files in
             files @ strlist_len upto
@@ -67,6 +69,12 @@ test "make install and make uninstall"
             out "(l2s)" assert-contains
             p @ pn @ "bin/l2" path_join cmd_new "stack" cmd_arg "p.sl" cmd_arg "main" cmd_arg w @ wn @ cmd_cwd run
             code 0 assert= out "\"installed\"  [addr len]" assert-contains
+            # (the installed explorer: the installed stdlib and texts)
+            p @ pn @ "bin/l2" path_join cmd_new "docs" cmd_arg "str_cat" cmd_arg w @ wn @ cmd_cwd run
+            code 0 assert= out "str_cat " assert-contains out p @ pn @ "share/l2/stdlib/str.sl:" path_join assert-contains
+            p @ pn @ "bin/l2" path_join cmd_new "docs" cmd_arg "--tab" cmd_arg "ct" cmd_arg "compile-time" cmd_arg
+            w @ wn @ cmd_cwd run
+            code 0 assert= out "share/l2/docs/compile_time_reference.txt:" assert-contains
         end
         "pkg-config" have? if
             "pkg-config" cmd_new "--libs" cmd_arg "libl2" cmd_arg

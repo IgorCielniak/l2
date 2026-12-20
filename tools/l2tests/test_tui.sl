@@ -1,0 +1,430 @@
+# The TUI library (libs/tui.sl) and the documentation explorer on it
+# (tools/l2docs.sl, `l2 docs`), both built by the compiler under test:
+# key decoding, the screen buffer and its rendering, wrapping, the list,
+# view and input widgets and the bars; the explorer's listing (stdout not
+# a terminal) with queries and its tabs, its screens without a terminal
+# (--screen, --keys: search, the detail view, the tabs, the help, the
+# filters) and, when `script` is there, a run on a pseudo-terminal.
+#
+#   build/l2c tools/l2tests/test_tui.sl -o build/l2tests/test_tui
+#   build/l2tests/test_tui
+
+import ./tools_support.sl
+
+global __tui_l2docs         # the explorer this test built (a path), or 0
+
+#tui-prog [*, body | body_len] -> [*]
+# Builds the program (libs/tui.sl imported, then BODY) with the compiler
+# under test and runs it: code, out and err give what it did.
+word tui-prog
+    with b bn in
+        "import " "libs/tui.sl" root-path str_cat "\n" str_cat b @ bn @ str_cat
+        with s sn in "p.sl" s @ sn @ write-scratch 2drop s @ sn @ str_free end
+        "p.sl --no-cache -o p" comp ok
+        "p" exe-out 2drop
+    end
+end
+
+#l2docs [*, args | args_len] -> [*]
+# Runs the explorer (built the first time) with the arguments (split at
+# spaces) and the root's texts.
+word l2docs
+    with a an in
+        __tui_l2docs "l2docs" __sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg a @ an @ args
+        root cmd_cwd run
+    end
+end
+
+#screen [*, keys, keys_len, size | size_len] -> [*]
+# The explorer's screen of that size (ROWSxCOLS) after the keys.
+word screen
+    with ka kn sa sn in
+        __tui_l2docs "l2docs" __sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg
+        "--screen" cmd_arg sa @ sn @ cmd_arg "--keys" cmd_arg ka @ kn @ cmd_arg root cmd_cwd run
+        ok
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The library
+# ---------------------------------------------------------------------------
+
+test "tui_key_decode and tui_key_name"
+    "#show [*, addr | len] -> [*]
+word show
+    tui_key_decode swap tui_key_name
+    with used a n in a @ n @ write_buf 32 putc used @ puti cr a @ n @ str_free end
+end
+
+word main
+    \"\\e[A\" show \"\\e[1;5C\" show \"\\e[5~\" show \"\\e[6~\" show \"\\e[H\" show \"\\e[4~\" show
+    \"\\eOP\" show \"\\e[15~\" show \"\\e[Z\" show \"\\e[1;2A\" show \"\\ex\" show \"\\e\" show
+    \"\\e\\e\" show \"\\e[\" show \"\\t\" show \"\\r\" show \"\\n\" show \"é!\" show \"q\" show
+    \"\\e[<0;10;5M\" tui_key_decode puti 32 putc tui_key_name puts tui_mouse_row puti 32 putc tui_mouse_col puti cr
+    \"\\e[<64;1;1M\" show \"\\e[<65;1;1M\" show
+    \"a\\e[B\" tui_feed tui_next_key puti 32 putc tui_next_key TUI_KEY_DOWN == puti 32 putc tui_next_key puti cr
+    1 tui_ctrl puti 32 putc 'c' tui_ctrl puti 32 putc TUI_KEY_UP TUI_MOD_CTRL bor tui_key_base TUI_KEY_UP == puti cr
+    0
+end
+" tui-prog
+    out "Up 3
+Ctrl-Right 6
+PgUp 4
+PgDn 4
+Home 3
+End 4
+F1 3
+F5 5
+Shift-Tab 3
+Shift-Up 6
+Alt-x 2
+Esc 1
+Esc 1
+None 2
+Tab 1
+Enter 1
+Enter 1
+é 2
+q 1
+10 Click
+4 9
+WheelUp 10
+WheelDown 10
+97 1 0
+1 3 1
+" assert-str=
+end
+
+test "the screen: text, wide characters, padding and tui_text"
+    "word main
+    4 12 tui_screen_new
+    with scr in
+        scr @ 0 0 \"hello\" TUI_BOLD tui_put puti cr
+        scr @ 1 0 \"日本語\" 0 tui_put puti cr
+        scr @ 1 7 \"wörld\" 0 tui_put puti cr
+        scr @ 2 0 \"a very long line\" 0 8 tui_put_pad
+        scr @ 2 9 \"ab\\tc\" 0 tui_put puti cr
+        scr @ 3 10 \"xyz\" 0 tui_put puti cr
+        scr @ 3 0 2 2 '#' TUI_REVERSE tui_fill
+        scr @ 0 0 tui_cell TUI_BOLD == puti 32 putc puti cr
+        scr @ 1 0 tui_cell drop puti 32 putc scr @ 1 1 tui_cell drop puti cr
+        \"日本語x\" tui_width puti 32 putc \"é\" tui_width puti cr
+        \"日本語\" 5 tui_fit puti drop cr
+        scr @ tui_text write_buf
+        scr @ tui_rows puti 32 putc scr @ tui_cols puti cr
+        scr @ 2 3 tui_screen_resize scr @ tui_text write_buf
+    end
+    0
+end
+" tui-prog
+    out "5
+6
+12
+12
+12
+1 104
+26085 0
+7 1
+6
+hello
+日本語 wörld
+a very … ab
+##        xy
+4 12
+
+
+" assert-str=
+end
+
+test "rendering draws what changed"
+    "word main
+    2 10 tui_screen_new
+    with scr in
+        scr @ 0 0 \"abc\" 0 tui_put drop
+        scr @ tui_render
+        \"|\" write_buf
+        scr @ tui_render
+        \"|\" write_buf
+        scr @ 1 4 \"Z\" TUI_BOLD TUI_RED tui_fg tui_put drop
+        scr @ tui_render
+        \"|\" write_buf
+        scr @ tui_invalidate scr @ tui_render
+    end
+    0
+end
+" tui-prog
+    out 124 split_char
+    with parts in
+        parts @ strlist_len 4 assert=
+        parts @ 0 strlist_get "abc" assert-contains
+        parts @ 1 strlist_get "" assert-str=
+        parts @ 2 strlist_get "\e[2;5H" assert-contains
+        parts @ 2 strlist_get "Z" assert-contains
+        parts @ 2 strlist_get "abc" assert-not-contains
+        parts @ 2 strlist_get "1;31" assert-contains
+        parts @ 3 strlist_get "abc" assert-contains
+        parts @ 3 strlist_get "Z" assert-contains
+    end
+end
+
+test "wrapping"
+    "word main
+    \"The quick brown fox jumps over the lazy dog\" 12 tui_wrap_text 2dup write_buf str_free \"--\" puts
+    \"  - a list item that wraps around\" 14 tui_wrap_text 2dup write_buf str_free \"--\" puts
+    \"abcdefghijklmnopqrstuvwxyz\" 10 tui_wrap_text 2dup write_buf str_free \"--\" puts
+    \"one\\n\\ntwo\" 10 tui_wrap_text 2dup write_buf str_free \"--\" puts
+    \"日本語のテキスト\" 6 tui_wrap_text 2dup write_buf str_free \"--\" puts
+    \"\" 10 tui_wrap_text nip puti cr
+    \"abc\" 10 tui_wrap dup da_len 3 / puti da_free cr
+    \"Hello World\" \"WORLD\" 0 tui_find_ci puti 32 putc
+    \"Hello World\" \"o\" 5 tui_find_ci puti 32 putc
+    \"Hello\" \"xyz\" 0 tui_find_ci puti 32 putc
+    \"Hello\" \"ELL\" tui_has_ci? puti cr
+    0
+end
+" tui-prog
+    out "The quick
+brown fox
+jumps over
+the lazy dog--
+  - a list
+    item that
+    wraps
+    around--
+abcdefghij
+klmnopqrst
+uvwxyz--
+one
+
+two--
+日本語
+のテキ
+スト--
+0
+1
+6 7 -1 1
+" assert-str=
+end
+
+test "the list, the view, the input and the bars"
+    "#item [*, scr, row, col, width, index | selected] -> [*]
+word item
+    if TUI_REVERSE else 0 end
+    with scr r c w i a in
+        scr @ r @ c @ \"item \" a @ tui_put
+        with x in scr @ r @ x @ i @ int>str a @ c @ w @ + x @ - tui_put_pad end
+    end
+end
+
+#type [*, inp, addr | len] -> [*]
+word type
+    with inp s n in
+        0
+        while dup n @ < do
+            s @ over + n @ 2 pick - utf8_decode
+            with cp size in inp @ cp @ tui_input_key drop size @ + end
+        end
+        drop
+    end
+end
+
+word main
+    8 30 tui_screen_new
+    with scr in
+        tui_list_new
+        with l in
+            l @ 20 tui_list_set_count
+            l @ scr @ 0 0 4 12 &item tui_list_draw
+            l @ TUI_KEY_PGDN tui_list_key puti 32 putc
+            l @ TUI_KEY_DOWN tui_list_key puti 32 putc
+            l @ 'x' tui_list_key puti 32 putc
+            l @ TUI_KEY_END tui_list_key drop l @ tui_list_sel puti 32 putc
+            l @ TUI_KEY_HOME tui_list_key drop l @ TUI_KEY_PGDN tui_list_key drop
+            l @ TUI_KEY_DOWN tui_list_key drop
+            l @ scr @ 0 0 4 12 &item tui_list_draw
+            l @ tui_list_sel puti 32 putc l @ tui_list_top puti cr
+        end
+        tui_view_new
+        with v in
+            v @ \"Title\" TUI_BOLD tui_view_add
+            v @ \"some longer text that needs wrapping in the view\\nsecond line\\nthird\\nfourth\\nfifth\" 0 tui_view_add
+            v @ tui_view_line_count puti 32 putc
+            v @ \"line\" TUI_UNDERLINE tui_view_highlight
+            v @ scr @ 0 13 6 17 tui_view_draw
+            v @ tui_view_rows puti 32 putc
+            v @ 1 tui_view_find puti 32 putc
+            v @ 1 tui_view_find puti 32 putc
+            v @ tui_view_top puti 32 putc
+            v @ TUI_KEY_END tui_view_key puti 32 putc v @ tui_view_top puti cr
+            v @ 0 tui_view_set_top
+            v @ scr @ 0 13 6 17 tui_view_draw
+        end
+        tui_input_new
+        with inp in
+            inp @ \"héllo wo\" type
+            inp @ 23 tui_input_key puti 32 putc
+            inp @ TUI_KEY_LEFT tui_input_key puti 32 putc
+            inp @ TUI_KEY_BACKSPACE tui_input_key puti 32 putc
+            inp @ 'X' tui_input_key puti 32 putc
+            inp @ TUI_KEY_ENTER tui_input_key puti 32 putc
+            inp @ TUI_KEY_ESC tui_input_key puti 32 putc
+            inp @ tui_input_text write_buf 32 putc inp @ tui_input_cursor puti cr
+            inp @ 1 tui_input_key drop inp @ 11 tui_input_key drop inp @ tui_input_text puts
+            inp @ \"ab\" tui_input_set inp @ \"cd\" type inp @ tui_input_text puts
+            inp @ scr @ 7 0 5 TUI_UNDERLINE tui_input_draw
+        end
+        scr @ 6 0 \"q quit  / search  Enter open\" TUI_BOLD 0 30 tui_hints puti cr
+        scr @ 6 0 tui_cell TUI_BOLD == puti 32 putc puti cr
+        scr @ 6 1 tui_cell puti 32 putc puti cr
+        scr @ tui_text write_buf
+        scr @ tui_clear
+        strlist_new \"one\" strlist_push \"two\" strlist_push \"three\" strlist_push
+        with names in
+            scr @ 0 0 names @ 1 0 TUI_REVERSE tui_tabs puti 32 putc
+            names @ 0 7 tui_tab_at puti 32 putc names @ 0 0 tui_tab_at puti 32 putc names @ 0 29 tui_tab_at puti cr
+            scr @ 0 6 tui_cell TUI_REVERSE == puti 32 putc puti 32 putc
+            scr @ 0 0 tui_cell puti 32 putc puti cr
+        end
+        scr @ 1 0 5 12 \"Box\" TUI_BOLD tui_box
+        scr @ 7 \"status\" TUI_REVERSE tui_bar
+        scr @ 7 29 tui_cell TUI_REVERSE == puti 32 putc puti cr
+        scr @ tui_text write_buf
+    end
+    0
+end
+" tui-prog
+    out "1 1 0 19 5 2
+6 9 1 1 3 1 3
+1 2 1 1 3 4 héllX  6
+
+abcd
+28
+1 113
+0 32
+item 2     ┃ Title           ┃
+item 3     │ some longer text┃
+item 4     │ that needs      ┃
+item 5     │ wrapping in the ┃
+             view            │
+             second line     │
+q quit  / search  Enter open
+abcd
+19 1 0 -1
+1 32 0 32
+1 32
+ one   two   three
+┌─ Box ────┐
+│          │
+│          │
+│          │
+└──────────┘
+
+status
+" assert-str=
+end
+
+# ---------------------------------------------------------------------------
+#  The explorer
+# ---------------------------------------------------------------------------
+
+test "l2docs lists the library's words when stdout is not a terminal"
+    "str_cat" l2docs ok
+    out "str_cat                  [*, addr, len, addr2 | len2] -> [*, addr | len]  [" assert-starts-with
+    out "stdlib/str.sl:" assert-contains
+    err "[info] docs entries: " assert-contains
+    "name:strlist_ -desc:free" l2docs ok
+    out "strlist_push " assert-contains
+    out "strlist_free " assert-not-contains
+    "\"a new string\" name:str_" l2docs ok
+    out "str_cat " assert-contains
+    "" l2docs ok
+    out 10 count_byte 1000 assert>
+    out "\n__" assert-not-contains
+    "--all" l2docs ok
+    out "\n__" assert-contains
+    "zzzz_nothing_has_this" l2docs ok
+    out "" assert-str=
+    err "[info] docs entries: 0/" assert-contains
+end
+
+test "l2docs lists the references' entries (--tab)"
+    "--tab lang with" l2docs ok
+    out "with locals              Control words  [" assert-contains
+    out "docs/reference.md:" assert-contains
+    "--tab ct ct-lang-activate" l2docs ok
+    out "ct-lang-activate         [* | name] -> [* | changed]  [" assert-starts-with
+    "--tab ct section:hooks compile-time" l2docs ok
+    out "compile-time             [immediate]  [" assert-contains
+    "--tab nothing" l2docs
+    code 0 assert!= err "unknown tab" assert-contains
+    "--frobnicate" l2docs
+    code 0 assert!= err "unknown option" assert-contains
+    "--help" l2docs ok
+    out "--screen" assert-contains
+end
+
+test "l2docs on a screen: browsing, search, the detail view"
+    "" "20x100" screen
+    out " L2 docs  " assert-starts-with
+    out " 1 Library   2 Language   3 Compile-time   4 Q&A   5 Philosophy   6 License" assert-contains
+    out "\n !  " assert-contains
+    out 10 count_byte 20 assert=
+    "/str_cat\n" "12x100" screen
+    out "1 of " assert-contains
+    out "/str_cat" assert-contains
+    out "\n str_cat  " assert-contains
+    "/str_cat\n\r\r" "30x100" screen
+    out "\nstr_cat\n" assert-contains
+    out "Stack effect  [*, addr, len, addr2 | len2] -> [*, addr | len]" assert-contains
+    out "Cells         4 in, 2 out" assert-contains
+    out "File          stdlib/str.sl:" assert-contains
+    out "│ word str_cat" assert-contains
+    out "Esc back" assert-contains
+    # (Esc back to the list, the search kept; ] the next entry)
+    "/str_cat\n\r\r\e\n" "12x100" screen
+    out "1 of " assert-contains out "Stack effect" assert-not-contains
+    "/name:str_c\n\r\r]" "30x100" screen
+    out "Stack effect" assert-contains
+    "jjjq" "12x100" screen
+end
+
+test "l2docs on a screen: the tabs, the help and the filters"
+    "2" "30x100" screen
+    out "Lexical syntax" assert-contains
+    "2/with\n\r\r" "30x100" screen
+    out "with locals" assert-contains out "Category      Control words" assert-contains
+    "3/ct-lang-act\n\r\r" "20x100" screen
+    out "Section       " assert-contains out "ct-lang-deactivate" assert-contains
+    "3/compile-time\n\r\ro" "20x100" screen
+    out "rows " assert-contains out "  compile-time                             [immediate]" assert-contains
+    "4" "16x100" screen
+    out "4 Q&A" assert-contains
+    "6" "16x100" screen
+    out "6 License" assert-contains
+    "\t\t\e[Z" "16x100" screen
+    out "Lexical syntax" assert-contains
+    "?" "40x100" screen
+    out "Keys" assert-contains out "the library's filters" assert-contains
+    "f" "30x100" screen
+    out "Filters" assert-contains out "[x] stdlib/" assert-contains
+    # (outputs: one; then the files: none)
+    "f\e[B\e[B\e[C\e[C\r" "12x100" screen
+    out "out:1" assert-contains out "\n !=  " assert-contains
+    "f\e[B\e[B\e[B\e[B\e[Bn\r" "12x100" screen
+    out " 0 of " assert-contains out "files off:" assert-contains out "no entries" assert-contains
+end
+
+test "l2docs on a pseudo-terminal"
+    "script" have? not if "no script" skip-test end
+    "timeout" have? not if "no timeout" skip-test end
+    __tui_l2docs "l2docs" __sup_tool dup strlen
+    with p pn in
+        "(sleep 1; printf /str_cat; sleep 0.5; printf '\\r'; sleep 0.3; printf '\\r'; sleep 0.5; printf q; sleep 0.3; printf q) | "
+        "timeout 20 script -qfec \"stty rows 30 cols 100; " str_cat p @ pn @ str_cat " --root " str_cat root str_cat
+        "\" /dev/null" str_cat sh
+    end
+    code 0 assert=
+    out "\e[?1049h" assert-contains
+    out "Stack effect" assert-contains
+    out "\e[?1049l" assert-contains
+end

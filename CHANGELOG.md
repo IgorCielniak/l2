@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: an apostrophe in an `:asm` body's comment after a definition with a
+  `with` around a loop, or with an `if`, was an unterminated character
+  literal: the scans matching blocks' ends went on past a `preserve` or
+  `priority` line into the body, and the rstack check's lexed the body as
+  tokens. tests/general/asm_comment_after_block.sl.
 - libl2s: `l2_words_mark` and `l2_words_forget FROM TO` (libs/l2.h): the
   definitions made between two marks taken away, later evals seeing the ones
   they hid (libl2c: stubs, 0). lev's `:unload` (and a failed `:source`) takes

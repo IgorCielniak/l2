@@ -313,6 +313,29 @@ test "ranges, :s, gv, Vp, :b, windows, directories and :open"
     out "[No Name]" assert-contains
 end
 
+test "folds, terminals' keys and output, :l2, cursor!, wide characters, ? on a big file"
+    # (O o p P on a closed fold: above or below it, not in it)
+    "1\n2\n3\n4\n5\n" ":2,3fold\r\nggjonew\e" "1\n2\n3\nnew\n4\n5\n" edits
+    "1\n2\n3\n4\n5\n" ":2,3fold\r\nggjOnew\e" "1\nnew\n2\n3\n4\n5\n" edits
+    "e.txt" "1\n2\n3\n4\n5\n" ":2,3fold\r\nggjOnew\e" "8x40" lev out " 3 +-- 2 lines: 2" assert-contains
+    "1\n2\n3\n4\n5\n" ":2,3fold\r\nyyggjp" "1\n2\n3\n2\n3\n4\n5\n" edits
+    "s.sl" "word a\n  1\nend\n" ":folddefs\r\n:folddefs\r\nzo" "6x40" lev out "  1\n" assert-contains
+    # (the keys a terminal's program gets: Alt, Shift-Tab, Ctrl-Up, Insert, F5, F1)
+    "e.txt" "x\n" ":term od -c\r\ni^[b^[[Z^[[1;5A^[[2~^[[15~^[OP^D^D" "30x70" lev
+    out "033   b 033   [   Z 033" assert-contains out "[   1   5   ~ 033   O   P" assert-contains
+    # (all of the output read; no empty line after [exited N])
+    "e.txt" "x\n" ":term seq 1 3000\r" "14x40" lev out "2999\n3000\n[exited 0]\n [term]" assert-contains
+    # (:l2: a definition without a false error; cursor! kept in the text)
+    "e.txt" "x\n" ":l2 word foo 42 end\r\n:l2 foo puti\r" "8x40" lev last-row "42" assert-str=
+    "e.txt" "aż\nb\n" ":l2 99999 cursor!\r" "6x40" lev out "3:1" assert-contains
+    "e.txt" "aż\nb\n" ":l2 2 cursor! cursor puti\r" "6x40" lev last-row "1" assert-str=
+    # (a wide character at the right edge scrolled into view)
+    "e.txt" "abcdefghijklmnopqrstuvwx世界\n" "$" "5x20" lev out "世界" assert-contains
+    # (? back over a big file at once)
+    "big.txt" "line foo3 and more words\n" 40000 str_repeat "G?foo3\rnnnnnnnnnnnnnnnnnnnnnnnn" "6x50" lev
+    out "39975:6" assert-contains
+end
+
 test "registers, marks, macros"
     text3 "\"ayyj\"ap" "hello world\nsecond line\nhello world\n  third\n" edits
     text3 "\"ayyjyy\"aP" "hello world\nhello world\nsecond line\n  third\n" edits
@@ -1331,7 +1354,7 @@ test "the help: :help, F1, topics, keys and commands looked up, q"
     "s.txt" text3 ":help dd\r" "8x80" lev out "  d                   delete" assert-contains
     "s.txt" text3 ":help iw\r" "8x80" lev out "  iw aw" assert-contains out " [help] motions" assert-contains
     "s.txt" text3 ":help :w\r" "8x80" lev out "  :w [FILE]" assert-contains out " [help] commands" assert-contains
-    "s.txt" text3 ":help cursor!\r" "8x80" lev out "Moves the cursor." assert-contains out " [help] api" assert-contains
+    "s.txt" text3 ":help cursor!\r" "8x80" lev out "Moves the cursor (kept in the text" assert-contains out " [help] api" assert-contains
     # the options as they are
     "s.txt" text3 ":set ts=3 noet\r:help options\r" "20x80" lev out "  ts=3" assert-contains out "  noet" assert-contains
     # Enter follows the line's link, Ctrl-O back

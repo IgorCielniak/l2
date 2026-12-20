@@ -381,6 +381,7 @@ global g_clip_tool              # the system clipboard's program (clip-tool; 0: 
 global g_ic                     # 1: searches ignore case (:set ignorecase), but for a capital
 global g_scs                    # ... typed with smartcase
 global g_clip_unnamed           # 1: what has no register goes to the clipboard (:set clipboard=unnamed)
+global g_keyseq                 # what key-bytes made (a strbuf; 0 until the first)
 global g_sub_re                 # :s's last pattern and replacement (strbufs, 0 until the first)
 global g_sub_rep
 global g_sub_flags              # ... and its flags: 1 g, 2 i, 4 I
@@ -1264,10 +1265,15 @@ end
 #win-split [*, kind | buf] -> [*]
 # A window on the buffer above the current one (NK_ROWS) or left of it
 # (NK_COLS), made the current one, the two sharing its room: its cursor
-# where the old one's is when the buffer is the same.
+# where the old one's is when the buffer is the same.  With no room for
+# two, the buffer is shown in the current window instead.
 word win-split
     layout-all
     with kind b in
+        kind @ win-room? not if
+            b @ cbuf != if jump-push g_win @ b @ win-show end
+            ret
+        end
         b @ win-new
         with nw in
             b @ cbuf == if
@@ -1774,7 +1780,10 @@ word hooks-run
             hs @ da_len upto
                 hs @ swap da_get
                 with h in
-                    h @ @ h @ 8 + @ ea @ en @ streq if h @ 16 + @ qcall end
+                    # (not one an earlier hook took away)
+                    g_hooks @ h @ da_find 0 >= if
+                        h @ @ h @ 8 + @ ea @ en @ streq if h @ 16 + @ qcall end
+                    end
                 end
             end
             hs @ da_free
@@ -2976,6 +2985,54 @@ word search-flags
     end
 end
 
+#line-last-match [*, re, text, text_len, line | limit] -> [* | pos]
+# The last match on the line (the text the buffer's) starting before
+# limit; -1 for none.  Only the line is searched (and its newline).
+word line-last-match
+    with re t tn l lim in
+        l @ lstart l @ lend 1 + tn @ min -1
+        with from le best in
+            begin
+                from @ le @ > if break end
+                re @ t @ le @ from @ regex_search_from not if break end
+                re @ 0 regex_group
+                with ms me in
+                    ms @ lim @ >= ms @ l @ lend > or if break end
+                    best ms @ ! from me @ ms @ 1 + max !
+                end
+            again
+            best @
+        end
+    end
+end
+
+#search-back [*, re | pos] -> [*, pos | wrapped]
+# The match before pos, line by line back from its line, round the start
+# to the last of all (wrapped 1); -1 for none.
+word search-back
+    ctb tb_text
+    with re p t tn in
+        p @ line-of
+        with pl in
+            pl @ 1 + upto
+                pl @ swap -
+                with l in
+                    re @ t @ tn @ l @ l @ pl @ == if p @ else 1 62 shl end line-last-match
+                    dup 0 >= if t @ tn @ str_free 0 ret end drop
+                end
+            end
+            nlines pl @ - upto
+                nlines 1 - swap -
+                with l in
+                    re @ t @ tn @ l @ 1 62 shl line-last-match
+                    dup 0 >= if t @ tn @ str_free 1 ret end drop
+                end
+            end
+        end
+        t @ tn @ str_free -1 0
+    end
+end
+
 #search-from [*, pos | dir] -> [* | pos]
 # The next match of the last search from pos (forward: after it; back:
 # before it), round the end; -1 for none.
@@ -2990,31 +3047,7 @@ word search-from
                 ctb p @ 1 + tlen min re @ tb_regex_find drop
                 dup 0 < if drop ctb 0 re @ tb_regex_find drop dup 0 >= if "search hit BOTTOM, continuing at TOP" say end end
             else
-                -1 0
-                with best from in
-                    begin
-                        ctb from @ re @ tb_regex_find
-                        with s e in
-                            s @ 0 < s @ p @ >= or if break end
-                            best s @ ! from e @ s @ 1 + max !
-                        end
-                        from @ tlen > if break end
-                    again
-                    best @ 0 < if
-                        # (round the start: the last match of all)
-                        from 0 !
-                        begin
-                            ctb from @ re @ tb_regex_find
-                            with s e in
-                                s @ 0 < if break end
-                                best s @ ! from e @ s @ 1 + max !
-                            end
-                            from @ tlen > if break end
-                        again
-                        best @ 0 >= if "search hit TOP, continuing at BOTTOM" say end
-                    end
-                    best @
-                end
+                re @ p @ search-back if "search hit TOP, continuing at BOTTOM" say end
             end
             re @ regex_free
             dup 0 < if g_search @ strbuf_str "pattern not found: " 2swap str_cat say-err-str end
@@ -3141,11 +3174,23 @@ word c-insert
     end
 end
 
+#fold-end-line [*, line | last] -> [* | line]
+# The line, or for one in a closed fold the fold's last line (last 1) or
+# its first (0).
+word fold-end-line
+    with l last in
+        cbuf l @ fold-closed-at
+        if last @ if nip else drop end else 2drop l @ end
+    end
+end
+
 #c-open [* | below] -> [*]
-# o (1) and O (0): a new line below or above, indented as this one.
+# o (1) and O (0): a new line below or above, indented as this one (on a
+# closed fold: below or above the fold).
 word c-open
     cline indent-of
     with b ia in_ in
+        cline b @ fold-end-line lstart cpos!
         b @ if
             cline lend
             with p in
@@ -3182,7 +3227,8 @@ word c-paste
         a @ n @ count1 str_repeat
         with ta tn in
             l @ if
-                af @ if cline 1 + else cline end
+                # (on a closed fold: below or above the fold)
+                af @ if cline 1 fold-end-line 1 + else cline 0 fold-end-line end
                 with tl in
                     tl @ nlines >= if
                         # (after the last line: a newline before it)
@@ -4345,20 +4391,7 @@ word incsearch-show
                 dup 0 < if drop ctb 0 re @ tb_regex_find drop end
             else
                 # (back: the last match before where it began, round the end)
-                -1 -1 0
-                with best last from in
-                    begin
-                        ctb from @ re @ tb_regex_find
-                        with ms me in
-                            ms @ 0 < if break end
-                            ms @ g_is_pos @ < if best ms @ ! end
-                            last ms @ !
-                            from me @ ms @ 1 + max !
-                        end
-                        from @ tlen > if break end
-                    again
-                    best @ 0 < if last @ else best @ end
-                end
+                re @ g_is_pos @ search-back drop
             end
             dup 0 >= if cpos! else drop end
             re @ regex_free
@@ -5919,8 +5952,10 @@ word handle-one
         g_popup @ strbuf_reset drop
         g_pick @ if k @ pick-key ret end
         k @ mouse-key? if k @ mouse-event ret end
-        # (Alt and a key: Esc, then the key, as a terminal sends them)
-        k @ TUI_MOD_ALT band k @ TUI_MOD_ALT bnot band 1114112 < and if
+        # (Alt and a key: Esc, then the key, as a terminal sends them; to
+        # a terminal's program as it is)
+        k @ TUI_MOD_ALT band k @ TUI_MOD_ALT bnot band 1114112 < and
+        g_mode @ M_INSERT == cbuf term? and not and if
             TUI_KEY_ESC handle k @ TUI_MOD_ALT bnot band handle ret
         end
         g_macro @ g_mc_play @ not and if g_macro_keys k @ push end
@@ -6732,8 +6767,10 @@ word qf-go
         else drop end
         g_qf @ i @ da_get
         with e in
-            jump-push
+            # (the jump in the window the entry is shown in: Ctrl-O there
+            # goes back in it, not to the list)
             qf-target g_win swap !
+            jump-push
             e @ Qf.path@ e @ Qf.pathn@ buf-open
             dup cbuf != if g_win @ swap win-show else drop end
             e @ Qf.line@ 1 - 0 max nlines 1 - min
@@ -6892,7 +6929,7 @@ word c-references
                     re @ if
                         g_bufs @ da_len upto
                             g_bufs @ swap da_get
-                            with b in b @ term? not b @ qf? not and if b @ re @ grep-buf end end
+                            with b in b @ git-file? if b @ re @ grep-buf end end
                         end
                         re @ regex_free
                     end
@@ -7390,14 +7427,24 @@ word fold-create
 end
 
 #fold-add [*, first | last] -> [*]
-# A closed fold of the current buffer over the lines.
+# A closed fold of the current buffer over the lines (the one there is,
+# closed).
 word fold-add
     with l1 l2 in
         cbuf Buf.folds@ 0 == if cbuf 4 da_new Buf.folds! end
+        # (one over the same lines already: closed, not made twice)
+        cbuf Buf.folds@ da_len upto
+            cbuf Buf.folds@ swap da_get
+            with f in
+                cbuf f @ fold-lines l2 @ == swap l1 @ == and if f @ 1 Fold.closed! ret end
+            end
+        end
         Fold.size halloc
         with f in
-            f @ ctb l1 @ lstart 0 tb_mark_new Fold.m1!
-            f @ ctb l2 @ lstart 0 tb_mark_new Fold.m2!
+            # (both pushed on by text put at them: lines put above the fold
+            # stay out of it, lines put above its last line in it)
+            f @ ctb l1 @ lstart 1 tb_mark_new Fold.m1!
+            f @ ctb l2 @ lstart 1 tb_mark_new Fold.m2!
             f @ 1 Fold.closed!
             cbuf Buf.folds@ f @ da_push cbuf swap Buf.folds!
         end
@@ -8396,6 +8443,9 @@ end
 word mouse-event
     with k in
         g_mouse @ not if ret end
+        # (the command line being typed: the mouse waits; a completion ends)
+        g_mode @ M_CMD == if ret end
+        cmp-end
         # (where the windows are now)
         layout-all
         # (Ctrl- or Alt-click in the window's text: a cursor there, or not)
@@ -9548,8 +9598,13 @@ word scroll-to-cursor
         cbuf w @ Win.top@ l @ disp-rows w @ Win.h@ > if w @ cbuf l @ w @ Win.h@ 1 - disp-back Win.top! end
         w @ Win.w@ w @ gutter - 1 max
         with tw in
-            c @ w @ Win.left@ < if w @ c @ Win.left! end
-            c @ w @ Win.left@ tw @ + >= if w @ c @ tw @ - 1 + Win.left! end
+            # (the cursor's character all in view: a wide one's two columns)
+            cpos tlen < if ctb cpos 4 tb_slice 2dup utf8_decode drop -rot str_free else 32 end
+            dup 32 < if drop 1 else tui_cp_width 1 max end
+            with cw in
+                c @ w @ Win.left@ < if w @ c @ Win.left! end
+                c @ cw @ + w @ Win.left@ tw @ + > if w @ c @ cw @ + tw @ - Win.left! end
+            end
         end
     end
 end
@@ -10209,10 +10264,17 @@ word term-ended
             t @ 1 Term.done! t @ code @ Term.code!
             git-forget-all
             t @ Term.w@ if t @ Term.w@ ev_cancel t @ 0 Term.w! end
+            # (what it wrote and was not read yet: read to the end, 4 MB at most)
+            t @ Term.fd@ 0 >= if
+                1024 upto drop
+                    t @ Term.fd@ POLLIN 0 wait_fd 0 <= if break end
+                    b @ term-read 0 <= if break end
+                end
+            end
             t @ Term.fd@ 0 >= if t @ Term.fd@ close drop t @ -1 Term.fd! end
             64 strbuf_new
             b @ Buf.tb@ dup tb_len 0 > if dup tb_len 1 - tb_byte 10 != if 10 strbuf_append_char end else drop end
-            "[exited " strbuf_append code @ strbuf_append_int "]\n" strbuf_append
+            "[exited " strbuf_append code @ strbuf_append_int "]" strbuf_append
             dup strbuf_str b @ -rot term-append strbuf_free
             # (typing to it ends)
             cbuf b @ == g_mode @ M_INSERT == and if g_mode M_NORMAL ! end
@@ -10305,24 +10367,85 @@ word term-send
     end
 end
 
+#key-csi-letter [* | key] -> [* | letter]
+# The letter ending what an xterm sends for an arrow, Home, End or F1-F4
+# (0 for another key).
+word key-csi-letter
+    with k in
+        k @ TUI_KEY_UP == if 65 ret end
+        k @ TUI_KEY_DOWN == if 66 ret end
+        k @ TUI_KEY_RIGHT == if 67 ret end
+        k @ TUI_KEY_LEFT == if 68 ret end
+        k @ TUI_KEY_HOME == if 72 ret end
+        k @ TUI_KEY_END == if 70 ret end
+        k @ TUI_KEY_F1 >= k @ TUI_KEY_F1 3 + <= and if k @ TUI_KEY_F1 - 80 + ret end
+        0
+    end
+end
+
+#key-tilde [* | key] -> [* | n]
+# The number in what an xterm sends for Insert, Delete, PgUp, PgDn and
+# F5-F12 (\e[N~; 0 for another key).
+word key-tilde
+    with k in
+        k @ TUI_KEY_INSERT == if 2 ret end
+        k @ TUI_KEY_DELETE == if 3 ret end
+        k @ TUI_KEY_PGUP == if 5 ret end
+        k @ TUI_KEY_PGDN == if 6 ret end
+        k @ TUI_KEY_F1 4 + < k @ TUI_KEY_F12 > or if 0 ret end
+        # (F5 15, F6-F10 17-21, F11 23, F12 24)
+        k @ TUI_KEY_F1 - 4 -
+        dup 0 == if drop 15 ret end
+        dup 5 <= if 16 + ret end
+        17 +
+    end
+end
+
 #key-bytes [* | key] -> [*, addr | len]
-# What a terminal sends for the key (a part of a static buffer; "" for a key
-# it has none for).
+# What a terminal (an xterm) sends for the key, Shift, Alt and Ctrl on the
+# named ones too (lev's own buffer: valid until the next; "" for a key it
+# has none for).
 word key-bytes
-    {}:2
-    with k buf in
-        k @ TUI_KEY_ENTER == if "\r" ret end
-        k @ TUI_KEY_UP == if "\e[A" ret end
-        k @ TUI_KEY_DOWN == if "\e[B" ret end
-        k @ TUI_KEY_RIGHT == if "\e[C" ret end
-        k @ TUI_KEY_LEFT == if "\e[D" ret end
-        k @ TUI_KEY_HOME == if "\e[H" ret end
-        k @ TUI_KEY_END == if "\e[F" ret end
-        k @ TUI_KEY_DELETE == if "\e[3~" ret end
-        k @ TUI_KEY_PGUP == if "\e[5~" ret end
-        k @ TUI_KEY_PGDN == if "\e[6~" ret end
-        k @ 1114112 < if buf @ buf @ k @ utf8_encode ret end
-        ""
+    g_keyseq @ 0 == if 16 strbuf_new g_keyseq swap ! end
+    g_keyseq @ strbuf_reset drop
+    with k in
+        k @ 16777215 band
+        1 k @ TUI_MOD_SHIFT band if 1 + end k @ TUI_MOD_ALT band if 2 + end k @ TUI_MOD_CTRL band if 4 + end
+        g_keyseq @
+        with b m sb in
+            b @ TUI_KEY_ENTER == if m @ 1 - 2 band if sb @ 27 strbuf_append_char drop end sb @ 13 strbuf_append_char strbuf_str ret end
+            b @ 1114112 < if
+                m @ 1 - 2 band if sb @ 27 strbuf_append_char drop end
+                8 alloc
+                with buf in
+                    sb @ buf @ buf @ b @ utf8_encode strbuf_append drop
+                    buf @ 8 free
+                end
+                sb @ strbuf_str ret
+            end
+            b @ TUI_KEY_BACKTAB == if "\e[Z" ret end
+            b @ key-csi-letter
+            with l in
+                l @ if
+                    sb @ 27 strbuf_append_char
+                    m @ 1 == if
+                        b @ TUI_KEY_F1 >= if 79 else 91 end strbuf_append_char
+                    else
+                        "[1;" strbuf_append m @ strbuf_append_int
+                    end
+                    l @ strbuf_append_char strbuf_str ret
+                end
+            end
+            b @ key-tilde
+            with t in
+                t @ if
+                    sb @ "\e[" strbuf_append t @ strbuf_append_int
+                    m @ 1 > if 59 strbuf_append_char m @ strbuf_append_int end
+                    126 strbuf_append_char strbuf_str ret
+                end
+            end
+            ""
+        end
     end
 end
 
@@ -11030,15 +11153,16 @@ word root-file ll_root @ ll_root_n @ 2swap path_join end
 # stack, which goes: [a b c]).
 word run-l2
     eval-ready
+    # (the code compiled as a quotation and called inside a try, as a
+    # map's is: an error it throws is reported.  A try around eval itself
+    # would unwind past the library's entry, its state left as in the
+    # middle of an eval.  Code a quotation cannot hold, as a definition, is
+    # evaluated as it is: the quotation's errors before the capture.)
+    2dup l2-quotation
     capture-begin
-    depth 2 -
-    with a n d in
-        # (the code compiled as a quotation and called inside a try, as a
-        # map's is: an error it throws is reported.  A try around eval
-        # itself would unwind past the library's entry, its state left as
-        # in the middle of an eval.  Code a quotation cannot hold, as a
-        # definition, is evaluated as it is.)
-        a @ n @ l2-quotation
+    depth 3 -
+    with a n q0 d in
+        q0 @
         dup if
             0
             with q thrown in
@@ -11333,8 +11457,24 @@ word popup g_popup @ strbuf_reset -rot strbuf_append drop end
 word cursor cpos end
 
 #cursor! [* | pos] -> [*]
-# Moves the cursor.
-word cursor! cpos! set-want end
+# Moves the cursor (kept in the text, on a character's first byte).
+word cursor!
+    0 max tlen min
+    with p in
+        p @ tlen < if
+            p @ 4 - 0 max
+            with st in
+                ctb st @ p @ st @ - 1 + tb_slice
+                with a n in
+                    p a @ n @ 1 - char-start-at st @ + !
+                    a @ n @ str_free
+                end
+            end
+        end
+        p @ cpos!
+    end
+    set-want
+end
 
 #insert [*, addr | len] -> [*]
 # Inserts the text at the cursor (which goes after it).
@@ -11533,28 +11673,44 @@ word key-name
 end
 
 #key-notation [*, sb | key] -> [* | sb]
-# The key appended as the help shows it: <C-w>, <CR>, <F1>, <A-x>, a
-# character as itself.
+# The key appended as the help shows it: <C-w>, <CR>, <F1>, <A-x>,
+# <C-Down>, <S-F5>, a character as itself.
 word key-notation
     with sb k in
-        k @ key-name
-        with na nn in
-            nn @ if sb @ 60 strbuf_append_char na @ nn @ strbuf_append 62 strbuf_append_char ret end
-        end
-        k @ TUI_KEY_F1 >= k @ TUI_KEY_F12 <= and if
-            sb @ "<F" strbuf_append k @ TUI_KEY_F1 - 1 + strbuf_append_int 62 strbuf_append_char ret
-        end
-        k @ TUI_MOD_ALT band if
-            sb @ "<A-" strbuf_append k @ TUI_MOD_ALT bnot band key-notation 62 strbuf_append_char ret
-        end
-        k @ 32 < if
-            sb @ "<C-" strbuf_append k @ 27 < if k @ 96 + else k @ 64 + end strbuf_append_char
-            62 strbuf_append_char ret
-        end
-        8 alloc
-        with buf in
-            sb @ buf @ buf @ k @ utf8_encode strbuf_append
-            buf @ 8 free
+        k @ 16777215 band
+        with b in
+            # (its modifiers, then its name)
+            k @ TUI_MOD_CTRL band k @ TUI_MOD_ALT band or k @ TUI_MOD_SHIFT band or
+            b @ key-name nip 0 > or b @ 32 < or b @ TUI_KEY_F1 >= b @ TUI_KEY_F12 <= and or
+            not if
+                8 alloc
+                with buf in
+                    sb @ buf @ buf @ b @ utf8_encode strbuf_append
+                    buf @ 8 free
+                end
+                ret
+            end
+            sb @ 60 strbuf_append_char
+            k @ TUI_MOD_CTRL band if "C-" strbuf_append end
+            k @ TUI_MOD_ALT band if "A-" strbuf_append end
+            k @ TUI_MOD_SHIFT band if "S-" strbuf_append end
+            b @ key-name
+            with na nn in
+                nn @ if na @ nn @ strbuf_append 62 strbuf_append_char ret end
+            end
+            b @ TUI_KEY_F1 >= b @ TUI_KEY_F12 <= and if
+                70 strbuf_append_char b @ TUI_KEY_F1 - 1 + strbuf_append_int 62 strbuf_append_char ret
+            end
+            b @ 32 < if
+                "C-" strbuf_append b @ 27 < if b @ 96 + else b @ 64 + end strbuf_append_char
+                62 strbuf_append_char ret
+            end
+            8 alloc
+            with buf in
+                buf @ buf @ b @ utf8_encode strbuf_append
+                buf @ 8 free
+            end
+            62 strbuf_append_char
         end
     end
 end

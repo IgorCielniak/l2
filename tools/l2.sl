@@ -23,6 +23,8 @@ word usage
     l2 build [OPTIONS] [FILE]          compile FILE, or the project (project.sl)
     l2 run [OPTIONS] [FILE [ARGS]]     compile and run; what follows FILE goes to the program
     l2 debug [OPTIONS] [FILE [ARGS]]   build with --debug and run it in gdb (l2-stack, l2-bt, ...)
+    l2 db [OPTIONS] [FILE [ARGS]]      build with --debug and run it in l2db, the L2 debugger
+                                       (breakpoints, step, next, the stacks; help at its prompt)
     l2 cov [OPTIONS] [FILE [ARGS]]     build with --coverage, run, and report the lines and words that ran
     l2 prof [OPTIONS] [FILE [ARGS]]    build with --profile, run, and report the busiest words
                                        (l2prof.out stays; l2prof --hot writes --hot-words input)
@@ -492,6 +494,17 @@ word cmd-debug
     end
 end
 
+#cmd-db [* | args] -> [* | code]
+# Builds with source line info and no optimization, and runs l2db on it.
+word cmd-db
+    dup compiler-cmd source-or-project drop-dashes
+    strlist_new "--debug" strlist_push "-O0" strlist_push build-for-run not if 2drop 1 ret end
+    "l2db" tool not if 2drop 2drop 1 ret end
+    with ea en da dn in
+        strlist_new da @ dn @ strlist_push ea @ en @ strlist_push g_rest @ append exec-list 1
+    end
+end
+
 #cmd-cov [* | args] -> [* | code]
 # Builds with --coverage, runs the program (it writes l2cov.out here), and
 # prints the coverage of its own files.
@@ -731,6 +744,7 @@ word dispatch
         ca @ cn @ "build" streq if args @ strlist_new cmd-compile ret end
         ca @ cn @ "run" streq if args @ cmd-run ret end
         ca @ cn @ "debug" streq if args @ cmd-debug ret end
+        ca @ cn @ "db" streq if args @ cmd-db ret end
         ca @ cn @ "prof" streq if args @ cmd-prof ret end
         ca @ cn @ "cov" streq if args @ cmd-cov ret end
         ca @ cn @ "check" streq if args @ "--check" words cmd-compile ret end

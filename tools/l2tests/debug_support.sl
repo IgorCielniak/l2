@@ -174,7 +174,7 @@ word __dbg_esc
 end
 
 #word-name [*, symbol | symbol_len] -> [*, addr | len]
-# The source name of a word label, as libs/l2prof.sl's __lp_word_name gives
+# The source name of a word label, as libs/elf.sl's elf_word_name gives
 # it: w_NAME with the bytes of NAME other than ASCII letters, digits and _
 # written _XX (a whole UTF-8 character's bytes, or one ASCII byte), wr_NAME
 # (a register body) the same; any other symbol is itself.

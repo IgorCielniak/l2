@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 db`: l2db, a debugger written in L2 (`tools/l2db.sl`) on ptrace:
+  breakpoints on words and lines, run, continue, step, next, finish, stepi,
+  where, the data and return stacks, regs, x, list. `libs/elf.sl` reads an
+  ELF program's sections, symbols and DWARF line table, and decodes L2's
+  labels (`elf_word_name`, l2prof's before). tools/l2tests/test_l2db.sl.
 - `l2 lev`: lev, a modal editor in L2 (`tools/lev.sl`). Normal, insert and
   visual modes with vi's keys: counts, motions, operators on motions and
   text objects, the undo tree, `.`, registers, marks, macros, search and

@@ -339,7 +339,7 @@ end
 #word-name-of [*, symbol | symbol_len] -> [*, addr | len]
 # The source name l2prof gives the label, in brackets.
 word word-name-of
-    __lp_word_name "[" 2swap str_cat "]" str_cat
+    elf_word_name "[" 2swap str_cat "]" str_cat
 end
 
 test "l2prof's word names"

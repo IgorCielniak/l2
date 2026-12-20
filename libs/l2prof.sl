@@ -20,6 +20,7 @@ import hashmap.sl
 import float.sl
 import dyn_arr.sl
 import process.sl
+import elf.sl
 
 # The first cell of a profile with call chains ("L2PROF\0\2").
 const __LP_MAGIC 0x0200464f5250324c
@@ -204,134 +205,6 @@ word __lp_intern
     end
 end
 
-#__lp_hex2 [*, addr, len | at] -> [* | byte]
-# The byte _XX (lowercase hex digits) at AT writes, or -1.
-word __lp_hex2
-    with a n at in
-        at @ 3 + n @ > if -1 ret end
-        a @ at @ + c@ 95 != if -1 ret end
-        0 1
-        with v k in
-            while k @ 3 < do
-                a @ at @ + k @ + c@
-                with c in
-                    c @ 48 >= c @ 57 <= and if
-                        v v @ 16 * c @ 48 - + !
-                    else
-                        c @ 97 >= c @ 102 <= and not if -1 ret end
-                        v v @ 16 * c @ 87 - + !
-                    end
-                end
-                k k @ 1 + !
-            end
-            v @
-        end
-    end
-end
-
-#__lp_alnum? [* | byte] -> [* | flag]
-word __lp_alnum?
-    with b in
-        b @ 48 >= b @ 57 <= and if 1 ret end
-        b @ 65 >= b @ 90 <= and if 1 ret end
-        b @ 97 >= b @ 122 <= and
-    end
-end
-
-#__lp_need [* | byte] -> [* | n]
-# The bytes of a UTF-8 character that starts with the byte (from 0xc2 on).
-word __lp_need
-    dup 224 < if drop 2 ret end
-    240 < if 3 ret end
-    4
-end
-
-#__lp_utf8? [*, seq | n] -> [* | flag]
-# Whether the N bytes at SEQ are one well-formed UTF-8 character (of 2 to
-# 4 bytes).
-word __lp_utf8?
-    with s n in
-        s @ c@ __lp_need
-        n @ != if 0 ret end
-        s @ c@ 244 > if 0 ret end
-        s @ c@ s @ 1 + c@
-        with b0 b1 in
-            b0 @ 224 == b1 @ 160 < and if 0 ret end
-            b0 @ 237 == b1 @ 159 > and if 0 ret end
-            b0 @ 240 == b1 @ 144 < and if 0 ret end
-            b0 @ 244 == b1 @ 143 > and if 0 ret end
-        end
-        1
-    end
-end
-
-#__lp_seq [*, addr, len, at, byte, seq | need] -> [*, got | follow]
-# The bytes of a UTF-8 character _XX writes from AT on (BYTE the first),
-# into SEQ: as many as are there (up to NEED, each from 0x80 to 0xbf), and
-# where the text after them starts.
-word __lp_seq
-    with a n at b seq need in
-        seq @ b @ c! 1 at @ 3 +
-        with got follow in
-            while got @ need @ < do
-                a @ n @ follow @ __lp_hex2
-                dup 128 < over 191 > or if drop got @ follow @ ret end
-                seq @ got @ + swap c!
-                got got @ 1 + ! follow follow @ 3 + !
-            end
-            got @ follow @
-        end
-    end
-end
-
-#__lp_word_name [*, addr | len] -> [*, addr | len]
-# The source name of a word label (w_NAME, the bytes of NAME's UTF-8 other
-# than ASCII letters, digits and _ written _XX: one ASCII byte, or a whole
-# character's), or the symbol itself; a register body wr_NAME (l2c -O3) is
-# the word too.  A new string.
-word __lp_word_name
-    2dup "wr_" starts_with? if
-        3 - swap 3 + swap
-    else
-        2dup "w_" starts_with? not if str_copy ret end
-        2 - swap 2 + swap
-    end
-    0 over 1 + strbuf_new 8 alloc
-    with a n at sb seq in
-        while at @ n @ < do
-            a @ n @ at @ __lp_hex2 0
-            with b done in
-                b @ 0 >= b @ 128 < and b @ __lp_alnum? not and b @ 95 != and if
-                    sb @ b @ strbuf_append_char sb swap !
-                    at at @ 3 + !
-                    done 1 !
-                end
-                done @ not b @ 194 >= and if
-                    b @ __lp_need
-                    with need in
-                        a @ n @ at @ b @ seq @ need @ __lp_seq
-                        with got follow in
-                            got @ need @ == if
-                                seq @ got @ __lp_utf8? if
-                                    sb @ seq @ got @ strbuf_append sb swap !
-                                    at follow @ !
-                                    done 1 !
-                                end
-                            end
-                        end
-                    end
-                end
-                done @ not if
-                    sb @ a @ at @ + c@ strbuf_append_char sb swap !
-                    at at @ 1 + !
-                end
-            end
-        end
-        seq @ 8 free
-        sb @ strbuf_detach
-    end
-end
-
 # ---------------------------------------------------------------------------
 #  The symbols and the samples
 # ---------------------------------------------------------------------------
@@ -376,7 +249,7 @@ word __lp_symbols
                                             f @ 2 strlist_get str_copy
                                             with sa sn in
                                                 __lp_ssym @ sa @ sn @ strlist_push __lp_ssym swap !
-                                                sa @ sn @ __lp_word_name 2dup __lp_intern -rot str_free
+                                                sa @ sn @ elf_word_name 2dup __lp_intern -rot str_free
                                                 __lp_sid @ swap da_push __lp_sid swap !
                                             end
                                         end

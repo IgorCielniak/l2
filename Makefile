@@ -57,7 +57,7 @@ endif
 L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl
 
 all: $(BUILD)/l2c $(BUILD)/libl2.a $(BUILD)/libl2.so $(BUILD)/libl2c.a $(BUILD)/libl2c.so \
-     $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2docs $(BUILD)/lev $(BUILD)/l2
+     $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2docs $(BUILD)/lev $(BUILD)/l2db $(BUILD)/l2
 
 $(BUILD):
 	mkdir -p $@
@@ -111,8 +111,12 @@ $(BUILD)/l2fmt: tools/l2fmt.sl libs/l2fmt.sl $(wildcard stdlib/*.sl) $(L2S)
 $(BUILD)/l2cov: tools/l2cov.sl libs/l2cov.sl $(wildcard stdlib/*.sl) $(L2S)
 	$(L2S) tools/l2cov.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-$(BUILD)/l2prof: tools/l2prof.sl libs/l2prof.sl $(wildcard stdlib/*.sl) $(L2S)
+$(BUILD)/l2prof: tools/l2prof.sl libs/l2prof.sl libs/elf.sl $(wildcard stdlib/*.sl) $(L2S)
 	$(L2S) tools/l2prof.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+
+# The debugger (`l2 db`), on libs/elf.sl.
+$(BUILD)/l2db: tools/l2db.sl libs/elf.sl $(wildcard stdlib/*.sl) $(L2S)
+	$(L2S) tools/l2db.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 $(BUILD)/l2: tools/l2.sl $(wildcard stdlib/*.sl) $(L2S)
 	$(L2S) tools/l2.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
@@ -215,7 +219,7 @@ $(BUILD)/l2matrix: tools/matrix.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
 	$(BUILD)/l2c tools/matrix.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 install: $(BUILD)/install/l2c $(BUILD)/install/l2s $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/install/libl2.pc man \
-         $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2docs $(BUILD)/lev $(BUILD)/l2
+         $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2docs $(BUILD)/lev $(BUILD)/l2db $(BUILD)/l2
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib/pkgconfig $(DESTDIR)$(PREFIX)/include \
 	    $(DESTDIR)$(PREFIX)/share/man/man1 $(DESTDIR)$(SHARE)
 	install -m 755 $(BUILD)/install/l2c $(DESTDIR)$(PREFIX)/bin/l2c
@@ -236,6 +240,7 @@ install: $(BUILD)/install/l2c $(BUILD)/install/l2s $(BUILD)/install/libl2.a $(BU
 	install -m 755 $(BUILD)/l2lsp $(DESTDIR)$(SHARE)/tools/l2lsp
 	install -m 755 $(BUILD)/l2docs $(DESTDIR)$(SHARE)/tools/l2docs
 	install -m 755 $(BUILD)/lev $(DESTDIR)$(SHARE)/tools/lev
+	install -m 755 $(BUILD)/l2db $(DESTDIR)$(SHARE)/tools/l2db
 	install -d $(DESTDIR)$(SHARE)/docs
 	install -m 644 docs/reference.md docs/compile_time_reference.txt docs/faq.txt docs/philosophy.txt \
 	    $(DESTDIR)$(SHARE)/docs/

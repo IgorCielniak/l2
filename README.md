@@ -1272,6 +1272,7 @@ Debug the built program with gdb or perf:
 # Source lines for gdb; the crash handler, stack guards and checks too
 l2c source.sl --debug -o prog
 l2 debug source.sl                    # the same, under gdb with tools/gdb/l2.py
+l2 db source.sl                       # the same, under l2db (no gdb needed)
 
 # A crash reported with the word it happened in and the words that called it
 l2c source.sl --crash-handler -o prog
@@ -1320,6 +1321,34 @@ sumsq () at prog.sl:7
 (gdb) step
 main () at prog.sl:13
 13          puti cr
+```
+
+`l2db` (`tools/l2db.sl`, `l2 db`) is a debugger written in L2, on ptrace and
+`libs/elf.sl` (the program's symbols and DWARF line table): breakpoints on words and
+lines, `run`, `continue`, `step` (into words that have lines), `next` (over the words
+called, and through the lines of words inlined from other files), `finish`, `stepi`,
+`where` (the words on the native stack), `stack` and `rstack` as the REPL shows them,
+`regs`, `x ADDR [N]`, `list`. An empty line repeats a step or `continue`; `help` lists
+the commands. `l2 db` builds with `--debug -O0` (the compilers inline small words
+otherwise).
+
+```
+$ l2 db prog.sl
+(l2db) break sq
+Breakpoint 1 at 0x40018d: sq, prog.sl:4
+(l2db) run
+Breakpoint 1, sq at prog.sl:4
+4           dup *
+(l2db) stack
+<1> 7
+(l2db) where
+#0  sq at prog.sl:4
+#1  main at prog.sl:15
+#2  _start
+(l2db) finish
+Run till exit
+main at prog.sl:15
+15          7 sq puti cr
 ```
 
 Profiles and coverage:
@@ -1396,7 +1425,7 @@ missing or older than its source). It runs l2s, or l2c with `--compiler l2c`:
 |---|---|
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb; build with `--profile` or `--coverage`, run and report |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`); build with `--profile` or `--coverage`, run and report |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |

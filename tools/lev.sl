@@ -5414,20 +5414,51 @@ word run-l2
     capture-begin
     depth 2 -
     with a n d in
-        0
-        with thrown in
-            # (an error thrown: reported, what the code left dropped)
-            try a @ n @ eval catch script-error thrown 1 ! end
-            thrown @ if
-                while depth d @ > do drop end
-                capture-end str_free ret
+        # (the code compiled as a quotation and called inside a try, as a
+        # map's is: an error it throws is reported.  A try around eval
+        # itself would unwind past the library's entry, its state left as
+        # in the middle of an eval.  Code a quotation cannot hold, as a
+        # definition, is evaluated as it is.)
+        a @ n @ l2-quotation
+        dup if
+            0
+            with q thrown in
+                try q @ qcall catch script-error thrown 1 ! end
+                q @ qfree
+                thrown @ if
+                    while depth d @ > do drop end
+                    capture-end str_free ret
+                end
             end
+        else
+            drop a @ n @ eval
         end
         depth d @ - 0 max
         with left in
             left @ 0 > if left @ left-text puts end
         end
         capture-end l2_eval_last_failed show-output
+    end
+end
+
+#l2-quotation [*, addr | len] -> [* | q]
+# The code compiled as a quotation (eval'd "q( CODE )"; its errors not
+# shown), or 0 when it cannot be one.
+word l2-quotation
+    with a n in
+        "q( " a @ n @ str_cat 2dup "\n)" str_cat 2swap str_free
+        with qa qn in
+            capture-begin depth
+            with d in
+                qa @ qn @ eval
+                capture-end str_free
+                qa @ qn @ str_free
+                # (the quotation alone, when it compiled)
+                depth d @ 1 + == l2_eval_last_failed not and if ret end
+                while depth d @ > do drop end
+                0
+            end
+        end
     end
 end
 
@@ -5462,21 +5493,15 @@ word source
             with oa on in
                 g_owner ka @ ! g_owner_n kn @ !
                 capture-begin
-                depth 0
-                with d thrown in
-                    # (an error thrown at the top of the file: reported)
-                    try a @ n @ eval_file catch script-error thrown 1 ! end
-                    while depth d @ > do drop end
-                    capture-end l2_eval_last_failed thrown @ or
-                    g_owner oa @ ! g_owner_n on @ !
-                    with outa outn failed in
-                        failed @ if ka @ kn @ unload-owner drop end
-                        ka @ kn @ str_free
-                        thrown @ outn @ 0 == and if outa @ outn @ str_free 0 ret end
-                        failed @ outn @ 0 == and if "error in " a @ n @ str_cat say-str g_msg_err 1 ! outa @ outn @ str_free 0 ret end
-                        outa @ outn @ failed @ show-output
-                        failed @ not
-                    end
+                a @ n @ eval_file
+                capture-end l2_eval_last_failed
+                g_owner oa @ ! g_owner_n on @ !
+                with outa outn failed in
+                    failed @ if ka @ kn @ unload-owner drop end
+                    ka @ kn @ str_free
+                    failed @ outn @ 0 == and if "error in " a @ n @ str_cat say-str g_msg_err 1 ! outa @ outn @ str_free 0 ret end
+                    outa @ outn @ failed @ show-output
+                    failed @ not
                 end
             end
         end

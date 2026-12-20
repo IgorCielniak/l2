@@ -36,7 +36,9 @@ word usage
     l2 fmt [--check] FILE...           format source files (4-space indentation)
     l2 stack FILE WORD                 the stack after each token of WORD (names from effect comments)
     l2 lsp                             the language server (LSP on stdin/stdout) for editors
-    l2 docs [QUERY]                    the stdlib documentation explorer
+    l2 docs [OPTIONS] [QUERY]          the documentation explorer: the library's words, the
+                                       language and compile-time references (a listing
+                                       when not on a terminal; --help lists its options)
     l2 repl                            the interactive prompt
     l2 explain CODE                    what a diagnostic code means
     l2 clean                           remove the build directory's artifacts
@@ -709,16 +711,11 @@ word cmd-tool
 end
 
 #cmd-flag [*, args, flag | flag_len] -> [* | code]
-# The compiler with the flag (docs, repl, explain, clean, version).
+# The compiler with the flag (repl, explain, clean, version).
 word cmd-flag
     with args fa fn in
         args @ compiler-cmd
-        g_compiler @ da_clone fa @ fn @ strlist_push
-        fa @ fn @ "--docs" streq args @ strlist_len 0 > and if
-            "--docs-query" strlist_push args @ " " join strlist_push
-        else
-            args @ append
-        end
+        g_compiler @ da_clone fa @ fn @ strlist_push args @ append
         run-list
     end
 end
@@ -754,7 +751,7 @@ word dispatch
             end
             args @ append exec-list 1 ret
         end
-        ca @ cn @ "docs" streq if args @ "--docs" cmd-flag ret end
+        ca @ cn @ "docs" streq if args @ "l2docs" cmd-tool ret end
         ca @ cn @ "repl" streq if args @ "--repl" cmd-flag ret end
         ca @ cn @ "explain" streq if args @ "--explain" cmd-flag ret end
         ca @ cn @ "clean" streq if args @ "--clean" cmd-flag ret end

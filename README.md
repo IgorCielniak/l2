@@ -783,8 +783,9 @@ Small stdlib libraries build on these APIs:
 
 **For the complete API reference:** the compile-time words are described in
 [docs/compile_time_reference.txt](docs/compile_time_reference.txt), and
-`l2 docs [QUERY]` (`l2c --docs`, `l2s --docs`) lists the stdlib's words with their
-effect comments.
+`l2 docs [QUERY]` explores the stdlib's words with their effect comments and both
+references (see [the documentation explorer](#the-documentation-explorer));
+`l2c --docs` and `l2s --docs` list the words.
 
 ---
 
@@ -1344,8 +1345,11 @@ ownership rules all modules follow are in
 expressions and `return`, a compile-time DSL), `nob.sl` (running shell commands
 from build programs) and `lsp.sl` (language servers: the protocol over stdin and
 stdout, the open documents with their changes, UTF-16 positions; a server gives
-its handlers for the methods it answers, as `l2lsp.sl`, the L2 server, does). The
-tools' own code is there too: `l2fmt.sl`, `l2cov.sl`, `l2prof.sl` and `l2lsp.sl`.
+its handlers for the methods it answers, as `l2lsp.sl`, the L2 server, does) and
+`tui.sl` (terminal interfaces: raw mode restored on exit and on signals, keys and
+the mouse decoded, a screen of cells redrawn where it changed, and lists, wrapped
+text views, a line editor, tabs and bars). The tools' own code is there too:
+`l2fmt.sl`, `l2cov.sl`, `l2prof.sl` and `l2lsp.sl`.
 
 ---
 
@@ -1365,7 +1369,7 @@ missing or older than its source). It runs `l2c`, or l2s with `--compiler l2s`:
 | `l2 stack FILE WORD` | the stack after each token of a word |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
-| `l2 docs`, `l2 repl`, `l2 explain CODE` | the stdlib's words, the interactive prompt, a diagnostic code |
+| `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
 
 ### The REPL
 
@@ -1405,7 +1409,23 @@ The compile-time words are described in
 [docs/compile_time_reference.txt](docs/compile_time_reference.txt) (with a Q&A in
 [docs/faq.txt](docs/faq.txt) and the language's [philosophy](docs/philosophy.txt)).
 
-`l2 docs [QUERY]` (`l2c --docs`, `l2s --docs`) lists the stdlib's words with their effect comments.
+### The documentation explorer
+
+`l2 docs [QUERY]` (`build/l2docs`, `tools/l2docs.sl` on `libs/tui.sl`) is a
+terminal interface to the documentation, in six tabs: the library's words (every
+documented word of `stdlib/` and `libs/`), the language reference
+([docs/reference.md](docs/reference.md)) by section, the compile-time reference
+by entry, the Q&A, the philosophy and the license. A search filters a tab as
+you type (`/`; every term must match, `"a phrase"` is one term, `-TERM` leaves
+out, `name:` `effect:` `desc:` `path:` `kind:` look in one field of a word,
+`section:` and `scope:` in the compile-time reference), Enter opens an entry
+(the word's effect, file and line, comment and source; a section's text), `]`
+and `[` go to the next and the previous one, `f` filters the words by kind, by
+their cells in and out and by file, `e` opens the word's file in `$EDITOR`,
+and `?` lists the keys. When stdout is not a terminal (or with `--list`) it
+prints the entries the query finds instead, a line each (`--tab lang` and
+`--tab ct` for the references'); `--help` lists its options. `l2c --docs` and
+`l2s --docs` list the stdlib's words with their effect comments.
 
 ### Learning Resources
 

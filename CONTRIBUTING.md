@@ -207,6 +207,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_l2_api`, `test_l2_ctx`, `test_c_frontend`, `test_eval_parity`, `test_eval_leaks` | `libl2`: its C API, contexts, frontends, eval against the compiled programs, memory |
 | `test_selfhost` | `l2s_min.sl` and `l2s.sl` compile themselves to a fixed point; l2s's options, code (`-O3` word for word l2c's), library and programs as l2c's |
 | `test_l2fmt`, `test_editors`, `test_examples_run`, `test_tutorials` | `l2 fmt`, the editor support, the interactive examples, and the tutorials' examples the corpus only compiles |
+| `test_tui` | `libs/tui.sl` (keys, the screen, wrapping, the widgets) and `l2 docs` (its listing, its screens driven by `--keys`, a pseudo-terminal run) |
 
 The randomized suites take their seeds and sizes from the environment
 (`L2_FUZZ_SEED`, `L2_FUZZ_ITERATIONS`, `L2_STACK_CACHE_SEED`, `L2_STACK_CACHE_N`,

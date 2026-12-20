@@ -6,6 +6,25 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `libs/tui.sl` is a library for terminal interfaces: raw mode (restored by
+  tui_end, on SIGINT, SIGTERM, SIGHUP and SIGQUIT and around Ctrl-Z), the
+  alternate screen, the terminal's size and SIGWINCH, keys decoded (arrows,
+  PgUp/PgDn, Home/End, F1-F12, modifiers, Alt, UTF-8, SGR mouse clicks and
+  the wheel), a screen of cells with attributes and colors that a render
+  redraws where it changed, display widths (wide and combining characters,
+  tabs), word wrapping, and widgets: a list with a selection and a
+  scrollbar, a wrapped text view with highlighted search, a line editor,
+  tabs, bars with key hints and boxes. `l2 docs` is now the documentation
+  explorer on it (`tools/l2docs.sl`, `build/l2docs`, installed with the
+  other tools and the texts it shows), as the Python compiler's was: tabs
+  for the library's words, the language reference, the compile-time
+  reference, the Q&A, the philosophy and the license; a search as you type
+  (field terms, `-TERM`, phrases), a detail view (the word's effect, cells,
+  file and line, comment and source; a section's text), filters by kind,
+  cells and file, `$EDITOR` at the word's line. Piped, it prints the
+  entries the query finds, a line each; `--screen ROWSxCOLS --keys KEYS`
+  prints the screen after the keys, without a terminal. `l2c --docs` and
+  `l2s --docs` are unchanged.
 - README, CONTRIBUTING, docs/reference.md, the tutorials and selfhost/README
   describe two compilers, l2c and l2s: the Python compiler's sections (its
   daemon, its documentation server, its asm cache, `L2_CT_RUN_VM`) are gone,

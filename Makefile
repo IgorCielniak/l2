@@ -15,8 +15,9 @@
 #
 # An install puts l2c and l2 in PREFIX/bin, the libraries in PREFIX/lib (with
 # pkgconfig/libl2.pc), l2.h in PREFIX/include, the man pages in
-# PREFIX/share/man/man1, and the stdlib, l2s, the tools and the vendored
-# keystone in PREFIX/share/l2, where the installed compilers look.
+# PREFIX/share/man/man1, and the stdlib, l2s, the tools, the texts the
+# documentation explorer shows (docs/, LICENSE) and the vendored keystone
+# in PREFIX/share/l2, where the installed compilers look.
 #
 # libl2 is l2s's library (selfhost/libl2s.sl, built by selfhost/l2s with
 # tools/build_libl2s.sh: build/libl2s.a and .so), or with
@@ -56,7 +57,7 @@ endif
 L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl
 
 all: $(BUILD)/l2c $(BUILD)/libl2.a $(BUILD)/libl2.so $(BUILD)/libl2c.a $(BUILD)/libl2c.so \
-     $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2
+     $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2docs $(BUILD)/l2
 
 $(BUILD):
 	mkdir -p $@
@@ -115,6 +116,10 @@ $(BUILD)/l2: tools/l2.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
 
 $(BUILD)/l2lsp: tools/l2lsp.sl libs/l2lsp.sl libs/lsp.sl libs/l2fmt.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
 	$(BUILD)/l2c tools/l2lsp.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+
+# The documentation explorer (`l2 docs`), on the TUI library libs/tui.sl.
+$(BUILD)/l2docs: tools/l2docs.sl libs/tui.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
+	$(BUILD)/l2c tools/l2docs.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 # The installed build looks for the stdlib in $(SHARE), compiled in: the
 # stamp holds it and changes with PREFIX, so another prefix rebuilds it.
@@ -202,7 +207,7 @@ $(BUILD)/l2matrix: tools/matrix.sl $(wildcard stdlib/*.sl) $(BUILD)/l2c
 	$(BUILD)/l2c tools/matrix.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 install: $(BUILD)/install/l2c $(BUILD)/install/l2s $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/install/libl2.pc man \
-         $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2
+         $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2docs $(BUILD)/l2
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib/pkgconfig $(DESTDIR)$(PREFIX)/include \
 	    $(DESTDIR)$(PREFIX)/share/man/man1 $(DESTDIR)$(SHARE)
 	install -m 755 $(BUILD)/install/l2c $(DESTDIR)$(PREFIX)/bin/l2c
@@ -221,6 +226,11 @@ install: $(BUILD)/install/l2c $(BUILD)/install/l2s $(BUILD)/install/libl2.a $(BU
 	install -m 755 $(BUILD)/l2cov $(DESTDIR)$(SHARE)/tools/l2cov
 	install -m 755 $(BUILD)/l2prof $(DESTDIR)$(SHARE)/tools/l2prof
 	install -m 755 $(BUILD)/l2lsp $(DESTDIR)$(SHARE)/tools/l2lsp
+	install -m 755 $(BUILD)/l2docs $(DESTDIR)$(SHARE)/tools/l2docs
+	install -d $(DESTDIR)$(SHARE)/docs
+	install -m 644 docs/reference.md docs/compile_time_reference.txt docs/faq.txt docs/philosophy.txt \
+	    $(DESTDIR)$(SHARE)/docs/
+	install -m 644 LICENSE $(DESTDIR)$(SHARE)/LICENSE
 	ln -sf $(SHARE)/l2 $(DESTDIR)$(PREFIX)/bin/l2
 	ln -sf $(SHARE)/l2s $(DESTDIR)$(PREFIX)/bin/l2s
 	if [ -f tools/vendor/libkeystone.so ]; then \

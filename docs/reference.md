@@ -8,8 +8,9 @@ word with each word's stack effect and comment, is in the documentation listing,
 and the compile-time API in [compile_time_reference.txt](compile_time_reference.txt):
 
 ```bash
-./build/l2c --docs                     # every documented stdlib word (also: l2 docs)
+./build/l2c --docs                     # every documented stdlib word
 ./build/l2c --docs --docs-query puts   # those whose name or comment holds "puts"
+l2 docs                                # the documentation explorer (a listing when piped)
 ```
 
 Stack effects are written as the stdlib's comments write them:

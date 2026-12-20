@@ -3341,25 +3341,139 @@ word docs-line
     end
 end
 
-#docs-list [*, q-addr | q-n] -> [*]
-# --docs: each word of the stdlib (l2s's own) a `#name [...]
-# -> [...]` comment documents, whose name or comment holds the query: its
-# name, effect and place; then their count; exit.
+#stdlib-files [*] -> [* | list]
+# The stdlib's .sl files (paths).
+word stdlib-files
+    1 incs entry dup @ swap 8 + @
+    list-make
+    with da dn files in
+        # (the directory without its / for its files' paths)
+        dn @ ct-alloc
+        with p in
+            da @ p @ dn @ 1 - copy-bytes
+            p @ dn @ + 1 - 0 c!
+            p @ files @ sl-files
+        end
+        files @
+    end
+end
+
+#reg-file? [* | path] -> [* | flag]
+# A regular file (a link followed).
+word reg-file?
+    144 ct-alloc
+    with p st in
+        p @ st @ 2 4 syscall 0 < if 0 ret end
+        st @ 24 + @ 0xf000 band 0x8000 ==
+    end
+end
+
+#import-cand [*, dir, dir_n, name | name_n] -> [* | str]
+# DIR/NAME (NAME when dir_n is 0), a string.
+word import-cand
+    ct-tb-n @
+    with da dn na nn s in
+        dn @ if da @ dn @ tb-append '/' tb-byte end
+        na @ nn @ tb-append
+        ct-tb s @ + ct-tb-n @ s @ - ct-str
+        ct-tb-n s @ !
+    end
+end
+
+#docs-import-line [*, addr, n, files, includes, dir, dir_n] -> [*]
+# A line of a file --docs FILE reads: an `import NAME` line's file (and
+# what it imports) added to the files, NAME looked for as l2c's
+# docs_collect_imports looks: in the importing file's directory, ., ./stdlib,
+# the -I directories, the compiler's root and its stdlib.
+word docs-import-line
+    with a n l il da dn in
+        0 while dup n @ < if a @ over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+        with i in
+            n @ i @ - 7 <= if ret end
+            a @ i @ + 6 "import" s= not if ret end
+            a @ i @ + 6 + c@ dup 32 == swap 9 == or not if ret end
+            i i @ 6 + !
+            while i @ n @ < if a @ i @ + c@ dup 32 == swap 9 == or else 0 end do i i @ 1 + ! end
+            i @ while dup n @ < if a @ over + c@ 32 > else 0 end do 1 + end
+            a @ i @ + swap i @ -
+        end
+        list-make
+        with na nn cl in
+            nn @ 0 == if ret end
+            na @ c@ '/' == if
+                cl @ 1 0 0 na @ nn @ import-cand list-push
+            else
+                cl @ 1 da @ dn @ na @ nn @ import-cand list-push
+                cl @ 1 0 0 na @ nn @ import-cand list-push
+                cl @ 1 "stdlib" na @ nn @ import-cand list-push
+                0
+                with k in
+                    while k @ il @ @ < do
+                        cl @ 1 il @ k @ list-text na @ nn @ import-cand list-push
+                        k k @ 1 + !
+                    end
+                end
+                cl @ 1 0 incs entry dup @ swap 8 + @ na @ nn @ import-cand list-push
+                cl @ 1 1 incs entry dup @ swap 8 + @ na @ nn @ import-cand list-push
+            end
+            0 0
+            with k found in
+                while k @ cl @ @ < found @ not and do
+                    cl @ k @ list-text drop
+                    dup reg-file? if l @ il @ rot docs-imports found 1 ! else drop end
+                    k k @ 1 + !
+                end
+            end
+        end
+    end
+end
+
+#docs-imports [*, files, includes | path] -> [*]
+# --docs FILE: the file (a C string) and what it imports added to the
+# files, each once, as their real paths (l2c's docs_collect_imports).
+word docs-imports
+    with l il p in
+        p @ dup strlen real-path-of
+        with ra rn in
+            rn @ 0 == if ret end
+            l @ ra @ rn @ list-index-text 0 >= if ret end
+            ra @ rn @ ct-str
+        end
+        with rec in
+            l @ 1 rec @ list-push
+            rec @ str-text
+            with ra rn in
+                rn @ while dup 0 > if ra @ over + 1 - c@ '/' != else 0 end do 1 - end
+                1 - 0 max ra @ swap
+                with da dn in
+                    ra @ file-read 0
+                    with ta tn i in
+                        while i @ tn @ < do
+                            i @
+                            while dup tn @ < if ta @ over + c@ '\n' != else 0 end do 1 + end
+                            with e in
+                                ta @ i @ + e @ i @ - l @ il @ da @ dn @ docs-import-line
+                                i e @ 1 + !
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#docs-list [*, q-addr, q-n | files] -> [*]
+# --docs: each word of the files a `#name [...] -> [...]` comment
+# documents, whose name or comment holds the query: its name, effect and
+# place; then their count; exit.
 word docs-list
     80 ct-alloc
-    with qa qn st in
+    with qa qn files st in
         st @ 80 0 fill-bytes
         st @ ds-qa qa @ ! st @ ds-qn qn @ !
-        1 incs entry dup @ swap 8 + @
-        list-make
-        with da dn files in
-            # (the directory without its / for its files' paths)
-            dn @ ct-alloc
-            with p in
-                da @ p @ dn @ 1 - copy-bytes
-                p @ dn @ + 1 - 0 c!
-                p @ files @ sl-files
-            end
+        0 0
+        with da dn in
             files @ sort-strings
             files @ @ for
                 files @ files @ @ r@ - list-text drop
@@ -3408,7 +3522,7 @@ word docs-option
             end
             i i @ 1 + !
         end
-        qa @ qn @ docs-list
+        qa @ qn @ stdlib-files docs-list
     end
 end
 
@@ -37174,6 +37288,95 @@ end
 
 # ---- l2c's options for checks at run time and for eval ----------------------
 
+#optional-value? [*, addr, n | next] -> [* | flag]
+# An option whose value is the next argument (a C string) only when that
+# looks like one (l2c's cli_optional_value): --dump-cfg's and
+# --macro-profile's (not an option), --ct-profile's (nor a .sl file), -v's
+# (a number).
+word optional-value?
+    with a n nx in
+        a @ n @ "--dump-cfg" s= a @ n @ "--macro-profile" s= or if nx @ c@ '-' != ret end
+        a @ n @ "--ct-profile" s= if nx @ c@ '-' != nx @ dup strlen ".sl" has-text? not and ret end
+        a @ n @ "-v" s= a @ n @ "--verbose" s= or if nx @ dup strlen num-text? ret end
+        0
+    end
+end
+
+#print-options [*] -> [*]
+# The options that print something and exit win over the rest of the
+# command line (whose options are not checked), in this order: --help,
+# --version, --explain, --check-integrity, --docs (and --docs-query),
+# --clean (l2c's cli_print_options); found before the others are read, the
+# options' values skipped, the first other argument the input.
+word print-options
+    0 0 0 0 0 0 0 0 0 0 list-make 1
+    with help about vers integ docs clean expl query temp input il i in
+        while i @ argc < do
+            argv i @ 8 * + @ dup strlen
+            with a n in
+                a @ n @ "--" s= if
+                    i argc 1 - !
+                else a @ c@ '-' != n @ 2 < or if
+                    input @ 0 == if input a @ ! end
+                else a @ n @ "-h" s= a @ n @ "--help" s= or if
+                    help 1 !
+                else
+                    about @ 0 == if about a @ ! end
+                    a @ n @ option-name-len 0
+                    with nl v in
+                        nl @ n @ < a @ 1 + c@ '-' == and if v a @ nl @ + 1 + ! end
+                        v @ 0 == nl @ n @ == and if
+                            a @ nl @ value-option-c? if
+                                i @ 1 + argc < if i i @ 1 + ! v argv i @ 8 * + @ ! end
+                            else i @ 1 + argc < if
+                                a @ nl @ argv i @ 1 + 8 * + @ optional-value? if i i @ 1 + ! v argv i @ 8 * + @ ! end
+                            end end
+                        end
+                        v @ 0 == nl @ n @ < and a @ 1 + c@ '-' != and if v a @ 2 + ! end
+                        a @ nl @ "--version" s= if vers 1 ! end
+                        a @ nl @ "--check-integrity" s= if integ 1 ! end
+                        a @ nl @ "--docs" s= if docs 1 ! end
+                        a @ nl @ "--clean" s= if clean 1 ! end
+                        v @ if
+                            a @ nl @ "--explain" s= if expl v @ ! end
+                            a @ nl @ "--docs-query" s= if docs 1 ! query v @ ! end
+                            a @ nl @ "--temp-dir" s= if temp v @ ! end
+                            a @ nl @ "--include" s= a @ 1 + c@ 'I' == or if il @ 1 v @ dup strlen ct-str list-push end
+                        end
+                    end
+                end end end
+            end
+            i i @ 1 + !
+        end
+        help @ if usage end
+        vers @ if print-version 0 exit end
+        expl @ if expl @ dup strlen explain end
+        integ @ if check-integrity end
+        docs @ if
+            query @ dup if dup strlen else 0 end
+            input @ if
+                list-make
+                dup il @ input @ docs-imports
+                dup @ 0 == if
+                    ct-tb-n @
+                    with s in
+                        "[error] --docs: cannot read " tb-append input @ dup strlen tb-append '\n' tb-byte
+                        2 ct-tb s @ + ct-tb-n @ s @ - write-all
+                    end
+                    1 exit
+                end
+            else
+                stdlib-files
+            end
+            docs-list
+        end
+        clean @ if
+            temp @ if opt-tmp temp @ ! end
+            input @ clean-temp
+        end
+    end
+end
+
 #note-option [*, addr | n] -> [*]
 # An option given on the command line, kept by name, as l2c's
 # cli_note_option: a value after = left out, and -oFILE, -IDIR, -DNAME,
@@ -70365,6 +70568,7 @@ word main
     publish
     add-own-dirs
     file 0 !
+    print-options
     # l2s [options] [FILE] [-- ARGS] (see usage)
     0 0 1
     with input take i in
@@ -70491,7 +70695,6 @@ word main
         end
         check-option-combinations
         put-runtime-globals
-        opt-clean @ if input @ clean-temp end
         # (--coverage: the ops' places kept, as for --dump-cfg (1), its
         # points written with the code)
         opt-cov @ opt-cfg @ 0 == and if opt-cfg 2 ! end

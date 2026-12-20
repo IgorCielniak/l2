@@ -22,7 +22,9 @@
 #   --check-integrity, --docs and --check work, and the Python compiler's
 #   options (--docs-serve, its daemon's) are unknown;
 # * -v alone is level 1, -vv to -vvvv the levels 2 to 4, a level above 4
-#   is refused; --docs-query alone is --docs;
+#   is refused; --docs-query alone is --docs; --docs FILE lists the words
+#   of FILE and what it imports; the options that print something and
+#   exit win, in a fixed order, over the others;
 # * --clean removes the compilers' files from the temp directory (a
 #   source's only, when one is given), nothing else, and the directory
 #   when it ends up empty;
@@ -482,6 +484,45 @@ test "--clean"
     "cl2" scratch-path exists? assert-false
     compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl2" scratch-path cmd_arg run
     tout "does not exist" assert-contains
+end
+
+test "--docs FILE"
+    "d" scratch-path mkdir_p drop
+    "d/lib.sl" "#bye [*] -> [*]\n# Says goodbye.\nword bye end\n" write-scratch 2drop
+    "d/main.sl" "import ./lib.sl\nimport str.sl\n#hello [* | x] -> [* | y]\n# Says hello.\nword hello 1 + end\n"
+    write-scratch
+    with src srcn in
+        compile src @ srcn @ cmd_arg "--docs" cmd_arg temp-dir run
+        assert-ok
+        tout "hello                    [* | x] -> [* | y]  [" assert-contains
+        tout "bye " assert-contains
+        tout "str_cat " assert-contains
+        tout "/stdlib/str.sl:" assert-contains
+        # (not imported: not listed)
+        tout "json_parse" assert-not-contains
+        compile src @ srcn @ cmd_arg "--docs-query" cmd_arg "goodbye" cmd_arg temp-dir run
+        tout "bye " assert-contains
+        tout "hello " assert-not-contains
+    end
+    compile "nosuch.sl" cmd_arg "--docs" cmd_arg temp-dir run
+    rc 1 assert=
+    terr "[error] --docs: cannot read nosuch.sl" assert-contains
+end
+
+# The options that print something and exit win, in a fixed order, over
+# the others (not checked): ARGS, what stdout starts with.
+test-each "print-and-exit options win"
+    ( "--version;--artifact;bogus;--frobnicate" "l2 " )
+    ( "--check;--help;--version" "usage: " )
+    ( "--explain;lexer-invalid-escape;--version" "l2 " )
+    ( "--check-integrity;--explain;lexer-invalid-escape" "lexer-invalid-escape\n" )
+    ( "--docs-query;str_cat;--check-integrity" "ok\n" )
+    ( "--clean;--docs-query;str_cat;-o;x" "str_cat " )
+    with aa an ea en in
+        compile aa @ an @ semi-args temp-dir run
+        assert-ok
+        tout ea @ en @ assert-starts-with
+    end
 end
 
 test "--run and refusals"

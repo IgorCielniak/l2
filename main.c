@@ -64608,11 +64608,82 @@ static int docs_walk(const char *path, const struct stat *st, int flag, struct F
     return 0;
 }
 
-static int cli_docs(const char *query) {
+/* --docs FILE: FILE and the files it imports, each once, as their real
+ * paths.  An `import NAME` line's NAME is looked for as a compile looks for
+ * it: in the importing file's directory, ., ./stdlib, the -I directories,
+ * the compiler's root and its stdlib (the first that is a file). */
+static void docs_collect_imports(const char *path, const StrVec *includes, const char *root, StrVec *files) {
+    char *real = realpath(path, NULL);
+    if (!real) return;
+    if (strvec_contains(files, real)) {
+        free(real);
+        return;
+    }
+    VEC_PUSH(files, real);
+    char *text = read_text_file(real);
+    if (!text) return;
+    char *dir = str_dup(real);
+    *strrchr(dir, '/') = '\0';
+    for (char *line = text; *line;) {
+        char *nl = strchr(line, '\n');
+        size_t len = nl ? (size_t)(nl - line) : strlen(line);
+        const char *t = line;
+        while (t < line + len && (*t == ' ' || *t == '\t')) t++;
+        if ((size_t)(line + len - t) > 7 && !strncmp(t, "import", 6) && (t[6] == ' ' || t[6] == '\t')) {
+            t += 6;
+            while (t < line + len && (*t == ' ' || *t == '\t')) t++;
+            size_t nlen = 0;
+            while (t + nlen < line + len && !isspace((unsigned char)t[nlen])) nlen++;
+            char *name = ct_strndup(t, nlen);
+            StrVec where;
+            VEC_INIT(&where);
+            if (name[0] == '/') {
+                VEC_PUSH(&where, str_dup(name));
+            } else {
+                VEC_PUSH(&where, path_join(dir, name));
+                VEC_PUSH(&where, str_dup(name));
+                VEC_PUSH(&where, path_join("stdlib", name));
+                for (size_t k = 0; k < includes->len; k++) VEC_PUSH(&where, path_join(includes->data[k], name));
+                VEC_PUSH(&where, path_join(root, name));
+                char *std = path_join(root, "stdlib");
+                VEC_PUSH(&where, path_join(std, name));
+                free(std);
+            }
+            for (size_t k = 0; k < where.len; k++) {
+                struct stat st;
+                if (stat(where.data[k], &st) == 0 && S_ISREG(st.st_mode)) {
+                    docs_collect_imports(where.data[k], includes, root, files);
+                    break;
+                }
+            }
+            for (size_t k = 0; k < where.len; k++) free(where.data[k]);
+            VEC_FREE(&where);
+            free(name);
+        }
+        line = nl ? nl + 1 : line + len;
+    }
+    free(dir);
+    free(text);
+}
+
+/* --docs [FILE]: the words a `#name [...] -> [...]` comment documents, in
+ * the stdlib (FILE and what it imports, when given), whose name or comment
+ * holds the query: their name, effect and place, then their count. */
+static int cli_docs(const char *query, const char *file, const StrVec *includes) {
     char *root = l2_default_root_dir();
     char *stdlib_dir = path_join(root, "stdlib");
     VEC_INIT(&g_docs_files);
-    nftw(stdlib_dir, docs_walk, 16, FTW_PHYS);
+    if (file) {
+        docs_collect_imports(file, includes, root, &g_docs_files);
+        if (!g_docs_files.len) {
+            fprintf(stderr, "[error] --docs: cannot read %s\n", file);
+            free(stdlib_dir);
+            free(root);
+            return 1;
+        }
+    } else {
+        nftw(stdlib_dir, docs_walk, 16, FTW_PHYS);
+    }
     qsort(g_docs_files.data, g_docs_files.len, sizeof(char *), fx_strcmp);
     int shown = 0;
     for (size_t f = 0; f < g_docs_files.len; f++) {
@@ -67292,6 +67363,91 @@ static int cli_clean(const char *temp_dir, const char *source) {
     return 0;
 }
 
+/* What the options that print something and exit need, found before the
+ * other options are read (cli_print_scan). */
+typedef struct {
+    bool help, version, integrity, docs, clean;
+    const char *about;          /* the first other option given with --help */
+    const char *explain, *docs_query, *temp_dir, *input;
+    StrVec includes;
+} CliPrint;
+
+/* An option whose value is the next argument only when that looks like
+ * one: --dump-cfg's and --macro-profile's (not an option), --ct-profile's
+ * (nor a .sl file), -v's (a number). */
+static bool cli_optional_value(const char *name, const char *next) {
+    if (!strcmp(name, "--dump-cfg") || !strcmp(name, "--macro-profile")) return next[0] != '-';
+    if (!strcmp(name, "--ct-profile")) return next[0] != '-' && !strstr(next, ".sl");
+    if (!strcmp(name, "-v") || !strcmp(name, "--verbose")) return cli_is_number(next);
+    return false;
+}
+
+/* The command line from FROM on (a flags pragma's arguments before it are
+ * not looked at), read for the options that print something and exit, and
+ * what they take: the options' values are skipped, the first other
+ * argument is the input. */
+static void cli_print_scan(int argc, char **argv, int from, CliPrint *p) {
+    memset(p, 0, sizeof *p);
+    VEC_INIT(&p->includes);
+    for (int i = from; i < argc; i++) {
+        const char *a = argv[i];
+        if (a[0] != '-' || !a[1]) {
+            if (!p->input) p->input = a;
+            continue;
+        }
+        if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
+            p->help = true;
+            continue;
+        }
+        if (!p->about) p->about = a;
+        const char *eq = a[1] == '-' ? strchr(a, '=') : NULL;
+        char name[64];
+        snprintf(name, sizeof name, "%.*s", eq ? (int)(eq - a) : (int)strlen(a), a);
+        const char *value = NULL;
+        if (eq) value = eq + 1;
+        else if (cli_value_option(name)) value = i + 1 < argc ? argv[++i] : NULL;
+        else if (i + 1 < argc && cli_optional_value(name, argv[i + 1])) value = argv[++i];
+        else if (a[1] != '-' && a[2] && strchr("oIDlLW", a[1])) value = a + 2;
+        if (!strcmp(name, "--version")) p->version = true;
+        else if (!strcmp(name, "--check-integrity")) p->integrity = true;
+        else if (!strcmp(name, "--docs")) p->docs = true;
+        else if (!strcmp(name, "--clean")) p->clean = true;
+        else if (!strcmp(name, "--explain") && value) p->explain = value;
+        else if (!strcmp(name, "--docs-query") && value) p->docs = true, p->docs_query = value;
+        else if (!strcmp(name, "--temp-dir") && value) p->temp_dir = value;
+        else if ((!strcmp(name, "--include") || (a[1] == 'I')) && value) VEC_PUSH(&p->includes, (char *)value);
+    }
+}
+
+/* The options that print something and exit win over the rest of the
+ * command line (whose options are not checked), in this order: --help,
+ * --version, --explain, --check-integrity, --docs (and --docs-query),
+ * --clean.  -1 when none was given, else the exit status. */
+static int cli_print_options(int argc, char **argv, int from) {
+    CliPrint p;
+    cli_print_scan(argc, argv, from, &p);
+    int rc = -1;
+    if (p.help) {
+        fputs(l2c_help_text, stdout);
+        rc = 0;
+    } else if (p.version) {
+        char *version = l2_version();
+        printf("l2 %s (l2c)\n", version);
+        free(version);
+        rc = 0;
+    } else if (p.explain) {
+        rc = cli_explain(p.explain);
+    } else if (p.integrity) {
+        rc = cli_check_integrity();
+    } else if (p.docs) {
+        rc = cli_docs(p.docs_query ? p.docs_query : "", p.input, &p.includes);
+    } else if (p.clean) {
+        rc = cli_clean(p.temp_dir ? p.temp_dir : "build", p.input);
+    }
+    VEC_FREE(&p.includes);
+    return rc;
+}
+
 static int l2_cli_main(int argc, char **argv) {
     if (getenv("L2_ASM_PROBE")) return own_asm_probe(getenv("L2_ASM_PROBE"));
     if (g_l2c_program) ct_fault_handler_install();
@@ -67316,7 +67472,7 @@ static int l2_cli_main(int argc, char **argv) {
     bool no_artifact = false;
     bool script_mode = false;   /* --script: quiet about the artifact it does not build */
     int ct_run_exit_code = 0;   /* main's exit status under --ct-run-main */
-    bool no_cache = false, force = false, clean = false, repl = false;
+    bool no_cache = false, force = false, repl = false;
     int verbose = 0;
     double t_start = cli_now_ms(), t_mark = t_start;
 #define CLI_PHASE(label) do { \
@@ -67359,6 +67515,10 @@ static int l2_cli_main(int argc, char **argv) {
     /* (an option with a / after its dashes is commented out: --/help is not
      * --help, and -/o FILE drops FILE too) */
     argc = cli_drop_commented(argc, argv, &pragma_end);
+    {
+        int rc = cli_print_options(argc, argv, pragma_end);
+        if (rc >= 0) return rc;
+    }
     VEC_INIT(&g_cli_given);
     VEC_INIT(&g_cli_link_files);
     for (int i = 1; i < argc; i++) {
@@ -67506,17 +67666,16 @@ static int l2_cli_main(int argc, char **argv) {
             i++;
             continue;
         }
-        if (strcmp(arg, "--explain") == 0 && i + 1 < argc) return cli_explain(argv[i + 1]);
+        if (strcmp(arg, "--explain") == 0 && i + 1 < argc) {   /* (cli_print_options has run it) */
+            i++;
+            continue;
+        }
         if (strcmp(arg, "--watch") == 0) {
             watch = true;
             continue;
         }
-        if (strcmp(arg, "--version") == 0) {
-            char *version = l2_version();
-            printf("l2 %s (l2c)\n", version);
-            free(version);
-            return 0;
-        }
+        if (strcmp(arg, "--version") == 0 || strcmp(arg, "--check-integrity") == 0 || strcmp(arg, "--clean") == 0
+            || strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0) continue;   /* (cli_print_options) */
         if (strcmp(arg, "--diagnostics-format") == 0 && i + 1 < argc) {
             const char *format = argv[++i];
             if (!strcmp(format, "text")) g_diag_format = 0;
@@ -67564,18 +67723,12 @@ static int l2_cli_main(int argc, char **argv) {
         if (strcmp(arg, "--word-table") == 0) { word_table = true; continue; }
         if (strcmp(arg, "--source-embed") == 0) { source_embed = true; continue; }
         if (strcmp(arg, "--check-references") == 0) { check_references = true; continue; }
-        if (strcmp(arg, "--check-integrity") == 0) return cli_check_integrity();
         if (strcmp(arg, "--repl") == 0) { repl = true; continue; }
-        /* (--docs-query alone is --docs too; the query is the last one
-         * given, before or after --docs) */
-        if (strcmp(arg, "--docs") == 0 || (strcmp(arg, "--docs-query") == 0 && i + 1 < argc)
-            || strncmp(arg, "--docs-query=", 13) == 0) {
-            const char *query = "";
-            for (int k = 1; k < argc; k++) {
-                if (strcmp(argv[k], "--docs-query") == 0 && k + 1 < argc) query = argv[++k];
-                else if (strncmp(argv[k], "--docs-query=", 13) == 0) query = argv[k] + 13;
-            }
-            return cli_docs(query);
+        /* (cli_print_options has run them) */
+        if (strcmp(arg, "--docs") == 0 || strncmp(arg, "--docs-query=", 13) == 0) continue;
+        if (strcmp(arg, "--docs-query") == 0 && i + 1 < argc) {
+            i++;
+            continue;
         }
         if ((strcmp(arg, "--macro-expansion-limit") == 0 && i + 1 < argc)
             || strncmp(arg, "--macro-expansion-limit=", 24) == 0) {
@@ -67657,7 +67810,6 @@ static int l2_cli_main(int argc, char **argv) {
         }
         if (strncmp(arg, "--macro-profile=", 16) == 0) { macro_profile = arg + 16; continue; }
         if (strcmp(arg, "--force") == 0) { force = true; no_cache = true; continue; }
-        if (strcmp(arg, "--clean") == 0) { clean = true; continue; }
         if (strcmp(arg, "--dbg") == 0) {
             dbg_after = true;       /* gdb on the program after the build (as the Python compiler) */
             continue;
@@ -67669,10 +67821,6 @@ static int l2_cli_main(int argc, char **argv) {
         if (strcmp(arg, "--no-artifact") == 0) {
             no_artifact = true;
             continue;
-        }
-        if (strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0) {
-            fputs(l2c_help_text, stdout);
-            return 0;
         }
         if (strcmp(arg, "--script") == 0) {
             ct_run_main = true;
@@ -67785,7 +67933,6 @@ static int l2_cli_main(int argc, char **argv) {
             free(copy);
         }
     }
-    if (clean) return cli_clean(temp_dir, inputs.len ? inputs.data[0] : NULL);
     if (inputs.len == 0) {
         fprintf(stderr, "usage: %s SOURCE.sl [options] [-- program arguments]  (--help lists the options)\n", argv[0]);
         return 1;

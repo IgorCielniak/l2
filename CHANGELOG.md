@@ -6,6 +6,13 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The options that print something and exit win over the rest of the
+  command line, whose options are then not checked, in a fixed order:
+  `--help`, `--version`, `--explain`, `--check-integrity`, `--docs` (and
+  `--docs-query`), `--clean` (the first one given won before, and a build
+  option's error before it stopped it). `--docs FILE` lists the documented
+  words of FILE and of the files it imports (looked for as a compile looks
+  for them), instead of the stdlib's. Both compilers.
 - `--clean [SOURCE]` removes only the files the compilers write in the temp
   directory: the build cache (`.l2cache`), the REPL's `repl.sl`, and per
   stem `.asm`, `.lock`, `.ctrun`, `.ctrun.asm`, `.ctrun.o`, `.cfg.dot`,

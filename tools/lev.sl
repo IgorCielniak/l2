@@ -79,9 +79,12 @@
 #   "hello" q( cmd-arg message ) command   # :hello ARG
 #   500 q( ... ) after                     # once, in 500 ms (on a terminal)
 #
+#   "write" q( ... ) on                    # after a write; "open": a file first shown
+#
 # and edits with cursor cursor! insert delete buf-text line-text
-# line-count cur-line buf-path message error popup (and any other word of
-# the editor's).  What a script prints is shown as a message; an error
+# line-count cur-line buf-path message error popup, shows text with pane
+# (NAME TEXT) and runs a program with run (CMD), in windows (and any other
+# word of the editor's).  What a script prints is shown as a message; an error
 # thrown in one (except.sl) is reported and the editor goes on.
 
 flags "--no-dce --word-table -l ../build/libl2.a -l c"
@@ -150,6 +153,7 @@ struct Buf
     field term 8                # a terminal's buffer: its Term record (0: a file's buffer)
     field name 8                # a name shown instead of the file's (a string; 0: none)
     field namen 8
+    field seen 8                # 1 once a window showed it (the open hooks ran)
 end
 
 # A program on a pseudo-terminal, its output drawn on its screen (vt.sl),
@@ -298,6 +302,7 @@ global g_chk_w                  # ... the loop's watchers of its output and its 
 global g_chk_cw
 global g_idle_timer             # the timer that checks after a pause in the typing
 global g_changed_at             # when a text last changed (monotonic_ns)
+global g_hooks                  # the scripts' hooks (on): records of an event's name and a quotation
 global g_stk_timer              # the redraw after a pause, for the stack line of a big text
 global g_autocheck              # 1: L2 files are checked as they change (:set check)
 global g_eval_ready             # 1 once the eval session has the libraries scripts use
@@ -551,7 +556,7 @@ word buf-new
         b @ 0 Buf.hl_line! b @ 0 Buf.hl_state! b @ 0 Buf.hl_marks! b @ 0 Buf.hl_dirty!
         b @ 208 halloc dup 208 0 memset Buf.marks!
         b @ 4 da_new Buf.diags! b @ -1 Buf.diag_chg!
-        b @ 0 Buf.term! b @ 0 Buf.name! b @ 0 Buf.namen!
+        b @ 0 Buf.term! b @ 0 Buf.name! b @ 0 Buf.namen! b @ 0 Buf.seen!
         tb @ q( b | 2drop drop dup b @ swap Buf.last! b @ swap hl-touch g_changes g_changes @ 1 + ! g_changed_at monotonic_ns ! ) tb_listen
         g_bufs b @ push
         b @
@@ -633,6 +638,7 @@ word win-show
         w @ b @ Win.buf!
         w @ b @ Buf.tb@ 0 0 tb_mark_new Win.cur!
         w @ 0 Win.want! w @ 0 Win.top! w @ 0 Win.left!
+        w @ buf-shown
     end
 end
 
@@ -853,6 +859,7 @@ end
 const OW_MAP 0
 const OW_CMD 1
 const OW_TIMER 2
+const OW_HOOK 3
 
 #own [*, kind, keymap, key, key_len, prev | new] -> [* | rec]
 # A registration recorded as the script's being sourced.
@@ -900,6 +907,7 @@ end
 word rec-undo
     with r in
         r @ 16 + @ OW_TIMER == if r @ 64 + @ dup if ev_cancel else drop end ret end
+        r @ 16 + @ OW_HOOK == if r @ 56 + @ hook-remove ret end
         r @ 56 + @
         with nw in
             nw @ 0 == if r @ 48 + @ dup if dup owned-forget qfree else drop end ret end
@@ -921,6 +929,54 @@ word rec-undo
             end
             nw @ owned-forget
             r @ 16 + @ OW_MAP == if nw @ qfree end
+        end
+    end
+end
+
+#hook-remove [* | hook] -> [*]
+# The hook taken away (and freed).
+word hook-remove
+    with h in
+        g_hooks @ da_len upto
+            g_hooks @ over da_get h @ == if g_hooks @ swap da_remove drop g_hooks swap ! break else drop end
+        end
+        h @ @ h @ 8 + @ str_free h @ 16 + @ qfree h @ hfree
+    end
+end
+
+#hooks-run [*, event | event_len] -> [*]
+# The hooks on the event (on), oldest first, in the current window.
+word hooks-run
+    with ea en in
+        g_hooks @ 0 == if ret end
+        # (a copy: a hook may add or take away hooks)
+        g_hooks @ da_clone
+        with hs in
+            hs @ da_len upto
+                hs @ swap da_get
+                with h in
+                    h @ @ h @ 8 + @ ea @ en @ streq if h @ 16 + @ qcall end
+                end
+            end
+            hs @ da_free
+        end
+    end
+end
+
+#buf-shown [* | win] -> [*]
+# The window shows its buffer: the first time a file's buffer shows, the
+# open hooks run on it.
+word buf-shown
+    dup Win.buf@
+    with w b in
+        b @ Buf.seen@ b @ term? or if ret end
+        b @ 1 Buf.seen!
+        b @ Buf.tb@ tb_path nip 0 == if ret end
+        g_win @
+        with saved in
+            g_win w @ ! "open" hooks-run
+            # (the window may have gone)
+            g_wins @ da_len upto g_wins @ swap da_get saved @ == if g_win saved @ ! end end
         end
     end
 end
@@ -2576,6 +2632,7 @@ word ex-write
     64 strbuf_new 34 strbuf_append_char ctb tb_path strbuf_append "\" " strbuf_append
     nlines strbuf_append_int "L, " strbuf_append tlen strbuf_append_int "B written" strbuf_append
     strbuf_detach say-str
+    "write" hooks-run
     1
 end
 
@@ -2850,6 +2907,7 @@ word define-commands
     "rename" &ex-rename quot cmd-define
     "fix" &ex-fix quot cmd-define
     "expand" &ex-expand quot cmd-define
+    "docs" &ex-docs quot cmd-define
 end
 
 # ---------------------------------------------------------------------------
@@ -4433,6 +4491,46 @@ word term-redraw
     end
 end
 
+#term-requests [* | buf] -> [*]
+# What the terminal's program asked of lev (vt.sl's OSC 51 requests): open
+# FILE:LINE (l2docs' E), in the window that shows a file.
+word term-requests
+    Buf.term@ Term.vt@ vt_take_requests
+    with ra rn in
+        rn @ if
+            ra @ rn @ lines
+            with sl in
+                sl @ strlist_len upto
+                    sl @ swap strlist_get
+                    2dup "open " starts_with? if 5 - swap 5 + swap open-place else 2drop end
+                end
+                sl @ strlist_free
+            end
+        end
+        ra @ rn @ str_free
+    end
+end
+
+#open-place [*, addr | len] -> [*]
+# FILE:LINE[:COL] opened, in the window that shows a file (the place in
+# the jump list).
+word open-place
+    place-in
+    with pa pn l c found in
+        found @ not if ret end
+        # (typing to a terminal stops: the keys go to the file's window)
+        g_mode @ M_INSERT == if g_mode M_NORMAL ! end
+        pa @ pn @ str_copy
+        with fa fn in
+            file-window g_win swap !
+            g_win @ fa @ fn @ buf-open win-show
+            fa @ fn @ str_free
+        end
+        jump-push
+        l @ 1 - 0 max nlines 1 - min dup lstart c @ 1 max 1 - + swap lend min cpos! clamp-normal set-want
+    end
+end
+
 #term-feed [*, buf, addr | len] -> [*]
 # Output of the program: drawn on its screen (vt.sl), and the buffer
 # brought up to it.
@@ -4440,6 +4538,7 @@ word term-feed
     with b a n in
         b @ Buf.term@ Term.vt@ a @ n @ vt_feed
         b @ term-redraw
+        b @ term-requests
     end
 end
 
@@ -4508,6 +4607,8 @@ word term-start
     with cmd na nn in
         g_win @ Win.h@ 2 / 5 max g_win @ Win.w@ 20 max
         with rows cols in
+            # (the program knows it is in lev's terminal, an xterm's)
+            cmd @ "LEV_TERM" "1" cmd_env "TERM" "xterm-256color" cmd_env drop
             cmd @ rows @ cols @ pty_spawn
             with pid fd in
                 cmd @ cmd_free
@@ -4639,6 +4740,25 @@ end
 # term-start with a name it frees.
 word term-start-named
     with c na nn in c @ na @ nn @ term-start na @ nn @ str_free end
+end
+
+#ex-docs [*] -> [*]
+# :docs [QUERY]: l2docs (beside lev, or on the PATH) in a window, typed to;
+# its E opens the entry's file here.
+word ex-docs
+    "/proc/self/exe" realpath drop
+    with ea en in
+        ea @ en @ path_dir "l2docs" path_join
+        ea @ en @ str_free
+    end
+    2dup is_file? not if str_free "l2docs" str_copy end
+    with da dn in
+        da @ dn @ cmd_new
+        ex-arg with qa qn in qn @ if "--query" cmd_arg qa @ qn @ cmd_arg end end
+        "[docs]" term-start
+        da @ dn @ str_free
+    end
+    cbuf term? if g_mode M_INSERT ! cbuf term-cursor cpos! end
 end
 
 #ex-repl [*] -> [*]
@@ -5324,6 +5444,43 @@ word omap with a n q in KM_MOTION a @ n @ q @ key-map end end
 # Defines :NAME (cmd-arg is what follows it).
 word command with a n q in a @ n @ q @ script-q cmd-define end end
 
+#on [*, event, event_len | q] -> [*]
+# Runs the quotation on the event, in the window it happens in: "write"
+# (after a buffer is written), "open" (a file's buffer shown the first
+# time; at start, after the scripts, the first file's).
+word on
+    script-q
+    with ea en q in
+        24 halloc
+        with h in
+            ea @ en @ str_copy h @ 8 + swap ! h @ swap !
+            h @ 16 + q @ !
+            g_hooks @ 0 == if g_hooks 8 da_new ! end
+            g_hooks h @ push
+            g_owner @ if OW_HOOK 0 "" 0 h @ own drop end
+        end
+    end
+end
+
+#pane [*, name, name_len, text | text_len] -> [*]
+# A window above with a buffer of the text (a copy), named.
+word pane
+    with na nn ta tn in
+        ta @ tn @ tb_from buf-new
+        with b in
+            b @ Buf.tb@ tb_mark_saved
+            na @ nn @ str_copy b @ swap Buf.namen! b @ swap Buf.name!
+            NK_ROWS b @ win-split
+        end
+    end
+end
+
+#run [*, cmd | cmd_len] -> [*]
+# The shell's command (sh -c) in a terminal's window above (as :term CMD).
+word run
+    2dup sh-cmd -rot "[term] " 2swap str_cat term-start-named
+end
+
 #cmd-arg [*] -> [*, addr | len]
 # The argument of the command being run (a part of the command line).
 word cmd-arg ex-arg end
@@ -5505,6 +5662,7 @@ word run-headless
         g_headless 1 !
         # (without a terminal, only -u's script)
         g_init @ if load-init end
+        g_win @ buf-shown
         draw
         ka @ kn @ 10 split_char
         with parts in
@@ -5546,6 +5704,7 @@ word run-tui
     ev_new g_loop swap !
     g_loop @ &on-key quot tui_ev_attach
     load-init
+    g_win @ buf-shown
     with te in
         g_autocheck 1 ! check-start
         draw g_scr @ tui_render

@@ -72,6 +72,10 @@ word main
         v @ scrolled
         v @ "\e[r\e[5;1H\n\nlast" vt_feed v @ show
         v @ scrolled
+        # requests to the program around the terminal (OSC 51)
+        v @ "\e]51;open f.sl:3" vt_feed v @ 7 feedb v @ "\e]51;x\e\\" vt_feed
+        "requests:" puts v @ vt_take_requests 2dup write_buf str_free
+        v @ vt_take_requests nip puti cr
         # a title (BEL and ST), colours
         v @ "\e]2;my title" vt_feed v @ 7 feedb v @ vt_title puts
         v @ "\e]0;other\e\\" vt_feed v @ vt_title puts

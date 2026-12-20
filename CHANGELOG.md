@@ -37,6 +37,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 - l2docs: `E` opens the entry's file at its line in lev, `R` runs an
   example (the terminal handed to it; under `--screen` its output is
   shown under its entry).
+- lev: scripts' hooks (`"write" q( ... ) on`, and `"open"`: a file's buffer
+  first shown), owned as their maps are; `pane` (a window of text) and
+  `run` (a program in a terminal window) for scripts; `:docs [QUERY]` runs
+  l2docs in a window, its `E` opening the entry's file in lev (an OSC 51
+  request, vt.sl's `vt_take_requests`, when `LEV_TERM` is set: lev's
+  terminals set it, and `TERM=xterm-256color`).
 - `libs/vt.sl`: a terminal emulator's screen. xterm's escape sequences
   (cursor moves, erasing, insert and delete, scroll regions, SGR colours
   in 16, 256 and 24 bits, the alternate screen, the modes, the reports) on a

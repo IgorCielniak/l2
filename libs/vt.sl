@@ -23,7 +23,8 @@
 # (h l: insert, ?1 application cursor keys, ?7 wrap, ?25 the cursor
 # shown, ?47 ?1047 ?1049 the alternate screen, ?2004 bracketed paste) and
 # the reports (5n 6n c >c, as replies to read with vt_take_reply); OSC 0
-# and 2 (the title).  Anything else is read and left out.
+# and 2 (the title), 51 (requests to the program around the terminal).
+# Anything else is read and left out.
 #
 # Lines that scroll off the top of the main screen (not the alternate one,
 # nor a scroll region that starts below the top) are kept, rows a long
@@ -75,6 +76,7 @@ struct VT
     field g0 8                  # 1: the line drawing set
     field changes 8             # how many times the screen changed
     field split 8               # 1: rows a line wrapped across stay apart (vt_split_rows)
+    field reqs 8                # a strbuf: the OSC 51 requests, each ended by \n
 end
 
 const __VT_M_INSERT 1
@@ -129,6 +131,7 @@ word vt_new
             v @ 128 alloc VT.params!
             v @ 64 strbuf_new VT.osc! v @ 64 strbuf_new VT.title! v @ 64 strbuf_new VT.reply!
             v @ 256 strbuf_new VT.scrolled! v @ 64 strbuf_new VT.pending!
+            v @ 64 strbuf_new VT.reqs!
             v @ v @ VT.rows@ 1 - VT.bot!
             v @ 0 v @ VT.rows@ __vt_clear_rows
             v @
@@ -146,7 +149,7 @@ word vt_free
         v @ VT.wrap@ v @ VT.rows@ free
         v @ VT.params@ 128 free
         v @ VT.osc@ strbuf_free v @ VT.title@ strbuf_free v @ VT.reply@ strbuf_free
-        v @ VT.scrolled@ strbuf_free v @ VT.pending@ strbuf_free
+        v @ VT.scrolled@ strbuf_free v @ VT.pending@ strbuf_free v @ VT.reqs@ strbuf_free
         v @ VT.size free
     end
 end
@@ -337,6 +340,14 @@ end
 # The start of a line that went off the top while it goes on in the first
 # row (a part of the screen's own string; "" for none).
 word vt_pending VT.pending@ strbuf_str end
+
+#vt_take_requests [* | vt] -> [*, addr | len]
+# What the program asked of the program its terminal is in, by OSC 51
+# (ESC ] 51 ; TEXT BEL, as vim's terminal takes them): each TEXT ended by
+# a newline (a new string; "" for none).
+word vt_take_requests
+    VT.reqs@ dup strbuf_str str_copy rot strbuf_reset drop
+end
 
 #vt_take_reply [* | vt] -> [*, addr | len]
 # What the program asked the terminal to answer (reports), to write back
@@ -830,7 +841,8 @@ word __vt_reset
 end
 
 #__vt_osc_end [* | vt] -> [*]
-# An OSC ended: 0 and 2 set the title.
+# An OSC ended: 0 and 2 set the title, 51 is a request to the program
+# the terminal is in (vt_take_requests).
 word __vt_osc_end
     with v in
         v @ VT.osc@ strbuf_str
@@ -839,6 +851,9 @@ word __vt_osc_end
                 a @ c@ '0' == a @ c@ '2' == or a @ 1 + c@ ';' == and if
                     v @ VT.title@ strbuf_reset a @ 2 + n @ 2 - strbuf_append drop
                 end
+            end
+            a @ n @ "51;" starts_with? if
+                v @ VT.reqs@ a @ 3 + n @ 3 - strbuf_append 10 strbuf_append_char drop
             end
         end
         v @ VT.osc@ strbuf_reset drop

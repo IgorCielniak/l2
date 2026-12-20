@@ -3674,12 +3674,19 @@ word cur-file
 end
 
 #lev-open [*] -> [*]
-# Opens the entry's file at its line in lev (the editor beside l2docs, or
-# lev on the PATH).
+# Opens the entry's file at its line in lev: the lev l2docs runs in (a
+# window of it, LEV_TERM set), by a request to it (OSC 51), else the editor
+# beside l2docs, or lev on the PATH.
 word lev-open
     cur-file
     with fa fn ln in
         fn @ 0 == if "no file here" say ret end
+        "LEV_TERM" getenv nip nip if
+            256 strbuf_new "\e]51;open " strbuf_append fa @ fn @ strbuf_append 58 strbuf_append_char
+            ln @ strbuf_append_int 7 strbuf_append_char
+            dup strbuf_str write_buf strbuf_free
+            "opened in lev" say ret
+        end
         g_headless @ if "lev" say ret end
         "lev" tool-path
         with la lan in

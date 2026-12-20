@@ -431,6 +431,15 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
     "\"x\" q( nosuchword ) command\n" init
     "s.txt" "abc\n" "" "8x60" lev last-row "unknown word 'nosuchword'" assert-contains
     "s.txt" "abc\n" "x:w\r" "8x60" lev "s.txt" read-scratch "bc\n" assert-str=
+    # hooks (on): after a write, a file first shown (at start, after :e);
+    # pane and run: windows of text and of a program
+    "\"write\" q( \"wrote \" buf-path str_cat message ) on\n\"open\" q( \"opened \" buf-path str_cat message ) on\n\"note\" q( \"[notes]\" \"one\\ntwo\\n\" pane ) command\n\"echo2\" q( \"echo from-run\" run ) command\n" init
+    "s.txt" "abc\n" "" "6x40" lev last-row "opened s.txt" assert-str=
+    "s.txt" "abc\n" ":w\r" "6x40" lev last-row "wrote s.txt" assert-str=
+    "o.txt" "a\n" write-scratch 2drop
+    "s.txt" "abc\n" ":e o.txt\r" "6x40" lev last-row "opened o.txt" assert-str=
+    "s.txt" "abc\n" ":note\r" "10x40" lev out " 1 one\n 2 two\n~\n [notes] " assert-contains
+    "s.txt" "abc\n" ":echo2\r" "10x40" lev out "from-run\n[exited 0]\n" assert-contains
     # :source FILE
     "NONE" drop __lev_init swap !
     "more.sl" "\"hey\" q( \"hey there\" message ) command\n" write-scratch 2drop
@@ -450,6 +459,10 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
     "s.txt" read-scratch "bc\n" assert-str=
     "s.txt" "abc\n" ":so p3.sl\rx:w\r" "6x60" lev "s.txt" read-scratch "bc\n" assert-str=
     "s.txt" "abc\n" ":unload p9.sl\r" "6x60" lev last-row "unload: nothing of p9.sl" assert-str=
+    # (a hook too)
+    "p4.sl" "\"write\" q( \"p4 wrote\" message ) on\n" write-scratch 2drop
+    "s.txt" "abc\n" ":so p4.sl\r:w\r" "6x60" lev last-row "p4 wrote" assert-str=
+    "s.txt" "abc\n" ":so p4.sl\r:so p4.sl\r:unload p4.sl\r:w\r" "6x60" lev last-row "\"s.txt\" 1L, 4B written" assert-str=
     __lev_init 0 !
 end
 
@@ -488,6 +501,10 @@ test "programs in windows: :term, :run, :repl, a place's line, :doc"
     out "\n49\n" assert-contains
     out " s.sl                                              7:1  All" assert-contains
     last-row "sent to the REPL" assert-contains
+    # a program's request (OSC 51, as l2docs' E sends it): open FILE:LINE
+    "o.txt" "a\nb\nc\nd\n" write-scratch 2drop
+    "t.txt" "x\n" ":term printf '\\033]51;open o.txt:3\\007'; sleep 1\r" "14x50" lev
+    out " 3 c\n 4 d\n~\n~\n o.txt                                   3:1  All" assert-contains
     # :doc WORD
     "r.sl" "import stdlib.sl\nword main\n    \"hi from run\" puts\n    0\nend\n" ":doc puts\r" "20x70" lev
     out " 1 puts  [*, addr | len] -> [*]\n 2 stdlib/io.sl:" assert-contains

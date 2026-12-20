@@ -1499,7 +1499,7 @@ table, so eval'd code calls the editor's own words natively. On a terminal it
 evaluates `~/.config/lev/init.sl` (or `$LEV_INIT`, or under `$XDG_CONFIG_HOME`) at start,
 then `~/.config/lev/plugins/*.sl`; `-u FILE` evaluates FILE instead (`-u NONE`, nothing).
 `:source FILE` evaluates a file and `:l2 CODE` a line (showing what it leaves on the
-stack). The maps, commands and timers a script makes are its own: sourcing it again
+stack). The maps, commands, hooks and timers a script makes are its own: sourcing it again
 replaces them, `:unload FILE` takes them away (the maps and commands they replaced
 come back), and so does an error in the script. A script maps keys and defines commands with quotations:
 
@@ -1508,10 +1508,14 @@ come back), and so does an error in the script. A script maps keys and defines c
 "wrap" q( 0 cursor! "(" insert buf-text nip 1 - cursor! ")" insert ) command
 "hello" q( cmd-arg message ) command              # :hello ARG
 500 q( "half a second later" message ) after
+"write" q( "saved " buf-path str_cat message ) on # hooks: "write", "open" (a file first shown)
+"notes" q( "[notes]" "a\nb\n" pane ) command      # a window of text
+"make" q( "make -j8" run ) command               # a program in a terminal window
 ```
 
 The script API includes `cursor`, `cursor!`, `insert`, `delete`, `buf-text`,
-`line-text`, `line-count`, `cur-line`, `buf-path`, `message`, `error` and `popup`,
+`line-text`, `line-count`, `cur-line`, `buf-path`, `message`, `error`, `popup`,
+`pane` and `run`,
 and every other word of the editor's is callable too. What a script prints shows as
 a message. An error thrown in a script (except.sl's `throw`) is reported, and so is
 one that doesn't compile; the editor goes on. The session gets only the compile-time

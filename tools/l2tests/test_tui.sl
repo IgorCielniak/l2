@@ -756,6 +756,11 @@ test "l2docs: the files and the examples, copying, --query"
     out "\nOutput " assert-contains out "  42       number: integer" assert-contains
     out "  [exited 0]" assert-contains
     out " R run  E lev " assert-contains
+    # (E in lev's terminal, LEV_TERM set: a request to lev, OSC 51)
+    __tui_l2docs "l2docs" __sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg
+    "--screen" cmd_arg "20x100" cmd_arg "--keys" cmd_arg "1/puts\rE" cmd_arg "LEV_TERM" "1" cmd_env
+    root cmd_cwd run ok
+    out "\e]51;open " assert-contains out "opened in lev" assert-contains
     "--tab files json" l2docs ok
     out "stdlib/json.sl " assert-starts-with
     "--tab examples brainfuck" l2docs ok

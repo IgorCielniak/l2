@@ -155,9 +155,9 @@ end
 #__tb_from [*, addr | len] -> [* | tb]
 # A buffer whose original text is the string (the buffer owns it).
 word __tb_from
-    136 halloc
+    144 halloc
     with a n tb in
-        136 for tb @ 136 r@ - + 0 c! end
+        144 for tb @ 144 r@ - + 0 c! end
         tb @ a @ !
         tb @ 8 + n @ !
         tb @ 16 + 64 strbuf_new !
@@ -192,14 +192,48 @@ word __tb_stat
     end
 end
 
+#__tb_crlf [*, addr | len] -> [*, addr, len | crlf]
+# A file's text with every line ending in CR LF made one with LF (the old
+# string freed), crlf 1; else as it is.
+word __tb_crlf
+    with a n in
+        a @ n @ 10 count_byte
+        with nl in
+            nl @ 0 == if a @ n @ 0 ret end
+            # (every LF after a CR)
+            0 n @ upto
+                dup a @ + c@ 10 == if dup 0 > if a @ over + 1 - c@ 13 == else 0 end if swap 1 + swap end end drop
+            end
+            nl @ != if a @ n @ 0 ret end
+            n @ nl @ - strbuf_new
+            n @ upto
+                with i in
+                    a @ i @ + c@ 13 == i @ 1 + n @ < and if a @ i @ + 1 + c@ 10 == else 0 end
+                    not if a @ i @ + c@ strbuf_append_char end
+                end
+            end
+            strbuf_detach a @ n @ str_free 1
+        end
+    end
+end
+
+#tb_crlf? [* | tb] -> [* | flag]
+# Whether the file's lines end in CR LF (read so; tb_save writes them so).
+word tb_crlf? 136 + @ end
+
+#tb_set_crlf [*, tb | flag] -> [*]
+# Whether tb_save ends the lines with CR LF.
+word tb_set_crlf swap 136 + swap ! end
+
 #tb_open [*, path_addr | path_len] -> [*, tb | res]
 # A buffer of the file (an empty one when there is no file: res -2, and
-# saving creates it), and 0 or a negative errno.
+# saving creates it), and 0 or a negative errno.  A file whose every line
+# ends in CR LF is read without the CRs (tb_crlf?).
 word tb_open
     with p pn in
         p @ pn @ file_read
         with a n ok in
-            ok @ if a @ n @ __tb_from 0 else
+            ok @ if a @ n @ __tb_crlf >r __tb_from dup r> tb_set_crlf 0 else
                 a @ if a @ n @ str_free end
                 tb_new n @
             end
@@ -1009,6 +1043,13 @@ word tb_save
             # (the owner, from the struct stat file_mode filled)
             dup 0 >= if _fs_stat_buf dup 28 + u32@ swap 32 + u32@ else -1 -1 end
             tb @ tb_text
+            tb @ tb_crlf? if
+                with ca cn in
+                    cn @ ca @ cn @ 10 count_byte + strbuf_new
+                    cn @ upto ca @ swap + c@ dup 10 == if swap 13 strbuf_append_char swap end strbuf_append_char end
+                    strbuf_detach ca @ cn @ str_free
+                end
+            end
             with mode uid gid t tn in
                 p @ pn @ t @ tn @ file_write_atomic
                 t @ tn @ str_free

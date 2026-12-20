@@ -387,6 +387,32 @@ test "counts on i a o, gi, ge, '', Ctrl-E, * on the next word, Ctrl-R, : complet
     "e.txt" "1\n2\nthree\n4\n5\n" ":2,3fold\r\ngg/three\r" "9x40" lev out " 3 three" assert-contains
 end
 
+test "CRLF files, a file changed on disk, recovery copies, a script's fault"
+    "a\r\nb\r\n" "Ax^[" "ax\r\nb\r\n" edits
+    "a\r\nb\n" "Ax^[" "a\rx\nb\n" edits
+    "e.txt" "a\r\n" "x" "6x40" lev out "[+] [dos]" assert-contains
+    # (written by something else since it was read: :w refused, :w! writes)
+    "e.txt" "one\n" "x:1!sh -c 'echo new > e.txt; cat'\r\n:w\r" "6x90" lev
+    last-row "the file changed on disk since it was read: e.txt" assert-starts-with
+    "e.txt" read-scratch "new\n" assert-str=
+    "e.txt" "one\n" "x:1!sh -c 'echo new > e.txt; cat'\r\n:w!\r" "6x90" lev
+    "e.txt" read-scratch "ne\n" assert-str=
+    # (a buffer shown again with no changes: read again)
+    "e.txt" "one\n" ":open\r\n:1!sh -c 'echo new > e.txt; cat'\r\nu:b 1\r" "6x90" lev
+    last-row "read again (it changed on disk): e.txt" assert-str= out " 1 new" assert-contains
+    # (a recovery copy left: said, taken, dropped; one with the file's text removed)
+    "r.txt" "orig\n" "Achanged^[:l2 rec-all g_rec_keep 1 !\r" "6x90" lev
+    "r.txt" "orig\n" "" "6x90" lev last-row "r.txt has a recovery copy (:recover takes it, :recover! drops it)" assert-str=
+    "r.txt" "orig\n" ":recover\r" "6x90" lev out " 1 origchanged" assert-contains
+    "r.txt" "orig\n" ":recover\r\nu:recover!\r" "6x90" lev last-row "the recovery copy dropped" assert-str=
+    "r.txt" "orig\n" "" "6x90" lev last-row "" assert-str=
+    "r.txt" "orig\n" "Ax^[:l2 rec-all g_rec_keep 1 !\r" "6x90" lev
+    "r.txt" "origx\n" "" "6x90" lev last-row "" assert-str=
+    # (a script's fault stops the script, not lev)
+    "e.txt" "a\n" ":l2 1 0 /\r\n:l2 0 @\r" "6x60" lev last-row "script: it faulted: SIGSEGV" assert-str=
+    "e.txt" "a\n" ":l2 word ff ff end\r\n:l2 ff\r\n:l2 1 0 /\r" "6x60" lev last-row "script: it faulted: SIGFPE" assert-str=
+end
+
 test "registers, marks, macros"
     text3 "\"ayyj\"ap" "hello world\nsecond line\nhello world\n  third\n" edits
     text3 "\"ayyjyy\"aP" "hello world\nhello world\nsecond line\n  third\n" edits

@@ -225,6 +225,8 @@ struct Buf
     field namen 8
     field lastpos 8             # where the cursor was when a window last left it
     field lastins 8             # where insert mode last ended (gi; -1: not yet)
+    field rec_seq 8             # the change its recovery copy has (-1: none written)
+    field rec_on 8              # 1 while this lev keeps a recovery copy of it
     field dir 8                 # a directory's listing: the directory (an absolute path; 0: not one)
     field dirn 8
     field seen 8                # 1 once a window showed it (the open hooks ran)
@@ -399,6 +401,8 @@ global g_cc_tailn
 global g_cc_pa                  # the prefix the candidates are gathered for
 global g_cc_pn
 global g_jumped                 # 1 after a jump (jump-push): the folds where it lands opened
+global g_rec_keep               # 1: lev ends on a signal, its recovery copies kept
+global g_rec_timer              # the timer that writes the recovery copies after a pause
 global g_sort_how               # :sort's flags: 1 n, 2 i, 4 u
 global g_sub_flags              # ... and its flags: 1 g, 2 i, 4 I
 global g_search                 # the last search (a strbuf) and its direction
@@ -462,7 +466,6 @@ global g_chk_pathn
 global g_chk_code               # ... its exit code
 global g_chk_w                  # ... the loop's watchers of its output and its end
 global g_chk_cw
-global g_idle_timer             # the timer that checks after a pause in the typing
 global g_changed_at             # when a text last changed (monotonic_ns)
 global g_hooks                  # the scripts' hooks (on): records of an event's name and a quotation
 global g_stk_timer              # the redraw after a pause, for the stack line of a big text
@@ -797,7 +800,7 @@ word buf-new
         b @ 240 halloc dup 240 0 memset Buf.marks!
         b @ 4 da_new Buf.diags! b @ -1 Buf.diag_chg!
         b @ 0 Buf.term! b @ 0 Buf.name! b @ 0 Buf.namen! b @ 0 Buf.seen! b @ 0 Buf.folds!
-        b @ 0 Buf.dir! b @ 0 Buf.dirn! b @ 0 Buf.lastpos! b @ -1 Buf.lastins!
+        b @ 0 Buf.dir! b @ 0 Buf.dirn! b @ 0 Buf.lastpos! b @ -1 Buf.lastins! b @ -1 Buf.rec_seq! b @ 0 Buf.rec_on!
         b @ 0 Buf.git_base! b @ 0 Buf.git_basen! b @ 0 Buf.git_state! b @ 0 Buf.git_signs! b @ -1 Buf.git_chg!
         b @ buf-listen
         g_bufs b @ push
@@ -1023,6 +1026,8 @@ word win-show
         w @ b @ Buf.tb@ b @ Buf.lastpos@ 0 max b @ Buf.tb@ tb_len min 0 tb_mark_new Win.cur!
         w @ 0 Win.want! w @ 0 Win.top! w @ 0 Win.left!
         w @ buf-shown
+        # (its file written by something else meanwhile: read again, or said)
+        b @ disk-check
     end
 end
 
@@ -1821,6 +1826,7 @@ word buf-shown
         b @ Buf.seen@ b @ term? or if ret end
         b @ 1 Buf.seen!
         b @ Buf.tb@ tb_path nip 0 == if ret end
+        b @ rec-notice
         g_win @
         with saved in
             g_win w @ ! "open" hooks-run
@@ -5037,6 +5043,10 @@ word buf-write
     Buf.tb@
     with tb in
         tb @ tb_path nip 0 == if "no file name" say-err 0 ret end
+        # (something else wrote the file since: not written over, but with !)
+        g_bang @ not tb @ tb_changed_on_disk? and tb @ tb_path is_file? and if
+            tb @ tb_path "the file changed on disk since it was read: " 2swap str_cat " (:w! writes over it, :e! reads it)" str_cat say-err-str 0 ret
+        end
         tb @ text-ended
         tb @ tb_save dup 0 < if tb @ tb_path rot write-err 0 ret end
         drop 1
@@ -5081,7 +5091,7 @@ word ex-write
                 cbuf buf-write not if ctb "" tb_set_path pa @ pn @ str_free 0 ret end
                 cbuf 0 Buf.name!
                 pa @ pn @ str_free
-                write-said "write" hooks-run 1 ret
+                write-said "write" hooks-run check-written 1 ret
             end
             pa @ pn @ str_free
         end
@@ -5089,6 +5099,7 @@ word ex-write
     cbuf buf-write not if 0 ret end
     write-said
     "write" hooks-run
+    check-written
     1
 end
 
@@ -5258,6 +5269,223 @@ word ex-bdelete
     end
 end
 
+#buf-seq [* | buf] -> [* | n]
+# The change its text is at (the same number: the same text).
+word buf-seq Buf.tb@ tb_undo_seq end
+
+#rec-path [* | buf] -> [*, addr | len]
+# Where its recovery copy goes: the state directory's recover/, the
+# file's absolute path with % for / (a new string; "" for a buffer with no
+# file, or none of lev's own).
+word rec-path
+    with b in
+        b @ term? b @ dir? or b @ qf? or b @ help? or b @ Buf.name@ 0 != or if "" str_copy ret end
+        b @ Buf.tb@ tb_path nip 0 == if "" str_copy ret end
+        b @ buf-abs
+        with a n in
+            n @ upto a @ + dup c@ 47 == if 37 c! else drop end end
+            "recover" state-path
+            with da dn in
+                dn @ 0 == if da @ dn @ a @ n @ str_free ret end
+                da @ dn @ a @ n @ ".lev" str_cat 2dup >r >r path_join r> r> str_free
+                da @ dn @ str_free
+            end
+            a @ n @ str_free
+        end
+    end
+end
+
+#rec-read [*, addr | len] -> [*, pid, text, text_len | ok]
+# A recovery copy: the pid of the lev that wrote it and its text (a new
+# string).
+word rec-read
+    file_read not if 2drop 0 0 0 0 ret end
+    with fa fn in
+        fa @ fn @ "lev-recover " starts_with? not if fa @ fn @ str_free 0 0 0 0 ret end
+        fa @ fn @ 10 index_of_byte
+        with e1 in
+            fa @ 12 + e1 @ 12 - parse_int not if drop 0 end
+            # (its file's path on the second line, then the text)
+            fa @ e1 @ + 1 + fn @ e1 @ - 1 - 10 index_of_byte e1 @ + 1 +
+            with e2 in
+                fa @ e2 @ + 1 + fn @ e2 @ - 1 - 0 max str_copy
+            end
+        end
+        fa @ fn @ str_free
+        1
+    end
+end
+
+#rec-other? [* | pid] -> [* | flag]
+# Whether the pid is another lev's that still runs.
+word rec-other? dup getpid != over 0 > and if 0 kill 0 == else drop 0 end end
+
+#rec-write [* | buf] -> [*]
+# The buffer's recovery copy written when its text changed since (and it
+# has changes not saved), removed when it has none.
+word rec-write
+    with b in
+        b @ Buf.tb@ tb_modified? not if
+            b @ Buf.rec_on@ if b @ rec-path 2dup unlink drop str_free b @ 0 Buf.rec_on! b @ -1 Buf.rec_seq! end
+            ret
+        end
+        b @ buf-seq b @ Buf.rec_seq@ == if ret end
+        b @ rec-path
+        with pa pn in
+            pn @ if
+                # (another lev's copy of the file left as it is)
+                pa @ pn @ rec-read if str_free rec-other? else drop 2drop 0 end
+                not if
+                    pa @ pn @ path_dir mkdir_p drop
+                    b @ Buf.tb@ tb_text
+                    with ta tn in
+                        tn @ 256 + strbuf_new "lev-recover " strbuf_append getpid strbuf_append_int 10 strbuf_append_char
+                        b @ buf-abs 2dup >r >r strbuf_append r> r> str_free 10 strbuf_append_char
+                        ta @ tn @ strbuf_append strbuf_detach
+                        with ca cn in pa @ pn @ ca @ cn @ file_write_atomic drop ca @ cn @ str_free end
+                        ta @ tn @ str_free
+                    end
+                    b @ 1 Buf.rec_on! b @ b @ buf-seq Buf.rec_seq!
+                end
+            end
+            pa @ pn @ str_free
+        end
+    end
+end
+
+#rec-all [*] -> [*]
+# rec-write on every buffer.
+word rec-all
+    g_bufs @ da_len upto g_bufs @ swap da_get rec-write end
+end
+
+#rec-drop-all [*] -> [*]
+# The recovery copies this lev wrote removed (lev ends as asked).
+word rec-drop-all
+    g_bufs @ da_len upto
+        g_bufs @ swap da_get
+        dup Buf.rec_on@ if rec-path 2dup unlink drop str_free else drop end
+    end
+end
+
+#rec-crash [* | sig] -> [* | sig]
+# A fault: in a script's code, the script stopped with an error; else
+# lev ends, the terminal given back, the recovery copies written first
+# and where they are said.
+word rec-crash
+    g_script_depth @ 0 > if
+        dup sig_unblock drop
+        # (the hook set again: one that throws does not return to tui)
+        &rec-crash tui_on_crash
+        g_script_depth g_script_depth @ 1 - !
+        0 tui_keys_signal
+        dup SIGINT == if drop "stopped (Ctrl-C)" throw_msg end
+        "it faulted: " rot signal_name str_cat throw_msg
+    end
+    # (Ctrl-C while a command runs: it ended, lev goes on)
+    dup SIGINT == if drop 0 ret end
+    tui_restore
+    capture-abandon
+    rec-all
+    "lev: crashed (signal " eputs dup int>str eputs "); the changes not written are in " eputs
+    "recover" state-path 2dup eputs str_free " (:recover takes them back)\n" eputs
+end
+
+#arm-recover [*] -> [*]
+# The recovery copies written after the next pause of two seconds.
+word arm-recover
+    g_headless @ if ret end
+    g_rec_timer @ if g_rec_timer @ ev_cancel end
+    g_rec_timer g_loop @ 2000 0 q( drop g_rec_timer 0 ! rec-all ) ev_timer !
+end
+
+#rec-notice [* | buf] -> [*]
+# A file opened that has a recovery copy: said (another lev's that runs,
+# or one to take with :recover); one with the file's text removed.
+word rec-notice
+    with b in
+        b @ rec-path
+        with pa pn in
+            pn @ if
+                pa @ pn @ rec-read if
+                    with pid ta tn in
+                        pid @ rec-other? if
+                            b @ buf-name "another lev (pid " pid @ int>str str_cat ") has " str_cat 2swap str_cat " open too" str_cat say-err-str
+                        else
+                            b @ Buf.tb@ tb_text 2dup ta @ tn @ streq -rot str_free
+                            if pa @ pn @ unlink drop
+                            else b @ buf-name " has a recovery copy (:recover takes it, :recover! drops it)" str_cat say-err-str end
+                        end
+                        ta @ tn @ str_free
+                    end
+                else drop 2drop end
+            end
+            pa @ pn @ str_free
+        end
+    end
+end
+
+#ex-recover [*] -> [*]
+# :recover: the buffer's text made its recovery copy's (a change, undone
+# with u); :recover! the copy removed.
+word ex-recover
+    cbuf rec-path
+    with pa pn in
+        pn @ 0 == if pa @ pn @ str_free "recover: not a file's buffer" say-err ret end
+        g_bang @ if
+            pa @ pn @ unlink 0 < if "no recovery copy" say-err else "the recovery copy dropped" say end
+            pa @ pn @ str_free ret
+        end
+        pa @ pn @ rec-read not if drop 2drop pa @ pn @ str_free "no recovery copy" say-err ret end
+        with pid ta tn in
+            ctb 0 tlen ta @ tn @ tb_replace
+            0 cpos! set-want
+            ta @ tn @ str_free
+            "recovered (:w writes it, u takes it back)" say
+        end
+        pa @ pn @ str_free
+    end
+end
+
+#buf-reload [* | buf] -> [*]
+# The buffer's file read again (its changes dropped), the current
+# window's cursor kept on its line.
+word buf-reload
+    with b in
+        b @ Buf.tb@ tb_path str_copy b @ cbuf == if cline else 0 end
+        with a n l in
+            b @ a @ n @ tb_open drop buf-retext
+            a @ n @ str_free
+            b @ cbuf == if l @ nlines 1 - min 0 max first-nonblank cpos! set-want end
+        end
+        g_group_tb 0 !
+    end
+end
+
+#disk-check [* | buf] -> [*]
+# A file's buffer whose file something else wrote: read again when it has
+# no changes of its own, else a warning.
+word disk-check
+    with b in
+        b @ 0 == if ret end
+        b @ term? b @ dir? or if ret end
+        b @ Buf.tb@ tb_changed_on_disk? not if ret end
+        b @ Buf.tb@ tb_path is_file? not if ret end
+        b @ Buf.tb@ tb_modified? if
+            b @ buf-name "the file changed on disk: " 2swap str_cat " (:e! reads it, :w! writes over it)" str_cat say-err-str ret
+        end
+        b @ buf-reload
+        b @ buf-name "read again (it changed on disk): " 2swap str_cat say-str
+    end
+end
+
+#disk-check-all [*] -> [*]
+# disk-check on the buffers the windows show.
+word disk-check-all
+    all-wins
+    with ws in ws @ da_len upto ws @ swap da_get Win.buf@ disk-check end end
+end
+
 #ex-edit [*] -> [*]
 # :e FILE: the file in the window (:e! reads the file again).
 word ex-edit
@@ -5265,15 +5493,7 @@ word ex-edit
         cbuf dir? if cbuf dup Buf.dir@ over Buf.dirn@ str_copy 2dup >r >r dir-load drop r> r> str_free ret end
         ctb tb_path nip 0 == if "no file name" say-err ret end
         g_bang @ not ctb tb_modified? and if "no write since last change (:e! drops the changes)" say-err ret end
-        ctb tb_path str_copy cline
-        with a n l in
-            # (the file's text read again, the old one freed; the cursor
-            # on its line)
-            cbuf a @ n @ tb_open drop buf-retext
-            a @ n @ str_free
-            l @ nlines 1 - min 0 max first-nonblank cpos! set-want
-        end
-        g_group_tb 0 !
+        cbuf buf-reload
         ret
     end
     ex-arg "#" streq if c-alternate ret end
@@ -6154,6 +6374,7 @@ word define-commands
     "wqa" q( ex-wall if g_quit 1 ! end ) cmd-define
     "xa" q( ex-wall if g_quit 1 ! end ) cmd-define
     "e" &ex-edit quot cmd-define
+    "recover" &ex-recover quot cmd-define
     "open" &ex-open quot cmd-define
     "edit" &ex-edit quot cmd-define
     "sp" q( NK_ROWS ex-split ) cmd-define
@@ -6280,6 +6501,7 @@ word define-command-docs
     "wqa" ":wqa" "write the changed buffers, then quit (not when one could not be written)" doc-cmd
     "xa" ":xa" "the same as :wqa" doc-cmd
     "e edit" ":e FILE" "the file in the window, or a directory's listing (:e! without FILE reads the buffer's file again, its changes dropped)" doc-cmd
+    "recover" ":recover[!]" "the buffer's text made its recovery copy's (kept in ~/.local/state/lev/recover while it has changes not written; lev says when a file opened has one); :recover! drops the copy" doc-cmd
     "open" ":open [FILE|DIR]" "a new empty buffer in the window; with FILE the file there, with DIR its listing (Enter opens the line's file or directory, - goes up, R reads it again)" doc-cmd
     "WINDOWS AND BUFFERS" doc-cmd-head
     "sp split" ":sp [FILE]" "split the window: the file (or this buffer) in a new one above" doc-cmd
@@ -6936,6 +7158,9 @@ end
 # A key at the main cursor.
 word handle-one
     with k in
+        # (the terminal's window got the focus: the files looked at)
+        k @ TUI_KEY_FOCUS_IN == if disk-check-all ret end
+        k @ TUI_KEY_FOCUS_OUT == if ret end
         g_popup @ strbuf_reset drop
         g_pick @ if k @ pick-key ret end
         k @ mouse-key? if k @ mouse-event ret end
@@ -6947,7 +7172,7 @@ word handle-one
         end
         g_macro @ g_mc_play @ not and if g_macro_keys k @ push end
         g_mode @ M_INSERT == cbuf term? and if k @ term-key ret end
-        g_mode @ M_INSERT == if g_rec k @ push k @ insert-key arm-idle ret end
+        g_mode @ M_INSERT == if g_rec k @ push k @ insert-key ret end
         # (in a terminal's buffer: i a I A o O type to its program, Enter
         # goes to the place on the line; nothing half typed, so f i and
         # Ctrl-W o are what they are elsewhere)
@@ -6981,7 +7206,6 @@ word handle-one
         g_rec k @ push
         k @ normal-key
         g_incmd @ idle? and if command-end end
-        g_changes @ cbuf Buf.diag_chg@ != if arm-idle end
     end
 end
 
@@ -7212,7 +7436,7 @@ word ex-fix
     cline diag-at-line
     dup 0 == if drop "fix: no diagnostic on this line" say-err ret end
     dup Diag.frep@ 0 == if drop "fix: the compiler has none for it" say-err ret end
-    cbuf Buf.diag_chg@ g_changes @ != if drop "fix: the text changed since the check (:check)" say-err ret end
+    cbuf Buf.diag_chg@ cbuf buf-seq != if drop "fix: the text changed since the check (:check)" say-err ret end
     with d in
         d @ Diag.fline@ lstart d @ Diag.fcol@ +
         with p in
@@ -7530,7 +7754,7 @@ word check-start
                     pa @ pn @ str_free "cannot run " g_compiler @ g_compiler_n @ str_cat say-err-str ret end
                 g_chk_pid pid @ ! g_chk_fd r @ !
                 g_chk_out @ strbuf_reset drop
-                g_chk_buf cbuf ! g_chk_chg g_changes @ !
+                g_chk_buf cbuf ! g_chk_chg cbuf buf-seq !
                 g_headless @ if
                     # (no loop: read to its end and waited for)
                     r @ chk-read-all pid @ wait_code
@@ -7554,21 +7778,13 @@ word path_base_of
     end
 end
 
-#idle-check [*] -> [*]
-# After a pause in the typing: the buffer checked when it changed since.
-word idle-check
-    g_idle_timer 0 !
+#check-written [*] -> [*]
+# After :w: the buffer checked (an L2 file, with :set check) when its text
+# is not the one checked last.
+word check-written
     g_autocheck @ not if ret end
-    cbuf Buf.diag_chg@ g_changes @ != if check-start end
-end
-
-#arm-idle [*] -> [*]
-# The check after the next pause of 400 ms (the timer set again).
-word arm-idle
-    g_headless @ if ret end
-    g_autocheck @ not if ret end
-    g_idle_timer @ if g_idle_timer @ ev_cancel end
-    g_idle_timer g_loop @ 400 0 q( drop idle-check ) ev_timer !
+    cbuf l2-file? not if ret end
+    cbuf Buf.diag_chg@ cbuf buf-seq != if check-start end
 end
 
 #diag-at-line [* | line] -> [* | diag]
@@ -10758,7 +10974,7 @@ end
 word status-text
     with w wd in
         w @ Win.buf@ buf-name
-        w @ Win.buf@ Buf.tb@ tb_modified? if 5 else 1 end
+        1 w @ Win.buf@ Buf.tb@ tb_modified? if 4 + end w @ Win.buf@ Buf.tb@ tb_crlf? if 6 + end
         with a n extra in
             # (the bytes of the name that fit, from its end: whole characters)
             # (a column left between it and the position)
@@ -10776,7 +10992,8 @@ word status-text
             64 strbuf_new 32 strbuf_append_char
             swap if "…" strbuf_append end
             a @ n @ strbuf_append
-            extra @ 5 == if " [+]" strbuf_append end
+            w @ Win.buf@ Buf.tb@ tb_modified? if " [+]" strbuf_append end
+            w @ Win.buf@ Buf.tb@ tb_crlf? if " [dos]" strbuf_append end
             strbuf_detach
         end
     end
@@ -11922,7 +12139,8 @@ word ex-expand
             0 < if xa @ xn @ str_free pa @ pn @ str_free "expand: cannot write a copy" say-err ret end
             g_compiler @ g_compiler_n @ cmd_new xa @ xn @ cmd_arg "--check" cmd_arg "--macro-preview" cmd_arg
             pa @ pn @ path_dir cmd_cwd
-            dup cmd_capture
+            # (Ctrl-C ends a compiler that hangs)
+            1 tui_keys_signal dup cmd_capture 0 tui_keys_signal
             with cmd oa on ea en code in
                 cmd @ cmd_free
                 xa @ xn @ unlink drop
@@ -12026,6 +12244,15 @@ word capture-end
         buf @ 4096 free
         g_cap_fd @ close drop g_cap_fd -1 !
         sb @ strbuf_detach
+    end
+end
+
+#capture-abandon [*] -> [*]
+# stdout and stderr given back to the editor's (a capture running when a
+# fault ends lev), what was captured left.
+word capture-abandon
+    g_cap_depth @ 0 > g_cap_fd @ 0 >= and if
+        g_cap_out @ 1 syscall.dup2 drop g_cap_err @ 2 syscall.dup2 drop
     end
 end
 
@@ -12155,7 +12382,9 @@ word run-l2
         dup if
             0
             with q thrown in
-                try q @ qcall catch script-error thrown 1 ! end
+                g_script_depth g_script_depth @ 1 + ! 1 tui_keys_signal
+                try q @ qcall g_script_depth g_script_depth @ 1 - ! catch script-error thrown 1 ! end
+                g_script_depth @ 0 == if 0 tui_keys_signal end
                 q @ qfree
                 thrown @ if
                     while depth d @ > do drop end
@@ -12275,8 +12504,9 @@ word script-call
     capture-begin depth
     with q d in
         g_script_depth g_script_depth @ 1 + !
-        try q @ qcall catch script-error end
-        g_script_depth g_script_depth @ 1 - !
+        1 tui_keys_signal
+        try q @ qcall g_script_depth g_script_depth @ 1 - ! catch script-error end
+        g_script_depth @ 0 == if 0 tui_keys_signal end
         while depth d @ > do drop end
         capture-end
         with oa on in on @ if oa @ on @ 0 show-output else oa @ on @ str_free end end
@@ -13427,7 +13657,7 @@ they are as they are now.
     g_hls @ if "hls" else "nohls" end "hlsearch (hls, nohls): the last search's matches highlighted (:noh until the next)" help-row
     g_incsearch @ if "is" else "nois" end "incsearch (is, nois): while / or ? is typed, its matches shown and the cursor at the next" help-row
     g_autoindent @ if "ai" else "noai" end "autoindent (ai, noai): a new line indented as the one before" help-row
-    g_autocheck @ if "check" else "nocheck" end "check, nocheck: L2 files checked by the compiler when the typing pauses (on at start on a terminal)" help-row
+    g_autocheck @ if "check" else "nocheck" end "check, nocheck: L2 files checked by the compiler after :w (:check any time; on at start on a terminal)" help-row
     g_showstack @ if "stack" else "nostack" end "stack, nostack: under the windows, the stack at the cursor in an L2 file" help-row
 end
 
@@ -14018,6 +14248,12 @@ word lev-open
     end
 end
 
+#lev-fault [* | sig] -> [*]
+# A fault without a terminal: as on one (rec-crash), then lev ends with
+# the signal.
+word lev-fault rec-crash signal_default drop end
+callback void lev-fault(int sig)
+
 #run-headless [*, rows, cols, keys | keys_len] -> [*]
 # The keys on a screen of that size, without a terminal (each part
 # between newlines read on its own), then the screen printed.
@@ -14025,6 +14261,11 @@ word run-headless
     with r c ka kn in
         r @ c @ tui_screen_new g_scr swap !
         g_headless 1 !
+        # (a script's fault an error, as on a terminal)
+        signal_stack drop
+        # (SIGSEGV SIGBUS SIGFPE SIGILL)
+        11 lev-fault.cb signal_handle_onstack drop 7 lev-fault.cb signal_handle_onstack drop
+        8 lev-fault.cb signal_handle_onstack drop 4 lev-fault.cb signal_handle_onstack drop
         # (without a terminal, only -u's script)
         g_init @ if load-init end
         load-session
@@ -14057,6 +14298,7 @@ word on-key
     dup 26 == g_mode @ M_NORMAL == and if drop tui_suspend g_scr @ tui_invalidate draw g_scr @ tui_render ret end
     handle help-guard
     g_quit @ if g_loop @ ev_stop ret end
+    arm-recover
     # (more keys waiting: drawn after them)
     tui_pending 0 == if draw g_scr @ tui_render end
 end
@@ -14067,14 +14309,22 @@ word run-tui
     tui_init not if "lev: cannot use the terminal" eputs 1 exit end
     tui_term_size tui_screen_new g_scr swap !
     1 tui_paste
+    1 tui_focus
+    tui_guard
+    &rec-crash tui_on_crash
     g_mouse @ tui_mouse
     ev_new g_loop swap !
     g_loop @ &on-key quot tui_ev_attach
+    # (SIGHUP and SIGTERM: the recovery copies written, then lev ends)
+    g_loop @ SIGHUP q( drop rec-all g_rec_keep 1 ! g_loop @ ev_stop ) ev_signal drop
+    g_loop @ SIGTERM q( drop rec-all g_rec_keep 1 ! g_loop @ ev_stop ) ev_signal drop
     load-init
     load-session
     g_win @ buf-shown
     with te in
-        g_autocheck 1 ! check-start
+        # (the check after :w, not at the start: opening a file does not
+        # run its compile-time code)
+        g_autocheck 1 !
         draw g_scr @ tui_render
         g_loop @ ev_run
         te @ tui_ev_detach
@@ -14143,6 +14393,8 @@ word main
         rows @ if rows @ cols @ ka @ kn @ run-headless else run-tui end
     end
     g_run_out @ if g_run_out @ g_run_out_n @ unlink drop end
+    # (ended as asked: no recovery copy wanted)
+    g_rec_keep @ not if rec-drop-all end
     # (a check still running: stopped, its copy of the file removed)
     g_chk_pid @ if g_chk_pid @ SIGTERM kill drop g_chk_path @ g_chk_pathn @ unlink drop end
     0

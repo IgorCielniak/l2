@@ -62,8 +62,10 @@
 # tui_init installs handlers for SIGWINCH (the next tui_read_key gives
 # TUI_KEY_RESIZE) and for SIGTERM, SIGHUP, SIGINT and SIGQUIT, which
 # restore the terminal and end the program (128 + the signal), and for the
-# faults (SIGSEGV, SIGBUS, SIGFPE, SIGILL), which restore it and then end
-# the program with the signal as they would without a handler.  Raw mode
+# faults (SIGSEGV, SIGBUS, SIGFPE, SIGILL), which restore it (on an
+# alternate signal stack, so also after a native stack overflow), run the
+# tui_on_crash word, and then end the program with the signal as they
+# would without a handler.  Raw mode
 # turns off the keys' signals: Ctrl-C reads as 3 and Ctrl-Z as 26
 # (tui_suspend stops the program as Ctrl-Z would).
 
@@ -378,6 +380,7 @@ end
 
 sized_global __tui_saved 64     # the termios settings tui_init found
 sized_global __tui_work 64
+sized_global __tui_sigwork 64   # the raw settings with ISIG (tui_keys_signal)
 global __tui_raw                # 1 between tui_init and tui_end
 global __tui_fd                 # the terminal: a copy of fd 1 tui_init made (0: fd 1 itself)
 global __tui_winch              # 1 when SIGWINCH came since the last key
@@ -445,31 +448,83 @@ word __tui_leave
 end
 
 #__tui_on_fatal [* | sig] -> [*]
-# A signal that ends the program: the terminal is restored first.
-word __tui_on_fatal __tui_leave 128 + exit end
+# A signal that ends the program: the tui_on_crash word run (0 from it:
+# the program goes on), the terminal restored.
+word __tui_on_fatal
+    __tui_crash_word @ if __tui_crash_word @ call dup 0 == if drop ret end end
+    __tui_leave 128 + exit
+end
 callback void __tui_on_fatal(int sig)
+
+global __tui_crash_word         # tui_on_crash's word (0: none)
+global __tui_crashed            # 1 once a fault came (a second one in the word: not run again)
 
 #__tui_on_crash [* | sig] -> [*]
 # A fault (SIGSEGV, SIGBUS, SIGFPE, SIGILL): the terminal restored, the
-# signal's default action back; the faulting instruction then runs again
-# and ends the program with the signal (a core dump as without the
-# handler).
-word __tui_on_crash __tui_leave signal_default drop end
+# program's tui_on_crash word run first, the signal's default action back; the
+# faulting instruction then runs again and ends the program with the
+# signal (a core dump as without the handler).  It runs on the thread's
+# alternate signal stack, so a native stack overflow also restores the
+# terminal.
+word __tui_on_crash
+    __tui_crashed @ not __tui_crash_word @ 0 != and if
+        __tui_crashed 1 ! __tui_crash_word @ call
+        __tui_crashed 0 !
+    end
+    __tui_leave
+    signal_default drop
+end
 callback void __tui_on_crash(int sig)
 
 #__tui_crash_signals [* | on] -> [*]
 # The fault signals' handler installed (on) or their default actions.
 word __tui_crash_signals
     if
-        11 __tui_on_crash.cb signal_handle drop     # SIGSEGV
-        7 __tui_on_crash.cb signal_handle drop      # SIGBUS
-        8 __tui_on_crash.cb signal_handle drop      # SIGFPE
-        4 __tui_on_crash.cb signal_handle drop      # SIGILL
+        signal_stack drop
+        11 __tui_on_crash.cb signal_handle_onstack drop     # SIGSEGV
+        7 __tui_on_crash.cb signal_handle_onstack drop      # SIGBUS
+        8 __tui_on_crash.cb signal_handle_onstack drop      # SIGFPE
+        4 __tui_on_crash.cb signal_handle_onstack drop      # SIGILL
     else
         11 signal_default drop 7 signal_default drop
         8 signal_default drop 4 signal_default drop
     end
 end
+
+#tui_on_crash [* | word] -> [*]
+# A word [* | sig] -> [* | sig] (its address: &NAME) run when a fault or
+# a signal (SIGTERM, SIGHUP, SIGINT, SIGQUIT) would end the program,
+# before the terminal is restored: to save what can be saved (after
+# tui_restore), or to throw (except.sl) out of code that faulted inside a
+# try (after sig_unblock: the signal is blocked
+# while its handler runs, and tui_on_crash called again: the word runs
+# once per fault until then).  For a signal (not a fault) a 0 left in
+# place of sig lets the program go on.  It runs inside a signal handler;
+# a fault in it ends the program.
+word tui_on_crash __tui_crash_word swap ! __tui_crashed 0 ! end
+
+#tui_keys_signal [* | on] -> [*]
+# While on, Ctrl-C sends SIGINT, as on a cooked terminal, to the program
+# and to the commands it runs in the terminal's foreground (they end);
+# the program's tui_on_crash word gets it (to throw out of the work it
+# stops, or 0: lev goes on).  For work Ctrl-C should be able to stop: a
+# key read meanwhile is read as a key again once it is off.  Ctrl-\ and
+# Ctrl-Z stay keys.
+word tui_keys_signal
+    __tui_raw @ not if drop ret end
+    __tui_sigwork __tui_work 64 memcpy 2drop
+    if
+        # (c_lflag ISIG; c_cc[VQUIT] and c_cc[VSUSP] off)
+        __tui_sigwork 12 + dup u32@ 1 bor u32!
+        __tui_sigwork 18 + 0 c! __tui_sigwork 27 + 0 c!
+    end
+    0 21506 __tui_sigwork syscall.ioctl drop
+end
+
+#tui_restore [*] -> [*]
+# The terminal given back as tui_end does, nothing freed: for a
+# tui_on_crash word (safe in a signal handler).
+word tui_restore __tui_leave end
 
 #__tui_signals [* | on] -> [*]
 # Installs tui_init's signal handlers (on) or the default actions.
@@ -527,6 +582,53 @@ word tui_end
     __tui_raw @ not if ret end
     __tui_leave
     0 __tui_signals
+    # (the guard told the program gave the terminal back: it ends quietly)
+    __tui_guard_fd @ if __tui_guard_fd @ "x" write_all drop __tui_guard_fd @ close drop __tui_guard_fd 0 ! end
+end
+
+global __tui_guard_fd           # the pipe's end to tui_guard's process (0: none)
+
+#__tui_guard_wait [* | read_fd] -> [*]
+# tui_guard's process: waits for the program; the terminal given back
+# unless it said it had (tui_end), then ends.
+word __tui_guard_wait
+    # (the keys' signals are the program's; a hangup leaves no terminal)
+    SIGINT signal_ignore drop SIGQUIT signal_ignore drop 20 signal_ignore drop
+    SIGHUP signal_ignore drop SIGTERM signal_ignore drop 28 signal_ignore drop
+    0 with r b in
+        while r @ b 1 read dup -4 == do drop end
+        1 != if
+            "\e[<u\e[0m\e[0 q\e[?1000l\e[?1002l\e[?1006l\e[?2004l\e[?1004l\e[?7h\e[?25h\e[?1049l" __tui_write
+            0 21506 __tui_saved syscall.ioctl drop
+        end
+    end
+    0 exit
+end
+
+#tui_guard [*] -> [*]
+# After tui_init: a small process that gives the terminal back when the
+# program ends without tui_end, however it ends (exit from anywhere, an
+# uncaught error, SIGKILL).  It waits on a pipe the program holds the
+# other end of, so call it before opening descriptors a child should not
+# keep (a pty's master).
+word tui_guard
+    __tui_raw @ not __tui_guard_fd @ 0 != or if ret end
+    open_pipe
+    with r w in
+        r @ 0 < if ret end
+        fork
+        dup 0 == if
+            drop
+            # (only the terminal and the pipe kept)
+            1024 upto
+                with fd in fd @ 3 >= fd @ r @ != and fd @ __tui_fd @ != and if fd @ close drop end end
+            end
+            r @ __tui_guard_wait
+        end
+        r @ close drop
+        0 < if w @ close drop ret end
+        __tui_guard_fd w @ !
+    end
 end
 
 #tui_active? [*] -> [* | flag]

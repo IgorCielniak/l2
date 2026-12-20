@@ -739,11 +739,15 @@ word raise getpid swap kill end
 #__sig_action [*, sig | handler] -> [* | res]
 # rt_sigaction with the handler (or SIG_DFL 0 / SIG_IGN 1), SA_RESTART,
 # and nothing blocked.
-word __sig_action
+word __sig_action 0 __sig_action_flags end
+
+#__sig_action_flags [*, sig, handler | flags] -> [* | res]
+# __sig_action with more flags (SA_ONSTACK).
+word __sig_action_flags
     __proc_scratch 24 +
-    with sig handler act in
+    with sig handler more act in
         act @ handler @ !
-        act @ 8 + 67108864 268435456 bor !
+        act @ 8 + 67108864 268435456 bor more @ bor !
         act @ 16 + __sig_restorer !
         act @ 24 + 0 !
         sig @ act @ 0 8 syscall.rt_sigaction
@@ -755,6 +759,29 @@ end
 # declared with `callback void NAME(int sig)`, passed as NAME.cb.
 # Interrupted system calls are restarted.  0 or a negative errno.
 word signal_handle __sig_action end
+
+#signal_handle_onstack [*, sig | handler] -> [* | res]
+# signal_handle, the handler run on the thread's alternate signal stack
+# (signal_stack) when it has one: so it runs also when the signal is the
+# native stack's overflow.
+word signal_handle_onstack 134217728 __sig_action_flags end
+
+#signal_stack [*] -> [* | res]
+# Gives the calling thread an alternate signal stack of 64 KiB unless it
+# has one (threads.sl's threads do; a crash handler's), for the handlers
+# signal_handle_onstack installs.  0 or a negative errno.
+word signal_stack
+    __proc_scratch
+    with ss in
+        0 ss @ syscall.sigaltstack dup 0 < if ret end drop
+        # (ss_flags: SS_DISABLE 2 when it has none)
+        ss @ 8 + @ 2 band 0 == if 0 ret end
+        0 65536 3 34 -1 0 mmap
+        dup 0 < if ret end
+        ss @ swap ! ss @ 8 + 0 ! ss @ 16 + 65536 !
+        ss @ 0 syscall.sigaltstack
+    end
+end
 
 #signal_ignore [* | sig] -> [* | res]
 # Makes the process ignore the signal (SIG_IGN): 0 or a negative errno.

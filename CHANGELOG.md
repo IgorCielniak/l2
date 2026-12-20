@@ -16,6 +16,14 @@ numbers: a build is the commit it comes from, which both compilers print with
   cursor, the compiler's diagnostics checked in the background as the typing
   pauses (`:check`, `]d`, `[d`), `K` (a word's effect, place and comment),
   `gd` and Ctrl-O, `:fmt`.
+- lev is scripted in L2: built with l2s's eval and `--word-table`, it evaluates
+  `~/.config/lev/init.sl` and `plugins/*.sl` (`-u FILE`), `:source`, `:l2`;
+  scripts map keys (`nmap`, `vmap`, `omap`), define commands (`command`,
+  `cmd-arg`), set timers (`after`) and edit through the editor's words; their
+  output is shown, their errors reported.
+- A flags pragma's `-L` directories, and `-l` libraries named by a relative
+  path with a `/`, are relative to the file (as `-I` already was), in l2c and
+  l2s.
 - text.sl: an undo group open with no change yet does not make the text
   modified (`tb_modified?`, and what `tb_save` records as saved).
 - `libs/tui.sl`: the mouse's three buttons, releases and drags with the

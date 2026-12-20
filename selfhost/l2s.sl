@@ -48191,15 +48191,40 @@ word flags-text
     end
 end
 
+#prag-rel? [*, kind, addr | n] -> [* | flag]
+# Whether the linker's word is a path relative to the pragma's file (as
+# -I's directories are): a relative -L directory, or an -l library named by
+# a relative path with a / in it.
+word prag-rel?
+    with k a n in
+        n @ 0 == if 0 ret end
+        a @ c@ '/' == if 0 ret end
+        k @ 'L' == if 1 ret end
+        k @ 'l' != if 0 ret end
+        a @ n @ "/" has-text?
+    end
+end
+
+#prag-dir [*] -> [*, addr | n]
+# The directory of the file the pragma is in, with its / (0 0: none).
+word prag-dir
+    inc-rel @ 0 != if inc-rel @ inc-rel @ inc-rel-n @ dir-length ret end
+    file @ 0 != if file @ @ file @ @ file @ 8 + @ dir-length ret end
+    0 0
+end
+
 #prag-link [*, kind, addr | n] -> [*]
 # A flags pragma's word for the linker: 'l' a library, 'L' a directory,
 # 'q' an argument as it is ('o' the output, not the linker's); once each.
+# A relative path in it is relative to the pragma's file (prag-rel?).
 word prag-link
     with k a n in
         prag-list @ 0 == if prag-list list-make ! end
         ct-tb-n @
         with s in
-            k @ tb-byte a @ n @ tb-append
+            k @ tb-byte
+            k @ a @ n @ prag-rel? if prag-dir tb-append end
+            a @ n @ tb-append
             ct-tb s @ + ct-tb-n @ s @ -
             with t tn in
                 0

@@ -51941,6 +51941,14 @@ static bool flags_shlex_split(const char *s, size_t n, StrVec *out, const char *
     }
 }
 
+/* Whether a flags pragma's -l or -L path is relative to the pragma's file:
+ * a relative -L directory, or an -l library named by a relative path with a
+ * / in it. */
+static bool flags_relative_path(const char *p, bool dir) {
+    if (!*p || p[0] == '/') return false;
+    return dir || strchr(p, '/') != NULL;
+}
+
 /* `flags "..."`: its words, as the Python compiler's
  * _apply_flags_directive: one shell-style word (a quoted bundle, split
  * again when it holds whitespace). */
@@ -52002,7 +52010,19 @@ static void import_apply_flags(const char *args, size_t len, const char *base_di
         if ((strcmp(w, "-I") == 0 || strcmp(w, "--include") == 0) && k + 1 < words.len) dir = words.data[++k];
         else if (strncmp(w, "-I", 2) == 0) dir = w + 2;
         else if (strncmp(w, "--include=", 10) == 0) dir = w + 10;
-        else VEC_PUSH(&g_pragma_args, str_dup(w));      /* the compiler's other options */
+        else if (base_dir && (!strcmp(w, "-l") || !strcmp(w, "-L")) && k + 1 < words.len
+                 && flags_relative_path(words.data[k + 1], w[1] == 'L')) {
+            /* (a library or directory by a relative path: next to the file, as -I) */
+            VEC_PUSH(&g_pragma_args, str_dup(w));
+            VEC_PUSH(&g_pragma_args, path_join(base_dir, words.data[++k]));
+        } else if (base_dir && (!strncmp(w, "-l", 2) || !strncmp(w, "-L", 2)) && w[2]
+                   && flags_relative_path(w + 2, w[1] == 'L')) {
+            char *full = path_join(base_dir, w + 2);
+            char *opt = (char *)xmalloc(strlen(full) + 3);
+            sprintf(opt, "-%c%s", w[1], full);
+            free(full);
+            VEC_PUSH(&g_pragma_args, opt);
+        } else VEC_PUSH(&g_pragma_args, str_dup(w));      /* the compiler's other options */
         if (dir && include_dirs) {
             char *full = dir[0] == '/' || !base_dir ? str_dup(dir) : path_join(base_dir, dir);
             if (strvec_contains(include_dirs, full)) free(full);

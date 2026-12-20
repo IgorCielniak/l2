@@ -1462,6 +1462,30 @@ analysis of the file and its imports):
 - `:fmt` formats the buffer as `l2 fmt` does (one change, for `u`).
 
 The checks run the tree's l2s (`--compiler PATH` for another).
+
+lev is scripted in L2. It is built with l2s's eval (`build/libl2.a`) and its word
+table, so eval'd code calls the editor's own words natively. On a terminal it
+evaluates `~/.config/lev/init.sl` (or `$LEV_INIT`, or under `$XDG_CONFIG_HOME`) at start,
+then `~/.config/lev/plugins/*.sl`; `-u FILE` evaluates FILE instead (`-u NONE`, nothing).
+`:source FILE` evaluates a file and `:l2 CODE` a line (showing what it leaves on the
+stack). A script maps keys and defines commands with quotations:
+
+```
+"<C-t>" q( "TODO: " insert ) nmap                 # nmap vmap omap (a motion: leaves a position)
+"wrap" q( 0 cursor! "(" insert buf-text nip 1 - cursor! ")" insert ) command
+"hello" q( cmd-arg message ) command              # :hello ARG
+500 q( "half a second later" message ) after
+```
+
+The script API includes `cursor`, `cursor!`, `insert`, `delete`, `buf-text`,
+`line-text`, `line-count`, `cur-line`, `buf-path`, `message`, `error` and `popup`,
+and every other word of the editor's is callable too. What a script prints shows as
+a message. An error thrown in a script (except.sl's `throw`) is reported, and so is
+one that doesn't compile; the editor goes on. The session gets only the compile-time
+words of quot.sl, except.sl, arr.sl and gvars.sl (`q(`, `try`, `upto`/`range`,
+`global`). Their runtime words, and any other, are the editor's own, so a script
+shares the editor's heap and its `try`. A script's `import` would compile separate
+copies, with state of their own.
 `lev --screen ROWSxCOLS --keys KEYS FILE` runs without a terminal and prints the
 screen: tools/l2tests/test_lev.sl tests it so.
 

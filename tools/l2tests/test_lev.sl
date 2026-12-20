@@ -10,6 +10,7 @@
 import ./tools_support.sl
 
 global __lev_tool           # the editor this test built (a path), or 0
+global __lev_init           # the script lev runs with -u (a scratch file's name), or 0
 
 #ctl-keys [*, addr | len] -> [*, addr | len]
 # The keys with ^X written for Ctrl-X (^? for Backspace, ^^ for ^), a new
@@ -49,6 +50,7 @@ word lev
             "--screen" cmd_arg sa @ sn @ cmd_arg "--keys" cmd_arg ka @ kn @ cmd_arg fa @ fn @ cmd_arg
             # (its L2 tree, and the compiler under test for :check)
             "--compiler" cmd_arg l2c-path cmd_arg "L2_ROOT" root cmd_env
+            __lev_init @ if "-u" cmd_arg __lev_init @ dup strlen cmd_arg end
             scratch cmd_cwd run
             ok
         end
@@ -334,6 +336,45 @@ test "an L2 file: the stack at the cursor, K, gd, :check, ]d, :fmt"
     "f.sl" read-scratch "word f\n    1 +\n    dup\nend\n" assert-str=
     "f.sl" "word f\n1 +\nend\n" ":fmt\ru:w\r" "8x40" lev
     "f.sl" read-scratch "word f\n1 +\nend\n" assert-str=
+end
+
+#init [*, script | script_len] -> [*]
+# The script lev runs at start from now on (init.sl in the scratch
+# directory).
+word init "init.sl" 2swap write-scratch 2drop __lev_init "init.sl" drop ! end
+
+test "scripting: :l2, init scripts, maps, commands, errors, :source"
+    # :l2 CODE: its output, and what it leaves on the stack
+    "s.txt" "abc\n" ":l2 1 2 + 3\r" "6x40" lev last-row "[3 3]" assert-str=
+    "s.txt" "abc\n" ":l2 \"hi\" puts\r" "6x40" lev last-row "hi" assert-str=
+    "s.txt" "abc\n" ":l2 line-count cur-line\r" "6x40" lev last-row "[1 0]" assert-str=
+    "s.txt" "abc\n" ":l2 nosuchword\r" "6x80" lev last-row "unknown word 'nosuchword'" assert-contains
+    # maps and commands, calling the editor's words
+    "\"<C-t>\" q( \"<\" insert ) nmap\n\"wrap\" q( 0 cursor! \"(\" insert buf-text nip 1 - cursor! \")\" insert ) command\n\"Q\" q( 0 ) omap\n" init
+    "s.txt" "abc\n" "l^T:w\r" "6x40" lev "s.txt" read-scratch "a<bc\n" assert-str=
+    "s.txt" "abc\n" ":wrap\r:w\r" "6x40" lev "s.txt" read-scratch "(abc)\n" assert-str=
+    "s.txt" "abc\n" "$dQ:w\r" "6x40" lev "s.txt" read-scratch "c\n" assert-str=
+    # (undone and repeated as other changes are)
+    "s.txt" "abc\n" "^T^Tu:w\r" "6x40" lev "s.txt" read-scratch "<abc\n" assert-str=
+    "s.txt" "abc\n" "^T.:w\r" "6x40" lev "s.txt" read-scratch "<<abc\n" assert-str=
+    # a command's argument; what a script prints; an error thrown in one
+    "\"twice\" q( cmd-arg 2dup str_cat message ) command\n\"boom\" q( \"it broke\" throw_msg ) command\n\"say\" q( \"said\" puts ) command\n\"caught\" q( try \"inner\" throw_msg catch err_msg message end ) command\n\"sum\" q( 0 1 5 range + end puti cr ) command\n" init
+    "s.txt" "abc\n" ":twice ab\r" "6x40" lev last-row "abab" assert-str=
+    "s.txt" "abc\n" ":say\r" "6x40" lev last-row "said" assert-str=
+    "s.txt" "abc\n" ":boom\r" "6x40" lev last-row "script: it broke" assert-str=
+    "s.txt" "abc\nd\n" ":boom\rj" "6x40" lev out "2:1  All" assert-contains
+    "s.txt" "abc\n" ":caught\r" "6x40" lev last-row "inner" assert-str=
+    "s.txt" "abc\n" ":sum\r" "6x40" lev last-row "10" assert-str=
+    # a script that does not compile: reported, the editor goes on
+    "\"x\" q( nosuchword ) command\n" init
+    "s.txt" "abc\n" "" "8x60" lev last-row "unknown word 'nosuchword'" assert-contains
+    "s.txt" "abc\n" "x:w\r" "8x60" lev "s.txt" read-scratch "bc\n" assert-str=
+    # :source FILE
+    "NONE" drop __lev_init swap !
+    "more.sl" "\"hey\" q( \"hey there\" message ) command\n" write-scratch 2drop
+    "s.txt" "abc\n" ":source more.sl\r:hey\r" "6x40" lev last-row "hey there" assert-str=
+    "s.txt" "abc\n" ":hey\r" "6x40" lev last-row "not a command: hey" assert-str=
+    __lev_init 0 !
 end
 
 test "on a pseudo-terminal"

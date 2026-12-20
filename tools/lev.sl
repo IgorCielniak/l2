@@ -42,7 +42,32 @@
 # ai noai.  A range is N, N,M, . $ or %.
 #
 # Files ending in .sl are highlighted as L2: comments, strings, numbers,
-# the language's keywords and the names being defined.
+# the language's keywords and the names being defined.  lev reads them as
+# `l2 lsp` does (libs/l2lsp.sl): the stack after the token at the cursor
+# is shown under the windows (:set nostack hides it), K shows the word at
+# the cursor's effect, place and comment, gd goes to its definition
+# (Ctrl-O back), :fmt formats the buffer, and the compiler checks it in the
+# background when the typing pauses (:check at once; ]d [d go to the
+# diagnostics; --compiler PATH names the compiler, the tree's l2s by
+# default).
+#
+# Scripting, in L2: lev is built with libl2s's eval and its word table, so
+# eval'd code calls the editor's own words.  At start (on a terminal) lev
+# evaluates ~/.config/lev/init.sl ($LEV_INIT, or $XDG_CONFIG_HOME/lev/),
+# then ~/.config/lev/plugins/*.sl; -u FILE evaluates FILE instead (-u NONE:
+# nothing).  :source FILE evaluates a file, :l2 CODE a line.  A script
+# maps keys and defines commands with quotations:
+#
+#   "<C-t>" q( "now" message ) nmap        # nmap vmap omap: normal, visual, motion
+#   "hello" q( cmd-arg message ) command   # :hello ARG
+#   500 q( ... ) after                     # once, in 500 ms (on a terminal)
+#
+# and edits with cursor cursor! insert delete buf-text line-text
+# line-count cur-line buf-path message error popup (and any other word of
+# the editor's).  What a script prints is shown as a message; an error
+# thrown in one (except.sl) is reported and the editor goes on.
+
+flags "--no-dce --word-table -l ../build/libl2.a -l c"
 
 import ../libs/tui.sl
 import ../libs/tui_ev.sl
@@ -59,6 +84,12 @@ import quot.sl
 import unicode.sl
 import regex.sl
 import evloop.sl
+import except.sl
+
+extern eval 2 0
+extern eval_file 2 0
+extern l2_eval_last_failed 0 1
+extern setenv 3 1
 
 const M_NORMAL 0
 const M_INSERT 1
@@ -211,6 +242,13 @@ global g_chk_w                  # ... the loop's watchers of its output and its 
 global g_chk_cw
 global g_idle_timer             # the timer that checks after a pause in the typing
 global g_autocheck              # 1: L2 files are checked as they change (:set check)
+global g_eval_ready             # 1 once the eval session has the libraries scripts use
+global g_init                   # -u's file (a path; 0: the default; "NONE": none)
+global g_init_n
+global g_cap_fd                 # while a script runs: the file its output goes to,
+global g_cap_out                # ... and the editor's own stdout and stderr
+global g_cap_err
+global g_cap_depth              # (captures nest: the outermost one reads)
 global g_showstack              # 1: the stack at the cursor shown under the windows (:set stack)
 global g_stk_text               # the stack shown: its text, and the buffer, changes and position
 global g_stk_n
@@ -2241,7 +2279,8 @@ word ex-run
             end
         end
         i @
-        while i @ n @ < if a @ i @ + c@ dup 97 >= swap 122 <= and else 0 end do i i @ 1 + ! end
+        # (a name: letters, then letters, digits, - and _)
+        while i @ n @ < if a @ i @ + c@ over i @ < name-byte? else 0 end do i i @ 1 + ! end
         with ns in
             a @ ns @ + i @ ns @ -
             with na nn in
@@ -2412,6 +2451,17 @@ word ex-set
     end
 end
 
+#name-byte? [*, byte | later] -> [* | flag]
+# Whether the byte goes on a command's name (a lowercase letter; after the
+# first, also an uppercase one, a digit, - or _).
+word name-byte?
+    with c later in
+        c @ 97 >= c @ 122 <= and if 1 ret end
+        later @ not if 0 ret end
+        c @ 65 >= c @ 90 <= and c @ 48 >= c @ 57 <= and or c @ 45 == or c @ 95 == or
+    end
+end
+
 #ex-range [*] -> [*, first | last]
 # The command's lines: its range, the cursor's line for none.
 word ex-range
@@ -2528,6 +2578,9 @@ word define-commands
     "fmt" &c-format quot cmd-define
     "check" q( cbuf l2-file? if check-start g_headless @ if diags-say end else "check: not an L2 file" say-err end ) cmd-define
     "stack" q( stack-line dup if say else 2drop "no stack here" say end ) cmd-define
+    "source" q( ex-arg dup 0 == if 2drop "source: a file" say-err else str_copy 2dup source drop str_free end ) cmd-define
+    "so" q( ex-arg dup 0 == if 2drop "source: a file" say-err else str_copy 2dup source drop str_free end ) cmd-define
+    "l2" q( ex-arg str_copy 2dup run-l2 str_free ) cmd-define
 end
 
 # ---------------------------------------------------------------------------
@@ -3679,6 +3732,367 @@ word draw
 end
 
 # ---------------------------------------------------------------------------
+#  Scripting: eval'd L2 calling the editor's words
+# ---------------------------------------------------------------------------
+
+#cstr [*, addr | len] -> [* | cstr]
+# A copy with a 0 after it (for C; kept).
+word cstr
+    with a n in
+        n @ 1 + alloc
+        dup a @ n @ memcpy 2drop
+        dup n @ + 0 c!
+    end
+end
+
+#capture-begin [*] -> [*]
+# What is written to stdout and stderr from now on goes to a file in
+# memory (until capture-end), so a script does not write over the screen.
+word capture-begin
+    g_cap_depth @ 1 + g_cap_depth swap !
+    g_cap_depth @ 1 > if ret end
+    "lev-out" cstr 0 syscall.memfd_create
+    dup 0 < if drop g_cap_fd -1 ! ret end
+    g_cap_fd swap !
+    1 syscall.dup g_cap_out swap ! 2 syscall.dup g_cap_err swap !
+    g_cap_fd @ 1 syscall.dup2 drop g_cap_fd @ 2 syscall.dup2 drop
+end
+
+#capture-end [*] -> [*, addr | len]
+# What was written since capture-begin (a new string), stdout and stderr
+# the editor's again.
+word capture-end
+    g_cap_depth @ 1 - 0 max g_cap_depth swap !
+    g_cap_depth @ 0 > g_cap_fd @ 0 < or if "" str_copy ret end
+    g_cap_out @ 1 syscall.dup2 drop g_cap_err @ 2 syscall.dup2 drop
+    g_cap_out @ close drop g_cap_err @ close drop
+    g_cap_fd @ 0 0 syscall.lseek drop
+    256 strbuf_new 4096 alloc
+    with sb buf in
+        while g_cap_fd @ buf @ 4096 read dup 0 > do sb @ buf @ rot strbuf_append drop end
+        drop
+        buf @ 4096 free
+        g_cap_fd @ close drop g_cap_fd -1 !
+        sb @ strbuf_detach
+    end
+end
+
+#show-output [*, addr, len | failed] -> [*]
+# A script's output (a string, freed) as the message: its first line, all
+# of it in a box when it is longer; red when the script failed.
+word show-output
+    with a n failed in
+        a @ n @ rtrim
+        with ta tn in
+            tn @ 0 == if a @ n @ str_free ret end
+            ta @ tn @ 10 index_of_byte
+            dup 0 < if
+                drop ta @ tn @ say
+            else
+                ta @ swap say
+                g_popup @ strbuf_reset ta @ tn @ strbuf_append drop
+            end
+        end
+        failed @ g_msg_err swap !
+        a @ n @ str_free
+    end
+end
+
+#marker? [*, addr | len] -> [* | flag]
+# Whether the line marks the definition above it compile-time: 1 for
+# compile-only, 2 for immediate alone, 0 for neither.
+word marker?
+    2dup "compile-only" streq if 2drop 1 ret end
+    2dup "immediate compile-only" streq if 2drop 1 ret end
+    "immediate" streq if 2 else 0 end
+end
+
+#ct-words [*, sb, text | text_len] -> [* | sb]
+# The file's compile-time words (each `word ... end` followed by
+# compile-only), and the lines after them that call one, appended.
+word ct-words
+    lines 0 8 smap_new
+    with sb sl i names in
+        while i @ sl @ strlist_len < do
+            sl @ i @ strlist_get
+            with la ln in
+                la @ ln @ "word " starts_with? if
+                    # (its end: the line itself, or the first "end" line)
+                    i @
+                    la @ ln @ " end" ends_with? not if
+                        while dup sl @ strlist_len < if sl @ over strlist_get "end" streq not else 0 end do 1 + end
+                    end
+                    with e in
+                        e @ 1 +
+                        while dup sl @ strlist_len < if sl @ over strlist_get marker? else 0 end do 1 + end
+                        with after in
+                            0 e @ 1 + after @ range sl @ swap strlist_get marker? 1 == or end
+                            if
+                                i @ after @ range
+                                    sl @ swap strlist_get
+                                    with xa xn in sb @ xa @ xn @ strbuf_append 10 strbuf_append_char sb swap ! end
+                                end
+                                la @ 5 + ln @ 5 - 32 index_of_byte dup 0 < if drop ln @ 5 - end
+                                la @ 5 + swap names @ -rot 1 smap_set names swap !
+                            end
+                            i after @ !
+                        end
+                    end
+                else
+                    # (a line naming one of them: a call at the top level)
+                    ln @ 0 > if names @ la @ ln @ smap_has? nip else 0 end if
+                        sb @ la @ ln @ strbuf_append 10 strbuf_append_char drop
+                    end
+                    i i @ 1 + !
+                end
+            end
+        end
+        sl @ strlist_free names @ smap_free
+        sb @
+    end
+end
+
+#eval-ready [*] -> [*]
+# The eval session made ready for scripts (once): the compile-time words
+# of the libraries they use (q( and curry, try, upto and range, global),
+# read from the stdlib's files.  Only those: the session's runtime words
+# are the editor's own (its word table), so a script's quotations,
+# allocations and throws are the editor's; an import in a script would
+# make copies with state of their own.
+word eval-ready
+    g_eval_ready @ if ret end
+    g_eval_ready 1 !
+    "L2_ROOT" cstr ll_root @ ll_root_n @ cstr 0 setenv drop
+    4096 strbuf_new
+    "quot.sl" lib-ct-words "except.sl" lib-ct-words "arr.sl" lib-ct-words "gvars.sl" lib-ct-words
+    dup strbuf_str eval
+    strbuf_free
+end
+
+#lib-ct-words [*, sb, name | name_len] -> [* | sb]
+# The compile-time words of the stdlib's file appended (ct-words).
+word lib-ct-words
+    "stdlib" root-file 2swap path_join
+    with sb pa pn in
+        pa @ pn @ file_read
+        if with ta tn in sb @ ta @ tn @ ct-words drop ta @ tn @ str_free end else 2drop end
+        pa @ pn @ str_free
+        sb @
+    end
+end
+
+#root-file [*, addr | len] -> [*, addr | len]
+# A path in the L2 tree (a new string).
+word root-file ll_root @ ll_root_n @ 2swap path_join end
+
+#run-l2 [*, addr | len] -> [*]
+# :l2 CODE: the code evaluated, its output shown (and what it left on the
+# stack, which goes: [a b c]).
+word run-l2
+    eval-ready
+    capture-begin
+    depth 2 -
+    with a n d in
+        a @ n @ eval
+        depth d @ - 0 max
+        with left in
+            left @ 0 > if left @ left-text puts end
+        end
+        capture-end l2_eval_last_failed show-output
+    end
+end
+
+#left-text [*, ... | n] -> [*, addr | len]
+# The n cells under n, taken off the stack, as "[a b c]" (the deepest
+# first; a new string).
+word left-text
+    dup da_new
+    with n arr in
+        n @ upto drop arr swap push end
+        64 strbuf_new 91 strbuf_append_char
+        arr @ da_len upto
+            dup if swap 32 strbuf_append_char swap end
+            arr @ da_len 1 - swap - arr @ swap da_get strbuf_append_int
+        end
+        93 strbuf_append_char strbuf_detach
+        arr @ da_free
+    end
+end
+
+#source [*, addr | len] -> [* | ok]
+# The file evaluated (:source, init.sl, a plugin): 1 when it ran, its
+# output shown.
+word source
+    eval-ready
+    capture-begin
+    with a n in
+        a @ n @ eval_file
+        capture-end l2_eval_last_failed
+        with oa on failed in
+            failed @ on @ 0 == and if "error in " a @ n @ str_cat say-str g_msg_err 1 ! oa @ on @ str_free 0 ret end
+            oa @ on @ failed @ show-output
+            failed @ not
+        end
+    end
+end
+
+#script-error [* | err] -> [*]
+# An error a script threw: reported.
+word script-error
+    err_msg "script: " 2swap str_cat say-str g_msg_err 1 !
+end
+
+#script-call [* | q] -> [*]
+# A script's quotation run: what it prints shown, an error it throws
+# reported, and what it leaves on the stack dropped.
+word script-call
+    capture-begin depth
+    with q d in
+        try q @ qcall catch script-error end
+        while depth d @ > do drop end
+        capture-end
+        with oa on in on @ if oa @ on @ 0 show-output else oa @ on @ str_free end end
+    end
+end
+
+#script-q [* | q] -> [* | q]
+# The quotation run as script-call runs it (for a map or a command).
+word script-q with sq in q( sq | sq @ script-call ) end end
+
+#nmap [*, notation, notation_len | q] -> [*]
+# Maps the keys (as "<C-x>gq") in normal mode to the quotation.
+word nmap with a n q in KM_NORMAL a @ n @ q @ script-q key-map end end
+
+#vmap [*, notation, notation_len | q] -> [*]
+# ... in visual mode.
+word vmap with a n q in KM_VISUAL a @ n @ q @ script-q key-map end end
+
+#omap [*, notation, notation_len | q] -> [*]
+# ... as a motion (in normal and visual mode, and after an operator): the
+# quotation leaves the position to go to.
+word omap with a n q in KM_MOTION a @ n @ q @ key-map end end
+
+#command [*, name, name_len | q] -> [*]
+# Defines :NAME (cmd-arg is what follows it).
+word command with a n q in a @ n @ q @ script-q cmd-define end end
+
+#cmd-arg [*] -> [*, addr | len]
+# The argument of the command being run (a part of the command line).
+word cmd-arg ex-arg end
+
+#after [*, ms | q] -> [*]
+# Runs the quotation once, ms milliseconds from now (on a terminal; at
+# once without one).
+word after
+    script-q
+    with ms sq in
+        g_headless @ if sq @ qcall ret end
+        g_loop @ ms @ 0 q( sq | drop sq @ qcall draw g_scr @ tui_render ) ev_timer drop
+    end
+end
+
+#message [*, addr | len] -> [*]
+# Shows the text under the windows.
+word message say end
+
+#error [*, addr | len] -> [*]
+# ... as an error.
+word error say-err end
+
+#popup [*, addr | len] -> [*]
+# Shows the text in a box over the windows, until the next key.
+word popup g_popup @ strbuf_reset -rot strbuf_append drop end
+
+#cursor [*] -> [* | pos]
+# The cursor's byte offset in the text.
+word cursor cpos end
+
+#cursor! [* | pos] -> [*]
+# Moves the cursor.
+word cursor! cpos! set-want end
+
+#insert [*, addr | len] -> [*]
+# Inserts the text at the cursor (which goes after it).
+word insert with a n in cpos a @ n @ ins cpos n @ + cpos! end end
+
+#delete [*, pos | len] -> [*]
+# Deletes len bytes from pos.
+word delete del end
+
+#buf-text [*] -> [*, addr | len]
+# The text (a new string).
+word buf-text ctb tb_text end
+
+#line-text [* | line] -> [*, addr | len]
+# Line n's text (from 0; a new string).
+word line-text ltext end
+
+#line-count [*] -> [* | n]
+word line-count nlines end
+
+#cur-line [*] -> [* | line]
+# The cursor's line (from 0).
+word cur-line cline end
+
+#buf-path [*] -> [*, addr | len]
+# The buffer's file ("" for none).
+word buf-path ctb tb_path end
+
+#config-path [*, name | name_len] -> [*, addr | len]
+# A file in lev's configuration directory: $XDG_CONFIG_HOME/lev/NAME, else
+# ~/.config/lev/NAME (a new string; "" with neither set).
+word config-path
+    with na nn in
+        "XDG_CONFIG_HOME" getenv drop dup 0 > if
+            "lev" path_join
+        else
+            2drop "HOME" getenv drop dup 0 == if 2drop "" str_copy ret end
+            ".config/lev" path_join
+        end
+        2dup na @ nn @ path_join 2swap str_free
+    end
+end
+
+#load-init [*] -> [*]
+# The configuration: -u's file, else $LEV_INIT or init.sl in the
+# configuration directory, then its plugins/*.sl (in name order).
+word load-init
+    g_init @ if
+        g_init @ g_init_n @ "NONE" streq if ret end
+        g_init @ g_init_n @ source drop ret
+    end
+    "LEV_INIT" getenv drop dup 0 > if str_copy else 2drop "init.sl" config-path end
+    with ia in_ in
+        ia @ in_ @ is_file? if ia @ in_ @ source drop end
+        ia @ in_ @ str_free
+    end
+    "plugins" config-path
+    with da dn in
+        da @ dn @ is_dir? if
+            da @ dn @ listdir
+            dup 0 >= if
+                strlist_new
+                with dl names in
+                    dl @ dl_len upto
+                        dl @ swap dl_name
+                        2dup ".sl" ends_with? if names @ -rot strlist_push names swap ! else 2drop end
+                    end
+                    names @ strlist_sort names swap !
+                    names @ strlist_len upto
+                        names @ swap strlist_get da @ dn @ 2swap path_join
+                        2dup source drop str_free
+                    end
+                    names @ strlist_free dl @ dl_free
+                end
+            else
+                drop
+            end
+        end
+        da @ dn @ str_free
+    end
+end
+
+# ---------------------------------------------------------------------------
 #  Running
 # ---------------------------------------------------------------------------
 
@@ -3736,6 +4150,8 @@ word run-headless
     with r c ka kn in
         r @ c @ tui_screen_new g_scr swap !
         g_headless 1 !
+        # (without a terminal, only -u's script)
+        g_init @ if load-init end
         draw
         ka @ kn @ 10 split_char
         with parts in
@@ -3775,6 +4191,7 @@ word run-tui
     1 tui_paste
     ev_new g_loop swap !
     g_loop @ &on-key quot tui_ev_attach
+    load-init
     with te in
         g_autocheck 1 ! check-start
         draw g_scr @ tui_render
@@ -3818,12 +4235,16 @@ word main
                         i @ 1 + arg str_copy g_compiler_n swap ! g_compiler swap !
                         i i @ 2 + ! continue
                     end
+                    a @ n @ "-u" streq i @ 1 + argc < and if
+                        i @ 1 + arg str_copy g_init_n swap ! g_init swap !
+                        i i @ 2 + ! continue
+                    end
                     a @ n @ "--keys" streq i @ 1 + argc < and if
                         i @ 1 + arg kn swap ! ka swap !
                         i i @ 2 + ! continue
                     end
                     a @ n @ "--help" streq a @ n @ "-h" streq or if
-                        "usage: lev [--compiler PATH] [+LINE] [FILE...]\n       lev --screen ROWSxCOLS --keys KEYS [FILE...]\n\n--compiler PATH: the compiler that checks L2 files (the tree's l2s by default)" puts 0 exit
+                        "usage: lev [-u INIT] [--compiler PATH] [+LINE] [FILE...]\n       lev --screen ROWSxCOLS --keys KEYS [FILE...]\n\n-u INIT: the script evaluated at start (NONE: none; by default\n  ~/.config/lev/init.sl and plugins/*.sl, on a terminal)\n--compiler PATH: the compiler that checks L2 files (the tree's l2s by default)" puts 0 exit
                     end
                     n @ 1 > a @ c@ 43 == and if a @ 1 + n @ 1 - parse_int if first swap ! else drop end i i @ 1 + ! continue end
                     files @ a @ n @ strlist_push files swap !

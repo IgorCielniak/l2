@@ -806,7 +806,8 @@ word of the program or the stdlib.
 
 `flags "OPTIONS"` at the start of a line gives compiler options from the source, as
 if they were on the command line: `flags "-lc -O2"`. `-I` paths in it are relative to
-the file. A library named with alternatives, `-l libssl.so.3|libssl.so.4`, is the first
+the file, and so are its `-L` directories and the `-l` libraries it names by a relative
+path with a `/` in it (`-l ../build/libl2.a`). A library named with alternatives, `-l libssl.so.3|libssl.so.4`, is the first
 of them installed (in the `-L` directories or the system's library directories), so a
 module can take either version of a library whose file name changes with it (as
 `tls.sl` does).

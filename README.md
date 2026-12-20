@@ -117,8 +117,17 @@ A third, in Python, was the first; it was frozen on 2026-12-06 and removed on
 
 ### Running Tests & Examples
 
-Run the test suite, with each compiler (see [CONTRIBUTING.md](CONTRIBUTING.md) for its
-modes and the full matrix):
+Build everything and run the whole test suite, with both compilers:
+
+```bash
+./build.sh        # bin/l2c, bin/l2s (to its fixed point) and bin/test
+./bin/test        # every suite of the matrix, with l2c, then with l2s
+```
+
+`build.sh` does only what changed; `bin/test` builds itself again when its source,
+`tools/testsuite.sl`, changes, runs `build.sh` first (`--no-build` skips it), and takes the matrix's options
+(`--target l2c` for one compiler, `--only TEXT`, `-j N`, `--list`). Parts of it, with
+each compiler (see [CONTRIBUTING.md](CONTRIBUTING.md) for the modes and the matrix):
 
 ```bash
 tools/l2tests/run.sh tools/l2test.sl -- --compiler build/l2c     # build the runner, run the corpus

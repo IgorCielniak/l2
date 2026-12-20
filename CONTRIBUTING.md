@@ -65,6 +65,16 @@ Makefile targets:
 
 ## The tests
 
+```bash
+./build.sh && ./bin/test    # everything: the matrix with l2c, then with l2s
+```
+
+`./build.sh` brings `bin/l2c`, `bin/l2s` (to its fixed point, when its sources or
+the stdlib changed), the libraries, the tools and `bin/test` up to date. `bin/test`
+(`tools/testsuite.sl`) compiles itself again when `tools/testsuite.sl`, the stdlib or `build/l2c` is newer
+than it and runs the new build; then it runs `build.sh` and the matrix for each
+compiler (`--target l2c` or `l2s` for one, `--no-build`, and the matrix's options).
+
 Every test is written in L2, in two kinds:
 
 - **The corpus**: programs under `tests/` (and `extra_tests/`, the examples, the

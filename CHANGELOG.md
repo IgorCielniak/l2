@@ -6,6 +6,13 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `./build.sh` (new, in the root) builds `bin/l2c`, `bin/l2s` (to its fixed
+  point, when its sources or the stdlib changed) and `bin/test`, each only when
+  its inputs changed; `./bin/test` (`tools/testsuite.sl`) runs the whole test suite, the
+  matrix with l2c and then with l2s, after `build.sh` (`--no-build` skips it;
+  `--target l2c|l2s|both` and the matrix's options). It compiles itself again
+  when `tools/testsuite.sl`, the stdlib or `build/l2c` is newer than it, and runs the new
+  build with the same arguments.
 - README, CONTRIBUTING, docs/reference.md, the tutorials and selfhost/README
   describe two compilers, l2c and l2s: the Python compiler's sections (its
   daemon, its documentation server, its asm cache, `L2_CT_RUN_VM`) are gone,

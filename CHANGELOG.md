@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `stdlib/quot.sl`: quotations, code with the values it captured.
+  `q( BODY )` is static (no allocation, nothing to free); `q( a b | BODY )`
+  copies the with locals named into it; `curry`, `compose`, `quot` (a word
+  pointer), `qcall`, `qlen`, `qfree`; boxes (`box_new`, `box@`, `box!`,
+  `box_free`) to share a value that changes.
 - `stdlib/except.sl`: `try ... catch ... end`, `try ... finally ... end` and
   `throw` as library words (the compile-time control-frame API; no compiler
   change for the blocks). A throw goes back to the innermost running try

@@ -694,6 +694,61 @@ end
 Keys are compared as signed integers, or by a word you give to `sm_new_cmp`, which
 lets the keys be pointers to anything you can compare (records, C strings).
 
+## Code as a value: quotations
+
+`&word` pushes a word's address and `call` runs it, but the word can only use what is
+on the stack when it runs. `quot.sl`'s quotations carry values along with the code.
+`q( ... )` is a quotation of the code between the parentheses, and `qcall` runs one.
+`curry` makes a new quotation that pushes a value and then runs the old one.
+`q( a b | ... )` copies the `with` locals `a` and `b` into the quotation as they are
+when it is made:
+
+```l2
+import stdlib.sl
+import quot.sl
+
+#adder [* | n] -> [* | q]
+# A quotation adding n to what it is given.
+word adder
+    with n in q( n | n @ + ) end
+end
+
+#each-cell [*, arr, n | q] -> [*]
+# Runs q on each of the n cells of arr.
+word each-cell
+    with a n f in
+        0 n @ for dup 8 * a @ + @ f @ qcall 1 + end drop
+    end
+end
+
+word main
+    5 q( dup * ) qcall puti cr                  # 25
+    10 adder dup 32 swap qcall puti cr qfree    # 42
+    q( 2 * ) q( 1 + ) compose dup 20 swap qcall puti cr qfree   # 41
+    24 halloc
+    dup 3 ! dup 8 + 4 ! dup 16 + 5 !
+    dup 3 q( puti " " write_buf ) each-cell cr  # 3 4 5
+    hfree
+    0
+end
+```
+
+```output
+25
+42
+41
+3 4 5 
+```
+
+A quotation is a pointer to a block: the code's address, how many cells it holds,
+its kind, then the cells. `qcall` pushes the cells and runs the code: the quotation
+`10 adder` makes runs `10` and then `with n in n @ + end`. A `q( ... )` with no
+names is static: the same block every time it is evaluated, with nothing to free.
+`curry`, `compose`, `quot` (which wraps `&word`) and a `q( names | ... )` allocate;
+`qfree` frees one of those. The copies do not follow later changes to the locals.
+To share a value that changes, put it in a box (`box_new`, `box@`, `box!`) and
+capture the box.
+
 ## JSON
 
 `json.sl` parses JSON text into a tree of nodes, reads it, builds new trees and

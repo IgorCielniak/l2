@@ -225,6 +225,7 @@ struct Buf
     field namen 8
     field lastpos 8             # where the cursor was when a window last left it
     field lastins 8             # where insert mode last ended (gi; -1: not yet)
+    field ro 8                  # 1: opened with -R (:w refused, :w! writes)
     field rec_seq 8             # the change its recovery copy has (-1: none written)
     field rec_on 8              # 1 while this lev keeps a recovery copy of it
     field dir 8                 # a directory's listing: the directory (an absolute path; 0: not one)
@@ -401,6 +402,13 @@ global g_cc_tailn
 global g_cc_pa                  # the prefix the candidates are gathered for
 global g_cc_pn
 global g_jumped                 # 1 after a jump (jump-push): the folds where it lands opened
+global g_layout                 # the files' windows: 0 one, 1 -o, 2 -O, 3 -p
+global g_startcmds              # the -c and +CMD commands (a strlist)
+global g_first                  # +N's line (-1: none; 0: +, the last)
+global g_startpat               # +/PAT's pattern (0: none)
+global g_startpatn
+global g_argbufs                # the files' buffers, in their order
+global g_ro                     # -R
 global g_rec_keep               # 1: lev ends on a signal, its recovery copies kept
 global g_rec_timer              # the timer that writes the recovery copies after a pause
 global g_sort_how               # :sort's flags: 1 n, 2 i, 4 u
@@ -800,7 +808,7 @@ word buf-new
         b @ 240 halloc dup 240 0 memset Buf.marks!
         b @ 4 da_new Buf.diags! b @ -1 Buf.diag_chg!
         b @ 0 Buf.term! b @ 0 Buf.name! b @ 0 Buf.namen! b @ 0 Buf.seen! b @ 0 Buf.folds!
-        b @ 0 Buf.dir! b @ 0 Buf.dirn! b @ 0 Buf.lastpos! b @ -1 Buf.lastins! b @ -1 Buf.rec_seq! b @ 0 Buf.rec_on!
+        b @ 0 Buf.dir! b @ 0 Buf.dirn! b @ 0 Buf.lastpos! b @ -1 Buf.lastins! b @ -1 Buf.rec_seq! b @ 0 Buf.rec_on! b @ 0 Buf.ro!
         b @ 0 Buf.git_base! b @ 0 Buf.git_basen! b @ 0 Buf.git_state! b @ 0 Buf.git_signs! b @ -1 Buf.git_chg!
         b @ buf-listen
         g_bufs b @ push
@@ -5040,16 +5048,20 @@ end
 #buf-write [* | buf] -> [* | ok]
 # The buffer to its file: 1 when written (an error said when not).
 word buf-write
-    Buf.tb@
-    with tb in
+    dup Buf.ro@ swap Buf.tb@
+    with ro tb in
         tb @ tb_path nip 0 == if "no file name" say-err 0 ret end
+        g_bang @ not ro @ and if "opened read-only (-R): :w! writes it" say-err 0 ret end
         # (something else wrote the file since: not written over, but with !)
         g_bang @ not tb @ tb_changed_on_disk? and tb @ tb_path is_file? and if
             tb @ tb_path "the file changed on disk since it was read: " 2swap str_cat " (:w! writes over it, :e! reads it)" str_cat say-err-str 0 ret
         end
         tb @ text-ended
         tb @ tb_save dup 0 < if tb @ tb_path rot write-err 0 ret end
-        drop 1
+        drop
+        # (git asked again: its index may have changed meanwhile)
+        g_bufs @ da_len upto g_bufs @ swap da_get dup Buf.tb@ tb @ == if git-forget else drop end end
+        1
     end
 end
 
@@ -5387,8 +5399,8 @@ word rec-crash
     tui_restore
     capture-abandon
     rec-all
-    "lev: crashed (signal " eputs dup int>str eputs "); the changes not written are in " eputs
-    "recover" state-path 2dup eputs str_free " (:recover takes them back)\n" eputs
+    "lev: crashed (" ewrite_buf dup signal_name ewrite_buf "); the changes not written are in " ewrite_buf
+    "recover" state-path 2dup ewrite_buf str_free " (:recover takes them back)" eputs
 end
 
 #arm-recover [*] -> [*]
@@ -7159,7 +7171,7 @@ end
 word handle-one
     with k in
         # (the terminal's window got the focus: the files looked at)
-        k @ TUI_KEY_FOCUS_IN == if disk-check-all ret end
+        k @ TUI_KEY_FOCUS_IN == if disk-check-all git-forget-all ret end
         k @ TUI_KEY_FOCUS_OUT == if ret end
         g_popup @ strbuf_reset drop
         g_pick @ if k @ pick-key ret end
@@ -8634,24 +8646,29 @@ end
 #fold-add [*, first | last] -> [*]
 # A closed fold of the current buffer over the lines (the one there is,
 # closed).
-word fold-add
-    with l1 l2 in
-        cbuf Buf.folds@ 0 == if cbuf 4 da_new Buf.folds! end
+word fold-add cbuf -rot 1 fold-add-to end
+
+#fold-add-to [*, buf, first, last | closed] -> [*]
+# fold-add on the buffer, the fold closed or open.
+word fold-add-to
+    with b l1 l2 cl in
+        b @ Buf.folds@ 0 == if b @ 4 da_new Buf.folds! end
         # (one over the same lines already: closed, not made twice)
-        cbuf Buf.folds@ da_len upto
-            cbuf Buf.folds@ swap da_get
+        b @ Buf.folds@ da_len upto
+            b @ Buf.folds@ swap da_get
             with f in
-                cbuf f @ fold-lines l2 @ == swap l1 @ == and if f @ 1 Fold.closed! ret end
+                b @ f @ fold-lines l2 @ == swap l1 @ == and if f @ cl @ Fold.closed! ret end
             end
         end
         Fold.size halloc
-        with f in
+        b @ Buf.tb@
+        with f tb in
             # (both pushed on by text put at them: lines put above the fold
             # stay out of it, lines put above its last line in it)
-            f @ ctb l1 @ lstart 1 tb_mark_new Fold.m1!
-            f @ ctb l2 @ lstart 1 tb_mark_new Fold.m2!
-            f @ 1 Fold.closed!
-            cbuf Buf.folds@ f @ da_push cbuf swap Buf.folds!
+            f @ tb @ tb @ l1 @ tb_line_start 1 tb_mark_new Fold.m1!
+            f @ tb @ tb @ l2 @ tb_line_start 1 tb_mark_new Fold.m2!
+            f @ cl @ Fold.closed!
+            b @ Buf.folds@ f @ da_push b @ swap Buf.folds!
         end
     end
 end
@@ -9278,6 +9295,30 @@ word ses-start
     g_ses @ da_clear drop
 end
 
+#ses-fold [*, path, path_len, first, last | closed] -> [*]
+# A fold of the file's buffer.
+word ses-fold
+    with pa pn l1 l2 cl in
+        pa @ pn @ buf-open
+        with b in
+            b @ Buf.tb@ tb_line_count 1 -
+            with last in
+                l1 @ 0 >= l1 @ l2 @ <= and l2 @ last @ <= and if b @ l1 @ l2 @ cl @ fold-add-to end
+            end
+        end
+    end
+end
+
+#ses-win? [* | node] -> [* | flag]
+# Whether the node has a window a session makes again (a file's).
+word ses-win?
+    with n in
+        n @ Node.kind@ NK_WIN == if n @ Node.win@ Win.buf@ git-file? ret end
+        n @ Node.kids@ da_len upto n @ Node.kids@ swap da_get ses-win? if 1 ret end end
+        0
+    end
+end
+
 #ses-buffer [*, path | path_len] -> [*]
 # A buffer of the file (open, not shown).
 word ses-buffer buf-open drop end
@@ -9410,8 +9451,12 @@ word ses-emit
             end
             ret
         end
-        n @ Node.kids@
+        # (the windows of no file left out: a split of one is that one)
+        8 da_new
+        n @ Node.kids@ da_len upto n @ Node.kids@ swap da_get dup ses-win? if da_push else drop end end
         with kids in
+            kids @ da_len 0 == if kids @ da_free sb @ ret end
+            kids @ da_len 1 == if sb @ kids @ 0 da_get ses-emit kids @ da_free ret end
             kids @ da_len upto kids @ swap da_get Node.wt@ sb @ swap strbuf_append_int 32 strbuf_append_char drop end
             sb @ kids @ da_len strbuf_append_int
             n @ Node.kind@ NK_ROWS == if " ses-rows\n" else " ses-cols\n" end strbuf_append drop
@@ -9421,6 +9466,7 @@ word ses-emit
                     sb @ kids @ i @ da_get ses-emit drop
                 end
             end
+            kids @ da_free
             sb @ "ses-done\n" strbuf_append
         end
     end
@@ -9449,23 +9495,52 @@ word ses-text
         with b in
             b @ git-file? if
                 b @ Buf.tb@ tb_path ses-path
-                with pa pn in pa @ pn @ l2-string " ses-buffer\n" strbuf_append pa @ pn @ str_free end
+                with pa pn in
+                    pa @ pn @ l2-string " ses-buffer\n" strbuf_append
+                    # (its folds)
+                    b @ Buf.folds@ if
+                        b @ Buf.folds@ da_len upto
+                            b @ Buf.folds@ swap da_get
+                            with f in
+                                pa @ pn @ l2-string 32 strbuf_append_char
+                                b @ f @ fold-lines
+                                with f1 f2 in f1 @ strbuf_append_int 32 strbuf_append_char f2 @ strbuf_append_int 32 strbuf_append_char end
+                                f @ Fold.closed@ strbuf_append_int " ses-fold\n" strbuf_append
+                            end
+                        end
+                    end
+                    pa @ pn @ str_free
+                end
             end
         end
     end
     tabs? if tab-save end
-    tabs? if g_tabs @ da_len else 1 end upto
-        with i in
-            tabs? if g_tabs @ i @ da_get dup Tab.root@ swap Tab.win@ else g_root @ g_win @ end
-            with r w in
-                i @ if "ses-tab\n" strbuf_append end
-                r @ ses-emit
-                8 da_new r @ leaf-wins
-                with l in l @ w @ da_find strbuf_append_int " ses-focus\n" strbuf_append l @ da_free end
+    # (tab pages of no file's window left out; the current one's number
+    # among those made)
+    0 0
+    with made cur in
+        tabs? if g_tabs @ da_len else 1 end upto
+            with i in
+                tabs? if g_tabs @ i @ da_get dup Tab.root@ swap Tab.win@ else g_root @ g_win @ end
+                with r w in
+                    r @ ses-win? made @ 0 == or if
+                        tabs? if i @ g_tab @ == if cur made @ ! end end
+                        made @ if "ses-tab\n" strbuf_append end
+                        made made @ 1 + !
+                        r @ ses-emit
+                        8 da_new r @ leaf-wins
+                        with l in
+                            # (its place among the windows made)
+                            0 l @ da_len upto l @ swap da_get dup w @ == if drop break end git-file? if 1 + end end
+                            w @ git-file? not if drop 0 end
+                            strbuf_append_int " ses-focus\n" strbuf_append l @ da_free
+                        end
+                    end
+                end
             end
         end
+        made @ 1 > if cur @ strbuf_append_int " tab-go\n" strbuf_append end
     end
-    tabs? if g_tab @ strbuf_append_int " tab-go\n" strbuf_append end
     "\"set ts=" strbuf_append g_tabstop @ strbuf_append_int " sw=" strbuf_append g_sw @ strbuf_append_int
     g_expand @ if " et" else " noet" end strbuf_append
     g_number @ if " nu" else " nonu" end strbuf_append
@@ -10968,32 +11043,47 @@ word draw-line
     end
 end
 
+#status-need [* | win] -> [* | n]
+# The columns the status line needs for the file's name without its
+# directory and the marks after it ([+] [dos] [RO]).
+word status-need
+    Win.buf@
+    with b in
+        b @ buf-name path_base_of tui_width 2 +
+        b @ Buf.tb@ tb_modified? if 4 + end
+        b @ Buf.tb@ tb_crlf? if 6 + end
+        b @ Buf.ro@ if 5 + end
+    end
+end
+
 #status-text [*, win | width] -> [*, addr | len]
 # The window's status line's text, a new string: the name cut at its start
-# (to "…" and its end) when the text would be wider.
+# (to "…" and its end) when the text would be wider, left out when there
+# is no room for more than its marks ([+] [dos] [RO]), which stay.
 word status-text
     with w wd in
         w @ Win.buf@ buf-name
         1 w @ Win.buf@ Buf.tb@ tb_modified? if 4 + end w @ Win.buf@ Buf.tb@ tb_crlf? if 6 + end
+        w @ Win.buf@ Buf.ro@ if 5 + end
         with a n extra in
-            # (the bytes of the name that fit, from its end: whole characters)
-            # (a column left between it and the position)
-            n @ extra @ + wd @ >= if
-                wd @ extra @ - 2 - 0 max
-                with keep in
-                    n @ keep @ - 0 max
-                    while dup n @ < if a @ over + c@ 192 band 128 == else 0 end do 1 + end
-                    with from in n n @ from @ - ! a a @ from @ + ! end
-                    1
+            # (the columns left for the name, one kept free after it)
+            wd @ extra @ - 1 - 0 max
+            with room in
+                64 strbuf_new 32 strbuf_append_char
+                n @ room @ <= if a @ n @ strbuf_append else
+                    room @ 2 >= if
+                        # (the bytes of its end that fit: whole characters)
+                        n @ room @ 1 - - 0 max
+                        while dup n @ < if a @ over + c@ 192 band 128 == else 0 end do 1 + end
+                        with from in "…" strbuf_append a @ from @ + n @ from @ - strbuf_append end
+                    end
                 end
-            else
-                0
             end
-            64 strbuf_new 32 strbuf_append_char
-            swap if "…" strbuf_append end
-            a @ n @ strbuf_append
+            # (no name: its marks right after the space)
+            dup strbuf_len 1 == extra @ 1 > and if strbuf_reset end
             w @ Win.buf@ Buf.tb@ tb_modified? if " [+]" strbuf_append end
             w @ Win.buf@ Buf.tb@ tb_crlf? if " [dos]" strbuf_append end
+            w @ Win.buf@ Buf.ro@ if " [RO]" strbuf_append end
             strbuf_detach
         end
     end
@@ -11093,7 +11183,8 @@ word draw-win
                 with pa pn in
                     pa @ pn @ tui_width
                     with pw in
-                        pw @ w @ Win.w@ 2 - < if g_scr @ r @ w @ Win.col@ w @ Win.w@ + pw @ - pa @ pn @ at @ tui_put drop else pw 0 ! end
+                        # (the position only where the file's own name and its marks fit too)
+                        pw @ w @ status-need + w @ Win.w@ <= if g_scr @ r @ w @ Win.col@ w @ Win.w@ + pw @ - pa @ pn @ at @ tui_put drop else pw 0 ! end
                         # (the name in what is left, cut to fit)
                         w @ w @ Win.w@ pw @ - status-text
                         with sa sn in g_scr @ r @ w @ Win.col@ sa @ sn @ at @ w @ Win.w@ pw @ - tui_put_pad sa @ sn @ str_free end
@@ -14234,13 +14325,71 @@ word lev-init
     _ll_set_root
 end
 
+#plus-arg [*, addr | len] -> [*]
+# An argument after its +: a line (+N), the last (+), a search (+/PAT),
+# else a command (+CMD).
+word plus-arg
+    with a n in
+        n @ 0 == if g_first 0 ! ret end
+        a @ c@ 47 == if a @ 1 + n @ 1 - str_copy g_startpatn swap ! g_startpat swap ! ret end
+        a @ n @ parse_int if 1 max g_first swap ! ret end
+        drop g_startcmds @ a @ n @ strlist_push g_startcmds swap !
+    end
+end
+
+#stdin-buf [*] -> [* | buf]
+# lev -: a buffer of what stdin gives (no file: :w FILE writes it), the
+# keys read from the terminal after it.
+word stdin-buf
+    0 fd_read_all drop tb_from
+    with a n tb in a @ n @ str_free tb @ end
+    buf-new
+    dup "[stdin]" str_copy
+    with b na nn in b @ na @ Buf.name! b @ nn @ Buf.namen! b @ end
+    # (the keys: the terminal, as stdin was a pipe)
+    "/dev/tty" O_RDWR 0 open_file dup 0 >= if dup 0 syscall.dup2 drop close drop else drop end
+end
+
+#start-layout [*] -> [*]
+# After the init script and the session: the files' windows (-o -O -p),
+# then +N, +/PAT and the -c commands, in the first file's window.
+word start-layout
+    g_session @ 0 == g_argbufs @ da_len 1 > and if
+        g_layout @ 1 == g_layout @ 2 == or if
+            g_layout @ 1 == if NK_ROWS else NK_COLS end
+            g_argbufs @ da_len 1 -
+            with kind n in n @ upto n @ 1 - swap - g_argbufs @ swap da_get kind @ swap win-split end end
+            g_root @ node-equalize
+        end
+        g_layout @ 3 == if
+            g_argbufs @ da_len 1 - upto g_argbufs @ swap 1 + da_get tab-new end
+            0 tab-go
+        end
+    end
+    g_first @ 0 >= if
+        g_first @ 0 == if nlines else g_first @ end 1 - nlines 1 - min 0 max first-nonblank cpos! set-want
+    end
+    g_startpat @ if
+        g_search @ strbuf_reset g_startpat @ g_startpatn @ strbuf_append drop g_sdir 1 !
+        -1 1 search-from dup 0 >= if cpos! set-want else drop end
+    end
+    g_startcmds @ strlist_len upto g_startcmds @ swap strlist_get ex-run end
+end
+
 #lev-open [* | files] -> [*]
 # A buffer for each file (an empty one for none), the first in a window.
 word lev-open
     with files in
+        8 da_new g_argbufs swap !
         files @ strlist_len 0 == if tb_new buf-new else
-            files @ strlist_len upto files @ swap strlist_get buf-open drop end
-            g_bufs @ 0 da_get
+            files @ strlist_len upto
+                files @ swap strlist_get
+                2dup "-" streq if 2drop stdin-buf else buf-open end
+                g_ro @ if dup 1 Buf.ro! end
+                g_argbufs @ swap da_push g_argbufs swap !
+            end
+            # (-o and -O: the windows split from the last file's, up to the first)
+            g_argbufs @ g_layout @ 1 == g_layout @ 2 == or if dup da_len 1 - else 0 end da_get
         end
         win-new
         dup g_win swap !
@@ -14269,6 +14418,7 @@ word run-headless
         # (without a terminal, only -u's script)
         g_init @ if load-init end
         load-session
+        start-layout
         g_win @ buf-shown
         draw
         ka @ kn @ 10 split_char
@@ -14320,6 +14470,7 @@ word run-tui
     g_loop @ SIGTERM q( drop rec-all g_rec_keep 1 ! g_loop @ ev_stop ) ev_signal drop
     load-init
     load-session
+    start-layout
     g_win @ buf-shown
     with te in
         # (the check after :w, not at the start: opening a file does not
@@ -14350,13 +14501,25 @@ end
 
 word main
     lev-init
-    strlist_new 0 0 0 0 -1
-    with files rows cols ka kn first in
+    strlist_new g_startcmds swap ! g_first -1 !
+    strlist_new 0 0 0 0 0
+    with files rows cols ka kn only in
         1
         with i in
             while i @ argc < do
                 i @ arg
                 with a n in
+                    # (after --, files only)
+                    only @ if files @ a @ n @ strlist_push files swap ! i i @ 1 + ! continue end
+                    a @ n @ "--" streq if only 1 ! i i @ 1 + ! continue end
+                    a @ n @ "-c" streq i @ 1 + argc < and if
+                        g_startcmds @ i @ 1 + arg strlist_push g_startcmds swap !
+                        i i @ 2 + ! continue
+                    end
+                    a @ n @ "-R" streq if g_ro 1 ! i i @ 1 + ! continue end
+                    a @ n @ "-o" streq if g_layout 1 ! i i @ 1 + ! continue end
+                    a @ n @ "-O" streq if g_layout 2 ! i i @ 1 + ! continue end
+                    a @ n @ "-p" streq if g_layout 3 ! i i @ 1 + ! continue end
                     a @ n @ "--screen" streq i @ 1 + argc < and if
                         i @ 1 + arg parse-screen not if "lev: --screen takes ROWSxCOLS" eputs 2 exit end
                         cols swap ! rows swap !
@@ -14379,9 +14542,12 @@ word main
                         i i @ 2 + ! continue
                     end
                     a @ n @ "--help" streq a @ n @ "-h" streq or if
-                        "usage: lev [-u INIT] [-S SESSION] [--compiler PATH] [+LINE] [FILE...]\n       lev --screen ROWSxCOLS --keys KEYS [FILE...]\n\n-u INIT: the script evaluated at start (NONE: none; by default\n  ~/.config/lev/init.sl and plugins/*.sl, on a terminal)\n-S SESSION: the session (from :mksession) made again, after INIT\n--compiler PATH: the compiler that checks L2 files (the tree's l2s by default)\n\nIn lev, :help (or F1) is the help: the modes, the keys, the commands,\nscripting." puts 0 exit
+                        "usage: lev [OPTIONS] [+LINE|+/PAT|+CMD] [FILE|DIR|-]...\n       lev --screen ROWSxCOLS --keys KEYS [FILE...]\n\n-u INIT: the script evaluated at start (NONE: none; by default\n  ~/.config/lev/init.sl and plugins/*.sl, on a terminal)\n-S SESSION: the session (from :mksession) made again, after INIT\n-c CMD: the : command run once the files are open (more than one: in turn)\n+LINE, + (the last line), +/PAT (its first match), +CMD (as -c CMD)\n-R: the files read-only (:w refuses, :w! writes)\n-o, -O, -p: a window for each file, one above another, side by side, or a\n  tab page each\n-: a buffer of what stdin gives (the keys then from the terminal)\nDIR: a listing of the directory (Enter opens, - goes up)\n--: what follows are files\n--compiler PATH: the compiler that checks L2 files (the tree's l2s by default)\n\nIn lev, :help (or F1) is the help: the modes, the keys, the commands,\nscripting." puts 0 exit
                     end
-                    n @ 1 > a @ c@ 43 == and if a @ 1 + n @ 1 - parse_int if first swap ! else drop end i i @ 1 + ! continue end
+                    n @ 0 > if a @ c@ 43 == else 0 end if a @ 1 + n @ 1 - plus-arg i i @ 1 + ! continue end
+                    n @ 1 > if a @ c@ 45 == else 0 end if
+                        "lev: unknown option " ewrite_buf a @ n @ ewrite_buf " (lev --help)" eputs 2 exit
+                    end
                     files @ a @ n @ strlist_push files swap !
                     i i @ 1 + !
                 end
@@ -14389,7 +14555,6 @@ word main
         end
         files @ lev-open
         files @ strlist_free
-        first @ 0 > if first @ 1 - nlines 1 - min first-nonblank cpos! end
         rows @ if rows @ cols @ ka @ kn @ run-headless else run-tui end
     end
     g_run_out @ if g_run_out @ g_run_out_n @ unlink drop end

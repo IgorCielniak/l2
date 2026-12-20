@@ -11,6 +11,7 @@ import ./tools_support.sl
 
 global __lev_tool           # the editor this test built (a path), or 0
 global __lev_init           # the script lev runs with -u (a scratch file's name), or 0
+global __lev_args           # more arguments before the file (a strlist), or 0
 
 #ctl-keys [*, addr | len] -> [*, addr | len]
 # The keys with ^X written for Ctrl-X (^? for Backspace, ^^ for ^), a new
@@ -47,7 +48,9 @@ word lev
         with pa pn in
             __lev_tool "lev" _sup_tool dup strlen cmd_new
             # (the file by its name: the editor runs in the scratch directory)
-            "--screen" cmd_arg sa @ sn @ cmd_arg "--keys" cmd_arg ka @ kn @ cmd_arg fa @ fn @ cmd_arg
+            "--screen" cmd_arg sa @ sn @ cmd_arg "--keys" cmd_arg ka @ kn @ cmd_arg
+            __lev_args @ if __lev_args @ strlist_len upto __lev_args @ swap strlist_get cmd_arg end end
+            fa @ fn @ cmd_arg
             # (its L2 tree, and the compiler under test for :check)
             "--compiler" cmd_arg l2c-path cmd_arg "L2_ROOT" root cmd_env
             # (the clipboard lev's own, its state in the scratch directory)
@@ -57,6 +60,14 @@ word lev
             ok
         end
     end
+end
+
+#lev-args [*, file, file_len, text, text_len, keys, keys_len, size, size_len, args | args_len] -> [*]
+# lev with more arguments (split at spaces) before the file.
+word lev-args
+    32 split_char __lev_args swap !
+    lev
+    __lev_args @ strlist_free __lev_args 0 !
 end
 
 #edits [*, text, text_len, keys, keys_len, expected | expected_len] -> [*]
@@ -411,6 +422,35 @@ test "CRLF files, a file changed on disk, recovery copies, a script's fault"
     # (a script's fault stops the script, not lev)
     "e.txt" "a\n" ":l2 1 0 /\r\n:l2 0 @\r" "6x60" lev last-row "script: it faulted: SIGSEGV" assert-str=
     "e.txt" "a\n" ":l2 word ff ff end\r\n:l2 ff\r\n:l2 1 0 /\r" "6x60" lev last-row "script: it faulted: SIGFPE" assert-str=
+end
+
+test "arguments: -o -O -p, +N, +, +/PAT, -c, +CMD, -R, --, a bad option; narrow status lines; sessions"
+    "b.txt" "bee\n" write-scratch 2drop "c.txt" "cee\n" write-scratch 2drop
+    # (the files in their order: b.txt c.txt e.txt)
+    "e.txt" "a\n" "" "14x40" "-o b.txt c.txt" lev-args out " 1 bee" assert-starts-with
+    out "\n 1 cee" assert-contains out "\n 1 a" assert-contains
+    "e.txt" "a\n" "" "6x60" "-O b.txt" lev-args out " 1 bee" assert-starts-with out "│ 1 a" assert-contains
+    "e.txt" "a\n" "" "6x60" "-p b.txt c.txt" lev-args out " 1 b.txt   2 c.txt   3 e.txt" assert-starts-with
+    "e.txt" "1\n2\nfoo\n4\n" "" "6x40" "+" lev-args out "4:1" assert-contains
+    "e.txt" "1\n2\nfoo\n4\n" "" "6x40" "+2" lev-args out "2:1" assert-contains
+    "e.txt" "1\n2\nfoo\n4\n" "" "6x40" "+/foo" lev-args out "3:1" assert-contains
+    "e.txt" "1\n2\n" ":w\r" "6x40" "-c 2d" lev-args "e.txt" read-scratch "1\n" assert-str=
+    "e.txt" "1\n2\n" ":w\r" "6x40" "+1d" lev-args "e.txt" read-scratch "2\n" assert-str=
+    "e.txt" "1\n" "x:w\r" "6x40" "-R" lev-args last-row "opened read-only (-R): :w! writes it" assert-str=
+    out "[+] [RO]" assert-contains "e.txt" read-scratch "1\n" assert-str=
+    "e.txt" "1\n" "x:w!\r" "6x40" "-R" lev-args "e.txt" read-scratch "\n" assert-str=
+    "e.txt" "1\n" "" "6x40" "-- -o" lev-args out " -o " assert-contains
+    __lev_tool "lev" _sup_tool dup strlen cmd_new "-x" cmd_arg "e.txt" cmd_arg dup cmd_capture
+    with cmd oa on ea en code in
+        code @ 2 assert= ea @ en @ "lev: unknown option -x (lev --help)" assert-contains
+        cmd @ cmd_free oa @ on @ str_free ea @ en @ str_free
+    end
+    # (a window too narrow for all: its marks, the end of the name)
+    "a-long-file-name.txt" "1\n" "x^Wv^Wv" "6x30" lev out " [+]  │ [+]   │ …name.txt [+]" assert-contains
+    # (a session: the help's window left out, folds kept)
+    "e.txt" "1\n2\n3\n" ":sp b.txt\r\n:vs\r\n:help\r\n^Wj:2,3fold\r\n:mksession! s.sl\r" "20x60" lev
+    "s.sl" read-scratch "\"e.txt\" 1 2 1 ses-fold" assert-contains
+    "e.txt" "1\n2\n3\n" "" "20x60" "-S s.sl" lev-args out "+-- 2 lines: 2" assert-contains out "[help]" assert-not-contains
 end
 
 test "registers, marks, macros"
@@ -1161,7 +1201,7 @@ test "windows: sizes and places"
  2 b2                   │ 2 second line
 ~                       │ 3   third
 ~                       │~
- b.txt         1:1  All │ …txt 1:1  All
+ b.txt         1:1  All │ s.txt
 
 " assert-str=
     "s.txt" text3 ":vs b.txt\r^Wl^W2<" "6x40" lev
@@ -1187,7 +1227,7 @@ test "windows: sizes and places"
  │ 2 second line
 ~│ 3   third
 ~│~
-…│ s.txt                       1:1  All
+ │ s.txt                       1:1  All
 
 " assert-str=
     "s.txt" text3 ":vert sp b.txt\r" "6x40" lev out " b.txt    1:1  All │ s.txt     1:1  All" assert-contains
@@ -1300,7 +1340,7 @@ test "windows: sizes and places"
 ~             │ 2 b2
 ~             │~
 ~             │~
- …xt 1:1  All │ …txt 1:1  All
+ c.txt        │ b.txt
 
 " assert-str=
     "s.txt" text3 ":sp b.txt\r:vs c.txt\r^WJ" "10x30" lev
@@ -1319,24 +1359,24 @@ test "windows: sizes and places"
     out " 1 c1         │ 1 b1
 ~             │ 2 b2
 ~             │~
-~             │ …txt 1:1  All
+~             │ b.txt
 ~             │ 1 hello world
 ~             │ 2 second line
 ~             │ 3   third
 ~             │~
- …xt 1:1  All │ …txt 1:1  All
+ c.txt        │ s.txt
 
 " assert-str=
     "s.txt" text3 ":sp b.txt\r:vs c.txt\r^WL" "10x30" lev
     out " 1 b1         │ 1 c1
  2 b2         │~
 ~             │~
- …xt 1:1  All │~
+ b.txt        │~
  1 hello world│~
  2 second line│~
  3   third    │~
 ~             │~
- …xt 1:1  All │ …txt 1:1  All
+ s.txt        │ c.txt
 
 " assert-str=
     "s.txt" text3 ":sp b.txt\r:vs c.txt\r3^WK" "10x30" lev out " 1 c1\n~\n~\n c.txt" assert-contains

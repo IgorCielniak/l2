@@ -274,6 +274,45 @@ test "writing: :w FILE, :wa, :wqa refused when a buffer cannot be written"
     "w/a.txt" "ay\n" "ix\e\n:sp w/b.txt\r\niy\e\n:wa\r" "8x60" lev last-row "2 written" assert-str=
 end
 
+test "ranges, :s, gv, Vp, :b, windows, directories and :open"
+    # (ranges: the selection's, marks, offsets, ;)
+    "1\n2\n3\n4\n5\n" "jVj:s/$/x/\r" "1\n2x\n3x\n4\n5\n" edits
+    "1\n2\n3\n4\n5\n" "jmajmb:'a,'bd\r" "1\n4\n5\n" edits
+    "1\n2\n3\n4\n5\n" ":.+1,$-1d\r" "1\n5\n" edits
+    "1\n2\n3\n4\n5\n" ":2;+2d\r" "1\n5\n" edits
+    "e.txt" "1\n" ":'zd\r" "6x40" lev last-row "mark not set" assert-str=
+    "e.txt" "1\n" ":2,3bogus\r" "6x40" lev last-row "not a command: bogus" assert-str=
+    # (:s: \/, &, \r, the i flag, the last search, :s again)
+    "a/b\nc/d\n" ":%s/\\//-/\r" "a-b\nc-d\n" edits
+    "ab ab\n" ":%s/ab/<&>/g\r" "<ab> <ab>\n" edits
+    "a,b\nc,d\n" ":%s/,/\\r/\r" "a\nb\nc\nd\n" edits
+    "Foo foo\n" ":s/foo/x/gi\r" "x x\n" edits
+    "foo\nfoo\n" "/foo\r\n:%s//bar/\r" "bar\nbar\n" edits
+    "a1\na2\n" ":s/a/b/\r\nj:s\r" "b1\nb2\n" edits
+    # (gv; Vp with characters; r and Ctrl-C)
+    "1\n2\n3\n4\n" "jVj\eggjgvd" "1\n4\n" edits
+    "abc\nx\ny\n" "lyljVp" "abc\nb\ny\n" edits
+    "abc\n" "r^[[Bx" "bc\n" edits
+    "abc\n" "iX^Cx" "abc\n" edits
+    # (:b N and NAME; Ctrl-W s keeps the column; :q's room and focus to the
+    # window next to it)
+    "e.txt" "1\n" ":b 5\r" "6x40" lev last-row "no buffer 5" assert-str=
+    "abcdefgh\nab\nabcdefgh\n" "$^Wsjjx" "abcdefgh\nab\nabcdefg\n" edits
+    "d" scratch-path mkdir_p drop "d/sub" scratch-path mkdir_p drop
+    "d/b.txt" "bee\n" write-scratch 2drop "d/c.txt" "cee\n" write-scratch 2drop
+    "d/a.txt" "ay\n" ":sp d/b.txt\r\n:sp d/c.txt\r\n^Wj:q\r\nx:w\r" "14x40" lev
+    "d/a.txt" read-scratch "y\n" assert-str=
+    # (a directory's listing: Enter, -, :open)
+    "d/a.txt" "ay\n" ":open d\r" "8x40" lev
+    out "../\nsub/\na.txt\nb.txt\nc.txt\n" assert-contains
+    "d/a.txt" "ay\n" ":open d\r\njj\rx:w\r" "8x40" lev
+    "d/a.txt" read-scratch "y\n" assert-str=
+    "d/a.txt" "ay\n" ":e d/sub\r\n-" "8x40" lev
+    out "sub/" assert-contains out "d/ " assert-contains out "2:1" assert-contains
+    "d/a.txt" "ay\n" ":open\r" "8x40" lev
+    out "[No Name]" assert-contains
+end
+
 test "registers, marks, macros"
     text3 "\"ayyj\"ap" "hello world\nsecond line\nhello world\n  third\n" edits
     text3 "\"ayyjyy\"aP" "hello world\nhello world\nsecond line\n  third\n" edits

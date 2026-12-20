@@ -216,12 +216,15 @@ struct Buf
     field hl_state 8
     field hl_marks 8            # the states at every 256th line, as far as known (a dyn_arr)
     field hl_dirty 8            # where the first change since is, plus 1 (0: none)
-    field marks 8               # a-z: text.sl marks, 0 for unset (26 cells)
+    field marks 8               # a-z, then the last selection's two ends: text.sl marks, 0 for unset (28 cells)
+    field vmode 8               # the last selection's visual mode (gv)
     field diags 8               # the compiler's diagnostics (a dyn_arr of Diag records)
     field diag_chg 8            # the changes the text had when they were made, -1 for none
     field term 8                # a terminal's buffer: its Term record (0: a file's buffer)
     field name 8                # a name shown instead of the file's (a string; 0: none)
     field namen 8
+    field dir 8                 # a directory's listing: the directory (an absolute path; 0: not one)
+    field dirn 8
     field seen 8                # 1 once a window showed it (the open hooks ran)
     field folds 8               # its folds (a dyn_arr of Fold records; 0: none yet)
     field git_base 8            # its file as git's index has it (a string; 0: not in an index)
@@ -378,6 +381,9 @@ global g_clip_tool              # the system clipboard's program (clip-tool; 0: 
 global g_ic                     # 1: searches ignore case (:set ignorecase), but for a capital
 global g_scs                    # ... typed with smartcase
 global g_clip_unnamed           # 1: what has no register goes to the clipboard (:set clipboard=unnamed)
+global g_sub_re                 # :s's last pattern and replacement (strbufs, 0 until the first)
+global g_sub_rep
+global g_sub_flags              # ... and its flags: 1 g, 2 i, 4 I
 global g_search                 # the last search (a strbuf) and its direction
 global g_sdir
 global g_vanchor                # visual mode's other end (a mark)
@@ -550,6 +556,10 @@ word say-err say g_msg_err 1 ! g_failed 1 ! end
 #say-str [*, addr | len] -> [*]
 # Shows the text and frees it.
 word say-str 2dup say str_free end
+
+#say-err-str [*, addr | len] -> [*]
+# Shows the text as an error and frees it.
+word say-err-str 2dup say-err str_free end
 
 # ---------------------------------------------------------------------------
 #  The current window, its buffer, positions and lines
@@ -767,9 +777,10 @@ word buf-new
         b @ tb @ Buf.tb!
         b @ 0 Buf.last!
         b @ 0 Buf.hl_line! b @ 0 Buf.hl_state! b @ 0 Buf.hl_marks! b @ 0 Buf.hl_dirty!
-        b @ 208 halloc dup 208 0 memset Buf.marks!
+        b @ 240 halloc dup 240 0 memset Buf.marks!
         b @ 4 da_new Buf.diags! b @ -1 Buf.diag_chg!
         b @ 0 Buf.term! b @ 0 Buf.name! b @ 0 Buf.namen! b @ 0 Buf.seen! b @ 0 Buf.folds!
+        b @ 0 Buf.dir! b @ 0 Buf.dirn!
         b @ 0 Buf.git_base! b @ 0 Buf.git_basen! b @ 0 Buf.git_state! b @ 0 Buf.git_signs! b @ -1 Buf.git_chg!
         b @ buf-listen
         g_bufs b @ push
@@ -800,7 +811,7 @@ word buf-retext
                 drop
             end
         end
-        26 upto 8 * b @ Buf.marks@ + dup @ if b @ Buf.tb@ over @ tb_mark_free end 0 ! end
+        28 upto 8 * b @ Buf.marks@ + dup @ if b @ Buf.tb@ over @ tb_mark_free end 0 ! end
         # (the jump list's marks go with the old text: new ones in the new)
         g_jumps @ da_len 2 / upto
             2 *
@@ -867,10 +878,93 @@ word buf-find
     end
 end
 
+#dir? [* | buf] -> [* | flag]
+# Whether the buffer is a directory's listing.
+word dir? dup if Buf.dir@ 0 != end end
+
+#dir-listing [*, addr | len] -> [*, addr, len | ok]
+# A directory's listing as a buffer shows it: ../, the directories (with
+# a / after them), then the files, by name; a new string.
+word dir-listing
+    with a n in
+        a @ n @ listdir
+        dup 0 < if drop 0 0 0 ret end
+        256 strbuf_new "../\n" strbuf_append
+        256 strbuf_new
+        with dl ds fs in
+            dl @ dl_len upto
+                with i in
+                    dl @ i @ dl_name
+                    with na nn in
+                        dl @ i @ dl_type
+                        dup DT_DIR == if drop 1 else
+                            dup DT_UNKNOWN == swap DT_LNK == or if
+                                a @ n @ na @ nn @ path_join 2dup is_dir? -rot str_free
+                            else 0 end
+                        end
+                        if ds @ na @ nn @ strbuf_append "/\n" strbuf_append drop
+                        else fs @ na @ nn @ strbuf_append 10 strbuf_append_char drop end
+                    end
+                end
+            end
+            dl @ dl_free
+            ds @ fs @ strbuf_str strbuf_append drop
+            fs @ strbuf_free
+            ds @ strbuf_detach 1
+        end
+    end
+end
+
+#dir-load [*, buf, addr | len] -> [* | buf]
+# The directory's listing (an absolute path) in the buffer (read again),
+# or in a new one for 0; 0 when it cannot be read.
+word dir-load
+    with b a n in
+        a @ n @ dir-listing not if 2drop 0 ret end
+        with la ln in
+            la @ ln @ tb_from dup tb_mark_saved
+            b @ if
+                b @ Buf.dir@ b @ Buf.dirn@ str_free b @ Buf.name@ b @ Buf.namen@ str_free
+                b @ swap buf-retext
+            else
+                buf-new b swap !
+            end
+            la @ ln @ str_free
+        end
+        a @ n @ str_copy b @ swap Buf.dirn! b @ swap Buf.dir!
+        a @ n @ "/" ends_with? if a @ n @ str_copy else a @ n @ "/" str_cat end
+        b @ swap Buf.namen! b @ swap Buf.name!
+        b @
+    end
+end
+
+#dir-buf [*, addr | len] -> [* | buf]
+# The buffer of a directory's listing: the one already made (read again)
+# or a new one; when it cannot be read, the current buffer (an empty one
+# at the start).
+word dir-buf
+    path_abs
+    with a n in
+        0
+        g_bufs @ da_len upto
+            g_bufs @ swap da_get
+            dup dir? if dup Buf.dir@ over Buf.dirn@ a @ n @ streq else 0 end
+            if nip break end drop
+        end
+        a @ n @ dir-load
+        dup 0 == if
+            drop "cannot read the directory " a @ n @ str_cat say-err-str
+            g_win @ if cbuf else "" tb_from buf-new end
+        end
+        a @ n @ str_free
+    end
+end
+
 #buf-open [*, addr | len] -> [* | buf]
 # The buffer of the file (one already open, or a new one: empty for a file
 # that is not there yet, which saving makes).
 word buf-open
+    2dup is_dir? if dir-buf ret end
     2dup buf-find dup if nip nip ret end
     drop
     2dup tb_open
@@ -1176,7 +1270,10 @@ word win-split
     with kind b in
         b @ win-new
         with nw in
-            b @ cbuf == if nw @ Win.cur@ cpos tb_mark_set nw @ g_win @ Win.top@ Win.top! end
+            b @ cbuf == if
+                nw @ Win.cur@ cpos tb_mark_set nw @ g_win @ Win.top@ Win.top!
+                nw @ g_win @ Win.want@ Win.want! nw @ g_win @ Win.left@ Win.left!
+            end
             g_win @ Win.node@
             with old in
                 old @ kind @ node-ext kind @ NK_COLS == if 1 - end 2 max
@@ -1218,15 +1315,30 @@ word win-forget
     end
 end
 
+#node-first-win [* | node] -> [* | win]
+# The first window in the node.
+word node-first-win
+    while dup Node.kind@ NK_WIN != do Node.kids@ 0 da_get end
+    Node.win@
+end
+
 #win-close [* | win] -> [*]
 # Takes the window out of the layout and frees it (not the last one): its
-# room given to the one next to it; the first window becomes the current
-# one when it was.
+# room given to the one next to it, which becomes the current one when it
+# was.
 word win-close
     with w in
         g_wins @ da_len 2 < if ret end
         w @ Win.node@
         with leaf in
+            # (the window that gets the room)
+            leaf @ Node.up@ Node.kids@
+            with kids in
+                kids @ leaf @ da_find
+                dup 1 + kids @ da_len < if 1 + else 1 - end
+                kids @ swap da_get node-first-win
+            end
+            g_win @ w @ == if g_win swap ! else drop end
             leaf @ node-detach
             leaf @ Node.kids@ da_free leaf @ hfree
         end
@@ -1234,7 +1346,6 @@ word win-close
         w @ win-forget
         w @ Win.buf@ Buf.tb@ w @ Win.cur@ tb_mark_free
         w @ hfree
-        g_win @ w @ == if g_win g_wins @ 0 da_get ! end
     end
 end
 
@@ -2906,7 +3017,7 @@ word search-from
                 end
             end
             re @ regex_free
-            dup 0 < if g_search @ strbuf_str "pattern not found: " 2swap str_cat say-str g_msg_err 1 ! end
+            dup 0 < if g_search @ strbuf_str "pattern not found: " 2swap str_cat say-err-str end
         end
     end
 end
@@ -2986,6 +3097,16 @@ end
 #mark-of [* | char] -> [* | pos]
 # Where the mark a-z of the buffer is, -1 for none.
 word mark-of
+    # ('< and '>: the last selection's start and end)
+    dup 60 == over 62 == or if
+        cbuf Buf.marks@
+        with c m in
+            m @ 208 + @ 0 == if -1 ret end
+            m @ 208 + @ tb_mark_pos m @ 216 + @ tb_mark_pos
+            c @ 60 == if min else max end
+        end
+        ret
+    end
     dup 97 < over 122 > or if drop -1 ret end
     97 - 8 * cbuf Buf.marks@ + @
     dup 0 == if drop -1 ret end
@@ -3296,7 +3417,7 @@ end
 # v and V: visual mode, or out of it, or the other kind.
 word c-visual
     with m in
-        g_mode @ m @ == if g_mode M_NORMAL ! clamp-normal ret end
+        g_mode @ m @ == if visual-end clamp-normal ret end
         g_mode @ M_NORMAL == if ctb cpos 0 tb_mark_new g_vanchor swap ! end
         g_mode m @ !
     end
@@ -3305,8 +3426,32 @@ end
 #visual-end [*] -> [*]
 # Out of visual mode.
 word visual-end
+    # (the selection kept: '< and '>, gv)
+    g_vanchor @ visual? and if
+        cbuf Buf.marks@
+        with m in
+            m @ 208 + @ if ctb m @ 208 + @ tb_mark_free end
+            m @ 216 + @ if ctb m @ 216 + @ tb_mark_free end
+            m @ 208 + ctb g_vanchor @ tb_mark_pos 0 tb_mark_new !
+            m @ 216 + ctb cpos 0 tb_mark_new !
+            cbuf g_mode @ Buf.vmode!
+        end
+    end
     g_vanchor @ if ctb g_vanchor @ tb_mark_free g_vanchor 0 ! end
     visual? if g_mode M_NORMAL ! end
+end
+
+#c-gv [*] -> [*]
+# gv: the last selection again.
+word c-gv
+    cbuf Buf.marks@
+    with m in
+        m @ 208 + @ 0 == if "no selection yet" say-err ret end
+        visual? if visual-end end
+        ctb m @ 208 + @ tb_mark_pos 0 tb_mark_new g_vanchor swap !
+        m @ 216 + @ tb_mark_pos cpos! set-want
+        g_mode cbuf Buf.vmode@ !
+    end
 end
 
 #v-op [* | op] -> [*]
@@ -3645,7 +3790,14 @@ word v-paste
     g_mode @ M_VBLOCK == if blk-paste ret end
     reg-get
     with a n l in
-        a @ n @ str_copy l @
+        # (characters over lines: put as a line of their own)
+        g_mode @ M_VLINE == l @ 0 == and if
+            n @ 2 + strbuf_new a @ n @ strbuf_append
+            n @ 0 > if a @ n @ + 1 - c@ 10 != else 1 end if 10 strbuf_append_char end
+            strbuf_detach 1
+        else
+            a @ n @ str_copy l @
+        end
         sel-range
         with ca cn cl ss se in
             # (pasted after the cursor when the selection reached the line's
@@ -4129,6 +4281,8 @@ end
 # A key in insert mode.
 word insert-key
     with k in
+        # (Ctrl-C: as Esc, but for a paste's)
+        k @ 3 == g_pasting @ not and if k TUI_KEY_ESC ! end
         g_cmp @ if k @ cmp-key if ret end end
         k @ 14 == if 1 cmp-step ret end
         k @ 16 == if -1 cmp-step ret end
@@ -4276,24 +4430,58 @@ word cmd-define
     end
 end
 
-#parse-line-addr [*, addr, len | i] -> [*, line | i]
-# A line number in a range at i (N . $), -1 and i for none.
-word parse-line-addr
+#addr-base [*, addr, len | i] -> [*, line | i]
+# A range's line before its offsets: N . $ 'x ('< '> the last
+# selection's); -1 and i for none.
+word addr-base
     with a n i in
         i @ n @ >= if -1 i @ ret end
         a @ i @ + c@
-        dup 46 == if drop cline i @ 1 + ret end
-        dup 36 == if drop nlines 1 - i @ 1 + ret end
-        dup 48 >= swap 57 <= and if
-            0 with v in
-                while i @ n @ < if a @ i @ + c@ dup 48 >= swap 57 <= and else 0 end do
-                    v v @ 10 * a @ i @ + c@ 48 - + ! i i @ 1 + !
-                end
-                v @ 1 - 0 max i @
+        with c in
+            c @ 46 == if cline i @ 1 + ret end
+            c @ 36 == if nlines 1 - i @ 1 + ret end
+            c @ 39 == i @ 1 + n @ < and if
+                a @ i @ + 1 + c@ mark-of
+                dup 0 < if drop -2 i @ 2 + ret end
+                line-of i @ 2 + ret
             end
-            ret
+            c @ 48 >= c @ 57 <= and if
+                0
+                while i @ n @ < if a @ i @ + c@ dup 48 >= swap 57 <= and else 0 end do
+                    10 * a @ i @ + c@ 48 - + i i @ 1 + !
+                end
+                1 - 0 max i @ ret
+            end
         end
         -1 i @
+    end
+end
+
+#parse-line-addr [*, addr, len | i] -> [*, line | i]
+# A line in a range at i: N . $ 'x, then +N -N + - (none: the cursor's
+# line with them); -1 and i for none, -2 for a mark not set.
+word parse-line-addr
+    with a n i in
+        while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
+        a @ n @ i @ addr-base i swap !
+        with l in
+            l @ -2 == if -2 i @ ret end
+            begin
+                while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
+                i @ n @ < if a @ i @ + c@ dup 43 == swap 45 == or else 0 end not if break end
+                a @ i @ + c@ 45 == if -1 else 1 end
+                i i @ 1 + !
+                l @ 0 < if l cline ! end
+                0
+                while i @ n @ < if a @ i @ + c@ dup 48 >= swap 57 <= and else 0 end do
+                    10 * a @ i @ + c@ 48 - + i i @ 1 + !
+                end
+                dup 0 == if drop 1 end * l @ + l swap !
+            again
+            l @ -1 < if 0 else l @ end
+            dup 0 >= if nlines 1 - min end
+            i @
+        end
     end
 end
 
@@ -4307,14 +4495,19 @@ word ex-run
             g_ra 0 ! g_rb nlines 1 - ! i i @ 1 + !
         else
             a @ n @ i @ parse-line-addr i swap ! g_ra swap !
+            g_ra @ -2 == if "mark not set" say-err ret end
             g_ra @ 0 >= if
                 g_rb g_ra @ !
-                i @ n @ < if a @ i @ + c@ 44 == else 0 end if
+                i @ n @ < if a @ i @ + c@ dup 44 == swap 59 == or else 0 end if
+                    # (; : the second line counted from the first)
+                    a @ i @ + c@ 59 == if g_ra @ first-nonblank cpos! end
                     a @ n @ i @ 1 + parse-line-addr i swap ! g_rb swap !
+                    g_rb @ -2 == if "mark not set" say-err ret end
                     g_rb @ 0 < if g_rb g_ra @ ! end
                 end
             end
         end
+        while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
         i @
         # (a name: letters, then letters, digits, - and _)
         while i @ n @ < if a @ i @ + c@ over i @ < name-byte? else 0 end do i i @ 1 + ! end
@@ -4327,7 +4520,10 @@ word ex-run
             with na nn in
                 # (s takes what follows it at once: :s/a/b/)
                 nn @ 0 == g_ra @ 0 >= and if jump-push g_rb @ nlines 1 - min first-nonblank cpos! set-want ret end
-                nn @ 0 == if ret end
+                nn @ 0 == if
+                    i @ n @ < if "not a command: " a @ i @ + n @ i @ - str_cat say-err-str end
+                    ret
+                end
                 g_bang 0 !
                 i @ n @ < if a @ i @ + c@ 33 == else 0 end if g_bang 1 ! i i @ 1 + ! end
                 while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
@@ -4335,7 +4531,7 @@ word ex-run
                 g_cmds @ na @ nn @ smap_get
                 if nip qcall ret end
                 2drop
-                "not a command: " na @ nn @ str_cat say-str g_msg_err 1 !
+                "not a command: " na @ nn @ str_cat say-err-str
             end
         end
     end
@@ -4367,7 +4563,7 @@ word count-arg ex-arg dup 0 == if 2drop 1 ret end parse_int not if drop 1 end en
 word write-err
     with a n e in
         64 strbuf_new "cannot write " strbuf_append a @ n @ strbuf_append ": " strbuf_append
-        e @ strerror strbuf_append strbuf_detach say-str g_msg_err 1 ! g_failed 1 !
+        e @ strerror strbuf_append strbuf_detach say-err-str g_failed 1 !
     end
 end
 
@@ -4526,12 +4722,47 @@ word ex-vert
     end
 end
 
+#buf-named [*, addr | len] -> [* | index]
+# The buffer whose name has the text in it (the one whose name it is, when
+# more do): its index; -1 for none, -2 when more than one have it.
+word buf-named
+    -1
+    with a n found in
+        g_bufs @ da_len upto
+            with i in
+                g_bufs @ i @ da_get buf-name
+                2dup a @ n @ streq if 2drop i @ ret end
+                a @ n @ contains? if
+                    found @ -1 == if found i @ ! else found -2 ! end
+                end
+            end
+        end
+        found @
+    end
+end
+
 #ex-buffer [* | how] -> [*]
-# :bn (1), :bp (-1), :b N (0).
+# :bn (1), :bp (-1), :b N or :b NAME (0: the buffer with the number, or
+# the one whose name has the text in it).
 word ex-buffer
     with h in
+        h @ 0 == if
+            ex-arg
+            with a n in
+                n @ 0 == if "a buffer's number or name" say-err ret end
+                a @ n @ parse_int if
+                    dup 1 < over g_bufs @ da_len > or if drop "no buffer " a @ n @ str_cat say-err-str ret end
+                    1 -
+                else
+                    drop a @ n @ buf-named
+                    dup -1 == if drop "no buffer matches " a @ n @ str_cat say-err-str ret end
+                    dup -2 == if drop "more than one buffer matches " a @ n @ str_cat say-err-str ret end
+                end
+                g_win @ g_bufs @ rot da_get win-show
+            end
+            ret
+        end
         g_bufs @ cbuf da_find
-        h @ 0 == if drop ex-arg parse_int not if drop "a buffer's number" say-err ret end 1 - end
         h @ +
         g_bufs @ da_len + g_bufs @ da_len %
         g_win @ g_bufs @ rot da_get win-show
@@ -4665,11 +4896,11 @@ word opt-set1
             eq @ 0 > if
                 a @ eq @ opt-id
                 with i in
-                    i @ 0 == i @ opt-kind 0 == or if "unknown option: " a @ eq @ str_cat say-str g_msg_err 1 ! 0 ret end
+                    i @ 0 == i @ opt-kind 0 == or if "unknown option: " a @ eq @ str_cat say-err-str 0 ret end
                     a @ eq @ + 1 + n @ eq @ - 1 -
                     with va vn in
                         i @ opt-kind 1 == if
-                            va @ vn @ parse_int not if drop "a number: " a @ n @ str_cat say-str g_msg_err 1 ! 0 ret end
+                            va @ vn @ parse_int not if drop "a number: " a @ n @ str_cat say-err-str 0 ret end
                             1 max 32 min i @ opt-var swap !
                         else
                             va @ vn @ "unnamed" streq va @ vn @ "unnamedplus" streq or i @ opt-var swap !
@@ -4685,7 +4916,7 @@ word opt-set1
             last @ 63 == if
                 a @ n @ 1 - opt-id
                 with i in
-                    i @ 0 == if "unknown option: " a @ n @ 1 - str_cat say-str g_msg_err 1 ! 0 ret end
+                    i @ 0 == if "unknown option: " a @ n @ 1 - str_cat say-err-str 0 ret end
                     32 strbuf_new i @ opt-show strbuf_detach say-str 1 ret
                 end
             end
@@ -4693,7 +4924,7 @@ word opt-set1
             a @ n @ "inv" starts_with? if drop a @ 3 + n @ 3 - opt-id end
             with t in
                 t @ if
-                    t @ opt-kind 0 != if "not on or off: " a @ n @ str_cat say-str g_msg_err 1 ! 0 ret end
+                    t @ opt-kind 0 != if "not on or off: " a @ n @ str_cat say-err-str 0 ret end
                     t @ opt-var dup @ not ! t @ opt-changed 1 ret
                 end
             end
@@ -4709,7 +4940,7 @@ word opt-set1
         with i in
             i @ if i @ opt-kind 0 == else 0 end if i @ opt-var 0 ! i @ opt-changed 1 ret end
         end
-        "unknown option: " a @ n @ str_cat say-str g_msg_err 1 ! 0
+        "unknown option: " a @ n @ str_cat say-err-str 0
     end
 end
 
@@ -4757,59 +4988,155 @@ word ex-delete
     with l1 l2 in l1 @ lstart l2 @ lstart MK_LINE g_op 100 ! apply-op end
 end
 
+#s-part [*, addr, len, i, delim | sb] -> [* | i]
+# A part of :s/re/text/ from i to the delimiter (not one after a
+# backslash) into sb: \ before the delimiter dropped, other backslashes
+# kept; where the part after the delimiter starts (len at the end).
+word s-part
+    with a n i d sb in
+        begin
+            i @ n @ >= if n @ ret end
+            a @ i @ + c@
+            with c in
+                c @ d @ == if i @ 1 + ret end
+                c @ 92 == i @ 1 + n @ < and if
+                    a @ i @ + 1 + c@ d @ != if sb @ 92 strbuf_append_char drop end
+                    sb @ a @ i @ + 1 + c@ strbuf_append_char drop
+                    i i @ 2 + !
+                else
+                    sb @ c @ strbuf_append_char drop
+                    i i @ 1 + !
+                end
+            end
+        again
+    end
+end
+
+#s-repl [*, addr, len | sb] -> [*]
+# :s's replacement as regex_replace takes it, into sb: & the match (\&
+# itself), \r a new line, the rest as it is.
+word s-repl
+    with a n sb in
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@
+                with c in
+                    c @ 38 == if sb @ "\\0" strbuf_append drop i i @ 1 + ! continue end
+                    c @ 92 == i @ 1 + n @ < and if
+                        a @ i @ + 1 + c@
+                        with e in
+                            e @ 38 == if sb @ 38 strbuf_append_char drop end
+                            e @ 114 == if sb @ "\\n" strbuf_append drop end
+                            e @ 38 != e @ 114 != and if sb @ 92 strbuf_append_char e @ strbuf_append_char drop end
+                        end
+                        i i @ 2 + ! continue
+                    end
+                    sb @ c @ strbuf_append_char drop
+                    i i @ 1 + !
+                end
+            end
+        end
+    end
+end
+
+#s-line [*, re, line | all] -> [* | added]
+# :s on a line: its first match (each with all) replaced; the lines the
+# replacement added, -1 for no match.
+word s-line
+    with re l all in
+        l @ ltext
+        with ta tn in
+            re @ ta @ tn @ regex_search not if ta @ tn @ str_free -1 ret end
+            all @ if
+                re @ ta @ tn @ g_sub_rep @ strbuf_str regex_replace
+            else
+                re @ 0 regex_group
+                with s e in
+                    tn @ 16 + strbuf_new ta @ s @ strbuf_append
+                    re @ ta @ s @ + e @ s @ - g_sub_rep @ strbuf_str regex_replace
+                    2dup >r >r strbuf_append r> r> str_free
+                    ta @ e @ + tn @ e @ - strbuf_append strbuf_detach
+                end
+            end
+            with ra rn in
+                ctb l @ lstart l @ lend l @ lstart - ra @ rn @ tb_replace
+                ra @ rn @ 10 count_byte
+                ra @ rn @ str_free
+            end
+            ta @ tn @ str_free
+        end
+    end
+end
+
 #ex-subst [*] -> [*]
-# :[range]s/re/text/[g]: in each line, the first match (each one with g)
-# replaced; the delimiter is the character after s.
+# :[range]s/re/text/[flags]: in each line, the first match (each one with
+# the g flag) replaced; the delimiter is the character after s.  An empty
+# re is the last search; & in text the match, \r a new line, \/ the
+# delimiter; flags g, i (case ignored), I (not); :s alone does the last
+# one again.
 word ex-subst
+    g_sub_re @ 0 == if 32 strbuf_new g_sub_re swap ! 32 strbuf_new g_sub_rep swap ! end
     g_arg @ g_argn @
     with a n in
-        n @ 2 < if "s/re/text/[g]" say-err ret end
-        a @ c@
-        with d in
-            a @ 1 + n @ 1 - d @ split_char
-            with parts in
-                parts @ strlist_len 2 < if parts @ strlist_free "s/re/text/[g]" say-err ret end
-                parts @ 0 strlist_get 2dup search-flags REGEX_MULTILINE - regex_compile
-                dup 0 == if drop parts @ strlist_free regex_error say-err ret end
-                parts @ strlist_len 2 > if parts @ 2 strlist_get 103 index_of_byte 0 >= else 0 end
-                ex-range
-                0
-                with re all l1 l2 count in
-                    l1 @
-                    while dup l2 @ <= do
-                        with l in
-                            l @ ltext
-                            with ta tn in
-                                re @ ta @ tn @ regex_search if
-                                    all @ if
-                                        re @ ta @ tn @ parts @ 1 strlist_get regex_replace
-                                    else
-                                        re @ 0 regex_group
-                                        with s e in
-                                            ta @ s @ str_copy
-                                            re @ ta @ s @ + e @ s @ - parts @ 1 strlist_get regex_replace
-                                            2dup >r >r str_cat r> r> str_free
-                                            ta @ e @ + tn @ e @ - str_cat
-                                        end
-                                    end
-                                    with ra rn in
-                                        ctb l @ lstart l @ lend l @ lstart - ra @ rn @ tb_replace
-                                        ra @ rn @ str_free
-                                        count count @ 1 + !
-                                        l @ first-nonblank cpos!
-                                    end
-                                end
-                                ta @ tn @ str_free
-                            end
-                            l @ 1 +
+        n @ 0 == g_sub_re @ strbuf_len 0 == and if "s/re/text/[flags]" say-err ret end
+        n @ if
+            a @ c@
+            with d in
+                d @ 32 <= d @ 92 == or d @ 34 == or if "s/re/text/[flags]" say-err ret end
+                g_sub_re @ strbuf_reset drop
+                32 strbuf_new
+                with rep in
+                    a @ n @ 1 d @ g_sub_re @ s-part
+                    a @ n @ rot d @ rep @ s-part
+                    g_sub_rep @ strbuf_reset drop
+                    rep @ strbuf_str g_sub_rep @ s-repl
+                    rep @ strbuf_free
+                    a @ over + n @ rot - 0 max
+                    with fa fn in
+                        g_sub_flags 0 !
+                        fn @ upto fa @ + c@
+                            dup 103 == if g_sub_flags g_sub_flags @ 1 bor ! end
+                            dup 105 == if g_sub_flags g_sub_flags @ 2 bor ! end
+                            73 == if g_sub_flags g_sub_flags @ 4 bor ! end
                         end
                     end
-                    drop
-                    re @ regex_free
-                    count @ 0 == if "pattern not found" say-err end
                 end
-                parts @ strlist_free
             end
+        else
+            g_sub_flags 0 !
+        end
+        # (an empty pattern: the last search)
+        g_sub_re @ strbuf_len 0 == if
+            g_search @ strbuf_len 0 == if "no previous pattern" say-err ret end
+            g_sub_re @ g_search @ strbuf_str strbuf_append drop
+        end
+        g_sub_re @ strbuf_str 2dup search-flags REGEX_MULTILINE -
+        g_sub_flags @ 2 band if REGEX_ICASE bor end
+        g_sub_flags @ 4 band if REGEX_ICASE bnot band end
+        regex_compile
+        dup 0 == if drop regex_error say-err ret end
+        g_sub_flags @ 1 band
+        ex-range
+        0
+        with re all l1 l2 count in
+            l1 @
+            while dup l2 @ <= do
+                with l in
+                    re @ l @ all @ s-line
+                    with add in
+                        add @ 0 >= if
+                            count count @ 1 + !
+                            l add @ l @ + ! l2 add @ l2 @ + !
+                            l @ first-nonblank cpos!
+                        end
+                    end
+                    l @ 1 +
+                end
+            end
+            drop
+            re @ regex_free
+            count @ 0 == if "pattern not found" say-err end
         end
         clamp-normal set-want
     end
@@ -4855,6 +5182,7 @@ word define-commands
     "wqa" q( ex-wall if g_quit 1 ! end ) cmd-define
     "xa" q( ex-wall if g_quit 1 ! end ) cmd-define
     "e" &ex-edit quot cmd-define
+    "open" &ex-open quot cmd-define
     "edit" &ex-edit quot cmd-define
     "sp" q( NK_ROWS ex-split ) cmd-define
     "split" q( NK_ROWS ex-split ) cmd-define
@@ -4967,7 +5295,8 @@ word define-command-docs
     "wa" ":wa" "write every changed buffer (an error for one without a file)" doc-cmd
     "wqa" ":wqa" "write the changed buffers, then quit (not when one could not be written)" doc-cmd
     "xa" ":xa" "the same as :wqa" doc-cmd
-    "e edit" ":e FILE" "the file in the window (:e! without FILE reads the buffer's file again, its changes dropped)" doc-cmd
+    "e edit" ":e FILE" "the file in the window, or a directory's listing (:e! without FILE reads the buffer's file again, its changes dropped)" doc-cmd
+    "open" ":open [FILE|DIR]" "a new empty buffer in the window; with FILE the file there, with DIR its listing (Enter opens the line's file or directory, - goes up, R reads it again)" doc-cmd
     "WINDOWS AND BUFFERS" doc-cmd-head
     "sp split" ":sp [FILE]" "split the window: the file (or this buffer) in a new one above" doc-cmd
     "vs vsplit" ":vs [FILE]" "split it side by side: the new window on the left" doc-cmd
@@ -5142,6 +5471,7 @@ word define-keys
     # commands
     KM_NORMAL "K" &c-hover quot key-map
     KM_NORMAL "gd" &c-definition quot key-map
+    KM_NORMAL "gv" &c-gv quot key-map
     KM_NORMAL "gr" &c-references quot key-map
     KM_NORMAL "gt" q( g_count @ if g_count @ 1 - else g_tab @ 1 + end tab-go g_count 0 ! ) key-map
     KM_NORMAL "gT" q( g_tab @ count1 - tab-go g_count 0 ! ) key-map
@@ -5256,7 +5586,7 @@ word define-keys
     KM_VISUAL "J" q( g_vanchor @ tb_mark_pos line-of cline
         with a b in visual-end a @ b @ min cpos! a @ b @ - abs 1 + g_count swap ! c-join end ) key-map
     KM_VISUAL "p" q( v-paste ) key-map
-    KM_VISUAL ":" q( visual-end c-cmdline ) key-map
+    KM_VISUAL ":" q( visual-end c-cmdline g_cmd @ "'<,'>" tui_input_set ) key-map
     KM_VISUAL "<F1>" q( visual-end clamp-normal "" help-open ) key-map
 end
 
@@ -5377,6 +5707,7 @@ word define-key-docs
     KM_NORMAL "L2 FILES" doc-key-head
     KM_NORMAL "K" "the word at the cursor's effect, place and comment, in a box" doc-key
     KM_NORMAL "gd" "to the word's definition (in its file)" doc-key
+    KM_NORMAL "gv" "the last selection again" doc-key
     KM_NORMAL "<C-n>" "cursors: the word at the cursor selected, then each time another cursor on the next place with it (selected too); a command then runs at every cursor" doc-key
     KM_NORMAL "<C-x>" "with other cursors: the main one to the next place instead" doc-key
     KM_NORMAL "<C-Down> <C-Up>" "another cursor on the line below, above" doc-key
@@ -5415,7 +5746,7 @@ word define-key-docs
     KM_VISUAL "r" "r{c}: each of its characters replaced by c" doc-key
     KM_VISUAL "zf" "a fold over its lines, closed" doc-key
     KM_VISUAL "I A" "insert on each of its lines: before the block, after it (at each line's end after $); for lines and characters at each line's first non-blank, its end" doc-key
-    KM_VISUAL ":" "the command line" doc-key
+    KM_VISUAL ":" "the command line, on the selection's lines ('<,'>)" doc-key
     KM_VISUAL "<F1>" "this help" doc-key
 end
 
@@ -5429,9 +5760,12 @@ word normal-key
     with k in
         g_charq @ if
             g_charq @ g_charq 0 !
+            # (a key that is no character: what was half typed forgotten)
+            k @ 1114111 > k @ 32 < k @ 9 != and k @ 13 != and k @ 27 != and or if drop reset-op ret end
             k @ swap call
             ret
         end
+        k @ 3 == if k TUI_KEY_ESC ! end
         g_ctrlw @ if g_ctrlw 0 ! k @ ctrlw-char g_ctrlw @ not if g_count 0 ! end ret end
         k @ TUI_KEY_ESC == g_pend @ da_len 0 == and if
             g_op @ g_count @ or g_regsel @ 0 >= or if reset-op ret end
@@ -5503,6 +5837,81 @@ word handle
     end
 end
 
+#dir-show [*, addr | len] -> [*]
+# The directory's (or the file's) buffer in the window, a jump to come
+# back to; the cursor on the line of NAME when the buffer lists it.
+word dir-show
+    jump-push
+    buf-open
+    dup cbuf != if g_win @ swap win-show else drop end
+end
+
+#dir-find-line [*, addr | len] -> [*]
+# The cursor to the line that is the text, when there is one.
+word dir-find-line
+    with a n in
+        nlines upto
+            with l in
+                l @ ltext 2dup a @ n @ streq -rot str_free
+                if l @ lstart cpos! set-want ret end
+            end
+        end
+    end
+end
+
+#dir-up [*] -> [*]
+# -: the directory above, the cursor on the one it came from.
+word dir-up
+    cbuf Buf.dir@ cbuf Buf.dirn@ str_copy
+    with a n in
+        a @ n @ path_dir dir-show
+        a @ n @ path_base "/" str_cat 2dup dir-find-line str_free
+        a @ n @ str_free
+    end
+end
+
+#dir-enter [*] -> [*]
+# Enter in a directory's listing: the file or directory on the line in
+# the window (../ the one above).
+word dir-enter
+    cline ltext dup
+    with a on n in
+        n @ 0 > if a @ n @ + 1 - c@ 47 == else 0 end if n n @ 1 - ! end
+        n @ 0 == if a @ on @ str_free ret end
+        a @ n @ ".." streq if a @ on @ str_free dir-up ret end
+        cbuf Buf.dir@ cbuf Buf.dirn@ a @ n @ path_join
+        2dup dir-show str_free
+        a @ on @ str_free
+    end
+end
+
+#dir-key [* | key] -> [* | done]
+# A key in a directory's listing, in normal mode with nothing half typed:
+# Enter opens the line's file or directory, - goes up, R reads it again
+# (1 when it was one of those).
+word dir-key
+    with k in
+        k @ TUI_KEY_ENTER == if dir-enter 1 ret end
+        k @ 45 == if dir-up 1 ret end
+        k @ 82 == if
+            cline
+            cbuf dup Buf.dir@ over Buf.dirn@ str_copy 2dup >r >r dir-load drop r> r> str_free
+            nlines 1 - min lstart cpos! 1 ret
+        end
+        0
+    end
+end
+
+#ex-open [*] -> [*]
+# :open: a new empty buffer in the window; :open FILE or DIR: the file, or
+# the directory's listing, there.
+word ex-open
+    ex-arg nip 0 == if
+        jump-push "" tb_from buf-new g_win @ swap win-show ret
+    end
+    ex-edit
+end
+
 #handle-one [* | key] -> [*]
 # A key at the main cursor.
 word handle-one
@@ -5526,6 +5935,10 @@ word handle-one
         # (in the quickfix list's buffer: Enter goes to the entry)
         g_mode @ M_NORMAL == cbuf qf? and idle? and if
             k @ qf-key if ret end
+        end
+        # (in a directory's listing: Enter opens, - goes up)
+        g_mode @ M_NORMAL == cbuf dir? and idle? and if
+            k @ dir-key if ret end
         end
         # (in the help: q closes it, Enter follows a link)
         g_mode @ M_NORMAL == cbuf help? and idle? and if
@@ -5643,7 +6056,7 @@ word c-hover
     with a n in
         a @ n @ ll_find
         with d in
-            d @ 0 < if "not defined in the analysis: " a @ n @ str_cat say-str g_msg_err 1 ! a @ n @ str_free ret end
+            d @ 0 < if "not defined in the analysis: " a @ n @ str_cat say-err-str a @ n @ str_free ret end
             g_popup @ strbuf_reset a @ n @ strbuf_append
             d @ ll_effect
             with ea en in en @ if "  " strbuf_append ea @ en @ strbuf_append end end
@@ -5864,7 +6277,7 @@ word ex-rename
         na @ nn @ ll_find
         with d in
             d @ 0 < if
-                "rename: no definition of " na @ nn @ str_cat say-str g_msg_err 1 !
+                "rename: no definition of " na @ nn @ str_cat say-err-str
                 ra @ rn @ str_free na @ nn @ str_free ret
             end
             d @ 3 ll_def 0 != if
@@ -5872,7 +6285,7 @@ word ex-rename
                 with fa fn in
                     fa @ fn @ buf-find 0 == if
                         "rename: " na @ nn @ str_cat " is defined in " str_cat fa @ fn @ path_base str_cat
-                        ", which is not open" str_cat say-str g_msg_err 1 !
+                        ", which is not open" str_cat say-err-str
                         ra @ rn @ str_free na @ nn @ str_free ret
                     end
                 end
@@ -6040,7 +6453,7 @@ word check-done
         g_chk_out @ strbuf_str 2dup 10 index_of_byte dup 0 < if drop else nip end
         "check: " g_compiler @ g_compiler_n @ str_cat ": " str_cat 2swap str_cat
         g_chk_code @ 127 == if " (not found)" str_cat end
-        say-str g_msg_err 1 !
+        say-err-str
     end
     g_chk_path @ g_chk_pathn @ str_free
     g_chk_pid 0 ! g_chk_cw 0 !
@@ -6091,7 +6504,7 @@ word check-start
             cmd @ cmd_free
             with pid in
                 pid @ 0 < if r @ close drop g_chk_path @ g_chk_pathn @ unlink drop g_chk_path @ g_chk_pathn @ str_free
-                    pa @ pn @ str_free "cannot run " g_compiler @ g_compiler_n @ str_cat say-str g_msg_err 1 ! ret end
+                    pa @ pn @ str_free "cannot run " g_compiler @ g_compiler_n @ str_cat say-err-str ret end
                 g_chk_pid pid @ ! g_chk_fd r @ !
                 g_chk_out @ strbuf_reset drop
                 g_chk_buf cbuf ! g_chk_chg g_changes @ !
@@ -6338,7 +6751,7 @@ end
 # list's window opened when there is more than one.
 word qf-done
     qf-refresh
-    g_qf @ da_len 0 == if "nothing found: " g_qf_title @ strbuf_str str_cat say-str g_msg_err 1 ! ret end
+    g_qf @ da_len 0 == if "nothing found: " g_qf_title @ strbuf_str str_cat say-err-str ret end
     g_qf @ da_len 1 > qf-window 0 == and if ex-copen end
     0 qf-go
 end
@@ -7454,7 +7867,7 @@ word ex-blame
             code @ 0 != if
                 "blame: " ea @ en @ dup 0 == if 2drop "git failed" end 10 split_char dup 0 strlist_get str_copy
                 with sl ra rn in sl @ strlist_free ra @ rn @ str_cat ra @ rn @ str_free end
-                say-str g_msg_err 1 !
+                say-err-str
             else
                 oa @ on @ blame-text popup
             end
@@ -7820,13 +8233,13 @@ word ex-mksession
     ex-arg dup 0 == if 2drop "Session.sl" end str_copy
     with fa fn in
         fa @ fn @ exists? g_bang @ not and if
-            "mksession: " fa @ fn @ str_cat " is there (add ! to write over it)" str_cat say-str g_msg_err 1 !
+            "mksession: " fa @ fn @ str_cat " is there (add ! to write over it)" str_cat say-err-str
             fa @ fn @ str_free ret
         end
         ses-text
         with ta tn in
             fa @ fn @ ta @ tn @ file_write 0 < if
-                "mksession: cannot write " fa @ fn @ str_cat say-str g_msg_err 1 !
+                "mksession: cannot write " fa @ fn @ str_cat say-err-str
             else
                 "session written to " fa @ fn @ str_cat say-str
             end
@@ -9117,8 +9530,8 @@ word digits 1 swap while dup 9 > do 10 / swap 1 + swap end drop end
 word gutter
     g_number @ not if drop 0 ret end
     # (a terminal's window: the program's columns, none for numbers; the
-    # help's: none either)
-    Win.buf@ dup dup term? swap help? or if drop 0 ret end
+    # help's and a directory's listing's: none either)
+    Win.buf@ dup dup term? swap help? or over dir? or if drop 0 ret end
     # (a column for git's signs, when the file is in git's index)
     git-signs 0 != if 1 else 0 end
     nlines digits 1 + 3 max +
@@ -9857,7 +10270,7 @@ word term-start
             cmd @ rows @ cols @ pty_spawn
             with pid fd in
                 cmd @ cmd_free
-                pid @ 0 == if "cannot start the program: " fd @ strerror str_cat say-str g_msg_err 1 ! ret end
+                pid @ 0 == if "cannot start the program: " fd @ strerror str_cat say-err-str ret end
                 tb_new buf-new
                 Term.size halloc dup Term.size 0 memset
                 with b t in
@@ -10401,7 +10814,7 @@ word ex-expand
             with cmd oa on ea en code in
                 cmd @ cmd_free
                 xa @ xn @ unlink drop
-                code @ 0 < if "cannot run " g_compiler @ g_compiler_n @ str_cat say-str g_msg_err 1 ! else
+                code @ 0 < if "cannot run " g_compiler @ g_compiler_n @ str_cat say-err-str else
                     ea @ en @ xa @ xn @ cline 1 + expansions
                     with sa sn in
                         sn @ 0 == if "expand: no macro on this line" say else
@@ -10434,7 +10847,7 @@ word ex-doc
     with a n in
         a @ n @ ll_find
         with d in
-            d @ 0 < if "not defined in the analysis: " a @ n @ str_cat say-str g_msg_err 1 ! a @ n @ str_free ret end
+            d @ 0 < if "not defined in the analysis: " a @ n @ str_cat say-err-str a @ n @ str_free ret end
             512 strbuf_new a @ n @ strbuf_append
             d @ ll_effect with ea en in en @ if "  " strbuf_append ea @ en @ strbuf_append end end
             10 strbuf_append_char
@@ -10712,7 +11125,7 @@ word source
                 with outa outn failed in
                     failed @ if ka @ kn @ unload-owner drop end
                     ka @ kn @ str_free
-                    failed @ outn @ 0 == and if "error in " a @ n @ str_cat say-str g_msg_err 1 ! outa @ outn @ str_free 0 ret end
+                    failed @ outn @ 0 == and if "error in " a @ n @ str_cat say-err-str outa @ outn @ str_free 0 ret end
                     outa @ outn @ failed @ show-output
                     failed @ not
                 end
@@ -10728,7 +11141,7 @@ word ex-unload
     owner-key
     with ka kn in
         ka @ kn @ unload-owner
-        dup 0 == if drop "unload: nothing of " ka @ kn @ str_cat say-str g_msg_err 1 ! ka @ kn @ str_free ret end
+        dup 0 == if drop "unload: nothing of " ka @ kn @ str_cat say-err-str ka @ kn @ str_free ret end
         int>str " registrations taken away" str_cat say-str
         ka @ kn @ str_free
     end
@@ -10737,7 +11150,7 @@ end
 #script-error [* | err] -> [*]
 # An error a script threw: reported.
 word script-error
-    err_msg "script: " 2swap str_cat say-str g_msg_err 1 !
+    err_msg "script: " 2swap str_cat say-err-str
 end
 
 #script-call [* | q] -> [*]
@@ -12189,7 +12602,7 @@ word help-open
         with r l in
             r @ 0 == if
                 64 strbuf_new "no help for " strbuf_append a @ n @ strbuf_append
-                " (:help lists the topics)" strbuf_append strbuf_detach say-str g_msg_err 1 !
+                " (:help lists the topics)" strbuf_append strbuf_detach say-err-str
                 ret
             end
             cbuf help? if g_help_hist g_help_topic @ push g_help_hist cpos push end

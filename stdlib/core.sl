@@ -38,7 +38,29 @@ inline :asm jmp {
 #   [gs:16] its list literals' capture block (list_capture_sp's layout:
 #           the count, then 1024 cells)
 #   [gs:24] its data stack's top   [gs:32] its data stack's lowest cell
-# (the main thread's: __tls_main, list_capture_sp, dstack_top, dstack).
+#   [gs:40] the address of its C calls' record: two cells, the data and
+#           return stack a callback C calls on it runs from (the compilers
+#           write them around a C call where the program declares a
+#           callback, 0 after it)
+#   [gs:48] a record of its own (two cells), for [gs:40] to name
+#   [gs:64] the thread pointer ([fs:0], the C library's) of the threads
+#           it belongs to; 0 without a C library
+# (the main thread's: __tls_main, list_capture_sp, dstack_top, dstack,
+# the compilers' l2_c_stacks).  The TLS_HDR_ constants name the cells;
+# code that starts threads of its own (not threads.sl's) gives each such
+# a header and sets GS to it (arch_prctl ARCH_SET_GS) before it runs L2
+# code.  A callback C calls on a thread whose thread pointer is not its
+# header's (one C started: pthread_create's) gets a header, a block and
+# stacks of its own first, which it keeps until the program ends.  The
+# headers are on from the start in a program that declares a callback
+# (with the C library; one with a _start of its own: from threads.sl's
+# first thread_spawn); a thread C started before they came on has no
+# header, and its callbacks share the main thread's record.
+# A crash on a thread is reported with its stacks (the overflows named,
+# the backtrace bounded) when its alternate signal stack (sigaltstack)
+# begins with 7 cells: its data stack's top and lowest address, the
+# start and end of its data stack's guard page, then of its return
+# stack's, and its native stack's top (threads.sl's threads' do).
 # The block's cells (asm finds the block as `tls` does: see rand):
 #   0 the async scheduler running   8 rand's state   16 the innermost try
 #   24 defer.sl's running funcs   32 the word running their deferred words
@@ -71,6 +93,15 @@ const TLS_SIGINFO2 44160
 const TLS_SLEEP 44288
 const TLS_BW_STDOUT 45056
 const TLS_DSTACK 49408
+const TLS_HDR_SELF 0
+const TLS_HDR_BLOCK 8
+const TLS_HDR_CAPTURE 16
+const TLS_HDR_DSTACK_TOP 24
+const TLS_HDR_DSTACK_LOW 32
+const TLS_HDR_C_RECORD 40
+const TLS_HDR_C_STACKS 48
+const TLS_HDR_FS 64
+const TLS_HDR_SIZE 72
 
 #_threads_on? [*] -> [* | flag]
 # Nonzero once threads run (l2_tls_on): a word with a lock calls its body
@@ -137,6 +168,19 @@ inline :asm _threads_on? {
     je .tls1
     mov rax, [gs:8]
 .tls1:
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#tls_header [*] -> [* | header]
+# The running thread's header (see above), or 0 before threads run.
+:asm tls_header {
+    xor eax, eax
+    cmp qword [rel l2_tls_on], 0
+    je .none
+    mov rax, [gs:0]
+.none:
     sub r12, 8
     mov [r12], rax
 }

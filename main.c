@@ -16037,17 +16037,31 @@ static bool g_emit_uses_libc, g_emit_uses_libm;
 static bool g_emit_c_callbacks;
 static bool is_callback_definition(const AsmDefinition *def);
 
+/* The record of the stack pointers of the thread's C call in r11: the
+ * thread's header's ([gs:40]) once thread headers are on (l2_tls_on), else
+ * l2_c_stacks.  The db is a je over the 9-byte mov. */
+static void emit_c_record_address(FunctionEmitter *builder) {
+    emit_line(builder, "    lea r11, [rel l2_c_stacks]");
+    emit_line(builder, "    cmp qword [rel l2_tls_on], 0");
+    emit_line(builder, "    db 0x74, 0x09");
+    emit_line(builder, "    mov r11, [gs:40]");
+}
+
 /* The call of C function NAME; with callbacks declared, the program's
- * stack pointers are recorded around it (l2_c_stacks), where a callback the
- * function calls finds them. */
+ * stack pointers are recorded around it (the thread's record: see
+ * emit_c_record_address), where a callback the function calls finds them. */
 static void emit_c_call(FunctionEmitter *builder, const char *name) {
     if (g_emit_c_callbacks) {
-        emit_line(builder, "    mov [rel l2_c_stacks], r12");
-        emit_line(builder, "    mov [rel l2_c_stacks + 8], r13");
+        emit_c_record_address(builder);
+        emit_line(builder, "    mov [r11], r12");
+        emit_line(builder, "    mov [r11 + 8], r13");
     }
     emit_line(builder, str_printf(emit_library_mode || emit_pie ? "    call $%s wrt ..plt" : "    call $%s",
                                   extern_symbol(name)));
-    if (g_emit_c_callbacks) emit_line(builder, "    mov qword [rel l2_c_stacks], 0");
+    if (g_emit_c_callbacks) {
+        emit_c_record_address(builder);
+        emit_line(builder, "    mov qword [r11], 0");
+    }
 }
 
 static void emit_extern_call(EmitContext *ctx, FunctionEmitter *builder, Word *word) {
@@ -31194,6 +31208,7 @@ static void emit_libc_main_stub(Emission *emission) {
         "    mov rax, [r12]", ".no_exit_value:", "    add rsp, 8", "    pop r15", "    pop r14", "    pop r13", "    pop r12",
         "    pop rbp", "    pop rbx", "    ret", NULL};
     for (size_t i = 0; head[i]; i++) VEC_PUSH(&emission->text, str_dup(head[i]));
+    if (g_emit_c_callbacks) VEC_PUSH(&emission->text, str_dup("    call l2_threads_init"));
     if (emit_stack_guard) {
         static const char *const guard[] = {"    lea rdi, [rel dstack_guard]", "    call __l2_guard_page",
                                             "    lea rdi, [rel rstack_guard]", "    call __l2_guard_page", NULL};
@@ -31204,6 +31219,31 @@ static void emit_libc_main_stub(Emission *emission) {
     if (emit_coverage) VEC_PUSH(&emission->text, str_dup("    call __l2_install_coverage"));
     for (size_t i = 0; tail[i]; i++) VEC_PUSH(&emission->text, str_dup(tail[i]));
 }
+
+/* A program that declares callbacks runs with thread headers on from its
+ * start (l2_threads_init: the main thread's is l2_main_hdr, its C calls'
+ * record l2_c_stacks), so that a callback C calls on a thread the program
+ * did not start (pthread_create's, a C library's) finds whether it is one:
+ * the header's last cell is the thread pointer ([fs:0]) of the thread it
+ * belongs to.  Such a thread gets a header, a block of the stdlib's state,
+ * a capture block and stacks of its own at its first callback (see
+ * callback_asm_body; kept until the program ends).  Without a C library
+ * (no thread pointer) there is no such thread and the headers stay off.
+ * The header's cells are
+ * threads.sl's: itself, its block, its capture block, its data stack's top
+ * and lowest address, its C calls' record's address, the record (data and
+ * return stack), the thread pointer. */
+static const char *const rt_threads_init[] = {
+    "l2_threads_init:",
+    "    lea rsi, [rel l2_main_hdr]", "    mov [rsi], rsi", "    lea rax, [rel __tls_main]", "    mov [rsi + 8], rax",
+    "    lea rax, [rel list_capture_sp]", "    mov [rsi + 16], rax", "    lea rax, [rel dstack_top]",
+    "    mov [rsi + 24], rax", "    lea rax, [rel dstack]", "    mov [rsi + 32], rax", "    lea rax, [rel l2_c_stacks]",
+    "    mov [rsi + 40], rax", "    mov edi, 0x1003", "    add rsi, 64", "    mov eax, 158", "    syscall",
+    "    sub rsi, 64", "    test rax, rax", "    jnz .off", "    mov rax, [rsi + 64]", "    test rax, rax", "    jz .off",
+    "    mov edi, 0x1001", "    mov eax, 158", "    syscall", "    test rax, rax", "    jnz .off",
+    "    mov qword [rel l2_tls_on], 1",
+    ".off:", "    ret",
+    NULL};
 
 /* The default startup stub (a program without its own _start). */
 static void emit_default_start(Emission *emission) {
@@ -31217,6 +31257,7 @@ static void emit_default_start(Emission *emission) {
         "    mov rax, [r12]", "    add r12, 8", ".no_exit_value:", "    mov rdi, rax", "    mov rax, 60", "    syscall",
         NULL};
     for (size_t i = 0; lines[i]; i++) VEC_PUSH(&emission->text, str_dup(lines[i]));
+    if (g_emit_c_callbacks) VEC_PUSH(&emission->text, str_dup("    call l2_threads_init"));
     if (emit_stack_guard) {
         static const char *const guard[] = {"    lea rdi, [rel dstack_guard]", "    call __l2_guard_page",
                                             "    lea rdi, [rel rstack_guard]", "    call __l2_guard_page", NULL};
@@ -35274,6 +35315,8 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
         if (emit_libc_main) emit_libc_main_stub(&emission);
         else emit_default_start(&emission);
     }
+    if (g_emit_c_callbacks && !emit_library_mode && !user_start)
+        for (size_t i = 0; rt_threads_init[i]; i++) VEC_PUSH(&emission.text, str_dup(rt_threads_init[i]));
     if (!emit_library_mode && (emit_stack_guard || emit_crash_handler || emit_check_dstack || emit_profile
                                || emit_coverage)) {
         emit_runtime_checks_routines(&emission);
@@ -35372,7 +35415,12 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
         VEC_PUSH(&emission.bss, str_printf("__l2_cov: resb %lld", (long long)coverage_size()));
     }
     for (size_t i = 0; i < ctx.generated_bss.len; i++) VEC_PUSH(&emission.bss, ctx.generated_bss.data[i]);
-    if (g_emit_c_callbacks) VEC_PUSH(&emission.bss, str_dup("l2_c_stacks: resq 2"));
+    /* (always: threads.sl's main thread header names it, l2s's too) */
+    VEC_PUSH(&emission.bss, str_dup("l2_c_stacks: resq 2"));
+    if (g_emit_c_callbacks && !emit_library_mode) {
+        VEC_PUSH(&emission.bss, str_dup("alignb 64"));
+        VEC_PUSH(&emission.bss, str_dup("l2_main_hdr: resq 9"));
+    }
     for (size_t i = 0; i < parser->variable_labels.cap; i++) {
         if (!parser->variable_labels.keys || !parser->variable_labels.keys[i]) {
             continue;
@@ -54792,14 +54840,45 @@ static char *callback_asm_body(const char *target, char **arg_types, int count, 
     free(sanitized);
     CBuf b = {0};
     cbuf_puts(&b, "");
+    /* (the record: the thread's, its header's once thread headers are on;
+     * without a C library's thread pointer, the header's 0, every thread
+     * is the program's) */
     char *head = str_printf("\n    lea rax, [rel l2cb_%s]\n    sub r12, 8\n    mov [r12], rax\n    ret\nl2cb_%s:\n"
                             "    push rbp\n    mov rbp, rsp\n    push rbx\n    push r12\n    push r13\n    push r14\n"
-                            "    push r15\n    push qword [rel l2_c_stacks]\n    push qword [rel l2_c_stacks + 8]\n"
-                            "    sub rsp, 8\n    mov rax, [rel l2_c_stacks]\n    test rax, rax\n"
-                            "    jz l2cb_%s_stacks\n    mov r12, rax\n    mov r13, [rel l2_c_stacks + 8]\n"
-                            "l2cb_%s_stacks:\n    sub r12, 512\n    sub r13, 512\n", label, label, label, label);
+                            "    push r15\n    lea rbx, [rel l2_c_stacks]\n    cmp qword [rel l2_tls_on], 0\n"
+                            "    je l2cb_%s_record\n    mov rax, [gs:64]\n    test rax, rax\n    jz l2cb_%s_own\n"
+                            "    cmp rax, [fs:0]\n    je l2cb_%s_own\n",
+                            label, label, label, label, label);
     cbuf_puts(&b, head);
     free(head);
+    /* A thread the program did not start (its thread pointer not its
+     * header's): a header, a block of the stdlib's state, a capture block
+     * and stacks of its own, in one mapping it keeps until the program
+     * ends, made its GS base (core.sl's TLS_HDR_ cells: the header at 0,
+     * the block at 4096, the capture block at 69632, the return stack's
+     * top at 147456, the data stack from there to its top at 212928; the
+     * record its own, starting at the stacks' tops).  The registers but
+     * rax are kept: the arguments are in them. */
+    char *attach = str_printf(
+        "    push rdi\n    push rsi\n    push rdx\n    push rcx\n    push r8\n    push r9\n    push r10\n"
+        "    push r11\n    xor edi, edi\n    mov esi, 212992\n    mov edx, 3\n    mov r10d, 34\n    mov r8, -1\n"
+        "    xor r9d, r9d\n    mov eax, 9\n    syscall\n    cmp rax, -4096\n    ja l2cb_%s_nomem\n"
+        "    mov rdx, rax\n    mov [rdx], rdx\n    lea rcx, [rdx + 4096]\n    mov [rdx + 8], rcx\n"
+        "    lea rcx, [rdx + 69632]\n    mov [rdx + 16], rcx\n    lea rcx, [rdx + 212928]\n    mov [rdx + 24], rcx\n"
+        "    mov [rdx + 48], rcx\n    lea rcx, [rdx + 147456]\n    mov [rdx + 32], rcx\n    mov [rdx + 56], rcx\n"
+        "    lea rcx, [rdx + 48]\n    mov [rdx + 40], rcx\n    mov rcx, [fs:0]\n    mov [rdx + 64], rcx\n"
+        "    mov edi, 0x1001\n    mov rsi, rdx\n    mov eax, 158\n    syscall\n    test rax, rax\n"
+        "    jnz l2cb_%s_nomem\n    pop r11\n    pop r10\n    pop r9\n    pop r8\n    pop rcx\n    pop rdx\n"
+        "    pop rsi\n    pop rdi\n    jmp l2cb_%s_own\nl2cb_%s_nomem:\n    mov edi, 2\n"
+        "    lea rsi, [rel l2cb_%s_nomem_text]\n    mov edx, 55\n    mov eax, 1\n    syscall\n    mov edi, 70\n"
+        "    mov eax, 231\n    syscall\n"
+        "l2cb_%s_nomem_text: db \"error: no memory for the stacks of a callback's thread\", 10\n"
+        "l2cb_%s_own:\n    mov rbx, [gs:40]\nl2cb_%s_record:\n    push qword [rbx]\n    push qword [rbx + 8]\n"
+        "    push rbx\n    mov rax, [rbx]\n    test rax, rax\n    jz l2cb_%s_stacks\n    mov r12, rax\n"
+        "    mov r13, [rbx + 8]\nl2cb_%s_stacks:\n    sub r12, 512\n    sub r13, 512\n",
+        label, label, label, label, label, label, label, label, label, label);
+    cbuf_puts(&b, attach);
+    free(attach);
     if (count) {
         char *line = str_printf("    sub r12, %d\n", 8 * count);
         cbuf_puts(&b, line);
@@ -54843,7 +54922,7 @@ static char *callback_asm_body(const char *target, char **arg_types, int count, 
         if (c_type_is_float(ret_type)) cbuf_puts(&b, "    movq xmm0, rax\n");
         if (c_type_is_single(ret_type)) cbuf_puts(&b, "    cvtsd2ss xmm0, xmm0\n");
     }
-    cbuf_puts(&b, "    add rsp, 8\n    pop qword [rel l2_c_stacks + 8]\n    pop qword [rel l2_c_stacks]\n"
+    cbuf_puts(&b, "    pop rbx\n    pop qword [rbx + 8]\n    pop qword [rbx]\n"
                   "    pop r15\n    pop r14\n    pop r13\n    pop r12\n    pop rbx\n    pop rbp\n    ret\n");
     free(label);
     return b.data;
@@ -72375,14 +72454,13 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
     /* (data cells naming symbols: their addresses, as a program's linker
      * writes them) */
     if (g_ct_data_fixup_len) ct_data_fixups_apply(vm);
-    /* (a string-io word takes a token as its text, as a string) */
-    if (asm_def->effect_string_io) {
-        for (size_t i = 0; i < vm->stack.len; i++) {
-            CtValue *v = &vm->stack.data[i];
-            if (v->kind == CT_TOKEN) {
-                const char *lexeme = v->as.token.lexeme ? v->as.token.lexeme : "";
-                *v = ct_make_str(lexeme);
-            }
+    /* (a string-io word takes a token as its text, as a string: its
+     * argument, the top; the tokens under it stay tokens) */
+    if (asm_def->effect_string_io && vm->stack.len) {
+        CtValue *v = &vm->stack.data[vm->stack.len - 1];
+        if (v->kind == CT_TOKEN) {
+            const char *lexeme = v->as.token.lexeme ? v->as.token.lexeme : "";
+            *v = ct_make_str(lexeme);
         }
     }
     /* (what the compiler printed before the code prints) */

@@ -23,7 +23,13 @@ numbers: a build is the commit it comes from, which both compilers print with
     thread's (depth gave numbers like -16092497601005). mem.sl's
     `stack_bounds_set` is how a coroutine library, the stdlib's or a
     program's own, tells them about its stacks; gen.sl and async.sl use
-    it, and a `throw` caught outside a generator puts the `try`'s back.
+    it, and a `throw` caught outside a generator puts the `try`'s back;
+  - a callback runs on any thread: threads.sl's threads each record their
+    own C calls' stacks (two threads in `qsort` at once crashed), and a
+    thread C started (`pthread_create`'s) gets a header and stacks of its
+    own at its first callback (it crashed). The thread header is public:
+    core.sl's `TLS_HDR_` constants and `tls_header`, for a threads library
+    of a program's own.
 - An l2s built by hand with `-D L2S_FULL_EVAL` opens itself to compile-time
   code: `l2s.NAME` calls l2s's own word NAME, and `l2s-eval` compiles a text
   into the program where it is called (at the top level at once, in a

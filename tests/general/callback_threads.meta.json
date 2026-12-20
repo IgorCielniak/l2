@@ -1,0 +1,6 @@
+{
+  "description": "callbacks C calls on any thread: threads.sl's threads, pthread_create's (given a header and stacks at their first callback) and a thread one of them started",
+  "libs": [
+    "libc.so.6"
+  ]
+}

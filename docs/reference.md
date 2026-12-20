@@ -345,8 +345,13 @@ first deepest; narrower integers extended by their types, a `float` as a double)
 `void`; narrowed back to single precision for `float`). The entry point saves the
 C callee-saved registers. A callback
 runs while the program is inside a C call it made (`qsort` calling a comparison) or
-in a signal handler that interrupted L2 code. Callbacks run only in native code,
-not in the compile-time VM. See [tutorials/calling_c.md](tutorials/calling_c.md).
+in a signal handler that interrupted L2 code, on any thread: each thread's C calls
+record its own stacks (the thread header's `TLS_HDR_C_RECORD`, see core.sl), and a
+thread C started (`pthread_create`'s start routine, a C library's worker) is given
+a header, a block of the stdlib's state and stacks of its own at its first callback,
+which it keeps until the program ends. A program that declares a callback has the
+thread headers on from its start (with a `_start` of its own: from threads.sl's
+first `thread_spawn`). Callbacks run only in native code, not in the compile-time VM. See [tutorials/calling_c.md](tutorials/calling_c.md).
 
 ### `struct`, `cstruct` and `cunion`
 

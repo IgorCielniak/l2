@@ -77,8 +77,9 @@
 #   [t +   40]  data stack top          [t + 48]  return stack top
 #   [t +   56]  native stack top        [t + 64]  thread id (kept)
 #   [t +  128]  the thread's header, its GS segment's base (see core.sl's
-#               tls): itself, its block, its capture block, its data
-#               stack's top and lowest address
+#               tls and TLS_HDR_): itself, its block, its capture
+#               block, its data stack's top and lowest address, its C
+#               calls' record (its own, at 48), the thread pointer
 #   [t + 4096]  alternate signal stack (16 KiB), starting with what the
 #               crash handler knows of the thread's stacks: the data
 #               stack's top and lowest address, the start and end of the
@@ -312,7 +313,7 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 # Compile time: the main thread's header (see core.sl's tls), in .bss.
 word __threads_reserve
     "alignb 64" ct-output-append-bss
-    "__thread_main_hdr: resq 8" ct-output-append-bss
+    "__thread_main_hdr: resq 9" ct-output-append-bss
 end
 immediate compile-only
 __threads_reserve
@@ -334,6 +335,17 @@ __threads_reserve
     mov [rsi + 24], rax
     lea rax, [rel dstack]
     mov [rsi + 32], rax
+    lea rax, [rel l2_c_stacks]  ; its C calls' record: the compilers'
+    mov [rsi + 40], rax
+    mov edi, 0x1003             ; ARCH_GET_FS: the thread pointer
+    add rsi, 64
+    mov eax, 158
+    syscall
+    sub rsi, 64
+    test rax, rax
+    jz .fs
+    mov qword [rsi + 64], 0     ; (none)
+.fs:
     mov edi, 0x1001             ; ARCH_SET_GS
     mov eax, 158                ; arch_prctl
     syscall
@@ -384,13 +396,17 @@ word thread_spawn_sized
                     t @ 40 + t @ size @ + 64 - !
                     t @ 48 + rtop @ !
                     t @ 56 + ntop @ !
-                    # its header: itself, its block, its capture block,
-                    # its data stack's top and lowest address
+                    # its header (core.sl's TLS_HDR_): itself, its block,
+                    # its capture block, its data stack's top and lowest
+                    # address, its C calls' record, the thread pointer
+                    # (this thread's: clone gives it no other)
                     t @ 128 + dup !
                     t @ 136 + t @ 20480 + !
                     t @ 144 + t @ 86016 + !
                     t @ 152 + t @ size @ + 64 - !
                     t @ 160 + rtop @ 4096 + !
+                    t @ 168 + t @ 176 + !
+                    t @ 192 + tls_header TLS_HDR_FS + @ !
                     # what the crash handler knows of the stacks
                     t @ 4096 + t @ size @ + 64 - !
                     t @ 4104 + rtop @ !

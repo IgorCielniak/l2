@@ -39,6 +39,8 @@ const SHARDS 4
 #   tests/general/except_*: libl2c's eval runs the words in its VM, where
 #     except.sl's _try_save (an :asm word saving the native registers)
 #     cannot be gone back to (l2s's eval runs native code, as a program)
+#   tests/general/callback_threads: the VM makes a thread's C calls
+#     itself, recording no stacks for a callback C makes on the thread
 # and for l2s:
 #   tests/general/no_stdlib_stack_word: l2s's eval runs native code on the
 #     caller's stack, in a session with the stdlib loaded: `nip` is there
@@ -59,6 +61,7 @@ word known-differences
         "tests/general/except_uncaught" strlist_push
         # (its threads throw too)
         "tests/general/threads_state" strlist_push
+        "tests/general/callback_threads" strlist_push
     end
 end
 

@@ -16598,6 +16598,34 @@ end
 # The label of a callback's C entry.
 word put-cb-label "l2cb_" type put-name end
 
+#put-cb-attach [*, name | n] -> [*]
+# A callback's code for a thread the program did not start (its thread
+# pointer not its header's): a header, a block of the stdlib's state, a
+# capture block and stacks of its own, in one mapping it keeps until the
+# program ends, made its GS base (core.sl's TLS_HDR_ cells: the header at
+# 0, the block at 4096, the capture block at 69632, the return stack's top
+# at 147456, the data stack from there to its top at 212928; the record
+# its own, starting at the stacks' tops), as l2c's.  The registers but rax
+# are kept: the arguments are in them.
+word put-cb-attach
+    with w wn in
+        "    push rdi\n    push rsi\n    push rdx\n    push rcx\n    push r8\n    push r9\n    push r10\n" type
+        "    push r11\n    xor edi, edi\n    mov esi, 212992\n    mov edx, 3\n    mov r10d, 34\n    mov r8, -1\n" type
+        "    xor r9d, r9d\n    mov eax, 9\n    syscall\n    cmp rax, -4096\n    ja " type w @ wn @ put-cb-label
+        "_nomem\n    mov rdx, rax\n    mov [rdx], rdx\n    lea rcx, [rdx + 4096]\n    mov [rdx + 8], rcx\n" type
+        "    lea rcx, [rdx + 69632]\n    mov [rdx + 16], rcx\n    lea rcx, [rdx + 212928]\n    mov [rdx + 24], rcx\n" type
+        "    mov [rdx + 48], rcx\n    lea rcx, [rdx + 147456]\n    mov [rdx + 32], rcx\n    mov [rdx + 56], rcx\n" type
+        "    lea rcx, [rdx + 48]\n    mov [rdx + 40], rcx\n    mov rcx, [fs:0]\n    mov [rdx + 64], rcx\n" type
+        "    mov edi, 0x1001\n    mov rsi, rdx\n    mov eax, 158\n    syscall\n    test rax, rax\n    jnz " type
+        w @ wn @ put-cb-label "_nomem\n    pop r11\n    pop r10\n    pop r9\n    pop r8\n    pop rcx\n" type
+        "    pop rdx\n    pop rsi\n    pop rdi\n    jmp " type w @ wn @ put-cb-label "_own" say
+        w @ wn @ put-cb-label "_nomem:\n    mov edi, 2\n    lea rsi, [rel " type w @ wn @ put-cb-label
+        "_nomem_text]\n    mov edx, 55\n    mov eax, 1\n    syscall\n    mov edi, 70\n    mov eax, 231\n" type
+        "    syscall" say
+        w @ wn @ put-cb-label "_nomem_text: db \"error: no memory for the stacks of a callback's thread\", 10" say
+    end
+end
+
 word compile-callback
     "callback" sandbox-check
     ds-kw tok @ !
@@ -16666,14 +16694,33 @@ word compile-callback
                         "    push r13" say
                         "    push r14" say
                         "    push r15" say
-                        "    push qword [rel l2_c_stacks]" say
-                        "    push qword [rel l2_c_stacks + 8]" say
-                        "    sub rsp, 8" say
-                        "    mov rax, [rel l2_c_stacks]" say
+                        # (the record: the thread's, its header's once
+                        # thread headers are on; a thread the program did
+                        # not start, whose thread pointer is not its
+                        # header's, gets a header and stacks of its own
+                        # first: put-cb-attach; without a C library's
+                        # thread pointer, the header's 0, every thread is
+                        # the program's)
+                        "    lea rbx, [rel l2_c_stacks]" say
+                        "    cmp qword [rel l2_tls_on], 0" say
+                        "    je " type w @ wn @ put-cb-label "_record" say
+                        "    mov rax, [gs:64]" say
+                        "    test rax, rax" say
+                        "    jz " type w @ wn @ put-cb-label "_own" say
+                        "    cmp rax, [fs:0]" say
+                        "    je " type w @ wn @ put-cb-label "_own" say
+                        w @ wn @ put-cb-attach
+                        w @ wn @ put-cb-label "_own:" say
+                        "    mov rbx, [gs:40]" say
+                        w @ wn @ put-cb-label "_record:" say
+                        "    push qword [rbx]" say
+                        "    push qword [rbx + 8]" say
+                        "    push rbx" say
+                        "    mov rax, [rbx]" say
                         "    test rax, rax" say
                         "    jz " type w @ wn @ put-cb-label "_stacks" say
                         "    mov r12, rax" say
-                        "    mov r13, [rel l2_c_stacks + 8]" say
+                        "    mov r13, [rbx + 8]" say
                         w @ wn @ put-cb-label "_stacks:" say
                         "    sub r12, 512" say
                         "    sub r13, 512" say
@@ -16741,9 +16788,9 @@ word compile-callback
                                 "    cvtsd2ss xmm0, xmm0" say
                             end
                         end
-                        "    add rsp, 8" say
-                        "    pop qword [rel l2_c_stacks + 8]" say
-                        "    pop qword [rel l2_c_stacks]" say
+                        "    pop rbx" say
+                        "    pop qword [rbx + 8]" say
+                        "    pop qword [rbx]" say
                         "    pop r15" say
                         "    pop r14" say
                         "    pop r13" say
@@ -16858,11 +16905,18 @@ word put-c-stacks
 end
 
 word rc-c-stacks
+    # (the record: the thread's header's, [gs:40], once thread headers
+    # are on, else l2_c_stacks, in r11, as l2c's; the db is a je over the
+    # 9-byte mov)
+    "    lea r11, [rel l2_c_stacks]" say
+    "    cmp qword [rel l2_tls_on], 0" say
+    "    db 0x74, 0x09" say
+    "    mov r11, [gs:40]" say
     if
-        "    mov qword [rel l2_c_stacks], 0" say
+        "    mov qword [r11], 0" say
     else
-        "    mov [rel l2_c_stacks], r12" say
-        "    mov [rel l2_c_stacks + 8], r13" say
+        "    mov [r11], r12" say
+        "    mov [r11 + 8], r13" say
     end
 end
 
@@ -53031,6 +53085,27 @@ word put-syscall
     "    ret" say
 end
 
+# A program that declares callbacks runs with thread headers on from its
+# start (l2_threads_init: the main thread's is l2_main_hdr, its C calls'
+# record l2_c_stacks), so that a callback C calls on a thread the program
+# did not start (pthread_create's, a C library's) finds whether it is one:
+# the header's last cell is the thread pointer ([fs:0]) of the thread it
+# belongs to.  Such a thread gets a header, a block of the stdlib's state,
+# a capture block and stacks of its own at its first callback
+# (put-cb-attach, kept until the program ends).  Without a C library (no
+# thread pointer) there is no such thread and the headers stay off.  The
+# header's cells are core.sl's TLS_HDR_ (as l2c's).
+word put-threads-init
+    "l2_threads_init:\n    lea rsi, [rel l2_main_hdr]\n    mov [rsi], rsi\n    lea rax, [rel __tls_main]\n" type
+    "    mov [rsi + 8], rax\n    lea rax, [rel list_capture_sp]\n    mov [rsi + 16], rax\n" type
+    "    lea rax, [rel dstack_top]\n    mov [rsi + 24], rax\n    lea rax, [rel dstack]\n    mov [rsi + 32], rax\n" type
+    "    lea rax, [rel l2_c_stacks]\n    mov [rsi + 40], rax\n    mov edi, 0x1003\n    add rsi, 64\n" type
+    "    mov eax, 158\n    syscall\n    sub rsi, 64\n    test rax, rax\n    jnz .off\n    mov rax, [rsi + 64]\n" type
+    "    test rax, rax\n    jz .off\n    mov edi, 0x1001\n    mov eax, 158\n    syscall\n    test rax, rax\n" type
+    "    jnz .off\n    mov qword [rel l2_tls_on], 1\n" type
+    ".off:\n    ret" say
+end
+
 # The default start: argc and argv kept, the stacks set, main called, the
 # value it leaves the exit code.
 word put-start
@@ -53042,6 +53117,7 @@ word put-start
     "    mov [rel sys_argv], rsi" say
     "    lea r12, [rel dstack_top]" say
     "    lea r13, [rel rstack_top]" say
+    c-cbs @ if "    call l2_threads_init" say end
     put-start-checks
     "    call w_main" say
     "    xor edi, edi" say
@@ -53070,6 +53146,7 @@ word put-libc-main
     "    mov [rel sys_argv], rsi" say
     "    lea r12, [rel dstack_top]" say
     "    lea r13, [rel rstack_top]" say
+    c-cbs @ if "    call l2_threads_init" say end
     put-start-checks
     "    call w_main" say
     "    mov rax, 0" say
@@ -53186,6 +53263,7 @@ word epilogue
         end end
     end
     put-check-routines
+    c-cbs @ opt-lib @ not and own-start @ not and if put-threads-init end
     opt-rtx @ mod-on @ not and if "l2s_lib_text_hi:" say end
     "section .data" say
     nstrings @ for
@@ -53295,6 +53373,10 @@ word epilogue
     "alignb 64" say
     "__tls_main: resb 65536" say
     "l2_c_stacks: resq 2" say
+    c-cbs @ opt-lib @ not and if
+        "alignb 64" say
+        "l2_main_hdr: resq 9" say
+    end
 end
 
 # ---- Runtime bodies as ops --------------------------------------------------

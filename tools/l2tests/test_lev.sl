@@ -822,7 +822,7 @@ test "programs in windows: :term, :run, :repl, a place's line, :doc"
     out "Breakpoint 1, sq at d.sl:4\n4           dup *\n" assert-contains
     out " d.sl                                              4:1  " assert-contains
     last-row "-- INSERT --" assert-contains
-    "d.sl" "import stdlib.sl\n\nword sq\n    dup *\nend\n\nword main\n    7 sq puti cr\n    0\nend\n" ":db\r\e^Ww8G:break\r^Wwirun\r" "24x60" lev
+    "d.sl" "import stdlib.sl\n\nword sq\n    dup *\nend\n\nword main\n    7 sq puti cr\n    0\nend\n" ":db\r\n\e\n^Ww8G:break\r\n^Wwirun\r" "24x60" lev
     out "(l2db) break d.sl:8\nBreakpoint 1 at 0x" assert-contains
     out "Breakpoint 1, main at d.sl:8\n" assert-contains
     "d.sl" "x\n" ":break\r" "6x60" lev

@@ -814,8 +814,10 @@ test "programs in windows: :term, :run, :repl, a place's line, :doc"
     "t.txt" "x\n" ":term printf '\\033]51;open o.txt:3\\007'; sleep 1\r" "14x50" lev
     out " 3 c\n 4 d\n~\n~\n o.txt                                   3:1  All" assert-contains
     # :db: the file built with --debug and run in l2db, in a window that takes
-    # the keys; a stop shown in the file's window; :break from there
-    "d.sl" "import stdlib.sl\n\nword sq\n    dup *\nend\n\nword main\n    7 sq puti cr\n    0\nend\n" ":db\rbreak sq\rrun\r" "24x60" lev
+    # the keys; a stop shown in the file's window; :break from there (each
+    # command a part of its own: one typed ahead while l2db runs the last is
+    # echoed by the terminal, l2db's line editor not reading yet)
+    "d.sl" "import stdlib.sl\n\nword sq\n    dup *\nend\n\nword main\n    7 sq puti cr\n    0\nend\n" ":db\r\nbreak sq\r\nrun\r" "24x60" lev
     out "(l2db) break sq\nBreakpoint 1 at 0x" assert-contains
     out "Breakpoint 1, sq at d.sl:4\n4           dup *\n" assert-contains
     out " d.sl                                              4:1  " assert-contains

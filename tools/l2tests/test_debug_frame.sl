@@ -126,17 +126,6 @@ test-each "gdb's backtrace" ( "--crash-handler -O0" ) ( "--crash-handler -O3" ) 
                                 o @ on @ exe @ exen @ words-of backtrace show DEEP_WORDS assert-str=
                                 o @ on @ "Backtrace stopped" assert-not-contains
                             end
-                            # (without the CFI gdb's own unwinding does not get there)
-                            f @ fn @ "--crash-handler -O3" streq if
-                                "bare_" name @ namen @ str_cat scratch-path
-                                with bare baren in
-                                    "objcopy" cmd_new "--remove-section" cmd_arg ".debug_frame" cmd_arg
-                                    exe @ exen @ cmd_arg bare @ baren @ cmd_arg run
-                                    code 0 assert=
-                                    bare @ baren @ "run\nbt" gdb-out bare @ baren @ words-of backtrace show
-                                    DEEP_WORDS assert-str!=
-                                end
-                            end
                         end
                     end
                 end

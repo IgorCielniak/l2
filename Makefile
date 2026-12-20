@@ -6,7 +6,8 @@
 #                              the C API (L2S_LIB=build/libl2s-l2.a makes l2s link it for eval.sl)
 #   make test                  the corpus through tools/l2test.sl with l2c
 #   make matrix                every suite (build/l2matrix, tools/matrix.sl; MATRIX_ARGS="--target l2s"
-#                              for l2s's, "-j 8", "--only TEXT", "--list")
+#                              for l2s's, "-j 8", "--only TEXT", "--list"; keystone built
+#                              first when tools/vendor/libkeystone.a is missing)
 #   make man                   build/man/man1/l2c.1 and l2.1
 #   make asan                  build/asan/l2c with AddressSanitizer and UBSan
 #   make warnings              main.c with -Wall -Wextra -Werror (library, program, PIC)
@@ -201,7 +202,15 @@ warnings:
 test: all
 	bash tools/l2tests/run.sh tools/l2test.sl -- --compiler $(BUILD)/l2c
 
-matrix: all $(BUILD)/l2matrix
+# (keystone first, as build.sh gets it, when tools/vendor/libkeystone.a is
+# missing: the keystone backend's suites and the tests of l2s's helper need
+# it; the rest then built by a make that links it into l2c)
+matrix:
+	@if [ ! -f tools/vendor/libkeystone.a ]; then \
+	    echo "[make] tools/vendor/libkeystone.a: fetching and building keystone (once)"; \
+	    bash tools/build_keystone_static.sh || { echo "make matrix: building keystone failed (tools/build_keystone_static.sh needs git, network access, a C++ compiler and python3 or cmake and ninja)" >&2; exit 1; }; \
+	fi
+	$(MAKE) all $(BUILD)/l2matrix
 	$(BUILD)/l2matrix $(MATRIX_ARGS)
 
 # (the sanitizer sweep, make asan's build/asan/l2c over every test program,

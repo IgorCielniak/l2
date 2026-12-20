@@ -211,6 +211,22 @@ test "the undo tree: g- g+, :earlier, :later, :undolist"
     out "2        0 s ago" assert-contains
 end
 
+test "writing: :w FILE, :wa, :wqa refused when a buffer cannot be written"
+    # (:w FILE over a file there only with !; a copy when the buffer has a file)
+    "w" scratch-path mkdir_p drop "w/b.txt" "bee\n" write-scratch 2drop
+    "w/a.txt" "ay\n" "ix\e\n:w w/b.txt\r" "6x60" lev last-row "the file exists (add ! to write over it)" assert-str=
+    "w/b.txt" read-scratch "bee\n" assert-str=
+    "w/a.txt" "ay\n" "ix\e\n:w! w/b.txt\r" "6x60" lev
+    "w/b.txt" read-scratch "xay\n" assert-str= "w/a.txt" read-scratch "ay\n" assert-str=
+    # (:w to a place that cannot be written: the buffer's file stays)
+    "w/a.txt" "ay\n" "ix\e\n:w /nonexistent/x\r\n:w\r" "6x60" lev
+    "w/a.txt" read-scratch "xay\n" assert-str=
+    # (:wqa: not while a changed buffer has no file)
+    "w/a.txt" "ay\n" ":tabnew\r\nihello\e\n:wqa\r" "6x60" lev
+    last-row "a changed buffer has no file (:w FILE in it)" assert-str=
+    "w/a.txt" "ay\n" "ix\e\n:sp w/b.txt\r\niy\e\n:wa\r" "8x60" lev last-row "2 written" assert-str=
+end
+
 test "registers, marks, macros"
     text3 "\"ayyj\"ap" "hello world\nsecond line\nhello world\n  third\n" edits
     text3 "\"ayyjyy\"aP" "hello world\nhello world\nsecond line\n  third\n" edits
@@ -219,6 +235,10 @@ test "registers, marks, macros"
     text3 "qaxjq@a" "ello world\necond line\n  third\n" edits
     text3 "qaxjq2@a" "ello world\necond line\n third\n" edits
     text3 "qaxjq@a@@" "ello world\necond line\n third\n" edits
+    # (a macro that calls itself: until a motion cannot move; one with
+    # none: stopped at 100 deep, not crashed)
+    "1\n2\n3\n" "qaqqaA!\ej@aq@a" "1!\n2!\n3!\n" edits
+    "e.txt" "1\n" "qaqqaA!\e@aq@a" "6x40" lev last-row "macros nested too deep" assert-str=
     # (the jump list: Ctrl-O back, Tab forward; its places follow the edits)
     "a\nb\nc\nd\n" "G^Ox" "\nb\nc\nd\n" edits
     "a\nb\nc\nd\n" "G^O\tx" "a\nb\nc\n\n" edits

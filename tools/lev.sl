@@ -345,6 +345,9 @@ global g_quit
 global g_headless
 global g_loop
 global g_msg                    # the message under the windows (a strbuf)
+global g_argx                   # ex-arg's argument with ~ made the home directory (a strbuf)
+global g_failed                 # 1 after an error or a motion that could not move (a macro stops)
+global g_play_depth             # how many macros are being played, one inside another
 global g_msg_err
 global g_cmd                    # the command line (a tui_input)
 global g_cmdkind                # ':', '/' or '?'
@@ -534,7 +537,7 @@ word say g_msg @ strbuf_reset -rot strbuf_append drop g_msg_err 0 ! end
 
 #say-err [*, addr | len] -> [*]
 # Shows the text as an error.
-word say-err say g_msg_err 1 ! end
+word say-err say g_msg_err 1 ! g_failed 1 ! end
 
 #say-str [*, addr | len] -> [*]
 # Shows the text and frees it.
@@ -2112,7 +2115,7 @@ end
 # motion waits for more (a character, the command line).
 word motion-finish
     dup -2 == if drop ret end
-    dup 0 < if drop reset-op g_tstart -1 ! g_jump 0 ! ret end
+    dup 0 < if drop reset-op g_tstart -1 ! g_jump 0 ! g_failed 1 ! ret end
     g_tstart @ 0 >= if g_tstart @ g_tstart -1 ! g_jump 0 ! tobj-finish ret end
     g_op @ if g_jump 0 ! cpos swap g_mkind @ apply-op ret end
     g_jump @ if jump-push g_jump 0 ! end
@@ -2120,6 +2123,13 @@ word motion-finish
     g_mode @ M_NORMAL == if clamp-normal end
     g_keepwant @ not if set-want end
     g_count 0 !
+end
+
+#mfail? [* | pos] -> [* | pos]
+# A motion that moves by a step (h j k l w b e): where it went, a failure
+# (a macro stops) when that is where the cursor is.
+word mfail?
+    dup cpos == g_op @ 0 == and if g_failed 1 ! end
 end
 
 #run-motion [* | q] -> [*]
@@ -3431,8 +3441,15 @@ word play-char
     dup g_last_macro swap !
     g_macros @ swap da_get da_clone
     count1 g_count 0 !
+    # (one inside another: as deep as 100; an error, or a motion that
+    # could not move, stops them all)
+    g_play_depth @ 100 >= if drop da_free "macros nested too deep" say-err ret end
     with keys k in
-        k @ upto drop keys @ da_len upto keys @ swap da_get handle end end
+        g_play_depth g_play_depth @ 1 + ! g_failed 0 !
+        k @ upto drop
+            keys @ da_len upto g_failed @ if drop else keys @ swap da_get handle end end
+        end
+        g_play_depth g_play_depth @ 1 - !
         keys @ da_free
     end
 end
@@ -4001,29 +4018,99 @@ end
 
 #ex-arg [*] -> [*, addr | len]
 # The command's argument, its spaces at the end left out.
-word ex-arg g_arg @ g_argn @ rtrim end
+word ex-arg
+    g_arg @ g_argn @ rtrim
+    with a n in
+        # (~ and ~/...: in the home directory)
+        n @ 0 == if a @ n @ ret end
+        a @ c@ 126 != if a @ n @ ret end
+        n @ 1 > if a @ 1 + c@ 47 != if a @ n @ ret end end
+        "HOME" getenv drop
+        with ha hn in
+            hn @ 0 == if a @ n @ ret end
+            g_argx @ strbuf_reset ha @ hn @ strbuf_append a @ 1 + n @ 1 - strbuf_append strbuf_str
+        end
+    end
+end
 
 #count-arg [*] -> [* | n]
 # A : command's argument as a count: 1 without one.
 word count-arg ex-arg dup 0 == if 2drop 1 ret end parse_int not if drop 1 end end
 
-#ex-write [*] -> [* | ok]
-# :w's work: the buffer to its file (the argument names one): 1 when
-# written.
-word ex-write
-    cbuf Buf.name@ ex-arg nip 0 == and if "not a file's buffer (:w FILE writes it to one)" say-err 0 ret end
-    ex-arg nip 0 > if ctb ex-arg tb_set_path cbuf 0 Buf.name! end
-    ctb tb_path nip 0 == if "no file name" say-err 0 ret end
-    # (a text that does not end its last line gets the newline that does)
-    tlen 0 > if ctb tlen 1 - tb_byte 10 != if tlen "\n" ins end end
-    ctb tb_save
-    dup 0 < if
-        "cannot write " ctb tb_path str_cat ": " str_cat rot strerror str_cat say-str g_msg_err 1 ! 0 ret
+#write-err [*, path, path_len | errno] -> [*]
+# "cannot write PATH: the error's text", said as an error.
+word write-err
+    with a n e in
+        64 strbuf_new "cannot write " strbuf_append a @ n @ strbuf_append ": " strbuf_append
+        e @ strerror strbuf_append strbuf_detach say-str g_msg_err 1 ! g_failed 1 !
     end
-    drop
+end
+
+#text-ended [* | tb] -> [*]
+# A text that does not end its last line gets the newline that does.
+word text-ended
+    with tb in
+        tb @ tb_len 0 > if tb @ dup tb_len 1 - tb_byte 10 != if tb @ dup tb_len "\n" tb_insert end end
+    end
+end
+
+#buf-write [* | buf] -> [* | ok]
+# The buffer to its file: 1 when written (an error said when not).
+word buf-write
+    Buf.tb@
+    with tb in
+        tb @ tb_path nip 0 == if "no file name" say-err 0 ret end
+        tb @ text-ended
+        tb @ tb_save dup 0 < if tb @ tb_path rot write-err 0 ret end
+        drop 1
+    end
+end
+
+#write-said [*] -> [*]
+# "PATH" NL, NB written, of the current buffer.
+word write-said
     64 strbuf_new 34 strbuf_append_char ctb tb_path strbuf_append "\" " strbuf_append
     nlines strbuf_append_int "L, " strbuf_append tlen strbuf_append_int "B written" strbuf_append
     strbuf_detach say-str
+end
+
+#ex-write [*] -> [* | ok]
+# :w's work: the buffer to its file: 1 when written.  :w FILE writes it to
+# that file (one there already only with !): the buffer's file from then on
+# when it had none, else a copy.
+word ex-write
+    cbuf Buf.name@ ex-arg nip 0 == and if "not a file's buffer (:w FILE writes it to one)" say-err 0 ret end
+    ex-arg nip 0 > if
+        ex-arg str_copy
+        with pa pn in
+            ctb tb_path pa @ pn @ streq not if
+                g_bang @ not pa @ pn @ exists? and if
+                    pa @ pn @ str_free "the file exists (add ! to write over it)" say-err 0 ret
+                end
+                ctb tb_path nip 0 > cbuf Buf.name@ 0 == and if
+                    # (a copy: the buffer keeps its file)
+                    ctb text-ended
+                    ctb tb_text
+                    with ta tn in pa @ pn @ ta @ tn @ file_write_atomic ta @ tn @ str_free end
+                    dup 0 < if pa @ pn @ rot write-err pa @ pn @ str_free 0 ret end
+                    drop
+                    64 strbuf_new 34 strbuf_append_char pa @ pn @ strbuf_append "\" " strbuf_append
+                    nlines strbuf_append_int "L, " strbuf_append tlen strbuf_append_int "B written" strbuf_append
+                    strbuf_detach say-str
+                    pa @ pn @ str_free 1 ret
+                end
+                # (no file yet: this one, once it is written)
+                ctb pa @ pn @ tb_set_path
+                cbuf buf-write not if ctb "" tb_set_path pa @ pn @ str_free 0 ret end
+                cbuf 0 Buf.name!
+                pa @ pn @ str_free
+                write-said "write" hooks-run 1 ret
+            end
+            pa @ pn @ str_free
+        end
+    end
+    cbuf buf-write not if 0 ret end
+    write-said
     "write" hooks-run
     1
 end
@@ -4263,12 +4350,26 @@ word ex-subst
     end
 end
 
-#ex-wall [*] -> [*]
-# :wa: every changed buffer written.
+#ex-wall [*] -> [* | ok]
+# :wa: every changed buffer of a file written: 1 when they all were (an
+# error said for one that was not, or that has no file).
 word ex-wall
-    g_bufs @ da_len upto
-        g_bufs @ swap da_get Buf.tb@
-        dup tb_modified? if dup tb_path nip if tb_save drop else drop end else drop end
+    1 0
+    with ok n in
+        g_bufs @ da_len upto
+            g_bufs @ swap da_get
+            with b in
+                b @ Buf.name@ 0 == b @ Buf.tb@ tb_modified? and if
+                    b @ Buf.tb@ tb_path nip 0 == if
+                        "a changed buffer has no file (:w FILE in it)" say-err ok 0 !
+                    else
+                        b @ buf-write if n n @ 1 + ! else ok 0 ! end
+                    end
+                end
+            end
+        end
+        ok @ if n @ int>str " written" str_cat say-str end
+        ok @
     end
 end
 
@@ -4285,8 +4386,9 @@ word define-commands
         0 g_bufs @ da_len upto g_bufs @ swap da_get Buf.tb@ tb_modified? or end
         if "a buffer has changes not written (:wa, or :qa!)" say-err else g_quit 1 ! end
     end ) cmd-define
-    "wa" &ex-wall quot cmd-define
-    "wqa" q( ex-wall g_quit 1 ! ) cmd-define
+    "wa" q( ex-wall drop ) cmd-define
+    "wqa" q( ex-wall if g_quit 1 ! end ) cmd-define
+    "xa" q( ex-wall if g_quit 1 ! end ) cmd-define
     "e" &ex-edit quot cmd-define
     "edit" &ex-edit quot cmd-define
     "sp" q( NK_ROWS ex-split ) cmd-define
@@ -4397,8 +4499,9 @@ word define-command-docs
     "wq" ":wq" "write, then :q" doc-cmd
     "x" ":x" "write when the buffer changed, then :q" doc-cmd
     "qa" ":qa" "quit (refused while a buffer has changes not written: :qa! quits all the same)" doc-cmd
-    "wa" ":wa" "write every changed buffer that has a file" doc-cmd
-    "wqa" ":wqa" "write the changed buffers, then quit" doc-cmd
+    "wa" ":wa" "write every changed buffer (an error for one without a file)" doc-cmd
+    "wqa" ":wqa" "write the changed buffers, then quit (not when one could not be written)" doc-cmd
+    "xa" ":xa" "the same as :wqa" doc-cmd
     "e edit" ":e FILE" "the file in the window (:e! without FILE reads the buffer's file again, its changes dropped)" doc-cmd
     "WINDOWS AND BUFFERS" doc-cmd-head
     "sp split" ":sp [FILE]" "split the window: the file (or this buffer) in a new one above" doc-cmd
@@ -4490,17 +4593,17 @@ end
 # The default keymaps.
 word define-keys
     # motions
-    KM_MOTION "h" q( m-left ) key-map
-    KM_MOTION "<Left>" q( m-left ) key-map
+    KM_MOTION "h" q( m-left mfail? ) key-map
+    KM_MOTION "<Left>" q( m-left mfail? ) key-map
     KM_MOTION "<BS>" q( m-left ) key-map
-    KM_MOTION "l" q( m-right ) key-map
-    KM_MOTION "<Right>" q( m-right ) key-map
+    KM_MOTION "l" q( m-right mfail? ) key-map
+    KM_MOTION "<Right>" q( m-right mfail? ) key-map
     KM_MOTION "<Space>" q( m-right ) key-map
-    KM_MOTION "j" q( m-down ) key-map
-    KM_MOTION "<Down>" q( m-down ) key-map
+    KM_MOTION "j" q( m-down mfail? ) key-map
+    KM_MOTION "<Down>" q( m-down mfail? ) key-map
     KM_MOTION "<C-n>" q( m-down ) key-map
-    KM_MOTION "k" q( m-up ) key-map
-    KM_MOTION "<Up>" q( m-up ) key-map
+    KM_MOTION "k" q( m-up mfail? ) key-map
+    KM_MOTION "<Up>" q( m-up mfail? ) key-map
     KM_MOTION "<C-p>" q( m-up ) key-map
     KM_MOTION "<CR>" q( m-down g_mkind MK_LINE ! dup 0 >= if line-of first-nonblank end g_keepwant 0 ! ) key-map
     KM_MOTION "+" q( m-down dup 0 >= if line-of first-nonblank end g_keepwant 0 ! ) key-map
@@ -4512,12 +4615,12 @@ word define-keys
     KM_MOTION "<End>" q( m-eol ) key-map
     KM_MOTION "gg" q( g_jump 1 ! m-top ) key-map
     KM_MOTION "G" q( g_jump 1 ! m-line ) key-map
-    KM_MOTION "w" q( m-w ) key-map
-    KM_MOTION "W" q( g_big 1 ! m-w ) key-map
-    KM_MOTION "e" q( 1 m-words ) key-map
-    KM_MOTION "E" q( g_big 1 ! 1 m-words ) key-map
-    KM_MOTION "b" q( 2 m-words ) key-map
-    KM_MOTION "B" q( g_big 1 ! 2 m-words ) key-map
+    KM_MOTION "w" q( m-w mfail? ) key-map
+    KM_MOTION "W" q( g_big 1 ! m-w mfail? ) key-map
+    KM_MOTION "e" q( 1 m-words mfail? ) key-map
+    KM_MOTION "E" q( g_big 1 ! 1 m-words mfail? ) key-map
+    KM_MOTION "b" q( 2 m-words mfail? ) key-map
+    KM_MOTION "B" q( g_big 1 ! 2 m-words mfail? ) key-map
     KM_MOTION "f" q( 0 m-fchar ) key-map
     KM_MOTION "F" q( 1 m-fchar ) key-map
     KM_MOTION "t" q( 2 m-fchar ) key-map
@@ -11802,7 +11905,7 @@ end
 word lev-init
     8 da_new g_bufs swap !
     8 da_new g_wins swap !
-    64 strbuf_new g_msg swap !
+    64 strbuf_new g_msg swap ! 64 strbuf_new g_argx swap !
     tui_input_new g_cmd swap !
     strlist_new g_hist swap !
     8 da_new g_pend swap !

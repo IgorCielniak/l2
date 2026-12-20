@@ -80,6 +80,9 @@
 #   500 q( ... ) after                     # once, in 500 ms (on a terminal)
 #
 #   "write" q( ... ) on                    # after a write; "open": a file first shown
+#   "win" mode-define                      # a mode: its keys first, then normal mode's
+#   "win" "h" q( ... ) mode-map            # (Esc, or mode-leave, leaves it)
+#   "<C-w>m" q( "win" mode-enter ) nmap    # mode names the mode; keys types keys
 #
 # and edits with cursor cursor! insert delete buf-text line-text
 # line-count cur-line buf-path message error popup, shows text with pane
@@ -235,6 +238,9 @@ global g_charq                  # the word a character goes to next (f t r m ' "
 global g_charq_arg
 global g_maps                   # the keymaps: a smap each (keys -> quotation)
 global g_prefs                  # each keymap's prefixes (a smap each)
+global g_umodes                 # the scripts' modes: name -> keymap (a smap)
+global g_umode                  # the script's mode the editor is in (its keymap), or 0
+global g_umode_label            # "-- NAME --" (a strbuf)
 global g_mkind                  # the motion's kind (MK_...)
 global g_keepwant               # 1 after j, k: the column kept
 global g_want_end               # 1 after $
@@ -3099,7 +3105,8 @@ word normal-key
         g_ctrlw @ if g_ctrlw 0 ! k @ ctrlw-char g_count 0 ! ret end
         k @ TUI_KEY_ESC == g_pend @ da_len 0 == and if
             g_op @ g_count @ or g_regsel @ 0 >= or if reset-op ret end
-            g_mode @ M_NORMAL != if visual-end clamp-normal end
+            g_mode @ M_NORMAL != if visual-end clamp-normal ret end
+            g_umode @ if mode-leave end
             ret
         end
         # a count
@@ -3114,6 +3121,15 @@ word normal-key
         g_op @ if g_pend @ da_len 1 == k @ g_op @ == and if g_pend @ da_clear drop op-lines ret end end
         g_pend @ keys-enc
         with ea en in
+            g_op @ 0 == g_umode @ and g_mode @ M_NORMAL == and if
+                g_umode @ ea @ en @ km-get
+                if
+                    ea @ en @ str_free g_pend @ da_clear drop qcall
+                    g_charq @ 0 == if g_count 0 ! end
+                    ret
+                end
+                drop
+            end
             g_op @ 0 == if
                 g_mode @ M_NORMAL == if KM_NORMAL else KM_VISUAL end ea @ en @ km-get
                 if
@@ -3129,6 +3145,7 @@ word normal-key
             drop
             g_op @ 0 == if g_mode @ M_NORMAL == if KM_NORMAL else KM_VISUAL end ea @ en @ km-prefix? else 0 end
             KM_MOTION ea @ en @ km-prefix? or
+            g_op @ 0 == g_umode @ and g_mode @ M_NORMAL == and if g_umode @ ea @ en @ km-prefix? or end
             ea @ en @ str_free
             not if reset-op end
         end
@@ -4307,6 +4324,16 @@ word draw-info
     end
 end
 
+#mode-label [*] -> [*, addr | len]
+# The mode, as the last row shows it.
+word mode-label
+    g_mode @ M_INSERT == if "-- INSERT --" ret end
+    g_mode @ M_VISUAL == if "-- VISUAL --" ret end
+    g_mode @ M_VLINE == if "-- VISUAL LINE --" ret end
+    g_umode @ g_mode @ M_NORMAL == and if g_umode_label @ strbuf_str ret end
+    ""
+end
+
 #draw-popup [*, rows | cols] -> [*]
 # K's text in a box by the cursor (below it, or above when there is no
 # room), wrapped to fit.
@@ -4357,12 +4384,8 @@ word draw
         g_msg @ strbuf_len if
             g_scr @ rows @ 1 - 0 g_msg @ strbuf_str g_msg_err @ if TUI_RED tui_color else 0 end cols @ tui_put_pad
         else
-            g_mode @ M_NORMAL == if rows @ cols @ draw-info end
-            g_mode @ M_INSERT == if "-- INSERT --" else
-                g_mode @ M_VISUAL == if "-- VISUAL --" else
-                    g_mode @ M_VLINE == if "-- VISUAL LINE --" else "" end
-                end
-            end
+            g_mode @ M_NORMAL == g_umode @ not and if rows @ cols @ draw-info end
+            mode-label
             with ma mn in g_scr @ rows @ 1 - 0 ma @ mn @ TUI_BOLD tui_put drop end
             g_macro @ if
                 g_scr @ rows @ 1 - 20 "recording @" TUI_BOLD tui_put
@@ -5391,7 +5414,15 @@ word run-l2
     capture-begin
     depth 2 -
     with a n d in
-        a @ n @ eval
+        0
+        with thrown in
+            # (an error thrown: reported, what the code left dropped)
+            try a @ n @ eval catch script-error thrown 1 ! end
+            thrown @ if
+                while depth d @ > do drop end
+                capture-end str_free ret
+            end
+        end
         depth d @ - 0 max
         with left in
             left @ 0 > if left @ left-text puts end
@@ -5431,15 +5462,21 @@ word source
             with oa on in
                 g_owner ka @ ! g_owner_n kn @ !
                 capture-begin
-                a @ n @ eval_file
-                capture-end l2_eval_last_failed
-                g_owner oa @ ! g_owner_n on @ !
-                with outa outn failed in
-                    failed @ if ka @ kn @ unload-owner drop end
-                    ka @ kn @ str_free
-                    failed @ outn @ 0 == and if "error in " a @ n @ str_cat say-str g_msg_err 1 ! outa @ outn @ str_free 0 ret end
-                    outa @ outn @ failed @ show-output
-                    failed @ not
+                depth 0
+                with d thrown in
+                    # (an error thrown at the top of the file: reported)
+                    try a @ n @ eval_file catch script-error thrown 1 ! end
+                    while depth d @ > do drop end
+                    capture-end l2_eval_last_failed thrown @ or
+                    g_owner oa @ ! g_owner_n on @ !
+                    with outa outn failed in
+                        failed @ if ka @ kn @ unload-owner drop end
+                        ka @ kn @ str_free
+                        thrown @ outn @ 0 == and if outa @ outn @ str_free 0 ret end
+                        failed @ outn @ 0 == and if "error in " a @ n @ str_cat say-str g_msg_err 1 ! outa @ outn @ str_free 0 ret end
+                        outa @ outn @ failed @ show-output
+                        failed @ not
+                    end
                 end
             end
         end
@@ -5494,6 +5531,70 @@ word vmap with a n q in KM_VISUAL a @ n @ q @ script-q key-map end end
 # ... as a motion (in normal and visual mode, and after an operator): the
 # quotation leaves the position to go to.
 word omap with a n q in KM_MOTION a @ n @ q @ key-map end end
+
+#mode-define [*, name | name_len] -> [*]
+# A mode of the script's: the keys mapped in it (mode-map) first, the others
+# as in normal mode; Esc leaves it.  A name defined again is the same mode.
+word mode-define
+    with a n in
+        g_umodes @ a @ n @ smap_has? nip if ret end
+        g_umodes @ a @ n @ g_maps @ da_len smap_set g_umodes swap !
+        g_maps 64 smap_new push g_prefs 64 smap_new push
+    end
+end
+
+#mode-km [*, name | name_len] -> [* | keymap]
+# A script's mode's keymap (an error, thrown, for a name none defined).
+word mode-km
+    with a n in
+        g_umodes @ a @ n @ smap_get rot drop if ret end
+        drop "no mode " a @ n @ str_cat throw_msg 0
+    end
+end
+
+#mode-map [*, mode, mode_len, notation, notation_len | q] -> [*]
+# Maps the keys in a script's mode (mode-define) to the quotation.
+word mode-map
+    with ma mn a n q in ma @ mn @ mode-km a @ n @ q @ script-q key-map end
+end
+
+#mode-enter [*, name | name_len] -> [*]
+# Into a script's mode, from normal mode (visual mode's selection ends).
+word mode-enter
+    2dup mode-km
+    with a n km in
+        visual-end
+        g_mode @ M_INSERT == if g_mode M_NORMAL ! clamp-normal end
+        g_umode km @ !
+        g_umode_label @ strbuf_reset "-- " strbuf_append a @ n @ strbuf_append " --" strbuf_append drop
+    end
+end
+
+#mode-leave [*] -> [*]
+# Out of a script's mode, back to normal mode.
+word mode-leave g_umode 0 ! end
+
+#keys [*, notation | notation_len] -> [*]
+# The keys (written as nmap reads them) handled as if typed.
+word keys
+    parse-keys
+    with ks in
+        ks @ da_len upto ks @ swap da_get handle end
+        ks @ da_free
+    end
+end
+
+#mode [*] -> [*, addr | len]
+# The mode the editor is in: normal, insert, visual, visual-line, command,
+# or a script's mode's name.
+word mode
+    g_umode @ if g_umode_label @ strbuf_str 6 - swap 3 + swap ret end
+    g_mode @ M_INSERT == if "insert" ret end
+    g_mode @ M_VISUAL == if "visual" ret end
+    g_mode @ M_VLINE == if "visual-line" ret end
+    g_mode @ M_CMD == if "command" ret end
+    "normal"
+end
 
 #command [*, name, name_len | q] -> [*]
 # Defines :NAME (cmd-arg is what follows it).
@@ -5671,6 +5772,7 @@ word lev-init
     8 da_new g_pend swap !
     8 da_new g_maps swap ! 8 da_new g_prefs swap !
     KM_COUNT upto drop g_maps 64 smap_new push g_prefs 64 smap_new push end
+    16 smap_new g_umodes swap ! 32 strbuf_new g_umode_label swap !
     28 da_new g_regs swap ! 28 da_new g_reglines swap !
     28 upto drop g_regs 16 strbuf_new push g_reglines 0 push end
     27 da_new g_macros swap !

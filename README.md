@@ -1545,11 +1545,15 @@ come back), and so does an error in the script. A script maps keys and defines c
 "write" q( "saved " buf-path str_cat message ) on # hooks: "write", "open" (a file first shown)
 "notes" q( "[notes]" "a\nb\n" pane ) command      # a window of text
 "make" q( "make -j8" run ) command               # a program in a terminal window
+"win" mode-define                                 # a mode: its keys first, then normal mode's
+"win" "h" q( "<C-w>h" keys ) mode-map                 # (Esc or mode-leave leaves it; mode names it)
+"<C-w>m" q( "win" mode-enter ) nmap
 ```
 
 The script API includes `cursor`, `cursor!`, `insert`, `delete`, `buf-text`,
 `line-text`, `line-count`, `cur-line`, `buf-path`, `message`, `error`, `popup`,
-`pane` and `run`,
+`pane`, `run`, `keys` (typed as if by the user), `mode-define`, `mode-map`, `mode-enter`,
+`mode-leave` and `mode`,
 and every other word of the editor's is callable too. What a script prints shows as
 a message. An error thrown in a script (except.sl's `throw`) is reported, and so is
 one that doesn't compile; the editor goes on. The session gets only the compile-time

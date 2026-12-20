@@ -360,6 +360,23 @@ end
 # directory).
 word init "init.sl" 2swap write-scratch 2drop __lev_init "init.sl" drop ! end
 
+test "scripting: a script's modes, keys"
+    "\"win\" mode-define\n\"win\" \"h\" q( \"left\" message ) mode-map\n\"win\" \"q\" q( mode-leave ) mode-map\n\"<C-y>\" q( \"win\" mode-enter ) nmap\n\"<C-u>\" q( mode message ) nmap\n\"<C-u>\" q( mode message ) vmap\n\"zz\" q( \"jj\" keys ) nmap\n" init
+    "m.txt" "a\nb\nc\nd\n" "^Y" "6x40" lev last-row "-- win --" assert-str=
+    "m.txt" "a\nb\nc\nd\n" "^Yh" "6x40" lev last-row "left" assert-str=
+    # (the other keys as in normal mode, the mode kept)
+    "m.txt" "a\nb\nc\nd\n" "^Yj" "6x40" lev last-row "-- win --" assert-str= out "2:1" assert-contains
+    "m.txt" "a\nb\nc\nd\n" "^Y^U" "6x40" lev last-row "win" assert-str=
+    # (Esc and mode-leave leave it)
+    "m.txt" "a\nb\nc\nd\n" "^Y^[^U" "6x40" lev last-row "normal" assert-str=
+    "m.txt" "a\nb\nc\nd\n" "^Yq^U" "6x40" lev last-row "normal" assert-str=
+    "m.txt" "a\nb\nc\nd\n" "v^U" "6x40" lev last-row "visual" assert-str=
+    # keys: typed as if by the user
+    "m.txt" "a\nb\nc\nd\n" "zz" "6x40" lev out "3:1" assert-contains
+    "m.txt" "a\nb\nc\nd\n" ":l2 \"nope\" mode-enter\r" "6x40" lev last-row "no mode nope" assert-contains
+    __lev_init 0 !
+end
+
 test "an L2 file: :rename"
     # (the word at the cursor, in the L2 buffers open: its uses, &NAME, its
     # definition and its effect comment; one change for u)
@@ -411,6 +428,9 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
     "s.txt" "abc\n" ":l2 \"hi\" puts\r" "6x40" lev last-row "hi" assert-str=
     "s.txt" "abc\n" ":l2 line-count cur-line\r" "6x40" lev last-row "[1 0]" assert-str=
     "s.txt" "abc\n" ":l2 nosuchword\r" "6x80" lev last-row "unknown word 'nosuchword'" assert-contains
+    # (an error thrown: reported, and the editor goes on)
+    "s.txt" "abc\n" ":l2 \"it broke\" throw_msg\r" "6x80" lev last-row "script: it broke" assert-str=
+    "s.txt" "abc\n" ":l2 1 \"it broke\" throw_msg\r:l2 7\r" "6x80" lev last-row "[7]" assert-str=
     # maps and commands, calling the editor's words
     "\"<C-t>\" q( \"<\" insert ) nmap\n\"wrap\" q( 0 cursor! \"(\" insert buf-text nip 1 - cursor! \")\" insert ) command\n\"Q\" q( 0 ) omap\n" init
     "s.txt" "abc\n" "l^T:w\r" "6x40" lev "s.txt" read-scratch "a<bc\n" assert-str=

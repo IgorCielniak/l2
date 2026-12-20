@@ -11,6 +11,10 @@ numbers: a build is the commit it comes from, which both compilers print with
   where, the data and return stacks, regs, x, list. `libs/elf.sl` reads an
   ELF program's sections, symbols and DWARF line table, and decodes L2's
   labels (`elf_word_name`, l2prof's before). tools/l2tests/test_l2db.sl.
+- lev: scripts' modes (`mode-define`, `mode-map`, `mode-enter`, `mode-leave`,
+  `mode`: a mode's keys first, the others normal mode's, Esc leaves it) and
+  `keys` (keys handled as if typed). An error thrown by `:l2` code or at a
+  script's top level is reported; it ended lev before.
 - lev: `:db [ARGS]` (the file in l2db, in a window; each stop shown in the
   file's window, by an OSC 51 `show` request), `:break` (a breakpoint at the
   cursor's line, sent to it).

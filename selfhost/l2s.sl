@@ -20638,6 +20638,11 @@ inline :asm wp-cap { lea rax, [rel l2s_vars + 0x3978]
     sub r12, 8
     mov [r12], rax
 } ;       # many, the room
+inline :asm ct-rtstr { lea rax, [rel l2s_vars + 0x43f8]
+    sub r12, 8
+    mov [r12], rax
+} ;    # a string literal pushes its address and length,
+                                        # as a program's (the REPL's input)
 inline :asm ct-tail { lea rax, [rel l2s_vars + 0x3980]
     sub r12, 8
     mov [r12], rax
@@ -29955,6 +29960,13 @@ word ct-rt-check
     end
 end
 
+#cpush-rtstr [* | rec] -> [*]
+# A string as a program has it: its address, then its length.
+word cpush-rtstr
+    str-text
+    with a n in a @ cpush-int n @ cpush-int end
+end
+
 #ct-run [*, code, fp | ip] -> [*]
 # The operations from ip on, until a return.
 word ct-run
@@ -29965,7 +29977,7 @@ word ct-run
             with op arg in
                 op @ match
                     [1] => arg @ cpush-int
-                    [2] => arg @ val@ cpush
+                    [2] => arg @ val@ over 1 == ct-rtstr @ and if nip cpush-rtstr else cpush end
                     [3] =>
                         ct-op-loc @
                         with ol in
@@ -46404,8 +46416,10 @@ end
 
 #repl-eval [*, a | n] -> [*]
 # An input that is L2: definitions compiled; the rest run as a
-# word, on the stack the earlier inputs left.
+# word, on the stack the earlier inputs left, as a program runs (a string
+# its address and length, as l2c's REPL; not the definitions' macros).
 word repl-eval
+    ct-rtstr 0 !
     with a n in
         0
         with i in
@@ -46441,7 +46455,9 @@ word repl-eval
                         ct-floor ct-stack !
                         ct-args 0 ! emit-direct 0 !
                         ct-eb-base ct-eb-n @ !
+                        ct-rtstr 1 !
                         e @ ct-call
+                        ct-rtstr 0 !
                         ct-eb-n ct-eb-base @ !
                         ct-floor ofl @ ! ct-args oargs @ ! ct-eb-base oeb @ ! emit-direct odir @ !
                     end

@@ -6,6 +6,13 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The REPL (both compilers) keeps output that ends without a newline: `1 1 +
+  puti` printed `2` and the prompt's redraw wrote over it. The line editor
+  (main.c's and `stdlib/linedit.sl`'s, so any program on it) starts the
+  prompt on a line of its own when the cursor is not at the start of one. In
+  l2s's REPL a string is its address and length, as in a program and in
+  l2c's REPL: `"ab" drop c@`, `str_copy` and `str_cat` failed there with a
+  stack underflow.
 - `libs/tui.sl` is a library for terminal interfaces: raw mode (restored by
   tui_end, on SIGINT, SIGTERM, SIGHUP and SIGQUIT and around Ctrl-Z), the
   alternate screen, the terminal's size and SIGWINCH, keys decoded (arrows,

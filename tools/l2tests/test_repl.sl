@@ -2,7 +2,8 @@
 # terminal: line editing (the cursor keys, Backspace, Ctrl-A/E/U/W), the
 # history (Up, and the file it is kept in), Tab completion (one candidate
 # put in, several listed), Ctrl-C dropping a definition being typed,
-# Ctrl-D ending the session.  The REPL runs on a pseudo-terminal this test
+# Ctrl-D ending the session, output without a newline kept before the next
+# prompt.  The REPL runs on a pseudo-terminal this test
 # opens (/dev/ptmx), in the scratch directory; a key is sent, then the
 # output read until it has been quiet a while.
 #
@@ -198,6 +199,23 @@ test "editing a line and the history"
     end
     "build/repl_history" scratch-path exists? assert-true
     "build/repl_history" read-scratch "2 3 +\n2 4 +\n:stack\n" assert-contains
+end
+
+test "output without a newline stays before the next prompt"
+    # (`2 puti` leaves the cursor after the 2: the prompt's line editor
+    # redraws its line from its start, so it first writes a line of spaces
+    # (the terminal's width, 80 when it gives none) and a carriage return,
+    # which wrap past the 2 to a line of their own)
+    "--repl" pty-start
+    with p in
+        p @ "1 1 + puti\r" pty-send
+        p @ 16 + @ dup strbuf_data swap strbuf_len
+        "2" "                                                                                \r" str_cat
+        assert-contains
+        p @ "\"hi\" puts\r" pty-send
+        p @ pty-text "hi\n" assert-contains
+        p @ pty-end 0 assert=
+    end
 end
 
 test "the history kept between sessions"

@@ -483,21 +483,45 @@ word __le_unspace
     while dup 0 > if over over + 1 - c@ ' ' == else 0 end do 1 - end
 end
 
+#__le_cols [*] -> [* | cols]
+# The terminal's width (TIOCGWINSZ on stdout), 80 when it gives none.
+word __le_cols
+    80 8 alloc
+    with width ws in
+        1 0x5413 ws @ 3 16 syscall 0 == if
+            ws @ 2 + c@ ws @ 3 + c@ 8 shl bor
+            dup 0 > if width swap ! else drop end
+        end
+        ws @ 8 free
+        width @
+    end
+end
+
+#__le_fresh_line [*] -> [*]
+# Starts the prompt on a line of its own when the output before it left
+# the cursor after the start of a line (`1 puti` writes no newline): as
+# many spaces as the terminal is wide end on the same line from its start
+# (the cursor waits at its end) and wrap to the next line from anywhere
+# after it; a carriage return then goes back to the start of the line they
+# ended on.  Nothing is read from the terminal, so typed-ahead input is
+# left alone.
+word __le_fresh_line
+    __le_cols
+    dup 1 + alloc
+    with n buf in
+        buf @ n @ 32 memset_bytes
+        buf @ n @ + '\r' c!
+        buf @ n @ 1 + __le_write
+        buf @ n @ 1 + free
+    end
+end
+
 #__le_list [* | le] -> [*]
 # The candidates listed in columns, below the line.
 word __le_list
     with le in
-        80
+        __le_cols
         with width in
-            # (the terminal's width: TIOCGWINSZ)
-            8 alloc
-            with ws in
-                1 0x5413 ws @ 3 16 syscall 0 == if
-                    ws @ 2 + c@ ws @ 3 + c@ 8 shl bor
-                    dup 0 > if width swap ! else drop end
-                end
-                ws @ 8 free
-            end
             0
             with w in
                 le @ 136 + @ for
@@ -657,6 +681,7 @@ word le_read
         le @ __le_raw
         le @ 80 + @ 0
         with hi eof in
+            __le_fresh_line
             le @ pa @ pn @ pw @ 0 __le_refresh
             begin
                 __le_getc

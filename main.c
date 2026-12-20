@@ -64847,6 +64847,22 @@ static void le_set(CBuf *b, size_t *pos, const char *s) {
     *pos = b->len;
 }
 
+/* Starts the prompt on a line of its own when the output before it left the
+ * cursor after the start of a line (`1 puti` writes no newline): as many
+ * spaces as the terminal is wide end on the same line from its start (the
+ * cursor waits at its end) and wrap to the next line from anywhere after it;
+ * a carriage return then goes back to the start of the line they ended on.
+ * Nothing is read from the terminal, so typed-ahead input is left alone. */
+static void le_fresh_line(void) {
+    struct winsize ws;
+    size_t width = ioctl(1, TIOCGWINSZ, &ws) == 0 && ws.ws_col ? ws.ws_col : 80;
+    char *spaces = (char *)xmalloc(width + 1);
+    memset(spaces, ' ', width);
+    spaces[width] = '\r';
+    le_write(spaces, width + 1);
+    free(spaces);
+}
+
 static void le_refresh(const char *prompt, size_t prompt_width, CBuf *b, size_t pos) {
     CBuf o = {0};
     cbuf_puts(&o, "\r");
@@ -64954,6 +64970,7 @@ static char *le_read(LineEd *le, const char *prompt, size_t prompt_width, LeComp
     size_t pos = 0, hi = le->hist.len;
     char *editing = NULL;      /* the line written before the history was browsed */
     bool eof = false;
+    le_fresh_line();
     le_refresh(prompt, prompt_width, &b, pos);
     for (;;) {
         int c = le_getc();

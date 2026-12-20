@@ -13,7 +13,7 @@
 # checked.
 #
 # Also: the compiler's table of the compile-time built-ins' effects
-# (main.c's ct_effect_table) is the one docs.py's reference documents.
+# (main.c's ct_effect_table) is the one docs/compile_time_reference.txt documents.
 #
 #   build/l2c tools/l2tests/test_c_stack_check.sl -o build/l2tests/test_c_stack_check
 #   build/l2tests/test_c_stack_check
@@ -54,13 +54,14 @@ word row
 end
 
 #documented-rows [*] -> [* | sl]
-# The rows of the effects docs.py's reference documents: its
-# `"  name  [ins] -> [outs]"` lines, the first for a name, leaving out a
-# name whose effect has a side written with "...".  (docs.py is the frozen
-# Python compiler's tool: it is read, not run.)
+# The rows of the effects docs/compile_time_reference.txt documents: its
+# `  name  [ins] -> [outs]` lines, the first for a name, leaving out a
+# name whose effect has a side written with "...".
 word documented-rows
-    "docs.py" root-path file_read not if 2drop "cannot read docs.py" fail-test strlist_new ret end
-    "\"  ([^\\s\"]+)\\s+\\[([^\\]]*)\\]\\s*->\\s*\\[([^\\]]*)\\]" 0 regex_compile
+    "docs/compile_time_reference.txt" root-path file_read not if
+        2drop "cannot read docs/compile_time_reference.txt" fail-test strlist_new ret
+    end
+    "(?m)^  ([^\\s\"]+)\\s+\\[([^\\]]*)\\]\\s*->\\s*\\[([^\\]]*)\\]" 0 regex_compile
     strlist_new strlist_new 0
     with t tn re seen rows at in
         begin

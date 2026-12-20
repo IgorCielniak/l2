@@ -1687,14 +1687,16 @@ test-each "docs" ( "" ) ( "--docs-query;list" ) ( "--docs-query;nothing such" )
     end
 end
 
+# (the Python compiler's options, gone with it: unknown to both)
 @timeout 300000
 test-each "docs: --docs-html and --docs-serve" ( "--docs-html" ) ( "--docs-serve" )
     need-l2s
     with o on in
         beside-stdlib
-        scratch ref-in o @ on @ cmd_arg "x.html" cmd_arg run rep-all
+        scratch ref-in o @ on @ cmd_arg "x.html" cmd_arg run
+        code 0 assert!= err "unknown option: " o @ on @ str_cat assert-contains
         scratch "l2s" scratch-path cmd-in o @ on @ cmd_arg "x.html" cmd_arg run
-        o @ on @ rep-all vs
+        code 0 assert!= err "unknown option: " o @ on @ str_cat assert-contains
     end
 end
 

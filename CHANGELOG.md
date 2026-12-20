@@ -6,6 +6,14 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The Python compiler is gone: `main.py`, `l2_main.py`, `l2_client.py` and
+  `docs.py` are deleted (frozen since 2026-12-06, run by no test or CI job
+  since 2026-12-18). Its compile-time reference, Q&A and philosophy texts are
+  `docs/compile_time_reference.txt`, `docs/faq.txt` and `docs/philosophy.txt`;
+  test_c_stack_check reads the effects it documents from the first.
+  `--docs-serve` and `--docs-html` are unknown options to l2c and l2s now
+  (they pointed to `main.py`), `l2 --compiler python` says the compiler is
+  gone, and l2c's help describes `--check-integrity` as what it checks.
 - `l2 fmt`, and the vim and emacs indentation, take an `if` after an `else`
   on its line as the chain's (`else COND if`, closed by one `end`) only in
   the else's own block, as the tree-sitter scanner does: the `if` of `1 if 2

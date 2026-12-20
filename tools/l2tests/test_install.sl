@@ -41,7 +41,7 @@ test "make install and make uninstall"
             p @ pn @ "bin/l2c" path_join cmd_new "p.sl" cmd_arg "-o" cmd_arg "p" cmd_arg w @ wn @ cmd_cwd run ok
             "work/p" exe-out "installed\n" assert-str=
             # (L2_COMPILER=l2c: the installed l2 runs the installed l2c, or
-            # fails, not falling back to main.py)
+            # fails, not falling back to l2s)
             p @ pn @ "bin/l2" path_join cmd_new "run" cmd_arg "p.sl" cmd_arg w @ wn @ cmd_cwd
             "XDG_CACHE_HOME" w @ wn @ ".cache" path_join cmd_env "L2_COMPILER" "l2c" cmd_env run
             code 0 assert=

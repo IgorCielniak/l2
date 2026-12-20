@@ -1,6 +1,6 @@
 # A small HTTP/1.1 server written in plain L2 on raw Linux syscalls.
 #
-#   python3 main.py examples/http_server.sl -o http_server
+#   build/l2c examples/http_server.sl -o http_server
 #   ./http_server            # listens on 127.0.0.1:8080
 #   ./http_server 9000       # or on another port
 #

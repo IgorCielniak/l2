@@ -96,7 +96,7 @@ test "l2 debug"
     with src srcn in
         "bin" scratch-path mkdir_p drop
         "bin/gdb" "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done\n" write-scratch 493 chmod drop
-        # (L2_COMPILER=l2c: l2 fails without l2c, not falling back to main.py)
+        # (L2_COMPILER=l2c: l2 fails without l2c, not falling back to l2s)
         "l2" root-path cmd_new "debug" cmd_arg src @ srcn @ cmd_arg "x" cmd_arg "y" cmd_arg scratch cmd_cwd
         "PATH" "bin" scratch-path ":" str_cat "PATH" getenv drop str_cat cmd_env
         "XDG_CACHE_HOME" ".c" scratch-path cmd_env

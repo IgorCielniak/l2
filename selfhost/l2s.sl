@@ -37309,14 +37309,6 @@ word long-option?
         a @ n @ "--repl" s= if opt-repl 1 ! 1 ret end
         a @ n @ "--dbg" s= if opt-dbg 1 ! 1 ret end
         a @ n @ "--docs" s= if docs-option end
-        a @ n @ "--docs-html" s= a @ n @ "--docs-serve" s= or if
-            ct-tb-n @
-            with s in
-                "[error] " tb-append a @ n @ tb-append " is only in the Python compiler: run python main.py " tb-append
-                a @ n @ tb-append '\n' tb-byte
-                2 ct-tb s @ + ct-tb-n @ s @ - write-all 2 exit
-            end
-        end
         a @ n @ "--libc" s= if opt-libc 1 ! 1 ret end
         a @ n @ "--check-integrity" s= if check-integrity end
         a @ n @ "--lint" s= if warn-redef 1 ! lint-on 255 ! 1 ret end

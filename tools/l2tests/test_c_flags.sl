@@ -19,8 +19,8 @@
 # * --help: every option it lists is one the compiler takes;
 # * --run runs the program and exits with its status, `--` passes it
 #   arguments (--script too); --dbg, --run with --no-artifact are refused;
-#   --check-integrity, --docs and --check work, --docs-serve points to
-#   main.py, and the Python compiler's daemon options are unknown.
+#   --check-integrity, --docs and --check work, and the Python compiler's
+#   options (--docs-serve, its daemon's) are unknown.
 #
 # Each compile runs from the root with --temp-dir SCRATCH/build (before a
 # `--`), as the Python test (tools/test_c_flags.py) ran it.
@@ -356,15 +356,15 @@ test "--run and refusals"
             rc 7 assert=
             tout trim "2" assert-str=
         end
-        # --check-integrity, --docs, --check; --docs-serve is main.py's, and
-        # its daemon's options are not l2c's or l2s's.
+        # --check-integrity, --docs, --check; --docs-serve (the Python
+        # compiler's, which is gone) and its daemon's options are unknown.
         compile "--check-integrity" cmd_arg temp-dir run
         tout "ok\n" assert-str=
         compile "--docs" cmd_arg "--docs-query" cmd_arg "puts" cmd_arg temp-dir run
         tout "puts" assert-contains
         compile src @ srcn @ cmd_arg "--docs-serve" cmd_arg temp-dir run
         rc 0 assert!=
-        terr "main.py" assert-contains
+        terr "unknown option: --docs-serve" assert-contains
         compile src @ srcn @ cmd_arg "--check" cmd_arg temp-dir run
         rc 0 assert=
         "a.out" scratch-path exists? assert-false

@@ -15,8 +15,8 @@
 #
 # An install puts l2c and l2 in PREFIX/bin, the libraries in PREFIX/lib (with
 # pkgconfig/libl2.pc), l2.h in PREFIX/include, the man pages in
-# PREFIX/share/man/man1, and the stdlib, the Python compiler (main.py) and the
-# vendored keystone in PREFIX/share/l2, where the installed compilers look.
+# PREFIX/share/man/man1, and the stdlib, l2s, the tools and the vendored
+# keystone in PREFIX/share/l2, where the installed compilers look.
 #
 # libl2 is l2s's library (selfhost/libl2s.sl, built by selfhost/l2s with
 # tools/build_libl2s.sh: build/libl2s.a and .so), or with

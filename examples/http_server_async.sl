@@ -1,7 +1,7 @@
 # An asynchronous HTTP/1.1 server: every connection is a task of
 # stdlib/async.sl, so a slow or idle client does not hold up the others.
 #
-#   python3 main.py examples/http_server_async.sl -o http_server_async
+#   build/l2c examples/http_server_async.sl -o http_server_async
 #   ./http_server_async            # listens on 127.0.0.1:8080
 #   ./http_server_async 9000       # or on another port
 #

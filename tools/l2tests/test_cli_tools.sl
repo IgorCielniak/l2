@@ -29,7 +29,7 @@ end
 #cache-env [* | cmd] -> [* | cmd]
 # Gives the command XDG_CACHE_HOME in DIR/.cache of the scratch directory
 # and L2_COMPILER=l2c (the l2 entry point fails without l2c, not falling
-# back to main.py).
+# back to another compiler).
 word cache-env
     "XDG_CACHE_HOME" ".cache" scratch-path cmd_env "L2_COMPILER" "l2c" cmd_env
 end
@@ -447,7 +447,7 @@ test "the l2 entry point's compiler"
     "pick" "" "version --compiler /nonexistent/l2x" l2-env-in
     code 1 assert= err "/nonexistent/l2x does not exist" assert-contains
     "pick" "python" "version" l2-env-in
-    code 1 assert= err "the Python compiler is frozen" assert-contains
+    code 1 assert= err "the Python compiler is gone" assert-contains
     "pick" "" "nosuch" l2-env-in
     code 2 assert= err "unknown command 'nosuch'" assert-contains
 end

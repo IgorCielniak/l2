@@ -31354,7 +31354,8 @@ static void emit_reach_walk(Dictionary *dict, StrMap *reach, StrVec *work_vec) {
  * are reported from the definitions as parsed ("[stack-check] warning: ..."). */
 
 /* The documented effects of the compile-time built-ins, in values (the CT
- * reference in docs.py; tools/l2tests/test_c_stack_check.sl keeps it in step). */
+ * reference in docs/compile_time_reference.txt;
+ * tools/l2tests/test_c_stack_check.sl keeps it in step). */
 static const struct { const char *name; int in, out; } ct_effect_table[] = {
     {"CT", 0, 1},
     {"ct-control-add-close-op", 3, 1},
@@ -66492,7 +66493,7 @@ static void cli_compile_end(CompileTimeVM *vm, const char *source, const char *a
 static const char l2c_help_text[] =
     "usage: l2c SOURCE.sl [options] [-- program arguments]\n"
     "\n"
-    "main.c's L2 compiler (the Python driver is main.py).\n"
+    "main.c's L2 compiler (selfhost/l2s, written in L2, takes the same options).\n"
     "\n"
     "An option with a / after its dashes (--/help, -/o FILE) is commented out:\n"
     "ignored, with the value it takes (before --).\n"
@@ -66645,8 +66646,8 @@ static const char l2c_help_text[] =
     "                        (repeatable)\n"
     "  --check               validate source without producing artifacts (parse +\n"
     "                        compile only)\n"
-    "  --check-integrity     run internal compiler integrity assertions (compiler-\n"
-    "                        only: main.py, l2_main.py, docs.py)\n"
+    "  --check-integrity     check the compiler's own tables (the compile-time\n"
+    "                        effects, the diagnostic codes, the lints) and exit\n"
     "  -W NAME               enable a warning: redefine, a lint (self-recursion,\n"
     "                        unreachable, idiom, typed-effects, exit-code, main-\n"
     "                        effect, unused, unused-import), or all\n"
@@ -67318,10 +67319,6 @@ static int l2_cli_main(int argc, char **argv) {
         if (strcmp(arg, "--docs-query") == 0 && i + 1 < argc) {
             i++;
             continue;
-        }
-        if (strcmp(arg, "--docs-serve") == 0 || strcmp(arg, "--docs-html") == 0) {
-            fprintf(stderr, "[error] %s is only in the Python compiler: run python main.py %s\n", arg, arg);
-            return 2;
         }
         if ((strcmp(arg, "--macro-expansion-limit") == 0 && i + 1 < argc)
             || strncmp(arg, "--macro-expansion-limit=", 24) == 0) {

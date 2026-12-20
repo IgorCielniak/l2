@@ -113,7 +113,7 @@ word named-compiler
         na @ nn @ "l2c" streq na @ nn @ "c" streq or if l2c-path ret end
         na @ nn @ "l2s" streq if l2s-path ret end
         na @ nn @ "python" streq na @ nn @ "py" streq or na @ nn @ "main.py" streq or if
-            "l2: the Python compiler is frozen and l2 no longer runs it (l2c or l2s)" fail
+            "l2: the Python compiler is gone (l2c or l2s)" fail
         end
         na @ nn @
     end

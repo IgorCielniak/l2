@@ -29,9 +29,7 @@
 # corpus's are in the syntax both read), a library named in "requires"
 # (keystone) is looked for as a file (requirement-met?), not as a Python
 # module, and a program's output is read until it ends, not
-# until every process that inherited it closes it.  test.py also takes
-# documentation examples from main.py's _L2_CT_REF_TEXT and
-# _LANG_REF_ENTRIES; main.py (frozen) has neither, so there are none.
+# until every process that inherited it closes it.
 
 import stdlib.sl
 import strbuf.sl

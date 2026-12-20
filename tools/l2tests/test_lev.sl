@@ -1529,10 +1529,11 @@ test "on a pseudo-terminal: a script's exit, a fault and Ctrl-C give the termina
     __lev_tool "lev" _sup_tool dup strlen
     with p pn in
         # (lev killed: tui_guard's process gives the terminal back)
-        "(sleep 0.5; printf ':l2 getpid 9 kill drop\\r'; sleep 0.5) | "
-        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p @ pn @ str_cat " -u NONE t.txt\" /dev/null" str_cat
+        # (the shell waits a little after lev: the guard writes once lev is gone)
+        "(sleep 0.5; printf ':l2 getpid 9 kill drop\\r'; sleep 1.5) | "
+        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p @ pn @ str_cat " -u NONE t.txt; echo rc=\\$?; sleep 1\" /dev/null" str_cat
         sh
-        code 137 assert= out "\e[?1049l" assert-contains
+        out "rc=137" assert-contains out "\e[?1049l" assert-contains
         # (a fault and a runaway script stopped, lev goes on: l2s's eval
         # library, where a script's code is the editor's; l2c's runs it in
         # its VM)

@@ -567,11 +567,13 @@ end
 word norm "\r\n" "\n" replace rstrip-nl end
 
 #one-of? [*, addr, len, words | words_len] -> [* | flag]
-# Whether the string is one of the words (split at spaces).
+# Whether the string is one of the words (split at spaces; the list freed:
+# a list is a page of its own, and clean asks for each key of each event).
 word one-of?
     32 split_char
     with a n sl in
         0 sl @ strlist_len upto sl @ swap strlist_get a @ n @ streq or end
+        sl @ strlist_free
     end
 end
 
@@ -3722,7 +3724,10 @@ test "eval library"
         with sl defined in
             sl @ strlist_len upto
                 sl @ swap strlist_get split_ws
-                dup strlist_len if dup strlist_len 1 - strlist_get defined @ -rot strlist_push defined swap ! else drop end
+                with f in
+                    f @ strlist_len if f @ dup strlist_len 1 - strlist_get defined @ -rot strlist_push defined swap ! end
+                    f @ strlist_free
+                end
             end
             defined @ "l2s_eval" strlist_has? assert-true
             "eval_env l2_eval l2_compile l2_ctx_eval l2_source_catalog_lookup" 32 split_char
@@ -3777,16 +3782,23 @@ end
 
 #nm-words [*, addr | len] -> [* | sl]
 # The w_ names nm lists (the last field of each line), sorted, each once.
+# (each line's fields freed: a list is a page of its own, and l2s's
+# symbols are tens of thousands of lines)
 word nm-words
     line-list strlist_new
     with sl keep in
         sl @ strlist_len upto
             sl @ swap strlist_get split_ws
-            dup strlist_len if
-                dup strlist_len 1 - strlist_get 2dup "w_" starts_with? if keep @ -rot strlist_push keep swap ! else 2drop end
-            else drop end
+            with f in
+                f @ strlist_len if
+                    f @ dup strlist_len 1 - strlist_get 2dup "w_" starts_with? if keep @ -rot strlist_push keep swap ! else 2drop end
+                end
+                f @ strlist_free
+            end
         end
+        sl @ strlist_free
         keep @ sorted-unique
+        keep @ strlist_free
     end
 end
 

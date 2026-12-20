@@ -309,6 +309,7 @@ word keep-only
             end
         end
         drop
+        keys @ strlist_free
     end
 end
 
@@ -323,6 +324,7 @@ word remove-keys
                 begin o @ k @ kn @ json_remove nip not if break end again
             end
         end
+        keys @ strlist_free
     end
 end
 

@@ -1019,6 +1019,16 @@ word tb_set_path
     end
 end
 
+#tb_move_path [*, tb, addr | len] -> [*]
+# Sets the path the buffer's file goes by (the same file seen from another
+# directory): what was known of the file kept.
+word tb_move_path
+    with tb a n in
+        tb @ 104 + @ tb @ 112 + @
+        with mt sz in tb @ a @ n @ tb_set_path tb @ 104 + mt @ ! tb @ 112 + sz @ ! end
+    end
+end
+
 #tb_changed_on_disk? [* | tb] -> [* | flag]
 # 1 when the file's mtime or size is not what it was when read or saved
 # last (something else wrote it).

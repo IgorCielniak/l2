@@ -445,6 +445,125 @@ test "buffers: :bd, Ctrl-^, :e #, :e again, the cursor kept; :r, :!, :g, :v, :so
     "e.txt" "a\n" ":set ts=3 ts?\r\n:set sw=2\r\n:^[[A^[[A\r" "6x40" lev last-row "tabstop=3" assert-str=
 end
 
+test "vim's : commands on lines: :y :pu :m :t :j :le :ri :ce :retab :d x :="
+    "a\nb\nc\nd\n" ":2y\r:pu\r" "a\nb\nb\nc\nd\n" edits
+    "a\nb\nc\nd\n" ":2,3y x\r:$pu x\r:1pu!\r" "b\nc\na\nb\nc\nd\nb\nc\n" edits
+    "a\nb\nc\nd\n" "jyy:0put\r" "b\na\nb\nc\nd\n" edits
+    "a\nb\nc\nd\n" ":2,3d q 1\r\"qp" "a\nb\nd\nc\n" edits
+    "a\nb\nc\nd\n" ":1m$\r" "b\nc\nd\na\n" edits
+    "a\nb\nc\nd\n" ":3,4m0\r" "c\nd\na\nb\n" edits
+    "a\nb\nc\nd\n" ":m+1\r" "b\na\nc\nd\n" edits
+    "a\nb\nc\nd\n" "j:m-2\rx" "\na\nc\nd\n" edits
+    "a\nb\nc\nd" ":m0\r:$\r:m0\r" "d\na\nb\nc\n" edits
+    "a\nb\nc\nd\n" ":1,2t.\r:t0\r" "b\na\na\nb\nb\nc\nd\n" edits
+    "a\nb\nc\nd\n" ":co$\r" "a\nb\nc\nd\na\n" edits
+    "e.txt" "a\nb\nc\nd\n" ":2,3m2\r" "6x60" lev last-row "the lines cannot go inside themselves" assert-str=
+    "a\n  b\nc\nd\n" ":j\r" "a b\nc\nd\n" edits
+    "a\n  b\nc\nd\n" ":1,3j!\r" "a  bc\nd\n" edits
+    "a\n  b\nc\nd\n" ":2j 3\r" "a\n  b c d\n" edits
+    "hello\n  world  \nx\n" ":set et\r:%ri 20\r" "               hello\n               world  \n                   x\n" edits
+    "hello\nx\n" ":set et\r:%ce 20\r" "       hello\n         x\n" edits
+    "   hello\n\tworld\n" ":%le 2\r" "  hello\n  world\n" edits
+    "   hello\n\tworld\n" ":%le\r" "hello\nworld\n" edits
+    "\ta\tb\n        c\n" ":set et\r:retab\r" "        a       b\n        c\n" edits
+    "\ta\tb\n        c\n    d\n" ":set noet\r:retab!\r" "\ta\tb\n\tc\n    d\n" edits
+    "\ta\tb\n" ":set noet ts=8\r:retab 4\r" "\t\ta\t\tb\n" edits
+    "e.txt" "a\n" ":set noet ts=8\r:retab 4\r:set ts?\r" "6x40" lev last-row "tabstop=4" assert-str=
+    "e.txt" "a\nb\nc\n" ":=\r" "6x40" lev last-row "3" assert-str=
+    "e.txt" "a\nb\nc\n" "j:.=\r" "6x40" lev last-row "2" assert-str=
+end
+
+test "vim's : commands: marks, registers, jumps, undo, files, buffers, windows"
+    # marks: :k :mark :marks :delmarks
+    "a\nb\nc\n" ":2ka\r:1\r:'ad\r" "a\nc\n" edits
+    "a\nb\nc\n" ":3mark b\r'bx" "a\nb\n\n" edits
+    "e.txt" "hello\n  world\nthird\n" ":2ka\r:3mark b\r:marks\r" "12x60" lev
+    out " a      2    0 world" assert-contains out " b      3    0 third" assert-contains
+    "e.txt" "hello\n  world\nthird\n" ":2ka\r:3mark b\r:delm a\r:marks\r" "12x60" lev
+    out " a      2" assert-not-contains out " b      3" assert-contains
+    "e.txt" "hello\nworld\n" ":2ka\r:delm!\r:marks\r" "6x60" lev last-row "no marks set" assert-str=
+    # :registers, :jumps
+    "e.txt" "hello\nworld\n" "\"ayyjyy:reg\r" "12x60" lev
+    out "Type Name Content" assert-contains out "  l  \"a   hello^J" assert-contains out "  c  \":   reg" assert-contains
+    "e.txt" "hello\nworld\n" ":di a\r" "12x60" lev last-row "the registers are empty" assert-str=
+    "e.txt" "hello\n  world\nthird\n" "Gggj:ju\r" "12x60" lev
+    out "    2    1    0 hello" assert-contains out "    1    3    0 third" assert-contains out ">  " assert-contains
+    # :undo :redo
+    "abc\n" "xxx:u\r" "c\n" edits
+    "abc\n" "xxx:u\r:u\r:red\r" "c\n" edits
+    "abc\n" "xxx:undo 1\r" "bc\n" edits
+    # files: :up :sav :f :w FILE (a part) :w >> :w !CMD :cd :pwd
+    "abc\n" "x:up\r" "bc\n" edits
+    "e.txt" "abc\nd\n" "x:sav s1.txt\r:f\r" "6x40" lev last-row "\"s1.txt\" 2 lines" assert-str=
+    "s1.txt" read-scratch "bc\nd\n" assert-str= "e.txt" read-scratch "abc\nd\n" assert-str=
+    "e.txt" "abc\nd\n" ":f s2.txt\r:w\r" "6x40" lev "s2.txt" read-scratch "abc\nd\n" assert-str=
+    "e.txt" "abc\nd\n" ":2w p.txt\r:w >> p.txt\r" "6x40" lev "p.txt" read-scratch "d\nabc\nd\n" assert-str=
+    "e.txt" "abc\nd\n" ":2w\r" "6x60" lev last-row "a part of the buffer: :w! writes it over its file" assert-str=
+    "e.txt" "abc\nd\n" ":w !wc -l\r" "6x40" lev last-row "2" assert-str=
+    "d" scratch-path mkdir_p drop
+    "e.txt" "abc\n" ":cd d\r:pwd\r" "6x300" lev last-row "/d" assert-ends-with
+    "e.txt" "abc\n" ":cd d\rx:w\r" "6x60" lev
+    "e.txt" read-scratch "bc\n" assert-str=
+    "e.txt" "abc\n" ":cd d\r:cd -\r:ls\r" "6x60" lev last-row "1% e.txt" assert-str=
+    # buffers: :bf :bl :b# :ene :bw
+    "e.txt" "abc\n" ":e o.txt\r:bf\r:ls\r" "6x60" lev last-row "1% e.txt  2# o.txt" assert-str=
+    "e.txt" "abc\n" ":e o.txt\r:bf\r:bl\r:b#\r:ls\r" "6x60" lev last-row "1% e.txt  2# o.txt" assert-str=
+    "e.txt" "abc\n" "x:ene\r" "6x60" lev last-row "no write since last change (add ! to override)" assert-str=
+    "e.txt" "abc\n" ":ene\r:bw 1\r:ls\r" "6x60" lev last-row "1% [No Name]" assert-str=
+    # windows: :new :vnew :sview :hide :wincmd :windo :bufdo :tabdo :cwindow
+    "e.txt" "abc\n" ":new\r:vnew\r:ls\r" "12x60" lev last-row "1  e.txt  2  [No Name]  3% [No Name]" assert-str=
+    "e.txt" "abc\n" ":sv e.txt\rx:w\r" "12x60" lev last-row "opened read-only (-R): :w! writes it" assert-str=
+    "e.txt" "abc\n" ":sp\r:hide\rx:w\r" "8x60" lev out " e.txt   " assert-contains "e.txt" read-scratch "bc\n" assert-str=
+    "abc\n" ":sp\r:wincmd j\rx:wincmd k\r:wincmd c\r" "bc\n" edits
+    "g.txt" "one\n" write-scratch 2drop
+    "e.txt" "abc\n" ":sp g.txt\r:windo normal IX\r:wa\r" "8x60" lev
+    "e.txt" read-scratch "Xabc\n" assert-str= "g.txt" read-scratch "Xone\n" assert-str=
+    "g.txt" "one\n" write-scratch 2drop
+    "e.txt" "abc\n" ":e g.txt\r:bufdo normal Ay\r:wa\r" "8x60" lev
+    "e.txt" read-scratch "abcy\n" assert-str= "g.txt" read-scratch "oney\n" assert-str=
+    "g.txt" "one\n" write-scratch 2drop
+    "e.txt" "abc\n" ":tabnew g.txt\r:tabdo normal Iz\r:wa\r" "8x60" lev
+    "e.txt" read-scratch "zabc\n" assert-str= "g.txt" read-scratch "zone\n" assert-str=
+    "e.txt" "abc\n" ":grep abc e.txt\r:cclose\r:cw\r" "12x60" lev out "[Quickfix List]" assert-contains
+    # (a name and its argument at once: :b2, :m0, :ka; one lev does not know)
+    "a\nb\n" ":2\r:m0\r" "b\na\n" edits
+    "e.txt" "abc\n" ":sortx\r" "6x40" lev last-row "not a command: sortx" assert-str=
+end
+
+test "vim's : commands: maps (:map :nmap :noremap :imap :cmap :omap :xmap, :unmap, :mapclear)"
+    "abc def\nxyz\n" ":nmap Q dd\rQ" "xyz\n" edits
+    # (a map's keys mapped again, but a nore map's)
+    "abc def\nxyz\n" ":nnoremap x dd\r:nmap Q x\rQ" "xyz\n" edits
+    "abc def\nxyz\n" ":nnoremap Q x\r:nnoremap x dd\rQ" "bc def\nxyz\n" edits
+    "abc def\nxyz\n" ":nnoremap j k\r:nnoremap k j\rkx" "abc def\nyz\n" edits
+    # (<Leader>, keys that start a map and turn out not to be one)
+    "abc def\nxyz\n" ":nmap <leader>w wD\r\\w" "abc \nxyz\n" edits
+    "abc def\nxyz\n" ":nmap gx wD\rggdw" "def\nxyz\n" edits
+    "abc def\nxyz\n" ":nmap gx wD\rjgg$x" "abc de\nxyz\n" edits
+    # insert mode, the command line, after an operator, visual mode
+    "abc def\nxyz\n" ":imap jk <Esc>\riXjjkx" "Xabc def\nxyz\n" edits
+    "abc def\nxyz\n" ":inoremap jk <Esc>\rAjkjx" "abc def\nxy\n" edits
+    "abc def\nxyz\n" ":cnoremap <C-a> <Home>\r:s/$/x/^A2\r" "abc def\nxyzx\n" edits
+    "abc def\nxyz\n" ":onoremap p iw\rdp" " def\nxyz\n" edits
+    "abc def\nxyz\n" ":xnoremap Q d\rvlQ" "c def\nxyz\n" edits
+    "abc def\nxyz\n" ":nnoremap x <Nop>\rx" "abc def\nxyz\n" edits
+    "abc\nd\n" ":nnoremap x dd\r:normal x\r" "d\n" edits
+    "abc\nd\n" ":nnoremap x dd\r:normal! x\r" "bc\nd\n" edits
+    # . and u: the keys that made the map
+    "abc def\nxyz\n" ":nnoremap <silent> Q A!<Esc>\rQj." "abc def!\nxyz!\n" edits
+    "abc def\nxyz\n" ":nmap Q :s/a/b/<CR>\rQu" "abc def\nxyz\n" edits
+    # (its own keys first: not mapped again; maps that type each other stop)
+    "abc def\nxyz\n" ":nmap a ab\ra-\e" "ab-bc def\nxyz\n" edits
+    "e.txt" "abc\n" ":nmap Q W\r:nmap W Q\rQ" "6x60" lev last-row "maps nested too deep (a map that types its own keys?)" assert-str=
+    # listed, taken away
+    "e.txt" "abc\n" ":nmap <silent> Q dd\r:vnoremap <C-x> d\r:imap jk <Esc>\r:map\r" "10x60" lev
+    out "n  Q             dd" assert-contains out "v  <C-x>       * d" assert-contains out "jk" assert-not-contains
+    "e.txt" "abc\n" ":map! jk <Esc>\r:imap\r" "6x60" lev last-row "i  jk            <Esc>" assert-str=
+    "abc def\nxyz\n" ":nmap Q dd\r:nunmap Q\rQ" "abc def\nxyz\n" edits
+    "e.txt" "abc\n" ":nmap Q dd\r:mapclear\r:map\r" "6x60" lev last-row "no maps" assert-str=
+    "e.txt" "abc\n" ":unmap Q\r" "6x60" lev last-row "no such map: Q" assert-str=
+end
+
 test "counts on i a o, gi, ge, '', Ctrl-E, * on the next word, Ctrl-R, : completion, read-only lists, :q and :qa"
     "ab\n" "3ax\e" "axxxb\n" edits
     "a\n" "3ofoo\e" "a\nfoo\nfoo\nfoo\n" edits

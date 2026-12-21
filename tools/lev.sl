@@ -198,6 +198,14 @@ const KM_MOTION 1
 const KM_VISUAL 2
 const KM_COUNT 3
 
+# The modes a map of the : commands (:nmap :inoremap ...) is in: normal,
+# visual, after an operator, insert, the command line.
+const XM_N 1
+const XM_V 2
+const XM_O 4
+const XM_I 8
+const XM_C 16
+
 # Layout nodes: a window, or nodes above one another (rows) or side by
 # side (columns).
 const NK_WIN 0
@@ -316,6 +324,19 @@ struct Qf
     field col 8
     field text 8
     field textn 8
+end
+
+# A map the : commands made: keys typed in a mode (XM_...) and the keys
+# typed in their place (dyn_arrs), each as written (strings it owns).
+struct Xmap
+    field mode 8
+    field lhs 8
+    field rhs 8
+    field lt 8
+    field ltn 8
+    field rt 8
+    field rtn 8
+    field nore 8                # 1: no map applies to the keys typed in their place
 end
 
 struct Win
@@ -579,6 +600,16 @@ global g_pick_hits              # ... (indexes, the best first; a dyn_arr), the 
 global g_pick_sel
 global g_pick_fn                # ... the quotation Enter calls with it [*, addr | len] -> [*],
 global g_pick_title             # ... and the box's title (a strbuf)
+global g_xmaps                  # the maps :map and its kin made (Xmap records, oldest first)
+global g_noremap                # > 0 while a nore map's keys are typed: no map applies to them
+global g_maprun                 # > 0 while a map's keys are typed: . and q keep the ones typed
+global g_xheld                  # 1: g_pend is held for a map (when it is none, typed again without one)
+global g_xskip                  # 1: the next key is looked up without the maps
+global g_ipend                  # the keys insert mode or the command line holds for a map (a dyn_arr)
+global g_map_timer              # ... typed as they are after a second (a watcher; 0: none)
+global g_oldcwd                 # the working directory before :cd (a string; 0: none)
+global g_oldcwd_n
+global g_addr0                  # 1: a : command's last line was given as 0 (:0put: above the first)
 
 #push [*, cell | x] -> [*]
 # Pushes x onto the dyn_arr the cell holds (the cell gets the array back:
@@ -1638,45 +1669,54 @@ word keys-enc
 end
 
 #key-named [*, addr | len] -> [* | key]
-# The key a <name> stands for (without the brackets): Esc, CR, Enter, Tab,
-# BS, Del, Insert, Up, Down, Left, Right, Home, End, PageUp, PageDown,
-# Space, lt, Bar, F1-F12, S-Tab, C-x (Ctrl and a letter), A-x (Alt); 0 for
-# none.
+# The key a <name> stands for (without the brackets), its case ignored:
+# Esc, CR, Enter, Return, NL, Tab, BS, Del, Insert, Up, Down, Left, Right,
+# Home, End, PageUp, PageDown, Space, lt, Bar, Bslash, Leader and
+# LocalLeader (\), F1-F12, S-Tab, C-x (Ctrl and a letter), A-x and M-x
+# (Alt); 0 for none.
 word key-named
     with a n in
-        a @ n @ "Esc" streq if TUI_KEY_ESC ret end
-        a @ n @ "CR" streq a @ n @ "Enter" streq or if TUI_KEY_ENTER ret end
-        a @ n @ "Tab" streq if TUI_KEY_TAB ret end
-        a @ n @ "BS" streq if TUI_KEY_BACKSPACE ret end
-        a @ n @ "Del" streq if TUI_KEY_DELETE ret end
-        a @ n @ "Insert" streq if TUI_KEY_INSERT ret end
-        a @ n @ "Up" streq if TUI_KEY_UP ret end
-        a @ n @ "Down" streq if TUI_KEY_DOWN ret end
-        a @ n @ "Left" streq if TUI_KEY_LEFT ret end
-        a @ n @ "Right" streq if TUI_KEY_RIGHT ret end
-        a @ n @ "Home" streq if TUI_KEY_HOME ret end
-        a @ n @ "End" streq if TUI_KEY_END ret end
-        a @ n @ "PageUp" streq if TUI_KEY_PGUP ret end
-        a @ n @ "PageDown" streq if TUI_KEY_PGDN ret end
-        a @ n @ "Space" streq if 32 ret end
-        a @ n @ "lt" streq if 60 ret end
-        a @ n @ "Bar" streq if 124 ret end
-        a @ n @ "S-Tab" streq if TUI_KEY_BACKTAB ret end
-        # (C- A- S- before a named key: C-Down, A-Up, S-Left ...)
+        a @ n @ "Esc" streq_ci if TUI_KEY_ESC ret end
+        a @ n @ "CR" streq_ci a @ n @ "Enter" streq_ci or a @ n @ "Return" streq_ci or if TUI_KEY_ENTER ret end
+        a @ n @ "NL" streq_ci if 10 ret end
+        a @ n @ "Tab" streq_ci if TUI_KEY_TAB ret end
+        a @ n @ "BS" streq_ci if TUI_KEY_BACKSPACE ret end
+        a @ n @ "Del" streq_ci if TUI_KEY_DELETE ret end
+        a @ n @ "Insert" streq_ci if TUI_KEY_INSERT ret end
+        a @ n @ "Up" streq_ci if TUI_KEY_UP ret end
+        a @ n @ "Down" streq_ci if TUI_KEY_DOWN ret end
+        a @ n @ "Left" streq_ci if TUI_KEY_LEFT ret end
+        a @ n @ "Right" streq_ci if TUI_KEY_RIGHT ret end
+        a @ n @ "Home" streq_ci if TUI_KEY_HOME ret end
+        a @ n @ "End" streq_ci if TUI_KEY_END ret end
+        a @ n @ "PageUp" streq_ci if TUI_KEY_PGUP ret end
+        a @ n @ "PageDown" streq_ci if TUI_KEY_PGDN ret end
+        a @ n @ "Space" streq_ci if 32 ret end
+        a @ n @ "lt" streq_ci if 60 ret end
+        a @ n @ "Bar" streq_ci if 124 ret end
+        a @ n @ "Bslash" streq_ci a @ n @ "Leader" streq_ci or a @ n @ "LocalLeader" streq_ci or if 92 ret end
+        a @ n @ "S-Tab" streq_ci if TUI_KEY_BACKTAB ret end
+        # (C- A- M- S- before a named key: C-Down, A-Up, S-Left ...)
         n @ 3 > if a @ 1 + c@ 45 == else 0 end if
             a @ 2 + n @ 2 - key-named
             dup if
-                a @ c@ 67 == if TUI_MOD_CTRL bor ret end
-                a @ c@ 65 == if TUI_MOD_ALT bor ret end
-                a @ c@ 83 == if TUI_MOD_SHIFT bor ret end
+                a @ c@ 32 bor
+                with m in
+                    m @ 99 == if TUI_MOD_CTRL bor ret end
+                    m @ 97 == m @ 109 == or if TUI_MOD_ALT bor ret end
+                    m @ 115 == if TUI_MOD_SHIFT bor ret end
+                end
             end
             drop
         end
         n @ 3 == a @ 1 + c@ 45 == and if
-            a @ c@ 67 == if a @ 2 + c@ tui_ctrl ret end
-            a @ c@ 65 == if a @ 2 + c@ TUI_MOD_ALT bor ret end
+            a @ c@ 32 bor
+            with m in
+                m @ 99 == if a @ 2 + c@ tui_ctrl ret end
+                m @ 97 == m @ 109 == or if a @ 2 + c@ TUI_MOD_ALT bor ret end
+            end
         end
-        n @ 2 >= a @ c@ 70 == and if
+        n @ 2 >= a @ c@ 32 bor 102 == and if
             a @ 1 + n @ 1 - parse_int if 1 - TUI_KEY_F1 + ret end
             drop
         end
@@ -1694,6 +1734,8 @@ word parse-keys
                 a @ n @ 62 index_of_byte
                 dup 1 > if
                     with e in
+                        # (<Nop>: no key)
+                        a @ 1 + e @ 1 - "Nop" streq_ci if a a @ e @ + 1 + ! n n @ e @ - 1 - ! continue end
                         a @ 1 + e @ 1 - key-named
                         dup if
                             ks swap push
@@ -1934,6 +1976,321 @@ word km-get rot g_maps @ swap da_get -rot smap_get rot drop end
 
 #km-prefix? [*, keymap, addr | len] -> [* | flag]
 word km-prefix? rot g_prefs @ swap da_get -rot smap_has? nip end
+
+# ---------------------------------------------------------------------------
+#  The maps of the : commands (:map :nmap :inoremap ...)
+# ---------------------------------------------------------------------------
+#
+# A map types keys in place of others, in a mode (XM_...).  The keys typed
+# that start one are held until they are one (its keys typed then) or are
+# not (typed as they are, the first one with no map); a second with no key
+# ends the wait too, on a terminal.  They come before the keymaps (and the
+# scripts' maps).  The keys typed for a map are not kept for . or a macro:
+# the ones that made it are, and make it again.
+
+#keys-starts? [*, keys | start] -> [* | flag]
+# Whether the keys (a dyn_arr) start with the others.
+word keys-starts?
+    with ks st in
+        st @ da_len ks @ da_len > if 0 ret end
+        st @ da_len upto dup ks @ swap da_get swap st @ swap da_get != if 0 ret end end
+        1
+    end
+end
+
+#xmap-find [*, mode | keys] -> [*, map | kind]
+# The mode's map of the keys (kind 2); else 0 and 1 when the keys start
+# one, 0 0 when not.
+word xmap-find
+    with m ks in
+        0
+        g_xmaps @ da_len upto
+            g_xmaps @ swap da_get
+            with r in
+                r @ Xmap.mode@ m @ == if
+                    r @ Xmap.lhs@ ks @ keys-starts? if
+                        r @ Xmap.lhs@ da_len ks @ da_len == if drop r @ 2 ret end
+                        drop 1
+                    end
+                end
+            end
+        end
+        0 swap
+    end
+end
+
+#xmap-free [* | map] -> [*]
+word xmap-free
+    with r in
+        r @ Xmap.lhs@ da_free r @ Xmap.rhs@ da_free
+        r @ Xmap.lt@ r @ Xmap.ltn@ str_free r @ Xmap.rt@ r @ Xmap.rtn@ str_free
+        r @ hfree
+    end
+end
+
+#xmap-remove [*, modes | keys] -> [* | n]
+# The maps of the modes (a set of XM_...) whose keys are the keys (all of
+# the modes' for 0) taken away: how many.
+word xmap-remove
+    g_xmaps @ da_len 0
+    with m ks i count in
+        while i @ 0 > do
+            i i @ 1 - !
+            g_xmaps @ i @ da_get
+            with r in
+                r @ Xmap.mode@ m @ band
+                ks @ if r @ Xmap.lhs@ ks @ keys-starts? r @ Xmap.lhs@ da_len ks @ da_len == and and end
+                if
+                    g_xmaps @ i @ da_remove drop g_xmaps swap !
+                    r @ xmap-free
+                    count count @ 1 + !
+                end
+            end
+        end
+        count @
+    end
+end
+
+#xmap-add [*, mode, lhs, lhs_len, rhs, rhs_len | nore] -> [*]
+# A map of the keys written as lhs to the ones written as rhs, in the
+# mode (the one it had before replaced).
+word xmap-add
+    with m la ln ra rn nore in
+        Xmap.size halloc
+        with r in
+            r @ m @ Xmap.mode!
+            r @ la @ ln @ parse-keys Xmap.lhs! r @ ra @ rn @ parse-keys Xmap.rhs!
+            la @ ln @ str_copy with xa xn in r @ xa @ Xmap.lt! r @ xn @ Xmap.ltn! end
+            ra @ rn @ str_copy with xa xn in r @ xa @ Xmap.rt! r @ xn @ Xmap.rtn! end
+            r @ nore @ Xmap.nore!
+            m @ r @ Xmap.lhs@ xmap-remove drop
+            g_xmaps r @ push
+        end
+    end
+end
+
+#xmap-run [* | map] -> [*]
+# The map's keys typed (a nore map's, and those that start with its own
+# keys, with no map applying to those); an error stops them.
+word xmap-run
+    g_maprun @ 50 >= if drop "maps nested too deep (a map that types its own keys?)" say-err reset-op ret end
+    dup Xmap.rhs@ da_clone
+    over Xmap.rhs@ 2 pick Xmap.lhs@ keys-starts? if over Xmap.lhs@ da_len else 0 end
+    rot Xmap.nore@
+    with ks own nore in
+        g_maprun g_maprun @ 1 + ! g_noremap g_noremap @ nore @ + !
+        g_failed 0 !
+        ks @ da_len upto
+            with i in
+                g_failed @ not if
+                    i @ own @ < if g_noremap g_noremap @ 1 + ! end
+                    ks @ i @ da_get handle-one
+                    i @ own @ < if g_noremap g_noremap @ 1 - ! end
+                end
+            end
+        end
+        g_maprun g_maprun @ 1 - ! g_noremap g_noremap @ nore @ - !
+        ks @ da_free
+    end
+end
+
+#rec-key [* | key] -> [*]
+# A key kept for . (not one a map typed).
+word rec-key g_maprun @ if drop else g_rec swap push end end
+
+#pend-retype [*] -> [*]
+# Normal mode's keys held for a map they turned out not to be: the first
+# typed with no map, the others again (kept for . once).
+word pend-retype
+    g_pend @ da_clone g_pend @ da_clear drop g_xheld 0 !
+    with ks in
+        g_xskip 1 ! ks @ 0 da_get normal-key g_xskip 0 !
+        g_maprun g_maprun @ 1 + !
+        ks @ da_len 1 - upto 1 + ks @ swap da_get handle-one end
+        g_maprun g_maprun @ 1 - !
+        ks @ da_free
+    end
+end
+
+#typed-plain [* | key] -> [*]
+# A key in insert mode or on the command line, with no map.
+word typed-plain g_mode @ M_INSERT == if insert-key else cmd-key end end
+
+#ipend-retype [* | all] -> [*]
+# The keys insert mode or the command line held for a map they turned out
+# not to be: the first typed with no map, the others again (all of them
+# with no map, for all).
+word ipend-retype
+    g_ipend @ da_clone g_ipend @ da_clear drop
+    with all ks in
+        ks @ 0 da_get typed-plain
+        g_maprun g_maprun @ 1 + !
+        ks @ da_len 1 - upto
+            1 + ks @ swap da_get
+            all @ g_mode @ M_INSERT == g_mode @ M_CMD == or and if typed-plain else handle-one end
+        end
+        g_maprun g_maprun @ 1 - !
+        ks @ da_free
+    end
+end
+
+#typed-key [* | key] -> [*]
+# A key in insert mode or on the command line, through the mode's maps
+# (:imap :cmap): held while it may start one; not while a paste goes in.
+word typed-key
+    with k in
+        g_noremap @ g_pasting @ or g_ipend @ da_len 0 == and if k @ typed-plain ret end
+        g_ipend k @ push
+        g_mode @ M_INSERT == if XM_I else XM_C end g_ipend @ xmap-find
+        with r kind in
+            kind @ 2 == if g_ipend @ da_clear drop r @ xmap-run ret end
+            kind @ 1 == if map-wait ret end
+        end
+        0 ipend-retype
+    end
+end
+
+#map-wait-end [*] -> [*]
+word map-wait-end g_map_timer @ if g_map_timer @ ev_cancel g_map_timer 0 ! end end
+
+#map-wait [*] -> [*]
+# Keys held for a map: typed as they are after a second with no other key
+# (on a terminal).
+word map-wait
+    g_headless @ if ret end
+    map-wait-end
+    g_map_timer g_loop @ 1000 0 q( drop g_map_timer 0 ! map-timeout draw g_scr @ tui_render ) ev_timer !
+end
+
+#map-timeout [*] -> [*]
+# No key came after keys held for a map: they are typed as they are.
+word map-timeout
+    g_ipend @ da_len if 1 ipend-retype end
+    g_pend @ da_len g_xheld @ and if pend-retype end
+    g_incmd @ idle? and if command-end end
+end
+
+#xm-letter [* | mode] -> [* | char]
+# The letter :map shows for the mode.
+word xm-letter
+    dup XM_N == if drop 110 ret end
+    dup XM_V == if drop 118 ret end
+    dup XM_O == if drop 111 ret end
+    XM_I == if 105 else 99 end
+end
+
+#map-list [*, modes, lhs | lhs_len] -> [*]
+# The maps of the modes whose keys start with lhs's, oldest first: the
+# mode's letter, the keys, * for a nore map, the keys typed for them.
+word map-list
+    with m la ln in
+        la @ ln @ parse-keys 256 strbuf_new 0
+        with ks sb k in
+            g_xmaps @ da_len upto
+                g_xmaps @ swap da_get
+                with r in
+                    r @ Xmap.mode@ m @ band r @ Xmap.lhs@ ks @ keys-starts? and if
+                        k @ if sb @ 10 strbuf_append_char drop end
+                        k k @ 1 + !
+                        sb @ r @ Xmap.mode@ xm-letter strbuf_append_char "  " strbuf_append
+                        r @ Xmap.lt@ r @ Xmap.ltn@ strbuf_append
+                        12 r @ Xmap.ltn@ - 1 max sb-spaces
+                        r @ Xmap.nore@ if "* " else "  " end strbuf_append
+                        r @ Xmap.rt@ r @ Xmap.rtn@ strbuf_append drop
+                    end
+                end
+            end
+            ks @ da_free
+            k @ 0 == if sb @ strbuf_free "no maps" say ret end
+            sb @ strbuf_detach
+            k @ 1 == if say-str else 2dup popup str_free end
+        end
+    end
+end
+
+#map-option [*, addr | len] -> [* | n]
+# The length of the <silent> (<nowait> <unique> <buffer> <special>
+# <script>) the text starts with, 0 for none.
+word map-option
+    with a n in
+        n @ 0 == if 0 ret end
+        a @ c@ 60 != if 0 ret end
+        a @ n @ 62 index_of_byte
+        with e in
+            e @ 0 < if 0 ret end
+            a @ 1 + e @ 1 -
+            with na nn in
+                na @ nn @ "silent" streq_ci na @ nn @ "nowait" streq_ci or na @ nn @ "unique" streq_ci or
+                na @ nn @ "buffer" streq_ci or na @ nn @ "special" streq_ci or na @ nn @ "script" streq_ci or
+                if e @ 1 + else 0 end
+            end
+        end
+    end
+end
+
+#map-arg [*] -> [*, addr | len]
+# A map command's argument without the <silent> and the like before it
+# (lev's maps are all as those say, or need none of it).
+word map-arg
+    ex-arg ltrim
+    begin
+        2dup map-option
+        dup 0 == if drop break end
+        with k in swap k @ + swap k @ - ltrim end
+    again
+end
+
+#map-modes [* | modes] -> [* | modes]
+# The modes a map command is for: :map's and :unmap's normal, visual and
+# after an operator are insert mode and the command line with ! (:map!).
+word map-modes
+    dup XM_N XM_V bor XM_O bor == g_bang @ and if drop XM_I XM_C bor end
+end
+
+#ex-map [*, modes | nore] -> [*]
+# :map {lhs} {rhs} and its kin: lhs's keys type rhs's in the modes (with no
+# map applying to them, for nore); {lhs} alone lists the maps that start
+# with it, nothing all of them.
+word ex-map
+    swap map-modes swap
+    map-arg
+    with m nore a n in
+        a @ n @ "<expr>" starts_with? if "<expr> maps are not supported" say-err ret end
+        0
+        while dup n @ < if a @ over + c@ dup 32 != swap 9 != and else 0 end do 1 + end
+        with i in
+            a @ i @ + n @ i @ - ltrim
+            with ra rn in
+                rn @ 0 == if m @ a @ i @ map-list ret end
+                1
+                while dup XM_C <= do
+                    dup m @ band if dup a @ i @ ra @ rn @ nore @ xmap-add end
+                    2 *
+                end
+                drop
+            end
+        end
+    end
+end
+
+#ex-unmap [* | modes] -> [*]
+# :unmap {lhs} and its kin: the modes' maps of lhs's keys taken away.
+word ex-unmap
+    map-modes
+    map-arg
+    with m a n in
+        n @ 0 == if "unmap: the keys of a map" say-err ret end
+        a @ n @ parse-keys
+        with ks in
+            m @ ks @ xmap-remove 0 == if "no such map: " a @ n @ str_cat say-err-str end
+            ks @ da_free
+        end
+    end
+end
+
+#ex-mapclear [* | modes] -> [*]
+# :mapclear and its kin: the modes' maps taken away.
+word ex-mapclear map-modes 0 xmap-remove drop end
 
 # ---------------------------------------------------------------------------
 #  Registers
@@ -2252,6 +2609,8 @@ end
 # A command's first key: an undo group opens for its changes, its keys are
 # kept for the repeat.
 word command-start
+    # (a map's keys are a part of the command that typed it)
+    g_maprun @ if ret end
     g_incmd 1 !
     g_rec @ da_clear drop
     g_isdot 0 !
@@ -2264,6 +2623,7 @@ end
 # The command is complete: its group ends; when it changed the text, its
 # keys are what . repeats.
 word command-end
+    g_maprun @ if ret end
     g_incmd 0 !
     g_replay @ 0 == if
         g_group_tb @ g_mc_grp @ 0 == and if g_group_tb @ tb_group_end g_group_tb 0 ! end
@@ -2285,7 +2645,7 @@ end
 #reset-op [*] -> [*]
 # Forgets what was half typed.
 word reset-op
-    g_op 0 ! g_opcount 0 ! g_count 0 ! g_charq 0 ! g_pend @ da_clear drop
+    g_op 0 ! g_opcount 0 ! g_count 0 ! g_charq 0 ! g_pend @ da_clear drop g_xheld 0 !
     g_regsel -1 ! g_regapp 0 ! g_ctrlw 0 !
 end
 
@@ -4405,9 +4765,15 @@ end
 # The letter after m: the mark at the cursor.
 word mark-set-char
     dup 97 < over 122 > or if drop ret end
-    97 - 8 * cbuf Buf.marks@ +
+    cpos mark-set-at
+end
+
+#mark-set-at [*, char | pos] -> [*]
+# Mark a-z at the position.
+word mark-set-at
+    swap 97 - 8 * cbuf Buf.marks@ +
     dup @ if dup @ ctb swap tb_mark_free end
-    ctb cpos 0 tb_mark_new !
+    ctb rot 0 tb_mark_new !
 end
 
 #reg-char [* | key] -> [*]
@@ -5207,6 +5573,7 @@ word addr-base
                 while i @ n @ < if a @ i @ + c@ dup 48 >= swap 57 <= and else 0 end do
                     10 * a @ i @ + c@ 48 - + i i @ 1 + !
                 end
+                dup 0 == g_addr0 swap !
                 1 - 0 max i @ ret
             end
         end
@@ -5248,7 +5615,7 @@ word bar-arg?
     with a n in
         a @ n @ "g" streq a @ n @ "global" streq or a @ n @ "v" streq or a @ n @ "vglobal" streq or
         a @ n @ "norm" streq or a @ n @ "normal" streq or a @ n @ "windo" streq or a @ n @ "bufdo" streq or
-        a @ n @ "tabdo" streq or a @ n @ "command" streq or
+        a @ n @ "tabdo" streq or a @ n @ "command" streq or a @ n @ "hid" streq or a @ n @ "hide" streq or
         if 1 ret end
         a @ n @ "map" ends_with? a @ n @ "mapclear" ends_with? or
     end
@@ -5303,7 +5670,7 @@ end
 word ex-run
     0 with a n i in
         while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
-        g_ra -1 ! g_rb -1 !
+        g_ra -1 ! g_rb -1 ! g_addr0 0 !
         i @ n @ < if a @ i @ + c@ 37 == else 0 end if
             g_ra 0 ! g_rb nlines 1 - ! i i @ 1 + !
         else
@@ -5327,8 +5694,10 @@ word ex-run
         with ns in
             # (or > or <, the lines shifted; & and ~, :s again)
             i @ ns @ == i @ n @ < and if
-                a @ i @ + c@ dup 62 == over 60 == or over 38 == or swap 126 == or if i i @ 1 + ! end
+                a @ i @ + c@ dup 62 == over 60 == or over 38 == or over 126 == or swap 61 == or if i i @ 1 + ! end
             end
+            # (a name with what follows it at once: :m0 :b2 :ka)
+            i @ ns @ > if a @ ns @ + i @ ns @ - cmd-name-fit ns @ + i swap ! end
             a @ ns @ + i @ ns @ -
             with na nn in
                 # (! takes what follows it: :!cmd, :%!sort)
@@ -5369,6 +5738,27 @@ word ex-run
                 "not a command: " na @ nn @ str_cat say-err-str
             end
         end
+    end
+end
+
+#cmd-name-fit [*, addr | len] -> [* | len]
+# How much of what a command line's name is read as is the name: all of
+# it, or when that is no command, the command it starts with before a
+# digit or a - (:m0 :b2 :m-2), k before a mark's letter (:ka).
+word cmd-name-fit
+    with a n in
+        g_cmds @ a @ n @ smap_has? nip if n @ ret end
+        n @ 2 == a @ c@ 107 == and if a @ 1 + c@ dup 97 >= swap 122 <= and if 1 ret end end
+        1
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@ dup 48 >= over 57 <= and swap 45 == or if
+                    g_cmds @ a @ i @ smap_has? nip if i @ ret end
+                end
+                i i @ 1 + !
+            end
+        end
+        n @
     end
 end
 
@@ -5443,6 +5833,10 @@ end
 # that file (one there already only with !): the buffer's file from then on
 # when it had none, else a copy.
 word ex-write
+    # (:w !CMD, :w >> FILE, :[range]w FILE)
+    ex-arg nip if ex-arg drop c@ 33 == if ex-write-cmd 0 ret end end
+    ex-arg ">>" starts_with? if ex-write-lines ret end
+    g_ra @ 0 >= if g_ra @ g_rb @ min 0 > g_ra @ g_rb @ max nlines 1 - < or if ex-write-lines ret end end
     cbuf Buf.name@ ex-arg nip 0 == and if "not a file's buffer (:w FILE writes it to one)" say-err 0 ret end
     ex-arg nip 0 > if
         ex-arg str_copy
@@ -5976,6 +6370,7 @@ word ex-buffer
             ex-arg
             with a n in
                 n @ 0 == if "a buffer's number or name" say-err ret end
+                a @ n @ "#" streq if c-alternate ret end
                 a @ n @ parse_int if
                     dup 1 < over g_bufs @ da_len > or if drop "no buffer " a @ n @ str_cat say-err-str ret end
                     1 -
@@ -6254,13 +6649,6 @@ word ex-range
     g_ra @ 0 < if cline cline ret end
     g_ra @ g_rb @ min 0 max nlines 1 - min
     g_ra @ g_rb @ max 0 max nlines 1 - min
-end
-
-#ex-delete [*] -> [*]
-# :[range]d.
-word ex-delete
-    ex-range
-    with l1 l2 in l1 @ lstart l2 @ lstart MK_LINE g_op 100 ! apply-op end
 end
 
 #s-part [*, addr, len, i, delim | sb] -> [* | i]
@@ -6624,7 +7012,9 @@ end
 word ex-normal
     ex-arg dup 0 == if 2drop "normal KEYS" say-err ret end
     parse-keys
-    with keys in
+    # (:normal! with no map applying to the keys)
+    g_bang @ dup g_noremap @ + g_noremap swap ! swap
+    with nb keys in
         g_ra @ 0 < if
             keys @ run-keys
         else
@@ -6640,6 +7030,7 @@ word ex-normal
             end
         end
         keys @ da_free
+        g_noremap g_noremap @ nb @ - !
     end
 end
 
@@ -7135,6 +7526,850 @@ word ex-wall
     end
 end
 
+# ---------------------------------------------------------------------------
+#  : commands on lines: :y :pu :m :t :j :le :ri :ce :retab
+# ---------------------------------------------------------------------------
+
+#ex-reg-count [*] -> [* | count]
+# A command's [x] [count] (:d :y): register x the one the command uses
+# (A-Z: appended to); the count, 0 without one, -1 for an error (said).
+word ex-reg-count
+    g_regsel -1 ! g_regapp 0 !
+    ex-arg
+    with a n in
+        n @ 0 > if a @ c@ dup 48 < swap 57 > or else 0 end if
+            a @ c@ dup 65 >= over 90 <= and g_regapp swap ! reg-index
+            dup 0 < if drop "not a register: " a @ 1 str_cat say-err-str -1 ret end
+            g_regsel swap !
+            a a @ 1 + ! n n @ 1 - !
+        end
+        a @ n @ trim dup 0 == if 2drop 0 ret end
+        parse_int not over 1 < or if drop "a count, 1 or more" say-err -1 ret end
+    end
+end
+
+#ex-count-range [* | count] -> [*, first | last]
+# The command's lines; with a count, count lines from its range's last.
+word ex-count-range
+    dup 0 > if ex-range nip tuck + 1 - nlines 1 - min ret end
+    drop ex-range
+end
+
+#ex-yank [*] -> [*]
+# :[range]y[ank] [x] [count]: the lines yanked (into register x); the
+# cursor stays.
+word ex-yank
+    ex-reg-count dup 0 < if drop ret end
+    ex-count-range cpos
+    with l1 l2 p in
+        g_op 121 ! l1 @ lstart l2 @ lstart MK_LINE apply-op
+        p @ cpos! clamp-normal
+    end
+end
+
+#ex-delete [*] -> [*]
+# :[range]d [x] [count]: the lines deleted (into register x).
+word ex-delete
+    ex-reg-count dup 0 < if drop ret end
+    ex-count-range
+    with l1 l2 in l1 @ lstart l2 @ lstart MK_LINE g_op 100 ! apply-op end
+end
+
+#zero-line? [*] -> [* | flag]
+# Whether the command's line is 0 (:0put, :0r): above the first.
+word zero-line? g_ra @ 0 >= g_addr0 @ and g_rb @ 0 == and end
+
+#lines-put [*, line, addr | len] -> [*]
+# put-lines-after, the cursor on the last line put.
+word lines-put
+    with l a n in
+        n @ 0 == if ret end
+        l @ a @ n @ put-lines-after
+        a @ n @ 10 count_byte a @ n @ + 1 - c@ 10 != if 1 + end
+        l @ + nlines 1 - min first-nonblank cpos! set-want
+    end
+end
+
+#ex-put [*] -> [*]
+# :[line]pu[t] [x]: the register's text as lines below the line (the
+# cursor's; above it with !, :0put above the first), the cursor on the
+# last of them.
+word ex-put
+    g_regsel -1 !
+    ex-arg trim
+    with a n in
+        n @ if
+            a @ c@ reg-index dup 0 < if drop "not a register: " a @ n @ str_cat say-err-str ret end
+            g_regsel swap !
+        end
+    end
+    g_ra @ 0 < if cline else ex-range nip end
+    g_bang @ zero-line? or if 1 - end
+    zero-line? g_bang @ and if drop -1 end
+    reg-get drop
+    g_regsel -1 !
+    with l a n in
+        n @ 0 == if "the register is empty" say-err ret end
+        # (a copy: the register's text may change as it goes in)
+        a @ n @ str_copy
+        with ca cn in l @ ca @ cn @ lines-put ca @ cn @ str_free end
+    end
+end
+
+#ex-dest [*] -> [* | line]
+# :m's and :t's address, the line the lines go below (-1: above the first,
+# as 0 says); -2 for none, or one that is not an address (said).
+word ex-dest
+    ex-arg
+    with a n in
+        n @ 0 == if "an address: the line to put them below (0: above the first)" say-err -2 ret end
+        g_addr0 0 !
+        a @ n @ 0 parse-line-addr
+        with l e in
+            l @ -2 == if "mark not set" say-err -2 ret end
+            e @ n @ < e @ 0 == or if "not an address: " a @ n @ str_cat say-err-str -2 ret end
+            g_addr0 @ if l @ 1 - else l @ end -1 max
+        end
+    end
+end
+
+#ex-move [*] -> [*]
+# :[range]m[ove] {address}: the lines moved below the address's line, the
+# cursor on the last of them.
+word ex-move
+    ex-dest dup -2 == if drop ret end
+    ex-range
+    with d l1 l2 in
+        d @ l1 @ >= d @ l2 @ < and if "the lines cannot go inside themselves" say-err ret end
+        d @ l2 @ == d @ l1 @ 1 - == or if l2 @ first-nonblank cpos! set-want ret end
+        l1 @ l2 @ lines-text
+        with ta tn in
+            l1 @ lstart l2 @ 1 + nlines < if l2 @ 1 + lstart else tlen end over - del
+            d @ l2 @ > if d @ l2 @ l1 @ - 1 + - else d @ end
+            ta @ tn @ lines-put
+            ta @ tn @ str_free
+        end
+    end
+end
+
+#ex-copy [*] -> [*]
+# :[range]t {address} and :co[py]: the lines copied below the address's
+# line, the cursor on the last copy.
+word ex-copy
+    ex-dest dup -2 == if drop ret end
+    ex-range lines-text
+    with d ta tn in d @ ta @ tn @ lines-put ta @ tn @ str_free end
+end
+
+#ex-join [*] -> [*]
+# :[range]j[oin][!] [count]: the lines joined as J joins them (the line
+# and the next without a range of more than one); with ! nothing put
+# between them, nothing taken away.
+word ex-join
+    ex-arg trim
+    with a n in
+        0 n @ if drop a @ n @ parse_int not over 1 < or if drop "a count, 1 or more" say-err ret end end
+    end
+    with k in
+        g_ra @ 0 < if cline cline else ex-range end
+        with l1 l2 in
+            k @ if l2 @ l1 swap ! l1 @ k @ + 1 - l2 swap ! end
+            l2 @ l1 @ == if l2 l1 @ 1 + ! end
+            l2 @ nlines 1 - min l2 swap !
+            l2 @ l1 @ <= if ret end
+            l1 @ lstart cpos!
+            g_bang @ if
+                l2 @ l1 @ - upto drop l1 @ lend dup cpos! 1 del end
+                clamp-normal
+            else
+                l2 @ l1 @ - 1 + g_count swap ! c-join g_count 0 !
+            end
+        end
+    end
+end
+
+#line-indent! [*, line | width] -> [*]
+# The line's indentation made width columns (tabs and spaces, as > makes
+# it).
+word line-indent!
+    indent-text
+    with l ia in_ in
+        l @ lstart l @ first-nonblank l @ lstart - 0 max
+        with s k in
+            ia @ in_ @ s @ k @ slice 2dup >r >r streq r> r> str_free
+            not if ctb s @ k @ ia @ in_ @ tb_replace end
+        end
+        ia @ in_ @ str_free
+    end
+end
+
+#line-text-width [* | line] -> [* | width]
+# The columns of the line's text after its indentation, without the spaces
+# at its end.
+word line-text-width
+    dup ltext
+    with l a n in
+        n @
+        while dup 0 > if a @ over + 1 - c@ dup 32 == swap 9 == or else 0 end do 1 - end
+        a @ n @ rot off-col l @ indent-width -
+        a @ n @ str_free
+    end
+end
+
+#ex-align [* | how] -> [*]
+# :[range]le[ft] [indent] (how 0), :ri[ght] [width] (1), :ce[nter]
+# [width] (2): the lines' indentation made indent, or their text put at
+# the width's end, or in its middle (80 columns without a width).
+word ex-align
+    ex-arg trim
+    with h a n in
+        h @ if 80 else 0 end
+        n @ if drop a @ n @ parse_int not over 0 < or if drop "a number of columns" say-err ret end end
+        ex-range
+        with w l1 l2 in
+            l2 @ 1 + l1 @ - upto
+                l1 @ +
+                with l in
+                    h @ 0 == if l @ w @ line-indent! else
+                        l @ line-text-width
+                        with tw in
+                            tw @ 0 > if
+                                l @ w @ tw @ - h @ 2 == if 2 / end 0 max line-indent!
+                            end
+                        end
+                    end
+                end
+            end
+            l1 @ first-nonblank cpos! set-want
+        end
+    end
+end
+
+#retab-run [*, sb, from | to] -> [* | sb]
+# White space from column from to column to, with tabstop's tabs (none
+# with expandtab) and spaces.
+word retab-run
+    with sb c e in
+        g_expand @ not if
+            while c @ g_tabstop @ + c @ g_tabstop @ % - e @ <= do
+                sb @ 9 strbuf_append_char drop
+                c @ g_tabstop @ + c @ g_tabstop @ % - c swap !
+            end
+        end
+        sb @ e @ c @ - sb-spaces
+    end
+end
+
+#retab-line [*, line, new | all] -> [*]
+# The line's runs of white space that have a tab (with all, of two spaces
+# or more too) made again for the tabstop new, so that its text shows
+# where it did with tabstop.
+word retab-line
+    with l nt all in
+        l @ ltext
+        with a n in
+            n @ 16 + strbuf_new 0 0 0 0 0 0
+            with sb i col start si tab sp in
+                while i @ n @ <= do
+                    i @ n @ < if a @ i @ + c@ dup 32 == swap 9 == or else 0 end if
+                        tab @ sp @ or not if start col @ ! si i @ ! end
+                        a @ i @ + c@ 9 == if tab 1 ! else sp sp @ 1 + ! end
+                        col a @ n @ i @ col @ g-width col @ + !
+                        i i @ 1 + !
+                    else
+                        tab @ sp @ or if
+                            tab @ all @ sp @ 1 > and or if
+                                g_tabstop @ g_tabstop nt @ ! sb @ start @ col @ retab-run drop g_tabstop swap !
+                            else
+                                sb @ a @ si @ + i @ si @ - strbuf_append drop
+                            end
+                            tab 0 ! sp 0 !
+                        end
+                        i @ n @ < if
+                            a @ n @ i @ g-next
+                            with e in
+                                col a @ n @ i @ col @ g-width col @ + !
+                                sb @ a @ i @ + e @ i @ - strbuf_append drop
+                                i e @ !
+                            end
+                        else
+                            i i @ 1 + !
+                        end
+                    end
+                end
+                sb @ strbuf_str a @ n @ streq not if
+                    ctb l @ lstart n @ sb @ strbuf_str tb_replace
+                end
+                sb @ strbuf_free
+            end
+            a @ n @ str_free
+        end
+    end
+end
+
+#ex-retab [*] -> [*]
+# :[range]ret[ab][!] [N]: the white space with tabs in the lines (all
+# without a range) made again for tabstop N, the text where it showed
+# (spaces alone too with !; only spaces with expandtab); tabstop is N
+# then.
+word ex-retab
+    ex-arg trim
+    with a n in
+        g_tabstop @
+        n @ if drop a @ n @ parse_int not over 1 < or over 32 > or if drop "tabstop: 1 to 32" say-err ret end end
+    end
+    range-or-all
+    with nt l1 l2 in
+        l2 @ 1 + l1 @ - upto l1 @ + nt @ g_bang @ retab-line end
+        g_tabstop nt @ !
+        clamp-normal
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  : commands on marks, registers, the jump list, undo
+# ---------------------------------------------------------------------------
+
+#ex-mark [*] -> [*]
+# :[line]ma[rk] {a-z} and :k{a-z}: the mark at the line's start (the
+# cursor's line without one).
+word ex-mark
+    ex-arg trim
+    with a n in
+        n @ 1 != if "mark: a letter, a-z" say-err ret end
+        a @ c@ dup 97 < swap 122 > or if "mark: a letter, a-z" say-err ret end
+        a @ c@ g_ra @ 0 < if cline else ex-range nip end lstart mark-set-at
+    end
+end
+
+#mark-row [*, sb, char | pos] -> [* | sb]
+# :marks's line of the mark at pos: its name, line, column, the line's
+# text.
+word mark-row
+    with sb c p in
+        p @ line-of
+        with l in
+            sb @ 10 strbuf_append_char 32 strbuf_append_char c @ strbuf_append_char
+            l @ 1 + int>str with na nn in 7 nn @ - 1 max sb-spaces na @ nn @ strbuf_append end
+            p @ l @ lstart - int>str with na nn in 5 nn @ - 1 max sb-spaces na @ nn @ strbuf_append end
+            32 strbuf_append_char
+            l @ ltext with ta tn in ta @ tn @ trim 60 min strbuf_append ta @ tn @ str_free end
+        end
+    end
+end
+
+#ex-marks [*] -> [*]
+# :marks [CHARS]: the marks set (those of CHARS), over the windows.
+word ex-marks
+    ex-arg
+    with fa fn in
+        32 strbuf_new "mark line  col text" strbuf_append 0
+        with sb k in
+            "'abcdefghijklmnopqrstuvwxyz<>"
+            with ca cn in
+                cn @ upto
+                    ca @ swap + c@
+                    with c in
+                        fn @ 0 == fa @ fn @ c @ index_of_byte 0 >= or if
+                            c @ mark-of
+                            dup 0 >= if sb @ c @ rot mark-row drop k k @ 1 + ! else drop end
+                        end
+                    end
+                end
+            end
+            k @ 0 == if sb @ strbuf_free "no marks set" say-err ret end
+            sb @ strbuf_detach 2dup popup str_free
+        end
+    end
+end
+
+#ex-delmarks [*] -> [*]
+# :delm[arks] {marks}: the marks taken away (a-z; x-y for a span of them);
+# :delm! all of them.
+word ex-delmarks
+    g_bang @ if 97 122 marks-delete ret end
+    ex-arg
+    with a n in
+        n @ 0 == if "delmarks: the marks (a-z), or ! for all" say-err ret end
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@
+                with c in
+                    c @ 32 == if i i @ 1 + ! continue end
+                    c @ 97 < c @ 122 > or if "not a mark: " a @ i @ + 1 str_cat say-err-str ret end
+                    i @ 2 + n @ < if a @ i @ + 1 + c@ 45 == else 0 end if
+                        c @ a @ i @ + 2 + c@ marks-delete i i @ 3 + !
+                    else
+                        c @ c @ marks-delete i i @ 1 + !
+                    end
+                end
+            end
+        end
+    end
+end
+
+#marks-delete [*, from | to] -> [*]
+# The buffer's marks from one letter to another taken away.
+word marks-delete
+    with c1 c2 in
+        c2 @ 122 min 1 + c1 @ 97 max - 0 max upto
+            c1 @ 97 max + 97 - 8 * cbuf Buf.marks@ +
+            dup @ if dup @ ctb swap tb_mark_free 0 ! else drop end
+        end
+    end
+end
+
+#sb-shown [*, sb, addr, len | max] -> [* | sb]
+# The text appended as a list shows it: a control character as ^X (a new
+# line ^J), max bytes at most.
+word sb-shown
+    with sb a n mx in
+        n @ mx @ min upto
+            a @ + c@
+            dup 32 < if sb @ 94 strbuf_append_char swap 64 + strbuf_append_char drop else sb @ swap strbuf_append_char drop end
+        end
+        sb @
+    end
+end
+
+#reg-kind-char [* | kind] -> [* | char]
+# A register's kind as :registers shows it: c (characters), l (lines), b
+# (a block).
+word reg-kind-char dup 1 == if drop 108 ret end 2 == if 98 else 99 end end
+
+#reg-row [*, sb, char, kind, addr | len] -> [* | sb]
+# :registers's line of a register: its kind (c l b), name and text.
+word reg-row
+    with sb c k a n in
+        n @ 0 == if sb @ ret end
+        sb @ 10 strbuf_append_char "  " strbuf_append
+        k @ reg-kind-char strbuf_append_char
+        "  \"" strbuf_append c @ strbuf_append_char "   " strbuf_append
+        a @ n @ 60 sb-shown
+    end
+end
+
+#reg-row-of [*, sb | char] -> [* | sb]
+# reg-row of the register the character names (: the last command line, /
+# the last search).
+word reg-row-of
+    with sb c in
+        c @ 58 == if
+            g_hist @ strlist_len 0 == if sb @ ret end
+            sb @ c @ 0 g_hist @ dup strlist_len 1 - strlist_get reg-row ret
+        end
+        c @ 47 == if sb @ c @ 0 g_search @ strbuf_str reg-row ret end
+        c @ reg-index
+        with r in sb @ c @ g_reglines @ r @ da_get g_regs @ r @ da_get strbuf_str reg-row end
+    end
+end
+
+#ex-registers [*] -> [*]
+# :reg[isters] [CHARS] and :di[splay]: the registers that have text (those
+# of CHARS), over the windows: " 0 a-z + : (the last command line) and /
+# (the last search).
+word ex-registers
+    ex-arg
+    with fa fn in
+        64 strbuf_new "Type Name Content" strbuf_append
+        with sb in
+            "\"0abcdefghijklmnopqrstuvwxyz+:/"
+            with ca cn in
+                cn @ upto
+                    ca @ swap + c@
+                    with c in
+                        fn @ 0 == fa @ fn @ c @ index_of_byte 0 >= or if sb @ c @ reg-row-of drop end
+                    end
+                end
+            end
+            sb @ strbuf_str 10 index_of_byte 0 < if sb @ strbuf_free "the registers are empty" say ret end
+            sb @ strbuf_detach 2dup popup str_free
+        end
+    end
+end
+
+#ex-jumps [*] -> [*]
+# :ju[mps]: the jump list, oldest first: how far each entry is from where
+# Ctrl-O and Ctrl-I are (>), its line and column, the line (another
+# buffer's name).
+word ex-jumps
+    64 strbuf_new " jump line  col file/text" strbuf_append
+    with sb in
+        jump-count upto
+            with i in
+                i @ jump-at
+                with b pos in
+                    b @ Buf.tb@ pos @ over tb_len min
+                    with tb p in
+                        tb @ p @ tb_line_of
+                        with l in
+                            sb @ 10 strbuf_append_char i @ g_jidx @ == if 62 else 32 end strbuf_append_char
+                            g_jidx @ i @ - abs int>str with na nn in 4 nn @ - 1 max sb-spaces na @ nn @ strbuf_append end
+                            l @ 1 + int>str with na nn in 5 nn @ - 1 max sb-spaces na @ nn @ strbuf_append end
+                            p @ tb @ l @ tb_line_start - int>str with na nn in 5 nn @ - 1 max sb-spaces na @ nn @ strbuf_append end
+                            32 strbuf_append_char
+                            b @ cbuf == if
+                                tb @ l @ tb_line with ta tn in ta @ tn @ trim 60 min strbuf_append ta @ tn @ str_free end
+                            else
+                                b @ buf-name strbuf_append
+                            end
+                            drop
+                        end
+                    end
+                end
+            end
+        end
+        g_jidx @ jump-count >= if sb @ "\n>" strbuf_append drop end
+        sb @ strbuf_detach 2dup popup str_free
+    end
+end
+
+#ex-undo [*] -> [*]
+# :u[ndo] [N]: undo (to the text as it was after change N, 0: as opened).
+word ex-undo
+    g_count 0 !
+    ex-arg trim dup 0 == if 2drop 0 c-undo ret end
+    parse_int not over 0 < or if drop "undo: a change's number" say-err ret end
+    with k in
+        ctb k @ tb_undo_goto not if "no change " k @ int>str str_cat say-err-str ret end
+        cbuf Buf.last@ cpos! clamp-normal set-want say-change
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  : commands on files, buffers and windows
+# ---------------------------------------------------------------------------
+
+#file-info [*] -> [*]
+# Ctrl-G and :f[ile]: the buffer's name, whether it changed, its lines.
+word file-info
+    64 strbuf_new 34 strbuf_append_char cbuf buf-name strbuf_append "\" " strbuf_append
+    ctb tb_modified? if "[+] " strbuf_append end nlines strbuf_append_int " lines" strbuf_append strbuf_detach say-str
+end
+
+#rec-forget [* | buf] -> [*]
+# The buffer's recovery copy removed (its file is to be another).
+word rec-forget
+    with b in
+        b @ Buf.rec_on@ if b @ rec-path 2dup unlink drop str_free b @ 0 Buf.rec_on! b @ -1 Buf.rec_seq! end
+    end
+end
+
+#file-buf? [* | buf] -> [* | flag]
+# Whether the buffer may be a file's: not a terminal's, the help, the
+# quickfix list or a directory's listing.
+word file-buf?
+    with b in b @ term? b @ help? or b @ qf? or b @ dir? or not end
+end
+
+#ex-file [*] -> [*]
+# :f[ile]: what Ctrl-G says; :f NAME: the buffer's file NAME from then on
+# (a file there is written over only with :w!).
+word ex-file
+    ex-arg nip 0 == if file-info ret end
+    cbuf file-buf? not if "not a file's buffer" say-err ret end
+    cbuf rec-forget
+    ctb ex-arg tb_set_path
+    cbuf Buf.name@ if cbuf Buf.name@ cbuf Buf.namen@ str_free cbuf 0 Buf.name! end
+    cbuf git-forget
+    file-info
+end
+
+#ex-saveas [*] -> [*]
+# :sav[eas][!] FILE: the buffer written to FILE (one there already only
+# with !), the buffer's file from then on.
+word ex-saveas
+    ex-arg nip 0 == if "saveas FILE" say-err ret end
+    cbuf file-buf? not if "not a file's buffer" say-err ret end
+    g_bang @ not ex-arg exists? and if "the file exists (add ! to write over it)" say-err ret end
+    ctb tb_path str_copy
+    with oa on in
+        ctb ex-arg tb_set_path
+        cbuf buf-write not if ctb oa @ on @ tb_move_path oa @ on @ str_free ret end
+        oa @ on @ str_free
+    end
+    cbuf Buf.name@ if cbuf Buf.name@ cbuf Buf.namen@ str_free cbuf 0 Buf.name! end
+    cbuf rec-forget cbuf git-forget
+    write-said "write" hooks-run check-written
+end
+
+#path-from-cwd [*, addr | len] -> [*, addr | len]
+# An absolute path as seen from the working directory: the part under it,
+# else the path itself (a new string).
+word path-from-cwd
+    getcwd
+    with a n ca cn in
+        n @ cn @ > if a @ n @ ca @ cn @ starts_with? a @ cn @ + c@ 47 == and else 0 end
+        ca @ cn @ str_free
+        if a @ cn @ + 1 + n @ cn @ - 1 - str_copy ret end
+        a @ n @ str_copy
+    end
+end
+
+#abs-paths [*] -> [* | list]
+# The buffers' files' absolute paths, in their order ("" for none), and
+# then the quickfix list's (a strlist of new strings).
+word abs-paths
+    strlist_new
+    g_bufs @ da_len upto
+        g_bufs @ swap da_get Buf.tb@ tb_path
+        dup if path_abs else str_copy end strlist_push
+    end
+    g_qf @ da_len upto
+        g_qf @ swap da_get dup Qf.path@ swap Qf.pathn@ path_abs strlist_push
+    end
+end
+
+#paths-moved [* | list] -> [*]
+# The buffers' and the quickfix list's files given again from the new
+# working directory (the list abs-paths made before, freed).
+word paths-moved
+    with sl in
+        g_bufs @ da_len upto
+            with i in
+                sl @ i @ strlist_get
+                with a n in
+                    n @ if
+                        a @ n @ path-from-cwd
+                        with pa pn in g_bufs @ i @ da_get Buf.tb@ pa @ pn @ tb_move_path pa @ pn @ str_free end
+                    end
+                end
+            end
+        end
+        g_qf @ da_len upto
+            with i in
+                g_qf @ i @ da_get
+                with e in
+                    e @ Qf.path@ e @ Qf.pathn@ str_free
+                    sl @ g_bufs @ da_len i @ + strlist_get path-from-cwd
+                    with pa pn in e @ pa @ Qf.path! e @ pn @ Qf.pathn! end
+                end
+            end
+        end
+        sl @ strlist_len upto sl @ swap strlist_get str_free end
+        sl @ strlist_free
+        g_qf_buf @ if qf-refresh end
+    end
+end
+
+#ex-cd [*] -> [*]
+# :cd [DIR] (:lcd too): the working directory DIR (the home directory
+# without one, the one before for -); the files open stay the same files.
+word ex-cd
+    ex-arg
+    with a n in
+        n @ 0 == if "HOME" getenv drop n swap ! a swap ! end
+        a @ n @ "-" streq if
+            g_oldcwd @ 0 == if "no directory before" say-err ret end
+            g_oldcwd @ g_oldcwd_n @ n swap ! a swap !
+        end
+        n @ 0 == if "cd: a directory" say-err ret end
+        a @ n @ str_copy
+        with da dn in
+            # (the tree, the compiler and the files from the new one: absolute)
+            ll_root @ ll_root_n @ is_absolute? not if
+                ll_root @ ll_root_n @ path_abs ll_root_n swap ! ll_root swap !
+                "L2_ROOT" cstr ll_root @ ll_root_n @ cstr 0 setenv drop
+            end
+            g_compiler @ if
+                g_compiler @ g_compiler_n @ is_absolute? not g_compiler @ g_compiler_n @ 47 index_of_byte 0 >= and if
+                    g_compiler @ g_compiler_n @ path_abs g_compiler_n swap ! g_compiler swap !
+                end
+            end
+            abs-paths getcwd
+            with sl oa on in
+                da @ dn @ chdir
+                dup 0 < if
+                    sl @ strlist_len upto sl @ swap strlist_get str_free end sl @ strlist_free
+                    oa @ on @ str_free
+                    strerror "cannot go to " da @ dn @ str_cat ": " str_cat 2swap str_cat say-err-str
+                    da @ dn @ str_free ret
+                end
+                drop
+                g_oldcwd @ if g_oldcwd @ g_oldcwd_n @ str_free end
+                g_oldcwd oa @ ! g_oldcwd_n on @ !
+                sl @ paths-moved
+            end
+            da @ dn @ str_free
+        end
+    end
+    getcwd say-str
+end
+
+#ex-write-cmd [*] -> [*]
+# :[range]w !CMD: the lines (all without a range) given to the command,
+# its output shown.
+word ex-write-cmd
+    ex-arg 1 - swap 1 + swap ltrim
+    with a n in
+        n @ 0 == if "w !CMD" say-err ret end
+        range-or-all lines-text
+        with ta tn in
+            a @ n @ sh-cmd ta @ tn @ cmd_stdin 30000 cmd_timeout
+            ta @ tn @ str_free
+        end
+        dup cmd_capture
+        with c oa on ea en code in
+            c @ cmd_free
+            code @ 0 < if
+                oa @ on @ str_free ea @ en @ str_free
+                code @ -110 == if "the command took too long" else "the command failed: " code @ strerror str_cat end
+                say-err-str ret
+            end
+            oa @ on @ ea @ en @ str_cat
+            oa @ on @ str_free ea @ en @ str_free
+            with ta tn in
+                ta @ tn @ trim nip 0 == code @ 0 != and if
+                    ta @ tn @ str_free "the command's exit code: " code @ int>str str_cat say-err-str ret
+                end
+                ta @ tn @ code @ 0 != show-output
+            end
+        end
+    end
+end
+
+#ex-write-lines [*] -> [* | ok]
+# :[range]w FILE and :[range]w >> FILE: the lines (all without a range)
+# written to the file, or appended to it (the buffer's own without FILE);
+# a part of the buffer over its own file only with !.
+word ex-write-lines
+    range-or-all lines-text
+    ex-arg
+    with ta tn a n in
+        tn @ 0 > if ta @ tn @ + 1 - c@ 10 != else 0 end if
+            ta @ tn @ "\n" str_cat ta @ tn @ str_free tn swap ! ta swap !
+        end
+        a @ n @ ">>" starts_with?
+        with app in
+            app @ if a @ n @ 2 - swap 2 + swap ltrim n swap ! a swap ! end
+            n @ 0 == if ctb tb_path n swap ! a swap ! end
+            n @ 0 == if ta @ tn @ str_free "no file name" say-err 0 ret end
+            app @ not if
+                a @ n @ ctb tb_path streq g_bang @ not and if
+                    ta @ tn @ str_free "a part of the buffer: :w! writes it over its file" say-err 0 ret
+                end
+                g_bang @ not a @ n @ exists? and a @ n @ ctb tb_path streq not and if
+                    ta @ tn @ str_free "the file exists (add ! to write over it)" say-err 0 ret
+                end
+            end
+            a @ n @ ta @ tn @ app @ if file_append else file_write_atomic end
+            dup 0 < if a @ n @ rot write-err ta @ tn @ str_free 0 ret end
+            drop
+            64 strbuf_new 34 strbuf_append_char a @ n @ strbuf_append "\" " strbuf_append
+            ta @ tn @ 10 count_byte strbuf_append_int "L, " strbuf_append tn @ strbuf_append_int
+            app @ if "B appended" else "B written" end strbuf_append
+            strbuf_detach say-str
+            ta @ tn @ str_free
+            1
+        end
+    end
+end
+
+#ex-enew [*] -> [*]
+# :ene[w]: a new empty buffer in the window (refused when this one has
+# changes no other window shows, but with !).
+word ex-enew
+    g_bang @ not modified-elsewhere? and if "no write since last change (add ! to override)" say-err ret end
+    jump-push "" tb_from buf-new g_win @ swap win-show
+end
+
+#ex-new [* | kind] -> [*]
+# :new [FILE] and :vne[w] [FILE]: the window split, a new empty buffer (the
+# file) in the new one.
+word ex-new
+    ex-arg nip if ex-split ret end
+    g_vert @ if drop NK_COLS end
+    dup win-room? not if drop "not enough room" say-err ret end
+    "" tb_from buf-new win-split
+end
+
+#ex-sview [*] -> [*]
+# :sv[iew] FILE: the file in a new window above, read-only (as -R).
+word ex-sview
+    ex-arg nip 0 == if "sview FILE" say-err ret end
+    g_wins @ da_len
+    NK_ROWS ex-split
+    g_wins @ da_len < if cbuf 1 Buf.ro! end
+end
+
+#ex-hide [*] -> [*]
+# :hid[e]: the window closed, its buffer kept (changes and all); :hide
+# CMD: the command.
+word ex-hide
+    ex-arg dup if str_copy 2dup ex-run str_free ret end
+    2drop
+    g_wins @ da_len 1 > if g_win @ win-close else "the last window" say-err end
+end
+
+#ex-wincmd [*] -> [*]
+# :winc[md] {c}: what Ctrl-W {c} does.
+word ex-wincmd
+    ex-arg trim
+    with a n in
+        n @ 1 != if "wincmd: a key, as after Ctrl-W" say-err ret end
+        g_count 0 ! a @ c@ ctrlw-char g_ctrlw 0 !
+    end
+end
+
+#ex-windo [*] -> [*]
+# :windo CMD: the command in each window of the tab page, in its order (an
+# error stops it); the last one the current one then.
+word ex-windo
+    ex-arg dup 0 == if 2drop "windo CMD" say-err ret end
+    str_copy g_wins @ da_clone
+    with a n ws in
+        g_failed 0 !
+        ws @ da_len upto
+            ws @ swap da_get
+            with w in
+                g_failed @ not g_wins @ w @ da_find 0 >= and if g_win w @ ! a @ n @ ex-run end
+            end
+        end
+        ws @ da_free a @ n @ str_free
+    end
+end
+
+#ex-bufdo [*] -> [*]
+# :bufdo CMD: the command in each buffer of a file (or none), shown in the
+# window in turn (an error stops it).
+word ex-bufdo
+    ex-arg dup 0 == if 2drop "bufdo CMD" say-err ret end
+    str_copy g_bufs @ da_clone
+    with a n bs in
+        g_failed 0 !
+        bs @ da_len upto
+            bs @ swap da_get
+            with b in
+                g_failed @ not b @ buf-listed? and b @ file-buf? and if
+                    b @ cbuf != if g_win @ b @ win-show end
+                    a @ n @ ex-run
+                end
+            end
+        end
+        bs @ da_free a @ n @ str_free
+    end
+end
+
+#ex-tabdo [*] -> [*]
+# :tabdo CMD: the command in each tab page (an error stops it).
+word ex-tabdo
+    ex-arg dup 0 == if 2drop "tabdo CMD" say-err ret end
+    str_copy
+    with a n in
+        g_failed 0 !
+        tabs? if g_tabs @ da_len else 1 end
+        upto
+            with i in
+                g_failed @ not tabs? if i @ g_tabs @ da_len < else i @ 0 == end and if
+                    i @ tab-go a @ n @ ex-run
+                end
+            end
+        end
+        a @ n @ str_free
+    end
+end
+
 #define-commands [*] -> [*]
 # The : commands.
 word define-commands
@@ -7249,6 +8484,108 @@ word define-commands
     "break" &ex-break quot cmd-define
     "help" q( ex-arg help-open ) cmd-define
     "h" q( ex-arg help-open ) cmd-define
+    # lines
+    "y" &ex-yank quot cmd-define
+    "yank" &ex-yank quot cmd-define
+    "pu" &ex-put quot cmd-define
+    "put" &ex-put quot cmd-define
+    "m" &ex-move quot cmd-define
+    "move" &ex-move quot cmd-define
+    "t" &ex-copy quot cmd-define
+    "co" &ex-copy quot cmd-define
+    "copy" &ex-copy quot cmd-define
+    "j" &ex-join quot cmd-define
+    "join" &ex-join quot cmd-define
+    "le" q( 0 ex-align ) cmd-define
+    "left" q( 0 ex-align ) cmd-define
+    "ri" q( 1 ex-align ) cmd-define
+    "right" q( 1 ex-align ) cmd-define
+    "ce" q( 2 ex-align ) cmd-define
+    "center" q( 2 ex-align ) cmd-define
+    "ret" &ex-retab quot cmd-define
+    "retab" &ex-retab quot cmd-define
+    "=" q( g_ra @ 0 < if nlines else ex-range nip 1 + end int>str say ) cmd-define
+    # marks, registers, undo
+    "k" &ex-mark quot cmd-define
+    "ma" &ex-mark quot cmd-define
+    "mark" &ex-mark quot cmd-define
+    "marks" &ex-marks quot cmd-define
+    "delm" &ex-delmarks quot cmd-define
+    "delmarks" &ex-delmarks quot cmd-define
+    "reg" &ex-registers quot cmd-define
+    "registers" &ex-registers quot cmd-define
+    "di" &ex-registers quot cmd-define
+    "display" &ex-registers quot cmd-define
+    "ju" &ex-jumps quot cmd-define
+    "jumps" &ex-jumps quot cmd-define
+    "u" &ex-undo quot cmd-define
+    "undo" &ex-undo quot cmd-define
+    "red" q( g_count 0 ! 1 c-undo ) cmd-define
+    "redo" q( g_count 0 ! 1 c-undo ) cmd-define
+    # files
+    "up" q( ctb tb_modified? if ex-write drop end ) cmd-define
+    "update" q( ctb tb_modified? if ex-write drop end ) cmd-define
+    "sav" &ex-saveas quot cmd-define
+    "saveas" &ex-saveas quot cmd-define
+    "f" &ex-file quot cmd-define
+    "file" &ex-file quot cmd-define
+    "cd" &ex-cd quot cmd-define
+    "lcd" &ex-cd quot cmd-define
+    "pwd" q( getcwd say-str ) cmd-define
+    # buffers and windows
+    "bf" q( g_win @ g_bufs @ 0 da_get win-show ) cmd-define
+    "bfirst" q( g_win @ g_bufs @ 0 da_get win-show ) cmd-define
+    "bl" q( g_win @ g_bufs @ dup da_len 1 - da_get win-show ) cmd-define
+    "blast" q( g_win @ g_bufs @ dup da_len 1 - da_get win-show ) cmd-define
+    "ene" &ex-enew quot cmd-define
+    "enew" &ex-enew quot cmd-define
+    "bw" &ex-bdelete quot cmd-define
+    "bwipeout" &ex-bdelete quot cmd-define
+    "new" q( NK_ROWS ex-new ) cmd-define
+    "vne" q( NK_COLS ex-new ) cmd-define
+    "vnew" q( NK_COLS ex-new ) cmd-define
+    "sv" &ex-sview quot cmd-define
+    "sview" &ex-sview quot cmd-define
+    "hid" &ex-hide quot cmd-define
+    "hide" &ex-hide quot cmd-define
+    "winc" &ex-wincmd quot cmd-define
+    "wincmd" &ex-wincmd quot cmd-define
+    "windo" &ex-windo quot cmd-define
+    "bufdo" &ex-bufdo quot cmd-define
+    "tabdo" &ex-tabdo quot cmd-define
+    "cw" q( g_qf @ da_len if ex-copen else ex-cclose end ) cmd-define
+    "cwindow" q( g_qf @ da_len if ex-copen else ex-cclose end ) cmd-define
+    "sh" q( g_argn 0 ! ex-term ) cmd-define
+    "shell" q( g_argn 0 ! ex-term ) cmd-define
+    # maps
+    "map" q( XM_N XM_V bor XM_O bor 0 ex-map ) cmd-define
+    "nmap" q( XM_N 0 ex-map ) cmd-define
+    "vmap" q( XM_V 0 ex-map ) cmd-define
+    "xmap" q( XM_V 0 ex-map ) cmd-define
+    "omap" q( XM_O 0 ex-map ) cmd-define
+    "imap" q( XM_I 0 ex-map ) cmd-define
+    "cmap" q( XM_C 0 ex-map ) cmd-define
+    "noremap" q( XM_N XM_V bor XM_O bor 1 ex-map ) cmd-define
+    "nnoremap" q( XM_N 1 ex-map ) cmd-define
+    "vnoremap" q( XM_V 1 ex-map ) cmd-define
+    "xnoremap" q( XM_V 1 ex-map ) cmd-define
+    "onoremap" q( XM_O 1 ex-map ) cmd-define
+    "inoremap" q( XM_I 1 ex-map ) cmd-define
+    "cnoremap" q( XM_C 1 ex-map ) cmd-define
+    "unmap" q( XM_N XM_V bor XM_O bor ex-unmap ) cmd-define
+    "nunmap" q( XM_N ex-unmap ) cmd-define
+    "vunmap" q( XM_V ex-unmap ) cmd-define
+    "xunmap" q( XM_V ex-unmap ) cmd-define
+    "ounmap" q( XM_O ex-unmap ) cmd-define
+    "iunmap" q( XM_I ex-unmap ) cmd-define
+    "cunmap" q( XM_C ex-unmap ) cmd-define
+    "mapclear" q( XM_N XM_V bor XM_O bor ex-mapclear ) cmd-define
+    "nmapclear" q( XM_N ex-mapclear ) cmd-define
+    "vmapclear" q( XM_V ex-mapclear ) cmd-define
+    "xmapclear" q( XM_V ex-mapclear ) cmd-define
+    "omapclear" q( XM_O ex-mapclear ) cmd-define
+    "imapclear" q( XM_I ex-mapclear ) cmd-define
+    "cmapclear" q( XM_C ex-mapclear ) cmd-define
 end
 
 #doc-cmd [*, names, names_len, form, form_len, text | text_len] -> [*]
@@ -7272,7 +8609,12 @@ word doc-cmd-head with ta tn in "" "" ta @ tn @ doc-cmd end end
 word define-command-docs
     16 da_new g_cmddocs swap !
     "FILES AND QUITTING" doc-cmd-head
-    "w write" ":w [FILE]" "write the buffer to its file (to FILE, which it is the buffer of from then on).  A file something else wrote since it was read, or one opened with -R, is written over only with :w!" doc-cmd
+    "w write" ":w [FILE]" "write the buffer to its file (to FILE, which it is the buffer of from then on).  A file something else wrote since it was read, or one opened with -R, is written over only with :w!.  :[range]w FILE writes the lines (over the buffer's own file only with !), :w >> FILE appends them, :w !CMD gives them to the command and shows its output" doc-cmd
+    "up update" ":up" "write the buffer when it has changes" doc-cmd
+    "sav saveas" ":sav[!] FILE" "write the buffer to FILE (one there already only with !), its file from then on" doc-cmd
+    "f file" ":f [NAME]" "the buffer's name, whether it changed, its lines (as Ctrl-G); with NAME its file from then on" doc-cmd
+    "cd lcd" ":cd [DIR]" "the working directory DIR (the home directory without one, the one before for -); the files open stay the same files.  :lcd does the same" doc-cmd
+    "pwd" ":pwd" "the working directory" doc-cmd
     "q quit" ":q" "close the window; the last one quits lev.  Refused while the buffer has changes not written and no other window shows it, and, in the last window, while any buffer has; in a terminal's window while its program runs: :q! closes all the same (and ends the program)" doc-cmd
     "wq" ":wq" "write, then :q" doc-cmd
     "x" ":x" "write when the buffer changed, then :q" doc-cmd
@@ -7297,8 +8639,21 @@ word define-command-docs
     "b" ":b N|NAME" "buffer N (as :ls numbers them), or the one whose name has NAME in it" doc-cmd
     "ls" ":ls" "the buffers: % the window's, # its alternate, + one with changes not written" doc-cmd
     "bd bdelete" ":bd[!] [N|NAME]" "the buffer deleted (the window's without N): its windows show another; one with changes only with !" doc-cmd
+    "bw bwipeout" ":bw[!] [N|NAME]" "the same as :bd" doc-cmd
+    "bf bfirst" ":bf" "the first buffer in the window" doc-cmd
+    "bl blast" ":bl" "the last buffer in the window" doc-cmd
+    "ene enew" ":ene[!]" "a new empty buffer in the window (refused when this one has changes no other window shows, but with !)" doc-cmd
+    "new" ":new [FILE]" "split the window: a new empty buffer (the file) in a new one above" doc-cmd
+    "vne vnew" ":vne [FILE]" "the same side by side" doc-cmd
+    "sv sview" ":sv FILE" "split the window: the file in the new one, read-only (as -R)" doc-cmd
+    "hid hide" ":hid [CMD]" "close the window, its buffer kept with its changes (not the last window); with CMD the command" doc-cmd
+    "winc wincmd" ":winc {c}" "what Ctrl-W {c} does (:wincmd j, :wincmd =)" doc-cmd
+    "windo" ":windo CMD" "the command in each window of the tab page, in turn (an error stops it)" doc-cmd
+    "bufdo" ":bufdo CMD" "the command in each buffer of a file, shown in the window in turn (an error stops it)" doc-cmd
+    "tabdo" ":tabdo CMD" "the command in each tab page, in turn (an error stops it)" doc-cmd
     "copen" ":copen" "the quickfix list in a window at the bottom (Enter on a line goes to its place)" doc-cmd
     "cclose" ":cclose" "the quickfix list's window closed" doc-cmd
+    "cw cwindow" ":cw" "the quickfix list's window opened when the list has entries, closed when it has none" doc-cmd
     "clist" ":clist" "the quickfix list, over the windows" doc-cmd
     "cn" ":cn [N]" "the quickfix list's next entry (N on)" doc-cmd
     "cnext" ":cnext [N]" "the same as :cn" doc-cmd
@@ -7336,18 +8691,43 @@ word define-command-docs
     "earlier" ":earlier [N|Ns|Nm|Nh|Nd]" "N changes back in the order they were made (g-), or the text as it was that long before" doc-cmd
     "later" ":later [N|Ns|Nm|Nh|Nd]" "N changes on (g+), or the text as it was that long after" doc-cmd
     "undolist" ":undolist" "the last change of each branch of the undo tree: its number, how many changes, when" doc-cmd
+    "u undo" ":u [N]" "undo (as u); with N the text as it was after change N (0: as opened)" doc-cmd
+    "red redo" ":red" "redo (as Ctrl-R)" doc-cmd
     "EDITING" doc-cmd-head
     "s su substitute" ":[range]s/re/text/[flags] [count]" "the matches of re (a vim pattern, as / takes it) replaced by text: in each line the first, each with g; the character after s is the delimiter (\\/ in re: the delimiter itself), an empty re the last search; in text & and \\0 the match, \\1 ... \\9 the groups, ~ the last text, \\r a new line, \\u \\l the next letter's case, \\U \\L the case until \\E; flags: g, c (each asked: y n a q l), n (the matches counted, none replaced), e (no error when none), i and I (case ignored, not), & (the last flags, first); count: that many lines from the range's last; :s [flags] the last again" doc-cmd
     "& ~" ":[range]&[&][flags] [count], :[range]~[&][flags]" "the last :s again on the range (&&: with its flags); ~: with the last search as its pattern" doc-cmd
-    "d" ":[range]d" "delete the lines" doc-cmd
+    "d" ":[range]d [x] [N]" "delete the lines (into register x; N lines from the range's last)" doc-cmd
+    "y yank" ":[range]y [x] [N]" "yank the lines (into register x; N lines from the range's last); the cursor stays" doc-cmd
+    "pu put" ":[line]pu[!] [x]" "the register's text as lines below the line (above it with !; :0put above the first), the cursor on the last" doc-cmd
+    "m move" ":[range]m {line}" "move the lines below the line (0: above the first; :m+1, :m-2, :m$)" doc-cmd
+    "t co copy" ":[range]t {line}" "copy the lines below the line (:t. doubles the cursor's line, :t0 puts a copy first)" doc-cmd
+    "j join" ":[range]j[!] [N]" "join the lines as J does (the cursor's line and the next without a range; N lines from the range's last); with ! nothing put between them, nothing taken away" doc-cmd
+    "le left" ":[range]le [N]" "the lines' indentation made N columns (none without N)" doc-cmd
+    "ri right" ":[range]ri [W]" "the lines' text put at the end of W columns (80 without W)" doc-cmd
+    "ce center" ":[range]ce [W]" "the lines' text put in the middle of W columns (80 without W)" doc-cmd
+    "ret retab" ":[range]ret[!] [N]" "the white space with tabs in the lines (all without a range) made again for tabstop N (spaces alone too with !; spaces only with expandtab), the text where it showed; tabstop is N then" doc-cmd
+    "=" ":[range]=" "the number of the last line (of the range's last)" doc-cmd
     "g global" ":[range]g/RE/CMD" "CMD (a : command) on each line RE matches (the whole file without a range); :g! and :v the lines it does not match; without CMD the lines shown" doc-cmd
     "v vglobal" ":[range]v/RE/CMD" "the same as :g!" doc-cmd
     "sor sort" ":[range]sort[!] [n] [i] [u]" "the lines (all without a range) sorted: n by their first number, i case ignored, u the same ones once, ! the other way" doc-cmd
-    "norm normal" ":[range]normal KEYS" "the keys (as maps write them: <Esc>, <CR>) run in normal mode, on each line of the range" doc-cmd
+    "norm normal" ":[range]normal KEYS" "the keys (as maps write them: <Esc>, <CR>) run in normal mode, on each line of the range; with ! no map applies to them" doc-cmd
     ">" ":[range]>" "indent the lines by sw columns" doc-cmd
     "<" ":[range]<" "unindent them" doc-cmd
     "set" ":set OPTION..." "set options: see |options|" doc-cmd
     "noh" ":noh" "the search's matches no longer highlighted, until the next search" doc-cmd
+    "MARKS AND REGISTERS" doc-cmd-head
+    "ma mark" ":[line]ma {a-z}" "the mark at the line's start (the cursor's line without one)" doc-cmd
+    "k" ":[line]k{a-z}" "the same as :mark (:ka, :'<k b)" doc-cmd
+    "marks" ":marks [CHARS]" "the marks set (those of CHARS): their lines, columns and text" doc-cmd
+    "delm delmarks" ":delm {marks}" "the marks taken away (a-z; a-d for a span of them); :delm! all of them" doc-cmd
+    "reg registers" ":reg [CHARS]" "the registers that have text (those of CHARS): \" 0 a-z +, : the last command line, / the last search" doc-cmd
+    "di display" ":di [CHARS]" "the same as :registers" doc-cmd
+    "ju jumps" ":ju" "the jump list, oldest first, > where Ctrl-O and Ctrl-I are" doc-cmd
+    "MAPS" doc-cmd-head
+    "map nmap vmap xmap omap imap cmap" ":map {lhs} {rhs}" "the keys lhs type rhs's (in the notation :normal reads: <CR>, <Esc>, <C-x>, <Leader> is \\, <Space>, <Nop> none): :nmap in normal mode, :vmap and :xmap in visual mode, :omap after an operator, :map in those three, :imap in insert mode, :cmap on the command line, :map! in those two.  A map's keys may themselves be mapped.  The keys that start a map wait for the rest (a second, on a terminal).  {lhs} alone lists the maps that start with it, nothing all of them; <silent> and the like before {lhs} are taken as said" doc-cmd
+    "noremap nnoremap vnoremap xnoremap onoremap inoremap cnoremap" ":noremap {lhs} {rhs}" "the same, rhs's keys with no map applying to them" doc-cmd
+    "unmap nunmap vunmap xunmap ounmap iunmap cunmap" ":unmap {lhs}" "the map of lhs taken away (:unmap! insert mode's and the command line's)" doc-cmd
+    "mapclear nmapclear vmapclear xmapclear omapclear imapclear cmapclear" ":mapclear" "the maps taken away (:mapclear! insert mode's and the command line's)" doc-cmd
     "L2 FILES" doc-cmd-head
     "check" ":check" "the compiler's check of the L2 file, now (with :set check it runs after each :w too)" doc-cmd
     "stack" ":stack" "the stack after the token at the cursor, as a message" doc-cmd
@@ -7358,6 +8738,7 @@ word define-command-docs
     "fmt" ":fmt" "format the buffer as l2 fmt does (one change, for u)" doc-cmd
     "PROGRAMS IN WINDOWS" doc-cmd-head
     "term" ":term [CMD]" "a shell, or sh -c CMD, in a window" doc-cmd
+    "sh shell" ":sh" "a shell in a window (as :term)" doc-cmd
     "repl" ":repl [FILE]" "the compiler's REPL in a window (FILE loaded first; the stack shown after each line)" doc-cmd
     "run" ":run" "the L2 file (written first when it changed) built and run, in a window" doc-cmd
     "test" ":test [ARGS]" "l2 test, the project's tests, in a window" doc-cmd
@@ -7566,8 +8947,7 @@ word define-keys
     KM_NORMAL "ZZ" q( "x" ex-run ) key-map
     KM_NORMAL "ZQ" q( "q!" ex-run ) key-map
     KM_NORMAL "<C-w>" q( g_ctrlw 1 ! ) key-map
-    KM_NORMAL "<C-g>" q( 64 strbuf_new 34 strbuf_append_char cbuf buf-name strbuf_append "\" " strbuf_append
-        ctb tb_modified? if "[+] " strbuf_append end nlines strbuf_append_int " lines" strbuf_append strbuf_detach say-str ) key-map
+    KM_NORMAL "<C-g>" &file-info quot key-map
     KM_NORMAL "<C-l>" q( g_headless @ not if g_scr @ tui_invalidate end ) key-map
     KM_NORMAL "<F1>" q( "" help-open ) key-map
     # visual mode
@@ -7797,6 +9177,14 @@ word normal-key
         g_pend k @ push
         # the operator again: lines
         g_op @ if g_pend @ da_len 1 == k @ g_op @ == and if g_pend @ da_clear drop op-lines ret end end
+        # (the maps :nmap :vmap :omap made, first: their keys, or held for one)
+        g_xskip @ g_xskip 0 ! not g_noremap @ 0 == and if
+            g_op @ if XM_O else g_mode @ M_NORMAL == if XM_N else XM_V end end g_pend @ xmap-find
+            with r kind in
+                kind @ 2 == if g_pend @ da_clear drop g_xheld 0 ! r @ xmap-run ret end
+                kind @ 1 == if g_xheld 1 ! map-wait ret end
+            end
+        end
         g_pend @ keys-enc
         with ea en in
             g_op @ 0 == g_umode @ and g_mode @ M_NORMAL == and if
@@ -7825,7 +9213,8 @@ word normal-key
             KM_MOTION ea @ en @ km-prefix? or
             g_op @ 0 == g_umode @ and g_mode @ M_NORMAL == and if g_umode @ ea @ en @ km-prefix? or end
             ea @ en @ str_free
-            not if reset-op end
+            # (keys held for a map that they are not: typed again, the first without the maps)
+            if g_xheld 0 ! else g_xheld @ g_pend @ da_len 1 > and if pend-retype else reset-op end end
         end
     end
 end
@@ -7952,6 +9341,7 @@ word handle-one
         # (the terminal's window got the focus: the files looked at)
         k @ TUI_KEY_FOCUS_IN == if disk-check-all git-forget-all ret end
         k @ TUI_KEY_FOCUS_OUT == if ret end
+        map-wait-end
         g_popup @ strbuf_reset drop
         g_pick @ if k @ pick-key ret end
         k @ mouse-key? if k @ mouse-event ret end
@@ -7961,10 +9351,10 @@ word handle-one
         g_mode @ M_INSERT == cbuf term? and not and if
             TUI_KEY_ESC handle k @ TUI_MOD_ALT bnot band handle ret
         end
-        g_macro @ g_mc_play @ not and if g_macro_keys k @ push end
+        g_macro @ g_mc_play @ not and g_maprun @ not and if g_macro_keys k @ push end
         g_sc_re @ if k @ sc-key ret end
         g_mode @ M_INSERT == cbuf term? and if k @ term-key ret end
-        g_mode @ M_INSERT == if g_rec k @ push k @ insert-key ret end
+        g_mode @ M_INSERT == if k @ rec-key k @ typed-key g_incmd @ idle? and if command-end end ret end
         # (in a terminal's buffer: i a I A o O type to its program, Enter
         # goes to the place on the line; nothing half typed, so f i and
         # Ctrl-W o are what they are elsewhere)
@@ -7983,7 +9373,7 @@ word handle-one
         g_mode @ M_NORMAL == cbuf help? and idle? and if
             k @ help-key if ret end
         end
-        g_mode @ M_CMD == if g_rec k @ push k @ cmd-key g_incmd @ idle? and if command-end end ret end
+        g_mode @ M_CMD == if k @ rec-key k @ typed-key g_incmd @ idle? and if command-end end ret end
         # (a paste in normal or visual mode: the text put in at the cursor,
         # as i would, not run as keys)
         k @ TUI_KEY_PASTE_START == g_mode @ M_NORMAL == visual? or and cbuf term? not and if
@@ -7995,7 +9385,7 @@ word handle-one
             ret
         end
         idle? g_incmd @ not and if command-start end
-        g_rec k @ push
+        k @ rec-key
         k @ normal-key
         g_incmd @ idle? and if command-end end
     end
@@ -12181,6 +13571,7 @@ word draw
         g_count @ if g_count @ strbuf_append_int end
         g_op @ if g_op @ strbuf_append_char end
         g_pend @ da_len upto g_pend @ swap da_get dup 127 < over 32 >= and if strbuf_append_char else drop end end
+        g_ipend @ da_len upto g_ipend @ swap da_get dup 127 < over 32 >= and if strbuf_append_char else drop end end
         strbuf_detach
         with ka kn in
             kn @ 0 > if g_scr @ rows @ 1 - cols @ 12 - 0 max ka @ kn @ 0 tui_put drop end
@@ -14539,7 +15930,7 @@ the help, the quickfix list) are left out.
 
 COMMANDS
 " strbuf_append
-    "e open w r recover mksession" help-cmds-of
+    "e open w up sav f cd pwd r recover mksession" help-cmds-of
 end
 
 #help-registers [* | sb] -> [* | sb]
@@ -14565,7 +15956,10 @@ or block yanked in one pastes back in the other as lines or a block.
 :set clipboard=unnamed makes yanks and deletes with no register go to
 the clipboard too, and p without one take it.  LEV_CLIPBOARD=internal
 keeps it inside lev.
+
+COMMANDS
 " strbuf_append
+    "reg di y pu marks ma k delm ju" help-cmds-of
 end
 
 #help-windows [* | sb] -> [* | sb]
@@ -14608,7 +16002,7 @@ windows keep their shares of it.
 
 COMMANDS
 " strbuf_append
-    "sp vs close only res vert bn bp b ls bd e" help-cmds-of
+    "sp vs new vne sv close hid only res vert winc windo bn bp b bf bl ls bd bw ene bufdo tabdo e" help-cmds-of
 end
 
 #help-commands [* | sb] -> [* | sb]
@@ -15220,7 +16614,7 @@ word lev-init
     64 strbuf_new g_msg swap ! 64 strbuf_new g_argx swap !
     tui_input_new g_cmd swap !
     strlist_new g_hist swap !
-    8 da_new g_pend swap !
+    8 da_new g_pend swap ! 8 da_new g_ipend swap ! 8 da_new g_xmaps swap !
     8 da_new g_maps swap ! 8 da_new g_prefs swap !
     KM_COUNT upto drop g_maps 64 smap_new push g_prefs 64 smap_new push end
     16 smap_new g_umodes swap ! 32 strbuf_new g_umode_label swap !

@@ -826,8 +826,32 @@ test "an imm32 of a 32-bit operation: R_X86_64_32"
     end
 end
 
+#dollar-program [*] -> [*, addr | len]
+# $ in code and data, and [abs LABEL] under default rel: a main printing
+# what they give, the last first.
+word dollar-program
+    "import stdlib.sl\nword __d\n    \"zd_a: dq $, 7\" ct-output-append-data\n"
+    "    \"zd_b: dq $ - zd_a\" ct-output-append-data\nend\nimmediate compile-only\n__d\n" str_cat
+    ":asm zz {\n.h:\n    lea rax, [rel $]\n    lea rcx, [rel .h]\n    sub rax, rcx\n" str_cat
+    "    sub r12, 8\n    mov [r12], rax\n" str_cat
+    ".i:\n    mov rax, $\n    lea rcx, [rel .i]\n    sub rax, rcx\n    sub r12, 8\n    mov [r12], rax\n" str_cat
+    "    jmp $+2\n" str_cat
+    ".j:\n    mov rax, [abs zd_a]\n    lea rcx, [rel zd_a]\n    sub rax, rcx\n    sub r12, 8\n    mov [r12], rax\n" str_cat
+    "    mov eax, [rel .j]\n    sub r12, 8\n    mov [r12], rax\n" str_cat
+    "    mov rax, [rel zd_b]\n    sub r12, 8\n    mov [r12], rax\n}\n;\n" str_cat
+    "word main zz 5 for puti cr end 0 end\n" str_cat
+end
+
+test "$ is its line's position, [abs LABEL] absolute under default rel"
+    l2c-path "the compiler under test" require
+    # (zd_b - zd_a; mov rax, [abs zd_a]'s first bytes 48 8b 04 25, no
+    # rip-relative form; zd_a holds its own address; mov rax, $ and lea
+    # rax, [rel $] give the instruction's own address)
+    dollar-program native-run "16\n621054792\n0\n0\n0\n" assert-str=
+end
+
 @timeout 600000
-test "strings, alignments, relocations: objects as nasm's"
+test "strings, alignments, relocations, $: objects as nasm's"
     l2c-path "the compiler under test" require
     need-nasm require-nasm-reference
     "data.sl" data-program write-scratch "data" scratch-path 2dup mkdir_p drop compare-object
@@ -835,6 +859,8 @@ test "strings, alignments, relocations: objects as nasm's"
     "text.sl" text-program write-scratch "text" scratch-path 2dup mkdir_p drop compare-object
     CMP_OK assert= "" assert-str=
     "reloc.sl" reloc-program write-scratch "reloc" scratch-path 2dup mkdir_p drop compare-object
+    CMP_OK assert= "" assert-str=
+    "dollar.sl" dollar-program write-scratch "dollar" scratch-path 2dup mkdir_p drop compare-object
     CMP_OK assert= "" assert-str=
 end
 
@@ -858,6 +884,8 @@ test-each "an instruction NASM refuses, without nasm: the reason"
     ( "mov byte [rax], rax" "mismatch in operand sizes" )
     ( "push [rax]" "operation size not specified" )
     ( "mov rax, [rip+8]" "cannot read" )
+    ( "jmp $$" "$$ (its section's start) in jmp $$" )
+    ( "times 2 dq $" "$ in times (each repeat its own position): times 2 dq $" )
     with ins insn why whyn in
         l2c-path "the compiler under test" require
         "n.sl" "import stdlib.sl\n:asm zz {\n    " ins @ insn @ str_cat "\n}\n;\nword main zz 0 end\n" str_cat

@@ -37572,10 +37572,12 @@ static AsmOp asm_parse_operand(const char *raw, AsmEqus *equs, const char *scope
         op.kind = 'm';
         char *inner = asm_trim(t + 1, tl - 2);
         char *body = inner;
+        bool abs = false;
         if (strncasecmp(body, "rel ", 4) == 0) {
             op.rip = true;
             body += 4;
         } else if (strncasecmp(body, "abs ", 4) == 0) {
+            abs = true;
             body += 4;
         }
         if ((tolower((unsigned char)body[0]) == 'f' || tolower((unsigned char)body[0]) == 'g')
@@ -37644,7 +37646,7 @@ static AsmOp asm_parse_operand(const char *raw, AsmEqus *equs, const char *scope
             }
             own_asm_fail("cannot read the address %s", raw);
         }
-        if (op.symbol && op.base < 0 && op.index < 0 && default_rel) op.rip = true;
+        if (op.symbol && op.base < 0 && op.index < 0 && default_rel && !abs) op.rip = true;
         /* (rel and a number: NASM makes the address absolute) */
         if (op.rip && !op.symbol && op.base < 0 && op.index < 0) op.rip = false;
         if (op.rip && (op.base >= 0 || op.index >= 0)) own_asm_fail("rip with registers in %s", raw);
@@ -37917,6 +37919,40 @@ static bool asm_label_start(const char *line, size_t *len) {
     return true;
 }
 
+/* 1: the text has $ (its line's position) outside quotes, 2: $$ (its
+ * section's start), 0: neither ($NAME and $HEX are a name and a number).
+ * With a name, the text is written to out, each $ that name. */
+static int asm_dollar(const char *s, const char *name, CBuf *out) {
+    int found = 0;
+    char quote = 0;
+    for (size_t i = 0; s[i]; i++) {
+        char c = s[i];
+        bool here = false;
+        if (quote) {
+            if (quote == '`' && c == '\\' && s[i + 1]) {
+                if (out) cbuf_putn(out, s + i, 1);
+                i++;
+                c = s[i];
+            } else if (c == quote) {
+                quote = 0;
+            }
+        } else if (c == '\'' || c == '"' || c == '`') {
+            quote = c;
+        } else if (c == '$' && !(i > 0 && (isalnum((unsigned char)s[i - 1]) || strchr("_.$?@#~", s[i - 1])))) {
+            char nx = s[i + 1];
+            if (nx == '$') return 2;
+            if (!nx || !(isalnum((unsigned char)nx) || strchr("_.$?@#~", nx))) here = true;
+        }
+        if (here) {
+            found = 1;
+            if (out) cbuf_puts(out, name);
+        } else if (out) {
+            cbuf_putn(out, &c, 1);
+        }
+    }
+    return found;
+}
+
 /* The program an emitted NASM text describes (as parse_nasm_module). */
 /* (the line's first word tested against one: the first letters, then the rest) */
 #define AP_IS(lit) (word[0] == (lit)[0] && strcmp(word, (lit)) == 0)
@@ -37930,6 +37966,8 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
     VEC_INIT(&def_names);
     VEC_INIT(&def_values);
     size_t *def_lines = NULL;   /* the lines read before each %define */
+    StrVec here_lines;          /* lines with their $ replaced */
+    VEC_INIT(&here_lines);
     const char *p = text;
     while (*p) {
         const char *eol = strchr(p, '\n');
@@ -38151,6 +38189,28 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
                 }
             }
         }
+        /* $, the line's position: a label made at the line's start, its
+         * name in place of each $ */
+        if (current == &mod->text || current == &mod->data) {
+            int d = asm_dollar(rest, NULL, NULL);
+            if (d == 2) own_asm_fail("$$ (its section's start) in %s", rest);
+            if (d == 1) {
+                if (!strncasecmp(rest, "times", 5) && isspace((unsigned char)rest[5]))
+                    own_asm_fail("$ in times (each repeat its own position): %s", rest);
+                static unsigned here_count;
+                AsmItem label;
+                memset(&label, 0, sizeof label);
+                label.kind = 'l';
+                label.name = str_printf("..@$%u", ++here_count);
+                strmap_set(&labels, label.name, (void *)1);
+                ASM_PUSH_ITEM(current, label);
+                CBuf b = {0};
+                cbuf_puts(&b, "");
+                asm_dollar(rest, label.name, &b);
+                VEC_PUSH(&here_lines, b.data);
+                rest = b.data;
+            }
+        }
         {
             size_t wl = strcspn(rest, " \t");
             word[0] = 0;
@@ -38274,6 +38334,8 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
     for (size_t i = 0; i < lines.len; i++) free(lines.data[i]);
     VEC_FREE(&lines);
     free(def_lines);
+    for (size_t i = 0; i < here_lines.len; i++) free(here_lines.data[i]);
+    VEC_FREE(&here_lines);
 }
 #undef AP_IS
 

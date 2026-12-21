@@ -64151,28 +64151,32 @@ word oa-mem
     with a n op in
         op @ 'm' !
         a @ n @ oa-trim n swap ! a swap !
+        0
         n @ 4 >= if
             a @ 3 + c@ 32 == if
                 a @ 3 oa-key
                 dup "rel" oa-key == if op @ 64 + 1 ! a a @ 4 + ! n n @ 4 - ! end
-                "abs" oa-key == if a a @ 4 + ! n n @ 4 - ! end
+                "abs" oa-key == if drop 1 a a @ 4 + ! n n @ 4 - ! end
             end
         end
-        a @ a @ n @ +
-        with p e in
-            begin
-                p @ e @ oa-term
-                dup 0 < if 2drop 2drop break end
-                with s ta tn in
-                    p swap !
-                    ta @ tn @ s @ op @ oa-mterm
-                end
-            again
+        with abs in
+            a @ a @ n @ +
+            with p e in
+                begin
+                    p @ e @ oa-term
+                    dup 0 < if 2drop 2drop break end
+                    with s ta tn in
+                        p swap !
+                        ta @ tn @ s @ op @ oa-mterm
+                    end
+                again
+            end
+            # (default rel: a label's address rip-relative, but after abs)
+            op @ 56 + @ 0 >= op @ 24 + @ 0 < and op @ 32 + @ 0 < and oa-defrel @ and abs @ not and if op @ 64 + 1 ! end
+            # (rel and a number: NASM makes the address absolute)
+            op @ 56 + @ 0 < op @ 24 + @ 0 < and op @ 32 + @ 0 < and if op @ 64 + 0 ! end
+            op @ 64 + @ op @ 24 + @ 0 >= op @ 32 + @ 0 >= or and if "rip with registers in " oa-fail-raw end
         end
-        op @ 56 + @ 0 >= op @ 24 + @ 0 < and op @ 32 + @ 0 < and oa-defrel @ and if op @ 64 + 1 ! end
-        # (rel and a number: NASM makes the address absolute)
-        op @ 56 + @ 0 < op @ 24 + @ 0 < and op @ 32 + @ 0 < and if op @ 64 + 0 ! end
-        op @ 64 + @ op @ 24 + @ 0 >= op @ 32 + @ 0 >= or and if "rip with registers in " oa-fail-raw end
     end
 end
 
@@ -65709,6 +65713,87 @@ end
 # The label's symbol the scope of local labels after it.
 word oa-scope! oa-scope swap ! end
 
+global oa-here-n     # the labels made for $ so far (the last one's number)
+global oa-hbuf       # a buffer (address, length, room): a line, its $ replaced
+
+#oa-dollar [*, a, n, na | nn] -> [* | kind]
+# 1: the text has $ (its line's position) outside quotes, 2: $$ (its
+# section's start), 0: neither ($NAME and $HEX are a name and a number).
+# With a name (nn > 0), the text is appended to oa-hbuf, each $ that name.
+word oa-dollar
+    0 0 0
+    with a n na nn i q found in
+        while i @ n @ < do
+            a @ i @ + c@ 0
+            with c here in
+                q @ if
+                    q @ 96 == c @ '\\' == and i @ 1 + n @ < and if
+                        nn @ if oa-hbuf @ a @ i @ + 1 oa-put end
+                        i i @ 1 + ! c a @ i @ + c@ !
+                    else
+                        c @ q @ == if q 0 ! end
+                    end
+                else
+                    c @ 39 == c @ 34 == or c @ 96 == or if
+                        q c @ !
+                    else
+                        c @ '$' == i @ 0 > if a @ i @ + 1 - c@ oa-cls @ + c@ 2 band 0 == else 1 end and if
+                            i @ 1 + n @ < if a @ i @ + 1 + c@ else 0 end
+                            with nx in
+                                nx @ '$' == if 2 ret end
+                                nx @ oa-cls @ + c@ 2 band 0 == if here 1 ! end
+                            end
+                        end
+                    end
+                end
+                here @ if
+                    found 1 !
+                    nn @ if oa-hbuf @ na @ nn @ oa-put end
+                else
+                    nn @ if oa-hbuf @ a @ i @ + 1 oa-put end
+                end
+            end
+            i i @ 1 + !
+        end
+        found @
+    end
+end
+
+#oa-put-udec [*, var | n] -> [*]
+# The number in decimal appended to the buffer at var.
+word oa-put-udec
+    with v x in
+        x @ 10 >= if v @ x @ 10 / oa-put-udec end
+        v @ 1 oa-room
+        v @ @ v @ 8 + @ + x @ 10 % '0' + c!
+        v @ 8 + dup @ 1 + !
+    end
+end
+
+#oa-here-line [*, a | n] -> [*, a' | n']
+# A label made here, at the line's start (..@$N: no scope's), and the line
+# with its name in place of each $ (in oa-hbuf).
+word oa-here-line
+    with a n in
+        oa-hbuf @ 0 == if
+            24 halloc dup 0 == if "out of memory" l2s-die end
+            dup 24 0 memset_bytes oa-hbuf swap !
+        end
+        oa-here-n dup @ 1 + !
+        oa-hbuf @ 8 + 0 !
+        oa-hbuf @ "..@$" oa-put
+        oa-hbuf @ oa-here-n @ oa-put-udec
+        0 0 oa-hbuf @ @ oa-hbuf @ 8 + @ 1 oa-sym-look
+        dup oa-label
+        oa-hbuf @ 8 + 0 !
+        oa-name
+        with na nn in
+            a @ n @ na @ nn @ oa-dollar drop
+        end
+        oa-hbuf @ @ oa-hbuf @ 8 + @
+    end
+end
+
 #oa-stmt [*, a | n] -> [*]
 # A line of the assembly read (l2c's asm_parse_module, its loop).
 word oa-stmt
@@ -65763,6 +65848,18 @@ word oa-stmt
             end
         end
         oa-why @ if ret end
+        # ($, the line's position: a label made at the line's start, its
+        # name in place of each $)
+        oa-sect @ 1 == oa-sect @ 2 == or if
+            a @ n @ 0 0 oa-dollar
+            dup 2 == if drop "$$ (its section's start) in " a @ n @ oa-fail2 ret end
+            if
+                a @ n @ oa-wordlen a @ swap oa-key "times" oa-key == if
+                    "$ in times (each repeat its own position): " a @ n @ oa-fail2 ret
+                end
+                a @ n @ oa-here-line n swap ! a swap !
+            end
+        end
         1
         with rep in
             a @ n @ oa-wordlen

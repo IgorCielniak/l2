@@ -12756,6 +12756,8 @@ word eof-errors
     dg-n @
     "unclosed definition at EOF" eof-at dg-error 2drop
     dg-first
+    # (a private block open: its error next, as l2c's)
+    ns-eof-check
     ctl-n @ ctl-base @ 1 + > lst-n @ 0 > or if
         eof-at rec-ln swap ! rec-f swap ! 2drop
         dg-n @
@@ -15619,6 +15621,7 @@ word macro-body
                     dg-n @
                     "unclosed definition at EOF" ltok-at dg-error 2drop
                     dg-first
+                    ns-eof-check
                     dg-finish
                 end
                 # (; at the level of its blocks and lists, as l2c's)
@@ -19677,7 +19680,7 @@ word ns-eof-check
     "unclosed private block at EOF" ct-str 1 "parser-control-unclosed" "parser_error" rec-terminal
     rec-f 0 !
     dg-n @
-    dg-col tok-column ! dg-len tok-len @ ! dg-line tok-line @ !
+    dg-col tok-column ! dg-len tok-len @ ! dg-line tok-line @ ! dg-noctx 1 !
     "[parser-control-unclosed] unclosed private block at EOF" 0 0 file @ tok-line @ dg-error 2drop
     dg-first
 end
@@ -23353,6 +23356,34 @@ end
 word tok-column tok @ col-of end
 
 #col-of [* | addr] -> [* | column]
+# Of the byte at addr on its line, as in its file: in a text with names
+# given prefixes (a private block's, an alias's), not counting the
+# prefixes before it on the line.
+word col-of
+    ains-n @ 0 == if col-raw ret end
+    dup col-raw over
+    with a c p in
+        # (the line's start)
+        while p @ a @ 4096 - > if p @ 1 - c@ dup 0 != swap '\n' != and else 0 end do
+            p p @ 1 - !
+        end
+        p @ ains-index
+        with i in
+            while i @ ains-at a @ u< do
+                i @ 16 * ains-tab @ + dup @ swap 8 + @
+                with s k in
+                    k @ for
+                        s @ r@ 1 - + c@ 0xc0 band 0x80 != if c c @ 1 - ! end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        c @
+    end
+end
+
+#col-raw [* | addr] -> [* | column]
 # Of the byte at addr on its line (from 1, in code points; 4097 at
 # most): the bytes back to the line's start that do not continue a UTF-8
 # character, counted.
@@ -23685,8 +23716,10 @@ word ct-seq-in
             "again" tok= if
                 3 ret
             end
+            # (the ; that ends a macro's body; another, in a list or a
+            # word's body, is a word, as l2c reads it)
             ";" tok= if
-                7 ret
+                ct-body-semi? if 7 ret end
             end
             "if" tok= if
                 # (an if on the line of an else continues its chain: one end
@@ -23703,6 +23736,14 @@ word ct-seq-in
             ct-token
         again
     end
+end
+
+#ct-body-semi? [*] -> [* | flag]
+# The ; read is the one the body being compiled ends with: a macro's
+# (its record's ending 7), where the macro's reading found its end.
+word ct-body-semi?
+    ct-cur-rec @ dup 0 == if ret end
+    dup 48 + @ 7 == swap 64 + @ tok @ tok-len @ + == and
 end
 
 #ct-expect [*, ending | wanted] -> [*]
@@ -24457,7 +24498,8 @@ word ct-token
         ct-cur-rec @ ct-reading @ == if predeclare-now end
         ret
     end
-    tok @ tok-len @ ct-builtin-id dup 0 != tok @ tok-len @ bare-operator? not and if
+    tok @ tok-len @ ct-builtin-id dup 0 != tok @ tok-len @ bare-operator? not and
+    over stdlib-only? not and if
         ct-builtin-op ret
     end
     drop
@@ -24479,6 +24521,14 @@ word pv-cop-ref
             end
         end
     end
+end
+
+#stdlib-only? [* | id] -> [* | flag]
+# A built-in (ct-builtin-id) that is the stdlib's word in l2c, which has
+# no compile-time built-in for it: and, or, band, bor, shl, shr, neg, abs,
+# min, max, @ and !.  Without a definition of it there is no such word.
+word stdlib-only?
+    dup 31 == over 32 == or swap dup 34 >= swap 43 <= and or
 end
 
 #bare-operator? [*, addr | n] -> [* | flag]
@@ -24614,7 +24664,7 @@ word ct-late
                     e @ ct-call ret
                 end
             end
-            b @ 0 != nm @ str-text bare-operator? not and if
+            b @ 0 != nm @ str-text bare-operator? not and b @ stdlib-only? not and if
                 b @ ct-builtin ret
             end
         end

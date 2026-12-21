@@ -701,6 +701,18 @@ test "--run and refusals"
             rc 7 assert=
             tout trim "2" assert-str=
         end
+        # (the program's argv[0]: the output's real path under --run, as
+        # --ct-run-main names it under --leak-check, never the build's
+        # temporary file)
+        "argv0.sl" "import stdlib.sl\nword main 0 arg puts 0 end\n" write-scratch
+        with av avn in
+            "sub" scratch-path mkdir_p drop
+            compile av @ avn @ cmd_arg "-o" cmd_arg "sub/../a0" scratch-path cmd_arg "--run" cmd_arg temp-dir run
+            assert-ok
+            tout trim 1 last-lines "" join "a0" scratch-path assert-str=
+            compile av @ avn @ cmd_arg "-o" cmd_arg "a0" scratch-path cmd_arg "--leak-check" cmd_arg temp-dir run
+            tout first-line "/a0" ends_with? assert-true
+        end
         # --check-integrity, --docs, --check; --docs-serve (the Python
         # compiler's, which is gone) and its daemon's options are unknown.
         compile "--check-integrity" cmd_arg temp-dir run

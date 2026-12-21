@@ -279,3 +279,52 @@ test "Ctrl-C drops what is being typed"
         p @ pty-end 0 assert=
     end
 end
+
+test "a line's code after its definitions, compile-time lines, '#' and :type and :effect"
+    "--repl" pty-start
+    with p in
+        # (the code after a definition on its line runs, as a line of code)
+        p @ "word sq dup * end 3 sq\r" pty-send
+        p @ "word five 5 end five five +\r" pty-send
+        p @ ":stack\r" pty-send
+        p @ pty-text "<2> 9 10\n" assert-contains
+        # (a compile-time line; :effect then shows the effect it declared)
+        p @ "word decl \"sq\" 1 1 ct-definition-set-effect drop end\r" pty-send
+        p @ "compile-time decl\r" pty-send
+        p @ ":effect sq\r" pty-send
+        p @ pty-text "1 in -> 1 out\n" assert-contains
+        # ('#' and '"' are characters, not a comment or a string: the
+        # definition ends on its line)
+        p @ "word hash '#' '\"' + end\r" pty-send
+        p @ "hash\r" pty-send
+        p @ ":stack\r" pty-send
+        p @ pty-text "<3> 9 10 69\n" assert-contains
+        # (nor a # after an escaped quote in a string)
+        p @ "word qq \"a\\\"#\" 2drop 1 end qq\r" pty-send
+        p @ ":stack\r" pty-send
+        p @ pty-text "<4> 9 10 69 1\n" assert-contains
+        p @ ":type ct-definition-set-effect\r" pty-send
+        p @ pty-text "ct-definition-set-effect  builtin\n" assert-contains
+        p @ ":type syscall\r" pty-send
+        p @ pty-text "syscall  asm\n" assert-contains
+        p @ pty-end 0 assert=
+    end
+end
+
+test "an error at the input's own line; :doc and :effect of a built-in"
+    "--repl" pty-start
+    with p in
+        # (a location, where the compiler gives one, is the input's line 1,
+        # nothing put before it)
+        p @ "7 drop\r" pty-send
+        p @ "0 0 /\r" pty-send
+        p @ pty-text "division by zero" assert-contains
+        p @ pty-text "<repl>:2:" assert-not-contains
+        p @ pty-text "<repl>:" contains? if p @ pty-text "<repl>:1:5" assert-contains end
+        p @ ":doc ct-definition-set-effect\r" pty-send
+        p @ pty-text "no documentation comment for 'ct-definition-set-effect'" assert-contains
+        p @ ":effect ct-definition-set-effect\r" pty-send
+        p @ pty-text "no effect comment for 'ct-definition-set-effect'" assert-contains
+        p @ pty-end 0 assert=
+    end
+end

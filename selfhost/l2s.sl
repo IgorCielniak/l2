@@ -13522,10 +13522,18 @@ end
 # a word of its own (run words, named __l2s_top_N), its body read up to
 # the next form or the input's end; the run words of the text are kept in
 # order (top-list, top-cnt), for the eval to call once the text is read
+# (2: the REPL's, whose imported files are read as files)
 inline :asm top-eval { lea rax, [rel l2s_vars + 0x2810]
     sub r12, 8
     mov [r12], rax
 } ;
+
+#top-code? [*] -> [* | flag]
+# The top-level code read here is made run words (top-eval's text: the
+# REPL's own, not the files it imports).
+word top-code?
+    top-eval @ dup 2 == if drop file @ @ c@ '<' == end
+end
 inline :asm top-ctl { lea rax, [rel l2s_vars + 0x2818]
     sub r12, 8
     mov [r12], rax
@@ -38855,7 +38863,7 @@ word long-option?
         a @ n @ "--Werror" s= if opt-werror 1 ! 1 ret end
         a @ n @ "--script" s= if opt-noart 1 ! opt-ctmain 1 ! opt-script 1 ! 1 ret end
         a @ n @ "--emit-tokens" s= if opt-tokens 1 ! 1 ret end
-        a @ n @ "--no-events" s= if events-off 1 ! 1 ret end
+        a @ n @ "--no-events" s= if events-off 2 ! 1 ret end
         a @ n @ "--no-events-json" s= if noev-json 1 ! 1 ret end
         a @ n @ "--macro-preview" s= if opt-mprev 1 ! 1 ret end
         a @ n @ "--preview" s= if opt-prev 1 ! opt-prev-asked 1 ! 1 ret end
@@ -40332,6 +40340,9 @@ word exported-entries
                 e @ 112 + @ 1 band not and
                 e @ 32 + @ 2 != e @ 112 + @ 128 band not and e @ 112 + @ 512 band or and
                 e @ 32 + @ 6 != and
+                # (an immediate word read again as a runtime word: l2c's
+                # wrappers leave immediate words out)
+                dup if e @ imm-reread? not and end
                 if
                     arr @ n @ 8 * + e @ !
                     n n @ 1 + !
@@ -40339,6 +40350,23 @@ word exported-entries
             end
         end
         arr @ n @
+    end
+end
+
+#imm-reread? [* | entry] -> [* | flag]
+# The definition is an immediate word's, read again for a library
+# (lib-reread): an immediate definition of its name is there too.
+word imm-reread?
+    dup @ over 8 + @ bucket @
+    with e o in
+        while o @ 0 != do
+            o @ e @ != o @ @ o @ 8 + @ e @ @ e @ 8 + @ s= and
+            o @ 112 + @ 1 band 0 != and o @ 32 + @ 6 == and if
+                1 ret
+            end
+            o o @ 64 + @ !
+        end
+        0
     end
 end
 
@@ -40507,7 +40535,8 @@ word write-c-header
             with j in
                 while j @ 0 > if pa @ j @ 1 - + c@ '/' != else 0 end do
                     j @ 1 - pa @ + c@ '.' == if
-                        k j @ 1 - !
+                        # (a name's leading dot is not its suffix's, as l2c's)
+                        j @ 1 > if pa @ j @ 2 - + c@ '/' != else 0 end if k j @ 1 - ! end
                         j 0 !
                     else
                         j j @ 1 - !
@@ -41838,7 +41867,7 @@ word lk-run
     4096 80 * lk-alloc lk-grp swap ! lk-ngrp 0 !
     lk-fnn -1 !
     lk-mem -1 !
-    # (the program's path, and its argv: the path alone)
+    # (the program's path, and its argv: argv[0] alone, l2c's name for it)
     1 asm-tmp
     with pa pn in
         pn @ 1 + lk-alloc
@@ -41846,7 +41875,7 @@ word lk-run
     end
     24 lk-alloc 16 lk-alloc
     with path args st in
-        args @ path @ ! args @ 8 + 0 !
+        args @ run-argv0 ! args @ 8 + 0 !
         0 57 syscall
         dup 0 == if
             drop
@@ -41974,6 +42003,27 @@ word cpop-event
     end
 end
 
+#ev-off-fail [*, word-addr | word-n] -> [*]
+# Events are off: the word's error, as l2c's says why (events-off 2:
+# --no-events, which ct-event-set-enabled does not turn back on).
+word ev-off-fail
+    ct-tb-n @
+    with wa wn s in
+        "[event-bus-disabled] " tb-append wa @ wn @ tb-append ": events are disabled" tb-append
+        events-off @ 2 == if " for this compilation (--no-events)" else " (ct-event-set-enabled)" end tb-append
+        s @ tb-take str-text fail-tok
+    end
+end
+
+word b-event-set-enabled
+    "ct-event-set-enabled expects an integer or boolean" 0 cpop-int-as
+    events-off @ 2 == if
+        if "ct-event-set-enabled" ev-off-fail end
+        0 cpush-int ret
+    end
+    events-off @ not cpush-int 0 == events-off swap !
+end
+
 #cpush-int-after [*, kind, payload | flag] -> [*]
 # A value and whether it was found (nil when not).
 word cpush-int-after
@@ -42063,9 +42113,7 @@ word b-event-subscribe
         ok @ 7 != ok @ 11 != and if
             ok @ ov @ "[ct-argument-type] ct-event-subscribe: owner must be nil or a DefinitionHandle" 0 type-fail
         end
-        events-off @ if
-            "[event-bus-disabled] ct-event-subscribe: events are disabled" fail-tok
-        end
+        events-off @ if "ct-event-subscribe" ev-off-fail end
         ok @ 11 == if ov @ own-of @ -1 == else 0 end if
             "[definition-argument-invalid] ct-event-subscribe: the owner definition candidate is stale" fail-tok
         end
@@ -42108,9 +42156,7 @@ word b-event-emit
         k @ 8 != if
             k @ v @ "[ct-argument-type] ct-event-emit: payload must be a map or nil" 0 type-fail
         end
-        events-off @ if
-            "[event-bus-disabled] ct-event-emit: events are disabled" fail-tok
-        end
+        events-off @ if "ct-event-emit" ev-off-fail end
         nv @ str-text v @ ev-publish
         1 cpush-int
     end
@@ -42140,9 +42186,7 @@ word b-event-emit-object
         dup @ 0 == if
             "ct-event-emit-object: event name must not be empty" fail-tok
         end
-        events-off @ if
-            "[event-bus-disabled] ct-event-emit-object: events are disabled" fail-tok
-        end
+        events-off @ if "ct-event-emit-object" ev-off-fail end
         str-text m @ "payload" map-lookup drop nip ev-publish
         1 cpush-int
     end
@@ -42595,9 +42639,9 @@ word compile-on-event
         e @ 32 + 6 !
         e @ 88 + -1 !
         e @ 112 + dup @ 4 bor !
-        events-off @ if
-            "[event-bus-disabled] on-event: events are disabled" fail-tok
-        end
+        # (as l2c's: --no-events names on-event, ct-event-set-enabled the
+        # subscription it makes)
+        events-off @ if events-off @ 2 == if "on-event" else "ct-event-subscribe" end ev-off-fail end
         tok @ tok-len @
         tok @ c@ '"' == tok-len @ 2 >= and if
             # (a string literal: its text)
@@ -44947,6 +44991,8 @@ word b-set-body
             e @ e @ macro-param-list body @ macro-redefine
             1 cpush-int ret
         end
+        # (its source the declaration's still, as l2c's keeps its text)
+        e @ e @ ds-copy
         ct-tb-n @
         with s in
             body @ str-text tb-append
@@ -44963,6 +45009,9 @@ word b-set-body
             e @ sbo-add
             e @ t @ 8 + tok-line @ ct-record-at
             e @ 104 + @ 8 + t @ 8 + t @ @ + !
+            # (the ops logged when it was read are the old body's:
+            # ct-definition-body reads the new one)
+            e @ lw-rec 40 + 0 !
         end
         e @ 32 + @ 6 != if
             e @ 112 + dup @ 0x10000 bor !
@@ -45750,7 +45799,7 @@ word b-consume
     token
     raw-bq 0 !
     tok-len @ 0 == if
-        "ct-parser-consume: the end of the input" fail
+        "ct-parser-consume: unexpected end of input" fail
     end
     3 tok-value cpush
 end
@@ -46266,8 +46315,7 @@ word ct-builtin
         [257] => b-event-emit
         [258] => b-event-emit-object
         [259] => events-off @ not cpush-int
-        [260] => "ct-event-set-enabled expects an integer or boolean" 0 cpop-int-as
-                 events-off @ not cpush-int 0 == events-off swap !
+        [260] => b-event-set-enabled
         [261] => evs-fd @ 0 != events-off @ not and evs-off @ not and cpush-int
         [262] => b-event-stream-set-enabled
         [263] => b-repr
@@ -46357,7 +46405,7 @@ word ct-use
         end
         # (outside a definition: a token that is no form, as l2c's; code
         # eval runs there is runtime code)
-        top-eval @ if "a compile-only word used outside compile-time code" fail-tok end
+        top-code? if "a compile-only word used outside compile-time code" fail-tok end
         top-form
     end
 end
@@ -46516,36 +46564,43 @@ word compile-text
     end
 end
 
+#repl-depth-word [*, ta, tn | depth] -> [*]
+# The word opens a definition or a block (depth up one) or ends one
+# (down one).
+word repl-depth-word
+    with ta tn depth in
+        ta @ tn @ "word" s= ta @ tn @ "if" s= or ta @ tn @ "for" s= or ta @ tn @ "while" s= or
+        ta @ tn @ "begin" s= or ta @ tn @ "with" s= or ta @ tn @ "match" s= or ta @ tn @ "{" s= or
+        if depth @ depth @ @ 1 + ! ret end
+        ta @ tn @ "end" s= ta @ tn @ "again" s= or ta @ tn @ "}" s= or
+        if depth @ depth @ @ 1 - ! end
+    end
+end
+
 #repl-depth [*, a | n] -> [* | depth]
 # The definitions and blocks the text leaves open, as l2c
 # counts them.
 word repl-depth
-    0 0 0 0
-    with a n depth ins ts i in
+    0 0 0
+    with a n depth ts i in
         while i @ n @ <= do
             i @ n @ < if a @ i @ + c@ else 0 end
             with c in
+                # (as the tokenizer reads it: a quote or a # ends the word
+                # before it; a string or a character literal runs to its
+                # unescaped closing quote, a comment to the line's end)
                 c @ 0 == c @ ' ' == or c @ '\n' == or c @ '\t' == or c @ '\r' == or
-                ins @ not c @ '#' == and if
-                    while i @ n @ < if a @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
-                    drop 1
-                    c 0 !
-                end
-                c @ '"' == if
-                    i @ 0 == if 1 else a @ i @ + 1 - c@ '\\' != end if ins ins @ not ! end
-                end
-                ins @ or if
-                    i @ ts @ > if
-                        a @ ts @ + i @ ts @ -
-                        with ta tn in
-                            ta @ tn @ "word" s= ta @ tn @ "if" s= or ta @ tn @ "for" s= or ta @ tn @ "while" s= or
-                            ta @ tn @ "begin" s= or ta @ tn @ "with" s= or ta @ tn @ "match" s= or ta @ tn @ "{" s= or
-                            if depth depth @ 1 + ! else
-                                ta @ tn @ "end" s= ta @ tn @ "again" s= or ta @ tn @ "}" s= or if
-                                    depth depth @ 1 - !
-                                end
-                            end
+                c @ '"' == or c @ '\'' == or c @ '#' == or if
+                    i @ ts @ > if a @ ts @ + i @ ts @ - depth repl-depth-word end
+                    c @ '"' == c @ '\'' == or if
+                        i i @ 1 + !
+                        while i @ n @ < if a @ i @ + c@ c @ != else 0 end do
+                            a @ i @ + c@ '\\' == i @ 1 + n @ < and if i i @ 1 + ! end
+                            i i @ 1 + !
                         end
+                    end
+                    c @ '#' == if
+                        while i @ n @ < if a @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
                     end
                     ts i @ 1 + !
                 end
@@ -47130,7 +47185,16 @@ end
 word rp-type
     with wa wn in
         wa @ wn @ find-name
-        dup 0 == if drop wa @ wn @ rp-not-found ret end
+        dup 0 == if
+            drop
+            # (a built-in: its kind only, as l2c's)
+            wa @ wn @ ct-builtin-id if
+                "  " out-text "\e[1m" rp-c wa @ wn @ out-text "\e[0m" rp-c
+                "  " out-text "\e[36m" rp-c "builtin" out-text "\e[0m" rp-c "\n" out-text
+                ret
+            end
+            wa @ wn @ rp-not-found ret
+        end
         wa @ wn @ rp-locate
         with e ta tn dl in
             # (its kind: as l2c names it)
@@ -47139,7 +47203,8 @@ word rp-type
                 ll @ 0 < if 0 0 else la @ ll @ end
                 with sa sn in
                     "word"
-                    sn @ 5 >= if sa @ 5 ":asm " s= else 0 end sn @ 12 >= if sa @ 12 "inline :asm " s= else 0 end or if 2drop "asm" end
+                    # (an :asm body: the definition's, wherever its text is)
+                    e @ 112 + @ 16 band e @ syscall-entry @ == or if 2drop "asm" end
                     e @ 32 + @ 5 == e @ 32 + @ 1 == or e @ 112 + @ 2 band 0 != or if 2drop "macro" end
                     e @ extern? if 2drop "extern" end
                     with ka kn in
@@ -47211,7 +47276,19 @@ end
 word rp-doc
     with wa wn eff in
         wa @ wn @ find-name
-        dup 0 == if drop wa @ wn @ rp-not-found ret end
+        dup 0 == if
+            drop
+            # (a built-in: no comment of its own, as l2c's)
+            wa @ wn @ ct-builtin-id if
+                eff @ if
+                    "no effect comment for '" out-text wa @ wn @ out-text "'\n" out-text
+                else
+                    "\e[2m" "no documentation comment for '" wa @ wn @ "'" rp-say-word
+                end
+                ret
+            end
+            wa @ wn @ rp-not-found ret
+        end
         wa @ wn @ rp-locate
         with e ta tn dl in
             eff @ ta @ 0 != and e @ extern? and if
@@ -47259,6 +47336,18 @@ word rp-doc
                     end
                 end
                 found @ if ret end
+                # (no comment: the cells ct-definition-set-effect declared)
+                eff @ if e @ effect-of else 0 end
+                dup if
+                    ct-tb-n @
+                    with x s in
+                        x @ 8 + @ tb-dec " in -> " tb-append x @ 16 + @ tb-dec " out\n" tb-append
+                        ct-tb s @ + ct-tb-n @ s @ - out-text
+                        ct-tb-n s @ !
+                    end
+                    ret
+                end
+                drop
                 eff @ if
                     "no effect comment for '" out-text wa @ wn @ out-text "'\n" out-text
                     ret
@@ -47993,54 +48082,54 @@ word repl-run
 end
 
 #repl-eval [*, a | n] -> [*]
-# An input that is L2: definitions compiled; the rest run as a
-# word, on the stack the earlier inputs left, as a program runs (a string
-# its address and length, as l2c's REPL; not the definitions' macros).
+# An input: compiled as the library's eval reads a text (definitions
+# compiled, the code outside them each run a word of its own, in order,
+# as l2c's REPL runs a line's definitions and code), then its code run on
+# the stack the earlier inputs left, as a program runs (a string its
+# address and length, as l2c's REPL; not the definitions' macros).
 word repl-eval
     ct-rtstr 0 !
     with a n in
-        0
-        with i in
-            while i @ n @ < if a @ i @ + c@ dup ' ' == over '\t' == or swap '\n' == or else 0 end do i i @ 1 + ! end
-            i @
-            while dup n @ < if a @ over + c@ dup ' ' == over '\t' == or swap '\n' == or not else 0 end do 1 + end
-            i @ - a @ i @ + swap
-        end
-        with fa fn in
-            fa @ fn @ "word" s= fa @ fn @ "inline" s= or fa @ fn @ ":asm" s= or fa @ fn @ "macro" s= or
-            fa @ fn @ "import" s= or fa @ fn @ "const" s= or fa @ fn @ "extern" s= or fa @ fn @ "struct" s= or
-            fa @ fn @ "variable" s= or fa @ fn @ "flags" s= or fa @ fn @ "callback" s= or
-            fa @ fn @ "cstruct" s= or fa @ fn @ "cunion" s= or
-            if
-                a @ n @ "<repl>" compile-text ret
-            end
-        end
-        repl-n repl-n @ 1 + !
-        ct-tb-n @
-        with s in
-            "_repl_" tb-append repl-n @ tb-dec
-            s @ tb-take
-        end
-        ct-tb-n @
-        with nm s in
-            "word " tb-append nm @ str-text tb-append '\n' tb-byte a @ n @ tb-append "\nend\n" tb-append
-            s @ tb-take str-text "<repl>" compile-text
-            nm @ str-text find-name
-            with e in
-                e @ if
-                    ct-floor @ ct-args @ ct-eb-base @ emit-direct @
-                    with ofl oargs oeb odir in
-                        ct-floor ct-stack !
-                        ct-args 0 ! emit-direct 0 !
-                        ct-eb-base ct-eb-n @ !
-                        ct-rtstr 1 !
-                        e @ ct-call
-                        ct-rtstr 0 !
-                        ct-eb-n ct-eb-base @ !
-                        ct-floor ofl @ ! ct-args oargs @ ! ct-eb-base oeb @ ! emit-direct odir @ !
+        top-list @ 0 == if 0x80000 ct-alloc top-list swap ! end
+        top-cnt 0 !
+        top-eval 2 !
+        a @ n @ "<repl>" compile-text
+        top-eval 0 !
+        top-cnt @
+        with k in
+            0
+            with i in
+                while i @ k @ < do
+                    # (its body read to where it ends, no end after it: the
+                    # input's end ends it)
+                    top-list @ i @ 8 * + @
+                    dup 104 + @
+                    with rr in
+                        rr @ if rr @ 8 + rr @ 64 + @ ! rr @ 48 + 4 ! end
                     end
+                    repl-call
+                    i i @ 1 + !
                 end
             end
+        end
+        top-cnt 0 !
+    end
+end
+
+#repl-call [* | entry] -> [*]
+# A run word of an input called on the session's stack.
+word repl-call
+    with e in
+        ct-floor @ ct-args @ ct-eb-base @ emit-direct @
+        with ofl oargs oeb odir in
+            ct-floor ct-stack !
+            ct-args 0 ! emit-direct 0 !
+            ct-eb-base ct-eb-n @ !
+            ct-rtstr 1 !
+            e @ ct-call
+            ct-rtstr 0 !
+            ct-eb-n ct-eb-base @ !
+            ct-floor ofl @ ! ct-args oargs @ ! ct-eb-base oeb @ ! emit-direct odir @ !
         end
     end
 end
@@ -49743,7 +49832,7 @@ word compile-forms
             dup 32 + @ 6 == if
                 # (in the library's eval, in a run word: what it emits is
                 # top-level code's)
-                top-eval @ if drop top-run continue end
+                top-code? if drop top-run continue end
                 ct-use continue
             end
         end
@@ -49769,7 +49858,7 @@ word compile-forms
                 s @ tb-take str-text fail-tok
             end
         end
-        top-eval @ if kept-n kept-n @ 1 - ! top-run continue end
+        top-code? if kept-n kept-n @ 1 - ! top-run continue end
         top-check
     again
 end
@@ -71973,6 +72062,26 @@ word tb-quoted-o
     end
 end
 
+#real-path [* | cpath] -> [*, addr | n]
+# The file's absolute path, links and . and .. resolved (as realpath);
+# the path as given when it cannot be opened.
+word real-path
+    dup 0x200000 0 syscall.open
+    dup 0 < if drop dup strlen ret end
+    4096 ct-alloc
+    with p fd buf in
+        ct-tb-n @
+        with s in
+            "/proc/self/fd/" tb-append fd @ tb-dec 0 tb-byte
+            ct-tb s @ + buf @ 4095 3 89 syscall
+            ct-tb-n s @ !
+        end
+        fd @ syscall.close drop
+        dup 0 > if buf @ swap ret end
+        drop p @ dup strlen
+    end
+end
+
 #run-built [*] -> [* | status]
 # --run: the program built run with the arguments after --, its
 # exit status.
@@ -71980,7 +72089,8 @@ word run-built
     ct-tb-n @
     with s in
         opt-dbg @ if "gdb --args" tb-append end
-        out-path @ dup strlen
+        # (its argv[0] the output's real path, as l2c's)
+        out-path @ real-path
         with a n in
             a @ n @ "/" has-text? if
                 a @ n @ tb-quoted

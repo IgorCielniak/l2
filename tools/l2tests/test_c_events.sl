@@ -217,7 +217,26 @@ compile-time setup
 word main 0 end
 " prog "--no-events" cmd_arg run
     code 0 assert!=
-    err "event-bus-disabled" assert-contains
+    err "ct-event-subscribe: events are disabled for this compilation (--no-events)" assert-contains
+    # (ct-event-set-enabled does not turn --no-events' events back on)
+    "import stdlib.sl
+word en 1 ct-event-set-enabled drop end
+compile-time en
+word h drop \"handled\" puts end on-event my
+word fire \"my\" nil ct-event-emit drop end
+compile-time fire
+word main 0 end
+" prog "--no-events" cmd_arg run
+    code 0 assert!=
+    out "handled" assert-not-contains
+    err "ct-event-set-enabled: events are disabled for this compilation (--no-events)" assert-contains
+    "import stdlib.sl
+word off 0 ct-event-set-enabled repr puts ct-event-enabled? repr puts end
+compile-time off
+word main 0 end
+" prog "--no-events" cmd_arg run
+    code 0 assert=
+    out "0\n0\n" assert-contains
 end
 
 test "disabled events reject subscriptions"
@@ -227,7 +246,15 @@ compile-time setup
 word main 0 end
 " prog run
     code 0 assert!=
-    err "event-bus-disabled" assert-contains
+    err "ct-event-emit: events are disabled (ct-event-set-enabled)" assert-contains
+    "import stdlib.sl
+word off 0 ct-event-set-enabled drop end
+compile-time off
+word h drop end on-event my
+word main 0 end
+" prog run
+    code 0 assert!=
+    err "ct-event-subscribe: events are disabled (ct-event-set-enabled)" assert-contains
 end
 
 test "--no-events-json"

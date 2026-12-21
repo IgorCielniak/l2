@@ -1,0 +1,8 @@
+error: ct-parser-consume: unexpected end of input
+  --> ct_parser_consume_eof.sl:4:11
+    |
+  4 | macro eat ct-parser-consume drop ;
+    |           ^
+    | = note: compile-time stack: eat -> ct-parser-consume
+
+1 error(s) emitted

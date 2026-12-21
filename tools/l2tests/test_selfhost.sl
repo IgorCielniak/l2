@@ -2003,6 +2003,7 @@ test-each "repl commands"
     ( "--repl" 0 ":seteditor sh ed.sh\nword three 3 end\n:edit\n:show\n4 tw three\n:stack\n" )
     ( "--repl;lib.sl" 0 "3 cube\n:stack\n:show\n" )
     ( "--repl" 1 "word sq dup * end\n:type sq\n:stack\n4 sq\n:stack\n:words sq\n:doc nosuch\n:help\n:frob\n" )
+    ( "--repl" 0 "word sq dup * end 3 sq\n:stack\nword decl \"sq\" 1 1 ct-definition-set-effect drop end\ncompile-time decl\n:effect sq\nword h '#' '\"' + end h\n:stack\n:type syscall\n:type ct-definition-set-effect\n:doc ct-definition-set-effect\n" )
     ( "--repl" 0 "import str.sl\n\"ab\" drop c@ puti cr\n\"ab\" str_copy puts\n\"abc\" \"def\" str_cat puts\nword f \"x\" \"y\" str_cat puts end\nf\n\"hi\" puti cr drop\n1 1 + puti cr\n" )
     need-l2s
     with aa an col ia in_ in

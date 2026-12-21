@@ -411,6 +411,17 @@ test "no wrappers without the flag"
     "libsysv_plain.o" text-symbols wrapper-symbols present "" assert-str=
 end
 
+test "the C header: immediate words left out, a name's leading dot kept"
+    "imm.sl" "import stdlib.sl\nword imm 4 end immediate\nword plain 1 end\n" write-scratch 2drop
+    "imm.sl" "libimm.so" "shared" "--c-abi --force" compiled
+    "libimm.h" read-scratch "int64_t l2_plain(size_t argc, ...);" assert-contains
+    "libimm.h" read-scratch "l2_imm" assert-not-contains
+    # (.hidden's header is .hidden.h, not .h)
+    "imm.sl" ".hidden" "shared" "--c-abi --force" compiled
+    ".hidden.h" scratch-path exists? assert-true
+    ".h" scratch-path exists? assert-false
+end
+
 test "--artifact exe rejects the wrappers"
     "libsysv.sl" lib-source write-scratch 2drop
     "libsysv.sl" "sysv_warn_exe" "exe" "--sysv-wrappers --force" compile

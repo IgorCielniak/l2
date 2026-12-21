@@ -65284,27 +65284,28 @@ static int cli_docs(const char *query, const char *file, const StrVec *includes)
  * Python compiler's _repl_open_depth). */
 static int repl_open_depth(const char *text) {
     int depth = 0;
-    bool in_string = false;
     char tok[64];
     size_t tl = 0;
     for (const char *c = text;; c++) {
-        bool end_tok = !*c || isspace((unsigned char)*c);
-        if (!in_string && *c == '#') {
-            while (*c && *c != '\n') c++;
-            end_tok = true;
+        /* (as the tokenizer reads it: a quote or a # ends the word before
+         * it; a string or a character literal runs to its unescaped
+         * closing quote, a comment to the line's end) */
+        bool end_tok = !*c || isspace((unsigned char)*c) || *c == '"' || *c == '\'' || *c == '#';
+        if (end_tok && tl) {
+            tok[tl] = 0;
+            if (!strcmp(tok, "word") || !strcmp(tok, "if") || !strcmp(tok, "for") || !strcmp(tok, "while")
+                || !strcmp(tok, "begin") || !strcmp(tok, "with") || !strcmp(tok, "match") || !strcmp(tok, "{"))
+                depth++;
+            else if (!strcmp(tok, "end") || !strcmp(tok, "again") || !strcmp(tok, "}"))
+                depth--;
+            tl = 0;
         }
-        if (*c == '"' && (c == text || c[-1] != '\\')) in_string = !in_string;
-        if (end_tok || in_string) {
-            if (tl) {
-                tok[tl] = 0;
-                if (!strcmp(tok, "word") || !strcmp(tok, "if") || !strcmp(tok, "for") || !strcmp(tok, "while")
-                    || !strcmp(tok, "begin") || !strcmp(tok, "with") || !strcmp(tok, "match") || !strcmp(tok, "{"))
-                    depth++;
-                else if (!strcmp(tok, "end") || !strcmp(tok, "again") || !strcmp(tok, "}"))
-                    depth--;
-                tl = 0;
-            }
-        } else if (tl + 1 < sizeof tok) {
+        if (*c == '"' || *c == '\'') {
+            char q = *c++;
+            while (*c && *c != q) c += c[0] == '\\' && c[1] ? 2 : 1;
+        } else if (*c == '#') {
+            while (*c && *c != '\n') c++;
+        } else if (!end_tok && tl + 1 < sizeof tok) {
             tok[tl++] = *c;
         }
         if (!*c) break;
@@ -68748,7 +68749,7 @@ static int l2_cli_main(int argc, char **argv) {
     StrVec ct_argv;
     VEC_INIT(&ct_argv);
     const char *events_stream = NULL, *events_filter = NULL, *macro_profile = NULL;
-    bool no_events = false, no_events_json = false, macro_preview = false, preview = false;
+    bool no_events = false, macro_preview = false, preview = false;
     StrVec cli_defines;
     VEC_INIT(&cli_defines);
     pp_defines_reset();
@@ -69046,7 +69047,8 @@ static int l2_cli_main(int argc, char **argv) {
         if (strcmp(arg, "--events-filter") == 0 && i + 1 < argc) { events_filter = argv[++i]; continue; }
         if (strncmp(arg, "--events-filter=", 16) == 0) { events_filter = arg + 16; continue; }
         if (strcmp(arg, "--no-events") == 0) { no_events = true; continue; }
-        if (strcmp(arg, "--no-events-json") == 0) { no_events_json = true; continue; }
+        /* (--no-events-json only refuses --events-stream: check_option_combinations) */
+        if (strcmp(arg, "--no-events-json") == 0) continue;
         if (strcmp(arg, "--macro-preview") == 0) { macro_preview = true; continue; }
         if (strcmp(arg, "--preview") == 0) { preview = true; continue; }
         if (strcmp(arg, "--macro-profile") == 0) {

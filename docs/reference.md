@@ -365,7 +365,8 @@ end                   end                     end
 `struct` lays its fields out one after the other, with no padding; `field NAME
 BYTES`. `cstruct` lays them out as C does (each field aligned to its type, the size
 rounded up to the largest alignment); `cfield NAME TYPE`, or `cfield NAME TYPE COUNT`
-for an array. `cunion` is a `cstruct` with every field at offset 0. They define:
+for an array (a COUNT of 0, as C's flexible array member, takes no room but aligns
+the field and the struct). `cunion` is a `cstruct` with every field at offset 0. They define:
 
 | Word | Effect |
 |---|---|
@@ -840,7 +841,9 @@ one the importing file defines too, is an error.
 preprocessor and declares what it finds: functions as C-form externs, structs as
 `cstruct`, unions as `cunion`, enum constants and the header's own integer
 `#define`s as constants. All of them have priority -1, so they never replace a
-word of the program or the stdlib.
+word of the program or the stdlib. The header's typedefs stand for their types (a
+`typedef enum` for an int), and the structs are laid out as gcc lays them out: a run
+of bit-fields takes the bytes it covers, as `_bitsN` fields.
 
 ### `flags`
 

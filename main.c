@@ -53203,6 +53203,18 @@ static void c_header_typedefs(const char *text, StrMap *out) {
                     free(name);
                 }
             }
+        } else if (strncmp(d, "enum", 4) == 0 && !c_word_char(d[4]) && has_brace) {
+            /* typedef enum [tag] { ... } NAME; : an int */
+            const char *nm = strrchr(d, '}');
+            nm = nm ? nm + 1 : d + strlen(d);
+            while (*nm == ' ') nm++;
+            size_t nl = 0;
+            while (c_word_char(nm[nl])) nl++;
+            if (nl && !nm[nl] && (isalpha((unsigned char)nm[0]) || nm[0] == '_')) {
+                char *name = ct_strndup(nm, nl);
+                if (!strmap_has(out, name)) strmap_set(out, name, str_dup("int"));
+                free(name);
+            }
         } else if (has_paren && !has_brace) {
             /* typedef R (*NAME)(params); */
             const char *open = strchr(d, '(');
@@ -53272,6 +53284,42 @@ static const char *c_header_resolve_type(const char *name, StrMap *typedefs) {
     return resolved;
 }
 
+/* Each word the header typedefs stands for its type (followed through
+ * other typedefs), as the C compiler reads it: a `real` parameter is a
+ * double, a `byte` field one byte.  Kept: a typedef of a struct or union
+ * (its cstruct has the typedef's name), a function's name before its `(`, a
+ * tag after struct, union or enum, and a name declared (before `;`, `[`,
+ * `:` or `=`). */
+static char *c_header_resolve_typedef_words(const char *t, StrMap *typedefs) {
+    CBuf out = {0};
+    cbuf_puts(&out, "");
+    size_t m = strlen(t);
+    for (size_t i = 0; i < m;) {
+        if ((isalpha((unsigned char)t[i]) || t[i] == '_') && (i == 0 || !c_word_char(t[i - 1]))) {
+            size_t j = i;
+            while (j < m && c_word_char(t[j])) j++;
+            size_t k = j;
+            while (k < m && t[k] == ' ') k++;
+            char *name = ct_strndup(t + i, j - i);
+            const char *type = strmap_has(typedefs, name) ? c_header_resolve_type(name, typedefs) : NULL;
+            bool tag = (i >= 7 && !memcmp(t + i - 7, "struct ", 7)) || (i >= 6 && !memcmp(t + i - 6, "union ", 6))
+                       || (i >= 5 && !memcmp(t + i - 5, "enum ", 5));
+            if (type && !tag && strncmp(type, "struct ", 7) && strncmp(type, "union ", 6)
+                    && !(k < m && strchr("(;[:=", t[k]))) {
+                cbuf_puts(&out, strncmp(type, "enum ", 5) ? type : "int");
+            } else {
+                cbuf_putn(&out, t + i, j - i);
+            }
+            free(name);
+            i = j;
+            continue;
+        }
+        cbuf_putn(&out, t + i, 1);
+        i++;
+    }
+    return out.data;
+}
+
 /* GCC extensions dropped: `__name((...))` first, then each `__name` (also
  * inside a word, as the Python compiler's `__\w+`) unless the header
  * typedefs it, which stands for its type. */
@@ -53326,7 +53374,9 @@ static char *c_header_strip_extensions(const char *text) {
         i++;
     }
     free(pass1.data);
-    return out.data;
+    char *resolved = c_header_resolve_typedef_words(out.data, &typedefs);
+    free(out.data);
+    return resolved;
 }
 
 static char *c_trim_dup(const char *s, size_t n) {
@@ -53945,6 +53995,14 @@ static const char *c_field_type(const char *ctype) {
         {"long long", "i64"}, {"unsigned long long", "u64"}, {"float", "f32"}, {"double", "f64"},
         {"size_t", "u64"}, {"ssize_t", "i64"}, {"int8_t", "i8"}, {"uint8_t", "u8"}, {"int16_t", "i16"},
         {"uint16_t", "u16"}, {"int32_t", "i32"}, {"uint32_t", "u32"}, {"int64_t", "i64"}, {"uint64_t", "u64"},
+        /* (the spellings typedefs resolve to: glibc's __uint16_t is an
+         * unsigned short int) */
+        {"short unsigned int", "u16"}, {"unsigned short int", "u16"}, {"short signed int", "i16"},
+        {"signed short", "i16"}, {"signed short int", "i16"}, {"signed", "i32"}, {"signed int", "i32"},
+        {"long unsigned int", "u64"}, {"unsigned long int", "u64"}, {"long signed int", "i64"},
+        {"signed long", "i64"}, {"signed long int", "i64"}, {"long long int", "i64"},
+        {"long long unsigned int", "u64"}, {"unsigned long long int", "u64"}, {"_Bool", "u8"}, {"bool", "u8"},
+        {"uintptr_t", "u64"}, {"intptr_t", "i64"}, {"ptrdiff_t", "i64"},
     };
     for (size_t i = 0; i < ARRAY_LEN(table); i++) if (!strcmp(table[i][0], ctype)) return table[i][1];
     return "ptr";
@@ -54046,11 +54104,68 @@ static long c_array_suffix(const char *d) {
     return -1;
 }
 
+/* The size and alignment of a field type c_struct_fields writes. */
+static void c_field_size_align(const char *type, StrMap *layouts, int64_t *size, int64_t *align) {
+    *size = *align = 8;
+    if (!strcmp(type, "i8") || !strcmp(type, "u8")) *size = *align = 1;
+    else if (!strcmp(type, "i16") || !strcmp(type, "u16")) *size = *align = 2;
+    else if (!strcmp(type, "i32") || !strcmp(type, "u32") || !strcmp(type, "f32")) *size = *align = 4;
+    else if (!strncmp(type, "struct ", 7)) {
+        void *layout = strmap_get(layouts, type + 7);
+        if (layout) {
+            *size = (int64_t)((uintptr_t)layout >> 16);
+            *align = (int64_t)((uintptr_t)layout & 0xFFFF);
+        }
+    }
+}
+
+/* The layout of the fields written so far, as gcc lays them out: the
+ * offset after them (a union's size), their alignment, and a run of
+ * bit-fields being placed (its bit position; -1: none). */
+typedef struct {
+    bool is_union;
+    int64_t off, align, written_align, bit;
+    int bits;
+    StrMap *layouts;
+} CFieldLayout;
+
+static void c_layout_field(CFieldLayout *l, CBuf *fields, const char *line, const char *type, int64_t count) {
+    int64_t size, align;
+    c_field_size_align(type, l->layouts, &size, &align);
+    cbuf_puts(fields, line);
+    if (align > l->align) l->align = align;
+    if (align > l->written_align) l->written_align = align;
+    if (l->is_union) {
+        if (size * count > l->off) l->off = size * count;
+    } else {
+        l->off = (l->off + align - 1) / align * align + size * count;
+    }
+}
+
+/* A run of bit-fields ended: the bytes it took (from the end of the field
+ * before it, so that the next field is where gcc puts it), as bytes. */
+static void c_layout_close_bits(CFieldLayout *l, CBuf *fields) {
+    if (l->bit < 0) return;
+    int64_t end = (l->bit + 7) / 8;
+    if (end > l->off) {
+        int64_t k = end - l->off;
+        char *line = k > 1 ? str_printf(" cfield _bits%d u8 %lld", l->bits++, (long long)k)
+                           : str_printf(" cfield _bits%d u8", l->bits++);
+        c_layout_field(l, fields, line, "u8", k);
+        free(line);
+    }
+    l->bit = -1;
+}
+
 /* A struct's or union's fields as ` cfield NAME TYPE` text (as the Python
- * compiler's _extract_struct_fields). */
-static void c_struct_fields(const char *body_text, StrMap *known, CBuf *fields) {
-    int64_t unit_size = 0, unit_bits = 0;
-    int bits_counter = 0;
+ * compiler's _extract_struct_fields), laid out as gcc lays them out: a run
+ * of bit-fields as the bytes it takes, each bit-field of type T in the T
+ * unit it starts in when it fits there, else the next one; a zero-width
+ * one ends that unit; a named one aligns the struct as T.  Its size and
+ * alignment are set. */
+static void c_struct_fields(const char *body_text, StrMap *known, CBuf *fields, bool is_union, StrMap *layouts,
+                            int64_t *size_out, int64_t *align_out) {
+    CFieldLayout lay = {is_union, 0, 1, 1, -1, 0, layouts};
     char *body = str_dup(body_text);
     char *cursor = body;
     while (cursor) {
@@ -54068,9 +54183,9 @@ static void c_struct_fields(const char *body_text, StrMap *known, CBuf *fields) 
             const char *fp_name;
             size_t fp_len;
             if (c_fn_pointer_name(d, &fp_name, &fp_len)) {
-                unit_size = 0;
+                c_layout_close_bits(&lay, fields);
                 char *line = str_printf(" cfield %.*s ptr", (int)fp_len, fp_name);
-                cbuf_puts(fields, line);
+                c_layout_field(&lay, fields, line, "ptr", 1);
                 free(line);
                 continue;
             }
@@ -54079,7 +54194,6 @@ static void c_struct_fields(const char *body_text, StrMap *known, CBuf *fields) 
                 char *width_text = c_trim_dup(colon + 1, strlen(colon + 1));
                 bool digits = width_text[0] && strspn(width_text, "0123456789") == strlen(width_text);
                 if (!digits) {
-                    unit_size = 0;
                     free(width_text);
                     continue;
                 }
@@ -54091,7 +54205,8 @@ static void c_struct_fields(const char *body_text, StrMap *known, CBuf *fields) 
                 char *save = NULL;
                 for (char *t = strtok_r(left, " ", &save); t; t = strtok_r(NULL, " ", &save)) VEC_PUSH(&toks, t);
                 size_t type_count = toks.len;
-                if (toks.len > 1 && c_ident_full(toks.data[toks.len - 1])) type_count--;
+                bool named = toks.len > 1 && c_ident_full(toks.data[toks.len - 1]);
+                if (named) type_count--;
                 CBuf ct = {0};
                 cbuf_puts(&ct, "");
                 for (size_t i = 0; i < type_count; i++) {
@@ -54109,22 +54224,26 @@ static void c_struct_fields(const char *body_text, StrMap *known, CBuf *fields) 
                 free(ct.data);
                 VEC_FREE(&toks);
                 free(left);
+                if (is_union) {
+                    /* (at 0, as big as its unit) */
+                    if (width && named) {
+                        char *line = str_printf(" cfield _bits%d %s", lay.bits++, l2_type);
+                        c_layout_field(&lay, fields, line, l2_type, 1);
+                        free(line);
+                    }
+                    continue;
+                }
+                if (lay.bit < 0) lay.bit = lay.off * 8;
+                int64_t unit = size * 8;
                 if (width == 0) {
-                    unit_size = 0;
+                    lay.bit = (lay.bit + unit - 1) / unit * unit;
                     continue;
                 }
-                if (unit_size == size && unit_bits + width <= size * 8) {
-                    unit_bits += width;
-                    continue;
-                }
-                char *line = str_printf(" cfield _bits%d %s", bits_counter++, l2_type);
-                cbuf_puts(fields, line);
-                free(line);
-                unit_size = size;
-                unit_bits = width;
+                if (lay.bit / unit != (lay.bit + width - 1) / unit) lay.bit = (lay.bit + unit - 1) / unit * unit;
+                lay.bit += width;
+                if (named && size > lay.align) lay.align = size;
                 continue;
             }
-            unit_size = 0;
             int64_t count = 1;
             char *decl = str_dup(d);
             long arr = c_array_suffix(decl);
@@ -54133,22 +54252,27 @@ static void c_struct_fields(const char *body_text, StrMap *known, CBuf *fields) 
                 char *trimmed = c_trim_dup(decl, (size_t)arr);
                 free(decl);
                 decl = trimmed;
+                bool bad = false;
                 for (char *open = strchr(dims, '['); open; open = strchr(open + 1, '[')) {
                     char *close = strchr(open, ']');
-                    char *dim = ct_strndup(open + 1, (size_t)(close - open - 1));
-                    StrMap none;
-                    strmap_init(&none);
-                    int64_t v;
-                    bool ok = c_const_eval(dim, &none, &v);
-                    strmap_free(&none);
+                    char *dim = c_trim_dup(open + 1, (size_t)(close - open - 1));
+                    /* (`[]`, a flexible array member, and `[0]`: no
+                     * elements, the type's alignment) */
+                    int64_t v = 0;
+                    if (dim[0]) {
+                        StrMap none;
+                        strmap_init(&none);
+                        bool ok = c_const_eval(dim, &none, &v);
+                        strmap_free(&none);
+                        if (!ok || v < 0) bad = true;
+                    }
                     free(dim);
-                    if (!ok || v <= 0) { count = 0; break; }
                     count *= v;
                 }
                 free(dims);
-                if (count == 0) { free(decl); continue; }
+                if (bad) { free(decl); continue; }
             }
-            char *suffix = count > 1 ? str_printf(" %lld", (long long)count) : str_dup("");
+            char *suffix = count != 1 ? str_printf(" %lld", (long long)count) : str_dup("");
             StrVec toks;
             VEC_INIT(&toks);
             char *copy = str_dup(decl);
@@ -54157,9 +54281,11 @@ static void c_struct_fields(const char *body_text, StrMap *known, CBuf *fields) 
             const char *fname = toks.len >= 2 ? toks.data[toks.len - 1] : NULL;
             while (fname && *fname == '*') fname++;
             char *line = NULL;
+            char *ltype = NULL;
             if (fname && c_identifier(fname, strlen(fname))) {
                 if (strchr(decl, '*')) {
                     line = str_printf(" cfield %s ptr%s", fname, suffix);
+                    ltype = str_dup("ptr");
                 } else {
                     CBuf ct = {0};
                     cbuf_puts(&ct, "");
@@ -54173,15 +54299,19 @@ static void c_struct_fields(const char *body_text, StrMap *known, CBuf *fields) 
                     const char *struct_name = (const char *)strmap_get(known, ct.data);
                     if (struct_name) {
                         line = str_printf(" cfield %s struct %s%s", fname, struct_name, suffix);
+                        ltype = str_printf("struct %s", struct_name);
                     } else if (!(first_type && (!strcmp(first_type, "struct") || !strcmp(first_type, "union")))) {
                         line = str_printf(" cfield %s %s%s", fname, c_field_type(ct.data), suffix);
+                        ltype = str_dup(c_field_type(ct.data));
                     }
                     free(ct.data);
                 }
             }
             if (line) {
-                cbuf_puts(fields, line);
+                c_layout_close_bits(&lay, fields);
+                c_layout_field(&lay, fields, line, ltype, count);
                 free(line);
+                free(ltype);
             }
             free(copy);
             VEC_FREE(&toks);
@@ -54191,6 +54321,17 @@ static void c_struct_fields(const char *body_text, StrMap *known, CBuf *fields) 
         for (size_t pi = 0; pi < pieces.len; pi++) free(pieces.data[pi]);
         VEC_FREE(&pieces);
     }
+    c_layout_close_bits(&lay, fields);
+    /* (the bit-fields' alignment where their bytes did not give it: a field
+     * of none at the end) */
+    if (lay.align > lay.written_align && fields->len) {
+        const char *t = lay.align == 2 ? "u16" : lay.align == 4 ? "u32" : "u64";
+        char *line = str_printf(" cfield _bits%d %s 0", lay.bits++, t);
+        c_layout_field(&lay, fields, line, t, 0);
+        free(line);
+    }
+    *size_out = (lay.off + lay.align - 1) / lay.align * lay.align;
+    *align_out = lay.align;
     free(body);
 }
 
@@ -54201,6 +54342,17 @@ static void c_header_structs(const char *header, CBuf *out) {
      * `union TAG` and by its typedef name. */
     StrMap known;
     strmap_init(&known);
+    /* Each one's size and alignment, by its emitted name (size << 16 |
+     * alignment), for the fields of its type. */
+    StrMap layouts;
+    strmap_init(&layouts);
+    /* (a field of a type the header typedefs: that type) */
+    StrMap typedefs;
+    c_header_typedefs(text, &typedefs);
+    char *resolved = c_header_resolve_typedef_words(text, &typedefs);
+    free(text);
+    text = resolved;
+    n = strlen(text);
     for (size_t i = 0; i + 5 <= n; i++) {
         bool is_struct = i + 6 <= n && memcmp(text + i, "struct", 6) == 0;
         bool is_union = !is_struct && memcmp(text + i, "union", 5) == 0;
@@ -54230,9 +54382,11 @@ static void c_header_structs(const char *header, CBuf *out) {
         CBuf fields = {0};
         cbuf_puts(&fields, "");
         char *body = ct_strndup(text + body_start, body_end - body_start);
-        c_struct_fields(body, &known, &fields);
+        int64_t lsize = 0, lalign = 1;
+        c_struct_fields(body, &known, &fields, is_union, &layouts, &lsize, &lalign);
         free(body);
         if (fields.len) {
+            strmap_set(&layouts, name, (void *)(uintptr_t)(((uint64_t)lsize << 16) | (uint64_t)lalign));
             cbuf_puts(out, is_union ? "cunion " : "cstruct ");
             cbuf_puts(out, name);
             cbuf_puts(out, fields.data);
@@ -54254,6 +54408,9 @@ static void c_header_structs(const char *header, CBuf *out) {
     }
     for (size_t i = 0; i < known.cap; i++) if (known.keys && known.keys[i]) free(known.values[i]);
     strmap_free_keys(&known);
+    strmap_free_keys(&layouts);
+    for (size_t i = 0; i < typedefs.cap; i++) if (typedefs.keys && typedefs.keys[i]) free(typedefs.values[i]);
+    strmap_free_keys(&typedefs);
     free(text);
 }
 
@@ -61281,7 +61438,9 @@ static void parser_handle_cstruct(Parser *parser, Token token, bool is_union) {
         if (peek_count.lexeme && peek_count.lexeme[0] && strspn(peek_count.lexeme, "0123456789") == strlen(peek_count.lexeme)) {
             parser_next_token(parser);
             count = strtoll(peek_count.lexeme, NULL, 10);
-            if (count <= 0) {
+            /* (0: no elements, as C's flexible array member: the type's
+             * alignment, no room) */
+            if (count < 0) {
                 fprintf(stderr, "[error] [parser-struct-invalid] cfield '%s' needs a positive element count\n", fname.lexeme);
                 exit(1);
             }

@@ -1,0 +1,4 @@
+{
+  "description": "cimported structs laid out as gcc does (bit-fields, flexible arrays, typedef'd fields) and typedefs in signatures",
+  "libs": ["libc.so.6"]
+}

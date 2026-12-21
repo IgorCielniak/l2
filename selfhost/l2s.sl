@@ -10558,7 +10558,25 @@ word same-signature?
         with sa sb in
             sa @ 0 == sb @ 0 == or if 1 ret end
             sa @ 8 + @ sb @ 8 + @ != if 0 ret end
-            sa @ sb @ sa @ 8 + @ 4 + 8 * memeq
+            # (a type named, as long or size_t, is a record of its name,
+            # one for each declaration: the names compared)
+            sa @ 8 + @ 4 +
+            with k in
+                k @ for
+                    sa @ k @ r@ - 8 * + @ sb @ k @ r@ - 8 * + @
+                    with x y in
+                        x @ y @ != if
+                            x @ 0 < y @ 0 < and not if 0 ret end
+                            0 x @ - 0 y @ -
+                            with rx ry in
+                                rx @ 8 + @ ry @ 8 + @ != if 0 ret end
+                                rx @ 16 + rx @ @ ry @ 16 + ry @ @ s= not if 0 ret end
+                            end
+                        end
+                    end
+                end
+            end
+            1
         end
     end
 end
@@ -15820,6 +15838,59 @@ word expand-macro
     end
 end
 
+#mt-literal [*, p | n] -> [*, p' | n']
+# A string or character literal at p of a macro's text copied as it is
+# (its escapes too: none is the quotation's): p and n past its closing
+# quote.
+word mt-literal
+    with p n in
+        p @ c@
+        with q in
+            p @ 1 xm-note q @ pool-byte
+            p p @ 1 + ! n n @ 1 - !
+            while n @ 0 > do
+                p @ c@
+                with d in
+                    d @ '\\' == n @ 1 > and if
+                        p @ 1 xm-note d @ pool-byte
+                        p p @ 1 + ! n n @ 1 - !
+                        p @ 1 xm-note p @ c@ pool-byte
+                        p p @ 1 + ! n n @ 1 - !
+                        continue
+                    end
+                    p @ 1 xm-note d @ pool-byte
+                    p p @ 1 + ! n n @ 1 - !
+                    d @ q @ == if p @ n @ ret end
+                end
+            end
+            p @ n @
+        end
+    end
+end
+
+#mt-splice-len [*, p, n | bot] -> [* | len]
+# The length of NAME when the text at p is a token $NAME of its own (bot:
+# a token starts there), NAME an identifier: l2c splices only those (a $
+# in a word, or before no name, is text); 0 when not.
+word mt-splice-len
+    with p n bot in
+        bot @ not p @ c@ '$' != or if 0 ret end
+        0
+        with len in
+            while len @ 1 + n @ < if p @ len @ + 1 + c@ name-byte? else 0 end do
+                len len @ 1 + !
+            end
+            len @ 0 == if 0 ret end
+            p @ 1 + c@ digit-value 10 < if 0 ret end
+            len @ 1 + n @ < if
+                p @ len @ + 1 + c@
+                dup 33 < swap "()[]{};,\"'" rot byte-in? or not if 0 ret end
+            end
+            len @
+        end
+    end
+end
+
 #macro-text [* | entry] -> [*, start | end]
 # Its arguments read, the text it gives (in the pool).
 word macro-text
@@ -15844,11 +15915,18 @@ word macro-text
                     tok @ pool-cell tok-len @ pool-cell
                 end
             end
-            e @ 40 + @ e @ 48 + @ pool-free @
-            with p n start in
+            e @ 40 + @ e @ 48 + @ pool-free @ 1
+            with p n start bot in
                 while n @ 0 > do
                     p @ c@
                     with c in
+                        # (a string or character literal as it is, as l2c's
+                        # tokens: it ends a token)
+                        c @ '"' == c @ '\'' == or if
+                            p @ n @ mt-literal n swap ! p swap !
+                            bot 1 !
+                            continue
+                        end
                         c @ '\\' == n @ 1 > and if
                             # (the character escaped is at its escape, as
                             # l2c's)
@@ -15860,29 +15938,23 @@ word macro-text
                             1 xm-note
                             p @ c@ pool-byte
                             p p @ 1 + ! n n @ 1 - !
-                        else
-                            c @ '$' == if
-                                p p @ 1 + ! n n @ 1 - !
-                                p @ 0
-                                with s len in
-                                    while n @ 0 > if p @ c@ name-byte? else 0 end do
-                                        p p @ 1 + ! n n @ 1 - ! len len @ 1 + !
-                                    end
-                                    len @ 0 == if
-                                        # (no name after it: a $ of the
-                                        # text, as l2c's)
-                                        s @ 1 - 1 xm-note
-                                        '$' pool-byte
-                                    else
-                                        s @ len @ params @ args @ put-argument
-                                    end
-                                end
-                            else
-                                p @ 1 xm-note
-                                c @ pool-byte
-                                p p @ 1 + ! n n @ 1 - !
-                            end
+                            bot 0 !
+                            continue
                         end
+                        p @ n @ bot @ mt-splice-len
+                        dup if
+                            with len in
+                                p @ 1 + len @ params @ args @ put-argument
+                                p p @ len @ 1 + + ! n n @ len @ 1 + - !
+                            end
+                            bot 0 !
+                            continue
+                        end
+                        drop
+                        p @ 1 xm-note
+                        c @ pool-byte
+                        p p @ 1 + ! n n @ 1 - !
+                        c @ 33 < "()[]{};," c @ byte-in? or bot swap !
                     end
                 end
                 xa-n swap !
@@ -17648,7 +17720,15 @@ word c-resolve-type
         end
         drop
         r @ 8 + @ if
-            "unknown cstruct in a C signature" fail-tok
+            ct-tb-n @
+            with s in
+                "[extern-type-invalid] unknown cstruct '" tb-append r @ 16 + r @ @ tb-append
+                "' used in extern signature" tb-append
+                # (l2c finds it as it emits the call: while emitting the
+                # definition)
+                cur-def @ 0 != cur-def @ top-entry @ != and if dg-pemit cur-def @ ! end
+                s @ tb-take str-text fail
+            end
         end
         1
     end
@@ -18221,16 +18301,28 @@ word compile-cstruct
             # (its class: a nested cstruct's index, -1 INTEGER, -2 SSE)
             "struct" tok= if
                 token
-                tok @ tok-len @ ctypes nctypes @ find-in
-                dup -1 == if
-                    "unknown cstruct" fail-tok
-                end
-                dup ctypes entry dup 16 + @ swap 24 + @ rot
+                # (a pointer, struct NAME* or struct NAME *: 8 bytes, NAME
+                # not looked up, as l2c's: the struct itself or one
+                # declared later)
+                tok-len @ 0 > if tok @ tok-len @ + 1 - c@ '*' == else 0 end
                 peek-token
                 with pa pn in
-                    pn @ 0 > if pa @ c@ '*' == else 0 end if
-                        token drop drop drop 8 8 -1
+                    pn @ 0 > if pa @ c@ '*' == else 0 end
+                end
+                dup if token end
+                or if
+                    8 8 -1
+                else
+                    tok @ tok-len @ ctypes nctypes @ find-in
+                    dup -1 == if
+                        ct-tb-n @
+                        with s in
+                            "[parser-struct-invalid] unknown cstruct '" tb-append tok @ tok-len @ tb-append
+                            "' used in a cfield" tb-append
+                            s @ tb-take str-text fail
+                        end
                     end
+                    dup ctypes entry dup 16 + @ swap 24 + @ rot
                 end
             else
                 tok @ tok-len @ cfield-size
@@ -18244,7 +18336,9 @@ word compile-cstruct
             with pa pn in
                 pn @ 0 > if pa @ c@ digit-value 10 < else 0 end if
                     drop token parse-number drop
-                    dup 0 <= if
+                    # (0: no elements, as C's flexible array member: the
+                    # type's alignment, no room)
+                    dup 0 < if
                         # (the field's name under its type's size, alignment
                         # and class)
                         ct-tb-n @
@@ -18481,6 +18575,40 @@ word blank
     end
 end
 
+#pp-fail [*, s, code-addr, code-n | line] -> (does not return)
+# An error of l2c's preprocessor: its message (the text from s on in
+# ct-tb, "[CODE] " first), at no token (no handler resumes it).
+word pp-fail
+    with s ca cn ln in
+        s @ tb-take str-text
+        file @ file 0 !
+        2 pick cn @ 3 + + 2 pick cn @ 3 + - ct-str 1 ca @ cn @ "preprocessor_error" rec-terminal
+        file swap !
+        0 0 0 ln @ dg-error 2drop dg-finish
+    end
+end
+
+#pp-no-name [*, kind | line] -> (does not return)
+# A directive without the name it needs, as l2c tells it.
+word pp-no-name
+    with kind ln in
+        ct-tb-n @
+        with s in
+            kind @ 6 == if
+                "[preprocessor-flags-invalid] flags directive missing arguments at " tb-append
+                file @ file-abs-path str-text tb-append ":" tb-append ln @ tb-dec
+                s @ "preprocessor-flags-invalid" ln @ pp-fail
+            end
+            "[preprocessor-directive-invalid] " tb-append
+            kind @ 1 == if "ifdef" tb-append end kind @ 2 == if "ifndef" tb-append end
+            kind @ 5 == if "define" tb-append end
+            " missing symbol name at " tb-append
+            file @ file-abs-path str-text tb-append ":" tb-append ln @ tb-dec
+            s @ "preprocessor-directive-invalid" ln @ pp-fail
+        end
+    end
+end
+
 #preprocess [*, start | end] -> [*]
 word preprocess
     0 0 1 lineno @
@@ -18511,13 +18639,23 @@ word preprocess
                             kind @ 0 != if
                                 kept-n kept-n @ 1 + !
                                 kind @ 1 == kind @ 2 == or kind @ 5 == or kind @ 6 == or n @ 0 == and if
-                                    "a directive without its name" fail
+                                    kind @ line @ pp-no-name
                                 end
                                 kind @ 5 == if
                                     a @ n @ add-define
                                 end
                                 kind @ 6 == if
                                     a @ c@ '-' == if
+                                        # (an option, one word, as l2c splits
+                                        # the line)
+                                        a @ n @ " \t" any-of? if
+                                            ct-tb-n @
+                                            with s in
+                                                "[preprocessor-flags-invalid] flags directive expects a single quoted string at " tb-append
+                                                file @ file-abs-path str-text tb-append ":" tb-append line @ tb-dec
+                                                s @ "preprocessor-flags-invalid" line @ pp-fail
+                                            end
+                                        end
                                         a @ n @ flags-text
                                     end
                                 end
@@ -18542,7 +18680,14 @@ word preprocess
                                     end
                                 end
                                 kind @ 3 == kind @ 4 == or ncond @ 0 == and if
-                                    "elsedef or endif without its ifdef" fail
+                                    ct-tb-n @
+                                    with s in
+                                        "[preprocessor-directive-invalid] " tb-append
+                                        kind @ 3 == if "elsedef" else "endif" end tb-append
+                                        " without matching ifdef/ifndef at " tb-append
+                                        file @ file-abs-path str-text tb-append ":" tb-append line @ tb-dec
+                                        s @ "preprocessor-directive-invalid" line @ pp-fail
+                                    end
                                 end
                                 kind @ 3 == if
                                     ncond @ 1 - 8 * conds +
@@ -18601,7 +18746,12 @@ word preprocess
             end
         end
         ncond @ 0 != if
-            "an ifdef without its endif" fail
+            ct-tb-n @
+            with s in
+                "[preprocessor-unterminated-conditional] unterminated ifdef/ifndef (" tb-append ncond @ tb-dec " level(s) deep) in " tb-append
+                file @ file-abs-path str-text tb-append
+                s @ "preprocessor-unterminated-conditional" 0 pp-fail
+            end
         end
     end
 end
@@ -19727,6 +19877,10 @@ word c-typedefs
                         d @ dl @ 0 '{' find-byte 0 >=
                         d @ dl @ 0 '(' find-byte 0 >=
                         with hb hp in
+                            # (typedef enum ... { ... } NAME: an int)
+                            d @ dl @ "enum" starts? hb @ and if d @ dl @ 4 byte-at c-word? not else 0 end if
+                                d @ dl @ c-enum-typedef
+                            end
                             d @ dl @ "struct" starts? d @ dl @ "union" starts? or hb @ and if
                                 d @ dl @ 0 '{' find-byte
                                 with op in
@@ -19830,6 +19984,81 @@ word c-typedefs
     end
 end
 
+#c-enum-typedef [*, addr | n] -> [*]
+# `enum ... { ... } NAME`: NAME an int, in tdefs.
+word c-enum-typedef
+    with d dl in
+        dl @
+        while dup 0 > if d @ over + 1 - c@ '}' != else 0 end do 1 - end
+        dup 0 == if drop ret end
+        while d @ dl @ 2 pick byte-at ' ' == do 1 + end
+        dup
+        while d @ dl @ 2 pick byte-at c-word? do 1 + end
+        with nm nmend in
+            nmend @ dl @ == nmend @ nm @ > and d @ dl @ nm @ byte-at c-alpha? and if
+                tdefs ntdefs d @ nm @ + nmend @ nm @ - map-get 0 == if
+                    tdefs ntdefs d @ nm @ + nmend @ nm @ - "int" map-set
+                end
+            end
+        end
+    end
+end
+
+#c-typedef-words [*, addr | n] -> [*, addr' | n']
+# Each word tdefs has stands for its type (followed through other
+# typedefs), as the C compiler reads it: a `real` parameter is a double, a
+# `byte` field one byte.  Kept: a typedef of a struct or union (its cstruct
+# has the typedef's name), a function's name before its (, a tag after
+# struct, union or enum, and a name declared (before ; [ : or =).
+word c-typedef-words
+    cs-free @ 0
+    with t m start i in
+        while i @ m @ < do
+            t @ m @ i @ byte-at
+            with c in
+                c @ c-alpha? i @ 0 == if 1 else t @ i @ + 1 - c@ c-word? not end and if
+                    i @
+                    while dup m @ < if t @ over + c@ c-word? else 0 end do 1 + end
+                    dup
+                    while dup m @ < if t @ over + c@ ' ' == else 0 end do 1 + end
+                    with j k in
+                        t @ i @ + j @ i @ - t @ m @ k @ byte-at i @ t @
+                        c-typedef-word
+                        cs-str
+                        i j @ !
+                    end
+                    continue
+                end
+                c @ cs-byte
+                i i @ 1 + !
+            end
+        end
+        start @ cs-done
+    end
+end
+
+#c-typedef-word [*, wa, wn, next, at | t] -> [*, addr | n]
+# What c-typedef-words writes for the word wa wn at t + at (next: the
+# byte after it and its spaces).
+word c-typedef-word
+    with wa wn next at t in
+        tdefs ntdefs wa @ wn @ map-get 0 == if wa @ wn @ ret end
+        "(;[:=" next @ byte-in? if wa @ wn @ ret end
+        at @ 7 >= if t @ at @ + 7 - 7 "struct " s= else 0 end
+        at @ 6 >= if t @ at @ + 6 - 6 "union " s= else 0 end or
+        at @ 5 >= if t @ at @ + 5 - 5 "enum " s= else 0 end or
+        if wa @ wn @ ret end
+        wa @ wn @ c-resolve not if drop drop wa @ wn @ ret end
+        with ra rn in
+            rn @ 7 >= if ra @ 7 "struct " s= else 0 end
+            rn @ 6 >= if ra @ 6 "union " s= else 0 end or
+            if wa @ wn @ ret end
+            rn @ 5 >= if ra @ 5 "enum " s= else 0 end if "int" ret end
+            ra @ rn @
+        end
+    end
+end
+
 #c-resolve [*, addr | n] -> [*, addr', n' | ok]
 # addr' n' 1, or 0 0 0: a __name the header typedefs: its type
 # (followed through other typedefs; void * for a built-in like
@@ -19912,6 +20141,7 @@ word c-strip
         end
         start @ cs-done
     end
+    c-typedef-words
 end
 
 #c-api-macro? [*, addr | n] -> [* | flag]
@@ -20777,6 +21007,24 @@ word c-field-type
         a @ n @ "uint64_t" s= or if "u64" ret end
         a @ n @ "float" s= if "f32" ret end
         a @ n @ "double" s= if "f64" ret end
+        a @ n @ c-field-type-more
+    end
+end
+
+#c-field-type-more [*, addr | n] -> [*, addr' | n']
+# The spellings typedefs resolve to (glibc's __uint16_t is an unsigned
+# short int), as c-field-type's.
+word c-field-type-more
+    with a n in
+        a @ n @ "short unsigned int" s= a @ n @ "unsigned short int" s= or if "u16" ret end
+        a @ n @ "short signed int" s= a @ n @ "signed short" s= or a @ n @ "signed short int" s= or if "i16" ret end
+        a @ n @ "signed" s= a @ n @ "signed int" s= or if "i32" ret end
+        a @ n @ "long unsigned int" s= a @ n @ "unsigned long int" s= or
+        a @ n @ "long long unsigned int" s= or a @ n @ "unsigned long long int" s= or
+        a @ n @ "uintptr_t" s= or if "u64" ret end
+        a @ n @ "long signed int" s= a @ n @ "signed long" s= or a @ n @ "signed long int" s= or
+        a @ n @ "long long int" s= or a @ n @ "intptr_t" s= or a @ n @ "ptrdiff_t" s= or if "i64" ret end
+        a @ n @ "_Bool" s= a @ n @ "bool" s= or if "u8" ret end
         "ptr"
     end
 end
@@ -20931,13 +21179,133 @@ word c-join-words
     end
 end
 
-#c-struct-fields [*, addr | n] -> [*]
+inline :asm csl-tab { lea rax, [rel l2s_vars + 0x4470]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the header's structs' sizes and alignments (map-set entries:
+         # the name, the size, the alignment; 4096 of them)
+inline :asm csl-n { lea rax, [rel l2s_vars + 0x4478]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm csl-off { lea rax, [rel l2s_vars + 0x4480]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the fields written so far, laid out as gcc does: the offset
+         # after them (a union's size),
+inline :asm csl-al { lea rax, [rel l2s_vars + 0x4488]
+    sub r12, 8
+    mov [r12], rax
+} ;      # their alignment, the one of the fields written,
+inline :asm csl-wal { lea rax, [rel l2s_vars + 0x4490]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm csl-bit { lea rax, [rel l2s_vars + 0x4498]
+    sub r12, 8
+    mov [r12], rax
+} ;      # a run of bit-fields being placed (its bit position; -1: none)
+inline :asm csl-union { lea rax, [rel l2s_vars + 0x44a0]
+    sub r12, 8
+    mov [r12], rax
+} ;      # and whether they are a union's
+
+#csl-size-align [*, addr | n] -> [*, size | align]
+# Of a field type c-field-decl writes (a struct's: the name after
+# "struct ").
+word csl-size-align
+    with a n in
+        n @ 7 > if a @ 7 "struct " s= else 0 end if
+            csl-tab @ csl-n a @ 7 + n @ 7 - map-get
+            dup if dup 16 + @ swap 24 + @ else drop 8 8 end
+            ret
+        end
+        a @ n @ "i8" s= a @ n @ "u8" s= or if 1 1 ret end
+        a @ n @ "i16" s= a @ n @ "u16" s= or if 2 2 ret end
+        a @ n @ "i32" s= a @ n @ "u32" s= or a @ n @ "f32" s= or if 4 4 ret end
+        8 8
+    end
+end
+
+#csl-field [*, type-addr, type-n | count] -> [*]
+# A field written: the layout after it.
+word csl-field
+    with count in
+        csl-size-align count @ csl-raw-field
+    end
+end
+
+#csl-raw-field [*, size, align | count] -> [*]
+# A field of that size and alignment written: the layout after it.
+word csl-raw-field
+    with size al count in
+        al @ csl-al @ > if csl-al al @ ! end
+        al @ csl-wal @ > if csl-wal al @ ! end
+        csl-union @ if
+            size @ count @ * csl-off @ > if csl-off size @ count @ * ! end
+        else
+            csl-off @ al @ + 1 - al @ / al @ * size @ count @ * + csl-off swap !
+        end
+    end
+end
+
+#csl-close-bits [*] -> [*]
+# A run of bit-fields ended: the bytes it took (from the end of the field
+# before it, so that the next field is where gcc puts it) written as bytes.
+word csl-close-bits
+    csl-bit @ 0 < if ret end
+    csl-bit @ 7 + 8 / csl-off @ -
+    with k in
+        k @ 0 > if
+            " cfield _bits" co-str cbits-no @ co-dec " u8" co-str
+            cbits-no cbits-no @ 1 + !
+            k @ 1 > if ' ' co-byte k @ co-dec end
+            "u8" k @ csl-field
+        end
+    end
+    csl-bit -1 !
+end
+
+#csl-bit-field [*, type-addr, type-n, size, width | named] -> [*]
+# A bit-field of the type (size bytes) placed: a union's at 0, a cfield
+# of its type; a struct's in the unit of its type it starts in when it
+# fits there, else the next one (a zero-width one ends that unit), and a
+# named one aligns the struct as its type, as gcc lays them out.
+word csl-bit-field
+    with ta tn size width named in
+        csl-union @ if
+            width @ 0 != named @ and if
+                " cfield _bits" co-str cbits-no @ co-dec ' ' co-byte ta @ tn @ co-str
+                cbits-no cbits-no @ 1 + !
+                ta @ tn @ 1 csl-field
+            end
+            ret
+        end
+        csl-bit @ 0 < if csl-bit csl-off @ 8 * ! end
+        size @ 8 *
+        with unit in
+            width @ 0 == if
+                csl-bit @ unit @ + 1 - unit @ / unit @ * csl-bit swap !
+                ret
+            end
+            csl-bit @ unit @ / csl-bit @ width @ + 1 - unit @ / != if
+                csl-bit @ unit @ + 1 - unit @ / unit @ * csl-bit swap !
+            end
+            csl-bit csl-bit @ width @ + !
+            named @ size @ csl-al @ > and if csl-al size @ ! end
+        end
+    end
+end
+
+#c-struct-fields [*, addr, n | union] -> [*, size | align]
 # A struct's or union's fields as " cfield NAME TYPE" text (at
-# co-free).
+# co-free), laid out as gcc lays them out (a run of bit-fields as the
+# bytes it takes), and its size and alignment.
 word c-struct-fields
-    cunit-size 0 ! cunit-bits 0 ! cbits-no 0 !
-    0
-    with b n p in
+    csl-union swap ! csl-off 0 ! csl-al 1 ! csl-wal 1 ! csl-bit -1 !
+    cbits-no 0 !
+    co-free @ 0
+    with b n mark p in
         begin
             b @ n @ p @ ';' find-byte
             dup 0 < if drop n @ end
@@ -20963,18 +21331,31 @@ word c-struct-fields
                 p semi @ 1 + !
             end
         again
+        csl-close-bits
+        # (the bit-fields' alignment where their bytes did not give it: a
+        # field of none at the end)
+        csl-al @ csl-wal @ > co-free @ mark @ > and if
+            csl-al @ 2 == if "u16" else csl-al @ 4 == if "u32" else "u64" end end
+            with ta tn in
+                " cfield _bits" co-str cbits-no @ co-dec ' ' co-byte ta @ tn @ co-str " 0" co-str
+                cbits-no cbits-no @ 1 + !
+                ta @ tn @ 0 csl-field
+            end
+        end
+        csl-off @ csl-al @ + 1 - csl-al @ / csl-al @ * csl-al @
     end
 end
 
 #c-field-decl [*, addr | n] -> [*]
-# One field's declaration, for c-struct-fields: bit-fields (a
-# _bitsN field for each run of them in one unit), function pointers
-# (ptr), arrays (a count), pointers, nested structs and scalars.
+# One field's declaration, for c-struct-fields: bit-fields (see
+# csl-bit-field), function pointers (ptr), arrays (a count; none for [] and
+# [0]), pointers, nested structs and scalars.
 word c-field-decl
     with d dn in
         d @ dn @ c-fnptr-name if
-            cunit-size 0 !
+            csl-close-bits
             " cfield " co-str co-str " ptr" co-str
+            "ptr" 1 csl-field
             ret
         end
         drop drop
@@ -20983,47 +21364,40 @@ word c-field-decl
             colon @ 0 >= if
                 d @ colon @ + 1 + dn @ colon @ - 1 - c-trim
                 with wa wn in
-                    wn @ 0 == if cunit-size 0 ! ret end
+                    wn @ 0 == if ret end
                     0
                     wn @ for
                         wa @ wn @ + r@ - c@
                         dup is_digit? not if
-                            drop drop cunit-size 0 ! ret
+                            drop drop ret
                         end
                         '0' - swap 10 * +
                     end
                 end
                 d @ colon @ split-words
                 with width nt in
-                    nt @
-                    nt @ 1 > if nt @ 1 - cword c-ident? if 1 - end end
-                    0 swap c-join-type c-field-type
-                    over over "ptr" s= if drop drop "u32" end
-                    with la ln in
-                        4
-                        la @ ln @ "i8" s= la @ ln @ "u8" s= or if drop 1 end
-                        la @ ln @ "i16" s= la @ ln @ "u16" s= or if drop 2 end
-                        la @ ln @ "i64" s= la @ ln @ "u64" s= or if drop 8 end
-                        with size in
-                            size @ 4 == la @ ln @ "i32" s= not and la @ ln @ "u32" s= not and if
-                                la "u32" ln swap ! !
-                            end
-                            width @ 0 == if cunit-size 0 ! ret end
-                            cunit-size @ size @ == cunit-bits @ width @ + size @ 8 * <= and if
-                                cunit-bits cunit-bits @ width @ + !
+                    nt @ 1 > if nt @ 1 - cword c-ident? else 0 end
+                    with named in
+                        nt @ named @ if 1 - end
+                        0 swap c-join-type c-field-type
+                        over over "ptr" s= if drop drop "u32" end
+                        with la ln in
+                            4
+                            la @ ln @ "i8" s= la @ ln @ "u8" s= or if drop 1 end
+                            la @ ln @ "i16" s= la @ ln @ "u16" s= or if drop 2 end
+                            la @ ln @ "i64" s= la @ ln @ "u64" s= or if drop 8 end
+                            with size in
+                                size @ 4 == la @ ln @ "i32" s= not and la @ ln @ "u32" s= not and if
+                                    la "u32" ln swap ! !
+                                end
+                                la @ ln @ size @ width @ named @ csl-bit-field
                                 ret
                             end
-                            " cfield _bits" co-str cbits-no @ co-dec ' ' co-byte la @ ln @ co-str
-                            cbits-no cbits-no @ 1 + !
-                            cunit-size size @ !
-                            cunit-bits width @ !
-                            ret
                         end
                     end
                 end
             end
         end
-        cunit-size 0 !
         1 d @ dn @
         with cnt da dl in
             da @ dl @ c-array-suffix
@@ -21039,11 +21413,16 @@ word c-field-decl
                             dup 0 < if drop break end
                             xa @ xn @ 2 pick ']' find-byte
                             with op close in
-                                xa @ op @ + 1 + close @ op @ - 1 - c-eval
-                                drop
-                                dup 0 <= if drop 0 end
+                                # (`[]`, a flexible array member, and `[0]`:
+                                # no elements, the type's alignment)
+                                xa @ op @ + 1 + close @ op @ - 1 - c-trim
                                 dup 0 == if
-                                    drop cnt 0 ! break
+                                    drop drop 0 1
+                                else
+                                    c-eval
+                                end
+                                swap dup 0 < rot not or if
+                                    drop ncenv saved @ ! ret
                                 end
                                 cnt @ * cnt swap !
                                 p op @ 1 + !
@@ -21051,7 +21430,6 @@ word c-field-decl
                         again
                         ncenv saved @ !
                     end
-                    cnt @ 0 == if ret end
                 end
             end
             da @ dl @ split-words
@@ -21062,40 +21440,52 @@ word c-field-decl
                 with fa fn in
                     fa @ fn @ c-ident? not if ret end
                     da @ dl @ 0 '*' find-byte 0 >= if
+                        csl-close-bits
                         " cfield " co-str fa @ fn @ co-str " ptr" co-str
-                    else
-                        0 nt @ 1 - c-join-type
-                        # (its first word, but qualifiers)
-                        0 0
-                        with ta tn in
-                            nt @ 1 - for
-                                nt @ 1 - r@ - cword
-                                with w wn in
-                                    ta @ 0 == w @ wn @ c-field-qualifier? not and if
-                                        ta w @ ! tn wn @ !
-                                    end
-                                end
-                            end
-                            ta @ tn @
-                        end
-                        with ca cn ta tn in
-                            cknown ncknown ca @ cn @ map-get
-                            dup 0 != if
-                                " cfield " co-str fa @ fn @ co-str " struct " co-str
-                                dup 16 + @ swap 24 + @ co-str
-                            else
-                                drop
-                                ta @ tn @ "struct" s= ta @ tn @ "union" s= or not if
-                                    " cfield " co-str fa @ fn @ co-str ' ' co-byte
-                                    ca @ cn @ c-field-type co-str
-                                else
-                                    ret
-                                end
-                            end
-                        end
+                        cnt @ 1 != if ' ' co-byte cnt @ co-dec end
+                        "ptr" cnt @ csl-field
+                        ret
                     end
-                    cnt @ 1 > if
-                        ' ' co-byte cnt @ co-dec
+                    0 nt @ 1 - c-join-type
+                    # (its first word, but qualifiers)
+                    0 0
+                    with ta tn in
+                        nt @ 1 - for
+                            nt @ 1 - r@ - cword
+                            with w wn in
+                                ta @ 0 == w @ wn @ c-field-qualifier? not and if
+                                    ta w @ ! tn wn @ !
+                                end
+                            end
+                        end
+                        ta @ tn @
+                    end
+                    with ca cn ta tn in
+                        cknown ncknown ca @ cn @ map-get
+                        dup 0 != if
+                            csl-close-bits
+                            dup 16 + @ swap 24 + @
+                            with sa sn in
+                                " cfield " co-str fa @ fn @ co-str " struct " co-str sa @ sn @ co-str
+                                cnt @ 1 != if ' ' co-byte cnt @ co-dec end
+                                csl-tab @ csl-n sa @ sn @ map-get
+                                dup if dup 16 + @ swap 24 + @ else drop 8 8 end
+                                with size al in
+                                    size @ al @ cnt @ csl-raw-field
+                                end
+                            end
+                            ret
+                        end
+                        drop
+                        ta @ tn @ "struct" s= ta @ tn @ "union" s= or if ret end
+                        csl-close-bits
+                        " cfield " co-str fa @ fn @ co-str ' ' co-byte
+                        ca @ cn @ c-field-type
+                        with la ln in
+                            la @ ln @ co-str
+                            cnt @ 1 != if ' ' co-byte cnt @ co-dec end
+                            la @ ln @ cnt @ csl-field
+                        end
                     end
                 end
             end
@@ -21108,7 +21498,10 @@ end
 # unions with a body and a name (its typedef's, else its tag).
 word c-structs
     0 c-clean
+    # (a field of a type the header typedefs: that type)
+    over over c-typedefs c-typedef-words
     ncknown 0 !
+    4096 32 * ct-alloc csl-tab swap ! csl-n 0 !
     0
     with t n i in
         while i @ 5 + n @ <= do
@@ -21146,8 +21539,8 @@ word c-structs
                                             co-free @
                                             st @ if "cstruct " else "cunion " end co-str na @ nn @ co-str
                                             co-free @
-                                            t @ k @ + 1 + close @ k @ - 1 - c-struct-fields
-                                            with mark fmark in
+                                            t @ k @ + 1 + close @ k @ - 1 - un @ c-struct-fields
+                                            with mark fmark lsize lal in
                                                 co-free @ fmark @ == if
                                                     co-free mark @ !
                                                 else
@@ -21162,6 +21555,9 @@ word c-structs
                                                         end
                                                     end
                                                     cknown ncknown na @ nn @ na @ nn @ map-set
+                                                    csl-n @ 4096 < if
+                                                        csl-tab @ csl-n na @ nn @ lsize @ lal @ map-set
+                                                    end
                                                 end
                                             end
                                         end
@@ -22791,7 +23187,7 @@ word tok-column tok @ col-of end
 # Of the byte at addr on its line (from 1, in code points; 4097 at
 # most): the bytes back to the line's start that do not continue a UTF-8
 # character, counted.
-:asm col-of {
+:asm col-raw {
     mov rsi, [r12]
     xor ecx, ecx
 .back:
@@ -37616,6 +38012,30 @@ end
 # Where prefix i was put (-1, past them all: none).
 word ains-at
     dup ains-n @ < if 16 * ains-tab @ + @ else drop -1 end
+end
+
+#col-of [* | addr] -> [* | column]
+# Of the byte at addr on its line, as col-raw counts it, less the
+# prefixes (an alias's, a private name's unit) put in the line before it:
+# the column in the file, as l2c's.
+word col-of
+    dup col-raw swap
+    ains-n @ 0 == if drop ret end
+    with c a in
+        a @
+        while dup 1 - c@ dup 0 != swap '\n' != and do 1 - end
+        a @ ains-index 1 -
+        with ls i in
+            while i @ 0 >= if i @ 16 * ains-tab @ + @ ls @ >= else 0 end do
+                i @ 16 * ains-tab @ +
+                with r in
+                    r @ @ r @ 8 + @ + a @ <= if c c @ r @ 8 + @ - ! end
+                end
+                i i @ 1 - !
+            end
+            c @
+        end
+    end
 end
 
 #text-origin [*, text-addr, path, start | end] -> [* | map]

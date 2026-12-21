@@ -8632,7 +8632,8 @@ word skip
                 adv
             end
         else
-            peek is_space? not if
+            # (and the end of a token read as it is, see token)
+            peek is_space? peek 2 == or not if
                 break
             end
             adv
@@ -9044,6 +9045,7 @@ end
 word token
     tok-len @ 0 > if
         ltok tok @ ! ltok-len tok-len @ ! ltok-line tok-line @ ! ltok-file file @ !
+        ltok-depth mdepth @ !
     end
     begin
         skip
@@ -9058,6 +9060,12 @@ word token
     tok cur @ !
     tok-line lineno @ !
     more if
+        peek 1 == if
+            # (a token as it is, spaces and all: a rewrite's that would
+            # not read back as one, its end the byte 2 skip passes)
+            adv tok cur @ !
+            while more if peek 2 != else 0 end do adv end
+        else
         peek '\\' == cur @ 1 + src-end @ < and if cur @ 1 + c@ '`' == else 0 end if
             # (an escaped backtick: a token of its own, as l2c's reader's)
             adv adv
@@ -9076,6 +9084,7 @@ word token
                     adv
                 end
             end
+        end
         end
         end
     end
@@ -10531,6 +10540,10 @@ inline :asm opt-nopass { lea rax, [rel l2s_vars + 0xc50]
     sub r12, 8
     mov [r12], rax
 } ;   # the optimization passes turned off
+inline :asm ltok-depth { lea rax, [rel l2s_vars + 0xc58]
+    sub r12, 8
+    mov [r12], rax
+} ;   # the expansions the last token read came from (mdepth's)
                                         # (1 loop-unroll, 2 peephole, 4 constant-fold)
 
 #abs-path-str [*, addr | n] -> [* | str]
@@ -28504,9 +28517,10 @@ word rw-step
     end
 end
 
-#rw-put [*, a | n] -> [*]
-# A token of the replacement's text (it must read back as itself).
-word rw-put-read
+#tb-token [*, a | n] -> [*]
+# A token's text put in ct-tb to be read back as it (it must read back as
+# itself, or is put to be read as it is).
+word tb-token
     tok-count @
     with a n otc in
         lex-state
@@ -28517,13 +28531,23 @@ word rw-put-read
         with ok in
             lex-leave tok-count otc @ !
             ok @ not if
-                "l2s does not take a rewrite's token that does not read back as one token" a @ n @
+                # (read as it is, as l2c's token: between bytes 1 and 2;
+                # not a quote's, which the parser would take for a literal)
+                n @ 0 > if a @ c@ dup '"' != over '\'' != and swap '`' != and else 0 end
+                a @ n @ 1 byte-in? not and a @ n @ 2 byte-in? not and if
+                    1 tb-byte a @ n @ tb-append 2 tb-byte ret
+                end
+                "l2s does not take a token that does not read back as one token" a @ n @
                 file @ tok-line @ fail-at
             end
         end
-        a @ n @ tb-append " " tb-append
+        a @ n @ tb-append
     end
 end
+
+#rw-put [*, a | n] -> [*]
+# A token of the replacement's text.
+word rw-put-read tb-token " " tb-append end
 
 # (a text read on its own: none of its tokens is a place the parser
 # can be put at)
@@ -28663,18 +28687,7 @@ end
 # The column of the window's first token in its file (a token a rewrite
 # gave has the place of the first one it replaced, as l2c's), else col.
 word rw-first-col
-    0 tw-lexeme drop 64
-    with c a k in
-        while k @ 0 > do
-            k k @ 1 - !
-            a @ addr-file if a @ col-of ret end
-            # (a rewrite's or a macro's text: the token it stands for)
-            a @ xr-find
-            dup 0 == if drop c @ ret end
-            48 + @ a swap !
-        end
-        c @
-    end
+    0 tw-lexeme drop xr-origin dup if nip col-of else drop end
 end
 
 #rw-deep [* | rule] -> [*]
@@ -28959,6 +28972,23 @@ word rw-loop-check
     end
 end
 
+#rw-lp-move [*, rule, end | where] -> [*]
+# The parser reads on at where after the rule's rewrite of the window's
+# tokens to end: its stage's loop window goes on there, and the other
+# stage's at the same place when the rewrite kept the number of tokens
+# (as l2c's windows, kept while their start and the tokens' count are).
+word rw-lp-move
+    with r en nw in
+        1 r @ 8 + @ - rw-win
+        with o in
+            o @ @ o @ 8 + @ 0 tw-lexeme drop == and r @ rw-lexemes @ en @ == and if
+                o @ 8 + nw @ !
+            end
+        end
+        r @ 8 + @ rw-win 8 + nw @ !
+    end
+end
+
 #rw-commit [*, rule | end] -> [*]
 # The match taken: the tokens matched replaced in the input.
 word rw-commit
@@ -28969,8 +28999,9 @@ word rw-commit
             r @ en @ 0 tw-lexeme drop 0 rw-count @ rw-loop-check
             # (where the parser reads next: the replacement's text, see
             # below, or with none the token after the match)
-            en @ tw-has if en @ tw-lexeme drop else -1 end
-            r @ 8 + @ rw-win 8 + swap !
+            r @ rw-lexemes @ 0 == if
+                r @ en @ en @ tw-has if en @ tw-lexeme drop else -1 end rw-lp-move
+            end
         end
         rw-count rw-count @ 1 + !
         r @ 128 + dup @ 1 + !
@@ -29023,7 +29054,9 @@ word rw-commit
                 with ta tn in
                     a @ a @ n @ + r @ 8 + @ stage-name r @ 24 + @ str-text ta @ tn @ 0 ta @ xr-add
                 end
-                rw-loopdet @ if r @ 8 + @ rw-win 8 + a @ ! end
+                # (its first token's address: one read as it is starts
+                # after its byte 1)
+                rw-loopdet @ if r @ en @ a @ dup c@ 1 == if 1 + end rw-lp-move end
                 a @ a @ n @ + push-input
             end
         else
@@ -34138,6 +34171,11 @@ word predeclare-now
     ct-calls ct-calls @ 1 - !
 end
 
+inline :asm pd-names { lea rax, [rel l2s_vars + 0xa50]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the names ct-definition-predeclare-all registered (a map, 0: none)
+
 #b-predeclare [*] -> [*]
 # Each word the input defines from here on (the ones defined already
 # too) defined now for compile-time code (its body compiled when it
@@ -34190,9 +34228,12 @@ word b-predeclare
                 end
                 da tok @ ! dn tok-len @ ! dp 1 ! eld 0 !
                 # (a name defined already is defined again, as l2c's: not
-                # one this registered ahead)
-                tok @ tok-len @ find-name dup if 112 + @ 0x100000 band 0 == else drop 1 end
+                # one this registered before, even when its own definition
+                # has come since)
+                pd-names @ 0 == if pd-names map-make ! end
+                pd-names @ tok @ tok-len @ map-lookup nip nip not
                 control-word? not and if
+                    pd-names @ tok @ tok-len @ 0 1 map-sput
                     # (registered at its end, as l2c's: its own definition
                     # later not again, flag 0x100000)
                     add-word dup ct-record dup quiet-def
@@ -44780,12 +44821,11 @@ word b-inject
         l @ @ for
             l @ l @ @ r@ - list-at val@
             over 3 != if
-                # (as l2c words it: the element's index and kind)
-                over l @ @ r@ - ct-tb-n @
-                with k i s in
-                    "[ct-argument-type] ct-parser-inject: element " tb-append i @ tb-dec " is " tb-append
-                    k @ kind-text tb-append ", expected token" tb-append
-                    s @ tb-take str-text fail-tok
+                ct-tb-n @
+                with k v t in
+                    "[ct-argument-type] ct-parser-inject: element " tb-append l @ @ r@ - tb-dec
+                    " is " tb-append k @ kind-text tb-append ", expected token" tb-append
+                    t @ tb-take str-text fail-tok
                 end
             end
             # (a token on another line than the one before it on a line of
@@ -44815,12 +44855,18 @@ word b-inject
                         v @ ch @ xm-frame-add
                     end
                 end
-                ct-render
+                # (one that would not read back as one token, spaces and
+                # all: read as it is, as rw-put's)
+                2drop
+                pl-off @ pl-off 1 ! >r v @ @ str-text tb-token r> pl-off swap !
                 tr-tab @ 0 == if o-max 32 * ct-alloc tr-tab swap ! end
                 tr-n @ o-max < if
                     tr-tab @ tr-n @ 32 * +
                     with q in
                         q @ o @ ! q @ 8 + 0 ! q @ 16 + v @ ! q @ 24 + ct-tb-n @ s @ - o @ - !
+                        ct-tb s @ + o @ + c@ 1 == if
+                            q @ o @ 1 + ! q @ 24 + dup @ 2 - !
+                        end
                     end
                     tr-n tr-n @ 1 + !
                 end
@@ -50451,6 +50497,17 @@ word top-form-check
             else
                 "only definitions (word, :asm, ...) may appear at the top level" note+
             end
+            # (the input's last token came from expansions: as deep, as
+            # l2c's note of its last token)
+            ltok-depth @ 47 shr dup 0 > if
+                ct-tb-n @
+                with d t in
+                    "during macro expansion depth " tb-append d @ tb-dec
+                    t @ tb-take str-text note+
+                end
+            else
+                drop
+            end
             dg-col tl-col @ ! dg-len 1 ! dg-line tl-line @ ! dg-noctx 1 !
             s @ tb-take str-text 0 0 tl-file @ tl-line @ fail-at
         end
@@ -51789,6 +51846,25 @@ word imm-run
     end
 end
 
+#xr-origin [* | addr] -> [* | addr']
+# addr', or 0: the address in a file's text of the token a rewrite's or a
+# macro's text at addr stands for (the first one it replaced, as l2c's
+# tokens keep their origin).
+word xr-origin
+    # (each one back to an earlier text: as many as expansions nest)
+    1 20 shl
+    with a k in
+        while k @ 0 > do
+            k k @ 1 - !
+            a @ addr-file if a @ ret end
+            a @ xr-find
+            dup 0 == if ret end
+            48 + @ a swap !
+        end
+        0
+    end
+end
+
 #tok-place [*] -> [*, line, col | file]
 # The token's place, as l2c's token keeps it (one
 # compile-time code injected, a macro expanded or the compiler made: where
@@ -51801,6 +51877,12 @@ word tok-place
     with pf pa in
         pf @ if pf @ pa @ file-line-of pa @ col-of 1 - pf @ ret end
     end
+    tok @ xr-origin
+    dup if
+        dup addr-file
+        with pa pf in pf @ pa @ file-line-of pa @ col-of 1 - pf @ ret end
+    end
+    drop
     tok-line @ tok-column 1 - file @
 end
 

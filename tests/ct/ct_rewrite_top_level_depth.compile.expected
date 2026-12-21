@@ -1,0 +1,9 @@
+error[emission-top-level-form]: unknown word '@@' outside a definition
+  --> ct_rewrite_top_level_depth.sl:10:1
+     |
+  10 | zz
+     | ^
+     | = note: only definitions (word, :asm, ...) may appear at the top level
+     | = note: during macro expansion depth 1
+
+1 error(s) emitted

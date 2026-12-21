@@ -1,0 +1,9 @@
+error: rewrite loop detected: reader rewrite 'reader-rewrite-0' (handle 1) at step 3 repeats step 1 (reader rewrite 'reader-rewrite-0')
+  --> ct_rewrite_loop_cross_stage.sl:11:11
+     |
+  11 | word main a 0 end
+     |           ^
+     | = note: while parsing definition 'main'
+     | = note: during macro expansion depth 2
+
+1 error(s) emitted

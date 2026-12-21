@@ -1,0 +1,9 @@
+error[ct-argument-type]: ct-parser-inject: element 0 is string, expected token
+  --> ct_parser_inject_type.sl:5:38
+    |
+  5 | word inj list-new "puts" list-append ct-parser-inject end immediate
+    |                                      ^
+    | = note: compile-time stack: inj -> ct-parser-inject
+    | = note: while parsing definition 'main'
+
+1 error(s) emitted

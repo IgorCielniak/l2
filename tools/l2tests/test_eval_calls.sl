@@ -2,7 +2,9 @@
 # calls the program's words) keeps a quotation eval made and calls it
 # natively after eval returned, then evals again: libl2c's eval held the
 # compile-time VM's lock after it returned, and the quotation's stub, which
-# takes it, waited for ever.
+# takes it, waited for ever.  libl2s's: a throw eval'd code does not catch
+# ends that eval; l2_words_forget; a fault in eval'd code undoes the
+# eval's definitions.
 #
 #   build/l2c tools/l2tests/test_eval_calls.sl -o build/l2tests/test_eval_calls
 #   build/l2tests/test_eval_calls
@@ -137,6 +139,48 @@ test "l2_words_forget: the definitions between two marks taken away"
                 code 0 assert=
                 out "2\n22\n2\n1\n1\n" assert-str=
                 err "unknown word 'two'" assert-contains
+            end
+        end
+    end
+end
+
+#fault-source [*] -> [*, addr | len]
+word fault-source
+    "extern eval 2 0
+extern l2_eval_last_failed 0 1
+import stdlib.sl
+
+word main
+    \"import stdlib.sl\\nword before 7 puti cr end\" eval
+    \"word gone 1 puti cr end\\nword before 8 puti cr end\\n1 0 /\" eval
+    l2_eval_last_failed puti cr
+    \"before\" eval
+    \"gone\" eval l2_eval_last_failed puti cr
+    0
+end
+"
+end
+
+# An eval whose code ends in a fault is undone as one whose text fails to
+# compile: its definitions go, the ones they hid are seen again.
+@timeout 300000
+test "a fault in eval'd code undoes its definitions"
+    l2s? not if "libl2s's (libl2c's eval ends the program)" skip-test end
+    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    with la ln in
+        "fault.sl" fault-source write-scratch
+        with p pn in
+            "fault" scratch-path
+            with e en in
+                l2c p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+                "--no-dce" cmd_arg "--word-table" cmd_arg
+                "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
+                code 0 assert=
+                e @ en @ cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
+                code 0 assert=
+                out "1\n7\n1\n" assert-str=
+                err "[error] eval: division by zero or overflow (SIGFPE)" assert-contains
+                err "unknown word 'gone'" assert-contains
             end
         end
     end

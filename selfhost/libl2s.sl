@@ -1056,6 +1056,7 @@ word lib-init
     "syscall" tok-len swap ! tok swap !
     add-word
     dup 120 + syscall-body ct-str !
+    dup syscall-entry swap !
     publish
     lib-dirs
     ev-asm-out "L2S_EVAL_ASM" lib-getenv 0 != !
@@ -1690,6 +1691,23 @@ word ev-reclaim
     end
 end
 
+#ev-undo-run [* | before] -> [*]
+# What an eval made undone when its code ended in an error (a fault, a
+# throw it did not catch, underflow), as when its text fails to compile:
+# the marks are the snapshot's from before it (the evals its code ran
+# took their own since; what they made goes too).
+word ev-undo-run
+    # (not in compile-time code: the compile of another text is going on)
+    ct-calls @ 0 != if drop ret end
+    with b in
+        m-nwords b @ @ ! m-ncalls b @ 16 + @ ! m-nrefs b @ 24 + @ !
+        m-nstrings b @ 72 + @ ! m-nbss b @ 80 + @ ! m-nalias b @ 88 + @ !
+        m-nflt b @ 96 + @ ! m-ctdata b @ 104 + @ ! m-ctbss b @ 112 + @ !
+        m-ctpre b @ 120 + @ ! m-on on @ !
+    end
+    ev-rollback
+end
+
 #ceval [*, a, n, target | mode] -> [* | sp]
 # An eval of the text on the stack at target (mode
 # 0 eval: its results added; 1 eval_env: the stack it sees, its results
@@ -1699,6 +1717,10 @@ word ceval
     "<eval>"
     with a n t m pa pn in
         lib-init
+        # (a modifier names a definition of this text, as l2c's eval reads
+        # each text with a parser of its own: not one an earlier eval or the
+        # prelude made)
+        last-def 0 ! last-entry 0 !
         # (the tables as they were, and after the text was read: its
         # top-level code given back after it ran, see ev-reclaim)
         ev-snap
@@ -1722,11 +1744,13 @@ word ceval
                     0 lib-guard
                     lib-fault @ if
                         drop t @ lib-fault-report
+                        before @ ev-undo-run
                     else dup t @ > t @ lib-stk-top == and if
                         # (more taken than the C host's empty stack had)
                         drop t @
                         "[error] eval: stack underflow\n" 2 -rot write-all
                         ev-failed 1 !
+                        before @ ev-undo-run
                     else
                         # (ended: an eval its code ran that failed is not this one)
                         ev-failed 0 !
@@ -1802,7 +1826,9 @@ word libjit
             drop
             ct-tb-n @
             with s in
-                "[error] l2_jit_from_asm: " tb-append oa-why @ dup strlen tb-append '\n' tb-byte
+                # (no reason: the text has no instructions)
+                "[error] l2_jit_from_asm: " tb-append
+                oa-why @ dup if dup strlen else drop "no instructions" end tb-append '\n' tb-byte
                 2 ct-tb s @ + ct-tb-n @ s @ - write-all
                 ct-tb-n s @ !
             end
@@ -1837,15 +1863,19 @@ word libksasm
                 len a @ n @ 0 dest @ room @ oa-flat !
                 len @ if break end
                 dest @ hfree
-                oa-why @ dup strlen "out of room for the code" s= room @ 0x40000000 < and not if
+                # (no bytes and no reason: a text of no instructions, an
+                # error as libl2c's, whose keystone gives no bytes)
+                oa-why @ dup if dup strlen else drop "no instructions" end
+                2dup "out of room for the code" s= room @ 0x40000000 < and not if
                     ct-tb-n @
-                    with s in
-                        "[error] l2_ks_assemble: " tb-append oa-why @ dup strlen tb-append '\n' tb-byte
+                    with wa wn s in
+                        "[error] l2_ks_assemble: " tb-append wa @ wn @ tb-append '\n' tb-byte
                         2 ct-tb s @ + ct-tb-n @ s @ - write-all
                         ct-tb-n s @ !
                     end
                     oa-free -1 ret
                 end
+                2drop
                 oa-free
                 room room @ 2 * !
             again
@@ -2022,9 +2052,29 @@ end
 # ---- Contexts --------------------------------------------------------------
 #
 # A context is a session of its own: l2s's variables (its dictionary, its
-# tables' places, ...) kept in a block of its own while another is in
-# force, its region its own.  The default context (eval, eval_env,
-# l2_compile, ...) is 0.
+# tables' places, ...: all of l2s_vars) kept in a block of its own while
+# another is in force, its region its own.  The default context (eval,
+# eval_env, l2_compile, ...) is 0.  A block: 0 whether it holds the
+# variables, 8 sandboxed (l2_ctx_set_sandbox), 16 the variables.
+
+#l2s-vars-size [*] -> [* | n]
+# The bytes of l2s's variables (l2s_vars, as l2s.sl declares them).
+:asm l2s-vars-size {
+    lea rax, [rel l2s_vars_end]
+    lea rcx, [rel l2s_vars]
+    sub rax, rcx
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#ctx-block-new [*] -> [* | block]
+# A context's block, holding no variables yet.
+word ctx-block-new
+    l2s-vars-size 16 + halloc
+    dup 0 !
+    dup 8 + 0 !
+end
 
 #ctx-block [* | ctx] -> [* | block]
 # The context's block (the default's made when first kept).
@@ -2032,7 +2082,7 @@ word ctx-block
     dup 0 == if
         drop dflt-ctx @
         dup 0 == if
-            drop 0x4010 halloc dup 0x4000 + 0 ! dup 0x4008 + 0 ! dup dflt-ctx swap !
+            drop ctx-block-new dup dflt-ctx swap !
         end
     end
 end
@@ -2044,13 +2094,13 @@ word ctx-switch
     with c in
         cur-ctx @ c @ == if ret end
         cur-ctx @ ctx-block
-        dup l2s-vars swap 0x4000 copy-bytes
-        0x4000 + 1 !
+        dup l2s-vars swap 16 + l2s-vars-size copy-bytes
+        1 !
         c @ ctx-block
-        dup 0x4000 + @ if
-            l2s-vars 0x4000 copy-bytes
+        dup @ if
+            16 + l2s-vars l2s-vars-size copy-bytes
         else
-            drop l2s-vars 0x4000 0 memset_bytes
+            drop l2s-vars l2s-vars-size 0 memset_bytes
         end
         asm-need-clear
         cur-ctx c @ !
@@ -2066,11 +2116,7 @@ end
 
 #ctxnew [*] -> [* | ctx]
 # A new context (made when it is first used).
-word ctxnew
-    0x4010 halloc
-    dup 0x4000 + 0 !
-    dup 0x4008 + 0 !
-end
+word ctxnew ctx-block-new end
 
 #ctxfree [* | ctx] -> [*]
 # The context gone (its region unmapped).
@@ -2078,8 +2124,9 @@ word ctxfree
     with c in
         c @ 0 == if ret end
         cur-ctx @ c @ == if 0 ctx-switch end
-        c @ 0x4000 + @ if
-            c @ 0x3ff8 + @ dup if 0x39f800000 syscall.munmap drop else drop end
+        c @ @ if
+            # (its l2s-base: the region's address)
+            c @ 16 + l2s-base l2s-vars - + @ dup if 0x39f800000 syscall.munmap drop else drop end
         end
         c @ hfree
     end
@@ -2091,7 +2138,7 @@ end
 word ctx-eval
     with a n c in
         c @ ctx-switch
-        c @ 0x4008 + @ sandbox swap !
+        c @ 8 + @ sandbox swap !
         a @ n @ lib-stk-top 0 ceval
         sandbox 0 !
         ev-failed @ if drop 0 1 ret end
@@ -2501,6 +2548,11 @@ global l2_eval_inline:function
 eval_scalar:
 l2_eval:
 l2_eval_inline:
+    ; (no text, or a length below 0: -1, as libl2c's)
+    test rdi, rdi
+    jz .bad
+    test rsi, rsi
+    js .bad
     push rbx
     lea rdx, [rel lib_stk_top]
     sub rdx, 2097152
@@ -2522,6 +2574,9 @@ l2_eval_inline:
     mov rax, -1
     pop rbx
     ret
+.bad:
+    mov rax, -1
+    ret
 
 global eval_cstr:function
 global l2_eval_cstr:function
@@ -2532,8 +2587,12 @@ l2_eval_inline_cstr:
     call l2s_cstrlen
     jmp l2_eval
 
-; rdi a C string -> rsi its length (rdi kept)
+; rdi a C string -> rsi its length (rdi kept; -1 for NULL, which the
+; entries refuse)
 l2s_cstrlen:
+    mov rsi, -1
+    test rdi, rdi
+    jz .d
     xor esi, esi
 .l:
     cmp byte [rdi + rsi], 0
@@ -2546,8 +2605,14 @@ l2s_cstrlen:
 ; l2_eval_ex (source, len, int64_t *out): status 0, the top at *out
 global l2_eval_ex:function
 l2_eval_ex:
+    ; (no text, a length below 0 or no out: an error, as libl2c's)
     test rdi, rdi
+    jz .bad
+    test rsi, rsi
+    js .bad
+    test rdx, rdx
     jnz .text
+.bad:
     mov eax, 1
     ret
 .text:
@@ -2569,11 +2634,18 @@ global eval_program:function
 global l2_eval_program:function
 eval_program:
 l2_eval_program:
+    test rdi, rdi
+    jz .bad
+    test rsi, rsi
+    js .bad
     mov rdx, rsi
     mov rsi, rdi
     lea rdi, [rel w_libprogram]
     mov r8d, 2
     jmp l2s_cword
+.bad:
+    mov eax, -1
+    ret
 
 global eval_program_cstr:function
 eval_program_cstr:
@@ -2582,11 +2654,23 @@ eval_program_cstr:
 
 global l2_compile:function
 l2_compile:
+    test rdi, rdi
+    jz .bad
+    test rsi, rsi
+    js .bad
     mov rdx, rsi
     mov rsi, rdi
     lea rdi, [rel w_libcompilefn]
     mov r8d, 2
     jmp l2s_cword
+.bad:
+    mov edi, 2
+    lea rsi, [rel lib_compile_bad]
+    mov edx, 43
+    mov eax, 1
+    syscall
+    xor eax, eax
+    ret
 
 global l2_compile_cstr:function
 l2_compile_cstr:
@@ -2595,11 +2679,18 @@ l2_compile_cstr:
 
 global l2_jit_from_asm:function
 l2_jit_from_asm:
+    xor eax, eax
+    test rdi, rdi
+    jz .bad
+    test rsi, rsi
+    js .bad
     mov rdx, rsi
     mov rsi, rdi
     lea rdi, [rel w_libjit]
     mov r8d, 2
     jmp l2s_cword
+.bad:
+    ret
 
 global l2_jit_from_asm_cstr:function
 l2_jit_from_asm_cstr:
@@ -2686,13 +2777,23 @@ l2_ctx_set_sandbox:
     xor eax, eax
     test esi, esi
     setnz al
-    mov [rdi + 0x4008], rax
+    mov [rdi + 8], rax
 .no:
     ret
 
 ; l2_ctx_eval (ctx, source, len, int64_t *out) -> status
 global l2_ctx_eval:function
 l2_ctx_eval:
+    ; (no context, no text, a length below 0 or no out: an error, as
+    ; libl2c's; *out written only by an eval that worked)
+    test rdi, rdi
+    jz .bad
+    test rsi, rsi
+    jz .bad
+    test rdx, rdx
+    js .bad
+    test rcx, rcx
+    jz .bad
     push rbx
     mov rbx, rcx
     mov rax, rdi
@@ -2700,8 +2801,14 @@ l2_ctx_eval:
     mov rsi, rdx
     mov rdx, rax
     call l2s_ctxentry
+    test rax, rax
+    jnz .failed
     mov [rbx], rdx
+.failed:
     pop rbx
+    ret
+.bad:
+    mov eax, 1
     ret
 
 ; rdi a, rsi n, rdx ctx -> rax status, rdx value
@@ -2847,6 +2954,7 @@ lib_own_l2_ctx_new: db "l2_ctx_new"
 lib_own_l2_ctx_free: db "l2_ctx_free"
 lib_own_l2_ctx_set_sandbox: db "l2_ctx_set_sandbox"
 lib_own_l2_ctx_eval: db "l2_ctx_eval"
+lib_compile_bad: db "[error] l2_compile received invalid source", 10
 lib_own_l2_source_catalog_lookup: db "l2_source_catalog_lookup"
 section .text
 }

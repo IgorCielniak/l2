@@ -1,8 +1,9 @@
 # libl2's contexts (l2_ctx_*) in the target's shared library (lib-so:
 # build/libl2c.so, or l2s's build/libl2s.so): separate definitions, the
 # sandbox and evals from threads (tools/c_api/ctx_threads.c, built with
-# cc), l2_cli and l2_ks_assemble (tools/c_api/cli_asm.c), and the Python
-# bindings (libs/l2.py, run as a Python program with
+# cc), l2_cli and l2_ks_assemble (tools/c_api/cli_asm.c), the arguments
+# the C API refuses and contexts kept apart (tools/c_api/api_edges.c),
+# and the Python bindings (libs/l2.py, run as a Python program with
 # L2_LIB naming that library).
 #
 #   build/l2c tools/l2tests/test_l2_ctx.sl -o build/l2tests/test_l2_ctx
@@ -70,6 +71,49 @@ test "l2_cli and l2_ks_assemble from C"
     err "failed to read /nonexistent/none.sl" assert-contains
     "prog" scratch-path cmd_new run
     out "built by l2_cli\n" assert-str=
+end
+
+# The C API given no text, a length below 0, no out or no context: errors,
+# not faults; a failed context eval leaves *out as it was; a text of no
+# instructions is an error of l2_ks_assemble and l2_jit_from_asm, not a
+# fault; and a new context sees nothing of another's state (a `noreturn`
+# with no definition before it in its own text is an error; a module named
+# as one another context imported gets the same unit name).
+test "the C API's refusals and contexts kept apart"
+    "cc" have? not if "needs cc" skip-test end
+    need-lib
+    with lib libn in
+        "cc" cmd_new "-o" cmd_arg "api_edges" scratch-path cmd_arg
+        "tools/c_api/api_edges.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
+        lib @ libn @ cmd_arg "-Wl,-rpath," lib @ libn @ path_dir str_cat cmd_arg
+        "-ldl" cmd_arg "-lpthread" cmd_arg run
+        code 0 assert=
+        code 0 != if err fail-test end
+    end
+    "api_edges" scratch-path cmd_new scratch cmd_arg root cmd_cwd 300000 cmd_timeout run
+    code 0 assert=
+    out "eval_ex no out: 1
+eval_ex no text: 1
+eval_ex length below 0: 1 77
+eval_cstr no text: -1
+compile_cstr no text: null
+jit no text: null
+ctx_eval no context: 1 77
+ctx_eval no out: 1
+ctx_eval no text: 1
+ctx_eval failed: 1 77
+ctx a: 0 42
+ctx b noreturn: 1 77
+ctx b: 0 5
+ctx a again: 0 41
+ctx a module: 0 1
+ctx b module: 0 2
+" assert-starts-with
+    out "asm empty" contains? if
+        out "asm empty: -1 0\nasm comment: -1 0\njit comment: null\n" assert-contains
+    end
+    out "done\n" assert-ends-with
+    err "'noreturn' must follow a definition" assert-contains
 end
 
 test "the Python bindings"

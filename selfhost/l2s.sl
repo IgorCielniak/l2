@@ -9778,7 +9778,7 @@ word char-error
         "[lexer-invalid-char-literal] character literal " tb-append tok @ tok-len @ tb-pystr
         " must contain exactly one character or one escape" tb-append
         dg-noctx 1 !
-        s @ tb-take str-text fail-tok
+        s @ tb-take str-text tok-place fail-tok-origin
     end
 end
 
@@ -9799,9 +9799,26 @@ word escape-error
                 "[lexer-invalid-escape] unsupported escape sequence '\\" tb-append a @ k @ tb-append
                 "' in string literal at " tb-append
             end
-            tb-tok-at
-            s @ tb-take str-text fail-tok
+            tok-place
+            with ln c f in
+                ln @ tb-dec ":" tb-append c @ 1 + tb-dec
+                s @ tb-take str-text ln @ c @ f @ fail-tok-origin
+            end
         end
+    end
+end
+
+#fail-tok-origin [*, msg-addr, msg-len, line, column0 | file] -> (does not return)
+# A lexer's error of the token at its place (tok-place's): a token a
+# macro's text made where its bytes came from, as l2c's tokens keep their
+# origins.
+word fail-tok-origin
+    with ma mn ln c f in
+        f @ file @ != c @ 1 + tok-column != or ln @ tok-line @ != or ct-calls @ 0 == and if
+            dg-col c @ 1 + ! dg-len tok-len @ ! dg-line ln @ !
+            ma @ mn @ 0 0 f @ ln @ fail-at
+        end
+        ma @ mn @ fail-tok
     end
 end
 
@@ -25695,6 +25712,27 @@ word lit-len
     end
 end
 
+#qs-literal [*, p | n] -> [* | p']
+# The literal at p (n bytes left) copied to the text (tb-byte), its
+# escapes as they are: p' past its closing quote (or the end).
+word qs-literal
+    with p n in
+        p @ c@ p @ n @ +
+        with q e in
+            p @ c@ tb-byte p p @ 1 + !
+            while p @ e @ < do
+                p @ c@
+                with d in
+                    d @ tb-byte p p @ 1 + !
+                    d @ '\\' == p @ e @ < and if p @ c@ tb-byte p p @ 1 + ! continue end
+                    d @ q @ == if p @ ret end
+                end
+            end
+            p @
+        end
+    end
+end
+
 # A quotation: its text, $NAME the argument of a macro's parameter (a
 # token of its own), $( CODE ) the value CODE leaves, \` \$ \\ the
 # character
@@ -25707,6 +25745,16 @@ word ct-quote
             begin
                 n @ 0 <= if
                     break
+                end
+                # (a string or character literal as it is, as l2c's tokens:
+                # no escape, $NAME or $( ) of the quotation in it)
+                p @ c@ dup '"' == swap '\'' == or if
+                    ct-tb-n @ ts @ == if qs-src p @ ! qs-off 0 ! qs-rn 0 ! end
+                    p @ n @ qs-literal
+                    with p2 in
+                        n n @ p2 @ p @ - - ! p p2 @ !
+                    end
+                    continue
                 end
                 p @ c@ '\\' == n @ 1 > and if
                     p @ 1 + c@
@@ -51571,10 +51619,12 @@ end
 # flags "OPTIONS": l2c's options; l2s takes the -I directories (next to the
 # file) and -D names, and leaves the rest (-l ... are for the linker)
 word compile-flags
-    token
-    tok @ c@ '"' != if
-        "expected a string after flags" fail-tok
+    # (with no string after it, as l2c's: a word outside a definition)
+    peek-token
+    with pa pn in
+        pn @ 0 > if pa @ c@ '"' == else 0 end not if top-form ret end
     end
+    token
     tok @ 1 + tok-len @ 2 - flags-text
 end
 

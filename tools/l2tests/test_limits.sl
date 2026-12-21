@@ -1,7 +1,8 @@
 # Runaway compiles end in a diagnostic, in the compiler under test
 # (support.sl's l2c-path): compile-time recursion (--ct-max-depth), a
 # macro that expands into itself, a macro bomb (--max-expansions), and big
-# inputs (a 5 MB string, a 300k-token line, deeply nested blocks) compile.
+# inputs (a 5 MB string, a 300k-token line, deeply nested blocks, 2000
+# inline words each copying the one before it) compile.
 #
 #   build/l2c tools/l2tests/test_limits.sl -o build/l2tests/test_limits
 #   build/l2tests/test_limits
@@ -44,6 +45,17 @@ word limit-source
         n @ nn @ "longline" streq if
             "word main" strbuf_append " 1 drop" 300000 repeat " 0 end\n" strbuf_append strbuf_detach ret
         end
+        n @ nn @ "inlinechain" streq if
+            # i0 to i1999, each inline word copying the one before it
+            "inline word i0 1 + end\n" strbuf_append
+            1999 upto
+                with i in
+                    "inline word i" strbuf_append i @ 1 + strbuf_append_int " i" strbuf_append
+                    i @ strbuf_append_int " 1 + end\n" strbuf_append
+                end
+            end
+            "word main 0 i1999 drop 0 end\n" strbuf_append strbuf_detach ret
+        end
         # nested
         "word main " strbuf_append "1 if " 5000 repeat "end " 5000 repeat "0 end\n" strbuf_append strbuf_detach
     end
@@ -58,6 +70,7 @@ test-each "a runaway or big compile"
     ( "bigstring" "" )
     ( "longline" "" )
     ( "nested" "" )
+    ( "inlinechain" "" )
     with n nn c cn in
         n @ nn @ ".sl" str_cat n @ nn @ limit-source write-scratch
         with p pn in

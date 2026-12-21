@@ -2346,6 +2346,10 @@ inline :asm cl-tab { mov rax, [rel l2s_vars + 0x3358]
     sub r12, 8
     mov [r12], rax
 } ;
+inline :asm cl-tab! { mov rax, [r12]
+    add r12, 8
+    mov [rel l2s_vars + 0x3358], rax
+} ;      # (the calls moved to a bigger table, see call-add)
 inline :asm no-dce { lea rax, [rel l2s_vars + 0x8e8]
     sub r12, 8
     mov [r12], rax
@@ -9968,6 +9972,15 @@ word call-add
     cur-def @ 0 == if
         2drop ret
     end
+    # (past 2^21 calls, which its first table has room for (inline words
+    # copied into each other deeply: each copy's calls are its caller's), a
+    # table of the heap's, twice as big each time it is full)
+    ncalls @ 2097152 >= if ncalls @ dup 1 - band 0 == if
+        ncalls @ 2 * 24 * halloc
+        dup cl-tab ncalls @ 24 * memmove
+        ncalls @ 2097152 > if cl-tab hfree end
+        cl-tab!
+    end end
     ncalls @ 24 * cl-tab +
     with a n c in
         c @ cur-def @ !

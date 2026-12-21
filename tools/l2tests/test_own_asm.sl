@@ -666,3 +666,211 @@ test "random instructions"
     scratch compare-instructions
     dup strlist_len if "L2_OWN_ASM_SHOW" 10 env-int show-lines fail-test else drop end
 end
+
+# ---------------------------------------------------------------------------
+#  NASM's syntax, read as NASM reads it (no nasm needed)
+# ---------------------------------------------------------------------------
+
+#native-build [*, source, source_len, flags | flags_len] -> [*]
+# Builds the program text (as the scratch directory's n.sl) with --backend
+# native and the flags into the scratch directory's n: code, out and err
+# give what it did.
+word native-build
+    with s sn f fn in
+        "n.sl" s @ sn @ write-scratch
+        with p pn in
+            l2c target-env p @ pn @ cmd_arg "--no-cache --backend native --no-stack-check" args
+            f @ fn @ args "-o" cmd_arg "n" scratch-path cmd_arg "--temp-dir" cmd_arg scratch cmd_arg run
+        end
+    end
+end
+
+#native-run [*, source | source_len] -> [*, addr | len]
+# The program built by the own assembler alone (the test fails when it
+# leaves any of it to nasm), run: its output.
+word native-run
+    "--no-asm-opt" native-build
+    code 0 != if "the build failed: " out+err str_cat fail-test end
+    fell-back dup if "the own assembler left it to nasm: " 2swap str_cat fail-test else 2drop end
+    "n" scratch-path cmd_new run out
+end
+
+#value-program [* | sl] -> [*, addr | len]
+# An :asm word pushing the value of each expression of the list (a line
+# starting with % is a preprocessor line, as it is), and a main printing
+# the values, the last first.
+word value-program
+    0
+    with sl n in
+        "import stdlib.sl\n:asm zz {\n"
+        sl @ strlist_len upto
+            sl @ swap strlist_get
+            dup 0 > if over c@ '%' == else 0 end if
+                str_cat "\n" str_cat
+            else
+                n n @ 1 + !
+                "    mov rax, " 2swap str_cat "\n    sub r12, 8\n    mov [r12], rax\n" str_cat str_cat
+            end
+        end
+        "}\n;\nword main zz " str_cat n @ int>s str_cat " for puti cr end 0 end\n" str_cat
+    end
+end
+
+test "xchg eax, eax zero-extends (not 90, a nop)"
+    l2c-path "the compiler under test" require
+    "import stdlib.sl\n:asm zz {\n    mov rax, -1\n    xchg eax, eax\n    sub r12, 8\n    mov [r12], rax\n}\n;\nword main zz puti cr 0 end\n"
+    native-run "4294967295\n" assert-str=
+end
+
+test "expressions: precedence, %define from its line on, escapes in `...` constants"
+    l2c-path "the compiler under test" require
+    strlist_new
+    "%define ZV 1" strlist_push "ZV" strlist_push "%define ZV 2" strlist_push "ZV" strlist_push
+    "2*-3" strlist_push "1<<2+1" strlist_push "1<<2*3" strlist_push "1 << 3 << 2" strlist_push
+    "10-2-3" strlist_push "2*3+4*5" strlist_push "(1+2)*(3+4)" strlist_push "-(2*3)" strlist_push
+    "`\\n`" strlist_push "`\\x41\\x4`" strlist_push "`\\101\\7`" strlist_push "`\\u00e9`" strlist_push
+    "`a\\`b`" strlist_push
+    value-program native-run
+    "6447201\n43459\n1857\n1089\n10\n-6\n21\n26\n5\n32\n64\n8\n-6\n2\n1\n" assert-str=
+end
+
+#data-program [*] -> [*, addr | len]
+# Strings and alignments in .data (zq, 16-aligned), and a main printing
+# its first 57 bytes, one a line.
+word data-program
+    "import stdlib.sl\nword __d\n"
+    "    \"align 16\" ct-output-append-data\n" str_cat
+    "    \"zq: db `\\\\101\\\\x7g\\\\x\\\\u00e9\\\\U0001F600\\\\400\\\\777\\\\8\\\\e\\\\?`, 0\" ct-output-append-data\n" str_cat
+    "    \"dd 'abcde'\" ct-output-append-data\n" str_cat
+    "    \"dw `abc`\" ct-output-append-data\n" str_cat
+    "    \"dq 'ab'\" ct-output-append-data\n" str_cat
+    "    \"db `a\\\\`;b`, 0\" ct-output-append-data\n" str_cat
+    "    \"align 8, db 0xee\" ct-output-append-data\n" str_cat
+    "    \"db 1\" ct-output-append-data\n" str_cat
+    "    \"align 4, nop\" ct-output-append-data\n" str_cat
+    "    \"db 2\" ct-output-append-data\n" str_cat
+    "    \"alignb 4\" ct-output-append-data\n" str_cat
+    "    \"db 3\" ct-output-append-data\n" str_cat
+    "end\nimmediate compile-only\n__d\n" str_cat
+    ":asm zz {\n    lea rax, [rel zq]\n    sub r12, 8\n    mov [r12], rax\n}\n;\n" str_cat
+    "word main zz 57 for dup c@ puti cr 1 + end drop 0 end\n" str_cat
+end
+
+test "data: escapes in `...` strings, dw/dd/dq strings padded, align's fill"
+    l2c-path "the compiler under test" require
+    data-program native-run
+    # (\101 \x7 g \x \u00e9 \U0001F600 \400 \777 \8 \e \? 0; 'abcde' 0 0 0;
+    # `abc` 0; 'ab' and six 0; a ` ; b 0; seven 0xee; 1, three 0x90; 2,
+    # three zeros; 3)
+    "65 7 103 120 195 169 240 159 152 128 0 255 56 27 63 0 97 98 99 100 101 0 0 0 97 98 99 0 97 98 0 0 0 0 0 0 97 96 59 98 0 238 238 238 238 238 238 238 1 144 144 144 2 0 0 0 3 "
+    " " "\n" replace assert-str=
+end
+
+#text-program [*] -> [*, addr | len]
+# Code (from .a, 16-aligned, to .e): mov rax, [rel 0x1000] and alignments
+# with fills; a main printing its length and its bytes, one a line.
+word text-program
+    "import stdlib.sl\n:asm zz {\n"
+    "    lea rax, [rel .a]\n    sub r12, 8\n    mov [r12], rax\n" str_cat
+    "    lea rax, [rel .e]\n    sub r12, 8\n    mov [r12], rax\n    jmp .e\n    align 16\n.a:\n" str_cat
+    "    mov rax, [rel 0x1000]\n    align 16, int3\n    db 0x55\n    align 8, nop\n    db 0x66\n" str_cat
+    "    align 8, db 0x41\n    db 0x77\n    alignb 8\n.e:\n}\n;\n" str_cat
+    "word main zz over - dup puti cr for dup c@ puti cr 1 + end drop 0 end\n" str_cat
+end
+
+test "code: [rel NUMBER] is absolute, align's fill, alignb's zeros"
+    l2c-path "the compiler under test" require
+    text-program native-run
+    "40 72 139 4 37 0 16 0 0 204 204 204 204 204 204 204 204 85 144 144 144 144 144 144 144 102 65 65 65 65 65 65 65 119 0 0 0 0 0 0 0 "
+    " " "\n" replace assert-str=
+end
+
+test "compile-time .data at its alignment"
+    l2c-path "the compiler under test" require
+    # (data used at compile time before, so the later .data starts where
+    # 16-alignment puts it)
+    "import stdlib.sl\nword __d1\n    \"zc_x: db 1, 2, 3\" ct-output-append-data\nend\nimmediate compile-only\n__d1\n"
+    ":asm zcx {\n    lea rax, [rel zc_x]\n    sub r12, 8\n    mov [r12], rax\n}\n;\n" str_cat
+    "word __s1 zcx c@ puti cr end\nimmediate compile-only\n__s1\n" str_cat
+    "word __d\n    \"zc_w: db 5\" ct-output-append-data\n    \"align 64\" ct-output-append-data\n" str_cat
+    "    \"zc_y: dq 77\" ct-output-append-data\nend\nimmediate compile-only\n__d\n" str_cat
+    ":asm zcy {\n    lea rax, [rel zc_y]\n    sub r12, 8\n    mov [r12], rax\n}\n;\n" str_cat
+    "word __show zcy dup 64 % puti cr @ puti cr end\nimmediate compile-only\n__show\n" str_cat
+    "word main zcy dup 64 % puti cr @ puti cr 0 end\n" str_cat
+    "" native-build
+    code 0 assert=
+    out "1\n0\n77\n" assert-starts-with
+end
+
+#reloc-program [*] -> [*, addr | len]
+# Labels as immediates: three of 32-bit operations, one of push.
+word reloc-program
+    "import stdlib.sl\nword __d\n    \"zq: dq 1\" ct-output-append-data\nend\nimmediate compile-only\n__d\n"
+    ":asm zz {\n    mov eax, zq\n    cmp ecx, zq\n    mov dword [rax], zq\n    push zq\n    pop rax\n}\n;\n" str_cat
+    "word main zz 0 end\n" str_cat
+end
+
+test "an imm32 of a 32-bit operation: R_X86_64_32"
+    l2c-path "the compiler under test" require
+    reloc-program "--artifact obj --no-dce" native-build
+    code 0 assert=
+    fell-back "" assert-str=
+    "n" read-scratch drop elf-relocs
+    0
+    with sl k in
+        sl @ strlist_len upto
+            sl @ swap strlist_get
+            2dup "(.text, " starts_with? -rot ", 10, " contains? and if k k @ 1 + ! end
+        end
+        k @ 3 assert>=
+    end
+end
+
+@timeout 600000
+test "strings, alignments, relocations: objects as nasm's"
+    l2c-path "the compiler under test" require
+    need-nasm require-nasm-reference
+    "data.sl" data-program write-scratch "data" scratch-path 2dup mkdir_p drop compare-object
+    CMP_OK assert= "" assert-str=
+    "text.sl" text-program write-scratch "text" scratch-path 2dup mkdir_p drop compare-object
+    CMP_OK assert= "" assert-str=
+    "reloc.sl" reloc-program write-scratch "reloc" scratch-path 2dup mkdir_p drop compare-object
+    CMP_OK assert= "" assert-str=
+end
+
+# ( instruction, why )
+@timeout 600000
+test-each "an instruction NASM refuses, without nasm: the reason"
+    ( "lea rax, rbx" "invalid combination of opcode and operands" )
+    ( "shl rax, rcx" "invalid combination of opcode and operands" )
+    ( "add xmm0, xmm1" "invalid combination of opcode and operands" )
+    ( "test 5, rax" "invalid combination of opcode and operands" )
+    ( "imul rax, 5, 6" "invalid combination of opcode and operands" )
+    ( "xchg rax, 5" "invalid combination of opcode and operands" )
+    ( "push eax" "invalid combination of opcode and operands" )
+    ( "setz rax" "invalid combination of opcode and operands" )
+    ( "cmovz al, bl" "invalid combination of opcode and operands" )
+    ( "bswap ax" "invalid combination of opcode and operands" )
+    ( "movd rax, xmm0" "invalid combination of opcode and operands" )
+    ( "movq eax, xmm0" "invalid combination of opcode and operands" )
+    ( "movd xmm0, xmm1" "invalid combination of opcode and operands" )
+    ( "mov rax, byte [rax]" "mismatch in operand sizes" )
+    ( "mov byte [rax], rax" "mismatch in operand sizes" )
+    ( "push [rax]" "operation size not specified" )
+    ( "mov rax, [rip+8]" "cannot read" )
+    with ins insn why whyn in
+        l2c-path "the compiler under test" require
+        "n.sl" "import stdlib.sl\n:asm zz {\n    " ins @ insn @ str_cat "\n}\n;\nword main zz 0 end\n" str_cat
+        write-scratch
+        with p pn in
+            # (PATH without nasm, as on a machine that has none; the build
+            # stops before it would run anything else)
+            l2c target-env p @ pn @ cmd_arg "--no-cache --no-stack-check -o" args "n" scratch-path cmd_arg
+            "--temp-dir" cmd_arg scratch cmd_arg "PATH" scratch cmd_env run
+        end
+        code 1 assert=
+        err "[error] backend native: " why @ whyn @ str_cat assert-contains
+        err ins @ insn @ assert-contains
+        err "; nasm, which would build it instead, is not on PATH\n" assert-contains
+    end
+end

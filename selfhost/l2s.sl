@@ -62352,7 +62352,8 @@ inline :asm oa-ipfxn { lea rax, [rel l2s_vars + 0x1b90]
 inline :asm oa-iflags { lea rax, [rel l2s_vars + 0x1b98]
     sub r12, 8
     mov [r12], rax
-} ;    # its fixups' flags (2 call or jmp, 4 a branch)
+} ;    # its fixups' flags (2 call or jmp, 4 a branch, 8 an imm32 of a
+         # 32-bit operation: zero-extended, R_X86_64_32 as NASM's)
 inline :asm oa-isjump { lea rax, [rel l2s_vars + 0x1ba0]
     sub r12, 8
     mov [r12], rax
@@ -62739,6 +62740,18 @@ end
     inc rdi
     jmp .scan
 .inq:
+    cmp ecx, 96
+    jne .inq1
+    cmp al, 92
+    jne .inq1
+    lea r11, [rdi + 1]
+    cmp r11, rdx
+    jae .inq2
+    cmp byte [r11], 10
+    je .inq2
+    add rdi, 2
+    jmp .scan
+.inq1:
     cmp eax, ecx
     jne .inq2
     xor ecx, ecx
@@ -62831,6 +62844,16 @@ end
     movzx eax, byte [rdi]
     test ecx, ecx
     jz .noq
+    cmp ecx, 96
+    jne .inq
+    cmp al, 92
+    jne .inq
+    lea r11, [rdi + 1]
+    cmp r11, rdx
+    jae .adv
+    mov rdi, r11
+    jmp .adv
+.inq:
     cmp eax, ecx
     jne .adv
     xor ecx, ecx
@@ -62891,7 +62914,9 @@ end
 #oa-term [*, p | e] -> [*, p', sign, a | n]
 # The next term of a sum (l2c's asm_terms): its sign
 # (the + and - before it), its text (trimmed; n -1 when there is none) and
-# where the text after it starts (at the + or - that ends it).
+# where the text after it starts (at the + or - that ends it).  A + or -
+# after a * is the sign of a factor; with a << outside parentheses, all
+# the rest is one term (a shift, below + and -).
 :asm oa-term {
     mov rdx, [r12]
     mov rsi, [r12 + 8]
@@ -62922,12 +62947,79 @@ end
     mov rdi, rsi
     xor ecx, ecx
     xor r8d, r8d
+.ps:
+    cmp rdi, rdx
+    jae .psend
+    movzx eax, byte [rdi]
+    test ecx, ecx
+    jz .psnq
+    cmp ecx, 96
+    jne .psiq
+    cmp al, 92
+    jne .psiq
+    lea r11, [rdi + 1]
+    cmp r11, rdx
+    jae .psadv
+    mov rdi, r11
+    jmp .psadv
+.psiq:
+    cmp eax, ecx
+    jne .psadv
+    xor ecx, ecx
+    jmp .psadv
+.psnq:
+    cmp al, 39
+    je .psq
+    cmp al, 34
+    je .psq
+    cmp al, 96
+    je .psq
+    cmp al, 40
+    je .psopen
+    cmp al, 41
+    je .psclose
+    cmp al, 60
+    jne .psadv
+    test r8, r8
+    jnz .psadv
+    lea r11, [rdi + 1]
+    cmp r11, rdx
+    jae .psadv
+    cmp byte [r11], 60
+    jne .psadv
+    mov rdi, rdx
+    jmp .end
+.psq:
+    mov ecx, eax
+    jmp .psadv
+.psopen:
+    inc r8
+    jmp .psadv
+.psclose:
+    dec r8
+.psadv:
+    inc rdi
+    jmp .ps
+.psend:
+    mov rdi, rsi
+    xor ecx, ecx
+    xor r8d, r8d
 .scan:
     cmp rdi, rdx
     jae .end
     movzx eax, byte [rdi]
     test ecx, ecx
     jz .nq
+    cmp ecx, 96
+    jne .inq
+    cmp al, 92
+    jne .inq
+    lea r11, [rdi + 1]
+    cmp r11, rdx
+    jae .adv
+    mov rdi, r11
+    jmp .adv
+.inq:
     cmp eax, ecx
     jne .adv
     xor ecx, ecx
@@ -62949,8 +63041,18 @@ end
     jne .adv
 .op:
     test r8, r8
-    jz .end
-    jmp .adv
+    jnz .adv
+    mov r11, rdi
+.opb:
+    cmp r11, rsi
+    jbe .end
+    dec r11
+    movzx eax, byte [r11]
+    test byte [r9 + rax], 4
+    jnz .opb
+    cmp al, 42
+    je .adv
+    jmp .end
 .open:
     inc r8
     jmp .adv
@@ -63363,7 +63465,7 @@ end
 # conversions to integers, 28 bswap, 29 bt, bts, btr, btc, 30 bsf, bsr,
 # popcnt, lzcnt, tzcnt; 100 section, segment, 101 global, 102 extern, 103
 # default, 104 bits, 105 times, 106 db, dw, dd, dq (the size), 107 resb,
-# resw, resd, resq (the unit), 108 align and alignb (1: NOPs), 110 a prefix
+# resw, resd, resq (the unit), 108 align and alignb (1: align), 110 a prefix
 # (rep, lock: its byte), 120 a size word (the size), 121 short, near,
 # strict, ptr and abs.  A register's value: its kind ('r', 'h' ah to bh,
 # 'x'), number << 8 and size << 16.
@@ -63636,6 +63738,115 @@ word oa-nounder
     end
 end
 
+#oa-hexval [* | c] -> [* | v]
+# A hexadecimal digit's value (-1: not one).
+word oa-hexval
+    dup '0' >= over '9' <= and if '0' - ret end
+    32 bor dup 'a' >= over 'f' <= and if 'a' - 10 + else drop -1 end
+end
+
+#oa-escape [* | c] -> [* | byte]
+# The byte a backslash and c stand for in a `string` (any other c
+# stands for itself, as \\ \' \" \` \?).
+word oa-escape
+    dup 'n' == if drop 10 ret end
+    dup 't' == if drop 9 ret end
+    dup 'r' == if drop 13 ret end
+    dup 'a' == if drop 7 ret end
+    dup 'b' == if drop 8 ret end
+    dup 'f' == if drop 12 ret end
+    dup 'v' == if drop 11 ret end
+    dup 'e' == if drop 27 ret end
+end
+
+#oa-bq-digits [*, a, n, i, base | most] -> [*, i', v | count]
+# Up to most digits of the base from i on (where they end, their value
+# and how many there are).
+word oa-bq-digits
+    with a n i base most in
+        0 0
+        with v k in
+            while k @ most @ < i @ n @ < and if
+                a @ i @ + c@ oa-hexval dup 0 >= swap base @ < and
+            else 0 end do
+                v v @ base @ * a @ i @ + c@ oa-hexval + !
+                i i @ 1 + ! k k @ 1 + !
+            end
+            i @ v @ k @
+        end
+    end
+end
+
+#oa-utf8 [* | v] -> [*, bytes | k]
+# The code point in UTF-8 as NASM writes \u and \U (up to six bytes, the
+# first lowest).
+word oa-utf8
+    dup 0x80 < if 1 ret end
+    with v in
+        v @ 0x800 < if 2 0xc0 else v @ 0x10000 < if 3 0xe0 else v @ 0x200000 < if 4 0xf0 else
+        v @ 0x4000000 < if 5 0xf8 else 6 0xfc end
+        with k lead in
+            v @ k @ 1 - 6 * shr lead @ bor 0xff band 1
+            with out j in
+                while j @ k @ < do
+                    v @ k @ 1 - j @ - 6 * shr 63 band 0x80 bor j @ 8 * shl out @ bor out swap !
+                    j j @ 1 + !
+                end
+                out @ k @
+            end
+        end
+    end
+end
+
+#oa-bq-unit [*, a, n | i] -> [*, i', bytes | k]
+# The bytes of the `string`'s character or escape at i, as NASM reads
+# them (\xHH, \ooo octal, \uHHHH and \UHHHHHHHH in UTF-8, \n ...): k
+# of them, the first lowest, and where the next starts.
+word oa-bq-unit
+    with a n i in
+        a @ i @ + c@ '\\' != i @ 1 + n @ >= or if i @ 1 + a @ i @ + c@ 1 ret end
+        a @ i @ + 1 + c@
+        with nx in
+            nx @ 32 bor 'x' == if
+                a @ n @ i @ 2 + 16 2 oa-bq-digits
+                dup 0 == if drop 2drop i @ 2 + nx @ 1 ret end
+                drop 1 ret
+            end
+            nx @ 'u' == nx @ 'U' == or if
+                a @ n @ i @ 2 + 16 nx @ 'u' == if 4 else 8 end oa-bq-digits
+                dup 0 == if drop 2drop i @ 2 + nx @ 1 ret end
+                drop oa-utf8 ret
+            end
+            nx @ '0' >= nx @ '7' <= and if
+                a @ n @ i @ 1 + 8 3 oa-bq-digits drop 0xff band 1 ret
+            end
+            i @ 2 + nx @ oa-escape 1
+        end
+    end
+end
+
+#oa-bq-value [*, a | n] -> [*, value | ok]
+# A `string` as a number (its first 8 bytes, the first lowest), its escapes
+# read.
+word oa-bq-value
+    with a n in
+        0 0 0
+        with i v sh in
+            while i @ n @ < do
+                a @ n @ i @ oa-bq-unit
+                with i2 b k in
+                    k @ for
+                        sh @ 64 < if v b @ 0xff band sh @ shl v @ bor ! end
+                        b b @ 8 shr ! sh sh @ 8 + !
+                    end
+                    i i2 @ !
+                end
+            end
+            v @ 1
+        end
+    end
+end
+
 #oa-int [*, a | n] -> [*, value | ok]
 # An integer in NASM's notation (l2c's asm_int).
 word oa-int
@@ -63644,7 +63855,10 @@ word oa-int
         n @ 0 == if 0 0 ret end
         a @ c@
         with c0 in
-            n @ 3 >= c0 @ 39 == c0 @ 34 == or c0 @ 96 == or and if
+            n @ 3 >= c0 @ 96 == and if
+                a @ n @ + 1 - c@ c0 @ == if a @ 1 + n @ 2 - oa-bq-value ret end
+            end
+            n @ 3 >= c0 @ 39 == c0 @ 34 == or and if
                 a @ n @ + 1 - c@ c0 @ == if
                     0 1
                     with v i in
@@ -63716,68 +63930,123 @@ word oa-sum
     end
 end
 
-#oa-product [*, a | n] -> [*, value | ok]
-# The factors of a product (l2c splits at each *, empty
-# ones left out).
-word oa-product
-    over +
-    1 1
-    with p e prod ok in
-        begin
-            p @ e @ >= if break end
-            p @ e @ p @ - '*' oa-chr
-            dup 0 < if drop e @ p @ - end
-            with k in
-                k @ 0 > if
-                    p @ k @ oa-value if prod @ * prod swap ! else drop ok 0 ! end
+#oa-top [*, a, n | c] -> [* | i]
+# Where the last c outside parentheses and quotes is, "<<" when c is
+# '<' (-1: nowhere).
+word oa-top
+    with a n c in
+        0 0 0 -1
+        with i depth q last in
+            while i @ n @ < do
+                a @ i @ + c@
+                with ch in
+                    q @ if
+                        q @ 96 == ch @ '\\' == and if
+                            i i @ 1 + !
+                        else
+                            ch @ q @ == if q 0 ! end
+                        end
+                    else
+                        ch @ 39 == ch @ 34 == or ch @ 96 == or if q ch @ ! end
+                        ch @ '(' == if depth depth @ 1 + ! end
+                        ch @ ')' == if depth depth @ 1 - ! end
+                        ch @ c @ == depth @ 0 == and if
+                            c @ '<' != if
+                                last i @ !
+                            else
+                                i @ 1 + n @ < if
+                                    a @ i @ + 1 + c@ '<' == if last i @ ! i i @ 1 + ! end
+                                end
+                            end
+                        end
+                    end
                 end
-                p p @ k @ + 1 + !
+                i i @ 1 + !
             end
-        again
-        prod @ ok @
+            last @
+        end
     end
 end
 
-#oa-shlpos [*, a | n] -> [* | i]
-# Where "<<" first is (-1: nowhere).
-word oa-shlpos
+#oa-wrapped? [*, a | n] -> [* | flag]
+# The text's first ( closes at its end (it starts with ( and ends with )).
+word oa-wrapped?
     with a n in
-        0
-        while dup 1 + n @ < do
-            a @ over + c@ '<' == a @ 2 pick + 1 + c@ '<' == and if ret end
-            1 +
+        0 0 0
+        with i depth q in
+            while i @ n @ < do
+                a @ i @ + c@
+                with ch in
+                    q @ if
+                        q @ 96 == ch @ '\\' == and if
+                            i i @ 1 + !
+                        else
+                            ch @ q @ == if q 0 ! end
+                        end
+                    else
+                        ch @ 39 == ch @ 34 == or ch @ 96 == or if q ch @ ! end
+                        ch @ '(' == if depth depth @ 1 + ! end
+                        ch @ ')' == if
+                            depth depth @ 1 - !
+                            depth @ 0 == i @ 1 + n @ < and if 0 ret end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+            1
         end
-        drop -1
+    end
+end
+
+#oa-product [*, a | n] -> [*, value | ok]
+# The factors of a product, at the * outside parentheses and quotes
+# (an empty one: not a product).
+word oa-product
+    with a n in
+        a @ n @ '*' oa-top
+        dup 0 < if drop a @ n @ oa-value ret end
+        with i in
+            a @ i @ oa-product
+            a @ i @ + 1 + n @ i @ - 1 - oa-value
+            with x okx y oky in
+                okx @ oky @ and if x @ y @ * 1 else 0 0 end
+            end
+        end
     end
 end
 
 #oa-value [*, a | n] -> [*, value | ok]
 # A constant term (l2c's asm_value): a number, an equ, a
-# product, a shift, a sum in parentheses.
+# product, a shift, a sum in parentheses (NASM's precedence: << below
+# + and -, below *).
 word oa-value
     oa-trim
     with a n in
         n @ 0 == if 0 0 ret end
+        # (a shift, left to right: at the last << outside parentheses)
+        a @ n @ '<' oa-chr 0 >= if
+            a @ n @ '<' oa-top
+            dup 0 >= if
+                with s in
+                    a @ s @ oa-sum
+                    a @ s @ + 2 + n @ s @ - 2 - oa-sum
+                    with x okx y oky in
+                        okx @ oky @ and if x @ y @ shl 1 else 0 0 end
+                    end
+                end
+                ret
+            end
+            drop
+        end
         n @ 2 >= if
             a @ c@ '(' == a @ n @ + 1 - c@ ')' == and if
-                a @ 1 + n @ 2 - oa-sum ret
+                a @ n @ oa-wrapped? if a @ 1 + n @ 2 - oa-sum ret end
             end
         end
-        a @ c@ dup 39 != over 34 != and swap 96 != and if
-            a @ n @ '*' oa-chr 0 >= if a @ n @ oa-product ret end
+        a @ n @ '*' oa-chr 0 >= if
+            a @ n @ '*' oa-top 0 >= if a @ n @ oa-product ret end
         end
-        a @ n @ oa-shlpos
-        dup 0 >= if
-            with s in
-                a @ s @ oa-value
-                a @ s @ + 2 + n @ s @ - 2 - oa-value
-                with x okx y oky in
-                    okx @ oky @ and if x @ y @ shl 1 else 0 0 end
-                end
-            end
-            ret
-        end
-        drop
         a @ n @ oa-int dup if ret end
         2drop
         a @ n @ oa-equ-get
@@ -63865,7 +64134,8 @@ word oa-mterm
             drop "three registers in " oa-fail-raw ret
         end
         drop
-        "rip" oa-key == if op @ 64 + 1 ! ret end
+        # (rip is no term of an address: NASM reads it as a symbol)
+        "rip" oa-key == if "rip in " oa-fail-raw ret end
         a @ n @ oa-value if s @ * op @ 48 + dup @ rot + ! ret end
         drop
         a @ n @ oa-symbol? op @ 56 + @ 0 < and s @ 0 > and if
@@ -63900,6 +64170,8 @@ word oa-mem
             again
         end
         op @ 56 + @ 0 >= op @ 24 + @ 0 < and op @ 32 + @ 0 < and oa-defrel @ and if op @ 64 + 1 ! end
+        # (rel and a number: NASM makes the address absolute)
+        op @ 56 + @ 0 < op @ 24 + @ 0 < and op @ 32 + @ 0 < and if op @ 64 + 0 ! end
         op @ 64 + @ op @ 24 + @ 0 >= op @ 32 + @ 0 >= or and if "rip with registers in " oa-fail-raw end
     end
 end
@@ -64124,6 +64396,10 @@ word oa-setimm
     dup 56 + @ e-immsym swap ! 48 + @ e-immadd swap !
 end
 
+#oa-zext [*] -> [*]
+# The immediate written next is of a 32-bit operation (zero-extended).
+word oa-zext oa-iflags dup @ 8 bor ! end
+
 #oa-immfield [*, op, value | size] -> [*]
 # An immediate written now: its label's field a fixup.
 word oa-immfield
@@ -64261,6 +64537,7 @@ word oa-emit
                 end
                 e-imms @ if
                     e-immsym @ 0 >= if
+                        e-imms @ 4 == e-w @ 0 == and if oa-zext end
                         e-immsym @ e-immadd @ 1 e-imms @ 0 0 oa-ifix 0 e-imms @ oa-imm
                     else
                         e-immv @ e-imms @ oa-imm
@@ -64324,6 +64601,7 @@ word oa-alu
                         size @ 2 == if 0x66 oa-b end
                         size @ 8 == if 0x48 oa-b end
                         digit @ 8 * 5 + oa-b
+                        size @ 4 == if oa-zext end
                         src @ value @ isize @ oa-immfield ret
                     end
                     src @ value @ isize @ oa-setimm
@@ -64370,6 +64648,7 @@ word oa-mov
                     end
                     size @ 2 == if 0x66 oa-b end
                     r @ 8 >= if 0x41 oa-b end
+                    size @ 4 == if oa-zext end
                     0xb8 r @ 7 band + oa-b src @ value @ size @ oa-immfield ret
                 end
                 src @ value @ size @ 4 min oa-setimm
@@ -64418,6 +64697,7 @@ word oa-test
                     a @ @ 'r' == a @ 16 + @ 0 == and if
                         size @ 2 == if 0x66 oa-b end
                         size @ 8 == if 0x48 oa-b end
+                        size @ 4 == if oa-zext end
                         0xa9 oa-b b @ value @ isize @ oa-immfield ret
                     end
                     b @ value @ isize @ oa-setimm
@@ -64536,7 +64816,9 @@ end
 word oa-xchg
     o0 o1 2dup oa-opsize
     with a b size in
-        a @ @ 'r' == b @ @ 'r' == and size @ 1 != and a @ 16 + @ 0 == b @ 16 + @ 0 == or and if
+        # (not eax with itself: 90 is a NOP, xchg eax, eax clears rax's top)
+        a @ @ 'r' == b @ @ 'r' == and size @ 1 != and a @ 16 + @ 0 == b @ 16 + @ 0 == or and
+        size @ 4 == a @ 16 + @ b @ 16 + @ or 0 == and not and if
             a @ 16 + @ 0 == if b @ else a @ end 16 + @
             with r in
                 size @ 2 == if 0x66 oa-b end
@@ -64621,11 +64903,146 @@ end
 # The instruction's prefixes.
 word oa-pfx-out oa-ipfxn @ if oa-ipfx @ oa-ipfxn @ oa-imm end end
 
+#oa-g? [* | op] -> [* | flag]
+# A general register (ah to bh too).
+word oa-g? @ dup 'r' == swap 'h' == or end
+
+#oa-rm? [* | op] -> [* | flag]
+# A general register or memory.
+word oa-rm? dup oa-g? swap @ 'm' == or end
+
+#oa-sz [* | op] -> [* | size]
+word oa-sz 8 + @ end
+
+#oa-same? [*, a | b] -> [* | flag]
+# The two sizes agree (an unsized memory operand takes the other's).
+word oa-same?
+    oa-sz swap oa-sz
+    with x y in x @ 0 == y @ 0 == or x @ y @ == or end
+end
+
+#oa-reg? [*, op | min] -> [* | flag]
+# A general register (not ah to bh) of min bytes or more.
+word oa-reg? swap dup @ 'r' == swap oa-sz rot >= and end
+
+#oa-msz? [*, op | size] -> [* | flag]
+# Memory of that size, or unsized.
+word oa-msz?
+    with op z in op @ @ 'm' == op @ oa-sz dup 0 == swap z @ == or and end
+end
+
+#oa-sse-size [*, class | param] -> [* | size]
+# The size of a memory operand of movsd/movss, movap*/movup* or an SSE
+# operation.
+word oa-sse-size
+    with c p in
+        c @ 23 == if p @ 0xf2 == if 8 else 4 end ret end
+        c @ 24 == if 16 ret end
+        p @ 0xff band dup 0x2e == swap 0x2f == or if 8 ret end
+        p @ 8 shr 0xff band
+        dup 0xf2 == if drop 8 ret end
+        0xf3 == if 4 else 16 end
+    end
+end
+
+#oa-valid? [*] -> [* | flag]
+# The operands read are ones the hand-written case of the mnemonic takes
+# (kinds and sizes as NASM's table has them); any other (lea rax, rbx;
+# push eax; shl rax, rcx; mov rax, byte [rax] ...) is the table
+# encoder's, which says why NASM refuses it.
+word oa-valid?
+    oa-mn @ 0xff band oa-mn @ 8 shr oa-nops @
+    with c p n in
+        c @ 2 == c @ 4 == or if
+            n @ 1 != if 0 ret end
+            o0 @ 'i' == if 1 ret end
+            o0 8 oa-reg? if 1 ret end
+            o0 8 oa-msz? ret
+        end
+        c @ 3 == c @ 5 == or if n @ 1 == o0 @ 'i' == and ret end
+        c @ 7 == c @ 8 == or c @ 9 == or c @ 20 == or if
+            n @ 2 != if 0 ret end
+            o0 oa-rm? not if 0 ret end
+            o0 @ 'm' == o1 @ 'm' == and if 0 ret end
+            o1 @ 'i' == if c @ 20 != o0 oa-sz 0 != and ret end
+            o1 oa-rm? o0 o1 oa-same? and ret
+        end
+        c @ 10 == if n @ 2 == o0 2 oa-reg? and o1 @ 'm' == and ret end
+        c @ 11 == c @ 12 == or if n @ 1 == o0 oa-rm? and ret end
+        c @ 13 == if
+            n @ 1 == if o0 oa-rm? ret end
+            o0 2 oa-reg? not if 0 ret end
+            n @ 2 == if o1 @ 'i' == if 1 ret end o1 oa-rm? o0 o1 oa-same? and ret end
+            n @ 3 == o1 oa-rm? and o2 @ 'i' == and o0 o1 oa-same? and ret
+        end
+        c @ 14 == if
+            n @ 1 < n @ 2 > or if 0 ret end
+            o0 oa-rm? not if 0 ret end
+            n @ 1 == o1 @ 'i' == or if 1 ret end
+            o1 @ 'r' == o1 16 + @ 1 == and o1 oa-sz 1 == and ret
+        end
+        c @ 15 == if
+            n @ 2 == o0 2 oa-reg? and o1 oa-rm? and not if 0 ret end
+            o1 oa-sz dup 1 == over 2 == or swap o0 oa-sz < and ret
+        end
+        c @ 16 == if n @ 2 == o0 8 oa-reg? and o1 oa-rm? and o1 oa-sz 4 == and ret end
+        c @ 17 == if
+            n @ 1 != if 0 ret end
+            o0 oa-g? o0 oa-sz 1 == and if 1 ret end
+            o0 1 oa-msz? ret
+        end
+        c @ 18 == c @ 30 == or if n @ 2 == o0 2 oa-reg? and o1 oa-rm? and o0 o1 oa-same? and ret end
+        c @ 19 == if
+            n @ 1 != if 0 ret end
+            o0 @ 'i' == if p @ ret end
+            o0 @ dup 'r' == swap 'm' == or o0 oa-sz 8 == and ret
+        end
+        c @ 21 == if n @ 2 == o0 oa-rm? and o1 oa-g? and o0 o1 oa-same? and ret end
+        c @ 22 == if
+            n @ 2 != if 0 ret end
+            o0 @ 'x' == if o1 o0 else o0 o1 end
+            p @ if 8 else 4 end
+            with other xr z in
+                xr @ @ 'x' != if 0 ret end
+                other @ @ 'x' == if p @ ret end
+                other @ z @ oa-msz? if 1 ret end
+                other @ @ 'r' == other @ oa-sz z @ == and
+            end
+            ret
+        end
+        c @ 23 == c @ 24 == or c @ 25 == or if
+            n @ 2 != if 0 ret end
+            c @ p @ oa-sse-size
+            with z in
+                o0 @ 'x' == if o1 @ 'x' == o1 z @ oa-msz? or ret end
+                c @ 25 != o0 z @ oa-msz? and o1 @ 'x' == and
+            end
+            ret
+        end
+        c @ 26 == if
+            n @ 2 == o0 @ 'x' == and o1 @ dup 'r' == swap 'm' == or and
+            o1 oa-sz dup 4 == swap 8 == or and ret
+        end
+        c @ 27 == if
+            n @ 2 == o0 @ 'r' == and o0 oa-sz dup 4 == swap 8 == or and not if 0 ret end
+            o1 @ 'x' == o1 p @ 8 shr 0xff band 0xf2 == if 8 else 4 end oa-msz? or ret
+        end
+        c @ 28 == if n @ 1 == o0 @ 'r' == and o0 oa-sz dup 4 == swap 8 == or and ret end
+        c @ 29 == if
+            n @ 2 == o0 oa-rm? and not if 0 ret end
+            o1 @ 'i' == if o0 oa-sz 2 >= ret end
+            o1 2 oa-reg? o0 o1 oa-same? and ret
+        end
+        1
+    end
+end
+
 #oa-encode1 [*] -> [*]
 # The instruction read encoded into .text's bytes and fixups (or made a
 # jump item).
 word oa-encode1
     oa-e0
+    oa-valid? not if oa-no ret end
     oa-mn @ 0xff band oa-mn @ 8 shr oa-nops @
     with c p n in
         c @ 1 == if
@@ -64986,27 +65403,6 @@ word oa-nops-data
     end
 end
 
-#oa-hexval [* | c] -> [* | v]
-# A hexadecimal digit's value (-1: not one).
-word oa-hexval
-    dup '0' >= over '9' <= and if '0' - ret end
-    32 bor dup 'a' >= over 'f' <= and if 'a' - 10 + else drop -1 end
-end
-
-#oa-escape [* | c] -> [* | byte]
-# The byte a backslash and c stand for in a `string`.
-word oa-escape
-    dup 'n' == if drop 10 ret end
-    dup 't' == if drop 9 ret end
-    dup 'r' == if drop 13 ret end
-    dup '0' == if drop 0 ret end
-    dup 'a' == if drop 7 ret end
-    dup 'b' == if drop 8 ret end
-    dup 'f' == if drop 12 ret end
-    dup 'v' == if drop 11 ret end
-    dup 'e' == if drop 27 ret end
-end
-
 #oa-bq [*, a | n] -> [*]
 # A `string`'s bytes, its escapes read (l2c's asm_backquote).
 word oa-bq
@@ -65015,30 +65411,10 @@ word oa-bq
         0
         with i in
             while i @ n @ < do
-                a @ i @ + c@
-                with ch in
-                    ch @ '\\' == i @ 1 + n @ < and if
-                        a @ i @ + 1 + c@
-                        with nx in
-                            nx @ 'x' == i @ 2 + n @ < and if
-                                a @ i @ + 2 + c@ oa-hexval
-                                dup 0 >= if
-                                    i @ 3 + n @ < if a @ i @ + 3 + c@ oa-hexval else -1 end
-                                    dup 0 >= if swap 16 * + else drop end
-                                else
-                                    drop 0
-                                end
-                                1 oa-dimm
-                                i i @ 4 + !
-                            else
-                                nx @ oa-escape 1 oa-dimm
-                                i i @ 2 + !
-                            end
-                        end
-                    else
-                        ch @ 1 oa-dimm
-                        i i @ 1 + !
-                    end
+                a @ n @ i @ oa-bq-unit
+                with i2 v k in
+                    v @ k @ oa-dimm
+                    i i2 @ !
                 end
             end
         end
@@ -65079,9 +65455,13 @@ end
 word oa-datum
     with a n size in
         oa-dst @ 16 oa-room
-        n @ 2 >= size @ 1 == and if
+        # (a string: its bytes, in dw, dd and dq padded with zeros to a
+        # whole number of them, as NASM's)
+        n @ 2 >= if
             a @ c@ dup 39 == over 34 == or swap 96 == or a @ n @ + 1 - c@ a @ c@ == and if
+                oa-dst @ 8 + @
                 a @ c@ 96 == if a @ 1 + n @ 2 - oa-bq else oa-dst @ a @ 1 + n @ 2 - oa-put end
+                oa-dst @ 8 + @ swap - size @ % dup if size @ swap - oa-dst @ swap oa-zeros else drop end
                 ret
             end
         end
@@ -65175,16 +65555,45 @@ word oa-space
     end
 end
 
-#oa-align [*, amount | nops] -> [*]
-# Align (NOPs), alignb (zeros).
+#oa-fill [*, a | n] -> [* | fill]
+# An align's fill, the text after its comma (n 0: none): 1 NOPs as
+# NASM's smartalign makes them, 0x100 bor a byte that byte (nop, int3,
+# db V), -1 one the own assembler does not make.
+word oa-fill
+    oa-trim
+    with a n in
+        n @ 0 == if 1 ret end
+        n @ 3 == if a @ "nop" memeq if 0x190 ret end end
+        n @ 4 == if a @ "int3" memeq if 0x1cc ret end end
+        n @ 3 > if
+            a @ "db" memeq a @ 2 + c@ oa-cls @ + c@ 4 band 0 != and if
+                a @ 2 + n @ 2 - oa-value if 0xff band 0x100 bor ret end
+                drop
+            end
+        end
+        -1
+    end
+end
+
+#oa-align [*, amount | fill] -> [*]
+# Align (fill: 1 NOPs, 0x100 bor a byte that byte), alignb (0x100:
+# zeros).
 word oa-align
-    with amt nop in
+    with amt fill in
         oa-sect @ 5 >= if "only data in " oa-sect @ 5 - oa-gname oa-fail2 ret end
-        oa-sect @ 1 == if 4 amt @ nop @ 0 oa-item amt @ oa-tal @ > if oa-tal amt @ ! end end
+        oa-sect @ 1 == if 4 amt @ fill @ 0 oa-item amt @ oa-tal @ > if oa-tal amt @ ! end end
         oa-sect @ 2 == if
             amt @ oa-dal @ > if oa-dal amt @ ! end
             oa-db 8 + @ dup amt @ 1 - + amt @ neg band swap -
-            nop @ if oa-db swap oa-nops-data else oa-db swap oa-zeros end
+            with pad in
+                fill @ 1 == if
+                    oa-db pad @ oa-nops-data
+                else
+                    oa-db pad @ oa-room
+                    oa-db @ oa-db 8 + @ + pad @ fill @ 0xff band memset_bytes
+                    oa-db 8 + dup @ pad @ + !
+                end
+            end
         end
         oa-sect @ 3 == if
             oa-bssn dup @ amt @ 1 - + amt @ neg band !
@@ -65378,11 +65787,22 @@ word oa-stmt
                     v @ 8 shr * rep @ * oa-space ret
                 end
                 v @ 0xff band 108 == if
-                    a @ wl @ + n @ wl @ - 2dup ',' oa-chr dup 0 >= if nip else drop end
-                    oa-value
-                    with amt ok in
-                        ok @ amt @ 0 > and amt @ amt @ 1 - band 0 == and not if "" a @ n @ oa-fail2 ret end
-                        amt @ v @ 8 shr oa-align
+                    a @ wl @ + n @ wl @ - 2dup ',' oa-chr
+                    with aa an comma in
+                        comma @ 0 < if an @ else comma @ end
+                        aa @ swap oa-value
+                        with amt ok in
+                            ok @ amt @ 0 > and amt @ amt @ 1 - band 0 == and not if "" a @ n @ oa-fail2 ret end
+                            comma @ 0 < if 0 0 else aa @ comma @ + 1 + an @ comma @ - 1 - end
+                            v @ 8 shr if
+                                oa-fill
+                            else
+                                # (alignb's second operand reserves, as resb)
+                                nip if -1 else 0x100 end
+                            end
+                            dup 0 < if drop "the fill of " a @ n @ oa-fail2 ret end
+                            amt @ swap oa-align
+                        end
                     end
                     ret
                 end
@@ -65399,14 +65819,18 @@ end
 
 #oa-subst [*, a | n] -> [*, a' | n']
 # The line with its %defines' names replaced by their values
-# (whole words; of two of a name, the last).
+# (whole words; of two of a name, the last before the line).
 word oa-subst
     with a n in
         0
         oa-defs @ oa-defs 8 + @ +
         oa-defs @
+        # (a %define counts from its line on, as NASM's preprocessor reads
+        # it: its name, in the text, before the line)
         while dup 2 pick < do
-            dup @ over 8 + @ a @ n @ 2swap oa-find if rot drop 1 -rot end
+            dup @ a @ < if
+                dup @ over 8 + @ a @ n @ 2swap oa-find if rot drop 1 -rot end
+            end
             32 +
         end
         2drop
@@ -65424,7 +65848,7 @@ word oa-subst
                         oa-defs @
                         with wa wn ra rn de d in
                             while d @ de @ < do
-                                d @ 8 + @ wn @ == if
+                                d @ 8 + @ wn @ == d @ @ a @ < and if
                                     d @ @ wa @ wn @ memeq if ra d @ 16 + @ ! rn d @ 24 + @ ! end
                                 end
                                 d d @ 32 + !
@@ -66213,7 +66637,7 @@ word oa-patch
                         p @ z @ 8 == if 1 else 10 end s @ a @ oa-reloc ret
                     end
                     z @ 4 != z @ 8 != and if "a label in a field of other than 4 or 8 bytes" oa-fail ret end
-                    p @ z @ 8 == if 1 else 11 end s @ a @ oa-reloc
+                    p @ z @ 8 == if 1 else fl @ 8 band if 10 else 11 end end s @ a @ oa-reloc
                 end
             end
         end
@@ -66285,7 +66709,11 @@ word oa-emit-text
                 end
                 dup 4 == if
                     o @ oa-taddr @ + dup it @ 8 + @ 1 - + it @ 8 + @ neg band swap -
-                    base @ o @ + over oa-nops-at
+                    it @ 16 + @ 1 == if
+                        base @ o @ + over oa-nops-at
+                    else
+                        base @ o @ + over it @ 16 + @ 0xff band memset_bytes
+                    end
                     o @ + o swap !
                 end
                 dup 5 == if o o @ it @ 8 + @ + ! end
@@ -67093,8 +67521,8 @@ end
 #oa-flat [*, a, n, org, dest | room] -> [* | len]
 # The text assembled into memory (l2s's in-memory
 # encode entry): its .text laid out at the address org, its .data after it
-# (16-aligned) and its .bss after that, their bytes written at dest (the
-# bss as zeros), at most room of them; the labels it does not define are
+# (at its largest alignment, 16 at least) and its .bss after that, their
+# bytes written at dest (the bss as zeros), at most room of them; the labels it does not define are
 # oa-resolver's.  len: the bytes the three take (0: the text cannot be
 # assembled, why at oa-why).  The buffers stay until oa-free.
 word oa-flat
@@ -67108,7 +67536,8 @@ word oa-flat
         oa-taddr org @ !
         oa-layout
         oa-why @ if oa-inmem 0 ! 0 ret end
-        oa-daddr oa-tend @ 15 + -16 band !
+        # (at its largest alignment: an align in it pads from its start)
+        oa-daddr oa-tend @ oa-dal @ 16 max 1 - + oa-dal @ 16 max neg band !
         oa-daddr @ oa-db 8 + @ + oa-bssal @ 16 max 1 - + oa-bssal @ 16 max neg band oa-baddr swap !
         oa-baddr @ oa-bssn @ + org @ -
         with total in
@@ -67187,6 +67616,35 @@ end
 # assembler writes it.
 word asm-dwarf? code on @ "\nsection .debug_info " oa-find end
 
+#tool-on-path? [*, addr | n] -> [* | flag]
+# The tool is a file that can run in a directory of PATH.
+word tool-on-path?
+    "PATH" oa-getenv
+    with a n path in
+        path @ if
+            path @
+            with p in
+                begin
+                    p @
+                    with q in
+                        while q @ c@ 0 != if q @ c@ ':' != else 0 end do q q @ 1 + ! end
+                        pool-free @
+                        p @ q @ p @ - pool-append
+                        q @ p @ == if "." pool-str end
+                        '/' pool-byte a @ n @ pool-append 0 pool-byte
+                        dup 1 2 21 syscall
+                        swap pool-free swap !
+                        0 == if 1 ret end
+                        q @ c@ 0 == if break end
+                        p q @ 1 + !
+                    end
+                again
+            end
+        end
+        0
+    end
+end
+
 #oa-step [* | obj-path] -> [* | k]
 # The own assembler's step of a build (l2c's): 0 nasm
 # assembles, 1 the object is at obj-path (the output for --artifact obj),
@@ -67220,6 +67678,19 @@ word oa-step
                 ra oa-why @ ! rn oa-why @ strlen !
             end
             oa-done
+            # (no nasm to fall back on: why the own assembler cannot build
+            # it, not only that nasm is missing)
+            "nasm" tool-on-path? not if
+                ct-tb-n @
+                with s in
+                    "[error] backend " tb-append
+                    bk @ 2 == if "keystone" else "native" end tb-append
+                    ": " tb-append ra @ rn @ tb-append
+                    "; nasm, which would build it instead, is not on PATH\n" tb-append
+                    2 ct-tb s @ + ct-tb-n @ s @ - write-all
+                    1 exit
+                end
+            end
             # (said when a backend was asked for; the default goes to nasm
             # quietly)
             bk @ 4 == if 0 ret end
@@ -72772,28 +73243,8 @@ end
 # The tool is a file that can run in a directory of PATH; else l2c's
 # report (as its exec of it fails), and exit 1.
 word tool-check
-    "PATH" oa-getenv
-    with a n path in
-        path @ if
-            path @
-            with p in
-                begin
-                    p @
-                    with q in
-                        while q @ c@ 0 != if q @ c@ ':' != else 0 end do q q @ 1 + ! end
-                        pool-free @
-                        p @ q @ p @ - pool-append
-                        q @ p @ == if "." pool-str end
-                        '/' pool-byte a @ n @ pool-append 0 pool-byte
-                        dup 1 2 21 syscall
-                        swap pool-free swap !
-                        0 == if ret end
-                        q @ c@ 0 == if break end
-                        p q @ 1 + !
-                    end
-                again
-            end
-        end
+    with a n in
+        a @ n @ tool-on-path? if ret end
         ct-tb-n @
         with s in
             "[error] failed to exec " tb-append a @ n @ tb-append ": No such file or directory\n" tb-append

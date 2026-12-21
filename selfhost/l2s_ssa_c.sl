@@ -18287,7 +18287,8 @@ word x86_mref
                 end
             else
                 fp__ @ 528 + "rip" drop c-strcmp not if
-                    op @ 56 + dup @ 8 bor !
+                    # (rip is no term of an address: NASM reads it as a symbol)
+                    ok 0 !
                 else
                     v 0 !
                     equs @ fp__ @ 272 + t @ 3 shl + @ v c-asm_value if
@@ -18427,6 +18428,8 @@ word x86_operand
             s op @ 32 + @ !
             b @ -1 == if i @ -1 == if 1 else s @ 0 == end else 0 end if
                 is_rel op @ 56 + @ 16 band not if default_rel @ if op @ 56 + @ 32 band not else 0 end if 1 else op @ 56 + @ 8 band 0 != end else 0 end !
+                # (rel and a number: NASM makes the address absolute)
+                op @ 48 + @ not if is_rel 0 ! end
                 op @ dup @ is_rel @ if 1048588 else 524300 end bor !
             end
             i @ -1 != if

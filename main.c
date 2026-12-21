@@ -37034,6 +37034,7 @@ typedef struct {
     size_t ndata;
     int64_t amount;
     char *name;                /* a label's name; "align" or "alignb" for an alignment */
+    int fill;                  /* an alignment's: -1 NOPs (NASM's smartalign), else this byte */
     bool long_jump;
     int64_t seq;               /* its place in the source (all sections), as NASM reads it */
     /* an instruction: its label scope and `default rel` (as it was read);
@@ -37044,6 +37045,16 @@ typedef struct {
     bool table;
     struct X86Insn *x86;
 } AsmItem;
+
+/* An alignment's padding: its fill (NOPs, or a byte repeated). */
+static void asm_align_fill(CBuf *out, const AsmItem *item, int64_t pad) {
+    if (item->fill < 0) {
+        asm_nop_fill(out, pad);
+        return;
+    }
+    char b = (char)item->fill;
+    for (int64_t k = 0; k < pad; k++) cbuf_putn(out, &b, 1);
+}
 
 static int64_t g_asm_item_seq = 0;
 #define ASM_PUSH_ITEM(vec, value) do { AsmItem asm_pushed_ = (value); asm_pushed_.seq = g_asm_item_seq++; \
@@ -37227,6 +37238,8 @@ static int asm_condition(const char *cc) {
     return -1;
 }
 
+static size_t asm_backquote(const char *body, size_t n, char *out);
+
 /* An integer in NASM's notation; false when it is not one. */
 static bool asm_int(const char *text, int64_t *out) {
     while (isspace((unsigned char)*text)) text++;
@@ -37234,8 +37247,13 @@ static bool asm_int(const char *text, int64_t *out) {
     while (n && isspace((unsigned char)text[n - 1])) n--;
     if (!n) return false;
     if (n >= 3 && text[0] == text[n - 1] && (text[0] == '\'' || text[0] == '"' || text[0] == '`')) {
+        char *bytes = (char *)xmalloc(n);
+        size_t bn = n - 2;
+        if (text[0] == '`') bn = asm_backquote(text + 1, n - 2, bytes);
+        else memcpy(bytes, text + 1, bn);
         uint64_t v = 0;
-        for (size_t i = 1; i + 1 < n && i <= 8; i++) v |= (uint64_t)(unsigned char)text[i] << (8 * (i - 1));
+        for (size_t i = 0; i < bn && i < 8; i++) v |= (uint64_t)(unsigned char)bytes[i] << (8 * i);
+        free(bytes);
         *out = (int64_t)v;
         return true;
     }
@@ -37301,11 +37319,72 @@ static char *asm_trim(const char *s, size_t n) {
     return ct_strndup(s, n);
 }
 
+/* Where the last c outside parentheses and quotes is in t's first n
+ * characters, "<<" when c is '<' (-1: nowhere). */
+static long asm_top(const char *t, size_t n, char c) {
+    long last = -1;
+    int depth = 0;
+    char quote = 0;
+    for (size_t i = 0; i < n; i++) {
+        char ch = t[i];
+        if (quote) {
+            if (quote == '`' && ch == '\\') i++;
+            else if (ch == quote) quote = 0;
+            continue;
+        }
+        if (ch == '\'' || ch == '"' || ch == '`') quote = ch;
+        if (ch == '(') depth++;
+        if (ch == ')') depth--;
+        if (ch == c && depth == 0) {
+            if (c != '<') {
+                last = (long)i;
+            } else if (i + 1 < n && t[i + 1] == '<') {
+                last = (long)i;
+                i++;
+            }
+        }
+    }
+    return last;
+}
+
+/* t (n characters, starting with '(' and ending with ')') is one
+ * parenthesized expression: its first ( closes at its end. */
+static bool asm_wrapped(const char *t, size_t n) {
+    int depth = 0;
+    char quote = 0;
+    for (size_t i = 0; i < n; i++) {
+        char ch = t[i];
+        if (quote) {
+            if (quote == '`' && ch == '\\') i++;
+            else if (ch == quote) quote = 0;
+            continue;
+        }
+        if (ch == '\'' || ch == '"' || ch == '`') quote = ch;
+        if (ch == '(') depth++;
+        if (ch == ')' && --depth == 0 && i + 1 < n) return false;
+    }
+    return true;
+}
+
 /* (sign, term) pairs of an expression joined by + and - outside
- * parentheses and quotes (as the Python compiler's _AsmExprParser.terms). */
+ * parentheses and quotes (as the Python compiler's _AsmExprParser.terms).
+ * A + or - after a * is the sign of a factor; with a << outside
+ * parentheses, all after the leading signs is one term (a shift, below +
+ * and -). */
 static size_t asm_terms(const char *text, int *signs, char **terms, size_t max) {
     size_t count = 0;
     int sign = 1;
+    if (asm_top(text, strlen(text), '<') >= 0) {
+        const char *p = text;
+        while (*p && (isspace((unsigned char)*p) || *p == '+' || *p == '-')) {
+            if (*p == '-') sign = -sign;
+            p++;
+        }
+        if (!*p || !max) return 0;
+        signs[0] = sign;
+        terms[0] = asm_trim(p, strlen(p));
+        return 1;
+    }
     CBuf cur = {0};
     cbuf_puts(&cur, "");
     int depth = 0;
@@ -37313,10 +37392,17 @@ static size_t asm_terms(const char *text, int *signs, char **terms, size_t max) 
     for (const char *p = text; *p; p++) {
         char ch = *p;
         bool has = false;
-        for (size_t i = 0; cur.data && cur.data[i]; i++) if (!isspace((unsigned char)cur.data[i])) has = true;
+        char prev = 0;
+        for (size_t i = 0; cur.data && cur.data[i]; i++) {
+            if (!isspace((unsigned char)cur.data[i])) {
+                has = true;
+                prev = cur.data[i];
+            }
+        }
         if (quote) {
             cbuf_putn(&cur, p, 1);
-            if (ch == quote) quote = 0;
+            if (quote == '`' && ch == '\\' && p[1]) cbuf_putn(&cur, ++p, 1);
+            else if (ch == quote) quote = 0;
             continue;
         }
         if (ch == '\'' || ch == '"' || ch == '`') {
@@ -37328,7 +37414,7 @@ static size_t asm_terms(const char *text, int *signs, char **terms, size_t max) 
         } else if (ch == ')') {
             depth--;
             cbuf_putn(&cur, p, 1);
-        } else if ((ch == '+' || ch == '-') && depth == 0 && has) {
+        } else if ((ch == '+' || ch == '-') && depth == 0 && has && prev != '*') {
             if (count < max) {
                 signs[count] = sign;
                 terms[count] = asm_trim(cur.data, strlen(cur.data));
@@ -37337,7 +37423,7 @@ static size_t asm_terms(const char *text, int *signs, char **terms, size_t max) 
             cur.len = 0;
             cur.data[0] = 0;
             sign = ch == '+' ? 1 : -1;
-        } else if ((ch == '+' || ch == '-') && depth == 0) {
+        } else if ((ch == '+' || ch == '-') && depth == 0 && !has) {
             if (ch == '-') sign = -sign;
         } else {
             cbuf_putn(&cur, p, 1);
@@ -37354,44 +37440,64 @@ static size_t asm_terms(const char *text, int *signs, char **terms, size_t max) 
     return count;
 }
 
-/* A constant term: a number, an equ, a product, a shift, a parenthesized sum. */
+static bool asm_value(AsmEqus *equs, const char *term, int64_t *out);
+
+/* The terms of a sum, each a constant. */
+static bool asm_sum(AsmEqus *equs, const char *text, int64_t *out) {
+    int signs[32];
+    char *terms[32];
+    size_t k = asm_terms(text, signs, terms, 32);
+    int64_t total = 0;
+    bool ok = k > 0;
+    for (size_t i = 0; i < k; i++) {
+        int64_t v;
+        if (ok && asm_value(equs, terms[i], &v)) total += signs[i] * v;
+        else ok = false;
+        free(terms[i]);
+    }
+    *out = total;
+    return ok;
+}
+
+/* The factors of a product, at the * outside parentheses and quotes (an
+ * empty one: not a product). */
+static bool asm_product(AsmEqus *equs, const char *t, size_t n, int64_t *out) {
+    long star = asm_top(t, n, '*');
+    char *part = ct_strndup(t, star < 0 ? n : (size_t)star);
+    bool ok;
+    if (star < 0) {
+        ok = asm_value(equs, part, out);
+    } else {
+        int64_t a, b;
+        char *right = ct_strndup(t + star + 1, n - (size_t)star - 1);
+        ok = asm_product(equs, t, (size_t)star, &a) && asm_value(equs, right, &b);
+        free(right);
+        if (ok) *out = (int64_t)((uint64_t)a * (uint64_t)b);
+    }
+    free(part);
+    return ok;
+}
+
+/* A constant term: a number, an equ, a product, a shift, a parenthesized
+ * sum (NASM's precedence: << below + and -, below *). */
 static bool asm_value(AsmEqus *equs, const char *term, int64_t *out) {
     char *t = asm_trim(term, strlen(term));
     size_t n = strlen(t);
     bool ok = false;
-    if (n >= 2 && t[0] == '(' && t[n - 1] == ')') {
-        t[n - 1] = 0;
-        int signs[32];
-        char *terms[32];
-        size_t k = asm_terms(t + 1, signs, terms, 32);
-        int64_t total = 0;
-        ok = k > 0;
-        for (size_t i = 0; i < k; i++) {
-            int64_t v;
-            if (ok && asm_value(equs, terms[i], &v)) total += signs[i] * v;
-            else ok = false;
-            free(terms[i]);
-        }
-        *out = total;
-    } else if (strchr(t, '*') && t[0] != '\'' && t[0] != '"' && t[0] != '`') {
-        int64_t product = 1;
-        ok = true;
-        char *save = NULL;
-        for (char *f = strtok_r(t, "*", &save); f; f = strtok_r(NULL, "*", &save)) {
-            int64_t v;
-            if (!asm_value(equs, f, &v)) {
-                ok = false;
-                break;
-            }
-            product *= v;
-        }
-        *out = product;
-    } else if (strstr(t, "<<")) {
-        char *shift = strstr(t, "<<");
-        *shift = 0;
+    long shift = n ? asm_top(t, n, '<') : -1;
+    if (!n) {
+        ok = false;
+    } else if (shift >= 0) {
+        /* (left to right: at the last << outside parentheses) */
+        t[shift] = 0;
         int64_t a, b;
-        ok = asm_value(equs, t, &a) && asm_value(equs, shift + 2, &b);
+        ok = asm_sum(equs, t, &a) && asm_sum(equs, t + shift + 2, &b);
         if (ok) *out = (int64_t)((uint64_t)a << b);
+    } else if (n >= 2 && t[0] == '(' && t[n - 1] == ')' && asm_wrapped(t, n)) {
+        t[n - 1] = 0;
+        ok = asm_sum(equs, t + 1, out);
+    } else if (asm_top(t, n, '*') >= 0) {
+        ok = asm_product(equs, t, n, out);
     } else if (asm_int(t, out)) {
         ok = true;
     } else {
@@ -37523,11 +37629,8 @@ static AsmOp asm_parse_operand(const char *raw, AsmEqus *equs, const char *scope
                 free(terms[i]);
                 continue;
             }
-            if (strcmp(low, "rip") == 0) {
-                op.rip = true;
-                free(terms[i]);
-                continue;
-            }
+            /* (rip is no term of an address: NASM reads it as a symbol) */
+            if (strcmp(low, "rip") == 0) own_asm_fail("rip in %s", raw);
             int64_t v;
             if (asm_value(equs, terms[i], &v)) {
                 op.disp += signs[i] * v;
@@ -37542,6 +37645,8 @@ static AsmOp asm_parse_operand(const char *raw, AsmEqus *equs, const char *scope
             own_asm_fail("cannot read the address %s", raw);
         }
         if (op.symbol && op.base < 0 && op.index < 0 && default_rel) op.rip = true;
+        /* (rel and a number: NASM makes the address absolute) */
+        if (op.rip && !op.symbol && op.base < 0 && op.index < 0) op.rip = false;
         if (op.rip && (op.base >= 0 || op.index >= 0)) own_asm_fail("rip with registers in %s", raw);
         free(inner);
         free(text);
@@ -37575,7 +37680,9 @@ static size_t asm_split_operands(const char *text, char **out, size_t max) {
     for (const char *p = text;; p++) {
         char ch = *p;
         if (quote) {
-            if (ch == quote) quote = 0;
+            /* (an escaped backquote in a `string` does not end it) */
+            if (quote == '`' && ch == '\\' && p[1]) p++;
+            else if (ch == quote) quote = 0;
             if (ch) continue;
         }
         if (!ch || (ch == ',' && depth == 0)) {
@@ -37599,7 +37706,8 @@ static char *asm_strip_comment(const char *line) {
     char quote = 0;
     for (const char *p = line; *p; p++) {
         if (quote) {
-            if (*p == quote) quote = 0;
+            if (quote == '`' && *p == '\\' && p[1]) p++;
+            else if (*p == quote) quote = 0;
         } else if (*p == '\'' || *p == '"' || *p == '`') {
             quote = *p;
         } else if (*p == ';') {
@@ -37731,25 +37839,71 @@ static void asm_data_add(AsmItem *item, int size, int64_t value, const char *sym
     item->ndata++;
 }
 
+/* Up to most digits of the base from *i on, their value (*i past them). */
+static int asm_bq_digits(const char *body, size_t n, size_t *i, int base, int most, uint64_t *v) {
+    int k = 0;
+    *v = 0;
+    while (k < most && *i < n) {
+        int c = (unsigned char)body[*i];
+        int d = isdigit(c) ? c - '0' : isxdigit(c) ? tolower(c) - 'a' + 10 : -1;
+        if (d < 0 || d >= base) break;
+        *v = *v * (uint64_t)base + (uint64_t)d;
+        (*i)++;
+        k++;
+    }
+    return k;
+}
+
+/* The code point in UTF-8 as NASM writes \u and \U (up to six bytes). */
+static size_t asm_utf8(uint64_t v, char *out) {
+    if (v < 0x80) {
+        out[0] = (char)v;
+        return 1;
+    }
+    int k = v < 0x800 ? 2 : v < 0x10000 ? 3 : v < 0x200000 ? 4 : v < 0x4000000 ? 5 : 6;
+    int lead = k == 2 ? 0xc0 : k == 3 ? 0xe0 : k == 4 ? 0xf0 : k == 5 ? 0xf8 : 0xfc;
+    out[0] = (char)((lead | (v >> (6 * (k - 1)))) & 0xff);
+    for (int j = 1; j < k; j++) out[j] = (char)(0x80 | ((v >> (6 * (k - 1 - j))) & 63));
+    return (size_t)k;
+}
+
+/* A `string`'s bytes, its escapes read as NASM reads them (\xHH, \ooo
+ * octal, \uHHHH and \UHHHHHHHH in UTF-8, \n ...; any other character after
+ * the backslash stands for itself).  out has room for n bytes. */
 static size_t asm_backquote(const char *body, size_t n, char *out) {
     size_t k = 0;
-    for (size_t i = 0; i < n; i++) {
+    for (size_t i = 0; i < n;) {
         char ch = body[i];
-        if (ch == '\\' && i + 1 < n) {
-            char nxt = body[i + 1];
-            if (nxt == 'x' && i + 3 < n + 1) {
-                char hex[3] = {body[i + 2], i + 3 < n ? body[i + 3] : 0, 0};
-                out[k++] = (char)strtol(hex, NULL, 16);
-                i += 3;
-                continue;
-            }
-            char e = nxt == 'n' ? '\n' : nxt == 't' ? '\t' : nxt == 'r' ? '\r' : nxt == '0' ? '\0' : nxt == 'a' ? '\a'
-                     : nxt == 'b' ? '\b' : nxt == 'f' ? '\f' : nxt == 'v' ? '\v' : nxt == 'e' ? '\x1b' : nxt;
-            out[k++] = e;
+        if (ch != '\\' || i + 1 >= n) {
+            out[k++] = ch;
             i++;
             continue;
         }
-        out[k++] = ch;
+        char nxt = body[i + 1];
+        uint64_t v;
+        size_t at = i + 2;
+        if (nxt == 'x' || nxt == 'X') {
+            if (asm_bq_digits(body, n, &at, 16, 2, &v)) out[k++] = (char)v;
+            else out[k++] = nxt;
+            i = at;
+            continue;
+        }
+        if (nxt == 'u' || nxt == 'U') {
+            if (asm_bq_digits(body, n, &at, 16, nxt == 'u' ? 4 : 8, &v)) k += asm_utf8(v, out + k);
+            else out[k++] = nxt;
+            i = at;
+            continue;
+        }
+        if (nxt >= '0' && nxt <= '7') {
+            at = i + 1;
+            asm_bq_digits(body, n, &at, 8, 3, &v);
+            out[k++] = (char)(v & 0xff);
+            i = at;
+            continue;
+        }
+        out[k++] = nxt == 'n' ? '\n' : nxt == 't' ? '\t' : nxt == 'r' ? '\r' : nxt == 'a' ? '\a'
+                   : nxt == 'b' ? '\b' : nxt == 'f' ? '\f' : nxt == 'v' ? '\v' : nxt == 'e' ? '\x1b' : nxt;
+        i += 2;
     }
     return k;
 }
@@ -37775,6 +37929,7 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
     StrVec def_names, def_values;
     VEC_INIT(&def_names);
     VEC_INIT(&def_values);
+    size_t *def_lines = NULL;   /* the lines read before each %define */
     const char *p = text;
     while (*p) {
         const char *eol = strchr(p, '\n');
@@ -37795,6 +37950,8 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
             char *b = a;
             while (*b && !isspace((unsigned char)*b)) b++;
             if (!*b) own_asm_fail("bad %%define: %s", line);
+            def_lines = (size_t *)xrealloc(def_lines, (def_names.len + 1) * sizeof(size_t));
+            def_lines[def_names.len] = lines.len;
             VEC_PUSH(&def_names, ct_strndup(a, (size_t)(b - a)));
             VEC_PUSH(&def_values, asm_trim(b, strlen(b)));
             free(line);
@@ -37807,7 +37964,8 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
         if (line[0] == '%') own_asm_fail("preprocessor directive %s", line);
         VEC_PUSH(&lines, line);
     }
-    /* %define: whole-word replacement, longest names first. */
+    /* %define: whole-word replacement, from the %define's line on (as
+     * NASM's preprocessor reads it; of two of a name, the last). */
     if (def_names.len) {
         for (size_t i = 0; i < lines.len; i++) {
             CBuf out = {0};
@@ -37819,7 +37977,7 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
                     while (*s && (isalnum((unsigned char)*s) || *s == '_')) s++;
                     size_t wl = (size_t)(s - start);
                     const char *repl = NULL;
-                    for (size_t d = 0; d < def_names.len; d++) {
+                    for (size_t d = 0; d < def_names.len && def_lines[d] <= i; d++) {
                         if (strlen(def_names.data[d]) == wl && strncmp(def_names.data[d], start, wl) == 0) {
                             repl = def_values.data[d];
                         }
@@ -38032,11 +38190,14 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
             for (size_t i = 0; i < n; i++) {
                 size_t pl = strlen(parts[i]);
                 char q = parts[i][0];
-                if (pl >= 2 && parts[i][pl - 1] == q && (q == '\'' || q == '"' || q == '`') && size == 1) {
+                if (pl >= 2 && parts[i][pl - 1] == q && (q == '\'' || q == '"' || q == '`')) {
+                    /* (a string: its bytes, in dw, dd and dq padded with
+                     * zeros to a whole number of them, as NASM's) */
                     char *buf = (char *)xmalloc(pl + 1);
                     size_t bl = q == '`' ? asm_backquote(parts[i] + 1, pl - 2, buf) : pl - 2;
                     if (q != '`') memcpy(buf, parts[i] + 1, bl);
                     for (size_t k = 0; k < bl; k++) asm_data_add(&item, 1, (unsigned char)buf[k], NULL);
+                    for (size_t k = bl; k % (size_t)size; k++) asm_data_add(&item, 1, 0, NULL);
                     free(buf);
                 } else if (asm_label_difference(parts[i], scope, &item, size)) {
                     /* `A - B`: the distance between two labels (a constant). */
@@ -38077,15 +38238,29 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
         if (AP_IS("align") || AP_IS("alignb")) {
             char *arg = str_dup(rest + strlen(word));
             char *comma = strchr(arg, ',');
-            if (comma) *comma = 0;
+            if (comma) *comma++ = 0;
             int64_t amount;
             if (!asm_value(&equs, arg, &amount) || amount <= 0 || (amount & (amount - 1))) own_asm_fail("%s", rest);
+            /* `align` pads with NOPs in any section (as NASM's smartalign),
+             * or with its fill (nop, int3, db V: that byte repeated);
+             * `alignb` with zeros (its second operand reserves, as resb). */
+            int fill = AP_IS("align") ? -1 : 0;
+            char *f = comma ? asm_trim(comma, strlen(comma)) : NULL;
+            int64_t v;
+            if (f && *f) {
+                if (fill == 0) own_asm_fail("the fill of %s", rest);
+                else if (!strcmp(f, "nop")) fill = 0x90;
+                else if (!strcmp(f, "int3")) fill = 0xcc;
+                else if (!strncmp(f, "db", 2) && isspace((unsigned char)f[2]) && asm_value(&equs, f + 2, &v)) fill = (int)(v & 0xff);
+                else own_asm_fail("the fill of %s", rest);
+            }
+            free(f);
             free(arg);
             AsmItem item;
             memset(&item, 0, sizeof item);
             item.kind = 'a';
             item.amount = amount;
-            /* `align` pads with NOPs in any section (as NASM), `alignb` with zeros. */
+            item.fill = fill;
             item.name = str_dup(word);
             ASM_PUSH_ITEM(current, item);
             continue;
@@ -38098,6 +38273,7 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
     strmap_free_keys(&labels);
     for (size_t i = 0; i < lines.len; i++) free(lines.data[i]);
     VEC_FREE(&lines);
+    free(def_lines);
 }
 #undef AP_IS
 
@@ -47056,7 +47232,7 @@ static bool x86_mref(const char *text, X86Opnd *op, AsmEqus *equs, const char *s
                 ok = false;
             }
         } else if (!strcmp(low, "rip")) {
-            op->eaflags |= X86_EAF_REL;
+            ok = false;     /* (no term of an address: NASM reads it as a symbol) */
         } else {
             int64_t v;
             if (asm_value(equs, terms[t], &v)) op->offset += signs[t] * v;
@@ -47152,8 +47328,9 @@ static bool x86_operand(const char *raw, X86Insn *ins, AsmEqus *equs, const char
         op->type |= X86_MEMORY_ANY;
         int b = op->basereg, i = op->indexreg, s = op->scale;
         if (b == -1 && (i == -1 || s == 0)) {
+            /* (rel and a number: NASM makes the address absolute) */
             bool is_rel = !(op->eaflags & X86_EAF_ABS) && ((default_rel && !(op->eaflags & X86_EAF_FSGS))
-                                                           || (op->eaflags & X86_EAF_REL));
+                                                           || (op->eaflags & X86_EAF_REL)) && op->symbol;
             op->type |= is_rel ? X86_IP_REL : X86_MEM_OFFS;
         }
         if (i != -1) {
@@ -48537,6 +48714,106 @@ static AsmBytes asm_encode_table(AsmEncoder *enc, AsmItem *item, int64_t addr) {
     return out;
 }
 
+/* The operands of an instruction for the hand-written cases: kinds and
+ * sizes as NASM's table has them for the mnemonic (any other, as lea rax,
+ * rbx; push eax; shl rax, rcx; mov rax, byte [rax], is the table
+ * encoder's, which says why NASM refuses it). */
+#define AV_G(o) ((o)->kind == 'r' || (o)->kind == 'h')
+#define AV_RM(o) (AV_G(o) || (o)->kind == 'm')
+#define AV_SAME(a, b) ((a)->size == 0 || (b)->size == 0 || (a)->size == (b)->size)
+#define AV_REG(o, min) ((o)->kind == 'r' && (o)->size >= (min))
+#define AV_MSZ(o, z) ((o)->kind == 'm' && ((o)->size == 0 || (o)->size == (z)))
+static bool asm_hand_operands(const char *m, const AsmOp *ops, int n) {
+    const AsmOp *o0 = &ops[0], *o1 = &ops[1], *o2 = &ops[2];
+    if (!strcmp(m, "jmp") || !strcmp(m, "call"))
+        return n == 1 && (o0->kind == 'i' || AV_REG(o0, 8) || AV_MSZ(o0, 8));
+    if ((m[0] == 'j' && asm_condition(m + 1) >= 0) || !strcmp(m, "loop") || !strcmp(m, "jrcxz"))
+        return n == 1 && o0->kind == 'i';
+    bool xchg = !strcmp(m, "xchg");
+    if (asm_alu_digit(m) >= 0 || !strcmp(m, "mov") || !strcmp(m, "test") || xchg) {
+        if (n != 2 || !AV_RM(o0) || (o0->kind == 'm' && o1->kind == 'm')) return false;
+        if (o1->kind == 'i') return !xchg && o0->size != 0;
+        return AV_RM(o1) && AV_SAME(o0, o1);
+    }
+    if (!strcmp(m, "lea")) return n == 2 && AV_REG(o0, 2) && o1->kind == 'm';
+    if (!strcmp(m, "inc") || !strcmp(m, "dec") || !strcmp(m, "not") || !strcmp(m, "neg") || !strcmp(m, "mul")
+        || !strcmp(m, "div") || !strcmp(m, "idiv"))
+        return n == 1 && AV_RM(o0);
+    if (!strcmp(m, "imul")) {
+        if (n == 1) return AV_RM(o0);
+        if (!AV_REG(o0, 2)) return false;
+        if (n == 2) return o1->kind == 'i' || (AV_RM(o1) && AV_SAME(o0, o1));
+        return n == 3 && AV_RM(o1) && o2->kind == 'i' && AV_SAME(o0, o1);
+    }
+    if (!strcmp(m, "rol") || !strcmp(m, "ror") || !strcmp(m, "rcl") || !strcmp(m, "rcr") || !strcmp(m, "shl")
+        || !strcmp(m, "sal") || !strcmp(m, "shr") || !strcmp(m, "sar")) {
+        if (n < 1 || n > 2 || !AV_RM(o0)) return false;
+        return n == 1 || o1->kind == 'i' || (o1->kind == 'r' && o1->reg == 1 && o1->size == 1);
+    }
+    if (!strcmp(m, "movzx") || !strcmp(m, "movsx"))
+        return n == 2 && AV_REG(o0, 2) && AV_RM(o1) && (o1->size == 1 || o1->size == 2) && o1->size < o0->size;
+    if (!strcmp(m, "movsxd")) return n == 2 && AV_REG(o0, 8) && AV_RM(o1) && o1->size == 4;
+    if (!strncmp(m, "set", 3) && asm_condition(m + 3) >= 0)
+        return n == 1 && ((AV_G(o0) && o0->size == 1) || AV_MSZ(o0, 1));
+    if ((!strncmp(m, "cmov", 4) && asm_condition(m + 4) >= 0) || !strcmp(m, "bsf") || !strcmp(m, "bsr")
+        || !strcmp(m, "popcnt") || !strcmp(m, "lzcnt") || !strcmp(m, "tzcnt"))
+        return n == 2 && AV_REG(o0, 2) && AV_RM(o1) && AV_SAME(o0, o1);
+    if (!strcmp(m, "push") || !strcmp(m, "pop")) {
+        if (n != 1) return false;
+        if (o0->kind == 'i') return m[1] == 'u';
+        return (o0->kind == 'r' || o0->kind == 'm') && o0->size == 8;
+    }
+    if (!strcmp(m, "cmpxchg") || !strcmp(m, "xadd")) return n == 2 && AV_RM(o0) && AV_G(o1) && AV_SAME(o0, o1);
+    if (!strcmp(m, "movq") || !strcmp(m, "movd")) {
+        if (n != 2) return false;
+        bool q = m[3] == 'q';
+        int z = q ? 8 : 4;
+        const AsmOp *xr = o0->kind == 'x' ? o0 : o1, *other = o0->kind == 'x' ? o1 : o0;
+        if (xr->kind != 'x') return false;
+        if (other->kind == 'x') return q;
+        return AV_MSZ(other, z) || (other->kind == 'r' && other->size == z);
+    }
+    bool movs = !strcmp(m, "movsd") || !strcmp(m, "movss");
+    bool movap = !strcmp(m, "movapd") || !strcmp(m, "movaps") || !strcmp(m, "movupd") || !strcmp(m, "movups");
+    /* (with the size of its memory operand) */
+    static const struct { const char *name; int size; } sse[] = {
+        {"addsd", 8}, {"subsd", 8}, {"mulsd", 8}, {"divsd", 8}, {"sqrtsd", 8}, {"minsd", 8}, {"maxsd", 8},
+        {"addss", 4}, {"subss", 4}, {"mulss", 4}, {"divss", 4}, {"ucomisd", 8}, {"comisd", 8}, {"xorpd", 16},
+        {"andpd", 16}, {"orpd", 16}, {"andnpd", 16}, {"xorps", 16}, {"andps", 16}, {"cvtsd2ss", 8},
+        {"cvtss2sd", 4}, {"unpcklpd", 16}};
+    int z = movap ? 16 : !strcmp(m, "movsd") ? 8 : 4;
+    bool arith = false;
+    for (size_t i = 0; i < ARRAY_LEN(sse); i++) {
+        if (!strcmp(m, sse[i].name)) {
+            arith = true;
+            z = sse[i].size;
+        }
+    }
+    if (movs || movap || arith) {
+        if (n != 2) return false;
+        if (o0->kind == 'x') return o1->kind == 'x' || AV_MSZ(o1, z);
+        return !arith && AV_MSZ(o0, z) && o1->kind == 'x';
+    }
+    if (!strcmp(m, "cvtsi2sd") || !strcmp(m, "cvtsi2ss"))
+        return n == 2 && o0->kind == 'x' && (o1->kind == 'r' || o1->kind == 'm') && (o1->size == 4 || o1->size == 8);
+    if (!strcmp(m, "cvttsd2si") || !strcmp(m, "cvtsd2si") || !strcmp(m, "cvttss2si") || !strcmp(m, "cvtss2si")) {
+        if (n != 2 || o0->kind != 'r' || (o0->size != 4 && o0->size != 8)) return false;
+        return o1->kind == 'x' || AV_MSZ(o1, strstr(m, "sd2") ? 8 : 4);
+    }
+    if (!strcmp(m, "bswap")) return n == 1 && o0->kind == 'r' && (o0->size == 4 || o0->size == 8);
+    if (!strcmp(m, "bt") || !strcmp(m, "bts") || !strcmp(m, "btr") || !strcmp(m, "btc")) {
+        if (n != 2 || !AV_RM(o0)) return false;
+        if (o1->kind == 'i') return o0->size >= 2;
+        return AV_REG(o1, 2) && AV_SAME(o0, o1);
+    }
+    return true;
+}
+#undef AV_G
+#undef AV_RM
+#undef AV_SAME
+#undef AV_REG
+#undef AV_MSZ
+
 /* (a mnemonic tested against one: the first letters, then the rest) */
 #define AE_IS(lit) (m[0] == (lit)[0] && strcmp(m, (lit)) == 0)
 static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
@@ -48547,6 +48824,7 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
     /* (an fs:/gs: operand: the table encoder's) */
     for (int i = 0; i < n; i++)
         if (ops[i].kind == 'm' && ops[i].seg) own_asm_fail("%s", item->text);
+    if (!asm_hand_operands(m, ops, n)) own_asm_fail("the native encoder has no %s (%s)", m, item->text);
     char prefix[8] = "";
     for (int i = 0; i < item->nprefixes; i++) {
         const char *p = item->prefixes[i];
@@ -48881,7 +49159,9 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
     if (AE_IS("xchg") && n == 2) {
         AsmOp *a = &ops[0], *b = &ops[1];
         int size = asm_op_size(a, b);
-        if (a->kind == 'r' && b->kind == 'r' && size != 1 && (a->reg == 0 || b->reg == 0)) {
+        /* (not eax with itself: 90 is a NOP, xchg eax, eax clears rax's top) */
+        if (a->kind == 'r' && b->kind == 'r' && size != 1 && (a->reg == 0 || b->reg == 0)
+            && !(size == 4 && a->reg == 0 && b->reg == 0)) {
             AsmOp *other = a->reg == 0 ? b : a;
             int rex = (size == 8 ? 8 : 0) | (other->reg >= 8 ? 1 : 0);
             if (size == 2) ab_byte(&out, 0x66);
@@ -49633,7 +49913,7 @@ static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
         AsmItem *item = &items->data[i];
         if (item->kind == 'a') {
             int64_t pad = ((addr + item->amount - 1) & ~(item->amount - 1)) - addr;
-            asm_nop_fill(&out->text, pad);
+            asm_align_fill(&out->text, item, pad);
             addr += pad;
         } else if (item->kind == 'd') {
             asm_data_bytes(item, &out->symbols, &out->text);
@@ -49659,9 +49939,7 @@ static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
         if (item->kind == 'a') {
             int64_t cur = data_addr + (int64_t)out->data.len;
             int64_t pad = ((cur + item->amount - 1) & ~(item->amount - 1)) - cur;
-            bool nops = item->name && !strcmp(item->name, "align");
-            if (nops) asm_nop_fill(&out->data, pad);
-            else for (int64_t k = 0; k < pad; k++) cbuf_putn(&out->data, "", 1);
+            asm_align_fill(&out->data, item, pad);
         } else if (item->kind == 'd') {
             asm_data_bytes(item, &out->symbols, &out->data);
         } else if (item->kind == 's') {
@@ -50099,7 +50377,10 @@ static void asm_relocate(AsmObject *obj, AsmEncoder *enc, AsmItem *item, int64_t
                 || (asm_is_branch(item->mnemonic) && asm_is_extern(obj->mod, symbol))) ? R_X86_64_PLT32 : R_X86_64_PC32;
     } else {
         addend = field - base;
-        type = size == 8 ? R_X86_64_64 : R_X86_64_32S;
+        /* (an imm32 of a 32-bit operation is zero-extended: R_X86_64_32,
+         * as NASM's) */
+        bool zext = op->kind == 'i' && item->nops >= 2 && item->ops[0].kind != 'i' && item->ops[0].size == 4;
+        type = size == 8 ? R_X86_64_64 : zext ? R_X86_64_32 : R_X86_64_32S;
     }
     memset(encoded->b + start, 0, (size_t)size);
     asm_add_reloc(obj, 1, addr + (int64_t)start, type, symbol, addend);
@@ -50134,7 +50415,7 @@ static void asm_assemble_relocatable(AsmModule *mod, bool keystone, AsmObject *o
         int64_t addr = (int64_t)obj->text.len;
         if (item->kind == 'a') {
             int64_t pad = ((addr + item->amount - 1) & ~(item->amount - 1)) - addr;
-            asm_nop_fill(&obj->text, pad);
+            asm_align_fill(&obj->text, item, pad);
         } else if (item->kind == 's') {
             for (int64_t k = 0; k < item->amount; k++) cbuf_putn(&obj->text, "", 1);
         } else if (item->kind == 'd') {
@@ -50161,9 +50442,7 @@ static void asm_assemble_relocatable(AsmModule *mod, bool keystone, AsmObject *o
         int64_t addr = (int64_t)obj->data.len;
         if (item->kind == 'a') {
             int64_t pad = ((addr + item->amount - 1) & ~(item->amount - 1)) - addr;
-            bool nops = item->name && !strcmp(item->name, "align");
-            if (nops) asm_nop_fill(&obj->data, pad);
-            else for (int64_t k = 0; k < pad; k++) cbuf_putn(&obj->data, "", 1);
+            asm_align_fill(&obj->data, item, pad);
         } else if (item->kind == 's') {
             for (int64_t k = 0; k < item->amount; k++) cbuf_putn(&obj->data, "", 1);
         } else if (item->kind == 'd') {
@@ -69899,6 +70178,17 @@ have_asm:
         const char *why = NULL;
         if (own_asm_object(asm_text, obj_path, strcmp(backend, "keystone") == 0, &why)) own_object = true;
         else own_reason = why;
+    }
+    if (own_reason) {
+        /* (no nasm to fall back on: why the own assembler cannot build it,
+         * not only that nasm is missing) */
+        char *nasm = np_which("nasm");
+        if (!nasm) {
+            fprintf(stderr, "[error] backend %s: %s; nasm, which would build it instead, is not on PATH\n", backend,
+                    own_reason);
+            return 1;
+        }
+        free(nasm);
     }
     if (own_reason && backend_chosen) printf("[info] backend %s: %s; using nasm\n", backend, own_reason);
     bool need_nasm = !own_object && (force || asm_changed || access(obj_path, F_OK) != 0 || mtime_before(obj_path, asm_path));

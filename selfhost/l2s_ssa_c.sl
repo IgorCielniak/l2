@@ -754,6 +754,10 @@ word asm_auto_inline_ok_read
                 p @ a @ + b @ a @ - 0 asm_label_prefix if
                     0 ret
                 end
+                # (a jump out of the body)
+                p @ a @ + c@ dup 'j' == swap 'J' == or if
+                    0 ret
+                end
                 k a @ !
                 while k @ 3 + b @ u<= do
                     p @ k @ + "rsp" drop 3 c-strncmp 0 == if

@@ -29389,7 +29389,9 @@ static void emit_definition(EmitContext *ctx, Definition *def) {
 
 /* Whether an :asm word is small enough to inline at its call sites (as the
  * Python compiler): up to 8 instructions besides `ret`, no labels (they
- * would repeat), nothing using rsp (its call frame). */
+ * would repeat), nothing using rsp (its call frame), no jump (with no label
+ * of its own, one leaves the body: a tail jump's target would return past
+ * the caller). */
 /* Whether an asm body has a `ret` before its last instruction: it leaves
  * the word from the middle, so an inlined copy would run on (as the Python
  * compiler's _asm_returns_early). */
@@ -29448,6 +29450,7 @@ static bool asm_auto_inline_ok_read(AsmDefinition *def) {
         while (b > a && isspace((unsigned char)p[b - 1])) b--;
         if (b > a && !(b - a == 3 && strncmp(p + a, "ret", 3) == 0)) {
             if (asm_label_prefix(p + a, b - a, NULL)) return false;   /* labels would duplicate */
+            if (p[a] == 'j' || p[a] == 'J') return false;                /* a jump out of the body */
             for (size_t k = a; k + 3 <= b; k++) {
                 if (strncmp(p + k, "rsp", 3) == 0) return false;
             }

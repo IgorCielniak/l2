@@ -12197,7 +12197,8 @@ end
 
 #inlinable? [*, addr | n] -> [* | flag]
 # An :asm body copied where it is called, as l2c's: up to
-# 8 lines of code, without labels, rsp, or a ret before its end.
+# 8 lines of code, without labels, rsp, a jump (out of the body) or a ret
+# before its end.
 word inlinable?
     over + 0 0
     with p e count rets in
@@ -12214,6 +12215,9 @@ word inlinable?
                                 0 ret
                             end
                             s @ t @ label? s @ t @ has-rsp? or if
+                                0 ret
+                            end
+                            s @ c@ dup 'j' == swap 'J' == or if
                                 0 ret
                             end
                             count count @ 1 + !
@@ -54590,8 +54594,9 @@ end
 
 #rc-asm-small? [* | entry] -> [* | flag]
 # Its :asm body is copied into its callers when small (as
-# l2c's: no ret before its end, no label, nothing of rsp, up to 8 lines
-# but ret).
+# l2c's: no ret before its end, no label, nothing of rsp, no jump (out of
+# the body: a tail jump's target would return past the caller), up to 8
+# lines but ret).
 word rc-asm-small?
     dup 120 + @ 0 == if drop 0 ret end
     120 + @ str-text
@@ -54606,6 +54611,7 @@ word rc-asm-small?
                     with s t in
                         t @ s @ > if s @ t @ ret-line? not else 0 end if
                             s @ t @ s @ - rc-label-line? if 0 ret end
+                            s @ c@ dup 'j' == swap 'J' == or if 0 ret end
                             s @ t @ has-rsp? if 0 ret end
                             count count @ 1 + !
                             count @ 8 > if 0 ret end

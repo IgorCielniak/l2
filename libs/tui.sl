@@ -380,7 +380,6 @@ end
 
 sized_global __tui_saved 64     # the termios settings tui_init found
 sized_global __tui_work 64
-sized_global __tui_sigwork 64   # the raw settings with ISIG (tui_keys_signal)
 global __tui_raw                # 1 between tui_init and tui_end
 global __tui_fd                 # the terminal: a copy of fd 1 tui_init made (0: fd 1 itself)
 global __tui_winch              # 1 when SIGWINCH came since the last key
@@ -502,24 +501,6 @@ end
 # place of sig lets the program go on.  It runs inside a signal handler;
 # a fault in it ends the program.
 word tui_on_crash __tui_crash_word swap ! __tui_crashed 0 ! end
-
-#tui_keys_signal [* | on] -> [*]
-# While on, Ctrl-C sends SIGINT, as on a cooked terminal, to the program
-# and to the commands it runs in the terminal's foreground (they end);
-# the program's tui_on_crash word gets it (to throw out of the work it
-# stops, or 0: lev goes on).  For work Ctrl-C should be able to stop: a
-# key read meanwhile is read as a key again once it is off.  Ctrl-\ and
-# Ctrl-Z stay keys.
-word tui_keys_signal
-    __tui_raw @ not if drop ret end
-    __tui_sigwork __tui_work 64 memcpy 2drop
-    if
-        # (c_lflag ISIG; c_cc[VQUIT] and c_cc[VSUSP] off)
-        __tui_sigwork 12 + dup u32@ 1 bor u32!
-        __tui_sigwork 18 + 0 c! __tui_sigwork 27 + 0 c!
-    end
-    0 21506 __tui_sigwork syscall.ioctl drop
-end
 
 #tui_restore [*] -> [*]
 # The terminal given back as tui_end does, nothing freed: for a
@@ -751,6 +732,28 @@ word tui_next_key
             k @ TUI_KEY_NONE != if k @ ret end
         end
     again
+end
+
+#tui_take_interrupt [*] -> [* | flag]
+# Without waiting: what the terminal sent and nothing read yet queued (as
+# for tui_read_key), and 1 when it held a Ctrl-C (byte 3), which is taken
+# out (the other bytes stay keys).  For long work to look for a Ctrl-C now
+# and then, or a timer's signal handler to (lev's while a script runs).
+# Raw mode turns the key's signal off, so Ctrl-C reaches only this
+# program, not the others in the terminal's foreground.
+word tui_take_interrupt
+    __tui_raw @ not if 0 ret end
+    __tui_qn @ 0 0
+    with old w found in
+        0 __tui_poll 0 > if _tui_read_more drop end
+        old @ w swap !
+        __tui_qn @ old @ - upto
+            old @ + __tui_q + c@
+            dup 3 == if drop found 1 ! else __tui_q w @ + swap c! w w @ 1 + ! end
+        end
+        __tui_qn w @ !
+        found @
+    end
 end
 
 #__tui_poll [* | timeout_ms] -> [* | res]

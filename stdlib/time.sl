@@ -20,7 +20,7 @@ import arr.sl
 
 #sleep_ns [* | nanoseconds] -> [*]
 # Sleeps for the given number of nanoseconds (none for 0 or less: a
-# deadline already past); a signal can end the sleep early.
+# deadline already past), the rest of it after a signal's handler ran.
 :asm sleep_ns {
     mov rax, [r12]
     add r12, 8
@@ -35,10 +35,13 @@ import arr.sl
     mov [rsp], rax
     mov [rsp + 8], rdx
 
-    mov rax, 35             ; nanosleep
+.again:
+    mov rax, 35             ; nanosleep(&ts, &ts): what is left kept
     mov rdi, rsp
-    xor rsi, rsi
+    mov rsi, rsp
     syscall
+    cmp rax, -4             ; EINTR: on with the rest
+    je .again
 
     add rsp, 16
 .done:
@@ -46,8 +49,8 @@ import arr.sl
 ;
 
 #sleep_seconds [* | seconds] -> [*]
-# Sleeps for the given number of seconds; a signal can end the sleep
-# early.
+# Sleeps for the given number of seconds, the rest of them after a
+# signal's handler ran.
 :asm sleep_seconds {
     mov rax, [r12]
     add r12, 8
@@ -56,10 +59,13 @@ import arr.sl
     mov [rsp], rax
     mov qword [rsp + 8], 0
 
-    mov rax, 35             ; nanosleep
+.again:
+    mov rax, 35             ; nanosleep(&ts, &ts): what is left kept
     mov rdi, rsp
-    xor rsi, rsi
+    mov rsi, rsp
     syscall
+    cmp rax, -4             ; EINTR: on with the rest
+    je .again
 
     add rsp, 16
 }

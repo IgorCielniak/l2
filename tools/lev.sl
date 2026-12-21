@@ -5380,6 +5380,37 @@ word rec-drop-all
     end
 end
 
+sized_global g_itimer 32         # setitimer's struct itimerval
+
+#script-timer [* | on] -> [*]
+# While a script runs, a SIGALRM every 100 ms (lev-tick): a Ctrl-C typed
+# meanwhile stops it.  (Not the terminal's own SIGINT: that would go to
+# every process in its foreground, a shell that started lev too.)
+word script-timer
+    g_headless @ if drop ret end
+    if 100000 else 0 end
+    with us in
+        g_itimer 0 ! g_itimer 8 + us @ ! g_itimer 16 + 0 ! g_itimer 24 + us @ !
+        0 g_itimer 0 syscall.setitimer drop
+    end
+end
+
+#lev-tick [* | sig] -> [*]
+# script-timer's signal: a Ctrl-C typed while a script runs stops it (a
+# throw to the try it runs in).
+word lev-tick
+    drop
+    g_script_depth @ 0 > if
+        tui_take_interrupt if
+            SIGALRM sig_unblock drop
+            g_script_depth g_script_depth @ 1 - !
+            g_script_depth @ 0 == if 0 script-timer end
+            "stopped (Ctrl-C)" throw_msg
+        end
+    end
+end
+callback void lev-tick(int sig)
+
 #rec-crash [* | sig] -> [* | sig]
 # A fault: in a script's code, the script stopped with an error; else
 # lev ends, the terminal given back, the recovery copies written first
@@ -5390,7 +5421,7 @@ word rec-crash
         # (the hook set again: one that throws does not return to tui)
         &rec-crash tui_on_crash
         g_script_depth g_script_depth @ 1 - !
-        0 tui_keys_signal
+        g_script_depth @ 0 == if 0 script-timer end
         dup SIGINT == if drop "stopped (Ctrl-C)" throw_msg end
         "it faulted: " rot signal_name str_cat throw_msg
     end
@@ -12272,7 +12303,7 @@ word ex-expand
             g_compiler @ g_compiler_n @ cmd_new xa @ xn @ cmd_arg "--check" cmd_arg "--macro-preview" cmd_arg
             pa @ pn @ path_dir cmd_cwd
             # (Ctrl-C ends a compiler that hangs)
-            1 tui_keys_signal dup cmd_capture 0 tui_keys_signal
+            20000 cmd_timeout dup cmd_capture
             with cmd oa on ea en code in
                 cmd @ cmd_free
                 xa @ xn @ unlink drop
@@ -12518,9 +12549,9 @@ word run-l2
         dup if
             0
             with q thrown in
-                g_script_depth g_script_depth @ 1 + ! 1 tui_keys_signal
+                g_script_depth g_script_depth @ 1 + ! g_script_depth @ 1 == if 1 script-timer end
                 try q @ qcall g_script_depth g_script_depth @ 1 - ! catch script-error thrown 1 ! end
-                g_script_depth @ 0 == if 0 tui_keys_signal end
+                g_script_depth @ 0 == if 0 script-timer end
                 q @ qfree
                 thrown @ if
                     while depth d @ > do drop end
@@ -12640,9 +12671,9 @@ word script-call
     capture-begin depth
     with q d in
         g_script_depth g_script_depth @ 1 + !
-        1 tui_keys_signal
+        g_script_depth @ 1 == if 1 script-timer end
         try q @ qcall g_script_depth g_script_depth @ 1 - ! catch script-error end
-        g_script_depth @ 0 == if 0 tui_keys_signal end
+        g_script_depth @ 0 == if 0 script-timer end
         while depth d @ > do drop end
         capture-end
         with oa on in on @ if oa @ on @ 0 show-output else oa @ on @ str_free end end
@@ -14620,6 +14651,7 @@ word run-tui
     1 tui_focus
     tui_guard
     &rec-crash tui_on_crash
+    SIGALRM lev-tick.cb signal_handle_onstack drop
     g_mouse @ tui_mouse
     ev_new g_loop swap !
     g_loop @ &on-key quot tui_ev_attach

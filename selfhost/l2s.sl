@@ -148,7 +148,8 @@ import smap.sl
 
 
 # l2s's variables: a cell each, in its bss
-word l2s-vars-decl "l2s_vars: resb 0x4500" ct-output-append-bss end
+# (l2s_vars_end: libl2s keeps all of them for each of its contexts)
+word l2s-vars-decl "l2s_vars: resb 0x4500\nl2s_vars_end:" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 
@@ -11850,8 +11851,9 @@ word name?
 end
 
 #put-name [*, addr | n] -> [*]
-# A word's label, w_ and its name: letters and digits as they
-# are, _ as __, any other byte as _ and its two hex digits.
+# A word's label, w_ and its name: letters, digits and _ as they
+# are, any other byte as _ and its two hex digits (two names one label:
+# label-clash-check's error).
 word put-name "w_" type put-mangled end
 
 #put-mangled [*, addr | n] -> [*]
@@ -59518,6 +59520,66 @@ word dce-label-add
     end
 end
 
+#label-clash-check [*] -> [*]
+# Two words whose labels are the same (`a-` and `a_2d`: both w_a_2d, as
+# put-mangled keeps `_`) would be one block of code, the other's calls
+# going to it: an error naming both, as l2c's.  The words seen with code
+# of their own: not externs, consts, macros or compile-only ones.
+word label-clash-check
+    256 smap_new 0
+    with sm i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ label-clash-entry? if
+                    e @ 8 + @ 3 * 4 + halloc
+                    with b in
+                        e @ @ e @ 8 + @ b @ mangle-at
+                        with ln in
+                            sm @ b @ ln @ smap_get rot drop
+                            if
+                                with o in
+                                    o @ @ o @ 8 + @ e @ @ e @ 8 + @ s= not if
+                                        o @ e @ b @ ln @ label-clash-fail
+                                    end
+                                end
+                            else
+                                drop sm @ b @ ln @ e @ smap_set drop
+                            end
+                        end
+                        b @ hfree
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+        sm @ smap_free
+    end
+end
+
+#label-clash-entry? [* | entry] -> [* | flag]
+# A word seen with code of its own (a word, an inline word or an :asm
+# word; not an extern or a compile-only word).
+word label-clash-entry?
+    dup 80 + @ 0 == if drop 0 ret end
+    dup extern? if drop 0 ret end
+    dup 112 + @ 4 band if drop 0 ret end
+    32 + @ dup 0 == swap 2 == or
+end
+
+#label-clash-fail [*, first, second, label | label-n] -> (does not return)
+word label-clash-fail
+    ct-tb-n @
+    with f sc la ln s in
+        "[emission-symbol-collision] words '" tb-append f @ @ f @ 8 + @ tb-append
+        "' and '" tb-append sc @ @ sc @ 8 + @ tb-append
+        "' have the same label " tb-append la @ ln @ tb-append "; rename one" tb-append
+        s @ tb-take str-text
+        ltok-file @ 0 == if fail end
+        ltok-at fail-at
+    end
+end
+
 #mangle-at [*, addr, n | dst] -> [* | n']
 # w_ and the name, as put-name writes it, at dst.
 word mangle-at
@@ -72493,6 +72555,7 @@ word main
         end
         "[emission-main-missing] missing 'main' definition" ltok-at fail-at
     end
+    label-clash-check
     # (the stack checks as l2c's emission begins: before its errors)
     rstack-check
     fx-analyse

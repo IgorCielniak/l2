@@ -12,7 +12,8 @@
 # * --check-rstack: a compile-time word that leaves the return stack
 #   changed stops the compile with the recorded error; L2_CHECK_RSTACK's
 #   value is trimmed, and 0, no and empty mean off;
-# * a program without main is an error (emission-main-missing);
+# * a program without main is an error (emission-main-missing), and so
+#   are two words of one label (emission-symbol-collision);
 # * --artifact obj with -o naming the object the build writes;
 # * --no-string-dedup, --no-extern-type-check, --word-table, --no-dce,
 #   --source-embed: what they change in the assembly or the report;
@@ -25,7 +26,8 @@
 # * -v alone is level 1, -vv to -vvvv the levels 2 to 4, a level above 4
 #   is refused; --docs-query alone is --docs; --docs FILE lists the words
 #   of FILE and what it imports; the options that print something and
-#   exit win, in a fixed order, over the others; the last -O counts;
+#   exit win, in a fixed order, over the others; the last -O counts; an
+#   inline word's ret returns from its caller at -O3 as at -O2;
 #   --fast-build with an optimization level and --hot-words where nothing
 #   is inlined are refused; --check checks every definition's words and the
 #   return stack too, and refuses the options that build or run;
@@ -251,6 +253,24 @@ test "a program without main"
         compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--artifact" cmd_arg "shared" cmd_arg
         temp-dir run
         rc 0 assert=
+    end
+end
+
+# Two words whose labels are the same (`a-` and `a_2d`: both w_a_2d) are an
+# error naming both (their code would be one block, the other's calls going
+# to it); an :asm word's label is checked too.
+test "two words of one label"
+    "clash.sl" "import stdlib.sl\nword a- 1 end noinline\nword a_2d 2 end noinline\nword main a- puti a_2d puti cr 0 end\n" write-scratch
+    with src srcn in
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--no-cache" cmd_arg temp-dir run
+        rc 0 assert!=
+        terr "error[emission-symbol-collision]: words 'a-' and 'a_2d' have the same label w_a_2d; rename one" assert-contains
+    end
+    "clash2.sl" "import stdlib.sl\n:asm b? { sub r12, 8\n mov qword [r12], 3 } ;\nword b_3f 4 end noinline\nword main b? puti b_3f puti cr 0 end\n" write-scratch
+    with src srcn in
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--no-cache" cmd_arg temp-dir run
+        rc 0 assert!=
+        terr "words 'b?' and 'b_3f' have the same label w_b_3f" assert-contains
     end
 end
 
@@ -582,6 +602,24 @@ test "-O: the last one counts"
         compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "-O2" cmd_arg "-O0" cmd_arg "--fast-build" cmd_arg
         temp-dir run
         assert-ok
+    end
+end
+
+# A `ret` in an inline word returns from the word it is copied into at -O3
+# as at -O2 (the SSA form does not take the caller: it would end the copy
+# alone).
+test-each "an inline word's ret returns from its caller" ( "-O2" ) ( "-O3" )
+    with oa on in
+        "iret.sl" "import stdlib.sl\ninline word w0 dup 1 == if drop 5 ret end drop 7 end\nword main 1 w0 puti cr 2 w0 puti cr 0 end\n" write-scratch
+        with src srcn in
+            compile src @ srcn @ cmd_arg oa @ on @ cmd_arg "--no-cache" cmd_arg "--ir-report" cmd_arg
+            "-o" cmd_arg "iret" on @ 1 - oa @ 1 + swap str_cat scratch-path cmd_arg temp-dir run
+            assert-ok
+            oa @ on @ "-O3" streq if terr "main: not compiled: calls the inline word w0, whose ret returns from its caller" assert-contains end
+            "iret" on @ 1 - oa @ 1 + swap str_cat scratch-path cmd_new 60000 cmd_timeout run
+            rc 5 assert=
+            tout "" assert-str=
+        end
     end
 end
 

@@ -1025,7 +1025,10 @@ word ssa-label-word
                     s @ k @ + a @ j @ + c@ c! k k @ 1 + ! j j @ 1 + !
                 end
             end
+            # (the decoded name's word when it has a label of its own: a
+            # const or an extern of that name is not the label's)
             s @ k @ find-name
+            dup if dup label-clash-entry? not if drop 0 end end
             dup 0 == if drop a @ n @ find-name end
             s @ ca-free
         end

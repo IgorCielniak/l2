@@ -19317,6 +19317,17 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                     Op *jop = &callee->body.data[k];
                     if (jop->kind == OP_WORD && jop->data.word && strcmp(jop->data.word, "jmp") == 0) small = false;
                 }
+                /* (an `inline` word's `ret` returns from the word it is
+                 * copied into, as at -O2: not the form's, which would end the
+                 * copy alone) */
+                if (word->inline_def && callee && !word->is_extern) {
+                    for (size_t k = 0; k < callee->body.len; k++) {
+                        if (callee->body.data[k].kind == OP_RET) {
+                            ir_fail(b, str_printf("calls the inline word %s, whose ret returns from its caller", word->name));
+                            return false;
+                        }
+                    }
+                }
                 /* (an `inline` word has no code of its own: it is inlined
                  * past the depth too, or the word is not built) */
                 if (callee && !word->compile_only && !word->is_extern && !word->in_place && small
@@ -29196,6 +29207,34 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
     VEC_FREE(&cands);
 }
 
+/* Two words whose labels are the same (`a-` and `a_2d`: both w_a_2d, as
+ * sanitize_label keeps `_`) would be one block of code, the other's calls
+ * going to it: an error naming both (as l2s's).  The words seen, with code
+ * of their own: not externs, not compile-only ones. */
+static void emit_label_clash_check(Parser *parser, Dictionary *dict) {
+    StrMap owner;
+    strmap_init(&owner);
+    for (size_t i = 0; i < parser->module.forms.len; i++) {
+        Form form = parser->module.forms.data[i];
+        const char *name = form.kind == FORM_DEF ? ((Definition *)form.ptr)->name : ((AsmDefinition *)form.ptr)->name;
+        if (!name) continue;
+        Word *word = dictionary_lookup(dict, name);
+        if (!word || word->is_extern || word->compile_only) continue;
+        if (form.kind == FORM_DEF ? word->definition != form.ptr : word->asm_def != form.ptr) continue;
+        if (form.kind == FORM_DEF ? ((Definition *)form.ptr)->compile_only : ((AsmDefinition *)form.ptr)->compile_only) continue;
+        char *sanitized = sanitize_label(name);
+        const char *other = (const char *)strmap_get(&owner, sanitized);
+        if (other && strcmp(other, name) != 0) {
+            fprintf(stderr, "[error] [emission-symbol-collision] words '%s' and '%s' have the same label w_%s; rename one\n",
+                    other, name, sanitized);
+            exit(1);
+        }
+        if (!other) strmap_set(&owner, sanitized, (void *)name);
+        free(sanitized);
+    }
+    strmap_free_keys(&owner);
+}
+
 static void emit_definition(EmitContext *ctx, Definition *def) {
     g_emit_word = def->name;
     g_emit_loc = NULL;
@@ -35212,6 +35251,7 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
         if (!recovery_retry_inline(parser->ct_vm, missing)) exit(1);
     }
     g_in_emission = true;
+    emit_label_clash_check(parser, dict);
 
     /* As the Python compiler: the runtime prelude, the CT text preamble,
      * every extern (sorted), then the definitions; the startup stub last. */

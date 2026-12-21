@@ -3159,7 +3159,7 @@ word watch-run
                         127 1 60 syscall
                     end
                     ts @ 0 !
-                    ts @ 2 0 0 4 61 syscall drop
+                    ts @ 0 0 4 61 syscall drop
                     ts @ @ 0xffff band
                     dup 0x7f band 0 == if 8 shr 255 band else 0x7f band 128 + end
                     ct-tb-n @
@@ -3855,12 +3855,23 @@ end
 # the token it was, as l2c's copy of it keeps it).
 word lg-op
     lg-on @ ao-n @ 0 > and if tok @ ao-find else 0 end
-    dup if dup 8 + @ 0 == if 16 + @ else drop 0 end end
     dup if
-        dup 8 + @ swap 24 + @ lg-at
-    else
-        drop tok-line @ tok-column lg-at
+        dup 8 + @ 0 == if
+            16 + @ dup 8 + @ swap 24 + @ lg-at ret
+        end
     end
+    drop
+    # (a macro's text: where the token's text was copied from, a macro
+    # argument's place, in the reader's file)
+    lg-on @ if
+        file @ if tok @ file @ 40 + @ >= tok @ file @ 32 + @ < and else 1 end not if
+            tok @ addr-place
+            with pf pa in
+                pf @ file @ == if pf @ pa @ file-line-of pa @ col-of lg-at ret end
+            end
+        end
+    end
+    tok-line @ tok-column lg-at
 end
 
 #lg-lab [*, kind | label] -> [*]
@@ -4027,6 +4038,15 @@ word lw-note
                         r @ 32 + l @ ! r @ 48 + 1 ! r @ 56 + p @ !
                     else gen-at @ if tok @ gen-at 24 + @ >= tok @ gen-at 32 + @ < and else 0 end if
                         r @ 8 + gen-at 8 + @ ! r @ 32 + gen-at 16 + @ ! r @ 56 + gen-at @ !
+                    else
+                        # (text compile-time code emitted: where its keyword's
+                        # text came from, as l2c's copy of the token keeps it)
+                        p @ addr-place
+                        with pf pa in
+                            pf @ if
+                                r @ 8 + pf @ ! r @ 32 + pf @ pa @ file-line-of ! r @ 56 + pa @ !
+                            end
+                        end
                     end end
                 end
             end
@@ -6883,6 +6903,15 @@ word ct-effect
     end
 end
 
+#ct-string-op? [* | op] -> [* | flag]
+# A string literal of a compile-time body (logged as one value, its text
+# beside it: see pv-line-log).
+word ct-string-op?
+    dup @ 1 != if drop 0 ret end
+    body-log-side dup 0 == if drop 0 ret end
+    str-text 0 > if c@ '"' == else drop 0 end
+end
+
 #lint-word [* | entry] -> [*]
 # The lints on its ops (the seen definition of its name).
 word lint-word
@@ -6945,7 +6974,7 @@ word lint-word
                     end
                     8 lint? x @ 0 != and if x @ @ 3 == else 0 end if
                         x @ 8 + @ x @ 16 + @ find-name in-tag
-                        k @ 2 == if
+                        k @ 2 == o @ ct-string-op? or if
                             "str" "a string literal"
                         else k @ 3 == if
                             o @ 8 + @ o @ 16 + @ find-name out-tag 0 0
@@ -7051,6 +7080,9 @@ end
 word macro-refs-of
     dup 104 + @
     with e r in
+        # (not compiled here when the rewrite rules or token hooks, changed
+        # since its definition, would change it: rw-for-record's error)
+        r @ 32 + @ 0 == if r @ 56 + @ dup rw-epoch @ == swap -1 == or not if ret end end
         r @ 32 + @ dup 0 == if drop r @ ct-compile end
         dup 8 + @ 0
         with code n i in
@@ -7134,6 +7166,8 @@ word refs-of
                         # (not l2s's names of a with's words, nor CT, the
                         # compile-time built-ins and quotations, words in l2c)
                         a @ n @ "exit" s= a @ n @ "get_addr" s= or a @ n @ "CT" s= or
+                        # (a list's [ and ] in a compile-time body's ops, see pv-line-log)
+                        a @ n @ "[" s= or a @ n @ "]" s= or
                         n @ 4 >= if a @ 4 "__wl" s= else 0 end or
                         n @ 7 >= if a @ 7 "__with_" s= else 0 end or
                         a @ n @ ct-builtin-id 0 != or a @ c@ '`' == or
@@ -7172,16 +7206,48 @@ word count-lexeme-read
     lex-state tok-count @
     with f na nn c e l d mf t n tl otc in
         cur f @ 40 + @ ! src-end f @ 32 + @ ! lineno 1 ! mfloor mdepth @ !
-        0
-        with k in
+        0 ct-free @ 528 ct-alloc dup 0 !
+        with k mk qs in
             begin
-                token
+                qs @ lint-token
                 tok-len @ 0 == if break end
                 tok @ tok-len @ na @ nn @ s= if k k @ 1 + ! end
             again
+            ct-free mk @ !
             c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave tok-count otc @ !
             k @
         end
+    end
+end
+
+#lint-token [* | qs] -> [*]
+# The next token of a file the lints read, as l2c's tokenizer gives them:
+# a quotation's text read as its tokens (qs: the places to go on from
+# after the quotations being read, their count first; tok-len 0 at the
+# file's end).
+word lint-token
+    with qs in
+        begin
+            token
+            tok-len @ 0 == qs @ @ 0 > and if
+                qs @ @ 16 * qs @ +
+                with q in
+                    cur q @ @ ! src-end q @ 8 + @ !
+                end
+                qs @ dup @ 1 - !
+            else
+                tok-len @ 1 > if tok @ c@ '`' == else 0 end qs @ @ 32 < and if
+                    qs @ @ 1 + 16 * qs @ +
+                    with q in
+                        q @ tok @ tok-len @ + ! q @ 8 + src-end @ !
+                    end
+                    qs @ dup @ 1 + !
+                    cur tok @ 1 + ! src-end tok @ tok-len @ + 1 - !
+                else
+                    ret
+                end
+            end
+        again
     end
 end
 
@@ -7241,7 +7307,8 @@ word run-lints
                         e @ @ e @ 8 + @ find-name
                         with s in
                             s @ if s @ lint-own? else 0 end if
-                                s @ @ s @ 8 + @ "main" s= not if s @ lint-referenced? not else 0 end if
+                                # (not an immediate or compile-only word, as l2c's)
+                                s @ @ s @ 8 + @ "main" s= not s @ ct-def? not and if s @ lint-referenced? not else 0 end if
                                     0
                                     with k in
                                         nfiles @ for
@@ -7346,16 +7413,17 @@ word lint-uses?-read
     lex-state tok-count @
     with f c e l d mf t n tl otc in
         cur f @ 40 + @ ! src-end f @ 32 + @ ! lineno 1 ! mfloor mdepth @ !
-        0
-        with k in
+        0 ct-free @ 528 ct-alloc dup 0 !
+        with k mk qs in
             begin
-                token
+                qs @ lint-token
                 tok-len @ 0 == if break end
                 tok @ tok-len @ find-name
                 dup if lw-rec 8 + @ end
                 dup if files - 64 / closure + c@ end
                 if k 1 ! break end
             again
+            ct-free mk @ !
             c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave tok-count otc @ !
             k @
         end
@@ -7633,6 +7701,9 @@ end
 # sarif's log, of the results kept, on stderr.
 word sarif-log
     opt-dfmt @ 2 != if ret end
+    # (the output's buffer kept: the program's assembly may be in it)
+    obuf @ on @
+    with sb so in
     obuf errbuf ! on 0 !
     "{\"$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\",\"version\":\"2.1.0\"," type
     "\"runs\":[{\"tool\":{\"driver\":{\"name\":\"l2\"}},\"results\":[" type
@@ -7655,6 +7726,8 @@ word sarif-log
     "]}]}" say
     2 errbuf on @ write-all
     opt-dfmt 0 !
+    obuf sb @ ! on so @ !
+    end
 end
 
 #notice-record [*, severity-addr, severity-n, message-addr | message-n] -> [*]
@@ -8339,7 +8412,7 @@ word dg-coded
                     with ta tn tl in
                         tl @ line @ == f @ file @ == and tn @ 0 > and if
                             f @ 0 != if ta @ f @ 40 + @ >= ta @ f @ 32 + @ < and else 0 end if
-                                col ta @ col-of ! len tn @ !
+                                col ta @ col-of ! len ta @ tn @ cp-count !
                                 ta @ tn @ "\n" has-text? if
                                     len 1 !
                                 end
@@ -8371,7 +8444,7 @@ word fail 0 0 file @ tok-line @ fail-at end
 #fail-here [*, msg-addr | msg-len] -> (does not return)
 # At the token itself.
 word fail-here
-    dg-col tok-column ! dg-len tok-len @ ! dg-line tok-line @ !
+    dg-col tok-column ! dg-len tok @ tok-len @ cp-count ! dg-line tok-line @ !
     tok @ tok-len @ "\n" has-text? if
         dg-len 1 !
     end
@@ -8382,14 +8455,14 @@ end
 # At the token dispatched last, without the parser's
 # notes (as l2c's checks at the end of the input).
 word fail-dsp
-    dg-col dsp @ col-of ! dg-len dsp-len @ ! dg-line dsp-line @ ! dg-noctx 1 !
+    dg-col dsp @ col-of ! dg-len dsp @ dsp-len @ cp-count ! dg-line dsp-line @ ! dg-noctx 1 !
     0 0 dsp-file @ dsp-line @ fail-at
 end
 
 #fail-at-dsp [*, msg-addr | msg-len] -> (does not return)
 # An error at the token dispatched, in its context.
 word fail-at-dsp
-    dg-col dsp @ col-of ! dg-len dsp-len @ ! dg-line dsp-line @ !
+    dg-col dsp @ col-of ! dg-len dsp @ dsp-len @ cp-count ! dg-line dsp-line @ !
     0 0 dsp-file @ dsp-line @ fail-at
 end
 
@@ -10331,8 +10404,18 @@ word shadow-notice
                 now @ tb-dec ")" tb-append
                 s @ tb-take str-text
                 rd-tok @ if rd-line @ rd-tok @ col-of rd-len @ else tok-line @ tok-column tok-len @ end
-                with ma mn l c n in
-                    "redefine" ma @ mn @ file @ l @ c @ n @ lint-report
+                # (the file the token is in: the reader may have gone on to
+                # an importer's text, after an import's read again)
+                rd-tok @ if rd-tok @ else tok @ end
+                with ta in
+                    file @ if ta @ file @ 40 + @ >= ta @ file @ 32 + @ < and else 1 end if
+                        file @
+                    else
+                        ta @ addr-file dup 0 == if drop file @ end
+                    end
+                end
+                with ma mn l c n f in
+                    "redefine" ma @ mn @ f @ l @ c @ n @ lint-report
                 end
                 rd-tok 0 !
                 ret
@@ -14957,7 +15040,7 @@ word exp-deep
                 dg-nostack 1 !
                 tok-place
                 with l c f in
-                    dg-col c @ 1 + ! dg-len tok-len @ ! dg-line l @ !
+                    dg-col c @ 1 + ! dg-len tok @ tok-len @ cp-count ! dg-line l @ !
                     s @ tb-take str-text 0 0 f @ l @ fail-at
                 end
             end
@@ -14984,7 +15067,7 @@ word exp-spend
                 # from, as l2c's)
                 tok-place
                 with l c f in
-                    dg-col c @ 1 + ! dg-len tok-len @ ! dg-line l @ !
+                    dg-col c @ 1 + ! dg-len tok @ tok-len @ cp-count ! dg-line l @ !
                     s @ tb-take str-text 0 0 f @ l @ fail-at
                 end
             end
@@ -45893,7 +45976,7 @@ word ct-builtin
         [118] =>
             cpop-vm-string str-text
             raised-note
-            dg-col dsp @ col-of ! dg-len dsp-len @ ! dg-line dsp-line @ !
+            dg-col dsp @ col-of ! dg-len dsp @ dsp-len @ cp-count ! dg-line dsp-line @ !
             ct-tb-n @
             with a n s in
                 "[ct-parser-error-raised] " tb-append a @ n @ tb-append
@@ -49276,7 +49359,7 @@ end
 # An error at the token read last (not the one the
 # parser dispatched).
 word tok-fail
-    dg-col tok @ col-of ! dg-len tok-len @ ! dg-line tok-line @ !
+    dg-col tok @ col-of ! dg-len tok @ tok-len @ cp-count ! dg-line tok-line @ !
     0 0 file @ tok-line @ fail-at
 end
 
@@ -50227,6 +50310,8 @@ word pv-line-log
             1 swap 0 lg-put ret
         end
         a @ n @ "syntax" s= a @ n @ "CT" s= or if 1 0 0 lg-put ret end
+        # (&NAME: a word's address, as the parse logs it)
+        a @ c@ '&' == n @ 1 > and if 12 a @ 1 + n @ 1 - lg-put-text ret end
         n @ 7 > if a @ 7 "binding" s= a @ 7 + c@ 2 == and else 0 end if 1 0 0 lg-put ret end
         a @ n @ "ret" s= if 9 0 0 lg-put ret end
         a @ n @ "for_drop" s= if 15 0 0 lg-put ret end
@@ -71947,11 +72032,11 @@ word main
             # (at the end of the input: terminal, as l2c's)
             s @ tb-take str-text
             with ma mn in
-                dg-col dsp @ col-of ! dg-len dsp-len @ ! dg-line dsp-line @ ! dg-noctx 1 !
+                dg-col dsp @ col-of ! dg-len dsp @ dsp-len @ cp-count ! dg-line dsp-line @ ! dg-noctx 1 !
                 rec-f dsp-file @ ! rec-ln dsp-line @ !
                 ma @ 26 + mn @ 26 - ct-str 1 "parser-priority-invalid" "parser_error" rec-terminal
                 rec-f 0 !
-                dg-col dsp @ col-of ! dg-len dsp-len @ ! dg-line dsp-line @ ! dg-noctx 1 !
+                dg-col dsp @ col-of ! dg-len dsp @ dsp-len @ cp-count ! dg-line dsp-line @ ! dg-noctx 1 !
                 ma @ mn @ 0 0 dsp-file @ dsp-line @ dg-error 2drop
             end
         end

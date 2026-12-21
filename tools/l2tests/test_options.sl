@@ -481,6 +481,27 @@ test "--watch builds again when the source changes"
     end
 end
 
+# The watcher waits for each build: a failed one is told as failed, with
+# its status (and never as built).
+@timeout 120000
+test "--watch tells a failed build"
+    "wbad.sl" "import stdlib.sl\nword main nosuchword 0 end\n" write-scratch
+    with p pn in
+        scratch l2c-in p @ pn @ cmd_arg "-o wbad --watch --no-cache" args cmd_spawn_pipes
+        with pid in_fd out_fd in
+            in_fd @ syscall.close drop
+            4096 strbuf_new
+            with sb in
+                out_fd @ "[watch] failed (1)" 1 monotonic_ns 60000000000 + sb @ read-until assert-true
+                sb @ strbuf_str "[watch] built" assert-not-contains
+            end
+            pid @ 15 kill drop
+            pid @ wait_code drop
+            out_fd @ syscall.close drop
+        end
+    end
+end
+
 test "--docs --docs-query lists the matching words"
     l2c "--docs --docs-query strlist_has" args "" cmd_stdin run
     code 0 assert=

@@ -298,3 +298,131 @@ test "columns and lengths count characters"
         out err str_cat "\"line\":3,\"column\":18,\"length\":4,\"notes\":[],\"helps\":[],\"fixes\":[{\"line\":3,\"column\":18,\"length\":9,\"replacement\":\"\"}]" assert-contains
     end
 end
+
+#check-scratch [*, name, name_len, text, text_len, args | args_len] -> [*]
+# Writes the text to NAME in the scratch directory and runs the compiler
+# there on it with the arguments (then --no-artifact --no-cache).
+word check-scratch
+    with a an in
+        write-scratch
+        with p pn in
+            scratch a @ an @ " --no-artifact --no-cache " str_cat p @ pn @ str_cat lint-in
+        end
+    end
+end
+
+# -W unused leaves out immediate and compile-only words, as their callers
+# run at compile time; a word compile-only only by what it calls is a
+# runtime word, and reported.
+test "-W unused and compile-time words"
+    "un.sl" "import stdlib.sl\nword helper 1 drop end\ncompile-only\nword imm 1 drop end\nimmediate\nword uses helper end\nword main 0 end\n"
+    "--check -W unused" check-scratch
+    code 0 assert=
+    err "'uses' is never used" assert-contains
+    err "'helper' is never used" assert-not-contains
+    err "'imm' is never used" assert-not-contains
+end
+
+# A compile-only word's body: &NAME is the word's address (a use of it),
+# and a list's [ and ] are no words.
+test "&NAME and a list in a compile-only body"
+    "amp.sl" "import stdlib.sl\nword twice 2 * end\nword g &twice drop [ 1 2 ] drop end\ncompile-only\nword main 0 end\n"
+    "--check --check-references -W unused" check-scratch
+    code 0 assert=
+    err "reference-unknown" assert-not-contains
+    err "'twice' is never used" assert-not-contains
+end
+
+# The words of a quotation's text are uses of the imports that define them.
+test "a name used only in a quotation"
+    "qlib.sl" "word qword 1 end\n" write-scratch 2drop
+    "q.sl" "import stdlib.sl\nimport ./qlib.sl\nword mk `1 qword drop` emit end\nimmediate compile-only\nword main mk 0 end\n"
+    "--check -W unused-import -W unused" check-scratch
+    code 0 assert=
+    err "warning[" assert-not-contains
+end
+
+# A definition a macro emitted is linted where its text came from (the
+# macro's quotation), as the uses of a macro's arguments are.
+test "lints in a macro's text"
+    "em.sl" "import stdlib.sl\nmacro defw (name) `word $name 1 if 2 else 3 end end` emit ;\ndefw made\nword main 0 end\n"
+    "--check -W idiom -W unused" check-scratch
+    err "em.sl:2:31\n" assert-contains
+    err "'made' is never used\n  --> " assert-contains
+    err "em.sl:2:20\n" assert-contains
+    "mc.sl" "import stdlib.sl\nmacro wn (cond expr) `$cond if 0 else $expr end` emit ;\nword main\n    wn 0 55 drop\n    0\nend\n"
+    "--check -W idiom" check-scratch
+    err "the condition is always false" assert-contains
+    err "mc.sl:4:8\n" assert-contains
+end
+
+test "-W typed-effects in a compile-only body"
+    "cs.sl" "import stdlib.sl\nextern char* strcpy(char* dst, const char* src)\n#fill [*] -> [* | c]\nword fill\n    64 alloc\n    with p in\n        p @ \"seven\" strcpy drop\n        p @ c@\n        p @ 64 free\n    end\nend\ncompile-only\nword main 0 end\n"
+    "--check -W typed-effects" check-scratch
+    err "'strcpy' takes cstr on top, but a string literal leaves str" assert-contains
+    err "cs.sl:7:21\n" assert-contains
+end
+
+# (ü: two bytes, one character)
+test "a bad escape's length counts characters"
+    "esc.sl" "import stdlib.sl\nword main \"\\q ü\" drop 0 end\n"
+    "--check --diagnostics-format json" check-scratch
+    err "\"code\":\"lexer-invalid-escape\"" assert-contains
+    err "\"line\":2,\"column\":11,\"length\":6," assert-contains
+    "ch.sl" "import stdlib.sl\nword main 'üx' drop 0 end\n"
+    "--check --diagnostics-format json" check-scratch
+    err "\"code\":\"lexer-invalid-char-literal\"" assert-contains
+    err "\"line\":2,\"column\":11,\"length\":4," assert-contains
+end
+
+# ct-parser-set-pos back into an import's text: a redefinition read again
+# there is told in that file.
+test "-W redefine after the parser moved into an import"
+    "tests/general" root-path "parser_set_pos_into_import.sl --check --no-cache -W redefine --diagnostics-format json" lint-in
+    err records
+    with rs in
+        rs @ da_len 2 assert>=
+        0
+        rs @ da_len for
+            rs @ rs @ da_len r@ - da_get
+            with d in
+                d @ "code" json_get json_str "warning-redefine" streq if
+                    d @ "message" json_get json_str
+                    with m mn in
+                        m @ mn @ "inner-word" contains? if
+                            d @ "path" json_get json_str "import_helpers/rewind_inner.sl" ends_with? assert-true
+                            d @ "line" json_get json_int 4 assert=
+                            1 +
+                        end
+                        m @ mn @ "middle-word" contains? if
+                            d @ "path" json_get json_str "import_helpers/rewind_middle.sl" ends_with? assert-true
+                            d @ "line" json_get json_int 3 assert=
+                            1 +
+                        end
+                    end
+                end
+            end
+        end
+        2 assert=
+    end
+end
+
+# The fn DSL's rewrite rules, added after its words were defined, do not
+# keep --check from reading main's references.
+test "--check on a program of the fn DSL"
+    "extra_tests" root-path "fn_test.sl --check --no-cache" lint-in
+    code 0 assert=
+end
+
+# A SARIF log after a build: the program's assembly is not lost.
+test "a build with --diagnostics-format sarif"
+    "cr.sl" "import stdlib.sl\nword main \"hi\" puts 0 end\n" write-scratch
+    with p pn in
+        scratch "--no-cache --diagnostics-format sarif -o cr " p @ pn @ str_cat lint-in
+        code 0 assert=
+        err "\"version\":\"2.1.0\"" assert-contains
+        "cr" scratch-path cmd_new run
+        code 0 assert=
+        out "hi\n" assert-str=
+    end
+end

@@ -1,0 +1,14 @@
+import stdlib.sl
+
+# `here` emitted by a macro: the place of the `here` token in the macro's
+# text (its line and column; the file's name is left out).
+macro wh `here` emit ;
+
+#tail [*, addr | n] -> [*, addr | n]
+# The text after its first ':'.
+word tail
+    while dup 0 > if over c@ ':' != else 0 end do 1 - swap 1 + swap end
+    dup 0 > if 1 - swap 1 + swap end
+end
+
+word main wh tail puts cr 0 end

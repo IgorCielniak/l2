@@ -1,0 +1,6 @@
+{
+  "description": "two words with a label of the same name, at -O0",
+  "compile_args": [
+    "-O0"
+  ]
+}

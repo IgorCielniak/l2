@@ -8745,19 +8745,37 @@ word scan-quoted
     end
 end
 
+#asm-quote-skip [*] -> [* | flag]
+# Past a quote in an :asm body's text and its text, up to its match or
+# the line's end, when one is next (as l2c reads the body: a `}` there
+# does not close it).
+word asm-quote-skip
+    peek dup '\'' == over '"' == or swap '`' == or not if 0 ret end
+    peek
+    with q in
+        adv
+        while more if peek q @ != peek 10 != and else 0 end do
+            adv
+        end
+        more if peek q @ == if adv end end
+    end
+    1
+end
+
 #raw-skip [* | py?] -> [*]
 # Past an :asm (or :py) body's text, up to its `}` (`;` comments,
-# or `#` ones, run to the line's end).
+# or `#` ones, run to the line's end; an :asm body's quotes to their
+# match).
 word raw-skip
-    if '#' else ';' end
-    with c in
+    dup if '#' else ';' end
+    with py c in
         while more if peek '}' != else 0 end do
             peek c @ == if
                 while more if peek 10 != else 0 end do
                     adv
                 end
             else
-                adv
+                py @ if 0 else asm-quote-skip end not if adv end
             end
         end
     end
@@ -8963,6 +8981,27 @@ word scan-quotation
                 end
                 inner inner @ not !
                 continue
+            end
+            # (a string, a character literal and a comment in it are
+            # l2c's reader's tokens, or skipped by it: a backtick there
+            # closes nothing)
+            depth @ 0 == if
+                peek '#' == if
+                    while more if peek '\n' != else 0 end do adv end
+                    continue
+                end
+                peek '"' == peek '\'' == or if
+                    peek
+                    with q in
+                        adv
+                        while more if peek q @ != else 0 end do
+                            peek '\\' == if adv end
+                            more if adv end
+                        end
+                        more if adv end
+                    end
+                    continue
+                end
             end
             inner @ not depth @ 0 > and if
                 peek '"' == if
@@ -9433,11 +9472,11 @@ word fits?
     end
 end
 
-#parse-number [*] -> [*, value | ok]
-# value 1, or 0 0 when the token is not an integer (as l2c reads one: a
+#int-literal [*] -> [*, value, ok | range]
+# value 1 0, 0 0 0 when the token is not an integer (as l2c reads one: a
 # '_' only between digits, or once after the base's prefix; a decimal with
-# a leading zero is not one, "000" is).
-word parse-number
+# a leading zero is not one, "000" is), 0 0 1 when it is one past 64 bits.
+word int-literal
     tok @ tok-len @ 0 10 0 0 0 1 1 0
     with p n neg radix v digits big prev zero d0 in
         n @ 1 > if
@@ -9476,7 +9515,7 @@ word parse-number
             dup '_' == if
                 drop
                 prev @ if
-                    0 0 ret
+                    0 0 0 ret
                 end
                 prev 1 !
             else
@@ -9491,34 +9530,49 @@ word parse-number
                     digits digits @ 1 + !
                     prev 0 !
                 else
-                    drop 0 0 ret
+                    drop 0 0 0 ret
                 end
             end
             p p @ 1 + !
         end
         digits @ 0 == prev @ or if
-            0 0 ret
+            0 0 0 ret
         end
         radix @ 10 == d0 @ c@ '0' == and zero @ not and if
-            0 0 ret
+            0 0 0 ret
         end
         # (-2^63 .. 2^64 - 1)
         big @ neg @ v @ 0 < and v @ 1 63 shl != and or if
-            ct-tb-n @
-            with s in
-                "[lexer-integer-out-of-range] integer literal '" tb-append tok @ tok-len @ tb-append
-                "' does not fit in 64 bits (the range is -9223372036854775808 .. 18446744073709551615)" tb-append
-                s @ tb-take str-text fail-tok
-            end
+            0 0 1 ret
         end
         neg @ if
             0 v @ -
         else
             v @
         end
-        1
+        1 0
     end
 end
+
+#parse-number [*] -> [*, value | ok]
+# value 1, or 0 0 when the token is not an integer; one past 64 bits an
+# error.
+word parse-number
+    int-literal if
+        2drop
+        ct-tb-n @
+        with s in
+            "[lexer-integer-out-of-range] integer literal '" tb-append tok @ tok-len @ tb-append
+            "' does not fit in 64 bits (the range is -9223372036854775808 .. 18446744073709551615)" tb-append
+            s @ tb-take str-text fail-tok
+        end
+    end
+end
+
+#parse-number? [*] -> [*, value | ok]
+# As parse-number, one past 64 bits not an integer (where l2c only asks
+# whether the token is one: a priority, a { } list's size, a pattern).
+word parse-number? int-literal drop end
 
 #leading-zero? [*] -> [* | flag]
 # The token is a decimal integer with a leading zero ("007",
@@ -11369,7 +11423,8 @@ end
 #isc-text [*, text, n, path-addr | path-n] -> [*]
 # A file's text walked.
 word isc-text
-    64 8 * ct-alloc
+    # (the ifdef levels' states: 4096 kept, the levels past them not read)
+    4096 8 * ct-alloc
     with t n pa pn conds in
         0 1 0 0
         with i ls nc inactive in
@@ -11421,14 +11476,14 @@ word isc-text
                                                         d @ 2 + c@ 'n' == if not end
                                                     else 0 end
                                                     with active in
-                                                        nc @ 64 < if conds @ nc @ 8 * + active @ ! end
+                                                        nc @ 4096 < if conds @ nc @ 8 * + active @ ! end
                                                         nc nc @ 1 + !
                                                         active @ not if inactive inactive @ 1 + ! end
                                                     end
                                                 else d @ c@ 'd' == if
                                                     al @ if d @ as @ + al @ add-define end
                                                 else nc @ 0 > if
-                                                    d @ 1 + c@ 'l' == if
+                                                    d @ 1 + c@ 'l' == nc @ 4096 <= and if
                                                         conds @ nc @ 1 - 8 * + @
                                                         with was in
                                                             inactive @ was @ if 0 else 1 end == if
@@ -11437,8 +11492,12 @@ word isc-text
                                                             end
                                                         end
                                                     else
-                                                        nc nc @ 1 - !
-                                                        conds @ nc @ 8 * + @ not if inactive inactive @ 1 - ! end
+                                                        d @ 1 + c@ 'l' != if
+                                                            nc nc @ 1 - !
+                                                            nc @ 4096 < if
+                                                                conds @ nc @ 8 * + @ not if inactive inactive @ 1 - ! end
+                                                            end
+                                                        end
                                                     end
                                                 end end end
                                             end
@@ -12538,25 +12597,18 @@ end
 # here: the token's place, as "file:line:column" (the file's name without
 # its directory, the column from 0)
 word put-here
-    pool-free @ file @
-    with start f in
+    # (where the token's text came from, as l2c's token keeps its origin:
+    # a macro's text, not where it was expanded)
+    pool-free @ tok-place
+    with start l c f in
         f @ @ f @ 8 + @ over over dir-length
         with a n d in
             a @ d @ + n @ d @ - pool-append
         end
         ':' pool-byte
-        tok-line @ pool-dec
+        l @ pool-dec
         ':' pool-byte
-        tok @ f @ 40 + @ >= tok @ f @ 32 + @ < and if
-            tok @
-            while dup f @ 40 + @ > if dup 1 - c@ '\n' != else 0 end do
-                1 -
-            end
-            tok @ swap -
-        else
-            0
-        end
-        pool-dec
+        c @ 0 max pool-dec
         0 pool-byte
         start @ pool-free @ start @ - 1 - push-bytes
     end
@@ -12918,13 +12970,13 @@ end
 # taking the top of the stack.
 # The `with` scan's state, by block depth: the line of an `else` there (-1
 # none), whether the block is a `begin`, whether an `if`, and the `if`s an
-# else-chain continued there
-inline word ws-else wpos 0x1000 + end
-inline word ws-begin wpos 0x2000 + end
-inline word ws-isif wpos 0x3000 + end
-inline word ws-links wpos 0x4000 + end
-inline word fe-else wpos 0x5000 + end
-inline word ws-slot wpos 0x6000 + end
+# else-chain continued there (65536 depths each, in wpos's region)
+inline word ws-else wpos 0x80000 + end
+inline word ws-begin wpos 0x100000 + end
+inline word ws-isif wpos 0x180000 + end
+inline word ws-links wpos 0x200000 + end
+inline word fe-else wpos 0x280000 + end
+inline word ws-slot wpos 0x300000 + end
 
 #ws-free-ends-scan [* | in-def] -> [* | n]
 # The `end`s from the next token on that close blocks opened
@@ -13000,7 +13052,7 @@ inline :asm fe-mode { lea rax, [rel l2s_vars + 0x1d40]
 inline :asm fe-fe { lea rax, [rel l2s_vars + 0x1d38]
     sub r12, 8
     mov [r12], rax
-} ;         # the else lines by depth (1024 below 0)
+} ;         # the else lines by depth (32768 below 0)
 
 #fe-v [* | off] -> [* | addr]
 # The reading's own cell (off: 0 its counts (pos, depth, least
@@ -13072,8 +13124,8 @@ word fe-build
     lex-state tok-count @ 0 0 0
     with indef c e l d mf t n tl otc depth low ok in
         8 fe-v 0 ! 24 fe-v src-end @ ! 32 fe-v indef @ ! 40 fe-v 0 !
-        fe-fe @ 0 == if 2048 8 * halloc fe-fe swap ! end
-        fe-fe @ 1024 8 * + -1 !
+        fe-fe @ 0 == if 65536 8 * halloc fe-fe swap ! end
+        fe-fe @ 32768 8 * + -1 !
         cur @ 0 fe-add
         ok 1 !
         begin
@@ -13091,45 +13143,45 @@ word fe-build
                 end
             end
             "end" tok= if
-                depth @ 1024 + 8 * fe-fe @ + -1 !
+                depth @ 32768 + 8 * fe-fe @ + -1 !
                 depth depth @ 1 - !
                 depth @ low @ < if
                     low depth @ !
-                    depth @ -1024 < if ok 0 ! break end
-                    depth @ 1024 + 8 * fe-fe @ + -1 !
+                    depth @ -32768 < if ok 0 ! break end
+                    depth @ 32768 + 8 * fe-fe @ + -1 !
                 else
                     # (back at a level: its else's line marked)
-                    depth @ 1024 + 8 * fe-fe @ +
+                    depth @ 32768 + 8 * fe-fe @ +
                     dup @ -1 != if dup @ 1 bor ! else drop end
                 end
                 cur @ depth @ fe-add
                 continue
             end
             "if" tok= if
-                depth @ 1024 + 8 * fe-fe @ + @
+                depth @ 32768 + 8 * fe-fe @ + @
                 with v in
                     v @ -1 != if v @ 1 shr tok-line @ == else 0 end if
                         # (on its else's line, a block closed between them:
                         # one reading from inside that block takes the if for
                         # a block)
                         v @ 1 band if 40 fe-v cur @ ! ok 0 ! break end
-                        fe-mode @ if depth @ 1024 + 8 * fe-fe @ + -1 ! end
+                        fe-mode @ if depth @ 32768 + 8 * fe-fe @ + -1 ! end
                     else
                         depth depth @ 1 + !
-                        depth @ 1023 > if ok 0 ! break end
-                        depth @ 1024 + 8 * fe-fe @ + -1 !
+                        depth @ 32767 > if ok 0 ! break end
+                        depth @ 32768 + 8 * fe-fe @ + -1 !
                     end
                 end
                 continue
             end
             "else" tok= if
-                depth @ 1024 + 8 * fe-fe @ + tok-line @ 2 * !
+                depth @ 32768 + 8 * fe-fe @ + tok-line @ 2 * !
                 continue
             end
             "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or block-opener? or if
                 depth depth @ 1 + !
-                depth @ 1023 > if ok 0 ! break end
-                depth @ 1024 + 8 * fe-fe @ + -1 !
+                depth @ 32767 > if ok 0 ! break end
+                depth @ 32768 + 8 * fe-fe @ + -1 !
                 continue
             end
         again
@@ -13406,6 +13458,20 @@ end
 # it is seen.
 #control-word? [*] -> [* | flag]
 # The token is a control word (no definition takes its name).
+#literal-tok? [*] -> [* | flag]
+# The token is a number (one past 64 bits or with a leading zero too: an
+# error of its own) or a word pointer.
+word literal-tok?
+    tok @ c@
+    with c in
+        c @ '&' == if tok-len @ 1 > ret end
+        c @ is_digit? c @ '-' == or c @ '+' == or c @ '.' == or not if 0 ret end
+    end
+    int-literal or nip if 1 ret end
+    leading-zero? if 1 ret end
+    parse-float nip
+end
+
 word control-word?
     "if" tok= "while" tok= or "for" tok= or "begin" tok= or "match" tok= or
     "break" tok= or "continue" tok= or "ret" tok= or
@@ -13422,8 +13488,9 @@ word compile-token
     find-local dup -1 != if dup pv-local-text 3 "__wl_0_0" lg-op push-local ret end
     drop
     body-form? if ret end
-    # (a control word is one whatever is defined of its name, as in l2c)
-    control-word? not if
+    # (a control word is one whatever is defined of its name, as in l2c;
+    # a literal too: l2c reads literals before it looks a name up)
+    control-word? literal-tok? or not if
         find-word dup 0 != if dup lg-call call-entry ret end
         drop
     end
@@ -14122,12 +14189,17 @@ word bl-put
 end
 
 word compile-bss-list
-    nbss @ 0
-    with k count in
+    nbss @ 0 tok-line @ tok-column
+    with k count ol oc in
         begin
             token
             tok-len @ 0 == if
-                "unterminated { list" fail
+                ct-tb-n @
+                with s in
+                    "[parser-bss-list-invalid] " tb-append ol @ tb-dec ":" tb-append oc @ tb-dec
+                    ": unterminated '{' list (missing '}')" tb-append
+                    s @ tb-take str-text fail
+                end
             end
             "}" tok= if
                 break
@@ -14136,13 +14208,11 @@ word compile-bss-list
                 char-value
             else
                 parse-number not if
-                    drop parse-float not if
-                        ct-tb-n @
-                        with s in
-                            "[parser-bss-list-invalid] only int/char literals are allowed in '{}' lists; got '" tb-append
-                            tok @ tok-len @ tb-append "'" tb-append
-                            s @ tb-take str-text fail
-                        end
+                    ct-tb-n @
+                    with s in
+                        "[parser-bss-list-invalid] only int/char literals are allowed in '{}' lists; got '" tb-append
+                        tok @ tok-len @ tb-append "'" tb-append
+                        s @ tb-take str-text fail
                     end
                 end
             end
@@ -14152,18 +14222,30 @@ word compile-bss-list
             count count @ 1 + !
         again
         count @
+        # (a size :N after it, the token taken only when N is an integer,
+        # as l2c's)
         peek-token
         with pa pn in
             pn @ 1 > if pa @ c@ ':' == else 0 end if
-                token
-                tok tok @ 1 + ! tok-len tok-len @ 1 - !
-                parse-number if
-                    nip
-                    dup count @ < if
-                        "a { } list has more values than its size" fail-tok
+                tok @ tok-len @
+                with ot on in
+                    tok pa @ 1 + ! tok-len pn @ 1 - !
+                    parse-number?
+                    tok ot @ ! tok-len on @ !
+                    if
+                        token
+                        nip
+                        dup count @ < if
+                            ct-tb-n @
+                            with z s in
+                                "[parser-bss-list-invalid] " tb-append ol @ tb-dec ":" tb-append oc @ tb-dec
+                                ": '{}' list has more values than its size " tb-append z @ tb-idec
+                                s @ tb-take str-text fail
+                            end
+                        end
+                    else
+                        drop
                     end
-                else
-                    drop
                 end
             end
         end
@@ -14338,25 +14420,353 @@ word mn-test
     end
 end
 
-#pattern-value [*] -> [* | value]
-# Of a pattern's integer, character or const.
-word pattern-value
-    tok @ c@ '\'' == if
-        char-value ret
+#text-skip [*, p | e] -> [* | p']
+# Past blanks and comments.
+word text-skip
+    with p e in
+        begin
+            p @ e @ >= if p @ ret end
+            p @ c@ '#' == if
+                while p @ e @ < if p @ c@ '\n' != else 0 end do p p @ 1 + ! end
+                continue
+            end
+            p @ c@ is_space? not if p @ ret end
+            p p @ 1 + !
+        again
     end
-    parse-number if
-        ret
+end
+
+#text-token-end [*, p | e] -> [* | q]
+# Where the token at p ends (a character literal at its closing quote's
+# end).
+word text-token-end
+    with p e in
+        p @ c@ '\'' == if
+            p @ 1 +
+            while dup e @ < if dup c@ '\'' != else 0 end do
+                dup c@ '\\' == if 1 + end
+                1 +
+            end
+            dup e @ < if 1 + end
+            ret
+        end
+        p @
+        while dup e @ < if dup c@ dup is_space? swap '#' == or not else 0 end do 1 + end
     end
-    drop
-    find-word dup 0 != if
-        dup 32 + @ 1 == if
-            dup 40 + @ tok swap !
-            48 + @ tok-len swap !
-            pattern-value ret
+end
+
+#text-value [*, addr | n] -> [*, value | ok]
+# The text as a pattern's value: an integer or a character literal.
+word text-value
+    tok @ tok-len @
+    with a n ot on in
+        tok a @ ! tok-len n @ !
+        n @ 2 >= if a @ c@ '\'' == a @ n @ + 1 - c@ '\'' == and else 0 end if
+            char-literal-ok? if char-value 1 else 0 0 end
+        else
+            parse-number?
+        end
+        tok ot @ ! tok-len on @ !
+    end
+end
+
+#text-one-literal [*, start | end] -> [*, value | ok]
+# The text of a word's body: one integer or character literal, then its end.
+word text-one-literal
+    swap over text-skip
+    with fe p in
+        p @ fe @ >= if 0 0 ret end
+        p @ fe @ text-token-end
+        with q in
+            q @ fe @ text-skip
+            with r in
+                r @ 3 + fe @ <= if r @ 3 "end" s= else 0 end
+                r @ 3 + fe @ < if r @ 3 + c@ dup is_space? swap '#' == or else 1 end and
+                not if 0 0 ret end
+            end
+            p @ q @ over - text-value
         end
     end
+end
+
+#word-literal-note [*, start, file | entry] -> [*]
+# The word's body, read from start in the file to here, kept when it is
+# one integer or character literal (l2c's match takes the word for a
+# constant): in mlit, the entry and the value.
+word word-literal-note
+    with s f e in
+        f @ file @ != s @ cur @ > or if ret end
+        s @ cur @ text-one-literal not if drop ret end
+        mlit-n @
+        with v i in
+            # (room for 16, then twice as many each time it is full)
+            i @ 0 == if mlit 16 16 * halloc ! end
+            i @ 16 >= i @ dup 1 - band 0 == and if mlit mlit @ i @ 2 * 16 * hrealloc ! end
+            mlit @ i @ 16 * + e @ !
+            mlit @ i @ 16 * + 8 + v @ !
+            mlit-n i @ 1 + !
+        end
+    end
+end
+
+#word-literal-value [* | entry] -> [*, value | ok]
+# The value of a word whose body is one integer or character literal,
+# which l2c's match takes for a constant.
+word word-literal-value
+    with e in
+        e @ 32 + @ 2 == if
+            e @ 56 + @
+            with f in
+                f @ 0 == if 0 0 ret end
+                e @ 40 + @ dup f @ 40 + @ < swap f @ 32 + @ >= or if 0 0 ret end
+                e @ 40 + @ f @ 32 + @ text-one-literal
+            end
+            ret
+        end
+        0
+        with i in
+            while i @ mlit-n @ < do
+                mlit @ i @ 16 * + @ e @ == if mlit @ i @ 16 * + 8 + @ 1 ret end
+                i i @ 1 + !
+            end
+        end
+        0 0
+    end
+end
+
+#pattern-value? [*] -> [*, value | ok]
+# Of a pattern's integer, character, const (its value one of those) or
+# word whose body is one, as l2c's match takes a name.
+word pattern-value?
+    tok @ tok-len @ text-value if 1 ret end
     drop
-    "invalid pattern" fail-tok
+    find-word
+    with e in
+        e @ 0 == if 0 0 ret end
+        e @ 32 + @ 1 == if e @ 40 + @ e @ 48 + @ text-value ret end
+        e @ word-literal-value
+    end
+end
+
+#match-late [*, line | column] -> [* | id]
+# The token, a name not defined yet, tested by the match at line and
+# column: l2c reads its value when it emits the match, after the whole
+# program, so the test compares with __l2s_mvID, written at the end
+# (put-late-matches), and an error then if it is no constant
+# (match-late-check).  Each record: the name (a copy: address, length),
+# the file, line and column, the definition, at 48 the value and at 56
+# whether there is one.
+word match-late
+    with l c in
+        find-word 0 != if l @ c @ pattern-fail end
+        tok @ tok-len @ ".." has-text? if l @ c @ pattern-fail end
+        tok @ c@
+        with b in
+            b @ is_alpha? b @ '_' == or b @ 128 >= or not if l @ c @ pattern-fail end
+        end
+        mlate-n @
+        with i in
+            # (room for 16, then twice as many each time it is full)
+            i @ 0 == if mlate 16 64 * halloc ! end
+            i @ 16 >= i @ dup 1 - band 0 == and if mlate mlate @ i @ 2 * 64 * hrealloc ! end
+            mlate @ i @ 64 * +
+            with r in
+                tok-len @ 1 + halloc
+                with m in
+                    tok-len @ for m @ r@ 1 - + tok @ r@ 1 - + c@ c! end
+                    r @ m @ !
+                end
+                r @ 8 + tok-len @ ! r @ 16 + file @ ! r @ 24 + l @ ! r @ 32 + c @ !
+                r @ 40 + cur-def @ ! r @ 48 + 0 ! r @ 56 + 0 !
+            end
+            mlate-n i @ 1 + !
+            i @
+        end
+    end
+end
+
+#match-late-check [*] -> [*]
+# The names of match-late read (the program is whole): of a definition
+# written, l2c's error when one is no constant.
+word match-late-check
+    mlate-n @ 0 == if ret end
+    tok @ tok-len @ file @ cur-def @
+    with ot on of od in
+        mlate-n @ for
+            mlate @ mlate-n @ r@ - 64 * +
+            with r in
+                tok r @ @ ! tok-len r @ 8 + @ ! file r @ 16 + @ !
+                pattern-value? if
+                    r @ 48 + swap ! r @ 56 + 1 !
+                else
+                    drop
+                    r @ 40 + @
+                    with d in
+                        d @ 0 == if 1 else d @ 88 + @ 0 >= end
+                    end
+                    if
+                        cur-def r @ 40 + @ !
+                        r @ 24 + @ r @ 32 + @ pattern-fail
+                    end
+                end
+            end
+        end
+        tok ot @ ! tok-len on @ ! file of @ ! cur-def od @ !
+    end
+end
+
+#put-late-matches [*] -> [*]
+# The values of match-late's names (in .data).
+word put-late-matches
+    0
+    with i in
+        while i @ mlate-n @ < do
+            "__l2s_mv" type i @ put-dec ": dq " type mlate @ i @ 64 * + 48 + @ put-hex nl
+            i i @ 1 + !
+        end
+    end
+end
+
+#pattern-fail [*, line | column] -> (does not return)
+# The token is no value a match can test (l2c's error, at the match).
+word pattern-fail
+    ct-tb-n @
+    with l c s in
+        "[match-pattern-invalid] '" tb-append tok @ tok-len @ tb-append
+        "' is not a value a match in runtime code can test: an integer, a character, a string, a range (lo..hi) or a constant" tb-append
+        s @ tb-take str-text l @ c @ match-emit-fail
+    end
+end
+
+#pattern-error-at [*, start, line, column | len] -> (does not return)
+# The text from start on in ct-tb, an error of a pattern as l2c's parser
+# has it ("... at L:C"), at that place.
+word pattern-error-at
+    with s l c n in
+        " at " tb-append l @ tb-dec ":" tb-append c @ tb-dec
+        dg-col c @ ! dg-len n @ ! dg-line l @ !
+        s @ tb-take str-text 0 0 file @ l @ fail-at
+    end
+end
+
+#pattern-form-check [*] -> [*]
+# The token is none of the rewrite-only forms l2c's parser refuses in a
+# pattern: $*..., !X, or a text ending with ?, * or +.
+word pattern-form-check
+    tok @ tok-len @
+    with a n in
+        n @ 1 > if
+            ct-tb-n @
+            with s in
+                a @ c@ '$' == a @ 1 + c@ '*' == and if
+                    "[match-pattern-invalid] '" tb-append a @ n @ tb-append
+                    "' is a rewrite-only form; write '\\" tb-append a @ n @ tb-append "' for the literal" tb-append
+                    s @ tok-line @ tok-column n @ pattern-error-at
+                end
+                a @ c@ '!' == if
+                    "[match-pattern-invalid] '" tb-append a @ n @ tb-append
+                    "' (negation) is a rewrite-only form; write '\\" tb-append a @ n @ tb-append
+                    "' for the literal" tb-append
+                    s @ tok-line @ tok-column n @ pattern-error-at
+                end
+                a @ n @ + 1 - c@
+                with q in
+                    q @ '?' == q @ '*' == or q @ '+' == or if
+                        "[match-pattern-invalid] '" tb-append a @ n @ tb-append
+                        "' ends with the rewrite quantifier '" tb-append q @ tb-byte "'; write '\\" tb-append
+                        a @ n @ tb-append "' for the literal" tb-append
+                        s @ tok-line @ tok-column n @ pattern-error-at
+                    end
+                end
+            end
+        end
+    end
+end
+
+#default-pattern? [*, alternatives | tokens] -> [* | flag]
+# The token is the pattern's only one and _: the default clause, [_].
+word default-pattern?
+    with na nt in
+        "_" tok= not if 0 ret end
+        na @ 0 != nt @ 1 != or if 0 ret end
+        peek-token "]" s=
+    end
+end
+
+#pattern-range-end [*, addr | n] -> [*, value | ok]
+# One end of a pattern's lo..hi: decimal, or hex after 0x, after an
+# optional '-' (as l2c's).
+word pattern-range-end
+    0 0 0
+    with a n i v hex in
+        n @ 0 > if
+            a @ c@ '-' == if i 1 ! end
+        end
+        n @ i @ 2 + > if
+            a @ i @ + c@ '0' == if
+                a @ i @ + 1 + c@ dup 'x' == swap 'X' == or if hex 1 ! i i @ 2 + ! end
+            end
+        end
+        i @ n @ >= if 0 0 ret end
+        hex @ if 16 else 10 end
+        with base in
+            while i @ n @ < do
+                a @ i @ + c@ digit-value
+                dup base @ >= if drop 0 0 ret end
+                v v @ base @ * rot + !
+                i i @ 1 + !
+            end
+        end
+        a @ c@ '-' == if 0 v @ - else v @ end 1
+    end
+end
+
+#match-cells-ahead [*] -> [* | cells]
+# A match whose clauses so far test no value: the cells of its value, 2 a
+# string's or 1 a number's, as the next clause that tests one has it, read
+# ahead (l2c reads the whole match before it emits it): a '[' at the
+# match's depth, its first value before a ']' followed by => or when.
+word match-cells-ahead
+    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
+    with c e l d t n tl otc in
+        0 0 0 0 1 0
+        with depth hdr hk cand cells eline in
+            begin
+                token
+                tok-len @ 0 == mdepth @ d @ < or "word" tok= or if break end
+                cand @ if
+                    "=>" tok= "when" tok= or if cells cand @ ! break end
+                    cand 0 !
+                end
+                hdr @ if
+                    "]" tok= if hdr 0 ! cand hk @ ! continue end
+                    hk @ 0 == if
+                        "*" tok= "_" tok= or "|" tok= or "," tok= or not if
+                            hk tok @ c@ '"' == if 2 else 1 end !
+                        end
+                    end
+                    continue
+                end
+                "[" tok= depth @ 0 == and if hdr 1 ! hk 0 ! continue end
+                "else" tok= if eline tok-line @ ! continue end
+                "if" tok= if
+                    tok-line @ eline @ != if depth depth @ 1 + ! end
+                    continue
+                end
+                "while" tok= "for" tok= or "begin" tok= or "match" tok= or "with" tok= or if
+                    depth depth @ 1 + !
+                    continue
+                end
+                "end" tok= "again" tok= or if
+                    depth @ 0 == if break end
+                    depth depth @ 1 - ! eline 0 !
+                end
+            again
+            cells @
+        end
+        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
+        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+    end
 end
 
 #put-cmp [* | value] -> [*]
@@ -14365,26 +14775,24 @@ word put-cmp
     "    cmp rax, rbx" say
 end
 
-#number-test [* | hit] -> [*]
-# The test of a number (or a range of them).
+#number-test [*, hit, line | column] -> [*]
+# The test of a number (or a range of them, lo..hi as l2c's parser reads
+# it: else the text is a value), in the match at line and column.
 word number-test
-    tok @ tok-len @ 0
-    with a n at in
-        n @ 2 > if
-            n @ 2 - for
-                at @ 0 == if
-                    a @ n @ 1 - r@ - + dup c@ '.' == swap 1 + c@ '.' == and if
-                        n @ 1 - r@ -
-                        dup 0 > if at swap ! else drop end
-                    end
-                end
-            end
+    tok @ tok-len @ 0 0 0
+    with ml mc a n k rlo rhi in
+        # (the first "..")
+        0
+        while dup n @ 1 - < if a @ over + dup c@ '.' == swap 1 + c@ '.' == and not else 0 end do 1 + end
+        k swap !
+        k @ n @ 1 - < if
+            k @ 0 > k @ 2 + n @ < and if a @ k @ + 2 + n @ k @ - 2 - ".." has-text? not else 0 end
+            if a @ k @ pattern-range-end swap rlo swap ! else 0 end
+            if a @ k @ + 2 + n @ k @ - 2 - pattern-range-end swap rhi swap ! else 0 end
+            not if k n @ ! end
         end
-        at @ 0 > if
-            tok-len at @ ! pattern-value
-            tok a @ at @ + 2 + ! tok-len n @ at @ - 2 - ! pattern-value
-            tok a @ ! tok-len n @ !
-            new-label
+        k @ n @ 1 - < if
+            rlo @ rhi @ new-label
             with hit lo hi out in
                 lo @ hi @ > if
                     ct-tb-n @
@@ -14404,8 +14812,18 @@ word number-test
                 out @ def-label
             end
         else
-            "    mov rax, [r12]" say
-            pattern-value dup 0 swap 0 0 0 mn-test put-cmp
+            pattern-value? if
+                "    mov rax, [r12]" say
+                dup 0 swap 0 0 0 mn-test put-cmp
+            else
+                # (a name defined later: its value read at the end, the
+                # match then no jump table nor SSA form's)
+                drop ml @ mc @ match-late
+                3 0 0 0 0 mn-test
+                mn-cur @ if mn-cur @ 32 + 1 ! end
+                "    mov rax, [r12]" say
+                "    cmp rax, [rel __l2s_mv" type put-dec "]" say
+            end
             "    je " type put-label nl
         end
     end
@@ -14448,16 +14866,12 @@ word mk-byte+
 end
 
 #mk-duplicate [*, keys, key, line, column, file | guarded] -> [*]
-# A clause's pattern checked against the unguarded clauses' before it: the
+# A clause's pattern (not the default's, [_]) checked against the
+# unguarded clauses' before it: the
 # same pattern again can never be selected (l2c's warning, at its '['); the
 # key kept when the clause has no guard (a guard may fail).
 word mk-duplicate
     with ks k l c f g in
-        # (the default clause, [_], is none of them)
-        k @ str-text
-        with a n in
-            n @ 3 == if a @ c@ 2 == a @ 1 + c@ 1 == and a @ 2 + c@ 'W' == and else 0 end if ret end
-        end
         0
         ks @ @ for
             ks @ r@ 1 - list-at val@ nip str-text k @ str-text s= or
@@ -14734,8 +15148,8 @@ word compile-match-clauses
                 tb-dsp-at s @ tb-take str-text fail
             end
         end
-        list-make
-        with keys in
+        list-make 0
+        with keys hasdef in
         begin
             # (the clause's '[' and its pattern's key)
             tok-place
@@ -14746,27 +15160,83 @@ word compile-match-clauses
                 hit @ 9 rc-name-label
                 mn-cur sr @ ! hit @ next @ mn-clause
                 ml @ mc @ match-frame
+                # (as l2c's parser reads a pattern: its tokens in the
+                # alternative, its elements, a ',' or an element next, the
+                # alternatives before it, a default [_], more than one
+                # element, the last token's place)
+                0 0 1 0 0 0 0 0
+                with nt ne ex na isdef multi pl pc in
                 begin
                     token
                     tok-len @ 0 == if
                         "unterminated pattern" fail
                     end
+                    "]" tok= "|" tok= or if
+                        nt @ 0 == if
+                            ct-tb-n @ "[match-pattern-invalid] empty alternative in pattern" tb-append
+                            "|" tok= if
+                                tok-line @ tok-column 1 pattern-error-at
+                            end
+                            na @ if pl @ pc @ 1 pattern-error-at end
+                            ol @ oc @ 1 + 1 pattern-error-at
+                        end
+                        ex @ if
+                            ct-tb-n @ "[match-pattern-invalid] trailing ',' in pattern" tb-append
+                            pl @ pc @ 1 pattern-error-at
+                        end
+                    end
                     "]" tok= if
                         ctl-n ctl-n @ 1 - !
                         break
                     end
+                    pl tok-line @ ! pc tok-column !
+                    "|" tok= if
+                        na na @ 1 + ! nt 0 ! ne 0 ! ex 1 !
+                        key key @ 2 mk-byte+ !
+                        continue
+                    end
+                    nt nt @ 1 + !
+                    ex @ not if
+                        "," tok= not if
+                            ct-tb-n @ "[match-pattern-invalid] expected ',' between pattern elements, got '" tb-append
+                            tok @ tok-len @ tb-append "'" tb-append
+                            tok-line @ tok-column tok-len @ pattern-error-at
+                        end
+                        ex 1 !
+                        continue
+                    end
+                    "," tok= if
+                        ct-tb-n @ "[match-pattern-invalid] empty pattern element" tb-append
+                        tok-line @ tok-column 1 pattern-error-at
+                    end
+                    ex 0 ! ne ne @ 1 + !
+                    # (an escaped token: its text after the '\')
+                    "\\" tok= if
+                        token
+                    else
+                        tok @ c@ '\\' == if
+                            tok tok @ 1 + ! tok-len tok-len @ 1 - !
+                        else
+                            pattern-form-check
+                        end
+                    end
+                    # (one value an alternative in runtime code: l2c's error
+                    # when it emits the match)
+                    ne @ 1 > if multi 1 ! continue end
                     tok @ c@ '$' == tok-len @ 1 > and if
                         "[match-pattern-invalid] bindings ($name) in a match pattern are compile-time only"
                         ml @ mc @ match-emit-fail
                     end
-                    "|" tok= if
-                        key key @ 2 mk-byte+ !
+                    key key @ 1 mk-byte+ !
+                    na @ nt @ default-pattern? if
+                        isdef 1 !
+                        4 0 0 0 0 mn-test
+                        hit @ jump
                         continue
                     end
-                    key key @ 1 mk-byte+ !
-                    "_" tok= "*" tok= or if
+                    "*" tok= if
                         key key @ "W" mk-key+ !
-                        "_" tok= if 4 else 3 end 0 0 0 0 mn-test
+                        3 0 0 0 0 mn-test
                         hit @ jump
                         continue
                     end
@@ -14789,18 +15259,34 @@ word compile-match-clauses
                             ml @ mc @ match-emit-fail
                         end
                         cells 1 !
-                        hit @ number-test
+                        hit @ ml @ mc @ number-test
                     end
                 again
                 cells @ 0 == if
-                    cells 1 !
+                    cells match-cells-ahead !
                 end
                 next @ jump
                 0 cfg-mark!
                 hit @ def-label
                 1 cfg-mark!
                 token
-                keys @ key @ ol @ oc @ of @ "when" tok= mk-duplicate
+                isdef @ "when" tok= and if
+                    ml @ mc @ match-frame
+                    ct-tb-n @ "[match-pattern-invalid] the default clause '[_]' takes no guard" tb-append
+                    tok-line @ tok-column tok-len @ pattern-error-at
+                end
+                hasdef @ if
+                    ml @ mc @ match-frame
+                    ct-tb-n @ "[match-pattern-invalid] the default clause '[_]' must be the last clause" tb-append
+                    ol @ oc @ 1 + 1 pattern-error-at
+                end
+                isdef @ if hasdef 1 ! end
+                multi @ if
+                    "[match-pattern-invalid] a match pattern in runtime code is one value ([a | b] for alternatives)"
+                    ml @ mc @ match-emit-fail
+                end
+                isdef @ not if keys @ key @ ol @ oc @ of @ "when" tok= mk-duplicate end
+                end
                 "when" tok= if
                     sr @ if sr @ sr @ 16 + @ 1 - 0 max mn-clause-at 32 + 1 ! end
                     cells @ 2 == if
@@ -15156,7 +15642,7 @@ end
 # The blocks open in a macro's body as it is read, by depth (from 1): line,
 # column, kind (1 while_open, 2 while, 3 if, 4 for, 5 begin, 6 with, 7
 # match, 8 else)
-inline word mb-blocks wpos 0x7000 + end
+inline word mb-blocks wpos 0x380000 + end
 
 #mb-match-check [* | depth] -> [*]
 # A match in a macro's body followed by a clause, as l2c's parser reads
@@ -18338,6 +18824,22 @@ inline :asm ns-skips { lea rax, [rel l2s_vars + 0x4460]
     mov [r12], rax
 } ;     # the text's import ... only lines, not renamed (start, end; 64)
 inline :asm ns-nskip { lea rax, [rel l2s_vars + 0x4468]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm mlate { lea rax, [rel l2s_vars + 0x4470]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the names a match tests that are not defined where it is (64 bytes each, see match-late)
+inline :asm mlate-n { lea rax, [rel l2s_vars + 0x4478]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm mlit { lea rax, [rel l2s_vars + 0x4480]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the words whose body is one literal (entry, value; see word-literal-note)
+inline :asm mlit-n { lea rax, [rel l2s_vars + 0x4488]
     sub r12, 8
     mov [r12], rax
 } ;
@@ -49463,8 +49965,10 @@ word compile-word
     cur-def last-entry @ !
     check-regular
     in-rword 1 ! ct-taint 0 !
+    cur @ file @ >r >r
     last-entry @ lg-begin
     -1 0 0 block-body expect-end
+    r> r> last-entry @ word-literal-note
     # (a block compile-time code opened outside a definition is l2c's
     # innermost still: the definition's end closes it, and the definition
     # goes on to the next end)
@@ -50135,7 +50639,7 @@ word compile-asm
                     adv
                 end
             else
-                adv
+                asm-quote-skip not if adv end
             end
         end
         more not if
@@ -51147,7 +51651,7 @@ word compile-forms
         end
         "priority" tok= if
             pr-tok dsp @ ! pr-len dsp-len @ ! pr-line dsp-line @ ! pr-file dsp-file @ !
-            token parse-number not if
+            token parse-number? not if
                 ct-tb-n @
                 with s in
                     "[parser-priority-invalid] invalid priority '" tb-append tok @ tok-len @ tb-append "' at " tb-append
@@ -51705,19 +52209,25 @@ end
 
 #tb-pv-string [*, addr | n] -> [*]
 # A string literal's token (quotes and escapes) as l2c's preview
-# writes its value, quoted (a \0 is l2c's 0xff, its NUL in decoded text).
+# writes its value, quoted (a \0 is l2c's 0xff, its NUL in decoded text;
+# for --emit-ir a 0xff byte is followed by 1 for a \0 and 2 for itself,
+# as l2c's decoded text has them, see tb-ir-escaped).
 word tb-pv-string
     with a n in
         '"' tb-byte
         a @ 1 + n @ 2 - 0
         with p k stop in
             while k @ 0 > stop @ not and do
-                p @ c@
-                dup '\\' == k @ 1 > and if
-                    drop p p @ 1 + ! k k @ 1 - ! p @ c@ escape
-                    dup 0 == if drop 0xff end
+                p @ c@ 2
+                over '\\' == k @ 1 > and if
+                    2drop p p @ 1 + ! k k @ 1 - ! p @ c@ escape 2
+                    over 0 == if 2drop 0xff 1 end
                 end
-                dup 0 == if drop stop 1 ! else pv-esc-byte end
+                over 0 == if
+                    2drop stop 1 !
+                else
+                    over 0xff == opt-ir @ and if swap pv-esc-byte tb-byte else drop pv-esc-byte end
+                end
                 p p @ 1 + ! k k @ 1 - !
             end
         end
@@ -51905,7 +52415,7 @@ word pv-line-log
             tok @ tok-len @
             with ta tn in
                 tok a @ ! tok-len n @ !
-                parse-number not if drop 0 end
+                parse-number? not if drop 0 end
                 tok ta @ ! tok-len tn @ !
             end
             1 swap 0 lg-put ret
@@ -53167,7 +53677,14 @@ word tb-ir-escaped
                         c @ tb-byte a @ i @ + 1 + c@ tb-byte i i @ 1 + !
                     else c @ '\t' == if "\\t" tb-append else
                     c @ '\r' == if "\\r" tb-append else
-                    c @ 0xff == if "\\x00" tb-append else
+                    c @ 0xff == if
+                        # (a \0, tagged 1, or a 0xff byte, tagged 2)
+                        i @ 1 + n @ < if a @ i @ + 1 + c@ else 0 end
+                        with g in
+                            g @ 2 == if c @ tb-byte else "\\x00" tb-append end
+                            g @ 1 == g @ 2 == or if i i @ 1 + ! end
+                        end
+                    else
                     c @ 32 < c @ 127 == or if
                         "\\x" tb-append
                         c @ 4 shr "0123456789abcdef" drop + c@ tb-byte
@@ -54918,6 +55435,7 @@ word epilogue
         end
     end
     put-flts
+    put-late-matches
     opt-se @ if
         # (meta.sl's `extern l2_source_catalog:weak` made a comment: the
         # catalog is defined below, and nasm 2.x does not take an extern of
@@ -74593,6 +75111,7 @@ word main
     check-refs
     check-taints
     check-irecs
+    match-late-check
     drop-unused
     # (without dead code removal the labels after the words stay, named
     # or not)

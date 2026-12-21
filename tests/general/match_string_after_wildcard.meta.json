@@ -1,0 +1,3 @@
+{
+  "description": "a string match whose first clause is [*] with a guard takes the string's two cells"
+}

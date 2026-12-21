@@ -1,0 +1,3 @@
+{
+  "description": "a runtime match's names: consts and words whose body is one literal, defined before the match or after it"
+}

@@ -18601,6 +18601,7 @@ typedef struct {
     int nframe_locals;
     Word **words;           /* the words the ops name (an op that names none: NULL), looked up once */
     IntVec lists;           /* list literals open: the stack's depth at `[` and its block, in pairs */
+    const char *word;       /* the definition's name (a match's errors name it) */
 } IrBuilder;
 
 static void ir_fail(IrBuilder *b, char *why);
@@ -20693,9 +20694,21 @@ static void ir_build_ops(IrBuilder *b, OpVec *ops, Word **words) {
                 if (!b->st.rvals.len) ir_fail(b, str_dup("a for loop's exit without its counter"));
                 else b->st.rvals.len--;
                 break;
-            case OP_MATCH_SELECT:
+            case OP_MATCH_SELECT: {
+                /* (its errors at the match, in the word, as where the word
+                 * is emitted: a word may be built before that) */
+                SourceLocation *loc = g_emit_loc;
+                const char *word = g_emit_word;
+                bool in_emission = g_in_emission;
+                if (op->loc) g_emit_loc = op->loc;
+                if (b->word) g_emit_word = b->word;
+                g_in_emission = true;
                 ir_match(b, (MatchSpec *)op->data.ptr);
+                g_emit_loc = loc;
+                g_emit_word = word;
+                g_in_emission = in_emission;
                 break;
+            }
             case OP_RET:
                 ir_ret(b);
                 break;
@@ -28262,6 +28275,7 @@ static bool ir_flatten_word(IrBuilder *b, Definition *def, OpVec *ops) {
 static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec *ops) {
     memset(b, 0, sizeof *b);
     b->ctx = ctx;
+    b->word = def->name;
     strmap_init(&b->minbase);
     strmap_init(&b->memmode);
     strmap_init(&b->flat);

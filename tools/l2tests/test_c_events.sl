@@ -136,6 +136,29 @@ word main 0 end
     end
 end
 
+#deep-ifdefs [*] -> [*, addr | len]
+# A file of 70 nested ifndef levels around a definition, an elsedef at the
+# deepest.
+word deep-ifdefs
+    256 strbuf_new
+    70 for "ifndef NOPE\n" strbuf_append end
+    "word inc_value 7 end\nelsedef\nword inc_value 8 end\n" strbuf_append
+    70 for "endif\n" strbuf_append end
+    strbuf_detach
+end
+
+test "an import's events with more ifdef levels than 64"
+    "inc.sl" deep-ifdefs write-scratch 2drop
+    "import stdlib.sl
+import inc.sl
+word main inc_value drop 0 end
+" prog "--events-stream" cmd_arg "e.jsonl" cmd_arg run
+    code 0 assert=
+    "e.jsonl" rows names
+    dup "import.begin" has? assert-true
+    "import.end" has? assert-true
+end
+
 test "a value the stream cannot write fails the compile"
     "import stdlib.sl\nword setup " cycle-event str_cat " end\ncompile-time setup\nword main 0 end\n" str_cat
     prog "--events-stream" cmd_arg "e.jsonl" cmd_arg run

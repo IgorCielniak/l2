@@ -1,0 +1,3 @@
+{
+  "description": "a backtick in a string, a character literal or a comment inside a quotation does not end it"
+}

@@ -46863,9 +46863,10 @@ word b-inject
         l @ @ for
             l @ l @ @ r@ - list-at val@
             over 3 != if
-                ct-tb-n @
-                with k v t in
-                    "[ct-argument-type] ct-parser-inject: element " tb-append l @ @ r@ - tb-dec
+                # (the index taken here: r@ in a with reads its frame)
+                l @ @ r@ - ct-tb-n @
+                with k v i t in
+                    "[ct-argument-type] ct-parser-inject: element " tb-append i @ tb-dec
                     " is " tb-append k @ kind-text tb-append ", expected token" tb-append
                     t @ tb-take str-text fail-tok
                 end

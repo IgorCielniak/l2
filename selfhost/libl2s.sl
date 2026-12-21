@@ -147,7 +147,7 @@ inline :asm ev-flen { lea rax, [rel l2s_vars + 0x2880]
     mov [r12], rax
 } ;
 # what there was before the text: undone when it fails
-inline :asm m-nwords { lea rax, [rel l2s_vars + 0x2888]
+inline :asm m-nwords { lea rax, [rel l2s_vars + 0x45a0]
     sub r12, 8
     mov [r12], rax
 } ;

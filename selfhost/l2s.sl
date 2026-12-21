@@ -19141,19 +19141,19 @@ inline :asm ns-nskip { lea rax, [rel l2s_vars + 0x4468]
     sub r12, 8
     mov [r12], rax
 } ;
-inline :asm mlate { lea rax, [rel l2s_vars + 0x4470]
+inline :asm mlate { lea rax, [rel l2s_vars + 0x4538]
     sub r12, 8
     mov [r12], rax
 } ;     # the names a match tests that are not defined where it is (64 bytes each, see match-late)
-inline :asm mlate-n { lea rax, [rel l2s_vars + 0x4478]
+inline :asm mlate-n { lea rax, [rel l2s_vars + 0x4548]
     sub r12, 8
     mov [r12], rax
 } ;
-inline :asm mlit { lea rax, [rel l2s_vars + 0x4480]
+inline :asm mlit { lea rax, [rel l2s_vars + 0x4558]
     sub r12, 8
     mov [r12], rax
 } ;     # the words whose body is one literal (entry, value; see word-literal-note)
-inline :asm mlit-n { lea rax, [rel l2s_vars + 0x4488]
+inline :asm mlit-n { lea rax, [rel l2s_vars + 0x4568]
     sub r12, 8
     mov [r12], rax
 } ;
@@ -21351,33 +21351,33 @@ word c-join-words
     end
 end
 
-inline :asm csl-tab { lea rax, [rel l2s_vars + 0x4470]
+inline :asm csl-tab { lea rax, [rel l2s_vars + 0x4540]
     sub r12, 8
     mov [r12], rax
 } ;      # the header's structs' sizes and alignments (map-set entries:
          # the name, the size, the alignment; 4096 of them)
-inline :asm csl-n { lea rax, [rel l2s_vars + 0x4478]
+inline :asm csl-n { lea rax, [rel l2s_vars + 0x4550]
     sub r12, 8
     mov [r12], rax
 } ;
-inline :asm csl-off { lea rax, [rel l2s_vars + 0x4480]
+inline :asm csl-off { lea rax, [rel l2s_vars + 0x4560]
     sub r12, 8
     mov [r12], rax
 } ;      # the fields written so far, laid out as gcc does: the offset
          # after them (a union's size),
-inline :asm csl-al { lea rax, [rel l2s_vars + 0x4488]
+inline :asm csl-al { lea rax, [rel l2s_vars + 0x4570]
     sub r12, 8
     mov [r12], rax
 } ;      # their alignment, the one of the fields written,
-inline :asm csl-wal { lea rax, [rel l2s_vars + 0x4490]
+inline :asm csl-wal { lea rax, [rel l2s_vars + 0x4578]
     sub r12, 8
     mov [r12], rax
 } ;
-inline :asm csl-bit { lea rax, [rel l2s_vars + 0x4498]
+inline :asm csl-bit { lea rax, [rel l2s_vars + 0x4580]
     sub r12, 8
     mov [r12], rax
 } ;      # a run of bit-fields being placed (its bit position; -1: none)
-inline :asm csl-union { lea rax, [rel l2s_vars + 0x44a0]
+inline :asm csl-union { lea rax, [rel l2s_vars + 0x4588]
     sub r12, 8
     mov [r12], rax
 } ;      # and whether they are a union's

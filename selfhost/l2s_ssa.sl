@@ -95,11 +95,11 @@ inline :asm ca-bins { lea rax, [rel l2s_vars + 0x34a8]
     sub r12, 8
     mov [r12], rax
 } ;    # the C world's heap: its free blocks by size class,
-inline :asm ca-cur { lea rax, [rel l2s_vars + 0x34b0]
+inline :asm ca-cur { lea rax, [rel l2s_vars + 0x4590]
     sub r12, 8
     mov [r12], rax
 } ;     # where the next block is carved from the chunk, the
-inline :asm ca-end { lea rax, [rel l2s_vars + 0x34b8]
+inline :asm ca-end { lea rax, [rel l2s_vars + 0x4598]
     sub r12, 8
     mov [r12], rax
 } ;     # chunk's end

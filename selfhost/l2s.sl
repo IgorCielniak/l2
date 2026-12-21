@@ -12509,6 +12509,10 @@ word call-entry
             end
         end
         rc-st? if e @ rc-word ci @ op-call-mark ret end
+        # (the builtin syscall in place, as in a plain build: --debug's,
+        # --annotate-asm's, ... code too, as l2c writes it; --leak-check's
+        # calls it, its tracer naming the words around each system call)
+        e @ dict == rc? and opt-leak @ not and if e @ rc-word ret end
         e @ 16 + @ 0 != if
             e @ 16 + @ e @ 24 + @ inline-body ret
         end
@@ -49537,12 +49541,36 @@ end
 # definition (l2c finds the words after the whole program is read); each
 # call after it compiles the body again.
 word compile-inline
-    token
-    tok-len @ 0 == if
-        "word without a name" fail
+    tok @ tok-line @ cur @ src-end @ lineno @ mdepth @ token
+    with wa wl c0 e0 l0 d0 in
+        # (as compile-word's, at the `word` after `inline`)
+        tok-len @ 0 == if
+            ct-tb-n @
+            with s in
+                "[parser-definition-name-missing] definition name missing after 'word' at " tb-append
+                wl @ tb-dec ":" tb-append wa @ col-of tb-dec
+                dg-col wa @ col-of ! dg-len 4 ! dg-line wl @ !
+                s @ tb-take str-text 0 0 file @ wl @ fail-at
+            end
+        end
+        "import" tok= tok-line @ wl @ > and tok @ first-on-line? and if
+            ct-tb-n @
+            with s in
+                "[parser-definition-name-missing] definition name missing after 'word' at " tb-append
+                wl @ tb-dec ":" tb-append wa @ col-of tb-dec
+                " (an import line follows it)" tb-append
+                cur c0 @ ! src-end e0 @ ! lineno l0 @ ! mdepth d0 @ !
+                dg-col wa @ col-of ! dg-len 4 ! dg-line wl @ !
+                s @ tb-take str-text 0 0 file @ wl @ fail-at
+            end
+        end
     end
     wordno nwords @ !
-    add-word
+    # (the definition a modifier after it (immediate, compile-only,
+    # noinline, noreturn, ...) applies to, as a word's)
+    last-on on @ !
+    last-nrefs nrefs @ !
+    add-word last-entry over ! last-def over !
     # (a struct's word: l2c's is a word, not inline)
     gen-at @ if tok @ gen-at 24 + @ >= tok @ gen-at 32 + @ < and else 0 end if
         dup 112 + dup @ 0x800000 bor !
@@ -49794,6 +49822,20 @@ end
 # A form of the top level read in a definition (as l2c, which
 # reads them anywhere): an error, after the form is read as l2c reads it.
 word body-form?
+    # (inline word, inline :asm: read on, the error the definition's,
+    # as l2c's)
+    "inline" tok= if
+        peek-token "preserve" s= if token preserve-check end
+        peek-token
+        with pa pn in
+            pa @ pn @ "word" s= pa @ pn @ ":asm" s= or not if
+                "[definition-modifier-invalid] 'inline' must be followed by 'word', ':asm', or 'preserve'" fail
+            end
+        end
+        token
+        # (a nested word's error at its word)
+        "word" tok= if dg-col tok-column ! dg-len tok-len @ ! dg-line tok-line @ ! end
+    end
     "struct" tok= if
         struct-in-def
     end
@@ -49806,9 +49848,6 @@ word body-form?
             end
         end
         nested-def-error
-    end
-    "inline" tok= if
-        "[definition-modifier-invalid] 'inline' must be followed by 'word', ':asm', or 'preserve'" fail
     end
     "macro" tok= if
         "[macro-signature-invalid] macro definitions must be top-level forms" fail
@@ -50072,7 +50111,9 @@ word compile-asm
         e @
     end
     token ";" tok= not if
-        "expected ;" fail-tok
+        # (at its :asm, as l2c's)
+        dg-col ds-kw @ col-of ! dg-len 4 ! dg-line asm-nt 16 + @ !
+        "[parser-asm-invalid] expected ';' after asm definition" 0 0 file @ asm-nt 16 + @ fail-at
     end
     dup ds-kw @ tok @ tok-len @ + ds-note
     "    ret" say
@@ -50928,6 +50969,15 @@ word compile-forms
             1 compile-cstruct continue
         end
         "immediate" tok= "compile-only" tok= or if
+            # (none before it: l2c's error)
+            last-def @ 0 == if
+                "immediate" tok= if
+                    "[definition-modifier-invalid] immediate used without a preceding definition"
+                else
+                    "[definition-modifier-invalid] compile-only used without a preceding definition"
+                end
+                tok-fail
+            end
             last-entry @ 0 != if
                 last-entry @ 112 + @ 2048 band if
                     "cannot be " last-entry @ "runtime-only" modifier-conflict
@@ -50957,6 +51007,7 @@ word compile-forms
         end
         "noinline" tok= if
             # (not copied into its callers by the optimizer)
+            last-def @ 0 == if "[definition-modifier-invalid] 'noinline' must follow a definition" tok-fail end
             last-entry @ if last-entry @ 112 + dup @ 0x40000000 bor ! end
             continue
         end
@@ -50980,6 +51031,9 @@ word compile-forms
             pres 1 ! continue
         end
         "runtime-only" tok= "runtime" tok= or if
+            last-def @ 0 == if
+                "[definition-modifier-invalid] runtime used without a preceding definition" tok-fail
+            end
             last-entry @ 0 != if
                 last-entry @ 112 + @ 1 band if
                     "cannot be runtime-only" last-entry @ "immediate" modifier-conflict
@@ -51264,7 +51318,10 @@ end
 word modifier-conflict
     ct-tb-n @
     with wa wn e ia in2 s in
-        "[definition-modifier-invalid] word '" tb-append e @ @ e @ 8 + @ tb-append "' is " tb-append
+        # (a runtime-only word made immediate or compile-only: l2c's
+        # message has no code, its code the one "is runtime-only" gives)
+        ia @ in2 @ "runtime-only" s= if "[ct-runtime-only-target]" else "[definition-modifier-invalid]" end tb-append
+        " word '" tb-append e @ @ e @ 8 + @ tb-append "' is " tb-append
         ia @ in2 @ tb-append " and " tb-append wa @ wn @ tb-append
         wn @ 10 == if
             tok @ tok-len @ tb-append
@@ -52081,56 +52138,6 @@ word pv-dg
     pv-dgb @
 end
 
-#pv-float-digits [*, addr | n] -> [*, neg, count | exp]
-# The literal's sign, its significant digits (in
-# pv-dg) and the exponent of the first (0 0 0: zero).
-word pv-float-digits
-    0 0 0 0 0 0 0
-    with a n i neg cnt point exp seen ev in
-        a @ c@ '-' == a @ c@ '+' == or if neg a @ c@ '-' == ! i 1 ! end
-        0
-        with esign in
-            while i @ n @ < do
-                a @ i @ + c@
-                with c in
-                    c @ 'e' == c @ 'E' == or if
-                        i i @ 1 + !
-                        i @ n @ < if
-                            a @ i @ + c@ '-' == if esign 1 ! i i @ 1 + ! else
-                            a @ i @ + c@ '+' == if i i @ 1 + ! end end
-                        end
-                        while i @ n @ < do
-                            a @ i @ + c@ dup '0' >= over '9' <= and if
-                                '0' - ev ev @ 10 * rot + !
-                            else drop end
-                            i i @ 1 + !
-                        end
-                        i n @ !
-                    else c @ '.' == if
-                        point 1 !
-                    else c @ '0' >= c @ '9' <= and if
-                        # (leading zeros: the exponent's, not digits)
-                        c @ '0' == seen @ not and if
-                            point @ if exp exp @ 1 - ! end
-                        else
-                            seen @ not if point @ if exp exp @ 1 - ! else exp -1 ! end end
-                            seen 1 !
-                            cnt @ 40 < if pv-dg cnt @ + c @ '0' - c! cnt cnt @ 1 + ! end
-                            point @ not if exp exp @ 1 + ! end
-                        end
-                    end end end
-                end
-                i i @ 1 + !
-            end
-            esign @ if ev 0 ev @ - ! end
-        end
-        seen @ not if neg @ 0 0 ret end
-        # (the trailing zeros are not significant)
-        while cnt @ 1 > if pv-dg cnt @ + 1 - c@ 0 == else 0 end do cnt cnt @ 1 - ! end
-        neg @ cnt @ exp @ ev @ +
-    end
-end
-
 #pv-float-bits [*, addr | n] -> [* | bits]
 # The double a literal's text reads as.
 word pv-float-bits
@@ -52143,7 +52150,10 @@ word pv-float-bits
 end
 
 #tb-pv-float [*, addr | n] -> [*]
-# A float literal's token, as l2c's preview writes its value.
+# A float literal's token, as l2c's preview writes its value: the fewest
+# of the double's own digits that read back as it (rounded from its exact
+# value, as vb-round rounds; the literal's digits may round to another
+# text of the same double).
 word tb-pv-float
     over over pv-float-bits
     with a n bits in
@@ -52154,63 +52164,36 @@ word tb-pv-float
                 bits @ 0 < if '-' tb-byte end
                 mag @ 0 == if "0.0" else "inf" end tb-append ret
             end
-        end
-        a @ n @ pv-float-digits
-        with neg cnt exp in
-            neg @ if '-' tb-byte end
-            cnt @ 0 == if "0.0" tb-append ret end
-            # (the fewest digits that read back as the same double)
-            1 0 0 exp @
-            with p found rc rexp in
-                while found @ not p @ 17 <= and do
-                    # (the digits rounded to p, half up, into pv-dg + 64)
-                    rc p @ cnt @ min !
-                    rexp exp @ !
-                    pv-dg pv-dg 64 + rc @ copy-bytes
-                    cnt @ p @ > if
-                        pv-dg p @ + c@ 5 >= if
-                            rc @
-                            with j in
-                                1
-                                with carry in
-                                    while carry @ j @ 0 > and do
-                                        j j @ 1 - !
-                                        pv-dg 64 + j @ + c@ 1 +
-                                        dup 10 == if drop pv-dg 64 + j @ + 0 c! else pv-dg 64 + j @ + swap c! carry 0 ! end
-                                    end
-                                    # (a carry out of the first digit: 1, then zeros)
-                                    carry @ if pv-dg 64 + 1 c! rexp rexp @ 1 + ! end
-                                end
+            bits @ 0 < if '-' tb-byte end
+            mag @ vb-digits
+            with d dn dp in
+                1
+                with p in
+                    begin
+                        d @ dn @ dp @ p @ vb-round
+                        with rd rn rp in
+                            # (read back: D.DDDeX)
+                            ct-tb-n @
+                            with s in
+                                rd @ c@ tb-byte
+                                rn @ 1 > if '.' tb-byte rd @ 1 + rn @ 1 - tb-append end
+                                'e' tb-byte rp @ 1 - tb-dec
+                                ct-tb s @ + ct-tb-n @ s @ - pv-float-bits mag @ ==
+                                ct-tb-n s @ !
                             end
-                        end
-                    end
-                    while rc @ 1 > if pv-dg 64 + rc @ + 1 - c@ 0 == else 0 end do rc rc @ 1 - ! end
-                    # (read back: D.DDDeX)
-                    ct-tb-n @
-                    with s in
-                        neg @ if '-' tb-byte end
-                        pv-dg 64 + c@ '0' + tb-byte
-                        rc @ 1 > if
-                            '.' tb-byte
-                            1
-                            with j in
-                                while j @ rc @ < do pv-dg 64 + j @ + c@ '0' + tb-byte j j @ 1 + ! end
+                            p @ 17 >= or if
+                                # (the digits' values at pv-dg + 64, for tb-pv-g;
+                                # --emit-ir: as Python's repr, positional up
+                                # to 1e16)
+                                rn @ for rd @ r@ 1 - + c@ '0' - pv-dg 64 + r@ 1 - + swap c! end
+                                rn @ rp @ 1 - opt-ir @ if 16 else p @ end tb-pv-g
+                                rd @ hfree d @ hfree ret
                             end
+                            rd @ hfree
                         end
-                        'e' tb-byte rexp @ tb-dec
-                        ct-tb s @ + ct-tb-n @ s @ - pv-float-bits bits @ == found swap !
-                        ct-tb-n s @ !
-                    end
-                    found @ not if p p @ 1 + ! end
+                        p p @ 1 + !
+                    again
                 end
-                found @ not if
-                    # (more than 17 digits read back otherwise: 17 of them)
-                    rc cnt @ 17 min ! rexp exp @ !
-                    pv-dg pv-dg 64 + rc @ copy-bytes
-                    p 17 !
-                end
-                # (--emit-ir: as Python's repr, positional up to 1e16)
-                rc @ rexp @ opt-ir @ if 16 else p @ end tb-pv-g
             end
         end
     end
@@ -55819,7 +55802,11 @@ end
 # An inline word's ops in place of its call, its labels its own.
 word rc-expand
     rc-istk @ 0 == if rc-istk 64 8 * halloc ! end
-    rc-isp @ 64 >= if "inline words copied into each other too deep" l2s-die end
+    # (its room doubled when full: 64, then each power of two, as l2c's
+    # stack of the inline words being copied has no limit)
+    rc-isp @ 64 >= if rc-isp @ dup 1 - band 0 == if
+        rc-istk rc-istk @ rc-isp @ 2 * 8 * hrealloc !
+    end end
     rc-sfx @
     with e ss in
         rc-istk @ rc-isp @ 8 * + e @ !

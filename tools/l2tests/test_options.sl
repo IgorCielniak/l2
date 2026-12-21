@@ -603,3 +603,18 @@ word main 0 end
     out "word else\n  literal \"word\"\n  literal \"else-taken\"\n  word ct-op-emit\nend\n" assert-contains
     out "ct-control-pop" assert-not-contains
 end
+
+test "--emit-ir and --preview write a float literal as the double it reads as"
+    # (the fewest digits of the double that read back as it: not the
+    # literal's own digits rounded, which may read back as it too)
+    "import stdlib.sl
+word main 9007199254740993.0 drop 12345678901234567.0 drop 0.30000000000000001 drop 0 end
+" with s sn in
+        "flt" s @ sn @ "--emit-ir" build
+        code 0 assert=
+        out "  literal 9007199254740992.0\n  word drop\n  literal 1.2345678901234568e+16\n  word drop\n  literal 0.3\n" assert-contains
+        "flt" s @ sn @ "--preview --no-artifact" build
+        code 0 assert=
+        out "    9007199254740992.0\n    drop\n    12345678901234568.0\n    drop\n    0.3\n" assert-contains
+    end
+end

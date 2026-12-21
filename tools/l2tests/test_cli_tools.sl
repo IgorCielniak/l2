@@ -255,6 +255,18 @@ test "assembly to stdout, and annotated"
     "p.sl --no-cache --emit-asm --annotate-asm --debug -o -" cli-out "%line" assert-contains
 end
 
+test "the builtin syscall is written in place with --annotate-asm and --debug"
+    "sys.sl" "import stdlib.sl
+word main 1 \"hi\\n\" 3 1 syscall drop 0 end
+" write-scratch 2drop
+    "sys.sl --no-cache --emit-asm --annotate-asm -o -" cli-out
+    2dup "call w_syscall" assert-not-contains
+    "    syscall\n" assert-contains
+    "sys.sl --no-cache --emit-asm --debug -o -" cli-out
+    2dup "call w_syscall" assert-not-contains
+    "    syscall\n" assert-contains
+end
+
 test "IR and tokens"
     program
     "p.sl --emit-ir" cli-out

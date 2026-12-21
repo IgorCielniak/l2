@@ -1,0 +1,8 @@
+error[lexer-integer-out-of-range]: integer literal '99999999999999999999999' does not fit in 64 bits (the range is -9223372036854775808 .. 18446744073709551615)
+  --> ct_literal_int_range_place.sl:6:3
+    |
+  6 |   99999999999999999999999 puts
+    |   ^^^^^^^^^^^^^^^^^^^^^^^
+    | = note: while parsing definition 'w1'
+
+1 error(s) emitted

@@ -1,0 +1,9 @@
+error[match-pattern-invalid]: 'match' must be followed by a '[pattern] =>' clause at 5:3
+  --> ct_match_no_clause.sl:5:3
+    |
+  5 |   match 1 with [a b] => 1 end
+    |   ^^^^^
+    | = note: while parsing definition 'w'
+    | = note: inside 'match' block opened at 5:3
+
+1 error(s) emitted

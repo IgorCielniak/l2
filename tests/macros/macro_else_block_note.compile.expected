@@ -1,0 +1,10 @@
+error[parser-nested-definition]: 'word' inside the definition of 'm': nested definitions are not supported
+  --> macro_else_block_note.sl:7:1
+    |
+  7 | word q undefined2 end
+    | ^^^^
+    | = note: while parsing definition 'm'
+    | = note: while parsing macro 'm'
+    | = note: inside 'else' block opened at 5:10
+
+1 error(s) emitted

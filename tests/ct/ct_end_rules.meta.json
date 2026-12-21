@@ -1,0 +1,5 @@
+{
+  "description": "the ends of compile-time code's and macro bodies' if and else blocks as l2c's parser matches them",
+  "compile_only": true,
+  "compile_output_regex": "^3\\n3\\n4\\n3\\nx\\n\\ntwo\\n\\n"
+}

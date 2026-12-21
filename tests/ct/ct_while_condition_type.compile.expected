@@ -1,0 +1,8 @@
+error[ct-control-flow-invalid]: branch expects integer or boolean condition
+  --> ct_while_condition_type.sl:5:20
+    |
+  5 |   0 while list-new do 1 + end puti cr
+    |                    ^
+    | = note: compile-time stack: w1
+
+1 error(s) emitted

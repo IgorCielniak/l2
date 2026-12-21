@@ -1,0 +1,4 @@
+{
+  "description": "a clause after the default one",
+  "expect_compile_error": true
+}

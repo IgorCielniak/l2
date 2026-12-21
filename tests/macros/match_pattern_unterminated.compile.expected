@@ -1,0 +1,10 @@
+error[match-pattern-invalid]: 'match' must be followed by a '[pattern] =>' clause at 5:3
+  --> match_pattern_unterminated.sl:5:3
+    |
+  5 |   match
+    |   ^^^^^
+    | = note: while parsing definition 'm'
+    | = note: while parsing macro 'm'
+    | = note: inside 'match' block opened at 5:3
+
+1 error(s) emitted

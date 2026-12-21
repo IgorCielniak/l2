@@ -1,0 +1,17 @@
+error[parser-control-underflow]: 'else' without a matching 'if'
+  --> ct_for_block_closed.sl:6:3
+    |
+  6 |   else
+    |   ^^^^
+    | = note: a control keyword appeared without a matching opener
+    | = note: while parsing definition 'foo'
+    |
+    = help: ensure `else` follows an `if`, and `do` follows `while`
+    = help: check that every control block starts before it is closed
+error[ct-word-unavailable]: unknown word 'foo' for compile-time
+  --> ct_for_block_closed.sl:8:1
+    |
+  8 | compile-time foo
+    | ^^^^^^^^^^^^
+
+2 error(s) emitted

@@ -1,0 +1,4 @@
+{
+  "description": "a while of compile-time code on a list: an error at its do",
+  "expect_compile_error": true
+}

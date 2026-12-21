@@ -1,0 +1,8 @@
+error: source-cursor-read: at end of source (x:2:3)
+  --> ct_source_cursor_eof.sl:5:57
+    |
+  5 |   "a\nbc" "x" source-cursor-new 4 source-cursor-set-pos source-cursor-read
+    |                                                         ^
+    | = note: compile-time stack: w1 -> source-cursor-read
+
+1 error(s) emitted

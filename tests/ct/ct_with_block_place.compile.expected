@@ -1,0 +1,17 @@
+error[parser-control-mismatch]: 'else' needs an open 'if', but the innermost open block is 'with' (opened at 5:16)
+  --> ct_with_block_place.sl:5:23
+    |
+  5 |   1 2 with a b in a @ else end
+    |                       ^^^^
+    | = note: a control keyword tried to close a different control frame
+    | = note: while parsing definition 'w1'
+    |
+    = help: verify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`
+    = help: check source location notes for where the block was opened
+error[ct-word-unavailable]: unknown word 'w1' for compile-time
+  --> ct_with_block_place.sl:7:1
+    |
+  7 | compile-time w1
+    | ^^^^^^^^^^^^
+
+2 error(s) emitted

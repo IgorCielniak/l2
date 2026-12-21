@@ -1,0 +1,10 @@
+error[match-pattern-invalid]: expected ',' between pattern elements, got 'b' at 6:8
+  --> match_pattern_missing_comma.sl:6:8
+    |
+  6 |     [a b] => `1` emit
+    |        ^
+    | = note: while parsing definition 'm'
+    | = note: while parsing macro 'm'
+    | = note: inside 'match' block opened at 5:3
+
+1 error(s) emitted

@@ -1,0 +1,4 @@
+{
+  "description": "a capture with an unknown constraint",
+  "expect_compile_error": true
+}

@@ -1,0 +1,9 @@
+error: $( ... )+ needs at least one repetition
+  --> quotation_rep_plus_empty.sl:6:26
+    |
+  6 |     [$( $a:int )*, x] => `$( $a )+ puti cr` emit
+    |                          ^
+    | = note: compile-time stack: e3
+    | = note: while parsing definition 'main'
+
+1 error(s) emitted

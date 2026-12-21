@@ -1,0 +1,4 @@
+{
+  "description": "pattern elements without a comma between them: the error once, at the element",
+  "expect_compile_error": true
+}

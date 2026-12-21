@@ -1,0 +1,9 @@
+error: $( ... )* repeats nothing: it uses no binding from a repetition group
+  --> quotation_rep_nothing.sl:6:24
+    |
+  6 |     [$( $a:int ),+] => `$( 7 )* 0` emit
+    |                        ^
+    | = note: compile-time stack: e1
+    | = note: while parsing definition 'main'
+
+1 error(s) emitted

@@ -1,0 +1,5 @@
+{
+  "description": "a quotation's string and character literals and its comments: its text as they are, no splice in them",
+  "compile_only": true,
+  "compile_output_regex": "^2\\n4\\n1\\n2\\n"
+}

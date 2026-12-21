@@ -1,0 +1,4 @@
+{
+  "description": "$( )+ of no values: the error at the quotation",
+  "expect_compile_error": true
+}

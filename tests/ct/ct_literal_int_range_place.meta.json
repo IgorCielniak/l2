@@ -1,0 +1,4 @@
+{
+  "description": "an integer literal out of range in compile-time code: the error at the literal",
+  "expect_compile_error": true
+}

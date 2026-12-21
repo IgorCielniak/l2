@@ -1,0 +1,4 @@
+{
+  "description": "an if of compile-time code on a string: an error at the if",
+  "expect_compile_error": true
+}

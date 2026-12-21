@@ -1,0 +1,8 @@
+error[ct-control-flow-invalid]: branch expects integer or boolean condition
+  --> ct_branch_condition_type.sl:5:6
+    |
+  5 |   "" if 1 else 2 end puti cr
+    |      ^
+    | = note: compile-time stack: w1
+
+1 error(s) emitted

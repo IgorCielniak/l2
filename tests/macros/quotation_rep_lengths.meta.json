@@ -1,0 +1,4 @@
+{
+  "description": "$( )* of bindings of different lengths: the error at the quotation",
+  "expect_compile_error": true
+}

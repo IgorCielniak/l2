@@ -1,0 +1,4 @@
+{
+  "description": "a with block of compile-time code is closed at its end: a do after it has no while",
+  "expect_compile_error": true
+}

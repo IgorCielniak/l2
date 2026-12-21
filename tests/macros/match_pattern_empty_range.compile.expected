@@ -1,0 +1,10 @@
+error[match-pattern-invalid]: empty range '5..1' (its start is past its end) at 6:6
+  --> match_pattern_empty_range.sl:6:6
+    |
+  6 |     [5..1] => `1` emit
+    |      ^^^^
+    | = note: while parsing definition 'm'
+    | = note: while parsing macro 'm'
+    | = note: inside 'match' block opened at 5:3
+
+1 error(s) emitted

@@ -1,0 +1,8 @@
+error[parser-nested-definition]: 'word' inside the definition of 'w': nested definitions are not supported; is an 'end' missing before it, to close 'w'?
+  --> ct_word_end_in_block.sl:5:1
+    |
+  5 | word v
+    | ^^^^
+    | = note: while parsing definition 'w'
+
+1 error(s) emitted

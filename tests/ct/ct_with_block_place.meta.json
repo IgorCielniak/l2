@@ -1,0 +1,4 @@
+{
+  "description": "an else in a with block of compile-time code: the block open is the with (opened at its in)",
+  "expect_compile_error": true
+}

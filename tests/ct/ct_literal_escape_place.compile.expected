@@ -1,0 +1,8 @@
+error[lexer-invalid-escape]: unsupported escape sequence '\q' in string literal at 6:3
+  --> ct_literal_escape_place.sl:6:3
+    |
+  6 |   "a\qb" puts
+    |   ^^^^^^
+    | = note: while parsing definition 'w1'
+
+1 error(s) emitted

@@ -1,0 +1,9 @@
+error: $( ... )* repeats bindings of different lengths
+  --> quotation_rep_lengths.sl:6:43
+    |
+  6 |     [$( $a:int ),+, \;, $( $b:int ),+] => `$( $a $b )* 0` emit
+    |                                           ^
+    | = note: compile-time stack: e1
+    | = note: while parsing definition 'main'
+
+1 error(s) emitted

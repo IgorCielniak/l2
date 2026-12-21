@@ -1,0 +1,4 @@
+{
+  "description": "source-cursor-read at the end of the source: the error names the cursor's place",
+  "expect_compile_error": true
+}

@@ -1,0 +1,4 @@
+{
+  "description": "the end of an if with compile-only after it: not the end of the word (the definition after it is nested)",
+  "expect_compile_error": true
+}

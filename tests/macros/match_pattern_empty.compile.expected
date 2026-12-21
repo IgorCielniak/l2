@@ -1,0 +1,10 @@
+error[match-pattern-invalid]: empty alternative in pattern at 6:5
+  --> match_pattern_empty.sl:6:5
+    |
+  6 |     [] => `1` emit
+    |     ^
+    | = note: while parsing definition 'm'
+    | = note: while parsing macro 'm'
+    | = note: inside 'match' block opened at 5:3
+
+1 error(s) emitted

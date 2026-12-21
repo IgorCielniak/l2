@@ -1,0 +1,5 @@
+{
+  "description": "more quotations at compile time than the first size of their origins' table",
+  "compile_only": true,
+  "compile_output_regex": "^140000\\n"
+}

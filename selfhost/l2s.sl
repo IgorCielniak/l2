@@ -14973,7 +14973,10 @@ word compile-macro
         e @ 104 + @ dup if 64 + cur @ ! else drop end
         e @ publish
         e @ 32 + @ 6 == if
+            # (its errors the definition's, as l2c's parser reads it)
+            cur-def e @ ! cur-mac e @ @ ! cur-mac-n e @ 8 + @ !
             e @ 104 + @ pv-eager drop
+            cur-def 0 ! cur-mac-n 0 !
         end
     end
 end
@@ -15059,7 +15062,7 @@ word macro-body
                         guard @ mb-note
                         "[match-pattern-invalid] a match guard ('when') has no '=>'" fail
                     end
-                    depth depth @ 1 - !
+                    depth depth @ mb-end-rules !
                 end
                 "word" tok= lists @ 0 == and if
                     depth @ mb-note
@@ -15079,6 +15082,19 @@ word macro-body
                 end
                 "else" tok= if
                     eline tok-line @ !
+                    # (the if's block an else's from here, as l2c's frame)
+                    lists @ 0 == depth @ 0 > and if
+                        depth @ 24 * mb-blocks +
+                        dup 16 + @ 0xff band 3 == if
+                            dup tok-line @ ! dup 8 + tok-column ! 16 + dup @ 0xff bnot band 8 bor !
+                        else
+                            drop
+                        end
+                    end
+                end
+                # (an if continuing the else-chain of the block: counted in it)
+                "if" tok= tok-line @ eline @ == and lists @ 0 == and depth @ 0 > and if
+                    depth @ 24 * mb-blocks + 16 + dup @ 256 + !
                 end
                 "if" tok= tok-line @ eline @ == and not lists @ 0 == and
                 "if" tok= "while" tok= or "for" tok= or "begin" tok= or "with" tok= or "match" tok= or and if
@@ -15090,6 +15106,7 @@ word macro-body
                         "while" tok= if 1 else "if" tok= if 3 else "for" tok= if 4 else
                         "begin" tok= if 5 else "with" tok= if 6 else 7 end end end end end !
                     end
+                    "match" tok= if depth @ mb-match-check end
                 end
                 "\\" tok= if
                     token
@@ -15106,15 +15123,37 @@ end
 
 # The blocks open in a macro's body as it is read, by depth (from 1): line,
 # column, kind (1 while_open, 2 while, 3 if, 4 for, 5 begin, 6 with, 7
-# match)
+# match, 8 else)
 inline word mb-blocks wpos 0x7000 + end
+
+#mb-match-check [* | depth] -> [*]
+# A match in a macro's body followed by a clause, as l2c's parser reads
+# it: a [ whose pattern ends in ] and => or when.
+word mb-match-check
+    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
+    with d c e l md t n tl tc in
+        token
+        "[" tok= if match-header? else 0 end
+        cur c @ ! src-end e @ ! lineno l @ ! mdepth md @ !
+        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count tc @ !
+        not if
+            d @ mb-note
+            ct-tb-n @
+            with s in
+                "[match-pattern-invalid] 'match' must be followed by a '[pattern] =>' clause at " tb-append
+                tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                s @ tb-take str-text fail-here
+            end
+        end
+    end
+end
 
 #mb-note [* | depth] -> [*]
 # The next error's block note: the innermost of those blocks but
 # a `with`.
 word mb-note
     with d in
-        while d @ 0 > if d @ 24 * mb-blocks + 16 + @ 6 == else 0 end do
+        while d @ 0 > if d @ 24 * mb-blocks + 16 + @ 0xff band 6 == else 0 end do
             d d @ 1 - !
         end
         d @ 0 > if
@@ -15122,9 +15161,9 @@ word mb-note
             ct-tb-n @
             with b s in
                 "inside '" tb-append
-                b @ 16 + @ match
+                b @ 16 + @ 0xff band match
                     [1] => "while_open" [2] => "while" [3] => "if" [4] => "for" [5] => "begin"
-                    [_] => "match"
+                    [8] => "else" [_] => "match"
                 end
                 tb-append "' block opened at " tb-append b @ @ tb-dec ":" tb-append b @ 8 + @ tb-dec
                 s @ tb-take str-text dg-fn swap ! dg-fa swap !
@@ -21385,6 +21424,20 @@ word cpop-flag
     end
 end
 
+#cpop-cond [* | loc] -> [* | flag]
+# The top value as a branch's condition: an integer, as l2c's (another
+# value an error, at the branch's place: loc, 0 none).
+word cpop-cond
+    cpop swap
+    with loc v k in
+        k @ 0 != if
+            loc @ if ct-op-loc loc @ ! end
+            "[ct-control-flow-invalid] branch expects integer or boolean condition" fail
+        end
+        v @ 0 !=
+    end
+end
+
 #cslot [* | i] -> [* | addr]
 # The value i places below the top (0: the top).
 word cslot
@@ -21826,18 +21879,59 @@ word o-init
     o-max 32 * ct-alloc ao-tab swap !
 end
 
+inline :asm so-cap { lea rax, [rel l2s_vars + 0x4470]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the slots of so-tab (0: 65536)
+inline :asm so-used { lea rax, [rel l2s_vars + 0x4478]
+    sub r12, 8
+    mov [r12], rax
+} ;     # and how many are taken
+
 #so-slot [* | rec] -> [* | slot]
-# The hash slot of a Syntax.
+# The hash slot of a Syntax (the table grown when half of it is taken).
 word so-slot
-    3 shr 65535 band
+    so-cap @ 0 == if so-cap 65536 ! end
+    so-used @ 2 * so-cap @ >= if so-grow end
+    so-used so-used @ 1 + !
+    3 shr so-cap @ 1 - band
     with h in
         begin
             h @ 16 * so-tab @ +
             with sl in
                 sl @ @ 0 == if sl @ ret end
             end
-            h h @ 1 + 65535 band !
+            h h @ 1 + so-cap @ 1 - band !
         again
+    end
+end
+
+#so-grow [*] -> [*]
+# The table twice as big, its entries put in again.
+word so-grow
+    so-tab @ so-cap @
+    with old oc in
+        so-cap oc @ 2 * !
+        so-cap @ 16 * ct-alloc dup so-cap @ 16 * 0 fill-bytes so-tab swap !
+        0
+        with i in
+            while i @ oc @ < do
+                old @ i @ 16 * +
+                with e in
+                    e @ @ if
+                        e @ @ 3 shr so-cap @ 1 - band
+                        with h in
+                            begin
+                                h @ 16 * so-tab @ + @ 0 == if break end
+                                h h @ 1 + so-cap @ 1 - band !
+                            again
+                            h @ 16 * so-tab @ + dup e @ @ ! 8 + e @ 8 + @ !
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
     end
 end
 
@@ -21856,7 +21950,8 @@ end
 # records, or 0: a Syntax's origins (records: count, then the records).
 word so-get
     so-tab @ 0 == if drop 0 ret end
-    dup 3 shr 65535 band
+    so-cap @ 0 == if so-cap 65536 ! end
+    dup 3 shr so-cap @ 1 - band
     with r h in
         begin
             h @ 16 * so-tab @ +
@@ -21864,7 +21959,7 @@ word so-get
                 sl @ @ 0 == if 0 ret end
                 sl @ @ r @ == if sl @ 8 + @ ret end
             end
-            h h @ 1 + 65535 band !
+            h h @ 1 + so-cap @ 1 - band !
         again
     end
 end
@@ -22372,7 +22467,20 @@ end
 # The code point at the cursor.
 word cursor-cp
     dup cursor-eof? if
-        "source-cursor: at the end of the source" fail-tok
+        # (as l2c's: the word, then the place in the text)
+        ct-tb-n @
+        with c s in
+            c @ @ str-text
+            with a n in
+                a @ c @ 24 + @ a @ n @ c @ 8 + @ cp-offset dup text-origin
+            end
+            with m in
+                tb-top-frame ": at end of source (" tb-append c @ 24 + @ str-text tb-append
+                ":" tb-append m @ "start_line" map-lookup drop nip tb-dec
+                ":" tb-append m @ "start_column" map-lookup drop nip tb-dec ")" tb-append
+            end
+            s @ tb-take str-text fail
+        end
     end
     dup @ 8 + swap 16 + @ + utf8-value
 end
@@ -22401,9 +22509,15 @@ word cg-op
 end
 
 #cg-patch [*, i | target] -> [*]
-# Operation i goes to target.
+# Operation i goes to target (a branch_zero's place, above its 32 bits,
+# kept).
 word cg-patch
-    swap 16 * cg-base @ + 8 + swap !
+    swap 16 * cg-base @ +
+    dup @ 6 == if
+        8 + dup @ 0xffffffff bnot band rot bor !
+    else
+        8 + swap !
+    end
 end
 
 # The tokens up to the one that ends them; which it was: 0 end, 1 else,
@@ -22421,6 +22535,11 @@ word ct-seq-in
     cgf-n @
     with mt sf in
         begin
+            # (an end that closed the blocks inside this one closes it too)
+            ct-xend @ 0 > if
+                ct-xend ct-xend @ 1 - !
+                0 ret
+            end
             token
             tok-len @ 0 == if
                 4 ret
@@ -22446,6 +22565,7 @@ word ct-seq-in
                     cgf-n @ 16 * cgf + @ frame-close
                     continue
                 end
+                ct-end-rules
                 0 ret
             end
             "else" tok= if
@@ -22465,10 +22585,11 @@ word ct-seq-in
                 # closes them)
                 tok-line @ cg-else @ == if
                     cg-else -1 !
-                    1 ct-if
-                    0 ret
+                    # (unless its end took it out of the chain)
+                    1 ct-if if 0 ret end
+                    continue
                 end
-                0 ct-if
+                0 ct-if drop
                 continue
             end
             ct-token
@@ -22507,10 +22628,11 @@ word ct-expect
     end
 end
 
-# The blocks compile-time code opens, as l2c's parser opens them: 24 bytes
+# The blocks compile-time code opens, as l2c's parser opens them: 32 bytes
 # each, the kind (1 if, 2 else, 3 while before its do, 4 while, 5 begin,
-# 6 for, 7 with, 8 match), line and column; those of the body compiled are
-# above the floor.
+# 6 for, 7 with, 8 match), line and column, and whether it is an if that
+# continues the else-chain of the block under it; those of the body
+# compiled are above the floor.
 inline :asm ctb-tab { lea rax, [rel l2s_vars + 0x1e70]
     sub r12, 8
     mov [r12], rax
@@ -22527,13 +22649,13 @@ inline :asm ctb-floor { lea rax, [rel l2s_vars + 0x1e80]
 #ctb-push [* | kind] -> [*]
 # A block opens at the token.
 word ctb-push
-    ctb-tab @ 0 == if ctb-tab 4096 24 * ct-alloc ! end
+    ctb-tab @ 0 == if ctb-tab 4096 32 * ct-alloc ! end
     ctb-n @ 4096 >= if
         "compile-time code nests its blocks too deeply" fail-tok
     end
-    ctb-n @ 24 * ctb-tab @ +
+    ctb-n @ 32 * ctb-tab @ +
     with k b in
-        b @ k @ ! b @ 8 + tok-line @ ! b @ 16 + tok-column !
+        b @ k @ ! b @ 8 + tok-line @ ! b @ 16 + tok-column ! b @ 24 + 0 !
     end
     ctb-n ctb-n @ 1 + !
 end
@@ -22541,18 +22663,18 @@ end
 word ctb-pop ctb-n ctb-n @ 1 - ! end
 
 #ctb-top [*] -> [* | addr]
-word ctb-top ctb-n @ 1 - 24 * ctb-tab @ + end
+word ctb-top ctb-n @ 1 - 32 * ctb-tab @ + end
 
 #ctb-note [*] -> [*]
 # The next error's block note: the innermost block open but a with's.
 word ctb-note
     ctb-n @
     with i in
-        while i @ ctb-floor @ > if i @ 1 - 24 * ctb-tab @ + @ 7 == else 0 end do
+        while i @ ctb-floor @ > if i @ 1 - 32 * ctb-tab @ + @ 7 == else 0 end do
             i i @ 1 - !
         end
         i @ ctb-floor @ > if
-            i @ 1 - 24 * ctb-tab @ +
+            i @ 1 - 32 * ctb-tab @ +
             ct-tb-n @
             with b s in
                 "inside '" tb-append
@@ -22593,15 +22715,17 @@ word ctb-control-error
     end
 end
 
-#ct-if [* | merged] -> [*]
+#ct-if [* | merged] -> [* | merged']
 # An if (merged: one continuing an else-chain, which ends at
-# the chain's end label, as l2c's).
+# the chain's end label, as l2c's); merged': it still did at its end
+# (see ct-end-rules).
 word ct-if
     1 ctb-push
+    dup ctb-top 24 + swap !
     cg-else @ cg-n @ pv-c? if pv-clab else -1 end pv-cchain @
     with merged old jz f och in
         "branch_zero" 1 f @ pv-cop-lab
-        6 0 cg-op
+        6 loc-add 32 shl cg-op
         cg-else -1 !
         ct-seq
         dup 1 == if
@@ -22628,7 +22752,217 @@ word ct-if
         end
         cg-else old @ !
     end
+    ctb-top 24 + @
     ctb-pop
+end
+
+inline :asm ct-xend { lea rax, [rel l2s_vars + 0x4480]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the blocks an end closes besides its own (see ct-end-rules)
+inline :asm ct-regular { lea rax, [rel l2s_vars + 0x4488]
+    sub r12, 8
+    mov [r12], rax
+} ;   # the body compiled has an end for each block (-1: not known yet)
+inline :asm ct-body-at { lea rax, [rel l2s_vars + 0x4490]
+    sub r12, 8
+    mov [r12], rax
+} ;   # where its text starts, its line, and whether it is a word's (its
+inline :asm ct-body-line { lea rax, [rel l2s_vars + 0x4498]
+    sub r12, 8
+    mov [r12], rax
+} ;   # end ends it, not a macro's ;)
+inline :asm ct-body-def { lea rax, [rel l2s_vars + 0x44a0]
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+#ct-free-ends [* | macro?] -> [* | n]
+# (macro? 2: from a macro's body's start, to its ;)
+# The ends after this token that close blocks of the body read opened
+# before it, as l2c counts them: up to a definition at the start of a line
+# (a macro's: up to its ;), blocks opened after it closed by their own (an
+# if on an else's line continuing its chain).
+word ct-free-ends-scan
+    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0
+    with mac c e l d t n tl free depth in
+        marks -1 !
+        begin
+            token
+            tok-len @ 0 == if
+                break
+            end
+            tok @ file @ 40 + @ == if 1 else tok @ 1 - c@ '\n' == end if
+                "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or
+                "preserve" tok= or "priority" tok= or if
+                    break
+                end
+            end
+            # (a quotation read as backticks of their own: passed over)
+            "`" tok= if
+                begin token tok-len @ 0 == "`" tok= or if break end again
+                continue
+            end
+            mac @ depth @ 0 == mac @ 2 == or and ";" tok= and if
+                # (a macro's body read whole: blocks it leaves open, -1)
+                mac @ 2 == depth @ 0 > and if free -1 ! end
+                break
+            end
+            "end" tok= if
+                depth @ 8 * marks + -1 !
+                depth @ 0 > if
+                    depth depth @ 1 - !
+                else
+                    free free @ 1 + !
+                end
+                continue
+            end
+            "if" tok= if
+                depth @ 8 * marks + @ tok-line @ == if
+                    depth @ 8 * marks + -1 !
+                else
+                    depth depth @ 1 + !
+                    depth @ 8 * marks + -1 !
+                end
+                continue
+            end
+            "else" tok= if
+                depth @ 8 * marks + tok-line @ !
+                continue
+            end
+            "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or block-opener? or if
+                depth depth @ 1 + !
+                depth @ 8 * marks + -1 !
+            end
+        again
+        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
+        tok t @ ! tok-len n @ ! tok-line tl @ !
+        free @
+    end
+end
+
+# (a look ahead: the tokens it reads are not the input's)
+word ct-free-ends tok-count @ >r ct-free-ends-scan r> tok-count swap ! end
+
+#mb-end-rules [* | depth] -> [* | depth']
+# l2c's rules for an end in a macro's body as it is read (see
+# ct-end-rules): the blocks open after it (depth: those open before it;
+# mb-blocks' kinds hold, above their 8 bits, the ifs an else-chain merged
+# into the block).
+word mb-end-rules
+    with d in
+        d @ 24 * mb-blocks + 16 + @ 8 shr
+        with chain in
+            d @ 2 < chain @ 0 == and if d @ 1 - ret end
+            1 ct-free-ends 0
+            with free open in
+                1
+                with i in
+                    while i @ d @ <= do
+                        i @ 24 * mb-blocks + 16 + @ 0xff band 5 != if open open @ 1 + ! end
+                        i i @ 1 + !
+                    end
+                end
+                # (more ends follow: the chain's innermost ifs blocks of their own)
+                chain @ 0 > if
+                    free @ open @ 1 - - chain @ min
+                    dup 0 > if
+                        with levels in
+                            d @ 24 * mb-blocks + 16 +
+                            dup @ levels @ 8 shl - !
+                            levels @ for
+                                d d @ 1 + !
+                                d @ 24 * mb-blocks +
+                                dup tok-line @ ! dup 8 + tok-column ! 16 + 8 !
+                            end
+                            open open @ levels @ + !
+                        end
+                    else
+                        drop
+                    end
+                end
+                # (fewer: the if blocks inside the one it closes closed too)
+                0 d @
+                with ifs i in
+                    while i @ 0 > if i @ 24 * mb-blocks + 16 + @ 0xff band dup 3 == swap 8 == or else 0 end do
+                        ifs ifs @ 1 + ! i i @ 1 - !
+                    end
+                    open @ 1 - free @ - ifs @ min d @ 1 - min 0 max
+                    d @ swap - 1 -
+                end
+            end
+        end
+    end
+end
+
+#ct-end-rules [*] -> [*]
+# l2c's rules for an end that closes an if or an else block, in
+# compile-time code (as end-rules' in a word's body): when more ends follow
+# than the blocks open need, the ifs of the else-chain it closes are nested
+# blocks instead, the innermost first, each closed by an end of its own;
+# when fewer follow, it closes the if and else blocks open inside the one
+# it is for too (ct-xend).
+word ct-end-rules
+    ctb-n @ ctb-floor @ - 1 <= if ret end
+    ctb-top @ dup 1 != swap 2 != and if ret end
+    # (blocks compile-time code opened here: their own rules)
+    cgf-n @ cgf-floor @ > if ret end
+    ct-regular @ -1 == if
+        cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @
+        with c e l d t n tl in
+            cur ct-body-at @ ! lineno ct-body-line @ !
+            ct-body-def @ if 0 else 2 end ct-free-ends ct-body-def @ == ct-regular swap !
+            cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
+            tok t @ ! tok-len n @ ! tok-line tl @ !
+        end
+    end
+    ct-regular @ if ret end
+    ct-body-def @
+    0 0 0 0 1 1
+    with def chain open total ifs inchain inifs in
+        ctb-n @ ctb-floor @ - for
+            # (from the innermost)
+            ctb-floor @ 1 - r@ + 32 * ctb-tab @ +
+            dup @ swap 24 + @
+            with kind merged in
+                inchain @ if
+                    merged @ if chain chain @ 1 + ! else inchain 0 ! end
+                end
+                merged @ not if
+                    total total @ 1 + !
+                    kind @ 5 != if open open @ 1 + ! end
+                end
+                inifs @ if
+                    kind @ 1 == kind @ 2 == or if
+                        merged @ not if ifs ifs @ 1 + ! end
+                    else
+                        inifs 0 !
+                    end
+                end
+            end
+        end
+        ct-body-def @ not ct-free-ends
+        with free in
+            chain @ 0 > if
+                free @ def @ - open @ 1 - - chain @ min
+                dup 0 > if
+                    with levels in
+                        # (the innermost ifs of the chain out of it)
+                        levels @ for
+                            ctb-n @ r@ - 32 * ctb-tab @ + 24 + 0 !
+                        end
+                        open open @ levels @ + ! total total @ levels @ + ! ifs ifs @ levels @ + !
+                    end
+                else
+                    drop
+                end
+            end
+            total @ 1 > if
+                open @ 1 - free @ def @ - 0 max - ifs @ min total @ 1 - min
+                dup 0 > if ct-xend swap ! else drop end
+            end
+        end
+    end
 end
 
 #loop-enter [* | kind] -> [*, loop, cont, fixfloor, else-label, loopm | loopf]
@@ -22671,7 +23005,7 @@ word ct-while
     "branch_zero" 6 pv-ce @ pv-cop-lab
     cg-n @
     with jz in
-        6 0 cg-op
+        6 loc-add 32 shl cg-op
         ct-seq 0 ct-expect
         5 cg-cont @ cg-op
         jz @ cg-n @ cg-patch
@@ -22720,6 +23054,7 @@ word ct-for
     pv-cfb @ 0 >= if "label" 10 pv-cfb @ pv-cop-lab end
     loop-leave
     pv-cloop-leave
+    ctb-pop
 end
 
 #ct-builtin-op [* | id] -> [*]
@@ -22854,6 +23189,9 @@ word ct-with
             cg-nloc cg-nloc @ 1 + !
             n n @ 1 + !
         again
+        # (the block opened at its `in`, as l2c's)
+        ctb-top
+        with b in b @ 8 + tok-line @ ! b @ 16 + tok-column ! end
         pv-c? if
             ct-tb-n @ "__with_enter_" tb-append n @ tb-dec pv-cop-made
             n @ for
@@ -22877,6 +23215,7 @@ word ct-with
         cg-wdepth cg-wdepth @ 1 - !
         cg-nloc onl @ ! cg-slot os @ !
     end
+    ctb-pop
 end
 
 #ct-find-local [*] -> [* | slot]
@@ -22929,10 +23268,17 @@ word ct-const-op
     end
 end
 
+#lit-place [* | on] -> [*]
+# A literal's error at the literal, as the parser's (on 1), or the place
+# no more set (0).
+word lit-place
+    if dg-col tok-column ! dg-len tok-len @ ! dg-line tok-line @ ! else dg-col 0 ! end
+end
+
 word ct-token
     tok @ c@ '"' == if
         pv-c? if tok @ tok-len @ pv-string-text str-text pv-cop-add end
-        1 decode-string ct-str ct-const-op ret
+        1 lit-place 1 decode-string ct-str 0 lit-place ct-const-op ret
     end
     tok @ c@ '\'' == if
         pv-c? if ct-tb-n @ char-value tb-dec pv-cop-made end
@@ -22974,12 +23320,12 @@ word ct-token
     "match" tok= if
         ct-match ret
     end
-    parse-number if
+    1 lit-place parse-number 0 lit-place if
         pv-c? if ct-tb-n @ over tb-dec pv-cop-made end
         1 swap cg-op ret
     end
     drop
-    parse-float if
+    1 lit-place parse-float 0 lit-place if
         pv-c? if tok @ tok-len @ pv-float-text str-text pv-cop-add end
         1 swap cg-op ret
     end
@@ -24328,6 +24674,9 @@ word splice-length
                         i i @ 1 + !
                     end
                 end
+                c @ '\'' == c @ '#' == or if
+                    a @ i @ + n @ i @ - lit-len 1 - i swap i @ + !
+                end
                 c @ '"' == if
                     i i @ 1 + !
                     while i @ n @ < if a @ i @ + c@ '"' != else 0 end do
@@ -24348,10 +24697,13 @@ end
 # Compiled as code (of a quotation's $( )).
 word ct-compile-text-read
     cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @
-    with a n oc oe ol omf ot otl otline in
+    ct-regular @
+    with a n oc oe ol omf ot otl otline org in
         cur a @ ! src-end a @ n @ + ! mfloor mdepth @ !
         wfe-reset
+        ct-regular 1 !
         ct-seq 4 ct-expect
+        ct-regular org @ !
         cur oc @ ! src-end oe @ ! lineno ol @ ! mfloor omf @ !
         tok ot @ ! tok-len otl @ ! tok-line otline @ !
     end
@@ -24377,6 +24729,30 @@ word starts-token?
             1 ret
         end
         p @ 1 - c@ quote-sep?
+    end
+end
+
+#lit-len [*, addr | n] -> [* | k]
+# The length of the string or character literal, or of the comment (to its
+# line's end), at addr in a quotation's n bytes: a token of the tokenizer's
+# that is not the quotation's (no escape, $NAME or $( ) in it), as l2c's.
+word lit-len
+    with a n in
+        a @ c@ '#' == if
+            0
+            with i in
+                while i @ n @ < if a @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
+                i @ ret
+            end
+        end
+        1
+        with i in
+            while i @ n @ < if a @ i @ + c@ a @ c@ != else 0 end do
+                a @ i @ + c@ '\\' == if i i @ 1 + ! end
+                i i @ 1 + !
+            end
+            i @ 1 + n @ min
+        end
     end
 end
 
@@ -24409,6 +24785,24 @@ word ct-quote
                     end
                     p @ c@ tb-byte
                     p p @ 1 + ! n n @ 1 - !
+                    continue
+                end
+                p @ c@ dup '"' == over '\'' == or swap '#' == or if
+                    p @ n @ lit-len
+                    with k in
+                        p @ c@ '#' == if
+                            # (a comment: dropped, the text's run goes on after it)
+                            ct-tb-n @ ts @ - qs-run-flush
+                            p p @ k @ + ! n n @ k @ - !
+                            qs-src p @ ! qs-off ct-tb-n @ ts @ - !
+                        else
+                            k @ for
+                                ct-tb-n @ ts @ == if qs-src p @ ! qs-off 0 ! qs-rn 0 ! end
+                                p @ c@ tb-byte
+                                p p @ 1 + ! n n @ 1 - !
+                            end
+                        end
+                    end
                     continue
                 end
                 p @ c@ '$' == n @ 1 > and if
@@ -24524,10 +24918,12 @@ word rep-suffix
 end
 
 #rep-seg [*, addr, k, sep | min] -> [*]
-# A part repeating the text of $( ) (addr k).
+# A part repeating the text of $( ) (addr k); its errors at the
+# quotation's backtick (the token).
 word rep-seg
-    32 ct-alloc
+    40 ct-alloc
     with a k sep mn r in
+        r @ 32 + tok @ !
         a @ k @ rep-parts
         r @ 8 + swap !
         r @ swap !
@@ -24621,6 +25017,24 @@ word rep-parts
                     end
                     p @ c@ tb-byte
                     p p @ 1 + ! n n @ 1 - !
+                    continue
+                end
+                p @ c@ dup '"' == over '\'' == or swap '#' == or if
+                    p @ n @ lit-len
+                    with k in
+                        p @ c@ '#' == if
+                            # (a comment: dropped, the text's run goes on after it)
+                            ct-tb-n @ ts @ - qs-run-flush
+                            p p @ k @ + ! n n @ k @ - !
+                            qs-src p @ ! qs-off ct-tb-n @ ts @ - !
+                        else
+                            k @ for
+                                ct-tb-n @ ts @ == if qs-src p @ ! qs-off 0 ! qs-rn 0 ! end
+                                p @ c@ tb-byte
+                                p p @ 1 + ! n n @ 1 - !
+                            end
+                        end
+                    end
                     continue
                 end
                 p @ c@ '$' == n @ 1 > and if
@@ -24732,6 +25146,22 @@ word splice-value
     end
 end
 
+#rep-fail [*, rec, msg-addr | msg-len] -> (does not return)
+# A repetition's error, at its quotation (as l2c's).
+word rep-fail
+    with r ma mn in
+        r @ 32 + @ dup addr-place
+        with q f p in
+            f @ 0 == if ma @ mn @ fail-tok end
+            dg-col q @ col-of ! dg-len 1 !
+            f @ p @ file-line-of dg-line over !
+            with ln in
+                ma @ mn @ 0 0 f @ ln @ fail-at
+            end
+        end
+    end
+end
+
 #rep-render [* | rec] -> [*]
 # A repetition's text: its parts once per value of the names
 # bound to lists it uses, the separator between.
@@ -24749,7 +25179,7 @@ word rep-render
                         count over @ !
                     end
                     dup @ count @ != if
-                        "$( ... )* repeats bindings of different lengths" fail-tok
+                        r @ "$( ... )* repeats bindings of different lengths" rep-fail
                     end
                     reps @ rot rot list-push
                 else
@@ -24761,10 +25191,10 @@ word rep-render
             i i @ 1 + !
         end
         reps @ @ 0 == if
-            "$( ... )* repeats nothing: it uses no binding of a repetition group" fail-tok
+            r @ "$( ... )* repeats nothing: it uses no binding from a repetition group" rep-fail
         end
         count @ r @ 24 + @ < if
-            "$( ... )+ needs at least one repetition" fail-tok
+            r @ "$( ... )+ needs at least one repetition" rep-fail
         end
         0
         with k in
@@ -24797,9 +25227,50 @@ end
 word ct-code
     with r in
         r @ 32 + @ 0 == if
+            # (its compile failed, the error told: the compile ends, as l2c's
+            # does at the error, not told again)
+            r @ ct-failed? if dg-errs @ if dg-finish end end
+            r @ ct-failed-add
             r @ 32 + r @ ct-compile !
+            ct-failed-n ct-failed-n @ 1 - !
         end
         r @ 32 + @
+    end
+end
+
+inline :asm ct-failed { lea rax, [rel l2s_vars + 0x44a8]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the bodies being compiled, the innermost last (256 cells; an
+inline :asm ct-failed-n { lea rax, [rel l2s_vars + 0x44b0]
+    sub r12, 8
+    mov [r12], rax
+} ;  # error that ended one leaves it there: a body that failed)
+
+#ct-failed-add [* | rec] -> [*]
+word ct-failed-add
+    ct-failed @ 0 == if ct-failed 256 8 * ct-alloc ! end
+    ct-failed-n @ 256 < if
+        ct-failed @ ct-failed-n @ 8 * + swap !
+    else
+        drop
+    end
+    ct-failed-n ct-failed-n @ 1 + !
+end
+
+#ct-failed? [* | rec] -> [* | flag]
+word ct-failed?
+    ct-failed @ 0 == if drop 0 ret end
+    ct-failed-n @ 256 min
+    with r k in
+        0
+        with i in
+            while i @ k @ < do
+                ct-failed @ i @ 8 * + @ r @ == if 1 ret end
+                i i @ 1 + !
+            end
+        end
+        0
     end
 end
 
@@ -24875,7 +25346,11 @@ word ct-compile-body-read
     cur @ src-end @ lineno @ file @ mfloor @ tok @ tok-len @ tok-line @
     cg-base @ cg-n @ cg-locfloor @ cg-slots @ cg-slot @ cg-params @ cg-else @
     cg-loop @ cg-cont @ cg-fixfloor @ cg-mdepth @ cg-loopm @ cg-mtop @ tok-count @ ctb-floor @
-    with r oc oe ol of omf ot otl otline ob ocn olf osl osn opa oel olp oct off omd olm omt otc ocf in
+    ct-xend @ ct-regular @ ct-body-at @ ct-body-line @ ct-body-def @
+    with r oc oe ol of omf ot otl otline ob ocn olf osl osn opa oel olp oct off omd olm omt otc ocf
+            oxe org oba obl obd in
+        ct-xend 0 ! ct-regular -1 ! ct-body-at r @ @ ! ct-body-line r @ 16 + @ !
+        ct-body-def r @ 48 + @ 0 == !
         cg-mdepth 0 ! cg-loopm 0 ! cg-mtop 0 !
         ctb-floor ctb-n @ !
         cg-base cg-base @ cg-n @ 16 * + ! cg-n 0 !
@@ -24895,6 +25370,7 @@ word ct-compile-body-read
         cg-params opa @ ! cg-else oel @ ! cg-loop olp @ ! cg-cont oct @ ! cg-fixfloor off @ !
         cg-mdepth omd @ ! cg-loopm olm @ ! cg-mtop omt @ !
         ctb-n ctb-floor @ ! ctb-floor ocf @ !
+        ct-xend oxe @ ! ct-regular org @ ! ct-body-at oba @ ! ct-body-line obl @ ! ct-body-def obd @ !
         # (the body's text read: not the parser's tokens)
         tok-count otc @ !
     end
@@ -25279,6 +25755,14 @@ word quote-text
     ct-tb-n @
     with a n s in
         while n @ 0 > do
+            a @ c@ dup '"' == over '\'' == or swap '#' == or if
+                a @ n @ lit-len
+                with k in
+                    a @ c@ '#' != if a @ k @ tb-append end
+                    a a @ k @ + ! n n @ k @ - !
+                end
+                continue
+            end
             a @ c@ '\\' == n @ 1 > and if
                 a @ 1 + c@
                 dup '`' == over '\\' == or swap '$' == or if
@@ -25903,11 +26387,11 @@ word range-end
     end
 end
 
-#parse-range [*, addr, n | el] -> [* | flag]
+#parse-range [*, addr, n, el | i] -> [* | flag]
 # lo..hi, el made of it.
 word parse-range
     0 -1
-    with a n el i d in
+    with a n el ti i d in
         while i @ 1 + n @ < do
             a @ i @ + c@ '.' == a @ i @ + 1 + c@ '.' == and if
                 d @ 0 >= if
@@ -25932,7 +26416,11 @@ word parse-range
         end
         with lo hi in
             lo @ hi @ > if
-                "an empty range (its start is past its end)" fail-tok
+                ct-tb-n @
+                with s in
+                    "empty range '" tb-append a @ n @ tb-append "' (its start is past its end)" tb-append
+                    ti @ s @ tb-take str-text pat-fail
+                end
             end
             el @ 4 0 elem-set
             el @ 24 + lo @ !
@@ -25942,11 +26430,11 @@ word parse-range
     end
 end
 
-#parse-capture [*, el, addr | n] -> [*]
+#parse-capture [*, el, addr, n | i] -> [*]
 # $NAME or $NAME:CONSTRAINT (without the $).
 word parse-capture
     0
-    with el a n c in
+    with el a n ti c in
         n @ for
             a @ n @ + r@ - c@ ':' == c @ 0 == and if
                 c a @ n @ + r@ - !
@@ -25958,8 +26446,12 @@ word parse-capture
             el @ 2 a @ c @ a @ - ct-str elem-set
             c @ 1 + a @ n @ + c @ - 1 - constraint-id
             dup 0 == if
-                "an unknown constraint (any, ident, int, float, number, string, char, literal, syntax)"
-                fail-tok
+                ct-tb-n @
+                with s in
+                    "unknown constraint '" tb-append c @ 1 + a @ n @ + c @ - 1 - tb-append
+                    "'; use one of any, char, float, ident, int, literal, number, string, syntax" tb-append
+                    ti @ s @ tb-take str-text pat-fail
+                end
             end
             el @ 16 + swap !
         end
@@ -26038,6 +26530,7 @@ word pat-fail
         with f p in
             f @ if tok-line f @ p @ file-line-of ! end
         end
+        ctb-note
         ct-tb-n @
         with s in
             "[match-pattern-invalid] " tb-append ma @ mn @ tb-append " at " tb-append
@@ -26166,11 +26659,11 @@ word parse-elem
                 i @ 1 + ret
             end
             i @ last @ pat-forms-check
-            a @ n @ el @ parse-range if
+            a @ n @ el @ i @ parse-range if
                 i @ 1 + ret
             end
             a @ c@ '$' == n @ 1 > and if
-                el @ a @ 1 + n @ 1 - parse-capture
+                el @ a @ 1 + n @ 1 - i @ parse-capture
                 i @ 1 + ret
             end
             el @ 0 a @ n @ ct-str elem-set
@@ -26188,14 +26681,18 @@ word parse-elems
         while i @ last @ < do
             expect @ not if
                 i @ pat-tok "," s= not if
-                    "expected , between pattern elements" fail-tok
+                    ct-tb-n @
+                    with s in
+                        "expected ',' between pattern elements, got '" tb-append i @ pat-tok tb-append "'" tb-append
+                        i @ s @ tb-take str-text pat-fail
+                    end
                 end
                 expect 1 !
                 i i @ 1 + !
                 continue
             end
             i @ pat-tok "," s= if
-                "an empty pattern element" fail-tok
+                i @ "empty pattern element" pat-fail
             end
             i i @ last @ es @ cnt @ 56 * + parse-elem !
             cnt cnt @ 1 + !
@@ -26205,7 +26702,7 @@ word parse-elems
             "a pattern must match at least one value" fail-tok
         end
         expect @ if
-            "a trailing , in a pattern" fail-tok
+            last @ 1 - "trailing ',' in pattern" pat-fail
         end
         es @ cnt @
     end
@@ -26249,7 +26746,7 @@ word pattern-alts
             end
             i @ k @ depth @ alt-end? if
                 i @ start @ == if
-                    "an empty alternative in a pattern" fail-tok
+                    i @ k @ < if i @ else k @ 1 - 0 max end "empty alternative in pattern" pat-fail
                 end
                 alts @ r @ @ 16 * + start @ i @ parse-elems val!
                 r @ r @ @ 1 + !
@@ -26322,8 +26819,8 @@ end
 #match-header [*] -> [* | rec]
 # The pattern after a [, up to its ] (0: the default, [_]).
 word match-header
-    0
-    with k in
+    0 tok @ tok-len @ tok-line @
+    with k ot on ol in
         begin
             token
             tok-len @ 0 == if
@@ -26344,7 +26841,14 @@ word match-header
             k k @ 1 + !
         again
         k @ 0 == if
-            "a pattern must match at least one value" fail-tok
+            tok ot @ ! tok-len on @ ! tok-line ol @ !
+            ctb-note
+            ct-tb-n @
+            with s in
+                "[match-pattern-invalid] empty alternative in pattern at " tb-append
+                tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                s @ tb-take str-text fail-here
+            end
         end
         k @ 1 == if
             0 pat-tok "_" s= if
@@ -26353,6 +26857,41 @@ word match-header
         end
         k @ mk-pat-key mk-last swap !
         k @ pattern-alts
+        # (the alternatives bind the same names, as l2c's: at the [)
+        dup @ 1 > if
+            dup
+            list-make
+            with r first in
+                first @ r @ 8 + @ val@ names-into
+                1
+                with a in
+                    while a @ r @ @ < do
+                        list-make
+                        with l in
+                            l @ r @ 8 + @ a @ 16 * + val@ names-into
+                            l @ @ first @ @ == 0
+                            with same i in
+                                while same @ i @ l @ @ < and do
+                                    first @ l @ i @ list-at val@ list-index 0 < if same 0 ! end
+                                    i i @ 1 + !
+                                end
+                                same @ not if
+                                    tok ot @ ! tok-len on @ ! tok-line ol @ !
+                                    ctb-note
+                                    ct-tb-n @
+                                    with s in
+                                        "[match-pattern-invalid] the alternatives of a pattern must bind the same names at "
+                                        tb-append tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                                        s @ tb-take str-text fail-here
+                                    end
+                                end
+                            end
+                        end
+                        a a @ 1 + !
+                    end
+                end
+            end
+        end
     end
 end
 
@@ -26395,8 +26934,16 @@ word ct-match
     cg-mdepth cg-mdepth @ 1 + !
     loc-add
     token
-    "[" tok= not if
-        "a match without a clause" fail-tok
+    # (a [ that starts a clause: its pattern ends in ] and => or when)
+    "[" tok= if match-header? else 0 end not if
+        ctb-note
+        ctb-top ct-tb-n @
+        with b s in
+            "[match-pattern-invalid] 'match' must be followed by a '[pattern] =>' clause at " tb-append
+            b @ 8 + @ tb-dec ":" tb-append b @ 16 + @ tb-dec
+            dg-col b @ 16 + @ ! dg-len 5 ! dg-line b @ 8 + @ !
+            s @ tb-take str-text fail
+        end
     end
     # (l2c's parser: the match's end label, then one per clause after its
     # guard; the guard is not among the ops)
@@ -26406,7 +26953,13 @@ word ct-match
     with ml pe prev chain dflt keys in
         begin
             dflt @ if
-                "the default clause [_] must be the last" fail-tok
+                ctb-note
+                ct-tb-n @
+                with s in
+                    "[match-pattern-invalid] the default clause '[_]' must be the last clause at " tb-append
+                    tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                    s @ tb-take str-text fail-here
+                end
             end
             # (the clause's '[': where a duplicate pattern is told)
             tok-place
@@ -26419,6 +26972,15 @@ word ct-match
                 end
                 prev r @ !
                 r @ 0 == if
+                    "when" tok= if
+                        ctb-note
+                        ct-tb-n @
+                        with s in
+                            "[match-pattern-invalid] the default clause '[_]' takes no guard at " tb-append
+                            tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                            s @ tb-take str-text fail-here
+                        end
+                    end
                     "=>" tok= not if
                         "expected => after [_]" fail-tok
                     end
@@ -31656,7 +32218,7 @@ word ct-run
                         ct-tail @ if ct-tail 0 ! ret end
                     [4] => arg @ 0xffff band arg @ 16 shr builtin-at
                     [5] => ip arg @ !
-                    [6] => cpop-flag not if ip arg @ ! end
+                    [6] => arg @ 32 shr cpop-cond not if ip arg @ 0xffffffff band ! end
                     [7] => ret
                     [8] =>
                         ct-exec-wanted? if arg @ 0xffff band ct-enter-events end
@@ -31670,7 +32232,7 @@ word ct-run
                     [16] => cpop-int dup 0 <= if drop ip arg @ ! else dup 0 swap rpush ct-rp @ 16 - for-count swap 1 + ! end
                     [17] => ct-for-next if ip arg @ ! end
                     [18] => arg @ m-try not if ip arg @ 16 + @ ! end
-                    [19] => cpop-flag not if m-leave ip arg @ 16 + @ ! end
+                    [19] => 0 cpop-cond not if m-leave ip arg @ 16 + @ ! end
                     [20] => save-top 8 + lex-load
                     [21] => m-leave
                     [22] => ct-op-loc arg @ ! m-fail
@@ -43922,9 +44484,68 @@ word ct-word-ahead?
     raw-bq 0 !
 end
 
+inline :asm wa-blocks { lea rax, [rel l2s_vars + 0x44b8]
+    sub r12, 8
+    mov [r12], rax
+} ;    # ct-word-ahead-scan's blocks by depth: an else's line (-1 none),
+#        and 1 for an if or else block, the ifs its chain merged above 8 bits
+#        (4096 of 16 bytes)
+
+#wa-block [* | depth] -> [* | addr]
+word wa-block
+    wa-blocks @ 0 == if wa-blocks 4097 16 * ct-alloc ! end
+    4096 min 16 * wa-blocks @ +
+end
+
+#wa-open [*, depth | kind] -> [*]
+word wa-open
+    swap wa-block
+    with k b in b @ -1 ! b @ 8 + k @ ! end
+end
+
+#wa-end [* | depth] -> [* | depth']
+# An end in the body read ahead (depth: the blocks open in it): l2c's
+# rules for one that closes an if or else block (as ct-end-rules'): with
+# more ends after it than the blocks open want, the ifs its chain merged
+# are blocks of their own, each closed by an end; with fewer, the if and
+# else blocks open inside the one it is for closed too.
+word wa-end
+    with d in
+        d @ 0 == if 0 ret end
+        d @ wa-block 8 + @ 8 shr
+        dup 0 > if
+            0 ct-free-ends 1 - d @ 1 - - min
+            dup 0 > if
+                with levels in
+                    d @ wa-block 8 + 1 !
+                    levels @ for d d @ 1 + ! d @ 1 wa-open end
+                end
+            else
+                drop
+            end
+        else
+            drop
+        end
+        d @ wa-block -1 !
+        0 d @
+        with ifs i in
+            while i @ 0 > if i @ wa-block 8 + @ 1 == else 0 end do
+                ifs ifs @ 1 + ! i i @ 1 - !
+            end
+            ifs @ 2 < if d @ 1 - ret end
+            0 ct-free-ends
+            with later in
+                d @ 1 - later @ 1 - 0 max - ifs @ 1 - min 0 max
+                d @ swap - 1 -
+            end
+        end
+    end
+end
+
 word ct-word-ahead-scan
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0 0 0 0 0 tok-count @
-    with c e l d t n tl seen ac ae al ad inq otc in
+    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0 0 0 0 0 tok-count @ 0
+    with c e l d t n tl seen ac ae al ad inq otc depth in
+        0 0 wa-open
         begin
             token
             tok-len @ 0 == if
@@ -43951,7 +44572,29 @@ word ct-word-ahead-scan
                     1 ret
                 end
             end
-            "end" tok= seen swap !
+            # (the end of the body: one that closes no block opened in it, as
+            # l2c's parser matches them; an if on an else's line continues
+            # its chain; the blocks immediate words open are not seen, so the
+            # scan goes on past an end of none not followed by a modifier)
+            seen 0 !
+            "end" tok= if
+                depth @ 0 > if depth depth @ wa-end ! else seen 1 ! end
+            else "if" tok= if
+                depth @ wa-block @ tok-line @ == if
+                    depth @ wa-block -1 !
+                    depth @ wa-block 8 + dup @ 256 + !
+                else
+                    depth depth @ 1 + !
+                    depth @ 1 wa-open
+                end
+            else "else" tok= if
+                depth @ wa-block tok-line @ !
+            else
+                "match" tok= "with" tok= or "for" tok= or "while" tok= or block-opener? or if
+                    depth depth @ 1 + !
+                    depth @ 0 wa-open
+                end
+            end
             seen @ if
                 ac cur @ ! ae src-end @ ! al lineno @ ! ad mdepth @ !
                 et-a tok @ ! et-n tok-len @ ! et-l tok-line @ !

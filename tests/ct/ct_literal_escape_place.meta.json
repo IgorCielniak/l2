@@ -1,0 +1,4 @@
+{
+  "description": "a bad escape in a string of compile-time code: the error at the literal",
+  "expect_compile_error": true
+}

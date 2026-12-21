@@ -1,0 +1,4 @@
+{
+  "description": "a guard on the default clause",
+  "expect_compile_error": true
+}

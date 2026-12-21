@@ -1,0 +1,4 @@
+{
+  "description": "alternatives binding different names",
+  "expect_compile_error": true
+}

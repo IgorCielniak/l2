@@ -1,0 +1,10 @@
+error[match-pattern-invalid]: the alternatives of a pattern must bind the same names at 6:5
+  --> match_pattern_alternatives_names.sl:6:5
+    |
+  6 |     [$x | $y] => `1` emit
+    |     ^
+    | = note: while parsing definition 'm'
+    | = note: while parsing macro 'm'
+    | = note: inside 'match' block opened at 5:3
+
+1 error(s) emitted

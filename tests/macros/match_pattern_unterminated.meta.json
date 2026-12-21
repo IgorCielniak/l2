@@ -1,0 +1,4 @@
+{
+  "description": "a pattern with no ] in a macro's body",
+  "expect_compile_error": true
+}

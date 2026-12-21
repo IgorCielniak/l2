@@ -1,0 +1,4 @@
+{
+  "description": "an empty alternative in a pattern",
+  "expect_compile_error": true
+}

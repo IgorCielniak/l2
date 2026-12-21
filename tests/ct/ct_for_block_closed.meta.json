@@ -1,0 +1,4 @@
+{
+  "description": "a for block of compile-time code is closed at its end: an else after it has no if",
+  "expect_compile_error": true
+}

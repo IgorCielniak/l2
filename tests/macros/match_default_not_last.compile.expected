@@ -1,0 +1,10 @@
+error[match-pattern-invalid]: the default clause '[_]' must be the last clause at 6:21
+  --> match_default_not_last.sl:6:21
+    |
+  6 |     [_] => `1` emit [a] => `2` emit
+    |                     ^
+    | = note: while parsing definition 'm'
+    | = note: while parsing macro 'm'
+    | = note: inside 'match' block opened at 5:3
+
+1 error(s) emitted

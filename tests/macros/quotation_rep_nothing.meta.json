@@ -1,0 +1,4 @@
+{
+  "description": "$( )* that uses no binding of a repetition: the error at the quotation",
+  "expect_compile_error": true
+}

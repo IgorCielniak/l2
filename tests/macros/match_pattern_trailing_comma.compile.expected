@@ -1,0 +1,10 @@
+error[match-pattern-invalid]: trailing ',' in pattern at 6:7
+  --> match_pattern_trailing_comma.sl:6:7
+    |
+  6 |     [a, ] => `1` emit
+    |       ^
+    | = note: while parsing definition 'm'
+    | = note: while parsing macro 'm'
+    | = note: inside 'match' block opened at 5:3
+
+1 error(s) emitted

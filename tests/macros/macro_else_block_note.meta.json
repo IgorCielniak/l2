@@ -1,0 +1,4 @@
+{
+  "description": "an error in an else block of a macro's body: the note names the else",
+  "expect_compile_error": true
+}

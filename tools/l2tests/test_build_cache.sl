@@ -115,3 +115,86 @@ test-each "reproducible executables" ( "nasm" ) ( "native" )
         end
     end
 end
+
+#source [*, name, name_len, text | text_len] -> [*]
+# Writes the text to NAME in the scratch directory.
+word source write-scratch 2drop end
+
+#build-in-cache [*, args | args_len] -> [*]
+# Builds with the arguments (split at spaces, the source among them) and
+# L2_CACHE_DIR the scratch directory's cache/.
+word build-in-cache comp-cmd "L2_CACHE_DIR" "cache" scratch-path cmd_env run end
+
+# A hit does not read the source: its entry's flags line is taken then.  A
+# compile of a changed source gives its own (the old -o and -l are not
+# taken with it).
+test "a flags line changed or gone: not the old one's"
+    "f.sl" "import stdlib.sl\nflags \"-o first\"\nword main 7 puti cr 0 end\n" source
+    "f.sl --temp-dir t" build-in-cache ok
+    "f.sl" "import stdlib.sl\nflags \"-o second\"\nword main 7 puti cr 0 end\n" source
+    "f.sl --temp-dir t" build-in-cache ok
+    "second" scratch-path exists? assert-true
+    "second" exe-out "7\n" assert-str=
+    "f.sl" "import stdlib.sl\nflags \"-l nosuchlibxyz -o third\"\nword main 7 puti cr 0 end\n" source
+    "f.sl --temp-dir t" build-in-cache
+    code 0 != assert-true
+    "f.sl" "import stdlib.sl\nword main 8 puti cr 0 end\n" source
+    "f.sl --temp-dir t -o fourth" build-in-cache ok
+    "fourth" exe-out "8\n" assert-str=
+end
+
+#hot-build [*, list | list_len] -> [*, addr | len]
+# Builds h.sl with --hot-words hot.txt, hot.txt holding the list: "1"
+# when the cache had it, else "0".
+word hot-build
+    "hot.txt" 2swap source
+    "h.sl --temp-dir t -v 1 -o h --hot-words hot.txt" build-in-cache ok
+    hit? if "1" else "0" end
+    "h" exe-out "1649\n" assert-str=
+end
+
+# --hot-words FILE: the words it lists (read before the compile, the file
+# no input of it) are part of the entry's key.
+test "--hot-words: another list, another entry"
+    "h.sl" "import stdlib.sl\nword big 1 + 2 * 3 + 4 * 5 + 6 * 7 + 8 * 9 + end\nword main 1 big puti cr 0 end\n" source
+    "big\n" hot-build "" hot-build str_cat "big\n" hot-build str_cat
+    "001" assert-str=
+end
+
+#root-build [*, root | root_len] -> [*, addr | len]
+# Builds r.sl with L2_ROOT the scratch directory's ROOT: "1" or "0" (the
+# cache had it), then the program's exit status.
+word root-build
+    with r rn in
+        "r.sl --temp-dir t -v 1 -o rx" comp-cmd "L2_CACHE_DIR" "cache" scratch-path cmd_env
+        "L2_ROOT" r @ rn @ scratch-path cmd_env run ok
+        hit? if "1" else "0" end
+        "rx" prog run code int>s str_cat
+    end
+end
+
+# The install's import directories (L2_ROOT's, last on the path): another
+# root's files are another program.
+test "another root: another entry"
+    "r0/stdlib" mkdir-scratch 2drop "r1/stdlib" mkdir-scratch 2drop
+    "r0/stdlib/onlyhere.sl" "word v 3 end\n" source
+    "r1/stdlib/onlyhere.sl" "word v 4 end\n" source
+    "r.sl" "import onlyhere.sl\nword main v end\n" source
+    "r0" root-build "r1" root-build str_cat "r0" root-build str_cat
+    "030413" assert-str=
+end
+
+# The link's stamp (its inputs and options, beside the assembly) is the
+# output's: one of the same name elsewhere, linked otherwise, is not
+# up to date with it.
+test "an output of the same name elsewhere: linked again"
+    program
+    "a" mkdir-scratch 2drop "b" mkdir-scratch 2drop
+    "p.sl --temp-dir t -o a/x --strip" build-in-cache ok
+    "p.sl --temp-dir t -o b/x" build-in-cache ok
+    "p.sl --temp-dir t -o a/x" build-in-cache ok
+    out "is up to date" assert-not-contains
+    "a/x" exe-out "49\n" assert-str=
+    "p.sl --temp-dir t -o a/x" build-in-cache ok
+    out "is up to date" assert-contains
+end

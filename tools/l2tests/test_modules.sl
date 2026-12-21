@@ -120,3 +120,40 @@ test-each "a --debug module: its source lines in the program" ( "nasm" ) ( "nati
         end
     end
 end
+
+#long-source [*] -> [*, addr | len]
+# long.sl: a module of 60 words with 200-byte names (each one's global
+# line and second label outgrow room sized by the words' count alone), and
+# an inline word, whose code is only in its callers (not in the object
+# nor the interface).
+word long-source
+    "import stdlib.sl\ninline word bump 1 + end\nword user 41 bump end\n"
+    "x-" 100 str_repeat
+    with pre pren in
+        60 upto
+            with i in
+                "word " pre @ pren @ str_cat i @ int>s str_cat " " str_cat i @ int>s str_cat " end\n" str_cat
+                str_cat
+            end
+        end
+    end
+end
+
+test "a module of long names, with an inline word"
+    "long.sl" long-source write-scratch
+    with src srcn in
+        l2c src @ srcn @ cmd_arg "--artifact module -o" args "long.o" scratch-path cmd_arg "--no-cache" cmd_arg run
+        code 0 != if "the module does not compile:\n" err str_cat fail-test end
+    end
+    "long.l2i" read-scratch
+    2dup "user" assert-contains
+    "bump" assert-not-contains
+    "app.sl" "import stdlib.sl\nimport long.l2i\nword main user puti cr " "x-" 100 str_repeat str_cat
+    "59 puti cr 0 end\n" str_cat write-scratch
+    with src srcn in
+        l2c src @ srcn @ cmd_arg "-o" cmd_arg "app" scratch-path cmd_arg "--no-cache" cmd_arg run
+        code 0 != if "exit " code int>s str_cat ":\n" str_cat out+err str_cat "" assert-str= end
+        "app" scratch-path cmd_new run
+        out "42\n59\n" assert-str=
+    end
+end

@@ -394,3 +394,46 @@ test-each "libdw walks a running program" ( "-O0" ) ( "-O3" )
         end
     end
 end
+
+# (an :asm body defining nasm macros, using them, and a %rep: a macro's
+# body is no code where it stands, a %rep's lines are not once each)
+const MACROS "import stdlib.sl
+:asm twice {
+%macro PUSHPOP 0
+    push rbx
+    pop rbx
+%endmacro
+%macro NOP2 0
+    nop
+    nop
+%endmacro
+    PUSHPOP
+    NOP2
+    PUSHPOP
+%rep 2
+    push rax
+    pop rax
+%endrep
+} ;
+word main twice 7 puti cr 0 end
+"
+
+test-each "nasm's macros in an :asm body" ( "--profile" ) ( "--crash-handler" ) ( "--crash-handler --backend nasm" ) ( "--debug" )
+    with f fn in
+        debug-compilers "macros.sl" MACROS write-scratch
+        with cs src srcn in
+            cs @ strlist_len upto
+                cs @ swap strlist_get
+                with c cn in
+                    "macros_" c @ cn @ path_base str_cat scratch-path
+                    with exe exen in
+                        exe @ exen @ unlink drop
+                        c @ cn @ src @ srcn @ exe @ exen @ f @ fn @ build-in
+                        exe @ exen @ cmd_new scratch cmd_cwd run
+                        code 0 assert= out "7\n" assert-str=
+                    end
+                end
+            end
+        end
+    end
+end

@@ -58959,7 +58959,11 @@ word rc-assemble-at
     rc-off 1 !
     sc-act rc-cache? !
     # (the optimizer's rewrites may call words the parse did not)
-    dce-on? dup if mark-reached dce-unreached dce-reset else dce-nb 0 ! end
+    # (without dead code removal, an inline word's code is a block too:
+    # dropped when nothing names it, its calls all copied, as l2c writes
+    # none; but --debug's code calls one defined after it)
+    mark-reached dce-unreached dce-reset
+    dce-on? if 1 else opt-wt @ if 0 else 2 end end
     crash-rpos-reset
     on @ 4095 + -4096 band on @
     with start blocks fb stop in
@@ -58972,11 +58976,14 @@ word rc-assemble-at
                 with s in
                     code prev @ + s @ @ prev @ - put-bytes
                     s @ 16 + @ dup 88 + @ 0 >= if
-                        blocks @ if dup on @ dce-block-begin end
-                        on @ swap rc-slot
-                        # (a plain build's tail calls are the optimizer's)
-                        rc-plain? if drop else tail-jumps end
-                        blocks @ if dce-block-end end
+                        blocks @ over dce-blocked?
+                        with e bk in
+                            bk @ if e @ on @ dce-block-begin end
+                            on @ e @ rc-slot
+                            # (a plain build's tail calls are the optimizer's)
+                            rc-plain? if drop else tail-jumps end
+                            bk @ if dce-block-end end
+                        end
                     else
                         drop
                     end
@@ -59294,13 +59301,22 @@ word reach-index
     end
 end
 
+#inline-only? [* | entry] -> [* | flag]
+# An inline word whose code is only in its callers: not main, not kept
+# whole (preserve), its address not taken (l2c emits no code of it).
+word inline-only?
+    with e in
+        e @ 32 + @ 2 == e @ 112 + @ 0x800000 band 0 == and e @ 112 + @ 128 band 0 != or
+        e @ 112 + @ 0x1000200 band 0 == and
+        dup if e @ @ e @ 8 + @ "main" s= not and end
+    end
+end
+
 #mark-reached [*] -> [*]
 # The words main reaches marked (every word, without main, in a
 # library, or with --no-dce).
 word mark-reached
-    dce-on? not if
-        reached nwords @ 1 memset_bytes ret
-    end
+    dce-on? not if reached nwords @ 1 memset_bytes ret end
     reached nwords @ 0 memset_bytes
     reach-index
     rch-stk nwords @ 1 max 8 * halloc ! rch-sp 0 !
@@ -59529,6 +59545,14 @@ word mangle-at
             k @
         end
     end
+end
+
+#dce-blocked? [*, blocks | entry] -> [* | flag]
+# The entry's code a block: blocks 1, every word's; 2, an inline one's
+# (see inline-only?).
+word dce-blocked?
+    swap dup 1 == if 2drop 1 ret end
+    2 == if inline-only? else drop 0 end
 end
 
 #dce-block-of [* | entry] -> [* | block+1]
@@ -59770,7 +59794,7 @@ end
 word drop-unused
     dce-ran 0 !
     dce-nb @ 0 == if ret end
-    dce-on? not opt-wt @ or if ret end
+    opt-wt @ if ret end
     dce-nmd @ if dce-nmd @ hfree end
     dce-nmd nwords @ 1 max halloc !
     dce-nmd @ nwords @ 1 max 0 memset_bytes
@@ -67248,7 +67272,10 @@ inline :asm pf-tab { lea rax, [rel l2s_vars + 0x1fd8]
 inline :asm pf-saved { lea rax, [rel l2s_vars + 0x1fe0]
     sub r12, 8
     mov [r12], rax
-} ;       # 16 cells: the distance each register keeps (mov REG, rsp)
+} ;       # 16 cells: the distance each register keeps (mov REG, rsp);
+                                        # then, while the lines are read, how
+                                        # deep in macro bodies, the macro being
+                                        # defined (its name's id), the macros
 inline :asm pf-cfi-out { lea rax, [rel l2s_vars + 0x4008]
     sub r12, 8
     mov [r12], rax
@@ -67318,7 +67345,7 @@ word pf-init
     oa-init
     pf-tab @ 0 == if
         16384 halloc dup 16384 0 memset_bytes pf-tab swap !
-        128 halloc pf-saved swap !
+        160 halloc pf-saved swap !
         "align" 1 pf-class! "alignb" 1 pf-class! "default" 1 pf-class! "bits" 1 pf-class!
         "cpu" 1 pf-class! "%define" 1 pf-class! "%xdefine" 1 pf-class! "%assign" 1 pf-class!
         "%undef" 1 pf-class! "%line" 1 pf-class! "static" 1 pf-class! "common" 1 pf-class!
@@ -67335,7 +67362,10 @@ word pf-init
         "xchg" 14 pf-class! "cpuid" 15 pf-class! "cmp" 16 pf-class! "test" 16 pf-class!
         "bt" 16 pf-class! "sub" 17 pf-class! "add" 18 pf-class! "lea" 19 pf-class!
         "mov" 20 pf-class! "jmp" 21 pf-class!
+        "%macro" 22 pf-class! "%imacro" 22 pf-class! "%rmacro" 22 pf-class! "%irmacro" 22 pf-class!
+        "%endmacro" 23 pf-class! "%rep" 24 pf-class! "%endrep" 25 pf-class!
     end
+    pf-saved @ 128 + 0 ! pf-saved @ 136 + -1 ! pf-saved @ 144 + 0 !
     pf-items oa-unbuf pf-names oa-unbuf pf-ntext oa-unbuf pf-dnames oa-unbuf
     pf-hash @ dup if hfree else drop end
     8192 halloc dup 8192 0 memset_bytes pf-hash swap !
@@ -67654,11 +67684,77 @@ word pf-insn
     end
 end
 
+#pf-macro-line [*, a | n] -> [* | taken]
+# A line of nasm's macros or repetitions: a definition's body is not
+# code where it stands, nor are a %rep's lines once each (a label put
+# there would be defined at each use, or never); a use of a macro that
+# moves rsp, or a %rep, leaves it unknown; a macro's name gets flag 4
+# (and 16 when its body moves rsp).
+word pf-macro-line
+    with a n in
+        0
+        with m in
+            while m @ n @ < if a @ m @ + c@ pf-space? not else 0 end do m m @ 1 + ! end
+            a @ m @ oa-key dup if pf-tab @ oa-tab-get end
+            pf-saved @ 128 +
+            with cl depth in
+                depth @ @ 0 > if
+                    cl @ 22 == cl @ 24 == or if depth @ dup @ 1 + ! end
+                    cl @ 23 == cl @ 25 == or if depth @ dup @ 1 - ! end
+                    pf-saved @ 136 + @ dup 0 >= if
+                        a @ n @ "push" has-text? a @ n @ "pop" has-text? or a @ n @ "rsp" has-text? or
+                        a @ n @ "leave" has-text? or a @ n @ "enter" has-text? or if
+                            32 * pf-names @ + 24 + dup @ 16 bor !
+                        else drop end
+                    else drop end
+                    depth @ @ 0 == if pf-saved @ 136 + -1 ! end
+                    1 ret
+                end
+                cl @ 24 == if
+                    pf-intext @ if -1 2 1 0 0 0 pf-push end
+                    depth @ 1 !
+                    1 ret
+                end
+                cl @ 22 == if
+                    depth @ 1 !
+                    a @ m @ + n @ m @ -
+                    with p q in
+                        while q @ 0 > if p @ c@ pf-space? else 0 end do p p @ 1 + ! q q @ 1 - ! end
+                        p @ q @ oa-identlen
+                        with k in
+                            k @ if
+                                0 0 p @ k @ pf-name
+                                dup 32 * pf-names @ + 24 + dup @ 4 bor !
+                                pf-saved @ 136 + swap !
+                                pf-saved @ 144 + dup @ 1 + !
+                            end
+                        end
+                    end
+                    1 ret
+                end
+                # (a macro used: what it does unknown when its body moves rsp)
+                cl @ 0 == m @ 0 > and pf-saved @ 144 + @ 0 > and pf-intext @ and if
+                    a @ m @ + 1 - c@ ':' != if
+                        0 0 a @ m @ pf-name 32 * pf-names @ + 24 + @
+                        dup 4 band if
+                            16 band if -1 2 1 0 0 0 pf-push end
+                            1 ret
+                        end
+                        drop
+                    end
+                end
+                0
+            end
+        end
+    end
+end
+
 #pf-parse [*, a | n] -> [*]
 # The items of a line (its comment and the space around it left out):
 # its labels, then its instruction (or a data line's labels).
 word pf-parse
     with a n in
+        a @ n @ pf-macro-line if ret end
         # (the labels)
         begin
             a @ n @ oa-identlen
@@ -69906,6 +70002,17 @@ word tb-cache-key
     "\ncwd=" tb-append bc-cwd @ dup strlen tb-append
     "\nL2_CHECK_RSTACK=" tb-append "L2_CHECK_RSTACK" env-value dup if dup strlen tb-append else drop end
     "\nL2_OPT_DISABLE=" tb-append "L2_OPT_DISABLE" env-value dup if dup strlen tb-append else drop end
+    # (the install's directories imports are looked for in last, $L2_ROOT's
+    # or l2s's own: the files there are what another root would hide)
+    "\nroot=" tb-append
+    nincs @ 2 min for
+        nincs @ 2 min r@ - incs entry dup @ swap 8 + @ tb-append ':' tb-byte
+    end
+    # (--hot-words: the words its file lists, read before the compile)
+    "\nhot=" tb-append
+    hot-n @ for
+        hot-ws @ hot-n @ r@ - 16 * + dup @ swap 8 + @ tb-append ',' tb-byte
+    end
     1 0
     with i skip in
         while i @ run-from @ if run-from @ 1 - else argc end < do
@@ -70019,10 +70126,11 @@ word bc-load
             bc-dir @ dup strlen tb-append '/' tb-byte aa @ an @ tb-append ".asm" tb-append
             s @ tb-cstr
         end
-        b @ hfree
         with ap in
             ap @ 0 0 syscall.open
-            dup 0 < if drop 0 ret end
+            dup 0 < if drop b @ hfree 0 ret end
+            b @ n @ bc-pragmas
+            b @ hfree
             dup statbuf syscall.fstat drop
             statbuf 48 + @ 0
             with fd size got in
@@ -70041,6 +70149,31 @@ word bc-load
     end
 end
 
+#bc-pragmas [*, addr | n] -> [*]
+# A valid manifest's flags pragmas' words for the linker and output (a hit
+# does not read the source; a stale entry's are not taken: the compile's
+# own pragmas give them).
+word bc-pragmas
+    with b n in
+        b @
+        with p in
+            while p @ b @ n @ + < do
+                0
+                with ln in
+                    while p @ ln @ + b @ n @ + < if p @ ln @ + c@ '\n' != else 0 end do ln ln @ 1 + ! end
+                    ln @ 8 > if p @ 7 "pragma " s= else 0 end if
+                        p @ 7 + c@ p @ 8 + ln @ 8 -
+                        with k pa pn in
+                            k @ 'o' == if pa @ pn @ prag-out else k @ pa @ pn @ prag-link end
+                        end
+                    end
+                    p p @ ln @ + 1 + !
+                end
+            end
+        end
+    end
+end
+
 #bc-line-ok? [*, addr | n] -> [* | k]
 # A line of a manifest holds: 1, 2 the assembly's line, 0 not.
 word bc-line-ok?
@@ -70049,15 +70182,9 @@ word bc-line-ok?
             a @ 4 + n @ 4 - bc-key @ str-text s= ret
         end
         n @ 4 > if a @ 4 "asm " s= else 0 end if 2 ret end
-        # (a flags pragma's word for the linker, or its output: a hit
-        # does not read the source)
-        n @ 8 > if a @ 7 "pragma " s= else 0 end if
-            a @ 7 + c@ a @ 8 + n @ 8 -
-            with k pa pn in
-                k @ 'o' == if pa @ pn @ prag-out else k @ pa @ pn @ prag-link end
-            end
-            1 ret
-        end
+        # (a flags pragma's word for the linker, or its output: taken by
+        # bc-pragmas once the whole entry holds)
+        n @ 8 > if a @ 7 "pragma " s= else 0 end if 1 ret end
         n @ 7 > if a @ 7 "absent " s= else 0 end if
             ct-tb-n @
             with s in
@@ -70447,7 +70574,16 @@ word module-asm
                 end
             end
         end
-        mb-buf on @ mod-k @ 256 * + 4096 + halloc !
+        # (room for each exported word's global line and second label:
+        # twice its label and the module's name)
+        on @ 4096 +
+        input-stem nip
+        with room tagn in
+            mod-k @ for
+                room room @ mod-tab @ mod-k @ r@ - 32 * + 8 + @ tagn @ + 2 * 32 + + !
+            end
+            mb-buf room @ halloc !
+        end
         mb-n 0 !
         0
         with i in
@@ -71879,6 +72015,9 @@ word write-output
         # (and what it is linked from, as l2c's: the temporary files are named
         # after the input, so another input built to the same output is new)
         "\nobj=" tb-append op @ dup strlen tb-abs-path
+        # (the stamp is named after the output's name only: an output of
+        # that name elsewhere is another)
+        "\nout=" tb-append out-path @ dup strlen tb-abs-path
         ct-tb fs @ + ct-tb-n @ fs @ -
         with fa fn in
             # (nothing it is made from changed: the output as it is)
@@ -72373,6 +72512,9 @@ word main
     check-taints
     check-irecs
     drop-unused
+    # (without dead code removal the labels after the words stay, named
+    # or not)
+    dce-on? not if dce-ran 0 ! end
     opt-ir @ if
         dg-errs @ 0 > if dg-finish end
         # (main run first, then --preview's report, as l2c's)

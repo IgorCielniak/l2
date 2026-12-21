@@ -170,6 +170,17 @@ test "--no-dce emits the words nothing calls"
     prog "--no-dce" asm-of "unused_word" count-lines-with 0 assert>
 end
 
+test "--no-dce leaves an inline word in its callers"
+    # (its code is only where it is used, with dead code kept or not; its
+    # address taken, it is a word of its own)
+    "import stdlib.sl\ninline word bump_one 1 + end\nword main 1 bump_one puti cr 0 end\n"
+    "--no-dce" asm-of "bump_one:" count-lines-with 0 assert=
+    "taken" "import stdlib.sl\ninline word bump_one 1 + end\nword main 1 &bump_one call puti cr 0 end\n"
+    "--no-dce -o taken" build
+    code 0 assert=
+    "taken" exe out "2\n" assert-str=
+end
+
 test "--align aligns words and loop heads"
     prog "" asm-of "align 16" count-lines-with
     prog "--align" asm-of "align 16" count-lines-with

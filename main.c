@@ -30357,10 +30357,76 @@ typedef struct {
     char *scope;            /* the last non-local label */
     bool in_text;
     int64_t rax;            /* the constant in rax (-1: none known) */
+    StrMap macros;          /* nasm macros by name: 1, 2 when the body moves rsp */
+    int macro_depth;        /* how deep in a macro's or a %rep's body */
+    char *macro;            /* the macro being defined */
 } PfParse;
 
 /* The items of one line of the text: its labels, then its instruction (or
  * a data line's labels). */
+/* A line of nasm's macros or repetitions: a definition's body is not code
+ * where it stands, nor are a %rep's lines once each (a label put there
+ * would be defined at each use, or never); a use of a macro that moves
+ * rsp, or a %rep, leaves it unknown.  True when the line is taken. */
+static bool pf_macro_line(PfParse *pp, const char *code, size_t index) {
+    size_t k = 0;
+    while (code[k] && !isspace((unsigned char)code[k])) k++;
+    char *word = ct_strndup(code, k);
+    for (char *p = word; *p; p++) *p = (char)tolower((unsigned char)*p);
+    bool opens = !strcmp(word, "%macro") || !strcmp(word, "%imacro") || !strcmp(word, "%rmacro")
+                 || !strcmp(word, "%irmacro");
+    bool rep = !strcmp(word, "%rep");
+    bool closes = !strcmp(word, "%endmacro") || !strcmp(word, "%endrep");
+    free(word);
+    PfItem item;
+    memset(&item, 0, sizeof item);
+    item.save = item.restore = item.pushed = -1;
+    item.name = -1;
+    item.line = index;
+    item.kind = PFK_INSN;
+    item.unknown = true;
+    if (pp->macro_depth > 0) {
+        if (opens || rep) pp->macro_depth++;
+        if (closes) pp->macro_depth--;
+        if (pp->macro && (strstr(code, "push") || strstr(code, "pop") || strstr(code, "rsp") || strstr(code, "leave")
+                          || strstr(code, "enter")))
+            strmap_set(&pp->macros, pp->macro, (void *)2);
+        if (pp->macro_depth == 0) {
+            free(pp->macro);
+            pp->macro = NULL;
+        }
+        return true;
+    }
+    if (rep) {
+        if (pp->in_text) VEC_PUSH(&pp->items, item);
+        pp->macro_depth = 1;
+        return true;
+    }
+    if (opens) {
+        pp->macro_depth = 1;
+        const char *p = code + k;
+        while (isspace((unsigned char)*p)) p++;
+        size_t m = 0;
+        while (pf_ident_char(p[m])) m++;
+        if (m) {
+            pp->macro = ct_strndup(p, m);
+            strmap_set(&pp->macros, pp->macro, (void *)1);
+        }
+        return true;
+    }
+    /* (a macro used) */
+    if (pp->in_text && k && code[k - 1] != ':' && pp->macros.len) {
+        char *name = ct_strndup(code, k);
+        void *kind = strmap_get(&pp->macros, name);
+        free(name);
+        if (kind) {
+            if (kind == (void *)2) VEC_PUSH(&pp->items, item);
+            return true;
+        }
+    }
+    return false;
+}
+
 static void pf_parse_line(PfParse *pp, const char *line, size_t index) {
     /* the code: no comment, no blanks around it */
     size_t n = strlen(line), end = n;
@@ -30380,6 +30446,10 @@ static void pf_parse_line(PfParse *pp, const char *line, size_t index) {
     while (start < end && isspace((unsigned char)line[start])) start++;
     while (end > start && isspace((unsigned char)line[end - 1])) end--;
     char *code = ct_strndup(line + start, end - start);
+    if (pf_macro_line(pp, code, index)) {
+        free(code);
+        return;
+    }
     char *at = code;
     PfItem item;
     for (;;) {
@@ -30948,6 +31018,7 @@ static char *frame_table(char *asm_text) {
     strmap_init(&pp.ids);
     strmap_init(&pp.globals);
     strmap_init(&pp.externs);
+    strmap_init(&pp.macros);
     pp.scope = str_dup("");
     pp.in_text = true;
     pp.rax = -1;
@@ -31182,6 +31253,8 @@ static char *frame_table(char *asm_text) {
     strmap_free_keys(&pp.ids);
     strmap_free_keys(&pp.globals);
     strmap_free_keys(&pp.externs);
+    strmap_free_keys(&pp.macros);
+    free(pp.macro);
     return out;
 }
 
@@ -62951,6 +63024,11 @@ static void ao_hint(const char *line, char *buf, size_t cap) {
     if (n && buf[n - 1] == ':') buf[0] = 0;
 }
 
+/* The longest label the passes read (a word's label is its name escaped,
+ * up to 3 bytes for one: longer ones turn the passes off, as a label they
+ * did not see would leave the code after it unreachable to them). */
+#define AO_LABEL_CAP 4096
+
 #define AO_MAX_OPS 8
 typedef struct {
     char mnem[32];
@@ -62974,7 +63052,7 @@ static bool ao_parse(const char *line, AoInsn *out) {
         || (c0 == 'e' && !strncasecmp(a, "extern ", 7)))
         return false;
     /* (a label alone ends in ':') */
-    char label[256];
+    char label[AO_LABEL_CAP];
     if (a[len - 1] == ':' && ao_label_only(a, label, sizeof label)) return false;
     size_t m = strcspn(a, " \t");
     if (m >= sizeof out->mnem) return false;
@@ -63039,7 +63117,7 @@ static void ao_set(StrVec *lines, size_t i, char *text) {
 
 static void ao_label_positions(StrVec *lines, StrMap *pos) {
     strmap_init(pos);
-    char label[256];
+    char label[AO_LABEL_CAP];
     for (size_t i = 0; i < lines->len; i++) {
         if (ao_label_only(lines->data[i], label, sizeof label)) strmap_set(pos, label, (void *)(intptr_t)(i + 1));
     }
@@ -63264,7 +63342,7 @@ static bool ao_forward_stack_loads(StrVec *lines) {
     int64_t offset = 0;
     AoCellVec held;
     VEC_INIT(&held);
-    char label[256];
+    char label[AO_LABEL_CAP];
     for (size_t i = 0; i < lines->len; i++) {
         const char *line = lines->data[i];
         if (ao_label_only(line, label, sizeof label)) {
@@ -63361,7 +63439,7 @@ static bool ao_drop_dead_stack_stores(StrVec *lines) {
     int64_t offset = 0;
     AoPendingVec pending;
     VEC_INIT(&pending);
-    char label[256];
+    char label[AO_LABEL_CAP];
     for (size_t i = 0; i < lines->len; i++) {
         const char *line = lines->data[i];
         if (ao_label_only(line, label, sizeof label)) {
@@ -63489,7 +63567,7 @@ static char *asm_optimize(const char *text) {
         if (!e) break;
         p = e + 1;
     }
-    char hint[64], label[256];
+    char hint[64], label[AO_LABEL_CAP];
     /* The rules in use (L2_OPT_DISABLE turns them off by name). */
     bool on_nop = !opt_rule_off("asm nop"), on_self_move = !opt_rule_off("asm self-move"),
          on_trivial = !opt_rule_off("asm trivial-arith"), on_thread = !opt_rule_off("asm thread-jumps"),
@@ -63501,8 +63579,15 @@ static char *asm_optimize(const char *text) {
      * the line itself) */
     unsigned char *a_done = (unsigned char *)calloc(lines.len + 1, 1);
     g_ao_kept = a_done;
-    int rounds_run = 0;
-    for (int round = 0; round < 10; round++) {
+    int rounds_run = 0, rounds = 10;
+    for (size_t i = 0; i < lines.len && rounds; i++) {
+        const char *a = lines.data[i];
+        while (isspace((unsigned char)*a)) a++;
+        size_t n = strlen(a);
+        while (n && isspace((unsigned char)a[n - 1])) n--;
+        if (n >= AO_LABEL_CAP && a[n - 1] == ':') rounds = 0;
+    }
+    for (int round = 0; round < rounds; round++) {
         bool changed = false;
         long before[AO_NSTATS];
         rounds_run = round + 1;
@@ -63702,7 +63787,7 @@ static char *asm_optimize(const char *text) {
                 }
             }
             for (size_t i = 0; i < lines.len;) {
-                char src[256];
+                char src[AO_LABEL_CAP];
                 if (!ao_label_only(lines.data[i], src, sizeof src)) {
                     i++;
                     continue;
@@ -63713,7 +63798,7 @@ static char *asm_optimize(const char *text) {
                         j++;
                         continue;
                     }
-                    char dst[256];
+                    char dst[AO_LABEL_CAP];
                     if (ao_label_only(lines.data[j], dst, sizeof dst) && !strmap_has(&referenced, src)) {
                         strmap_set(&alias, src, str_dup(dst));
                         ao_set(&lines, i, str_dup(""));
@@ -69715,6 +69800,9 @@ have_asm:
     char *asm_path = str_printf("%s/%s.asm", temp_dir, stem);
     char *obj_path = str_printf("%s/%s.o", temp_dir, stem);
     char *stamp_path = str_printf("%s/%s.link_src", temp_dir, base);
+    /* (the stamp is named after the output's name only: an output of that
+     * name elsewhere is another, its path in the stamp) */
+    char *out_abs = dep_abs_path(output);
 
     /* Incremental: the .asm is rewritten only when its text changes, nasm
      * runs when the .o is older than it, the linker when its inputs or
@@ -69734,7 +69822,7 @@ have_asm:
             }
             /* (up to date: the same assembly built the same way, and the
              * output newer than it) */
-            char *own_stamp = str_printf("own %s strip=%d\n", backend, g_link_strip);
+            char *own_stamp = str_printf("own %s strip=%d\nout=%s\n", backend, g_link_strip, out_abs);
             char *recorded = force || asm_changed ? NULL : read_text_file(stamp_path);
             bool current = recorded && !strcmp(recorded, own_stamp) && access(output, F_OK) == 0
                 && !mtime_before(output, asm_path);
@@ -69773,6 +69861,11 @@ have_asm:
         run_nasm(asm_path, obj_path, debug && !asm_has_dwarf(asm_text));
     CLI_PHASE(own_object ? "assemble (own backend)" : need_nasm ? "assemble (nasm)" : "assemble (up to date)");
     char *fingerprint = link_fingerprint(obj_path, artifact, debug, uses_libc, &libs);
+    {
+        char *with_out = str_printf("%sout=%s\n", fingerprint, out_abs);
+        free(fingerprint);
+        fingerprint = with_out;
+    }
     bool need_link = force || need_nasm || own_object || access(output, F_OK) != 0;
     if (!need_link) {
         char *recorded = read_text_file(stamp_path);

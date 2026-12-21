@@ -1,0 +1,15 @@
+error[parser-control-unclosed]: unclosed private block at EOF
+  --> compile_error_eof_private_handler_note.sl:9:1
+    |
+  9 | private
+    | ^^^^^^^
+    | = note: control-flow blocks must be explicitly closed
+    |
+    = help: add missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks
+note[ct-note-raised]: unclosed private block at EOF
+  --> compile_error_eof_private_handler_note.sl:6:64
+    |
+  6 |     event-payload "diagnostic" map-get drop diagnostic-message ct-diagnostic-note
+    |                                                                ^
+
+1 error(s) emitted

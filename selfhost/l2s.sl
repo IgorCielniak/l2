@@ -12750,13 +12750,36 @@ word eof-errors
     # (published to compiler.error's handlers, as terminal: one failing is
     # reported after it)
     eof-at rec-ln swap ! rec-f swap ! 2drop
+    dg-n @
     "unclosed definition at EOF" ct-str 1 "parser-definition-unclosed" "parser_error" rec-terminal
     rec-f 0 !
+    dg-n @
     "unclosed definition at EOF" eof-at dg-error 2drop
+    dg-first
     ctl-n @ ctl-base @ 1 + > lst-n @ 0 > or if
+        eof-at rec-ln swap ! rec-f swap ! 2drop
+        dg-n @
+        "unclosed control structure at EOF" ct-str 1 "parser-control-unclosed" "parser_error" rec-terminal
+        rec-f 0 !
+        dg-n @
         "[parser-control-unclosed] unclosed control structure at EOF" eof-at dg-error 2drop
+        dg-first
     end
     dg-finish
+end
+
+#dg-first [*, start | end] -> [*]
+# The error reported last (from end on) before what was reported since
+# start (its compiler.error handlers' notes), as l2c reports an error it
+# publishes as terminal: when it finds it, before they run.
+word dg-first
+    with sn mn in
+        mn @ sn @ > if
+            dg-buf sn @ + dg-buf 0x800000 + mn @ sn @ - copy-bytes
+            dg-buf mn @ + dg-buf sn @ + dg-n @ mn @ - copy-bytes
+            dg-buf 0x800000 + dg-buf sn @ + dg-n @ mn @ - + mn @ sn @ - copy-bytes
+        end
+    end
 end
 
 #eof-at [*] -> [*, 0, 0, file | line]
@@ -15556,15 +15579,17 @@ word macro-body
         # (read as l2c reads it, a definition of the macro's name: its ; at
         # the level of its blocks)
         cur-def e @ ! cur-mac e @ @ ! cur-mac-n e @ 8 + @ !
-        0 0 0 -1
-        with depth eline lists guard in
+        # (fr: the frames open, blocks and lists, for mb-note; depth: the
+        # blocks outside the lists)
+        0 0 0 -1 0
+        with depth eline lists guard fr in
             begin
                 disp-set
                 # (a $( ) of code in a $( )* repetition: the error here, in
                 # the macro and its blocks, as l2c's)
                 tok @ c@ '`' == tok-len @ 1 > and if
                     tok @ 1 + tok-len @ 2 - 0 rep-splice-at
-                    dup if depth @ mb-note splice-in-rep end
+                    dup if fr @ mb-note splice-in-rep end
                     drop
                 end
                 tok-len @ 0 == if
@@ -15575,28 +15600,79 @@ word macro-body
                         s @ tb-take str-text
                         # (published to compiler.error's handlers, as
                         # terminal, as l2c's)
-                        ltok-at 2drop 2drop
-                        rec-f ltok-file @ ! rec-ln ltok-line @ !
-                        over 28 + over 28 - ct-str 1 "parser-macro-unterminated" "parser_error" rec-terminal
-                        rec-f 0 !
-                        ltok-at dg-error 2drop
+                        with ma mn in
+                            ltok-at 2drop 2drop
+                            rec-f ltok-file @ ! rec-ln ltok-line @ !
+                            dg-n @
+                            ma @ 28 + mn @ 28 - ct-str 1 "parser-macro-unterminated" "parser_error" rec-terminal
+                            rec-f 0 !
+                            dg-n @
+                            ma @ mn @ ltok-at dg-error 2drop
+                            dg-first
+                        end
                     end
                     ltok-at 2drop 2drop
                     rec-f ltok-file @ ! rec-ln ltok-line @ !
+                    dg-n @
                     "unclosed definition at EOF" ct-str 1 "parser-definition-unclosed" "parser_error" rec-terminal
                     rec-f 0 !
+                    dg-n @
                     "unclosed definition at EOF" ltok-at dg-error 2drop
+                    dg-first
                     dg-finish
                 end
-                ";" tok= depth @ 0 == and if
+                # (; at the level of its blocks and lists, as l2c's)
+                ";" tok= depth @ 0 == and lists @ 0 == and if
                     break
+                end
+                # (in a match, a clause's header, [pattern] => or [pattern]
+                # when, as l2c tells it: read whole, no list)
+                "[" tok= fr @ 0 > and guard @ fr @ != and if
+                    fr @ 24 * mb-blocks + 16 + @ 0xff band 7 == if
+                        0 mb-header? if
+                            mb-skip-header token continue
+                        end
+                    end
                 end
                 "[" tok= if
                     lists lists @ 1 + !
+                    fr fr @ 1 + !
+                    fr @ 24 * mb-blocks +
+                    with b in
+                        b @ tok-line @ ! b @ 8 + tok-column ! b @ 16 + 9 !
+                    end
                 end
                 "]" tok= lists @ 0 > and if
                     lists lists @ 1 - !
+                    # (the list's frame, and any block left open in it)
+                    while fr @ 0 > if fr @ 24 * mb-blocks + 16 + @ 0xff band 9 != else 0 end do
+                        fr fr @ 1 - !
+                    end
+                    fr @ 0 > if fr fr @ 1 - ! end
                 end
+                # (in a list: an end is an error, after the block it closes;
+                # an again closes a begin, as l2c's)
+                "end" tok= "again" tok= or lists @ 0 > and if
+                    fr @ 24 * mb-blocks + 16 + @ 0xff band 9 != if
+                        fr fr @ 1 - !
+                        "again" tok= not if
+                            fr @ mb-note
+                            "[parser-control-mismatch] 'end' inside an unclosed '[' list literal (missing ']')" fail
+                        end
+                    else
+                        fr @ mb-note
+                        "end" tok= if
+                            "[parser-control-mismatch] 'end' inside an unclosed '[' list literal (missing ']')" fail
+                        end
+                        fr @ 24 * mb-blocks + ct-tb-n @
+                        with b s in
+                            "[parser-control-mismatch] 'again' needs an open 'begin', but the innermost open block is '[' (opened at " tb-append
+                            b @ @ tb-dec ":" tb-append b @ 8 + @ tb-dec ")" tb-append
+                            s @ tb-take str-text fail
+                        end
+                    end
+                end
+                # (outside the lists the frames are the blocks: fr is depth)
                 "end" tok= lists @ 0 == and if
                     depth @ 0 == if
                         ct-tb-n @
@@ -15611,33 +15687,42 @@ word macro-body
                         "[match-pattern-invalid] a match guard ('when') has no '=>'" fail
                     end
                     depth depth @ mb-end-rules !
+                    fr depth @ !
                 end
-                "word" tok= lists @ 0 == and if
-                    depth @ mb-note
+                "word" tok= if
+                    fr @ mb-note
                     nested-def-error
                 end
                 # (a struct: its words' definitions, nested)
                 "struct" tok= if
-                    depth @ mb-note
+                    fr @ mb-note
                     struct-in-def
                 end
-                "do" tok= lists @ 0 == and depth @ 0 > and if
-                    depth @ 24 * mb-blocks + 16 + 2 !
+                # (do: the while's block from there on, as l2c's)
+                "do" tok= fr @ 0 > and if
+                    fr @ 24 * mb-blocks +
+                    with b in
+                        b @ 16 + @ 0xff band 9 != if
+                            b @ tok-line @ ! b @ 8 + tok-column !
+                            b @ 16 + dup @ 0xff bnot band 2 bor !
+                        end
+                    end
                 end
                 "when" tok= lists @ 0 == and if
-                    guard depth @ !
+                    guard fr @ !
                 end
-                "=>" tok= depth @ guard @ == and if
+                "=>" tok= fr @ guard @ == and if
                     guard -1 !
                 end
                 "again" tok= depth @ 0 > and lists @ 0 == and if
                     depth depth @ 1 - !
+                    fr depth @ !
                 end
                 "else" tok= if
                     eline tok-line @ !
                     # (the if's block an else's from here, as l2c's frame)
-                    lists @ 0 == depth @ 0 > and if
-                        depth @ 24 * mb-blocks +
+                    fr @ 0 > if
+                        fr @ 24 * mb-blocks +
                         dup 16 + @ 0xff band 3 == if
                             dup tok-line @ ! dup 8 + tok-column ! 16 + dup @ 0xff bnot band 8 bor !
                         else
@@ -15649,23 +15734,40 @@ word macro-body
                 "if" tok= tok-line @ eline @ == and lists @ 0 == and depth @ 0 > and if
                     depth @ 24 * mb-blocks + 16 + dup @ 256 + !
                 end
-                "if" tok= tok-line @ eline @ == and not lists @ 0 == and
+                "if" tok= tok-line @ eline @ == and not
                 "if" tok= "while" tok= or "for" tok= or "begin" tok= or "with" tok= or "match" tok= or and if
-                    depth depth @ 1 + !
-                    depth @ 24 * mb-blocks +
+                    lists @ 0 == if depth depth @ 1 + ! end
+                    fr fr @ 1 + !
+                    fr @ 24 * mb-blocks +
                     with b in
                         b @ tok-line @ ! b @ 8 + tok-column !
                         b @ 16 +
                         "while" tok= if 1 else "if" tok= if 3 else "for" tok= if 4 else
                         "begin" tok= if 5 else "with" tok= if 6 else 7 end end end end end !
                     end
-                    "match" tok= if depth @ mb-match-check end
+                    # (a with's end ahead, as l2c looks for it: else its
+                    # error, at the with)
+                    "with" tok= if
+                        tok-line @ tok-column 64 ct-alloc
+                        with wl wc ls in
+                            ls @ lex-save
+                            begin
+                                token
+                                tok-len @ 0 == if 0 break end
+                                "in" tok= if 1 break end
+                                with-reserved? if 0 break end
+                            again
+                            if wl @ wc @ with-end-check end
+                            ls @ lex-load
+                        end
+                    end
+                    "match" tok= if fr @ mb-match-check end
                 end
                 "\\" tok= if
                     token
                 end
                 # (a quotation's error in the token: in the blocks open)
-                mb-live depth @ 1 + !
+                mb-live fr @ 1 + !
                 token
                 mb-live 0 !
             again
@@ -15676,8 +15778,50 @@ end
 
 # The blocks open in a macro's body as it is read, by depth (from 1): line,
 # column, kind (1 while_open, 2 while, 3 if, 4 for, 5 begin, 6 with, 7
-# match, 8 else)
+# match, 8 else, 9 list; above the low byte the ifs of an else chain)
 inline word mb-blocks wpos 0x380000 + end
+
+#mb-header? [* | ahead] -> [* | flag]
+# A match clause's header follows, as l2c's parser_match_header_end
+# tells it: the [ just read (ahead 0) or the next token a [ (ahead 1), the
+# tokens to the first ] (a \ escaping one), then => or when.  Nothing is
+# read.
+word mb-header?
+    0 64 ct-alloc ltok @ ltok-len @ ltok-line @ ltok-file @
+    with ahead f ls la ll lln lf in
+        ls @ lex-save
+        ahead @ if token "[" tok= else 1 end if
+            begin
+                token
+                tok-len @ 0 == if break end
+                "\\" tok= if
+                    token
+                else
+                    "]" tok= if
+                        token "=>" tok= "when" tok= or f swap !
+                        break
+                    end
+                end
+            again
+        end
+        ls @ lex-load
+        ltok la @ ! ltok-len ll @ ! ltok-line lln @ ! ltok-file lf @ !
+        f @
+    end
+end
+
+#mb-skip-header [*] -> [*]
+# A match clause's header read, to its ].
+word mb-skip-header
+    begin
+        token
+        "\\" tok= if
+            token
+        else
+            "]" tok= if ret end
+        end
+    again
+end
 
 #mb-match-check [* | depth] -> [*]
 # A match in a macro's body followed by a clause, as l2c's parser reads
@@ -15716,7 +15860,7 @@ word mb-note
                 "inside '" tb-append
                 b @ 16 + @ 0xff band match
                     [1] => "while_open" [2] => "while" [3] => "if" [4] => "for" [5] => "begin"
-                    [8] => "else" [_] => "match"
+                    [8] => "else" [9] => "list" [_] => "match"
                 end
                 tb-append "' block opened at " tb-append b @ @ tb-dec ":" tb-append b @ 8 + @ tb-dec
                 s @ tb-take str-text dg-fn swap ! dg-fa swap !
@@ -19527,7 +19671,15 @@ word ns-eof-check
         tok ns-popen @ ! tok-len 7 ! tok-line ln @ !
     end
     ns-popen 0 !
-    "[parser-control-unclosed] unclosed private block at EOF" fail-here
+    # (published to compiler.error's handlers, as terminal, as l2c's)
+    rec-f file @ ! rec-ln tok-line @ !
+    dg-n @
+    "unclosed private block at EOF" ct-str 1 "parser-control-unclosed" "parser_error" rec-terminal
+    rec-f 0 !
+    dg-n @
+    dg-col tok-column ! dg-len tok-len @ ! dg-line tok-line @ !
+    "[parser-control-unclosed] unclosed private block at EOF" 0 0 file @ tok-line @ dg-error 2drop
+    dg-first
 end
 
 #alias-rename [*, start | end] -> [*, start' | end']
@@ -24288,6 +24440,9 @@ word ct-token
     drop
     # (l2c's parser takes a label for a list)
     "[" tok= pv-c? and if pv-clab drop end
+    # (a list literal, as l2c's compile-time code makes one)
+    "[" tok= if "[" pv-cop-add 30 0 cg-op ret end
+    "]" tok= if "]" pv-cop-add 31 loc-add cg-op ret end
     find-word dup 0 != if
         dup pv-cop-ref
         ct-word-ref ret
@@ -33184,9 +33339,87 @@ word cpush-rtstr
     with a n in a @ cpush-int n @ cpush-int end
 end
 
+inline :asm ct-lsts { lea rax, [rel l2s_vars + 0x4530]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the list literals compile-time code has open: a block (their
+         # count, its room, then where each began on the stack), 0 before one
+
 #ct-run [*, code, fp | ip] -> [*]
-# The operations from ip on, until a return.
+# The operations from ip on, until a return; a list literal left open in
+# them (a ret in it) is closed by none after (each run's are its own, as
+# l2c's).
 word ct-run
+    ct-lsts @ if ct-lsts @ @ else 0 end
+    with base in
+        ct-run-ops
+        ct-lsts @ if ct-lsts @ dup @ base @ min ! end
+    end
+end
+
+#ct-list-open [* | sp] -> [*]
+# A list literal's [: where its values begin.
+word ct-list-open
+    ct-lsts @ 0 == if
+        4096 halloc dup 0 ! dup 8 + 510 ! ct-lsts swap !
+    end
+    ct-lsts @ @ ct-lsts @ 8 + @ >= if
+        ct-lsts @ dup 8 + @ 16 * 16 + hrealloc
+        dup 8 + dup @ 2 * !
+        ct-lsts swap !
+    end
+    ct-lsts @ dup @ 8 * 16 + + swap !
+    ct-lsts @ dup @ 1 + !
+end
+
+#ct-list-close [*] -> [*]
+# A list literal's ]: the values since its [ (integers) in place of a
+# list of them, its count then each, mapped as compile-time code's mmap
+# is (arr_free gives it back), as l2c's.
+word ct-list-close
+    ct-lsts @
+    with b in
+        b @ dup @ 1 - !
+        b @ 16 + b @ @ 8 * + @
+    end
+    ct-sp @ over - 16 / 0 max
+    with d n in
+        n @ 1 + 8 * ct-list-map
+        with a in
+            a @ n @ !
+            0
+            with k in
+                while k @ n @ < do
+                    d @ k @ 16 * + val@
+                    with vk vv in
+                        vk @ 0 != if
+                            "[ct-argument-type] list literal items must be integers" fail
+                        end
+                        a @ k @ 1 + 8 * + vv @ !
+                    end
+                    k k @ 1 + !
+                end
+            end
+            ct-sp d @ !
+            a @ cpush-int
+        end
+    end
+end
+
+#ct-list-map [* | bytes] -> [* | addr]
+# Memory for a list literal of compile-time code: an anonymous mapping
+# as the code's own (from the heap the C helper sees too).
+word ct-list-map
+    with n in
+        9 0 n @ 3 0x22 -1 0 cth-syscall
+        not if drop 0 n @ 3 0x22 -1 0 syscall.mmap end
+        dup 0 < if "list literal: mmap failed" fail end
+    end
+end
+
+#ct-run-ops [*, code, fp | ip] -> [*]
+# ct-run's operations.
+word ct-run-ops
     with cd fp ip in
         begin
             cd @ 16 + ip @ 16 * + val@
@@ -33231,6 +33464,11 @@ word ct-run
                     [28] =>
                         ct-exec-wanted? if "CT" ct-exec-begin 1 cpush-int ct-exec-end else 1 cpush-int end
                     [29] => arg @ dict + macro-run
+                    [30] => ct-sp @ ct-list-open
+                    [31] =>
+                        ct-op-loc @ ct-op-loc arg @ !
+                        ct-list-close
+                        ct-op-loc swap !
                     [_] => "compile-time code: a bad operation" fail-tok
                 end
             end
@@ -75527,10 +75765,13 @@ word main
             with ma mn in
                 dg-col dsp @ col-of ! dg-len dsp @ dsp-len @ cp-count ! dg-line dsp-line @ ! dg-noctx 1 !
                 rec-f dsp-file @ ! rec-ln dsp-line @ !
+                dg-n @
                 ma @ 26 + mn @ 26 - ct-str 1 "parser-priority-invalid" "parser_error" rec-terminal
                 rec-f 0 !
+                dg-n @
                 dg-col dsp @ col-of ! dg-len dsp @ dsp-len @ cp-count ! dg-line dsp-line @ ! dg-noctx 1 !
                 ma @ mn @ 0 0 dsp-file @ dsp-line @ dg-error 2drop
+                dg-first
             end
         end
     end

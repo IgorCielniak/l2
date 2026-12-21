@@ -1,0 +1,28 @@
+error[parser-definition-unclosed]: unclosed definition at EOF
+  --> compile_error_eof_handler_note.sl:12:9
+     |
+  12 |         2
+     |         ^
+     | = note: a definition was opened but not closed before end-of-file
+     |
+     = help: add a matching `end` for the current definition
+note[ct-note-raised]: unclosed definition at EOF
+  --> compile_error_eof_handler_note.sl:7:64
+    |
+  7 |     event-payload "diagnostic" map-get drop diagnostic-message ct-diagnostic-note
+    |                                                                ^
+error[parser-control-unclosed]: unclosed control structure at EOF
+  --> compile_error_eof_handler_note.sl:12:9
+     |
+  12 |         2
+     |         ^
+     | = note: control-flow blocks must be explicitly closed
+     |
+     = help: add missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks
+note[ct-note-raised]: unclosed control structure at EOF
+  --> compile_error_eof_handler_note.sl:7:64
+    |
+  7 |     event-payload "diagnostic" map-get drop diagnostic-message ct-diagnostic-note
+    |                                                                ^
+
+2 error(s) emitted

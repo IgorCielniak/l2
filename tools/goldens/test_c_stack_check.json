@@ -11,6 +11,7 @@
  "tests/general/werror_stack_check.sl": "[stack-check] warning: in 'main': 'drop' needs 1 value, but only 0 on the stack\n",
  "tests/optimizer/ir_close_loops.sl": "warning: stack effect: word 'steps' has the comment [2 in] -> [1 out] (net -1) but its net effect is +0\n",
  "tests/optimizer/ir_minmax_regs.sl": "warning: stack effect: word 'caller' has the comment [2 in] -> [1 out] (net -1) but its net effect is +0\n",
+ "tests/optimizer/unroll_rstack_callee.sl": "warning: return stack: word 'ctr' reaches 1 cell of its caller's return stack, but its comment has no R: effect\n",
  "tools/stack_check_cases/effects_asm.sl": "warning: stack effect: word 'peek' has the comment [1 in] but reads 2 cells below its entry (it uses values its caller did not pass)\nwarning: stack effect: word 'pushes' has the comment [0 in] -> [0 out] (net +0) but its net effect is +1\n",
  "tools/stack_check_cases/effects_call_sites.sl": "[stack-check] warning: 'two' declares 1 output but leaves 2\n[stack-check] warning: in 'main': '+' needs 2 values, but only 0 on the stack\nwarning: stack effect: word 'two' declares [0 in] -> [1 out] (net +1) but its net effect is +2\n",
  "tools/stack_check_cases/effects_compile_time.sl": "[stack-check] warning: in 'helper': 'takes' needs 1 value, but only 0 on the stack\nwarning: stack effect: word 'helper' has the comment [0 in] -> [0 out] (net +0) but its net effect is -2\nwarning: stack effect: word 'stringy' has the comment [1 in] -> [0 out] (net -1) but its net effect is -2\n",

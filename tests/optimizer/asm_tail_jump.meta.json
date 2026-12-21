@@ -1,0 +1,4 @@
+{
+  "description": "an :asm word that jumps to another word (jmp w_X, jz w_X) is called, not copied into its caller; native only: eval cannot run an :asm body that names a label at compile time",
+  "native_only": true
+}

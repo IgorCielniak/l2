@@ -687,6 +687,29 @@ word __lf_asm_start
     end
 end
 
+#__lf_asm_closes? [*, addr | len] -> [* | flag]
+# Whether a line of an :asm body has a `}` before any `;` (a comment), not
+# counting what is in quotes ("}" in a db is data).
+word __lf_asm_closes?
+    0 0
+    with a n q i in
+        while i @ n @ < do
+            a @ i @ + c@
+            with c in
+                q @ if
+                    c @ q @ == if q 0 ! end
+                else
+                    c @ '"' == c @ '\'' == or c @ '`' == or if q c @ ! end
+                    c @ ';' == if 0 ret end
+                    c @ '}' == if 1 ret end
+                end
+            end
+            i i @ 1 + !
+        end
+        0
+    end
+end
+
 #__lf_format_line [*, addr | len] -> [*]
 # One line of the input formatted (the blocks it opens and closes
 # tracked).
@@ -696,8 +719,7 @@ word __lf_format_line
         # line's start, ends it)
         __lf_asm @ if
             ra @ rn @ __lf_rstrip __lf_line
-            ra @ rn @ ';' index_of_byte dup 0 < if drop rn @ end
-            ra @ swap '}' __lf_has_byte?
+            ra @ rn @ __lf_asm_closes?
             ra @ rn @ __lf_strip dup 0 > if drop c@ '}' == else 2drop 0 end
             or if __lf_asm 0 ! end
             ret

@@ -1,0 +1,4 @@
+{
+  "description": "dead code removal keeps a word an :asm body names by its w_ label outside a call (lea, dq); native only: eval cannot run an :asm body that names a label at compile time",
+  "native_only": true
+}

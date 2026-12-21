@@ -9015,6 +9015,14 @@ word scan-quotation
                         end
                     end
                 end
+                # (a character literal: its ( or ) counts for nothing)
+                peek '\'' == cur @ 1 - c@ dup 32 <= swap '(' == or and if
+                    adv
+                    while more if peek '\'' != else 0 end do
+                        peek '\\' == if adv end
+                        more if adv end
+                    end
+                end
                 peek '(' == if
                     depth depth @ 1 + !
                 end
@@ -14652,7 +14660,7 @@ word match-late-check
     mlate-n @ 0 == if ret end
     tok @ tok-len @ file @ cur-def @
     with ot on of od in
-        mlate-n @ for
+        mlate-n @ mlate-from @ - for
             mlate @ mlate-n @ r@ - 64 * +
             with r in
                 tok r @ @ ! tok-len r @ 8 + @ ! file r @ 16 + @ !
@@ -15691,6 +15699,8 @@ word macro-body
                     end
                     depth depth @ mb-end-rules !
                     fr depth @ !
+                    # (an if after it on the else's line: a block of its own)
+                    eline -1 !
                 end
                 "word" tok= if
                     fr @ mb-note
@@ -16443,6 +16453,8 @@ inline :asm helper-hook { lea rax, [rel l2s_vars + 0x37a0]
     sub r12, 8
     mov [r12], rax
 } ;    # libl2s: the helper's requests answered in its own process
+# (text-floor is libl2s.sl's m-nwords, the same cell on purpose: the words
+# below it are an earlier eval's; the compiler leaves it 0)
 inline :asm text-floor { lea rax, [rel l2s_vars + 0x2888]
     sub r12, 8
     mov [r12], rax
@@ -19146,6 +19158,12 @@ inline :asm mlate { lea rax, [rel l2s_vars + 0x4538]
     mov [r12], rax
 } ;     # the names a match tests that are not defined where it is (64 bytes each, see match-late)
 inline :asm mlate-n { lea rax, [rel l2s_vars + 0x4548]
+    sub r12, 8
+    mov [r12], rax
+} ;
+# (the first of them an eval's text has: libl2s checks and writes those
+# from it; the compiler leaves it 0)
+inline :asm mlate-from { lea rax, [rel l2s_vars + 0x45a0]
     sub r12, 8
     mov [r12], rax
 } ;

@@ -518,7 +518,9 @@ word vars-cells
                         i @ + 29 + 0
                         with p v in
                             while a @ p @ + c@ hex_digit_value dup 0 >= do v v @ 16 * rot + ! p p @ 1 + ! end drop
-                            seen @ v @ iset_add nip not if
+                            # (text-floor is libl2s's m-nwords on purpose)
+                            seen @ v @ iset_add nip not
+                            a @ i @ + ll @ "inline :asm m-nwords " starts_with? not and if
                                 dups @ a @ i @ + ll @ strbuf_append "\n" strbuf_append drop
                             end
                         end

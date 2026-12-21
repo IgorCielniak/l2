@@ -147,7 +147,7 @@ inline :asm ev-flen { lea rax, [rel l2s_vars + 0x2880]
     mov [r12], rax
 } ;
 # what there was before the text: undone when it fails
-inline :asm m-nwords { lea rax, [rel l2s_vars + 0x45a0]
+inline :asm m-nwords { lea rax, [rel l2s_vars + 0x2888]
     sub r12, 8
     mov [r12], rax
 } ;
@@ -1213,6 +1213,8 @@ word lib-compile-body
     top-eval 0 !
     compile-tail
     dg-errs @ 0 > if dg-finish end
+    # (the values of its matches' names defined after them)
+    match-late-check
     # (checked before the code is written: a word an error's handler
     # defines (ct-recovery-resume) is written with the others)
     ev-reach
@@ -1399,6 +1401,15 @@ word ev-epilogue
             "flt_" type i @ put-dec ": dq " type flt-tab @ i @ 8 * + @ put-hex nl
         end
     end
+    # (the text's matches' names defined after them: the values; their
+    # numbers are not given again, so an earlier text's labels stay apart)
+    mlate-n @ mlate-from @ - for
+        mlate-n @ r@ -
+        with i in
+            "__l2s_mv" type i @ put-dec ": dq " type mlate @ i @ 64 * + 48 + @ put-hex nl
+        end
+    end
+    mlate-from mlate-n @ !
     # (compile-time code's data and bss: those in compile-time memory, which
     # the code shares, as l2c's eval shares its VM's; a program's own copy
     # in program mode)

@@ -149,7 +149,7 @@ import smap.sl
 
 # l2s's variables: a cell each, in its bss
 # (l2s_vars_end: libl2s keeps all of them for each of its contexts)
-word l2s-vars-decl "l2s_vars: resb 0x4500\nl2s_vars_end:" ct-output-append-bss end
+word l2s-vars-decl "l2s_vars: resb 0x4600\nl2s_vars_end:" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 
@@ -8374,37 +8374,37 @@ word dg-split
     end
 end
 
-inline :asm pend-on { lea rax, [rel l2s_vars + 0x44a8]
+inline :asm pend-on { lea rax, [rel l2s_vars + 0x44d8]
     sub r12, 8
     mov [r12], rax
 } ;     # pend-make's report (1: being made)
 # The place text-origin's walk of the parser's file reached (text, file,
 # prefixes put, offset, code points, line, column)
-inline :asm to-t { lea rax, [rel l2s_vars + 0x4470]
+inline :asm to-t { lea rax, [rel l2s_vars + 0x44a0]
     sub r12, 8
     mov [r12], rax
 } ;
-inline :asm to-f { lea rax, [rel l2s_vars + 0x4478]
+inline :asm to-f { lea rax, [rel l2s_vars + 0x44a8]
     sub r12, 8
     mov [r12], rax
 } ;
-inline :asm to-n { lea rax, [rel l2s_vars + 0x4480]
+inline :asm to-n { lea rax, [rel l2s_vars + 0x44b0]
     sub r12, 8
     mov [r12], rax
 } ;
-inline :asm to-i { lea rax, [rel l2s_vars + 0x4488]
+inline :asm to-i { lea rax, [rel l2s_vars + 0x44b8]
     sub r12, 8
     mov [r12], rax
 } ;
-inline :asm to-off { lea rax, [rel l2s_vars + 0x4490]
+inline :asm to-off { lea rax, [rel l2s_vars + 0x44c0]
     sub r12, 8
     mov [r12], rax
 } ;
-inline :asm to-ln { lea rax, [rel l2s_vars + 0x4498]
+inline :asm to-ln { lea rax, [rel l2s_vars + 0x44c8]
     sub r12, 8
     mov [r12], rax
 } ;
-inline :asm to-col { lea rax, [rel l2s_vars + 0x44a0]
+inline :asm to-col { lea rax, [rel l2s_vars + 0x44d0]
     sub r12, 8
     mov [r12], rax
 } ;
@@ -21920,11 +21920,11 @@ word o-init
     o-max 32 * ct-alloc ao-tab swap !
 end
 
-inline :asm so-cap { lea rax, [rel l2s_vars + 0x4470]
+inline :asm so-cap { lea rax, [rel l2s_vars + 0x44e0]
     sub r12, 8
     mov [r12], rax
 } ;      # the slots of so-tab (0: 65536)
-inline :asm so-used { lea rax, [rel l2s_vars + 0x4478]
+inline :asm so-used { lea rax, [rel l2s_vars + 0x44e8]
     sub r12, 8
     mov [r12], rax
 } ;     # and how many are taken
@@ -22797,23 +22797,23 @@ word ct-if
     ctb-pop
 end
 
-inline :asm ct-xend { lea rax, [rel l2s_vars + 0x4480]
+inline :asm ct-xend { lea rax, [rel l2s_vars + 0x44f0]
     sub r12, 8
     mov [r12], rax
 } ;      # the blocks an end closes besides its own (see ct-end-rules)
-inline :asm ct-regular { lea rax, [rel l2s_vars + 0x4488]
+inline :asm ct-regular { lea rax, [rel l2s_vars + 0x44f8]
     sub r12, 8
     mov [r12], rax
 } ;   # the body compiled has an end for each block (-1: not known yet)
-inline :asm ct-body-at { lea rax, [rel l2s_vars + 0x4490]
+inline :asm ct-body-at { lea rax, [rel l2s_vars + 0x4500]
     sub r12, 8
     mov [r12], rax
 } ;   # where its text starts, its line, and whether it is a word's (its
-inline :asm ct-body-line { lea rax, [rel l2s_vars + 0x4498]
+inline :asm ct-body-line { lea rax, [rel l2s_vars + 0x4508]
     sub r12, 8
     mov [r12], rax
 } ;   # end ends it, not a macro's ;)
-inline :asm ct-body-def { lea rax, [rel l2s_vars + 0x44a0]
+inline :asm ct-body-def { lea rax, [rel l2s_vars + 0x4510]
     sub r12, 8
     mov [r12], rax
 } ;
@@ -25279,11 +25279,11 @@ word ct-code
     end
 end
 
-inline :asm ct-failed { lea rax, [rel l2s_vars + 0x44a8]
+inline :asm ct-failed { lea rax, [rel l2s_vars + 0x4518]
     sub r12, 8
     mov [r12], rax
 } ;    # the bodies being compiled, the innermost last (256 cells; an
-inline :asm ct-failed-n { lea rax, [rel l2s_vars + 0x44b0]
+inline :asm ct-failed-n { lea rax, [rel l2s_vars + 0x4520]
     sub r12, 8
     mov [r12], rax
 } ;  # error that ended one leaves it there: a body that failed)
@@ -44530,7 +44530,7 @@ word ct-word-ahead?
     raw-bq 0 !
 end
 
-inline :asm wa-blocks { lea rax, [rel l2s_vars + 0x44b8]
+inline :asm wa-blocks { lea rax, [rel l2s_vars + 0x4528]
     sub r12, 8
     mov [r12], rax
 } ;    # ct-word-ahead-scan's blocks by depth: an else's line (-1 none),

@@ -62786,10 +62786,12 @@ static void lk_sites_load(LkSites *s) {
         char addr[64], type[8], label[900];
         if (sscanf(line, "%63s %7s %899s", addr, type, label) != 3) continue;
         /* Words and routines: not nasm's local labels (NAME.x), the
-         * compiler's branch labels (L_...) or a callback's entry point
-         * (l2cb_..., inside its NAME.cb word). */
+         * compiler's branch labels (L_...), a callback's entry point
+         * (l2cb_..., inside its NAME.cb word) or the labels of a builtin
+         * syscall written in place (syscall_N_..., inside its word). */
         if ((strcmp(type, "t") != 0 && strcmp(type, "T") != 0) || strchr(label, '.') || !strncmp(label, "L_", 2)
-            || !strncmp(label, "l2cb_", 5)) continue;
+            || !strncmp(label, "l2cb_", 5)
+            || (!strncmp(label, "syscall_", 8) && isdigit((unsigned char)label[8]))) continue;
         if (s->fn_len == cap) {
             cap = cap ? cap * 2 : 256;
             s->starts = (uint64_t *)xrealloc(s->starts, cap * sizeof(uint64_t));

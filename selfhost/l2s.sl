@@ -12510,9 +12510,8 @@ word call-entry
         end
         rc-st? if e @ rc-word ci @ op-call-mark ret end
         # (the builtin syscall in place, as in a plain build: --debug's,
-        # --annotate-asm's, ... code too, as l2c writes it; --leak-check's
-        # calls it, its tracer naming the words around each system call)
-        e @ dict == rc? and opt-leak @ not and if e @ rc-word ret end
+        # --annotate-asm's, --leak-check's ... code too, as l2c writes it)
+        e @ dict == rc? and if e @ rc-word ret end
         e @ 16 + @ 0 != if
             e @ 16 + @ e @ 24 + @ inline-body ret
         end
@@ -42554,7 +42553,8 @@ word lk-load-names
                 fd @ text @ size @ read-full drop
                 fd @ syscall.close drop
                 0 asm-tmp drop 1 87 syscall drop
-                size @ 64 / 2 + 24 * lk-alloc lk-fn swap !
+                # (a line each: "ADDRESS T NAME\n", 21 bytes at least)
+                size @ 21 / 2 + 24 * lk-alloc lk-fn swap !
                 text @ dup size @ +
                 with p e in
                     while p @ e @ < do
@@ -42606,6 +42606,10 @@ word lk-nm-line
                     ret
                 end
                 ln @ 5 >= if la @ 5 "l2cb_" s= else 0 end if
+                    ret
+                end
+                # (a builtin syscall's labels, syscall_N_...: inside its word)
+                ln @ 9 >= if la @ 8 "syscall_" s= la @ 8 + c@ is_digit? and else 0 end if
                     ret
                 end
                 lk-fn @ lk-fnn @ 24 * +

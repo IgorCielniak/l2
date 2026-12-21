@@ -8165,6 +8165,13 @@ word context-notes
     end
 end
 
+#code-or-compile-error [*, addr | n] -> [*, addr | n]
+# An error's code, "compile-error" when it has none (l2c's for an error no
+# table lists, which its handlers see).
+word code-or-compile-error
+    dup 0 == if 2drop "compile-error" end
+end
+
 #fail-at [*, msg-addr, msg-len, extra-addr, extra-len, file | line] -> (does not return)
 # An error at the
 # file's line (with the token's column when it is on it), MSG or "MSG:
@@ -8182,9 +8189,9 @@ word fail-at
             ca @ cn @ xa-fail
             # (one an event handler raises, compiler.error's handlers
             # among them, is dispatched to the others, as l2c's: once)
-            rec-done @ ev-sb @ 0 != and cn @ 0 > and if
+            rec-done @ ev-sb @ 0 != and if
                 rec-f f @ ! rec-ln ln @ !
-                a @ n @ ca @ cn @ ev-nested-dispatch
+                a @ n @ ca @ cn @ code-or-compile-error ev-nested-dispatch
                 rec-f f @ ! rec-ln ln @ !
             end
             pend-n @ if
@@ -8216,7 +8223,8 @@ word fail-at
             # (dispatched to compiler.error's handlers, as l2c dispatches the
             # errors it catches: a handler resuming retries, as nothing
             # changes the same error, up to the retry limit)
-            rec-done @ not cn @ 0 > and if
+            # (one of no code too: "compile-error", as l2c names it)
+            rec-done @ not if
                 rec-f f @ ! rec-ln ln @ !
                 dg-col @ dg-len @ dg-line @ dg-emit @ dg-xa @ dg-xn @ dg-fa @ dg-fn @ dg-nostack @ dg-noctx @
                 dg-pa @ dg-pn @
@@ -8243,7 +8251,7 @@ word fail-at
                                     emission-opt-events
                                 end
                                 tries 1 !
-                                m @ st @ ca @ cn @ ka @ kn @ recover not if
+                                m @ st @ ca @ cn @ code-or-compile-error ka @ kn @ recover not if
                                     break
                                 end
                                 # (an event handler's, resumed: its dispatch goes
@@ -28325,9 +28333,10 @@ end
 # the lexeme and the input's state after it)
 
 #tw-start [*] -> [*]
-# The window starts at the parser's token.
+# The window starts at the parser's token (the tokens read so far kept at
+# its entry's 72: a rewrite's are read in the matched tokens' place).
 word tw-start
-    tw dup tok @ ! dup 8 + tok-len @ ! 16 + lex-save
+    tw dup tok @ ! dup 8 + tok-len @ ! dup 72 + tok-count @ ! 16 + lex-save
     tw-n 1 ! tw-eof 0 ! tw-split 0 !
     # (l2c's rules see a quotation as its backticks and tokens: the window
     # starts at its backtick, the parser's token kept to go back to)
@@ -28677,7 +28686,7 @@ word rw-budget
                 r @ 8 + @ stage-name tb-append " rewrite '" tb-append r @ 24 + @ str-text tb-append
                 "' (handle " tb-append r @ @ tb-dec ") matched after " tb-append cnt @ tb-dec
                 " committed application(s)" tb-append
-                s @ tb-take str-text rw-error
+                s @ tb-take str-text rw-sim @ if rw-error else rw-fail-live end
             end
         end
     end
@@ -28690,6 +28699,19 @@ word rw-first-col
     0 tw-lexeme drop xr-origin dup if nip col-of else drop end
 end
 
+#rw-fail-live [*, addr | n] -> (does not return)
+# An error of the parser's rewrite at the window's first token, as l2c's
+# (no compile-time stack: no code of the input's runs).
+word rw-fail-live
+    tw 16 + lex-load
+    dg-nostack 1 !
+    tok-place
+    with a n l c f in
+        dg-col c @ 1 + rw-first-col ! dg-len tok-len @ ! dg-line l @ !
+        a @ n @ 0 0 f @ l @ fail-at
+    end
+end
+
 #rw-deep [* | rule] -> [*]
 # (fails) the first matched token is as deep in expansions as the limit
 # allows (ct-expansion-set-depth-limit, shared with macros), as l2c's.
@@ -28697,18 +28719,12 @@ word rw-deep
     tw 40 + @ 47 shr 1 + exp-limit @ dup 0 == if drop 256 end
     with r dep lim in
         dep @ lim @ > if
-            tw 16 + lex-load
             ct-tb-n @
             with s in
                 "[rewrite-expansion-limit] rewrite expansion depth limit (" tb-append lim @ tb-dec
                 ") exceeded while applying " tb-append r @ 8 + @ stage-name tb-append
                 " rewrite '" tb-append r @ 24 + @ str-text tb-append "'" tb-append
-                dg-nostack 1 !
-                tok-place
-                with l c f in
-                    dg-col c @ 1 + rw-first-col ! dg-len tok-len @ ! dg-line l @ !
-                    s @ tb-take str-text 0 0 f @ l @ fail-at
-                end
+                s @ tb-take str-text rw-fail-live
             end
         end
     end
@@ -28809,8 +28825,9 @@ word rw-tw-key
 end
 
 #rw-loop-sequence [*, end | after] -> [* | list]
-# The sequence the rewrite would make (a run on a list: the whole list;
-# the parser's input: from the match on, the tokens read so far).
+# The sequence the rewrite would make, as l2c's report has it: a run on a
+# list's whole list; the parser's tokens (those read before the match,
+# the input's after it to its end).
 word rw-loop-sequence
     list-make
     with en after l in
@@ -28822,6 +28839,17 @@ word rw-loop-sequence
                     i i @ 1 + !
                 end
             end
+        else
+            0 tw 72 + @ 1 - tokens-between
+            with b in
+                0
+                with i in
+                    while i @ b @ @ < do
+                        l @ 1 b @ i @ list-at 8 + @ @ list-push
+                        i i @ 1 + !
+                    end
+                end
+            end
         end
         0
         with i in
@@ -28830,11 +28858,26 @@ word rw-loop-sequence
                 i i @ 1 + !
             end
         end
-        en @
-        with i in
-            while i @ tw-n @ < do
-                l @ 1 i @ tw-lexeme ct-str list-push
-                i i @ 1 + !
+        rw-sim @ if
+            rw-spos @ en @ +
+            with i in
+                while i @ rw-slist @ @ < do
+                    l @ rw-slist @ i @ list-at val@ list-push
+                    i i @ 1 + !
+                end
+            end
+        else
+            # (read on from the match's end, the reader put back after)
+            tok-count @ lex-state
+            with tc c e d1 d2 mf t n tl in
+                en @ 1 - 80 * tw + 16 + lex-load
+                begin
+                    token
+                    tok-len @ 0 == if break end
+                    l @ 1 tok @ tok-len @ ct-str list-push
+                again
+                c @ e @ d1 @ d2 @ mf @ t @ n @ tl @ lex-leave
+                tok-count tc @ !
             end
         end
         l @
@@ -28884,14 +28927,7 @@ word rw-loop-fail
             rw-sim @ if
                 s @ tb-take str-text rw-error
             end
-            # (at the first matched token, as l2c's)
-            tw 16 + lex-load
-            dg-nostack 1 !
-            tok-place
-            with l c f in
-                dg-col c @ 1 + rw-first-col ! dg-len tok-len @ ! dg-line l @ !
-                s @ tb-take str-text 0 0 f @ l @ fail-at
-            end
+            s @ tb-take str-text rw-fail-live
         end
     end
 end
@@ -29031,6 +29067,9 @@ word rw-commit
         # tokens keep it)
         0 tw-lexeme any-origin
         en @ 1 - 80 * tw + 16 + lex-load
+        # (the replacement read in the matched tokens' place, as l2c's
+        # parser's list of tokens has it)
+        tok-count tw 72 + @ 1 - !
         rot
         dup @ 0 > if
             str-text

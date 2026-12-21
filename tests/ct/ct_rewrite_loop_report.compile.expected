@@ -1,0 +1,13 @@
+warning[ct-warning-raised]: ["compile-error","unclassified_error",1,2,0,"grammar-rewrite-1",["x","a","y"]]
+  --> ct_rewrite_loop_report.sl:22:10
+     |
+  22 |     repr ct-diagnostic-warning
+     |          ^
+error: rewrite loop detected: grammar rewrite 'grammar-rewrite-1' (handle 2) at step 2 repeats the sequence at entry to the grammar stage (step 0)
+  --> ct_rewrite_loop_report.sl:28:73
+     |
+  28 |   "grammar" list-new "x" list-append "a" list-append "y" list-append 20 ct-rewrite-dry-run
+     |                                                                         ^
+     | = note: compile-time stack: setup -> ct-rewrite-dry-run
+
+1 error(s) and 1 warning(s) emitted

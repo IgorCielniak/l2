@@ -1,0 +1,9 @@
+error: rewrite step budget (5) exhausted: grammar rewrite 'grammar-rewrite-1' (handle 2) matched after 5 committed application(s)
+  --> ct_rewrite_step_budget_place.sl:12:13
+     |
+  12 | word main x a y 0 end
+     |             ^
+     | = note: while parsing definition 'main'
+     | = note: during macro expansion depth 5
+
+1 error(s) emitted

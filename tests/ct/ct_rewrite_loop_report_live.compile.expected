@@ -1,0 +1,14 @@
+warning[ct-warning-raised]: ["compile-error","unclassified_error",1,2,0,"grammar-rewrite-1",["0","end","word","w2","2","end"]]
+  --> ct_rewrite_loop_report_live.sl:22:10
+     |
+  22 |     repr ct-diagnostic-warning
+     |          ^
+error: rewrite loop detected: grammar rewrite 'grammar-rewrite-1' (handle 2) at step 2 repeats the sequence at entry to the grammar stage (step 0)
+  --> ct_rewrite_loop_report_live.sl:32:13
+     |
+  32 | word main x a y z 0 end
+     |             ^
+     | = note: while parsing definition 'main'
+     | = note: during macro expansion depth 1
+
+1 error(s) and 1 warning(s) emitted

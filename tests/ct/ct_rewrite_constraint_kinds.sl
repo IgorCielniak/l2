@@ -3,7 +3,7 @@ import stdlib.sl
 # Rewrite constraints read lexemes as l2c's match does: a float has its
 # point, an integer fits in 64 bits (one that does not is no error), and a
 # Syntax's repr is its tokens, a space between them.
-#kinds [* | lexeme] -> [* | text]
+# kinds: the lexeme as the grammar rules in force rewrite it alone.
 word kinds
     "grammar" list-new rot list-append ct-rewrite-run-on-list drop 0 list-get
 end

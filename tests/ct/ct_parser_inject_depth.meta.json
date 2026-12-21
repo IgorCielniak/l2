@@ -1,0 +1,4 @@
+{
+  "description": "an error after ct-parser-inject's tokens are read: no macro expansion depth note",
+  "expect_compile_error": true
+}

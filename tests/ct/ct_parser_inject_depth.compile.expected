@@ -1,0 +1,13 @@
+error[ct-stack-underflow]: stack underflow in 'drop': needs 1 value(s), has 0
+  --> ct_parser_inject_depth.sl:8:5
+    |
+  8 |     drop drop drop drop
+    |     ^
+    | = note: a compile-time word popped more values than were available
+    | = note: compile-time stack: probe -> drop
+    | = note: while parsing definition 'main'
+    |
+    = help: check the stack effect of preceding words
+    = help: add missing literals/values before this operation
+
+1 error(s) emitted

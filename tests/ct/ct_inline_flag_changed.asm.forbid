@@ -1,0 +1,2 @@
+# The word made inline is copied.
+re:(call|jmp) w_pw$

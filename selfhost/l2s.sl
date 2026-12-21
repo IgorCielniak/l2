@@ -8154,7 +8154,7 @@ word context-notes
             frame-note
             # (the token read came from expansions: as deep as the inputs
             # they pushed, as l2c's token's depth)
-            mdepth @ 47 shr dup 0 > if
+            exp-depth dup 0 > if
                 "during macro expansion depth " tb-append tb-dec
                 s @ tb-take str-text note+
             else
@@ -8334,6 +8334,54 @@ word dg-split
     end
 end
 
+inline :asm pend-on { lea rax, [rel l2s_vars + 0x44a8]
+    sub r12, 8
+    mov [r12], rax
+} ;     # pend-make's report (1: being made)
+# The place text-origin's walk of the parser's file reached (text, file,
+# prefixes put, offset, code points, line, column)
+inline :asm to-t { lea rax, [rel l2s_vars + 0x4470]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm to-f { lea rax, [rel l2s_vars + 0x4478]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm to-n { lea rax, [rel l2s_vars + 0x4480]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm to-i { lea rax, [rel l2s_vars + 0x4488]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm to-off { lea rax, [rel l2s_vars + 0x4490]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm to-ln { lea rax, [rel l2s_vars + 0x4498]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm to-col { lea rax, [rel l2s_vars + 0x44a0]
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+#retry-note [*] -> [*]
+# The note of a chain of recovery attempts that reached its limit, once.
+word retry-note
+    rec-term @ if
+        ct-tb-n @
+        with s in
+            "error recovery retry limit (" tb-append rec-term @ tb-dec ") reached" tb-append
+            s @ tb-take str-text note+
+        end
+        rec-term 0 !
+    end
+end
+
 #dg-coded [*, msg-addr, msg-len, code-addr, code-n, file | line] -> [*, code-addr | code-n]
 # The
 # error reported, its code known.
@@ -8371,17 +8419,14 @@ word dg-coded
                     end
                 end
             end
+            # (an emission error's before the word emitted, as l2c's note
+            # in its text; after its context when kept for a handler's
+            # failure, and a parse error's)
+            dg-emit @ pend-on @ not and if retry-note end
             dg-noctx @ not if
                 context-notes
             end
-            rec-term @ if
-                ct-tb-n @
-                with s in
-                    "error recovery retry limit (" tb-append rec-term @ tb-dec ") reached" tb-append
-                    s @ tb-take str-text note+
-                end
-                rec-term 0 !
-            end
+            retry-note
             dg-xn @ if
                 dg-xa @ dg-xn @ note+
             end
@@ -8938,7 +8983,7 @@ word push-input
     mdepth @ 47 shr 1000 >= if
         "macro expansion too deep" fail
     end
-    40 ct-alloc
+    48 ct-alloc
     with start e m in
         m @ cur @ !
         m @ 8 + src-end @ !
@@ -8946,11 +8991,30 @@ word push-input
         m @ 24 + mdepth @ !
         # (the file read after it: none, the same; see import-resume)
         m @ 32 + 0 !
+        # (1: tokens compile-time code injected, see exp-depth)
+        m @ 40 + 0 !
         cur start @ !
         src-end e @ !
         mdepth mdepth @ 47 shr 1 + 47 shl m @ bor !
     end
     pl-push
+end
+
+#exp-depth [*] -> [* | n]
+# The expansions the token read came from: the inputs pushed, not those
+# of tokens compile-time code injected (l2c's keep their own depth).
+word exp-depth
+    mdepth @ 0
+    with m n in
+        while m @ 47 shr 0 > do
+            m @ 0x7fffffffffff band
+            with r in
+                r @ 40 + @ 0 == if n n @ 1 + ! end
+                m r @ 24 + @ !
+            end
+        end
+        n @
+    end
 end
 
 word pop-input
@@ -10962,6 +11026,8 @@ word root-cimport-size
             e @ i @ > if e @ i @ - 1 + + end
         end
         src-free osrc @ ! pool-free opool @ ! ains-n oains @ !
+        # (the texts after it gone: text-origin's place too)
+        to-t 0 !
     end
 end
 
@@ -12284,7 +12350,8 @@ word call-entry
                 add-ref
             end
         end
-        e @ 32 + @
+        # (an inline word compile-time code's flags made a word: called)
+        e @ 32 + @ dup 2 == e @ 112 + @ 0x10000000000 band 0 != and if drop 0 end
         with kind in
             kind @ 4 == if
                 # (l2c expands it until its depth limit)
@@ -27478,7 +27545,12 @@ word b-block-opener
     with a n in
         a @ n @ bo-find 0 >= if ret end
         bo-names @ 0 == if 1032 halloc dup 0 ! bo-names swap ! end
-        bo-names @ @ 64 >= if ret end
+        # (as many as given, as l2c's: room for twice as many at 64, 128, ...)
+        bo-names @ @ dup 64 >= over dup 1 - band 0 == and if
+            2 * 16 * 8 + bo-names @ swap hrealloc bo-names swap !
+        else
+            drop
+        end
         n @ halloc dup a @ n @ memcpy 2drop
         bo-names @ dup @ 16 * 8 + +
         dup rot ! 8 + n @ !
@@ -34692,6 +34764,7 @@ inline :asm pend-dn { lea rax, [rel l2s_vars + 0x9f8]
 # fails (pend-buf).
 word pend-make
     dg-n @ dg-errs @ rec-term @ dg-col @ dg-len @ dg-line @ dg-emit @
+    pend-on 1 !
     with m ca cn sn se st c1 c2 c3 em in
         ct-tb-n @
         with s in
@@ -34707,6 +34780,7 @@ word pend-make
         pend-n dg-n @ sn @ - !
         dg-n sn @ ! dg-errs se @ ! rec-term st @ !
         dg-col c1 @ ! dg-len c2 @ ! dg-line c3 @ ! dg-emit em @ !
+        pend-on 0 !
     end
 end
 
@@ -35022,7 +35096,8 @@ word b-diag-field
                     s @ tb-take str-text fail-tok
                 end
             end
-            m @ a @ n @ map-lookup drop cpush
+            # (the related records a copy, as l2c's: the diagnostic stays)
+            m @ a @ n @ map-lookup drop a @ n @ "related" s= if deep-copy end cpush
         end
     end
 end
@@ -35037,8 +35112,8 @@ word rs-check-read
         cur ta @ ! src-end ta @ tn @ + ! lineno 1 ! mfloor mdepth @ !
         # (the blocks open: 1 a definition, 2 while before do, 3 begin, 4
         # another block)
-        ct-tb-n @ 0 0 0 0 0 0
-        with sb k da dn wl wc bad in
+        ct-tb-n @ 0 0 0 0 0 0 0 0
+        with sb k da dn wl wc bad el eld in
             # (a body given to ct-definition-set-body: inside its definition)
             rs-sb @ if
                 1 tb-byte k 1 ! da rs-sb @ @ ! dn rs-sb @ 8 + @ !
@@ -35081,9 +35156,15 @@ word rs-check-read
                             rs-sb @ if tok @ addr-place with f p in f @ if wl f @ p @ file-line-of ! wc p @ col-of ! end end end
                         end
                         "begin" tok= if 3 tb-byte k k @ 1 + ! end
-                        "if" tok= "for" tok= or "with" tok= or "match" tok= or if
-                            4 tb-byte k k @ 1 + !
+                        # (an `if` on the line of an `else` of the block open
+                        # continues its chain: one `end` closes it)
+                        "if" tok= tok-line @ el @ == k @ eld @ == and and not if
+                            # (a block opener compile-time code registered too)
+                            "if" tok= "for" tok= or "with" tok= or "match" tok= or block-opener? or if
+                                4 tb-byte k k @ 1 + !
+                            end
                         end
+                        "else" tok= if el tok-line @ ! eld k @ ! end
                         "do" tok= if
                             ct-tb ct-tb-n @ + 1 - c@ 2 == if ct-tb ct-tb-n @ + 1 - 4 c! end
                         end
@@ -35121,6 +35202,7 @@ word rs-check-read
                                 "[parser-control-mismatch] 'while' loop has no 'do': write 'while <condition> do <body> end'"
                                 mn swap ! ma swap !
                             else
+                                k @ eld @ == if eld 0 ! end
                                 ct-tb-n ct-tb-n @ 1 - ! k k @ 1 - !
                             end
                         end
@@ -35227,15 +35309,20 @@ word b-register-source-read
                         again
                         token
                     else
-                        # (to the end that closes it)
-                        1
-                        with dp in
+                        # (to the end that closes it; an `if` on the line of
+                        # an `else` of the block open continues its chain)
+                        1 0 0
+                        with dp el eld in
                             begin
                                 token
                                 tok-len @ 0 == if break end
-                                "if" tok= "for" tok= or "with" tok= or "match" tok= or
-                                "while" tok= or "begin" tok= or block-opener? or if dp dp @ 1 + ! end
+                                "if" tok= tok-line @ el @ == dp @ eld @ == and and not if
+                                    "if" tok= "for" tok= or "with" tok= or "match" tok= or
+                                    "while" tok= or "begin" tok= or block-opener? or if dp dp @ 1 + ! end
+                                end
+                                "else" tok= if el tok-line @ ! eld dp @ ! end
                                 "end" tok= "again" tok= or "until" tok= or if
+                                    dp @ eld @ == if eld 0 ! end
                                     dp dp @ 1 - !
                                     dp @ 0 == if break end
                                 end
@@ -35853,10 +35940,18 @@ end
 word text-origin
     0 0 1 1 1 1 0 1 1 0 0
     with t path sb eb so eo sl sc el ec off ln col i done in
+        # (the parser's file: the walk goes on from the furthest place an
+        # origin of it was asked for, as each expansion asks for its call
+        # site's, not from the start: else a compile is quadratic in them)
+        file @ dup if 40 + @ t @ == else drop 0 end
+        to-t @ t @ == and to-f @ file @ == and to-n @ ains-n @ == and
+        to-i @ sb @ <= and to-i @ eb @ <= and if
+            i to-i @ ! off to-off @ ! ln to-ln @ ! col to-col @ !
+        end
         eb @ sb @ > if eb @ else sb @ end
         # (the next prefix put in the text, as the walk reaches it: the
         # table is by address)
-        t @ ains-index dup ains-at
+        t @ i @ + ains-index dup ains-at
         with lim aj anext in
             while done @ not if i @ lim @ <= else 0 end do
                 i @ sb @ == if
@@ -35864,6 +35959,12 @@ word text-origin
                 end
                 i @ eb @ == if
                     eo off @ ! el ln @ ! ec col @ ! done 1 !
+                    file @ dup if 40 + @ t @ == else drop 0 end if
+                        to-t @ t @ != to-f @ file @ != or to-n @ ains-n @ != or i @ to-i @ > or if
+                            to-t t @ ! to-f file @ ! to-n ains-n @ !
+                            to-i i @ ! to-off off @ ! to-ln ln @ ! to-col col @ !
+                        end
+                    end
                 else t @ i @ + anext @ == if
                     aj @ 16 * ains-tab @ + 8 + @
                     aj aj @ 1 + ! anext aj @ ains-at !
@@ -35883,10 +35984,12 @@ word text-origin
                             c @ 0xc0 band 0x80 != if
                                 off off @ 1 + !
                             end
-                            c @ '\n' == if
+                            # (LF, CRLF and a lone CR each end a line, as
+                            # l2c's; a CR is no column)
+                            c @ '\n' == c @ '\r' == t @ i @ + 1 + c@ '\n' != and or if
                                 ln ln @ 1 + ! col 1 !
                             else
-                                c @ 0xc0 band 0x80 != if
+                                c @ 0xc0 band 0x80 != c @ '\r' != and if
                                     col col @ 1 + !
                                 end
                             end
@@ -36018,6 +36121,33 @@ word b-token-from-origin
     end
 end
 
+#has-line-end? [*, addr | n] -> [* | flag]
+# The text has a LF or a CR.
+word has-line-end?
+    with a n in
+        0 n @ for a @ n @ r@ - + c@ dup '\n' == swap '\r' == or or end
+    end
+end
+
+#origin-shift [*, origin, start | end] -> [* | origin']
+# Code points start to end of a one-line origin's span, a new origin.
+word origin-shift
+    map-make
+    with o s e m in
+        o @ "start" map-lookup drop nip o @ "start_column" map-lookup drop nip
+        with st sc in
+            m @ "path" o @ "path" map-lookup drop map-sput
+            m @ "start" 0 st @ s @ + map-sput
+            m @ "end" 0 st @ e @ + map-sput
+            m @ "start_line" o @ "start_line" map-lookup drop map-sput
+            m @ "start_column" 0 sc @ s @ + map-sput
+            m @ "end_line" o @ "start_line" map-lookup drop map-sput
+            m @ "end_column" 0 sc @ e @ + map-sput
+        end
+        m @
+    end
+end
+
 # token-slice [* | token start end] -> [* | token]: code points start to end
 word b-token-slice
     cpop cpop 3 cpop-kind
@@ -36049,6 +36179,14 @@ word b-token-slice
                         pc @ 32 + tv @ 32 + @ from @ + !
                         pc @ 40 + to @ from @ - !
                     end
+                    # (one ct-tokenizer-run read: its sub-span, as l2c's;
+                    # one made from an origin keeps it)
+                    tv @ 32 + @ 0 == tv @ 40 + @ 0 != and tv @ 48 + @ 0 != and if
+                        a @ to @ has-line-end? not if
+                            pc @ 48 + tv @ 48 + @ sv @ ev @ origin-shift !
+                            pc @ 40 + to @ from @ - !
+                        end
+                    end
                     3 pc @ cpush
                 end
             end
@@ -36058,17 +36196,18 @@ end
 
 # i: the index of the innermost for loop's iteration (the count it began
 # with, less what is left)
+# (the cells >r pushed above it passed over, as l2c keeps its loops apart)
 word b-loop-index
     ct-rp @ 16 -
-    dup ct-rstack < if
-        drop 0
-    else
-        for-count @
-    end
-    dup 0 == if
-        "'i' used outside of a for loop" fail-tok
-    end
-    1 - ct-rp @ 8 - @ - cpush-int
+    begin
+        dup ct-rstack < if
+            drop "'i' used outside of a for loop" fail-tok
+        end
+        dup for-count @ dup if
+            1 - over 8 + @ - nip cpush-int ret
+        end
+        drop 16 -
+    again
 end
 
 # ---- Expansion frames
@@ -37313,10 +37452,37 @@ word b-def-set-flags
                         else
                             e @ 112 + dup @ bit @ -1 bxor band !
                         end
+                        bit @ 128 == if e @ on @ def-inline-set end
                     end
                 end
                 1 cpush-int
             end
+        end
+    end
+end
+
+#def-inline-set [*, entry | on] -> [*]
+# Its later calls copy it or call it, as l2c's inline flag: an inline word
+# made a word is called (0x10000000000; 0x800000 its record's "not
+# inline"); a word made inline is copied from its body's text (an inline
+# word's place at 40, 48 and 56), when that is in a file.
+word def-inline-set
+    with e on in
+        e @ 32 + @ 2 == if
+            on @ if
+                e @ 112 + dup @ 0x10000800000 -1 bxor band !
+            else
+                e @ 112 + dup @ 0x10000800000 bor !
+            end
+            ret
+        end
+        on @ e @ 32 + @ 0 == and e @ 112 + @ 0x200010 band 0 == and not if ret end
+        e @ 104 + @ dup 0 == if drop ret end
+        with r in
+            r @ 24 + @ 0 == if ret end
+            r @ @ r @ 24 + @ 40 + @ < r @ @ r @ 24 + @ 32 + @ >= or if ret end
+            e @ 40 + r @ @ ! e @ 48 + r @ 16 + @ ! e @ 56 + r @ 24 + @ !
+            e @ 32 + 2 !
         end
     end
 end
@@ -38492,24 +38658,6 @@ word value-option?
     end
 end
 
-#option-count [*, addr | n] -> [* | value]
-# An option's value, a count (0 or more).
-word option-count
-    tok @ tok-len @
-    with a n ot on in
-        tok a @ ! tok-len n @ !
-        parse-number
-        tok ot @ ! tok-len on @ !
-        over 0 >= and not if
-            ct-tb-n @
-            with s in
-                "expected a count, got '" tb-append a @ n @ tb-append "'" tb-append
-                ct-tb s @ + ct-tb-n @ s @ - l2s-die
-            end
-        end
-    end
-end
-
 #option-count-cli [*, opt-addr, opt-n, value-addr, value-n | min] -> [* | value]
 # An option's count (min 0 or 1), as l2c reads it: else its report, exit 2.
 word option-count-cli
@@ -38554,14 +38702,11 @@ word long-value
             va @ vn @ "text" s= if opt-dfmt 0 ! ret end
             va @ vn @ "json" s= if opt-dfmt 1 ! ret end
             va @ vn @ "sarif" s= if opt-dfmt 2 ! ret end
-            ct-tb-n @
-            with s in
-                "argument --diagnostics-format: invalid choice: '" tb-append va @ vn @ tb-append
-                "' (choose from 'text', 'json', 'sarif')" tb-append
-                ct-tb s @ + ct-tb-n @ s @ - l2s-die
-            end
+            2 "l2s: error: argument --diagnostics-format: invalid choice: '" write-all 2 va @ vn @ write-all
+            2 "' (choose from 'text', 'json', 'sarif')\n" write-all
+            2 exit
         end
-        oa @ on @ "--error-limit" s= if va @ vn @ option-count dg-max swap ! ret end
+        oa @ on @ "--error-limit" s= if oa @ on @ va @ vn @ 1 option-count-cli dg-max swap ! ret end
         oa @ on @ "--events-stream" s= if evs-pa va @ ! ret end
         oa @ on @ "--temp-dir" s= if opt-tmp va @ ! ret end
         # (l2c's choice of its assembler: nasm, or the own one, oa-step)
@@ -38686,6 +38831,10 @@ word long-option?
             print-version 0 exit
         end
         a @ n @ "--check" s= if opt-noart 1 ! 1 ret end
+        # (--dump-cfg=FILE, as l2c takes it; empty: the default path)
+        a @ n @ "--dump-cfg=" starts_with? if
+            opt-cfg 1 ! a @ 11 + c@ if cfg-path a @ 11 + ! end 1 ret
+        end
         a @ n @ "--clean" s= if opt-clean 1 ! 1 ret end
         a @ n @ "--annotate-asm" s= if opt-annot 1 ! 1 ret end
         a @ n @ "--pie" s= if opt-pie 1 ! 1 ret end
@@ -38710,7 +38859,8 @@ word long-option?
         a @ n @ "--no-events-json" s= if noev-json 1 ! 1 ret end
         a @ n @ "--macro-preview" s= if opt-mprev 1 ! 1 ret end
         a @ n @ "--preview" s= if opt-prev 1 ! opt-prev-asked 1 ! 1 ret end
-        a @ n @ "--strip" s= if opt-strip 1 ! 1 ret end
+        # (after --small: still --small, as l2c's)
+        a @ n @ "--strip" s= if opt-strip @ 0 == if opt-strip 1 ! end 1 ret end
         # (--small: --strip, and .data in the file right after the code,
         # the headers in the code's page, as ld -z noseparate-code lays out
         # l2c's)
@@ -38746,8 +38896,9 @@ word long-option?
         a @ n @ "--ir-report" s= if opt-irrep 1 ! 1 ret end
         a @ n @ "--dump-ir" s= if opt-irdump 1 ! 1 ret end
         a @ n @ "--no-string-dedup" s= if opt-nodedup 1 ! 1 ret end
+        # (and no build cache, as l2c's --force)
         a @ n @ "--force" s= if
-            opt-force 1 ! 1 ret
+            opt-force 1 ! bc-off 1 ! 1 ret
         end
         a @ n @ "--align" s= if opt-align 1 ! 1 ret end
         a @ n @ "--no-stack-check" s= if opt-nofx 1 ! 1 ret end
@@ -39225,16 +39376,17 @@ word rsw-patch
                 r @ @ e @ == if
                     r @ 8 + @ r @ 16 + @ r @ 24 + @
                     with b p stop in
+                        # (the room written again: an effect declared again
+                        # replaces the one before)
                         known @ if
-                            net @ if
-                                obuf @ on @
-                                with ob o in
-                                    obuf b @ ! on p @ 12 + !
-                                    net @ 0 > if "\n    sub qword [rsp], " type net @ 8 * put-dec end
-                                    net @ 0 < if "\n    add qword [rsp], " type 0 net @ - 8 * put-dec end
-                                    while on @ p @ 41 + < do 32 emit end
-                                    obuf ob @ ! on o @ !
-                                end
+                            obuf @ on @
+                            with ob o in
+                                obuf b @ ! on p @ 12 + !
+                                net @ 0 > if "\n    sub qword [rsp], " type net @ 8 * put-dec end
+                                net @ 0 < if "\n    add qword [rsp], " type 0 net @ - 8 * put-dec end
+                                net @ 0 == if " ;" type end
+                                while on @ p @ 41 + < do 32 emit end
+                                obuf ob @ ! on o @ !
                             end
                         else
                             # ("    push r13")
@@ -39254,7 +39406,7 @@ word rsw-patch
                             end
                         end
                     end
-                    r @ 0 !
+                    known @ not if r @ 0 ! end
                 end
             end
         end
@@ -40130,7 +40282,10 @@ word set-artifact
         a @ n @ "module" s= if
             opt-lib 1 ! art-kind 3 ! mod-on 1 ! opt-rtx 1 ! ret
         end
-        "--artifact must be exe, shared, static, obj or module" l2s-die
+        # (as l2c's report: the value given, exit status 1)
+        2 "[error] --artifact must be exe, shared, static, obj or module (got '" write-all
+        2 a @ n @ write-all 2 "')\n" write-all
+        1 exit
     end
 end
 
@@ -44151,7 +44306,13 @@ word b-inject
         l @ @ for
             l @ l @ @ r@ - list-at val@
             over 3 != if
-                "ct-parser-inject: a value that is not a token" fail-tok
+                # (as l2c words it: the element's index and kind)
+                over l @ @ r@ - ct-tb-n @
+                with k i s in
+                    "[ct-argument-type] ct-parser-inject: element " tb-append i @ tb-dec " is " tb-append
+                    k @ kind-text tb-append ", expected token" tb-append
+                    s @ tb-take str-text fail-tok
+                end
             end
             # (a token on another line than the one before it on a line of
             # its own, as l2c's keep their lines: an if after an else's
@@ -44215,6 +44376,7 @@ word b-inject
             2dup "token-hook" hk-name @ str-text hk-ta @ hk-tn @ 0 -1 xr-add
         end
         push-input
+        mdepth @ 0x7fffffffffff band 40 + 1 !
     end
 end
 
@@ -55881,13 +56043,27 @@ word rc-internal
     rc-st? rc-mute @ not and if rc-ops @ rc-n @ 1 - 32 * + 24 + 1 ! end
 end
 
+#rc-word-kind? [* | entry] -> [* | flag]
+# A word (kind 0), or an inline word compile-time code's flags made one.
+word rc-word-kind?
+    dup 32 + @ dup 0 == if 2drop 1 ret end
+    2 == swap 112 + @ 0x10000000000 band 0 != and
+end
+
+#rc-flag-inline? [* | entry] -> [* | flag]
+# An inline word (not one compile-time code's flags made a word:
+# 0x10000000000).
+word rc-flag-inline?
+    dup 32 + @ 2 == swap 112 + @ 0x10000000000 band 0 == and
+end
+
 #rc-call [* | op] -> [*]
 # A word's call.
 word rc-call
     dup 8 + @ over 16 + @ rot rc-res
     with a n e in
         e @ if
-            e @ 32 + @ 2 == if
+            e @ rc-flag-inline? if
                 e @ rc-copying? not if e @ rc-inline-ok? else 0 end if
                     e @ rc-expand ret
                 end
@@ -55904,7 +56080,7 @@ word rc-call
             # (the builtin syscall takes the literals before it)
             sc-act @ if e @ dict == sc-flush sc-forget end
             e @ dict == if rc-syscall ret end
-            e @ 32 + @ 0 == rc-tail? and if
+            e @ rc-word-kind? rc-tail? and if
                 "    jmp " type a @ n @ put-name nl
                 rc-ei @ 1 + rc-en @ < if
                     rc-ep @ rc-ei @ 1 + 32 * + @ 14 == if rc-ei rc-ei @ 1 + ! end
@@ -58632,7 +58808,7 @@ end
 # A small word copied into its callers (as l2c's
 # auto-inlining: up to rc-inline-ops ops of plain code, not noinline).
 word rc-auto-inline?
-    dup 32 + @ 0 != if drop 0 ret end
+    dup rc-word-kind? not if drop 0 ret end
     dup 112 + @ 0x40000014 band if drop 0 ret end
     # (-O2: a call with a constant on top gets a copy of a larger word,
     # where the constant folds into its code)

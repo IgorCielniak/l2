@@ -1,0 +1,9 @@
+error[ct-argument-type]: ct-parser-inject: element 1 is integer, expected token
+  --> ct_parser_inject_not_token.sl:6:57
+    |
+  6 |     list-new 0 ct-parser-peek list-append 5 list-append ct-parser-inject
+    |                                                         ^
+    | = note: compile-time stack: probe -> ct-parser-inject
+    | = note: while parsing definition 'main'
+
+1 error(s) emitted

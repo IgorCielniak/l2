@@ -1,0 +1,4 @@
+{
+  "description": "ct-definition-set-flags' inline flag changes the calls after it: an inline word made a word is called, a word made inline is copied",
+  "compile_args": ["-O0"]
+}

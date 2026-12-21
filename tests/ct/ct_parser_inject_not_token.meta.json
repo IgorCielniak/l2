@@ -1,0 +1,4 @@
+{
+  "description": "ct-parser-inject of a list with a value that is not a token: the element's index and kind",
+  "expect_compile_error": true
+}

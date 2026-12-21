@@ -1,0 +1,3 @@
+{
+  "description": "source origins of tokens: a lone CR ends a line, a CR is no column; token-slice's origin is the slice's"
+}

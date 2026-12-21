@@ -254,11 +254,14 @@ test "--strip and --small"
     "plain" prog "-o plain" build code 0 assert=
     "stripped" prog "-o stripped --strip" build code 0 assert=
     "small" prog "-o small --small" build code 0 assert=
+    "both" prog "-o both --small --strip" build code 0 assert=
     "plain" symbols "no symbols" assert-not-contains
     "stripped" symbols "no symbols" assert-contains
     "small" symbols "no symbols" assert-contains
     "stripped" scratch-path file_size "plain" scratch-path file_size assert<
     "small" scratch-path file_size "stripped" scratch-path file_size assert<=
+    # (--strip after --small: still --small)
+    "both" scratch-path file_size "small" scratch-path file_size assert=
     "small" exe code 0 assert=
     out "49\nhello\nhello\n" assert-str=
 end

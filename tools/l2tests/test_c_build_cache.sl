@@ -178,6 +178,13 @@ test "warnings are reported again"
     v1-hit? assert-false
 end
 
+test "--force keeps no cache"
+    setup
+    "--force" build v1-hit? assert-false
+    "build/.l2cache" scratch-path exists? assert-false
+    "" build v1-hit? assert-false
+end
+
 test "--no-cache and --clean"
     setup
     "" build

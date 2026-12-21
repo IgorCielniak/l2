@@ -1,0 +1,2 @@
+# The inline word made a word is called (at its tail: a jump).
+re:(call|jmp) w_iw$

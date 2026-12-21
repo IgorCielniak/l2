@@ -1,0 +1,7 @@
+{
+  "compile_only": true,
+  "compile_args": [
+    "--no-artifact"
+  ],
+  "description": "expansion call sites and macro bodies placed by line and column, call after call down the file"
+}

@@ -188,6 +188,17 @@ word main 5 helper puti cr 0 if \"yes\" puts else \"no\" puts end 3 loopy 0 end
     end
 end
 
+test "--dump-cfg=FILE"
+    "cfg.sl" "import stdlib.sl\nword main 0 if 1 else 2 end drop 0 end\n" write-scratch
+    "c.dot" scratch-path
+    with src srcn dot dotn in
+        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--dump-cfg=" dot @ dotn @ str_cat cmd_arg
+        temp-dir run
+        assert-ok
+        dot @ dotn @ file_read assert-true "digraph" assert-contains
+    end
+end
+
 test "--macro-expansion-limit"
     "limit.sl" "import stdlib.sl
 macro a () `b` emit ;
@@ -401,6 +412,22 @@ test-each "options that cannot be used together"
         with src srcn in
             compile src @ srcn @ cmd_arg aa @ an @ semi-args temp-dir run
             rc 2 assert=
+            terr ma @ mn @ assert-contains
+        end
+    end
+end
+
+# ARGS (between semicolons), the exit status and the error.
+test-each "values an option refuses"
+    ( "--error-limit;0" 2 "argument --error-limit: expected a positive count, got '0'" )
+    ( "--error-limit;x" 2 "argument --error-limit: expected a positive count, got 'x'" )
+    ( "--diagnostics-format;xml" 2 "argument --diagnostics-format: invalid choice: 'xml' (choose from 'text', 'json', 'sarif')" )
+    ( "--artifact;foo" 1 "[error] --artifact must be exe, shared, static, obj or module (got 'foo')" )
+    with aa an st ma mn in
+        "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
+        with src srcn in
+            compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg aa @ an @ semi-args temp-dir run
+            rc st @ assert=
             terr ma @ mn @ assert-contains
         end
     end

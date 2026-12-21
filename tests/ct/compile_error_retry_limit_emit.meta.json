@@ -1,0 +1,5 @@
+{
+  "description": "an emission error resumed until the retry limit: its note before 'while emitting'",
+  "expect_compile_error": true,
+  "compile_args": ["--no-cache"]
+}

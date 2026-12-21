@@ -1,0 +1,9 @@
+error[rewrite-expansion-limit]: rewrite expansion depth limit (3) exceeded while applying grammar rewrite 'grammar-rewrite-3'
+  --> ct_rewrite_expansion_limit.sl:12:11
+     |
+  12 | word main a5 puti cr 0 end
+     |           ^^
+     | = note: while parsing definition 'main'
+     | = note: during macro expansion depth 3
+
+1 error(s) emitted

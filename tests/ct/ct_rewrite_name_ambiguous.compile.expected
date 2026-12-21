@@ -1,0 +1,8 @@
+error: grammar rewrite name 'nm' is ambiguous
+  --> ct_rewrite_name_ambiguous.sl:7:18
+    |
+  7 |   "grammar" "nm" ct-rewrite-rule-get-enabled
+    |                  ^
+    | = note: compile-time stack: setup -> ct-rewrite-rule-get-enabled
+
+1 error(s) emitted

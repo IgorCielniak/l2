@@ -1,0 +1,8 @@
+error: grammar rewrite 'grammar-rewrite-0' (handle 1) guard 'no-such-guard': the word is not defined
+  --> ct_rewrite_guard_undefined.sl:10:11
+     |
+  10 | word main zz 0 end
+     |           ^^
+     | = note: while parsing definition 'main'
+
+1 error(s) emitted

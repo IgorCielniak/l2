@@ -1,0 +1,8 @@
+error: replacement reference '$x' needs a single-token capture; 'x' binds a sequence, use '$*x'
+  --> ct_rewrite_repl_shape.sl:8:3
+    |
+  8 |   ct-rewrite-add-grammar drop
+    |   ^
+    | = note: compile-time stack: setup -> ct-rewrite-add-grammar
+
+1 error(s) emitted

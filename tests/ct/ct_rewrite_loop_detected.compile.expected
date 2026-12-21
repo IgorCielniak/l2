@@ -1,0 +1,9 @@
+error: rewrite loop detected: grammar rewrite 'grammar-rewrite-1' (handle 2) at step 2 repeats the sequence at entry to the grammar stage (step 0)
+  --> ct_rewrite_loop_detected.sl:11:11
+     |
+  11 | word main a 0 end
+     |           ^
+     | = note: while parsing definition 'main'
+     | = note: during macro expansion depth 1
+
+1 error(s) emitted

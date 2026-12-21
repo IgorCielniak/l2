@@ -25284,6 +25284,79 @@ word ident-text?
     end
 end
 
+#int-lexeme? [*, addr | n] -> [* | flag]
+# The text is an integer as l2c's match constraints read one: a sign, 0x
+# 0b 0o, digits with single _ between them, in 64 bits (a text, not a
+# token: nothing out of range is an error).
+word int-lexeme?
+    0 0 10 0 1
+    with a n i neg base v und in
+        n @ 0 == if 0 ret end
+        a @ c@ '+' == a @ c@ '-' == or if
+            neg a @ c@ '-' == ! i 1 !
+        end
+        n @ i @ - 2 >= if a @ i @ + c@ '0' == else 0 end if
+            a @ i @ + 1 + c@ 32 bor
+            dup 'x' == if base 16 ! end
+            dup 'b' == if base 2 ! end
+            'o' == if base 8 ! end
+            base @ 10 != if i i @ 2 + ! end
+        end
+        i @ n @ >= if 0 ret end
+        while i @ n @ < do
+            a @ i @ + c@
+            with c in
+                c @ '_' == if
+                    und @ if 0 ret end
+                    und 1 !
+                else
+                    c @ digit-value
+                    with d in
+                        d @ base @ >= if 0 ret end
+                        # (past 2**63: no integer)
+                        1 62 shl base @ 2 / / v @ u-below if 0 ret end
+                        v v @ base @ * d @ + !
+                        1 63 shl v @ u-below if 0 ret end
+                    end
+                    und 0 !
+                end
+            end
+            i i @ 1 + !
+        end
+        und @ if 0 ret end
+        neg @ not v @ 1 63 shl == and if 0 ret end
+        1
+    end
+end
+
+#float-lexeme? [*, addr | n] -> [* | flag]
+# [+-]?(D+.D*|.D+)([eE][+-]?D+)?, as l2c's match constraints read a float.
+word float-lexeme?
+    0
+    with a n i in
+        n @ 0 > if a @ c@ '+' == a @ c@ '-' == or else 0 end if i 1 ! end
+        i @
+        with st in
+            while i @ n @ < if a @ i @ + c@ c-digit? else 0 end do i i @ 1 + ! end
+            i @ st @ -
+            i @ n @ < if a @ i @ + c@ '.' == else 0 end not if drop 0 ret end
+            i i @ 1 + !
+            i @
+            with before st2 in
+                while i @ n @ < if a @ i @ + c@ c-digit? else 0 end do i i @ 1 + ! end
+                before @ 0 == i @ st2 @ == and if 0 ret end
+            end
+        end
+        i @ n @ < if a @ i @ + c@ 32 bor 'e' == else 0 end if
+            i i @ 1 + !
+            i @ n @ < if a @ i @ + c@ dup '+' == swap '-' == or else 0 end if i i @ 1 + ! end
+            i @ n @ < if a @ i @ + c@ c-digit? else 0 end not if 0 ret end
+            while i @ n @ < if a @ i @ + c@ c-digit? else 0 end do i i @ 1 + ! end
+        end
+        i @ n @ ==
+    end
+end
+
 #lexeme-kind? [*, addr, n | c] -> [* | flag]
 # The lexeme is of constraint c (2 to 8).
 word lexeme-kind?
@@ -25291,8 +25364,8 @@ word lexeme-kind?
         c @ 2 == if
             a @ n @ ident-text? ret
         end
-        a @ n @ text-int nip
-        a @ n @ text-float nip over not and
+        a @ n @ int-lexeme?
+        a @ n @ float-lexeme? over not and
         n @ 2 >= if
             a @ c@ '"' == a @ n @ + 1 - c@ '"' == and
         else
@@ -27687,6 +27760,18 @@ word rw-fail
     end
 end
 
+#guard-fail [*, addr, n | rule] -> [*]
+# (fails) rw-fail's message of the rule's guard: "guard 'NAME': MSG".
+word guard-fail
+    with ma mn r in
+        ct-tb-n @
+        with s in
+            "guard '" tb-append r @ 112 + @ str-text tb-append "': " tb-append ma @ mn @ tb-append
+            s @ tb-take str-text r @ rw-fail
+        end
+    end
+end
+
 #rw-error [*, addr | n] -> (does not return)
 # (fails).
 word rw-error 0 0 file @ tok-line @ fail-at end
@@ -27921,7 +28006,8 @@ word rw-strings
                     ct-tb-n @
                     with s in
                         "rewrite " tb-append wa @ wn @ tb-append
-                        " must be a list of strings, got another value in it" tb-append
+                        " must be a list of strings, got a " tb-append
+                        v @ i @ list-at @ kind-text tb-append " in it" tb-append
                         s @ tb-take str-text rw-error
                     end
                 end
@@ -28037,9 +28123,11 @@ word rw-parse-repl
                     with s in
                         "replacement reference '" tb-append a @ n @ tb-append
                         cp-var @ if
-                            "' needs a sequence capture; it binds one token" tb-append
+                            "' needs a sequence capture; '$" tb-append cp-name @ str-text tb-append
+                            "' binds one token" tb-append
                         else
-                            "' needs a single-token capture; it binds a sequence" tb-append
+                            "' needs a single-token capture; '" tb-append cp-name @ str-text tb-append
+                            "' binds a sequence, use '$*" tb-append cp-name @ str-text tb-append "'" tb-append
                         end
                         s @ tb-take str-text rw-error
                     end
@@ -28504,7 +28592,7 @@ word guard-ok?
         end
         r @ 112 + @ str-text find-name
         dup 0 == if
-            "guard: the word is not defined" r @ rw-fail
+            "the word is not defined" r @ guard-fail
         end
         map-make
         with e m in
@@ -28543,10 +28631,10 @@ word guard-ok?
                 8 m @ cpush
                 e @ ct-call
                 ct-sp @ sp0 @ 16 + != if
-                    "guard: stack effect must be 'payload -- applies?' with an integer or boolean result" r @ rw-fail
+                    "stack effect must be 'payload -- applies?' with an integer or boolean result" r @ guard-fail
                 end
                 cpop swap 0 != if
-                    "guard: stack effect must be 'payload -- applies?' with an integer or boolean result" r @ rw-fail
+                    "stack effect must be 'payload -- applies?' with an integer or boolean result" r @ guard-fail
                 end
                 0 !=
             end
@@ -28571,11 +28659,319 @@ word rw-budget
     end
 end
 
+#rw-first-col [* | col] -> [* | col']
+# The column of the window's first token in its file (a token a rewrite
+# gave has the place of the first one it replaced, as l2c's), else col.
+word rw-first-col
+    0 tw-lexeme drop 64
+    with c a k in
+        while k @ 0 > do
+            k k @ 1 - !
+            a @ addr-file if a @ col-of ret end
+            # (a rewrite's or a macro's text: the token it stands for)
+            a @ xr-find
+            dup 0 == if drop c @ ret end
+            48 + @ a swap !
+        end
+        c @
+    end
+end
+
+#rw-deep [* | rule] -> [*]
+# (fails) the first matched token is as deep in expansions as the limit
+# allows (ct-expansion-set-depth-limit, shared with macros), as l2c's.
+word rw-deep
+    tw 40 + @ 47 shr 1 + exp-limit @ dup 0 == if drop 256 end
+    with r dep lim in
+        dep @ lim @ > if
+            tw 16 + lex-load
+            ct-tb-n @
+            with s in
+                "[rewrite-expansion-limit] rewrite expansion depth limit (" tb-append lim @ tb-dec
+                ") exceeded while applying " tb-append r @ 8 + @ stage-name tb-append
+                " rewrite '" tb-append r @ 24 + @ str-text tb-append "'" tb-append
+                dg-nostack 1 !
+                tok-place
+                with l c f in
+                    dg-col c @ 1 + rw-first-col ! dg-len tok-len @ ! dg-line l @ !
+                    s @ tb-take str-text 0 0 f @ l @ fail-at
+                end
+            end
+        end
+    end
+end
+
+inline :asm rw-lp { lea rax, [rel l2s_vars + 0x630]
+    sub r12, 8
+    mov [r12], rax
+} ;   # loop detection's state (rw-lp-block)
+
+#rw-lp-block [*] -> [* | addr]
+# Loop detection's state (made once): each stage's window (48 bytes each:
+# 0 valid, 8 and 16 where it is, 24 how many of its tokens are before the
+# input's unchanged tail, 32 the sequences seen: records of 24 bytes, the
+# lexemes before the tail (rw-key-put's text), the step, the rule or 0),
+# then at 96 the reports, at 104 the windows of a run on a list (as l2c's
+# RwRun).
+word rw-lp-block
+    rw-lp @ 0 == if
+        112 ct-alloc dup 112 0 fill-bytes rw-lp swap !
+    end
+    rw-lp @
+end
+
+#rw-win [* | stage] -> [* | addr]
+# The stage's loop window (a run on a list's while one runs).
+word rw-win
+    48 * rw-lp-block rw-sim @ if 104 + @ end +
+end
+
+#rw-seen-new [*, key, step | rule] -> [* | rec]
+word rw-seen-new
+    24 ct-alloc
+    with k st r rec in
+        rec @ k @ ! rec @ 8 + st @ ! rec @ 16 + r @ !
+        rec @
+    end
+end
+
+#rw-key-put [*, count, addr | n] -> [*]
+# A lexeme put in a sequence's key made in ct-tb (0x1f between them, as
+# l2c's); count: the cell counting them.
+word rw-key-put
+    with c a n in
+        c @ @ if 31 tb-byte end
+        a @ n @ tb-append
+        c @ c @ @ 1 + !
+    end
+end
+
+#rw-repl-key [*, rule | count] -> [*]
+# The replacement's lexemes put in the key (rw-key-put), from the
+# captures of the match.
+word rw-repl-key
+    with r cnt in
+        0
+        with i in
+            while i @ r @ 80 + @ < do
+                r @ 72 + @ i @ 16 * +
+                with p in
+                    p @ @ 0 == if
+                        cnt @ p @ 8 + @ str-text rw-key-put
+                    else
+                        p @ 8 + @ cap-find 32 * rw-caps +
+                        with c in
+                            c @ 8 + @ if
+                                0
+                                with k in
+                                    while k @ c @ 24 + @ < do
+                                        cnt @ c @ 16 + @ k @ + tw-lexeme rw-key-put
+                                        k k @ 1 + !
+                                    end
+                                end
+                            else
+                                cnt @ c @ 16 + @ tw-lexeme rw-key-put
+                            end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+#rw-tw-key [*, count, start | end] -> [*]
+# The window's tokens start to end put in the key (rw-key-put).
+word rw-tw-key
+    with cnt a b in
+        a @
+        with i in
+            while i @ b @ < do
+                cnt @ i @ tw-lexeme rw-key-put
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+#rw-loop-sequence [*, end | after] -> [* | list]
+# The sequence the rewrite would make (a run on a list: the whole list;
+# the parser's input: from the match on, the tokens read so far).
+word rw-loop-sequence
+    list-make
+    with en after l in
+        rw-sim @ if
+            0
+            with i in
+                while i @ rw-spos @ < do
+                    l @ rw-slist @ i @ list-at val@ list-push
+                    i i @ 1 + !
+                end
+            end
+        end
+        0
+        with i in
+            while i @ after @ @ < do
+                l @ after @ i @ list-at val@ list-push
+                i i @ 1 + !
+            end
+        end
+        en @
+        with i in
+            while i @ tw-n @ < do
+                l @ 1 i @ tw-lexeme ct-str list-push
+                i i @ 1 + !
+            end
+        end
+        l @
+    end
+end
+
+#rw-loop-fail [*, rule, end, after, step | seen] -> (does not return)
+# A rewrite repeating a sequence seen: its report kept, the error (as
+# l2c's).
+word rw-loop-fail
+    with r en after step seen in
+        map-make
+        with m in
+            m @ "phase" 1 "rewrite-loop" ct-str map-sput
+            m @ "stage" 1 r @ 8 + @ stage-name ct-str map-sput
+            m @ "handle" 9 r @ @ map-sput
+            m @ "rule" 1 r @ 24 + @ map-sput
+            m @ "step" 0 step @ map-sput
+            m @ "previous_step" 0 seen @ 8 + @ map-sput
+            seen @ 16 + @
+            with pr in
+                pr @ if
+                    m @ "previous_handle" 9 pr @ @ map-sput
+                    m @ "previous_rule" 1 pr @ 24 + @ map-sput
+                else
+                    m @ "previous_handle" 7 0 map-sput
+                    m @ "previous_rule" 7 0 map-sput
+                end
+            end
+            m @ "sequence" 2 en @ after @ rw-loop-sequence map-sput
+            rw-lp-block 96 +
+            dup @ 0 == if dup list-make ! end
+            @ 8 m @ list-push
+        end
+        ct-tb-n @
+        with s in
+            "rewrite loop detected: " tb-append r @ 8 + @ stage-name tb-append " rewrite '" tb-append
+            r @ 24 + @ str-text tb-append "' (handle " tb-append r @ @ tb-dec ") at step " tb-append
+            step @ tb-dec " repeats " tb-append
+            seen @ 16 + @ if
+                "step " tb-append seen @ 8 + @ tb-dec " (" tb-append r @ 8 + @ stage-name tb-append
+                " rewrite '" tb-append seen @ 16 + @ 24 + @ str-text tb-append "')" tb-append
+            else
+                "the sequence at entry to the " tb-append r @ 8 + @ stage-name tb-append " stage (step " tb-append
+                seen @ 8 + @ tb-dec ")" tb-append
+            end
+            rw-sim @ if
+                s @ tb-take str-text rw-error
+            end
+            # (at the first matched token, as l2c's)
+            tw 16 + lex-load
+            dg-nostack 1 !
+            tok-place
+            with l c f in
+                dg-col c @ 1 + rw-first-col ! dg-len tok-len @ ! dg-line l @ !
+                s @ tb-take str-text 0 0 f @ l @ fail-at
+            end
+        end
+    end
+end
+
+#rw-loop-check [*, rule, end, where, where2 | count] -> [*]
+# (fails) the rewrite would make a sequence of the input seen since the
+# stage met it at this place (where, where2: the window's first token, or
+# in a list its index and the list's length), as l2c's loop detection: a
+# sequence is kept as its lexemes before the part of the input no rewrite
+# has changed since (joined, as l2c's keys).
+word rw-loop-check
+    0
+    with r en wa wb cnt n in
+        r @ 8 + @ rw-win
+        with w in
+            w @ @ 0 == w @ 8 + @ wa @ != or w @ 16 + @ wb @ != or if
+                w @ 1 ! w @ 8 + wa @ ! w @ 16 + wb @ ! w @ 24 + 0 !
+                # (its records' room kept from the place before)
+                w @ 32 + @ dup if 0 ! else drop w @ 32 + list-make ! end
+                w @ 32 + @ 0 "" ct-str cnt @ 0 rw-seen-new list-push
+            end
+            w @ 24 + @
+            with m in
+                # (tokens of the unchanged tail matched: each sequence seen
+                # goes on with them)
+                en @ m @ > if
+                    ct-tb-n @
+                    with s in
+                        n 0 ! n m @ en @ rw-tw-key
+                        s @ tb-take
+                    end
+                    0
+                    with ext i in
+                        while i @ w @ 32 + @ @ < do
+                            w @ 32 + @ i @ list-at 8 + @
+                            with rec in
+                                ct-tb-n @
+                                with s in
+                                    rec @ @ str-text
+                                    with ka kn in
+                                        ka @ kn @ tb-append kn @ if 31 tb-byte end
+                                    end
+                                    ext @ str-text tb-append
+                                    rec @ s @ tb-take !
+                                end
+                            end
+                            i i @ 1 + !
+                        end
+                    end
+                    m en @ !
+                end
+                m @ tw-avail? drop
+                ct-tb-n @
+                with s in
+                    n 0 !
+                    r @ n rw-repl-key
+                    en @ m @ < if n en @ m @ rw-tw-key end
+                    s @ tb-take
+                end
+                with key in
+                    0
+                    with i in
+                        while i @ w @ 32 + @ @ < do
+                            w @ 32 + @ i @ list-at 8 + @
+                            with rec in
+                                rec @ @ str-text key @ str-text s= if
+                                    r @ en @ r @ rw-lexemes cnt @ 1 + rec @ rw-loop-fail
+                                end
+                            end
+                            i i @ 1 + !
+                        end
+                    end
+                    w @ 32 + @ 0 key @ cnt @ 1 + r @ rw-seen-new list-push
+                    w @ 24 + n @ !
+                end
+            end
+        end
+    end
+end
+
 #rw-commit [*, rule | end] -> [*]
 # The match taken: the tokens matched replaced in the input.
 word rw-commit
     with r en in
+        r @ rw-deep
         rw-count @ rw-max @ r @ rw-budget
+        rw-loopdet @ if
+            r @ en @ 0 tw-lexeme drop 0 rw-count @ rw-loop-check
+            # (where the parser reads next: the replacement's text, see
+            # below, or with none the token after the match)
+            en @ tw-has if en @ tw-lexeme drop else -1 end
+            r @ 8 + @ rw-win 8 + swap !
+        end
         rw-count rw-count @ 1 + !
         r @ 128 + dup @ 1 + !
         ev-quiet? not if
@@ -28627,6 +29023,7 @@ word rw-commit
                 with ta tn in
                     a @ a @ n @ + r @ 8 + @ stage-name r @ 24 + @ str-text ta @ tn @ 0 ta @ xr-add
                 end
+                rw-loopdet @ if r @ 8 + @ rw-win 8 + a @ ! end
                 a @ a @ n @ + push-input
             end
         else
@@ -28990,6 +29387,9 @@ end
 word sim-commit
     with r en in
         rw-scount @ rw-slimit @ r @ rw-budget
+        rw-loopdet @ if
+            r @ en @ rw-spos @ rw-slist @ @ rw-scount @ rw-loop-check
+        end
         rw-scount rw-scount @ 1 + !
         r @ 128 + dup @ 1 + !
         r @ rw-lexemes
@@ -29030,6 +29430,7 @@ word sim-commit
                     end
                 end
                 rw-slist new @ !
+                rw-loopdet @ if r @ 8 + @ rw-win 16 + new @ @ ! end
             end
         end
     end
@@ -29364,10 +29765,12 @@ end
 # ct-rewrite-run-on-list's result and patches.
 word rw-simulate
     with st l lim in
-        rw-sim @ rw-slist @ rw-spos @ rw-scount @ rw-slimit @ rw-spatches @
-        with osim ol op oc olim opat in
+        rw-sim @ rw-slist @ rw-spos @ rw-scount @ rw-slimit @ rw-spatches @ rw-lp-block 104 + @
+        with osim ol op oc olim opat owin in
             rw-sim 1 ! rw-slist l @ list-copy ! rw-spos 0 ! rw-scount 0 ! rw-slimit lim @ !
             rw-spatches list-make !
+            # (its own loop windows, as l2c's run)
+            96 ct-alloc dup 96 0 fill-bytes rw-lp-block 104 + swap !
             while rw-spos @ rw-slist @ @ < do
                 sim-window
                 st @ rw-apply not if
@@ -29377,6 +29780,7 @@ word rw-simulate
             2 rw-slist @ cpush 2 rw-spatches @ cpush
             rw-sim osim @ ! rw-slist ol @ ! rw-spos op @ ! rw-scount oc @ ! rw-slimit olim @ !
             rw-spatches opat @ !
+            rw-lp-block 104 + owin @ !
         end
     end
 end
@@ -29651,7 +30055,7 @@ word b-rw-get
             tv @ @ 0 == if
                 ct-tb-n @
                 with s in
-                    "[rewrite-query-invalid] " tb-append tb-top-frame ": rule name must be nonempty" tb-append
+                    tb-top-frame ": rule name must be nonempty" tb-append
                     s @ tb-take str-text rw-error
                 end
             end
@@ -29668,7 +30072,12 @@ word b-rw-get
                     i i @ 1 + !
                 end
                 found @ 1 > if
-                    "rewrite name is ambiguous" tv @ str-text file @ tok-line @ fail-at
+                    ct-tb-n @
+                    with s in
+                        st @ stage-name tb-append " rewrite name '" tb-append tv @ str-text tb-append
+                        "' is ambiguous" tb-append
+                        s @ tb-take str-text rw-error
+                    end
                 end
             end
         end
@@ -29783,8 +30192,7 @@ word b-rw-run
     end
 end
 
-# (l2s's own limit of nested expansions stays: the value is kept for
-# ct-expansion-get-depth-limit)
+# (the limit of nested macro and rewrite expansions)
 word b-exp-limit
     cpop
     over 0 != if 1 else dup 1 < end if
@@ -33140,7 +33548,18 @@ word repr-value
             v @ @ str-text tb-json ret
         end
         k @ 4 == if
-            ct-tb-n @ '`' tb-byte v @ str-text tb-append '`' tb-byte tb-json-made ret
+            # (its tokens' lexemes, a space between them, as l2c's: not the
+            # text it was read from)
+            ct-tb-n @ '`' tb-byte
+            v @ syntax-tokens 0
+            with l i in
+                while i @ l @ @ < do
+                    i @ 0 > if 32 tb-byte end
+                    l @ i @ list-at val@ lexeme-of tb-append
+                    i i @ 1 + !
+                end
+            end
+            '`' tb-byte tb-json-made ret
         end
         k @ 9 == k @ 10 == or if
             ct-tb-n @
@@ -33720,9 +34139,9 @@ word predeclare-now
 end
 
 #b-predeclare [*] -> [*]
-# Each word the input defines from here on, not defined yet, defined
-# now for compile-time code (its body compiled when it runs); its own
-# definition, when the parser reaches it, takes its place.
+# Each word the input defines from here on (the ones defined already
+# too) defined now for compile-time code (its body compiled when it
+# runs); its own definition, when the parser reaches it, takes its place.
 word b-predeclare
     flush-direct
     tok-count @ lex-state 0 0 0 0 0 0
@@ -33731,6 +34150,12 @@ word b-predeclare
             token
             tok-len @ 0 == if
                 break
+            end
+            # (an :asm body's tokens are not L2's: `word [r12]` in it is
+            # nasm's)
+            ":asm" tok= if
+                begin token tok-len @ 0 == "}" tok= or if break end again
+                continue
             end
             "word" tok= if
                 # (one inside a definition: that definition's `end` is
@@ -33764,7 +34189,10 @@ word b-predeclare
                     break
                 end
                 da tok @ ! dn tok-len @ ! dp 1 ! eld 0 !
-                tok @ tok-len @ find-name 0 == control-word? not and if
+                # (a name defined already is defined again, as l2c's: not
+                # one this registered ahead)
+                tok @ tok-len @ find-name dup if 112 + @ 0x100000 band 0 == else drop 1 end
+                control-word? not and if
                     # (registered at its end, as l2c's: its own definition
                     # later not again, flag 0x100000)
                     add-word dup ct-record dup quiet-def
@@ -46248,8 +46676,8 @@ word ct-builtin
                  "[rewrite-control-invalid] ct-rewrite-set-loop-detection: enabled must be an integer or boolean"
                  0 cpop-int-as 0 != !
         [190] => rw-init rw-loopdet @ cpush-int
-        [191] => 2 list-make cpush
-        [192] => 0 cpush-int
+        [191] => rw-lp-block 96 + @ dup 0 == if drop list-make end 2 swap deep-copy cpush
+        [192] => rw-lp-block 96 + @ dup if dup @ swap 0 ! else drop 0 end cpush-int
         [193] => b-rw-max-steps
         [194] => rw-init rw-max @ cpush-int
         [195] => b-rw-set-pipeline

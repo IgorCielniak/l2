@@ -14986,6 +14986,11 @@ static void ct_intrinsic_definition_predeclare_all(CompileTimeVM *vm) {
         scan = (size_t)close + 1;
     }
     while (scan + 1 < parser->tokens.len) {
+        /* (an :asm body's tokens are nasm's: `word [r12]` is no definition) */
+        if (strcmp((*parser_tok(parser, scan)).lexeme, ":asm") == 0) {
+            while (scan < parser->tokens.len && strcmp((*parser_tok(parser, scan)).lexeme, "}") != 0) scan++;
+            continue;
+        }
         if (strcmp((*parser_tok(parser, scan)).lexeme, "word") != 0) {
             scan++;
             continue;

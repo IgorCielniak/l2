@@ -3759,7 +3759,8 @@ inline :asm edges { mov rax, [rel l2s_vars + 0x32d8]
 inline :asm lg-buf { mov rax, [rel l2s_vars + 0x32a8]
     sub r12, 8
     mov [r12], rax
-} ;      # (32 MiB, past the tokens read ahead)
+} ;      # (its slot's 256 MiB: the match guards' ops in the first 8, lg-guards,
+         # then the definitions' from lg-start-at on, lg-log-init)
 inline :asm lg-pend { mov rax, [rel l2s_vars + 0x3310]
     sub r12, 8
     mov [r12], rax
@@ -3788,6 +3789,13 @@ inline :asm lg-gn { lea rax, [rel l2s_vars + 0xbe8]
     sub r12, 8
     mov [r12], rax
 } ;        # the guards' ops: from 24 MiB into the log
+# (set once an op did not fit in the log: a definition whose ops are
+# not all there is no logged one, and the stack effect check reads its
+# comment, as of one not logged)
+inline :asm lg-full { lea rax, [rel l2s_vars + 0x45a8]
+    sub r12, 8
+    mov [r12], rax
+} ;
 inline :asm lg-lim { lea rax, [rel l2s_vars + 0xbf0]
     sub r12, 8
     mov [r12], rax
@@ -3840,6 +3848,7 @@ word lw-rec dict - 128 / 64 * lw-tab + end
 # An op logged.
 word lg-at
     with k a n l c in
+        lg-on @ lg-mute @ 0 == and lg-n @ lg-lim @ >= and if lg-full 1 ! end
         lg-on @ lg-mute @ 0 == and lg-n @ lg-lim @ < and if
             # (the op's text, when its record lacks it: --preview and
             # ct-definition-body read it)
@@ -3935,13 +3944,26 @@ word lg-if-end
     end
 end
 
+#lg-guards [*] -> [* | n]
+# Where the definitions' ops start in the log (an op is 48 bytes):
+# the match guards' are below it.
+inline word lg-guards 0x7fffe0 end
+
+#lg-log-init [*] -> [*]
+# The log made ready: the definitions' ops from lg-guards on, up to near
+# the end of its slot (its pages given as they are used).
+word lg-log-init
+    lg-n @ lg-guards < if lg-n lg-guards ! end
+    lg-lim 0xfff0000 !
+end
+
 #lg-guard [* | match] -> [*]
-# A guard read, its ops logged apart (from 24 MiB into the log)
+# A guard read, its ops logged apart (below lg-guards in the log)
 # and kept with the match.
 word lg-guard
     lg-n @ lg-start @ lg-npend @ lg-lim @
     with m sn ss sp sl in
-        lg-n lg-gn @ 0x1800000 max ! lg-start lg-buf lg-n @ + ! lg-npend 0 ! lg-lim 0x1ffffc0 !
+        lg-n lg-gn @ ! lg-start lg-buf lg-n @ + ! lg-npend 0 ! lg-lim lg-guards 48 - !
         lg-n @
         with gs in
             -1 2 0 block-body 6 expect
@@ -4082,7 +4104,7 @@ word lg-end
             e @ lw-rec
             with r in
                 r @ 24 + lg-buf lg-n @ + !
-                r @ 40 + 1 !
+                lg-full @ not r @ 40 + swap !
             end
         end
         lg-on sv @ 0xffff band ! lg-mute sv @ 16 shr !
@@ -7294,7 +7316,7 @@ end
 word lint-referenced?
     dup lw-rec
     with e r in
-        lg-buf
+        lg-buf lg-guards +
         with p in
             while p @ lg-buf lg-n @ + < do
                 p @ r @ 16 + @ >= p @ r @ 24 + @ < and r @ 40 + @ and not if
@@ -47688,12 +47710,17 @@ end
 word body-log-list
     0 swap
     with depth q in
-        while q @ lg-buf > if q @ 48 - body-log-open? depth @ 0 == and not else 0 end do
-            q q @ 48 - !
-            q @ body-log-close? if depth depth @ 1 + ! end
-            q @ body-log-open? if depth depth @ 1 - ! end
+        # (back to the start of the guards' part of the log or the
+        # definitions')
+        q @ lg-buf lg-guards + >= if lg-buf lg-guards + else lg-buf end
+        with lo in
+            while q @ lo @ > if q @ 48 - body-log-open? depth @ 0 == and not else 0 end do
+                q q @ 48 - !
+                q @ body-log-close? if depth depth @ 1 + ! end
+                q @ body-log-open? if depth depth @ 1 - ! end
+            end
+            q @ lo @ > not if "L_list_0" ct-str ret end
         end
-        q @ lg-buf > not if "L_list_0" ct-str ret end
         q @ 48 -
         dup @ 13 == if
             ct-tb-n @
@@ -53238,6 +53265,7 @@ end
 word lg-put
     tok-line @ tok-column
     with k a n l c in
+        lg-on @ lg-mute @ 0 == and lg-n @ lg-lim @ >= and if lg-full 1 ! end
         lg-on @ lg-mute @ 0 == and lg-n @ lg-lim @ < and if
             lg-buf lg-n @ +
             with r in
@@ -75607,7 +75635,7 @@ word main
     drop-commented-args
     heap-init
     t-start now-ns !
-    lg-lim 0x1800000 !
+    lg-log-init
     out-fd 1 !
     rec-limit 8 !
     nseps -1 !

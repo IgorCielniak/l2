@@ -243,3 +243,26 @@ end
 test "the cases are there"
     "tools/stack_check_cases" ".sl" files-under strlist_len 0 assert>
 end
+
+#big-source [*] -> [*, addr | len]
+# A program of more ops than l2s's log first held (1400 words of 200
+# pushes and drops each), then a word whose comment does not match it.
+word big-source
+    4096 strbuf_new "import stdlib.sl\n" strbuf_append
+    1400 for
+        "word big" strbuf_append
+        r@ int>str strbuf_append
+        200 for " 1 drop" strbuf_append end
+        " end\n" strbuf_append
+    end
+    "#late [*, a | b] -> [* | c]\nword late drop drop end\nword main 0 end\n" strbuf_append
+    dup strbuf_data over strbuf_len str_copy rot strbuf_free
+end
+
+test "a word after many ops is checked as the others"
+    "big.sl" big-source write-scratch
+    with p pn in
+        l2c p @ pn @ cmd_arg "--no-artifact --no-cache" args run
+        out+err "warning: stack effect: word 'late' has the comment [2 in] -> [1 out] (net -1) but its net effect is -2" assert-contains
+    end
+end

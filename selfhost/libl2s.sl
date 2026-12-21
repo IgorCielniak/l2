@@ -1042,7 +1042,7 @@ word lib-init
     lib-ready @ if ret end
     lib-ready 1 !
     lib-heap-init
-    lg-lim 0x1800000 !
+    lg-log-init
     # (the words of every eval stay for the evals after it: none left out)
     no-dce 1 !
     out-fd 1 !

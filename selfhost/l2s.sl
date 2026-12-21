@@ -38350,30 +38350,6 @@ word ains-at
     dup ains-n @ < if 16 * ains-tab @ + @ else drop -1 end
 end
 
-#col-of [* | addr] -> [* | column]
-# Of the byte at addr on its line, as col-raw counts it, less the
-# prefixes (an alias's, a private name's unit) put in the line before it:
-# the column in the file, as l2c's.
-word col-of
-    dup col-raw swap
-    ains-n @ 0 == if drop ret end
-    with c a in
-        a @
-        while dup 1 - c@ dup 0 != swap '\n' != and do 1 - end
-        a @ ains-index 1 -
-        with ls i in
-            while i @ 0 >= if i @ 16 * ains-tab @ + @ ls @ >= else 0 end do
-                i @ 16 * ains-tab @ +
-                with r in
-                    r @ @ r @ 8 + @ + a @ <= if c c @ r @ 8 + @ - ! end
-                end
-                i i @ 1 - !
-            end
-            c @
-        end
-    end
-end
-
 #text-origin [*, text-addr, path, start | end] -> [* | map]
 # The origin of bytes start to end of
 # the text (a NUL ends it; an alias's prefix put in it is not counted, as

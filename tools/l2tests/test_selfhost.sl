@@ -36,6 +36,7 @@ import ./support.sl
 import json.sl
 import regex.sl
 import dyn_arr.sl
+import set.sl
 
 # ---------------------------------------------------------------------------
 #  Commands
@@ -498,6 +499,61 @@ suite "min"
 before-all boot-min end
 
 @timeout 300000
+#vars-cells [*, seen, dups, addr | len] -> [*]
+# The l2s_vars cells the text's inline :asm words name (`inline :asm NAME
+# { lea rax, [rel l2s_vars + 0xN]`) added to seen; the line of one at the
+# place of another added to dups.
+word vars-cells
+    with seen dups a n in
+        0
+        with i in
+            begin
+                a @ i @ + n @ i @ - "\ninline :asm " index_of
+                dup 0 < if drop break end
+                i @ + 1 + i swap !
+                a @ i @ + n @ i @ - "\n" index_of dup 0 < if drop n @ i @ - end
+                with ll in
+                    a @ i @ + ll @ "{ lea rax, [rel l2s_vars + 0x" index_of
+                    dup 0 >= if
+                        i @ + 29 + 0
+                        with p v in
+                            while a @ p @ + c@ hex_digit_value dup 0 >= do v v @ 16 * rot + ! p p @ 1 + ! end drop
+                            seen @ v @ iset_add nip not if
+                                dups @ a @ i @ + ll @ strbuf_append "\n" strbuf_append drop
+                            end
+                        end
+                    else
+                        drop
+                    end
+                    i i @ ll @ + !
+                end
+            again
+        end
+    end
+end
+
+#vars-file [*, seen, dups, path | len] -> [*]
+# vars-cells of the file under the tree.
+word vars-file
+    root-path file_read not if 2drop "" "" str_cat end
+    with seen dups a n in
+        seen @ dups @ a @ n @ vars-cells
+        a @ n @ str_free
+    end
+end
+
+test "l2s_vars: each cell of the compiler's sources at a place of its own"
+    4096 iset_new 256 strbuf_new
+    with seen dups in
+        seen @ dups @ "selfhost/l2s.sl" vars-file
+        seen @ dups @ "selfhost/l2s_ssa.sl" vars-file
+        seen @ dups @ "selfhost/libl2s.sl" vars-file
+        dups @ strbuf_str "" assert-str=
+        # (and some there: the pattern still finds them)
+        seen @ iset_len 100 > assert-true
+    end
+end
+
 test "fixed point"
     need-min
     min-s1 "selfhost/l2s_min.sl" root-path 0 compile-file ran-ok

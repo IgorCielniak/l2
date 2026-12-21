@@ -339,6 +339,64 @@ test "ranges, :s, gv, Vp, :b, windows, directories and :open"
     out "[No Name]" assert-contains
 end
 
+test ":s as vim's: its patterns, the replacement's \\u \\U ~, the flags c n e & and a count, & g& :&& :~, | after a command"
+    # (vim's patterns: \( \) \{n} \< \> \+ \= \| \v \V \c, classes, \n)
+    "ab\n" ":s/\\(a\\)\\(b\\)/\\2\\1/\r" "ba\n" edits
+    "ab ab\n" ":s/\\v(a|b)+/<&>/g\r" "<ab> <ab>\n" edits
+    "aaa\n" ":s/a\\{2}/X/\r" "Xa\n" edits
+    "aaaa\n" ":s/a\\{-1,}/X/\r" "Xaaa\n" edits
+    "foo bar barn\n" ":s/\\<bar\\>/X/g\r" "foo X barn\n" edits
+    "aab b\n" ":s/a\\+b/X/g\r" "X b\n" edits
+    "ab b\n" ":s/a\\=b/X/g\r" "X X\n" edits
+    "a+b(c)\n" ":s/a+b(c)/X/\r" "X\n" edits
+    "ab\n" ":s/a\\|b/X/g\r" "XX\n" edits
+    "a.b\n" ":s/\\V./X/\r" "aXb\n" edits
+    "Foo\n" ":s/\\cfoo/X/\r" "X\n" edits
+    "x1y\n" ":s/[[:digit:]]/N/\r" "xNy\n" edits
+    "aXb\n" ":s/\\u/_/\r" "a_b\n" edits
+    "a|b\n" ":s/a|b/X/\r" "X\n" edits
+    "a\nb\nc\n" ":%s/\\n//\r" "abc\n" edits
+    "a\nb\nc\n" ":1s/\\n/-/\r" "a-b\nc\n" edits
+    "foo foo.\n" "*:s//X/g\r" "X X.\n" edits
+    "a.b axb\n" ":s/a.b/X/g\r" "X X\n" edits
+    "e.txt" "a\n" ":s/\\zsa/b/\r" "6x40" lev last-row "\\zs and \\ze are not supported" assert-str=
+    # (the replacement: \u \U \E, \0, ~ the last one, \& and \\)
+    "foo bar\n" ":s/\\w\\+/\\u&/g\r" "Foo Bar\n" edits
+    "foo bar\n" ":s/foo/\\U&x\\Ey/\r" "FOOXy bar\n" edits
+    "ab\n" ":s/a/[\\0]/\r" "[a]b\n" edits
+    "ab\n" ":s/a/1/\r:s/b/~2/\r" "112\n" edits
+    "x\n" ":s/x/a\\&b\\\\c/\r" "a&b\\c\n" edits
+    # (flags: n counts, e no error, c asks, & keeps the last; a count)
+    "aaa\naaa\n" ":%s/a/b/gn\r" "aaa\naaa\n" edits
+    "e.txt" "aaa\naaa\n" ":%s/a/b/gn\r" "6x40" lev last-row "6 matches on 2 lines" assert-str=
+    "e.txt" "aaa\naaa\naaa\n" ":%s/a/b/g\r" "6x40" lev last-row "9 substitutions on 3 lines" assert-str=
+    "e.txt" "a\nb\n" ":%s/z/y/\r" "6x40" lev last-row "pattern not found: z" assert-str=
+    "e.txt" "a\nb\n" ":%s/z/y/e\r" "6x40" lev last-row "" assert-str=
+    "e.txt" "a\n" ":s/a/b/q\r" "6x40" lev last-row "unknown flag: q" assert-str=
+    "e.txt" "a\na\n" ":%s/a/b/c\r" "6x40" lev last-row "replace with b (y/n/a/q/l)?" assert-str=
+    "a\na\na\n" ":%s/a/b/gc\rynq" "b\na\na\n" edits
+    "a a a\n" ":s/a/b/gc\rnyy" "a b b\n" edits
+    "a a a\n" ":s/a/b/gc\ra" "b b b\n" edits
+    "a a a\n" ":s/a/b/gc\rl" "b a a\n" edits
+    "a\na\n" ":%s/a/b/c\ryyu" "a\na\n" edits
+    "a a\na a\n" ":s/a/b/g\rj:s/a/c/&\r" "b b\nc c\n" edits
+    "a\nb\nc\nd\n" ":s/$/!/ 3\r" "a!\nb!\nc!\nd\n" edits
+    # (again: & on the line without the flags, g& everywhere with them, :&&
+    # with them, :~ with the last search)
+    "a a\na a\n" ":s/a/b/g\rj&" "b b\nb a\n" edits
+    "a a\na a\n" ":s/a/b/\rg&" "b b\nb a\n" edits
+    "a a\na a\n" ":s/a/b/g\rj:&&\r" "b b\nb b\n" edits
+    "xa\nxa\n" ":s/x/y/\r/a\r:~\r" "yy\nxa\n" edits
+    "e.txt" "a\n" "&" "6x40" lev last-row "no previous substitute" assert-str=
+    # (while :s/PAT or :g/PAT is typed, PAT is what is highlighted)
+    "e.txt" "a\n" ":l2 \"%s#wo#x\" cmd-pattern puts\r" "6x40" lev last-row "wo" assert-str=
+    "e.txt" "a\n" ":l2 \"'<,'>g/a\\\\/b\" cmd-pattern puts\r" "6x40" lev last-row "a\\/b" assert-str=
+    "e.txt" "a\n" ":l2 \"set x/y\" cmd-pattern puts\r" "6x40" lev last-row "" assert-str=
+    # (| between commands; in :s after its text)
+    "a\nb\n" ":s/a/x/ | 2s/b/y/\r" "x\ny\n" edits
+    "a\nb\n" ":%s/a\\|b/z/g | 1d\r" "z\n" edits
+end
+
 test "folds, terminals' keys and output, :l2, cursor!, wide characters, ? on a big file"
     # (O o p P on a closed fold: above or below it, not in it)
     "1\n2\n3\n4\n5\n" ":2,3fold\r\nggjonew\e" "1\n2\n3\nnew\n4\n5\n" edits
@@ -499,7 +557,8 @@ test "search, substitute and other commands"
     text3 ":%s/o/0/g\r" "hell0 w0rld\nsec0nd line\n  third\n" edits
     text3 ":s/o/0/\r" "hell0 world\nsecond line\n  third\n" edits
     text3 ":2,3s/i/I/\r" "hello world\nsecond lIne\n  thIrd\n" edits
-    text3 ":%s/(\\w+) (\\w+)/\\2 \\1/\r" "world hello\nline second\n  third\n" edits
+    text3 ":%s/\\(\\w\\+\\) \\(\\w\\+\\)/\\2 \\1/\r" "world hello\nline second\n  third\n" edits
+    text3 ":%s/\\v(\\w+) (\\w+)/\\2 \\1/\r" "world hello\nline second\n  third\n" edits
     text3 ":2d\r" "hello world\n  third\n" edits
     text3 ":%d\r" "" edits
     text3 ":3\rx" "hello world\nsecond line\n  hird\n" edits
@@ -1480,7 +1539,7 @@ test "the help: :help, F1, topics, keys and commands looked up, q"
     "s.txt" text3 ":help normal\r" "200x80" lev out "OTHER KEYS" assert-not-contains out "  <C-w>" assert-contains
     "s.txt" text3 ":help motions\r" "200x80" lev out "OTHER KEYS" assert-not-contains out "  i( a( i) a) ib ab" assert-contains
     "s.txt" text3 ":help visual\r" "200x80" lev out "OTHER KEYS" assert-not-contains
-    "s.txt" text3 ":help commands\r" "200x80" lev out "OTHER COMMANDS" assert-not-contains out "  :[range]s/re/text/[g]" assert-contains
+    "s.txt" text3 ":help commands\r" "200x80" lev out "OTHER COMMANDS" assert-not-contains out "  :[range]s/re/text/[flags] [count]" assert-contains
     # a key's line, an operator's twice, a command's, a script word's
     "s.txt" text3 ":help gU\r" "8x80" lev out "  gU gu" assert-contains out " [help] normal" assert-contains
     "s.txt" text3 ":help dd\r" "8x80" lev out "  d                   delete" assert-contains

@@ -412,7 +412,23 @@ global g_ro                     # -R
 global g_rec_keep               # 1: lev ends on a signal, its recovery copies kept
 global g_rec_timer              # the timer that writes the recovery copies after a pause
 global g_sort_how               # :sort's flags: 1 n, 2 i, 4 u
-global g_sub_flags              # ... and its flags: 1 g, 2 i, 4 I
+global g_sub_flags              # ... and its flags: 1 g, 2 i, 4 I, 8 c, 16 n, 32 e
+global g_sub_prev               # (a strbuf: the replacement as it is made)
+global g_sub_set                # 1 once there is a :s to do again
+global g_sub_count              # :s's count after its flags (0 for none)
+global g_sx_one                 # the replacement's case: \u \l (1, 2) for the next byte,
+global g_sx_all                 # \U \L for the rest
+global g_sc_re                  # while :s with c asks: its regex (0 when it does not)
+global g_sc_pos                 # ... where it looks next
+global g_sc_l2                  # ... its range's last line
+global g_sc_lastl               # ... the line of the last match
+global g_sc_cnt                 # ... the replacements and their lines
+global g_sc_nl
+global g_sc_s                   # ... the match asked about
+global g_sc_e
+global g_sc_rep                 # ... its replacement (a strbuf)
+global g_sc_all                 # ... 1 after a
+global g_sc_grp                 # ... 1 when its undo group is open
 global g_search                 # the last search (a strbuf) and its direction
 global g_sdir
 global g_vanchor                # visual mode's other end (a mark)
@@ -3007,6 +3023,261 @@ word m-screen
     end
 end
 
+# ---------------------------------------------------------------------------
+#  Patterns as vim writes them
+# ---------------------------------------------------------------------------
+#
+# / ? :s :g and the like take vim's patterns, 'magic' as vim's default:
+# \( \) \| \+ \? \= \{n,m} \{-} \< \> and the classes \a \l \u \x \h ...;
+# \v very magic (the operators without backslashes), \m, \M nomagic, \V
+# very nomagic; \c \C the case ignored, not.  vre turns one into the regex
+# syntax of regex.sl (Python's).
+
+global g_vre_err                # 1 when the last translation failed (\zs \ze)
+
+#vre-class [* | c] -> [*, addr | len]
+# What \c is as a regex: a class or a boundary (0 0 for none).
+word vre-class
+    dup 115 == over 83 == or over 100 == or over 68 == or over 119 == or over 87 == or if
+        drop 0 0 ret
+    end
+    dup 97 == if drop "[A-Za-z]" ret end
+    dup 65 == if drop "[^A-Za-z]" ret end
+    dup 108 == if drop "[a-z]" ret end
+    dup 76 == if drop "[^a-z]" ret end
+    dup 117 == if drop "[A-Z]" ret end
+    dup 85 == if drop "[^A-Z]" ret end
+    dup 120 == if drop "[0-9A-Fa-f]" ret end
+    dup 88 == if drop "[^0-9A-Fa-f]" ret end
+    dup 104 == if drop "[A-Za-z_]" ret end
+    dup 72 == if drop "[^A-Za-z_]" ret end
+    dup 111 == if drop "[0-7]" ret end
+    dup 79 == if drop "[^0-7]" ret end
+    dup 105 == over 107 == or if drop "\\w" ret end
+    dup 102 == if drop "[\\w./~+-]" ret end
+    dup 112 == if drop "[ -~]" ret end
+    dup 60 == over 62 == or if drop "\\b" ret end
+    dup 110 == if drop "\\n" ret end
+    dup 116 == if drop "\\t" ret end
+    dup 101 == if drop "\\x1b" ret end
+    dup 114 == if drop "\\r" ret end
+    drop 0 0
+end
+
+#vre-lit [*, sb | c] -> [* | sb]
+# The byte as itself (a backslash before the regex's operators).
+word vre-lit
+    with sb c in
+        "\\.^$|?*+()[]{}" c @ index_of_byte 0 >= if sb @ 92 strbuf_append_char drop end
+        sb @ c @ strbuf_append_char
+    end
+end
+
+#vre-posix [*, addr | len] -> [*, addr | len]
+# A [:name:] class's bytes, for inside a set (0 0 for a name not known).
+word vre-posix
+    with a n in
+        a @ n @ "[:alpha:]" streq if "A-Za-z" ret end
+        a @ n @ "[:digit:]" streq if "0-9" ret end
+        a @ n @ "[:alnum:]" streq if "A-Za-z0-9" ret end
+        a @ n @ "[:upper:]" streq if "A-Z" ret end
+        a @ n @ "[:lower:]" streq if "a-z" ret end
+        a @ n @ "[:space:]" streq if " \\t\\n\\r\\f\\v" ret end
+        a @ n @ "[:blank:]" streq if " \\t" ret end
+        a @ n @ "[:xdigit:]" streq if "0-9A-Fa-f" ret end
+        a @ n @ "[:punct:]" streq if "!-/:-@\\[-`{-~" ret end
+        0 0
+    end
+end
+
+#vre-set [*, sb, addr, len | i] -> [* | i]
+# The set [...] at i copied (its [:name:] classes as bytes); where it
+# ends.  -1 when it does not end: the [ is a byte then.
+word vre-set
+    with sb a n i in
+        i @ 1 +
+        dup n @ < if a @ over + c@ 94 == if 1 + end end
+        dup n @ < if a @ over + c@ 93 == if 1 + end end
+        begin
+            dup n @ >= if drop -1 ret end
+            a @ over + c@
+            dup 93 == if drop break end
+            dup 92 == if drop 2 + continue end
+            91 == if
+                dup 1 + n @ < if a @ over + 1 + c@ 58 == else 0 end if
+                    # ([:name:]: to its :])
+                    dup 2 +
+                    while dup 1 + n @ < if a @ over + c@ 58 != a @ 2 pick + 1 + c@ 93 != or else 0 end do 1 + end
+                    nip 2 +
+                    continue
+                end
+            end
+            1 +
+        again
+        with e in
+            sb @ 91 strbuf_append_char drop
+            i @ 1 +
+            while dup e @ < do
+                a @ over + c@ 91 == if dup 1 + e @ < if a @ over + 1 + c@ 58 == else 0 end else 0 end if
+                    dup 2 +
+                    while dup 1 + e @ < if a @ over + c@ 58 != a @ 2 pick + 1 + c@ 93 != or else 0 end do 1 + end
+                    2 +
+                    with s t in
+                        a @ s @ + t @ s @ - vre-posix
+                        dup if sb @ -rot strbuf_append drop else 2drop sb @ a @ s @ + t @ s @ - strbuf_append drop end
+                        t @
+                    end
+                    continue
+                end
+                a @ over + c@ sb @ swap strbuf_append_char drop
+                1 +
+            end
+            drop
+            sb @ 93 strbuf_append_char drop
+            e @ 1 +
+        end
+    end
+end
+
+#vre-count [*, sb, addr, len, i | lazy_ok] -> [* | i]
+# A count {n,m} from i (after its {; \} or } ends it), as a regex's: {-...}
+# the fewest, {} any number.  -1 when it does not end.
+word vre-count
+    drop
+    with sb a n i in
+        0 i @
+        begin
+            dup n @ >= if 2drop -1 ret end
+            a @ over + c@ 125 == if break end
+            a @ over + c@ 92 == if dup 1 + n @ < if a @ over + 1 + c@ 125 == else 0 end if break end end
+            1 +
+        again
+        with lazy e in
+            i @ e @ < if a @ i @ + c@ 45 == else 0 end if lazy 1 ! i i @ 1 + ! end
+            e @ i @ == if
+                sb @ 42 strbuf_append_char drop
+            else
+                sb @ 123 strbuf_append_char a @ i @ + e @ i @ - strbuf_append 125 strbuf_append_char drop
+            end
+            lazy @ if sb @ 63 strbuf_append_char drop end
+            a @ e @ + c@ 92 == if e @ 2 + else e @ 1 + end
+        end
+    end
+end
+
+#vre-op? [* | c] -> [* | flag]
+# Whether c is one of the operators very magic writes bare and magic with
+# a backslash.
+word vre-op? "()|+?=" rot index_of_byte 0 >= end
+
+#vre [*, addr | len] -> [*, addr, len | icase]
+# The vim pattern as a regex (a new string); icase 1 for \c, 2 for \C, 0
+# for neither.  0 0 0 and g_vre_err set for a pattern it cannot take.
+word vre
+    g_vre_err 0 !
+    with a n in
+        n @ 2 * 16 + strbuf_new 2 0 0
+        with sb m ic i in
+            begin
+                i @ n @ >= if break end
+                a @ i @ + c@
+                with c in
+                    # (a set: [ in magic and very magic, \[ in the others)
+                    c @ 91 == m @ 2 >= and if
+                        sb @ a @ n @ i @ vre-set dup 0 >= if i swap ! continue end drop
+                        sb @ 91 vre-lit drop i i @ 1 + ! continue
+                    end
+                    c @ 92 == i @ 1 + n @ < and if
+                        a @ i @ + 1 + c@
+                        with e in
+                            i i @ 2 + !
+                            e @ 99 == if ic 1 ! continue end
+                            e @ 67 == if ic 2 ! continue end
+                            e @ 118 == if m 3 ! continue end
+                            e @ 109 == if m 2 ! continue end
+                            e @ 77 == if m 1 ! continue end
+                            e @ 86 == if m 0 ! continue end
+                            e @ 122 == if
+                                sb @ strbuf_free g_vre_err 1 !
+                                0 0 0 ret
+                            end
+                            e @ 91 == m @ 2 < and if
+                                i i @ 1 - !
+                                sb @ a @ n @ i @ vre-set dup 0 >= if i swap ! continue end drop
+                                i i @ 1 + ! sb @ 91 vre-lit drop continue
+                            end
+                            e @ 37 == if
+                                i @ n @ < if a @ i @ + c@ 40 == else 0 end if
+                                    sb @ "(?:" strbuf_append drop i i @ 1 + ! continue
+                                end
+                                sb @ 37 vre-lit drop continue
+                            end
+                            m @ 2 < e @ 46 == e @ 42 == or and if sb @ e @ strbuf_append_char drop continue end
+                            e @ 123 == m @ 3 < and if
+                                sb @ a @ n @ i @ 1 vre-count dup 0 < if drop sb @ 123 vre-lit drop else i swap ! end
+                                continue
+                            end
+                            e @ vre-op? m @ 3 < and if
+                                e @ 61 == if sb @ 63 strbuf_append_char drop else sb @ e @ strbuf_append_char drop end
+                                continue
+                            end
+                            e @ 49 >= e @ 57 <= and if sb @ 92 strbuf_append_char e @ strbuf_append_char drop continue end
+                            e @ vre-class dup if sb @ -rot strbuf_append drop continue end 2drop
+                            e @ 115 == e @ 83 == or e @ 100 == or e @ 68 == or e @ 119 == or e @ 87 == or if
+                                sb @ 92 strbuf_append_char e @ strbuf_append_char drop continue
+                            end
+                            sb @ e @ vre-lit drop
+                        end
+                        continue
+                    end
+                    i i @ 1 + !
+                    # (very magic: the operators bare, < > the word's edges)
+                    m @ 3 == if
+                        c @ 123 == if
+                            sb @ a @ n @ i @ 1 vre-count dup 0 < if drop sb @ 123 vre-lit drop else i swap ! end
+                            continue
+                        end
+                        c @ 61 == if sb @ 63 strbuf_append_char drop continue end
+                        c @ 60 == c @ 62 == or if sb @ "\\b" strbuf_append drop continue end
+                        c @ 37 == i @ n @ < and if a @ i @ + c@ 40 == if sb @ "(?:" strbuf_append drop i i @ 1 + ! continue end end
+                        c @ vre-op? c @ 46 == or c @ 42 == or c @ 94 == or c @ 36 == or if sb @ c @ strbuf_append_char drop continue end
+                        sb @ c @ vre-lit drop continue
+                    end
+                    # (magic: . * ^ $ as themselves; nomagic: ^ $ only;
+                    # very nomagic: ^ at the start and $ at the end)
+                    c @ 94 == m @ 0 > i @ 1 == or and if sb @ 94 strbuf_append_char drop continue end
+                    c @ 36 == m @ 0 > i @ n @ == or and if sb @ 36 strbuf_append_char drop continue end
+                    c @ 46 == c @ 42 == or m @ 2 >= and if sb @ c @ strbuf_append_char drop continue end
+                    sb @ c @ vre-lit drop
+                end
+            again
+            sb @ strbuf_detach ic @
+        end
+    end
+end
+
+#vre-compile [*, addr, len | flags] -> [* | re]
+# The vim pattern compiled (0: pat-error says why).
+word vre-compile
+    with a n f in
+        a @ n @ vre
+        with ra rn ic in
+            g_vre_err @ if 0 ret end
+            ic @ 1 == if f f @ REGEX_ICASE bor ! end
+            ic @ 2 == if f f @ REGEX_ICASE bnot band ! end
+            ra @ rn @ f @ regex_compile
+            ra @ rn @ str_free
+        end
+    end
+end
+
+#pat-error [*] -> [*, addr | len]
+# Why the last pattern did not compile.
+word pat-error
+    g_vre_err @ if "\\zs and \\ze are not supported" ret end
+    regex_error
+end
+
 #search-flags [*, addr | len] -> [* | flags]
 # How a search's pattern is compiled: ^ and $ at each line; case ignored
 # with ignorecase, but for a pattern with a capital in it with smartcase.
@@ -3075,8 +3346,8 @@ word search-from
     with p d in
         g_search @ strbuf_len 0 == if "no search yet" say-err -1 ret end
         g_hls_on 1 !
-        g_search @ strbuf_str 2dup search-flags regex_compile
-        dup 0 == if drop regex_error say-err -1 ret end
+        g_search @ strbuf_str 2dup search-flags vre-compile
+        dup 0 == if drop pat-error say-err -1 ret end
         with re in
             d @ 0 > if
                 ctb p @ 1 + tlen min re @ tb_regex_find drop
@@ -3134,13 +3405,13 @@ word word-under
 end
 
 #regex-quote [*, addr | len] -> [*, addr | len]
-# The text as a regex matching it, a new string.
+# The text as a vim pattern matching it, a new string.
 word regex-quote
     with a n in
         n @ 2 * strbuf_new
         n @ upto
             a @ swap + c@
-            dup "\\.^$|?*+()[]{}" rot index_of_byte 0 >= if swap 92 strbuf_append_char swap end
+            dup "\\.^$*[]~/" rot index_of_byte 0 >= if swap 92 strbuf_append_char swap end
             strbuf_append_char
         end
         strbuf_detach
@@ -3155,7 +3426,7 @@ word m-star
         n @ 0 == if a @ n @ str_free "no word under the cursor" say-err -1 ret end
         a @ n @ regex-quote
         with qa qn in
-            g_search @ strbuf_reset "\\b" strbuf_append qa @ qn @ strbuf_append "\\b" strbuf_append drop
+            g_search @ strbuf_reset "\\<" strbuf_append qa @ qn @ strbuf_append "\\>" strbuf_append drop
             qa @ qn @ str_free
         end
         a @ n @ str_free
@@ -4622,7 +4893,7 @@ word incsearch-show
     g_cmd @ tui_input_text
     with a n in
         n @ 0 == if ret end
-        a @ n @ 2dup search-flags regex_compile
+        a @ n @ 2dup search-flags vre-compile
         with re in
             re @ 0 == if ret end
             g_sdir @ 0 > if
@@ -4971,8 +5242,64 @@ word parse-line-addr
     end
 end
 
+#bar-arg? [*, addr | len] -> [* | flag]
+# Whether the command takes | in its argument (:g, :normal, the maps).
+word bar-arg?
+    with a n in
+        a @ n @ "g" streq a @ n @ "global" streq or a @ n @ "v" streq or a @ n @ "vglobal" streq or
+        a @ n @ "norm" streq or a @ n @ "normal" streq or a @ n @ "windo" streq or a @ n @ "bufdo" streq or
+        a @ n @ "tabdo" streq or a @ n @ "command" streq or
+        if 1 ret end
+        a @ n @ "map" ends_with? a @ n @ "mapclear" ends_with? or
+    end
+end
+
+#sub-name? [*, addr | len] -> [* | flag]
+# Whether the command is :s (its | after its pattern and text).
+word sub-name?
+    with a n in
+        a @ n @ "s" streq a @ n @ "su" streq or a @ n @ "substitute" streq or
+    end
+end
+
+#sub-skip [*, addr, len | i] -> [*, addr, len | i]
+# Past :s's /re/text/ from i (when a delimiter is there).
+word sub-skip
+    with a n i in
+        a @ n @
+        i @ n @ < if a @ i @ + c@ sub-delim? else 0 end not if i @ ret end
+        a @ i @ + c@ i @ 1 + 0
+        with d j k in
+            while j @ n @ < k @ 2 < and do
+                a @ j @ + c@
+                dup 92 == if drop j j @ 2 + ! continue end
+                d @ == if k k @ 1 + ! end
+                j j @ 1 + !
+            end
+            j @ n @ min
+        end
+    end
+end
+
+#bar-at [*, addr, len | i] -> [* | at]
+# Where | ends the command from i (one after \ is itself; len for none;
+# none in an argument that starts with !).
+word bar-at
+    with a n i in
+        i @ n @ < if a @ i @ + c@ 33 == else 0 end if n @ ret end
+        i @
+        while dup n @ < do
+            a @ over + c@
+            dup 92 == if drop 2 + continue end
+            124 == if ret end
+            1 +
+        end
+        drop n @
+    end
+end
+
 #ex-run [*, addr | len] -> [*]
-# Runs a : command line.
+# Runs a : command line (commands between | one after another).
 word ex-run
     0 with a n i in
         while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
@@ -4998,9 +5325,9 @@ word ex-run
         # (a name: letters, then letters, digits, - and _)
         while i @ n @ < if a @ i @ + c@ over i @ < name-byte? else 0 end do i i @ 1 + ! end
         with ns in
-            # (or > or <, the lines shifted)
+            # (or > or <, the lines shifted; & and ~, :s again)
             i @ ns @ == i @ n @ < and if
-                a @ i @ + c@ dup 62 == swap 60 == or if i i @ 1 + ! end
+                a @ i @ + c@ dup 62 == over 60 == or over 38 == or swap 126 == or if i i @ 1 + ! end
             end
             a @ ns @ + i @ ns @ -
             with na nn in
@@ -5018,7 +5345,24 @@ word ex-run
                 g_bang 0 !
                 i @ n @ < if a @ i @ + c@ 33 == else 0 end if g_bang 1 ! i i @ 1 + ! end
                 while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
-                g_arg a @ i @ + ! g_argn n @ i @ - !
+                # (| ends the command, another after it: not for those that
+                # take a command or keys, nor for an argument of !CMD)
+                na @ nn @ bar-arg? not if
+                    a @ n @ na @ nn @ sub-name? if i @ sub-skip else i @ end bar-at
+                else n @ end
+                with bar in
+                    g_arg a @ i @ + ! g_argn bar @ i @ - !
+                    bar @ n @ < if
+                        a @ bar @ + 1 + n @ bar @ - 1 - str_copy
+                        with ra rn in
+                            g_cmds @ na @ nn @ smap_get
+                            if nip qcall else 2drop "not a command: " na @ nn @ str_cat say-err-str end
+                            ra @ rn @ ex-run
+                            ra @ rn @ str_free
+                        end
+                        ret
+                    end
+                end
                 g_cmds @ na @ nn @ smap_get
                 if nip qcall ret end
                 2drop
@@ -5943,63 +6287,6 @@ word s-part
     end
 end
 
-#s-repl [*, addr, len | sb] -> [*]
-# :s's replacement as regex_replace takes it, into sb: & the match (\&
-# itself), \r a new line, the rest as it is.
-word s-repl
-    with a n sb in
-        0
-        with i in
-            while i @ n @ < do
-                a @ i @ + c@
-                with c in
-                    c @ 38 == if sb @ "\\0" strbuf_append drop i i @ 1 + ! continue end
-                    c @ 92 == i @ 1 + n @ < and if
-                        a @ i @ + 1 + c@
-                        with e in
-                            e @ 38 == if sb @ 38 strbuf_append_char drop end
-                            e @ 114 == if sb @ "\\n" strbuf_append drop end
-                            e @ 38 != e @ 114 != and if sb @ 92 strbuf_append_char e @ strbuf_append_char drop end
-                        end
-                        i i @ 2 + ! continue
-                    end
-                    sb @ c @ strbuf_append_char drop
-                    i i @ 1 + !
-                end
-            end
-        end
-    end
-end
-
-#s-line [*, re, line | all] -> [* | added]
-# :s on a line: its first match (each with all) replaced; the lines the
-# replacement added, -1 for no match.
-word s-line
-    with re l all in
-        l @ ltext
-        with ta tn in
-            re @ ta @ tn @ regex_search not if ta @ tn @ str_free -1 ret end
-            all @ if
-                re @ ta @ tn @ g_sub_rep @ strbuf_str regex_replace
-            else
-                re @ 0 regex_group
-                with s e in
-                    tn @ 16 + strbuf_new ta @ s @ strbuf_append
-                    re @ ta @ s @ + e @ s @ - g_sub_rep @ strbuf_str regex_replace
-                    2dup >r >r strbuf_append r> r> str_free
-                    ta @ e @ + tn @ e @ - strbuf_append strbuf_detach
-                end
-            end
-            with ra rn in
-                ctb l @ lstart l @ lend l @ lstart - ra @ rn @ tb_replace
-                ra @ rn @ 10 count_byte
-                ra @ rn @ str_free
-            end
-            ta @ tn @ str_free
-        end
-    end
-end
-
 #range-or-all [*] -> [*, first | last]
 # The command's lines: its range, all of them for none.
 word range-or-all
@@ -6152,9 +6439,9 @@ word ex-global
                         g_search @ strbuf_len 0 == if pb @ strbuf_free "no previous pattern" say-err ret end
                         pb @ g_search @ strbuf_str strbuf_append drop
                     end
-                    pb @ strbuf_str 2dup search-flags REGEX_MULTILINE - regex_compile
+                    pb @ strbuf_str 2dup search-flags REGEX_MULTILINE - vre-compile
                     pb @ strbuf_free
-                    dup 0 == if drop regex_error say-err ret end
+                    dup 0 == if drop pat-error say-err ret end
                     a @ i @ + n @ i @ - str_copy
                     range-or-all 16 da_new
                     with re ca cn l1 l2 marks in
@@ -6368,78 +6655,462 @@ word ex-repeat
     end
 end
 
-#ex-subst [*] -> [*]
-# :[range]s/re/text/[flags]: in each line, the first match (each one with
-# the g flag) replaced; the delimiter is the character after s.  An empty
-# re is the last search; & in text the match, \r a new line, \/ the
-# delimiter; flags g, i (case ignored), I (not); :s alone does the last
-# one again.
-word ex-subst
-    g_sub_re @ 0 == if 32 strbuf_new g_sub_re swap ! 32 strbuf_new g_sub_rep swap ! end
-    g_arg @ g_argn @
-    with a n in
-        n @ 0 == g_sub_re @ strbuf_len 0 == and if "s/re/text/[flags]" say-err ret end
-        n @ if
-            a @ c@
-            with d in
-                d @ 32 <= d @ 92 == or d @ 34 == or if "s/re/text/[flags]" say-err ret end
-                g_sub_re @ strbuf_reset drop
-                32 strbuf_new
-                with rep in
-                    a @ n @ 1 d @ g_sub_re @ s-part
-                    a @ n @ rot d @ rep @ s-part
-                    g_sub_rep @ strbuf_reset drop
-                    rep @ strbuf_str g_sub_rep @ s-repl
-                    rep @ strbuf_free
-                    a @ over + n @ rot - 0 max
-                    with fa fn in
-                        g_sub_flags 0 !
-                        fn @ upto fa @ + c@
-                            dup 103 == if g_sub_flags g_sub_flags @ 1 bor ! end
-                            dup 105 == if g_sub_flags g_sub_flags @ 2 bor ! end
-                            73 == if g_sub_flags g_sub_flags @ 4 bor ! end
-                        end
-                    end
-                end
-            end
+#s-put [*, sb | c] -> [* | sb]
+# A byte of the replacement, its case as \u \l \U \L said.
+word s-put
+    with sb c in
+        g_sx_one @ if
+            g_sx_one @ 1 == if c @ char_upper else c @ char_lower end c swap !
+            g_sx_one 0 !
         else
-            g_sub_flags 0 !
+            g_sx_all @ 1 == if c c @ char_upper ! end
+            g_sx_all @ 2 == if c c @ char_lower ! end
         end
-        # (an empty pattern: the last search)
-        g_sub_re @ strbuf_len 0 == if
-            g_search @ strbuf_len 0 == if "no previous pattern" say-err ret end
-            g_sub_re @ g_search @ strbuf_str strbuf_append drop
+        sb @ c @ strbuf_append_char
+    end
+end
+
+#s-group [*, re, text, sb | i] -> [*]
+# The match's group i into sb (none when it took no part).
+word s-group
+    with re t sb i in
+        re @ i @ regex_group
+        with s e in
+            s @ 0 < if ret end
+            e @ s @ - upto s @ + t @ + c@ sb @ swap s-put drop end
         end
-        g_sub_re @ strbuf_str 2dup search-flags REGEX_MULTILINE -
-        g_sub_flags @ 2 band if REGEX_ICASE bor end
-        g_sub_flags @ 4 band if REGEX_ICASE bnot band end
-        regex_compile
-        dup 0 == if drop regex_error say-err ret end
-        g_sub_flags @ 1 band
-        ex-range
-        0
-        with re all l1 l2 count in
-            l1 @
-            while dup l2 @ <= do
-                with l in
-                    re @ l @ all @ s-line
-                    with add in
-                        add @ 0 >= if
-                            count count @ 1 + !
-                            l add @ l @ + ! l2 add @ l2 @ + !
-                            l @ first-nonblank cpos!
+    end
+end
+
+#s-expand [*, re, text | sb] -> [*]
+# The replacement for the match (in text) into sb: & and \0 the match, \1
+# ... \9 its groups, \r \n a new line, \t a tab, \u \l the next byte's
+# case, \U \L the case until \E (or \e).
+word s-expand
+    with re t sb in
+        g_sx_one 0 ! g_sx_all 0 !
+        g_sub_rep @ strbuf_str
+        with a n in
+            0
+            with i in
+                while i @ n @ < do
+                    a @ i @ + c@
+                    with c in
+                        i i @ 1 + !
+                        c @ 38 == if re @ t @ sb @ 0 s-group continue end
+                        c @ 92 == i @ n @ < and if
+                            a @ i @ + c@ i i @ 1 + !
+                            with e in
+                                e @ 48 >= e @ 57 <= and if re @ t @ sb @ e @ 48 - s-group continue end
+                                e @ 117 == if g_sx_one 1 ! continue end
+                                e @ 108 == if g_sx_one 2 ! continue end
+                                e @ 85 == if g_sx_all 1 ! continue end
+                                e @ 76 == if g_sx_all 2 ! continue end
+                                e @ 69 == e @ 101 == or if g_sx_all 0 ! g_sx_one 0 ! continue end
+                                e @ 114 == e @ 110 == or if sb @ 10 strbuf_append_char drop continue end
+                                e @ 116 == if sb @ 9 strbuf_append_char drop continue end
+                                sb @ e @ s-put drop
+                            end
+                            continue
                         end
+                        sb @ c @ s-put drop
                     end
-                    l @ 1 +
                 end
             end
-            drop
+        end
+    end
+end
+
+#sub-delim? [* | c] -> [* | flag]
+# Whether :s takes c as its delimiter (not a letter, digit, space, \ " | &).
+word sub-delim?
+    dup 32 <= over 92 == or over 34 == or over 124 == or over 38 == or if drop 0 ret end
+    dup 48 >= over 57 <= and if drop 0 ret end
+    dup 65 >= over 90 <= and if drop 0 ret end
+    dup 97 >= swap 122 <= and not
+end
+
+#sub-flag [* | c] -> [* | bit]
+# A flag's bit: g 1, i 2, I 4, c 8, n 16, e 32 (r 0: taken, does nothing);
+# -1 for another byte.
+word sub-flag
+    dup 103 == if drop 1 ret end
+    dup 105 == if drop 2 ret end
+    dup 73 == if drop 4 ret end
+    dup 99 == if drop 8 ret end
+    dup 110 == if drop 16 ret end
+    dup 101 == if drop 32 ret end
+    dup 114 == over 32 == or if drop 0 ret end
+    drop -1
+end
+
+#sub-flags [*, addr | len] -> [* | ok]
+# :s's flags after its parts (& first: the last ones kept, more added),
+# then a count: the lines from the range's last (g_sub_count, 0 for none).
+word sub-flags
+    with a n in
+        g_sub_count 0 !
+        0
+        with i in
+            n @ 0 > if a @ c@ 38 == else 0 end if i 1 ! else g_sub_flags 0 ! end
+            while i @ n @ < do
+                a @ i @ + c@
+                with c in
+                    c @ 48 >= c @ 57 <= and if
+                        a @ i @ + n @ i @ - parse_int not if drop "a count after the flags" say-err 0 ret end
+                        g_sub_count swap ! 1 ret
+                    end
+                    c @ sub-flag
+                    dup 0 < if drop "unknown flag: " a @ i @ + n @ i @ - str_cat say-err-str 0 ret end
+                    g_sub_flags g_sub_flags @ rot bor !
+                end
+                i i @ 1 + !
+            end
+            1
+        end
+    end
+end
+
+#sub-parse [*, addr | len] -> [*, addr | len]
+# /re/text/ (the delimiter its first byte) into g_sub_re and g_sub_rep (~
+# in text the last one's text; an empty re the last search's); what
+# follows, the flags.
+word sub-parse
+    with a n in
+        a @ c@
+        with d in
+            32 strbuf_new 32 strbuf_new
+            with pb rb in
+                a @ n @ 1 d @ pb @ s-part
+                a @ n @ rot d @ rb @ s-part
+                with i in
+                    # (~: the last replacement; \~ itself)
+                    g_sub_prev @ strbuf_reset drop
+                    rb @ strbuf_str
+                    with ra rn in
+                        0
+                        with j in
+                            while j @ rn @ < do
+                                ra @ j @ + c@
+                                dup 92 == j @ 1 + rn @ < and if
+                                    drop g_sub_prev @ ra @ j @ + 2 strbuf_append drop j j @ 2 + ! continue
+                                end
+                                dup 126 == if drop g_sub_prev @ g_sub_rep @ strbuf_str strbuf_append drop j j @ 1 + ! continue end
+                                g_sub_prev @ swap strbuf_append_char drop
+                                j j @ 1 + !
+                            end
+                        end
+                    end
+                    g_sub_rep @ strbuf_reset g_sub_prev @ strbuf_str strbuf_append drop
+                    rb @ strbuf_free
+                    pb @ strbuf_len if
+                        g_sub_re @ strbuf_reset pb @ strbuf_str strbuf_append drop
+                        g_search @ strbuf_reset pb @ strbuf_str strbuf_append drop g_sdir 1 !
+                    else
+                        g_search @ strbuf_len 0 == if pb @ strbuf_free "no previous pattern" say-err 0 0 ret end
+                        g_sub_re @ strbuf_reset g_search @ strbuf_str strbuf_append drop
+                    end
+                    pb @ strbuf_free
+                    g_sub_set 1 !
+                    a @ i @ + n @ i @ -
+                end
+            end
+        end
+    end
+end
+
+#sub-compile [*, addr | len] -> [* | re]
+# The pattern compiled for :s (^ $ at each line; i, I the case; 0 said).
+word sub-compile
+    2dup search-flags
+    g_sub_flags @ 2 band if REGEX_ICASE bor end
+    g_sub_flags @ 4 band if REGEX_ICASE bnot band end
+    vre-compile
+    dup 0 == if pat-error say-err end
+end
+
+#sub-range [*] -> [*, first | last]
+# :s's lines: the range (the cursor's line without one), or with a count
+# that many from its last.
+word sub-range
+    ex-range
+    g_sub_count @ 0 > if nip dup g_sub_count @ + 1 - nlines 1 - min end
+end
+
+#sub-say [*, count, lines | matched] -> [*]
+# How many: always for n, else past two.
+word sub-say
+    with c l m in
+        m @ not c @ 2 <= and if ret end
+        64 strbuf_new c @ strbuf_append_int
+        m @ if " match" else " substitution" end strbuf_append
+        c @ 1 != if m @ if "es" else "s" end strbuf_append end
+        " on " strbuf_append l @ strbuf_append_int " line" strbuf_append l @ 1 != if "s" strbuf_append end
+        strbuf_detach say-str
+    end
+end
+
+#last-nl-cut [*, addr, len | last] -> [*, addr | len]
+# The text of lines to last without the buffer's last newline when last
+# is its last line (a pattern's \n does not take it).
+word last-nl-cut
+    with a n l in
+        a @ n @
+        l @ nlines 1 - >= n @ 0 > and if a @ n @ + 1 - c@ 10 == if 1 - end end
+    end
+end
+
+#text-lines [*, addr, from, to | line] -> [* | line]
+# The line counted on over the new lines from from to to.
+word text-lines
+    with a f t l in
+        t @ f @ - 0 max upto f @ + a @ + c@ 10 == if l l @ 1 + ! end end
+        l @
+    end
+end
+
+#sub-all [*, re, first | last] -> [*]
+# Every match of the lines (each line's first without g) replaced, or only
+# counted with n: one change from the last match back to the first, so the
+# marks between keep their places.
+word sub-all
+    with re l1 l2 in
+        l1 @ lstart
+        l1 @ l2 @ lines-text l2 @ last-nl-cut
+        with base ta tn in
+            16 da_new 0 0 0 -1 0 0
+            with edits pos cnt nl lastl lp li in
+                begin
+                    pos @ tn @ > if break end
+                    re @ ta @ tn @ pos @ regex_search_from not if break end
+                    re @ 0 regex_group
+                    with s e in
+                        # (past the range's last newline: the next line's)
+                        s @ tn @ == tn @ 0 > and if ta @ tn @ + 1 - c@ 10 == if break end end
+                        ta @ lp @ s @ li @ text-lines li swap ! lp s @ !
+                        g_sub_flags @ 1 band not li @ lastl @ == and if
+                            # (this line done: on at the next)
+                            s @ while dup tn @ < if ta @ over + c@ 10 != else 0 end do 1 + end 1 +
+                            pos swap ! continue
+                        end
+                        cnt cnt @ 1 + !
+                        li @ lastl @ != if nl nl @ 1 + ! lastl li @ ! end
+                        g_sub_flags @ 16 band not if
+                            64 strbuf_new
+                            with sb in
+                                re @ ta @ sb @ s-expand
+                                edits s @ push edits e @ push edits sb @ push
+                            end
+                        end
+                        e @ s @ == if s @ 1 + else e @ end pos swap !
+                    end
+                again
+                ta @ tn @ str_free
+                cnt @ 0 == if
+                    edits @ da_free
+                    g_sub_flags @ 32 band not if "pattern not found: " g_sub_re @ strbuf_str str_cat say-err-str end
+                    ret
+                end
+                0 -1
+                with delta cur in
+                    # (first to last, each at its place moved by the ones
+                    # before)
+                    edits @ da_len 3 / upto 3 *
+                        with k in
+                            edits @ k @ da_get base @ + delta @ +
+                            edits @ k @ 1 + da_get base @ + delta @ +
+                            edits @ k @ 2 + da_get
+                            with s e sb in
+                                ctb s @ e @ s @ - sb @ strbuf_str tb_replace
+                                delta delta @ sb @ strbuf_len + e @ s @ - - !
+                                cur s @ !
+                                sb @ strbuf_free
+                            end
+                        end
+                    end
+                    cur @ 0 >= if cur @ line-of first-nonblank cpos! end
+                end
+                edits @ da_free
+                cnt @ nl @ g_sub_flags @ 16 band sub-say
+            end
+        end
+    end
+end
+
+#sc-done [*] -> [*]
+# :s's confirming ends: its changes one undo step, the count said.
+word sc-done
+    g_sc_re @ regex_free g_sc_re 0 !
+    g_sc_grp @ if ctb tb_group_end g_sc_grp 0 ! end
+    g_msg @ strbuf_reset drop
+    g_sc_cnt @ 0 > if g_sc_cnt @ g_sc_nl @ 0 sub-say end
+    clamp-normal set-want
+end
+
+#sc-apply [*] -> [*]
+# The match g_sc_s..g_sc_e replaced by g_sc_rep; on after it.
+word sc-apply
+    g_sc_grp @ not if ctb tb_group_begin g_sc_grp 1 ! end
+    g_sc_s @ g_sc_e @ g_sc_rep @ strbuf_str
+    with s e ra rn in
+        ctb s @ e @ text-nl-count
+        ctb s @ e @ s @ - ra @ rn @ tb_replace
+        ra @ rn @ 10 count_byte swap - g_sc_l2 swap g_sc_l2 @ + !
+        g_sc_cnt g_sc_cnt @ 1 + !
+        s @ line-of g_sc_lastl @ != if g_sc_nl g_sc_nl @ 1 + ! end
+        s @ rn @ + dup line-of g_sc_lastl swap !
+        rn @ 0 == e @ s @ == and if 1 + end
+        g_sc_pos swap !
+    end
+end
+
+#text-nl-count [*, tb, from | to] -> [* | n]
+# The new lines in the text from from to to.
+word text-nl-count
+    with tb f t in
+        0 t @ f @ - upto f @ + tb @ swap tb_byte 10 == if 1 + end end
+    end
+end
+
+#sc-next [*] -> [*]
+# :s's next match asked about (each replaced at once after a); the end
+# when there is none.
+word sc-next
+    begin
+        g_sc_pos @ tlen > if sc-done ret end
+        g_sc_pos @ line-of g_sc_l2 @ > if sc-done ret end
+        g_sc_pos @ line-of
+        with l0 in
+            l0 @ lstart
+            l0 @ g_sc_l2 @ nlines 1 - min lines-text g_sc_l2 @ last-nl-cut
+        end
+        with base ta tn in
+            g_sc_re @ ta @ tn @ g_sc_pos @ base @ - 0 max regex_search_from not if
+                ta @ tn @ str_free sc-done ret
+            end
+            g_sc_re @ 0 regex_group base @ + swap base @ + swap
+            with s e in
+                s @ line-of
+                with l in
+                    l @ g_sc_l2 @ > s @ tlen == or if ta @ tn @ str_free sc-done ret end
+                    g_sub_flags @ 1 band not l @ g_sc_lastl @ == and if
+                        ta @ tn @ str_free
+                        l @ 1 + nlines >= if sc-done ret end
+                        g_sc_pos l @ 1 + lstart !
+                        continue
+                    end
+                    g_sc_rep @ strbuf_reset drop
+                    g_sc_re @ ta @ g_sc_rep @ s-expand
+                    ta @ tn @ str_free
+                    g_sc_s s @ ! g_sc_e e @ !
+                    g_sc_all @ if sc-apply continue end
+                    s @ cpos! set-want
+                    64 strbuf_new "replace with " strbuf_append g_sc_rep @ strbuf_str strbuf_append
+                    " (y/n/a/q/l)?" strbuf_append strbuf_detach say-str
+                    ret
+                end
+            end
+        end
+    again
+end
+
+#sc-key [* | key] -> [*]
+# A key while :s confirms: y replaces, n leaves it, a replaces it and the
+# rest, l replaces it and stops, q and Esc stop.
+word sc-key
+    with k in
+        k @ 121 == if sc-apply sc-next ret end
+        k @ 110 == if
+            g_sc_s @ line-of g_sc_lastl swap !
+            g_sc_e @ g_sc_s @ == if g_sc_e @ 1 + else g_sc_e @ end g_sc_pos swap !
+            sc-next ret
+        end
+        k @ 97 == if g_sc_all 1 ! sc-apply sc-next ret end
+        k @ 108 == if sc-apply sc-done ret end
+        k @ 113 == k @ TUI_KEY_ESC == or k @ 3 == or if sc-done ret end
+    end
+end
+
+#sub-run [* | re] -> [*]
+# The compiled pattern over :s's lines, as its flags say (c: each match
+# asked about).
+word sub-run
+    with re in
+        sub-range
+        with l1 l2 in
+            g_sub_flags @ 8 band g_sub_flags @ 16 band not and if
+                # (a first match to ask about, or not found)
+                l1 @ l2 @ lines-text l2 @ last-nl-cut
+                with ta tn in
+                    re @ ta @ tn @ regex_search
+                    ta @ tn @ str_free
+                end
+                not if
+                    re @ regex_free
+                    g_sub_flags @ 32 band not if "pattern not found: " g_sub_re @ strbuf_str str_cat say-err-str end
+                    ret
+                end
+                g_sc_re re @ ! g_sc_pos l1 @ lstart ! g_sc_l2 l2 @ !
+                g_sc_lastl -1 ! g_sc_cnt 0 ! g_sc_nl 0 ! g_sc_all 0 ! g_sc_grp 0 !
+                sc-next
+                ret
+            end
+            re @ l1 @ l2 @ sub-all
             re @ regex_free
-            count @ 0 == if "pattern not found" say-err end
         end
         clamp-normal set-want
     end
 end
+
+#sub-init [*] -> [*]
+# :s's state made the first time.
+word sub-init
+    g_sub_re @ if ret end
+    32 strbuf_new g_sub_re swap ! 32 strbuf_new g_sub_rep swap !
+    32 strbuf_new g_sub_prev swap ! 32 strbuf_new g_sc_rep swap !
+end
+
+#sub-again [*, addr, len | search] -> [*]
+# The last :s again, with the flags (& first: its flags and these), the
+# last search's pattern for search.
+word sub-again
+    with a n srch in
+        g_sub_set @ not if "no previous substitute" say-err ret end
+        srch @ if
+            g_search @ strbuf_len 0 == if "no previous pattern" say-err ret end
+            g_sub_re @ strbuf_reset g_search @ strbuf_str strbuf_append drop
+        end
+        a @ n @ trim sub-flags not if ret end
+        g_sub_re @ strbuf_str sub-compile dup 0 == if drop ret end
+        sub-run
+    end
+end
+
+#ex-subst [*] -> [*]
+# :[range]s/re/text/[flags] [count]: the matches of the vim pattern re
+# replaced; :s [flags] the last again.
+word ex-subst
+    sub-init
+    ex-arg
+    with a n in
+        n @ 0 == if a @ n @ 0 sub-again ret end
+        a @ c@ sub-delim? not if a @ n @ 0 sub-again ret end
+        a @ n @ sub-parse
+        over 0 == if 2drop ret end
+        sub-flags not if ret end
+        g_sub_re @ strbuf_str sub-compile dup 0 == if drop ret end
+        sub-run
+    end
+end
+
+#ex-amp [*] -> [*]
+# :[range]&[&][flags] [count]: the last :s again (&&: with its flags).
+word ex-amp sub-init ex-arg 0 sub-again end
+
+#ex-tilde [*] -> [*]
+# :[range]~[&][flags] [count]: the last :s again with the last search's
+# pattern.
+word ex-tilde sub-init ex-arg 1 sub-again end
 
 #ex-wall [*] -> [* | ok]
 # :wa: every changed buffer of a file written: 1 when they all were (an
@@ -6551,6 +7222,10 @@ word define-commands
     "noh" q( g_hls_on 0 ! ) cmd-define
     "d" &ex-delete quot cmd-define
     "s" &ex-subst quot cmd-define
+    "su" &ex-subst quot cmd-define
+    "substitute" &ex-subst quot cmd-define
+    "&" &ex-amp quot cmd-define
+    "~" &ex-tilde quot cmd-define
     ">" q( ex-range 1 shift-lines ) cmd-define
     "<" q( ex-range -1 shift-lines ) cmd-define
     "fmt" &c-format quot cmd-define
@@ -6650,19 +7325,20 @@ word define-command-docs
     "tabfirst" ":tabfirst" "the first tab page" doc-cmd
     "tablast" ":tablast" "the last tab page" doc-cmd
     "tabs" ":tabs" "the tab pages and their windows' files" doc-cmd
-    "mcall" ":mcall [RE]" "a cursor at each match of the regex (without one: of the word at the cursor, or what Ctrl-N looks for)" doc-cmd
+    "mcall" ":mcall [RE]" "a cursor at each match of the pattern (without one: of the word at the cursor, or what Ctrl-N looks for)" doc-cmd
     "blame" ":blame" "who changed the cursor's line last, when, and the commit's summary" doc-cmd
     "gdiff" ":gdiff" "the buffer's changes since git's index (the text as it is now), in a window" doc-cmd
     "git" ":git ARGS" "git ARGS in a window, in the file's directory" doc-cmd
     "fold" ":[range]fold" "a fold over the lines, closed" doc-cmd
     "folddefs" ":folddefs" "in an L2 file, each definition that takes more than its line folded, closed" doc-cmd
-    "grep" ":grep RE [PATH...]" "the lines the regex matches in the files (under the directories; the working directory's without a path) on the quickfix list" doc-cmd
+    "grep" ":grep RE [PATH...]" "the lines the pattern matches in the files (under the directories; the working directory's without a path) on the quickfix list" doc-cmd
     "cdiag" ":cdiag" "the buffer's diagnostics (from :check) on the quickfix list" doc-cmd
     "earlier" ":earlier [N|Ns|Nm|Nh|Nd]" "N changes back in the order they were made (g-), or the text as it was that long before" doc-cmd
     "later" ":later [N|Ns|Nm|Nh|Nd]" "N changes on (g+), or the text as it was that long after" doc-cmd
     "undolist" ":undolist" "the last change of each branch of the undo tree: its number, how many changes, when" doc-cmd
     "EDITING" doc-cmd-head
-    "s" ":[range]s/re/text/[g]" "in each line, the first match of the regex (each one, with g; i: case ignored, I: not) replaced by text, where & is the match, \\1 ... the groups and \\r a new line; the character after s is the delimiter (\\/ in the regex: the delimiter itself); an empty regex is the last search, and :s alone does the last again" doc-cmd
+    "s su substitute" ":[range]s/re/text/[flags] [count]" "the matches of re (a vim pattern, as / takes it) replaced by text: in each line the first, each with g; the character after s is the delimiter (\\/ in re: the delimiter itself), an empty re the last search; in text & and \\0 the match, \\1 ... \\9 the groups, ~ the last text, \\r a new line, \\u \\l the next letter's case, \\U \\L the case until \\E; flags: g, c (each asked: y n a q l), n (the matches counted, none replaced), e (no error when none), i and I (case ignored, not), & (the last flags, first); count: that many lines from the range's last; :s [flags] the last again" doc-cmd
+    "& ~" ":[range]&[&][flags] [count], :[range]~[&][flags]" "the last :s again on the range (&&: with its flags); ~: with the last search as its pattern" doc-cmd
     "d" ":[range]d" "delete the lines" doc-cmd
     "g global" ":[range]g/RE/CMD" "CMD (a : command) on each line RE matches (the whole file without a range); :g! and :v the lines it does not match; without CMD the lines shown" doc-cmd
     "v vglobal" ":[range]v/RE/CMD" "the same as :g!" doc-cmd
@@ -6844,6 +7520,8 @@ word define-keys
     KM_NORMAL "u" q( 0 c-undo ) key-map
     KM_NORMAL "<C-r>" q( 1 c-undo ) key-map
     KM_NORMAL "J" q( c-join ) key-map
+    KM_NORMAL "&" q( sub-init g_ra -1 ! "" 0 sub-again ) key-map
+    KM_NORMAL "g&" q( sub-init g_ra 0 ! g_rb nlines 1 - ! "&" 1 sub-again ) key-map
     KM_NORMAL "r" q( g_charq &c-replace-char ! ) key-map
     KM_NORMAL "~" q( c-tilde ) key-map
     KM_NORMAL "." q( c-dot ) key-map
@@ -6969,7 +7647,7 @@ word define-key-docs
     KM_MOTION "%" "the bracket matching the one at the cursor, or after it on the line" doc-key
     KM_MOTION "H M L" "the window's top, middle, bottom line" doc-key
     KM_MOTION "SEARCHING" doc-key-head
-    KM_MOTION "/ ?" "/{re}<CR>, ?{re}<CR>: the regex searched forward, back (an empty one: the last again)" doc-key
+    KM_MOTION "/ ?" "/{pat}<CR>, ?{pat}<CR>: the pattern searched forward, back (an empty one: the last again); patterns are vim's: . * [] ^ $, \\( \\) \\| \\+ \\= \\{n,m} \\{-} (the fewest), \\< \\> (a word's edges), \\s \\d \\w \\a \\u \\l \\x, \\n (across lines), \\v (very magic: ( ) | + without \\), \\V (all as typed), \\c \\C (the case ignored, not)" doc-key
     KM_MOTION "n N" "the last search again, the other way" doc-key
     KM_MOTION "* #" "the word at the cursor (or the next one on its line) searched forward, back" doc-key
     KM_MOTION "MARKS" doc-key-head
@@ -7010,6 +7688,8 @@ word define-key-docs
     KM_NORMAL "Y" "yank the line (yy)" doc-key
     KM_NORMAL "p P" "paste the register after, before the cursor (lines: below, above)" doc-key
     KM_NORMAL "J" "join count lines (two at least), a space between them" doc-key
+    KM_NORMAL "&" "the last :s again on the line (without its flags)" doc-key
+    KM_NORMAL "g&" "the last :s again on every line, with its flags and the last search's pattern" doc-key
     KM_NORMAL "r" "r{c}: count characters replaced by c" doc-key
     KM_NORMAL "~" "the case of count characters swapped" doc-key
     KM_NORMAL "." "the last change again (count times)" doc-key
@@ -7282,6 +7962,7 @@ word handle-one
             TUI_KEY_ESC handle k @ TUI_MOD_ALT bnot band handle ret
         end
         g_macro @ g_mc_play @ not and if g_macro_keys k @ push end
+        g_sc_re @ if k @ sc-key ret end
         g_mode @ M_INSERT == cbuf term? and if k @ term-key ret end
         g_mode @ M_INSERT == if g_rec k @ push k @ insert-key ret end
         # (in a terminal's buffer: i a I A o O type to its program, Enter
@@ -8353,9 +9034,9 @@ word ex-grep
     ex-arg dup 0 == if 2drop "grep: a pattern" say-err ret end
     32 split_char
     with parts in
-        parts @ 0 strlist_get 2dup search-flags regex_compile
+        parts @ 0 strlist_get 2dup search-flags vre-compile
         with re in
-            re @ 0 == if regex_error say-err parts @ strlist_free ret end
+            re @ 0 == if pat-error say-err parts @ strlist_free ret end
             "grep " ex-arg str_cat 2dup qf-clear str_free
             parts @ strlist_len 1 == if "." re @ grep-tree else
                 parts @ strlist_len 1 - upto
@@ -10613,7 +11294,8 @@ word ex-mcall
             end
         end
     else
-        ex-arg str_copy
+        # (a pattern as / takes it)
+        ex-arg vre drop
     end
     with ra rn in
         ra @ rn @ REGEX_MULTILINE regex_compile
@@ -11018,13 +11700,47 @@ word vt-attr
     dup 0x1ff band 8 shl over 9 shr 0x1ff band 17 shl bor swap 18 shr 31 band bor
 end
 
+#cmd-pattern [*, addr | len] -> [*, addr | len]
+# The pattern of a command line being typed that is :s/PAT or :g/PAT (its
+# range before), as far as it is typed; "" for another.
+word cmd-pattern
+    0 with a n i in
+        # (the range: N . $ % 'x , ; + - and spaces)
+        while i @ n @ < if a @ i @ + c@ "0123456789.$%,;+- " rot index_of_byte 0 >= a @ i @ + c@ 39 == or else 0 end do
+            a @ i @ + c@ 39 == if i i @ 2 + ! else i i @ 1 + ! end
+        end
+        i @ n @ min
+        while i @ n @ < if a @ i @ + c@ dup 97 >= swap 122 <= and else 0 end do i i @ 1 + ! end
+        with ns in
+            a @ ns @ + i @ ns @ -
+            with na nn in
+                na @ nn @ sub-name? na @ nn @ "g" streq or na @ nn @ "global" streq or
+                na @ nn @ "v" streq or na @ nn @ "vglobal" streq or
+                not if "" ret end
+            end
+        end
+        i @ n @ < if a @ i @ + c@ sub-delim? else 0 end not if "" ret end
+        a @ i @ + c@ i @ 1 +
+        with d j in
+            j @
+            while dup n @ < if a @ over + c@ d @ != else 0 end do
+                a @ over + c@ 92 == if 2 + else 1 + end
+            end
+            n @ min
+            a @ j @ + swap j @ -
+        end
+    end
+end
+
 #hl-pattern [*] -> [*, addr | len]
 # The pattern whose matches are highlighted: the one typed while / or ?
-# is (with incsearch), else the last search (with hls, not after :noh);
-# "" for none.
+# is (with incsearch; :s/PAT and :g/PAT's too), else the last search
+# (with hls, not after :noh); "" for none.
 word hl-pattern
-    g_mode @ M_CMD == g_cmdkind @ 58 != and g_incsearch @ and if
-        g_cmd @ tui_input_text dup if ret end 2drop
+    g_mode @ M_CMD == g_incsearch @ and if
+        g_cmd @ tui_input_text
+        g_cmdkind @ 58 == if cmd-pattern end
+        dup if ret end 2drop
     end
     g_hls @ g_hls_on @ and if g_search @ strbuf_str ret end
     ""
@@ -11040,7 +11756,7 @@ word hl-regex
         g_hl_pat @ strbuf_str a @ n @ streq if g_hl_re @ ret end
         g_hl_re @ if g_hl_re @ regex_free end
         g_hl_pat @ strbuf_reset a @ n @ strbuf_append drop
-        a @ n @ 2dup search-flags regex_compile dup g_hl_re swap !
+        a @ n @ 2dup search-flags vre-compile dup g_hl_re swap !
     end
 end
 

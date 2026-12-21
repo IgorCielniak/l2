@@ -1519,7 +1519,7 @@ to a command's. Its keys are vi's:
   line, or a column.
 - **Commands**: `:w [FILE]`, `:q`, `:wq`, `:x`, `:qa`, `:wa`, `:e [FILE|DIR]`, `:e!`,
   `:e #` (Ctrl-^), `:open`, `:r FILE`, `:r !CMD`, `:!CMD`, `:bn`, `:bp`, `:b N|NAME`,
-  `:bd`, `:ls`, `:N`, `:[range]s/re/text/[gi]` (regex.sl), `:[range]d`, `:[range]>`,
+  `:bd`, `:ls`, `:N`, `:[range]s/re/text/[flags] [count]` (vim's patterns, the flags g c n e i I &; `&`, `g&`, `:&&`, `:~` do it again), `:[range]d`, `:[range]>`,
   `:[range]<`, `:g/re/CMD`, `:v`, `:sort`, `:normal`, `:{range}!CMD` (a filter),
   tab pages (`:tabnew`, `gt`), the quickfix list (`:grep`, `:copen`, `:cn`),
   sessions (`:mksession`, `lev -S`), `:set` (`:set ts=4 sw=2 noet ic scs`,

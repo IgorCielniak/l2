@@ -178,3 +178,48 @@ test "--strip and --small"
         end
     end
 end
+
+test "a jump to the word written next goes, with the label before it"
+    "j.sl" "import stdlib.sl
+word f dup 0 < if neg ret end g end
+word g 100 + end noinline
+word main argc f puti cr argc neg f puti cr 0 end
+" write-scratch
+    with src srcn in
+        src @ srcn @ "j" scratch-path "" compile
+        "j" scratch-path stdout-of "101\n1\n" assert-str=
+        src @ srcn @ "j.asm" scratch-path "--emit-asm" compile
+        "j.asm" read-scratch "w_f" "w_g:" body
+        2dup "jmp w_g" assert-not-contains
+        "L_if_false" assert-not-contains
+    end
+end
+
+#exit-of [*, exe | exe_len] -> [* | status]
+# The program's exit status.
+word exit-of cmd_new run code end
+
+# (no stdlib: + and the other operators are compile-time built-ins only,
+# the folding takes them; what is left is an unknown word)
+const BARE ":asm exitc { mov rdi, [r12]
+ mov rax, 60
+ syscall } ;
+word main 2 3 + 4 * 1 - 10 == 7 3 % + 20 4 / + 3 5 < + exitc end
+"
+
+test-each "the folding takes the operators without the stdlib" ( "" ) ( "-O2" ) ( "-O3" )
+    with f fn in
+        "b.sl" BARE write-scratch "b" scratch-path f @ fn @ compile
+        "b" scratch-path exit-of 7 assert=
+    end
+end
+
+test "an operator without the stdlib is an unknown word at -O0"
+    "b.sl" BARE write-scratch
+    with src srcn in
+        l2c src @ srcn @ cmd_arg "-o" cmd_arg "b0" scratch-path cmd_arg "--no-cache" cmd_arg "-O0" cmd_arg run
+        code 0 assert!=
+        out+err "[emission-unknown-word]" assert-contains
+        out+err "unknown word '+'" assert-contains
+    end
+end

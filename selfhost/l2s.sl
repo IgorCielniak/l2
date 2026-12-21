@@ -6735,6 +6735,22 @@ inline :asm rs-raw { lea rax, [rel l2s_vars + 0x4478]
     sub r12, 8
     mov [r12], rax
 } ;     # rs-effect-of's paths as they are (not as comments say): rc-rs-pre
+inline :asm ao-next { lea rax, [rel l2s_vars + 0x4480]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the definition written after the one ao-region takes, its label next
+inline :asm ao-vlog { lea rax, [rel l2s_vars + 0x4488]
+    sub r12, 8
+    mov [r12], rax
+} ;     # -v: what each region's passes rewrote (vb-ao-log: 32 bytes each)
+inline :asm ao-vn { lea rax, [rel l2s_vars + 0x4490]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ao-vcap { lea rax, [rel l2s_vars + 0x4498]
+    sub r12, 8
+    mov [r12], rax
+} ;
 #cs-ops [* | entry] -> [*, start | end]
 # The ops of the definition the call-site checks read: as l2c's, those
 # logged as it was read (an optimization can take a call away, `0 +`
@@ -10248,6 +10264,35 @@ word check-late-ct
     end
 end
 
+#ref-folded? [* | ref] -> [* | flag]
+# A call of an operator no definition gives that the folding took: its
+# definition's ops have it no more (l2c's emission does not meet it).
+word ref-folded?
+    with r in
+        r @ 48 + @ 0 != if 0 ret end
+        r @ 40 + @ 0 == if 0 ret end
+        r @ @ r @ 8 + @ bare-operator? not if 0 ret end
+        r @ @ r @ 8 + @ find-name if 0 ret end
+        r @ 40 + @ rc-rec dup @ swap 8 + @
+        with p n in
+            n @ 0 == if 0 ret end
+            0
+            with i in
+                while i @ n @ < do
+                    p @ i @ 32 * +
+                    with o in
+                        o @ @ 7 == if
+                            o @ 8 + @ o @ 16 + @ r @ @ r @ 8 + @ s= if 0 ret end
+                        end
+                    end
+                    i i @ 1 + !
+                end
+            end
+            1
+        end
+    end
+end
+
 word check-refs
     mark-reached
     check-late-ct
@@ -10314,7 +10359,7 @@ word check-refs
                             "[syntax-quotation-runtime] a quotation is a compile-time value and cannot be compiled into runtime code; mark the word compile-only or keep it out of runtime code"
                             0 0 e @ 16 + @ e @ 24 + @ fail-at
                         end
-                        e @ ref-unknown
+                        e @ ref-folded? not if e @ ref-unknown end
                     end
                 end
             end
@@ -13488,8 +13533,10 @@ word compile-token
     tok @ tok-len @ "ct-definition-predeclare-all" s= if
         pv-predeclare ret
     end
+    # (an operator's built-in stands for the program's definition of it, as
+    # in l2c: without one, a call the folding may take, else unknown)
     in-rword @ if
-        tok @ tok-len @ ct-builtin-id 0 != if
+        tok @ tok-len @ ct-builtin-id 0 != tok @ tok-len @ bare-operator? not and if
             3 tok @ tok-len @ lg-op
             ct-taint @ not if
                 taint-name tok @ ! taint-len tok-len @ !
@@ -59263,6 +59310,52 @@ word vb-ao+
     swap 8 * + dup @ 1 + !
 end
 
+#vb-ao-log [*, round-pass, kind | n] -> [*]
+# Rewrites of a region (round-pass -1: as it is written back, -2: n its
+# rounds), with its DCE block, for vb-ao-drop.
+word vb-ao-log
+    vb @ 0 == if drop drop drop ret end
+    with rp k n in
+        ao-vn @ ao-vcap @ >= if
+            ao-vcap ao-vcap @ 2 * 256 max !
+            ao-vlog @ if ao-vlog @ ao-vcap @ 32 * hrealloc else ao-vcap @ 32 * halloc end
+            ao-vlog swap !
+        end
+        ao-vlog @ ao-vn @ 32 * +
+        with g in
+            g @ dce-cur @ ! g @ 8 + rp @ ! g @ 16 + k @ ! g @ 24 + n @ !
+        end
+        ao-vn ao-vn @ 1 + !
+    end
+end
+
+#vb-ao-drop [*] -> [*]
+# The rewrites in the blocks drop-unused drops taken back and the rounds
+# the most of the others', as l2c's pass runs once its dead code is gone.
+word vb-ao-drop
+    vb @ 0 == if ret end
+    vb @ 192 + 0 !
+    0
+    with i in
+        while i @ ao-vn @ < do
+            ao-vlog @ i @ 32 * +
+            with g in
+                g @ @ dup if 1 - dce-kept @ + c@ else drop 1 end if
+                    g @ 8 + @ -2 == if vb @ 192 + dup @ g @ 24 + @ max ! end
+                else
+                    g @ 8 + @ -2 != if
+                        vb @ g @ 16 + @ 8 * + dup @ g @ 24 + @ - !
+                        g @ 8 + @ 0 >= if
+                            vb @ 256 + g @ 8 + @ 88 * + g @ 16 + @ 8 * + dup @ g @ 24 + @ - !
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
 #vb-ao-snap [*] -> [*]
 # The rewrites' counts as a region's rounds begin.
 word vb-ao-snap
@@ -59282,7 +59375,11 @@ word vb-ao-pass
             11 for
                 11 r@ -
                 with k in
-                    vb @ 256 + rp @ 88 * + k @ 8 * + dup @ vb @ k @ 8 * + @ vb @ 96 + k @ 8 * + @ - + !
+                    vb @ k @ 8 * + @ vb @ 96 + k @ 8 * + @ -
+                    with d in
+                        vb @ 256 + rp @ 88 * + k @ 8 * + dup @ d @ + !
+                        d @ if rp @ k @ d @ vb-ao-log end
+                    end
                 end
             end
         end
@@ -59294,6 +59391,7 @@ end
 # How many rounds a region took (the most of them kept).
 word vb-ao-rounds
     vb @ 0 == if drop ret end
+    dup -2 0 rot vb-ao-log
     vb @ 192 + dup @ rot max !
 end
 #rc-load [* | entry] -> [*]
@@ -59569,6 +59667,42 @@ word rc-auto-inline?
     end
 end
 
+#rc-next-label [* | i] -> [* | entry]
+# The definition written right after slot i's, the text between them
+# blank lines and comments (0: none, or one not seen: rename-labels gives
+# its label another name).
+word rc-next-label
+    opt-align @ if drop 0 ret end
+    dup rc-slots @ swap 24 * + 8 + @
+    with i from in
+        i @ 1 +
+        with j in
+            while j @ rc-ns @ < do
+                rc-slots @ j @ 24 * +
+                with s in
+                    code from @ + code s @ @ +
+                    with a e in
+                        while a @ e @ < do
+                            a @ c@ dup 32 == over 9 == or swap 10 == or if
+                                a a @ 1 + !
+                            else
+                                a @ c@ ';' != if 0 ret end
+                                a @ e @ line-end a swap !
+                            end
+                        end
+                    end
+                    s @ 16 + @ 88 + @ 0 >= if
+                        s @ 16 + @ 80 + @ if s @ 16 + @ else 0 end ret
+                    end
+                    from s @ 8 + @ !
+                end
+                j j @ 1 + !
+            end
+        end
+        0
+    end
+end
+
 #rc-assemble [*] -> [*]
 # The program's code: the parse's output, each slot's text replaced by
 # the code of the definition's ops (written after it, then moved to its
@@ -59605,6 +59739,7 @@ word rc-assemble-at
                         blocks @ over dce-blocked?
                         with e bk in
                             bk @ if e @ on @ dce-block-begin end
+                            rc-plain? if ao-next i @ rc-next-label ! end
                             on @ e @ rc-slot
                             # (a plain build's tail calls are the optimizer's)
                             rc-plain? if drop else tail-jumps end
@@ -60622,6 +60757,7 @@ word drop-unused
         end
     end
     hfree
+    vb-ao-drop
     dce-ht @ hfree dce-kept @ hfree dce-work @ hfree
 end
 
@@ -62110,72 +62246,81 @@ end
 # The pass over the output from start to its end (a definition's
 # code).
 word ao-region
-    opt-o0 @ opt-noasm @ or if drop ret end
-    obuf @ swap + obuf @ on @ +
-    with p e in
-        p @ e @ >= if ret end
-        dce-cur @ if p @ e @ p @ - dce-text-before end
-        ao-ln 0 !
-        e @ p @ - 2 * 65536 +
-        dup ao-acap @ > if
-            ao-a @ if ao-a @ hfree end
-            ao-acap over ! dup halloc ao-a swap !
-        end
-        drop
-        ao-an 0 !
-        ao-cells @ 0 == if ao-cells 256 32 * halloc ! end
-        p @
-        with q in
-            while q @ e @ < do
-                q @ e @ line-end
-                with t in
-                    q @ t @ q @ - ao-add-line
-                    q t @ 1 + !
+    ao-next @ ao-next 0 !
+    with nx in
+        opt-o0 @ opt-noasm @ or if drop ret end
+        dup on @ < not if drop ret end
+        obuf @ over + obuf @ on @ + dce-cur @ if over - dce-text-before else 2drop end
+        # (the next definition's label after it, as in l2c's pass over the
+        # whole text: a jump to it goes, a label of its own before it is it;
+        # not written back)
+        nx @ if nx @ @ nx @ 8 + @ put-name ":" say end
+        obuf @ swap + obuf @ on @ +
+        with p e in
+            p @ e @ >= if ret end
+            ao-ln 0 !
+            e @ p @ - 2 * 65536 +
+            dup ao-acap @ > if
+                ao-a @ if ao-a @ hfree end
+                ao-acap over ! dup halloc ao-a swap !
+            end
+            drop
+            ao-an 0 !
+            ao-cells @ 0 == if ao-cells 256 32 * halloc ! end
+            p @
+            with q in
+                while q @ e @ < do
+                    q @ e @ line-end
+                    with t in
+                        q @ t @ q @ - ao-add-line
+                        q t @ 1 + !
+                    end
                 end
             end
-        end
-        vb-ao-snap
-        0
-        with round in
-            while round @ 10 < do
-                ao-chg 0 !
-                ao-rule-a round @ 0 vb-ao-pass
-                ao-rule-b round @ 1 vb-ao-pass
-                ao-rule-c round @ 2 vb-ao-pass
-                ao-rule-d round @ 3 vb-ao-pass
-                ao-rule-e round @ 4 vb-ao-pass
-                256 ao-on? if ao-rule-f round @ 5 vb-ao-pass end
-                512 ao-on? if ao-rule-g round @ 6 vb-ao-pass end
-                ao-chg @ 0 == if break end
-                round round @ 1 + !
+            vb-ao-snap
+            0
+            with round in
+                while round @ 10 < do
+                    ao-chg 0 !
+                    ao-rule-a round @ 0 vb-ao-pass
+                    ao-rule-b round @ 1 vb-ao-pass
+                    ao-rule-c round @ 2 vb-ao-pass
+                    ao-rule-d round @ 3 vb-ao-pass
+                    ao-rule-e round @ 4 vb-ao-pass
+                    256 ao-on? if ao-rule-f round @ 5 vb-ao-pass end
+                    512 ao-on? if ao-rule-g round @ 6 vb-ao-pass end
+                    ao-chg @ 0 == if break end
+                    round round @ 1 + !
+                end
+                round @ 1 + 10 min vb-ao-rounds
             end
-            round @ 1 + 10 min vb-ao-rounds
-        end
-        # (written back, a run of blank lines one)
-        p @ obuf @ -
-        with dst in
-            0 0
-            with i blank in
-                ct-tb-n @
-                with s in
-                    while i @ ao-ln @ < do
-                        i @ ao-line
-                        with a n in
-                            a @ n @ ao-code? not if a @ n @ ao-trim nip 0 == else 0 end if
-                                blank blank @ 1 + !
-                                blank @ 1 > if 1024 ao-on? else 0 end
-                                dup if 0 vb-ao+ end
-                                not if a @ n @ ao-hold "\n" ao-hold end
-                            else
-                                blank 0 !
-                                a @ n @ ao-hold "\n" ao-hold
+            # (written back, a run of blank lines one)
+            p @ obuf @ -
+            with dst in
+                0 0
+                with i blank in
+                    ct-tb-n @
+                    ao-ln @ nx @ if 1 - end
+                    with s ln in
+                        while i @ ln @ < do
+                            i @ ao-line
+                            with a n in
+                                a @ n @ ao-code? not if a @ n @ ao-trim nip 0 == else 0 end if
+                                    blank blank @ 1 + !
+                                    blank @ 1 > if 1024 ao-on? else 0 end
+                                    dup if 0 vb-ao+ -1 0 1 vb-ao-log end
+                                    not if a @ n @ ao-hold "\n" ao-hold end
+                                else
+                                    blank 0 !
+                                    a @ n @ ao-hold "\n" ao-hold
+                                end
                             end
+                            i i @ 1 + !
                         end
-                        i i @ 1 + !
+                        obuf @ dst @ + ct-tb s @ + ct-tb-n @ s @ - memmove
+                        on dst @ ct-tb-n @ s @ - + !
+                        ct-tb-n s @ !
                     end
-                    obuf @ dst @ + ct-tb s @ + ct-tb-n @ s @ - memmove
-                    on dst @ ct-tb-n @ s @ - + !
-                    ct-tb-n s @ !
                 end
             end
         end
@@ -70779,7 +70924,7 @@ end
 #vb-emitted [*] -> [*]
 # -v's lines once the definitions' code is written: the emission's time,
 # the passes' and emission's together, the compile's to here (in ms with
-# one decimal, as l2c's) and the asm post-opt's rewrites.
+# one decimal, as l2c's).
 word vb-emitted
     opt-verbose @ 1 < if ret end
     # (a definition that cannot be emitted: l2c's emission stops there)
@@ -70792,7 +70937,6 @@ word vb-emitted
         "[v1] compilation: " tb-append now-ns t-start @ - 100000 / dup 10 / tb-dec '.' tb-byte 10 % tb-dec "ms\n" tb-append
         s @ vb-say
     end
-    vb-ao-report
 end
 
 #vb-ao-name [* | k] -> [*, addr | n]
@@ -70820,6 +70964,7 @@ end
 word vb-ao-report
     opt-verbose @ 1 < vb @ 0 == or if ret end
     opt-o0 @ opt-noasm @ or if ret end
+    vb @ 240 + @ if ret end
     ct-tb-n @
     with s in
         0
@@ -73754,6 +73899,8 @@ word main
     # (without dead code removal the labels after the words stay, named
     # or not)
     dce-on? not if dce-ran 0 ! end
+    # (once the code dropped is gone, as l2c's pass runs)
+    vb-ao-report
     opt-ir @ if
         dg-errs @ 0 > if dg-finish end
         # (main run first, then --preview's report, as l2c's)

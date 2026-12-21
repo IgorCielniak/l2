@@ -2133,8 +2133,13 @@ end
 # A definition's code (its ops' or, -O3, the SSA form's) and the
 # pass over it.
 word rc-slot
-    ssa-on? if dup ssa-emit if drop ret end end
-    on @ swap rc-emit ao-region
+    # (the label after it: the last region's, not the SSA form's first)
+    ao-next @ ao-next 0 !
+    with nx in
+        ssa-on? if dup ssa-emit if drop ret end end
+        ao-next nx @ !
+        on @ swap rc-emit ao-region
+    end
 end
 
 import l2s_ssa_c.sl

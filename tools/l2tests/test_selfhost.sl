@@ -2059,6 +2059,45 @@ test-each "verbose levels"
     end
 end
 
+#ao-report [*, prog, prog_len, file, file_len, level | level_len] -> [*, addr | len]
+# PROG's -v LEVEL asm post-opt lines of the file's compile, without its
+# time.
+word ao-report
+    with p pn f fn l ln in
+        scratch p @ pn @ cmd-in f @ fn @ root-path cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg
+        "-o" cmd_arg "ao.asm" scratch-path cmd_arg "-v" cmd_arg l @ ln @ cmd_arg 300000 cmd_timeout run
+        err line-list
+        with sl in
+            strlist_new
+            sl @ strlist_len for
+                sl @ sl @ strlist_len r@ - strlist_get
+                with a n in
+                    a @ n @ "asm post-opt" 0 re-search? a @ n @ "ms$" 0 re-search? not and
+                    if a @ n @ strlist_push end
+                end
+            end
+            joined
+        end
+    end
+end
+
+# The asm post-opt's counts as l2c's, whose pass is over the whole text
+# once the dead code is gone: the code of the words dropped not counted, a
+# jump to the word written next gone (programs whose code l2s writes as
+# l2c's, with data: l2c's empty data has a label the pass drops).
+@timeout 600000
+test-each "asm post-opt counts"
+    ( "examples/calc.sl" "4" ) ( "tests/general/bigint_test.sl" "2" ) ( "tests/general/vt_screen.sl" "2" )
+    need-l2s
+    with f fn l ln in
+        beside-stdlib
+        ref-path f @ fn @ l @ ln @ ao-report
+        2dup "[v1] asm post-opt: " assert-contains
+        f @ fn @
+        "l2s" scratch-path f @ fn @ l @ ln @ ao-report vs
+    end
+end
+
 #diag-files [*] -> [*]
 # The programs the diagnostics tests build, in the scratch directory: an
 # error, a checker's warning, two headers declaring labs differently.

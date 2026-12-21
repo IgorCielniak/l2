@@ -418,8 +418,43 @@ static uint64_t hash_str(const char *text) {
 typedef struct { char *data; size_t len, cap; } CBuf;
 
 /* A `\0` in a string literal's decoded text (parse_string_literal): its
- * bytes are written as 0 where they are emitted or run. */
+ * bytes are written as 0 where they are emitted or run.  The decoded text
+ * is a C string, so the byte is an escape: STRING_NUL then
+ * STRING_TAG_NUL is a 0, STRING_NUL then STRING_TAG_FF a 0xFF byte of the
+ * source (STRING_NUL alone, as compile-time code may leave it, a 0). */
 #define STRING_NUL 0xFF
+#define STRING_TAG_NUL 0x01
+#define STRING_TAG_FF 0x02
+
+/* The bytes of a string literal's decoded text into out (room for
+ * strlen(text) + 1; NULL: none written), and their count. */
+static size_t string_lit_decode(const char *text, char *out) {
+    size_t n = 0;
+    for (const unsigned char *p = (const unsigned char *)text; *p; p++) {
+        unsigned char c = *p;
+        if (c == STRING_NUL) {
+            if (p[1] == STRING_TAG_FF) { p++; c = 0xFF; }
+            else { if (p[1] == STRING_TAG_NUL) p++; c = 0; }
+        }
+        if (out) out[n] = (char)c;
+        n++;
+    }
+    if (out) out[n] = 0;
+    return n;
+}
+
+/* The text as compile-time code sees a string literal: a NUL or a 0xFF
+ * byte one STRING_NUL (a C string). */
+static char *string_lit_ct_text(const char *text) {
+    char *out = str_dup(text);
+    size_t k = 0;
+    for (const unsigned char *p = (const unsigned char *)text; *p; p++) {
+        out[k++] = (char)*p;
+        if (*p == STRING_NUL && (p[1] == STRING_TAG_NUL || p[1] == STRING_TAG_FF)) p++;
+    }
+    out[k] = 0;
+    return out;
+}
 
 static void cbuf_putn(CBuf *b, const char *s, size_t n) {
     if (b->len + n + 1 > b->cap) {
@@ -751,6 +786,9 @@ typedef struct {
     StackEffect fx;
     /* The labels its `goto`s name: each must be a `label` of the body. */
     StrVec gotos;
+    /* Its `label`s' names (emitted under names of the word's own: another
+     * word may have a label of the same name). */
+    StrVec labels;
 } Definition;
 
 typedef struct {
@@ -3898,17 +3936,18 @@ __attribute__((noinline)) static void ct_push_op_value(CompileTimeVM *vm, const 
         char *text = ct_intern_string(node->data.str ? node->data.str : "");
         size_t text_len = strlen(text);
         if (memchr(text, STRING_NUL, text_len)) {
-            /* Its `\0`s as the program has them (a copy: the interned text
+            /* Its bytes as the program has them (a copy: the interned text
              * is shared). */
             char *bytes = (char *)xmalloc(text_len + 1);
-            for (size_t k = 0; k <= text_len; k++)
-                bytes[k] = (unsigned char)text[k] == STRING_NUL ? '\0' : text[k];
+            text_len = string_lit_decode(text, bytes);
             text = bytes;
         }
         ct_push_int(&vm->stack, (int64_t)(intptr_t)text);
         ct_push_int(&vm->stack, (int64_t)text_len);
     } else {
-        ct_stack_push(&vm->stack, ct_make_str(node->data.str));
+        char *text = string_lit_ct_text(node->data.str ? node->data.str : "");
+        ct_stack_push(&vm->stack, ct_make_str(text));
+        free(text);
     }
 }
 
@@ -8884,7 +8923,8 @@ static bool match_seq(MatchElem *elems, size_t n, size_t ei, size_t vi, MatchInp
 /* ---- `match` in runtime code ------------------------------------------
  * As the Python compiler's _runtime_match_plan: whether the match tests a
  * cell or a string (addr len), and per clause its tests, guard and label. */
-typedef struct { int kind; int64_t a, b; char *str; size_t len; } RtMatchTest;  /* 0 eq, 1 range, 2 str, 3 any */
+/* (str a string's decoded text, its bytes in bytes, len of them) */
+typedef struct { int kind; int64_t a, b; char *str; char *bytes; size_t len; } RtMatchTest;  /* 0 eq, 1 range, 2 str, 3 any */
 typedef struct { RtMatchTest *tests; size_t n; OpVec *guard; const char *label; } RtMatchClause;
 typedef struct { bool is_str; RtMatchClause *clauses; size_t n; } RtMatchPlan;
 
@@ -8993,7 +9033,8 @@ static RtMatchPlan rt_match_plan(Dictionary *dict, MatchSpec *spec) {
                 } else if (e->text[0] == '"' && parse_string_literal(e->text, &text)) {
                     t.kind = 2;
                     t.str = text;
-                    t.len = strlen(text);
+                    t.bytes = (char *)xmalloc(strlen(text) + 1);
+                    t.len = string_lit_decode(text, t.bytes);
                     strs = true;
                 } else if (match_constant(dict, e->text, &t.a)) {
                     t.kind = 0;
@@ -9040,7 +9081,7 @@ static const char *ct_runtime_match_select(CompileTimeVM *vm, MatchSpec *spec) {
             else if (t->kind == 0) hit = !plan.is_str && value == t->a;
             else if (t->kind == 1) hit = !plan.is_str && t->a <= value && value <= t->b;
             else hit = plan.is_str && (size_t)length == t->len
-                       && (!length || memcmp((const void *)(uintptr_t)address, t->str, t->len) == 0);
+                       && (!length || memcmp((const void *)(uintptr_t)address, t->bytes, t->len) == 0);
         }
         if (!hit) continue;
         if (rc->guard) {
@@ -14245,7 +14286,12 @@ static CtValue op_data(Op *op) {
     switch (op->kind) {
         case OP_LITERAL:
             if (op->lit_kind == LIT_INT) return ct_make_int(op->data.i64);
-            if (op->lit_kind == LIT_STRING) return ct_make_str(op->data.str);
+            if (op->lit_kind == LIT_STRING) {
+                char *text = string_lit_ct_text(op->data.str ? op->data.str : "");
+                CtValue v = ct_make_str(text);
+                free(text);
+                return v;
+            }
             return ct_make_nil();
         case OP_WORD: case OP_BINDING: case OP_WORD_PTR: return ct_make_str(op->data.word);
         case OP_BRANCH_ZERO: case OP_JUMP: case OP_LABEL: case OP_LIST_BEGIN: case OP_LIST_END:
@@ -15742,14 +15788,17 @@ static const char *emit_string_literal(EmitContext *ctx, const char *value) {
     CBuf line = {0};
     cbuf_puts(&line, label);
     cbuf_puts(&line, ": db ");
-    for (const unsigned char *p = (const unsigned char *)value; *p; p++) {
+    char *bytes = (char *)xmalloc(strlen(value) + 1);
+    size_t n = string_lit_decode(value, bytes);
+    for (size_t k = 0; k < n; k++) {
         char num[8];
-        snprintf(num, sizeof num, "%u, ", *p == STRING_NUL ? 0u : (unsigned int)*p);
+        snprintf(num, sizeof num, "%u, ", (unsigned int)(unsigned char)bytes[k]);
         cbuf_puts(&line, num);
     }
+    free(bytes);
     cbuf_puts(&line, "0");
     VEC_PUSH(&ctx->emission->data, line.data);
-    VEC_PUSH(&ctx->emission->data, str_printf("%s_len equ %zu", label, strlen(value)));
+    VEC_PUSH(&ctx->emission->data, str_printf("%s_len equ %zu", label, n));
     return label;
 }
 
@@ -16858,7 +16907,7 @@ static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *
             } else if (op->lit_kind == LIT_STRING) {
                 const char *label = emit_string_literal(ctx, op->data.str);
                 emit_push_label(builder, label);
-                emit_push_literal(builder, (int64_t)strlen(op->data.str));
+                emit_push_literal(builder, (int64_t)string_lit_decode(op->data.str, NULL));
             }
             break;
         }
@@ -20438,8 +20487,8 @@ static void ir_match_string(IrBuilder *b, MatchSpec *spec, RtMatchPlan *plan) {
             for (size_t at = 0; at < t->len && !b->fail && !b->restart;) {
                 size_t step = t->len - at >= 8 ? 8 : 1;
                 int64_t want = 0;
-                if (step == 8) memcpy(&want, t->str + at, 8);
-                else want = (unsigned char)t->str[at];
+                if (step == 8) memcpy(&want, t->bytes + at, 8);
+                else want = (unsigned char)t->bytes[at];
                 int where = ir_binary(b, IRK_ADD, b->st.vals.data[b->st.vals.len - 2], ir_const(b, (int64_t)at));
                 int got = ir_insn(b, step == 8 ? IRK_LOAD : IRK_LOADB, where, -1, 0);
                 int same = ir_compare(b, 0, got, ir_const(b, want));
@@ -20513,7 +20562,7 @@ static void ir_push_op(IrBuilder *b, Op *op) {
         int addr = ir_insn(b, IRK_ADDR, -1, -1, 0);
         b->values.data[addr].label = emit_string_literal(b->ctx, op->data.str);
         ir_push(b, addr);
-        ir_push(b, ir_const(b, (int64_t)strlen(op->data.str)));
+        ir_push(b, ir_const(b, (int64_t)string_lit_decode(op->data.str, NULL)));
     } else {
         ir_push(b, ir_const(b, op->data.i64));
     }
@@ -29240,7 +29289,41 @@ static void emit_label_clash_check(Parser *parser, Dictionary *dict) {
     strmap_free_keys(&owner);
 }
 
+/* The body with its `label`s (and the jumps to them) renamed for this
+ * word: L_uN_NAME, N the word's (NULL: it has none). */
+static OpVec *user_labels_renamed(Definition *def) {
+    static int counter = 0;
+    if (!def->labels.len) return NULL;
+    int id = counter++;
+    OpVec *copy = (OpVec *)xmalloc(sizeof(OpVec));
+    VEC_INIT(copy);
+    for (size_t i = 0; i < def->body.len; i++) {
+        Op op = def->body.data[i];
+        if ((op.kind == OP_LABEL || op.kind == OP_JUMP || op.kind == OP_BRANCH_ZERO) && op.data.label
+            && strvec_contains(&def->labels, op.data.label)) {
+            op.data.label = str_printf("L_u%d_%s", id, op.data.label);
+        }
+        VEC_PUSH(copy, op);
+    }
+    return copy;
+}
+
+static void emit_definition_body(EmitContext *ctx, Definition *def);
+
 static void emit_definition(EmitContext *ctx, Definition *def) {
+    OpVec *renamed = user_labels_renamed(def);
+    if (!renamed) {
+        emit_definition_body(ctx, def);
+        return;
+    }
+    OpVec body = def->body;
+    def->body = *renamed;
+    emit_definition_body(ctx, def);
+    *renamed = def->body;
+    def->body = body;
+}
+
+static void emit_definition_body(EmitContext *ctx, Definition *def) {
     g_emit_word = def->name;
     g_emit_loc = NULL;
     FunctionEmitter builder;
@@ -34455,7 +34538,8 @@ static void vb_repr_str(CBuf *b, const char *str) {
         } else if (*c == '\n') cbuf_puts(b, "\\n");
         else if (*c == '\t') cbuf_puts(b, "\\t");
         else if (*c == '\r') cbuf_puts(b, "\\r");
-        else if (*c == STRING_NUL) cbuf_puts(b, "\\x00");
+        else if (*c == STRING_NUL && c[1] == STRING_TAG_FF) { cbuf_putc(b, (char)*c); c++; }
+        else if (*c == STRING_NUL) { cbuf_puts(b, "\\x00"); if (c[1] == STRING_TAG_NUL) c++; }
         else if (*c < 32 || *c == 127) {
             snprintf(tmp, sizeof tmp, "\\x%02x", *c);
             cbuf_puts(b, tmp);
@@ -54848,10 +54932,16 @@ static bool parse_string_literal(const char *lexeme, char **out) {
     }
     const char *body = lexeme + 1;
     size_t body_len = len - 2;
-    char *buf = (char *)xmalloc(body_len + 1);
+    char *buf = (char *)xmalloc(2 * body_len + 1);
     size_t pos = 0;
     for (size_t i = 0; i < body_len; i++) {
         char ch = body[i];
+        if ((unsigned char)ch == STRING_NUL) {
+            /* (a 0xFF byte of the source: escaped, see STRING_NUL) */
+            buf[pos++] = (char)STRING_NUL;
+            buf[pos++] = STRING_TAG_FF;
+            continue;
+        }
         if (ch != '\\') {
             buf[pos++] = ch;
             continue;
@@ -54870,10 +54960,10 @@ static bool parse_string_literal(const char *lexeme, char **out) {
         } else if (esc == 'e') {
             buf[pos++] = 27;
         } else if (esc == '0') {
-            /* A NUL byte in a C string: kept as STRING_NUL (the decoded text
-             * has no other way to hold a 0xFF byte) and written as 0 where
-             * the bytes are emitted. */
+            /* A NUL byte in a C string: kept as STRING_NUL and its tag (see
+             * STRING_NUL) and written as 0 where the bytes are emitted. */
             buf[pos++] = (char)STRING_NUL;
+            buf[pos++] = STRING_TAG_NUL;
         } else if (esc == '"') {
             buf[pos++] = '"';
         } else if (esc == '\\') {
@@ -58856,7 +58946,11 @@ static char *preview_literal_text(Op *op) {
         if (*p == '\\') cbuf_puts(&b, "\\\\");
         else if (*p == '"') cbuf_puts(&b, "\\\"");
         else if (*p == '\n') cbuf_puts(&b, "\\n");
-        else cbuf_putn(&b, p, 1);
+        else {
+            cbuf_putn(&b, p, 1);
+            /* (a NUL's or 0xFF's escape: the one byte) */
+            if ((unsigned char)*p == STRING_NUL && (p[1] == STRING_TAG_NUL || p[1] == STRING_TAG_FF)) p++;
+        }
     }
     cbuf_puts(&b, "\"");
     return b.data;
@@ -61537,7 +61631,8 @@ static void parser_handle_bss_list(Parser *parser, Token open) {
     while (true) {
         Token tok = parser_next_token(parser);
         if (!tok.lexeme) {
-            fprintf(stderr, "[error] [parser-bss-list-invalid] %d:%d: unterminated '{' list (missing '}')\n", open.line, open.column + 1);
+            fprintf(stderr, "[error] [parser-bss-list-invalid] %s: unterminated '{' list (missing '}')\n",
+                    parser_token_at(parser, open));
             exit(1);
         }
         if (strcmp(tok.lexeme, "}") == 0) {
@@ -61562,8 +61657,8 @@ static void parser_handle_bss_list(Parser *parser, Token open) {
         if (try_parse_int(next.lexeme + 1, &size)) {
             parser_next_token(parser);
             if (size < (int64_t)bss->value_count) {
-                fprintf(stderr, "[error] [parser-bss-list-invalid] %d:%d: '{}' list has more values than its size %lld\n",
-                        open.line, open.column + 1, (long long)size);
+                fprintf(stderr, "[error] [parser-bss-list-invalid] %s: '{}' list has more values than its size %lld\n",
+                        parser_token_at(parser, open), (long long)size);
                 exit(1);
             }
             bss->size = size;
@@ -62324,6 +62419,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         op.kind = OP_LABEL;
         op.data.label = str_dup(name.lexeme);
         parser_emit_op(parser, op);
+        VEC_PUSH(&parser->current_def->labels, str_dup(name.lexeme));
         return;
     }
 
@@ -64739,7 +64835,11 @@ static void py_repr_str(CBuf *b, const char *text) {
         else if (*p == '\r') cbuf_puts(b, "\\r");
         else if (*p == '\t') cbuf_puts(b, "\\t");
         else if (*p < 0x20 || *p == 0x7f) { snprintf(esc, sizeof esc, "\\x%02x", *p); cbuf_puts(b, esc); }
-        else cbuf_putn(b, (const char *)p, 1);
+        else {
+            cbuf_putn(b, (const char *)p, 1);
+            /* (a NUL's or 0xFF's escape: the one byte) */
+            if (*p == STRING_NUL && (p[1] == STRING_TAG_NUL || p[1] == STRING_TAG_FF)) p++;
+        }
     }
     cbuf_putn(b, &quote, 1);
 }
@@ -65381,7 +65481,8 @@ static void ir_put_escaped(CBuf *b, const char *text) {
         } else if (*c == '\n') cbuf_puts(b, "\\n");
         else if (*c == '\t') cbuf_puts(b, "\\t");
         else if (*c == '\r') cbuf_puts(b, "\\r");
-        else if (*c == STRING_NUL) cbuf_puts(b, "\\x00");
+        else if (*c == STRING_NUL && c[1] == STRING_TAG_FF) { cbuf_putn(b, (const char *)c, 1); c++; }
+        else if (*c == STRING_NUL) { cbuf_puts(b, "\\x00"); if (c[1] == STRING_TAG_NUL) c++; }
         else if (*c < 0x20 || *c == 0x7f) {
             snprintf(esc, sizeof esc, "\\x%02x", *c);
             cbuf_puts(b, esc);

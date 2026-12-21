@@ -2330,6 +2330,19 @@ word tui_input_key
                 k @ TUI_KEY_RIGHT == k @ 6 == or if inp @ s @ n @ cur @ __tui_next_cp TuiInput.cur! TUI_INPUT_MOVED ret end
                 k @ TUI_KEY_HOME == k @ 1 == or if inp @ 0 TuiInput.cur! TUI_INPUT_MOVED ret end
                 k @ TUI_KEY_END == k @ 5 == or if inp @ n @ TuiInput.cur! TUI_INPUT_MOVED ret end
+                # (Shift or Ctrl with Left, Right: a word back, forward)
+                k @ TUI_KEY_LEFT TUI_MOD_SHIFT bor == k @ TUI_KEY_LEFT TUI_MOD_CTRL bor == or if
+                    cur @
+                    while dup 0 > s @ 2 pick + 1 - c@ 32 == and do 1 - end
+                    while dup 0 > s @ 2 pick + 1 - c@ 32 != and do 1 - end
+                    inp @ swap TuiInput.cur! TUI_INPUT_MOVED ret
+                end
+                k @ TUI_KEY_RIGHT TUI_MOD_SHIFT bor == k @ TUI_KEY_RIGHT TUI_MOD_CTRL bor == or if
+                    cur @
+                    while dup n @ < s @ 2 pick + c@ 32 != and do 1 + end
+                    while dup n @ < s @ 2 pick + c@ 32 == and do 1 + end
+                    inp @ swap TuiInput.cur! TUI_INPUT_MOVED ret
+                end
                 k @ TUI_KEY_BACKSPACE == if
                     cur @ 0 == if TUI_INPUT_IGNORED ret end
                     s @ cur @ __tui_prev_cp

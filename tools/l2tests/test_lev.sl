@@ -251,6 +251,21 @@ test "motions as vim: cw at a word's end, d3w over lines, t next to it, f non-AS
     "a b c\n" "99999999wx" "a b \n" edits
 end
 
+test "Shift and Ctrl with Left and Right: a word, in normal, visual, insert mode and on the command line"
+    "foo bar.baz qux\n" "^[[1;2C^[[1;2Cx" "foo barbaz qux\n" edits
+    "foo bar.baz qux\n" "^[[1;5C^[[1;5Cx" "foo bar.baz ux\n" edits
+    "foo bar.baz qux\n" "$^[[1;2Dx" "foo bar.baz ux\n" edits
+    "foo bar.baz qux\n" "$^[[1;5D^[[1;5Dx" "foo ar.baz qux\n" edits
+    "foo bar.baz qux\n" "v^[[1;5Cd" "ar.baz qux\n" edits
+    "foo bar.baz qux\n" "d^[[1;2C" "bar.baz qux\n" edits
+    "foo bar.baz qux\n" "A^[[1;2DZ\e" "foo bar.baz Zqux\n" edits
+    "foo bar.baz qux\n" "A^[[1;5D^[[1;5DZ\e" "foo Zbar.baz qux\n" edits
+    "foo bar\n" "i^[[1;5CZ\e" "foo Zbar\n" edits
+    # (the command line: a word between spaces)
+    "foo bar\n" ":/foo/QQ/^[[1;2Ds\r" "QQ bar\n" edits
+    "foo bar\n" ":s/foo/QQ/ x^[[1;5D^[[1;5D^[[1;5C^[[1;5C^H\r" "QQ bar\n" edits
+end
+
 test "registers: \"0, \"_, \"A-\"Z, \"x in visual mode, the clipboard (between lev's too), clipboard=unnamed"
     "foo\n" "\"Ayy\"ayy\"Ayy\"ap" "foo\nfoo\nfoo\n" edits
     "a\nb\n" "yyjdd\"0p" "a\na\n" edits

@@ -4537,6 +4537,26 @@ word cmd-type
 end
 
 #insert-key [* | key] -> [*]
+#ins-word-key? [* | key] -> [* | flag]
+# Shift or Ctrl with Left or Right.
+word ins-word-key?
+    TUI_MOD_SHIFT TUI_MOD_CTRL bor bnot band
+    dup TUI_KEY_LEFT == swap TUI_KEY_RIGHT == or
+end
+
+#ins-word-move [* | key] -> [*]
+# In insert mode, Shift or Ctrl with Left, Right: the cursor a word back,
+# forward (Ctrl: words between spaces), as in vim.
+word ins-word-move
+    with k in
+        k @ TUI_MOD_CTRL band 0 != g_big swap !
+        k @ TUI_MOD_SHIFT TUI_MOD_CTRL bor bnot band TUI_KEY_LEFT == if 2 m-words else 0 m-words end
+        dup 0 >= if cpos! else drop end
+        g_big 0 !
+        set-want
+    end
+end
+
 # A key in insert mode.
 word insert-key
     with k in
@@ -4581,6 +4601,7 @@ word insert-key
         k @ TUI_KEY_DOWN == if cline 1 + nlines < if cline 1 + g_win @ Win.want@ goto-col cpos! end ret end
         k @ TUI_KEY_HOME == if cline lstart cpos! set-want ret end
         k @ TUI_KEY_END == if cline lend cpos! g_win @ -1 Win.want! ret end
+        k @ ins-word-key? if k @ ins-word-move ret end
         k @ 32 >= k @ 1114112 < and if
             8 alloc
             with buf in buf @ k @ utf8_encode buf @ swap ins-text buf @ 8 free end
@@ -6714,6 +6735,10 @@ word define-keys
     KM_MOTION "ge" q( m-word-end-back mfail? ) key-map
     KM_MOTION "gE" q( g_big 1 ! m-word-end-back mfail? ) key-map
     KM_MOTION "B" q( g_big 1 ! 2 m-words mfail? ) key-map
+    KM_MOTION "<S-Right>" q( m-w mfail? ) key-map
+    KM_MOTION "<C-Right>" q( g_big 1 ! m-w mfail? ) key-map
+    KM_MOTION "<S-Left>" q( 2 m-words mfail? ) key-map
+    KM_MOTION "<C-Left>" q( g_big 1 ! 2 m-words mfail? ) key-map
     KM_MOTION "f" q( 0 m-fchar ) key-map
     KM_MOTION "F" q( 1 m-fchar ) key-map
     KM_MOTION "t" q( 2 m-fchar ) key-map
@@ -6838,6 +6863,8 @@ word define-keys
     KM_NORMAL "<C-u>" q( 1 c-scroll ) key-map
     KM_NORMAL "<C-f>" q( 2 c-scroll ) key-map
     KM_NORMAL "<PageDown>" q( 2 c-scroll ) key-map
+    KM_NORMAL "<S-Down>" q( 2 c-scroll ) key-map
+    KM_NORMAL "<S-Up>" q( 3 c-scroll ) key-map
     KM_NORMAL "<C-b>" q( 3 c-scroll ) key-map
     KM_NORMAL "<PageUp>" q( 3 c-scroll ) key-map
     KM_NORMAL "zf" q( 122 start-op ) key-map
@@ -6929,9 +6956,9 @@ word define-key-docs
     KM_MOTION "t T" "t{c}, T{c}: just before the next c, just after the one before" doc-key
     KM_MOTION "; ," "the last f F t T again, the other way" doc-key
     KM_MOTION "WORDS" doc-key-head
-    KM_MOTION "w W" "the next word's start (W: words between spaces)" doc-key
+    KM_MOTION "w W <S-Right> <C-Right>" "the next word's start (W, <C-Right>: words between spaces)" doc-key
     KM_MOTION "e E" "the word's end" doc-key
-    KM_MOTION "b B" "the word's start, back" doc-key
+    KM_MOTION "b B <S-Left> <C-Left>" "the word's start, back (B, <C-Left>: words between spaces)" doc-key
     KM_MOTION "ge gE" "back to the end of the word before (gE: of words between spaces)" doc-key
     KM_MOTION "IN THE TEXT" doc-key-head
     KM_MOTION "gg" "the first line (with a count: line count)" doc-key
@@ -6997,8 +7024,8 @@ word define-key-docs
     KM_NORMAL "SCROLLING" doc-key-head
     KM_NORMAL "<C-d> <C-u>" "half a window down, up" doc-key
     KM_NORMAL "<C-e> <C-y>" "the text a line (count lines) up, down: the cursor stays on its line while it shows"  doc-key
-    KM_NORMAL "<C-f> <PageDown>" "a window down" doc-key
-    KM_NORMAL "<C-b> <PageUp>" "a window up" doc-key
+    KM_NORMAL "<C-f> <PageDown> <S-Down>" "a window down" doc-key
+    KM_NORMAL "<C-b> <PageUp> <S-Up>" "a window up" doc-key
     KM_NORMAL "zz zt zb" "the cursor's line in the middle, at the top, at the bottom" doc-key
     KM_NORMAL "zf" "zf{motion}: a fold over its lines, closed (shown as one line)" doc-key
     KM_NORMAL "zF" "a fold over count lines from the cursor's" doc-key

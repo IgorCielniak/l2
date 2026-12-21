@@ -5747,7 +5747,7 @@ word rs-effect-of
                             got @ nd @ rs-compare
                             with note in
                                 note @ if r @ 24 + note @ ! end
-                                note @ fx-rok @ fx-rkn @ and and if
+                                note @ fx-rok @ fx-rkn @ and and rs-raw @ not and if
                                     r @ 32 + fx-rin @ ! fx-rout @ fx-rin @ -
                                 else
                                     r @ 32 + nd @ ! got @
@@ -5821,7 +5821,9 @@ word rs-follow
                                 pc @ n @ >= if depth @ pc @ ex @ nex fx-exit break end
                                 seen @ pc @ + c@ if
                                     sdep @ pc @ 8 * + @ depth @ != if
-                                        heads @ pc @ + c@ if result 0 ! done 1 ! note 0 ! break end
+                                        heads @ pc @ + c@ if
+                                            result rs-raw @ if -1000000000 else 0 end ! done 1 ! note 0 ! break
+                                        end
                                         note @ 0 == if
                                             ct-tb-n @
                                             with s in
@@ -5976,6 +5978,7 @@ word rs-follow
                         end end
                         break
                     again
+                    note @ rs-raw @ and if e @ fx-rec 32 + nd @ ! -1000000000 ret end
                     note @ if
                         # (reported here; its callers are not: they take what its
                         # comment says)
@@ -6724,6 +6727,14 @@ inline :asm rc-optd { lea rax, [rel l2s_vars + 0x1f20]
     sub r12, 8
     mov [r12], rax
 } ;     # the optimizer run ahead of the call-site checks
+inline :asm rc-rsd { lea rax, [rel l2s_vars + 0x4470]
+    sub r12, 8
+    mov [r12], rax
+} ;     # rc-rs-pre run ahead of fx-analyse
+inline :asm rs-raw { lea rax, [rel l2s_vars + 0x4478]
+    sub r12, 8
+    mov [r12], rax
+} ;     # rs-effect-of's paths as they are (not as comments say): rc-rs-pre
 #cs-ops [* | entry] -> [*, start | end]
 # The ops of the definition the call-site checks read: as l2c's, those
 # logged as it was read (an optimization can take a call away, `0 +`
@@ -58113,6 +58124,10 @@ word rc-rstack-ops
                                 # caller's return stack, a loop's counter there)
                                 e @ fx-rdecl
                                 fx-rok @ if fx-rkn @ not fx-rin @ 0 != or fx-rout @ 0 != or else 0 end if 1 ret end
+                                # (a definition called: its paths followed, rc-rs-pre)
+                                e @ 32 + @ 0 == e @ 112 + @ 16 band 0 == and if
+                                    e @ rc-rs-reach? if 1 ret end
+                                end
                                 e @ 112 + @ 16 band e @ 32 + @ 0 == and if
                                     e @ 120 + @ if e @ 120 + @ str-text "r13" has-text? if 1 ret end end
                                 end
@@ -59348,11 +59363,71 @@ word rc-pass-all
     end
 end
 
+#rc-rs-pre [*] -> [*]
+# Which definitions reach their caller's return stack (rs-effect-of on
+# each, its paths as they are: one a comment would cover is not known),
+# as bits of their rc-irec: a loop whose body calls one is not unrolled
+# (its counter is there).  Before fx-analyse, which takes fx-tab, as
+# l2c's opt_rs_prepass.
+word rc-rs-pre
+    fx-sp fx-scr ! fx-tab nwords @ 64 * 0 fill-bytes
+    rs-raw 1 !
+    rc-from @
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 32 + @ 0 == e @ 112 + @ 16 band 0 == and if
+                    e @ @ e @ 8 + @ find-name e @ == if e @ @ e @ 8 + @ rs-effect-of drop end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ fx-rec
+                with r in
+                    r @ @ if
+                        r @ 8 + @ r @ 32 + @
+                        with net need in
+                            # (not known; reaches below its own cells; leaves
+                            # some there or takes some)
+                            net @ -1000000000 == need @ 0 > or net @ 0 != net @ -999999999 != and or
+                            if 0x3000000000000 else 0x1000000000000 end
+                            e @ rc-irec dup @ 0xfffcffffffffffff band rot bor !
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    rs-raw 0 !
+end
+
+#rc-rs-reach? [* | entry] -> [* | flag]
+# The definition reaches its caller's return stack (rc-rs-pre's bits; of
+# the word of its name when it is not that one; not found: taken as so).
+word rc-rs-reach?
+    dup rc-irec @ 0x1000000000000 band 0 == if
+        dup @ swap 8 + @ find-name
+        dup 0 == if drop 1 ret end
+        dup rc-irec @ 0x1000000000000 band 0 == if drop 1 ret end
+    end
+    rc-irec @ 0x2000000000000 band 0 !=
+end
+
 #rc-optimize [*] -> [*]
 # The optimizer's passes over the ops of the words the program reaches.
 word rc-optimize
     rc-st @ not if ret end
     opt-nopass @ 7 band 7 == if ret end
+    # (the library's eval: no fx-analyse after it)
+    opt-nopass @ 1 band 0 == if rc-rsd @ if rc-rsd 0 ! else rc-rs-pre end end
     rc-opt-init
     mark-reached
     opt-nopass @ 1 band 0 == if 0 rc-pass-all end
@@ -59748,10 +59823,13 @@ word reach-name
 end
 
 #reach-asm [*, addr | n] -> [*]
-# The words an :asm body calls: the name after each `call` (a
+# The words an :asm body calls or names: the name after each `call` (a
 # space before and after it), as l2c's walk reads it.
 word reach-asm
     dce-lib? if reach-asm-labels ret end
+    # (a word's label named otherwise too: `lea rax, [rel w_NAME]`, `jmp
+    # w_NAME`, `dq w_NAME`)
+    over over reach-asm-labels
     0
     with a n i in
         while i @ 4 + n @ < do
@@ -73655,6 +73733,7 @@ word main
     label-clash-check
     # (the stack checks as l2c's emission begins: before its errors)
     rstack-check
+    rc-st @ rc-off @ not and opt-nopass @ 1 band 0 == and if rc-rs-pre rc-rsd 1 ! end
     fx-analyse
     vb-start
     # (the optimizer runs where l2c's does, before the call-site checks)

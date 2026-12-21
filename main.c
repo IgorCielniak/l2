@@ -31500,6 +31500,16 @@ static void emit_reach_walk(Dictionary *dict, StrMap *reach, StrVec *work_vec) {
                     VEC_PUSH(&work, callee);
                 }
             }
+            /* (a word's label named otherwise: `lea rax, [rel w_NAME]`, `jmp
+             * w_NAME`, `dq w_NAME`) */
+            const char *body = word->asm_def->body;
+            for (const char *c = strstr(body, "w_"); c; c = strstr(c + 2, "w_")) {
+                if (c != body && (isalnum((unsigned char)c[-1]) || c[-1] == '_' || c[-1] == '.' || c[-1] == '$'
+                                  || c[-1] == '@')) continue;
+                size_t len = 2;
+                while (isalnum((unsigned char)c[len]) || c[len] == '_') len++;
+                if (len > 2) VEC_PUSH(&work, ct_strndup(c, len));
+            }
         }
     }
     if (have_labels) strmap_free_keys(&by_label);
@@ -33697,6 +33707,8 @@ static void fold_constants(Dictionary *dict, Definition *def) {
     def->body = out;
 }
 
+static bool opt_rs_reaches(const char *name);
+
 static bool opt_uses_return_stack(Dictionary *dict, OpVec *ops, size_t from, size_t to, StrMap *seen) {
     for (size_t i = from; i < to; i++) {
         Op *op = &ops->data[i];
@@ -33713,6 +33725,9 @@ static bool opt_uses_return_stack(Dictionary *dict, OpVec *ops, size_t from, siz
         if (word->with_op != WITH_NONE) continue;
         if (word->asm_def && !word->definition) {
             if (word->asm_def->body && strstr(word->asm_def->body, "r13")) return true;
+        } else if (word->definition && !word->inline_def) {
+            /* (a definition called: its paths followed, opt_rs_prepass) */
+            if (opt_rs_reaches(op->data.word)) return true;
         } else if (word->definition && word->inline_def) {
             strmap_set(seen, op->data.word, (void *)1);
             if (opt_uses_return_stack(dict, &word->definition->body, 0, word->definition->body.len, seen)) return true;
@@ -33859,6 +33874,9 @@ typedef struct {
     StrMap effects;      /* name -> int* */
     StrMap in_progress;
     StrMap problems;     /* name -> note */
+    /* (the optimizer's: paths as they are, not as comments say; one a
+     * comment would cover is not known) */
+    bool raw;
 } RsCtx;
 
 /* A word's return stack effect: net cells pushed (RS_UNKNOWN: not known,
@@ -34017,7 +34035,13 @@ static RsFx rs_analyze(RsCtx *c, Definition *def) {
                 break;
             }
             if (seen[pc]) {
-                if (seen_depth[pc] != depth && heads[pc]) { result = 0; done = true; note = NULL; break; }
+                if (seen_depth[pc] != depth && heads[pc]) {
+                    result = c->raw ? RS_UNKNOWN : 0;
+                    done = true;
+                    free(note);
+                    note = NULL;
+                    break;
+                }
                 if (seen_depth[pc] != depth && !note) {
                     note = str_printf("two paths reach op %zu with return stack depths %d and %d (a loop or branch "
                                       "pushes or pops without undoing it)", pc, seen_depth[pc], depth);
@@ -34141,7 +34165,10 @@ static RsFx rs_analyze(RsCtx *c, Definition *def) {
         } else if (!note) {
             note = rs_compare(&def->fx, (RsFx){has_declared ? declared.net : 0, need});
         }
-        if (note) {
+        if (note && c->raw) {
+            free(note);
+            result = RS_UNKNOWN;
+        } else if (note) {
             strmap_set(&c->problems, def->name, note);
             /* reported here; its callers are not (they take what its comment
              * says) */
@@ -34203,8 +34230,9 @@ static RsFx rs_effect_of(RsCtx *c, const char *name) {
             *slot = has_declared && fx->r_declared ? declared : got;
         } else {
             char *note = rs_compare(fx, got);
-            if (note) strmap_set(&c->problems, name, note);
-            *slot = note && has_declared ? declared : got;
+            *slot = note && has_declared && !c->raw ? declared : got;
+            if (note && c->raw) free(note);
+            else if (note) strmap_set(&c->problems, name, note);
         }
     } else {
         strmap_set(&c->in_progress, name, (void *)1);
@@ -34238,6 +34266,49 @@ static void rs_check(Dictionary *dict, FxDef *defs, size_t count) {
                      (char *)strmap_get(&c.problems, names.data[i]));   /* a compile that warned is not cached */
     }
     VEC_FREE(&names);
+}
+
+/* The optimizer's view of the return stack (while its passes run): which
+ * definitions reach their caller's return stack, the paths of each as they
+ * are, so that a loop whose body calls one is not unrolled (its counter is
+ * there). */
+static RsCtx *g_opt_rs;
+
+static bool opt_rs_reaches(const char *name) {
+    if (!g_opt_rs) return true;
+    RsFx e = rs_effect_of(g_opt_rs, name);
+    /* (not known; reaches below its own cells; leaves some there or takes
+     * some) */
+    return e.net == RS_UNKNOWN || e.need > 0 || (e.net != 0 && e.net != RS_NORETURN);
+}
+
+/* Each selected definition's, before the passes change any (as l2s's
+ * rc-rs-pre, which must run before its data stack analysis). */
+static void opt_rs_prepass(Dictionary *dict, FxDef *defs, size_t count) {
+    RsCtx *c = (RsCtx *)calloc(1, sizeof(RsCtx));
+    c->dict = dict;
+    c->raw = true;
+    strmap_init(&c->by_name);
+    strmap_init(&c->effects);
+    strmap_init(&c->in_progress);
+    strmap_init(&c->problems);
+    for (size_t i = 0; i < count; i++) strmap_set(&c->by_name, fxdef_name(defs[i]), &defs[i]);
+    for (size_t i = 0; i < count; i++) {
+        if (!defs[i].is_asm && !defs[i].def->inline_def) rs_effect_of(c, defs[i].def->name);
+    }
+    g_opt_rs = c;
+}
+
+static void opt_rs_done(void) {
+    RsCtx *c = g_opt_rs;
+    if (!c) return;
+    for (size_t i = 0; i < c->effects.cap; i++) if (c->effects.values) free(c->effects.values[i]);
+    strmap_free_keys(&c->by_name);
+    strmap_free_keys(&c->effects);
+    strmap_free_keys(&c->in_progress);
+    strmap_free_keys(&c->problems);
+    free(c);
+    g_opt_rs = NULL;
 }
 
 /* Before emission (l2c): the data stack analysis on the selected
@@ -34822,6 +34893,7 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
     StrMap exact;
     strmap_init(&exact);
     if (emit_rstack_check) rs_check(dict, defs, count);
+    if (emit_unroll) opt_rs_prepass(dict, defs, count);
     if (emit_stack_check) fx_analyse(parser, dict, defs, count, &exact);
     /* The call-site checks read the definitions as parsed (the optimizer
      * leaves a body from before in place, making a new one). */
@@ -34904,6 +34976,7 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
         }
 #undef OPT_PASS
         free(made);
+        opt_rs_done();
         if (early) strmap_free(early);
     }
     if (g_verbose >= 1 && !emit_library_mode && !emit_no_dce) {

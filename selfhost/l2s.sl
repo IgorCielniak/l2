@@ -12662,15 +12662,24 @@ word eof-errors
     end
     # (published to compiler.error's handlers, as terminal: one failing is
     # reported after it)
-    ltok-at 2drop 2drop
-    rec-f ltok-file @ ! rec-ln ltok-line @ !
+    eof-at rec-ln swap ! rec-f swap ! 2drop
     "unclosed definition at EOF" ct-str 1 "parser-definition-unclosed" "parser_error" rec-terminal
     rec-f 0 !
-    "unclosed definition at EOF" ltok-at dg-error 2drop
+    "unclosed definition at EOF" eof-at dg-error 2drop
     ctl-n @ ctl-base @ 1 + > lst-n @ 0 > or if
-        "[parser-control-unclosed] unclosed control structure at EOF" ltok-at dg-error 2drop
+        "[parser-control-unclosed] unclosed control structure at EOF" eof-at dg-error 2drop
     end
     dg-finish
+end
+
+#eof-at [*] -> [*, 0, 0, file | line]
+# Where the errors at the input's end are: the last token the parser
+# dispatched (as l2c's: not one a form read past it, as a definition's
+# name), else the last read.
+word eof-at
+    dsp-file @ 0 == dsp-len @ 0 == or if ltok-at ret end
+    dg-col dsp @ col-of ! dg-len dsp-len @ ! dg-line dsp-line @ ! dg-noctx 1 !
+    0 0 dsp-file @ dsp-line @
 end
 
 #expect [*, ending | wanted] -> [*]
@@ -13721,7 +13730,9 @@ word compile-body
         # in place succeeds at the next)
         rec-endp @ ct-target @ 0 == and if rec-mark end
         token
-        disp-set
+        # (the input's end is no token dispatched: the last one stays, for
+        # eof-errors)
+        tok-len @ 0 > if disp-set end
         prio-check
         ":py" tok= if
             body-form? drop
@@ -15083,6 +15094,11 @@ word macro-body
                 "word" tok= lists @ 0 == and if
                     depth @ mb-note
                     nested-def-error
+                end
+                # (a struct: its words' definitions, nested)
+                "struct" tok= if
+                    depth @ mb-note
+                    struct-in-def
                 end
                 "do" tok= lists @ 0 == and depth @ 0 > and if
                     depth @ 24 * mb-blocks + 16 + 2 !
@@ -17541,6 +17557,24 @@ word gen-access
     end
 end
 
+#gen-fields [* | nf] -> [*]
+# The words of each of a struct's fields (sfields): its size, its offset,
+# its @ and !
+word gen-fields
+    0
+    with nf off in
+        nf @ for
+            nf @ r@ - 24 * sfields +
+            with r in
+                r @ @ r @ 8 + @ ".size" r @ 16 + @ gen-value
+                r @ @ r @ 8 + @ ".offset" off @ gen-value
+                r @ @ r @ 8 + @ gen-access
+                off off @ r @ 16 + @ + !
+            end
+        end
+    end
+end
+
 word compile-struct
     token
     tok-len @ 0 == if
@@ -17579,16 +17613,7 @@ word compile-struct
         pool-free @
         with start in
             "" ".size" off @ gen-value
-            off 0 !
-            nf @ for
-                nf @ r@ - 24 * sfields +
-                with r in
-                    r @ @ r @ 8 + @ ".size" r @ 16 + @ gen-value
-                    r @ @ r @ 8 + @ ".offset" off @ gen-value
-                    r @ @ r @ 8 + @ gen-access
-                    off off @ r @ 16 + @ + !
-                end
-            end
+            nf @ gen-fields
             gen-at 24 + start @ ! gen-at 32 + pool-free @ !
             start @ pool-free @ push-input
         end
@@ -49771,8 +49796,8 @@ word struct-in-def
         "[parser-struct-invalid] struct name missing after 'struct'" fail
     end
     token
-    tok @ tok-len @ tok-line @ tok-column
-    with na nn nl nc in
+    tok @ tok-len @ tok-line @ tok-column 0
+    with na nn nl nc nf in
         begin
             token
             tok-len @ 0 == if
@@ -49802,19 +49827,39 @@ word struct-in-def
                         s @ tb-take str-text fail
                     end
                 end
-            end
-            token
-            parse-number nip not if
-                ct-tb-n @
-                with s in
-                    "[parser-struct-invalid] invalid field size '" tb-append tok @ tok-len @ tb-append
-                    "' in struct '" tb-append na @ nn @ tb-append "'" tb-append
-                    s @ tb-take str-text fail
+                token
+                parse-number not if
+                    ct-tb-n @
+                    with s in
+                        "[parser-struct-invalid] invalid field size '" tb-append tok @ tok-len @ tb-append
+                        "' in struct '" tb-append na @ nn @ tb-append "'" tb-append
+                        s @ tb-take str-text fail
+                    end
                 end
+                nf @ 24 * sfields +
+                with size r in
+                    r @ fa @ ! r @ 8 + fn @ ! r @ 16 + size @ !
+                end
+                nf nf @ 1 + !
             end
         again
         # (its words' definitions, at its name)
         tok na @ ! tok-len nn @ ! tok-line nl @ !
+        # (l2c's recovery from the error reads on at the words of its
+        # fields, at the top level: they are made, and the definition's end
+        # has nothing to close)
+        nf @ 0 > if
+            # (the error's notes the parser's now, not those of the text
+            # read next)
+            context-notes nt-pre nt-n @ ! dg-noctx 1 !
+            struct-name na @ ! struct-name-len nn @ ! gen-place
+            pool-free @
+            with start in
+                nf @ gen-fields
+                gen-at 24 + start @ ! gen-at 32 + pool-free @ !
+                start @ pool-free @ push-input
+            end
+        end
         dg-col nc @ ! dg-len nn @ ! dg-line nl @ !
         wtop-use 2 !
         nested-def-error

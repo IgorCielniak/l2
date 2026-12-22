@@ -16829,7 +16829,7 @@ static void emit_runtime_match(EmitContext *ctx, FunctionEmitter *builder, Match
                     emit_line(builder, "    mov rcx, rax");
                     emit_line(builder, str_printf("    mov rdx, %lld", (long long)t->a));
                     emit_line(builder, "    sub rcx, rdx");
-                    emit_line(builder, str_printf("    mov rdx, %lld", (long long)(t->b - t->a)));
+                    emit_line(builder, str_printf("    mov rdx, %lld", (long long)((uint64_t)t->b - (uint64_t)t->a)));
                     emit_line(builder, "    cmp rcx, rdx");
                     emit_line(builder, str_printf("    jbe %s__hit", label));
                 } else {
@@ -37565,6 +37565,13 @@ static bool asm_wrapped(const char *t, size_t n) {
  * A + or - after a * is the sign of a factor; with a << outside
  * parentheses, all after the leading signs is one term (a shift, below +
  * and -). */
+/* a + sign * v as the machine adds them: wrapping at 64 bits (no C
+ * overflow for -INT64_MIN). */
+static int64_t asm_wrap_add(int64_t a, int sign, int64_t v) {
+    uint64_t u = (uint64_t)v;
+    return (int64_t)((uint64_t)a + (sign < 0 ? 0 - u : u));
+}
+
 static size_t asm_terms(const char *text, int *signs, char **terms, size_t max) {
     size_t count = 0;
     int sign = 1;
@@ -37645,7 +37652,7 @@ static bool asm_sum(AsmEqus *equs, const char *text, int64_t *out) {
     bool ok = k > 0;
     for (size_t i = 0; i < k; i++) {
         int64_t v;
-        if (ok && asm_value(equs, terms[i], &v)) total += signs[i] * v;
+        if (ok && asm_value(equs, terms[i], &v)) total = asm_wrap_add(total, signs[i], v);
         else ok = false;
         free(terms[i]);
     }
@@ -37829,7 +37836,7 @@ static AsmOp asm_parse_operand(const char *raw, AsmEqus *equs, const char *scope
             if (strcmp(low, "rip") == 0) own_asm_fail("rip in %s", raw);
             int64_t v;
             if (asm_value(equs, terms[i], &v)) {
-                op.disp += signs[i] * v;
+                op.disp = asm_wrap_add(op.disp, signs[i], v);
                 free(terms[i]);
                 continue;
             }
@@ -37855,7 +37862,7 @@ static AsmOp asm_parse_operand(const char *raw, AsmEqus *equs, const char *scope
     for (size_t i = 0; i < k; i++) {
         int64_t v;
         if (asm_value(equs, terms[i], &v)) {
-            op.disp += signs[i] * v;
+            op.disp = asm_wrap_add(op.disp, signs[i], v);
         } else if (asm_is_symbol(terms[i]) && !op.symbol && signs[i] > 0) {
             op.symbol = asm_qualify(terms[i], scope);
         } else {
@@ -47501,7 +47508,7 @@ static bool x86_mref(const char *text, X86Opnd *op, AsmEqus *equs, const char *s
             ok = false;     /* (no term of an address: NASM reads it as a symbol) */
         } else {
             int64_t v;
-            if (asm_value(equs, terms[t], &v)) op->offset += signs[t] * v;
+            if (asm_value(equs, terms[t], &v)) op->offset = asm_wrap_add(op->offset, signs[t], v);
             else if (asm_is_symbol(terms[t]) && !op->symbol && signs[t] > 0) op->symbol = asm_qualify(terms[t], scope);
             else ok = false;
         }
@@ -47620,7 +47627,7 @@ static bool x86_operand(const char *raw, X86Insn *ins, AsmEqus *equs, const char
             if (!k) ok = false;
             for (size_t t = 0; t < k; t++) {
                 int64_t v;
-                if (asm_value(equs, terms[t], &v)) op->offset += signs[t] * v;
+                if (asm_value(equs, terms[t], &v)) op->offset = asm_wrap_add(op->offset, signs[t], v);
                 else if (asm_is_symbol(terms[t]) && !op->symbol && signs[t] > 0) op->symbol = asm_qualify(terms[t], scope);
                 else ok = false;
                 free(terms[t]);

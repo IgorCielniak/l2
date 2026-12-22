@@ -1,0 +1,5 @@
+{
+  "expect_compile_error": true,
+  "compile_args": ["--check-rstack"],
+  "description": "an unknown operator in a build whose code is written without ops is an unknown word"
+}

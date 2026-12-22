@@ -1331,6 +1331,7 @@ word ev-check-taints
                     t @ @ t @ 8 + @ find-name
                     with c in
                         c @ 0 == if 1 else c @ dict - 128 / 48 * taints + 40 + @ not end if
+                            i @ 128 * dict + taint-pre-refs
                             ct-tb-n @
                             with s in
                                 dg-emit i @ 128 * dict + !

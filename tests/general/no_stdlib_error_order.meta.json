@@ -1,0 +1,4 @@
+{
+  "expect_compile_error": true,
+  "description": "an unknown word before a compile-only one in a definition is the error"
+}

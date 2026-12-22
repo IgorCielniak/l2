@@ -3796,6 +3796,13 @@ inline :asm lg-full { lea rax, [rel l2s_vars + 0x45a8]
     sub r12, 8
     mov [r12], rax
 } ;
+# (the refs a definition had when it first used a compile-only word: the
+# ones before it stay when the definition becomes compile-only, as l2c's
+# emission meets them first)
+inline :asm taint-nrefs { lea rax, [rel l2s_vars + 0x45b0]
+    sub r12, 8
+    mov [r12], rax
+} ;
 inline :asm lg-lim { lea rax, [rel l2s_vars + 0xbf0]
     sub r12, 8
     mov [r12], rax
@@ -10306,6 +10313,7 @@ word check-taints
                     t @ @ t @ 8 + @ find-name
                     with c in
                         c @ 0 == if 1 else c @ dict - 128 / 48 * taints + 40 + @ not end if
+                            i @ 128 * dict + taint-pre-refs
                             ct-tb-n @
                             with s in
                                 dg-emit i @ 128 * dict + !
@@ -10319,6 +10327,68 @@ word check-taints
                 end
             end
             i i @ 1 + !
+        end
+    end
+end
+
+#taint-keep-refs [*] -> [*]
+# A definition that became compile-only: its refs kept apart, the ones
+# before the first compile-only word it used for the report of that word
+# (kind 5), the ones after it for --emit-ir's (7), and 6 for refs of the
+# other kinds.
+word taint-keep-refs
+    taint-nrefs @ last-nrefs @ max nrefs @ min
+    with k in
+        last-nrefs @
+        with i in
+            while i @ nrefs @ < do
+                i @ refs entry 48 +
+                dup @ 0 == if i @ k @ < if 5 else 7 end else 6 end !
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+#ref-ir-unknown [* | ref] -> [*]
+# Under --emit-ir, a name a definition that became compile-only used: an
+# error when there is no word of it at all, as l2c's check of the ops.
+word ref-ir-unknown
+    with e in
+        e @ @ c@ '`' == if ret end
+        e @ @ e @ 8 + @ find-name 0 != if ret end
+        e @ @ e @ 8 + @ ct-builtin-id 0 != if ret end
+        e @ ref-unknown
+    end
+end
+
+#taint-pre-refs [* | entry] -> [*]
+# Before the report of the compile-only word a definition used: the error
+# of a name it used before that word (kept by taint-keep-refs), as l2c's
+# emission of the definition meets it first.
+word taint-pre-refs
+    with d in
+        0
+        with i in
+            while i @ nrefs @ < do
+                i @ refs entry
+                with e in
+                    e @ 48 + @ 5 == e @ 40 + @ d @ == and if
+                        e @ @ e @ 8 + @ find-name
+                        dup 0 != if 32 + @ dup 1 == swap 5 == or else drop 1 end
+                        if
+                            e @ @ c@ '`' == if
+                                dg-emit d @ !
+                                dg-col e @ 32 + @ ! dg-len 1 ! dg-line e @ 24 + @ !
+                                "[syntax-quotation-runtime] a quotation is a compile-time value and cannot be compiled into runtime code; mark the word compile-only or keep it out of runtime code"
+                                0 0 e @ 16 + @ e @ 24 + @ fail-at
+                            end
+                            e @ ref-folded? not if e @ ref-unknown end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
         end
     end
 end
@@ -10392,6 +10462,8 @@ word ref-folded?
     with r in
         r @ 48 + @ 0 != if 0 ret end
         r @ 40 + @ 0 == if 0 ret end
+        # (calls written as code, no ops: none folded)
+        rc-plain? not if 0 ret end
         r @ @ r @ 8 + @ bare-operator? not if 0 ret end
         r @ @ r @ 8 + @ find-name if 0 ret end
         r @ 40 + @ rc-rec dup @ swap 8 + @
@@ -10424,6 +10496,11 @@ word check-refs
             with e in
                 e @ 40 + @ dup 0 == if drop 1 else dict - 128 / reached + c@ end
                 with rch in
+                    # (one of a definition that became compile-only: taint-pre-refs's)
+                    e @ 48 + @ 5 >= if
+                        opt-ir @ e @ 48 + @ 6 != and if e @ ref-ir-unknown end
+                        i i @ 1 + ! continue
+                    end
                     e @ 48 + @ 3 == if
                         rch @ if
                             dg-emit e @ 40 + @ !
@@ -10942,6 +11019,8 @@ end
 # check-refs).
 word ref-bad?
     with e in
+        # (one kept for the report of a compile-only word: taint-pre-refs's)
+        e @ 48 + @ 5 >= if 0 ret end
         e @ 48 + @ 4 == if e @ ref-runtime-only? ret end
         e @ 48 + @ 2 == e @ 48 + @ 3 == or if 1 ret end
         e @ @ e @ 8 + @ find-name
@@ -13734,6 +13813,7 @@ word compile-token
             ct-taint @ not if
                 taint-name tok @ ! taint-len tok-len @ !
                 taint-file file @ ! taint-line tok-line @ ! taint-col tok-column !
+                taint-nrefs nrefs @ !
             end
             ct-taint 1 !
             ret
@@ -49019,6 +49099,7 @@ word ct-use
             ct-taint @ not if
                 taint-name tok @ ! taint-len tok-len @ !
                 taint-file file @ ! taint-line tok-line @ ! taint-col tok-column !
+                taint-nrefs nrefs @ !
             end
             ct-taint 1 !
             ret
@@ -49092,6 +49173,7 @@ word compile-time-now
                 ct-taint @ not if
                     taint-name tok @ ! taint-len tok-len @ !
                     taint-file file @ ! taint-line tok-line @ ! taint-col tok-column !
+                    taint-nrefs nrefs @ !
                 end
                 ct-taint 1 !
             else
@@ -50851,7 +50933,7 @@ word compile-word
         end
         on last-on @ !
         last-entry @ rc-drop
-        nrefs last-nrefs @ !
+        taint-keep-refs
         pushed -1 !
         last-entry @ 32 + 6 !
         last-entry @ 88 + -1 !

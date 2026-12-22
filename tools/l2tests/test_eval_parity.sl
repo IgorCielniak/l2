@@ -33,6 +33,8 @@ const SHARDS 4
 #     without the stdlib
 #   tests/general/no_stdlib_ct_pick: eval'd compile-time code has 'pick'
 #     without the stdlib
+#   tests/general/no_stdlib_error_order: eval's session has the stdlib, its
+#     '+' and 'drop' runtime words
 #   tests/general/testlib_junit: the report's program name is argv[0], the
 #     source file under eval
 # and for l2c:
@@ -51,6 +53,7 @@ word known-differences
     "tests/general/start_override" strlist_push
     "tests/general/no_stdlib_ct_operator" strlist_push
     "tests/general/no_stdlib_ct_pick" strlist_push
+    "tests/general/no_stdlib_error_order" strlist_push
     "tests/general/testlib_junit" strlist_push
     l2s? if "tests/general/no_stdlib_stack_word" strlist_push end
     l2s? not if

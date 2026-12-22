@@ -223,3 +223,21 @@ test "an operator without the stdlib is an unknown word at -O0"
         out+err "unknown word '+'" assert-contains
     end
 end
+
+test "the strings of the words left out are left out"
+    # (a word nothing calls is dropped, and the strings only it names with
+    # it: not in the executable)
+    "ds.sl" "import stdlib.sl\nword unused \"zq-dead-text-qz\" puts end\nword main \"zq-live-text-qz\" puts 0 end\n" write-scratch
+    with src srcn in
+        "ds" scratch-path
+        with exe exen in
+            src @ srcn @ exe @ exen @ "" compile
+            exe @ exen @ stdout-of "zq-live-text-qz\n" assert-str=
+            exe @ exen @ file_read drop
+            with a n in
+                a @ n @ "zq-live-text-qz" contains? assert-true
+                a @ n @ "zq-dead-text-qz" contains? assert-false
+            end
+        end
+    end
+end

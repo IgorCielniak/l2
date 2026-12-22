@@ -1,0 +1,4 @@
+{
+  "expect_compile_error": true,
+  "description": "an unknown word's suggestion is no other unknown name"
+}

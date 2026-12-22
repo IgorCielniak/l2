@@ -12506,9 +12506,11 @@ static void ct_intrinsic_diagnostic_raise(CompileTimeVM *vm) {
                                "ct-diagnostic-warning or ct-diagnostic-note", severity);
         ct_trace_error(vm, msg);
     }
-    fprintf(stderr, "error[%s]: %s\n", ct_map_get_or_nil(d, "code").as.str, ct_map_get_or_nil(d, "message").as.str);
+    /* (as any error of compile-time code: at the call, with its notes;
+     * "[code] message" gives the diagnostic's code) */
+    char *msg = str_printf("[%s] %s", ct_map_get_or_nil(d, "code").as.str, ct_map_get_or_nil(d, "message").as.str);
     g_pending_error_diag = ct_make_map(d);
-    exit(1);
+    ct_trace_error(vm, msg);
 }
 
 /* ct-diagnostic-list [*] -> [* | diagnostics]: warnings and notes so far */
@@ -65655,6 +65657,8 @@ static const char *did_you_mean(Dictionary *dict, const char *name) {
     for (size_t i = 0; i < words->cap; i++) {
         Word *w = words->keys && words->keys[i] ? (Word *)words->values[i] : NULL;
         if (!w || w->compile_only || !strcmp(w->name, name) || !strncmp(w->name, "__", 2)) continue;
+        /* (a name only referenced, defined nowhere, is no word to suggest) */
+        if (word_only_mentioned(w) && !w->macro) continue;
         bool space = false;
         for (const char *c = w->name; *c && !space; c++) space = isspace((unsigned char)*c);
         if (space) continue;

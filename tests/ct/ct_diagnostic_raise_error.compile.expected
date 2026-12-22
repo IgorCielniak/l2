@@ -1,0 +1,8 @@
+error[my-code]: it broke
+  --> ct_diagnostic_raise_error.sl:7:29
+    |
+  7 |     list-new diagnostic-new ct-diagnostic-raise
+    |                             ^
+    | = note: compile-time stack: boom -> ct-diagnostic-raise
+
+1 error(s) emitted

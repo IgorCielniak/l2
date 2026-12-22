@@ -38221,7 +38221,8 @@ word b-diag-raise
         end
         ct-tb-n @
         with s in
-            "error[" tb-append d @ "code" map-str-field str-text tb-append "]: " tb-append
+            # ("[code] message": the diagnostic's code its error's)
+            "[" tb-append d @ "code" map-str-field str-text tb-append "] " tb-append
             d @ "message" map-str-field str-text tb-append
             s @ tb-take str-text fail
         end
@@ -56276,19 +56277,26 @@ word epilogue
     c-cbs @ opt-lib @ not and own-start @ not and if put-threads-init end
     opt-rtx @ mod-on @ not and if "l2s_lib_text_hi:" say end
     "section .data" say
-    nstrings @ for
-        nstrings @ r@ -
-        with k in
-            "S" type k @ put-dec ": db " type
-            k @ strings entry dup @ swap 8 + @
-            with a n in
-                # (as l2c writes them: ", " between the bytes)
-                n @ for
-                    a @ n @ + r@ - c@ put-dec ", " type
+    # (the strings the code kept names: none of the dropped words' only)
+    str-used
+    with used in
+        nstrings @ for
+            nstrings @ r@ -
+            with k in
+                used @ if used @ k @ + c@ else 1 end if
+                    "S" type k @ put-dec ": db " type
+                    k @ strings entry dup @ swap 8 + @
+                    with a n in
+                        # (as l2c writes them: ", " between the bytes)
+                        n @ for
+                            a @ n @ + r@ - c@ put-dec ", " type
+                        end
+                    end
+                    "0" say
                 end
             end
-            "0" say
         end
+        used @ if used @ hfree end
     end
     put-flts
     put-late-matches
@@ -62673,6 +62681,76 @@ word dce-labels
             end
             arena @
         end
+    end
+end
+
+#str-ref-next [*, addr, n | i] -> [*, j | k]
+# The next string the text names from i on, as the code does ([rel Sk]):
+# j past its number; j = n when there is none.
+:asm str-ref-next {
+    mov rcx, [r12]
+    mov rdx, [r12 + 8]
+    mov rsi, [r12 + 16]
+    add r12, 8
+.top:
+    lea rax, [rcx + 6]
+    cmp rax, rdx
+    jae .none
+    cmp byte [rsi + rcx], 91
+    jne .next
+    cmp dword [rsi + rcx + 1], 0x206c6572
+    jne .next
+    cmp byte [rsi + rcx + 5], 83
+    jne .next
+    add rcx, 6
+    mov r8, rcx
+    xor eax, eax
+.dig:
+    cmp rcx, rdx
+    jae .none
+    movzx r9d, byte [rsi + rcx]
+    sub r9d, 48
+    cmp r9d, 10
+    jae .end
+    imul rax, rax, 10
+    add rax, r9
+    inc rcx
+    jmp .dig
+.end:
+    cmp rcx, r8
+    je .top
+    cmp byte [rsi + rcx], 93
+    jne .top
+    mov [r12 + 8], rcx
+    mov [r12], rax
+    jmp .out
+.next:
+    inc rcx
+    jmp .top
+.none:
+    mov [r12 + 8], rdx
+    mov qword [r12], 0
+.out:
+}
+;
+
+#str-used [*] -> [* | used]
+# A byte a string, nonzero when the code written names it; 0 (all of
+# them written) when no dead code was dropped.
+word str-used
+    dce-ran @ 0 == nstrings @ 0 == or if 0 ret end
+    nstrings @ halloc
+    dup nstrings @ 0 memset_bytes
+    0
+    with used i in
+        begin
+            obuf @ on @ i @ str-ref-next
+            with j k in
+                j @ on @ >= if used @ ret end
+                k @ nstrings @ < if used @ k @ + 1 c! end
+                i j @ !
+            end
+        again
     end
 end
 

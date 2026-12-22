@@ -328,3 +328,19 @@ test "an error at the input's own line; :doc and :effect of a built-in"
         p @ pty-end 0 assert=
     end
 end
+
+test "an error names no word the compiler made for the input's code"
+    "--repl" pty-start
+    with p in
+        # (l2s runs a line's code as a word of its own, __l2s_top_N: not a
+        # definition of the user's, nor a word of the compile-time stack)
+        p @ "nosuchword 1 +\r" pty-send
+        p @ "word hh nosuchword end immediate\r" pty-send
+        p @ "hh\r" pty-send
+        p @ "1 drop\r" pty-send
+        p @ pty-text "unknown word 'nosuchword'" assert-contains
+        p @ pty-text "__l2s_top_" assert-not-contains
+        p @ pty-text "_repl_" assert-not-contains
+        p @ pty-end 0 assert=
+    end
+end

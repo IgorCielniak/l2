@@ -1,0 +1,11 @@
+error[parser-unexpected-end]: unexpected 'end' at 5:27
+  --> compile_only_extra_end.sl:5:27
+    |
+  5 | word cw 1 if drop end end end
+    |                           ^^^
+    | = note: `end` must close an active definition or control block
+    |
+    = help: remove this `end` or add its matching opener earlier
+    = help: check nesting around `if`/`else`/`for`/`while`/`begin`/`word`
+
+1 error(s) emitted

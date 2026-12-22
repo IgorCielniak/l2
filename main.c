@@ -8929,6 +8929,7 @@ typedef struct { RtMatchTest *tests; size_t n; OpVec *guard; const char *label; 
 typedef struct { bool is_str; RtMatchClause *clauses; size_t n; } RtMatchPlan;
 
 static bool parse_char_literal(const char *lexeme, int64_t *out);
+static bool parse_int_literal(const char *lexeme, int64_t *out, bool *range_error);
 static bool parse_string_literal(const char *lexeme, char **out);
 static void ct_execute_nodes(CompileTimeVM *vm, OpVec *nodes);
 
@@ -9027,6 +9028,13 @@ static RtMatchPlan rt_match_plan(Dictionary *dict, MatchSpec *spec) {
                 t.kind = 3;
             } else if (e->kind == 0) {
                 char *text = NULL;
+                bool big = false;
+                int64_t v;
+                if (!parse_int_literal(e->text, &v, &big) && big) {
+                    char *msg = str_printf("'%s' does not fit in 64 bits (the range is -9223372036854775808 .. "
+                                           "18446744073709551615)", e->text);
+                    rt_match_fail(msg);
+                }
                 if (parse_char_literal(e->text, &t.a) || py_int_literal(e->text, &t.a)) {
                     t.kind = 0;
                     ints = true;
@@ -37236,6 +37244,16 @@ static int64_t g_asm_item_seq = 0;
 
 typedef struct { AsmItem *data; size_t len, cap; } AsmItemVec;
 
+/* A label defined at this place of the section already: nothing but labels
+ * after it (nasm takes a label defined again where it is). */
+static bool asm_label_here(const AsmItemVec *sec, const char *name) {
+    for (size_t i = sec->len; i-- > 0;) {
+        if (sec->data[i].kind != 'l') return false;
+        if (sec->data[i].name && !strcmp(sec->data[i].name, name)) return true;
+    }
+    return false;
+}
+
 typedef struct { char **keys; int64_t *values; size_t len, cap; StrMap index; } AsmEqus;  /* (index: name -> i + 1) */
 
 /* The DWARF sections the own assembler writes (not loaded; each one's
@@ -38328,9 +38346,14 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
                 memset(&label, 0, sizeof label);
                 label.kind = 'l';
                 label.name = asm_qualify(name, scope);
-                if (strmap_has(&labels, label.name)) own_asm_fail("the label %s is defined twice", label.name);
-                strmap_set(&labels, label.name, (void *)1);
-                ASM_PUSH_ITEM(current, label);
+                bool again = strmap_has(&labels, label.name);
+                if (again && !asm_label_here(current, label.name)) own_asm_fail("the label %s is defined twice", label.name);
+                if (again) {
+                    free(label.name);
+                } else {
+                    strmap_set(&labels, label.name, (void *)1);
+                    ASM_PUSH_ITEM(current, label);
+                }
                 rest = line + nl + 1;
                 while (*rest == ' ' || *rest == '\t') rest++;
                 free(name);
@@ -38354,9 +38377,14 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
                     memset(&label, 0, sizeof label);
                     label.kind = 'l';
                     label.name = asm_qualify(name, scope);
-                    if (strmap_has(&labels, label.name)) own_asm_fail("the label %s is defined twice", label.name);
-                    strmap_set(&labels, label.name, (void *)1);
-                    ASM_PUSH_ITEM(current, label);
+                    bool again = strmap_has(&labels, label.name);
+                    if (again && !asm_label_here(current, label.name)) own_asm_fail("the label %s is defined twice", label.name);
+                    if (again) {
+                        free(label.name);
+                    } else {
+                        strmap_set(&labels, label.name, (void *)1);
+                        ASM_PUSH_ITEM(current, label);
+                    }
                     free(name);
                     rest = q;
                     break;
@@ -56034,28 +56062,34 @@ static void match_elem_names(MatchElem *elems, size_t n, StrVec *names) {
 
 /* One end of `lo..hi`: hex with 0x, else decimal (as the Python
  * compiler's _match_range_end). */
-static bool match_range_end(const char *s, size_t n, int64_t *out) {
+/* (big set when it does not fit in 64 bits, as an integer literal's
+ * range: -9223372036854775808 .. 18446744073709551615) */
+static bool match_range_end(const char *s, size_t n, int64_t *out, bool *big) {
     bool neg = n && s[0] == '-';
     size_t i = neg ? 1 : 0;
     bool hex = n > i + 2 && s[i] == '0' && (s[i + 1] == 'x' || s[i + 1] == 'X');
     if (hex) i += 2;
     if (i >= n) return false;
     uint64_t v = 0;
+    uint64_t base = hex ? 16 : 10;
     for (; i < n; i++) {
         int d = isdigit((unsigned char)s[i]) ? s[i] - '0' : (hex && isxdigit((unsigned char)s[i]))
                 ? (tolower((unsigned char)s[i]) - 'a' + 10) : -1;
         if (d < 0) return false;
-        v = v * (hex ? 16 : 10) + (uint64_t)d;
+        if (v > (UINT64_MAX - (uint64_t)d) / base) *big = true;
+        v = v * base + (uint64_t)d;
     }
-    *out = neg ? -(int64_t)v : (int64_t)v;
+    if (neg && v > (uint64_t)1 << 63) *big = true;
+    *out = neg ? (int64_t)(0 - v) : (int64_t)v;
     return true;
 }
 
 /* `lo..hi` in a match pattern: an integer from lo to hi, both included. */
-static bool match_range(const char *lx, int64_t *lo, int64_t *hi) {
+static bool match_range(const char *lx, int64_t *lo, int64_t *hi, bool *big) {
     const char *dots = strstr(lx, "..");
     if (!dots || dots == lx || !dots[2] || strstr(dots + 2, "..")) return false;
-    return match_range_end(lx, (size_t)(dots - lx), lo) && match_range_end(dots + 2, strlen(dots + 2), hi);
+    *big = false;
+    return match_range_end(lx, (size_t)(dots - lx), lo, big) && match_range_end(dots + 2, strlen(dots + 2), hi, big);
 }
 
 /* The elements of a pattern, tokens [first, last): comma-separated
@@ -56064,6 +56098,7 @@ static MatchElem *match_parse_elems(Token *tokens, size_t first, size_t last, To
     MatchElem *elems = NULL;
     size_t len = 0, cap = 0;
     bool expect_element = true;
+    bool big = false;
     for (size_t i = first; i < last; i++) {
         const char *lx = tokens[i].lexeme;
         if (!expect_element) {
@@ -56102,8 +56137,13 @@ static MatchElem *match_parse_elems(Token *tokens, size_t first, size_t last, To
             char *msg = str_printf("'%s' ends with the rewrite quantifier '%c'; write '\\%s' for the literal", lx,
                                    lx[strlen(lx) - 1], lx);
             parser_match_error(tokens[i], msg);
-        } else if (match_range(lx, &elem.lo, &elem.hi)) {
+        } else if (match_range(lx, &elem.lo, &elem.hi, &big)) {
             elem.kind = 4;
+            if (big) {
+                char *msg = str_printf("the range '%s' does not fit in 64 bits (the range is "
+                                       "-9223372036854775808 .. 18446744073709551615)", lx);
+                parser_match_error(tokens[i], msg);
+            }
             if (elem.lo > elem.hi) {
                 char *msg = str_printf("empty range '%s' (its start is past its end)", lx);
                 parser_match_error(tokens[i], msg);
@@ -70532,6 +70572,13 @@ have_asm:
     mkdir_parents(temp_dir);
     stem_lock(temp_dir, stem);
     const char *base = strrchr(output, '/');
+    /* (the output's directory made for every artifact and backend: the
+     * linker, ar and cp do not make it) */
+    if (base && base != output) {
+        char *dir = ct_strndup(output, (size_t)(base - output));
+        mkdir_parents(dir);
+        free(dir);
+    }
     base = base ? base + 1 : output;
     /* As the Python compiler: the assembly and the object are named after
      * the source, the link stamp after the output. */
@@ -70552,12 +70599,6 @@ have_asm:
     if (strcmp(backend, "nasm") != 0) {
         if (debug && !asm_has_dwarf(asm_text)) own_reason = "--debug";
         if (!own_reason && strcmp(artifact, "exe") == 0 && !user_libs && !emit_pie && !emit_libc_main) {
-            const char *slash = strrchr(output, '/');
-            if (slash && slash != output) {
-                char *dir = ct_strndup(output, (size_t)(slash - output));
-                mkdir_parents(dir);
-                free(dir);
-            }
             /* (up to date: the same assembly built the same way, and the
              * output newer than it) */
             char *own_stamp = str_printf("own %s strip=%d\nout=%s\n", backend, g_link_strip, out_abs);

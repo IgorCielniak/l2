@@ -1,0 +1,9 @@
+error[match-pattern-invalid]: the range '-9223372036854775809..0' does not fit in 64 bits (the range is -9223372036854775808 .. 18446744073709551615) at 15:6
+  --> match_range_too_big.sl:15:6
+     |
+  15 |     [-9223372036854775809..0] => 1 puti
+     |      ^^^^^^^^^^^^^^^^^^^^^^^
+     | = note: while parsing definition 'main'
+     | = note: inside 'match' block opened at 14:5
+
+1 error(s) emitted

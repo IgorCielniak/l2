@@ -1,0 +1,10 @@
+error[match-pattern-invalid]: the range '1..99999999999999999999' does not fit in 64 bits (the range is -9223372036854775808 .. 18446744073709551615) at 6:6
+  --> match_pattern_range_too_big.sl:6:6
+    |
+  6 |     [1..99999999999999999999] => `1` emit
+    |      ^^^^^^^^^^^^^^^^^^^^^^^
+    | = note: while parsing definition 'm'
+    | = note: while parsing macro 'm'
+    | = note: inside 'match' block opened at 5:3
+
+1 error(s) emitted

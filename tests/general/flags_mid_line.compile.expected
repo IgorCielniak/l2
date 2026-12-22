@@ -1,0 +1,8 @@
+error[emission-top-level-form]: unknown word 'flags' outside a definition
+  --> flags_mid_line.sl:5:17
+    |
+  5 | word main 0 end flags "-O0"
+    |                 ^
+    | = note: only definitions (word, :asm, ...) may appear at the top level
+
+1 error(s) emitted

@@ -722,6 +722,21 @@ test "xchg eax, eax zero-extends (not 90, a nop)"
     native-run "4294967295\n" assert-str=
 end
 
+test "a label defined again where it is: taken, as nasm takes it"
+    l2c-path "the compiler under test" require
+    "import stdlib.sl\n:asm zz {\n    jmp foo\nfoo:\nbar:\nfoo:\n    mov rax, 7\n    sub r12, 8\n    mov [r12], rax\n}\n;\nword main zz puti cr 0 end\n"
+    native-run "7\n" assert-str=
+end
+
+test "a label defined again elsewhere: left to nasm, which refuses it"
+    l2c-path "the compiler under test" require
+    need-nasm
+    "import stdlib.sl\n:asm zz {\nfoo:\n    nop\nfoo:\n    ret\n}\n;\nword main zz 0 end\n"
+    "--no-asm-opt" native-build
+    code 0 assert!=
+    fell-back "the label foo is defined twice" assert-str=
+end
+
 test "expressions: precedence, %define from its line on, escapes in `...` constants"
     l2c-path "the compiler under test" require
     strlist_new

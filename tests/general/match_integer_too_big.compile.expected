@@ -1,0 +1,8 @@
+error[match-pattern-invalid]: '99999999999999999999' does not fit in 64 bits (the range is -9223372036854775808 .. 18446744073709551615)
+  --> match_integer_too_big.sl:5:5
+    |
+  5 |   1 match
+    |     ^
+    | = note: while emitting 'main'
+
+1 error(s) emitted

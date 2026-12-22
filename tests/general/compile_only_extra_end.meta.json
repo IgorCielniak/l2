@@ -1,0 +1,4 @@
+{
+  "expect_compile_error": true,
+  "description": "an end after a compile-only word's own end closes nothing"
+}

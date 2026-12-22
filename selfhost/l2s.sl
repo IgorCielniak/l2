@@ -8127,15 +8127,19 @@ word stack-note
                                 drop
                             end
                         else
-                            shown @ if " -> " tb-append end
-                            fr @ @ fr @ 8 + @ tb-append
-                            shown 1 !
+                            # (not l2s's own words of the top level's code)
+                            fr @ @ fr @ 8 + @ "__l2s_top_" starts? not if
+                                shown @ if " -> " tb-append end
+                                fr @ @ fr @ 8 + @ tb-append
+                                shown 1 !
+                            end
                         end
                     end
                     i i @ 1 + !
                 end
+                shown @
             end
-            s @ tb-take str-text note+
+            if s @ tb-take str-text note+ else ct-tb-n s @ ! end
         end
     end
 end
@@ -8189,8 +8193,11 @@ word context-notes
             s @ tb-take str-text note+
             ret
         end
-        # (not the top level's: l2c's is no definition)
-        cur-def @ 0 != cur-def @ top-entry @ != and if
+        # (not the top level's, nor l2s's own words of its code: l2c's is
+        # no definition)
+        cur-def @ 0 != cur-def @ top-entry @ != and
+        dup if cur-def @ @ cur-def @ 8 + @ "__l2s_top_" starts? not and end
+        if
             "while parsing definition '" tb-append cur-def @ @ cur-def @ 8 + @ tb-append "'" tb-append
             s @ tb-take str-text note+
         end
@@ -13870,7 +13877,7 @@ end
 # words run in the run word, as l2c's in its top-level definition).
 word top-stop?
     "word" tok= ":asm" tok= or ":py" tok= or "import" tok= or "const" tok= or
-    "extern" tok= or "flags" tok= or "callback" tok= or "cimport" tok= or
+    "extern" tok= or "flags" tok= tok @ first-on-line? and or "callback" tok= or "cimport" tok= or
     "struct" tok= or "cstruct" tok= or "cunion" tok= or "immediate" tok= or
     "compile-only" tok= or "on-event" tok= or "emit-event" tok= or
     "compile-time" tok= or "noinline" tok= or "noreturn" tok= or "returns-twice" tok= or "preserve" tok= or
@@ -14728,6 +14735,18 @@ word pattern-fail
     end
 end
 
+#pattern-big-fail [*, line | column] -> (does not return)
+# The token is an integer that does not fit in 64 bits (l2c's error, at
+# the match).
+word pattern-big-fail
+    ct-tb-n @
+    with l c s in
+        "[match-pattern-invalid] '" tb-append tok @ tok-len @ tb-append
+        "' does not fit in 64 bits (the range is -9223372036854775808 .. 18446744073709551615)" tb-append
+        s @ tb-take str-text l @ c @ match-emit-fail
+    end
+end
+
 #pattern-error-at [*, start, line, column | len] -> (does not return)
 # The text from start on in ct-tb, an error of a pattern as l2c's parser
 # has it ("... at L:C"), at that place.
@@ -14785,10 +14804,11 @@ end
 
 #pattern-range-end [*, addr | n] -> [*, value | ok]
 # One end of a pattern's lo..hi: decimal, or hex after 0x, after an
-# optional '-' (as l2c's).
+# optional '-' (as l2c's); ok 2 when it does not fit in 64 bits (as an
+# integer literal's range).
 word pattern-range-end
-    0 0 0
-    with a n i v hex in
+    0 0 0 0
+    with a n i v hex big in
         n @ 0 > if
             a @ c@ '-' == if i 1 ! end
         end
@@ -14803,11 +14823,16 @@ word pattern-range-end
             while i @ n @ < do
                 a @ i @ + c@ digit-value
                 dup base @ >= if drop 0 0 ret end
+                dup v @ base @ fits? not if big 1 ! end
                 v v @ base @ * rot + !
                 i i @ 1 + !
             end
         end
-        a @ c@ '-' == if 0 v @ - else v @ end 1
+        a @ c@ '-' == if
+            v @ 0 < v @ 1 63 shl != and if big 1 ! end
+            0 v @ -
+        else v @ end
+        big @ if 2 else 1 end
     end
 end
 
@@ -14869,21 +14894,32 @@ end
 # The test of a number (or a range of them, lo..hi as l2c's parser reads
 # it: else the text is a value), in the match at line and column.
 word number-test
-    tok @ tok-len @ 0 0 0
-    with ml mc a n k rlo rhi in
+    tok @ tok-len @ 0 0 0 0
+    with ml mc a n k rlo rhi rbig in
         # (the first "..")
         0
         while dup n @ 1 - < if a @ over + dup c@ '.' == swap 1 + c@ '.' == and not else 0 end do 1 + end
         k swap !
         k @ n @ 1 - < if
             k @ 0 > k @ 2 + n @ < and if a @ k @ + 2 + n @ k @ - 2 - ".." has-text? not else 0 end
-            if a @ k @ pattern-range-end swap rlo swap ! else 0 end
-            if a @ k @ + 2 + n @ k @ - 2 - pattern-range-end swap rhi swap ! else 0 end
+            if a @ k @ pattern-range-end dup 2 == if rbig 1 ! end swap rlo swap ! else 0 end
+            if
+                a @ k @ + 2 + n @ k @ - 2 - pattern-range-end dup 2 == if rbig 1 ! end swap rhi swap !
+            else 0 end
             not if k n @ ! end
         end
         k @ n @ 1 - < if
             rlo @ rhi @ new-label
             with hit lo hi out in
+                rbig @ if
+                    ct-tb-n @
+                    with s in
+                        "[match-pattern-invalid] the range '" tb-append a @ n @ tb-append
+                        "' does not fit in 64 bits (the range is -9223372036854775808 .. 18446744073709551615) at " tb-append
+                        tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                        s @ tb-take str-text fail-here
+                    end
+                end
                 lo @ hi @ > if
                     ct-tb-n @
                     with s in
@@ -14902,6 +14938,7 @@ word number-test
                 out @ def-label
             end
         else
+            int-literal nip nip if ml @ mc @ pattern-big-fail end
             pattern-value? if
                 "    mov rax, [r12]" say
                 dup 0 swap 0 0 0 mn-test put-cmp
@@ -26591,6 +26628,10 @@ word ct-compile-body-read
         cur r @ @ ! src-end r @ 8 + @ ! lineno r @ 16 + @ ! file r @ 24 + @ !
         mfloor mdepth @ !
         ct-seq r @ 48 + @ ct-expect
+        # (a word's body ended before the end the look ahead took for its
+        # last (ct-word-ahead-scan goes on past an end of no block): an end
+        # after it is l2c's parser's at the top level, an error)
+        r @ 48 + @ 0 == r @ 64 + @ 0 != and if r @ 64 + @ ct-stray-end end
         7 0 cg-op
         cg-n @ 16 * 16 + ct-alloc
         dup cg-slots @ !
@@ -26605,6 +26646,27 @@ word ct-compile-body-read
         ct-xend oxe @ ! ct-regular org @ ! ct-body-at oba @ ! ct-body-line obl @ ! ct-body-def obd @ !
         # (the body's text read: not the parser's tokens)
         tok-count otc @ !
+    end
+end
+
+#ct-stray-end [* | limit] -> [*]
+# The tokens up to limit, after a compile-time word's body: an end among
+# them is the parser's error.
+word ct-stray-end
+    with lim in
+        begin
+            token
+            tok-len @ 0 == tok @ lim @ >= or if ret end
+            "end" tok= if
+                ct-tb-n @
+                with s in
+                    # (outside the definition, as l2c's parser reads it)
+                    cur-def 0 !
+                    "[parser-unexpected-end] unexpected 'end'" tb-append
+                    s @ tok-line @ tok-column tok-len @ pattern-error-at
+                end
+            end
+        again
     end
 end
 
@@ -27585,10 +27647,11 @@ word elem-set
 end
 
 #range-end [*, addr | n] -> [*, value | flag]
-# One end of lo..hi (hex with 0x, else decimal).
+# One end of lo..hi (hex with 0x, else decimal); flag 2 when it does not
+# fit in 64 bits (as an integer literal's range).
 word range-end
-    0 0 10
-    with a n neg v base in
+    0 0 10 0
+    with a n neg v base big in
         n @ 0 > if
             a @ c@ '-' == if
                 neg 1 ! a a @ 1 + ! n n @ 1 - !
@@ -27607,15 +27670,17 @@ word range-end
             dup base @ >= if
                 drop 0 0 ret
             end
+            dup v @ base @ fits? not if big 1 ! end
             v v @ base @ * rot + !
             a a @ 1 + !
         end
         neg @ if
+            v @ 0 < v @ 1 63 shl != and if big 1 ! end
             0 v @ -
         else
             v @
         end
-        1
+        big @ if 2 else 1 end
     end
 end
 
@@ -27640,13 +27705,21 @@ word parse-range
         d @ 2 + n @ >= if
             0 ret
         end
-        a @ d @ range-end not if
-            drop 0 ret
-        end
-        a @ d @ + 2 + n @ d @ - 2 - range-end not if
+        a @ d @ range-end dup not if
             drop drop 0 ret
         end
-        with lo hi in
+        a @ d @ + 2 + n @ d @ - 2 - range-end dup not if
+            drop drop drop drop 0 ret
+        end
+        with lo lf hi hf in
+            lf @ 2 == hf @ 2 == or if
+                ct-tb-n @
+                with s in
+                    "the range '" tb-append a @ n @ tb-append
+                    "' does not fit in 64 bits (the range is -9223372036854775808 .. 18446744073709551615)" tb-append
+                    ti @ s @ tb-take str-text pat-fail
+                end
+            end
             lo @ hi @ > if
                 ct-tb-n @
                 with s in
@@ -52296,7 +52369,9 @@ word compile-forms
         "extern" tok= if
             compile-extern continue
         end
-        "flags" tok= if
+        # (a flags line's: one in a line, after other text, is a word as
+        # any other, as l2c's)
+        "flags" tok= tok @ first-on-line? and if
             compile-flags continue
         end
         "callback" tok= if
@@ -66548,12 +66623,41 @@ word oa-blob
     end
 end
 
+#oa-label-here? [*, id | e] -> [* | flag]
+# The label (its entry e) defined at this place already: in this section,
+# nothing between but labels (nasm takes a label defined again where it
+# is).
+word oa-label-here?
+    with id e in
+        e @ 32 + @ oa-sect @ != if 0 ret end
+        oa-sect @ 2 == if e @ 40 + @ oa-db 8 + @ == ret end
+        oa-sect @ 3 == if e @ 40 + @ oa-bssn @ == ret end
+        oa-sect @ 5 >= if e @ 40 + @ oa-gb 8 + @ oa-sect @ 5 - oa-gstart - == ret end
+        oa-sect @ 1 != if 0 ret end
+        oa-items @ oa-items 8 + @ + 32 -
+        with p in
+            while p @ oa-items @ >= if p @ @ 0xff band 3 == else 0 end do
+                p @ 8 + @ id @ == if 1 ret end
+                p p @ 32 - !
+            end
+        end
+        0
+    end
+end
+
 #oa-label [* | id] -> [*]
 # The label defined here, in the section read.
 word oa-label
     dup oa-sym@
     with id e in
-        e @ 24 + @ 1 band if "a label defined twice: " id @ oa-name oa-fail2 ret end
+        e @ 24 + @ 1 band if
+            id @ e @ oa-label-here? if ret end
+            # (l2c's words: "the label NAME is defined twice")
+            oa-why @ if ret end
+            pool-free @ >r
+            "the label " pool-str id @ oa-name pool-str " is defined twice" pool-str 0 pool-byte
+            oa-why r> ! ret
+        end
         e @ 24 + dup @ 1 bor !
         e @ 32 + oa-sect @ !
         e @ 48 + oa-seq @ !
@@ -75429,6 +75533,9 @@ word write-output
                 mod-on @ if write-interface end
                 ret
             end
+            # (the output's directory made for every artifact and backend:
+            # ld, ar and cp do not make it)
+            out-path @ oa-mkdirs
             # (the own assembler, --backend native: the executable, or the
             # object nasm would write)
             op @ oa-step

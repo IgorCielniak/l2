@@ -769,3 +769,28 @@ test "--run and refusals"
         rc 0 assert!=
     end
 end
+
+#build-into [*, src, src_len, out, out_len, opt, opt_len, value | value_len] -> [*]
+# A check: the source built to the output (a path in the scratch
+# directory) with the option and its value succeeds, the output there.
+word build-into
+    with s sn o on f fn v vn in
+        compile s @ sn @ cmd_arg "-o" cmd_arg o @ on @ scratch-path cmd_arg
+        f @ fn @ cmd_arg v @ vn @ cmd_arg temp-dir run
+        assert-ok
+        o @ on @ scratch-path exists? assert-true
+    end
+end
+
+test "an output in a directory that is not there"
+    # The output's directory is made for every artifact and backend: ld,
+    # ar and cp do not make it.
+    "od.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
+    with s sn in
+        s @ sn @ "od1/a/x" "--artifact" "exe" build-into
+        s @ sn @ "od2/a/x.so" "--artifact" "shared" build-into
+        s @ sn @ "od3/a/x.a" "--artifact" "static" build-into
+        s @ sn @ "od4/a/x.o" "--artifact" "obj" build-into
+        "nasm" have? if s @ sn @ "od6/a/x" "--backend" "nasm" build-into end
+    end
+end

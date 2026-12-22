@@ -1,0 +1,4 @@
+{
+  "expect_compile_error": true,
+  "description": "flags after other text on its line is no flags line"
+}

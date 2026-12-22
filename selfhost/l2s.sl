@@ -3759,8 +3759,18 @@ inline :asm edges { mov rax, [rel l2s_vars + 0x32d8]
 inline :asm lg-buf { mov rax, [rel l2s_vars + 0x32a8]
     sub r12, 8
     mov [r12], rax
-} ;      # (its slot's 256 MiB: the match guards' ops in the first 8, lg-guards,
-         # then the definitions' from lg-start-at on, lg-log-init)
+} ;      # (a mapping of its own, lg-log-init: the match guards' ops in the
+         # first 8 MiB, lg-guards, then the definitions'; its slot's 256 MiB
+         # in the region when that cannot be mapped)
+inline :asm lg-buf-cell { lea rax, [rel l2s_vars + 0x32a8]
+    sub r12, 8
+    mov [r12], rax
+} ;
+# (the guard page at the end of the log's own mapping: 0 without one)
+inline :asm lg-guard-page { lea rax, [rel l2s_vars + 0x45b8]
+    sub r12, 8
+    mov [r12], rax
+} ;
 inline :asm lg-pend { mov rax, [rel l2s_vars + 0x3310]
     sub r12, 8
     mov [r12], rax
@@ -3958,10 +3968,31 @@ inline word lg-guards 0x7fffe0 end
 
 #lg-log-init [*] -> [*]
 # The log made ready: the definitions' ops from lg-guards on, up to near
-# the end of its slot (its pages given as they are used).
+# the end of a mapping of its own (its pages given as they are used): of
+# 1 TiB, else 64 GiB, else 4 GiB, else its slot in the region.
 word lg-log-init
     lg-n @ lg-guards < if lg-n lg-guards ! end
     lg-lim 0xfff0000 !
+    0x10000000000 lg-map-try if ret end
+    0x1000000000 lg-map-try if ret end
+    0x100000000 lg-map-try drop
+end
+
+#lg-map-try [* | size] -> [* | ok]
+# The log moved to a mapping of that size of its own (it has no ops yet),
+# its last page a guard: 0 when it cannot be mapped.
+word lg-map-try
+    with n in
+        0 n @ 3 0x4022 -1 0 syscall.mmap
+        with a in
+            a @ 0 < if 0 ret end
+            lg-buf-cell a @ !
+            a @ n @ + 4096 - lg-guard-page !
+            lg-guard-page @ 4096 0 syscall.mprotect drop
+            lg-lim n @ 0x10000 - !
+            1
+        end
+    end
 end
 
 #lg-guard [* | match] -> [*]
@@ -35460,6 +35491,8 @@ end
 word on-fault
     ecap-end
     fault-addr @ l2s-base @ - guard-table
+    # (the log's own mapping's guard)
+    lg-guard-page @ dup if fault-addr @ swap - 4096 u< end if 2drop "lg-buf" end
     dup if
         with a n in
             2 "l2s: out of room: its table '" syscall.write drop 2 a @ n @ syscall.write drop

@@ -3986,6 +3986,8 @@ word lg-map-try
         0 n @ 3 0x4022 -1 0 syscall.mmap
         with a in
             a @ 0 < if 0 ret end
+            # (left out of a core dump: a crash's dump walks none of it)
+            a @ n @ 16 3 28 syscall drop
             lg-buf-cell a @ !
             a @ n @ + 4096 - lg-guard-page !
             lg-guard-page @ 4096 0 syscall.mprotect drop

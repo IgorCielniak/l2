@@ -100,5 +100,11 @@ word main
     dup SIGKILL kill_tree puti 32 putc
     0 waitpid nip dup wifsignaled puti dup wtermsig puti cr drop
     cmd_free
+
+    # cmd_wait_status: the wait status, and -110 past the time limit
+    "sh" cmd_new "-c" cmd_arg "exit 3" cmd_arg dup -1 -1 -1 cmd_spawn_fds
+    over swap cmd_wait_status dup wifexited puti wexitstatus puti cr cmd_free
+    "sleep" cmd_new "30" cmd_arg 200 cmd_timeout dup -1 -1 -1 cmd_spawn_fds
+    over swap cmd_wait_status puti cr cmd_free
     0
 end

@@ -42,6 +42,7 @@ import process.sl
 import time.sl
 import termios.sl
 import threads.sl
+import argparse.sl
 
 # ---------------------------------------------------------------------------
 #  Strings
@@ -159,21 +160,21 @@ end
 #slurp [*, path | pathn] -> [*, addr, len | ok]
 # The whole file (a new string), or 0 0 0.
 word slurp
-    str_copy file_read dup 0 == if drop 2drop 0 0 0 end
+    file_read dup 0 == if drop 2drop 0 0 0 end
 end
 
 #spit [*, path, pathn, data | datan] -> [*]
 # Writes the file, making its directory first.
 word spit
     with p pn d dn in
-        p @ pn @ path_dir str_copy mkdir_p drop
-        p @ pn @ str_copy d @ dn @ file_write drop
+        p @ pn @ path_dir mkdir_p drop
+        p @ pn @ d @ dn @ file_write drop
     end
 end
 
 #exists [*, path | pathn] -> [* | flag]
 # Whether there is a file (or directory) at the path.
-word exists str_copy exists? end
+word exists exists? end
 
 #with-ext [*, src, srcn, ext | extn] -> [*, addr | len]
 # The source's path with ".sl" replaced by ext (Path.with_suffix).
@@ -187,15 +188,9 @@ end
 # The file name without its last suffix.
 word stem path_base path_stem end
 
-#join-path [*, a, an, b | bn] -> [*, addr | len]
-# a/b.
-word join-path
-    with a an b bn in a @ an @ "/" b @ bn @ s+3 end
-end
-
 #dir? [*, path | pathn] -> [* | flag]
 # Whether the path is a directory.
-word dir? str_copy is_dir? end
+word dir? is_dir? end
 
 #find-files [*, sl, dir, dirn, suffix, suffixn | nested] -> [* | sl]
 # Adds the files under dir (nested: at every depth; else only dir's own)
@@ -203,12 +198,12 @@ word dir? str_copy is_dir? end
 # entries by name, a subdirectory's files after its name.
 word find-files
     with sl d dn sx sxn nested in
-        d @ dn @ str_copy listdir dup 0 < if drop sl @ ret end
+        d @ dn @ listdir dup 0 < if drop sl @ ret end
         with dl in
             dl @ dl_len for
                 dl @ dl_len r@ - dl @ over dl_name
                 with i en enn in
-                    d @ dn @ en @ enn @ join-path
+                    d @ dn @ en @ enn @ path_join
                     with p pn in
                         dl @ i @ dl_type
                         dup DT_DIR == swap DT_UNKNOWN == p @ pn @ dir? and or if
@@ -395,7 +390,7 @@ end
 #c-binary [* | c] -> [*, addr | len]
 # Where the case's program is built.
 word c-binary
-    c-binary-name g_build @ g_buildn @ 2swap join-path
+    c-binary-name g_build @ g_buildn @ 2swap path_join
 end
 
 #c-result [*, c, status, stage, stagen, msg, msgn, det | detn] -> [*]
@@ -768,8 +763,8 @@ end
 word doc-cases
     with out in
         strlist_new g_doc_outputs swap !
-        strlist_new g_root @ g_rootn @ "README.md" join-path "README.md" md-examples
-        strlist_new g_root @ g_rootn @ "docs" join-path ".md" 1 find-files
+        strlist_new g_root @ g_rootn @ "README.md" path_join "README.md" md-examples
+        strlist_new g_root @ g_rootn @ "docs" path_join ".md" 1 find-files
         with ex mds in
             mds @ sort-paths drop
             mds @ strlist_len for
@@ -780,7 +775,7 @@ word doc-cases
             end
             ex @ strlist_len 0 == if out @ ret end
             g_docdir @ g_docdirn @ dir? if g_docdir @ g_docdirn @ rm_tree drop end
-            g_docdir @ g_docdirn @ str_copy mkdir_p drop
+            g_docdir @ g_docdirn @ mkdir_p drop
             strlist_new 64 alloc
             with seen digest in
                 0
@@ -796,7 +791,7 @@ word doc-cases
                                 not if
                                     seen @ d @ dn @ str_copy strlist_push seen swap !
                                     "readme_" l @ ln @ doc-slug str_cat "_" d @ dn @ s+3
-                                    g_docdir @ g_docdirn @ 2swap join-path
+                                    g_docdir @ g_docdirn @ 2swap path_join
                                     with base basen in
                                         base @ basen @ ".sl" str_cat 2dup s @ sn @ spit
                                         out @ -rot strlist_push out swap !
@@ -855,7 +850,7 @@ word resolve
     with p pn in
         p @ pn @ "./" starts_with? if p @ 2 + p swap ! pn @ 2 - pn swap ! end
         while pn @ 1 > if p @ pn @ + 1 - c@ '/' == else 0 end do pn @ 1 - pn swap ! end
-        p @ c@ '/' == if p @ pn @ str_copy else g_root @ g_rootn @ p @ pn @ join-path end
+        p @ c@ '/' == if p @ pn @ str_copy else g_root @ g_rootn @ p @ pn @ path_join end
     end
 end
 
@@ -1059,8 +1054,8 @@ word find-program
         with dirs in
             0 0 0
             dirs @ strlist_len for
-                dirs @ dirs @ strlist_len r@ - strlist_get p @ pn @ join-path
-                2dup str_copy is_file? 3 pick 0 == and if
+                dirs @ dirs @ strlist_len r@ - strlist_get p @ pn @ path_join
+                2dup is_file? 3 pick 0 == and if
                     2swap 2drop rot drop 1
                 else
                     2drop
@@ -1124,134 +1119,132 @@ word errno-text
     "[Errno " rot int>s "]" s+3
 end
 
-#read-into [*, sb | fd] -> [*, sb | n]
-# Reads what the descriptor has (up to 64 KiB) onto the buffer.
-word read-into
-    with sb fd in
-        sb @ 65536 strbuf_reserve drop
-        fd @ sb @ strbuf_data sb @ strbuf_len + 65536 syscall.read
-        dup 0 > if sb @ 8 + over sb @ strbuf_len + ! end
-        sb @ swap
+#g_child                the pid of the command this process runs (0: none)
+global g_child
+
+#on-interrupt [* | sig] -> [*]
+# Ctrl-C or SIGTERM: the command's whole tree is killed, and this process
+# ends.
+word on-interrupt
+    g_child @ if g_child @ SIGKILL kill_tree drop end
+    128 + syscall.exit_group drop
+end
+callback void on-interrupt(int sig)
+
+#cmd-environment [*, cmd | env] -> [* | cmd]
+# Gives the command exactly the environment list ("NAME=value" strings):
+# every variable of this program's environment is removed, then these set.
+word cmd-environment
+    with cmd env in
+        envp
+        with e in
+            while e @ @ do
+                e @ @ dup strlen 2dup '=' index_of_byte
+                dup 0 >= if nip cmd @ -rot cmd_unset_env drop else drop 2drop end
+                e @ 8 + e swap !
+            end
+        end
+        env @ strlist_len for
+            env @ env @ strlist_len r@ - strlist_get
+            2dup '=' index_of_byte
+            with a n eq in
+                eq @ 0 >= if cmd @ a @ eq @ a @ eq @ + 1 + n @ eq @ - 1 - cmd_env drop end
+            end
+        end
+        cmd @
     end
 end
 
-#poll-entry [*, addr | fd] -> [*]
-# Writes a struct pollfd waiting for input on fd (-1: none).
-word poll-entry
-    0xffffffff band 4294967296 bor !
+#capture-file [* | fd] -> [*, addr | len]
+# What a command wrote to the anonymous file, from its start, as a new
+# string; the descriptor is closed.
+word capture-file
+    dup 0 0 syscall.lseek drop
+    dup fd_read_all drop
+    rot syscall.close drop
 end
 
-#revents [* | addr] -> [* | revents]
-# The events a struct pollfd reports.
-word revents @ 48 shr 0xffff band end
+#status-code [* | status] -> [* | code]
+# A wait status as an exit status (-SIG for a signal).
+word status-code
+    0xffff band
+    dup 0x7f band 0 == if 8 shr 0xff band else 0x7f band neg end
+end
+
+#timeout-note [*, addr, len | ms] -> [*, addr | len]
+# The stderr with the note "<timed out after S.SSs>" on a line of its own,
+# as a new string.
+word timeout-note
+    with a n tmo in
+        n @ 64 + strbuf_new
+        with sb in
+            sb @ a @ n @ strbuf_append drop
+            n @ 0 > if
+                sb @ strbuf_str + 1 - c@ 10 != if sb @ 10 strbuf_append_char drop end
+            end
+            sb @ "<timed out after " strbuf_append tmo @ 1000 / strbuf_append_int "." strbuf_append drop
+            tmo @ 1000 % dup 0 == if drop sb @ "0" strbuf_append drop else
+                dup 100 % 0 == if sb @ swap 100 / strbuf_append_int drop else
+                    dup 10 % 0 == if
+                        10 / dup 10 < if sb @ "0" strbuf_append drop end sb @ swap strbuf_append_int drop
+                    else
+                        dup 100 < if sb @ "0" strbuf_append drop end
+                        dup 10 < if sb @ "0" strbuf_append drop end
+                        sb @ swap strbuf_append_int drop
+                    end
+                end
+            end
+            sb @ "s>" strbuf_append strbuf_detach
+        end
+    end
+end
 
 #run [*, argv, env, in, inn | timeout_ms] -> [* | proc]
 # Runs the command (argv: a string list, the program found in PATH; env: a
 # list of "NAME=value") in the root, with the input (inn -1: /dev/null),
-# killed after timeout_ms (-1: never): its exit status (-SIG for a signal,
-# 124 when it was killed for time, 127 when it could not start), stdout
-# and stderr.
+# killed, with its whole process tree, after timeout_ms (-1: never): its
+# exit status (-SIG for a signal, 124 when it was killed for time, 127 when
+# it could not start), stdout and stderr.
 word run
     with argv env inp inn tmo in
         g_verbose @ if argv @ show-cmd end
         argv @ 0 strlist_get find-program not if
             2drop 127 "" "<cannot run " argv @ 0 strlist_get ": No such file or directory>" s+3 new-proc ret
         end
-        str_copy drop open_pipe open_pipe open_pipe 0 0
-        with path outr outw errr errw failr failw infd pid in
-            inn @ 0 < if
-                "/dev/null" drop 0x80000 0 syscall.open infd swap !
-            else
-                inn @ 60000 < if
-                    open_pipe swap infd swap !
-                    dup inp @ inn @ syscall.write drop syscall.close drop
-                else
-                    "l2test-in" drop 1 syscall.memfd_create infd swap !
-                    infd @ inp @ inn @ syscall.write drop
-                    infd @ 0 0 syscall.lseek drop
-                end
+        file_mode 73 band 0 == if
+            127 "" "<cannot run " argv @ 0 strlist_get ": Permission denied>" s+3 new-proc ret
+        end
+        argv @ 0 strlist_get cmd_new
+        argv @ strlist_len 1 - for
+            argv @ argv @ strlist_len r@ - strlist_get cmd_arg
+        end
+        env @ cmd-environment
+        inn @ 0 < if "" else inp @ inn @ end cmd_stdin
+        tmo @ 0 < if 0 else tmo @ end cmd_timeout
+        cmd_group
+        "l2test-out" drop 1 syscall.memfd_create
+        "l2test-err" drop 1 syscall.memfd_create
+        with cmd outf errf in
+            cmd @ -1 outf @ errf @ cmd_spawn_fds
+            dup 0 < if
+                drop outf @ syscall.close drop errf @ syscall.close drop cmd @ cmd_free
+                127 "" "<cannot run " argv @ 0 strlist_get ": " s+3 ">" str_cat new-proc ret
             end
-            argv @ c-array env @ c-array
-            with cargv cenv in
-                syscall.fork pid swap !
-                pid @ 0 == if
-                    infd @ 0 syscall.dup2 drop
-                    outw @ 1 syscall.dup2 drop
-                    errw @ 2 syscall.dup2 drop
-                    path @ cargv @ cenv @ syscall.execve
-                    8 alloc dup rot ! failw @ swap 8 syscall.write drop
-                    127 syscall.exit_group drop
-                end
-            end
-            infd @ syscall.close drop outw @ syscall.close drop
-            errw @ syscall.close drop failw @ syscall.close drop
-            8 alloc
-            with fb in
-                failr @ fb @ 8 syscall.read 8 == if
-                    failr @ syscall.close drop outr @ syscall.close drop errr @ syscall.close drop
-                    pid @ 0 0 0 syscall.wait4 drop
-                    127 "" "<cannot run " argv @ 0 strlist_get ": " s+3
-                    fb @ @ neg errno-text ">" str_cat str_cat new-proc ret
-                end
-            end
-            failr @ syscall.close drop
-            pid @ 0 syscall.pidfd_open
-            4096 strbuf_new 1024 strbuf_new 24 alloc 0 0
-            tmo @ 0 < if -1 else monotonic_ns tmo @ 1000000 * + end
-            with pfd ob eb fds exited killed deadline in
-                begin
-                    outr @ 0 < errr @ 0 < and exited @ and if break end
-                    fds @ outr @ poll-entry
-                    fds @ 8 + errr @ poll-entry
-                    fds @ 16 + exited @ if -1 else pfd @ end poll-entry
-                    fds @ 3
-                    exited @ if 100 else
-                        deadline @ 0 < if -1 else deadline @ monotonic_ns - 999999 + 1000000 / 0 max end
+            dup g_child swap !
+            cmd @ over cmd_wait_status
+            0 g_child swap !
+            nip
+            with st in
+                outf @ capture-file
+                errf @ capture-file
+                cmd @ cmd_free
+                with ob obn eb ebn in
+                    st @ -110 == if
+                        124 ob @ obn @ eb @ ebn @ tmo @ timeout-note new-proc
+                        dup ebn @ 1 + Proc.timed_out!
+                        ret
                     end
-                    syscall.poll
-                    dup -4 == if drop continue end
-                    0 == if
-                        exited @ if break end
-                        pid @ 9 syscall.kill drop
-                        1 killed swap ! 1 exited swap !
-                        break
-                    end
-                    fds @ revents if
-                        ob @ outr @ read-into nip 0 <= if outr @ syscall.close drop -1 outr swap ! end
-                    end
-                    fds @ 8 + revents if
-                        eb @ errr @ read-into nip 0 <= if errr @ syscall.close drop -1 errr swap ! end
-                    end
-                    fds @ 16 + revents if 1 exited swap ! end
-                again
-                pfd @ syscall.close drop
-                outr @ 0 >= if outr @ syscall.close drop end
-                errr @ 0 >= if errr @ syscall.close drop end
-                8 alloc
-                with st in
-                    pid @ st @ 0 0 syscall.wait4 drop
-                    st @ @ 0xffff band
-                    dup 0x7f band 0 == if 8 shr 0xff band else 0x7f band neg end
-                end
-                # (timed_out: 1 + the length of stderr before the note)
-                killed @ if eb @ strbuf_len 1 + else 0 end
-                with tmark in
-                    killed @ if
-                        drop 124
-                        eb @ strbuf_len 0 > if
-                            eb @ strbuf_str + 1 - c@ 10 != if eb @ 10 strbuf_append_char drop end
-                        end
-                        eb @ "<timed out after " strbuf_append tmo @ 1000 / strbuf_append_int "." strbuf_append
-                        tmo @ 1000 % dup 0 == if drop "0" strbuf_append else
-                            dup 100 % 0 == if 100 / strbuf_append_int else
-                                dup 10 % 0 == if 10 / dup 10 < if "0" strbuf_append end strbuf_append_int else
-                                    dup 100 < if "0" strbuf_append end dup 10 < if "0" strbuf_append end strbuf_append_int
-                                end end
-                        end
-                        "s>" strbuf_append drop
-                    end
-                    ob @ strbuf_detach eb @ strbuf_detach new-proc
-                    dup tmark @ Proc.timed_out!
+                    st @ status-code ob @ obn @ eb @ ebn @ new-proc
                 end
             end
         end
@@ -1607,7 +1600,7 @@ end
 # comment) found and not found in the case's generated assembly.
 word asm-hits
     with c f fn in
-        g_build @ g_buildn @ c @ c-stub ".asm" str_cat join-path
+        g_build @ g_buildn @ c @ c-stub ".asm" str_cat path_join
         2dup exists not if
             path_base "missing generated asm file " 2swap str_cat 0 -1 check
             0 0 0 ret
@@ -1957,7 +1950,7 @@ word compile
         c @ flags-push
         c @ Case.events@ strlist_len if
             "--events-stream" strlist_push
-            g_build @ g_buildn @ c @ c-stub ".events.jsonl" str_cat join-path strlist_push
+            g_build @ g_buildn @ c @ c-stub ".events.jsonl" str_cat path_join strlist_push
         end
         c @ leak-mode? if "--leak-check" strlist_push else
             c @ script-mode? if "--ct-run-main" strlist_push "--no-artifact" strlist_push else
@@ -2034,7 +2027,7 @@ end
 # The static libl2 the use_l2 cases link: build/libl2s.a (l2s's, the
 # default) or build/libl2c.a (main.c's, --libl2 l2c).
 word libl2-path
-    g_root @ g_rootn @ g_libl2 @ if "build/libl2c.a" else "build/libl2s.a" end join-path
+    g_root @ g_rootn @ g_libl2 @ if "build/libl2c.a" else "build/libl2s.a" end path_join
 end
 
 #native-libs [* | c] -> [*, libs | ok]
@@ -2054,8 +2047,8 @@ word native-libs
         find-cc not if 2drop 2drop "no C compiler found (expected one of: cc, gcc, clang)" 0 -1 check 0 0 ret end
         "ar" find-program not if 2drop 2drop 2drop "'ar' is required to build static C fixtures" 0 -1 check 0 0 ret end
         with src srcn cc ccn ar arn in
-            g_build @ g_buildn @ c @ c-stub "_fixture.o" str_cat join-path
-            g_build @ g_buildn @ "lib" c @ c-stub "_fixture.a" s+3 join-path
+            g_build @ g_buildn @ c @ c-stub "_fixture.o" str_cat path_join
+            g_build @ g_buildn @ "lib" c @ c-stub "_fixture.a" s+3 path_join
             with o on lib libn in
                 strlist_new cc @ ccn @ strlist_push "-O2" strlist_push "-fno-stack-protector" strlist_push
                 "-c" strlist_push src @ srcn @ strlist_push "-o" strlist_push o @ on @ strlist_push
@@ -2119,7 +2112,7 @@ end
 word events-error
     with c in
         c @ Case.events@ strlist_len 0 == if 0 0 0 ret end
-        g_build @ g_buildn @ c @ c-stub ".events.jsonl" str_cat join-path
+        g_build @ g_buildn @ c @ c-stub ".events.jsonl" str_cat path_join
         2dup slurp not if
             2drop "event stream was not written: [Errno 2] No such file or directory: '" 2swap "'" s+3 1 ret
         end
@@ -2162,7 +2155,7 @@ end
 word run-external
     with c in
         c @ Case.ext@ c @ Case.ext_len@
-        over c@ '/' != if c @ c-src path_dir 2swap join-path end
+        over c@ '/' != if c @ c-src path_dir 2swap path_join end
         2dup exists not if "external caller not found: " 2swap str_cat 0 -1 check 0 0 ret end
         find-cc not if 2drop 2drop "no C compiler found (expected one of: cc, gcc, clang)" 0 -1 check 0 0 ret end
         c @ c-binary-name
@@ -2172,7 +2165,7 @@ word run-external
             end
             b @ bn @ "lib" starts_with? if b @ 3 + b swap ! bn @ 3 - bn swap ! end
             b @ bn @ path_stem
-            g_build @ g_buildn @ c @ c-stub "_caller" str_cat join-path
+            g_build @ g_buildn @ c @ c-stub "_caller" str_cat path_join
             with ln lnn exe exen in
                 strlist_new cc @ ccn @ strlist_push "-O2" strlist_push "-I" strlist_push
                 g_build @ g_buildn @ strlist_push caller @ callern @ strlist_push
@@ -2334,7 +2327,7 @@ word run-case
                 end
                 c @ ".asm.golden" c-file exists
                 ctexec @ g_rstack_env @ or g_flags @ strlist_len or c @ ctrm? or not and if
-                    g_build @ g_buildn @ c @ c-stub ".asm" str_cat join-path slurp not if 2drop "" end
+                    g_build @ g_buildn @ c @ c-stub ".asm" str_cat path_join slurp not if 2drop "" end
                     c @ c-src slurp drop golden-asm
                     with g gn in c @ "asm" c @ ".asm.golden" c-file g @ gn @ 1 0 compare end
                     dup ST_FAILED == if drop c @ "asm" fail-check ret end
@@ -2435,15 +2428,15 @@ word requirement-met?
         0
         "lib" m @ mn @ str_cat
         with ln lnn in
-            g_root @ g_rootn @ "tools/vendor" join-path ln @ lnn @ ".a" str_cat join-path exists or
-            g_root @ g_rootn @ "tools/vendor" join-path ln @ lnn @ ".so" str_cat join-path exists or
+            g_root @ g_rootn @ "tools/vendor" path_join ln @ lnn @ ".a" str_cat path_join exists or
+            g_root @ g_rootn @ "tools/vendor" path_join ln @ lnn @ ".so" str_cat path_join exists or
             m @ mn @ "keystone" streq if
                 g_base_env @ "L2_KEYSTONE_PATH" env-get if exists else 2drop 0 end or
             end
-            "/usr/lib/x86_64-linux-gnu" ln @ lnn @ ".so" str_cat join-path exists or
-            "/usr/lib64" ln @ lnn @ ".so" str_cat join-path exists or
-            "/usr/lib" ln @ lnn @ ".so" str_cat join-path exists or
-            "/usr/local/lib" ln @ lnn @ ".so" str_cat join-path exists or
+            "/usr/lib/x86_64-linux-gnu" ln @ lnn @ ".so" str_cat path_join exists or
+            "/usr/lib64" ln @ lnn @ ".so" str_cat path_join exists or
+            "/usr/lib" ln @ lnn @ ".so" str_cat path_join exists or
+            "/usr/local/lib" ln @ lnn @ ".so" str_cat path_join exists or
         end
         dup g_requirements @ m @ mn @ str_copy strlist_push rot if "1" else "0" end strlist_push g_requirements swap !
     end
@@ -2667,11 +2660,11 @@ global g_l2_failuren
 # (a missing one counts for nothing).
 word l2s-newest
     0
-    g_root @ g_rootn @ "selfhost/libl2s.sl" join-path str_copy file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s.sl" join-path str_copy file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_ssa.sl" join-path str_copy file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_ssa_c.sl" join-path str_copy file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s" join-path str_copy file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/libl2s.sl" path_join file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s.sl" path_join file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s_ssa.sl" path_join file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s_ssa_c.sl" path_join file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s" path_join file_mtime_ns max
 end
 
 #build-libl2 [*] -> [* | proc]
@@ -2684,13 +2677,13 @@ word build-libl2
         strlist_new "make" strlist_push "-s" strlist_push "build/libl2c.a" strlist_push "build/libl2c.so" strlist_push
         g_base_env @ 0 -1 -1 run ret
     end
-    g_root @ g_rootn @ "build/libl2s.a" join-path g_root @ g_rootn @ "build/libl2s.so" join-path
+    g_root @ g_rootn @ "build/libl2s.a" path_join g_root @ g_rootn @ "build/libl2s.so" path_join
     with a an so son in
         a @ an @ exists so @ son @ exists and if
-            a @ an @ str_copy file_mtime_ns so @ son @ str_copy file_mtime_ns min l2s-newest >=
+            a @ an @ file_mtime_ns so @ son @ file_mtime_ns min l2s-newest >=
         else 0 end
         if 0 ret end
-        strlist_new "bash" strlist_push g_root @ g_rootn @ "tools/build_libl2s.sh" join-path strlist_push
+        strlist_new "bash" strlist_push g_root @ g_rootn @ "tools/build_libl2s.sh" path_join strlist_push
         g_base_env @ 0 -1 -1 run
     end
 end
@@ -2708,9 +2701,9 @@ word ensure-libl2
             dup Case.usel2@ over Case.skip@ not and over Case.merr_len@ 0 == and swap deps-missing? not and or
         end
         not if ret end
-        g_root @ g_rootn @ "build" join-path str_copy mkdir_p drop
-        g_root @ g_rootn @ g_libl2 @ if "build/libl2c.build-lock" else "build/libl2s.build-lock" end join-path
-        str_copy drop 0x80241 420 syscall.open
+        g_root @ g_rootn @ "build" path_join mkdir_p drop
+        g_root @ g_rootn @ g_libl2 @ if "build/libl2c.build-lock" else "build/libl2s.build-lock" end path_join
+        0x80241 420 open_file
         dup 0 >= if dup 2 syscall.flock drop end
         with lk in
             build-libl2 dup if
@@ -2849,46 +2842,12 @@ end
 #  The command line
 # ---------------------------------------------------------------------------
 
-#usage [*] -> [*]
-word usage
-    "usage: l2test [options] [patterns ...]\n" out
-    "Runs the L2 test corpus, many cases at a time.\n\n" out
-    "  patterns              glob or substring filters for case names\n" out
-    "  -j, --jobs N          cases at once (default: the CPUs)\n" out
-    "  --compiler PATH       the compiler to test (default: $L2C, else selfhost/l2s)\n" out
-    "  --libl2 l2s|l2c       the libl2 the use_l2 cases link: l2s's (build/libl2s.a, by\n" out
-    "                        tools/build_libl2s.sh; the default) or main.c's, retired (build/libl2c.a,\n" out
-    "                        by make l2c)\n" out
-    "  --flags \"FLAGS\"       compiler flags for every case (the asm checks are then skipped)\n" out
-    "  --build-dir DIR       directory for compiled programs (default build)\n" out
-    "  --tests-dir DIR       directory of .sl cases (default tests)\n" out
-    "  --examples-dir DIR    directory of examples to compile (default examples)\n" out
-    "  --no-compile-examples leave out examples and documentation examples\n" out
-    "  --run-example PAT     run the examples matching PAT, not only compile them\n" out
-    "  --extra PATH          another .sl file or directory of cases\n" out
-    "  --ct-run-main         run each case's main at compile time\n" out
-    "  --script              compile cases with --script (main at compile time, no program)\n" out
-    "  --leak-check          run eligible cases through the compiler's --leak-check\n" out
-    "  --runtime-timeout S   seconds a program may run (default 300)\n" out
-    "  --update              write the expectation files from the actual output\n" out
-    "  --golden-asm ASM SRC  print the view a NAME.asm.golden file holds of ASM (the\n" out
-    "                        assembly of SRC's words, labels renumbered), and exit\n" out
-    "  --stop-on-fail, -x    stop after the first failure\n" out
-    "  --list                list the cases\n" out
-    "  --durations N         list the N slowest cases\n" out
-    "  -v, --verbose         show the commands\n" out
-    "  --root DIR            the repository (default: the current directory)\n" out
-    "  -h, --help            this help\n" out
-    "An option with a / after its dashes (--/update, -/j 4) is commented out:\nignored, with its value.\n" out
-end
-
 #arg-error [*, msg | msgn] -> [*]
 # Reports a command-line mistake and exits with status 2.
 word arg-error
     "l2test: " ewrite_buf ewrite_buf "\n" ewrite_buf 2 syscall.exit_group drop
 end
 
-global g_ai
 global g_td
 global g_tdn
 global g_ed
@@ -2897,26 +2856,6 @@ global g_bd
 global g_bdn
 global g_rd
 global g_rdn
-
-#next-arg [*, name | namen] -> [*, addr | len]
-# The value of an option (the next argument).
-word next-arg
-    with nm nmn in
-        g_ai @ 1 + argc >= if nm @ nmn @ " needs a value" str_cat arg-error end
-        g_ai @ 1 + g_ai swap !
-        g_ai @ argv@ dup strlen
-    end
-end
-
-#opt-value [*, arg, argn, name | namen] -> [*, value, valuen | matched]
-# "--name VALUE" or "--name=VALUE".
-word opt-value
-    with a an o on in
-        a @ an @ o @ on @ streq if o @ on @ next-arg 1 ret end
-        a @ an @ o @ on @ "=" str_cat starts_with? if a @ on @ + 1 + an @ on @ - 1 - 1 ret end
-        0 0 0
-    end
-end
 
 #parse-int-arg [*, addr | len] -> [* | n]
 word parse-int-arg
@@ -2945,69 +2884,44 @@ word set-flags
     end
 end
 
-#print-golden-asm [*] -> [*]
+#print-golden-asm [*, asm_path, asm_pathn, src_path | src_pathn] -> [*]
 # --golden-asm PROGRAM.asm SOURCE.sl: prints the view a NAME.asm.golden
 # file holds (the assembly of the words the source defines, labels
 # renumbered), and exits.
 word print-golden-asm
-    "--golden-asm" next-arg slurp not if "--golden-asm: cannot read the assembly" arg-error end
-    "--golden-asm" next-arg slurp not if "--golden-asm: cannot read the source" arg-error end
-    golden-asm out
-    0 syscall.exit_group drop
-end
-
-#handle-arg [*, arg | argn] -> [*]
-# One argument of the command line (an option takes its value with it).
-word handle-arg
-    with a an in
-        a @ an @ "-h" streq a @ an @ "--help" streq or if usage 0 syscall.exit_group drop end
-        a @ an @ "--list" streq if 1 g_list swap ! ret end
-        a @ an @ "--update" streq if 1 g_update swap ! ret end
-        a @ an @ "--golden-asm" streq if print-golden-asm end
-        a @ an @ "--stop-on-fail" streq a @ an @ "-x" streq or if 1 g_stop swap ! ret end
-        a @ an @ "--ct-run-main" streq if 1 g_ctrm swap ! ret end
-        a @ an @ "--leak-check" streq if 1 g_leak swap ! ret end
-        a @ an @ "--script" streq if 1 g_script swap ! ret end
-        a @ an @ "--no-compile-examples" streq if 1 g_no_examples swap ! ret end
-        a @ an @ "-v" streq a @ an @ "--verbose" streq or if 1 g_verbose swap ! ret end
-        a @ an @ "-j" streq if "-j" next-arg parse-int-arg 1 max g_jobs swap ! ret end
-        a @ an @ "--jobs" opt-value if parse-int-arg 1 max g_jobs swap ! ret end 2drop
-        a @ an @ "-j" starts_with? an @ 2 > and if a @ 2 + an @ 2 - parse-int-arg 1 max g_jobs swap ! ret end
-        a @ an @ "--compiler" opt-value if str_copy g_compilern swap ! g_compiler swap ! ret end 2drop
-        a @ an @ "--flags" opt-value if set-flags ret end 2drop
-        a @ an @ "--libl2" opt-value if
-            2dup "l2c" streq if 2drop 1 g_libl2 swap ! ret end
-            2dup "l2s" streq if 2drop 0 g_libl2 swap ! ret end
-            "argument --libl2: invalid choice: '" 2swap "' (choose from l2c, l2s)" s+3 arg-error ret
-        end 2drop
-        a @ an @ "--build-dir" opt-value if g_bdn swap ! g_bd swap ! ret end 2drop
-        a @ an @ "--tests-dir" opt-value if g_tdn swap ! g_td swap ! ret end 2drop
-        a @ an @ "--examples-dir" opt-value if g_edn swap ! g_ed swap ! ret end 2drop
-        a @ an @ "--root" opt-value if g_rdn swap ! g_rd swap ! ret end 2drop
-        a @ an @ "--run-example" opt-value if g_run_example @ -rot strlist_push g_run_example swap ! ret end 2drop
-        a @ an @ "--extra" opt-value if g_extra @ -rot strlist_push g_extra swap ! ret end 2drop
-        a @ an @ "--runtime-timeout" opt-value if parse-secs g_timeout_ms swap ! ret end 2drop
-        a @ an @ "--durations" opt-value if parse-int-arg g_durations swap ! ret end 2drop
-        an @ 1 > if a @ c@ '-' == else 0 end if "unrecognized arguments: " a @ an @ str_cat arg-error end
-        g_patterns @ a @ an @ strlist_push g_patterns swap !
+    with ap an sp sn in
+        ap @ an @ slurp not if "--golden-asm: cannot read the assembly" arg-error end
+        sp @ sn @ slurp not if "--golden-asm: cannot read the source" arg-error end
+        golden-asm out
+        0 syscall.exit_group drop
     end
 end
 
-#valued-option? [*, arg | argn] -> [* | flag]
-# The commented-out argument is an option that takes the next argument as
-# its value.
-word valued-option?
-    with a an in
-        0
-        "-j --jobs --compiler --libl2 --flags --build-dir --tests-dir --examples-dir --root --run-example --extra --runtime-timeout --durations"
-        ' ' split_char
-        with opts in
-            opts @ strlist_len for
-                a @ an @ opts @ opts @ strlist_len r@ - strlist_get arg_comments_out? or
-            end
-            opts @ strlist_free
-        end
-    end
+#declare-options [*] -> [* | ap]
+# The command line's parser.
+word declare-options
+    "l2test" "Runs the L2 test corpus, many cases at a time.\nPATTERN...: glob or substring filters for case names.\nAn option with a / after its dashes (--/update, -/j 4) is commented out: ignored, with its value." ap_new
+    "jobs" 'j' "cases at once (default: the CPUs)" ap_option
+    "compiler" 0 "the compiler to test (default: $L2C, else selfhost/l2s)" ap_option
+    "libl2" 0 "the libl2 the use_l2 cases link: l2s (build/libl2s.a, by tools/build_libl2s.sh; the default) or l2c (main.c's, retired: build/libl2c.a, by make l2c)" ap_option
+    "flags" 0 "compiler flags for every case, split at spaces (the asm checks are then skipped)" ap_option
+    "build-dir" 0 "directory for compiled programs (default build)" ap_option
+    "tests-dir" 0 "directory of .sl cases (default tests)" ap_option
+    "examples-dir" 0 "directory of examples to compile (default examples)" ap_option
+    "no-compile-examples" 0 "leave out examples and documentation examples" ap_flag
+    "run-example" 0 "run the examples matching PAT, not only compile them" ap_option
+    "extra" 0 "another .sl file or directory of cases" ap_option
+    "ct-run-main" 0 "run each case's main at compile time" ap_flag
+    "script" 0 "compile cases with --script (main at compile time, no program)" ap_flag
+    "leak-check" 0 "run eligible cases through the compiler's --leak-check" ap_flag
+    "runtime-timeout" 0 "seconds a program may run (default 300)" ap_option
+    "update" 0 "write the expectation files from the actual output" ap_flag
+    "golden-asm" 0 "print the view a NAME.asm.golden file holds of the assembly ASM (the assembly of the words of the source given as the one pattern, labels renumbered), and exit" ap_option
+    "stop-on-fail" 'x' "stop after the first failure" ap_flag
+    "list" 0 "list the cases" ap_flag
+    "durations" 0 "list the N slowest cases" ap_option
+    "verbose" 'v' "show the commands" ap_flag
+    "root" 0 "the repository (default: the current directory)" ap_option
 end
 
 #parse-args [*] -> [*]
@@ -3021,21 +2935,48 @@ word parse-args
     "tests" g_tdn swap ! g_td swap !
     "examples" g_edn swap ! g_ed swap !
     "build" g_bdn swap ! g_bd swap !
-    1 g_ai swap !
-    while g_ai @ argc < do
-        g_ai @ argv@ dup strlen
-        2dup arg_commented? if
-            # (commented out: --/update is not --update; -/j 4 drops the 4 too)
-            valued-option? g_ai @ 1 + argc < and if g_ai @ 1 + g_ai swap ! end
-        else
-            handle-arg
+    declare-options
+    with ap in
+        ap @ ap_parse
+        dup AP_HELP == if 0 syscall.exit_group drop end
+        AP_OK != if 2 syscall.exit_group drop end
+        ap @ "golden-asm" ap_get if
+            ap @ 0 ap_pos print-golden-asm
+        else 2drop end
+        ap @ "list" ap_flag? if 1 g_list swap ! end
+        ap @ "update" ap_flag? if 1 g_update swap ! end
+        ap @ "stop-on-fail" ap_flag? if 1 g_stop swap ! end
+        ap @ "ct-run-main" ap_flag? if 1 g_ctrm swap ! end
+        ap @ "leak-check" ap_flag? if 1 g_leak swap ! end
+        ap @ "script" ap_flag? if 1 g_script swap ! end
+        ap @ "no-compile-examples" ap_flag? if 1 g_no_examples swap ! end
+        ap @ "verbose" ap_flag? if 1 g_verbose swap ! end
+        ap @ "jobs" ap_get if parse-int-arg 1 max g_jobs swap ! else 2drop end
+        ap @ "compiler" ap_get if str_copy g_compilern swap ! g_compiler swap ! else 2drop end
+        ap @ "flags" ap_get if set-flags else 2drop end
+        ap @ "libl2" ap_get if
+            2dup "l2c" streq if 2drop 1 g_libl2 swap !
+            elif 2dup "l2s" streq if 2drop 0 g_libl2 swap !
+            else "argument --libl2: invalid choice: '" 2swap "' (choose from l2c, l2s)" s+3 arg-error end
+        else 2drop end
+        ap @ "build-dir" ap_get if g_bdn swap ! g_bd swap ! else 2drop end
+        ap @ "tests-dir" ap_get if g_tdn swap ! g_td swap ! else 2drop end
+        ap @ "examples-dir" ap_get if g_edn swap ! g_ed swap ! else 2drop end
+        ap @ "root" ap_get if g_rdn swap ! g_rd swap ! else 2drop end
+        ap @ "runtime-timeout" ap_get if parse-secs g_timeout_ms swap ! else 2drop end
+        ap @ "durations" ap_get if parse-int-arg g_durations swap ! else 2drop end
+        ap @ "run-example" ap_get_all
+        with sl in sl @ strlist_len for g_run_example @ sl @ sl @ strlist_len r@ - strlist_get strlist_push g_run_example swap ! end end
+        ap @ "extra" ap_get_all
+        with sl in sl @ strlist_len for g_extra @ sl @ sl @ strlist_len r@ - strlist_get strlist_push g_extra swap ! end end
+        ap @ ap_pos_len for
+            g_patterns @ ap @ ap @ ap_pos_len r@ - ap_pos strlist_push g_patterns swap !
         end
-        g_ai @ 1 + g_ai swap !
     end
     g_rdn @ if
         g_rd @ g_rdn @ realpath if str_free "the root is not a directory" arg-error 0 0 end
     else
-        4096 alloc dup 4096 syscall.getcwd drop dup strlen
+        getcwd
     end
     g_rootn swap ! g_root swap !
     g_td @ g_tdn @ resolve g_testsn swap ! g_tests swap !
@@ -3057,15 +2998,15 @@ end
 # Everything the options imply: the build directory, the compiler, the
 # environment, keystone, the number of jobs and colors.
 word setup
-    g_build @ g_buildn @ g_root @ g_rootn @ "build" join-path streq g_build_default swap !
+    g_build @ g_buildn @ g_root @ g_rootn @ "build" path_join streq g_build_default swap !
     g_build @ g_buildn @ g_root @ g_rootn @ under? if
         g_build @ g_rootn @ + 1 + g_buildn @ g_rootn @ - 1 -
     else "" end
     g_build_reln swap ! g_build_rel swap !
-    g_build @ g_buildn @ "_doc_examples" join-path g_docdirn swap ! g_docdir swap !
-    g_build @ g_buildn @ str_copy mkdir_p drop
+    g_build @ g_buildn @ "_doc_examples" path_join g_docdirn swap ! g_docdir swap !
+    g_build @ g_buildn @ mkdir_p drop
     # (commands run in the root, as test.py's)
-    g_root @ g_rootn @ str_copy drop syscall.chdir drop
+    g_root @ g_rootn @ chdir drop
     strlist_new envp
     with sl e in
         while e @ @ do
@@ -3089,7 +3030,7 @@ word setup
         end
     end
     "L2_CHECK_RSTACK" env-flag g_rstack_env swap !
-    g_root @ g_rootn @ "tools/vendor/libkeystone.so" join-path 2dup exists if
+    g_root @ g_rootn @ "tools/vendor/libkeystone.so" path_join 2dup exists if
         g_ksn swap ! g_ks swap !
     else 2drop end
     g_jobs @ 0 == if cpu_count g_jobs swap ! end
@@ -3097,6 +3038,7 @@ word setup
 end
 
 word main
+    SIGINT on-interrupt.cb signal_handle drop SIGTERM on-interrupt.cb signal_handle drop
     parse-args
     setup
     g_qemu @ if

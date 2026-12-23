@@ -74,9 +74,8 @@ word int>s 32 strbuf_new swap strbuf_append_int strbuf_detach end
 # The repository's root: the working directory.
 word root
     __sup_root @ 0 == if
-        4096 alloc dup 4096 syscall.getcwd
-        dup 0 <= if 2drop "." ret end
-        1 - __sup_rootn swap ! __sup_root swap !
+        getcwd dup 0 == if 2drop "." end
+        __sup_rootn swap ! __sup_root swap !
     end
     __sup_root @ __sup_rootn @
 end

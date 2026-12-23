@@ -526,42 +526,53 @@ word __cmd_kill
     9 syscall.kill drop
 end
 
-#__cmd_wait [*, cmd, pid | deadline] -> [* | code]
-# Waits for the child: its exit code; past the deadline (when not 0) it
-# is killed (with its group, when the command has one) and the code is
-# -110.
-word __cmd_wait
+#__cmd_kill_wait [*, cmd | pid] -> [*]
+# Kills the child (and its group) and collects it.
+word __cmd_kill_wait
+    dup >r __cmd_kill r> 0 waitpid 2drop
+end
+
+#__cmd_code [* | status] -> [* | code]
+# An exit code for the wait status; the negative values (a time limit, an
+# errno) stay.
+word __cmd_code
+    dup 0 >= if exit_code end
+end
+
+#__cmd_wait_status [*, cmd, pid | deadline] -> [* | status]
+# Waits for the child: its wait status; past the deadline (when not 0) it
+# is killed (with its group, when the command has one) and the status is
+# -110; a negative errno when the wait fails.
+word __cmd_wait_status
     with cmd pid dl in
-        dl @ 0 == if pid @ wait_code ret end
+        dl @ 0 == if pid @ 0 waitpid swap dup 0 < if nip else drop end ret end
         100000
         begin
             pid @ WNOHANG waitpid
-            over pid @ == if nip nip exit_code ret end
+            over pid @ == if nip nip ret end
             over 0 < if drop nip ret end
             2drop
             monotonic_ns dl @ >= if
-                drop cmd @ pid @ __cmd_kill pid @ wait_code drop -110 ret
+                drop cmd @ pid @ __cmd_kill_wait -110 ret
             end
             dup sleep_ns 2 * 20000000 min
         again
     end
 end
 
-#__cmd_kill_wait [*, cmd | pid] -> [*]
-# Kills the child (and its group) and collects it.
-word __cmd_kill_wait
-    dup >r __cmd_kill r> wait_code drop
-end
+#__cmd_wait [*, cmd, pid | deadline] -> [* | code]
+# __cmd_wait_status as an exit code.
+word __cmd_wait __cmd_wait_status __cmd_code end
 
-#__cmd_reap [*, cmd, pid, dl | res] -> [* | code]
+#__cmd_reap [*, cmd, pid, dl | res] -> [* | status]
 # Ends a command whose output was read with the result res (_cmd_read):
-# its exit code (as __cmd_wait gives it), or for a failed read (res
-# negative) the command is killed and res is the code.
+# its wait status (as __cmd_wait_status gives it), or for a failed read
+# (res negative) the command is killed and res is the status.
 word __cmd_reap
     dup 0 < if
         >r drop __cmd_kill_wait r> ret
     end
-    drop __cmd_wait
+    drop __cmd_wait_status
 end
 
 #_cmd_read [*, fd | deadline] -> [*, addr, len | res]
@@ -619,6 +630,16 @@ word cmd_run
     dup _cmd_deadline over
     cmd_spawn dup 0 < if nip nip ret end
     swap __cmd_wait
+end
+
+#cmd_wait_status [*, cmd | pid] -> [* | status]
+# Waits for a command started with cmd_spawn_fds (or cmd_spawn) within its
+# time limit (counted from now): the wait status (wifsignaled, wtermsig
+# and wexitstatus read it); past the limit the command is killed, with its
+# group when it has one (cmd_group), and the status is -110.  A negative
+# errno when the wait fails.
+word cmd_wait_status
+    over _cmd_deadline __cmd_wait_status
 end
 
 #cmd_exec [* | cmd] -> [* | err]
@@ -688,7 +709,7 @@ word cmd_output
             with dl pid in
                 out_r @ dl @ _cmd_read
                 out_r @ syscall.close drop
-                with a n res in a @ n @ cmd @ pid @ dl @ res @ __cmd_reap end
+                with a n res in a @ n @ cmd @ pid @ dl @ res @ __cmd_reap __cmd_code end
             end
         end
     end
@@ -723,7 +744,7 @@ word cmd_capture
         with pid dl in
             pid @ out_r @ dl @ _cmd_read
             out_r @ syscall.close drop
-            with a n res in a @ n @ cmd @ pid @ dl @ res @ __cmd_reap end
+            with a n res in a @ n @ cmd @ pid @ dl @ res @ __cmd_reap __cmd_code end
         end
         with pid a n code in
             err @ 0 0 syscall.lseek drop

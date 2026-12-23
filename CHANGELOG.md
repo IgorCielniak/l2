@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib: `getc` retries a read interrupted by a signal and returns -errno on an error (-1 is
+  only the end of the input); `write_buf`, `ewrite_buf`, `putc` and `puti` write all they are
+  given, retrying short writes and EINTR and waiting for the descriptor on EAGAIN.
 - stdlib: `alloc`, `realloc`, `halloc` and `hrealloc` no longer return a failure: when no
   memory can be had they call the out-of-memory handler (`&word oom_handler!`, a word
   `[*] -> [*]`) if one is set, try once more, then print `out of memory: N bytes in WORD` to

@@ -105,13 +105,17 @@ word seek syscall.lseek end
 }
 ;
 
-#getc [*] -> [* | char] || [* | eof]
-# The next byte of standard input, or -1 at the end of the input or on an error.
+#getc [*] -> [* | char] || [* | eof] || [* | neg_errno]
+# The next byte of standard input; -1 at the end of the input, and -errno (below -1) on an
+# error (a read interrupted by a signal is tried again).
 word getc
-    getc_buffer 1 input
+    while
+        getc_buffer 1 input
+        dup -4 ==
+    do drop end
     dup 1 == if
         drop getc_buffer c@
-    else
+    elif dup 0 == if
         drop -1
     end
 end
@@ -143,9 +147,37 @@ end
     mov rdx, [r12]        ; len
     mov rsi, [r12 + 8]    ; addr
     add r12, 16           ; pop len + addr
-    mov rax, 1            ; syscall: write
-    mov rdi, 1            ; fd = stdout
+.wbagain:
+    test rdx, rdx          ; nothing left (or a length of 0 or less)
+    jle .wbend
+    mov rax, 1             ; syscall: write
+    mov rdi, 1
     syscall
+    cmp rax, -4            ; EINTR: again
+    je .wbagain
+    cmp rax, -11           ; EAGAIN: wait until writable, then again
+    je .wbwait
+    test rax, rax          ; an error, or nothing written: stop
+    jle .wbend
+    add rsi, rax
+    sub rdx, rax
+    jmp .wbagain
+.wbwait:
+    push rsi
+    push rdx
+    sub rsp, 16
+    mov rax, 17179869185
+    mov [rsp], rax
+    mov rax, 7             ; syscall: poll
+    mov rdi, rsp
+    mov esi, 1
+    mov rdx, -1
+    syscall
+    add rsp, 16
+    pop rdx
+    pop rsi
+    jmp .wbagain
+.wbend:
     ret
 }
 ;
@@ -156,9 +188,37 @@ end
     mov rdx, [r12]        ; len
     mov rsi, [r12 + 8]    ; addr
     add r12, 16           ; pop len + addr
-    mov rax, 1            ; syscall: write
-    mov rdi, 2            ; fd = stderr
+.ewagain:
+    test rdx, rdx          ; nothing left (or a length of 0 or less)
+    jle .ewend
+    mov rax, 1             ; syscall: write
+    mov rdi, 2
     syscall
+    cmp rax, -4            ; EINTR: again
+    je .ewagain
+    cmp rax, -11           ; EAGAIN: wait until writable, then again
+    je .ewwait
+    test rax, rax          ; an error, or nothing written: stop
+    jle .ewend
+    add rsi, rax
+    sub rdx, rax
+    jmp .ewagain
+.ewwait:
+    push rsi
+    push rdx
+    sub rsp, 16
+    mov rax, 17179869186
+    mov [rsp], rax
+    mov rax, 7             ; syscall: poll
+    mov rdi, rsp
+    mov esi, 1
+    mov rdx, -1
+    syscall
+    add rsp, 16
+    pop rdx
+    pop rsi
+    jmp .ewagain
+.ewend:
     ret
 }
 ;
@@ -171,10 +231,38 @@ end
     sub rsp, 16
     mov [rsp], al
     mov rsi, rsp
-    mov rax, 1
-    mov rdi, 1
     mov rdx, 1
+.pcagain:
+    test rdx, rdx          ; nothing left (or a length of 0 or less)
+    jle .pcend
+    mov rax, 1             ; syscall: write
+    mov rdi, 1
     syscall
+    cmp rax, -4            ; EINTR: again
+    je .pcagain
+    cmp rax, -11           ; EAGAIN: wait until writable, then again
+    je .pcwait
+    test rax, rax          ; an error, or nothing written: stop
+    jle .pcend
+    add rsi, rax
+    sub rdx, rax
+    jmp .pcagain
+.pcwait:
+    push rsi
+    push rdx
+    sub rsp, 16
+    mov rax, 17179869185
+    mov [rsp], rax
+    mov rax, 7             ; syscall: poll
+    mov rdi, rsp
+    mov esi, 1
+    mov rdx, -1
+    syscall
+    add rsp, 16
+    pop rdx
+    pop rsi
+    jmp .pcagain
+.pcend:
     add rsp, 16
     ret
 }
@@ -224,10 +312,38 @@ end
     mov byte [rsi], '-'
     inc rcx
 .puti_done:
-    mov rax, 1          ; syscall: write
-    mov rdi, 1          ; fd: stdout
     mov rdx, rcx        ; length
+.piagain:
+    test rdx, rdx          ; nothing left (or a length of 0 or less)
+    jle .piend
+    mov rax, 1             ; syscall: write
+    mov rdi, 1
     syscall
+    cmp rax, -4            ; EINTR: again
+    je .piagain
+    cmp rax, -11           ; EAGAIN: wait until writable, then again
+    je .piwait
+    test rax, rax          ; an error, or nothing written: stop
+    jle .piend
+    add rsi, rax
+    sub rdx, rax
+    jmp .piagain
+.piwait:
+    push rsi
+    push rdx
+    sub rsp, 16
+    mov rax, 17179869185
+    mov [rsp], rax
+    mov rax, 7             ; syscall: poll
+    mov rdi, rsp
+    mov esi, 1
+    mov rdx, -1
+    syscall
+    add rsp, 16
+    pop rdx
+    pop rsi
+    jmp .piagain
+.piend:
     add rsp, 32
     ret
 }

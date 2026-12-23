@@ -1309,7 +1309,7 @@ hi
 | `arg_comments_out?` | `[*, addr, len, opt \| optn] -> [* \| flag]`: the argument is the option opt commented out with no `=value` in it (`--/jobs` of `--jobs`, `-/j` of `-j`), so its value is dropped too |
 | `getenv` | `[*, name_addr \| name_len] -> [*, addr, len \| found]`: an environment variable (`env_lookup` for another environment) |
 | `read_all`, `write_all` | `[*, fd, buf \| len] -> [* \| n]`: read or write until all `len` bytes are done (or the input ends) |
-| `getc` | `[*] -> [* \| char]`: a byte from stdin, -1 at the end or on an error |
+| `getc` | `[*] -> [* | char]`: a byte from stdin, -1 at the end, -errno on an error (a read interrupted by a signal is retried) |
 | `geti` | `[*] -> [* \| n]`: a decimal integer read from stdin: spaces and tabs before it skipped, an optional `-`, the digits up to the end of the line or input (other characters skipped) |
 | `uint>str` | `[* \| n] -> [*, addr \| len]`: the digits, valid until the next `puti`, `putu` or `uint>str` |
 

@@ -1597,7 +1597,11 @@ analysis of the file and its imports):
   compiler's `--emit-asm --annotate-asm` of the buffer's text, the word's size in
   bytes and the `-O` level at the top); the pane's cursor and the source's follow
   each other by the annotations' lines, `:w` builds it again, and a build's
-  errors show in the pane.
+  errors show in the pane;
+- `:effect EFFECT` lists the words whose stack effect has EFFECT's shape
+  (`:effect [* | ptr, int] -> [* | int]`: as many inputs and outputs, names
+  ignored) in a picker, from the files the analysis read, or from `l2 lsp`'s
+  `effect:` workspace symbols with `:set l2lsp`.
 
 The checks run the tree's l2s (`--compiler PATH` for another).
 

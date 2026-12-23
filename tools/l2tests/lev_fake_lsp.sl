@@ -29,7 +29,8 @@
 #   inlayHint       ": int" after X of each "let X"
 #   semanticTokens  each "fn" a keyword, each number a number
 #   documentSymbol  each "def NAME" (a function); workspace/symbol those of
-#                   every document with the query in their names
+#                   every document with the query in their names (the
+#                   query logged: "query QUERY")
 #   didSave         the document's text written to its path with .srv added
 
 import stdlib.sl
@@ -554,6 +555,7 @@ word workspace-symbol
     "workspaceSymbol" log
     "query" json_get json_str
     with qa qn in
+        "query " qa @ qn @ str_cat 2dup log str_free
         json_new_array
         lsp_docs
         with sl in

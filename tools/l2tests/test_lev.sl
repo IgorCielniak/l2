@@ -2018,6 +2018,21 @@ test "an L2 file: :asm, the word's machine code in a pane, its cursor and the so
     with dl in 0 dl @ dl_len upto dl @ swap dl_name ".lev-" starts_with? or end assert-false dl @ dl_free end
 end
 
+test "an L2 file: :effect, the words with a stack effect's shape in a picker"
+    "q.sl" "import stdlib.sl\n\n#twice [* | a] -> [* | b]\nword twice 2 * end\n\n#pair [* | a] -> [*, b | c]\nword pair dup end\n" ":effect [* | x] -> [* | y]\r" "16x80" lev
+    out "│  twice  [* | a] -> [* | b]  q.sl" assert-contains out "pair  [" assert-not-contains
+    out "│  neg  [* | x] -> [* | -x]  core.sl" assert-contains
+    "q.sl" "import stdlib.sl\n\n#twice [* | a] -> [* | b]\nword twice 2 * end\n\n#pair [* | a] -> [*, b | c]\nword pair dup end\n" ":effect [*|n]->[*,a|b]\rpair\r" "16x80" lev out "7:6" assert-contains
+    "q.sl" "import stdlib.sl\n" ":effect nothing\r" "16x80" lev last-row "effect: a stack effect, as [* | ptr, int] -> [* | int]" assert-str=
+    "q.sl" "import stdlib.sl\n" ":effect [* | a, ...] -> [*]\r" "16x80" lev last-row "effect: a stack effect, as [* | ptr, int] -> [* | int]" assert-str=
+    # (with :set l2lsp: the server's workspace/symbol, effect:EFFECT)
+    "" fake-lsp
+    "\"l2\" \".sl\" \"" __lev_fake @ dup strlen str_cat " --log " str_cat "lsp.log" scratch-path str_cat "\" lsp-server\n" str_cat init
+    "q.sl" "import stdlib.sl\n" ":set l2lsp\r:effect [* | a] -> [* | b]\r" "16x80" lev
+    lsp-log "query effect:[* | a] -> [* | b]\n" assert-contains
+    __lev_init 0 !
+end
+
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

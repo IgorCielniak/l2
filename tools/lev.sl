@@ -5442,7 +5442,7 @@ word cc-gather
     with k a n in
         g_cc_pa a @ ! g_cc_pn n @ !
         strlist_new g_cc swap !
-        k @ 0 == if g_cmds @ &cc-add-cmd smap_each g_cc @ strlist_sort drop ret end
+        k @ 0 == if g_cmds @ q( cc-add-cmd ) smap_each g_cc @ strlist_sort drop ret end
         k @ 1 == if cc-files ret end
         k @ 2 == if
             g_bufs @ da_len upto
@@ -5693,6 +5693,8 @@ word bar-arg?
         a @ n @ "g" streq a @ n @ "global" streq or a @ n @ "v" streq or a @ n @ "vglobal" streq or
         a @ n @ "norm" streq or a @ n @ "normal" streq or a @ n @ "windo" streq or a @ n @ "bufdo" streq or
         a @ n @ "tabdo" streq or a @ n @ "command" streq or a @ n @ "hid" streq or a @ n @ "hide" streq or
+        # (a stack effect's |)
+        a @ n @ "effect" streq or
         if 1 ret end
         a @ n @ "map" ends_with? a @ n @ "mapclear" ends_with? or
     end
@@ -7066,7 +7068,7 @@ word ex-sort
         strlist_new
         l2 @ l1 @ - 1 + upto l1 @ + ltext strlist_push end
         with sl in
-            sl @ da_data sl @ strlist_len 16 &sort-cmp sort_records
+            sl @ da_data sl @ strlist_len 16 q( sort-cmp ) sort_records
             sl @ strlist_len 64 * strbuf_new
             sl @ strlist_len
             with sb k in
@@ -19483,7 +19485,7 @@ end
 
 #smap-clone [* | sm] -> [* | copy]
 # A new map of the same keys and values (the values not copied).
-word smap-clone 64 smap_new swap &smap_set smap_each end
+word smap-clone 64 smap_new swap q( smap_set ) smap_each end
 
 #key-default? [*, keymap, key | key_len] -> [* | flag]
 # Whether the keymap's key (keys-enc's) does what it did at start.
@@ -19764,7 +19766,7 @@ end
 # (but a script's mode's): a script's, or ones without a description.
 word help-others
     with sb k km sm seen in
-        strlist_new seen @ sm @ &help-unseen smap_each drop
+        strlist_new seen @ sm @ q( help-unseen ) smap_each drop
         strlist_new
         with keys rows in
             # (each one's row: what it shows, a tab, the key)
@@ -20075,7 +20077,7 @@ end
 #help-umodes [* | sb] -> [* | sb]
 # The keys of the scripts' modes, under a heading each.
 word help-umodes
-    strlist_new g_umodes @ &help-umode-name smap_each strlist_sort
+    strlist_new g_umodes @ q( help-umode-name ) smap_each strlist_sort
     with sb names in
         names @ strlist_len upto
             names @ swap strlist_get

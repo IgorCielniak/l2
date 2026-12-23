@@ -61,6 +61,7 @@ word main
         a @ 3 sort
         a @ 0 sort
         a @ 1 sort
+        a @ 200000 8 * free
     end
     200000 alloc
     with a in
@@ -69,6 +70,7 @@ word main
             a @ 200000 sort8
             a @ 200000 check8
         end
+        a @ 200000 free
     end
     0
 end

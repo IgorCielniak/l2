@@ -59,6 +59,7 @@ word main
                     with nb in
                         k @ for nb @ 2 rnd 97 + strbuf_append_char drop end
                         tb @ tb @ tb_len 20 + rnd 5 - nb @ strbuf_str check +
+                        nb @ strbuf_free
                     end
                 end
             end
@@ -106,8 +107,10 @@ word main
                 tb @ tb_free
             end
             p @ pn @ unlink drop
+            p @ pn @ str_free
         end
         d @ dn @ rmdir drop
+        d @ dn @ str_free
     end
     # 3000 changes, one below the other, are freed
     "" tb_from

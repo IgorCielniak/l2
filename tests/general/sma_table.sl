@@ -29,6 +29,8 @@ word main
         3 salloc 8 sfree
         0 sfree
         40 salloc dup 77 ! dup @ puti cr sfree
+        sfree                              # the 3 bytes
+        v @ 1000 8 * free
     end
     0
 end

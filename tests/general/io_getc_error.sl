@@ -7,6 +7,7 @@ word main
         w @ "A" write_all drop
         w @ close drop
         r @ 0 syscall.dup2 drop
+        r @ close drop
         getc puti cr       # 65
         getc puti cr       # -1: the end
         0 close drop

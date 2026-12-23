@@ -39,6 +39,7 @@ word main
         20000 upto i in
             19999 i - 2 % if v @ 19999 i - 8 * + @ sfree end
         end
+        v @ 20000 8 * free
     end
     0
 end

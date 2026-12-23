@@ -16,8 +16,12 @@ word main
         # nested loops
         a @ da_foreach drop a @ da_foreach i in drop i puti end 32 putc end cr
         # an empty array
-        0 4 da_new da_foreach drop 1 + end puti cr
-        4 da_new da_foreach i in drop 1 + end drop cr
+        4 da_new
+        with e in
+            0 e @ da_foreach drop 1 + end puti cr
+            e @ da_foreach i in drop 1 + end drop cr
+            e @ da_free
+        end
         # r@ of a for around the loop
         2 for a @ da_foreach drop end r@ puti space end cr
         a @ da_free

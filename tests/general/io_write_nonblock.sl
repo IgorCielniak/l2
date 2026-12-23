@@ -18,13 +18,17 @@ word main
         r @ close drop
         w @ 1 syscall.dup2 drop
         1 4 2048 syscall.fcntl drop     # F_SETFL O_NONBLOCK
-        300000 alloc dup 300000 97 memset_bytes
-        300000 write_buf
-        12345678 puti
-        10 putc
-        1 close drop
-        w @ close drop
-        -1 0 0 0 syscall.wait4 drop
+        300000 alloc
+        with buf in
+            buf @ 300000 97 memset_bytes
+            buf @ 300000 write_buf
+            12345678 puti
+            10 putc
+            1 close drop
+            w @ close drop
+            -1 0 0 0 syscall.wait4 drop
+            buf @ 300000 free
+        end
     end
     0
 end

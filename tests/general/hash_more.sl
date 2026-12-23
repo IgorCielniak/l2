@@ -31,6 +31,7 @@ word main
         ctx @ dg @ sha512_final
         dg @ 64 128 alloc dup >r hex_encode puts
         r> 128 free
+        dg @ 64 free buf @ 1000 free ctx @ SHA512_CTX_SIZE free
     end
     # every length 0..129 (the length as the seed), xored; and a seed
     256 alloc 0 0

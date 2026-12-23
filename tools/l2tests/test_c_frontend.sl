@@ -2,7 +2,7 @@
 # tools/test_ct_frontend.py (the same toy frontend, calc.sl) run through
 # libl2's eval_file in the eval host (eval_support.sl, linked with the
 # target's shared library), then the same frontend read by the compiler
-# under test (l2c or l2s) building programs, and the expansion frame its
+# under test building programs, and the expansion frame its
 # tokens carry.  Each test writes its files in its scratch directory.
 #
 #   selfhost/l2s tools/l2tests/test_c_frontend.sl -o build/l2tests/test_c_frontend
@@ -186,7 +186,7 @@ test "a failing entry and an import with a frontend are errors"
 end
 
 # ---------------------------------------------------------------------------
-#  The same frontend read by the compiler program (l2c or l2s)
+#  The same frontend read by the compiler program
 # ---------------------------------------------------------------------------
 
 #build-run [*, name | name_len] -> [*, build_out | build_out_len]

@@ -1,4 +1,4 @@
-# The compiler under test (support.sl's l2c-path) runs --leak-check as
+# The compiler under test (support.sl's compiler-path) runs --leak-check as
 # recorded in tools/goldens/test_c_leak_check.json: the program's output,
 # the mmap and fd leak reports (call sites included) and the exit status.
 #
@@ -113,7 +113,7 @@ word traceable
     with tmp tmpn in
         l2s "tests/fib.sl" cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp @ tmpn @ cmd_arg run
         err "cannot trace" contains? if
-            target-name " is not built, or programs cannot be traced here" str_cat skip-test
+            "l2s" " is not built, or programs cannot be traced here" str_cat skip-test
         end
     end
 end

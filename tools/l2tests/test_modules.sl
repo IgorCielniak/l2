@@ -1,5 +1,5 @@
 # Separate compilation with the compiler under test (support.sl's
-# l2c-path): --artifact module writes an object and a NAME.l2i interface;
+# compiler-path): --artifact module writes an object and a NAME.l2i interface;
 # a program that imports the interface calls the module's words and links
 # the object, with either backend (nasm, native).  The interface is the one
 # recorded in tools/goldens/test_modules.json (the scratch directory

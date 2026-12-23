@@ -272,7 +272,7 @@ compiler under test (`L2C`, else `selfhost/l2s`) and its libraries.
 its library, runs the corpus through `selfhost/l2s` in each of its modes (the
 default, `-O0`, `-O2`, `-O3`, `--ct-run-main`, `--script`, `--leak-check` and `-O3
 --leak-check`, the return-stack check, and the nasm and keystone backends), and
-every L2 suite with `L2_TARGET=l2s`. A build that is missing fails there instead of
+every L2 suite. A build that is missing fails there instead of
 skipping.
 
 What the suites about l2s itself check:

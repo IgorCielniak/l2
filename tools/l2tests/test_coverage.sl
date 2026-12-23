@@ -1,4 +1,4 @@
-# Coverage in the compiler under test (support.sl's l2c-path): a
+# Coverage in the compiler under test (support.sl's compiler-path): a
 # --coverage build records the source lines it reaches in l2cov.out (also
 # when the program exits through a syscall); OUTPUT.covmap lists the
 # points; a label's line counts when a jump reaches it; tools/l2cov.sl
@@ -98,7 +98,7 @@ word main
 end
 " write-scratch
     with src srcn in
-        "c_" target-name str_cat scratch-path
+        "c_" "l2s" str_cat scratch-path
         with exe exen in
             src @ srcn @ exe @ exen @ cov-build
             exe @ exen @ in-scratch
@@ -118,7 +118,7 @@ test "inlined words ran"
     "i.sl" "import stdlib.sl\n#sq [* | n] -> [* | n2]\nword sq dup * end
 inline word twice 2 * end\nword unused 1 drop end
 word main\n    5 sq puti cr\n    3 twice puti cr\n    0\nend\n" write-scratch
-    "i_" target-name str_cat scratch-path
+    "i_" "l2s" str_cat scratch-path
     with exe exen in
         exe @ exen @ cov-build
         exe @ exen @ in-scratch

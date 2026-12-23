@@ -1,6 +1,5 @@
-# libl2's scalar-evaluation C API (l2_eval_ex, l2_eval) of the target's
-# shared library (support.sl's lib-so: build/libl2c.so, or l2s's
-# build/libl2s.so, which has the same API).  Each test builds a small L2
+# libl2's scalar-evaluation C API (l2_eval_ex, l2_eval) of the
+# shared library (support.sl's lib-so: build/libl2s.so).  Each test builds a small L2
 # program calling the API through extern, linked with that library, and
 # checks what it prints.
 #

@@ -1,8 +1,7 @@
-# The compiler under test's (support.sl's l2c-path) build cache and
+# The compiler under test's (support.sl's compiler-path) build cache and
 # incremental steps:
 #
-# * The whole assembly of a compile is kept in <temp>/.l2cache/l2c (l2s's
-#   in .l2cache/l2s).  It is used again only for the same options (-D, -I,
+# * The whole assembly of a compile is kept in <temp>/.l2cache/l2s.  It is used again only for the same options (-D, -I,
 #   code generation switches), while every file the compile read is
 #   unchanged (an edit that keeps the size and modification time counts)
 #   and no file was created where an import looked for one (a file
@@ -189,7 +188,7 @@ test "--no-cache and --clean"
     setup
     "" build
     "--no-cache" build v1-hit? assert-false
-    "build/.l2cache/" target-name str_cat scratch-path is_dir? assert-true
+    "build/.l2cache/" "l2s" str_cat scratch-path is_dir? assert-true
     l2s "--clean" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg run
     code 0 assert=
     out "[info] removed " "build" scratch-path str_cat assert-contains
@@ -260,9 +259,8 @@ test "a library the flags line links changed: linked again"
         "cc -c -o k.o k.c && ar rcs libk.a k.o" sh-ok
         l2s src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg run ok
         "lprog" prog run out "42\n" assert-str=
-        # (l2c links it again each time)
         l2s src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--no-cache" cmd_arg run ok
-        l2s? if out "is up to date" assert-contains end
+        out "is up to date" assert-contains
         "k.c" "long k(long x) { return 3 * x; }\n" write-scratch 2drop
         "sleep 0.01; cc -c -o k.o k.c && rm -f libk.a && ar rcs libk.a k.o" sh-ok
         l2s src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--no-cache" cmd_arg run ok

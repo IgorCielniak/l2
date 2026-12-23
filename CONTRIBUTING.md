@@ -223,16 +223,13 @@ repository's root; it shows the build's warnings (a stack-effect warning in a su
 is nearly always a bug in it).
 
 The compiler a suite tests is `selfhost/l2s` and l2s's library (`build/libl2s.*`)
-(`L2_TARGET=l2s`, the default); `L2C`, `L2_LIB` and `L2_LIB_STATIC` name each on
-its own. A test whose build is missing is skipped, unless `L2_REQUIRE_TARGET=1`
-(the matrix sets it): then it fails. (`L2_TARGET=l2c` names main.c's retired
-`build/l2c` and `build/libl2c.*`, which only `make l2c` builds; no matrix runs it,
-the recorded results are l2s's, and it is not maintained.)
+; `L2C`, `L2_LIB` and `L2_LIB_STATIC` name each on its own. A test whose build is
+missing is skipped, unless `L2_REQUIRE_TARGET=1` (the matrix sets it): then it fails.
 
 `tools/l2tests/support.sl` gives every suite:
 
-- the compiler under test as a command (`l2c`, `l2c-in DIR`, `l2c-path`: l2s,
-  whatever the words' names; `lib-so`, `lib-a`, `l2s?`, `target-env`,
+- the compiler under test as a command (`l2s`, `l2s-in DIR`, `compiler-path`;
+  `lib-so`, `lib-a`, `target-env`,
   `require`), other programs (`python-in DIR`, `have?`, `nasm-reference?`,
   `require-nasm-reference`);
 - a run (`args`, `run`, with 600 s unless the command has its own `cmd_timeout`)
@@ -286,7 +283,7 @@ It builds `selfhost/l2s` (from the seed when there is none) and `libl2`
 `--compiler selfhost/l2s` in each mode above (also at `-O0`, `-O2` and `-O3`, with
 `-O3 --leak-check`, and with the nasm and keystone backends), each in a build
 directory of its own (`build/matrix/NAME`, removed when it passes), and every
-tracked `tools/l2tests/test_*.sl` (built by `l2s`, with `L2_TARGET=l2s`); each
+tracked `tools/l2tests/test_*.sl` (built by `l2s`); each
 suite's output goes to `build/matrix/logs/NAME.log` while it runs, kept when it does
 not pass. It prints a table and exits 1 when a suite fails; `-v` prints every
 suite's output, `--timeout` limits each suite (1800 s by default). The matrix sets

@@ -1,4 +1,4 @@
-# The runtime checks, in the compiler under test (support.sl's l2c-path)
+# The runtime checks, in the compiler under test (support.sl's compiler-path)
 # and with the nasm and native backends: --crash-handler names the signal,
 # the word and its callers; --stack-guard turns a stack overflow into a
 # crash it can name; --check-dstack stops a word whose data stack lacks the

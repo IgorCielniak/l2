@@ -1,8 +1,7 @@
 # --pie (a position-independent executable) and --libc (the C library
 # starts the program: C stdio buffers are flushed at exit, as in C) in the
-# compiler under test (support.sl's l2c-path), with the nasm and native
-# backends; a program declaring C functions is linked with libc as l2c
-# always did.  Each case builds and runs a program in its scratch
+# compiler under test (support.sl's compiler-path), with the nasm and native
+# backends; a program declaring C functions is linked with libc.  Each case builds and runs a program in its scratch
 # directory and checks its exit status, its output and its ELF type.
 #
 #   selfhost/l2s tools/l2tests/test_link_modes.sl -o build/l2tests/test_link_modes

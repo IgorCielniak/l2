@@ -1,7 +1,7 @@
 # Runs the interactive examples instead of only compiling them: snake under
 # a pseudo-terminal with scripted keys, and the HTTP servers (one
 # connection at a time, and the async one) driven over real sockets.  Built
-# by the compiler under test (support.sl's l2c-path) into the scratch
+# by the compiler under test (support.sl's compiler-path) into the scratch
 # directory.  The requests are sent as Python's http.client sends them
 # (Host and Accept-Encoding headers) and the reply read to its end (each
 # response closes the connection).

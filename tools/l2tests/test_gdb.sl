@@ -1,5 +1,5 @@
 # Debugging L2 programs with gdb, in the compiler under test (support.sl's
-# l2c-path): --debug maps the code to .sl lines (a breakpoint on a word
+# compiler-path): --debug maps the code to .sl lines (a breakpoint on a word
 # stops at its source, the runtime after it maps to no line), plain gdb's
 # bt, break, list, step and next work on the words, and `l2 debug` hands
 # gdb the built program (checked with a stand-in gdb that prints its
@@ -52,7 +52,7 @@ test "gdb on a --debug build"
     require-gdb
     "g.sl" PROGRAM write-scratch
     with src srcn in
-        "g_" target-name str_cat scratch-path
+        "g_" "l2s" str_cat scratch-path
         with exe exen in
             scratch l2s-in src @ srcn @ cmd_arg "--no-cache --debug -O0 -o" args exe @ exen @ cmd_arg
             300000 cmd_timeout run

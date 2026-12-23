@@ -1,5 +1,5 @@
 # Mutation testing of the optimizer, in the compiler under test
-# (support.sl's l2c-path): every rule must be pinned by a test.
+# (support.sl's compiler-path): every rule must be pinned by a test.
 #
 # For each rule of the peephole passes and the asm text pass (their names,
 # read from selfhost/l2s.sl: its word rules, a rule named by its pattern's

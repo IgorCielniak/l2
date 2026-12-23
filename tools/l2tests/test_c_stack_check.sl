@@ -1,4 +1,4 @@
-# The stack check of the compiler under test (support.sl's l2c-path) warns
+# The stack check of the compiler under test (support.sl's compiler-path) warns
 # as recorded in tools/goldens/test_c_stack_check.json: the data stack
 # analysis ("warning: stack effect: ..."), the call-site checks
 # ("[stack-check] ...", "[extern-type-check] ...") and the return stack

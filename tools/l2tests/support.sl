@@ -21,11 +21,9 @@
 #
 # What it gives (each word's comment says more):
 #
-#   the compiler under test   l2s, l2s-in DIR, l2c-path, lib-so, lib-a, l2s?,
-#                             target, target-name, target-env, require,
-#                             required? (tools/l2_target.py's choices:
-#                             L2_TARGET, L2C, L2_LIB, L2_LIB_STATIC,
-#                             L2_REQUIRE_TARGET)
+#   the compiler under test   l2s, l2s-in DIR, compiler-path, lib-so, lib-a,
+#                             target-env, require, required? (L2C, L2_LIB,
+#                             L2_LIB_STATIC, L2_REQUIRE_TARGET)
 #   other programs            python-in DIR, have?, nasm-version,
 #                             nasm-reference?, require-nasm-reference
 #   a run                     args, run (600 s unless the command has a
@@ -133,17 +131,13 @@ word _sup_command
 end
 
 # ---------------------------------------------------------------------------
-#  The compiler under test (as tools/l2_target.py chooses it)
+#  The compiler under test
 # ---------------------------------------------------------------------------
 #
-# L2_TARGET=l2s (the default) tests l2s's compiler and library:
-# selfhost/l2s, build/libl2s.so and build/libl2s.a.  L2_TARGET=l2c names
-# main.c's instead (build/l2c, build/libl2c.so and build/libl2c.a, which
-# only make l2c builds): l2c is retired, no matrix runs it, and the
-# recorded results are l2s's.  L2C, L2_LIB and L2_LIB_STATIC name each one
-# on its own, over L2_TARGET.  A test whose build is missing is skipped,
-# unless L2_REQUIRE_TARGET=1 (the matrix sets it): then it fails, so a
-# suite cannot pass by not running.
+# The compiler selfhost/l2s and its libraries build/libl2s.so and
+# build/libl2s.a.  L2C, L2_LIB and L2_LIB_STATIC name each one on its own.  A
+# test whose build is missing is skipped, unless L2_REQUIRE_TARGET=1 (the
+# matrix sets it): then it fails, so a suite cannot pass by not running.
 
 #env-set? [*, name | name_len] -> [* | flag]
 # Whether the environment variable is set to something other than "" and
@@ -155,53 +149,27 @@ word env-set?
     else 2drop 0 end
 end
 
-#target [*] -> [*, addr | len]
-# The target's name, "l2s" or "l2c" (L2_TARGET, l2s when it is not set or
-# empty); a test fails on any other.
-word target
-    "L2_TARGET" getenv not over 0 == or if 2drop "l2s" ret end
-    2dup "l2s" streq if ret end
-    2dup "l2c" streq if ret end
-    2drop "L2_TARGET must be l2s or l2c" fail-test "l2s"
-end
-
-#__sup_target_path [*, env, env_len, l2c_default, l2c_len, l2s_default | l2s_len] -> [*, addr | len]
+#__sup_target_path [*, env, env_len, default | default_len] -> [*, addr | len]
 # The path the environment variable names (relative ones from the root),
-# else the target's default; absolute.
+# else the default; absolute.
 word __sup_target_path
-    with e en c cn s sn in
+    with e en d dn in
         e @ en @ getenv over 0 != and if root-path ret end
-        2drop
-        target "l2s" streq if s @ sn @ else c @ cn @ end root-path
+        2drop d @ dn @ root-path
     end
 end
 
-#l2c-path [*] -> [*, addr | len]
-# The compiler under test: L2C, else selfhost/l2s (build/l2c for
-# L2_TARGET=l2c), as an absolute path.
-word l2c-path "L2C" "build/l2c" "selfhost/l2s" __sup_target_path end
+#compiler-path [*] -> [*, addr | len]
+# The compiler under test: L2C, else selfhost/l2s, as an absolute path.
+word compiler-path "L2C" "selfhost/l2s" __sup_target_path end
 
 #lib-so [*] -> [*, addr | len]
-# The target's shared eval library: L2_LIB, else build/libl2s.so
-# (build/libl2c.so for l2c).
-word lib-so "L2_LIB" "build/libl2c.so" "build/libl2s.so" __sup_target_path end
+# The shared eval library: L2_LIB, else build/libl2s.so.
+word lib-so "L2_LIB" "build/libl2s.so" __sup_target_path end
 
 #lib-a [*] -> [*, addr | len]
-# The target's static eval library: L2_LIB_STATIC, else build/libl2s.a
-# (build/libl2c.a for l2c).
-word lib-a "L2_LIB_STATIC" "build/libl2c.a" "build/libl2s.a" __sup_target_path end
-
-#l2s? [*] -> [* | flag]
-# Whether the compiler under test is l2s (not L2_TARGET=l2c, or an L2C
-# whose name starts with l2s).
-word l2s?
-    target "l2s" streq if 1 ret end
-    l2c-path path_base "l2s" starts_with?
-end
-
-#target-name [*] -> [*, addr | len]
-# The compiler under test's name for itself: "l2s" or "l2c".
-word target-name l2s? if "l2s" else "l2c" end end
+# The static eval library: L2_LIB_STATIC, else build/libl2s.a.
+word lib-a "L2_LIB_STATIC" "build/libl2s.a" __sup_target_path end
 
 #required? [*] -> [* | flag]
 # Whether a missing build fails the test (L2_REQUIRE_TARGET=1) instead of
@@ -221,11 +189,10 @@ word require
 end
 
 #target-env [* | cmd] -> [* | cmd]
-# Gives the command the target's settings (L2_TARGET, L2C, L2_LIB,
-# L2_LIB_STATIC), as l2_target.env() does for a child process.
+# Gives the command the settings of the compiler under test (L2C, L2_LIB,
+# L2_LIB_STATIC).
 word target-env
-    "L2_TARGET" target cmd_env
-    "L2C" l2c-path cmd_env
+    "L2C" compiler-path cmd_env
     "L2_LIB" lib-so cmd_env
     "L2_LIB_STATIC" lib-a cmd_env
 end
@@ -261,11 +228,11 @@ word require-nasm-reference
 end
 
 #l2s-in [*, dir | dir_len] -> [* | cmd]
-# The compiler under test (l2c-path) run in
+# The compiler under test (compiler-path) run in
 # DIR.  The test is skipped when it is not built, and fails instead under
 # L2_REQUIRE_TARGET=1 (as the matrix runs).
 word l2s-in
-    l2c-path 2dup "the compiler under test (L2C, or ./build.sh)" require
+    compiler-path 2dup "the compiler under test (L2C, or ./build.sh)" require
     _sup_command
 end
 
@@ -322,7 +289,7 @@ end
 # diagnostics.
 word l2lsp-cmd
     scratch __sup_l2lsp "l2lsp" _sup_tool dup strlen _sup_command
-    "--root" cmd_arg root cmd_arg "--compiler" cmd_arg l2c-path cmd_arg
+    "--root" cmd_arg root cmd_arg "--compiler" cmd_arg compiler-path cmd_arg
 end
 
 #python-in [*, dir | dir_len] -> [* | cmd]

@@ -47,7 +47,7 @@ end
 test-each "the CFI as recorded" ( "deep" "-O0" ) ( "deep" "-O3" ) ( "regs" "-O0" ) ( "regs" "-O3" ) ( "ccall" "-O0" ) ( "ccall" "-O3" )
     require-binutils
     with nm nmn lv lvn in
-        l2c-path 2dup "the compiler under test" require
+        compiler-path 2dup "the compiler under test" require
         with c cn in
             nm @ nmn @ source
             with src srcn in

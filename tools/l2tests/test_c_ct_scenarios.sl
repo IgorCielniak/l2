@@ -1,12 +1,11 @@
-# The compiler under test (support.sl's l2c-path) accepts and rejects the
+# The compiler under test (support.sl's compiler-path) accepts and rejects the
 # L2 scenarios of the compile-time tests as recorded: each scenario of
 # tools/goldens/ct_scenarios.json (its files, and which of them is
 # compiled; taken from the runs of the Python compiler's compile-time
 # tests, tools/test_ct_*.py, gone with it) is built with --emit-asm (parse,
 # compile-time code, emission), and the verdict, "accepted" (exit status
 # 0) or "rejected", is the one recorded in
-# tools/goldens/test_c_ct_scenarios.json (l2s's, the same as l2c's from
-# when it agreed with the Python compiler).  A failure names the scenario and the compiler's
+# tools/goldens/test_c_ct_scenarios.json (l2s's).  A failure names the scenario and the compiler's
 # first error line.
 #
 #   selfhost/l2s tools/l2tests/test_c_ct_scenarios.sl -o build/l2tests/test_c_ct_scenarios

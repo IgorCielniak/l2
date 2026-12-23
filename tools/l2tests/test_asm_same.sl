@@ -10,7 +10,7 @@
 # --debug's absolute file names are no difference, two compilers on one
 # tree, and --list's default set.  Skipped when selfhost/l2s is not built.
 #
-#   L2_TARGET=l2s tools/l2tests/run.sh tools/l2tests/test_asm_same.sl
+#   tools/l2tests/run.sh tools/l2tests/test_asm_same.sl
 
 import ./tools_support.sl
 

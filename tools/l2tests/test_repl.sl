@@ -1,4 +1,4 @@
-# The REPL of the compiler under test (support.sl's l2c-path) on a
+# The REPL of the compiler under test (support.sl's compiler-path) on a
 # terminal: line editing (the cursor keys, Backspace, Ctrl-A/E/U/W), the
 # history (Up, and the file it is kept in), Tab completion (one candidate
 # put in, several listed), Ctrl-C dropping a definition being typed,
@@ -67,7 +67,7 @@ word pty-start
                     with parts in
                         parts @ strlist_len 2 + 8 * alloc
                         with av in
-                            av @ l2c-path drop !
+                            av @ compiler-path drop !
                             0
                             with k in
                                 parts @ strlist_len for

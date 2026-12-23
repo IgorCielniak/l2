@@ -271,7 +271,7 @@ end
 
 @timeout 900000
 test "the repository's tokens are kept"
-    l2c-path "the compiler under test (L2C, or tools/build_l2_lib.sh)" require
+    compiler-path "the compiler under test (L2C, or tools/build_l2_lib.sh)" require
     repository-files
     with files in
         files @ strlist_len 100 assert>

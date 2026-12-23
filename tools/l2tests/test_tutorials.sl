@@ -3,7 +3,7 @@
 # Markdown file, built with the options the tutorial gives, run, and what
 # it prints is checked against the text the tutorial shows after it, line
 # by line (lines with addresses or times left out).  The compiler is the
-# one under test (support.sl's l2c-path).
+# one under test (support.sl's compiler-path).
 #
 #   docs/tutorials/debugging.md   the stack-effect warnings, --check-dstack,
 #                                 --stack-guard with --crash-handler,
@@ -173,7 +173,7 @@ test "debugging: a stack that overflows"
     "overflow" "" exe
     code 139 assert=
     # (the depth at the fault depends on where the guard page falls in the
-    # stack's first page: the tutorial's is l2c's, a little over 8192)
+    # stack's first page: the tutorial's is a little over 8192)
     err "debugging.md" "100000 count-down" 1 shown "data stack: " shows
     err "\ndata stack: 82" assert-contains
 end
@@ -220,12 +220,8 @@ end
 # ---------------------------------------------------------------------------
 
 #with-libl2s [*, args | args_len] -> [*, addr | len]
-# The arguments, and for l2c the l2s library an eval.sl program links (l2s
-# links it itself): build/libl2s.a.
-word with-libl2s
-    l2s? if ret end
-    " -l " str_cat "build/libl2s.a" root-path str_cat
-end
+# The arguments (l2s links the library an eval.sl program needs itself).
+word with-libl2s end
 
 test "embedding: a host program calling eval_env"
     lib-a "the target's eval library (tools/build_l2_lib.sh, tools/build_libl2s.sh)" require

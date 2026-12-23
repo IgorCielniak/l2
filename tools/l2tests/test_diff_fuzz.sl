@@ -1,6 +1,6 @@
 # Differential fuzzing of the compiler's optimization levels, and of its
 # diagnostics against the recorded ones (seeded, deterministic), in the
-# compiler under test (support.sl's l2c-path):
+# compiler under test (support.sl's compiler-path):
 #
 # * random valid programs (fuzz_support.sl's sc-program, the stack cache's
 #   generator), built at -O0, -O1 and -O2, print the same and exit the

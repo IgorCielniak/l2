@@ -1,5 +1,4 @@
-# A for loop's index read from its body, and the early returns (l2s's:
-# the retired l2c has neither, and the tests are skipped for it):
+# A for loop's index read from its body, and the early returns:
 # `N for NAME in ... end` (NAME pushing the index, 0 up to N - 1),
 # `K loop-index` (the index of the loop K out from the innermost), arr.sl's
 # named upto and range, read from any depth of with blocks, >r cells,
@@ -12,9 +11,6 @@
 
 import ./support.sl
 
-#l2s-only [*] -> [*]
-# Skips the test unless the compiler under test is l2s.
-word l2s-only l2s? not if "a feature of l2s's (l2c has none)" skip-test end end
 
 #build [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Writes the source to NAME.sl in the scratch directory and compiles it
@@ -273,7 +269,6 @@ end
 
 @timeout 300000
 test "indexes read across every kind of block, by name and by position"
-    l2s-only
     200 1 cases-source "" runs
     code 0 assert=
     out str_copy
@@ -285,7 +280,6 @@ end
 
 @timeout 300000
 test "no return stack warnings in the cases"
-    l2s-only
     200 0 cases-source
     with src srcn in "prog" src @ srcn @ "--check-rstack --no-artifact" build end
     code 0 assert=
@@ -298,7 +292,6 @@ end
 # ---------------------------------------------------------------------------
 
 test "a named loop's index counts up from 0; r@ is the counter"
-    l2s-only
     "import stdlib.sl
 #main [*] -> [* | code]
 word main
@@ -313,7 +306,6 @@ end
 end
 
 test "a loop without a name keeps working; loop-index reads it"
-    l2s-only
     "import stdlib.sl
 #main [*] -> [* | code]
 word main
@@ -325,7 +317,6 @@ end
 end
 
 test "a read reaches over with frames, cells on the return stack and calls"
-    l2s-only
     "import stdlib.sl
 #keep [* | x] -> [* | x]  R: [*] -> [*]
 word keep end
@@ -347,7 +338,6 @@ end
 end
 
 test "a with local hides an outer loop's name; a loop's name an outer local's"
-    l2s-only
     "import stdlib.sl
 #main [*] -> [* | code]
 word main
@@ -359,7 +349,6 @@ end
 end
 
 test "arr.sl's upto and range with a name"
-    l2s-only
     "import stdlib.sl
 import arr.sl
 #main [*] -> [* | code]
@@ -377,7 +366,6 @@ end
 end
 
 test "a read in an inline word reaches the word's own loops"
-    l2s-only
     "import stdlib.sl
 #show [*] -> [*]
 word show 2 for k in k puti 0 loop-index puti end end
@@ -391,7 +379,6 @@ end
 end
 
 test "a read in compile-time code"
-    l2s-only
     "ct" "import stdlib.sl
 #ct-show [*] -> [*]
 word ct-show
@@ -406,7 +393,6 @@ word main 0 end
 end
 
 test "a loop whose index nothing reads compiles as an unnamed loop"
-    l2s-only
     "a" "import stdlib.sl
 #main [*] -> [* | code]
 word main 5 for 2 for r@ puti end end 0 end
@@ -436,7 +422,6 @@ end
 # ---------------------------------------------------------------------------
 
 test "loop-index outside a loop"
-    l2s-only
     "import stdlib.sl
 #main [*] -> [* | code]
 word main 0 loop-index drop 0 end
@@ -444,7 +429,6 @@ word main 0 loop-index drop 0 end
 end
 
 test "loop-index outside a loop in compile-time code"
-    l2s-only
     "import stdlib.sl
 #ct-bad [*] -> [*]
 word ct-bad 0 loop-index drop end
@@ -455,7 +439,6 @@ word main 0 end
 end
 
 test "loop-index past the loops around it"
-    l2s-only
     "import stdlib.sl
 #main [*] -> [* | code]
 word main 2 for 2 for 2 loop-index drop end end 0 end
@@ -463,7 +446,6 @@ word main 2 for 2 for 2 loop-index drop end end 0 end
 end
 
 test "loop-index after no literal"
-    l2s-only
     "import stdlib.sl
 #main [*] -> [* | code]
 word main 2 for 1 0 + loop-index drop end 0 end
@@ -471,7 +453,6 @@ word main 2 for 1 0 + loop-index drop end 0 end
 end
 
 test "a read across a word moving return stack cells it does not say"
-    l2s-only
     "import stdlib.sl
 #odd [*] -> [*]  R: [*] -> [*, ...]
 word odd end
@@ -482,7 +463,6 @@ word main 2 for i in odd i drop end 0 end
 end
 
 test "a read across an asm word moving the return stack"
-    l2s-only
     "import stdlib.sl
 :asm odd { mov r13, rax } ;
 #main [*] -> [* | code]
@@ -491,7 +471,6 @@ word main 2 for i in odd i drop end 0 end
 end
 
 test "a read where if and else leave the return stack unlike"
-    l2s-only
     "import stdlib.sl
 #main [*] -> [* | code]
 word main 2 for i in dup if 5 >r else end i drop end 0 end
@@ -499,7 +478,6 @@ word main 2 for i in dup if 5 >r else end i drop end 0 end
 end
 
 test "a loop's name is a word's name"
-    l2s-only
     "import stdlib.sl
 #main [*] -> [* | code]
 word main 2 for if in end 0 end
@@ -512,7 +490,6 @@ end
 # ---------------------------------------------------------------------------
 
 test "?ret returns a negative value at once, and goes on past others"
-    l2s-only
     "import stdlib.sl
 #chk [* | x] -> [* | r]
 word chk 3 == if -7 else 1 end end
@@ -537,7 +514,6 @@ end
 end
 
 test "?ret's stack must be the word's outputs"
-    l2s-only
     "import stdlib.sl
 #f [* | x] -> [* | r]
 word f 1 swap ?ret drop end
@@ -547,7 +523,6 @@ word main 2 f drop 0 end
 end
 
 test "?fail throws an error record with the message and the value"
-    l2s-only
     "import stdlib.sl
 import except.sl
 #check [* | x] -> [* | x]
@@ -561,7 +536,6 @@ end
 end
 
 test "?fail needs except.sl"
-    l2s-only
     "import stdlib.sl
 #main [*] -> [* | code]
 word main 1 ?fail \"x\" drop 0 end
@@ -569,7 +543,6 @@ word main 1 ?fail \"x\" drop 0 end
 end
 
 test "?fail takes a string literal"
-    l2s-only
     "import stdlib.sl
 import except.sl
 #main [*] -> [* | code]

@@ -1,4 +1,4 @@
-# --check-rstack's static check, in l2c (or $L2C): every stdlib and libs
+# --check-rstack's static check, in l2s (or $L2C): every stdlib and libs
 # module is free of return stack warnings, and the kinds of bug it exists
 # for are reported (the old find / rfind, toint and emit_strs).
 #

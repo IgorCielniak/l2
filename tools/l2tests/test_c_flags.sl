@@ -1,5 +1,5 @@
 # The command-line flags of the compiler under test (support.sl's
-# l2c-path), with its diagnostics and output compared with the text
+# compiler-path), with its diagnostics and output compared with the text
 # recorded in tools/goldens/test_c_flags.json (the scratch directory and
 # the root's path written as <dir> and <root>):
 #
@@ -355,7 +355,7 @@ test "--help"
     # (no other option: one would be what --help is about)
     compile "--help" cmd_arg run
     assert-ok
-    tout "usage: " target-name str_cat assert-contains
+    tout "usage: " "l2s" str_cat assert-contains
     # Every option it lists is one the compiler takes.
     "help.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
     tout help-options

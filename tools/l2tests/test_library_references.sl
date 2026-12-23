@@ -3,7 +3,7 @@
 # the --check-references lint.  Unknown words are otherwise reported only
 # when a definition is emitted or run, so a typo in an unused library word
 # would never fail a build.  Checked with the compiler under test
-# (support.sl's l2c-path), run from the root.
+# (support.sl's compiler-path), run from the root.
 #
 #   selfhost/l2s tools/l2tests/test_library_references.sl -o build/l2tests/test_library_references
 #   build/l2tests/test_library_references

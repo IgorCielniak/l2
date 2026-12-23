@@ -986,10 +986,8 @@ their tests expect, and the error messages.
 in the build, the tests or CI builds or needs them, and new features go into l2s
 only. `make l2c` builds them by hand (`build/l2c`, `build/libl2c.a`,
 `build/libl2c.so`, with a C compiler; `make asan` and `make warnings` as before).
-The `l2` command still takes `--compiler l2c` (`build/l2c`, or an `l2c` on the
-`PATH`), `L2_TARGET=l2c` points the suites of `tools/l2tests` at it, and
-`build/l2tests/l2test --libl2 l2c` links main.c's library: none of it is
-maintained.
+The tools no longer take it: `l2 --compiler` names l2s or a path, and the
+test suites and `l2test` test l2s and `libl2s` only.
 
 ### Optimization levels
 

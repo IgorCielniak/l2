@@ -5,7 +5,7 @@
 # `compile-time main` directive), and those results are what x86-64
 # gives (each word is modelled here); the folded build leaves no
 # arithmetic instruction in the expressions' words.  The compiler is the
-# one under test (support.sl's l2c-path: L2C, L2_TARGET).  Divisors are
+# one under test (support.sl's compiler-path: L2C).  Divisors are
 # never 0 or -1 (those trap, as in C).
 #
 # The expressions are tools/test_fold_property.py's: made from Python's
@@ -423,7 +423,7 @@ test-each "expressions give the model's values" ( "" ) ( "--no-folding" ) ( "-O0
                     left @ strlist_len if
                         "not folded: " left @ strlist_len int>s str_cat " arithmetic instructions left (" str_cat
                         left @ uniq ", " join str_cat ")" str_cat ""
-                        target-name " default" str_cat "the default build folds every expression" _l2t_streq
+                        "l2s" " default" str_cat "the default build folds every expression" _l2t_streq
                     end
                 end
                 o @ on @ split_ws 0
@@ -438,7 +438,7 @@ test-each "expressions give the model's values" ( "" ) ( "--no-folding" ) ( "-O0
                                     h @ hn @ w @ wn @ streq not if
                                         wrong @ 10 < "L2_FOLD_VERBOSE" env-set? or if
                                             h @ hn @ w @ wn @
-                                            target-name " " str_cat f @ fn @ dup 0 == if 2drop "default" end str_cat
+                                            "l2s" " " str_cat f @ fn @ dup 0 == if 2drop "default" end str_cat
                                             ": e" str_cat i @ int>s str_cat
                                             c @ @ c @ 8 + @
                                             _l2t_streq

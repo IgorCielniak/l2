@@ -29,7 +29,7 @@
 #
 # Program i is tools/test_ir.py's: made from Python's
 # random.Random(seed * 100003 + i) (mt.sl, pyrandom.sl).  The compiler is
-# the one under test (support.sl's l2c-path: L2C, L2_TARGET).
+# the one under test (support.sl's compiler-path: L2C).
 #
 #   tools/l2tests/run.sh tools/l2tests/test_ir.sl                  # 150 programs, seed 1
 #   L2_IR_N=1000 L2_IR_SEED=7 tools/l2tests/run.sh tools/l2tests/test_ir.sl

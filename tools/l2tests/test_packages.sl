@@ -11,7 +11,7 @@ word l2
     with d dn a an in
         "l2" root-path cmd_new a @ an @ args
         d @ dn @ scratch-path cmd_cwd "NO_COLOR" "1" cmd_env
-        "XDG_CACHE_HOME" ".cache" scratch-path cmd_env "L2_COMPILER" l2c-path cmd_env
+        "XDG_CACHE_HOME" ".cache" scratch-path cmd_env "L2_COMPILER" compiler-path cmd_env
         120000 cmd_timeout run
     end
 end

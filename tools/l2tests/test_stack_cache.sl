@@ -2,7 +2,7 @@
 # models (stack shuffles, arithmetic, comparisons, memory, the return
 # stack, `with` cells, if/else, for, while and begin loops) print the
 # same with the cache (the default) as without it (--no-peephole), built
-# by the compiler under test (support.sl's l2c-path: L2C, L2_TARGET).
+# by the compiler under test (support.sl's compiler-path: L2C).
 # Program i of a seed is made by fuzz_support.sl's sc-program from Python's
 # random.Random(seed * 100003 + i) (mt.sl, pyrandom.sl), as
 # tools/test_stack_cache.py made it.

@@ -1,4 +1,4 @@
-# The event stream of the compiler under test (support.sl's l2c-path):
+# The event stream of the compiler under test (support.sl's compiler-path):
 # --events-stream, --events-filter, --no-events and --no-events-json, the
 # compile-time words that emit events, subscribe to them and switch the
 # stream.  Each test compiles a program in its scratch directory.

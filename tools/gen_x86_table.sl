@@ -1177,15 +1177,24 @@ word reg-range
 end
 
 #table-text [*, src | src_len] -> [*, addr | len]
-# The two lines of selfhost/l2s_ssa_c.sl that set the texts: the registers
-# (x86_reg_text) and the templates (x86_table_text), a literal each, the
-# entries cut by \n escapes (a backslash and an n).
+# The lines of selfhost/l2s_ssa_c.sl that set the texts: the registers
+# (x86_reg_text), then NASM's license notice as a comment, then the
+# templates (x86_table_text), a literal each, the entries cut by \n
+# escapes (a backslash and an n).  --check requires all of it.
 word table-text
     with sa sn in
         65536 strbuf_new
         "    x86_reg_text \"" strbuf_append
         sa @ sn @ registers
-        "\" drop !\n    x86_table_text \"" strbuf_append
+        "\" drop !\n" strbuf_append
+        notice lines
+        with ls in
+            ls @ strlist_len upto
+                ls @ swap strlist_get "    # " 2swap str_cat rtrim strbuf_append 10 strbuf_append_char
+            end
+            ls @ strlist_free
+        end
+        "    x86_table_text \"" strbuf_append
         gx_table @ strbuf_str lines
         with tl in
             tl @ strlist_len upto

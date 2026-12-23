@@ -1,5 +1,5 @@
 # What the code generator of the compiler under test (support.sl's
-# l2c-path) does with small words, by -O level: small words are inlined
+# compiler-path) does with small words, by -O level: small words are inlined
 # (not with -O0, --fast-build, --no-auto-inline or `noinline`), -O2 inlines
 # larger ones and copies a word for a constant argument, a branch's tail
 # call is a jump, --strip and --small make smaller executables, and the

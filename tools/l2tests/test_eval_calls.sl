@@ -1,8 +1,6 @@
 # A program linked with the target's eval library (--word-table, so eval
 # calls the program's words) keeps a quotation eval made and calls it
-# natively after eval returned, then evals again: libl2c's eval held the
-# compile-time VM's lock after it returned, and the quotation's stub, which
-# takes it, waited for ever.  libl2s's: a throw eval'd code does not catch
+# natively after eval returned, then evals again; a throw eval'd code does not catch
 # ends that eval; l2_words_forget; a fault in eval'd code undoes the
 # eval's definitions.
 #
@@ -79,8 +77,6 @@ end
 
 @timeout 300000
 test "a throw eval'd code does not catch ends the eval, not the program"
-    # (libl2c's eval, frozen, ends the program: exit 70)
-    l2s? not if "libl2s's (libl2c's eval ends the program)" skip-test end
     lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
     with la ln in
         "throw.sl" throw-source write-scratch
@@ -124,7 +120,6 @@ end
 
 @timeout 300000
 test "l2_words_forget: the definitions between two marks taken away"
-    l2s? not if "libl2s's (libl2c keeps every definition)" skip-test end
     lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
     with la ln in
         "forget.sl" forget-source write-scratch
@@ -165,7 +160,6 @@ end
 # compile: its definitions go, the ones they hid are seen again.
 @timeout 300000
 test "a fault in eval'd code undoes its definitions"
-    l2s? not if "libl2s's (libl2c's eval ends the program)" skip-test end
     lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
     with la ln in
         "fault.sl" fault-source write-scratch

@@ -1,5 +1,5 @@
 # The command-line tools of the compiler under test (support.sl's
-# l2c-path): --version, --ct-run-main, --emit-asm -o -, --annotate-asm,
+# compiler-path): --version, --ct-run-main, --emit-asm -o -, --annotate-asm,
 # --emit-ir, --emit-tokens, --align, -lPATH, the assembler or linker
 # failing or missing, --clean removing only the compilers' files, project
 # settings in a flags pragma, -v 1 timing, builds of one name at once,
@@ -49,12 +49,12 @@ test "--version names the commit and the compiler"
     out trim
     with head hn in
         "--version" cli
-        out trim "^l2 \\S+ \\((l2c|l2s)\\)$" assert-match
+        out trim "^l2 \\S+ \\((l2s)\\)$" assert-match
         out trim split_ws
         with w in
             w @ strlist_len 3 assert=
             w @ strlist_len 3 == if
-                w @ 2 strlist_get "(" target-name str_cat ")" str_cat assert-str=
+                w @ 2 strlist_get "(" "l2s" str_cat ")" str_cat assert-str=
                 hn @ if w @ 1 strlist_get head @ hn @ assert-starts-with end
             end
         end
@@ -326,7 +326,7 @@ test "builds of one name at once"
     # and status kept in its directory)
     "sh" cmd_new "-c" cmd_arg
     "for i in 0 1 2 3 4 5 6 7; do (\"$0\" d$i/prog.sl --no-cache -o d$i/prog > d$i/log 2>&1; echo $? > d$i/rc) & done; wait"
-    cmd_arg l2c-path cmd_arg scratch cmd_cwd "NO_COLOR" "1" cmd_env cache-env run
+    cmd_arg compiler-path cmd_arg scratch cmd_cwd "NO_COLOR" "1" cmd_env cache-env run
     8 upto
         with i in
             "d" i @ int>s str_cat
@@ -347,7 +347,7 @@ test "--watch builds again when the source changes"
     # (the watcher's stdout and stderr in watch.log; exec: the pid is the
     # compiler's)
     "sh" cmd_new "-c" cmd_arg "exec \"$0\" w.sl -o w --watch > watch.log 2>&1" cmd_arg
-    l2c-path cmd_arg scratch cmd_cwd "NO_COLOR" "1" cmd_env
+    compiler-path cmd_arg scratch cmd_cwd "NO_COLOR" "1" cmd_env
     dup cmd_spawn swap cmd_free
     monotonic_ns 60000000000 +
     with pid deadline in

@@ -1,5 +1,5 @@
 # The compiler options that no other suite checks for what they do, in the
-# compiler under test (support.sl's l2c-path, l2c or l2s): import paths
+# compiler under test (support.sl's compiler-path): import paths
 # (-I, --include), -D, the stacks' sizes, what reaches the assembly
 # (--no-dce, --align, --no-string-dedup, --word-table, --dump-ir), each
 # optimizer switch (the code changes, the output does not), --debug's
@@ -72,10 +72,6 @@ word count-lines-with
     end
 end
 
-#l2s-only [*] -> [*]
-# Skips the test unless the compiler under test is l2s (the option is
-# l2s's).
-word l2s-only l2s? not if "an option of l2s's (l2c has none)" skip-test end end
 
 
 # ---------------------------------------------------------------------------
@@ -614,8 +610,7 @@ end
 
 test "--emit-ir writes a compile-only redefinition's own body"
     # (a compile-only word redefined keeps the earlier definition for the
-    # program; the one the file wrote is the one --emit-ir prints, in l2c
-    # as in l2s)
+    # program; the one the file wrote is the one --emit-ir prints)
     "import stdlib.sl
 import control.sl
 word else

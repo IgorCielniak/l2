@@ -1,7 +1,7 @@
 # --ct-run-main and --script run the program's `main` after parsing, with
 # the --ct-argv items as its arguments and its result as the exit status;
 # --leak-check runs it as native code traced with ptrace.  Checked on the
-# compiler under test (support.sl's l2c-path), which runs --script's `main`
+# compiler under test (support.sl's compiler-path), which runs --script's `main`
 # in its compile-time VM (native code that switches stacks, as async.sl's
 # tasks, too: the VM follows the switches).  The compiles run from the root
 # (the programs import stdlib/stdlib.sl from there), with the target's
@@ -319,7 +319,7 @@ test "an async HTTP server runs under --script"
     # (the server's stderr in the scratch directory's server.err; timeout(1)
     # ends it should the test not)
     "sh" cmd_new "-c" cmd_arg "exec timeout 150 \"$@\" 2> \"$0\"" cmd_arg "server.err" scratch-path cmd_arg
-    l2c-path cmd_arg "examples/http_server_async.sl" root-path cmd_arg "--script --ct-argv" args
+    compiler-path cmd_arg "examples/http_server_async.sl" root-path cmd_arg "--script --ct-argv" args
     over int>s cmd_arg "--temp-dir" cmd_arg "t" scratch-path cmd_arg
     root cmd_cwd target-env "NO_COLOR" "1" cmd_env
     dup >r cmd_spawn_pipes r> cmd_free

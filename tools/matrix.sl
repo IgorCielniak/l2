@@ -15,7 +15,7 @@
 # extra_tests/) runs through tools/l2test.sl in each mode, and each L2
 # suite of tools/l2tests (the files git tracks) runs through
 # tools/l2tests/run.sh, all against l2s (selfhost/l2s and its library;
-# the L2 suites with L2_TARGET=l2s).  A test whose build is missing fails
+# the L2 suites).  A test whose build is missing fails
 # (L2_REQUIRE_TARGET=1) instead of passing by being skipped.  --target
 # takes l2s only (l2c, retired, has no matrix).  The exit status is 0 when
 # every suite passes, else 1.
@@ -152,10 +152,10 @@ end
 
 #l2s-suites [*] -> [*]
 # The matrix against l2s: the corpus through selfhost/l2s in each mode
-# (l2test built by l2s) and the L2 suites with L2_TARGET=l2s.
+# (l2test built by l2s) and the L2 suites.
 word l2s-suites
     "--compiler selfhost/l2s --libl2 l2s" m_copts_n swap ! m_copts swap !
-    "env L2_TARGET=l2s L2_REQUIRE_TARGET=1 L2C=" m_root @ m_root_n @ "selfhost/l2s" path_join str_cat
+    "env L2_REQUIRE_TARGET=1 L2C=" m_root @ m_root_n @ "selfhost/l2s" path_join str_cat
     with ea en in
         # (l2s from the seed when there is none, and its library)
         "Build runtime library" "bash tools/build_l2_lib.sh" strlist_new -rot push-words 1 add-suite

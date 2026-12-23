@@ -1,6 +1,6 @@
 # The lints (-W NAME, -W all, --lint), --explain, --error-limit and
 # --diagnostics-format json/sarif, in the compiler under test (support.sl's
-# l2c-path): each case is checked for what it must report, and its whole
+# compiler-path): each case is checked for what it must report, and its whole
 # report (status, stdout, stderr, the checkout's path as <root>) is the one
 # recorded in tools/goldens/test_lints.json.
 #

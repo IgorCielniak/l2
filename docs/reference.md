@@ -309,7 +309,12 @@ after the data stack's top input counts that many cells: rpick's
 where a literal is pushed before the call (`2 rpick`). Generated code
 declares it with `rstack-effect NAME INPUTS OUTPUTS` (cells). `--check-rstack`
 checks every word against its `R:` effect, and lets each return leave what it
-declares.
+declares. An `:asm` word's declared `R:` effect is taken over what the checker reads
+from its code. `R: ?` says the return stack after the word is not known (`jmp`'s):
+the word is not checked, and neither is the rest of a path that calls it. A path
+ends at a call of a word marked `noreturn` and at the compile-time built-ins that
+abort or raise (`ct-parser-error`, `ct-diagnostic-error`, ...). In compile-time
+code, `>r`, `r>`, `r@`, `rdrop`, `rpick` and `rswap` have their usual effects.
 
 ### `extern`
 

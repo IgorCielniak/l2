@@ -17,7 +17,8 @@
 
 # The library's errors: l2s's paths that end the process (l2s-die, fail,
 # dg-finish: 1 exit) end the eval instead when one is being read (lib-try);
-# chosen over the stdlib's exit by its priority.
+# chosen over the stdlib's exit by its priority.  It does not return to
+# its caller either way.
 priority 100
 :asm exit {
     mov rax, [rel lib_vars + 0]
@@ -33,6 +34,7 @@ priority 100
     syscall
 }
 ;
+noreturn
 
 import l2s.sl
 import l2s_root.sl

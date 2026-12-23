@@ -149,7 +149,7 @@ import smap.sl
 
 # l2s's variables: a cell each, in its bss
 # (l2s_vars_end: libl2s keeps all of them for each of its contexts)
-word l2s-vars-decl "l2s_vars: resb 0x4700\nl2s_vars_end:" ct-output-append-bss end
+word l2s-vars-decl "l2s_vars: resb 0x4740\nl2s_vars_end:" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 
@@ -4410,6 +4410,12 @@ word fx-rclause
         n @ r @ - 2 >= if a @ r @ + 2 "R:" s= else 0 end not if ret end
         r r @ 2 + !
         while r @ n @ < if a @ r @ + c@ c-space? else 0 end do r r @ 1 + ! end
+        # (`R: ?`: not known, and the paths of its callers not checked past
+        # a call of it)
+        r @ n @ < if a @ r @ + c@ '?' == else 0 end if
+            fx-rok 1 ! fx-rkn 0 ! fx-rin 0 ! fx-rout 0 ! fx-rq 1 !
+            ret
+        end
         r @ n @ < if a @ r @ + c@ '[' == else 0 end not if ret end
         r @ 1 +
         with j in
@@ -4567,7 +4573,7 @@ end
 # line or in the comment block just above it (fx-ok 0: none).
 word fx-read
     fx-ok 0 ! fx-in 0 ! fx-out 0 ! fx-ina 0 ! fx-inn 0 ! fx-outa 0 ! fx-outn 0 !
-    fx-rok 0 ! fx-rkn 0 ! fx-rin 0 ! fx-rout 0 ! fx-rbt 0 !
+    fx-rok 0 ! fx-rkn 0 ! fx-rin 0 ! fx-rout 0 ! fx-rbt 0 ! fx-rq 0 !
     dup lw-rec
     with e r in
         r @ @ 0 == r @ 48 + @ 0 == or if ret end
@@ -4772,14 +4778,22 @@ word word-noret?
     find-name dup if 112 + @ 0x800000000 band 0 != end
 end
 
-#exit-word? [*, addr | n] -> [* | flag]
-# A word after which a path does not go on (exit, also compile-time
-# code's return from a word).
-word exit-word?
+#ct-noret? [*, addr | n] -> [* | flag]
+# A compile-time built-in that does not return, one the compile-time
+# reference documents as aborting or raising (its name no definition's).
+word ct-noret?
     with a n in
-        a @ n @ "exit" s= a @ n @ word-noret? or
+        a @ n @ find-name if 0 ret end
+        a @ n @ "ct-parser-error" s= a @ n @ "ct-parser-error-at" s= or
+        a @ n @ "ct-diagnostic-raise" s= or a @ n @ "ct-diagnostic-error" s= or
+        a @ n @ "ct-diagnostic-error-at" s= or
     end
 end
+
+#exit-word? [*, addr | n] -> [* | flag]
+# A word after which a path does not go on (one marked noreturn, a
+# compile-time built-in that does not return).
+word exit-word? fx-noret? end
 
 #dec-len [* | n] -> [* | digits]
 # Of its decimal form (a - counting).
@@ -4931,9 +4945,7 @@ end
 # one marked noreturn.
 word fx-noret?
     with a n in
-        a @ n @ "exit" s= a @ n @ "ct-parser-error" s= or a @ n @ "ct-parser-error-at" s= or
-        a @ n @ "ct-diagnostic-raise" s= or a @ n @ "ct-recovery-jump" s= or a @ n @ "ct-diagnostic-error" s= or
-        a @ n @ "ct-diagnostic-error-at" s= or a @ n @ word-noret? or
+        a @ n @ word-noret? a @ n @ ct-noret? or
     end
 end
 
@@ -5494,7 +5506,6 @@ word fx-follow-ops
                                             o @ 8 + @ o @ 16 + @
                                             with a an in
                                                 a @ c@ '`' == if qs @ depth @ 0 fxq! depth depth @ 1 + ! pc pc @ 1 + ! continue end
-                                                a @ an @ "jmp" s= if gave 1 ! break end
                                                 a @ an @ fx-noret? if break end
                                                 an @ 5 >= if a @ 5 "__wl_" s= else 0 end if
                                                     qs @ depth @ 0 fxq! depth depth @ 1 + ! pc pc @ 1 + ! continue
@@ -5942,11 +5953,35 @@ word rs-compare
     end
 end
 
+#rq-word? [* | entry] -> [* | flag]
+# A definition whose R: effect is `R: ?`.
+word rq-word?
+    dup 32 + @ 7 == if drop 0 ret end
+    dup 112 + @ 16 band if 1 else dup lw-rec 40 + @ end
+    if fx-rdecl fx-rq @ else drop 0 end
+end
+
+#rs-builtin [* | id] -> [*, net | need]
+# A compile-time built-in's return stack effect: >r, r>, r@, rdrop, rswap
+# (rpick: its cell's, its literal counted in rs-follow), the others none.
+word rs-builtin
+    match
+        [12] => 1 0
+        [13] => -1 1
+        [14] => 0 1
+        [15] => -1 1
+        [16] => 0 1
+        [17] => 0 2
+        [_] => 0 0
+    end
+end
+
 #rs-need-of [*, addr | n] -> [* | need]
 # How many cells of its caller's return stack the word reaches (after
 # rs-effect-of).
 word rs-need-of
-    fx-entry dup if fx-rec 32 + @ else drop 0 end
+    2dup fx-entry dup if fx-rec 32 + @ nip nip ret end
+    drop ct-builtin-id rs-builtin nip
 end
 
 #rs-effect-of [*, addr | n] -> [* | cells]
@@ -5957,17 +5992,25 @@ word rs-effect-of
         a @ n @ fx-entry
         with e in
             e @ 0 == if
-                a @ n @ ct-builtin-id 0 != a @ n @ "CT" s= or if 0 else -1000000000 end ret
+                a @ n @ ct-builtin-id dup if rs-builtin drop ret end drop
+                a @ n @ "CT" s= if 0 else -1000000000 end ret
             end
             e @ 32 + @ 7 == if 0 ret end
             e @ fx-rec
             with r in
                 r @ @ if r @ 8 + @ ret end
                 r @ 16 + @ if 0 ret end
+                # (`R: ?`: not known, so the paths calling it are not checked
+                # on)
+                e @ rq-word? if r @ 8 + -1000000000 ! r @ 1 ! -1000000000 ret end
                 e @ 112 + @ 16 band if
                     e @ 120 + @ str-text rs-asm-effect
                     e @ fx-rdecl
                     with got nd in
+                        # (an R: effect it declares is taken over its code's)
+                        fx-rok @ fx-rkn @ and rs-raw @ not and if
+                            got -1000000000 !
+                        end
                         got @ -1000000000 == if
                             # (a stack switch: its comment says, when it has an R: effect)
                             fx-rok @ fx-rkn @ and if
@@ -6076,10 +6119,7 @@ word rs-follow
                                             o @ 8 + @ o @ 16 + @
                                             with a an in
                                                 a @ c@ '`' == if pc pc @ 1 + ! continue end
-                                                a @ an @ "jmp" s= if result -1000000000 ! done 1 ! break end
-                                                a @ an @ "exit" s= a @ an @ "ct-parser-error" s= or a @ an @ "ct-parser-error-at" s= or
-                                                a @ an @ "ct-diagnostic-raise" s= or a @ an @ "ct-recovery-jump" s= or
-                                                a @ an @ word-noret? or if break end
+                                                a @ an @ fx-noret? if break end
                                                 an @ 13 > if a @ 13 "__with_enter_" s= else 0 end if
                                                     a @ 13 + an @ 13 - fx-num drop drop drop
                                                     with cells in
@@ -6102,7 +6142,10 @@ word rs-follow
                                                     # (`2 rpick`: an effect counted by the data
                                                     # stack's top input, a literal here)
                                                     lv @ 0 >= lv @ 1048576 < and if
-                                                        a @ an @ find-name dup if fx-rdecl fx-rbt @ else drop 0 end
+                                                        a @ an @ find-name dup if fx-rdecl fx-rbt @ else
+                                                            # (the built-in rpick: [*, n ... | x])
+                                                            drop a @ an @ ct-builtin-id 16 == dup if fx-rin 1 ! fx-rout 1 ! end
+                                                        end
                                                     else 0 end
                                                     if
                                                         ef fx-rout @ fx-rin @ - !
@@ -13699,7 +13742,7 @@ word call-entry
         # (a word with a jump is unchecked, as in l2c: its prologue made
         # a comment, as it may jump back past it)
         rs-on @ 1 == if
-            e @ @ e @ 8 + @ "jmp" s= if
+            e @ rq-word? if
                 rs-unprologue
                 rs-unret
                 # (2: the checks before it still have their label)
@@ -23917,6 +23960,10 @@ inline :asm fx-rbt { lea rax, [rel l2s_vars + 0x39c8]
     sub r12, 8
     mov [r12], rax
 } ;       # the R: effect counted by the top input (fx-rin, fx-rout the rest)
+inline :asm fx-rq { lea rax, [rel l2s_vars + 0x4700]
+    sub r12, 8
+    mov [r12], rax
+} ;        # the R: effect is `R: ?`: its callers are not checked past it
 inline :asm fx-tna { lea rax, [rel l2s_vars + 0x39d0]
     sub r12, 8
     mov [r12], rax

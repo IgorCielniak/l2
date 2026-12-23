@@ -7,6 +7,14 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s, `--check-rstack`: compile-time code's `>r r> r@ rdrop rpick rswap`
+  have their return stack effects (they had none, so an unbalanced
+  compile-time word was not reported); a path ends at a word marked
+  `noreturn` or a compile-time built-in that aborts or raises (the names
+  were listed by hand, `ct-recovery-jump`, which returns, among them); an
+  `:asm` word's declared `R:` effect is taken over the one read from its
+  code; `R: ?` marks a word after which the return stack is not known
+  (stdlib's `jmp`, which the checks named before).
 - l2s: the stack checker follows a `qcall` of a quotation it sees made (a
   `q( ... )` literal or `&W quot`, moved since only by literals and stack
   words) with the effect of the quotation's word; before, every `qcall` ended

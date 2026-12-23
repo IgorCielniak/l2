@@ -7,9 +7,11 @@
 };
 returns-twice
 
-#jmp [*, args ... | addr] -> [*, results ...]
+#jmp [*, args ... | addr] -> [*, results ...]  R: ?
 # Jumps to addr; the word there decides the effect.  Always inlined: the
 # word that uses it ends there (a tail jump), whatever the optimization.
+# (R: ?: the return stack after it is not known, so the word using it is
+# not checked past it.)
 inline :asm jmp {
     mov rax, [r12]
     add r12, 8

@@ -173,3 +173,48 @@ word main 0 end
 warning: return stack: word 'third' reaches 3 cells of its caller's return stack, but its comment has no R: effect
 " assert-str=
 end
+
+test "compile-time code's >r r> r@ rdrop rpick rswap have their R: effects"
+    "ct.sl" "word keep >r 1 r> end compile-only
+word peek >r r@ rdrop end compile-only
+word sw 1 >r 2 >r rswap r> r> end compile-only
+word pk 1 >r 2 >r 1 rpick rdrop rdrop end compile-only
+word deep 2 rpick end compile-only
+word bad 1 >r end compile-only
+word bad2 r> end compile-only
+word main 0 end
+" write-scratch rstack-warnings show
+    "warning: return stack: word 'bad' leaves 1 extra cells on the return stack
+warning: return stack: word 'bad2' removes 1 cells of its caller's from the return stack
+warning: return stack: word 'deep' reaches 3 cells of its caller's return stack, but its comment has no R: effect
+" assert-str=
+end
+
+test "path ends at noreturn words, R: on an :asm word, R: ?"
+    "marks.sl" "import stdlib.sl
+# a noreturn word ends the path: nothing after it counts
+word gone 1 >r 0 exit end
+word ct-gone 1 >r \"no\" ct-diagnostic-error end compile-only
+# its declared R: effect is taken over what its code does (a loop
+# pushing two cells, counted as one)
+#pushes [* | x] -> [*]  R: [*] -> [*, x | x]
+:asm pushes {
+    mov rax, [r12]
+    add r12, 8
+    mov rcx, 2
+.again:
+    sub r13, 8
+    mov [r13], rax
+    dec rcx
+    jnz .again
+}
+;
+word uses-pushes 1 pushes rdrop rdrop end
+# R: ?: not known, nothing past a call of it checked
+#odd [*] -> [*]  R: ?
+word odd 1 >r end
+word after-odd odd rdrop rdrop end
+word main 0 end
+" write-scratch rstack-warnings show
+    "" assert-str=
+end

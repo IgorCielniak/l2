@@ -12,14 +12,14 @@ TLSv1.3 1 /CN=localhost
 GET / HTTP/1.0
 14
 hello over TLS
--2
+-2001
 0
 0
 another host name:
-handshake -1 -1 verify 62
+handshake -2003 -2003 verify 62
 1
 not trusted:
-handshake -1 -1 verify 18
+handshake -2003 -2003 verify 18
 1
 not verified:
 handshake 1 1 verify 18
@@ -29,6 +29,6 @@ TLSv1.3 1 /CN=localhost
 GET / HTTP/1.0
 14
 hello over TLS
--2
+-2001
 0
 0

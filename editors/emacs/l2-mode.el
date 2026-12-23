@@ -150,7 +150,7 @@
 
 (defconst l2-keywords
   '("if" "else" "elif" "for" "while" "do" "begin" "again" "break" "continue" "end"
-    "with" "in" "match" "when" "=>" "ret" "exit" "foreach" "foreachwith" "foreach_gen"
+    "with" "in" "match" "when" "=>" "ret" "exit" "foreach" "foreachwith" "foreach_gen" "da_foreach" "strlist_foreach"
     "upto" "range" "try" "catch" "finally" "throw" "rethrow")
   "Control words.")
 
@@ -262,7 +262,7 @@
 
 (defconst l2--block-openers
   '("word" "if" "for" "while" "begin" "with" "match" "struct" "cstruct" "cunion"
-    "foreach" "foreachwith" "foreach_gen" "upto" "range" "try")
+    "foreach" "foreachwith" "foreach_gen" "da_foreach" "strlist_foreach" "upto" "range" "try")
   "Words that open a block closed by end (or again).")
 
 (defconst l2--test-words

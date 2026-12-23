@@ -1472,7 +1472,7 @@ word ls_completion
                         end
                         d d @ 1 + !
                     end
-                    ids @ &__ls_cmp_names da_sort_by drop
+                    ids @ q( __ls_cmp_names ) da_sort_by drop
                     d 0 !
                     while d @ ids @ da_len < do
                         ids @ d @ da_get

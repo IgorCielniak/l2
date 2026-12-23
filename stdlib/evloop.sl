@@ -321,7 +321,7 @@ word ev_sched_run
         while sched @ _sched_live do
             # (a watcher for each task that began to wait)
             sched @ sched_task_count upto
-                sched @ swap sched_task@
+                sched @ swap sched_task
                 with t in
                     t @ task_status TASK_WAITING == tasks @ t @ da_find 0 < and if
                         loop @ t @ 56 + @ t @ 64 + @ q( t | drop t @ TASK_READY task_set_status ) ev_on_fd

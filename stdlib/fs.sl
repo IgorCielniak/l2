@@ -30,6 +30,7 @@ import stdlib.sl
 import strbuf.sl
 import str.sl
 import arr.sl
+import quot.sl
 
 const DT_UNKNOWN 0
 const DT_DIR 4
@@ -190,7 +191,7 @@ word exists? __fs_stat 0 == end
 # 1 when the path names a directory (a symbolic link is followed), else 0.
 word is_dir?
     __fs_stat 0 == if
-        _fs_stat_buf 24 + @ 4294967295 band S_IFMT band S_IFDIR ==
+        _fs_stat_buf 24 + u32@ S_IFMT band S_IFDIR ==
     else
         0
     end
@@ -200,7 +201,7 @@ end
 # 1 for a regular file.
 word is_file?
     __fs_stat 0 == if
-        _fs_stat_buf 24 + @ 4294967295 band S_IFMT band S_IFREG ==
+        _fs_stat_buf 24 + u32@ S_IFMT band S_IFREG ==
     else
         0
     end
@@ -222,7 +223,7 @@ end
 #file_mode [*, addr | len] -> [* | mode]
 # The type and permission bits (st_mode), or a negative errno.
 word file_mode
-    __fs_stat dup 0 == if drop _fs_stat_buf 24 + @ 4294967295 band end
+    __fs_stat dup 0 == if drop _fs_stat_buf 24 + u32@ end
 end
 
 # ---------------------------------------------------------------------------
@@ -681,7 +682,7 @@ end
 word is_symlink?
     0 _fs_cpath dup 0 < if drop 0 ret end
     _fs_stat_buf syscall.lstat 0 == if
-        _fs_stat_buf 24 + @ 4294967295 band S_IFMT band 40960 ==
+        _fs_stat_buf 24 + u32@ S_IFMT band 40960 ==
     else
         0
     end
@@ -763,7 +764,7 @@ word rm_tree
 end
 
 #walk [*, addr, len | fn] -> [* | res]
-# Calls the word at fn [*, path_addr, path_len | type] -> [*] for every
+# Calls the quotation fn [*, path_addr, path_len | type] -> [*] for every
 # file and directory under the directory (not the directory itself), a
 # directory before what is in it, names in order; type is DT_DIR, DT_REG,
 # DT_LNK, ...  Symbolic links are not followed.  The path is valid only
@@ -784,7 +785,7 @@ word walk
                             p @ pn @ is_dir? if DT_DIR else DT_REG end end
                             type swap !
                         end
-                        p @ pn @ type @ fn @ call
+                        p @ pn @ type @ fn @ qcall
                         type @ DT_DIR == if
                             p @ pn @ fn @ walk dup res @ 0 == and if res swap ! else drop end
                         end

@@ -43,7 +43,18 @@ word term_clear_home "\e[2J\e[H" write_buf end
 #term_goto [*, row | col] -> [*]
 # Moves the cursor to row, col (both counted from 1).
 word term_goto
-    swap "\e[" write_buf puti ";" write_buf puti "H" write_buf
+    with row col in
+        48 alloc
+        with b in
+            b @ 27 c! b @ 1 + 91 c!
+            b @ 2 + row @ 10 0 uint>buf
+            dup 59 c! 1 +
+            col @ 10 0 uint>buf
+            dup 72 c! 1 +
+            b @ - b @ swap write_buf
+            b @ 48 free
+        end
+    end
 end
 
 #term_enter [*] -> [*]

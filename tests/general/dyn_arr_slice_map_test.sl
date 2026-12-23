@@ -28,15 +28,15 @@ word main
         a @ 5 5 da_slice show            # empty at the end
         a @ da_len puti cr               # a is unchanged: 5
 
-        a @ &square da_map show
+        a @ q( square ) da_map show
         a @ 3 0 da_set                   # 3 20 30 40 50
-        a @ &odd? da_filter show         # 3
-        a @ lambda( 25 > ) da_filter show
-        a @ lambda( drop 0 ) da_filter show
-        0 da_new dup &square da_map show da_free
+        a @ q( odd? ) da_filter show         # 3
+        a @ q( 25 > ) da_filter show
+        a @ q( drop 0 ) da_filter show
+        0 da_new dup q( square ) da_map show da_free
 
         # da_map keeps the caller's stack below the element
-        7 a @ lambda( over + ) da_map show puti cr
+        7 a @ q( over + ) da_map show puti cr
 
         a @ 0 -1 da_get_or puti cr       # 3
         a @ 4 -1 da_get_or puti cr       # 50

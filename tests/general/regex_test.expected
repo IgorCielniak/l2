@@ -35,6 +35,28 @@ PASS  matching/look-arounds that fail ("the-end" "(?<![\\w-])end")
 PASS  matching/look-arounds that fail ("bar" "(?<=x)bar")
 PASS  matching/a look-around backtracks inside, and the match around it
 PASS  matching/anchors before a final newline
+PASS  groups/back-references match what the group matched ("abab" "(ab)\\1" "abab")
+PASS  groups/back-references match what the group matched ("say \"hi\" 'x'" "([\"'])\\w+\\1" "\"hi\"")
+PASS  groups/back-references match what the group matched ("xaayaa" "(a+)y\\1" "aayaa")
+PASS  groups/back-references match what the group matched ("abcabc" "(a)(b)(c)\\1\\2\\3" "abcabc")
+PASS  groups/back-references match what the group matched ("aa" "(a)\\1" "aa")
+PASS  groups/back-references match what the group matched ("abcbd" "(ab)(c)\\1" "")
+PASS  groups/back-references match what the group matched ("ABab" "(?i)(ab)\\1" "ABab")
+PASS  groups/back-references match what the group matched ("1212" "(\\d)(\\d)\\1\\2" "1212")
+PASS  groups/back-references match what the group matched ("xyzzy" "(\\w)\\1" "zz")
+PASS  groups/back-references match what the group matched ("aXaX" "(?P<p>a.)\\1" "aXaX")
+PASS  groups/back-references match what the group matched ("abba" "(.)(.)\\2\\1" "abba")
+PASS  groups/back-references match what the group matched ("" "()\\1" "")
+PASS  groups/back-references that do not match ("abAB" "(ab)\\1")
+PASS  groups/back-references that do not match ("abac" "(ab)\\1")
+PASS  groups/back-references that do not match ("ab" "(ab)\\1")
+PASS  groups/back-references that do not match ("a" "(a)?\\1b")
+PASS  groups/back-references that do not match ("aab" "(a)\\1\\1")
+PASS  groups/back-references that do not match ("abcabd" "(ab)c\\1$")
+PASS  groups/a back-reference follows the last pass of a group in a repetition
+PASS  groups/a back-reference to a group not opened is an error
+PASS  groups/a back-reference in a look-behind is refused
+PASS  groups/a back-reference and the search start
 PASS  groups/numbers groups by their parenthesis
 PASS  groups/repetition is greedy, or lazy with ?
 PASS  groups/a group that took no part
@@ -49,4 +71,4 @@ PASS  errors/a look-behind of a varying width is refused
 PASS  errors/huge or nested counts are refused
 PASS  an escaped string matches itself, whole
 
-50 passed (seed 1)
+72 passed (seed 1)

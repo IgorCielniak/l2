@@ -10,7 +10,7 @@ word main
     "unknown: " write_buf depth puti cr
     5678 8 srealloc puti cr      # not ours: 0
     32 salloc 64 salloc
-    swap sfree                   # free the first: __sma_defrag runs
+    swap sfree                   # free the first
     "after sfree 1: " write_buf depth puti cr
     100 srealloc
     "after srealloc: " write_buf depth puti cr

@@ -42,7 +42,7 @@ word pty_open
         # unlocked, then the slave's name: /dev/pts/N
         m @ TIOCSPTLCK zero syscall.ioctl dup 0 < if m @ close drop 0 swap ret end drop
         m @ TIOCGPTN n syscall.ioctl dup 0 < if m @ close drop 0 swap ret end drop
-        "/dev/pts/" n @ 4294967295 band int>str str_cat
+        "/dev/pts/" n u32@ int>str str_cat
         2dup O_RDWR O_NOCTTY bor O_CLOEXEC bor 0 open_file
         -rot str_free
         dup 0 < if m @ close drop 0 swap ret end

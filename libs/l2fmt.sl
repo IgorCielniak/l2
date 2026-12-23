@@ -282,7 +282,7 @@ word __lf_opener?
         a @ n @ "struct" streq or a @ n @ "cstruct" streq or a @ n @ "cunion" streq or
         # (the stdlib's loops: arr.sl, gen.sl)
         a @ n @ "foreach" streq or a @ n @ "foreachwith" streq or a @ n @ "foreach_gen" streq or
-        __lf_loops @ if a @ n @ "upto" streq or a @ n @ "range" streq or end
+        __lf_loops @ if a @ n @ "upto" streq or a @ n @ "range" streq or a @ n @ "da_foreach" streq or a @ n @ "strlist_foreach" streq or end
         __lf_try @ if a @ n @ "try" streq or end
         __lf_func @ if a @ n @ "func" streq or end
         # (test.sl's blocks, a text's own block-opener words)

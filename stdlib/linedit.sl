@@ -28,6 +28,7 @@
 import stdlib.sl
 import termios.sl
 import str.sl
+import quot.sl
 
 # An editor: (each buffer an address, a length and a capacity)
 #   0   the line                24  the cursor (a byte offset)
@@ -320,7 +321,7 @@ word le_history_save
 end
 
 #le_set_completer [*, le | fn] -> [*]
-# Tab's candidates: fn (a word's address, &name) is called as
+# Tab's candidates: fn (a quotation, q( name )) is called as
 # [*, le, prefix | prefix_len] -> [*] with the word before the cursor and
 # gives each candidate that starts with it to le_add_candidate.
 word le_set_completer
@@ -440,7 +441,7 @@ word __le_complete
             le @ 112 + __le_clear le @ 136 + 0 !
             le @ @ start @ + le @ 24 + @ start @ - str_copy
             with pa pn in
-                le @ pa @ pn @ le @ 104 + @ call
+                le @ pa @ pn @ le @ 104 + @ qcall
                 le @ 136 + @ 0 == if
                     7
                     with bell in bell 1 __le_write end

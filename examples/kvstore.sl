@@ -199,7 +199,7 @@ word command
 end
 
 word main
-    &by_key sm_new_cmp store swap !
+    q( by_key ) sm_new_cmp store swap !
     16 halloc probe swap !
     active_argc 2 >= if
         1 active_arg path_len swap ! path swap !

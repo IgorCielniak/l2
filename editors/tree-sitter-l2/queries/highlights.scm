@@ -32,7 +32,7 @@
 
 ((word) @keyword.repeat
   (#any-of? @keyword.repeat
-    "for" "while" "do" "begin" "again" "break" "continue" "foreach" "foreachwith" "foreach_gen"
+    "for" "while" "do" "begin" "again" "break" "continue" "foreach" "foreachwith" "foreach_gen" "da_foreach" "strlist_foreach"
     "upto" "range"))
 
 ((word) @keyword.exception
@@ -108,6 +108,8 @@
   "foreach"
   "foreachwith"
   "foreach_gen"
+  "da_foreach"
+  "strlist_foreach"
   "upto"
   "range"
 ] @keyword.repeat

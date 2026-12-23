@@ -149,7 +149,7 @@ end
 # The programs eval is compared on, as paths from the root, in order.
 word parity-programs
     strlist_new __ep_found swap !
-    "tests" root-path &__ep_visit walk drop
+    "tests" root-path q( __ep_visit ) walk drop
     __ep_found @ strlist_sort
 end
 

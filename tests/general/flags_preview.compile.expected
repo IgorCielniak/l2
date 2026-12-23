@@ -1,6 +1,11 @@
 [preview] compile-time execution trace:
-# (no compile-time execution events)
+1. immediate mem.sl:__oom_data @stdlib/mem.sl:9:0
+   stack-before: (empty)
+   stack-after:  (empty)
 [preview] transformed source (post-macro + post-compile-time):
+# data fragments
+#   oom_handler_global: dq 0
+
 word main
     7
     puti

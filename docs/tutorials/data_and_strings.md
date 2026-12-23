@@ -551,7 +551,7 @@ map on the stack below their result, so they chain:
 | `hm_has?` | `[*, hm \| key] -> [*, hm \| flag]` |
 | `hm_remove` | `[*, hm \| key] -> [*, hm \| deleted]` |
 | `hm_len` | `[* \| hm] -> [* \| n]` |
-| `hm_each` | `[*, hm \| fn] -> [*]`: calls the word `fn` with each key and value |
+| `hm_each` | `[*, hm \| fn] -> [*]`: calls the quotation `fn` (`q( name )`) with each key and value |
 | `hm_free` | `[* \| hm] -> [*]` |
 
 Counting how often each number occurs:
@@ -591,9 +591,9 @@ word main
   dup hm_len puti " distinct" puts
   5 hm_get drop puti " fives" puts
   7 hm_has? puti " sevens?" puts
-  0 over &add-count hm_each puti " in all" puts
-  sm_new over &sm_set hm_each          # a sorted copy
-  dup &print-entry sm_each
+  0 over q( add-count ) hm_each puti " in all" puts
+  sm_new over q( sm_set ) hm_each          # a sorted copy
+  dup q( print-entry ) sm_each
   sm_free
   hm_free
   arr_free
@@ -615,14 +615,14 @@ end
 9: 1
 ```
 
-`&add-count` pushes the address of the word `add-count`, and `hm_each` calls it with
+`q( add-count )` is a quotation of the word `add-count`, and `hm_each` runs it with
 each key and value on top of the stack, so it can add to a total kept below them:
-`0 over &add-count hm_each` leaves the sum of the counts. `hm_each` consumes the map
+`0 over q( add-count ) hm_each` leaves the sum of the counts. `hm_each` consumes the map
 pointer, which is why it gets a copy (`over`).
 
 A hash map visits its entries in slot order, which looks random. For key order,
 copy the entries into a sorted map: `sm_set` has the effect a `hm_each` callback
-needs, `[*, sm, key | value] -> [* | sm]`, so `&sm_set` is the whole copy loop.
+needs, `[*, sm, key | value] -> [* | sm]`, so `q( sm_set )` is the whole copy loop.
 
 Keys are cells, not strings. To key a map by strings, turn each string into a number
 first: an id from an intern table (below) is the usual way.
@@ -646,7 +646,7 @@ word main
   "red" sset_add puti cr           # 0: it was already there
   "green" sset_has? puti cr         # 1
   dup sset_len puti cr           # 2
-  dup &show sset_each cr           # each member, in slot order
+  dup q( show ) sset_each cr           # each member, in slot order
   sset_free
 
   16 iset_new
@@ -731,7 +731,7 @@ end
 10=100 20=200 30=300 
 ```
 
-Keys are compared as signed integers, or by a word you give to `sm_new_cmp`, which
+Keys are compared as signed integers, or by a quotation you give to `sm_new_cmp`, which
 lets the keys be pointers to anything you can compare (records, C strings).
 
 ## Code as a value: quotations

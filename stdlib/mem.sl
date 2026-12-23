@@ -1,8 +1,103 @@
 import stdlib.sl
 
-#alloc [* | size] -> [* | addr]
-# size bytes of fresh zeroed memory (an anonymous mapping); free them with size free.
-word alloc
+# The out-of-memory handler: a global holding a word pointer ([*] -> [*]) or 0.  When alloc,
+# realloc, halloc or hrealloc cannot get memory, the word is called first (to free something,
+# say); if it returns, the allocation is tried once more, and on a second failure the program
+# ends.  Set it with `&word oom_handler!`.
+word __oom_data "oom_handler_global: dq 0" ct-output-append-data end
+immediate compile-only
+__oom_data
+
+#oom_handler [*] -> [* | addr]
+# The handler's cell.
+:asm oom_handler {
+    lea rax, [rel oom_handler_global]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#oom_handler! [* | handler] -> [*]
+# Sets the handler (a word pointer, or 0 for none).
+:asm oom_handler! {
+    mov rax, [r12]
+    add r12, 8
+    mov [rel oom_handler_global], rax
+}
+;
+
+#_oom_die [*, size, name | len] -> [*]
+# Prints "out of memory: SIZE bytes in NAME" to standard error and ends the process with status 1.
+:asm _oom_die {
+    mov rcx, [r12]         ; name length
+    mov rsi, [r12 + 8]     ; name
+    mov r8, [r12 + 16]     ; size
+    add r12, 24
+    sub rsp, 192
+    mov rdi, rsp
+    mov rax, 0x6d20666f2074756f
+    mov [rdi], rax
+    mov rax, 0x203a79726f6d656d
+    mov [rdi + 7], rax
+    add rdi, 15
+    lea r9, [rsp + 160]    ; the digits go backward from here
+    mov r10, r9
+    mov r11, r8
+    test r11, r11
+    jns .pos
+    neg r11
+.pos:
+    mov rbx, 10
+.dig:
+    mov rax, r11
+    xor edx, edx
+    div rbx
+    mov r11, rax
+    add dl, 48
+    dec r9
+    mov [r9], dl
+    test r11, r11
+    jnz .dig
+    test r8, r8
+    jns .unsigned
+    mov byte [rdi], 45
+    inc rdi
+.unsigned:
+    mov rdx, rsi           ; the name
+    mov rsi, r9
+    mov rax, rcx           ; name length, kept
+    mov rcx, r10
+    sub rcx, r9
+    rep movsb
+    mov rcx, rax
+    mov rax, 0x6920736574796220
+    mov [rdi], rax
+    mov word [rdi + 8], 0x206e
+    add rdi, 10
+    cmp rcx, 24
+    jbe .name
+    mov rcx, 24
+.name:
+    mov rsi, rdx
+    rep movsb
+    mov byte [rdi], 10
+    inc rdi
+    mov rsi, rsp
+    sub rdi, rsp
+    mov rdx, rdi
+    mov rax, 1             ; syscall: write
+    mov rdi, 2
+    syscall
+    mov rax, 231           ; syscall: exit_group
+    mov rdi, 1
+    syscall
+}
+;
+noreturn
+
+#try_alloc [* | size] -> [* | addr]
+# size bytes of fresh zeroed memory (an anonymous mapping), or -errno; never ends the program.
+word try_alloc
     0      # addr hint (NULL)
     swap   # size
     3      # prot (PROT_READ | PROT_WRITE)
@@ -10,6 +105,37 @@ word alloc
     -1     # fd
     0      # offset
     mmap
+end
+
+#_oom_call [*] -> [*]
+# Calls the out-of-memory handler, when one is set.
+word _oom_call
+    oom_handler @ dup if call else drop end
+end
+
+#__alloc_failed [*, size | result] -> [* | addr]
+word __alloc_failed
+    over 0 <= if nip ret end       # no bytes asked: the error, as before
+    drop
+    _oom_call
+    dup try_alloc
+    dup 0 < if drop "alloc" _oom_die else nip end
+end
+
+#alloc [* | size] -> [* | addr]
+# size bytes of fresh zeroed memory (an anonymous mapping); free them with size free.  When none
+# can be had the out-of-memory handler is called, if one is set, and the mapping tried again;
+# then the program ends with a message on standard error (try_alloc returns -errno instead).
+word alloc
+    dup
+    0      # addr hint (NULL)
+    swap   # size
+    3      # prot (PROT_READ | PROT_WRITE)
+    34     # flags (MAP_PRIVATE | MAP_ANON)
+    -1     # fd
+    0      # offset
+    mmap
+    dup 0 < if __alloc_failed else nip end
 end
 
 #free [*, addr | size] -> [*]
@@ -357,25 +483,49 @@ word memdump_bytes
     end
 end
 
-#realloc [*, addr, old_len | new_len] -> [* | new_addr]
-# A new block of new_len bytes holding the old one's first bytes (as many as both have; old_len
-# bytes at addr), which is freed.
-word realloc
-    with addr old new in
-        new @ alloc
-        dup addr @ old @ new @ min memcpy 2drop
-        addr @ old @ free
-    end
-end
-
-#stack_pointer [*] -> [* | r12]
-# The data stack pointer (r12) as it was before this push.
-:asm stack_pointer {
-    mov rax, r12
-    sub r12, 8
+#_mremap [*, addr, old_len, new_len | flags] -> [* | new_addr]
+# The mremap system call (no fixed address): the mapping's address, or a negative errno.
+:asm _mremap {
+    mov r10, [r12]         ; flags
+    mov rdx, [r12 + 8]     ; new_len
+    mov rsi, [r12 + 16]    ; old_len
+    mov rdi, [r12 + 24]    ; addr
+    add r12, 24
+    xor r8, r8
+    mov rax, 25            ; syscall: mremap
+    syscall
     mov [r12], rax
 }
 ;
+
+#__realloc_failed [*, addr, old_len | new_len] -> [* | new_addr]
+# realloc's mremap failed: the out-of-memory handler, one more try, then the end.
+word __realloc_failed
+    _oom_call
+    with addr old new in
+        addr @ old @ new @ 1 _mremap
+        dup 0 < if drop new @ "realloc" _oom_die end
+    end
+end
+
+#realloc [*, addr, old_len | new_len] -> [* | new_addr]
+# A block of new_len bytes holding the old one's first bytes (as many as both have; old_len
+# bytes at addr, from alloc: the mapping is resized with mremap, moved when it must be, and its
+# new bytes are 0); the old block is gone.  Memory that cannot be had is as in alloc.
+word realloc
+    with addr old new in
+        addr @ 0 > old @ 0 > and new @ 0 > and if
+            addr @ old @ new @ 1 _mremap     # MREMAP_MAYMOVE
+            dup 0 < if drop addr @ old @ new @ __realloc_failed end
+            # a shrink keeps the rest of its last page: zeroed, for a later growth
+            new @ old @ < if dup new @ + new @ neg 4095 band memzero end
+        else
+            new @ alloc
+            dup addr @ old @ new @ min memcpy 2drop
+            addr @ old @ free
+        end
+    end
+end
 
 #get_stack_top [*] -> [* | r12]
 # The data stack pointer (r12) as it was before this push (eval_env's argument).
@@ -423,7 +573,8 @@ end
 ;
 
 #native_stack_soft_limit_bytes [*] -> [* | bytes] || [* | neg_errno]
-# The soft limit of the native stack's size (getrlimit RLIMIT_STACK), or a negative errno.
+# The soft limit of the native stack's size (getrlimit RLIMIT_STACK): -1 for no limit
+# (RLIM_INFINITY, not an error: getrlimit has no EPERM), or a negative errno below -1.
 :asm native_stack_soft_limit_bytes {
     sub rsp, 16
     mov rax, 97             ; getrlimit
@@ -561,45 +712,70 @@ end
 }
 ;
 
-#is_native_stack_addr? [* | addr] -> [* | flag]
-# Uses RLIMIT_STACK, so this is a best-effort native stack check.
-:asm is_native_stack_addr? {
-    mov rbx, [r12]          ; addr
-    add r12, 8
-
-    mov r15, rsp            ; high estimate
-    sub rsp, 16
-    mov rax, 97
-    mov rdi, 3
-    mov rsi, rsp
-    syscall
-    cmp rax, 0
-    jl .fail
-
-    mov rcx, [rsp]          ; soft stack limit
-    add rsp, 16
-    cmp rcx, -1
-    je .false
-
-    mov rdx, r15
-    sub rdx, rcx            ; low estimate
-
-    cmp rbx, rdx
-    jb .false
-    cmp rbx, r15
-    ja .false
-
+#_native_stack_top [*] -> [* | addr]
+# The end of the native stack's mapping: the page boundary after the last of the strings the
+# kernel put above the initial stack pointer (the arguments, the environment, the program's
+# path).
+:asm _native_stack_top {
+    extern sys_argv
+    mov rdi, [rel sys_argv]
+    xor r9, r9              ; 0: argv, 1: the environment, 2: auxv
+    xor r8, r8              ; the highest end of a string
+.next:
+    mov rdx, [rdi]
+    add rdi, 8
+    test rdx, rdx
+    jnz .scan
+    inc r9
+    cmp r9, 2
+    jb .next
+.aux:
+    mov rax, [rdi]
+    test rax, rax
+    jz .done
+    mov rdx, [rdi + 8]
+    add rdi, 16
+    cmp rax, 31             ; AT_EXECFN: the program's path
+    jne .aux
+.scan:
+    cmp byte [rdx], 0
+    je .end
+    inc rdx
+    jmp .scan
+.end:
+    inc rdx
+    cmp rdx, r8
+    jbe .more
+    mov r8, rdx
+.more:
+    cmp r9, 2
+    jae .aux
+    jmp .next
+.done:
+    lea rax, [r8 + 4095]
+    and rax, -4096
     sub r12, 8
-    mov qword [r12], 1
-    ret
-
-.fail:
-    add rsp, 16
-.false:
-    sub r12, 8
-    mov qword [r12], 0
+    mov [r12], rax
 }
 ;
+
+#is_native_stack_addr? [* | addr] -> [* | flag]
+# 1 if addr is on the native stack: from the stack pointer (no limit, RLIM_INFINITY) or
+# the top minus the RLIMIT_STACK soft limit, up to the end of the stack's mapping; so the
+# frames of the callers and the argument and environment strings count.  Best-effort: the
+# lower bound is an estimate.
+word is_native_stack_addr?
+    with addr in
+        _native_stack_top
+        native_stack_soft_limit_bytes
+        dup -1 == if drop native_stack_pointer
+        elif dup 0 < if 2drop 0 ret
+        else over swap - end
+        with top low in
+            addr @ low @ >= addr @ top @ < and
+        end
+    end
+end
 
 #is_brk_heap_addr? [* | addr] -> [* | flag]
 # 1 if addr is in the brk heap (from the program's end to the current break), else 0.
@@ -657,14 +833,37 @@ end
 
 #strlen [* | addr] -> [* | len]
 # The length of the NUL-terminated string at addr.
-word strlen
-    0 swap
-    while dup c@ 0 != do
-        1 +
-        swap 1 + swap
-    end
-    drop
-end
+:asm strlen {
+    mov rsi, [r12]
+    mov rdi, rsi
+.bytes:
+    test dil, 7
+    jz .words
+    cmp byte [rdi], 0
+    je .done
+    inc rdi
+    jmp .bytes
+.words:                         ; eight bytes at a time, aligned (no page is crossed)
+    mov rax, [rdi]
+    mov rdx, rax
+    mov rcx, 0x0101010101010101
+    sub rdx, rcx
+    not rax
+    and rdx, rax
+    mov rcx, 0x8080808080808080
+    and rdx, rcx
+    jnz .found
+    add rdi, 8
+    jmp .words
+.found:
+    bsf rdx, rdx
+    shr edx, 3
+    add rdi, rdx
+.done:
+    sub rdi, rsi
+    mov [r12], rdi
+}
+;
 
 #streq [*, addr, len, addr | len] -> [* | flag]
 # 1 when both strings have the same length and bytes.

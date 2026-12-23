@@ -354,7 +354,7 @@ word __lp_peek
         n @ 0 == if 0 ret end
         a @ @ __LP_MAGIC != if 1 ret end
         n @ 4 < if 0 ret end
-        a @ 24 + @ 4294967295 band
+        a @ 24 + u32@
         with m in
             m @ 0 != 4 m @ + n @ <= and
         end
@@ -450,7 +450,7 @@ end
 # The ids sorted by their counts, most first (as they were for equal ones).
 word __lp_most
     __lp_count swap !
-    &__lp_cmp_count da_sort_by
+    q( __lp_cmp_count ) da_sort_by
 end
 
 #__lp_tally [*] -> [* | order]
@@ -541,7 +541,7 @@ word __lp_totals
                 w w @ 1 + !
             end
             __lp_count __lp_incl @ !
-            ids @ &__lp_cmp_incl da_sort_by drop
+            ids @ q( __lp_cmp_incl ) da_sort_by drop
             0
             while dup ids @ top @ __lp_take < do
                 ids @ over da_get
@@ -701,7 +701,7 @@ word __lp_chains
                 with c in
                     w @ __lp_name __lp_append ": " __lp_append c @ total @ 2 __lp_pct __lp_append
                     "% of the samples, by its callers" __lp_put
-                    &__lp_cmp_kcount __lp_kindex
+                    q( __lp_cmp_kcount ) __lp_kindex
                     with ids in
                         0
                         while dup ids @ 5 __lp_take < do
@@ -779,7 +779,7 @@ word __lp_cmp_node __lp_ncount @ swap da_get swap __lp_ncount @ swap da_get - en
 word __lp_show
     with node indent total minimum in
         __lp_kids @ node @ da_get dup 0 == if drop ret end
-        da_clone &__lp_cmp_node da_sort_by
+        da_clone q( __lp_cmp_node ) da_sort_by
         with kids in
             0
             while dup kids @ da_len < do
@@ -846,7 +846,7 @@ word __lp_collapsed
             1 +
         end
         drop
-        &__lp_cmp_key __lp_kindex 4096 strbuf_new
+        q( __lp_cmp_key ) __lp_kindex 4096 strbuf_new
         with ids sb in
             0
             while dup ids @ da_len < do
@@ -912,7 +912,7 @@ word __lp_lines
                         end
                         i i @ 1 + !
                     end
-                    &__lp_cmp_kcount __lp_kindex
+                    q( __lp_cmp_kcount ) __lp_kindex
                     with ids in
                         0
                         while dup ids @ top @ __lp_take < do

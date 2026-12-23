@@ -315,7 +315,7 @@ word load-symbols
             end
         end
     end
-    g_syms @ da_data g_syms @ da_len &sym-before? sort_by
+    g_syms @ da_data g_syms @ da_len q( sym-before? ) sort_by
     strlist_new g_names swap !
     g_syms @ da_len upto
         g_syms @ swap da_get g_elf @ swap elf_sym_name elf_word_name

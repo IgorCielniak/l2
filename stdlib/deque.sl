@@ -6,7 +6,7 @@
 #   dq_pop_front puti cr                              # 0
 #   dq_pop_back puti cr                               # 2
 #   dup dq_len puti cr                                # 1
-#   &print_it dq_each                                 # front to back, [* | x]
+#   q( print_it ) dq_each                                 # front to back, [* | x]
 #   dq_free
 #
 # Pushes and pops at either end take O(1) time (amortized: the buffer
@@ -22,6 +22,7 @@
 
 import stdlib.sl
 import hma.sl
+import quot.sl
 
 #dq_len [* | dq] -> [* | n]
 # The number of elements.
@@ -147,13 +148,13 @@ word dq_clear
 end
 
 #dq_each [*, dq | fn] -> [*]
-# Calls the word at fn with each element, front to back, on top of the
+# Calls the quotation fn with each element, front to back, on top of the
 # caller's stack; fn takes the element.  fn must not push or pop this
 # deque.
 word dq_each
     0 with q fn i in
         while i @ q @ 24 + @ < do
-            q @ i @ __dq_slot @ fn @ call
+            q @ i @ __dq_slot @ fn @ qcall
             i i @ 1 + !
         end
     end

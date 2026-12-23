@@ -28,6 +28,7 @@
 import stdlib.sl
 import strbuf.sl
 import dyn_arr.sl
+import quot.sl
 
 # ---------------------------------------------------------------------------
 #  Bytes
@@ -1059,16 +1060,30 @@ word strlist_index_of
     end
 end
 
+#strlist_foreach [*] -> [*]
+# `sl strlist_foreach ... end` runs the body once per string of the list
+# sl, first to last, with addr len on top of the stack (see da_foreach for
+# the loop and `NAME in`, which names the index).
+word strlist_foreach
+    "strlist_len" "strlist_get" _fw-each-block
+end
+immediate
+compile-only
+word _sl-register "strlist_foreach" ct-parser-register-block-opener end
+immediate
+compile-only
+_sl-register
+
 #strlist_has? [*, sl, addr | len] -> [* | flag]
 # 1 when the list holds the string.
 word strlist_has? strlist_index_of 0 >= end
 
 #strlist_each [*, sl | fn] -> [*]
-# Calls the word at fn with each string of the list, first to last, on
+# Calls the quotation fn with each string of the list, first to last, on
 # top of the caller's stack (fn takes it).
 word strlist_each
     with sl fn in
-        sl @ strlist_len upto sl @ swap strlist_get fn @ call end
+        sl @ strlist_len upto sl @ swap strlist_get fn @ qcall end
     end
 end
 
@@ -1090,5 +1105,5 @@ end
 #strlist_sort [* | sl] -> [* | sl]
 # Sorts the list's strings in place by strcmp (stable).
 word strlist_sort
-    dup da_data over strlist_len 16 &_strlist_cmp sort_records
+    dup da_data over strlist_len 16 q( _strlist_cmp ) sort_records
 end

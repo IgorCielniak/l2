@@ -74,7 +74,7 @@ static void read_word(TSLexer *lexer, char *buf) {
 
 static bool is_opener(const char *word) {
   static const char *const openers[] = {
-      "if", "for", "while", "begin", "with", "match", "foreach", "foreachwith", "foreach_gen",
+      "if", "for", "while", "begin", "with", "match", "foreach", "foreachwith", "foreach_gen", "da_foreach", "strlist_foreach",
       "upto", "range", NULL,
   };
   for (const char *const *op = openers; *op != NULL; op++) {

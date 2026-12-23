@@ -72,7 +72,7 @@ word intern
             sset_slot_str t @ __intern_add
             drop t @ 16 + @ 1 -
         else
-            sset_value@ nip
+            sset_value nip
         end
         t @ swap
     end
@@ -83,7 +83,7 @@ end
 word intern_find
     with t p n in
         t @ @ p @ n @ sset_find nip
-        dup 0 == if drop -1 else sset_value@ end
+        dup 0 == if drop -1 else sset_value end
         t @ swap
     end
 end

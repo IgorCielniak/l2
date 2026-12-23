@@ -1,18 +1,15 @@
-# Language features l2s has and the frozen l2c does not, in the compiler
-# under test (skipped for l2c): struct fields of a size or a type (their
+# Language features of l2s, in the compiler
+# under test: struct fields of a size or a type (their
 # @ and ! read and write that width, a field of another width has an
 # address word), and the warning on a word made compile-only by a
 # compile-only word it calls (-W implicit-compile-only), with the place
 # of a compile-only word an immediate word emitted.
 #
-#   build/l2c tools/l2tests/test_language.sl -o build/l2tests/test_language
-#   L2_TARGET=l2s build/l2tests/test_language
+#   selfhost/l2s tools/l2tests/test_language.sl -o build/l2tests/test_language
+#   build/l2tests/test_language
 
 import ./support.sl
 
-#need-l2s [*] -> [*]
-# Skips the test unless the compiler under test is l2s.
-word need-l2s l2s? not if "an l2s feature (l2c is frozen)" skip-test end end
 
 #build [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Writes the source to NAME.sl in the scratch directory and compiles it
@@ -22,7 +19,7 @@ word build
     with n nn s sn a an in
         n @ nn @ ".sl" str_cat s @ sn @ write-scratch
         with p pn in
-            scratch l2c-in p @ pn @ cmd_arg a @ an @ args "--no-cache" cmd_arg run
+            scratch l2s-in p @ pn @ cmd_arg a @ an @ args "--no-cache" cmd_arg run
         end
     end
 end
@@ -144,7 +141,6 @@ word run-at
 end
 
 test "a struct field's @ and ! read and write its width or type"
-    need-l2s
     "widths" widths-prog widths-out "-O0" run-at
     "widths" widths-prog widths-out "-O1" run-at
     "widths" widths-prog widths-out "-O2" run-at
@@ -259,7 +255,6 @@ word bounds-out
 end
 
 test "a field's store writes its width only, its neighbours kept"
-    need-l2s
     "bounds" bounds-prog bounds-out "-O0" run-at
     "bounds" bounds-prog bounds-out "-O1" run-at
     "bounds" bounds-prog bounds-out "-O2" run-at
@@ -267,7 +262,6 @@ test "a field's store writes its width only, its neighbours kept"
 end
 
 test "a field of another width has its address word, not @ or !"
-    need-l2s
     "odd" "import stdlib.sl
 struct P
   field x 3
@@ -300,7 +294,6 @@ word main 100 P.x.addr puti cr 100 P.y.addr puti cr P.size puti cr 0 end
 end
 
 test "a field's width is a number of bytes or a type"
-    need-l2s
     "badtype" "import stdlib.sl
 struct P
   field x u17
@@ -336,7 +329,6 @@ word main 16 alloc dup 5 P.x! dup 6 P.y! dup P.x@ over P.y@ + puti cr 16 free 0 
 end
 
 test "8-byte types are 8-byte fields, compiled the same"
-    need-l2s
     "eight" "8" "8" eight-prog "--emit-asm -o eight8.asm" build
     code 0 assert=
     "eight" "i64" "ptr" eight-prog "--emit-asm -o eighti.asm" build
@@ -388,7 +380,6 @@ word main 21 twice puti cr 0 end
 end
 
 test "a word made compile-only by what it calls is reported"
-    need-l2s
     "ico" ico-prog "-o ico" build
     code 0 assert=
     warn-count 3 assert=
@@ -409,7 +400,6 @@ test "a word made compile-only by what it calls is reported"
 end
 
 test "-W no-implicit-compile-only turns the warning off, --Werror makes it an error"
-    need-l2s
     "ico" ico-prog "-W no-implicit-compile-only -o ico" build
     code 0 assert=
     err "warning" assert-not-contains
@@ -425,11 +415,10 @@ test "-W no-implicit-compile-only turns the warning off, --Werror makes it an er
 end
 
 test "the warning in JSON and --explain"
-    need-l2s
     "ico" ico-prog "--diagnostics-format json -o ico" build
     code 0 assert=
     err "\"code\":\"warning-implicit-compile-only\"" count-lines-with 3 assert=
-    l2c "--explain" cmd_arg "warning-implicit-compile-only" cmd_arg run
+    l2s "--explain" cmd_arg "warning-implicit-compile-only" cmd_arg run
     code 0 assert=
     out "kind: warning, on by default (-W no-implicit-compile-only turns it off)" assert-contains
 end
@@ -458,7 +447,6 @@ word main " m @ if "b " str_cat end "0 end
 end
 
 test "a compile-only word an immediate word emits: reported at the immediate word"
-    need-l2s
     "emit" 0 emit-prog "-o emit" build
     code 0 assert=
     warn-count 2 assert=
@@ -471,7 +459,6 @@ test "a compile-only word an immediate word emits: reported at the immediate wor
 end
 
 test "the error of a compile-only word an immediate word emits is at the immediate word"
-    need-l2s
     "emit" 1 emit-prog "-o emit" build
     code 1 assert=
     # (b is reached: its use of ctw is the error, not a warning; d is not)
@@ -481,7 +468,6 @@ test "the error of a compile-only word an immediate word emits is at the immedia
 end
 
 test "a word the program reaches is not reported: its use is the error"
-    need-l2s
     "reach" "import stdlib.sl
 word ctw 1 end
 compile-only

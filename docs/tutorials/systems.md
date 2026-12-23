@@ -862,9 +862,6 @@ import dns.sl
 import strbuf.sl
 import str.sl
 
-#arg [* | i] -> [*, addr | len]
-word arg argv@ dup strlen end
-
 word main
     argc 4 != if "usage: fetch HOST PORT PATH" eputs 2 ret end
     SOCKADDR_SIZE alloc

@@ -5,7 +5,7 @@ name: Tests
 # Actions come from code.forgejo.org (absolute URLs, whatever the instance's
 # DEFAULT_ACTIONS_URL); JavaScript actions need node in the container, so
 # each job installs nodejs first. No job needs Python: the tests and the
-# tools they run are L2 (gdb's own Python runs tools/gdb/l2.py; keystone's
+# tools they run are L2 (keystone's
 # build runs python3 at its configure step). The images
 # are buildpack-deps:trixie, the base of the python:*-trixie ones the jobs
 # used before (the same system libraries: libssl, libdw, ...).

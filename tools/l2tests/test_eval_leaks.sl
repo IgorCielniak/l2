@@ -1,9 +1,9 @@
 # Repeated eval through libl2 does not grow the host's memory by more than
 # a small bound per call (tools/l2_eval_leak.c, built with cc against the
-# target's shared library: build/libl2c.so, or l2s's build/libl2s.so).
+# shared library, build/libl2s.so).
 # Each eval kept about 4.4 KB before its tokens, top-level ops, their
-# places and the import map were freed; then about 0.5 KB (l2c's) and
-# 1 KB (l2s's) before an eval's top-level code (its words or definitions,
+# places and the import map were freed; then about
+# 1 KB before an eval's top-level code (its words or definitions,
 # records, tokens, text and code) was given back after it ran.
 #
 #   selfhost/l2s tools/l2tests/test_eval_leaks.sl -o build/l2tests/test_eval_leaks

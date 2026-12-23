@@ -1,7 +1,7 @@
 # Runs the interactive examples instead of only compiling them: snake under
 # a pseudo-terminal with scripted keys, and the HTTP servers (one
 # connection at a time, and the async one) driven over real sockets.  Built
-# by the compiler under test (support.sl's l2c-path) into the scratch
+# by the compiler under test (support.sl's compiler-path) into the scratch
 # directory.  The requests are sent as Python's http.client sends them
 # (Host and Accept-Encoding headers) and the reply read to its end (each
 # response closes the connection).
@@ -33,7 +33,7 @@ word compile-example
     with n nn in
         n @ nn @ scratch-path
         with e en in
-            l2c "examples/" n @ nn @ str_cat ".sl" str_cat root-path cmd_arg "-o" cmd_arg e @ en @ cmd_arg
+            l2s "examples/" n @ nn @ str_cat ".sl" str_cat root-path cmd_arg "-o" cmd_arg e @ en @ cmd_arg
             target-env 300000 cmd_timeout run
             "compiling " n @ nn @ str_cat ok
             e @ en @

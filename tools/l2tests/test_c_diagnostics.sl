@@ -1,6 +1,5 @@
-# The compiler under test (support.sl's l2c-path) reports errors as
-# recorded in tools/goldens/test_c_diagnostics.json (l2s's reports, the
-# same as l2c's from when they matched the Python compiler's): the codes,
+# The compiler under test (support.sl's compiler-path) reports errors as
+# recorded in tools/goldens/test_c_diagnostics.json (l2s's reports): the codes,
 # messages, locations, source excerpts, notes and help, several parse
 # errors per compile (at most 20), then the count.  Warnings, notes and the
 # redefinition reports are checked too.
@@ -112,7 +111,7 @@ end
 # --no-artifact and its flags.
 word diagnostics
     with p pn in
-        l2c "L2_ROOT" root cmd_env
+        l2s "L2_ROOT" root cmd_env
         p @ pn @ cmd_arg "--no-artifact" cmd_arg
         p @ pn @ flags-of
         with fl in fl @ strlist_len upto fl @ swap strlist_get cmd_arg end end

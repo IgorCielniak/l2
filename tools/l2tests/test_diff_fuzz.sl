@@ -1,6 +1,6 @@
 # Differential fuzzing of the compiler's optimization levels, and of its
 # diagnostics against the recorded ones (seeded, deterministic), in the
-# compiler under test (support.sl's l2c-path):
+# compiler under test (support.sl's compiler-path):
 #
 # * random valid programs (fuzz_support.sl's sc-program, the stack cache's
 #   generator), built at -O0, -O1 and -O2, print the same and exit the
@@ -193,7 +193,7 @@ word level-run
         nm @ nmn @ ".sl" str_cat scratch-path
         nm @ nmn @ "." str_cat l @ 1 + ln @ 1 - str_cat scratch-path
         with p pn e en in
-            scratch l2c-in l @ ln @ cmd_arg p @ pn @ cmd_arg "--no-cache" cmd_arg "-o" cmd_arg e @ en @ cmd_arg
+            scratch l2s-in l @ ln @ cmd_arg p @ pn @ cmd_arg "--no-cache" cmd_arg "-o" cmd_arg e @ en @ cmd_arg
             "--temp-dir" cmd_arg p @ pn @ l @ ln @ str_cat ".t" str_cat cmd_arg
             120000 cmd_timeout run
             code if
@@ -287,7 +287,7 @@ word o3-run
         nm @ nmn @ ".sl" str_cat scratch-path
         nm @ nmn @ "." str_cat l @ 1 + ln @ 1 - str_cat scratch-path
         with p pn e en in
-            scratch l2c-in p @ pn @ cmd_arg "--no-cache" cmd_arg l @ ln @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg
+            scratch l2s-in p @ pn @ cmd_arg "--no-cache" cmd_arg l @ ln @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg
             "--temp-dir" cmd_arg p @ pn @ l @ ln @ str_cat ".t" str_cat cmd_arg
             "L2_IR_VERIFY" "1" cmd_env
             120000 cmd_timeout run
@@ -356,7 +356,7 @@ word soup-report
     with nm nmn in
         nm @ nmn @ ".sl" str_cat scratch-path
         with p pn in
-            scratch l2c-in p @ pn @ cmd_arg "--no-cache" cmd_arg "--no-artifact" cmd_arg
+            scratch l2s-in p @ pn @ cmd_arg "--no-cache" cmd_arg "--no-artifact" cmd_arg
             "--temp-dir" cmd_arg p @ pn @ ".t" str_cat cmd_arg 120000 cmd_timeout run
         end
         256 strbuf_new "exit " +s rc +n
@@ -411,7 +411,7 @@ test-each "random nests of blocks: the recorded ones taken, and alike at -O0 and
                     write-program
                     "b" i @ named ".sl" str_cat scratch-path
                     with p pn in
-                        scratch l2c-in p @ pn @ cmd_arg "--no-cache" cmd_arg "--no-artifact" cmd_arg
+                        scratch l2s-in p @ pn @ cmd_arg "--no-cache" cmd_arg "--no-artifact" cmd_arg
                         "--temp-dir" cmd_arg p @ pn @ ".t" str_cat cmd_arg 120000 cmd_timeout run
                     end
                     # (a program the generator's nest makes no valid one is

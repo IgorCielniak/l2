@@ -75,7 +75,7 @@ end
 # skipped when there is none.
 word debug-compilers
     strlist_new
-    "selfhost/l2s" root-path __dbg_add l2c-path __dbg_add
+    "selfhost/l2s" root-path __dbg_add compiler-path __dbg_add
     dup strlist_len 0 == if "no compiler built" skip-test end
 end
 

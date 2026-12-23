@@ -1,5 +1,5 @@
 # The command-line flags of the compiler under test (support.sl's
-# l2c-path), with its diagnostics and output compared with the text
+# compiler-path), with its diagnostics and output compared with the text
 # recorded in tools/goldens/test_c_flags.json (the scratch directory and
 # the root's path written as <dir> and <root>):
 #
@@ -49,7 +49,7 @@ import ./parity_support.sl
 #compile [*] -> [* | cmd]
 # The compiler under test, run in the root, with a time limit of 120
 # seconds.
-word compile l2c 120000 cmd_timeout end
+word compile l2s 120000 cmd_timeout end
 
 #temp-dir [* | cmd] -> [* | cmd]
 # Adds --temp-dir SCRATCH/build.
@@ -238,7 +238,7 @@ end
 # L2_CHECK_RSTACK's value is trimmed; 0, no and empty mean off.
 test-each "L2_CHECK_RSTACK" ( " 0" 0 ) ( "no " 0 ) ( "" 0 ) ( "   " 0 ) ( "1" 1 ) ( " yes " 1 )
     with v vn on in
-        l2c 300000 cmd_timeout "L2_CHECK_RSTACK" v @ vn @ cmd_env
+        l2s 300000 cmd_timeout "L2_CHECK_RSTACK" v @ vn @ cmd_env
         "tests/general/hello.sl" root-path cmd_arg "--no-cache --emit-asm -o -" args run
         tout "__rstack_fail" contains? on @ assert=
     end
@@ -355,7 +355,7 @@ test "--help"
     # (no other option: one would be what --help is about)
     compile "--help" cmd_arg run
     assert-ok
-    tout "usage: " target-name str_cat assert-contains
+    tout "usage: " "l2s" str_cat assert-contains
     # Every option it lists is one the compiler takes.
     "help.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
     tout help-options
@@ -369,7 +369,7 @@ test "--help"
                 o @ on @ "--repl" streq or o @ on @ "--watch" streq or not if
                     # In the scratch directory: an option taking a path
                     # writes "1" there.
-                    scratch l2c-in 120000 cmd_timeout src @ srcn @ cmd_arg o @ on @ cmd_arg
+                    scratch l2s-in 120000 cmd_timeout src @ srcn @ cmd_arg o @ on @ cmd_arg
                     "1" cmd_arg "--no-artifact" cmd_arg temp-dir run
                     terr "unknown option" contains? if
                         o @ on @ ": " str_cat terr str_cat "" assert-str=

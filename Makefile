@@ -185,8 +185,7 @@ install: $(L2S) $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/inst
 	# (l2s finds its stdlib by looking up from its executable: beside it, in SHARE)
 	install -m 755 $(L2S) $(DESTDIR)$(SHARE)/l2s
 	echo '$(VERSION)' > $(DESTDIR)$(SHARE)/COMMIT
-	install -d $(DESTDIR)$(SHARE)/tools/gdb
-	install -m 644 tools/gdb/l2.py $(DESTDIR)$(SHARE)/tools/gdb/l2.py
+	install -d $(DESTDIR)$(SHARE)/tools
 	install -m 755 $(BUILD)/l2fmt $(DESTDIR)$(SHARE)/tools/l2fmt
 	install -m 755 $(BUILD)/l2cov $(DESTDIR)$(SHARE)/tools/l2cov
 	install -m 755 $(BUILD)/l2prof $(DESTDIR)$(SHARE)/tools/l2prof

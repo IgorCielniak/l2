@@ -2,7 +2,7 @@
 # models (stack shuffles, arithmetic, comparisons, memory, the return
 # stack, `with` cells, if/else, for, while and begin loops) print the
 # same with the cache (the default) as without it (--no-peephole), built
-# by the compiler under test (support.sl's l2c-path: L2C, L2_TARGET).
+# by the compiler under test (support.sl's compiler-path: L2C).
 # Program i of a seed is made by fuzz_support.sl's sc-program from Python's
 # random.Random(seed * 100003 + i) (mt.sl, pyrandom.sl), as
 # tools/test_stack_cache.py made it.
@@ -23,7 +23,7 @@ import ./fuzz_support.sl
 # last 2000 characters of stderr), or of what the program did (repr-run).
 word sc-build
     with nm nmn e en f fn in
-        l2c nm @ nmn @ scratch-path cmd_arg "-o" cmd_arg e @ en @ scratch-path cmd_arg "--no-cache" cmd_arg
+        l2s nm @ nmn @ scratch-path cmd_arg "-o" cmd_arg e @ en @ scratch-path cmd_arg "--no-cache" cmd_arg
         f @ fn @ args run
         code if 2000 build-failed ret end
         e @ en @ scratch-path run-exe

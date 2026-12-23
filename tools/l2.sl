@@ -22,7 +22,7 @@ word usage
 
     l2 build [OPTIONS] [FILE]          compile FILE, or the project (project.sl)
     l2 run [OPTIONS] [FILE [ARGS]]     compile and run; what follows FILE goes to the program
-    l2 debug [OPTIONS] [FILE [ARGS]]   build with --debug and run it in gdb (l2-stack, l2-bt, ...)
+    l2 debug [OPTIONS] [FILE [ARGS]]   build with --debug and run it in gdb
     l2 db [OPTIONS] [FILE [ARGS]]      build with --debug and run it in l2db, the L2 debugger
                                        (breakpoints, step, next, the stacks; help at its prompt)
     l2 cov [OPTIONS] [FILE [ARGS]]     build with --coverage, run, and report the lines and words that ran
@@ -55,9 +55,8 @@ word usage
 The project is the nearest project.sl in the current directory or a parent:
 an L2 file whose `flags` pragmas hold the build settings (`flags \"-o
 build/app -O2\"`) and whose imports are the program.  l2s (selfhost/l2s,
-an installed one, or one on the PATH) builds; `--compiler PATH` (or l2s,
-or l2c: main.c's compiler, retired, which make l2c builds) before the
-command's other options chooses the compiler, as do L2_COMPILER and a
+an installed one, or one on the PATH) builds; `--compiler PATH` (or l2s)
+before the command's other options chooses the compiler, as do L2_COMPILER and a
 `# compiler: PATH` line in project.sl.  `--release`
 builds with -O3.  Dependencies are `# dep NAME URL [REF]` lines in
 project.sl (l2 add writes them, and `flags \"-I deps\"`); a build fetches
@@ -102,15 +101,6 @@ word installed
     end
 end
 
-#l2c-path [*] -> [*, addr | len]
-# build/l2c of the tree (main.c's compiler, retired: make l2c builds it),
-# an installed l2c, or one in the PATH (build/l2c when there is none).
-word l2c-path
-    "build/l2c" root-path 2dup is_file? if ret end
-    2drop "l2c" installed if ret end
-    2drop "build/l2c" root-path
-end
-
 #l2s-path [*] -> [*, addr | len]
 # selfhost/l2s of the tree, an installed l2s, or one in the PATH.
 word l2s-path
@@ -120,13 +110,12 @@ word l2s-path
 end
 
 #named-compiler [*, name | name_len] -> [*, addr | len]
-# l2c, l2s, or a path, as its program.
+# l2s, or a path, as its program.
 word named-compiler
     with na nn in
-        na @ nn @ "l2c" streq na @ nn @ "c" streq or if l2c-path ret end
         na @ nn @ "l2s" streq if l2s-path ret end
         na @ nn @ "python" streq na @ nn @ "py" streq or na @ nn @ "main.py" streq or if
-            "l2: the Python compiler is gone (l2c or l2s)" fail
+            "l2: the Python compiler is gone (use l2s)" fail
         end
         na @ nn @
     end
@@ -204,17 +193,13 @@ end
 
 #compiler-cmd [* | args] -> [*]
 # The compiler's command line (g_compiler) from the driver's options,
-# which it takes from the arguments: --compiler NAME (or --l2c, --l2s),
+# which it takes from the arguments: --compiler NAME (or --l2s),
 # else L2_COMPILER, else the project's, else l2s; --release adds -O3.
 word compiler-cmd
     with args in
         args @ "--release" take-flag
         args @ "--python" take-flag if "python" named-compiler 2drop end
-        args @ "--l2s" take-flag if
-            "l2s" str_copy
-        else
-            args @ "--l2c" take-flag if "l2c" str_copy else 0 0 end
-        end
+        args @ "--l2s" take-flag if "l2s" str_copy else 0 0 end
         with release na nn in
             args @ "--compiler" take-option if nn swap ! na swap ! else 2drop end
             nn @ 0 == if
@@ -937,15 +922,14 @@ word cmd-run
 end
 
 #cmd-debug [* | args] -> [* | code]
-# Builds with source line info and no optimization, and runs gdb on it
-# with the L2 commands (tools/gdb/l2.py).
+# Builds with source line info and no optimization, and runs gdb on it.
 word cmd-debug
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--debug" strlist_push "-O0" strlist_push build-for-run not if 2drop 1 ret end
     "gdb" which not if 2drop 2drop "l2 debug: gdb is not installed" fail end
     with ea en ga gn in
         strlist_new ga @ gn @ strlist_push "-q" strlist_push "-ex" strlist_push "set debuginfod enabled off" strlist_push
-        "-x" strlist_push "tools/gdb/l2.py" root-path strlist_push "--args" strlist_push
+        "--args" strlist_push
         ea @ en @ strlist_push g_rest @ append exec-list 1
     end
 end

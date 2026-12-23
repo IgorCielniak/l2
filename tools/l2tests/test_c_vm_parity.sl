@@ -1072,7 +1072,7 @@ word refused?
     with n nn in
         "refused.sl" "import stdlib.sl\nword f " n @ nn @ str_cat " end\nword main f 0 end\n" str_cat write-scratch
         with p pn in
-            l2c p @ pn @ cmd_arg "--no-artifact --no-cache" args 300000 cmd_timeout run
+            l2s p @ pn @ cmd_arg "--no-artifact --no-cache" args 300000 cmd_timeout run
             out+err "word '" n @ nn @ str_cat "' is compile-time only and cannot be used at runtime" str_cat contains?
         end
     end
@@ -1147,7 +1147,7 @@ word host-program
     with s sn e en lib libn in
         "host.sl" s @ sn @ write-scratch
         with h hn in
-            l2c h @ hn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg
+            l2s h @ hn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg
             "--temp-dir" cmd_arg scratch cmd_arg "-l" cmd_arg lib @ libn @ cmd_arg
             lib @ libn @ ".a" ends_with? if "-l" cmd_arg "c" cmd_arg end
             run
@@ -1340,7 +1340,7 @@ test "cimport reads the system's headers"
                 with h hn in
                     "header.sl" "cimport \"" h @ hn @ str_cat "\"\nword main 0 end\n" str_cat write-scratch
                     with p pn in
-                        l2c p @ pn @ cmd_arg "--no-artifact --no-cache" args 300000 cmd_timeout run
+                        l2s p @ pn @ cmd_arg "--no-artifact --no-cache" args 300000 cmd_timeout run
                         code 0 != if "cimport of " h @ hn @ str_cat " failed:\n" str_cat out+err str_cat fail-test end
                     end
                 end

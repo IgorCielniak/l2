@@ -487,6 +487,57 @@ x
 " assert-str=
 end
 
+test "grapheme clusters: width, cells, wrapping and the line editor"
+    "word main
+    \"é\" tui_width puti 32 putc \"👩‍👩‍👧\" tui_width puti 32 putc \"🇵🇱\" tui_width puti 32 putc \"❤️\" tui_width puti 32 putc
+    \"aéb\" tui_width puti 32 putc \"🇵🇱🇵🇱\" tui_width puti cr
+    \"ééé\" 2 tui_fit puti drop 32 putc \"👩‍👩‍👧👩‍👩‍👧\" 3 tui_fit puti drop cr
+    2 12 tui_screen_new
+    with scr in
+        scr @ 0 0 \"aé👩‍👩‍👧🇵🇱❤️z\" 0 tui_put puti cr
+        scr @ 0 1 tui_cell drop puti 32 putc scr @ 0 1 tui_cell_text write_buf 32 putc scr @ 0 1 tui_cell_text nip puti cr
+        scr @ 0 2 tui_cell_text nip puti 32 putc scr @ 0 3 tui_cell drop puti 32 putc scr @ 0 4 tui_cell_text nip puti cr
+        scr @ 0 0 12 TUI_BOLD tui_attr_range
+        scr @ 0 1 tui_cell nip TUI_BOLD == puti cr
+        scr @ 1 3 \"ééé\" 0 6 tui_put_pad drop
+        scr @ tui_text write_buf
+        scr @ 0 0 \"👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧\" 0 5 tui_put_clip puti cr
+    end
+    \"x👩‍👩‍👧y🇵🇱\" 6 tui_wrap
+    with rows in rows @ da_len puti cr end
+    tui_input_new
+    with inp in
+        inp @ \"aé👩‍👩‍👧🇵🇱❤️\" tui_input_set
+        inp @ tui_input_cursor puti cr
+        inp @ TUI_KEY_LEFT tui_input_key drop inp @ tui_input_cursor puti cr
+        inp @ TUI_KEY_LEFT tui_input_key drop inp @ tui_input_cursor puti cr
+        inp @ TUI_KEY_BACKSPACE tui_input_key drop inp @ tui_input_text nip puti 32 putc inp @ tui_input_cursor puti cr
+        inp @ TUI_KEY_RIGHT tui_input_key drop inp @ tui_input_cursor puti cr
+        inp @ TUI_KEY_BACKSPACE tui_input_key drop inp @ tui_input_text nip puti 32 putc inp @ tui_input_cursor puti cr
+        inp @ tui_input_free
+    end
+    0
+end
+" tui-prog
+    out "1 2 2 2 3 4
+6 18
+9
+101 é 3
+18 0 8
+1
+aé👩‍👩‍👧🇵🇱❤️z
+   ééé
+4
+3
+36
+30
+22
+18 4
+12
+10 4
+" assert-str=
+end
+
 test "keys from an event loop (libs/tui_ev.sl)"
     "import " "libs/tui_ev.sl" root-path str_cat "
 import gvars.sl

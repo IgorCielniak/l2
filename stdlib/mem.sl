@@ -332,8 +332,9 @@ end
 ;
 
 #memset [*, addr, len | value] -> [*]
-# Sets len bytes at addr to the low byte of value, as C's memset (the
-# same as memset_bytes).
+# Sets len bytes at addr to the low byte of value (the same as
+# memset_bytes; unlike C's memset it takes addr, len, value in that order and
+# gives nothing back).
 word memset memset_bytes end
 
 #memzero [*, addr | len] -> [*]

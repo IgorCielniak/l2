@@ -47,7 +47,7 @@ end
 test-each "the CFI as recorded" ( "deep" "-O0" ) ( "deep" "-O3" ) ( "regs" "-O0" ) ( "regs" "-O3" ) ( "ccall" "-O0" ) ( "ccall" "-O3" )
     require-binutils
     with nm nmn lv lvn in
-        l2c-path 2dup "the compiler under test" require
+        compiler-path 2dup "the compiler under test" require
         with c cn in
             nm @ nmn @ source
             with src srcn in
@@ -346,7 +346,7 @@ test-each "libdw walks a running program" ( "-O0" ) ( "-O3" )
             dwn @ 0 == if "libdw is not installed" skip-test end
             "walker.sl" WALKER write-scratch
             with w wn in
-                l2c w @ wn @ cmd_arg "-o" cmd_arg "walker" scratch-path cmd_arg "--no-cache -l" args
+                l2s w @ wn @ cmd_arg "-o" cmd_arg "walker" scratch-path cmd_arg "--no-cache -l" args
                 dw @ dwn @ cmd_arg 300000 cmd_timeout run
                 code 0 != if "building the libdw walker: " err str_cat fail-test end
             end

@@ -32,9 +32,9 @@
 #                                     quot made (a static one: nothing);
 #                                     not the quotations inside it
 #
-# curry, compose and quot allocate with hma.sl's halloc (not safe from two
-# threads at once): free what is made for a while with qfree, keep what
-# lives as long as the program.
+# curry, compose and quot allocate with hma.sl's halloc (which locks once
+# threads run): free what is made for a while with qfree, keep what lives
+# as long as the program.
 
 import stdlib.sl
 import hma.sl

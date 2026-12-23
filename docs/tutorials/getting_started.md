@@ -439,6 +439,49 @@ end
 0 1 2 3 4 
 ```
 
+Giving the loop a name for its index is shorter: `N for i in BODY end` pushes
+nothing at the start of each round, and `i` in the body pushes the index, counting up
+from 0 to N - 1. Unlike `r@` it also reads right inside a `with` block, and in a loop
+nested in another (`1 loop-index` reads the index of the loop one out):
+
+```l2
+import stdlib.sl
+
+word main
+  5 for i in i puti " " write_buf end cr         # 0 1 2 3 4
+  2 for i in
+    3 for j in i puti j puti " " write_buf end
+  end cr
+  0
+end
+```
+
+```output
+0 1 2 3 4 
+00 01 02 10 11 12 
+```
+
+`arr.sl` has two counted loops that push the index themselves: `N upto BODY end` runs
+the body for 0 to N - 1 and `A B range BODY end` for A to B - 1, the index on the
+stack at the start of each round (the body takes it); `upto i in` and `range i in`
+give it a name as `for` does:
+
+```l2
+import stdlib.sl
+import arr.sl
+
+word main
+  4 upto puti " " write_buf end cr               # 0 1 2 3
+  2 5 range i in i puti " " write_buf end cr     # 2 3 4
+  0
+end
+```
+
+```output
+0 1 2 3 
+2 3 4 
+```
+
 `while COND do BODY end` runs COND, and runs BODY and repeats as long as COND left a
 nonzero flag:
 
@@ -572,8 +615,8 @@ word main
 end
 ```
 
-Take the counter into a local of its own before the block, and use that local
-inside it:
+A named index (`3 for i in ...`, above) has no such trap. Or take the counter into
+a local of its own before the block, and use that local inside it:
 
 ```l2
 import stdlib.sl
@@ -925,19 +968,19 @@ not positive
 
 `argc` pushes the number of arguments, the program's name included, and `argv@`
 pushes argument N as a C string (a NUL-terminated address). `strlen` turns that
-into an L2 string:
+into an L2 string, and `arg` does both: `[* | n] -> [*, addr | len]`, and `0 0` when
+there is no argument N:
 
 ```l2
 import stdlib.sl
+import arr.sl
 
 word main
   argc 1 - puti " argument(s)" puts
-  1 while dup argc < do
-    dup puti ": " write_buf
-    dup argv@ dup strlen puts     # argument i as addr len
-    1 +
+  1 argc range i in
+    i puti ": " write_buf
+    i arg puts                    # argument i as addr len
   end
-  drop
   0
 end
 ```
@@ -1007,7 +1050,31 @@ printf 'the quick brown fox\njumps over\n  the lazy dog\n' | ./wc
 ```
 
 `bufio.sl` reads whole lines (`br_line`), and `fs.sl` reads a whole file
-(`file_read`).
+(`file_read`) or a descriptor to its end: `fd_read_all`, `[* | fd] -> [*, addr, len | res]`,
+gives everything read as a new string (`str_free` it) and `res` is 0 at the end of the
+input or a negative errno when a read failed; `read_stdin` is `0 fd_read_all`:
+
+```l2
+import stdlib.sl
+import fs.sl
+
+word main
+  read_stdin drop                 # all of standard input
+  with a n in
+    n @ puti " bytes" puts
+    a @ n @ str_free
+  end
+  0
+end
+```
+
+```bash
+printf 'the quick brown fox\n' | ./size
+```
+
+```text
+20 bytes
+```
 
 ## Reading compile errors
 

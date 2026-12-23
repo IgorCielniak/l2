@@ -1,5 +1,5 @@
 # The compiler options that no other suite checks for what they do, in the
-# compiler under test (support.sl's l2c-path, l2c or l2s): import paths
+# compiler under test (support.sl's compiler-path): import paths
 # (-I, --include), -D, the stacks' sizes, what reaches the assembly
 # (--no-dce, --align, --no-string-dedup, --word-table, --dump-ir), each
 # optimizer switch (the code changes, the output does not), --debug's
@@ -35,7 +35,7 @@ word build
     with n nn s sn a an in
         n @ nn @ ".sl" str_cat s @ sn @ write-scratch
         with p pn in
-            scratch l2c-in p @ pn @ cmd_arg a @ an @ args "--no-cache" cmd_arg run
+            scratch l2s-in p @ pn @ cmd_arg a @ an @ args "--no-cache" cmd_arg run
         end
     end
 end
@@ -72,10 +72,6 @@ word count-lines-with
     end
 end
 
-#l2s-only [*] -> [*]
-# Skips the test unless the compiler under test is l2s (the option is
-# l2s's).
-word l2s-only l2s? not if "an option of l2s's (l2c has none)" skip-test end end
 
 
 # ---------------------------------------------------------------------------
@@ -435,9 +431,9 @@ end
 test "--force builds again what is up to date"
     "f" prog "-o f" build code 0 assert=
     "f.sl" scratch-path with p pn in
-        scratch l2c-in p @ pn @ cmd_arg "-o f" args run
+        scratch l2s-in p @ pn @ cmd_arg "-o f" args run
         out+err "f is up to date" assert-contains
-        scratch l2c-in p @ pn @ cmd_arg "-o f --force" args run
+        scratch l2s-in p @ pn @ cmd_arg "-o f --force" args run
         out+err "[info] built" assert-contains
     end
 end
@@ -505,7 +501,7 @@ test "--watch builds again when the source changes"
     "w" prog "--check" build
     "w.sl" scratch-path
     with p pn in
-        scratch l2c-in p @ pn @ cmd_arg "-o w --watch --no-cache" args cmd_spawn_pipes
+        scratch l2s-in p @ pn @ cmd_arg "-o w --watch --no-cache" args cmd_spawn_pipes
         with pid in_fd out_fd in
             in_fd @ syscall.close drop
             4096 strbuf_new
@@ -528,7 +524,7 @@ end
 test "--watch tells a failed build"
     "wbad.sl" "import stdlib.sl\nword main nosuchword 0 end\n" write-scratch
     with p pn in
-        scratch l2c-in p @ pn @ cmd_arg "-o wbad --watch --no-cache" args cmd_spawn_pipes
+        scratch l2s-in p @ pn @ cmd_arg "-o wbad --watch --no-cache" args cmd_spawn_pipes
         with pid in_fd out_fd in
             in_fd @ syscall.close drop
             4096 strbuf_new
@@ -544,7 +540,7 @@ test "--watch tells a failed build"
 end
 
 test "--docs --docs-query lists the matching words"
-    l2c "--docs --docs-query strlist_has" args "" cmd_stdin run
+    l2s "--docs --docs-query strlist_has" args "" cmd_stdin run
     code 0 assert=
     out "strlist_has?" assert-contains
     out "[*, sl, addr | len] -> [* | flag]" assert-contains
@@ -614,8 +610,7 @@ end
 
 test "--emit-ir writes a compile-only redefinition's own body"
     # (a compile-only word redefined keeps the earlier definition for the
-    # program; the one the file wrote is the one --emit-ir prints, in l2c
-    # as in l2s)
+    # program; the one the file wrote is the one --emit-ir prints)
     "import stdlib.sl
 import control.sl
 word else

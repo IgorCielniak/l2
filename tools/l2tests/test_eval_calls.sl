@@ -1,8 +1,6 @@
 # A program linked with the target's eval library (--word-table, so eval
 # calls the program's words) keeps a quotation eval made and calls it
-# natively after eval returned, then evals again: libl2c's eval held the
-# compile-time VM's lock after it returned, and the quotation's stub, which
-# takes it, waited for ever.  libl2s's: a throw eval'd code does not catch
+# natively after eval returned, then evals again; a throw eval'd code does not catch
 # ends that eval; l2_words_forget; a fault in eval'd code undoes the
 # eval's definitions.
 #
@@ -42,7 +40,7 @@ test "a quotation eval made, called by the program between evals"
         with p pn in
             "host" scratch-path
             with e en in
-                l2c p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+                l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
                 "--no-dce" cmd_arg "--word-table" cmd_arg
                 "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
                 code 0 assert=
@@ -79,15 +77,13 @@ end
 
 @timeout 300000
 test "a throw eval'd code does not catch ends the eval, not the program"
-    # (libl2c's eval, frozen, ends the program: exit 70)
-    l2s? not if "libl2s's (libl2c's eval ends the program)" skip-test end
     lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
     with la ln in
         "throw.sl" throw-source write-scratch
         with p pn in
             "throw" scratch-path
             with e en in
-                l2c p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+                l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
                 "--no-dce" cmd_arg "--word-table" cmd_arg
                 "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
                 code 0 assert=
@@ -124,14 +120,13 @@ end
 
 @timeout 300000
 test "l2_words_forget: the definitions between two marks taken away"
-    l2s? not if "libl2s's (libl2c keeps every definition)" skip-test end
     lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
     with la ln in
         "forget.sl" forget-source write-scratch
         with p pn in
             "forget" scratch-path
             with e en in
-                l2c p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+                l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
                 "--no-dce" cmd_arg "--word-table" cmd_arg
                 "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
                 code 0 assert=
@@ -165,14 +160,13 @@ end
 # compile: its definitions go, the ones they hid are seen again.
 @timeout 300000
 test "a fault in eval'd code undoes its definitions"
-    l2s? not if "libl2s's (libl2c's eval ends the program)" skip-test end
     lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
     with la ln in
         "fault.sl" fault-source write-scratch
         with p pn in
             "fault" scratch-path
             with e en in
-                l2c p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+                l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
                 "--no-dce" cmd_arg "--word-table" cmd_arg
                 "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
                 code 0 assert=

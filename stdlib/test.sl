@@ -31,7 +31,7 @@
 # program with its own main calls `run-tests`, which leaves the exit
 # status).  Build the file and run it; `--help` lists the options:
 #
-#   l2c tests.sl -o tests && ./tests              # every test, a process each, in parallel
+#   l2s tests.sl -o tests && ./tests              # every test, a process each, in parallel
 #   ./tests -j 1 -v 'strings/*'                    # one at a time, a line each, a suite
 #   ./tests --format tap                           # or json, junit (-o FILE to write it)
 #   L2TEST_OPTS="-x --seed 7" ./tests              # options from the environment too

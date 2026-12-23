@@ -13704,6 +13704,8 @@ word compile-token
     end
     tok @ c@ '\'' == if char-value dup 1 swap 0 lg-op push-value ret end
     tok @ c@ '`' == tok-len @ 1 > and if tok @ tok-len @ pv-quote-text pv-pend-set end
+    # (a const: l2c's error before a local of its name is looked up)
+    "const" tok= if const-in-def end
     find-local dup -1 != if dup pv-local-text 3 "__wl_0_0" lg-op push-local ret end
     drop
     body-form? if ret end
@@ -15888,12 +15890,21 @@ word macro-body
                 end
                 "word" tok= if
                     fr @ mb-note
-                    nested-def-error
+                    "word" nested-def-error
                 end
-                # (a struct: its words' definitions, nested)
-                "struct" tok= if
+                # (a struct, cstruct, cunion: its words' definitions,
+                # nested; a call of a word of its name defined, as l2c's)
+                "struct" tok= find-word 0 == and if
                     fr @ mb-note
                     struct-in-def
+                end
+                "cstruct" tok= "cunion" tok= or find-word 0 == and if
+                    fr @ mb-note
+                    "cunion" tok= cstruct-in-def
+                end
+                "const" tok= if
+                    fr @ mb-note
+                    const-in-def
                 end
                 # (do: the while's block from there on, as l2c's)
                 "do" tok= fr @ 0 > and if
@@ -18624,9 +18635,12 @@ word cfield-size
     end
 end
 
-#compile-cstruct [* | union] -> [*]
-# A cstruct (0) or a cunion (1).
+#compile-cstruct [* | kind] -> [*]
+# A cstruct (kind 0) or a cunion (1); 2 added: in a definition (its
+# words' text pushed after the error's notes are taken, see
+# cstruct-in-def).
 word compile-cstruct
+    dup 2 band swap 1 band
     token
     tok-len @ 0 == if
         if "[parser-struct-invalid] cunion name missing after 'cunion'" else
@@ -18635,7 +18649,7 @@ word compile-cstruct
     struct-name tok @ ! struct-name-len tok-len @ !
     gen-place
     pool-free @ 0 1 0
-    with union start off maxalign usize in
+    with indef union start off maxalign usize in
         nctypes @ ctypes entry
         dup 32 + 0 ! dup 40 + 0 ! 48 + 0 !
         begin
@@ -18791,6 +18805,9 @@ word compile-cstruct
             nctypes nctypes @ 1 + !
             # (its size and alignment read first, then its fields' words,
             # as l2c makes them)
+            # (in a definition: the error's notes the parser's now, not
+            # those of the text read next)
+            indef @ if context-notes nt-pre nt-n @ ! dg-noctx 1 ! end
             pool-free @
             with fend in
                 "" ".size" total @ gen-value
@@ -51377,16 +51394,41 @@ word struct-in-def
         end
         dg-col nc @ ! dg-len nn @ ! dg-line nl @ !
         wtop-use 2 !
-        nested-def-error
+        "struct" nested-def-error
     end
 end
 
-#nested-def-error [*] -> [*]
-# 'word' in a definition: l2c's error.
+#cstruct-in-def [* | union] -> [*]
+# A cstruct (0) or a cunion (1) in a definition: read as l2c reads it (its
+# words' definitions read next, at the top level, as l2c's recovery from
+# the error reads on), then the error of the definitions it makes there,
+# at its name.
+word cstruct-in-def
+    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
+    with u c e l d t n tl otc in
+        # (the name's place: the token after the keyword)
+        token
+        tok @ tok-len @ tok-line @ tok-column
+        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
+        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+        with na nn nl nc in
+            u @ 2 bor compile-cstruct
+            tok na @ ! tok-len nn @ ! tok-line nl @ !
+            dg-col nc @ ! dg-len nn @ ! dg-line nl @ !
+            wtop-use 2 !
+            u @ if "cunion" else "cstruct" end nested-def-error
+        end
+    end
+end
+
+#nested-def-error [*, addr | n] -> [*]
+# A definition in a definition (word, or a struct, cstruct or cunion,
+# whose words are definitions): l2c's error, naming the form.
 word nested-def-error
     ct-tb-n @ cur-def @
-    with s d in
-        "[parser-nested-definition] 'word' inside the definition of '" tb-append d @ @ d @ 8 + @ tb-append
+    with fa fn s d in
+        "[parser-nested-definition] '" tb-append fa @ fn @ tb-append "' inside the definition of '" tb-append
+        d @ @ d @ 8 + @ tb-append
         "': nested definitions are not supported" tb-append
         cur-mac-n @ 0 == if
             "; is an 'end' missing before it, to close '" tb-append d @ @ d @ 8 + @ tb-append "'?" tb-append
@@ -51395,10 +51437,21 @@ word nested-def-error
     end
 end
 
+#const-in-def [*] -> [*]
+# A const in a definition or a macro's body: l2c's error, at the const.
+word const-in-def
+    "[definition-const-invalid] 'const' must be a top-level form" fail
+end
+
 #body-form? [*] -> [* | flag]
 # A form of the top level read in a definition (as l2c, which
 # reads them anywhere): an error, after the form is read as l2c reads it.
 word body-form?
+    # (a word of its name defined: a struct, cstruct or cunion is a call of
+    # it, as l2c's)
+    "struct" tok= "cstruct" tok= or "cunion" tok= or if
+        find-word if 0 ret end
+    end
     # (inline word, inline :asm: read on, the error the definition's,
     # as l2c's)
     "inline" tok= if
@@ -51416,6 +51469,8 @@ word body-form?
     "struct" tok= if
         struct-in-def
     end
+    "cstruct" tok= if 0 cstruct-in-def end
+    "cunion" tok= if 1 cstruct-in-def end
     "word" tok= if
         peek-token nip 0 == if
             ct-tb-n @
@@ -51424,7 +51479,7 @@ word body-form?
                 s @ tb-take str-text fail
             end
         end
-        nested-def-error
+        "word" nested-def-error
     end
     "macro" tok= if
         "[macro-signature-invalid] macro definitions must be top-level forms" fail

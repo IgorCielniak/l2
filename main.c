@@ -59627,6 +59627,11 @@ static void parser_private_close(Parser *parser, Token token) {
     parser->private_open = false;
 }
 
+/* A struct's, cstruct's or cunion's words injected in a definition: the
+ * form the nested-definition error names, and where its first `word` is. */
+static const char *g_nested_form;
+static size_t g_nested_form_at;
+
 static void parser_run_loop_body(Parser *parser) {
     while (!parser_eof(parser)) {
         if (parser->run_depth == 1) parser_mark_restore_point(parser);
@@ -59771,14 +59776,18 @@ static void parser_run_loop_body(Parser *parser) {
                 exit(1);
             }
             if (parser->current_def) {
+                /* (the first of the words a struct, cstruct or cunion in
+                 * the definition makes: that form is the nested one) */
+                const char *form = g_nested_form && g_nested_form_at + 1 == parser->pos ? g_nested_form : "word";
+                g_nested_form = NULL;
                 /* (a macro's body included, which `;` ends) */
                 if (parser->macro_body.active) {
-                    fprintf(stderr, "[error] 'word' inside the definition of '%s': nested definitions are not "
-                            "supported\n", parser->current_def->name);
+                    fprintf(stderr, "[error] '%s' inside the definition of '%s': nested definitions are not "
+                            "supported\n", form, parser->current_def->name);
                 } else {
-                    fprintf(stderr, "[error] 'word' inside the definition of '%s': nested definitions are not "
+                    fprintf(stderr, "[error] '%s' inside the definition of '%s': nested definitions are not "
                             "supported; is an 'end' missing before it, to close '%s'?\n",
-                            parser->current_def->name, parser->current_def->name);
+                            form, parser->current_def->name, parser->current_def->name);
                 }
                 exit(1);
             }
@@ -61419,6 +61428,13 @@ static void cstruct_emit(TokenVec *out, Token *at, const char *name, const char 
     VEC_PUSH(out, token_copy_with(at, "end"));
 }
 
+/* The words a struct, cstruct or cunion makes are injected next: in a
+ * definition, the nested-definition error at the first names the form. */
+static void parser_note_nested_form(Parser *parser, const char *form) {
+    g_nested_form = parser->current_def ? form : NULL;
+    g_nested_form_at = parser->pos;
+}
+
 /* cstruct NAME (cfield FIELD TYPE)* end: a C-compatible layout, and the
  * words NAME.size, NAME.align, NAME.FIELD.size, NAME.FIELD.offset and, for
  * 8-byte fields, NAME.FIELD@ and NAME.FIELD! (as the Python compiler). */
@@ -61570,6 +61586,7 @@ static void parser_handle_cstruct(Parser *parser, Token token, bool is_union) {
         free(fields[i].name);
     }
     free(fields);
+    parser_note_nested_form(parser, keyword);
     parser_inject_tokens(parser, &out);
 }
 
@@ -61695,6 +61712,7 @@ static void parser_handle_struct(Parser *parser) {
         injected.data[i].column = name_tok.column;
         token_set_place(&injected.data[i], &name_tok);
     }
+    parser_note_nested_form(parser, "struct");
     parser_inject_tokens(parser, &injected);
 }
 

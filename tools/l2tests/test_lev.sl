@@ -1838,6 +1838,41 @@ test "language servers: K, gd, gD, gr (its list), a server that crashes started 
     __lev_init 0 !
 end
 
+#line1 [*] -> [*, addr | len]
+# The screen's first row without its line number (" 1 ").
+word line1
+    out
+    with a n in a @ 3 + a @ 3 + n @ 3 - 10 index_of_byte dup 0 < if drop n @ 3 - end rtrim end
+end
+
+test "language servers: completion (Ctrl-N, a trigger character, snippets, Tab), signature help"
+    "" fake-lsp
+    # (Ctrl-N: the server's candidates that start with what is typed, in a list)
+    "a.fk" "x\n" "ial^N" "8x40" lev
+    out " 1 alpha(x, y)x
+~  ┌───────────────┐
+~  │alpha  fn alpha│
+~  │alps  var      │
+~  └───────────────┘" assert-contains
+    lsp-log "completion\n" assert-contains
+    "a.fk" "x\n" "ial^N^N^Y\e" "8x40" lev line1 "alpsx" assert-str=
+    # (Ctrl-Y on a snippet: Tab goes through its places, what is typed takes their place)
+    "a.fk" "x\n" "ial^N^Yab\tcd\tZ\e" "8x40" lev line1 "alpha(ab, cd)Zx" assert-str=
+    "a.fk" "x\n" "ial^N^Y\tq\e" "8x40" lev line1 "alpha(x, q)x" assert-str=
+    "a.fk" "x\n" "ial^N^Ya^?b\e" "8x40" lev line1 "alpha(b, y)x" assert-str=
+    # (an item's textEdit)
+    "a.fk" "x\n" "ib^N^Y\e" "8x40" lev line1 "beta_editx" assert-str=
+    # (a trigger character: the list, nothing chosen)
+    "a.fk" "x\n" "ix." "8x40" lev out "│beta  fn beta  │" assert-contains line1 "x.x" assert-str=
+    # (signature help on ( and , with the active parameter; ) and Esc let it go)
+    "a.fk" "x\n" "if(a," "8x40" lev last-row "-- INSERT --  f(a, b)" assert-str=
+    "a.fk" "x\n" "if(a,\e:l2 g_lsp_sig_s @ puti 32 putc g_lsp_sig_e @ puti\r" "8x40" lev last-row "5 6" assert-str=
+    "a.fk" "x\n" "if(a)" "8x40" lev last-row "-- INSERT --" assert-str=
+    "a.fk" "x\n" "if(a^K" "8x40" lev last-row "-- INSERT --  f(a, b)" assert-str=
+    lsp-log "signatureHelp\n" assert-contains
+    __lev_init 0 !
+end
+
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

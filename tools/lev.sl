@@ -17,8 +17,10 @@
 # Three modes, as in vi.  Normal: the keys move and run commands; a count
 # before one repeats it (3j, 2dd).  Insert (i a o ... ): the keys type
 # text, Esc goes back; Ctrl-N, Ctrl-P complete the word typed (Ctrl-Y,
-# Ctrl-E: keep it, back to what was typed), and in an L2 file the last
-# row shows the effect of the word before the cursor.  Visual (v, V): the motions select, an operator
+# Ctrl-E: keep it, back to what was typed; a language server's snippet
+# kept with Ctrl-Y: Tab goes to its next place), Ctrl-K shows a server's
+# signature help, and in an L2 file the last row shows the effect of the
+# word before the cursor.  Visual (v, V): the motions select, an operator
 # acts on the selection.
 #
 # Normal mode:
@@ -5074,6 +5076,7 @@ end
 #cmp-end [*] -> [*]
 # Completion over: what is in the text stays.
 word cmp-end
+    lsp-cmp-free
     g_cmp @ 0 == if ret end
     g_cmp @ strlist_len upto g_cmp @ swap strlist_get str_free end
     g_cmp @ strlist_free g_cmp 0 !
@@ -5109,6 +5112,17 @@ word cmp-step
     end
 end
 
+#ins-complete [* | dir] -> [*]
+# Ctrl-N (1) and Ctrl-P (-1) in insert mode: the language server's
+# completion when the buffer has one that completes, else the words'.
+word ins-complete
+    with d in
+        cbuf "completionProvider" lsp-cap
+        dup if d @ 0 lsp-complete ret end
+        drop d @ cmp-step
+    end
+end
+
 #cmp-key [* | key] -> [* | done]
 # A key while a completion runs: Ctrl-N, Ctrl-P another candidate,
 # Ctrl-Y keeps the one chosen, Ctrl-E puts back what was typed (1 for
@@ -5117,9 +5131,9 @@ word cmp-key
     with k in
         k @ 14 == if 1 cmp-step 1 ret end
         k @ 16 == if -1 cmp-step 1 ret end
-        k @ 25 == if cmp-end 1 ret end
+        k @ 25 == if 1 lsp-cmp-accept cmp-end 1 ret end
         k @ 5 == if g_cmp_i -1 ! cmp-show cmp-end 1 ret end
-        cmp-end 0
+        0 lsp-cmp-accept cmp-end 0
     end
 end
 
@@ -5237,8 +5251,10 @@ word insert-key
         g_creg @ if g_creg 0 ! k @ 1114112 < if k @ ins-register end ret end
         k @ 18 == g_pasting @ not and if g_creg 1 ! ret end
         g_cmp @ if k @ cmp-key if ret end end
-        k @ 14 == if 1 cmp-step ret end
-        k @ 16 == if -1 cmp-step ret end
+        k @ snip-typing if ret end
+        k @ 14 == if 1 ins-complete ret end
+        k @ 16 == if -1 ins-complete ret end
+        k @ 11 == if cbuf "signatureHelpProvider" lsp-cap dup if lsp-sig-ask else drop end ret end
         k @ TUI_KEY_PASTE_START == if g_pasting 1 ! ret end
         k @ TUI_KEY_PASTE_END == if
             g_pasting 0 !
@@ -5247,6 +5263,7 @@ word insert-key
             ret
         end
         k @ TUI_KEY_ESC == if
+            snip-end lsp-sig-clear
             g_bi @ if bi-finish end
             g_ins_count @ if ins-count-end end
             cbuf cpos Buf.lastins!
@@ -5259,7 +5276,7 @@ word insert-key
         end
         k @ TUI_KEY_ENTER == if ins-newline ret end
         k @ TUI_KEY_BACKSPACE == k @ 8 == or if ins-backspace ret end
-        k @ TUI_KEY_TAB == if ins-tab ret end
+        k @ TUI_KEY_TAB == if g_snip @ if g_snip_i @ 1 + snip-go ret end ins-tab ret end
         k @ 23 == if ins-word-back ret end
         k @ 21 == if cline first-nonblank cpos min dup cpos swap - swap dup cpos! swap del ret end
         k @ TUI_KEY_F1 == if TUI_KEY_ESC insert-key "" help-open ret end
@@ -5277,6 +5294,7 @@ word insert-key
             8 alloc
             with buf in buf @ k @ utf8_encode buf @ swap ins-text buf @ 8 free end
             set-want
+            k @ lsp-typed
         end
     end
 end
@@ -12172,6 +12190,562 @@ word lsp-on-locs
     end
 end
 
+# ---------------------------------------------------------------------------
+#  Language servers: edits, completion (snippets), signature help
+
+global g_lsp_cmp_root           # the completion's answer (a JSON root kept; 0: none)
+global g_lsp_cmp_items          # ... its items, in the order shown (a dyn_arr of nodes)
+global g_lsp_cmp_disp           # ... what the list shows of each (a strlist of new strings)
+global g_lsp_cmp_dir            # the completion asked for: 1 Ctrl-N, -1 Ctrl-P, 0 a trigger character
+global g_snip                   # a snippet's places (start and end marks, in their order; 0: none)
+global g_snip_i                 # ... the one the cursor is at
+global g_snip_tb                # ... the text they are marks of
+global g_snip_sel               # 1: what is typed replaces the place's text (its placeholder)
+global g_snip_out               # the snippet's text as it is parsed (a strbuf), and its
+global g_snip_stops             # ... places: number, offset, length (3 cells each; a dyn_arr)
+global g_lsp_sig                # the signature shown in insert mode (a strbuf; empty: none)
+global g_lsp_sig_s              # ... the active parameter's bytes in it
+global g_lsp_sig_e
+
+#lsp-apply-edits [*, ls, buf, edits | group] -> [* | n]
+# The TextEdits applied to the buffer's text (from the last place to the
+# first; group 1: one change for u): how many.
+word lsp-apply-edits
+    with s b es grp in
+        es @ json_len 0 == if 0 ret end
+        16 da_new
+        with keys in
+            es @ json_len upto
+                with i in
+                    s @ b @ es @ i @ json_at "range" json_get "start" json_get lsp-jbyte
+                    20 shl i @ bor keys @ swap da_push keys swap !
+                end
+            end
+            keys @ da_sort keys swap !
+            grp @ if b @ Buf.tb@ tb_group_begin end
+            keys @ da_len
+            with i in
+                while i @ 0 > do
+                    i i @ 1 - !
+                    es @ keys @ i @ da_get 1048575 band json_at
+                    with e in
+                        s @ b @ e @ "range" json_get "start" json_get lsp-jbyte
+                        s @ b @ e @ "range" json_get "end" json_get lsp-jbyte
+                        with p q in b @ Buf.tb@ p @ q @ p @ - 0 max e @ "newText" json_get json_str tb_replace end
+                    end
+                end
+            end
+            grp @ if b @ Buf.tb@ tb_group_end end
+            keys @ da_len keys @ da_free
+        end
+    end
+end
+
+#lsp-snip-close [*, addr, len | from] -> [* | index]
+# Where the } that closes the ${ before from is (len for none).
+word lsp-snip-close
+    1
+    with a n i depth in
+        while i @ n @ < do
+            a @ i @ + c@
+            with c in
+                c @ 92 == if i i @ 2 + ! continue end
+                c @ 36 == i @ 1 + n @ < and if a @ i @ + 1 + c@ 123 == if depth depth @ 1 + ! i i @ 2 + ! continue end end
+                c @ 125 == if depth depth @ 1 - ! depth @ 0 == if i @ ret end end
+                i i @ 1 + !
+            end
+        end
+        n @
+    end
+end
+
+#lsp-snip-num [*, addr, len | from] -> [*, n | after]
+# The decimal number from there and where it ends.
+word lsp-snip-num
+    0
+    with a n i v in
+        while i @ n @ < if a @ i @ + c@ is_digit? else 0 end do
+            v v @ 10 * a @ i @ + c@ 48 - + !
+            i i @ 1 + !
+        end
+        v @ i @
+    end
+end
+
+#lsp-snip-stop [*, num, start | end] -> [*]
+# A place of the snippet (its text from start to end of the output).
+word lsp-snip-stop
+    with k s e in
+        g_snip_stops @ k @ da_push s @ da_push e @ s @ - da_push g_snip_stops!
+    end
+end
+
+#lsp-snip-parse [*, addr | len] -> [*]
+# A snippet's text (LSP's syntax: $1, ${1:text}, ${1|a,b|}, $NAME,
+# ${NAME:text}, \ escapes) onto g_snip_out, its places onto g_snip_stops.
+word lsp-snip-parse
+    0
+    with a n i in
+        while i @ n @ < do
+            a @ i @ + c@
+            with c in
+                c @ 92 == i @ 1 + n @ < and if
+                    g_snip_out @ a @ i @ + 1 + c@ strbuf_append_char drop i i @ 2 + !
+                elif c @ 36 == i @ 1 + n @ < and if
+                    a @ i @ + 1 + c@
+                    with c2 in
+                        c2 @ is_digit? if
+                            a @ n @ i @ 1 + lsp-snip-num i swap !
+                            g_snip_out @ strbuf_len dup lsp-snip-stop
+                        elif c2 @ 123 == if
+                            a @ n @ i @ 2 + lsp-snip-close
+                            with e in
+                                a @ n @ i @ 2 + lsp-snip-num
+                                with k j in
+                                    j @ i @ 2 + > if
+                                        a @ j @ + c@
+                                        with c3 in
+                                            c3 @ 58 == if
+                                                g_snip_out @ strbuf_len
+                                                a @ j @ + 1 + e @ j @ - 1 - 0 max lsp-snip-parse
+                                                k @ swap g_snip_out @ strbuf_len lsp-snip-stop
+                                            elif c3 @ 124 == if
+                                                # (a choice: its first)
+                                                g_snip_out @ strbuf_len
+                                                j @ 1 +
+                                                with st q in
+                                                    while q @ e @ < if a @ q @ + c@ dup 44 != swap 124 != and else 0 end do q q @ 1 + ! end
+                                                    g_snip_out @ a @ j @ + 1 + q @ j @ - 1 - strbuf_append drop
+                                                    k @ st @ g_snip_out @ strbuf_len lsp-snip-stop
+                                                end
+                                            else
+                                                k @ g_snip_out @ strbuf_len dup lsp-snip-stop
+                                            end
+                                        end
+                                    else
+                                        # (${NAME:default}: the default)
+                                        a @ i @ + 2 + e @ i @ - 2 - 0 max 58 index_of_byte
+                                        dup 0 >= if
+                                            i @ 2 + + 1 +
+                                            with ds in a @ ds @ + e @ ds @ - 0 max lsp-snip-parse end
+                                        else drop end
+                                    end
+                                end
+                                i e @ 1 + !
+                            end
+                        elif c2 @ is_alpha? c2 @ 95 == or if
+                            i i @ 1 + !
+                            while i @ n @ < if a @ i @ + c@ dup is_alnum? swap 95 == or else 0 end do i i @ 1 + ! end
+                        else
+                            g_snip_out @ 36 strbuf_append_char drop i i @ 1 + !
+                        end
+                    end
+                else
+                    g_snip_out @ c @ strbuf_append_char drop i i @ 1 + !
+                end
+            end
+        end
+    end
+end
+
+#lsp-snippet [*, addr | len] -> [*, addr, len | stops]
+# A snippet's text without its syntax (a new string) and its places, in
+# the order Tab goes through them (1, 2, ..., then 0; each number's first;
+# a dyn_arr of offset, length pairs).
+word lsp-snippet
+    g_snip_out @ 0 == if 256 strbuf_new g_snip_out! 16 da_new g_snip_stops! end
+    g_snip_out @ strbuf_reset drop g_snip_stops @ da_clear drop
+    lsp-snip-parse
+    g_snip_out @ strbuf_str str_copy
+    16 da_new 16 da_new
+    with keys out in
+        # (by number, 0 last; a number's first place)
+        g_snip_stops @ da_len 3 / upto
+            with i in
+                g_snip_stops @ i @ 3 * da_get dup 0 == if drop 1000000 end 20 shl i @ bor
+                keys @ swap da_push keys swap !
+            end
+        end
+        keys @ da_sort keys swap !
+        -1
+        keys @ da_len upto
+            keys @ swap da_get 1048575 band 3 *
+            with j in
+                g_snip_stops @ j @ da_get
+                2dup == if drop else
+                    nip
+                    out @ g_snip_stops @ j @ 1 + da_get da_push g_snip_stops @ j @ 2 + da_get da_push out swap !
+                end
+            end
+        end
+        drop
+        keys @ da_free
+        out @
+    end
+end
+
+#snip-end [*] -> [*]
+# The snippet's places let go.
+word snip-end
+    g_snip @ 0 == if ret end
+    g_snip @ da_len upto g_snip_tb @ g_snip @ rot da_get tb_mark_free end
+    g_snip @ da_free 0 g_snip! 0 g_snip_sel!
+end
+
+#snip-go [* | i] -> [*]
+# The cursor to the snippet's place i (its text then replaced by what is
+# typed); past the last, the snippet ends.
+word snip-go
+    with i in
+        i @ 2 * g_snip @ da_len >= g_snip_tb @ ctb != or if snip-end ret end
+        i @ g_snip_i!
+        g_snip @ i @ 2 * da_get tb_mark_pos g_snip @ i @ 2 * 1 + da_get tb_mark_pos
+        with p q in
+            p @ cpos!
+            q @ p @ > g_snip_sel!
+            # (the last place, with nothing to replace: the snippet ends there)
+            i @ 1 + 2 * g_snip @ da_len >= q @ p @ == and if snip-end end
+        end
+    end
+end
+
+#snip-start [*, at, stops | text_len] -> [*]
+# A snippet typed at the position (the text that long): Tab goes through
+# its places, from the first.
+word snip-start
+    with at stops tn in
+        snip-end
+        stops @ da_len 0 == if stops @ da_free ret end
+        ctb g_snip_tb!
+        8 da_new
+        stops @ da_len 2 / upto
+            2 *
+            with j in
+                ctb at @ stops @ j @ da_get + 0 tb_mark_new da_push
+                ctb at @ stops @ j @ da_get + stops @ j @ 1 + da_get + 1 tb_mark_new da_push
+            end
+        end
+        g_snip!
+        stops @ da_free
+        0 snip-go
+    end
+end
+
+#snip-typing [* | key] -> [* | done]
+# Insert mode with a snippet's place chosen: what is typed takes the
+# place of its text (Backspace deletes it: done 1); other keys keep it.
+word snip-typing
+    with k in
+        g_snip_sel @ not if 0 ret end
+        0 g_snip_sel!
+        g_snip @ 0 == if 0 ret end
+        k @ TUI_KEY_BACKSPACE == k @ 8 == or
+        with bs in
+            k @ 32 >= k @ 1114112 < and bs @ or not if 0 ret end
+            g_snip @ g_snip_i @ 2 * da_get tb_mark_pos g_snip @ g_snip_i @ 2 * 1 + da_get tb_mark_pos
+            with p q in
+                q @ p @ > if p @ q @ p @ - del p @ cpos! end
+            end
+            bs @
+        end
+    end
+end
+
+#cmp-label [* | i] -> [*, addr | len]
+# What the completion's list shows of candidate i.
+word cmp-label
+    g_lsp_cmp_disp @ if g_lsp_cmp_disp @ swap strlist_get ret end
+    g_cmp @ swap strlist_get
+end
+
+#lsp-cmp-free [*] -> [*]
+# The server's completion let go (its answer, its list).
+word lsp-cmp-free
+    g_lsp_cmp_root @ if g_lsp_cmp_root @ json_free 0 g_lsp_cmp_root! end
+    g_lsp_cmp_items @ if g_lsp_cmp_items @ da_free 0 g_lsp_cmp_items! end
+    g_lsp_cmp_disp @ if g_lsp_cmp_disp @ lsp-sl-free 0 g_lsp_cmp_disp! end
+end
+
+#lsp-cmp-accept [* | snippet] -> [*]
+# The server's candidate kept (the completion ends): its other edits made
+# (an import ...), and with snippet 1 (Ctrl-Y) its snippet's places to go
+# through with Tab.
+word lsp-cmp-accept
+    with snip in
+        g_lsp_cmp_items @ 0 == g_cmp_i @ 0 < or if ret end
+        g_lsp_cmp_items @ g_cmp_i @ da_get
+        with it in
+            cbuf lsp-of
+            with s in
+                s @ 0 == if ret end
+                snip @ it @ "insertTextFormat" json_get json_int 2 == and if
+                    it @ lsp-item-text lsp-snippet
+                    with sa sn stops in
+                        g_cmp_start @ stops @ sn @ snip-start
+                        sa @ sn @ str_free
+                    end
+                end
+                it @ "additionalTextEdits" json_get
+                with es in
+                    es @ json_len if
+                        s @ cbuf es @ 0 lsp-apply-edits drop
+                    end
+                end
+            end
+        end
+    end
+end
+
+#lsp-item-text [* | item] -> [*, addr | len]
+# What a completion item puts in the text (its textEdit's, its
+# insertText, its label; a part of it).
+word lsp-item-text
+    dup "textEdit" json_get dup if nip "newText" json_get json_str ret end drop
+    dup "insertText" json_get dup if nip json_str ret end drop
+    "label" json_get json_str
+end
+
+#lsp-item-plain [* | item] -> [*, addr | len]
+# lsp-item-text as typed (a snippet's without its syntax; a new string).
+word lsp-item-plain
+    dup lsp-item-text rot "insertTextFormat" json_get json_int 2 == if
+        lsp-snippet da_free
+    else
+        str_copy
+    end
+end
+
+#lsp-item-disp [* | item] -> [*, addr | len]
+# A completion item as the list shows it: its label, its detail (or its
+# kind; a new string).
+word lsp-item-disp
+    with it in
+        64 strbuf_new it @ "label" json_get json_str strbuf_append
+        it @ "detail" json_get json_str
+        with da dn in
+            dn @ if "  " strbuf_append da @ dn @ strbuf_append strbuf_detach ret end
+        end
+        it @ "kind" json_get json_int
+        with k in k @ if "  " strbuf_append k @ lsp-kind-name strbuf_append end end
+        strbuf_detach
+    end
+end
+
+#lsp-kind-name [* | kind] -> [*, addr | len]
+# A CompletionItemKind's name.
+word lsp-kind-name
+    1 - "text method function constructor field variable class interface module property unit value enum keyword snippet color file reference folder enumMember constant struct event operator typeParameter"
+    32 split_char
+    with k sl in
+        k @ 0 >= k @ sl @ strlist_len < and if sl @ k @ strlist_get else "" end
+        sl @ strlist_free
+    end
+end
+
+#lsp-complete [*, ls, dir | ch] -> [*]
+# The server's completion of the word before the cursor (Ctrl-N, Ctrl-P:
+# dir 1, -1; a trigger character typed: dir 0 and the character).
+word lsp-complete
+    with s d ch in
+        s @ LQ_COMPLETE cbuf lsp-cancel
+        d @ g_lsp_cmp_dir!
+        cbuf cpos lsp-tdpos
+        "context" json_new_object
+        ch @ if
+            "triggerKind" 2 json_new_int json_set
+            8 alloc dup ch @ utf8_encode
+            with buf k in "triggerCharacter" buf @ k @ json_new_str json_set buf @ 8 free end
+        else
+            "triggerKind" 1 json_new_int json_set
+        end
+        json_set
+        with p in s @ LQ_COMPLETE "textDocument/completion" p @ cbuf lsp-ask drop end
+    end
+end
+
+#lsp-filter? [*, item, prefix | prefix_len] -> [* | flag]
+# Whether the item's filterText (or label) starts with the prefix, ASCII
+# case ignored.
+word lsp-filter?
+    with it pa pn in
+        pn @ 0 == if 1 ret end
+        it @ "filterText" json_get dup if json_str else drop it @ "label" json_get json_str end
+        pa @ pn @ lsp-ci-prefix?
+    end
+end
+
+#lsp-on-complete [*, ls, req | result] -> [*]
+# The server's candidates (those that start with what was typed, in their
+# sortText's order): the completion's list, as Ctrl-N's; none: Ctrl-N's
+# own (for a trigger character, nothing).
+word lsp-on-complete
+    with s r res in
+        g_mode @ M_INSERT != if ret end
+        r @ lsp-stale? if ret end
+        res @ json_type JSON_ARRAY == if res @ else res @ "items" json_get end
+        cmp-prefix-start
+        with items st in
+            # (where the server's edit starts, when it is on the line before the cursor)
+            items @ json_len if
+                items @ 0 json_at "textEdit" json_get
+                dup "range" json_get dup if nip else drop "insert" json_get end
+                dup if
+                    s @ cbuf rot "start" json_get lsp-jbyte
+                    dup cline lstart >= over cpos <= and if st swap ! else drop end
+                else drop end
+            end
+            st @ cpos st @ - slice
+            with pa pn in
+                strlist_new
+                with keys in
+                    items @ json_len upto
+                        with i in
+                            items @ i @ json_at pa @ pn @ lsp-filter? if
+                                items @ i @ json_at
+                                dup "sortText" json_get dup if nip json_str else drop "label" json_get json_str end
+                                str_copy
+                                with ka kn in
+                                    kn @ 8 + strbuf_new ka @ kn @ strbuf_append 1 strbuf_append_char
+                                    1000000 i @ + strbuf_append_int strbuf_detach
+                                    with xa xn in keys @ xa @ xn @ strlist_push keys swap ! end
+                                    ka @ kn @ str_free
+                                end
+                            end
+                        end
+                    end
+                    keys @ strlist_len 0 == if
+                        keys @ lsp-sl-free pa @ pn @ str_free
+                        g_lsp_cmp_dir @ if g_lsp_cmp_dir @ cmp-step end
+                        ret
+                    end
+                    keys @ strlist_sort keys swap !
+                    cmp-end
+                    1 g_lsp_keep! g_lsp_msg @ g_lsp_cmp_root!
+                    16 da_new g_lsp_cmp_items! strlist_new g_lsp_cmp_disp!
+                    strlist_new
+                    with sl in
+                        keys @ strlist_len 200 min upto
+                            keys @ swap strlist_get
+                            with ka kn in ka @ kn @ + 7 - 7 parse_int drop 1000000 - end
+                            items @ swap json_at
+                            with it in
+                                g_lsp_cmp_items @ it @ da_push g_lsp_cmp_items!
+                                it @ lsp-item-plain
+                                with xa xn in sl @ xa @ xn @ strlist_push sl swap ! end
+                                it @ lsp-item-disp
+                                with xa xn in g_lsp_cmp_disp @ xa @ xn @ strlist_push g_lsp_cmp_disp! end
+                            end
+                        end
+                        sl @ g_cmp! st @ g_cmp_start! -1 g_cmp_i!
+                        g_cmp_typed @ strbuf_reset pa @ pn @ strbuf_append drop
+                    end
+                    keys @ lsp-sl-free
+                end
+                pa @ pn @ str_free
+            end
+        end
+        g_lsp_cmp_dir @ if g_lsp_cmp_dir @ cmp-step end
+    end
+end
+
+#lsp-has-char? [*, node | char] -> [* | flag]
+# Whether the JSON array of strings has the character.
+word lsp-has-char?
+    with arr c in
+        8 alloc dup c @ utf8_encode
+        with buf k in
+            0
+            arr @ json_len upto arr @ swap json_at json_str buf @ k @ streq or end
+            buf @ 8 free
+        end
+    end
+end
+
+#lsp-sig-clear [*] -> [*]
+word lsp-sig-clear g_lsp_sig @ if g_lsp_sig @ strbuf_reset drop end end
+
+#lsp-sig-ask [* | ls] -> [*]
+# The server's signature help at the cursor.
+word lsp-sig-ask
+    with s in
+        s @ LQ_SIG cbuf lsp-cancel
+        s @ LQ_SIG "textDocument/signatureHelp" cbuf cpos lsp-tdpos cbuf lsp-ask drop
+    end
+end
+
+#lsp-typed [* | key] -> [*]
+# A character typed in insert mode: a trigger character of the server's
+# asks for its completion or its signature help; ) lets the signature go.
+word lsp-typed
+    with k in
+        k @ 41 == if lsp-sig-clear end
+        cbuf "signatureHelpProvider" lsp-cap
+        dup if
+            dup Ls.caps@ "signatureHelpProvider" json_get
+            with s sh in
+                sh @ "triggerCharacters" json_get k @ lsp-has-char?
+                sh @ "retriggerCharacters" json_get k @ lsp-has-char? or
+                if s @ lsp-sig-ask end
+            end
+        else drop end
+        g_cmp @ if ret end
+        cbuf "completionProvider" lsp-cap
+        dup if
+            dup Ls.caps@ "completionProvider" json_get "triggerCharacters" json_get k @ lsp-has-char?
+            if 0 k @ lsp-complete else drop end
+        else drop end
+    end
+end
+
+#lsp-on-sig [*, ls, req | result] -> [*]
+# The signature shown under the windows while insert mode lasts, its
+# active parameter in bold.
+word lsp-on-sig
+    with s r res in
+        g_mode @ M_INSERT != if ret end
+        r @ lsp-stale? if ret end
+        g_lsp_sig @ 0 == if 64 strbuf_new g_lsp_sig! end
+        lsp-sig-clear
+        res @ "signatures" json_get
+        with sigs in
+            sigs @ json_len 0 == if ret end
+            sigs @ res @ "activeSignature" json_get json_int 0 max sigs @ json_len 1 - min json_at
+            with sg in
+                sg @ "label" json_get json_str
+                with la ln in
+                    g_lsp_sig @ la @ ln @ strbuf_append drop
+                    0 g_lsp_sig_s! 0 g_lsp_sig_e!
+                    sg @ "activeParameter" json_get dup 0 == if drop res @ "activeParameter" json_get end json_int
+                    sg @ "parameters" json_get swap json_at "label" json_get
+                    with pl in
+                        pl @ json_type JSON_STRING == if
+                            la @ ln @ pl @ json_str index_of
+                            dup 0 >= if dup g_lsp_sig_s! pl @ json_str nip + g_lsp_sig_e! else drop end
+                        elif pl @ json_type JSON_ARRAY == if
+                            la @ ln @ pl @ 0 json_at json_int s @ Ls.enc@ 8 == if nip nip else lsp-u16-off end g_lsp_sig_s!
+                            la @ ln @ pl @ 1 json_at json_int s @ Ls.enc@ 8 == if nip nip else lsp-u16-off end g_lsp_sig_e!
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#draw-sig [*, row, col | width] -> [*]
+# The signature on the last row: dim, its active parameter bold.
+word draw-sig
+    with r c w in
+        g_lsp_sig @ strbuf_str
+        with a n in
+            g_scr @ r @ c @ a @ n @ TUI_BRIGHT TUI_BLACK + tui_color w @ tui_put_pad
+            g_lsp_sig_e @ g_lsp_sig_s @ > g_lsp_sig_e @ n @ <= and if
+                g_scr @ r @ c @ a @ g_lsp_sig_s @ tui_width + a @ g_lsp_sig_s @ + g_lsp_sig_e @ g_lsp_sig_s @ - TUI_BOLD tui_put drop
+            end
+        end
+    end
+end
+
 #lsp-answered-more [*, ls, req | result] -> [*]
 # lsp-answered's kinds after initialize's.
 word lsp-answered-more
@@ -12179,6 +12753,8 @@ word lsp-answered-more
         r @ Lreq.kind@
         dup LQ_HOVER == if drop s @ r @ res @ lsp-on-hover
         elif dup LQ_DEF == over LQ_DECL == or over LQ_REFS == or if drop s @ r @ res @ lsp-on-locs
+        elif dup LQ_COMPLETE == if drop s @ r @ res @ lsp-on-complete
+        elif dup LQ_SIG == if drop s @ r @ res @ lsp-on-sig
         else drop
         end
     end
@@ -15658,7 +16234,7 @@ word draw-cmp
                 with h under in
                     g_cmp_i @ 0 max h @ 2 / - 0 max g_cmp @ strlist_len h @ - 0 max min
                     with first in
-                        0 h @ upto first @ + g_cmp @ swap strlist_get tui_width max end 2 + cols @ min
+                        0 h @ upto first @ + cmp-label tui_width max end 2 + cols @ min
                         g_win @ Win.col@ g_win @ gutter + g_cmp_start @ pos-col g_win @ Win.left@ - +
                         with w cc in
                 under @ if cr @ 1 + else cr @ h @ - 2 - 0 max end
@@ -15669,7 +16245,7 @@ word draw-cmp
                         with i in
                             first @ i @ + g_cmp_i @ == if TUI_REVERSE else 0 end
                             with at in
-                                g_scr @ r @ i @ + 1 + c @ 1 + g_cmp @ first @ i @ + strlist_get at @ w @ 2 - tui_put_pad
+                                g_scr @ r @ i @ + 1 + c @ 1 + first @ i @ + cmp-label at @ w @ 2 - tui_put_pad
                             end
                         end
                     end
@@ -15713,7 +16289,9 @@ word draw
                 with ca cn in g_scr @ rows @ 1 - cols @ 26 - 0 max ca @ cn @ TUI_BOLD tui_put drop ca @ cn @ str_free end
             end
             # (insert mode in an L2 file: the effect of the word typed)
-            g_mode @ M_INSERT == if
+            g_mode @ M_INSERT == g_lsp_sig @ 0 != and if g_lsp_sig @ strbuf_len else 0 end if
+                rows @ 1 - 14 cols @ 26 - 0 max draw-sig
+            elif g_mode @ M_INSERT == if
                 insert-hint
                 with ha hn in
                     hn @ if g_scr @ rows @ 1 - 14 ha @ hn @ TUI_BRIGHT TUI_BLACK + tui_color cols @ 26 - 0 max tui_put_pad end

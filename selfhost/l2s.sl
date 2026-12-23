@@ -13675,6 +13675,54 @@ end
 # it was: 0 end, 1 else, 2 do, 3 again, 4 the file's end, 5 the [ of a
 # match clause, 6 =>.
 
+# --chain-report=FILE (for tools/migrate.sl): a line for each else the
+# parsers read, "else\tFILE\tOFFSET\t1" when an if continued its chain,
+# 0 when not, and for each end that closed blocks besides its own,
+# "ends\tFILE\tOFFSET\tN" (FILE the token's file as the compiler opened
+# it, OFFSET the token's place in its text; "?\t-1" in no file's).
+global crep-fd      # the report's file (0: none)
+global crep-chain   # an if continued the chain of the else being read
+
+#crep-open [* | path] -> [*]
+# The report's file (a C string) created.
+word crep-open
+    0x241 0x1b6 syscall.open
+    dup 0 < if
+        drop "cannot open --chain-report's file" die-opt
+    end
+    crep-fd swap !
+end
+
+#crep-line [*, kind-a, kind-n, addr | n] -> [*]
+# A line of the report: the kind, the place of the token at addr, n.
+word crep-line
+    with ka kn a n in
+        ct-tb-n @
+        with s in
+            ka @ kn @ tb-append "\t" tb-append
+            a @ addr-place
+            with f p in
+                f @ if
+                    f @ @ f @ 8 + @ tb-append "\t" tb-append p @ f @ 40 + @ - tb-dec
+                else
+                    "?\t-1" tb-append
+                end
+            end
+            "\t" tb-append n @ tb-dec "\n" tb-append
+            crep-fd @ ct-tb s @ + ct-tb-n @ s @ - write-all
+            ct-tb-n s @ !
+        end
+    end
+end
+
+#crep-ends [* | n] -> [*]
+# The end read closes n blocks besides its own: its line.
+word crep-ends
+    with n in
+        crep-fd @ if "ends" tok @ n @ crep-line end
+    end
+end
+
 #eof-errors [*] -> [*]
 # The file ended in a definition: what l2c reports (a `with` without
 # its `end` at the `with`; else the definition, and any blocks open in it,
@@ -13857,7 +13905,13 @@ word compile-if
                 cov-here
                 done @ jump
                 no @ def-label
-                tok-line @ 1 merged @ block-body expect-end
+                tok @ crep-chain @
+                with ea oc in
+                    crep-chain 0 !
+                    tok-line @ 1 merged @ block-body expect-end
+                    crep-fd @ if "else" ea @ crep-chain @ crep-line end
+                    crep-chain oc @ !
+                end
                 merged @ if-chain-skip? rc-st? and
                 done @ merged @ lg-if-end
                 if done @ first @ if-pend-add else done @ def-label cov-here end
@@ -14540,6 +14594,7 @@ word compile-token
             1 compile-if
             last-merged @ if
                 chain-close 1 !
+                crep-chain 1 !
             end
         else
             0 compile-if
@@ -15112,6 +15167,7 @@ word end-rules
                 open @ 1 - free @ 1 - 0 max -
                 ifs @ min total @ 1 - min
                 dup 0 > if
+                    dup crep-ends
                     pending swap !
                 else
                     drop
@@ -24770,7 +24826,7 @@ word ct-seq-in
                 tok-line @ cg-else @ == if
                     cg-else -1 !
                     # (unless its end took it out of the chain)
-                    1 ct-if if 0 ret end
+                    1 ct-if if crep-chain 1 ! 0 ret end
                     continue
                 end
                 0 ct-if drop
@@ -24932,7 +24988,13 @@ word ct-if
                 jz @ cg-n @ cg-patch
                 cg-else tok-line @ !
                 pv-cchain e @ 1 + !
-                ct-seq 0 ct-expect
+                tok @ crep-chain @
+                with ea oc in
+                    crep-chain 0 !
+                    ct-seq 0 ct-expect
+                    crep-fd @ if "else" ea @ crep-chain @ crep-line end
+                    crep-chain oc @ !
+                end
                 pv-cchain och @ !
                 jp @ cg-n @ cg-patch
                 merged @ not if "label" 2 e @ pv-cop-lab end
@@ -25151,7 +25213,7 @@ word ct-end-rules
             end
             total @ 1 > if
                 open @ 1 - free @ def @ - 0 max - ifs @ min total @ 1 - min
-                dup 0 > if ct-xend swap ! else drop end
+                dup 0 > if dup crep-ends ct-xend swap ! else drop end
             end
         end
     end
@@ -42390,7 +42452,7 @@ word value-option?
         a @ n @ "--max-expansions" s= or a @ n @ "--explain" s= or a @ n @ "--ct-argv" s= or
         a @ n @ "--diagnostics-format" s= or
         a @ n @ "--events-stream" s= or a @ n @ "--events-filter" s= or
-        a @ n @ "--macro-profile" s= or
+        a @ n @ "--macro-profile" s= or a @ n @ "--chain-report" s= or
     end
 end
 
@@ -42444,6 +42506,7 @@ word long-value
         end
         oa @ on @ "--error-limit" s= if oa @ on @ va @ vn @ 1 option-count-cli dg-max swap ! ret end
         oa @ on @ "--events-stream" s= if evs-pa va @ ! ret end
+        oa @ on @ "--chain-report" s= if va @ crep-open ret end
         oa @ on @ "--temp-dir" s= if opt-tmp va @ ! ret end
         # (l2c's choice of its assembler: nasm, or the own one, oa-step)
         oa @ on @ "--backend" s= if

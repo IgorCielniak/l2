@@ -698,6 +698,81 @@ word __re_gen
     end
 end
 
+#__re_fs_visit [*, st | pc] -> [*]
+# The first-byte set's walk (st: [0] visited bytes, [8] the stack of pcs, [16] its depth, [24] the
+# set): queues an instruction not yet seen.
+word __re_fs_visit
+    with st pc in
+        st @ @ pc @ + dup c@ 0 == if
+            1 c!
+            st @ 8 + @ st @ 16 + @ 8 * + pc @ !
+            st @ 16 + dup @ 1 + !
+        else
+            drop
+        end
+    end
+end
+
+#__re_fs_bit [*, st | byte] -> [*]
+# Puts a byte in the set.
+word __re_fs_bit
+    with st b in
+        st @ 24 + @ b @ 3 shr + dup c@ 1 b @ 7 band shl bor c!
+    end
+end
+
+#__re_first_set [* | re] -> [*]
+# Finds the set of bytes a match of the regex can start with (its kind 4 and a 32-byte bitset at
+# 72), when the pattern has no single first byte and no match starts at an assertion, empty, or
+# with a byte of any value.
+word __re_first_set
+    with re in
+        re @ 8 + @ with np in
+            32 halloc dup 32 memzero
+            np @ halloc dup np @ memzero
+            np @ 8 * halloc
+            0                                # the failure flag
+            with set vis stk bad in
+                32 halloc
+                with st in
+                    st @ vis @ !
+                    st @ 8 + stk @ !
+                    st @ 24 + set @ !
+                    st @ 16 + 0 !
+                    st @ 0 __re_fs_visit
+                    while st @ 16 + @ 0 > bad @ 0 == and do
+                        st @ 16 + @ 1 - dup st @ 16 + swap !
+                        st @ 8 + @ swap 8 * + @
+                        24 * re @ @ + with ins in
+                            ins @ @ match
+                                [__RE_SAVE] => st @ ins @ re @ @ - 24 / 1 + __re_fs_visit
+                                [__RE_JMP] => st @ ins @ 8 + @ __re_fs_visit
+                                [__RE_SPLIT] =>
+                                    st @ ins @ 8 + @ __re_fs_visit
+                                    st @ ins @ 16 + @ __re_fs_visit
+                                [__RE_CHAR] => st @ ins @ 8 + @ __re_fs_bit
+                                [__RE_CLASS] =>
+                                    256 for ch in
+                                        ins @ 8 + @ ch + c@ if st @ ch __re_fs_bit end
+                                    end
+                                [_] => bad 1 !
+                            end
+                        end
+                    end
+                    st @ hfree
+                end
+                vis @ hfree stk @ hfree
+                bad @ if
+                    set @ hfree
+                else
+                    re @ 72 + set @ !
+                    re @ 56 + 4 !
+                end
+            end
+        end
+    end
+end
+
 #__re_start_kind [* | re] -> [*]
 # How a match of the regex can start (for skipping positions in a search).
 word __re_start_kind
@@ -711,6 +786,7 @@ word __re_start_kind
         end
         drop
         re @ 56 + 0 !
+        re @ __re_first_set
     end
 end
 
@@ -756,6 +832,7 @@ word __regex_compile
     dup 32 + over 24 + @ 8 * halloc !
     dup 48 + 256 !
     dup 40 + 256 16 * halloc !
+    dup 72 + 0 !
     dup __re_start_kind
 end
 
@@ -769,6 +846,7 @@ word regex_free
             dup @ __RE_CLASS == if 8 + @ hfree else drop end
             1 +
         end drop
+        re @ 72 + @ dup 0 != if hfree else drop end
         re @ @ hfree re @ 32 + @ hfree re @ 40 + @ hfree re @ hfree
     end
 end
@@ -971,6 +1049,33 @@ word __rx_exec
     again
 end
 
+#__re_set_skip [*, text, len, set | pos] -> [* | pos]
+# The first position from pos whose byte is in the 256-bit set, len + 1 when none is.
+:asm __re_set_skip {
+    mov rcx, [r12]          ; pos
+    mov rdi, [r12 + 8]      ; the set
+    mov rdx, [r12 + 16]     ; len
+    mov rsi, [r12 + 24]     ; text
+    add r12, 24
+.loop:
+    cmp rcx, rdx
+    jge .none
+    movzx eax, byte [rsi + rcx]
+    mov r8, rax
+    shr r8, 3
+    movzx r8d, byte [rdi + r8]
+    and eax, 7
+    bt r8d, eax
+    jc .found
+    inc rcx
+    jmp .loop
+.none:
+    lea rcx, [rdx + 1]
+.found:
+    mov [r12], rcx
+}
+;
+
 #__rx_skip [*, re | pos] -> [* | pos]
 # The first position from pos where a match can start (past the end when
 # none can).
@@ -980,6 +1085,7 @@ word __rx_skip
         dup 0 == if drop p @ ret end
         dup 3 == if drop p @ 0 == if 0 else __rx_n @ 1 + end ret end
         p @ __rx_n @ >= if drop p @ ret end
+        dup 4 == if drop __rx_t @ __rx_n @ re @ 72 + @ p @ __re_set_skip ret end
         1 == if
             __rx_t @ p @ + __rx_n @ p @ - re @ 64 + @ index_of_byte
             dup 0 < if drop __rx_n @ 1 + else p @ + end

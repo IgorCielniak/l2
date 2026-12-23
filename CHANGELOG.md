@@ -7,6 +7,12 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib: tls.sl's result codes (`TLS_WANT_READ`, `TLS_WANT_WRITE`, `TLS_ERROR_SSL`,
+  `TLS_ERROR_SYSCALL`, `TLS_ERROR`) are -2001 to -2005, not -1 to -6, which were errno numbers
+  (dns.sl's `DNS_E_` codes are -1001 to -1007).
+- stdlib: `sized_global`, `stack-effect` and `rstack-effect` reject a malformed number
+  (`12x`) with an error at the token; `meta-collect-until` and `-including` name the stop
+  lexeme at the end of the input; `br_read` keeps the error of a direct large read.
 - stdlib: `is_native_stack_addr?` counts the frames of the callers and the argument,
   environment and program-path strings as on the stack, and with no stack limit
   (`ulimit -s unlimited`) takes the range from the stack pointer up, not false.

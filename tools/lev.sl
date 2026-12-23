@@ -8532,6 +8532,7 @@ word define-commands
     "<" q( ex-range -1 shift-lines ) cmd-define
     "fmt" &c-format quot cmd-define
     "lsp" &ex-lsp quot cmd-define
+    "action" &ex-action quot cmd-define
     "check" q( cbuf l2-file? if check-start g_headless @ if diags-say end else "check: not an L2 file" say-err end ) cmd-define
     "stack" q( stack-line dup if say else 2drop "no stack here" say end ) cmd-define
     "source" q( ex-arg dup 0 == if 2drop "source: a file" say-err else str_copy 2dup source drop str_free end ) cmd-define
@@ -8802,8 +8803,9 @@ word define-command-docs
     "doc" ":doc [WORD]" "the word's effect, place, comment and source (the word at the cursor's without WORD), in a window" doc-cmd
     "expand" ":expand" "what the macros on the cursor's line expand to (the compiler's --macro-preview)" doc-cmd
     "fix" ":fix" "the compiler's fix for the diagnostic on the cursor's line (the name it suggests) applied" doc-cmd
-    "rename" ":rename NEW" "the word at the cursor renamed in the L2 buffers open (its uses, &NAME, its definition, its effect comment), when the file defining it is one of them" doc-cmd
-    "fmt" ":fmt" "format the buffer as l2 fmt does (one change, for u)" doc-cmd
+    "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect comment), when the file defining it is one of them" doc-cmd
+    "fmt" ":fmt" "format the buffer: by its language server (:'<,'>fmt the lines, when it can), else as l2 fmt does (one change, for u)" doc-cmd
+    "action" ":action" "the language server's code actions at the cursor (or for the lines) in a menu; the one chosen made" doc-cmd
     "PROGRAMS IN WINDOWS" doc-cmd-head
     "term" ":term [CMD]" "a shell, or sh -c CMD, in a window" doc-cmd
     "sh shell" ":sh" "a shell in a window (as :term)" doc-cmd
@@ -9773,6 +9775,9 @@ end
 # :rename NEW: the word at the cursor renamed in every L2 buffer open (one
 # change in each, for u); the file it is defined in must be one of them.
 word ex-rename
+    cbuf "renameProvider" lsp-cap
+    dup if ex-arg dup 0 == if 2drop drop "rename: a new name" say-err ret end lsp-rename ret end
+    drop
     cbuf l2-file? not if "rename: not an L2 file" say-err ret end
     ex-arg dup 0 == if 2drop "rename: a new name" say-err ret end
     str_copy
@@ -9826,6 +9831,7 @@ end
 # :fmt: the buffer formatted as `l2 fmt` does (one change; the cursor
 # kept on its line).
 word c-format
+    cbuf "documentFormattingProvider" lsp-cap dup if lsp-format ret end drop
     cbuf l2-file? not if "fmt: not an L2 file" say-err ret end
     cline ctb tb_text
     with l a n in
@@ -10684,11 +10690,14 @@ end
 word lsp-ask
     with s k a n p b in
         s @ k @ a @ n @ p @ b @ lsp-request
+        # (asked while a message is handled: the round trip after the key waits)
+        g_lsp_in @ if s @ 0 Ls.synced! ret end
         g_headless @ if s @ over lsp-wait end
     end
 end
 
 global g_lsp_msg                # the message being handled (its JSON root)
+global g_lsp_in                 # > 0 while a message is handled
 
 #lsp-ci-prefix? [*, addr, len, prefix | prefix_len] -> [* | flag]
 # Whether the text starts with the prefix, ASCII case ignored.
@@ -11207,6 +11216,7 @@ end
 # A message from the server handled (then freed, unless it is kept).
 word lsp-dispatch
     with s m in
+        g_lsp_in g_lsp_in @ 1 + !
         0 g_lsp_keep! m @ g_lsp_msg!
         m @ "method" json_get json_str m @ "id" json_get
         with ma mn id in
@@ -11220,6 +11230,7 @@ word lsp-dispatch
         end
         g_lsp_keep @ not if m @ json_free end
         0 g_lsp_msg!
+        g_lsp_in g_lsp_in @ 1 - !
     end
 end
 
@@ -11581,6 +11592,14 @@ word ex-lsp
         end
         parts @ strlist_free
     end
+end
+
+#ex-action [*] -> [*]
+# :action: the language server's code actions here, in a menu.
+word ex-action
+    cbuf "codeActionProvider" lsp-cap
+    dup 0 == if drop "action: no language server with code actions" say-err ret end
+    lsp-actions
 end
 
 #lsp-reconsider [*] -> [*]
@@ -11956,9 +11975,6 @@ end
 #lsp-refresh-all [*] -> [*]
 word lsp-refresh-all end
 
-#lsp-apply-wsedit [*, ls | edit] -> [* | ok]
-word lsp-apply-wsedit 2drop 0 end
-
 # ---------------------------------------------------------------------------
 #  Language servers: K, gd, gD, gr
 
@@ -11978,7 +11994,7 @@ word lsp-cap
             s @ Ls.state@ LS_INIT == if s @ ret end
             s @ Ls.caps@ ca @ cn @ json_get
             dup 0 == if drop 0 ret end
-            dup json_type JSON_BOOL == if json_bool not if 0 ret end else drop end
+            lsp-cap-on? not if 0 ret end
             s @
         end
     end
@@ -12207,9 +12223,15 @@ global g_lsp_sig                # the signature shown in insert mode (a strbuf; 
 global g_lsp_sig_s              # ... the active parameter's bytes in it
 global g_lsp_sig_e
 
-#lsp-apply-edits [*, ls, buf, edits | group] -> [* | n]
-# The TextEdits applied to the buffer's text (from the last place to the
-# first; group 1: one change for u): how many.
+#lsp-tbyte [*, ls, tb | position] -> [* | pos]
+# The place in the text of a Position.
+word lsp-tbyte
+    with s tb p in s @ Ls.enc@ tb @ p @ lsp-jpos lsp-byte end
+end
+
+#lsp-apply-edits [*, ls, tb, edits | group] -> [* | n]
+# The TextEdits applied to the text (from the last place to the first;
+# group 1: one change for u): how many.
 word lsp-apply-edits
     with s b es grp in
         es @ json_len 0 == if 0 ret end
@@ -12217,25 +12239,25 @@ word lsp-apply-edits
         with keys in
             es @ json_len upto
                 with i in
-                    s @ b @ es @ i @ json_at "range" json_get "start" json_get lsp-jbyte
+                    s @ b @ es @ i @ json_at "range" json_get "start" json_get lsp-tbyte
                     20 shl i @ bor keys @ swap da_push keys swap !
                 end
             end
             keys @ da_sort keys swap !
-            grp @ if b @ Buf.tb@ tb_group_begin end
+            grp @ if b @ tb_group_begin end
             keys @ da_len
             with i in
                 while i @ 0 > do
                     i i @ 1 - !
                     es @ keys @ i @ da_get 1048575 band json_at
                     with e in
-                        s @ b @ e @ "range" json_get "start" json_get lsp-jbyte
-                        s @ b @ e @ "range" json_get "end" json_get lsp-jbyte
-                        with p q in b @ Buf.tb@ p @ q @ p @ - 0 max e @ "newText" json_get json_str tb_replace end
+                        s @ b @ e @ "range" json_get "start" json_get lsp-tbyte
+                        s @ b @ e @ "range" json_get "end" json_get lsp-tbyte
+                        with p q in b @ p @ q @ p @ - 0 max e @ "newText" json_get json_str tb_replace end
                     end
                 end
             end
-            grp @ if b @ Buf.tb@ tb_group_end end
+            grp @ if b @ tb_group_end end
             keys @ da_len keys @ da_free
         end
     end
@@ -12488,7 +12510,7 @@ word lsp-cmp-accept
                 it @ "additionalTextEdits" json_get
                 with es in
                     es @ json_len if
-                        s @ cbuf es @ 0 lsp-apply-edits drop
+                        s @ ctb es @ 0 lsp-apply-edits drop
                     end
                 end
             end
@@ -12746,6 +12768,341 @@ word draw-sig
     end
 end
 
+# ---------------------------------------------------------------------------
+#  Language servers: workspace edits, rename, code actions, formatting
+
+global g_lsp_files              # the files the last workspace edit changed
+global g_lsp_acts_root          # the code actions offered (a JSON root kept; 0: none)
+global g_lsp_acts               # ... their array
+global g_lsp_acts_ls            # ... their server
+
+#lsp-cap-on? [* | node] -> [* | flag]
+# Whether a capability's value says yes (an object, or true).
+word lsp-cap-on?
+    dup 0 == if ret end
+    dup json_type JSON_BOOL == if json_bool ret end
+    drop 1
+end
+
+#lsp-clone [* | node] -> [* | root]
+# A copy of the JSON value (a new root).
+word lsp-clone
+    256 strbuf_new swap json_emit
+    with sb in sb @ strbuf_str json_parse sb @ strbuf_free end
+end
+
+#lsp-uri-edits [*, ls, uri, uri_len | edits] -> [* | ok]
+# The TextEdits made in the file: in its buffer (one change, for u), else
+# in the file on the disk.
+word lsp-uri-edits
+    with s ua un es in
+        es @ json_len 0 == if 1 ret end
+        g_lsp_files g_lsp_files @ 1 + !
+        ua @ un @ lsp-uri-buf
+        dup 0 == if drop ua @ un @ lsp_uri_to_path 2dup buf-find -rot str_free end
+        dup if Buf.tb@ s @ swap es @ 1 lsp-apply-edits drop 1 ret end
+        drop
+        ua @ un @ lsp_uri_to_path
+        with pa pn in
+            pa @ pn @ file_read
+            if
+                2dup tb_from -rot str_free
+                with tb in
+                    s @ tb @ es @ 0 lsp-apply-edits drop
+                    tb @ tb_text
+                    with ta tn in
+                        pa @ pn @ ta @ tn @ file_write 0 <
+                        ta @ tn @ str_free
+                    end
+                    tb @ tb_free
+                    if "lsp: cannot write " pa @ pn @ str_cat say-err-str 0 else 1 end
+                end
+            else
+                2drop "lsp: cannot read " pa @ pn @ str_cat say-err-str 0
+            end
+            pa @ pn @ str_free
+        end
+    end
+end
+
+#lsp-op-create [* | op] -> [*]
+# A CreateFile: an empty file (one there kept unless overwrite).
+word lsp-op-create
+    with c in
+        c @ "uri" json_get json_str lsp_uri_to_path
+        with pa pn in
+            pa @ pn @ exists? not c @ "options" json_get "overwrite" json_get json_bool or if
+                pa @ pn @ "" file_write drop
+            end
+            pa @ pn @ str_free
+        end
+        g_lsp_files g_lsp_files @ 1 + !
+    end
+end
+
+#lsp-op-rename [* | op] -> [*]
+# A RenameFile: the file renamed, its buffer with it.
+word lsp-op-rename
+    with c in
+        c @ "oldUri" json_get json_str lsp_uri_to_path
+        c @ "newUri" json_get json_str lsp_uri_to_path
+        with oa on na nn in
+            oa @ on @ na @ nn @ rename 0 < if
+                "lsp: cannot rename " oa @ on @ str_cat say-err-str
+            else
+                oa @ on @ buf-find
+                with b in
+                    b @ if b @ lsp-detach b @ Buf.tb@ na @ nn @ tb_set_path b @ lsp-attach end
+                end
+            end
+            oa @ on @ str_free na @ nn @ str_free
+        end
+        g_lsp_files g_lsp_files @ 1 + !
+    end
+end
+
+#lsp-op-delete [* | op] -> [*]
+# A DeleteFile.
+word lsp-op-delete
+    with c in
+        c @ "uri" json_get json_str lsp_uri_to_path
+        with pa pn in pa @ pn @ unlink drop pa @ pn @ str_free end
+        g_lsp_files g_lsp_files @ 1 + !
+    end
+end
+
+#lsp-doc-change [*, ls | change] -> [*]
+# One of documentChanges: a TextDocumentEdit or a file's creation,
+# renaming, deletion.
+word lsp-doc-change
+    with s c in
+        c @ "kind" json_get json_str
+        with ka kn in
+            kn @ 0 == if
+                s @ c @ "textDocument" json_get "uri" json_get json_str c @ "edits" json_get lsp-uri-edits drop
+            elif ka @ kn @ "create" streq if c @ lsp-op-create
+            elif ka @ kn @ "rename" streq if c @ lsp-op-rename
+            elif ka @ kn @ "delete" streq if c @ lsp-op-delete
+            end
+        end
+    end
+end
+
+#lsp-apply-wsedit [*, ls | edit] -> [* | ok]
+# A WorkspaceEdit made (documentChanges, else changes): in the buffers,
+# and in the files on the disk not open; g_lsp_files counts them.
+word lsp-apply-wsedit
+    with s e in
+        0 g_lsp_files!
+        e @ 0 == if 0 ret end
+        e @ "documentChanges" json_get
+        with dc in
+            dc @ if
+                dc @ json_len upto s @ dc @ rot json_at lsp-doc-change end
+                1 ret
+            end
+        end
+        e @ "changes" json_get
+        with ch in
+            ch @ json_len upto
+                with i in s @ ch @ i @ json_key_at ch @ i @ json_at lsp-uri-edits drop end
+            end
+        end
+        1
+    end
+end
+
+#lsp-files-say [*, what | what_len] -> [*]
+# "WHAT in N files" said.
+word lsp-files-say
+    with wa wn in
+        64 strbuf_new wa @ wn @ strbuf_append " in " strbuf_append g_lsp_files @ strbuf_append_int
+        g_lsp_files @ 1 == if " file" else " files" end strbuf_append
+        strbuf_detach say-str
+    end
+end
+
+#lsp-rename [*, ls, new | new_len] -> [*]
+# :rename NEW through the server.
+word lsp-rename
+    with s na nn in
+        cbuf cpos lsp-tdpos "newName" na @ nn @ json_new_str json_set
+        with p in s @ LQ_RENAME "textDocument/rename" p @ cbuf lsp-ask drop end
+    end
+end
+
+#lsp-on-rename [*, ls, req | result] -> [*]
+word lsp-on-rename
+    with s r res in
+        res @ 0 == if "rename: nothing to rename here" say-err ret end
+        s @ res @ lsp-apply-wsedit drop
+        "renamed" lsp-files-say
+    end
+end
+
+#lsp-range-of [*, buf, from | to] -> [* | node]
+# The Range of the places in the buffer.
+word lsp-range-of
+    with b p q in
+        b @ lsp-of Ls.enc@ b @ Buf.tb@ p @ lsp-pos-of
+        b @ lsp-of Ls.enc@ b @ Buf.tb@ q @ lsp-pos-of
+        lsp_range
+    end
+end
+
+#lsp-ex-range [*] -> [* | node]
+# The : command's lines' Range (none: the cursor's place).
+word lsp-ex-range
+    g_ra @ 0 >= if cbuf g_ra @ lstart g_rb @ g_ra @ max lend lsp-range-of ret end
+    cbuf cpos cpos lsp-range-of
+end
+
+#lsp-format [* | ls] -> [*]
+# :fmt through the server (with a range of lines, those when it can).
+word lsp-format
+    with s in
+        json_new_object "textDocument" cbuf lsp-doc lsp-td json_set
+        "options" json_new_object "tabSize" g_tabstop @ json_new_int json_set
+        "insertSpaces" g_expand @ 0 != json_new_bool json_set json_set
+        with p in
+            g_ra @ 0 >= s @ Ls.caps@ "documentRangeFormattingProvider" json_get lsp-cap-on? and if
+                p @ "range" lsp-ex-range json_set drop
+                s @ LQ_FORMAT "textDocument/rangeFormatting" p @ cbuf lsp-ask drop
+            else
+                s @ LQ_FORMAT "textDocument/formatting" p @ cbuf lsp-ask drop
+            end
+        end
+    end
+end
+
+#lsp-on-format [*, ls, req | result] -> [*]
+# The server's edits made (one change; the cursor kept on its line).
+word lsp-on-format
+    with s r res in
+        r @ Lreq.buf@ cbuf != r @ Lreq.chg@ g_changes @ != or if ret end
+        res @ json_len 0 == if "already formatted" say ret end
+        cline
+        with l in
+            s @ ctb res @ 1 lsp-apply-edits drop
+            l @ nlines 1 - min first-nonblank cpos!
+        end
+    end
+end
+
+#lsp-ctx-diags [*, buf, from | to] -> [* | node]
+# The server's diagnostics of the buffer on lines from to to (copies, an
+# array), for a code action's context.
+word lsp-ctx-diags
+    with b l1 l2 in
+        json_new_array
+        b @ lsp-doc Ldoc.djs@
+        with sb in
+            sb @ strbuf_len 0 == if ret end
+            sb @ strbuf_str json_parse
+            with all in
+                all @ json_len upto
+                    all @ swap json_at
+                    with d in
+                        d @ "range" json_get "start" json_get "line" json_get json_int l2 @ <=
+                        d @ "range" json_get "end" json_get "line" json_get json_int l1 @ >= and
+                        if d @ lsp-clone json_push end
+                    end
+                end
+                all @ json_free
+            end
+        end
+    end
+end
+
+#lsp-actions [* | ls] -> [*]
+# :action: the server's code actions for the cursor's place (or the
+# lines), in a menu.
+word lsp-actions
+    with s in
+        lsp-ex-range
+        with rg in
+            json_new_object "textDocument" cbuf lsp-doc lsp-td json_set
+            "range" rg @ json_set
+            "context" json_new_object
+            "diagnostics" cbuf rg @ "start" json_get "line" json_get json_int rg @ "end" json_get "line" json_get json_int lsp-ctx-diags json_set
+            "triggerKind" 1 json_new_int json_set json_set
+            with p in s @ LQ_ACTION "textDocument/codeAction" p @ cbuf lsp-ask drop end
+        end
+    end
+end
+
+#lsp-acts-free [*] -> [*]
+word lsp-acts-free
+    g_lsp_acts_root @ if g_lsp_acts_root @ json_free 0 g_lsp_acts_root! end
+    0 g_lsp_acts!
+end
+
+#lsp-on-actions [*, ls, req | result] -> [*]
+# The actions (those not disabled) in a menu; the one chosen made.
+word lsp-on-actions
+    with s r res in
+        lsp-acts-free
+        r @ Lreq.buf@ cbuf != if ret end
+        strlist_new
+        with sl in
+            res @ json_len upto
+                res @ swap json_at
+                dup "disabled" json_get if drop else
+                    "title" json_get json_str str_copy
+                    with ta tn in sl @ ta @ tn @ strlist_push sl swap ! end
+                end
+            end
+            sl @ strlist_len 0 == if sl @ lsp-sl-free "no code actions" say ret end
+            1 g_lsp_keep! g_lsp_msg @ g_lsp_acts_root! res @ g_lsp_acts! s @ g_lsp_acts_ls!
+            sl @ "code actions" &lsp-act-chosen quot pick-from
+        end
+    end
+end
+
+#lsp-act-chosen [*, title | title_len] -> [*]
+# The menu's choice made.
+word lsp-act-chosen
+    with ta tn in
+        g_lsp_acts @ 0 == if ret end
+        g_lsp_acts @ json_len upto
+            g_lsp_acts @ swap json_at
+            dup "disabled" json_get 0 == over "title" json_get json_str ta @ tn @ streq and if
+                g_lsp_acts_ls @ swap 1 lsp-act-run
+                lsp-acts-free ret
+            end
+            drop
+        end
+        lsp-acts-free
+    end
+end
+
+#lsp-exec [*, ls | command] -> [*]
+# A Command run by the server (workspace/executeCommand).
+word lsp-exec
+    with s c in
+        json_new_object "command" c @ "command" json_get json_str json_new_str json_set
+        c @ "arguments" json_get dup if lsp-clone with ag in "arguments" ag @ json_set end else drop end
+        with p in s @ LQ_EXEC "workspace/executeCommand" p @ 0 lsp-ask drop end
+    end
+end
+
+#lsp-act-run [*, ls, action | resolve] -> [*]
+# A code action made: its edit, then its command (one with neither asked
+# for in full first, when the server can and resolve is 1).
+word lsp-act-run
+    with s a rs in
+        a @ "command" json_get json_type JSON_STRING == if s @ a @ lsp-exec ret end
+        a @ "edit" json_get 0 == a @ "command" json_get 0 == and if
+            rs @ s @ Ls.caps@ "codeActionProvider" json_get "resolveProvider" json_get json_bool and if
+                s @ LQ_RESOLVE "codeAction/resolve" a @ lsp-clone cbuf lsp-ask drop
+            end
+            ret
+        end
+        a @ "edit" json_get dup if s @ swap lsp-apply-wsedit drop else drop end
+        a @ "command" json_get dup if s @ swap lsp-exec else drop end
+    end
+end
+
 #lsp-answered-more [*, ls, req | result] -> [*]
 # lsp-answered's kinds after initialize's.
 word lsp-answered-more
@@ -12755,6 +13112,10 @@ word lsp-answered-more
         elif dup LQ_DEF == over LQ_DECL == or over LQ_REFS == or if drop s @ r @ res @ lsp-on-locs
         elif dup LQ_COMPLETE == if drop s @ r @ res @ lsp-on-complete
         elif dup LQ_SIG == if drop s @ r @ res @ lsp-on-sig
+        elif dup LQ_RENAME == if drop s @ r @ res @ lsp-on-rename
+        elif dup LQ_FORMAT == if drop s @ r @ res @ lsp-on-format
+        elif dup LQ_ACTION == if drop s @ r @ res @ lsp-on-actions
+        elif dup LQ_RESOLVE == if drop s @ res @ 0 lsp-act-run
         else drop
         end
     end

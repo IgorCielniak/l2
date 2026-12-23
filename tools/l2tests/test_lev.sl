@@ -1873,6 +1873,42 @@ test "language servers: completion (Ctrl-N, a trigger character, snippets, Tab),
     __lev_init 0 !
 end
 
+test "language servers: :rename (in the buffers and on the disk), :action (an edit, a command, resolved), :fmt"
+    "" fake-lsp
+    # (rename: the buffer's, one change; other.fk not open: on the disk)
+    "other.fk" "zz foo\n" write-scratch 2drop
+    "a.fk" "foo x\nfoo\n" ":rename bar\r" "8x40" lev
+    out " 1 bar x\n 2 bar\n" assert-contains last-row "renamed in 2 files" assert-str=
+    "other.fk" read-scratch "zz bar\n" assert-str=
+    "a.fk" "foo x\nfoo\n" ":rename bar\ru" "8x40" lev line1 "foo x" assert-str=
+    # (other.fk open: its buffer the server's, the file kept)
+    "other.fk" "zz foo\n" write-scratch 2drop
+    "a.fk" "foo x\n" ":e other.fk\r:b a.fk\r:rename bar\r:b other.fk\r" "8x40" lev
+    last-row "renamed in 1 file" assert-not-contains line1 "zz foo" assert-str=
+    "other.fk" read-scratch "zz foo\n" assert-str=
+    "a.fk" "foo x\n" ":rename\r" "8x40" lev last-row "rename: a new name" assert-str=
+    # (:action: a menu of the server's actions)
+    "a.fk" "bad bad\nbad\n" ":action\r" "12x50" lev
+    out "│  Insert header" assert-contains out "│  Lazy" assert-contains out "│  Replace bad with good" assert-contains
+    lsp-log "codeAction\n" assert-contains
+    # (an edit, for the cursor's line or the lines given; one change)
+    "a.fk" "bad bad\nbad\n" ":action\rRepl\r" "8x50" lev out " 1 good good\n 2 bad\n" assert-contains
+    "a.fk" "bad bad\nbad\n" ":%action\rRepl\r" "8x50" lev out " 1 good good\n 2 good\n" assert-contains
+    "a.fk" "bad bad\nbad\n" ":%action\rRepl\ru" "8x50" lev line1 "bad bad" assert-str=
+    # (a command: the server's applyEdit made; one resolved first)
+    "a.fk" "bad\n" ":action\rInsert\r" "8x50" lev out " 1 header\n 2 bad\n" assert-contains
+    lsp-log "executeCommand\n" assert-contains
+    "a.fk" "bad\n" ":action\rLazy\r" "8x50" lev line1 "lazy bad" assert-str=
+    lsp-log "resolve\n" assert-contains
+    # (:fmt: the server's edits, one change, the cursor kept on its line)
+    "a.fk" "a  \nb \nc\n" "jj:fmt\r:w\r" "8x40" lev out "3:1" assert-contains
+    "a.fk" read-scratch "a\nb\nc\n" assert-str=
+    "a.fk" "a  \nb \nc\n" ":fmt\ru:w\r" "8x40" lev "a.fk" read-scratch "a  \nb \nc\n" assert-str=
+    "a.fk" "a\n" ":fmt\r" "8x40" lev last-row "already formatted" assert-str=
+    lsp-log "formatting\n" assert-contains
+    __lev_init 0 !
+end
+
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

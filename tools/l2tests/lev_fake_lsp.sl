@@ -20,10 +20,11 @@
 #   signatureHelp   "f(a, b)", the parameter the commas before the cursor
 #                   (after the last '(') say
 #   rename          each WORD (documentChanges), and in other.fk beside the
-#                   document when lev does not have it open (changes)
+#                   document when lev does not have it open (version null)
 #   codeAction      "Replace bad with good" (an edit of the lines' "bad"s),
 #                   "Insert header" (the command fake.cmd: the server asks
-#                   lev to apply an edit, "header\n" at the top)
+#                   lev to apply an edit, "header\n" at the top), "Lazy"
+#                   (codeAction/resolve gives its edit: "lazy " at the top)
 #   formatting      the spaces at the lines' ends taken away
 #   inlayHint       ": int" after X of each "let X"
 #   semanticTokens  each "fn" a keyword, each number a number
@@ -338,12 +339,11 @@ word do-rename
             with s e in
                 a @ s @ + e @ s @ - str_copy p @ "newName" json_get json_str
                 with wa wn ra rn in
-                    json_new_object
-                    "documentChanges" json_new_array
+                    json_new_array
                         json_new_object "textDocument" json_new_object "uri" p @ lsp_param_uri json_new_str json_set
                         "version" p @ lsp_param_uri lsp_doc_version json_new_int json_set json_set
                         "edits" a @ n @ wa @ wn @ ra @ rn @ edits-of json_set
-                    json_push json_set
+                    json_push
                     # (other.fk beside it, on disk, when lev does not have it open)
                     p @ lsp_param_uri lsp_uri_to_path
                     with da dn in
@@ -354,7 +354,9 @@ word do-rename
                                 ua @ un @ lsp_doc nip nip not oa @ on @ is_file? and if
                                     oa @ on @ file_read drop
                                     with ta tn in
-                                        "changes" json_new_object ua @ un @ ta @ tn @ wa @ wn @ ra @ rn @ edits-of json_set json_set
+                                        json_new_object "textDocument" json_new_object "uri" ua @ un @ json_new_str json_set
+                                        "version" json_new_null json_set json_set
+                                        "edits" ta @ tn @ wa @ wn @ ra @ rn @ edits-of json_set json_push
                                         ta @ tn @ str_free
                                     end
                                 end
@@ -365,6 +367,7 @@ word do-rename
                         da @ dn @ str_free
                     end
                     wa @ wn @ str_free
+                    with dc in json_new_object "documentChanges" dc @ json_set end
                 end
             end
         end
@@ -391,9 +394,23 @@ word code-action
                     "command" json_new_object "title" "Insert header" json_new_str json_set
                     "command" "fake.cmd" json_new_str json_set
                     "arguments" json_new_array p @ lsp_param_uri json_new_str json_push json_set json_set json_push
+                    json_new_object "title" "Lazy" json_new_str json_set "data" p @ lsp_param_uri json_new_str json_set json_push
                 end
             end
         end
+    end
+end
+
+#resolve-action [* | params] -> [* | result]
+# Lazy resolved: "lazy " put at the top of the document its data names.
+word resolve-action
+    "resolve" log
+    "data" json_get json_str
+    with ua un in
+        json_new_object "title" "Lazy" json_new_str json_set
+        "edit" json_new_object "changes" json_new_object ua @ un @
+        json_new_array json_new_object "range" 0 0 0 0 lsp_range json_set "newText" "lazy " json_new_str json_set json_push
+        json_set json_set json_set
     end
 end
 
@@ -562,7 +579,7 @@ word caps
     "completionProvider" json_new_object "triggerCharacters" json_new_array "." json_new_str json_push json_set json_set
     "signatureHelpProvider" json_new_object "triggerCharacters" json_new_array "(" json_new_str json_push "," json_new_str json_push json_set json_set
     "renameProvider" 1 json_new_bool json_set
-    "codeActionProvider" 1 json_new_bool json_set
+    "codeActionProvider" json_new_object "resolveProvider" 1 json_new_bool json_set json_set
     "executeCommandProvider" json_new_object "commands" json_new_array "fake.cmd" json_new_str json_push json_set json_set
     "documentFormattingProvider" 1 json_new_bool json_set
     "inlayHintProvider" 1 json_new_bool json_set
@@ -590,6 +607,7 @@ word main
     "textDocument/rename" &do-rename lsp_on_request
     "textDocument/codeAction" &code-action lsp_on_request
     "workspace/executeCommand" &execute-command lsp_on_request
+    "codeAction/resolve" &resolve-action lsp_on_request
     "textDocument/formatting" &formatting lsp_on_request
     "textDocument/inlayHint" &inlay-hint lsp_on_request
     "textDocument/semanticTokens/full" &semantic-tokens lsp_on_request

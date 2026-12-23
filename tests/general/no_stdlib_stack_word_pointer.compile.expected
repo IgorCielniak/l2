@@ -1,0 +1,12 @@
+error[emission-compile-only-word]: word 'drop' is compile-time only and cannot be used at runtime
+  --> no_stdlib_stack_word_pointer.sl:4:11
+    |
+  4 | word main &drop nosuchq 0 end
+    |           ^
+    | = note: compile-time-only words cannot be emitted into runtime code
+    | = note: while emitting 'main'
+    |
+    = help: replace with a runtime word, or run the caller at compile time
+    = help: remove `compile-only` if runtime use is intended
+
+1 error(s) emitted

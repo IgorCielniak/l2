@@ -10098,7 +10098,7 @@ word add-ref
         e @ 24 + l @ !
         e @ 32 + c @ 1 + !
         e @ 40 + cur-def @ !
-        e @ 48 + 0 !
+        e @ 48 + 0 ! e @ 56 + 0 !
     end
     nrefs nrefs @ 1 + !
     tok @ tok-len @ call-add
@@ -10365,10 +10365,9 @@ word check-taints
 end
 
 #taint-keep-refs [*] -> [*]
-# A definition that became compile-only: its refs kept apart, the ones
+# A definition that became compile-only: its refs kept apart, the calls
 # before the first compile-only word it used for the report of that word
-# (kind 5), the ones after it for --emit-ir's (7), and 6 for refs of the
-# other kinds.
+# (kind 5), the others 6 (l2c's emission of it fails at that word).
 word taint-keep-refs
     taint-nrefs @ last-nrefs @ max nrefs @ min
     with k in
@@ -10376,21 +10375,37 @@ word taint-keep-refs
         with i in
             while i @ nrefs @ < do
                 i @ refs entry 48 +
-                dup @ 0 == if i @ k @ < if 5 else 7 end else 6 end !
+                dup @ 0 == i @ k @ < and if 5 else 6 end !
                 i i @ 1 + !
             end
         end
     end
 end
 
-#ref-ir-unknown [* | ref] -> [*]
-# Under --emit-ir, a name a definition that became compile-only used: an
-# error when there is no word of it at all, as l2c's check of the ops.
-word ref-ir-unknown
+#ref-ct-only [* | ref] -> [*]
+# The call (or pointer) names a compile-only word: an error, at it.
+word ref-ct-only
     with e in
-        e @ @ c@ '`' == if ret end
-        e @ @ e @ 8 + @ find-name 0 != if ret end
-        e @ @ e @ 8 + @ ct-builtin-id 0 != if ret end
+        dg-emit e @ 40 + @ !
+        dg-col e @ 32 + @ ! dg-len 1 ! dg-line e @ 24 + @ !
+        ct-tb-n @
+        with s in
+            "[emission-compile-only-word] word '" tb-append e @ @ e @ 8 + @ tb-append
+            "' is compile-time only and cannot be used at runtime" tb-append
+            s @ tb-take str-text 0 0 e @ 16 + @ e @ 24 + @ fail-at
+        end
+    end
+end
+
+#ref-fails [* | ref] -> [*]
+# A name without a definition the program's code uses: a compile-only
+# word's error when it is a compile-time built-in of l2c's (a stack
+# word, without the stdlib), else an unknown word's.
+word ref-fails
+    with e in
+        e @ @ e @ 8 + @ find-name 0 == if
+            e @ @ e @ 8 + @ ct-only-builtin? if e @ ref-ct-only ret end
+        end
         e @ ref-unknown
     end
 end
@@ -10416,7 +10431,7 @@ word taint-pre-refs
                                 "[syntax-quotation-runtime] a quotation is a compile-time value and cannot be compiled into runtime code; mark the word compile-only or keep it out of runtime code"
                                 0 0 e @ 16 + @ e @ 24 + @ fail-at
                             end
-                            e @ ref-folded? not if e @ ref-unknown end
+                            e @ ref-fails
                         end
                     end
                 end
@@ -10489,15 +10504,18 @@ word check-late-ct
 end
 
 #ref-folded? [* | ref] -> [* | flag]
-# A call of an operator no definition gives that the folding took: its
-# definition's ops have it no more (l2c's emission does not meet it).
+# A call of a name no definition gives (an operator, a stack word without
+# the stdlib) that the optimizer took (the folding, the peephole, code
+# after a jump): its definition's ops have it no more (l2c's emission does
+# not meet it).
 word ref-folded?
     with r in
         r @ 48 + @ 0 != if 0 ret end
         r @ 40 + @ 0 == if 0 ret end
+        # (a pointer: no call)
+        r @ 56 + @ if 0 ret end
         # (calls written as code, no ops: none folded)
         rc-plain? not if 0 ret end
-        r @ @ r @ 8 + @ bare-operator? not if 0 ret end
         r @ @ r @ 8 + @ find-name if 0 ret end
         r @ 40 + @ rc-rec dup @ swap 8 + @
         with p n in
@@ -10531,7 +10549,6 @@ word check-refs
                 with rch in
                     # (one of a definition that became compile-only: taint-pre-refs's)
                     e @ 48 + @ 5 >= if
-                        opt-ir @ e @ 48 + @ 6 != and if e @ ref-ir-unknown end
                         i i @ 1 + ! continue
                     end
                     e @ 48 + @ 3 == if
@@ -10560,16 +10577,7 @@ word check-refs
                         end
                         i i @ 1 + ! continue
                     end
-                    e @ 48 + @ 2 == rch @ and if
-                        dg-emit e @ 40 + @ !
-                        dg-col e @ 32 + @ ! dg-len 1 ! dg-line e @ 24 + @ !
-                        ct-tb-n @
-                        with s in
-                            "[emission-compile-only-word] word '" tb-append e @ @ e @ 8 + @ tb-append
-                            "' is compile-time only and cannot be used at runtime" tb-append
-                            s @ tb-take str-text 0 0 e @ 16 + @ e @ 24 + @ fail-at
-                        end
-                    end
+                    e @ 48 + @ 2 == rch @ and if e @ ref-ct-only end
                     # (a const or macro named before its definition, or by
                     # a pointer: an unknown word, as l2c finds it)
                     e @ @ e @ 8 + @ find-name
@@ -10590,7 +10598,7 @@ word check-refs
                             "[syntax-quotation-runtime] a quotation is a compile-time value and cannot be compiled into runtime code; mark the word compile-only or keep it out of runtime code"
                             0 0 e @ 16 + @ e @ 24 + @ fail-at
                         end
-                        e @ ref-folded? not if e @ ref-unknown end
+                        e @ ref-folded? not if e @ ref-fails end
                     end
                 end
             end
@@ -11058,6 +11066,8 @@ word ref-bad?
         e @ 48 + @ 2 == e @ 48 + @ 3 == or if 1 ret end
         e @ @ e @ 8 + @ find-name
         dup 0 != if 32 + @ dup 1 == swap 5 == or e @ 48 + @ 1 == or else drop 1 end
+        # (a call the optimizer took: none)
+        dup if drop e @ ref-folded? not end
     end
 end
 
@@ -12825,8 +12835,8 @@ word word-pointer
     find-word
     dup 0 == if
         drop add-ref
-        # (at the &)
-        nrefs @ 1 - refs entry 32 + dup @ 1 - !
+        # (at the &; a pointer, no call the optimizer may take)
+        nrefs @ 1 - refs entry dup 32 + dup @ 1 - ! 56 + 1 !
     else
         dup @ over 8 + @ call-add
         # (an inline word whose address is taken: l2c emits it)
@@ -13839,9 +13849,11 @@ word compile-token
         pv-predeclare ret
     end
     # (an operator's built-in stands for the program's definition of it, as
-    # in l2c: without one, a call the folding may take, else unknown)
+    # in l2c: without one, a call the folding may take, else unknown; so
+    # does a stack word's the peephole may take, else compile-only)
     in-rword @ if
-        tok @ tok-len @ ct-builtin-id 0 != tok @ tok-len @ bare-operator? not and if
+        tok @ tok-len @ ct-builtin-id 0 != tok @ tok-len @ bare-operator? not and
+        tok @ tok-len @ builtin-call? not and if
             3 tok @ tok-len @ lg-op
             ct-taint @ not if
                 taint-name tok @ ! taint-len tok-len @ !
@@ -24729,6 +24741,31 @@ word bare-operator?
         a @ n @ "==" s= or a @ n @ "!=" s= or a @ n @ "<" s= or a @ n @ "<=" s= or a @ n @ ">" s= or
         a @ n @ ">=" s= or a @ n @ "not" s= or a @ n @ "pick" s= or a @ n @ ">r" s= or a @ n @ "r>" s= or
         a @ n @ "r@" s= or a @ n @ "rdrop" s= or a @ n @ "rpick" s= or a @ n @ "rswap" s= or
+    end
+end
+
+#ct-only-builtin? [*, addr | n] -> [* | flag]
+# A built-in l2c has for compile-time code alone (no operator, no word of
+# the stdlib's): without a definition of the name, runtime code's call
+# of it is a compile-only word's.
+word ct-only-builtin?
+    with a n in
+        a @ n @ bare-operator? if 0 ret end
+        a @ n @ ct-builtin-id dup 0 == if ret end
+        stdlib-only?
+        not
+    end
+end
+
+#builtin-call? [*, addr | n] -> [* | flag]
+# A runtime word's use of the built-in is a call, as l2c's op of it, which
+# its emission fails at only when the optimizer leaves it (and the program
+# has no definition of the name by then): a word of the stdlib's in l2c
+# (no word at all without it), or one the peephole's rules name.
+word builtin-call?
+    with a n in
+        a @ n @ ct-builtin-id stdlib-only? if 1 ret end
+        a @ n @ rc-name-id 0 !=
     end
 end
 
@@ -49161,8 +49198,13 @@ word ct-only-last
     0
     nrefs @ last-nrefs @ - for
         nrefs @ r@ - refs entry
-        dup @ swap 8 + @ find-name 0 == if
-            drop 1
+        # (a stack word's built-in, l2c's word: an error where the program
+        # runs the word, see check-refs)
+        dup @ swap 8 + @
+        with a n in
+            a @ n @ find-name 0 == a @ n @ ct-only-builtin? not and if
+                drop 1
+            end
         end
     end
     if
@@ -59759,10 +59801,17 @@ end
 word rc-op 32 * rc-wp @ + end
 
 #rc-ni [* | i] -> [* | id]
-# Op i's name's id when it calls a word (else 0).
+# Op i's name's id when it calls a word (else 0); a name no word has
+# (a stack word without the stdlib) is the rules' too, as l2c's
+# opt_word_stdlib.
 word rc-ni
     dup rc-wn @ >= if drop 0 ret end
-    rc-op dup @ 7 == if rc-res dup if rc-enid else drop 0 end else drop 0 end
+    rc-op dup @ 7 != if drop 0 ret end
+    dup rc-res
+    with o e in
+        e @ if e @ rc-enid ret end
+        o @ 8 + @ o @ 16 + @ rc-name-id
+    end
 end
 
 #rc-out-reset [*] -> [*]

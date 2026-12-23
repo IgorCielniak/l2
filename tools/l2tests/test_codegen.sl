@@ -224,6 +224,32 @@ test "an operator without the stdlib is an unknown word at -O0"
     end
 end
 
+# (no stdlib: the stack words are compile-time built-ins only, the
+# peephole takes the uses that cancel; what is left is a compile-only word)
+const BARE_STACK ":asm exitc { mov rdi, [r12]
+ mov rax, 60
+ syscall } ;
+word seven 5 7 swap drop end
+word main 1 drop 3 4 swap swap 2drop 9 dup drop drop seven exitc end
+"
+
+test-each "the peephole takes the stack words without the stdlib" ( "" ) ( "-O2" ) ( "-O3" ) ( "--emit-ir" )
+    with f fn in
+        "s.sl" BARE_STACK write-scratch "s" scratch-path f @ fn @ compile
+        f @ fn @ "--emit-ir" streq not if "s" scratch-path exit-of 7 assert= end
+    end
+end
+
+test "a stack word without the stdlib is a compile-only word at -O0"
+    "s.sl" BARE_STACK write-scratch
+    with src srcn in
+        l2c src @ srcn @ cmd_arg "-o" cmd_arg "s0" scratch-path cmd_arg "--no-cache" cmd_arg "-O0" cmd_arg run
+        code 0 assert!=
+        out+err "[emission-compile-only-word]" assert-contains
+        out+err "word 'swap' is compile-time only" assert-contains
+    end
+end
+
 test "the strings of the words left out are left out"
     # (a word nothing calls is dropped, and the strings only it names with
     # it: not in the executable)

@@ -15012,17 +15012,28 @@ word match-cells-ahead
 end
 
 #put-cmp [* | value] -> [*]
+# rax compared with the value: an immediate when it fits in 32 bits, as
+# l2c's.
 word put-cmp
+    dup -2147483648 >= over 2147483648 < and if
+        "    cmp rax, " type put-sdec nl ret
+    end
     "    mov rbx, " type put-hex nl
     "    cmp rax, rbx" say
 end
 
-#number-test [*, hit, line | column] -> [*]
+#put-load [* | flag] -> [*]
+# The value tested into rax, when the flag says so: a clause's first test
+# (its alternatives after it find it there, as l2c's).
+word put-load if "    mov rax, [r12]" say end end
+
+#number-test [*, hit, line, column | load] -> [*]
 # The test of a number (or a range of them, lo..hi as l2c's parser reads
-# it: else the text is a value), in the match at line and column.
+# it: else the text is a value), in the match at line and column; LOAD:
+# the value is read into rax first.
 word number-test
     tok @ tok-len @ 0 0 0 0
-    with ml mc a n k rlo rhi rbig in
+    with ml mc ld a n k rlo rhi rbig in
         # (the first "..")
         0
         while dup n @ 1 - < if a @ over + dup c@ '.' == swap 1 + c@ '.' == and not else 0 end do 1 + end
@@ -15057,7 +15068,7 @@ word number-test
                     end
                 end
                 1 lo @ hi @ 0 0 mn-test
-                "    mov rax, [r12]" say
+                ld @ put-load
                 lo @ put-cmp
                 "    jl " type out @ put-label nl
                 hi @ put-cmp
@@ -15067,7 +15078,7 @@ word number-test
         else
             int-literal nip nip if ml @ mc @ pattern-big-fail end
             pattern-value? if
-                "    mov rax, [r12]" say
+                ld @ put-load
                 dup 0 swap 0 0 0 mn-test put-cmp
             else
                 # (a name defined later: its value read at the end, the
@@ -15075,7 +15086,7 @@ word number-test
                 drop ml @ mc @ match-late
                 3 0 0 0 0 mn-test
                 mn-cur @ if mn-cur @ 32 + 1 ! end
-                "    mov rax, [r12]" say
+                ld @ put-load
                 "    cmp rax, [rel __l2s_mv" type put-dec "]" say
             end
             "    je " type put-label nl
@@ -15305,51 +15316,43 @@ word mjt-finish
                     cnt @ for
                         vals @ r@ 1 - 16 * + dup @ lo @ - 8 * slots @ + swap 8 + @ !
                     end
-                    "    mov rax, [r12]" say
-                    "    mov rcx, " type lo @ put-sdec nl
-                    "    sub rax, rcx" say
-                    "    cmp rax, " type span @ 1 - put-dec nl
-                    "    ja " type tl @ mjt-name "m" say
-                    "    lea rcx, [rel " type tl @ mjt-name "t]" say
-                    "    movsxd rax, dword [rcx + rax*4]" say
-                    "    add rax, rcx" say
-                    "    jmp rax" say
-                    "    align 4" say
-                    tl @ mjt-name "t:" say
-                    0
-                    with k in
-                        while k @ span @ < do
-                            "    dd " type
-                            k @ 8 + span @ min k @
-                            with stop j in
-                                while j @ stop @ < do
-                                    j @ k @ > if ", " type end
-                                    tl @ mjt-name
-                                    slots @ j @ 8 * + @ dup 0 < if drop "m" type else put-dec end
-                                    " - " type tl @ mjt-name "t" type
-                                    j j @ 1 + !
+                    # (each entry the code of its clause, which drops the
+                    # value; a miss the default's, else past the clauses,
+                    # where the value is dropped)
+                    def @ 0 >= if r @ def @ mn-clause-at @ else r @ nc @ 1 - mn-clause-at 8 + @ end
+                    with miss in
+                        "    mov rax, [r12]" say
+                        "    mov rcx, " type lo @ put-sdec nl
+                        "    sub rax, rcx" say
+                        "    cmp rax, " type span @ 1 - put-dec nl
+                        "    ja " type miss @ put-label nl
+                        "    lea rcx, [rel " type tl @ mjt-name "t]" say
+                        "    movsxd rax, dword [rcx + rax*4]" say
+                        "    add rax, rcx" say
+                        "    jmp rax" say
+                        "    align 4" say
+                        tl @ mjt-name "t:" say
+                        0
+                        with k in
+                            while k @ span @ < do
+                                "    dd " type
+                                k @ 8 + span @ min k @
+                                with stop j in
+                                    while j @ stop @ < do
+                                        j @ k @ > if ", " type end
+                                        slots @ j @ 8 * + @
+                                        dup 0 < if drop miss @ else r @ swap mn-clause-at @ end put-label
+                                        " - " type tl @ mjt-name "t" type
+                                        j j @ 1 + !
+                                    end
                                 end
+                                nl
+                                k k @ 8 + !
                             end
-                            nl
-                            k k @ 8 + !
                         end
                     end
                     slots @ hfree
                 end
-                # (each clause's entry: a jump to its code, which drops the
-                # value; the miss's to the default's, else past the clauses)
-                0
-                with c in
-                    while c @ nc @ < do
-                        c @ def @ != if
-                            tl @ mjt-name c @ put-dec ":" say
-                            r @ c @ mn-clause-at @ jump
-                        end
-                        c c @ 1 + !
-                    end
-                end
-                tl @ mjt-name "m:" say
-                def @ 0 >= if r @ def @ mn-clause-at @ else r @ nc @ 1 - mn-clause-at 8 + @ end jump
                 rc-flush
                 # (the table's ops before the clauses')
                 rc-n @ p0 @ -
@@ -15513,7 +15516,7 @@ word compile-match-clauses
                             ml @ mc @ match-emit-fail
                         end
                         cells 1 !
-                        hit @ ml @ mc @ number-test
+                        hit @ ml @ mc @ na @ 0 == number-test
                     end
                 again
                 cells @ 0 == if
@@ -15606,11 +15609,14 @@ word compile-match-clauses
                 5 expect
             end
         again
+        hasdef @
         end
         mrec @ if mrec @ cells @ ! end
         sr @ if sr @ 8 + cells @ ! end
         6 done @ lg-lab
-        "    add r12, " type cells @ 8 * put-dec nl
+        # (the value dropped where every clause failed: not after a last
+        # [_], which nothing gets past)
+        not if "    add r12, " type cells @ 8 * put-dec nl end
         mold @ cfg-mark!
         done @ def-label
         # (its first op l2c's match_select, at the match)

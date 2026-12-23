@@ -13729,8 +13729,22 @@ word crep-line
             ka @ kn @ tb-append "\t" tb-append
             a @ addr-place
             with f p in
+                # (a text the compiler made for a file, an inline body's
+                # copy or a frontend's tokens, no inode: its offsets are not
+                # the file's)
+                f @ if f @ 24 + @ 0 == if f 0 ! end end
                 f @ if
-                    f @ @ f @ 8 + @ tb-append "\t" tb-append p @ f @ 40 + @ - tb-dec
+                    f @ @ f @ 8 + @ tb-append "\t" tb-append
+                    # (not counting the prefixes put in the text before
+                    # the token, which the file has not)
+                    p @ f @ 40 + @ - f @ 40 + @ ains-index
+                    with off i in
+                        while i @ ains-at p @ u< do
+                            off off @ ains-tab @ i @ 16 * + 8 + @ - !
+                            i i @ 1 + !
+                        end
+                        off @ tb-dec
+                    end
                 else
                     "?\t-1" tb-append
                 end

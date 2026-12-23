@@ -458,7 +458,6 @@ test "a chain in a macro's quotation"
     code 0 assert=
 end
 
-@xfail "l2s's --chain-report counts the prefixes it puts before private names in the offsets"
 test "a chain after a private name"
     "hidden.sl" hidden migrated
     hidden "else dup 0 ==" "elif dup 0 ==" replace assert-str=

@@ -830,7 +830,7 @@ end
 word copy-tree
     2dup mkdir_p drop
     __copy_ton! __copy_to! __copy_fromn! __copy_from!
-    __copy_from @ __copy_fromn @ &__copy_visit walk drop
+    __copy_from @ __copy_fromn @ q( __copy_visit ) walk drop
 end
 
 #ts-dir [*] -> [*, addr | len]
@@ -916,7 +916,7 @@ word repository-sl-files
             with nm nmn in
                 nm @ nmn @ "build" streq nm @ nmn @ ".claude" streq or nm @ nmn @ ".git" streq or not if
                     nm @ nmn @ root-path
-                    2dup is_dir? if &__sl_visit walk drop else DT_REG __sl_visit end
+                    2dup is_dir? if q( __sl_visit ) walk drop else DT_REG __sl_visit end
                 end
             end
         end

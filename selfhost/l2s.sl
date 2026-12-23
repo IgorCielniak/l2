@@ -51416,7 +51416,7 @@ word repl-run
             end
         end
     end
-    rp @ 40 + @ &rp-complete le_set_completer
+    rp @ 40 + @ q( rp-complete ) le_set_completer
     ct-tb-n @
     with s in
         "\e[32m\e[1m" tb-rp-c "l2> " tb-append "\e[0m" tb-rp-c

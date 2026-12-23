@@ -619,7 +619,7 @@
           }
         },
         {
-          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(for|while|do|begin|again|break|continue|foreach|foreachwith|foreach_gen|upto|range)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(for|while|do|begin|again|break|continue|foreach|foreachwith|foreach_gen|da_foreach|strlist_foreach|upto|range)(?![^\\s()\\[\\]{};,#\\\"'`])",
           "captures": {
             "1": {
               "name": "keyword.control.loop.l2"

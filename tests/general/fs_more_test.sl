@@ -9,8 +9,8 @@ import rand.sl
 import time.sl
 import process.sl
 import arr.sl
-word q 34 putc write_buf 34 putc 32 putc end
-word qf 2dup q str_free end
+word qq 34 putc write_buf 34 putc 32 putc end
+word qf 2dup qq str_free end
 global root
 global rootn
 word rel root @ rootn @ path_relative end
@@ -41,7 +41,7 @@ word main
       aa @ an @ str_free ba @ bn @ str_free
     end
     cr
-    d @ dn @ &visit walk puti cr
+    d @ dn @ q( visit ) walk puti cr
     # the real path, the same by another way; an absolute path as it is
     d @ dn @ realpath puti
     d @ dn @ "sub/.." path_join 2dup realpath puti 2swap str_free

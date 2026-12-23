@@ -53,7 +53,7 @@ word strings
         buf @ 8 free
     end
     "a,b,,c" 44 split_char
-    dup &print_item strlist_each cr
+    dup q( print_item ) strlist_each cr
     strlist_free
 end
 

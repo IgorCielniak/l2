@@ -116,7 +116,11 @@ compile-only
 word sized_global
     ct-parser-consume                       # nameTok
     dup token-lexeme gvars-label            # nameTok label
+    ct-parser-eof? if "sized_global needs a size" ct-parser-error end
     ct-parser-consume token-lexeme          # nameTok label size
+    dup try-string>int not if drop "sized_global needs a size, a number of bytes" ct-parser-error end
+    nip dup 0 < if drop "sized_global's size is below 0" ct-parser-error end
+    int>string
     over ": times " string-append swap string-append " db 0" string-append
     ct-output-append-data
     gvars-accessor

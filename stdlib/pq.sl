@@ -20,6 +20,7 @@
 import stdlib.sl
 import hma.sl
 import arr.sl
+import quot.sl
 
 #pq_new [*] -> [* | pq]
 # A new, empty queue with room for 8 entries (it grows as needed); free
@@ -187,14 +188,14 @@ word pq_clear
 end
 
 #pq_each [*, pq | fn] -> [*]
-# Calls the word at fn (&word) with each entry's priority and value on top
+# Calls the quotation fn (q( word )) with each entry's priority and value on top
 # of the caller's stack ([* | priority, value] -> [*]), in no particular
 # order (the heap's), leaving the queue as it is: fn must not push, pop or
 # clear it.
 word pq_each
     with q fn in
         q @ pq_len upto
-            q @ swap __pq_entry dup __pq_prio@ swap __pq_value@ fn @ call
+            q @ swap __pq_entry dup __pq_prio@ swap __pq_value@ fn @ qcall
         end
     end
 end

@@ -199,7 +199,7 @@ word command
 end
 
 word main
-    &by_key sm_new_cmp store!
+    q( by_key ) sm_new_cmp store!
     16 halloc probe!
     active_argc 2 >= if
         1 active_arg path_len! path!

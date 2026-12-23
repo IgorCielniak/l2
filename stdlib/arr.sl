@@ -8,6 +8,7 @@
 # Growable dynamic arrays live in stdlib/dyn_arr.sl.
 
 import mem.sl
+import quot.sl
 
 # Helper: copy n qwords from src to dst
 #arr_copy_elements [*, dst, src | n] -> [*]
@@ -66,9 +67,9 @@ word arr_free
 end
 
 #sort [*, addr | len] -> [*]
-# In-place ascending sort of qword elements (signed) at `addr`: quicksort (middle element as
-# pivot, the smaller part first so the native stack stays O(log n)), with
-# insertion sort for parts of up to 16 elements.
+# In-place ascending sort of qword elements (signed) at `addr`: quicksort (the median of three as
+# pivot, the smaller part first so the native stack stays O(log n)), with insertion sort for parts of up
+# to 16 elements and heapsort for parts past 2 log2 n levels (O(n log n) worst case).
 :asm sort {
     mov rcx, [r12]          ; len
     mov rbx, [r12 + 8]      ; addr
@@ -76,6 +77,9 @@ end
     cmp rcx, 2
     jl .done
     xor r11, r11            ; parts saved on the native stack
+    xor r14, r14            ; the depth of the part
+    bsr r15, rcx
+    add r15, r15            ; the depth limit: 2 log2 n
     xor r8, r8              ; lo
     lea r9, [rcx - 1]       ; hi
 .part:
@@ -83,9 +87,26 @@ end
     sub rax, r8
     cmp rax, 16
     jl .small
-    lea rax, [r8 + r9]
-    shr rax, 1
-    mov r10, [rbx + rax*8]    ; pivot
+    cmp r14, r15            ; too deep: heapsort this part
+    jg .heap
+    mov rax, [rbx + r8*8]   ; the pivot: the median of the first, middle and last
+    lea rdx, [r8 + r9]
+    shr rdx, 1
+    mov rdx, [rbx + rdx*8]
+    mov r10, [rbx + r9*8]
+    cmp rax, rdx
+    jle .m1
+    xchg rax, rdx
+.m1:
+    cmp rdx, r10
+    jle .m2
+    xchg rdx, r10
+.m2:
+    cmp rax, rdx
+    jle .m3
+    xchg rax, rdx
+.m3:
+    mov r10, rdx
     mov rsi, r8             ; i
     mov rdi, r9             ; j
 .scan_i:
@@ -119,14 +140,18 @@ end
     sub rdx, rsi
     cmp rax, rdx
     jl .left_smaller
+    inc r14
     push r8
     push rdi
+    push r14
     inc r11
     mov r8, rsi
     jmp .part
 .left_smaller:
+    inc r14
     push rsi
     push r9
+    push r14
     inc r11
     mov r9, rdi
     jmp .part
@@ -153,19 +178,92 @@ end
 .next:
     test r11, r11
     jz .done
+    pop r14
     pop r9
     pop r8
     dec r11
     jmp .part
+.heap:
+    ; heapsort of [lo, hi] (the depth limit was passed)
+    push r14
+    push r15
+    lea rsi, [rbx + r8*8]
+    mov rcx, r9
+    sub rcx, r8
+    inc rcx                 ; n
+    mov rdi, rcx            ; the heap's size
+    mov r10, rcx
+    shr r10, 1
+.hb_next:
+    test r10, r10
+    jz .hb_done
+    dec r10
+    mov rdx, r10
+.hb_sift:
+    lea rax, [rdx*2 + 1]
+    cmp rax, rdi
+    jge .hb_next
+    lea r14, [rax + 1]
+    cmp r14, rdi
+    jge .hb_one
+    mov r15, [rsi + rax*8]
+    mov rcx, [rsi + r14*8]
+    cmp r15, rcx
+    jge .hb_one
+    mov rax, r14
+.hb_one:
+    mov r14, [rsi + rdx*8]
+    mov r15, [rsi + rax*8]
+    cmp r14, r15
+    jge .hb_next
+    mov [rsi + rdx*8], r15
+    mov [rsi + rax*8], r14
+    mov rdx, rax
+    jmp .hb_sift
+.hb_done:
+.he_next:
+    cmp rdi, 1
+    jle .he_done
+    dec rdi
+    mov r14, [rsi + rdi*8]
+    xor edx, edx
+    mov r15, [rsi + rdx*8]
+    mov [rsi + rdx*8], r14
+    mov [rsi + rdi*8], r15
+.he_sift:
+    lea rax, [rdx*2 + 1]
+    cmp rax, rdi
+    jge .he_next
+    lea r14, [rax + 1]
+    cmp r14, rdi
+    jge .he_one
+    mov r15, [rsi + rax*8]
+    mov rcx, [rsi + r14*8]
+    cmp r15, rcx
+    jge .he_one
+    mov rax, r14
+.he_one:
+    mov r14, [rsi + rdx*8]
+    mov r15, [rsi + rax*8]
+    cmp r14, r15
+    jge .he_next
+    mov [rsi + rdx*8], r15
+    mov [rsi + rax*8], r14
+    mov rdx, rax
+    jmp .he_sift
+.he_done:
+    pop r15
+    pop r14
+    jmp .next
 .done:
     ret
 }
 ;
 
 #sort8 [*, addr | len] -> [*]
-# In-place ascending sort of byte elements (unsigned) at `addr`: quicksort (middle element as
-# pivot, the smaller part first so the native stack stays O(log n)), with
-# insertion sort for parts of up to 16 elements.
+# In-place ascending sort of byte elements (unsigned) at `addr`: quicksort (the median of three as
+# pivot, the smaller part first so the native stack stays O(log n)), with insertion sort for parts of up
+# to 16 elements and heapsort for parts past 2 log2 n levels (O(n log n) worst case).
 :asm sort8 {
     mov rcx, [r12]          ; len
     mov rbx, [r12 + 8]      ; addr
@@ -173,6 +271,9 @@ end
     cmp rcx, 2
     jl .done
     xor r11, r11            ; parts saved on the native stack
+    xor r14, r14            ; the depth of the part
+    bsr r15, rcx
+    add r15, r15            ; the depth limit: 2 log2 n
     xor r8, r8              ; lo
     lea r9, [rcx - 1]       ; hi
 .part:
@@ -180,9 +281,26 @@ end
     sub rax, r8
     cmp rax, 16
     jl .small
-    lea rax, [r8 + r9]
-    shr rax, 1
-    movzx r10, byte [rbx + rax]    ; pivot
+    cmp r14, r15            ; too deep: heapsort this part
+    jg .heap
+    movzx rax, byte [rbx + r8]   ; the pivot: the median of the first, middle and last
+    lea rdx, [r8 + r9]
+    shr rdx, 1
+    movzx rdx, byte [rbx + rdx]
+    movzx r10, byte [rbx + r9]
+    cmp rax, rdx
+    jle .m1
+    xchg rax, rdx
+.m1:
+    cmp rdx, r10
+    jle .m2
+    xchg rdx, r10
+.m2:
+    cmp rax, rdx
+    jle .m3
+    xchg rax, rdx
+.m3:
+    mov r10, rdx
     mov rsi, r8             ; i
     mov rdi, r9             ; j
 .scan_i:
@@ -216,14 +334,18 @@ end
     sub rdx, rsi
     cmp rax, rdx
     jl .left_smaller
+    inc r14
     push r8
     push rdi
+    push r14
     inc r11
     mov r8, rsi
     jmp .part
 .left_smaller:
+    inc r14
     push rsi
     push r9
+    push r14
     inc r11
     mov r9, rdi
     jmp .part
@@ -250,10 +372,83 @@ end
 .next:
     test r11, r11
     jz .done
+    pop r14
     pop r9
     pop r8
     dec r11
     jmp .part
+.heap:
+    ; heapsort of [lo, hi] (the depth limit was passed)
+    push r14
+    push r15
+    lea rsi, [rbx + r8]
+    mov rcx, r9
+    sub rcx, r8
+    inc rcx                 ; n
+    mov rdi, rcx            ; the heap's size
+    mov r10, rcx
+    shr r10, 1
+.hb_next:
+    test r10, r10
+    jz .hb_done
+    dec r10
+    mov rdx, r10
+.hb_sift:
+    lea rax, [rdx*2 + 1]
+    cmp rax, rdi
+    jge .hb_next
+    lea r14, [rax + 1]
+    cmp r14, rdi
+    jge .hb_one
+    movzx r15, byte [rsi + rax]
+    movzx rcx, byte [rsi + r14]
+    cmp r15, rcx
+    jge .hb_one
+    mov rax, r14
+.hb_one:
+    movzx r14, byte [rsi + rdx]
+    movzx r15, byte [rsi + rax]
+    cmp r14, r15
+    jge .hb_next
+    mov byte [rsi + rdx], r15b
+    mov byte [rsi + rax], r14b
+    mov rdx, rax
+    jmp .hb_sift
+.hb_done:
+.he_next:
+    cmp rdi, 1
+    jle .he_done
+    dec rdi
+    movzx r14, byte [rsi + rdi]
+    xor edx, edx
+    movzx r15, byte [rsi + rdx]
+    mov byte [rsi + rdx], r14b
+    mov byte [rsi + rdi], r15b
+.he_sift:
+    lea rax, [rdx*2 + 1]
+    cmp rax, rdi
+    jge .he_next
+    lea r14, [rax + 1]
+    cmp r14, rdi
+    jge .he_one
+    movzx r15, byte [rsi + rax]
+    movzx rcx, byte [rsi + r14]
+    cmp r15, rcx
+    jge .he_one
+    mov rax, r14
+.he_one:
+    movzx r14, byte [rsi + rdx]
+    movzx r15, byte [rsi + rax]
+    cmp r14, r15
+    jge .he_next
+    mov byte [rsi + rdx], r15b
+    mov byte [rsi + rax], r14b
+    mov rdx, rax
+    jmp .he_sift
+.he_done:
+    pop r15
+    pop r14
+    jmp .next
 .done:
     ret
 }
@@ -342,6 +537,8 @@ word __fw-opener-lex?
     dup "foreachwith" string-equal? if drop 1 exit end
     dup "upto" string-equal? if drop 1 exit end
     dup "range" string-equal? if drop 1 exit end
+    dup "da_foreach" string-equal? if drop 1 exit end
+    dup "strlist_foreach" string-equal? if drop 1 exit end
     drop 0
 end
 compile-only
@@ -552,6 +749,35 @@ word __fw-named-for
 end
 compile-only
 
+#_fw-each-block [*, len_word | get_word] -> [*]
+# Compile time: the loop of da_foreach and strlist_foreach over the list
+# on the stack, its length read by len_word and its element pushed by
+# get_word ([*, list | i]); `NAME in` after the block's word names the index.
+word _fw-each-block
+    ct-parser-current __fw-named __fw-collect-body
+    with lenw getw tpl name body in
+        list-new tpl @
+        name @ nil? if
+            "0 with __fe_a __upto_i in while __upto_i @ __fe_a @ " lenw @ string-append
+            " < do __fe_a @ __upto_i @ " string-append getw @ string-append
+            " __upto_i 1 +!" string-append
+            __fw-append-words
+            body @ list-extend
+            tpl @ "end end" __fw-append-words
+        else
+            "with __fe_a in __fe_a @ " lenw @ string-append " for" string-append
+            __fw-append-words
+            name @ list-append
+            tpl @ "in __fe_a @ " name @ token-lexeme string-append " " string-append
+            getw @ string-append __fw-append-words
+            body @ list-extend
+            tpl @ "end end" __fw-append-words
+        end
+        ct-parser-inject
+    end
+end
+compile-only
+
 #upto [* | n] -> [*]
 # `n upto ... end` runs the body n times (none when n <= 0) with the index
 # 0, 1, ... n-1 pushed before each run; the body takes it.  The index and
@@ -611,7 +837,7 @@ word map
     swap dup @
     for
         8 + dup
-        2 pick call
+        2 pick qcall
     end 2drop
 end
 
@@ -651,7 +877,7 @@ word __sort_ins
         while dup hi @ < do
             a @ over cell@ over
             with x j in
-                while j @ lo @ > if a @ j @ 1 - cell@ x @ f @ call 0 > else 0 end do
+                while j @ lo @ > if a @ j @ 1 - cell@ x @ f @ qcall 0 > else 0 end do
                     a @ j @ a @ j @ 1 - cell@ cell!
                     j -1 +!
                 end
@@ -671,7 +897,7 @@ word __sort_merge
         lo @ mid @ lo @
         with i j k in
             while i @ mid @ < j @ hi @ < and do
-                src @ j @ cell@ src @ i @ cell@ f @ call 0 < if
+                src @ j @ cell@ src @ i @ cell@ f @ qcall 0 < if
                     dst @ k @ src @ j @ cell@ cell! j 1 +!
                 else
                     dst @ k @ src @ i @ cell@ cell! i 1 +!

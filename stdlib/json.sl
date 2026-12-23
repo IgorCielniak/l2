@@ -107,7 +107,13 @@ __json_emit_data
 # A new node of the given type, value in its first value cell, with no
 # text length or items.
 word __json_node
-    32 halloc with t v n in
+    32 __json_node_sized
+end
+
+#__json_node_sized [*, type, value | size] -> [* | node]
+# __json_node of size bytes (an object's are 48: its arena and its member index).
+word __json_node_sized
+    halloc with t v n in
         n @ t @ !
         n @ 8 + v @ !
         n @ 16 + 0 !
@@ -202,18 +208,124 @@ word json_key_at
     end
 end
 
+#__json_hash [*, addr | len] -> [* | hash]
+# The key's hash (FNV-1a, its bits mixed).
+:asm __json_hash {
+    mov rcx, [r12]         ; len
+    mov rsi, [r12 + 8]     ; addr
+    add r12, 8
+    mov rax, 0xcbf29ce484222325
+    mov rdx, 0x100000001b3
+    test rcx, rcx
+    jz .mix
+.loop:
+    movzx edi, byte [rsi]
+    xor rax, rdi
+    imul rax, rdx
+    inc rsi
+    dec rcx
+    jnz .loop
+.mix:
+    mov rdx, rax
+    shr rdx, 32
+    xor rax, rdx
+    mov [r12], rax
+}
+;
+
+# An object's index (at [o + 40], 0 when it has none: it is made when a lookup finds more than 8
+# members, and kept up to date as members are added) is a table of one qword for its size (a power
+# of 2) and then that many slots, each 0 or a member's number + 1, linear probing.  The table is
+# from the object's arena, or the heap.
+
+#__json_ialloc [*, o | bytes] -> [* | addr]
+# Zeroed memory for an object's index.
+word __json_ialloc
+    with o b in
+        o @ @ 256 band if o @ 32 + @ b @ arena_alloc else b @ halloc end
+        dup b @ memzero
+    end
+end
+
+#__json_ifree [* | o] -> [*]
+# Forgets an object's index (a heap one is freed).
+word __json_ifree
+    with o in
+        o @ 40 + @ dup 0 != o @ @ 256 band 0 == and if hfree else drop end
+        o @ 40 + 0 !
+    end
+end
+
+#__json_ix_put [*, table, o | i] -> [*]
+# Puts member i in the table (its key is not looked for first).
+word __json_ix_put
+    with tb o i in
+        o @ 8 + @ i @ 24 * + dup @ swap 8 + @ __json_hash
+        tb @ @ 1 - band
+        while dup 8 * tb @ + 8 + @ 0 != do 1 + tb @ @ 1 - band end
+        8 * tb @ + 8 + i @ 1 + !
+    end
+end
+
+#__json_ix_get [*, o, addr | len] -> [* | item]
+# The first member of the object with the key through its index, or 0.
+word __json_ix_get
+    with o p k in
+        o @ 40 + @ with tb in
+            p @ k @ __json_hash tb @ @ 1 - band
+            while 1 do
+                dup 8 * tb @ + 8 + @
+                dup 0 == if 2drop 0 ret end
+                1 - 24 * o @ 8 + @ +
+                dup 8 + @ k @ == if
+                    dup @ p @ k @ memeq if nip ret end
+                end
+                drop
+                1 + tb @ @ 1 - band
+            end
+            drop 0
+        end
+    end
+end
+
+#__json_ix_build [* | o] -> [*]
+# Makes the object's index (of a key that repeats, its first member).
+word __json_ix_build
+    with o in
+        o @ 16 + @ 2 * 16 max 16
+        while 2dup > do 2 * end nip
+        with cap in
+            o @ cap @ 1 + 8 * __json_ialloc
+            dup cap @ !
+            o @ 40 + swap !
+            o @ 16 + @ for i in
+                o @ 8 + @ i 24 * + with it in
+                    o @ it @ @ it @ 8 + @ __json_ix_get 0 == if
+                        o @ 40 + @ o @ i __json_ix_put
+                    end
+                end
+            end
+        end
+    end
+end
+
 #__json_find [*, node, addr | len] -> [* | item]
 # The object item with the key, or 0.
 word __json_find
     with n p k in
         n @ json_type JSON_OBJECT == if
-            n @ 8 + @ dup n @ 16 + @ 24 * + with it e in
-                0
-                while it @ e @ < do
-                    it @ 8 + @ k @ == if
-                        it @ @ p @ k @ memeq if drop it @ break end
+            n @ 16 + @ 8 > if
+                n @ 40 + @ 0 == if n @ __json_ix_build end
+                n @ p @ k @ __json_ix_get
+            else
+                n @ 8 + @ dup n @ 16 + @ 24 * + with it e in
+                    0
+                    while it @ e @ < do
+                        it @ 8 + @ k @ == if
+                            it @ @ p @ k @ memeq if drop it @ break end
+                        end
+                        it it @ 24 + !
                     end
-                    it it @ 24 + !
                 end
             end
         else
@@ -259,6 +371,7 @@ word json_free
                         end
                     end
                     own @ if n @ 8 + @ hfree else n @ 16 + 0 ! end
+                    n @ __json_ifree
                 [_] =>
             end
             own @ if n @ hfree end
@@ -294,7 +407,7 @@ word json_new_array JSON_ARRAY 0 __json_node end
 
 #json_new_object [*] -> [* | node]
 # A new, empty object node.
-word json_new_object JSON_OBJECT 0 __json_node end
+word json_new_object JSON_OBJECT 0 48 __json_node_sized dup 40 + 0 ! end
 
 #__json_reserve [*, node | item_size] -> [*]
 # Room for one more item (from the node's arena, for a node in one).
@@ -338,6 +451,15 @@ word __json_add_member
         dup 8 + k @ !
         16 + v @ !
         o @ 16 + dup @ 1 + !
+        o @ 40 + @ dup 0 != if
+            o @ 16 + @ 2 * over @ > if
+                drop o @ __json_ifree o @ __json_ix_build
+            else
+                o @ o @ 16 + @ 1 - __json_ix_put
+            end
+        else
+            drop
+        end
     end
 end
 
@@ -369,23 +491,15 @@ end
 #   [ps + 0]   input start      [ps + 8]   input end
 #   [ps + 16]  position         [ps + 24]  error message address (0: none)
 #   [ps + 32]  message length   [ps + 40]  error position
-#   [ps + 48]  nesting depth    [ps + 56]  the arena (0: the heap)
+#   [ps + 48]  nesting depth    [ps + 56]  the arena
 #   [ps + 64]  item stack       [ps + 72]  its size in bytes
 #   [ps + 80]  its capacity
 # The items of the arrays and objects being parsed are kept on the item
 # stack, each one's moved to memory of the exact size when it closes.
 
 #__json_alloc [*, ps | size] -> [* | addr]
-# Memory from the parse's arena, or the heap.
-word __json_alloc
-    over 56 + @ dup 0 == if drop nip halloc else swap arena_alloc nip end
-end
-
-#__json_pfree [*, ps | addr] -> [*]
-# Gives back memory of __json_alloc (memory from an arena goes with it).
-word __json_pfree
-    swap 56 + @ 0 == if hfree else drop end
-end
+# Memory from the parse's arena (it goes with the arena).
+word __json_alloc swap 56 + @ swap arena_alloc end
 
 #__json_new [*, ps, extra, type | value] -> [* | node]
 # A node of the parse's (extra bytes more, after its 32), value in its
@@ -393,15 +507,17 @@ end
 # an arena keeps the arena.
 word __json_new
     with ps x t v in
-        ps @ 56 + @ if t @ 256 bor else t @ end
+        t @ 256 bor
         ps @ x @ 32 +
-        t @ JSON_ARRAY >= ps @ 56 + @ 0 != and if 8 + end
+        t @ JSON_ARRAY >= if 8 + end
+        t @ JSON_OBJECT == if 8 + end
         __json_alloc
         dup rot !
         dup 8 + v @ !
         dup 16 + 0 !
         dup 24 + 0 !
-        t @ JSON_ARRAY >= ps @ 56 + @ 0 != and if dup 32 + ps @ 56 + @ ! end
+        t @ JSON_ARRAY >= if dup 32 + ps @ 56 + @ ! end
+        t @ JSON_OBJECT == if dup 40 + 0 ! end
     end
 end
 
@@ -444,21 +560,9 @@ word __json_close
     end
 end
 
-#__json_drop_items [*, ps, start | item_size] -> [*]
-# Frees the items on the item stack from start, which it then leaves.
-word __json_drop_items
-    with ps start isz in
-        ps @ 56 + @ 0 == if
-            ps @ 64 + @ start @ + ps @ 64 + @ ps @ 72 + @ + with it e in
-                while it @ e @ < do
-                    isz @ 24 == if it @ @ hfree it @ 16 + @ else it @ @ end json_free
-                    it it @ isz @ + !
-                end
-            end
-        end
-        ps @ 72 + start @ !
-    end
-end
+#__json_drop_items [*, ps | start] -> [*]
+# Leaves the items on the item stack from start (they are in the arena).
+word __json_drop_items swap 72 + swap ! end
 
 #__json_peek [* | ps] -> [* | byte]
 # The byte at the position, -1 at the end.
@@ -812,7 +916,7 @@ word __json_read_key
             with e buf in
                 ps @ e @ buf @ __json_decode
                 dup 0 < if
-                    drop ps @ buf @ __json_pfree 0 0
+                    drop 0 0
                 else
                     buf @ over + 0 c!
                     ps @ __json_advance
@@ -834,7 +938,7 @@ word __json_string_node
             with e n in
                 ps @ e @ n @ 32 + __json_decode
                 dup 0 < if
-                    drop ps @ n @ __json_pfree 0
+                    drop 0
                 else
                     n @ 8 + n @ 32 + !
                     n @ 16 + over !
@@ -889,7 +993,7 @@ word __json_array
                 if
                     ps @ start @ JSON_ARRAY 8 __json_close
                 else
-                    ps @ start @ 8 __json_drop_items 0
+                    ps @ start @ __json_drop_items 0
                 end
             end
         else
@@ -921,13 +1025,13 @@ word __json_object
                         over 0 == if 2drop 0 break end
                         ps @ __json_skip_ws
                         ps @ __json_peek 58 != if
-                            drop ps @ swap __json_pfree
+                            2drop
                             ps @ "expected ':'" __json_fail
                             0 break
                         end
                         ps @ __json_advance
                         ps @ __json_value
-                        dup 0 == if drop drop ps @ swap __json_pfree 0 break end
+                        dup 0 == if drop drop drop 0 break end
                         with ka kl v in
                             ps @ ka @ __json_spush
                             ps @ kl @ __json_spush
@@ -944,7 +1048,7 @@ word __json_object
                 if
                     ps @ start @ JSON_OBJECT 24 __json_close
                 else
-                    ps @ start @ 24 __json_drop_items 0
+                    ps @ start @ __json_drop_items 0
                 end
             end
         else
@@ -1199,6 +1303,7 @@ word json_remove
         # the members after it move down one place
         it @ dup 24 + o @ 8 + @ o @ 16 + @ 24 * + it @ - 24 - memmove
         o @ 16 + -1 +!
+        o @ __json_ifree
         o @ 1
     end
 end

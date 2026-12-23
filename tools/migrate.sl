@@ -1710,7 +1710,7 @@ word elif-file
         end
     end
     e_count @ cur_i @ da_get e_seen @ cur_i @ da_get > if
-        e_map @ &elif-stray hm_each
+        e_map @ q( elif-stray ) hm_each
     end
 end
 

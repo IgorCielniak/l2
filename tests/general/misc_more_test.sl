@@ -37,8 +37,8 @@ word main
     dup da_last puti space dup 7 da_find puti space dup 42 da_find puti cr
     [ 10 20 30 ] with xs in xs @ arr_data 3 da_extend xs @ arr_free end show
     da_reverse show
-    0 over &add_to da_each puti cr
-    &by_desc da_sort_by show
+    0 over q( add_to ) da_each puti cr
+    q( by_desc ) da_sort_by show
     2 da_truncate show 9 da_truncate show da_clear dup da_len puti dup da_last puti cr
     da_free
 

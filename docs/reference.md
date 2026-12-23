@@ -1058,7 +1058,11 @@ inaccessible page below each stack), `--check-dstack` or `--debug` asks for it.
 `alloc` (`[* | size] -> [* | addr]`) maps `size` zeroed bytes with `mmap`;
 `free` (`[*, addr | size] -> [*]`) unmaps them, so it needs the size that was
 allocated. `realloc` (`[*, addr, old_len | new_len] -> [* | new_addr]`) copies into
-a new mapping and frees the old one. `--leak-check` reports what was not freed.
+a new mapping and frees the old one. When no memory can be had `alloc`, `realloc`,
+`halloc` and `hrealloc` call `oom_handler` (a word pointer set with `&word oom_handler!`)
+if one is set, retry once, then print `out of memory: N bytes in WORD` to stderr and
+exit with status 1; `try_alloc`, `try_halloc` and `try_hrealloc` return the failure
+instead (-errno, -12, 0). `--leak-check` reports what was not freed.
 
 `[ a b c ]` runs the code between the brackets and captures the cells it leaves
 into a new mapping laid out as the count followed by the cells; it pushes the
@@ -1301,7 +1305,7 @@ hi
 | `arg_comments_out?` | `[*, addr, len, opt \| optn] -> [* \| flag]`: the argument is the option opt commented out with no `=value` in it (`--/jobs` of `--jobs`, `-/j` of `-j`), so its value is dropped too |
 | `getenv` | `[*, name_addr \| name_len] -> [*, addr, len \| found]`: an environment variable (`env_lookup` for another environment) |
 | `read_all`, `write_all` | `[*, fd, buf \| len] -> [* \| n]`: read or write until all `len` bytes are done (or the input ends) |
-| `getc` | `[*] -> [* \| char]`: a byte from stdin, -1 at the end or on an error |
+| `getc` | `[*] -> [* | char]`: a byte from stdin, -1 at the end, -errno on an error (a read interrupted by a signal is retried) |
 | `geti` | `[*] -> [* \| n]`: a decimal integer read from stdin: spaces and tabs before it skipped, an optional `-`, the digits up to the end of the line or input (other characters skipped) |
 | `uint>str` | `[* \| n] -> [*, addr \| len]`: the digits, valid until the next `puti`, `putu` or `uint>str` |
 
@@ -1386,7 +1390,7 @@ effect comment.
 | `unicode.sl` | beyond ASCII: `uc_width` and `str_width` (terminal columns), grapheme clusters (`grapheme_len`, `grapheme_next`, `grapheme_count`, `grapheme_width`, UAX #29), `uc_props`, `uc_gcb`, `uc_emoji?`, the simple case mappings `uc_upper`, `uc_lower`, `uc_fold` and on strings `utf8_upper`, `utf8_lower`, `utf8_fold`, `utf8_eq_ci`; tables from the Unicode Character Database, written by `tools/gen_unicode.sl` |
 | `encoding.sl` | hexadecimal (`to_hex`, `from_hex`, `hex_encode`), base64 and base64url, percent-encoding (`url_encode`), LEB128 |
 | `float.sl`, `math.sl` | doubles: arithmetic and comparisons (`f+`, `f<=`, `fnan?`), the math words (`fsqrt`, `ffloor`, `fround`, `fmod`, `fsin`, `fatan2`, `fexp`, `flog`, `fpow`, ...), writing them (`f>str_f` fixed, `f>str_e` with an exponent, `f>str_g` the shorter, all correctly rounded; `f>str_short`, the shortest text that reads back the same; `fputln`) and reading them (`str>float`); integer powers, gcd, square roots, rounding to multiples (`align_up`), floor and rounded division (also of doubles: `ffloordiv`, `ffloormod`, `ffloordivmod`, as Python's `//` and `%`), `cmp`, `mix64`, saturating and checked arithmetic, bit counts |
-| `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (`foreach`, sorting, ...); the counted loops `upto` and `range`; `sort_by` (stable, by a comparator) on cells and `sort_records` on records of any size; `lower_bound`, `upper_bound`; growable arrays of cells, with edits at an index (`da_insert`, `da_remove`, `da_swap_remove`), `da_extend`, `da_find`, `da_reverse`, `da_each`, `da_sort_by`; new arrays from one: `da_slice`, `da_map`, `da_filter`; `da_get_or`, a lookup that is never outside the array |
+| `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (`foreach`, sorting, ...); `da_foreach` and `strlist_foreach`, the same loop over a `dyn_arr` and a string list (`da da_foreach i in ... end` names the index); the counted loops `upto` and `range`; `sort_by` (stable, by a comparator) on cells and `sort_records` on records of any size; `lower_bound`, `upper_bound`; growable arrays of cells, with edits at an index (`da_insert`, `da_remove`, `da_swap_remove`), `da_extend`, `da_find`, `da_reverse`, `da_each`, `da_sort_by`; new arrays from one: `da_slice`, `da_map`, `da_filter`; `da_get_or`, a lookup that is never outside the array |
 | `hashmap.sl`, `smap.sl`, `set.sl`, `sortedmap.sl`, `deque.sl`, `pq.sl`, `intern.sl` | hash maps keyed by cells; maps keyed by strings (copies of the keys, or the caller's); sets of integers and of strings, an ordered map, a double-ended queue, a priority queue, string interning |
 | `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
 | `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once; pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`, `slab_reset` to give it all back) |

@@ -425,7 +425,7 @@ word json-sort
         [JSON_ARRAY] =>
             dup json_len upto over swap json_at json-sort drop end
         [JSON_OBJECT] =>
-            dup 8 + @ over 16 + @ 24 &_strlist_cmp sort_records
+            dup 8 + @ over 16 + @ 24 q( _strlist_cmp ) sort_records
             dup json_len upto 24 * over 8 + @ + 16 + @ json-sort drop end
         [_] => 0 drop
     end

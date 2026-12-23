@@ -26,6 +26,7 @@
 
 import stdlib.sl
 import hma.sl
+import quot.sl
 
 #__smap_hash [*, addr | len] -> [* | hash]
 # The key's hash (FNV-1a, its bits mixed), 2 to 2^63 - 1.
@@ -205,7 +206,7 @@ word smap_remove
 end
 
 #smap_each [*, sm | fn] -> [*]
-# Calls the word at fn with each entry: the key (addr len) and the value
+# Calls the quotation fn with each entry: the key (addr len) and the value
 # on top of the caller's stack, which fn takes (so it can accumulate below
 # them).  fn may remove entries but must not add any.
 word smap_each
@@ -213,7 +214,7 @@ word smap_each
         sm @ 8 + @ for
             sm @ 16 + @ sm @ 8 + @ r@ - 32 * +
             dup @ 2 >= if
-                dup 8 + @ over 16 + @ rot 24 + @ fn @ call
+                dup 8 + @ over 16 + @ rot 24 + @ fn @ qcall
             else
                 drop
             end

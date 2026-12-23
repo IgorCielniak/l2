@@ -10,6 +10,7 @@
 # Growth: allocate new block, copy elements, free old block.
 
 import arr.sl
+import quot.sl
 
 #arr>da [* | std_arr] -> [* | dyn_arr]
 # A new dynamic array holding a copy of the elements of the list std_arr,
@@ -258,12 +259,31 @@ word da_reverse
     end
 end
 
+#da_foreach [*] -> [*]
+# `arr da_foreach ... end` runs the body once per element of the dynamic
+# array arr, first to last, with the element on top of the stack; the body
+# takes it and sees the caller's stack under it.  The length is read at
+# each turn, so the body may push to or pop from the array.  The array and
+# the index live in a with frame of the loop's own: `ret`, `break` and
+# `continue` work as in any with block, and r@ in the body reads that frame.
+# `arr da_foreach NAME in ... end` is a for loop over the length at the
+# start: the element on top, NAME pushing the index (0 loop-index too).
+word da_foreach
+    "da_len" "da_get" _fw-each-block
+end
+immediate
+compile-only
+word _da-register "da_foreach" ct-parser-register-block-opener end
+immediate
+compile-only
+_da-register
+
 #da_each [*, arr | fn] -> [*]
-# Calls the word at fn with each element on top of the caller's stack,
+# Calls the quotation fn with each element on top of the caller's stack,
 # first to last; fn takes it.
 word da_each
     with arr fn in
-        arr @ da_len upto arr @ swap da_get fn @ call end
+        arr @ da_len upto arr @ swap da_get fn @ qcall end
     end
 end
 
@@ -294,7 +314,7 @@ word da_slice
 end
 
 #da_map [*, arr | fn] -> [* | arr]
-# A new array of what the word at fn gives for each element, first to
+# A new array of what the quotation fn gives for each element, first to
 # last; fn is [* | x] -> [* | y], called with the element on top of the
 # caller's stack.  arr is unchanged.  Free the result with da_free.
 word da_map
@@ -302,7 +322,7 @@ word da_map
         arr @ da_len da_new
         with out in
             arr @ da_len upto
-                arr @ swap da_get fn @ call
+                arr @ swap da_get fn @ qcall
                 out @ swap da_push out swap !
             end
             out @
@@ -311,7 +331,7 @@ word da_map
 end
 
 #da_filter [*, arr | fn] -> [* | arr]
-# A new array of the elements for which the word at fn gives a nonzero
+# A new array of the elements for which the quotation fn gives a nonzero
 # flag, in their order; fn is [* | x] -> [* | flag], called with the
 # element on top of the caller's stack.  arr is unchanged.  Free the result
 # with da_free.
@@ -321,7 +341,7 @@ word da_filter
         with out in
             arr @ da_len upto
                 with i in
-                    arr @ i @ da_get fn @ call if
+                    arr @ i @ da_get fn @ qcall if
                         out @ arr @ i @ da_get da_push out swap !
                     end
                 end

@@ -220,7 +220,7 @@ end
 word files-under
     __pt_suffixn! __pt_suffix!
     strlist_new __pt_found!
-    &__pt_collect walk drop
+    q( __pt_collect ) walk drop
     __pt_found @ strlist_sort
 end
 

@@ -226,7 +226,8 @@ word main
                     f @ strlist_len 3 >= if
                         f @ 0 strlist_get parse_int f @ 1 strlist_get parse_int
                         with argc ok1 num ok2 in
-                            ok1 @ ok2 @ and if
+                            # (numbers from 512 are the x32 ABI's, which the 64-bit kernel table lists after the others)
+                            ok1 @ ok2 @ and num @ 512 < and if
                                 num @ last @ < if "gen_linux_sl: syscall_64.tbl is not in the order of the numbers" fail-run end
                                 last num @ !
                                 f @ 2 strlist_get 47 split_char

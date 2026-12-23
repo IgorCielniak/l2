@@ -76,9 +76,9 @@ word eval-host-prebuild
             l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
             "-l" cmd_arg lib-so cmd_arg "-l" cmd_arg "c" cmd_arg run
             code 0 == if
-                e @ en @ __eh_exen swap ! __eh_exe swap !
+                e @ en @ __eh_exen! __eh_exe!
             else
-                out+err __eh_logn swap ! __eh_log swap !
+                out+err __eh_logn! __eh_log!
             end
         end
     end

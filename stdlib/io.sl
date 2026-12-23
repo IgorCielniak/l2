@@ -420,7 +420,7 @@ word active_argc
         while i @ argc < do
             i @ arg
             past @ if 2drop 1
-            else 2dup "--" streq if 2drop past 1 ! 1
+            elif 2dup "--" streq if 2drop past 1 ! 1
             else arg_commented? not
             end
             if k k @ 1 + ! end
@@ -440,7 +440,7 @@ word active_arg
         while i @ argc < do
             i @ arg
             past @ if 0
-            else 2dup "--" streq if past 1 ! 0
+            elif 2dup "--" streq if past 1 ! 0
             else 2dup arg_commented?
             end
             if

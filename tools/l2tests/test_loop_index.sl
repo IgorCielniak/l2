@@ -104,7 +104,7 @@ global g_seed
 #rnd [* | n] -> [* | r]
 # A number from 0 to n - 1 (a linear congruential generator's).
 word rnd
-    g_seed @ 6364136223846793005 * 1442695040888963407 + dup g_seed swap !
+    g_seed @ 6364136223846793005 * 1442695040888963407 + dup g_seed!
     33 shr swap %
 end
 
@@ -237,7 +237,7 @@ end
 # indexes, or (oracle) the one counting them in with locals.
 word cases-source
     with cnt o in
-        12345 g_seed swap !
+        12345 g_seed!
         4096 strbuf_new
         "import stdlib.sl\nimport except.sl\nimport arr.sl\n\n" strbuf_append
         8 alloc

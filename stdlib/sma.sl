@@ -37,7 +37,7 @@ end noinline
 # salloc without the lock.
 word __salloc
     __sma_init
-    blocks @ 1 + blocks swap !
+    1 blocks+!
     blocks 8 + @
     blocks @ 1 - 8 * 2 * +
     over dup alloc dup
@@ -64,7 +64,7 @@ word __sfree
         5 pick == if
             dup @ swap 8 + @ free
             nip dup 0 ! 8 + 0 !
-            blocks @ 1 - blocks swap !
+            -1 blocks+!
             2drop
             blocks @ 0 == if
                 blocks 8 + @

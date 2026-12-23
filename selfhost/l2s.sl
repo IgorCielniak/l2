@@ -863,7 +863,7 @@ word drop-commented-args
                     while i @ argc < do
                         argv o @ 8 * + argv i @ 8 * + @ ! o o @ 1 + ! i i @ 1 + !
                     end
-                else a @ n @ arg_commented? if
+                elif a @ n @ arg_commented? if
                     i @ 1 + argc < if
                         a @ n @ argv i @ 1 + 8 * + @ comment-takes-value? if i i @ 1 + ! end
                     end
@@ -9309,7 +9309,7 @@ word token
         peek '\\' == cur @ 1 + src-end @ < and if cur @ 1 + c@ '`' == else 0 end if
             # (an escaped backtick: a token of its own, as l2c's reader's)
             adv adv
-        else peek '`' == if
+        elif peek '`' == if
             raw-bq @ if adv else scan-quotation end
         else peek '"' == peek '\'' == or if
             peek scan-quoted
@@ -13839,7 +13839,7 @@ word crep-open
     dup 0 < if
         drop "cannot open --chain-report's file" die-opt
     end
-    crep-fd swap !
+    crep-fd!
 end
 
 #crep-line [*, kind-a, kind-n, addr | n] -> [*]
@@ -14070,7 +14070,7 @@ word compile-if
                 no @ def-label
                 tok @ crep-chain @ elif-read @
                 with ea oc el in
-                    crep-chain 0 !
+                    0 crep-chain!
                     el @ if -2 else tok-line @ end 1 merged @ block-body expect-end
                     crep-fd @ el @ not and if "else" ea @ crep-chain @ crep-line end
                     crep-chain oc @ !
@@ -14785,7 +14785,7 @@ word compile-token
             1 compile-if
             last-merged @ if
                 chain-close 1 !
-                crep-chain 1 !
+                1 crep-chain!
             end
         else
             0 compile-if
@@ -15119,8 +15119,8 @@ word compile-body
             end
             0 ret
         end
-        "else" tok= if "if" in-list-check elif-read 0 ! 1 ret end
-        "elif" tok= if "if" in-list-check elif-read 1 ! 1 ret end
+        "else" tok= if "if" in-list-check 0 elif-read! 1 ret end
+        "elif" tok= if "if" in-list-check 1 elif-read! 1 ret end
         "do" tok= if "while" in-list-check 2 ret end
         "again" tok= if "begin" in-list-check 3 ret end
         # (a clause's `[pattern] =>` only in the match's own block, as l2c
@@ -21879,17 +21879,17 @@ word c-fnptr-externs
             with ch in
                 ch @ '{' == if
                     brace brace @ 1 + !
-                else ch @ '}' == if
+                elif ch @ '}' == if
                     brace brace @ 1 - 0 max !
                     brace @ 0 == if
                         t @ start @ + i @ 1 + start @ - c-fnptr-decl
                         start i @ 1 + !
                     end
-                else ch @ '(' == if
+                elif ch @ '(' == if
                     paren paren @ 1 + !
-                else ch @ ')' == if
+                elif ch @ ')' == if
                     paren paren @ 1 - 0 max !
-                else ch @ ';' == paren @ 0 == and brace @ 0 == and if
+                elif ch @ ';' == paren @ 0 == and brace @ 0 == and if
                     t @ start @ + i @ start @ - c-fnptr-decl
                     start i @ 1 + !
                 end
@@ -22016,9 +22016,9 @@ word c-int-literal
             with z c1 in
                 z @ c1 @ 'x' == c1 @ 'X' == or and if
                     base 16 ! da a @ 2 + ! dn n @ 2 - !
-                else z @ c1 @ 'b' == c1 @ 'B' == or and if
+                elif z @ c1 @ 'b' == c1 @ 'B' == or and if
                     base 2 ! da a @ 2 + ! dn n @ 2 - !
-                else n @ 1 > a @ c@ '0' == and if
+                elif n @ 1 > a @ c@ '0' == and if
                     base 8 ! da a @ 1 + ! dn n @ 1 - !
                 end
             end
@@ -22286,7 +22286,7 @@ word c-binary
                                 oa @ c@ '/' == if a @ b @ / else a @ b @ % end
                             end
                             left swap !
-                        else oa @ on2 @ "<<" s= oa @ on2 @ ">>" s= or if
+                        elif oa @ on2 @ "<<" s= oa @ on2 @ ">>" s= or if
                             b @ 0 < b @ 63 > or if cfail 1 ! 0 ret end
                             oa @ c@ '<' == if a @ b @ shl else a @ b @ c-sar end
                             left swap !
@@ -22519,7 +22519,7 @@ word c-enum-body
                                 ia @ in2 @
                                 first @ if
                                     known 1 ! value 0 !
-                                else known @ if
+                                elif known @ if
                                     value prev @ 1 + !
                                 end
                             end
@@ -22528,7 +22528,7 @@ word c-enum-body
                             with na nn in
                                 na @ nn @ c-ident? not if
                                     known 0 !
-                                else known @ if
+                                elif known @ if
                                     cenv ncenv na @ nn @ map-get 0 == if
                                         cenv ncenv na @ nn @ value @ 0 map-set
                                     end
@@ -22646,7 +22646,7 @@ word c-array-suffix
     with d n f in
         begin
             d @ n @ f @ '[' find-byte
-            dup 0 < if ret end
+            ?ret
             dup f swap 1 + !
             dup 1 0
             with first p ok groups in
@@ -23465,9 +23465,7 @@ end
 # The file opened, unless it
 # is the importing file (then closed: -1).
 word not-self
-    dup 0 < if
-        ret
-    end
+    ?ret
     file @ 0 == if
         ret
     end
@@ -25090,11 +25088,11 @@ word ct-seq-in
                 0 ret
             end
             "else" tok= if
-                elif-read 0 !
+                0 elif-read!
                 1 ret
             end
             "elif" tok= if
-                elif-read 1 !
+                1 elif-read!
                 1 ret
             end
             "do" tok= if
@@ -25114,7 +25112,7 @@ word ct-seq-in
                 tok-line @ cg-else @ == cg-else @ -2 == or if
                     cg-else -1 !
                     # (unless its end took it out of the chain)
-                    1 ct-if if crep-chain 1 ! 0 ret end
+                    1 ct-if if 1 crep-chain! 0 ret end
                     continue
                 end
                 0 ct-if drop
@@ -25292,7 +25290,7 @@ word ct-if
                 pv-cchain e @ 1 + !
                 tok @ crep-chain @ elif-read @
                 with ea oc el in
-                    crep-chain 0 !
+                    0 crep-chain!
                     ct-seq
                     cg-else @ -2 == over 1 <= and if elif-no-if-ct end
                     0 ct-expect
@@ -47562,7 +47560,7 @@ word ct-word-ahead-scan
             "elif" tok= if depth @ wa-block -2 ! end
             "end" tok= if
                 depth @ 0 > if depth depth @ wa-end ! else seen 1 ! end
-            else "if" tok= if
+            elif "if" tok= if
                 depth @ wa-block @ dup tok-line @ == swap -2 == or if
                     depth @ wa-block -1 !
                     depth @ wa-block 8 + dup @ 256 + !
@@ -47570,7 +47568,7 @@ word ct-word-ahead-scan
                     depth depth @ 1 + !
                     depth @ 1 wa-open
                 end
-            else "else" tok= if
+            elif "else" tok= if
                 depth @ wa-block tok-line @ !
             else
                 "match" tok= "with" tok= or "for" tok= or "while" tok= or block-opener? or if
@@ -49136,7 +49134,7 @@ word b-macro-set
                 ct-tb-n @
                 with hk s in
                     "[definition-argument-invalid] ct-macro-set-by-name: metadata cannot hold a " tb-append
-                    hk @ 9 == if "RewriteHandle" else hk @ 10 == if "TokenHookHandle" else "DefinitionHandle" end
+                    hk @ 9 == if "RewriteHandle" elif hk @ 10 == if "TokenHookHandle" else "DefinitionHandle" end
                     tb-append
                     s @ tb-take str-text fail-tok
                 end
@@ -68073,8 +68071,8 @@ end
 word oa-utf8
     dup 0x80 < if 1 ret end
     with v in
-        v @ 0x800 < if 2 0xc0 else v @ 0x10000 < if 3 0xe0 else v @ 0x200000 < if 4 0xf0 else
-        v @ 0x4000000 < if 5 0xf8 else 6 0xfc end
+        v @ 0x800 < if 2 0xc0 elif v @ 0x10000 < if 3 0xe0 elif v @ 0x200000 < if 4 0xf0 else
+        v @ 0x4000000 < if 5 0xf8 else 6 0xfc end end
         with k lead in
             v @ k @ 1 - 6 * shr lead @ bor 0xff band 1
             with out j in
@@ -70096,7 +70094,7 @@ word oa-here-line
     with a n in
         oa-hbuf @ 0 == if
             24 halloc dup 0 == if "out of memory" l2s-die end
-            dup 24 0 memset_bytes oa-hbuf swap !
+            dup 24 0 memset_bytes oa-hbuf!
         end
         oa-here-n dup @ 1 + !
         oa-hbuf @ 8 + 0 !
@@ -72510,23 +72508,23 @@ word tb-link-args
             with a n in
                 skip @ if
                     skip 0 !
-                else a @ n @ "-l" s= if
+                elif a @ n @ "-l" s= if
                     i i @ 1 + !
                     i @ argc < if
                         argv i @ 8 * + @ dup strlen tb-lib
                     end
-                else a @ n @ "-L" s= if
+                elif a @ n @ "-L" s= if
                     i i @ 1 + !
                     i @ argc < if
                         " -L" tb-append argv i @ 8 * + @ dup strlen tb-append
                     end
-                else a @ n @ "-l" starts_with? if
+                elif a @ n @ "-l" starts_with? if
                     a @ 2 + n @ 2 - tb-lib
-                else a @ n @ "-L" starts_with? a @ n @ "-Wl," starts_with? or if
+                elif a @ n @ "-L" starts_with? a @ n @ "-Wl," starts_with? or if
                     a @ n @ tb-quoted
-                else a @ n @ "-I" s= a @ n @ "-D" s= or a @ n @ "-o" s= or a @ n @ "--artifact" s= or if
+                elif a @ n @ "-I" s= a @ n @ "-D" s= or a @ n @ "-o" s= or a @ n @ "--artifact" s= or if
                     skip 1 !
-                else a @ c@ '-' != a @ n @ link-file? and if
+                elif a @ c@ '-' != a @ n @ link-file? and if
                     a @ n @ tb-quoted
                 end
             end
@@ -72580,11 +72578,11 @@ word default-output
     pool-free @
     opt-asm @ if
         input-stem pool-str ".asm" pool-str
-    else art-kind @ 1 == if
+    elif art-kind @ 1 == if
         "lib" pool-str input-stem pool-str ".so" pool-str
-    else art-kind @ 2 == if
+    elif art-kind @ 2 == if
         "lib" pool-str input-stem pool-str ".a" pool-str
-    else art-kind @ 3 == if
+    elif art-kind @ 3 == if
         input-stem pool-str ".o" pool-str
     else
         "a.out" pool-str
@@ -77781,34 +77779,34 @@ word main
                 take @ 0 == opt @ 0 != and if a @ n @ note-option end
                 take @ 5 == if
                     take 0 !
-                else take @ 7 == if
+                elif take @ 7 == if
                     mprof-to a @ ! mprof-ton n @ !
                     take 0 !
-                else take @ 8 == if
+                elif take @ 8 == if
                     ctp-to a @ !
                     take 0 !
-                else take @ 9 == if
+                elif take @ 9 == if
                     cfg-path a @ !
                     take 0 !
-                else take @ 6 == if
+                elif take @ 6 == if
                     take-a @ take-n @ a @ n @ long-value
                     take 0 !
-                else take @ 1 == if
+                elif take @ 1 == if
                     a @ n @ add-inc
                     take 0 !
-                else take @ 2 == if
+                elif take @ 2 == if
                     a @ n @ add-define
                     take 0 !
-                else take @ 3 == if
+                elif take @ 3 == if
                     a @ n @ set-artifact
                     take 0 !
-                else take @ 4 == if
+                elif take @ 4 == if
                     out-path a @ !
                     take 0 !
-                else opt @ '-' == if
+                elif opt @ '-' == if
                     a @ n @ "--artifact" s= if
                         take 3 !
-                    else a @ n @ "--include" s= if
+                    elif a @ n @ "--include" s= if
                         take 1 !
                     else a @ n @ "--macro-profile" s= if
                         mprof-to "stderr" mprof-ton swap ! ! take 7 !
@@ -77825,43 +77823,43 @@ word main
                     else
                         a @ n @ long-option
                     end end end end end
-                else opt @ 'o' == if
+                elif opt @ 'o' == if
                     n @ 2 == if take 4 ! else out-path a @ 2 + ! end
-                else opt @ 'I' == if
+                elif opt @ 'I' == if
                     n @ 2 == if take 1 ! else a @ 2 + n @ 2 - add-inc end
-                else opt @ 'D' == if
+                elif opt @ 'D' == if
                     n @ 2 == if take 2 ! else a @ 2 + n @ 2 - add-define end
-                else opt @ 'l' == opt @ 'L' == or if
+                elif opt @ 'l' == opt @ 'L' == or if
                     # (for the linker: read again when it runs)
                     n @ 2 == if take 5 ! end
-                else a @ n @ "-Wl," starts_with? if
-                else a @ n @ "-h" s= if
+                elif a @ n @ "-Wl," starts_with? if
+                elif a @ n @ "-h" s= if
                     usage
-                else a @ n @ "-v" s= a @ n @ "-W" s= or if
+                elif a @ n @ "-v" s= a @ n @ "-W" s= or if
                     # (-v alone: level 1; -v N when N is a number)
                     a @ n @ "-v" s= i @ verbose-value? not and if
                         opt-verbose 1 !
                     else
                         take 6 ! take-a a @ ! take-n n @ !
                     end
-                else opt @ 'v' == if
+                elif opt @ 'v' == if
                     # (-vN)
                     "-v" a @ 2 + n @ 2 - long-value
-                else opt @ 'W' == if
+                elif opt @ 'W' == if
                     a @ 2 + n @ 2 - warn-option
-                else opt @ 'O' == n @ 3 == and a @ 2 + c@ '0' >= and a @ 2 + c@ '3' <= and if
+                elif opt @ 'O' == n @ 3 == and a @ 2 + c@ '0' >= and a @ 2 + c@ '3' <= and if
                     # (the last one counts: set after the options are read)
                     opt-oset 1 !
                     opt-olev a @ 2 + c@ '0' - 1 + !
-                else opt @ 0 != if
+                elif opt @ 0 != if
                     ct-tb-n @
                     with s in
                         "unknown option: " tb-append a @ n @ tb-append " (l2s --help lists them)" tb-append
                         ct-tb s @ + ct-tb-n @ s @ - l2s-die
                     end
-                else a @ n @ link-file? if
+                elif a @ n @ link-file? if
                     opt-linkf @ 0 == if opt-linkf a @ ! end
-                else input @ 0 != if
+                elif input @ 0 != if
                     "more than one input file" l2s-die
                 else
                     input a @ !

@@ -58,7 +58,7 @@ global __note_re
 # on its version).
 word assembler-note?
     __note_re @ 0 == if
-        "^\\S+:\\d+: (warning|note): " 0 regex_compile __note_re swap !
+        "^\\S+:\\d+: (warning|note): " 0 regex_compile __note_re!
     end
     __note_re @ -rot regex_search
 end

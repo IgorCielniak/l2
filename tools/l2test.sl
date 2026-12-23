@@ -707,7 +707,7 @@ word md-examples
                                     with s sn in
                                         ore @ t @ me @ + tn @ me @ - regex_search if
                                             g_doc_outputs @ s @ sn @ strlist_push
-                                            ore @ t @ me @ + 1 group strlist_push g_doc_outputs swap !
+                                            ore @ t @ me @ + 1 group strlist_push g_doc_outputs!
                                         end
                                         sl @ s @ sn @ strlist_push
                                         l @ ln @ ":L" str_cat t @ ms @ 10 count_byte 1 + int>s str_cat strlist_push
@@ -748,8 +748,8 @@ word json-esc
         n @ for
             a @ n @ + r@ - c@
             dup '"' == over '\\' == or if sb @ '\\' strbuf_append_char swap strbuf_append_char drop
-            else dup 10 == if drop sb @ "\\n" strbuf_append drop
-            else dup 32 < if
+            elif dup 10 == if drop sb @ "\\n" strbuf_append drop
+            elif dup 32 < if
                 sb @ "\\u00" strbuf_append over 16 / '0' + strbuf_append_char
                 swap 15 band dup 10 < if '0' else 87 end + strbuf_append_char drop
             else
@@ -766,7 +766,7 @@ end
 # their paths to sl.
 word doc-cases
     with out in
-        strlist_new g_doc_outputs swap !
+        strlist_new g_doc_outputs!
         strlist_new g_root @ g_rootn @ "README.md" join-path "README.md" md-examples
         strlist_new g_root @ g_rootn @ "docs" join-path ".md" 1 find-files
         with ex mds in
@@ -958,7 +958,7 @@ word discover
                     end
                 else str_free end
             end
-            cases @ g_cases swap !
+            cases @ g_cases!
         end
     end
     # by name (insertion sort, stable)
@@ -1286,7 +1286,7 @@ global g_detn
 #check [*, note, noten, det | detn] -> [*]
 # Sets the last check's note and details.
 word check
-    g_detn swap ! g_det swap ! g_noten swap ! g_note swap !
+    g_detn! g_det! g_noten! g_note!
 end
 
 #passed [*] -> [* | status]
@@ -1372,7 +1372,7 @@ word lcs-diff
                             with q in
                                 ops @ q @ 0 op@
                                 dup 0 == if drop sb @ " " strbuf_append a @ ops @ q @ 1 op@ strlist_get sb-line drop
-                                else 1 == if sb @ "-" strbuf_append a @ ops @ q @ 1 op@ strlist_get sb-line drop
+                                elif 1 == if sb @ "-" strbuf_append a @ ops @ q @ 1 op@ strlist_get sb-line drop
                                 else sb @ "+" strbuf_append b @ ops @ q @ 2 op@ strlist_get sb-line drop
                                 end
                             end
@@ -2422,7 +2422,7 @@ global g_requirements       # string list: a requirement's name, "1" or "0" (whe
 # or libNAME.so in the system's library directories.  The answer is kept.
 word requirement-met?
     with m mn in
-        g_requirements @ 0 == if strlist_new g_requirements swap ! end
+        g_requirements @ 0 == if strlist_new g_requirements! end
         -1 g_requirements @ strlist_len 2 / for
             g_requirements @ strlist_len 2 / r@ - 2 *
             with i in
@@ -2443,7 +2443,7 @@ word requirement-met?
             "/usr/lib" ln @ lnn @ ".so" str_cat join-path exists or
             "/usr/local/lib" ln @ lnn @ ".so" str_cat join-path exists or
         end
-        dup g_requirements @ m @ mn @ str_copy strlist_push rot if "1" else "0" end strlist_push g_requirements swap !
+        dup g_requirements @ m @ mn @ str_copy strlist_push rot if "1" else "0" end strlist_push g_requirements!
     end
 end
 
@@ -2709,7 +2709,7 @@ word ensure-libl2
             build-libl2 dup if
                 dup Proc.code@ if
                     format-proc "failed to build libl2s:\n"
-                    2swap str_cat g_l2_failuren swap ! g_l2_failure swap !
+                    2swap str_cat g_l2_failuren! g_l2_failure!
                 else drop end
             else drop end
             lk @ 0 >= if lk @ syscall.close drop end
@@ -2895,7 +2895,7 @@ global g_rdn
 word next-arg
     with nm nmn in
         g_ai @ 1 + argc >= if nm @ nmn @ " needs a value" str_cat arg-error end
-        g_ai @ 1 + g_ai swap !
+        1 g_ai+!
         g_ai @ argv@ dup strlen
     end
 end
@@ -2933,7 +2933,7 @@ word set-flags
             parts @ parts @ strlist_len r@ - strlist_get
             dup if str_copy fl @ -rot strlist_push fl swap ! else 2drop end
         end
-        fl @ g_flags swap !
+        fl @ g_flags!
     end
 end
 
@@ -2953,34 +2953,34 @@ end
 word handle-arg
     with a an in
         a @ an @ "-h" streq a @ an @ "--help" streq or if usage 0 syscall.exit_group drop end
-        a @ an @ "--list" streq if 1 g_list swap ! ret end
-        a @ an @ "--update" streq if 1 g_update swap ! ret end
+        a @ an @ "--list" streq if 1 g_list! ret end
+        a @ an @ "--update" streq if 1 g_update! ret end
         a @ an @ "--golden-asm" streq if print-golden-asm end
-        a @ an @ "--stop-on-fail" streq a @ an @ "-x" streq or if 1 g_stop swap ! ret end
-        a @ an @ "--ct-run-main" streq if 1 g_ctrm swap ! ret end
-        a @ an @ "--leak-check" streq if 1 g_leak swap ! ret end
-        a @ an @ "--script" streq if 1 g_script swap ! ret end
-        a @ an @ "--no-compile-examples" streq if 1 g_no_examples swap ! ret end
-        a @ an @ "-v" streq a @ an @ "--verbose" streq or if 1 g_verbose swap ! ret end
-        a @ an @ "-j" streq if "-j" next-arg parse-int-arg 1 max g_jobs swap ! ret end
-        a @ an @ "--jobs" opt-value if parse-int-arg 1 max g_jobs swap ! ret end 2drop
-        a @ an @ "-j" starts_with? an @ 2 > and if a @ 2 + an @ 2 - parse-int-arg 1 max g_jobs swap ! ret end
-        a @ an @ "--compiler" opt-value if str_copy g_compilern swap ! g_compiler swap ! ret end 2drop
+        a @ an @ "--stop-on-fail" streq a @ an @ "-x" streq or if 1 g_stop! ret end
+        a @ an @ "--ct-run-main" streq if 1 g_ctrm! ret end
+        a @ an @ "--leak-check" streq if 1 g_leak! ret end
+        a @ an @ "--script" streq if 1 g_script! ret end
+        a @ an @ "--no-compile-examples" streq if 1 g_no_examples! ret end
+        a @ an @ "-v" streq a @ an @ "--verbose" streq or if 1 g_verbose! ret end
+        a @ an @ "-j" streq if "-j" next-arg parse-int-arg 1 max g_jobs! ret end
+        a @ an @ "--jobs" opt-value if parse-int-arg 1 max g_jobs! ret end 2drop
+        a @ an @ "-j" starts_with? an @ 2 > and if a @ 2 + an @ 2 - parse-int-arg 1 max g_jobs! ret end
+        a @ an @ "--compiler" opt-value if str_copy g_compilern! g_compiler! ret end 2drop
         a @ an @ "--flags" opt-value if set-flags ret end 2drop
         a @ an @ "--libl2" opt-value if
             2dup "l2s" streq if 2drop ret end
             "argument --libl2: invalid choice: '" 2swap "' (choose from l2s)" s+3 arg-error ret
         end 2drop
-        a @ an @ "--build-dir" opt-value if g_bdn swap ! g_bd swap ! ret end 2drop
-        a @ an @ "--tests-dir" opt-value if g_tdn swap ! g_td swap ! ret end 2drop
-        a @ an @ "--examples-dir" opt-value if g_edn swap ! g_ed swap ! ret end 2drop
-        a @ an @ "--root" opt-value if g_rdn swap ! g_rd swap ! ret end 2drop
-        a @ an @ "--run-example" opt-value if g_run_example @ -rot strlist_push g_run_example swap ! ret end 2drop
-        a @ an @ "--extra" opt-value if g_extra @ -rot strlist_push g_extra swap ! ret end 2drop
-        a @ an @ "--runtime-timeout" opt-value if parse-secs g_timeout_ms swap ! ret end 2drop
-        a @ an @ "--durations" opt-value if parse-int-arg g_durations swap ! ret end 2drop
+        a @ an @ "--build-dir" opt-value if g_bdn! g_bd! ret end 2drop
+        a @ an @ "--tests-dir" opt-value if g_tdn! g_td! ret end 2drop
+        a @ an @ "--examples-dir" opt-value if g_edn! g_ed! ret end 2drop
+        a @ an @ "--root" opt-value if g_rdn! g_rd! ret end 2drop
+        a @ an @ "--run-example" opt-value if g_run_example @ -rot strlist_push g_run_example! ret end 2drop
+        a @ an @ "--extra" opt-value if g_extra @ -rot strlist_push g_extra! ret end 2drop
+        a @ an @ "--runtime-timeout" opt-value if parse-secs g_timeout_ms! ret end 2drop
+        a @ an @ "--durations" opt-value if parse-int-arg g_durations! ret end 2drop
         an @ 1 > if a @ c@ '-' == else 0 end if "unrecognized arguments: " a @ an @ str_cat arg-error end
-        g_patterns @ a @ an @ strlist_push g_patterns swap !
+        g_patterns @ a @ an @ strlist_push g_patterns!
     end
 end
 
@@ -3003,35 +3003,35 @@ end
 
 #parse-args [*] -> [*]
 word parse-args
-    strlist_new g_patterns swap !
-    strlist_new g_run_example swap !
-    strlist_new g_extra swap !
-    strlist_new g_flags swap !
-    300000 g_timeout_ms swap !
-    0 g_jobs swap !
-    "tests" g_tdn swap ! g_td swap !
-    "examples" g_edn swap ! g_ed swap !
-    "build" g_bdn swap ! g_bd swap !
-    1 g_ai swap !
+    strlist_new g_patterns!
+    strlist_new g_run_example!
+    strlist_new g_extra!
+    strlist_new g_flags!
+    300000 g_timeout_ms!
+    0 g_jobs!
+    "tests" g_tdn! g_td!
+    "examples" g_edn! g_ed!
+    "build" g_bdn! g_bd!
+    1 g_ai!
     while g_ai @ argc < do
         g_ai @ argv@ dup strlen
         2dup arg_commented? if
             # (commented out: --/update is not --update; -/j 4 drops the 4 too)
-            valued-option? g_ai @ 1 + argc < and if g_ai @ 1 + g_ai swap ! end
+            valued-option? g_ai @ 1 + argc < and if 1 g_ai+! end
         else
             handle-arg
         end
-        g_ai @ 1 + g_ai swap !
+        1 g_ai+!
     end
     g_rdn @ if
         g_rd @ g_rdn @ realpath if str_free "the root is not a directory" arg-error 0 0 end
     else
         4096 alloc dup 4096 syscall.getcwd drop dup strlen
     end
-    g_rootn swap ! g_root swap !
-    g_td @ g_tdn @ resolve g_testsn swap ! g_tests swap !
-    g_ed @ g_edn @ resolve g_examplesn swap ! g_examples swap !
-    g_bd @ g_bdn @ resolve g_buildn swap ! g_build swap !
+    g_rootn! g_root!
+    g_td @ g_tdn @ resolve g_testsn! g_tests!
+    g_ed @ g_edn @ resolve g_examplesn! g_examples!
+    g_bd @ g_bdn @ resolve g_buildn! g_build!
 end
 
 #env-flag [*, name | namen] -> [* | flag]
@@ -3048,12 +3048,12 @@ end
 # Everything the options imply: the build directory, the compiler, the
 # environment, keystone, the number of jobs and colors.
 word setup
-    g_build @ g_buildn @ g_root @ g_rootn @ "build" join-path streq g_build_default swap !
+    g_build @ g_buildn @ g_root @ g_rootn @ "build" join-path streq g_build_default!
     g_build @ g_buildn @ g_root @ g_rootn @ under? if
         g_build @ g_rootn @ + 1 + g_buildn @ g_rootn @ - 1 -
     else "" end
-    g_build_reln swap ! g_build_rel swap !
-    g_build @ g_buildn @ "_doc_examples" join-path g_docdirn swap ! g_docdir swap !
+    g_build_reln! g_build_rel!
+    g_build @ g_buildn @ "_doc_examples" join-path g_docdirn! g_docdir!
     g_build @ g_buildn @ str_copy mkdir_p drop
     # (commands run in the root, as test.py's)
     g_root @ g_rootn @ str_copy drop syscall.chdir drop
@@ -3063,28 +3063,28 @@ word setup
             sl @ e @ @ dup strlen strlist_push sl swap !
             e @ 8 + e swap !
         end
-        sl @ g_base_env swap !
+        sl @ g_base_env!
     end
     # the compiler: --compiler, else $L2C, else selfhost/l2s
     g_compiler @ not if
         g_base_env @ "L2C" env-get if dup 0 == if 2drop "selfhost/l2s" end else 2drop "selfhost/l2s" end
-        g_compilern swap ! g_compiler swap !
+        g_compilern! g_compiler!
     end
-    g_compiler @ g_compilern @ resolve g_compilern swap ! g_compiler swap !
+    g_compiler @ g_compilern @ resolve g_compilern! g_compiler!
     # an ARM host runs the programs under qemu-x86_64 (or $L2_QEMU)
     65 6 * alloc dup syscall.uname drop 260 + dup strlen
     with m mn in
         m @ mn @ to_lower 2dup "arm" starts_with? -rot "aarch" starts_with? or if
             g_base_env @ "L2_QEMU" env-get not if 2drop "qemu-x86_64" end
-            g_qemun swap ! g_qemu swap !
+            g_qemun! g_qemu!
         end
     end
-    "L2_CHECK_RSTACK" env-flag g_rstack_env swap !
+    "L2_CHECK_RSTACK" env-flag g_rstack_env!
     g_root @ g_rootn @ "tools/vendor/libkeystone.so" join-path 2dup exists if
-        g_ksn swap ! g_ks swap !
+        g_ksn! g_ks!
     else 2drop end
-    g_jobs @ 0 == if cpu_count g_jobs swap ! end
-    1 isatty g_base_env @ "NO_COLOR" env-get nip nip not and g_color swap !
+    g_jobs @ 0 == if cpu_count g_jobs! end
+    1 isatty g_base_env @ "NO_COLOR" env-get nip nip not and g_color!
 end
 
 word main

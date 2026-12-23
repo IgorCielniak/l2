@@ -65,9 +65,9 @@ end
 #lev-args [*, file, file_len, text, text_len, keys, keys_len, size, size_len, args | args_len] -> [*]
 # lev with more arguments (split at spaces) before the file.
 word lev-args
-    32 split_char __lev_args swap !
+    32 split_char __lev_args!
     lev
-    __lev_args @ strlist_free __lev_args 0 !
+    __lev_args @ strlist_free 0 __lev_args!
 end
 
 #edits [*, text, text_len, keys, keys_len, expected | expected_len] -> [*]
@@ -1182,7 +1182,7 @@ test "scripting: a script's modes, keys"
     # keys: typed as if by the user
     "m.txt" "a\nb\nc\nd\n" "zz" "6x40" lev out "3:1" assert-contains
     "m.txt" "a\nb\nc\nd\n" ":l2 \"nope\" mode-enter\r" "6x40" lev last-row "no mode nope" assert-contains
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 test "an L2 file: :rename"
@@ -1269,7 +1269,7 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
     "s.txt" "abc\n" ":note\r" "10x40" lev out " 1 one\n 2 two\n~\n [notes] " assert-contains
     "s.txt" "abc\n" ":echo2\r" "10x40" lev out "from-run\n[exited 0]\n" assert-contains
     # :source FILE
-    "NONE" drop __lev_init swap !
+    "NONE" drop __lev_init!
     "more.sl" "\"hey\" q( \"hey there\" message ) command\n" write-scratch 2drop
     "s.txt" "abc\n" ":source more.sl\r:hey\r" "6x40" lev last-row "hey there" assert-str=
     "s.txt" "abc\n" ":hey\r" "6x40" lev last-row "not a command: hey" assert-str=
@@ -1304,7 +1304,7 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
     "p4.sl" "\"write\" q( \"p4 wrote\" message ) on\n" write-scratch 2drop
     "s.txt" "abc\n" ":so p4.sl\r:w\r" "6x60" lev last-row "p4 wrote" assert-str=
     "s.txt" "abc\n" ":so p4.sl\r:so p4.sl\r:unload p4.sl\r:w\r" "6x60" lev last-row "\"s.txt\" 1L, 4B written" assert-str=
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 test "windows: sizes and places"
@@ -1701,7 +1701,7 @@ test "the help: :help, F1, topics, keys and commands looked up, q"
     out "OTHER KEYS" assert-contains out "  <C-t>               says hi (init.sl)" assert-contains
     out "  x                   (init.sl)" assert-contains out "  x <Del>" assert-not-contains
     "s.txt" text3 ":help :hey\r" "8x80" lev out "  :hey                (init.sl)" assert-contains
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 test "on a pseudo-terminal"

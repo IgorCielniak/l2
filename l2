@@ -1,15 +1,15 @@
 #!/bin/sh
 # l2: the L2 toolchain's entry point in a checkout (`./l2 help` lists the
 # commands).  The driver is tools/l2.sl, an L2 program make builds into
-# build/l2; this runs it, building it first with build/l2c when it is
+# build/l2; this runs it, building it first with selfhost/l2s when it is
 # missing or older than tools/l2.sl.  An install's l2 is the driver itself.
 root=$(dirname "$(readlink -f "$0")")
 driver="$root/build/l2"
 if [ ! -x "$driver" ] || [ "$root/tools/l2.sl" -nt "$driver" ]; then
-    if [ ! -x "$root/build/l2c" ]; then
-        echo "l2: $root/build/l2c is missing (make builds it)" >&2
+    if [ ! -x "$root/selfhost/l2s" ]; then
+        echo "l2: $root/selfhost/l2s is missing (./build.sh or make builds it)" >&2
         exit 1
     fi
-    "$root/build/l2c" "$root/tools/l2.sl" --no-cache --temp-dir "$root/build/tools" -o "$driver" >/dev/null || exit 1
+    "$root/selfhost/l2s" "$root/tools/l2.sl" --no-cache --temp-dir "$root/build/tools" -o "$driver" >/dev/null || exit 1
 fi
 exec "$driver" "$@"

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build keystone as a static library, tools/vendor/libkeystone.a, from its
-# source (x86 only).  With it, `make` links keystone into l2c, and l2s links
-# it into the helper that assembles its compile-time :asm words, so neither
-# loads libkeystone.so at run time.
+# source (x86 only).  With it, l2s links keystone into the helper that
+# assembles its compile-time :asm words (and `make l2c` into the retired
+# l2c), so neither loads libkeystone.so at run time.
 #
 # Keystone is GPLv2: a binary that links it is a combined work under the
 # GPL.  The library is built here, not kept in the repository.

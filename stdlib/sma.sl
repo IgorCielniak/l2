@@ -12,6 +12,90 @@ sized_global __sma_blocks 24
 # (its lock, once threads run: core.sl's _tls_lock)
 global __sma_lock
 
+# [ slots slot_count used ]
+# A hash table of open addressing from a block's address to its entry's index plus 1 (0: a free
+# slot, -1: one a block was freed from), so that sfree and srealloc find a block at once.  Used
+# counts the slots not free; the table is made again when 3/4 of its slots are, and with each
+# resizing of the entries.
+sized_global __sma_hash 24
+
+#__sma_hhome [* | ptr] -> [* | slot]
+# The slot a block's probe starts at.
+word __sma_hhome 4 shr 0x9E3779B97F4A7C15 * 32 shr __sma_hash 8 + @ 1 - band end
+
+#__sma_hprobe [* | ptr] -> [* | slot]
+# The slot of ptr's entry, or -1.
+word __sma_hprobe
+    __sma_hash 8 + @ 0 == if drop -1 ret end
+    dup __sma_hhome
+    with p s in
+        begin
+            __sma_hash @ s @ 8 * + @
+            dup 0 == if drop -1 ret end
+            dup 0 > if
+                1 - __sma_entry @ p @ == if s @ ret end
+            else
+                drop
+            end
+            s s @ 1 + __sma_hash 8 + @ 1 - band !
+        again
+    end
+end
+
+#__sma_hfind [* | ptr] -> [* | index]
+# The index of ptr's entry, or -1.
+word __sma_hfind
+    __sma_hprobe dup 0 < if ret end
+    8 * __sma_hash @ + @ 1 -
+end
+
+#__sma_hput [*, ptr | index] -> [*]
+# Records ptr's entry in the first slot of its probe that is not taken.
+word __sma_hput
+    with p idx in
+        p @ __sma_hhome
+        with s in
+            while __sma_hash @ s @ 8 * + @ 0 > do
+                s s @ 1 + __sma_hash 8 + @ 1 - band !
+            end
+            __sma_hash @ s @ 8 * + dup @ 0 == if __sma_hash 16 + dup @ 1 + ! end
+            idx @ 1 + !
+        end
+    end
+end
+
+#__sma_hdel [* | ptr] -> [*]
+# Takes ptr out of the table.
+word __sma_hdel
+    __sma_hprobe dup 0 < if drop ret end
+    8 * __sma_hash @ + -1 !
+end
+
+#__sma_hfree [*] -> [*]
+word __sma_hfree
+    __sma_hash @ if __sma_hash @ __sma_hash 8 + @ 8 * free end
+    __sma_hash 0 ! __sma_hash 8 + 0 ! __sma_hash 16 + 0 !
+end
+
+#__sma_hrebuild [*] -> [*]
+# The table made again from the live entries, with 4 slots for each entry of the table.
+word __sma_hrebuild
+    __sma_hfree
+    __sma_blocks 16 + @ 4 * 32 max
+    dup 8 * alloc dup 2 pick 8 * memzero
+    __sma_hash swap ! __sma_hash 8 + swap !
+    0 while dup __sma_blocks @ < do
+        dup __sma_entry @ over __sma_hput
+        1 +
+    end drop
+end
+
+#__sma_hcheck [*] -> [*]
+# Makes the table again when it is 3/4 full (a probe needs a free slot to end).
+word __sma_hcheck
+    __sma_hash 16 + @ 4 * __sma_hash 8 + @ 3 * > if __sma_hrebuild end
+end
+
 #__sma_entry [* | i] -> [* | addr]
 # The address of table entry i.
 word __sma_entry 16 * __sma_blocks 8 + @ + end
@@ -22,9 +106,10 @@ word __sma_resize
     __sma_blocks 16 + @ 0 == if
         dup 16 * alloc __sma_blocks 8 + swap !
     else
-        __sma_blocks 8 + @ __sma_blocks 16 + @ 16 * 3 pick 16 * realloc __sma_blocks 8 + swap !
+        __sma_blocks 8 + @ __sma_blocks 16 + @ 16 * 2 pick 16 * realloc __sma_blocks 8 + swap !
     end
     __sma_blocks 16 + swap !
+    __sma_hrebuild
 end
 
 #__salloc_locked [* | size] -> [* | ptr]
@@ -43,11 +128,13 @@ word __salloc
     __sma_blocks @ __sma_blocks 16 + @ >= if
         __sma_blocks 16 + @ 2 * 16 max __sma_resize
     end
+    __sma_hcheck
     dup alloc
     with size p in
         __sma_blocks @ __sma_entry
         dup p @ !
         8 + size @ !
+        p @ __sma_blocks @ __sma_hput
         __sma_blocks @ 1 + __sma_blocks swap !
         p @
     end
@@ -61,28 +148,21 @@ word sfree
     _threads_on? if __sfree_locked else __sfree end
 end noinline
 
-#__sma_find [* | ptr] -> [* | index]
-# The index of ptr's entry, or -1.
-word __sma_find
-    __sma_blocks @
-    while dup 0 > do
-        1 -
-        dup __sma_entry @ 2 pick == if nip ret end
-    end
-    2drop -1
-end
-
 #__sfree [* | ptr] -> [*]
 # sfree without the lock.
 word __sfree
-    __sma_find
+    __sma_hfind
     dup 0 < if drop ret end          # not a block of ours
     with i in
-        i @ __sma_entry dup @ swap 8 + @ free
+        i @ __sma_entry dup @ __sma_hdel dup @ swap 8 + @ free
         __sma_blocks @ 1 - __sma_blocks swap !
         # the last entry takes its place
-        __sma_blocks @ __sma_entry i @ __sma_entry 16 memcpy 2drop
+        i @ __sma_blocks @ != if
+            __sma_blocks @ __sma_entry @ __sma_hprobe 8 * __sma_hash @ + i @ 1 + !
+            i @ __sma_entry __sma_blocks @ __sma_entry 16 memcpy 2drop
+        end
         __sma_blocks @ 0 == if
+            __sma_hfree
             __sma_blocks 8 + @ __sma_blocks 16 + @ 16 * free
             __sma_blocks 8 + 0 !
             __sma_blocks 16 + 0 !
@@ -104,13 +184,18 @@ word __srealloc_locked __sma_lock _tls_lock __srealloc __sma_lock _tls_unlock en
 #__srealloc [*, ptr | new_size] -> [* | new_ptr]
 # srealloc without the lock.
 word __srealloc
-    swap __sma_find
+    swap __sma_hfind
     dup 0 < if 2drop 0 ret end
-    __sma_entry
-    with new e in
-        e @ @ e @ 8 + @ new @ realloc
-        e @ over !
-        new @ e @ 8 + swap !
+    __sma_hcheck
+    with new idx in
+        idx @ __sma_entry
+        with e in
+            e @ @ __sma_hdel
+            e @ @ e @ 8 + @ new @ realloc
+            e @ over !
+            new @ e @ 8 + swap !
+            dup idx @ __sma_hput
+        end
     end
 end
 

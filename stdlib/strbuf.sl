@@ -128,8 +128,8 @@ word strbuf_append_char
     end
 end
 
-# strbuf_append_digits [*, sb | n] -> [* | sb]
 # Appends a non-negative n in decimal.
+#strbuf_append_digits [*, sb | n] -> [* | sb]
 word strbuf_append_digits
     # the number of digits (powers of 10 up to n: 19 at most), room for
     # them all at once, then the digits from the last

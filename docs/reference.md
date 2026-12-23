@@ -1233,7 +1233,7 @@ caught outside a generator puts back the ones of the `try`.
 | `memmove` | `[*, dst, src \| len] -> [*]`: the regions may overlap |
 | `memcmp` | `[*, a, b \| len] -> [* \| n]`: 0 when equal, else the difference of the first differing bytes (unsigned) |
 | `memeq` | `[*, a, b \| len] -> [* \| flag]` |
-| `memset` | `[*, addr, len \| byte] -> [*]` (also `memset_bytes`) |
+| `memset` | `[*, addr, len \| byte] -> [*]`: the low byte of `byte`, nothing for a `len` of 0 or less; unlike C's, it returns nothing (also `memset_bytes`) |
 | `memzero` | `[*, addr \| len] -> [*]` |
 | `mmap` | `[*, addr, len, prot, flags, fd \| offset] -> [* \| result]` |
 | `munmap` | `[*, addr \| len] -> [* \| result]` |

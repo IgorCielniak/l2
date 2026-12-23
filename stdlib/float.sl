@@ -105,7 +105,8 @@ import stdlib.sl
 } ;
 
 #float>int [* | xf] -> [* | x]
-# The double truncated toward zero to an integer.
+# The double truncated toward zero to an integer (a NaN, or a value past the
+# range of an integer, gives -2^63).
 :asm float>int {
     cvttsd2si rax, [r12]
     mov [r12], rax

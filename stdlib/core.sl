@@ -7,9 +7,9 @@
 };
 returns-twice
 
-#jmp [*, args ... | addr] -> [*, results ...]
 # Jumps to addr; the word there decides the effect.  Always inlined: the
 # word that uses it ends there (a tail jump), whatever the optimization.
+#jmp [*, args ... | addr] -> [*, results ... | r]
 inline :asm jmp {
     mov rax, [r12]
     add r12, 8
@@ -1143,8 +1143,8 @@ noreturn
 # Sets rand's state: the same seed gives the same numbers (0: the next rand seeds it from the time).
 word srand tls 8 + swap ! end
 
-# nrot [*, x1 ... xN-1, xN | N] -> [*, xN, xN-1 ... x2 | x1]
 # Reverses the order of the N cells below N.
+#nrot [*, x1 ... xN-1, xN | N] -> [*, xN, xN-1 ... x2 | x1]
 word nrot
     dup 1 + 1 swap for
         dup pick swap 2 +

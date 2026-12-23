@@ -263,7 +263,8 @@ end
 # ── Public API ────────────────────────────────────────────────
 
 #hm_set [*, hm, key | val] -> [* | hm]
-# Insert or update a key-value pair. Returns the (possibly moved) hm.
+# Insert or update a key-value pair. Returns hm: the same address, as the header
+# stays where it is when the map grows.
 word hm_set
     >r >r   # r0 = val, r1 = key, stack: [* | hm]
     # Return stack: [... | val | key] (key on top, 0 rpick=key, 1 rpick=val)

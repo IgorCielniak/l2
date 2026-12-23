@@ -20,10 +20,10 @@ compile-only
 word gvars-escape
     dup 0x80 < if
         gvars-hex
-    else dup 0x800 < if
+    elif dup 0x800 < if
         dup 64 / 0xc0 + gvars-hex
         swap 64 % 0x80 + gvars-hex string-append
-    else dup 0x10000 < if
+    elif dup 0x10000 < if
         dup 4096 / 0xe0 + gvars-hex
         over 64 / 64 % 0x80 + gvars-hex string-append
         swap 64 % 0x80 + gvars-hex string-append

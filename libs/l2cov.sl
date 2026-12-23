@@ -102,13 +102,13 @@ end
 
 #__lc_push [* | x] -> [*]
 # A cell at the end of the points.
-word __lc_push __lc_points @ swap da_push __lc_points swap ! end
+word __lc_push __lc_points @ swap da_push __lc_points! end
 
 #__lc_load [*, program, program_len, counts | counts_len] -> [* | ok]
 # The points of PROGRAM.covmap, each run or not as COUNTS says; 0 (the
 # error said) when a file cannot be read.
 word __lc_load
-    64 da_new __lc_points swap !
+    64 da_new __lc_points!
     with pa pn ca cn in
         pa @ pn @ ".covmap" str_cat
         with ma mn in
@@ -163,19 +163,19 @@ end
 # The files (their paths, highest lines and lines' states) and the words
 # that ran, from the points.
 word __lc_index
-    64 smap_new_borrowed __lc_files swap !
-    strlist_new __lc_paths swap !
-    16 da_new __lc_maxl swap !
-    64 smap_new_borrowed __lc_words swap !
+    64 smap_new_borrowed __lc_files!
+    strlist_new __lc_paths!
+    16 da_new __lc_maxl!
+    64 smap_new_borrowed __lc_words!
     __lc_points @ da_len 6 / 0
     with n i in
         while i @ n @ < do
             i @ 0 __lc_point i @ 1 __lc_point
             with a l in
                 __lc_files @ a @ l @ smap_get nip not if
-                    __lc_files @ a @ l @ __lc_paths @ strlist_len smap_set __lc_files swap !
-                    __lc_paths @ a @ l @ strlist_push __lc_paths swap !
-                    __lc_maxl @ 0 da_push __lc_maxl swap !
+                    __lc_files @ a @ l @ __lc_paths @ strlist_len smap_set __lc_files!
+                    __lc_paths @ a @ l @ strlist_push __lc_paths!
+                    __lc_maxl @ 0 da_push __lc_maxl!
                 end
                 drop
             end
@@ -188,16 +188,16 @@ word __lc_index
             with a l in
                 __lc_words @ a @ l @ smap_get drop nip i @ 5 __lc_point or
                 with v in
-                    __lc_words @ a @ l @ v @ smap_set __lc_words swap !
+                    __lc_words @ a @ l @ v @ smap_set __lc_words!
                 end
             end
             i i @ 1 + !
         end
         # (each file's lines: a byte each, 0 none, 1 not run, 2 run)
-        16 da_new __lc_state swap !
+        16 da_new __lc_state!
         i 0 !
         while i @ __lc_paths @ strlist_len < do
-            __lc_state @ __lc_maxl @ i @ da_get 2 + alloc da_push __lc_state swap !
+            __lc_state @ __lc_maxl @ i @ da_get 2 + alloc da_push __lc_state!
             i i @ 1 + !
         end
         i 0 !
@@ -429,7 +429,7 @@ word l2cov_run
             i i @ 1 + !
         end
         pos @ strlist_len 0 == if __lc_usage puts 2 ret end
-        4096 strbuf_new __lc_out swap !
+        4096 strbuf_new __lc_out!
         pos @ 0 strlist_get
         pos @ strlist_len 1 > if pos @ 1 strlist_get else "l2cov.out" end
         __lc_load not if

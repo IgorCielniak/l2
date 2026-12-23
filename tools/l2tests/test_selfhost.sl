@@ -334,7 +334,7 @@ word boot-min
     with d dn in
         g_min_dir d @ ! g_min_dirn dn @ !
         "selfhost/l2s_min.sl" d @ dn @ 0 bootstrap
-        g_min_failn swap ! g_min_fail swap !
+        g_min_failn! g_min_fail!
     end
 end
 
@@ -347,7 +347,7 @@ word boot-l2s
     with d dn in
         g_l2s_dir d @ ! g_l2s_dirn dn @ !
         "selfhost/l2s.sl" d @ dn @ 1 bootstrap
-        g_l2s_failn swap ! g_l2s_fail swap !
+        g_l2s_failn! g_l2s_fail!
     end
 end
 
@@ -747,7 +747,7 @@ word __collect
         t @ DT_DIR == if ret end
         p @ pn @ g_walk_sfx @ g_walk_sfxn @ ends_with? not if ret end
         p @ pn @ root nip drop-front "/build/" contains? if ret end
-        g_walk_sl @ p @ pn @ str_copy strlist_push g_walk_sl swap !
+        g_walk_sl @ p @ pn @ str_copy strlist_push g_walk_sl!
     end
 end
 
@@ -757,7 +757,7 @@ end
 # sorted (Path.rglob).
 word files-under
     with d dn x xn in
-        strlist_new g_walk_sl swap !
+        strlist_new g_walk_sl!
         g_walk_sfx x @ ! g_walk_sfxn xn @ !
         d @ dn @ root-path q( __collect ) walk drop
         g_walk_sl @ strlist_sort
@@ -1127,8 +1127,8 @@ word md-outputs
                     doc-source if
                         with x xn in
                             ore @ t @ pos @ + tn @ pos @ - regex_search if
-                                g_doc_texts @ x @ xn @ strlist_push g_doc_texts swap !
-                                g_doc_outs @ ore @ t @ pos @ + 1 group strlist_push g_doc_outs swap !
+                                g_doc_texts @ x @ xn @ strlist_push g_doc_texts!
+                                g_doc_outs @ ore @ t @ pos @ + 1 group strlist_push g_doc_outs!
                             end
                         end
                     else 2drop end
@@ -1334,7 +1334,7 @@ end
 @timeout 900000
 test "doc examples"
     need-l2s
-    strlist_new g_doc_texts swap ! strlist_new g_doc_outs swap !
+    strlist_new g_doc_texts! strlist_new g_doc_outs!
     "README.md" root-path md-outputs
     "docs" ".md" files-under
     with mds in mds @ strlist_len upto mds @ swap strlist_get md-outputs end end
@@ -2459,13 +2459,13 @@ global g_wlog
 # 0 0 0 at the end of its output.
 word next-line
     with fd in
-        g_wtmp @ 0 == if 4096 alloc g_wtmp swap ! end
+        g_wtmp @ 0 == if 4096 alloc g_wtmp! end
         begin
             g_wbuf @ strbuf_str 10 index_of_byte
             dup 0 >= if
                 with i in
                     g_wbuf @ strbuf_str drop i @ str_copy
-                    256 strbuf_new g_wbuf @ strbuf_str i @ 1 + drop-front strbuf_append g_wbuf swap !
+                    256 strbuf_new g_wbuf @ strbuf_str i @ 1 + drop-front strbuf_append g_wbuf!
                     1 ret
                 end
             end
@@ -2487,7 +2487,7 @@ word watch-until
                 2drop "--watch stopped before '" t @ tn @ str_cat "': " str_cat g_wlog @ joined str_cat fail-test ret
             end
             with l ln in
-                l @ ln @ "[watch]" starts_with? if g_wlog @ l @ ln @ strlist_push g_wlog swap ! end
+                l @ ln @ "[watch]" starts_with? if g_wlog @ l @ ln @ strlist_push g_wlog! end
                 l @ ln @ t @ tn @ contains? if ret end
             end
         again
@@ -2512,7 +2512,7 @@ word watch-log
             cmd @ nul @ w @ nul @ _cmd_fork3
             w @ syscall.close drop nul @ syscall.close drop
             with pid in
-                256 strbuf_new g_wbuf swap ! strlist_new g_wlog swap !
+                256 strbuf_new g_wbuf! strlist_new g_wlog!
                 r @ "watching" watch-until
                 "build/x.sl" ".hidden/x.sl" "sub/x.sl" 3 for d @ dn @ 2swap path_join "# changed\n" write-at end
                 r @ "changed" watch-until

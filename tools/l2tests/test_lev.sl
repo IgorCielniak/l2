@@ -65,9 +65,9 @@ end
 #lev-args [*, file, file_len, text, text_len, keys, keys_len, size, size_len, args | args_len] -> [*]
 # lev with more arguments (split at spaces) before the file.
 word lev-args
-    32 split_char __lev_args swap !
+    32 split_char __lev_args!
     lev
-    __lev_args @ strlist_free __lev_args 0 !
+    __lev_args @ strlist_free 0 __lev_args!
 end
 
 #edits [*, text, text_len, keys, keys_len, expected | expected_len] -> [*]
@@ -1182,7 +1182,7 @@ test "scripting: a script's modes, keys"
     # keys: typed as if by the user
     "m.txt" "a\nb\nc\nd\n" "zz" "6x40" lev out "3:1" assert-contains
     "m.txt" "a\nb\nc\nd\n" ":l2 \"nope\" mode-enter\r" "6x40" lev last-row "no mode nope" assert-contains
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 test "an L2 file: :rename"
@@ -1269,7 +1269,7 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
     "s.txt" "abc\n" ":note\r" "10x40" lev out " 1 one\n 2 two\n~\n [notes] " assert-contains
     "s.txt" "abc\n" ":echo2\r" "10x40" lev out "from-run\n[exited 0]\n" assert-contains
     # :source FILE
-    "NONE" drop __lev_init swap !
+    "NONE" drop __lev_init!
     "more.sl" "\"hey\" q( \"hey there\" message ) command\n" write-scratch 2drop
     "s.txt" "abc\n" ":source more.sl\r:hey\r" "6x40" lev last-row "hey there" assert-str=
     "s.txt" "abc\n" ":hey\r" "6x40" lev last-row "not a command: hey" assert-str=
@@ -1304,7 +1304,7 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
     "p4.sl" "\"write\" q( \"p4 wrote\" message ) on\n" write-scratch 2drop
     "s.txt" "abc\n" ":so p4.sl\r:w\r" "6x60" lev last-row "p4 wrote" assert-str=
     "s.txt" "abc\n" ":so p4.sl\r:so p4.sl\r:unload p4.sl\r:w\r" "6x60" lev last-row "\"s.txt\" 1L, 4B written" assert-str=
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 test "windows: sizes and places"
@@ -1701,7 +1701,7 @@ test "the help: :help, F1, topics, keys and commands looked up, q"
     out "OTHER KEYS" assert-contains out "  <C-t>               says hi (init.sl)" assert-contains
     out "  x                   (init.sl)" assert-contains out "  x <Del>" assert-not-contains
     "s.txt" text3 ":help :hey\r" "8x80" lev out "  :hey                (init.sl)" assert-contains
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 global __lev_fake           # the fake language server this test built (a path), or 0
@@ -1714,7 +1714,7 @@ global __lev_fake           # the fake language server this test built (a path),
 word fake-lsp
     with oa on in
         __lev_fake @ 0 == if
-            "fake_lsp" scratch-path str_copy drop __lev_fake swap !
+            "fake_lsp" scratch-path str_copy drop __lev_fake!
             l2s "tools/l2tests/lev_fake_lsp.sl" root-path cmd_arg "--no-cache" cmd_arg
             "--temp-dir" cmd_arg "fake-build" scratch-path cmd_arg
             "-o" cmd_arg __lev_fake @ dup strlen cmd_arg target-env 300000 cmd_timeout run
@@ -1754,7 +1754,7 @@ test "language servers: started for a file, initialize, shutdown and exit at the
     "a.fk" "def foo\n" "" "6x60" lev last-row "lsp (fake): no-such-lsp-xyz not found" assert-str=
     "a.fk" "def foo\n" ":e sub/b.fk\r:e a.fk\r" "6x60" lev last-row "lsp (fake): no-such-lsp-xyz not found" assert-not-contains
     "a.fk" "def foo\n" ":lsp\r" "16x100" lev out "fake: not running (:lsp restart)" assert-contains
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 test "language servers: one that ends started again"
@@ -1763,7 +1763,7 @@ test "language servers: one that ends started again"
     lsp-log "initialize\ninitialized\ndied\ninitialize\ninitialized\n" assert-contains
     "lsp.log" scratch-path unlink drop "die" scratch-path unlink drop
     "a.fk" "def foo\n" "j:lsp\r" "16x100" lev out "fake: running (pid" assert-contains
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 #sync-same [*, keys | keys_len] -> [*]
@@ -1805,7 +1805,7 @@ test "language servers: the text's changes (as ranges, whole), didSave, didClose
     "a.fk" "x bad\n" "dd" "6x40" lev last-row "" assert-str=
     # (a diagnostic's place underlined: undercurl, red, tui.sl's 576)
     "a.fk" "x bad\n" "" 0 5 cell-attr-keys "6x40" lev last-row "576" assert-str=
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 #nav-text [*] -> [*, addr | len]
@@ -1835,7 +1835,7 @@ test "language servers: K, gd, gD, gr (its list), a server that crashes started 
     "a.fk" "crash foo\n" "K" "10x60" lev last-row "lsp (fake): it ended (exit code 3); started again" assert-str=
     "a.fk" "crash foo\n" "KwK" "10x60" lev out "│hover foo│" assert-contains
     lsp-log "hover\ncrashed\ninitialize\ninitialized\ndidOpen v2\n" assert-contains lsp-log "didOpen v2\ninlayHint\nsemanticTokens\nhover\n" assert-contains
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 #line1 [*] -> [*, addr | len]
@@ -1870,7 +1870,7 @@ test "language servers: completion (Ctrl-N, a trigger character, snippets, Tab),
     "a.fk" "x\n" "if(a)" "8x40" lev last-row "-- INSERT --" assert-str=
     "a.fk" "x\n" "if(a^K" "8x40" lev last-row "-- INSERT --  f(a, b)" assert-str=
     lsp-log "signatureHelp\n" assert-contains
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 test "language servers: :rename (in the buffers and on the disk), :action (an edit, a command, resolved), :fmt"
@@ -1906,7 +1906,7 @@ test "language servers: :rename (in the buffers and on the disk), :action (an ed
     "a.fk" "a  \nb \nc\n" ":fmt\ru:w\r" "8x40" lev "a.fk" read-scratch "a  \nb \nc\n" assert-str=
     "a.fk" "a\n" ":fmt\r" "8x40" lev last-row "already formatted" assert-str=
     lsp-log "formatting\n" assert-contains
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 test "language servers: inlay hints, semantic tokens, :symbols, :wsymbols"
@@ -1935,7 +1935,7 @@ test "language servers: inlay hints, semantic tokens, :symbols, :wsymbols"
     "a.fk" "x\ndef foo\ndef bar\n" ":wsymbols\rfoo\r" "10x40" lev out "2:5  All" assert-contains
     lsp-log "documentSymbol\n" assert-contains lsp-log "workspaceSymbol\n" assert-contains
     "t.txt" "x\n" ":symbols\r" "10x40" lev last-row "symbols: no language server with symbols" assert-str=
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 test "language servers: L2 files through one with :set l2lsp, else analysed in lev"
@@ -1946,7 +1946,7 @@ test "language servers: L2 files through one with :set l2lsp, else analysed in l
     "p.sl" "import stdlib.sl\nword main bad 0 end\n" ":set l2lsp\rj" "8x40" lev last-row "bad word" assert-str=
     "p.sl" "import stdlib.sl\nword main bad 0 end\n" ":set l2lsp\rjwwK" "8x40" lev out "│hover bad│" assert-contains
     lsp-log "didOpen v1\n" assert-contains
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 test "grapheme clusters: drawn whole in their cells, the cursor, x and Backspace by cluster"
@@ -2036,7 +2036,7 @@ test "an L2 file: :effect, the words with a stack effect's shape in a picker"
     "\"l2\" \".sl\" \"" __lev_fake @ dup strlen str_cat " --log " str_cat "lsp.log" scratch-path str_cat "\" lsp-server\n" str_cat init
     "q.sl" "import stdlib.sl\n" ":set l2lsp\r:effect [* | a] -> [* | b]\r" "16x80" lev
     lsp-log "query effect:[* | a] -> [* | b]\n" assert-contains
-    __lev_init 0 !
+    0 __lev_init!
 end
 
 test "on a pseudo-terminal"

@@ -78,11 +78,11 @@ end
 word model-unary
     with a k in
         k @ 0 == if a @ mabs
-        else k @ 1 == if a @ 1 bxor
-        else k @ 2 == if a @ -1 bxor
-        else k @ 3 == if a @ 1 -
-        else k @ 4 == if a @ 1 +
-        else k @ 5 == if 0 a @ -
+        elif k @ 1 == if a @ 1 bxor
+        elif k @ 2 == if a @ -1 bxor
+        elif k @ 3 == if a @ 1 -
+        elif k @ 4 == if a @ 1 +
+        elif k @ 5 == if 0 a @ -
         else a @ 0 == end
     end
 end
@@ -92,8 +92,8 @@ end
 word model-division
     with a b k in
         k @ 0 == if a @ a @ b @ tdiv b @ * -
-        else k @ 1 == if a @ b @ tdiv
-        else k @ 2 == if a @ b @ udivmod nip
+        elif k @ 1 == if a @ b @ tdiv
+        elif k @ 2 == if a @ b @ udivmod nip
         else a @ b @ udivmod drop end
     end
 end
@@ -159,7 +159,7 @@ word fold-literal
             { 0 1 -1 2 3 7 -2 31 32 33 63 64 65 127 255 -64 4294967296 -4294967296
                 9223372036854775807 -9223372036854775808 9223372036854775806 -9223372036854775807 }
             g-pick-cell
-        else r @ 0.8 f< if
+        elif r @ 0.8 f< if
             -1000 1000 g-int
         else
             _py_rng @ 64 mt_getrandbits
@@ -206,7 +206,7 @@ word fold-expr
                     64 strbuf_new t @ tn @ +t " " +s unary-names 32 k @ item-at +s strbuf_detach
                     v @ k @ model-unary
                 end
-            else kind @ 0.3 f< if
+            elif kind @ 0.3 f< if
                 4 g-below
                 with k in
                     depth @ 1 - fold-expr
@@ -217,7 +217,7 @@ word fold-expr
                         a @ b @ k @ model-division
                     end
                 end
-            else kind @ 0.35 f< if
+            elif kind @ 0.35 f< if
                 depth @ 1 - fold-expr depth @ 1 - fold-expr depth @ 1 - fold-expr
                 with xt xtn x lt ltn lo ht htn hi in
                     64 strbuf_new xt @ xtn @ +t " " +s lt @ ltn @ +t " " +s ht @ htn @ +t " clamp" +s strbuf_detach

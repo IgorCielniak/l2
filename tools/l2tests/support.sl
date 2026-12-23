@@ -74,7 +74,7 @@ word root
     __sup_root @ 0 == if
         4096 alloc dup 4096 syscall.getcwd
         dup 0 <= if 2drop "." ret end
-        1 - __sup_rootn swap ! __sup_root swap !
+        1 - __sup_rootn! __sup_root!
     end
     __sup_root @ __sup_rootn @
 end
@@ -91,8 +91,8 @@ word scratch
         __sup_runner @ dup 0 == if drop getpid end int>s str_cat
         "/" str_cat getpid int>s str_cat
         2dup mkdir_p drop
-        __sup_scratchn swap ! __sup_scratch swap !
-        getpid __sup_scratch_pid swap !
+        __sup_scratchn! __sup_scratch!
+        getpid __sup_scratch_pid!
     end
     __sup_scratch @ __sup_scratchn @
 end
@@ -364,9 +364,9 @@ end
 word run
     dup 48 + @ 0 == if 600000 cmd_timeout end
     dup __sup_capture
-    dup __sup_status swap !
+    dup __sup_status!
     dup 0 < if drop -110 else exit_code end
-    __sup_code swap ! __sup_errn swap ! __sup_err swap ! __sup_outn swap ! __sup_out swap !
+    __sup_code! __sup_errn! __sup_err! __sup_outn! __sup_out!
     cmd_free
 end
 
@@ -536,8 +536,8 @@ word golden-doc
         __sup_gold @ if
             __sup_gold_name @ __sup_gold_namen @ a @ n @ streq if __sup_gold @ ret end
         end
-        a @ n @ golden-path __sup_read_json __sup_gold swap !
-        a @ n @ "" str_cat __sup_gold_namen swap ! __sup_gold_name swap !
+        a @ n @ golden-path __sup_read_json __sup_gold!
+        a @ n @ "" str_cat __sup_gold_namen! __sup_gold_name!
         __sup_gold @
     end
 end
@@ -599,7 +599,7 @@ word golden-report report golden end
 #main [*] -> [* | status]
 # Runs the tests, then removes the runner's scratch directories.
 word main
-    getpid __sup_runner swap !
+    getpid __sup_runner!
     run-tests
     "rm" cmd_new "-rf" cmd_arg
     "build/l2tests/scratch/" root-path getpid int>s str_cat cmd_arg

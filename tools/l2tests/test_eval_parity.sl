@@ -141,14 +141,14 @@ word __ep_visit
         "/" r @ rn @ str_cat "/build/" contains? if ret end
         r @ rn @ ".expected" companion root-path exists?
         r @ rn @ root-path meta-of "expect_compile_error" json_get truthy? or
-        if __ep_found @ r @ rn @ strlist_push __ep_found swap ! end
+        if __ep_found @ r @ rn @ strlist_push __ep_found! end
     end
 end
 
 #parity-programs [*] -> [* | sl]
 # The programs eval is compared on, as paths from the root, in order.
 word parity-programs
-    strlist_new __ep_found swap !
+    strlist_new __ep_found!
     "tests" root-path q( __ep_visit ) walk drop
     __ep_found @ strlist_sort
 end

@@ -1200,9 +1200,9 @@ word __fp_double
     with minus nsig x inf in
         __fp_m __fp_bits 0 == if
             0
-        else nsig @ x @ + 310 > if
+        elif nsig @ x @ + 310 > if
             inf @
-        else nsig @ x @ + -324 < if
+        elif nsig @ x @ + -324 < if
             0
         else
             __fp_d 1 __fp_set
@@ -1312,9 +1312,9 @@ word str>float
                                 end
                             end
                         end
-                    else c @ 46 == point @ not and inexp @ not and if
+                    elif c @ 46 == point @ not and inexp @ not and if
                         point 1 !
-                    else c @ 32 bor 101 == inexp @ not and ndig @ 0 > and if
+                    elif c @ 32 bor 101 == inexp @ not and ndig @ 0 > and if
                         inexp 1 !
                         i @ 1 + n @ < if
                             p @ i @ + 1 + c@

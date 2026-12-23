@@ -277,9 +277,9 @@ word __tui_csi
                     np @ 0 == if p1 p1 @ 10 * b @ 48 - + ! end
                     np @ 1 == if p2 p2 @ 10 * b @ 48 - + ! end
                     np @ 2 == if p3 p3 @ 10 * b @ 48 - + ! end
-                else b @ 59 == if
+                elif b @ 59 == if
                     np np @ 1 + !
-                else b @ 64 >= b @ 126 <= and if
+                elif b @ 64 >= b @ 126 <= and if
                     mouse @ if p1 @ p2 @ p3 @ b @ __tui_mouse_key i @ 1 + ret end
                     private @ if TUI_KEY_NONE i @ 1 + ret end
                     b @ 117 == if p1 @ p2 @ __tui_kitty_key i @ 1 + ret end
@@ -402,7 +402,7 @@ sized_global __tui_pfd 8        # a pollfd
 word __tui_write __tui_fd @ dup 0 == if drop 1 end -rot write_all drop end
 
 #__tui_on_winch [* | sig] -> [*]
-word __tui_on_winch drop __tui_winch 1 ! end
+word __tui_on_winch drop 1 __tui_winch! end
 callback void __tui_on_winch(int sig)
 
 #__tui_raw_mode [*] -> [* | ok]
@@ -431,7 +431,7 @@ end
 # right margin.
 word __tui_enter
     __tui_raw_mode not if 0 ret end
-    __tui_raw 1 !
+    1 __tui_raw!
     "\e[?1049h\e[?25l\e[?7l\e[2J" __tui_write
     __tui_mouse @ if "\e[?1002h\e[?1006h" __tui_write end
     __tui_paste @ if "\e[?2004h" __tui_write end
@@ -447,7 +447,7 @@ word __tui_leave
     __tui_kitty @ if "\e[<u" __tui_write end
     "\e[0m\e[0 q\e[?1002l\e[?1006l\e[?2004l\e[?1004l\e[?7h\e[?25h\e[?1049l" __tui_write
     0 21506 __tui_saved syscall.ioctl drop
-    __tui_raw 0 !
+    0 __tui_raw!
 end
 
 #__tui_on_fatal [* | sig] -> [*]
@@ -471,8 +471,8 @@ global __tui_crashed            # 1 once a fault came (a second one in the word:
 # terminal.
 word __tui_on_crash
     __tui_crashed @ not __tui_crash_word @ 0 != and if
-        __tui_crashed 1 ! __tui_crash_word @ call
-        __tui_crashed 0 !
+        1 __tui_crashed! __tui_crash_word @ call
+        0 __tui_crashed!
     end
     __tui_leave
     signal_default drop
@@ -504,7 +504,7 @@ end
 # once per fault until then).  For a signal (not a fault) a 0 left in
 # place of sig lets the program go on.  It runs inside a signal handler;
 # a fault in it ends the program.
-word tui_on_crash __tui_crash_word swap ! __tui_crashed 0 ! end
+word tui_on_crash __tui_crash_word! 0 __tui_crashed! end
 
 #tui_restore [*] -> [*]
 # The terminal given back as tui_end does, nothing freed: for a
@@ -553,7 +553,7 @@ word tui_init
     # (the screen is written to a copy of fd 1: a program that points fd 1
     # elsewhere for a while, to capture output, still draws, and a crash
     # then still restores the terminal)
-    __tui_fd @ 0 == if 1 1030 10 syscall.fcntl dup 0 < if drop 0 end __tui_fd swap ! end
+    __tui_fd @ 0 == if 1 1030 10 syscall.fcntl dup 0 < if drop 0 end __tui_fd! end
     __tui_enter not if 0 ret end
     1 __tui_signals
     1
@@ -568,7 +568,7 @@ word tui_end
     __tui_leave
     0 __tui_signals
     # (the guard told the program gave the terminal back: it ends quietly)
-    __tui_guard_fd @ if __tui_guard_fd @ "x" write_all drop __tui_guard_fd @ close drop __tui_guard_fd 0 ! end
+    __tui_guard_fd @ if __tui_guard_fd @ "x" write_all drop __tui_guard_fd @ close drop 0 __tui_guard_fd! end
 end
 
 global __tui_guard_fd           # the pipe's end to tui_guard's process (0: none)
@@ -639,7 +639,7 @@ end
 # TUI_KEY_WHEEL_DOWN).  While they are on the terminal does not select
 # text with the mouse (Shift and the mouse still do in most terminals).
 word tui_mouse
-    dup __tui_mouse swap !
+    dup __tui_mouse!
     __tui_raw @ if
         if "\e[?1002h\e[?1006h" else "\e[?1002l\e[?1006l" end __tui_write
     else
@@ -809,7 +809,7 @@ word tui_read_key
                 tui_next_key dup TUI_KEY_NONE != if ret end drop
                 continue
             end
-            __tui_winch @ if __tui_winch 0 ! TUI_KEY_RESIZE ret end
+            __tui_winch @ if 0 __tui_winch! TUI_KEY_RESIZE ret end
             t @ __tui_poll
             with r in
                 r @ -4 == if continue end
@@ -904,7 +904,7 @@ word tui_rgb
             __tui_nrgb @ 255 >= if rgb @ __tui_rgb_256 ret end
             __tui_nrgb @ 8 * __tui_rgbs + rgb @ !
             __tui_nrgb @ 256 +
-            __tui_nrgb __tui_nrgb @ 1 + !
+            1 __tui_nrgb+!
         end
     end
 end
@@ -1049,7 +1049,7 @@ global __tui_cl_n           # and their lengths
 # The number of the cluster with that text (a new one when it is not in
 # the table); 1 and up.
 word __tui_cluster_id
-    __tui_cl_s @ 0 == if 64 da_new __tui_cl_s swap ! 64 da_new __tui_cl_n swap ! end
+    __tui_cl_s @ 0 == if 64 da_new __tui_cl_s! 64 da_new __tui_cl_n! end
     with s n in
         0
         while dup __tui_cl_s @ da_len < do
@@ -1581,9 +1581,9 @@ word __tui_wrap_line
                     p @ le @ >= if
                         p sp @ 0 < if le @ else p @ end !
                         p le @ !
-                    else sp @ 0 >= if
+                    elif sp @ 0 >= if
                         p sp @ !
-                    else p @ at @ == if
+                    elif p @ at @ == if
                         s @ p @ + le @ p @ - grapheme_len p p @ rot + !
                     end
                     rows @ at @ da_push s @ at @ p @ __tui_row_end at @ - da_push

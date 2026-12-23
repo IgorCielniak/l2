@@ -45,7 +45,7 @@ end
 #__sma_hfind [* | ptr] -> [* | index]
 # The index of ptr's entry, or -1.
 word __sma_hfind
-    __sma_hprobe dup 0 < if ret end
+    __sma_hprobe ?ret
     8 * __sma_hash @ + @ 1 -
 end
 
@@ -74,7 +74,7 @@ end
 #__sma_hfree [*] -> [*]
 word __sma_hfree
     __sma_hash @ if __sma_hash @ __sma_hash 8 + @ 8 * free end
-    __sma_hash 0 ! __sma_hash 8 + 0 ! __sma_hash 16 + 0 !
+    0 __sma_hash! __sma_hash 8 + 0 ! __sma_hash 16 + 0 !
 end
 
 #__sma_hrebuild [*] -> [*]
@@ -83,7 +83,7 @@ word __sma_hrebuild
     __sma_hfree
     __sma_blocks 16 + @ 4 * 32 max
     dup 8 * alloc dup 2 pick 8 * memzero
-    __sma_hash swap ! __sma_hash 8 + swap !
+    __sma_hash! __sma_hash 8 + swap !
     0 while dup __sma_blocks @ < do
         dup __sma_entry @ over __sma_hput
         1 +
@@ -135,7 +135,7 @@ word __salloc
         dup p @ !
         8 + size @ !
         p @ __sma_blocks @ __sma_hput
-        __sma_blocks @ 1 + __sma_blocks swap !
+        1 __sma_blocks+!
         p @
     end
 end
@@ -155,7 +155,7 @@ word __sfree
     dup 0 < if drop ret end          # not a block of ours
     with i in
         i @ __sma_entry dup @ __sma_hdel dup @ swap 8 + @ free
-        __sma_blocks @ 1 - __sma_blocks swap !
+        -1 __sma_blocks+!
         # the last entry takes its place
         i @ __sma_blocks @ != if
             __sma_blocks @ __sma_entry @ __sma_hprobe 8 * __sma_hash @ + i @ 1 + !

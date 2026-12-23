@@ -74,7 +74,7 @@ const EV_BATCH 64
 #ev_new [*] -> [* | loop]
 # A new loop with no watchers (or a negative errno).
 word ev_new
-    poller_new dup 0 < if ret end
+    poller_new ?ret
     48 halloc
     tuck swap !
     dup 8 + 0 !

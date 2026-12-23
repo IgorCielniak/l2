@@ -571,22 +571,22 @@ word __fw-block-token
             else
                 blocks @ list-pop 2drop drop
             end
-        else lx @ "again" string-equal? if
+        elif lx @ "again" string-equal? if
             blocks @ list-length if blocks @ list-pop 2drop drop end
-        else lx @ "begin" string-equal? if
+        elif lx @ "begin" string-equal? if
             blocks @ -3 list-append drop
-        else lx @ "else" string-equal? if
+        elif lx @ "else" string-equal? if
             blocks @ list-length if
                 blocks @ list-last -2 >= if
                     blocks @ list-pop 2drop drop blocks @ line @ list-append drop
                 end
             end
-        else lx @ "if" string-equal? if
+        elif lx @ "if" string-equal? if
             blocks @ list-length if blocks @ list-last dup line @ == swap -4 == or else 0 end if
                 blocks @ list-pop 2drop drop
             end
             blocks @ -2 list-append drop
-        else lx @ __fw-opener-lex? if
+        elif lx @ __fw-opener-lex? if
             blocks @ -1 list-append drop
         end
     end

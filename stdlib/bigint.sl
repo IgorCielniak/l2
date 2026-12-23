@@ -432,7 +432,7 @@ word big_divmod
         b @ 8 + @ 0 == if 0 0 ret end
         a @ b @ __big_cmp_mag 0 < if
             0 0 __big_new a @ big_copy
-        else b @ 8 + @ 1 == if
+        elif b @ 8 + @ 1 == if
             a @ b @ 16 + @ __big_divmod_small big_from_int
         else
             a @ b @ __big_divmod_mag

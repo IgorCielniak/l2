@@ -30,6 +30,7 @@ import stdlib.sl
 import strbuf.sl
 import str.sl
 import arr.sl
+import quot.sl
 
 const DT_UNKNOWN 0
 const DT_DIR 4
@@ -763,7 +764,7 @@ word rm_tree
 end
 
 #walk [*, addr, len | fn] -> [* | res]
-# Calls the word at fn [*, path_addr, path_len | type] -> [*] for every
+# Calls the quotation fn [*, path_addr, path_len | type] -> [*] for every
 # file and directory under the directory (not the directory itself), a
 # directory before what is in it, names in order; type is DT_DIR, DT_REG,
 # DT_LNK, ...  Symbolic links are not followed.  The path is valid only
@@ -784,7 +785,7 @@ word walk
                             p @ pn @ is_dir? if DT_DIR else DT_REG end end
                             type swap !
                         end
-                        p @ pn @ type @ fn @ call
+                        p @ pn @ type @ fn @ qcall
                         type @ DT_DIR == if
                             p @ pn @ fn @ walk dup res @ 0 == and if res swap ! else drop end
                         end

@@ -444,7 +444,7 @@ word l2cov_run
         __lc_paths @ strlist_len dup da_new 0
         with sa sn nf order k in
             while k @ nf @ < do order @ k @ da_push order swap ! k k @ 1 + ! end
-            order @ &__lc_cmp da_sort_by drop
+            order @ q( __lc_cmp ) da_sort_by drop
             0 0
             with ran total in
                 k 0 !

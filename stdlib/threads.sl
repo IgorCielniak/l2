@@ -96,6 +96,7 @@ import stdlib.sl
 import linux.sl
 import hma.sl
 import errno.sl
+import quot.sl
 
 const THREAD_DATA_STACK 65536
 const THREAD_RETURN_STACK 65536
@@ -1054,14 +1055,14 @@ end
 word wg_free 32 free end
 
 #once [*, flag | fn] -> [*]
-# Calls the word at fn the first time any thread gets here with this flag
+# Calls the quotation fn the first time any thread gets here with this flag
 # (a cell holding 0 to start); later and concurrent callers wait until that
 # call has returned.
 word once
     with flag fn in
         flag @ atomic_load 2 == if ret end
         flag @ 0 1 atomic_cas if
-            fn @ call
+            fn @ qcall
             flag @ 2 atomic_store
             flag @ 2147483647 futex_wake drop
         else

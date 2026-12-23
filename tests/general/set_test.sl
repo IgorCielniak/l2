@@ -46,7 +46,7 @@ word main
     # 1000 members: the set grows several times
     0 while dup 1000 < do swap over 3 * iset_add drop swap 1 + end drop
     dup iset_len puti cr              # 1001 (-7, 0 and 0, 3, .. 2997)
-    0 over &sum_up iset_each puti cr    # 1498493
+    0 over q( sum_up ) iset_each puti cr    # 1498493
     0 while dup 1000 < do swap over 6 * iset_remove drop swap 1 + end drop
     dup iset_len puti cr              # 501
     1500 iset_has? puti cr               # 0 (even multiple of 3: removed)
@@ -79,7 +79,7 @@ word main
     "pear" sset_has? puti cr             # 0
     "pear" sset_add puti cr             # 1: back in
     dup sset_len puti cr              # 4
-    0 0 2 pick &count_str sset_each swap puti 32 putc puti cr   # 4 and 13 + 'a'+'p'+'k'
+    0 0 2 pick q( count_str ) sset_each swap puti 32 putc puti cr   # 4 and 13 + 'a'+'p'+'k'
     # many members: "k0" .. "k1999", then remove the even ones
     64 alloc with buf in
         0 while dup 2000 < do
@@ -108,7 +108,7 @@ word main
     # ── hm_each ──
     8 hm_new
     2 10 hm_set 3 100 hm_set 4 1000 hm_set
-    0 over &sum_pairs hm_each puti cr                # 4320
+    0 over q( sum_pairs ) hm_each puti cr                # 4320
     hm_free
     0
 end

@@ -44,6 +44,7 @@
 # (core.sl's tls, + 56).
 
 import mem.sl
+import quot.sl
 
 # Per-generator stack sizes: data stack, return stack, native stack.
 const GEN_STACK_SIZE 8192
@@ -289,11 +290,11 @@ end
 } ;
 
 #gen_each [*, gen | fn_ptr] -> [*]
-# Calls the word at fn_ptr with each value the generator yields, then frees
+# Calls the quotation fn_ptr with each value the generator yields, then frees
 # the generator.
 word gen_each
     with fn in
-        while dup gen_pull do fn @ call end
+        while dup gen_pull do fn @ qcall end
     end
     gen_free
 end

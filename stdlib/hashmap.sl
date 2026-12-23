@@ -20,6 +20,7 @@
 
 import mem.sl
 import math.sl
+import quot.sl
 
 # ── Hash function ─────────────────────────────────────────────
 
@@ -351,7 +352,7 @@ word hm_clear
 end
 
 #hm_each [*, hm | fn] -> [*]
-# Calls the word at fn with each live entry, in slot order: the key and
+# Calls the quotation fn with each live entry, in slot order: the key and
 # the value on top of the caller's stack, which fn takes (so it can
 # accumulate below them).  fn may delete entries but must not add any
 # (that can rehash the map).
@@ -361,7 +362,7 @@ word hm_each
             hm @ hm_flags i @ + c@ 1 == if
                 hm @ hm_keys i @ 8 * + @
                 hm @ hm_vals i @ 8 * + @
-                fn @ call
+                fn @ qcall
             end
             i i @ 1 + !
         end

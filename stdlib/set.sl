@@ -5,12 +5,12 @@
 #   7 iset_has? puti cr                                       # 1
 #   7 iset_remove drop
 #   dup iset_len puti cr                                   # 1
-#   &print_it iset_each                                      # each member, [* | x]
+#   q( print_it ) iset_each                                      # each member, [* | x]
 #
 #   16 sset_new
 #   "apple" sset_add drop  "pear" sset_add drop
 #   "apple" sset_has? puti cr                                 # 1
-#   &print_str sset_each                                     # each member, [*, addr | len]
+#   q( print_str ) sset_each                                     # each member, [*, addr | len]
 #   sset_free
 #
 # The integer set is a hashmap.sl map whose values are unused.  The string
@@ -40,6 +40,7 @@ import stdlib.sl
 import hashmap.sl
 import hma.sl
 import hash.sl
+import quot.sl
 
 # ── Integer sets ──────────────────────────────────────────────
 
@@ -77,13 +78,13 @@ word iset_remove hm_remove end
 word iset_clear hm_clear end
 
 #iset_each [*, set | fn] -> [*]
-# Calls the word at fn with each member on top of the caller's stack; fn
+# Calls the quotation fn with each member on top of the caller's stack; fn
 # takes the member.  fn may remove members but must not add any.
 word iset_each
     0 with s fn i in
         while i @ s @ hm_cap < do
             s @ hm_flags i @ + c@ 1 == if
-                s @ hm_keys i @ 8 * + @ fn @ call
+                s @ hm_keys i @ 8 * + @ fn @ qcall
             end
             i i @ 1 + !
         end
@@ -300,14 +301,14 @@ word sset_free
 end
 
 #sset_each [*, set | fn] -> [*]
-# Calls the word at fn with each member (addr len) on top of the caller's
+# Calls the quotation fn with each member (addr len) on top of the caller's
 # stack; fn takes the two cells.  fn may remove members but must not add
 # any.
 word sset_each
     0 with s fn i in
         while i @ s @ 8 + @ < do
             s @ __sset_slots i @ 32 * +
-            dup 8 + @ 1 u> if sset_slot_str fn @ call else drop end
+            dup 8 + @ 1 u> if sset_slot_str fn @ qcall else drop end
             i i @ 1 + !
         end
     end

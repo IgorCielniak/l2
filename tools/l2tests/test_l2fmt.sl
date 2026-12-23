@@ -243,7 +243,7 @@ end
 word repository-files
     strlist_new __fmt_files swap !
     "stdlib" sl-files "libs" sl-files "examples" sl-files
-    "tests" root-path &__fmt_visit walk drop
+    "tests" root-path q( __fmt_visit ) walk drop
     "extra_tests" sl-files
     __fmt_files @
 end

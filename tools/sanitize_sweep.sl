@@ -89,7 +89,7 @@ end
 # tests/**/*.sl, then tools/diagnostic_cases/*.sl, each sorted.
 word programs
     strlist_new sw_found swap !
-    "tests" root-path &visit walk drop
+    "tests" root-path q( visit ) walk drop
     sw_found @ strlist_sort
     with sl in
         sl @ strlist_len upto

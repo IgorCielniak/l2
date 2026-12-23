@@ -759,7 +759,7 @@ word files-under
     with d dn x xn in
         strlist_new g_walk_sl swap !
         g_walk_sfx x @ ! g_walk_sfxn xn @ !
-        d @ dn @ root-path &__collect walk drop
+        d @ dn @ root-path q( __collect ) walk drop
         g_walk_sl @ strlist_sort
     end
 end

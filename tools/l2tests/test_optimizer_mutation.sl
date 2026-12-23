@@ -136,7 +136,7 @@ end
 # absolute paths.
 word golden-programs
     strlist_new __mut_found swap !
-    "tests" root-path &__mut_visit walk drop
+    "tests" root-path q( __mut_visit ) walk drop
     __mut_found @ strlist_sort
 end
 

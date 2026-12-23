@@ -710,7 +710,7 @@ word load-entries
     g_paths @ strlist_len upto file-path rel-path g_rels @ -rot strlist_push g_rels swap ! end
     256 da_new g_ents swap !
     g_paths @ strlist_len upto scan-file end
-    g_ents @ da_data nents E 8 * &__ent_cmp sort_records
+    g_ents @ da_data nents E 8 * q( __ent_cmp ) sort_records
     # (the entries of a name after the first dropped)
     E 1024 * da_new 0
     with out kept in
@@ -1001,7 +1001,7 @@ word lib-search
                     end
                 end
             end
-            pairs @ da_data pairs @ da_len 2 / 16 &__hit_cmp sort_records
+            pairs @ da_data pairs @ da_len 2 / 16 q( __hit_cmp ) sort_records
             pairs @ da_len 2 / 1 + da_new
             pairs @ da_len 2 / upto 2 * 1 + pairs @ swap da_get da_push end
             pairs @ da_free
@@ -1394,7 +1394,7 @@ word load-ct
             end
         end
     end
-    g_ct @ da_data nct CE 8 * &__ct_cmp sort_records
+    g_ct @ da_data nct CE 8 * q( __ct_cmp ) sort_records
     # (of a name, the entry with the most lines)
     CE 256 * da_new 0
     with out kept in
@@ -1697,7 +1697,7 @@ word rank
                     dup 0 >= if pairs @ swap da_push i @ da_push pairs swap ! else drop end
                 end
             end
-            pairs @ da_data pairs @ da_len 2 / 16 &__hit_cmp sort_records
+            pairs @ da_data pairs @ da_len 2 / 16 q( __hit_cmp ) sort_records
             pairs @ da_len 2 / 1 + da_new
             pairs @ da_len 2 / upto 2 * 1 + pairs @ swap da_get da_push end
             pairs @ da_free
@@ -1769,7 +1769,7 @@ word all-search
                 end
             end
         end
-        pairs @ da_data pairs @ da_len 2 / 16 &__hit_cmp sort_records
+        pairs @ da_data pairs @ da_len 2 / 16 q( __hit_cmp ) sort_records
         pairs @ da_len 2 / 1 + da_new
         pairs @ da_len 2 / upto 2 * 1 + pairs @ swap da_get da_push end
         pairs @ da_free

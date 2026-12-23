@@ -36,7 +36,7 @@ word main
     dup gen_done? puti cr
     gen_free
     &squares gen_new foreach_gen show end gen_free
-    &count_to 2 gen_new_arg &show gen_each
+    &count_to 2 gen_new_arg q( show ) gen_each
     &fib gen_new foreach_gen show end gen_free
     # freed before it finished
     &count_to 100 gen_new_arg dup gen_next drop show gen_free

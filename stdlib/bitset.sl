@@ -14,6 +14,7 @@ import stdlib.sl
 import hma.sl
 import arr.sl
 import math.sl
+import quot.sl
 
 #bitset_new [* | n] -> [* | bs]
 # A set of the numbers 0 .. n - 1, all clear (free it with bitset_free).
@@ -100,12 +101,12 @@ word bitset_next
 end
 
 #__bitset_op [*, a, b | op] -> [* | a]
-# Combines b into a cell by cell with the word at op [*, x | y] -> [* | z]
+# Combines b into a cell by cell with the quotation op [*, x | y] -> [* | z]
 # (over the cells both have).
 word __bitset_op
     with a b op in
         a @ __bitset_cells b @ __bitset_cells min upto
-            1 + dup a @ swap cell@ over b @ swap cell@ op @ call
+            1 + dup a @ swap cell@ over b @ swap cell@ op @ qcall
             a @ -rot cell!
         end
         a @
@@ -123,12 +124,12 @@ word __bitset_andnot bnot band end
 
 #bitset_union [*, a | b] -> [* | a]
 # Adds every number of b to a.
-word bitset_union &__bitset_or __bitset_op end
+word bitset_union q( __bitset_or ) __bitset_op end
 
 #bitset_intersect [*, a | b] -> [* | a]
 # Keeps in a only the numbers b has too.
-word bitset_intersect &__bitset_and __bitset_op end
+word bitset_intersect q( __bitset_and ) __bitset_op end
 
 #bitset_subtract [*, a | b] -> [* | a]
 # Removes from a every number of b.
-word bitset_subtract &__bitset_andnot __bitset_op end
+word bitset_subtract q( __bitset_andnot ) __bitset_op end

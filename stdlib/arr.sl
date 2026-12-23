@@ -8,6 +8,7 @@
 # Growable dynamic arrays live in stdlib/dyn_arr.sl.
 
 import mem.sl
+import quot.sl
 
 # Helper: copy n qwords from src to dst
 #arr_copy_elements [*, dst, src | n] -> [*]
@@ -815,7 +816,7 @@ word map
     swap dup @
     for
         8 + dup
-        2 pick call
+        2 pick qcall
     end 2drop
 end
 
@@ -855,7 +856,7 @@ word __sort_ins
         while dup hi @ < do
             a @ over cell@ over
             with x j in
-                while j @ lo @ > if a @ j @ 1 - cell@ x @ f @ call 0 > else 0 end do
+                while j @ lo @ > if a @ j @ 1 - cell@ x @ f @ qcall 0 > else 0 end do
                     a @ j @ a @ j @ 1 - cell@ cell!
                     j -1 +!
                 end
@@ -875,7 +876,7 @@ word __sort_merge
         lo @ mid @ lo @
         with i j k in
             while i @ mid @ < j @ hi @ < and do
-                src @ j @ cell@ src @ i @ cell@ f @ call 0 < if
+                src @ j @ cell@ src @ i @ cell@ f @ qcall 0 < if
                     dst @ k @ src @ j @ cell@ cell! j 1 +!
                 else
                     dst @ k @ src @ i @ cell@ cell! i 1 +!

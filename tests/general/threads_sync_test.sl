@@ -14,7 +14,7 @@ word bump oncecount 1 atomic_add drop end
 word producer
     with base in
         100 for ch @ base @ 100 + r@ - chan_put drop end
-        onceflag &bump once
+        onceflag q( bump ) once
         wg @ wg_done
         0
     end

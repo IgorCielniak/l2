@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib: the words that take a callback (`map`, `sort_by`, `sort_records`, `da_each`, `da_map`,
+  `da_filter`, `da_sort_by`, `dq_each`, `walk`, `gen_each`, `hm_each`, `iset_each`, `sset_each`,
+  `smap_each`, `sm_each`, `sm_new_cmp`, `strlist_each`, `once`, `le_set_completer`) take a quotation,
+  run with `qcall`: `q( name )`, a static block that is never freed, not `&name`.
 - stdlib: tls.sl's result codes (`TLS_WANT_READ`, `TLS_WANT_WRITE`, `TLS_ERROR_SSL`,
   `TLS_ERROR_SYSCALL`, `TLS_ERROR`) are -2001 to -2005, not -1 to -6, which were errno numbers
   (dns.sl's `DNS_E_` codes are -1001 to -1007).

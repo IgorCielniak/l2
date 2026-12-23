@@ -59,7 +59,7 @@ test "a shared cache directory"
     # another build directory, the same shared cache
     "--temp-dir b -v 1 -o x" "shared" build-shared hit? assert-true
     asm-count 0 !
-    "shared" scratch-path &asm-in? walk drop
+    "shared" scratch-path q( asm-in? ) walk drop
     asm-count @ 0 assert>
     "b/.l2cache" scratch-path exists? assert-false
 end

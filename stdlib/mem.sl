@@ -526,15 +526,6 @@ word realloc
     end
 end
 
-#stack_pointer [*] -> [* | r12]
-# The data stack pointer (r12) as it was before this push.
-:asm stack_pointer {
-    mov rax, r12
-    sub r12, 8
-    mov [r12], rax
-}
-;
-
 #get_stack_top [*] -> [* | r12]
 # The data stack pointer (r12) as it was before this push (eval_env's argument).
 :asm get_stack_top {

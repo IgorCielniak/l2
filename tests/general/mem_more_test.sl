@@ -26,8 +26,8 @@ word data_stack
     with low high in
         low @ high @ < puti 32 putc
         high @ low @ - stack_soft_limit_bytes == puti 32 putc
-        stack_pointer dup low @ >= swap high @ <= and puti 32 putc
-        stack_pointer is_stack_addr? puti cr
+        get_stack_top dup low @ >= swap high @ <= and puti 32 putc
+        get_stack_top is_stack_addr? puti cr
     end
 end
 

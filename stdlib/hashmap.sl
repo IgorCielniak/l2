@@ -23,10 +23,6 @@ import math.sl
 
 # ── Hash function ─────────────────────────────────────────────
 
-#__hm_hash [* | key] -> [* | hash]
-# Integer hash (math.sl's SplitMix64 finalizer)
-word __hm_hash mix64 end
-
 # ── Accessors ─────────────────────────────────────────────────
 
 #hm_len [* | hm] -> [* | count]
@@ -198,7 +194,7 @@ end
     jae .done
     cmp byte [r14 + rcx], 1
     jne .skip
-    mov rax, [rdi + rcx*8]  ; the key, hashed as __hm_hash does
+    mov rax, [rdi + rcx*8]  ; the key, hashed as math.sl's mix64 does
     push rdx
     push rcx
     mov rcx, rax

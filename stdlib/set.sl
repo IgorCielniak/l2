@@ -24,7 +24,7 @@
 #
 # Each string-set slot also has a value cell, which sset_insert exposes:
 # sset_insert finds or adds a string and leaves its slot, whose value cell
-# (sset_value@ / sset_value!) can hold anything (intern.sl keeps ids
+# (sset_value / sset_value!) can hold anything (intern.sl keeps ids
 # there).  Slots move when the set grows: use a slot only until the next
 # sset_insert or sset_add.
 #
@@ -105,9 +105,9 @@ word __sset_slots 16 + @ end
 # The capacity minus 1, which wraps slot indexes.
 word __sset_mask 8 + @ 1 - end
 
-#sset_value@ [* | slot] -> [* | value]
+#sset_value [* | slot] -> [* | value]
 # The value cell of a slot from sset_insert.
-word sset_value@ 24 + @ end
+word sset_value 24 + @ end
 
 #sset_value! [*, slot | value] -> [*]
 # Sets the value cell of a slot from sset_insert.

@@ -8,23 +8,23 @@ import debug.sl
 # The table at blocks_ptr holds blocks_cap entries of [ ptr size ]; the first blocks_count are
 # live.  It doubles when full and halves when a quarter full, so a salloc or sfree reallocates
 # it only now and then.
-sized_global blocks 24
+sized_global __sma_blocks 24
 # (its lock, once threads run: core.sl's _tls_lock)
 global __sma_lock
 
 #__sma_entry [* | i] -> [* | addr]
 # The address of table entry i.
-word __sma_entry 16 * blocks 8 + @ + end
+word __sma_entry 16 * __sma_blocks 8 + @ + end
 
 #__sma_resize [* | cap] -> [*]
 # The table with cap entries (it holds the live ones, cap at least 1 and the count).
 word __sma_resize
-    blocks 16 + @ 0 == if
-        dup 16 * alloc blocks 8 + swap !
+    __sma_blocks 16 + @ 0 == if
+        dup 16 * alloc __sma_blocks 8 + swap !
     else
-        blocks 8 + @ blocks 16 + @ 16 * 3 pick 16 * realloc blocks 8 + swap !
+        __sma_blocks 8 + @ __sma_blocks 16 + @ 16 * 3 pick 16 * realloc __sma_blocks 8 + swap !
     end
-    blocks 16 + swap !
+    __sma_blocks 16 + swap !
 end
 
 #__salloc_locked [* | size] -> [* | ptr]
@@ -40,15 +40,15 @@ end noinline
 #__salloc [* | size] -> [* | ptr]
 # salloc without the lock.
 word __salloc
-    blocks @ blocks 16 + @ >= if
-        blocks 16 + @ 2 * 16 max __sma_resize
+    __sma_blocks @ __sma_blocks 16 + @ >= if
+        __sma_blocks 16 + @ 2 * 16 max __sma_resize
     end
     dup alloc
     with size p in
-        blocks @ __sma_entry
+        __sma_blocks @ __sma_entry
         dup p @ !
         8 + size @ !
-        blocks @ 1 + blocks swap !
+        __sma_blocks @ 1 + __sma_blocks swap !
         p @
     end
 end
@@ -64,7 +64,7 @@ end noinline
 #__sma_find [* | ptr] -> [* | index]
 # The index of ptr's entry, or -1.
 word __sma_find
-    blocks @
+    __sma_blocks @
     while dup 0 > do
         1 -
         dup __sma_entry @ 2 pick == if nip ret end
@@ -79,15 +79,15 @@ word __sfree
     dup 0 < if drop ret end          # not a block of ours
     with i in
         i @ __sma_entry dup @ swap 8 + @ free
-        blocks @ 1 - blocks swap !
+        __sma_blocks @ 1 - __sma_blocks swap !
         # the last entry takes its place
-        blocks @ __sma_entry i @ __sma_entry 16 memcpy 2drop
-        blocks @ 0 == if
-            blocks 8 + @ blocks 16 + @ 16 * free
-            blocks 8 + 0 !
-            blocks 16 + 0 !
-        elif blocks @ 4 * blocks 16 + @ <= blocks 16 + @ 32 > and if
-            blocks 16 + @ 2 / __sma_resize
+        __sma_blocks @ __sma_entry i @ __sma_entry 16 memcpy 2drop
+        __sma_blocks @ 0 == if
+            __sma_blocks 8 + @ __sma_blocks 16 + @ 16 * free
+            __sma_blocks 8 + 0 !
+            __sma_blocks 16 + 0 !
+        elif __sma_blocks @ 4 * __sma_blocks 16 + @ <= __sma_blocks 16 + @ 32 > and if
+            __sma_blocks 16 + @ 2 / __sma_resize
         end
     end
 end
@@ -116,8 +116,8 @@ end
 
 # salloc_dump [*] -> [*]
 word salloc_dump
-    blocks @ "blocks count: " write_buf puti cr cr
-    blocks 8 + @ dup "blocks buffer ptr: " write_buf puti cr cr
+    __sma_blocks @ "blocks count: " write_buf puti cr cr
+    __sma_blocks 8 + @ dup "blocks buffer ptr: " write_buf puti cr cr
     "blocks pairs: " puts
-    blocks @ 2 * memdump drop
+    __sma_blocks @ 2 * memdump drop
 end

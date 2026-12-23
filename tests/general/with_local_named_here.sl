@@ -13,7 +13,7 @@ word show-here
         here @ puti cr
         here @ 2 * puti cr
     end
-    here 58 split_char dup 0 strlist_get write_buf cr strlist_free
+    here 58 split_char dup 0 strlist_get puts strlist_free
 end
 
 word main

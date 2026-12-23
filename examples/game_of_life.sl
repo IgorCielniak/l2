@@ -117,15 +117,7 @@ word evolve
 end
 
 #clear_board [* | grid] -> [*]
-word clear_board
-    0
-    while dup CELLS < do
-        over over 8 * + 0 !
-        1 +
-    end
-    drop
-    drop
-end
+word clear_board CELLS 8 * memzero end
 
 #seed_glider [* | grid] -> [*]
 word seed_glider

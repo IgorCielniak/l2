@@ -128,15 +128,7 @@ word state_win!
 end
 
 #clear_board [* | board] -> [*]
-word clear_board
-    0
-    while dup CELLS < do
-        over over 8 * + 0 !
-        1 +
-    end
-    drop
-    drop
-end
+word clear_board CELLS 8 * memzero end
 
 #init_state [* | state] -> [*]
 word init_state

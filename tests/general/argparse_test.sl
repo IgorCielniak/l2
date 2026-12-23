@@ -66,7 +66,7 @@ word main
     "-v" "--mode" "755" "src" "dst" "extra" 6 parse
     "verbose" show "mode" show "force" show "source" show "target" show
     show_pos
-    dup 2 ap_pos write_buf cr
+    dup 2 ap_pos puts
     dup 3 ap_pos puti puti cr
     dup -1 ap_pos puti puti cr
 
@@ -74,8 +74,8 @@ word main
     "verbose" show "mode" show "dry-run" show
     dup "level" 1 ap_get_int puti puti cr
     dup "force" ap_flag? puti cr
-    dup "mode" "600" ap_get_or write_buf cr
-    dup "force" "no" ap_get_or write_buf cr
+    dup "mode" "600" ap_get_or puts
+    dup "force" "no" ap_get_or puts
 
     "--force" "--" "-v" "--mode" "x" 5 parse
     "force" show "verbose" show "mode" show show_pos
@@ -112,7 +112,7 @@ word main
     "--verbose=1" "a" "b" 3 parse
     "a" 1 parse
     0 parse
-    dup ap_error write_buf cr
+    dup ap_error puts
 
     # help: printed, and nothing else is checked
     "-h" 1 parse

@@ -47,9 +47,9 @@ word main
             ep @ w @ EPOLLOUT 66 poller_mod drop
             ep @ buf @ events
             ep @ -1 EPOLLIN 0 poller_mod puti cr
-            r @ syscall.close drop w @ syscall.close drop
+            r @ close drop w @ close drop
         end
-        ep @ syscall.close drop
+        ep @ close drop
         fds @ 16 free buf @ POLL_EVENT_SIZE 4 * free
     end
     0

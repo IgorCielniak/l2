@@ -102,7 +102,7 @@ word reader
     current_task task_status TASK_RUNNING == puti 32 putc
     16 alloc
     with buf in
-        pipe_r @ buf @ 16 syscall.read buf @ swap write_buf cr
+        pipe_r @ buf @ 16 syscall.read buf @ swap puts
         buf @ 16 free
     end
 end
@@ -125,7 +125,7 @@ word waiting
         dup &reader sched_spawn drop
         dup &writer sched_spawn drop
         sched_run sched_free
-        pipe_r @ syscall.close drop pipe_w @ syscall.close drop
+        pipe_r @ close drop pipe_w @ close drop
         fds @ 16 free
     end
 end
@@ -141,7 +141,7 @@ word server
         c @ F_GETFL 0 syscall.fcntl O_NONBLOCK band 0 != puti cr
         16 alloc
         with buf in
-            c @ buf @ 16 async_read buf @ swap write_buf cr
+            c @ buf @ 16 async_read buf @ swap puts
             buf @ 16 free
         end
         c @ sock_close

@@ -27,7 +27,7 @@ word reader
     64 alloc
     with buf in
         g_r @ buf @ 64 async_read
-        "task read " write_buf buf @ swap write_buf cr
+        "task read " write_buf buf @ swap puts
         buf @ 64 free
     end
     g_sched @ &sleeper sched_spawn drop

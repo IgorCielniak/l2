@@ -20,7 +20,7 @@ word rt
     json_parse dup 0 == if
         drop "error: " write_buf json_error write_buf
         " at " write_buf json_error_pos puti
-        " (" write_buf json_error_line swap puti ':' putc puti ")" write_buf cr
+        " (" write_buf json_error_line swap puti ':' putc puti ")" puts
     else
         dup emit_puts json_free
     end

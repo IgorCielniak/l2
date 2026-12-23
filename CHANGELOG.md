@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: `ct-memory-fault` is reported at the op of compile-time code that
+  faulted, with the compile-time words running (it had no place and no
+  stack). A compile-time stack of more than 20 words shows the first 10 and
+  the last 10, and how many are left out.
 - l2s: `-O3` works with `--profile` and `--leak-check` (it was silently `-O2`
   with them; a leak's call chain names a register body `wr_X` as `X`, and
   leak-check builds make no tail jumps at any level). With `--coverage`,

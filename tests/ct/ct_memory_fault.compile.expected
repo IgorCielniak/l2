@@ -1,3 +1,8 @@
 error[ct-memory-fault]: compile-time code read or wrote memory it may not use (a bad address, or a native stack overflow)
+  --> ct_memory_fault.sl:6:13
+    |
+  6 | word bad -1 @ drop end
+    |             ^
+    | = note: compile-time stack: outer -> bad -> @
 
 1 error(s) emitted

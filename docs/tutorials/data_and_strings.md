@@ -530,7 +530,11 @@ pencil: 360
 32
 ```
 
-A setter takes the record first and the value on top, like `!`. `cstruct` lays
+A setter takes the record first and the value on top, like `!`. A field can be
+narrower: `field qty u16` (or `field qty 2`) is 2 bytes, and `Item.qty@` and
+`Item.qty!` read and write those 2 bytes only; `i8 u8 i16 u16 i32 u32 i64 u64 ptr
+f32 f64` name the widths, the signed ones sign-extended when read. A field of another
+width, `field tag 3`, has `Item.tag.addr`, its address, instead. `cstruct` lays
 fields out as C does (with alignment and C types) for records shared with C; see the
 [reference](../reference.md#struct-cstruct-and-cunion).
 

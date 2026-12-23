@@ -363,7 +363,8 @@ end                   end                     end
 ```
 
 `struct` lays its fields out one after the other, with no padding; `field NAME
-BYTES`. `cstruct` lays them out as C does (each field aligned to its type, the size
+WIDTH`, WIDTH a number of bytes or a type: `i8 u8 i16 u16 i32 u32 i64 u64 ptr f32
+f64`. `cstruct` lays them out as C does (each field aligned to its type, the size
 rounded up to the largest alignment); `cfield NAME TYPE`, or `cfield NAME TYPE COUNT`
 for an array (a COUNT of 0, as C's flexible array member, takes no room but aligns
 the field and the struct). `cunion` is a `cstruct` with every field at offset 0. They define:
@@ -373,12 +374,28 @@ the field and the struct). `cunion` is a `cstruct` with every field at offset 0.
 | `Point.size` | `[*] -> [* \| bytes]` |
 | `Pair.align` (cstruct and cunion only) | `[*] -> [* \| bytes]` |
 | `Point.x.offset`, `Point.x.size` | `[*] -> [* \| bytes]` |
-| `Point.x@` | `[* \| ptr] -> [* \| value]`: reads 8 bytes at the field |
-| `Point.x!` | `[*, ptr \| value] -> [*]`: writes 8 bytes at the field |
+| `Point.x@` | `[* \| ptr] -> [* \| value]`: reads the field |
+| `Point.x!` | `[*, ptr \| value] -> [*]`: writes the field |
+| `Point.x.addr` (a `struct` field without `@` and `!`) | `[* \| ptr] -> [* \| addr]`: the field's address |
 
-A `struct` gets `@` and `!` for every field, and they always read and write 8
-bytes, whatever the field's size; a `cstruct` gets them only for its 8-byte fields.
-Use `c@`/`c!` with `.offset` for single bytes.
+A `struct` field's `@` and `!` read and write its width. A field of 1, 2 or 4 bytes,
+`u8`, `u16` or `u32`, is zero-extended when read; `i8`, `i16` and `i32` are
+sign-extended; `f32` is read as a double and written from one (L2's floats are
+doubles); a field of 8 bytes, `i64`, `u64`, `ptr` or `f64`, is a cell. `!` writes the
+value's low bytes, and nothing past the field. A field of any other width (3 bytes, 16
+bytes) has no `@` or `!`, only `NAME.FIELD.addr`. The words use `mem.sl`'s sized loads
+and stores (`stdlib.sl` imports it). A `cstruct` gets `@` and `!` only for its 8-byte
+fields.
+
+```
+struct Packet
+  field kind u8          # Packet.kind@ reads 1 byte, zero-extended
+  field delta i16        # Packet.delta@ sign-extends 2 bytes
+  field len u32
+  field scale f32        # read and written as a double
+  field payload 9        # Packet.payload.addr, no @ or !
+end                      # Packet.size is 20
+```
 
 ```l2
 import stdlib.sl
@@ -1216,7 +1233,8 @@ regions of that length as equal. `uint>buf [*, buf, n, base | width] -> [* | end
 writes an unsigned number in base 2 to 36 at buf, zero-padded to width digits,
 and `hex_char` and `hex_digit_value` convert one digit. mem.sl has the sized loads and stores, little
 endian: `u16@ i16@ u32@ i32@ i8@` load and zero- or sign-extend, `u16! u32!`
-store the low bytes, and `sext8 sext16 sext32 zext32` extend a value already on
+store the low bytes, `f32@` and `f32!` load and store a 32-bit float (a double
+on the stack), and `sext8 sext16 sext32 zext32` extend a value already on
 the stack. `mmap` and `munmap` give a negative errno on
 failure.
 

@@ -868,6 +868,25 @@ word be16! 2dup 8 shr c! swap 1 + swap c! end
 }
 ;
 
+#f32@ [* | addr] -> [* | x]
+# The 32-bit float at addr, as a double (L2's floats are doubles).
+:asm f32@ {
+    mov rax, [r12]
+    cvtss2sd xmm0, dword [rax]
+    movq [r12], xmm0
+}
+;
+
+#f32! [*, addr | x] -> [*]
+# Stores the double x at addr as a 32-bit float (rounded to nearest).
+:asm f32! {
+    mov rdx, [r12 + 8]
+    cvtsd2ss xmm0, qword [r12]
+    add r12, 16
+    movd dword [rdx], xmm0
+}
+;
+
 #sext8 [* | x] -> [* | y]
 # The low 8 bits of x, sign-extended.
 :asm sext8 {

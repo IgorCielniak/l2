@@ -10250,6 +10250,25 @@ word osa
     end
 end
 
+#field-addr-help [*, addr | n] -> [*]
+# NAME@ or NAME! of a struct's field that has neither (its width not 1, 2,
+# 4 or 8 bytes: NAME.addr is defined): a help naming NAME.addr.
+word field-addr-help
+    with a n in
+        n @ 2 < if ret end
+        a @ n @ + 1 - c@ dup '@' == swap '!' == or not if ret end
+        ct-tb-n @
+        with s in
+            a @ n @ 1 - tb-append ".addr" tb-append
+            ct-tb s @ + ct-tb-n @ s @ - find-name 0 == if ct-tb-n s @ ! ret end
+            ct-tb-n s @ !
+            "the field '" tb-append a @ n @ 1 - tb-append "' has no @ or ! (its width is not 1, 2, 4 or 8 bytes): '" tb-append
+            a @ n @ 1 - tb-append ".addr' is its address" tb-append
+            s @ tb-take str-text help+
+        end
+    end
+end
+
 #did-you-mean [*, addr | n] -> [*]
 # "did you mean 'NAME'?", of the runtime word closest to the
 # name (as l2c's did_you_mean: up to a third of its length away, 1 to 3
@@ -19425,10 +19444,15 @@ end
 
 # ---- Structs ---------------------------------------------------------------
 #
-# struct NAME (field F BYTES)* end, cstruct NAME (cfield F TYPE [COUNT])*
+# struct NAME (field F WIDTH)* end, cstruct NAME (cfield F TYPE [COUNT])*
 # end and cunion: as l2c, the words NAME.size, NAME.F.size, NAME.F.offset,
-# NAME.F@ and NAME.F! (for a cstruct's 8-byte fields only) and a cstruct's
-# NAME.align, written as words (not inline: l2c's) and read next.
+# NAME.F@ and NAME.F! and a cstruct's NAME.align, written as words (not
+# inline: l2c's) and read next.  A struct's WIDTH is a number of bytes or
+# a type (i8 u8 i16 u16 i32 u32 i64 u64 ptr f32 f64): @ and ! read and
+# write that width (1, 2 and 4 bytes zero-extended, a signed type's
+# sign-extended, f32 converted from and to a double), and a field of
+# another width has NAME.F.addr instead; a cstruct's 8-byte fields have
+# @ and !.
 
 #pool-str [*, addr | n] -> [*]
 # Into the pool.
@@ -19457,31 +19481,95 @@ word gen-value
 end
 
 #gen-access [*, field-addr | field-n] -> [*]
-# Its @ and !
-word gen-access
-    with fa fn in
+# Its @ and ! (8 bytes)
+word gen-access 1 gen-access-of end
+
+#field-load [* | access] -> [*, addr | n]
+# The word reading a field of that access (see field-width).
+word field-load
+    match
+        [1] => "@" [2] => "c@" [3] => "i8@" [4] => "u16@" [5] => "i16@"
+        [6] => "u32@" [7] => "i32@" [_] => "f32@"
+    end
+end
+
+#field-store [* | access] -> [*, addr | n]
+# The word writing a field of that access.
+word field-store
+    match
+        [1] => "!" [2] => "c!" [3] => "c!" [4] => "u16!" [5] => "u16!"
+        [6] => "u32!" [7] => "u32!" [_] => "f32!"
+    end
+end
+
+#gen-access-of [*, field-addr, field-n | access] -> [*]
+# Its @ and ! of that access (see field-width), or (0) its .addr.
+word gen-access-of
+    with fa fn k in
+        k @ 0 == if
+            fa @ fn @ ".addr" gen-head
+            struct-name @ struct-name-len @ pool-str "." pool-str fa @ fn @ pool-str
+            ".offset + end\n" pool-str
+            ret
+        end
         fa @ fn @ "@" gen-head
         struct-name @ struct-name-len @ pool-str "." pool-str fa @ fn @ pool-str
-        ".offset + @ end\n" pool-str
+        ".offset + " pool-str k @ field-load pool-str " end\n" pool-str
         fa @ fn @ "!" gen-head
         "swap " pool-str
         struct-name @ struct-name-len @ pool-str "." pool-str fa @ fn @ pool-str
-        ".offset + swap ! end\n" pool-str
+        ".offset + swap " pool-str k @ field-store pool-str " end\n" pool-str
+    end
+end
+
+#field-width [*] -> [*, size, access | ok]
+# The token as a struct field's width: a number of bytes or a type, its
+# size and how @ and ! reach it (0 none, 1 8 bytes, 2 u8, 3 i8, 4 u16,
+# 5 i16, 6 u32, 7 i32, 8 f32); 0 0 0 when it is neither.
+word field-width
+    tok @ tok-len @
+    with a n in
+        a @ n @ "i64" s= a @ n @ "u64" s= or a @ n @ "ptr" s= or a @ n @ "f64" s= or if 8 1 1 ret end
+        a @ n @ "u8" s= if 1 2 1 ret end
+        a @ n @ "i8" s= if 1 3 1 ret end
+        a @ n @ "u16" s= if 2 4 1 ret end
+        a @ n @ "i16" s= if 2 5 1 ret end
+        a @ n @ "u32" s= if 4 6 1 ret end
+        a @ n @ "i32" s= if 4 7 1 ret end
+        a @ n @ "f32" s= if 4 8 1 ret end
+    end
+    parse-number not if drop 0 0 0 ret end
+    dup
+    match
+        [8] => 1 [1] => 2 [2] => 4 [4] => 6 [_] => 0
+    end
+    1
+end
+
+#field-width-error [*, struct-addr | struct-n] -> [*]
+# The token is no field width: the error.
+word field-width-error
+    ct-tb-n @
+    with na nn s in
+        "[parser-struct-invalid] invalid field size '" tb-append tok @ tok-len @ tb-append
+        "' in struct '" tb-append na @ nn @ tb-append
+        "': a number of bytes or a type (i8 u8 i16 u16 i32 u32 i64 u64 ptr f32 f64)" tb-append
+        s @ tb-take str-text fail
     end
 end
 
 #gen-fields [* | nf] -> [*]
 # The words of each of a struct's fields (sfields): its size, its offset,
-# its @ and !
+# its @ and ! (or its .addr)
 word gen-fields
     0
     with nf off in
         nf @ for
-            nf @ r@ - 24 * sfields +
+            nf @ r@ - 32 * sfields +
             with r in
                 r @ @ r @ 8 + @ ".size" r @ 16 + @ gen-value
                 r @ @ r @ 8 + @ ".offset" off @ gen-value
-                r @ @ r @ 8 + @ gen-access
+                r @ @ r @ 8 + @ r @ 24 + @ gen-access-of
                 off off @ r @ 16 + @ + !
             end
         end
@@ -19510,13 +19598,13 @@ word compile-struct
             end
             token
             tok @ tok-len @
-            token parse-number not if
-                "invalid field size" fail-tok
+            token field-width not if
+                struct-name @ struct-name-len @ field-width-error
             end
-            with fa fn size in
-                nf @ 24 * sfields +
+            with fa fn size kind in
+                nf @ 32 * sfields +
                 with r in
-                    r @ fa @ ! r @ 8 + fn @ ! r @ 16 + size @ !
+                    r @ fa @ ! r @ 8 + fn @ ! r @ 16 + size @ ! r @ 24 + kind @ !
                 end
                 nf nf @ 1 + !
                 off off @ size @ + !
@@ -39336,6 +39424,7 @@ word ref-unknown
                 ct-tb-n @
                 with s in
                     "[emission-unknown-word] unknown word '" tb-append e @ @ e @ 8 + @ tb-append "'" tb-append
+                    e @ @ e @ 8 + @ field-addr-help
                     e @ @ e @ 8 + @ did-you-mean
                     s @ tb-take str-text 0 0 e @ 16 + @ e @ 24 + @ fail-at
                 end
@@ -52595,17 +52684,12 @@ word struct-in-def
                     end
                 end
                 token
-                parse-number not if
-                    ct-tb-n @
-                    with s in
-                        "[parser-struct-invalid] invalid field size '" tb-append tok @ tok-len @ tb-append
-                        "' in struct '" tb-append na @ nn @ tb-append "'" tb-append
-                        s @ tb-take str-text fail
-                    end
+                field-width not if
+                    na @ nn @ field-width-error
                 end
-                nf @ 24 * sfields +
-                with size r in
-                    r @ fa @ ! r @ 8 + fn @ ! r @ 16 + size @ !
+                nf @ 32 * sfields +
+                with size kind r in
+                    r @ fa @ ! r @ 8 + fn @ ! r @ 16 + size @ ! r @ 24 + kind @ !
                 end
                 nf nf @ 1 + !
             end

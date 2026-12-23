@@ -7,6 +7,15 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: a `struct` field's width is honoured. `field NAME 1`, `2`, `4` or `8`,
+  or `field NAME TYPE` with TYPE one of `i8 u8 i16 u16 i32 u32 i64 u64 ptr f32
+  f64`: its `@` and `!` read and write that width (zero-extended, the signed
+  types sign-extended, `f32` converted from and to a double) and nothing past
+  it; before, every field's `@` and `!` read and wrote 8 bytes. A field of
+  another width (3 bytes, 16 bytes) has no `@` or `!` but `NAME.FIELD.addr`,
+  its address; calling its `@` or `!` is an unknown word with a help saying so.
+  Every field in the repository is 8 bytes and is compiled as before. mem.sl
+  has `f32@` and `f32!`.
 - gvars.sl: every `global NAME` and `sized_global NAME BYTES` also defines
   `NAME!` (`[* | v] -> [*]`, stores v) and `NAME+!` (`[* | n] -> [*]`, adds
   n), one instruction each after the value; `v counter!` is `counter v !`.

@@ -57,7 +57,7 @@ word formatted
     with a b buf in
         buf @ 64 "%ld-%ld" drop a @ b @ 2 snprintf puti cr
         buf @ 64 "%s!" drop "abc" drop 1 snprintf puti cr
-        buf @ dup strlen write_buf cr
+        buf @ dup strlen puts
         buf @ 64 free
     end
 end

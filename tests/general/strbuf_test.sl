@@ -20,7 +20,7 @@ word main
         swap over 10 % 48 + strbuf_append_char swap 1 +
     end drop
     dup strbuf_len puti cr
-    dup strbuf_str drop 990 + 10 write_buf cr
+    dup strbuf_str drop 990 + 10 puts
     "" strbuf_append dup strbuf_len puti cr
     strbuf_free
     0

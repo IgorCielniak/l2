@@ -867,6 +867,30 @@ test "tree-sitter test: the corpus"
     end
 end
 
+test "tree-sitter indents: elif and else are branches of the if block"
+    "tree-sitter-l2/queries/indents.scm" ed-path read-file
+    2dup "(if_block)" assert-contains
+    2dup "\"elif\"" assert-contains
+    "\"else\"" assert-contains
+end
+
+@timeout 900000
+test "tree-sitter parse: the sample's elif chains are one if block"
+    "tree-sitter" need
+    ts-dir
+    with d dn in
+        "sample.sl" sample write-scratch
+        with sp spn in
+            "tree-sitter" cmd_new "parse" cmd_arg sp @ spn @ cmd_arg d @ dn @ cmd_cwd 120000 cmd_timeout run
+            code 0 assert=
+            code 0 != if err fail-test end
+            out "ERROR" assert-not-contains
+            out "MISSING" assert-not-contains
+            out "elif_clause" assert-contains
+        end
+    end
+end
+
 global __sl_files
 
 #__sl_visit [*, path, path_len | type] -> [*]

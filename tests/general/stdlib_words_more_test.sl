@@ -16,15 +16,14 @@ import csv.sl
 import mt.sl
 import uuid.sl
 
-#show [*, addr | len] -> [*]
+#puts [*, addr | len] -> [*]
 # Prints the string and a newline.
-word show write_buf cr end
 
 #hex [*, addr | len] -> [*]
 # Prints the bytes in lowercase hexadecimal and a newline.
 word hex
     dup 2 * alloc with a n out in
-        a @ n @ out @ hex_encode show
+        a @ n @ out @ hex_encode puts
         out @ n @ 2 * free
     end
 end
@@ -35,7 +34,7 @@ word print_item 60 putc write_buf 62 putc end
 
 #big_show [* | big] -> [*]
 # Prints the number and frees it.
-word big_show dup big_to_str 2dup show str_free big_free end
+word big_show dup big_to_str 2dup puts str_free big_free end
 
 #big_of [*, addr | len] -> [* | big]
 # The number the decimal text stands for.
@@ -44,7 +43,7 @@ word big_of big_parse drop end
 word strings
     "banana" 97 count_byte puti cr
     "" 97 count_byte puti cr
-    "Hello, world" str_copy 2dup to_upper! 2dup show str_free
+    "Hello, world" str_copy 2dup to_upper! 2dup puts str_free
     8 alloc with buf in
         buf @ 65 utf8_encode puti 32 putc
         buf @ 233 utf8_encode puti 32 putc buf @ 2 write_buf 32 putc
@@ -71,7 +70,7 @@ end
 
 word decoding
     16 alloc with out in
-        "48656C6c6f" out @ hex_decode puti 32 putc puti 32 putc out @ 5 write_buf cr
+        "48656C6c6f" out @ hex_decode puti 32 putc puti 32 putc out @ 5 puts
         "abc" out @ hex_decode puti 32 putc puti 32 putc drop cr
         "41zz" out @ hex_decode puti 32 putc puti 32 putc drop cr
         out @ 16 free
@@ -118,7 +117,7 @@ word misc
     "say \"hi\"" strbuf_append_csv_field 44 strbuf_append_char
     "two\nlines" strbuf_append_csv_field 44 strbuf_append_char
     "" strbuf_append_csv_field
-    dup strbuf_str show strbuf_free
+    dup strbuf_str puts strbuf_free
     42 mt_new
     dup mt_next32 puti 32 putc dup mt_next32 puti 32 putc dup mt_next32 puti cr
     mt_free

@@ -32,7 +32,7 @@ word writer
     dup TOTAL 120 memset_bytes
     write_end over TOTAL async_write_all puti cr
     TOTAL free
-    write_end syscall.close drop
+    write_end close drop
 end
 
 word main
@@ -46,7 +46,7 @@ word main
     sched_run
     sched_free
     received @ puti cr
-    read_end syscall.close drop
+    read_end close drop
     pipe_fds @ 16 free
     0
 end

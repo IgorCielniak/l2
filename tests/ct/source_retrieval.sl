@@ -22,8 +22,8 @@ end compile-only
 compile-time ct_dispatch_probe
 
 word main
-    "source_probe" meta-runtime-get-source write_buf cr
-    "shadowed" meta-runtime-get-source dup puti cr write_buf cr
+    "source_probe" meta-runtime-get-source puts
+    "shadowed" meta-runtime-get-source dup puti cr puts
     "no_such_word" meta-runtime-get-source puti cr puti cr
     0
 end

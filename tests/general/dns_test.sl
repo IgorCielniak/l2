@@ -108,7 +108,7 @@ word show_name
         ha @ hl @ msg @ hex>bytes
         msg @ swap off @ out @ dns_name_read
         dup 0 < if puti " " write_buf puti cr else
-            swap puti " " write_buf out @ swap write_buf cr
+            swap puti " " write_buf out @ swap puts
         end
         msg @ DNS_MSG_SIZE free out @ DNS_NAME_SIZE free
     end
@@ -119,7 +119,7 @@ word show_server
     SOCKADDR_SIZE alloc SOCKADDR_TEXT_SIZE alloc
     with sa buf in
         sa @ dns_server_parse if
-            sa @ buf @ sockaddr_format write_buf cr
+            sa @ buf @ sockaddr_format puts
         else
             "none" puts
         end
@@ -132,7 +132,7 @@ word show_resolve_sa
     SOCKADDR_SIZE alloc SOCKADDR_TEXT_SIZE alloc
     with na nl port sa buf in
         na @ nl @ port @ sa @ dns_resolve_sa puti " " write_buf
-        sa @ buf @ sockaddr_format write_buf cr
+        sa @ buf @ sockaddr_format puts
         sa @ SOCKADDR_SIZE free buf @ SOCKADDR_TEXT_SIZE free
     end
 end

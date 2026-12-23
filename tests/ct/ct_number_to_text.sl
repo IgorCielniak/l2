@@ -18,4 +18,4 @@ word ct-check
 end compile-only
 compile-time ct-check
 
-word main 3054 int>hex write_buf cr -905 int>str write_buf cr 0 end
+word main 3054 int>hex puts -905 int>str puts 0 end

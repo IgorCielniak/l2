@@ -72,9 +72,8 @@ word int>s 32 strbuf_new swap strbuf_append_int strbuf_detach end
 # The repository's root: the working directory.
 word root
     __sup_root @ 0 == if
-        4096 alloc dup 4096 syscall.getcwd
-        dup 0 <= if 2drop "." ret end
-        1 - __sup_rootn! __sup_root!
+        getcwd dup 0 == if 2drop "." end
+        __sup_rootn! __sup_root!
     end
     __sup_root @ __sup_rootn @
 end
@@ -347,7 +346,7 @@ word __sup_capture
         out_w @ syscall.close drop
         dup 0 < if "cannot start a command" fail-test end
         swap
-        with pid dl in pid @ out_r @ dl @ _cmd_read pid @ dl @ _sup_wait end
+        with pid dl in pid @ out_r @ dl @ _cmd_read drop pid @ dl @ _sup_wait end
         out_r @ syscall.close drop
         with pid a n st in
             err @ 0 0 syscall.lseek drop

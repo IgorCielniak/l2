@@ -128,10 +128,10 @@ word main
             0 F_GETFL 0 syscall.fcntl O_NONBLOCK band puti cr
             # standard input as it was
             saved @ 0 syscall.dup2 drop
-            saved @ syscall.close drop
+            saved @ close drop
             orig @ 64 free work @ 64 free old @ 8 free
         end
-        s @ syscall.close drop m @ syscall.close drop
+        s @ close drop m @ close drop
     end
     0
 end

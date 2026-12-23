@@ -100,7 +100,7 @@ word source_probe
 end
 
 word sources
-    "source_probe" meta-runtime-get-source-embedded write_buf cr
+    "source_probe" meta-runtime-get-source-embedded puts
     "no_such_word" meta-runtime-get-source-embedded puti 32 putc puti cr
     ct-executing? CT == puti cr
 end

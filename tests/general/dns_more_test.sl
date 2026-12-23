@@ -117,7 +117,7 @@ end
 word sa_text
     SOCKADDR_TEXT_SIZE alloc
     with sa buf in
-        sa @ buf @ sockaddr_format write_buf cr
+        sa @ buf @ sockaddr_format puts
         buf @ SOCKADDR_TEXT_SIZE free
     end
 end

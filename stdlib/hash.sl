@@ -1,9 +1,13 @@
-# hash - hashes and checksums over bytes: FNV-1a 64, CRC-32, SHA-256, SHA-1,
-# SipHash-2-4
+# hash - hashes and checksums over bytes: FNV-1a 64, CRC-32, CRC-32C,
+# xxHash64, SHA-256, SHA-512, SHA-1, SipHash-2-4
 #
 #   "hello" fnv1a64 putu cr             # a fast 64-bit hash (not for adversarial keys)
 #   "123456789" crc32 putu cr           # 3421780262 (0xcbf43926), as zlib's crc32
 #   k0 k1 "key" siphash24               # a keyed 64-bit hash, safe against flooding
+#   "123456789" crc32c putu cr          # 3808858755 (0xe3069283), Castagnoli's CRC
+#   "hello" xxh64 putu cr               # xxHash64: fast, not cryptographic (xxh64_seed: with a seed)
+#   "abc" buf sha512                    # the 64-byte digest (sha512_hex: 128 hex digits; the
+#                                       # streaming words as SHA-256's, SHA512_CTX_SIZE)
 #
 #   32 alloc with digest in
 #       "abc" digest @ sha256           # the 32-byte digest at digest
@@ -704,3 +708,443 @@ end
 #adler32 [*, addr | len] -> [* | adler]
 # The Adler-32 checksum of the bytes (as zlib's).
 word adler32 1 -rot adler32_update end
+
+# ── CRC-32C ───────────────────────────────────────────────────
+
+#crc32c_update [*, crc, addr | len] -> [* | crc]
+# Feeds len more bytes into a CRC-32C (Castagnoli, the iSCSI and ext4
+# checksum; the SSE4.2 crc32 instruction): start from 0, and the result of
+# each call goes into the next.
+:asm crc32c_update {
+    mov rcx, [r12]         ; len
+    mov rsi, [r12 + 8]     ; addr
+    mov eax, [r12 + 16]    ; crc
+    not eax
+.words:
+    cmp rcx, 8
+    jb .bytes
+    crc32 rax, qword [rsi]
+    add rsi, 8
+    sub rcx, 8
+    jmp .words
+.bytes:
+    test rcx, rcx
+    jz .done
+    crc32 eax, byte [rsi]
+    inc rsi
+    dec rcx
+    jmp .bytes
+.done:
+    not eax
+    add r12, 16
+    mov [r12], rax
+}
+;
+
+#crc32c [*, addr | len] -> [* | crc]
+# The CRC-32C of len bytes, 0 .. 2^32-1 ("123456789" gives 0xe3069283).
+word crc32c
+    0 -rot crc32c_update
+end
+
+# ── xxHash64 ──────────────────────────────────────────────────
+
+#xxh64_seed [*, seed, addr | len] -> [* | hash]
+# xxHash64 of len bytes with a seed: a fast 64-bit hash for tables and
+# checksums (not cryptographic, not for adversarial keys; siphash24 is).
+:asm xxh64_seed {
+    push rbx
+    push rbp
+    mov rdx, [r12]         ; len
+    mov rsi, [r12 + 8]     ; addr
+    mov r8, [r12 + 16]     ; seed
+    push rdx
+    mov rbx, 0x9E3779B185EBCA87
+    mov rbp, 0xC2B2AE3D27D4EB4F
+    lea rdi, [rsi + rdx]
+    cmp rdx, 32
+    jb .small
+    mov r9, r8
+    add r9, rbp
+    mov r10, r8
+    mov r11, r8
+    sub r11, rbx
+    add r8, rbx
+    add r8, rbp
+    lea rcx, [rdi - 32]
+.stripe:
+    mov rax, [rsi]
+    imul rax, rbp
+    add r8, rax
+    rol r8, 31
+    imul r8, rbx
+    mov rax, [rsi + 8]
+    imul rax, rbp
+    add r9, rax
+    rol r9, 31
+    imul r9, rbx
+    mov rax, [rsi + 16]
+    imul rax, rbp
+    add r10, rax
+    rol r10, 31
+    imul r10, rbx
+    mov rax, [rsi + 24]
+    imul rax, rbp
+    add r11, rax
+    rol r11, 31
+    imul r11, rbx
+    add rsi, 32
+    cmp rsi, rcx
+    jbe .stripe
+    mov rax, r8
+    rol rax, 1
+    mov rcx, r9
+    rol rcx, 7
+    add rax, rcx
+    mov rcx, r10
+    rol rcx, 12
+    add rax, rcx
+    mov rcx, r11
+    rol rcx, 18
+    add rax, rcx
+    mov rcx, r8
+    imul rcx, rbp
+    rol rcx, 31
+    imul rcx, rbx
+    xor rax, rcx
+    imul rax, rbx
+    mov rcx, 0x85EBCA77C2B2AE63
+    add rax, rcx
+    mov rcx, r9
+    imul rcx, rbp
+    rol rcx, 31
+    imul rcx, rbx
+    xor rax, rcx
+    imul rax, rbx
+    mov rcx, 0x85EBCA77C2B2AE63
+    add rax, rcx
+    mov rcx, r10
+    imul rcx, rbp
+    rol rcx, 31
+    imul rcx, rbx
+    xor rax, rcx
+    imul rax, rbx
+    mov rcx, 0x85EBCA77C2B2AE63
+    add rax, rcx
+    mov rcx, r11
+    imul rcx, rbp
+    rol rcx, 31
+    imul rcx, rbx
+    xor rax, rcx
+    imul rax, rbx
+    mov rcx, 0x85EBCA77C2B2AE63
+    add rax, rcx
+    jmp .addlen
+.small:
+    mov rax, 0x27D4EB2F165667C5
+    add rax, r8
+.addlen:
+    add rax, [rsp]
+.t8:
+    lea rcx, [rsi + 8]
+    cmp rcx, rdi
+    ja .t4
+    mov rcx, [rsi]
+    imul rcx, rbp
+    rol rcx, 31
+    imul rcx, rbx
+    xor rax, rcx
+    rol rax, 27
+    imul rax, rbx
+    mov rcx, 0x85EBCA77C2B2AE63
+    add rax, rcx
+    add rsi, 8
+    jmp .t8
+.t4:
+    lea rcx, [rsi + 4]
+    cmp rcx, rdi
+    ja .t1
+    mov ecx, [rsi]
+    imul rcx, rbx
+    xor rax, rcx
+    rol rax, 23
+    imul rax, rbp
+    mov rcx, 0x165667B19E3779F9
+    add rax, rcx
+    add rsi, 4
+.t1:
+    cmp rsi, rdi
+    jae .final
+    movzx ecx, byte [rsi]
+    mov rdx, 0x27D4EB2F165667C5
+    imul rcx, rdx
+    xor rax, rcx
+    rol rax, 11
+    imul rax, rbx
+    inc rsi
+    jmp .t1
+.final:
+    mov rcx, rax
+    shr rcx, 33
+    xor rax, rcx
+    imul rax, rbp
+    mov rcx, rax
+    shr rcx, 29
+    xor rax, rcx
+    mov rcx, 0x165667B19E3779F9
+    imul rax, rcx
+    mov rcx, rax
+    shr rcx, 32
+    xor rax, rcx
+    add rsp, 8
+    pop rbp
+    pop rbx
+    add r12, 16
+    mov [r12], rax
+}
+;
+
+#xxh64 [*, addr | len] -> [* | hash]
+# xxHash64 of len bytes (seed 0).
+word xxh64
+    0 -rot xxh64_seed
+end
+
+# ── SHA-512 ───────────────────────────────────────────────────
+
+const SHA512_CTX_SIZE 208
+const SHA512_DIGEST_SIZE 64
+
+#sha512_init [* | ctx] -> [* | ctx]
+# Starts a new hash in the context.
+word sha512_init
+    with ctx in
+        ctx @ 0 + 0x6a09e667f3bcc908 !
+        ctx @ 8 + 0xbb67ae8584caa73b !
+        ctx @ 16 + 0x3c6ef372fe94f82b !
+        ctx @ 24 + 0xa54ff53a5f1d36f1 !
+        ctx @ 32 + 0x510e527fade682d1 !
+        ctx @ 40 + 0x9b05688c2b3e6c1f !
+        ctx @ 48 + 0x1f83d9abfb41bd6b !
+        ctx @ 56 + 0x5be0cd19137e2179 !
+        ctx @ 64 + 0 !
+        ctx @ 72 + 0 !
+        ctx @
+    end
+end
+
+#sha512_compress [*, state | block] -> [*]
+# The SHA-512 compression function: mixes one 128-byte block into the
+# eight 64-bit words of state.
+:asm sha512_compress {
+    push rbx
+    push rbp
+    sub rsp, 656           ; W[0..79] and the round counter
+    mov rdx, [r12]
+    xor ecx, ecx
+.load:
+    mov rax, [rdx + rcx*8]
+    bswap rax
+    mov [rsp + rcx*8], rax
+    inc ecx
+    cmp ecx, 16
+    jb .load
+.sched:
+    mov rax, [rsp + rcx*8 - 16]
+    mov rdx, rax
+    ror rdx, 19
+    mov rsi, rax
+    ror rsi, 61
+    xor rdx, rsi
+    shr rax, 6
+    xor rax, rdx
+    add rax, [rsp + rcx*8 - 56]
+    mov rdx, [rsp + rcx*8 - 120]
+    mov rsi, rdx
+    ror rsi, 1
+    mov rdi, rdx
+    ror rdi, 8
+    xor rsi, rdi
+    shr rdx, 7
+    xor rdx, rsi
+    add rax, rdx
+    add rax, [rsp + rcx*8 - 128]
+    mov [rsp + rcx*8], rax
+    inc ecx
+    cmp ecx, 80
+    jb .sched
+    mov rdx, [r12 + 8]
+    mov r8, [rdx]
+    mov r9, [rdx + 8]
+    mov r10, [rdx + 16]
+    mov r11, [rdx + 24]
+    mov rbx, [rdx + 32]
+    mov rbp, [rdx + 40]
+    mov rsi, [rdx + 48]
+    mov rdi, [rdx + 56]
+    mov qword [rsp + 640], 0
+.round:
+    mov rax, rbx
+    ror rax, 14
+    mov rcx, rbx
+    ror rcx, 18
+    xor rax, rcx
+    mov rcx, rbx
+    ror rcx, 41
+    xor rax, rcx
+    add rax, rdi
+    mov rcx, rbx
+    and rcx, rbp
+    mov rdx, rbx
+    not rdx
+    and rdx, rsi
+    xor rcx, rdx
+    add rax, rcx
+    mov rdx, [rsp + 640]
+    add rax, [rsp + rdx*8]
+    lea rcx, [rel .k]
+    add rax, [rcx + rdx*8]
+    mov rcx, r8
+    ror rcx, 28
+    mov rdx, r8
+    ror rdx, 34
+    xor rcx, rdx
+    mov rdx, r8
+    ror rdx, 39
+    xor rcx, rdx
+    push rcx
+    mov rdx, r8
+    and rdx, r9
+    mov rcx, r8
+    or rcx, r9
+    and rcx, r10
+    or rdx, rcx
+    pop rcx
+    add rcx, rdx
+    mov rdi, rsi
+    mov rsi, rbp
+    mov rbp, rbx
+    lea rbx, [r11 + rax]
+    mov r11, r10
+    mov r10, r9
+    mov r9, r8
+    lea r8, [rax + rcx]
+    inc qword [rsp + 640]
+    cmp qword [rsp + 640], 80
+    jb .round
+    mov rdx, [r12 + 8]
+    add [rdx], r8
+    add [rdx + 8], r9
+    add [rdx + 16], r10
+    add [rdx + 24], r11
+    add [rdx + 32], rbx
+    add [rdx + 40], rbp
+    add [rdx + 48], rsi
+    add [rdx + 56], rdi
+    add rsp, 656
+    pop rbp
+    pop rbx
+    add r12, 16
+    jmp .end
+.k:
+    dq 0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc
+    dq 0x3956c25bf348b538, 0x59f111f1b605d019, 0x923f82a4af194f9b, 0xab1c5ed5da6d8118
+    dq 0xd807aa98a3030242, 0x12835b0145706fbe, 0x243185be4ee4b28c, 0x550c7dc3d5ffb4e2
+    dq 0x72be5d74f27b896f, 0x80deb1fe3b1696b1, 0x9bdc06a725c71235, 0xc19bf174cf692694
+    dq 0xe49b69c19ef14ad2, 0xefbe4786384f25e3, 0x0fc19dc68b8cd5b5, 0x240ca1cc77ac9c65
+    dq 0x2de92c6f592b0275, 0x4a7484aa6ea6e483, 0x5cb0a9dcbd41fbd4, 0x76f988da831153b5
+    dq 0x983e5152ee66dfab, 0xa831c66d2db43210, 0xb00327c898fb213f, 0xbf597fc7beef0ee4
+    dq 0xc6e00bf33da88fc2, 0xd5a79147930aa725, 0x06ca6351e003826f, 0x142929670a0e6e70
+    dq 0x27b70a8546d22ffc, 0x2e1b21385c26c926, 0x4d2c6dfc5ac42aed, 0x53380d139d95b3df
+    dq 0x650a73548baf63de, 0x766a0abb3c77b2a8, 0x81c2c92e47edaee6, 0x92722c851482353b
+    dq 0xa2bfe8a14cf10364, 0xa81a664bbc423001, 0xc24b8b70d0f89791, 0xc76c51a30654be30
+    dq 0xd192e819d6ef5218, 0xd69906245565a910, 0xf40e35855771202a, 0x106aa07032bbd1b8
+    dq 0x19a4c116b8d2d0c8, 0x1e376c085141ab53, 0x2748774cdf8eeb99, 0x34b0bcb5e19b48a8
+    dq 0x391c0cb3c5c95a63, 0x4ed8aa4ae3418acb, 0x5b9cca4f7763e373, 0x682e6ff3d6b2b8a3
+    dq 0x748f82ee5defb2fc, 0x78a5636f43172f60, 0x84c87814a1f0ab72, 0x8cc702081a6439ec
+    dq 0x90befffa23631e28, 0xa4506cebde82bde9, 0xbef9a3f7b2c67915, 0xc67178f2e372532b
+    dq 0xca273eceea26619c, 0xd186b8c721c0c207, 0xeada7dd6cde0eb1e, 0xf57d4f7fee6ed178
+    dq 0x06f067aa72176fba, 0x0a637dc5a2c898a6, 0x113f9804bef90dae, 0x1b710b35131c471b
+    dq 0x28db77f523047d84, 0x32caab7b40c72493, 0x3c9ebe0a15c9bebc, 0x431d67c49c100d4c
+    dq 0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817
+.end:
+}
+;
+
+#sha512_update [*, ctx, addr | len] -> [* | ctx]
+# Feeds len more bytes into the hash.
+word sha512_update
+    with ctx p n in
+        ctx @ 64 + dup @ n @ + !
+        while n @ 0 > do
+            ctx @ 72 + @ 0 == n @ 128 >= and if
+                ctx @ p @ sha512_compress
+                p p @ 128 + !
+                n n @ 128 - !
+            else
+                128 ctx @ 72 + @ - n @ min with take in
+                    ctx @ 80 + ctx @ 72 + @ + p @ take @ memcpy 2drop
+                    ctx @ 72 + dup @ take @ + !
+                    p p @ take @ + !
+                    n n @ take @ - !
+                end
+                ctx @ 72 + @ 128 == if
+                    ctx @ dup 80 + sha512_compress
+                    ctx @ 72 + 0 !
+                end
+            end
+        end
+        ctx @
+    end
+end
+
+#sha512_final [*, ctx | out] -> [*]
+# Finishes the hash and writes the 64-byte digest at out.  The context can
+# be started again with sha512_init.
+word sha512_final
+    with ctx out in
+        ctx @ 72 + @ with used in
+            ctx @ 80 + used @ + 0x80 c!
+            used used @ 1 + !
+            used @ 112 > if
+                ctx @ 80 + used @ + 128 used @ - memzero
+                ctx @ dup 80 + sha512_compress
+                used 0 !
+            end
+            ctx @ 80 + used @ + 120 used @ - memzero
+            ctx @ 200 + ctx @ 64 + @ 8 * be64!
+            ctx @ dup 80 + sha512_compress
+        end
+        8 for
+            out @ 8 r@ - 8 * + ctx @ 8 r@ - 8 * + @ be64!
+        end
+    end
+end
+
+#sha512 [*, addr, len | out] -> [*]
+# Writes the 64-byte SHA-512 digest of len bytes at out.
+word sha512
+    with p n out in
+        SHA512_CTX_SIZE alloc
+        with ctx in
+            ctx @ sha512_init drop
+            ctx @ p @ n @ sha512_update drop
+            ctx @ out @ sha512_final
+            ctx @ SHA512_CTX_SIZE free
+        end
+    end
+end
+
+#sha512_hex [*, addr, len | out] -> [*, out | hex_len]
+# Writes the SHA-512 digest of len bytes at out as 128 lowercase hex
+# digits, and leaves that string.
+word sha512_hex
+    with p n out in
+        64 alloc
+        with dg in
+            p @ n @ dg @ sha512
+            dg @ SHA512_DIGEST_SIZE out @ hex_encode
+            dg @ 64 free
+        end
+    end
+end

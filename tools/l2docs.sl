@@ -37,12 +37,15 @@ import smap.sl
 import encoding.sl
 
 # The colours: the theme's.
-global g_theme                  # 0 dark (the default), 1 light, 2 none (NO_COLOR)
+global g_theme                  # 0 dark (the default), 1 light, 2 none (NO_COLOR), 3 the 16 colours
 
 #hue [* | color] -> [* | color]
 # The theme's colour for one of the dark theme's (-1: none).
 word hue
     g_theme @ 2 == if drop -1 ret end
+    # (16 colours: the terminal's bright palette, for the colours the
+    # dark theme takes from the basic eight)
+    g_theme @ 3 == if dup 0 >= over 8 < and if TUI_BRIGHT + end ret end
     g_theme @ 1 == if
         dup TUI_YELLOW == if drop TUI_BLUE ret end
         dup TUI_WHITE == if drop TUI_BLACK ret end
@@ -83,9 +86,13 @@ library's files and the examples.
     --tab NAME        start on a tab: library, lang, ct, faq, philosophy, license,
                       all (every tab's entries at once), files, examples
     --query TEXT      the search to start with (as the QUERY arguments)
-    --all             show private words (names starting with __) too
+    --effect EFFECT   only the words whose stack effect has the shape of EFFECT,
+                      as '[* | ptr, int] -> [* | int]': the same number of
+                      inputs and outputs (names are ignored, * is the rest,
+                      spaces do not matter); the f filter's in: and out:
     --mouse           take mouse clicks and the wheel
-    --theme NAME      the colours: dark (the default), light, or none (the
+    --theme NAME      the colours: dark (the default), light, 16 (the
+                      terminal's bright 16-colour palette), or none (the
                       default when NO_COLOR is set): bold, dim, underline and
                       reverse only
     --list            print the entries the query finds, even on a terminal
@@ -4219,6 +4226,16 @@ word parse-screen
     end
 end
 
+#theme-named [*, addr | len] -> [* | theme]
+# The theme a --theme argument names, or -1.
+word theme-named
+    2dup "dark" streq if 2drop 0 ret end
+    2dup "light" streq if 2drop 1 ret end
+    2dup "none" streq if 2drop 2 ret end
+    "16" streq if 3 ret end
+    -1
+end
+
 word main
     find-root str_copy g_rootn! g_root!
     strlist_new g_extra!
@@ -4250,11 +4267,19 @@ word main
                             query @ strbuf_len 0 > if query @ 32 strbuf_append_char drop end
                             query @ va @ vn @ strbuf_append drop i i @ 2 + ! continue
                         end
+                        a @ n @ "--effect" streq if
+                            va @ vn @ effect-counts
+                            with ni no in
+                                ni @ 0 < no @ 0 < and if
+                                    "l2docs: --effect takes a stack effect, as '[* | ptr, int] -> [* | int]'" die
+                                end
+                                g_fargs ni @ ! g_frets no @ !
+                            end
+                            i i @ 2 + ! continue
+                        end
                         a @ n @ "--theme" streq if
-                            va @ vn @ "dark" streq if 0 g_theme!
-                            else va @ vn @ "light" streq if 1 g_theme!
-                            else va @ vn @ "none" streq if 2 g_theme!
-                            else "l2docs: --theme takes dark, light or none" die end end end
+                            va @ vn @ theme-named dup 0 < if "l2docs: --theme takes dark, light, 16 or none" die end
+                            g_theme!
                             themed 1 ! i i @ 2 + ! continue
                         end
                     end

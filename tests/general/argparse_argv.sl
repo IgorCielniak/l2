@@ -7,7 +7,7 @@ import argparse.sl
 # Prints the positional arguments after the declared one.
 word show_extra
     dup ap_pos_len 1 - 0 max for
-        dup over ap_pos_len r@ - ap_pos write_buf cr
+        dup over ap_pos_len r@ - ap_pos puts
     end
 end
 
@@ -17,7 +17,7 @@ word main
     "loud" 0 "shout" ap_flag
     "count" "how many times" ap_positional
     dup ap_parse puti cr
-    dup "name" "nobody" ap_get_or write_buf cr
+    dup "name" "nobody" ap_get_or puts
     dup "loud" ap_flag? puti cr
     dup "count" 1 ap_get_int puti puti cr
     show_extra

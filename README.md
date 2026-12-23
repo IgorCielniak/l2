@@ -1694,8 +1694,11 @@ category, section or heading, `m` and a letter set a mark (`'` and the letter
 go back to it), `:` goes to an entry by its name, `y` and `n`, `e` or `f` copy
 its name, effect or file and line (OSC 52), and the library's names in the
 references and the descriptions are links too. A terminal 150 columns wide or
-more shows the list and the selected entry side by side; `--theme light` and
-`--theme none` (the default when `NO_COLOR` is set) change the colours. When stdout is not a terminal (or with `--list`) it prints the entries
+more shows the list and the selected entry side by side; `--theme light`, `--theme 16` (the
+terminal's bright 16-colour palette) and `--theme none` (the default when
+`NO_COLOR` is set) change the colours. `--effect '[* | ptr, int] -> [* | int]'` lists the words whose declared
+effect has that shape (the same number of inputs and outputs; names are
+ignored, `*` is the rest, spaces do not matter). When stdout is not a terminal (or with `--list`) it prints the entries
 the query finds instead, a line each (`--tab lang`, `--tab ct` and `--tab all`
 for the others'); `--help` lists its options. `l2s --docs` lists the stdlib's words
 with their effect comments.

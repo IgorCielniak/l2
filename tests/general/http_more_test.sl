@@ -52,7 +52,7 @@ end
 word fields
     dup http_method write_buf 124 putc
     dup http_path write_buf 124 putc
-    http_query write_buf cr
+    http_query puts
 end
 
 word reading

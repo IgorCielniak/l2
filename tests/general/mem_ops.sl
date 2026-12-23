@@ -4,27 +4,26 @@ import stdlib.sl
 # overlapping regions in both directions, memcmp / memeq compare as unsigned
 # bytes, memset_bytes / memzero fill.
 
-#show [*, addr | len] -> [*]
-word show write_buf cr end
+#puts [*, addr | len] -> [*]
 
 word main
     64 alloc with buf in
         buf @ 16 'x' memset_bytes
-        buf @ "ab" memcpy show            # ab
-        buf @ 4 show                      # abxx: nothing past len is written
+        buf @ "ab" memcpy puts            # ab
+        buf @ 4 puts                      # abxx: nothing past len is written
         buf @ 2 + "" memcpy 2drop
-        buf @ 4 show                      # abxx: an empty copy writes nothing
+        buf @ 4 puts                      # abxx: an empty copy writes nothing
 
         # memmove: the destination above the source (copied backwards) ...
         buf @ "0123456789" memcpy 2drop
         buf @ 2 + buf @ 6 memmove
-        buf @ 10 show                     # 0101234589
+        buf @ 10 puts                     # 0101234589
         # ... and below it (copied forwards)
         buf @ "0123456789" memcpy 2drop
         buf @ buf @ 3 + 7 memmove
-        buf @ 10 show                     # 3456789789
+        buf @ 10 puts                     # 3456789789
         buf @ 1 + buf @ 1 + 5 memmove     # the same region
-        buf @ 10 show
+        buf @ 10 puts
 
         "abc" drop "abd" drop 3 memcmp puti cr        # -1
         "abd" drop "abc" drop 3 memcmp puti cr        # 1

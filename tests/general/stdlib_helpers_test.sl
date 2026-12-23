@@ -79,9 +79,9 @@ word main
     open_pipe with r w in
         r @ 0 >= p w @ 0 >= p
         w @ "through a pipe\nand back\n" write_all p
-        w @ syscall.close drop
+        w @ close drop
         r @ fd_read_all p 2dup show_lines str_free
-        r @ syscall.close drop
+        r @ close drop
     end
     -1 fd_read_all p dup p str_free cr
 
@@ -92,7 +92,7 @@ word main
     # JSON strings
     64 strbuf_new "say \"hi\"\n\tbye\\" json_emit_string
     32 strbuf_append_char "" json_emit_string
-    dup strbuf_str write_buf cr strbuf_free
+    dup strbuf_str puts strbuf_free
 
     # whole socket reads and writes, over a socket pair
     0 with buf in
@@ -103,7 +103,7 @@ word main
             b @ buf @ 4 1000 sock_recv_exact p buf @ 4 show
             b @ buf @ 6 -1 sock_recv_exact p buf @ 6 show
             b @ buf @ 4 50 sock_recv_exact p
-            a @ "xy" sock_send_all p a @ syscall.close drop
+            a @ "xy" sock_send_all p a @ close drop
             b @ buf @ 4 1000 sock_recv_exact p buf @ 2 show
             b @ close p
             buf @ 16 free

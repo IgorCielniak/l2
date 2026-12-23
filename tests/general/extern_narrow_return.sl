@@ -35,7 +35,7 @@ word formatted
     32 alloc
     with n buf in
         buf @ 32 "%ld,%ld" drop n @ n @ 1 + 2 snprintf
-        buf @ swap write_buf cr
+        buf @ swap puts
         buf @ 32 free
     end
 end
@@ -57,6 +57,6 @@ word main
     7 narrow_echo puti cr
     -1 low32 puti cr
     41 formatted
-    narrow_text dup strlen write_buf cr
+    narrow_text dup strlen puts
     0
 end

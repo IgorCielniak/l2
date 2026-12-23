@@ -9,9 +9,8 @@ import stdlib.sl
 import mem.sl
 import net.sl
 
-#show [*, addr | len] -> [*]
+#puts [*, addr | len] -> [*]
 # Prints the string and a newline.
-word show write_buf cr end
 
 #getopt [*, fd, level | option] -> [* | value]
 # getsockopt for an int option: its value, or the negative errno.
@@ -53,10 +52,10 @@ word addresses
         sa @ sockaddr_port puti cr
         sa @ sockaddr_ip6 sa @ 8 + == puti 32 putc
         sa @ sockaddr_ip6 ip6 @ 16 memeq puti cr
-        sa @ text @ sockaddr_format show
+        sa @ text @ sockaddr_format puts
         "2001:db8::42" ip6 @ ipv6_parse drop
         sa @ ip6 @ 80 sockaddr_in6!
-        sa @ text @ sockaddr_format show
+        sa @ text @ sockaddr_format puts
         # sockaddr_ip4 of 10.1.2.3:7 and of a parsed address
         sa @ 10 1 2 3 ipv4 7 sockaddr_in!
         sa @ sockaddr_ip4 10 1 2 3 ipv4 == puti 32 putc
@@ -80,7 +79,7 @@ word tcp_check
         with conn buf in
             client @ "hi" sock_send puti 32 putc
             conn @ buf @ 2 -1 sock_recv_exact puti 32 putc
-            buf @ 2 show
+            buf @ 2 puts
             conn @ sock_close client @ sock_close
             buf @ 8 free
         end
@@ -177,7 +176,7 @@ word udp_pair
         a @ "ping" sb @ sock_sendto puti 32 putc
         b @ buf @ 8 sa @ sock_recvfrom buf @ swap write_buf 32 putc
         b @ "pong" sa @ sock_sendto drop
-        a @ buf @ 8 0 sock_recvfrom buf @ swap show
+        a @ buf @ 8 0 sock_recvfrom buf @ swap puts
         a @ sock_close b @ sock_close
         sa @ SOCKADDR_SIZE free sb @ SOCKADDR_SIZE free buf @ 8 free
     end

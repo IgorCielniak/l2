@@ -188,6 +188,6 @@ test "previews are not cached"
         rc 0 assert=
         l2s 120000 cmd_timeout s @ sn @ cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg
         "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--preview" cmd_arg run
-        out py-text "1. compile-time setup" assert-contains
+        out py-text "2. compile-time setup" assert-contains
     end
 end

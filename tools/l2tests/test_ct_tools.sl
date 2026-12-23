@@ -89,7 +89,8 @@ word main go 0 end
             breaks @ 0 strlist_get "[ct-break] sq: stack [3] calls go -> twice -> sq" assert-str=
         end
     end
-    err profile-calls "go=1\nsq=4\ntwice=2\n" assert-str=
+    # (mem.sl's __oom_data runs once, at its import)
+    err profile-calls "go=1\nmem.sl:__oom_data=1\nsq=4\ntwice=2\n" assert-str=
 end
 
 #cached? [*, source | source_len] -> [* | flag]

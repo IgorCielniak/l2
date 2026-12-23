@@ -1834,7 +1834,7 @@ test "language servers: K, gd, gD, gr (its list), a server that crashes started 
     # (a server that crashes: said, started again, the documents opened again)
     "a.fk" "crash foo\n" "K" "10x60" lev last-row "lsp (fake): it ended (exit code 3); started again" assert-str=
     "a.fk" "crash foo\n" "KwK" "10x60" lev out "│hover foo│" assert-contains
-    lsp-log "hover\ncrashed\ninitialize\ninitialized\ndidOpen v2\nhover\n" assert-contains
+    lsp-log "hover\ncrashed\ninitialize\ninitialized\ndidOpen v2\n" assert-contains lsp-log "didOpen v2\ninlayHint\nsemanticTokens\nhover\n" assert-contains
     __lev_init 0 !
 end
 
@@ -1935,6 +1935,17 @@ test "language servers: inlay hints, semantic tokens, :symbols, :wsymbols"
     "a.fk" "x\ndef foo\ndef bar\n" ":wsymbols\rfoo\r" "10x40" lev out "2:5  All" assert-contains
     lsp-log "documentSymbol\n" assert-contains lsp-log "workspaceSymbol\n" assert-contains
     "t.txt" "x\n" ":symbols\r" "10x40" lev last-row "symbols: no language server with symbols" assert-str=
+    __lev_init 0 !
+end
+
+test "language servers: L2 files through one with :set l2lsp, else analysed in lev"
+    "" fake-lsp
+    "\"l2\" \".sl\" \"" __lev_fake @ dup strlen str_cat " --log " str_cat "lsp.log" scratch-path str_cat "\" lsp-server\n" str_cat init
+    "p.sl" "import stdlib.sl\nword main bad 0 end\n" "jw" "8x40" lev
+    "lsp.log" scratch-path exists? assert-false
+    "p.sl" "import stdlib.sl\nword main bad 0 end\n" ":set l2lsp\rj" "8x40" lev last-row "bad word" assert-str=
+    "p.sl" "import stdlib.sl\nword main bad 0 end\n" ":set l2lsp\rjwwK" "8x40" lev out "│hover bad│" assert-contains
+    lsp-log "didOpen v1\n" assert-contains
     __lev_init 0 !
 end
 

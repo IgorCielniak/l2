@@ -39,7 +39,9 @@ selfhost/l2s typo.sl --check --diagnostics-format json
 `--diagnostics-format sarif` writes a SARIF log instead, which code review tools
 read. `--check` compiles without writing anything, the quickest way to get the
 diagnostics. `./l2 lsp` is a language server that shows them in an editor, and
-its hover shows the stack after the token under the cursor.
+its hover shows the stack after the token under the cursor. lev, the editor in
+the tree (`./l2 lev`), shows them after each `:w` with its own analysis, or
+through `l2 lsp` after `:set l2lsp` (`:help lsp` in lev).
 
 ## Start with the warnings
 

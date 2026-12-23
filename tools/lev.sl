@@ -19112,6 +19112,7 @@ word define-help-topics
     "commands" "the : commands, ranges, the command line's keys" &help-commands help-topic-add
     "options" ":set, and the options as they are now" &help-options help-topic-add
     "l2" "L2 files: the stack, K, gd, the checks, :rename, :fmt" &help-l2 help-topic-add
+    "lsp" "language servers: diagnostics, K, gd, completion, :rename, :action, :fmt, hints" &help-lsp help-topic-add
     "terminals" "programs in windows: :term, :repl, :run, :test, :db" &help-terminals help-topic-add
     "scripting" "init.sl, :source, :l2, maps, commands, hooks, modes" &help-scripting help-topic-add
     "api" "the words a script calls" &help-api help-topic-add
@@ -19579,7 +19580,9 @@ compile-time code not run, just because it was opened) and at :check: a
 diagnostic's place is underlined, its line's number red for an error,
 yellow for a warning, and its message is shown under the windows when the
 cursor is on its line.  The checks run the tree's l2s; --compiler PATH
-names another.
+names another.  With :set l2lsp the file goes to the L2 language server
+(l2 lsp) as other languages' files go to theirs (:help lsp): its
+diagnostics, hover, definitions, hints and the rest then, not lev's own.
 
 KEYS
 " strbuf_append
@@ -19588,6 +19591,60 @@ KEYS
 COMMANDS
 " strbuf_append
     "check stack doc expand fix rename fmt" help-cmds-of
+end
+
+#help-lsp [* | sb] -> [* | sb]
+# The language servers topic's text.
+word help-lsp
+    "LANGUAGE SERVERS
+
+A file gets its language's server (the Language Server Protocol) when
+one is configured for its extension and the command is there: one
+server per language and project, started for its first file, in the
+project's root (the nearest directory from the file's up with one of
+the language's marker files or .git, else the file's).  It is told of
+the file's changes (as ranges when it takes them so), of :w and of :bd,
+and it ends (shutdown, exit) when lev does.  One that ends is started
+again after a pause (doubled each time, up to 8 s); after its sixth end
+it is left stopped until :lsp restart.  A command that is not there is
+said once.
+
+The servers lev knows (:lsp lists them):
+  l2           .sl        l2 lsp (the tree's build/l2lsp when there)
+  c            .c .h ...  clangd
+  rust         .rs        rust-analyzer
+  python       .py .pyi   pyright-langserver --stdio
+  go           .go        gopls
+  typescript   .ts .js .. typescript-language-server --stdio
+In init.sl, NAME EXTS CMD lsp-server sets one (\"zig\" \".zig\" \"zls\"
+lsp-server; \"\" as the command: none) and NAME MARKERS lsp-root its
+project's markers; :lsp server and :lsp root do so from the command
+line.  :set nolsp turns them off.  L2 files keep lev's own analysis
+(:help l2) unless :set l2lsp sends them through the L2 server.
+
+What a server does, where it can:
+  diagnostics    as the compiler's: underlined, the message on the
+                 cursor's line, ]d [d go through them
+  K              its hover, in a box
+  gd gD gr       to the definition or declaration; the references on the
+                 quickfix list (several places: on it too)
+  Ctrl-N Ctrl-P  in insert mode its completion (on its trigger characters
+                 too); Ctrl-Y keeps a snippet, Tab goes to its next place
+                 and what is typed takes the place's text
+  Ctrl-K         in insert mode its signature help (on ( and , too), the
+                 parameter bold, under the windows until ) or Esc
+  :rename NEW    in the buffers and the files on the disk
+  :action        its code actions here (or for a range's lines), a menu
+  :fmt           its formatting (:'<,'>fmt the lines, when it can)
+  hints          its inlay hints after the line's end (:set nohints)
+  colours        its semantic tokens over lev's own (:set nosemantic)
+  :symbols       the file's symbols, :wsymbols [QUERY] the project's,
+                 in a picker
+:lsp log shows what the buffer's server wrote on stderr.
+
+COMMANDS
+" strbuf_append
+    "lsp action symbols wsymbols" help-cmds-of
 end
 
 #help-terminals [* | sb] -> [* | sb]

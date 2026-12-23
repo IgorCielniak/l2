@@ -1529,8 +1529,8 @@ and `stdlib/evloop.sl`. `:help [TOPIC]` (or F1, in normal, visual and insert mod
 its help in the window: the modes, each mode's keys and the `:` commands (listed from
 the editor's keymaps and command table, so a script's maps and commands are there
 too, with what `key-doc` and `command-doc` say of them), files and recovery,
-registers and the clipboard, L2 files, programs in windows, scripting and the
-words a script calls. Enter follows a `|link|`, Tab goes
+registers and the clipboard, L2 files, language servers, programs in windows,
+scripting and the words a script calls. Enter follows a `|link|`, Tab goes
 to the next one, Ctrl-O back, `/` searches, and q or Esc puts back what the window
 showed. `:help KEYS` goes to a key's line (`:help gU`, `:help <C-w>`), `:help :NAME`
 to a command's. Its keys are vi's:
@@ -1596,6 +1596,37 @@ analysis of the file and its imports):
 - `:fmt` formats the buffer as `l2 fmt` does (one change, for `u`).
 
 The checks run the tree's l2s (`--compiler PATH` for another).
+
+Other languages' files get their language server (the Language Server Protocol,
+JSON-RPC over the server's stdin and stdout; `:help lsp`): `clangd` for C and
+C++, `rust-analyzer`, `pyright-langserver --stdio`, `gopls`,
+`typescript-language-server --stdio`, and `l2 lsp` (the tree's `build/l2lsp`)
+for L2 files with `:set l2lsp` (without it they keep lev's own analysis above).
+One server runs per language and project root (the nearest directory with one of
+the language's marker files or `.git`), started for the first file and ended
+(`shutdown`, `exit`) at quit; one that ends is started again after a pause, and a
+command that is not there is said once. In `init.sl`, `"zig" ".zig" "zls"
+lsp-server` adds one and `NAME MARKERS lsp-root` sets its project's markers;
+`:lsp` lists the servers, `:lsp restart`, `:lsp stop` and `:lsp log` act on the
+buffer's. The file's changes go to it as ranges (or whole, for a server that
+wants that), with `:w` and `:bd`; where the server can:
+
+- its diagnostics show as the compiler's, with `]d` and `[d`;
+- `K` its hover; `gd` and `gD` go to the definition and the declaration (several:
+  the quickfix list), `gr` puts the references on the quickfix list;
+- Ctrl-N and Ctrl-P in insert mode (and its trigger characters) list its
+  completion; Ctrl-Y keeps a snippet, Tab then goes through its places, what is
+  typed taking each one's text; Ctrl-K (and `(` `,`) shows its signature help
+  under the windows, the parameter in bold;
+- `:rename NEW` renames through it, in the buffers and in the files on the disk
+  (a workspace edit, file creations, renames and deletions too); `:action` shows
+  its code actions in a menu (for the cursor's place or a range's lines; the one
+  chosen is resolved, applied, its command run); `:fmt` formats through it
+  (`:'<,'>fmt` the lines, when it can);
+- its inlay hints are shown after their lines' ends (`:set nohints`), its
+  semantic tokens colour the text over lev's own (`:set nosemantic`), and
+  `:symbols` and `:wsymbols [QUERY]` list the file's and the project's symbols in
+  a picker.
 
 Programs run in windows, on pseudo-terminals. A terminal emulator
 (`libs/vt.sl`) draws their output, so full-screen programs (vim, less, top)

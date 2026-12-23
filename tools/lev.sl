@@ -12805,7 +12805,7 @@ word keyword?
         n @ 0 == n @ 9 > or if 0 ret end
         g_keywords @ 0 == if
             64 smap_new
-            "word end if else while do for with in begin again ret break continue import const global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat"
+            "word end if else elif while do for with in begin again ret break continue import const global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat"
             split_ws
             with sl in
                 sl @ strlist_len upto sl @ swap strlist_get 1 smap_set end

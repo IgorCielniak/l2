@@ -149,7 +149,7 @@
   "A word.")
 
 (defconst l2-keywords
-  '("if" "else" "for" "while" "do" "begin" "again" "break" "continue" "end"
+  '("if" "else" "elif" "for" "while" "do" "begin" "again" "break" "continue" "end"
     "with" "in" "match" "when" "=>" "ret" "exit" "foreach" "foreachwith" "foreach_gen"
     "upto" "range" "try" "catch" "finally" "throw" "rethrow")
   "Control words.")
@@ -257,7 +257,8 @@
 ;; clause, ;: a macro, }: a { block), the line each opened on (a line
 ;; opening several is one level), the if-chains merged into each, the
 ;; string or quotation still open, the level of the :asm line whose body
-;; the line is in, and whether the next token is a name.
+;; the line is in, whether the next token is a name, and the depths at
+;; which an elif waits for the if continuing its chain.
 
 (defconst l2--block-openers
   '("word" "if" "for" "while" "begin" "with" "match" "struct" "cstruct" "cunion"
@@ -343,13 +344,13 @@ defines them, and those it registers).")
   "A line that can change the state."
   (concat "\\(?:^\\|[ \t]\\)\\(?:"
           (regexp-opt (append l2--block-openers l2--extra
-                              '("macro" "end" "again" "else" ";" ":asm" "=>" "block-opener" "func" "fend")))
+                              '("macro" "end" "again" "else" "elif" ";" ":asm" "=>" "block-opener" "func" "fend")))
           "\\)\\(?:[ \t]\\|$\\)\\|[{}\"`]"))
 
 (defun l2--new-state ()
   "The state at the start of a file:
-[stack quote asm from chain line-id named line-start]."
-  (vector nil nil nil nil nil 0 nil nil))
+[stack quote asm from chain line-id named line-start elif]."
+  (vector nil nil nil nil nil 0 nil nil nil))
 
 (defun l2--push (state closer)
   "Open a block closed by CLOSER in STATE."
@@ -447,12 +448,15 @@ them: an else-if chain shares one `end' unless more follow."
                 (setq depth (1- depth))
               (setq free (1+ free))))
            ((equal token "if")
-            (if (eql (gethash depth chain -1) l)
+            ;; (an else's line marks its level, -2 an elif's)
+            (if (memql (gethash depth chain -1) (list l -2))
                 (puthash depth -1 chain)
               (setq depth (1+ depth))
               (puthash depth -1 chain)))
            ((equal token "else")
             (puthash depth l chain))
+           ((equal token "elif")
+            (puthash depth -2 chain))
            ((and (l2--opener-p token) (not (equal token "begin")))
             (setq depth (1+ depth))
             (puthash depth -1 chain))))
@@ -500,6 +504,23 @@ them: an else-if chain shares one `end' unless more follow."
             (aset state 3 (cons (car (aref state 3)) (aref state 3)))
             (aset state 4 (cons 0 (aref state 4))))))))))
 
+(defun l2--elif-wait (state)
+  "The depth at which the innermost elif of STATE waits for the if
+continuing its chain, 0 when none does (one whose block closed waits no
+more)."
+  (let ((depth (length (aref state 0))))
+    (while (and (aref state 8) (> (car (aref state 8)) depth))
+      (aset state 8 (cdr (aref state 8))))
+    (or (car (aref state 8)) 0)))
+
+(defun l2--elif-take (state)
+  "Whether an elif of STATE waits at the innermost block's level, which is
+taken: an if there continues its chain, an end there closes it."
+  (let ((depth (length (aref state 0))))
+    (when (and (> depth 0) (= (l2--elif-wait state) depth))
+      (aset state 8 (cdr (aref state 8)))
+      t)))
+
 (defun l2--track (token rest state)
   "Open or close the block TOKEN opens or closes in STATE (REST: the
 tokens after it on its line)."
@@ -509,6 +530,13 @@ tokens after it on its line)."
       (aset state 6 t))
     (let ((top (car (aref state 0))))
       (cond
+       ;; (an elif: the first if after it in its block, the blocks of the
+       ;; condition between them closed, continues its chain)
+       ((equal token "elif")
+        (when (aref state 0)
+          (aset state 8 (cons (length (aref state 0)) (aref state 8)))))
+       ((and (equal token "if") (l2--elif-take state))
+        (aset state 4 (cons (1+ (car (aref state 4))) (cdr (aref state 4)))))
        ((equal token "match") (l2--push state ?M))
        ((equal token "begin") (l2--push state ?b))
        ((l2--opener-p token) (l2--push state ?e))
@@ -518,7 +546,9 @@ tokens after it on its line)."
        ((and (equal token "q(") (not (member "q" l2--own))) (l2--push state ?\)))
        ((equal token ")") (when (eq top ?\)) (l2--pop state)))
        ((equal token "=>") (when (eq top ?M) (l2--push state ?C)))
-       ((equal token "end") (l2--end state rest))
+       ((equal token "end")
+        (l2--elif-take state)
+        (l2--end state rest))
        ((equal token "again") (when (memq top '(?b ?e)) (l2--pop state)))
        ((equal token ";") (when (eq top ?\;) (l2--pop state)))
        ((string-prefix-p "}" token) (when (eq top ?\}) (l2--pop state)))))))
@@ -555,7 +585,7 @@ one ([PATTERN] ... =>) or holds the match's `end'."
       (let* ((tokens (l2--split line state))
              (depth (progn (l2--clause-start state tokens) (length (aref state 0))))
              (level (if (and tokens (> depth 0)
-                             (or (member (car tokens) '("end" "again" "else" "do" ";" "}"))
+                             (or (member (car tokens) '("end" "again" "else" "elif" "do" ";" "}"))
                                  (and (member (car tokens) '("catch" "finally"))
                                       (not (member "try" l2--own)))
                                  (and (equal (car tokens) "=>") (not (eq (car (aref state 0)) ?M)))
@@ -651,10 +681,11 @@ Only the lines that can change the state are looked at."
       (set-marker end-marker nil))))
 
 (defun l2--electric-indent-p (_char)
-  "Whether the line up to point is end, else, catch, finally, again, do, =>, ; or }."
+  "Whether the line up to point is a word that sits at its block's level:
+end, fend, else, elif, catch, finally, again, do, =>, ; or }."
   (let ((case-fold-search nil))
     (string-match-p (rx string-start (* (any " \t"))
-                        (or "end" "fend" "else" "catch" "finally" "again" "do" "=>" ";" "}")
+                        (or "end" "fend" "else" "elif" "catch" "finally" "again" "do" "=>" ";" "}")
                         string-end)
                     (buffer-substring-no-properties (line-beginning-position) (point)))))
 

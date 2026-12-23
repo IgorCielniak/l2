@@ -13,6 +13,16 @@ l2c's said `(l2c)`).
   The layout rule for else-chains (an `if` on an `else`'s line continuing
   its chain, the parser counting the `end`s that follow) is still there, and
   is to go.
+- The tools and editors know `elif`: `l2 fmt` puts it at its block's level
+  as `else` and takes the first `if` after it in its block as the chain's
+  (a block in the condition has its own `if`s), one `end` closing the
+  chain; the Vim and Emacs indentation do the same; the tree-sitter grammar
+  reads an `elif_clause`, and it, Vim, Emacs, VS Code, lev, `l2 docs` and
+  the language server highlight it; the language server's completion and
+  VS Code have an if-elif-else snippet, and `l2 stack` and lev's stack at
+  the cursor go on past it. `l2 docs` also counts the
+  blocks of a line with an `else` better (an `if` after an `else` block's
+  `end` on its line opens one).
 - `build/asm_same` (`tools/asm_same.sl`) checks that two trees, or two
   compilers on one tree, write the same assembly for every program of the
   corpus, the tools, the libraries and l2s, every word of each (`--no-dce`):

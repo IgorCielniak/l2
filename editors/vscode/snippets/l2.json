@@ -39,6 +39,18 @@
       "end"
     ]
   },
+  "if elif else": {
+    "prefix": "ifelif",
+    "body": [
+      "if",
+      "    $1",
+      "elif ${2:condition} if",
+      "    $3",
+      "else",
+      "    $0",
+      "end"
+    ]
+  },
   "for": {
     "prefix": "for",
     "body": [

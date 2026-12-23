@@ -166,6 +166,27 @@ test "else-if chains closed by one end or by several"
     "word f\n    begin\n        x if 1 else y if 2 else 3 end end\n        5\n    again\nend\n" assert-str=
 end
 
+# elif sits as else does; the first if after it in its block continues the
+# chain (blocks in the condition between them have their own ifs), which
+# one end closes, or several as nested ifs; elif chains nest, and mix with
+# an if after an else on its line.
+test "elif chains"
+    "word f\nx if\n1\nelif y if\n2\nelif z if\n3\nelse\n4\nend\n5\nend\n" format
+    "word f\n    x if\n        1\n    elif y if\n        2\n    elif z if\n        3\n    else\n        4\n    end\n    5\nend\n" assert-str=
+    "word f\nx if 1\nelif\ny with a in a @ end if\n2\nelif for 1 if 2 end end if\n3\nend\nend\n" format
+    "word f\n    x if 1\n    elif\n        y with a in a @ end if\n        2\n    elif for 1 if 2 end end if\n        3\n    end\nend\n" assert-str=
+    "word f\nx if 1\nelif with a in\na @ 0 >\nend if\n2\nend\nend\n" format
+    "word f\n    x if 1\n    elif with a in\n            a @ 0 >\n        end if\n        2\n    end\nend\n" assert-str=
+    "word f\nx if\na if 1\nelif b if 2\nend\nelif y if\n3\nend\nend\n" format
+    "word f\n    x if\n        a if 1\n        elif b if 2\n        end\n    elif y if\n        3\n    end\nend\n" assert-str=
+    "word f\nx if 1\nelif y if 2\nelse z if 3\nelse 4\nend\n5\nend\n" format
+    "word f\n    x if 1\n    elif y if 2\n    else z if 3\n    else 4\n    end\n    5\nend\n" assert-str=
+    "word f\nx if 1\nelse y if\nz if 2\nelif w if 3\nend\nend\nend\n" format
+    "word f\n    x if 1\n    else y if\n        z if 2\n        elif w if 3\n        end\n    end\nend\n" assert-str=
+    "word f\nx if 1\nelif y if 2\nelse 3\nend end\n4\nend\n" format
+    "word f\n    x if 1\n    elif y if 2\n    else 3\n    end end\n    4\nend\n" assert-str=
+end
+
 # except.sl's try opens a block, its catch and finally sit as else does
 # (in a text that names except.sl and defines no word try); defer.sl's
 # func NAME ... fend is a definition (in a text that names defer.sl).

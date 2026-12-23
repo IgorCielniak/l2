@@ -46,6 +46,27 @@ word classify
     end
 end
 
+#size [* | n] -> [* | addr, len]
+word size
+    dup 0 < if
+        drop \"minus\"
+    elif dup 10 < if
+        dup 5 < if drop \"small\"
+        elif dup 7 < if drop \"medium\"
+        else drop \"big\"
+        end
+    elif
+        dup with x in x @ 100 < end if
+        drop \"large\"
+    elif dup with x in
+            x @ 1000 <
+        end if
+        drop \"huge\"
+    else
+        drop \"vast\"
+    end
+end
+
 word loops
     10 for
         r@ puti
@@ -188,10 +209,10 @@ try
   call setline(1, readfile(g:l2_dedented))
   silent normal! gg=G
   call writefile(getline(1, '$'), g:l2_reindented)
-  \" Typing: Enter indents the next line, `end` and `else` go back.
+  \" Typing: Enter indents the next line, `end`, `elif` and `else` go back.
   enew!
   setlocal filetype=l2
-  execute \"normal! iword f\\<CR>dup if\\<CR>drop\\<CR>else\\<CR>1\\<CR>end\\<CR>end\"
+  execute \"normal! iword f\\<CR>dup if\\<CR>drop\\<CR>elif dup if\\<CR>2\\<CR>else\\<CR>1\\<CR>end\\<CR>end\"
   call writefile(getline(1, '$'), g:l2_typed)
   \" The repository's files, formatted, reindented.
   for [s:src, s:dst] in g:l2_files
@@ -1098,11 +1119,11 @@ test "VS Code: the language configuration"
                     dec @ decn @ onig>re assert-true req @ -rot re-compile
                     # lines that open a block, lines that do not; lines that
                     # close one, lines that do not
-                    "word main\n    dup 0 < if\n    else dup 0 == if\nmacro twice (x)\n    10 for\n    with a b in\n    match\nstruct Point\n:asm raw {\n    begin"
+                    "word main\n    dup 0 < if\n    else dup 0 == if\n    elif dup 0 == if\nmacro twice (x)\n    10 for\n    with a b in\n    match\nstruct Point\n:asm raw {\n    begin"
                     10 split_char
                     "word cr 10 putc end\n    1 if 2 else 3 end drop\n# word comment\n    \"if\" puts\n    r@ puti\ninline word sign match [0] => 0 [_] => -1 end end"
                     10 split_char
-                    "end\n    end\n    else\nagain\n;\n} ;\n    else dup 0 == if"
+                    "end\n    end\n    else\n    elif\nagain\n;\n} ;\n    else dup 0 == if\n    elif dup 0 == if"
                     10 split_char
                     "    endian\n    1 if 2 end\nword end-of"
                     10 split_char
@@ -1267,6 +1288,7 @@ word probes
     "#classify\t0\tl2EffectComment" strlist_push
     "\"negative\"\t1\tl2String" strlist_push
     "< if\t2\tl2Conditional" strlist_push
+    "elif dup 10\t0\tl2Conditional" strlist_push
     "10 for\t3\tl2Repeat" strlist_push
     "mov rax\t0\tl2AsmBody" strlist_push
     "`$x\t1\tl2Splice" strlist_push
@@ -1526,7 +1548,7 @@ test-each "indenting while typing" ( "vim" ) ( "nvim" )
     with e en in
         e @ en @ "typed.sl" vim-file
         not if 2drop "the editor wrote no typed.sl: " e @ en @ vim-stderr str_cat fail-test "" end
-        "word f\n    dup if\n        drop\n    else\n        1\n    end\nend\n" assert-str=
+        "word f\n    dup if\n        drop\n    elif dup if\n        2\n    else\n        1\n    end\nend\n" assert-str=
     end
 end
 

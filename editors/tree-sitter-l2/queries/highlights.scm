@@ -28,7 +28,7 @@
   (#match? @function "[^.]\\.cb$"))
 
 ((word) @keyword.conditional
-  (#any-of? @keyword.conditional "if" "else"))
+  (#any-of? @keyword.conditional "if" "else" "elif"))
 
 ((word) @keyword.repeat
   (#any-of? @keyword.repeat
@@ -94,6 +94,7 @@
 [
   "if"
   "else"
+  "elif"
 ] @keyword.conditional
 
 [

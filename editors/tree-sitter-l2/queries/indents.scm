@@ -1,6 +1,6 @@
 ; nvim-treesitter indentation: four spaces per block, as `l2 fmt` writes;
-; `else`, a `do` that starts a line and the closing `end` / `again` / `;`
-; sit at the level of the block's first line.
+; `else`, `elif`, a `do` that starts a line and the closing `end` /
+; `again` / `;` sit at the level of the block's first line.
 
 [
   (word_definition)
@@ -23,6 +23,7 @@
 
 [
   "else"
+  "elif"
   "do"
   "catch"
   "finally"

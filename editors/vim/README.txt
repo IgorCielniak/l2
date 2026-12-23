@@ -11,14 +11,14 @@ Runtime files for .sl files:
                       bodies with Vim's NASM syntax (let g:l2_asm_syntax = 0
                       for plain text)
   indent/l2.vim       indentation as `l2 fmt` writes it: 4 spaces per block,
-                      else / end / again / ; / } back to the block's level;
-                      in :asm bodies instructions one level in, labels and
-                      the closing } at the :asm line's level
+                      else / elif / end / again / ; / } back to the block's
+                      level; in :asm bodies instructions one level in,
+                      labels and the closing } at the :asm line's level
   ftplugin/l2.vim     # comments (commentstring, gc / gcc with a comment
                       plugin), shiftwidth 4 with spaces, iskeyword for L2
                       words (2dup, r@, compile-only, cmp.cb), matchit pairs
-                      (% between word/if/... else end), gq with `l2 fmt`
-                      when l2 is on the PATH
+                      (% between word/if/... else/elif end), gq with
+                      `l2 fmt` when l2 is on the PATH
   compiler/l2.vim     :compiler l2, then :make runs `l2 check` on the file
                       and fills the quickfix list
 

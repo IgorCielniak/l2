@@ -10,11 +10,13 @@
 #   or a control structure (`if`, `for`, `while`, `begin ... again`,
 #   `with`, `match`, arr.sl's loops, the test library's `test`,
 #   `test-each`, `property` and fixtures, a word the text makes a block
-#   opener ... `end`); `else`, a closer and a `do` that start a line sit at
-#   the level of their block's opening line; a match clause's body is one
-#   level in from its `[PATTERN] =>`.  An `else ... if` chain on one line
-#   shares one `end`, unless more follow than the blocks around it need:
-#   then it is nested ifs, as the compilers read it.
+#   opener ... `end`); `else`, `elif`, a closer and a `do` that start a
+#   line sit at the level of their block's opening line; a match clause's
+#   body is one level in from its `[PATTERN] =>`.  The first `if` after an
+#   `elif` in its block (blocks in the condition between them have their
+#   own) continues the chain, as an `if` after an `else` on its line does:
+#   an else-if chain shares one `end`, unless more follow than the blocks
+#   around it need: then it is nested ifs, as the compilers read it.
 # - spacing: runs of spaces and tabs between tokens become one space; the
 #   spaces before a trailing comment are kept (at least one); trailing
 #   spaces go; the file ends with one newline.
@@ -49,6 +51,7 @@ global __lf_lines       # the text's lines (a string list)
 global __lf_lineno      # the line being formatted
 global __lf_at_la       # the token being tracked: its line (the address its pieces count from)
 global __lf_at_i        # and its piece
+global __lf_elif        # the depths at which an elif waits for the if continuing its chain (a dyn array)
 
 # ---------------------------------------------------------------------------
 #  Bytes and text
@@ -321,11 +324,13 @@ word __lf_free_ends
                     k @ __lf_kind 0 == if
                         la @ k @ __lf_text
                         with t tn in
+                            t @ tn @ "elif" streq if depth @ 64 < if ch @ -2 depth @ da_set end end
                             t @ tn @ __lf_end? if
                                 depth @ 64 < if ch @ -1 depth @ da_set end
                                 depth @ if depth depth @ 1 - ! else free free @ 1 + ! end
                             else t @ tn @ "if" streq if
-                                depth @ 64 < if ch @ depth @ da_get ln @ == else 0 end if
+                                # (an else's line marks its level, -2 an elif's)
+                                depth @ 64 < if ch @ depth @ da_get dup ln @ == swap -2 == or else 0 end if
                                     ch @ -1 depth @ da_set
                                 else
                                     depth depth @ 1 + !
@@ -457,6 +462,25 @@ end
 #__lf_closer? [*, addr | len] -> [* | flag]
 word __lf_closer? 2dup __lf_end? -rot "again" streq or end
 
+#__lf_elif_wait [*] -> [* | depth]
+# The depth at which the innermost elif waits for the if continuing its
+# chain, 0 when none does (one whose block closed waits no more).
+word __lf_elif_wait
+    while __lf_elif @ da_len 0 > if __lf_elif @ da_last __lf_depth > else 0 end do
+        __lf_elif @ da_pop drop drop
+    end
+    __lf_elif @ da_last
+end
+
+#__lf_elif_take [*] -> [* | flag]
+# Whether an elif waits at the innermost block's level, which is taken:
+# an if there continues its chain, an end there closes it.
+word __lf_elif_take
+    __lf_depth 0 == if 0 ret end
+    __lf_elif_wait __lf_depth != if 0 ret end
+    __lf_elif @ da_pop drop drop 1
+end
+
 #__lf_track [*, addr | len] -> [*]
 # The blocks the token opens or closes (a definition's name, and the word
 # after block-opener, are names: they open nothing).
@@ -465,6 +489,10 @@ word __lf_track
         __lf_named @ if __lf_named 0 ! ret end
         a @ n @ "word" streq a @ n @ "block-opener" streq or if __lf_named 1 ! end
         __lf_func @ if a @ n @ "func" streq if __lf_named 1 ! end end
+        # (an elif: the first if after it in its block, the blocks of the
+        # condition between them closed, continues its chain)
+        a @ n @ "elif" streq if __lf_depth if __lf_elif __lf_elif @ __lf_depth da_push ! end ret end
+        a @ n @ "if" streq if __lf_elif_take if __lf_chain ret end end
         a @ n @ "match" streq if 'M' __lf_push ret end
         # (a private block, at the top level: its definitions one level in)
         a @ n @ "private" streq __lf_depth 0 == and if 'P' __lf_push ret end
@@ -480,7 +508,7 @@ word __lf_track
             a @ n @ ")" streq if ')' __lf_pop_if ret end
         end
         a @ n @ "=>" streq if __lf_top 'M' == if 'C' __lf_push end ret end
-        a @ n @ __lf_end? if __lf_end ret end
+        a @ n @ __lf_end? if __lf_elif_take drop __lf_end ret end
         a @ n @ "again" streq if __lf_top dup 'b' == swap 1000 % 'e' == or if __lf_pop end ret end
         a @ n @ ";" streq if ';' __lf_pop_if ret end
         a @ n @ "}" streq n @ 1 > a @ c@ '}' == and or if '}' __lf_pop_if end
@@ -742,15 +770,16 @@ word __lf_format_line
         2 pick __lf_clause_start
         -1 __lf_depth __lf_level
         with la ln cm first level in
-            # (the first token: a closer, else, a `do` or `=>` in a block, or
-            # `;` or `}` sits at the level of its block's opening line)
+            # (the first token: a closer, else, elif, a `do` or `=>` in a
+            # block, or `;` or `}` sits at the level of its block's opening
+            # line)
             0
             while dup __lf_npieces < if dup __lf_kind 0 != else 0 end do 1 + end
             dup __lf_npieces < if first swap ! else drop end
             first @ 0 >= if
                 la @ first @ __lf_text
                 with t tn in
-                    t @ tn @ __lf_closer? t @ tn @ "else" streq or
+                    t @ tn @ __lf_closer? t @ tn @ "else" streq or t @ tn @ "elif" streq or
                     __lf_try @ if t @ tn @ "catch" streq or t @ tn @ "finally" streq or end
                     t @ tn @ "do" streq __lf_depth 0 > and or
                     t @ tn @ ";" streq or t @ tn @ "}" streq or
@@ -870,6 +899,8 @@ word l2fmt_format
         16 da_new __lf_stack swap !
         __lf_from @ dup if da_free else drop end
         16 da_new __lf_from swap !
+        __lf_elif @ dup if da_free else drop end
+        16 da_new __lf_elif swap !
         n @ n @ 4 / + 64 + strbuf_new __lf_out swap !
         a @ n @ lines
         with sl in

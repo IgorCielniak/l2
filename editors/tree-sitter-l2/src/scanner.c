@@ -7,7 +7,9 @@
 //                    the definition ends at that `end` whatever came before
 //   _else_chain      an `else` with an `if` later on its line, in the
 //                    else's own block (`else <condition> if`)
-//   _chain_if        that `if`: it continues the chain, one `end` closes all
+//   _chain_if        that `if`, or the first `if` after an `elif` in its
+//                    block (where the grammar allows one): it continues
+//                    the chain, one `end` closes all
 //
 // The scanner keeps no state: everything it needs is on the current line.
 
@@ -155,7 +157,7 @@ static bool else_chain_follows(TSLexer *lexer) {
         return false;
       }
       depth--;
-    } else if (depth == 0 && strcmp(word, "else") == 0) {
+    } else if (depth == 0 && (strcmp(word, "else") == 0 || strcmp(word, "elif") == 0)) {
       return false;
     }
   }

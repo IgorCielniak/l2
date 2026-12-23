@@ -256,6 +256,8 @@ test "symbols, formatting, completion, signature help, folding, tokens and hints
     2dup "{\"label\":\"twice\",\"kind\":3,\"detail\":\"[* | n] -> [* | n2]\"}" assert-contains
     2dup "{\"label\":\"dup\",\"kind\":3,\"detail\":\"[* | x] -> [*, x | x]\"}" assert-contains
     2dup "{\"label\":\"while\",\"kind\":14}" assert-contains
+    2dup "{\"label\":\"elif\",\"kind\":14}" assert-contains
+    2dup "\"label\":\"if-elif-else\",\"kind\":15," assert-contains
     "\"label\":\"__" assert-not-contains
     7 result "{\"signatures\":[{\"label\":\"sq [* | n] -> [* | n2]\",\"parameters\":[{\"label\":\"n\"}]}],\"activeSignature\":0,\"activeParameter\":0}" assert-str=
     8 result "[{\"startLine\":3,\"endLine\":5},{\"startLine\":7,\"endLine\":10}]" assert-str=
@@ -329,6 +331,7 @@ word area
     \"hi\" 2drop
     &sq drop
     1 if 3 else 4 end
+    drop dup if 5 elif 1 if 6 end
 end
 " write-scratch
     with pa pn in
@@ -347,6 +350,13 @@ end
      11:7  if     [x3]
     11:10  3      [x3 3]
     11:17  4      [x3 3 4]
+     12:5  drop   [x3 3]
+    12:10  dup    [x3 x x]
+    12:14  if     [x3 x]
+    12:17  5      [x3 x 5]
+    12:24  1      [x3 x 5 1]
+    12:26  if     [x3 x 5]
+    12:29  6      [x3 x 5 6]
 " assert-str=
         l2lsp-cmd "--stack" cmd_arg pa @ pn @ cmd_arg "nope" cmd_arg run
         code 1 assert=

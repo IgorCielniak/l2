@@ -84,7 +84,7 @@
   "wordPattern": "[^\\s()\\[\\]{};,#\\\"'`]+",
   "indentationRules": {
     "increaseIndentPattern": "(?:^(?:[^#\"]|\"(?:[^\"\\\\]|\\\\.)*\")*?(?<![^\\s()\\[\\]{};,\\\"'`])(?:word|if|for|while|begin|with|match|macro|struct|cstruct|cunion|foreach|foreachwith|foreach_gen|upto|range)(?![^\\s()\\[\\]{};,#\\\"'`])(?!(?:[^#\\\"]|\\\"(?:[^\\\"\\\\]|\\\\.)*\\\")*?(?<![^\\s()\\[\\]{};,\\\"'`])(?:(?:end|again)(?![^\\s()\\[\\]{};,#\\\"'`])|;)))|(?:^\\s*(?:(?:inline|preserve)\\s+)?:asm(?![^\\s()\\[\\]{};,#\\\"'`])[^#]*\\{\\s*(?:#.*)?$)",
-    "decreaseIndentPattern": "^\\s*(?:(?:end|again|else|do)(?![^\\s()\\[\\]{};,#\\\"'`])|;|\\})"
+    "decreaseIndentPattern": "^\\s*(?:(?:end|again|else|elif|do)(?![^\\s()\\[\\]{};,#\\\"'`])|;|\\})"
   },
   "folding": {
     "markers": {

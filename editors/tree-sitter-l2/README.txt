@@ -35,20 +35,23 @@ What the tree looks like
   preprocessor_directive (ifdef ifndef elsedef endif define),
   flags_directive, priority_directive, compile_time, modifier (immediate,
   compile-only, inline, preserve, noinline, noreturn, runtime, runtime-only).
-  Code: if_block (else_clause, else_if_clause), for_block, while_block,
-  begin_block, with_block (local names), match_block (match_arm with a
-  pattern and an optional guard), loop_block (the stdlib's foreach,
-  foreachwith, foreach_gen, upto, range), try_block (except.sl's: catch_clause,
-  finally_clause), list, quotation, string (escape_sequence),
-  char, number, splice ($name), word_pointer (&name), comment,
-  effect_comment (#name [..] -> [..]).  Everything else is a word.
+  Code: if_block (else_clause, else_if_clause, elif_clause), for_block,
+  while_block, begin_block, with_block (local names), match_block
+  (match_arm with a pattern and an optional guard), loop_block (the
+  stdlib's foreach, foreachwith, foreach_gen, upto, range), try_block
+  (except.sl's: catch_clause, finally_clause), list, quotation, string
+  (escape_sequence), char, number, splice ($name), word_pointer (&name),
+  comment, effect_comment (#name [..] -> [..]).  Everything else is a
+  word.
 
   An `end` in column 0 always ends the definition it is in, closing any
   blocks still open (a block opener the grammar does not know, a missing
   `end`), so a mistake stays inside one definition.  `else <condition> if`
   on one line continues an else-chain that one `end` closes, as the
   compiler does; an `if` on a later line nests.  Both come from the
-  external scanner.
+  external scanner.  `elif <condition> if` continues the chain too, the
+  `if` the first of the elif's block (an `if` in a block of the condition
+  is that block's own).
 
   L2 can define new syntax (macros, token hooks, block openers); the
   grammar knows the built-in forms, and other words are plain words.  At

@@ -40,7 +40,7 @@ syn keyword l2Builtin dup drop swap over rot -rot nip tuck pick 2dup 2drop 2swap
 syn keyword l2Builtin @ ! c@ c! @64 !64 call jmp depth emit syscall
 syn keyword l2Operator + - * / % == != < > <= >= = and or not band bor bxor bnot shl shr sar neg
 syn keyword l2Operator f+ f- f* f/
-syn keyword l2Conditional if else
+syn keyword l2Conditional if else elif
 syn keyword l2Repeat for while do begin again break continue foreach foreachwith foreach_gen upto range
 syn keyword l2Exception try catch finally throw rethrow throw_msg
 syn keyword l2Keyword end in match when =>

@@ -1129,6 +1129,9 @@ test "an L2 file: the stack at the cursor, K, gd, :check, ]d, :fmt"
     "p.sl" mistake-prog "5Gww" "12x60" lev last-row "[x x]" assert-str=
     "p.sl" mistake-prog "5G" "12x60" lev last-row "[a 2]" assert-str=
     "p.sl" mistake-prog "10Gw" "12x60" lev last-row "[b]" assert-str=
+    # (elif, like else, leaves the stack as it is)
+    "q.sl" "import stdlib.sl\n\n#f [* | a] -> [* | b]\nword f\n    dup if 1 elif 2 if 3 end\nend\n"
+    "5Gwwwwww" "12x60" lev last-row "[x 1 3]" assert-str=
     # (outside a word's body: no stack)
     "p.sl" mistake-prog "3G" "12x60" lev last-row "" assert-str=
     # (:set nostack)

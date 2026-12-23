@@ -54,6 +54,106 @@ end
         (number)))))
 
 ================================================================================
+Elif chain
+================================================================================
+
+word classify
+    dup 0 < if -1
+    elif dup 0 == if 0
+    elif
+        dup with x in x @ 10 < end if 1
+    else 2
+    end
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (word)
+    (number)
+    (word)
+    (if_block
+      (number)
+      (elif_clause
+        (word)
+        (number)
+        (word)
+        (number))
+      (elif_clause
+        (word)
+        (with_block
+          local: (word)
+          (word)
+          (word)
+          (number)
+          (word))
+        (number))
+      (else_clause
+        (number)))))
+
+================================================================================
+Nested elif chains, an if in a block of the condition
+================================================================================
+
+word f
+    a if
+        b if 1 elif c if 2 end
+    elif with x in x @ if 3 end end if
+        4
+    end
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (word)
+    (if_block
+      (word)
+      (if_block
+        (number)
+        (elif_clause
+          (word)
+          (number)))
+      (elif_clause
+        (with_block
+          local: (word)
+          (word)
+          (word)
+          (if_block
+            (number)))
+        (number)))))
+
+================================================================================
+Elif after an else-if chain on one line
+================================================================================
+
+word g
+    x if 1
+    else y if 2
+    elif z if 3
+    end
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (word)
+    (if_block
+      (number)
+      (else_if_clause
+        (word)
+        (number))
+      (elif_clause
+        (word)
+        (number)))))
+
+================================================================================
 Nested if after else on its own line
 ================================================================================
 

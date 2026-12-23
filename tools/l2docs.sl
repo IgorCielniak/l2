@@ -1444,10 +1444,10 @@ end
 
 #block-delta [*, addr | len] -> [* | delta]
 # The blocks a line of code opens less those it closes (its comment and
-# strings left out; an if after an else on the line continues a chain, and
-# an elif closes the block its if opens again).
+# strings left out; an if after an else on the line, in its block,
+# continues a chain, and an elif closes the block its if opens again).
 word block-delta
-    0 0 0
+    0 0 -1000
     with s n at d els in
         while at @ n @ < do
             s @ at @ + c@ 32 <= if at at @ 1 + ! continue end
@@ -1456,14 +1456,20 @@ word block-delta
             with e in
                 s @ at @ + e @ at @ -
                 with ta tn in
-                    ta @ tn @ "else" streq if els 1 ! end
+                    # (els: the depth of the else an if there goes on from)
+                    ta @ tn @ "else" streq if els d @ ! end
                     ta @ tn @ "elif" streq if d d @ 1 - ! end
-                    ta @ tn @ "if" streq if els @ not if d d @ 1 + ! end end
+                    ta @ tn @ "if" streq if
+                        els @ d @ == if els -1000 ! else d d @ 1 + ! end
+                    end
                     ta @ tn @ "word" streq ta @ tn @ "while" streq or ta @ tn @ "for" streq or
                     ta @ tn @ "with" streq or ta @ tn @ "match" streq or ta @ tn @ "upto" streq or
                     ta @ tn @ "range" streq or ta @ tn @ "begin" streq or ta @ tn @ "struct" streq or
                     if d d @ 1 + ! end
-                    ta @ tn @ "end" streq ta @ tn @ "again" streq or if d d @ 1 - ! end
+                    ta @ tn @ "end" streq ta @ tn @ "again" streq or if
+                        d d @ 1 - !
+                        d @ els @ < if els -1000 ! end
+                    end
                 end
                 at e @ !
             end
@@ -1911,7 +1917,7 @@ global g_a_linksel
 word keyword?
     with a n in
         n @ 0 == n @ 12 > or if 0 ret end
-        "word end if else while do for with in ret begin again break continue macro :asm inline const global sized_global variable struct cstruct field import upto range match case exit immediate compile-only priority preserve extern"
+        "word end if else elif while do for with in ret begin again break continue macro :asm inline const global sized_global variable struct cstruct field import upto range match case exit immediate compile-only priority preserve extern"
         32 split_char
         with ks in
             0 ks @ strlist_len upto ks @ swap strlist_get a @ n @ streq or end

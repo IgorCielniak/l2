@@ -4,14 +4,16 @@
 " opened blocks still open (word/if/for/while/begin/with/match/struct ...
 " end or again, the test library's test/test-each/property and fixtures,
 " words the file makes block openers, macro ... ;, { ... }); end, again,
-" else, ;, } and a do that starts a line sit at the level of their block's
-" first line; a match clause's body is one level in from its `[PATTERN]
-" =>`; `else ... if` on one line goes on with the same chain, which shares
-" one `end` unless more follow than the blocks around it need (then they
-" are nested ifs, as the compilers read them).  Lines inside a multi-line
-" string or quotation keep their indentation.  In an :asm body (which the
-" formatter leaves alone) instructions get one level more than the :asm
-" line, labels and the closing } its level.
+" else, elif, ;, } and a do that starts a line sit at the level of their
+" block's first line; a match clause's body is one level in from its
+" `[PATTERN] =>`; the first `if` after an `elif` in its block (blocks in
+" the condition between them have their own) goes on with the same chain,
+" as `else ... if` on one line does; a chain shares one `end` unless more
+" follow than the blocks around it need (then they are nested ifs, as the
+" compilers read them).  Lines inside a multi-line string or quotation
+" keep their indentation.  In an :asm body (which the formatter leaves
+" alone) instructions get one level more than the :asm line, labels and
+" the closing } its level.
 
 if exists('b:did_indent')
   finish
@@ -19,7 +21,7 @@ endif
 let b:did_indent = 1
 
 setlocal indentexpr=GetL2Indent()
-setlocal indentkeys=0=end,0=fend,0=again,0=else,0=catch,0=finally,0=do,0==>,0;,0},!^F,o,O
+setlocal indentkeys=0=end,0=fend,0=again,0=else,0=elif,0=catch,0=finally,0=do,0==>,0;,0},!^F,o,O
 setlocal autoindent nosmartindent nolisp
 
 let b:undo_indent = 'setlocal indentexpr< indentkeys< autoindent< smartindent< lisp< | unlet! b:l2_indent_cache b:l2_own b:l2_extra b:l2_own_size b:l2_own_tick b:l2_func'
@@ -51,7 +53,7 @@ let s:asm_label = '^\s*[A-Za-z_.$?@][A-Za-z0-9_.$?@#~]*:'
 " The line that ends an :asm body: a } before any ; comment.
 let s:asm_end = '^[^;]*}'
 " A line that may open or close a block (most lines do neither).
-let s:blocky_words = 'word\|if\|for\|while\|begin\|with\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|upto\|range\|try\|func\|fend\|macro\|end\|again\|else\|;\|:asm\|=>\|block-opener\|q(\|)'
+let s:blocky_words = 'word\|if\|for\|while\|begin\|with\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|upto\|range\|try\|func\|fend\|macro\|end\|again\|else\|elif\|;\|:asm\|=>\|block-opener\|q(\|)'
 let s:blocky = '\%#=1\C\%(^\|[ \t]\)\%(' . s:blocky_words . '\)\%([ \t]\|$\)\|[{}]'
 " A definition at a line's start: the compilers' scans for a definition's
 " `end`s stop at one.
@@ -171,7 +173,8 @@ function! s:FreeEnds(rest, st) abort
           let free += 1
         endif
       elseif tok ==# 'if'
-        if get(chain, depth, -1) == l
+        " (an else's line marks its level, -2 an elif's)
+        if get(chain, depth, -1) == l || get(chain, depth, -1) == -2
           let chain[depth] = -1
         else
           let depth += 1
@@ -179,6 +182,8 @@ function! s:FreeEnds(rest, st) abort
         endif
       elseif tok ==# 'else'
         let chain[depth] = l
+      elseif tok ==# 'elif'
+        let chain[depth] = -2
       elseif s:Opener(tok) && tok !=# 'begin'
         let depth += 1
         let chain[depth] = -1
@@ -243,6 +248,26 @@ function! s:End(st, rest) abort
   call s:Pop(a:st)
 endfunction
 
+" The depth at which the innermost elif waits for the if continuing its
+" chain, 0 when none does (one whose block closed waits no more).
+function! s:ElifWait(st) abort
+  while !empty(a:st.elif) && a:st.elif[-1] > len(a:st.stack)
+    call remove(a:st.elif, -1)
+  endwhile
+  return empty(a:st.elif) ? 0 : a:st.elif[-1]
+endfunction
+
+" Whether an elif waits at the innermost block's level, which is taken: an
+" if there continues its chain, an end there closes it.
+function! s:ElifTake(st) abort
+  let depth = len(a:st.stack)
+  if depth == 0 || s:ElifWait(a:st) != depth
+    return 0
+  endif
+  call remove(a:st.elif, -1)
+  return 1
+endfunction
+
 function! s:Track(tok, rest, st) abort
   if a:st.named
     let a:st.named = 0
@@ -251,6 +276,18 @@ function! s:Track(tok, rest, st) abort
   let tok = a:tok
   if tok ==# 'word' || tok ==# 'block-opener'
     let a:st.named = 1
+  endif
+  " (an elif: the first if after it in its block, the blocks of the
+  " condition between them closed, continues its chain)
+  if tok ==# 'elif'
+    if !empty(a:st.stack)
+      call add(a:st.elif, len(a:st.stack))
+    endif
+    return
+  endif
+  if tok ==# 'if' && s:ElifTake(a:st)
+    let a:st.chain[-1] += 1
+    return
   endif
   if tok ==# 'match'
     call s:Push(a:st, 'M')
@@ -274,6 +311,7 @@ function! s:Track(tok, rest, st) abort
       call s:Push(a:st, 'C')
     endif
   elseif tok ==# 'end'
+    call s:ElifTake(a:st)
     call s:End(a:st, a:rest)
   elseif tok ==# 'again'
     if s:Top(a:st) ==# 'b' || s:Top(a:st) ==# 'e'
@@ -336,7 +374,7 @@ function! s:Step(st, raw) abort
   let level = s:Level(a:st, depth)
   if !empty(tokens) && depth > 0
     let first = tokens[0]
-    if first ==# 'end' || first ==# 'again' || first ==# 'else' || first ==# 'do'
+    if first ==# 'end' || first ==# 'again' || first ==# 'else' || first ==# 'elif' || first ==# 'do'
           \ || first ==# ';' || first ==# '}' || (first ==# '=>' && s:Top(a:st) !=# 'M')
           \ || ((first ==# 'catch' || first ==# 'finally') && !has_key(s:own, 'try'))
           \ || (first ==# ')' && s:Top(a:st) ==# ')')
@@ -486,7 +524,7 @@ function! GetL2Indent() abort
     endif
     let above = getline(1, lnum - 1)
   else
-    let st = {'stack': [], 'from': [], 'chain': [], 'quote': '', 'asm': -1, 'n': 0, 'lnum': 0, 'named': 0}
+    let st = {'stack': [], 'from': [], 'chain': [], 'elif': [], 'quote': '', 'asm': -1, 'n': 0, 'lnum': 0, 'named': 0}
     let above = getline(1, lnum - 1)
     call s:Scan(st, above, 1)
   endif

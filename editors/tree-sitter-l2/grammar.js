@@ -16,6 +16,9 @@
  *     definition;
  *   - `else <condition> if` on one line continues an else-chain that a
  *     single `end` closes (an `if` on a later line nests).
+ * `elif <condition> if` continues the chain too, whatever the lines: the
+ * first `if` after the `elif` in its block is the chain's (the scanner's
+ * `_chain_if`, where the grammar allows one).
  * L2 code can define its own syntax (macros, token hooks, block openers);
  * the grammar knows the built-in forms and the stdlib's loop macros, and
  * anything else is a plain word.
@@ -239,7 +242,7 @@ module.exports = grammar({
     if_block: $ => seq(
       'if',
       repeat($._item),
-      repeat(choice($.else_clause, $.else_if_clause)),
+      repeat(choice($.else_clause, $.else_if_clause, $.elif_clause)),
       $._end,
     ),
 
@@ -248,6 +251,15 @@ module.exports = grammar({
     // else <condition> if <body>, the `if` on the line of the `else`
     else_if_clause: $ => seq(
       alias($._else_chain, 'else'),
+      repeat($._item),
+      alias($._chain_if, 'if'),
+      repeat($._item),
+    ),
+
+    // elif <condition> if <body>: the first `if` of the clause's level (the
+    // condition's blocks have their own)
+    elif_clause: $ => seq(
+      'elif',
       repeat($._item),
       alias($._chain_if, 'if'),
       repeat($._item),

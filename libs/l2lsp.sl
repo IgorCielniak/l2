@@ -1056,6 +1056,7 @@ word ll_stack_rows
                                 kind @ LK_COMMENT == if drop 0 end
                                 kind @ LK_WORD == if
                                     ta @ tn @ "else" streq ta @ tn @ "end" streq or ta @ tn @ "begin" streq or
+                                    ta @ tn @ "elif" streq or
                                     ta @ tn @ "again" streq or ta @ tn @ "while" streq or ta @ tn @ "break" streq or
                                     ta @ tn @ "continue" streq or ta @ tn @ "ret" streq or ta @ tn @ "match" streq or
                                     ta @ tn @ "when" streq or
@@ -1218,7 +1219,7 @@ global ls_seq           # the temporary copies' count
 #__ls_keywords [*] -> [* | sl]
 # The keywords (a new string list).
 word __ls_keywords
-    "word end inline :asm macro const extern callback import cimport priority compile-time immediate compile-only noinline noreturn preserve struct cstruct cunion cfield field if else for while do begin again break continue match when with in ret exit global sized_global"
+    "word end inline :asm macro const extern callback import cimport priority compile-time immediate compile-only noinline noreturn preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with in ret exit global sized_global"
     split_ws
 end
 
@@ -1456,6 +1457,7 @@ word ls_completion
             arr @ "word" "word ${1:name}\n    $0\nend" __ls_snippet
             "if" "if\n    $0\nend" __ls_snippet
             "if-else" "if\n    $1\nelse\n    $0\nend" __ls_snippet
+            "if-elif-else" "if\n    $1\nelif $2 if\n    $3\nelse\n    $0\nend" __ls_snippet
             "for" "for\n    $0\nend" __ls_snippet
             "while" "while $1 do\n    $0\nend" __ls_snippet
             "with" "with ${1:x} in\n    $0\nend" __ls_snippet

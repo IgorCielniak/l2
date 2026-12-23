@@ -201,6 +201,33 @@ const KM_COUNT 3
 # How many options :set has.
 const OPT_COUNT 18
 
+# A language server's state.
+const LS_OFF 0                  # not running (not started yet, or stopped)
+const LS_INIT 1                 # started: initialize sent, not answered yet
+const LS_READY 2
+const LS_DEAD 3                 # it ended: started again after a pause
+const LS_FAILED 4               # not found, or ended too often: not started again but by :lsp restart
+
+# What a request was for: what its answer does.
+const LQ_INIT 1
+const LQ_SYNC 2
+const LQ_HOVER 3
+const LQ_DEF 4
+const LQ_DECL 5
+const LQ_REFS 6
+const LQ_COMPLETE 7
+const LQ_SIG 8
+const LQ_RENAME 9
+const LQ_ACTION 10
+const LQ_RESOLVE 11
+const LQ_EXEC 12
+const LQ_FORMAT 13
+const LQ_HINTS 14
+const LQ_SEM 15
+const LQ_DSYM 16
+const LQ_WSYM 17
+const LQ_SHUTDOWN 18
+
 # The modes a map of the : commands (:nmap :inoremap ...) is in: normal,
 # visual, after an operator, insert, the command line.
 const XM_N 1
@@ -8875,6 +8902,7 @@ word define-keys
     # commands
     KM_NORMAL "K" &c-hover quot key-map
     KM_NORMAL "gd" &c-definition quot key-map
+    KM_NORMAL "gD" &c-declaration quot key-map
     KM_NORMAL "gv" &c-gv quot key-map
     KM_NORMAL "gr" &c-references quot key-map
     KM_NORMAL "gt" q( g_count @ if g_count @ 1 - else g_tab @ 1 + end tab-go g_count 0 ! ) key-map
@@ -9121,8 +9149,9 @@ word define-key-docs
     KM_NORMAL "<C-o>" "back to where the last jump left" doc-key
     KM_NORMAL "<Tab>" "forward again (Ctrl-I)" doc-key
     KM_NORMAL "L2 FILES" doc-key-head
-    KM_NORMAL "K" "the word at the cursor's effect, place and comment, in a box" doc-key
-    KM_NORMAL "gd" "to the word's definition (in its file)" doc-key
+    KM_NORMAL "K" "the word at the cursor's effect, place and comment, in a box (with a language server: its hover)" doc-key
+    KM_NORMAL "gd" "to the word's definition (in its file; a server's several: the quickfix list)" doc-key
+    KM_NORMAL "gD" "to the declaration, as the language server knows it (else as gd)" doc-key
     KM_NORMAL "<C-n>" "cursors: the word at the cursor selected, then each time another cursor on the next place with it (selected too); a command then runs at every cursor" doc-key
     KM_NORMAL "<C-x>" "with other cursors: the main one to the next place instead" doc-key
     KM_NORMAL "<C-Down> <C-Up>" "another cursor on the line below, above" doc-key
@@ -9132,7 +9161,7 @@ word define-key-docs
     KM_NORMAL "<C-p>" "the files under the working directory in a picker: typing narrows it (the letters in order), Enter opens the one chosen (with other cursors: the main one let go)" doc-key
     KM_NORMAL "gt" "the next tab page (with a count: tab page count)" doc-key
     KM_NORMAL "gT" "the tab page before (count back)" doc-key
-    KM_NORMAL "gr" "the places that name the word on the quickfix list (an L2 file: its tokens in the files the analysis read and the L2 buffers; else its whole-word matches in the buffers)" doc-key
+    KM_NORMAL "gr" "the places that name the word on the quickfix list (a language server's references; an L2 file: its tokens in the files the analysis read and the L2 buffers; else its whole-word matches in the buffers)" doc-key
     KM_NORMAL "g- g+" "to the change made before, after this one, on whichever branch of the undo tree" doc-key
     KM_NORMAL "]d [d" "the next diagnostic, the one before" doc-key
     KM_NORMAL "MODES, WINDOWS, FILES" doc-key-head
@@ -9502,6 +9531,7 @@ end
 # K: the word at the cursor's effect, where it is defined and its comment,
 # in a box over the windows (until the next key).
 word c-hover
+    cbuf "hoverProvider" lsp-cap dup if lsp-hover ret end drop
     analyse not if "K: not an L2 file" say-err ret end
     name-at-cursor
     with a n in
@@ -9613,6 +9643,7 @@ end
 # gd: to the definition of the word at the cursor (its file opened when it
 # is another; Ctrl-O goes back).
 word c-definition
+    cbuf "definitionProvider" lsp-cap dup if LQ_DEF lsp-goto ret end drop
     analyse not if "gd: not an L2 file" say-err ret end
     name-at-cursor
     with a n in
@@ -9631,6 +9662,15 @@ word c-definition
             d @ 4 ll_def cpos! clamp-normal set-want
         end
     end
+end
+
+#c-declaration [*] -> [*]
+# gD: to the declaration of the word at the cursor, as the server knows it
+# (without one, as gd).
+word c-declaration
+    cbuf "declarationProvider" lsp-cap dup if LQ_DECL lsp-goto ret end drop
+    cbuf lsp-of if "gD: the server has no declarations" say-err ret end
+    c-definition
 end
 
 #ex-fix [*] -> [*]
@@ -10055,33 +10095,6 @@ end
 #  Language servers: lev as a client of the Language Server Protocol
 #  (JSON-RPC 2.0, Content-Length framed, on each server's stdin and stdout)
 # ---------------------------------------------------------------------------
-
-# A server's state.
-const LS_OFF 0                  # not running (not started yet, or stopped)
-const LS_INIT 1                 # started: initialize sent, not answered yet
-const LS_READY 2
-const LS_DEAD 3                 # it ended: started again after a pause
-const LS_FAILED 4               # not found, or ended too often: not started again but by :lsp restart
-
-# What a request was for: what its answer does.
-const LQ_INIT 1
-const LQ_SYNC 2
-const LQ_HOVER 3
-const LQ_DEF 4
-const LQ_DECL 5
-const LQ_REFS 6
-const LQ_COMPLETE 7
-const LQ_SIG 8
-const LQ_RENAME 9
-const LQ_ACTION 10
-const LQ_RESOLVE 11
-const LQ_EXEC 12
-const LQ_FORMAT 13
-const LQ_HINTS 14
-const LQ_SEM 15
-const LQ_DSYM 16
-const LQ_WSYM 17
-const LQ_SHUTDOWN 18
 
 # A language's server, as configured: the files it is for (their
 # extensions), the files that mark a project's root, the command.
@@ -10554,18 +10567,21 @@ end
 # comes (lsp-answer; without a terminal, waited for): its id (0 when the
 # server is not running).
 word lsp-request
-    with s k a n p b in
+    g_lsp_rdata @ g_lsp_rdatan @ 0 g_lsp_rdata! 0 g_lsp_rdatan!
+    with s k a n p b da dn in
         # (the buffer's changes first)
         b @ if b @ lsp-flush-doc end
         s @ Ls.state@ dup LS_READY != swap LS_INIT != and k @ LQ_INIT != and if
-            p @ if p @ json_free end 0 ret
+            p @ if p @ json_free end
+            da @ if da @ dn @ str_free end
+            0 ret
         end
         s @ Ls.next_id@ 1 + s @ over Ls.next_id!
         Lreq.size halloc
         with id r in
             r @ id @ Lreq.id! r @ k @ Lreq.kind! r @ b @ Lreq.buf! r @ g_changes @ Lreq.chg!
             r @ b @ if b @ cbuf == if cpos else -1 end else -1 end Lreq.pos!
-            r @ 0 Lreq.data! r @ 0 Lreq.datan!
+            r @ da @ Lreq.data! r @ dn @ Lreq.datan!
             s @ Ls.reqs@ r @ da_push s @ swap Ls.reqs!
             lsp-msg "id" id @ json_new_int json_set "method" a @ n @ json_new_str json_set
             p @ if "params" p @ json_set end
@@ -11925,8 +11941,248 @@ word lsp-refresh-all end
 #lsp-apply-wsedit [*, ls | edit] -> [* | ok]
 word lsp-apply-wsedit 2drop 0 end
 
+# ---------------------------------------------------------------------------
+#  Language servers: K, gd, gD, gr
+
+global g_lsp_rdata              # a string the next request keeps for its answer (0: none)
+global g_lsp_rdatan
+
+#lsp-cap [*, buf, name | name_len] -> [* | ls]
+# The buffer's server when it does what the capability names (while it
+# starts, any: the request waits), else 0.
+word lsp-cap
+    with b ca cn in
+        b @ lsp-buf-ok? not if 0 ret end
+        b @ lsp-attach
+        b @ lsp-of
+        with s in
+            s @ lsp-up? not if 0 ret end
+            s @ Ls.state@ LS_INIT == if s @ ret end
+            s @ Ls.caps@ ca @ cn @ json_get
+            dup 0 == if drop 0 ret end
+            dup json_type JSON_BOOL == if json_bool not if 0 ret end else drop end
+            s @
+        end
+    end
+end
+
+#lsp-tdpos [*, buf | pos] -> [* | node]
+# {"textDocument": ..., "position": ...} of the place in the buffer.
+word lsp-tdpos
+    with b p in
+        b @ lsp-of Ls.enc@ b @ Buf.tb@ p @ lsp-pos-of
+        with l c in
+            json_new_object "textDocument" b @ lsp-doc lsp-td json_set "position" l @ c @ lsp_pos json_set
+        end
+    end
+end
+
+#lsp-ask-cur [*, ls, kind, method, method_len | params] -> [*]
+# lsp-ask for the current buffer (the word at the cursor kept for the
+# answer).
+word lsp-ask-cur
+    with s k a n p in
+        name-at-cursor g_lsp_rdatan! g_lsp_rdata!
+        s @ k @ a @ n @ p @ cbuf lsp-ask drop
+    end
+end
+
+#lsp-stale? [* | req] -> [* | flag]
+# Whether the answer comes too late: the buffer, the cursor or the text
+# not as they were when it was asked.
+word lsp-stale?
+    with r in
+        r @ Lreq.buf@ cbuf != r @ Lreq.pos@ cpos != or r @ Lreq.chg@ g_changes @ != or
+    end
+end
+
+#lsp-markdown [*, addr | len] -> [*, addr | len]
+# Markdown's text as lev shows it: the code fences' lines left out (a new
+# string).
+word lsp-markdown
+    lines
+    with sl in
+        256 strbuf_new
+        sl @ strlist_len upto
+            sl @ swap strlist_get
+            2dup trim "```" starts_with? if 2drop else strbuf_append 10 strbuf_append_char end
+        end
+        sl @ strlist_free
+        strbuf_detach
+    end
+end
+
+#lsp-markup [*, sb | node] -> [* | sb]
+# The text of hover's contents (MarkupContent, a MarkedString or an array
+# of them) added.
+word lsp-markup
+    with sb m in
+        m @ json_type JSON_STRING == if sb @ m @ json_str strbuf_append ret end
+        m @ json_type JSON_ARRAY == if
+            m @ json_len upto
+                dup if sb @ "\n" strbuf_append drop end
+                sb @ m @ rot json_at lsp-markup drop
+            end
+            sb @ ret
+        end
+        m @ "value" json_get json_str
+        m @ "kind" json_get json_str "markdown" streq m @ "language" json_get or if
+            lsp-markdown
+            with xa xn in sb @ xa @ xn @ strbuf_append xa @ xn @ str_free end
+        else
+            sb @ -rot strbuf_append
+        end
+    end
+end
+
+#lsp-hover [* | ls] -> [*]
+# K: the server's hover of the place at the cursor, in a box.
+word lsp-hover
+    with s in
+        s @ LQ_HOVER cbuf lsp-cancel
+        s @ LQ_HOVER "textDocument/hover" cbuf cpos lsp-tdpos lsp-ask-cur
+    end
+end
+
+#lsp-on-hover [*, ls, req | result] -> [*]
+word lsp-on-hover
+    with s r res in
+        r @ lsp-stale? if ret end
+        res @ 0 == if "no hover" say ret end
+        256 strbuf_new res @ "contents" json_get lsp-markup strbuf_detach
+        with oa on in
+            oa @ on @ trim
+            with a n in
+                n @ 0 == if "no hover" say else a @ n @ popup end
+            end
+            oa @ on @ str_free
+        end
+    end
+end
+
+#lsp-goto [*, ls | kind] -> [*]
+# gd, gD, gr: the server's definitions, declarations or references of the
+# place at the cursor.
+word lsp-goto
+    with s k in
+        s @ k @ cbuf lsp-cancel
+        cbuf cpos lsp-tdpos
+        with p in
+            k @ LQ_REFS == if
+                p @ "context" json_new_object "includeDeclaration" lsp-true json_set json_set drop
+                s @ k @ "textDocument/references" p @ lsp-ask-cur
+            elif k @ LQ_DECL == if
+                s @ k @ "textDocument/declaration" p @ lsp-ask-cur
+            else
+                s @ k @ "textDocument/definition" p @ lsp-ask-cur
+            end
+        end
+    end
+end
+
+#lsp-text-of [*, path | path_len] -> [*, tb | made]
+# The file's text: its buffer's (made 0), else read from the disk into a
+# new text (made 1; an empty one when it cannot be read).
+word lsp-text-of
+    2dup buf-find dup if nip nip Buf.tb@ 0 ret end drop
+    file_read if 2dup tb_from -rot str_free 1 ret end
+    2drop "" tb_from 1
+end
+
+#lsp-loc [* | node] -> [*, uri, uri_len | range]
+# A Location's or a LocationLink's URI and range (the target's
+# selection's for a link).
+word lsp-loc
+    dup "targetUri" json_get if
+        dup "targetUri" json_get json_str rot
+        dup "targetSelectionRange" json_get dup if nip else drop "targetRange" json_get end
+        ret
+    end
+    dup "uri" json_get json_str rot "range" json_get
+end
+
+#lsp-qf-add [*, ls, uri, uri_len | range] -> [*]
+# A Location on the quickfix list: its file, line, column and the line's
+# text.
+word lsp-qf-add
+    with s ua un r in
+        ua @ un @ lsp_uri_to_path
+        with pa pn in
+            pa @ pn @ lsp-text-of
+            with tb made in
+                s @ Ls.enc@ tb @ r @ "start" json_get lsp-jpos lsp-byte
+                with p in
+                    tb @ p @ tb_line_of
+                    with l in
+                        tb @ l @ tb_line
+                        with ta tn in
+                            pa @ pn @ l @ 1 + p @ tb @ l @ tb_line_start - 1 + ta @ tn @ qf-add
+                            ta @ tn @ str_free
+                        end
+                    end
+                end
+                made @ if tb @ tb_free end
+            end
+            pa @ pn @ str_free
+        end
+    end
+end
+
+#lsp-jump [*, ls, uri, uri_len | range] -> [*]
+# To the Location (its file opened in the window; a jump, Ctrl-O back).
+word lsp-jump
+    with s ua un r in
+        ua @ un @ lsp_uri_to_path
+        with pa pn in
+            jump-push
+            pa @ pn @ buf-open
+            dup cbuf != if g_win @ swap win-show else drop end
+            s @ Ls.enc@ ctb r @ "start" json_get lsp-jpos lsp-byte cpos! clamp-normal set-want
+            pa @ pn @ str_free
+        end
+    end
+end
+
+#lsp-locs-n [* | result] -> [* | n]
+# How many Locations the answer has (one, an array of them, none).
+word lsp-locs-n dup json_type JSON_OBJECT == if drop 1 else json_len end end
+
+#lsp-locs-at [*, result | i] -> [* | node]
+word lsp-locs-at over json_type JSON_OBJECT == if drop else json_at end end
+
+#lsp-on-locs [*, ls, req | result] -> [*]
+# gd gD gr's answer: to the one place, or the places on the quickfix list
+# (its window open for more than one).
+word lsp-on-locs
+    with s r res in
+        r @ Lreq.kind@
+        dup LQ_REFS == if drop "references" elif LQ_DECL == if "declarations" else "definitions" end
+        with ka kn in
+            res @ lsp-locs-n 0 == if
+                "no " ka @ kn @ str_cat " found" str_cat say-err-str ret
+            end
+            r @ Lreq.kind@ LQ_REFS != res @ lsp-locs-n 1 == and if
+                s @ res @ 0 lsp-locs-at lsp-loc lsp-jump ret
+            end
+            64 strbuf_new ka @ kn @ strbuf_append " of " strbuf_append r @ Lreq.data@ r @ Lreq.datan@ strbuf_append
+            strbuf_detach 2dup qf-clear str_free
+            res @ lsp-locs-n upto s @ res @ rot lsp-locs-at lsp-loc lsp-qf-add end
+            qf-done
+        end
+    end
+end
+
 #lsp-answered-more [*, ls, req | result] -> [*]
-word lsp-answered-more 2drop drop end
+# lsp-answered's kinds after initialize's.
+word lsp-answered-more
+    with s r res in
+        r @ Lreq.kind@
+        dup LQ_HOVER == if drop s @ r @ res @ lsp-on-hover
+        elif dup LQ_DEF == over LQ_DECL == or over LQ_REFS == or if drop s @ r @ res @ lsp-on-locs
+        else drop
+        end
+    end
+end
 
 # ---------------------------------------------------------------------------
 #  The quickfix list: places to go through (gr's references, :grep's
@@ -12170,6 +12426,7 @@ end
 # (the buffers' texts for those open) and of the other L2 buffers; else
 # the word's whole-word matches in the buffers.
 word c-references
+    cbuf "referencesProvider" lsp-cap dup if LQ_REFS lsp-goto ret end drop
     name-at-cursor
     over c@ 38 == over 1 > and if
         with oa on in oa @ 1 + on @ 1 - str_copy oa @ on @ str_free end

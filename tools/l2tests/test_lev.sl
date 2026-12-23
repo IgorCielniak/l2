@@ -1808,6 +1808,36 @@ test "language servers: the text's changes (as ranges, whole), didSave, didClose
     __lev_init 0 !
 end
 
+#nav-text [*] -> [*, addr | len]
+word nav-text "def foo\ndecl foo\n😀 foo é foo\n" end
+
+test "language servers: K, gd, gD, gr (its list), a server that crashes started again"
+    "" fake-lsp
+    # (K: the hover in a box; the place in UTF-16 past 😀)
+    "a.fk" nav-text "jjwK" "10x40" lev out "│hover foo│" assert-contains
+    "a.fk" nav-text "jjwwwK" "10x40" lev out "│hover foo│" assert-contains
+    "a.fk" nav-text "jjwKl" "10x40" lev out "│hover foo│" assert-not-contains
+    lsp-log "hover\n" assert-contains
+    # (gd, gD: to the definition, the declaration; Ctrl-O back)
+    "a.fk" nav-text "jjwgd" "10x40" lev out "1:5  All" assert-contains
+    "a.fk" nav-text "jjwgD" "10x40" lev out "2:6  All" assert-contains
+    "a.fk" nav-text "jjwgd^O" "10x40" lev out "3:4  All" assert-contains
+    "a.fk" nav-text "jgd" "10x40" lev last-row "no definitions found" assert-str=
+    # (gr: the references on the quickfix list, in its window)
+    "a.fk" nav-text "jjwgr" "12x40" lev
+    out " 1 a.fk:1:5: def foo
+ 2 a.fk:2:6: decl foo
+ 3 a.fk:3:6: 😀 foo é foo
+ 4 a.fk:3:13: 😀 foo é foo
+ [Quickfix List]" assert-contains
+    last-row "(1 of 4) def foo" assert-str=
+    # (a server that crashes: said, started again, the documents opened again)
+    "a.fk" "crash foo\n" "K" "10x60" lev last-row "lsp (fake): it ended (exit code 3); started again" assert-str=
+    "a.fk" "crash foo\n" "KwK" "10x60" lev out "│hover foo│" assert-contains
+    lsp-log "hover\ncrashed\ninitialize\ninitialized\ndidOpen v2\nhover\n" assert-contains
+    __lev_init 0 !
+end
+
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

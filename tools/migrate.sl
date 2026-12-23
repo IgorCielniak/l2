@@ -30,7 +30,7 @@
 #
 #   "NAME" "what it does" &NAME-prepare &NAME-file add-rule
 #
-# The first rule, elif, has a section of its own below.
+# Each rule has a section of its own below.
 
 import stdlib.sl
 import str.sl
@@ -1715,6 +1715,342 @@ word elif-file
 end
 
 # ---------------------------------------------------------------------------
+#  The rule gvars: a global's stores as its NAME! and NAME+! words
+# ---------------------------------------------------------------------------
+#
+# gvars.sl gives each `global NAME` and `sized_global NAME BYTES` the words
+# NAME! ([* | v] -> [*], stores v) and NAME+! ([* | n] -> [*], adds n).
+# The rule writes
+#
+#   NAME swap !               as  NAME!
+#   NAME NAME @ N + !         as  N NAME+!     (N a number; with -, -N)
+#   NAME @ N + NAME swap !    as  N NAME+!
+#   NAME CODE !               as  CODE NAME!
+#
+# CODE pushes one cell and takes none: numbers, character literals, G @ for
+# such a global G, and + - * band bor bxor shl shr between them.  NAME is
+# one the file declares, outside quotations and macro bodies, that nothing
+# else in it defines or binds (a word, a local, a parameter), and whose
+# NAME! and NAME+! the file does not define; a file that defines swap, !,
+# @, + or - is left as it is.  The tokens of a pattern have only white
+# space between them.
+
+global g_ok         # the file's globals the rule takes (a smap)
+global g_bad        # the names the file defines or binds (a smap)
+global g_mac        # per token: 1 in a macro's body or parameters
+
+#gv= [*, i, addr | len] -> [* | flag]
+# tok=, and 0 past the last token.
+word gv=
+    with i a n in
+        i @ ntoks < if i @ a @ n @ tok= else 0 end
+    end
+end
+
+#gv-bad [* | i] -> [*]
+# Token i's text is a name the file defines or binds.
+word gv-bad
+    dup tok-code? if g_bad @ swap tok-text 1 smap_set g_bad swap ! else drop end
+end
+
+#gv-mark-macros [*] -> [*]
+# g_mac: the tokens from each `macro` to its `;`, its name and parameters
+# bound (g_bad).
+word gv-mark-macros
+    ntoks 1 + da_new
+    ntoks upto drop 0 da_push end
+    g_mac swap !
+    0
+    with i in
+        while i @ ntoks < do
+            i @ "macro" tok= if
+                i @ 1 + ntoks < if i @ 1 + gv-bad end
+                i @ 2 + "(" gv= if
+                    i @ 3 +
+                    with j in
+                        while j @ ntoks < if j @ ")" tok= not else 0 end do
+                            j @ gv-bad j j @ 1 + !
+                        end
+                    end
+                end
+                begin
+                    i @ ntoks >= if break end
+                    g_mac @ 1 i @ da_set
+                    i @ ";" tok= if break end
+                    i i @ 1 + !
+                again
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+#gv-scan [*] -> [*]
+# g_ok and g_bad from the file's tokens.
+word gv-scan
+    64 smap_new g_ok swap ! 64 smap_new g_bad swap !
+    gv-mark-macros
+    0
+    with inwith in
+        ntoks upto
+            with i in
+                i @ tok-code? g_mac @ i @ da_get 0 == and if
+                    i @ "with" tok= if inwith 1 ! end
+                    i @ "in" tok= if
+                        inwith 0 !
+                        i @ 0 > if i @ 1 - gv-bad end
+                    else
+                        inwith @ if i @ "with" tok= not if i @ gv-bad end end
+                    end
+                    i @ 1 + ntoks < if
+                        i @ "word" tok= i @ ":asm" tok= or i @ "const" tok= or
+                        i @ "let" tok= or i @ "struct" tok= or i @ "extern" tok= or
+                        i @ "enum" tok= or i @ "field" tok= or
+                        if i @ 1 + gv-bad end
+                        i @ "global" tok= i @ "sized_global" tok= or if
+                            i @ 1 + tok-kind K_WORD == if
+                                g_ok @ i @ 1 + tok-text 1 smap_set g_ok swap !
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#gv-global? [* | i] -> [* | flag]
+# Whether token i names a global the rule takes.
+word gv-global?
+    with i in
+        i @ ntoks >= if 0 ret end
+        i @ tok-kind K_WORD == not if 0 ret end
+        g_mac @ i @ da_get if 0 ret end
+        g_ok @ i @ tok-text smap_has? nip not if 0 ret end
+        g_bad @ i @ tok-text smap_has? nip if 0 ret end
+        64 strbuf_new i @ tok-text strbuf_append "!" strbuf_append
+        with sb in
+            g_bad @ sb @ strbuf_data sb @ strbuf_len smap_has? nip
+            sb @ "+" strbuf_append drop
+            g_bad @ sb @ strbuf_data sb @ strbuf_len smap_has? nip or
+            sb @ strbuf_free
+        end
+        not
+    end
+end
+
+#gv-number? [* | i] -> [* | flag]
+# Whether token i is a number (decimal or 0x hex, maybe negative).
+word gv-number?
+    with i in
+        i @ ntoks >= if 0 ret end
+        i @ tok-kind K_WORD == not if 0 ret end
+        i @ tok-text
+        with a n in
+            n @ 0 > if a @ c@ '-' == else 0 end if a a @ 1 + ! n n @ 1 - ! end
+            n @ 0 == if 0 ret end
+            n @ 2 > if a @ n @ "0x" starts_with? else 0 end if
+                2
+                with k in
+                    while k @ n @ < do
+                        a @ k @ + c@
+                        with c in
+                            c @ '0' >= c @ '9' <= and
+                            c @ 'a' >= c @ 'f' <= and or
+                            c @ 'A' >= c @ 'F' <= and or
+                            not if 0 ret end
+                        end
+                        k k @ 1 + !
+                    end
+                end
+                1 ret
+            end
+            n @ upto a @ swap + c@ dup '0' < swap '9' > or if 0 ret end end
+            1
+        end
+    end
+end
+
+#gv-tight? [*, i | j] -> [* | flag]
+# Whether only white space is between tokens i and j (i < j), no comment.
+word gv-tight?
+    with i j in
+        i @ tok-off i @ tok-len + j @ tok-off
+        with s e in
+            while s @ e @ < do
+                cur_text @ s @ + c@ lx-space? not if
+                    cur_text @ s @ + c@ 10 != if 0 ret end
+                end
+                s s @ 1 + !
+            end
+        end
+        1
+    end
+end
+
+#gv-run-tight? [*, i | j] -> [* | flag]
+# Whether tokens i to j are each code, outside macros, and tight.
+word gv-run-tight?
+    with i j in
+        i @
+        with k in
+            while k @ j @ <= do
+                k @ ntoks >= if 0 ret end
+                k @ tok-code? k @ tok-kind K_CHAR == or not if 0 ret end
+                g_mac @ k @ da_get if 0 ret end
+                k @ j @ < if k @ k @ 1 + gv-tight? not if 0 ret end end
+                k k @ 1 + !
+            end
+        end
+        1
+    end
+end
+
+#gv-binop? [* | i] -> [* | flag]
+# Whether token i is one of the two-cell operators CODE may hold.
+word gv-binop?
+    with i in
+        i @ "+" gv= i @ "-" gv= or i @ "*" gv= or i @ "band" gv= or
+        i @ "bor" gv= or i @ "bxor" gv= or i @ "shl" gv= or i @ "shr" gv= or
+    end
+end
+
+#gv-code-end [* | i] -> [* | j]
+# The `!` that ends the CODE starting at token i (it pushes one cell, takes
+# none), or -1.
+word gv-code-end
+    with i in
+        0 i @
+        with d k in
+            while k @ ntoks < k @ i @ 12 + < and do
+                k @ "!" gv= if d @ 1 == k @ i @ > and if k @ else -1 end ret end
+                k @ gv-number? k @ tok-kind K_CHAR == or if
+                    d d @ 1 + ! k k @ 1 + !
+                else k @ gv-global? if k @ 1 + "@" gv= else 0 end if
+                    d d @ 1 + ! k k @ 2 + !
+                else k @ gv-binop? if
+                    d @ 2 < if -1 ret end
+                    d d @ 1 - ! k k @ 1 + !
+                else
+                    -1 ret
+                end end end
+            end
+            -1
+        end
+    end
+end
+
+#gv-neg [*, addr | len] -> [*, addr | len]
+# The number's text negated (a new string).
+word gv-neg
+    with a n in
+        n @ 0 > if a @ c@ '-' == else 0 end if
+            a @ 1 + n @ 1 - str_copy
+        else
+            "-" a @ n @ str_cat
+        end
+    end
+end
+
+#gv-incr [*, i, name | op] -> [*]
+# The tokens from i to the `!` after op (the + or - after the number, the
+# global at token name) made `N NAME+!`.
+word gv-incr
+    with i nm op in
+        op @ 1 - tok-text op @ "-" gv= if gv-neg else str_copy end
+        with na nn in
+            64 strbuf_new na @ nn @ strbuf_append " " strbuf_append
+            nm @ tok-text strbuf_append "+!" strbuf_append strbuf_detach
+            with ta tn in
+                i @ tok-off
+                op @ 1 + dup tok-off swap tok-len + i @ tok-off -
+                ta @ tn @ "NAME NAME @ N + ! -> N NAME+!" edit
+                ta @ tn @ str_free
+            end
+            na @ nn @ str_free
+        end
+    end
+end
+
+#gv-at [* | i] -> [* | next]
+# The patterns tried at token i: an edit made, the token after it; else
+# i + 1.
+word gv-at
+    with i in
+        i @ gv-global? not if i @ 1 + ret end
+        # NAME @ N + NAME swap !
+        i @ 1 + "@" gv= i @ 2 + gv-number? and
+        i @ 3 + "+" gv= i @ 3 + "-" gv= or and
+        i @ 4 + ntoks < and if
+            i @ 4 + tok-text i @ tok-text streq
+            i @ 5 + "swap" gv= and i @ 6 + "!" gv= and
+            i @ i @ 6 + gv-run-tight? and
+            if
+                64 strbuf_new i @ 2 + tok-text i @ 3 + "-" gv= if gv-neg else str_copy end
+                with na nn in na @ nn @ strbuf_append na @ nn @ str_free end
+                " " strbuf_append i @ tok-text strbuf_append "+!" strbuf_append strbuf_detach
+                with ta tn in
+                    i @ tok-off i @ 6 + tok-off 1 + i @ tok-off -
+                    ta @ tn @ "NAME @ N + NAME swap ! -> N NAME+!" edit
+                    ta @ tn @ str_free
+                end
+                i @ 7 + ret
+            end
+        end
+        # NAME swap !
+        i @ 1 + "swap" gv= i @ 2 + "!" gv= and i @ i @ 2 + gv-run-tight? and if
+            64 strbuf_new i @ tok-text strbuf_append "!" strbuf_append strbuf_detach
+            with ta tn in
+                i @ tok-off i @ 2 + tok-off 1 + i @ tok-off - ta @ tn @ "NAME swap ! -> NAME!" edit
+                ta @ tn @ str_free
+            end
+            i @ 3 + ret
+        end
+        # NAME NAME @ N + !
+        i @ 5 + ntoks < if
+            i @ 1 + tok-text i @ tok-text streq i @ 1 + tok-code? and
+            i @ 2 + "@" gv= and i @ 3 + gv-number? and
+            i @ 4 + "+" gv= i @ 4 + "-" gv= or and i @ 5 + "!" gv= and
+            i @ i @ 5 + gv-run-tight? and
+            if i @ i @ i @ 4 + gv-incr i @ 6 + ret end
+        end
+        # NAME CODE !
+        i @ 1 + gv-code-end
+        with j in
+            j @ 0 > if i @ j @ gv-run-tight? else 0 end if
+                i @ tok-off i @ 1 + tok-off i @ tok-off - "" "NAME CODE ! -> CODE NAME!" edit
+                64 strbuf_new i @ tok-text strbuf_append "!" strbuf_append strbuf_detach
+                with ta tn in
+                    j @ tok-off 1 ta @ tn @ "NAME CODE ! -> CODE NAME!" edit
+                    ta @ tn @ str_free
+                end
+                j @ 1 + ret
+            end
+        end
+        i @ 1 +
+    end
+end
+
+#gv-prepare [*] -> [*]
+word gv-prepare end
+
+#gv-file [*] -> [*]
+# The rule gvars on the file being migrated.
+word gv-file
+    gv-scan
+    g_bad @ "swap" smap_has? nip g_bad @ "!" smap_has? nip or
+    g_bad @ "@" smap_has? nip or g_bad @ "+" smap_has? nip or g_bad @ "-" smap_has? nip or
+    g_ok @ smap_len 0 == or
+    not if
+        0
+        with i in
+            while i @ ntoks < do i i @ gv-at ! end
+        end
+    end
+    g_ok @ smap_free g_bad @ smap_free g_mac @ da_free
+end
+
+# ---------------------------------------------------------------------------
 #  The rules
 # ---------------------------------------------------------------------------
 
@@ -1735,6 +2071,8 @@ end
 word rules
     "elif" "else-if chains (an if on its else's line) written with elif, and an end that closed blocks besides its own followed by an end for each, as today's parser reads the code (l2s's --chain-report says how)"
     &elif-prepare &elif-file add-rule
+    "gvars" "a global's stores (NAME swap !, NAME CODE !) and increments (NAME NAME @ N + !) written with its NAME! and NAME+! words"
+    &gv-prepare &gv-file add-rule
 end
 
 # ---------------------------------------------------------------------------

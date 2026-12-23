@@ -10,6 +10,8 @@
 # to change, pre-collected reports (--report, --report-cwd), what the tool
 # cannot decide (an else no report covers, reports that disagree or name
 # no token) listed; a relative --l2s, and one that writes no reports.
+# The rule gvars: a global's stores and increments as NAME! and NAME+!
+# (the program printing the same), and what it leaves.
 # The reports of the parsers' decisions come from L2MIGRATE_L2S (an l2s in
 # its tree, from before the layout rule for else-if chains was removed),
 # else selfhost/l2s, else the seed (selfhost/seed/l2s) when only it writes
@@ -652,4 +654,132 @@ test "an unknown rule is an error"
     code 3 assert=
     err "l2migrate: no rule nope" assert-contains
     "rule.sl" read-scratch chain assert-str=
+end
+
+suite "gvars"
+
+#gv-tool-in [*, dir, dir_len, args | args_len] -> [*]
+# The tool run in DIR with the arguments (split at spaces), the rule gvars
+# needing no reports.
+word gv-tool-in
+    with d dn a an in
+        l2s-path "the compiler the tool is built by" require
+        g_tool @ 0 == if "the tool was not built (its before-all did not run)" fail-test end
+        g_fail @ if "building tools/migrate.sl failed:\n" g_fail @ g_fail_n @ str_cat fail-test end
+        d @ dn @ g_tool @ g_tool_n @ _sup_command a @ an @ args 300000 cmd_timeout run
+    end
+end
+
+#gv-migrated [*, name, name_len, text | text_len] -> [*, addr | len]
+# The fixture written as NAME and migrated by the rule gvars (--write):
+# its text then.
+word gv-migrated
+    with na nn t tn in
+        na @ nn @ t @ tn @ write-scratch 2drop
+        scratch "--rule gvars --write " na @ nn @ str_cat gv-tool-in
+        na @ nn @ read-scratch
+    end
+end
+
+#gv-output [*, name | name_len] -> [*, addr | len]
+# The program NAME of the scratch directory built by selfhost/l2s and run:
+# what it printed (a new string).
+word gv-output
+    with na nn in
+        scratch l2s-path _sup_command na @ nn @ cmd_arg "--no-cache" cmd_arg
+        "--temp-dir" cmd_arg na @ nn @ ".t" str_cat cmd_arg "-o" cmd_arg na @ nn @ ".bin" str_cat cmd_arg
+        300000 cmd_timeout run
+        code 0 != if "building " na @ nn @ str_cat " failed:\n" str_cat err str_cat fail-test end
+        scratch na @ nn @ ".bin" str_cat scratch-path _sup_command 60000 cmd_timeout run
+        out str_copy
+    end
+end
+
+#gv-text [*] -> [*, addr | len]
+# A program storing to its globals every way the rule rewrites.
+word gv-text
+"import stdlib.sl
+import gvars.sl
+
+global count
+global total
+sized_global buf 64
+
+word bump
+    count count @ 1 + !
+    total total @ 5 - !
+    count @ 2 + count swap !
+    7 total swap !
+    buf 'a' !
+    total count @ 3 * 0x10 + !
+    count count @ -2 - !
+end
+
+word main bump count @ puti cr total @ puti cr buf @ puti cr 0 end
+"
+end
+
+#gv-text-new [*] -> [*, addr | len]
+# gv-text as the rule writes it.
+word gv-text-new
+"import stdlib.sl
+import gvars.sl
+
+global count
+global total
+sized_global buf 64
+
+word bump
+    1 count+!
+    -5 total+!
+    2 count+!
+    7 total!
+    'a' buf!
+    count @ 3 * 0x10 + total!
+    2 count+!
+end
+
+word main bump count @ puti cr total @ puti cr buf @ puti cr 0 end
+"
+end
+
+test "a global's stores and increments become NAME! and NAME+!, the program the same"
+    "gv.sl" gv-text gv-migrated gv-text-new assert-str=
+    code 0 assert=
+    out "gvars: NAME swap ! -> NAME!: 1" assert-contains
+    out "gvars: NAME NAME @ N + ! -> N NAME+!: 3" assert-contains
+    "gv0.sl" gv-text write-scratch 2drop
+    "gv0.sl" gv-output "gv.sl" gv-output assert-str=
+end
+
+test "what the rule leaves: a local or parameter of the name, a macro's body, a comment, code taking from below, a word of its own"
+    "import stdlib.sl
+import gvars.sl
+
+global a
+global b
+global c
+global d
+
+word f
+    3 with a in a @ drop end
+    a 1 !
+    b # the value
+    swap !
+    c dup 2 ! drop
+    d 4 !
+end
+
+macro m (x) b 9 ! ;
+
+word d! drop end
+"
+    with t tn in
+        "keep.sl" t @ tn @ gv-migrated t @ tn @ assert-str=
+        code 0 assert=
+    end
+    "import stdlib.sl\nimport gvars.sl\nglobal a\nword swap 1 end\nword f a swap ! end\n"
+    with t tn in
+        "swap.sl" t @ tn @ gv-migrated t @ tn @ assert-str=
+    end
 end

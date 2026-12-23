@@ -354,6 +354,11 @@ build/l2migrate --write stdlib                  # the changes made, in place
 build/l2migrate --report r1 --report r2 FILE... # reports collected with other flags
 ```
 
+Its rule `gvars` writes a global's stores and increments with the words
+`gvars.sl` gives it (`NAME swap !` and `NAME CODE !` as `NAME!`, `NAME NAME @ N
++ !` as `N NAME+!`), where the file declares the global and nothing else in it
+binds the name; it needs no compiler (`--rule gvars`).
+
 What it cannot decide (an `else` no report covers, reports that disagree, an
 else-if in a string literal's text) it lists, and leaves for a person; the exit
 status is then 2 (`--help` lists the rest). A new rule is a `NAME-prepare` and

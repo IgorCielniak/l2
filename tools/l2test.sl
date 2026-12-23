@@ -1,22 +1,22 @@
 # l2test - runs the test corpus, many tests at a time (it replaced test.py,
 # the runner in Python, whose words and behaviour it keeps)
 #
-#   l2c tools/l2test.sl -o build/l2test
-#   build/l2test --compiler build/l2c --build-dir build/matrix/mine
-#   build/l2test --compiler selfhost/l2s --libl2 l2s -j 8 general/ 'ct/*'
-#   tools/l2tests/run.sh tools/l2test.sl -- --compiler build/l2c
+#   selfhost/l2s tools/l2test.sl -o build/l2test
+#   build/l2test --build-dir build/matrix/mine
+#   build/l2test --compiler selfhost/l2s -j 8 general/ 'ct/*'
+#   tools/l2tests/run.sh tools/l2test.sl
 #
 # The summary ends with the run's time; --durations N lists
 # the slowest cases.  tools/matrix.sl runs the corpus with it in each
 # mode (--ct-run-main, --script, --leak-check, --flags, --libl2,
-# L2_CHECK_RSTACK=1, L2_BACKEND=nasm), for l2c and for l2s.
+# L2_CHECK_RSTACK=1, L2_BACKEND=nasm), for l2s.
 #
 # Run it from the repository's root (or name it with --root).  It finds the
 # cases test.py finds (tests/, examples/, the l2 examples of README.md and
 # docs/, extra_tests/ and --extra), reads their files as test.py does (the
 # .meta.json, .expected, .stderr, .compile.expected, .stdin, .args, .c,
 # .asm.forbid, .asm.require and .asm.golden next to each), builds each with
-# the compiler (--compiler, else $L2C, else build/l2c) and checks it the
+# the compiler (--compiler, else $L2C, else selfhost/l2s) and checks it the
 # same way, and reports in test.py's words.  The use_l2 cases link the
 # libl2 --libl2 names, built first when it is stale; on an ARM host the
 # programs run under qemu-x86_64 ($L2_QEMU).  Each case runs in a process
@@ -2855,9 +2855,10 @@ word usage
     "Runs the L2 test corpus, many cases at a time.\n\n" out
     "  patterns              glob or substring filters for case names\n" out
     "  -j, --jobs N          cases at once (default: the CPUs)\n" out
-    "  --compiler PATH       the compiler to test, such as selfhost/l2s (default: $L2C, else build/l2c)\n" out
+    "  --compiler PATH       the compiler to test (default: $L2C, else selfhost/l2s)\n" out
     "  --libl2 l2s|l2c       the libl2 the use_l2 cases link: l2s's (build/libl2s.a, by\n" out
-    "                        tools/build_libl2s.sh; the default) or main.c's (build/libl2c.a, by make)\n" out
+    "                        tools/build_libl2s.sh; the default) or main.c's, retired (build/libl2c.a,\n" out
+    "                        by make l2c)\n" out
     "  --flags \"FLAGS\"       compiler flags for every case (the asm checks are then skipped)\n" out
     "  --build-dir DIR       directory for compiled programs (default build)\n" out
     "  --tests-dir DIR       directory of .sl cases (default tests)\n" out
@@ -3073,9 +3074,9 @@ word setup
         end
         sl @ g_base_env swap !
     end
-    # the compiler: --compiler, else $L2C, else build/l2c
+    # the compiler: --compiler, else $L2C, else selfhost/l2s
     g_compiler @ not if
-        g_base_env @ "L2C" env-get if dup 0 == if 2drop "build/l2c" end else 2drop "build/l2c" end
+        g_base_env @ "L2C" env-get if dup 0 == if 2drop "selfhost/l2s" end else 2drop "selfhost/l2s" end
         g_compilern swap ! g_compiler swap !
     end
     g_compiler @ g_compilern @ resolve g_compilern swap ! g_compiler swap !
@@ -3105,7 +3106,7 @@ word main
     end
     g_tests @ g_testsn @ dir? not if "tests directory not found" eputs 1 ret end
     g_compiler @ g_compilern @ exists not if
-        g_compiler @ g_compilern @ " missing: build it first (make, or tools/build_l2_lib.sh)" str_cat eputs 1 ret
+        g_compiler @ g_compilern @ " missing: build it first (./build.sh, or make)" str_cat eputs 1 ret
     end
     discover
     64 da_new

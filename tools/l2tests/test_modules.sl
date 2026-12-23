@@ -5,7 +5,7 @@
 # recorded in tools/goldens/test_modules.json (the scratch directory
 # written as <dir>).
 #
-#   build/l2c tools/l2tests/test_modules.sl -o build/l2tests/test_modules
+#   selfhost/l2s tools/l2tests/test_modules.sl -o build/l2tests/test_modules
 #   build/l2tests/test_modules
 #
 # A --debug module has its own DWARF information, with every backend.

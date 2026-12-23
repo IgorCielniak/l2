@@ -1,6 +1,6 @@
 # debug_support - what test_debug_frame.sl and test_debug_info.sl share:
 # their programs, the compilers that make the frame table and the DWARF
-# information (build/l2c, selfhost/l2s and the compiler under test), gdb run
+# information (selfhost/l2s and the compiler under test), gdb run
 # in batch mode, the words of an executable by address (nm), gdb's
 # backtrace read as words, and regular expression searches giving a group
 # of every match.
@@ -70,23 +70,13 @@ word __dbg_add
 end
 
 #debug-compilers [*] -> [* | sl]
-# The compilers that make the table, as absolute paths: build/l2c,
-# selfhost/l2s and the compiler under test, those that are built, each
-# once.  The test is skipped when there is none.
+# The compilers that make the table, as absolute paths: selfhost/l2s and
+# the compiler under test, those that are built, each once.  The test is
+# skipped when there is none.
 word debug-compilers
     strlist_new
-    "build/l2c" root-path __dbg_add "selfhost/l2s" root-path __dbg_add l2c-path __dbg_add
+    "selfhost/l2s" root-path __dbg_add l2c-path __dbg_add
     dup strlist_len 0 == if "no compiler built" skip-test end
-end
-
-#both-compilers [*] -> [*, l2c, l2c_len, l2s | l2s_len]
-# build/l2c and selfhost/l2s (absolute); the test is skipped unless both
-# are built.
-word both-compilers
-    "build/l2c" root-path exists? "selfhost/l2s" root-path exists? and not if
-        "needs build/l2c and selfhost/l2s" skip-test
-    end
-    "build/l2c" root-path "selfhost/l2s" root-path
 end
 
 #build-in [*, compiler, compiler_len, src, src_len, out, out_len, flags | flags_len] -> [*]

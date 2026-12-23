@@ -3,7 +3,7 @@
 # Markdown file, built with the options the tutorial gives, run, and what
 # it prints is checked against the text the tutorial shows after it, line
 # by line (lines with addresses or times left out).  The compiler is the
-# one under test (support.sl's l2c-path), named build/l2c in the text.
+# one under test (support.sl's l2c-path).
 #
 #   docs/tutorials/debugging.md   the stack-effect warnings, --check-dstack,
 #                                 --stack-guard with --crash-handler,
@@ -13,7 +13,7 @@
 #                                 eval-file and compile-word
 #   docs/tutorials/testing.md     the test runner's reports
 #
-#   build/l2c tools/l2tests/test_tutorials.sl -o build/l2tests/test_tutorials
+#   selfhost/l2s tools/l2tests/test_tutorials.sl -o build/l2tests/test_tutorials
 #   build/l2tests/test_tutorials
 
 import ./support.sl

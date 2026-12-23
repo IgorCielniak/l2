@@ -5,7 +5,7 @@
 # reports the lines not run and the words that never ran; `l2 cov` does it
 # in one command.
 #
-#   build/l2c tools/l2tests/test_coverage.sl -o build/l2tests/test_coverage
+#   selfhost/l2s tools/l2tests/test_coverage.sl -o build/l2tests/test_coverage
 #   build/l2tests/test_coverage
 
 import ./support.sl

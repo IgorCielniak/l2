@@ -4,7 +4,7 @@
 # inputs (a 5 MB string, a 300k-token line, deeply nested blocks, 2000
 # inline words each copying the one before it) compile.
 #
-#   build/l2c tools/l2tests/test_limits.sl -o build/l2tests/test_limits
+#   selfhost/l2s tools/l2tests/test_limits.sl -o build/l2tests/test_limits
 #   build/l2tests/test_limits
 
 import ./tools_support.sl

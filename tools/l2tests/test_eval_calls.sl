@@ -6,7 +6,7 @@
 # ends that eval; l2_words_forget; a fault in eval'd code undoes the
 # eval's definitions.
 #
-#   build/l2c tools/l2tests/test_eval_calls.sl -o build/l2tests/test_eval_calls
+#   selfhost/l2s tools/l2tests/test_eval_calls.sl -o build/l2tests/test_eval_calls
 #   build/l2tests/test_eval_calls
 
 import ./support.sl

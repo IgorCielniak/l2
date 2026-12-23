@@ -9,7 +9,7 @@
 # A test does not end early (fail-test) while its example runs, so it
 # always stops the example it started.
 #
-#   build/l2c tools/l2tests/test_examples_run.sl -o build/l2tests/test_examples_run
+#   selfhost/l2s tools/l2tests/test_examples_run.sl -o build/l2tests/test_examples_run
 #   build/l2tests/test_examples_run
 
 import ./support.sl

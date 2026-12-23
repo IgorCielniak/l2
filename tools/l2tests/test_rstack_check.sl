@@ -2,7 +2,7 @@
 # module is free of return stack warnings, and the kinds of bug it exists
 # for are reported (the old find / rfind, toint and emit_strs).
 #
-#   build/l2c tools/l2tests/test_rstack_check.sl -o build/l2tests/test_rstack_check
+#   selfhost/l2s tools/l2tests/test_rstack_check.sl -o build/l2tests/test_rstack_check
 #   build/l2tests/test_rstack_check
 
 import ./support.sl

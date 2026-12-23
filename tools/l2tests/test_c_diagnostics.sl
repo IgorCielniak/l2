@@ -1,6 +1,6 @@
 # The compiler under test (support.sl's l2c-path) reports errors as
-# recorded in tools/goldens/test_c_diagnostics.json (l2c's reports from
-# when they matched the Python compiler's, since removed): the codes,
+# recorded in tools/goldens/test_c_diagnostics.json (l2s's reports, the
+# same as l2c's from when they matched the Python compiler's): the codes,
 # messages, locations, source excerpts, notes and help, several parse
 # errors per compile (at most 20), then the count.  Warnings, notes and the
 # redefinition reports are checked too.
@@ -13,7 +13,7 @@
 # of one (report-line?), white space at their ends removed, an assembler's
 # failure reduced to its code, and the root's path written as <root>.
 #
-#   build/l2c tools/l2tests/test_c_diagnostics.sl -o build/l2tests/test_c_diagnostics
+#   selfhost/l2s tools/l2tests/test_c_diagnostics.sl -o build/l2tests/test_c_diagnostics
 #   build/l2tests/test_c_diagnostics
 
 import ./parity_support.sl

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds the L2 test suites of tools/l2tests with build/l2c (or the compiler
-# L2C names, which the suites then test too) and runs them from the
+# Builds the L2 test suites of tools/l2tests with selfhost/l2s (or the
+# compiler L2C names, which the suites then test too) and runs them from the
 # repository's root: every test_*.sl, or the programs named (into
 # build/l2tests/NAME).  Options after "--" go to each (for example -- -j 4
 # -v); L2TEST_OPTS works too for the suites.  --build-only (first) builds
@@ -9,7 +9,7 @@
 #
 #   tools/l2tests/run.sh
 #   tools/l2tests/run.sh tools/l2tests/test_lints.sl -- -v 'explain*'
-#   tools/l2tests/run.sh tools/l2test.sl -- --compiler build/l2c   # the corpus
+#   tools/l2tests/run.sh tools/l2test.sl -- --compiler selfhost/l2s   # the corpus
 #   tools/l2tests/run.sh --build-only tools/l2test.sl              # build/l2tests/l2test
 set -u
 cd "$(dirname "$0")/../.." || exit 2
@@ -39,7 +39,7 @@ status=0
 for src in "${suites[@]}"; do
     name=$(basename "$src" .sl)
     echo "== $src"
-    if ! "${L2C:-build/l2c}" "$src" -o "build/l2tests/$name" --no-cache > "build/l2tests/$name.build.log" 2>&1; then
+    if ! "${L2C:-selfhost/l2s}" "$src" -o "build/l2tests/$name" --no-cache > "build/l2tests/$name.build.log" 2>&1; then
         cat "build/l2tests/$name.build.log"
         status=1
         continue

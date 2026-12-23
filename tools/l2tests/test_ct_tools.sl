@@ -7,7 +7,7 @@
 # or syscall make the build uncacheable).  Each test compiles in its
 # scratch directory.
 #
-#   build/l2c tools/l2tests/test_ct_tools.sl -o build/l2tests/test_ct_tools
+#   selfhost/l2s tools/l2tests/test_ct_tools.sl -o build/l2tests/test_ct_tools
 #   build/l2tests/test_ct_tools
 
 import ./tools_support.sl

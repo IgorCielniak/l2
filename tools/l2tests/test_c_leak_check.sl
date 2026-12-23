@@ -1,6 +1,5 @@
 # The compiler under test (support.sl's l2c-path) runs --leak-check as
-# recorded in tools/goldens/test_c_leak_check.json (l2c's runs, from when
-# they matched the Python compiler's, since removed): the program's output,
+# recorded in tools/goldens/test_c_leak_check.json: the program's output,
 # the mmap and fd leak reports (call sites included) and the exit status.
 #
 # The programs are the cases in tools/leak_check_cases (each must be
@@ -8,13 +7,13 @@
 # mode runs: a tests/**/X.sl with an X.expected, no X.c or X.stdin, not
 # in a build directory, whose meta file asks for none of compile_only,
 # expect_compile_error, expected_exit, args, compile_args, libs,
-# native_only, use_l2.  Each is run from the root as `l2c X.sl --leak-check
+# native_only, use_l2.  Each is run from the root as `L2C X.sl --leak-check
 # --temp-dir DIR`; its report is the lines of stdout then stderr without
 # the compiler's and the assembler's warnings and notes, addresses (0x...)
 # written as 0x?, DIR as <tmp> and the root as <root>, then "exit STATUS".
 # Skipped where programs cannot be traced (no ptrace).
 #
-#   build/l2c tools/l2tests/test_c_leak_check.sl -o build/l2tests/test_c_leak_check
+#   selfhost/l2s tools/l2tests/test_c_leak_check.sl -o build/l2tests/test_c_leak_check
 #   build/l2tests/test_c_leak_check
 
 import ./parity_support.sl

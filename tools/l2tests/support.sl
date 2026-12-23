@@ -16,7 +16,7 @@
 # A suite is built and run from the repository's root (its paths are
 # relative to it), and runs its tests as stdlib/test.sl does:
 #
-#   build/l2c tools/l2tests/test_c_events.sl -o build/l2tests/test_c_events
+#   selfhost/l2s tools/l2tests/test_c_events.sl -o build/l2tests/test_c_events
 #   build/l2tests/test_c_events -j 8 -v
 #
 # What it gives (each word's comment says more):
@@ -136,12 +136,14 @@ end
 #  The compiler under test (as tools/l2_target.py chooses it)
 # ---------------------------------------------------------------------------
 #
-# L2_TARGET=l2c (the default) tests main.c's compiler and library:
-# build/l2c, build/libl2c.so and build/libl2c.a; L2_TARGET=l2s tests l2s's:
-# selfhost/l2s, build/libl2s.so and build/libl2s.a.  L2C, L2_LIB and
-# L2_LIB_STATIC name each one on its own, over L2_TARGET.  A test whose
-# build is missing is skipped, unless L2_REQUIRE_TARGET=1 (the matrix sets
-# it): then it fails, so a suite cannot pass by not running.
+# L2_TARGET=l2s (the default) tests l2s's compiler and library:
+# selfhost/l2s, build/libl2s.so and build/libl2s.a.  L2_TARGET=l2c names
+# main.c's instead (build/l2c, build/libl2c.so and build/libl2c.a, which
+# only make l2c builds): l2c is retired, no matrix runs it, and the
+# recorded results are l2s's.  L2C, L2_LIB and L2_LIB_STATIC name each one
+# on its own, over L2_TARGET.  A test whose build is missing is skipped,
+# unless L2_REQUIRE_TARGET=1 (the matrix sets it): then it fails, so a
+# suite cannot pass by not running.
 
 #env-set? [*, name | name_len] -> [* | flag]
 # Whether the environment variable is set to something other than "" and
@@ -154,13 +156,13 @@ word env-set?
 end
 
 #target [*] -> [*, addr | len]
-# The target's name, "l2c" or "l2s" (L2_TARGET, l2c when it is not set or
+# The target's name, "l2s" or "l2c" (L2_TARGET, l2s when it is not set or
 # empty); a test fails on any other.
 word target
-    "L2_TARGET" getenv not over 0 == or if 2drop "l2c" ret end
-    2dup "l2c" streq if ret end
+    "L2_TARGET" getenv not over 0 == or if 2drop "l2s" ret end
     2dup "l2s" streq if ret end
-    2drop "L2_TARGET must be l2c or l2s" fail-test "l2c"
+    2dup "l2c" streq if ret end
+    2drop "L2_TARGET must be l2s or l2c" fail-test "l2s"
 end
 
 #__sup_target_path [*, env, env_len, l2c_default, l2c_len, l2s_default | l2s_len] -> [*, addr | len]
@@ -175,23 +177,23 @@ word __sup_target_path
 end
 
 #l2c-path [*] -> [*, addr | len]
-# The compiler under test: L2C, else build/l2c (selfhost/l2s for
-# L2_TARGET=l2s), as an absolute path.
+# The compiler under test: L2C, else selfhost/l2s (build/l2c for
+# L2_TARGET=l2c), as an absolute path.
 word l2c-path "L2C" "build/l2c" "selfhost/l2s" __sup_target_path end
 
 #lib-so [*] -> [*, addr | len]
-# The target's shared eval library: L2_LIB, else build/libl2c.so
-# (build/libl2s.so for l2s).
+# The target's shared eval library: L2_LIB, else build/libl2s.so
+# (build/libl2c.so for l2c).
 word lib-so "L2_LIB" "build/libl2c.so" "build/libl2s.so" __sup_target_path end
 
 #lib-a [*] -> [*, addr | len]
-# The target's static eval library: L2_LIB_STATIC, else build/libl2c.a
-# (build/libl2s.a for l2s).
+# The target's static eval library: L2_LIB_STATIC, else build/libl2s.a
+# (build/libl2c.a for l2c).
 word lib-a "L2_LIB_STATIC" "build/libl2c.a" "build/libl2s.a" __sup_target_path end
 
 #l2s? [*] -> [* | flag]
-# Whether the compiler under test is l2s (L2_TARGET=l2s, or an L2C whose
-# name starts with l2s).
+# Whether the compiler under test is l2s (not L2_TARGET=l2c, or an L2C
+# whose name starts with l2s).
 word l2s?
     target "l2s" streq if 1 ret end
     l2c-path path_base "l2s" starts_with?
@@ -259,11 +261,11 @@ word require-nasm-reference
 end
 
 #l2c-in [*, dir | dir_len] -> [* | cmd]
-# The compiler under test (l2c-path) run in DIR.  The test is skipped when
-# it is not built, and fails instead under L2_REQUIRE_TARGET=1 (as the
-# matrix runs).
+# The compiler under test (l2c-path: l2s, whatever the word's name) run in
+# DIR.  The test is skipped when it is not built, and fails instead under
+# L2_REQUIRE_TARGET=1 (as the matrix runs).
 word l2c-in
-    l2c-path 2dup "the compiler under test (L2C, or tools/build_l2_lib.sh)" require
+    l2c-path 2dup "the compiler under test (L2C, or ./build.sh)" require
     _sup_command
 end
 

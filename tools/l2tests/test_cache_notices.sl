@@ -2,7 +2,7 @@
 # same program again prints them again, in the compiler under test
 # (support.sl's l2c-path).
 #
-#   build/l2c tools/l2tests/test_cache_notices.sl -o build/l2tests/test_cache_notices
+#   selfhost/l2s tools/l2tests/test_cache_notices.sl -o build/l2tests/test_cache_notices
 #   build/l2tests/test_cache_notices
 
 import ./tools_support.sl

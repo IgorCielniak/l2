@@ -15,7 +15,7 @@
 # re syntax, look-arounds and named groups included), as the Python test
 # did with Python's re.
 #
-#   build/l2c tools/l2tests/test_editors.sl -o build/l2tests/test_editors
+#   selfhost/l2s tools/l2tests/test_editors.sl -o build/l2tests/test_editors
 #   build/l2tests/test_editors
 
 import ./support.sl

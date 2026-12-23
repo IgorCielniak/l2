@@ -15,7 +15,7 @@
 # directory) and three of the suite's; each compile runs from the root
 # with --no-artifact --temp-dir SCRATCH/build.
 #
-#   build/l2c tools/l2tests/test_c_previews.sl -o build/l2tests/test_c_previews
+#   selfhost/l2s tools/l2tests/test_c_previews.sl -o build/l2tests/test_c_previews
 #   build/l2tests/test_c_previews
 
 import ./parity_support.sl

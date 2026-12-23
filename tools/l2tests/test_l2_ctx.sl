@@ -6,7 +6,7 @@
 # and the Python bindings (libs/l2.py, run as a Python program with
 # L2_LIB naming that library).
 #
-#   build/l2c tools/l2tests/test_l2_ctx.sl -o build/l2tests/test_l2_ctx
+#   selfhost/l2s tools/l2tests/test_l2_ctx.sl -o build/l2tests/test_l2_ctx
 #   build/l2tests/test_l2_ctx
 
 import ./support.sl

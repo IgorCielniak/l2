@@ -5,7 +5,7 @@
 # would never fail a build.  Checked with the compiler under test
 # (support.sl's l2c-path), run from the root.
 #
-#   build/l2c tools/l2tests/test_library_references.sl -o build/l2tests/test_library_references
+#   selfhost/l2s tools/l2tests/test_library_references.sl -o build/l2tests/test_library_references
 #   build/l2tests/test_library_references
 
 import ./tools_support.sl

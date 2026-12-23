@@ -7,7 +7,7 @@
 # opens (/dev/ptmx), in the scratch directory; a key is sent, then the
 # output read until it has been quiet a while.
 #
-#   build/l2c tools/l2tests/test_repl.sl -o build/l2tests/test_repl
+#   selfhost/l2s tools/l2tests/test_repl.sl -o build/l2tests/test_repl
 #   build/l2tests/test_repl
 
 import ./tools_support.sl

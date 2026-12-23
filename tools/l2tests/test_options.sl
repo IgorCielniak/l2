@@ -9,7 +9,7 @@
 # --docs-query, and the library options (--library-dce,
 # --extern-runtime, -L).
 #
-#   build/l2c tools/l2tests/test_options.sl -o build/l2tests/test_options
+#   selfhost/l2s tools/l2tests/test_options.sl -o build/l2tests/test_options
 #   build/l2tests/test_options
 
 import ./support.sl

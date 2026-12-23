@@ -17,7 +17,7 @@
 # killed as a group past it).  The programs are split into four tests by
 # their index in path order.
 #
-#   build/l2c tools/l2tests/test_eval_parity.sl -o build/l2tests/test_eval_parity
+#   selfhost/l2s tools/l2tests/test_eval_parity.sl -o build/l2tests/test_eval_parity
 #   build/l2tests/test_eval_parity
 
 import ./eval_support.sl

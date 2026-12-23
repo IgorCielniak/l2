@@ -6,7 +6,7 @@
 # size, =0 none; --debug assembles the whole file.  The program runs the
 # same either way, and the parts' files do not stay.
 #
-#   build/l2c tools/l2tests/test_nasm_parallel.sl -o build/l2tests/test_nasm_parallel
+#   selfhost/l2s tools/l2tests/test_nasm_parallel.sl -o build/l2tests/test_nasm_parallel
 #   build/l2tests/test_nasm_parallel
 
 import ./tools_support.sl

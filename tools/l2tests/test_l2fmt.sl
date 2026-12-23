@@ -5,7 +5,7 @@
 # unchanged by formatting (as the compiler under test's --emit-tokens
 # lists them) and formatting idempotent; --check and --diff.
 #
-#   build/l2c tools/l2tests/test_l2fmt.sl -o build/l2tests/test_l2fmt
+#   selfhost/l2s tools/l2tests/test_l2fmt.sl -o build/l2tests/test_l2fmt
 #   build/l2tests/test_l2fmt
 
 import ./support.sl

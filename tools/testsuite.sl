@@ -1,20 +1,21 @@
-# test - the whole test suite: every suite of the matrix, with l2c and
-# with l2s (bin/test, built by ./build.sh).
+# test - the whole test suite: every suite of the matrix, with l2s
+# (bin/test, built by ./build.sh).
 #
-#   ./build.sh && ./bin/test                  # everything, both compilers
-#   ./bin/test --target l2s -j 4              # l2s's matrix alone
+#   ./build.sh && ./bin/test                  # everything
+#   ./bin/test -j 4                           # 4 suites at once
 #   ./bin/test --only selfhost --only lints   # some suites (the builds run)
 #   ./bin/test --list                         # the planned commands
 #
 # It keeps itself current: when tools/testsuite.sl, a stdlib file or
-# build/l2c is newer than the program, it compiles itself again (with
-# build/l2c, into its own path) and runs the new program with the same arguments.  Then
-# ./build.sh brings l2c, l2s (to its fixed point), the libraries, the tools
-# and build/l2matrix up to date (--no-build skips it), and the matrix runs
-# for each compiler: build/l2matrix, then build/l2matrix --target l2s.
-# The other options (-j N, --only TEXT, --timeout S, --list, -v) are the
-# matrix's, passed to each run.  The exit status is 0 when every suite of
-# every run passed, 1 when one did not, 2 for a wrong option.
+# selfhost/l2s is newer than the program, it compiles itself again (with
+# selfhost/l2s, into its own path) and runs the new program with the same
+# arguments.  Then ./build.sh brings l2s (to its fixed point, from the
+# seed), the libraries, the tools and build/l2matrix up to date (--no-build
+# skips it), and the matrix runs: build/l2matrix.  The other options (-j
+# N, --only TEXT, --timeout S, --list, -v) are the matrix's, passed to it;
+# --target l2s is taken and changes nothing (l2c, retired, has no matrix).
+# The exit status is 0 when every suite passed, 1 when one did not, 2 for
+# a wrong option.
 
 import stdlib.sl
 import str.sl
@@ -26,7 +27,7 @@ global t_root      # the repository (the directory above bin/), a string
 global t_root_n
 global t_exe       # this program's file, a string
 global t_exe_n
-global t_targets   # the compilers whose matrix runs (a string list)
+global t_targets   # the compilers whose matrix runs (a string list: l2s)
 global t_pass      # the options passed to the matrix (a string list)
 global t_build     # 0 for --no-build
 
@@ -71,14 +72,14 @@ word newest-stdlib
 end
 
 #stale? [*] -> [* | flag]
-# Whether tools/testsuite.sl, a stdlib file or build/l2c is newer than
+# Whether tools/testsuite.sl, a stdlib file or selfhost/l2s is newer than
 # this program.
 word stale?
     t_exe @ t_exe_n @ file_mtime_ns
     with built in
         "tools/testsuite.sl" root-path file_mtime_ns built @ >
         newest-stdlib built @ > or
-        "build/l2c" root-path file_mtime_ns built @ > or
+        "selfhost/l2s" root-path file_mtime_ns built @ > or
     end
 end
 
@@ -107,10 +108,10 @@ end
 
 #rebuild-self [*] -> [*]
 # When the program is older than its sources: compiles itself again with
-# build/l2c into its own path and runs the new program.  Exits 1 when the
+# selfhost/l2s into its own path and runs the new program.  Exits 1 when the
 # compile fails; does nothing more after two rebuilds in a row.
 word rebuild-self
-    "build/l2c" root-path is_file? not if ret end
+    "selfhost/l2s" root-path is_file? not if ret end
     stale? not if ret end
     generation
     with gen in
@@ -121,7 +122,7 @@ word rebuild-self
         "[test] tools/testsuite.sl or what it is built with changed: building bin/test again" puts
         t_exe @ t_exe_n @ ".new" str_cat
         with na nn in
-            "build/l2c" root-path cmd_new "tools/testsuite.sl" cmd_arg "--no-cache" cmd_arg
+            "selfhost/l2s" root-path cmd_new "tools/testsuite.sl" cmd_arg "--no-cache" cmd_arg
             "--temp-dir" cmd_arg "build/tools" cmd_arg "-o" cmd_arg na @ nn @ cmd_arg
             t_root @ t_root_n @ cmd_cwd
             cmd_run 0 != if "test: building bin/test failed" eputs 1 exit end
@@ -135,22 +136,21 @@ end
 
 #usage [*] -> [*]
 word usage
-    "usage: bin/test [--target l2c|l2s|both] [--no-build] [MATRIX OPTIONS]" puts
-    "  --target T   whose matrix runs: l2c, l2s or both (default: both)" puts
+    "usage: bin/test [--target l2s] [--no-build] [MATRIX OPTIONS]" puts
+    "  --target l2s the compiler whose matrix runs: l2s, the only one" puts
     "  --no-build   do not run ./build.sh first" puts
     "  -j N, --only TEXT, --timeout S, --list, -v: the matrix's (build/l2matrix --help)" puts
 end
 
 #set-target [*, addr | len] -> [*]
-# --target's value: l2c, l2s or both.  Exits 2 for another.
+# --target's value: l2s.  Exits 2 for another (l2c, retired, has no
+# matrix).
 word set-target
     with ta tn in
-        strlist_new
-        ta @ tn @ "both" streq if "l2c" strlist_push "l2s" strlist_push t_targets swap ! ret end
-        ta @ tn @ "l2c" streq ta @ tn @ "l2s" streq or not if
-            "test: --target is l2c, l2s or both" eputs 2 exit
+        ta @ tn @ "l2s" streq not if
+            "test: --target is l2s (l2c is retired: its matrix is gone)" eputs 2 exit
         end
-        ta @ tn @ str_copy strlist_push t_targets swap !
+        strlist_new ta @ tn @ str_copy strlist_push t_targets swap !
     end
 end
 
@@ -159,7 +159,7 @@ end
 word parse-args
     t_build 1 !
     strlist_new t_pass swap !
-    "both" set-target
+    "l2s" set-target
     1
     with i in
         while i @ argc < do
@@ -195,7 +195,7 @@ word run-matrix
     with ta tn in
         cr
         "[test] the matrix with " write_buf ta @ tn @ puts
-        "build/l2matrix" root-path cmd_new "--target" cmd_arg ta @ tn @ cmd_arg
+        "build/l2matrix" root-path cmd_new
         t_pass @ strlist_len upto t_pass @ swap strlist_get cmd_arg end
         t_root @ t_root_n @ cmd_cwd
         cmd_run
@@ -208,7 +208,7 @@ word main
     rebuild-self
     t_build @ if
         build
-        # (build.sh may have built l2c again, and with it bin/test)
+        # (build.sh may have built l2s again, and with it bin/test)
         rebuild-self
     end
     monotonic_ns

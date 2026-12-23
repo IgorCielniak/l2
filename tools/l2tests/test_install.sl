@@ -1,15 +1,13 @@
 # `make install` into a prefix in the scratch directory: the installed
-# l2c, l2s and l2 compile and run a program from another directory
-# (finding the installed stdlib), the installed tools run (the
-# documentation explorer finding the installed texts), pkg-config describes
-# libl2, the man pages are there, and `make uninstall` removes everything it
-# installed.
+# l2s and l2 compile and run a program from another directory (finding the
+# installed stdlib), the installed tools run (the documentation explorer
+# finding the installed texts), pkg-config describes libl2, the man pages
+# are there, and `make uninstall` removes everything it installed.
 #
-# The install is main.c's l2c and libl2 whatever the target, built in
-# build/install: under L2_TARGET=l2s the test is skipped (the l2c run
-# checks it, and two runs at once would build build/install together).
+# The install is selfhost/l2s and l2s's libl2 (built for the prefix in
+# build/install), whatever the target.
 #
-#   build/l2c tools/l2tests/test_install.sl -o build/l2tests/test_install
+#   selfhost/l2s tools/l2tests/test_install.sl -o build/l2tests/test_install
 #   build/l2tests/test_install
 
 import ./tools_support.sl
@@ -25,12 +23,11 @@ end
 
 @timeout 1800000
 test "make install and make uninstall"
-    l2s? if "make install installs main.c's l2c and libl2 whatever the target (checked in the l2c run)" skip-test end
     "make" have? not if "no make" skip-test end
     "prefix" scratch-path
     with p pn in
         "install" p @ pn @ make ok
-        "bin/l2c bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2c.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/tools/lev share/l2/tools/l2db share/l2/docs/reference.md share/l2/docs/compile_time_reference.txt share/l2/docs/faq.txt share/l2/docs/philosophy.txt share/l2/LICENSE"
+        "bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/tools/lev share/l2/tools/l2db share/l2/docs/reference.md share/l2/docs/compile_time_reference.txt share/l2/docs/faq.txt share/l2/docs/philosophy.txt share/l2/LICENSE"
         split_ws
         with files in
             files @ strlist_len upto
@@ -40,22 +37,22 @@ test "make install and make uninstall"
         "work" mkdir-scratch
         with w wn in
             "work/p.sl" "import stdlib.sl\nword main \"installed\" puts 0 end\n" write-scratch 2drop
-            p @ pn @ "bin/l2c" path_join cmd_new "p.sl" cmd_arg "-o" cmd_arg "p" cmd_arg w @ wn @ cmd_cwd run ok
-            "work/p" exe-out "installed\n" assert-str=
-            # (L2_COMPILER=l2c: the installed l2 runs the installed l2c, or
-            # fails, not falling back to l2s)
+            # (no l2c: l2c is retired, and not installed)
+            p @ pn @ "bin/l2c" path_join exists? assert-false
+            # (L2_COMPILER=l2s: the installed l2 runs the installed l2s, or
+            # fails, not falling back to another)
             p @ pn @ "bin/l2" path_join cmd_new "run" cmd_arg "p.sl" cmd_arg w @ wn @ cmd_cwd
-            "XDG_CACHE_HOME" w @ wn @ ".cache" path_join cmd_env "L2_COMPILER" "l2c" cmd_env run
+            "XDG_CACHE_HOME" w @ wn @ ".cache" path_join cmd_env "L2_COMPILER" "l2s" cmd_env run
             code 0 assert=
             out "installed\n" assert-str=
             # (the installed tools: l2 fmt, cov, prof and stack run them)
             p @ pn @ "bin/l2" path_join cmd_new "fmt" cmd_arg "-" cmd_arg "word main\n0\nend\n" cmd_stdin run
             code 0 assert= out "word main\n    0\nend\n" assert-str=
             p @ pn @ "bin/l2" path_join cmd_new "cov" cmd_arg "p.sl" cmd_arg w @ wn @ cmd_cwd
-            "XDG_CACHE_HOME" w @ wn @ ".cache" path_join cmd_env "L2_COMPILER" "l2c" cmd_env run
+            "XDG_CACHE_HOME" w @ wn @ ".cache" path_join cmd_env "L2_COMPILER" "l2s" cmd_env run
             code 0 assert= out "p.sl: 1/1 lines (100.0%)" assert-contains
             p @ pn @ "bin/l2" path_join cmd_new "prof" cmd_arg "p.sl" cmd_arg w @ wn @ cmd_cwd
-            "XDG_CACHE_HOME" w @ wn @ ".cache" path_join cmd_env "L2_COMPILER" "l2c" cmd_env run
+            "XDG_CACHE_HOME" w @ wn @ ".cache" path_join cmd_env "L2_COMPILER" "l2s" cmd_env run
             out "installed\n" assert-contains
             # (the installed l2s, beside its stdlib, and l2 running it)
             p @ pn @ "bin/l2s" path_join cmd_new "p.sl" cmd_arg "-o" cmd_arg "ps" cmd_arg w @ wn @ cmd_cwd run ok

@@ -1,16 +1,17 @@
 # The DWARF debugging information of --debug and --crash-handler builds
 # (.debug_info, .debug_abbrev and, with --debug, .debug_line): one
 # subprogram per word, named as the word (-O3's register body and the
-# plain one alike), and --debug's source lines.  Both compilers write it
-# as text in the assembly, the same from build/l2c and selfhost/l2s, that
-# nasm and the own assemblers (an executable, and an object ld links)
-# assemble alike; a default or --profile build is without it.  gdb names
+# plain one alike), and --debug's source lines.  The compiler writes it
+# as text in the assembly, the text recorded in
+# tools/goldens/test_debug_info.json, that nasm and the own assemblers (an
+# executable, and an object ld links) assemble alike; a default or
+# --profile build is without it.  gdb names
 # the frames of bt by their words, breaks at a word (break WORD) and at a
 # line (break FILE:LINE), and steps through the source lines (step into a
-# word, next over it).  The compilers are build/l2c, selfhost/l2s and the
-# compiler under test (debug_support.sl's debug-compilers).
+# word, next over it).  The compilers are selfhost/l2s and the compiler
+# under test (debug_support.sl's debug-compilers).
 #
-#   build/l2c tools/l2tests/test_debug_info.sl -o build/l2tests/test_debug_info
+#   selfhost/l2s tools/l2tests/test_debug_info.sl -o build/l2tests/test_debug_info
 #   build/l2tests/test_debug_info
 
 import ./debug_support.sl
@@ -80,22 +81,19 @@ word first
     end
 end
 
-test-each "the same text from l2c and l2s" ( "deep" "-O0" ) ( "deep" "-O3" ) ( "regs" "-O0" ) ( "regs" "-O3" ) ( "ccall" "-O0" ) ( "ccall" "-O3" ) ( "lines" "-O0" ) ( "lines" "-O3" )
+test-each "the text as recorded" ( "deep" "-O0" ) ( "deep" "-O3" ) ( "regs" "-O0" ) ( "regs" "-O3" ) ( "ccall" "-O0" ) ( "ccall" "-O3" ) ( "lines" "-O0" ) ( "lines" "-O3" )
     require-binutils
     with nm nmn lv lvn in
-        both-compilers
-        with c cn s sn in
+        l2c-path 2dup "the compiler under test" require
+        with c cn in
             nm @ nmn @ source
             with src srcn in
-                c @ cn @ src @ srcn @ nm @ nmn @ "_l2c.asm" str_cat scratch-path
+                c @ cn @ src @ srcn @ nm @ nmn @ ".asm" str_cat scratch-path
                 "--crash-handler " lv @ lvn @ str_cat " --emit-asm" str_cat build-in
-                s @ sn @ src @ srcn @ nm @ nmn @ "_l2s.asm" str_cat scratch-path
-                "--crash-handler " lv @ lvn @ str_cat " --emit-asm" str_cat build-in
-                nm @ nmn @ "_l2c.asm" str_cat read-scratch dwarf-text
-                nm @ nmn @ "_l2s.asm" str_cat read-scratch dwarf-text
-                with a an b bn in
+                nm @ nmn @ ".asm" str_cat read-scratch dwarf-text
+                with a an in
                     an @ 0 assert>
-                    a @ an @ b @ bn @ assert-str=
+                    "test_debug_info" nm @ nmn @ " " str_cat lv @ lvn @ str_cat a @ an @ golden
                 end
             end
         end

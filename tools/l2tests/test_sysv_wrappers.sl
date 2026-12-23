@@ -19,7 +19,7 @@
 # checks when there is one.  Each test builds in its scratch directory,
 # from the root, with the target's settings.
 #
-#   build/l2c tools/l2tests/test_sysv_wrappers.sl -o build/l2tests/test_sysv_wrappers
+#   selfhost/l2s tools/l2tests/test_sysv_wrappers.sl -o build/l2tests/test_sysv_wrappers
 #   build/l2tests/test_sysv_wrappers
 
 import ./tools_support.sl

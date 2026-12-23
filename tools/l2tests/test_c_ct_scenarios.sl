@@ -5,11 +5,11 @@
 # tests, tools/test_ct_*.py, gone with it) is built with --emit-asm (parse,
 # compile-time code, emission), and the verdict, "accepted" (exit status
 # 0) or "rejected", is the one recorded in
-# tools/goldens/test_c_ct_scenarios.json (l2c's, from when it agreed with
-# the Python compiler).  A failure names the scenario and the compiler's
+# tools/goldens/test_c_ct_scenarios.json (l2s's, the same as l2c's from
+# when it agreed with the Python compiler).  A failure names the scenario and the compiler's
 # first error line.
 #
-#   build/l2c tools/l2tests/test_c_ct_scenarios.sl -o build/l2tests/test_c_ct_scenarios
+#   selfhost/l2s tools/l2tests/test_c_ct_scenarios.sl -o build/l2tests/test_c_ct_scenarios
 #   build/l2tests/test_c_ct_scenarios
 
 import ./parity_support.sl

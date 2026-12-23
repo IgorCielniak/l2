@@ -1,17 +1,17 @@
 # The frame table of --crash-handler and --debug builds (as --profile's),
-# and the DWARF call frame information both compilers make from it
-# (.debug_frame): the same text from build/l2c and selfhost/l2s, written by
-# nasm and by the own assemblers, the labels it needs kept out of the
-# symbols, and a default build without it.  gdb's backtrace (its own
+# and the DWARF call frame information the compiler makes from it
+# (.debug_frame): the text recorded in tools/goldens/test_debug_frame.json,
+# written by nasm and by the own assemblers, the labels it needs kept out
+# of the symbols, and a default build without it.  gdb's backtrace (its own
 # unwinder: the CFI) goes from the faulting word to _start at -O0 and -O3,
 # through `with` locals, -O3's pushed registers (their values in the
 # callers' frames) and a C function; `finish` returns to the caller; libdw
 # (perf's unwinder) walks a running program the same way (a small L2
 # program calling libdw, which starts the program it walks: ptrace needs a
-# parent).  The compilers are build/l2c, selfhost/l2s and the compiler
-# under test (debug_support.sl's debug-compilers).
+# parent).  The compilers are selfhost/l2s and the compiler under test
+# (debug_support.sl's debug-compilers).
 #
-#   build/l2c tools/l2tests/test_debug_frame.sl -o build/l2tests/test_debug_frame
+#   selfhost/l2s tools/l2tests/test_debug_frame.sl -o build/l2tests/test_debug_frame
 #   build/l2tests/test_debug_frame
 
 import ./debug_support.sl
@@ -44,25 +44,23 @@ word frame-rows
     "^\\s*dq \\.\\.@l2pf_\\d+, (-?\\d+)$" REGEX_MULTILINE 1 find-groups show
 end
 
-test-each "the same CFI from l2c and l2s" ( "deep" "-O0" ) ( "deep" "-O3" ) ( "regs" "-O0" ) ( "regs" "-O3" ) ( "ccall" "-O0" ) ( "ccall" "-O3" )
+test-each "the CFI as recorded" ( "deep" "-O0" ) ( "deep" "-O3" ) ( "regs" "-O0" ) ( "regs" "-O3" ) ( "ccall" "-O0" ) ( "ccall" "-O3" )
     require-binutils
     with nm nmn lv lvn in
-        both-compilers
-        with c cn s sn in
+        l2c-path 2dup "the compiler under test" require
+        with c cn in
             nm @ nmn @ source
             with src srcn in
-                # (--profile's routines are not where l2c puts them in l2s's
-                # code, and --debug's code is not the same)
-                c @ cn @ src @ srcn @ nm @ nmn @ "_l2c.asm" str_cat scratch-path
+                c @ cn @ src @ srcn @ nm @ nmn @ ".asm" str_cat scratch-path
                 "--crash-handler " lv @ lvn @ str_cat " --emit-asm" str_cat build-in
-                s @ sn @ src @ srcn @ nm @ nmn @ "_l2s.asm" str_cat scratch-path
-                "--crash-handler " lv @ lvn @ str_cat " --emit-asm" str_cat build-in
-                nm @ nmn @ "_l2c.asm" str_cat read-scratch
-                nm @ nmn @ "_l2s.asm" str_cat read-scratch
-                with a an b bn in
+                nm @ nmn @ ".asm" str_cat read-scratch
+                with a an in
                     a @ an @ debug-frame nip 0 assert>
-                    a @ an @ debug-frame b @ bn @ debug-frame assert-str=
-                    a @ an @ frame-rows b @ bn @ frame-rows assert-str=
+                    nm @ nmn @ " " str_cat lv @ lvn @ str_cat
+                    with ka kn in
+                        "test_debug_frame" ka @ kn @ " .debug_frame" str_cat a @ an @ debug-frame golden
+                        "test_debug_frame" ka @ kn @ " frame table" str_cat a @ an @ frame-rows golden
+                    end
                 end
             end
         end

@@ -4,7 +4,7 @@
 # with :w) or by the screen it shows; and, when `script` is there, a run
 # on a pseudo-terminal.
 #
-#   build/l2c tools/l2tests/test_lev.sl -o build/l2tests/test_lev
+#   selfhost/l2s tools/l2tests/test_lev.sl -o build/l2tests/test_lev
 #   build/l2tests/test_lev
 
 import ./tools_support.sl

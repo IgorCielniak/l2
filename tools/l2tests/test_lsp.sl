@@ -6,7 +6,7 @@
 # their quick fixes, ranged changes in UTF-16 positions), the protocol's
 # errors and exit status, and `l2 stack` (--stack).
 #
-#   build/l2c tools/l2tests/test_lsp.sl -o build/l2tests/test_lsp
+#   selfhost/l2s tools/l2tests/test_lsp.sl -o build/l2tests/test_lsp
 #   build/l2tests/test_lsp
 
 import ./support.sl

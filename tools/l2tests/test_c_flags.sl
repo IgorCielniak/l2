@@ -18,7 +18,7 @@
 # * --no-string-dedup, --no-extern-type-check, --word-table, --no-dce,
 #   --source-embed: what they change in the assembly or the report;
 # * --help: every option it lists is one the compiler takes, and has a
-#   --help OPTION text, the same in both compilers;
+#   --help OPTION text;
 # * --run runs the program and exits with its status, `--` passes it
 #   arguments (--script too); --dbg, --run with --no-artifact are refused;
 #   --check-integrity, --docs and --check work, and the Python compiler's
@@ -41,7 +41,7 @@
 # Each compile runs from the root with --temp-dir SCRATCH/build (before a
 # `--`), as the Python test (tools/test_c_flags.py) ran it.
 #
-#   build/l2c tools/l2tests/test_c_flags.sl -o build/l2tests/test_c_flags
+#   selfhost/l2s tools/l2tests/test_c_flags.sl -o build/l2tests/test_c_flags
 #   build/l2tests/test_c_flags
 
 import ./parity_support.sl
@@ -640,43 +640,20 @@ test-each "--hot-words without inlining"
     end
 end
 
-#help-text-of [*, compiler, compiler_len, opt | opt_len] -> [*, addr | len]
-# The compiler's --help OPT text (a new string), the compilers' names in it
-# (before a space) made one ("CC ").
-word help-text-of
-    with ca cn oa on in
-        ca @ cn @ cmd_new "--help" cmd_arg oa @ on @ cmd_arg 60000 cmd_timeout run
-        tout "l2c " "CC " replace
-        2dup "l2s " "CC " replace
-        2swap str_free
-    end
-end
-
 # --help OPTION: every option --help lists has a text with examples, its
-# name on the first line, and l2c and l2s give the same one.
+# name on the first line.
 @timeout 600000
 test "--help OPTION"
     compile "--help" cmd_arg run
     tout help-options
-    "build/l2c" root-path "selfhost/l2s" root-path
-    with sl ca cn sa sn in
-        ca @ cn @ exists? sa @ sn @ exists? and
-        with both in
-            sl @ strlist_len upto
-                sl @ swap strlist_get
-                with o on in
-                    compile "--help" cmd_arg o @ on @ cmd_arg run
-                    o @ on @ ": " str_cat rc int>str str_cat o @ on @ ": 0" str_cat assert-str=
-                    tout "examples:\n" assert-contains
-                    tout 2dup "\n" index_of 0 max nip o @ on @ index_of 0 >= assert-true
-                    both @ if
-                        ca @ cn @ o @ on @ help-text-of
-                        sa @ sn @ o @ on @ help-text-of
-                        with xa xn ya yn in
-                            o @ on @ ": " str_cat xa @ xn @ str_cat o @ on @ ": " str_cat ya @ yn @ str_cat assert-str=
-                        end
-                    end
-                end
+    with sl in
+        sl @ strlist_len upto
+            sl @ swap strlist_get
+            with o on in
+                compile "--help" cmd_arg o @ on @ cmd_arg run
+                o @ on @ ": " str_cat rc int>str str_cat o @ on @ ": 0" str_cat assert-str=
+                tout "examples:\n" assert-contains
+                tout 2dup "\n" index_of 0 max nip o @ on @ index_of 0 >= assert-true
             end
         end
     end

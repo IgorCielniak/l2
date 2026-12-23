@@ -6,7 +6,7 @@
 # (--screen, --keys: search, the detail view, the tabs, the help, the
 # filters) and, when `script` is there, a run on a pseudo-terminal.
 #
-#   build/l2c tools/l2tests/test_tui.sl -o build/l2tests/test_tui
+#   selfhost/l2s tools/l2tests/test_tui.sl -o build/l2tests/test_tui
 #   build/l2tests/test_tui
 
 import ./tools_support.sl

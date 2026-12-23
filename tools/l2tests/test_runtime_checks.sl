@@ -8,7 +8,7 @@
 # runs on the thread's alternate signal stack and reports the thread's
 # stacks.
 #
-#   build/l2c tools/l2tests/test_runtime_checks.sl -o build/l2tests/test_runtime_checks
+#   selfhost/l2s tools/l2tests/test_runtime_checks.sl -o build/l2tests/test_runtime_checks
 #   build/l2tests/test_runtime_checks
 
 import ./support.sl

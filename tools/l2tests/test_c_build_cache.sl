@@ -18,7 +18,7 @@
 # Each test builds in its scratch directory (prog.sl importing
 # inc/helper.sl, the build directory build/), from the root.
 #
-#   build/l2c tools/l2tests/test_c_build_cache.sl -o build/l2tests/test_c_build_cache
+#   selfhost/l2s tools/l2tests/test_c_build_cache.sl -o build/l2tests/test_c_build_cache
 #   build/l2tests/test_c_build_cache
 
 import ./tools_support.sl

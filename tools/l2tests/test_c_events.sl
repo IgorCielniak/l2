@@ -1,9 +1,9 @@
-# The event stream of main.c's compiler (build/l2c): --events-stream,
-# --events-filter, --no-events and --no-events-json, the
+# The event stream of the compiler under test (support.sl's l2c-path):
+# --events-stream, --events-filter, --no-events and --no-events-json, the
 # compile-time words that emit events, subscribe to them and switch the
 # stream.  Each test compiles a program in its scratch directory.
 #
-#   build/l2c tools/l2tests/test_c_events.sl -o build/l2tests/test_c_events
+#   selfhost/l2s tools/l2tests/test_c_events.sl -o build/l2tests/test_c_events
 #   build/l2tests/test_c_events
 
 import ./support.sl
@@ -17,8 +17,8 @@ word cycle-event
 end
 
 #prog [*, src | src_len] -> [* | cmd]
-# build/l2c compiling SRC (written to prog.sl in the scratch directory)
-# with no artifact, run in the scratch directory.
+# The compiler under test compiling SRC (written to prog.sl in the scratch
+# directory) with no artifact, run in the scratch directory.
 word prog
     "prog.sl" 2swap write-scratch
     with p pn in

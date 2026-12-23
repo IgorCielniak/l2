@@ -5,7 +5,7 @@
 # with and without the build cache (its directory in the test's scratch
 # directory), the files in the scratch directory.
 #
-#   build/l2c tools/l2tests/test_import_shadow.sl -o build/l2tests/test_import_shadow
+#   selfhost/l2s tools/l2tests/test_import_shadow.sl -o build/l2tests/test_import_shadow
 #   build/l2tests/test_import_shadow
 
 import ./tools_support.sl

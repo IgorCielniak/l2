@@ -6,7 +6,7 @@
 # 1 KB (l2s's) before an eval's top-level code (its words or definitions,
 # records, tokens, text and code) was given back after it ran.
 #
-#   build/l2c tools/l2tests/test_eval_leaks.sl -o build/l2tests/test_eval_leaks
+#   selfhost/l2s tools/l2tests/test_eval_leaks.sl -o build/l2tests/test_eval_leaks
 #   build/l2tests/test_eval_leaks
 
 import ./support.sl

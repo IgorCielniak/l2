@@ -1,24 +1,24 @@
 # The full L2 test matrix (make matrix): every suite, a table of them.
 #
-#   build/l2matrix [--target l2c|l2s] [-j N] [--only TEXT]... [--timeout S]
+#   build/l2matrix [--target l2s] [-j N] [--only TEXT]... [--timeout S]
 #                  [--list] [-v]
 #
-# The build of l2c and libl2 (l2s's library by default, main.c's as
-# libl2c; with --target l2s, l2s's library too) and the build of
-# tools/l2test.sl (the corpus runner, into build/l2tests/l2test) run
-# first, one after the other; then the suites run --jobs at a time (each
-# corpus suite in a build directory of its own, build/matrix/NAME,
-# removed when it passes; each suite's output in build/matrix/logs/NAME.log
-# while it runs, kept when it does not pass).
+# The build of l2s and libl2 (tools/build_l2_lib.sh: l2s's library) and
+# the build of tools/l2test.sl (the corpus runner, into
+# build/l2tests/l2test, by l2s) run first, one after the other; then the
+# suites run --jobs at a time (each corpus suite in a build directory of
+# its own, build/matrix/NAME, removed when it passes; each suite's output
+# in build/matrix/logs/NAME.log while it runs, kept when it does not
+# pass).
 #
 # The corpus (tests/, examples/, the l2 examples of README.md and docs/,
 # extra_tests/) runs through tools/l2test.sl in each mode, and each L2
 # suite of tools/l2tests (the files git tracks) runs through
-# tools/l2tests/run.sh.  --target l2s runs the matrix against l2s
-# (selfhost/l2s and its library): the corpus in each mode (l2test built by
-# l2s) and the L2 suites with L2_TARGET=l2s.  Either way a test whose
-# build is missing fails (L2_REQUIRE_TARGET=1) instead of passing by being
-# skipped.  The exit status is 0 when every suite passes, else 1.
+# tools/l2tests/run.sh, all against l2s (selfhost/l2s and its library;
+# the L2 suites with L2_TARGET=l2s).  A test whose build is missing fails
+# (L2_REQUIRE_TARGET=1) instead of passing by being skipped.  --target
+# takes l2s only (l2c, retired, has no matrix).  The exit status is 0 when
+# every suite passes, else 1.
 
 import stdlib.sl
 import str.sl
@@ -36,7 +36,6 @@ const L2TEST "build/l2tests/l2test"
 
 global m_root      # the repository (the directory above tools/), a string
 global m_root_n
-global m_l2s       # 1 for --target l2s
 global m_timeout   # a suite's time limit, in seconds
 global m_case_jobs # the cases a corpus suite runs at once
 global m_copts     # the corpus runner's compiler options (a string)
@@ -151,32 +150,6 @@ word l2-suites
     end
 end
 
-#l2c-suites [*] -> [*]
-# The matrix against l2c.
-word l2c-suites
-    "--compiler build/l2c" m_copts_n swap ! m_copts swap !
-    "Build runtime library" "bash tools/build_l2_lib.sh" strlist_new -rot push-words 1 add-suite
-    "Build l2test" "bash tools/l2tests/run.sh --build-only tools/l2test.sl" strlist_new -rot push-words 1 add-suite
-    # (the corpus through l2c, built by the step above, in each mode)
-    "l2c runtime suite" "" "" suite-of
-    "l2c compile-time main" "" "--ct-run-main" suite-of
-    "l2c script mode" "" "--script" suite-of
-    "l2c leak-check mode" "" "--leak-check" suite-of
-    # (every word checks its return stack, statically and as it runs)
-    "l2c return-stack check" "env L2_CHECK_RSTACK=1" "" suite-of
-    # (the tests that use eval link l2s's library, libl2's; here main.c's)
-    "l2c with main.c's libl2" "" "--libl2 l2c" suite-of
-    # (the own assembler is l2c's default: nasm and ld when asked for)
-    "l2c nasm backend" "env L2_BACKEND=nasm" "" suite-of
-    # (keystone: the own assembler with keystone's encodings)
-    "l2c keystone backend" "env L2_BACKEND=keystone" "" suite-of
-    # (-O3: the words that call nothing through the SSA form)
-    "l2c -O3 runtime suite" "" "--flags=-O3" suite-of
-    "l2c -O3 nasm backend" "env L2_BACKEND=nasm" "--flags=-O3" suite-of
-    "l2c -O3 leak-check mode" "" "--flags=-O3 --leak-check" suite-of
-    "" l2-suites
-end
-
 #l2s-suites [*] -> [*]
 # The matrix against l2s: the corpus through selfhost/l2s in each mode
 # (l2test built by l2s) and the L2 suites with L2_TARGET=l2s.
@@ -184,9 +157,8 @@ word l2s-suites
     "--compiler selfhost/l2s --libl2 l2s" m_copts_n swap ! m_copts swap !
     "env L2_TARGET=l2s L2_REQUIRE_TARGET=1 L2C=" m_root @ m_root_n @ "selfhost/l2s" path_join str_cat
     with ea en in
-        # (l2c and libl2 too: some tests compare l2s with them)
+        # (l2s from the seed when there is none, and its library)
         "Build runtime library" "bash tools/build_l2_lib.sh" strlist_new -rot push-words 1 add-suite
-        "Build l2s library" "bash tools/build_libl2s.sh" strlist_new -rot push-words 1 add-suite
         "Build l2test" strlist_new ea @ en @ push-words
         "bash tools/l2tests/run.sh --build-only tools/l2test.sl" push-words 1 add-suite
         "l2s runtime suite" "" "" suite-of
@@ -202,8 +174,6 @@ word l2s-suites
         "l2s nasm backend" "env L2_BACKEND=nasm" "" suite-of
         "l2s keystone backend" "env L2_BACKEND=keystone" "" suite-of
         "l2s -O3 nasm backend" "env L2_BACKEND=nasm" "--flags=-O3" suite-of
-        "--compiler selfhost/l2s --libl2 l2c" m_copts_n swap ! m_copts swap !
-        "l2s with l2c's libl2" "" "" suite-of
         ea @ en @ l2-suites
     end
 end
@@ -830,7 +800,7 @@ word main
         "matrix" "Runs all L2 test modes and the L2 test suites." ap_new
         "timeout" 0 "maximum seconds allowed for each suite (default: 1800)" ap_option
         "list" 0 "list planned commands without running them" ap_flag
-        "target" 0 "the compiler the matrix checks: l2c (default) or l2s" ap_option
+        "target" 0 "the compiler the matrix checks: l2s (the only one)" ap_option
         "only" 0 "run only the suites whose name contains TEXT (repeatable; the builds still run)" ap_option
         "verbose" 'v' "print captured output for every suite" ap_flag
         "jobs" 'j' "suites run at once (default: half the CPUs)" ap_option
@@ -843,13 +813,11 @@ word main
             with jobs in
                 m_case_jobs cpus @ jobs @ / 1 max !
                 m_verbose ap @ "verbose" ap_flag? !
-                ap @ "target" "l2c" ap_get_or
-                2dup "l2s" streq m_l2s swap !
-                2dup "l2s" streq not -rot "l2c" streq not and if
-                    "matrix: --target is l2c or l2s" eputs 2 ret
+                ap @ "target" "l2s" ap_get_or "l2s" streq not if
+                    "matrix: --target is l2s (l2c is retired: its matrix is gone)" eputs 2 ret
                 end
                 strlist_new m_names swap ! 16 da_new m_cmds swap ! 16 da_new m_pre swap !
-                m_l2s @ if l2s-suites else l2c-suites end
+                l2s-suites
                 ap @ "only" ap_get_all only
                 add-build-dirs
                 ap @ "list" ap_flag? if list-all 0 ret end

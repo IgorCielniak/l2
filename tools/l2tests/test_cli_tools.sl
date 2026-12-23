@@ -4,10 +4,11 @@
 # failing or missing, --clean removing only the compilers' files, project
 # settings in a flags pragma, -v 1 timing, builds of one name at once,
 # --watch, the REPL's :doc/:effect/:stack and multi-line input, and the
-# `l2` entry point (new, build, run, test, shebang scripts), which runs
-# build/l2c whatever the target.  Each test works in its scratch directory.
+# `l2` entry point (new, build, run, test, shebang scripts, how it picks
+# its compiler), which runs selfhost/l2s.  Each test works in its scratch
+# directory.
 #
-#   build/l2c tools/l2tests/test_cli_tools.sl -o build/l2tests/test_cli_tools
+#   selfhost/l2s tools/l2tests/test_cli_tools.sl -o build/l2tests/test_cli_tools
 #   build/l2tests/test_cli_tools
 
 import ./tools_support.sl
@@ -28,10 +29,10 @@ end
 
 #cache-env [* | cmd] -> [* | cmd]
 # Gives the command XDG_CACHE_HOME in DIR/.cache of the scratch directory
-# and L2_COMPILER=l2c (the l2 entry point fails without l2c, not falling
+# and L2_COMPILER=l2s (the l2 entry point fails without l2s, not falling
 # back to another compiler).
 word cache-env
-    "XDG_CACHE_HOME" ".cache" scratch-path cmd_env "L2_COMPILER" "l2c" cmd_env
+    "XDG_CACHE_HOME" ".cache" scratch-path cmd_env "L2_COMPILER" "l2s" cmd_env
 end
 
 #cli [*, args | args_len] -> [*]
@@ -386,21 +387,19 @@ word l2-in
     with d dn a an in
         "l2" root-path cmd_new a @ an @ args
         d @ dn @ scratch-path cmd_cwd "NO_COLOR" "1" cmd_env
-        "XDG_CACHE_HOME" d @ dn @ "/.cache" str_cat scratch-path cmd_env "L2_COMPILER" "l2c" cmd_env
+        "XDG_CACHE_HOME" d @ dn @ "/.cache" str_cat scratch-path cmd_env "L2_COMPILER" "l2s" cmd_env
         run
     end
 end
 
-#require-build-l2c [*] -> [*]
-# Skips the test without build/l2c (the one the l2 entry point runs).
-word require-build-l2c
-    "build/l2c" root-path 2dup exists? if 2drop ret end
-    " not built" str_cat skip-test
-end
+#require-l2s [*] -> [*]
+# Goes on with selfhost/l2s (the one the l2 entry point runs), else the
+# test is skipped (fails under L2_REQUIRE_TARGET=1).
+word require-l2s "selfhost/l2s" root-path "the l2 entry point's compiler" require end
 
 # (-O3 with --release)
 test-each "the l2 entry point" ( "" ) ( "--release" )
-    require-build-l2c
+    require-l2s
     with f fn in
         "demo" f @ fn @ "-" "_" replace str_cat
         with name nn in
@@ -420,12 +419,12 @@ test-each "the l2 entry point" ( "" ) ( "--release" )
 end
 
 test "a shebang script"
-    require-build-l2c
+    require-l2s
     "hello.sl" "#!/usr/bin/env -S l2 run\nimport stdlib.sl\nword main argc puti cr 0 end\n" write-scratch
     2dup 493 chmod drop
     cmd_new "a" cmd_arg "b" cmd_arg scratch cmd_cwd
     "PATH" root ":" str_cat "PATH" getenv drop str_cat cmd_env
-    "XDG_CACHE_HOME" ".c" scratch-path cmd_env "L2_COMPILER" "l2c" cmd_env
+    "XDG_CACHE_HOME" ".c" scratch-path cmd_env "L2_COMPILER" "l2s" cmd_env
     run
     code 0 assert=
     out "3\n" assert-str=
@@ -444,20 +443,32 @@ word l2-env-in
     end
 end
 
+# (another compiler: a script that prints a version of its own, and runs
+# l2s for anything else)
+#fake-compiler [*] -> [*, path | path_len]
+word fake-compiler
+    "fake/l2x" "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'l2 0 (fake)'; exit 0; fi\nexec "
+    "selfhost/l2s" root-path str_cat " \"$@\"\n" str_cat write-scratch
+    2dup 493 chmod drop
+end
+
 test "the l2 entry point's compiler"
-    require-build-l2c
-    "selfhost/l2s" root-path exists? not if "selfhost/l2s not built" skip-test end
+    require-l2s
     "pick" mkdir-scratch 2drop
+    "fake" mkdir-scratch 2drop
     "pick/v.sl" "import stdlib.sl\nword main 0 end\n" write-scratch 2drop
-    # (--compiler, --l2c, L2_COMPILER, then project.sl's line; l2s without them)
-    "pick" "" "version" l2-env-in out "(l2s)" assert-contains
-    "pick" "" "version --compiler l2c" l2-env-in out "(l2c)" assert-contains
-    "pick" "" "version --l2c" l2-env-in out "(l2c)" assert-contains
-    "pick" "l2c" "version" l2-env-in out "(l2c)" assert-contains
-    "pick" "l2c" "version --compiler l2s" l2-env-in out "(l2s)" assert-contains
-    "pick/project.sl" "# compiler: l2c\nimport v.sl\n" write-scratch 2drop
-    "pick" "" "version" l2-env-in out "(l2c)" assert-contains
-    "pick" "" "run" l2-env-in code 0 assert=
+    fake-compiler
+    with fa fn in
+        # (--compiler, L2_COMPILER, then project.sl's line; l2s without them)
+        "pick" "" "version" l2-env-in out "(l2s)" assert-contains
+        "pick" "" "version --compiler " fa @ fn @ str_cat l2-env-in out "(fake)" assert-contains
+        "pick" fa @ fn @ "version" l2-env-in out "(fake)" assert-contains
+        "pick" fa @ fn @ "version --compiler l2s" l2-env-in out "(l2s)" assert-contains
+        "pick" fa @ fn @ "version --l2s" l2-env-in out "(l2s)" assert-contains
+        "pick/project.sl" "# compiler: " fa @ fn @ str_cat "\nimport v.sl\n" str_cat write-scratch 2drop
+        "pick" "" "version" l2-env-in out "(fake)" assert-contains
+        "pick" "" "run" l2-env-in code 0 assert=
+    end
     "pick" "" "version --compiler " "selfhost/l2s" root-path str_cat l2-env-in out "(l2s)" assert-contains
     # (no such compiler; the Python compiler is not run)
     "pick" "" "version --compiler /nonexistent/l2x" l2-env-in

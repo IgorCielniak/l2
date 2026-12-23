@@ -4,7 +4,7 @@
 # program calling the API through extern, linked with that library, and
 # checks what it prints.
 #
-#   build/l2c tools/l2tests/test_l2_api.sl -o build/l2tests/test_l2_api
+#   selfhost/l2s tools/l2tests/test_l2_api.sl -o build/l2tests/test_l2_api
 #   build/l2tests/test_l2_api
 
 import ./support.sl

@@ -5,7 +5,7 @@
 # under test (l2c or l2s) building programs, and the expansion frame its
 # tokens carry.  Each test writes its files in its scratch directory.
 #
-#   build/l2c tools/l2tests/test_c_frontend.sl -o build/l2tests/test_c_frontend
+#   selfhost/l2s tools/l2tests/test_c_frontend.sl -o build/l2tests/test_c_frontend
 #   build/l2tests/test_c_frontend
 
 import ./eval_support.sl

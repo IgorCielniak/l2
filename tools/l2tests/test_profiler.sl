@@ -2,15 +2,15 @@
 # test (support.sl's l2c-path): --profile builds sample where they run into
 # l2prof.out (also with the own assembler), tools/l2prof.sl attributes the
 # samples to words and writes the hot ones (--hot), --hot-words inlines
-# them, and `l2 prof` does it in one command.  l2c's and l2s's builds also
-# record the words each sample was called from (walked with the frame table
-# they emit), which l2prof reports as callers, callees, chains, a call
-# tree and collapsed stacks; the frame table of an :asm word is the same
-# from build/l2c and selfhost/l2s.  l2prof's word names (libs/l2prof.sl's,
+# them, and `l2 prof` does it in one command.  The builds also record the
+# words each sample was called from (walked with the frame table they
+# emit), which l2prof reports as callers, callees, chains, a call tree and
+# collapsed stacks; the frame table of an :asm word has the distances
+# expected of it.  l2prof's word names (libs/l2prof.sl's,
 # called here) and its reading of both formats of l2prof.out are checked
 # too.
 #
-#   build/l2c tools/l2tests/test_profiler.sl -o build/l2tests/test_profiler
+#   selfhost/l2s tools/l2tests/test_profiler.sl -o build/l2tests/test_profiler
 #   build/l2tests/test_profiler
 
 import ./support.sl
@@ -309,12 +309,12 @@ word add-built
 end
 
 test "the frame table of an :asm word"
-    # The distances of an :asm word's lines, the same from build/l2c and
-    # selfhost/l2s (their frame tables are made the same way).
+    # The distances of an :asm word's lines, from selfhost/l2s and the
+    # compiler under test.
     "f.sl" FRAMES write-scratch
     with src srcn in
         strlist_new
-        "build/l2c" root-path add-built "selfhost/l2s" root-path add-built l2c-path add-built
+        "selfhost/l2s" root-path add-built l2c-path add-built
         with built in
             built @ strlist_len 0 == if "no compiler built" skip-test end
             built @ strlist_len upto

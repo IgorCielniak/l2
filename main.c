@@ -68110,8 +68110,9 @@ static const struct { const char *names, *text; } opt_help[] = {
      "--debug\n"
      "Debug information: DWARF source lines for each word's code, a function per\n"
      "word named as the word, and the call frame information gdb and perf unwind\n"
-     "with.  --stack-guard, --crash-handler and --check-dstack act with it.\n"
-     "Refused with --strip and --small, which drop it.\n"
+     "with.  No optimizations, as -O0, whatever -O is given.  --stack-guard,\n"
+     "--crash-handler and --check-dstack act with it.  Refused with --strip and\n"
+     "--small, which drop it.\n"
      "examples:\n"
      "  %c app.sl --debug -o app && gdb ./app\n"
      "  %c app.sl --debug --dbg\n"},
@@ -68192,7 +68193,7 @@ static const struct { const char *names, *text; } opt_help[] = {
      "No word is copied into its callers (small words are, by default; larger\n"
      "ones at -O2).  Refused with --hot-words, whose words would be.\n"
      "examples:\n"
-     "  %c app.sl --no-auto-inline --debug\n"},
+     "  %c app.sl --no-auto-inline --emit-asm\n"},
     {"--no-dce",
      "--no-dce\n"
      "Every word is emitted, even the ones main never reaches; eval needs them\n"
@@ -68219,9 +68220,10 @@ static const struct { const char *names, *text; } opt_help[] = {
     {"-O0",
      "-O0\n"
      "No optimizations: no folding, peephole, unrolling, inlining or assembly\n"
-     "pass.  The last -O given counts.  Refused with --hot-words.\n"
+     "pass, as with --debug.  The last -O given counts.  Refused with\n"
+     "--hot-words.\n"
      "examples:\n"
-     "  %c app.sl -O0 --debug\n"},
+     "  %c app.sl -O0 --emit-asm\n"},
     {"-O1",
      "-O1\n"
      "The default optimizations: folding, peephole, unrolling, small words\n"
@@ -68671,7 +68673,8 @@ static const char l2c_help_text[] =
     "                        (default: build)\n"
     "  --debug               compile with debug info (DWARF: source lines, a\n"
     "                        function per word named as the word, and the call\n"
-    "                        frame information gdb and perf unwind with)\n"
+    "                        frame information gdb and perf unwind with), with\n"
+    "                        no optimizations (as -O0)\n"
     "  --run                 run the built binary after successful build\n"
     "  --dbg                 launch gdb on the built binary after successful build\n"
     "  --clean               remove the temp build directory and exit\n"
@@ -70027,6 +70030,14 @@ static int l2_cli_main(int argc, char **argv) {
         g_ir_enabled = olevel == 3;
         int rc = check_option_combinations(artifact, olevel);
         if (rc) return rc;
+        /* --debug: the program as written, as -O0 whatever -O is given (as
+         * l2s): no folding, peephole, unrolling, inlining, SSA form or
+         * assembly pass */
+        if (debug) {
+            o0 = true;
+            o2 = false;
+            g_ir_enabled = false;
+        }
         /* --check: everything that is checked without running the program,
          * nothing written: every definition's words (--check-references)
          * and the return stack's effects (--check-rstack's checks), with

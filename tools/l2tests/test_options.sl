@@ -2,7 +2,8 @@
 # compiler under test (support.sl's l2c-path, l2c or l2s): import paths
 # (-I, --include), -D, the stacks' sizes, what reaches the assembly
 # (--no-dce, --align, --no-string-dedup, --word-table, --dump-ir), each
-# optimizer switch (the code changes, the output does not), the
+# optimizer switch (the code changes, the output does not), --debug's
+# code (unoptimized at every -O level), the
 # executable's form (--strip, --small, --source-embed), --check, --run,
 # --force, --temp-dir, the stack and extern checks' switches, --watch,
 # --docs-query, and the library options (--library-dce,
@@ -246,6 +247,32 @@ end
 test-each "an optimization level the same as the default" ( "-O1" ) ( "-O2" )
     with a an in
         opt-prog "" asm-of opt-prog a @ an @ asm-of assert-str=
+    end
+end
+
+#dbg-prog [*] -> [*, addr | len]
+# A program the optimizer changes: a sum of constants squared by a small
+# word, inlined and folded to 47775744.
+word dbg-prog
+    "import stdlib.sl
+word sq dup * end
+word main 1234 5678 + sq puti cr 0 end
+"
+end
+
+test-each "--debug: the program unoptimized, whatever -O is given" ( "--debug" ) ( "--debug -O2" ) ( "-O3 --debug" )
+    with a an in
+        dbg-prog "" asm-of "47775744" assert-contains
+        dbg-prog a @ an @ asm-of
+        with t tn in
+            t @ tn @ "47775744" assert-not-contains
+            t @ tn @ "call w_sq" assert-contains
+            t @ tn @ dbg-prog "--debug -O0" asm-of assert-str=
+        end
+        "dbg" dbg-prog "-o dbg " a @ an @ str_cat build
+        code 0 assert=
+        "dbg" exe code 0 assert=
+        out "47775744\n" assert-str=
     end
 end
 

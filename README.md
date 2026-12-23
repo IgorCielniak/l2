@@ -1005,11 +1005,12 @@ and no such call is in a loop), and its call in tail position is a jump. A word 
 return stacks or `with` blocks that differ, a guard that returns, a list literal of
 a number of values not known, a syscall whose number or count is not known) is
 compiled as at `-O2`, and so is every word under
-`--debug`, `--coverage`, `--check-dstack` or `--check-rstack`; `--ir-report` says which words went through the
+`--coverage`, `--check-dstack` or `--check-rstack` (and under `--debug` every word is compiled as at `-O0`); `--ir-report` says which words went through the
 form and why the others did not, and `--dump-ir` prints the form with the registers
 given out.
 
-The last `-O` given counts; `--fast-build` with `-O1`, `-O2` or `-O3` is refused, and
+The last `-O` given counts, and `--debug` builds as `-O0` whatever `-O` is given;
+`--fast-build` with `-O1`, `-O2` or `-O3` is refused, and
 so is `--hot-words` with `--fast-build`, `-O0` or `--no-auto-inline`. Words marked `inline` are
 inlined at every level, and a call right before a word returns becomes a jump at
 every level. A small `:asm` word is one of at most 8 instructions, without labels
@@ -1018,7 +1019,7 @@ follows it, nor under `--check-rstack` (each word checks its own return) or
 `--leak-check` (the report names the words that mapped memory). The single passes
 can also be turned off: `--no-folding`, `--no-peephole` (also the stack cache),
 `--no-loop-unroll`, `--no-auto-inline` (all automatic inlining, and the stack
-cache), `--no-asm-opt`. `--debug` keeps the stack cache off.
+cache), `--no-asm-opt`. `--debug` turns them all off, as `-O0`.
 
 ### Running `main` while compiling, and the run-time checks
 
@@ -1329,8 +1330,8 @@ lines, `run`, `continue`, `step` (into words that have lines), `next` (over the 
 called, and through the lines of words inlined from other files), `finish`, `stepi`,
 `where` (the words on the native stack), `stack` and `rstack` as the REPL shows them,
 `regs`, `x ADDR [N]`, `list`. An empty line repeats a step or `continue`; `help` lists
-the commands. `l2 db` builds with `--debug -O0` (the compilers inline small words
-otherwise).
+the commands. `l2 db` builds with `--debug -O0` (`--debug` alone is the same: it
+optimizes nothing).
 
 ```
 $ l2 db prog.sl

@@ -6,6 +6,10 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--debug` builds the program unoptimized in both compilers, as `-O0`
+  whatever `-O` level is given: l2c folded constants, inlined small words
+  and unrolled loops under it (a word gdb was to break in or step into
+  could be gone into its callers), and both ran the assembly pass.
 - Nothing about threads, coroutines or compile-time printing is tied to the
   stdlib's names any more:
   - at -O3 a called `:asm` word that writes rsp (a stack switch, as a

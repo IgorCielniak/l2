@@ -151,10 +151,12 @@ costs some speed and is off by default:
 | `--crash-handler` | any crash (`SIGSEGV`, `SIGFPE`, `SIGBUS`, ...) | prints the signal, the word, its callers and the stack's depth, exits with the signal's status |
 | `--debug` | all of the above but `--check-rstack`, plus DWARF for gdb | as each of them |
 
-`--debug` also turns the stack cache off (the optimization that keeps values in
-registers within a word), so each value is in memory where gdb and the crash report
-can read it. A program built with it is slower: use it while hunting a bug, not to
-measure speed.
+`--debug` also builds the program unoptimized, as `-O0` whatever `-O` level is
+given: no constant folding, no word inlined but those marked `inline` and small
+`:asm` words, and no stack cache (the optimization that keeps values in registers
+within a word), so each word is called where the source calls it and each value is
+in memory where gdb and the crash report can read it. A program built with it is
+slower: use it while hunting a bug, not to measure speed.
 
 ### A word that takes too much
 
@@ -205,8 +207,9 @@ exit 134
 
 The check is made when a word is entered, against its comment. A word with an
 effect comment that takes inputs is therefore never inlined under `--check-dstack`
-(nor under `--debug`, which turns the check on): `add3` is small enough to be
-inlined into `total` in a normal build, but here it is called, and its check runs.
+(`--debug`, which turns the check on, inlines no such word at all): `add3` is small
+enough to be inlined into `total` in a normal build, but here it is called, and its
+check runs.
 A word marked `inline` is still inlined, and has no check of its own. Words without
 an effect comment, `main` among them, have no inputs to check.
 
@@ -372,8 +375,8 @@ The report goes to stderr and has three parts:
 
 The report names the word the code belongs to *after* inlining. At `-O3` the whole
 program above is inlined into `main`, and the report says `in word main`. When it
-names a word too large to search, rebuild with `--debug -O0`: every word is then
-called, and gdb can say which line faulted.
+names a word too large to search, rebuild with `--debug`: it inlines nothing, so
+every word is then called, and gdb can say which line faulted.
 
 `--crash-handler` reports a crash in a `threads.sl` thread too: each thread has a
 signal stack of its own, so even a thread whose stack overflowed gets its report.
@@ -411,8 +414,9 @@ word main
 end
 ```
 
-`noinline` keeps the two small words from being inlined into `main`, which would
-leave nothing to step into. A session:
+`noinline` keeps the two small words from being inlined into `main` in an optimized
+build, which would leave nothing to step into (a `--debug` build inlines neither).
+A session:
 
 ```text
 $ build/l2c sumsq.sl --debug -o sumsq
@@ -796,9 +800,9 @@ Quote word names with `?` or `*` on the command line: the shell expands an unquo
 ```
 
 Line 4 is `divides?`: the `%` (a division) is the cost, not the loop around it. A
-`--debug` build runs without the stack cache, about three times slower here, so the
-shares shift toward the words that move many values; use it to find lines, and a
-plain `--profile` build for the proportions.
+`--debug` build is not optimized, about three times slower here, so the shares shift
+toward the words that move many values; use it to find lines, and a plain
+`--profile` build for the proportions.
 
 `./l2 prof FILE.sl` builds with `--profile`, runs, and prints the report in one
 step. `l2prof --hot FILE` writes the words above a share of the samples, and
@@ -868,8 +872,8 @@ The big step is from `-O0` to `-O1`, mostly the stack cache: within a word, valu
 stay in registers instead of going through memory at each operation. `-O2` helps
 programs with many small calls. `-O3` keeps values in registers across the whole
 word, loops included, and passes arguments in registers between words whose effect
-it knows. Under `--debug`, `--coverage`, `--check-dstack` and `--check-rstack`,
-`-O3` compiles every word as `-O2` does.
+it knows. Under `--coverage`, `--check-dstack` and `--check-rstack`, `-O3` compiles
+every word as `-O2` does; under `--debug`, every level compiles as `-O0`.
 
 ### What -O3 did with each word
 

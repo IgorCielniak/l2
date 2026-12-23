@@ -15056,7 +15056,9 @@ word block-body
                 "a block compile-time code opened is not closed" fail-tok
             end
         end
-        chain-line @ -2 == if elif-no-if end
+        # (one ended by an end, else or elif: other words' errors are those of
+        # the block they need)
+        chain-line @ -2 == over 1 <= and if elif-no-if end
         chain-line old @ !
         ctl-n ctl-n @ 1 - !
         last-merged ctl-n @ 16 * ctl + 8 + @ !
@@ -25092,7 +25094,7 @@ word ct-if
                 with ea oc el in
                     crep-chain 0 !
                     ct-seq
-                    cg-else @ -2 == if elif-no-if-ct end
+                    cg-else @ -2 == over 1 <= and if elif-no-if-ct end
                     0 ct-expect
                     crep-fd @ el @ not and if "else" ea @ crep-chain @ crep-line end
                     crep-chain oc @ !

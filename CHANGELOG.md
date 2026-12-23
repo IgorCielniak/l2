@@ -7,6 +7,12 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `elif`: `c1 if A elif c2 if B else C end`, one `end` closing the
+  chain; the condition between an `elif` and its `if` may hold whole blocks.
+  An `elif` with no `if` after it, or outside an `if`'s block, is an error.
+  The layout rule for else-chains (an `if` on an `else`'s line continuing
+  its chain, the parser counting the `end`s that follow) is still there, and
+  is to go.
 - A `for` loop's index, counting up from 0: `N for NAME in ... end`
   names it (NAME pushes it), and `K loop-index` reads the loop K out from
   the innermost, named or not, through `with` blocks, `>r` cells, `match`,

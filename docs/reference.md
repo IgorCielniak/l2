@@ -536,19 +536,24 @@ program (1 in the program `--ct-run-main` and `--script` build from `main`).
 
 Every block is closed by `end`, except `begin ... again`. Blocks nest freely.
 
-### `if`, `else` and else-if chains
+### `if`, `elif` and `else`
 
 `if` pops a cell: nonzero runs the block after it, zero runs the `else` block if
-there is one. An `if` on the same line as an `else` continues a chain, which one
-`end` closes:
+there is one. `elif` (l2s's) chains another test: `c1 if A elif c2 if B else C end`
+runs A when c1 holds, else B when c2 holds, else C, and one `end` closes the whole
+chain. The code between an `elif` and its `if` is the next condition, written as
+any code (it runs only when the tests before it failed); it may hold whole blocks
+(a `for`, a `with`, a `match`, an `if` inside one of those), and the first `if` at
+the `elif`'s own level is the one that continues the chain:
 
 ```l2
+# l2-test:skip (elif is l2s's; l2c, which the examples are also built with, has none)
 import stdlib.sl
 
 word classify
   dup 0 < if drop "negative"
-  else dup 0 == if drop "zero"
-  else dup 10 < if drop "small"
+  elif dup 0 == if drop "zero"
+  elif dup 10 < if drop "small"
   else drop "large"
   end
 end
@@ -569,14 +574,20 @@ small
 large
 ```
 
-An `if` on the line after an `else` is a nested block with its own `end`. The
-parser counts the `end`s that follow, up to the next definition starting in the
-first column, and adapts to them: an else-chain written on one line becomes nested
-blocks when one `end` per block follows (`if a else b if c end end`), and when too
-few `end`s follow, an `end` also closes the innermost `if` and `else` blocks still
-open. Loops, `with` and `match` always need their own `end`, and so does the
-definition. One `end` per block, or one per else-chain, is the clear way to write
-it.
+An `elif` that no `if` follows before the branch ends, and an `elif` outside an
+`if`'s block (in an `else` block, a loop, a definition's body), are errors.
+
+Code written before `elif` chains by layout: an `if` on the same line as an
+`else` continues the else's chain, which one `end` closes, and an `if` on the line
+after an `else` is a nested block with its own `end`. The parser counts the `end`s
+that follow, up to the next definition starting in the first column, and adapts to
+them: an else-chain written on one line becomes nested blocks when one `end` per
+block follows (`if a else b if c end end`), and when too few `end`s follow, an
+`end` also closes the innermost `if` and `else` blocks still open. Loops, `with` and
+`match` always need their own `end`, and so does the definition. This rule is to
+go: `else ... if` will always be a nested block with its own `end`, and
+`build/l2migrate` (tools/migrate.sl) rewrites the chains it makes into `elif`
+chains, as the parser reads them.
 
 ### `for`
 
@@ -824,8 +835,8 @@ names and async tasks each see their own locals; an inner block's name shadows a
 outer one. The frame is dropped at `end`, by `ret`, and by `break` and `continue`
 out of the block. The cells are valid only inside the block. A name is an
 identifier other than the words that open, close or leave blocks and forms (`end`,
-`if`, `else`, `do`, `while`, `for`, `begin`, `again`, `with`, `match`, `word`,
-`struct`, `cstruct`, `cunion`, `ret`, `jmp`, `break`, `continue`).
+`if`, `elif`, `else`, `do`, `while`, `for`, `begin`, `again`, `with`, `match`,
+`word`, `struct`, `cstruct`, `cunion`, `ret`, `jmp`, `break`, `continue`).
 
 ```l2
 import stdlib.sl

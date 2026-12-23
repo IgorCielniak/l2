@@ -13,6 +13,11 @@ l2c's said `(l2c)`).
   The layout rule for else-chains (an `if` on an `else`'s line continuing
   its chain, the parser counting the `end`s that follow) is still there, and
   is to go.
+- `build/asm_same` (`tools/asm_same.sl`) checks that two trees, or two
+  compilers on one tree, write the same assembly for every program of the
+  corpus, the tools, the libraries and l2s, every word of each (`--no-dce`):
+  a check for a rewrite of the sources or a change to the compiler that must
+  leave the code as it was.
 - A `for` loop's index, counting up from 0: `N for NAME in ... end`
   names it (NAME pushes it), and `K loop-index` reads the loop K out from
   the innermost, named or not, through `with` blocks, `>r` cells, `match`,

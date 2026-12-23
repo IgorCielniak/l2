@@ -162,6 +162,10 @@ $(BUILD)/bench_runtime: tools/bench_runtime.sl $(wildcard stdlib/*.sl) $(L2S)
 $(BUILD)/l2matrix: tools/matrix.sl $(wildcard stdlib/*.sl) $(L2S)
 	$(L2S) tools/matrix.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
+# (whether two trees or compilers write the same assembly: tools/asm_same.sl)
+$(BUILD)/asm_same: tools/asm_same.sl $(wildcard stdlib/*.sl) $(L2S)
+	$(L2S) tools/asm_same.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+
 install: $(L2S) $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/install/libl2.pc man \
          $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2docs $(BUILD)/lev $(BUILD)/l2db $(BUILD)/l2
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib/pkgconfig $(DESTDIR)$(PREFIX)/include \

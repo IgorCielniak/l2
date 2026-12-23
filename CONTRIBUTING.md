@@ -404,6 +404,17 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
 - `build/bench_runtime --flags=-O3 --vs-flags=-O2`: the run time
   of the programs `l2s -O3` builds against `-O2` (CI fails a program more than
   10% slower with `-O3`).
+- `build/asm_same --old . --new ../rewritten` (`tools/asm_same.sl`, which
+  `./build.sh` builds): that a mechanical rewrite of the sources, or a change
+  to the compiler (`--old OLD_L2S --new selfhost/l2s`, on one tree's sources),
+  leaves the assembly as it was. It builds the corpus's programs (with their
+  `.meta.json` options), the tools, `libs/`, `stdlib/` and `selfhost/l2s.sl`
+  on both sides with `--emit-asm --no-dce` (every word; a file without `main`
+  with `--artifact obj`), in parallel, in copies of the two trees at paths of
+  one length (a program may hold its source's path), and prints each program
+  whose assembly or build failure differs with where it does (`--list` the
+  programs, `-v` each result, `--flags=-O3` more options; the file's header
+  says the rest).
 
 ## What a change needs
 

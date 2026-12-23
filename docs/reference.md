@@ -291,7 +291,11 @@ declares its effect, one name per cell; `...` marks a varying number of cells
 (`[*, items ... | n]`). Code generated without a comment declares the effect with
 `stack-effect NAME INPUTS OUTPUTS` (cells). The checker warns when a word's paths
 leave different depths, when the comment disagrees with the body, and when a call
-needs more cells than are on the stack; `--no-stack-check` turns it off.
+needs more cells than are on the stack; `--no-stack-check` turns it off. A `qcall`
+of a quotation the checker sees made (a `q( ... )` literal, or `&W quot`), moved since
+only by literals and stack words (`dup`, `drop`, `swap`, `over`, `nip`, `tuck`,
+`rot`, `-rot`), has the effect of the quotation's word, after the quotation is
+taken; any other `qcall` has an unknown effect, which ends the check of that path.
 
 A word that uses its caller's return stack says so with a second effect after the
 first, marked `R:`: `#>r [* | x] -> [*]  R: [*] -> [* | x]`. The inputs are the

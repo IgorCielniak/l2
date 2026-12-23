@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: the stack checker follows a `qcall` of a quotation it sees made (a
+  `q( ... )` literal or `&W quot`, moved since only by literals and stack
+  words) with the effect of the quotation's word; before, every `qcall` ended
+  the check of its path.
 - l2s: `ct-memory-fault` is reported at the op of compile-time code that
   faulted, with the compile-time words running (it had no place and no
   stack). A compile-time stack of more than 20 words shows the first 10 and

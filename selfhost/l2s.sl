@@ -5327,6 +5327,71 @@ word fx-follow
     dup lw-rec dup 16 + @ swap 24 + @ over - 48 / fx-follow-ops
 end
 
+# The quotations on a path (qs: a flag, any marked, then 64 cells, a
+# depth's each from -32 up): the cell at a depth is the quotation of that
+# word, made by `&W quot` or `q( ... )` and only moved since by a literal
+# or a stack word, so a qcall of it has W's effect.
+
+#fxq-clear [* | qs] -> [*]
+word fxq-clear dup @ if dup 0 ! 8 + 512 0 fill-bytes else drop end end
+
+#fxq-slot [*, qs | depth] -> [* | addr]
+# The depth's cell (0: none kept so deep or so high).
+word fxq-slot
+    32 + dup 0 < over 63 > or if 2drop 0 ret end
+    8 * + 8 +
+end
+
+#fxq@ [*, qs | depth] -> [* | entry]
+word fxq@ fxq-slot dup if @ end end
+
+#fxq! [*, qs, depth | entry] -> [*]
+word fxq!
+    with qs d v in
+        qs @ d @ fxq-slot
+        dup 0 == if drop ret end
+        v @ !
+        v @ if qs @ 1 ! end
+    end
+end
+
+#fxq-step [*, qs, addr, n | depth] -> [*]
+# The quotations' cells after a call of the word named, at the depth
+# before it: moved by a stack word, else all forgotten.
+word fxq-step
+    with qs a n d in
+        qs @ @ 0 == if ret end
+        qs @ d @ 1 - fxq@ qs @ d @ 2 - fxq@ qs @ d @ 3 - fxq@
+        with x y z in
+            a @ n @ "dup" s= if qs @ d @ x @ fxq! ret end
+            a @ n @ "drop" s= if qs @ d @ 1 - 0 fxq! ret end
+            a @ n @ "swap" s= if qs @ d @ 1 - y @ fxq! qs @ d @ 2 - x @ fxq! ret end
+            a @ n @ "over" s= if qs @ d @ y @ fxq! ret end
+            a @ n @ "nip" s= if qs @ d @ 2 - x @ fxq! qs @ d @ 1 - 0 fxq! ret end
+            a @ n @ "tuck" s= if qs @ d @ 2 - x @ fxq! qs @ d @ 1 - y @ fxq! qs @ d @ x @ fxq! ret end
+            a @ n @ "rot" s= if qs @ d @ 3 - y @ fxq! qs @ d @ 2 - x @ fxq! qs @ d @ 1 - z @ fxq! ret end
+            a @ n @ "-rot" s= if qs @ d @ 3 - x @ fxq! qs @ d @ 2 - z @ fxq! qs @ d @ 1 - y @ fxq! ret end
+        end
+        qs @ fxq-clear
+    end
+end
+
+#fxq-made [*, ops, pc, addr | n] -> [* | entry]
+# The word whose quotation the call at pc makes (`&W quot`, and
+# `q( ... )`'s `&W W_qb _quot_static`), else 0.
+word fxq-made
+    with ops pc a n in
+        a @ n @ "quot" s= pc @ 1 >= and if ops @ pc @ 1 - 48 * + else
+        a @ n @ "_quot_static" s= pc @ 2 >= and if ops @ pc @ 2 - 48 * + else
+            0 ret
+        end end
+        with o in
+            o @ @ 12 != if 0 ret end
+            o @ 8 + @ o @ 16 + @ fx-entry
+        end
+    end
+end
+
 #fx-follow-ops [*, entry, ops | n] -> [*, kind, net | needs]
 # The paths of the ops followed (entry 0: a
 # match guard's, its problems not told).
@@ -5347,9 +5412,11 @@ word fx-follow-ops
             dup n @ 1 + 16 * +
             dup 64 16 * +
             dup 64 16 * +
-            with tgt heads seen sdep work nodes ex qx top in
+            dup 65 8 * +
+            with tgt heads seen sdep work nodes ex qx qs top in
                 top @ src-scr >= if 0 0 -1 ret end
                 fx-sp top @ !
+                qs @ 1 ! qs @ fxq-clear
                 heads @ n @ 2 + 0 fill-bytes
                 seen @ n @ 1 + 0 fill-bytes
                 # (where each branch goes)
@@ -5381,6 +5448,7 @@ word fx-follow-ops
                         nw nw @ 1 - !
                         work @ nw @ 24 * + dup @ over 8 + @ rot 16 + @
                         with pc depth lists in
+                            qs @ fxq-clear
                             begin
                                 pc @ n @ >= if depth @ pc @ ex @ nex fx-exit break end
                                 seen @ pc @ + c@ if
@@ -5400,11 +5468,13 @@ word fx-follow-ops
                                 end
                                 seen @ pc @ + 1 c!
                                 sdep @ pc @ 8 * + depth @ !
+                                heads @ pc @ + c@ if qs @ fxq-clear end
                                 ops @ pc @ 48 * +
                                 with o in
                                     o @ @
                                     with k in
-                                        k @ 1 == k @ 12 == or k @ 16 == or if depth depth @ 1 + ! pc pc @ 1 + ! continue end
+                                        k @ 1 == k @ 12 == or k @ 16 == or if qs @ depth @ 0 fxq! depth depth @ 1 + ! pc pc @ 1 + ! continue end
+                                        k @ 3 != if qs @ fxq-clear end
                                         # (a $( )'s code in a quotation: its value taken
                                         # at its end, for the quotation, as l2c's)
                                         k @ 0 == if o @ 8 + @ o @ 16 + @ unquote-mark else 0 end
@@ -5423,14 +5493,15 @@ word fx-follow-ops
                                         k @ 3 == if
                                             o @ 8 + @ o @ 16 + @
                                             with a an in
-                                                a @ c@ '`' == if depth depth @ 1 + ! pc pc @ 1 + ! continue end
+                                                a @ c@ '`' == if qs @ depth @ 0 fxq! depth depth @ 1 + ! pc pc @ 1 + ! continue end
                                                 a @ an @ "jmp" s= if gave 1 ! break end
                                                 a @ an @ fx-noret? if break end
                                                 an @ 5 >= if a @ 5 "__wl_" s= else 0 end if
-                                                    depth depth @ 1 + ! pc pc @ 1 + ! continue
+                                                    qs @ depth @ 0 fxq! depth depth @ 1 + ! pc pc @ 1 + ! continue
                                                 end
                                                 an @ 7 >= if a @ 7 "__with_" s= else 0 end if pc pc @ 1 + ! continue end
                                                 a @ an @ "syscall" s= if
+                                                    qs @ fxq-clear
                                                     pc @ 1 >= if o @ 48 - else 0 end pc @ 2 >= if o @ 96 - else 0 end 0 0
                                                     with b1 b2 known argc in
                                                         pc @ 3 >= if
@@ -5453,6 +5524,7 @@ word fx-follow-ops
                                                     ce @ if ce @ 32 + @ 7 == else 0 end if ce @ 40 + @ 16 + @ else 0 end
                                                 end
                                                 if
+                                                    qs @ fxq-clear
                                                     pc @ 1 >= if o @ 48 - else 0 end
                                                     with b1 in
                                                         b1 @ if b1 @ @ 1 == else 0 end not if gave 1 ! break end
@@ -5467,13 +5539,32 @@ word fx-follow-ops
                                                     end
                                                     pc pc @ 1 + ! continue
                                                 end
+                                                # (a qcall of a quotation whose word is known:
+                                                # the quotation taken, then that word's effect)
+                                                a @ an @ "qcall" s= if qs @ depth @ 1 - fxq@ else 0 end
+                                                dup if
+                                                    dup @ swap 8 + @ fx-effect-of
+                                                    with ek enet eneeds etaint in
+                                                        qs @ fxq-clear
+                                                        ek @ 0 == if gave 1 ! break end
+                                                        etaint @ if fx-td @ 1 - 8 * fx-taint + 1 ! end
+                                                        ek @ 2 == if break end
+                                                        eneeds @ dup 0 >= if 1 + end depth @ nk need fx-reach
+                                                        depth depth @ enet @ + 1 - !
+                                                    end
+                                                    pc pc @ 1 + ! continue
+                                                end
+                                                drop
+                                                ops @ pc @ a @ an @ fxq-made
+                                                qs @ a @ an @ depth @ fxq-step
                                                 a @ an @ fx-effect-of
-                                                with ek enet eneeds etaint in
+                                                with mk ek enet eneeds etaint in
                                                     ek @ 0 == if gave 1 ! break end
                                                     etaint @ if fx-td @ 1 - 8 * fx-taint + 1 ! end
                                                     ek @ 2 == if break end
                                                     eneeds @ depth @ nk need fx-reach
                                                     depth depth @ enet @ + !
+                                                    mk @ if qs @ depth @ 1 - mk @ fxq! end
                                                 end
                                                 pc pc @ 1 + ! continue
                                             end

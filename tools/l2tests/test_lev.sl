@@ -1971,6 +1971,24 @@ test "an L2 file: the stack after each line as virtual text (:set stackhints, st
     "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints\r" 3 14 cell-attr-keys "10x40" lev last-row "2308" assert-str=
 end
 
+#kinds-prog [*] -> [*, addr | len]
+word kinds-prog "import stdlib.sl\nmacro twice2 `2 *` emit ;\n:asm nop2 {\n} ;\nword ctw 1 end compile-only\nword main\n    3 with a b in a @ twice2 nop2 end\n    3 for k in k drop end\n    ctw 0\nend\n" end
+
+test "an L2 file: words coloured by kind (macros, :asm words, compile-time words, locals), :set nowordkinds"
+    # (tui.sl's attributes: bright magenta 3584, bright green 2816, bright red 2560,
+    # bright cyan italic 3844)
+    "k.sl" kinds-prog "" 6 25 cell-attr-keys "14x40" lev last-row "3584" assert-str=
+    "k.sl" kinds-prog "" 6 32 cell-attr-keys "14x40" lev last-row "2816" assert-str=
+    "k.sl" kinds-prog "" 8 7 cell-attr-keys "14x40" lev last-row "2560" assert-str=
+    "k.sl" kinds-prog "" 6 14 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    "k.sl" kinds-prog "" 6 21 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    "k.sl" kinds-prog "" 7 13 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    "k.sl" kinds-prog "" 7 18 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    # (the definition's name keeps its colour)
+    "k.sl" kinds-prog "" 4 8 cell-attr-keys "14x40" lev last-row "3329" assert-str=
+    "k.sl" kinds-prog ":set nowordkinds\r" 6 25 cell-attr-keys "14x40" lev last-row "0" assert-str=
+end
+
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

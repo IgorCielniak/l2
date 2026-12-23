@@ -201,7 +201,7 @@ const KM_VISUAL 2
 const KM_COUNT 3
 
 # How many options :set has.
-const OPT_COUNT 20
+const OPT_COUNT 21
 
 # The highlighting's classes (L2's lexical ones, a language server's tokens).
 const HL_TEXT 0
@@ -211,6 +211,10 @@ const HL_NUMBER 3
 const HL_KEYWORD 4
 const HL_NAME 5
 const HL_EFFECT 6
+const HL_MACRO 7
+const HL_CT 8
+const HL_ASM 9
+const HL_LOCAL 10
 
 # A language server's state.
 const LS_OFF 0                  # not running (not started yet, or stopped)
@@ -6515,6 +6519,7 @@ word opt-id
         a @ n @ "semantic" streq if 18 ret end
         a @ n @ "stackhints" streq if 19 ret end
         a @ n @ "stackline" streq if 20 ret end
+        a @ n @ "wordkinds" streq if 21 ret end
         0
     end
 end
@@ -6541,6 +6546,7 @@ word opt-name
     dup 18 == if drop "semantic" ret end
     dup 19 == if drop "stackhints" ret end
     dup 20 == if drop "stackline" ret end
+    dup 21 == if drop "wordkinds" ret end
     drop ""
 end
 
@@ -6567,6 +6573,7 @@ word opt-var
     dup 18 == if drop g_lsp_sem ret end
     dup 19 == if drop g_stackhints ret end
     dup 20 == if drop g_stackline ret end
+    dup 21 == if drop g_wordkinds ret end
     drop 0
 end
 
@@ -9622,6 +9629,212 @@ word buf-vhints
     end
 end
 
+# (the words' kinds: macros, compile-time words, :asm words, locals)
+
+global g_kinds                  # the current L2 buffer's coloured word tokens: start, end,
+global g_kinds_buf              # ... class (3 cells each, in order), for that buffer
+global g_kinds_chg              # ... at that change
+global g_kinds_ct               # per definition: 0 not known yet, 1 runtime, 2 compile-time
+global g_wordkinds              # :set wordkinds: the words coloured by kind
+
+#block-opener? [*, addr | len] -> [* | flag]
+# Whether the word opens a block that an end closes (if aside).
+word block-opener?
+    with a n in "word while for upto range with match struct cstruct cunion begin private" a @ n @ word-in? end
+end
+
+#def-end-tok [*, toks, text, text_len | i] -> [* | e]
+# The end of the definition whose name is token i (-1 for none): the blocks
+# inside counted (elif takes back the if after it).
+word def-end-tok
+    with toks ta tn i in
+        0 i @ 1 +
+        with depth j in
+            while j @ toks @ ll_ntoks < do
+                toks @ j @ 4 ll_tok LK_WORD == if
+                    ta @ tn @ toks @ j @ ll_text
+                    with xa xn in
+                        xa @ xn @ "end" streq xa @ xn @ "again" streq or xa @ xn @ "elif" streq or if
+                            depth @ 0 == if j @ ret end
+                            depth depth @ 1 - !
+                        elif xa @ xn @ block-opener? xa @ xn @ "if" streq or if
+                            depth depth @ 1 + !
+                        end
+                    end
+                end
+                j j @ 1 + !
+            end
+            -1
+        end
+    end
+end
+
+#ct-mark? [*, toks, text, text_len | i] -> [* | flag]
+# Whether token i is immediate or compile-only.
+word ct-mark?
+    with toks ta tn i in
+        i @ toks @ ll_ntoks >= if 0 ret end
+        toks @ i @ 4 ll_tok LK_WORD != if 0 ret end
+        "immediate compile-only" ta @ tn @ toks @ i @ ll_text word-in?
+    end
+end
+
+#def-ct? [* | def] -> [* | flag]
+# Whether the definition is a word marked immediate or compile-only (after
+# its end; found once an analysis).
+word def-ct?
+    with d in
+        while g_kinds_ct @ da_len d @ <= do g_kinds_ct @ 0 da_push g_kinds_ct! end
+        g_kinds_ct @ d @ da_get
+        dup 0 == if
+            drop 1
+            d @ 2 ll_def LD_WORD == if
+                d @ 3 ll_def
+                with f in
+                    f @ _ll_ftoks ll_texts @ f @ strlist_get
+                    with toks ta tn in
+                        toks @ ta @ tn @ f @ d @ 4 ll_def ll_tok_index def-end-tok
+                        with e in
+                            e @ 0 >= if
+                                toks @ ta @ tn @ e @ 1 + ct-mark? toks @ ta @ tn @ e @ 2 + ct-mark? or if drop 2 end
+                            end
+                        end
+                    end
+                end
+            end
+            dup g_kinds_ct @ swap d @ da_set
+        end
+        2 ==
+    end
+end
+
+#kinds-add [*, start, end | class] -> [*]
+word kinds-add
+    with s e c in g_kinds @ s @ da_push e @ da_push c @ da_push g_kinds! end
+end
+
+#word-kind [*, addr | len] -> [* | class]
+# The class of a word that names a definition: a macro's, an :asm word's,
+# a compile-time word's (0 for any other).
+word word-kind
+    ll_find
+    with d in
+        d @ 0 < if 0 ret end
+        d @ 2 ll_def
+        with k in
+            k @ LD_MACRO == if HL_MACRO ret end
+            k @ LD_ASM == if HL_ASM ret end
+            k @ LD_WORD == if d @ def-ct? if HL_CT ret end end
+            0
+        end
+    end
+end
+
+#kinds-of [*] -> [* | kinds]
+# The current L2 buffer's words coloured by kind (made once a change):
+# locals (with's names, a named for, upto or range's, where they are
+# seen), and the words naming macros, :asm words and compile-time words.
+word kinds-of
+    g_kinds_buf @ cbuf == g_kinds_chg @ g_changes @ == and g_kinds @ 0 != and if g_kinds @ ret end
+    g_kinds @ 0 == if 64 da_new g_kinds! 64 da_new g_kinds_ct! end
+    g_kinds @ da_clear g_kinds! g_kinds_ct @ da_clear g_kinds_ct!
+    cbuf g_kinds_buf! g_changes @ g_kinds_chg!
+    analyse not if g_kinds @ ret end
+    0 _ll_ftoks g_ana_text @ g_ana_textn @ strlist_new 16 da_new 0 0
+    with toks ta tn locs blk i def in
+        while i @ toks @ ll_ntoks < do
+            toks @ i @ 4 ll_tok LK_WORD == if
+                ta @ tn @ toks @ i @ ll_text
+                with xa xn in
+                    xa @ xn @ "with" streq if
+                        blk @ locs @ strlist_len da_push blk swap !
+                        i i @ 1 + !
+                        while i @ toks @ ll_ntoks < if toks @ i @ 4 ll_tok LK_WORD == if ta @ tn @ toks @ i @ ll_text "in" streq not else 0 end else 0 end do
+                            locs @ ta @ tn @ toks @ i @ ll_text strlist_push locs swap !
+                            toks @ i @ 0 ll_tok toks @ i @ 1 ll_tok HL_LOCAL kinds-add
+                            i i @ 1 + !
+                        end
+                        i i @ 1 + !
+                    elif "for upto range" xa @ xn @ word-in? if
+                        blk @ locs @ strlist_len da_push blk swap !
+                        i @ 2 + toks @ ll_ntoks < if toks @ i @ 1 + 4 ll_tok LK_WORD == ta @ tn @ toks @ i @ 2 + ll_text "in" streq and else 0 end
+                        if
+                            locs @ ta @ tn @ toks @ i @ 1 + ll_text strlist_push locs swap !
+                            toks @ i @ 1 + 0 ll_tok toks @ i @ 1 + 1 ll_tok HL_LOCAL kinds-add
+                            i i @ 3 + !
+                        else
+                            i i @ 1 + !
+                        end
+                    elif xa @ xn @ "macro" streq if
+                        # (its body: to the ;)
+                        while i @ toks @ ll_ntoks < if toks @ i @ 4 ll_tok LK_PUNCT == if ta @ tn @ toks @ i @ ll_text ";" streq not else 1 end else 0 end do i i @ 1 + ! end
+                        i i @ 1 + !
+                    elif "end again elif" xa @ xn @ word-in? if
+                        blk @ da_len if blk @ da_pop with b2 v in locs @ v @ 2 * da_truncate locs swap ! blk b2 @ ! end end
+                        i i @ 1 + !
+                    elif xa @ xn @ block-opener? xa @ xn @ "if" streq or if
+                        blk @ locs @ strlist_len da_push blk swap !
+                        "word struct cstruct cunion" xa @ xn @ word-in? def swap !
+                        i i @ 1 + !
+                    elif "const global sized_global :asm field cfield extern callback import" xa @ xn @ word-in? if
+                        def 1 ! i i @ 1 + !
+                    else
+                        def @ if
+                            def 0 !
+                        elif locs @ xa @ xn @ strlist_index_of 0 >= if
+                            toks @ i @ 0 ll_tok toks @ i @ 1 ll_tok HL_LOCAL kinds-add
+                        else
+                            xa @ xn @ word-kind
+                            with c in c @ if toks @ i @ 0 ll_tok toks @ i @ 1 ll_tok c @ kinds-add end end
+                        end
+                        i i @ 1 + !
+                    end
+                end
+            else
+                i i @ 1 + !
+            end
+        end
+        locs @ strlist_free blk @ da_free
+    end
+    g_kinds @
+end
+
+#kinds-line [*, buf, line | len] -> [* | flag]
+# g_semb set to the classes of the words on the line (len bytes) of the
+# current L2 buffer: 1 when it has some.
+word kinds-line
+    with b l n in
+        g_wordkinds @ b @ cbuf == and b @ l2-file? and not if 0 ret end
+        kinds-of l @ lstart
+        with ks ls in
+            # (the first that ends past the line's start)
+            0 ks @ da_len 3 /
+            with lo hi in
+                while lo @ hi @ < do
+                    lo @ hi @ + 2 /
+                    with m in ks @ m @ 3 * 1 + da_get ls @ <= if lo m @ 1 + ! else hi m @ ! end end
+                end
+                lo @ 3 * ks @ da_len >= if 0 ret end
+                ks @ lo @ 3 * da_get ls @ n @ + >= if 0 ret end
+                g_semb @ 0 == if 256 strbuf_new g_semb! end
+                g_semb @ strbuf_reset drop
+                n @ upto drop g_semb @ 0 strbuf_append_char drop end
+                lo @ 3 *
+                with j in
+                    while j @ ks @ da_len < if ks @ j @ da_get ls @ n @ + < else 0 end do
+                        ks @ j @ da_get ls @ - 0 max ks @ j @ 1 + da_get ls @ - n @ min ks @ j @ 2 + da_get
+                        with p q c in
+                            q @ p @ - 0 max upto p @ + g_semb @ strbuf_data swap + c @ c! end
+                        end
+                        j j @ 3 + !
+                    end
+                end
+                1
+            end
+        end
+    end
+end
+
 #name-at-cursor [*] -> [*, addr | len]
 # The token at the cursor (a new string, "" for none).
 word name-at-cursor
@@ -11417,7 +11630,7 @@ end
 # The client's state, and the servers lev knows.
 word lsp-init
     8 da_new g_lsp_confs! 8 da_new g_lsp_servers!
-    1 g_lsp_on! 0 g_lsp_l2! 1 g_lsp_hints! 1 g_lsp_sem!
+    1 g_lsp_on! 0 g_lsp_l2! 1 g_lsp_hints! 1 g_lsp_sem! 1 g_wordkinds!
     lsp-conf-defaults
 end
 
@@ -13340,7 +13553,9 @@ word lsp-sem-class
             a @ n @ "string" streq a @ n @ "regexp" streq or if HL_STRING ret end
             a @ n @ "number" streq if HL_NUMBER ret end
             a @ n @ "comment" streq if HL_COMMENT ret end
-            a @ n @ "function" streq a @ n @ "method" streq or a @ n @ "macro" streq or if HL_NAME ret end
+            a @ n @ "macro" streq if HL_MACRO ret end
+            a @ n @ "parameter" streq if HL_LOCAL ret end
+            a @ n @ "function" streq a @ n @ "method" streq or if HL_NAME ret end
             "type class struct enum interface typeParameter namespace" a @ n @ word-in? if HL_EFFECT ret end
             0
         end
@@ -13398,6 +13613,7 @@ end
 # tokens.
 word lsp-sem-line
     with b l n in
+        b @ lsp-doc 0 == if b @ l @ n @ kinds-line ret end
         g_lsp_sem @ not if 0 ret end
         b @ lsp-doc dup 0 == if drop 0 ret end
         with d in
@@ -16514,6 +16730,10 @@ word hl-attr
         c @ HL_KEYWORD == if TUI_YELLOW tui_color ret end
         c @ HL_NAME == if TUI_BLUE TUI_BRIGHT + tui_color TUI_BOLD bor ret end
         c @ HL_EFFECT == if TUI_CYAN tui_color ret end
+        c @ HL_MACRO == if TUI_MAGENTA TUI_BRIGHT + tui_color ret end
+        c @ HL_CT == if TUI_RED TUI_BRIGHT + tui_color ret end
+        c @ HL_ASM == if TUI_GREEN TUI_BRIGHT + tui_color ret end
+        c @ HL_LOCAL == if TUI_CYAN TUI_BRIGHT + tui_color TUI_ITALIC bor ret end
         0
     end
 end
@@ -19627,6 +19847,7 @@ word opt-doc
     dup 18 == if drop "the servers' semantic tokens colour the text" ret end
     dup 19 == if drop "in an L2 file, the stack after each line of a word shown after the line" ret end
     dup 20 == if drop "stackhints only on the cursor's line" ret end
+    dup 21 == if drop "in an L2 file, the words that name macros, compile-time and :asm words, and the locals, coloured" ret end
     drop ""
 end
 
@@ -19662,6 +19883,9 @@ imports).  Under the windows, in normal mode, is the stack after the
 token at the cursor, as `l2 stack` follows it (:set nostack hides it).
 :set stackhints shows the stack after each line of a word after the
 line, dim (:set stackline: on the cursor's line only).
+The words that name macros (magenta), compile-time words (immediate or
+compile-only; red), :asm words (green) and locals (with's names, a
+named loop's; cyan, italic) are coloured by kind (:set nowordkinds).
 
 The compiler checks the file (--check, on a copy of the text) after each
 :w (:set check, on at start on a terminal; a file is not checked, its

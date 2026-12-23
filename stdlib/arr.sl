@@ -330,9 +330,11 @@ word arr_find
 end
 
 #__fw-opener-lex? [* | lexeme] -> [* | flag]
-# 1 for the words that open a block closed by `end` (`if` aside).
+# 1 for the words that open a block closed by `end` (`if` aside; except.sl's
+# `try` too).
 word __fw-opener-lex?
     dup "for" string-equal? if drop 1 exit end
+    dup "try" string-equal? if drop 1 exit end
     dup "while" string-equal? if drop 1 exit end
     dup "with" string-equal? if drop 1 exit end
     dup "match" string-equal? if drop 1 exit end
@@ -346,8 +348,8 @@ compile-only
 
 #__fw-block-token [*, blocks | token] -> [* | closes]
 # Follows the blocks open in a body as the compiler reads them: `if`,
-# `for`, `while`, `with`, `match`, the foreach words, `upto` and `range`
-# end at `end`,
+# `for`, `while`, `with`, `match`, `try`, the foreach words, `upto` and
+# `range` end at `end`,
 # `begin` at `again`, and an `if` on the line of an `else` goes on with
 # that else's chain (it has no `end` of its own).  blocks holds -1 for a
 # block that `end` closes, -3 for a `begin`, -2 for an `if`, or the line of
@@ -519,15 +521,52 @@ word __fw-counted
 end
 compile-only
 
+#__fw-named [*] -> [* | name]
+# `NAME in` after the block's word: its name's token, both read (nil when
+# the block has no name: nothing read).
+word __fw-named
+    0 ct-parser-peek dup nil? if exit end
+    1 ct-parser-peek dup nil? if drop drop nil exit end
+    token-lexeme "in" string-equal? not if drop nil exit end
+    dup token-lexeme identifier? not if drop nil exit end
+    ct-parser-consume drop ct-parser-consume drop
+end
+compile-only
+
+#__fw-named-for [*, tpl, name, body, before | after] -> [*]
+# Injects `before for NAME in <body> end after` (before and after
+# space-separated words, each left out when "").
+word __fw-named-for
+    with tpl name body w1 w2 in
+        list-new with out in
+            w1 @ "" string-equal? not if out out @ tpl @ w1 @ __fw-append-words ! end
+            out out @ tpl @ "for" __fw-append-lex-at !
+            out out @ name @ list-append !
+            out out @ tpl @ "in" __fw-append-lex-at !
+            out out @ body @ list-extend !
+            out out @ tpl @ "end" __fw-append-lex-at !
+            w2 @ "" string-equal? not if out out @ tpl @ w2 @ __fw-append-words ! end
+            out @ ct-parser-inject
+        end
+    end
+end
+compile-only
+
 #upto [* | n] -> [*]
 # `n upto ... end` runs the body n times (none when n <= 0) with the index
 # 0, 1, ... n-1 pushed before each run; the body takes it.  The index and
 # n live in a with frame of the loop's own: `ret`, `break` and `continue`
 # work as in any with block, and r@ in the body reads that frame, not the
 # counter of a `for` around the loop.
+# `n upto NAME in ... end` names the index instead: the loop is
+# `n for NAME in ... end`, NAME pushing the index where the body reads it
+# (nothing pushed before each run).
 word upto
-    ct-parser-current __fw-collect-body
-    "0" "swap" __fw-counted
+    ct-parser-current __fw-named
+    dup nil? if
+        drop __fw-collect-body "0" "swap" __fw-counted exit
+    end
+    __fw-collect-body "" "" __fw-named-for
 end
 immediate
 compile-only
@@ -535,9 +574,15 @@ compile-only
 #range [*, lo | hi] -> [*]
 # `lo hi range ... end` runs the body with lo, lo+1, ... hi-1 pushed before
 # each run (not at all when hi <= lo), as upto does.
+# `lo hi range NAME in ... end` names the index instead (lo, lo+1, ...
+# hi-1, NAME pushing it, nothing pushed before each run): a for loop of
+# hi - lo turns, with hi kept on the return stack under its counter.
 word range
-    ct-parser-current __fw-collect-body
-    "" "" __fw-counted
+    ct-parser-current __fw-named
+    dup nil? if
+        drop __fw-collect-body "" "" __fw-counted exit
+    end
+    __fw-collect-body "dup >r swap - __for_kept" "rdrop" __fw-named-for
 end
 immediate
 compile-only

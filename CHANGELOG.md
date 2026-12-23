@@ -7,6 +7,16 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A `for` loop's index, counting up from 0: `N for NAME in ... end`
+  names it (NAME pushes it), and `K loop-index` reads the loop K out from
+  the innermost, named or not, through `with` blocks, `>r` cells, `match`,
+  `try`, `if` and other loops; arr.sl's `upto` and `range` take a name the
+  same way. A loop whose index nothing reads compiles as before.
+  `?ret` returns a negative value from the word at once (dropping the
+  counters of the loops it is in), `?fail "MSG"` throws one as an
+  except.sl error record with the message. arr.sl's blocks (`foreach`,
+  `upto`, `range`) count a `try` in their body as a block: its `end` closed
+  theirs.
 - l2c, the compiler in C (`main.c`), is retired: nothing in the build, the
   tests or CI builds or runs it, and `l2s` is L2's only compiler:
   - `selfhost/seed/` holds l2s's seed, committed: `l2s`, a static executable

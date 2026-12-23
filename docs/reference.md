@@ -450,6 +450,8 @@ end
 | `call` | `[*, args ... \| ptr] -> [*, results ...]`: call the word at the address |
 | `jmp` | `[*, args ... \| ptr] -> [*, results ...]`: jump to the address (see below) |
 | `ret` | return from the current word now (dropping its `with` frames) |
+| `?ret` | `[* \| r] -> [* \| r]`: when r is negative, return it from the current word now (see below) |
+| `?fail "MSG"` | `[* \| r] -> [* \| r]`: when r is negative, throw an error record with code r and the message (see below) |
 | `exit` | `[* \| code] -> [*]`: end the process with the status code |
 
 `jmp` is always inlined, whatever the optimization level (`--fast-build` and
@@ -480,6 +482,48 @@ end
 2
 1
 81
+```
+
+`?ret` and `?fail` pass on a negative result, the convention of the
+stdlib's words that return -errno or another negative code. `?ret` returns the
+value on top from the current word when it is negative, as `ret` would, and
+goes on with it when it is not. At it the stack must hold what the word returns
+at its other returns, the value on top: the stack-effect check reports a `?ret`
+where the depth differs (`emission-early-return-depth`). Besides the word's
+`with` frames, it drops the counters of the `for` loops it is in (a plain `ret`
+leaves them); cells moved to the return stack with `>r` it leaves, as `ret`
+does, and so is a `?ret` inside a `try` body: it leaves the try's handler in
+place.
+
+`?fail "MSG"` throws, when the value on top is negative, an error record of
+except.sl's (`err_new`) with that value as its code and the message, and goes
+on with the value when it is not. It needs except.sl imported.
+
+```l2
+import stdlib.sl
+import except.sl
+
+word check dup 3 == if drop -22 end end
+
+word first-bad
+  for i in i check ?ret drop end
+  0
+end
+
+word main
+  2 first-bad puti cr                      # 0: no i was 3
+  6 first-bad puti cr                      # -22, from i = 3
+  try 5 ?fail "fine" puti -7 ?fail "too far" drop catch
+    dup err_code puti 32 putc err_msg puts
+  end
+  0
+end
+```
+
+```output
+0
+-22
+5-7 too far
 ```
 
 ### `here` and `CT`
@@ -542,6 +586,42 @@ N down to 1. Words that move cells to the return stack inside the loop must take
 them back before `end`. In compile-time code, `i` pushes the iteration's index,
 counting up from 0 (`i` is a compile-time word only).
 
+A loop can read its index, counting up from 0 to N - 1:
+`N for NAME in BODY end` names it, and NAME in the body pushes it (`for`, a
+name, then `in`); `K loop-index` pushes the index of the loop K loops out from
+the innermost one around it (K an integer literal, 0 the innermost), named or
+not. A read reaches any loop of the same definition around it, through `with`
+blocks, cells moved with `>r`, `match`, `try`, `if` and `else` and other loops
+between, and `r@` still reads the counter. A `with` local of the same name
+opened inside the loop hides the loop's name, and a loop's name an outer local's.
+
+A loop whose index is read keeps N on the return stack beside its counter (the
+index is N minus the counter); one whose index nothing reads is compiled as
+before. A read is an error outside a loop, with a K past the loops around it,
+and where the return stack's depth from the loop is not known: after a call of
+a word whose `R:` effect says nothing of how far it moves it
+(`R: [*] -> [*, ...]`), or an `:asm` word that sets r13, or where an `if` and
+its `else` leave it at different depths.
+
+```l2
+import stdlib.sl
+
+word main
+  3 for i in i puti end cr                              # 012
+  2 for i in
+    3 for j in i puti j puti 1 loop-index puti 32 putc end
+  end cr                                                # 000 010 020 101 111 121
+  4 for 0 loop-index puti r@ puti 32 putc end cr       # 04 13 22 31
+  0
+end
+```
+
+```output
+012
+000 010 020 101 111 121 
+04 13 22 31 
+```
+
 ### `upto` and `range`
 
 arr.sl's counted loops: `N upto BODY end` runs the body for each i from 0 to
@@ -550,6 +630,28 @@ start of each iteration (the body takes it). A limit at or below the start runs
 the body not at all. The counter and the limit live in a `with` frame, not on
 the return stack, so `r@` inside reads an enclosing `for`'s counter, and `ret`,
 `break` and `continue` need nothing dropped.
+
+Both take a name for the index as `for` does: `N upto NAME in BODY end`
+and `A B range NAME in BODY end` push nothing at the start of each iteration,
+and NAME in the body pushes the index (from 0, or from A). Each is a `for` loop
+then (range's keeps B on the return stack under its counter), so `loop-index`
+reads it too, and `r@` reads its counter.
+
+```l2
+import stdlib.sl
+import arr.sl
+
+word main
+  4 upto i in i puti end cr                             # 0123
+  2 5 range i in i puti 0 loop-index puti end cr        # 223344
+  0
+end
+```
+
+```output
+0123
+223344
+```
 
 ```l2
 import stdlib.sl

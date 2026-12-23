@@ -38,7 +38,7 @@ What the tree looks like
   Code: if_block (else_clause, else_if_clause, elif_clause), for_block,
   while_block, begin_block, with_block (local names), match_block
   (match_arm with a pattern and an optional guard), loop_block (the
-  stdlib's foreach, foreachwith, foreach_gen, upto, range), try_block
+  stdlib's foreach, foreachwith, foreach_gen, da_foreach, strlist_foreach, upto, range), try_block
   (except.sl's: catch_clause, finally_clause), list, quotation, string
   (escape_sequence), char, number, splice ($name), word_pointer (&name),
   comment, effect_comment (#name [..] -> [..]).  Everything else is a

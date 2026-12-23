@@ -537,6 +537,8 @@ word __fw-opener-lex?
     dup "foreachwith" string-equal? if drop 1 exit end
     dup "upto" string-equal? if drop 1 exit end
     dup "range" string-equal? if drop 1 exit end
+    dup "da_foreach" string-equal? if drop 1 exit end
+    dup "strlist_foreach" string-equal? if drop 1 exit end
     drop 0
 end
 compile-only
@@ -753,6 +755,35 @@ word __fw-named-for
             w2 @ "" string-equal? not if out out @ tpl @ w2 @ __fw-append-words ! end
             out @ ct-parser-inject
         end
+    end
+end
+compile-only
+
+#_fw-each-block [*, len_word | get_word] -> [*]
+# Compile time: the loop of da_foreach and strlist_foreach over the list
+# on the stack, its length read by len_word and its element pushed by
+# get_word ([*, list | i]); `NAME in` after the block's word names the index.
+word _fw-each-block
+    ct-parser-current __fw-named __fw-collect-body
+    with lenw getw tpl name body in
+        list-new tpl @
+        name @ nil? if
+            "0 with __fe_a __upto_i in while __upto_i @ __fe_a @ " lenw @ string-append
+            " < do __fe_a @ __upto_i @ " string-append getw @ string-append
+            " __upto_i 1 +!" string-append
+            __fw-append-words
+            body @ list-extend
+            tpl @ "end end" __fw-append-words
+        else
+            "with __fe_a in __fe_a @ " lenw @ string-append " for" string-append
+            __fw-append-words
+            name @ list-append
+            tpl @ "in __fe_a @ " name @ token-lexeme string-append " " string-append
+            getw @ string-append __fw-append-words
+            body @ list-extend
+            tpl @ "end end" __fw-append-words
+        end
+        ct-parser-inject
     end
 end
 compile-only

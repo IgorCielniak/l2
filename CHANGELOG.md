@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib: `da_foreach` and `strlist_foreach`, block words like `foreach` over a dynamic array and a
+  string list (the element, or addr and len, on top); `da_foreach NAME in ... end` names the index.
 - stdlib: the words that take a callback (`map`, `sort_by`, `sort_records`, `da_each`, `da_map`,
   `da_filter`, `da_sort_by`, `dq_each`, `walk`, `gen_each`, `hm_each`, `iset_each`, `sset_each`,
   `smap_each`, `sm_each`, `sm_new_cmp`, `strlist_each`, `once`, `le_set_completer`) take a quotation,

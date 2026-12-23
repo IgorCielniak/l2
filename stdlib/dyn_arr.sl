@@ -259,6 +259,25 @@ word da_reverse
     end
 end
 
+#da_foreach [*] -> [*]
+# `arr da_foreach ... end` runs the body once per element of the dynamic
+# array arr, first to last, with the element on top of the stack; the body
+# takes it and sees the caller's stack under it.  The length is read at
+# each turn, so the body may push to or pop from the array.  The array and
+# the index live in a with frame of the loop's own: `ret`, `break` and
+# `continue` work as in any with block, and r@ in the body reads that frame.
+# `arr da_foreach NAME in ... end` is a for loop over the length at the
+# start: the element on top, NAME pushing the index (0 loop-index too).
+word da_foreach
+    "da_len" "da_get" _fw-each-block
+end
+immediate
+compile-only
+word _da-register "da_foreach" ct-parser-register-block-opener end
+immediate
+compile-only
+_da-register
+
 #da_each [*, arr | fn] -> [*]
 # Calls the quotation fn with each element on top of the caller's stack,
 # first to last; fn takes it.

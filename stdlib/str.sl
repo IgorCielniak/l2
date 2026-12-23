@@ -1060,6 +1060,20 @@ word strlist_index_of
     end
 end
 
+#strlist_foreach [*] -> [*]
+# `sl strlist_foreach ... end` runs the body once per string of the list
+# sl, first to last, with addr len on top of the stack (see da_foreach for
+# the loop and `NAME in`, which names the index).
+word strlist_foreach
+    "strlist_len" "strlist_get" _fw-each-block
+end
+immediate
+compile-only
+word _sl-register "strlist_foreach" ct-parser-register-block-opener end
+immediate
+compile-only
+_sl-register
+
 #strlist_has? [*, sl, addr | len] -> [* | flag]
 # 1 when the list holds the string.
 word strlist_has? strlist_index_of 0 >= end

@@ -37,10 +37,10 @@ import hma.sl
 # size recorded; 0 when there is no memory for it.
 word __arena_chunk
     swap if
-        dup halloc dup 0 == if nip ret end
+        dup try_halloc dup 0 < if 2drop 0 ret end
         tuck 8 + swap 1 + !
     else
-        dup alloc dup 0 < if 2drop 0 ret end
+        dup try_alloc dup 0 < if 2drop 0 ret end
         tuck 8 + swap !
     end
 end

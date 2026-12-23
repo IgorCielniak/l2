@@ -1062,7 +1062,11 @@ inaccessible page below each stack), `--check-dstack` or `--debug` asks for it.
 `alloc` (`[* | size] -> [* | addr]`) maps `size` zeroed bytes with `mmap`;
 `free` (`[*, addr | size] -> [*]`) unmaps them, so it needs the size that was
 allocated. `realloc` (`[*, addr, old_len | new_len] -> [* | new_addr]`) copies into
-a new mapping and frees the old one. `--leak-check` reports what was not freed.
+a new mapping and frees the old one. When no memory can be had `alloc`, `realloc`,
+`halloc` and `hrealloc` call `oom_handler` (a word pointer set with `&word oom_handler!`)
+if one is set, retry once, then print `out of memory: N bytes in WORD` to stderr and
+exit with status 1; `try_alloc`, `try_halloc` and `try_hrealloc` return the failure
+instead (-errno, -12, 0). `--leak-check` reports what was not freed.
 
 `[ a b c ]` runs the code between the brackets and captures the cells it leaves
 into a new mapping laid out as the count followed by the cells; it pushes the

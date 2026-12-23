@@ -7,6 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib: `alloc`, `realloc`, `halloc` and `hrealloc` no longer return a failure: when no
+  memory can be had they call the out-of-memory handler (`&word oom_handler!`, a word
+  `[*] -> [*]`) if one is set, try once more, then print `out of memory: N bytes in WORD` to
+  standard error and exit with status 1. `try_alloc` (address or -errno), `try_halloc`
+  (pointer or -12) and `try_hrealloc` (0 on failure, the old block kept) never end the program.
 - l2s: a `struct` field's width is honoured. `field NAME 1`, `2`, `4` or `8`,
   or `field NAME TYPE` with TYPE one of `i8 u8 i16 u16 i32 u32 i64 u64 ptr f32
   f64`: its `@` and `!` read and write that width (zero-extended, the signed

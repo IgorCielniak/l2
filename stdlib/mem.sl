@@ -1,8 +1,103 @@
 import stdlib.sl
 
-#alloc [* | size] -> [* | addr]
-# size bytes of fresh zeroed memory (an anonymous mapping); free them with size free.
-word alloc
+# The out-of-memory handler: a global holding a word pointer ([*] -> [*]) or 0.  When alloc,
+# realloc, halloc or hrealloc cannot get memory, the word is called first (to free something,
+# say); if it returns, the allocation is tried once more, and on a second failure the program
+# ends.  Set it with `&word oom_handler!`.
+word __oom_data "oom_handler_global: dq 0" ct-output-append-data end
+immediate compile-only
+__oom_data
+
+#oom_handler [*] -> [* | addr]
+# The handler's cell.
+:asm oom_handler {
+    lea rax, [rel oom_handler_global]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#oom_handler! [* | handler] -> [*]
+# Sets the handler (a word pointer, or 0 for none).
+:asm oom_handler! {
+    mov rax, [r12]
+    add r12, 8
+    mov [rel oom_handler_global], rax
+}
+;
+
+#_oom_die [*, size, name | len] -> [*]
+# Prints "out of memory: SIZE bytes in NAME" to standard error and ends the process with status 1.
+:asm _oom_die {
+    mov rcx, [r12]         ; name length
+    mov rsi, [r12 + 8]     ; name
+    mov r8, [r12 + 16]     ; size
+    add r12, 24
+    sub rsp, 192
+    mov rdi, rsp
+    mov rax, 0x6d20666f2074756f
+    mov [rdi], rax
+    mov rax, 0x203a79726f6d656d
+    mov [rdi + 7], rax
+    add rdi, 15
+    lea r9, [rsp + 160]    ; the digits go backward from here
+    mov r10, r9
+    mov r11, r8
+    test r11, r11
+    jns .pos
+    neg r11
+.pos:
+    mov rbx, 10
+.dig:
+    mov rax, r11
+    xor edx, edx
+    div rbx
+    mov r11, rax
+    add dl, 48
+    dec r9
+    mov [r9], dl
+    test r11, r11
+    jnz .dig
+    test r8, r8
+    jns .unsigned
+    mov byte [rdi], 45
+    inc rdi
+.unsigned:
+    mov rdx, rsi           ; the name
+    mov rsi, r9
+    mov rax, rcx           ; name length, kept
+    mov rcx, r10
+    sub rcx, r9
+    rep movsb
+    mov rcx, rax
+    mov rax, 0x6920736574796220
+    mov [rdi], rax
+    mov word [rdi + 8], 0x206e
+    add rdi, 10
+    cmp rcx, 24
+    jbe .name
+    mov rcx, 24
+.name:
+    mov rsi, rdx
+    rep movsb
+    mov byte [rdi], 10
+    inc rdi
+    mov rsi, rsp
+    sub rdi, rsp
+    mov rdx, rdi
+    mov rax, 1             ; syscall: write
+    mov rdi, 2
+    syscall
+    mov rax, 231           ; syscall: exit_group
+    mov rdi, 1
+    syscall
+}
+;
+noreturn
+
+#try_alloc [* | size] -> [* | addr]
+# size bytes of fresh zeroed memory (an anonymous mapping), or -errno; never ends the program.
+word try_alloc
     0      # addr hint (NULL)
     swap   # size
     3      # prot (PROT_READ | PROT_WRITE)
@@ -10,6 +105,30 @@ word alloc
     -1     # fd
     0      # offset
     mmap
+end
+
+#_oom_call [*] -> [*]
+# Calls the out-of-memory handler, when one is set.
+word _oom_call
+    oom_handler @ dup if call else drop end
+end
+
+#__alloc_failed [*, size | result] -> [* | addr]
+word __alloc_failed
+    over 0 <= if nip ret end       # no bytes asked: the error, as before
+    drop
+    _oom_call
+    dup try_alloc
+    dup 0 < if drop "alloc" _oom_die else nip end
+end
+
+#alloc [* | size] -> [* | addr]
+# size bytes of fresh zeroed memory (an anonymous mapping); free them with size free.  When none
+# can be had the out-of-memory handler is called, if one is set, and the mapping tried again;
+# then the program ends with a message on standard error (try_alloc returns -errno instead).
+word alloc
+    dup try_alloc
+    dup 0 < if __alloc_failed else nip end
 end
 
 #free [*, addr | size] -> [*]

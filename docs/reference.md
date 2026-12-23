@@ -416,10 +416,21 @@ end
 ### Globals
 
 `stdlib/gvars.sl` (not imported by `stdlib.sl`) defines `global NAME`, an 8-byte
-variable, and `sized_global NAME BYTES`. Both start zeroed; `NAME` pushes the
-address. They are top-level forms. NAME can be any word name (`line-no`,
-`done?`, `café`): the variable's data label is NAME made into a label as word
-labels are (`line_2dno_global`).
+variable, and `sized_global NAME BYTES`. Both start zeroed. They are top-level
+forms, and each defines three words:
+
+| Word | Effect |
+|---|---|
+| `NAME` | `[*] -> [* \| addr]`: the variable's address |
+| `NAME!` | `[* \| v] -> [*]`: stores v in it (the first 8 bytes of a `sized_global`) |
+| `NAME+!` | `[* \| n] -> [*]`: adds n to it |
+
+`v NAME!` is `NAME v !`, and `n NAME+!` is `NAME n +!`, each one instruction
+after the value. NAME can be any word name (`line-no`, `done?`, `café`): the
+variable's data label is NAME made into a label as word labels are
+(`line_2dno_global`). The three words are definitions like any other, so a
+global whose `NAME!` names an existing word replaces it (`global cell` would
+replace core's `cell!`).
 
 ```l2
 import stdlib.sl
@@ -427,10 +438,12 @@ import gvars.sl
 
 global counter
 
-word bump counter counter @ 1 + ! end
+word bump 1 counter+! end
 
 word main
   bump bump bump
+  counter @ puti cr
+  10 counter!
   counter @ puti cr
   0
 end
@@ -438,6 +451,7 @@ end
 
 ```output
 3
+10
 ```
 
 ### Labels, word pointers and returns

@@ -804,8 +804,9 @@ Growable arrays, hash maps and sets are in the
 ## Constants and global variables
 
 `const NAME VALUE` defines a constant. `global NAME`, from `gvars.sl`, defines an
-8-byte variable that starts at 0; its name pushes its address, as a local's does.
-`sized_global NAME BYTES` reserves a larger block:
+8-byte variable that starts at 0; its name pushes its address, as a local's does,
+`v NAME!` stores v in it and `n NAME+!` adds n to it. `sized_global NAME BYTES`
+reserves a larger block:
 
 ```l2
 import stdlib.sl
@@ -817,7 +818,7 @@ sized_global scratch 16
 
 #bump [*] -> [*]
 word bump
-  calls 1 +!
+  1 calls+!
 end
 
 word main

@@ -70,22 +70,36 @@ word gvars-label
 end
 compile-only
 
-# gvars-accessor [*, nameTok | label] -> [*]
-# Emits `:asm <name> { lea rax, [rel <label>] sub r12, 8 mov [r12], rax } ;`
-# The `:asm`, name, and label tokens are made from the user's name token,
-# so the definition is located at the user's declaration.
-word gvars-accessor
-    over swap token-with-lexeme             # nameTok labelTok
-    over ":asm" token-with-lexeme           # nameTok labelTok asmTok
-    list-new swap list-append 2 pick list-append list>syntax   # nameTok labelTok head
-    `{ lea rax, [rel` syntax-concat
-    swap list-new swap list-append list>syntax syntax-concat
-    `] sub r12, 8 mov [r12], rax } ;` syntax-concat
-    nip emit
+#gvars-def [*, nameTok, labelTok, suffix, before | after] -> [*, nameTok, labelTok | def]
+# `:asm <name><suffix> { <before><label><after>`: a definition's text,
+# its `:asm` and name tokens made from the user's name token, so the
+# definition is located at the user's declaration.
+word gvars-def
+    >r >r                                   # nameTok labelTok suffix
+    2 pick dup token-lexeme rot string-append token-with-lexeme   # nameTok labelTok defTok
+    2 pick ":asm" token-with-lexeme         # nameTok labelTok defTok asmTok
+    list-new swap list-append swap list-append list>syntax   # nameTok labelTok head
+    r> syntax-concat
+    over list-new swap list-append list>syntax syntax-concat
+    r> syntax-concat
 end
 compile-only
 
-# global <name>: an 8-byte zeroed variable; <name> pushes its address.
+#gvars-accessor [*, nameTok | label] -> [*]
+# Emits the global's words: <name> pushes its address, <name>! stores the
+# top of the stack in it and <name>+! adds the top of the stack to it.
+word gvars-accessor
+    over swap token-with-lexeme             # nameTok labelTok
+    "" `{ lea rax, [rel` `] sub r12, 8 mov [r12], rax } ;` gvars-def -rot
+    "!" `{ mov rax, [r12] add r12, 8 mov [rel` `], rax } ;` gvars-def -rot
+    "+!" `{ mov rax, [r12] add r12, 8 add [rel` `], rax } ;` gvars-def
+    nip nip syntax-concat syntax-concat emit
+end
+compile-only
+
+# global <name>: an 8-byte zeroed variable; <name> pushes its address,
+# <name>! ([* | v] -> [*]) stores v in it and <name>+! ([* | n] -> [*])
+# adds n to it.
 #global [*] -> [*]
 word global
     ct-parser-consume                       # nameTok
@@ -96,7 +110,8 @@ end
 immediate
 compile-only
 
-# sized_global <name> <bytes>: a zeroed variable of <bytes> bytes.
+# sized_global <name> <bytes>: a zeroed variable of <bytes> bytes, with
+# the words of a global (<name>! and <name>+! its first 8 bytes').
 #sized_global [*] -> [*]
 word sized_global
     ct-parser-consume                       # nameTok

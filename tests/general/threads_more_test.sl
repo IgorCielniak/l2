@@ -14,7 +14,8 @@ import process.sl
 import threads.sl
 import gvars.sl
 
-global cell
+# (futex-cell, not cell: a global's cell! would replace core's)
+global futex-cell
 global flag
 global cond
 global lock
@@ -23,22 +24,22 @@ global rw
 
 #sleeper [* | arg] -> [* | res]
 # Sleeps on the futex cell while it holds 0: futex_wait's result.
-word sleeper drop cell @ 0 futex_wait end
+word sleeper drop futex-cell @ 0 futex_wait end
 
 word futexes
-    8 alloc cell swap !
-    cell @ 0 !
+    8 alloc futex-cell swap !
+    futex-cell @ 0 !
     # the value is not the one expected: at once
-    cell @ 5 futex_wait puti 32 putc
-    cell @ 1 futex_wake puti cr
+    futex-cell @ 5 futex_wait puti 32 putc
+    futex-cell @ 1 futex_wake puti cr
     &sleeper 0 thread_spawn
     with t in
         # wake it (again and again, until it was sleeping when woken)
-        begin cell @ 1 futex_wake 0 > t @ thread_done? or if break end thread_yield again
+        begin futex-cell @ 1 futex_wake 0 > t @ thread_done? or if break end thread_yield again
         t @ thread_join puti cr
         t @ thread_free
     end
-    cell @ 8 free
+    futex-cell @ 8 free
 end
 
 #spinner [* | arg] -> [* | res]

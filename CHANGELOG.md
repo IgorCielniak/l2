@@ -7,6 +7,12 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- gvars.sl: every `global NAME` and `sized_global NAME BYTES` also defines
+  `NAME!` (`[* | v] -> [*]`, stores v) and `NAME+!` (`[* | n] -> [*]`, adds
+  n), one instruction each after the value; `v counter!` is `counter v !`.
+  A global whose `NAME!` is another word's name replaces that word, as any
+  definition does (a test's `global cell` is `futex-cell` now: `cell!` is
+  core's).
 - `elif`: `c1 if A elif c2 if B else C end`, one `end` closing the
   chain; the condition between an `elif` and its `if` may hold whole blocks.
   An `elif` with no `if` after it, or outside an `if`'s block, is an error.

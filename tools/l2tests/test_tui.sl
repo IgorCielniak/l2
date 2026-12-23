@@ -745,7 +745,9 @@ test "l2docs: the files and the examples, copying, --query"
     # and the file's entries)
     "8/json.sl\r" "12x100" screen
     out "stdlib/json.sl " assert-contains out "json - parse JSON" assert-contains
-    "8/json.sl\r\r" "300x100" screen
+    # (140 columns, under the split screen's 150: the file's absolute path
+    # beside its label also from a checkout of a long path)
+    "8/json.sl\r\r" "300x140" screen
     out "File          " assert-contains out "Entries (" assert-contains out "json_parse" assert-contains
     # (9: the examples; Enter: the header, the words it uses, the source)
     "9/bf\r\r" "80x100" screen

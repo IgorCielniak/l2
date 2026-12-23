@@ -1704,6 +1704,68 @@ test "the help: :help, F1, topics, keys and commands looked up, q"
     __lev_init 0 !
 end
 
+global __lev_fake           # the fake language server this test built (a path), or 0
+
+#fake-lsp [*, opts | opts_len] -> [*]
+# The fake language server (lev_fake_lsp.sl), built into the scratch
+# directory the first time, lev's server for .fk files (run with the
+# options, its log lsp.log; the scratch directory their root, marked by
+# fake.root): lev's init script from now on.
+word fake-lsp
+    with oa on in
+        __lev_fake @ 0 == if
+            "fake_lsp" scratch-path str_copy drop __lev_fake swap !
+            l2c "tools/l2tests/lev_fake_lsp.sl" root-path cmd_arg "--no-cache" cmd_arg
+            "--temp-dir" cmd_arg "fake-build" scratch-path cmd_arg
+            "-o" cmd_arg __lev_fake @ dup strlen cmd_arg target-env 300000 cmd_timeout run
+            code 0 != if "building lev_fake_lsp.sl failed:\n" err str_cat fail-test end
+        end
+        "fake.root" "" write-scratch 2drop
+        "lsp.log" scratch-path unlink drop
+        256 strbuf_new "\"fake\" \".fk\" \"" strbuf_append __lev_fake @ dup strlen strbuf_append
+        " --log " strbuf_append "lsp.log" scratch-path strbuf_append 32 strbuf_append_char oa @ on @ strbuf_append
+        "\" lsp-server\n\"fake\" \"fake.root\" lsp-root\n" strbuf_append
+        strbuf_detach init
+    end
+end
+
+#lsp-log [*] -> [*, addr | len]
+# What the fake server logged.
+word lsp-log "lsp.log" read-scratch end
+
+test "language servers: started for a file, initialize, shutdown and exit at the end, a missing one said once"
+    "" fake-lsp
+    "a.fk" "def foo\n" "" "6x40" lev
+    lsp-log "initialize\ninitialized\n" assert-contains
+    lsp-log "end 0\n" assert-contains
+    # (one server for the files of a root, the nearest directory with a marker)
+    "sub" mkdir-scratch 2drop
+    "sub/b.fk" "x\n" write-scratch 2drop
+    "a.fk" "def foo\n" ":e sub/b.fk\r:l2 g_lsp_servers @ da_len puti\r" "6x40" lev last-row "1" assert-str=
+    "a.fk" "def foo\n" ":l2 g_lsp_servers @ 0 da_get dup Ls.root@ swap Ls.rootn@ write_buf\r" "6x300" lev
+    last-row scratch assert-str=
+    # (:lsp: the servers)
+    "a.fk" "def foo\n" ":lsp\r" "16x100" lev out "fake: running (pid" assert-contains
+    out "c (.c .h .cc .cpp .cxx .c++ .hpp .hh .hxx .h++ .m .mm): clangd" assert-contains
+    # (no server for other files)
+    "lsp.log" scratch-path unlink drop
+    "t.txt" "x\n" "" "6x40" lev "lsp.log" scratch-path exists? 0 assert=
+    "\"fake\" \".fk\" \"no-such-lsp-xyz --stdio\" lsp-server\n" init
+    "a.fk" "def foo\n" "" "6x60" lev last-row "lsp (fake): no-such-lsp-xyz not found" assert-str=
+    "a.fk" "def foo\n" ":e sub/b.fk\r:e a.fk\r" "6x60" lev last-row "lsp (fake): no-such-lsp-xyz not found" assert-not-contains
+    "a.fk" "def foo\n" ":lsp\r" "16x100" lev out "fake: not running (:lsp restart)" assert-contains
+    __lev_init 0 !
+end
+
+test "language servers: one that ends started again"
+    "--die die" fake-lsp
+    "a.fk" "def foo\n" "jk" "6x60" lev
+    lsp-log "initialize\ninitialized\ndied\ninitialize\ninitialized\n" assert-contains
+    "lsp.log" scratch-path unlink drop "die" scratch-path unlink drop
+    "a.fk" "def foo\n" "j:lsp\r" "16x100" lev out "fake: running (pid" assert-contains
+    __lev_init 0 !
+end
+
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

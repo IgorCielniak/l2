@@ -198,6 +198,9 @@ const KM_MOTION 1
 const KM_VISUAL 2
 const KM_COUNT 3
 
+# How many options :set has.
+const OPT_COUNT 18
+
 # The modes a map of the : commands (:nmap :inoremap ...) is in: normal,
 # visual, after an operator, insert, the command line.
 const XM_N 1
@@ -245,6 +248,7 @@ struct Buf
     field git_state 8           # 0: git not asked yet; 1: asked
     field git_signs 8           # each line's sign (GS_...; a dyn_arr, 0: none) and the
     field git_chg 8             # ... changes the text had when they were made (-1: none)
+    field lsp 8                 # its document in a language server (an Ldoc; 0: none)
 end
 
 const GS_ADD 1                  # the line added
@@ -857,6 +861,7 @@ word buf-new
         b @ 0 Buf.term! b @ 0 Buf.name! b @ 0 Buf.namen! b @ 0 Buf.seen! b @ 0 Buf.folds!
         b @ 0 Buf.dir! b @ 0 Buf.dirn! b @ 0 Buf.lastpos! b @ -1 Buf.lastins! b @ -1 Buf.rec_seq! b @ 0 Buf.rec_on! b @ 0 Buf.ro!
         b @ 0 Buf.git_base! b @ 0 Buf.git_basen! b @ 0 Buf.git_state! b @ 0 Buf.git_signs! b @ -1 Buf.git_chg!
+        b @ 0 Buf.lsp!
         b @ buf-listen
         g_bufs b @ push
         b @
@@ -1892,6 +1897,7 @@ word buf-shown
         b @ Buf.seen@ b @ term? or if ret end
         b @ 1 Buf.seen!
         b @ Buf.tb@ tb_path nip 0 == if ret end
+        b @ lsp-attach
         b @ rec-notice
         g_win @
         with saved in
@@ -5379,9 +5385,9 @@ word cc-gather
             ret
         end
         # (options, with no before them too)
-        14 upto 1 + opt-name cc-add end
+        OPT_COUNT upto 1 + opt-name cc-add end
         a @ n @ "no" starts_with? if
-            14 upto 1 + opt-name "no" 2swap str_cat 2dup cc-add str_free end
+            OPT_COUNT upto 1 + opt-name "no" 2swap str_cat 2dup cc-add str_free end
         end
     end
 end
@@ -5943,6 +5949,7 @@ end
 # showing another; a terminal's program sent SIGHUP.
 word buf-delete
     with b in
+        b @ lsp-detach
         b @ buf-other
         with o in
             # (o is in the list before b leaves it)
@@ -6418,7 +6425,7 @@ word ex-ls
 end
 
 #opt-id [*, addr | len] -> [* | id]
-# The option the name (or its short name) is: 1 to 14, 0 for none.
+# The option the name (or its short name) is: 1 to OPT_COUNT, 0 for none.
 word opt-id
     with a n in
         a @ n @ "expandtab" streq a @ n @ "et" streq or if 1 ret end
@@ -6435,6 +6442,10 @@ word opt-id
         a @ n @ "tabstop" streq a @ n @ "ts" streq or if 12 ret end
         a @ n @ "shiftwidth" streq a @ n @ "sw" streq or if 13 ret end
         a @ n @ "clipboard" streq a @ n @ "cb" streq or if 14 ret end
+        a @ n @ "lsp" streq if 15 ret end
+        a @ n @ "l2lsp" streq if 16 ret end
+        a @ n @ "hints" streq if 17 ret end
+        a @ n @ "semantic" streq if 18 ret end
         0
     end
 end
@@ -6455,6 +6466,10 @@ word opt-name
     dup 12 == if drop "tabstop" ret end
     dup 13 == if drop "shiftwidth" ret end
     dup 14 == if drop "clipboard" ret end
+    dup 15 == if drop "lsp" ret end
+    dup 16 == if drop "l2lsp" ret end
+    dup 17 == if drop "hints" ret end
+    dup 18 == if drop "semantic" ret end
     drop ""
 end
 
@@ -6475,6 +6490,10 @@ word opt-var
     dup 12 == if drop g_tabstop ret end
     dup 13 == if drop g_sw ret end
     dup 14 == if drop g_clip_unnamed ret end
+    dup 15 == if drop g_lsp_on ret end
+    dup 16 == if drop g_lsp_l2 ret end
+    dup 17 == if drop g_lsp_hints ret end
+    dup 18 == if drop g_lsp_sem ret end
     drop 0
 end
 
@@ -6484,7 +6503,8 @@ end
 word opt-at
     dup 2 < if 12 + ret end
     dup 13 < if 1 - ret end
-    drop 14
+    dup 13 == if drop 14 ret end
+    1 +
 end
 
 #opt-short [* | id] -> [*, addr | len]
@@ -6535,6 +6555,7 @@ word opt-changed
         i @ 4 == g_hls @ and if g_hls_on 1 ! end
         i @ 10 == if git-forget-all end
         i @ 11 == if g_mouse @ tui_mouse end
+        i @ 15 == i @ 16 == or if lsp-reconsider end
     end
 end
 
@@ -6620,7 +6641,7 @@ end
 word ex-set
     ex-arg nip 0 == if
         64 strbuf_new
-        14 upto 1 + opt-show 10 strbuf_append_char end
+        OPT_COUNT upto 1 + opt-show 10 strbuf_append_char end
         strbuf_detach 2dup popup str_free ret
     end
     ex-arg split_ws
@@ -8464,6 +8485,7 @@ word define-commands
     ">" q( ex-range 1 shift-lines ) cmd-define
     "<" q( ex-range -1 shift-lines ) cmd-define
     "fmt" &c-format quot cmd-define
+    "lsp" &ex-lsp quot cmd-define
     "check" q( cbuf l2-file? if check-start g_headless @ if diags-say end else "check: not an L2 file" say-err end ) cmd-define
     "stack" q( stack-line dup if say else 2drop "no stack here" say end ) cmd-define
     "source" q( ex-arg dup 0 == if 2drop "source: a file" say-err else str_copy 2dup source drop str_free end ) cmd-define
@@ -10024,6 +10046,1536 @@ word c-next-diag
         best @ dup lstart swap diag-at-line Diag.col@ + best @ lend min cpos! clamp-normal set-want
     end
 end
+
+# ---------------------------------------------------------------------------
+#  Language servers: lev as a client of the Language Server Protocol
+#  (JSON-RPC 2.0, Content-Length framed, on each server's stdin and stdout)
+# ---------------------------------------------------------------------------
+
+# A server's state.
+const LS_OFF 0                  # not running (not started yet, or stopped)
+const LS_INIT 1                 # started: initialize sent, not answered yet
+const LS_READY 2
+const LS_DEAD 3                 # it ended: started again after a pause
+const LS_FAILED 4               # not found, or ended too often: not started again but by :lsp restart
+
+# What a request was for: what its answer does.
+const LQ_INIT 1
+const LQ_SYNC 2
+const LQ_HOVER 3
+const LQ_DEF 4
+const LQ_DECL 5
+const LQ_REFS 6
+const LQ_COMPLETE 7
+const LQ_SIG 8
+const LQ_RENAME 9
+const LQ_ACTION 10
+const LQ_RESOLVE 11
+const LQ_EXEC 12
+const LQ_FORMAT 13
+const LQ_HINTS 14
+const LQ_SEM 15
+const LQ_DSYM 16
+const LQ_WSYM 17
+const LQ_SHUTDOWN 18
+
+# A language's server, as configured: the files it is for (their
+# extensions), the files that mark a project's root, the command.
+struct LsConf
+    field name 8                # (strings it owns)
+    field namen 8
+    field exts 8                # a strlist of new strings (".c", ".h", ...)
+    field markers 8             # a strlist of new strings ("Cargo.toml", ...)
+    field cmd 8                 # "": none
+    field cmdn 8
+    field said 8                # 1 once lev said it could not start it
+end
+
+# A server running (or that ran) for a configuration and a root.
+struct Ls
+    field conf 8
+    field root 8                # the project's directory (a string it owns)
+    field rootn 8
+    field pid 8
+    field infd 8                # its stdin, stdout and stderr (-1: closed)
+    field outfd 8
+    field errfd 8
+    field rbuf 8                # what it wrote, not yet a whole message (a strbuf)
+    field wbuf 8                # what is to be written to it, it not reading yet (a strbuf)
+    field queue 8               # the messages held until initialize is answered (a strbuf)
+    field state 8               # LS_...
+    field next_id 8
+    field reqs 8                # the requests not answered yet (Lreq records)
+    field init 8                # initialize's answer (a JSON root; 0 before it)
+    field caps 8                # ... its capabilities
+    field sync 8                # how the texts' changes go: 0 not at all, 1 whole, 2 the changes
+    field enc 8                 # its positions' characters: 8 UTF-8 bytes, 16 UTF-16 units
+    field w_out 8               # the loop's watchers: its output, its errors, its input's room,
+    field w_err 8               # ... its end, the start again after a pause
+    field w_in 8
+    field w_child 8
+    field timer 8
+    field deaths 8              # how many times it ended without being asked to
+    field log 8                 # what it wrote on stderr and logged (its last 16 KiB; a strbuf)
+    field synced 8              # 0 after a notification: :sync's round trip wanted (without a terminal)
+end
+
+# A request sent, until its answer comes: what it was for, the buffer
+# and the text's changes and the cursor then, and what it needs after.
+struct Lreq
+    field id 8
+    field kind 8
+    field buf 8
+    field chg 8
+    field pos 8
+    field data 8
+    field datan 8
+end
+
+global g_lsp_confs              # the configurations (LsConf records), the first one for an extension wins
+global g_lsp_servers            # the servers started (Ls records)
+global g_lsp_on                 # 1: files get their language's server (:set lsp)
+global g_lsp_l2                 # 1: L2 files too, through `l2 lsp` (:set l2lsp); 0: lev's own analysis
+global g_lsp_hints              # 1: the servers' inlay hints shown (:set hints)
+global g_lsp_sem                # 1: the servers' semantic tokens colour the text (:set semantic)
+global g_lsp_keep               # 1: the message being handled is kept (not freed after)
+global g_lsp_timer              # the changes sent after a pause (a watcher; 0: none)
+global g_lsp_pipe               # 1 once SIGPIPE has its handler
+
+#lsp-sigpipe [* | sig] -> [*]
+# SIGPIPE, a server gone while lev writes to it: nothing (the write fails).
+word lsp-sigpipe drop end
+callback void lsp-sigpipe(int sig)
+
+#lsp-sep? [* | byte] -> [* | flag]
+# A space, a tab or a comma.
+word lsp-sep? dup 32 == over 9 == or swap 44 == or end
+
+#lsp-words [*, addr | len] -> [* | sl]
+# The text's words between spaces, tabs and commas (a strlist of new
+# strings).
+word lsp-words
+    with a n in
+        strlist_new 0
+        with sl i in
+            while i @ n @ < do
+                while i @ n @ < if a @ i @ + c@ lsp-sep? else 0 end do i i @ 1 + ! end
+                i @
+                with st in
+                    while i @ n @ < if a @ i @ + c@ lsp-sep? not else 0 end do i i @ 1 + ! end
+                    i @ st @ > if sl @ a @ st @ + i @ st @ - str_copy strlist_push sl swap ! end
+                end
+            end
+            sl @
+        end
+    end
+end
+
+#lsp-sl-free [* | sl] -> [*]
+# A strlist and its strings freed.
+word lsp-sl-free
+    dup strlist_len upto over swap strlist_get str_free end
+    strlist_free
+end
+
+#lsp-sl-join [* | sl] -> [*, addr | len]
+# The strings between spaces (a new string).
+word lsp-sl-join
+    64 strbuf_new
+    with sl sb in
+        sl @ strlist_len upto
+            dup if sb @ 32 strbuf_append_char drop end
+            sl @ swap strlist_get sb @ -rot strbuf_append drop
+        end
+        sb @ strbuf_detach
+    end
+end
+
+#lsp-conf-find [*, name | name_len] -> [* | conf]
+# The configuration of that name, 0 for none.
+word lsp-conf-find
+    with a n in
+        g_lsp_confs @ da_len upto
+            g_lsp_confs @ swap da_get
+            dup LsConf.name@ over LsConf.namen@ a @ n @ streq if ret end
+            drop
+        end
+        0
+    end
+end
+
+#lsp-conf-new [*, name | name_len] -> [* | conf]
+# The configuration of that name, made (for no files, with no command)
+# when there is none.
+word lsp-conf-new
+    2dup lsp-conf-find dup if nip nip ret end drop
+    LsConf.size halloc
+    with a n c in
+        a @ n @ str_copy c @ swap LsConf.namen! c @ swap LsConf.name!
+        c @ strlist_new LsConf.exts! c @ strlist_new LsConf.markers!
+        "" str_copy c @ swap LsConf.cmdn! c @ swap LsConf.cmd!
+        c @ 0 LsConf.said!
+        g_lsp_confs c @ push
+        c @
+    end
+end
+
+#lsp-sl-without [*, sl, other | conf] -> [* | sl]
+# The strings of sl that other does not have (a new strlist; sl's strings
+# not in it freed, sl freed).
+word lsp-sl-without
+    drop
+    with sl o in
+        strlist_new
+        sl @ strlist_len upto
+            sl @ swap strlist_get
+            o @ 2 pick 2 pick strlist_index_of 0 < if strlist_push else str_free end
+        end
+        sl @ strlist_free
+    end
+end
+
+#lsp-server [*, name, name_len, exts, exts_len, cmd | cmd_len] -> [*]
+# The language server for the files with the extensions (".c .h", between
+# spaces or commas; they leave the other servers' lists): the command lev
+# runs for them, in the project's root (split at spaces; "" for none).
+word lsp-server
+    with na nn ea en ca cn in
+        na @ nn @ lsp-conf-new
+        with c in
+            ea @ en @ lsp-words
+            with exts in
+                g_lsp_confs @ da_len upto
+                    g_lsp_confs @ swap da_get
+                    dup c @ != if dup LsConf.exts@ exts @ 0 lsp-sl-without LsConf.exts! else drop end
+                end
+                c @ LsConf.exts@ lsp-sl-free c @ exts @ LsConf.exts!
+            end
+            c @ LsConf.cmd@ c @ LsConf.cmdn@ str_free
+            ca @ cn @ trim str_copy c @ swap LsConf.cmdn! c @ swap LsConf.cmd!
+            c @ 0 LsConf.said!
+        end
+    end
+end
+
+#lsp-root [*, name, name_len, markers | markers_len] -> [*]
+# The files that mark the root of a project of the language server's
+# (between spaces or commas): its nearest directory, from the file's up,
+# that has one of them or .git (else the file's directory).
+word lsp-root
+    with na nn ma mn in
+        na @ nn @ lsp-conf-new
+        dup LsConf.markers@ lsp-sl-free
+        ma @ mn @ lsp-words LsConf.markers!
+    end
+end
+
+#lsp-conf-defaults [*] -> [*]
+# The servers lev knows: l2 lsp, clangd, rust-analyzer, pyright,
+# gopls, typescript-language-server.
+word lsp-conf-defaults
+    "l2" ".sl" "l2 lsp" lsp-server
+    "c" ".c .h .cc .cpp .cxx .c++ .hpp .hh .hxx .h++ .m .mm" "clangd" lsp-server
+    "c" "compile_commands.json compile_flags.txt .clangd" lsp-root
+    "rust" ".rs" "rust-analyzer" lsp-server
+    "rust" "Cargo.toml" lsp-root
+    "python" ".py .pyi" "pyright-langserver --stdio" lsp-server
+    "python" "pyproject.toml setup.py setup.cfg requirements.txt pyrightconfig.json" lsp-root
+    "go" ".go" "gopls" lsp-server
+    "go" "go.work go.mod" lsp-root
+    "typescript" ".ts .tsx .js .jsx .mjs .cjs .mts .cts" "typescript-language-server --stdio" lsp-server
+    "typescript" "package.json tsconfig.json jsconfig.json" lsp-root
+end
+
+#lsp-ext [* | buf] -> [*, addr | len]
+# The buffer's file's extension, with its dot ("" for none; a part of its
+# path).
+word lsp-ext Buf.tb@ tb_path path_base path_ext end
+
+#lsp-lang-id [*, ext, ext_len, conf | conf_len] -> [*, addr | len]
+# The languageId of a file with the extension (the configuration's name
+# when lev knows none).
+word lsp-lang-id
+    with ea en ca cn in
+        ea @ en @ ".c" streq ea @ en @ ".h" streq or if "c" ret end
+        ea @ en @ ".m" streq if "objective-c" ret end
+        ea @ en @ ".mm" streq if "objective-cpp" ret end
+        ca @ cn @ "c" streq if "cpp" ret end
+        ea @ en @ ".tsx" streq if "typescriptreact" ret end
+        ea @ en @ ".jsx" streq if "javascriptreact" ret end
+        ea @ en @ ".js" streq ea @ en @ ".mjs" streq or ea @ en @ ".cjs" streq or if "javascript" ret end
+        ca @ cn @
+    end
+end
+
+#lsp-l2-conf? [* | conf] -> [* | flag]
+# Whether the configuration is L2's (its files lev's analysis knows, but
+# with :set l2lsp).
+word lsp-l2-conf? dup LsConf.name@ swap LsConf.namen@ "l2" streq end
+
+#lsp-buf-ok? [* | buf] -> [* | flag]
+# Whether the buffer may have a server: a file's (not a terminal's, a
+# directory's listing, the help or the quickfix list).
+word lsp-buf-ok?
+    with b in
+        b @ 0 == if 0 ret end
+        b @ term? b @ dir? or b @ help? or b @ qf? or if 0 ret end
+        b @ Buf.name@ if 0 ret end
+        b @ Buf.tb@ tb_path nip 0 >
+    end
+end
+
+#lsp-conf-for [* | buf] -> [* | conf]
+# The configuration the buffer's file has (by its extension), 0 for none
+# (or with :set nolsp; an L2 file's only with :set l2lsp).
+word lsp-conf-for
+    with b in
+        g_lsp_on @ not if 0 ret end
+        b @ lsp-buf-ok? not if 0 ret end
+        b @ lsp-ext
+        with ea en in
+            en @ 0 == if 0 ret end
+            g_lsp_confs @ da_len upto
+                g_lsp_confs @ swap da_get
+                with c in
+                    c @ LsConf.exts@ ea @ en @ strlist_index_of 0 >= if
+                        c @ LsConf.cmdn@ 0 == if 0 ret end
+                        c @ lsp-l2-conf? g_lsp_l2 @ not and if 0 ret end
+                        c @ ret
+                    end
+                end
+            end
+            0
+        end
+    end
+end
+
+#lsp-root-of [*, conf, path | path_len] -> [*, addr | len]
+# The project's root for the file (an absolute path): the nearest
+# directory up from its own with one of the configuration's markers or
+# .git, else its own (a new string).
+word lsp-root-of
+    with c pa pn in
+        pa @ pn @ path_dir str_copy
+        with da dn in
+            da @ dn @
+            begin
+                with xa xn in
+                    c @ LsConf.markers@ strlist_len 1 +
+                    upto
+                        dup c @ LsConf.markers@ strlist_len < if c @ LsConf.markers@ swap strlist_get else drop ".git" end
+                        xa @ xn @ 2swap path_join
+                        2dup exists? -rot str_free
+                        if xa @ xn @ str_copy da @ dn @ str_free ret end
+                    end
+                    xn @ 1 <= if da @ dn @ ret end
+                    xa @ xn @ path_dir
+                end
+            again
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Language servers: the messages
+
+#lsp-log-add [*, ls, addr | len] -> [*]
+# Text on the server's log (its last 16 KiB kept).
+word lsp-log-add
+    with s a n in
+        s @ Ls.log@ a @ n @ strbuf_append
+        dup strbuf_len 16384 > if
+            dup strbuf_len 16384 -
+            with sb cut in
+                sb @ strbuf_data dup cut @ + sb @ strbuf_len cut @ - memmove
+                sb @ sb @ strbuf_len cut @ - strbuf_truncate drop
+            end
+        else drop end
+    end
+end
+
+#lsp-name [* | ls] -> [*, addr | len]
+# The server's name (its configuration's; a part of it).
+word lsp-name Ls.conf@ dup LsConf.name@ swap LsConf.namen@ end
+
+#lsp-say [*, ls, addr | len] -> [*]
+# "lsp (NAME): TEXT" as the message.
+word lsp-say
+    with s a n in
+        64 strbuf_new "lsp (" strbuf_append s @ lsp-name strbuf_append "): " strbuf_append
+        a @ n @ strbuf_append strbuf_detach say-str
+    end
+end
+
+#lsp-say-err [*, ls, addr | len] -> [*]
+# lsp-say as an error.
+word lsp-say-err lsp-say 1 g_msg_err! end
+
+#lsp-say-str [*, ls, addr | len] -> [*]
+# lsp-say of a new string, then freed.
+word lsp-say-str with s a n in s @ a @ n @ lsp-say a @ n @ str_free end end
+
+#lsp-say-err-str [*, ls, addr | len] -> [*]
+# lsp-say-err of a new string, then freed.
+word lsp-say-err-str with s a n in s @ a @ n @ lsp-say-err a @ n @ str_free end end
+
+#lsp-try-write [* | ls] -> [*]
+# As much of what waits for the server as its stdin takes now (the rest
+# when it has room: the loop's watcher; without a terminal, waited for).
+word lsp-try-write
+    with s in
+        begin
+            s @ Ls.wbuf@ strbuf_len 0 == if break end
+            s @ Ls.infd@ 0 < if s @ Ls.wbuf@ strbuf_reset drop break end
+            s @ Ls.infd@ s @ Ls.wbuf@ strbuf_str syscall.write
+            with w in
+                w @ 0 > if
+                    s @ Ls.wbuf@
+                    with sb in
+                        sb @ strbuf_data dup w @ + sb @ strbuf_len w @ - memmove
+                        sb @ sb @ strbuf_len w @ - strbuf_truncate drop
+                    end
+                elif w @ EAGAIN neg == if
+                    g_headless @ if
+                        # (the server may be writing to lev: read while waiting)
+                        s @ lsp-read-avail
+                        s @ Ls.infd@ 0 >= if s @ Ls.infd@ POLLOUT 100 wait_fd drop end
+                    else
+                        s @ Ls.w_in@ 0 == if
+                            s @ g_loop @ s @ Ls.infd@ EPOLLOUT q( s | drop s @ lsp-on-room ) ev_on_fd Ls.w_in!
+                        end
+                        break
+                    end
+                elif w @ -4 != if
+                    # (it is gone: what waited dropped)
+                    s @ Ls.wbuf@ strbuf_reset drop break
+                end
+            end
+        again
+    end
+end
+
+#lsp-on-room [* | ls] -> [*]
+# The server's stdin has room: more written; the watcher ends with the
+# text.
+word lsp-on-room
+    with s in
+        s @ Ls.w_in@ dup if ev_cancel else drop end
+        s @ 0 Ls.w_in!
+        s @ lsp-try-write
+    end
+end
+
+#lsp-frame [*, sb | node] -> [* | sb]
+# The message (taken) as JSON-RPC frames it: Content-Length, a blank
+# line, the JSON.
+word lsp-frame
+    with sb m in
+        256 strbuf_new m @ json_emit
+        with js in
+            sb @ "Content-Length: " strbuf_append js @ strbuf_len strbuf_append_int "\r\n\r\n" strbuf_append
+            js @ strbuf_str strbuf_append
+            js @ strbuf_free
+        end
+        m @ json_free
+    end
+end
+
+#lsp-send-now [*, ls | node] -> [*]
+# The message (a JSON node, taken) written to the server.
+word lsp-send-now
+    with s m in
+        s @ Ls.infd@ 0 < if m @ json_free ret end
+        s @ Ls.wbuf@ m @ lsp-frame drop
+        s @ lsp-try-write
+    end
+end
+
+#lsp-send [*, ls | node] -> [*]
+# The message (taken) to the server, held until initialize is answered.
+word lsp-send
+    with s m in
+        s @ Ls.state@ LS_READY == if s @ m @ lsp-send-now ret end
+        s @ Ls.state@ LS_INIT == if s @ Ls.queue@ m @ lsp-frame drop ret end
+        m @ json_free
+    end
+end
+
+#lsp-msg [*] -> [* | node]
+# {"jsonrpc": "2.0"}.
+word lsp-msg json_new_object "jsonrpc" "2.0" json_new_str json_set end
+
+#lsp-notify [*, ls, method, method_len | params] -> [*]
+# A notification (the params a node, taken; 0 for none).
+word lsp-notify
+    with s a n p in
+        lsp-msg "method" a @ n @ json_new_str json_set
+        p @ if "params" p @ json_set end
+        s @ swap lsp-send
+        s @ 0 Ls.synced!
+    end
+end
+
+#lsp-reply-to [*, ls, id | result] -> [*]
+# The answer to the server's request (the id a node of the request's, copied;
+# the result a node, taken; 0: null).
+word lsp-reply-to
+    with s id r in
+        lsp-msg
+        id @ json_type JSON_INT == if "id" id @ json_int json_new_int json_set else "id" id @ json_str json_new_str json_set end
+        "result" r @ dup 0 == if drop json_new_null end json_set
+        s @ swap lsp-send
+    end
+end
+
+#lsp-reply-err [*, ls, id, code, message | message_len] -> [*]
+# An error as the answer to the server's request.
+word lsp-reply-err
+    with s id c a n in
+        lsp-msg
+        id @ json_type JSON_INT == if "id" id @ json_int json_new_int json_set else "id" id @ json_str json_new_str json_set end
+        "error" json_new_object "code" c @ json_new_int json_set "message" a @ n @ json_new_str json_set json_set
+        s @ swap lsp-send
+    end
+end
+
+#lsp-req-free [* | req] -> [*]
+word lsp-req-free
+    dup Lreq.data@ if dup Lreq.datan@ 0 > if dup Lreq.data@ over Lreq.datan@ str_free end end
+    hfree
+end
+
+#lsp-request [*, ls, kind, method, method_len, params | buf] -> [* | id]
+# A request to the server (the params taken), its answer handled when it
+# comes (lsp-answer; without a terminal, waited for): its id (0 when the
+# server is not running).
+word lsp-request
+    with s k a n p b in
+        s @ Ls.state@ dup LS_READY != swap LS_INIT != and k @ LQ_INIT != and if
+            p @ if p @ json_free end 0 ret
+        end
+        s @ Ls.next_id@ 1 + s @ over Ls.next_id!
+        Lreq.size halloc
+        with id r in
+            r @ id @ Lreq.id! r @ k @ Lreq.kind! r @ b @ Lreq.buf! r @ g_changes @ Lreq.chg!
+            r @ b @ if b @ cbuf == if cpos else -1 end else -1 end Lreq.pos!
+            r @ 0 Lreq.data! r @ 0 Lreq.datan!
+            s @ Ls.reqs@ r @ da_push s @ swap Ls.reqs!
+            lsp-msg "id" id @ json_new_int json_set "method" a @ n @ json_new_str json_set
+            p @ if "params" p @ json_set end
+            k @ LQ_INIT == if s @ swap lsp-send-now else s @ swap lsp-send end
+            id @
+        end
+    end
+end
+
+#lsp-req-find [*, ls | id] -> [* | index]
+# The index of the request waiting with that id, -1 for none.
+word lsp-req-find
+    with s id in
+        s @ Ls.reqs@ da_len upto
+            s @ Ls.reqs@ over da_get Lreq.id@ id @ == if ret end
+            drop
+        end
+        -1
+    end
+end
+
+#lsp-req-data [*, ls, id, addr | len] -> [*]
+# A string (copied) the answer of the request needs.
+word lsp-req-data
+    with s id a n in
+        s @ id @ lsp-req-find
+        dup 0 < if drop ret end
+        s @ Ls.reqs@ swap da_get
+        a @ n @ str_copy
+        with r xa xn in r @ xa @ Lreq.data! r @ xn @ Lreq.datan! end
+    end
+end
+
+#lsp-cancel [*, ls, kind | buf] -> [*]
+# The requests of that kind for the buffer not answered yet: cancelled
+# ($/cancelRequest), their answers not waited for.
+word lsp-cancel
+    with s k b in
+        s @ Ls.reqs@ da_len
+        with i in
+            while i @ 0 > do
+                i i @ 1 - !
+                s @ Ls.reqs@ i @ da_get
+                with r in
+                    r @ Lreq.kind@ k @ == r @ Lreq.buf@ b @ == and if
+                        s @ Ls.reqs@ i @ da_remove 2drop
+                        s @ "$/cancelRequest" json_new_object "id" r @ Lreq.id@ json_new_int json_set lsp-notify
+                        r @ lsp-req-free
+                    end
+                end
+            end
+        end
+    end
+end
+
+#lsp-wait [*, ls | id] -> [*]
+# The server's output read and handled until the request is answered (or
+# ten seconds pass, or the server ends).
+word lsp-wait 10000 lsp-wait-ms end
+
+#lsp-wait-ms [*, ls, id | ms] -> [*]
+# lsp-wait, for up to ms milliseconds.
+word lsp-wait-ms
+    with s id ms in
+        id @ 0 == if ret end
+        monotonic_ns ms @ 1000000 * +
+        with dl in
+            begin
+                s @ id @ lsp-req-find 0 < if break end
+                s @ Ls.outfd@ 0 < if break end
+                dl @ monotonic_ns - 1000000 / 1 +
+                dup 1 < if drop break end
+                s @ Ls.outfd@ POLLIN rot wait_fd drop
+                s @ lsp-read-avail
+            again
+        end
+    end
+end
+
+#lsp-ask [*, ls, kind, method, method_len, params | buf] -> [* | id]
+# lsp-request, and without a terminal its answer waited for.
+word lsp-ask
+    with s k a n p b in
+        s @ k @ a @ n @ p @ b @ lsp-request
+        g_headless @ if s @ over lsp-wait end
+    end
+end
+
+global g_lsp_msg                # the message being handled (its JSON root)
+
+#lsp-ci-prefix? [*, addr, len, prefix | prefix_len] -> [* | flag]
+# Whether the text starts with the prefix, ASCII case ignored.
+word lsp-ci-prefix?
+    with a n pa pn in
+        pn @ n @ > if 0 ret end
+        pn @ upto
+            with i in a @ i @ + c@ low pa @ i @ + c@ low != if 0 ret end end
+        end
+        1
+    end
+end
+
+#lsp-clen [*, addr | len] -> [* | n]
+# A message's header's Content-Length, -1 for none.
+word lsp-clen
+    with a n in
+        a @ n @ lines
+        with sl in
+            -1
+            sl @ strlist_len upto
+                sl @ swap strlist_get trim
+                with la ln in
+                    la @ ln @ "content-length:" lsp-ci-prefix? if
+                        drop la @ 15 + ln @ 15 - trim parse_int not if drop -1 end
+                    end
+                end
+            end
+            sl @ strlist_free
+        end
+    end
+end
+
+#lsp-rbuf-cut [*, ls | n] -> [*]
+# The first n bytes of what the server wrote dropped.
+word lsp-rbuf-cut
+    with s k in
+        s @ Ls.rbuf@
+        with sb in
+            sb @ strbuf_data dup k @ + sb @ strbuf_len k @ - memmove
+            sb @ sb @ strbuf_len k @ - 0 max strbuf_truncate drop
+        end
+    end
+end
+
+#lsp-parse [* | ls] -> [* | n]
+# The whole messages the server wrote, handled: how many.
+word lsp-parse
+    0
+    with s count in
+        begin
+            s @ Ls.rbuf@ strbuf_str
+            with a n in
+                a @ n @ "\r\n\r\n" index_of
+                dup 0 < if drop break end
+                with he in
+                    a @ he @ lsp-clen
+                    with len in
+                        len @ 0 < if s @ he @ 4 + lsp-rbuf-cut continue end
+                        n @ he @ 4 + len @ + < if break end
+                        a @ he @ + 4 + len @ json_parse
+                        s @ he @ 4 + len @ + lsp-rbuf-cut
+                        dup if s @ swap lsp-dispatch count count @ 1 + ! else drop end
+                    end
+                end
+            end
+        again
+        count @
+    end
+end
+
+#lsp-read-avail [* | ls] -> [*]
+# What the server wrote (until it would block) read and its messages
+# handled; at the end of its output, its end seen to (lsp-eof).
+word lsp-read-avail
+    0
+    with s eof in
+        s @ Ls.outfd@ 0 < if ret end
+        begin
+            s @ Ls.rbuf@ 65536 strbuf_reserve drop
+            s @ Ls.outfd@ s @ Ls.rbuf@ strbuf_data s @ Ls.rbuf@ strbuf_len + 65536 syscall.read
+            with got in
+                got @ 0 > if
+                    s @ Ls.rbuf@ 8 + s @ Ls.rbuf@ strbuf_len got @ + !
+                elif got @ 0 == if
+                    eof 1 ! break
+                elif got @ -4 != if
+                    break
+                end
+            end
+        again
+        s @ lsp-parse
+        g_headless @ not over 0 > and if draw g_scr @ tui_render end
+        drop
+        eof @ if s @ lsp-eof end
+    end
+end
+
+#lsp-on-err [* | ls] -> [*]
+# What the server wrote on stderr, on its log.
+word lsp-on-err
+    4096 alloc
+    with s buf in
+        begin
+            s @ Ls.errfd@ 0 < if break end
+            s @ Ls.errfd@ buf @ 4096 syscall.read
+            with got in
+                got @ 0 > if
+                    s @ buf @ got @ lsp-log-add
+                elif got @ 0 == if
+                    s @ Ls.w_err@ dup if ev_cancel else drop end s @ 0 Ls.w_err!
+                    s @ Ls.errfd@ close drop s @ -1 Ls.errfd!
+                    break
+                elif got @ -4 != if
+                    break
+                end
+            end
+        again
+        buf @ 4096 free
+    end
+end
+
+#lsp-nonblock [* | fd] -> [*]
+word lsp-nonblock dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop end
+
+#lsp-close-fds [* | ls] -> [*]
+# The watchers of the server's descriptors cancelled, the descriptors
+# closed.
+word lsp-close-fds
+    with s in
+        s @ Ls.w_out@ dup if ev_cancel else drop end s @ 0 Ls.w_out!
+        s @ Ls.w_err@ dup if ev_cancel else drop end s @ 0 Ls.w_err!
+        s @ Ls.w_in@ dup if ev_cancel else drop end s @ 0 Ls.w_in!
+        s @ Ls.infd@ 0 >= if s @ Ls.infd@ close drop end s @ -1 Ls.infd!
+        s @ Ls.outfd@ 0 >= if s @ Ls.outfd@ close drop end s @ -1 Ls.outfd!
+        s @ Ls.errfd@ 0 >= if s @ lsp-on-err end
+        s @ Ls.errfd@ 0 >= if s @ Ls.errfd@ close drop end s @ -1 Ls.errfd!
+        s @ Ls.wbuf@ strbuf_reset drop s @ Ls.rbuf@ strbuf_reset drop s @ Ls.queue@ strbuf_reset drop
+    end
+end
+
+#lsp-forget [* | ls] -> [*]
+# The server's requests not answered and its initialize's answer
+# dropped; its documents not open in it any more.
+word lsp-forget
+    with s in
+        s @ Ls.reqs@ da_len upto s @ Ls.reqs@ swap da_get lsp-req-free end
+        s @ Ls.reqs@ da_clear drop
+        s @ Ls.init@ if s @ Ls.init@ json_free end
+        s @ 0 Ls.init! s @ 0 Ls.caps! s @ 0 Ls.sync! s @ 16 Ls.enc!
+        s @ lsp-docs-closed
+    end
+end
+
+#lsp-reap [*, pid | ms] -> [* | code]
+# The child's exit code, waited for up to ms milliseconds; then it is
+# killed.
+word lsp-reap
+    with pid ms in
+        monotonic_ns ms @ 1000000 * +
+        with dl in
+            begin
+                pid @ WNOHANG waitpid
+                over pid @ == if nip exit_code ret end
+                over 0 < if 2drop -1 ret end
+                2drop
+                monotonic_ns dl @ >= if
+                    pid @ SIGKILL kill drop pid @ wait_code ret
+                end
+                5000000 sleep_ns
+            again
+        end
+    end
+end
+
+#lsp-eof [* | ls] -> [*]
+# The server's output ended: on a terminal the loop tells its end
+# (lsp-ended); without one, waited for.
+word lsp-eof
+    with s in
+        s @ Ls.w_out@ dup if ev_cancel else drop end s @ 0 Ls.w_out!
+        s @ Ls.outfd@ 0 >= if s @ Ls.outfd@ close drop end s @ -1 Ls.outfd!
+        s @ Ls.w_child@ 0 == if
+            s @ Ls.pid@ 0 > if s @ s @ Ls.pid@ 2000 lsp-reap lsp-ended end
+        end
+    end
+end
+
+#lsp-ended [*, ls | code] -> [*]
+# The server ended (the exit code): started again after a pause (250 ms,
+# doubled each time, to 8 s; without a terminal at its next use), unless
+# it was not found or it ended more than five times.
+word lsp-ended
+    with s code in
+        s @ 0 Ls.w_child! s @ 0 Ls.pid!
+        s @ Ls.state@
+        with was in
+            s @ lsp-close-fds
+            s @ lsp-forget
+            was @ LS_OFF == was @ LS_FAILED == or if s @ LS_OFF Ls.state! ret end
+            was @ LS_INIT == code @ 127 == and if
+                s @ LS_FAILED Ls.state!
+                s @ Ls.conf@ LsConf.said@ not if
+                    s @ Ls.conf@ 1 LsConf.said!
+                    s @ "could not start " s @ Ls.conf@ LsConf.cmd@ s @ Ls.conf@ LsConf.cmdn@ str_cat lsp-say-err-str
+                end
+                ret
+            end
+            s @ dup Ls.deaths@ 1 + Ls.deaths!
+            s @ Ls.deaths@ 5 > if
+                s @ LS_FAILED Ls.state!
+                s @ "it ended too often (:lsp restart starts it again)" lsp-say-err
+                ret
+            end
+            s @ LS_DEAD Ls.state!
+            64 strbuf_new "it ended (exit code " strbuf_append code @ strbuf_append_int "); started again" strbuf_append
+            dup strbuf_str s @ -rot lsp-say-err strbuf_free
+            g_headless @ not if
+                s @ g_loop @ 250 s @ Ls.deaths@ 1 - shl 8000 min 0 q( s | drop s @ 0 Ls.timer! s @ lsp-start ) ev_timer Ls.timer!
+            end
+        end
+    end
+end
+
+#lsp-init-params [* | ls] -> [* | node]
+# initialize's params: lev, the root, what the client does.
+word lsp-init-params
+    with s in
+        s @ Ls.root@ s @ Ls.rootn@ lsp_path_to_uri
+        with ua un in
+            json_new_object
+            "processId" getpid json_new_int json_set
+            "clientInfo" json_new_object "name" "lev" json_new_str json_set json_set
+            "rootUri" ua @ un @ json_new_str json_set
+            "rootPath" s @ Ls.root@ s @ Ls.rootn@ json_new_str json_set
+            "workspaceFolders" json_new_array
+                json_new_object "uri" ua @ un @ json_new_str json_set
+                "name" s @ Ls.root@ s @ Ls.rootn@ path_base json_new_str json_set json_push
+            json_set
+            "capabilities" lsp-client-caps json_set
+            ua @ un @ str_free
+        end
+    end
+end
+
+#lsp-strs [*, addr | len] -> [* | node]
+# A JSON array of the text's words (between spaces).
+word lsp-strs
+    lsp-words
+    with sl in
+        json_new_array
+        sl @ strlist_len upto sl @ swap strlist_get json_new_str json_push end
+        sl @ lsp-sl-free
+    end
+end
+
+#lsp-true [*] -> [* | node]
+word lsp-true 1 json_new_bool end
+
+#lsp-client-caps [*] -> [* | node]
+# What lev does of the protocol.
+word lsp-client-caps
+    json_new_object
+    "general" json_new_object "positionEncodings" "utf-8 utf-16" lsp-strs json_set json_set
+    "workspace" json_new_object
+        "applyEdit" lsp-true json_set
+        "workspaceEdit" json_new_object "documentChanges" lsp-true json_set
+            "resourceOperations" "create rename delete" lsp-strs json_set json_set
+        "symbol" json_new_object json_set
+        "executeCommand" json_new_object json_set
+        "workspaceFolders" lsp-true json_set
+        "configuration" lsp-true json_set
+        "semanticTokens" json_new_object "refreshSupport" lsp-true json_set json_set
+        "inlayHint" json_new_object "refreshSupport" lsp-true json_set json_set
+    json_set
+    "textDocument" json_new_object
+        "synchronization" json_new_object "didSave" lsp-true json_set json_set
+        "publishDiagnostics" json_new_object "versionSupport" lsp-true json_set json_set
+        "hover" json_new_object "contentFormat" "plaintext markdown" lsp-strs json_set json_set
+        "definition" json_new_object "linkSupport" lsp-true json_set json_set
+        "declaration" json_new_object "linkSupport" lsp-true json_set json_set
+        "references" json_new_object json_set
+        "completion" json_new_object
+            "completionItem" json_new_object "snippetSupport" lsp-true json_set json_set
+            "contextSupport" lsp-true json_set
+        json_set
+        "signatureHelp" json_new_object
+            "signatureInformation" json_new_object
+                "parameterInformation" json_new_object "labelOffsetSupport" lsp-true json_set json_set
+            json_set
+            "contextSupport" lsp-true json_set
+        json_set
+        "rename" json_new_object json_set
+        "codeAction" json_new_object
+            "codeActionLiteralSupport" json_new_object
+                "codeActionKind" json_new_object
+                    "valueSet" "quickfix refactor refactor.extract refactor.inline refactor.rewrite source source.organizeImports" lsp-strs
+                    "" json_new_str json_push json_set
+                json_set
+            json_set
+            "resolveSupport" json_new_object "properties" "edit" lsp-strs json_set json_set
+        json_set
+        "formatting" json_new_object json_set
+        "rangeFormatting" json_new_object json_set
+        "inlayHint" json_new_object json_set
+        "semanticTokens" json_new_object
+            "requests" json_new_object "full" lsp-true json_set json_set
+            "tokenTypes" "namespace type class enum interface struct typeParameter parameter variable property enumMember event function method macro keyword modifier comment string number regexp operator decorator" lsp-strs json_set
+            "tokenModifiers" json_new_array json_set
+            "formats" "relative" lsp-strs json_set
+        json_set
+        "documentSymbol" json_new_object "hierarchicalDocumentSymbolSupport" lsp-true json_set json_set
+    json_set
+end
+
+#lsp-cmd-parts [* | ls] -> [* | sl]
+# The command the server runs as, split at spaces (a strlist of new
+# strings): l2's `l2 lsp` the tree's build/l2lsp when it has one.
+word lsp-cmd-parts
+    with s in
+        s @ Ls.conf@
+        with c in
+            c @ lsp-l2-conf? c @ LsConf.cmd@ c @ LsConf.cmdn@ "l2 lsp" streq and if
+                ll_root @ ll_root_n @ "build/l2lsp" path_join
+                2dup is_file? if strlist_new -rot strlist_push ret end
+                str_free
+            end
+            c @ LsConf.cmd@ c @ LsConf.cmdn@ lsp-words
+        end
+    end
+end
+
+#lsp-start [* | ls] -> [*]
+# The server started (its program not found: said once), initialize sent
+# (without a terminal, its answer waited for).
+word lsp-start
+    with s in
+        s @ Ls.state@ dup LS_INIT == swap LS_READY == or if ret end
+        s @ Ls.timer@ if s @ Ls.timer@ ev_cancel s @ 0 Ls.timer! end
+        g_lsp_pipe @ not if SIGPIPE lsp-sigpipe.cb signal_handle drop 1 g_lsp_pipe! end
+        s @ lsp-cmd-parts
+        with parts in
+            parts @ strlist_len 0 == if parts @ lsp-sl-free s @ LS_FAILED Ls.state! ret end
+            parts @ 0 strlist_get which
+            if str_free else
+                2drop
+                s @ LS_FAILED Ls.state!
+                s @ Ls.conf@ LsConf.said@ not if
+                    s @ Ls.conf@ 1 LsConf.said!
+                    s @ parts @ 0 strlist_get " not found" str_cat lsp-say-err-str
+                end
+                parts @ lsp-sl-free ret
+            end
+            open_pipe open_pipe open_pipe
+            with in_r in_w out_r out_w err_r err_w in
+                parts @ 0 strlist_get cmd_new
+                parts @ strlist_len 1 - upto parts @ swap 1 + strlist_get cmd_arg end
+                s @ Ls.root@ s @ Ls.rootn@ cmd_cwd
+                dup in_r @ out_w @ err_w @ cmd_spawn_fds
+                swap cmd_free
+                in_r @ close drop out_w @ close drop err_w @ close drop
+                with pid in
+                    pid @ 0 < if
+                        in_w @ close drop out_r @ close drop err_r @ close drop
+                        s @ LS_FAILED Ls.state!
+                        s @ "cannot run " parts @ 0 strlist_get str_cat lsp-say-err-str
+                        parts @ lsp-sl-free ret
+                    end
+                    in_w @ lsp-nonblock out_r @ lsp-nonblock err_r @ lsp-nonblock
+                    s @ pid @ Ls.pid! s @ in_w @ Ls.infd! s @ out_r @ Ls.outfd! s @ err_r @ Ls.errfd!
+                    s @ LS_INIT Ls.state! s @ 1 Ls.synced!
+                    s @ Ls.rbuf@ strbuf_reset drop s @ Ls.wbuf@ strbuf_reset drop s @ Ls.queue@ strbuf_reset drop
+                    g_headless @ not if
+                        s @ g_loop @ out_r @ EPOLLIN q( s | drop s @ lsp-read-avail ) ev_on_fd Ls.w_out!
+                        s @ g_loop @ err_r @ EPOLLIN q( s | drop s @ lsp-on-err ) ev_on_fd Ls.w_err!
+                        s @ g_loop @ pid @ q( s | s @ swap lsp-ended ) ev_child Ls.w_child!
+                    end
+                end
+            end
+            parts @ lsp-sl-free
+        end
+        s @ LQ_INIT "initialize" s @ lsp-init-params 0 lsp-ask drop
+    end
+end
+
+#lsp-on-init [*, ls | result] -> [*]
+# initialize answered: its capabilities kept, initialized sent, the
+# documents opened, then what waited sent.
+word lsp-on-init
+    with s r in
+        1 g_lsp_keep! s @ g_lsp_msg @ Ls.init!
+        r @ "capabilities" json_get
+        with caps in
+            s @ caps @ Ls.caps!
+            caps @ "textDocumentSync" json_get
+            dup json_type JSON_OBJECT == if "change" json_get end
+            json_int s @ swap Ls.sync!
+            caps @ "positionEncoding" json_get json_str "utf-8" streq if 8 else 16 end s @ swap Ls.enc!
+        end
+        s @ LS_READY Ls.state!
+        s @ "initialized" json_new_object lsp-notify
+        s @ lsp-open-docs
+        s @ Ls.wbuf@ s @ Ls.queue@ strbuf_str strbuf_append drop
+        s @ Ls.queue@ strbuf_reset drop
+        s @ lsp-try-write
+    end
+end
+
+#lsp-err-text [* | error] -> [*, addr | len]
+# An error answer's message (a part of it).
+word lsp-err-text "message" json_get json_str end
+
+#lsp-answered [*, ls, req | result] -> [*]
+# The answer to a request (its result; 0 for null), done as its kind says.
+word lsp-answered
+    with s r res in
+        r @ Lreq.kind@
+        dup LQ_INIT == if drop s @ res @ lsp-on-init
+        elif dup LQ_SYNC == if drop
+        elif dup LQ_SHUTDOWN == if drop
+        else drop s @ r @ res @ lsp-answered-more
+        end
+    end
+end
+
+#lsp-answer [*, ls, id | message] -> [*]
+# An answer from the server: done as the request it answers asked (an
+# error said, but for a cancelled or stale request's).
+word lsp-answer
+    with s id m in
+        s @ id @ lsp-req-find
+        dup 0 < if drop ret end
+        s @ Ls.reqs@ swap da_remove nip
+        with r in
+            m @ "error" json_get
+            with e in
+                e @ if
+                    r @ Lreq.kind@ LQ_INIT == if
+                        s @ LS_FAILED Ls.state!
+                        s @ "initialize failed: " e @ lsp-err-text str_cat lsp-say-err-str
+                    else
+                        e @ "code" json_get json_int
+                        with c in
+                            c @ -32800 != c @ -32801 != and r @ Lreq.kind@ LQ_SYNC != and if
+                                s @ e @ lsp-err-text lsp-say-err
+                            end
+                        end
+                    end
+                else
+                    s @ r @ m @ "result" json_get dup json_type JSON_NULL == if drop 0 end lsp-answered
+                end
+            end
+            r @ lsp-req-free
+        end
+    end
+end
+
+#lsp-notified [*, ls, method, method_len | params] -> [*]
+# A notification from the server: diagnostics, a message to show or to
+# log.
+word lsp-notified
+    with s a n p in
+        a @ n @ "textDocument/publishDiagnostics" streq if s @ p @ lsp-on-diags ret end
+        a @ n @ "window/showMessage" streq if
+            p @ "message" json_get json_str
+            p @ "type" json_get json_int 2 <= if s @ -rot lsp-say-err else s @ -rot lsp-say end
+            ret
+        end
+        a @ n @ "window/logMessage" streq if
+            s @ p @ "message" json_get json_str lsp-log-add s @ "\n" lsp-log-add
+        end
+    end
+end
+
+#lsp-server-request [*, ls, id, method, method_len | params] -> [*]
+# A request from the server answered: an edit applied, the configuration
+# (none: nulls), what lev need not do (null), anything else an error.
+word lsp-server-request
+    with s id a n p in
+        a @ n @ "workspace/applyEdit" streq if
+            s @ p @ "edit" json_get lsp-apply-wsedit
+            with ok in s @ id @ json_new_object "applied" ok @ json_new_bool json_set lsp-reply-to end
+            ret
+        end
+        a @ n @ "workspace/configuration" streq if
+            json_new_array
+            p @ "items" json_get json_len upto drop json_new_null json_push end
+            s @ id @ rot lsp-reply-to ret
+        end
+        a @ n @ "workspace/workspaceFolders" streq if
+            s @ Ls.root@ s @ Ls.rootn@ lsp_path_to_uri
+            with ua un in
+                json_new_array json_new_object "uri" ua @ un @ json_new_str json_set
+                "name" s @ Ls.root@ s @ Ls.rootn@ path_base json_new_str json_set json_push
+                ua @ un @ str_free
+            end
+            s @ id @ rot lsp-reply-to ret
+        end
+        a @ n @ "workspace/semanticTokens/refresh" streq a @ n @ "workspace/inlayHint/refresh" streq or if
+            s @ lsp-docs-dirty s @ id @ 0 lsp-reply-to ret
+        end
+        a @ n @ "window/showMessageRequest" streq if
+            s @ p @ "message" json_get json_str lsp-say
+            s @ id @ 0 lsp-reply-to ret
+        end
+        a @ n @ "client/registerCapability" streq a @ n @ "client/unregisterCapability" streq or
+        a @ n @ "window/workDoneProgress/create" streq or a @ n @ "workspace/diagnostic/refresh" streq or
+        a @ n @ "workspace/codeLens/refresh" streq or if
+            s @ id @ 0 lsp-reply-to ret
+        end
+        s @ id @ -32601 "lev does not do " a @ n @ str_cat 2dup >r >r lsp-reply-err r> r> str_free
+    end
+end
+
+#lsp-dispatch [*, ls | message] -> [*]
+# A message from the server handled (then freed, unless it is kept).
+word lsp-dispatch
+    with s m in
+        0 g_lsp_keep! m @ g_lsp_msg!
+        m @ "method" json_get json_str m @ "id" json_get
+        with ma mn id in
+            mn @ 0 == if
+                id @ json_type JSON_INT == if s @ id @ json_int m @ lsp-answer end
+            elif id @ json_type dup JSON_INT == swap JSON_STRING == or if
+                s @ id @ ma @ mn @ m @ "params" json_get lsp-server-request
+            else
+                s @ ma @ mn @ m @ "params" json_get lsp-notified
+            end
+        end
+        g_lsp_keep @ not if m @ json_free end
+        0 g_lsp_msg!
+    end
+end
+
+#lsp-new [*, conf, root | root_len] -> [* | ls]
+# A server's record (not started), on the list.
+word lsp-new
+    with c ra rn in
+        Ls.size halloc
+        with s in
+            s @ c @ Ls.conf!
+            ra @ rn @ str_copy s @ swap Ls.rootn! s @ swap Ls.root!
+            s @ 0 Ls.pid! s @ -1 Ls.infd! s @ -1 Ls.outfd! s @ -1 Ls.errfd!
+            s @ 4096 strbuf_new Ls.rbuf! s @ 256 strbuf_new Ls.wbuf! s @ 256 strbuf_new Ls.queue!
+            s @ LS_OFF Ls.state! s @ 0 Ls.next_id! s @ 8 da_new Ls.reqs!
+            s @ 0 Ls.init! s @ 0 Ls.caps! s @ 0 Ls.sync! s @ 16 Ls.enc!
+            s @ 0 Ls.w_out! s @ 0 Ls.w_err! s @ 0 Ls.w_in! s @ 0 Ls.w_child! s @ 0 Ls.timer!
+            s @ 0 Ls.deaths! s @ 256 strbuf_new Ls.log! s @ 1 Ls.synced!
+            g_lsp_servers s @ push
+            s @
+        end
+    end
+end
+
+#lsp-server-at [*, conf, root | root_len] -> [* | ls]
+# The configuration's server for the root: the one there is, else a new
+# one, started.
+word lsp-server-at
+    with c ra rn in
+        g_lsp_servers @ da_len upto
+            g_lsp_servers @ swap da_get
+            dup Ls.conf@ c @ == over Ls.root@ 2 pick Ls.rootn@ ra @ rn @ streq and if
+                dup Ls.state@ LS_OFF == over Ls.state@ LS_DEAD == or if dup lsp-start end
+                ret
+            end
+            drop
+        end
+        c @ ra @ rn @ lsp-new
+        dup lsp-start
+    end
+end
+
+#lsp-up? [* | ls] -> [* | flag]
+# Whether the server takes requests (started again first when it ended;
+# while it starts, they wait for it).
+word lsp-up?
+    with s in
+        s @ 0 == if 0 ret end
+        s @ Ls.state@ LS_DEAD == if s @ lsp-start end
+        s @ Ls.state@ dup LS_READY == swap LS_INIT == or
+    end
+end
+
+#lsp-stop [* | ls] -> [*]
+# The server asked to end (shutdown, then exit), waited for a second,
+# then killed.
+word lsp-stop
+    with s in
+        s @ Ls.timer@ if s @ Ls.timer@ ev_cancel s @ 0 Ls.timer! end
+        s @ Ls.state@ LS_READY == if
+            s @ LQ_SHUTDOWN "shutdown" 0 0 lsp-request
+            s @ swap 1000 lsp-wait-ms
+            s @ "exit" 0 lsp-notify
+        end
+        s @ Ls.w_child@ dup if ev_cancel else drop end s @ 0 Ls.w_child!
+        s @ Ls.infd@ 0 >= if s @ Ls.infd@ close drop s @ -1 Ls.infd! end
+        s @ Ls.pid@ 0 > if s @ Ls.pid@ 1000 lsp-reap drop end
+        s @ 0 Ls.pid!
+        s @ lsp-close-fds
+        s @ lsp-forget
+        s @ LS_OFF Ls.state!
+    end
+end
+
+#lsp-stop-all [*] -> [*]
+# Every server stopped (lev ends).
+word lsp-stop-all
+    g_lsp_servers @ 0 == if ret end
+    g_lsp_servers @ da_len upto g_lsp_servers @ swap da_get lsp-stop end
+end
+
+#lsp-init [*] -> [*]
+# The client's state, and the servers lev knows.
+word lsp-init
+    8 da_new g_lsp_confs! 8 da_new g_lsp_servers!
+    1 g_lsp_on! 0 g_lsp_l2! 1 g_lsp_hints! 1 g_lsp_sem!
+    lsp-conf-defaults
+end
+
+# ---------------------------------------------------------------------------
+#  Language servers: the buffers' documents
+
+# A buffer's document in its server: its URI, language, version, the text
+# as the server has it and the changes not sent yet.
+struct Ldoc
+    field ls 8
+    field uri 8                 # (a string it owns)
+    field urin 8
+    field lang 8                # the languageId (a string it owns)
+    field langn 8
+    field ver 8
+    field open 8                # 1 while the server has it open
+    field shadow 8              # the text as the server has it (a strbuf; changes sent one by one)
+    field pend 8                # the changes not sent yet (a JSON array; 0: none)
+    field npend 8
+    field full 8                # 1: the whole text is sent next
+    field dirty 8               # 1: its inlay hints and semantic tokens to ask for again
+    field sem 8                 # its semantic tokens: line, column, length, colour (4 cells each; a dyn_arr)
+    field semx 8                # ... the first of each line's (a dyn_arr, a cell a line, and one more)
+    field hints 8               # its inlay hints: line, column, text, text length (a dyn_arr, 4 cells each)
+    field djs 8                 # its diagnostics as the server sent them (JSON, a strbuf)
+end
+
+#lsp-doc [* | buf] -> [* | doc]
+# The buffer's document, 0 for none.
+word lsp-doc dup if Buf.lsp@ end end
+
+#lsp-of [* | buf] -> [* | ls]
+# The buffer's server, 0 for none.
+word lsp-of lsp-doc dup if Ldoc.ls@ end end
+
+#lsp-attach [* | buf] -> [*]
+# The buffer given to its language's server (started on its first file;
+# one for each project root), unless it has one or none is for it.
+word lsp-attach
+    with b in
+        b @ 0 == if ret end
+        b @ Buf.lsp@ if ret end
+        b @ lsp-conf-for
+        with c in
+            c @ 0 == if ret end
+            b @ buf-abs
+            with pa pn in
+                c @ pa @ pn @ lsp-root-of
+                with ra rn in
+                    c @ ra @ rn @ lsp-server-at
+                    ra @ rn @ str_free
+                end
+                Ldoc.size halloc
+                with s d in
+                    d @ s @ Ldoc.ls!
+                    pa @ pn @ lsp_path_to_uri d @ swap Ldoc.urin! d @ swap Ldoc.uri!
+                    b @ lsp-ext c @ LsConf.name@ c @ LsConf.namen@ lsp-lang-id str_copy d @ swap Ldoc.langn! d @ swap Ldoc.lang!
+                    d @ 0 Ldoc.ver! d @ 0 Ldoc.open! d @ 64 strbuf_new Ldoc.shadow!
+                    d @ 0 Ldoc.pend! d @ 0 Ldoc.npend! d @ 0 Ldoc.full! d @ 1 Ldoc.dirty!
+                    d @ 16 da_new Ldoc.sem! d @ 16 da_new Ldoc.semx! d @ 8 da_new Ldoc.hints!
+                    d @ 64 strbuf_new Ldoc.djs!
+                    b @ d @ Buf.lsp!
+                    s @ Ls.state@ LS_READY == if b @ lsp-doc-open end
+                end
+                pa @ pn @ str_free
+            end
+        end
+    end
+end
+
+#lsp-hints-clear [* | doc] -> [*]
+# The document's inlay hints dropped.
+word lsp-hints-clear
+    Ldoc.hints@
+    with hs in
+        hs @ da_len 4 / upto 4 * 2 + hs @ over da_get hs @ rot 1 + da_get str_free end
+        hs @ da_clear drop
+    end
+end
+
+#lsp-detach [* | buf] -> [*]
+# The buffer's document closed in its server (didClose) and dropped.
+word lsp-detach
+    with b in
+        b @ lsp-doc
+        with d in
+            d @ 0 == if ret end
+            d @ Ldoc.open@ d @ Ldoc.ls@ Ls.state@ LS_READY == and if
+                d @ Ldoc.ls@ "textDocument/didClose"
+                json_new_object "textDocument" json_new_object "uri" d @ Ldoc.uri@ d @ Ldoc.urin@ json_new_str json_set json_set
+                lsp-notify
+            end
+            d @ Ldoc.uri@ d @ Ldoc.urin@ str_free d @ Ldoc.lang@ d @ Ldoc.langn@ str_free
+            d @ Ldoc.shadow@ strbuf_free d @ Ldoc.pend@ if d @ Ldoc.pend@ json_free end
+            d @ lsp-hints-clear d @ Ldoc.hints@ da_free d @ Ldoc.sem@ da_free d @ Ldoc.semx@ da_free
+            d @ Ldoc.djs@ strbuf_free
+            d @ hfree
+            b @ 0 Buf.lsp!
+        end
+    end
+end
+
+#lsp-docs-of [* | ls] -> [* | arr]
+# The buffers whose documents are the server's (a new dyn_arr).
+word lsp-docs-of
+    8 da_new
+    with s arr in
+        g_bufs @ da_len upto
+            g_bufs @ swap da_get
+            dup lsp-of s @ == if arr @ swap da_push arr swap ! else drop end
+        end
+        arr @
+    end
+end
+
+#lsp-docs-closed [* | ls] -> [*]
+# The server's documents not open in it (it ended).
+word lsp-docs-closed
+    lsp-docs-of
+    with arr in
+        arr @ da_len upto
+            arr @ swap da_get lsp-doc
+            with d in
+                d @ 0 Ldoc.open!
+                d @ Ldoc.pend@ if d @ Ldoc.pend@ json_free end d @ 0 Ldoc.pend! d @ 0 Ldoc.npend!
+            end
+        end
+        arr @ da_free
+    end
+end
+
+#lsp-docs-dirty [* | ls] -> [*]
+# The server's documents' hints and tokens to ask for again.
+word lsp-docs-dirty
+    lsp-docs-of
+    with arr in
+        arr @ da_len upto arr @ swap da_get lsp-doc 1 Ldoc.dirty! end
+        arr @ da_free
+    end
+end
+
+#lsp-open-docs [* | ls] -> [*]
+# The server's documents opened in it (it is ready).
+word lsp-open-docs
+    lsp-docs-of
+    with arr in
+        arr @ da_len upto arr @ swap da_get lsp-doc-open end
+        arr @ da_free
+    end
+end
+
+#lsp-sync [* | ls] -> [*]
+# Without a terminal: a round trip to the server after notifications (a
+# request it answers, if only with an error: what it sent before is read
+# then, its diagnostics as they are).
+word lsp-sync
+    with s in
+        s @ Ls.synced@ s @ Ls.state@ LS_READY != or if ret end
+        s @ 1 Ls.synced!
+        s @ LQ_SYNC "lev/sync" 0 0 lsp-ask drop
+    end
+end
+
+#lsp-pump [*] -> [*]
+# Without a terminal, after each key: the changes sent, the servers that
+# were told something waited for, the hints and tokens asked for again.
+word lsp-pump
+    g_lsp_servers @ da_len 0 == if ret end
+    # (one that ended: started again now, where a terminal's loop would after a pause)
+    g_lsp_servers @ da_len upto g_lsp_servers @ swap da_get dup Ls.state@ LS_DEAD == if lsp-start else drop end end
+    lsp-flush-all
+    g_lsp_servers @ da_len upto g_lsp_servers @ swap da_get lsp-sync end
+    lsp-refresh-all
+end
+
+#lsp-state-name [* | ls] -> [*, addr | len]
+word lsp-state-name
+    Ls.state@
+    dup LS_OFF == if drop "stopped" ret end
+    dup LS_INIT == if drop "starting" ret end
+    dup LS_READY == if drop "running" ret end
+    LS_DEAD == if "ended (started again soon)" else "not running (:lsp restart)" end
+end
+
+#lsp-status [*] -> [*, addr | len]
+# The servers started and those configured, as :lsp shows them (a new
+# string).
+word lsp-status
+    256 strbuf_new
+    with sb in
+        g_lsp_servers @ da_len upto
+            g_lsp_servers @ swap da_get
+            with s in
+                sb @ s @ lsp-name strbuf_append ": " strbuf_append s @ lsp-state-name strbuf_append
+                s @ Ls.pid@ if " (pid " strbuf_append s @ Ls.pid@ strbuf_append_int 41 strbuf_append_char end
+                " in " strbuf_append s @ Ls.root@ s @ Ls.rootn@ strbuf_append 10 strbuf_append_char drop
+            end
+        end
+        g_lsp_servers @ da_len 0 == if sb @ "no server started\n" strbuf_append drop end
+        sb @ "servers (:set " strbuf_append g_lsp_on @ not if "no" strbuf_append end "lsp, :set " strbuf_append
+        g_lsp_l2 @ not if "no" strbuf_append end "l2lsp):\n" strbuf_append drop
+        g_lsp_confs @ da_len upto
+            g_lsp_confs @ swap da_get
+            with c in
+                sb @ "  " strbuf_append c @ LsConf.name@ c @ LsConf.namen@ strbuf_append " (" strbuf_append
+                c @ LsConf.exts@ lsp-sl-join
+                with ja jn in ja @ jn @ strbuf_append ja @ jn @ str_free end
+                "): " strbuf_append
+                c @ LsConf.cmdn@ if c @ LsConf.cmd@ c @ LsConf.cmdn@ else "none" end strbuf_append 10 strbuf_append_char drop
+            end
+        end
+        sb @ strbuf_detach
+    end
+end
+
+#lsp-restart [* | ls] -> [*]
+# :lsp restart: the server stopped and started again.
+word lsp-restart
+    with s in
+        s @ 0 == if "lsp: no server for this buffer" say-err ret end
+        s @ lsp-stop s @ 0 Ls.deaths! s @ Ls.conf@ 0 LsConf.said!
+        s @ lsp-start
+    end
+end
+
+#lsp-show-log [* | ls] -> [*]
+# :lsp log: what the server wrote on stderr and logged, over the windows.
+word lsp-show-log
+    with s in
+        s @ 0 == if "lsp: no server for this buffer" say-err ret end
+        s @ Ls.log@ strbuf_len 0 == if "lsp: the log is empty" say ret end
+        s @ Ls.log@ strbuf_str popup
+    end
+end
+
+#lsp-cur [*] -> [* | ls]
+# The current buffer's server (the buffer given one first), 0 for none.
+word lsp-cur cbuf lsp-attach cbuf lsp-of end
+
+#ex-lsp [*] -> [*]
+# :lsp: the servers (configured, started); :lsp restart, :lsp stop (the
+# current buffer's), :lsp log (what it wrote on stderr and logged);
+# :lsp server NAME EXTS [CMD], :lsp root NAME MARKERS (see lsp-server,
+# lsp-root).
+word ex-lsp
+    ex-arg trim split_ws
+    with parts in
+        parts @ strlist_len 0 == if lsp-status 2dup popup str_free parts @ strlist_free ret end
+        parts @ 0 strlist_get
+        with va vn in
+            va @ vn @ "server" streq parts @ strlist_len 3 >= and if
+                ex-arg trim
+                with a n in
+                    parts @ 2 strlist_get drop a @ - n @ over -
+                    with off rest in
+                        a @ off @ + rest @ 32 index_of_byte
+                        dup 0 < if drop rest @ end
+                        with el in
+                            parts @ 1 strlist_get a @ off @ + el @ a @ off @ + el @ + rest @ el @ - lsp-server
+                        end
+                    end
+                end
+            elif va @ vn @ "root" streq parts @ strlist_len 3 >= and if
+                parts @ 1 strlist_get parts @ 2 strlist_get lsp-root
+            elif va @ vn @ "restart" streq if
+                lsp-cur lsp-restart
+            elif va @ vn @ "stop" streq if
+                cbuf lsp-of dup 0 == if drop "lsp: no server for this buffer" say-err else lsp-stop end
+            elif va @ vn @ "log" streq if
+                cbuf lsp-of lsp-show-log
+            else
+                "lsp: restart, stop, log, server NAME EXTS [CMD] or root NAME MARKERS" say-err
+            end
+        end
+        parts @ strlist_free
+    end
+end
+
+#lsp-reconsider [*] -> [*]
+# After :set lsp or l2lsp: the buffers that should not have a server let
+# go of theirs (their diagnostics too), those shown that should given one.
+word lsp-reconsider
+    g_bufs @ da_len upto
+        g_bufs @ swap da_get
+        with b in
+            b @ Buf.lsp@ if
+                b @ lsp-conf-for 0 == if b @ lsp-detach b @ diags-clear end
+            elif b @ Buf.seen@ if
+                b @ lsp-attach
+            end
+        end
+    end
+end
+
+#lsp-doc-open [* | buf] -> [*]
+word lsp-doc-open drop end
+
+#lsp-flush-all [*] -> [*]
+word lsp-flush-all end
+
+#lsp-refresh-all [*] -> [*]
+word lsp-refresh-all end
+
+#lsp-on-diags [*, ls | params] -> [*]
+word lsp-on-diags 2drop end
+
+#lsp-apply-wsedit [*, ls | edit] -> [* | ok]
+word lsp-apply-wsedit 2drop 0 end
+
+#lsp-answered-more [*, ls, req | result] -> [*]
+word lsp-answered-more 2drop drop end
 
 # ---------------------------------------------------------------------------
 #  The quickfix list: places to go through (gr's references, :grep's
@@ -16047,6 +17599,10 @@ word opt-doc
     dup 12 == if drop "tabstop: a tab's columns (1 to 32)" ret end
     dup 13 == if drop "shiftwidth: the columns of an indent, for > <, Tab and Backspace (1 to 32)" ret end
     dup 14 == if drop "clipboard: =unnamed: yanks and deletes with no register go to the clipboard too, p without one takes it (=: not)" ret end
+    dup 15 == if drop "files get their language's server (:help lsp), started on the first one" ret end
+    dup 16 == if drop "L2 files through the L2 language server (l2 lsp) too, not lev's own analysis" ret end
+    dup 17 == if drop "the servers' inlay hints shown after their lines" ret end
+    dup 18 == if drop "the servers' semantic tokens colour the text" ret end
     drop ""
 end
 
@@ -16061,7 +17617,7 @@ sets a number or a word, NAME? shows it; :set alone shows them all.  The
 short names (et, nu, ts ...) do as well.  Here they are as they are now.
 
 " strbuf_append
-    14 upto
+    OPT_COUNT upto
         opt-at
         with i in
             32 strbuf_new i @ opt-show-short strbuf_detach
@@ -16648,6 +18204,7 @@ word lev-init
     define-key-docs define-command-docs define-help-topics help-snapshot
     8 da_new g_help_hist swap !
     _ll_set_root
+    lsp-init
 end
 
 #plus-arg [*, addr | len] -> [*]
@@ -16753,6 +18310,7 @@ word run-headless
                 begin
                     tui_next_key dup TUI_KEY_NONE == if drop break end
                     handle help-guard
+                    lsp-pump
                     g_quit @ if break end
                 again
                 pump-terms
@@ -16761,7 +18319,8 @@ word run-headless
             parts @ strlist_free
         end
         # (the screen, unless the editor quit)
-        g_quit @ not if draw g_scr @ tui_text write_buf end
+        g_quit @ not if lsp-pump draw g_scr @ tui_text write_buf end
+        lsp-stop-all
     end
 end
 
@@ -16804,6 +18363,7 @@ word run-tui
         g_autocheck 1 !
         draw g_scr @ tui_render
         g_loop @ ev_run
+        lsp-stop-all
         te @ tui_ev_detach
     end
     g_loop @ ev_free

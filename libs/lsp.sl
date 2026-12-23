@@ -298,7 +298,7 @@ end
 word lsp_request
     with a n p in
         __lsp_next_id @
-        __lsp_message "id" 2 pick json_new_int json_set "method" a @ n @ json_new_str json_set
+        __lsp_message "id" 3 pick json_new_int json_set "method" a @ n @ json_new_str json_set
         p @ if "params" p @ json_set end
         __lsp_send
         __lsp_next_id __lsp_next_id @ 1 + !

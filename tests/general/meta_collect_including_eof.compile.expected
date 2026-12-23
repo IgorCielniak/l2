@@ -1,0 +1,8 @@
+error[ct-word-unavailable]: unknown word 'meta-collect2-until-including' during compile-time execution
+  --> meta_collect_including_eof.sl:9:1
+    |
+  9 | collect2 1 2 3
+    | ^^^^^^^^
+    | = note: compile-time stack: collect2
+
+1 error(s) emitted

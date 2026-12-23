@@ -154,16 +154,27 @@ word meta-peek-lexeme
 end
 compile-only
 
+# The next token for meta-collect-until and -including; at the end of the input an error naming
+# the stop lexeme, at the call.
+#meta-consume-until-stop [* | stopLexeme] -> [* | token]
+word meta-consume-until-stop
+	ct-parser-eof? if
+		"end of input before the stop lexeme '" swap string-append "'" string-append ct-parser-error
+	end
+	drop ct-parser-consume
+end
+compile-only
+
 # Collect lexemes until stop token is reached (excluding the stop token).
 # [* | stopLexeme] -> [* | tokens]
 word meta-collect-until
 	>r
 	list-new
-	ct-parser-consume
+	r@ meta-consume-until-stop
 	dup token-lexeme r@ string-equal? not
 	while do
 		list-append
-		ct-parser-consume
+		r@ meta-consume-until-stop
 		dup token-lexeme r@ string-equal? not
 	end
 	drop
@@ -176,11 +187,11 @@ compile-only
 word meta-collect-until-including
 	>r
 	list-new
-	ct-parser-consume
+	r@ meta-consume-until-stop
 	dup token-lexeme r@ string-equal? not
 	while do
 		list-append
-		ct-parser-consume
+		r@ meta-consume-until-stop
 		dup token-lexeme r@ string-equal? not
 	end
 	list-append

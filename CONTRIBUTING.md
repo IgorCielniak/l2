@@ -263,6 +263,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_selfhost` | `l2s_min.sl` and `l2s.sl` compile themselves to a fixed point; l2s's options, code, library and programs |
 | `test_seed` | the seed, as its executable and as its assembly through nasm and ld, builds `l2s.sl` to `selfhost/l2s` |
 | `test_l2fmt`, `test_editors`, `test_examples_run`, `test_tutorials` | `l2 fmt`, the editor support, the interactive examples, and the tutorials' examples the corpus only compiles |
+| `test_migrate` | `build/l2migrate` (`tools/migrate.sl`) and its rule `elif` on fixtures, with `selfhost/l2s`'s reports |
 | `test_tui` | `libs/tui.sl` (keys, the screen, wrapping, the widgets) and `l2 docs` (its listing, its screens driven by `--keys`, a pseudo-terminal run) |
 
 The randomized suites take their seeds and sizes from the environment
@@ -331,6 +332,29 @@ generated from the Python compiler's once; `main.c`'s copies are no longer
 updated). The man pages come from `--help`: `make man` runs `tools/gen_man.sl`
 (`build/gen_man`), which writes l2s(1) from `selfhost/l2s --help` and l2(1) from
 `build/l2 --help`.
+
+## Migrating source for a change of the syntax
+
+`build/l2migrate` (`tools/migrate.sl`, built by `make` and `build.sh`) rewrites
+L2 source token by token for a change of the syntax, leaving every other byte
+(comments, layout, strings) as it is. Its rule `elif` writes today's else-if
+chains with `elif`, and the `end`s that an `end` closed silently, exactly as
+the parser reads the code now: `l2s FILE --check --chain-report=REPORT` reports
+its decisions, and the tool compiles each file named alone for them (`-j` at a
+time, in the repository's root) or takes reports collected with `--report`.
+
+```sh
+build/l2migrate stdlib tests                    # --check: each change, and what it could not decide
+build/l2migrate --diff tests/general/fib.sl     # unified diffs
+build/l2migrate --write stdlib                  # the changes made, in place
+build/l2migrate --report r1 --report r2 FILE... # reports collected with other flags
+```
+
+What it cannot decide (an `else` no report covers, reports that disagree, an
+else-if in a string literal's text) it lists, and leaves for a person; the exit
+status is then 2 (`--help` lists the rest). A new rule is a `NAME-prepare` and
+a `NAME-file` word registered in `rules` (the head of `tools/migrate.sl` says
+how).
 
 ## The own assembler and `-O3` in `l2s`
 

@@ -96,6 +96,11 @@ $(BUILD)/l2db: tools/l2db.sl libs/elf.sl $(wildcard stdlib/*.sl) $(L2S)
 $(BUILD)/l2: tools/l2.sl $(wildcard stdlib/*.sl) $(L2S)
 	$(L2S) tools/l2.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
+# The migration tool (token-precise rewrites of L2 source for a change of
+# the syntax: else-if chains as elif, from l2s's --chain-report).
+$(BUILD)/l2migrate: tools/migrate.sl $(wildcard stdlib/*.sl) $(L2S)
+	$(L2S) tools/migrate.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+
 $(BUILD)/l2lsp: tools/l2lsp.sl libs/l2lsp.sl libs/lsp.sl libs/l2fmt.sl $(wildcard stdlib/*.sl) $(L2S)
 	$(L2S) tools/l2lsp.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 

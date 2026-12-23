@@ -3,7 +3,7 @@
 # bin/:
 #
 #   ./build.sh        # bin/l2s, bin/lev, bin/l2db, bin/test (and build/: the libraries,
-#                     # the tools, build/l2matrix, build/asm_same)
+#                     # the tools, build/l2matrix, build/asm_same, build/l2migrate)
 #   ./build.sh -f     # (--force) all of it again, whether or not it changed
 #   ./bin/test        # then the whole test suite
 #
@@ -18,8 +18,8 @@
 #   seed: tools/bootstrap_l2s.sh builds it to its fixed point (the seed,
 #   selfhost/seed/l2s, builds it, then it builds itself until two builds
 #   are the same);
-# - make: the libraries, the tools, build/l2matrix and build/asm_same, all
-#   built by l2s;
+# - make: the libraries, the tools, build/l2matrix, build/asm_same and
+#   build/l2migrate, all built by l2s;
 # - bin/l2s, bin/lev and bin/l2db: copies of selfhost/l2s, build/lev and
 #   build/l2db;
 # - bin/test: tools/testsuite.sl compiled by selfhost/l2s, when it is missing
@@ -73,9 +73,9 @@ fi
 
 if [[ "${FORCE}" == 1 ]]; then
     # every target again, but selfhost/l2s, just built to its fixed point
-    make -s -B -o selfhost/l2s -j"${JOBS}" all build/l2matrix build/asm_same
+    make -s -B -o selfhost/l2s -j"${JOBS}" all build/l2matrix build/asm_same build/l2migrate
 else
-    make -s -j"${JOBS}" all build/l2matrix build/asm_same
+    make -s -j"${JOBS}" all build/l2matrix build/asm_same build/l2migrate
 fi
 
 mkdir -p bin

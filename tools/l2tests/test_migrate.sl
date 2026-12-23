@@ -1,0 +1,566 @@
+# The migration tool (tools/migrate.sl, build/l2migrate; built by
+# selfhost/l2s, which also reports its parsers' decisions): its rule elif
+# on fixtures written to the test's scratch directory, each migrated once
+# (--write) and compared with the text expected: else-if chains over
+# lines, with blocks in their conditions, nested, in a macro's quotation;
+# an if on the line after an else, and a chain on one line followed by an
+# end for each block (nested blocks, unchanged); too few ends (ends
+# written out); comments and strings untouched (an else-if in a string
+# listed); --check's listing and exit status, --diff, a file with nothing
+# to change, pre-collected reports (--report, --report-cwd), what the
+# tool cannot decide (an else no report covers, reports that disagree or
+# name no token) listed.  Skipped without selfhost/l2s.
+#
+#   tools/l2tests/run.sh tools/l2tests/test_migrate.sl
+
+import ./support.sl
+
+global g_tool       # the tool built by before-all (a path), or 0
+global g_tool_n
+global g_fail       # why its build failed, or 0
+global g_fail_n
+
+#l2s-path [*] -> [*, addr | len]
+# selfhost/l2s (absolute).
+word l2s-path "selfhost/l2s" root-path end
+
+#build-tool [*] -> [*]
+# tools/migrate.sl built by selfhost/l2s, once (before-all: in the runner,
+# its scratch directory the tests' processes inherit).
+word build-tool
+    l2s-path exists? not if ret end
+    "l2migrate" scratch-path g_tool_n swap ! g_tool swap !
+    root l2s-path _sup_command "tools/migrate.sl" root-path cmd_arg "--no-cache" cmd_arg
+    "--temp-dir" cmd_arg "l2migrate-build" scratch-path cmd_arg "-o" cmd_arg g_tool @ g_tool_n @ cmd_arg
+    300000 cmd_timeout run
+    code 0 != if err str_copy g_fail_n swap ! g_fail swap ! end
+end
+
+#need-tool [*] -> [*]
+# Goes on when the tool was built; skipped without selfhost/l2s.
+word need-tool
+    l2s-path "the compiler the tool is built by, and asks for reports" require
+    g_tool @ 0 == if "the tool was not built (its before-all did not run)" fail-test end
+    g_fail @ if "building tools/migrate.sl failed:\n" g_fail @ g_fail_n @ str_cat fail-test end
+end
+
+#migrate-in [*, dir, dir_len, args | args_len] -> [*]
+# The tool run in DIR with --l2s selfhost/l2s and the arguments (split at
+# spaces): code, out and err give what it did.
+word migrate-in
+    with d dn a an in
+        need-tool
+        d @ dn @ g_tool @ g_tool_n @ _sup_command "--l2s" cmd_arg l2s-path cmd_arg
+        a @ an @ args 300000 cmd_timeout run
+    end
+end
+
+#migrate [*, args | args_len] -> [*]
+# migrate-in the scratch directory.
+word migrate scratch 2swap migrate-in end
+
+#migrated [*, name, name_len, text | text_len] -> [*, addr | len]
+# The fixture written to the scratch directory as NAME and migrated once
+# (--write): its text then.
+word migrated
+    with na nn t tn in
+        na @ nn @ t @ tn @ write-scratch 2drop
+        "--write " na @ nn @ str_cat migrate
+        na @ nn @ read-scratch
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The fixtures
+# ---------------------------------------------------------------------------
+
+#chain [*] -> [*, addr | len]
+# An else-if chain over lines.
+word chain
+    "import stdlib.sl
+
+#classify [* | n] -> [* | m]
+word classify
+    dup 0 < if drop 1
+    else dup 0 == if drop 2
+    else dup 10 < if drop 3
+    else drop 4
+    end
+end
+
+word main -5 classify puti cr 0 end
+"
+end
+
+#chain-elif [*] -> [*, addr | len]
+# chain migrated.
+word chain-elif
+    "import stdlib.sl
+
+#classify [* | n] -> [* | m]
+word classify
+    dup 0 < if drop 1
+    elif dup 0 == if drop 2
+    elif dup 10 < if drop 3
+    else drop 4
+    end
+end
+
+word main -5 classify puti cr 0 end
+"
+end
+
+#blocks [*] -> [*, addr | len]
+# A chain whose conditions hold a loop and a with block.
+word blocks
+    "import stdlib.sl
+
+#f [* | n] -> [* | m]
+word f
+    dup 0 < if drop 1
+    else 0 over for 1 + end 5 > if drop 2
+    else dup with x in x @ 3 * end 30 > if drop 3
+    else drop 4
+    end
+end
+
+word main 7 f puti cr 0 end
+"
+end
+
+#blocks-elif [*] -> [*, addr | len]
+word blocks-elif
+    "import stdlib.sl
+
+#f [* | n] -> [* | m]
+word f
+    dup 0 < if drop 1
+    elif 0 over for 1 + end 5 > if drop 2
+    elif dup with x in x @ 3 * end 30 > if drop 3
+    else drop 4
+    end
+end
+
+word main 7 f puti cr 0 end
+"
+end
+
+#nested [*] -> [*, addr | len]
+# Chains in a chain's branches.
+word nested
+    "import stdlib.sl
+
+#pick [*, a | b] -> [* | n]
+word pick
+    with a b in
+        a @ 0 < if
+            b @ 0 < if 1
+            else b @ 0 == if 2
+            else 3
+            end
+        else a @ 0 == if
+            b @ 0 < if 4 else b @ 0 == if 5 else 6 end
+        else 7
+        end
+    end
+end
+
+word main 0 0 pick puti cr 0 end
+"
+end
+
+#nested-elif [*] -> [*, addr | len]
+word nested-elif
+    "import stdlib.sl
+
+#pick [*, a | b] -> [* | n]
+word pick
+    with a b in
+        a @ 0 < if
+            b @ 0 < if 1
+            elif b @ 0 == if 2
+            else 3
+            end
+        elif a @ 0 == if
+            b @ 0 < if 4 elif b @ 0 == if 5 else 6 end
+        else 7
+        end
+    end
+end
+
+word main 0 0 pick puti cr 0 end
+"
+end
+
+#nests [*] -> [*, addr | len]
+# An if on the line after an else, and a chain on one line followed by an
+# end for each block: nested blocks either way, nothing to change.
+word nests
+    "import stdlib.sl
+
+#f [* | n] -> [* | m]
+word f
+    dup 0 < if drop 1
+    else
+        dup 0 == if drop 2 else drop 3 end
+    end
+end
+
+#g [* | n] -> [* | m]
+word g
+    dup 0 > if drop 1 else dup 0 == if drop 2 else drop 3 end 10 + end
+end
+
+word main 0 f puti cr 0 g puti cr 0 end
+"
+end
+
+#few [*] -> [*, addr | len]
+# Ends that close blocks besides their own: an if's and a with's, a
+# chain's after a nested if's, a macro's two ifs.
+word few
+    "import stdlib.sl
+
+#first3 [* | n] -> [* | m]
+word first3
+    0 10 for
+        dup with i in i @ 3 == if break end
+        1 +
+    end
+    nip
+end
+
+#utf8-len [* | v] -> [* | n]
+word utf8-len
+    with v in
+        v @ 0x80 < if 1 else v @ 0x800 < if 2 else
+        v @ 0x10000 < if 3 else 4 end
+        1 -
+    end
+end
+
+macro twice-if ( )
+  1 if 1 if `7` emit end
+;
+
+word main 0 first3 puti cr 0x900 utf8-len puti cr twice-if puti cr 0 end
+"
+end
+
+#few-ends [*] -> [*, addr | len]
+word few-ends
+    "import stdlib.sl
+
+#first3 [* | n] -> [* | m]
+word first3
+    0 10 for
+        dup with i in i @ 3 == if break end end
+        1 +
+    end
+    nip
+end
+
+#utf8-len [* | v] -> [* | n]
+word utf8-len
+    with v in
+        v @ 0x80 < if 1 elif v @ 0x800 < if 2 else
+        v @ 0x10000 < if 3 else 4 end end
+        1 -
+    end
+end
+
+macro twice-if ( )
+  1 if 1 if `7` emit end end
+;
+
+word main 0 first3 puti cr 0x900 utf8-len puti cr twice-if puti cr 0 end
+"
+end
+
+#quoted [*] -> [*, addr | len]
+# A chain in the quotation a macro emits.
+word quoted
+    "import stdlib.sl
+
+macro choose ( )
+  `dup 0 == if drop 10 else dup 1 == if drop 20 else drop 30 end` emit
+;
+
+#f [* | n] -> [* | m]
+word f choose end
+
+word main 1 f puti cr 0 end
+"
+end
+
+#quoted-elif [*] -> [*, addr | len]
+word quoted-elif
+    "import stdlib.sl
+
+macro choose ( )
+  `dup 0 == if drop 10 elif dup 1 == if drop 20 else drop 30 end` emit
+;
+
+#f [* | n] -> [* | m]
+word f choose end
+
+word main 1 f puti cr 0 end
+"
+end
+
+#texts [*] -> [*, addr | len]
+# A chain, and else ... if in a comment and in strings (an L2 program in
+# one).
+word texts
+    "import stdlib.sl
+
+# else 1 if 2: a comment
+#f [* | n] -> [* | m]
+word f
+    \"a else b if c\" drop drop   # else x if: a comment
+    \"word g\\n  1 if 2 else 3 if 4 end\\nend\" drop drop
+    dup 0 < if drop 1
+    else dup 0 == if drop 2
+    else drop 3
+    end
+end
+
+word main 0 f puti cr 0 end
+"
+end
+
+#texts-elif [*] -> [*, addr | len]
+word texts-elif
+    "import stdlib.sl
+
+# else 1 if 2: a comment
+#f [* | n] -> [* | m]
+word f
+    \"a else b if c\" drop drop   # else x if: a comment
+    \"word g\\n  1 if 2 else 3 if 4 end\\nend\" drop drop
+    dup 0 < if drop 1
+    elif dup 0 == if drop 2
+    else drop 3
+    end
+end
+
+word main 0 f puti cr 0 end
+"
+end
+
+#unread [*] -> [*, addr | len]
+# A chain in an ifdef's branch the compile leaves out: no report covers it.
+word unread
+    "import stdlib.sl
+
+ifdef MIGRATE_TEST_NOT_DEFINED
+#g [* | n] -> [* | m]
+word g
+    dup 0 < if drop 1
+    else dup 0 == if drop 2
+    else drop 3
+    end
+end
+endif
+
+word main 0 end
+"
+end
+
+#hidden [*] -> [*, addr | len]
+# A chain after a private name (l2s puts a prefix before the name in the
+# text it reads).  The name is put in from parts: l2s, reading this file,
+# renames a private name a line of a string over lines defines.
+word hidden
+    "import stdlib.sl
+
+#NAME [* | n] -> [* | m]
+word NAME 2 * end
+
+#f [* | n] -> [* | m]
+word f
+    dup 0 < if drop 1
+    else dup 0 == if NAME
+    else drop 3
+    end
+end
+
+word main 0 f puti cr 0 end
+" "NAME" "_" "_twice" str_cat replace
+end
+
+#chain-diff [*] -> [*, addr | len]
+# chain's change as --diff prints it (for diff.sl).
+word chain-diff
+    "--- diff.sl
++++ diff.sl
+@@ -3,8 +3,8 @@
+ #classify [* | n] -> [* | m]
+ word classify
+     dup 0 < if drop 1
+-    else dup 0 == if drop 2
+-    else dup 10 < if drop 3
++    elif dup 0 == if drop 2
++    elif dup 10 < if drop 3
+     else drop 4
+     end
+ end
+"
+end
+
+#offset-of [*, text, text_len, needle, needle_len | nth] -> [* | offset]
+# Where the nth (from 0) needle starts in the text.
+word offset-of
+    with t tn nd nn k in
+        -1
+        k @ 1 + for t @ tn @ nd @ nn @ 4 pick 1 + index_of_from nip end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The tests
+# ---------------------------------------------------------------------------
+
+suite "elif"
+
+before-all build-tool end
+
+test "an else-if chain over lines becomes elif"
+    "chain.sl" chain migrated chain-elif assert-str=
+    code 0 assert=
+    out "rewrote chain.sl (2 edits)" assert-contains
+end
+
+test "blocks in a chain's conditions"
+    "blocks.sl" blocks migrated blocks-elif assert-str=
+    code 0 assert=
+end
+
+test "nested chains"
+    "nested.sl" nested migrated nested-elif assert-str=
+    code 0 assert=
+end
+
+test "nested blocks stay as they are"
+    "nests.sl" nests migrated nests assert-str=
+    code 0 assert=
+    out "nothing to change in 1 file" assert-contains
+end
+
+test "too few ends: the ends written out"
+    "few.sl" few migrated few-ends assert-str=
+    code 0 assert=
+    out "elif: end -> end end: 3" assert-contains
+end
+
+test "a chain in a macro's quotation"
+    "quoted.sl" quoted migrated quoted-elif assert-str=
+    code 0 assert=
+end
+
+@xfail "l2s's --chain-report counts the prefixes it puts before private names in the offsets"
+test "a chain after a private name"
+    "hidden.sl" hidden migrated
+    hidden "else dup 0 ==" "elif dup 0 ==" replace assert-str=
+    code 0 assert=
+end
+
+test "comments and strings untouched, an else-if in a string listed"
+    "texts.sl" texts migrated texts-elif assert-str=
+    code 2 assert=
+    out "texts.sl:6:8: elif: undecided: a line of this string literal's text reads as an else-if chain" assert-contains
+    out "texts.sl:7:23: elif: undecided: a line of this string literal's text reads as an else-if chain" assert-contains
+    # (the comments' else and if are not listed)
+    out "texts.sl:3:" assert-not-contains
+    out "2 undecided, in 1 file" assert-contains
+end
+
+test "--check lists the changes and exits 1"
+    "check.sl" chain write-scratch 2drop
+    "--check check.sl" migrate
+    code 1 assert=
+    out "check.sl:6:5: elif: else -> elif\ncheck.sl:7:5: elif: else -> elif\n" assert-starts-with
+    out "would rewrite 1 of 1 file (2 edits)" assert-contains
+    "check.sl" read-scratch chain assert-str=
+end
+
+test "--check is the default"
+    "default.sl" chain write-scratch 2drop
+    "default.sl" migrate
+    code 1 assert=
+    out "default.sl:6:5: elif: else -> elif" assert-contains
+    "default.sl" read-scratch chain assert-str=
+end
+
+test "--diff prints a unified diff"
+    "diff.sl" chain write-scratch 2drop
+    "--diff diff.sl" migrate
+    code 1 assert=
+    out chain-diff assert-str=
+    err "would rewrite 1 of 1 file (2 edits)" assert-contains
+    "diff.sl" read-scratch chain assert-str=
+end
+
+test "a file with nothing to change"
+    "plain.sl" "import stdlib.sl\n\nword main 1 if 2 else 3 end puti cr 0 end\n" migrated
+    "import stdlib.sl\n\nword main 1 if 2 else 3 end puti cr 0 end\n" assert-str=
+    code 0 assert=
+    out "l2migrate: nothing to change in 1 file\n" assert-str=
+end
+
+test "a directory: its .sl files"
+    "dir" scratch-path mkdir_p drop
+    "dir/a.sl" chain write-scratch 2drop
+    "dir/b.txt" chain write-scratch 2drop
+    "--write dir" migrate
+    code 0 assert=
+    "dir/a.sl" read-scratch chain-elif assert-str=
+    "dir/b.txt" read-scratch chain assert-str=
+end
+
+test "pre-collected reports"
+    "rep.sl" chain write-scratch 2drop
+    scratch l2s-path _sup_command "rep.sl" cmd_arg "--check" cmd_arg "--chain-report=rep.txt" cmd_arg run
+    code 0 assert=
+    # (from the root, the report's paths relative to the scratch directory;
+    # a compiler that does not exist: the report is used, nothing compiled)
+    root "--report-cwd " scratch str_cat " --report " str_cat "rep.txt" scratch-path str_cat
+    " --l2s /nonexistent/l2s --write " str_cat "rep.sl" scratch-path str_cat migrate-in
+    code 0 assert=
+    "rep.sl" read-scratch chain-elif assert-str=
+end
+
+test "an else no report covers is listed"
+    "unread.sl" unread migrated unread assert-str=
+    code 2 assert=
+    out "unread.sl:7:5: elif: undecided: no report covers this else (no report names this file); an if follows it on its line\n" assert-contains
+    out "unread.sl:8:5: elif: undecided: no report covers this else (no report names this file)\n" assert-contains
+end
+
+test "reports that disagree, or name no token, are listed"
+    "conf.sl" chain write-scratch 2drop
+    chain "else" 0 offset-of chain "else" 1 offset-of
+    with e1 e2 in
+        64 strbuf_new "else\tconf.sl\t" strbuf_append e1 @ strbuf_append_int "\t1\n" strbuf_append strbuf_detach
+        with ra rn in "r1.txt" ra @ rn @ write-scratch 2drop ra @ rn @ str_free end
+        64 strbuf_new "else\tconf.sl\t" strbuf_append e1 @ strbuf_append_int "\t0\n" strbuf_append
+        "else\tconf.sl\t" strbuf_append e2 @ strbuf_append_int "\t0\n" strbuf_append
+        "ends\tconf.sl\t3\t1\nelse\t?\t-1\t1\n" strbuf_append strbuf_detach
+        with ra rn in "r2.txt" ra @ rn @ write-scratch 2drop ra @ rn @ str_free end
+    end
+    "--report r1.txt --report r2.txt --write conf.sl" migrate
+    code 2 assert=
+    "conf.sl" read-scratch chain assert-str=
+    out "conf.sl:6:5: elif: undecided: conflicting reports" assert-contains
+    out "conf.sl:1:4: elif: undecided: a report names an end here, but no end of the code starts here" assert-contains
+    out "conf.sl:7:5:" assert-not-contains
+    out "conf.sl:8:5: elif: undecided: no report covers this else\n" assert-contains
+end
+
+test "an unknown rule is an error"
+    "rule.sl" chain write-scratch 2drop
+    "--rule nope rule.sl" migrate
+    code 3 assert=
+    err "l2migrate: no rule nope" assert-contains
+    "rule.sl" read-scratch chain assert-str=
+end

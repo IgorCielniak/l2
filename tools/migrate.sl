@@ -1,0 +1,1907 @@
+# migrate - token-precise rewrites of L2 source for changes of the
+# syntax (build/l2migrate, built by l2s: make build/l2migrate)
+#
+#   build/l2migrate [--check | --write | --diff] [--rule NAME]...
+#                   [--l2s PATH] [--report FILE]... [--report-cwd DIR]
+#                   [--cwd DIR] [-j N] [--timeout S] [-v] FILE|DIR...
+#
+# (usage-text says what each option does, and the exit status.)
+#
+# A file is read and its tokens found (lex: words, numbers and
+# separators, in a backtick quotation or not, string and character
+# literals, backticks, and the text of :asm bodies; comments and white
+# space are no tokens), then each rule chosen runs on it.  A rule records
+# edits (edit: an offset, a length, the text put in their place and what
+# the edit does) and the places it could not decide (undecided: an offset
+# and why).  The edits are sorted and checked not to overlap (when two do,
+# the file is left as it is and the place listed), then made: every other
+# byte of the file (comments, layout, strings) stays as it was.
+#
+# A rule is two words and a line in `rules`:
+#
+#   NAME-prepare [*] -> [*]   once, before any file is read (in_paths and
+#                             in_reals hold the files, in their order):
+#                             gathers what the rule needs (0: nothing)
+#   NAME-file [*] -> [*]      on each file: reads its text (cur-text), its
+#                             tokens (ntoks, tok-kind, tok-off, tok-len,
+#                             tok-text, tok-code?, tok=), its index among
+#                             the files (cur-index), and calls edit and
+#                             undecided
+#
+#   "NAME" "what it does" &NAME-prepare &NAME-file add-rule
+#
+# The first rule, elif, has a section of its own below.
+
+import stdlib.sl
+import str.sl
+import strbuf.sl
+import dyn_arr.sl
+import arr.sl
+import fs.sl
+import process.sl
+import smap.sl
+import hashmap.sl
+import diff.sl
+import threads.sl
+import time.sl
+
+# The kinds of tokens.
+const K_WORD 0      # a word, number or separator
+const K_QWORD 1     # one in a backtick quotation
+const K_STR 2       # a string literal, its quotes included
+const K_CHAR 3      # a character literal
+const K_TICK 4      # a backtick, opening or closing a quotation
+const K_RAW 5       # the text of an :asm body
+
+# The command line.
+global o_mode       # 0 --check, 1 --write, 2 --diff
+global o_verbose
+global o_l2s        # the compiler (a string, 0 until chosen), and its length
+global o_l2s_n
+global o_cwd        # --cwd (0: none)
+global o_cwd_n
+global o_jobs
+global o_timeout    # a compile's time limit, in seconds
+global o_reports    # the --report files (a string list)
+global o_rep_cwds   # where each one's relative paths start (a string list)
+global o_rep_cwd    # the --report-cwd in effect (0: the working directory)
+global o_rep_cwd_n
+global o_rules      # the --rule names (a string list)
+global o_args       # the files and directories named (a string list)
+
+# The rules, by index.
+global r_names      # a string list
+global r_docs       # a string list
+global r_prep       # their prepare words (a dynamic array; 0: none)
+global r_file       # their file words
+global r_on         # 1 for those that run
+
+# The files to migrate, by index.
+global in_paths     # as named, or as found in a directory named (a string list)
+global in_reals     # their real paths (a string list)
+global in_set       # the index of each real path (an smap)
+global in_status    # what compiling each one alone said, when it failed ("": nothing)
+
+# The file being migrated.
+global cur_i        # its index
+global cur_path     # its path as named, and its length
+global cur_path_n
+global cur_text     # its text, and its length
+global cur_text_n
+global cur_toks     # its tokens: kind, offset, length each
+global cur_lines    # the offsets its lines start at
+global cur_edits    # the edits: offset, length, text, text length, rule, what, its length
+global cur_notes    # what was not decided: offset, rule, why, its length
+global cur_rule     # the rule running
+
+# The totals.
+global t_changed    # the files changed (or to change)
+global t_edits
+global t_noted      # the files with places not decided
+global t_notes
+global t_error      # 1 after an error
+global t_descs      # each rule's kinds of edits ("RULE: WHAT", a string list)
+global t_desc_n     # and how many of each
+
+global out          # what goes to stdout (a strbuf)
+global eout         # and to stderr
+
+# (the lexer's state: 0, 1 after :asm, 2 after its name, 3 in its
+# effects; :py's body; in a quotation)
+global lx_st
+global lx_py
+global lx_inq
+
+# ---------------------------------------------------------------------------
+#  Output
+# ---------------------------------------------------------------------------
+
+#say [*, addr | len] -> [*]
+# A line of the output.
+word say out @ -rot strbuf_append 10 strbuf_append_char drop end
+
+#notes-buf [*] -> [* | sb]
+# Where the places not decided and the totals go: stderr with --diff
+# (its stdout is the diffs), else stdout.
+word notes-buf o_mode @ 2 == if eout @ else out @ end end
+
+#flush [*] -> [*]
+# The output written.
+word flush
+    out @ strbuf_str write_buf out @ strbuf_reset drop
+    eout @ strbuf_str ewrite_buf eout @ strbuf_reset drop
+end
+
+#error [*, addr | len] -> [*]
+# "l2migrate: MESSAGE" on stderr; the exit status will be 3.
+word error
+    flush
+    "l2migrate: " ewrite_buf eputs
+    t_error 1 !
+end
+
+#error-of [*, addr, len, path | path_len] -> [*]
+# error with "MESSAGE PATH".
+word error-of
+    with a n p pn in
+        a @ n @ " " str_cat p @ pn @ str_cat 2dup error str_free
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Tokens
+# ---------------------------------------------------------------------------
+
+#lx-space? [* | byte] -> [* | flag]
+# White space, as the compilers' reader skips it.
+word lx-space? dup 32 == swap 9 - 5 u< or end
+
+#lx-single? [* | byte] -> [* | flag]
+# A token of its own: ( ) [ ] { } ; ,
+word lx-single?
+    with c in
+        c @ '(' == c @ ')' == or c @ '[' == or c @ ']' == or
+        c @ '{' == or c @ '}' == or c @ ';' == or c @ ',' == or
+    end
+end
+
+#lx-at? [*, addr, n, i | byte] -> [* | flag]
+# Whether the text has a byte i, and it is that byte.
+word lx-at?
+    with a n i b in
+        i @ 0 >= i @ n @ < and if a @ i @ + c@ b @ == else 0 end
+    end
+end
+
+#lx-word-end? [*, addr, n | i] -> [* | flag]
+# Whether a word ends before byte i: at white space, a comment, a quote,
+# a backtick, \` or a token of its own (or the text's end).
+word lx-word-end?
+    with a n i in
+        i @ n @ >= if 1 ret end
+        a @ i @ + c@
+        with c in
+            c @ lx-space? c @ '#' == or c @ '"' == or c @ '\'' == or c @ '`' == or
+            c @ lx-single? or if 1 ret end
+            c @ '\\' == if a @ n @ i @ 1 + '`' lx-at? ret end
+            0
+        end
+    end
+end
+
+#lx-quoted [*, addr, n, i | q] -> [* | end]
+# The index past the quote q closing the literal opened at i (backslash
+# escapes skipped; n when none closes it).
+word lx-quoted
+    with a n i q in
+        i @ 1 +
+        with j in
+            while j @ n @ < if a @ j @ + c@ q @ != else 0 end do
+                a @ j @ + c@ '\\' == if j j @ 1 + ! end
+                j j @ 1 + !
+            end
+            j @ n @ < if j @ 1 + else n @ end
+        end
+    end
+end
+
+#lx-line-end [*, addr, n | i] -> [* | end]
+# The index of the newline after byte i (n when there is none).
+word lx-line-end
+    with a n i in
+        a @ i @ + n @ i @ - 10 index_of_byte
+        dup 0 < if drop n @ else i @ + end
+    end
+end
+
+#lx-raw-end [*, addr, n, i | py] -> [* | end]
+# The index of the `}` closing an :asm body from i on (n when none): its
+# `;` comments (a :py body's `#` ones) run to the line's end, an :asm
+# body's quotes to their match on the line, as the compilers read it.
+word lx-raw-end
+    with a n i py in
+        while i @ n @ < do
+            a @ i @ + c@
+            with c in
+                c @ '}' == if i @ ret end
+                c @ py @ if '#' else ';' end == if
+                    a @ n @ i @ lx-line-end i swap !
+                    continue
+                end
+                py @ not if c @ '\'' == c @ '"' == or c @ '`' == or else 0 end if
+                    i @ 1 +
+                    with j in
+                        while j @ n @ < if a @ j @ + c@ dup 10 != swap c @ != and else 0 end do j j @ 1 + ! end
+                        a @ n @ j @ c @ lx-at? if j @ 1 + else j @ end i swap !
+                    end
+                    continue
+                end
+                i i @ 1 + !
+            end
+        end
+        n @
+    end
+end
+
+#tok-add [*, kind, offset | len] -> [*]
+# A token of the file.
+word tok-add
+    with k o l in
+        cur_toks @ k @ da_push o @ da_push l @ da_push cur_toks swap !
+    end
+end
+
+#lx-word [*, addr, n, i | len] -> [* | next]
+# The word of len bytes at i: its token, and where the lexer goes on (past
+# an :asm body's text when the word opens one).
+word lx-word
+    with a n i l in
+        lx_inq @ if K_QWORD else K_WORD end i @ l @ tok-add
+        a @ i @ + l @
+        with t tn in
+            t @ tn @ ":asm" streq t @ tn @ ":py" streq or
+            with head in
+                lx_st @ 0 == if
+                    head @ if lx_st 1 ! lx_py t @ 1 + c@ 'p' == ! end
+                    i @ l @ + ret
+                end
+                lx_st @ 1 == if lx_st 2 ! i @ l @ + ret end
+                lx_st @ 3 == if
+                    t @ tn @ ")" streq if lx_st 2 ! end
+                    i @ l @ + ret
+                end
+                # (after the name: its effects in parentheses, or its body)
+                t @ tn @ "(" streq lx_py @ not and if lx_st 3 ! i @ l @ + ret end
+                head @ if lx_st 1 ! lx_py t @ 1 + c@ 'p' == ! i @ l @ + ret end
+                lx_st 0 !
+                t @ tn @ "{" streq lx_inq @ not and if
+                    a @ n @ i @ l @ + lx_py @ lx-raw-end
+                    with e in
+                        i @ l @ +
+                        while dup e @ < if a @ over + c@ lx-space? else 0 end do 1 + end
+                        with s in
+                            s @ e @ < if K_RAW s @ e @ s @ - tok-add end
+                        end
+                        e @ ret
+                    end
+                end
+                i @ l @ +
+            end
+        end
+    end
+end
+
+#lx-step [*, addr, n | i] -> [* | next]
+# The token (or white space, or comment) at byte i: recorded, and the
+# index after it.
+word lx-step
+    with a n i in
+        a @ i @ + c@
+        with c in
+            c @ lx-space? if i @ 1 + ret end
+            c @ '#' == if a @ n @ i @ lx-line-end ret end
+            c @ '"' == c @ '\'' == or if
+                a @ n @ i @ c @ lx-quoted
+                with e in
+                    c @ '"' == if K_STR else K_CHAR end i @ e @ i @ - tok-add
+                    e @
+                end
+                ret
+            end
+            c @ '`' == if
+                K_TICK i @ 1 tok-add
+                lx_inq lx_inq @ not !
+                i @ 1 + ret
+            end
+            c @ '\\' == if
+                a @ n @ i @ 1 + '`' lx-at? if a @ n @ i @ 2 lx-word ret end
+            end
+            c @ lx-single? if a @ n @ i @ 1 lx-word ret end
+            i @ 1 +
+            with j in
+                while a @ n @ j @ lx-word-end? not do j j @ 1 + ! end
+                a @ n @ i @ j @ i @ - lx-word
+            end
+        end
+    end
+end
+
+#lex [*] -> [*]
+# The tokens of the file being migrated, and where its lines start.
+word lex
+    cur_toks @ dup if da_free else drop end
+    1024 da_new cur_toks swap !
+    lx_st 0 ! lx_py 0 ! lx_inq 0 !
+    cur_text @ cur_text_n @ 0
+    with a n i in
+        while i @ n @ < do a @ n @ i @ lx-step i swap ! end
+    end
+    cur_lines @ dup if da_free else drop end
+    256 da_new 0 da_push 0
+    with ls p in
+        begin
+            cur_text @ p @ + cur_text_n @ p @ - 10 index_of_byte
+            dup 0 < if drop break end
+            p @ + 1 + p swap !
+            ls @ p @ da_push ls swap !
+        again
+        cur_lines ls @ !
+    end
+end
+
+#ntoks [*] -> [* | n]
+# The number of tokens of the file.
+word ntoks cur_toks @ da_len 3 / end
+
+#tok-kind [* | i] -> [* | kind]
+# Token i's kind (K_WORD, K_QWORD, K_STR, K_CHAR, K_TICK, K_RAW).
+word tok-kind 3 * cur_toks @ swap da_get end
+
+#tok-off [* | i] -> [* | offset]
+# Where token i starts in the text.
+word tok-off 3 * 1 + cur_toks @ swap da_get end
+
+#tok-len [* | i] -> [* | len]
+# Token i's length.
+word tok-len 3 * 2 + cur_toks @ swap da_get end
+
+#tok-text [* | i] -> [*, addr | len]
+# Token i's text (a part of the file's).
+word tok-text dup tok-off cur_text @ + swap tok-len end
+
+#tok-code? [* | i] -> [* | flag]
+# Whether token i is code: a word, number or separator, in a quotation or
+# not.
+word tok-code? tok-kind dup K_WORD == swap K_QWORD == or end
+
+#tok= [*, i, addr | len] -> [* | flag]
+# Whether token i is code with that text.
+word tok=
+    with i a n in
+        i @ tok-code? if i @ tok-text a @ n @ streq else 0 end
+    end
+end
+
+#cur-text [*] -> [*, addr | len]
+# The text of the file being migrated.
+word cur-text cur_text @ cur_text_n @ end
+
+#cur-index [*] -> [* | i]
+# The index of the file being migrated among the files.
+word cur-index cur_i @ end
+
+#line-of [* | offset] -> [* | line]
+# The line (from 1) of the byte at offset.
+word line-of
+    with o in
+        0 cur_lines @ da_len
+        with lo hi in
+            while hi @ lo @ - 1 > do
+                lo @ hi @ + 2 /
+                with m in
+                    cur_lines @ m @ da_get o @ <= if lo m @ ! else hi m @ ! end
+                end
+            end
+            lo @ 1 +
+        end
+    end
+end
+
+#col-of [* | offset] -> [* | column]
+# The column (from 1, in characters) of the byte at offset.
+word col-of
+    with o in
+        cur_lines @ o @ line-of 1 - da_get 1
+        with p c in
+            while p @ o @ < do
+                cur_text @ p @ + c@ 0xc0 band 0x80 != if c c @ 1 + ! end
+                p p @ 1 + !
+            end
+            c @
+        end
+    end
+end
+
+#place [*, sb | offset] -> [* | sb]
+# "PATH:LINE:COLUMN" of the byte at offset appended.
+word place
+    with sb o in
+        sb @ cur_path @ cur_path_n @ strbuf_append ":" strbuf_append
+        o @ line-of strbuf_append_int ":" strbuf_append o @ col-of strbuf_append_int
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Edits
+# ---------------------------------------------------------------------------
+
+#edit [*, offset, len, text, text_len, what | what_len] -> [*]
+# An edit of the file being migrated, by the rule running: its len bytes
+# at offset replaced by the text; what says what it does ("else ->
+# elif"; both copied).
+word edit
+    with o l t tn d dn in
+        t @ tn @ str_copy d @ dn @ str_copy
+        with ta tl da dl in
+            cur_edits @ o @ da_push l @ da_push ta @ da_push tl @ da_push
+            cur_rule @ da_push da @ da_push dl @ da_push cur_edits swap !
+        end
+    end
+end
+
+#undecided [*, offset, why | why_len] -> [*]
+# A place of the file the rule running could not decide (why copied).
+word undecided
+    str_copy
+    with o r rn in
+        cur_notes @ o @ da_push cur_rule @ da_push r @ da_push rn @ da_push cur_notes swap !
+    end
+end
+
+#nedits [*] -> [* | n]
+word nedits cur_edits @ da_len 7 / end
+
+#edit-at [*, e | field] -> [* | value]
+# A field of edit e: 0 its offset, 1 length, 2 text, 3 text length, 4
+# rule, 5 what, 6 its length.
+word edit-at swap 7 * + cur_edits @ swap da_get end
+
+#nnotes [*] -> [* | n]
+word nnotes cur_notes @ da_len 4 / end
+
+#note-at [*, k | field] -> [* | value]
+# A field of note k: 0 its offset, 1 rule, 2 why, 3 its length.
+word note-at swap 4 * + cur_notes @ swap da_get end
+
+#forget-file [*] -> [*]
+# The edits and notes of the file migrated freed.
+word forget-file
+    nedits upto
+        with e in
+            e @ 2 edit-at e @ 3 edit-at str_free
+            e @ 5 edit-at e @ 6 edit-at str_free
+        end
+    end
+    nnotes upto
+        with k in k @ 2 note-at k @ 3 note-at str_free end
+    end
+    cur_edits @ da_clear drop cur_notes @ da_clear drop
+end
+
+#by-offset [*, records | width] -> [* | order]
+# The indexes of the records (width cells each, the offset first) sorted
+# by offset, those at one offset in the order they were made (a new
+# dynamic array).
+word by-offset
+    with arr w in
+        arr @ da_len w @ /
+        dup 16 max da_new
+        with n ord in
+            n @ upto
+                with k in
+                    arr @ k @ w @ * da_get 16777216 * k @ +
+                    ord @ swap da_push ord swap !
+                end
+            end
+            ord @ da_sort drop
+            n @ upto
+                with k in
+                    ord @ dup k @ da_get 16777215 band k @ da_set
+                end
+            end
+            ord @
+        end
+    end
+end
+
+#overlap [*, e | f] -> [*]
+# Edits e and f (after it) overlap: the place listed.
+word overlap
+    with e f in
+        f @ 4 edit-at cur_rule swap !
+        128 strbuf_new "the edits of " strbuf_append
+        r_names @ e @ 4 edit-at strlist_get strbuf_append " and " strbuf_append
+        r_names @ f @ 4 edit-at strlist_get strbuf_append
+        " overlap here: the file is left as it is" strbuf_append
+        strbuf_detach
+        with ra rn in f @ 0 edit-at ra @ rn @ undecided ra @ rn @ str_free end
+    end
+end
+
+#apply [* | order] -> [*, addr, len | ok]
+# The file's text with its edits made (order: the edits by offset), a new
+# string, and 1; or an empty string and 0 when two edits overlap (each
+# such place listed).
+word apply
+    1
+    with ord ok in
+        ord @ da_len 1 > if
+            ord @ da_len 1 - upto
+                with k in
+                    ord @ k @ da_get ord @ k @ 1 + da_get
+                    with e f in
+                        f @ 0 edit-at e @ 0 edit-at e @ 1 edit-at + <
+                        f @ 0 edit-at e @ 0 edit-at == or if e @ f @ overlap ok 0 ! end
+                    end
+                end
+            end
+        end
+        ok @ not if "" str_copy 0 ret end
+        cur_text_n @ 64 + strbuf_new 0
+        with sb pos in
+            ord @ da_len upto
+                ord @ swap da_get
+                with e in
+                    sb @ cur_text @ pos @ + e @ 0 edit-at pos @ - strbuf_append
+                    e @ 2 edit-at e @ 3 edit-at strbuf_append drop
+                    pos e @ 0 edit-at e @ 1 edit-at + !
+                end
+            end
+            sb @ cur_text @ pos @ + cur_text_n @ pos @ - strbuf_append drop
+            sb @ strbuf_detach 1
+        end
+    end
+end
+
+#tally [* | e] -> [*]
+# Edit e counted in the totals, by its rule and what it does.
+word tally
+    with e in
+        64 strbuf_new r_names @ e @ 4 edit-at strlist_get strbuf_append ": " strbuf_append
+        e @ 5 edit-at e @ 6 edit-at strbuf_append strbuf_detach
+        with da dn in
+            t_descs @ da @ dn @ strlist_index_of
+            dup 0 < if
+                drop t_descs @ da @ dn @ strlist_push t_descs swap !
+                t_desc_n @ 1 da_push t_desc_n swap !
+            else
+                da @ dn @ str_free
+                t_desc_n @ dup 2 pick da_get 1 + rot da_set
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Unified diffs
+# ---------------------------------------------------------------------------
+
+#keep-lines [*, addr | len] -> [* | sl]
+# The text's lines, each with its newline (the last one without, when the
+# text does not end with one), as parts of the text.
+word keep-lines
+    with a n in
+        strlist_new 0
+        with sl p in
+            while p @ n @ < do
+                a @ p @ + n @ p @ - 10 index_of_byte
+                dup 0 < if drop n @ p @ - else 1 + end
+                with l in
+                    sl @ a @ p @ + l @ strlist_push sl swap !
+                    p p @ l @ + !
+                end
+            end
+            sl @
+        end
+    end
+end
+
+#line-index [*, sl, base | offset] -> [* | i]
+# The index of the last line of sl (parts of the text at base) that
+# starts at or before offset (0 when sl has none).
+word line-index
+    with sl b o in
+        0 sl @ strlist_len
+        with lo hi in
+            while hi @ lo @ - 1 > do
+                lo @ hi @ + 2 /
+                with m in
+                    sl @ m @ strlist_get drop b @ - o @ <= if lo m @ ! else hi m @ ! end
+                end
+            end
+            lo @
+        end
+    end
+end
+
+#line-start [* | i] -> [* | offset]
+# Where line i (from 0) of the file starts (its length past the last).
+word line-start
+    dup cur_lines @ da_len < if cur_lines @ swap da_get else drop cur_text_n @ end
+end
+
+#script-same [*, script, from | to] -> [* | script]
+# Lines from..to-1 of the old text kept.
+word script-same
+    with sc fr to in
+        fr @ to @ < if
+            to @ fr @ - upto fr @ + sc @ DIFF_SAME da_push swap da_push sc swap ! end
+        end
+        sc @
+    end
+end
+
+#script-run [*, script, edits, from, to, kind | base] -> [* | script]
+# The edits from..to-1 of diff_lines's that are of the kind, their lines
+# from base, added to the script.
+word script-run
+    with sc ed fr to kd base in
+        to @ fr @ - upto
+            fr @ + ed @ over diff_kind kd @ == if
+                ed @ swap diff_index base @ + sc @ kd @ da_push swap da_push sc swap !
+            else
+                drop
+            end
+        end
+        sc @
+    end
+end
+
+#script-group [*, script, a, b, from, to, nfrom | nto] -> [* | script]
+# The edits' group of old lines from..to-1 (new lines nfrom..nto-1 of b):
+# the lines diff.sl's diff_lines finds changed (each run of them, its
+# removed lines first), the rest kept.
+word script-group
+    with sc a b fr to nf nt in
+        strlist_new strlist_new
+        with sa sb in
+            to @ fr @ - upto fr @ + a @ swap strlist_get sa @ -rot strlist_push sa swap ! end
+            nt @ nf @ - upto nf @ + b @ swap strlist_get sb @ -rot strlist_push sb swap ! end
+            sa @ sb @ diff_lines 0
+            with ed k in
+                while k @ ed @ diff_len < do
+                    ed @ k @ diff_kind DIFF_SAME == if
+                        sc @ DIFF_SAME da_push ed @ k @ diff_index fr @ + da_push sc swap !
+                        k k @ 1 + !
+                    else
+                        k @
+                        while dup ed @ diff_len < if ed @ over diff_kind DIFF_SAME != else 0 end do 1 + end
+                        with e in
+                            sc @ ed @ k @ e @ DIFF_DEL fr @ script-run
+                            ed @ k @ e @ DIFF_ADD nf @ script-run sc swap !
+                            k e @ !
+                        end
+                    end
+                end
+                ed @ diff_free
+            end
+            sa @ strlist_free sb @ strlist_free
+        end
+        sc @
+    end
+end
+
+#diff-script [*, order, a, b, new | new_len] -> [* | script]
+# The change as diff.sl's edits (kind and line pairs: a line of a kept or
+# removed, one of b added): the lines the edits touch (a group of lines
+# for edits on the same or touching lines) compared, the rest kept.
+word diff-script
+    with ord a b nw nn in
+        64 da_new 0 0 -1 -1 0 0
+        with sc next delta ga gb gdb k in
+            # (each edit in turn; a group ends at an edit on a later line,
+            # and after the last)
+            while k @ ord @ da_len <= do
+                k @ ord @ da_len < if ord @ k @ da_get else -1 end
+                with e in
+                    e @ 0 >= if
+                        e @ 0 edit-at line-of 1 -
+                        e @ 0 edit-at e @ 1 edit-at + line-of 1 -
+                    else
+                        -1 -1
+                    end
+                    with la lb in
+                        ga @ 0 >= if la @ gb @ 1 + > e @ 0 < or else 0 end if
+                            # (the group ends: the kept lines before it, then it)
+                            sc @ next @ ga @ a @ strlist_len min script-same sc swap !
+                            ga @ line-start gdb @ + gb @ 1 + line-start delta @ +
+                            with ns ne in
+                                ns @ nn @ < if b @ nw @ ns @ line-index else b @ strlist_len end
+                                ne @ nn @ < if b @ nw @ ne @ line-index else b @ strlist_len end
+                                with nf nt in
+                                    sc @ a @ b @ ga @ gb @ 1 + a @ strlist_len min nf @ nt @ script-group sc swap !
+                                end
+                            end
+                            next gb @ 1 + !
+                            ga -1 !
+                        end
+                        e @ 0 >= if
+                            ga @ 0 < if ga la @ ! gb lb @ ! gdb delta @ ! end
+                            lb @ gb @ > if gb lb @ ! end
+                            delta delta @ e @ 3 edit-at + e @ 1 edit-at - !
+                        end
+                    end
+                end
+                k k @ 1 + !
+            end
+            sc @ next @ a @ strlist_len script-same
+        end
+    end
+end
+
+#hunk-range [*, sb, start | count] -> [* | sb]
+# A hunk's range as diff -u writes it: START+1 for one line, START,0 for
+# none, else START+1,COUNT.
+word hunk-range
+    with sb st ct in
+        ct @ 1 == if sb @ st @ 1 + strbuf_append_int ret end
+        ct @ 0 == if sb @ st @ strbuf_append_int ",0" strbuf_append ret end
+        sb @ st @ 1 + strbuf_append_int "," strbuf_append ct @ strbuf_append_int
+    end
+end
+
+#hunk-line [*, sb, mark, addr | len] -> [* | sb]
+# A line of a hunk after its mark (a space, - or +), with "\ No newline at
+# end of file" after a line without one.
+word hunk-line
+    with sb m a n in
+        sb @ m @ strbuf_append_char a @ n @ strbuf_append
+        n @ 0 > if a @ n @ + 1 - c@ 10 == else 0 end not if "\n\\ No newline at end of file\n" strbuf_append end
+    end
+end
+
+#hunk [*, sb, a, b, script, pos, from | to] -> [* | sb]
+# The script's edits from..to-1 as a hunk (pos: the lines of a and of b
+# before each edit, two cells each).
+word hunk
+    with sb a b ed pos fr to in
+        0 0 fr @
+        with na nb k in
+            while k @ to @ < do
+                ed @ k @ diff_kind
+                dup DIFF_ADD != if na na @ 1 + ! end
+                DIFF_DEL != if nb nb @ 1 + ! end
+                k k @ 1 + !
+            end
+            sb @ "@@ -" strbuf_append pos @ fr @ 2 * da_get na @ hunk-range
+            " +" strbuf_append pos @ fr @ 2 * 1 + da_get nb @ hunk-range " @@\n" strbuf_append drop
+            k fr @ !
+            while k @ to @ < do
+                ed @ k @ diff_kind ed @ k @ diff_index
+                with kd ix in
+                    kd @ DIFF_SAME == if sb @ 32 a @ ix @ strlist_get hunk-line drop end
+                    kd @ DIFF_DEL == if sb @ '-' a @ ix @ strlist_get hunk-line drop end
+                    kd @ DIFF_ADD == if sb @ '+' b @ ix @ strlist_get hunk-line drop end
+                end
+                k k @ 1 + !
+            end
+        end
+        sb @
+    end
+end
+
+#udiff [*, order, new | new_len] -> [*]
+# The file's change (its edits by offset, and the new text) as a unified
+# diff with 3 lines of context, on the output.
+word udiff
+    with ord nw nn in
+        cur_text @ cur_text_n @ keep-lines nw @ nn @ keep-lines
+        with a b in
+            ord @ a @ b @ nw @ nn @ diff-script 64 da_new 0 0 0
+            with ed pos ai bi k in
+                while k @ ed @ diff_len < do
+                    pos @ ai @ da_push bi @ da_push pos swap !
+                    ed @ k @ diff_kind
+                    dup DIFF_ADD != if ai ai @ 1 + ! end
+                    DIFF_DEL != if bi bi @ 1 + ! end
+                    k k @ 1 + !
+                end
+                out @ "--- " strbuf_append cur_path @ cur_path_n @ strbuf_append "\n+++ " strbuf_append
+                cur_path @ cur_path_n @ strbuf_append "\n" strbuf_append drop
+                # (hunks: the changes with 3 kept lines around them, those
+                # fewer than 7 kept lines apart in one)
+                ed @ diff_len -1 -1 0
+                with total hs he i in
+                    while i @ total @ < do
+                        ed @ i @ diff_kind DIFF_SAME != if
+                            hs @ 0 < if
+                                i @ 3 - 0 max hs swap !
+                            else
+                                i @ he @ - 6 > if
+                                    out @ a @ b @ ed @ pos @ hs @ he @ 3 + total @ min hunk drop
+                                    hs i @ 3 - !
+                                end
+                            end
+                            he i @ 1 + !
+                        end
+                        i i @ 1 + !
+                    end
+                    hs @ 0 >= if
+                        out @ a @ b @ ed @ pos @ hs @ he @ 3 + total @ min hunk drop
+                    end
+                end
+                pos @ da_free ed @ diff_free
+            end
+            a @ strlist_free b @ strlist_free
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  A file
+# ---------------------------------------------------------------------------
+
+#list-edits [* | order] -> [*]
+# Each edit (by offset): "PATH:LINE:COLUMN: RULE: WHAT".
+word list-edits
+    with ord in
+        ord @ da_len upto
+            ord @ swap da_get
+            with e in
+                out @ e @ 0 edit-at place ": " strbuf_append r_names @ e @ 4 edit-at strlist_get strbuf_append
+                ": " strbuf_append e @ 5 edit-at e @ 6 edit-at strbuf_append 10 strbuf_append_char drop
+            end
+        end
+    end
+end
+
+#list-notes [*] -> [*]
+# Each place not decided (by offset): "PATH:LINE:COLUMN: RULE: undecided:
+# WHY".
+word list-notes
+    cur_notes @ 4 by-offset
+    with ord in
+        ord @ da_len upto
+            ord @ swap da_get
+            with k in
+                notes-buf k @ 0 note-at place ": " strbuf_append r_names @ k @ 1 note-at strlist_get strbuf_append
+                ": undecided: " strbuf_append k @ 2 note-at k @ 3 note-at strbuf_append 10 strbuf_append_char drop
+            end
+        end
+        ord @ da_free
+    end
+end
+
+#changed [*, order, new | new_len] -> [*]
+# The file changes (its edits by offset, and its new text): listed,
+# written or shown, as the mode asks.
+word changed
+    with ord nw nn in
+        t_changed t_changed @ 1 + !
+        t_edits t_edits @ ord @ da_len + !
+        ord @ da_len upto ord @ swap da_get tally end
+        o_mode @ 0 == if ord @ list-edits ret end
+        o_mode @ 2 == if ord @ nw @ nn @ udiff ret end
+        in_reals @ cur_i @ strlist_get nw @ nn @ file_write 0 < if
+            "cannot write" cur_path @ cur_path_n @ error-of ret
+        end
+        out @ "rewrote " strbuf_append cur_path @ cur_path_n @ strbuf_append " (" strbuf_append
+        ord @ da_len strbuf_append_int ord @ da_len 1 == if " edit)\n" else " edits)\n" end strbuf_append drop
+    end
+end
+
+#migrate-file [* | k] -> [*]
+# Each rule chosen on input k, and what it did made, shown or listed.
+word migrate-file
+    with k in
+        cur_i k @ !
+        in_paths @ k @ strlist_get cur_path_n swap ! cur_path swap !
+        in_reals @ k @ strlist_get file_read not if
+            2drop "cannot read" cur_path @ cur_path_n @ error-of ret
+        end
+        cur_text_n swap ! cur_text swap !
+        lex
+        r_names @ strlist_len upto
+            with r in
+                r_on @ r @ da_get if
+                    cur_rule r @ !
+                    r_file @ r @ da_get call
+                end
+            end
+        end
+        nedits 0 > if
+            cur_edits @ 7 by-offset
+            with ord in
+                ord @ apply
+                with na nn ok in
+                    ok @ if ord @ na @ nn @ changed end
+                    na @ nn @ str_free
+                end
+                ord @ da_free
+            end
+        end
+        nnotes 0 > if
+            t_noted t_noted @ 1 + ! t_notes t_notes @ nnotes + !
+            list-notes
+        end
+        forget-file
+        cur_text @ cur_text_n @ str_free
+        flush
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The files
+# ---------------------------------------------------------------------------
+
+#add-input [*, path | path_len] -> [*]
+# A file to migrate (once for each real path).
+word add-input
+    2dup realpath
+    with p pn r rn res in
+        res @ 0 != if r @ rn @ str_free "cannot open" p @ pn @ error-of ret end
+        in_set @ r @ rn @ smap_has? nip if r @ rn @ str_free ret end
+        in_set @ r @ rn @ in_reals @ strlist_len smap_set drop
+        in_paths @ p @ pn @ str_copy strlist_push in_paths swap !
+        in_reals @ r @ rn @ strlist_push in_reals swap !
+    end
+end
+
+#entry-type [*, dl, i, path | path_len] -> [* | type]
+# The type of entry i of the listing (at path): DT_DIR, DT_LNK, DT_REG
+# (asked of the file system when the listing does not tell).
+word entry-type
+    with dl i p pn in
+        dl @ i @ dl_type dup DT_UNKNOWN != if ret end
+        drop
+        p @ pn @ is_symlink? if DT_LNK ret end
+        p @ pn @ is_dir? if DT_DIR else DT_REG end
+    end
+end
+
+#add-dir [*, dir | dir_len] -> [*]
+# The *.sl files under the directory, in their names' order (in the
+# directories under it too, but for those whose names start with a dot;
+# symbolic links to directories are not followed).
+word add-dir
+    with d dn in
+        d @ dn @ listdir
+        dup 0 < if drop "cannot list" d @ dn @ error-of ret end
+        with dl in
+            dl @ dl_len upto
+                with i in
+                    dl @ i @ dl_name
+                    with na nn in
+                        d @ dn @ na @ nn @ path_join
+                        with p pn in
+                            dl @ i @ p @ pn @ entry-type DT_DIR == if
+                                na @ c@ '.' != if p @ pn @ add-dir end
+                            else
+                                na @ nn @ ".sl" ends_with? if p @ pn @ add-input end
+                            end
+                            p @ pn @ str_free
+                        end
+                    end
+                end
+            end
+            dl @ dl_free
+        end
+    end
+end
+
+#add-inputs [*] -> [*]
+# The files named, and those in the directories named.
+word add-inputs
+    o_args @ strlist_len upto
+        o_args @ swap strlist_get
+        with p pn in
+            p @ pn @ is_dir? if p @ pn @ add-dir else p @ pn @ add-input end
+        end
+    end
+    strlist_new
+    in_reals @ strlist_len upto drop "" strlist_push end
+    in_status swap !
+end
+
+#root-of [*, path | path_len] -> [*, addr | len]
+# Where the file at the (real) path is compiled: the nearest directory
+# above it holding .git (a repository's root, where its builds run), else
+# its own directory (a new string).
+word root-of
+    path_dir str_copy
+    with d0 d0n in
+        d0 @ d0n @ str_copy
+        with d dn in
+            begin
+                d @ dn @ ".git" path_join
+                with g gn in g @ gn @ exists? g @ gn @ str_free end
+                if d0 @ d0n @ str_free d @ dn @ ret end
+                dn @ 1 <= if break end
+                d @ dn @ path_dir str_copy d @ dn @ str_free dn swap ! d swap !
+            again
+            d @ dn @ str_free
+            d0 @ d0n @
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The rule elif: else-if chains as elif
+# ---------------------------------------------------------------------------
+#
+# Today's parser reads `else COND if` with the if on the else's line as
+# an else-if chain one end closes; an if on a later line nests.  It also
+# counts the ends that follow (up to the next definition starting in the
+# first column) and adapts: a chain on one line followed by one end per
+# block is nested blocks, and when too few ends follow, an end also closes
+# the innermost if and else blocks still open.  With elif, `else ... if`
+# always nests and needs its own end.  So, exactly as today's parser
+# decides (l2s's --chain-report says it: for each else read, whether an if
+# continued its chain; for each end, the blocks it closed besides its
+# own):
+#   - an else an if continued becomes elif (when every report of it says
+#     so);
+#   - an end that closed N blocks besides its own gets N ends after it
+#     (" end" each, on its line).
+# The reports are --report's files, or else each file compiled alone
+# (l2s FILE --check --no-cache --chain-report=..., -j at a time, in the
+# file's root-of): its reports and its imports' count, also when it fails
+# after them.  An else in code no report covers, reports that disagree
+# about a place, a report naming a place where the file has no such
+# token, and an else and an if on one line of a string literal's text (an
+# L2 program in a string) are listed, not rewritten.
+
+global e_map        # the records: (file << 40) | (offset << 1) | (1 for an end) -> value
+                    # (an else's: 1 not continued, 2 continued; an end's: N << 4, 1 when
+                    # readings disagree; 8 once the file's token took it)
+global e_count      # each file's records
+global e_seen       # each file's records its tokens took
+global e_cache      # a report's "BASE\tPATH" -> the file it names, or -1 (an smap)
+
+# The compiles, by file.
+global j_dir        # their reports' directory, and its length
+global j_dir_n
+global j_pid        # the compile's pid (0: not running)
+global j_start      # when it started (monotonic ns)
+global j_late       # 1 when it ran past the time limit and was killed
+global j_cwd        # where it ran (a string list)
+global j_null       # /dev/null
+
+#resolve-input [*, base, base_len, path | path_len] -> [* | k]
+# The file a report's path names (relative to base when not absolute),
+# when it is one of the files migrated, else -1.
+word resolve-input
+    with b bn p pn in
+        64 strbuf_new b @ bn @ strbuf_append "\t" strbuf_append p @ pn @ strbuf_append strbuf_detach
+        with ka kn in
+            e_cache @ ka @ kn @ smap_get
+            with sm v found in
+                found @ if ka @ kn @ str_free v @ ret end
+            end
+            p @ pn @ "/" starts_with? if p @ pn @ str_copy else b @ bn @ p @ pn @ path_join end
+            with fa fn in
+                fa @ fn @ realpath
+                with ra rn res in
+                    res @ 0 == if in_set @ ra @ rn @ smap_get if nip else 2drop -1 end else -1 end
+                    ra @ rn @ str_free
+                end
+                fa @ fn @ str_free
+            end
+            with k in
+                e_cache @ ka @ kn @ k @ smap_set drop
+                ka @ kn @ str_free
+                k @
+            end
+        end
+    end
+end
+
+#add-record [*, k, offset, end?, n] -> [*]
+# A record of file k: an else at offset (n 1 when an if continued its
+# chain) or an end (n the blocks it closed besides its own).
+word add-record
+    with k o isn n in
+        k @ 40 shl o @ 1 shl + isn @ +
+        with key in
+            e_map @ key @ hm_get
+            with hm v found in
+                found @ not if
+                    e_count @ dup k @ da_get 1 + k @ da_set
+                    isn @ if n @ 4 shl else n @ if 2 else 1 end end
+                else
+                    isn @ if
+                        v @ 4 shr n @ != if v @ 1 bor else v @ end
+                    else
+                        v @ n @ if 2 else 1 end bor
+                    end
+                end
+                e_map @ key @ rot hm_set e_map swap !
+            end
+        end
+    end
+end
+
+#report-line [*, line, line_len, base | base_len] -> [*]
+# A line of a report: "else\tPATH\tOFFSET\tCHAINED" or
+# "ends\tPATH\tOFFSET\tN" (a place in no file, "?\t-1", is left out).
+word report-line
+    with l ln b bn in
+        l @ ln @ 9 split_char
+        with f in
+            f @ strlist_len 4 == if
+                f @ 0 strlist_get "else" streq f @ 0 strlist_get "ends" streq
+                with ise isn in
+                    ise @ isn @ or if
+                        f @ 2 strlist_get parse_int f @ 3 strlist_get parse_int
+                        with off ok1 v ok2 in
+                            ok1 @ ok2 @ and off @ 0 >= and if
+                                b @ bn @ f @ 1 strlist_get resolve-input
+                                dup 0 >= if off @ isn @ v @ add-record else drop end
+                            end
+                        end
+                    end
+                end
+            end
+            f @ strlist_free
+        end
+    end
+end
+
+#read-report [*, path, path_len, base | base_len] -> [* | ok]
+# The records of a report file (the relative paths in it from base); 0
+# when it cannot be read.
+word read-report
+    with p pn b bn in
+        p @ pn @ file_read not if 2drop 0 ret end
+        0
+        with t tn i in
+            while i @ tn @ < do
+                t @ i @ + tn @ i @ - 10 index_of_byte
+                dup 0 < if drop tn @ i @ - end
+                with ll in
+                    t @ i @ + ll @ b @ bn @ report-line
+                    i i @ ll @ + 1 + !
+                end
+            end
+            t @ tn @ str_free
+        end
+        1
+    end
+end
+
+#job-file [*, k, suffix | suffix_len] -> [*, addr | len]
+# The file K.SUFFIX in the reports' directory (a new string).
+word job-file
+    with k s sn in
+        64 strbuf_new j_dir @ j_dir_n @ strbuf_append "/" strbuf_append k @ strbuf_append_int
+        s @ sn @ strbuf_append strbuf_detach
+    end
+end
+
+#set-status [*, k, addr | len] -> [*]
+# What compiling file k alone said (copied).
+word set-status
+    str_copy
+    with k a n in
+        in_status @ k @ 2 * a @ swap da_set
+        in_status @ k @ 2 * 1 + n @ swap da_set
+    end
+end
+
+#job-start [* | k] -> [* | started]
+# The compile of file k started (its report and its stderr in the
+# reports' directory): 1, or 0 when it could not start.
+word job-start
+    with k in
+        in_reals @ k @ strlist_get
+        with p pn in
+            o_cwd @ if o_cwd @ o_cwd_n @ str_copy else p @ pn @ root-of end
+            with c cn in
+                j_cwd @ k @ 2 * c @ swap da_set j_cwd @ k @ 2 * 1 + cn @ swap da_set
+                k @ ".rep" job-file
+                with ra rn in
+                    "--chain-report=" ra @ rn @ str_cat
+                    with oa on in
+                        o_l2s @ o_l2s_n @ cmd_new p @ pn @ cmd_arg "--check" cmd_arg "--no-cache" cmd_arg
+                        oa @ on @ cmd_arg c @ cn @ cmd_cwd
+                        oa @ on @ str_free
+                    end
+                    ra @ rn @ str_free
+                end
+                k @ ".err" job-file
+                with ea en in
+                    ea @ en @ O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file
+                    ea @ en @ str_free
+                end
+                with cmd fd in
+                    cmd @ j_null @ j_null @ fd @ cmd_spawn_fds
+                    cmd @ cmd_free
+                    fd @ 0 >= if fd @ close drop end
+                    dup 0 < if
+                        strerror
+                        with ma mn in
+                            "cannot run " o_l2s @ o_l2s_n @ str_cat ": " str_cat ma @ mn @ str_cat
+                            2dup k @ -rot set-status str_free
+                        end
+                        0 ret
+                    end
+                    j_pid @ swap k @ da_set
+                    j_start @ monotonic_ns k @ da_set
+                    1
+                end
+            end
+        end
+    end
+end
+
+#first-error [*, addr | len] -> [*, addr | len]
+# What a compiler's stderr says first: its first line with "error" in it,
+# else its first line that is not blank (a part of the text, at most 200
+# bytes).
+word first-error
+    lines
+    with sl in
+        sl @ strlist_len upto
+            sl @ swap strlist_get trim
+            2dup "error" contains? if 200 min sl @ strlist_free ret end
+            2drop
+        end
+        sl @ strlist_len upto
+            sl @ swap strlist_get trim
+            dup 0 > if 200 min sl @ strlist_free ret end
+            2drop
+        end
+        sl @ strlist_free ""
+    end
+end
+
+#job-done [*, k | code] -> [*]
+# The compile of file k ended with the exit code: its records added, and
+# what it said when it failed.
+word job-done
+    with k code in
+        k @ ".rep" job-file
+        with ra rn in
+            j_cwd @ k @ strlist_get
+            with c cn in
+                ra @ rn @ c @ cn @ read-report
+            end
+            with ok in
+                128 strbuf_new
+                with sb in
+                    j_late @ k @ da_get if
+                        sb @ "l2s ran past the time limit (" strbuf_append o_timeout @ strbuf_append_int " s) and was killed" strbuf_append drop
+                    else
+                        code @ 0 != if
+                            sb @ "l2s exited with " strbuf_append code @ strbuf_append_int drop
+                            k @ ".err" job-file
+                            with ea en in
+                                ea @ en @ file_read if
+                                    with ta tn in
+                                        ta @ tn @ first-error dup if sb @ ": " strbuf_append -rot strbuf_append drop else 2drop end
+                                        ta @ tn @ str_free
+                                    end
+                                else
+                                    2drop
+                                end
+                                ea @ en @ str_free
+                            end
+                        end
+                    end
+                    ok @ not if
+                        sb @ strbuf_len if sb @ "; " strbuf_append drop end
+                        sb @ "l2s wrote no report" strbuf_append drop
+                    end
+                    sb @ strbuf_len if k @ sb @ strbuf_str set-status end
+                    o_verbose @ if
+                        64 strbuf_new "[l2s] " strbuf_append in_paths @ k @ strlist_get strbuf_append
+                        ": " strbuf_append sb @ strbuf_len if sb @ strbuf_str else "ok" end strbuf_append
+                        " (" strbuf_append monotonic_ns j_start @ k @ da_get - 1000000 / strbuf_append_int " ms)" strbuf_append
+                        dup strbuf_str eputs strbuf_free
+                    end
+                    sb @ strbuf_free
+                end
+            end
+            ra @ rn @ unlink drop ra @ rn @ str_free
+        end
+        k @ ".err" job-file 2dup unlink drop str_free
+    end
+end
+
+#job-reap [*] -> [* | flag]
+# A compile that ended taken (1), or 0 when none had.
+word job-reap
+    -1 WNOHANG waitpid
+    with pid st in
+        pid @ 0 <= if 0 ret end
+        in_reals @ strlist_len upto
+            with k in
+                j_pid @ k @ da_get pid @ == if
+                    j_pid @ 0 k @ da_set
+                    k @ st @ exit_code job-done
+                    1 ret
+                end
+            end
+        end
+        0
+    end
+end
+
+#job-check-time [*] -> [*]
+# The compiles past the time limit killed.
+word job-check-time
+    monotonic_ns
+    with now in
+        in_reals @ strlist_len upto
+            with k in
+                j_pid @ k @ da_get 0 > j_late @ k @ da_get not and if
+                    now @ j_start @ k @ da_get - o_timeout @ 1000000000 * > if
+                        j_late @ 1 k @ da_set
+                        j_pid @ k @ da_get SIGKILL kill drop
+                    end
+                end
+            end
+        end
+    end
+end
+
+#zeros [* | n] -> [* | da]
+# A dynamic array of n zeros.
+word zeros
+    dup 16 max da_new swap
+    upto drop 0 da_push end
+end
+
+#compile-all [*] -> [*]
+# Each file compiled alone for its reports, o_jobs at a time.
+word compile-all
+    in_reals @ strlist_len
+    with n in
+        "l2migrate-" mkdtemp
+        with d dn res in
+            res @ 0 != if d @ dn @ str_free "cannot make a temporary directory" error ret end
+            j_dir d @ ! j_dir_n dn @ !
+        end
+        n @ zeros j_pid swap ! n @ zeros j_start swap ! n @ zeros j_late swap !
+        n @ 2 * zeros j_cwd swap !
+        "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file j_null swap !
+        0 0
+        with next running in
+            while next @ n @ < running @ 0 > or do
+                running @ o_jobs @ < next @ n @ < and if
+                    next @ job-start if running running @ 1 + ! end
+                    next next @ 1 + !
+                else
+                    job-reap if
+                        running running @ 1 - !
+                    else
+                        job-check-time 5 sleep_ms
+                    end
+                end
+            end
+        end
+        j_null @ close drop
+        j_dir @ j_dir_n @ rm_tree drop
+    end
+end
+
+#choose-l2s [*] -> [* | ok]
+# The compiler for the reports: --l2s's, else selfhost/l2s in the
+# repository the program was built in, else l2s on PATH.
+word choose-l2s
+    o_l2s @ if
+        o_l2s @ o_l2s_n @ which if
+            o_l2s_n swap ! o_l2s swap ! 1 ret
+        end
+        2drop "no compiler at" o_l2s @ o_l2s_n @ error-of 0 ret
+    end
+    "/proc/self/exe" realpath
+    with e en res in
+        res @ 0 == if
+            e @ en @ path_dir path_dir "selfhost/l2s" path_join
+            2dup which if
+                o_l2s_n swap ! o_l2s swap ! 2drop e @ en @ str_free 1 ret
+            end
+            2drop str_free
+        end
+        e @ en @ str_free
+    end
+    "l2s" which if o_l2s_n swap ! o_l2s swap ! 1 ret end
+    2drop "no compiler: neither selfhost/l2s beside the program's directory nor l2s on PATH (give --l2s PATH)" error 0
+end
+
+#elif-prepare [*] -> [*]
+# The reports: the --report files, or else each file compiled alone.
+word elif-prepare
+    4096 hm_new e_map swap !
+    in_reals @ strlist_len dup zeros e_count swap ! zeros e_seen swap !
+    64 smap_new e_cache swap !
+    o_reports @ strlist_len 0 == if choose-l2s if compile-all end ret end
+    o_reports @ strlist_len upto
+        with i in
+            o_reports @ i @ strlist_get o_rep_cwds @ i @ strlist_get read-report not if
+                "cannot read the report" o_reports @ i @ strlist_get error-of
+            end
+        end
+    end
+end
+
+#elif-key [*, offset | end?] -> [* | key]
+# The record's key, in the file being migrated.
+word elif-key swap 1 shl + cur_i @ 40 shl + end
+
+#elif-lookup [*, offset | end?] -> [*, value | found]
+# The record of an else (end? 0) or an end at offset.
+word elif-lookup elif-key e_map @ swap hm_get rot drop end
+
+#elif-mark [*, offset, end?, value] -> [*]
+# The record taken by the file's token.
+word elif-mark
+    with o isn v in
+        v @ 8 band if ret end
+        e_map @ o @ isn @ elif-key v @ 8 bor hm_set e_map swap !
+        e_seen @ dup cur_i @ da_get 1 + cur_i @ da_set
+    end
+end
+
+#if-follows? [* | i] -> [* | flag]
+# Whether an if follows token i on its line.
+word if-follows?
+    with i in
+        i @ tok-off line-of i @ 1 +
+        with ln j in
+            while j @ ntoks < do
+                j @ tok-off line-of ln @ != if 0 ret end
+                j @ "if" tok= if 1 ret end
+                j j @ 1 + !
+            end
+            0
+        end
+    end
+end
+
+#elif-unreported [*, offset | i] -> [*]
+# An else (token i) no report covers: listed, with what may explain it.
+word elif-unreported
+    with o i in
+        256 strbuf_new "no report covers this else" strbuf_append
+        i @ tok-kind K_QWORD == if " (in a quotation)" strbuf_append end
+        e_count @ cur_i @ da_get 0 == if " (no report names this file)" strbuf_append end
+        i @ if-follows? if "; an if follows it on its line" strbuf_append end
+        in_status @ cur_i @ strlist_get
+        with s sn in
+            sn @ if "; compiling this file alone: " strbuf_append s @ sn @ strbuf_append end
+        end
+        strbuf_detach
+        with ra rn in o @ ra @ rn @ undecided ra @ rn @ str_free end
+    end
+end
+
+#elif-else [* | i] -> [*]
+# An else (token i): elif when an if continued its chain.
+word elif-else
+    with i in
+        i @ tok-off
+        with o in
+            o @ 0 elif-lookup
+            with v found in
+                found @ not if o @ i @ elif-unreported ret end
+                o @ 0 v @ elif-mark
+                v @ 3 band 3 == if
+                    o @ "conflicting reports: an if continued this else's chain in one reading and not in another" undecided ret
+                end
+                v @ 2 band if o @ 4 "elif" "else -> elif" edit end
+            end
+        end
+    end
+end
+
+#elif-end [* | i] -> [*]
+# An end (token i): when it closed blocks besides its own, an end for
+# each after it.
+word elif-end
+    with i in
+        i @ tok-off
+        with o in
+            o @ 1 elif-lookup
+            with v found in
+                found @ not if ret end
+                o @ 1 v @ elif-mark
+                v @ 1 band if
+                    o @ "conflicting reports: the readings disagree on the blocks this end closes" undecided ret
+                end
+                v @ 4 shr
+                with n in
+                    n @ 0 > if
+                        64 strbuf_new 64 strbuf_new
+                        with t d in
+                            d @ "end -> end" strbuf_append drop
+                            n @ for t @ " end" strbuf_append drop d @ " end" strbuf_append drop end
+                            o @ 3 + 0 t @ strbuf_str d @ strbuf_str edit
+                            t @ strbuf_free d @ strbuf_free
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+global s_base       # where the string's text starts in the file
+global s_word       # the word being read in it (-1: none)
+global s_else       # an else read on its line (-1: none)
+global s_comment    # 1 in a comment, to its line's end
+
+#str-word-end [*, addr | j] -> [*]
+# The word read in a string's text (at addr) ends before byte j.
+word str-word-end
+    with a j in
+        s_word @ 0 < if ret end
+        a @ s_word @ + j @ s_word @ -
+        with w wn in
+            w @ wn @ "else" streq if s_else s_word @ ! end
+            w @ wn @ "if" streq s_else @ 0 >= and if
+                s_base @ s_else @ + "a line of this string literal's text reads as an else-if chain (an L2 program in a string?): not rewritten" undecided
+                s_else -1 !
+            end
+        end
+        s_word -1 !
+    end
+end
+
+#str-line-end [*, addr | j] -> [*]
+# A line of a string's text ends before byte j.
+word str-line-end
+    str-word-end
+    s_else -1 ! s_comment 0 !
+end
+
+#elif-string [* | i] -> [*]
+# A string literal (token i): each else with an if after it on a line of
+# its text (an L2 program in a string, `\n` ending its lines too) listed,
+# not rewritten.
+word elif-string
+    with i in
+        i @ tok-off 1 + s_base swap !
+        cur_text @ s_base @ + i @ tok-len 2 - 0 max 0
+        with a n j in
+            s_word -1 ! s_else -1 ! s_comment 0 !
+            while j @ n @ < do
+                a @ j @ + c@
+                with c in
+                    c @ '\\' == if
+                        a @ n @ j @ 1 + 'n' lx-at? if a @ j @ str-line-end else a @ j @ str-word-end end
+                        j j @ 2 + !
+                        continue
+                    end
+                    c @ 10 == if a @ j @ str-line-end j j @ 1 + ! continue end
+                    s_comment @ if j j @ 1 + ! continue end
+                    c @ lx-space? c @ lx-single? or c @ '"' == or c @ '\'' == or c @ '`' == or if
+                        a @ j @ str-word-end j j @ 1 + ! continue
+                    end
+                    c @ '#' == if a @ j @ str-word-end s_comment 1 ! j j @ 1 + ! continue end
+                    s_word @ 0 < if s_word j @ ! end
+                    j j @ 1 + !
+                end
+            end
+            a @ n @ str-word-end
+        end
+    end
+end
+
+#elif-stray [*, key | value] -> [*]
+# A record its file's tokens did not take (of the file being migrated):
+# listed.
+word elif-stray
+    with key v in
+        key @ 40 shr cur_i @ == v @ 8 band 0 == and if
+            key @ 0xffffffffff band 1 shr
+            with o in
+                o @ cur_text_n @ < if
+                    o @ key @ 1 band if
+                        "a report names an end here, but no end of the code starts here"
+                    else
+                        "a report names an else here, but no else of the code starts here"
+                    end
+                    undecided
+                else
+                    cur_text_n @ "a report names a place past the file's end" undecided
+                end
+            end
+        end
+    end
+end
+
+#elif-file [*] -> [*]
+# The rule elif on the file being migrated.
+word elif-file
+    ntoks upto
+        with i in
+            i @ "else" tok= if i @ elif-else end
+            i @ "end" tok= if i @ elif-end end
+            i @ tok-kind K_STR == if i @ elif-string end
+        end
+    end
+    e_count @ cur_i @ da_get e_seen @ cur_i @ da_get > if
+        e_map @ &elif-stray hm_each
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The rules
+# ---------------------------------------------------------------------------
+
+#add-rule [*, name, name_len, doc, doc_len, prepare | file] -> [*]
+# A rule (see the file's head).
+word add-rule
+    with na nn da dn pr fi in
+        r_names @ na @ nn @ strlist_push r_names swap !
+        r_docs @ da @ dn @ strlist_push r_docs swap !
+        r_prep @ pr @ da_push r_prep swap !
+        r_file @ fi @ da_push r_file swap !
+        r_on @ 0 da_push r_on swap !
+    end
+end
+
+#rules [*] -> [*]
+# The rules, in the order they run on a file.
+word rules
+    "elif" "else-if chains (an if on its else's line) written with elif, and an end that closed blocks besides its own followed by an end for each, as today's parser reads the code (l2s's --chain-report says how)"
+    &elif-prepare &elif-file add-rule
+end
+
+# ---------------------------------------------------------------------------
+#  The command line
+# ---------------------------------------------------------------------------
+
+#usage-text [*] -> [*, addr | len]
+word usage-text
+    "l2migrate: rewrite L2 source for a change of the syntax, token by token.
+
+  l2migrate [--check | --write | --diff] [OPTIONS] FILE|DIR...
+
+  --check           list each change, and what could not be decided (the default)
+  --write           make the changes, in the files that change
+  --diff            print the changes as unified diffs (what could not be
+                    decided and the totals then go to stderr)
+  --rule NAME       run this rule (again for more; default: every rule)
+  --list-rules      list the rules
+  --l2s PATH        the compiler that reports what its parsers decide (default:
+                    selfhost/l2s in the repository l2migrate was built in, that
+                    is DIR/../selfhost/l2s for DIR/l2migrate; else l2s on PATH)
+  --report FILE     a report the compiler wrote (l2s PROG.sl --check
+                    --chain-report=FILE), used instead of compiling each file
+                    alone (again for more)
+  --report-cwd DIR  where the relative paths of the --report files after it
+                    start (default: the working directory)
+  --cwd DIR         where each file is compiled (default: the nearest directory
+                    above it holding .git, else its own)
+  -j N              compile N files at once (default: one for each CPU)
+  --timeout S       a compile's time limit, in seconds (default 300)
+  -v                each compile and what it said, on stderr
+
+A DIR stands for the *.sl files under it (not in directories whose names
+start with a dot).  The rest of each file (comments, layout, strings) is
+left exactly as it is.
+
+Exit status: 0 nothing to change (with --write: the changes made); 1 with
+--check or --diff, something would change; 2 something could not be decided
+(it is listed; --write still makes the changes that were decided); 3 an
+error (the command line, a file that cannot be read or written, the compiler
+or a report missing)."
+end
+
+#list-rules [*] -> [*]
+# Each rule and what it does.
+word list-rules
+    r_names @ strlist_len upto
+        with r in
+            64 strbuf_new r_names @ r @ strlist_get strbuf_append ": " strbuf_append
+            r_docs @ r @ strlist_get strbuf_append dup strbuf_str puts strbuf_free
+        end
+    end
+end
+
+#opt-value [*, i, name | name_len] -> [*, value, value_len | next]
+# The value of the option NAME at argument i (the next argument, or what
+# follows = in NAME=VALUE, or a one-letter option's -jVALUE), and the
+# argument after it; 0 0 and -1 when it has none.
+word opt-value
+    with i na nn in
+        i @ arg
+        with a n in
+            n @ nn @ == if
+                i @ 1 + argc >= if 0 0 -1 ret end
+                i @ 1 + arg i @ 2 + ret
+            end
+            a @ nn @ + c@ '=' == if a @ nn @ + 1 + n @ nn @ - 1 - i @ 1 + ret end
+            a @ nn @ + n @ nn @ - i @ 1 +
+        end
+    end
+end
+
+#value-opt? [*, i, name | name_len] -> [* | flag]
+# Whether argument i is the option NAME (or NAME=VALUE, or -jVALUE for a
+# one-letter one).
+word value-opt?
+    with i na nn in
+        i @ arg
+        with a n in
+            a @ n @ na @ nn @ streq if 1 ret end
+            n @ nn @ > if a @ nn @ na @ nn @ streq else 0 end not if 0 ret end
+            a @ nn @ + c@ '=' == nn @ 2 == or
+        end
+    end
+end
+
+#positive [*, addr, len, name | name_len] -> [* | n]
+# The option's value as a number of 1 or more; else an error, and 1.
+word positive
+    with a n na nn in
+        a @ n @ parse_int
+        with v ok in
+            ok @ v @ 0 > and if v @ ret end
+            na @ nn @ " needs a number of 1 or more" str_cat 2dup error str_free 1
+        end
+    end
+end
+
+#parse-option [* | i] -> [* | next]
+# The option at argument i taken: the argument after it (and its value).
+word parse-option
+    with i in
+        i @ arg
+        with a n in
+            a @ n @ "--check" streq if o_mode 0 ! i @ 1 + ret end
+            a @ n @ "--write" streq if o_mode 1 ! i @ 1 + ret end
+            a @ n @ "--diff" streq if o_mode 2 ! i @ 1 + ret end
+            a @ n @ "-v" streq a @ n @ "--verbose" streq or if o_verbose 1 ! i @ 1 + ret end
+            i @ "--rule" value-opt? if
+                i @ "--rule" opt-value with va vn nx in
+                    nx @ 0 < if "--rule needs a name" error argc ret end
+                    o_rules @ va @ vn @ strlist_push o_rules swap ! nx @
+                end ret
+            end
+            i @ "--l2s" value-opt? if
+                i @ "--l2s" opt-value with va vn nx in
+                    nx @ 0 < if "--l2s needs a path" error argc ret end
+                    o_l2s va @ ! o_l2s_n vn @ ! nx @
+                end ret
+            end
+            i @ "--report" value-opt? if
+                i @ "--report" opt-value with va vn nx in
+                    nx @ 0 < if "--report needs a file" error argc ret end
+                    o_reports @ va @ vn @ strlist_push o_reports swap !
+                    o_rep_cwds @ o_rep_cwd @ if o_rep_cwd @ o_rep_cwd_n @ else getcwd end strlist_push o_rep_cwds swap !
+                    nx @
+                end ret
+            end
+            i @ "--report-cwd" value-opt? if
+                i @ "--report-cwd" opt-value with va vn nx in
+                    nx @ 0 < if "--report-cwd needs a directory" error argc ret end
+                    va @ vn @ path_abs o_rep_cwd_n swap ! o_rep_cwd swap ! nx @
+                end ret
+            end
+            i @ "--cwd" value-opt? if
+                i @ "--cwd" opt-value with va vn nx in
+                    nx @ 0 < if "--cwd needs a directory" error argc ret end
+                    va @ vn @ path_abs o_cwd_n swap ! o_cwd swap ! nx @
+                end ret
+            end
+            i @ "-j" value-opt? if
+                i @ "-j" opt-value with va vn nx in
+                    nx @ 0 < if "-j needs a number" error argc ret end
+                    va @ vn @ "-j" positive o_jobs swap ! nx @
+                end ret
+            end
+            i @ "--timeout" value-opt? if
+                i @ "--timeout" opt-value with va vn nx in
+                    nx @ 0 < if "--timeout needs a number of seconds" error argc ret end
+                    va @ vn @ "--timeout" positive o_timeout swap ! nx @
+                end ret
+            end
+            "unknown option" a @ n @ error-of argc
+        end
+    end
+end
+
+#parse-args [*] -> [* | status]
+# The command line taken: -1 to go on, else the exit status (after
+# --help, --list-rules or a mistake).
+word parse-args
+    1 0
+    with i rest in
+        while i @ argc < do
+            i @ arg
+            with a n in
+                rest @ not n @ 1 > and if a @ c@ '-' == else 0 end if
+                    a @ n @ "--" streq if rest 1 ! i i @ 1 + ! continue end
+                    a @ n @ "-h" streq a @ n @ "--help" streq or if usage-text puts 0 ret end
+                    a @ n @ "--list-rules" streq if list-rules 0 ret end
+                    i @ parse-option i swap !
+                else
+                    o_args @ a @ n @ strlist_push o_args swap ! i i @ 1 + !
+                end
+            end
+        end
+        t_error @ if 3 ret end
+        o_args @ strlist_len 0 == if usage-text eputs 3 ret end
+        -1
+    end
+end
+
+#choose-rules [*] -> [* | ok]
+# The rules --rule names (every rule without one) chosen to run.
+word choose-rules
+    o_rules @ strlist_len 0 == if
+        r_names @ strlist_len upto r_on @ 1 rot da_set end
+        1 ret
+    end
+    o_rules @ strlist_len upto
+        o_rules @ swap strlist_get
+        with na nn in
+            r_names @ na @ nn @ strlist_index_of
+            dup 0 < if drop "no rule" na @ nn @ error-of else r_on @ 1 rot da_set end
+        end
+    end
+    t_error @ not
+end
+
+#summary [*] -> [*]
+# The totals.
+word summary
+    notes-buf
+    with sb in
+        sb @ "l2migrate: " strbuf_append
+        t_changed @ 0 == if
+            "nothing to change in " strbuf_append in_reals @ strlist_len strbuf_append_int
+            in_reals @ strlist_len 1 == if " file" else " files" end strbuf_append
+        else
+            o_mode @ 1 == if "rewrote " else "would rewrite " end strbuf_append
+            t_changed @ strbuf_append_int " of " strbuf_append in_reals @ strlist_len strbuf_append_int
+            in_reals @ strlist_len 1 == if " file (" else " files (" end strbuf_append
+            t_edits @ strbuf_append_int t_edits @ 1 == if " edit)" else " edits)" end strbuf_append
+        end
+        t_notes @ if
+            "; " strbuf_append t_notes @ strbuf_append_int " undecided, in " strbuf_append
+            t_noted @ strbuf_append_int t_noted @ 1 == if " file" else " files" end strbuf_append
+        end
+        10 strbuf_append_char drop
+        t_descs @ strlist_len upto
+            with k in
+                sb @ "  " strbuf_append t_descs @ k @ strlist_get strbuf_append ": " strbuf_append
+                t_desc_n @ k @ da_get strbuf_append_int 10 strbuf_append_char drop
+            end
+        end
+    end
+    flush
+end
+
+word main
+    4096 strbuf_new out swap ! 1024 strbuf_new eout swap !
+    strlist_new o_reports swap ! strlist_new o_rep_cwds swap ! strlist_new o_rules swap !
+    strlist_new o_args swap !
+    strlist_new r_names swap ! strlist_new r_docs swap !
+    16 da_new r_prep swap ! 16 da_new r_file swap ! 16 da_new r_on swap !
+    strlist_new in_paths swap ! strlist_new in_reals swap ! 64 smap_new in_set swap !
+    256 da_new cur_edits swap ! 64 da_new cur_notes swap !
+    strlist_new t_descs swap ! 16 da_new t_desc_n swap !
+    cpu_count o_jobs swap ! 300 o_timeout swap !
+    rules
+    parse-args dup 0 >= if flush ret end drop
+    choose-rules not if 3 ret end
+    add-inputs
+    t_error @ if 3 ret end
+    r_names @ strlist_len upto
+        with r in
+            r_on @ r @ da_get r_prep @ r @ da_get and if r_prep @ r @ da_get call end
+        end
+    end
+    t_error @ if 3 ret end
+    in_reals @ strlist_len upto migrate-file end
+    summary
+    t_error @ if 3 ret end
+    t_notes @ if 2 ret end
+    o_mode @ 1 != t_changed @ and if 1 ret end
+    0
+end

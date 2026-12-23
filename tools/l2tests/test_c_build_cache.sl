@@ -1,8 +1,7 @@
-# The compiler under test's (support.sl's l2c-path) build cache and
+# The compiler under test's (support.sl's compiler-path) build cache and
 # incremental steps:
 #
-# * The whole assembly of a compile is kept in <temp>/.l2cache/l2c (l2s's
-#   in .l2cache/l2s).  It is used again only for the same options (-D, -I,
+# * The whole assembly of a compile is kept in <temp>/.l2cache/l2s.  It is used again only for the same options (-D, -I,
 #   code generation switches), while every file the compile read is
 #   unchanged (an edit that keeps the size and modification time counts)
 #   and no file was created where an import looked for one (a file
@@ -47,7 +46,7 @@ end
 # (split at spaces).
 word build-cmd
     with s sn d dn e en in
-        l2c s @ sn @ scratch-path cmd_arg
+        l2s s @ sn @ scratch-path cmd_arg
         "-o" cmd_arg "prog" scratch-path cmd_arg
         "--temp-dir" cmd_arg "build" scratch-path cmd_arg
         "-I" cmd_arg d @ dn @ scratch-path cmd_arg
@@ -189,12 +188,12 @@ test "--no-cache and --clean"
     setup
     "" build
     "--no-cache" build v1-hit? assert-false
-    "build/.l2cache/" target-name str_cat scratch-path is_dir? assert-true
-    l2c "--clean" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg run
+    "build/.l2cache/" "l2s" str_cat scratch-path is_dir? assert-true
+    l2s "--clean" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg run
     code 0 assert=
     out "[info] removed " "build" scratch-path str_cat assert-contains
     "build" scratch-path exists? assert-false
-    l2c "--clean" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg run
+    l2s "--clean" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg run
     out "does not exist" assert-contains
 end
 
@@ -236,7 +235,7 @@ test "the flags line applies on a hit"
     with src sn in
         ""
         2 for
-            l2c src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "-v 1" args run ok
+            l2s src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "-v 1" args run ok
             v1-hit? +flag
             "flagged" prog "LD_LIBRARY_PATH" scratch cmd_env run
             out "42\n" assert-str=
@@ -258,14 +257,13 @@ test "a library the flags line links changed: linked again"
     with src sn in
         "k.c" "long k(long x) { return 2 * x; }\n" write-scratch 2drop
         "cc -c -o k.o k.c && ar rcs libk.a k.o" sh-ok
-        l2c src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg run ok
+        l2s src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg run ok
         "lprog" prog run out "42\n" assert-str=
-        # (l2c links it again each time)
-        l2c src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--no-cache" cmd_arg run ok
-        l2s? if out "is up to date" assert-contains end
+        l2s src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--no-cache" cmd_arg run ok
+        out "is up to date" assert-contains
         "k.c" "long k(long x) { return 3 * x; }\n" write-scratch 2drop
         "sleep 0.01; cc -c -o k.o k.c && rm -f libk.a && ar rcs libk.a k.o" sh-ok
-        l2c src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--no-cache" cmd_arg run ok
+        l2s src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--no-cache" cmd_arg run ok
         out "is up to date" assert-not-contains
         "lprog" prog run out "63\n" assert-str=
     end
@@ -274,7 +272,7 @@ end
 test "runs are not cached"
     setup
     "" build
-    l2c "prog.sl" scratch-path cmd_arg "--script --temp-dir" args "build" scratch-path cmd_arg
+    l2s "prog.sl" scratch-path cmd_arg "--script --temp-dir" args "build" scratch-path cmd_arg
     "-I" cmd_arg "inc" scratch-path cmd_arg "-v 1" args run
     code 0 assert=
     v1-hit? assert-false

@@ -6,8 +6,8 @@ import stdlib.sl
 # in front; `_global` follows. So `counter` is `counter_global` and
 # `line-no` is `line_2dno_global`, a valid label for any word name.
 
-# gvars-hex [* | byte] -> [* | text]
 # `_` and the byte as two lowercase hex digits.
+#gvars-hex [* | byte] -> [* | text]
 word gvars-hex
     "0 1 2 3 4 5 6 7 8 9 a b c d e f" " " string-split swap   # digits byte
     2dup 16 / list-get "_" swap string-append       # digits byte "_h"
@@ -15,8 +15,8 @@ word gvars-hex
 end
 compile-only
 
-# gvars-escape [* | codepoint] -> [* | text]
 # The escapes of the code point's UTF-8 bytes.
+#gvars-escape [* | codepoint] -> [* | text]
 word gvars-escape
     dup 0x80 < if
         gvars-hex
@@ -36,14 +36,14 @@ word gvars-escape
 end
 compile-only
 
-# gvars-digit? [* | codepoint] -> [* | flag]
+#gvars-digit? [* | codepoint] -> [* | flag]
 word gvars-digit?
     dup '0' >= swap '9' <= and
 end
 compile-only
 
-# gvars-label-char? [* | codepoint] -> [* | flag]
 # An ASCII letter, digit or `_`: kept as it is in a label.
+#gvars-label-char? [* | codepoint] -> [* | flag]
 word gvars-label-char?
     dup gvars-digit?
     over 'a' >= 2 pick 'z' <= and or
@@ -52,8 +52,8 @@ word gvars-label-char?
 end
 compile-only
 
-# gvars-label [* | name] -> [* | label]
 # The data label of the global named name.
+#gvars-label [* | name] -> [* | label]
 word gvars-label
     "" source-cursor-new ""                          # cursor out
     over source-cursor-peek gvars-digit? if "_" string-append end

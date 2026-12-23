@@ -378,10 +378,10 @@ end
 
 # ---- Init / Shutdown ----
 
-# hinit [* | heap_bytes] -> [*]
 # A heap of its own: one in use before is let go of, its blocks left as
 # they are (the static region too, then: it stays theirs, and this heap
 # and the later ones map their regions).
+#hinit [* | heap_bytes] -> [*]
 word hinit
     0 __h_free_head!
     0 __h_regions!
@@ -396,8 +396,8 @@ word hinit
     1 __h_init_flag!
 end
 
-# hshutdown [*] -> [*]
 # Releases all allocator regions and resets allocator state.
+#hshutdown [*] -> [*]
 word hshutdown
     _h_regions@
     while dup 0 != do
@@ -649,8 +649,8 @@ word hrealloc
     _threads_on? if __hrealloc_locked else __hrealloc end
 end noinline
 
-# halloc_dump [*] -> [*]
 # Debug helper: print free list blocks and sizes.
+#halloc_dump [*] -> [*]
 word halloc_dump
     "free list:" puts
     __h_free_head@

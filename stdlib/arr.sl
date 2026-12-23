@@ -601,12 +601,12 @@ immediate
 compile-only
 __fw-register
 
-# map [*, list_ptr | callback] -> [*]
 # callback recieves one argument which is gonna
 # be the addr of the element so to get the
 # element value you need to do @ but this also
 # allows you to modify the original list
 # in place from within the callback
+#map [*, list_ptr | callback] -> [*]
 word map
     swap dup @
     for

@@ -68,12 +68,12 @@ end
 # It fails no test (before-all calls it in the runner): eval-host does.
 word eval-host-prebuild
     __eh_exe @ if ret end
-    l2c-path exists? not lib-so exists? not or if ret end
+    compiler-path exists? not lib-so exists? not or if ret end
     "eval_host.sl" eval-host-source write-scratch
     with p pn in
         "eval_host" scratch-path
         with e en in
-            l2c p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+            l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
             "-l" cmd_arg lib-so cmd_arg "-l" cmd_arg "c" cmd_arg run
             code 0 == if
                 e @ en @ __eh_exen! __eh_exe!
@@ -89,7 +89,7 @@ end
 # test is skipped (fails under L2_REQUIRE_TARGET=1) when the compiler or
 # the library is not built, and fails when the host does not build.
 word eval-host
-    l2c-path "the compiler under test (L2C, or tools/build_l2_lib.sh)" require
+    compiler-path "the compiler under test (L2C, or tools/build_l2_lib.sh)" require
     lib-so "the target's eval library (tools/build_l2_lib.sh)" require
     eval-host-prebuild
     __eh_exe @ 0 == if

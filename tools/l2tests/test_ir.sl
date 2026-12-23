@@ -29,7 +29,7 @@
 #
 # Program i is tools/test_ir.py's: made from Python's
 # random.Random(seed * 100003 + i) (mt.sl, pyrandom.sl).  The compiler is
-# the one under test (support.sl's l2c-path: L2C, L2_TARGET).
+# the one under test (support.sl's compiler-path: L2C).
 #
 #   tools/l2tests/run.sh tools/l2tests/test_ir.sl                  # 150 programs, seed 1
 #   L2_IR_N=1000 L2_IR_SEED=7 tools/l2tests/run.sh tools/l2tests/test_ir.sl
@@ -809,7 +809,7 @@ end
 # body went through the SSA form.
 word ir-build
     with nm nmn e en f fn in
-        l2c nm @ nmn @ scratch-path cmd_arg "-o" cmd_arg e @ en @ scratch-path cmd_arg "--no-cache" cmd_arg
+        l2s nm @ nmn @ scratch-path cmd_arg "-o" cmd_arg e @ en @ scratch-path cmd_arg "--no-cache" cmd_arg
         "-l" cmd_arg "libc.so.6" cmd_arg f @ fn @ args "L2_IR_VERIFY" "1" cmd_env run
         err "[ir] body: compiled" contains?
         code if 2000 build-failed rot ret end

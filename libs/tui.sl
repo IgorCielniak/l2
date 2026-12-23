@@ -47,7 +47,11 @@
 # writes the cells that changed since the last render to the terminal,
 # and the cursor (tui_cursor places and shows it, tui_cursor_shape makes
 # it a block, a bar or an underline).  Widths are unicode.sl's: wide
-# characters (CJK, emoji) take two cells; combining marks are dropped.
+# characters (CJK, emoji) take two cells.  A cell holds a whole extended
+# grapheme cluster (unicode.sl's grapheme_*): a base character with its
+# combining marks, a ZWJ emoji sequence, a flag, a variation selector;
+# its width is the cluster's (grapheme_width), and the line editor and
+# the wrapping move by cluster.
 # Rows and columns count from 0.  Colour is left out when NO_COLOR is set
 # or TERM is dumb.  tui_text gives a screen as plain text (tests, a
 # program run without a terminal).  tui_split, tui_percent, tui_hline and
@@ -965,16 +969,17 @@ end
 word tui_cp_width uc_width end
 
 #tui_width [*, addr | len] -> [* | cols]
-# The columns the UTF-8 text takes (a tab counts as one, as tui_put draws
-# it from column 0 only when it lands on a multiple of 8: expand tabs
-# first, tui_expand_tabs, to measure them).
+# The columns the UTF-8 text takes, the sum of its grapheme clusters'
+# (a tab counts as one, as tui_put draws it from column 0 only when it
+# lands on a multiple of 8: expand tabs first, tui_expand_tabs, to
+# measure them).
 word tui_width
     0 with s n w in
         while n @ 0 > do
-            s @ n @ utf8_decode
-            with c size in
-                w w @ c @ tui_cp_width + !
-                s s @ size @ + ! n n @ size @ - !
+            s @ n @ grapheme_len
+            with g in
+                w w @ s @ g @ grapheme_width + !
+                s s @ g @ + ! n n @ g @ - !
             end
         end
         w @
@@ -982,16 +987,16 @@ word tui_width
 end
 
 #tui_fit [*, addr, len | cols] -> [*, addr | len]
-# The longest start of the text that takes at most cols columns (a part
-# of it, not a copy).
+# The longest start of the text that takes at most cols columns, cut
+# between grapheme clusters (a part of it, not a copy).
 word tui_fit
     0 0 with s n max w at in
         while at @ n @ < do
-            s @ at @ + n @ at @ - utf8_decode
-            with c size in
-                w @ c @ tui_cp_width + max @ > if s @ at @ ret end
-                w w @ c @ tui_cp_width + !
-                at at @ size @ + !
+            s @ at @ + n @ at @ - grapheme_len
+            with g in
+                w @ s @ at @ + g @ grapheme_width + max @ > if s @ at @ ret end
+                w w @ s @ at @ + g @ grapheme_width + !
+                at at @ g @ + !
             end
         end
         s @ n @
@@ -1030,6 +1035,48 @@ end
 # A cell is its code point (the low 32 bits; 0 in the second cell of a
 # wide character) and its attribute (the high 32).  A screen holds the
 # cells being drawn (back) and those the terminal shows (front).
+
+# A cell that holds more than one code point has bit 31 set in its low
+# half and the number of its cluster in the rest: the clusters are kept
+# (their UTF-8 text) in a table of the program, which only grows.
+
+const TUI_CLUSTER 0x80000000
+
+global __tui_cl_s           # the clusters' texts (dyn_arr of addresses), or 0
+global __tui_cl_n           # and their lengths
+
+#__tui_cluster_id [*, addr | len] -> [* | id]
+# The number of the cluster with that text (a new one when it is not in
+# the table); 1 and up.
+word __tui_cluster_id
+    __tui_cl_s @ 0 == if 64 da_new __tui_cl_s! 64 da_new __tui_cl_n! end
+    with s n in
+        0
+        while dup __tui_cl_s @ da_len < do
+            __tui_cl_n @ over da_get n @ == if
+                __tui_cl_s @ over da_get s @ n @ memeq if 1 + ret end
+            end
+            1 +
+        end
+        drop
+        __tui_cl_s @ s @ n @ str_copy drop da_push drop
+        __tui_cl_n @ n @ da_push drop
+        __tui_cl_s @ da_len
+    end
+end
+
+#__tui_cluster_text [* | low] -> [*, addr | len]
+# The text of a cell's low half that has TUI_CLUSTER set.
+word __tui_cluster_text
+    TUI_CLUSTER 1 - band 1 -
+    __tui_cl_s @ over da_get swap __tui_cl_n @ swap da_get
+end
+
+#__tui_append_low [*, sb | low] -> [* | sb]
+# Appends what a cell's low half draws: its code point or its cluster.
+word __tui_append_low
+    dup TUI_CLUSTER band if __tui_cluster_text strbuf_append else strbuf_append_utf8 end
+end
 
 struct TuiScreen
     field rows 8
@@ -1141,15 +1188,57 @@ word tui_set
     end
 end
 
+#tui_set_text [*, scr, row, col, addr, len | attr] -> [*]
+# Sets one cell to a grapheme cluster, the UTF-8 text of one or more
+# code points (nothing outside the screen); it should take one column, or
+# two with the cell after it set to 0.
+word tui_set_text
+    with scr r c s n a in
+        r @ 0 < c @ 0 < or if ret end
+        r @ scr @ TuiScreen.rows@ >= c @ scr @ TuiScreen.cols@ >= or if ret end
+        s @ n @ utf8_decode
+        with first size in
+            size @ n @ == if
+                scr @ r @ c @ first @ a @ tui_set
+            else
+                scr @ r @ c @ __tui_cell_addr a @ 32 shl s @ n @ __tui_cluster_id TUI_CLUSTER bor bor !
+            end
+        end
+    end
+end
+
+#__tui_cell_raw [*, scr, row | col] -> [* | cell]
+# The cell as stored (the caller checks the bounds).
+word __tui_cell_raw __tui_cell_addr @ end
+
 #tui_cell [*, scr, row | col] -> [*, cp | attr]
-# A cell's code point (0 for the second half of a wide character) and
-# attribute; -1 0 outside the screen.
+# A cell's code point (0 for the second half of a wide character; the
+# first code point of a cluster) and attribute; -1 0 outside the screen.
 word tui_cell
     with scr r c in
         r @ 0 < c @ 0 < or if -1 0 ret end
         r @ scr @ TuiScreen.rows@ >= c @ scr @ TuiScreen.cols@ >= or if -1 0 ret end
         scr @ r @ c @ __tui_cell_addr @
-        dup 4294967295 band swap 32 shr
+        dup 4294967295 band
+        dup TUI_CLUSTER band if __tui_cluster_text utf8_decode drop end
+        swap 32 shr
+    end
+end
+
+#tui_cell_text [*, scr, row | col] -> [*, addr | len]
+# The text of a cell's grapheme cluster (UTF-8; "" for a blank cell, the
+# second half of a wide one, or outside the screen), a new string.
+word tui_cell_text
+    with scr r c in
+        r @ 0 < c @ 0 < or if "" str_copy ret end
+        r @ scr @ TuiScreen.rows@ >= c @ scr @ TuiScreen.cols@ >= or if "" str_copy ret end
+        32 strbuf_new
+        with sb in
+            scr @ r @ c @ __tui_cell_addr @ 4294967295 band
+            dup 0 != if sb @ swap __tui_append_low drop else drop end
+            sb @
+        end
+        strbuf_detach
     end
 end
 
@@ -1202,34 +1291,46 @@ word tui_cursor_shape 0 max 6 min TuiScreen.cshape! end
 #tui_put_clip [*, scr, row, col, addr, len, attr | maxcol] -> [* | col]
 # Draws the UTF-8 text from the cell on, in the attribute, up to column
 # maxcol (not included) and the screen's edge: the column after the last
-# cell drawn.  A wide character that does not fit is left out (and so is
-# what follows it), combining marks are dropped, a tab takes the cells up
-# to the next column that is a multiple of 8, and other control
-# characters show as ?.
+# cell drawn.  Each grapheme cluster (a character with its combining
+# marks, an emoji sequence, a flag) takes one cell, or two cells when it
+# is wide.  A wide cluster that does not fit is left out (and so is what
+# follows it), a cluster of no width (marks alone) is dropped, a tab
+# takes the cells up to the next column that is a multiple of 8, and
+# other control characters show as ?.
 word tui_put_clip
     with scr r c s n a mx in
         mx mx @ scr @ TuiScreen.cols@ min !
         r @ 0 < r @ scr @ TuiScreen.rows@ >= or if c @ ret end
         while n @ 0 > do
-            s @ n @ utf8_decode
-            with cp size in
-                s s @ size @ + ! n n @ size @ - !
-                cp @ 9 == if
-                    c @ 8 / 1 + 8 * mx @ min
-                    while dup c @ > do scr @ r @ c @ 32 a @ tui_set c c @ 1 + ! end
-                    drop
-                    continue
-                end
-                cp @ 32 < cp @ 127 == or if cp 63 ! end
-                cp @ tui_cp_width
-                with w in
-                    w @ 0 > if
-                        c @ w @ + mx @ > if c @ ret end
-                        c @ 0 >= if
-                            scr @ r @ c @ cp @ a @ tui_set
-                            w @ 2 == if scr @ r @ c @ 1 + 0 a @ tui_set end
+            s @ n @ grapheme_len
+            with g in
+                s @ n @ utf8_decode drop
+                with cp in
+                    s @ g @ grapheme_width s @
+                    with w gs in
+                        s s @ g @ + ! n n @ g @ - !
+                        cp @ 9 == g @ 1 == and if
+                            c @ 8 / 1 + 8 * mx @ min
+                            while dup c @ > do scr @ r @ c @ 32 a @ tui_set c c @ 1 + ! end
+                            drop
+                            continue
                         end
-                        c c @ w @ + !
+                        g @ 1 == if
+                            cp @ 32 < cp @ 127 == or if cp 63 ! end
+                            w cp @ tui_cp_width !
+                        end
+                        w @ 0 > if
+                            c @ w @ + mx @ > if c @ ret end
+                            c @ 0 >= if
+                                g @ 1 == if
+                                    scr @ r @ c @ cp @ a @ tui_set
+                                else
+                                    scr @ r @ c @ gs @ g @ a @ tui_set_text
+                                end
+                                w @ 2 == if scr @ r @ c @ 1 + 0 a @ tui_set end
+                            end
+                            c c @ w @ + !
+                        end
                     end
                 end
             end
@@ -1271,7 +1372,12 @@ word tui_attr_range
             with x in
                 scr @ r @ x @ tui_cell
                 with cp old in
-                    cp @ 0 >= if scr @ r @ x @ cp @ a @ tui_set end
+                    cp @ 0 >= if
+                        scr @ r @ x @ __tui_cell_raw 4294967295 band
+                        with low in
+                            scr @ r @ x @ __tui_cell_addr a @ 32 shl low @ bor !
+                        end
+                    end
                 end
             end
         end
@@ -1290,8 +1396,8 @@ word tui_text
                     sb @ strbuf_len
                     with start in
                         scr @ TuiScreen.cols@ upto
-                            scr @ r @ rot tui_cell drop
-                            dup 0 > if sb @ swap strbuf_append_utf8 sb swap ! else drop end
+                            scr @ r @ rot __tui_cell_raw 4294967295 band
+                            dup 0 > if sb @ swap __tui_append_low sb swap ! else drop end
                         end
                         # (the spaces at the end of the row)
                         while sb @ strbuf_len start @ > sb @ strbuf_data sb @ strbuf_len + 1 - c@ 32 == and do
@@ -1350,7 +1456,7 @@ word __tui_render_row
                                     sb @ cell @ 32 shr __tui_sgr sb swap !
                                     cur cell @ 32 shr !
                                 end
-                                sb @ cell @ 4294967295 band strbuf_append_utf8 sb swap !
+                                sb @ cell @ 4294967295 band __tui_append_low sb swap !
                             end
                             fr @ i @ cells + cell @ !
                         end
@@ -1460,12 +1566,16 @@ word __tui_wrap_line
                 at @ -1 0
                 with avail p sp col in
                     while p @ le @ < do
-                        s @ p @ + le @ p @ - utf8_decode
+                        s @ p @ + le @ p @ - utf8_decode drop
+                        s @ p @ + le @ p @ - grapheme_len
                         with c size in
-                            c @ 32 == p @ at @ > and p @ ls @ lead @ + > and if sp p @ ! end
-                            col @ c @ tui_cp_width + avail @ > if break end
-                            col col @ c @ tui_cp_width + !
-                            p p @ size @ + !
+                            s @ p @ + size @ grapheme_width
+                            with cw in
+                                c @ 32 == p @ at @ > and p @ ls @ lead @ + > and if sp p @ ! end
+                                col @ cw @ + avail @ > if break end
+                                col col @ cw @ + !
+                                p p @ size @ + !
+                            end
                         end
                     end
                     p @ le @ >= if
@@ -1474,7 +1584,7 @@ word __tui_wrap_line
                     elif sp @ 0 >= if
                         p sp @ !
                     elif p @ at @ == if
-                        s @ p @ + le @ p @ - utf8_decode nip p p @ rot + !
+                        s @ p @ + le @ p @ - grapheme_len p p @ rot + !
                     end
                     rows @ at @ da_push s @ at @ p @ __tui_row_end at @ - da_push
                     cont @ if ind @ else 0 end da_push rows swap !
@@ -2296,21 +2406,27 @@ word __tui_sb_delete
 end
 
 #__tui_prev_cp [*, addr | at] -> [* | at]
-# The start of the code point before byte at (0 at the start).
+# The start of the grapheme cluster before byte at (0 at the start).
 word __tui_prev_cp
     with s at in
         at @ 0 <= if 0 ret end
-        at @ 1 -
-        while dup 0 > s @ 2 pick + c@ 192 band 128 == and do 1 - end
+        0
+        with p in
+            while p @ s @ + at @ p @ - grapheme_len p @ + at @ < do
+                p p @ s @ p @ + at @ p @ - grapheme_len + !
+            end
+            p @
+        end
     end
 end
 
 #__tui_next_cp [*, addr, len | at] -> [* | at]
-# The start of the code point after the one at byte at (len at the end).
+# The start of the grapheme cluster after the one at byte at (len at the
+# end).
 word __tui_next_cp
     with s n at in
         at @ n @ >= if n @ ret end
-        s @ at @ + n @ at @ - utf8_decode nip at @ +
+        s @ at @ + n @ at @ - grapheme_len at @ +
     end
 end
 
@@ -2405,9 +2521,9 @@ word tui_input_draw
                 0 0
                 with at x in
                     while at @ n @ < x @ inp @ TuiInput.scroll@ < and do
-                        s @ at @ + n @ at @ - utf8_decode
-                        with cp size in
-                            x x @ cp @ tui_cp_width + ! at at @ size @ + !
+                        s @ at @ + n @ at @ - grapheme_len
+                        with size in
+                            x x @ s @ at @ + size @ grapheme_width + ! at at @ size @ + !
                         end
                     end
                     scr @ r @ c @ x @ inp @ TuiInput.scroll@ - + s @ at @ + n @ at @ - a @ c @ w @ + tui_put_clip drop

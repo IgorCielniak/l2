@@ -3312,15 +3312,16 @@ word docs-line
             end
             ret
         end
-        # (a definition: inline word, word, :asm or macro, then its name)
+        # (a definition: inline word, inline :asm, word, :asm or macro, then its name)
         ra @ rn @
         while dup 0 > if over c@ dup 32 == swap 9 == or else 0 end do 1 - swap 1 + swap end
         0 0
         with t tl ka kn in
-            t @ tl @ "inline word " starts_with? if ka t @ 12 + ! kn tl @ 12 - ! else
-            t @ tl @ "word " starts_with? if ka t @ 5 + ! kn tl @ 5 - ! else
-            t @ tl @ ":asm " starts_with? if ka t @ 5 + ! kn tl @ 5 - ! else
-            t @ tl @ "macro " starts_with? if ka t @ 6 + ! kn tl @ 6 - ! end end end end
+            t @ tl @ "inline word " starts_with? if ka t @ 12 + ! kn tl @ 12 - !
+            elif t @ tl @ "inline :asm " starts_with? if ka t @ 12 + ! kn tl @ 12 - !
+            elif t @ tl @ "word " starts_with? if ka t @ 5 + ! kn tl @ 5 - !
+            elif t @ tl @ ":asm " starts_with? if ka t @ 5 + ! kn tl @ 5 - !
+            elif t @ tl @ "macro " starts_with? if ka t @ 6 + ! kn tl @ 6 - ! end
             ka @ if
                 while kn @ 0 > if ka @ c@ isc-space? else 0 end do ka ka @ 1 + ! kn kn @ 1 - ! end
                 0

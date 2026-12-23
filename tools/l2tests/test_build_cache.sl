@@ -1,5 +1,5 @@
 # The compiler's build cache, in the compiler under test (support.sl's
-# l2c-path): one entry per option set (switching options back and forth
+# compiler-path): one entry per option set (switching options back and forth
 # hits), L2_CACHE_DIR (a shared cache), the size limit (L2_CACHE_MAX_MB,
 # least recently used first), and reproducible builds: the same program
 # gives byte-identical executables whatever the build directory or output
@@ -67,7 +67,7 @@ end
 test "the size limit drops the least recently used first"
     program
     # three old 1 MB entries in the target's directory of the cache
-    "lru/" target-name str_cat mkdir-scratch
+    "lru/" "l2s" str_cat mkdir-scratch
     with sub subn in
         3 upto
             with i in

@@ -1,5 +1,5 @@
 # Compile-time code tools and limits, in the compiler under test
-# (support.sl's l2c-path): --ct-time-limit and --ct-memory-limit end a
+# (support.sl's compiler-path): --ct-time-limit and --ct-memory-limit end a
 # runaway compile with a diagnostic; --ct-profile counts the words
 # compile-time code runs; --ct-break reports the stack and the calls;
 # compile-time I/O and the build cache (a file a compile-time C call opens
@@ -116,7 +116,7 @@ word main e 0 end
     write-scratch 2drop
     # a file compile-time code opens is an input
     "" "fo.sl" cached? +flag "fo.sl" cached? +flag "01" assert-str=
-    "data.txt" "changed for " target-name str_cat "\n" str_cat write-scratch 2drop
+    "data.txt" "changed for " "l2s" str_cat "\n" str_cat write-scratch 2drop
     "" "fo.sl" cached? +flag "fo.sl" cached? +flag "01" assert-str=
     # the environment and output make a build uncacheable
     "" "env.sl" cached? +flag "env.sl" cached? +flag "00" assert-str=

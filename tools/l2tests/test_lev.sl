@@ -52,7 +52,7 @@ word lev
             __lev_args @ if __lev_args @ strlist_len upto __lev_args @ swap strlist_get cmd_arg end end
             fa @ fn @ cmd_arg
             # (its L2 tree, and the compiler under test for :check)
-            "--compiler" cmd_arg l2c-path cmd_arg "L2_ROOT" root cmd_env
+            "--compiler" cmd_arg compiler-path cmd_arg "L2_ROOT" root cmd_env
             # (the clipboard lev's own, its state in the scratch directory)
             "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env
             __lev_init @ if "-u" cmd_arg __lev_init @ dup strlen cmd_arg end
@@ -1731,9 +1731,7 @@ test "on a pseudo-terminal: a script's exit, a fault and Ctrl-C give the termina
         sh
         out "rc=137" assert-contains out "\e[?1049l" assert-contains
         # (a fault and a runaway script stopped, lev goes on: l2s's eval
-        # library, where a script's code is the editor's; l2c's runs it in
-        # its VM)
-        target "l2c" streq if ret end
+        # library, where a script's code is the editor's)
         # (Ctrl-C a key until the script runs: sent well after it starts)
         "(sleep 0.5; printf ':l2 0 @\\r'; sleep 2; printf ':l2 begin again\\r'; sleep 2; printf '\\003'; sleep 0.5; printf 'ihi\\033:wq\\r'; sleep 0.5) | "
         "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p @ pn @ str_cat " -u NONE t.txt\" /dev/null" str_cat
@@ -1781,7 +1779,7 @@ test "the keys fuzzed: no crash, no hang (a fixed seed; LEV_FUZZ_RUNS and LEV_FU
                 "--screen" cmd_arg rows @ int>str str_copy 2dup >r >r "x" str_cat cols @ int>str str_cat r> r> str_free
                 with sa sn in sa @ sn @ cmd_arg sa @ sn @ str_free end
                 "--keys" cmd_arg ka @ kn @ cmd_arg "-u" cmd_arg "NONE" cmd_arg "e.txt" cmd_arg
-                "--compiler" cmd_arg l2c-path cmd_arg "L2_ROOT" root cmd_env
+                "--compiler" cmd_arg compiler-path cmd_arg "L2_ROOT" root cmd_env
                 "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env
                 scratch cmd_cwd
                 dup cmd_capture

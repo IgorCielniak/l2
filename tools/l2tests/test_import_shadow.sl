@@ -1,7 +1,7 @@
 # `import name.sl` finding a file next to the importer that has the name
 # of a module on the include path (a stdlib module) warns: the local file
 # hides the module.  `import ./name.sl` asks for the local file and does
-# not warn.  Checked on the compiler under test (support.sl's l2c-path),
+# not warn.  Checked on the compiler under test (support.sl's compiler-path),
 # with and without the build cache (its directory in the test's scratch
 # directory), the files in the scratch directory.
 #
@@ -25,7 +25,7 @@ end
 # settings; it must succeed and print 42.
 word script
     with d dn n nn f fn in
-        d @ dn @ l2c-in n @ nn @ scratch-path cmd_arg "--script" cmd_arg f @ fn @ args
+        d @ dn @ l2s-in n @ nn @ scratch-path cmd_arg "--script" cmd_arg f @ fn @ args
         "--temp-dir" cmd_arg "t" scratch-path cmd_arg target-env run ok
         out "42\n" assert-contains
     end

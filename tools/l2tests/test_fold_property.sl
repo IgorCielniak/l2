@@ -5,7 +5,7 @@
 # `compile-time main` directive), and those results are what x86-64
 # gives (each word is modelled here); the folded build leaves no
 # arithmetic instruction in the expressions' words.  The compiler is the
-# one under test (support.sl's l2c-path: L2C, L2_TARGET).  Divisors are
+# one under test (support.sl's compiler-path: L2C).  Divisors are
 # never 0 or -1 (those trap, as in C).
 #
 # The expressions are tools/test_fold_property.py's: made from Python's
@@ -387,7 +387,7 @@ word fold-build
             end
             with p pn in
                 f @ fn @ "--no-artifact" contains? if
-                    l2c p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
+                    l2s p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
                     f @ fn @ args run
                     code if "exited " code int>s str_cat "\n" str_cat err 2000 char-tail str_cat fail-test end
                     out str_copy 0 ret
@@ -395,10 +395,10 @@ word fold-build
                 # the program, then its asm
                 tag @ tagn @ scratch-path tag @ tagn @ ".asm" str_cat scratch-path
                 with e en asm asmn in
-                    l2c p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
+                    l2s p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
                     f @ fn @ args "-o" cmd_arg e @ en @ cmd_arg run
                     code if "compile failed\n" err 2000 char-tail str_cat fail-test end
-                    l2c p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
+                    l2s p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
                     f @ fn @ args "--emit-asm" cmd_arg "-o" cmd_arg asm @ asmn @ cmd_arg run
                     code if "compile failed (--emit-asm)\n" err 2000 char-tail str_cat fail-test end
                     e @ en @ cmd_new 60000 cmd_timeout run
@@ -423,7 +423,7 @@ test-each "expressions give the model's values" ( "" ) ( "--no-folding" ) ( "-O0
                     left @ strlist_len if
                         "not folded: " left @ strlist_len int>s str_cat " arithmetic instructions left (" str_cat
                         left @ uniq ", " join str_cat ")" str_cat ""
-                        target-name " default" str_cat "the default build folds every expression" _l2t_streq
+                        "l2s" " default" str_cat "the default build folds every expression" _l2t_streq
                     end
                 end
                 o @ on @ split_ws 0
@@ -438,7 +438,7 @@ test-each "expressions give the model's values" ( "" ) ( "--no-folding" ) ( "-O0
                                     h @ hn @ w @ wn @ streq not if
                                         wrong @ 10 < "L2_FOLD_VERBOSE" env-set? or if
                                             h @ hn @ w @ wn @
-                                            target-name " " str_cat f @ fn @ dup 0 == if 2drop "default" end str_cat
+                                            "l2s" " " str_cat f @ fn @ dup 0 == if 2drop "default" end str_cat
                                             ": e" str_cat i @ int>s str_cat
                                             c @ @ c @ 8 + @
                                             _l2t_streq

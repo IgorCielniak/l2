@@ -26,9 +26,9 @@ end
 #__salloc_locked [* | size] -> [* | ptr]
 word __salloc_locked __sma_lock _tls_lock __salloc __sma_lock _tls_unlock end noinline
 
-# salloc [* | size] -> [* | ptr]
 # (a test and a jump: the locked call a word of its own, so that a
 # caller's code holds no copy of it)
+#salloc [* | size] -> [* | ptr]
 word salloc
     _threads_on? if __salloc_locked else __salloc end
 end noinline
@@ -49,7 +49,7 @@ end
 #__sfree_locked [* | ptr] -> [*]
 word __sfree_locked __sma_lock _tls_lock __sfree __sma_lock _tls_unlock end noinline
 
-# sfree [* | ptr] -> [*]
+#sfree [* | ptr] -> [*]
 word sfree
     _threads_on? if __sfree_locked else __sfree end
 end noinline
@@ -82,8 +82,8 @@ word __sfree
     2drop drop              # not a block of ours
 end
 
-# srealloc [*, ptr | new_size] -> [* | new_ptr]
 # 0 when ptr is not a block of ours.
+#srealloc [*, ptr | new_size] -> [* | new_ptr]
 word srealloc
     _threads_on? if __srealloc_locked else __srealloc end
 end noinline
@@ -136,7 +136,7 @@ word __sma_defrag
     blocks 8 + swap !
 end
 
-# salloc_dump [*] -> [*]
+#salloc_dump [*] -> [*]
 word salloc_dump
     blocks @ "blocks count: " write_buf puti cr cr
     blocks 8 + @ dup "blocks buffer ptr: " write_buf puti cr cr

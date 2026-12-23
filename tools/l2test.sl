@@ -286,7 +286,6 @@ global g_docdir
 global g_docdirn
 global g_compiler           # the compiler's path
 global g_compilern
-global g_libl2              # --libl2: 1 for l2c's library (main.c's), 0 for l2s's
 global g_qemu               # the emulator programs run under on an ARM host, or 0
 global g_qemun
 global g_flags              # --flags, split (a string list)
@@ -1944,7 +1943,7 @@ word compile
         c @ Case.libs@ strlist_len for
             c @ Case.libs@ c @ Case.libs@ strlist_len r@ - strlist_get
             with l ln in
-                # (libl2 named by its path is the library --libl2 chose,
+                # (libl2 named by its path is the library the use_l2 cases link,
                 # which comes with the use_l2 ones)
                 l @ ln @ "build/libl2.a" streq l @ ln @ "build/libl2eval.a" streq or c @ Case.usel2@ and
                 not if "-l" strlist_push l @ ln @ strlist_push end
@@ -2031,15 +2030,14 @@ word find-cc
 end
 
 #libl2-path [*] -> [*, addr | len]
-# The static libl2 the use_l2 cases link: build/libl2s.a (l2s's, the
-# default) or build/libl2c.a (main.c's, --libl2 l2c).
+# The static libl2 the use_l2 cases link: build/libl2s.a.
 word libl2-path
-    g_root @ g_rootn @ g_libl2 @ if "build/libl2c.a" else "build/libl2s.a" end join-path
+    g_root @ g_rootn @ "build/libl2s.a" join-path
 end
 
 #native-libs [* | c] -> [*, libs | ok]
 # Builds the case's C fixture (NAME.c next to it) or names libl2 (the
-# library --libl2 chose): the libraries to link; ok 0 when that failed (the
+# library the use_l2 cases link): the libraries to link; ok 0 when that failed (the
 # note says why).
 word native-libs
     with c in
@@ -2675,15 +2673,10 @@ word l2s-newest
 end
 
 #build-libl2 [*] -> [* | proc]
-# Builds the library --libl2 chose when it is stale: l2c's by make (when
-# main.c is newer), l2s's by tools/build_libl2s.sh when build/libl2s.a or
+# Builds libl2 by tools/build_libl2s.sh when build/libl2s.a or
 # build/libl2s.so is missing or older than l2s or its sources; the result
 # of the build (0 when nothing needed one).
 word build-libl2
-    g_libl2 @ if
-        strlist_new "make" strlist_push "-s" strlist_push "build/libl2c.a" strlist_push "build/libl2c.so" strlist_push
-        g_base_env @ 0 -1 -1 run ret
-    end
     g_root @ g_rootn @ "build/libl2s.a" join-path g_root @ g_rootn @ "build/libl2s.so" join-path
     with a an so son in
         a @ an @ exists so @ son @ exists and if
@@ -2696,9 +2689,9 @@ word build-libl2
 end
 
 #ensure-libl2 [* | cases] -> [*]
-# Builds libl2 (build/libl2s.* or, with --libl2 l2c, build/libl2c.*) when
+# Builds libl2 (build/libl2s.*) when
 # a selected case that runs (not skipped, its metadata right) needs it and
-# it is stale, under build/libl2s.build-lock or build/libl2c.build-lock as
+# it is stale, under build/libl2s.build-lock as
 # test.py takes them (runs side by side share build/); a failure is the
 # result of every case that links it.
 word ensure-libl2
@@ -2709,13 +2702,13 @@ word ensure-libl2
         end
         not if ret end
         g_root @ g_rootn @ "build" join-path str_copy mkdir_p drop
-        g_root @ g_rootn @ g_libl2 @ if "build/libl2c.build-lock" else "build/libl2s.build-lock" end join-path
+        g_root @ g_rootn @ "build/libl2s.build-lock" join-path
         str_copy drop 0x80241 420 syscall.open
         dup 0 >= if dup 2 syscall.flock drop end
         with lk in
             build-libl2 dup if
                 dup Proc.code@ if
-                    format-proc g_libl2 @ if "failed to build l2 library:\n" else "failed to build libl2s:\n" end
+                    format-proc "failed to build libl2s:\n"
                     2swap str_cat g_l2_failuren! g_l2_failure!
                 else drop end
             else drop end
@@ -2856,9 +2849,8 @@ word usage
     "  patterns              glob or substring filters for case names\n" out
     "  -j, --jobs N          cases at once (default: the CPUs)\n" out
     "  --compiler PATH       the compiler to test (default: $L2C, else selfhost/l2s)\n" out
-    "  --libl2 l2s|l2c       the libl2 the use_l2 cases link: l2s's (build/libl2s.a, by\n" out
-    "                        tools/build_libl2s.sh; the default) or main.c's, retired (build/libl2c.a,\n" out
-    "                        by make l2c)\n" out
+    "  --libl2 l2s           the libl2 the use_l2 cases link (build/libl2s.a, by\n" out
+    "                        tools/build_libl2s.sh; the only one)\n" out
     "  --flags \"FLAGS\"       compiler flags for every case (the asm checks are then skipped)\n" out
     "  --build-dir DIR       directory for compiled programs (default build)\n" out
     "  --tests-dir DIR       directory of .sl cases (default tests)\n" out
@@ -2976,9 +2968,8 @@ word handle-arg
         a @ an @ "--compiler" opt-value if str_copy g_compilern! g_compiler! ret end 2drop
         a @ an @ "--flags" opt-value if set-flags ret end 2drop
         a @ an @ "--libl2" opt-value if
-            2dup "l2c" streq if 2drop 1 g_libl2! ret end
-            2dup "l2s" streq if 2drop 0 g_libl2! ret end
-            "argument --libl2: invalid choice: '" 2swap "' (choose from l2c, l2s)" s+3 arg-error ret
+            2dup "l2s" streq if 2drop ret end
+            "argument --libl2: invalid choice: '" 2swap "' (choose from l2s)" s+3 arg-error ret
         end 2drop
         a @ an @ "--build-dir" opt-value if g_bdn! g_bd! ret end 2drop
         a @ an @ "--tests-dir" opt-value if g_tdn! g_td! ret end 2drop

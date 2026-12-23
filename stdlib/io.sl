@@ -30,7 +30,7 @@ end
 # One step of read_all / write_all: the new (total, go) pair for a
 # syscall result n.  EINTR retries; 0 or an error ends the loop, and an
 # error is kept only when nothing was transferred.
-# io-transfer-step [*, total | n] -> [*, total' | go]
+#io-transfer-step [*, total | n] -> [*, total' | go]
 word io-transfer-step
     with total n in
         n @ 0 > if

@@ -546,7 +546,7 @@ map on the stack below their result, so they chain:
 | Word | Effect |
 |---|---|
 | `hm_new` | `[* \| cap_hint] -> [* \| hm]` |
-| `hm_set` | `[*, hm, key \| val] -> [* \| hm]` |
+| `hm_set` | `[*, hm, key \| val] -> [* \| hm]`: the same `hm` (its address does not change when the map grows) |
 | `hm_get` | `[*, hm \| key] -> [*, hm, val \| found]` (`val` is 0 when not found) |
 | `hm_has?` | `[*, hm \| key] -> [*, hm \| flag]` |
 | `hm_remove` | `[*, hm \| key] -> [*, hm \| deleted]` |

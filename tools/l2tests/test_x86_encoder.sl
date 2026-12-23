@@ -1,5 +1,5 @@
 # The own assembler's encoder against NASM, instruction by instruction, in
-# the compiler under test (support.sl's l2c-path).
+# the compiler under test (support.sl's compiler-path).
 #
 # Every template of the x86-64 instruction table (selfhost/l2s_ssa_c.sl's
 # x86_table_text: the table tools/gen_x86_table.sl makes from NASM's
@@ -575,7 +575,7 @@ end
 word own-bytes
     with sl t tn in
         t @ tn @ "probe.txt" path_join sl @ "\n" join "\n" str_cat file_write drop
-        l2c "L2_ASM_PROBE" t @ tn @ "probe.txt" path_join cmd_env run
+        l2s "L2_ASM_PROBE" t @ tn @ "probe.txt" path_join cmd_env run
         out lines
     end
 end
@@ -644,7 +644,7 @@ end
 
 @timeout 1800000
 test "nasm's bytes"
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     "nasm" have? not if "needs nasm" skip-test end
     require-nasm-reference
     "L2_X86_SEED" 1 env-int "L2_X86_FUZZ" 20000 env-int compare

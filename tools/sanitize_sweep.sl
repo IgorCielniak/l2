@@ -34,7 +34,7 @@ word set-root
     else
         path_dir path_dir
     end
-    sw_root_n swap ! sw_root swap !
+    sw_root_n! sw_root!
 end
 
 #root-path [*, rel | rel_len] -> [*, addr | len]
@@ -46,7 +46,7 @@ word root-path sw_root @ sw_root_n @ 2swap path_join end
 word visit
     DT_REG != if 2drop ret end
     2dup ".sl" ends_with? if
-        str_copy sw_found @ -rot strlist_push sw_found swap !
+        str_copy sw_found @ -rot strlist_push sw_found!
     else
         2drop
     end
@@ -80,15 +80,15 @@ end
 #add-program [*, path, path_len | args] -> [*]
 word add-program
     with pa pn args in
-        sw_files @ pa @ pn @ strlist_push sw_files swap !
-        sw_args @ args @ da_push sw_args swap !
+        sw_files @ pa @ pn @ strlist_push sw_files!
+        sw_args @ args @ da_push sw_args!
     end
 end
 
 #programs [*] -> [*]
 # tests/**/*.sl, then tools/diagnostic_cases/*.sl, each sorted.
 word programs
-    strlist_new sw_found swap !
+    strlist_new sw_found!
     "tests" root-path &visit walk drop
     sw_found @ strlist_sort
     with sl in
@@ -236,7 +236,7 @@ end
 word main
     set-root
     "build/asan/l2c" root-path exists? not if "build/asan/l2c is missing: run make asan" puts 2 ret end
-    strlist_new sw_files swap ! 16 da_new sw_args swap !
+    strlist_new sw_files! 16 da_new sw_args!
     0 0
     with leaks given in
         1

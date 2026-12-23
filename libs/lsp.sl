@@ -93,11 +93,11 @@ global __lsp_idle       # the idle handler, or 0
 # The tables, the first time.
 word __lsp_init
     __lsp_requests @ if ret end
-    32 smap_new __lsp_requests swap ! 32 smap_new __lsp_notes swap !
-    16 smap_new __lsp_docs swap ! strlist_new __lsp_doc_uris swap !
-    16 da_new __lsp_doc_texts swap ! 16 da_new __lsp_doc_vers swap !
-    65536 strbuf_new __lsp_in swap !
-    __lsp_next_id 1 !
+    32 smap_new __lsp_requests! 32 smap_new __lsp_notes!
+    16 smap_new __lsp_docs! strlist_new __lsp_doc_uris!
+    16 da_new __lsp_doc_texts! 16 da_new __lsp_doc_vers!
+    65536 strbuf_new __lsp_in!
+    1 __lsp_next_id!
 end
 
 #lsp_on_request [*, method, method_len | handler] -> [*]
@@ -105,7 +105,7 @@ end
 word lsp_on_request
     __lsp_init
     with a n f in
-        __lsp_requests @ a @ n @ f @ smap_set __lsp_requests swap !
+        __lsp_requests @ a @ n @ f @ smap_set __lsp_requests!
     end
 end
 
@@ -114,7 +114,7 @@ end
 word lsp_on_notify
     __lsp_init
     with a n f in
-        __lsp_notes @ a @ n @ f @ smap_set __lsp_notes swap !
+        __lsp_notes @ a @ n @ f @ smap_set __lsp_notes!
     end
 end
 
@@ -123,25 +123,25 @@ end
 # server waits for the next) and before shutdown is answered: work put
 # off until the client stops sending, such as diagnostics after a burst
 # of changes.
-word lsp_on_idle __lsp_idle swap ! end
+word lsp_on_idle __lsp_idle! end
 
 #lsp_capabilities [* | caps] -> [*]
 # The capabilities initialize answers with (a JSON object, the library's
 # from then on).
-word lsp_capabilities __lsp_caps swap ! end
+word lsp_capabilities __lsp_caps! end
 
 #lsp_server_info [*, name, name_len, version | version_len] -> [*]
 # The serverInfo initialize answers with.
 word lsp_server_info
-    str_copy __lsp_version_n swap ! __lsp_version swap !
-    str_copy __lsp_name_n swap ! __lsp_name swap !
+    str_copy __lsp_version_n! __lsp_version!
+    str_copy __lsp_name_n! __lsp_name!
 end
 
 #lsp_fail [*, code, message | message_len] -> [*]
 # Answers the request being handled with this error (what its handler
 # returns is dropped).
 word lsp_fail
-    str_copy __lsp_err_n swap ! __lsp_err_msg swap ! __lsp_err_code swap !
+    str_copy __lsp_err_n! __lsp_err_msg! __lsp_err_code!
 end
 
 # ---------------------------------------------------------------------------
@@ -157,9 +157,9 @@ word __lsp_fill
         __lsp_in_at @ 0 > if
             sb @ strbuf_data dup __lsp_in_at @ + sb @ strbuf_len __lsp_in_at @ - memmove
             sb @ sb @ strbuf_len __lsp_in_at @ - strbuf_truncate drop
-            __lsp_in_at 0 !
+            0 __lsp_in_at!
         end
-        sb @ 65536 strbuf_reserve __lsp_in swap !
+        sb @ 65536 strbuf_reserve __lsp_in!
         sb __lsp_in @ !
         0 sb @ strbuf_data sb @ strbuf_len + 65536 syscall.read
         dup 0 <= if drop 0 ret end
@@ -301,7 +301,7 @@ word lsp_request
         __lsp_message "id" 2 pick json_new_int json_set "method" a @ n @ json_new_str json_set
         p @ if "params" p @ json_set end
         __lsp_send
-        __lsp_next_id __lsp_next_id @ 1 + !
+        1 __lsp_next_id+!
     end
 end
 
@@ -543,10 +543,10 @@ word __lsp_open
             ua @ un @ str_copy
             with ca cn in
                 __lsp_doc_uris @ strlist_len
-                __lsp_doc_uris @ ca @ cn @ strlist_push __lsp_doc_uris swap !
-                __lsp_docs @ ca @ cn @ 3 pick smap_set __lsp_docs swap !
-                __lsp_doc_texts @ 0 da_push __lsp_doc_texts swap !
-                __lsp_doc_vers @ 0 da_push __lsp_doc_vers swap !
+                __lsp_doc_uris @ ca @ cn @ strlist_push __lsp_doc_uris!
+                __lsp_docs @ ca @ cn @ 3 pick smap_set __lsp_docs!
+                __lsp_doc_texts @ 0 da_push __lsp_doc_texts!
+                __lsp_doc_vers @ 0 da_push __lsp_doc_vers!
             end
         end
         with i in
@@ -643,7 +643,7 @@ word __lsp_initialize
     drop
     __lsp_caps @ dup 0 == if drop json_new_object end
     dup "textDocumentSync" json_get 0 == if "textDocumentSync" 2 json_new_int json_set end
-    __lsp_caps 0 !
+    0 __lsp_caps!
     with caps in
         json_new_object "capabilities" caps @ json_set
         __lsp_name @ if
@@ -660,7 +660,7 @@ end
 # A request answered.
 word __lsp_request
     with id a n p in
-        __lsp_err_code 0 !
+        0 __lsp_err_code!
         __lsp_state @ 0 == a @ n @ "initialize" streq not and if
             id @ 0 LSP_SERVER_NOT_INITIALIZED "the server is not initialized" __lsp_error_node __lsp_respond ret
         end
@@ -670,12 +670,12 @@ word __lsp_request
         a @ n @ "initialize" streq if
             # (the server's own handler sees the params; the library answers)
             __lsp_requests @ "initialize" smap_get if nip p @ swap call json_free else 2drop end
-            __lsp_state 1 ! id @ p @ __lsp_initialize 0 __lsp_respond ret
+            1 __lsp_state! id @ p @ __lsp_initialize 0 __lsp_respond ret
         end
         a @ n @ "shutdown" streq if
             # (the work put off, done before the server stops)
             __lsp_idle @ if __lsp_idle @ call end
-            __lsp_state 2 ! id @ 0 0 __lsp_respond ret
+            2 __lsp_state! id @ 0 0 __lsp_respond ret
         end
         __lsp_requests @ a @ n @ smap_get rot drop not if
             drop id @ 0 LSP_METHOD_NOT_FOUND "method not found: " a @ n @ str_cat __lsp_error_node __lsp_respond ret
@@ -744,7 +744,7 @@ word __lsp_free
     __lsp_in @ strbuf_free
     __lsp_name @ if __lsp_name @ __lsp_name_n @ str_free __lsp_version @ __lsp_version_n @ str_free end
     __lsp_caps @ if __lsp_caps @ json_free end
-    __lsp_requests 0 ! __lsp_name 0 ! __lsp_caps 0 !
+    0 __lsp_requests! 0 __lsp_name! 0 __lsp_caps!
 end
 
 #lsp_run [*] -> [* | status]

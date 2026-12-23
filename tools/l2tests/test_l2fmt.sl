@@ -212,7 +212,7 @@ global __fmt_files
 word __fmt_visit
     DT_REG != if 2drop ret end
     2dup ".sl" ends_with? if
-        str_copy __fmt_files @ -rot strlist_push __fmt_files swap !
+        str_copy __fmt_files @ -rot strlist_push __fmt_files!
     else 2drop end
 end
 
@@ -238,7 +238,7 @@ end
 # stdlib/*.sl, libs/*.sl, examples/*.sl, tests/**/*.sl and extra_tests/*.sl
 # (absolute paths).
 word repository-files
-    strlist_new __fmt_files swap !
+    strlist_new __fmt_files!
     "stdlib" sl-files "libs" sl-files "examples" sl-files
     "tests" root-path &__fmt_visit walk drop
     "extra_tests" sl-files

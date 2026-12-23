@@ -195,8 +195,8 @@ word on-data
                     cp @ 173 != if lo @ cp @ 384 0 set-bits end
                 end
             end
-            f @ 12 field dup if parse_hex drop cp @ swap pair upper @ swap da_push upper swap ! else 2drop end
-            f @ 13 field dup if parse_hex drop cp @ swap pair lower @ swap da_push lower swap ! else 2drop end
+            f @ 12 field dup if parse_hex drop cp @ swap pair upper @ swap da_push upper! else 2drop end
+            f @ 13 field dup if parse_hex drop cp @ swap pair lower @ swap da_push lower! else 2drop end
         end
     end
 end
@@ -206,7 +206,7 @@ word on-fold
     with f in
         f @ 1 field 2dup "C" streq -rot "S" streq or if
             f @ 0 field parse_hex drop f @ 2 field parse_hex drop pair
-            fold @ swap da_push fold swap !
+            fold @ swap da_push fold!
         end
     end
 end
@@ -337,16 +337,16 @@ word main
     argc 2 > if
         1 arg "--break-test" streq if
             argc 4 < if "usage: gen_unicode --break-test DIR VERSION" eputs 2 ret end
-            2 arg dir_n swap ! dir_a swap !
+            2 arg dir_n! dir_a!
             3 arg break-test 0 ret
         end
     end
     argc 3 < if "usage: gen_unicode DIR VERSION" eputs 2 ret end
-    1 arg dir_n swap ! dir_a swap !
-    NCP 2 * alloc props swap !
+    1 arg dir_n! dir_a!
+    NCP 2 * alloc props!
     # (the width 1 for all)
     0 NCP 1 - 384 128 set-bits
-    64 da_new upper swap ! 64 da_new lower swap ! 64 da_new fold swap !
+    64 da_new upper! 64 da_new lower! 64 da_new fold!
     "EastAsianWidth.txt" read-ucd &on-eaw each-line
     "UnicodeData.txt" read-ucd &on-data each-line
     0x1160 0x11FF 384 0 set-bits

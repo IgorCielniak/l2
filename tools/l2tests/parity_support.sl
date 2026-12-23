@@ -209,7 +209,7 @@ word __pt_collect
     with p pn type in
         type @ DT_DIR == if ret end
         p @ pn @ __pt_suffix @ __pt_suffixn @ ends_with? not if ret end
-        __pt_found @ p @ pn @ "" str_cat strlist_push __pt_found swap !
+        __pt_found @ p @ pn @ "" str_cat strlist_push __pt_found!
     end
 end
 
@@ -218,8 +218,8 @@ end
 # directory) whose names end with the suffix, at any depth, as paths from
 # the root, sorted (Python's rglob("*SUFFIX")).
 word files-under
-    __pt_suffixn swap ! __pt_suffix swap !
-    strlist_new __pt_found swap !
+    __pt_suffixn! __pt_suffix!
+    strlist_new __pt_found!
     &__pt_collect walk drop
     __pt_found @ strlist_sort
 end

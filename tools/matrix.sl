@@ -76,9 +76,9 @@ end
 # A suite: its name, its command, and whether it is a build run first.
 word add-suite
     with na nn cmd pre in
-        m_names @ na @ nn @ strlist_push m_names swap !
-        m_cmds @ cmd @ da_push m_cmds swap !
-        m_pre @ pre @ da_push m_pre swap !
+        m_names @ na @ nn @ strlist_push m_names!
+        m_cmds @ cmd @ da_push m_cmds!
+        m_pre @ pre @ da_push m_pre!
     end
 end
 
@@ -154,7 +154,7 @@ end
 # The matrix against l2s: the corpus through selfhost/l2s in each mode
 # (l2test built by l2s) and the L2 suites with L2_TARGET=l2s.
 word l2s-suites
-    "--compiler selfhost/l2s --libl2 l2s" m_copts_n swap ! m_copts swap !
+    "--compiler selfhost/l2s --libl2 l2s" m_copts_n! m_copts!
     "env L2_TARGET=l2s L2_REQUIRE_TARGET=1 L2C=" m_root @ m_root_n @ "selfhost/l2s" path_join str_cat
     with ea en in
         # (l2s from the seed when there is none, and its library)
@@ -245,7 +245,7 @@ word only
     with texts in
         texts @ strlist_len 0 == if ret end
         m_names @ m_cmds @ m_pre @
-        strlist_new m_names swap ! 16 da_new m_cmds swap ! 16 da_new m_pre swap !
+        strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
         with names cmds pres in
             names @ strlist_len upto
                 with i in
@@ -759,7 +759,7 @@ word set-root
     else
         path_dir path_dir
     end
-    m_root_n swap ! m_root swap !
+    m_root_n! m_root!
 end
 
 #new-results [*] -> [*]
@@ -767,9 +767,9 @@ end
 word new-results
     m_names @ strlist_len
     with n in
-        n @ da_new m_state swap ! n @ da_new m_pid swap ! n @ da_new m_start swap !
-        n @ da_new m_ns swap ! n @ da_new m_code swap ! n @ da_new m_err swap !
-        n @ da_new m_late swap ! n @ da_new m_out swap ! n @ da_new m_out_n swap !
+        n @ da_new m_state! n @ da_new m_pid! n @ da_new m_start!
+        n @ da_new m_ns! n @ da_new m_code! n @ da_new m_err!
+        n @ da_new m_late! n @ da_new m_out! n @ da_new m_out_n!
         n @ upto
             drop
             m_state @ 0 da_push drop m_pid @ 0 da_push drop m_start @ 0 da_push drop
@@ -816,7 +816,7 @@ word main
                 ap @ "target" "l2s" ap_get_or "l2s" streq not if
                     "matrix: --target is l2s (l2c is retired: its matrix is gone)" eputs 2 ret
                 end
-                strlist_new m_names swap ! 16 da_new m_cmds swap ! 16 da_new m_pre swap !
+                strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
                 l2s-suites
                 ap @ "only" ap_get_all only
                 add-build-dirs

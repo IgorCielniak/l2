@@ -85,8 +85,8 @@ end
 #first-squares [*, show | k] -> [* | sum]
 # The sum of the first k squares (each printed when show is 1).
 word first-squares
-    fiber_main MAIN swap !
-    &squares fiber_new PROD swap !
+    fiber_main MAIN!
+    &squares fiber_new PROD!
     swap 0 rot for
         0 MAIN @ PROD @ fiber_switch
         2 pick if dup puti " " write_buf end

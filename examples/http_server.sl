@@ -101,7 +101,7 @@ word route
         "200 OK" "text/plain" request @ http_raw respond
     elif "/shutdown" path= if
         "200 OK" "text/plain" "bye\n" respond
-        send_body @ if running 0 ! end          # HEAD changes nothing
+        send_body @ if 0 running! end          # HEAD changes nothing
     else
         "404 Not Found" "text/plain" "not found\n" respond
     end
@@ -117,19 +117,19 @@ word handle_client
     request @ client_fd @ http_read
     0 == if
         request @ http_raw nip 0 > if
-            1 send_body swap !
+            1 send_body!
             "400 Bad Request" "text/plain" "bad request\n" respond
         end
     else
-        served served @ 1 + !
+        1 served+!
         request @ http_method
         2dup write_buf " " write_buf request @ http_path puts
         2dup "GET" streq if
-            2drop 1 send_body swap ! route
+            2drop 1 send_body! route
         elif "HEAD" streq if
-            0 send_body swap ! route
+            0 send_body! route
         else
-            1 send_body swap ! method_not_allowed
+            1 send_body! method_not_allowed
         end
     end
 end
@@ -154,12 +154,12 @@ word main
     dup 0 < if drop "could not listen (port already in use?)" die end
     with port server_fd in
         "listening on http://127.0.0.1:" write_buf port @ puti cr
-        REQ_CAP http_request_new request swap !
-        1 running swap !
+        REQ_CAP http_request_new request!
+        1 running!
         while running @ do
             server_fd @ tcp_accept
             dup 0 < if drop else
-                client_fd swap !
+                client_fd!
                 handle_client
                 client_fd @ sock_close
             end

@@ -11,7 +11,7 @@ global seed
 # A pseudo-random number in [0, bound).
 word rnd
     seed @ 6364136223846793005 * 1442695040888963407 +
-    dup seed swap !
+    dup seed!
     33 shr swap %
 end
 
@@ -73,7 +73,7 @@ word trial
 end
 
 word main
-    12345 seed swap !
+    12345 seed!
     1
     0 while dup 70 < do dup trial rot band swap 1 + end drop
     1000 trial band

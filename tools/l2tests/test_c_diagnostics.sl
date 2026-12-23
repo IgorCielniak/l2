@@ -101,7 +101,7 @@ global __report_re
 word report-line?
     __report_re @ 0 == if
         "^((error|warning|note)(\\[[^\\]]*\\])?: |  --> |tried:$|  - |\\s+= help: |\\d+ (error|warning)\\(s\\).* emitted|\\[(warn|note)\\] )"
-        0 regex_compile __report_re swap !
+        0 regex_compile __report_re!
     end
     2dup gutter? if 2drop 1 ret end
     __report_re @ -rot regex_search

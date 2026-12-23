@@ -199,8 +199,8 @@ word __lp_intern
         a @ n @ str_copy
         with ca cn in
             __lp_names @ strlist_len
-            __lp_names @ ca @ cn @ strlist_push __lp_names swap !
-            __lp_ids @ ca @ cn @ 3 pick smap_set __lp_ids swap !
+            __lp_names @ ca @ cn @ strlist_push __lp_names!
+            __lp_ids @ ca @ cn @ 3 pick smap_set __lp_ids!
         end
     end
 end
@@ -226,7 +226,7 @@ end
 # error said) when nm fails.
 word __lp_symbols
     with pa pn in
-        256 da_new __lp_saddr swap ! strlist_new __lp_ssym swap ! 256 da_new __lp_sid swap !
+        256 da_new __lp_saddr! strlist_new __lp_ssym! 256 da_new __lp_sid!
         "nm" cmd_new "-n" cmd_arg pa @ pn @ cmd_arg cmd_capture
         with oa on ea en code in
             code @ 0 != if
@@ -245,12 +245,12 @@ word __lp_symbols
                                     ta @ c@ 116 == ta @ c@ 84 == or if
                                         f @ 2 strlist_get __lp_keep_symbol? if
                                             f @ 0 strlist_get parse_hex drop
-                                            __lp_saddr @ swap da_push __lp_saddr swap !
+                                            __lp_saddr @ swap da_push __lp_saddr!
                                             f @ 2 strlist_get str_copy
                                             with sa sn in
-                                                __lp_ssym @ sa @ sn @ strlist_push __lp_ssym swap !
+                                                __lp_ssym @ sa @ sn @ strlist_push __lp_ssym!
                                                 sa @ sn @ elf_word_name 2dup __lp_intern -rot str_free
-                                                __lp_sid @ swap da_push __lp_sid swap !
+                                                __lp_sid @ swap da_push __lp_sid!
                                             end
                                         end
                                     end
@@ -314,23 +314,23 @@ end
 # addresses, the call the byte before each) as its words.
 word __lp_add_chain
     with a n e in
-        __lp_first @ a @ @ da_push __lp_first swap !
-        __lp_end @ e @ da_push __lp_end swap !
-        __lp_off @ __lp_flat @ da_len da_push __lp_off swap !
+        __lp_first @ a @ @ da_push __lp_first!
+        __lp_end @ e @ da_push __lp_end!
+        __lp_off @ __lp_flat @ da_len da_push __lp_off!
         0 -1 0
         with k prev count in
             while k @ n @ < do
                 a @ k @ 8 * + @ k @ if 1 - end __lp_slide @ - __lp_find
                 with idx in
                     k @ 0 > idx @ prev @ __lp_same_word? and not if
-                        __lp_flat @ idx @ __lp_id_of da_push __lp_flat swap !
+                        __lp_flat @ idx @ __lp_id_of da_push __lp_flat!
                         count count @ 1 + !
                     end
                     prev idx @ !
                 end
                 k k @ 1 + !
             end
-            __lp_len @ count @ da_push __lp_len swap !
+            __lp_len @ count @ da_push __lp_len!
         end
     end
 end
@@ -341,7 +341,7 @@ end
 word __lp_header
     8 /
     with a n in
-        n @ 0 == if 0 else a @ @ __LP_MAGIC == end __lp_walked swap !
+        n @ 0 == if 0 else a @ @ __LP_MAGIC == end __lp_walked!
         __lp_walked @ n @ 1 > and if __lp_base a @ 8 + @ ! end
     end
 end
@@ -396,12 +396,12 @@ end
 # How far the program ran from where nm says (a position-independent
 # program runs where it was loaded): from __l2_install_profiler's address.
 word __lp_base_slide
-    __lp_slide 0 !
+    0 __lp_slide!
     __lp_walked @ not if ret end
     0
     while dup __lp_ssym @ strlist_len < do
         __lp_ssym @ over strlist_get "__l2_install_profiler" streq if
-            __lp_base @ __lp_saddr @ rot da_get - __lp_slide swap ! ret
+            __lp_base @ __lp_saddr @ rot da_get - __lp_slide! ret
         end
         1 +
     end
@@ -449,7 +449,7 @@ end
 #__lp_most [*, ids | counts] -> [* | ids]
 # The ids sorted by their counts, most first (as they were for equal ones).
 word __lp_most
-    __lp_count swap !
+    __lp_count!
     &__lp_cmp_count da_sort_by
 end
 
@@ -457,7 +457,7 @@ end
 # Each word's self and total samples, and the words in the order they
 # first come up as where a sample ran (__lp_count: that order's list).
 word __lp_tally
-    __lp_zeros __lp_self swap ! __lp_zeros __lp_incl swap ! __lp_zeros __lp_stamp swap !
+    __lp_zeros __lp_self! __lp_zeros __lp_incl! __lp_zeros __lp_stamp!
     64 da_new 0
     with order s in
         while s @ __lp_nsamples < do
@@ -540,7 +540,7 @@ word __lp_totals
                 __lp_incl @ w @ da_get 0 > if ids @ w @ da_push ids swap ! end
                 w w @ 1 + !
             end
-            __lp_count __lp_incl @ !
+            __lp_incl @ __lp_count!
             ids @ &__lp_cmp_incl da_sort_by drop
             0
             while dup ids @ top @ __lp_take < do
@@ -631,7 +631,7 @@ global __lp_kmap        # string -> its index
 #__lp_counter [*] -> [*]
 # A new, empty counter of strings.
 word __lp_counter
-    strlist_new __lp_keys swap ! 64 da_new __lp_kcount swap ! 64 smap_new_borrowed __lp_kmap swap !
+    strlist_new __lp_keys! 64 da_new __lp_kcount! 64 smap_new_borrowed __lp_kmap!
 end
 
 #__lp_count_str [*, addr | len] -> [*]
@@ -644,9 +644,9 @@ word __lp_count_str
         2drop
         a @ n @ str_copy
         with ca cn in
-            __lp_kmap @ ca @ cn @ __lp_keys @ strlist_len smap_set __lp_kmap swap !
-            __lp_keys @ ca @ cn @ strlist_push __lp_keys swap !
-            __lp_kcount @ 1 da_push __lp_kcount swap !
+            __lp_kmap @ ca @ cn @ __lp_keys @ strlist_len smap_set __lp_kmap!
+            __lp_keys @ ca @ cn @ strlist_push __lp_keys!
+            __lp_kcount @ 1 da_push __lp_kcount!
         end
     end
 end
@@ -753,12 +753,12 @@ word __lp_node
         2drop
         __lp_nname @ da_len
         with n in
-            __lp_nname @ nm @ da_push __lp_nname swap !
-            __lp_ncount @ 0 da_push __lp_ncount swap !
-            __lp_kids @ 0 da_push __lp_kids swap !
+            __lp_nname @ nm @ da_push __lp_nname!
+            __lp_ncount @ 0 da_push __lp_ncount!
+            __lp_kids @ 0 da_push __lp_kids!
             __lp_kids @ p @ da_get dup 0 == if drop 4 da_new end
             n @ da_push __lp_kids @ swap p @ da_set
-            __lp_child @ p @ 2097152 * nm @ + 1 + n @ hm_set __lp_child swap !
+            __lp_child @ p @ 2097152 * nm @ + 1 + n @ hm_set __lp_child!
             n @
         end
     end
@@ -806,8 +806,8 @@ end
 # The call tree from the outermost callers down.
 word __lp_tree
     with total minimum in
-        1 da_new -1 da_push __lp_nname swap ! 1 da_new 0 da_push __lp_ncount swap !
-        1 da_new 0 da_push __lp_kids swap ! 1024 hm_new __lp_child swap !
+        1 da_new -1 da_push __lp_nname! 1 da_new 0 da_push __lp_ncount!
+        1 da_new 0 da_push __lp_kids! 1024 hm_new __lp_child!
         0
         while dup __lp_nsamples < do
             with s in
@@ -987,10 +987,10 @@ word l2prof_run
     # (the options: 0 top, 1 hot, 2 hot's length, 3 minimum, 4 minimum
     # given, 5 lines, 6 chains, 7 depth, 8 tree, 9 collapsed, 10 its
     # length, 11 callers, 12 callees, 13 positionals)
-    14 8 * alloc __lp_opts swap !
+    14 8 * alloc __lp_opts!
     0 __lp_opt 20 ! 7 __lp_opt 4 ! 11 __lp_opt strlist_new ! 12 __lp_opt strlist_new !
     13 __lp_opt strlist_new !
-    4096 strbuf_new __lp_out swap !
+    4096 strbuf_new __lp_out!
     0
     with args i in
         while i @ args @ strlist_len < do
@@ -1055,9 +1055,9 @@ word l2prof_run
             sa @ sn @ is_file? not if
                 "l2prof: no profile " sa @ sn @ str_cat " (run a --profile build first)" str_cat __lp_say_err 2 ret
             end
-            strlist_new __lp_names swap ! 256 smap_new_borrowed __lp_ids swap !
-            4096 da_new __lp_flat swap ! 256 da_new __lp_off swap ! 256 da_new __lp_len swap !
-            256 da_new __lp_end swap ! 256 da_new __lp_first swap !
+            strlist_new __lp_names! 256 smap_new_borrowed __lp_ids!
+            4096 da_new __lp_flat! 256 da_new __lp_off! 256 da_new __lp_len!
+            256 da_new __lp_end! 256 da_new __lp_first!
             sa @ sn @ file_read drop
             with da dn in
                 # (the symbols are read once the profile has samples: a

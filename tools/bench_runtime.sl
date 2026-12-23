@@ -43,7 +43,7 @@ word set-root
     else
         path_dir path_dir
     end
-    br_root_n swap ! br_root swap !
+    br_root_n! br_root!
 end
 
 #fail-run [*, addr | len] -> [*]
@@ -147,7 +147,7 @@ word main
             vs @ if va @ vn @ split_ws else 0 end
             json_new_object 0 abn @ if aba @ abn @ realpath drop else 0 0 end
             with vflags results failed bra brn in
-                "l2-bench-run-" mkdtemp drop br_tmp_n swap ! br_tmp swap !
+                "l2-bench-run-" mkdtemp drop br_tmp_n! br_tmp!
                 "tools/bench/runtime" br_root @ br_root_n @ 2swap path_join
                 with da dn in
                     da @ dn @ listdir

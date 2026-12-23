@@ -14748,8 +14748,8 @@ word compile-body
             end
             0 ret
         end
-        "else" tok= if "if" in-list-check elif-read 0 ! 1 ret end
-        "elif" tok= if "if" in-list-check elif-read 1 ! 1 ret end
+        "else" tok= if "if" in-list-check 0 elif-read! 1 ret end
+        "elif" tok= if "if" in-list-check 1 elif-read! 1 ret end
         "do" tok= if "while" in-list-check 2 ret end
         "again" tok= if "begin" in-list-check 3 ret end
         # (a clause's `[pattern] =>` only in the match's own block, as l2c
@@ -20113,6 +20113,24 @@ word ns-before-paren
     end
 end
 
+#ns-global-words [*, addr, n | private?] -> [*]
+# A global's NAME! and NAME+! (gvars.sl's) added as names of the text,
+# private when the global is.
+word ns-global-words
+    with a n pr in
+        "!" "+!"
+        2 for
+            with sa sn in
+                n @ sn @ + halloc
+                dup a @ n @ memcpy 2drop
+                dup n @ + sa @ sn @ memcpy 2drop
+                n @ sn @ + 0 add-aname
+                pr @ ns-mark
+            end
+        end
+    end
+end
+
 #ns-names [*, start | end] -> [*]
 # The names the text defines (alias-names'), each private or not: a
 # private block is a `private` alone on its line, its end the first `end`
@@ -20150,6 +20168,9 @@ word ns-names
                             nm2 @ if
                                 s2 @ t2 @ over - s @ t @ over - alias-struct? add-aname
                                 open @ s2 @ t2 @ over - "__" starts? or ns-mark
+                                s @ t @ over - "global" s= s @ t @ over - "sized_global" s= or if
+                                    s2 @ t2 @ over - open @ s2 @ t2 @ over - "__" starts? or ns-global-words
+                                end
                             end
                         end
                     end
@@ -24535,11 +24556,11 @@ word ct-seq-in
                 0 ret
             end
             "else" tok= if
-                elif-read 0 !
+                0 elif-read!
                 1 ret
             end
             "elif" tok= if
-                elif-read 1 !
+                1 elif-read!
                 1 ret
             end
             "do" tok= if
@@ -59567,6 +59588,31 @@ word rc-label-key?
     end
 end
 
+#rc-label-store-key [*, addr | n] -> [* | code]
+# 254 for an :asm body's key storing the top in a label's cell (mov rax,
+# [r12] / add r12, 8 / mov [rel name], rax: a global's NAME!), 253 adding
+# it (add [rel name], rax: NAME+!), else 0; name as rc-label-key?'s.
+word rc-label-store-key
+    with a n in
+        n @ 40 <= if 0 ret end
+        a @ 26 "mov rax, [r12]\nadd r12, 8\n" s= not if 0 ret end
+        a @ n @ + 6 - 6 "], rax" s= not if 0 ret end
+        a @ 26 + 9 "mov [rel " s= if 254 else a @ 26 + 9 "add [rel " s= if 253 else 0 ret end end
+        a @ 35 + n @ 41 -
+        with c p m in
+            0
+            with i in
+                while i @ m @ < if p @ i @ + c@ rc-label-char? else 0 end do i i @ 1 + ! end
+                i @ 0 == if 0 ret end
+                i @ m @ == if c @ ret end
+                i @ 4 + m @ > if 0 ret end
+                p @ i @ + 3 " + " s= not if 0 ret end
+                p @ i @ + 3 + m @ i @ - 3 - rc-offset-text? if c @ else 0 end
+            end
+        end
+    end
+end
+
 #rc-label-char? [* | c] -> [* | flag]
 # A byte of a label's name.
 word rc-label-char?
@@ -59625,9 +59671,33 @@ end
 # A label word's address cached (kind 5), its body not copied.
 word sc-label-push sc-label-at sc-room 5 swap sc-push end
 
+#sc-label-ref-at [* | entry] -> [* | addr]
+# Where its :asm body first names a label ([rel name]: its [), or 0.
+word sc-label-ref-at
+    120 + @ str-text
+    with p n in
+        n @ 5 < if 0 ret end
+        0 n @ 4 - for
+            p @ over + 5 "[rel " s= if p @ + ret end
+            1 +
+        end
+        drop 0
+    end
+end
+
+#sc-label-store [*, entry | code] -> [*]
+# A global's NAME! (code 254) or NAME+! (253) as its label's address,
+# swap, and ! or +!: the stack cache's ops for `NAME swap !`.
+word sc-label-store
+    swap sc-label-ref-at sc-room 5 swap sc-push
+    2 sc-word drop
+    254 == if 35 else 43 end sc-word drop
+end
+
 #rc-esc [* | entry] -> [* | op+1]
 # op+1, or 0: the stack cache's op of an :asm word (by its body),
-# found once (255: a label word's).
+# found once (255: a label word's; 254 and 253 a label's store and add,
+# sc-label-store's).
 word rc-esc
     dup rc-irec
     with e r in
@@ -59641,6 +59711,11 @@ word rc-esc
                 end
                 ct-tb s @ + ct-tb-n @ s @ - rc-sc-key
                 dup 0 == if ct-tb s @ + ct-tb-n @ s @ - rc-label-key? e @ sc-label-at 0 != and if drop 255 end end
+                dup 0 == if
+                    ct-tb s @ + ct-tb-n @ s @ - rc-label-store-key
+                    dup if e @ sc-label-ref-at 0 == if drop 0 end end
+                    bor
+                end
                 ct-tb-n s @ !
             end
             40 shl r @ @ bor 0x100000000 bor r @ swap !
@@ -59791,6 +59866,7 @@ word rc-call
             e @ 32 + @ 0 == if e @ rc-asm-inline? else 0 end if
                 sc-act @ if
                     e @ rc-esc dup 255 == if drop e @ sc-label-push ret end
+                    dup 253 >= if e @ swap sc-label-store ret end
                     dup if 1 - sc-word if ret end else drop end
                     e @ sc-asm-pop? if ret end
                     sc-settle
@@ -69163,7 +69239,7 @@ word oa-here-line
     with a n in
         oa-hbuf @ 0 == if
             24 halloc dup 0 == if "out of memory" l2s-die end
-            dup 24 0 memset_bytes oa-hbuf swap !
+            dup 24 0 memset_bytes oa-hbuf!
         end
         oa-here-n dup @ 1 + !
         oa-hbuf @ 8 + 0 !

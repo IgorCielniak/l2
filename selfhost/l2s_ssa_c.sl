@@ -2009,7 +2009,35 @@ word ir_body_label
                 key @ hl @ + n @ ct_strndup ret
             end
         end
-        0 ret
+        key @ ir_body_store_label ret
+    end
+end
+
+#ir_body_store_label [* | key] -> [* | r]
+# For an :asm body's key storing the top in a label's cell (mov rax,
+# [r12] / add r12, 8 / mov [rel name], rax: a global's NAME!) the label
+# after a !, for one adding it (add [rel name], rax: NAME+!) after a +,
+# else 0 (a new string; the label as ir_body_label's).
+word ir_body_store_label
+    0 0 0
+    with key len n kc in
+        len key @ c-strlen !
+        len @ 41 u< if 0 ret end
+        key @ "mov rax, [r12]\nadd r12, 8\n" drop 26 c-strncmp 0 != if 0 ret end
+        key @ len @ + 6 - "], rax" drop c-strcmp 0 != if 0 ret end
+        key @ 26 + "mov [rel " drop 9 c-strncmp 0 == if kc '!' ! end
+        key @ 26 + "add [rel " drop 9 c-strncmp 0 == if kc '+' ! end
+        kc @ 0 == if 0 ret end
+        n len @ 41 - !
+        0
+        with i in
+            while i @ n @ u< if key @ 35 + i @ + c@ sx8 ao_label_char else 0 end do i i @ 1 + ! end
+            i @ n @ != if key @ 35 + n @ ir_offset_label? not if 0 ret end end
+        end
+        n @ 2 + c-xmalloc
+        dup kc @ c!
+        dup 1 + key @ 35 + n @ c-memcpy drop
+        dup n @ 1 + + 0 c!
     end
 end
 
@@ -2974,11 +3002,30 @@ word ir_word
         end
         pushed word_ @ ir_label_word !
         pushed @ if
-            v_2 b @ 21 -1 -1 0 ir_insn !
-            b @ 8 + @ v_2 @ 120 * + 24 + pushed @ !
-            pushed @ ir_label_offset dup if
-                b @ swap ir_const v_2 b @ 3 v_2 @ 4 pick ir_binary ! drop
-            else drop end
+            # (a global's NAME! and NAME+!: a store to the label's cell, an
+            # add to it; ir_body_store_label's ! and + before the label)
+            pushed @ c@ dup '!' == swap '+' == or if pushed @ c@ else 0 end
+            with kc in
+                kc @ if pushed @ 1 + str_dup pushed @ c-free pushed swap ! end
+                v_2 b @ 21 -1 -1 0 ir_insn !
+                b @ 8 + @ v_2 @ 120 * + 24 + pushed @ !
+                pushed @ ir_label_offset dup if
+                    b @ swap ir_const v_2 b @ 3 v_2 @ 4 pick ir_binary ! drop
+                else drop end
+                kc @ '!' == if
+                    b @ ir_pop_value
+                    with sv in b @ 19 v_2 @ sv @ 0 ir_insn drop end
+                    cstk fp__ @ ! ret
+                end
+                kc @ '+' == if
+                    b @ ir_pop_value
+                    with av in
+                        b @ 17 v_2 @ -1 0 ir_insn
+                        with ov in b @ 19 v_2 @ b @ 3 ov @ av @ ir_binary 0 ir_insn drop end
+                    end
+                    cstk fp__ @ ! ret
+                end
+            end
             b @ v_2 @ ir_push
             cstk fp__ @ ! ret
         end

@@ -29,9 +29,9 @@ global __vm_bodies
 # Adds a snippet to the table.
 word snip
     with n nn p pn b bn in
-        __vm_names @ n @ nn @ strlist_push __vm_names swap !
-        __vm_pres @ p @ pn @ strlist_push __vm_pres swap !
-        __vm_bodies @ b @ bn @ strlist_push __vm_bodies swap !
+        __vm_names @ n @ nn @ strlist_push __vm_names!
+        __vm_pres @ p @ pn @ strlist_push __vm_pres!
+        __vm_bodies @ b @ bn @ strlist_push __vm_bodies!
     end
 end
 
@@ -1010,9 +1010,9 @@ end
 # The snippets as three lists of the same length (filled once).
 word table
     __vm_names @ 0 == if
-        strlist_new __vm_names swap !
-        strlist_new __vm_pres swap !
-        strlist_new __vm_bodies swap !
+        strlist_new __vm_names!
+        strlist_new __vm_pres!
+        strlist_new __vm_bodies!
         snippets
     end
     __vm_names @ __vm_pres @ __vm_bodies @
@@ -1169,7 +1169,7 @@ global __vm_texts
 #keep-text [* | sb] -> [*]
 # Adds the buffer's text to the outputs (the buffer is freed).
 word keep-text
-    strbuf_detach __vm_texts @ -rot strlist_push __vm_texts swap !
+    strbuf_detach __vm_texts @ -rot strlist_push __vm_texts!
 end
 
 #c-outputs [*, names, preludes | bodies] -> [*]
@@ -1200,14 +1200,14 @@ word c-outputs
         end
     end
     # (the lines after an "@@NAME" line, each with its newline, are NAME's)
-    strlist_new __vm_keys swap ! strlist_new __vm_texts swap !
+    strlist_new __vm_keys! strlist_new __vm_texts!
     out lines 0
     with sl cur in
         sl @ strlist_len upto
             sl @ swap strlist_get
             2dup "@@" starts_with? if
                 cur @ if cur @ keep-text end
-                2 - swap 2 + swap __vm_keys @ -rot strlist_push __vm_keys swap !
+                2 - swap 2 + swap __vm_keys @ -rot strlist_push __vm_keys!
                 64 strbuf_new cur swap !
             else
                 cur @ if

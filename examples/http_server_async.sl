@@ -118,7 +118,7 @@ end
 # Stops accepting; HEAD changes nothing.
 word shutdown_page
     dup conn_body? if
-        0 running swap !
+        0 running!
         # Wakes the accepting task: accept() on the socket now fails.
         server_fd @ SHUT_RD syscall.shutdown drop
     end
@@ -181,7 +181,7 @@ word client_task
     dup conn_fd sock_close
     dup conn_req http_request_free
     24 free
-    open_conns open_conns @ 1 - !
+    -1 open_conns+!
 end
 
 #acceptor_task [* | server_fd] -> [*]
@@ -217,9 +217,9 @@ word main
     dup INADDR_LOOPBACK swap BACKLOG tcp_listen
     dup 0 < if drop "could not listen (port already in use?)" die end
     dup set_nonblocking drop
-    dup server_fd swap !
+    dup server_fd!
     swap "listening on http://127.0.0.1:" write_buf puti cr
-    1 running swap !
+    1 running!
     16 sched_new
     &acceptor_task server_fd @ sched_spawn_arg
     sched_run

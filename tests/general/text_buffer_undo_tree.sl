@@ -16,7 +16,7 @@ global base
 word main
     "" tb_from
     with tb in
-        tb @ tb_undo_seq base swap !
+        tb @ tb_undo_seq base!
         tb @ 0 "a" tb_insert         # 1: a
         tb @ 1 "b" tb_insert         # 2: ab
         tb @ tb_undo drop            # back to a

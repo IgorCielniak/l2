@@ -59,7 +59,7 @@ word quoted json_new_str dup json_to_str rot json_free end
 #begin-session [*] -> [*]
 # A new session: initialize, the workspace its root.
 word begin-session
-    1024 strbuf_new __lt_in swap !
+    1024 strbuf_new __lt_in!
     1 "initialize" "{\"rootUri\":" workspace "file://" 2swap str_cat quoted str_cat "}" str_cat request
 end
 
@@ -123,7 +123,7 @@ word end-session
     l2lsp-cmd __lt_in @ strbuf_data __lt_in @ strbuf_len cmd_stdin 120000 cmd_timeout run
     code 0 assert=
     code 0 != if err fail-test end
-    out messages __lt_msgs swap !
+    out messages __lt_msgs!
 end
 
 #messages [*, addr | len] -> [* | array]
@@ -297,7 +297,7 @@ test "ranged changes"
 end
 
 test "the protocol's errors and exit status"
-    1024 strbuf_new __lt_in swap !
+    1024 strbuf_new __lt_in!
     1 "textDocument/hover" "{}" request
     2 "initialize" "{\"rootUri\":null}" request
     3 "nope/nope" "{}" request
@@ -306,13 +306,13 @@ test "the protocol's errors and exit status"
     "exit" "null" notify
     l2lsp-cmd __lt_in @ strbuf_data __lt_in @ strbuf_len cmd_stdin 120000 cmd_timeout run
     code 0 assert=
-    out messages __lt_msgs swap !
+    out messages __lt_msgs!
     1 reply "error" json_get "code" json_get json_int -32002 assert=
     2 reply "result" json_get "serverInfo" json_get "name" json_get json_str "l2lsp" assert-str=
     3 reply "error" json_get "code" json_get json_int -32601 assert=
     4 reply "error" json_get "code" json_get json_int -32600 assert=
     # exit before shutdown: status 1
-    1024 strbuf_new __lt_in swap !
+    1024 strbuf_new __lt_in!
     1 "initialize" "{}" request
     "exit" "null" notify
     l2lsp-cmd __lt_in @ strbuf_data __lt_in @ strbuf_len cmd_stdin 120000 cmd_timeout run

@@ -763,9 +763,9 @@ word ir-program
     with cells helpers in
         1024 strbuf_new
         "import stdlib.sl\nimport gvars.sl\n\nglobal buf\nglobal mem\nglobal zero\n\n" +s fixed +s "\n" +s
-        in-pr 1 !
+        1 in-pr!
         "#pr [*, a | b] -> [*, c | d]\nword pr " +s 2 2 8 g-int 1 0 0 ir-block +t " end noinline\n\n" +s
-        in-pr 0 !
+        0 in-pr!
         helpers @ for
             # two values in, one out: a small word the SSA form inlines, or
             # (noinline, its effect in a comment) calls; it may call the

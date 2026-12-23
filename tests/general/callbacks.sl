@@ -32,7 +32,7 @@ word negabs neg labs 1 + end
 callback long negabs(long x)
 
 global hits
-word on_signal drop hits @ 1 + hits swap ! end
+word on_signal drop 1 hits+! end
 callback void on_signal(int sig)
 
 word main

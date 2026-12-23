@@ -24,7 +24,7 @@ word set-root
     else
         path_dir path_dir
     end
-    gm_root_n swap ! gm_root swap !
+    gm_root_n! gm_root!
 end
 
 #root-path [*, rel | rel_len] -> [*, addr | len]

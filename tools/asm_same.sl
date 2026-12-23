@@ -236,8 +236,8 @@ end
 #set-sides [* | ap] -> [*]
 word set-sides
     with ap in
-        ap @ "old" "old-cc" side-of g_cc0n swap ! g_cc0 swap ! g_root0n swap ! g_root0 swap !
-        ap @ "new" "new-cc" side-of g_cc1n swap ! g_cc1 swap ! g_root1n swap ! g_root1 swap !
+        ap @ "old" "old-cc" side-of g_cc0n! g_cc0! g_root0n! g_root0!
+        ap @ "new" "new-cc" side-of g_cc1n! g_cc1! g_root1n! g_root1!
     end
 end
 
@@ -664,8 +664,8 @@ word start
                 fd @ 0 < if fd @ else i @ s @ fd @ spawn fd @ close drop end
                 dup 0 < if b @ swap Build.code! i @ s @ ended ret end
                 b @ swap Build.pid!
-                g_live @ i @ 2 * s @ + da_push g_live swap !
-                g_running g_running @ 1 + !
+                g_live @ i @ 2 * s @ + da_push g_live!
+                1 g_running+!
             end
         end
     end
@@ -746,8 +746,8 @@ word reap
         with j in
             j @ 0 < if 1 ret end
             g_live @ j @ da_get
-            g_live @ j @ da_swap_remove drop g_live swap !
-            g_running g_running @ 1 - !
+            g_live @ j @ da_swap_remove drop g_live!
+            -1 g_running+!
             with k in
                 k @ k-build st @ exit_code Build.code!
                 k @ 2 / k @ 2 % ended
@@ -1229,7 +1229,7 @@ word flush
         with p in
             p @ Prog.result@ RES_DIFF == g_verbose @ or if p @ Prog.text@ p @ Prog.text_len@ puts end
         end
-        g_next g_next @ 1 + !
+        1 g_next+!
     end
 end
 
@@ -1324,11 +1324,11 @@ end
 # Where the builds run: copies of the trees, unless they are one tree or
 # --in-place.
 word set-builds
-    g_root0 @ g_root0n @ g_build0n swap ! g_build0 swap !
-    g_root1 @ g_root1n @ g_build1n swap ! g_build1 swap !
+    g_root0 @ g_root0n @ g_build0n! g_build0!
+    g_root1 @ g_root1n @ g_build1n! g_build1!
     g_in_place @ g_root0 @ g_root0n @ g_root1 @ g_root1n @ streq or if ret end
-    0 stage g_build0n swap ! g_build0 swap !
-    1 stage g_build1n swap ! g_build1 swap !
+    0 stage g_build0n! g_build0!
+    1 stage g_build1n! g_build1!
 end
 
 # ---------------------------------------------------------------------------
@@ -1336,7 +1336,7 @@ end
 # ---------------------------------------------------------------------------
 
 #on-stop [* | sig] -> [*]
-word on-stop drop g_stop 1 ! end
+word on-stop drop 1 g_stop! end
 callback void on-stop(int sig)
 
 #int-option [*, ap, name, name_len | default] -> [* | n]
@@ -1355,9 +1355,9 @@ end
 # skipped.
 word new-programs
     with sl in
-        sl @ strlist_len g_n swap !
-        g_n @ Prog.size * 1 max alloc g_progs swap !
-        g_n @ 2 * Build.size * 1 max alloc g_builds swap !
+        sl @ strlist_len g_n!
+        g_n @ Prog.size * 1 max alloc g_progs!
+        g_n @ 2 * Build.size * 1 max alloc g_builds!
         g_n @ upto
             with i in
                 i @ prog sl @ i @ strlist_get
@@ -1390,7 +1390,7 @@ end
 # a large source (100 KB or more: selfhost/l2s.sl, tools/lev.sl, ...)
 # first, as they take the longest.
 word build-order
-    g_n @ 2 * 1 max da_new g_order swap !
+    g_n @ 2 * 1 max da_new g_order!
     2 upto
         with pass in
             g_n @ upto
@@ -1398,7 +1398,7 @@ word build-order
                     i @ prog Prog.result@ 0 == if
                         g_root0 @ g_root0n @ i @ prog-path path_join 2dup file_size -rot str_free
                         100000 >= pass @ 0 == == if
-                            g_order @ i @ 2 * da_push i @ 2 * 1 + da_push g_order swap !
+                            g_order @ i @ 2 * da_push i @ 2 * 1 + da_push g_order!
                         end
                     end
                 end
@@ -1512,20 +1512,20 @@ word main
         AP_OK != if ap_free 2 ret end
         with ap in
             ap @ set-sides
-            ap @ "jobs" cpu_count int-option 1 max g_jobs swap !
-            ap @ "timeout" 120 int-option 1 max g_timeout swap !
-            ap @ "verbose" ap_flag? g_verbose swap !
-            ap @ "dce" ap_flag? g_dce swap !
-            ap @ "in-place" ap_flag? g_in_place swap !
-            ap @ "flags" "" ap_get_or split_ws g_flags swap !
+            ap @ "jobs" cpu_count int-option 1 max g_jobs!
+            ap @ "timeout" 120 int-option 1 max g_timeout!
+            ap @ "verbose" ap_flag? g_verbose!
+            ap @ "dce" ap_flag? g_dce!
+            ap @ "in-place" ap_flag? g_in_place!
+            ap @ "flags" "" ap_get_or split_ws g_flags!
             ap @ program-set new-programs
             ap @ "list" ap_flag? if list-programs 0 ret end
             "asm_same." mkdtemp if "cannot make a temporary directory" usage-error end
             2dup realpath if 2drop else 2swap str_free end
-            g_tmpn swap ! g_tmp swap !
+            g_tmpn! g_tmp!
             set-builds
-            "/dev/null" O_RDONLY O_CLOEXEC bor 0 open_file g_null swap !
-            16 da_new g_live swap !
+            "/dev/null" O_RDONLY O_CLOEXEC bor 0 open_file g_null!
+            16 da_new g_live!
             SIGINT on-stop.cb signal_handle drop SIGTERM on-stop.cb signal_handle drop
             build-order
             flush

@@ -47,7 +47,7 @@ global values               # hashmap.sl map: id -> value
 word cur pos @ src_len @ < if src @ pos @ + c@ else 0 end end
 
 #advance [*] -> [*]
-word advance pos pos @ 1 + ! end
+word advance 1 pos+! end
 
 #peek [*] -> [* | byte]
 # The next byte that is not a space, without consuming it.
@@ -82,7 +82,7 @@ word failed? err_msg @ 0 != end
 # Records an error found at position `where`, unless one already was.
 word fail_at
     failed? if drop 2drop ret end
-    err_pos swap ! err_len swap ! err_msg swap !
+    err_pos! err_len! err_msg!
 end
 
 #fail [*, addr | len] -> [*]
@@ -103,7 +103,7 @@ end
 #assign [*, addr, len | value] -> [*]
 word assign
     -rot names @ -rot intern nip          # value id
-    values @ swap rot hm_set values swap !
+    values @ swap rot hm_set values!
 end
 
 #list_vars [*] -> [*]
@@ -203,7 +203,7 @@ word statement
             failed? if drop 2drop ret end
             assign ret
         end
-        2drop pos swap !                 # not an assignment: read it again
+        2drop pos!                 # not an assignment: read it again
     end
     expr
     peek 0 != if "unexpected text" fail end
@@ -221,16 +221,16 @@ end
 #run_line [*, addr | len] -> [*]
 word run_line
     "calc> " write_buf 2dup puts
-    src_len swap ! src swap !
-    pos 0 ! err_msg 0 !
+    src_len! src!
+    0 pos! 0 err_msg!
     peek dup 0 == swap '#' == or if ret end    # empty, or a comment
     statement
     failed? if show_error end
 end
 
 word main
-    intern_new names swap !
-    16 hm_new values swap !
+    intern_new names!
+    16 hm_new values!
     0 4096 br_new
     while dup br_line do run_line end
     2drop br_free

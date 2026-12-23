@@ -51,7 +51,7 @@ word filer
 end
 
 word main
-    open_pipe g_w swap ! g_r swap !
+    open_pipe g_w! g_r!
     g_r @ set_nonblocking drop
     ev_new 8 sched_new
     with loop sched in

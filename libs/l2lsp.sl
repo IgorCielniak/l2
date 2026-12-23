@@ -274,11 +274,11 @@ word __ll_add_def
     with na nn k f at kw ea en in
         na @ nn @
         with ca cn in
-            ll_names @ ca @ cn @ ll_ndefs smap_set ll_names swap !
+            ll_names @ ca @ cn @ ll_ndefs smap_set ll_names!
             en @ if ea @ en @ str_copy else 0 0 end
             with xa xn in
                 ll_defs @ ca @ da_push cn @ da_push k @ da_push f @ da_push at @ da_push kw @ da_push
-                xa @ da_push xn @ da_push ll_defs swap !
+                xa @ da_push xn @ da_push ll_defs!
             end
         end
     end
@@ -322,9 +322,9 @@ end
 word __ll_file
     with pa pn ta tn in
         ll_paths @ strlist_len
-        ll_paths @ pa @ pn @ str_copy strlist_push ll_paths swap !
-        ll_texts @ ta @ tn @ strlist_push ll_texts swap !
-        ll_toks @ ta @ tn @ ll_tokens da_push ll_toks swap !
+        ll_paths @ pa @ pn @ str_copy strlist_push ll_paths!
+        ll_texts @ ta @ tn @ strlist_push ll_texts!
+        ll_toks @ ta @ tn @ ll_tokens da_push ll_toks!
     end
 end
 
@@ -588,7 +588,7 @@ word __ll_import
                         xa @ xn @ "\n" str_cat 2dup ra @ rn @ str_cat 2swap str_free
                         with ka kn in
                             ll_seen @ ka @ kn @ smap_has? nip
-                            dup not if ll_seen @ ka @ kn @ 1 smap_set ll_seen swap ! end
+                            dup not if ll_seen @ ka @ kn @ 1 smap_set ll_seen! end
                             ka @ kn @ str_free
                             if ra @ rn @ str_free ret end
                         end
@@ -627,7 +627,7 @@ word __ll_free
     drop
     ll_paths @ strlist_free ll_texts @ strlist_free ll_toks @ da_free ll_defs @ da_free
     ll_names @ smap_free ll_seen @ smap_free
-    ll_paths 0 !
+    0 ll_paths!
 end
 
 #ll_analyse [*, path, path_len, text | text_len] -> [*]
@@ -636,10 +636,10 @@ end
 word ll_analyse
     with pa pn ta tn in
         __ll_free
-        strlist_new ll_paths swap ! strlist_new ll_texts swap ! 16 da_new ll_toks swap !
-        64 smap_new ll_seen swap ! 1024 da_new ll_defs swap ! 1024 smap_new ll_names swap !
-        ta @ tn @ ll_doc_n swap ! ll_doc_text swap !
-        "\n" pa @ pn @ str_cat 2dup ll_seen @ -rot 1 smap_set ll_seen swap ! str_free
+        strlist_new ll_paths! strlist_new ll_texts! 16 da_new ll_toks!
+        64 smap_new ll_seen! 1024 da_new ll_defs! 1024 smap_new ll_names!
+        ta @ tn @ ll_doc_n! ll_doc_text!
+        "\n" pa @ pn @ str_cat 2dup ll_seen @ -rot 1 smap_set ll_seen! str_free
         pa @ pn @ ta @ tn @ __ll_file
         "" rot __ll_scan
     end
@@ -1242,7 +1242,7 @@ word __ls_analyse
         ua @ un @ lsp_doc not if 2drop 0 ret end
         with ta tn in
             ua @ un @ __ls_path ta @ tn @ ll_analyse
-            ua @ un @ str_copy ls_cur_uri_n swap ! ls_cur_uri swap !
+            ua @ un @ str_copy ls_cur_uri_n! ls_cur_uri!
             ls_cur_ver ua @ un @ lsp_doc_version !
         end
         1
@@ -1919,7 +1919,7 @@ word __ls_compile
     with pa pn ta tn in
         pa @ pn @ path_dir ".l2lsp-" getpid int>str str_cat "-" str_cat ls_seq @ int>str str_cat ".sl" str_cat
         path_join
-        ls_seq ls_seq @ 1 + !
+        1 ls_seq+!
         with xa xn in
             xa @ xn @ ta @ tn @ file_write 0 < if "" str_copy ret end
             ls_compiler @ ls_compiler_n @ cmd_new xa @ xn @ cmd_arg "--check" cmd_arg "--artifact" cmd_arg "obj" cmd_arg
@@ -2023,7 +2023,7 @@ word __ls_publish
                 end
                 oa @ on @ str_free
                 ls_diags @ ua @ un @ smap_get rot drop if json_free else drop end
-                ls_diags @ ua @ un @ kept @ smap_set ls_diags swap !
+                ls_diags @ ua @ un @ kept @ smap_set ls_diags!
                 "textDocument/publishDiagnostics"
                 json_new_object "uri" ua @ un @ json_new_str json_set "diagnostics" diags @ json_set
                 lsp_notify
@@ -2361,7 +2361,7 @@ word ls_initialize
         p @ "rootUri" json_get json_str
         dup 0 == if 2drop p @ "workspaceFolders" json_get 0 json_at "uri" json_get json_str end
         with ra rn in
-            rn @ if ra @ rn @ lsp_uri_to_path ls_root_n swap ! ls_root swap ! end
+            rn @ if ra @ rn @ lsp_uri_to_path ls_root_n! ls_root! end
         end
         0
     end
@@ -2372,7 +2372,7 @@ end
 word ls_did_change
     lsp_param_uri
     with ua un in
-        ls_dirty @ ua @ un @ strlist_has? not if ls_dirty @ ua @ un @ str_copy strlist_push ls_dirty swap ! end
+        ls_dirty @ ua @ un @ strlist_has? not if ls_dirty @ ua @ un @ str_copy strlist_push ls_dirty! end
     end
 end
 
@@ -2384,7 +2384,7 @@ word ls_did_close
         "textDocument/publishDiagnostics"
         json_new_object "uri" ua @ un @ json_new_str json_set "diagnostics" json_new_array json_set
         lsp_notify
-        ls_cur_uri @ if ls_cur_uri @ ls_cur_uri_n @ ua @ un @ streq if ls_cur_uri 0 ! end end
+        ls_cur_uri @ if ls_cur_uri @ ls_cur_uri_n @ ua @ un @ streq if 0 ls_cur_uri! end end
     end
 end
 
@@ -2392,7 +2392,7 @@ end
 # The diagnostics of the documents that changed.
 word ls_idle
     ls_dirty @ strlist_len 0 == if ret end
-    ls_dirty @ strlist_new ls_dirty swap !
+    ls_dirty @ strlist_new ls_dirty!
     with sl in
         0
         while dup sl @ strlist_len < do
@@ -2427,7 +2427,7 @@ end
 #ls_serve [*] -> [* | status]
 # The language server, on stdin and stdout.
 word ls_serve
-    strlist_new ls_dirty swap ! 16 smap_new ls_diags swap !
+    strlist_new ls_dirty! 16 smap_new ls_diags!
     "initialize" &ls_initialize lsp_on_request
     "textDocument/hover" &ls_hover lsp_on_request
     "textDocument/definition" &ls_definition lsp_on_request
@@ -2497,10 +2497,10 @@ word __ll_tree? "stdlib/core.sl" path_join 2dup is_file? -rot str_free end
 # an installed one ($XDG_DATA_HOME/l2 or ~/.local/share/l2,
 # /usr/local/share/l2, /usr/share/l2); the executable's when none is.
 word _ll_set_root
-    "L2_ROOT" getenv if str_copy ll_root_n swap ! ll_root swap ! ret end
+    "L2_ROOT" getenv if str_copy ll_root_n! ll_root! ret end
     2drop
     "/proc/self/exe" realpath drop path_dir path_dir
-    2dup __ll_tree? if ll_root_n swap ! ll_root swap ! ret end
+    2dup __ll_tree? if ll_root_n! ll_root! ret end
     strlist_new
     "XDG_DATA_HOME" getenv if "l2" path_join else
         2drop "HOME" getenv if ".local/share/l2" path_join else 2drop "" str_copy end
@@ -2510,13 +2510,13 @@ word _ll_set_root
         dirs @ strlist_len upto
             dirs @ swap strlist_get
             2dup __ll_tree? if
-                str_copy ll_root_n swap ! ll_root swap !
+                str_copy ll_root_n! ll_root!
                 ea @ en @ str_free dirs @ 0 strlist_get str_free dirs @ strlist_free ret
             end
             2drop
         end
         dirs @ 0 strlist_get str_free dirs @ strlist_free
-        ea @ en @ ll_root_n swap ! ll_root swap !
+        ea @ en @ ll_root_n! ll_root!
     end
 end
 
@@ -2545,13 +2545,13 @@ word l2lsp_run
                 a @ n @ "-h" streq a @ n @ "--help" streq or if __ll_usage 0 ret end
                 i @ 1 + args @ strlist_len < if
                     a @ n @ "--compiler" streq if
-                        args @ i @ 1 + strlist_get str_copy ls_compiler_n swap ! ls_compiler swap ! i i @ 2 + ! continue
+                        args @ i @ 1 + strlist_get str_copy ls_compiler_n! ls_compiler! i i @ 2 + ! continue
                     end
                     a @ n @ "--root" streq if
                         args @ i @ 1 + strlist_get realpath 0 != if
                             2drop "l2lsp: no directory " args @ i @ 1 + strlist_get str_cat eputs 2 ret
                         end
-                        ll_root_n swap ! ll_root swap ! i i @ 2 + ! continue
+                        ll_root_n! ll_root! i i @ 2 + ! continue
                     end
                     a @ n @ "--defs" streq if defs i @ 1 + ! i i @ 2 + ! continue end
                 end
@@ -2563,9 +2563,9 @@ word l2lsp_run
         defs @ if args @ defs @ strlist_get ll_print_defs ret end
         ls_compiler @ 0 == if
             ll_root @ ll_root_n @ "selfhost/l2s" path_join 2dup exists? if
-                ls_compiler_n swap ! ls_compiler swap !
+                ls_compiler_n! ls_compiler!
             else
-                2drop "l2s" str_copy ls_compiler_n swap ! ls_compiler swap !
+                2drop "l2s" str_copy ls_compiler_n! ls_compiler!
             end
         end
         ls_serve

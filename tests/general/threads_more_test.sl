@@ -27,7 +27,7 @@ global rw
 word sleeper drop futex-cell @ 0 futex_wait end
 
 word futexes
-    8 alloc futex-cell swap !
+    8 alloc futex-cell!
     futex-cell @ 0 !
     # the value is not the one expected: at once
     futex-cell @ 5 futex_wait puti 32 putc
@@ -49,7 +49,7 @@ word spinner
 end
 
 word yielding
-    8 alloc flag swap !
+    8 alloc flag!
     flag @ 0 atomic_store
     &spinner 41 thread_spawn
     with t in
@@ -74,13 +74,13 @@ word waiter
 end
 
 word conditions
-    cond_new cond swap !
-    mutex_new lock swap !
+    cond_new cond!
+    mutex_new lock!
     # a condition variable made in a cell of one's own: 0
     8 alloc dup 99 ! dup cond_init dup @ puti cr 8 free
-    8 alloc flag swap !
+    8 alloc flag!
     flag @ 0 !
-    0 waiting swap !
+    0 waiting!
     &waiter 0 thread_spawn &waiter 0 thread_spawn &waiter 0 thread_spawn
     with a b c in
         # all three waiting (each counted itself, under the lock)
@@ -118,8 +118,8 @@ word writer
 end
 
 word readwrite
-    rw_new rw swap !
-    8 alloc flag swap !
+    rw_new rw!
+    8 alloc flag!
     flag @ 0 atomic_store
     rw @ rw_read_lock
     # a second reader gets in while main reads

@@ -222,11 +222,11 @@ word read-defines
                         end
                         gx_mparams @ params @ da_push drop
                     end
-                    gx_mbodies @ ba @ bn @ strlist_push gx_mbodies swap !
+                    gx_mbodies @ ba @ bn @ strlist_push gx_mbodies!
                 else
                     gx_defs @ na @ nn @ gx_bodies @ strlist_len smap_set drop
-                    gx_bodies @ ba @ bn @ strlist_push gx_bodies swap !
-                    gx_dnames @ na @ nn @ strlist_push gx_dnames swap !
+                    gx_bodies @ ba @ bn @ strlist_push gx_bodies!
+                    gx_dnames @ na @ nn @ strlist_push gx_dnames!
                 end
                 next @
             end
@@ -246,14 +246,14 @@ word ev-c1 ev_i @ 1 + ev_n @ < if ev_a @ ev_i @ + 1 + c@ else 0 end end
 
 #ev-skip [*] -> [*]
 word ev-skip
-    while ev-c dup 0 != if is_space? else drop 0 end do ev_i ev_i @ 1 + ! end
+    while ev-c dup 0 != if is_space? else drop 0 end do 1 ev_i+! end
 end
 
 #ev-adv [* | n] -> [*]
 word ev-adv ev_i swap ev_i @ + ! end
 
 #ev-bad [*] -> [* | 0]
-word ev-bad ev_fail 1 ! 0 end
+word ev-bad 1 ev_fail! 0 end
 
 #name-char? [* | c] -> [* | flag]
 word name-char? dup is_alnum? swap 95 == or end
@@ -305,10 +305,10 @@ end
 word ev-text
     ev_a @ ev_n @ ev_i @ ev_env @ ev_fail @
     with ta tn env sa sn si se sf in
-        ta @ ev_a swap ! tn @ ev_n swap ! ev_i 0 ! env @ ev_env swap ! ev_fail 0 !
+        ta @ ev_a! tn @ ev_n! 0 ev_i! env @ ev_env! 0 ev_fail!
         ev-expr ev-skip
         ev_fail @ not ev_i @ ev_n @ == and
-        sa @ ev_a swap ! sn @ ev_n swap ! si @ ev_i swap ! se @ ev_env swap ! sf @ ev_fail swap !
+        sa @ ev_a! sn @ ev_n! si @ ev_i! se @ ev_env! sf @ ev_fail!
     end
 end
 
@@ -470,9 +470,9 @@ end
 # The constants of SRC's include/opflags.h and include/nasm.h.
 word read-constants
     with sa sn in
-        64 smap_new gx_k swap ! 512 smap_new gx_defs swap ! strlist_new gx_bodies swap !
-        128 smap_new gx_macs swap ! 64 da_new gx_mparams swap ! strlist_new gx_mbodies swap !
-        16 smap_new gx_busy swap ! strlist_new gx_dnames swap !
+        64 smap_new gx_k! 512 smap_new gx_defs! strlist_new gx_bodies!
+        128 smap_new gx_macs! 64 da_new gx_mparams! strlist_new gx_mbodies!
+        16 smap_new gx_busy! strlist_new gx_dnames!
         sa @ sn @ "include/opflags.h" path_join file_read not if "cannot read include/opflags.h" fail-run end
         read-defines
         sa @ sn @ "include/nasm.h" path_join file_read not if "cannot read include/nasm.h" fail-run end
@@ -1105,7 +1105,7 @@ word read-table
     lines
     with ls in
         ls @ strlist_len upto
-            dup 1 + gx_where swap !
+            dup 1 + gx_where!
             ls @ swap strlist_get insn-line
         end
     end
@@ -1242,7 +1242,7 @@ word main
         ap @ "nasm-src" ap_get not if 2drop "--nasm-src DIR is required" fail-run end
         with sa sn in
             sa @ sn @ read-constants
-            65536 strbuf_new gx_table swap ! 64 da_new gx_codes swap ! 256 da_new gx_oppos swap !
+            65536 strbuf_new gx_table! 64 da_new gx_codes! 256 da_new gx_oppos!
             256 upto drop gx_oppos @ ABSENT da_push drop end
             sa @ sn @ read-table
             ap @ "print" ap_flag? if gx_table @ strbuf_str write_buf 0 ret end

@@ -43,10 +43,10 @@ word set-paths
     if
         2drop "bin/test" str_copy
     end
-    2dup t_exe_n swap ! t_exe swap !
+    2dup t_exe_n! t_exe!
     path_dir path_dir
     2dup "tools/testsuite.sl" path_join is_file? not if 2drop "." end
-    t_root_n swap ! t_root swap !
+    t_root_n! t_root!
 end
 
 #newest-stdlib [*] -> [* | ns]
@@ -150,15 +150,15 @@ word set-target
         ta @ tn @ "l2s" streq not if
             "test: --target is l2s (l2c is retired: its matrix is gone)" eputs 2 exit
         end
-        strlist_new ta @ tn @ str_copy strlist_push t_targets swap !
+        strlist_new ta @ tn @ str_copy strlist_push t_targets!
     end
 end
 
 #parse-args [*] -> [*]
 # This program's options taken out; the others kept for the matrix.
 word parse-args
-    t_build 1 !
-    strlist_new t_pass swap !
+    1 t_build!
+    strlist_new t_pass!
     "l2s" set-target
     1
     with i in
@@ -167,14 +167,14 @@ word parse-args
             with aa an in
                 aa @ an @ "-h" streq aa @ an @ "--help" streq or if usage 0 exit end
                 aa @ an @ "--no-build" streq if
-                    t_build 0 !
+                    0 t_build!
                 elif aa @ an @ "--target" streq if
                     i @ 1 + argc >= if "test: --target takes a value" eputs 2 exit end
                     i i @ 1 + ! i @ arg set-target
                 elif aa @ an @ "--target=" starts_with? if
                     aa @ 9 + an @ 9 - set-target
                 else
-                    t_pass @ aa @ an @ strlist_push t_pass swap !
+                    t_pass @ aa @ an @ strlist_push t_pass!
                 end
             end
             i i @ 1 + !

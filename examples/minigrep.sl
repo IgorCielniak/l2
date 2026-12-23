@@ -104,7 +104,7 @@ end
 # Standard input, read to its end the first time.
 word stdin_text
     stdin_addr @ 0 == if
-        read_stdin drop stdin_len swap ! stdin_addr swap !
+        read_stdin drop stdin_len! stdin_addr!
     end
     stdin_addr @ stdin_len @
 end
@@ -143,22 +143,22 @@ word minigrep
     dup AP_HELP == if drop ap_free 0 ret end
     AP_OK != if ap_free 2 ret end
     with ap in
-        ap @ "count" ap_flag? opt_count swap !
-        ap @ "line-number" ap_flag? opt_number swap !
-        ap @ "invert-match" ap_flag? opt_invert swap !
-        ap @ "only-matching" ap_flag? opt_only swap !
-        selected 0 !
+        ap @ "count" ap_flag? opt_count!
+        ap @ "line-number" ap_flag? opt_number!
+        ap @ "invert-match" ap_flag? opt_invert!
+        ap @ "only-matching" ap_flag? opt_only!
+        0 selected!
 
         ap @ "pattern" ap_get drop
         ap @ "ignore-case" ap_flag? if REGEX_ICASE else 0 end
-        regex_compile dup re swap !
+        regex_compile dup re!
         0 == if
             regex_error "minigrep: bad pattern: %s\n" eprintf
             ap @ ap_free 2 ret
         end
 
         ap @ ap_pos_len 1 -                    # the files
-        dup 1 > show_name swap !
+        dup 1 > show_name!
         dup 0 == if
             drop "(standard input)" stdin_text grep_text 1
         else

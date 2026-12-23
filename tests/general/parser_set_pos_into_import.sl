@@ -10,17 +10,17 @@ global reads
 
 #REC [*] -> [*]
 # The position kept.
-word REC ct-parser-get-pos saved swap ! end
+word REC ct-parser-get-pos saved! end
 immediate compile-only
 
 #READ [*] -> [*]
 # A read of the innermost import counted.
-word READ reads @ 1 + reads swap ! end
+word READ 1 reads+! end
 immediate compile-only
 
 #REWIND-ONCE [*] -> [*]
 # Back to the kept position, the first time.
-word REWIND-ONCE done @ not if done 1 ! saved @ ct-parser-set-pos drop end end
+word REWIND-ONCE done @ not if 1 done! saved @ ct-parser-set-pos drop end end
 immediate compile-only
 
 #literal [* | n] -> [*]

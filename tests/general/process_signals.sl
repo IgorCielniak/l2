@@ -11,8 +11,8 @@ global last
 
 #on_signal [* | sig] -> [*]
 word on_signal
-    last swap !
-    hits @ 1 + hits swap !
+    last!
+    1 hits+!
 end
 callback void on_signal(int sig)
 

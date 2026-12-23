@@ -22,7 +22,7 @@ word main
   "l2test-" mkdtemp puti
   with d dn in
     d @ dn @ "l2test-" index_of 0 >= puti cr
-    d @ root swap ! dn @ rootn swap !
+    d @ root! dn @ rootn!
     d @ dn @ "sub/deep" path_join 2dup mkdir_p puti str_free
     d @ dn @ "a.txt" path_join d @ dn @ "sub/b.txt" path_join
     with aa an ba bn in

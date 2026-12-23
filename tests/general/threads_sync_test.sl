@@ -27,8 +27,8 @@ word consumer
     0
 end
 word main
-    4 chan_new ch swap !
-    wg_new wg swap !  rw_new rw swap !
+    4 chan_new ch!
+    wg_new wg!  rw_new rw!
     wg @ 6 wg_add
     &producer 0 thread_spawn &producer 1000 thread_spawn &producer 2000 thread_spawn
     &consumer 0 thread_spawn &consumer 0 thread_spawn &consumer 0 thread_spawn

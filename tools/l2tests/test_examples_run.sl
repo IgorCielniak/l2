@@ -257,7 +257,7 @@ end
 # HEAD).
 word parse-reply
     with a n hd in
-        n @ 12 >= if a @ 9 + 3 parse_int drop else 0 end __status swap !
+        n @ 12 >= if a @ 9 + 3 parse_int drop else 0 end __status!
         a @ n @ "\r\n\r\n" index_of
         dup 0 < if drop n @ end
         with he in
@@ -265,7 +265,7 @@ word parse-reply
             a @ he @ + 4 + n @ he @ - 4 - 0 max
             hd @ if drop 0 end
             "Content-Length" header dup if parse_int drop min else 2drop end
-            __bodyn swap ! __body swap !
+            __bodyn! __body!
         end
     end
 end
@@ -284,7 +284,7 @@ word body __body @ __bodyn @ end
 word request
     with m mn p pn port in
         port @ connect-to
-        dup 0 < if drop 0 __status swap ! 0 __headn swap ! "" __bodyn swap ! __body swap ! ret end
+        dup 0 < if drop 0 __status! 0 __headn! "" __bodyn! __body! ret end
         dup m @ mn @ p @ pn @ port @ request-text send-text
         reply-of m @ mn @ "HEAD" streq parse-reply
     end
@@ -303,9 +303,9 @@ word start-server
         "l2-stderr" drop 1 syscall.memfd_create
         with r w errfd in
             e @ en @ cmd_new port @ int>s cmd_arg -1 w @ errfd @ _cmd_fork3
-            __srv_pid swap !
+            __srv_pid!
             w @ syscall.close drop
-            r @ __srv_out swap ! errfd @ __srv_err swap !
+            r @ __srv_out! errfd @ __srv_err!
         end
     end
 end

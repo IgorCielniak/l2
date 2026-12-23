@@ -140,7 +140,7 @@ global __tt_compiledn
 #keep-compiler-output [*] -> [*]
 # Keeps the compiler's stdout and stderr, for a transcript of a build and
 # a run.
-word keep-compiler-output out+err __tt_compiledn swap ! __tt_compiled swap ! end
+word keep-compiler-output out+err __tt_compiledn! __tt_compiled! end
 
 #compiled [*] -> [*, addr | len]
 # The output kept by keep-compiler-output.

@@ -139,7 +139,7 @@ end
 word error
     flush
     "l2migrate: " ewrite_buf eputs
-    t_error 1 !
+    1 t_error!
 end
 
 #error-of [*, addr, len, path | path_len] -> [*]
@@ -249,7 +249,7 @@ end
 # A token of the file.
 word tok-add
     with k o l in
-        cur_toks @ k @ da_push o @ da_push l @ da_push cur_toks swap !
+        cur_toks @ k @ da_push o @ da_push l @ da_push cur_toks!
     end
 end
 
@@ -264,18 +264,18 @@ word lx-word
             t @ tn @ ":asm" streq t @ tn @ ":py" streq or
             with head in
                 lx_st @ 0 == if
-                    head @ if lx_st 1 ! lx_py t @ 1 + c@ 'p' == ! end
+                    head @ if 1 lx_st! lx_py t @ 1 + c@ 'p' == ! end
                     i @ l @ + ret
                 end
-                lx_st @ 1 == if lx_st 2 ! i @ l @ + ret end
+                lx_st @ 1 == if 2 lx_st! i @ l @ + ret end
                 lx_st @ 3 == if
-                    t @ tn @ ")" streq if lx_st 2 ! end
+                    t @ tn @ ")" streq if 2 lx_st! end
                     i @ l @ + ret
                 end
                 # (after the name: its effects in parentheses, or its body)
-                t @ tn @ "(" streq lx_py @ not and if lx_st 3 ! i @ l @ + ret end
-                head @ if lx_st 1 ! lx_py t @ 1 + c@ 'p' == ! i @ l @ + ret end
-                lx_st 0 !
+                t @ tn @ "(" streq lx_py @ not and if 3 lx_st! i @ l @ + ret end
+                head @ if 1 lx_st! lx_py t @ 1 + c@ 'p' == ! i @ l @ + ret end
+                0 lx_st!
                 t @ tn @ "{" streq lx_inq @ not and if
                     a @ n @ i @ l @ + lx_py @ lx-raw-end
                     with e in
@@ -332,8 +332,8 @@ end
 # The tokens of the file being migrated, and where its lines start.
 word lex
     cur_toks @ dup if da_free else drop end
-    1024 da_new cur_toks swap !
-    lx_st 0 ! lx_py 0 ! lx_inq 0 !
+    1024 da_new cur_toks!
+    0 lx_st! 0 lx_py! 0 lx_inq!
     cur_text @ cur_text_n @ 0
     with a n i in
         while i @ n @ < do a @ n @ i @ lx-step i swap ! end
@@ -446,7 +446,7 @@ word edit
         t @ tn @ str_copy d @ dn @ str_copy
         with ta tl da dl in
             cur_edits @ o @ da_push l @ da_push ta @ da_push tl @ da_push
-            cur_rule @ da_push da @ da_push dl @ da_push cur_edits swap !
+            cur_rule @ da_push da @ da_push dl @ da_push cur_edits!
         end
     end
 end
@@ -456,7 +456,7 @@ end
 word undecided
     str_copy
     with o r rn in
-        cur_notes @ o @ da_push cur_rule @ da_push r @ da_push rn @ da_push cur_notes swap !
+        cur_notes @ o @ da_push cur_rule @ da_push r @ da_push rn @ da_push cur_notes!
     end
 end
 
@@ -520,7 +520,7 @@ end
 # Edits e and f (after it) overlap: the place listed.
 word overlap
     with e f in
-        f @ 4 edit-at cur_rule swap !
+        f @ 4 edit-at cur_rule!
         128 strbuf_new "the edits of " strbuf_append
         r_names @ e @ 4 edit-at strlist_get strbuf_append " and " strbuf_append
         r_names @ f @ 4 edit-at strlist_get strbuf_append
@@ -574,8 +574,8 @@ word tally
         with da dn in
             t_descs @ da @ dn @ strlist_index_of
             dup 0 < if
-                drop t_descs @ da @ dn @ strlist_push t_descs swap !
-                t_desc_n @ 1 da_push t_desc_n swap !
+                drop t_descs @ da @ dn @ strlist_push t_descs!
+                t_desc_n @ 1 da_push t_desc_n!
             else
                 da @ dn @ str_free
                 t_desc_n @ dup 2 pick da_get 1 + rot da_set
@@ -879,7 +879,7 @@ end
 # written or shown, as the mode asks.
 word changed
     with ord nw nn in
-        t_changed t_changed @ 1 + !
+        1 t_changed+!
         t_edits t_edits @ ord @ da_len + !
         ord @ da_len upto ord @ swap da_get tally end
         o_mode @ 0 == if ord @ list-edits ret end
@@ -897,11 +897,11 @@ end
 word migrate-file
     with k in
         cur_i k @ !
-        in_paths @ k @ strlist_get cur_path_n swap ! cur_path swap !
+        in_paths @ k @ strlist_get cur_path_n! cur_path!
         in_reals @ k @ strlist_get file_read not if
             2drop "cannot read" cur_path @ cur_path_n @ error-of ret
         end
-        cur_text_n swap ! cur_text swap !
+        cur_text_n! cur_text!
         lex
         r_names @ strlist_len upto
             with r in
@@ -923,7 +923,7 @@ word migrate-file
             end
         end
         nnotes 0 > if
-            t_noted t_noted @ 1 + ! t_notes t_notes @ nnotes + !
+            1 t_noted+! t_notes t_notes @ nnotes + !
             list-notes
         end
         forget-file
@@ -944,8 +944,8 @@ word add-input
         res @ 0 != if r @ rn @ str_free "cannot open" p @ pn @ error-of ret end
         in_set @ r @ rn @ smap_has? nip if r @ rn @ str_free ret end
         in_set @ r @ rn @ in_reals @ strlist_len smap_set drop
-        in_paths @ p @ pn @ str_copy strlist_push in_paths swap !
-        in_reals @ r @ rn @ strlist_push in_reals swap !
+        in_paths @ p @ pn @ str_copy strlist_push in_paths!
+        in_reals @ r @ rn @ strlist_push in_reals!
     end
 end
 
@@ -1002,7 +1002,7 @@ word add-inputs
     end
     strlist_new
     in_reals @ strlist_len upto drop "" strlist_push end
-    in_status swap !
+    in_status!
 end
 
 #root-of [*, path | path_len] -> [*, addr | len]
@@ -1117,7 +1117,7 @@ word add-record
                         v @ n @ if 2 else 1 end bor
                     end
                 end
-                e_map @ key @ rot hm_set e_map swap !
+                e_map @ key @ rot hm_set e_map!
             end
         end
     end
@@ -1390,9 +1390,9 @@ word reporter?
     reports? if 1 ret end
     o_seed @ if
         o_l2s @ o_l2s_n @
-        o_seed @ o_seed_n @ str_copy o_l2s_n swap ! o_l2s swap !
+        o_seed @ o_seed_n @ str_copy o_l2s_n! o_l2s!
         reports? if 2drop 1 ret end
-        o_l2s @ o_l2s_n @ str_free o_l2s_n swap ! o_l2s swap !
+        o_l2s @ o_l2s_n @ str_free o_l2s_n! o_l2s!
     end
     o_l2s @ o_l2s_n @ " writes no reports: the rule elif needs an l2s that reads else-if chains by layout (with --chain-report), from before that rule was removed (give it with --l2s)" str_cat
     2dup error str_free 0
@@ -1409,9 +1409,9 @@ word compile-all
             j_dir d @ ! j_dir_n dn @ !
         end
         reporter? not if j_dir @ j_dir_n @ rm_tree drop ret end
-        n @ zeros j_pid swap ! n @ zeros j_start swap ! n @ zeros j_late swap !
-        n @ 2 * zeros j_cwd swap !
-        "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file j_null swap !
+        n @ zeros j_pid! n @ zeros j_start! n @ zeros j_late!
+        n @ 2 * zeros j_cwd!
+        "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file j_null!
         0 0
         with next running in
             while next @ n @ < running @ 0 > or do
@@ -1484,9 +1484,9 @@ end
 #elif-prepare [*] -> [*]
 # The reports: the --report files, or else each file compiled alone.
 word elif-prepare
-    4096 hm_new e_map swap !
-    in_reals @ strlist_len dup zeros e_count swap ! zeros e_seen swap !
-    64 smap_new e_cache swap !
+    4096 hm_new e_map!
+    in_reals @ strlist_len dup zeros e_count! zeros e_seen!
+    64 smap_new e_cache!
     o_reports @ strlist_len 0 == if choose-l2s if compile-all end ret end
     o_reports @ strlist_len upto
         with i in
@@ -1510,7 +1510,7 @@ word elif-lookup elif-key e_map @ swap hm_get rot drop end
 word elif-mark
     with o isn v in
         v @ 8 band if ret end
-        e_map @ o @ isn @ elif-key v @ 8 bor hm_set e_map swap !
+        e_map @ o @ isn @ elif-key v @ 8 bor hm_set e_map!
         e_seen @ dup cur_i @ da_get 1 + cur_i @ da_set
     end
 end
@@ -1626,13 +1626,13 @@ word str-word-end
         s_word @ 0 < if ret end
         a @ s_word @ + j @ s_word @ -
         with w wn in
-            w @ wn @ "else" streq if s_else s_word @ ! end
+            w @ wn @ "else" streq if s_word @ s_else! end
             w @ wn @ "if" streq s_else @ 0 >= and if
                 s_base @ s_else @ + "a line of this string literal's text reads as an else-if chain (an L2 program in a string?): not rewritten" undecided
-                s_else -1 !
+                -1 s_else!
             end
         end
-        s_word -1 !
+        -1 s_word!
     end
 end
 
@@ -1640,7 +1640,7 @@ end
 # A line of a string's text ends before byte j.
 word str-line-end
     str-word-end
-    s_else -1 ! s_comment 0 !
+    -1 s_else! 0 s_comment!
 end
 
 #elif-string [* | i] -> [*]
@@ -1649,10 +1649,10 @@ end
 # not rewritten.
 word elif-string
     with i in
-        i @ tok-off 1 + s_base swap !
+        i @ tok-off 1 + s_base!
         cur_text @ s_base @ + i @ tok-len 2 - 0 max 0
         with a n j in
-            s_word -1 ! s_else -1 ! s_comment 0 !
+            -1 s_word! -1 s_else! 0 s_comment!
             while j @ n @ < do
                 a @ j @ + c@
                 with c in
@@ -1666,7 +1666,7 @@ word elif-string
                     c @ lx-space? c @ lx-single? or c @ '"' == or c @ '\'' == or c @ '`' == or if
                         a @ j @ str-word-end j j @ 1 + ! continue
                     end
-                    c @ '#' == if a @ j @ str-word-end s_comment 1 ! j j @ 1 + ! continue end
+                    c @ '#' == if a @ j @ str-word-end 1 s_comment! j j @ 1 + ! continue end
                     s_word @ 0 < if s_word j @ ! end
                     j j @ 1 + !
                 end
@@ -1750,7 +1750,7 @@ end
 #gv-bad [* | i] -> [*]
 # Token i's text is a name the file defines or binds.
 word gv-bad
-    dup tok-code? if g_bad @ swap tok-text 1 smap_set g_bad swap ! else drop end
+    dup tok-code? if g_bad @ swap tok-text 1 smap_set g_bad! else drop end
 end
 
 #gv-mark-macros [*] -> [*]
@@ -1759,7 +1759,7 @@ end
 word gv-mark-macros
     ntoks 1 + da_new
     ntoks upto drop 0 da_push end
-    g_mac swap !
+    g_mac!
     0
     with i in
         while i @ ntoks < do
@@ -1788,7 +1788,7 @@ end
 #gv-scan [*] -> [*]
 # g_ok and g_bad from the file's tokens.
 word gv-scan
-    64 smap_new g_ok swap ! 64 smap_new g_bad swap !
+    64 smap_new g_ok! 64 smap_new g_bad!
     gv-mark-macros
     0
     with inwith in
@@ -1809,7 +1809,7 @@ word gv-scan
                         if i @ 1 + gv-bad end
                         i @ "global" tok= i @ "sized_global" tok= or if
                             i @ 1 + tok-kind K_WORD == if
-                                g_ok @ i @ 1 + tok-text 1 smap_set g_ok swap !
+                                g_ok @ i @ 1 + tok-text 1 smap_set g_ok!
                             end
                         end
                     end
@@ -2058,11 +2058,11 @@ end
 # A rule (see the file's head).
 word add-rule
     with na nn da dn pr fi in
-        r_names @ na @ nn @ strlist_push r_names swap !
-        r_docs @ da @ dn @ strlist_push r_docs swap !
-        r_prep @ pr @ da_push r_prep swap !
-        r_file @ fi @ da_push r_file swap !
-        r_on @ 0 da_push r_on swap !
+        r_names @ na @ nn @ strlist_push r_names!
+        r_docs @ da @ dn @ strlist_push r_docs!
+        r_prep @ pr @ da_push r_prep!
+        r_file @ fi @ da_push r_file!
+        r_on @ 0 da_push r_on!
     end
 end
 
@@ -2178,14 +2178,14 @@ word parse-option
     with i in
         i @ arg
         with a n in
-            a @ n @ "--check" streq if o_mode 0 ! i @ 1 + ret end
-            a @ n @ "--write" streq if o_mode 1 ! i @ 1 + ret end
-            a @ n @ "--diff" streq if o_mode 2 ! i @ 1 + ret end
-            a @ n @ "-v" streq a @ n @ "--verbose" streq or if o_verbose 1 ! i @ 1 + ret end
+            a @ n @ "--check" streq if 0 o_mode! i @ 1 + ret end
+            a @ n @ "--write" streq if 1 o_mode! i @ 1 + ret end
+            a @ n @ "--diff" streq if 2 o_mode! i @ 1 + ret end
+            a @ n @ "-v" streq a @ n @ "--verbose" streq or if 1 o_verbose! i @ 1 + ret end
             i @ "--rule" value-opt? if
                 i @ "--rule" opt-value with va vn nx in
                     nx @ 0 < if "--rule needs a name" error argc ret end
-                    o_rules @ va @ vn @ strlist_push o_rules swap ! nx @
+                    o_rules @ va @ vn @ strlist_push o_rules! nx @
                 end ret
             end
             i @ "--l2s" value-opt? if
@@ -2197,33 +2197,33 @@ word parse-option
             i @ "--report" value-opt? if
                 i @ "--report" opt-value with va vn nx in
                     nx @ 0 < if "--report needs a file" error argc ret end
-                    o_reports @ va @ vn @ strlist_push o_reports swap !
-                    o_rep_cwds @ o_rep_cwd @ if o_rep_cwd @ o_rep_cwd_n @ else getcwd end strlist_push o_rep_cwds swap !
+                    o_reports @ va @ vn @ strlist_push o_reports!
+                    o_rep_cwds @ o_rep_cwd @ if o_rep_cwd @ o_rep_cwd_n @ else getcwd end strlist_push o_rep_cwds!
                     nx @
                 end ret
             end
             i @ "--report-cwd" value-opt? if
                 i @ "--report-cwd" opt-value with va vn nx in
                     nx @ 0 < if "--report-cwd needs a directory" error argc ret end
-                    va @ vn @ path_abs o_rep_cwd_n swap ! o_rep_cwd swap ! nx @
+                    va @ vn @ path_abs o_rep_cwd_n! o_rep_cwd! nx @
                 end ret
             end
             i @ "--cwd" value-opt? if
                 i @ "--cwd" opt-value with va vn nx in
                     nx @ 0 < if "--cwd needs a directory" error argc ret end
-                    va @ vn @ path_abs o_cwd_n swap ! o_cwd swap ! nx @
+                    va @ vn @ path_abs o_cwd_n! o_cwd! nx @
                 end ret
             end
             i @ "-j" value-opt? if
                 i @ "-j" opt-value with va vn nx in
                     nx @ 0 < if "-j needs a number" error argc ret end
-                    va @ vn @ "-j" positive o_jobs swap ! nx @
+                    va @ vn @ "-j" positive o_jobs! nx @
                 end ret
             end
             i @ "--timeout" value-opt? if
                 i @ "--timeout" opt-value with va vn nx in
                     nx @ 0 < if "--timeout needs a number of seconds" error argc ret end
-                    va @ vn @ "--timeout" positive o_timeout swap ! nx @
+                    va @ vn @ "--timeout" positive o_timeout! nx @
                 end ret
             end
             "unknown option" a @ n @ error-of argc
@@ -2246,7 +2246,7 @@ word parse-args
                     a @ n @ "--list-rules" streq if list-rules 0 ret end
                     i @ parse-option i swap !
                 else
-                    o_args @ a @ n @ strlist_push o_args swap ! i i @ 1 + !
+                    o_args @ a @ n @ strlist_push o_args! i i @ 1 + !
                 end
             end
         end
@@ -2304,15 +2304,15 @@ word summary
 end
 
 word main
-    4096 strbuf_new out swap ! 1024 strbuf_new eout swap !
-    strlist_new o_reports swap ! strlist_new o_rep_cwds swap ! strlist_new o_rules swap !
-    strlist_new o_args swap !
-    strlist_new r_names swap ! strlist_new r_docs swap !
-    16 da_new r_prep swap ! 16 da_new r_file swap ! 16 da_new r_on swap !
-    strlist_new in_paths swap ! strlist_new in_reals swap ! 64 smap_new in_set swap !
-    256 da_new cur_edits swap ! 64 da_new cur_notes swap !
-    strlist_new t_descs swap ! 16 da_new t_desc_n swap !
-    cpu_count o_jobs swap ! 300 o_timeout swap !
+    4096 strbuf_new out! 1024 strbuf_new eout!
+    strlist_new o_reports! strlist_new o_rep_cwds! strlist_new o_rules!
+    strlist_new o_args!
+    strlist_new r_names! strlist_new r_docs!
+    16 da_new r_prep! 16 da_new r_file! 16 da_new r_on!
+    strlist_new in_paths! strlist_new in_reals! 64 smap_new in_set!
+    256 da_new cur_edits! 64 da_new cur_notes!
+    strlist_new t_descs! 16 da_new t_desc_n!
+    cpu_count o_jobs! 300 o_timeout!
     rules
     parse-args dup 0 >= if flush ret end drop
     choose-rules not if 3 ret end

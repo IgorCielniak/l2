@@ -23,7 +23,7 @@ end
 
 word main
     # a timer's accuracy: 50 ms, not early
-    monotonic_ns t0 swap !
+    monotonic_ns t0!
     ev_new
     with loop in
         loop @ 50 0 q( drop ms-since 50 500 within "on time " write_buf puti cr ) ev_timer drop
@@ -43,7 +43,7 @@ word main
     end
     # async tasks that sleep at once: they finish in the order of their
     # times, all within twice the longest
-    monotonic_ns t0 swap !
+    monotonic_ns t0!
     8 sched_new
     &sleeper 60 sched_spawn_arg
     &sleeper 20 sched_spawn_arg

@@ -26,7 +26,7 @@ global m1_pos
 word rnd rng @ swap rng_below end
 
 #fail [*, addr | len] -> [*]
-word fail "fail: " write_buf puts fails fails @ 1 + ! end
+word fail "fail: " write_buf puts 1 fails+! end
 
 #splice [*, addr, len, pos, del, ins | ins_len] -> [*, addr | len]
 # The string with del bytes at pos replaced (a new one; the old freed).
@@ -53,7 +53,7 @@ end
 # The listener: the same change to the copy.
 word on_change
     with pos del ia il in
-        copy @ copy_n @ pos @ del @ ia @ il @ splice copy_n swap ! copy swap !
+        copy @ copy_n @ pos @ del @ ia @ il @ splice copy_n! copy!
     end
 end
 
@@ -80,7 +80,7 @@ word edit
         with pos del ia il in
             del @ model_n @ pos @ - min del swap !
             tb @ pos @ del @ ia @ il @ tb_replace
-            model @ model_n @ pos @ del @ ia @ il @ splice model_n swap ! model swap !
+            model @ model_n @ pos @ del @ ia @ il @ splice model_n! model!
             m0_pos m0_pos @ pos @ del @ il @ 0 mark_move !
             m1_pos m1_pos @ pos @ del @ il @ 1 mark_move !
             ia @ il @ str_free
@@ -122,19 +122,19 @@ end
 # Adds the text to the ones recorded.
 global texts
 word remember
-    with a n in texts @ a @ da_push n @ da_push texts swap ! end
+    with a n in texts @ a @ da_push n @ da_push texts! end
 end
 
 word main
-    RNG_SIZE alloc 7 xs64_init rng swap !
+    RNG_SIZE alloc 7 xs64_init rng!
     "ab\ncd\n" tb_from
-    "ab\ncd\n" str_copy model_n swap ! model swap !
-    "ab\ncd\n" str_copy copy_n swap ! copy swap !
-    16 da_new texts swap !
+    "ab\ncd\n" str_copy model_n! model!
+    "ab\ncd\n" str_copy copy_n! copy!
+    16 da_new texts!
     with tb in
         tb @ &on_change quot tb_listen
-        tb @ 3 0 tb_mark_new m0 swap ! 3 m0_pos swap !
-        tb @ 3 1 tb_mark_new m1 swap ! 3 m1_pos swap !
+        tb @ 3 0 tb_mark_new m0! 3 m0_pos!
+        tb @ 3 1 tb_mark_new m1! 3 m1_pos!
         # (the texts after each undoable change, the first the original)
         model @ model_n @ str_copy remember
         300 for

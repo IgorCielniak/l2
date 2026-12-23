@@ -105,7 +105,7 @@ global _py_rng
 
 #py-use [* | rng] -> [*]
 # Makes the generator the one the short words below draw from.
-word py-use _py_rng swap ! end
+word py-use _py_rng! end
 
 #g-rnd [*] -> [* | x]
 # random() of the generator in use (a double's bits).

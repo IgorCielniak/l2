@@ -155,11 +155,11 @@ word wait-stop
     with s in
         s @ wifexited if
             "[exited with code " write_buf s @ wexitstatus say-int "]" say
-            g_pid 0 ! ST_ENDED ret
+            0 g_pid! ST_ENDED ret
         end
         s @ wifsignaled if
             "[ended by " write_buf s @ 127 band signal_name write_buf "]" say
-            g_pid 0 ! ST_ENDED ret
+            0 g_pid! ST_ENDED ret
         end
         get-regs
         s @ 8 shr 255 band
@@ -182,7 +182,7 @@ word kill-it
     g_pid @ not if ret end
     g_pid @ 9 kill drop
     g_pid @ 0 waitpid 2drop
-    g_pid 0 !
+    0 g_pid!
 end
 
 #start [*] -> [* | ok]
@@ -196,8 +196,8 @@ word start
         "l2db: cannot run the program" eputs 127 exit
     end
     dup 0 < if drop "l2db: fork failed" say 0 ret end
-    g_pid swap !
-    g_sig 0 !
+    g_pid!
+    0 g_sig!
     wait-stop ST_TRAP != if 0 ret end
     PT_SETOPTIONS g_pid @ 0 PT_O_EXITKILL pt drop
     g_base_rsp rsp !
@@ -234,7 +234,7 @@ word bp-at
 end
 
 #bp-add [*, address | number] -> [*]
-word bp-add with a n in g_bps @ a @ da_push n @ da_push -1 da_push g_bps swap ! end end
+word bp-add with a n in g_bps @ a @ da_push n @ da_push -1 da_push g_bps! end end
 
 #bp-remove [* | i] -> [*]
 word bp-remove
@@ -307,19 +307,19 @@ word sym-before? with i j in g_elf @ i @ elf_sym_value g_elf @ j @ elf_sym_value
 
 #load-symbols [*] -> [*]
 word load-symbols
-    256 da_new g_syms swap !
+    256 da_new g_syms!
     g_elf @ elf_sym_count upto
         with i in
             g_elf @ i @ elf_sym_code? if
-                g_elf @ i @ elf_sym_name keep-symbol? if g_syms @ i @ da_push g_syms swap ! end
+                g_elf @ i @ elf_sym_name keep-symbol? if g_syms @ i @ da_push g_syms! end
             end
         end
     end
     g_syms @ da_data g_syms @ da_len &sym-before? sort_by
-    strlist_new g_names swap !
+    strlist_new g_names!
     g_syms @ da_len upto
         g_syms @ swap da_get g_elf @ swap elf_sym_name elf_word_name
-        g_names @ -rot strlist_push g_names swap !
+        g_names @ -rot strlist_push g_names!
     end
 end
 
@@ -440,7 +440,7 @@ end
 #step-insn [*] -> [* | why]
 # One instruction.
 word step-insn
-    PT_SINGLESTEP g_pid @ 0 g_sig @ pt drop g_sig 0 !
+    PT_SINGLESTEP g_pid @ 0 g_sig @ pt drop 0 g_sig!
     wait-stop
 end
 
@@ -451,7 +451,7 @@ word go
     # (off a breakpoint's address: its instruction run first, without the int3)
     rip bp-at 0 >= if step-insn dup ST_TRAP != if ret end drop end
     bps-insert
-    PT_CONT g_pid @ 0 g_sig @ pt drop g_sig 0 !
+    PT_CONT g_pid @ 0 g_sig @ pt drop 0 g_sig!
     wait-stop
     g_pid @ if bps-remove end
     dup ST_TRAP == if
@@ -640,7 +640,7 @@ word cmd-break
     trim 2dup spec-address
     with a n addr in
         addr @ 0 < if "no code for " write_buf a @ n @ say ret end
-        g_bpn g_bpn @ 1 + !
+        1 g_bpn+!
         addr @ g_bpn @ bp-add
         "Breakpoint " write_buf g_bpn @ say-int " at " write_buf addr @ say-hex ": " write_buf
         addr @ word-at write_buf
@@ -655,7 +655,7 @@ end
 #cmd-delete [*, addr | len] -> [*]
 word cmd-delete
     trim
-    dup 0 == if 2drop g_bps @ da_clear g_bps swap ! "all breakpoints deleted" say ret end
+    dup 0 == if 2drop g_bps @ da_clear g_bps! "all breakpoints deleted" say ret end
     parse_int not if drop "delete N (info lists them)" say ret end
     with n in
         bp-count upto
@@ -774,9 +774,9 @@ end
 #cmd-list [*, addr | len] -> [*]
 word cmd-list
     trim
-    g_cur_file @ 0 == if g_cur_file main-file ! g_cur_line 1 ! end
+    g_cur_file @ 0 == if g_cur_file main-file ! 1 g_cur_line! end
     g_cur_file @ 0 == if 2drop "no source (built without --debug)" say ret end
-    dup if parse_int if g_cur_line swap ! else drop end else 2drop end
+    dup if parse_int if g_cur_line! else drop end else 2drop end
     g_cur_line @ 5 - 1 max
     with from in
         11 upto
@@ -907,18 +907,18 @@ end
 word load
     2dup elf_open
     dup 0 == if drop "l2db: not an x86-64 ELF program: " write_buf say 0 ret end
-    g_elf swap !
+    g_elf!
     2drop
     g_elf @ ".text" elf_section drop
     with off size addr in
         g_text_lo addr @ ! g_text_hi addr @ size @ + !
     end
-    g_elf @ "dstack_top" elf_sym_find drop g_dtop swap !
-    g_elf @ "rstack_top" elf_sym_find drop g_rtop swap !
-    g_elf @ elf_lines g_lines swap !
+    g_elf @ "dstack_top" elf_sym_find drop g_dtop!
+    g_elf @ "rstack_top" elf_sym_find drop g_rtop!
+    g_elf @ elf_lines g_lines!
     16 da_new
     g_lines @ if g_lines @ elf_line_files upto drop 0 da_push end end
-    g_files swap !
+    g_files!
     load-symbols
     g_lines @ not if "l2db: no line table (build with --debug for source lines)" say end
     1
@@ -935,11 +935,11 @@ word main
         2dup cmd_new -rot str_free
     end
     argc 2 - upto 2 + arg cmd_arg end
-    g_prog swap !
-    216 alloc g_regs swap ! 8 alloc g_cell swap !
-    getcwd g_cwdn swap ! g_cwd swap !
-    "LEV_TERM" getenv nip nip g_lev swap !
-    64 da_new g_bps swap !
+    g_prog!
+    216 alloc g_regs! 8 alloc g_cell!
+    getcwd g_cwdn! g_cwd!
+    "LEV_TERM" getenv nip nip g_lev!
+    64 da_new g_bps!
     le_new
     "" str_copy
     with le la ln in

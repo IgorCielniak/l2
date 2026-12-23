@@ -137,7 +137,7 @@ end
 #__lf_piece [*, kind, offset | len] -> [*]
 word __lf_piece
     with k o l in
-        __lf_pieces @ k @ da_push o @ da_push l @ da_push __lf_pieces swap !
+        __lf_pieces @ k @ da_push o @ da_push l @ da_push __lf_pieces!
     end
 end
 
@@ -171,7 +171,7 @@ end
 # A quotation open at the end of the line stays open (__lf_quote).
 word __lf_split
     __lf_pieces @ dup if da_free else drop end
-    32 da_new __lf_pieces swap !
+    32 da_new __lf_pieces!
     0
     with a n i in
         while i @ n @ < do
@@ -182,7 +182,7 @@ word __lf_split
                 end
                 with j in
                     1 i @ j @ 1 + i @ - __lf_piece
-                    __lf_quote 0 !
+                    0 __lf_quote!
                     i j @ 1 + !
                 end
                 continue
@@ -202,7 +202,7 @@ word __lf_split
                     a @ i @ + c@ dup 34 == swap 96 == or if
                         a @ n @ i @ 1 + a @ i @ + c@ __lf_closing
                         dup 0 < if
-                            drop a @ i @ + c@ __lf_quote swap !
+                            drop a @ i @ + c@ __lf_quote!
                             0 start @ n @ start @ - __lf_piece -1 ret
                         end
                         i swap !
@@ -222,7 +222,7 @@ end
 
 #__lf_push [* | closer] -> [*]
 word __lf_push
-    __lf_stack @ swap da_push __lf_stack swap !
+    __lf_stack @ swap da_push __lf_stack!
     __lf_from __lf_from @ __lf_lineno @ da_push !
 end
 
@@ -365,9 +365,9 @@ end
 # after block-opener, are names: they open nothing).
 word __lf_track
     with a n in
-        __lf_named @ if __lf_named 0 ! ret end
-        a @ n @ "word" streq a @ n @ "block-opener" streq or if __lf_named 1 ! end
-        __lf_func @ if a @ n @ "func" streq if __lf_named 1 ! end end
+        __lf_named @ if 0 __lf_named! ret end
+        a @ n @ "word" streq a @ n @ "block-opener" streq or if 1 __lf_named! end
+        __lf_func @ if a @ n @ "func" streq if 1 __lf_named! end end
         # (an elif: the first if after it in its block, the blocks of the
         # condition between them closed, continues its chain, opening no
         # block: the chain's end closes the first if's)
@@ -584,9 +584,9 @@ word __lf_asm_start
             sb @ strbuf_data sb @ strbuf_len
             with s sn in
                 s @ sn @ '{' index_of_byte
-                dup 0 < if drop __lf_asm 0 ! else
+                dup 0 < if drop 0 __lf_asm! else
                     with b in
-                        s @ b @ + 1 + sn @ b @ - 1 - '}' __lf_has_byte? not __lf_asm swap !
+                        s @ b @ + 1 + sn @ b @ - 1 - '}' __lf_has_byte? not __lf_asm!
                     end
                 end
             end
@@ -629,7 +629,7 @@ word __lf_format_line
             ra @ rn @ __lf_rstrip __lf_line
             ra @ rn @ __lf_asm_closes?
             ra @ rn @ __lf_strip dup 0 > if drop c@ '}' == else 2drop 0 end
-            or if __lf_asm 0 ! end
+            or if 0 __lf_asm! end
             ret
         end
         # (the rest of a quotation over several lines: as it is)
@@ -754,20 +754,20 @@ end
 # The text formatted, as a new string (free it with str_free).
 word l2fmt_format
     with a n in
-        __lf_quote 0 ! __lf_asm 0 !
+        0 __lf_quote! 0 __lf_asm!
         __lf_loops a @ n @ "word upto" __lf_defines? a @ n @ "word range" __lf_defines? or not !
         __lf_try a @ n @ "word try" __lf_defines? not a @ n @ "except.sl" contains? and !
         __lf_func a @ n @ "macro func" __lf_defines? not a @ n @ "defer.sl" contains? and !
         __lf_quot a @ n @ "word q" __lf_defines? not !
-        __lf_named 0 !
+        0 __lf_named!
         a @ n @ __lf_extras
         __lf_stack @ dup if da_free else drop end
-        16 da_new __lf_stack swap !
+        16 da_new __lf_stack!
         __lf_from @ dup if da_free else drop end
-        16 da_new __lf_from swap !
+        16 da_new __lf_from!
         __lf_elif @ dup if da_free else drop end
-        16 da_new __lf_elif swap !
-        n @ n @ 4 / + 64 + strbuf_new __lf_out swap !
+        16 da_new __lf_elif!
+        n @ n @ 4 / + 64 + strbuf_new __lf_out!
         a @ n @ lines
         with sl in
             0
@@ -819,7 +819,7 @@ word __lf_extras
         __lf_extra @ dup if
             dup strlist_len upto over swap strlist_get str_free end strlist_free
         else drop end
-        strlist_new __lf_extra swap !
+        strlist_new __lf_extra!
         a @ n @ "test" __lf_extra_add a @ n @ "test-each" __lf_extra_add
         a @ n @ "property" __lf_extra_add
         a @ n @ "before-each" __lf_extra_add a @ n @ "after-each" __lf_extra_add

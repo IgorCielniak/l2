@@ -39,12 +39,12 @@ end
 # Starts the generator on the seed, and makes the register lists: R64, R32,
 # R16, R8, and the index registers (R64 without rsp).
 word ra-seed
-    RNG_SIZE alloc swap xs64_init __ra_rng swap !
-    "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15" split_ws _ra_r64 swap !
-    "eax ecx edx ebx esp ebp esi edi r8d r9d r10d r11d r12d r13d r14d r15d" split_ws _ra_r32 swap !
-    "ax cx dx bx sp bp si di r8w r9w r10w r11w r12w r13w r14w r15w" split_ws _ra_r16 swap !
-    "al cl dl bl spl bpl sil dil r8b r9b r10b r11b r12b r13b r14b r15b" split_ws _ra_r8 swap !
-    "rax rcx rdx rbx rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15" split_ws __ra_index swap !
+    RNG_SIZE alloc swap xs64_init __ra_rng!
+    "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15" split_ws _ra_r64!
+    "eax ecx edx ebx esp ebp esi edi r8d r9d r10d r11d r12d r13d r14d r15d" split_ws _ra_r32!
+    "ax cx dx bx sp bp si di r8w r9w r10w r11w r12w r13w r14w r15w" split_ws _ra_r16!
+    "al cl dl bl spl bpl sil dil r8b r9b r10b r11b r12b r13b r14b r15b" split_ws _ra_r8!
+    "rax rcx rdx rbx rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15" split_ws __ra_index!
 end
 
 #ra-below [* | n] -> [* | x]
@@ -283,7 +283,7 @@ word random-instructions
         seed @ ra-seed
         strlist_new
         while dup strlist_len count @ < do
-            "8 8 8 4 2 1" ra-pick-int __ra_size swap !
+            "8 8 8 4 2 1" ra-pick-int __ra_size!
             16 ra-below ra-imms
             __ra_size @ 8 < if
                 dup 1 8 __ra_size @ * 1 - shl >= over 4294967295 != and if
@@ -293,7 +293,7 @@ word random-instructions
             __ra_size @ 1 == if drop "0 1 -1 127 -128 127 65" ra-pick-int end
             __ra_size @ 2 == if drop "0 1 -1 127 -128 4660 -4660" ra-pick-int end
             __ra_size @ 8 == over 4294967295 == and if drop -1 end
-            __ra_imm swap !
+            __ra_imm!
             20 ra-below ra-kind if strlist_push else 2drop end
         end
     end

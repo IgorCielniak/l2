@@ -49,9 +49,9 @@ word check-reporter
     "probe.sl" "word main 1 if 0 else 0 end end\n" write-scratch 2drop
     scratch reporter _sup_command "probe.sl" cmd_arg "--check" cmd_arg "--no-cache" cmd_arg
     "--chain-report=probe.rep" cmd_arg run
-    code 0 != if g_norep 1 ! ret end
+    code 0 != if 1 g_norep! ret end
     "probe.rep" read-scratch
-    with a n in a @ n @ "else\t" starts_with? not if g_norep 1 ! end a @ n @ str_free end
+    with a n in a @ n @ "else\t" starts_with? not if 1 g_norep! end a @ n @ str_free end
 end
 
 #build-tool [*] -> [*]
@@ -59,16 +59,16 @@ end
 # its scratch directory the tests' processes inherit).
 word build-tool
     l2s-path exists? not if ret end
-    "l2migrate" scratch-path g_tool_n swap ! g_tool swap !
+    "l2migrate" scratch-path g_tool_n! g_tool!
     root l2s-path _sup_command "tools/migrate.sl" root-path cmd_arg "--no-cache" cmd_arg
     "--temp-dir" cmd_arg "l2migrate-build" scratch-path cmd_arg "-o" cmd_arg g_tool @ g_tool_n @ cmd_arg
     300000 cmd_timeout run
-    code 0 != if err str_copy g_fail_n swap ! g_fail swap ! ret end
+    code 0 != if err str_copy g_fail_n! g_fail! ret end
     reporter exists? if check-reporter end
     # (selfhost/l2s without --chain-report: the seed, while it has it)
     g_norep @ "L2MIGRATE_L2S" env-set? not and if
-        g_seedrep 1 ! g_norep 0 !
-        reporter exists? if check-reporter else g_norep 1 ! end
+        1 g_seedrep! 0 g_norep!
+        reporter exists? if check-reporter else 1 g_norep! end
     end
 end
 

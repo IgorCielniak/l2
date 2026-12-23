@@ -27,7 +27,7 @@ end
 
 suite "meeting"
 
-before-all 0 8 3 33 -1 0 mmap arrived swap ! end
+before-all 0 8 3 33 -1 0 mmap arrived! end
 
 test "first" meet PEERS assert= end
 test "second" meet PEERS assert= end

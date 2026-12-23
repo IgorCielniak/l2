@@ -48,7 +48,7 @@ word set-root
     else
         path_dir path_dir
     end
-    bc_root_n swap ! bc_root swap !
+    bc_root_n! bc_root!
 end
 
 #fail-run [*, addr | len] -> [*]
@@ -62,7 +62,7 @@ word files
     "examples/hma_test.sl" strlist_push "examples/snake.sl" strlist_push
     "examples/time_accuracy.sl" strlist_push "extra_tests/fn_dsl_test.sl" strlist_push
     "tests/integration_core.sl" strlist_push LARGE strlist_push
-    bc_files swap !
+    bc_files!
 end
 
 # ---------------------------------------------------------------------------
@@ -448,7 +448,7 @@ word main
         ap @ "runs" "5" ap_get_or parse_int not if "bench_compile: --runs takes a number" fail-run end
         ap @ "max-file-regression" limit ap @ "max-geomean" limit
         with runs mf mg in
-            "l2-bench-" mkdtemp drop bc_tmp_n swap ! bc_tmp swap !
+            "l2-bench-" mkdtemp drop bc_tmp_n! bc_tmp!
             ap @ "ab" ap_get if
                 with aa an in
                     "Interleaved A/B, base " aa @ an @ str_cat " vs this tree, " str_cat

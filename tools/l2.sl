@@ -84,7 +84,7 @@ word fail eputs 1 exit end
 word set-root
     "/proc/self/exe" realpath drop path_dir
     2dup "stdlib" path_join is_dir? not if path_dir end
-    str_copy g_rootn swap ! g_root swap !
+    str_copy g_rootn! g_root!
 end
 
 # ---------------------------------------------------------------------------
@@ -231,7 +231,7 @@ word compiler-cmd
                 end
                 strlist_new pa @ pn @ strlist_push
                 release @ if "-O3" strlist_push end
-                g_compiler swap !
+                g_compiler!
             end
         end
     end
@@ -363,27 +363,27 @@ global g_cwdn
 word source-or-project
     with sl in
         sl @ split-file
-        strlist_new g_opts swap ! strlist_new g_rest swap ! g_cwd 0 !
+        strlist_new g_opts! strlist_new g_rest! 0 g_cwd!
         with at in
             at @ 0 < if
                 find-project not if
                     2drop "l2: no FILE given and no project.sl in this directory or a parent (l2 new NAME makes one)" fail
                 end
                 with pa pn in
-                    pa @ pn @ g_filen swap ! g_file swap !
-                    pa @ pn @ path_dir str_copy g_cwdn swap ! g_cwd swap !
+                    pa @ pn @ g_filen! g_file!
+                    pa @ pn @ path_dir str_copy g_cwdn! g_cwd!
                     pa @ pn @ auto-deps
                 end
-                g_opts @ sl @ append g_opts swap !
+                g_opts @ sl @ append g_opts!
                 ret
             end
-            sl @ at @ strlist_get str_copy g_filen swap ! g_file swap !
+            sl @ at @ strlist_get str_copy g_filen! g_file!
             0
             while dup sl @ strlist_len < do
                 dup at @ < if
-                    g_opts @ sl @ 2 pick strlist_get strlist_push g_opts swap !
+                    g_opts @ sl @ 2 pick strlist_get strlist_push g_opts!
                 else
-                    dup at @ > if g_rest @ sl @ 2 pick strlist_get strlist_push g_rest swap ! end
+                    dup at @ > if g_rest @ sl @ 2 pick strlist_get strlist_push g_rest! end
                 end
                 1 +
             end
@@ -1080,7 +1080,7 @@ end
 # Builds and runs one test: PASS or FAIL and why.
 word run-test
     with pa pn in
-        pa @ pn @ str_copy g_filen swap ! g_file swap ! strlist_new g_opts swap ! strlist_new g_rest swap ! g_cwd 0 !
+        pa @ pn @ str_copy g_filen! g_file! strlist_new g_opts! strlist_new g_rest! 0 g_cwd!
         strlist_new build-for-run not if
             2drop "FAIL " pa @ pn @ str_cat " (does not compile)" str_cat puts 1 ret
         end

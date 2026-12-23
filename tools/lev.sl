@@ -622,11 +622,11 @@ word push over @ swap da_push ! end
 
 #say [*, addr | len] -> [*]
 # Shows the text under the windows.
-word say g_msg @ strbuf_reset -rot strbuf_append drop g_msg_err 0 ! end
+word say g_msg @ strbuf_reset -rot strbuf_append drop 0 g_msg_err! end
 
 #say-err [*, addr | len] -> [*]
 # Shows the text as an error.
-word say-err say g_msg_err 1 ! g_failed 1 ! end
+word say-err say 1 g_msg_err! 1 g_failed! end
 
 #say-str [*, addr | len] -> [*]
 # Shows the text and frees it.
@@ -868,7 +868,7 @@ end
 # highlighting told, the changes counted.
 word buf-listen
     with b in
-        b @ Buf.tb@ q( b | 2drop drop dup b @ swap Buf.last! b @ swap hl-touch g_changes g_changes @ 1 + ! g_changed_at monotonic_ns ! ) tb_listen
+        b @ Buf.tb@ q( b | 2drop drop dup b @ swap Buf.last! b @ swap hl-touch 1 g_changes+! g_changed_at monotonic_ns ! ) tb_listen
     end
 end
 
@@ -896,16 +896,16 @@ word buf-retext
                 end
             end
         end
-        g_group_tb @ b @ Buf.tb@ == if g_group_tb 0 ! end
+        g_group_tb @ b @ Buf.tb@ == if 0 g_group_tb! end
         g_mc_buf @ b @ == if mc-clear end
         # (a selection in the old text: let go)
-        g_vanchor @ cbuf b @ == and if g_vanchor 0 ! visual? if g_mode M_NORMAL ! end end
+        g_vanchor @ cbuf b @ == and if 0 g_vanchor! visual? if g_mode M_NORMAL ! end end
         b @ folds-clear
         b @ Buf.tb@ tb_free
         b @ tb @ Buf.tb!
         b @ 1 Buf.hl_dirty!
         b @ buf-listen
-        g_changes g_changes @ 1 + !
+        1 g_changes+!
         all-wins
         with ws in
             ws @ da_len upto
@@ -1047,7 +1047,7 @@ word buf-open
         res @ -2 == if "\"" a @ n @ str_cat "\" [New]" str_cat say-str end
         res @ 0 < res @ -2 != and if
             "cannot read " a @ n @ str_cat ": " str_cat res @ strerror str_cat say-str
-            g_msg_err 1 !
+            1 g_msg_err!
         end
         tb @ buf-new
     end
@@ -1396,9 +1396,9 @@ end
 # drag's, the other cursors', which go at the next key).
 word win-forget
     with w in
-        g_help_win @ w @ == if g_help_win 0 ! g_help_prev 0 ! end
-        g_mdrag_win @ w @ == if g_mdrag 0 ! g_mdrag_win 0 ! end
-        g_mc_win @ w @ == if g_mc_win -1 ! end
+        g_help_win @ w @ == if 0 g_help_win! 0 g_help_prev! end
+        g_mdrag_win @ w @ == if 0 g_mdrag! 0 g_mdrag_win! end
+        g_mc_win @ w @ == if -1 g_mc_win! end
     end
 end
 
@@ -1425,7 +1425,7 @@ word win-close
                 dup 1 + kids @ da_len < if 1 + else 1 - end
                 kids @ swap da_get node-first-win
             end
-            g_win @ w @ == if g_win swap ! else drop end
+            g_win @ w @ == if g_win! else drop end
             leaf @ node-detach
             leaf @ Node.kids@ da_free leaf @ hfree
         end
@@ -1855,7 +1855,7 @@ end
 word hook-remove
     with h in
         g_hooks @ da_len upto
-            g_hooks @ over da_get h @ == if g_hooks @ swap da_remove drop g_hooks swap ! break else drop end
+            g_hooks @ over da_get h @ == if g_hooks @ swap da_remove drop g_hooks! break else drop end
         end
         h @ @ h @ 8 + @ str_free h @ 16 + @ qfree h @ hfree
     end
@@ -1913,7 +1913,7 @@ word unload-owner
             with r in
                 r @ @ r @ 8 + @ a @ n @ streq if
                     r @ rec-undo
-                    g_owned @ i @ da_remove drop g_owned swap !
+                    g_owned @ i @ da_remove drop g_owned!
                     r @ @ r @ 8 + @ str_free r @ 32 + @ r @ 40 + @ str_free
                     r @ hfree
                     count count @ 1 + !
@@ -2041,7 +2041,7 @@ word xmap-remove
                 r @ Xmap.mode@ m @ band
                 ks @ if r @ Xmap.lhs@ ks @ keys-starts? r @ Xmap.lhs@ da_len ks @ da_len == and and end
                 if
-                    g_xmaps @ i @ da_remove drop g_xmaps swap !
+                    g_xmaps @ i @ da_remove drop g_xmaps!
                     r @ xmap-free
                     count count @ 1 + !
                 end
@@ -2078,18 +2078,18 @@ word xmap-run
     over Xmap.rhs@ 2 pick Xmap.lhs@ keys-starts? if over Xmap.lhs@ da_len else 0 end
     rot Xmap.nore@
     with ks own nore in
-        g_maprun g_maprun @ 1 + ! g_noremap g_noremap @ nore @ + !
-        g_failed 0 !
+        1 g_maprun+! g_noremap g_noremap @ nore @ + !
+        0 g_failed!
         ks @ da_len upto
             with i in
                 g_failed @ not if
-                    i @ own @ < if g_noremap g_noremap @ 1 + ! end
+                    i @ own @ < if 1 g_noremap+! end
                     ks @ i @ da_get handle-one
-                    i @ own @ < if g_noremap g_noremap @ 1 - ! end
+                    i @ own @ < if -1 g_noremap+! end
                 end
             end
         end
-        g_maprun g_maprun @ 1 - ! g_noremap g_noremap @ nore @ - !
+        -1 g_maprun+! g_noremap g_noremap @ nore @ - !
         ks @ da_free
     end
 end
@@ -2102,12 +2102,12 @@ word rec-key g_maprun @ if drop else g_rec swap push end end
 # Normal mode's keys held for a map they turned out not to be: the first
 # typed with no map, the others again (kept for . once).
 word pend-retype
-    g_pend @ da_clone g_pend @ da_clear drop g_xheld 0 !
+    g_pend @ da_clone g_pend @ da_clear drop 0 g_xheld!
     with ks in
-        g_xskip 1 ! ks @ 0 da_get normal-key g_xskip 0 !
-        g_maprun g_maprun @ 1 + !
+        1 g_xskip! ks @ 0 da_get normal-key 0 g_xskip!
+        1 g_maprun+!
         ks @ da_len 1 - upto 1 + ks @ swap da_get handle-one end
-        g_maprun g_maprun @ 1 - !
+        -1 g_maprun+!
         ks @ da_free
     end
 end
@@ -2124,12 +2124,12 @@ word ipend-retype
     g_ipend @ da_clone g_ipend @ da_clear drop
     with all ks in
         ks @ 0 da_get typed-plain
-        g_maprun g_maprun @ 1 + !
+        1 g_maprun+!
         ks @ da_len 1 - upto
             1 + ks @ swap da_get
             all @ g_mode @ M_INSERT == g_mode @ M_CMD == or and if typed-plain else handle-one end
         end
-        g_maprun g_maprun @ 1 - !
+        -1 g_maprun+!
         ks @ da_free
     end
 end
@@ -2151,7 +2151,7 @@ word typed-key
 end
 
 #map-wait-end [*] -> [*]
-word map-wait-end g_map_timer @ if g_map_timer @ ev_cancel g_map_timer 0 ! end end
+word map-wait-end g_map_timer @ if g_map_timer @ ev_cancel 0 g_map_timer! end end
 
 #map-wait [*] -> [*]
 # Keys held for a map: typed as they are after a second with no other key
@@ -2159,7 +2159,7 @@ word map-wait-end g_map_timer @ if g_map_timer @ ev_cancel g_map_timer 0 ! end e
 word map-wait
     g_headless @ if ret end
     map-wait-end
-    g_map_timer g_loop @ 1000 0 q( drop g_map_timer 0 ! map-timeout draw g_scr @ tui_render ) ev_timer !
+    g_map_timer g_loop @ 1000 0 q( drop 0 g_map_timer! map-timeout draw g_scr @ tui_render ) ev_timer !
 end
 
 #map-timeout [*] -> [*]
@@ -2330,7 +2330,7 @@ word clip-tool
             dup 1 == if "xsel" which if str_free drop 4 else 2drop end end
         end
     end
-    dup g_clip_tool swap !
+    dup g_clip_tool!
 end
 
 #clip-copy-sh [* | tool] -> [*, addr | len]
@@ -2611,11 +2611,11 @@ end
 word command-start
     # (a map's keys are a part of the command that typed it)
     g_maprun @ if ret end
-    g_incmd 1 !
+    1 g_incmd!
     g_rec @ da_clear drop
-    g_isdot 0 !
-    g_changes_at g_changes @ !
-    g_replay @ 0 == g_mc_grp @ 0 == and if ctb dup tb_group_begin g_group_tb swap ! end
+    0 g_isdot!
+    g_changes @ g_changes_at!
+    g_replay @ 0 == g_mc_grp @ 0 == and if ctb dup tb_group_begin g_group_tb! end
     g_msg @ strbuf_reset drop
 end
 
@@ -2624,9 +2624,9 @@ end
 # keys are what . repeats.
 word command-end
     g_maprun @ if ret end
-    g_incmd 0 !
+    0 g_incmd!
     g_replay @ 0 == if
-        g_group_tb @ g_mc_grp @ 0 == and if g_group_tb @ tb_group_end g_group_tb 0 ! end
+        g_group_tb @ g_mc_grp @ 0 == and if g_group_tb @ tb_group_end 0 g_group_tb! end
         g_changes @ g_changes_at @ != g_isdot @ not and if
             g_dot @ da_clear drop
             g_rec @ da_len upto g_dot g_rec @ rot da_get push end
@@ -2645,8 +2645,8 @@ end
 #reset-op [*] -> [*]
 # Forgets what was half typed.
 word reset-op
-    g_op 0 ! g_opcount 0 ! g_count 0 ! g_charq 0 ! g_pend @ da_clear drop g_xheld 0 !
-    g_regsel -1 ! g_regapp 0 ! g_ctrlw 0 !
+    0 g_op! 0 g_opcount! 0 g_count! 0 g_charq! g_pend @ da_clear drop 0 g_xheld!
+    -1 g_regsel! 0 g_regapp! 0 g_ctrlw!
 end
 
 # ---------------------------------------------------------------------------
@@ -2655,14 +2655,14 @@ end
 
 #enter-insert [* | pos] -> [*]
 # Insert mode, the cursor at pos.
-word enter-insert cpos! g_mode M_INSERT ! g_ai_line -1 ! end
+word enter-insert cpos! g_mode M_INSERT ! -1 g_ai_line! end
 
 #ai-set [* | indent_len] -> [*]
 # The cursor's line counts as autoindented when autoindent gave it an
 # indentation (its length): Esc or Enter with nothing after it there
 # takes the indentation away.
 word ai-set
-    g_autoindent @ and if cline else -1 end g_ai_line swap !
+    g_autoindent @ and if cline else -1 end g_ai_line!
 end
 
 #ws-line? [* | line] -> [* | flag]
@@ -2686,7 +2686,7 @@ word ai-drop
             with s in s @ cline lend s @ - del s @ cpos! end
         end
     end
-    g_ai_line -1 !
+    -1 g_ai_line!
 end
 
 #op-delete [*, start, end | lines] -> [*]
@@ -2717,7 +2717,7 @@ word op-yank
             l @ n @ 0 > and if
                 a @ n @ + 1 - c@ 10 != if a @ n @ "\n" str_cat a @ n @ str_free n swap ! a swap ! end
             end
-            g_yanking 1 ! a @ n @ l @ reg-set g_yanking 0 !
+            1 g_yanking! a @ n @ l @ reg-set 0 g_yanking!
             a @ n @ str_free
         end
         # (lines yanked from the cursor's line on: the cursor stays)
@@ -2827,7 +2827,7 @@ word apply-op
                 end
             end
         end
-        g_op 0 ! g_opcount 0 ! g_count 0 ! g_regsel -1 ! g_jump 0 !
+        0 g_op! 0 g_opcount! 0 g_count! -1 g_regsel! 0 g_jump!
         g_mode @ M_INSERT != if clamp-normal end
     end
 end
@@ -2835,7 +2835,7 @@ end
 #start-op [* | op] -> [*]
 # An operator: it waits for a motion (or itself again, for lines).
 word start-op
-    g_op swap ! g_opcount g_count @ ! g_count 0 !
+    g_op! g_count @ g_opcount! 0 g_count!
 end
 
 #op-lines [*] -> [*]
@@ -2868,21 +2868,21 @@ end
 # motion waits for more (a character, the command line).
 word motion-finish
     dup -2 == if drop ret end
-    dup 0 < if drop reset-op g_tstart -1 ! g_jump 0 ! g_failed 1 ! ret end
-    g_tstart @ 0 >= if g_tstart @ g_tstart -1 ! g_jump 0 ! tobj-finish ret end
-    g_op @ if g_jump 0 ! cpos swap g_mkind @ apply-op ret end
-    g_jump @ if jump-push g_jump 0 ! end
+    dup 0 < if drop reset-op -1 g_tstart! 0 g_jump! 1 g_failed! ret end
+    g_tstart @ 0 >= if g_tstart @ -1 g_tstart! 0 g_jump! tobj-finish ret end
+    g_op @ if 0 g_jump! cpos swap g_mkind @ apply-op ret end
+    g_jump @ if jump-push 0 g_jump! end
     cpos!
     g_mode @ M_NORMAL == if clamp-normal end
     g_keepwant @ not if set-want end
-    g_count 0 !
+    0 g_count!
 end
 
 #mfail? [* | pos] -> [* | pos]
 # A motion that moves by a step (h j k l w b e): where it went, a failure
 # (a macro stops) when that is where the cursor is.
 word mfail?
-    dup cpos == g_op @ 0 == and if g_failed 1 ! end
+    dup cpos == g_op @ 0 == and if 1 g_failed! end
 end
 
 #run-motion [* | q] -> [*]
@@ -2890,7 +2890,7 @@ end
 # multiplied).
 word run-motion
     g_op @ if g_opcount @ g_count @ or if g_count g_opcount @ 1 max g_count @ 1 max * ! end end
-    g_mkind MK_EXCL ! g_keepwant 0 ! g_want_end 0 ! g_tstart -1 !
+    g_mkind MK_EXCL ! 0 g_keepwant! 0 g_want_end! -1 g_tstart!
     qcall
     motion-finish
 end
@@ -2912,7 +2912,7 @@ word tobj-finish
         else
             p @ cpos!
         end
-        g_count 0 !
+        0 g_count!
     end
 end
 
@@ -2922,7 +2922,7 @@ end
 word tobj-word
     ctb tb_text cpos
     with ar a n p in
-        p @ n @ >= if a @ n @ str_free g_big 0 ! -1 ret end
+        p @ n @ >= if a @ n @ str_free 0 g_big! -1 ret end
         a @ p @ cls-at p @ p @
         with c st e in
             while st @ 0 > if a @ st @ 1 - cls-at c @ == a @ st @ 1 - + c@ 10 != and else 0 end do st st @ 1 - ! end
@@ -2935,7 +2935,7 @@ word tobj-word
                 end
             end
             a @ n @ str_free
-            g_big 0 !
+            0 g_big!
             g_tstart st @ ! g_mkind MK_EXCL !
             e @
         end
@@ -3066,7 +3066,7 @@ end
 
 #m-down [*] -> [* | pos]
 word m-down
-    g_mkind MK_LINE ! g_keepwant 1 !
+    g_mkind MK_LINE ! 1 g_keepwant!
     cbuf any-closed? not if
         cline count1 +
         dup nlines >= if g_op @ if drop -1 ret end drop nlines 1 - end
@@ -3081,7 +3081,7 @@ end
 
 #m-up [*] -> [* | pos]
 word m-up
-    g_mkind MK_LINE ! g_keepwant 1 !
+    g_mkind MK_LINE ! 1 g_keepwant!
     cbuf any-closed? not if
         cline count1 -
         dup 0 < if g_op @ if drop -1 ret end drop 0 end
@@ -3102,7 +3102,7 @@ word m-first cline first-nonblank end
 #m-eol [*] -> [* | pos]
 # The line's end: its last character (count - 1 lines down).
 word m-eol
-    g_mkind MK_INCL ! g_want_end 1 !
+    g_mkind MK_INCL ! 1 g_want_end!
     cline count1 1 - + nlines 1 - min
     dup lend over lstart == if lstart g_mkind MK_EXCL ! ret end
     g_mode @ M_INSERT == if lend ret end
@@ -3242,7 +3242,7 @@ word m-words
         dup lo @ <= lo @ 0 > and over hi @ >= hi @ tlen < and or if
             drop 0 tlen how @ words-in
         end
-        g_big 0 !
+        0 g_big!
         how @ 1 == if g_mkind MK_INCL ! end
     end
 end
@@ -3257,7 +3257,7 @@ word m-w
 end
 
 #m-words-big [*, big | how] -> [* | pos]
-word m-words-big swap g_big swap ! m-words end
+word m-words-big swap g_big! m-words end
 
 #char-start-at [*, addr | p] -> [* | p]
 # The start of the UTF-8 character whose byte p is.
@@ -3309,7 +3309,7 @@ word f-char g_charq_arg @ swap find-char motion-finish end
 
 #m-fchar [* | how] -> [* | pos]
 # f F t T: wait for the character.
-word m-fchar g_charq_arg swap ! g_charq &f-char ! -2 end
+word m-fchar g_charq_arg! g_charq &f-char ! -2 end
 
 #m-repeat-f [* | reverse] -> [* | pos]
 # ; (0) and , (1): the last f F t T again (the other way for ,).
@@ -3534,7 +3534,7 @@ word vre-op? "()|+?=" rot index_of_byte 0 >= end
 # The vim pattern as a regex (a new string); icase 1 for \c, 2 for \C, 0
 # for neither.  0 0 0 and g_vre_err set for a pattern it cannot take.
 word vre
-    g_vre_err 0 !
+    0 g_vre_err!
     with a n in
         n @ 2 * 16 + strbuf_new 2 0 0
         with sb m ic i in
@@ -3558,7 +3558,7 @@ word vre
                             e @ 77 == if m 1 ! continue end
                             e @ 86 == if m 0 ! continue end
                             e @ 122 == if
-                                sb @ strbuf_free g_vre_err 1 !
+                                sb @ strbuf_free 1 g_vre_err!
                                 0 0 0 ret
                             end
                             e @ 91 == m @ 2 < and if
@@ -3705,7 +3705,7 @@ end
 word search-from
     with p d in
         g_search @ strbuf_len 0 == if "no search yet" say-err -1 ret end
-        g_hls_on 1 !
+        1 g_hls_on!
         g_search @ strbuf_str 2dup search-flags vre-compile
         dup 0 == if drop pat-error say-err -1 ret end
         with re in
@@ -3738,10 +3738,10 @@ end
 # / (1) and ? (-1): the command line, then the search.
 word m-search
     g_cmdkind over 0 > if 47 else 63 end !
-    g_sdir swap !
+    g_sdir!
     g_is_pos cpos !
     g_cmd @ "" tui_input_set
-    g_mode @ g_charq_arg swap !
+    g_mode @ g_charq_arg!
     g_mode M_CMD !
     -2
 end
@@ -3876,7 +3876,7 @@ word ctx-mark
 end
 
 #m-mark [* | how] -> [* | pos]
-word m-mark g_charq_arg swap ! g_charq &mark-char ! -2 end
+word m-mark g_charq_arg! g_charq &mark-char ! -2 end
 
 # ---------------------------------------------------------------------------
 #  Normal mode's commands
@@ -3886,19 +3886,19 @@ word m-mark g_charq_arg swap ! g_charq &mark-char ! -2 end
 # A count before i a I A o O: where typing begins kept (kind 0 text, 1
 # lines), the text typed then put count times at Esc.
 word ins-count-begin
-    g_ins_mark @ if ctb g_ins_mark @ tb_mark_free g_ins_mark 0 ! end
-    count1 mc? if drop 1 end g_ins_count swap !
-    g_ins_kind swap !
-    g_ins_count @ 1 > if ctb swap 0 tb_mark_new g_ins_mark swap ! else drop end
+    g_ins_mark @ if ctb g_ins_mark @ tb_mark_free 0 g_ins_mark! end
+    count1 mc? if drop 1 end g_ins_count!
+    g_ins_kind!
+    g_ins_count @ 1 > if ctb swap 0 tb_mark_new g_ins_mark! else drop end
 end
 
 #ins-count-end [*] -> [*]
 # Esc after a count: the text typed put count-1 more times.
 word ins-count-end
-    g_ins_mark @ 0 == if g_ins_count 0 ! ret end
+    g_ins_mark @ 0 == if 0 g_ins_count! ret end
     g_ins_mark @ tb_mark_pos
-    ctb g_ins_mark @ tb_mark_free g_ins_mark 0 !
-    g_ins_count @ 1 - g_ins_count 0 !
+    ctb g_ins_mark @ tb_mark_free 0 g_ins_mark!
+    g_ins_count @ 1 - 0 g_ins_count!
     with st k in
         cpos st @ < g_ins_kind @ not and if ret end
         g_ins_kind @ if
@@ -4251,7 +4251,7 @@ end
 word c-visual
     with m in
         g_mode @ m @ == if visual-end clamp-normal ret end
-        g_mode @ M_NORMAL == if ctb cpos 0 tb_mark_new g_vanchor swap ! end
+        g_mode @ M_NORMAL == if ctb cpos 0 tb_mark_new g_vanchor! end
         g_mode m @ !
     end
 end
@@ -4270,7 +4270,7 @@ word visual-end
             cbuf g_mode @ Buf.vmode!
         end
     end
-    g_vanchor @ if ctb g_vanchor @ tb_mark_free g_vanchor 0 ! end
+    g_vanchor @ if ctb g_vanchor @ tb_mark_free 0 g_vanchor! end
     visual? if g_mode M_NORMAL ! end
 end
 
@@ -4281,7 +4281,7 @@ word c-gv
     with m in
         m @ 208 + @ 0 == if "no selection yet" say-err ret end
         visual? if visual-end end
-        ctb m @ 208 + @ tb_mark_pos 0 tb_mark_new g_vanchor swap !
+        ctb m @ 208 + @ tb_mark_pos 0 tb_mark_new g_vanchor!
         m @ 216 + @ tb_mark_pos cpos! set-want
         g_mode cbuf Buf.vmode@ !
     end
@@ -4407,8 +4407,8 @@ end
 # when Esc ends it.
 word bi-start
     with l1 l2 c pad p in
-        g_bi 1 ! g_bi_l1 l1 @ ! g_bi_l2 l2 @ ! g_bi_col c @ ! g_bi_pad pad @ ! g_bi_first 0 !
-        ctb p @ 0 tb_mark_new g_bi_start swap !
+        1 g_bi! g_bi_l1 l1 @ ! g_bi_l2 l2 @ ! g_bi_col c @ ! g_bi_pad pad @ ! 0 g_bi_first!
+        ctb p @ 0 tb_mark_new g_bi_start!
         p @ enter-insert
     end
 end
@@ -4417,7 +4417,7 @@ end
 # Esc after an insert on many lines: the text typed on the first line
 # (none when it went past it) on the others too.
 word bi-finish
-    g_bi 0 !
+    0 g_bi!
     g_bi_start @ tb_mark_pos
     with st in
         ctb g_bi_start @ tb_mark_free
@@ -4499,7 +4499,7 @@ word v-insert
             else
                 # (each line's own first non-blank)
                 l1 @ l2 @ 0 0 l1 @ first-nonblank bi-start
-                g_bi_first 1 !
+                1 g_bi_first!
             end
         end
     end
@@ -4699,17 +4699,17 @@ end
 #c-dot [*] -> [*]
 # .: the last change's keys again; a count given replaces the change's.
 word c-dot
-    g_isdot 1 !
+    1 g_isdot!
     g_dot @ da_len 0 == if ret end
-    g_count @ g_count 0 !
+    g_count @ 0 g_count!
     with n in
         n @ if g_dot @ n @ dot-keys else g_dot @ da_clone end
     end
     with keys in
-        g_replay g_replay @ 1 + !
+        1 g_replay+!
         # (at the main cursor: the others run the . again)
         keys @ da_len upto keys @ swap da_get handle-one end
-        g_replay g_replay @ 1 - !
+        -1 g_replay+!
         keys @ da_free
     end
 end
@@ -4719,7 +4719,7 @@ end
 word macro-char
     reg-index
     dup 1 < over 26 > or if drop reset-op ret end
-    g_macro swap !
+    g_macro!
     g_macro_keys @ da_clear drop
 end
 
@@ -4730,7 +4730,7 @@ word c-q
         # (the q that ends it is not part of it)
         g_macro_keys @ dup da_len 0 > if da_pop drop end drop
         g_macros @ g_macro @ da_get da_clear g_macro_keys @ da_data g_macro_keys @ da_len da_extend g_macros @ swap g_macro @ da_set
-        g_macro 0 !
+        0 g_macro!
         ret
     end
     g_charq &macro-char !
@@ -4742,21 +4742,21 @@ end
 word play-char
     # (@: the last command line; @@ after it again)
     dup 64 == g_last_macro @ 99 == and if drop 58 end
-    dup 58 == if drop g_last_macro 99 ! ex-repeat ret end
+    dup 58 == if drop 99 g_last_macro! ex-repeat ret end
     dup 64 == if drop g_last_macro @ else reg-index end
     dup 1 < over 26 > or if drop "no such macro" say-err ret end
-    dup g_last_macro swap !
+    dup g_last_macro!
     g_macros @ swap da_get da_clone
-    count1 g_count 0 !
+    count1 0 g_count!
     # (one inside another: as deep as 100; an error, or a motion that
     # could not move, stops them all)
     g_play_depth @ 100 >= if drop da_free "macros nested too deep" say-err ret end
     with keys k in
-        g_play_depth g_play_depth @ 1 + ! g_failed 0 !
+        1 g_play_depth+! 0 g_failed!
         k @ upto drop
             keys @ da_len upto g_failed @ if drop else keys @ swap da_get handle end end
         end
-        g_play_depth g_play_depth @ 1 - !
+        -1 g_play_depth+!
         keys @ da_free
     end
 end
@@ -4779,16 +4779,16 @@ end
 #reg-char [* | key] -> [*]
 # The register after ": the next command uses it (A-Z: appended to).
 word reg-char
-    dup 65 >= over 90 <= and g_regapp swap !
+    dup 65 >= over 90 <= and g_regapp!
     reg-index dup 0 < if drop reset-op ret end
-    g_regsel swap !
+    g_regsel!
 end
 
 #c-cmdline [*] -> [*]
 # :.
 word c-cmdline
-    g_cmdkind 58 ! g_cmd @ "" tui_input_set g_charq_arg g_mode @ ! g_mode M_CMD !
-    g_hist @ strlist_len g_hist_at swap !
+    58 g_cmdkind! g_cmd @ "" tui_input_set g_mode @ g_charq_arg! g_mode M_CMD !
+    g_hist @ strlist_len g_hist_at!
 end
 
 #win-at [*, row | col] -> [* | win]
@@ -4824,13 +4824,13 @@ word ctrlw-char
         with r c h in
             # (a count typed after Ctrl-W)
             k @ 49 >= k @ 57 <= and k @ 48 == g_count @ 0 > and or if
-                g_count g_count @ 10 * k @ 48 - + 99999999 min ! g_ctrlw 1 ! ret
+                g_count g_count @ 10 * k @ 48 - + 99999999 min ! 1 g_ctrlw! ret
             end
             k @ ctrlw-layout if ret end
             k @ 115 == k @ 19 == or k @ 83 == or if NK_ROWS user-split ret end
             k @ 118 == k @ 22 == or if NK_COLS user-split ret end
             k @ 119 == k @ 23 == or if
-                g_wins @ g_win @ da_find 1 + g_wins @ da_len % g_wins @ swap da_get g_win swap ! ret
+                g_wins @ g_win @ da_find 1 + g_wins @ da_len % g_wins @ swap da_get g_win! ret
             end
             k @ 99 == k @ 113 == or if
                 g_wins @ da_len 1 > if g_win @ win-close else "the last window" say-err end ret
@@ -4848,7 +4848,7 @@ word ctrlw-char
                 k @ 106 == k @ TUI_KEY_DOWN == or if dr h @ 1 + ! dc 0 ! end
                 k @ 107 == k @ TUI_KEY_UP == or if dr -2 ! dc 0 ! end
                 dr @ dc @ or if
-                    r @ dr @ + c @ dc @ + win-at dup if g_win swap ! else drop end
+                    r @ dr @ + c @ dc @ + win-at dup if g_win! else drop end
                 end
             end
         end
@@ -5042,7 +5042,7 @@ end
 word cmp-end
     g_cmp @ 0 == if ret end
     g_cmp @ strlist_len upto g_cmp @ swap strlist_get str_free end
-    g_cmp @ strlist_free g_cmp 0 !
+    g_cmp @ strlist_free 0 g_cmp!
 end
 
 #cmp-step [* | dir] -> [*]
@@ -5061,7 +5061,7 @@ word cmp-step
                             sl @ strlist_free pa @ pn @ str_free
                             pn @ if "no completion" else "nothing to complete" end say-err ret
                         end
-                        g_cmp sl @ ! g_cmp_start st @ ! g_cmp_i -1 !
+                        g_cmp sl @ ! g_cmp_start st @ ! -1 g_cmp_i!
                         g_cmp_typed @ strbuf_reset pa @ pn @ strbuf_append drop
                     end
                     pa @ pn @ str_free
@@ -5070,7 +5070,7 @@ word cmp-step
         end
         g_cmp_i @ d @ + 1 +
         g_cmp @ strlist_len 1 + % dup 0 < if g_cmp @ strlist_len 1 + + end 1 -
-        g_cmp_i swap !
+        g_cmp_i!
         cmp-show
     end
 end
@@ -5084,7 +5084,7 @@ word cmp-key
         k @ 14 == if 1 cmp-step 1 ret end
         k @ 16 == if -1 cmp-step 1 ret end
         k @ 25 == if cmp-end 1 ret end
-        k @ 5 == if g_cmp_i -1 ! cmp-show cmp-end 1 ret end
+        k @ 5 == if -1 g_cmp_i! cmp-show cmp-end 1 ret end
         cmp-end 0
     end
 end
@@ -5123,9 +5123,9 @@ end
 # The register a key names (Ctrl-R's), borrowed: ok 0 for none.
 word reg-text
     reg-index dup 0 < if drop 0 0 0 ret end
-    g_regsel @ swap g_regsel swap !
+    g_regsel @ swap g_regsel!
     reg-get drop
-    rot g_regsel swap !
+    rot g_regsel!
     1
 end
 
@@ -5186,10 +5186,10 @@ end
 # forward (Ctrl: words between spaces), as in vim.
 word ins-word-move
     with k in
-        k @ TUI_MOD_CTRL band 0 != g_big swap !
+        k @ TUI_MOD_CTRL band 0 != g_big!
         k @ TUI_MOD_SHIFT TUI_MOD_CTRL bor bnot band TUI_KEY_LEFT == if 2 m-words else 0 m-words end
         dup 0 >= if cpos! else drop end
-        g_big 0 !
+        0 g_big!
         set-want
     end
 end
@@ -5200,16 +5200,16 @@ word insert-key
         # (Ctrl-C: as Esc, but for a paste's)
         k @ 3 == g_pasting @ not and if k TUI_KEY_ESC ! end
         # (Ctrl-R {register}: its text typed in)
-        g_creg @ if g_creg 0 ! k @ 1114112 < if k @ ins-register end ret end
-        k @ 18 == g_pasting @ not and if g_creg 1 ! ret end
+        g_creg @ if 0 g_creg! k @ 1114112 < if k @ ins-register end ret end
+        k @ 18 == g_pasting @ not and if 1 g_creg! ret end
         g_cmp @ if k @ cmp-key if ret end end
         k @ 14 == if 1 cmp-step ret end
         k @ 16 == if -1 cmp-step ret end
-        k @ TUI_KEY_PASTE_START == if g_pasting 1 ! ret end
+        k @ TUI_KEY_PASTE_START == if 1 g_pasting! ret end
         k @ TUI_KEY_PASTE_END == if
-            g_pasting 0 !
+            0 g_pasting!
             # (a paste begun in normal mode: back to it, as Esc)
-            g_paste_normal @ if g_paste_normal 0 ! g_rec TUI_KEY_ESC push TUI_KEY_ESC insert-key end
+            g_paste_normal @ if 0 g_paste_normal! g_rec TUI_KEY_ESC push TUI_KEY_ESC insert-key end
             ret
         end
         k @ TUI_KEY_ESC == if
@@ -5287,14 +5287,14 @@ end
 word cc-reset
     g_cc @ 0 == if ret end
     g_cc @ strlist_len upto g_cc @ swap strlist_get str_free end
-    g_cc @ strlist_free g_cc 0 !
-    g_cc_tail @ if g_cc_tail @ g_cc_tailn @ str_free g_cc_tail 0 ! end
+    g_cc @ strlist_free 0 g_cc!
+    g_cc_tail @ if g_cc_tail @ g_cc_tailn @ str_free 0 g_cc_tail! end
 end
 
 #cc-add [*, addr | len] -> [*]
 # A candidate (copied) when it starts with the prefix.
 word cc-add
-    2dup g_cc_pa @ g_cc_pn @ starts_with? if str_copy g_cc @ -rot strlist_push g_cc swap ! else 2drop end
+    2dup g_cc_pa @ g_cc_pn @ starts_with? if str_copy g_cc @ -rot strlist_push g_cc! else 2drop end
 end
 
 #cc-add-cmd [*, addr, len | value] -> [*]
@@ -5328,7 +5328,7 @@ word cc-files
                                         a @ dl @ na @ nn @ str_cat
                                         da @ dn @ na @ nn @ path_join 2dup is_dir? -rot str_free
                                         if 2dup "/" str_cat 2swap str_free end
-                                        g_cc @ -rot strlist_push g_cc swap !
+                                        g_cc @ -rot strlist_push g_cc!
                                     end
                                 end
                             end
@@ -5364,12 +5364,12 @@ end
 word cc-gather
     with k a n in
         g_cc_pa a @ ! g_cc_pn n @ !
-        strlist_new g_cc swap !
+        strlist_new g_cc!
         k @ 0 == if g_cmds @ &cc-add-cmd smap_each g_cc @ strlist_sort drop ret end
         k @ 1 == if cc-files ret end
         k @ 2 == if
             g_bufs @ da_len upto
-                g_bufs @ swap da_get buf-name 2dup a @ n @ contains? if str_copy g_cc @ -rot strlist_push g_cc swap ! else 2drop end
+                g_bufs @ swap da_get buf-name 2dup a @ n @ contains? if str_copy g_cc @ -rot strlist_push g_cc! else 2drop end
             end
             ret
         end
@@ -5434,7 +5434,7 @@ end
 word cmd-complete
     with d in
         g_cc @ if
-            g_cc_i @ d @ + g_cc @ strlist_len + g_cc @ strlist_len % g_cc_i swap !
+            g_cc_i @ d @ + g_cc @ strlist_len + g_cc @ strlist_len % g_cc_i!
             g_cc @ g_cc_i @ strlist_get cc-put cc-show ret
         end
         g_cmd @ tui_input_text g_cmd @ tui_input_cursor
@@ -5467,8 +5467,8 @@ word cmd-complete
                 end
                 with k pa pn st in
                     k @ pa @ pn @ str_copy 2dup >r >r cc-gather r> r>
-                    st @ g_cc_start swap !
-                    a @ cur @ + n @ cur @ - str_copy g_cc_tailn swap ! g_cc_tail swap !
+                    st @ g_cc_start!
+                    a @ cur @ + n @ cur @ - str_copy g_cc_tailn! g_cc_tail!
                     with ta tn in
                         g_cc @ strlist_len 0 == if cc-reset ta @ tn @ str_free "no match" say-err ret end
                         g_cc @ strlist_len 1 == if g_cc @ 0 strlist_get cc-put cc-reset ta @ tn @ str_free ret end
@@ -5476,7 +5476,7 @@ word cmd-complete
                         dup tn @ > if
                             g_cc @ 0 strlist_get drop swap cc-put cc-reset
                         else
-                            drop g_cc_i 0 ! g_cc @ 0 strlist_get cc-put cc-show
+                            drop 0 g_cc_i! g_cc @ 0 strlist_get cc-put cc-show
                         end
                         ta @ tn @ str_free
                     end
@@ -5498,12 +5498,12 @@ word cmd-key
             k @ TUI_KEY_TAB == if 1 else -1 end cmd-complete ret
         end
         cc-reset
-        g_creg @ if g_creg 0 ! k @ 1114112 < if k @ cmd-register end g_is_pos @ 0 >= if incsearch-show end ret end
-        k @ 18 == if g_creg 1 ! ret end
+        g_creg @ if 0 g_creg! k @ 1114112 < if k @ cmd-register end g_is_pos @ 0 >= if incsearch-show end ret end
+        k @ 18 == if 1 g_creg! ret end
         g_cmdkind @ 58 == if
             k @ TUI_KEY_UP == k @ TUI_KEY_DOWN == or if
                 g_hist_at @ k @ TUI_KEY_UP == if 1 - else 1 + end 0 max g_hist @ strlist_len min
-                dup g_hist_at swap !
+                dup g_hist_at!
                 dup g_hist @ strlist_len < if g_hist @ swap strlist_get g_cmd @ -rot tui_input_set else drop g_cmd @ "" tui_input_set end
                 ret
             end
@@ -5514,7 +5514,7 @@ word cmd-key
             # runs, or shown at the match of what is typed so far)
             g_cmdkind @ 58 != g_is_pos @ 0 >= and if
                 g_is_pos @ cpos!
-                res @ TUI_INPUT_CANCEL == res @ TUI_INPUT_SUBMIT == or if g_is_pos -1 ! else incsearch-show end
+                res @ TUI_INPUT_CANCEL == res @ TUI_INPUT_SUBMIT == or if -1 g_is_pos! else incsearch-show end
             end
             res @ TUI_INPUT_CANCEL == if cmd-done reset-op ret end
             res @ TUI_INPUT_SUBMIT == if
@@ -5523,7 +5523,7 @@ word cmd-key
                     cmd-done
                     g_cmdkind @ 58 == if
                         # (the history keeps a copy of its own)
-                        n @ 0 > if g_hist @ a @ n @ str_copy strlist_push g_hist swap ! end
+                        n @ 0 > if g_hist @ a @ n @ str_copy strlist_push g_hist! end
                         a @ n @ ex-run
                     else
                         n @ 0 > if g_search @ strbuf_reset a @ n @ strbuf_append drop end
@@ -5573,7 +5573,7 @@ word addr-base
                 while i @ n @ < if a @ i @ + c@ dup 48 >= swap 57 <= and else 0 end do
                     10 * a @ i @ + c@ 48 - + i i @ 1 + !
                 end
-                dup 0 == g_addr0 swap !
+                dup 0 == g_addr0!
                 1 - 0 max i @ ret
             end
         end
@@ -5670,20 +5670,20 @@ end
 word ex-run
     0 with a n i in
         while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
-        g_ra -1 ! g_rb -1 ! g_addr0 0 !
+        -1 g_ra! -1 g_rb! 0 g_addr0!
         i @ n @ < if a @ i @ + c@ 37 == else 0 end if
-            g_ra 0 ! g_rb nlines 1 - ! i i @ 1 + !
+            0 g_ra! g_rb nlines 1 - ! i i @ 1 + !
         else
-            a @ n @ i @ parse-line-addr i swap ! g_ra swap !
+            a @ n @ i @ parse-line-addr i swap ! g_ra!
             g_ra @ -2 == if "mark not set" say-err ret end
             g_ra @ 0 >= if
-                g_rb g_ra @ !
+                g_ra @ g_rb!
                 i @ n @ < if a @ i @ + c@ dup 44 == swap 59 == or else 0 end if
                     # (; : the second line counted from the first)
                     a @ i @ + c@ 59 == if g_ra @ first-nonblank cpos! end
-                    a @ n @ i @ 1 + parse-line-addr i swap ! g_rb swap !
+                    a @ n @ i @ 1 + parse-line-addr i swap ! g_rb!
                     g_rb @ -2 == if "mark not set" say-err ret end
-                    g_rb @ 0 < if g_rb g_ra @ ! end
+                    g_rb @ 0 < if g_ra @ g_rb! end
                 end
             end
         end
@@ -5702,7 +5702,7 @@ word ex-run
             with na nn in
                 # (! takes what follows it: :!cmd, :%!sort)
                 nn @ 0 == i @ n @ < and if a @ i @ + c@ 33 == else 0 end if
-                    g_bang 0 ! g_arg a @ i @ + 1 + ! g_argn n @ i @ - 1 - !
+                    0 g_bang! g_arg a @ i @ + 1 + ! g_argn n @ i @ - 1 - !
                     ex-bang ret
                 end
                 # (s takes what follows it at once: :s/a/b/)
@@ -5711,8 +5711,8 @@ word ex-run
                     i @ n @ < if "not a command: " a @ i @ + n @ i @ - str_cat say-err-str end
                     ret
                 end
-                g_bang 0 !
-                i @ n @ < if a @ i @ + c@ 33 == else 0 end if g_bang 1 ! i i @ 1 + ! end
+                0 g_bang!
+                i @ n @ < if a @ i @ + c@ 33 == else 0 end if 1 g_bang! i i @ 1 + ! end
                 while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
                 # (| ends the command, another after it: not for those that
                 # take a command or keys, nor for an argument of !CMD)
@@ -5788,7 +5788,7 @@ word count-arg ex-arg dup 0 == if 2drop 1 ret end parse_int not if drop 1 end en
 word write-err
     with a n e in
         64 strbuf_new "cannot write " strbuf_append a @ n @ strbuf_append ": " strbuf_append
-        e @ strerror strbuf_append strbuf_detach say-err-str g_failed 1 !
+        e @ strerror strbuf_append strbuf_detach say-err-str 1 g_failed!
     end
 end
 
@@ -5904,7 +5904,7 @@ word ex-quit
             end drop
         end
     end
-    g_quit 1 !
+    1 g_quit!
 end
 
 #buf-listed? [* | buf] -> [* | flag]
@@ -5967,15 +5967,15 @@ word buf-delete
                 g_jumps @ i @ da_get b @ == if
                     b @ Buf.tb@ g_jumps @ i @ 1 + da_get tb_mark_free
                     g_jumps @ i @ 1 + da_remove 2drop g_jumps @ i @ da_remove 2drop
-                    g_jidx @ i @ 2 / > if g_jidx g_jidx @ 1 - ! end
+                    g_jidx @ i @ 2 / > if -1 g_jidx+! end
                 end
             end
             end
         end
-        g_jidx @ jump-count min 0 max g_jidx swap !
+        g_jidx @ jump-count min 0 max g_jidx!
         b @ g_mc_buf @ == if mc-clear end
-        b @ g_qf_buf @ == if g_qf_buf 0 ! end
-        b @ g_help @ == if g_help 0 ! end
+        b @ g_qf_buf @ == if 0 g_qf_buf! end
+        b @ g_help @ == if 0 g_help! end
         b @ term? if b @ Buf.term@ dup Term.done@ not if Term.pid@ SIGHUP kill drop else drop end end
     end
 end
@@ -6009,7 +6009,7 @@ word ex-qall
         changed-buf dup if buf-name "no write since last change in " 2swap str_cat " (:wa, or :qa!)" str_cat say-err-str ret end drop
         running-buf dup if buf-name "a program still runs in " 2swap str_cat " (:qa! ends it)" str_cat say-err-str ret end drop
     end
-    g_quit 1 !
+    1 g_quit!
 end
 
 #ex-bdelete [*] -> [*]
@@ -6149,7 +6149,7 @@ word script-timer
     g_headless @ if drop ret end
     if 100000 else 0 end
     with us in
-        g_itimer 0 ! g_itimer 8 + us @ ! g_itimer 16 + 0 ! g_itimer 24 + us @ !
+        0 g_itimer! g_itimer 8 + us @ ! g_itimer 16 + 0 ! g_itimer 24 + us @ !
         0 g_itimer 0 syscall.setitimer drop
     end
 end
@@ -6162,7 +6162,7 @@ word lev-tick
     g_script_depth @ 0 > if
         tui_take_interrupt if
             SIGALRM sig_unblock drop
-            g_script_depth g_script_depth @ 1 - !
+            -1 g_script_depth+!
             g_script_depth @ 0 == if 0 script-timer end
             "stopped (Ctrl-C)" throw_msg
         end
@@ -6179,7 +6179,7 @@ word rec-crash
         dup sig_unblock drop
         # (the hook set again: one that throws does not return to tui)
         &rec-crash tui_on_crash
-        g_script_depth g_script_depth @ 1 - !
+        -1 g_script_depth+!
         g_script_depth @ 0 == if 0 script-timer end
         dup SIGINT == if drop "stopped (Ctrl-C)" throw_msg end
         "it faulted: " rot signal_name str_cat throw_msg
@@ -6198,7 +6198,7 @@ end
 word arm-recover
     g_headless @ if ret end
     g_rec_timer @ if g_rec_timer @ ev_cancel end
-    g_rec_timer g_loop @ 2000 0 q( drop g_rec_timer 0 ! rec-all ) ev_timer !
+    g_rec_timer g_loop @ 2000 0 q( drop 0 g_rec_timer! rec-all ) ev_timer !
 end
 
 #rec-notice [* | buf] -> [*]
@@ -6260,7 +6260,7 @@ word buf-reload
             a @ n @ str_free
             b @ cbuf == if l @ nlines 1 - min 0 max first-nonblank cpos! set-want end
         end
-        g_group_tb 0 !
+        0 g_group_tb!
     end
 end
 
@@ -6302,7 +6302,7 @@ word ex-edit
     g_bang @ not modified-elsewhere? and if "no write since last change (add ! to override)" say-err ret end
     ex-arg buf-open
     g_win @ swap win-show
-    g_group_tb 0 !
+    0 g_group_tb!
 end
 
 #ex-split [* | kind] -> [*]
@@ -6337,7 +6337,7 @@ word ex-vert
     ex-arg dup 0 == if 2drop "vert: a command" say-err ret end
     str_copy
     with a n in
-        g_vert 1 ! a @ n @ ex-run g_vert 0 !
+        1 g_vert! a @ n @ ex-run 0 g_vert!
         a @ n @ str_free
     end
 end
@@ -6532,7 +6532,7 @@ end
 # What an option changed sets off.
 word opt-changed
     with i in
-        i @ 4 == g_hls @ and if g_hls_on 1 ! end
+        i @ 4 == g_hls @ and if 1 g_hls_on! end
         i @ 10 == if git-forget-all end
         i @ 11 == if g_mouse @ tui_mouse end
     end
@@ -6867,7 +6867,7 @@ word ex-global
                                             p @ last @ != if
                                                 last p @ !
                                                 p @ line-of lstart cpos!
-                                                g_ra -1 ! g_rb -1 !
+                                                -1 g_ra! -1 g_rb!
                                                 ca @ cn @ ex-run
                                             end
                                         end
@@ -6948,13 +6948,13 @@ end
 # their first number (n), case ignored (i), the same ones once (u), the
 # other way (!).
 word ex-sort
-    g_sort_how 0 !
+    0 g_sort_how!
     ex-arg
     with a n in
         n @ upto a @ + c@
-            dup 110 == if g_sort_how g_sort_how @ 1 bor ! end
-            dup 105 == if g_sort_how g_sort_how @ 2 bor ! end
-            117 == if g_sort_how g_sort_how @ 4 bor ! end
+            dup 110 == if g_sort_how @ 1 bor g_sort_how! end
+            dup 105 == if g_sort_how @ 2 bor g_sort_how! end
+            117 == if g_sort_how @ 4 bor g_sort_how! end
         end
     end
     range-or-all
@@ -6997,9 +6997,9 @@ end
 word run-keys
     g_play_depth @ 100 >= if drop "macros nested too deep" say-err ret end
     with keys in
-        g_play_depth g_play_depth @ 1 + ! g_failed 0 !
+        1 g_play_depth+! 0 g_failed!
         keys @ da_len upto g_failed @ if drop else keys @ swap da_get handle end end
-        g_play_depth g_play_depth @ 1 - !
+        -1 g_play_depth+!
         g_mode @ M_NORMAL != if TUI_KEY_ESC handle end
         g_mode @ M_NORMAL != if TUI_KEY_ESC handle end
         reset-op
@@ -7013,7 +7013,7 @@ word ex-normal
     ex-arg dup 0 == if 2drop "normal KEYS" say-err ret end
     parse-keys
     # (:normal! with no map applying to the keys)
-    g_bang @ dup g_noremap @ + g_noremap swap ! swap
+    g_bang @ dup g_noremap @ + g_noremap! swap
     with nb keys in
         g_ra @ 0 < if
             keys @ run-keys
@@ -7039,7 +7039,7 @@ end
 word ex-repeat
     g_hist @ strlist_len 0 == if "no command line yet" say-err ret end
     g_hist @ dup strlist_len 1 - strlist_get str_copy
-    count1 g_count 0 !
+    count1 0 g_count!
     with a n k in
         k @ upto drop a @ n @ ex-run end
         a @ n @ str_free
@@ -7052,7 +7052,7 @@ word s-put
     with sb c in
         g_sx_one @ if
             g_sx_one @ 1 == if c @ char_upper else c @ char_lower end c swap !
-            g_sx_one 0 !
+            0 g_sx_one!
         else
             g_sx_all @ 1 == if c c @ char_upper ! end
             g_sx_all @ 2 == if c c @ char_lower ! end
@@ -7079,7 +7079,7 @@ end
 # case, \U \L the case until \E (or \e).
 word s-expand
     with re t sb in
-        g_sx_one 0 ! g_sx_all 0 !
+        0 g_sx_one! 0 g_sx_all!
         g_sub_rep @ strbuf_str
         with a n in
             0
@@ -7093,11 +7093,11 @@ word s-expand
                             a @ i @ + c@ i i @ 1 + !
                             with e in
                                 e @ 48 >= e @ 57 <= and if re @ t @ sb @ e @ 48 - s-group continue end
-                                e @ 117 == if g_sx_one 1 ! continue end
-                                e @ 108 == if g_sx_one 2 ! continue end
-                                e @ 85 == if g_sx_all 1 ! continue end
-                                e @ 76 == if g_sx_all 2 ! continue end
-                                e @ 69 == e @ 101 == or if g_sx_all 0 ! g_sx_one 0 ! continue end
+                                e @ 117 == if 1 g_sx_one! continue end
+                                e @ 108 == if 2 g_sx_one! continue end
+                                e @ 85 == if 1 g_sx_all! continue end
+                                e @ 76 == if 2 g_sx_all! continue end
+                                e @ 69 == e @ 101 == or if 0 g_sx_all! 0 g_sx_one! continue end
                                 e @ 114 == e @ 110 == or if sb @ 10 strbuf_append_char drop continue end
                                 e @ 116 == if sb @ 9 strbuf_append_char drop continue end
                                 sb @ e @ s-put drop
@@ -7140,16 +7140,16 @@ end
 # then a count: the lines from the range's last (g_sub_count, 0 for none).
 word sub-flags
     with a n in
-        g_sub_count 0 !
+        0 g_sub_count!
         0
         with i in
-            n @ 0 > if a @ c@ 38 == else 0 end if i 1 ! else g_sub_flags 0 ! end
+            n @ 0 > if a @ c@ 38 == else 0 end if i 1 ! else 0 g_sub_flags! end
             while i @ n @ < do
                 a @ i @ + c@
                 with c in
                     c @ 48 >= c @ 57 <= and if
                         a @ i @ + n @ i @ - parse_int not if drop "a count after the flags" say-err 0 ret end
-                        g_sub_count swap ! 1 ret
+                        g_sub_count! 1 ret
                     end
                     c @ sub-flag
                     dup 0 < if drop "unknown flag: " a @ i @ + n @ i @ - str_cat say-err-str 0 ret end
@@ -7196,13 +7196,13 @@ word sub-parse
                     rb @ strbuf_free
                     pb @ strbuf_len if
                         g_sub_re @ strbuf_reset pb @ strbuf_str strbuf_append drop
-                        g_search @ strbuf_reset pb @ strbuf_str strbuf_append drop g_sdir 1 !
+                        g_search @ strbuf_reset pb @ strbuf_str strbuf_append drop 1 g_sdir!
                     else
                         g_search @ strbuf_len 0 == if pb @ strbuf_free "no previous pattern" say-err 0 0 ret end
                         g_sub_re @ strbuf_reset g_search @ strbuf_str strbuf_append drop
                     end
                     pb @ strbuf_free
-                    g_sub_set 1 !
+                    1 g_sub_set!
                     a @ i @ + n @ i @ -
                 end
             end
@@ -7331,8 +7331,8 @@ end
 #sc-done [*] -> [*]
 # :s's confirming ends: its changes one undo step, the count said.
 word sc-done
-    g_sc_re @ regex_free g_sc_re 0 !
-    g_sc_grp @ if ctb tb_group_end g_sc_grp 0 ! end
+    g_sc_re @ regex_free 0 g_sc_re!
+    g_sc_grp @ if ctb tb_group_end 0 g_sc_grp! end
     g_msg @ strbuf_reset drop
     g_sc_cnt @ 0 > if g_sc_cnt @ g_sc_nl @ 0 sub-say end
     clamp-normal set-want
@@ -7341,17 +7341,17 @@ end
 #sc-apply [*] -> [*]
 # The match g_sc_s..g_sc_e replaced by g_sc_rep; on after it.
 word sc-apply
-    g_sc_grp @ not if ctb tb_group_begin g_sc_grp 1 ! end
+    g_sc_grp @ not if ctb tb_group_begin 1 g_sc_grp! end
     g_sc_s @ g_sc_e @ g_sc_rep @ strbuf_str
     with s e ra rn in
         ctb s @ e @ text-nl-count
         ctb s @ e @ s @ - ra @ rn @ tb_replace
         ra @ rn @ 10 count_byte swap - g_sc_l2 swap g_sc_l2 @ + !
-        g_sc_cnt g_sc_cnt @ 1 + !
-        s @ line-of g_sc_lastl @ != if g_sc_nl g_sc_nl @ 1 + ! end
-        s @ rn @ + dup line-of g_sc_lastl swap !
+        1 g_sc_cnt+!
+        s @ line-of g_sc_lastl @ != if 1 g_sc_nl+! end
+        s @ rn @ + dup line-of g_sc_lastl!
         rn @ 0 == e @ s @ == and if 1 + end
-        g_sc_pos swap !
+        g_sc_pos!
     end
 end
 
@@ -7412,11 +7412,11 @@ word sc-key
     with k in
         k @ 121 == if sc-apply sc-next ret end
         k @ 110 == if
-            g_sc_s @ line-of g_sc_lastl swap !
-            g_sc_e @ g_sc_s @ == if g_sc_e @ 1 + else g_sc_e @ end g_sc_pos swap !
+            g_sc_s @ line-of g_sc_lastl!
+            g_sc_e @ g_sc_s @ == if g_sc_e @ 1 + else g_sc_e @ end g_sc_pos!
             sc-next ret
         end
-        k @ 97 == if g_sc_all 1 ! sc-apply sc-next ret end
+        k @ 97 == if 1 g_sc_all! sc-apply sc-next ret end
         k @ 108 == if sc-apply sc-done ret end
         k @ 113 == k @ TUI_KEY_ESC == or k @ 3 == or if sc-done ret end
     end
@@ -7442,7 +7442,7 @@ word sub-run
                     ret
                 end
                 g_sc_re re @ ! g_sc_pos l1 @ lstart ! g_sc_l2 l2 @ !
-                g_sc_lastl -1 ! g_sc_cnt 0 ! g_sc_nl 0 ! g_sc_all 0 ! g_sc_grp 0 !
+                -1 g_sc_lastl! 0 g_sc_cnt! 0 g_sc_nl! 0 g_sc_all! 0 g_sc_grp!
                 sc-next
                 ret
             end
@@ -7457,8 +7457,8 @@ end
 # :s's state made the first time.
 word sub-init
     g_sub_re @ if ret end
-    32 strbuf_new g_sub_re swap ! 32 strbuf_new g_sub_rep swap !
-    32 strbuf_new g_sub_prev swap ! 32 strbuf_new g_sc_rep swap !
+    32 strbuf_new g_sub_re! 32 strbuf_new g_sub_rep!
+    32 strbuf_new g_sub_prev! 32 strbuf_new g_sc_rep!
 end
 
 #sub-again [*, addr, len | search] -> [*]
@@ -7534,13 +7534,13 @@ end
 # A command's [x] [count] (:d :y): register x the one the command uses
 # (A-Z: appended to); the count, 0 without one, -1 for an error (said).
 word ex-reg-count
-    g_regsel -1 ! g_regapp 0 !
+    -1 g_regsel! 0 g_regapp!
     ex-arg
     with a n in
         n @ 0 > if a @ c@ dup 48 < swap 57 > or else 0 end if
-            a @ c@ dup 65 >= over 90 <= and g_regapp swap ! reg-index
+            a @ c@ dup 65 >= over 90 <= and g_regapp! reg-index
             dup 0 < if drop "not a register: " a @ 1 str_cat say-err-str -1 ret end
-            g_regsel swap !
+            g_regsel!
             a a @ 1 + ! n n @ 1 - !
         end
         a @ n @ trim dup 0 == if 2drop 0 ret end
@@ -7562,7 +7562,7 @@ word ex-yank
     ex-reg-count dup 0 < if drop ret end
     ex-count-range cpos
     with l1 l2 p in
-        g_op 121 ! l1 @ lstart l2 @ lstart MK_LINE apply-op
+        121 g_op! l1 @ lstart l2 @ lstart MK_LINE apply-op
         p @ cpos! clamp-normal
     end
 end
@@ -7572,7 +7572,7 @@ end
 word ex-delete
     ex-reg-count dup 0 < if drop ret end
     ex-count-range
-    with l1 l2 in l1 @ lstart l2 @ lstart MK_LINE g_op 100 ! apply-op end
+    with l1 l2 in l1 @ lstart l2 @ lstart MK_LINE 100 g_op! apply-op end
 end
 
 #zero-line? [*] -> [* | flag]
@@ -7595,19 +7595,19 @@ end
 # cursor's; above it with !, :0put above the first), the cursor on the
 # last of them.
 word ex-put
-    g_regsel -1 !
+    -1 g_regsel!
     ex-arg trim
     with a n in
         n @ if
             a @ c@ reg-index dup 0 < if drop "not a register: " a @ n @ str_cat say-err-str ret end
-            g_regsel swap !
+            g_regsel!
         end
     end
     g_ra @ 0 < if cline else ex-range nip end
     g_bang @ zero-line? or if 1 - end
     zero-line? g_bang @ and if drop -1 end
     reg-get drop
-    g_regsel -1 !
+    -1 g_regsel!
     with l a n in
         n @ 0 == if "the register is empty" say-err ret end
         # (a copy: the register's text may change as it goes in)
@@ -7623,7 +7623,7 @@ word ex-dest
     ex-arg
     with a n in
         n @ 0 == if "an address: the line to put them below (0: above the first)" say-err -2 ret end
-        g_addr0 0 !
+        0 g_addr0!
         a @ n @ 0 parse-line-addr
         with l e in
             l @ -2 == if "mark not set" say-err -2 ret end
@@ -7682,7 +7682,7 @@ word ex-join
                 l2 @ l1 @ - upto drop l1 @ lend dup cpos! 1 del end
                 clamp-normal
             else
-                l2 @ l1 @ - 1 + g_count swap ! c-join g_count 0 !
+                l2 @ l1 @ - 1 + g_count! c-join 0 g_count!
             end
         end
     end
@@ -7779,7 +7779,7 @@ word retab-line
                     else
                         tab @ sp @ or if
                             tab @ all @ sp @ 1 > and or if
-                                g_tabstop @ g_tabstop nt @ ! sb @ start @ col @ retab-run drop g_tabstop swap !
+                                g_tabstop @ g_tabstop nt @ ! sb @ start @ col @ retab-run drop g_tabstop!
                             else
                                 sb @ a @ si @ + i @ si @ - strbuf_append drop
                             end
@@ -8028,7 +8028,7 @@ end
 #ex-undo [*] -> [*]
 # :u[ndo] [N]: undo (to the text as it was after change N, 0: as opened).
 word ex-undo
-    g_count 0 !
+    0 g_count!
     ex-arg trim dup 0 == if 2drop 0 c-undo ret end
     parse_int not over 0 < or if drop "undo: a change's number" say-err ret end
     with k in
@@ -8174,7 +8174,7 @@ word ex-cd
             end
             g_compiler @ if
                 g_compiler @ g_compiler_n @ is_absolute? not g_compiler @ g_compiler_n @ 47 index_of_byte 0 >= and if
-                    g_compiler @ g_compiler_n @ path_abs g_compiler_n swap ! g_compiler swap !
+                    g_compiler @ g_compiler_n @ path_abs g_compiler_n! g_compiler!
                 end
             end
             abs-paths getcwd
@@ -8308,7 +8308,7 @@ word ex-wincmd
     ex-arg trim
     with a n in
         n @ 1 != if "wincmd: a key, as after Ctrl-W" say-err ret end
-        g_count 0 ! a @ c@ ctrlw-char g_ctrlw 0 !
+        0 g_count! a @ c@ ctrlw-char 0 g_ctrlw!
     end
 end
 
@@ -8319,7 +8319,7 @@ word ex-windo
     ex-arg dup 0 == if 2drop "windo CMD" say-err ret end
     str_copy g_wins @ da_clone
     with a n ws in
-        g_failed 0 !
+        0 g_failed!
         ws @ da_len upto
             ws @ swap da_get
             with w in
@@ -8337,7 +8337,7 @@ word ex-bufdo
     ex-arg dup 0 == if 2drop "bufdo CMD" say-err ret end
     str_copy g_bufs @ da_clone
     with a n bs in
-        g_failed 0 !
+        0 g_failed!
         bs @ da_len upto
             bs @ swap da_get
             with b in
@@ -8357,7 +8357,7 @@ word ex-tabdo
     ex-arg dup 0 == if 2drop "tabdo CMD" say-err ret end
     str_copy
     with a n in
-        g_failed 0 !
+        0 g_failed!
         tabs? if g_tabs @ da_len else 1 end
         upto
             with i in
@@ -8382,8 +8382,8 @@ word define-commands
     "qa" &ex-qall quot cmd-define
     "qall" &ex-qall quot cmd-define
     "wa" q( ex-wall drop ) cmd-define
-    "wqa" q( ex-wall if g_quit 1 ! end ) cmd-define
-    "xa" q( ex-wall if g_quit 1 ! end ) cmd-define
+    "wqa" q( ex-wall if 1 g_quit! end ) cmd-define
+    "xa" q( ex-wall if 1 g_quit! end ) cmd-define
     "e" &ex-edit quot cmd-define
     "recover" &ex-recover quot cmd-define
     "open" &ex-open quot cmd-define
@@ -8454,7 +8454,7 @@ word define-commands
     "later" q( 1 ex-earlier-later ) cmd-define
     "undolist" &ex-undolist quot cmd-define
     "set" &ex-set quot cmd-define
-    "noh" q( g_hls_on 0 ! ) cmd-define
+    "noh" q( 0 g_hls_on! ) cmd-define
     "d" &ex-delete quot cmd-define
     "s" &ex-subst quot cmd-define
     "su" &ex-subst quot cmd-define
@@ -8520,8 +8520,8 @@ word define-commands
     "jumps" &ex-jumps quot cmd-define
     "u" &ex-undo quot cmd-define
     "undo" &ex-undo quot cmd-define
-    "red" q( g_count 0 ! 1 c-undo ) cmd-define
-    "redo" q( g_count 0 ! 1 c-undo ) cmd-define
+    "red" q( 0 g_count! 1 c-undo ) cmd-define
+    "redo" q( 0 g_count! 1 c-undo ) cmd-define
     # files
     "up" q( ctb tb_modified? if ex-write drop end ) cmd-define
     "update" q( ctb tb_modified? if ex-write drop end ) cmd-define
@@ -8555,8 +8555,8 @@ word define-commands
     "tabdo" &ex-tabdo quot cmd-define
     "cw" q( g_qf @ da_len if ex-copen else ex-cclose end ) cmd-define
     "cwindow" q( g_qf @ da_len if ex-copen else ex-cclose end ) cmd-define
-    "sh" q( g_argn 0 ! ex-term ) cmd-define
-    "shell" q( g_argn 0 ! ex-term ) cmd-define
+    "sh" q( 0 g_argn! ex-term ) cmd-define
+    "shell" q( 0 g_argn! ex-term ) cmd-define
     # maps
     "map" q( XM_N XM_V bor XM_O bor 0 ex-map ) cmd-define
     "nmap" q( XM_N 0 ex-map ) cmd-define
@@ -8607,7 +8607,7 @@ word doc-cmd-head with ta tn in "" "" ta @ tn @ doc-cmd end end
 # What the : commands do (the help lists each one the table has with what
 # is said of it here).
 word define-command-docs
-    16 da_new g_cmddocs swap !
+    16 da_new g_cmddocs!
     "FILES AND QUITTING" doc-cmd-head
     "w write" ":w [FILE]" "write the buffer to its file (to FILE, which it is the buffer of from then on).  A file something else wrote since it was read, or one opened with -R, is written over only with :w!.  :[range]w FILE writes the lines (over the buffer's own file only with !), :w >> FILE appends them, :w !CMD gives them to the command and shows its output" doc-cmd
     "up update" ":up" "write the buffer when it has changes" doc-cmd
@@ -8774,52 +8774,52 @@ word define-keys
     KM_MOTION "k" q( m-up mfail? ) key-map
     KM_MOTION "<Up>" q( m-up mfail? ) key-map
     KM_MOTION "<C-p>" q( m-up ) key-map
-    KM_MOTION "<CR>" q( m-down g_mkind MK_LINE ! dup 0 >= if line-of first-nonblank end g_keepwant 0 ! ) key-map
-    KM_MOTION "+" q( m-down dup 0 >= if line-of first-nonblank end g_keepwant 0 ! ) key-map
-    KM_MOTION "-" q( m-up dup 0 >= if line-of first-nonblank end g_keepwant 0 ! ) key-map
+    KM_MOTION "<CR>" q( m-down g_mkind MK_LINE ! dup 0 >= if line-of first-nonblank end 0 g_keepwant! ) key-map
+    KM_MOTION "+" q( m-down dup 0 >= if line-of first-nonblank end 0 g_keepwant! ) key-map
+    KM_MOTION "-" q( m-up dup 0 >= if line-of first-nonblank end 0 g_keepwant! ) key-map
     KM_MOTION "0" q( m-bol ) key-map
     KM_MOTION "<Home>" q( m-bol ) key-map
     KM_MOTION "^" q( m-first ) key-map
     KM_MOTION "$" q( m-eol ) key-map
     KM_MOTION "<End>" q( m-eol ) key-map
-    KM_MOTION "gg" q( g_jump 1 ! m-top ) key-map
-    KM_MOTION "G" q( g_jump 1 ! m-line ) key-map
+    KM_MOTION "gg" q( 1 g_jump! m-top ) key-map
+    KM_MOTION "G" q( 1 g_jump! m-line ) key-map
     KM_MOTION "w" q( m-w mfail? ) key-map
-    KM_MOTION "W" q( g_big 1 ! m-w mfail? ) key-map
+    KM_MOTION "W" q( 1 g_big! m-w mfail? ) key-map
     KM_MOTION "e" q( 1 m-words mfail? ) key-map
-    KM_MOTION "E" q( g_big 1 ! 1 m-words mfail? ) key-map
+    KM_MOTION "E" q( 1 g_big! 1 m-words mfail? ) key-map
     KM_MOTION "b" q( 2 m-words mfail? ) key-map
     KM_MOTION "ge" q( m-word-end-back mfail? ) key-map
-    KM_MOTION "gE" q( g_big 1 ! m-word-end-back mfail? ) key-map
-    KM_MOTION "B" q( g_big 1 ! 2 m-words mfail? ) key-map
+    KM_MOTION "gE" q( 1 g_big! m-word-end-back mfail? ) key-map
+    KM_MOTION "B" q( 1 g_big! 2 m-words mfail? ) key-map
     KM_MOTION "<S-Right>" q( m-w mfail? ) key-map
-    KM_MOTION "<C-Right>" q( g_big 1 ! m-w mfail? ) key-map
+    KM_MOTION "<C-Right>" q( 1 g_big! m-w mfail? ) key-map
     KM_MOTION "<S-Left>" q( 2 m-words mfail? ) key-map
-    KM_MOTION "<C-Left>" q( g_big 1 ! 2 m-words mfail? ) key-map
+    KM_MOTION "<C-Left>" q( 1 g_big! 2 m-words mfail? ) key-map
     KM_MOTION "f" q( 0 m-fchar ) key-map
     KM_MOTION "F" q( 1 m-fchar ) key-map
     KM_MOTION "t" q( 2 m-fchar ) key-map
     KM_MOTION "T" q( 3 m-fchar ) key-map
     KM_MOTION ";" q( 0 m-repeat-f ) key-map
     KM_MOTION "," q( 1 m-repeat-f ) key-map
-    KM_MOTION "%" q( g_jump 1 ! m-match ) key-map
-    KM_MOTION "}" q( g_jump 1 ! 1 m-para ) key-map
-    KM_MOTION "{" q( g_jump 1 ! -1 m-para ) key-map
-    KM_MOTION "H" q( g_jump 1 ! 0 m-screen ) key-map
-    KM_MOTION "M" q( g_jump 1 ! 1 m-screen ) key-map
-    KM_MOTION "L" q( g_jump 1 ! 2 m-screen ) key-map
-    KM_MOTION "n" q( g_jump 1 ! 0 m-search-next ) key-map
-    KM_MOTION "N" q( g_jump 1 ! 1 m-search-next ) key-map
-    KM_MOTION "/" q( g_jump 1 ! 1 m-search ) key-map
-    KM_MOTION "?" q( g_jump 1 ! -1 m-search ) key-map
-    KM_MOTION "*" q( g_jump 1 ! 1 m-star ) key-map
-    KM_MOTION "#" q( g_jump 1 ! -1 m-star ) key-map
-    KM_MOTION "'" q( g_jump 1 ! 39 m-mark ) key-map
+    KM_MOTION "%" q( 1 g_jump! m-match ) key-map
+    KM_MOTION "}" q( 1 g_jump! 1 m-para ) key-map
+    KM_MOTION "{" q( 1 g_jump! -1 m-para ) key-map
+    KM_MOTION "H" q( 1 g_jump! 0 m-screen ) key-map
+    KM_MOTION "M" q( 1 g_jump! 1 m-screen ) key-map
+    KM_MOTION "L" q( 1 g_jump! 2 m-screen ) key-map
+    KM_MOTION "n" q( 1 g_jump! 0 m-search-next ) key-map
+    KM_MOTION "N" q( 1 g_jump! 1 m-search-next ) key-map
+    KM_MOTION "/" q( 1 g_jump! 1 m-search ) key-map
+    KM_MOTION "?" q( 1 g_jump! -1 m-search ) key-map
+    KM_MOTION "*" q( 1 g_jump! 1 m-star ) key-map
+    KM_MOTION "#" q( 1 g_jump! -1 m-star ) key-map
+    KM_MOTION "'" q( 1 g_jump! 39 m-mark ) key-map
     # text objects
     KM_MOTION "iw" q( 0 tobj-word ) key-map
     KM_MOTION "aw" q( 1 tobj-word ) key-map
-    KM_MOTION "iW" q( g_big 1 ! 0 tobj-word ) key-map
-    KM_MOTION "aW" q( g_big 1 ! 1 tobj-word ) key-map
+    KM_MOTION "iW" q( 1 g_big! 0 tobj-word ) key-map
+    KM_MOTION "aW" q( 1 g_big! 1 tobj-word ) key-map
     KM_MOTION "i(" q( 40 41 0 tobj-pair ) key-map
     KM_MOTION "i)" q( 40 41 0 tobj-pair ) key-map
     KM_MOTION "ib" q( 40 41 0 tobj-pair ) key-map
@@ -8848,14 +8848,14 @@ word define-keys
     KM_MOTION "a`" q( 96 1 tobj-quote ) key-map
     KM_MOTION "ip" q( 0 tobj-para ) key-map
     KM_MOTION "ap" q( 1 tobj-para ) key-map
-    KM_MOTION "`" q( g_jump 1 ! 96 m-mark ) key-map
+    KM_MOTION "`" q( 1 g_jump! 96 m-mark ) key-map
     # commands
     KM_NORMAL "K" &c-hover quot key-map
     KM_NORMAL "gd" &c-definition quot key-map
     KM_NORMAL "gv" &c-gv quot key-map
     KM_NORMAL "gr" &c-references quot key-map
-    KM_NORMAL "gt" q( g_count @ if g_count @ 1 - else g_tab @ 1 + end tab-go g_count 0 ! ) key-map
-    KM_NORMAL "gT" q( g_tab @ count1 - tab-go g_count 0 ! ) key-map
+    KM_NORMAL "gt" q( g_count @ if g_count @ 1 - else g_tab @ 1 + end tab-go 0 g_count! ) key-map
+    KM_NORMAL "gT" q( g_tab @ count1 - tab-go 0 g_count! ) key-map
     KM_NORMAL "<C-p>" q( mc? if c-mc-back else c-pick-files end ) key-map
     KM_NORMAL "<C-^>" &c-alternate quot key-map
     KM_NORMAL "<C-n>" &c-mc-next quot key-map
@@ -8901,8 +8901,8 @@ word define-keys
     KM_NORMAL "u" q( 0 c-undo ) key-map
     KM_NORMAL "<C-r>" q( 1 c-undo ) key-map
     KM_NORMAL "J" q( c-join ) key-map
-    KM_NORMAL "&" q( sub-init g_ra -1 ! "" 0 sub-again ) key-map
-    KM_NORMAL "g&" q( sub-init g_ra 0 ! g_rb nlines 1 - ! "&" 1 sub-again ) key-map
+    KM_NORMAL "&" q( sub-init -1 g_ra! "" 0 sub-again ) key-map
+    KM_NORMAL "g&" q( sub-init 0 g_ra! g_rb nlines 1 - ! "&" 1 sub-again ) key-map
     KM_NORMAL "r" q( g_charq &c-replace-char ! ) key-map
     KM_NORMAL "~" q( c-tilde ) key-map
     KM_NORMAL "." q( c-dot ) key-map
@@ -8927,7 +8927,7 @@ word define-keys
     KM_NORMAL "<C-b>" q( 3 c-scroll ) key-map
     KM_NORMAL "<PageUp>" q( 3 c-scroll ) key-map
     KM_NORMAL "zf" q( 122 start-op ) key-map
-    KM_NORMAL "zF" q( cline dup count1 + 1 - fold-create g_count 0 ! ) key-map
+    KM_NORMAL "zF" q( cline dup count1 + 1 - fold-create 0 g_count! ) key-map
     KM_NORMAL "zo" q( 0 c-fold ) key-map
     KM_NORMAL "zc" q( 1 c-fold ) key-map
     KM_NORMAL "za" q( 2 c-fold ) key-map
@@ -8946,7 +8946,7 @@ word define-keys
     KM_NORMAL "zb" q( 2 c-z ) key-map
     KM_NORMAL "ZZ" q( "x" ex-run ) key-map
     KM_NORMAL "ZQ" q( "q!" ex-run ) key-map
-    KM_NORMAL "<C-w>" q( g_ctrlw 1 ! ) key-map
+    KM_NORMAL "<C-w>" q( 1 g_ctrlw! ) key-map
     KM_NORMAL "<C-g>" &file-info quot key-map
     KM_NORMAL "<C-l>" q( g_headless @ not if g_scr @ tui_invalidate end ) key-map
     KM_NORMAL "<F1>" q( "" help-open ) key-map
@@ -8972,7 +8972,7 @@ word define-keys
     KM_VISUAL "U" q( 85 v-op ) key-map
     KM_VISUAL "u" q( 117 v-op ) key-map
     KM_VISUAL "J" q( g_vanchor @ tb_mark_pos line-of cline
-        with a b in visual-end a @ b @ min cpos! a @ b @ - abs 1 + g_count swap ! c-join end ) key-map
+        with a b in visual-end a @ b @ min cpos! a @ b @ - abs 1 + g_count! c-join end ) key-map
     KM_VISUAL "p" q( v-paste ) key-map
     KM_VISUAL ":" q( visual-end c-cmdline g_cmd @ "'<,'>" tui_input_set ) key-map
     KM_VISUAL "<F1>" q( visual-end clamp-normal "" help-open ) key-map
@@ -8997,7 +8997,7 @@ word doc-key-head with km ta tn in km @ "" ta @ tn @ doc-key end end
 # What the keys of define-keys do (the help lists each key the keymaps
 # have with what is said of it here; {c} is the character typed next).
 word define-key-docs
-    16 da_new g_keydocs swap !
+    16 da_new g_keydocs!
     # motions
     KM_MOTION "LEFT, RIGHT, UP, DOWN" doc-key-head
     KM_MOTION "h <Left> <BS>" "left" doc-key
@@ -9153,14 +9153,14 @@ end
 word normal-key
     with k in
         g_charq @ if
-            g_charq @ g_charq 0 !
+            g_charq @ 0 g_charq!
             # (a key that is no character: what was half typed forgotten)
             k @ 1114111 > k @ 32 < k @ 9 != and k @ 13 != and k @ 27 != and or if drop reset-op ret end
             k @ swap call
             ret
         end
         k @ 3 == if k TUI_KEY_ESC ! end
-        g_ctrlw @ if g_ctrlw 0 ! k @ ctrlw-char g_ctrlw @ not if g_count 0 ! end ret end
+        g_ctrlw @ if 0 g_ctrlw! k @ ctrlw-char g_ctrlw @ not if 0 g_count! end ret end
         k @ TUI_KEY_ESC == g_pend @ da_len 0 == and if
             g_op @ g_count @ or g_regsel @ 0 >= or if reset-op ret end
             g_mode @ M_NORMAL != if visual-end clamp-normal ret end
@@ -9178,11 +9178,11 @@ word normal-key
         # the operator again: lines
         g_op @ if g_pend @ da_len 1 == k @ g_op @ == and if g_pend @ da_clear drop op-lines ret end end
         # (the maps :nmap :vmap :omap made, first: their keys, or held for one)
-        g_xskip @ g_xskip 0 ! not g_noremap @ 0 == and if
+        g_xskip @ 0 g_xskip! not g_noremap @ 0 == and if
             g_op @ if XM_O else g_mode @ M_NORMAL == if XM_N else XM_V end end g_pend @ xmap-find
             with r kind in
-                kind @ 2 == if g_pend @ da_clear drop g_xheld 0 ! r @ xmap-run ret end
-                kind @ 1 == if g_xheld 1 ! map-wait ret end
+                kind @ 2 == if g_pend @ da_clear drop 0 g_xheld! r @ xmap-run ret end
+                kind @ 1 == if 1 g_xheld! map-wait ret end
             end
         end
         g_pend @ keys-enc
@@ -9191,7 +9191,7 @@ word normal-key
                 g_umode @ ea @ en @ km-get
                 if
                     ea @ en @ str_free g_pend @ da_clear drop qcall
-                    g_charq @ 0 == g_ctrlw @ not and if g_count 0 ! end
+                    g_charq @ 0 == g_ctrlw @ not and if 0 g_count! end
                     ret
                 end
                 drop
@@ -9201,7 +9201,7 @@ word normal-key
                 if
                     ea @ en @ str_free g_pend @ da_clear drop qcall
                     # (a command waiting for a character, or for the key after Ctrl-W, keeps the count for it)
-                    g_charq @ 0 == g_ctrlw @ not and if g_count 0 ! end
+                    g_charq @ 0 == g_ctrlw @ not and if 0 g_count! end
                     ret
                 end
                 drop
@@ -9214,7 +9214,7 @@ word normal-key
             g_op @ 0 == g_umode @ and g_mode @ M_NORMAL == and if g_umode @ ea @ en @ km-prefix? or end
             ea @ en @ str_free
             # (keys held for a map that they are not: typed again, the first without the maps)
-            if g_xheld 0 ! else g_xheld @ g_pend @ da_len 1 > and if pend-retype else reset-op end end
+            if 0 g_xheld! else g_xheld @ g_pend @ da_len 1 > and if pend-retype else reset-op end end
         end
     end
 end
@@ -9237,7 +9237,7 @@ word handle
     with k in
         g_mc_play @ mc? not or if k @ handle-one else k @ mc-handle end
         # (a jump that landed in a closed fold: the fold opened)
-        g_jumped @ if g_jumped 0 ! g_mode @ M_CMD != if cbuf cline folds-open-at end end
+        g_jumped @ if 0 g_jumped! g_mode @ M_CMD != if cbuf cline folds-open-at end end
         # (the quickfix list, the help and a directory's listing: not to be
         # changed)
         cbuf read-only? if ro-keep end
@@ -9381,7 +9381,7 @@ word handle-one
             reset-op
             g_incmd @ not if command-start end
             g_rec 105 push 105 normal-key
-            g_mode @ M_INSERT == if g_rec k @ push g_pasting 1 ! g_paste_normal 1 ! end
+            g_mode @ M_INSERT == if g_rec k @ push 1 g_pasting! 1 g_paste_normal! end
             ret
         end
         idle? g_incmd @ not and if command-start end
@@ -9411,7 +9411,7 @@ word analyse
         # (the analysis keeps the path and the text: the ones before go now)
         g_ana_path @ if g_ana_path @ g_ana_pathn @ str_free g_ana_text @ g_ana_textn @ str_free end
         g_ana_path pa @ ! g_ana_pathn pn @ ! g_ana_text ta @ ! g_ana_textn tn @ !
-        g_ana_buf cbuf ! g_ana_chg g_changes @ !
+        g_ana_buf cbuf ! g_changes @ g_ana_chg!
         1
     end
 end
@@ -9439,12 +9439,12 @@ word stack-line
     g_headless @ not g_stk_text @ 0 != and g_stk_buf @ cbuf == and g_stk_chg @ g_changes @ != and
     ctb tb_len 100000 > and monotonic_ns g_changed_at @ - 300000000 < and if
         g_stk_timer @ if g_stk_timer @ ev_cancel end
-        g_stk_timer g_loop @ 320 0 q( drop g_stk_timer 0 ! draw g_scr @ tui_render ) ev_timer !
+        g_stk_timer g_loop @ 320 0 q( drop 0 g_stk_timer! draw g_scr @ tui_render ) ev_timer !
         g_stk_text @ g_stk_n @ ret
     end
     g_stk_text @ if g_stk_text @ g_stk_n @ str_free end
-    stack-at-cursor g_stk_n swap ! g_stk_text swap !
-    g_stk_buf cbuf ! g_stk_chg g_changes @ ! g_stk_pos cpos !
+    stack-at-cursor g_stk_n! g_stk_text!
+    g_stk_buf cbuf ! g_changes @ g_stk_chg! g_stk_pos cpos !
     g_stk_text @ g_stk_n @
 end
 
@@ -9536,7 +9536,7 @@ end
 #jump-go [* | i] -> [*]
 # To the jump list's entry.
 word jump-go
-    dup g_jidx swap !
+    dup g_jidx!
     jump-at
     with b pos in
         b @ cbuf != if g_win @ b @ win-show end
@@ -9549,12 +9549,12 @@ end
 # marks, :N, gd): the entries after the one Ctrl-O went back to dropped,
 # the same line not twice in a row, the oldest dropped past 100.
 word jump-push
-    g_jumped 1 !
+    1 g_jumped!
     while jump-count g_jidx @ > do jump-drop-last end
     jump-count 0 > if
         jump-count 1 - jump-at
         with b pos in
-            b @ cbuf == if pos @ tlen min line-of cline == if jump-count g_jidx swap ! ret end end
+            b @ cbuf == if pos @ tlen min line-of cline == if jump-count g_jidx! ret end end
         end
     end
     g_jumps cbuf push g_jumps ctb cpos 0 tb_mark_new push
@@ -9565,7 +9565,7 @@ word jump-push
             b @ Buf.tb@ m @ tb_mark_free
         end
     end
-    jump-count g_jidx swap !
+    jump-count g_jidx!
 end
 
 #c-jump-forward [*] -> [*]
@@ -9580,7 +9580,7 @@ end
 word c-jump-back
     g_jidx @ jump-count == if
         jump-push
-        jump-count 1 - g_jidx swap !
+        jump-count 1 - g_jidx!
     end
     g_jidx @ 1 < if "no jump to go back to" say-err ret end
     g_jidx @ 1 - jump-go
@@ -9773,10 +9773,10 @@ word find-compiler
     2 upto
         drop
         ll_root @ ll_root_n @ 2swap path_join
-        2dup is_file? if g_compiler_n swap ! g_compiler swap ! ret end
+        2dup is_file? if g_compiler_n! g_compiler! ret end
         str_free
     end
-    "l2s" str_copy g_compiler_n swap ! g_compiler swap !
+    "l2s" str_copy g_compiler_n! g_compiler!
 end
 
 #diags-clear [* | buf] -> [*]
@@ -9869,8 +9869,8 @@ end
 # diagnostics kept, its copy removed.  A compiler that failed and said
 # nothing as JSON: its output's first line as an error.
 word check-done
-    g_chk_w @ if g_chk_w @ ev_cancel g_chk_w 0 ! end
-    g_chk_code swap !
+    g_chk_w @ if g_chk_w @ ev_cancel 0 g_chk_w! end
+    g_chk_code!
     g_chk_fd @ chk-read-all
     g_chk_fd @ close drop
     g_chk_path @ g_chk_pathn @ unlink drop
@@ -9884,7 +9884,7 @@ word check-done
         say-err-str
     end
     g_chk_path @ g_chk_pathn @ str_free
-    g_chk_pid 0 ! g_chk_cw 0 !
+    0 g_chk_pid! 0 g_chk_cw!
     g_headless @ not if draw g_scr @ tui_render end
 end
 
@@ -10037,7 +10037,7 @@ word qf-clear
         g_qf @ swap da_get
         with e in e @ Qf.path@ e @ Qf.pathn@ str_free e @ Qf.text@ e @ Qf.textn@ str_free e @ hfree end
     end
-    g_qf @ da_clear drop g_qf_i 0 !
+    g_qf @ da_clear drop 0 g_qf_i!
     g_qf_title @ strbuf_reset -rot strbuf_append drop
 end
 
@@ -10155,7 +10155,7 @@ word qf-go
         with e in
             # (the jump in the window the entry is shown in: Ctrl-O there
             # goes back in it, not to the list)
-            qf-target g_win swap !
+            qf-target g_win!
             jump-push
             e @ Qf.path@ e @ Qf.pathn@ buf-open
             dup cbuf != if g_win @ swap win-show else drop end
@@ -10528,16 +10528,16 @@ word pick-filter
                 dup 0 >= if
                     # (ordered by the key: the score's complement, then the index)
                     1000000 swap - 0 max 20 shl i @ bor
-                    g_pick_hits @ swap da_push g_pick_hits swap !
+                    g_pick_hits @ swap da_push g_pick_hits!
                 else drop end
             end
         end
     end
-    g_pick_hits @ da_sort g_pick_hits swap !
+    g_pick_hits @ da_sort g_pick_hits!
     g_pick_hits @ da_len upto
         with i in g_pick_hits @ dup i @ da_get 1048575 band i @ da_set end
     end
-    g_pick_sel 0 !
+    0 g_pick_sel!
 end
 
 #pick-from [*, list, title, title_len | q] -> [*]
@@ -10557,7 +10557,7 @@ end
 word pick-close
     g_pick @ 0 == if ret end
     g_pick @ strlist_len upto g_pick @ swap strlist_get str_free end
-    g_pick @ strlist_free g_pick 0 !
+    g_pick @ strlist_free 0 g_pick!
 end
 
 #pick-key [* | key] -> [*]
@@ -11514,7 +11514,7 @@ word ses-divide
                 n @ swap - fr @ swap da_get Win.node@ swap Node.wt!
             end
             g_win fr @ 1 da_get !
-            g_ses @ fr @ da_push g_ses swap !
+            g_ses @ fr @ da_push g_ses!
         end
     end
 end
@@ -11820,7 +11820,7 @@ word mouse-click
             r @ c @ mouse-pos cpos!
             g_mode @ M_NORMAL == if clamp-normal end
             set-want
-            g_count 0 ! reset-op
+            0 g_count! reset-op
         end
     end
 end
@@ -11831,14 +11831,14 @@ word mouse-drag
     tui_mouse_row tui_mouse_col
     with r c in
         g_mdrag @ 0 == if ret end
-        g_mdrag_win @ g_wins @ over da_find 0 < if drop g_mdrag 0 ! ret end
+        g_mdrag_win @ g_wins @ over da_find 0 < if drop 0 g_mdrag! ret end
         with w in
             g_mdrag @ 2 == if
-                g_win @ g_win w @ ! NK_ROWS r @ w @ Win.row@ - 1 max win-resize g_win swap !
+                g_win @ g_win w @ ! NK_ROWS r @ w @ Win.row@ - 1 max win-resize g_win!
                 ret
             end
             g_mdrag @ 3 == if
-                g_win @ g_win w @ ! NK_COLS c @ w @ Win.col@ - 1 max win-resize g_win swap !
+                g_win @ g_win w @ ! NK_COLS c @ w @ Win.col@ - 1 max win-resize g_win!
                 ret
             end
             w @ g_win @ != if ret end
@@ -11910,7 +11910,7 @@ word mouse-event
         end
         k @ TUI_KEY_CLICK == if mouse-click ret end
         k @ TUI_KEY_DRAG == if mouse-drag ret end
-        k @ TUI_KEY_RELEASE == if g_mdrag 0 ! ret end
+        k @ TUI_KEY_RELEASE == if 0 g_mdrag! ret end
         k @ TUI_KEY_WHEEL_UP == if -3 mouse-wheel ret end
         k @ TUI_KEY_WHEEL_DOWN == if 3 mouse-wheel ret end
     end
@@ -11928,7 +11928,7 @@ word tabs? g_tabs @ da_len 1 > end
 #tab-save [*] -> [*]
 # The current tab page's windows kept in its record.
 word tab-save
-    g_tabs @ da_len 0 == if Tab.size halloc g_tabs @ swap da_push g_tabs swap ! g_tab 0 ! end
+    g_tabs @ da_len 0 == if Tab.size halloc g_tabs @ swap da_push g_tabs! 0 g_tab! end
     g_tabs @ g_tab @ da_get
     with t in t @ g_root @ Tab.root! t @ g_wins @ Tab.wins! t @ g_win @ Tab.win! end
 end
@@ -11949,7 +11949,7 @@ word tab-go
     with i in
         tabs? not if ret end
         visual? if visual-end end
-        g_mdrag 0 !
+        0 g_mdrag!
         tab-save
         i @ g_tabs @ da_len % dup 0 < if g_tabs @ da_len + end tab-load
     end
@@ -11971,11 +11971,11 @@ word tab-new
         tab-save
         Tab.size halloc
         with t in
-            g_tabs @ g_tab @ 1 + t @ da_insert g_tabs swap !
+            g_tabs @ g_tab @ 1 + t @ da_insert g_tabs!
             g_wins 8 da_new !
             b @ win-new
-            with w in NK_WIN w @ node-new g_root swap ! g_win w @ ! end
-            g_tab g_tab @ 1 + !
+            with w in NK_WIN w @ node-new g_root! g_win w @ ! end
+            1 g_tab+!
             tab-save
         end
         g_win @ buf-shown
@@ -12016,10 +12016,10 @@ word tab-close
         end
         # (the current one again; when it was the one closed, the one before
         # it, or the first)
-        g_tab @ i @ > if g_tab g_tab @ 1 - ! end
+        g_tab @ i @ > if -1 g_tab+! end
         g_tab @ i @ == if g_tab i @ 1 - 0 max ! end
         g_tab @ tab-load
-        g_tabs @ da_len 1 == if g_tabs @ 0 da_get hfree g_tabs @ da_clear drop g_tab 0 ! end
+        g_tabs @ da_len 1 == if g_tabs @ 0 da_get hfree g_tabs @ da_clear drop 0 g_tab! end
     end
 end
 
@@ -12050,10 +12050,10 @@ word all-wins
     tabs? if
         g_tabs @ da_len upto
             g_tabs @ swap da_get Tab.wins@
-            with ws in ws @ da_len upto ws @ swap da_get g_allw @ swap da_push g_allw swap ! end end
+            with ws in ws @ da_len upto ws @ swap da_get g_allw @ swap da_push g_allw! end end
         end
     else
-        g_wins @ da_len upto g_wins @ swap da_get g_allw @ swap da_push g_allw swap ! end
+        g_wins @ da_len upto g_wins @ swap da_get g_allw @ swap da_push g_allw! end
     end
     g_allw @
 end
@@ -12097,7 +12097,7 @@ word tab-at-col
     g_tab_ends @ da_clear drop
     0
     g_tabs @ da_len upto
-        tab-name 2dup tui_width -rot str_free 3 + + dup g_tab_ends @ swap da_push g_tab_ends swap !
+        tab-name 2dup tui_width -rot str_free 3 + + dup g_tab_ends @ swap da_push g_tab_ends!
     end
     drop
     with c in
@@ -12160,10 +12160,10 @@ end
 # The last of the other cursors gone: their group closed (in insert mode
 # the insert goes on as a change of its own).
 word mc-gone
-    g_mc_buf 0 ! g_mc_win 0 !
+    0 g_mc_buf! 0 g_mc_win!
     g_mc_grp @ if
-        g_mc_grp @ tb_group_end g_mc_grp 0 !
-        g_mode @ M_INSERT == g_replay @ 0 == and g_mc_play @ 0 == and if ctb dup tb_group_begin g_group_tb swap ! end
+        g_mc_grp @ tb_group_end 0 g_mc_grp!
+        g_mode @ M_INSERT == g_replay @ 0 == and g_mc_play @ 0 == and if ctb dup tb_group_begin g_group_tb! end
     end
 end
 
@@ -12173,7 +12173,7 @@ word mc-clear
     g_mc @ da_len upto g_mc @ swap da_get mc-rec-free end
     g_mc @ da_clear drop
     mc-gone
-    g_mc_gen g_mc_gen @ 1 + !
+    1 g_mc_gen+!
 end
 
 #mc-check [*] -> [*]
@@ -12187,14 +12187,14 @@ end
 # The main cursor kept as one of the others (its selection's other end
 # with it: visual mode gets another for the main one when it needs one).
 word mc-push
-    mc? not if g_mc_win g_win @ ! g_mc_buf cbuf ! end
+    mc? not if g_win @ g_mc_win! g_mc_buf cbuf ! end
     Mc.size halloc
     with c in
         c @ ctb cpos 0 tb_mark_new Mc.pos!
-        c @ g_vanchor @ Mc.anchor! g_vanchor 0 !
+        c @ g_vanchor @ Mc.anchor! 0 g_vanchor!
         c @ g_win @ Win.want@ Mc.want!
         c @ 0 Mc.reg! c @ 0 Mc.regl!
-        g_mc @ c @ da_push g_mc swap !
+        g_mc @ c @ da_push g_mc!
     end
 end
 
@@ -12322,7 +12322,7 @@ word mc-replay
         # cursors go (a help link followed), stops there)
         ctb cbuf g_win @ g_mc_gen @ 0
         with mp ma mw mm ra rn rl rk ic id ca tb0 b0 w0 gen0 stop in
-            g_mc_play 1 ! g_replay g_replay @ 1 + !
+            1 g_mc_play! 1 g_replay+!
             g_mc @ da_len upto
                 stop @ if drop continue end
                 g_mc @ swap da_get
@@ -12332,7 +12332,7 @@ word mc-replay
                     g_win @ c @ Mc.want@ Win.want!
                     g_mode m0 @ !
                     # (visual mode without a selection here: one of its character)
-                    g_vanchor @ 0 == visual? and if ctb cpos 0 tb_mark_new g_vanchor swap ! end
+                    g_vanchor @ 0 == visual? and if ctb cpos 0 tb_mark_new g_vanchor! end
                     c @ Mc.reg@ if
                         g_regs @ 0 da_get strbuf_reset c @ Mc.reg@ strbuf_str strbuf_append drop
                         g_reglines @ c @ Mc.regl@ 0 da_set
@@ -12352,7 +12352,7 @@ word mc-replay
                     g_reglines @ rl @ 0 da_set
                 end
             end
-            g_mc_play 0 ! g_replay g_replay @ 1 - !
+            0 g_mc_play! -1 g_replay+!
             g_rec @ da_free g_rec rk @ ! g_incmd ic @ ! g_isdot id @ ! g_changes_at ca @ !
             g_regs @ 0 da_get strbuf_reset ra @ rn @ strbuf_append drop
             g_reglines @ rl @ 0 da_set
@@ -12362,7 +12362,7 @@ word mc-replay
                 g_vanchor ma @ ! g_win @ mw @ Win.want! g_mode mm @ !
             else
                 b0 @ Buf.tb@ tb0 @ == if tb0 @ mp @ tb_mark_free end
-                g_vanchor 0 ! visual? if g_mode M_NORMAL ! end
+                0 g_vanchor! visual? if g_mode M_NORMAL ! end
             end
             # (a cursor's selection without its visual mode: let go)
             visual? not if
@@ -12380,13 +12380,13 @@ end
 # One undo group for a command at every cursor.
 word mc-group-begin
     g_mc_grp @ if ret end
-    ctb dup tb_group_begin g_mc_grp swap !
+    ctb dup tb_group_begin g_mc_grp!
 end
 
 #mc-group-end [*] -> [*]
 word mc-group-end
     g_mc_grp @ 0 == if ret end
-    g_mc_grp @ tb_group_end g_mc_grp 0 !
+    g_mc_grp @ tb_group_end 0 g_mc_grp!
 end
 
 #mc-handle [* | key] -> [*]
@@ -12407,7 +12407,7 @@ word mc-handle
         g_mode @ M_INSERT == if
             mc-group-begin
             g_cmp @ k @ 14 == k @ 16 == or or if k @ mc-cmp-key if ret end end
-            g_mc_keys @ da_clear drop g_mc_keys @ k @ da_push g_mc_keys swap !
+            g_mc_keys @ da_clear drop g_mc_keys @ k @ da_push g_mc_keys!
             k @ handle-one
             g_mc_keys @ M_INSERT mc-replay
             g_mode @ M_INSERT != if mc-group-end end
@@ -12416,10 +12416,10 @@ word mc-handle
         end
         idle? g_mode @ M_CMD != and
         if
-            g_mc_keys @ da_clear drop g_mc_mode0 g_mode @ ! g_mc_skip 0 !
+            g_mc_keys @ da_clear drop g_mode @ g_mc_mode0! 0 g_mc_skip!
             mc-group-begin
         end
-        g_mc_keys @ k @ da_push g_mc_keys swap !
+        g_mc_keys @ k @ da_push g_mc_keys!
         k @ handle-one
         mc-check
         idle? g_mode @ M_CMD != and g_mode @ M_INSERT == or if
@@ -12518,7 +12518,7 @@ end
 word mc-select
     with s in
         g_vanchor @ if ctb g_vanchor @ tb_mark_free end
-        ctb s @ 0 tb_mark_new g_vanchor swap !
+        ctb s @ 0 tb_mark_new g_vanchor!
         g_mode M_VISUAL !
         s @ g_mc_pat @ strbuf_len + prev-char s @ max cpos! set-want
     end
@@ -12536,7 +12536,7 @@ end
 # selected too; in visual mode the selection's text the one looked for.
 # In V or Ctrl-V's visual modes: a cursor on each of its lines.
 word c-mc-next
-    g_mc_skip 1 !
+    1 g_mc_skip!
     mc-check
     g_mode @ M_VLINE == g_mode @ M_VBLOCK == or if mc-lines ret end
     g_mode @ M_VISUAL == if
@@ -12545,7 +12545,7 @@ word c-mc-next
             s @ e @ s @ - slice
             with ta tn in
                 ta @ tn @ g_mc_pat @ strbuf_str streq not if
-                    g_mc_pat @ strbuf_reset ta @ tn @ strbuf_append drop g_mc_whole 0 !
+                    g_mc_pat @ strbuf_reset ta @ tn @ strbuf_append drop 0 g_mc_whole!
                 end
                 ta @ tn @ str_free
             end
@@ -12561,7 +12561,7 @@ word c-mc-next
         mc-word-bounds not if 2drop "no word at the cursor" say-err ret end
         with s e in
             s @ e @ s @ - slice with xa xn in g_mc_pat @ strbuf_reset xa @ xn @ strbuf_append drop xa @ xn @ str_free end
-            g_mc_whole 1 !
+            1 g_mc_whole!
             s @ mc-select
             "1 cursor (Ctrl-N: one on the next place with it)" say
         end
@@ -12578,7 +12578,7 @@ end
 # Ctrl-X with other cursors: the main one to the next place instead (this
 # one let go).
 word c-mc-skip
-    g_mc_skip 1 !
+    1 g_mc_skip!
     g_mode @ M_VISUAL == if sel-range nip else cpos 1 + end mc-find
     with p in
         p @ 0 < if "no more places with it" say-err ret end
@@ -12591,7 +12591,7 @@ end
 # Ctrl-P with other cursors: the main one let go, the one before it the
 # main one.
 word c-mc-back
-    g_mc_skip 1 !
+    1 g_mc_skip!
     mc-pop
     mc? if mc-status else "one cursor again" say end
 end
@@ -12625,7 +12625,7 @@ end
 # (at the column kept), the main one there.
 word c-mc-line
     with d in
-        g_mc_skip 1 !
+        1 g_mc_skip!
         mc-check
         visual? if visual-end end
         cline d @ +
@@ -12673,7 +12673,7 @@ word ex-mcall
     ex-arg nip 0 == if
         g_mc_pat @ strbuf_len 0 == if
             mc-word-bounds not if 2drop "mcall: no word at the cursor" say-err ret end
-            with s e in s @ e @ s @ - slice with xa xn in g_mc_pat @ strbuf_reset xa @ xn @ strbuf_append drop xa @ xn @ str_free end g_mc_whole 1 ! end
+            with s e in s @ e @ s @ - slice with xa xn in g_mc_pat @ strbuf_reset xa @ xn @ strbuf_append drop xa @ xn @ str_free end 1 g_mc_whole! end
         end
         g_mc_pat @ strbuf_str regex_escape
         g_mc_whole @ if
@@ -12730,21 +12730,21 @@ end
 # draw-line.
 word mc-draw-prep
     g_mc_dpos @ da_clear drop g_mc_dsel @ da_clear drop
-    g_mc_draw 0 !
+    0 g_mc_draw!
     mc? not if ret end
     g_win @ g_mc_win @ != if ret end
-    g_mc_draw 1 !
+    1 g_mc_draw!
     g_mc @ da_len upto
         g_mc @ swap da_get
         with c in
             c @ Mc.pos@ tb_mark_pos
             with p in
-                g_mc_dpos @ p @ da_push g_mc_dpos swap !
+                g_mc_dpos @ p @ da_push g_mc_dpos!
                 c @ Mc.anchor@ visual? and if
                     c @ Mc.anchor@ tb_mark_pos
                     with a in
                         g_mode @ M_VLINE == if a @ p @ range-lines else a @ p @ min a @ p @ max next-char end
-                        with s e in g_mc_dsel @ s @ da_push e @ da_push g_mc_dsel swap ! end
+                        with s e in g_mc_dsel @ s @ da_push e @ da_push g_mc_dsel! end
                     end
                 end
             end
@@ -12811,7 +12811,7 @@ word keyword?
                 sl @ strlist_len upto sl @ swap strlist_get 1 smap_set end
                 sl @ strlist_free
             end
-            g_keywords swap !
+            g_keywords!
         end
         g_keywords @ a @ n @ smap_has? nip
     end
@@ -13145,7 +13145,7 @@ word hl-regex
         g_hl_pat @ strbuf_str a @ n @ streq if g_hl_re @ ret end
         g_hl_re @ if g_hl_re @ regex_free end
         g_hl_pat @ strbuf_reset a @ n @ strbuf_append drop
-        a @ n @ 2dup search-flags vre-compile dup g_hl_re swap !
+        a @ n @ 2dup search-flags vre-compile dup g_hl_re!
     end
 end
 
@@ -13328,9 +13328,9 @@ end
 word draw-win
     with w in
         g_win @
-        w @ g_win swap !
+        w @ g_win!
         with saved in
-            w @ saved @ == if scroll-to-cursor mc-draw-prep else g_mc_draw 0 ! end
+            w @ saved @ == if scroll-to-cursor mc-draw-prep else 0 g_mc_draw! end
             w @ gutter sel-range w @ saved @ != if 2drop -1 -1 end
             w @ saved @ == g_mode @ M_VBLOCK == and if blk-rect else -1 -1 0 0 end
             cbuf folds-fix
@@ -13725,7 +13725,7 @@ word open-place
         g_mode @ M_INSERT == if g_mode M_NORMAL ! end
         pa @ pn @ str_copy
         with fa fn in
-            file-window g_win swap !
+            file-window g_win!
             g_win @ fa @ fn @ buf-open win-show
             fa @ fn @ str_free
         end
@@ -13908,7 +13908,7 @@ end
 # named ones too (lev's own buffer: valid until the next; "" for a key it
 # has none for).
 word key-bytes
-    g_keyseq @ 0 == if 16 strbuf_new g_keyseq swap ! end
+    g_keyseq @ 0 == if 16 strbuf_new g_keyseq! end
     g_keyseq @ strbuf_reset drop
     with k in
         k @ 16777215 band
@@ -14156,7 +14156,7 @@ word ex-send
         with sb in
             # (a REPL started for none, the cursor kept in this window)
             repl-buf
-            dup 0 == if drop g_win @ ex-repl g_win swap ! repl-buf end
+            dup 0 == if drop g_win @ ex-repl g_win! repl-buf end
             dup 0 == if drop sb @ strbuf_free "send: no REPL" say-err ret end
             sb @ strbuf_str term-send
             sb @ strbuf_free
@@ -14186,7 +14186,7 @@ word run-output
     64 strbuf_new
     "TMPDIR" getenv drop dup 0 == if 2drop "/tmp" end strbuf_append
     "/lev-run-" strbuf_append getpid strbuf_append_int
-    strbuf_detach g_run_out_n swap ! g_run_out swap !
+    strbuf_detach g_run_out_n! g_run_out!
     g_run_out @ g_run_out_n @
 end
 
@@ -14309,7 +14309,7 @@ word c-goto-place
             found @ not if "no FILE:LINE on this line" say-err a @ n @ str_free ret end
             pa @ pn @ str_copy
             with fa fn in
-                file-window g_win swap !
+                file-window g_win!
                 g_win @ fa @ fn @ buf-open win-show
                 fa @ fn @ str_free
             end
@@ -14515,12 +14515,12 @@ end
 # What is written to stdout and stderr from now on goes to a file in
 # memory (until capture-end), so a script does not write over the screen.
 word capture-begin
-    g_cap_depth @ 1 + g_cap_depth swap !
+    1 g_cap_depth+!
     g_cap_depth @ 1 > if ret end
     "lev-out" cstr 0 syscall.memfd_create
-    dup 0 < if drop g_cap_fd -1 ! ret end
-    g_cap_fd swap !
-    1 syscall.dup g_cap_out swap ! 2 syscall.dup g_cap_err swap !
+    dup 0 < if drop -1 g_cap_fd! ret end
+    g_cap_fd!
+    1 syscall.dup g_cap_out! 2 syscall.dup g_cap_err!
     g_cap_fd @ 1 syscall.dup2 drop g_cap_fd @ 2 syscall.dup2 drop
 end
 
@@ -14528,7 +14528,7 @@ end
 # What was written since capture-begin (a new string), stdout and stderr
 # the editor's again.
 word capture-end
-    g_cap_depth @ 1 - 0 max g_cap_depth swap !
+    g_cap_depth @ 1 - 0 max g_cap_depth!
     g_cap_depth @ 0 > g_cap_fd @ 0 < or if "" str_copy ret end
     g_cap_out @ 1 syscall.dup2 drop g_cap_err @ 2 syscall.dup2 drop
     g_cap_out @ close drop g_cap_err @ close drop
@@ -14538,7 +14538,7 @@ word capture-end
         while g_cap_fd @ buf @ 4096 read dup 0 > do sb @ buf @ rot strbuf_append drop end
         drop
         buf @ 4096 free
-        g_cap_fd @ close drop g_cap_fd -1 !
+        g_cap_fd @ close drop -1 g_cap_fd!
         sb @ strbuf_detach
     end
 end
@@ -14568,7 +14568,7 @@ word show-output
                 g_popup @ strbuf_reset ta @ tn @ strbuf_append drop
             end
         end
-        failed @ g_msg_err swap !
+        failed @ g_msg_err!
         a @ n @ str_free
     end
 end
@@ -14636,7 +14636,7 @@ end
 # make copies with state of their own.
 word eval-ready
     g_eval_ready @ if ret end
-    g_eval_ready 1 !
+    1 g_eval_ready!
     # (no tree: the library's own, scripts without its compile-time words)
     "stdlib/core.sl" root-file 2dup is_file? -rot str_free not if
         "no L2 tree found for scripts' imports (set L2_ROOT, or put the tree in ~/.local/share/l2)" say-err ret
@@ -14682,8 +14682,8 @@ word run-l2
         dup if
             0
             with q thrown in
-                g_script_depth g_script_depth @ 1 + ! g_script_depth @ 1 == if 1 script-timer end
-                try q @ qcall g_script_depth g_script_depth @ 1 - ! catch script-error thrown 1 ! end
+                1 g_script_depth+! g_script_depth @ 1 == if 1 script-timer end
+                try q @ qcall -1 g_script_depth+! catch script-error thrown 1 ! end
                 g_script_depth @ 0 == if 0 script-timer end
                 q @ qfree
                 thrown @ if
@@ -14803,9 +14803,9 @@ word script-call
     g_script_depth @ 50 >= if drop "scripts nested too deep (a map that types its own keys?)" say-err ret end
     capture-begin depth
     with q d in
-        g_script_depth g_script_depth @ 1 + !
+        1 g_script_depth+!
         g_script_depth @ 1 == if 1 script-timer end
-        try q @ qcall g_script_depth g_script_depth @ 1 - ! catch script-error end
+        try q @ qcall -1 g_script_depth+! catch script-error end
         g_script_depth @ 0 == if 0 script-timer end
         while depth d @ > do drop end
         capture-end
@@ -14840,7 +14840,7 @@ word omap with a n q in KM_MOTION a @ n @ q @ key-map end end
 word mode-define
     with a n in
         g_umodes @ a @ n @ smap_has? nip if ret end
-        g_umodes @ a @ n @ g_maps @ da_len smap_set g_umodes swap !
+        g_umodes @ a @ n @ g_maps @ da_len smap_set g_umodes!
         g_maps 64 smap_new push g_prefs 64 smap_new push
     end
 end
@@ -14874,7 +14874,7 @@ end
 
 #mode-leave [*] -> [*]
 # Out of a script's mode, back to normal mode.
-word mode-leave g_umode 0 ! end
+word mode-leave 0 g_umode! end
 
 #keys [*, notation | notation_len] -> [*]
 # The keys (written as nmap reads them) handled as if typed.
@@ -15132,9 +15132,9 @@ word help? g_help @ == end
 # The keymaps and the : commands as lev starts with them, so that the help
 # tells the keys and commands a script changed.
 word help-snapshot
-    KM_COUNT da_new g_defkeys swap !
+    KM_COUNT da_new g_defkeys!
     KM_COUNT upto g_defkeys g_maps @ rot da_get smap-clone push end
-    g_cmds @ smap-clone g_defcmds swap !
+    g_cmds @ smap-clone g_defcmds!
 end
 
 #smap-clone [* | sm] -> [* | copy]
@@ -15339,7 +15339,7 @@ end
 # A script's description of the keys (a copy kept; the one before freed).
 word user-doc!
     with km a n ta tn in
-        g_userdocs @ 0 == if 16 smap_new g_userdocs swap ! end
+        g_userdocs @ 0 == if 16 smap_new g_userdocs! end
         km @ a @ n @ user-doc-key
         with ka kn in
             g_userdocs @ ka @ kn @ smap_get rot drop if strbuf_free else drop end
@@ -15610,7 +15610,7 @@ end
 #define-help-topics [*] -> [*]
 # The help's topics, in the index's order.
 word define-help-topics
-    16 da_new g_help_topics swap !
+    16 da_new g_help_topics!
     "index" "this list" &help-index help-topic-add
     "modes" "normal, insert, visual mode, the command line" &help-modes help-topic-add
     "normal" "the keys of normal mode" &help-normal help-topic-add
@@ -16261,10 +16261,10 @@ end
 word help-anchor-in
     with r a n in
         r @ 0 == if -1 ret end
-        16 smap_new g_help_anchors swap !
+        16 smap_new g_help_anchors!
         r @ help-text str_free
         g_help_anchors @ a @ n @ smap_get rot drop not if drop -1 end
-        g_help_anchors @ smap_free g_help_anchors 0 !
+        g_help_anchors @ smap_free 0 g_help_anchors!
     end
 end
 
@@ -16353,10 +16353,10 @@ end
 word help-take-window
     cbuf help? if ret end
     g_help_win @ dup g_wins @ swap da_find 0 >= if
-        dup Win.buf@ help? if g_win swap ! ret end
+        dup Win.buf@ help? if g_win! ret end
     end
     drop
-    g_help_win g_win @ !
+    g_win @ g_help_win!
     g_help_prev cbuf ! g_help_pos cpos !
     g_help_top g_win @ Win.top@ ! g_help_left g_win @ Win.left@ ! g_help_want g_win @ Win.want@ !
     g_help_hist @ da_clear drop
@@ -16371,7 +16371,7 @@ word help-show
         r @ help-text
         with ta tn in ta @ tn @ tb_from ta @ tn @ str_free end
         with tb in
-            g_help @ 0 == if tb @ buf-new g_help swap ! else g_help @ tb @ buf-retext end
+            g_help @ 0 == if tb @ buf-new g_help! else g_help @ tb @ buf-retext end
             g_help @ Buf.tb@ tb_mark_saved
         end
         g_help @ Buf.name@ if g_help @ Buf.name@ g_help @ Buf.namen@ str_free end
@@ -16421,7 +16421,7 @@ word help-forget-jumps
         end
     end
     drop
-    jump-count g_jidx swap !
+    jump-count g_jidx!
 end
 
 #help-close [*] -> [*]
@@ -16433,7 +16433,7 @@ word help-close
         g_win @ g_help_prev @ win-show
         g_help_pos @ tlen min cpos! clamp-normal
         g_win @ g_help_top @ Win.top! g_win @ g_help_left @ Win.left! g_win @ g_help_want @ Win.want!
-        g_help_win 0 ! g_help_prev 0 !
+        0 g_help_win! 0 g_help_prev!
         ret
     end
     g_win @ g_bufs @ 0 da_get win-show
@@ -16608,45 +16608,45 @@ end
 #lev-init [*] -> [*]
 # The editor's state, before any file.
 word lev-init
-    8 da_new g_bufs swap !
-    8 da_new g_wins swap !
-    64 strbuf_new g_msg swap ! 64 strbuf_new g_argx swap !
-    tui_input_new g_cmd swap !
-    strlist_new g_hist swap !
-    8 da_new g_pend swap ! 8 da_new g_ipend swap ! 8 da_new g_xmaps swap !
-    8 da_new g_maps swap ! 8 da_new g_prefs swap !
+    8 da_new g_bufs!
+    8 da_new g_wins!
+    64 strbuf_new g_msg! 64 strbuf_new g_argx!
+    tui_input_new g_cmd!
+    strlist_new g_hist!
+    8 da_new g_pend! 8 da_new g_ipend! 8 da_new g_xmaps!
+    8 da_new g_maps! 8 da_new g_prefs!
     KM_COUNT upto drop g_maps 64 smap_new push g_prefs 64 smap_new push end
-    16 smap_new g_umodes swap ! 32 strbuf_new g_umode_label swap !
-    30 da_new g_regs swap ! 30 da_new g_reglines swap !
+    16 smap_new g_umodes! 32 strbuf_new g_umode_label!
+    30 da_new g_regs! 30 da_new g_reglines!
     30 upto drop g_regs 16 strbuf_new push g_reglines 0 push end
-    27 da_new g_macros swap !
+    27 da_new g_macros!
     27 upto drop g_macros 8 da_new push end
-    8 da_new g_macro_keys swap !
-    64 strbuf_new g_search swap !
-    64 strbuf_new g_hl swap !
-    16 da_new g_dot swap ! 16 da_new g_rec swap !
-    32 smap_new g_cmds swap !
-    g_regsel -1 ! g_tstart -1 !
-    g_tabstop 8 ! g_sw 4 ! g_expand 1 ! g_autoindent 1 ! g_number 1 !
-    g_sdir 1 !
-    64 strbuf_new g_popup swap !
-    8 da_new g_jumps swap !
-    8 da_new g_owned swap !
-    64 strbuf_new g_chk_out swap !
-    g_showstack 1 !
-    g_hls 1 ! g_hls_on 1 ! g_incsearch 1 ! g_is_pos -1 !
-    32 strbuf_new g_hl_pat swap ! 8 da_new g_shl swap !
-    32 strbuf_new g_cmp_typed swap !
-    8 da_new g_qf swap ! 64 strbuf_new g_qf_title swap ! g_git 1 ! 4 da_new g_ses swap ! g_mouse 1 !
-    8 da_new g_mc swap ! 16 da_new g_mc_keys swap ! 32 strbuf_new g_mc_pat swap ! 32 strbuf_new g_mc_word swap !
-    8 da_new g_mc_dpos swap ! 8 da_new g_mc_dsel swap !
-    4 da_new g_tabs swap ! g_tab 0 ! 8 da_new g_tab_ends swap ! 8 da_new g_allw swap !
-    32 strbuf_new g_pick_q swap ! 64 da_new g_pick_hits swap ! 32 strbuf_new g_pick_title swap !
+    8 da_new g_macro_keys!
+    64 strbuf_new g_search!
+    64 strbuf_new g_hl!
+    16 da_new g_dot! 16 da_new g_rec!
+    32 smap_new g_cmds!
+    -1 g_regsel! -1 g_tstart!
+    8 g_tabstop! 4 g_sw! 1 g_expand! 1 g_autoindent! 1 g_number!
+    1 g_sdir!
+    64 strbuf_new g_popup!
+    8 da_new g_jumps!
+    8 da_new g_owned!
+    64 strbuf_new g_chk_out!
+    1 g_showstack!
+    1 g_hls! 1 g_hls_on! 1 g_incsearch! -1 g_is_pos!
+    32 strbuf_new g_hl_pat! 8 da_new g_shl!
+    32 strbuf_new g_cmp_typed!
+    8 da_new g_qf! 64 strbuf_new g_qf_title! 1 g_git! 4 da_new g_ses! 1 g_mouse!
+    8 da_new g_mc! 16 da_new g_mc_keys! 32 strbuf_new g_mc_pat! 32 strbuf_new g_mc_word!
+    8 da_new g_mc_dpos! 8 da_new g_mc_dsel!
+    4 da_new g_tabs! 0 g_tab! 8 da_new g_tab_ends! 8 da_new g_allw!
+    32 strbuf_new g_pick_q! 64 da_new g_pick_hits! 32 strbuf_new g_pick_title!
     g_mode M_NORMAL !
     define-keys
     define-commands
     define-key-docs define-command-docs define-help-topics help-snapshot
-    8 da_new g_help_hist swap !
+    8 da_new g_help_hist!
     _ll_set_root
 end
 
@@ -16655,10 +16655,10 @@ end
 # else a command (+CMD).
 word plus-arg
     with a n in
-        n @ 0 == if g_first 0 ! ret end
-        a @ c@ 47 == if a @ 1 + n @ 1 - str_copy g_startpatn swap ! g_startpat swap ! ret end
-        a @ n @ parse_int if 1 max g_first swap ! ret end
-        drop g_startcmds @ a @ n @ strlist_push g_startcmds swap !
+        n @ 0 == if 0 g_first! ret end
+        a @ c@ 47 == if a @ 1 + n @ 1 - str_copy g_startpatn! g_startpat! ret end
+        a @ n @ parse_int if 1 max g_first! ret end
+        drop g_startcmds @ a @ n @ strlist_push g_startcmds!
     end
 end
 
@@ -16695,7 +16695,7 @@ word start-layout
         g_first @ 0 == if nlines else g_first @ end 1 - nlines 1 - min 0 max first-nonblank cpos! set-want
     end
     g_startpat @ if
-        g_search @ strbuf_reset g_startpat @ g_startpatn @ strbuf_append drop g_sdir 1 !
+        g_search @ strbuf_reset g_startpat @ g_startpatn @ strbuf_append drop 1 g_sdir!
         -1 1 search-from dup 0 >= if cpos! set-want else drop end
     end
     g_startcmds @ strlist_len upto g_startcmds @ swap strlist_get ex-run end
@@ -16705,20 +16705,20 @@ end
 # A buffer for each file (an empty one for none), the first in a window.
 word lev-open
     with files in
-        8 da_new g_argbufs swap !
+        8 da_new g_argbufs!
         files @ strlist_len 0 == if tb_new buf-new else
             files @ strlist_len upto
                 files @ swap strlist_get
                 2dup "-" streq if 2drop stdin-buf else buf-open end
                 g_ro @ if dup 1 Buf.ro! end
-                g_argbufs @ swap da_push g_argbufs swap !
+                g_argbufs @ swap da_push g_argbufs!
             end
             # (-o and -O: the windows split from the last file's, up to the first)
             g_argbufs @ g_layout @ 1 == g_layout @ 2 == or if dup da_len 1 - else 0 end da_get
         end
         win-new
-        dup g_win swap !
-        NK_WIN swap node-new g_root swap !
+        dup g_win!
+        NK_WIN swap node-new g_root!
     end
 end
 
@@ -16733,8 +16733,8 @@ callback void lev-fault(int sig)
 # between newlines read on its own), then the screen printed.
 word run-headless
     with r c ka kn in
-        r @ c @ tui_screen_new g_scr swap !
-        g_headless 1 !
+        r @ c @ tui_screen_new g_scr!
+        1 g_headless!
         # (a script's fault an error, as on a terminal)
         signal_stack drop
         # (SIGSEGV SIGBUS SIGFPE SIGILL)
@@ -16782,18 +16782,18 @@ end
 # The editor on the terminal until it quits.
 word run-tui
     tui_init not if "lev: cannot use the terminal" eputs 1 exit end
-    tui_term_size tui_screen_new g_scr swap !
+    tui_term_size tui_screen_new g_scr!
     1 tui_paste
     1 tui_focus
     tui_guard
     &rec-crash tui_on_crash
     SIGALRM lev-tick.cb signal_handle_onstack drop
     g_mouse @ tui_mouse
-    ev_new g_loop swap !
+    ev_new g_loop!
     g_loop @ &on-key quot tui_ev_attach
     # (SIGHUP and SIGTERM: the recovery copies written, then lev ends)
-    g_loop @ SIGHUP q( drop rec-all g_rec_keep 1 ! g_loop @ ev_stop ) ev_signal drop
-    g_loop @ SIGTERM q( drop rec-all g_rec_keep 1 ! g_loop @ ev_stop ) ev_signal drop
+    g_loop @ SIGHUP q( drop rec-all 1 g_rec_keep! g_loop @ ev_stop ) ev_signal drop
+    g_loop @ SIGTERM q( drop rec-all 1 g_rec_keep! g_loop @ ev_stop ) ev_signal drop
     load-init
     load-session
     start-layout
@@ -16801,7 +16801,7 @@ word run-tui
     with te in
         # (the check after :w, not at the start: opening a file does not
         # run its compile-time code)
-        g_autocheck 1 !
+        1 g_autocheck!
         draw g_scr @ tui_render
         g_loop @ ev_run
         te @ tui_ev_detach
@@ -16827,7 +16827,7 @@ end
 
 word main
     lev-init
-    strlist_new g_startcmds swap ! g_first -1 !
+    strlist_new g_startcmds! -1 g_first!
     strlist_new 0 0 0 0 0
     with files rows cols ka kn only in
         1
@@ -16839,28 +16839,28 @@ word main
                     only @ if files @ a @ n @ strlist_push files swap ! i i @ 1 + ! continue end
                     a @ n @ "--" streq if only 1 ! i i @ 1 + ! continue end
                     a @ n @ "-c" streq i @ 1 + argc < and if
-                        g_startcmds @ i @ 1 + arg strlist_push g_startcmds swap !
+                        g_startcmds @ i @ 1 + arg strlist_push g_startcmds!
                         i i @ 2 + ! continue
                     end
-                    a @ n @ "-R" streq if g_ro 1 ! i i @ 1 + ! continue end
-                    a @ n @ "-o" streq if g_layout 1 ! i i @ 1 + ! continue end
-                    a @ n @ "-O" streq if g_layout 2 ! i i @ 1 + ! continue end
-                    a @ n @ "-p" streq if g_layout 3 ! i i @ 1 + ! continue end
+                    a @ n @ "-R" streq if 1 g_ro! i i @ 1 + ! continue end
+                    a @ n @ "-o" streq if 1 g_layout! i i @ 1 + ! continue end
+                    a @ n @ "-O" streq if 2 g_layout! i i @ 1 + ! continue end
+                    a @ n @ "-p" streq if 3 g_layout! i i @ 1 + ! continue end
                     a @ n @ "--screen" streq i @ 1 + argc < and if
                         i @ 1 + arg parse-screen not if "lev: --screen takes ROWSxCOLS" eputs 2 exit end
                         cols swap ! rows swap !
                         i i @ 2 + ! continue
                     end
                     a @ n @ "--compiler" streq i @ 1 + argc < and if
-                        i @ 1 + arg str_copy g_compiler_n swap ! g_compiler swap !
+                        i @ 1 + arg str_copy g_compiler_n! g_compiler!
                         i i @ 2 + ! continue
                     end
                     a @ n @ "-S" streq i @ 1 + argc < and if
-                        i @ 1 + arg str_copy g_session_n swap ! g_session swap !
+                        i @ 1 + arg str_copy g_session_n! g_session!
                         i i @ 2 + ! continue
                     end
                     a @ n @ "-u" streq i @ 1 + argc < and if
-                        i @ 1 + arg str_copy g_init_n swap ! g_init swap !
+                        i @ 1 + arg str_copy g_init_n! g_init!
                         i i @ 2 + ! continue
                     end
                     a @ n @ "--keys" streq i @ 1 + argc < and if

@@ -9,11 +9,11 @@ import gvars.sl
 global counter
 
 preserve word some 1 2 end
-preserve word bump counter @ 1 + counter swap ! end
+preserve word bump 1 counter+! end
 preserve word show "native show" puts end
 
 word main
-    counter 40 !
+    40 counter!
     "some 3 + +" get_stack_top eval_env
     puti cr
     "bump bump show" get_stack_top eval_env

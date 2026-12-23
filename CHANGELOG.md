@@ -31,7 +31,10 @@ l2c's said `(l2c)`).
   n), one instruction each after the value; `v counter!` is `counter v !`.
   A global whose `NAME!` is another word's name replaces that word, as any
   definition does (a test's `global cell` is `futex-cell` now: `cell!` is
-  core's).
+  core's). l2s compiles them as the stores and adds they are (`5 g!` is
+  `mov qword [rel g], 5`, at -O3 too), and a private global's (`__g`, or one
+  in a `private` block) are private with it. The repository's stores to its
+  globals use them (`build/l2migrate --rule gvars`).
 - `elif`: `c1 if A elif c2 if B else C end`, one `end` closing the chain;
   the condition between an `elif` and its `if` may hold whole blocks. An
   `elif` with no `if` after it, or outside an `if`'s block, is an error.

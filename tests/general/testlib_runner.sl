@@ -50,7 +50,7 @@ end
 
 suite "buffers"
 
-before-all setups 100 ! end
+before-all 100 setups! end
 before-each 64 strbuf_new setups dup @ 1 + ! end
 after-each strbuf_free end
 

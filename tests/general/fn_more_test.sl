@@ -55,7 +55,7 @@ word static_checks
     fn-dsl-lang-status static-assert
     dup "name" map-get drop "fn.dsl" string-equal? static-assert
     "active" map-get drop static-assert
-end
+end compile-only
 compile-time static_checks
 
 fn-dsl-enable
@@ -75,7 +75,7 @@ word enabled_checks
     fn-dsl-install-operators fn-dsl-install-pattern-macros fn-dsl-register-macros
     rules == static-assert
     fn-dsl-assert-ct-surface
-end
+end compile-only
 compile-time enabled_checks
 
 word plus1 1 + end
@@ -104,7 +104,7 @@ fn-dsl-disable
 word disabled_checks
     fn-dsl-active? 0 == static-assert
     fn-dsl-lang-status static-assert "active" map-get drop 0 == static-assert
-end
+end compile-only
 compile-time disabled_checks
 
 word main operators calls 0 end

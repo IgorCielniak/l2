@@ -1276,7 +1276,7 @@ end
 word ev-reach
     m-nwords @
     m-nwords @ for
-        m-nwords @ r@ - 48 * taints + 40 + @ if drop 0 end
+        m-nwords @ r@ - 56 * taints + 40 + @ if drop 0 end
     end
     dup if
         m-nrefs @ for
@@ -1325,17 +1325,18 @@ word ev-check-taints
     if 0 else m-nwords @ end
     with i in
         while i @ nwords @ < do
-            i @ 48 * taints +
+            i @ 56 * taints +
             with t in
                 t @ 40 + @ if reached i @ + c@ else 0 end if
                     t @ @ t @ 8 + @ find-name
                     with c in
-                        c @ 0 == if 1 else c @ dict - 128 / 48 * taints + 40 + @ not end if
+                        c @ 0 == if 1 else c @ dict - 128 / 56 * taints + 40 + @ not end if
                             i @ 128 * dict + taint-pre-refs
                             ct-tb-n @
                             with s in
                                 dg-emit i @ 128 * dict + !
                                 dg-col t @ 32 + @ ! dg-len 1 ! dg-line t @ 24 + @ !
+                                t @ 48 + @ if dg-len t @ 48 + @ 32 + @ ! t @ t @ 48 + @ via-note end
                                 "[emission-compile-only-word] word '" tb-append t @ @ t @ 8 + @ tb-append
                                 "' is compile-time only and cannot be used at runtime" tb-append
                                 s @ tb-take str-text 0 0 t @ 16 + @ t @ 24 + @ fail-at
@@ -1565,7 +1566,7 @@ word ev-rollback
     # inline words, cleared: the next words take their places, and one
     # left selected would be found as its own earlier definition)
     m-nwords @ 128 * dict + nwords @ m-nwords @ - 128 * 0 fill-bytes
-    m-nwords @ 48 * taints + nwords @ m-nwords @ - 48 * 0 fill-bytes
+    m-nwords @ 56 * taints + nwords @ m-nwords @ - 56 * 0 fill-bytes
     m-nwords @ 48 * irecs + nwords @ m-nwords @ - 48 * 0 fill-bytes
     nwords m-nwords @ !
     nstrings m-nstrings @ ! nbss m-nbss @ ! on m-on @ !
@@ -1673,7 +1674,7 @@ word ev-reclaim
         with lo hi in
             hi @ lo @ - for lo @ r@ + 1 - 128 * dict + ev-unlink end
             lo @ 128 * dict + hi @ lo @ - 128 * 0 fill-bytes
-            lo @ 48 * taints + hi @ lo @ - 48 * 0 fill-bytes
+            lo @ 56 * taints + hi @ lo @ - 56 * 0 fill-bytes
             lo @ 48 * irecs + hi @ lo @ - 48 * 0 fill-bytes
             lo @ 64 * lw-tab + hi @ lo @ - 64 * 0 fill-bytes
             lo @ 64 * fx-tab + hi @ lo @ - 64 * 0 fill-bytes

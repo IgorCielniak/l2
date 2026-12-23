@@ -3620,7 +3620,7 @@ test "compile-time :asm through the own assembler"
     mov [r12], rbx
 } ;
 word k 21 twice 5 keep + end
-word show k int>string ct-diagnostic-note end
+word show k int>string ct-diagnostic-note end compile-only
 compile-time show
 word main 0 end
 " write-scratch 2drop
@@ -3876,7 +3876,7 @@ end
 @timeout 300000
 test "the compile-time helper's cache"
     need-l2s
-    "c.sl" "import stdlib.sl\nextern long labs(long x)\nword show -7 labs int>string ct-diagnostic-note end\ncompile-time show\nword main 0 end\n"
+    "c.sl" "import stdlib.sl\nextern long labs(long x)\nword show -7 labs int>string ct-diagnostic-note end compile-only\ncompile-time show\nword main 0 end\n"
     write-scratch 2drop
     "bin" scratch-path "nasm.log" scratch-path fake-nasm
     2 for
@@ -3960,7 +3960,7 @@ test-each "errors"
     ( 0 "word f frob end\nimmediate\nword main f end\n" )
     ( 0 "word f drop end\nimmediate\nf\n" )
     ( 0 "word p ct-control-pop drop end\nimmediate compile-only\nword main 1 if p end end\n" )
-    ( 0 "word r list-new \"q\" list-append \"*\" list-append \"z\" list-append list-new ct-rewrite-add-grammar drop end\ncompile-time r\nword main q `x` z end\n" )
+    ( 0 "word r list-new \"q\" list-append \"*\" list-append \"z\" list-append list-new ct-rewrite-add-grammar drop end compile-only\ncompile-time r\nword main q `x` z end\n" )
     ( 0 "word f 1 end\nimmediate\nword main &f drop end\n" )
     ( 0 "macro m match [ x ] => end ;\nword main m y end\n" )
     ( 0 "word f \"a\" 1 string-append end\nimmediate\nf\n" )
@@ -3968,7 +3968,7 @@ test-each "errors"
     ( 0 "word main with 1x in end end\n" )
     ( 0 "word main 1 with x in x\n" )
     ( 0 "word main 1 [ 2\n" )
-    ( 0 "word w 1 end\nword s \"p\" ct-lang-create drop \"p\" \"w\" ct-lang-register-word drop end\ncompile-time s\nword main w end\n" )
+    ( 0 "word w 1 end\nword s \"p\" ct-lang-create drop \"p\" \"w\" ct-lang-register-word drop end compile-only\ncompile-time s\nword main w end\n" )
     ( 0 "word main \"abc\n" )
     ( 0 "word main 1 do end\n" )
     ( 0 "end\n" )
@@ -4012,7 +4012,7 @@ end
 @timeout 300000
 test "errors: a body read again under rules added since"
     need-l2s
-    s1 "word r list-new \"five\" list-append list-new \"6\" list-append ct-rewrite-add-grammar drop end\ncompile-time r\nword g five end\ncompile-time r\ncompile-time g\nword main end\n"
+    s1 "word r list-new \"five\" list-append list-new \"6\" list-append ct-rewrite-add-grammar drop end compile-only\ncompile-time r\nword g five end\ncompile-time r\ncompile-time g\nword main end\n"
     1 compile-text
     rep-err "exit 0\n--- stderr\n" assert-str=
 end

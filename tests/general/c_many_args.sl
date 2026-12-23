@@ -10,7 +10,7 @@ extern double mix(double a, long b, double c, long d, double e, double f, double
 extern double half(double x)
 extern double pow(double x, double y)
 
-word ct-pow 2.0 10.0 pow 1024.0 == static-assert end
+word ct-pow 2.0 10.0 pow 1024.0 == static-assert end compile-only
 compile-time ct-pow
 
 word main

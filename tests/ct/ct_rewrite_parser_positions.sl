@@ -4,7 +4,7 @@ import stdlib.sl
 # as in l2c's list of the parser's tokens.
 word setup
   list-new "a" list-append list-new "q" list-append "r" list-append ct-rewrite-add-grammar drop
-end
+end compile-only
 compile-time setup
 
 word here5

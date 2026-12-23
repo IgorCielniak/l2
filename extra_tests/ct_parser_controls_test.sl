@@ -82,7 +82,7 @@ word ct_parser_controls_checks
 
     r> ct-parser-restore static-assert
     ct-parser-get-pos r> == static-assert
-end
+end compile-only
 compile-time ct_parser_controls_checks
 
 word ct_parser_sentinel

@@ -33,7 +33,7 @@ word ss
     "alignb 64" list-append
     "__tls_main: resb 65536" list-append
     ct-output-set-bss
-end
+end compile-only
 
 word main
     big-size

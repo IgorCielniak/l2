@@ -5,7 +5,7 @@ import stdlib.sl
 word setup
   list-new "zz" list-append list-new "pu ts" list-append ct-rewrite-add-grammar drop
   list-new "pu ts" list-append list-new "puts" list-append ct-rewrite-add-grammar drop
-end
+end compile-only
 compile-time setup
 
 word main "hi" zz cr 0 end

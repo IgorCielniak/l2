@@ -15,7 +15,7 @@ word emit_debug_payload
   "answer" 42 event-payload-set
   "source" "compile-time" event-payload-set
   ct-event-emit-object drop
-end
+end compile-only
 compile-time emit_debug_payload
 
 word main

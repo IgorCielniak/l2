@@ -86,7 +86,7 @@ word rb 7 end
     "word rd blk end 5 end
 word re 6 end" ct-definition-register-source
     list-length 2 == static-assert
-end
+end compile-only
 compile-time ct-check
 
 word main

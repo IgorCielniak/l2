@@ -6,7 +6,7 @@ import meta.sl
 word define_meta_helpers
     "meta_const_x" "77" meta-define-const-if-missing
     "meta_alias_x" "meta_const_x" meta-define-alias-if-missing
-end
+end compile-only
 compile-time define_meta_helpers
 
 word setup_meta_helpers

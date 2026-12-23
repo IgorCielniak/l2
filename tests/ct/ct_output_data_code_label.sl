@@ -9,6 +9,6 @@ add-table
  mov eax, dword [rax + 4]
  sub r12, 8
  mov [r12], rax } ;
-word ctv tbl-second int>string ct-diagnostic-note end
+word ctv tbl-second int>string ct-diagnostic-note end compile-only
 compile-time ctv
 word main tbl-second puti cr 0 end

@@ -15,7 +15,7 @@ word ct-check
     35 36 int>base 1 == static-assert c@ 122 == static-assert
     # bufio writes with `syscall` (run for real at compile time)
     2 64 bw_new 255 bw_hex bw_flush bw_free
-end
+end compile-only
 compile-time ct-check
 
 word main 3054 int>hex write_buf cr -905 int>str write_buf cr 0 end

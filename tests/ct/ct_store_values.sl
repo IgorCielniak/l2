@@ -15,6 +15,6 @@ word check
   "xs" ct-store-get drop 2 list-append drop
   "xs" ct-store-get drop list-length 1 == static-assert
   "xs" ct-store-remove
-end
+end compile-only
 compile-time check
 word main recall puti cr end

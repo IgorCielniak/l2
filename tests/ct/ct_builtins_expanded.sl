@@ -46,7 +46,7 @@ word ct_builtin_checks
     ct-parser-current "probe" token-with-lexeme
     dup token-line 0 >= static-assert
     token-column 0 >= static-assert
-end
+end compile-only
 compile-time ct_builtin_checks
 
 word main

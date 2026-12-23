@@ -1,7 +1,9 @@
 # Language features l2s has and the frozen l2c does not, in the compiler
 # under test (skipped for l2c): struct fields of a size or a type (their
 # @ and ! read and write that width, a field of another width has an
-# address word).
+# address word), and the warning on a word made compile-only by a
+# compile-only word it calls (-W implicit-compile-only), with the place
+# of a compile-only word an immediate word emitted.
 #
 #   build/l2c tools/l2tests/test_language.sl -o build/l2tests/test_language
 #   L2_TARGET=l2s build/l2tests/test_language
@@ -31,6 +33,24 @@ end
 word exe
     scratch-path scratch 2swap _sup_command run
 end
+
+#count-lines-with [*, text, text_len, part | part_len] -> [* | n]
+# How many lines of the text contain the part.
+word count-lines-with
+    with t tn p pn in
+        t @ tn @ lines
+        with sl in
+            0
+            sl @ strlist_len for
+                sl @ sl @ strlist_len r@ - strlist_get p @ pn @ contains? if 1 + end
+            end
+        end
+    end
+end
+
+#warn-count [*] -> [* | n]
+# The implicit compile-only warnings in the last run's stderr.
+word warn-count err "warning[warning-implicit-compile-only]" count-lines-with end
 
 # ---------------------------------------------------------------------------
 #  Struct fields of a size or a type
@@ -329,4 +349,146 @@ test "8-byte types are 8-byte fields, compiled the same"
     code 0 assert=
     "eight" exe
     out "11\n" assert-str=
+end
+
+# ---------------------------------------------------------------------------
+#  -W implicit-compile-only
+# ---------------------------------------------------------------------------
+
+#ico-prog [*] -> [*, addr | len]
+# Words made compile-only by what they call (a declared compile-only
+# word, a word made so, a compile-time built-in) that the program does
+# not reach, next to words that are not reported: marked compile-only,
+# immediate or runtime-only, a macro, one using an immediate word that
+# emits runtime code.
+word ico-prog
+    "import stdlib.sl
+
+word ctw 1 end
+compile-only
+
+word b ctw drop end
+word c b end
+word lst list-new drop end
+word marked ctw drop end
+compile-only
+word marked2 ctw drop end compile-only
+word imm ctw drop end
+immediate compile-only
+word imm2 ctw drop end
+immediate
+macro mac 0 ctw ;
+word twice `2 *` emit end
+immediate compile-only
+word uses-imm 3 twice drop end
+word rto ctw drop end runtime-only
+
+word main 21 twice puti cr 0 end
+"
+end
+
+test "a word made compile-only by what it calls is reported"
+    need-l2s
+    "ico" ico-prog "-o ico" build
+    code 0 assert=
+    warn-count 3 assert=
+    err "warning[warning-implicit-compile-only]: word 'b' is compile-only only because it calls 'ctw', which is compile-time only" assert-contains
+    err "ico.sl:6:8" assert-contains
+    err "help: mark 'b' compile-only, or remove the call" assert-contains
+    err "word 'c' is compile-only only because it calls 'b', which is compile-time only" assert-contains
+    err "ico.sl:7:8" assert-contains
+    err "word 'lst' is compile-only only because it calls 'list-new', which is compile-time only" assert-contains
+    err "ico.sl:8:10" assert-contains
+    err "'marked" assert-not-contains
+    err "'imm" assert-not-contains
+    err "'uses-imm'" assert-not-contains
+    err "'rto'" assert-not-contains
+    err "3 warning(s) emitted" assert-contains
+    "ico" exe
+    out "42\n" assert-str=
+end
+
+test "-W no-implicit-compile-only turns the warning off, --Werror makes it an error"
+    need-l2s
+    "ico" ico-prog "-W no-implicit-compile-only -o ico" build
+    code 0 assert=
+    err "warning" assert-not-contains
+    "ico" ico-prog "-Wno-implicit-compile-only -W implicit-compile-only -o ico" build
+    code 0 assert=
+    warn-count 3 assert=
+    "ico" ico-prog "-W no-all -o ico" build
+    code 0 assert=
+    warn-count 0 assert=
+    "ico" ico-prog "--Werror -o ico" build
+    code 1 assert=
+    err "error[warning-implicit-compile-only]: word 'b' is compile-only only because it calls 'ctw'" assert-contains
+end
+
+test "the warning in JSON and --explain"
+    need-l2s
+    "ico" ico-prog "--diagnostics-format json -o ico" build
+    code 0 assert=
+    err "\"code\":\"warning-implicit-compile-only\"" count-lines-with 3 assert=
+    l2c "--explain" cmd_arg "warning-implicit-compile-only" cmd_arg run
+    code 0 assert=
+    out "kind: warning, on by default (-W no-implicit-compile-only turns it off)" assert-contains
+end
+
+#emit-prog [* | main-calls] -> [*, addr | len]
+# A word using an immediate word that emits a compile-only word's call,
+# and one using an immediate word whose text runs another that does; main
+# calls the first when main-calls is 1.
+word emit-prog
+    with m in
+        "import stdlib.sl
+import meta.sl
+
+word ctw 1 end
+compile-only
+word emits-ct \"ctw\" meta-inject-lexeme end
+immediate compile-only
+word outer \"emits-ct\" meta-inject-lexeme end
+immediate compile-only
+
+word b emits-ct drop end
+word d    outer drop end
+word main " m @ if "b " str_cat end "0 end
+" str_cat
+    end
+end
+
+test "a compile-only word an immediate word emits: reported at the immediate word"
+    need-l2s
+    "emit" 0 emit-prog "-o emit" build
+    code 0 assert=
+    warn-count 2 assert=
+    err "word 'b' is compile-only only because it calls 'ctw', which is compile-time only\n  --> " assert-contains
+    err "emit.sl:11:8\n" assert-contains
+    err "  11 | word b emits-ct drop end\n     |        ^^^^^^^^\n" assert-contains
+    err "note: the call of 'ctw' is emitted by the immediate word 'emits-ct'\n" assert-contains
+    err "emit.sl:12:11\n" assert-contains
+    err "note: the call of 'ctw' is emitted by the immediate word 'emits-ct', which the immediate word 'outer' emitted" assert-contains
+end
+
+test "the error of a compile-only word an immediate word emits is at the immediate word"
+    need-l2s
+    "emit" 1 emit-prog "-o emit" build
+    code 1 assert=
+    # (b is reached: its use of ctw is the error, not a warning; d is not)
+    warn-count 1 assert=
+    err "error[emission-compile-only-word]: word 'ctw' is compile-time only and cannot be used at runtime\n  --> " assert-contains
+    err "emit.sl:11:8\n     |\n  11 | word b emits-ct drop end\n     |        ^^^^^^^^\n     | = note: compile-time-only words cannot be emitted into runtime code\n     | = note: the call of 'ctw' is emitted by the immediate word 'emits-ct'\n     | = note: while emitting 'b'\n" assert-contains
+end
+
+test "a word the program reaches is not reported: its use is the error"
+    need-l2s
+    "reach" "import stdlib.sl
+word ctw 1 end
+compile-only
+word helper ctw end
+word main helper drop 0 end
+" "-o reach" build
+    code 1 assert=
+    warn-count 0 assert=
+    err "error[emission-compile-only-word]: word 'ctw' is compile-time only" assert-contains
 end

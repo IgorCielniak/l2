@@ -10,7 +10,7 @@ import stdlib.sl
 word literal
     ct-parser-current swap int>string token-with-lexeme
     list-new swap list-append ct-parser-inject
-end
+end compile-only
 
 #ONE-WAY [*] -> [*]
 # A branch on a constant: its other way leaves another depth.

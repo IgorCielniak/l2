@@ -6,7 +6,7 @@ import float.sl
 
 extern double pow(double x, double y)
 
-word check-pow 2.0 10.0 pow 1024.0 == static-assert end
+word check-pow 2.0 10.0 pow 1024.0 == static-assert end compile-only
 compile-time check-pow
 
 word main "pow ok" puts 0 end

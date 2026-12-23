@@ -454,7 +454,7 @@ word verify_ct_word_inventory_coverage
   "ct-repr" ct-definition-exists? 0 == static-assert
   "ct-event-stream-enabled?" ct-definition-exists? static-assert
   "ct-event-stream-set-enabled" ct-definition-exists? static-assert
-end
+end compile-only
 compile-time verify_ct_word_inventory_coverage
 
 word main

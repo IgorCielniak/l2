@@ -101,7 +101,7 @@ test "a typed projection of the stream"
 word setup
   map-new 7 \"seven\" map-set \"intkeys\" swap ct-event-emit drop
   \"careful\" ct-diagnostic-warning
-end
+end compile-only
 compile-time setup
 emit-event here
 word main 0 end
@@ -168,12 +168,12 @@ end
 
 test "a resumed stream failure continues and bypasses the stream"
     "import stdlib.sl
-word fixer drop ct-recovery-resume drop end
+word fixer drop ct-recovery-resume drop end compile-only
 word setup
   \"compiler.error.event_stream_error\" \"fixer\" nil ct-event-subscribe drop
   " cycle-event str_cat "
   \"after.row\" nil ct-event-emit drop
-end
+end compile-only
 compile-time setup
 word main 0 end
 " str_cat prog "--events-stream" cmd_arg "e.jsonl" cmd_arg run
@@ -193,7 +193,7 @@ word setup
   \"hidden.row\" nil ct-event-emit drop
   1 ct-event-stream-set-enabled 0 == static-assert
   \"shown.row\" nil ct-event-emit drop
-end
+end compile-only
 compile-time setup
 word main 0 end
 " prog "--events-stream" cmd_arg "s.jsonl" cmd_arg run
@@ -208,7 +208,7 @@ test "the stream's switch without a stream"
 word check
   ct-event-stream-enabled? 0 == static-assert
   0 ct-event-stream-set-enabled 0 == static-assert
-end
+end compile-only
 compile-time check
 word main 0 end
 " prog run
@@ -254,7 +254,7 @@ word main 0 end
     out "handled" assert-not-contains
     err "ct-event-set-enabled: events are disabled for this compilation (--no-events)" assert-contains
     "import stdlib.sl
-word off 0 ct-event-set-enabled repr puts ct-event-enabled? repr puts end
+word off 0 ct-event-set-enabled repr puts ct-event-enabled? repr puts end compile-only
 compile-time off
 word main 0 end
 " prog "--no-events" cmd_arg run
@@ -286,7 +286,7 @@ test "--no-events-json"
     err "--no-events-json" assert-contains
     "import stdlib.sl
 word h drop \"handled\" puts end
-word setup \"app.evt\" \"h\" nil ct-event-subscribe drop \"app.evt\" nil ct-event-emit drop end
+word setup \"app.evt\" \"h\" nil ct-event-subscribe drop \"app.evt\" nil ct-event-emit drop end compile-only
 compile-time setup
 word main 0 end
 " prog "--no-events-json" cmd_arg run
@@ -322,8 +322,8 @@ end
 test "compile events reach handlers"
     "import stdlib.sl
 word marker 0 drop end
-word counter event-payload \"word\" map-get drop \"marker\" string-equal? if \"marker call seen\" puts end end
-word setup \"ct.execute.begin\" \"counter\" nil ct-event-subscribe drop end
+word counter event-payload \"word\" map-get drop \"marker\" string-equal? if \"marker call seen\" puts end end compile-only
+word setup \"ct.execute.begin\" \"counter\" nil ct-event-subscribe drop end compile-only
 compile-time setup
 word run marker end
 compile-time run

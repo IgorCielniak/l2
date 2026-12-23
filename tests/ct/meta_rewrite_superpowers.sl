@@ -11,7 +11,7 @@ word grammar-handle   # [* | name] -> [* | handle]
     end
     drop
   again
-end
+end compile-only
 
 word setup-meta
   # Grammar rewrites with named rules and explicit priorities.
@@ -51,14 +51,14 @@ word val_a tw end
 
 word disable-high
   "tw-high" grammar-handle 0 ct-rewrite-rule-set-enabled static-assert
-end
+end compile-only
 compile-time disable-high
 
 word val_b tw end
 
 word enable-high
   "tw-high" grammar-handle 1 ct-rewrite-rule-set-enabled static-assert
-end
+end compile-only
 compile-time enable-high
 
 word val_c tw end

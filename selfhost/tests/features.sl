@@ -265,7 +265,7 @@ immediate compile-only
 word check-ct
     2 3 < static-assert
     "a,b" "," string-split list-length 2 == static-assert
-end
+end compile-only
 compile-time check-ct
 
 macro sum-of
@@ -379,7 +379,7 @@ word pk-setup
     ct-lang-add-grammar-rewrite-named drop
     "pk" map-new "v" 7 map-set ct-lang-set-meta drop
     "pk" ct-lang-activate drop
-end
+end compile-only
 compile-time pk-setup
 
 word pk-info
@@ -412,7 +412,7 @@ word pk-quiet
         end
         list-pop-front drop "handle" map-get drop 0 ct-lang-set-token-hook-enabled drop
     again
-end
+end compile-only
 compile-time pk-quiet
 
 # Rewrites: a grammar rule with captures and a guard, a reader rule, and
@@ -426,11 +426,11 @@ word swap-args
     ct-rewrite-add-reader-named
     dup 5 ct-rewrite-rule-set-priority drop
     "small?" ct-rewrite-rule-set-guard drop
-end
+end compile-only
 
 word small?
     "captures" map-get drop "x" map-get drop try-string>int drop 100 <
-end
+end compile-only
 
 compile-time swap-args
 

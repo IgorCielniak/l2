@@ -16,7 +16,7 @@ word ct-check
     97 toupper 65 == static-assert
     "-5" 0 10 strtol -5 == static-assert
     "65531" atoi -5 == static-assert
-end
+end compile-only
 compile-time ct-check
 
 word main

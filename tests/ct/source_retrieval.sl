@@ -18,7 +18,7 @@ word ct_dispatch_probe
     swap "priority" string-contains? 0 == static-assert
     "word shadowed \"é\" drop 2 end" string-utf8-length == static-assert
     "no_such_word" meta-runtime-get-source 0 == static-assert "" string-equal? static-assert
-end
+end compile-only
 compile-time ct_dispatch_probe
 
 word main

@@ -107,7 +107,7 @@ end
 
 #ct-probe [*] -> [*]
 # ct-executing? is 1 in a compile-time word.
-word ct-probe ct-executing? 1 == static-assert end
+word ct-probe ct-executing? 1 == static-assert end compile-only
 compile-time ct-probe
 
 word main

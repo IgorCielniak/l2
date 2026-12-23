@@ -8,7 +8,7 @@ word ct-check
     diagnostic-new
     dup diagnostic-related "extra" list-append list-length 2 == static-assert
     diagnostic-related list-length 1 == static-assert
-end
+end compile-only
 compile-time ct-check
 
 word main "ok" puts 0 end

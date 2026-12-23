@@ -14,7 +14,7 @@ word check_lists
     1 2 3 meta-list3 dup list-length 3 == static-assert 2 list-get 3 == static-assert
     "x" "y" meta-list2 meta-tokens
     dup list-length 2 == static-assert 1 list-get token-lexeme "y" string-equal? static-assert
-end
+end compile-only
 compile-time check_lists
 
 # `collect3 a b c ;` collects up to and including `;` (four tokens), after
@@ -42,7 +42,7 @@ word set_rewrites
     nil meta-rewrite-drop-previous
     "dup" meta-word-require
     "kept" 1 ct-store-set
-end
+end compile-only
 compile-time set_rewrites
 
 word rewritten sevenword eightword + seven + sixword + end
@@ -53,11 +53,11 @@ word check_store
     ct-store-clear
     "kept" ct-store-has? 0 == static-assert
     ct-store-keys list-length 0 == static-assert
-end
+end compile-only
 compile-time check_store
 
 # The input is not at its end while words follow.
-word not_at_end meta-parser-at-end? 0 == static-assert end
+word not_at_end meta-parser-at-end? 0 == static-assert end compile-only
 compile-time not_at_end
 
 # Rewrites applied while tracing is on are reported as notes (stderr).

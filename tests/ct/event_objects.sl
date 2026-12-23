@@ -19,7 +19,7 @@ word make_custom_event
   "custom" event-new
   "answer" 42 event-payload-set
   ct-event-emit-object drop
-end
+end compile-only
 compile-time make_custom_event
 
 word target

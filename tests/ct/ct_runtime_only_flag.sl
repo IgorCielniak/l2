@@ -15,7 +15,7 @@ word q
   "b" ct-definition-candidates 0 list-get "handle" map-get drop == static-assert
   "b" ct-definition-candidates 0 list-get "handle" map-get drop
   "a" ct-definition-candidates 0 list-get "handle" map-get drop != static-assert
-end
+end compile-only
 compile-time q
 
 word main b puti cr 0 end

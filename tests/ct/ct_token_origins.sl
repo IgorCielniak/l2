@@ -14,7 +14,7 @@ word so
     dup source-origin-start-column swap >r list-append r>
     dup source-origin-end-line swap >r list-append r>
     source-origin-end-column list-append repr
-end
+end compile-only
 
 word ct-check
     "x\ryz\r\nwv" "<t>" ct-tokenizer-run
@@ -27,7 +27,7 @@ word ct-check
     dup token-lexeme "öß" string-equal? static-assert
     dup token-column 3 == static-assert
     token-origin so "[2,4,1,3,1,5]" string-equal? static-assert
-end
+end compile-only
 compile-time ct-check
 
 word main "ok" puts 0 end

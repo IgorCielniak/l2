@@ -16,6 +16,16 @@ l2c's said `(l2c)`).
   its address; calling its `@` or `!` is an unknown word with a help saying so.
   Every field in the repository is 8 bytes and is compiled as before. mem.sl
   has `f32@` and `f32!`.
+- l2s: the warning `warning-implicit-compile-only` (`-W
+  implicit-compile-only`), on by default: a word made compile-only only by a
+  compile-only word it calls (not marked `compile-only`, `immediate` or
+  `runtime-only`), which the program does not reach, is reported at that
+  call; where the program
+  reaches it, the call is the error, as before. Using an immediate word does
+  not count, only the code it emits; a compile-only word in that code is
+  reported at the immediate word, with a note naming it, and so is the error
+  (it was at column 1 of the line). `-W no-NAME` turns a warning or lint off.
+  The tests' compile-time helper words are marked `compile-only`.
 - gvars.sl: every `global NAME` and `sized_global NAME BYTES` also defines
   `NAME!` (`[* | v] -> [*]`, stores v) and `NAME+!` (`[* | n] -> [*]`, adds
   n), one instruction each after the value; `v counter!` is `counter v !`.

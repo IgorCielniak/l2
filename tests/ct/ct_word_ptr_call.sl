@@ -17,7 +17,7 @@ word ct-check
     &local-five call 5 == static-assert
     tail-jump 7 == static-assert
     3 &seven exec_word_ptr 7 == static-assert 3 == static-assert
-end
+end compile-only
 compile-time ct-check
 
 word main 0 end

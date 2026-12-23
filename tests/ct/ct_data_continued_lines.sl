@@ -24,7 +24,7 @@ mk
     sub r12, 8
     mov [r12], rax } ;
 
-word check tbl-second 22 == tbl2-last 44 == and static-assert end
+word check tbl-second 22 == tbl2-last 44 == and static-assert end compile-only
 compile-time check
 
 word main

@@ -176,7 +176,7 @@ word fn_dsl_compile_checks
     dup 0 list-get "77" string-equal? static-assert
     drop
     ct-rewrite-scope-pop static-assert
-end
+end compile-only
 compile-time fn_dsl_compile_checks
 
 word main

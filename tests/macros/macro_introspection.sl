@@ -18,7 +18,7 @@ word check_macro_introspection
 
   # dup is not a macro
   "dup" ct-macro-get-by-name 0 == static-assert drop
-end
+end compile-only
 compile-time check_macro_introspection
 
 word main

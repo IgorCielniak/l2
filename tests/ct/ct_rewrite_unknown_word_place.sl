@@ -4,7 +4,7 @@ import stdlib.sl
 # replaced.
 word setup
   list-new "zz" list-append list-new "no_such_word" list-append ct-rewrite-add-grammar drop
-end
+end compile-only
 compile-time setup
 
 word main 1 zz 0 end

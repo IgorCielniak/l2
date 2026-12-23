@@ -91,7 +91,7 @@ word rt-source
             "word a 1 end runtime-only\ninline word w a 2 + end\nword main \"ran\" puts w drop 0 end\n" ret
         end
         "word a 1 end\nword b a end
-word q \"a\" map-new \"runtime-only\" 1 map-set ct-definition-set-flags-by-name drop end
+word q \"a\" map-new \"runtime-only\" 1 map-set ct-definition-set-flags-by-name drop end compile-only
 compile-time q\nword main \"ran\" puts b drop 0 end\n"
     end
 end

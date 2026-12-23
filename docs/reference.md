@@ -257,6 +257,16 @@ end
 42
 ```
 
+A word that calls a compile-only word (one marked so, one made so this way, or a
+compile-time built-in such as `list-new`) is compile-only too. When the program does
+not reach it, that is reported as the warning `warning-implicit-compile-only`, at the
+call (on by default; `-W no-implicit-compile-only` turns it off): mark the word
+`compile-only`, or remove the call. Where the program does reach it, the call is the
+error `emission-compile-only-word`. Using an immediate word does not count, since it
+runs while the word is read: only the code it emits is the word's, and a call of a
+compile-only word in that code is reported at the immediate word, with a note naming
+it.
+
 ### `:asm NAME { ... } ;`
 
 A word written in NASM syntax. The body between the braces is copied into the

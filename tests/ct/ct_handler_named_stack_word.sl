@@ -7,7 +7,7 @@ word dup
     drop
 end on-event custom
 
-word fire "custom" event-new ct-event-emit-object drop end
+word fire "custom" event-new ct-event-emit-object drop end compile-only
 compile-time fire
 
 word main

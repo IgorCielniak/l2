@@ -27,7 +27,7 @@ immediate compile-only
 word literal
     ct-parser-current swap int>string token-with-lexeme
     list-new swap list-append ct-parser-inject
-end
+end compile-only
 
 #READS [*] -> [*]
 word READS reads @ literal end

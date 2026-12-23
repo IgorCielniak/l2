@@ -7,7 +7,7 @@ word pw 40 + end
 word flip
     "iw" map-new "inline" 0 map-set ct-definition-set-flags-by-name drop
     "pw" map-new "inline" 1 map-set ct-definition-set-flags-by-name drop
-end
+end compile-only
 compile-time flip
 word use_iw 1 iw end
 word use_pw 2 pw end

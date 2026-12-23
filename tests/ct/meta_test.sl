@@ -32,7 +32,7 @@ word verify_meta_tmp
     "meta_tmp" ct-definition-exists? static-assert
     "meta_tmp" meta-word-drop-if-exists static-assert
     "meta_tmp" ct-definition-exists? 0 == static-assert
-end
+end compile-only
 compile-time verify_meta_tmp
 
 word kw_value kw end

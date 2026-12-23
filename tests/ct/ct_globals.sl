@@ -16,7 +16,7 @@ word check
     runs @ 2 == static-assert
     block 8 + @ 5 == static-assert
     argc 0 >= static-assert
-end
+end compile-only
 
 compile-time bump
 compile-time bump

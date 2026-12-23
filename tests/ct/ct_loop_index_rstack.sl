@@ -8,7 +8,7 @@ word ct-check
     repr "[0,0,1,1,2,2]" string-equal? static-assert
     list-new 2 for 9 >r 2 for i list-append end i list-append rdrop end
     repr "[0,1,0,0,1,1]" string-equal? static-assert
-end
+end compile-only
 compile-time ct-check
 
 word main "ok" puts 0 end

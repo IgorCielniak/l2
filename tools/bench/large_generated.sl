@@ -71,7 +71,7 @@ word bench_ct_table
     37 list-append
     list-length drop
     map-new 1 2 map-set 3 4 map-set map-length drop
-end
+end compile-only
 compile-time bench_ct_table
 
 word bench_w0

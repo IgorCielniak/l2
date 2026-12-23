@@ -38,7 +38,7 @@ word ct_word_introspection_checks
 
   "foo_asm" ct-definition-body-by-name 0 == static-assert drop
   "__definitely_missing_word__" ct-definition-body-by-name 0 == static-assert drop
-end
+end compile-only
 compile-time ct_word_introspection_checks
 
 word main

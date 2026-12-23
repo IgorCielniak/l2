@@ -20,7 +20,7 @@ word setup
     "p" "ph2" ct-lang-add-token-hook drop
     "p" ct-lang-activate drop
     list-new "zz" list-append list-new "7" list-append ct-rewrite-add-grammar drop
-end
+end compile-only
 compile-time setup
 
 word main

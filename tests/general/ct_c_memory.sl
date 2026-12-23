@@ -23,7 +23,7 @@ callback int by-cell(const void* a, const void* b)
 word literal
     ct-parser-current swap int>string token-with-lexeme
     list-new swap list-append ct-parser-inject
-end
+end compile-only
 
 #SORTED [*] -> [*]
 # 3 1 4 2 sorted by qsort: 1234.

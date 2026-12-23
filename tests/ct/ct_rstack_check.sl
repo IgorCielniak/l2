@@ -6,7 +6,7 @@ word balanced 3 >r 2 for 1 if rdrop rdrop ret end end rdrop end
 compile-only
 word leaky 1 >r end
 compile-only
-word setup balanced leaky end
+word setup balanced leaky end compile-only
 compile-time setup
 
 word main 0 end

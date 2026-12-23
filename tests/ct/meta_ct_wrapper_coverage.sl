@@ -5,7 +5,7 @@ word verify_meta_ct_wrapper_coverage
   "ct-parser-current" ct-definition-exists? static-assert
   "ct-parser-get-pos" ct-definition-exists? static-assert
   "ct-parser-remaining" ct-definition-exists? static-assert
-end
+end compile-only
 compile-time verify_meta_ct_wrapper_coverage
 
 word main

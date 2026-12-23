@@ -151,7 +151,12 @@ assembler (`ld` links a program that calls C functions, with libc and libm).
   `--lint` report what l2c's report, on the definitions of the program's own
   files (not those of a directory named `stdlib`); `--Werror` makes them
   errors.  The words compile-time code runs (immediate, compile-only, an event's
-  handler) are not linted, nor the definitions a macro's text makes.
+  handler) are not linted, nor the definitions a macro's text makes.  `-W
+  no-NAME` turns one off.
+- l2s's own warning `-W implicit-compile-only`, on by default: a word made
+  compile-only only by a compile-only word it calls, which the program does not
+  reach, reported at that call (an immediate word's, with a note, when the
+  call is in the code it emitted).
 - `--check-references` reports the unknown words every definition names, run
   or not, as l2c's.
 - l2c's stack checks: every definition's data stack effect is followed on its
@@ -325,7 +330,7 @@ stdin:
   `literal`), `break` and `continue` of such loops, and `ct-control-register-override`,
   with which `control.sl` replaces `if`, `else`, `for`, `while` and `do`, in programs
   and in compile-time code. A word that uses a compile-only word is compile-only
-  itself (an error where `main` would run it). `match` in compile-time code tests the input that
+  itself (an error where `main` would run it, a warning where it does not). `match` in compile-time code tests the input that
   follows, as in l2c: tokens, `*`, `$name` and `$name:TYPE` bindings, ranges,
   alternatives, `when` guards, `[_]` and `$( ... )*` groups (with a separator), and
   a quotation repeats `$( ... )*` once per value of a group's bindings. A built-in is chosen

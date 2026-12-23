@@ -22,7 +22,7 @@ end
 word ct-check
     5 bump 16 == static-assert
     bytes 185403397 == static-assert
-end
+end compile-only
 compile-time ct-check
 
 word main 5 bump puti cr bytes puti cr 0 end

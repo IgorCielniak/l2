@@ -10,7 +10,7 @@ word ct-checks
   -2.5 fneg 2.5 f== static-assert
   0.1 0.2 f< static-assert
   10.0 4.0 f- 2.5 f* float>int 15 == static-assert
-end
+end compile-only
 compile-time ct-checks
 
 word main

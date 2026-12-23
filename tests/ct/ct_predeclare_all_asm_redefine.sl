@@ -9,7 +9,7 @@ word a
     ct-definition-predeclare-all
     val 2 == static-assert
     later 7 == static-assert
-end compile-time a
+end compile-only compile-time a
 
 :asm lo16 {
     mov ax, word [r12]

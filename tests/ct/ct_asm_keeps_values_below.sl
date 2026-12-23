@@ -16,7 +16,7 @@ word check
   nil 1 1 and drop nil? static-assert
   list-new 7 list-append "s" 1 1 and drop "s" string-equal? static-assert
   list-length 1 == static-assert
-end
+end compile-only
 compile-time check
 
 word main "ok" puts 0 end

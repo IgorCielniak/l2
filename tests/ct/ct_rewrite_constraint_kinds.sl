@@ -6,7 +6,7 @@ import stdlib.sl
 # kinds: the lexeme as the grammar rules in force rewrite it alone.
 word kinds
     "grammar" list-new rot list-append ct-rewrite-run-on-list drop 0 list-get
-end
+end compile-only
 
 word check
     list-new "$x:float" list-append list-new "F" list-append ct-rewrite-add-grammar drop

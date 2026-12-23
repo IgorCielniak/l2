@@ -666,7 +666,7 @@ word dns_resolve_sa
             with buf in
                 na @ nl @ DNS_A buf @ 1 dns_resolve
                 dup 1 == if
-                    drop sa @ buf @ @ 4294967295 band ntohl port @ sockaddr_in! 1
+                    drop sa @ buf @ u32@ ntohl port @ sockaddr_in! 1
                 else
                     dup 0 == if
                         drop na @ nl @ DNS_AAAA buf @ 1 dns_resolve

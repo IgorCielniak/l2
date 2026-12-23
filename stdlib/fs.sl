@@ -190,7 +190,7 @@ word exists? __fs_stat 0 == end
 # 1 when the path names a directory (a symbolic link is followed), else 0.
 word is_dir?
     __fs_stat 0 == if
-        _fs_stat_buf 24 + @ 4294967295 band S_IFMT band S_IFDIR ==
+        _fs_stat_buf 24 + u32@ S_IFMT band S_IFDIR ==
     else
         0
     end
@@ -200,7 +200,7 @@ end
 # 1 for a regular file.
 word is_file?
     __fs_stat 0 == if
-        _fs_stat_buf 24 + @ 4294967295 band S_IFMT band S_IFREG ==
+        _fs_stat_buf 24 + u32@ S_IFMT band S_IFREG ==
     else
         0
     end
@@ -222,7 +222,7 @@ end
 #file_mode [*, addr | len] -> [* | mode]
 # The type and permission bits (st_mode), or a negative errno.
 word file_mode
-    __fs_stat dup 0 == if drop _fs_stat_buf 24 + @ 4294967295 band end
+    __fs_stat dup 0 == if drop _fs_stat_buf 24 + u32@ end
 end
 
 # ---------------------------------------------------------------------------
@@ -681,7 +681,7 @@ end
 word is_symlink?
     0 _fs_cpath dup 0 < if drop 0 ret end
     _fs_stat_buf syscall.lstat 0 == if
-        _fs_stat_buf 24 + @ 4294967295 band S_IFMT band 40960 ==
+        _fs_stat_buf 24 + u32@ S_IFMT band 40960 ==
     else
         0
     end

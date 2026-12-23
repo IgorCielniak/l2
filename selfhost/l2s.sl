@@ -44660,8 +44660,8 @@ end
 #lk-demangle [*, addr | n] -> [*, addr' | n']
 # A word's name from its label, as l2c's lk_demangle
 # (w_, or a renamed definition's ? and a letter, taken off; a _ before a
-# digit too; _ and two lowercase hex digits of a byte not a letter, digit or
-# _ undone); another label as it is.
+# digit too; _ and two lowercase hex digits of an ASCII byte not a letter,
+# digit or _ undone); another label as it is.
 word lk-demangle
     with a n in
         n @ 2 > if a @ 2 "w_" s= else 0 end
@@ -44682,7 +44682,9 @@ word lk-demangle
                 end
                 if
                     a @ i @ 1 + + c@ hex_digit_value 4 shl a @ i @ 2 + + c@ hex_digit_value bor
-                    dup is_alnum? over '_' == or if
+                    # (a byte from 0x80 up is a name's own _ and two letters:
+                    # __h_region_add's _ad)
+                    dup is_alnum? over '_' == or over 0x80 >= or if
                         drop a @ i @ + c@ pool-byte i i @ 1 + !
                     else
                         pool-byte i i @ 3 + !

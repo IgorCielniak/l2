@@ -4,39 +4,47 @@
 # integers, strings; source on stdin) and selfhost/l2s.sl (the whole
 # language; the source file named):
 #
-# * stage 0 (built by build/l2c with its own assembler) compiles the
-#   compiler to stage 1, stage 1 compiles it again, and the two assembly
-#   texts are the same;
-# * stage 0 built by l2c at -O0..-O3 writes the same text as well;
-# * programs compiled by stage 1 run as l2c builds them
+# * stage 0 (built by the compiler under test, support.sl's l2c-path:
+#   selfhost/l2s unless L2C names another, with its own assembler)
+#   compiles the compiler to stage 1, stage 1 compiles it again, and the
+#   two assembly texts are the same;
+# * stage 0 built at -O0..-O3 writes the same text as well;
+# * programs compiled by stage 1 print what they should
 #   (selfhost/tests/features.sl for l2s);
 # * errors name the file and the line, and exit with status 1;
 # * l2s compiles selfhost/hello.sl with the repository's stdlib, every
 #   test program of tests/, extra_tests/ and examples/ it takes prints what
 #   the test expects, and its options, diagnostics, optimizer, events,
-#   tools and library do as l2c's.
+#   tools and library do what they did when their texts were recorded.
 #
-# The reference is always build/l2c (whatever L2_TARGET or L2C name: the
-# same checks run in both matrices).  Each bootstrap is built once, by the
-# before-all of its suite, in the runner's scratch directory
-# (build/l2tests/scratch/RUNNER/RUNNER/boot-min and boot-l2s): the tests'
-# processes inherit where it is; stage 1 is never written over
-# selfhost/l2s.  The long loops of the Python test are split into tests
-# that run at once (shards: the suite's programs, whose count of passes
-# programs-total adds up after the suite, --emit-tokens, --emit-ir, the
-# compile error suite).  The eval library test builds l2s's library with
-# tools/build_libl2s.sh into its own scratch directory (L2S_OUT), not
-# build/.  Needs build/l2c, nasm and ld (else the tests are skipped).
+# The recorded texts are in tools/goldens/test_selfhost.json (gold; record
+# them again with L2_UPDATE_GOLDENS=1 and review git diff tools/goldens):
+# the root's path written as <root>, a test's scratch directory as
+# <scratch> (normed), for the texts of the whole corpus (--emit-tokens,
+# --emit-ir) a hash of each program's (hash-line), and a long text as its
+# count of lines and its hash (brief; the events' as their counts,
+# events-brief).  Each bootstrap is
+# built once, by the before-all of its suite, in the runner's scratch
+# directory (build/l2tests/scratch/RUNNER/RUNNER/boot-min and boot-l2s):
+# the tests' processes inherit where it is; stage 1 is never written over
+# selfhost/l2s.  The long loops are split into tests that run at once
+# (shards: the suite's programs, whose count of passes programs-total adds
+# up after the suite, --emit-tokens, --emit-ir, the compile error suite).
+# The eval library test builds l2s's library with tools/build_libl2s.sh
+# into its own scratch directory (L2S_OUT), not build/.  Needs nasm and ld
+# (else the tests are skipped) and the compiler under test (a test without
+# it is skipped, or fails under L2_REQUIRE_TARGET=1).
 #
-#   build/l2c tools/l2tests/test_selfhost.sl -o build/l2tests/test_selfhost
+#   selfhost/l2s tools/l2tests/test_selfhost.sl -o build/l2tests/test_selfhost
 #   build/l2tests/test_selfhost -j 2
-#   L2_TARGET=l2s L2C=$PWD/selfhost/l2s tools/l2tests/run.sh tools/l2tests/test_selfhost.sl -- -j 2
+#   tools/l2tests/run.sh tools/l2tests/test_selfhost.sl -- -j 2
 
 import ./support.sl
 import json.sl
 import regex.sl
 import dyn_arr.sl
 import set.sl
+import hash.sl
 
 # ---------------------------------------------------------------------------
 #  Commands
@@ -48,14 +56,6 @@ import set.sl
 # checkout's stdlib, as selfhost/l2s finds it by looking up from its own
 # directory.
 word cmd-in _sup_command "L2_ROOT" root cmd_env end
-
-#ref-path [*] -> [*, addr | len]
-# build/l2c, the reference (whatever the target), as an absolute path.
-word ref-path "build/l2c" root-path end
-
-#ref-in [*, dir | dir_len] -> [* | cmd]
-# build/l2c run in DIR.
-word ref-in ref-path cmd-in end
 
 #own [* | cmd] -> [* | cmd]
 # Adds -I ROOT -I ROOT/stdlib (l2s's include directories for a program
@@ -209,13 +209,17 @@ global g_l2s_fail
 global g_l2s_failn
 
 #tools-ok? [*] -> [* | flag]
-# Whether build/l2c, nasm and ld are there.
-word tools-ok? ref-path exists? "nasm" have? and "ld" have? and end
+# Whether the compiler under test, nasm and ld are there.
+word tools-ok? l2c-path exists? "nasm" have? and "ld" have? and end
 
 #need-tools [*] -> [*]
-# Skips the test without build/l2c, nasm or ld (as the Python test did,
-# whatever L2_REQUIRE_TARGET says: the reference is not the target).
-word need-tools tools-ok? not if "needs build/l2c, nasm and ld" skip-test end end
+# Skips the test without the compiler under test (fails it instead under
+# L2_REQUIRE_TARGET=1, as support.sl's require does), and without nasm or
+# ld (whatever L2_REQUIRE_TARGET says: they are not the target).
+word need-tools
+    l2c-path "the compiler under test (L2C, or ./build.sh)" require
+    "nasm" have? "ld" have? and not if "needs nasm and ld" skip-test end
+end
 
 #assemble-in [*, dir, dir_len, asm, asm_len, name, name_len, objects | libs] -> [*, path, path_len | status]
 # Writes the assembly to DIR/NAME.asm, assembles it with nasm and links it
@@ -290,19 +294,20 @@ end
 
 #bootstrap [*, source, source_len, dir, dir_len | by_path] -> [*, msg | msg_len]
 # Builds, in DIR: stage 0 of the compiler SOURCE (a path from the root)
-# by build/l2c with its own assembler (nasm takes many minutes on l2s.sl's
-# assembly), stage 1's assembly by stage 0 (stage1.asm), and stage 1 (by
-# stage 0 itself for l2s, which builds programs; from that assembly with
-# nasm and ld for l2s_min).  "" when it went well, else what failed.
+# by the compiler under test with its own assembler (nasm takes many
+# minutes on l2s.sl's assembly), stage 1's assembly by stage 0
+# (stage1.asm), and stage 1 (by stage 0 itself for l2s, which builds
+# programs; from that assembly with nasm and ld for l2s_min).  "" when it
+# went well, else what failed.
 word bootstrap
     with s sn d dn bp in
         d @ dn @ mkdir_p drop
         s @ sn @ root-path
         with src srcn in
-            root ref-in src @ srcn @ cmd_arg "--no-cache" cmd_arg "--backend" cmd_arg "native" cmd_arg
+            root l2c-path cmd-in src @ srcn @ cmd_arg "--no-cache" cmd_arg "--backend" cmd_arg "native" cmd_arg
             "-o" cmd_arg d @ dn @ "stage0" path_join cmd_arg
             "--temp-dir" cmd_arg d @ dn @ "tmp_stage0" path_join cmd_arg run
-            code if "build/l2c " s @ sn @ str_cat " failed:\n" str_cat err str_cat ret end
+            code if l2c-path " " str_cat s @ sn @ str_cat " failed:\n" str_cat err str_cat ret end
             d @ dn @ "stage0" path_join src @ srcn @ bp @ compile-file
             code if "stage 0 failed on " s @ sn @ str_cat ":\n" str_cat err str_cat ret end
             d @ dn @ "stage1.asm" path_join out file_write drop
@@ -384,34 +389,29 @@ word s1-own-in s1-in own end
 # The bootstrap's stage 1 assembly.
 word boot-asm "stage1.asm" path_join read-at end
 
-#build-ref [*, source, source_len, out, out_len, flags | flags_len] -> [*]
-# build/l2c builds the source (an absolute path) into OUT from the root,
-# with --no-cache and the flags (split at spaces), its intermediate files
-# in a directory of their own (OUT_tmp); the test fails when it fails.
-word build-ref
+#build-with [*, source, source_len, out, out_len, flags | flags_len] -> [*]
+# The compiler under test builds the source (an absolute path) into OUT
+# from the root, with --no-cache and the flags (split at spaces), its
+# intermediate files in a directory of their own (OUT_tmp); the test fails
+# when it fails.
+word build-with
     with s sn o on f fn in
-        root ref-in s @ sn @ cmd_arg "--no-cache" cmd_arg f @ fn @ args
+        root l2c-path cmd-in s @ sn @ cmd_arg "--no-cache" cmd_arg f @ fn @ args
         "-o" cmd_arg o @ on @ cmd_arg "--temp-dir" cmd_arg o @ on @ "_tmp" str_cat cmd_arg run
-        code if "build/l2c " s @ sn @ str_cat " failed:\n" str_cat err str_cat fail-test end
+        code if l2c-path " " str_cat s @ sn @ str_cat " failed:\n" str_cat err str_cat fail-test end
     end
 end
 
-#run-both [*, source, source_len, args, args_len, compiler, compiler_len | by_path] -> [*, out, out_len | rc]
-# The program built by l2c and by the stage 1 compiler run with the
-# arguments (split at spaces), from the root: the same stdout and status.
-# The stage 1 program's stdout and status.
-word run-both
+#run-stage1 [*, source, source_len, args, args_len, compiler, compiler_len | by_path] -> [*, out, out_len | rc]
+# The program the stage 1 compiler builds (its assembly assembled and
+# linked by link) run with the arguments (split at spaces), from the
+# root: its stdout and status.
+word run-stage1
     with s sn a an c cn bp in
-        s @ sn @ s @ sn @ path_stem "_l2c" str_cat scratch-path "" build-ref
-        root s @ sn @ path_stem "_l2c" str_cat scratch-path cmd-in a @ an @ args run
-        rep-out
-        with expected expectedn in
-            c @ cn @ s @ sn @ bp @ compile-file ran-ok
-            out s @ sn @ path_stem link
-            with p pn in root p @ pn @ cmd-in a @ an @ args run end
-            rep-out expected @ expectedn @ assert-str=
-            out rc
-        end
+        c @ cn @ s @ sn @ bp @ compile-file ran-ok
+        out s @ sn @ path_stem link
+        with p pn in root p @ pn @ cmd-in a @ an @ args run end
+        out rc
     end
 end
 
@@ -569,7 +569,7 @@ test-each "stage 0 builds agree" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" )
         "selfhost/l2s_min.sl" root-path
         "stage0" lv @ lvn @ "-" "_" replace str_cat scratch-path
         with s sn o on in
-            s @ sn @ o @ on @ lv @ lvn @ " --backend native" str_cat build-ref
+            s @ sn @ o @ on @ lv @ lvn @ " --backend native" str_cat build-with
             o @ on @ s @ sn @ 0 compile-file
             out g_min_dir @ g_min_dirn @ boot-asm assert-str=
         end
@@ -579,7 +579,7 @@ end
 @timeout 300000
 test "a sample program"
     need-min
-    "sample.sl" min-sample write-scratch "" min-s1 0 run-both
+    "sample.sl" min-sample write-scratch "" min-s1 0 run-stage1
     7 assert=
     "five! is 120\n0123456\n# not a comment\n" assert-str=
 end
@@ -621,7 +621,7 @@ end
 
 #norm [*, addr | len] -> [*, addr | len]
 # The text with \r\n read as \n and no newlines at its end (a new string),
-# as the Python test compared outputs.
+# as outputs are compared.
 word norm "\r\n" "\n" replace rstrip-nl end
 
 #one-of? [*, addr, len, words | words_len] -> [* | flag]
@@ -823,8 +823,9 @@ word tree strlist_new -rot "" __tree strlist_sort end
 #program-options [* | flags] -> [* | sl]
 # The options l2s takes from a test's compile_args (a JSON array, or 0):
 # -D and --artifact with their values, and the run-time checks and tables;
-# the options of l2c's optimizer and cache, which l2s does without, are
-# dropped.  0 when another is there (the test is not one l2s builds).
+# the cache's and optimizer's options (--no-cache, --no-auto-inline,
+# --fast-build, --no-dce), which these builds do without, are dropped.  0
+# when another is there (the test is not one l2s builds here).
 word program-options
     with f in
         strlist_new
@@ -1005,8 +1006,8 @@ end
 # A test program (an absolute path) built by stage 1 and run as the test
 # runner does: 0 when it is not one l2s builds (no expected output, a
 # compile error or compile-only test, a Python module it requires
-# missing, a compile flag of l2c's own, stage 1 or ld refusing it), 1 when
-# it prints what it expects, 2 when it does not.
+# missing, a compile flag program-options does not take, stage 1 or ld
+# refusing it), 1 when it prints what it expects, 2 when it does not.
 word check-program
     with s sn in
         s @ sn @ ".sl" strip_suffix drop
@@ -1150,44 +1151,72 @@ word shown-later?
 end
 
 # ---------------------------------------------------------------------------
-#  Comparisons of l2s with l2c
+#  Recorded texts (tools/goldens/test_selfhost.json)
 # ---------------------------------------------------------------------------
 
-#vs-err [*, dir, dir_len, l2c_args, l2c_args_len, l2s_args | l2s_args_len] -> [*]
-# build/l2c and stage 1 (with -I ROOT -I ROOT/stdlib) run in DIR with
-# their arguments (split at spaces): the same stderr and status.
-word vs-err
-    with d dn ca can sa san in
-        d @ dn @ ref-in ca @ can @ args run rep-err
-        d @ dn @ s1-own-in sa @ san @ args run
-        d @ dn @ " " str_cat sa @ san @ str_cat 2swap rep-err 2swap same
+#normed [*, addr | len] -> [*, addr | len]
+# The text as the goldens record it (a new string): the root's path
+# written as <root>, and a test's scratch directory (and the bootstraps'
+# of the runner), build/l2tests/scratch/RUNNER/PID from the root or not,
+# as <scratch>.
+word normed
+    rel-root 2dup "build/l2tests/scratch/" contains? not if ret end
+    "(?:<root>/)?build/l2tests/scratch/[0-9]+/[0-9]+" 0 "<scratch>" re-replace
+end
+
+#gold [*, key, key_len, text | text_len] -> [*]
+# support.sl's golden of the text, normed, under KEY in
+# tools/goldens/test_selfhost.json (L2_UPDATE_GOLDENS=1 records it).
+word gold
+    normed
+    with k kn a an in "test_selfhost" k @ kn @ a @ an @ golden end
+end
+
+#digest [*, addr | len] -> [*, addr | len]
+# The text's 64-bit FNV-1a hash in hexadecimal (a new string).
+word digest fnv1a64 32 strbuf_new swap strbuf_append_hex strbuf_detach end
+
+#summary [*, addr | len] -> [*, addr | len]
+# A long text as a golden records it: its count of lines, its digest and
+# its last line (a new string).
+word summary
+    2dup digest
+    with a n h hn in
+        a @ n @ line-list
+        with sl in
+            sl @ strlist_len int>s " lines, hash " str_cat h @ hn @ str_cat
+            sl @ strlist_len if ", the last: " str_cat sl @ dup strlist_len 1 - strlist_get str_cat end
+            "\n" str_cat
+        end
     end
 end
 
-#stack-check-run [*, dir, dir_len, args | args_len] -> [*]
-# l2c and stage 1 with --no-artifact and the arguments in DIR: the same
-# stderr and status, and stage 1's stdout the stack and extern-type check
-# lines (and the skipped artifact's) of l2c's.
-word stack-check-run
+#brief [*, addr | len] -> [*, addr | len]
+# A text that may be long as a golden records it (normed): itself up to
+# 16 KB, else its summary.
+word brief normed dup 16384 <= if ret end summary end
+
+#keyed [*, addr | len] -> [*, addr | len]
+# A text as part of a golden's key: its newlines written as " / " (a new
+# string).
+word keyed "\n" " / " replace end
+
+#s1-err [*, dir, dir_len, args | args_len] -> [*, addr | len]
+# Stage 1 (with -I ROOT -I ROOT/stdlib) run in DIR with the arguments
+# (split at spaces): its status and stderr (rep-err).
+word s1-err
     with d dn a an in
-        d @ dn @ ref-in "--no-cache --no-artifact" args a @ an @ args run
-        rep-err out
-        with e en o on in
-            d @ dn @ s1-own-in "--no-artifact" cmd_arg a @ an @ args run
-            a @ an @ rep-err e @ en @ same
-            strlist_new o @ on @ line-list
-            with keep sl in
-                sl @ strlist_len upto
-                    sl @ swap strlist_get
-                    with x xn in
-                        x @ xn @ "[stack-check]" starts_with? x @ xn @ "[extern-type-check]" starts_with? or
-                        x @ xn @ "[info] skipped artifact generation" starts_with? or
-                        if keep @ x @ xn @ strlist_push keep swap ! end
-                    end
-                end
-                a @ an @ out line-list joined keep @ joined same
-            end
-        end
+        d @ dn @ s1-own-in a @ an @ args run rep-err
+    end
+end
+
+#stack-check-text [*, dir, dir_len, args | args_len] -> [*, addr | len]
+# Stage 1 with --no-artifact and the arguments in DIR: its status, stderr
+# and stdout (the stack and extern-type check lines) in one text.
+word stack-check-text
+    with d dn a an in
+        d @ dn @ s1-own-in "--no-artifact" cmd_arg a @ an @ args run
+        rep-err "--- stdout\n" str_cat out str_cat
     end
 end
 
@@ -1252,7 +1281,7 @@ test-each "stage 0 builds agree" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" )
         "selfhost/l2s.sl" root-path
         "stage0" lv @ lvn @ "-" "_" replace str_cat scratch-path
         with s sn o on in
-            s @ sn @ o @ on @ lv @ lvn @ " --backend native" str_cat build-ref
+            s @ sn @ o @ on @ lv @ lvn @ " --backend native" str_cat build-with
             o @ on @ s @ sn @ 1 compile-file ran-ok
             out g_l2s_dir @ g_l2s_dirn @ boot-asm assert-str=
         end
@@ -1262,7 +1291,7 @@ end
 @timeout 300000
 test "features"
     need-l2s
-    "selfhost/tests/features.sl" root-path "a b" s1 1 run-both
+    "selfhost/tests/features.sl" root-path "a b" s1 1 run-stage1
     1 assert=
     features-output assert-str=
 end
@@ -1423,47 +1452,66 @@ test "build"
     end
 end
 
+#hash-line [*, sb, path, path_len, text | text_len] -> [* | sb]
+# Appends "PATH HASH" and a newline: the path from the root, the digest
+# of the text normed (a line of a golden of the whole corpus).
+word hash-line
+    with sb p pn t tn in
+        sb @ p @ pn @ rel strbuf_append 32 strbuf_append_char
+        t @ tn @ normed digest strbuf_append 10 strbuf_append_char
+    end
+end
+
 # --emit-tokens: every program of tests/ and the stdlib, and l2s.sl, in
-# two shards.
+# two shards: the hash of each one's status, tokens and stderr.
 @timeout 900000
 test-each "options: --emit-tokens" ( 0 ) ( 1 )
     need-l2s
     with shard in
         "tests" ".sl" files-under "stdlib" ".sl" files-in strlist_extend
-        "selfhost/l2s.sl" root-path strlist_push
-        with sl in
+        "selfhost/l2s.sl" root-path strlist_push 4096 strbuf_new
+        with sl sb in
             sl @ strlist_len upto
                 dup 2 % shard @ == if
                     sl @ swap strlist_get
                     with p pn in
-                        root ref-in "--emit-tokens" cmd_arg p @ pn @ cmd_arg run rep-all
                         root s1-in "--emit-tokens" cmd_arg p @ pn @ cmd_arg run
-                        p @ pn @ rel rep-all vs
+                        sb @ p @ pn @ rep-all hash-line drop
                     end
                 else drop end
             end
+            "--emit-tokens: shard " shard @ int>s str_cat sb @ strbuf_str gold
         end
     end
 end
 
+# --explain CODE for each code of l2s's table (dg-explain in l2s.sl, its
+# lines "~~~ CODE"): its text, starting with the code, as recorded (a hash
+# of each); a near miss and an unknown code.
 @timeout 600000
 test "options: --explain"
     need-l2s
-    "main.c" root-path read-at
-    "diag_explain[] = {" split dup strlist_len 2 assert>=
-    1 strlist_get "\n};" split 0 strlist_get
-    "^    \\{\"([a-z0-9-]+)\",$" REGEX_MULTILINE 1 find-all
-    with codes in
+    "selfhost/l2s.sl" root-path read-at
+    "\nword dg-explain\n" split dup strlist_len 2 assert>=
+    1 strlist_get "\nend\n" split 0 strlist_get
+    "~~~ ([a-z][a-z0-9-]*)\\\\n" 0 1 find-all 4096 strbuf_new
+    with codes sb in
         codes @ strlist_len 100 assert>
-        codes @ "parser-control-mismatc" strlist_push "no-such-code" strlist_push
-        with all in
-            all @ strlist_len upto
-                all @ swap strlist_get
-                with c cn in
-                    root ref-in "--explain" cmd_arg c @ cn @ cmd_arg run rep-all
-                    root s1-in "--explain" cmd_arg c @ cn @ cmd_arg run
-                    c @ cn @ rep-all vs
-                end
+        codes @ strlist_len upto
+            codes @ swap strlist_get
+            with c cn in
+                root s1-in "--explain" cmd_arg c @ cn @ cmd_arg run
+                c @ cn @ rep-all labelled c @ cn @ "exit 0\n--- stdout\n" c @ cn @ str_cat "\n" str_cat labelled
+                assert-starts-with
+                sb @ c @ cn @ strbuf_append 32 strbuf_append_char rep-all digest strbuf_append 10 strbuf_append_char drop
+            end
+        end
+        "--explain: the table's codes" sb @ strbuf_str gold
+        "parser-control-mismatc" "no-such-code"
+        2 for
+            with c cn in
+                root s1-in "--explain" cmd_arg c @ cn @ cmd_arg run
+                "--explain " c @ cn @ str_cat rep-all gold
             end
         end
     end
@@ -1475,9 +1523,8 @@ test-each "options: limits" ( "deep.sl" "--ct-max-depth 50 deep.sl" ) ( "k.sl" "
     with f fn o on in
         "deep.sl" "word r r end\ncompile-time r\nword main 0 end\n" write-scratch 2drop
         "k.sl" "const k k\nword main k 0 end\n" write-scratch 2drop
-        scratch ref-in "--no-cache" cmd_arg o @ on @ args run rep-err
         scratch s1-in o @ on @ args run
-        o @ on @ rep-err vs
+        "limits: " o @ on @ str_cat rep-err gold
     end
 end
 
@@ -1489,9 +1536,8 @@ test-each "options: diagnostics as records" ( "const_address_unknown" "json" ) (
         "--diagnostics-format " fm @ fmn @ str_cat " " str_cat nm @ nmn @ str_cat ".sl -o " str_cat
         "x" scratch-path str_cat
         with a an in
-            "tests/general" root-path ref-in "--no-cache" cmd_arg a @ an @ args run rep-err
             "tests/general" root-path s1-in "-I" cmd_arg root cmd_arg a @ an @ args run
-            a @ an @ rep-err vs
+            "diagnostics as records: " nm @ nmn @ str_cat " " str_cat fm @ fmn @ str_cat rep-err gold
         end
     end
 end
@@ -1539,8 +1585,8 @@ test-each "lints"
     need-l2s
     with d dn a an in
         "refs.sl" "import stdlib.sl\nword f dupp frob &mian end\nword main 0 end\n" write-scratch 2drop
-        dn @ if d @ dn @ root-path else scratch end
-        "--no-cache --no-artifact " a @ an @ str_cat "--no-artifact " a @ an @ str_cat vs-err
+        dn @ if d @ dn @ root-path else scratch end "--no-artifact " a @ an @ str_cat s1-err
+        "lints: " d @ dn @ str_cat " " str_cat a @ an @ str_cat 2swap gold
     end
 end
 
@@ -1553,8 +1599,10 @@ test "stack checks: the cases"
             sl @ swap strlist_get path_base
             2dup "effects_compile_time.sl" streq if 2drop else
                 with nm nmn in
-                    "tools/stack_check_cases" root-path nm @ nmn @ stack-check-run
-                    "tools/stack_check_cases" root-path nm @ nmn @ " --check-rstack" str_cat stack-check-run
+                    "stack checks: the cases: " nm @ nmn @ str_cat
+                    "tools/stack_check_cases" root-path nm @ nmn @ stack-check-text gold
+                    "stack checks: the cases: " nm @ nmn @ str_cat " --check-rstack" str_cat
+                    "tools/stack_check_cases" root-path nm @ nmn @ " --check-rstack" str_cat stack-check-text gold
                 end
             end
         end
@@ -1574,15 +1622,14 @@ test-each "stack checks"
     with d dn a an in
         "first.sl" "import stdlib.sl\n# bad [* | a] -> [*]\nword bad dup end\nword main frob 0 end\n"
         write-scratch 2drop
-        dn @ if d @ dn @ root-path else scratch end a @ an @ stack-check-run
+        "stack checks: " d @ dn @ str_cat " " str_cat a @ an @ str_cat
+        dn @ if d @ dn @ root-path else scratch end a @ an @ stack-check-text gold
     end
 end
 
 @timeout 300000
 test "housekeeping: --check-integrity"
     need-l2s
-    root ref-in "--check-integrity" cmd_arg run
-    rep-all "exit 0\n--- stdout\nok\n--- stderr\n" assert-str=
     root s1-in "--check-integrity" cmd_arg run
     rep-all "exit 0\n--- stdout\nok\n--- stderr\n" assert-str=
 end
@@ -1593,7 +1640,7 @@ end
 # status and output, then the tree left, in one text.
 word clean-runs
     with d dn p pn in
-        "build/sub/deep/c" "build/a" "kept/build/l2c" "kept/build/x/y" "t/elsewhere/z"
+        "build/sub/deep/c" "build/a" "kept/build/out" "kept/build/x/y" "t/elsewhere/z"
         5 for d @ dn @ 2swap path_join "x" write-at end
         256 strbuf_new
         d @ dn @ p @ pn @ cmd-in "--clean" cmd_arg run rep-all strbuf_append
@@ -1609,8 +1656,7 @@ end
 @timeout 300000
 test "housekeeping: --clean"
     need-l2s
-    "c" scratch-path ref-path clean-runs
-    "s" scratch-path s1 clean-runs assert-str=
+    "--clean" "s" scratch-path s1 clean-runs gold
 end
 
 #annotations [*, addr | len] -> [* | sl]
@@ -1628,13 +1674,11 @@ end
 @timeout 300000
 test "housekeeping: --annotate-asm"
     need-l2s
-    "tests" root-path ref-in "--no-cache fib.sl --emit-asm --annotate-asm -o" args "fib0.asm" scratch-path cmd_arg
-    run ran-ok
     "tests" root-path s1-own-in "fib.sl --emit-asm --annotate-asm -o" args "fib1.asm" scratch-path cmd_arg
     run ran-ok
-    "fib0.asm" scratch-path read-at annotations "fib1.asm" scratch-path read-at annotations
+    "fib1.asm" scratch-path read-at annotations
     "tests/fib.sl" root-path read-at line-list strlist_new
-    with c s src bad in
+    with s src bad in
         # (each comment of l2s's is the source line it names)
         s @ strlist_len upto
             s @ swap strlist_get
@@ -1654,9 +1698,8 @@ test "housekeeping: --annotate-asm"
             end
         end
         bad @ joined "" assert-str=
-        # (l2c's comments are some of l2s's: its optimizer merges some
-        # lines' code)
-        c @ s @ missing-of "" assert-str=
+        # (the lines named: some lines' code is merged by the optimizer)
+        "--annotate-asm: tests/fib.sl" s @ joined gold
         # (none twice)
         s @ strlist_len s @ sorted-unique strlist_len assert=
     end
@@ -1678,15 +1721,15 @@ word c-source
     "import stdlib.sl\nextern int puts(char* s)\nextern long strlen(char* s)\nword main \"hi\" drop puts drop \"abc\" drop strlen puti cr 0 end\n"
 end
 
-#pie-case [*, dir, dir_len, name, name_len, options, options_len | l2s] -> [*, addr | len]
-# l2c or stage 1 builds the program NAME in DIR with the options: its
-# output and status run there, and whether `file` calls it a pie
-# executable, in one text.
+#pie-case [*, dir, dir_len, name, name_len, options | options_len] -> [*, addr | len]
+# Stage 1 builds the program NAME in DIR with the options: its output and
+# status run there, and whether `file` calls it a pie executable, in one
+# text.
 word pie-case
-    with d dn nm nmn o on l in
-        "p" l @ int>s str_cat scratch-path
+    with d dn nm nmn o on in
+        "p" scratch-path
         with p pn in
-            l @ if d @ dn @ s1-own-in else d @ dn @ ref-in "--no-cache" cmd_arg end
+            d @ dn @ s1-own-in
             nm @ nmn @ cmd_arg o @ on @ args "-o" cmd_arg p @ pn @ cmd_arg run ran-ok
             scratch "file" cmd-in "-b" cmd_arg p @ pn @ cmd_arg run out "pie executable" contains?
             d @ dn @ p @ pn @ cmd-in 30000 cmd_timeout run
@@ -1705,9 +1748,8 @@ test-each "--pie and --libc" ( "" "c.sl" ) ( "tests" "fib.sl" ) ( "examples" "ga
             "" "--pie" "--libc" "--libc --pie"
             4 for
                 with o on in
-                    w @ wn @ nm @ nmn @ o @ on @ 0 pie-case
-                    nm @ nmn @ " " str_cat o @ on @ str_cat
-                    w @ wn @ nm @ nmn @ o @ on @ 1 pie-case vs
+                    "--pie and --libc: " nm @ nmn @ str_cat " " str_cat o @ on @ str_cat
+                    w @ wn @ nm @ nmn @ o @ on @ pie-case brief gold
                 end
             end
         end
@@ -1720,9 +1762,8 @@ test "--pie and --libc: a library calling C functions, --libc --ct-run-main"
     "c.sl" c-source write-scratch 2drop
     scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "c.sl --artifact shared -o" args
     "libc1.so" scratch-path cmd_arg run ran-ok
-    scratch ref-in "c.sl --libc --ct-run-main" args run rep-err
     scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "c.sl --libc --ct-run-main" args run
-    "--libc --ct-run-main" rep-err vs
+    "--pie and --libc: c.sl --libc --ct-run-main" rep-err gold
 end
 
 #beside-stdlib [*] -> [*]
@@ -1733,28 +1774,28 @@ word beside-stdlib
     scratch "cp " s1 q str_cat " l2s && ln -s " str_cat "stdlib" root-path q str_cat " stdlib" str_cat shell
 end
 
+# --docs (the whole stdlib's listing: its summary, brief), a query and a
+# query nothing matches.
 @timeout 300000
 test-each "docs" ( "" ) ( "--docs-query;list" ) ( "--docs-query;nothing such" )
     need-l2s
     with x xn in
         beside-stdlib
-        scratch ref-in "--docs" cmd_arg x @ xn @ semi-args run rep-all
         scratch "l2s" scratch-path cmd-in "--docs" cmd_arg x @ xn @ semi-args run
-        x @ xn @
+        "docs: " x @ xn @ str_cat
         "exit " rc int>s str_cat "\n--- stdout\n" str_cat
-        out "stdlib" scratch-path "stdlib" root-path replace str_cat "--- stderr\n" str_cat err str_cat
-        vs
+        out "stdlib" scratch-path "stdlib" root-path replace brief str_cat
+        "--- stderr\n" str_cat err str_cat
+        gold
     end
 end
 
-# (the Python compiler's options, gone with it: unknown to both)
+# (the Python compiler's options, gone with it: unknown to l2s)
 @timeout 300000
 test-each "docs: --docs-html and --docs-serve" ( "--docs-html" ) ( "--docs-serve" )
     need-l2s
     with o on in
         beside-stdlib
-        scratch ref-in o @ on @ cmd_arg "x.html" cmd_arg run
-        code 0 assert!= err "unknown option: " o @ on @ str_cat assert-contains
         scratch "l2s" scratch-path cmd-in o @ on @ cmd_arg "x.html" cmd_arg run
         code 0 assert!= err "unknown option: " o @ on @ str_cat assert-contains
     end
@@ -1764,19 +1805,11 @@ end
 test-each "--backend" ( "nasm" ) ( "keystone" ) ( "native" ) ( "bogus" )
     need-l2s
     with c cn in
-        "tests" root-path ref-in "--no-cache fib.sl --backend" args c @ cn @ cmd_arg "-o" cmd_arg
-        "c" scratch-path cmd_arg run
-        rc err
-        with erc e en in
-            "tests" root-path s1-own-in "fib.sl --backend" args c @ cn @ cmd_arg "-o" cmd_arg
-            "s" scratch-path cmd_arg run
-            rc erc @ assert=
-            erc @ if
-                err e @ en @ assert-str=
-            else
-                root "s" scratch-path cmd-in run out
-                root "c" scratch-path cmd-in run out assert-str=
-            end
+        "tests" root-path s1-own-in "fib.sl --backend" args c @ cn @ cmd_arg "-o" cmd_arg
+        "s" scratch-path cmd_arg run
+        "--backend " c @ cn @ str_cat rep-err gold
+        code 0 == if
+            root "s" scratch-path cmd-in run out norm "tests/fib.expected" root-path read-at norm assert-str=
         end
     end
 end
@@ -1848,7 +1881,7 @@ end
 # functions or for --artifact obj; the programs run as nasm's do, and an
 # object's .text, .data, .bss size and relocations are nasm's (byte for
 # byte only with the nasm the own assembler's encodings are of: NASM 2.x,
-# nasm-reference?; else that part is left out, as the Python test did).
+# nasm-reference?; else that part is left out).
 @timeout 300000
 test-each "native backend" ( "tests/fib.sl" ) ( "tests/alloc.sl" ) ( "tests/general/hash_test.sl" )
     ( "tests/general/threads_test.sl" ) ( "tests/general/extern_implicit_int.sl" )
@@ -2013,12 +2046,12 @@ word repl-session
 end
 
 #repl-run [*, prog, prog_len, input | input_len] -> [*, addr | len]
-# PROG --repl in the scratch directory with the input: its stdout (l2s's
-# prompt written as l2c's), status, and whether it wrote to stderr.
+# PROG --repl in the scratch directory with the input: its stdout,
+# status, and whether it wrote to stderr.
 word repl-run
     with p pn t tn in
         scratch p @ pn @ cmd-in "--repl" cmd_arg t @ tn @ cmd_stdin 120000 cmd_timeout run
-        rep-out "(l2s)" "(l2c)" replace "stderr: " str_cat err nip 0 != int>s str_cat
+        rep-out "stderr: " str_cat err nip 0 != int>s str_cat
     end
 end
 
@@ -2027,9 +2060,8 @@ test-each "repl" ( "" ) ( ":quit\n:stack\n" ) ( "frobnicate\n:stack\n4 sq\n:stac
     need-l2s
     with t tn in
         beside-stdlib
-        ref-path repl-session t @ tn @ str_cat repl-run
-        t @ tn @
-        "l2s" scratch-path repl-session t @ tn @ str_cat repl-run vs
+        "repl: " t @ tn @ keyed str_cat
+        "l2s" scratch-path repl-session t @ tn @ str_cat repl-run gold
     end
 end
 
@@ -2041,7 +2073,7 @@ word repl-run-with
         scratch p @ pn @ cmd-in a @ an @ semi-args
         col @ if "L2_FORCE_COLOR" "1" cmd_env end
         t @ tn @ cmd_stdin 120000 cmd_timeout run
-        rep-out "(l2s)" "(l2c)" replace "stderr: " str_cat err nip 0 != int>s str_cat
+        rep-out "stderr: " str_cat err nip 0 != int>s str_cat
     end
 end
 
@@ -2067,17 +2099,17 @@ test-each "repl commands"
     with aa an col ia in_ in
         beside-stdlib
         repl-files
-        ref-path aa @ an @ col @ ia @ in_ @ repl-run-with
-        ia @ in_ @
-        "l2s" scratch-path aa @ an @ col @ ia @ in_ @ repl-run-with vs
+        "repl commands: " aa @ an @ str_cat " " str_cat col @ int>s str_cat " " str_cat ia @ in_ @ keyed str_cat
+        "l2s" scratch-path aa @ an @ col @ ia @ in_ @ repl-run-with gold
     end
 end
 
 #vb-report [*, prog, prog_len, file, file_len, level | level_len] -> [*, addr | len]
 # PROG's -v LEVEL report of the file's compile (its assembly written to
 # the scratch directory): the [vN] lines, their times as T, without the
-# steps only one compiler reports and the asm post-opt's counts (of its
-# own assembly).
+# summary's figures of the build's steps (load, parse, compilation,
+# assembly size, backend, assemble, link, total) and the asm post-opt's
+# counts (ao-report's).
 word vb-report
     with p pn f fn l ln in
         scratch p @ pn @ cmd-in f @ fn @ root-path cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg
@@ -2099,8 +2131,7 @@ word vb-report
 end
 
 # -v 2 to 4 (the definitions, the passes, the ops emitted and the
-# passes' diffs) as l2c's, on programs whose ops l2s keeps as l2c's (a
-# list literal, a match and a variadic call's count are l2s's own code).
+# passes' diffs) as recorded (brief).
 @timeout 600000
 test-each "verbose levels"
     ( "tests/general/for_with_unroll.sl" "4" ) ( "tests/general/goto.sl" "4" )
@@ -2110,10 +2141,9 @@ test-each "verbose levels"
     need-l2s
     with f fn l ln in
         beside-stdlib
-        ref-path f @ fn @ l @ ln @ vb-report
+        "l2s" scratch-path f @ fn @ l @ ln @ vb-report
         2dup "[v1] definitions: " assert-contains
-        f @ fn @
-        "l2s" scratch-path f @ fn @ l @ ln @ vb-report vs
+        "verbose levels: " f @ fn @ str_cat " -v " str_cat l @ ln @ str_cat 2swap brief gold
     end
 end
 
@@ -2139,20 +2169,18 @@ word ao-report
     end
 end
 
-# The asm post-opt's counts as l2c's, whose pass is over the whole text
-# once the dead code is gone: the code of the words dropped not counted, a
-# jump to the word written next gone (programs whose code l2s writes as
-# l2c's, with data: l2c's empty data has a label the pass drops).
+# The asm post-opt's counts as recorded: its pass is over the whole text
+# once the dead code is gone (the code of the words dropped not counted, a
+# jump to the word written next gone).
 @timeout 600000
 test-each "asm post-opt counts"
     ( "examples/calc.sl" "4" ) ( "tests/general/bigint_test.sl" "2" ) ( "tests/general/vt_screen.sl" "2" )
     need-l2s
     with f fn l ln in
         beside-stdlib
-        ref-path f @ fn @ l @ ln @ ao-report
+        "l2s" scratch-path f @ fn @ l @ ln @ ao-report
         2dup "[v1] asm post-opt: " assert-contains
-        f @ fn @
-        "l2s" scratch-path f @ fn @ l @ ln @ ao-report vs
+        "asm post-opt counts: " f @ fn @ str_cat " -v " str_cat l @ ln @ str_cat 2swap gold
     end
 end
 
@@ -2179,9 +2207,9 @@ word diag-run
     end
 end
 
-# Diagnostics in l2c's colours (L2_FORCE_COLOR, CLICOLOR_FORCE, NO_COLOR,
-# CLICOLOR, else whether stderr is a terminal), byte for byte, and the
-# warning of an extern declared again with another signature.
+# Diagnostics in colour or not (L2_FORCE_COLOR, CLICOLOR_FORCE, NO_COLOR,
+# CLICOLOR, else whether stderr is a terminal), byte for byte as recorded,
+# and the warning of an extern declared again with another signature.
 @timeout 300000
 test-each "diagnostics"
     ( "err.sl" "L2_FORCE_COLOR" "1" ) ( "err.sl" "CLICOLOR_FORCE" "1" ) ( "err.sl" "L2_FORCE_COLOR" "0" )
@@ -2190,9 +2218,8 @@ test-each "diagnostics"
     with f fn k kn v vn in
         beside-stdlib
         diag-files
-        ref-path f @ fn @ k @ kn @ v @ vn @ diag-run
-        f @ fn @
-        "l2s" scratch-path f @ fn @ k @ kn @ v @ vn @ diag-run vs
+        "diagnostics: " f @ fn @ str_cat " " str_cat k @ kn @ str_cat "=" str_cat v @ vn @ str_cat
+        "l2s" scratch-path f @ fn @ k @ kn @ v @ vn @ diag-run gold
     end
 end
 
@@ -2201,8 +2228,7 @@ test "--ct-break"
     need-l2s
     "ct_store_values.sl --no-artifact --ct-break ct-store-set --ct-break _ct-store-save"
     with a an in
-        "tests/ct" root-path ref-in a @ an @ args "--no-cache" cmd_arg run err
-        "tests/ct" root-path s1-own-in a @ an @ args run err 2swap assert-str=
+        "tests/ct" root-path s1-own-in a @ an @ args run "--ct-break" err gold
     end
 end
 
@@ -2214,8 +2240,8 @@ word digits?
 end
 
 #profile-rows [*, addr | len] -> [*, addr | len]
-# A --ct-profile report as the Python test compared them: its head lines,
-# then each word's calls and name, sorted (the times, and the order they
+# A --ct-profile report as the goldens record it: its head lines, then
+# each word's calls and name, sorted (the times, and the order they
 # decide, are the clock's).
 word profile-rows
     line-list strlist_new strlist_new
@@ -2239,14 +2265,14 @@ word profile-rows
     end
 end
 
-#ct-profile-case [*, where, where_len | l2s] -> [*, addr | len]
-# l2c or stage 1 with --ct-profile (to stderr, stdout or a file) on
+#ct-profile-case [*, where | where_len] -> [*, addr | len]
+# Stage 1 with --ct-profile (to stderr, stdout or a file) on
 # tests/ct/ct_store_values.sl: the rows of each stream and of the file,
 # and the status, in one text.
 word ct-profile-case
-    with w wn l in
+    with w wn in
         "p.txt" scratch-path unlink drop
-        "tests/ct" root-path l @ if s1-own-in else ref-in "--no-cache" cmd_arg end
+        "tests/ct" root-path s1-own-in
         "--ct-profile" cmd_arg w @ wn @ args "ct_store_values.sl --no-artifact" args run
         "exit " rc int>s str_cat "\n--- stderr\n" str_cat err profile-rows str_cat
         "--- stdout\n" str_cat out profile-rows str_cat
@@ -2260,7 +2286,7 @@ test-each "--ct-profile" ( "" ) ( "stdout" ) ( "FILE" )
     with w wn in
         w @ wn @ "FILE" streq if "p.txt" scratch-path else w @ wn @ end
         with x xn in
-            x @ xn @ 0 ct-profile-case w @ wn @ x @ xn @ 1 ct-profile-case vs
+            "--ct-profile: " w @ wn @ str_cat x @ xn @ ct-profile-case gold
         end
     end
 end
@@ -2291,12 +2317,11 @@ end
 @timeout 300000
 test "--debug"
     need-l2s
-    "tests" root-path ref-in "--no-cache fib.sl --debug -o" args "c" scratch-path cmd_arg run ran-ok
     "tests" root-path s1-own-in "fib.sl --debug -o" args "s" scratch-path cmd_arg run ran-ok
-    "c" scratch-path dwarf-lines "s" scratch-path dwarf-lines
-    with c s in
-        c @ strlist_len 0 assert>
-        c @ s @ missing-of "" assert-str=
+    "s" scratch-path dwarf-lines
+    with s in
+        s @ strlist_len 0 assert>
+        "--debug: the lines of tests/fib.sl" s @ joined gold
     end
     "tests" root-path s1-own-in "fib.sl -o" args "p" scratch-path cmd_arg run
     code 0 assert=
@@ -2314,35 +2339,31 @@ test-each "--debug: --run and --dbg without an executable" ( "--dbg --no-artifac
     ( "--run --artifact obj" ) ( "--dbg --artifact static" )
     need-l2s
     with x xn in
-        "tests" root-path ref-in "--no-cache fib.sl" args x @ xn @ args "-o" cmd_arg "x" scratch-path cmd_arg run
-        rep-err x @ xn @
         "tests" root-path s1-own-in "fib.sl" args x @ xn @ args "-o" cmd_arg "x" scratch-path cmd_arg run
-        rep-err vs
+        "--debug: " x @ xn @ str_cat rep-err gold
     end
 end
 
-#coverage-of [* | l2s] -> [*, report, report_len, points | points_len]
-# l2c or stage 1 builds tests/fib.sl with --coverage, the program runs and
-# writes l2cov.out: the coverage tool's (tools/l2cov.sl) report, and the points of the program
-# its covmap lists (sorted, each once, a line each).
+#coverage-of [*] -> [*, report, report_len, points | points_len]
+# Stage 1 builds tests/fib.sl with --coverage, the program runs and writes
+# l2cov.out: the coverage tool's (tools/l2cov.sl) report, and the points
+# of the program its covmap lists (sorted, each once, a line each).
 word coverage-of
-    with l in
-        l @ if "s" else "c" end scratch-path
-        with p pn in
-            scratch l @ if s1-own-in else ref-in "--no-cache" cmd_arg end
-            "tests/fib.sl" root-path cmd_arg "--coverage -o" args p @ pn @ cmd_arg run ran-ok
-            "l2cov.out" scratch-path unlink drop
-            scratch p @ pn @ cmd-in run code 0 assert=
-            "l2cov.out" scratch-path exists? assert-true
-            l2cov-cmd p @ pn @ cmd_arg "l2cov.out" scratch-path cmd_arg run
-            out
-            p @ pn @ ".covmap" str_cat read-at line-list strlist_new
-            with sl keep in
-                sl @ strlist_len upto
-                    sl @ swap strlist_get 2dup "/tests/fib.sl" contains? if keep @ -rot strlist_push keep swap ! else 2drop end
-                end
-                keep @ sorted-unique joined
+    "s" scratch-path
+    with p pn in
+        scratch s1-own-in
+        "tests/fib.sl" root-path cmd_arg "--coverage -o" args p @ pn @ cmd_arg run ran-ok
+        "l2cov.out" scratch-path unlink drop
+        scratch p @ pn @ cmd-in run code 0 assert=
+        "l2cov.out" scratch-path exists? assert-true
+        l2cov-cmd p @ pn @ cmd_arg "l2cov.out" scratch-path cmd_arg run
+        out
+        p @ pn @ ".covmap" str_cat read-at line-list strlist_new
+        with sl keep in
+            sl @ strlist_len upto
+                sl @ swap strlist_get 2dup "/tests/fib.sl" contains? if keep @ -rot strlist_push keep swap ! else 2drop end
             end
+            keep @ sorted-unique joined
         end
     end
 end
@@ -2350,21 +2371,19 @@ end
 @timeout 300000
 test "--coverage"
     need-l2s
-    0 coverage-of 1 coverage-of
-    with cr crn cp cpn sr srn sp spn in
-        cr @ crn @ "lines" assert-contains
-        sr @ srn @ cr @ crn @ assert-str=
-        sp @ spn @ cp @ cpn @ assert-str=
+    coverage-of
+    with sr srn sp spn in
+        sr @ srn @ "lines" assert-contains
+        "--coverage: the report" sr @ srn @ gold
+        "--coverage: the points" sp @ spn @ gold
     end
 end
 
 @timeout 300000
 test "--coverage without an executable"
     need-l2s
-    "tests" root-path ref-in "--no-cache fib.sl --coverage --artifact obj -o" args "x.o" scratch-path cmd_arg run
-    rep-err
     "tests" root-path s1-own-in "fib.sl --coverage --artifact obj -o" args "x.o" scratch-path cmd_arg run
-    rep-err 2swap assert-str=
+    "--coverage --artifact obj" rep-err gold
 end
 
 #busy-source [*] -> [*, addr | len]
@@ -2426,14 +2445,8 @@ test-each "--hot-words" ( "hot.txt" ) ( "missing.txt" )
     with h hn in
         "busy.sl" busy-source write-scratch 2drop
         "hot.txt" "# hot\nspin\n" write-scratch 2drop
-        scratch ref-in "--no-cache busy.sl --hot-words" args h @ hn @ cmd_arg "-o h" args run
-        rc err
-        with erc e en in
-            scratch s1-own-in "busy.sl --hot-words" args h @ hn @ cmd_arg "-o h" args run
-            rc erc @ assert=
-            err "[error]" count_of e @ en @ "[error]" count_of assert=
-            erc @ if err e @ en @ assert-str= end
-        end
+        scratch s1-own-in "busy.sl --hot-words" args h @ hn @ cmd_arg "-o h" args run
+        "--hot-words " h @ hn @ str_cat rep-err gold
     end
 end
 
@@ -2481,16 +2494,18 @@ word watch-until
     end
 end
 
-#watch-log [*, dir, dir_len | l2s] -> [*, addr | len]
-# l2c (with -I ROOT -I ROOT/stdlib) or stage 1 runs --watch on a program
-# in DIR, which then changes: a file under build/, under a hidden
-# directory, then under sub/, then the program itself.  The [watch] lines
-# it wrote, a line each.
+#watch-log [*, dir | dir_len] -> [*, addr | len]
+# Stage 1 runs --watch on a program in DIR (the stdlib found from its
+# root, an -I directory of the scratch one's with a file of its own),
+# which then changes: a file under build/, under a hidden directory, then
+# under sub/, then the program itself.  The [watch] lines it wrote, a line
+# each.
 word watch-log
-    with d dn l in
+    with d dn in
         "sub" "build" ".hidden" 3 for d @ dn @ 2swap path_join "x.sl" path_join "" write-at end
+        "inc/y.sl" scratch-path "" write-at
         d @ dn @ "a.sl" path_join "import stdlib/stdlib.sl\nword main 7 puti cr 0 end\n" write-at
-        l @ if d @ dn @ s1-own-in else d @ dn @ ref-in "--no-cache" cmd_arg own end
+        d @ dn @ s1-in "-I" cmd_arg "inc" scratch-path cmd_arg
         "a.sl --watch -o prog" args
         open_pipe "/dev/null" O_RDWR 0 open_file
         with cmd r w nul in
@@ -2515,13 +2530,14 @@ end
 
 # --watch builds, then builds again each time a .sl file under the
 # source's directory or an -I directory changes (its build and hidden
-# directories left out), with l2c's messages and count of files.
+# directories left out), with its messages and count of files as
+# recorded.
 @timeout 400000
 test "--watch"
     need-l2s
-    "c" scratch-path 0 watch-log
+    "s" scratch-path watch-log
     2dup "[watch] sub/x.sl changed; building again" assert-contains
-    "s" scratch-path 1 watch-log 2swap assert-str=
+    "--watch" 2swap gold
 end
 
 #preview-lines [*, addr | len] -> [*, addr | len]
@@ -2563,9 +2579,9 @@ word rsplit3
 end
 
 #macro-profile-rows [*, addr | len] -> [*, addr | len]
-# A --macro-profile report as the Python test compared them: its first
-# row, then the others sorted, each without its last three fields (its
-# times; the order of the rows they decide is the clock's).
+# A --macro-profile report as the goldens record it: its first row, then
+# the others sorted, each without its last three fields (its times; the
+# order of the rows they decide is the clock's).
 word macro-profile-rows
     line-list strlist_new
     with sl rows in
@@ -2580,14 +2596,14 @@ word macro-profile-rows
     end
 end
 
-#macro-profile-case [*, dir, dir_len, name, name_len, where, where_len | l2s] -> [*, addr | len]
-# l2c or stage 1 with --macro-profile (to stderr, stdout or a file) on the
+#macro-profile-case [*, dir, dir_len, name, name_len, where | where_len] -> [*, addr | len]
+# Stage 1 with --macro-profile (to stderr, stdout or a file) on the
 # program NAME in DIR: the rows of each stream and of the file, and
 # whether stdout says it wrote the file, in one text.
 word macro-profile-case
-    with d dn nm nmn w wn l in
+    with d dn nm nmn w wn in
         "p.txt" scratch-path unlink drop
-        d @ dn @ l @ if s1-own-in else ref-in "--no-cache" cmd_arg end
+        d @ dn @ s1-own-in
         nm @ nmn @ cmd_arg "--no-artifact --macro-profile" args w @ wn @ args run
         "--- stderr\n" err macro-profile-rows str_cat "\n--- stdout\n" str_cat out macro-profile-rows str_cat
         "\n--- file\n" str_cat "p.txt" read-scratch macro-profile-rows str_cat
@@ -2602,14 +2618,13 @@ test-each "--macro-preview and --macro-profile" ( "tests" "fib.sl" ) ( "tests/ct
     with d dn nm nmn in
         d @ dn @ root-path
         with w wn in
-            w @ wn @ ref-in nm @ nmn @ cmd_arg "--no-cache --no-artifact --macro-preview" args run err preview-lines
-            w @ wn @ s1-own-in nm @ nmn @ cmd_arg "--no-artifact --macro-preview" args run err preview-lines
-            2swap assert-str=
+            "--macro-preview: " d @ dn @ str_cat "/" str_cat nm @ nmn @ str_cat
+            w @ wn @ s1-own-in nm @ nmn @ cmd_arg "--no-artifact --macro-preview" args run err preview-lines gold
             "" "stdout" "p.txt" scratch-path
             3 for
                 with x xn in
-                    w @ wn @ nm @ nmn @ x @ xn @ 0 macro-profile-case
-                    x @ xn @ w @ wn @ nm @ nmn @ x @ xn @ 1 macro-profile-case vs
+                    "--macro-profile: " d @ dn @ str_cat "/" str_cat nm @ nmn @ str_cat " " str_cat x @ xn @ normed str_cat
+                    w @ wn @ nm @ nmn @ x @ xn @ macro-profile-case gold
                 end
             end
         end
@@ -2644,16 +2659,14 @@ end
 test "--macro-preview: a macro named in a macro's body"
     need-l2s
     "nested.sl" nested-source write-scratch 2drop
-    scratch ref-in "nested.sl --no-cache --macro-preview -o nested_c" args run err preview-lines
     scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "nested.sl --macro-preview -o nested_s" args run
-    err preview-lines 2swap assert-str=
+    "--macro-preview: nested.sl" err preview-lines gold
     scratch "nested_s" scratch-path cmd-in run out
-    2dup split_ws " " join "7 105 1007 10 206 13 17" assert-str=
-    scratch "nested_c" scratch-path cmd-in run out assert-str=
+    split_ws " " join "7 105 1007 10 206 13 17" assert-str=
 end
 
 # ---------------------------------------------------------------------------
-#  Assembly compared word by word (l2test's golden-asm way)
+#  The assembly of a program's words (l2test's golden-asm way)
 # ---------------------------------------------------------------------------
 
 #safe-label [*, name | name_len] -> [*, addr | len]
@@ -2713,50 +2726,24 @@ word number-of
     end
 end
 
-#renumber [*, nums, line, line_len, re | mode] -> [*, nums, addr | len]
-# The line with each label the regex matches numbered in order of first
-# sight (nums keeps the numbers given).  Mode 0: golden-asm's (PREFIX_N
-# of L_..., str and flt); 1: the stack cache test's (syscall and bss_list
-# too, a match followed by a letter or digit not taken, and __inlN,
-# __unrN); 2: the SSA test's (KIND#N; str and S one kind).
+#renumber [*, nums, line, line_len | re] -> [*, nums, addr | len]
+# The line with each label the regex matches (golden-asm's: PREFIX_N of
+# L_..., str and flt) numbered in order of first sight (nums keeps the
+# numbers given).
 word renumber
-    with nums a n re mode in
+    with nums a n re in
         n @ 16 + strbuf_new 0
         with sb pos in
             while pos @ n @ <= if re @ a @ n @ pos @ regex_search_from else 0 end do
                 re @ 0 regex_group
                 with ms me in
                     sb @ a @ pos @ + ms @ pos @ - strbuf_append drop
-                    re @ 1 regex_group drop 0 >= if
-                        re @ a @ 1 group re @ a @ 2 group
-                        with g1 g1n g2 g2n in
-                            mode @ 1 == me @ n @ < and if a @ me @ + c@ is_alnum? else 0 end if
-                                # (the lookahead (?=\b|_) fails: the match is not taken)
-                                sb @ a @ ms @ + c@ strbuf_append_char drop
-                                ms @ 1 + pos swap !
-                            else
-                                mode @ 2 == if
-                                    g1 @ g1n @ "str" streq g1 @ g1n @ "S" streq or if "str" else g1 @ g1n @ end
-                                    with kd kdn in
-                                        nums @ kd @ kdn @ g1 @ g1n @ " " str_cat g2 @ g2n @ str_cat number-of
-                                        swap nums swap !
-                                        sb @ kd @ kdn @ strbuf_append "#" strbuf_append swap strbuf_append_int drop
-                                    end
-                                else
-                                    nums @ g1 @ g1n @ g2 @ g2n @ number-of swap nums swap !
-                                    sb @ g1 @ g1n @ strbuf_append "_" strbuf_append swap strbuf_append_int drop
-                                end
-                                me @ pos swap !
-                            end
-                        end
-                    else
-                        re @ a @ 3 group re @ a @ 4 group
-                        with g3 g3n g4 g4n in
-                            nums @ g3 @ g3n @ g4 @ g4n @ number-of swap nums swap !
-                            sb @ "__" strbuf_append g3 @ g3n @ strbuf_append swap strbuf_append_int drop
-                        end
-                        me @ pos swap !
+                    re @ a @ 1 group re @ a @ 2 group
+                    with g1 g1n g2 g2n in
+                        nums @ g1 @ g1n @ g2 @ g2n @ number-of swap nums swap !
+                        sb @ g1 @ g1n @ strbuf_append "_" strbuf_append swap strbuf_append_int drop
                     end
+                    me @ pos swap !
                 end
             end
             pos @ n @ < if sb @ a @ pos @ + n @ pos @ - strbuf_append drop end
@@ -2807,7 +2794,7 @@ word golden-word-asm
                         end
                     end
                     keep @ if
-                        nums @ l @ ln @ rtrim re @ 0 renumber
+                        nums @ l @ ln @ rtrim re @ renumber
                         sb @ -rot strbuf_append 10 strbuf_append_char drop
                         nums swap !
                     end
@@ -2833,151 +2820,14 @@ word pairs-get
     end
 end
 
-#pairs-names [* | pairs] -> [* | sl]
-# The names of a list of name, text pairs, sorted, each once.
-word pairs-names
-    with ps in
-        strlist_new
-        ps @ strlist_len 2 / upto 2 * ps @ swap strlist_get strlist_push end
-        sorted-unique
-    end
-end
-
-#cache-words [*, asm, asm_len, source | source_len] -> [* | pairs]
-# The stack cache test's words(): l2s's string labels (S12) as l2c's
-# (str_12), golden-word-asm, then each w_ block (name, text pairs) with
-# its labels and copies (__inlN, __unrN) numbered in order on its own.
-word cache-words
-    with a an s sn in
-        a @ an @ "\\bS(\\d+)\\b" 0 "str_\\1" re-replace s @ sn @ golden-word-asm line-list
-        strlist_new 0 0 0
-        "\\b(L_[A-Za-z_]*?|str|flt|syscall|bss_list)_(\\d+)|__(inl|unr)(\\d+)" 0 regex_compile
-        strlist_new
-        with sl ps cur curn sb re nums in
-            sl @ strlist_len upto
-                sl @ swap strlist_get
-                with l ln in
-                    l @ ln @ "w_" starts_with? l @ ln @ ":" ends_with? and if
-                        sb @ if ps @ cur @ curn @ strlist_push sb @ strbuf_detach strlist_push ps swap ! end
-                        l @ ln @ 1 - curn swap ! cur swap !
-                        256 strbuf_new sb swap ! strlist_new nums swap !
-                    else
-                        sb @ if
-                            nums @ l @ ln @ re @ 1 renumber
-                            sb @ -rot strbuf_append 10 strbuf_append_char drop nums swap !
-                        end
-                    end
-                end
-            end
-            sb @ if ps @ cur @ curn @ strlist_push sb @ strbuf_detach strlist_push ps swap ! end
-            re @ regex_free
-            ps @
-        end
-    end
-end
-
-#after-underscore [*, addr | len] -> [*, addr | len]
-# The part of the string after its first _ ("" when it has none; a slice).
-word after-underscore 95 str_cut drop 2swap 2drop end
-
-#ssa-words [*, asm, asm_len, source | source_len] -> [* | pairs]
-# The SSA test's words(): the w_ and wr_ blocks of the source's words
-# (name, text pairs), the form's labels L_irN_ as L_ir_, each block's
-# labels and strings numbered in order on its own (KIND#N).
-word ssa-words
-    with a an s sn in
-        strlist_new s @ sn @ word-names
-        with wanted names in
-            names @ strlist_len upto
-                names @ swap strlist_get safe-label wanted @ -rot strlist_push wanted swap !
-            end
-            wanted @
-        end
-        a @ an @ line-list strlist_new 0 0 0
-        "\\b(L_[A-Za-z_]*?|str|flt|S)_?(\\d+)\\b" 0 regex_compile
-        "\\bL_ir\\d+_" 0 regex_compile
-        strlist_new
-        with wanted sl ps cur curn sb re irre nums in
-            sl @ strlist_len upto
-                sl @ swap strlist_get
-                with l ln in
-                    0
-                    ln @ if l @ c@ is_space? not else 0 end if
-                        l @ ln @ asm-head
-                        with h hn hd in
-                            hd @ h @ hn @ "w_" starts_with? h @ hn @ "wr_" starts_with? or and if
-                                drop 1
-                                sb @ if ps @ cur @ curn @ strlist_push sb @ strbuf_detach strlist_push ps swap ! end
-                                0 sb swap !
-                                wanted @ h @ hn @ after-underscore strlist_has? if
-                                    h @ hn @ curn swap ! cur swap !
-                                    256 strbuf_new sb swap ! strlist_new nums swap !
-                                end
-                            else
-                                hd @ not h @ hn @ "L_" starts_with? h @ hn @ "." starts_with? or not or if
-                                    sb @ if ps @ cur @ curn @ strlist_push sb @ strbuf_detach strlist_push ps swap ! end
-                                    0 sb swap !
-                                end
-                            end
-                        end
-                    end
-                    not sb @ 0 != and if
-                        l @ ln @ rtrim irre @ -rot "L_ir_" irre-replace
-                        nums @ -rot re @ 2 renumber
-                        sb @ -rot strbuf_append 10 strbuf_append_char drop nums swap !
-                    end
-                end
-            end
-            sb @ if ps @ cur @ curn @ strlist_push sb @ strbuf_detach strlist_push ps swap ! end
-            re @ regex_free irre @ regex_free
-            ps @
-        end
-    end
-end
-
-#irre-replace [*, re, text, text_len, repl | repl_len] -> [*, addr | len]
-# regex_replace with a compiled regex.
-word irre-replace regex_replace end
-
-#same-words [*, label, label_len, expected, actual | names] -> [*]
-# Each of the words (a list of names) has the same text in both lists of
-# name, text pairs; the label and the word's name name a failure.
-word same-words
-    with l ln e ac nms in
-        nms @ strlist_len upto
-            nms @ swap strlist_get
-            with w wn in
-                l @ ln @ " " str_cat w @ wn @ str_cat
-                ac @ w @ wn @ pairs-get drop e @ w @ wn @ pairs-get drop same
-            end
-        end
-    end
-end
-
-#common-names [*, a | b] -> [* | sl]
-# The names both lists of pairs have, sorted.
-word common-names
-    with a b in
-        strlist_new a @ pairs-names
-        with out an in
-            an @ strlist_len upto
-                an @ swap strlist_get b @ 2 pick 2 pick pairs-get nip nip if out @ -rot strlist_push out swap ! else 2drop end
-            end
-            out @
-        end
-    end
-end
-
-#asm-of [*, dir, dir_len, name, name_len, options, options_len | l2s] -> [*, addr | len]
-# The assembly l2c or stage 1 (with -I ROOT/stdlib, and -I ROOT for l2s)
-# writes for the program NAME in DIR with the options; the test fails
-# when stage 1 fails.
+#asm-of [*, dir, dir_len, name, name_len, options | options_len] -> [*, addr | len]
+# The assembly stage 1 (with -I ROOT/stdlib -I ROOT) writes for the
+# program NAME in DIR with the options; the test fails when stage 1
+# fails.
 word asm-of
-    with d dn nm nmn o on l in
-        d @ dn @ l @ if s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg else ref-in end
-        l @ not if "-I" cmd_arg "stdlib" root-path cmd_arg end
-        nm @ nmn @ cmd_arg "--emit-asm -o -" args o @ on @ args run
-        l @ if ran-ok end
+    with d dn nm nmn o on in
+        d @ dn @ s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
+        nm @ nmn @ cmd_arg "--emit-asm -o -" args o @ on @ args run ran-ok
         out
     end
 end
@@ -3041,7 +2891,7 @@ test "optimizer: its switches"
         "--no-string-dedup"
         8 for
             with o on in
-                scratch "opt.sl" o @ on @ 1 asm-of outs @ o @ on @ strlist_push -rot strlist_push outs swap !
+                scratch "opt.sl" o @ on @ asm-of outs @ o @ on @ strlist_push -rot strlist_push outs swap !
                 scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "--run opt.sl -o opt" args o @ on @ args run
                 o @ on @ out line-list
                 with sl in
@@ -3050,9 +2900,9 @@ test "optimizer: its switches"
                 "9\n6\n9\n" same
             end
         end
-        # (a jmp in tail position, as l2c's at each level, tw noinline so
-        # that it is called and written, not copied into main and left out;
-        # and the copy of sq, not at -O0)
+        # (a jmp in tail position at each level, tw noinline so that it is
+        # called and written, not copied into main and left out; and the
+        # copy of sq, not at -O0)
         outs @ "" pairs-get drop "tw" body "    jmp w_puti" assert-contains
         outs @ "-O0" pairs-get drop "tw" body "    jmp w_puti" assert-contains
         outs @ "" pairs-get drop "main" body "call w_sq" assert-not-contains
@@ -3073,34 +2923,35 @@ test-each "optimizer: --emit-ir" ( "" "opt.sl" ) ( "tests/optimizer" "codegen.sl
         "opt.sl" opt-source write-scratch 2drop
         dn @ if d @ dn @ root-path else scratch end
         with w wn in
-            w @ wn @ ref-in nm @ nmn @ cmd_arg "--emit-ir" cmd_arg run rep-out
-            nm @ nmn @
             w @ wn @ s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg nm @ nmn @ cmd_arg
-            "--emit-ir" cmd_arg run rep-out vs
+            "--emit-ir" cmd_arg run
+            "optimizer: --emit-ir: " d @ dn @ str_cat " " str_cat nm @ nmn @ str_cat rep-out gold
         end
     end
 end
 
-# --emit-ir prints l2c's ops for every program of tests/, extra_tests/,
-# examples/ and docs/ (in four shards).
+# --emit-ir prints the recorded ops for every program of tests/,
+# extra_tests/, examples/ and docs/ (in four shards): the hash of each
+# one's stdout.
 @timeout 1200000
 test-each "--emit-ir" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     need-l2s
     with shard in
         "tests" ".sl" files-under "extra_tests" ".sl" files-under strlist_extend
         "examples" ".sl" files-under strlist_extend "docs" ".sl" files-under strlist_extend
-        with sl in
+        4096 strbuf_new
+        with sl sb in
             sl @ strlist_len 0 assert>
             sl @ strlist_len upto
                 dup 4 % shard @ == if
                     sl @ swap strlist_get
                     with p pn in
-                        root ref-in p @ pn @ cmd_arg "--emit-ir" cmd_arg 60000 cmd_timeout run out
-                        p @ pn @ rel
-                        root s1-in p @ pn @ cmd_arg "--emit-ir" cmd_arg 60000 cmd_timeout run out vs
+                        root s1-in p @ pn @ cmd_arg "--emit-ir" cmd_arg 60000 cmd_timeout run
+                        sb @ p @ pn @ out hash-line drop
                     end
                 else drop end
             end
+            "--emit-ir: shard " shard @ int>s str_cat sb @ strbuf_str gold
         end
     end
 end
@@ -3112,12 +2963,10 @@ word cfg-labels "L_([a-z_]+)_\\d+" 0 "L_\\1_N" re-replace end
 @timeout 300000
 test "--dump-cfg"
     need-l2s
-    root ref-in "selfhost/hello.sl" root-path cmd_arg "--no-artifact --dump-cfg" args "c.dot" scratch-path cmd_arg
-    run ran-ok
     root s1-in "selfhost/hello.sl" root-path cmd_arg "--no-artifact --dump-cfg" args "s.dot" scratch-path cmd_arg
     run ran-ok
     out "[info] wrote " "s.dot" scratch-path str_cat assert-contains
-    "s.dot" read-scratch cfg-labels "c.dot" read-scratch cfg-labels assert-str=
+    "--dump-cfg: selfhost/hello.sl" "s.dot" read-scratch cfg-labels gold
 end
 
 #dce-source [*] -> [*, addr | len]
@@ -3143,17 +2992,12 @@ end
 # The w_ labels the assembly defines, sorted, each once.
 word asm-words "^(w_\\S+):" REGEX_MULTILINE 1 find-all sorted-unique end
 
-#dce-words [*, dir, dir_len, name, name_len, options, options_len | l2s] -> [* | sl]
-# The words l2c (--no-cache) or stage 1 (-I ROOT/stdlib -I ROOT) writes
-# for the program NAME in DIR with the options; the test fails when it
-# fails.
+#dce-words [*, dir, dir_len, name, name_len, options | options_len] -> [* | sl]
+# The words stage 1 (-I ROOT/stdlib -I ROOT) writes for the program NAME
+# in DIR with the options; the test fails when it fails.
 word dce-words
-    with d dn nm nmn o on l in
-        d @ dn @ l @ if
-            s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
-        else
-            ref-in "--no-cache" cmd_arg
-        end
+    with d dn nm nmn o on in
+        d @ dn @ s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
         "--emit-asm -o -" args nm @ nmn @ cmd_arg o @ on @ args run ran-ok
         out asm-words
     end
@@ -3163,15 +3007,15 @@ end
 test "dce"
     need-l2s
     "dce.sl" dce-source write-scratch 2drop
-    scratch "dce.sl" "" 1 dce-words
+    scratch "dce.sl" "" dce-words
     with written in
         "w_main w_used w_pointed w_asm_called w_kept" 32 split_char
         with sl in sl @ strlist_len upto sl @ swap strlist_get written @ -rot strlist_has? assert-true end end
         "w_unused w_unused_too w_tiny w_calls_it" 32 split_char
         with sl in sl @ strlist_len upto sl @ swap strlist_get written @ -rot strlist_has? assert-false end end
-        written @ joined scratch "dce.sl" "" 0 dce-words joined assert-str=
+        "dce: dce.sl" written @ joined gold
     end
-    "w_unused\nw_unused_too\nw_tiny\n" line-list scratch "dce.sl" "--no-dce" 1 dce-words missing-of "" assert-str=
+    "w_unused\nw_unused_too\nw_tiny\n" line-list scratch "dce.sl" "--no-dce" dce-words missing-of "" assert-str=
     scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "--run dce.sl -o dce" args run
     out line-list
     with sl in
@@ -3196,23 +3040,19 @@ test-each "dce: the words of test programs" ( "tests" "hashmap.sl" ) ( "tests/ge
     ( "tests/general" "else_if_chains.sl" )
     need-l2s
     with d dn nm nmn in
-        d @ dn @ root-path nm @ nmn @ "" 1 dce-words but-syscall
-        d @ dn @ root-path nm @ nmn @ "" 0 dce-words but-syscall assert-str=
+        "dce: " d @ dn @ str_cat "/" str_cat nm @ nmn @ str_cat
+        d @ dn @ root-path nm @ nmn @ "" dce-words but-syscall gold
     end
 end
 
-#eliminated [*, dir, dir_len, name, name_len | l2s] -> [*, addr | len]
-# The payloads of the dce.eliminate events l2c (--no-cache) or stage 1
-# (-I ROOT/stdlib -I ROOT) writes for the program NAME in DIR, a line each
-# (with sorted keys: Python's dicts compare so).
+#eliminated [*, dir, dir_len, name | name_len] -> [*, addr | len]
+# The payloads of the dce.eliminate events stage 1 (-I ROOT/stdlib
+# -I ROOT) writes for the program NAME in DIR, a line each (with sorted
+# keys).
 word eliminated
-    with d dn nm nmn l in
+    with d dn nm nmn in
         "dce.jsonl" scratch-path unlink drop
-        d @ dn @ l @ if
-            s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
-        else
-            ref-in "--no-cache" cmd_arg
-        end
+        d @ dn @ s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
         nm @ nmn @ cmd_arg "--no-artifact --events-stream" args "dce.jsonl" scratch-path cmd_arg
         "--events-filter dce.*" args run
         "dce.jsonl" read-scratch line-list 256 strbuf_new
@@ -3233,9 +3073,9 @@ test-each "dce: dce.eliminate" ( "" "dce.sl" ) ( "tests" "core_bitops.sl" ) ( "t
         "dce.sl" dce-source write-scratch 2drop
         dn @ if d @ dn @ root-path else scratch end
         with w wn in
-            w @ wn @ nm @ nmn @ 0 eliminated
+            w @ wn @ nm @ nmn @ eliminated
             dup 0 assert>
-            w @ wn @ nm @ nmn @ 1 eliminated 2swap assert-str=
+            "dce.eliminate: " d @ dn @ str_cat " " str_cat nm @ nmn @ str_cat 2swap gold
         end
     end
 end
@@ -3257,21 +3097,19 @@ end
 end
 
 @timeout 300000
-test-each "stack cache: the builtin syscall" ( 0 ) ( 1 )
+test "stack cache: the builtin syscall"
     need-l2s
-    with l in
-        "sys.sl" sys-source write-scratch 2drop
-        scratch l @ if s1-in else ref-in end "-I" cmd_arg "stdlib" root-path cmd_arg "sys.sl -o sys" args run ran-ok
-        root "sys" scratch-path cmd-in run out "1\n1\n1\n1\n0\n" assert-str=
-    end
+    "sys.sl" sys-source write-scratch 2drop
+    scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "sys.sl -o sys" args run ran-ok
+    root "sys" scratch-path cmd-in run out "1\n1\n1\n1\n0\n" assert-str=
 end
 
-# A plain build's code is l2c's, its stack cache's (values in registers
-# and constants, loop heads, the builtin syscall in place, else-chains to
-# their first if's end, lists, floats from their data): each word the
-# program defines and both write is l2c's word for word (labels and data
-# numbered in order), with the options that turn the cache off (-O0,
-# --no-peephole, --no-auto-inline) and the others.
+# A plain build's stack cache (values in registers and constants, loop
+# heads, the builtin syscall in place, else-chains to their first if's
+# end, lists, floats from their data), and the options that turn the cache
+# off (-O0, --no-peephole, --no-auto-inline) and the others: each program
+# builds with its words written, and codegen.sl's count-in-range keeps a
+# value in r10 with the cache on, not with it off.
 @timeout 300000
 test-each "stack cache" ( "" ) ( "-O0" ) ( "-O2" ) ( "--no-peephole" ) ( "--no-auto-inline" ) ( "--no-asm-opt" )
     need-l2s
@@ -3285,26 +3123,19 @@ test-each "stack cache" ( "" ) ( "-O0" ) ( "-O2" ) ( "--no-peephole" ) ( "--no-a
         12 for
             2dup "SCRATCH/" starts_with? if 8 drop-front scratch-path else root-path end
             with p pn in
-                p @ pn @ read-at
-                with src srcn in
-                    p @ pn @ path_dir p @ pn @ path_base o @ on @ 0 asm-of src @ srcn @ cache-words
-                    p @ pn @ path_dir p @ pn @ path_base o @ on @ 1 asm-of src @ srcn @ cache-words
-                    with want got in
-                        want @ got @ common-names
-                        with common in
-                            common @ strlist_len 0 assert>
-                            p @ pn @ rel " " str_cat o @ on @ str_cat want @ got @ common @ same-words
-                        end
-                        # (the cache's registers in a plain build: not with it off)
-                        p @ pn @ "/codegen.sl" ends_with? if
-                            got @ "w_count_2din_2drange" pairs-get assert-true
-                            o @ on @ "" streq if
-                                "r10" assert-contains
-                            else
-                                o @ on @ "-O0 --no-peephole --no-auto-inline" one-of? if
-                                    "r10" assert-not-contains
-                                else 2drop end
-                            end
+                p @ pn @ path_dir p @ pn @ path_base o @ on @ asm-of p @ pn @ read-at golden-word-asm
+                with w wn in
+                    wn @ 0 == if p @ pn @ rel " " str_cat o @ on @ str_cat ": none of its words written" str_cat fail-test end
+                    # (the cache's registers in a plain build: not with it off)
+                    p @ pn @ "/codegen.sl" ends_with? if
+                        "\n" w @ wn @ str_cat "count_2din_2drange" body
+                        dup 0 > assert-true
+                        o @ on @ "" streq if
+                            "r10" assert-contains
+                        else
+                            o @ on @ "-O0 --no-peephole --no-auto-inline" one-of? if
+                                "r10" assert-not-contains
+                            else 2drop end
                         end
                     end
                 end
@@ -3313,33 +3144,69 @@ test-each "stack cache" ( "" ) ( "-O0" ) ( "-O2" ) ( "--no-peephole" ) ( "--no-a
     end
 end
 
-#ir-labels [*, addr | len] -> [* | sl]
-# The labels of the words l2c's --ir-report says its SSA form compiled.
-word ir-labels
-    "^\\[ir\\] (\\S+): compiled" REGEX_MULTILINE 1 find-all
-    with sl in
-        strlist_new sl @ strlist_len upto sl @ swap strlist_get safe-label strlist_push end
-    end
-end
-
-#ssa-cmd [*, name, name_len | l2s] -> [* | cmd]
-# l2c (--no-cache) or stage 1 (-I ROOT/stdlib) on tests/optimizer/NAME
-# at -O3 with --ir-report, its assembly on stdout.
+#ssa-cmd [*, name | name_len] -> [* | cmd]
+# Stage 1 (-I ROOT/stdlib) on tests/optimizer/NAME at -O3 with
+# --ir-report, its assembly on stdout.
 word ssa-cmd
-    with nm nmn l in
-        "tests/optimizer" root-path l @ if s1-in "-I" cmd_arg "stdlib" root-path cmd_arg else ref-in end
-        nm @ nmn @ cmd_arg l @ not if "--no-cache" cmd_arg end "-O3 --ir-report --emit-asm -o -" args
+    with nm nmn in
+        "tests/optimizer" root-path s1-in "-I" cmd_arg "stdlib" root-path cmd_arg
+        nm @ nmn @ cmd_arg "-O3 --ir-report --emit-asm -o -" args
     end
 end
 
-#ssa-asm [*, name, name_len | l2s] -> [*]
-# Runs ssa-cmd.
-word ssa-asm ssa-cmd run end
+#own-report [*, report, report_len, source | source_len] -> [*, addr | len]
+# The lines of an --ir-report about the words the source defines (not the
+# stdlib's), a line each.
+word own-report
+    with r rn s sn in
+        s @ sn @ word-names r @ rn @ line-list strlist_new
+        with own sl report in
+            sl @ strlist_len upto
+                sl @ swap strlist_get
+                with l ln in
+                    l @ ln @ "[ir] " starts_with? if
+                        own @ l @ ln @ 5 drop-front 58 str_cut drop 2drop strlist_has? if
+                            report @ l @ ln @ strlist_push report swap !
+                        end
+                    end
+                end
+            end
+            report @ joined
+        end
+    end
+end
 
-# -O3: l2c's SSA form (main.c's, in selfhost/l2s_ssa_c.sl): the
-# code of the words of l2c's tests of it is l2c's, word for word (branch
-# labels and string literals renumbered), --ir-report tells what l2c's
-# tells of them, and the programs run as l2c builds them.
+#o3-run [*, name, name_len, out | out_len] -> [* | cmd]
+# Stage 1 (-I ROOT/stdlib) building tests/optimizer/NAME (with .sl) at -O3
+# into OUT and running it (--run).
+word o3-run
+    with nm nmn o on in
+        "tests/optimizer" root-path s1-in "-I" cmd_arg "stdlib" root-path cmd_arg nm @ nmn @ cmd_arg
+        "-O3 --run -o" args o @ on @ cmd_arg
+    end
+end
+
+#ran-as-expected [*, name | name_len] -> [*]
+# The last run's stdout but its [info] lines is what the .expected file
+# of tests/optimizer/NAME (with .sl) holds.
+word ran-as-expected
+    with nm nmn in
+        out line-list
+        with sl in
+            256 strbuf_new
+            sl @ strlist_len upto
+                sl @ swap strlist_get 2dup "[info]" starts_with? if 2drop else strbuf_append 10 strbuf_append_char end
+            end
+            strbuf_detach
+        end
+        "tests/optimizer/" nm @ nmn @ ".sl" strip_suffix drop str_cat ".expected" str_cat root-path read-at
+        assert-str=
+    end
+end
+
+# -O3: the SSA form (selfhost/l2s_ssa.sl and l2s_ssa_c.sl) on its tests:
+# each builds, --ir-report tells what was recorded of the program's own
+# words, and the programs print what they expect.
 @timeout 300000
 test-each "SSA form"
     ( "ir_bounds" ) ( "ir_close_loops" ) ( "ir_cmp_floor" ) ( "ir_copy_loops" ) ( "ir_count_loops" )
@@ -3351,51 +3218,22 @@ test-each "SSA form"
     ( "ir_asm_regs" )
     need-l2s
     with nm nmn in
-        "tests/optimizer/" nm @ nmn @ str_cat ".sl" str_cat root-path
-        with s sn in
-            s @ sn @ read-at
-            with src srcn in
-                s @ sn @ path_base 0 ssa-asm out src @ srcn @ ssa-words err
-                s @ sn @ path_base 1 ssa-asm ran-ok out src @ srcn @ ssa-words err
-                with exp ee een act ae aen in
-                    exp @ strlist_len 0 assert>
-                    nm @ nmn @ exp @ act @ exp @ act @ common-names same-words
-                    # (what l2c's report says of the program's own words is in l2s's)
-                    src @ srcn @ word-names ee @ een @ line-list strlist_new
-                    with own sl report in
-                        sl @ strlist_len upto
-                            sl @ swap strlist_get
-                            with l ln in
-                                l @ ln @ "[ir] " starts_with? if
-                                    own @ l @ ln @ 5 drop-front 58 str_cut drop 2drop strlist_has? if
-                                        report @ l @ ln @ strlist_push report swap !
-                                    end
-                                end
-                            end
-                        end
-                        report @ strlist_len 0 assert>
-                        report @ ae @ aen @ line-list missing-of "" assert-str=
-                    end
-                end
-            end
-            "tests/optimizer" root-path s1-in "-I" cmd_arg "stdlib" root-path cmd_arg s @ sn @ path_base cmd_arg
-            "-O3 --run -o" args nm @ nmn @ "_o3" str_cat scratch-path cmd_arg run
-            out line-list
-            with sl in
-                256 strbuf_new
-                sl @ strlist_len upto
-                    sl @ swap strlist_get 2dup "[info]" starts_with? if 2drop else strbuf_append 10 strbuf_append_char end
-                end
-                strbuf_detach
-            end
-            s @ sn @ ".sl" strip_suffix drop ".expected" str_cat read-at assert-str=
+        nm @ nmn @ ".sl" str_cat
+        with f fn in
+            f @ fn @ ssa-cmd run ran-ok
+            err "tests/optimizer/" f @ fn @ str_cat root-path read-at own-report
+            dup 0 assert>
+            "SSA form: " nm @ nmn @ str_cat 2swap gold
+            f @ fn @ nm @ nmn @ "_o3" str_cat scratch-path o3-run run
+            f @ fn @ ran-as-expected
         end
     end
 end
 
 # The form's testing switches (L2_IR_OFF, L2_IR_REGS, L2_IR_SKIP,
-# L2_IR_NO_REGISTER_CALLS, L2_IR_VERIFY): the words l2c's form compiled
-# have l2c's code.
+# L2_IR_NO_REGISTER_CALLS, L2_IR_VERIFY): with each, the programs build,
+# --ir-report tells what was recorded of their own words, and they print
+# what they expect.
 @timeout 300000
 test-each "SSA form: its switches" ( "L2_IR_OFF=ir_rotate,ir_late_saves,ir_slot_ops,ir_split_frame,ir_gvn_keep_loads" )
     ( "L2_IR_REGS=3" ) ( "L2_IR_NO_REGISTER_CALLS=1" ) ( "L2_IR_SKIP=ack,is_even" ) ( "L2_IR_VERIFY=1" )
@@ -3407,49 +3245,33 @@ test-each "SSA form: its switches" ( "L2_IR_OFF=ir_rotate,ir_late_saves,ir_slot_
             3 for
                 ".sl" str_cat
                 with nm nmn in
-                    "tests/optimizer/" nm @ nmn @ str_cat root-path read-at
-                    with src srcn in
-                        nm @ nmn @ 0 ssa-cmd k @ kn @ v @ vn @ cmd_env run
-                        out src @ srcn @ ssa-words err ir-labels
-                        nm @ nmn @ 1 ssa-cmd k @ kn @ v @ vn @ cmd_env run ran-ok
-                        out src @ srcn @ ssa-words
-                        with exp compiled act in
-                            strlist_new exp @ act @ common-names
-                            with checked common in
-                                common @ strlist_len upto
-                                    common @ swap strlist_get
-                                    2dup after-underscore compiled @ -rot strlist_has? if
-                                        checked @ -rot strlist_push checked swap !
-                                    else 2drop end
-                                end
-                                checked @ strlist_len 0 assert>
-                                nm @ nmn @ " " str_cat e @ en @ str_cat exp @ act @ checked @ same-words
-                            end
-                        end
-                    end
+                    nm @ nmn @ ssa-cmd k @ kn @ v @ vn @ cmd_env run ran-ok
+                    err "tests/optimizer/" nm @ nmn @ str_cat root-path read-at own-report
+                    dup 0 assert>
+                    "SSA form: its switches: " e @ en @ str_cat " " str_cat nm @ nmn @ str_cat 2swap gold
+                    nm @ nmn @ nm @ nmn @ "_o3" str_cat scratch-path o3-run k @ kn @ v @ vn @ cmd_env run
+                    nm @ nmn @ ran-as-expected
                 end
             end
         end
     end
 end
 
-# --preview prints l2c's report: the compile-time code the parse ran (a
-# compile-time word, the immediate words a macro and the stdlib run) and
-# the transformed source; a flags pragma turns it on as --preview does;
-# a DSL's rewrites and macros: the tokens read through the inputs under
-# an expansion, the places the macros' text gives.
+# --preview prints the recorded report: the compile-time code the parse
+# ran (a compile-time word, the immediate words a macro and the stdlib
+# run) and the transformed source; a flags pragma turns it on as
+# --preview does; a DSL's rewrites and macros: the tokens read through the
+# inputs under an expansion, the places the macros' text gives.
 @timeout 300000
 test-each "--preview" ( "tests/ct" "ct_store_values.sl" "--preview" )
     ( "tests/macros" "macro_variadic_args.sl" "--preview" ) ( "tests/general" "flags_preview.sl" "" )
     ( "extra_tests" "fn_dsl_test.sl" "--preview" )
     need-l2s
     with d dn nm nmn f fn in
-        d @ dn @ root-path ref-in nm @ nmn @ cmd_arg "--no-cache --no-artifact" args f @ fn @ args run
-        out "[preview] end" assert-contains
-        rep-out "\n--- stderr\n" str_cat err preview-warnless str_cat
-        nm @ nmn @
         d @ dn @ root-path s1-own-in nm @ nmn @ cmd_arg "--no-artifact" args f @ fn @ args run
-        rep-out "\n--- stderr\n" str_cat err preview-warnless str_cat vs
+        out "[preview] end" assert-contains
+        "--preview: " d @ dn @ str_cat " " str_cat nm @ nmn @ str_cat " " str_cat f @ fn @ str_cat
+        rep-out "\n--- stderr\n" str_cat err preview-warnless str_cat gold
     end
 end
 
@@ -3466,7 +3288,7 @@ word preview-warnless
 end
 
 # ---------------------------------------------------------------------------
-#  The event stream (tools/c_events_parity.py's cleaning)
+#  The event stream (what of it the goldens record)
 # ---------------------------------------------------------------------------
 
 #without-keys [*, object, keys | keys_len] -> [* | object]
@@ -3489,9 +3311,9 @@ word without-keys
 end
 
 #clean [* | node] -> [* | node]
-# c_events_parity.py's _clean: the value without timestamps, durations,
-# handle ids, the intrinsic flags, a restore point's id and position; a
-# string starting with byte 1 starts with byte 0 instead.
+# The value without timestamps, durations, handle ids, the intrinsic
+# flags, a restore point's id and position; a string starting with byte 1
+# starts with byte 0 instead.
 word clean
     with v in
         v @ json_type match
@@ -3532,7 +3354,7 @@ end
 
 #event-names [*, spec | spec_len] -> [*, addr | len]
 # The event names a row of the test selects (split at spaces; * for all):
-# @events, @ct, @recovery and @defs stand for the Python test's sets.
+# @events, @ct, @recovery and @defs stand for sets of them.
 word event-names
     "@events" "import.begin import.end word.compile.begin compile word.compile.end definition.candidates.changed definition.selection.changed compile.begin compile.end rewrite.applied compiler.error macro.expansion" replace
     "@recovery" "ct.execute.begin ct.execute.end compile.recovery.start compile.recovery.end" replace
@@ -3540,17 +3362,16 @@ word event-names
     "@defs" "word.compile.begin definition.candidates.changed definition.selection.changed compile.begin" replace
 end
 
-#event-rows [*, dir, dir_len, args, args_len, names, names_len | l2s] -> [*, addr | len]
-# l2c (--no-cache) or stage 1 (-I ROOT -I ROOT/stdlib) with --no-artifact
-# and --events-stream on the arguments (split at semicolons) in DIR: the
-# events of the names (event-names), a line each, each NAME and its
-# cleaned payload (sorted keys; without size_bytes and bytes_appended, a
-# rewrite's start and end) after a word.compile.end of the emission left
-# out.
+#event-rows [*, dir, dir_len, args, args_len, names | names_len] -> [*, addr | len]
+# Stage 1 (-I ROOT -I ROOT/stdlib) with --no-artifact and --events-stream
+# on the arguments (split at semicolons) in DIR: the events of the names
+# (event-names), a line each, each NAME and its cleaned payload (sorted
+# keys; without size_bytes and bytes_appended, a rewrite's start and end)
+# after a word.compile.end of the emission left out.
 word event-rows
-    with d dn a an nm nmn l in
+    with d dn a an nm nmn in
         "e.jsonl" scratch-path unlink drop
-        d @ dn @ l @ if s1-own-in else ref-in "--no-cache" cmd_arg end
+        d @ dn @ s1-own-in
         a @ an @ semi-args "--no-artifact --events-stream" args "e.jsonl" scratch-path cmd_arg 120000 cmd_timeout run
         "e.jsonl" read-scratch line-list 0 1024 strbuf_new
         with sl emitting sb in
@@ -3575,6 +3396,44 @@ word event-rows
     end
 end
 
+#event-summary [*, addr | len] -> [*, addr | len]
+# A long text of event-rows as a golden records it: its count of events
+# and its hash, then how many of each event it has (sorted by name), a
+# line each (a new string).
+word event-summary
+    2dup digest
+    with a n h hn in
+        a @ n @ line-list strlist_new
+        with sl names in
+            sl @ strlist_len upto
+                sl @ swap strlist_get 32 str_cut drop 2drop names @ -rot strlist_push names swap !
+            end
+            names @ strlist_sort drop
+            256 strbuf_new names @ strlist_len strbuf_append_int " events, hash " strbuf_append h @ hn @ strbuf_append
+            10 strbuf_append_char 0
+            with sb i in
+                while i @ names @ strlist_len < do
+                    names @ i @ strlist_get 1
+                    with w wn c in
+                        while i @ c @ + names @ strlist_len < if names @ i @ c @ + strlist_get w @ wn @ streq else 0 end do
+                            c c @ 1 + !
+                        end
+                        sb @ w @ wn @ strbuf_append 32 strbuf_append_char c @ strbuf_append_int 10 strbuf_append_char drop
+                        i i @ c @ + !
+                    end
+                end
+                sb @ strbuf_detach
+            end
+        end
+    end
+end
+
+#events-brief [*, addr | len] -> [*, addr | len]
+# A text of event-rows as a golden records it (normed): itself up to 4 KB
+# (a few events, or those of a program without the stdlib's), else its
+# event-summary (the stdlib's definitions are thousands of events).
+word events-brief normed dup 4096 <= if ret end event-summary end
+
 #defs-source [*] -> [*, addr | len]
 # A program with each kind of definition, and a macro left unused.
 word defs-source
@@ -3591,16 +3450,17 @@ word main helper used_macro + drop 0 end
 "
 end
 
-# --events-stream writes l2c's events: the import graph's walk, the
-# parse's (each definition begun, ended and registered, a const at its
-# first use, the unused macros unregistered after the parse, macro
-# expansions, rewrites, errors), compile.begin and compile.end, as
-# tools/c_events_parity.py compares them (no timestamps, durations or
-# handle ids), and with -O0 (no optimizer to make words reachable)
-# dce.eliminate, the words compile-time code runs (ct.execute.*) and the
-# recoveries (compile.recovery.*); --events-filter limits it.  A row:
-# the directory ("" for the scratch one, with defs.sl), the arguments
-# (split at semicolons) and the events compared (event-names).
+# --events-stream writes the recorded events: the import graph's walk,
+# the parse's (each definition begun, ended and registered, a const at
+# its first use, the unused macros unregistered after the parse, macro
+# expansions, rewrites, errors), compile.begin and compile.end, cleaned
+# (no timestamps, durations or handle ids), and with -O0 (no optimizer to
+# make words reachable) dce.eliminate, the words compile-time code runs
+# (ct.execute.*) and the recoveries (compile.recovery.*); --events-filter
+# limits it.  A row: the directory ("" for the scratch one, with defs.sl),
+# the arguments (split at semicolons) and the events recorded
+# (event-names), as recorded (events-brief: the stdlib's thousands of
+# events as their counts and hash).
 @timeout 300000
 test-each "--events-stream"
     ( "extra_tests" "c_extern_structs.sl;-O0" "@defs" )
@@ -3658,9 +3518,10 @@ test-each "--events-stream"
         "defs.sl" defs-source write-scratch 2drop
         dn @ if d @ dn @ root-path else scratch end nm @ nmn @ event-names
         with w wn e en in
-            w @ wn @ a @ an @ e @ en @ 0 event-rows
+            w @ wn @ a @ an @ e @ en @ event-rows
             dup 0 assert>
-            a @ an @ w @ wn @ a @ an @ e @ en @ 1 event-rows vs
+            "--events-stream: " d @ dn @ str_cat " " str_cat a @ an @ str_cat " " str_cat nm @ nmn @ str_cat
+            2swap events-brief gold
         end
     end
 end
@@ -3673,17 +3534,15 @@ test-each "--events-stream: its options' errors" ( "--events-filter;x" ) ( "--ev
         "defs.sl" defs-source write-scratch 2drop
         a @ an @ "@" scratch replace
         with x xn in
-            scratch ref-in "--no-cache defs.sl" args x @ xn @ semi-args run
-            "exit " rc int>s str_cat "\n" str_cat err 58 str_cut drop 2drop str_cat
-            x @ xn @
             scratch s1-own-in "defs.sl" args x @ xn @ semi-args run
-            "exit " rc int>s str_cat "\n" str_cat err 58 str_cut drop 2drop str_cat vs
+            "--events-stream: its options' errors: " a @ an @ str_cat
+            "exit " rc int>s str_cat "\n" str_cat err 58 str_cut drop 2drop str_cat gold
         end
     end
 end
 
-# The suite's programs l2c rejects: l2s's report is the one their
-# .compile.expected file holds (with the places l2c's error recovery goes
+# The suite's programs the compiler rejects: l2s's report is the one their
+# .compile.expected file holds (with the places its error recovery goes
 # on from), but for those l2s does not take (in two shards).
 @timeout 900000
 test-each "compile error suite" ( 0 ) ( 1 )
@@ -3742,9 +3601,9 @@ word with-path
 end
 
 # l2s assembles the :asm words compile-time code runs with its own
-# assembler first, as l2c does (keystone and nasm after it): the same
-# values as l2c's, the labels of l2c's runtime at their places in
-# compile-time memory, and no nasm run (nor a helper built).
+# assembler first (keystone and nasm after it): the values recorded, the
+# labels of the runtime at their places in compile-time memory, and no
+# nasm run (nor a helper built).
 @timeout 300000
 test "compile-time :asm through the own assembler"
     need-l2s
@@ -3766,13 +3625,10 @@ compile-time show
 word main 0 end
 " write-scratch 2drop
     "fakebin" scratch-path "nasm.log" scratch-path fake-nasm
-    scratch ref-in "--no-cache ks.sl --no-artifact" args run
-    err "note[ct-note-raised]: 49" assert-contains
-    rep-err
-    "ks.sl"
     scratch s1-own-in "ks.sl --no-artifact" args "fakebin" scratch-path with-path
     "XDG_CACHE_HOME" "ks-cache" scratch-path cmd_env run
-    rep-err vs
+    err "note[ct-note-raised]: 49" assert-contains
+    "compile-time :asm through the own assembler" rep-err gold
     "nasm.log" scratch-path exists? assert-false
 end
 
@@ -3863,7 +3719,7 @@ test "eval library"
         root "evopt" scratch-path cmd-in "L2S_EVAL_ASM" "1" cmd_env 120000 cmd_timeout run
         "exit " rc int>s str_cat "\n" str_cat out split_ws " " join str_cat
         "exit 0\n82 3 36 3628800 1000 20 42 10 0 5 7" assert-str=
-        # (l2c's code of the word: the folded constant stored in place)
+        # (the word's code: the folded constant stored in place)
         err "f" eval-word split_ws " " join "mov qword [r12], 3 ret" assert-str=
         err "__l2s_top_1" eval-word "w_sq2" assert-not-contains
         err "__l2s_top_3" eval-word "w_sq2" assert-not-contains
@@ -3924,7 +3780,7 @@ import eval.sl
 import threads.sl
 
 # (preserve: in the word table though main does not call it, as
-# l2c keeps only the words main reaches)
+# the build keeps only the words main reaches)
 preserve word twice 2 * end
 
 # n -- sum: twenty evals, each of the thread's own text
@@ -3990,11 +3846,11 @@ end
 "
 end
 
-# --script, --ct-run-main and --leak-check as l2c's: the program's argv[0]
-# l2c's name for it, main not run again when a compile-time directive ran
-# it, the program linked with its libraries (a C library given with -l),
-# and l2c's [info] lines.  "@" is the scratch directory (with libadd.so
-# and c.sl).
+# --script, --ct-run-main and --leak-check as recorded: the program's
+# argv[0] the compiler's name for it, main not run again when a
+# compile-time directive ran it, the program linked with its libraries (a
+# C library given with -l), and the [info] lines.  "@" is the scratch
+# directory (with libadd.so and c.sl).
 @timeout 300000
 test-each "compile-time run modes" ( "" "extra_tests/args.sl --script --ct-argv foo" )
     ( "" "extra_tests/args.sl --ct-run-main --ct-argv foo -o @/args" ) ( "" "extra_tests/ct_test.sl --script" )
@@ -4008,9 +3864,8 @@ test-each "compile-time run modes" ( "" "extra_tests/args.sl --script --ct-argv 
         write-scratch 2drop
         dn @ if scratch else root end a @ an @ "@" scratch replace
         with w wn x xn in
-            w @ wn @ ref-in "--no-cache" cmd_arg x @ xn @ args run rep-out
-            x @ xn @
-            w @ wn @ s1-own-in x @ xn @ args run rep-out vs
+            w @ wn @ s1-own-in x @ xn @ args run
+            "compile-time run modes: " d @ dn @ str_cat " " str_cat a @ an @ str_cat rep-out gold
         end
     end
 end
@@ -4087,9 +3942,9 @@ test "stdin"
     code 3 assert=
 end
 
-# Programs l2c rejects: l2s's report is l2c's (the same words, codes,
-# places, notes and helps).  A row's flag puts an import of the stdlib
-# (by its absolute path) before the text.
+# Programs l2s rejects: its report as recorded (the words, codes, places,
+# notes and helps), exit 1.  A row's flag puts an import of the stdlib (by
+# its absolute path) before the text.
 @timeout 300000
 test-each "errors"
     ( 1 "word main frob end\n" )
@@ -4133,10 +3988,9 @@ test-each "errors"
         f @ if "import " "stdlib/stdlib.sl" root-path str_cat "\n" str_cat t @ tn @ str_cat else t @ tn @ end
         "err.sl" 2swap write-scratch
         with p pn in
-            s1 p @ pn @ 1 compile-file rep-err
-            scratch ref-in "--no-cache -o" args "err" scratch-path cmd_arg "err.sl" cmd_arg 60000 cmd_timeout run
+            s1 p @ pn @ 1 compile-file
             code 1 assert=
-            "exit 1\n--- stderr\n" err str_cat assert-str=
+            "errors: " f @ if "the stdlib, " str_cat end t @ tn @ keyed str_cat rep-err gold
         end
     end
 end

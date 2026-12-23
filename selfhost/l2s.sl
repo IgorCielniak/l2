@@ -8141,7 +8141,7 @@ word frame-note
                 f @ @ frame-type
             else
             f @ 8 + @ dup 0 == if
-                drop f @ 16 + @ -1 == if "if" else "else" end
+                drop f @ 16 + @ if-block-name
             else
                 frame-name
             end
@@ -13683,6 +13683,33 @@ end
 global crep-fd      # the report's file (0: none)
 global crep-chain   # an if continued the chain of the else being read
 
+# `elif` closes a branch as `else` does (compile-body's 1) and makes the
+# next if of its block's level (blocks in the condition between them
+# passed over) continue the chain, which one end closes.  The parsers and
+# their scans mark an elif's level with the line -2 (an else's line marks
+# it for an if on that line).
+global elif-read    # the token that ended the block just read was an elif
+
+#if-block-name [* | line] -> [*, addr | n]
+# An if's or else's block by its frame's line: -1 an if's, -2 an elif's.
+word if-block-name
+    dup -1 == if drop "if" ret end
+    -2 == if "elif" ret end
+    "else"
+end
+
+#elif-no-if [*] -> (does not return)
+# The block of the elif open ended before an if continued its chain.
+word elif-no-if
+    ctl-n @ 1 - 48 * ctl-fr + ct-tb-n @
+    with f s in
+        "[parser-control-mismatch] 'elif' at " tb-append f @ 24 + @ tb-dec ":" tb-append f @ 40 + @ tb-dec
+        " has no 'if' before this '" tb-append tok @ tok-len @ tb-append
+        "': write 'elif <condition> if <body>'" tb-append
+        s @ tb-take str-text fail-tok
+    end
+end
+
 #crep-open [* | path] -> [*]
 # The report's file (a C string) created.
 word crep-open
@@ -13861,7 +13888,7 @@ word control-error
             [1] => "do" [6] => "while" [2] => "for" [3] => "begin" [4] => "with" [5] => "match"
             [_] =>
                 i @ 16 * ctl + 8 + @ drop
-                i @ 48 * ctl-fr + 16 + @ -1 == if "if" else "else" end
+                i @ 48 * ctl-fr + 16 + @ if-block-name
         end
         end
         tb-append "' (opened at " tb-append
@@ -13905,11 +13932,11 @@ word compile-if
                 cov-here
                 done @ jump
                 no @ def-label
-                tok @ crep-chain @
-                with ea oc in
+                tok @ crep-chain @ elif-read @
+                with ea oc el in
                     crep-chain 0 !
-                    tok-line @ 1 merged @ block-body expect-end
-                    crep-fd @ if "else" ea @ crep-chain @ crep-line end
+                    el @ if -2 else tok-line @ end 1 merged @ block-body expect-end
+                    crep-fd @ el @ not and if "else" ea @ crep-chain @ crep-line end
                     crep-chain oc @ !
                 end
                 merged @ if-chain-skip? rc-st? and
@@ -14044,6 +14071,7 @@ word with-reserved?
     tok @ tok-len @
     with a n in
         a @ n @ "end" s= a @ n @ "if" s= or a @ n @ "else" s= or a @ n @ "do" s= or
+        a @ n @ "elif" s= or
         a @ n @ "while" s= or a @ n @ "for" s= or a @ n @ "begin" s= or a @ n @ "again" s= or
         a @ n @ "with" s= or a @ n @ "match" s= or a @ n @ "word" s= or a @ n @ "struct" s= or
         a @ n @ "cstruct" s= or a @ n @ "cunion" s= or a @ n @ "ret" s= or a @ n @ "jmp" s= or
@@ -14088,6 +14116,10 @@ word ws-free-ends-scan
                 continue
             end
             "if" tok= if
+                depth @ 8 * fe-else + @ -2 == if
+                    depth @ 8 * fe-else + -1 !
+                    continue
+                end
                 depth @ 8 * fe-else + @ tok-line @ != if
                     depth depth @ 1 + ! depth @ 8 * fe-else + -1 !
                 end
@@ -14095,6 +14127,10 @@ word ws-free-ends-scan
             end
             "else" tok= if
                 depth @ 8 * fe-else + tok-line @ !
+                continue
+            end
+            "elif" tok= if
+                depth @ 8 * fe-else + -2 !
                 continue
             end
             "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or block-opener? or if
@@ -14237,12 +14273,16 @@ word fe-build
                 else
                     # (back at a level: its else's line marked)
                     depth @ 32768 + 8 * fe-fe @ +
-                    dup @ -1 != if dup @ 1 bor ! else drop end
+                    dup @ 0 > if dup @ 1 bor ! else drop end
                 end
                 cur @ depth @ fe-add
                 continue
             end
             "if" tok= if
+                depth @ 32768 + 8 * fe-fe @ + @ -2 == if
+                    depth @ 32768 + 8 * fe-fe @ + -1 !
+                    continue
+                end
                 depth @ 32768 + 8 * fe-fe @ + @
                 with v in
                     v @ -1 != if v @ 1 shr tok-line @ == else 0 end if
@@ -14261,6 +14301,10 @@ word fe-build
             end
             "else" tok= if
                 depth @ 32768 + 8 * fe-fe @ + tok-line @ 2 * !
+                continue
+            end
+            "elif" tok= if
+                depth @ 32768 + 8 * fe-fe @ + -2 !
                 continue
             end
             "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or block-opener? or if
@@ -14372,6 +14416,13 @@ word with-end-check-scan
                 end
                 continue
             end
+            "if" tok= depth @ 8 * ws-else + @ -2 == and if
+                depth @ 8 * ws-else + -1 !
+                depth @ 0 > if
+                    depth @ 8 * ws-links + dup @ 1 + !
+                end
+                continue
+            end
             "if" tok= if
                 depth @ 8 * ws-else + @ tok-line @ == if
                     depth @ 0 > if
@@ -14386,6 +14437,10 @@ word with-end-check-scan
             end
             "else" tok= if
                 depth @ 8 * ws-else + tok-line @ !
+                continue
+            end
+            "elif" tok= if
+                depth @ 8 * ws-else + -2 !
                 continue
             end
             "again" tok= if
@@ -14589,7 +14644,7 @@ word compile-token
         drop
     end
     "if" tok= if
-        tok-line @ chain-line @ == if
+        tok-line @ chain-line @ == chain-line @ -2 == or if
             chain-line -1 !
             1 compile-if
             last-merged @ if
@@ -14933,7 +14988,8 @@ word compile-body
             end
             0 ret
         end
-        "else" tok= if "if" in-list-check 1 ret end
+        "else" tok= if "if" in-list-check elif-read 0 ! 1 ret end
+        "elif" tok= if "if" in-list-check elif-read 1 ! 1 ret end
         "do" tok= if "while" in-list-check 2 ret end
         "again" tok= if "begin" in-list-check 3 ret end
         # (a clause's `[pattern] =>` only in the match's own block, as l2c
@@ -15000,6 +15056,7 @@ word block-body
                 "a block compile-time code opened is not closed" fail-tok
             end
         end
+        chain-line @ -2 == if elif-no-if end
         chain-line old @ !
         ctl-n ctl-n @ 1 - !
         last-merged ctl-n @ 16 * ctl + 8 + @ !
@@ -15042,7 +15099,7 @@ word free-ends-scan
                 continue
             end
             "if" tok= if
-                depth @ 8 * marks + @ tok-line @ == if
+                depth @ 8 * marks + @ dup tok-line @ == swap -2 == or if
                     depth @ 8 * marks + -1 !
                 else
                     depth depth @ 1 + !
@@ -15052,6 +15109,10 @@ word free-ends-scan
             end
             "else" tok= if
                 depth @ 8 * marks + tok-line @ !
+                continue
+            end
+            "elif" tok= if
+                depth @ 8 * marks + -2 !
                 continue
             end
             "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or block-opener? or if
@@ -15865,7 +15926,9 @@ word match-cells-ahead
                 end
                 "[" tok= depth @ 0 == and if hdr 1 ! hk 0 ! continue end
                 "else" tok= if eline tok-line @ ! continue end
+                "elif" tok= if eline -2 depth @ - ! continue end
                 "if" tok= if
+                    eline @ -2 depth @ - == if eline 0 ! continue end
                     tok-line @ eline @ != if depth depth @ 1 + ! end
                     continue
                 end
@@ -15875,7 +15938,8 @@ word match-cells-ahead
                 end
                 "end" tok= "again" tok= or if
                     depth @ 0 == if break end
-                    depth depth @ 1 - ! eline 0 !
+                    depth depth @ 1 - !
+                    eline @ 0 > if eline 0 ! end
                 end
             again
             cells @
@@ -16531,6 +16595,7 @@ word macro-param-check
             s @ tb-take str-text fail-tok
         end
         "if" tok= "else" tok= or "for" tok= or "while" tok= or "do" tok= or "word" tok= or "with" tok= or
+        "elif" tok= or
         "begin" tok= or "end" tok= or "again" tok= or "continue" tok= or "break" tok= or "exit" tok= or
         "get_addr" tok= or if
             "[macro-signature-invalid] '" tb-append tok @ tok-len @ tb-append
@@ -16806,8 +16871,11 @@ word macro-body
                     depth depth @ 1 - !
                     fr depth @ !
                 end
-                "else" tok= if
-                    eline tok-line @ !
+                "elif" tok= lists @ 0 == and depth @ 0 > and if
+                    depth @ 24 * mb-blocks + 16 + dup @ 1 40 shl bor !
+                end
+                "else" tok= "elif" tok= or if
+                    "else" tok= if eline tok-line @ ! end
                     # (the if's block an else's from here, as l2c's frame)
                     fr @ 0 > if
                         fr @ 24 * mb-blocks +
@@ -16819,10 +16887,14 @@ word macro-body
                     end
                 end
                 # (an if continuing the else-chain of the block: counted in it)
+                "if" tok= lists @ 0 == and depth @ mb-elif? and if
+                    depth @ 24 * mb-blocks + 16 + dup @ 1 40 shl bnot band 256 + !
+                    eline -3 !
+                end
                 "if" tok= tok-line @ eline @ == and lists @ 0 == and depth @ 0 > and if
                     depth @ 24 * mb-blocks + 16 + dup @ 256 + !
                 end
-                "if" tok= tok-line @ eline @ == and not
+                "if" tok= tok-line @ eline @ == eline @ -3 == or and not
                 "if" tok= "while" tok= or "for" tok= or "begin" tok= or "with" tok= or "match" tok= or and if
                     lists @ 0 == if depth depth @ 1 + ! end
                     fr fr @ 1 + !
@@ -16851,6 +16923,7 @@ word macro-body
                     end
                     "match" tok= if fr @ mb-match-check end
                 end
+                eline @ -3 == if eline -1 ! end
                 "\\" tok= if
                     token
                 end
@@ -16868,6 +16941,13 @@ end
 # column, kind (1 while_open, 2 while, 3 if, 4 for, 5 begin, 6 with, 7
 # match, 8 else, 9 list; above the low byte the ifs of an else chain)
 inline word mb-blocks wpos 0x380000 + end
+
+#mb-elif? [* | depth] -> [* | flag]
+# An elif read in the macro's block at that depth: the next if there
+# continues its chain.
+word mb-elif?
+    dup 0 > if 24 * mb-blocks + 16 + @ 1 40 shl band 0 != else drop 0 end
+end
 
 #mb-header? [* | ahead] -> [* | flag]
 # A match clause's header follows, as l2c's parser_match_header_end
@@ -22150,6 +22230,7 @@ word c-const-name?
         a @ n @ "import" s= or a @ n @ "priority" s= or a @ n @ "ret" s= or a @ n @ "word" s= or
         a @ n @ "{" s= or
         a @ n @ "if" s= or a @ n @ "else" s= or a @ n @ "for" s= or a @ n @ "while" s= or
+        a @ n @ "elif" s= or
         a @ n @ "do" s= or a @ n @ "begin" s= or a @ n @ "again" s= or a @ n @ "break" s= or
         a @ n @ "continue" s= or a @ n @ "match" s= or
         not
@@ -24807,6 +24888,11 @@ word ct-seq-in
                 0 ret
             end
             "else" tok= if
+                elif-read 0 !
+                1 ret
+            end
+            "elif" tok= if
+                elif-read 1 !
                 1 ret
             end
             "do" tok= if
@@ -24821,9 +24907,9 @@ word ct-seq-in
                 ct-body-semi? if 7 ret end
             end
             "if" tok= if
-                # (an if on the line of an else continues its chain: one end
-                # closes them)
-                tok-line @ cg-else @ == if
+                # (an if on the line of an else, or the first after an elif
+                # at its level, continues its chain: one end closes them)
+                tok-line @ cg-else @ == cg-else @ -2 == or if
                     cg-else -1 !
                     # (unless its end took it out of the chain)
                     1 ct-if if crep-chain 1 ! 0 ret end
@@ -24843,6 +24929,20 @@ end
 word ct-body-semi?
     ct-cur-rec @ dup 0 == if ret end
     dup 48 + @ 7 == swap 64 + @ tok @ tok-len @ + == and
+end
+
+#elif-no-if-ct [*] -> (does not return)
+# In compile-time code: the block of the elif open ended before an if
+# continued its chain.
+word elif-no-if-ct
+    ctb-top ct-tb-n @
+    with b s in
+        ctb-note
+        "[parser-control-mismatch] 'elif' at " tb-append b @ 8 + @ tb-dec ":" tb-append b @ 16 + @ tb-dec
+        " has no 'if' before this '" tb-append tok @ tok-len @ tb-append
+        "': write 'elif <condition> if <body>'" tb-append
+        s @ tb-take str-text fail-here
+    end
 end
 
 #ct-expect [*, ending | wanted] -> [*]
@@ -24986,13 +25086,15 @@ word ct-if
                 "jump" 2 e @ pv-cop-lab "label" 1 f @ pv-cop-lab
                 5 0 cg-op
                 jz @ cg-n @ cg-patch
-                cg-else tok-line @ !
+                elif-read @ if -2 else tok-line @ end cg-else swap !
                 pv-cchain e @ 1 + !
-                tok @ crep-chain @
-                with ea oc in
+                tok @ crep-chain @ elif-read @
+                with ea oc el in
                     crep-chain 0 !
-                    ct-seq 0 ct-expect
-                    crep-fd @ if "else" ea @ crep-chain @ crep-line end
+                    ct-seq
+                    cg-else @ -2 == if elif-no-if-ct end
+                    0 ct-expect
+                    crep-fd @ el @ not and if "else" ea @ crep-chain @ crep-line end
                     crep-chain oc @ !
                 end
                 pv-cchain och @ !
@@ -25072,7 +25174,7 @@ word ct-free-ends-scan
                 continue
             end
             "if" tok= if
-                depth @ 8 * marks + @ tok-line @ == if
+                depth @ 8 * marks + @ dup tok-line @ == swap -2 == or if
                     depth @ 8 * marks + -1 !
                 else
                     depth depth @ 1 + !
@@ -25082,6 +25184,10 @@ word ct-free-ends-scan
             end
             "else" tok= if
                 depth @ 8 * marks + tok-line @ !
+                continue
+            end
+            "elif" tok= if
+                depth @ 8 * marks + -2 !
                 continue
             end
             "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or block-opener? or if
@@ -25105,7 +25211,7 @@ word ct-free-ends tok-count @ >r ct-free-ends-scan r> tok-count swap ! end
 # into the block).
 word mb-end-rules
     with d in
-        d @ 24 * mb-blocks + 16 + @ 8 shr
+        d @ 24 * mb-blocks + 16 + @ 8 shr 0xffffffff band
         with chain in
             d @ 2 < chain @ 0 == and if d @ 1 - ret end
             1 ct-free-ends 0
@@ -29483,6 +29589,7 @@ word match-header? tok-count @ >r match-header?-scan r> tok-count swap ! end
 # is an error (22)
 word ct-match
     8 ctb-push
+    cg-else @ >r cg-else -1 !
     cg-mdepth cg-mdepth @ 1 + !
     loc-add
     token
@@ -29603,6 +29710,7 @@ word ct-match
         "label" 8 pe @ pv-cop-lab
     end
     cg-mdepth cg-mdepth @ 1 - !
+    r> cg-else swap !
     ctb-pop
 end
 
@@ -37564,13 +37672,16 @@ word b-predeclare
                 # (blocks: an `if` on the line of an `else` of the block
                 # open continues its chain)
                 "if" tok= if
-                    tok-line @ el @ == dp @ eld @ == and not if dp dp @ 1 + ! end
+                    tok-line @ el @ == el @ -2 == or dp @ eld @ == and
+                    dup el @ -2 == and if el 0 ! end
+                    not if dp dp @ 1 + ! end
                 else
                     "while" tok= "for" tok= or "begin" tok= or "with" tok= or "match" tok= or if
                         dp dp @ 1 + !
                     end
                 end
                 "else" tok= if el tok-line @ ! eld dp @ ! end
+                "elif" tok= if el -2 ! eld dp @ ! end
                 "end" tok= "again" tok= or "until" tok= or if
                     dp @ eld @ == if eld 0 ! end
                     dp dp @ 1 - !
@@ -38955,13 +39066,16 @@ word rs-check-read
                         "begin" tok= if 3 tb-byte k k @ 1 + ! end
                         # (an `if` on the line of an `else` of the block open
                         # continues its chain: one `end` closes it)
-                        "if" tok= tok-line @ el @ == k @ eld @ == and and not if
+                        "if" tok= tok-line @ el @ == el @ -2 == or k @ eld @ == and and
+                        dup el @ -2 == and if el 0 ! end
+                        not if
                             # (a block opener compile-time code registered too)
                             "if" tok= "for" tok= or "with" tok= or "match" tok= or block-opener? or if
                                 4 tb-byte k k @ 1 + !
                             end
                         end
                         "else" tok= if el tok-line @ ! eld k @ ! end
+                        "elif" tok= if el -2 ! eld k @ ! end
                         "do" tok= if
                             ct-tb ct-tb-n @ + 1 - c@ 2 == if ct-tb ct-tb-n @ + 1 - 4 c! end
                         end
@@ -39113,11 +39227,14 @@ word b-register-source-read
                             begin
                                 token
                                 tok-len @ 0 == if break end
-                                "if" tok= tok-line @ el @ == dp @ eld @ == and and not if
+                                "if" tok= tok-line @ el @ == el @ -2 == or dp @ eld @ == and and
+                                dup el @ -2 == and if el 0 ! end
+                                not if
                                     "if" tok= "for" tok= or "with" tok= or "match" tok= or
                                     "while" tok= or "begin" tok= or block-opener? or if dp dp @ 1 + ! end
                                 end
                                 "else" tok= if el tok-line @ ! eld dp @ ! end
+                                "elif" tok= if el -2 ! eld dp @ ! end
                                 "end" tok= "again" tok= or "until" tok= or if
                                     dp @ eld @ == if eld 0 ! end
                                     dp dp @ 1 - !
@@ -47239,10 +47356,11 @@ word ct-word-ahead-scan
             # its chain; the blocks immediate words open are not seen, so the
             # scan goes on past an end of none not followed by a modifier)
             seen 0 !
+            "elif" tok= if depth @ wa-block -2 ! end
             "end" tok= if
                 depth @ 0 > if depth depth @ wa-end ! else seen 1 ! end
             else "if" tok= if
-                depth @ wa-block @ tok-line @ == if
+                depth @ wa-block @ dup tok-line @ == swap -2 == or if
                     depth @ wa-block -1 !
                     depth @ wa-block 8 + dup @ 256 + !
                 else
@@ -49221,7 +49339,7 @@ end
 word body-op-unknown?
     tok @ tok-len @
     match
-        ["if"] => 1 ["else"] => 1 ["while"] => 1 ["do"] => 1 ["for"] => 1
+        ["if"] => 1 ["else"] => 1 ["elif"] => 1 ["while"] => 1 ["do"] => 1 ["for"] => 1
         ["begin"] => 1 ["again"] => 1 ["break"] => 1 ["continue"] => 1 ["with"] => 1
         ["in"] => 1 ["match"] => 1 ["label"] => 1 ["goto"] => 1 ["["] => 1 ["]"] => 1
         ["{"] => 1 ["}"] => 1 ["end"] => 1 ["here"] => 1 ["\\"] => 1
@@ -50467,7 +50585,7 @@ word repl-depth-word
         ta @ tn @ "word" s= ta @ tn @ "if" s= or ta @ tn @ "for" s= or ta @ tn @ "while" s= or
         ta @ tn @ "begin" s= or ta @ tn @ "with" s= or ta @ tn @ "match" s= or ta @ tn @ "{" s= or
         if depth @ depth @ @ 1 + ! ret end
-        ta @ tn @ "end" s= ta @ tn @ "again" s= or ta @ tn @ "}" s= or
+        ta @ tn @ "end" s= ta @ tn @ "again" s= or ta @ tn @ "}" s= or ta @ tn @ "elif" s= or
         if depth @ depth @ @ 1 - ! end
     end
 end
@@ -54297,7 +54415,7 @@ word pv-ends-free-scan
                 continue
             end
             "if" tok= if
-                depth @ 8 * marks + @ tok-line @ == if
+                depth @ 8 * marks + @ dup tok-line @ == swap -2 == or if
                     depth @ 8 * marks + -1 !
                 else
                     depth depth @ 1 + !
@@ -54307,6 +54425,10 @@ word pv-ends-free-scan
             end
             "else" tok= if
                 depth @ 8 * marks + tok-line @ !
+                continue
+            end
+            "elif" tok= if
+                depth @ 8 * marks + -2 !
                 continue
             end
             "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or block-opener? or if

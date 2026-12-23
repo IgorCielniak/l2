@@ -1,17 +1,22 @@
 # The migration tool (tools/migrate.sl, build/l2migrate; built by
-# selfhost/l2s, which also reports its parsers' decisions): its rule elif
-# on fixtures written to the test's scratch directory, each migrated once
-# (--write) and compared with the text expected: else-if chains over
-# lines, with blocks in their conditions, nested, in a macro's quotation;
-# an if on the line after an else, and a chain on one line followed by an
-# end for each block (nested blocks, unchanged); too few ends (ends
-# written out, listed in a file that fails to compile); comments and strings untouched (an else-if in a string
+# selfhost/l2s): its rule elif on fixtures written to the test's scratch
+# directory, each migrated once (--write) and compared with the text
+# expected: else-if chains over lines, with blocks in their conditions,
+# nested, in a macro's quotation; an if on the line after an else, and a
+# chain on one line followed by an end for each block (nested blocks,
+# unchanged); too few ends (ends written out, listed in a file that fails
+# to compile); comments and strings untouched (an else-if in a string
 # listed); --check's listing and exit status, --diff, a file with nothing
-# to change, pre-collected reports (--report, --report-cwd), what the
-# tool cannot decide (an else no report covers, reports that disagree or
-# name no token) listed.  Skipped without selfhost/l2s.
+# to change, pre-collected reports (--report, --report-cwd), what the tool
+# cannot decide (an else no report covers, reports that disagree or name
+# no token) listed; a relative --l2s, and one that writes no reports.
+# The reports of the parsers' decisions come from L2MIGRATE_L2S (an l2s in
+# its tree, from before the layout rule for else-if chains was removed,
+# once it is), else selfhost/l2s.  Skipped without selfhost/l2s, or when
+# the reporter has no --chain-report.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_migrate.sl
+#   L2MIGRATE_L2S=/path/to/older/l2s tools/l2tests/run.sh tools/l2tests/test_migrate.sl
 
 import ./support.sl
 
@@ -19,10 +24,32 @@ global g_tool       # the tool built by before-all (a path), or 0
 global g_tool_n
 global g_fail       # why its build failed, or 0
 global g_fail_n
+global g_norep      # 1 when the reporter writes no reports
 
 #l2s-path [*] -> [*, addr | len]
 # selfhost/l2s (absolute).
 word l2s-path "selfhost/l2s" root-path end
+
+#reporter [*] -> [*, addr | len]
+# The compiler that reports its parsers' decisions to the tool:
+# L2MIGRATE_L2S (a relative path from the root), else selfhost/l2s;
+# absolute.
+word reporter
+    "L2MIGRATE_L2S" getenv over 0 != and if root-path ret end
+    2drop l2s-path
+end
+
+#check-reporter [*] -> [*]
+# g_norep set when the reporter, compiling a file with an else, writes
+# no report (an l2s without --chain-report).
+word check-reporter
+    "probe.sl" "word main 1 if 0 else 0 end end\n" write-scratch 2drop
+    scratch reporter _sup_command "probe.sl" cmd_arg "--check" cmd_arg "--no-cache" cmd_arg
+    "--chain-report=probe.rep" cmd_arg run
+    code 0 != if g_norep 1 ! ret end
+    "probe.rep" read-scratch
+    with a n in a @ n @ "else\t" starts_with? not if g_norep 1 ! end a @ n @ str_free end
+end
 
 #build-tool [*] -> [*]
 # tools/migrate.sl built by selfhost/l2s, once (before-all: in the runner,
@@ -33,24 +60,32 @@ word build-tool
     root l2s-path _sup_command "tools/migrate.sl" root-path cmd_arg "--no-cache" cmd_arg
     "--temp-dir" cmd_arg "l2migrate-build" scratch-path cmd_arg "-o" cmd_arg g_tool @ g_tool_n @ cmd_arg
     300000 cmd_timeout run
-    code 0 != if err str_copy g_fail_n swap ! g_fail swap ! end
+    code 0 != if err str_copy g_fail_n swap ! g_fail swap ! ret end
+    reporter exists? if check-reporter end
 end
 
 #need-tool [*] -> [*]
-# Goes on when the tool was built; skipped without selfhost/l2s.
+# Goes on when the tool was built and the reporter writes reports;
+# skipped without selfhost/l2s, without the reporter or when it writes
+# none.
 word need-tool
-    l2s-path "the compiler the tool is built by, and asks for reports" require
+    l2s-path "the compiler the tool is built by" require
     g_tool @ 0 == if "the tool was not built (its before-all did not run)" fail-test end
     g_fail @ if "building tools/migrate.sl failed:\n" g_fail @ g_fail_n @ str_cat fail-test end
+    reporter "the compiler that reports its parsers' decisions (L2MIGRATE_L2S)" require
+    g_norep @ if
+        reporter " has no --chain-report (L2MIGRATE_L2S names an l2s from before the layout rule for else-if chains was removed)" str_cat
+        skip-test
+    end
 end
 
 #migrate-in [*, dir, dir_len, args | args_len] -> [*]
-# The tool run in DIR with --l2s selfhost/l2s and the arguments (split at
+# The tool run in DIR with --l2s the reporter and the arguments (split at
 # spaces): code, out and err give what it did.
 word migrate-in
     with d dn a an in
         need-tool
-        d @ dn @ g_tool @ g_tool_n @ _sup_command "--l2s" cmd_arg l2s-path cmd_arg
+        d @ dn @ g_tool @ g_tool_n @ _sup_command "--l2s" cmd_arg reporter cmd_arg
         a @ an @ args 300000 cmd_timeout run
     end
 end
@@ -545,7 +580,8 @@ end
 
 test "pre-collected reports"
     "rep.sl" chain write-scratch 2drop
-    scratch l2s-path _sup_command "rep.sl" cmd_arg "--check" cmd_arg "--chain-report=rep.txt" cmd_arg run
+    need-tool
+    scratch reporter _sup_command "rep.sl" cmd_arg "--check" cmd_arg "--chain-report=rep.txt" cmd_arg run
     code 0 assert=
     # (from the root, the report's paths relative to the scratch directory;
     # a compiler that does not exist: the report is used, nothing compiled)
@@ -553,6 +589,28 @@ test "pre-collected reports"
     " --l2s /nonexistent/l2s --write " str_cat "rep.sl" scratch-path str_cat migrate-in
     code 0 assert=
     "rep.sl" read-scratch chain-elif assert-str=
+end
+
+test "a relative --l2s is taken from the working directory (each file is compiled in its root)"
+    need-tool
+    64 strbuf_new "#!/bin/sh\nexec " strbuf_append reporter strbuf_append " \"$@\"\n" strbuf_append strbuf_detach
+    with a n in "rl2s" a @ n @ write-scratch 493 chmod drop a @ n @ str_free end
+    "rel.sl" chain write-scratch 2drop
+    scratch g_tool @ g_tool_n @ _sup_command "--l2s" cmd_arg "./rl2s" cmd_arg "--write" cmd_arg
+    "rel.sl" cmd_arg 300000 cmd_timeout run
+    code 0 assert=
+    "rel.sl" read-scratch chain-elif assert-str=
+end
+
+test "a compiler that writes no reports: an error, nothing compiled"
+    need-tool
+    "nol2s" "#!/bin/sh\necho 'l2s: unknown option' >&2\nexit 1\n" write-scratch 493 chmod drop
+    "norep.sl" chain write-scratch 2drop
+    scratch g_tool @ g_tool_n @ _sup_command "--l2s" cmd_arg "nol2s" scratch-path cmd_arg "--write" cmd_arg
+    "norep.sl" cmd_arg 300000 cmd_timeout run
+    code 3 assert=
+    err "writes no reports: the rule elif needs an l2s that reads else-if chains by layout" assert-contains
+    "norep.sl" read-scratch chain assert-str=
 end
 
 test "an else no report covers is listed"

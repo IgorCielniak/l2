@@ -1352,6 +1352,37 @@ word zeros
     upto drop 0 da_push end
 end
 
+#reporter? [*] -> [* | ok]
+# Whether the compiler for the reports writes them: a file of one else
+# compiled with --chain-report in the reports' directory, its report read
+# (an l2s from after the layout rule for else-if chains was removed has no
+# --chain-report).  An error when it does not.
+word reporter?
+    -1 ".sl" job-file -1 ".rep" job-file
+    with sa sn ra rn in
+        sa @ sn @ "word main 1 if 0 else 0 end end\n" file_write drop
+        o_l2s @ o_l2s_n @ cmd_new sa @ sn @ cmd_arg "--check" cmd_arg "--no-cache" cmd_arg
+        "--chain-report=" ra @ rn @ str_cat
+        with oa on in oa @ on @ cmd_arg oa @ on @ str_free end
+        o_timeout @ 1000 * cmd_timeout
+        dup cmd_capture
+        with cmd oa on ea en code in
+            cmd @ cmd_free oa @ on @ str_free ea @ en @ str_free
+            code @ 0 == if
+                ra @ rn @ file_read
+                with ta tn ok in
+                    ok @ if ta @ tn @ "else\t" starts_with? else 0 end
+                    ok @ if ta @ tn @ str_free end
+                end
+            else 0 end
+        end
+        sa @ sn @ str_free ra @ rn @ str_free
+    end
+    dup if ret end
+    o_l2s @ o_l2s_n @ " writes no reports: the rule elif needs an l2s that reads else-if chains by layout (with --chain-report), from before that rule was removed (give it with --l2s)" str_cat
+    2dup error str_free
+end
+
 #compile-all [*] -> [*]
 # Each file compiled alone for its reports, o_jobs at a time.
 word compile-all
@@ -1362,6 +1393,7 @@ word compile-all
             res @ 0 != if d @ dn @ str_free "cannot make a temporary directory" error ret end
             j_dir d @ ! j_dir_n dn @ !
         end
+        reporter? not if j_dir @ j_dir_n @ rm_tree drop ret end
         n @ zeros j_pid swap ! n @ zeros j_start swap ! n @ zeros j_late swap !
         n @ 2 * zeros j_cwd swap !
         "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file j_null swap !
@@ -1385,13 +1417,24 @@ word compile-all
     end
 end
 
+#set-l2s [*, path | path_len] -> [*]
+# The compiler for the reports: the path (which's), absolute, since each
+# file is compiled in its own root (the path freed).
+word set-l2s
+    2dup path_abs
+    with p pn a an in
+        p @ pn @ str_free
+        o_l2s a @ ! o_l2s_n an @ !
+    end
+end
+
 #choose-l2s [*] -> [* | ok]
 # The compiler for the reports: --l2s's, else selfhost/l2s in the
 # repository the program was built in, else l2s on PATH.
 word choose-l2s
     o_l2s @ if
         o_l2s @ o_l2s_n @ which if
-            o_l2s_n swap ! o_l2s swap ! 1 ret
+            set-l2s 1 ret
         end
         2drop "no compiler at" o_l2s @ o_l2s_n @ error-of 0 ret
     end
@@ -1400,13 +1443,13 @@ word choose-l2s
         res @ 0 == if
             e @ en @ path_dir path_dir "selfhost/l2s" path_join
             2dup which if
-                o_l2s_n swap ! o_l2s swap ! 2drop e @ en @ str_free 1 ret
+                set-l2s str_free e @ en @ str_free 1 ret
             end
             2drop str_free
         end
         e @ en @ str_free
     end
-    "l2s" which if o_l2s_n swap ! o_l2s swap ! 1 ret end
+    "l2s" which if set-l2s 1 ret end
     2drop "no compiler: neither selfhost/l2s beside the program's directory nor l2s on PATH (give --l2s PATH)" error 0
 end
 

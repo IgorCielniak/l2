@@ -475,14 +475,47 @@ word memdump_bytes
     end
 end
 
+#_mremap [*, addr, old_len, new_len | flags] -> [* | new_addr]
+# The mremap system call (no fixed address): the mapping's address, or a negative errno.
+:asm _mremap {
+    mov r10, [r12]         ; flags
+    mov rdx, [r12 + 8]     ; new_len
+    mov rsi, [r12 + 16]    ; old_len
+    mov rdi, [r12 + 24]    ; addr
+    add r12, 24
+    xor r8, r8
+    mov rax, 25            ; syscall: mremap
+    syscall
+    mov [r12], rax
+}
+;
+
+#__realloc_failed [*, addr, old_len | new_len] -> [* | new_addr]
+# realloc's mremap failed: the out-of-memory handler, one more try, then the end.
+word __realloc_failed
+    _oom_call
+    with addr old new in
+        addr @ old @ new @ 1 _mremap
+        dup 0 < if drop new @ "realloc" _oom_die end
+    end
+end
+
 #realloc [*, addr, old_len | new_len] -> [* | new_addr]
-# A new block of new_len bytes holding the old one's first bytes (as many as both have; old_len
-# bytes at addr), which is freed.
+# A block of new_len bytes holding the old one's first bytes (as many as both have; old_len
+# bytes at addr, from alloc: the mapping is resized with mremap, moved when it must be, and its
+# new bytes are 0); the old block is gone.  Memory that cannot be had is as in alloc.
 word realloc
     with addr old new in
-        new @ alloc
-        dup addr @ old @ new @ min memcpy 2drop
-        addr @ old @ free
+        addr @ 0 > old @ 0 > and new @ 0 > and if
+            addr @ old @ new @ 1 _mremap     # MREMAP_MAYMOVE
+            dup 0 < if drop addr @ old @ new @ __realloc_failed end
+            # a shrink keeps the rest of its last page: zeroed, for a later growth
+            new @ old @ < if dup new @ + new @ neg 4095 band memzero end
+        else
+            new @ alloc
+            dup addr @ old @ new @ min memcpy 2drop
+            addr @ old @ free
+        end
     end
 end
 

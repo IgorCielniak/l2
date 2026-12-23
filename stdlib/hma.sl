@@ -616,26 +616,38 @@ end
 # one heap for every thread.
 global __hma_lock
 
+# (The entry points are a test and a jump: the locked calls are words of
+# their own, so that a caller's code holds no copy of them.)
+
+#__halloc_locked [* | size] -> [* | ptr]
+word __halloc_locked __hma_lock _tls_lock __halloc __hma_lock _tls_unlock end noinline
+
+#__hfree_locked [* | ptr] -> [*]
+word __hfree_locked __hma_lock _tls_lock __hfree __hma_lock _tls_unlock end noinline
+
+#__hrealloc_locked [*, ptr | new_size] -> [* | new_ptr]
+word __hrealloc_locked __hma_lock _tls_lock __hrealloc __hma_lock _tls_unlock end noinline
+
 #halloc [* | size] -> [* | ptr]
 # A block of at least size bytes (0 when none can be had); on success the
 # allocation count goes up.  Safe from any number of threads.
 word halloc
-    _threads_on? if __hma_lock _tls_lock __halloc __hma_lock _tls_unlock else __halloc end
-end
+    _threads_on? if __halloc_locked else __halloc end
+end noinline
 
 #hfree [* | ptr] -> [*]
 # Frees a block from halloc or hrealloc (0: nothing); the count goes down,
 # and at 0 the heap's regions are let go of (hshutdown).
 word hfree
-    _threads_on? if __hma_lock _tls_lock __hfree __hma_lock _tls_unlock else __hfree end
-end
+    _threads_on? if __hfree_locked else __hfree end
+end noinline
 
 #hrealloc [*, ptr | new_size] -> [* | new_ptr]
 # As C's realloc: when no block of the new size can be had, the result is
 # 0 and the old block stays allocated (keep a copy of ptr to free it).
 word hrealloc
-    _threads_on? if __hma_lock _tls_lock __hrealloc __hma_lock _tls_unlock else __hrealloc end
-end
+    _threads_on? if __hrealloc_locked else __hrealloc end
+end noinline
 
 # halloc_dump [*] -> [*]
 # Debug helper: print free list blocks and sizes.

@@ -64,8 +64,13 @@ end
 #slab_alloc [* | n] -> [* | p]
 # n bytes (n >= 0), 16-byte aligned; 0 when the memory cannot be had.
 word slab_alloc
-    _threads_on? if __slab_state 32 + dup >r _tls_lock __slab_alloc r> _tls_unlock else __slab_alloc end
-end
+    _threads_on? if __slab_alloc_locked else __slab_alloc end
+end noinline
+
+# (the entry points a test and a jump: the locked calls words of their
+# own, so that a caller's code holds no copy of them)
+#__slab_alloc_locked [* | n] -> [* | p]
+word __slab_alloc_locked __slab_state 32 + dup >r _tls_lock __slab_alloc r> _tls_unlock end noinline
 
 #__slab_alloc [* | n] -> [* | p]
 # slab_alloc without the lock.
@@ -123,8 +128,11 @@ end
 #slab_free [* | p] -> [*]
 # Gives the block back (0 is ignored).
 word slab_free
-    _threads_on? if __slab_state 32 + dup >r _tls_lock __slab_free r> _tls_unlock else __slab_free end
-end
+    _threads_on? if __slab_free_locked else __slab_free end
+end noinline
+
+#__slab_free_locked [* | p] -> [*]
+word __slab_free_locked __slab_state 32 + dup >r _tls_lock __slab_free r> _tls_unlock end noinline
 
 #__slab_free [* | p] -> [*]
 # slab_free without the lock.
@@ -145,8 +153,11 @@ end
 # a block over 1 GiB is halloc's and stays until slab_free gives it back.
 # slab_alloc starts again from nothing.
 word slab_reset
-    _threads_on? if __slab_state 32 + dup >r _tls_lock __slab_reset r> _tls_unlock else __slab_reset end
-end
+    _threads_on? if __slab_reset_locked else __slab_reset end
+end noinline
+
+#__slab_reset_locked [*] -> [*]
+word __slab_reset_locked __slab_state 32 + dup >r _tls_lock __slab_reset r> _tls_unlock end noinline
 
 #__slab_reset [*] -> [*]
 # slab_reset without the lock.

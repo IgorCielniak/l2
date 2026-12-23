@@ -23,10 +23,15 @@ word __sma_init
     end
 end
 
+#__salloc_locked [* | size] -> [* | ptr]
+word __salloc_locked __sma_lock _tls_lock __salloc __sma_lock _tls_unlock end noinline
+
 # salloc [* | size] -> [* | ptr]
+# (a test and a jump: the locked call a word of its own, so that a
+# caller's code holds no copy of it)
 word salloc
-    _threads_on? if __sma_lock _tls_lock __salloc __sma_lock _tls_unlock else __salloc end
-end
+    _threads_on? if __salloc_locked else __salloc end
+end noinline
 
 #__salloc [* | size] -> [* | ptr]
 # salloc without the lock.
@@ -41,10 +46,13 @@ word __salloc
     nip
 end
 
+#__sfree_locked [* | ptr] -> [*]
+word __sfree_locked __sma_lock _tls_lock __sfree __sma_lock _tls_unlock end noinline
+
 # sfree [* | ptr] -> [*]
 word sfree
-    _threads_on? if __sma_lock _tls_lock __sfree __sma_lock _tls_unlock else __sfree end
-end
+    _threads_on? if __sfree_locked else __sfree end
+end noinline
 
 #__sfree [* | ptr] -> [*]
 # sfree without the lock.
@@ -77,8 +85,11 @@ end
 # srealloc [*, ptr | new_size] -> [* | new_ptr]
 # 0 when ptr is not a block of ours.
 word srealloc
-    _threads_on? if __sma_lock _tls_lock __srealloc __sma_lock _tls_unlock else __srealloc end
-end
+    _threads_on? if __srealloc_locked else __srealloc end
+end noinline
+
+#__srealloc_locked [*, ptr | new_size] -> [* | new_ptr]
+word __srealloc_locked __sma_lock _tls_lock __srealloc __sma_lock _tls_unlock end noinline
 
 #__srealloc [*, ptr | new_size] -> [* | new_ptr]
 # srealloc without the lock.

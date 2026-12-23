@@ -719,8 +719,13 @@ end
 # (or 0).  The result is 0 when the pattern is wrong (regex_error says
 # why); free a regex with regex_free.
 word regex_compile
-    _threads_on? if __re_lock _tls_lock __regex_compile __re_lock _tls_unlock else __regex_compile end
-end
+    _threads_on? if __regex_compile_locked else __regex_compile end
+end noinline
+
+# (the entry points a test and a jump: the locked calls words of their
+# own, so that a caller's code holds no copy of them)
+#__regex_compile_locked [*, pattern, pattern_len | flags] -> [* | re]
+word __regex_compile_locked __re_lock _tls_lock __regex_compile __re_lock _tls_unlock end noinline
 
 #__regex_compile [*, pattern, pattern_len | flags] -> [* | re]
 # regex_compile without the lock.
@@ -991,8 +996,11 @@ end
 # Searches the text from the position start for the first match (see
 # regex_group for where it is).
 word regex_search_from
-    _threads_on? if __re_lock _tls_lock __regex_search_from __re_lock _tls_unlock else __regex_search_from end
-end
+    _threads_on? if __regex_search_from_locked else __regex_search_from end
+end noinline
+
+#__regex_search_from_locked [*, re, text, text_len | start] -> [* | found]
+word __regex_search_from_locked __re_lock _tls_lock __regex_search_from __re_lock _tls_unlock end noinline
 
 #__regex_search_from [*, re, text, text_len | start] -> [* | found]
 # regex_search_from without the lock.

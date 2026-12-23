@@ -1,11 +1,10 @@
 # The x86-64 instruction table of the own assembler, from NASM's.
 #
-# The native encoder (main.c's, which l2s carries in
-# selfhost/l2s_ssa_c.sl) encodes the instructions it has no hand-written
+# The native encoder (in selfhost/l2s_ssa_c.sl) encodes the instructions it has no hand-written
 # case for from NASM's instruction table, matched and encoded as NASM
 # matches and encodes them, so that it writes NASM's bytes.  This program
 # turns NASM's x86/insns.dat (with the operand flags of include/opflags.h
-# and include/nasm.h) into the table main.c carries: one line per template
+# and include/nasm.h) into the table the encoder carries: one line per template
 # of an instruction valid in 64-bit mode, in NASM's order,
 #
 #     mnemonic nops opflags... decoflags... iflags bytecode
@@ -13,14 +12,15 @@
 # (numbers in hex; the bytecode is NASM's, as its insns.pl compiles it; the
 # iflags are the bits below), and x86/regs.dat into its register table.
 #
-#   build/gen_x86_table --nasm-src DIR           # rewrite main.c's
+#   build/gen_x86_table --nasm-src DIR           # rewrite the tables of selfhost/l2s_ssa_c.sl
 #   build/gen_x86_table --nasm-src DIR --check   # up to date?
 #   build/gen_x86_table --nasm-src DIR --print   # print the table
 #
 # (build it with selfhost/l2s tools/gen_x86_table.sl -o build/gen_x86_table)
 # DIR is a NASM 2.16.03 source tree (the table was made from that release).
-# selfhost/l2s_ssa_c.sl carries the same two texts (x86_table_text,
-# x86_reg_text), edited by hand to match.
+# The two texts, x86_table_text and x86_reg_text, are literals in
+# selfhost/l2s_ssa_c.sl, each on a line of its own; the program rewrites
+# those two lines (rebuild the compiler after, tools/build_l2_lib.sh --rebuild).
 
 import stdlib.sl
 import str.sl
@@ -31,9 +31,7 @@ import smap.sl
 import regex.sl
 import argparse.sl
 
-const C_BEGIN "/* ---- x86-64 instruction table (tools/gen_x86_table.sl; do not edit) ---- */"
-const C_BEGIN_PREFIX "/* ---- x86-64 instruction table ("
-const C_END "/* ---- end of the x86-64 instruction table ---- */"
+const TARGET "selfhost/l2s_ssa_c.sl"
 
 # (the template flags the encoder reads, one bit each; AR<n> is kept as n +
 # 1 in IF_AR_SHIFT's three bits)
@@ -105,13 +103,6 @@ word tuple-code
     dup 0 == if 2drop 0 1 ret end
     "fv 1 hv 2 fvm 3 t1s8 4 t1s16 5 t1s 6 t1f32 7 t1f64 8 t2 9 t4 10 t8 11 hvm 12 qvm 13 ovm 14 m128 15 dup 16"
     2swap lookup
-end
-
-#constant-names [*] -> [* | sl]
-# The constants main.c's block defines (X86_NAME).
-word constant-names
-    "REGISTER IMMEDIATE REGMEM MEMORY MEMORY_ANY MEM_OFFS IP_REL XMEM YMEM ZMEM SIZE_MASK SIZE_SHIFT BITS8 BITS16 BITS32 BITS64 BITS80 BITS128 BITS256 BITS512 FAR NEAR SHORT TO COLON STRICT REGSET_MASK REG_EA REG_GPR REG8 REG16 REG32 REG64 REG_HIGH XMMREG YMMREG ZMMREG UNITY SBYTEWORD SBYTEDWORD SDWORD UDWORD REG_SREG OPMASK_MASK Z_MASK BRDCAST_MASK STATICRND_MASK SAE_MASK BRSIZE_MASK BRSIZE_SHIFT BRNUM_MASK BRNUM_SHIFT BR_BITS16 BR_BITS32 BR_BITS64"
-    split_ws
 end
 
 #notice [*] -> [*, addr | len]
@@ -1112,11 +1103,11 @@ word read-table
 end
 
 # ---------------------------------------------------------------------------
-#  The registers (x86/regs.dat) and main.c's block
+#  The registers (x86/regs.dat) and the texts
 # ---------------------------------------------------------------------------
 
 #registers [*, sb, src | src_len] -> [* | sb]
-# A line "    \"NAME OPFLAGS NUMBER\\n\"" for each register NASM knows.
+# "NAME OPFLAGS NUMBER\\n" (the \n a backslash and an n) for each register NASM knows.
 word registers
     with sb sa sn in
         sa @ sn @ "x86/regs.dat" path_join file_read not if "cannot read x86/regs.dat" fail-run end
@@ -1134,15 +1125,15 @@ word registers
                                 ok @ if
                                     to @ 1 + from @ - upto
                                         with j in
-                                            sb @ "    \"" strbuf_append pa @ pn @ strbuf_append from @ j @ + strbuf_append_int
+                                            sb @ pa @ pn @ strbuf_append from @ j @ + strbuf_append_int
                                             xa @ xn @ strbuf_append 32 strbuf_append_char flags @ strbuf_append_hex
-                                            32 strbuf_append_char base @ j @ + strbuf_append_int "\\n\"\n" strbuf_append drop
+                                            32 strbuf_append_char base @ j @ + strbuf_append_int "\\n" strbuf_append drop
                                         end
                                     end
                                 else
-                                    sb @ "    \"" strbuf_append na @ nn @ strbuf_append 32 strbuf_append_char
+                                    sb @ na @ nn @ strbuf_append 32 strbuf_append_char
                                     flags @ strbuf_append_hex 32 strbuf_append_char base @ strbuf_append_int
-                                    "\\n\"\n" strbuf_append drop
+                                    "\\n" strbuf_append drop
                                 end
                             end
                         end
@@ -1185,55 +1176,32 @@ word reg-range
     end
 end
 
-#c-block [*, src | src_len] -> [*, addr | len]
-# main.c's block: the notice, the constants, the registers, the table.
-word c-block
+#table-text [*, src | src_len] -> [*, addr | len]
+# The two lines of selfhost/l2s_ssa_c.sl that set the texts: the registers
+# (x86_reg_text) and the templates (x86_table_text), a literal each, the
+# entries cut by \n escapes (a backslash and an n).
+word table-text
     with sa sn in
-        65536 strbuf_new C_BEGIN strbuf_append 10 strbuf_append_char "/*\n" strbuf_append
-        notice lines
-        with ls in
-            ls @ strlist_len upto
-                ls @ swap strlist_get " * " 2swap str_cat rtrim strbuf_append 10 strbuf_append_char
-            end
-            ls @ strlist_free
-        end
-        " */\n" strbuf_append
-        constant-names
-        with cs in
-            cs @ strlist_len upto
-                cs @ swap strlist_get
-                with ca cn in
-                    "#define X86_" strbuf_append ca @ cn @ strbuf_append " UINT64_C(0x" strbuf_append
-                    ca @ cn @ k strbuf_append_hex ")\n" strbuf_append
-                end
-            end
-        end
-        "/* one register a line: name, opflags (hex), number */\n" strbuf_append
-        "static const char *const x86_reg_text =\n" strbuf_append
+        65536 strbuf_new
+        "    x86_reg_text \"" strbuf_append
         sa @ sn @ registers
-        "    ;\n" strbuf_append
-        "/* one template a line: mnemonic, operand count, opflags..., decoflags...,\n" strbuf_append
-        " * iflags, NASM's bytecode (all hex) */\n" strbuf_append
-        "static const char *const x86_table_text =\n" strbuf_append
+        "\" drop !\n    x86_table_text \"" strbuf_append
         gx_table @ strbuf_str lines
         with tl in
             tl @ strlist_len upto
-                tl @ swap strlist_get
-                with la ln in
-                    "    \"" strbuf_append la @ ln @ strbuf_append "\\n\"\n" strbuf_append
-                end
+                tl @ swap strlist_get strbuf_append "\\n" strbuf_append
             end
             tl @ strlist_free
         end
-        "    ;\n" strbuf_append C_END strbuf_append
+        "\" drop !\n" strbuf_append
         strbuf_detach
     end
 end
 
 word main
-    "gen_x86_table" "Writes main.c's x86-64 instruction table from NASM's." ap_new
+    "gen_x86_table" "Writes the x86-64 instruction table of selfhost/l2s_ssa_c.sl from NASM's." ap_new
     "nasm-src" 0 "a NASM 2.16.03 source tree" ap_option
-    "check" 0 "only check that main.c's table is up to date" ap_flag
+    "check" 0 "only check that the table is up to date" ap_flag
     "print" 0 "print the table" ap_flag
     dup ap_parse
     dup AP_HELP == if drop ap_free 0 ret end
@@ -1246,20 +1214,25 @@ word main
             256 upto drop gx_oppos @ ABSENT da_push drop end
             sa @ sn @ read-table
             ap @ "print" ap_flag? if gx_table @ strbuf_str write_buf 0 ret end
-            "main.c" file_read not if "cannot read main.c (run it in the repository)" fail-run end
+            TARGET file_read not if "cannot read selfhost/l2s_ssa_c.sl (run it in the repository)" fail-run end
             with ma mn in
-                ma @ mn @ C_BEGIN_PREFIX index_of ma @ mn @ C_END index_of
-                with s e in
-                    s @ 0 < e @ 0 < or if "main.c has no x86 table markers" fail-run end
-                    256 strbuf_new ma @ s @ strbuf_append sa @ sn @ c-block strbuf_append
-                    ma @ e @ + C_END nip + mn @ e @ - C_END nip - strbuf_append strbuf_detach
-                    with na nn in
-                        na @ nn @ ma @ mn @ streq if 0 ret end
-                        ap @ "check" ap_flag? if
-                            "main.c's x86 table is out of date: run build/gen_x86_table" eputs 1 ret
+                ma @ mn @ "\n    x86_reg_text \"" index_of
+                ma @ mn @ "\n    x86_table_text \"" index_of
+                with s t in
+                    s @ 0 < t @ 0 < or if "selfhost/l2s_ssa_c.sl has no x86 table lines" fail-run end
+                    ma @ mn @ "\" drop !\n" t @ index_of_from
+                    with e in
+                        e @ 0 < if "selfhost/l2s_ssa_c.sl's x86_table_text is not closed" fail-run end
+                        256 strbuf_new ma @ s @ 1 + strbuf_append sa @ sn @ table-text strbuf_append
+                        ma @ e @ + 9 + mn @ e @ - 9 - strbuf_append strbuf_detach
+                        with na nn in
+                            na @ nn @ ma @ mn @ streq if 0 ret end
+                            ap @ "check" ap_flag? if
+                                "selfhost/l2s_ssa_c.sl's x86 table is out of date: run build/gen_x86_table" eputs 1 ret
+                            end
+                            TARGET na @ nn @ file_write 0 < if "cannot write selfhost/l2s_ssa_c.sl" fail-run end
+                            0
                         end
-                        "main.c" na @ nn @ file_write 0 < if "cannot write main.c" fail-run end
-                        0
                     end
                 end
             end

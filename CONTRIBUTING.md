@@ -369,7 +369,9 @@ l2c.
 
 The encoder's instruction table comes from NASM's `x86/insns.dat`
 (`build/gen_x86_table --nasm-src DIR`, a NASM 2.16.03 source tree; build it
-with `selfhost/l2s tools/gen_x86_table.sl -o build/gen_x86_table`), and
+with `selfhost/l2s tools/gen_x86_table.sl -o build/gen_x86_table`; it rewrites the
+two table texts in `selfhost/l2s_ssa_c.sl`, and `--check` tells whether they are
+up to date), and
 CI's nasm is 2.16.03. NASM 3 encodes some instructions differently (fewer
 prefixes, shorter forms such as `cdqe` for `movsxd rax, eax`, other jump sizes,
 operand sizes it assumes), so the byte-for-byte comparisons with nasm

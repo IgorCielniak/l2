@@ -35,25 +35,12 @@ word if-base ct-if-open end
 immediate
 compile-only
 
-#ct-chain-if? [* | frame] -> [*, frame | flag]
-# Compile time: whether an `if` continues the frame's chain: it is an
-# elif's, or an else's on the if's line.
-word ct-chain-if?
-	dup "type" ct-control-get? "elif" string-equal? if-base 1 exit end
-	dup "type" ct-control-get? "else" string-equal? if-base
-		dup "line" ct-control-get? ct-parser-last-line == exit
-	end
-	0
-end
-compile-only
-
 #if [*] -> [*]
-# Compile time: `if`, also continuing an else-if chain (after `elif`, or
-# `else ... if` on one line).
+# Compile time: `if`, also continuing an elif's chain.
 word if
 	ct-control-depth 0 > if-base
 		ct-control-peek
-		ct-chain-if? if-base
+		dup "type" ct-control-get? "elif" string-equal? if-base
 			drop
 			ct-control-pop >r
 			r@ "end" ct-control-get? dup nil? if-base

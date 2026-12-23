@@ -1,8 +1,8 @@
 import stdlib.sl
 
-# The ends of a code macro's if and else blocks as l2c's parser matches
-# them: an end more closes the chain's ifs one by one, an end fewer closes
-# the if blocks open inside the one it closes.
+# The ends of a code macro's if, elif and else blocks: an if after an else
+# is a block of its own with its own end, the if after an elif goes on with
+# its chain, which one end closes.
 macro m1
   0 if `1` else 0 if `2` else `3` end end emit
 ;

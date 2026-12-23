@@ -17,8 +17,8 @@ at the top of l2-mode.el).
 
 All of them indent as `l2 fmt` (libs/l2fmt.sl) does: four spaces per
 block; else, elif, end, again, ; and } at the level of the line that
-opened the block; the first `if` after an `elif` in its block, and
-`else ... if` on one line, go on with the same chain.
+opened the block; the first `if` after an `elif` in its block goes on
+with the same chain.
 
 The language server is `l2 lsp` (LSP over stdin/stdout); each README shows
 how to connect it.

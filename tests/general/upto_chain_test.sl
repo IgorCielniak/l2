@@ -1,9 +1,9 @@
 import stdlib.sl
 import arr.sl
 
-# An else-if chain before an upto, range or foreach block at the same
-# level: the chain's end is the chain's, the block's end the block's (the
-# scans ahead for an end count the block words arr.sl registers).
+# An elif chain before an upto, range or foreach block at the same level,
+# and in an upto's body: the chain's end is the chain's, the block's end
+# the block's (arr.sl reads the body to its end).
 word chain_then_upto
     5 with s in
         4 upto
@@ -18,8 +18,7 @@ word chain_then_upto
     0 2 range puti end cr
 end
 
-# An if on the line after a lone else, in an upto's body: a block of its
-# own, not the else's chain.
+# An if after an else, in an upto's body: a block of its own.
 word else_then_if
     3 upto
         dup 1 == if

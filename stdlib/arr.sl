@@ -349,24 +349,14 @@ compile-only
 #__fw-block-token [*, blocks | token] -> [* | closes]
 # Follows the blocks open in a body as the compiler reads them: `if`,
 # `for`, `while`, `with`, `match`, `try`, the foreach words, `upto` and
-# `range` end at `end`,
-# `begin` at `again`, and the `if` after an `elif` (blocks in its
-# condition passed over), or on the line of an `else`, goes on with that
-# chain (it has no `end` of its own).  blocks holds -1 for a block that
-# `end` closes, -3 for a `begin`, -2 for an `if`, -4 for an `elif` before
-# its `if`, or the line of the `else` an `if` reached.  closes is 1 for the
-# `end` of the body itself.
+# `range` end at `end`, `begin` at `again`, and the `if` after an `elif`
+# (blocks in its condition passed over) goes on with that chain (it has no
+# `end` of its own).  blocks holds -1 for a block that `end` closes, -3 for
+# a `begin`, -2 for an `if`, -4 for an `elif` before its `if`.  closes is 1
+# for the `end` of the body itself.
 word __fw-block-token
-    dup token-line swap token-lexeme
-    with blocks line lx in
-        lx @ "elif" string-equal? if
-            blocks @ list-length if
-                blocks @ list-last -2 >= if
-                    blocks @ list-pop 2drop drop blocks @ -4 list-append drop
-                end
-            end
-            0 exit
-        end
+    token-lexeme
+    with blocks lx in
         0
         lx @ "end" string-equal? if
             blocks @ list-length 0 == if
@@ -378,14 +368,14 @@ word __fw-block-token
             blocks @ list-length if blocks @ list-pop 2drop drop end
         elif lx @ "begin" string-equal? if
             blocks @ -3 list-append drop
-        elif lx @ "else" string-equal? if
+        elif lx @ "elif" string-equal? if
             blocks @ list-length if
-                blocks @ list-last -2 >= if
-                    blocks @ list-pop 2drop drop blocks @ line @ list-append drop
+                blocks @ list-last -2 == if
+                    blocks @ list-pop 2drop drop blocks @ -4 list-append drop
                 end
             end
         elif lx @ "if" string-equal? if
-            blocks @ list-length if blocks @ list-last dup line @ == swap -4 == or else 0 end if
+            blocks @ list-length if blocks @ list-last -4 == else 0 end if
                 blocks @ list-pop 2drop drop
             end
             blocks @ -2 list-append drop

@@ -1,8 +1,8 @@
 import stdlib/stdlib.sl
 
-# An `else ... if` on one line followed by one `end` per block is nested
-# blocks; code between the `end`s runs after the inner block, whichever
-# of its branches ran.
+# An `if` after an `else` on one line is a nested block with its own
+# `end`; code between the `end`s runs after the inner block, whichever of
+# its branches ran.
 
 #nest2 [* | n] -> [* | m]
 word nest2
@@ -14,8 +14,8 @@ word nest3
     dup 0 > if drop 1 else dup 0 == if drop 2 else dup -5 < if drop 3 else drop 4 end 10 + end 100 + end
 end
 
-# One `end` too few for three blocks: the innermost is a block of its own,
-# the two outer ones a chain closed by one `end`.
+# An elif chain whose else holds a nested block (its own `end`), then the
+# chain's `end`.
 #partial [* | n] -> [* | m]
 word partial
     dup 0 > if drop 1 elif dup 0 == if drop 2 else dup -5 < if drop 3 else drop 4 end 10 + end

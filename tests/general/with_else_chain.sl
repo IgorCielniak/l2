@@ -1,8 +1,8 @@
 import stdlib.sl
 
-# An `if` on the line of an `else` continues the else-chain only while that
-# `else` block is still open: after its `end`, an `if` on the same line
-# opens a block of its own (the `with` names stay in scope after it).
+# An `if` on the line after an `else` block's `end` opens a block of its
+# own (the `with` names stay in scope after it), and an elif chain in a
+# `with`.
 word classify
     with n in
         n @ 0 < if -1 elif n @ 0 == if 0 else 1 end

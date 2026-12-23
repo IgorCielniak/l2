@@ -1,7 +1,7 @@
 import stdlib.sl
 
-# `else <cond> if` on one line continues an else-chain that one `end` closes;
-# writing one `end` per `if` (nested style) closes the same blocks.
+# `elif <cond> if` continues a chain that one `end` closes; an `if` after an
+# `else` is a nested block with its own `end` (on the line or after it).
 word chained
   dup 1 == if "one" elif dup 2 == if "two" elif dup 3 == if "three" else "other" end
   puts drop
@@ -23,8 +23,8 @@ word partly-nested
   puts drop
 end
 
-# A shorthand `if` (no `end`) inside a loop is closed by the loop's `end`,
-# even when more blocks follow in the same definition.
+# An `if` inside a loop, its `end` and the loop's together, more blocks
+# after it in the same definition.
 word shorthand-then-loop
   2 for
     dup 0 > if "pos" puts

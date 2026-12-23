@@ -1,8 +1,7 @@
 import stdlib.sl
 
-# An `if` at the top of a `with` block opened on the line of an `else` is a
-# block of the `with`'s, not a link of that else's chain (the `with` stands
-# between them).
+# An `if` at the top of a `with` block opened after an `else`, and an `if`
+# after an `else` in it: blocks of their own, each with its own `end`.
 
 #pick3 [*, x | flag] -> [* | y]
 word pick3

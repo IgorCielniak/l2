@@ -32,14 +32,24 @@ l2c's said `(l2c)`).
   A global whose `NAME!` is another word's name replaces that word, as any
   definition does (a test's `global cell` is `futex-cell` now: `cell!` is
   core's).
-- `elif`: `c1 if A elif c2 if B else C end`, one `end` closing the
-  chain; the condition between an `elif` and its `if` may hold whole blocks.
-  An `elif` with no `if` after it, or outside an `if`'s block, is an error.
-  control.sl has its own `elif` (`elif` can be overridden like `else`). The
-  repository's else-chains are written with `elif` (`build/l2migrate`). The
-  layout rule for else-chains (an `if` on an `else`'s line continuing its
-  chain, the parser counting the `end`s that follow) is still there, and is
-  to go.
+- `elif`: `c1 if A elif c2 if B else C end`, one `end` closing the chain;
+  the condition between an `elif` and its `if` may hold whole blocks. An
+  `elif` with no `if` after it, or outside an `if`'s block, is an error.
+  control.sl has its own `elif` (`elif` can be overridden like `else`).
+- The layout rule for else-chains is gone: an `if` after an `else` is
+  always a block of its own with its own `end` (an `if` on an `else`'s line
+  continued its chain, and the parser counted the `end`s that followed and
+  adapted to them). A definition left an `end` short by such an `if` gets
+  the help "did you mean `elif`?". The repo's code was ported with
+  build/l2migrate, which rewrites old chains into `elif` ones as the old
+  parser read them (it needs an l2s from before the change), and
+  build/asm_same checked that every program's assembly stayed the same.
+- The tools and editors take an `if` after an `else`, on its line too, as
+  a block of its own with its own `end`, as the compilers do: `l2 fmt`,
+  the Vim and Emacs indentation and `l2 docs` count no `end`s ahead, and
+  the tree-sitter grammar has no `else_if_clause` (an `else_clause` holds
+  the `if_block`, and an `if_block` its `elif_clause`s before its
+  `else_clause`). An else-if chain is an `elif` chain.
 - The tools and editors know `elif`: `l2 fmt` puts it at its block's level
   as `else` and takes the first `if` after it in its block as the chain's
   (a block in the condition has its own `if`s), one `end` closing the

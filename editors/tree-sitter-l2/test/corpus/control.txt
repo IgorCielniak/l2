@@ -25,14 +25,14 @@ end
         (word)))))
 
 ================================================================================
-Else-if chain
+If after an else on its line nests
 ================================================================================
 
 word classify
     dup 0 < if -1
     else dup 0 == if 0
     else 1
-    end
+    end end
 end
 
 --------------------------------------------------------------------------------
@@ -45,13 +45,14 @@ end
     (word)
     (if_block
       (number)
-      (else_if_clause
+      (else_clause
         (word)
         (number)
         (word)
-        (number))
-      (else_clause
-        (number)))))
+        (if_block
+          (number)
+          (else_clause
+            (number)))))))
 
 ================================================================================
 Elif chain
@@ -128,13 +129,14 @@ end
         (number)))))
 
 ================================================================================
-Elif after an else-if chain on one line
+Elif chain of an if after an else
 ================================================================================
 
 word g
     x if 1
     else y if 2
     elif z if 3
+    end
     end
 end
 
@@ -146,12 +148,13 @@ end
     (word)
     (if_block
       (number)
-      (else_if_clause
+      (else_clause
         (word)
-        (number))
-      (elif_clause
-        (word)
-        (number)))))
+        (if_block
+          (number)
+          (elif_clause
+            (word)
+            (number)))))))
 
 ================================================================================
 Nested if after else on its own line

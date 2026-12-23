@@ -1,8 +1,7 @@
 import stdlib.sl
 
-# An `if` inside a `with` whose `end` is left out: fewer `end`s follow
-# than the open blocks need, so the parser closes the `if` itself and the
-# `end` after it is the `with`'s (the loop counts on to 3 before break).
+# An `if` inside a `with` on one line, each closed by its own `end` (the
+# loop counts on to 3 before break), and an elif chain in a `with`.
 word loopy
     0 10 for
         dup with i in i @ 3 == if break end end

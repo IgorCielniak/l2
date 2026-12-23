@@ -58,6 +58,8 @@ global o_mode       # 0 --check, 1 --write, 2 --diff
 global o_verbose
 global o_l2s        # the compiler (a string, 0 until chosen), and its length
 global o_l2s_n
+global o_seed       # the seed beside the program's tree (a string), or 0
+global o_seed_n
 global o_cwd        # --cwd (0: none)
 global o_cwd_n
 global o_jobs
@@ -1352,12 +1354,12 @@ word zeros
     upto drop 0 da_push end
 end
 
-#reporter? [*] -> [* | ok]
+#reports? [*] -> [* | ok]
 # Whether the compiler for the reports writes them: a file of one else
 # compiled with --chain-report in the reports' directory, its report read
 # (an l2s from after the layout rule for else-if chains was removed has no
-# --chain-report).  An error when it does not.
-word reporter?
+# --chain-report).
+word reports?
     -1 ".sl" job-file -1 ".rep" job-file
     with sa sn ra rn in
         sa @ sn @ "word main 1 if 0 else 0 end end\n" file_write drop
@@ -1378,9 +1380,22 @@ word reporter?
         end
         sa @ sn @ str_free ra @ rn @ str_free
     end
-    dup if ret end
+end
+
+#reporter? [*] -> [* | ok]
+# reports?, else (the compiler not given with --l2s) the same of the seed
+# beside the program's tree, taken when it writes them; an error when no
+# compiler does.
+word reporter?
+    reports? if 1 ret end
+    o_seed @ if
+        o_l2s @ o_l2s_n @
+        o_seed @ o_seed_n @ str_copy o_l2s_n swap ! o_l2s swap !
+        reports? if 2drop 1 ret end
+        o_l2s @ o_l2s_n @ str_free o_l2s_n swap ! o_l2s swap !
+    end
     o_l2s @ o_l2s_n @ " writes no reports: the rule elif needs an l2s that reads else-if chains by layout (with --chain-report), from before that rule was removed (give it with --l2s)" str_cat
-    2dup error str_free
+    2dup error str_free 0
 end
 
 #compile-all [*] -> [*]
@@ -1428,9 +1443,20 @@ word set-l2s
     end
 end
 
+#set-seed [*, path | path_len] -> [*]
+# o_seed: the path (which's), absolute (the path freed).
+word set-seed
+    2dup path_abs
+    with p pn a an in
+        p @ pn @ str_free
+        o_seed a @ ! o_seed_n an @ !
+    end
+end
+
 #choose-l2s [*] -> [* | ok]
 # The compiler for the reports: --l2s's, else selfhost/l2s in the
-# repository the program was built in, else l2s on PATH.
+# repository the program was built in (or its seed, selfhost/seed/l2s,
+# when selfhost/l2s writes no reports and the seed does), else l2s on PATH.
 word choose-l2s
     o_l2s @ if
         o_l2s @ o_l2s_n @ which if
@@ -1441,6 +1467,8 @@ word choose-l2s
     "/proc/self/exe" realpath
     with e en res in
         res @ 0 == if
+            e @ en @ path_dir path_dir "selfhost/seed/l2s" path_join
+            2dup which if set-seed else 2drop end str_free
             e @ en @ path_dir path_dir "selfhost/l2s" path_join
             2dup which if
                 set-l2s str_free e @ en @ str_free 1 ret
@@ -1727,7 +1755,8 @@ word usage-text
   --list-rules      list the rules
   --l2s PATH        the compiler that reports what its parsers decide (default:
                     selfhost/l2s in the repository l2migrate was built in, that
-                    is DIR/../selfhost/l2s for DIR/l2migrate; else l2s on PATH)
+                    is DIR/../selfhost/l2s for DIR/l2migrate, or its seed
+                    when only that writes reports; else l2s on PATH)
   --report FILE     a report the compiler wrote (l2s PROG.sl --check
                     --chain-report=FILE), used instead of compiling each file
                     alone (again for more)

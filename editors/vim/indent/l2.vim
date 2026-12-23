@@ -8,12 +8,10 @@
 " block's first line; a match clause's body is one level in from its
 " `[PATTERN] =>`; the first `if` after an `elif` in its block (blocks in
 " the condition between them have their own) goes on with the same chain,
-" as `else ... if` on one line does; a chain shares one `end` unless more
-" follow than the blocks around it need (then they are nested ifs, as the
-" compilers read them).  Lines inside a multi-line string or quotation
-" keep their indentation.  In an :asm body (which the formatter leaves
-" alone) instructions get one level more than the :asm line, labels and
-" the closing } its level.
+" which one `end` closes (an `if` after an `else` is a block of its own).
+" Lines inside a multi-line string or quotation keep their indentation.
+" In an :asm body (which the formatter leaves alone) instructions get one
+" level more than the :asm line, labels and the closing } its level.
 
 if exists('b:did_indent')
   finish
@@ -55,9 +53,6 @@ let s:asm_end = '^[^;]*}'
 " A line that may open or close a block (most lines do neither).
 let s:blocky_words = 'word\|if\|for\|while\|begin\|with\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|upto\|range\|try\|func\|fend\|macro\|end\|again\|else\|elif\|;\|:asm\|=>\|block-opener\|q(\|)'
 let s:blocky = '\%#=1\C\%(^\|[ \t]\)\%(' . s:blocky_words . '\)\%([ \t]\|$\)\|[{}]'
-" A definition at a line's start: the compilers' scans for a definition's
-" `end`s stop at one.
-let s:def_start = '\C^\%(word\|:asm\|:py\|extern\|inline\)\%(\s\|$\)'
 
 " The index of the character closing a string (") or quotation (`) from i
 " on, or -1.
@@ -119,14 +114,12 @@ endfunction
 function! s:Push(st, closer) abort
   call add(a:st.stack, a:closer)
   call add(a:st.from, a:st.n)
-  call add(a:st.chain, 0)
 endfunction
 
 function! s:Pop(st) abort
   if !empty(a:st.stack)
     call remove(a:st.stack, -1)
     call remove(a:st.from, -1)
-    call remove(a:st.chain, -1)
   endif
 endfunction
 
@@ -152,102 +145,6 @@ function! s:OpenLevel(st) abort
   return s:Level(a:st, k)
 endfunction
 
-" The `end`s after the rest of the line (then the next lines', up to a
-" definition at a line's start) that close blocks open before it, as the
-" compilers count them.
-function! s:FreeEnds(rest, st) abort
-  let free = 0
-  let depth = 0
-  let chain = {}
-  let qs = {'quote': a:st.quote}
-  let tokens = a:rest
-  let l = a:st.lnum
-  let last = line('$')
-  while 1
-    for tok in tokens
-      if tok ==# 'end'
-        let chain[depth] = -1
-        if depth > 0
-          let depth -= 1
-        else
-          let free += 1
-        endif
-      elseif tok ==# 'if'
-        " (an else's line marks its level, -2 an elif's)
-        if get(chain, depth, -1) == l || get(chain, depth, -1) == -2
-          let chain[depth] = -1
-        else
-          let depth += 1
-          let chain[depth] = -1
-        endif
-      elseif tok ==# 'else'
-        let chain[depth] = l
-      elseif tok ==# 'elif'
-        let chain[depth] = -2
-      elseif s:Opener(tok) && tok !=# 'begin'
-        let depth += 1
-        let chain[depth] = -1
-      endif
-    endfor
-    let l += 1
-    if l > last
-      break
-    endif
-    let raw = getline(l)
-    if qs.quote ==# '' && (raw =~# s:def_start || (s:func && raw =~# '\C^func\%(\s\|$\)'))
-      break
-    endif
-    let tokens = s:Split(raw, qs)
-  endwhile
-  return free
-endfunction
-
-" An `end`: it closes the innermost block; an else-if chain merged into it
-" becomes nested blocks, as many as the `end`s after it need.
-function! s:End(st, rest) abort
-  let top = s:Top(a:st)
-  if top ==# 'C'
-    call s:Pop(a:st)
-    if s:Top(a:st) ==# 'M'
-      call s:Pop(a:st)
-    endif
-    return
-  endif
-  if top ==# 'M' || top ==# 'b'
-    call s:Pop(a:st)
-    return
-  endif
-  if top !=# 'e'
-    return
-  endif
-  let c = a:st.chain[-1]
-  if c > 0
-    let free = s:FreeEnds(a:rest, a:st)
-    let controls = 0
-    for x in a:st.stack
-      if x ==# 'e' || x ==# 'M'
-        let controls += 1
-      endif
-    endfor
-    let def = a:st.stack[0] ==# 'e' ? 1 : 0
-    let controls -= def
-    let levels = free - def - (controls - 1)
-    let levels = levels > c ? c : levels
-    if levels > 0
-      let a:st.chain[-1] = c - levels
-      let i = 1
-      while i < levels
-        call add(a:st.stack, 'e')
-        call add(a:st.from, a:st.from[-1])
-        call add(a:st.chain, 0)
-        let i += 1
-      endwhile
-      return
-    endif
-  endif
-  call s:Pop(a:st)
-endfunction
-
 " The depth at which the innermost elif waits for the if continuing its
 " chain, 0 when none does (one whose block closed waits no more).
 function! s:ElifWait(st) abort
@@ -268,7 +165,21 @@ function! s:ElifTake(st) abort
   return 1
 endfunction
 
-function! s:Track(tok, rest, st) abort
+" An `end`: it closes the innermost block (an elif chain's one), a match's
+" clause with the match.
+function! s:End(st) abort
+  let top = s:Top(a:st)
+  if top ==# 'C'
+    call s:Pop(a:st)
+    if s:Top(a:st) ==# 'M'
+      call s:Pop(a:st)
+    endif
+  elseif top ==# 'M' || top ==# 'b' || top ==# 'e'
+    call s:Pop(a:st)
+  endif
+endfunction
+
+function! s:Track(tok, st) abort
   if a:st.named
     let a:st.named = 0
     return
@@ -278,7 +189,8 @@ function! s:Track(tok, rest, st) abort
     let a:st.named = 1
   endif
   " (an elif: the first if after it in its block, the blocks of the
-  " condition between them closed, continues its chain)
+  " condition between them closed, continues its chain, opening no block:
+  " the chain's end closes the first if's)
   if tok ==# 'elif'
     if !empty(a:st.stack)
       call add(a:st.elif, len(a:st.stack))
@@ -286,7 +198,6 @@ function! s:Track(tok, rest, st) abort
     return
   endif
   if tok ==# 'if' && s:ElifTake(a:st)
-    let a:st.chain[-1] += 1
     return
   endif
   if tok ==# 'match'
@@ -312,7 +223,7 @@ function! s:Track(tok, rest, st) abort
     endif
   elseif tok ==# 'end'
     call s:ElifTake(a:st)
-    call s:End(a:st, a:rest)
+    call s:End(a:st)
   elseif tok ==# 'again'
     if s:Top(a:st) ==# 'b' || s:Top(a:st) ==# 'e'
       call s:Pop(a:st)
@@ -357,11 +268,8 @@ function! s:Step(st, raw) abort
     return level
   endif
   if a:st.quote !=# ''
-    let tokens = s:Split(a:raw, a:st)
-    let index = 0
-    for tok in tokens
-      call s:Track(tok, tokens[index + 1 :], a:st)
-      let index += 1
+    for tok in s:Split(a:raw, a:st)
+      call s:Track(tok, a:st)
     endfor
     return -1
   endif
@@ -384,8 +292,6 @@ function! s:Step(st, raw) abort
   if a:raw !~# s:blocky && !s:HasExtra(tokens) && !a:st.named
     return level
   endif
-  let after_else = 0
-  let base = 0
   let index = 0
   for tok in tokens
     if tok ==# ':asm'
@@ -397,22 +303,7 @@ function! s:Step(st, raw) abort
       endif
       break
     endif
-    " (`else ... if`: the if is the chain's in the else's own block, the
-    " blocks opened after the else closed)
-    if tok ==# 'else'
-      let after_else = 1
-      let base = len(a:st.stack)
-    elseif tok ==# 'if' && after_else && len(a:st.stack) == base
-      let after_else = 0
-      if base > 0
-        let a:st.chain[-1] += 1
-      endif
-    else
-      call s:Track(tok, tokens[index + 1 :], a:st)
-      if after_else && len(a:st.stack) < base
-        let after_else = 0
-      endif
-    endif
+    call s:Track(tok, a:st)
     let index += 1
   endfor
   return level
@@ -430,17 +321,16 @@ function! s:HasExtra(tokens) abort
   return 0
 endfunction
 
-" st moved past lines first .. first + len(lines) - 1 of the buffer,
-" stepping only through the lines that can change it (found by match(),
-" which is quick on a List).
-function! s:Scan(st, lines, first) abort
+" st moved past the lines (of the buffer, in order), stepping only through
+" the lines that can change it (found by match(), which is quick on a
+" List).
+function! s:Scan(st, lines) abort
   let changes = s:blocky . '\|["`]'
   if !empty(s:extra)
     let changes .= '\|\%(^\|[ \t]\)\%(' . join(map(keys(s:extra), 'escape(v:val, ''\.*$^~[]'')'), '\|') . '\)\%([ \t]\|$\)'
   endif
   let i = match(a:lines, changes)
   while i >= 0
-    let a:st.lnum = a:first + i
     call s:Step(a:st, a:lines[i])
     if a:st.asm >= 0
       let i = match(a:lines, s:asm_end, i + 1)
@@ -513,23 +403,22 @@ function! GetL2Indent() abort
     " changed in between.
     let st = deepcopy(cache.after)
     if cache.lnum + 1 < lnum
-      call s:Scan(st, getline(cache.lnum + 1, lnum - 1), cache.lnum + 1)
+      call s:Scan(st, getline(cache.lnum + 1, lnum - 1))
     endif
   elseif !empty(cache) && cache.lnum <= lnum && type(cache.above) == type([])
         \ && getline(1, cache.lnum - 1) ==# cache.above
     " Typing: the lines above the line asked about last are as they were.
     let st = deepcopy(cache.before)
     if cache.lnum < lnum
-      call s:Scan(st, getline(cache.lnum, lnum - 1), cache.lnum)
+      call s:Scan(st, getline(cache.lnum, lnum - 1))
     endif
     let above = getline(1, lnum - 1)
   else
-    let st = {'stack': [], 'from': [], 'chain': [], 'elif': [], 'quote': '', 'asm': -1, 'n': 0, 'lnum': 0, 'named': 0}
+    let st = {'stack': [], 'from': [], 'elif': [], 'quote': '', 'asm': -1, 'n': 0, 'named': 0}
     let above = getline(1, lnum - 1)
-    call s:Scan(st, above, 1)
+    call s:Scan(st, above)
   endif
   let before = deepcopy(st)
-  let st.lnum = lnum
   let level = s:Step(st, getline(lnum))
   let b:l2_indent_cache = {'tick': b:changedtick, 'lnum': lnum, 'size': line('$'),
         \ 'before': before, 'after': st, 'above': above}

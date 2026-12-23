@@ -11,9 +11,9 @@
 # cannot decide (an else no report covers, reports that disagree or name
 # no token) listed; a relative --l2s, and one that writes no reports.
 # The reports of the parsers' decisions come from L2MIGRATE_L2S (an l2s in
-# its tree, from before the layout rule for else-if chains was removed,
-# once it is), else selfhost/l2s.  Skipped without selfhost/l2s, or when
-# the reporter has no --chain-report.
+# its tree, from before the layout rule for else-if chains was removed),
+# else selfhost/l2s, else the seed (selfhost/seed/l2s) when only it writes
+# them.  Skipped without selfhost/l2s, or when no reporter writes reports.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_migrate.sl
 #   L2MIGRATE_L2S=/path/to/older/l2s tools/l2tests/run.sh tools/l2tests/test_migrate.sl
@@ -25,6 +25,7 @@ global g_tool_n
 global g_fail       # why its build failed, or 0
 global g_fail_n
 global g_norep      # 1 when the reporter writes no reports
+global g_seedrep    # 1 when the reporter is the seed (selfhost/l2s writes none)
 
 #l2s-path [*] -> [*, addr | len]
 # selfhost/l2s (absolute).
@@ -32,11 +33,11 @@ word l2s-path "selfhost/l2s" root-path end
 
 #reporter [*] -> [*, addr | len]
 # The compiler that reports its parsers' decisions to the tool:
-# L2MIGRATE_L2S (a relative path from the root), else selfhost/l2s;
-# absolute.
+# L2MIGRATE_L2S (a relative path from the root), else selfhost/l2s (the
+# seed, selfhost/seed/l2s, when only that writes reports); absolute.
 word reporter
     "L2MIGRATE_L2S" getenv over 0 != and if root-path ret end
-    2drop l2s-path
+    2drop g_seedrep @ if "selfhost/seed/l2s" root-path else l2s-path end
 end
 
 #check-reporter [*] -> [*]
@@ -62,6 +63,11 @@ word build-tool
     300000 cmd_timeout run
     code 0 != if err str_copy g_fail_n swap ! g_fail swap ! ret end
     reporter exists? if check-reporter end
+    # (selfhost/l2s without --chain-report: the seed, while it has it)
+    g_norep @ "L2MIGRATE_L2S" env-set? not and if
+        g_seedrep 1 ! g_norep 0 !
+        reporter exists? if check-reporter else g_norep 1 ! end
+    end
 end
 
 #need-tool [*] -> [*]

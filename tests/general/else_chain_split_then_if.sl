@@ -1,8 +1,8 @@
 import stdlib.sl
 
-# A one-line else-chain split into nested blocks (one `end` per block
-# follows), then an `if` on the same line inside the outer `else`: a block
-# of its own (the split `else` has no line an `if` continues it on).
+# Nested blocks on one line (an `if` after an `else`, with its own `end`),
+# then another `if` on the line inside the outer `else`: a block of its own
+# too.
 
 #g [* | x] -> [* | y]
 word g

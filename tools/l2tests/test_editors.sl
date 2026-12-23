@@ -35,7 +35,7 @@ import gen.sl as g
 word classify
     dup 0 < if
         drop \"negative\"
-    else dup 0 == if
+    elif dup 0 == if
         drop \"zero\"
     else
         match

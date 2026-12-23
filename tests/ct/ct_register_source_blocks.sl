@@ -1,13 +1,13 @@
 import stdlib.sl
 
 # ct-definition-register-source reads each definition to the end that
-# closes it: an if on the line of an else continues the else's chain (one
-# end closes both), and a block opener compile-time code registered opens
-# a block, past the 64th too.
+# closes it: the if after an elif continues its chain (one end closes it),
+# and a block opener compile-time code registered opens a block, past the
+# 64th too.
 word blk ct-parser-consume drop end immediate compile-only
 
 word ct-check
-    "word ra dup 0 == if drop 10 else dup 1 == if drop 20 else drop 30 end end
+    "word ra dup 0 == if drop 10 elif dup 1 == if drop 20 else drop 30 end end
 word rb 7 end
 :asm rc { sub r12, 8
  mov qword [r12], 8 } ;" ct-definition-register-source

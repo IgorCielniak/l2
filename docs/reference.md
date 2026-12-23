@@ -617,17 +617,13 @@ large
 An `elif` that no `if` follows before the branch ends, and an `elif` outside an
 `if`'s block (in an `else` block, a loop, a definition's body), are errors.
 
-Code written before `elif` chains by layout: an `if` on the same line as an
-`else` continues the else's chain, which one `end` closes, and an `if` on the line
-after an `else` is a nested block with its own `end`. The parser counts the `end`s
-that follow, up to the next definition starting in the first column, and adapts to
-them: an else-chain written on one line becomes nested blocks when one `end` per
-block follows (`if a else b if c end end`), and when too few `end`s follow, an
-`end` also closes the innermost `if` and `else` blocks still open. Loops, `with` and
-`match` always need their own `end`, and so does the definition. This rule is to
-go: `else ... if` will always be a nested block with its own `end`, and
-`build/l2migrate` (tools/migrate.sl) rewrites the chains it makes into `elif`
-chains, as the parser reads them.
+An `if` after an `else` is a block of its own, with its own `end`:
+`c1 if A else c2 if B else C end end` is the chain above written as nested blocks.
+Loops, `with` and `match` always need their own `end`, and so does the definition.
+Older code chained by layout (an `if` on the same line as an `else` continued the
+else's chain, and the parser counted the `end`s that followed); `build/l2migrate`
+(tools/migrate.sl) rewrites such code into `elif` chains, given an l2s from before
+that rule went.
 
 ### `for`
 

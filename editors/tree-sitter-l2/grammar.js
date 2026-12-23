@@ -7,18 +7,16 @@
  * ( ) [ ] { } ; , -- so `foo#bar` is the word foo and a comment, and `1+`
  * or `2dup` are words, not numbers.
  *
- * Definitions and control structures nest.  Two things the compiler decides
- * by line, which a context-free grammar cannot see, come from the external
- * scanner (src/scanner.c):
+ * Definitions and control structures nest.  Two things a context-free
+ * grammar cannot see come from the external scanner (src/scanner.c):
  *   - an `end` in column 0 always closes the definition it is in: blocks
  *     still open there (a block opener the grammar does not know, a missing
  *     `end`) are closed with it, so one mistake never spills into the next
  *     definition;
- *   - `else <condition> if` on one line continues an else-chain that a
- *     single `end` closes (an `if` on a later line nests).
- * `elif <condition> if` continues the chain too, whatever the lines: the
- * first `if` after the `elif` in its block is the chain's (the scanner's
- * `_chain_if`, where the grammar allows one).
+ *   - in `elif <condition> if`, which continues an else-if chain that a
+ *     single `end` closes, the `if` is the first of the elif's block (the
+ *     scanner's `_chain_if`, where the grammar allows one), not one that
+ *     opens a block of its own.  An `if` after an `else` nests.
  * L2 code can define its own syntax (macros, token hooks, block openers);
  * the grammar knows the built-in forms and the stdlib's loop macros, and
  * anything else is a plain word.
@@ -40,7 +38,6 @@ module.exports = grammar({
   externals: $ => [
     $._definition_end,
     $._implicit_end,
-    $._else_chain,
     $._chain_if,
     $._error_sentinel,
   ],
@@ -242,19 +239,12 @@ module.exports = grammar({
     if_block: $ => seq(
       'if',
       repeat($._item),
-      repeat(choice($.else_clause, $.else_if_clause, $.elif_clause)),
+      repeat($.elif_clause),
+      optional($.else_clause),
       $._end,
     ),
 
     else_clause: $ => seq('else', repeat($._item)),
-
-    // else <condition> if <body>, the `if` on the line of the `else`
-    else_if_clause: $ => seq(
-      alias($._else_chain, 'else'),
-      repeat($._item),
-      alias($._chain_if, 'if'),
-      repeat($._item),
-    ),
 
     // elif <condition> if <body>: the first `if` of the clause's level (the
     // condition's blocks have their own)

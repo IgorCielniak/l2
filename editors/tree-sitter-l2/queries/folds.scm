@@ -5,7 +5,6 @@
   (struct_definition)
   (if_block)
   (else_clause)
-  (else_if_clause)
   (elif_clause)
   (for_block)
   (while_block)

@@ -1,9 +1,8 @@
 import stdlib.sl
 
-# An else-chain written on one line inside a `begin ... again` loop in a
-# `with` block: with one `end` per block it is nested blocks, with one
-# `end` it is a chain (a `begin` takes no `end`: the `with` found its own
-# `end` where the parser does).
+# Nested blocks and an elif chain on one line inside a `begin ... again`
+# loop in a `with` block (a `begin` takes no `end`: the `with` finds its
+# own `end` where the parser does).
 
 #split [* | x] -> [* | y]
 word split

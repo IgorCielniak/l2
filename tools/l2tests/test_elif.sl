@@ -1,9 +1,9 @@
 # elif: `c1 if A elif c2 if B else C end`, one end closing the chain
 # (docs/reference.md, "if, elif and else"): chains, blocks in a condition,
 # nested chains, compile-time code and macros, a chain in a block
-# stdlib/arr.sl reads (upto) to its end, the code made (an else-chain's on
-# one line, while that rule is there), and the errors of an elif before no
-# if or outside an if's block.  Each test works in its scratch directory.
+# stdlib/arr.sl reads (upto) to its end, an if after an else nested (an end
+# short: did you mean elif?), and the errors of an elif before no if or
+# outside an if's block.  Each test works in its scratch directory.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_elif.sl
 
@@ -172,30 +172,24 @@ end
 " run-p "-10120\nneg\nzero\npos\n" assert-str=
 end
 
-test "an elif chain's code is the one-line else-chain's"
-    "a.sl" "import stdlib.sl
+test "an if after an else is a block of its own, with its own end"
+"import stdlib.sl
 word f
     dup 0 < if drop 1
-    elif dup 0 == if drop 2
-    elif with q in q @ end 9 > if 3
-    else drop 4
+    else dup 0 == if drop 2 else drop 3 end
     end
 end
-word main 5 f puti 0 end
-" write-scratch 2drop
-    "b.sl" "import stdlib.sl
-word f
-    dup 0 < if drop 1
-    else dup 0 == if drop 2
-    else with q in q @ end 9 > if 3
-    else drop 4
-    end
+word main -5 f puti 0 f puti 5 f puti cr 0 end
+" run-p "123\n" assert-str=
 end
-word main 5 f puti 0 end
-" write-scratch 2drop
-    "a.sl --no-cache --emit-asm -o a.asm" comp ok
-    "b.sl --no-cache --emit-asm -o b.asm" comp ok
-    "a.asm" read-scratch "b.asm" read-scratch assert-str=
+
+test "an else's if an end short: did you mean elif?"
+    "word f\n    1 if 2\n    else 3 if 4\n    else 5\n    end\nend\nword main 0 end\n" err-p
+    2dup "error[parser-nested-definition]: 'word' inside the definition of 'f'" assert-contains
+    "help: did you mean `elif`? the `if` at 3:12 after an `else` is a block of its own, which needs its own `end`; `elif` continues the chain" assert-contains
+    "word f\n    1 if 2\n    else 3 if 4\n    else 5\n    end\nend\n" err-p
+    2dup "error[parser-definition-unclosed]: unclosed definition at EOF" assert-contains
+    "help: did you mean `elif`? the `if` at 3:12" assert-contains
 end
 
 test "an elif followed by no if is an error at the token that ends its branch"

@@ -117,16 +117,15 @@ test "upto and range blocks"
     "word upto 0 end\nword main\n    3 upto\n    drop 0\nend\n" assert-str=
 end
 
-# An `if` after an `else` on its line continues the chain only in the
-# else's own block: not after the `end` that closes it, nor in a block
-# opened after the `else`.
+# An `if` after an `else`, on its line too, is a block of its own, which
+# its own `end` closes.
 test "an if after an else on its line"
     "word f\n1 if 2 else 3 end 4 if\n5\nend\nend\n" format
     "word f\n    1 if 2 else 3 end 4 if\n        5\n    end\nend\n" assert-str=
-    "word f\nx if\n6\nelse 1 for 2 end 3 if\n7\nend\nend\n" format
-    "word f\n    x if\n        6\n    else 1 for 2 end 3 if\n        7\n    end\nend\n" assert-str=
-    "word f\na if\nb\nelse c if 1 if 2 end\nd\nend\nend\n" format
-    "word f\n    a if\n        b\n    else c if 1 if 2 end\n        d\n    end\nend\n" assert-str=
+    "word f\nx if\n6\nelse 1 for 2 end 3 if\n7\nend\nend\nend\n" format
+    "word f\n    x if\n        6\n    else 1 for 2 end 3 if\n            7\n        end\n    end\nend\n" assert-str=
+    "word f\na if\nb\nelse c if 1 if 2 end\nd\nend\nend\nend\n" format
+    "word f\n    a if\n        b\n    else c if 1 if 2 end\n            d\n        end\n    end\nend\n" assert-str=
 end
 
 # The test library's blocks, and a word the text makes a block opener; a
@@ -154,22 +153,20 @@ test "match clauses"
     "word f\n    match\n        [1] =>\n            2 3\n        [_] => 4\n    end\n    match\n        [5]\n        when dup 0 >\n        =>\n            6\n    end\nend\n" assert-str=
 end
 
-# An else-if chain shares one end, unless more follow than the blocks
-# around it need: then they close it as nested ifs (as the compilers read
-# it); a begin's block closes with again, not end.
-test "else-if chains closed by one end or by several"
-    "word f\nx if 1\nelse y if 2\nelse 3\nend\n4\nend\n" format
-    "word f\n    x if 1\n    else y if 2\n    else 3\n    end\n    4\nend\n" assert-str=
+# An elif chain shares one end; an if after an else is a nested if, one
+# end for each; a begin's block closes with again, not end.
+test "else-if chains: elif, or nested ifs"
+    "word f\nx if 1\nelif y if 2\nelse 3\nend\n4\nend\n" format
+    "word f\n    x if 1\n    elif y if 2\n    else 3\n    end\n    4\nend\n" assert-str=
     "word f\nx if 1\nelse y if 2\nelse 3\nend end\n4\nend\n" format
-    "word f\n    x if 1\n    else y if 2\n    else 3\n    end end\n    4\nend\n" assert-str=
+    "word f\n    x if 1\n    else y if 2\n        else 3\n        end end\n    4\nend\n" assert-str=
     "word f\nbegin\nx if 1 else y if 2 else 3 end end\n5\nagain\nend\n" format
     "word f\n    begin\n        x if 1 else y if 2 else 3 end end\n        5\n    again\nend\n" assert-str=
 end
 
 # elif sits as else does; the first if after it in its block continues the
 # chain (blocks in the condition between them have their own ifs), which
-# one end closes, or several as nested ifs; elif chains nest, and mix with
-# an if after an else on its line.
+# one end closes; elif chains nest, in an elif's branch and in an else's.
 test "elif chains"
     "word f\nx if\n1\nelif y if\n2\nelif z if\n3\nelse\n4\nend\n5\nend\n" format
     "word f\n    x if\n        1\n    elif y if\n        2\n    elif z if\n        3\n    else\n        4\n    end\n    5\nend\n" assert-str=
@@ -179,12 +176,12 @@ test "elif chains"
     "word f\n    x if 1\n    elif with a in\n            a @ 0 >\n        end if\n        2\n    end\nend\n" assert-str=
     "word f\nx if\na if 1\nelif b if 2\nend\nelif y if\n3\nend\nend\n" format
     "word f\n    x if\n        a if 1\n        elif b if 2\n        end\n    elif y if\n        3\n    end\nend\n" assert-str=
-    "word f\nx if 1\nelif y if 2\nelse z if 3\nelse 4\nend\n5\nend\n" format
-    "word f\n    x if 1\n    elif y if 2\n    else z if 3\n    else 4\n    end\n    5\nend\n" assert-str=
-    "word f\nx if 1\nelse y if\nz if 2\nelif w if 3\nend\nend\nend\n" format
-    "word f\n    x if 1\n    else y if\n        z if 2\n        elif w if 3\n        end\n    end\nend\n" assert-str=
-    "word f\nx if 1\nelif y if 2\nelse 3\nend end\n4\nend\n" format
-    "word f\n    x if 1\n    elif y if 2\n    else 3\n    end end\n    4\nend\n" assert-str=
+    "word f\nx if 1\nelif y if 2\nelse z if 3\nelse 4\nend\n5\nend\nend\n" format
+    "word f\n    x if 1\n    elif y if 2\n    else z if 3\n        else 4\n        end\n        5\n    end\nend\n" assert-str=
+    "word f\nx if 1\nelse y if\nz if 2\nelif w if 3\nend\nend\nend\nend\n" format
+    "word f\n    x if 1\n    else y if\n            z if 2\n            elif w if 3\n            end\n        end\n    end\nend\n" assert-str=
+    "word f\nx if 1\nelif y if 2\nelif z if 3\nend\n4\nend\n" format
+    "word f\n    x if 1\n    elif y if 2\n    elif z if 3\n    end\n    4\nend\n" assert-str=
 end
 
 # except.sl's try opens a block, its catch and finally sit as else does

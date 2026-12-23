@@ -255,10 +255,10 @@
 ;; The scan of `l2 fmt' (libs/l2fmt.sl): the state at a line is the stack
 ;; of open blocks (e: closed by end/again, b: a begin, M: a match, C: its
 ;; clause, ;: a macro, }: a { block), the line each opened on (a line
-;; opening several is one level), the if-chains merged into each, the
-;; string or quotation still open, the level of the :asm line whose body
-;; the line is in, whether the next token is a name, and the depths at
-;; which an elif waits for the if continuing its chain.
+;; opening several is one level), the depths at which an elif waits for
+;; the if continuing its chain, the string or quotation still open, the
+;; level of the :asm line whose body the line is in, and whether the next
+;; token is a name.
 
 (defconst l2--block-openers
   '("word" "if" "for" "while" "begin" "with" "match" "struct" "cstruct" "cunion"
@@ -276,9 +276,6 @@
 
 (defconst l2--quote-chars-re "\\(^\\|[ \t]\\)'\\\\?[\"`]'\\([ \t]\\|$\\)"
   "A character literal of a quote or backtick: it starts no string.")
-
-(defconst l2--def-start-re "\\`\\(?:word\\|:asm\\|:py\\|extern\\|inline\\)\\(?:[ \t]\\|\\'\\)"
-  "A definition at a line's start: the compilers' scans for `end's stop there.")
 
 (defconst l2--asm-label-re
   (rx string-start (* (any " \t")) (any "A-Za-z_.$?@") (* (any "A-Za-z0-9_.$?@#~")) ":")
@@ -349,21 +346,19 @@ defines them, and those it registers).")
 
 (defun l2--new-state ()
   "The state at the start of a file:
-[stack quote asm from chain line-id named line-start elif]."
-  (vector nil nil nil nil nil 0 nil nil nil))
+[stack quote asm from elif line-id named]."
+  (vector nil nil nil nil nil 0 nil))
 
 (defun l2--push (state closer)
   "Open a block closed by CLOSER in STATE."
   (aset state 0 (cons closer (aref state 0)))
-  (aset state 3 (cons (aref state 5) (aref state 3)))
-  (aset state 4 (cons 0 (aref state 4))))
+  (aset state 3 (cons (aref state 5) (aref state 3))))
 
 (defun l2--pop (state)
   "Close the innermost block of STATE."
   (when (aref state 0)
     (aset state 0 (cdr (aref state 0)))
-    (aset state 3 (cdr (aref state 3)))
-    (aset state 4 (cdr (aref state 4)))))
+    (aset state 3 (cdr (aref state 3)))))
 
 (defun l2--level (state depth)
   "The level inside the outermost DEPTH blocks of STATE: the lines that
@@ -425,105 +420,37 @@ A string or quotation still open at the end of LINE stays open in STATE."
                   tokens)
         tokens))))
 
-(defun l2--free-ends (rest state)
-  "The `end's from REST on (then the next lines', up to a definition at a
-line's start) that close blocks open before it, as the compilers count
-them: an else-if chain shares one `end' unless more follow."
-  (let ((free 0)
-        (depth 0)
-        (chain (make-hash-table))
-        (qs (vector nil (aref state 1)))
-        (tokens rest)
-        (l 0)
-        (done nil)
-        (case-fold-search nil))
-    (save-excursion
-      (goto-char (aref state 7))
-      (while (not done)
-        (dolist (token tokens)
-          (cond
-           ((equal token "end")
-            (puthash depth -1 chain)
-            (if (> depth 0)
-                (setq depth (1- depth))
-              (setq free (1+ free))))
-           ((equal token "if")
-            ;; (an else's line marks its level, -2 an elif's)
-            (if (memql (gethash depth chain -1) (list l -2))
-                (puthash depth -1 chain)
-              (setq depth (1+ depth))
-              (puthash depth -1 chain)))
-           ((equal token "else")
-            (puthash depth l chain))
-           ((equal token "elif")
-            (puthash depth -2 chain))
-           ((and (l2--opener-p token) (not (equal token "begin")))
-            (setq depth (1+ depth))
-            (puthash depth -1 chain))))
-        (setq l (1+ l))
-        (if (/= (forward-line 1) 0)
-            (setq done t)
-          (let ((line (l2--line-string)))
-            (if (and (not (aref qs 1))
-                     (or (string-match-p l2--def-start-re line)
-                         (and l2--func (string-match-p "\\`func\\(?:[ \t]\\|\\'\\)" line))))
-                (setq done t)
-              (setq tokens (l2--split line qs)))))))
-    free))
-
-(defun l2--end (state rest)
-  "An `end' in STATE (REST: the tokens after it on its line)."
+(defun l2--end (state)
+  "An `end' in STATE: it closes the innermost block (an elif chain's one),
+a match's clause with the match."
   (let ((top (car (aref state 0))))
     (cond
      ((eq top ?C)
       (l2--pop state)
       (when (eq (car (aref state 0)) ?M)
         (l2--pop state)))
-     ((memq top '(?M ?b))
-      (l2--pop state))
-     ((not (eq top ?e))
-      nil)
-     (t
-      (let ((c (car (aref state 4)))
-            (levels 0))
-        (when (> c 0)
-          (let ((free (l2--free-ends rest state))
-                (def (if (eq (car (last (aref state 0))) ?e) 1 0))
-                (controls 0))
-            (dolist (x (aref state 0))
-              (when (memq x '(?e ?M))
-                (setq controls (1+ controls))))
-            (setq controls (- controls def))
-            (setq levels (min c (- free def (1- controls))))))
-        (if (<= levels 0)
-            (l2--pop state)
-          ;; (the chain becomes nested blocks the `end's after it close)
-          (aset state 4 (cons (- c levels) (cdr (aref state 4))))
-          (dotimes (_ (1- levels))
-            (aset state 0 (cons ?e (aref state 0)))
-            (aset state 3 (cons (car (aref state 3)) (aref state 3)))
-            (aset state 4 (cons 0 (aref state 4))))))))))
+     ((memq top '(?M ?b ?e))
+      (l2--pop state)))))
 
 (defun l2--elif-wait (state)
   "The depth at which the innermost elif of STATE waits for the if
 continuing its chain, 0 when none does (one whose block closed waits no
 more)."
   (let ((depth (length (aref state 0))))
-    (while (and (aref state 8) (> (car (aref state 8)) depth))
-      (aset state 8 (cdr (aref state 8))))
-    (or (car (aref state 8)) 0)))
+    (while (and (aref state 4) (> (car (aref state 4)) depth))
+      (aset state 4 (cdr (aref state 4))))
+    (or (car (aref state 4)) 0)))
 
 (defun l2--elif-take (state)
   "Whether an elif of STATE waits at the innermost block's level, which is
 taken: an if there continues its chain, an end there closes it."
   (let ((depth (length (aref state 0))))
     (when (and (> depth 0) (= (l2--elif-wait state) depth))
-      (aset state 8 (cdr (aref state 8)))
+      (aset state 4 (cdr (aref state 4)))
       t)))
 
-(defun l2--track (token rest state)
-  "Open or close the block TOKEN opens or closes in STATE (REST: the
-tokens after it on its line)."
+(defun l2--track (token state)
+  "Open or close the block TOKEN opens or closes in STATE."
   (if (aref state 6)
       (aset state 6 nil)
     (when (member token '("word" "block-opener"))
@@ -531,12 +458,12 @@ tokens after it on its line)."
     (let ((top (car (aref state 0))))
       (cond
        ;; (an elif: the first if after it in its block, the blocks of the
-       ;; condition between them closed, continues its chain)
+       ;; condition between them closed, continues its chain, opening no
+       ;; block: the chain's end closes the first if's)
        ((equal token "elif")
         (when (aref state 0)
-          (aset state 8 (cons (length (aref state 0)) (aref state 8)))))
-       ((and (equal token "if") (l2--elif-take state))
-        (aset state 4 (cons (1+ (car (aref state 4))) (cdr (aref state 4)))))
+          (aset state 4 (cons (length (aref state 0)) (aref state 4)))))
+       ((and (equal token "if") (l2--elif-take state)))
        ((equal token "match") (l2--push state ?M))
        ((equal token "begin") (l2--push state ?b))
        ((l2--opener-p token) (l2--push state ?e))
@@ -548,7 +475,7 @@ tokens after it on its line)."
        ((equal token "=>") (when (eq top ?M) (l2--push state ?C)))
        ((equal token "end")
         (l2--elif-take state)
-        (l2--end state rest))
+        (l2--end state))
        ((equal token "again") (when (memq top '(?b ?e)) (l2--pop state)))
        ((equal token ";") (when (eq top ?\;) (l2--pop state)))
        ((string-prefix-p "}" token) (when (eq top ?\}) (l2--pop state)))))))
@@ -574,10 +501,8 @@ one ([PATTERN] ... =>) or holds the match's `end'."
           asm
         (1+ asm)))
      ((aref state 1)
-      (let ((rest (l2--split line state)))
-        (while rest
-          (l2--track (car rest) (cdr rest) state)
-          (setq rest (cdr rest))))
+      (dolist (token (l2--split line state))
+        (l2--track token state))
       nil)
      ((not (string-match-p "[^ \t]" line))
       (l2--level state (length (aref state 0))))
@@ -592,8 +517,6 @@ one ([PATTERN] ... =>) or holds the match's `end'."
                                  (and (equal (car tokens) ")") (eq (car (aref state 0)) ?\)))))
                         (l2--open-level state)
                       (l2--level state depth)))
-             (after-else nil)
-             (base 0)
              (rest tokens))
         (while rest
           (let ((token (car rest)))
@@ -606,20 +529,7 @@ one ([PATTERN] ... =>) or holds the match's `end'."
                   (aset state 2 level)))
               (setq rest nil))
              (t
-              ;; `else ... if': the if is the chain's in the else's own
-              ;; block, the blocks opened after the else closed.
-              (cond
-               ((equal token "else")
-                (setq after-else t
-                      base (length (aref state 0))))
-               ((and after-else (equal token "if") (= (length (aref state 0)) base))
-                (setq after-else nil)
-                (when (> base 0)
-                  (aset state 4 (cons (1+ (car (aref state 4))) (cdr (aref state 4))))))
-               (t
-                (l2--track token (cdr rest) state)
-                (when (and after-else (< (length (aref state 0)) base))
-                  (setq after-else nil))))
+              (l2--track token state)
               (setq rest (cdr rest))))))
         level)))))
 
@@ -641,7 +551,6 @@ Only the lines that can change the state are looked at."
                                            (t changes))
                                      to t))
         (beginning-of-line)
-        (aset state 7 (point))
         (l2--step (l2--line-string) state)
         (forward-line 1)))))
 
@@ -652,7 +561,6 @@ Only the lines that can change the state are looked at."
   (let ((state (l2--new-state))
         (case-fold-search nil))
     (l2--scan state (line-beginning-position))
-    (aset state 7 (line-beginning-position))
     (let ((level (l2--step (l2--line-string) state)))
       (if (not level)
           'noindent
@@ -672,7 +580,6 @@ Only the lines that can change the state are looked at."
       (beginning-of-line)
       (l2--scan state (point))
       (while (and (< (point) end-marker) (not (eobp)))
-        (aset state 7 (point))
         (let* ((line (l2--line-string))
                (level (l2--step line state)))
           (when level

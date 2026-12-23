@@ -1,10 +1,8 @@
 import stdlib.sl
 
-# The ends of compile-time code's if and else blocks as l2c's parser
-# matches them: an if on an else's line continues its chain (one end closes
-# them), an end more closes the chain's ifs one by one, an end fewer closes
-# the if blocks open inside the one it closes. (The ends after one are
-# counted to the next definition: a word for each case.)
+# The ends of compile-time code's if, elif and else blocks: an if after an
+# else is a block of its own with its own end, the if after an elif goes on
+# with its chain, which one end closes (a word for each case).
 word w1
   0 if 1 else 0 if 2 else 3 end end puti cr
 end compile-only

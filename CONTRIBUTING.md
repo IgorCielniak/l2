@@ -342,10 +342,10 @@ chains with `elif`, and the `end`s that an `end` closed silently, exactly as
 the parser reads the code now: `l2s FILE --check --chain-report=REPORT` reports
 its decisions, and the tool compiles each file named alone for them (`-j` at a
 time, in the repository's root) or takes reports collected with `--report`.
-The compiler that reports is `--l2s`'s (else `selfhost/l2s`); once the layout
-rule for else-if chains is gone from l2s, it is an l2s from before (`l2migrate`
-says so when the one it runs writes no reports, and `test_migrate` takes it
-from `L2MIGRATE_L2S`).
+The layout rule for else-if chains is gone from l2s, so the compiler that
+reports is an l2s from before it: `--l2s`'s, else `selfhost/seed/l2s` while
+the seed is one (`l2migrate` says so when the one it runs writes no reports;
+`test_migrate` takes it from `L2MIGRATE_L2S`, else the seed).
 
 ```sh
 build/l2migrate stdlib tests                    # --check: each change, and what it could not decide

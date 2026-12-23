@@ -364,8 +364,9 @@ odd: 7
 is still there for `puti` after the `if`. Both branches must leave the stack at the same depth; the compiler warns when
 they do not.
 
-For several cases, write an *else-if chain*: an `if` on the same line as an `else`
-continues the chain, and one `end` closes all of it:
+For several cases, write an `elif` chain: `elif` tests another condition, the code
+between it and its `if`, when the tests before it failed, and one `end` closes the
+whole chain:
 
 ```l2
 import stdlib.sl
@@ -373,7 +374,7 @@ import stdlib.sl
 #sign [* | n] -> [* | s]
 word sign
   dup 0 < if drop -1
-  else 0 > if 1
+  elif 0 > if 1
   else 0
   end
 end
@@ -392,8 +393,8 @@ end
 1
 ```
 
-An `if` on the line *after* an `else` is a new, nested block, which needs its own
-`end`. Keep each `else ... if` on one line and the chain needs a single `end`.
+An `if` after an `else` is a new, nested block, which needs its own `end`:
+`else 0 > if 1 else 0 end end` is the same test written as nested blocks.
 
 For many cases on one value, `match` is often clearer: see the
 [reference](../reference.md#match-in-runtime-code).
@@ -1123,8 +1124,8 @@ import stdlib.sl
 #fizzbuzz [* | n] -> [*]
 word fizzbuzz
   dup 15 % 0 == if drop "FizzBuzz" puts
-  else dup 3 % 0 == if drop "Fizz" puts
-  else dup 5 % 0 == if drop "Buzz" puts
+  elif dup 3 % 0 == if drop "Fizz" puts
+  elif dup 5 % 0 == if drop "Buzz" puts
   else puti cr
   end
 end

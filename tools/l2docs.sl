@@ -1444,11 +1444,10 @@ end
 
 #block-delta [*, addr | len] -> [* | delta]
 # The blocks a line of code opens less those it closes (its comment and
-# strings left out; an if after an else on the line, in its block,
-# continues a chain, and an elif closes the block its if opens again).
+# strings left out; an elif closes the block its if opens again).
 word block-delta
-    0 0 -1000
-    with s n at d els in
+    0 0
+    with s n at d in
         while at @ n @ < do
             s @ at @ + c@ 32 <= if at at @ 1 + ! continue end
             s @ at @ + c@ 35 == if break end
@@ -1456,20 +1455,13 @@ word block-delta
             with e in
                 s @ at @ + e @ at @ -
                 with ta tn in
-                    # (els: the depth of the else an if there goes on from)
-                    ta @ tn @ "else" streq if els d @ ! end
                     ta @ tn @ "elif" streq if d d @ 1 - ! end
-                    ta @ tn @ "if" streq if
-                        els @ d @ == if els -1000 ! else d d @ 1 + ! end
-                    end
-                    ta @ tn @ "word" streq ta @ tn @ "while" streq or ta @ tn @ "for" streq or
-                    ta @ tn @ "with" streq or ta @ tn @ "match" streq or ta @ tn @ "upto" streq or
-                    ta @ tn @ "range" streq or ta @ tn @ "begin" streq or ta @ tn @ "struct" streq or
+                    ta @ tn @ "if" streq ta @ tn @ "word" streq or ta @ tn @ "while" streq or
+                    ta @ tn @ "for" streq or ta @ tn @ "with" streq or ta @ tn @ "match" streq or
+                    ta @ tn @ "upto" streq or ta @ tn @ "range" streq or ta @ tn @ "begin" streq or
+                    ta @ tn @ "struct" streq or
                     if d d @ 1 + ! end
-                    ta @ tn @ "end" streq ta @ tn @ "again" streq or if
-                        d d @ 1 - !
-                        d @ els @ < if els -1000 ! end
-                    end
+                    ta @ tn @ "end" streq ta @ tn @ "again" streq or if d d @ 1 - ! end
                 end
                 at e @ !
             end

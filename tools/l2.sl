@@ -22,7 +22,7 @@ word usage
 
     l2 build [OPTIONS] [FILE]          compile FILE, or the project (project.sl)
     l2 run [OPTIONS] [FILE [ARGS]]     compile and run; what follows FILE goes to the program
-    l2 debug [OPTIONS] [FILE [ARGS]]   build with --debug and run it in gdb (l2-stack, l2-bt, ...)
+    l2 debug [OPTIONS] [FILE [ARGS]]   build with --debug and run it in gdb
     l2 db [OPTIONS] [FILE [ARGS]]      build with --debug and run it in l2db, the L2 debugger
                                        (breakpoints, step, next, the stacks; help at its prompt)
     l2 cov [OPTIONS] [FILE [ARGS]]     build with --coverage, run, and report the lines and words that ran
@@ -937,15 +937,14 @@ word cmd-run
 end
 
 #cmd-debug [* | args] -> [* | code]
-# Builds with source line info and no optimization, and runs gdb on it
-# with the L2 commands (tools/gdb/l2.py).
+# Builds with source line info and no optimization, and runs gdb on it.
 word cmd-debug
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--debug" strlist_push "-O0" strlist_push build-for-run not if 2drop 1 ret end
     "gdb" which not if 2drop 2drop "l2 debug: gdb is not installed" fail end
     with ea en ga gn in
         strlist_new ga @ gn @ strlist_push "-q" strlist_push "-ex" strlist_push "set debuginfod enabled off" strlist_push
-        "-x" strlist_push "tools/gdb/l2.py" root-path strlist_push "--args" strlist_push
+        "--args" strlist_push
         ea @ en @ strlist_push g_rest @ append exec-list 1
     end
 end

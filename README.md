@@ -73,8 +73,7 @@ L2 programs, and the compiler is built from a seed kept in the repository (see
 - NASM, for `--backend nasm` and the tests that compare the own assembler with nasm
   (`tools/l2tests/test_x86_encoder.sl`) or build the seed from its assembly
   (`tools/l2tests/test_seed.sl`).
-- Python 3, only for gdb's L2 helper (`tools/gdb/l2.py`) and the Python bindings of
-  libl2 (`libs/l2.py`); nothing else needs it.
+- Python 3, only for the Python bindings of libl2 (`libs/l2.py`); nothing else needs it.
 - Keystone: `./build.sh` builds it once as a static library,
   `tools/vendor/libkeystone.a` (`tools/build_keystone_static.sh`: git, network
   access, a C++ compiler, and python3 or cmake and ninja), and stops when it cannot;
@@ -1313,7 +1312,7 @@ Debug the built program with gdb or perf:
 ```bash
 # Source lines for gdb; the crash handler, stack guards and checks too
 l2s source.sl --debug -o prog
-l2 debug source.sl                    # the same, under gdb with tools/gdb/l2.py
+l2 debug source.sl                    # the same, under gdb
 l2 db source.sl                       # the same, under l2db (no gdb needed)
 
 # A crash reported with the word it happened in and the words that called it
@@ -1331,8 +1330,7 @@ information in `.debug_frame` (which valgrind reads too), so gdb's `bt`, `up` an
 optimization level: through `with` locals, the registers -O3 pushes (their values in
 the callers' frames) and C calls. Where the frame is not known the return address is
 undefined and the unwinder stops rather than guessing. The crash handler walks the
-same table. `tools/gdb/l2.py` adds `l2-bt` (the words, from gdb's frames, then the
-table), `l2-stack`, `l2-rstack`, `l2-break` and `l2-word`. A default build has neither.
+same table. A default build has neither.
 
 Its `--debug` and `--crash-handler` programs also carry `.debug_info`: each word is a
 function named as the word (-O3's register body and the plain one alike), so gdb's `bt`

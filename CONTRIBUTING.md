@@ -22,7 +22,7 @@ once, below, which takes a C++ compiler). The tests also need NASM (2.16.03 for 
 comparisons with nasm's output, which the own assembler reproduces) and a C
 compiler (the corpus's cases with a C file, `--libc`, `cimport`); `gdb` is used by
 the debugger tests when installed. Python 3 is needed only for the Python
-bindings, `libs/l2.py`, and gdb's helper, `tools/gdb/l2.py`; no test needs it.
+bindings, `libs/l2.py`; no test needs it.
 `l2s` builds programs with its own assembler and ELF writer by default (`ld` links
 the ones that call C or are libraries), so most of its builds do not run NASM;
 `--backend nasm` (or `L2_BACKEND=nasm`), the `--debug` build of an object or a

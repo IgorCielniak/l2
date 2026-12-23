@@ -1,9 +1,9 @@
 # Debugging L2 programs with gdb, in the compiler under test (support.sl's
 # l2c-path): --debug maps the code to .sl lines (a breakpoint on a word
-# stops at its source, the runtime after it maps to no line), the commands
-# of tools/gdb/l2.py (l2-break, l2-stack, l2-rstack, l2-bt, l2-word), and
-# `l2 debug` handing gdb the built program and the script (checked with a
-# stand-in gdb that prints its arguments, so it needs no gdb).
+# stops at its source, the runtime after it maps to no line), plain gdb's
+# bt, break, list, step and next work on the words, and `l2 debug` hands
+# gdb the built program (checked with a stand-in gdb that prints its
+# arguments, so it needs no gdb).
 #
 #   selfhost/l2s tools/l2tests/test_gdb.sl -o build/l2tests/test_gdb
 #   build/l2tests/test_gdb
@@ -47,14 +47,8 @@ word frame-lines
     end
 end
 
-#second-word [*, addr | len] -> [*, addr | len]
-# The text between its first and second space (Python's split(" ")[1]).
-word second-word
-    32 split_char dup strlist_len 2 < if drop "" else 1 strlist_get end
-end
-
 @timeout 600000
-test "the commands of tools/gdb/l2.py"
+test "gdb on a --debug build"
     require-gdb
     "g.sl" PROGRAM write-scratch
     with src srcn in
@@ -64,27 +58,23 @@ test "the commands of tools/gdb/l2.py"
             300000 cmd_timeout run
             "the --debug build" ok
             "gdb" cmd_new "-batch" cmd_arg "set debuginfod enabled off" ex
-            "-x" cmd_arg "tools/gdb/l2.py" root-path cmd_arg
-            "l2-break inner?" ex "run" ex "l2-stack" ex "l2-rstack" ex "l2-bt" ex "l2-word $pc" ex
+            "break inner?" ex "run" ex "bt" ex "list" ex "break g.sl:5" ex "next" ex "next" ex
+            "info line g.sl:5" ex "continue" ex
             exe @ exen @ cmd_arg 300000 cmd_timeout run
             out "g.sl:2" assert-contains
-            out "data stack: 2 cells\n  [0] 5 (0x5)\n  [1] 2 (0x2)" assert-contains
-            out "return stack: 0 cells" assert-contains
+            out "word outer 5 3 for" assert-contains
+            out "Breakpoint 2 at" assert-contains
+            out "Line 5 of" assert-contains
             out frame-lines
             with fl in
-                ""
-                fl @ strlist_len upto
-                    fl @ swap strlist_get second-word str_cat " " str_cat
-                end
-                "inner? outer main _start " assert-str=
-                fl @ strlist_len 4 assert>=
-                fl @ strlist_len 4 >= if
+                fl @ strlist_len 3 assert>=
+                fl @ strlist_len 3 >= if
+                    fl @ 0 strlist_get "inner? () at" assert-contains
+                    fl @ 1 strlist_get "in outer () at" assert-contains
                     fl @ 1 strlist_get "g.sl:3" assert-contains
-                    # (no line in the compiler's own .debug_line)
-                    fl @ 3 strlist_get " at " assert-not-contains
+                    fl @ 2 strlist_get "in main () at" assert-contains
                 end
             end
-            out lines dup strlist_len 1 - strlist_get "inner?" assert-str=
         end
     end
 end
@@ -104,7 +94,6 @@ test "l2 debug"
         "l2 debug" ok
         out lines
         with sl in
-            sl @ "tools/gdb/l2.py" root-path strlist_has? assert-true
             sl @ "--args" strlist_index_of
             with i in
                 i @ 0 >= if

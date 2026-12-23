@@ -305,6 +305,7 @@ word br_read
                     drop br @ @ buf @ len @ read
                 end
                 dup 0 == if br @ 40 + 1 ! end
+                dup 0 < if br @ 40 + over ! end     # kept: br_err, and the next reads
                 ret
             end
             br @ __br_fill dup 0 <= if

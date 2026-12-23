@@ -28,6 +28,11 @@ l2c's said `(l2c)`).
   corpus, the tools, the libraries and l2s, every word of each (`--no-dce`):
   a check for a rewrite of the sources or a change to the compiler that must
   leave the code as it was.
+- `build/l2migrate` (`tools/migrate.sl`) rewrites L2 source for a change of
+  the syntax, token by token, every other byte as it was (`--check`, the
+  default, lists the changes; `--diff`; `--write`), and lists what it cannot
+  decide. Its rule `elif` turns the else-if chains the layout rule made
+  into `elif` chains, as l2s's parser reads them.
 - A `for` loop's index, counting up from 0: `N for NAME in ... end`
   names it (NAME pushes it), and `K loop-index` reads the loop K out from
   the innermost, named or not, through `with` blocks, `>r` cells, `match`,

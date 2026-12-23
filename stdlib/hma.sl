@@ -74,7 +74,7 @@ end
 #__h_init_flag! [* | flag] -> [*]
 # Sets the initialized flag; nothing else changes.
 word __h_init_flag!
-    h_state swap !
+    h_state!
 end
 
 #__h_free_head@ [*] -> [* | block]

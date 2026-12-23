@@ -940,7 +940,7 @@ end
 #__l2t_sb [*] -> [* | sb]
 # A scratch string buffer, emptied.
 word __l2t_sb
-    __l2t_scratch @ dup 0 == if drop 256 strbuf_new dup __l2t_scratch swap ! end
+    __l2t_scratch @ dup 0 == if drop 256 strbuf_new dup __l2t_scratch! end
     strbuf_reset
 end
 
@@ -1091,7 +1091,7 @@ end
 word _l2t_fail_test
     with ma ml la ll ea el in
         __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
-        __l2t_childfail 1 !
+        1 __l2t_childfail!
         la @ ll @ __l2t_rel __l2t_out ": " __l2t_out ma @ ml @ __l2t_out "\n" __l2t_out
     end
     abort-test
@@ -1558,7 +1558,7 @@ end
 # Waits for the child: its wait status.
 word __l2t_wait
     with pid in
-        __l2t_tmp 0 !
+        0 __l2t_tmp!
         begin
             pid @ __l2t_tmp 0 0 syscall.wait4
             -4 != if break end
@@ -1578,8 +1578,8 @@ word __l2t_forked
         syscall.fork
         dup 0 == if
             drop
-            0 __l2t_slot swap !
-            __l2t_forkchild 1 ! __l2t_childfail 0 !
+            0 __l2t_slot!
+            1 __l2t_forkchild! 0 __l2t_childfail!
             ofd @ 1 syscall.dup2 drop
             efd @ 2 syscall.dup2 drop
             fn @ call
@@ -1833,7 +1833,7 @@ end
 # Runs the property's body on a case: whether a check failed.  While
 # quiet, the case leaves the counts of checks as they were.
 word __l2t_case_fails
-    __l2t_pv swap !
+    __l2t_pv!
     depth __l2t_slot @ 8 + @ __l2t_slot @ 16 + @
     with d0 p0 f0 in
         __l2t_push_vals
@@ -1841,14 +1841,14 @@ word __l2t_case_fails
             # (ended early: the case's values are still there)
             depth d0 @ - for drop end
             # abort-test or skip-test end the test; fail-test fails the case
-            __l2t_slot @ 16 + @ f0 @ > not if 0 __l2t_quiet swap ! __l2t_leave end
+            __l2t_slot @ 16 + @ f0 @ > not if 0 __l2t_quiet! __l2t_leave end
             __l2t_slot @ 24 + 0 !
             0
         else
             depth d0 @ -
         end
         dup 0 < if
-            0 __l2t_quiet swap !
+            0 __l2t_quiet!
             __l2t_casefail "the property's body took " __l2t_out dup neg __l2t_cells
             " it was not given\n    input: " __l2t_out drop
             __l2t_show_vals "\n" __l2t_out
@@ -1968,16 +1968,16 @@ end
 # random values; the first failing case is shrunk and reported (with the
 # seed), then run again with its messages.
 word __l2t_property
-    __l2t_cur @ L2tCase.arg@ call __l2t_gens swap !
-    __l2t_gens @ @ __l2t_ngens swap !
-    __l2t_ngens @ 16 * dup halloc __l2t_vals swap ! halloc __l2t_cand swap !
+    __l2t_cur @ L2tCase.arg@ call __l2t_gens!
+    __l2t_gens @ @ __l2t_ngens!
+    __l2t_ngens @ 16 * dup halloc __l2t_vals! halloc __l2t_cand!
     RNG_SIZE alloc
     __l2t_seed @ __l2t_cur @ L2tCase.index@ 1 + -7046029254386353131 * bxor
-    xs64_init __l2t_rng swap !
-    0 __l2t_tries swap ! 0 __l2t_shrinks swap !
+    xs64_init __l2t_rng!
+    0 __l2t_tries! 0 __l2t_shrinks!
     __l2t_cur @ L2tCase.runs@ dup 0 <= if drop 100 end
     with runs in
-        1 __l2t_quiet swap !
+        1 __l2t_quiet!
         0
         runs @ for
             1 +
@@ -1985,7 +1985,7 @@ word __l2t_property
             __l2t_slot @ 40 + over !
             __l2t_vals @ __l2t_case_fails if
                 __l2t_shrink
-                0 __l2t_quiet swap !
+                0 __l2t_quiet!
                 __l2t_casefail "property falsified after " __l2t_out dup __l2t_outi " of " __l2t_out
                 runs @ __l2t_outi " cases (seed " __l2t_out __l2t_seed @ __l2t_outi
                 ", shrunk in " __l2t_out __l2t_shrinks @ __l2t_outi " steps)\n    input: " __l2t_out
@@ -1994,7 +1994,7 @@ word __l2t_property
                 neg break
             end
         end
-        0 __l2t_quiet swap !
+        0 __l2t_quiet!
         0 > if __l2t_pass end
     end
 end
@@ -2015,7 +2015,7 @@ end
 # Runs a test, its fixtures and the stack checks; the result goes to the
 # slot at __l2t_slot.
 word __l2t_exec
-    __l2t_cur swap !
+    __l2t_cur!
     depth __l2t_rtop
     with d0 r0 in
         __l2t_cur @ L2tCase.be@ dup if
@@ -2229,11 +2229,11 @@ end
 #__l2t_collect [* | rec] -> [*]
 # Reads the test records, from the newest one, into the table of tests.
 word __l2t_collect
-    0 __l2t_ncases swap !
+    0 __l2t_ncases!
     dup 0 == if drop ret end
     call
-    dup 1 + __l2t_ncases swap !
-    __l2t_ncases @ L2tCase.size * alloc __l2t_cases swap !
+    dup 1 + __l2t_ncases!
+    __l2t_ncases @ L2tCase.size * alloc __l2t_cases!
     __l2t_store
     begin
         dup 0 == if drop break end
@@ -2265,13 +2265,13 @@ end
 # The selected tests, in the order of their declarations: those the
 # patterns select, and of these only the @only ones when there are any.
 word __l2t_select
-    __l2t_ncases @ 1 max 8 * alloc __l2t_sel swap !
-    0 __l2t_nsel swap !
-    0 __l2t_only swap !
+    __l2t_ncases @ 1 max 8 * alloc __l2t_sel!
+    0 __l2t_nsel!
+    0 __l2t_only!
     0 while dup __l2t_ncases @ < do
         dup L2tCase.size * __l2t_cases @ +
         dup __l2t_matches if
-            dup L2tCase.flags@ L2T_ONLY band if 1 __l2t_only swap ! end
+            dup L2tCase.flags@ L2T_ONLY band if 1 __l2t_only! end
             __l2t_sel @ __l2t_nsel @ 8 * + swap !
             __l2t_nsel dup @ 1 + !
         else
@@ -2288,8 +2288,8 @@ word __l2t_select
             end
             1 +
         end drop
-        __l2t_nsel @ over - __l2t_only swap !
-        __l2t_nsel swap !
+        __l2t_nsel @ over - __l2t_only!
+        __l2t_nsel!
     end
 end
 
@@ -2362,19 +2362,19 @@ end
 #__l2t_set_format [*, addr | len] -> [*]
 # --format.
 word __l2t_set_format
-    2dup "human" streq if 2drop 0 __l2t_format swap ! ret end
-    2dup "tap" streq if 2drop 1 __l2t_format swap ! ret end
-    2dup "json" streq if 2drop 2 __l2t_format swap ! ret end
-    2dup "junit" streq if 2drop 3 __l2t_format swap ! ret end
+    2dup "human" streq if 2drop 0 __l2t_format! ret end
+    2dup "tap" streq if 2drop 1 __l2t_format! ret end
+    2dup "json" streq if 2drop 2 __l2t_format! ret end
+    2dup "junit" streq if 2drop 3 __l2t_format! ret end
     2drop "the format is human, tap, json or junit: " __l2t_bad_arg
 end
 
 #__l2t_set_color [*, addr | len] -> [*]
 # --color.
 word __l2t_set_color
-    2dup "auto" streq if 2drop -1 __l2t_color swap ! ret end
-    2dup "always" streq if 2drop 1 __l2t_color swap ! ret end
-    2dup "never" streq if 2drop 0 __l2t_color swap ! ret end
+    2dup "auto" streq if 2drop -1 __l2t_color! ret end
+    2dup "always" streq if 2drop 1 __l2t_color! ret end
+    2dup "never" streq if 2drop 0 __l2t_color! ret end
     2drop "--color is auto, always or never: " __l2t_bad_arg
 end
 
@@ -2384,7 +2384,7 @@ word __l2t_set_output
     dup 1 + alloc dup >r -rot memcpy 2drop
     r> 577 420 syscall.open
     dup 0 < if drop "cannot write the file of " __l2t_bad_arg ret end
-    __l2t_outfd swap !
+    __l2t_outfd!
 end
 
 #__l2t_add_pattern [*, addr | len] -> [*]
@@ -2398,17 +2398,17 @@ end
 #__l2t_opt [*, addr | len] -> [*]
 # Reads one argument.
 word __l2t_opt
-    0 __l2t_hasval swap !
-    2dup __l2t_on swap ! __l2t_oa swap !
+    0 __l2t_hasval!
+    2dup __l2t_on! __l2t_oa!
     over c@ '-' != over 1 <= or if __l2t_add_pattern ret end
     2dup "--" streq if 2drop ret end
     over 1 + c@ '-' == if
         2dup '=' index_of_byte dup 0 > if
-            1 __l2t_hasval swap !
-            2 pick over + 1 + __l2t_va swap !
-            2dup - 1 - __l2t_vn swap !
+            1 __l2t_hasval!
+            2 pick over + 1 + __l2t_va!
+            2dup - 1 - __l2t_vn!
             # (the name: up to the '=')
-            __l2t_on swap ! 2drop
+            __l2t_on! 2drop
         else
             drop 2drop
         end
@@ -2416,26 +2416,26 @@ word __l2t_opt
         2drop
     end
     "-h" __l2t_is "--help" __l2t_is or if __l2t_usage 0 exit end
-    "--list" __l2t_is if 1 __l2t_listonly swap ! ret end
-    "-x" __l2t_is "--stop-on-fail" __l2t_is or "--exitfirst" __l2t_is or if 1 __l2t_stop swap ! ret end
-    "-v" __l2t_is "--verbose" __l2t_is or if 2 __l2t_verbosity swap ! ret end
-    "-q" __l2t_is "--quiet" __l2t_is or if 0 __l2t_verbosity swap ! ret end
-    "--tap" __l2t_is if 1 __l2t_format swap ! ret end
-    "--json" __l2t_is if 2 __l2t_format swap ! ret end
-    "--junit" __l2t_is if 3 __l2t_format swap ! ret end
+    "--list" __l2t_is if 1 __l2t_listonly! ret end
+    "-x" __l2t_is "--stop-on-fail" __l2t_is or "--exitfirst" __l2t_is or if 1 __l2t_stop! ret end
+    "-v" __l2t_is "--verbose" __l2t_is or if 2 __l2t_verbosity! ret end
+    "-q" __l2t_is "--quiet" __l2t_is or if 0 __l2t_verbosity! ret end
+    "--tap" __l2t_is if 1 __l2t_format! ret end
+    "--json" __l2t_is if 2 __l2t_format! ret end
+    "--junit" __l2t_is if 3 __l2t_format! ret end
     "--format" __l2t_is if __l2t_value __l2t_set_format ret end
     "-o" __l2t_is "--output" __l2t_is or if __l2t_value __l2t_set_output ret end
-    "-j" __l2t_is "--jobs" __l2t_is or if __l2t_value __l2t_int __l2t_jobs swap ! ret end
-    "--timeout" __l2t_is if __l2t_value __l2t_int __l2t_timeout swap ! ret end
-    "--seed" __l2t_is if __l2t_value __l2t_int __l2t_seed swap ! 1 __l2t_seed_given swap ! ret end
-    "--no-fork" __l2t_is if 1 __l2t_nofork swap ! ret end
-    "--no-timing" __l2t_is if 0 __l2t_timing swap ! ret end
-    "--slowest" __l2t_is if __l2t_value __l2t_int __l2t_slowest swap ! ret end
-    "--show-output" __l2t_is if 1 __l2t_showout swap ! ret end
+    "-j" __l2t_is "--jobs" __l2t_is or if __l2t_value __l2t_int __l2t_jobs! ret end
+    "--timeout" __l2t_is if __l2t_value __l2t_int __l2t_timeout! ret end
+    "--seed" __l2t_is if __l2t_value __l2t_int __l2t_seed! 1 __l2t_seed_given! ret end
+    "--no-fork" __l2t_is if 1 __l2t_nofork! ret end
+    "--no-timing" __l2t_is if 0 __l2t_timing! ret end
+    "--slowest" __l2t_is if __l2t_value __l2t_int __l2t_slowest! ret end
+    "--show-output" __l2t_is if 1 __l2t_showout! ret end
     "--color" __l2t_is if __l2t_value __l2t_set_color ret end
-    "--no-color" __l2t_is if 0 __l2t_color swap ! ret end
+    "--no-color" __l2t_is if 0 __l2t_color! ret end
     __l2t_on @ 2 > if __l2t_oa @ __l2t_on @ "-j" starts_with? else 0 end if
-        __l2t_oa @ 2 + __l2t_on @ 2 - __l2t_int __l2t_jobs swap ! ret
+        __l2t_oa @ 2 + __l2t_on @ 2 - __l2t_int __l2t_jobs! ret
     end
     "unknown option " __l2t_bad_arg
 end
@@ -2457,11 +2457,11 @@ const L2T_MAX_ARGS 256
 # Reads the options: those in the environment variable L2TEST_OPTS
 # (separated by spaces), then the command line's.
 word __l2t_args
-    L2T_MAX_ARGS 16 * alloc __l2t_av swap !
-    0 __l2t_ac swap !
+    L2T_MAX_ARGS 16 * alloc __l2t_av!
+    0 __l2t_ac!
     "L2TEST_OPTS" getenv if __l2t_split_args else 2drop end
     1 while dup argc < do dup argv@ dup strlen __l2t_av_add 1 + end drop
-    0 __l2t_argi swap !
+    0 __l2t_argi!
     begin
         __l2t_argi @ __l2t_ac @ >= if break end
         __l2t_argi @ __l2t_av@
@@ -2473,7 +2473,7 @@ word __l2t_args
             __l2t_opt
         end
     again
-    __l2t_jobs @ 1 < if cpu_count __l2t_jobs swap ! end
+    __l2t_jobs @ 1 < if cpu_count __l2t_jobs! end
 end
 
 
@@ -2515,24 +2515,24 @@ end
 #__l2t_defaults [*] -> [*]
 # The options' defaults and the runner's buffers.
 word __l2t_defaults
-    4096 strbuf_new __l2t_rsb swap !
-    1 __l2t_outfd swap !
-    1 __l2t_verbosity swap !
-    60000 __l2t_timeout swap !
-    1 __l2t_timing swap !
-    -1 __l2t_color swap !
-    5 __l2t_slowest swap !
-    cpu_count __l2t_jobs swap !
-    64 16 * alloc __l2t_pats swap !
-    512 8 * alloc __l2t_ran_fx swap !
+    4096 strbuf_new __l2t_rsb!
+    1 __l2t_outfd!
+    1 __l2t_verbosity!
+    60000 __l2t_timeout!
+    1 __l2t_timing!
+    -1 __l2t_color!
+    5 __l2t_slowest!
+    cpu_count __l2t_jobs!
+    64 16 * alloc __l2t_pats!
+    512 8 * alloc __l2t_ran_fx!
     4096 alloc dup 4096 syscall.getcwd 0 > if
-        dup __l2t_cwd swap ! strlen __l2t_cwd_len swap !
+        dup __l2t_cwd! strlen __l2t_cwd_len!
     else
         drop
     end
     0 argv@ dup strlen
     2dup '/' last_index_of_byte 1 + dup >r - swap r> + swap
-    __l2t_progname_len swap ! __l2t_progname swap !
+    __l2t_progname_len! __l2t_progname!
 end
 
 # ---------------------------------------------------------------------------
@@ -3036,9 +3036,9 @@ end
 # for a person, or one that is not written to a terminal.
 word __l2t_color_auto
     __l2t_color @ 0 >= if ret end
-    0 __l2t_color swap !
+    0 __l2t_color!
     __l2t_format @ 0 != if ret end
-    __l2t_outfd @ term_color? __l2t_color swap !
+    __l2t_outfd @ term_color? __l2t_color!
 end
 
 # ---------------------------------------------------------------------------
@@ -3082,16 +3082,16 @@ end
 #__l2t_sigblock [* | how] -> [*]
 # Blocks (how 0) or unblocks (1) SIGCHLD.
 word __l2t_sigblock
-    __l2t_sigset 65536 !
+    65536 __l2t_sigset!
     __l2t_sigset 0 8 syscall.rt_sigprocmask drop
 end
 
 #__l2t_sigwait [* | ns] -> [*]
 # Waits for a child process to end, at most ns nanoseconds.
 word __l2t_sigwait
-    dup 1000000000 / __l2t_ts swap !
+    dup 1000000000 / __l2t_ts!
     1000000000 % __l2t_ts 8 + swap !
-    __l2t_sigset 65536 !
+    65536 __l2t_sigset!
     __l2t_sigset 0 __l2t_ts 8 syscall.rt_sigtimedwait drop
 end
 
@@ -3106,7 +3106,7 @@ word __l2t_child
         dup 0 >= if dup 0 syscall.dup2 drop syscall.close drop else drop end
         j @ 32 + @ 1 syscall.dup2 drop
         j @ 40 + @ 2 syscall.dup2 drop
-        j @ 48 + @ __l2t_slot swap !
+        j @ 48 + @ __l2t_slot!
         c @ __l2t_exec
         0 syscall.exit_group drop
     end
@@ -3144,7 +3144,7 @@ word __l2t_start
             "the runner could not start a process for the test"
             c @ swap L2tCase.msg_len! c @ swap L2tCase.msg!
             c @ 1 L2tCase.done!
-            1 __l2t_failed_any swap !
+            1 __l2t_failed_any!
             ret
         end
         dup dup syscall.setpgid drop
@@ -3181,14 +3181,14 @@ word __l2t_fx_run
         __l2t_nran_fx dup @ 1 + !
     end
     # (its checks count in a slot of its own: one that fails fails the run)
-    __l2t_fxslot @ 0 == if L2T_SLOT_SIZE halloc __l2t_fxslot swap ! end
+    __l2t_fxslot @ 0 == if L2T_SLOT_SIZE halloc __l2t_fxslot! end
     __l2t_fxslot @ L2T_SLOT_HDR memzero
-    __l2t_fxslot @ __l2t_slot swap !
+    __l2t_fxslot @ __l2t_slot!
     depth >r __l2t_call drop
     depth r> - dup 0 > if for drop end else drop end
-    0 __l2t_slot swap !
+    0 __l2t_slot!
     __l2t_fxslot @ 16 + @ 0 > if
-        1 __l2t_failed_any swap !
+        1 __l2t_failed_any!
         "FAIL a check of a before-all or after-all\n" ewrite_buf
         __l2t_fxslot @ L2T_SLOT_HDR + __l2t_fxslot @ 32 + @ ewrite_buf
     end
@@ -3277,8 +3277,8 @@ word __l2t_complete
                     c @ dup L2tCase.msg_len@ L2tCase.reason_len!
                 end
                 s @ __l2t_bad? if
-                    1 __l2t_failed_any swap !
-                    __l2t_stop @ if 1 __l2t_stopping swap ! end
+                    1 __l2t_failed_any!
+                    __l2t_stop @ if 1 __l2t_stopping! end
                 end
             end
             c @ 1 L2tCase.done!
@@ -3358,14 +3358,14 @@ word __l2t_inproc
         with s1 s2 in
             j @ 32 + @ 1 syscall.dup2 drop
             j @ 40 + @ 2 syscall.dup2 drop
-            j @ 48 + @ __l2t_slot swap !
+            j @ 48 + @ __l2t_slot!
             depth
             with d in
                 64 for 0 end
                 c @ __l2t_exec
                 depth d @ - for drop end
             end
-            0 __l2t_slot swap !
+            0 __l2t_slot!
             s1 @ 1 syscall.dup2 drop s2 @ 2 syscall.dup2 drop
             s1 @ syscall.close drop s2 @ syscall.close drop
         end
@@ -3377,8 +3377,8 @@ end
 #__l2t_run_all [*] -> [*]
 # Runs the selected tests, up to __l2t_jobs at once.
 word __l2t_run_all
-    __l2t_jobs @ 64 * alloc __l2t_jobtab swap !
-    __l2t_nofork @ if 1 __l2t_jobs swap ! end
+    __l2t_jobs @ 64 * alloc __l2t_jobtab!
+    __l2t_nofork @ if 1 __l2t_jobs! end
     0 while dup __l2t_jobs @ < do
         L2T_SLOT_SIZE __l2t_shared over __l2t_job 48 + swap !
         1 +
@@ -3439,9 +3439,9 @@ word __l2t_main
     __l2t_nsel @ 0 == __l2t_npats @ 0 > and if
         "no test matches the patterns\n" ewrite_buf 1 ret
     end
-    __l2t_seed_given @ not if rng_entropy 2147483647 band __l2t_seed swap ! end
+    __l2t_seed_given @ not if rng_entropy 2147483647 band __l2t_seed! end
     __l2t_color_auto
-    monotonic_ns __l2t_t0 swap !
+    monotonic_ns __l2t_t0!
     __l2t_format @ 1 == if "TAP version 13\n" __l2t_p __l2t_flush end
     __l2t_run_all
     __l2t_flush_ready

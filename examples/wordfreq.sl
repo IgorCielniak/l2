@@ -35,13 +35,13 @@ word count_word
     word_len @ 0 == if ret end
     words @ word_buf word_len @ intern nip       # id
     dup counts @ da_len == if
-        drop counts @ 1 da_push counts swap !   # a new word: its count is 1
+        drop counts @ 1 da_push counts!   # a new word: its count is 1
     else
         counts @ over da_get 1 +            # id count+1
         counts @ swap rot da_set
     end
     total 1 +!
-    word_len 0 !
+    0 word_len!
 end
 
 #word_byte? [* | byte] -> [* | flag]
@@ -115,8 +115,8 @@ word top_n
 end
 
 word main
-    intern_new words swap !
-    8 da_new counts swap !
+    intern_new words!
+    8 da_new counts!
 
     read_words
     total @ counts @ da_len "%d words, %d distinct\n\n" printf

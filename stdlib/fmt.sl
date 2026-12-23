@@ -241,7 +241,7 @@ word __fmt_prefix
     with conv opts n in
         conv @ 112 == if
             "0x"
-        else opts @ 16 band n @ 0 != and if
+        elif opts @ 16 band n @ 0 != and if
             conv @ match
                 ['x'] => "0x"
                 ['X'] => "0X"
@@ -267,9 +267,9 @@ word __fmt_number
         conv @ 100 == conv @ 105 == or if
             n @ 0 < if
                 drop 45 n n @ neg !
-            else opts @ 4 band if
+            elif opts @ 4 band if
                 drop 43
-            else opts @ 8 band if
+            elif opts @ 8 band if
                 drop 32
             end
         end
@@ -314,7 +314,7 @@ word __fmt_float
                     a @ r@ 1 - + dup c@ dup 97 >= over 122 <= and if 32 - end c!
                 end
             end
-            x @ 0 < if 45 else opts @ 4 band if 43 else opts @ 8 band if 32 else 0 end
+            x @ 0 < if 45 elif opts @ 4 band if 43 elif opts @ 8 band if 32 else 0 end
             x @ fnan? x @ finf? or
             with sign special in
                 width @ n @ - sign @ 0 != - 0 max

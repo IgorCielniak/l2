@@ -145,7 +145,7 @@ word last_index_of
         m @ n @ > if -1 ret end
         n @ m @ -
         begin
-            dup 0 < if ret end
+            ?ret
             s @ over + sub @ m @ memeq if ret end
             1 -
         again
@@ -377,9 +377,9 @@ word __base_prefix
         over 1 + c@ 32 bor
         dup 120 == if
             drop 16
-        else dup 98 == if
+        elif dup 98 == if
             drop 2
-        else dup 111 == if
+        elif dup 111 == if
             drop 8
         else
             drop 0
@@ -496,9 +496,9 @@ word utf8_decode
         # the bits of the first byte, the length, the smallest value allowed
         dup 224 band 192 == if
             31 band 2 128
-        else dup 240 band 224 == if
+        elif dup 240 band 224 == if
             15 band 3 2048
-        else dup 248 band 240 == if
+        elif dup 248 band 240 == if
             7 band 4 65536
         else
             drop 65533 1 ret

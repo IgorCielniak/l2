@@ -44,7 +44,7 @@ word main
     dup smap_len puti space
     "700" get "7" get
     "7" 77 smap_set "7" get
-    total 0 ! dup q( each_sum ) smap_each total @ puti cr
+    0 total! dup q( each_sum ) smap_each total @ puti cr
     smap_clear dup smap_len puti dup smap_empty? puti cr
     smap_free
 

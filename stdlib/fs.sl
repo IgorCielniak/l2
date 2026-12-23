@@ -179,7 +179,7 @@ end
 #__fs_stat [*, addr | len] -> [* | res]
 # stat() into the static stat buffer: 0 or a negative errno.
 word __fs_stat
-    0 _fs_cpath dup 0 < if ret end
+    0 _fs_cpath ?ret
     _fs_stat_buf syscall.stat
 end
 
@@ -259,14 +259,14 @@ end
 #rmdir [*, addr | len] -> [* | res]
 # Removes an empty directory.
 word rmdir
-    0 _fs_cpath dup 0 < if ret end
+    0 _fs_cpath ?ret
     syscall.rmdir
 end
 
 #unlink [*, addr | len] -> [* | res]
 # Removes a file.
 word unlink
-    0 _fs_cpath dup 0 < if ret end
+    0 _fs_cpath ?ret
     syscall.unlink
 end
 
@@ -327,7 +327,7 @@ end
 word file_read_into
     0 with pa pl buf cap got in
         pa @ pl @ O_RDONLY O_CLOEXEC bor 0 open_file
-        dup 0 < if ret end
+        ?ret
         with fd in
             begin
                 got @ cap @ >= if break end
@@ -373,7 +373,7 @@ word read_stdin 0 fd_read_all end
 word __fs_write
     with pa pl da dl oflags in
         pa @ pl @ oflags @ O_CLOEXEC bor 438 open_file
-        dup 0 < if ret end
+        ?ret
         with fd in
             fd @ da @ dl @ write_all
             fd @ syscall.close drop
@@ -483,7 +483,7 @@ end
 # negative errno.  Free the listing with dl_free.
 word listdir
     O_RDONLY O_CLOEXEC bor 65536 bor 0 open_file
-    dup 0 < if ret end
+    ?ret
     32768 alloc
     24 halloc
     with fd buf dl in
@@ -544,7 +544,7 @@ end
 #chdir [*, addr | len] -> [* | res]
 # Makes the directory the working directory: 0, or a negative errno.
 word chdir
-    0 _fs_cpath dup 0 < if ret end
+    0 _fs_cpath ?ret
     syscall.chdir
 end
 
@@ -568,7 +568,7 @@ word path_normalize
                     all @ swap strlist_get
                     2dup "" streq >r 2dup "." streq r> or if
                         2drop
-                    else 2dup ".." streq if
+                    elif 2dup ".." streq if
                         parts @ strlist_len 0 > if
                             parts @ dup strlist_len 1 - strlist_get ".." streq not
                         else 0 end
@@ -748,7 +748,7 @@ word rm_tree
             a @ n @ unlink dup -2 == if drop 0 end ret
         end
         a @ n @ listdir
-        dup 0 < if ret end
+        ?ret
         0
         with dl res in
             dl @ dl_len upto

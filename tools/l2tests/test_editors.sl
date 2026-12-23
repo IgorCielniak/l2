@@ -441,7 +441,7 @@ end
 # with _), anonymous node types and field names, into __named, __anon and
 # __fields.
 word grammar-nodes
-    strlist_new __named swap ! strlist_new __anon swap ! strlist_new __fields swap !
+    strlist_new __named! strlist_new __anon! strlist_new __fields!
     with g in
         g @ "rules" jget
         with rules in
@@ -661,7 +661,7 @@ test "the queries use the grammar's nodes"
         queries @ strlist_len upto
             queries @ swap strlist_get
             with q qn in
-                strlist_new __qnodes swap ! strlist_new __qstrings swap ! strlist_new __qfields swap !
+                strlist_new __qnodes! strlist_new __qstrings! strlist_new __qfields!
                 q @ qn @ read-file parse-query 0 query-walk
                 q @ qn @ path_base
                 with b bn in
@@ -740,7 +740,7 @@ test "the corpus names the grammar's nodes"
         corpus @ strlist_len upto
             corpus @ swap strlist_get
             with c cn in
-                strlist_new __qnodes swap ! strlist_new __qfields swap !
+                strlist_new __qnodes! strlist_new __qfields!
                 # (each tree: after a line of ---, up to a line of ===)
                 c @ cn @ read-file lines 0
                 with sl inside in
@@ -829,7 +829,7 @@ end
 # directories (shutil.copytree with ignore_patterns).
 word copy-tree
     2dup mkdir_p drop
-    __copy_ton swap ! __copy_to swap ! __copy_fromn swap ! __copy_from swap !
+    __copy_ton! __copy_to! __copy_fromn! __copy_from!
     __copy_from @ __copy_fromn @ q( __copy_visit ) walk drop
 end
 
@@ -876,7 +876,7 @@ word __sl_visit
     DT_REG != if 2drop ret end
     2dup ".sl" ends_with? not if 2drop ret end
     2dup "/node_modules/" contains? if 2drop ret end
-    str_copy __sl_files @ -rot strlist_push __sl_files swap !
+    str_copy __sl_files @ -rot strlist_push __sl_files!
 end
 
 #repository-sl-files [*] -> [* | sl]
@@ -884,7 +884,7 @@ end
 # .git/ at its root and in node_modules directories, as absolute paths,
 # in order.
 word repository-sl-files
-    strlist_new __sl_files swap !
+    strlist_new __sl_files!
     root listdir
     with dl in
         dl @ dl_len upto
@@ -1203,7 +1203,7 @@ test "VS Code: the TextMate grammar"
     with g in
         g @ "scopeName" jstr "source.l2" assert-str=
         g @ "repository" json_get dup 0 == if drop json_new_object end
-        strlist_new __tm_wheres swap ! strlist_new __tm_patterns swap ! strlist_new __tm_includes swap !
+        strlist_new __tm_wheres! strlist_new __tm_patterns! strlist_new __tm_includes!
         g @ "$" textmate-regexes
         with repo in
             # (includes of repository entries it does not have)
@@ -1342,9 +1342,9 @@ global __nvim_dirn
 word editor-dir!
     with e en d dn in
         e @ en @ "vim" streq if
-            d @ __vim_dir swap ! dn @ __vim_dirn swap !
+            d @ __vim_dir! dn @ __vim_dirn!
         else
-            d @ __nvim_dir swap ! dn @ __nvim_dirn swap !
+            d @ __nvim_dir! dn @ __nvim_dirn!
         end
     end
 end
@@ -1579,7 +1579,7 @@ word split-tokens
             __scan_quote @ if
                 a @ n @ i @ __scan_quote @ closing
                 dup 0 < if drop sl @ ret end
-                1 + i swap ! 0 __scan_quote swap !
+                1 + i swap ! 0 __scan_quote!
             else
                 a @ i @ + c@
                 with c in
@@ -1595,7 +1595,7 @@ word split-tokens
                                     a @ i @ + c@ dup 34 == swap 96 == or if
                                         a @ n @ i @ 1 + a @ i @ + c@ closing
                                         dup 0 < if
-                                            drop a @ i @ + c@ __scan_quote swap !
+                                            drop a @ i @ + c@ __scan_quote!
                                             sl @ a @ start @ + n @ start @ - strlist_push ret
                                         end
                                         i swap !
@@ -1619,7 +1619,7 @@ end
 # and quotations (tools/test_editors.py's formatter_kept_lines).
 word kept-lines
     10 split_char strlist_new 0
-    0 __scan_quote swap !
+    0 __scan_quote!
     with ls kept inasm in
         ls @ strlist_len upto
             with i in

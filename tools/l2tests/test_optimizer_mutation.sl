@@ -127,7 +127,7 @@ end
 word __mut_visit
     drop
     2dup ".asm.golden" ends_with? if
-        11 - ".sl" str_cat __mut_found @ -rot strlist_push __mut_found swap !
+        11 - ".sl" str_cat __mut_found @ -rot strlist_push __mut_found!
     else 2drop end
 end
 
@@ -135,7 +135,7 @@ end
 # The programs with an .asm.golden file under tests (any depth), sorted, as
 # absolute paths.
 word golden-programs
-    strlist_new __mut_found swap !
+    strlist_new __mut_found!
     "tests" root-path q( __mut_visit ) walk drop
     __mut_found @ strlist_sort
 end

@@ -80,7 +80,7 @@ end
 # and time limit count; its stdin text does not (write to the master).
 word pty_spawn
     with cmd rows cols in
-        pty_open dup 0 < if ret end
+        pty_open ?ret
         with m s in
             m @ rows @ cols @ pty_resize drop
             cmd @ _cmd_path cmd @ _cmd_argv cmd @ _cmd_envp

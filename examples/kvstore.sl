@@ -199,16 +199,16 @@ word command
 end
 
 word main
-    q( by_key ) sm_new_cmp store swap !
-    16 halloc probe swap !
+    q( by_key ) sm_new_cmp store!
+    16 halloc probe!
     active_argc 2 >= if
-        1 active_arg path_len swap ! path swap !
+        1 active_arg path_len! path!
     else
         "/tmp/l2-kvstore-" 64 strbuf_new -rot strbuf_append
         syscall.getpid strbuf_append_int strbuf_detach
         2dup mkdir 0 < if "cannot make the directory" die end
-        2dup temp_dir_len swap ! temp_dir swap !
-        "store.kv" path_join path_len swap ! path swap !
+        2dup temp_dir_len! temp_dir!
+        "store.kv" path_join path_len! path!
     end
 
     0 4096 br_new

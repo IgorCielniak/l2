@@ -273,7 +273,7 @@ end
 # A node matching the byte (either case with REGEX_ICASE).
 word __re_lit
     __re_flags @ REGEX_ICASE band over __re_isalpha and if
-        __re_newset __re_set swap !
+        __re_newset __re_set!
         __re_set_add1
         __RE_CLASS __re_set @ 0 __re_node ret
     end
@@ -313,7 +313,7 @@ end
 #__re_class [*] -> [* | node]
 # A set of bytes: [...] (the "[" taken).
 word __re_class
-    __re_newset __re_set swap !
+    __re_newset __re_set!
     0
     __re_peek '^' == if __re_adv drop 1 end
     __re_peek ']' == if __re_adv ']' __re_set_add1 end
@@ -352,7 +352,7 @@ word __re_escape
     dup 'Z' == over 'z' == or if drop __RE_STREND 0 0 __re_node ret end
     dup '1' >= over '9' <= and if '0' - __re_backref ret end
     dup __re_class_escape? if
-        __re_newset __re_set swap ! __re_add_escape
+        __re_newset __re_set! __re_add_escape
         __RE_CLASS __re_set @ 0 __re_node ret
     end
     __re_escape_char __re_lit
@@ -392,7 +392,7 @@ word __re_width
         k @ __RE_GROUP == if nd @ 8 + @ __re_width ret end
         k @ __RE_REP == if
             nd @ 16 + @ nd @ 24 + @ != if -1 ret end
-            nd @ 8 + @ __re_width dup 0 < if ret end
+            nd @ 8 + @ __re_width ?ret
             nd @ 16 + @ *
             ret
         end
@@ -448,7 +448,7 @@ word __re_group
             bor __re_adv
         again
         __re_peek ')' == over 0 != and if
-            __re_adv __re_flags @ bor __re_flags swap ! __re_empty ret
+            __re_adv __re_flags @ bor __re_flags! __re_empty ret
         end
         drop "unsupported group syntax after (?" __re_fail __re_empty ret
     end
@@ -503,7 +503,7 @@ word __re_brace
                 end
             end
         end
-        save @ __re_i swap !
+        save @ __re_i!
         0 0 0
     end
 end
@@ -579,14 +579,14 @@ word __re_emit
     __re_nprog @ __re_cap @ >= if
         __re_prog @ __re_cap @ 2 * 24 * hrealloc
         dup 0 == if drop 2drop drop "out of memory" __re_fail 0 ret end
-        __re_prog swap !
+        __re_prog!
         __re_cap dup @ 2 * !
     end
     __re_nprog @ 24 * __re_prog @ +
     with op a b ins in
         ins @ op @ ! ins @ 8 + a @ ! ins @ 16 + b @ !
     end
-    __re_nprog @ dup 1 + __re_nprog swap !
+    __re_nprog @ dup 1 + __re_nprog!
 end
 
 #__re_ins [* | index] -> [* | addr]
@@ -821,12 +821,12 @@ word __regex_compile_locked __re_lock _tls_lock __regex_compile __re_lock _tls_u
 #__regex_compile [*, pattern, pattern_len | flags] -> [* | re]
 # regex_compile without the lock.
 word __regex_compile
-    __re_flags swap ! __re_n swap ! __re_p swap !
-    0 __re_i swap ! 1 __re_ng swap ! 0 __re_nreg swap ! 0 __re_errlen swap ! 0 __re_err swap !
+    __re_flags! __re_n! __re_p!
+    0 __re_i! 1 __re_ng! 0 __re_nreg! 0 __re_errlen swap ! 0 __re_err swap !
     __re_alt
     __re_i @ __re_n @ < __re_errlen @ 0 == and if "unbalanced parenthesis" __re_fail end
     __re_errlen @ if __re_free_node 0 ret end
-    64 __re_cap swap ! 64 24 * halloc __re_prog swap ! 0 __re_nprog swap !
+    64 __re_cap! 64 24 * halloc __re_prog! 0 __re_nprog!
     __RE_SAVE 0 0 __re_emit drop
     dup __re_gen
     __re_free_node
@@ -888,8 +888,8 @@ word __rx_push
     __rx_top @ __rx_scap @ >= if
         __rx_stk @ __rx_scap @ 2 * 16 * hrealloc
         # (no memory: the search ends, as when out of steps)
-        dup 0 == if drop 2drop __rx_limit @ __rx_steps swap ! ret end
-        __rx_stk swap !
+        dup 0 == if drop 2drop __rx_limit @ __rx_steps! ret end
+        __rx_stk!
         __rx_scap dup @ 2 * !
     end
     __rx_top @ 16 * __rx_stk @ +
@@ -962,8 +962,8 @@ word __rx_step
             [__RE_ANY] => __rx_cur dup 0 >= swap 10 != and __rx_adv
             [__RE_ANYNL] => __rx_cur 0 >= __rx_adv
             [__RE_CLASS] => __rx_cur dup 0 >= if a @ + c@ else drop 0 end __rx_adv
-            [__RE_SPLIT] => b @ __rx_sp @ __rx_push a @ __rx_pc swap ! 1
-            [__RE_JMP] => a @ __rx_pc swap ! 1
+            [__RE_SPLIT] => b @ __rx_sp @ __rx_push a @ __rx_pc! 1
+            [__RE_JMP] => a @ __rx_pc! 1
             [__RE_SAVE] =>
                 a @ 1 + neg __rx_caps @ a @ 8 * + @ __rx_push
                 __rx_caps @ a @ 8 * + __rx_sp @ !
@@ -988,7 +988,7 @@ word __rx_step
                 __rx_caps @ a @ 8 * + @ __rx_sp @ != if
                     __rx_pc dup @ 1 + !
                 else
-                    b @ __rx_pc swap !
+                    b @ __rx_pc!
                 end
                 1
             [_] => 0
@@ -1046,14 +1046,14 @@ word __rx_look
             dup 0 < if
                 drop 0
             else
-                __rx_sp swap ! pc0 @ 1 + __rx_pc swap ! top0 @ __rx_floor swap !
+                __rx_sp! pc0 @ 1 + __rx_pc! top0 @ __rx_floor!
                 kind @ 2 >= if sp0 @ else -1 end __rx_sub
             end
             top0 @ __rx_unwind
-            floor0 @ __rx_floor swap ! sp0 @ __rx_sp swap !
+            floor0 @ __rx_floor! sp0 @ __rx_sp!
             kind @ 1 band if not end
             if
-                after @ __rx_pc swap ! 1
+                after @ __rx_pc! 1
             else
                 0
             end
@@ -1072,7 +1072,7 @@ word __rx_backtrack
         over 0 < if
             swap neg 1 - 8 * __rx_caps @ + swap !
         else
-            __rx_sp swap ! __rx_pc swap ! 1 ret
+            __rx_sp! __rx_pc! 1 ret
         end
     again
 end
@@ -1080,7 +1080,7 @@ end
 #__rx_exec [* | start] -> [* | matched]
 # Tries a match at the position.
 word __rx_exec
-    __rx_sp swap ! 0 __rx_pc swap ! 0 __rx_top swap ! 0 __rx_floor swap !
+    __rx_sp! 0 __rx_pc! 0 __rx_top! 0 __rx_floor!
     __rx_ncaps @ for __rx_caps @ r@ 1 - 8 * + -1 ! end
     begin
         __rx_steps dup @ 1 + !
@@ -1158,14 +1158,14 @@ word __regex_search_from_locked __re_lock _tls_lock __regex_search_from __re_loc
 # regex_search_from without the lock.
 word __regex_search_from
     with re t n st in
-        re @ @ __rx_prog swap !
-        re @ 32 + @ __rx_caps swap !
-        re @ 24 + @ __rx_ncaps swap !
-        re @ 40 + @ __rx_stk swap !
-        re @ 48 + @ __rx_scap swap !
-        t @ __rx_t swap ! n @ __rx_n swap !
-        0 __rx_steps swap !
-        n @ 64 * 50000000 + __rx_limit swap !
+        re @ @ __rx_prog!
+        re @ 32 + @ __rx_caps!
+        re @ 24 + @ __rx_ncaps!
+        re @ 40 + @ __rx_stk!
+        re @ 48 + @ __rx_scap!
+        t @ __rx_t! n @ __rx_n!
+        0 __rx_steps!
+        n @ 64 * 50000000 + __rx_limit!
         0
         st @
         begin

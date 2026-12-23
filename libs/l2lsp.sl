@@ -1343,6 +1343,131 @@ word _ls_stack_at
     end
 end
 
+#__ls_pop [* | sl] -> [*]
+# Drops the last string of the list, when there is one.
+word __ls_pop
+    dup strlist_len 0 > if dup dup strlist_len 1 - 2 * da_truncate drop end
+    drop
+end
+
+#__ls_loop_name [*, k | off] -> [*, addr | len]
+# The name of the loop the `for`, `upto` or `range` token k of the open
+# document starts (`N for NAME in`) when the loop's `in` ends by the
+# offset, else "".
+word __ls_loop_name
+    with k off in
+        0 k @ __ll_next
+        with k1 in
+            0 _ll_ftoks ll_ntoks
+            with n in
+                k1 @ n @ >= if "" ret end
+                0 k1 @ __ll_next
+                with k2 in
+                    k2 @ n @ >= if "" ret end
+                    0 k1 @ __ll_tok_kind LK_WORD ==
+                    0 k2 @ __ll_tok_text "in" streq and
+                    0 _ll_ftoks k2 @ 1 ll_tok off @ <= and
+                    0 k1 @ __ll_tok_text __ls_keyword? not and if
+                        0 k1 @ __ll_tok_text
+                    else
+                        ""
+                    end
+                end
+            end
+        end
+    end
+end
+
+#__ls_loop_names [* | offset] -> [* | names]
+# The names of the loops (`N for NAME in`, `N upto NAME in`, `A B range
+# NAME in`) whose bodies the offset of the open document is in, as a new
+# string list (pointing into the document's text).
+word __ls_loop_names
+    with off in
+        strlist_new 0 0 0
+        with stk k pend done in
+            0 _ll_ftoks ll_ntoks
+            with n in
+                while k @ n @ < done @ not and do
+                    0 _ll_ftoks k @ 0 ll_tok off @ >= if
+                        1 done swap !
+                    else
+                        0 k @ __ll_tok_kind LK_WORD == if
+                            0 k @ __ll_tok_text
+                            with a n2 in
+                                a @ n2 @ "end" streq a @ n2 @ "again" streq or if stk @ __ls_pop end
+                                a @ n2 @ "word" streq if stk @ 0 da_truncate drop stk @ "" strlist_push stk swap ! end
+                                a @ n2 @ "elif" streq if pend @ 1 + pend swap ! end
+                                a @ n2 @ "if" streq if
+                                    pend @ 0 > if pend @ 1 - pend swap ! else stk @ "" strlist_push stk swap ! end
+                                end
+                                a @ n2 @ "while" streq a @ n2 @ "begin" streq or
+                                a @ n2 @ "match" streq or a @ n2 @ "with" streq or if stk @ "" strlist_push stk swap ! end
+                                a @ n2 @ "for" streq a @ n2 @ "upto" streq or a @ n2 @ "range" streq or if
+                                    stk @ k @ off @ __ls_loop_name strlist_push stk swap !
+                                end
+                            end
+                        end
+                        k @ 1 + k swap !
+                    end
+                end
+            end
+            strlist_new
+            with out in
+                stk @ strlist_len for
+                    stk @ stk @ strlist_len r@ - strlist_get
+                    dup if out @ -rot strlist_push out swap ! else 2drop end
+                end
+                stk @ strlist_free
+                out @
+            end
+        end
+    end
+end
+
+#__ls_loop_decl? [* | i] -> [* | flag]
+# Whether token i of the open document is the name a loop declares (`for
+# NAME in`).
+word __ls_loop_decl?
+    with i in
+        i @ 1 < if 0 ret end
+        0 i @ __ll_tok_kind LK_WORD != if 0 ret end
+        0 i @ 1 - __ll_tok_text
+        with a n in
+            a @ n @ "for" streq a @ n @ "upto" streq or a @ n @ "range" streq or not if 0 ret end
+            i @ 1 + 0 _ll_ftoks ll_ntoks >= if 0 ret end
+            0 i @ 1 + __ll_tok_text "in" streq
+        end
+    end
+end
+
+#__ls_loop_local? [* | i] -> [* | flag]
+# Whether token i of the open document is a loop name inside the loop's
+# body, or where it is declared.
+word __ls_loop_local?
+    with i in
+        0 i @ __ll_tok_kind LK_WORD != if 0 ret end
+        i @ __ls_loop_decl? if 1 ret end
+        0 _ll_ftoks i @ 0 ll_tok __ls_loop_names
+        with names in
+            names @ 0 i @ __ll_tok_text strlist_has?
+            names @ strlist_free
+        end
+    end
+end
+
+#__ls_md_hover [*, sb | i] -> [* | result]
+# A hover with the buffer's Markdown (freed) over token i.
+word __ls_md_hover
+    with sb i in
+        json_new_object
+        json_new_object "kind" "markdown" json_new_str json_set "value" sb @ strbuf_detach json_new_str json_set
+        with r c in
+            r @ "contents" c @ json_set "range" 0 i @ __ls_tok_range json_set
+        end
+    end
+end
+
 #ls_hover [* | params] -> [* | result]
 word ls_hover
     with p in
@@ -1350,6 +1475,10 @@ word ls_hover
         p @ lsp_param_pos __ls_tok_at
         with i in
             i @ 0 < if 0 ret end
+            i @ __ls_loop_local? if
+                256 strbuf_new "`" strbuf_append 0 i @ __ll_tok_text strbuf_append
+                "`: loop index (of `for`, `upto` or `range`)" strbuf_append i @ __ls_md_hover ret
+            end
             1024 strbuf_new
             with sb in
                 i @ __ls_lookup
@@ -1384,11 +1513,7 @@ word ls_hover
                     end
                 end
                 sb @ strbuf_len 0 == if sb @ strbuf_free 0 ret end
-                json_new_object
-                json_new_object "kind" "markdown" json_new_str json_set "value" sb @ strbuf_detach json_new_str json_set
-                with r c in
-                    r @ "contents" c @ json_set "range" 0 i @ __ls_tok_range json_set
-                end
+                sb @ i @ __ls_md_hover
             end
         end
     end
@@ -1463,6 +1588,16 @@ word ls_completion
             "with" "with ${1:x} in\n    $0\nend" __ls_snippet
             "match" "match\n    $0\nend" __ls_snippet arr swap !
             p @ lsp_param_uri __ls_analyse if
+                # (the loops' names the position is inside)
+                ll_doc_text @ ll_doc_n @ p @ lsp_param_pos lsp_offset __ls_loop_names
+                with ln in
+                    ln @ strlist_len for
+                        arr @ json_new_object "label" ln @ ln @ strlist_len r@ - strlist_get json_new_str json_set
+                        "kind" 6 json_new_int json_set "detail" "loop index" json_new_str json_set
+                        json_push arr swap !
+                    end
+                    ln @ strlist_free
+                end
                 # (each name once, its newest definition, sorted)
                 ll_ndefs da_new 0
                 with ids d in

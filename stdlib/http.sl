@@ -183,7 +183,7 @@ word http_read
         over http_room 2 pick -rot syscall.read
         dup -4 == if
             drop                            # EINTR: read again
-        else dup 0 <= if
+        elif dup 0 <= if
             drop break
         else
             2 pick swap http_add_read

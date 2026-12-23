@@ -121,7 +121,7 @@ end
 word timerfd_read
     0 with fd buf in
         fd @ buf 8 syscall.read
-        dup 8 == if drop buf @ else dup -11 == if drop 0 end
+        dup 8 == if drop buf @ elif dup -11 == if drop 0 end
     end
 end
 

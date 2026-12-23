@@ -5,8 +5,8 @@ const FOUR 4
 
 word classify
     dup 1 == if "one"
-    else dup FOUR == if "four"
-    else dup FOUR 2 + == if "six"
+    elif dup FOUR == if "four"
+    elif dup FOUR 2 + == if "six"
     else "other" end
     puts drop
 end

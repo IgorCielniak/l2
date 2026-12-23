@@ -194,7 +194,7 @@ test-each "the sections" ( "--crash-handler" ) ( "--debug" ) ( "--debug -O3" ) (
     with f fn in
         # (what the flags give)
         f @ fn @ "--crash-handler" starts_with? if ".debug_info .debug_abbrev"
-        else f @ fn @ "--debug" starts_with? if ".debug_info .debug_abbrev .debug_line"
+        elif f @ fn @ "--debug" starts_with? if ".debug_info .debug_abbrev .debug_line"
         else ""
         end
         debug-compilers "lines" source

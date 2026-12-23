@@ -34,11 +34,11 @@ word bw_json_string
             rot swap                             # i bw byte
             dup '"' == over '\\' == or if
                 swap '\\' bw_char swap bw_char
-            else dup '\n' == if
+            elif dup '\n' == if
                 drop "\\n" bw_write
-            else dup '\t' == if
+            elif dup '\t' == if
                 drop "\\t" bw_write
-            else dup 32 < if
+            elif dup 32 < if
                 swap "\\u00" bw_write
                 over 4 shr hex_char bw_char
                 swap 15 band hex_char bw_char

@@ -170,7 +170,7 @@ endif
 
 # an else-chain on one line, closed by one end; and with an end each
 word chain-one
-    dup 0 < if drop 1 else dup 0 == if drop 2 else drop 3 end
+    dup 0 < if drop 1 elif dup 0 == if drop 2 else drop 3 end
 end
 
 word chain-split

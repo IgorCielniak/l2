@@ -96,7 +96,7 @@ word __tz_date
             a @ n @ i @ 1 + __tz_num not if 2drop -1 ret end i swap ! tz @ fld @ + 8 + swap !
             a @ n @ i @ __tz_dotnum not if 2drop -1 ret end i swap ! tz @ fld @ + 16 + swap !
             a @ n @ i @ __tz_dotnum not if 2drop -1 ret end i swap ! tz @ fld @ + 24 + swap !
-        else dup 74 == if
+        elif dup 74 == if
             drop tz @ fld @ + 1 !
             a @ n @ i @ 1 + __tz_num not if 2drop -1 ret end i swap ! tz @ fld @ + 8 + swap !
         else
@@ -162,7 +162,7 @@ word __tz_day
                     v @ 12 == if y @ 1 + 1 else y @ v @ 1 + end 1 days_from_civil
                     while 2dup >= do swap 7 - swap end drop
                 end
-            else form @ 1 == if
+            elif form @ 1 == if
                 y @ 1 1 days_from_civil v @ + 1 -
                 v @ 60 >= y @ 3 1 days_from_civil y @ 2 28 days_from_civil - 2 == and if 1 + end
             else

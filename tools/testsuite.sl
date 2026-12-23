@@ -168,10 +168,10 @@ word parse-args
                 aa @ an @ "-h" streq aa @ an @ "--help" streq or if usage 0 exit end
                 aa @ an @ "--no-build" streq if
                     t_build 0 !
-                else aa @ an @ "--target" streq if
+                elif aa @ an @ "--target" streq if
                     i @ 1 + argc >= if "test: --target takes a value" eputs 2 exit end
                     i i @ 1 + ! i @ arg set-target
-                else aa @ an @ "--target=" starts_with? if
+                elif aa @ an @ "--target=" starts_with? if
                     aa @ 9 + an @ 9 - set-target
                 else
                     t_pass @ aa @ an @ strlist_push t_pass swap !

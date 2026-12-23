@@ -10,8 +10,8 @@ import stdlib.sl
 # else-if chains: the branches end with jumps to the common end.
 word classify
     dup 0 < if drop -1
-    else dup 0 == if drop 0
-    else dup 10 < if drop 1
+    elif dup 0 == if drop 0
+    elif dup 10 < if drop 1
     else drop 2
     end
 end noinline

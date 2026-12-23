@@ -77,7 +77,7 @@ word compile
                 -rot ops @ n @ 2swap op!            # i next
                 nip 1 -
                 n 1 +!
-            else dup '[' == if
+            elif dup '[' == if
                 drop
                 # [-] and [+] become CLEAR
                 dup 3 + len @ <= if
@@ -92,7 +92,7 @@ word compile
                     ops @ n @ OP_JZ 0 op!           # its target comes with ]
                 end
                 n 1 +!
-            else dup ']' == if
+            elif dup ']' == if
                 drop
                 open @ da_len 0 == if "unmatched ']'" die end
                 open @ da_pop nip                  # i jz

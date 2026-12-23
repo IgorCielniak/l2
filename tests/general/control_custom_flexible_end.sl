@@ -7,7 +7,7 @@ word main
     0
     5 for 1 if
         1 +
-    end
+    end end
     puti cr
     0
 end

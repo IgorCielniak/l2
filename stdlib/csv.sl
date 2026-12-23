@@ -53,11 +53,11 @@ word csv_parse_sep
                 else
                     dup 34 == field @ strbuf_len 0 == and quoted @ 0 == and if
                         drop quoted 1 !
-                    else dup sep @ == if
+                    elif dup sep @ == if
                         drop
                         field @ strbuf_str str_copy row @ -rot strlist_push row swap !
                         field @ strbuf_reset drop quoted 0 !
-                    else dup 10 == over 13 == or if
+                    elif dup 10 == over 13 == or if
                         # \r\n or \n ends the row
                         13 == if
                             i @ 1 + n @ < if a @ i @ + 1 + c@ 10 == if i 1 +! end end

@@ -27,7 +27,7 @@ word main
         match [1] => "one" [2] => "two" [_] => "many" end puts
     end
     { 1 2 3 } foreachwith k
-        k @ 1 == if "a" else k @ 2 == if "b" else "c" end puts
+        k @ 1 == if "a" elif k @ 2 == if "b" else "c" end puts
         begin break again
     end
 end

@@ -95,7 +95,7 @@ word blocks-code
                             "1 drop,v @ drop,2 3 + drop,dup drop"
                         end
                         44 g-pick-by +s drop
-                    else r @ 0.45 f< if
+                    elif r @ 0.45 f< if
                         # an else-chain: on one line or several, one `end` or one per
                         # block (an `else` block on a line of its own: by the layout
                         # rule an `if` after the `else` on its line would continue the
@@ -131,15 +131,15 @@ word blocks-code
                             end
                             drop
                         end
-                    else r @ 0.6 f< if
+                    elif r @ 0.6 f< if
                         sb @ part "0 begin 1 + dup " +s 1 3 g-int +n " > if break end " +s
                         depth @ 1 + 1 blocks-code +t " again drop" +s drop
-                    else r @ 0.72 f< if
+                    elif r @ 0.72 f< if
                         sb @ part 0 3 g-int +n " for " +s depth @ 1 + 1 blocks-code +t " end" +s drop
-                    else r @ 0.82 f< if
+                    elif r @ 0.82 f< if
                         sb @ part "0 while dup " +s 1 3 g-int +n " < do 1 + " +s
                         depth @ 1 + 1 blocks-code +t " end drop" +s drop
-                    else r @ 0.92 f< if
+                    elif r @ 0.92 f< if
                         sb @ part "5 with w in " +s depth @ 1 + loop @ blocks-code +t " w @ drop end" +s drop
                     else
                         sb @ part 0 3 g-int +n " match [0] => " +s depth @ 1 + loop @ blocks-code +t
@@ -331,7 +331,7 @@ end
 # ^((error|warning)(\[[^\]]*\])?: |  --> ).
 word report-line?
     2dup "  --> " starts_with? if 2drop 1 ret end
-    2dup "error" starts_with? if 5 else 2dup "warning" starts_with? if 7 else 0 end
+    2dup "error" starts_with? if 5 elif 2dup "warning" starts_with? if 7 else 0 end
     with a n k in
         k @ 0 == if 0 ret end
         # an optional [code]: up to the first ]

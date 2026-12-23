@@ -15,7 +15,7 @@ end
 #chain [* | x] -> [* | y]
 word chain
     with v in
-        0 0 begin 1 + dup 3 > if break end >r v @ dup 0 > if 1 else dup -5 > if 2 else 3 end + + r> again drop
+        0 0 begin 1 + dup 3 > if break end >r v @ dup 0 > if 1 elif dup -5 > if 2 else 3 end + + r> again drop
     end
 end
 

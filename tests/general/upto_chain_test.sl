@@ -8,12 +8,12 @@ word chain_then_upto
     5 with s in
         4 upto
             dup 1 < if 8
-            else dup 3 < if 9
+            elif dup 3 < if 9
             else 6 end
             puti space puti cr
         end
     end
-    1 if 2 else 3 if 4 else 5 end drop
+    1 if 2 elif 3 if 4 else 5 end drop
     3 upto puti end cr
     0 2 range puti end cr
 end
@@ -36,7 +36,7 @@ word nested_chain
         3 upto
             dup 0 == if
                 drop "a" puts
-            else dup 1 == if
+            elif dup 1 == if
                 0 0 > if
                     1
                 else 0 end

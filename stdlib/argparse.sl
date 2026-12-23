@@ -382,9 +382,9 @@ word ap_parse_args
                     ap @ 56 + @ ap @ 64 + @ 16 * +
                     dup a @ ! 8 + n @ !
                     ap @ 64 + dup @ 1 + !
-                else a @ n @ "--" streq if
+                elif a @ n @ "--" streq if
                     only_pos 1 !
-                else a @ 1 + c@ 45 == if
+                elif a @ 1 + c@ 45 == if
                     # --name or --name=value
                     a @ 2 + n @ 2 - 61 index_of_byte
                     dup 0 < if drop n @ 2 - end
@@ -400,7 +400,7 @@ word ap_parse_args
                                     ap @ "option takes no value: " a @ nl @ 2 + __ap_fail ret
                                 end
                                 d @ 0 0 __ap_set
-                            else nl @ 2 + n @ < if
+                            elif nl @ 2 + n @ < if
                                 d @ a @ nl @ + 3 + n @ nl @ - 3 - __ap_set
                             else
                                 i @ 1 + argc @ >= if

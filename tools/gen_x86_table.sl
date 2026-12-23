@@ -542,21 +542,21 @@ word vex-fields
                         ev @ if sa @ sn @ "lig" streq or end
                         if
                             l 0 !
-                        else sa @ sn @ "256" streq sa @ sn @ "l1" streq or if
+                        elif sa @ sn @ "256" streq sa @ sn @ "l1" streq or if
                             l 1 !
-                        else sa @ sn @ "lig" streq ev @ not and if
+                        elif sa @ sn @ "lig" streq ev @ not and if
                             l 2 !
-                        else sa @ sn @ "512" streq sa @ sn @ "l2" streq or ev @ and if
+                        elif sa @ sn @ "512" streq sa @ sn @ "l2" streq or ev @ and if
                             l 2 !
-                        else "w0 0 w1 1 wig 2 ww 3" sa @ sn @ lookup if
+                        elif "w0 0 w1 1 wig 2 ww 3" sa @ sn @ lookup if
                             w swap !
-                        else drop "np 0 p0 0 66 1 p1 1 f3 2 p2 2 f2 3 p3 3" sa @ sn @ lookup if
+                        elif drop "np 0 p0 0 66 1 p1 1 f3 2 p2 2 f2 3 p3 3" sa @ sn @ lookup if
                             p swap !
-                        else drop ma @ mn @ sa @ sn @ lookup if
+                        elif drop ma @ mn @ sa @ sn @ lookup if
                             mv swap !
-                        else drop sa @ sn @ ev @ map-number if
+                        elif drop sa @ sn @ ev @ map-number if
                             mv swap !
-                        else drop sa @ sn @ "nds" streq sa @ sn @ "ndd" streq or sa @ sn @ "dds" streq or not if
+                        elif drop sa @ sn @ "nds" streq sa @ sn @ "ndd" streq or sa @ sn @ "dds" streq or not if
                             ev @ if "EVEX" else "VEX" end " subcode " str_cat sa @ sn @ str_cat where-fail
                         end
                     end
@@ -643,9 +643,9 @@ word byte-code
                                 with sa sn in
                                     sa @ sn @ plain-code if
                                         code
-                                    else drop pok @ sa @ sn @ "66" streq sa @ sn @ "f2" streq or sa @ sn @ "f3" streq or and if
+                                    elif drop pok @ sa @ sn @ "66" streq sa @ sn @ "f2" streq or sa @ sn @ "f3" streq or and if
                                         "66 241 f2 218 f3 219" sa @ sn @ lookup drop code
-                                    else sa @ sn @ hex2? if
+                                    elif sa @ sn @ hex2? if
                                         sa @ sn @ parse_hex drop
                                         with v in
                                             litix @ 0 >= if
@@ -663,23 +663,23 @@ word byte-code
                                             end
                                         end
                                         pok 0 !
-                                    else sa @ sn @ "/r" streq if
+                                    elif sa @ sn @ "/r" streq if
                                         109 op 4 band if 6 else 0 end 114 op 4 band if 5 else 0 end bor
                                         dup if code else drop end
                                         120 op? if 12 120 op 3 band + code end
                                         64 109 op 3 band 3 shl + 114 op 3 band + code
                                         pok 0 !
-                                    else sa @ sn @ slash-digit? if
+                                    elif sa @ sn @ slash-digit? if
                                         109 op 4 band if 6 code end
                                         128 109 op 3 band 3 shl + sa @ 1 + c@ 48 - + code
                                         pok 0 !
-                                    else sa @ sn @ slash-r-digit? if
+                                    elif sa @ sn @ slash-r-digit? if
                                         114 op 4 band if 5 code end
                                         121 code
                                         sn @ 4 == if sa @ 1 + c@ 48 - else 0 end 6 shl
                                         114 op 3 band 3 shl + sa @ sn @ + 1 - c@ 48 - + code
                                         pok 0 !
-                                    else sa @ sn @ vex-tok? if
+                                    elif sa @ sn @ vex-tok? if
                                         sa @ sn @ "xop" starts_with? if 1 else 0 end
                                         sa @ sn @ 0 vex-fields
                                         with kind mv w l p in
@@ -688,7 +688,7 @@ word byte-code
                                             w @ 4 shl l @ 2 shl + p @ + code
                                         end
                                         pok 0 !
-                                    else sa @ sn @ "evex" streq sa @ sn @ "evex." starts_with? or if
+                                    elif sa @ sn @ "evex" streq sa @ sn @ "evex." starts_with? or if
                                         sa @ sn @ 1 vex-fields
                                         with mv w l p in
                                             118 op? if 160 118 op 3 band + else 168 end code
@@ -697,12 +697,12 @@ word byte-code
                                             tup @ code
                                         end
                                         pok 0 !
-                                    else sa @ sn @ imm-code if
+                                    elif sa @ sn @ imm-code if
                                         sa @ sn @ "seg" streq not if last last @ 1 + ! end
                                         last @ op 4 band if 5 code end
                                         last @ op 3 band + code
                                         pok 0 !
-                                    else drop sa @ sn @ "/is4" streq if
+                                    elif drop sa @ sn @ "/is4" streq if
                                         105 op? if
                                             122 code 115 op 3 shl 105 op + code
                                         else
@@ -710,15 +710,15 @@ word byte-code
                                             124 115 op 3 band + code
                                         end
                                         pok 0 !
-                                    else sa @ sn @ "/is4=" starts_with? sn @ 5 > and if
+                                    elif sa @ sn @ "/is4=" starts_with? sn @ 5 > and if
                                         sa @ 5 + sn @ 5 - &is_digit? digits? not if "unknown operation " sa @ sn @ str_cat where-fail end
                                         123 code 115 op 4 shl sa @ 5 + sn @ 5 - parse_int drop + code
                                         pok 0 !
-                                    else sa @ sn @ hex-plus-r? if
+                                    elif sa @ sn @ hex-plus-r? if
                                         114 op 4 band if 5 code end
                                         8 114 op 3 band + code sa @ 2 parse_hex drop code
                                         pok 0 !
-                                    else sa @ sn @ backslash? if
+                                    elif sa @ sn @ backslash? if
                                         sa @ 1 + sn @ 1 - &oct? digits? not if "unknown operation " sa @ sn @ str_cat where-fail end
                                         sa @ 1 + sn @ 1 - 8 parse_base drop code
                                     else

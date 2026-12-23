@@ -93,13 +93,13 @@ end
 word route
     "/" path= if
         "200 OK" "text/html; charset=utf-8" index_page respond
-    else "/hello" path= if
+    elif "/hello" path= if
         "200 OK" "text/plain" "Hello from L2!\n" respond
-    else "/stats" path= if
+    elif "/stats" path= if
         stats_page
-    else "/echo" path= if
+    elif "/echo" path= if
         "200 OK" "text/plain" request @ http_raw respond
-    else "/shutdown" path= if
+    elif "/shutdown" path= if
         "200 OK" "text/plain" "bye\n" respond
         send_body @ if running 0 ! end          # HEAD changes nothing
     else
@@ -126,7 +126,7 @@ word handle_client
         2dup write_buf " " write_buf request @ http_path puts
         2dup "GET" streq if
             2drop 1 send_body swap ! route
-        else "HEAD" streq if
+        elif "HEAD" streq if
             0 send_body swap ! route
         else
             1 send_body swap ! method_not_allowed

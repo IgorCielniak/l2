@@ -167,7 +167,7 @@ test "--strip and --small"
                         exe @ exen @ has-symtab? fn @ 0 == assert=
                         exe @ exen @ file_size
                         f @ fn @ "--strip" streq if stripped swap !
-                        else f @ fn @ "--small" streq if small swap !
+                        elif f @ fn @ "--small" streq if small swap !
                         else plain swap !
                         end
                     end

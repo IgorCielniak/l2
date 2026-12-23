@@ -10,11 +10,11 @@ word w1
 end compile-only
 compile-time w1
 word w2
-  0 if 1 else 0 if 2 else 3 end puti cr
+  0 if 1 elif 0 if 2 else 3 end puti cr
 end compile-only
 compile-time w2
 word w3
-  0 if 1 else 0 if 2 else 0 if 3 else 4 end end puti cr
+  0 if 1 elif 0 if 2 else 0 if 3 else 4 end end puti cr
 end compile-only
 compile-time w3
 word w4
@@ -22,7 +22,7 @@ word w4
 end compile-only
 compile-time w4
 word w5
-  1 if 2 if 3 if "x" puts cr end
+  1 if 2 if 3 if "x" puts cr end end end
 end compile-only
 compile-time w5
 word w6

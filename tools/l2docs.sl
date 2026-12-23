@@ -182,7 +182,7 @@ word add-dir
                         with fa fn in
                             fa @ fn @ real-dir? if
                                 fa @ fn @ add-dir
-                            else fa @ fn @ ".sl" ends_with? if
+                            elif fa @ fn @ ".sl" ends_with? if
                                 fa @ fn @ add-file
                             end
                             fa @ fn @ str_free
@@ -1512,7 +1512,7 @@ word def-end
                             end
                             at @ ll @ + ret
                         end
-                    else kind @ K_MACRO == if
+                    elif kind @ K_MACRO == if
                         la @ ln @ rtrim ";" ends_with? if at @ ll @ + ret end
                     else
                         depth depth @ la @ ln @ block-delta + !
@@ -1785,11 +1785,11 @@ word tab-search-once
         with terms in
             t @ T_LANG == if
                 nlang terms @ &lang-score rank
-            else t @ T_CT == if
+            elif t @ T_CT == if
                 nct terms @ &ct-score rank
-            else t @ T_FILES == if
+            elif t @ T_FILES == if
                 nfiles terms @ &__files-score rank
-            else t @ T_EX == if
+            elif t @ T_EX == if
                 nex terms @ &__ex-score rank
             else
                 terms @ all-search
@@ -3231,7 +3231,7 @@ word draw
         end
         g_mode @ M_DETAIL == if
             g_detail @ g_scr @ 2 0 h @ 4 - w @ tui_view_draw
-        else w @ split? if
+        elif w @ split? if
             # (the list on the left, the selected entry on the right)
             w @ 9 * 20 / 100 min kind-bar? 2 + h @ 4 - kind-bar? -
             with lw top ht in
@@ -3239,7 +3239,7 @@ word draw
                 ht @ upto top @ + g_scr @ swap lw @ "│" TUI_DIM tui_put drop end
                 preview if g_detail @ g_scr @ top @ lw @ 2 + ht @ w @ lw @ - 2 - tui_view_draw end
             end
-        else g_tab @ list-tab? if
+        elif g_tab @ list-tab? if
             g_tab @ tab-list g_scr @ kind-bar? 2 + 0 h @ 4 - kind-bar? - w @
             g_tab @ tab-drawer tui_list_draw
         else
@@ -3262,7 +3262,7 @@ word draw
             g_scr @ h @ 1 - 0 "go to:" TUI_BOLD tui_put drop
             g_goto @ g_scr @ h @ 1 - 7 w @ 36 - 0 tui_input_draw
             g_scr @ h @ 1 - w @ 28 - "Enter open  Esc cancel" TUI_BOLD TUI_CYAN tfg TUI_DIM w @ tui_hints drop
-        else g_searching @ if
+        elif g_searching @ if
             g_scr @ h @ 1 - 0 "/" TUI_BOLD tui_put drop
             g_mode @ M_DETAIL == if g_dfind @ else g_tab @ tab-input end
             g_scr @ h @ 1 - 1 w @ 30 - 0 tui_input_draw
@@ -4135,7 +4135,7 @@ word print-ct
                 i @ CE_NAME ct-str 24 pad-to 32 putc
                 i @ CE_EFF ct-str nip 0 > if
                     i @ CE_EFF ct-str write_buf
-                else i @ CE_SCOPE ct-str nip 0 > if
+                elif i @ CE_SCOPE ct-str nip 0 > if
                     91 putc i @ CE_SCOPE ct-str write_buf 93 putc
                 else
                     "(no stack effect)" write_buf
@@ -4179,9 +4179,9 @@ word print-all
                 "  [" write_buf t @ tab-tag write_buf "  " write_buf
                 t @ T_LIB == if
                     i @ E_FILE ent file-path write_buf 58 putc i @ E_LINE ent puti
-                else t @ T_FILES == if
+                elif t @ T_FILES == if
                     i @ file-path write_buf
-                else t @ T_EX == if
+                elif t @ T_EX == if
                     g_expaths @ i @ strlist_get write_buf
                 else
                     t @ tab-file root-path 2dup write_buf str_free 58 putc
@@ -4283,7 +4283,7 @@ word main
             # (every tab's search reads the texts the views hold, the examples)
             tab @ T_ALL >= if setup end
             query @ strbuf_str
-            tab @ T_LANG == if print-lang else tab @ T_CT == if print-ct else tab @ T_ALL == if print-all else tab @ T_FILES >= if tab @ print-docs else print-lib end end end
+            tab @ T_LANG == if print-lang elif tab @ T_CT == if print-ct else tab @ T_ALL == if print-all else tab @ T_FILES >= if tab @ print-docs else print-lib end end end
             0 exit
         end
         setup

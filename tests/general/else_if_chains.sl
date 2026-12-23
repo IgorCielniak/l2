@@ -3,7 +3,7 @@ import stdlib.sl
 # `else <cond> if` on one line continues an else-chain that one `end` closes;
 # writing one `end` per `if` (nested style) closes the same blocks.
 word chained
-  dup 1 == if "one" else dup 2 == if "two" else dup 3 == if "three" else "other" end
+  dup 1 == if "one" elif dup 2 == if "two" elif dup 3 == if "three" else "other" end
   puts drop
 end
 
@@ -19,7 +19,7 @@ word nested-next-line
 end
 
 word partly-nested
-  dup 1 == if "one" else dup 2 == if "two" else dup 3 == if "three" else "other" end end
+  dup 1 == if "one" elif dup 2 == if "two" else dup 3 == if "three" else "other" end end
   puts drop
 end
 
@@ -28,14 +28,14 @@ end
 word shorthand-then-loop
   2 for
     dup 0 > if "pos" puts
-  end
+  end end
   1 for "after" puts end
   drop
 end
 
 word two-chains
-  dup 1 == if "one" puts else dup 2 == if "two" puts end
-  dup 3 == if "three" puts else dup 4 == if "four" puts end
+  dup 1 == if "one" puts elif dup 2 == if "two" puts end
+  dup 3 == if "three" puts elif dup 4 == if "four" puts end
   drop
 end
 

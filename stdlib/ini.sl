@@ -127,7 +127,7 @@ word ini_parse
                                 va @ vn @ str_free
                                 last @ 40 + swap ! last @ 32 + swap !
                             end
-                        else ta @ c@ 91 == if
+                        elif ta @ c@ 91 == if
                             ta @ tn @ + 1 - c@ 93 != tn @ 2 < or if res line @ ! break end
                             sa @ sn @ str_free
                             ta @ 1 + tn @ 2 - trim str_copy sn swap ! sa swap !

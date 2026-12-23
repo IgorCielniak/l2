@@ -18,7 +18,7 @@ end
 # the two outer ones a chain closed by one `end`.
 #partial [* | n] -> [* | m]
 word partial
-    dup 0 > if drop 1 else dup 0 == if drop 2 else dup -5 < if drop 3 else drop 4 end 10 + end
+    dup 0 > if drop 1 elif dup 0 == if drop 2 else dup -5 < if drop 3 else drop 4 end 10 + end
 end
 
 # The inner block without an `else`.

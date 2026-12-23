@@ -5,7 +5,7 @@ import stdlib.sl
 # opens a block of its own (the `with` names stay in scope after it).
 word classify
     with n in
-        n @ 0 < if -1 else n @ 0 == if 0 else 1 end
+        n @ 0 < if -1 elif n @ 0 == if 0 else 1 end
     end
 end
 

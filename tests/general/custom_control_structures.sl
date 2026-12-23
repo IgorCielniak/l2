@@ -16,7 +16,7 @@ word main
 
     0 if
         500 puti cr
-    else 1 if
+    elif 1 if
         33 puti cr
     else
         44 puti cr

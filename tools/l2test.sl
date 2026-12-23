@@ -749,8 +749,8 @@ word json-esc
         n @ for
             a @ n @ + r@ - c@
             dup '"' == over '\\' == or if sb @ '\\' strbuf_append_char swap strbuf_append_char drop
-            else dup 10 == if drop sb @ "\\n" strbuf_append drop
-            else dup 32 < if
+            elif dup 10 == if drop sb @ "\\n" strbuf_append drop
+            elif dup 32 < if
                 sb @ "\\u00" strbuf_append over 16 / '0' + strbuf_append_char
                 swap 15 band dup 10 < if '0' else 87 end + strbuf_append_char drop
             else
@@ -1373,7 +1373,7 @@ word lcs-diff
                             with q in
                                 ops @ q @ 0 op@
                                 dup 0 == if drop sb @ " " strbuf_append a @ ops @ q @ 1 op@ strlist_get sb-line drop
-                                else 1 == if sb @ "-" strbuf_append a @ ops @ q @ 1 op@ strlist_get sb-line drop
+                                elif 1 == if sb @ "-" strbuf_append a @ ops @ q @ 1 op@ strlist_get sb-line drop
                                 else sb @ "+" strbuf_append b @ ops @ q @ 2 op@ strlist_get sb-line drop
                                 end
                             end

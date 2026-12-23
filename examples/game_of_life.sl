@@ -29,11 +29,11 @@ end
 word get_cell
     dup 0 < if
         2drop drop 0
-    else dup HEIGHT >= if
+    elif dup HEIGHT >= if
         2drop drop 0
-    else over 0 < if
+    elif over 0 < if
         2drop drop 0
-    else over WIDTH >= if
+    elif over WIDTH >= if
         2drop drop 0
     else
         cell_addr @

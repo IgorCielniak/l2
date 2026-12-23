@@ -273,9 +273,9 @@ word __tui_csi
                     np @ 0 == if p1 p1 @ 10 * b @ 48 - + ! end
                     np @ 1 == if p2 p2 @ 10 * b @ 48 - + ! end
                     np @ 2 == if p3 p3 @ 10 * b @ 48 - + ! end
-                else b @ 59 == if
+                elif b @ 59 == if
                     np np @ 1 + !
-                else b @ 64 >= b @ 126 <= and if
+                elif b @ 64 >= b @ 126 <= and if
                     mouse @ if p1 @ p2 @ p3 @ b @ __tui_mouse_key i @ 1 + ret end
                     private @ if TUI_KEY_NONE i @ 1 + ret end
                     b @ 117 == if p1 @ p2 @ __tui_kitty_key i @ 1 + ret end
@@ -1471,9 +1471,9 @@ word __tui_wrap_line
                     p @ le @ >= if
                         p sp @ 0 < if le @ else p @ end !
                         p le @ !
-                    else sp @ 0 >= if
+                    elif sp @ 0 >= if
                         p sp @ !
-                    else p @ at @ == if
+                    elif p @ at @ == if
                         s @ p @ + le @ p @ - utf8_decode nip p p @ rot + !
                     end
                     rows @ at @ da_push s @ at @ p @ __tui_row_end at @ - da_push

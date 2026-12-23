@@ -4,9 +4,9 @@ word classify
     with n in
         n @ 0 < if
             "neg" puts
-        else n @ 0 == if
+        elif n @ 0 == if
             "zero" puts
-        else n @ 10 < if
+        elif n @ 10 < if
             "small" puts
         else
             "big" puts

@@ -263,45 +263,45 @@ word read_input
             dup CH_Q == if
                 drop
                 s @ 1 state_quit!
-            else dup CH_q == if
+            elif dup CH_q == if
                 drop
                 s @ 1 state_quit!
-            else dup CH_W == if
+            elif dup CH_W == if
                 drop
                 s @ state_dir@ DIR_DOWN != if
                     s @ DIR_UP state_dir!
                 end
-            else dup CH_w == if
+            elif dup CH_w == if
                 drop
                 s @ state_dir@ DIR_DOWN != if
                     s @ DIR_UP state_dir!
                 end
-            else dup CH_S == if
+            elif dup CH_S == if
                 drop
                 s @ state_dir@ DIR_UP != if
                     s @ DIR_DOWN state_dir!
                 end
-            else dup CH_s == if
+            elif dup CH_s == if
                 drop
                 s @ state_dir@ DIR_UP != if
                     s @ DIR_DOWN state_dir!
                 end
-            else dup CH_A == if
+            elif dup CH_A == if
                 drop
                 s @ state_dir@ DIR_RIGHT != if
                     s @ DIR_LEFT state_dir!
                 end
-            else dup CH_a == if
+            elif dup CH_a == if
                 drop
                 s @ state_dir@ DIR_RIGHT != if
                     s @ DIR_LEFT state_dir!
                 end
-            else dup CH_D == if
+            elif dup CH_D == if
                 drop
                 s @ state_dir@ DIR_LEFT != if
                     s @ DIR_RIGHT state_dir!
                 end
-            else dup CH_d == if
+            elif dup CH_d == if
                 drop
                 s @ state_dir@ DIR_LEFT != if
                     s @ DIR_RIGHT state_dir!
@@ -323,10 +323,10 @@ word step_game
             s @ state_dir@ DIR_RIGHT == if
                 hx @ 1 +
                 hy @
-            else s @ state_dir@ DIR_DOWN == if
+            elif s @ state_dir@ DIR_DOWN == if
                 hx @
                 hy @ 1 +
-            else s @ state_dir@ DIR_LEFT == if
+            elif s @ state_dir@ DIR_LEFT == if
                 hx @ 1 -
                 hy @
             else
@@ -437,9 +437,9 @@ word main
 
             state @ state_game_over@ if
                 0
-            else state @ state_win@ if
+            elif state @ state_win@ if
                 0
-            else state @ state_quit@ if
+            elif state @ state_quit@ if
                 0
             else
                 input @ state @ read_input

@@ -328,7 +328,7 @@ word __lf_free_ends
                             t @ tn @ __lf_end? if
                                 depth @ 64 < if ch @ -1 depth @ da_set end
                                 depth @ if depth depth @ 1 - ! else free free @ 1 + ! end
-                            else t @ tn @ "if" streq if
+                            elif t @ tn @ "if" streq if
                                 # (an else's line marks its level, -2 an elif's)
                                 depth @ 64 < if ch @ depth @ da_get dup ln @ == swap -2 == or else 0 end if
                                     ch @ -1 depth @ da_set
@@ -336,9 +336,9 @@ word __lf_free_ends
                                     depth depth @ 1 + !
                                     depth @ 64 < if ch @ -1 depth @ da_set end
                                 end
-                            else t @ tn @ "else" streq if
+                            elif t @ tn @ "else" streq if
                                 depth @ 64 < if ch @ ln @ depth @ da_set end
-                            else t @ tn @ __lf_opener? t @ tn @ "begin" streq not and if
+                            elif t @ tn @ __lf_opener? t @ tn @ "begin" streq not and if
                                 depth depth @ 1 + !
                                 depth @ 64 < if ch @ -1 depth @ da_set end
                             end

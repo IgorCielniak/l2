@@ -129,13 +129,13 @@ end
 word route
     "/" path= if
         "200 OK" "text/html; charset=utf-8" index_page respond
-    else "/hello" path= if
+    elif "/hello" path= if
         "200 OK" "text/plain" "Hello from L2!\n" respond
-    else "/stats" path= if
+    elif "/stats" path= if
         stats_page
-    else "/echo" path= if
+    elif "/echo" path= if
         "200 OK" "text/plain" 4 pick conn_req http_raw respond
-    else "/shutdown" path= if
+    elif "/shutdown" path= if
         shutdown_page
     else
         "404 Not Found" "text/plain" "not found\n" respond
@@ -155,7 +155,7 @@ word handle_request
     dup conn_req http_method
     2dup "GET" streq if
         2drop dup 1 conn_set_body route
-    else "HEAD" streq if
+    elif "HEAD" streq if
         dup 0 conn_set_body route
     else
         dup 1 conn_set_body method_not_allowed

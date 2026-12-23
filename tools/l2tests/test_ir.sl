@@ -90,26 +90,26 @@ word ir-block
                         r @ 0.15 f< if
                             # a call through a word's address (its effect not known to the SSA form)
                             sb @ part "&dsub call" +s drop d -1 +!
-                        else r @ 0.3 f< if
+                        elif r @ 0.3 f< if
                             # pick at a depth the SSA form does not know
                             sb @ part "zero @ " +s d @ 6 min g-below +n " + pick" +s drop d 1 +!
-                        else r @ 0.42 f< if
+                        elif r @ 0.42 f< if
                             # a variadic C function: the length snprintf would write
                             sb @ part "0 0 \"%ld:%ld\" drop 4 pick 4 pick 2 snprintf nip nip" +s drop d -1 +!
-                        else r @ 0.56 f< if
+                        elif r @ 0.56 f< if
                             # a shift by a count not known
                             sb @ part "over 63 band " +s "shl shr sar" g-pick +s drop
-                        else r @ 0.68 f< in-pr @ not and if
+                        elif r @ 0.68 f< in-pr @ not and if
                             # a loop that leaves a cell each round (depths that differ where it joins)
                             0 3 g-int
                             with n in
                                 sb @ part "0 " +s n @ +n " for r@ 3 * end" +s n @ for " +" +s end drop
                             end
                             d 1 +!
-                        else r @ 0.78 f< if
+                        elif r @ 0.78 f< if
                             # a word ending in a jump to another
                             sb @ part "tj" +s drop d -1 +!
-                        else r @ 0.9 f< if
+                        elif r @ 0.9 f< if
                             # rpick at a depth not known
                             sb @ part ">r >r zero @ 1 + rpick r> r>" +s drop d 1 +!
                         else
@@ -117,7 +117,7 @@ word ir-block
                             sb @ part consts8 g-pick +s " rl rt +" +s drop
                         end
                     end
-                else x @ 0.07 f< d @ 1 >= and nest @ 2 < and if
+                elif x @ 0.07 f< d @ 1 >= and nest @ 2 < and if
                     # a runtime match on a string
                     _py_rng @ 6 2 py-sample
                     with smp in
@@ -160,46 +160,46 @@ word ir-step
         with c in
             c @ 0.16 f< d @ 1 < or if
                 sb @ part consts g-pick +s drop d 1 +!
-            else c @ 0.34 f< d @ 2 >= and if
+            elif c @ 0.34 f< d @ 2 >= and if
                 sb @ part "+ - * band bor bxor == != < > <= >= min max" g-pick +s drop d -1 +!
-            else c @ 0.40 f< if
+            elif c @ 0.40 f< if
                 sb @ part "neg bnot inc dec not abs" g-pick +s drop
-            else c @ 0.44 f< d @ 1 >= and if
+            elif c @ 0.44 f< d @ 1 >= and if
                 sb @ part 0 70 g-int +n " " +s "shl shr sar" g-pick +s drop
-            else c @ 0.48 f< d @ 1 >= and if
+            elif c @ 0.48 f< d @ 1 >= and if
                 sb @ part "3 -7 1 10 8 -16 1000000007 -1 2 64" g-pick +s " " +s "/ %" g-pick +s drop
-            else c @ 0.52 f< d @ 1 >= and if
+            elif c @ 0.52 f< d @ 1 >= and if
                 sb @ part d @ 6 min g-below +n " pick" +s drop d 1 +!
-            else c @ 0.64 f< if
+            elif c @ 0.64 f< if
                 sb @ d @ +shuffle d swap ! drop
-            else c @ 0.72 f< cells @ 0 != and if
+            elif c @ 0.72 f< cells @ 0 != and if
                 sb @ d @ nest @ cells @ ir-local d swap ! drop
-            else c @ 0.75 f< if
+            elif c @ 0.75 f< if
                 sb @ d @ ir-mem d swap ! drop
-            else c @ 0.78 f< d @ 1 >= and if
+            elif c @ 0.78 f< d @ 1 >= and if
                 # (the two cells swapped through the return stack, at times)
                 g-rnd
                 with r in
                     d @ 2 >= r @ 0.3 f< and if
                         sb @ part ">r >r rswap r> r>" +s drop
-                    else r @ 0.45 f< if
+                    elif r @ 0.45 f< if
                         # a word called that swaps the value with the one pushed here
                         sb @ part ">r " +s consts8 g-pick +s " " +s "pu pu2" g-pick +s " r> +" +s drop
                     else
                         sb @ part ">r r@ r> +" +s drop
                     end
                 end
-            else c @ 0.82 f< d @ 2 >= and if
+            elif c @ 0.82 f< d @ 2 >= and if
                 sb @ d @ helpers @ ir-helper d swap ! drop
-            else c @ 0.83 f< d @ 1 >= and if
+            elif c @ 0.83 f< d @ 1 >= and if
                 # recursion (bounded), or an :asm word put in place: one value in and out
                 sb @ part "rec trec clob clob cab labs" g-pick +s drop
-            else c @ 0.835 f< d @ 1 >= and if
+            elif c @ 0.835 f< d @ 1 >= and if
                 # :asm put in place that keeps to its cells: one value in, two out
                 sb @ part "cdup2" +s drop d 1 +!
-            else c @ 0.85 f< nest @ 2 < and d @ 1 >= and if
+            elif c @ 0.85 f< nest @ 2 < and d @ 1 >= and if
                 sb @ ir-div drop
-            else c @ 0.87 f< nest @ 2 < and d @ 1 >= and if
+            elif c @ 0.87 f< nest @ 2 < and d @ 1 >= and if
                 d @ 1 - 1 6 g-int nest @ 1 + cells @ helpers @ ir-block
                 with ia ian in
                     0.3 g-chance if
@@ -212,12 +212,12 @@ word ir-step
                     end
                 end
                 d -1 +!
-            else c @ 0.91 f< nest @ 2 < and d @ 1 >= and if
+            elif c @ 0.91 f< nest @ 2 < and d @ 1 >= and if
                 d @ 1 6 g-int nest @ 1 + cells @ helpers @ ir-block
                 with b bn in
                     sb @ part 0 4 g-int +n " for " +s b @ bn @ +t " r@ + end" +s drop
                 end
-            else c @ 0.95 f< nest @ 2 < and if
+            elif c @ 0.95 f< nest @ 2 < and if
                 sb @ d @ 1 5 g-int nest @ 1 + cells @ helpers @ ir-block ir-loop drop
             else
                 d @ 1 >= nest @ 2 < and
@@ -257,7 +257,7 @@ word ir-local
         with cell r in
             r @ 0.4 f< if
                 sb @ part "v" +s cell @ +n " @" +s drop d 1 +!
-            else r @ 0.6 f< d @ 1 >= and nest @ 2 < and if
+            elif r @ 0.6 f< d @ 1 >= and nest @ 2 < and if
                 # a local's address kept on the stack across a test or a loop
                 0.5 g-chance if
                     sb @ part "v" +s cell @ +n " over 0 " +s "< > <= >=" g-pick +s " if 7 else v" +s cell @ +n
@@ -265,7 +265,7 @@ word ir-local
                 else
                     sb @ part "v" +s cell @ +n " 0 " +s 0 3 g-int +n " for r@ + end !" +s drop
                 end
-            else r @ 0.68 f< if
+            elif r @ 0.68 f< if
                 # a local's address used as a value: passed to a word, a byte of it stored
                 0.5 g-chance if
                     sb @ part "v" +s cell @ +n " bumpp v" +s cell @ +n " @" +s drop
@@ -273,7 +273,7 @@ word ir-local
                     sb @ part "v" +s cell @ +n " " +s consts8 g-pick +s " c! v" +s cell @ +n " @" +s drop
                 end
                 d 1 +!
-            else d @ 1 >= if
+            elif d @ 1 >= if
                 sb @ part "v" +s cell @ +n " swap !" +s drop d -1 +!
             end
         end
@@ -285,7 +285,7 @@ end
 # a, b or c for k = 0, 1 or 2.
 word pick3
     with a b c k in
-        k @ 0 == if a @ else k @ 1 == if b @ else c @ end
+        k @ 0 == if a @ elif k @ 1 == if b @ else c @ end
     end
 end
 
@@ -299,7 +299,7 @@ word ir-mem
             r @ 0.25 f< if
                 # a cell of the buffer the caller passes on the return stack's side
                 sb @ part "buf @ 1 + buf swap !" +s drop
-            else r @ 0.62 f< if
+            elif r @ 0.62 f< if
                 # the block's address kept: a cell read, another cell or a byte written (the same
                 # one at times), the first read again
                 8 g-below 8 *
@@ -314,7 +314,7 @@ word ir-mem
                     end
                 end
                 d 1 +!
-            else r @ 0.68 f< d @ 1 >= and if
+            elif r @ 0.68 f< d @ 1 >= and if
                 # a for loop walking the block's cells (or bytes) by its count: summed, or written
                 0 8 g-int
                 with n in
@@ -332,7 +332,7 @@ word ir-mem
                         end
                     end
                 end
-            else r @ 0.75 f< if
+            elif r @ 0.75 f< if
                 # a cell or a byte of the block main allocates: at a fixed offset or one from the stack
                 0.7 g-chance d @ 1 < or if
                     0.75 g-chance if
@@ -344,7 +344,7 @@ word ir-mem
                 else
                     sb @ part "7 band 8 * mem @ + @" +s drop
                 end
-            else d @ 1 >= if
+            elif d @ 1 >= if
                 0.7 g-chance if
                     0.75 g-chance if
                         sb @ part "mem @ " +s 8 g-below 8 * +n " + swap !" +s drop
@@ -373,16 +373,16 @@ word ir-helper
         with pk in
             pk @ helpers @ 1 + == if
                 sb @ part "pr" +s drop
-            else 0.3 g-chance if
+            elif 0.3 g-chance if
                 # :asm put in place that keeps to its cells: two values in, one out
                 sb @ part "csub" +s drop d -1 +!
-            else 0.3 g-chance if
+            elif 0.3 g-chance if
                 # :asm put in place on registers: its arguments loaded first, its results written last
                 g-rnd
                 with r in
                     r @ 0.4 f< d @ 3 >= and if
                         sb @ part "rmix" +s drop d -1 +!
-                    else r @ 0.8 f< if
+                    elif r @ 0.8 f< if
                         sb @ part "rret" +s drop
                     else
                         sb @ part "rnone" +s drop d -2 +!
@@ -421,14 +421,14 @@ word ir-div
                     v @ vn @ +s " - end end +" +s drop
                     v @ vn @ str_free
                 end
-            else r @ 0.3 f< if
+            elif r @ 0.3 f< if
                 # a remainder, then the quotient of the same operands (here, on
                 # a way below, or in a loop)
                 "3 7 10 1000000007 -7 6" g-pick g-rnd
                 with k kn r2 in
                     r2 @ 0.4 f< if
                         sb @ part "dup " +s k @ kn @ +s " % swap " +s k @ kn @ +s " / +" +s drop
-                    else r2 @ 0.7 f< if
+                    elif r2 @ 0.7 f< if
                         sb @ part "dup " +s k @ kn @ +s " % over " +s t @ tn @ +s " if swap " +s k @ kn @ +s
                         " / bxor else nip end" +s drop
                     else
@@ -436,7 +436,7 @@ word ir-div
                         k @ kn @ +s " / end +" +s drop
                     end
                 end
-            else r @ 0.55 f< if
+            elif r @ 0.55 f< if
                 sb @ part "dup " +s t @ tn @ +s " if dup " +s dv @ dvn @ +s " + else dup " +s dv @ dvn @ +s
                 " - end" +s drop
             else
@@ -462,10 +462,10 @@ word ir-loop
         with shape in
             shape @ 0 == if
                 sb @ part "0 while dup " +s 0 3 g-int +n " < do >r " +s b @ bn @ +s " r> 1 + end drop" +s drop
-            else shape @ 1 == if
+            elif shape @ 1 == if
                 sb @ part "0 begin 1 + dup " +s 1 3 g-int +n " > if break end >r " +s b @ bn @ +s
                 " r> again drop" +s drop
-            else shape @ 2 == if
+            elif shape @ 2 == if
                 # continue: the test at the head again, on a value made there
                 sb @ part "0 begin 1 + dup " +s 1 4 g-int +n " > if break end dup " +s "2 %,3 band,1 shr" 44 g-pick-by +s
                 " if continue end >r " +s b @ bn @ +s " r> again drop" +s drop
@@ -506,14 +506,14 @@ word ir-closed
                         else
                             sb @ part n @ nn @ +s " for mem @ r@ 1 - + over c! end" +s drop
                         end
-                    else r @ 0.35 f< if
+                    elif r @ 0.35 f< if
                         # (the block's address read once, not again after each store)
                         0.7 g-chance if
                             sb @ part "mem @ " +s n @ nn @ +s " for dup r@ 1 - 8 * + 2 pick ! end drop" +s drop
                         else
                             sb @ part "mem @ " +s n @ nn @ +s " for dup r@ 1 - + 2 pick c! end drop" +s drop
                         end
-                    else r @ 0.6 f< if
+                    elif r @ 0.6 f< if
                         # a copy within the block going up (the ways overlapping too)
                         0.6 g-chance if
                             0 4 g-int 8 * 0 4 g-int 8 *
@@ -571,7 +571,7 @@ word ir-nested
             { -1 0 7 24 } g-pick-cell
             5 g-below
             with n0 n1 n2 n3 n4 k in
-                k @ 3 < if n0 @ n1 @ n2 @ k @ pick3 else k @ 3 == if n3 @ else n4 @ end
+                k @ 3 < if n0 @ n1 @ n2 @ k @ pick3 elif k @ 3 == if n3 @ else n4 @ end
             end
             with near in
                 64 strbuf_new "dup " +s near @ +n " " +s compares g-pick +s " if " +s
@@ -601,9 +601,9 @@ word ir-flags
         with r in
             r @ 0.25 f< if
                 sb @ part "dup 0 > if dup 50 < else 0 end if 1 + else 2 - end" +s drop
-            else r @ 0.5 f< if
+            elif r @ 0.5 f< if
                 sb @ part "dup " +s cmp-text " over " +s cmp-text " " +s "and or" g-pick +s " if 1 + else 2 - end" +s drop
-            else r @ 0.75 f< if
+            elif r @ 0.75 f< if
                 sb @ part "dup " +s cmp-text " over " +s cmp-text " " +s "and or" g-pick +s " over " +s cmp-text
                 " " +s "and or" g-pick +s " " +s "not ,0 == ," 44 g-pick-by +s "if 3 * else 5 - end" +s drop
             else

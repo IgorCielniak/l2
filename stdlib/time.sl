@@ -355,31 +355,31 @@ word strbuf_append_time
                     f @ i @ + c@ i 1 +!
                     sb @ swap
                     dup 89 == if drop y @ 4 __tm_num
-                    else dup 109 == if drop mo @ 2 __tm_num
-                    else dup 100 == if drop d @ 2 __tm_num
-                    else dup 101 == if drop d @ 10 < if 32 strbuf_append_char end d @ strbuf_append_uint
-                    else dup 72 == if drop h @ 2 __tm_num
-                    else dup 73 == if drop h @ 11 + 12 % 1 + 2 __tm_num
-                    else dup 77 == if drop mi @ 2 __tm_num
-                    else dup 83 == if drop s @ 2 __tm_num
-                    else dup 112 == if drop h @ 12 < if "AM" else "PM" end strbuf_append
-                    else dup 121 == if drop y @ 100 floormod 2 __tm_num
-                    else dup 106 == if drop days @ y @ 1 1 days_from_civil - 1 + 3 __tm_num
-                    else dup 115 == if drop t @ 1 __tm_num
-                    else dup 97 == if drop days @ weekday __tm_wdays drop 3 __tm_name
-                    else dup 65 == if drop days @ weekday __tm_wdays drop 9 __tm_name
-                    else dup 98 == if drop mo @ 1 - __tm_months drop 3 __tm_name
-                    else dup 66 == if drop mo @ 1 - __tm_months drop 9 __tm_name
-                    else dup 117 == if drop days @ weekday dup 0 == if drop 7 end strbuf_append_uint
-                    else dup 119 == if drop days @ weekday strbuf_append_uint
-                    else dup 122 == if drop off @ 0 __tm_offset
-                    else dup 70 == if drop y @ 4 __tm_num 45 strbuf_append_char mo @ 2 __tm_num 45 strbuf_append_char d @ 2 __tm_num
-                    else dup 84 == if drop h @ 2 __tm_num 58 strbuf_append_char mi @ 2 __tm_num 58 strbuf_append_char s @ 2 __tm_num
-                    else dup 82 == if drop h @ 2 __tm_num 58 strbuf_append_char mi @ 2 __tm_num
-                    else dup 110 == if drop 10 strbuf_append_char
-                    else dup 116 == if drop 9 strbuf_append_char
-                    else dup 37 == if drop 37 strbuf_append_char
-                    else dup 58 == i @ fn @ < and if
+                    elif dup 109 == if drop mo @ 2 __tm_num
+                    elif dup 100 == if drop d @ 2 __tm_num
+                    elif dup 101 == if drop d @ 10 < if 32 strbuf_append_char end d @ strbuf_append_uint
+                    elif dup 72 == if drop h @ 2 __tm_num
+                    elif dup 73 == if drop h @ 11 + 12 % 1 + 2 __tm_num
+                    elif dup 77 == if drop mi @ 2 __tm_num
+                    elif dup 83 == if drop s @ 2 __tm_num
+                    elif dup 112 == if drop h @ 12 < if "AM" else "PM" end strbuf_append
+                    elif dup 121 == if drop y @ 100 floormod 2 __tm_num
+                    elif dup 106 == if drop days @ y @ 1 1 days_from_civil - 1 + 3 __tm_num
+                    elif dup 115 == if drop t @ 1 __tm_num
+                    elif dup 97 == if drop days @ weekday __tm_wdays drop 3 __tm_name
+                    elif dup 65 == if drop days @ weekday __tm_wdays drop 9 __tm_name
+                    elif dup 98 == if drop mo @ 1 - __tm_months drop 3 __tm_name
+                    elif dup 66 == if drop mo @ 1 - __tm_months drop 9 __tm_name
+                    elif dup 117 == if drop days @ weekday dup 0 == if drop 7 end strbuf_append_uint
+                    elif dup 119 == if drop days @ weekday strbuf_append_uint
+                    elif dup 122 == if drop off @ 0 __tm_offset
+                    elif dup 70 == if drop y @ 4 __tm_num 45 strbuf_append_char mo @ 2 __tm_num 45 strbuf_append_char d @ 2 __tm_num
+                    elif dup 84 == if drop h @ 2 __tm_num 58 strbuf_append_char mi @ 2 __tm_num 58 strbuf_append_char s @ 2 __tm_num
+                    elif dup 82 == if drop h @ 2 __tm_num 58 strbuf_append_char mi @ 2 __tm_num
+                    elif dup 110 == if drop 10 strbuf_append_char
+                    elif dup 116 == if drop 9 strbuf_append_char
+                    elif dup 37 == if drop 37 strbuf_append_char
+                    elif dup 58 == i @ fn @ < and if
                         f @ i @ + c@ 122 == if drop i 1 +! off @ 1 __tm_offset
                         else swap 37 strbuf_append_char swap strbuf_append_char end
                     else
@@ -458,7 +458,7 @@ word iso8601>unix
                     a @ i @ + c@
                     dup 90 == over 122 == or if
                         drop i 1 +!
-                    else dup 43 == over 45 == or if
+                    elif dup 43 == over 45 == or if
                         45 == if -1 else 1 end
                         with sign in
                             a @ n @ i @ 1 + 2 __tm_digits

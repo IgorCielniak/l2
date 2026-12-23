@@ -579,7 +579,7 @@ word async_read
         2 pick 2 pick 2 pick syscall.read
         dup EAGAIN neg == if
             drop 2 pick await_readable
-        else dup EINTR neg == if
+        elif dup EINTR neg == if
             drop
         else
             nip nip nip break
@@ -596,9 +596,9 @@ word async_write_all
         3 pick 3 pick 2 pick + 3 pick 3 pick - syscall.write
         dup EAGAIN neg == if
             drop 3 pick await_writable
-        else dup EINTR neg == if
+        elif dup EINTR neg == if
             drop
-        else dup 0 < if
+        elif dup 0 < if
             over 0 == if nip else drop end
             nip nip nip ret
         else
@@ -616,7 +616,7 @@ word async_accept
         dup 0 0 O_NONBLOCK O_CLOEXEC bor syscall.accept4
         dup EAGAIN neg == if
             drop dup await_readable
-        else dup EINTR neg == if
+        elif dup EINTR neg == if
             drop
         else
             nip break

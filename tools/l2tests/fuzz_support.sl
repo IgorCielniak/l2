@@ -97,13 +97,13 @@ word repr-str
                 with cp size in
                     cp @ q @ == cp @ 92 == or if
                         sb @ 92 strbuf_append_char cp @ strbuf_append_char drop
-                    else cp @ 9 == if
+                    elif cp @ 9 == if
                         sb @ "\\t" strbuf_append drop
-                    else cp @ 10 == if
+                    elif cp @ 10 == if
                         sb @ "\\n" strbuf_append drop
-                    else cp @ 13 == if
+                    elif cp @ 13 == if
                         sb @ "\\r" strbuf_append drop
-                    else cp @ 32 < cp @ 127 >= cp @ 161 < and or cp @ 173 == or if
+                    elif cp @ 32 < cp @ 127 >= cp @ 161 < and or cp @ 173 == or if
                         sb @ "\\x" strbuf_append cp @ __hex2 drop
                     else
                         sb @ cp @ strbuf_append_utf8 drop
@@ -176,19 +176,19 @@ word sc-block
                 c @ 0.18 f< d @ 1 < or if
                     sb @ part "0 1 2 3 7 -1 -5 13 100 2147483648 -8589934592 255" g-pick +s drop
                     d @ 1 + d swap !
-                else c @ 0.38 f< d @ 2 >= and if
+                elif c @ 0.38 f< d @ 2 >= and if
                     sb @ part "+ - * band bor bxor == != < > <= >= min max" g-pick +s drop
                     d @ 1 - d swap !
-                else c @ 0.46 f< if
+                elif c @ 0.46 f< if
                     sb @ part "neg bnot inc dec not abs" g-pick +s drop
-                else c @ 0.50 f< d @ 2 >= and if
+                elif c @ 0.50 f< d @ 2 >= and if
                     # shifts by a constant, division by a nonzero constant
                     sb @ part 0 70 g-int +n " " +s "shl shr sar" g-pick +s drop
-                else c @ 0.54 f< if
+                elif c @ 0.54 f< if
                     sb @ part "3 -7 1 10 8 -16 1000000007 -1" g-pick +s " " +s "/ %" g-pick +s drop
-                else c @ 0.70 f< if
+                elif c @ 0.70 f< if
                     sb @ d @ +shuffle d swap ! drop
-                else c @ 0.76 f< cells @ 0 != and if
+                elif c @ 0.76 f< cells @ 0 != and if
                     cells @ g-below
                     with cell in
                         0.5 g-chance if
@@ -201,21 +201,21 @@ word sc-block
                             end
                         end
                     end
-                else c @ 0.80 f< if
+                elif c @ 0.80 f< if
                     sb @ part ">r r@ r> +" +s drop
-                else c @ 0.86 f< nest @ 2 < and d @ 1 >= and if
+                elif c @ 0.86 f< nest @ 2 < and d @ 1 >= and if
                     d @ 1 - 1 6 g-int nest @ 1 + cells @ sc-block
                     d @ 1 - 1 6 g-int nest @ 1 + cells @ sc-block
                     with ia ian ob obn in
                         sb @ part "if " +s ia @ ian @ +t " else " +s ob @ obn @ +t " end" +s drop
                     end
                     d @ 1 - d swap !
-                else c @ 0.90 f< nest @ 2 < and if
+                elif c @ 0.90 f< nest @ 2 < and if
                     d @ 1 6 g-int nest @ 1 + cells @ sc-block
                     with b bn in
                         sb @ part 0 4 g-int +n " for " +s b @ bn @ +t " r@ drop end" +s drop
                     end
-                else c @ 0.92 f< nest @ 2 < and if
+                elif c @ 0.92 f< nest @ 2 < and if
                     # loops that jump back: while ... do ... end and begin ... again
                     # (the counter waits on the return stack while the body runs)
                     d @ 1 5 g-int nest @ 1 + cells @ sc-block

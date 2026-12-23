@@ -11,7 +11,7 @@ import test.sl
 word classify
     dup 0 < if
         drop 1
-    else dup 0 == if
+    elif dup 0 == if
         drop 2
     else
         drop 3
@@ -22,7 +22,7 @@ end
 # "negative", "zero" or "positive".
 word sign-name
     dup 0 < if drop "negative"
-    else dup 0 == if drop "zero"
+    elif dup 0 == if drop "zero"
     else drop "positive"
     end
 end

@@ -35,9 +35,11 @@ l2c's said `(l2c)`).
 - `elif`: `c1 if A elif c2 if B else C end`, one `end` closing the
   chain; the condition between an `elif` and its `if` may hold whole blocks.
   An `elif` with no `if` after it, or outside an `if`'s block, is an error.
-  The layout rule for else-chains (an `if` on an `else`'s line continuing
-  its chain, the parser counting the `end`s that follow) is still there, and
-  is to go.
+  control.sl has its own `elif` (`elif` can be overridden like `else`). The
+  repository's else-chains are written with `elif` (`build/l2migrate`). The
+  layout rule for else-chains (an `if` on an `else`'s line continuing its
+  chain, the parser counting the `end`s that follow) is still there, and is
+  to go.
 - The tools and editors know `elif`: `l2 fmt` puts it at its block's level
   as `else` and takes the first `if` after it in its block as the chain's
   (a block in the condition has its own `if`s), one `end` closing the

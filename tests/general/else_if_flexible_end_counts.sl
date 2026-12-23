@@ -11,7 +11,7 @@ word one_end
                 "one" puts
             else
                 "x" puts
-    end
+    end end end
 end
 
 word two_end
@@ -25,7 +25,7 @@ word two_end
                 "two" puts
             else
                 "x" puts
-            end
+            end end
     end
 end
 

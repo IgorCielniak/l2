@@ -567,7 +567,7 @@ word path_normalize
                     all @ swap strlist_get
                     2dup "" streq >r 2dup "." streq r> or if
                         2drop
-                    else 2dup ".." streq if
+                    elif 2dup ".." streq if
                         parts @ strlist_len 0 > if
                             parts @ dup strlist_len 1 - strlist_get ".." streq not
                         else 0 end

@@ -701,28 +701,28 @@ word le_read
                         c @ 4 == if
                             le @ 8 + @ 0 == if eof 1 ! break end
                             pos @ le @ 8 + @ < if le @ pos @ le @ pos @ __le_next __le_delete end
-                        else c @ 127 == c @ 8 == or if
+                        elif c @ 127 == c @ 8 == or if
                             pos @ 0 > if
                                 le @ pos @ __le_prev
                                 with p in le @ p @ pos @ __le_delete pos p @ ! end
                             end
-                        else c @ 1 == if pos 0 !
-                        else c @ 5 == if pos le @ 8 + @ !
-                        else c @ 2 == if pos le @ pos @ __le_prev !
-                        else c @ 6 == if pos le @ pos @ __le_next !
-                        else c @ 11 == if le @ 8 + pos @ ! le @ @ pos @ + 0 c!
-                        else c @ 21 == if le @ 0 pos @ __le_delete pos 0 !
-                        else c @ 23 == if
+                        elif c @ 1 == if pos 0 !
+                        elif c @ 5 == if pos le @ 8 + @ !
+                        elif c @ 2 == if pos le @ pos @ __le_prev !
+                        elif c @ 6 == if pos le @ pos @ __le_next !
+                        elif c @ 11 == if le @ 8 + pos @ ! le @ @ pos @ + 0 c!
+                        elif c @ 21 == if le @ 0 pos @ __le_delete pos 0 !
+                        elif c @ 23 == if
                             le @ pos @ __le_word_start
                             with p in le @ p @ pos @ __le_delete pos p @ ! end
-                        else c @ 12 == if "\e[H\e[2J" __le_write
-                        else c @ 16 == if step -1 !
-                        else c @ 14 == if step 1 !
-                        else c @ 9 == if
+                        elif c @ 12 == if "\e[H\e[2J" __le_write
+                        elif c @ 16 == if step -1 !
+                        elif c @ 14 == if step 1 !
+                        elif c @ 9 == if
                             le @ 24 + pos @ !
                             le @ __le_complete
                             pos le @ 24 + @ !
-                        else c @ 27 == if
+                        elif c @ 27 == if
                             le @ __le_escape
                             with k in
                                 k @ 'A' == if step -1 ! end
@@ -745,7 +745,7 @@ word le_read
                                     while pos @ le @ 8 + @ < if le @ @ pos @ + c@ ' ' != else 0 end do pos pos @ 1 + ! end
                                 end
                             end
-                        else c @ 32 >= if
+                        elif c @ 32 >= if
                             le @ pos @ c 1 __le_insert
                             pos pos @ 1 + !
                         end

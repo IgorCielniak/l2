@@ -35,22 +35,33 @@ word if-base ct-if-open end
 immediate
 compile-only
 
+#ct-chain-if? [* | frame] -> [*, frame | flag]
+# Compile time: whether an `if` continues the frame's chain: it is an
+# elif's, or an else's on the if's line.
+word ct-chain-if?
+	dup "type" ct-control-get? "elif" string-equal? if-base 1 exit end
+	dup "type" ct-control-get? "else" string-equal? if-base
+		dup "line" ct-control-get? ct-parser-last-line == exit
+	end
+	0
+end
+compile-only
+
 #if [*] -> [*]
-# Compile time: `if`, also continuing an else-if chain (`else ... if` on one line).
+# Compile time: `if`, also continuing an else-if chain (after `elif`, or
+# `else ... if` on one line).
 word if
 	ct-control-depth 0 > if-base
 		ct-control-peek
-		dup "type" ct-control-get? "else" string-equal? if-base
-			dup "line" ct-control-get? ct-parser-last-line == if-base
-				drop
-				ct-control-pop >r
-				r@ "end" ct-control-get? dup nil? if-base
-					drop "if_end" ct-label-new
-				end
-				ct-if-open-with-end
-				r> drop
-				exit
+		ct-chain-if? if-base
+			drop
+			ct-control-pop >r
+			r@ "end" ct-control-get? dup nil? if-base
+				drop "if_end" ct-label-new
 			end
+			ct-if-open-with-end
+			r> drop
+			exit
 		end
 		drop
 	end
@@ -59,21 +70,34 @@ end
 immediate
 compile-only
 
-#else [*] -> [*]
-# Compile time: `else`: the if frame's taken branch jumps to its end.
-word else
+#ct-else-frame [* | type] -> [*]
+# Compile time: the if frame's taken branch jumps to its end, and a frame
+# of TYPE ("else" or "elif") holds the branch after it.
+word ct-else-frame
 	ct-control-pop >r
 	r@ "end" ct-control-get? dup nil? if-base
 		drop "if_end" ct-label-new
 	end
 	dup "jump" swap ct-op-emit
 	r@ "false" ct-control-get? "label" swap ct-op-emit
-	"else" ct-control-frame-new
+	r> drop
+	swap ct-control-frame-new
 	swap "end" swap ct-control-set
 	dup "end" ct-control-get? "label" swap ct-control-add-close-op
 	ct-control-push
-	r> drop
 end
+compile-only
+
+#else [*] -> [*]
+# Compile time: `else`: the if frame's taken branch jumps to its end.
+word else "else" ct-else-frame end
+immediate
+compile-only
+
+#elif [*] -> [*]
+# Compile time: `elif`: as `else`, and the next `if` continues the chain,
+# which one `end` closes.
+word elif "elif" ct-else-frame end
 immediate
 compile-only
 
@@ -152,6 +176,7 @@ block-opener while
 
 control-override if
 control-override else
+control-override elif
 control-override for
 control-override while
 control-override do

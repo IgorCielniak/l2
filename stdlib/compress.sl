@@ -142,7 +142,7 @@ word __inf_codes
             dup 256 == if drop 1 ret end
             257 - dup 28 > if drop 0 ret end
             dup 28 == if drop 258
-            else dup 8 < if 3 +
+            elif dup 8 < if 3 +
             else
                 dup 4 - 2 shr
                 with i e in
@@ -171,8 +171,8 @@ word __inf_fixed
         with lens in
             288 upto
                 dup 144 < if 8
-                else dup 256 < if 9
-                else dup 280 < if 7
+                elif dup 256 < if 9
+                elif dup 280 < if 7
                 else 8 end
                 swap cells lens @ + swap !
             end
@@ -229,7 +229,7 @@ word __inf_dynamic
                         dup 16 == if
                             drop index @ 0 == if 0 ret end
                             index @ 1 - cells lens @ + @ s @ 2 __inf_bits 3 +
-                        else 17 == if
+                        elif 17 == if
                             0 s @ 3 __inf_bits 3 +
                         else
                             0 s @ 7 __inf_bits 11 +
@@ -284,8 +284,8 @@ word __inflate
                 s @ 1 __inf_bits s @ 2 __inf_bits
                 with last type in
                     type @ 0 == if s @ __inf_stored
-                    else type @ 1 == if s @ __inf_fixed
-                    else type @ 2 == if s @ __inf_dynamic
+                    elif type @ 1 == if s @ __inf_fixed
+                    elif type @ 2 == if s @ __inf_dynamic
                     else 0 end
                     s @ 48 + @ not and
                     not if

@@ -290,8 +290,8 @@ word operand-forms
                         dc @ X86_BRDCAST_MASK has? v @ vn @ last-field "[" starts_with? and if
                             dc @ X86_BRSIZE_MASK band
                             dup X86_BR_BITS16 == if drop 16
-                            else dup X86_BR_BITS32 == if drop 32
-                            else X86_BR_BITS64 == if 64
+                            elif dup X86_BR_BITS32 == if drop 32
+                            elif X86_BR_BITS64 == if 64
                             else 0
                             end
                             with br in
@@ -319,11 +319,11 @@ word code-kinds
             b @ i @ + c@ i i @ 1 + !
             with c in
                 c @ 1 >= c @ 4 <= and if i i @ c @ + !
-                else c @ 8 >= c @ 11 <= and c @ 121 >= c @ 123 <= and or if i i @ 1 + !
-                else c @ 160 >= c @ 163 <= and c @ 168 == or if i i @ 3 + !
-                else c @ 176 >= c @ 179 <= and c @ 184 == or if i i @ 2 + !
-                else c @ 40 >= c @ 43 <= and c @ 52 >= c @ 59 <= and or c @ 248 == or c @ 249 == or if 1 rel swap !
-                else c @ 252 >= c @ 254 <= and if 'x' c @ 252 - + vs swap !
+                elif c @ 8 >= c @ 11 <= and c @ 121 >= c @ 123 <= and or if i i @ 1 + !
+                elif c @ 160 >= c @ 163 <= and c @ 168 == or if i i @ 3 + !
+                elif c @ 176 >= c @ 179 <= and c @ 184 == or if i i @ 2 + !
+                elif c @ 40 >= c @ 43 <= and c @ 52 >= c @ 59 <= and or c @ 248 == or c @ 249 == or if 1 rel swap !
+                elif c @ 252 >= c @ 254 <= and if 'x' c @ 252 - + vs swap !
                 end
             end
         end

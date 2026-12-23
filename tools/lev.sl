@@ -828,6 +828,18 @@ word last-char
     with a n ls in a @ n @ a @ n @ n @ g-prev ls @ + a @ n @ str_free nip nip end
 end
 
+#cur-cluster-width [*, addr, len | off] -> [* | w]
+# The columns of the grapheme cluster at off in the line's text (a new
+# string, freed; 1 for a control character or the line's end).
+word cur-cluster-width
+    with a n off in
+        off @ n @ < if a @ off @ + c@ 32 >= else 0 end if
+            a @ off @ + a @ n @ off @ g-next off @ - grapheme_width 1 max
+        else 1 end
+        a @ n @ str_free
+    end
+end
+
 #next-char [* | pos] -> [* | pos]
 # The position after the character at pos, in its line (the line's end
 # at most).
@@ -16529,8 +16541,7 @@ word scroll-to-cursor
         w @ Win.w@ w @ gutter - 1 max
         with tw in
             # (the cursor's character all in view: a wide one's two columns)
-            cpos tlen < if ctb cpos 4 tb_slice 2dup utf8_decode drop -rot str_free else 32 end
-            dup 32 < if drop 1 else tui_cp_width 1 max end
+            cpos tlen < if cline ltext cpos cline lstart - cur-cluster-width else 1 end
             with cw in
                 c @ w @ Win.left@ < if w @ c @ Win.left! end
                 c @ cw @ + w @ Win.left@ tw @ + > if w @ c @ cw @ + tw @ - Win.left! end
@@ -16704,8 +16715,8 @@ word draw-line
                                                 64 + 127 band
                                                 with cc in g_scr @ r @ x @ 1 + cc @ at @ tui_set end
                                             else
-                                                drop a @ p @ + n @ p @ - utf8_decode drop
-                                                with cp in g_scr @ r @ x @ cp @ at @ tui_set end
+                                                # (the whole grapheme cluster in its cell)
+                                                drop g_scr @ r @ x @ a @ p @ + np @ p @ - at @ tui_set_text
                                                 cw @ 2 == if g_scr @ r @ x @ 1 + 0 at @ tui_set end
                                             end
                                         end

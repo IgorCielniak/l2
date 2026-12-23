@@ -1715,7 +1715,7 @@ word fake-lsp
     with oa on in
         __lev_fake @ 0 == if
             "fake_lsp" scratch-path str_copy drop __lev_fake swap !
-            l2c "tools/l2tests/lev_fake_lsp.sl" root-path cmd_arg "--no-cache" cmd_arg
+            l2s "tools/l2tests/lev_fake_lsp.sl" root-path cmd_arg "--no-cache" cmd_arg
             "--temp-dir" cmd_arg "fake-build" scratch-path cmd_arg
             "-o" cmd_arg __lev_fake @ dup strlen cmd_arg target-env 300000 cmd_timeout run
             code 0 != if "building lev_fake_lsp.sl failed:\n" err str_cat fail-test end
@@ -1947,6 +1947,17 @@ test "language servers: L2 files through one with :set l2lsp, else analysed in l
     "p.sl" "import stdlib.sl\nword main bad 0 end\n" ":set l2lsp\rjwwK" "8x40" lev out "│hover bad│" assert-contains
     lsp-log "didOpen v1\n" assert-contains
     __lev_init 0 !
+end
+
+test "grapheme clusters: drawn whole in their cells, the cursor, x and Backspace by cluster"
+    # (e and a combining accent, a flag, a skin tone, a family: one cell or two each)
+    "g.txt" "éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" ":l2 draw g_scr @ 0 3 tui_cell_text g_scr @ 0 6 tui_cell_text str_cat g_scr @ 0 14 tui_cell_text str_cat message\r" "4x40" lev
+    last-row "é🇵🇱👨‍👩‍👧" assert-str=
+    "g.txt" "éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" "" "4x40" lev out " 1 éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" assert-contains
+    "g.txt" "éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" "lllx" "4x40" lev out " 1 éx y 👍🏽z" assert-contains out "1:4 " assert-contains
+    "g.txt" "éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" "x" "4x40" lev out " 1 x 🇵🇱y" assert-contains
+    "g.txt" "éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" "$i^?^?\e" "4x40" lev out " 1 éx 🇵🇱y 👍🏽zw\n" assert-contains
+    "g.txt" "éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" "$h" "4x40" lev out "1:12 " assert-contains
 end
 
 test "on a pseudo-terminal"

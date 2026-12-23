@@ -89,7 +89,7 @@ word main
     sched_run
     sched_free
 
-    16 alloc pipe_fds swap !
+    16 alloc pipe_fds!
     pipe_fds @ syscall.pipe drop
     4 sched_new
     &reader sched_spawn

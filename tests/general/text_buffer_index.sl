@@ -9,11 +9,11 @@ import libs/text.sl
 
 global g_seed
 word rnd
-    g_seed @ 1103515245 * 12345 + 2147483647 band dup g_seed swap ! 16 shr swap %
+    g_seed @ 1103515245 * 12345 + 2147483647 band dup g_seed! 16 shr swap %
 end
 
 word main
-    5 g_seed swap !
+    5 g_seed!
     "line one\nline two\n\nlast line" tb_from
     with tb in
         80 for

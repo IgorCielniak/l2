@@ -1422,7 +1422,7 @@ word tb_save
             with mode uid gid t tn in
                 p @ pn @ t @ tn @ file_write_atomic
                 t @ tn @ str_free
-                dup 0 < if ret end
+                ?ret
                 drop
                 mode @ 0 >= if
                     p @ pn @ mode @ 4095 band chmod drop

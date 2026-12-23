@@ -14,9 +14,9 @@ word serve_one
             req @ http_path
             2dup "/hello" streq if 2drop
                 fd @ "200 OK" "text/plain" "hi\n" 1 http_respond drop
-            else 2dup "/chunked" streq if 2drop
+            elif 2dup "/chunked" streq if 2drop
                 fd @ "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nX-Thing:  yes  \r\n\r\n5\r\nhello\r\n7;ext=1\r\n, world\r\n0\r\n\r\n" write_all drop
-            else 2dup "/echo" streq if 2drop
+            elif 2dup "/echo" streq if 2drop
                 req @ fd @ 100 http_read_body
                 with ba bn ok in
                     256 strbuf_new
@@ -32,7 +32,7 @@ word serve_one
                     end
                     ba @ bn @ str_free
                 end
-            else 2dup "/nolen" streq if 2drop
+            elif 2dup "/nolen" streq if 2drop
                 fd @ "HTTP/1.0 404 Not Found\r\nServer: x\r\n\r\nuntil the end" write_all drop
             else 2drop
                 fd @ "not http at all\n" write_all drop

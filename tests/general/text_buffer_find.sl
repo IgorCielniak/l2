@@ -12,7 +12,7 @@ global g_seed
 #rnd [* | n] -> [* | r]
 # A pseudo-random number below n.
 word rnd
-    g_seed @ 1103515245 * 12345 + 2147483647 band dup g_seed swap ! 16 shr swap %
+    g_seed @ 1103515245 * 12345 + 2147483647 band dup g_seed! 16 shr swap %
 end
 
 #naive [*, text, text_len, from, needle | needle_len] -> [* | pos]
@@ -39,7 +39,7 @@ word check
 end
 
 word main
-    7 g_seed swap !
+    7 g_seed!
     # a text of a and b, cut into many pieces by inserts and deletes
     256 strbuf_new
     with sb in

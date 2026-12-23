@@ -22,7 +22,7 @@ word reader
         read_end await_readable
         dup read_end swap 4096 async_read
         dup 0 <= if drop 4096 free ret end
-        received @ + received swap !
+        received @ + received!
     again
 end
 
@@ -36,7 +36,7 @@ word writer
 end
 
 word main
-    16 alloc pipe_fds swap !
+    16 alloc pipe_fds!
     pipe_fds @ syscall.pipe drop
     read_end set_nonblocking drop
     write_end set_nonblocking drop

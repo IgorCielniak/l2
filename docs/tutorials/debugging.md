@@ -14,8 +14,8 @@ the tools that close that gap, roughly in the order you reach for them:
 6. the profiler, and the optimization levels it helps you choose between.
 
 It assumes [getting started](getting_started.md), which introduces compile errors
-and the first warnings. The commands use `build/l2c`; `selfhost/l2s` takes the same
-options.
+and the first warnings. The commands use `selfhost/l2s`, the compiler `make`
+builds (`l2s` once installed).
 
 The outputs below are from real runs, trimmed where marked, with file paths shown
 relative to the example's directory.
@@ -23,13 +23,13 @@ relative to the example's directory.
 ## Errors, for tools
 
 An error names its code (`error[emission-unknown-word]`), and `./l2 explain CODE`
-(or `build/l2c --explain CODE`) says more about it. After a parse error the
+(or `selfhost/l2s --explain CODE`) says more about it. After a parse error the
 compiler goes on and reports up to 20 (`--error-limit N`). For an editor or a CI
 job, `--diagnostics-format json` writes one object per line on stderr, with the
 place, the notes, the help and, where the compiler has one, a fix:
 
 ```bash
-build/l2c typo.sl --check --diagnostics-format json
+selfhost/l2s typo.sl --check --diagnostics-format json
 ```
 
 ```text
@@ -72,7 +72,7 @@ end
 ```
 
 ```bash
-build/l2c stack.sl -o stack
+selfhost/l2s stack.sl -o stack
 ```
 
 ```text
@@ -183,7 +183,7 @@ end
 built as usual, prints a wrong answer without complaint:
 
 ```bash
-build/l2c underflow.sl -o underflow && ./underflow
+selfhost/l2s underflow.sl -o underflow && ./underflow
 ```
 
 ```text
@@ -197,7 +197,7 @@ The third cell `add3` added was a 0 that happened to lie below the stack. With t
 check, the program stops at the word that went short:
 
 ```bash
-build/l2c underflow.sl --check-dstack -o underflow && ./underflow; echo "exit $?"
+selfhost/l2s underflow.sl --check-dstack -o underflow && ./underflow; echo "exit $?"
 ```
 
 ```text
@@ -293,7 +293,7 @@ by its symptoms. `--check-rstack` finds it while compiling and again when it
 happens:
 
 ```bash
-build/l2c returns.sl --check-rstack -o returns && ./returns; echo "exit $?"
+selfhost/l2s returns.sl --check-rstack -o returns && ./returns; echo "exit $?"
 ```
 
 ```text
@@ -349,7 +349,7 @@ Built as usual, it prints `small: 6` and then the shell's `Segmentation fault`
 (exit status 139). With the crash handler:
 
 ```bash
-build/l2c crash.sl --crash-handler -o crash && ./crash; echo "exit $?"
+selfhost/l2s crash.sl --crash-handler -o crash && ./crash; echo "exit $?"
 ```
 
 ```text
@@ -419,7 +419,7 @@ build, which would leave nothing to step into (a `--debug` build inlines neither
 A session:
 
 ```text
-$ build/l2c sumsq.sl --debug -o sumsq
+$ selfhost/l2s sumsq.sl --debug -o sumsq
 $ gdb -q -x tools/gdb/l2.py ./sumsq
 (gdb) break sumsq.sl:17
 Breakpoint 1 at 0x400243: file sumsq.sl, line 17.
@@ -463,7 +463,7 @@ A crash under gdb stops at the faulting instruction, and the source line usually
 says what was wrong:
 
 ```text
-$ build/l2c crash.sl --debug -o crash
+$ selfhost/l2s crash.sl --debug -o crash
 $ gdb -q -x tools/gdb/l2.py ./crash
 (gdb) run
 small: 6
@@ -617,7 +617,7 @@ end
 ```
 
 ```bash
-build/l2c leaky.sl --leak-check; echo "exit $?"
+selfhost/l2s leaky.sl --leak-check; echo "exit $?"
 ```
 
 ```text
@@ -715,7 +715,7 @@ end
 ```
 
 ```bash
-build/l2c primes.sl --profile -o primes && ./primes
+selfhost/l2s primes.sl --profile -o primes && ./primes
 build/l2prof primes
 ```
 
@@ -902,7 +902,7 @@ end
 ```
 
 ```bash
-build/l2c ir.sl -O3 --ir-report -o ir
+selfhost/l2s ir.sl -O3 --ir-report -o ir
 ```
 
 ```text

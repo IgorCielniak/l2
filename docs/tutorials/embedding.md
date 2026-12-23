@@ -1,25 +1,24 @@
 # Embedding L2: libl2 from C and Python
 
 `libl2` is an L2 compiler as a library: a program in C, Python or L2 itself can
-compile and run L2 source while it runs. Two compilers build it with the same C
-API: the self-hosted compiler (`selfhost/libl2s.sl`, l2s as a library: the
-default, [below](#l2ss-library-libl2s)) and the C compiler of `main.c`
-(`L2_LIB_FROM=main.c`). This tutorial shows the C API of
+compile and run L2 source while it runs. It is l2s's library
+(`selfhost/libl2s.sl`, l2s as a library, [below](#l2ss-library-libl2s)). `main.c`,
+the retired compiler in C, has a library with the same C API, which only `make l2c`
+builds now (`build/libl2c.*`); notes below say where it differs. This
+tutorial shows the C API of
 [libs/l2.h](../../libs/l2.h), a small host built on it, the Python bindings in
 [libs/l2.py](../../libs/l2.py), and eval from an L2 program.
 
 ## Building and linking
 
 ```bash
-make                                 # build/l2c, build/libl2.so, build/libl2.a
-L2_LIB_FROM=main.c make              # the same, libl2 main.c's
-bash tools/build_l2_lib.sh           # what make does, as a script
+make                                 # selfhost/l2s, build/libl2.so, build/libl2.a, the tools
+bash tools/build_l2_lib.sh           # the libraries alone, as a script
 ```
 
-Both libraries are built either way, l2s's as `build/libl2s.*` (by
-`tools/build_libl2s.sh`, with `selfhost/l2s`) and main.c's as `build/libl2c.*`;
-`build/libl2.*` is a copy of the chosen one. Without `selfhost/l2s`, l2c builds it
-from `selfhost/l2s.sl` first.
+The library is built as `build/libl2s.*` (by `tools/build_libl2s.sh`, with
+`selfhost/l2s`), and `build/libl2.*` is a copy of it. Without `selfhost/l2s`, the
+build makes it from its seed first (`selfhost/seed/l2s`).
 
 A C host includes `libs/l2.h` and links `build/libl2.so`:
 
@@ -38,9 +37,8 @@ cc -O2 host.c $(pkg-config --cflags --libs libl2) -o host
 `libl2.a` is for L2 programs (below): it expects the runtime an L2 program
 brings, so a C program links the shared library.
 
-The two libraries differ in how they run eval'd code. l2s's compiles it to native
-code in memory and runs it on the caller's stacks; main.c's runs it in its
-compile-time VM. The sections below say where that shows.
+The library compiles eval'd code to native code in memory and runs it on the
+caller's stacks; main.c's retired library runs it in its compile-time VM.
 
 ## Evaluating source from C
 
@@ -348,7 +346,7 @@ The libraries differ here:
 
 ## The compiler's command line
 
-`l2_cli(argc, argv)` runs the compiler on a command line, as the `l2c` or `l2s`
+`l2_cli(argc, argv)` runs the compiler on a command line, as the `l2s`
 program would (`argv[0]` is the program's name), and returns its exit status. It
 runs in a child of the host, so a failed compile returns 1 and the host goes on.
 The diagnostics go to the host's stderr, and the host's buffered output is
@@ -385,7 +383,7 @@ end
 ```
 
 ```bash
-build/l2c host.sl -o host -l build/libl2.a -lc     # -lc: main.c's library needs it
+selfhost/l2s host.sl -o host -l build/libl2.a
 ./host
 ```
 
@@ -403,7 +401,7 @@ program: strings are an address and a length, `extern` functions are called, and
 
 ## l2s's library: libl2s
 
-The self-hosted compiler's library, `selfhost/libl2s.sl`, is the default `libl2`
+The self-hosted compiler's library, `selfhost/libl2s.sl`, is `libl2`
 (`build/libl2s.so` is the same library under its own name):
 
 ```bash
@@ -421,7 +419,7 @@ jumps, the asm pass), and the library has only the words its entry points reach
 
 An L2 program reaches it through `stdlib/eval.sl`, without the C API. l2s links
 `build/libl2s.a` into a program that imports it (`L2S_LIB` names another archive,
-such as `build/libl2s-l2.a`); with l2c, link it yourself with
+such as `build/libl2s-l2.a`); another compiler links it with
 `-l build/libl2s.a`:
 
 ```l2
@@ -477,7 +475,6 @@ word discount  dup 100 > if 10 - end end
 
 ```bash
 selfhost/l2s prices.sl --source-embed -o prices && ./prices
-build/l2c prices.sl --source-embed -l build/libl2s.a -o prices && ./prices
 ```
 
 ```text
@@ -496,14 +493,14 @@ directory.
 
 - Expecting a definition in one context to be seen in another: each `l2_ctx` has
   its own; the default context (`l2_eval_ex`, `l2_compile`) is one more.
-- Leaving out `import stdlib.sl` in text for main.c's library: `puts` and `min`
-  are unknown there without it.
+- Leaving out `import stdlib.sl` in text for main.c's retired library: `puts` and
+  `min` are unknown there without it.
 - Mixing C's buffered output with L2's unbuffered output without flushing: the
   lines come out of order.
 - Trusting the sandbox with hostile code: it refuses the ways out to the system,
   but eval'd code still runs in the host's memory.
 - Calling `l2_compile`d code that uses a word an eval defined, with main.c's
-  library, from a C stack: build that call as source text instead.
+  retired library, from a C stack: build that call as source text instead.
 
 ## Next steps
 

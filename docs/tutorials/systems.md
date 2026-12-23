@@ -10,8 +10,8 @@ built from these parts.
 
 It assumes the basics of [getting started](getting_started.md): words, `with`
 locals, strings as `addr len`, and `main`'s exit status. Every program here was
-built and run with `build/l2c`; the ones followed by their output are run by the
-test suite, with `selfhost/l2s` too.
+built and run with `selfhost/l2s`; the ones followed by their output are run by the
+test suite too.
 
 ## Three conventions
 
@@ -316,7 +316,7 @@ end
 ```
 
 ```bash
-build/l2c number.sl -o number
+selfhost/l2s number.sl -o number
 printf 'alpha\nbeta\ngamma' | ./number
 ```
 
@@ -897,7 +897,7 @@ end
 ```
 
 ```bash
-build/l2c fetch.sl -o fetch
+selfhost/l2s fetch.sl -o fetch
 python3 -m http.server 8765 --bind 127.0.0.1 &      # something to fetch from
 ./fetch localhost 8765 /fruit.txt
 ./fetch nosuchhost.invalid 80 /; echo "exit $?"
@@ -1473,7 +1473,7 @@ end
 ```
 
 ```bash
-build/l2c lgrep.sl -o lgrep
+selfhost/l2s lgrep.sl -o lgrep
 printf 'apple\nBanana\ncherry\nbanana split\n' > fruit.txt
 ./lgrep an fruit.txt; echo "exit $?"
 ./lgrep -in AN fruit.txt

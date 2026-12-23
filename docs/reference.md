@@ -1,15 +1,15 @@
 # L2 language reference
 
-This is the reference for the language the L2 compilers implement: `l2c`
-(`build/l2c`, written in C), the compiler, and `selfhost/l2s`, written in L2, which
-takes the same language and options. The [README](../README.md) introduces the
+This is the reference for the language L2's compiler, `l2s` (`selfhost/l2s`,
+written in L2), implements; `l2c` (`main.c`, written in C), retired, took the same
+language and options. The [README](../README.md) introduces the
 language by example; this document states the rules. The standard library, word by
 word with each word's stack effect and comment, is in the documentation listing,
 and the compile-time API in [compile_time_reference.txt](compile_time_reference.txt):
 
 ```bash
-./build/l2c --docs                     # every documented stdlib word
-./build/l2c --docs --docs-query puts   # those whose name or comment holds "puts"
+selfhost/l2s --docs                    # every documented stdlib word
+selfhost/l2s --docs --docs-query puts  # those whose name or comment holds "puts"
 l2 docs                                # the documentation explorer (a listing when piped)
 ```
 
@@ -19,7 +19,7 @@ rest of the stack, which the word does not touch. A string is two cells, its
 address and its length (the length on top).
 
 The examples that print something are followed by their output; the test suite
-compiles and runs them with each compiler.
+compiles and runs them.
 
 The tutorials in [tutorials/](tutorials/) cover [macros](tutorials/macros.md), a
 [compile-time DSL](tutorials/ct_dsl.md), [calling C](tutorials/calling_c.md),
@@ -863,8 +863,8 @@ source between them before it is parsed. They nest.
 
 ### l2s built with `L2S_FULL_EVAL`
 
-`build/l2c selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full` (or the same
-with l2s; build.sh and make never do it) builds an l2s whose compile-time
+`selfhost/l2s selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full` (build.sh and
+make never do it) builds an l2s whose compile-time
 code calls any of l2s's own words as `l2s.NAME` and compiles text into the
 program with `l2s-eval`; see § 12 of compile_time_reference.txt.  It carries
 its word table, so it is about 1.5 MB larger; it compiles as fast and writes
@@ -993,7 +993,7 @@ program's stacks and restores them.
 ## Core runtime words
 
 These are the words of `stdlib/core.sl`, `mem.sl` and `io.sl`, which
-`import stdlib.sl` brings in. `l2c --docs` lists them and the rest of the stdlib
+`import stdlib.sl` brings in. `l2s --docs` lists them and the rest of the stdlib
 (see [Standard library modules](#standard-library-modules)), each with its comment.
 
 ### Stack

@@ -7,7 +7,7 @@
     Compile with --debug to embed DWARF debug info, then
     launch with --dbg to drop straight into GDB:
 
-      l2c my_program.sl --debug --dbg
+      l2s my_program.sl --debug --dbg
 
     Inside GDB you can:
       - Set breakpoints on word labels  (b w_main)
@@ -23,9 +23,9 @@
 
     Use --emit-asm to stop after generating assembly:
 
-      l2c my_program.sl --emit-asm
+      l2s my_program.sl --emit-asm
 
-    The .asm file is written to build/<name>.asm.
+    The .asm file is written as <name>.asm, and a copy to build/<name>.asm.
     You can also use -v1 or higher for timing info,
     -v2 for per-function details, and -v3 or -v4 for
     full optimization tracing.
@@ -34,7 +34,7 @@
 
     Build a shared, static, or object artifact with --c-abi:
 
-      l2c library.sl --artifact shared --c-abi
+      l2s library.sl --artifact shared --c-abi
 
     Every runtime function gets an l2_<name> wrapper; no
     export marker or stack-effect comment is needed. C names
@@ -61,7 +61,7 @@
 
     Link the library with -l:
 
-      l2c my_program.sl -l c
+      l2s my_program.sl -l c
 
     You can also use cimport to auto-extract externs:
 
@@ -116,10 +116,11 @@
   HOW DO I RUN CODE AT COMPILE TIME?
 
     Use --ct-run-main or --script to execute 'main' at
-    compile time. The CT VM supports most stack ops, I/O,
-    lists, hashmaps, and string manipulation.
-    Use --leak-check to run in CTVM with mmap/munmap
-    interception and leak reporting (non-zero exit on leaks).
+    compile time: the program is built and runs as native
+    code (CT is 1 in it), and the compiler exits with its
+    status. Use --leak-check to run it traced, with
+    mmap/munmap and file-descriptor leak reporting
+    (non-zero exit on leaks).
 
     You can also invoke an already-defined word during
     compilation with the compile-time directive:
@@ -131,9 +132,9 @@
 
   WHAT IS THE --SCRIPT FLAG?
 
-    Shorthand for --no-artifact --ct-run-main. It parses
-    and runs 'main' in the compile-time VM without
-    producing a binary — useful for scripts as the name suggests.
+    Shorthand for --no-artifact --ct-run-main. It builds
+    and runs 'main' at compile time without writing a
+    binary — useful for scripts as the name suggests.
 
   HOW DO I USE THE BUILD CACHE?
 
@@ -147,7 +148,7 @@
     final artifacts. This is equivalent to enabling
     --no-artifact after successful compilation.
 
-      l2c prog.sl --check
+      l2s prog.sl --check
 
   HOW DO CONDITIONAL DIRECTIVES WORK?
 
@@ -167,14 +168,14 @@
     Enable categories with -W (repeatable), and promote
     warnings to errors with --Werror.
 
-      l2c prog.sl -W redefine -W unused
-      l2c prog.sl -W all --Werror
+      l2s prog.sl -W redefine -W unused
+      l2s prog.sl -W all --Werror
 
   HOW DO I DUMP THE CONTROL-FLOW GRAPH?
 
     Use --dump-cfg to produce a Graphviz DOT file:
 
-      l2c prog.sl --dump-cfg
+      l2s prog.sl --dump-cfg
       dot -Tpng build/prog.cfg.dot -o cfg.png
 
   WHAT OPTIMIZATIONS DOES L2 PERFORM?
@@ -186,6 +187,7 @@
     - String literal deduplication (--no-string-dedup to disable)
     - Dead code elimination (--no-dce to keep every word)
     - -O0 disables all optimizations
-    - -O2 disables all optimizations AND checks
+    - -O2 inlines larger words; -O3 also compiles words
+      through an SSA form (values in registers)
 
 ══════════════════════════════════════════════════════════

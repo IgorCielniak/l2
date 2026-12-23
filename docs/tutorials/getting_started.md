@@ -11,23 +11,18 @@ explains them by example.
 
 ## Building the compiler
 
-You need Linux on x86-64, a C compiler (`cc`), NASM and GNU `ld`. From the root of the repository:
+You need Linux on x86-64 and GNU `ld`. From the root of the repository:
 
 ```bash
-make                           # or: bash tools/build_l2_lib.sh
+make
 ```
 
-This writes `build/l2c`, the compiler, and the runtime library (`build/libl2.a`,
-`build/libl2.so`). If `selfhost/l2s` (the compiler written in L2) is not there yet,
-the build makes it first. There are two compilers for the same language:
-
-| Compiler | What it is |
-|---|---|
-| `build/l2c` | the compiler in C; the one to use |
-| `selfhost/l2s` | the self-hosted compiler, written in L2; it compiles every program here too |
-
-Both are run as `COMPILER FILE -o PROGRAM`, and every example in this tutorial
-behaves the same with each of them.
+This builds `selfhost/l2s`, the compiler, from the seed the repository keeps
+(`selfhost/seed/l2s`), then the runtime library (`build/libl2.a`,
+`build/libl2.so`) and the tools, all with it. The compiler is written in L2 and
+compiles itself; no C compiler is needed. It is run as `selfhost/l2s FILE -o
+PROGRAM` (`./build.sh` copies it to `bin/l2s`, and `make install` installs it as
+`l2s`).
 
 ## Your first program
 
@@ -49,11 +44,11 @@ Hello, L2!
 Build and run it:
 
 ```bash
-./build/l2c hello.sl -o hello
+selfhost/l2s hello.sl -o hello
 ./hello
 ```
 
-Or let the `l2` front end do both steps (it runs `build/l2c` for you):
+Or let the `l2` front end do both steps (it runs `selfhost/l2s` for you):
 
 ```bash
 ./l2 run hello.sl                    # build into a cache directory and run
@@ -886,7 +881,7 @@ yourself, by name:
 | `gvars.sl`, `debug.sl`, `test.sl` | globals, `fdump` and friends, unit tests |
 
 Each word in the stdlib has its stack-effect comment and a description above it.
-`./build/l2c --docs` lists them, and `./build/l2c --docs --docs-query NAME` finds
+`selfhost/l2s --docs` lists them, and `selfhost/l2s --docs --docs-query NAME` finds
 one.
 
 ## `main` and the exit status
@@ -953,7 +948,7 @@ end
 Run without arguments, it prints only the count. With some:
 
 ```bash
-./build/l2c args.sl -o args && ./args one 42
+selfhost/l2s args.sl -o args && ./args one 42
 ```
 
 ```text
@@ -966,7 +961,7 @@ Run without arguments, it prints only the count. With some:
 real option parsing (`-v`, `--name=value`, `--help`), use `argparse.sl`.
 
 An argument with a `/` after its dashes is *commented out*: `--/help` is not
-`--help`, and `-/o FILE` drops `FILE` with it. The compilers, `argparse.sl`,
+`--help`, and `-/o FILE` drops `FILE` with it. The compiler, `argparse.sl`,
 `test.sl`'s runner and the examples skip such arguments (up to a `--`, after which
 every argument is the program's as written). A program of its own does the same with
 `active_argc` and `active_arg n` in place of `argc` and `argv@` (`arg_commented?`

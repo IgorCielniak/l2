@@ -31,7 +31,7 @@ A test is `test "NAME" BODY end`. Its body is the body of a word. The file has n
 program:
 
 ```bash
-build/l2c double_test.sl -o double_test && ./double_test
+selfhost/l2s double_test.sl -o double_test && ./double_test
 ```
 
 ```text
@@ -283,7 +283,7 @@ end-suite
 ```
 
 ```bash
-build/l2c wc_test.sl -o wc_test && ./wc_test --no-timing
+selfhost/l2s wc_test.sl -o wc_test && ./wc_test --no-timing
 ```
 
 ```text
@@ -387,8 +387,7 @@ end
 ```
 
 The tests also run under `--ct-run-main` and `--script`, where the compiler runs
-`main` itself (`--ct-argv ARG` passes the runner its options), and with l2c and
-l2s.
+`main` itself (`--ct-argv ARG` passes the runner its options).
 
 ## Tests that drive the compiler
 
@@ -396,9 +395,9 @@ The suites in `tools/l2tests` test the compilers themselves (every check of the
 compilers from the outside is one of them). `tools/l2tests/support.sl` gives them
 a few words:
 
-- `l2c` (`l2c-in` to run in a given directory) makes a command running the
-  compiler under test (`build/l2c`, or `selfhost/l2s` with `L2_TARGET=l2s`, or
-  what `L2C` names), and `cmd_arg` and `args` add its arguments.
+- `l2c` (`l2c-in` to run in a given directory; the names are from l2c's time)
+  makes a command running the compiler under test (`selfhost/l2s`, or what `L2C`
+  names), and `cmd_arg` and `args` add its arguments.
 - `run` runs the command. `code`, `out` and `err` then give its exit code, stdout
   and stderr, and `out+err` both.
 - `write-scratch` writes a file into the test's own scratch directory and gives
@@ -424,7 +423,7 @@ end
 `support.sl` defines `main`: it runs the tests, then removes the scratch
 directories.
 
-`tools/l2tests/run.sh` builds every suite with `build/l2c` (or the compiler `L2C`
+`tools/l2tests/run.sh` builds every suite with `selfhost/l2s` (or the compiler `L2C`
 names, which the suites then test too) and runs it from the repository's root:
 
 ```bash
@@ -443,18 +442,17 @@ documentation's examples, with each case in a process of its own and several at
 once (it replaced `test.py`, the runner in Python):
 
 ```bash
-build/l2c tools/l2test.sl -o build/l2test
-build/l2test --compiler build/l2c --build-dir build/matrix/mine
+selfhost/l2s tools/l2test.sl -o build/l2test
+build/l2test --compiler selfhost/l2s --build-dir build/matrix/mine
 build/l2test --compiler selfhost/l2s -j 8 general/ 'ct/*'
-build/l2test --compiler build/l2c --ct-run-main -x
-build/l2test --compiler build/l2c --durations 10     # the ten slowest cases
+build/l2test --compiler selfhost/l2s --ct-run-main -x
+build/l2test --compiler selfhost/l2s --durations 10     # the ten slowest cases
 ```
 
 `build/l2test --help` lists its options, which were `test.py`'s; without `--compiler`
-it tests `$L2C`, else `build/l2c`. l2c runs the file's
-compile-time code with the Keystone assembler. Set `L2_KEYSTONE_PATH` as
-`tools/l2tests/run.sh` does, or build it with `tools/l2tests/run.sh tools/l2test.sl --
-ARGS`.
+it tests `$L2C`, else `selfhost/l2s`. `tools/l2tests/run.sh tools/l2test.sl -- ARGS`
+builds it and runs it with ARGS (`make test` does that with `--compiler
+selfhost/l2s`).
 
 It differed from `test.py` in these ways:
 

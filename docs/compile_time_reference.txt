@@ -1189,7 +1189,7 @@
   An l2s built with -D L2S_FULL_EVAL (by hand: build.sh and make
   build none) opens itself to compile-time code:
 
-      build/l2c selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full
+      selfhost/l2s selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full
 
   It carries its own word table (--word-table, --no-dce: about 1.5 MB
   more), and only compile-time code sees the two below; runtime code

@@ -1,108 +1,150 @@
 # Contributing to L2
 
-L2 has two compilers for one language:
+L2's compiler is `l2s`, written in L2 (`selfhost/l2s.sl`; its binary
+`selfhost/l2s` is not tracked, the build makes it from the seed in
+`selfhost/seed/`), with its library `selfhost/libl2s.sl`, which is `libl2`; the
+`l2` command runs it and `make` builds the tools with it.
 
-- `l2s`, the main compiler, written in L2 (`selfhost/l2s.sl`; its binary
-  `selfhost/l2s` is not tracked, the build makes it), with its library
-  `selfhost/libl2s.sl`, which is `libl2` by default; the `l2` command runs it
-  and `make` builds the tools with it;
-- `l2c`, built from `main.c` (which is also a runtime library, `libl2c`): the
-  compiler in C, which builds l2s from a fresh checkout.
-
-A third, in Python (`main.py`, `l2_main.py`), was frozen on 2026-12-06 and
-removed on 2026-12-20; the results recorded from it (`tools/goldens/`) stay.
-Since 2026-12-20 `l2c` is frozen: it gets bug fixes, and new features go
-into `l2s` (a suite or corpus case for one skips under `l2c`). Every suite can
-still run against either, and l2s's own source keeps to what l2c compiles,
-so that l2c can build it. This file says how to build, how to run the tests, and what a change
+Two compilers came before it. One in Python (`main.py`, `l2_main.py`) was frozen
+on 2026-12-06 and removed on 2026-12-20. `l2c`, built from `main.c` (which is also
+a runtime library, `libl2c`), the compiler in C, was frozen on 2026-12-20 and is
+retired: the build, the tests and CI no longer build or run it, and new features
+go into `l2s` only. `main.c` stays in the repository for now; `make l2c` builds it
+by hand. This file says how to build, how to run the tests, and what a change
 needs.
 
 ## Building
 
-You need a C compiler, GNU `ld`, NASM and Linux x86-64 (Python 3 only for
-the Python bindings, `libs/l2.py`, and gdb's helper, `tools/gdb/l2.py`).
-`l2c` and `l2s` build programs with their own assembler and ELF writer by default
-(`ld` links the ones that call C or are libraries), so most of their builds do
-not run NASM; `--backend nasm` (or `L2_BACKEND=nasm`), the `--debug` build of an object or a
-library, and the tests that compare the own assembler with nasm's bytes (NASM
-2.16.03, which it reproduces). For the tests, `bash tools/fetch_keystone.sh`
-vendors libkeystone (the tests that need it are skipped without it); `gdb` is
-used by the debugger tests when installed. No test needs Python.
+To build you need GNU `ld` and Linux x86-64: the compiler, its library and the
+tools are L2 programs, built by `l2s`, and `l2s` is built from its seed (below), so
+`make` needs no C compiler (`./build.sh` and `make matrix` also build keystone
+once, below, which takes a C++ compiler). The tests also need NASM (2.16.03 for the byte-for-byte
+comparisons with nasm's output, which the own assembler reproduces) and a C
+compiler (the corpus's cases with a C file, `--libc`, `cimport`); `gdb` is used by
+the debugger tests when installed. Python 3 is needed only for the Python
+bindings, `libs/l2.py`, and gdb's helper, `tools/gdb/l2.py`; no test needs it.
+`l2s` builds programs with its own assembler and ELF writer by default (`ld` links
+the ones that call C or are libraries), so most of its builds do not run NASM;
+`--backend nasm` (or `L2_BACKEND=nasm`), the `--debug` build of an object or a
+library, and the tests that compare the own assembler with nasm's bytes do.
 
 ```bash
-bash tools/build_l2_lib.sh             # build/l2c, build/libl2.a, build/libl2.so,
-                                       # and selfhost/l2s when it is missing
-make                                   # the same through the Makefile
-bash tools/build_l2_lib.sh --rebuild   # all of it again, selfhost/l2s too (built
-                                       # by l2c, then by itself to its fixed point)
+./build.sh                             # everything below, then bin/l2s, bin/lev, bin/l2db, bin/test
+make                                   # selfhost/l2s (from the seed when it is missing),
+                                       # build/libl2.a, build/libl2.so and the tools
+bash tools/build_l2_lib.sh             # the libraries (and selfhost/l2s when it is missing)
+bash tools/build_l2_lib.sh --rebuild   # selfhost/l2s again from the seed, to its fixed
+                                       # point, then the libraries
 ```
 
-`selfhost/l2s` is built only when it is missing: after changing
-`selfhost/l2s.sl` (or the stdlib it is written with), build it again with
-`--rebuild`.
+`./build.sh` builds `selfhost/l2s` again whenever it is older than its sources
+(`selfhost/l2s.sl`, `l2s_ssa.sl`, `l2s_ssa_c.sl`, `libl2s.sl`), the stdlib or the
+seed; `make` and `tools/build_l2_lib.sh` keep one that is there (`--rebuild`
+builds it anyway). After changing `selfhost/l2s.sl` (or the stdlib it is written
+with), run `./build.sh`.
 
 `libl2` is l2s's library (`selfhost/libl2s.sl`, built by `selfhost/l2s` with
-`tools/build_libl2s.sh` as `build/libl2s.*`); `L2_LIB_FROM=main.c` (for the
-script, or `make L2_LIB_FROM=main.c`) makes it main.c's, which both builds also
-write as `build/libl2c.*`. `tools/l2test.sl` links the tests that use eval with
-l2s's (`--libl2 l2c`: main.c's).
+`tools/build_libl2s.sh` as `build/libl2s.*` and copied to `build/libl2.*`).
+`tools/l2test.sl` links the tests that use eval with it.
 
-The script also fetches a prebuilt `libkeystone.so` into `tools/vendor/` (set
-`L2_SKIP_KEYSTONE_FETCH=1` to skip that) and copies it to `build/`; the compilers
-use it to assemble `:asm` words run at compile time. `L2_KEYSTONE_PATH`, when set,
-names the library file itself (`.../libkeystone.so`, not its directory).
 `tools/build_keystone_static.sh` builds keystone from its source as
-`tools/vendor/libkeystone.a` (cmake and ninja come from a temporary virtualenv
-when they are missing); with it, both builds link keystone into `l2c`, which then
-loads no library to assemble, and `selfhost/l2s` links it into its helper. Other
-Makefile targets:
+`tools/vendor/libkeystone.a` (git, network access, a C++ compiler and python3;
+cmake and ninja come from a temporary virtualenv when they are missing);
+`./build.sh` and `make matrix` build it when it is missing. `selfhost/l2s` links it
+into its compile-time helper (with `cc`), which then assembles the `:asm` words
+run at compile time that the own assembler does not take, and encodes for
+`--backend keystone`; the keystone backend's suites need it. `tools/build_l2_lib.sh`
+also fetches a prebuilt `libkeystone.so` into `tools/vendor/` (set
+`L2_SKIP_KEYSTONE_FETCH=1` to skip that) and copies it to `build/`; only main.c's
+retired library loads it (`L2_KEYSTONE_PATH`, when set, names the library file
+itself). Other Makefile targets:
 
 | Target | Does |
 |---|---|
-| `make warnings` | compiles `main.c` with `-Wall -Wextra -Werror` (library, program, PIC) |
-| `make asan` | `build/asan/l2c` with AddressSanitizer and UBSan; `build/sanitize_sweep` (`make build/sanitize_sweep`) compiles every test program with it |
 | `make libl2s-l2` | `build/libl2s-l2.a`: l2s's library for L2 programs only, without the C API |
-| `make man` | the man pages `l2c(1)` and `l2(1)` in `build/man` |
-| `make test`, `make matrix` | the corpus through `tools/l2test.sl` with `l2c`; every suite (`build/l2matrix`, `tools/matrix.sl`) |
-| `make install`, `make uninstall` | installs (removes) `l2c`, `l2`, the libraries, `l2.h`, `libl2.pc`, the man pages, and the stdlib, `l2s` and the tools under `PREFIX/share/l2` |
+| `make man` | the man pages `l2s(1)` and `l2(1)` in `build/man` |
+| `make test`, `make matrix` | the corpus through `tools/l2test.sl` with `l2s`; every suite (`build/l2matrix`, `tools/matrix.sl`) |
+| `make install`, `make uninstall` | installs (removes) `l2s`, `l2`, the libraries, `l2.h`, `libl2.pc`, the man pages, and the stdlib, `l2s` and the tools under `PREFIX/share/l2` |
+| `make l2c`, `make asan`, `make warnings` | main.c's retired compiler and library, by hand (with a C compiler): `build/l2c` and `build/libl2c.*`; `build/asan/l2c` with AddressSanitizer and UBSan (`make build/sanitize_sweep` compiles every test program with it); `main.c` compiled with `-Wall -Wextra -Werror`. Nothing else builds or needs them |
+
+## The seed
+
+`selfhost/l2s` is not tracked; `selfhost/seed/` is: `l2s`, a static x86-64
+executable (an l2s built from an earlier `selfhost/l2s.sl`, at its fixed point, at
+`-O3`), and `l2s.asm`, its assembly (the `--emit-asm` of the same build).
+`tools/bootstrap_l2s.sh` builds the checkout's compiler from it: the seed builds
+`selfhost/l2s.sl` into stage 1, each stage builds the next, and the first stage
+that is byte for byte the compiler that built it (within five builds) is copied to
+`selfhost/l2s` (`--seed X` and `-o OUT` name another seed and output, `--stages DIR`
+keeps the stages there).
+
+The seed is not refreshed as `l2s.sl` changes: an older seed builds the current
+`l2s.sl`. It must be refreshed only before `selfhost/l2s.sl`, or the stdlib it
+imports, uses syntax or a word the seed does not have:
+
+1. add the feature to `l2s.sl` (and the stdlib) without using it there;
+2. `./build.sh`: the current seed builds the new `l2s.sl`;
+3. `tools/refresh_seed.sh` (from `selfhost/l2s`, or `--from L2S`): it builds `l2s.sl`
+   to its fixed point at `-O3`, writes it and its `--emit-asm` as the new
+   `selfhost/seed/l2s` and `selfhost/seed/l2s.asm`, and checks that the new seed
+   builds itself again;
+4. commit both files of the seed;
+5. then use the feature in `l2s.sl`.
+
+`tools/l2tests/test_seed.sl` (a suite of the matrix) checks that both forms of the
+seed reach `selfhost/l2s`: the executable through `tools/bootstrap_l2s.sh`, and its
+assembly, assembled by nasm and linked by ld, which builds `l2s.sl` byte for byte
+as the executable does. A failure means the seed no longer builds `l2s.sl` (refresh
+it as above) or `selfhost/l2s` is not what the seed builds (`./build.sh`). The
+assembly makes the same compiler without the committed executable, to audit it:
+
+```bash
+nasm -O1 -f elf64 --before '%use smartalign' --before 'alignmode p6' \
+    -o l2s.o selfhost/seed/l2s.asm && ld -z noexecstack -o l2s l2s.o
+```
+
+(`-O1`: conditional jumps in their long form, about ten seconds; nasm's passes that
+shorten them take some twenty minutes on the whole file.) That executable is larger
+than the seed and builds `l2s.sl` byte for byte as the seed does.
 
 ## The tests
 
 ```bash
-./build.sh && ./bin/test    # everything: the matrix with l2c, then with l2s
+./build.sh && ./bin/test    # everything: the matrix, with l2s
 ```
 
-`./build.sh` brings `bin/l2c`, `bin/l2s` (to its fixed point, when its sources or
-the stdlib changed), the libraries, the tools and `bin/test` up to date. `bin/test`
-(`tools/testsuite.sl`) compiles itself again when `tools/testsuite.sl`, the stdlib or `build/l2c` is newer
-than it and runs the new build; then it runs `build.sh` and the matrix for each
-compiler (`--target l2c` or `l2s` for one, `--no-build`, and the matrix's options).
+`./build.sh` brings `selfhost/l2s` (to its fixed point, from the seed, when its
+sources, the stdlib or the seed changed), the libraries, the tools,
+`build/l2matrix`, `bin/l2s`, `bin/lev`, `bin/l2db` and `bin/test` up to date.
+`bin/test` (`tools/testsuite.sl`) compiles itself again with `selfhost/l2s` when
+`tools/testsuite.sl`, the stdlib or `selfhost/l2s` is newer than it and runs the new
+build; then it runs `build.sh` (`--no-build` skips it) and the matrix, with the
+matrix's options (`-j N`, `--only TEXT`, `--timeout S`, `--list`, `-v`).
 
 Every test is written in L2, in two kinds:
 
 - **The corpus**: programs under `tests/` (and `extra_tests/`, the examples, the
   documentation's `l2` blocks), each with what it must print. `tools/l2test.sl`
-  builds and runs them with a compiler, in each mode.
+  builds and runs them with the compiler, in each mode.
 - **The suites** in `tools/l2tests/`: programs written with `stdlib/test.sl` that
-  drive the compilers and tools from the outside (options, diagnostics, recorded
-  results, the self-hosted compilers, random programs, the libraries).
+  drive the compiler and the tools from the outside (options, diagnostics, recorded
+  results, the self-hosted compilers and the seed, random programs, the libraries).
 
 `make matrix` runs all of it (`tools/matrix.sl`, built into `build/l2matrix`).
 
 ### The corpus: `tools/l2test.sl`
 
 ```bash
-tools/l2tests/run.sh tools/l2test.sl -- --compiler build/l2c    # build it, run every case
-build/l2tests/l2test --compiler build/l2c fib str               # cases whose name contains fib or str
-build/l2tests/l2test --compiler selfhost/l2s                    # with l2s
-build/l2tests/l2test --compiler build/l2c --flags=-O3           # with -O3 (asm checks skipped)
-build/l2tests/l2test --compiler build/l2c --durations 10        # and the 10 slowest cases
+tools/l2tests/run.sh tools/l2test.sl -- --compiler selfhost/l2s  # build it, run every case
+build/l2tests/l2test fib str                                     # cases whose name contains fib or str
+build/l2tests/l2test --flags=-O3                                 # with -O3 (asm checks skipped)
+build/l2tests/l2test --durations 10                              # and the 10 slowest cases
 ```
 
-`tools/l2tests/run.sh` builds it with `build/l2c` (or the compiler `L2C` names)
+`tools/l2tests/run.sh` builds it with `selfhost/l2s` (or the compiler `L2C` names)
 as `build/l2tests/l2test` (`--build-only` builds it and runs nothing). Run it from
 the repository's root (or give `--root`); `--help` lists its options. Without
-`--compiler` it tests `$L2C`, else `build/l2c`. It runs the cases several at a
+`--compiler` it tests `$L2C`, else `selfhost/l2s`. It runs the cases several at a
 time, a process each (`-j N`, the CPUs by default).
 
 It compiles each case, runs it and compares what it prints. The cases are the
@@ -110,7 +152,7 @@ It compiles each case, runs it and compares what it prints. The cases are the
 `extra_tests/` it lists, the examples under `examples/` (compiled, and run when
 they say so) and the `l2` code blocks of `README.md` and of the Markdown files
 under `docs/` (named `docs/readme_...`; a block followed by an `output` block is
-run and must print exactly that). Every compiler runs the same cases.
+run and must print exactly that). Every mode runs the same cases.
 
 A case `NAME.sl` can have, next to it:
 
@@ -129,8 +171,8 @@ A case `NAME.sl` can have, next to it:
 check the diff before committing it. `--list` lists the cases, `--stop-on-fail`
 (`-x`) stops at the first failure, `-v` shows the commands, and `--build-dir DIR`
 builds elsewhere than `build/`. A case that links `libl2` (`use_l2`) gets l2s's
-library (`build/libl2s.a`, rebuilt when it is older than l2s) or, with
-`--libl2 l2c`, main.c's (`build/libl2c.a`).
+library (`build/libl2s.a`, rebuilt when it is older than l2s or its sources;
+`--libl2 l2c`, main.c's retired `build/libl2c.a`, is no longer run).
 
 A test in `tests/general` named like a stdlib module (`fmt.sl`) is found by the
 other tests there that import that module, instead of the module: name it
@@ -152,13 +194,12 @@ The same cases run in other modes:
 | `l2test --leak-check` | through `--leak-check`: every mapping and file descriptor must be released |
 | `L2_CHECK_RSTACK=1 l2test` | with every word checking its return stack |
 | `L2_BACKEND=nasm l2test` | built by nasm and ld instead of the own assembler |
-| `l2test --libl2 l2c` | the `use_l2` cases linked with main.c's `libl2` instead of l2s's |
+| `L2_BACKEND=keystone l2test` | encoded by keystone instead of the native encoder |
 
-Each mode also takes `--compiler build/l2c` or `--compiler selfhost/l2s`, and
-`--flags` (`--flags=-O3`). In `--ct-run-main` and `--script` both compilers
-build the program and run it (`main` runs as native code, its exit status the
-compiler's); `l2c`'s compile-time VM runs `main` only for a `compile-time main`
-directive. (`"native_only": true` in a `.meta.json` was read by the
+Each mode also takes `--flags` (`--flags=-O3`). In `--ct-run-main` and `--script`
+the compiler builds the program and runs it (`main` runs as native code, its exit
+status the compiler's); the compile-time VM runs `main` only for a
+`compile-time main` directive. (`"native_only": true` in a `.meta.json` was read by the
 Python runner alone; the L2 one ignores it.) A case that cannot be traced by
 `--leak-check` (a test runner that keeps its tables, a program with arguments)
 is left out of that mode.
@@ -166,33 +207,34 @@ is left out of that mode.
 ### The suites: `tools/l2tests`
 
 `tools/l2tests/test_*.sl` are suites written with `stdlib/test.sl` (see
-[the testing tutorial](docs/tutorials/testing.md)). Each tests a compiler from the
+[the testing tutorial](docs/tutorials/testing.md)). Each tests the compiler from the
 outside: it writes programs into a scratch directory, runs the compiler, the
 programs and the tools, and checks what they do.
 
 ```bash
 tools/l2tests/run.sh                                         # every suite
 tools/l2tests/run.sh tools/l2tests/test_lints.sl -- -v -j 4  # one suite, a line per test
-L2_TARGET=l2s L2C=$PWD/selfhost/l2s tools/l2tests/run.sh tools/l2tests/test_c_flags.sl
 build/l2tests/test_lints 'explain*'                           # after a build: some tests
 ```
 
-`run.sh` builds each suite with `build/l2c` (or the compiler `L2C` names) into
-`build/l2tests/NAME` and runs it from the repository's root; it shows the build's
-warnings (a stack-effect warning in a suite is nearly always a bug in it).
+`run.sh` builds each suite with `selfhost/l2s` (or the compiler `L2C` names, which
+the suites then test too) into `build/l2tests/NAME` and runs it from the
+repository's root; it shows the build's warnings (a stack-effect warning in a suite
+is nearly always a bug in it).
 
-The compiler a suite tests is `build/l2c` and main.c's library (`build/libl2c.*`) by default,
-`selfhost/l2s` and l2s's library (`build/libl2s.*`) with `L2_TARGET=l2s`; `L2C`,
-`L2_LIB` and `L2_LIB_STATIC` name each on its own. A test whose build is
-missing is skipped, unless `L2_REQUIRE_TARGET=1` (the matrix sets it): then it
-fails. A suite runs under both targets: what one compiler alone has (an option
-of l2s's, say) is skipped under the other, saying so.
+The compiler a suite tests is `selfhost/l2s` and l2s's library (`build/libl2s.*`)
+(`L2_TARGET=l2s`, the default); `L2C`, `L2_LIB` and `L2_LIB_STATIC` name each on
+its own. A test whose build is missing is skipped, unless `L2_REQUIRE_TARGET=1`
+(the matrix sets it): then it fails. (`L2_TARGET=l2c` names main.c's retired
+`build/l2c` and `build/libl2c.*`, which only `make l2c` builds; no matrix runs it,
+the recorded results are l2s's, and it is not maintained.)
 
 `tools/l2tests/support.sl` gives every suite:
 
-- the compiler under test as a command (`l2c`, `l2c-in DIR`, `l2c-path`,
-  `lib-so`, `lib-a`, `l2s?`, `target-env`, `require`), other programs (`python-in
-  DIR`, `have?`, `nasm-reference?`, `require-nasm-reference`);
+- the compiler under test as a command (`l2c`, `l2c-in DIR`, `l2c-path`: l2s,
+  whatever the words' names; `lib-so`, `lib-a`, `l2s?`, `target-env`,
+  `require`), other programs (`python-in DIR`, `have?`, `nasm-reference?`,
+  `require-nasm-reference`);
 - a run (`args`, `run`, with 600 s unless the command has its own `cmd_timeout`)
   and its results (`code`, `rc` as Python's subprocess gives it, `signal`, `out`,
   `err`, `out+err`);
@@ -218,7 +260,8 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_own_asm`, `test_x86_encoder` | the own assembler against nasm |
 | `test_debug_frame`, `test_debug_info`, `test_gdb`, `test_runtime_checks`, `test_profiler`, `test_coverage` | `--debug`, `--crash-handler` and the run-time checks, gdb, the profiler and coverage |
 | `test_l2_api`, `test_l2_ctx`, `test_c_frontend`, `test_eval_parity`, `test_eval_leaks` | `libl2`: its C API, contexts, frontends, eval against the compiled programs, memory |
-| `test_selfhost` | `l2s_min.sl` and `l2s.sl` compile themselves to a fixed point; l2s's options, code (`-O3` word for word l2c's), library and programs as l2c's |
+| `test_selfhost` | `l2s_min.sl` and `l2s.sl` compile themselves to a fixed point; l2s's options, code, library and programs |
+| `test_seed` | the seed, as its executable and as its assembly through nasm and ld, builds `l2s.sl` to `selfhost/l2s` |
 | `test_l2fmt`, `test_editors`, `test_examples_run`, `test_tutorials` | `l2 fmt`, the editor support, the interactive examples, and the tutorials' examples the corpus only compiles |
 | `test_tui` | `libs/tui.sl` (keys, the screen, wrapping, the widgets) and `l2 docs` (its listing, its screens driven by `--keys`, a pseudo-terminal run) |
 
@@ -231,34 +274,32 @@ The randomized suites take their seeds and sizes from the environment
 
 ```bash
 make matrix                               # every suite, half the CPUs at a time
-make matrix MATRIX_ARGS="--target l2s"    # the matrix against l2s
 build/l2matrix -j 8                       # 8 suites at a time (make builds build/l2matrix)
 build/l2matrix --list                     # the suites and their commands
-build/l2matrix --only l2c                 # only the suites whose name has "l2c"
+build/l2matrix --only selfhost            # only the suites whose name has "selfhost"
 ```
 
-It builds `l2c`, `libl2` and `tools/l2test.sl` first (`build/l2tests/l2test`),
-then runs in parallel: the corpus through `l2test` in each mode above with `l2c`
-(also at `-O3`, with main.c's `libl2` and with the nasm backend), each in a build
+It builds `selfhost/l2s` (from the seed when there is none) and `libl2`
+(`tools/build_l2_lib.sh`), and `tools/l2test.sl` (`build/l2tests/l2test`, by
+`l2s`) first, then runs in parallel: the corpus through `l2test` with
+`--compiler selfhost/l2s` in each mode above (also at `-O0`, `-O2` and `-O3`, with
+`-O3 --leak-check`, and with the nasm and keystone backends), each in a build
 directory of its own (`build/matrix/NAME`, removed when it passes), and every
-tracked `tools/l2tests/test_*.sl`; each suite's output goes to
-`build/matrix/logs/NAME.log` while it runs, kept when it does not pass. It prints a table and exits 1 when a suite
-fails; `-v` prints every suite's output, `--timeout` limits each suite (1800 s by
-default).
-
-`--target l2s` runs the matrix against `l2s` (`selfhost/l2s` and
-`build/libl2s.*`): the corpus through `l2test` (built by `l2s`) with
-`--compiler selfhost/l2s` in each mode (and at `-O0`, `-O2` and `-O3`), and the
-suites (built by `l2s`) with `L2_TARGET=l2s`. Either way the matrix sets
+tracked `tools/l2tests/test_*.sl` (built by `l2s`, with `L2_TARGET=l2s`); each
+suite's output goes to `build/matrix/logs/NAME.log` while it runs, kept when it does
+not pass. It prints a table and exits 1 when a suite fails; `-v` prints every
+suite's output, `--timeout` limits each suite (1800 s by default). The matrix sets
 `L2_REQUIRE_TARGET=1`, so a test whose build is missing fails instead of being
-skipped.
+skipped. `--target l2s` is taken and changes nothing (l2c, retired, has no matrix).
+CI (`.forgejo/workflows/test.yml`) runs `make matrix`, and on a pull request
+compares l2s's compile time and its programs' run time with the base commit's.
 
 ## Recorded results
 
-With the Python compiler gone, the suites that compared `l2c` with it compare
-the compiler under test with results recorded once (while the two still agreed)
-in `tools/goldens/NAME.json` (with `L2_TARGET=l2s`, `l2s` against the same
-recordings). `support.sl`'s `golden` reads and writes them (sorted keys, an
+The suites that compared the compilers (l2c with the Python compiler, then l2s with
+l2c) compare the compiler under test, l2s, with results recorded in
+`tools/goldens/NAME.json` (first while the compilers agreed; a change records them
+again with l2s). `support.sl`'s `golden` reads and writes them (sorted keys, an
 indent of 1, as the Python tool that first wrote them did); paths are written as `<root>` and `<tmp>`. A change that
 alters a recorded result fails the test with a diff; when the change is meant,
 record again (`L2_UPDATE_GOLDENS=1` with the suite's program) and review the
@@ -284,24 +325,23 @@ way (`test_c_leak_check`); one with stack-effect warnings needs them recorded
 | `test_c_flags`, `test_c_previews`, `test_c_events`, `test_lints`, `test_modules` | the flags, previews, the program's own events, lints and `.l2i` interfaces |
 | `test_diff_fuzz` | random programs: the same behaviour at `-O0`, `-O1`, `-O2` and `-O3`, with every fourth one's output recorded for the default seed; random token soup and block nests: the diagnostics recorded |
 
-`main.c`'s diagnostic tables (codes, help, `--explain`, between `BEGIN` and
-`END` markers) and its `--help` text are edited by hand, in `main.c` and, for
-`--explain` and the compile-time built-ins' effects, `selfhost/l2s.sl` alike
-(they were generated from the Python compiler's once). The man pages come from
-`--help`: `make man` runs `tools/gen_man.sl` (`build/gen_man`), which writes
-l2c(1) from `build/l2c --help` and l2(1) from `build/l2 --help`.
+l2s's diagnostic tables (codes, help, `--explain`), the compile-time built-ins'
+effects and its `--help` text are edited by hand in `selfhost/l2s.sl` (they were
+generated from the Python compiler's once; `main.c`'s copies are no longer
+updated). The man pages come from `--help`: `make man` runs `tools/gen_man.sl`
+(`build/gen_man`), which writes l2s(1) from `selfhost/l2s --help` and l2(1) from
+`build/l2 --help`.
 
 ## The own assembler and `-O3` in `l2s`
 
-`l2s` carries `l2c`'s SSA form (`-O3`) and its table encoder (the own
-assembler's instructions that its hand-written cases do not cover) in L2, in
-`selfhost/l2s_ssa_c.sl` (translated from main.c's C once). It is edited by
-hand: a change to either in `main.c` is made there too (test_selfhost's `-O3`
-tests compare the two compilers' code word for word).
+`l2s`'s SSA form (`-O3`) and its table encoder (the own assembler's instructions
+that its hand-written cases do not cover) are in L2, in `selfhost/l2s_ssa_c.sl`,
+translated from main.c's C once and edited by hand since; main.c's are frozen with
+l2c.
 
 The encoder's instruction table comes from NASM's `x86/insns.dat`
 (`build/gen_x86_table --nasm-src DIR`, a NASM 2.16.03 source tree; build it
-with `build/l2c tools/gen_x86_table.sl -o build/gen_x86_table`), and
+with `selfhost/l2s tools/gen_x86_table.sl -o build/gen_x86_table`), and
 CI's nasm is 2.16.03. NASM 3 encodes some instructions differently (fewer
 prefixes, shorter forms such as `cdqe` for `movsxd rax, eax`, other jump sizes,
 operand sizes it assumes), so the byte-for-byte comparisons with nasm
@@ -314,7 +354,7 @@ with a 2.x nasm only and are skipped, saying why, with another
 | `test_own_asm` | the own assembler against NASM, byte for byte: each test program's `.text` (`--backend native` against `nasm -f bin` of `--emit-asm`), its object built with each backend (code, data, relocations), and random instructions in an `:asm` word (`L2_OWN_ASM_SEED`, `L2_OWN_ASM_COUNT`; a failure lists every difference) |
 | `test_x86_encoder` | every template of the instruction table, and random instructions, against NASM's bytes (`L2_X86_SEED`, `L2_X86_FUZZ`, `L2_X86_SHOW`) |
 | `test_ir` | random words at `-O3` against the unoptimized build (`L2_IR_VERIFY` checks the SSA form after each pass) |
-| `test_debug_frame`, `test_debug_info`, `test_gdb` | the DWARF of `--debug` and `--crash-handler` builds (`.debug_frame`, `.debug_info`, `.debug_line`), the same from `l2c` and `l2s`, and gdb's `bt`, breakpoints and stepping on it |
+| `test_debug_frame`, `test_debug_info`, `test_gdb` | the DWARF of `--debug` and `--crash-handler` builds (`.debug_frame`, `.debug_info`, `.debug_line`), against the recorded texts, and gdb's `bt`, breakpoints and stepping on it |
 
 ## The optimizer's tests
 
@@ -322,24 +362,23 @@ with a 2.x nasm only and are skipped, saying why, with another
 
 A test with a `NAME.asm.golden` file has the assembly of the words it defines
 compared with that file, branch and data labels renumbered
-(`build/l2tests/l2test --golden-asm PROGRAM.asm SOURCE.sl` prints it), with every compiler, in
+(`build/l2tests/l2test --golden-asm PROGRAM.asm SOURCE.sl` prints it), in
 the plain build (not in `--ct-run-main`, `--script`, `--leak-check`, `--flags`
 or `L2_CHECK_RSTACK` runs). To add one, create the file empty and run
-`build/l2tests/l2test --compiler build/l2c --update NAME`. `tests/optimizer/` pins the peephole rules this
+`build/l2tests/l2test --update NAME`. `tests/optimizer/` pins the peephole rules this
 way. After a deliberate change to the generated code, update the golden files
 with `--update` and read their diff.
 
 ### Mutation testing
 
 ```bash
-tools/l2tests/run.sh tools/l2tests/test_optimizer_mutation.sl          # l2c
+tools/l2tests/run.sh tools/l2tests/test_optimizer_mutation.sl
 L2_MUTATION_RULES="dup drop,asm nop" build/l2tests/test_optimizer_mutation
-L2C=$PWD/selfhost/l2s tools/l2tests/run.sh tools/l2tests/test_optimizer_mutation.sl
 ```
 
-For every rule of the peephole passes and the assembly pass (read from `main.c`),
-it compiles the programs that have golden files with that rule turned off
-(`L2_OPT_DISABLE=RULE`, which every compiler reads) and fails when no golden
+For every rule of the peephole passes and the assembly pass (their names read from
+the compiler's source), it compiles the programs that have golden files with that
+rule turned off (`L2_OPT_DISABLE=RULE`, which the compiler reads) and fails when no golden
 file changes: every rule must be pinned by a test. A new rule therefore comes
 with a golden test that shows it.
 
@@ -352,32 +391,34 @@ L2_FOLD_SEED=7 L2_FOLD_COUNT=500 L2_FOLD_VERBOSE=1 build/l2tests/test_fold_prope
 
 It builds random expressions over the foldable stdlib words and checks that the
 folded build, `--no-folding`, `-O0` and the compile-time VM give the same results,
-with the compiler under test (`L2_TARGET=l2s`: `l2s`), and that they are what
-x86-64 gives.
+with the compiler under test (l2s), and that they are what x86-64 gives.
 
 ## Other checks
 
-- `./build/l2c --check-integrity` and `selfhost/l2s --check-integrity`: each
-  compiler's own tables.
+- `selfhost/l2s --check-integrity`: the compiler's own tables.
 - `build/bench_compile --ab ../other-checkout` and
   `build/bench_runtime --ab ../other-checkout`: compile and run time against
-  another checkout (`make build/bench_compile build/bench_runtime`).
+  another checkout, each timed with its own `selfhost/l2s`
+  (`make build/bench_compile build/bench_runtime`; CI runs both on a pull request,
+  against its base).
 - `build/bench_runtime --flags=-O3 --vs-flags=-O2`: the run time
-  of the programs `l2c -O3` builds against `-O2` (CI fails a program more than
+  of the programs `l2s -O3` builds against `-O2` (CI fails a program more than
   10% slower with `-O3`).
 
 ## What a change needs
 
-- **`l2c` and `l2s`.** Every language feature, compiler flag and diagnostic goes
-  into `main.c` and `selfhost/l2s.sl` alike, with the same behaviour, the same
-  messages and codes, and tests that run against both (the corpus with each
-  `--compiler`, or a suite in `tools/l2tests`, which runs under both targets).
-- **`l2s`'s code is `l2c`'s.** The golden tests pin `l2c`'s assembly, and at
-  `-O3` `l2s` writes `l2c`'s code word for word (`tools/l2tests/test_selfhost.sl`).
-- **`l2s` compiles itself.** `selfhost/l2s_min.sl` and `selfhost/l2s.sl` stay
-  valid L2 that every compiler takes, and each stays inside the subset it
-  implements; `tools/l2tests/test_selfhost.sl` checks their fixed points. There is one
-  `stdlib/`, the repository's: l2s finds it by looking up from its executable.
+- **`l2s` only.** Every language feature, compiler flag and diagnostic goes into
+  `selfhost/l2s.sl` (and `selfhost/libl2s.sl` where eval needs it), with its tests.
+  `l2c` (`main.c`) is retired: changes do not go into it, and nothing tests it.
+- **The recorded code and results.** The golden tests pin l2s's assembly and the
+  recorded results its diagnostics and checks; a deliberate change records them
+  again (`l2test --update`, `L2_UPDATE_GOLDENS=1`), and the diff is reviewed.
+- **`l2s` compiles itself, from the seed.** `selfhost/l2s.sl` (and the stdlib it
+  imports) stays inside what the seed compiles: refresh the seed first when it must
+  use what the seed lacks ([The seed](#the-seed)). `selfhost/l2s_min.sl` stays inside
+  the subset it implements. `tools/l2tests/test_selfhost.sl` and `test_seed.sl` check
+  the fixed points. There is one `stdlib/`, the repository's: l2s finds it by looking
+  up from its executable.
 - **Tests for every change.** A feature or a fix comes with a test (a program with
   its `.expected`, a diagnostic case, a golden file, or a test in a
   `tools/l2tests` suite) that fails without it.
@@ -385,10 +426,10 @@ x86-64 gives.
   [reference](docs/reference.md) or a tutorial (`selfhost/README.md` for what is
   `l2s`'s own), and the change into `CHANGELOG.md`'s top section. Every `l2`
   example in the README and `docs/` is compiled by `tools/l2test.sl`
-  (`build/l2tests/l2test readme`, and with each `--compiler`). Give an example that
-  prints an `output` block; mark a deliberately partial one with a
-  `# docs:skip-check` line, or use another info string (`text`, `bash`).
-- Run the corpus with each compiler and the suites for the part you changed while
-  you work. Before you submit: `tools/l2test.sl` with `l2c` and `l2s`, each by
-  default and with `--flags -O3`; `tools/l2tests/test_selfhost.sl`; and
-  `make matrix` (and `make matrix MATRIX_ARGS="--target l2s"`).
+  (`build/l2tests/l2test readme`). Give an example that prints an `output` block;
+  mark a deliberately partial one with a `# docs:skip-check` line, or use another
+  info string (`text`, `bash`).
+- Run the corpus (by default and with `--flags=-O3`) and the suites for the part you
+  changed while you work. Before you submit: `./bin/test` (or `make matrix`), which
+  runs the corpus in every mode and every suite, `test_selfhost` and `test_seed`
+  among them.

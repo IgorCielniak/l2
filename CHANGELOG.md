@@ -1,11 +1,33 @@
 # Changelog
 
 All notable changes to L2 are listed here, newest first. L2 has no version
-numbers: a build is the commit it comes from, which both compilers print with
-`--version` (`l2 <commit> (l2c)`, with `-dirty` for a checkout with changes).
+numbers: a build is the commit it comes from, which the compiler prints with
+`--version` (`l2 <commit> (l2s)`, with `-dirty` for a checkout with changes;
+l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2c, the compiler in C (`main.c`), is retired: nothing in the build, the
+  tests or CI builds or runs it, and `l2s` is L2's only compiler:
+  - `selfhost/seed/` holds l2s's seed, committed: `l2s`, a static executable
+    (l2s.sl's fixed point at `-O3`), and `l2s.asm`, its assembly, from which
+    nasm and ld make the same compiler. `tools/bootstrap_l2s.sh` builds
+    `selfhost/l2s` from it (each stage builds the next until one builds
+    itself), and `tools/refresh_seed.sh` makes a new seed, needed only before
+    `l2s.sl` uses syntax or a word the seed lacks. `selfhost/l2s`, built from
+    it, is ignored by git;
+  - `./build.sh` and `make` build `selfhost/l2s` from the seed, then the
+    libraries (`libl2` is l2s's library; `L2_LIB_FROM` is gone), the tools,
+    the benchmarks and the test runners with it (`make` needs no C
+    compiler). `bin/l2c` is no longer made, and `make install` installs `l2s`
+    and its man page `l2s(1)`, not `l2c`;
+  - `./bin/test` and `make matrix` run one matrix, l2s's, with `test_seed`
+    among its suites (`--target l2s` is taken, any other target refused);
+    the suites that compared l2s with l2c compare it with results recorded
+    in `tools/goldens/`. CI runs that matrix, and its timing jobs time l2s;
+    the warnings and ASan jobs are gone;
+  - `main.c` stays for now: `make l2c` (`build/l2c`, `build/libl2c.*`), `make
+    asan` and `make warnings` build it by hand.
 - `--debug` builds the program unoptimized in both compilers, as `-O0`
   whatever `-O` level is given: l2c folded constants, inlined small words
   and unrolled loops under it (a word gdb was to break in or step into

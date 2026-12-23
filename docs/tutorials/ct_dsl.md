@@ -25,7 +25,7 @@ end
 its own syntax from the source, checks it, and emits an ordinary `word`
 definition. This tutorial uses it as the worked example of such a DSL and then
 builds a small one from the same pieces. It assumes you have read
-[macros.md](macros.md); the words it uses are documented by `build/l2c --docs` (a
+[macros.md](macros.md); the words it uses are documented by `selfhost/l2s --docs` (a
 searchable explorer; `--docs-html PATH` writes them as one page).
 
 ## The language `fn` adds
@@ -204,7 +204,7 @@ more `>r`, and the word ends with one `rdrop` per cell it moved. `--emit-ir` sho
 the result (it prints every definition of the program, `fn.sl`'s own among them):
 
 ```bash
-build/l2c hyp2.sl --emit-ir
+selfhost/l2s hyp2.sl --emit-ir
 ```
 
 ```text
@@ -314,7 +314,7 @@ Step by step:
 
 `--preview` prints `main` as the compiler sees it after `check` ran, and
 `--ct-break NAME` prints the stack each time compile-time code runs NAME (`check`
-itself, or a built-in word such as `list>syntax`). l2c and l2s compile the file
+itself, or a built-in word such as `list>syntax`). The compiler compiles the file
 again for both every time, rather than serving it from the build cache. Code that runs at compile
 time is checked for stack effects too, counting values instead of cells (a string
 is one value there).

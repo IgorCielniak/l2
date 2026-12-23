@@ -6,8 +6,8 @@ passing strings, numbers, buffers and structs, getting C's errors, reading a C
 header with `cimport`, letting C call L2 words with `callback`, and linking. The
 rules in short are in the [language reference](../reference.md#extern).
 
-The commands below use `build/l2c`, the compiler `make` builds; `selfhost/l2s`
-takes the same options.
+The commands below use `selfhost/l2s`, the compiler `make` builds (`l2s` once
+installed).
 
 ## Declaring a function
 
@@ -389,10 +389,9 @@ and link it with `-l` (a name, or a path to a `.so` or `.a`) and `-L` for the
 directory to search:
 
 ```bash
-build/l2c prog.sl -L. -lgeom -o prog                # libgeom.so
+selfhost/l2s prog.sl -L. -lgeom -o prog                # libgeom.so
 LD_LIBRARY_PATH=. ./prog
-build/l2c prog.sl -l ./libgeom.a -o prog            # the static library
-selfhost/l2s prog.sl -l ./libgeom.a -o prog         # the same with l2s
+selfhost/l2s prog.sl -l ./libgeom.a -o prog            # the static library
 ```
 
 The options can also live in the source, in a `flags` line at the top:
@@ -443,8 +442,10 @@ A callback is called while the program is inside a C call it made (as here, from
 `qsort`), or from a signal handler that interrupted L2 code; the stdlib's
 `signal_handle` (`stdlib/process.sl`) installs a callback word as a handler.
 Callbacks run in a built program, and so under `--ct-run-main` and `--script`, which
-build the program and run it. Code l2c runs at compile time (a `compile-time` word, a
-macro) cannot take a callback's address (the error is `ct-asm-failed`).
+build the program and run it. Code the compiler runs at compile time (a `compile-time` word, a
+macro) makes its C calls in a helper process, where a callback's address means
+nothing: C that calls it stops the helper (the error is `the helper calling C
+functions at compile time stopped`).
 
 ## Common mistakes
 

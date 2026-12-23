@@ -39,27 +39,24 @@ the program):
 ./l2 run examples/lsp_notes.sl < examples/lsp_notes.stdin
 ```
 
-or build an executable with `l2c` and run it:
+or build an executable with `l2s` and run it:
 
 ```bash
-./build/l2c examples/minigrep.sl -o minigrep
+selfhost/l2s examples/minigrep.sl -o minigrep
 ./minigrep -n -i 'error|warn' examples/minigrep.stdin
 ./minigrep < examples/minigrep.stdin    # the demo
-./build/l2c examples/bf.sl -o bf
+selfhost/l2s examples/bf.sl -o bf
 ./bf < examples/bf.stdin
-./build/l2c -O3 examples/primes.sl -o primes   # -O3: the release build
+selfhost/l2s -O3 examples/primes.sl -o primes   # -O3: the release build
 ./primes
 ```
 
 `eval_runtime.sl` calls into the runtime library, so it is linked with it:
 
 ```bash
-./build/l2c examples/eval_runtime.sl -l build/libl2.a -o eval_runtime
+selfhost/l2s examples/eval_runtime.sl -l build/libl2.a -o eval_runtime
 ./l2 run -l build/libl2.a examples/eval_runtime.sl
 ```
-
-The self-hosted compiler builds them the same way (`selfhost/l2s
-examples/bf.sl -o bf`).
 
 ## In the test suite
 
@@ -69,8 +66,8 @@ file as input, and their output is compared with the `.expected` file (and
 standard error with `.stderr`, when there is one):
 
 ```bash
-build/l2tests/l2test --compiler build/l2c examples/
-build/l2tests/l2test --compiler build/l2c --update examples/wordfreq   # rewrite its .expected
+build/l2tests/l2test examples/
+build/l2tests/l2test --update examples/wordfreq   # rewrite its .expected
 ```
 
 An example that runs without an `.expected` file is only checked for running

@@ -12,7 +12,7 @@ length. Every complete example here is a program whose output is shown below it.
 
 Each library is a file in `stdlib/` that you import by name (`import str.sl`). Each
 of its words has a stack-effect comment and a description above it in the file;
-`./build/l2c --docs --docs-query NAME` prints one.
+`selfhost/l2s --docs --docs-query NAME` prints one.
 
 ## Who owns a string
 
@@ -1386,7 +1386,7 @@ The design choices, and why:
 left open; this one passes:
 
 ```bash
-./build/l2c report.sl --leak-check
+selfhost/l2s report.sl --leak-check
 ```
 
 To read the sales from a file instead, replace `sales` in `main` with `file_read`

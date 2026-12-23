@@ -5,7 +5,7 @@ It takes its arguments from the tokens after its name, builds code out of them,
 and `emit`s it; the emitted code takes the place of the macro call. This tutorial
 builds up from a one-line macro to macros that loop over their input and define
 words. The [language reference](../reference.md#quotations-and-macros) has the
-rules in short; `build/l2c --docs` lists every compile-time word used here.
+rules in short; `selfhost/l2s --docs` lists every compile-time word used here.
 
 ## A first macro
 
@@ -33,7 +33,7 @@ call. So `sq 9` becomes `9 9 *`.
 The compiler can show you each expansion while it compiles:
 
 ```bash
-build/l2c square.sl --macro-preview --no-artifact
+selfhost/l2s square.sl --macro-preview --no-artifact
 ```
 
 ```text

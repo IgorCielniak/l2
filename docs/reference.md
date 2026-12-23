@@ -1045,7 +1045,8 @@ A program has two stacks of its own, besides the native stack:
 
 Both L2 stacks grow downward and `r12`/`r13` point at their top cell. Nothing
 checks for overflow or underflow at run time unless `--stack-guard` (an
-inaccessible page below each stack), `--check-dstack` or `--debug` asks for it.
+inaccessible page below each stack, which `--crash-handler` also puts there),
+`--check-dstack` or `--debug` asks for it.
 
 ### Memory
 

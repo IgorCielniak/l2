@@ -84,6 +84,20 @@ test-each "the checks" ( "nasm" "--debug" ) ( "native" "--stack-guard" )
     end
 end
 
+test "--crash-handler alone guards the stacks"
+    # (its tables sat below the data stack, which an unguarded overflow
+    # wrote over: the report was garbage)
+    "plain" "--crash-handler" build
+    with e en in
+        e @ en @ "a b" run-with
+        rc 139 assert=
+        err "error: segmentation fault (data stack overflow) in word grow\n  called from grow\n" assert-contains
+        e @ en @ "a b c" run-with
+        rc 139 assert=
+        err "(return stack overflow or data stack underflow) in word rgrow" assert-contains
+    end
+end
+
 test "--stack-size"
     "small" "--stack-guard --crash-handler --stack-size 16384" build "a b c d e" run-with
     err "data stack overflow" assert-contains

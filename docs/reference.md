@@ -539,7 +539,7 @@ Every block is closed by `end`, except `begin ... again`. Blocks nest freely.
 ### `if`, `elif` and `else`
 
 `if` pops a cell: nonzero runs the block after it, zero runs the `else` block if
-there is one. `elif` (l2s's) chains another test: `c1 if A elif c2 if B else C end`
+there is one. `elif` chains another test: `c1 if A elif c2 if B else C end`
 runs A when c1 holds, else B when c2 holds, else C, and one `end` closes the whole
 chain. The code between an `elif` and its `if` is the next condition, written as
 any code (it runs only when the tests before it failed); it may hold whole blocks
@@ -547,7 +547,6 @@ any code (it runs only when the tests before it failed); it may hold whole block
 the `elif`'s own level is the one that continues the chain:
 
 ```l2
-# l2-test:skip (elif is l2s's; l2c, which the examples are also built with, has none)
 import stdlib.sl
 
 word classify

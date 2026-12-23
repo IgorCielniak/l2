@@ -1,18 +1,13 @@
-# elif, l2s's: `c1 if A elif c2 if B else C end`, one end closing the
-# chain (docs/reference.md, "if, elif and else"): chains, blocks in a
-# condition, nested chains, compile-time code and macros, a chain in a
-# block stdlib/arr.sl reads (upto) to its end, the code made
-# (an else-chain's on one line, while that rule is there), and the errors
-# of an elif before no if or outside an if's block.  Each test works in
-# its scratch directory; without l2s each is skipped.
+# elif: `c1 if A elif c2 if B else C end`, one end closing the chain
+# (docs/reference.md, "if, elif and else"): chains, blocks in a condition,
+# nested chains, compile-time code and macros, a chain in a block
+# stdlib/arr.sl reads (upto) to its end, the code made (an else-chain's on
+# one line, while that rule is there), and the errors of an elif before no
+# if or outside an if's block.  Each test works in its scratch directory.
 #
-#   tools/l2tests/run.sh tools/l2tests/test_elif.sl     (L2_TARGET=l2s)
+#   tools/l2tests/run.sh tools/l2tests/test_elif.sl
 
 import ./tools_support.sl
-
-#need-elif [*] -> [*]
-# Skips the test unless the compiler under test is l2s (elif is l2s's).
-word need-elif l2s? not if "elif is l2s's (l2c has none)" skip-test end end
 
 #run-p [*, text | text_len] -> [*, addr | len]
 # The text as p.sl, built and run: its stdout (the build must succeed).
@@ -64,12 +59,10 @@ end
 end
 
 test "an elif chain runs the branch of the first condition that holds"
-    need-elif
     chains run-p "negative\nzero\nsmall\nlarge\none\ntwo\nother\n" assert-str=
 end
 
 test "an elif chain runs the same at compile time (--script)"
-    need-elif
     chains script-p "negative\nzero\nsmall\nlarge\none\ntwo\nother\n" assert-str=
 end
 
@@ -101,7 +94,6 @@ end
 end
 
 test "an elif's condition may hold whole blocks, their ifs their own"
-    need-elif
     blocks run-p "one\nthree\nfive\nseven\nnine\nten\nother\n" assert-str=
     blocks script-p "one\nthree\nfive\nseven\nnine\nten\nother\n" assert-str=
 end
@@ -134,13 +126,11 @@ end
 end
 
 test "elif chains nest in branches and in conditions"
-    need-elif
     nested run-p "00\n01\n0?\n10\n11\n1?\n2x\n??\n" assert-str=
     nested script-p "00\n01\n0?\n10\n11\n1?\n2x\n??\n" assert-str=
 end
 
 test "an elif chain in the body of a block arr.sl reads (upto, foreach): one end"
-    need-elif
 "import stdlib.sl
 import arr.sl
 word main
@@ -160,7 +150,6 @@ end
 end
 
 test "elif in a compile-time word and in a macro's compile-time body"
-    need-elif
 "import stdlib.sl
 word ctsign
     dup 0 < if drop `-1`
@@ -184,7 +173,6 @@ end
 end
 
 test "an elif chain's code is the one-line else-chain's"
-    need-elif
     "a.sl" "import stdlib.sl
 word f
     dup 0 < if drop 1
@@ -211,7 +199,6 @@ word main 5 f puti 0 end
 end
 
 test "an elif followed by no if is an error at the token that ends its branch"
-    need-elif
     "word f 1 if 2 elif 3 end end\nword main 0 end\n" err-p
     2dup "error[parser-control-mismatch]: 'elif' at 1:15 has no 'if' before this 'end': write 'elif <condition> if <body>'" assert-contains
     "p.sl:1:22" assert-contains
@@ -222,7 +209,6 @@ test "an elif followed by no if is an error at the token that ends its branch"
 end
 
 test "an elif outside an if's block is an error"
-    need-elif
     "word f elif 1 if 2 end end\nword main 0 end\n" err-p
     "error[parser-control-underflow]: 'elif' without a matching 'if'" assert-contains
     "word f 1 if 2 else 3 elif 4 if 5 end end\nword main 0 end\n" err-p
@@ -234,7 +220,6 @@ test "an elif outside an if's block is an error"
 end
 
 test "an error inside an elif's branch names the elif's block"
-    need-elif
     "word f 1 if 2 elif 3 if 4 do end end\nword main 0 end\n" err-p
     "'do' needs an open 'while', but the innermost open block is 'if' (opened at 1:22)" assert-contains
     "word f 1 if 2 elif 3 4 do 5 if 6 end end\nword main 0 end\n" err-p
@@ -242,7 +227,6 @@ test "an error inside an elif's branch names the elif's block"
 end
 
 test "elif is a reserved word"
-    need-elif
     "import stdlib.sl\nword f 1 with elif in 2 end end\nword main 0 end\n" err-p
     "error[parser-with-invalid]: invalid variable name in 'with'" assert-contains
     "word elif 1 end\nword main elif 0 end\n" err-p

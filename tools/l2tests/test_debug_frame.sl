@@ -346,7 +346,7 @@ test-each "libdw walks a running program" ( "-O0" ) ( "-O3" )
             dwn @ 0 == if "libdw is not installed" skip-test end
             "walker.sl" WALKER write-scratch
             with w wn in
-                l2c w @ wn @ cmd_arg "-o" cmd_arg "walker" scratch-path cmd_arg "--no-cache -l" args
+                l2s w @ wn @ cmd_arg "-o" cmd_arg "walker" scratch-path cmd_arg "--no-cache -l" args
                 dw @ dwn @ cmd_arg 300000 cmd_timeout run
                 code 0 != if "building the libdw walker: " err str_cat fail-test end
             end

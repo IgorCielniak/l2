@@ -280,7 +280,7 @@ end
 # from the root, with the target's settings.
 word compile
     with s sn o on a an e en in
-        l2c s @ sn @ scratch-path cmd_arg "-o" cmd_arg o @ on @ scratch-path cmd_arg
+        l2s s @ sn @ scratch-path cmd_arg "-o" cmd_arg o @ on @ scratch-path cmd_arg
         "--artifact" cmd_arg a @ an @ cmd_arg "--temp-dir" cmd_arg "tmp" scratch-path cmd_arg
         e @ en @ args target-env run
     end

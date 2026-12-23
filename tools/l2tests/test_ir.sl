@@ -809,7 +809,7 @@ end
 # body went through the SSA form.
 word ir-build
     with nm nmn e en f fn in
-        l2c nm @ nmn @ scratch-path cmd_arg "-o" cmd_arg e @ en @ scratch-path cmd_arg "--no-cache" cmd_arg
+        l2s nm @ nmn @ scratch-path cmd_arg "-o" cmd_arg e @ en @ scratch-path cmd_arg "--no-cache" cmd_arg
         "-l" cmd_arg "libc.so.6" cmd_arg f @ fn @ args "L2_IR_VERIFY" "1" cmd_env run
         err "[ir] body: compiled" contains?
         code if 2000 build-failed rot ret end

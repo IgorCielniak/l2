@@ -23,7 +23,7 @@ import ./fuzz_support.sl
 # last 2000 characters of stderr), or of what the program did (repr-run).
 word sc-build
     with nm nmn e en f fn in
-        l2c nm @ nmn @ scratch-path cmd_arg "-o" cmd_arg e @ en @ scratch-path cmd_arg "--no-cache" cmd_arg
+        l2s nm @ nmn @ scratch-path cmd_arg "-o" cmd_arg e @ en @ scratch-path cmd_arg "--no-cache" cmd_arg
         f @ fn @ args run
         code if 2000 build-failed ret end
         e @ en @ scratch-path run-exe

@@ -74,7 +74,7 @@ test-each "a runaway or big compile"
     with n nn c cn in
         n @ nn @ ".sl" str_cat n @ nn @ limit-source write-scratch
         with p pn in
-            l2c p @ pn @ cmd_arg "--no-cache --no-artifact" args
+            l2s p @ pn @ cmd_arg "--no-cache --no-artifact" args
             n @ nn @ "bomb" streq if "--max-expansions 20000" args end
             run
         end

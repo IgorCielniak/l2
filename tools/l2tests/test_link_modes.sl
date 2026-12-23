@@ -48,7 +48,7 @@ test-each "link modes"
     with b bn which f fn status o on type in
         "p.sl" which @ source write-scratch
         with src srcn in
-            l2c src @ srcn @ cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg "--no-cache --backend" args
+            l2s src @ srcn @ cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg "--no-cache --backend" args
             b @ bn @ cmd_arg f @ fn @ args run ok
         end
         "p" exe-out o @ on @ assert-str=

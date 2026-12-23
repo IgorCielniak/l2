@@ -22,7 +22,7 @@ word tool
     "asm_same" scratch-path
     with p pn in
         p @ pn @ exists? not if
-            l2c "tools/asm_same.sl" root-path cmd_arg "--no-cache" cmd_arg
+            l2s "tools/asm_same.sl" root-path cmd_arg "--no-cache" cmd_arg
             "--temp-dir" cmd_arg "tool-build" scratch-path cmd_arg "-o" cmd_arg p @ pn @ cmd_arg
             300000 cmd_timeout run
             code 0 != if "building tools/asm_same.sl failed:\n" report str_cat fail-test end

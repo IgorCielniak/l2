@@ -48,10 +48,10 @@ end
 word build-module
     "geom.sl" module-source write-scratch
     with src srcn in
-        l2c src @ srcn @ cmd_arg "--artifact" cmd_arg "module" cmd_arg
+        l2s src @ srcn @ cmd_arg "--artifact" cmd_arg "module" cmd_arg
         "-o" cmd_arg "geom.o" scratch-path cmd_arg "--no-cache" cmd_arg run
         code 0 != if "the module does not compile:\n" err str_cat fail-test end
-        l2c src @ srcn @ cmd_arg "--artifact" cmd_arg "module" cmd_arg "--emit-asm" cmd_arg
+        l2s src @ srcn @ cmd_arg "--artifact" cmd_arg "module" cmd_arg "--emit-asm" cmd_arg
         "-o" cmd_arg "geom.asm" scratch-path cmd_arg "--no-cache" cmd_arg run
         code 0 != if "the module's assembly is not written:\n" err str_cat fail-test end
     end
@@ -78,7 +78,7 @@ test-each "a program linking the module" ( "nasm" ) ( "native" )
         b @ bn @ "app.sl" program-source write-scratch "app_" b @ bn @ str_cat scratch-path
     end
     with b bn src srcn exe exen in
-        l2c src @ srcn @ cmd_arg "-o" cmd_arg exe @ exen @ cmd_arg "--no-cache" cmd_arg
+        l2s src @ srcn @ cmd_arg "-o" cmd_arg exe @ exen @ cmd_arg "--no-cache" cmd_arg
         "--backend" cmd_arg b @ bn @ cmd_arg run
         code 0 != if "exit " code int>s str_cat ":\n" str_cat out+err str_cat "" assert-str= end
         err "warning" assert-not-contains
@@ -103,12 +103,12 @@ test-each "a --debug module: its source lines in the program" ( "nasm" ) ( "nati
         d @ dn @ "t" path_join scratch-path
         d @ 4 + dn @ 4 -
         with ms msn as asn exe exen t tn b bn in
-            l2c ms @ msn @ cmd_arg "--artifact" cmd_arg "module" cmd_arg "--debug" cmd_arg
+            l2s ms @ msn @ cmd_arg "--artifact" cmd_arg "module" cmd_arg "--debug" cmd_arg
             "-o" cmd_arg d @ dn @ "geom.o" path_join scratch-path cmd_arg "--no-cache" cmd_arg
             "--backend" cmd_arg b @ bn @ cmd_arg "--temp-dir" cmd_arg t @ tn @ cmd_arg run
             code 0 != if "the module does not compile:\n" err str_cat fail-test end
             out "using nasm" assert-not-contains
-            l2c as @ asn @ cmd_arg "--debug" cmd_arg "-o" cmd_arg exe @ exen @ cmd_arg "--no-cache" cmd_arg
+            l2s as @ asn @ cmd_arg "--debug" cmd_arg "-o" cmd_arg exe @ exen @ cmd_arg "--no-cache" cmd_arg
             "--backend" cmd_arg b @ bn @ cmd_arg "--temp-dir" cmd_arg t @ tn @ cmd_arg run
             code 0 != if "exit " code int>s str_cat ":\n" str_cat out+err str_cat "" assert-str= end
             exe @ exen @ cmd_new run
@@ -142,7 +142,7 @@ end
 test "a module of long names, with an inline word"
     "long.sl" long-source write-scratch
     with src srcn in
-        l2c src @ srcn @ cmd_arg "--artifact module -o" args "long.o" scratch-path cmd_arg "--no-cache" cmd_arg run
+        l2s src @ srcn @ cmd_arg "--artifact module -o" args "long.o" scratch-path cmd_arg "--no-cache" cmd_arg run
         code 0 != if "the module does not compile:\n" err str_cat fail-test end
     end
     "long.l2i" read-scratch
@@ -151,7 +151,7 @@ test "a module of long names, with an inline word"
     "app.sl" "import stdlib.sl\nimport long.l2i\nword main user puti cr " "x-" 100 str_repeat str_cat
     "59 puti cr 0 end\n" str_cat write-scratch
     with src srcn in
-        l2c src @ srcn @ cmd_arg "-o" cmd_arg "app" scratch-path cmd_arg "--no-cache" cmd_arg run
+        l2s src @ srcn @ cmd_arg "-o" cmd_arg "app" scratch-path cmd_arg "--no-cache" cmd_arg run
         code 0 != if "exit " code int>s str_cat ":\n" str_cat out+err str_cat "" assert-str= end
         "app" scratch-path cmd_new run
         out "42\n59\n" assert-str=

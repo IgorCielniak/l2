@@ -24,7 +24,7 @@ word build
     with n nn s sn a an in
         n @ nn @ ".sl" str_cat s @ sn @ write-scratch
         with p pn in
-            scratch l2c-in p @ pn @ cmd_arg "-o" cmd_arg n @ nn @ cmd_arg
+            scratch l2s-in p @ pn @ cmd_arg "-o" cmd_arg n @ nn @ cmd_arg
             a @ an @ args "--no-cache" cmd_arg run
         end
     end

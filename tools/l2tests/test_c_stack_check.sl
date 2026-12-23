@@ -179,7 +179,7 @@ end
 # compiled (exit status 0, within 300 seconds).
 word warnings
     with p pn in
-        l2c p @ pn @ cmd_arg "--no-artifact" cmd_arg "--check-rstack" cmd_arg
+        l2s p @ pn @ cmd_arg "--no-artifact" cmd_arg "--check-rstack" cmd_arg
         300000 cmd_timeout run
         out py-text "\n" str_cat err py-text str_cat py-splitlines
         with sl in
@@ -261,7 +261,7 @@ end
 test "a word after many ops is checked as the others"
     "big.sl" big-source write-scratch
     with p pn in
-        l2c p @ pn @ cmd_arg "--no-artifact --no-cache" args run
+        l2s p @ pn @ cmd_arg "--no-artifact --no-cache" args run
         out+err "warning: stack effect: word 'late' has the comment [2 in] -> [1 out] (net -1) but its net effect is -2" assert-contains
     end
 end

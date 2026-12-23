@@ -12,7 +12,7 @@ import ./support.sl
 # order.
 word rstack-warnings
     with s sn in
-        l2c s @ sn @ cmd_arg "-o" cmd_arg s @ sn @ ".out" str_cat cmd_arg
+        l2s s @ sn @ cmd_arg "-o" cmd_arg s @ sn @ ".out" str_cat cmd_arg
         "--check-rstack --no-cache" args run
         out+err lines
         with sl in

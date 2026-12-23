@@ -112,7 +112,7 @@ end
 # --no-artifact and its flags.
 word diagnostics
     with p pn in
-        l2c "L2_ROOT" root cmd_env
+        l2s "L2_ROOT" root cmd_env
         p @ pn @ cmd_arg "--no-artifact" cmd_arg
         p @ pn @ flags-of
         with fl in fl @ strlist_len upto fl @ swap strlist_get cmd_arg end end

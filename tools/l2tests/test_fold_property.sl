@@ -387,7 +387,7 @@ word fold-build
             end
             with p pn in
                 f @ fn @ "--no-artifact" contains? if
-                    l2c p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
+                    l2s p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
                     f @ fn @ args run
                     code if "exited " code int>s str_cat "\n" str_cat err 2000 char-tail str_cat fail-test end
                     out str_copy 0 ret
@@ -395,10 +395,10 @@ word fold-build
                 # the program, then its asm
                 tag @ tagn @ scratch-path tag @ tagn @ ".asm" str_cat scratch-path
                 with e en asm asmn in
-                    l2c p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
+                    l2s p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
                     f @ fn @ args "-o" cmd_arg e @ en @ cmd_arg run
                     code if "compile failed\n" err 2000 char-tail str_cat fail-test end
-                    l2c p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
+                    l2s p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
                     f @ fn @ args "--emit-asm" cmd_arg "-o" cmd_arg asm @ asmn @ cmd_arg run
                     code if "compile failed (--emit-asm)\n" err 2000 char-tail str_cat fail-test end
                     e @ en @ cmd_new 60000 cmd_timeout run

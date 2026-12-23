@@ -54,7 +54,7 @@ test "gdb on a --debug build"
     with src srcn in
         "g_" target-name str_cat scratch-path
         with exe exen in
-            scratch l2c-in src @ srcn @ cmd_arg "--no-cache --debug -O0 -o" args exe @ exen @ cmd_arg
+            scratch l2s-in src @ srcn @ cmd_arg "--no-cache --debug -O0 -o" args exe @ exen @ cmd_arg
             300000 cmd_timeout run
             "the --debug build" ok
             "gdb" cmd_new "-batch" cmd_arg "set debuginfod enabled off" ex

@@ -25,7 +25,7 @@ end
 # settings; it must succeed and print 42.
 word script
     with d dn n nn f fn in
-        d @ dn @ l2c-in n @ nn @ scratch-path cmd_arg "--script" cmd_arg f @ fn @ args
+        d @ dn @ l2s-in n @ nn @ scratch-path cmd_arg "--script" cmd_arg f @ fn @ args
         "--temp-dir" cmd_arg "t" scratch-path cmd_arg target-env run ok
         out "42\n" assert-contains
     end

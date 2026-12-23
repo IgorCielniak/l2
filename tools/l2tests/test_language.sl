@@ -22,7 +22,7 @@ word build
     with n nn s sn a an in
         n @ nn @ ".sl" str_cat s @ sn @ write-scratch
         with p pn in
-            scratch l2c-in p @ pn @ cmd_arg a @ an @ args "--no-cache" cmd_arg run
+            scratch l2s-in p @ pn @ cmd_arg a @ an @ args "--no-cache" cmd_arg run
         end
     end
 end
@@ -429,7 +429,7 @@ test "the warning in JSON and --explain"
     "ico" ico-prog "--diagnostics-format json -o ico" build
     code 0 assert=
     err "\"code\":\"warning-implicit-compile-only\"" count-lines-with 3 assert=
-    l2c "--explain" cmd_arg "warning-implicit-compile-only" cmd_arg run
+    l2s "--explain" cmd_arg "warning-implicit-compile-only" cmd_arg run
     code 0 assert=
     out "kind: warning, on by default (-W no-implicit-compile-only turns it off)" assert-contains
 end

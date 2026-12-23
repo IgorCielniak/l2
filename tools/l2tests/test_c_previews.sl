@@ -53,7 +53,7 @@ end
 # stderr).
 word compile
     with s sn f fn in
-        l2c 300000 cmd_timeout s @ sn @ cmd_arg "--no-artifact" cmd_arg
+        l2s 300000 cmd_timeout s @ sn @ cmd_arg "--no-artifact" cmd_arg
         "--temp-dir" cmd_arg "build" scratch-path cmd_arg f @ fn @ args run
         rc 0 == if ret end
         "exit " rc int>s str_cat ":\n" str_cat err py-text str_cat "" assert-str=
@@ -183,10 +183,10 @@ end
 test "previews are not cached"
     "prog.sl" source
     with s sn in
-        l2c 120000 cmd_timeout s @ sn @ cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg
+        l2s 120000 cmd_timeout s @ sn @ cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg
         "--temp-dir" cmd_arg "build" scratch-path cmd_arg run
         rc 0 assert=
-        l2c 120000 cmd_timeout s @ sn @ cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg
+        l2s 120000 cmd_timeout s @ sn @ cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg
         "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--preview" cmd_arg run
         out py-text "1. compile-time setup" assert-contains
     end

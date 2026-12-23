@@ -85,7 +85,7 @@ word leak-report
         "t" i @ int>s str_cat scratch-path
         with tmp tmpn in
             tmp @ tmpn @ mkdir_p drop
-            l2c p @ pn @ cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp @ tmpn @ cmd_arg
+            l2s p @ pn @ cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp @ tmpn @ cmd_arg
             300000 cmd_timeout run
             code -110 == if "timed out\n" ret end
             out py-text err py-text str_cat py-splitlines
@@ -111,7 +111,7 @@ end
 word traceable
     "trace" scratch-path
     with tmp tmpn in
-        l2c "tests/fib.sl" cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp @ tmpn @ cmd_arg run
+        l2s "tests/fib.sl" cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp @ tmpn @ cmd_arg run
         err "cannot trace" contains? if
             target-name " is not built, or programs cannot be traced here" str_cat skip-test
         end
@@ -158,7 +158,7 @@ test "an int3 ends the traced program"
     traceable
     "trace-int3" scratch-path
     with tmp tmpn in
-        l2c "tests/general/debug_int3_test.sl" cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg
+        l2s "tests/general/debug_int3_test.sl" cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg
         tmp @ tmpn @ cmd_arg run
         rc 133 assert=
         out "before" contains? assert-true
@@ -167,7 +167,7 @@ test "an int3 ends the traced program"
         "import stdlib.sl\nimport debug.sl\nword main\n    0 57 syscall\n    dup 0 == if drop \"child\" puts int3 \"child not reached\" puts 0 1 60 syscall end\n    0 0 0 4 61 syscall drop \"parent\" puts 0\nend\n"
         write-scratch
         with p pn in
-            l2c p @ pn @ cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp @ tmpn @ cmd_arg run
+            l2s p @ pn @ cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp @ tmpn @ cmd_arg run
             out "child\n" contains? assert-true
             out "child not reached" contains? assert-false
             out "parent" contains? assert-true

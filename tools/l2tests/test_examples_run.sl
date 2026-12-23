@@ -33,7 +33,7 @@ word compile-example
     with n nn in
         n @ nn @ scratch-path
         with e en in
-            l2c "examples/" n @ nn @ str_cat ".sl" str_cat root-path cmd_arg "-o" cmd_arg e @ en @ cmd_arg
+            l2s "examples/" n @ nn @ str_cat ".sl" str_cat root-path cmd_arg "-o" cmd_arg e @ en @ cmd_arg
             target-env 300000 cmd_timeout run
             "compiling " n @ nn @ str_cat ok
             e @ en @

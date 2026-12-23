@@ -255,7 +255,7 @@ end
 # a lexer error).
 word tokens
     with p pn in
-        l2c p @ pn @ cmd_arg "--emit-tokens" cmd_arg target-env 60000 cmd_timeout run
+        l2s p @ pn @ cmd_arg "--emit-tokens" cmd_arg target-env 60000 cmd_timeout run
         code 0 != if "" 0 ret end
         256 strbuf_new
         out lines

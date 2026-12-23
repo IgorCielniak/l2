@@ -42,12 +42,9 @@
 # Leave a try only by its end (or a throw): a `ret`, `exit` or `break`
 # out of a try's body leaves its handler in place, as a defer.sl func
 # left by `ret` keeps its frame.  At most 256 tries run at once.  async.sl
-# tasks each have their own innermost try.  Tries in two OS threads at
-# once are not safe (as defer.sl): use them in one thread at a time.
+# tasks each have their own innermost try, and so does each OS thread.
 #
-# l2s's eval (eval.sl, l2 repl) runs tries as a program does; l2c's
-# library (libl2c) runs eval'd words in its VM, where a throw cannot go
-# back into the try.
+# l2s's eval (eval.sl, l2 repl) runs tries as a program does.
 #
 # A word holding a try is compiled as at -O2 under -O3 (its _try_save
 # returns twice, as C's setjmp); every level keeps the registers a caller

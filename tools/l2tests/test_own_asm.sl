@@ -110,7 +110,7 @@ word rel root "/" str_cat strip_prefix drop end
 # code, out and err give what it did.
 word build
     with s sn f fn o on t tn in
-        l2c target-env s @ sn @ cmd_arg "--no-cache" cmd_arg f @ fn @ args
+        l2s target-env s @ sn @ cmd_arg "--no-cache" cmd_arg f @ fn @ args
         "-o" cmd_arg o @ on @ cmd_arg "--temp-dir" cmd_arg t @ tn @ cmd_arg run
     end
 end
@@ -343,7 +343,7 @@ end
 # The program's assembly (--emit-asm), or "" when it does not compile.
 word emit-asm
     with s sn t tn in
-        l2c target-env s @ sn @ cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg
+        l2s target-env s @ sn @ cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg
         t @ tn @ "p.asm" path_join cmd_arg run
         code 0 != if "" ret end
         t @ tn @ "p.asm" path_join file_read not if 2drop "" end
@@ -679,7 +679,7 @@ word native-build
     with s sn f fn in
         "n.sl" s @ sn @ write-scratch
         with p pn in
-            l2c target-env p @ pn @ cmd_arg "--no-cache --backend native --no-stack-check" args
+            l2s target-env p @ pn @ cmd_arg "--no-cache --backend native --no-stack-check" args
             f @ fn @ args "-o" cmd_arg "n" scratch-path cmd_arg "--temp-dir" cmd_arg scratch cmd_arg run
         end
     end
@@ -908,7 +908,7 @@ test-each "an instruction NASM refuses, without nasm: the reason"
         with p pn in
             # (PATH without nasm, as on a machine that has none; the build
             # stops before it would run anything else)
-            l2c target-env p @ pn @ cmd_arg "--no-cache --no-stack-check -o" args "n" scratch-path cmd_arg
+            l2s target-env p @ pn @ cmd_arg "--no-cache --no-stack-check -o" args "n" scratch-path cmd_arg
             "--temp-dir" cmd_arg scratch cmd_arg "PATH" scratch cmd_env run
         end
         code 1 assert=

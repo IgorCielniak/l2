@@ -31,7 +31,7 @@ word main
 " b @ bn @ str_cat "\n    0\nend\n" str_cat
         "api.sl" 2swap write-scratch
         with p pn in
-            l2c p @ pn @ cmd_arg "-o" cmd_arg "api" scratch-path cmd_arg
+            l2s p @ pn @ cmd_arg "-o" cmd_arg "api" scratch-path cmd_arg
             "-l" cmd_arg lib @ libn @ cmd_arg "--no-cache" cmd_arg run
             code 0 assert=
             code 0 != if err fail-test end

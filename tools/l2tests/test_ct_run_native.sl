@@ -22,7 +22,7 @@ import net.sl
 word ct-cmd
     with p pn f fn in
         p @ pn @ "/" starts_with? not if p @ pn @ scratch-path pn swap ! p swap ! end
-        l2c p @ pn @ cmd_arg f @ fn @ args "--temp-dir" cmd_arg "t" scratch-path cmd_arg
+        l2s p @ pn @ cmd_arg f @ fn @ args "--temp-dir" cmd_arg "t" scratch-path cmd_arg
         target-env "" cmd_stdin
     end
 end

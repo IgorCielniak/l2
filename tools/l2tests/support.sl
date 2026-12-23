@@ -7,7 +7,7 @@
 #   test "compiles"
 #       "prog.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
 #       with p pn in
-#           l2c p @ pn @ cmd_arg "--no-artifact" cmd_arg run
+#           l2s p @ pn @ cmd_arg "--no-artifact" cmd_arg run
 #       end
 #       code 0 assert=
 #       err "error" assert-not-contains
@@ -21,7 +21,7 @@
 #
 # What it gives (each word's comment says more):
 #
-#   the compiler under test   l2c, l2c-in DIR, l2c-path, lib-so, lib-a, l2s?,
+#   the compiler under test   l2s, l2s-in DIR, l2c-path, lib-so, lib-a, l2s?,
 #                             target, target-name, target-env, require,
 #                             required? (tools/l2_target.py's choices:
 #                             L2_TARGET, L2C, L2_LIB, L2_LIB_STATIC,
@@ -260,18 +260,18 @@ word require-nasm-reference
     nasm-version dup 0 == if 2drop "missing" end str_cat skip-test
 end
 
-#l2c-in [*, dir | dir_len] -> [* | cmd]
-# The compiler under test (l2c-path: l2s, whatever the word's name) run in
+#l2s-in [*, dir | dir_len] -> [* | cmd]
+# The compiler under test (l2c-path) run in
 # DIR.  The test is skipped when it is not built, and fails instead under
 # L2_REQUIRE_TARGET=1 (as the matrix runs).
-word l2c-in
+word l2s-in
     l2c-path 2dup "the compiler under test (L2C, or ./build.sh)" require
     _sup_command
 end
 
-#l2c [*] -> [* | cmd]
+#l2s [*] -> [* | cmd]
 # The compiler under test, run in the root.
-word l2c root l2c-in end
+word l2s root l2s-in end
 
 global __sup_l2fmt          # the formatter this test built (a path), or 0
 global __sup_l2cov          # the coverage tool this test built, or 0
@@ -286,7 +286,7 @@ word _sup_tool
     with c na nn in
         c @ @ 0 == if
             c @ na @ nn @ scratch-path str_copy drop !
-            l2c "tools/" na @ nn @ str_cat ".sl" str_cat root-path cmd_arg "--no-cache" cmd_arg
+            l2s "tools/" na @ nn @ str_cat ".sl" str_cat root-path cmd_arg "--no-cache" cmd_arg
             "--temp-dir" cmd_arg na @ nn @ "-build" str_cat scratch-path cmd_arg
             "-o" cmd_arg c @ @ dup strlen cmd_arg target-env 300000 cmd_timeout run
             code 0 != if "building tools/" na @ nn @ str_cat ".sl failed:\n" str_cat err str_cat fail-test end

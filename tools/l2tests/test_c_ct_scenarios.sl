@@ -60,7 +60,7 @@ word replay
                         end
                     end
                 end
-                src @ srcn @ l2c-in
+                src @ srcn @ l2s-in
                 src @ srcn @ sc @ "main" json_get json_str path_join cmd_arg
                 "-o" cmd_arg out @ outn @ "p.asm" path_join cmd_arg "--emit-asm" cmd_arg
                 "--temp-dir" cmd_arg out @ outn @ cmd_arg

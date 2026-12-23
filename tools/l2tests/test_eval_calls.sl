@@ -42,7 +42,7 @@ test "a quotation eval made, called by the program between evals"
         with p pn in
             "host" scratch-path
             with e en in
-                l2c p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+                l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
                 "--no-dce" cmd_arg "--word-table" cmd_arg
                 "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
                 code 0 assert=
@@ -87,7 +87,7 @@ test "a throw eval'd code does not catch ends the eval, not the program"
         with p pn in
             "throw" scratch-path
             with e en in
-                l2c p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+                l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
                 "--no-dce" cmd_arg "--word-table" cmd_arg
                 "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
                 code 0 assert=
@@ -131,7 +131,7 @@ test "l2_words_forget: the definitions between two marks taken away"
         with p pn in
             "forget" scratch-path
             with e en in
-                l2c p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+                l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
                 "--no-dce" cmd_arg "--word-table" cmd_arg
                 "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
                 code 0 assert=
@@ -172,7 +172,7 @@ test "a fault in eval'd code undoes its definitions"
         with p pn in
             "fault" scratch-path
             with e en in
-                l2c p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+                l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
                 "--no-dce" cmd_arg "--word-table" cmd_arg
                 "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
                 code 0 assert=

@@ -15,7 +15,7 @@ import ./tools_support.sl
 # root, with the target's settings.
 word check
     with p pn f fn in
-        l2c p @ pn @ cmd_arg "--no-artifact --no-cache" args f @ fn @ args target-env run
+        l2s p @ pn @ cmd_arg "--no-artifact --no-cache" args f @ fn @ args target-env run
     end
 end
 

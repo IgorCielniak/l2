@@ -575,7 +575,7 @@ end
 word own-bytes
     with sl t tn in
         t @ tn @ "probe.txt" path_join sl @ "\n" join "\n" str_cat file_write drop
-        l2c "L2_ASM_PROBE" t @ tn @ "probe.txt" path_join cmd_env run
+        l2s "L2_ASM_PROBE" t @ tn @ "probe.txt" path_join cmd_env run
         out lines
     end
 end

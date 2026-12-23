@@ -195,7 +195,7 @@ end
 # build's stdout and stderr are left.
 word build-run
     with n nn in
-        scratch l2c-in n @ nn @ cmd_arg "-o" cmd_arg "prog" cmd_arg "--no-cache" cmd_arg
+        scratch l2s-in n @ nn @ cmd_arg "-o" cmd_arg "prog" cmd_arg "--no-cache" cmd_arg
         300000 cmd_timeout run
         code 0 assert=
         code 0 != if out+err fail-test end

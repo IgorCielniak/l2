@@ -116,7 +116,7 @@ end
 word build
     with n nn s sn a an in
         n @ nn @ ".sl" str_cat s @ sn @ write-scratch 2drop
-        scratch l2c-in n @ nn @ ".sl" str_cat cmd_arg a @ an @ args "--no-cache" cmd_arg run
+        scratch l2s-in n @ nn @ ".sl" str_cat cmd_arg a @ an @ args "--no-cache" cmd_arg run
     end
 end
 

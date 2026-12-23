@@ -297,7 +297,7 @@ word word-asm
     with s sn r rn key in
         s @ sn @ path_stem "." str_cat key @ int>s str_cat scratch-path
         with dir dirn in
-            l2c s @ sn @ cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg
+            l2s s @ sn @ cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg
             dir @ dirn @ ".asm" str_cat cmd_arg "--temp-dir" cmd_arg dir @ dirn @ cmd_arg
             s @ sn @ compile-flags
             with sl in sl @ strlist_len upto sl @ swap strlist_get cmd_arg end end

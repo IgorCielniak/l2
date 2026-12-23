@@ -22,7 +22,7 @@ end
 # Builds SRC with --coverage into EXE, in the scratch directory.
 word cov-build
     with s sn e en in
-        scratch l2c-in s @ sn @ cmd_arg "--no-cache --coverage -o" args e @ en @ cmd_arg
+        scratch l2s-in s @ sn @ cmd_arg "--no-cache --coverage -o" args e @ en @ cmd_arg
         300000 cmd_timeout run
         "the --coverage build" ok
     end

@@ -73,7 +73,7 @@ word eval-host-prebuild
     with p pn in
         "eval_host" scratch-path
         with e en in
-            l2c p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+            l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
             "-l" cmd_arg lib-so cmd_arg "-l" cmd_arg "c" cmd_arg run
             code 0 == if
                 e @ en @ __eh_exen swap ! __eh_exe swap !

@@ -395,7 +395,7 @@ The suites in `tools/l2tests` test the compilers themselves (every check of the
 compilers from the outside is one of them). `tools/l2tests/support.sl` gives them
 a few words:
 
-- `l2c` (`l2c-in` to run in a given directory; the names are from l2c's time)
+- `l2s` (`l2s-in` to run in a given directory)
   makes a command running the compiler under test (`selfhost/l2s`, or what `L2C`
   names), and `cmd_arg` and `args` add its arguments.
 - `run` runs the command. `code`, `out` and `err` then give its exit code, stdout
@@ -413,7 +413,7 @@ The commands run with `NO_COLOR=1`. A test looks like this:
 test "compiles"
     "prog.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
     with p pn in
-        l2c p @ pn @ cmd_arg "--no-artifact" cmd_arg run
+        l2s p @ pn @ cmd_arg "--no-artifact" cmd_arg run
     end
     code 0 assert=
     err "error" assert-not-contains
@@ -467,7 +467,7 @@ It differed from `test.py` in these ways:
   inherited its output closes it.
 
 Over the corpus, it gave every case the same status and message as `test.py`, with
-l2c in each mode and with l2s.
+l2s (and with the retired l2c in each mode, when it was run).
 
 ## Common mistakes
 

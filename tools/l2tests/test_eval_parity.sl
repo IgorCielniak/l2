@@ -37,13 +37,7 @@ const SHARDS 4
 #     '+' and 'drop' runtime words
 #   tests/general/testlib_junit: the report's program name is argv[0], the
 #     source file under eval
-# and for l2c:
-#   tests/general/except_*: libl2c's eval runs the words in its VM, where
-#     except.sl's _try_save (an :asm word saving the native registers)
-#     cannot be gone back to (l2s's eval runs native code, as a program)
-#   tests/general/callback_threads: the VM makes a thread's C calls
-#     itself, recording no stacks for a callback C makes on the thread
-# and for l2s:
+# and:
 #   tests/general/no_stdlib_stack_word: l2s's eval runs native code on the
 #     caller's stack, in a session with the stdlib loaded: `nip` is there
 #     without an import, and takes the caller's value below the one the
@@ -55,17 +49,7 @@ word known-differences
     "tests/general/no_stdlib_ct_pick" strlist_push
     "tests/general/no_stdlib_error_order" strlist_push
     "tests/general/testlib_junit" strlist_push
-    l2s? if "tests/general/no_stdlib_stack_word" strlist_push end
-    l2s? not if
-        "tests/general/except_async" strlist_push
-        "tests/general/except_finally_defer" strlist_push
-        "tests/general/except_generator_depth" strlist_push
-        "tests/general/except_try_catch" strlist_push
-        "tests/general/except_uncaught" strlist_push
-        # (its threads throw too)
-        "tests/general/threads_state" strlist_push
-        "tests/general/callback_threads" strlist_push
-    end
+    "tests/general/no_stdlib_stack_word" strlist_push
 end
 
 #truthy? [* | node] -> [* | flag]

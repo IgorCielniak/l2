@@ -15,7 +15,7 @@ import json.sl
 # spaces): code, out and err are its results.
 word lint-in
     with d dn a an in
-        d @ dn @ l2c-in a @ an @ args run
+        d @ dn @ l2s-in a @ an @ args run
     end
 end
 

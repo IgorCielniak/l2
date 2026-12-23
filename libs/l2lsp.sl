@@ -2525,8 +2525,8 @@ word __ll_usage
     "       l2lsp --defs FILE" puts
     "" puts
     "Without --stack or --defs: the language server, LSP on stdin and stdout." puts
-    "--compiler is the compiler the diagnostics come from (DIR/build/l2c, else" puts
-    "l2c in PATH); --root the L2 tree whose stdlib imports resolve in ($L2_ROOT," puts
+    "--compiler is the compiler the diagnostics come from (DIR/selfhost/l2s, else" puts
+    "l2s in PATH); --root the L2 tree whose stdlib imports resolve in ($L2_ROOT," puts
     "else the one the program is in).  --stack prints the stack after each token" puts
     "of WORD; --defs the definitions the analysis of FILE finds." puts
 end
@@ -2560,10 +2560,10 @@ word l2lsp_run
         stack @ if args @ stack @ strlist_get args @ stack @ 1 + strlist_get ll_print_stack ret end
         defs @ if args @ defs @ strlist_get ll_print_defs ret end
         ls_compiler @ 0 == if
-            ll_root @ ll_root_n @ "build/l2c" path_join 2dup exists? if
+            ll_root @ ll_root_n @ "selfhost/l2s" path_join 2dup exists? if
                 ls_compiler_n swap ! ls_compiler swap !
             else
-                2drop "l2c" str_copy ls_compiler_n swap ! ls_compiler swap !
+                2drop "l2s" str_copy ls_compiler_n swap ! ls_compiler swap !
             end
         end
         ls_serve

@@ -9766,12 +9766,11 @@ end
 
 #find-compiler [*] -> [*]
 # The compiler the checks run: --compiler, else the tree's l2s (a
-# checkout's selfhost/l2s, an install's l2s), its build/l2c, then l2s on
-# the PATH.
+# checkout's selfhost/l2s, an install's l2s), then l2s on the PATH.
 word find-compiler
     g_compiler @ if ret end
-    "selfhost/l2s" "l2s" "build/l2c"
-    3 upto
+    "selfhost/l2s" "l2s"
+    2 upto
         drop
         ll_root @ ll_root_n @ 2swap path_join
         2dup is_file? if g_compiler_n swap ! g_compiler swap ! ret end

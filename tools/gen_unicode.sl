@@ -4,7 +4,7 @@
 # https://www.unicode.org/Public/VERSION/ucd/, the auxiliary/ and emoji/
 # ones too, in one directory).
 #
-#   build/l2c tools/gen_unicode.sl -o build/gen_unicode
+#   selfhost/l2s tools/gen_unicode.sl -o build/gen_unicode
 #   build/gen_unicode DIR VERSION > stdlib/unicode_tables.sl
 #   build/gen_unicode --break-test DIR VERSION \
 #       > tests/general/unicode_grapheme_break.sl

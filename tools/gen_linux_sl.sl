@@ -2,7 +2,7 @@
 # ALIAS/ALIAS/...", in the order of the numbers): the header below, then
 # for each alias a macro syscall.NAME and its .num and .argc constants.
 #
-#   build/l2c tools/gen_linux_sl.sl -o build/gen_linux_sl && build/gen_linux_sl
+#   selfhost/l2s tools/gen_linux_sl.sl -o build/gen_linux_sl && build/gen_linux_sl
 
 import stdlib.sl
 import str.sl

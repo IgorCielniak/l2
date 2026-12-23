@@ -4,8 +4,9 @@ tools/vendor/libkeystone.so
 # (and the static one tools/build_keystone_static.sh builds)
 tools/vendor/libkeystone.a
 
-# Build outputs
+# Build outputs (selfhost/l2s: built from selfhost/seed/l2s by ./build.sh)
 build/
+/selfhost/l2s
 
 # Python bytecode caches
 __pycache__/

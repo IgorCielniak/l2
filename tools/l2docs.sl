@@ -3645,11 +3645,10 @@ end
 
 #compiler-path [*] -> [*, addr | len]
 # The compiler examples run with: the tree's l2s (a checkout's
-# selfhost/l2s, an install's l2s), else its build/l2c, else l2s on the
-# PATH; a new string.
+# selfhost/l2s, an install's l2s), else l2s on the PATH; a new string.
 word compiler-path
-    "selfhost/l2s" "l2s" "build/l2c"
-    3 upto
+    "selfhost/l2s" "l2s"
+    2 upto
         drop
         root-path
         2dup is_file? if ret end

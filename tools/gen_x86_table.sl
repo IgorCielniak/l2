@@ -17,7 +17,7 @@
 #   build/gen_x86_table --nasm-src DIR --check   # up to date?
 #   build/gen_x86_table --nasm-src DIR --print   # print the table
 #
-# (build it with build/l2c tools/gen_x86_table.sl -o build/gen_x86_table)
+# (build it with selfhost/l2s tools/gen_x86_table.sl -o build/gen_x86_table)
 # DIR is a NASM 2.16.03 source tree (the table was made from that release).
 # selfhost/l2s_ssa_c.sl carries the same two texts (x86_table_text,
 # x86_reg_text), edited by hand to match.

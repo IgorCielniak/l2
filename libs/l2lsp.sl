@@ -11,7 +11,13 @@
 # rename (of words defined in the workspace), document and workspace
 # symbols, formatting (libs/l2fmt.sl), folding ranges, semantic tokens,
 # inlay hints (the stack after each line of a word) and code actions, and
-# publishes diagnostics when the client is quiet.
+# publishes diagnostics when the client is quiet.  A workspace/symbol
+# query that starts with `effect:` and holds a stack effect
+# (`effect:[* | ptr, int] -> [* | int]`) finds the documented words whose
+# effect has that shape: the same number of inputs and outputs, names
+# ignored, `*` the rest, spaces free (as `l2 docs --effect`).  Completion
+# and hover know the names of `for`, `upto` and `range` loops inside their
+# bodies.
 #
 # The analysis reads the source: the document's tokens, and the
 # definitions of it and of the files it imports (followed as the compilers
@@ -1862,54 +1868,159 @@ word ls_document_symbols
     end
 end
 
+#__ls_shape [*, addr | len] -> [*, nin, nout | ok]
+# The numbers of inputs and outputs of the first `[...] -> [...]` in the
+# text (names ignored, `*` the rest), ok 0 when there is none or a side
+# is not known (`...`).
+word __ls_shape
+    __ll_effect_in not if 2drop 0 0 0 ret end
+    with a n in
+        a @ n @ "" __ll_items
+        with ins outs ok in
+            ok @ not if 0 0 0 ret end
+            ins @ strlist_len outs @ strlist_len
+            ins @ strlist_free outs @ strlist_free
+            a @ n @ str_free
+            1
+        end
+    end
+end
+
+#__ls_headers [*, addr | len] -> [*, names | shapes]
+# The documented words of a file's text: each `#NAME [..] -> [..]` line's
+# name (a string list) and its inputs and outputs (a dyn_arr, a pair each).
+word __ls_headers
+    strlist_new 16 da_new 0
+    with a n names shapes at in
+        while at @ n @ < do
+            a @ at @ + n @ at @ - 10 index_of_byte
+            with e in
+                e @ 0 < if n @ at @ - e swap ! end
+                a @ at @ + e @ ltrim
+                with la ln in
+                    ln @ 1 > if la @ c@ 35 == else 0 end if
+                        la @ 1 + ln @ 1 - 32 index_of_byte
+                        with sp in
+                            sp @ 1 > la @ 1 + c@ 91 != and if
+                                la @ 1 + sp @ + ln @ 1 - sp @ - ltrim __ls_shape
+                                with ni no ok in
+                                    ok @ if
+                                        shapes @ ni @ da_push no @ da_push shapes swap !
+                                        names @ la @ 1 + sp @ strlist_push names swap !
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                at @ e @ + 1 + at swap !
+            end
+        end
+        names @ shapes @
+    end
+end
+
+#__ls_shape_is? [*, names, shapes, nin, nout, addr | len] -> [* | flag]
+# Whether the documented word has that many inputs and outputs.
+word __ls_shape_is?
+    with names shapes ni no a n in
+        names @ strlist_len for
+            names @ names @ strlist_len r@ - strlist_get a @ n @ streq if
+                shapes @ names @ strlist_len r@ - 2 * da_get ni @ ==
+                shapes @ names @ strlist_len r@ - 2 * 1 + da_get no @ == and ret
+            end
+        end
+        0
+    end
+end
+
+#__ls_symbols_in [*, arr, ua, un, ta, tn, qa, qn | mode] -> [* | arr]
+# Adds the definitions of a file's text to the array: the names holding
+# the query, or in mode 1 (an `effect:SHAPE` query) the documented words
+# whose effect has the shape.
+word __ls_symbols_in
+    with arr ua un ta tn qa qn mode in
+        0 0 0 0 0
+        with qi qo names shapes ok in
+            mode @ if
+                qa @ 7 + qn @ 7 - __ls_shape ok swap ! qo swap ! qi swap !
+                ok @ not if arr @ ret end
+                ta @ tn @ __ls_headers shapes swap ! names swap !
+            end
+            ta @ tn @ ll_tokens
+            with toks in
+                0
+                while dup toks @ ll_ntoks 1 - < arr @ json_len 1000 < and do
+                    dup with ti in
+                        toks @ ti @ 4 ll_tok LK_WORD == toks @ ti @ 1 + 4 ll_tok LK_WORD == and if
+                            ta @ tn @ toks @ ti @ ll_text __ls_symbol_keyword
+                            with kind in
+                                kind @ 0 >= if
+                                    ta @ tn @ toks @ ti @ 1 + ll_text
+                                    with na nn in
+                                        mode @ if
+                                            names @ shapes @ qi @ qo @ na @ nn @ __ls_shape_is?
+                                        else
+                                            na @ nn @ to_lower qa @ qn @ index_of 0 >= qn @ 0 == or
+                                        end
+                                        if
+                                            arr @ ua @ un @ ta @ tn @ toks @ ti @ 1 + na @ nn @ kind @ __ls_symbol_add arr swap !
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    1 +
+                end
+                drop
+                toks @ da_free
+            end
+            mode @ if names @ strlist_free shapes @ da_free end
+            arr @
+        end
+    end
+end
+
+#__ls_symbol_add [*, arr, ua, un, ta, tn, toks, i, name, name_len | kind] -> [* | arr]
+# Adds the symbol of token i (the name of a definition) to the array.
+word __ls_symbol_add
+    with arr ua un ta tn toks i na nn kind in
+        toks @ i @ 0 ll_tok
+        with at in
+            ta @ tn @ at @ lsp_position ta @ tn @ at @ nn @ + lsp_position lsp_range
+            ua @ un @ rot lsp_location
+            with loc in
+                arr @ json_new_object "name" na @ nn @ json_new_str json_set
+                "kind" kind @ json_new_int json_set "location" loc @ json_set
+                json_push
+            end
+        end
+    end
+end
+
 #ls_workspace_symbols [* | params] -> [* | result]
 # The definitions in the workspace's files (and the open documents) whose
-# names hold the query (case aside), up to 1000.
+# names hold the query (case aside), up to 1000; for a query `effect:`
+# and a stack effect (`effect:[* | ptr, int] -> [* | int]`) the documented
+# words whose effect has that shape (the same number of inputs and
+# outputs; names ignored, `*` the rest, spaces free).
 word ls_workspace_symbols
     with p in
         p @ "query" json_get json_str to_lower
         json_new_array __ls_texts
         with qa qn arr uris texts in
-            0
-            while dup uris @ strlist_len < arr @ json_len 1000 < and do
-                texts @ over strlist_get uris @ 3 pick strlist_get
-                with ta tn ua un in
-                    ta @ tn @ ll_tokens
-                    with toks in
-                        0
-                        while dup toks @ ll_ntoks 1 - < do
-                            toks @ over 4 ll_tok LK_WORD == toks @ 2 pick 1 + 4 ll_tok LK_WORD == and if
-                                ta @ tn @ toks @ 3 pick ll_text __ls_symbol_keyword
-                                with kind in
-                                    kind @ 0 >= if
-                                        ta @ tn @ toks @ 3 pick 1 + ll_text
-                                        with na nn in
-                                            na @ nn @ to_lower qa @ qn @ index_of 0 >= qn @ 0 == or if
-                                                toks @ over 1 + 0 ll_tok
-                                                with at in
-                                                    ta @ tn @ at @ lsp_position ta @ tn @ at @ nn @ + lsp_position lsp_range
-                                                    ua @ un @ rot lsp_location
-                                                    with loc in
-                                                        arr @ json_new_object "name" na @ nn @ json_new_str json_set
-                                                        "kind" kind @ json_new_int json_set "location" loc @ json_set
-                                                        json_push arr swap !
-                                                    end
-                                                end
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-                            1 +
-                        end
-                        drop
-                        toks @ da_free
-                    end
+            qa @ qn @ "effect:" starts_with?
+            with mode in
+                0
+                while dup uris @ strlist_len < arr @ json_len 1000 < and do
+                    arr @ uris @ 2 pick strlist_get texts @ 4 pick strlist_get qa @ qn @ mode @
+                    __ls_symbols_in arr swap !
+                    1 +
                 end
-                1 +
+                drop
+                arr @
             end
-            drop
-            arr @
         end
     end
 end

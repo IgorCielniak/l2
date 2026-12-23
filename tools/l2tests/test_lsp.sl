@@ -255,6 +255,21 @@ test "loop names in hover and completion"
     "{\"label\":\"kk\",\"kind\":6," assert-not-contains
 end
 
+test "workspace symbols by stack effect (effect:)"
+    begin-session
+    "main.sl" open-doc
+    2 "workspace/symbol" "{\"query\":\"effect:[*  |   anything] -> [*|else]\"}" request
+    3 "workspace/symbol" "{\"query\":\"effect:[*, a | b] -> [* | c]\"}" request
+    4 "workspace/symbol" "{\"query\":\"effect:nonsense\"}" request
+    end-session
+    2 result
+    2dup "{\"name\":\"sq\",\"kind\":12," assert-contains
+    2dup "{\"name\":\"twice\",\"kind\":12," assert-contains
+    "{\"name\":\"main\"," assert-not-contains
+    3 result "{\"name\":\"sq\"," assert-not-contains
+    4 result "[]" assert-str=
+end
+
 test "symbols, formatting, completion, signature help, folding, tokens and hints"
     begin-session
     "ws/messy.sl" "import stdlib.sl\nword  f\n1   2 +\nend\n" write-scratch 2drop

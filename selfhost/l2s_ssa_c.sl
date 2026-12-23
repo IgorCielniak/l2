@@ -7479,6 +7479,11 @@ word ir_hoist_join_ops
                     pos @ dt @ 40 + @ u< if b @ 8 + @ x_2 @ 120 * + dt @ 32 + @ pos @ 3 shl + @ ir_value_reads 0 != else 0 end if
                         break
                     end
+                    # (never between a register call and its results: the
+                    # results are read from the call's registers right after it)
+                    pos @ if b @ 8 + @ dt @ 32 + @ pos @ 1 - 3 shl + @ 120 * + ci32@ 36 == else 0 end if
+                        break
+                    end
                     dt @ 32 + 0 vec-push
                     dt @ 32 + @ pos @ 1 + 3 shl + dt @ 32 + @ pos @ 3 shl + dt @ 40 + @ 1 - pos @ - 8 * c-memmove drop
                     dt @ 32 + @ pos @ 3 shl + x_2 @ !

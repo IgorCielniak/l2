@@ -57,7 +57,7 @@ word __inf_build
         1
         1 16 range
             swap 1 shl swap cells counts @ + @ -
-            dup 0 < if ret end
+            ?ret
         end
         s @ __INF_OFFS +
         with left offs in

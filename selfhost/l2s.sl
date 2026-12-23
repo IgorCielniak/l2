@@ -22118,7 +22118,7 @@ word c-array-suffix
     with d n f in
         begin
             d @ n @ f @ '[' find-byte
-            dup 0 < if ret end
+            ?ret
             dup f swap 1 + !
             dup 1 0
             with first p ok groups in
@@ -22937,9 +22937,7 @@ end
 # The file opened, unless it
 # is the importing file (then closed: -1).
 word not-self
-    dup 0 < if
-        ret
-    end
+    ?ret
     file @ 0 == if
         ret
     end

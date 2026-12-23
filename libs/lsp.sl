@@ -173,7 +173,7 @@ end
 word __lsp_find_end
     __lsp_in @ strbuf_data __lsp_in_at @ + __lsp_in @ strbuf_len __lsp_in_at @ -
     "\r\n\r\n" index_of
-    dup 0 < if ret end
+    ?ret
     __lsp_in_at @ + 4 +
 end
 
@@ -514,7 +514,7 @@ end
 #lsp_doc_version [*, uri | uri_len] -> [* | version]
 # The version the client gave the open document (-1: not open).
 word lsp_doc_version
-    __lsp_doc_index dup 0 < if ret end
+    __lsp_doc_index ?ret
     __lsp_doc_vers @ swap da_get
 end
 

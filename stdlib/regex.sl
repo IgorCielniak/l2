@@ -378,7 +378,7 @@ word __re_width
         k @ __RE_GROUP == if nd @ 8 + @ __re_width ret end
         k @ __RE_REP == if
             nd @ 16 + @ nd @ 24 + @ != if -1 ret end
-            nd @ 8 + @ __re_width dup 0 < if ret end
+            nd @ 8 + @ __re_width ?ret
             nd @ 16 + @ *
             ret
         end

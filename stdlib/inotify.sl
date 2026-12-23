@@ -55,7 +55,7 @@ word inotify_new IN_NONBLOCK IN_CLOEXEC bor syscall.inotify_init1 end
 # negative errno.
 word inotify_add
     with fd a n mask in
-        a @ n @ 0 _fs_cpath dup 0 < if ret end
+        a @ n @ 0 _fs_cpath ?ret
         fd @ swap mask @ syscall.inotify_add_watch
     end
 end

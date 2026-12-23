@@ -1159,7 +1159,7 @@ word ssa-text-ops
                 end
                 drop drop drop
                 a m ssa-bss
-                dup 0 < if ret end
+                ?ret
                 dup if 8 def @ ssa-push-kind Op.data + swap ! continue end
                 drop
                 a m def @ ssa-user-label if continue end

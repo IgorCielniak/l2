@@ -61,7 +61,7 @@ word signalfd_read
     with fd buf in
         fd @ buf @ 128 syscall.read
         dup -11 == if drop 0 ret end
-        dup 0 < if ret end
+        ?ret
         drop buf @ u32@
     end
 end

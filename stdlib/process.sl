@@ -207,7 +207,7 @@ word pidfd_reap
     tls TLS_SIGINFO +
     with fd info in
         3 fd @ info @ 4 0 syscall.waitid
-        dup 0 < if ret end
+        ?ret
         drop
         # si_code: 1 exited, else ended by the signal si_status
         info @ 8 + i32@ 1 == if info @ 24 + i32@ else info @ 24 + i32@ 128 + end
@@ -586,7 +586,7 @@ end
 word cmd_exec
     with cmd in
         cmd @ 32 + @ if
-            cmd @ 32 + @ strbuf_data syscall.chdir dup 0 < if ret end
+            cmd @ 32 + @ strbuf_data syscall.chdir ?ret
             drop
         end
         cmd @ _cmd_path
@@ -773,11 +773,11 @@ word signal_handle_onstack 134217728 __sig_action_flags end
 word signal_stack
     __proc_scratch
     with ss in
-        0 ss @ syscall.sigaltstack dup 0 < if ret end drop
+        0 ss @ syscall.sigaltstack ?ret drop
         # (ss_flags: SS_DISABLE 2 when it has none)
         ss @ 8 + @ 2 band 0 == if 0 ret end
         0 65536 3 34 -1 0 mmap
-        dup 0 < if ret end
+        ?ret
         ss @ swap ! ss @ 8 + 0 ! ss @ 16 + 65536 !
         ss @ 0 syscall.sigaltstack
     end

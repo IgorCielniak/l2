@@ -1948,7 +1948,7 @@ end
 word __ls_word_named
     with a n in
         a @ n @ "word '" index_of
-        dup 0 < if ret end
+        ?ret
         6 + a @ over + n @ rot - 2dup 39 index_of_byte
         dup 0 < if drop 2drop -1 ret end
         nip ll_find

@@ -144,7 +144,7 @@ word last_index_of
         m @ n @ > if -1 ret end
         n @ m @ -
         begin
-            dup 0 < if ret end
+            ?ret
             s @ over + sub @ m @ memeq if ret end
             1 -
         again

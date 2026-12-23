@@ -21,10 +21,6 @@ env:
 jobs:
   test:
     runs-on: docker
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [l2c, l2s]
     # trixie: NASM 2.16.03, whose output the own assemblers reproduce byte
     # for byte (tools/l2tests/test_own_asm.sl; 2.16.01 encodes xchg reg, reg the
     # other way round).
@@ -60,80 +56,27 @@ jobs:
 
       # As build.sh does: tools/vendor/libkeystone.a, built from keystone's
       # source (cmake, ninja and python3, which keystone's configure step
-      # runs, from apt), linked into l2c and into l2s's C-call helper; the
+      # runs, from apt), linked into l2s's compile-time helper; the
       # keystone backend's suites and the tests of the helper's assembly
       # need it (without it l2s assembles with nasm).
       - name: Build the static libkeystone
         run: bash tools/build_keystone_static.sh
 
       - name: Run the full test matrix
-        # All suites, through l2c or l2s (tools/matrix.sl): runtime,
-        # compile-time main, script, leak-check, return-stack check, the
-        # runtime library build, the backends, the optimization levels, and
-        # the L2 suites of tools/l2tests.
-        run: make matrix MATRIX_ARGS="--target ${{ matrix.target }}"
+        # All suites, through l2s (tools/matrix.sl), built from the seed
+        # (selfhost/seed/l2s) to its fixed point: runtime, compile-time
+        # main, script, leak-check, return-stack check, the runtime library
+        # build, the backends, the optimization levels, and the L2 suites of
+        # tools/l2tests (test_seed among them: the seed's assembly through
+        # nasm and ld).
+        run: make matrix
         timeout-minutes: 90
 
-  warnings:
-    # main.c with -Wall -Wextra -Werror, as a library, a program and PIC.
-    runs-on: docker
-    container:
-      image: buildpack-deps:trixie
-
-    steps:
-      - name: Install dependencies
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends nodejs git ca-certificates build-essential
-
-      - uses: https://code.forgejo.org/actions/checkout@v4
-
-      - name: Let git read the checkout (another owner in the container)
-        run: git config --global --add safe.directory '*'
-
-      - name: Compile with warnings as errors
-        run: make warnings
-
-  asan:
-    # l2c built with AddressSanitizer and UBSan compiles the whole suite
-    # (build/sanitize_sweep reports any finding with its program), then
-    # runs the suite through it.
-    runs-on: docker
-    container:
-      image: buildpack-deps:trixie
-
-    steps:
-      - name: Install dependencies
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends nodejs git ca-certificates curl build-essential nasm binutils unzip
-
-      - uses: https://code.forgejo.org/actions/checkout@v4
-
-      - name: Let git read the checkout (another owner in the container)
-        run: git config --global --add safe.directory '*'
-
-      - name: Build l2c with the sanitizers
-        run: |
-          bash tools/fetch_keystone.sh
-          bash tools/build_l2_lib.sh
-          make asan build/sanitize_sweep
-
-      - name: Compile every test program
-        run: build/sanitize_sweep
-        timeout-minutes: 30
-
-      - name: The suite through the sanitized l2c
-        env:
-          ASAN_OPTIONS: detect_leaks=0
-        run: |
-          bash tools/l2tests/run.sh --build-only tools/l2test.sl
-          build/l2tests/l2test --compiler build/asan/l2c
-        timeout-minutes: 30
-
   perf-gate:
-    # l2c's compile time against the pull request's base commit
-    # (interleaved A/B runs, so machine noise affects both sides alike).
+    # l2s's compile time against the pull request's base commit
+    # (interleaved A/B runs, so machine noise affects both sides alike),
+    # each checkout's l2s at its fixed point (tools/build_l2_lib.sh
+    # --rebuild: from the seed, or from l2c in a base older than it).
     if: github.event_name == 'pull_request'
     runs-on: docker
     container:
@@ -158,19 +101,20 @@ jobs:
       - name: Check out the base commit
         run: git worktree add ../l2-base ${{ github.event.pull_request.base.sha }}
 
-      - name: Build l2c in both checkouts
+      - name: Build l2s in both checkouts
         run: |
-          make build/l2c build/bench_compile
-          make -C ../l2-base build/l2c
+          bash tools/build_l2_lib.sh --rebuild
+          make build/bench_compile
+          (cd ../l2-base && bash tools/build_l2_lib.sh --rebuild)
 
       - name: Compare compile time with the base
         run: build/bench_compile --ab ../l2-base --runs 9 --max-file-regression 5 --max-geomean 0
         timeout-minutes: 30
 
   runtime-bench:
-    # Speed of the compiled programs (tools/bench/runtime) against the pull
-    # request's base commit, runs interleaved; a program more than 15%
-    # slower fails the job.
+    # Speed of the compiled programs (tools/bench/runtime), built by each
+    # checkout's l2s, against the pull request's base commit, runs
+    # interleaved; a program more than 15% slower fails the job.
     if: github.event_name == 'pull_request'
     runs-on: docker
     container:
@@ -192,17 +136,18 @@ jobs:
       - name: Check out the base commit
         run: git worktree add ../l2-base ${{ github.event.pull_request.base.sha }}
 
-      - name: Build l2c in both checkouts
+      - name: Build l2s in both checkouts
         run: |
-          make build/l2c build/bench_runtime
-          make -C ../l2-base build/l2c
+          bash tools/build_l2_lib.sh --rebuild
+          make build/bench_runtime
+          (cd ../l2-base && bash tools/build_l2_lib.sh --rebuild)
 
       - name: Compare runtime speed with the base
         run: build/bench_runtime --ab ../l2-base -n 5 --max-regression 15
         timeout-minutes: 20
 
   o3-bench:
-    # The programs of tools/bench/runtime built by l2c with -O3 (the SSA
+    # The programs of tools/bench/runtime built by l2s with -O3 (the SSA
     # form) against the same built with -O2, runs interleaved: a program
     # more than 10% slower with -O3 fails the job.
     runs-on: docker
@@ -220,8 +165,8 @@ jobs:
       - name: Let git read the checkout (another owner in the container)
         run: git config --global --add safe.directory '*'
 
-      - name: Build l2c
-        run: make build/l2c build/bench_runtime
+      - name: Build l2s (from the seed) and the benchmark
+        run: make build/bench_runtime
 
       - name: Compare -O3 with -O2
         run: build/bench_runtime --flags=-O3 --vs-flags=-O2 -n 5 --max-regression 10

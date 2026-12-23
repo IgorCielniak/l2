@@ -873,7 +873,7 @@ end
 # highlighting told, the changes counted.
 word buf-listen
     with b in
-        b @ Buf.tb@ q( b | 2drop drop dup b @ swap Buf.last! b @ swap hl-touch g_changes g_changes @ 1 + ! g_changed_at monotonic_ns ! ) tb_listen
+        b @ Buf.tb@ q( b | b @ Buf.lsp@ if b @ 4 pick 4 pick 4 pick 4 pick lsp-changed end 2drop drop dup b @ swap Buf.last! b @ swap hl-touch g_changes g_changes @ 1 + ! g_changed_at monotonic_ns ! ) tb_listen
     end
 end
 
@@ -910,6 +910,7 @@ word buf-retext
         b @ tb @ Buf.tb!
         b @ 1 Buf.hl_dirty!
         b @ buf-listen
+        b @ lsp-retext
         g_changes g_changes @ 1 + !
         all-wins
         with ws in
@@ -9985,6 +9986,9 @@ end
 # After :w: the buffer checked (an L2 file, with :set check) when its text
 # is not the one checked last.
 word check-written
+    cbuf lsp-saved
+    # (a file with a server: its diagnostics the server's)
+    cbuf lsp-of if ret end
     g_autocheck @ not if ret end
     cbuf l2-file? not if ret end
     cbuf Buf.diag_chg@ cbuf buf-seq != if check-start end
@@ -10551,6 +10555,8 @@ end
 # server is not running).
 word lsp-request
     with s k a n p b in
+        # (the buffer's changes first)
+        b @ if b @ lsp-flush-doc end
         s @ Ls.state@ dup LS_READY != swap LS_INIT != and k @ LQ_INIT != and if
             p @ if p @ json_free end 0 ret
         end
@@ -11559,17 +11565,362 @@ word lsp-reconsider
     end
 end
 
+# ---------------------------------------------------------------------------
+#  Language servers: positions (lines from 0, characters in UTF-8 bytes or
+#  UTF-16 units as the server counts them), the texts' changes
+
+#lsp-u8len [* | byte] -> [* | n]
+# The bytes of the UTF-8 character the byte starts (1 for one that does
+# not start one).
+word lsp-u8len
+    dup 240 >= if drop 4 ret end
+    dup 224 >= if drop 3 ret end
+    192 >= if 2 else 1 end
+end
+
+#lsp-u16-count [*, addr | len] -> [* | n]
+# The UTF-16 units of the UTF-8 text.
+word lsp-u16-count
+    0 0
+    with a n p c in
+        while p @ n @ < do
+            a @ p @ + c@
+            with b in
+                b @ 240 >= if c c @ 2 + ! else c c @ 1 + ! end
+                p p @ b @ lsp-u8len + !
+            end
+        end
+        c @
+    end
+end
+
+#lsp-u16-off [*, addr, len | units] -> [* | offset]
+# The byte offset of the UTF-16 unit in the UTF-8 text (its length past
+# its end).
+word lsp-u16-off
+    0 0
+    with a n ch p u in
+        while p @ n @ < u @ ch @ < and do
+            a @ p @ + c@
+            with b in
+                b @ 240 >= if u u @ 2 + ! else u u @ 1 + ! end
+                p p @ b @ lsp-u8len + !
+            end
+        end
+        p @ n @ min
+    end
+end
+
+#lsp-col [*, enc, tb, line | pos] -> [* | character]
+# The position's character on its line (in the server's units).
+word lsp-col
+    with enc tb l p in
+        tb @ l @ tb_line_start
+        with ls in
+            enc @ 8 == if p @ ls @ - ret end
+            tb @ ls @ p @ ls @ - tb_slice
+            with a n in a @ n @ lsp-u16-count a @ n @ str_free end
+        end
+    end
+end
+
+#lsp-pos-of [*, enc, tb | pos] -> [*, line | character]
+# The server's position of a place in the text.
+word lsp-pos-of
+    with enc tb p in
+        tb @ p @ tb_line_of
+        dup enc @ tb @ rot p @ lsp-col
+    end
+end
+
+#lsp-byte [*, enc, tb, line | character] -> [* | pos]
+# The place in the text of the server's position (at most its line's end;
+# past the last line, the text's end).
+word lsp-byte
+    with enc tb l ch in
+        l @ 0 < if 0 ret end
+        l @ tb @ tb_line_count >= if tb @ tb_len ret end
+        tb @ l @ tb_line_start tb @ l @ tb_line_end
+        with ls le in
+            enc @ 8 == if ls @ ch @ 0 max + le @ min ret end
+            tb @ ls @ le @ ls @ - tb_slice
+            with a n in
+                a @ n @ ch @ lsp-u16-off ls @ +
+                a @ n @ str_free
+            end
+        end
+    end
+end
+
+#lsp-text-pos [*, enc, addr, len | offset] -> [*, line | character]
+# The server's position of a byte offset in a text.
+word lsp-text-pos
+    with enc a n off in
+        0 0 0
+        with l ls i in
+            while i @ off @ < i @ n @ < and do
+                a @ i @ + c@ 10 == if l l @ 1 + ! ls i @ 1 + ! end
+                i i @ 1 + !
+            end
+            l @
+            enc @ 8 == if off @ ls @ - else a @ ls @ + off @ ls @ - lsp-u16-count end
+        end
+    end
+end
+
+#lsp-text-off [*, enc, addr, len, line | character] -> [* | offset]
+# The byte offset in a text of the server's position (at most its line's
+# end; past the last line, the text's end).
+word lsp-text-off
+    with enc a n l ch in
+        0 0
+        with k i in
+            while k @ l @ < i @ n @ < and do
+                a @ i @ + c@ 10 == if k k @ 1 + ! end
+                i i @ 1 + !
+            end
+            k @ l @ < if n @ ret end
+            a @ i @ + n @ i @ - 10 index_of_byte dup 0 < if drop n @ i @ - end
+            with ll in
+                enc @ 8 == if i @ ch @ 0 max ll @ min + ret end
+                a @ i @ + ll @ ch @ lsp-u16-off i @ +
+            end
+        end
+    end
+end
+
+#lsp-jpos [* | node] -> [*, line | character]
+# A Position's line and character.
+word lsp-jpos dup "line" json_get json_int swap "character" json_get json_int end
+
+#lsp-jbyte [*, ls, buf | position] -> [* | pos]
+# The place in the buffer's text of a Position.
+word lsp-jbyte
+    with s b p in s @ Ls.enc@ b @ Buf.tb@ p @ lsp-jpos lsp-byte end
+end
+
+#lsp-td [* | doc] -> [* | node]
+# {"uri": URI}.
+word lsp-td with d in json_new_object "uri" d @ Ldoc.uri@ d @ Ldoc.urin@ json_new_str json_set end end
+
+#lsp-vtd [* | doc] -> [* | node]
+# {"uri": URI, "version": VERSION}.
+word lsp-vtd with d in d @ lsp-td "version" d @ Ldoc.ver@ json_new_int json_set end end
+
+#lsp-uri-buf [*, uri | uri_len] -> [* | buf]
+# The buffer whose document has the URI, 0 for none.
+word lsp-uri-buf
+    with ua un in
+        g_bufs @ da_len upto
+            g_bufs @ swap da_get
+            dup lsp-doc dup if dup Ldoc.uri@ swap Ldoc.urin@ ua @ un @ streq else drop 0 end
+            if ret end
+            drop
+        end
+        0
+    end
+end
+
 #lsp-doc-open [* | buf] -> [*]
-word lsp-doc-open drop end
+# The buffer's document opened in its server (didOpen, with its text).
+word lsp-doc-open
+    with b in
+        b @ lsp-doc
+        with d in
+            d @ 0 == if ret end
+            d @ Ldoc.open@ d @ Ldoc.ls@ Ls.state@ LS_READY != or if ret end
+            d @ dup Ldoc.ver@ 1 + Ldoc.ver!
+            b @ Buf.tb@ tb_text
+            with ta tn in
+                d @ Ldoc.shadow@ strbuf_reset ta @ tn @ strbuf_append drop
+                d @ Ldoc.ls@ "textDocument/didOpen"
+                json_new_object "textDocument"
+                    d @ lsp-vtd "languageId" d @ Ldoc.lang@ d @ Ldoc.langn@ json_new_str json_set
+                    "text" ta @ tn @ json_new_str json_set
+                json_set
+                lsp-notify
+                ta @ tn @ str_free
+            end
+            d @ Ldoc.pend@ if d @ Ldoc.pend@ json_free end
+            d @ 1 Ldoc.open! d @ 0 Ldoc.full! d @ 0 Ldoc.pend! d @ 0 Ldoc.npend! d @ 1 Ldoc.dirty!
+        end
+    end
+end
+
+#lsp-arm [*] -> [*]
+# On a terminal: the changes sent, and the hints and tokens asked for,
+# 200 ms from now (unless that is set already).
+word lsp-arm
+    g_headless @ g_lsp_timer @ or if ret end
+    g_loop @ 200 0 q( drop 0 g_lsp_timer! lsp-flush-all lsp-refresh-all ) ev_timer g_lsp_timer!
+end
+
+#lsp-go-full [* | doc] -> [*]
+# The document's whole text sent next, not its changes.
+word lsp-go-full
+    with d in
+        d @ Ldoc.pend@ if d @ Ldoc.pend@ json_free end
+        d @ 0 Ldoc.pend! d @ 0 Ldoc.npend! d @ 1 Ldoc.full!
+    end
+end
+
+#lsp-changed [*, buf, pos, deleted, ins | ins_len] -> [*]
+# A change of the buffer's text (its listener's): for its server, as a
+# range of the text as the server has it and the text there (once 64
+# wait, or for a server that takes whole texts: the whole text).
+word lsp-changed
+    with b pos dl ia na in
+        b @ Buf.lsp@
+        with d in
+            d @ Ldoc.open@ not if ret end
+            d @ Ldoc.ls@ Ls.sync@
+            with sy in
+                sy @ 0 == if ret end
+                lsp-arm
+                d @ 1 Ldoc.dirty!
+                d @ Ldoc.full@ if ret end
+                sy @ 1 == d @ Ldoc.npend@ 64 >= or if d @ lsp-go-full ret end
+                d @ Ldoc.shadow@
+                with sb in
+                    d @ Ldoc.ls@ Ls.enc@ sb @ strbuf_str pos @ lsp-text-pos
+                    d @ Ldoc.ls@ Ls.enc@ sb @ strbuf_str pos @ dl @ + lsp-text-pos
+                    lsp_range
+                    with r in json_new_object "range" r @ json_set "text" ia @ na @ json_new_str json_set end
+                    d @ Ldoc.pend@ dup 0 == if drop json_new_array end swap json_push d @ swap Ldoc.pend!
+                    d @ dup Ldoc.npend@ 1 + Ldoc.npend!
+                    # (the server's text as it will be)
+                    pos @ sb @ strbuf_len min
+                    with p in
+                        p @ dl @ + sb @ strbuf_len min p @ -
+                        with k in
+                            sb @ strbuf_data p @ + dup k @ + sb @ strbuf_len p @ - k @ - memmove
+                            sb @ sb @ strbuf_len k @ - strbuf_truncate drop
+                        end
+                        sb @ p @ ia @ na @ strbuf_insert drop
+                    end
+                end
+            end
+        end
+    end
+end
+
+#lsp-retext [* | buf] -> [*]
+# The buffer's text replaced by another (:e!): the whole of it sent next.
+word lsp-retext
+    lsp-doc
+    dup 0 == if drop ret end
+    dup Ldoc.open@ if lsp-go-full lsp-arm else drop end
+end
+
+#lsp-flush-doc [* | buf] -> [*]
+# The buffer's changes not sent yet sent (didChange).
+word lsp-flush-doc
+    with b in
+        b @ lsp-doc
+        with d in
+            d @ 0 == if ret end
+            d @ Ldoc.open@ not if ret end
+            d @ Ldoc.full@ not d @ Ldoc.pend@ 0 == and if ret end
+            d @ dup Ldoc.ver@ 1 + Ldoc.ver!
+            d @ Ldoc.full@ if
+                d @ Ldoc.pend@ if d @ Ldoc.pend@ json_free end
+                b @ Buf.tb@ tb_text
+                with ta tn in
+                    json_new_array json_new_object "text" ta @ tn @ json_new_str json_set json_push d @ swap Ldoc.pend!
+                    d @ Ldoc.shadow@ strbuf_reset ta @ tn @ strbuf_append drop
+                    ta @ tn @ str_free
+                end
+            end
+            d @ Ldoc.ls@ "textDocument/didChange"
+            json_new_object "textDocument" d @ lsp-vtd json_set "contentChanges" d @ Ldoc.pend@ json_set
+            lsp-notify
+            d @ 0 Ldoc.pend! d @ 0 Ldoc.npend! d @ 0 Ldoc.full!
+        end
+    end
+end
 
 #lsp-flush-all [*] -> [*]
-word lsp-flush-all end
+# Every buffer's changes not sent yet sent.
+word lsp-flush-all
+    g_bufs @ da_len upto g_bufs @ swap da_get lsp-flush-doc end
+end
+
+#lsp-saved [* | buf] -> [*]
+# After :w: the buffer's server told (didSave; its text too when it asks
+# for it), the buffer given one when its file is new.
+word lsp-saved
+    with b in
+        b @ Buf.lsp@ 0 == if b @ Buf.seen@ if b @ lsp-attach end ret end
+        b @ lsp-flush-doc
+        b @ lsp-doc
+        with d in
+            d @ Ldoc.open@ not if ret end
+            json_new_object "textDocument" d @ lsp-td json_set
+            d @ Ldoc.ls@ Ls.caps@ "textDocumentSync" json_get "save" json_get "includeText" json_get json_bool if
+                b @ Buf.tb@ tb_text
+                with ta tn in "text" ta @ tn @ json_new_str json_set ta @ tn @ str_free end
+            end
+            with ps in d @ Ldoc.ls@ "textDocument/didSave" ps @ lsp-notify end
+        end
+    end
+end
+
+#lsp-one-line [*, addr | len] -> [*, addr | len]
+# The text with its newlines as spaces (a new string).
+word lsp-one-line
+    str_copy
+    with a n in
+        n @ upto a @ swap + dup c@ dup 10 == swap 13 == or if 32 c! else drop end end
+        a @ n @ rtrim
+    end
+end
+
+#lsp-on-diags [*, ls | params] -> [*]
+# textDocument/publishDiagnostics: the buffer's diagnostics, as the
+# compiler's are shown (the place underlined, the message under the
+# windows, ]d [d).
+word lsp-on-diags
+    with s p in
+        p @ "uri" json_get json_str lsp-uri-buf
+        with b in
+            b @ 0 == if ret end
+            b @ lsp-of s @ != if ret end
+            b @ diags-clear
+            p @ "diagnostics" json_get
+            with ds in
+                ds @ json_len upto
+                    ds @ swap json_at
+                    with dj in
+                        Diag.size halloc
+                        with dg in
+                            dj @ "range" json_get
+                            with r in
+                                s @ b @ r @ "start" json_get lsp-jbyte s @ b @ r @ "end" json_get lsp-jbyte
+                                with sp ep in
+                                    b @ Buf.tb@ sp @ tb_line_of
+                                    with l in
+                                        dg @ l @ Diag.line!
+                                        dg @ sp @ b @ Buf.tb@ l @ tb_line_start - Diag.col!
+                                        ep @ b @ Buf.tb@ l @ tb_line_end min sp @ - 1 max dg @ swap Diag.len!
+                                    end
+                                end
+                            end
+                            dj @ "severity" json_get json_int dup 0 == if drop 1 end 3 min dg @ swap Diag.sev!
+                            dj @ "message" json_get json_str lsp-one-line dg @ swap Diag.msgn! dg @ swap Diag.msg!
+                            dg @ 0 Diag.frep! dg @ 0 Diag.frepn! dg @ 0 Diag.fline! dg @ 0 Diag.fcol! dg @ 0 Diag.flen!
+                            b @ Buf.diags@ dg @ da_push b @ swap Buf.diags!
+                        end
+                    end
+                end
+                b @ lsp-doc Ldoc.djs@ strbuf_reset ds @ json_emit drop
+            end
+            b @ b @ buf-seq Buf.diag_chg!
+        end
+    end
+end
 
 #lsp-refresh-all [*] -> [*]
 word lsp-refresh-all end
-
-#lsp-on-diags [*, ls | params] -> [*]
-word lsp-on-diags 2drop end
 
 #lsp-apply-wsedit [*, ls | edit] -> [* | ok]
 word lsp-apply-wsedit 2drop 0 end

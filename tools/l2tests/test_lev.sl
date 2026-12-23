@@ -1766,6 +1766,48 @@ test "language servers: one that ends started again"
     __lev_init 0 !
 end
 
+#sync-same [*, keys | keys_len] -> [*]
+# The keys (then :w) on a.fk: the text the fake server has is the file's.
+word sync-same
+    with ka kn in
+        "a.fk" "é one bad\ntwo 😀 x\nthree meh\n" ka @ kn @ "\n:w\r" str_cat "6x40" lev
+        "a.fk.srv" read-scratch "a.fk" read-scratch assert-str=
+    end
+end
+
+test "language servers: the text's changes (as ranges, whole), didSave, didClose, diagnostics, ]d [d"
+    "" fake-lsp
+    # (the changes as ranges in UTF-16, the text the server has the buffer's)
+    "AXü\e" sync-same
+    "jAüy\e0ffré" sync-same
+    "jddpkJu" sync-same
+    ":%s/o/0/g\r" sync-same
+    ":%s/e/\\r/g\r" sync-same
+    "ggdGu^R" sync-same
+    "50ix\e" sync-same
+    lsp-log "didOpen v1\n" assert-contains lsp-log "didChange v2\n" assert-contains lsp-log "didSave\n" assert-contains
+    # (more than 64 changes at once: the whole text)
+    ":%s/x/yy/g\r" sync-same
+    # (whole texts, for a server that wants them)
+    "--full" fake-lsp
+    "AXü\e" sync-same
+    "jddp" sync-same
+    # (:bd: didClose)
+    "" fake-lsp
+    "a.fk" "x\n" ":e t.txt\r:bd a.fk\r" "6x40" lev lsp-log "didClose\n" assert-contains
+    # (diagnostics: the message on the cursor's line, ]d [d)
+    "a.fk" "x bad\nok\nyy meh\n" "" "6x40" lev last-row "bad word" assert-str=
+    "a.fk" "x bad\nok\nyy meh\n" "]d" "6x40" lev last-row "meh word" assert-str= out "3:4" assert-contains
+    "a.fk" "x bad\nok\nyy meh\n" "G[d" "6x40" lev out "1:3" assert-contains
+    "a.fk" "x bad\nok\nyy meh\n" ":l2 cbuf Buf.diags@ da_len puti\r" "6x40" lev last-row "2" assert-str=
+    # (as the text changes)
+    "a.fk" "x\n" "obad\e" "6x40" lev last-row "bad word" assert-str=
+    "a.fk" "x bad\n" "dd" "6x40" lev last-row "" assert-str=
+    # (a diagnostic's place underlined: undercurl, red, tui.sl's 576)
+    "a.fk" "x bad\n" "" 0 5 cell-attr-keys "6x40" lev last-row "576" assert-str=
+    __lev_init 0 !
+end
+
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

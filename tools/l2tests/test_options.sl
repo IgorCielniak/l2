@@ -208,6 +208,34 @@ test "--dump-ir prints the SSA form of -O3"
     out+err "[ir] word" assert-not-contains
 end
 
+test-each "-O3 with an option its SSA form does not write: a note" ( "--coverage" ) ( "--check-rstack" ) ( "--check-dstack" ) ( "--annotate-asm" )
+    l2s-only
+    with a an in
+        "o3n" prog "-O3 --no-artifact " a @ an @ str_cat build
+        code 0 assert=
+        err "[note] -O3 has no effect with " a @ an @ str_cat ": the program is compiled as with -O2\n" str_cat assert-contains
+        "o3n" prog "-O2 --no-artifact " a @ an @ str_cat build
+        err "[note]" assert-not-contains
+    end
+end
+
+test-each "-O3 with an option it works with: no note, the SSA form" ( "--profile" ) ( "--crash-handler" ) ( "--leak-check" )
+    l2s-only
+    with a an in
+        "o3w" prog "-O3 --ir-report --no-artifact " a @ an @ str_cat build
+        code 0 assert=
+        err "[note]" assert-not-contains
+        err "[ir] sq: compiled" assert-contains
+    end
+end
+
+test "-O3 --check: no note"
+    l2s-only
+    "o3c" prog "-O3 --check" build
+    code 0 assert=
+    out+err "[note]" assert-not-contains
+end
+
 # ---------------------------------------------------------------------------
 #  The optimizer's switches: other code, the same output
 # ---------------------------------------------------------------------------

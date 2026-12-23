@@ -7,6 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: `-O3` works with `--profile` and `--leak-check` (it was silently `-O2`
+  with them; a leak's call chain names a register body `wr_X` as `X`, and
+  leak-check builds make no tail jumps at any level). With `--coverage`,
+  `--annotate-asm`, `--check-rstack` and `--check-dstack`, whose code is the
+  parse's, it is still `-O2`, and a note says so.
 - l2s: `--crash-handler` puts `--stack-guard`'s guard pages below the stacks
   too. Without them a data stack overflow wrote over the handler's tables
   and the program's data below the stack before it faulted, and the report

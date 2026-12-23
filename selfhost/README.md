@@ -246,7 +246,9 @@ assembler (`ld` links a program that calls C functions, with libc and libm).
   the copies of small words on, each definition goes through it (a word whose
   stack effect it knows takes its arguments and gives its results in
   registers, called from the others with them), else its code is the ops'
-  as at `-O2`; `--ir-report` says for each what came of it and `--dump-ir`
+  as at `-O2` (with `--coverage`, `--annotate-asm`, `--check-rstack` and
+  `--check-dstack`, whose code is the parse's, a note says so; `--profile`
+  and `--leak-check` take it); `--ir-report` says for each what came of it and `--dump-ir`
   prints the form, and l2c's testing switches (`L2_IR_OFF`, `L2_IR_SKIP`,
   `L2_IR_REGS`, `L2_IR_NO_REGISTER_CALLS`, `L2_IR_VERIFY`) are taken.  Its
   code is main.c's, in L2 (`selfhost/l2s_ssa_c.sl`, translated once and

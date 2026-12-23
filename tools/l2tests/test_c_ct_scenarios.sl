@@ -24,24 +24,38 @@ word scenarios
 end
 
 #first-error [*, addr | len] -> [*, addr | len]
-# The first line of the text with "error" in it, in any case ("" when none
-# has).
+# The first line of the text that starts with "error" ("" when none
+# does).
 word first-error
     py-lines
     with sl in
-        ""
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get
-            2dup to_lower "error" contains? if 2swap 2drop else 2drop end
+        sl @ strlist_len upto
+            sl @ swap strlist_get
+            2dup "error" starts_with? if ret end
+            2drop
         end
+        ""
     end
 end
 
-#replay [*, scenario | i] -> [*, verdict, verdict_len, note | note_len]
+#recorded-text [*] -> [*, addr | len]
+# The last run as the golden records it: its verdict, the first error
+# line and the standard output, the scratch directory and the root
+# written as <scratch> and <root>.
+word recorded-text
+    code 0 == if "accepted" else "rejected" end
+    code -110 == if 2drop "timed out" end
+    "\n--- first error\n" str_cat err first-error str_cat
+    "\n--- stdout\n" str_cat out str_cat
+    rel-root "(?:<root>/)?build/l2tests/scratch/[0-9]+/[0-9]+" "<scratch>" re-sub
+end
+
+#replay [*, scenario | i] -> [*, addr | len]
 # Writes the scenario's files to a directory of their own (sI/src in the
 # scratch directory) and compiles its main file there into sI/build: the
 # verdict ("accepted" for exit status 0, else "rejected"; a compile that
-# runs past 120 seconds is rejected) and the first error line it printed.
+# runs past 120 seconds is "timed out"), with the first error line and the
+# standard output (recorded-text).
 word replay
     with sc i in
         "s" i @ int>s str_cat
@@ -64,21 +78,21 @@ word replay
                 "-o" cmd_arg out @ outn @ "p.asm" path_join cmd_arg "--emit-asm" cmd_arg
                 "--temp-dir" cmd_arg out @ outn @ cmd_arg
                 "-I" cmd_arg root cmd_arg "-I" cmd_arg "stdlib" root-path cmd_arg
+                "-W no-implicit-compile-only" args
                 120000 cmd_timeout run
-                code 0 == if "accepted" else "rejected" end
-                code -110 == if "timed out" else err first-error end
+                recorded-text
             end
         end
     end
 end
 
-#verdict-is-recorded [*, key, key_len, verdict, verdict_len, note | note_len] -> [*]
-# The verdict is the one recorded for the scenario in
+#verdict-is-recorded [*, key, key_len, text | text_len] -> [*]
+# The text is the one recorded for the scenario in
 # tools/goldens/test_c_ct_scenarios.json (recorded instead under
 # L2_UPDATE_GOLDENS=1); a failure shows the key and the error line, and
 # does not end the test.
 word verdict-is-recorded
-    with k kn v vn e en in
+    with k kn v vn in
         "L2_UPDATE_GOLDENS" env-set? if "test_c_ct_scenarios" k @ kn @ v @ vn @ golden ret end
         "test_c_ct_scenarios" golden-doc k @ kn @ json_get
         dup 0 == if
@@ -91,8 +105,7 @@ word verdict-is-recorded
         with r rn in
             v @ vn @ r @ rn @
             "tools/goldens/test_c_ct_scenarios.json"
-            k @ kn @ en @ if ": " str_cat e @ en @ str_cat end
-            _l2t_streq
+            k @ kn @ _l2t_streq
         end
     end
 end

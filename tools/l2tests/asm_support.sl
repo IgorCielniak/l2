@@ -1,5 +1,5 @@
 # asm_support - what test_own_asm.sl and test_x86_encoder.sl share: random
-# instructions of the kinds the compilers write (the hand-written cases),
+# instructions of the kinds the compiler writes (the hand-written cases),
 # for comparing the own assembler's encodings with NASM's
 #
 #   import ./asm_support.sl
@@ -271,7 +271,7 @@ word ra-kind
 end
 
 #random-instructions [*, seed | count] -> [* | sl]
-# COUNT random instructions of the kinds the compilers write, from the
+# COUNT random instructions of the kinds the compiler writes, from the
 # seed: an instruction's size is 8 bytes half the time, else 4, 2 or 1; its
 # immediate one of IMMS fitting the size; its kind one of 20 (moves, ALU
 # operations, test, lea, unary operations, imul, shifts, movzx and movsx,

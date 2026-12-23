@@ -4,15 +4,15 @@
 # report (status, stdout, stderr, the checkout's path as <root>) is the one
 # recorded in tools/goldens/test_lints.json.
 #
-#   build/l2c tools/l2tests/test_lints.sl -o build/l2tests/test_lints
+#   selfhost/l2s tools/l2tests/test_lints.sl -o build/l2tests/test_lints
 #   build/l2tests/test_lints
 
 import ./support.sl
 import json.sl
 
 #lint-in [*, dir, dir_len, args | args_len] -> [*]
-# Runs l2c in DIR with the arguments (split at spaces): code, out and err
-# are its results.
+# Runs the compiler under test in DIR with the arguments (split at
+# spaces): code, out and err are its results.
 word lint-in
     with d dn a an in
         d @ dn @ l2c-in a @ an @ args run
@@ -210,24 +210,38 @@ test "did you mean, and a fix"
 end
 
 #explain-codes [*] -> [* | sl]
-# Every code --explain knows: the codes of main.c's table (between its
-# DIAGNOSTIC EXPLAIN markers).
+# Every code --explain knows: the codes of selfhost/l2s.sl's table (its
+# dg-explain literal, between its DIAGNOSTIC EXPLAIN markers: a line
+# "~~~ CODE" before each code's text, so "~~~ " after the literal's quote
+# or a \n escape, the code up to the next \n).
 word explain-codes
-    "main.c" root-path file_read not if 2drop strlist_new ret end
+    "selfhost/l2s.sl" root-path file_read not if 2drop strlist_new ret end
     with src srcn in
         src @ srcn @ "BEGIN DIAGNOSTIC EXPLAIN" index_of
         src @ srcn @ "END DIAGNOSTIC EXPLAIN" index_of
         with from to in
-            src @ from @ + to @ from @ - lines
-            with sl in
+            from @ 0 < to @ from @ < or if strlist_new ret end
+            src @ from @ + to @ from @ -
+            with t tn in
+                t @ tn @ "word dg-explain" index_of
                 strlist_new
-                sl @ strlist_len for
-                    sl @ sl @ strlist_len r@ - strlist_get
-                    with a n in
-                        a @ n @ "    {\"" starts_with? a @ n @ "\"," ends_with? and if
-                            a @ 6 + n @ 8 - strlist_push
+                with at sl in
+                    at @ 0 < if sl @ ret end
+                    begin
+                        t @ tn @ "~~~ " at @ index_of_from
+                        dup 0 < if drop sl @ ret end
+                        with i in
+                            i @ 4 + at swap !
+                            i @ 1 >= if t @ i @ + 1 - c@ '"' == else 0 end
+                            i @ 2 >= if t @ i @ + 2 - 2 "\\n" streq else 0 end or if
+                                t @ tn @ "\\n" i @ index_of_from
+                                dup i @ 4 + > if
+                                    sl @ t @ i @ + 4 + 2 pick i @ - 4 - strlist_push sl swap !
+                                    at swap !
+                                else drop end
+                            end
                         end
-                    end
+                    again
                 end
             end
         end

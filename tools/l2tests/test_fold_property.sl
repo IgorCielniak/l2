@@ -2,11 +2,11 @@
 # the stdlib's foldable words give the same results folded (the default
 # build computes them while compiling), unfolded (--no-folding: at run
 # time), unoptimized (-O0) and at compile time (main run by a
-# `compile-time main` directive: l2c's VM, l2s's own code), and those results are what x86-64 gives (each word is
-# modelled here); the folded build leaves no arithmetic instruction in the
-# expressions' words.  The compiler is the one under test (support.sl's
-# l2c-path: L2C, L2_TARGET).  Divisors are never 0 or -1 (those trap, as
-# in C).
+# `compile-time main` directive), and those results are what x86-64
+# gives (each word is modelled here); the folded build leaves no
+# arithmetic instruction in the expressions' words.  The compiler is the
+# one under test (support.sl's l2c-path: L2C, L2_TARGET).  Divisors are
+# never 0 or -1 (those trap, as in C).
 #
 # The expressions are tools/test_fold_property.py's: made from Python's
 # random.Random(seed) (mt.sl, pyrandom.sl).  The default seed is fixed, so
@@ -379,7 +379,7 @@ end
 # the test.
 word fold-build
     with s sn f fn in
-        "l2c" f @ fn @ "-" "_" replace 32 split_char "" join str_cat
+        "b" f @ fn @ "-" "_" replace 32 split_char "" join str_cat
         with tag tagn in
             f @ fn @ "--no-artifact" contains?
             with ct in

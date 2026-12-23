@@ -20,7 +20,7 @@
 # instructions with any nasm (`xchg a, b` of two registers may be NASM's
 # `xchg b, a`, which NASM 3 writes the other way round).
 #
-#   build/l2c tools/l2tests/test_own_asm.sl -o build/l2tests/test_own_asm
+#   selfhost/l2s tools/l2tests/test_own_asm.sl -o build/l2tests/test_own_asm
 #   build/l2tests/test_own_asm
 #   L2_OWN_ASM_SEED=7 L2_OWN_ASM_COUNT=10000 build/l2tests/test_own_asm 'random*'
 #
@@ -351,7 +351,7 @@ word emit-asm
 end
 
 #nasm-asm [*, asm, asm_len, data | data_len] -> [*, addr | len]
-# The program's assembly for `nasm -f bin`, as the compilers run NASM: bits
+# The program's assembly for `nasm -f bin`, as the compiler runs NASM: bits
 # 64, smartalign's p6 alignment, its .text, .data and .bss at the
 # executable's addresses (data) and aligned to 1, without .note sections,
 # globals and externs.

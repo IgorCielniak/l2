@@ -2,8 +2,7 @@
 # Each snippet runs in the VM of the target's eval library (eval_program,
 # which runs `main` at compile time, called by a host program built with
 # the compiler under test and linked with lib-so) and its printed output
-# must be the one recorded in tools/goldens/test_c_vm_parity.json, l2c's
-# output from when it agreed with the Python compiler's VM (since removed).
+# must be the one recorded in tools/goldens/test_c_vm_parity.json.
 # After a deliberate change, record it again and review the diff:
 #
 #   L2_UPDATE_GOLDENS=1 build/l2tests/test_c_vm_parity
@@ -11,11 +10,13 @@
 #
 # Snippets are grouped per word; a snippet is (name, prelude, body): the
 # prelude holds helper definitions (immediate words for the parser words),
-# the body prints its results with puti/puts/cr.  Also: main.c's list of
-# compile-time-only built-ins, a running program refused them, cimport's
-# declarations of a header, and an empty stack is an error.
+# the body prints its results with puti/puts/cr.  Also: the built-ins a
+# runtime word cannot call (the compiler refuses them) are the recorded
+# ones, every built-in has a snippet, a running program's eval refuses
+# them, cimport reads the system's headers, and an empty stack is an
+# error.
 #
-#   build/l2c tools/l2tests/test_c_vm_parity.sl -o build/l2tests/test_c_vm_parity
+#   selfhost/l2s tools/l2tests/test_c_vm_parity.sl -o build/l2tests/test_c_vm_parity
 #   build/l2tests/test_c_vm_parity
 
 import ./support.sl
@@ -1018,72 +1019,62 @@ word table
 end
 
 #not-compared [*] -> [* | sl]
-# Words main.c implements that are not CT API words of their own here.
+# Built-ins that are not CT API words of their own here.
 # _meta-runtime-source is internal (behind stdlib meta-runtime-get-source;
-# test_c_ct_scenarios covers it).
+# test_c_ct_scenarios covers it); and, or, band, bor, shl, shr, neg, abs,
+# min, max, @ and ! are the stdlib's words (selfhost/l2s.sl's
+# stdlib-only?: no built-in without the stdlib's definition).
 word not-compared
     strlist_new "eval_program" strlist_push "_meta-runtime-source" strlist_push
+    "and or band bor shl shr neg abs min max @ !" split_ws strlist_extend
 end
 
 # ---------------------------------------------------------------------------
-#  main.c's built-ins
+#  The compiler's built-ins
 # ---------------------------------------------------------------------------
 
-#main-c [*] -> [*, addr | len]
-# main.c's text.
-word main-c "main.c" root-path file_read drop end
-
-#c-words [*] -> [* | sl]
-# The words main.c registers as compile-time intrinsics
-# (register_ct_intrinsic(dict, "NAME", ...)), in its order.
-word c-words
-    main-c strlist_new 0
-    with t tn sl at in
-        begin
-            t @ tn @ "register_ct_intrinsic(dict, \"" at @ index_of_from
-            dup 0 < if drop break end
-            29 + at swap !
-            t @ tn @ "\"" at @ index_of_from
-            dup 0 < if drop break end
-            dup at @ > if
-                sl @ t @ at @ + 2 pick at @ - strlist_push sl swap !
-            end
-            1 + at swap !
-        again
+#builtins [*] -> [* | sl]
+# The compiler's compile-time built-ins: the names selfhost/l2s.sl's
+# ct-builtin-id matches (its `["NAME"] => ID` clauses, up to the word's
+# end), in its order (the test fails when it has none).
+word builtins
+    "selfhost/l2s.sl" root-path file_read not if 2drop "cannot read selfhost/l2s.sl" fail-test strlist_new ret end
+    strlist_new
+    with t tn sl in
+        t @ tn @ "\nword ct-builtin-id\n" index_of
+        dup 0 < if drop "selfhost/l2s.sl has no ct-builtin-id" fail-test sl @ ret end
+        t @ tn @ "\nend\n" 4 pick index_of_from
+        with at to in
+            to @ 0 < if "selfhost/l2s.sl's ct-builtin-id has no end" fail-test sl @ ret end
+            begin
+                t @ tn @ "[\"" at @ index_of_from
+                dup 0 < over to @ > or if drop break end
+                2 +
+                t @ tn @ "\"] => " 4 pick index_of_from
+                dup 0 < over to @ > or if 2drop break end
+                # (the name: from past its [" up to its "]; the next search
+                # from there)
+                dup at swap !
+                over - swap t @ + swap
+                sl @ -rot strlist_push sl swap !
+            again
+        end
+        sl @ strlist_len 0 == if "selfhost/l2s.sl's ct-builtin-id names no built-in" fail-test end
         sl @
     end
 end
 
-#ct-only-listed [*] -> [* | sl]
-# The string literals of main.c's l2_ct_only_words (up to its NULL): its
-# built-ins a running program cannot call (the ones the Python compiler
-# marked compile-only), escapes as they are written.
-word ct-only-listed
-    main-c strlist_new
-    with t tn sl in
-        t @ tn @ "l2_ct_only_words[] = {" index_of
-        dup 0 < if drop "no l2_ct_only_words in main.c" fail-test 0 end
-        t @ tn @ "NULL" 4 pick index_of_from
-        dup 0 < if drop "no NULL after l2_ct_only_words" fail-test 0 end
-        with from to in
-            from @
-            while dup to @ < do
-                dup t @ + c@ 34 == if
-                    # [start j]: the string from start up to its closing quote
-                    1 + dup
-                    while dup to @ < if dup t @ + c@ 34 != else 0 end do
-                        dup t @ + c@ 92 == if 2 + else 1 + end
-                    end
-                    # (an unterminated string at the table's end is no item)
-                    dup to @ < if
-                        sl @ t @ 3 pick + 2 pick 4 pick - strlist_push sl swap !
-                    end
-                    nip 1 +
-                else 1 + end
-            end
-            drop
+#refused? [*, name | name_len] -> [* | flag]
+# Whether the compiler refuses a runtime word's call of the built-in
+# (compiling `word f NAME end` called by main, with the stdlib, it reports
+# "word 'NAME' is compile-time only and cannot be used at runtime").
+word refused?
+    with n nn in
+        "refused.sl" "import stdlib.sl\nword f " n @ nn @ str_cat " end\nword main f 0 end\n" str_cat write-scratch
+        with p pn in
+            l2c p @ pn @ cmd_arg "--no-artifact --no-cache" args 300000 cmd_timeout run
+            out+err "word '" n @ nn @ str_cat "' is compile-time only and cannot be used at runtime" str_cat contains?
         end
-        sl @
     end
 end
 
@@ -1125,17 +1116,23 @@ word show
     end
 end
 
-test "the compile-time-only built-ins"
-    ct-only-listed
-    with listed in
-        # (listed but not a built-in)
-        listed @ c-words minus show "" assert-str=
-        "test_c_vm_parity" "compile-only built-ins" listed @ uniq show golden
+@timeout 600000
+test "the built-ins a runtime word cannot call"
+    strlist_new
+    with sl in
+        builtins
+        with all in
+            all @ strlist_len upto
+                all @ swap strlist_get
+                2dup refused? if sl @ -rot strlist_push sl swap ! else 2drop end
+            end
+        end
+        "test_c_vm_parity" "compile-only built-ins" sl @ uniq show golden
     end
 end
 
 test "every built-in has a snippet"
-    c-words table 2drop minus not-compared minus show "" assert-str=
+    builtins table 2drop minus not-compared minus show "" assert-str=
 end
 
 # ---------------------------------------------------------------------------
@@ -1243,8 +1240,7 @@ end
 # since), under golden-record's lock, written as golden-record writes it.
 word prune-goldens
     "L2_UPDATE_GOLDENS" env-set? not if ret end
-    strlist_new "compile-only built-ins" strlist_push
-    "cimport tests/general/cimport_structs.h" strlist_push table 2drop strlist_extend
+    strlist_new "compile-only built-ins" strlist_push table 2drop strlist_extend
     with keep in
         "build/l2tests/goldens-test_c_vm_parity.lock" root-path drop 0x80241 420 syscall.open
         with fd in
@@ -1332,53 +1328,21 @@ end
     err "word 'list-new' is compile-time only and cannot be used at runtime" assert-contains
 end
 
-#declarations [*, harness, harness_len, header | header_len] -> [*, addr | len]
-# The harness's declarations for the header: its nonempty output lines,
-# each with its newline.
-word declarations
-    2swap cmd_new -rot cmd_arg 300000 cmd_timeout run
-    code 0 assert=
-    out lines
-    with sl in
-        "" sl @ strlist_len upto
-            sl @ swap strlist_get dup if str_cat "\n" str_cat else 2drop end
-        end
-    end
-end
-
-@timeout 900000
-test "cimport's declarations"
-    # cimport turns a header into extern, cstruct, cunion and const lines
-    # (main.c's parser built into a small harness with cc): the checkout's
-    # header as recorded, the system's (which vary between machines) read
-    # without failing.
-    "cc" have? not if "needs cc" skip-test end
-    "harness.c" "#include \"" "main.c" root-path str_cat "\"
-int main(int argc, char **argv) {
-    char *d = c_header_declarations(argv[1]);
-    fputs(d ? d : \"\", stdout);
-    return d ? 0 : 1;
-}
-" str_cat write-scratch
-    with h hn in
-        "cc" cmd_new "-w" cmd_arg "-DL2_AS_LIBRARY" cmd_arg h @ hn @ cmd_arg
-        "-o" cmd_arg "harness" scratch-path cmd_arg "-ldl" cmd_arg "-lm" cmd_arg 900000 cmd_timeout run
-        code 0 != if "the harness did not build:\n" err str_cat fail-test end
-    end
-    "harness" scratch-path "tests/general/cimport_structs.h" root-path declarations
-    with d dn in
-        "test_c_vm_parity" "cimport tests/general/cimport_structs.h" d @ dn @ golden
-    end
+@timeout 300000
+test "cimport reads the system's headers"
+    # (they vary between machines: each one there is read, its program
+    # compiled, without failing)
     "math.h string.h stdio.h stdlib.h pthread.h" 32 split_char
     with headers in
         headers @ strlist_len upto
             headers @ swap strlist_get "/usr/include/" 2swap str_cat
             2dup exists? if
-                "harness" scratch-path 2swap declarations
-                with d dn in
-                    d @ dn @ "extern " starts_with? d @ dn @ "cstruct " starts_with? or
-                    d @ dn @ "cunion " starts_with? or d @ dn @ "const " starts_with? or
-                    assert-true
+                with h hn in
+                    "header.sl" "cimport \"" h @ hn @ str_cat "\"\nword main 0 end\n" str_cat write-scratch
+                    with p pn in
+                        l2c p @ pn @ cmd_arg "--no-artifact --no-cache" args 300000 cmd_timeout run
+                        code 0 != if "cimport of " h @ hn @ str_cat " failed:\n" str_cat out+err str_cat fail-test end
+                    end
                 end
             else 2drop end
         end

@@ -8,7 +8,7 @@
 # settings, an empty stdin and the build directory in the scratch
 # directory.
 #
-#   build/l2c tools/l2tests/test_ct_run_native.sl -o build/l2tests/test_ct_run_native
+#   selfhost/l2s tools/l2tests/test_ct_run_native.sl -o build/l2tests/test_ct_run_native
 #   build/l2tests/test_ct_run_native
 
 import ./tools_support.sl
@@ -173,12 +173,12 @@ test-each "--leak-check tracks mmap system calls"
     end
 end
 
-# (in main, or in raw_munmap <- main: l2c copies the small :asm word into
-# main, l2s keeps it a call under --leak-check)
+# (in raw_munmap <- main: the small :asm word stays a call under
+# --leak-check)
 test "--leak-check reports an munmap of memory the program did not map"
     mmap-prelude "bad_unmap" "4294967296 4096 raw_munmap" 1 leak-case
-    "munmap of 0x100000000 \\(4096 bytes\\), which the program did not map, in (raw_munmap <- )?main\n"
-    assert-match
+    "munmap of 0x100000000 (4096 bytes), which the program did not map, in raw_munmap <- main\n"
+    assert-contains
 end
 
 # The dynamic loader's and libc's own mappings are not the program's.

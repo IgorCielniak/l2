@@ -1,6 +1,5 @@
 # The stack check of the compiler under test (support.sl's l2c-path) warns
-# as recorded in tools/goldens/test_c_stack_check.json (l2c's warnings from
-# when they matched the Python compiler's, since removed): the data stack
+# as recorded in tools/goldens/test_c_stack_check.json: the data stack
 # analysis ("warning: stack effect: ..."), the call-site checks
 # ("[stack-check] ...", "[extern-type-check] ...") and the return stack
 # analysis ("warning: return stack: ...", --check-rstack).  The files are
@@ -13,9 +12,10 @@
 # checked.
 #
 # Also: the compiler's table of the compile-time built-ins' effects
-# (main.c's ct_effect_table) is the one docs/compile_time_reference.txt documents.
+# (selfhost/l2s.sl's ct-effects) is the one
+# docs/compile_time_reference.txt documents.
 #
-#   build/l2c tools/l2tests/test_c_stack_check.sl -o build/l2tests/test_c_stack_check
+#   selfhost/l2s tools/l2tests/test_c_stack_check.sl -o build/l2tests/test_c_stack_check
 #   build/l2tests/test_c_stack_check
 
 import ./parity_support.sl
@@ -87,44 +87,43 @@ word documented-rows
 end
 
 #table-rows [*] -> [* | sl]
-# The rows of main.c's ct_effect_table (`{"name", in, out}` between its
-# opening and the next "};"), the last for a name.
+# The rows of the compiler's table (selfhost/l2s.sl's ct-effects literal,
+# between its CT EFFECTS markers: "NAME IN OUT" items between \n escapes),
+# the first for a name, as ct-effect finds it.
 word table-rows
-    "main.c" root-path file_read not if 2drop "cannot read main.c" fail-test strlist_new ret end
+    "selfhost/l2s.sl" root-path file_read not if 2drop "cannot read selfhost/l2s.sl" fail-test strlist_new ret end
     with src srcn in
-        src @ srcn @ "ct_effect_table[] = {" index_of
-        dup 0 < if drop "main.c has no ct_effect_table" fail-test strlist_new ret end
-        src @ over + srcn @ 2 pick - "};" index_of
-        swap src @ + swap
+        src @ srcn @ "# BEGIN CT EFFECTS" index_of
+        src @ srcn @ "# END CT EFFECTS" index_of
+        with from to in
+            from @ 0 < to @ from @ < or if "selfhost/l2s.sl has no CT EFFECTS table" fail-test strlist_new ret end
+            src @ from @ + to @ from @ -
+        end
     end
-    "\\{(\"(?:[^\"\\\\]|\\\\.)*\"), (\\d+), (\\d+)\\}" 0 regex_compile
-    strlist_new strlist_new 0
-    with t tn re names rows at in
-        # every row, in order
-        begin
-            re @ t @ tn @ at @ regex_search_from not if break end
-            re @ 0 regex_group nip at swap !
-            re @ 1 regex_group over - swap t @ + swap json_parse json_str
-            2dup names @ -rot strlist_push names swap !
-            re @ 2 regex_group over - swap t @ + swap parse_int drop
-            re @ 3 regex_group over - swap t @ + swap parse_int drop
-            row rows @ -rot strlist_push rows swap !
-        again
-        re @ regex_free
-        # (the last row for a name is the one kept)
-        strlist_new strlist_new
-        with kept seen in
-            names @ strlist_len for
-                names @ strlist_len r@ -
-                with i in
-                    seen @ names @ i @ strlist_get strlist_has? not if
-                        seen @ names @ i @ strlist_get strlist_push seen swap !
-                        kept @ rows @ i @ strlist_get strlist_push kept swap !
+    with t tn in
+        t @ tn @ "word ct-effects\n    \"" index_of
+        dup 0 < if drop "selfhost/l2s.sl has no ct-effects literal" fail-test strlist_new ret end
+        21 +
+        t @ tn @ "\"" 4 pick index_of_from
+        dup 0 < if 2drop "selfhost/l2s.sl's ct-effects literal is not closed" fail-test strlist_new ret end
+        over - swap t @ + swap
+    end
+    "\\n" split strlist_new strlist_new
+    with items names rows in
+        items @ strlist_len upto
+            items @ swap strlist_get split_ws
+            with f in
+                f @ strlist_len 3 == if
+                    names @ f @ 0 strlist_get strlist_has? not if
+                        names @ f @ 0 strlist_get strlist_push names swap !
+                        rows @ f @ 0 strlist_get
+                        f @ 1 strlist_get parse_int drop f @ 2 strlist_get parse_int drop
+                        row strlist_push rows swap !
                     end
                 end
             end
-            kept @ strlist_sort
         end
+        rows @ strlist_sort
     end
 end
 
@@ -133,7 +132,7 @@ end
 word show join-lines end
 
 test "the effect table is the documented one"
-    # (when they differ, main.c's ct_effect_table rows are to be regenerated
+    # (when they differ, selfhost/l2s.sl's ct-effects items are to be made
     # as the expected text shows them)
     table-rows show documented-rows show assert-str=
 end

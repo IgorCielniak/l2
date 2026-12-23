@@ -2,9 +2,9 @@
 # (support.sl's l2c-path): every rule must be pinned by a test.
 #
 # For each rule of the peephole passes and the asm text pass (their names,
-# read from main.c: its peephole_rules table, a rule named by its pattern's
-# two words; its literal_rules table, `K WORD`; and the names its other
-# rules ask opt_rule_off for), the programs with an .asm.golden file
+# read from selfhost/l2s.sl: its word rules, a rule named by its pattern's
+# two words; its literal rules, `K WORD`; and the names its other rules
+# ask rc-rule-off? for), the programs with an .asm.golden file
 # (tests/**/NAME.asm.golden next to NAME.sl) are compiled with that rule
 # turned off (L2_OPT_DISABLE=RULE); the rule is covered when the asm of some
 # program's words (golden-asm: l2test's view, which it
@@ -14,7 +14,7 @@
 # that do.  A failure lists each program that does not match, or each rule
 # not covered.  The rules are split between two tests, which run at once.
 #
-#   build/l2c tools/l2tests/test_optimizer_mutation.sl -o build/l2tests/test_optimizer_mutation
+#   selfhost/l2s tools/l2tests/test_optimizer_mutation.sl -o build/l2tests/test_optimizer_mutation
 #   build/l2tests/test_optimizer_mutation
 #   L2_MUTATION_RULES="dup drop,asm nop" build/l2tests/test_optimizer_mutation
 #
@@ -30,43 +30,6 @@ global __mut_found
 # ---------------------------------------------------------------------------
 #  The rules
 # ---------------------------------------------------------------------------
-
-#word-char? [* | byte] -> [* | flag]
-# Whether the byte is a letter, digit or underscore (regex's \w).
-word word-char? dup is_alnum? swap '_' == or end
-
-#table-body [*, text, text_len, name | name_len] -> [*, addr | len]
-# The body of main.c's table NAME, as `\bNAME\[\][^=]*=\s*\{(.*?)\n\};`
-# finds it (the text between its braces); the test fails when main.c has
-# no such table.
-word table-body
-    with t tn nm nmn in
-        nm @ nmn @ "[]" str_cat 0
-        with pat patn pos in
-            begin
-                t @ tn @ pat @ patn @ pos @ index_of_from
-                dup 0 < if drop "main.c: no " nm @ nmn @ str_cat " table" str_cat fail-test "" ret end
-                with at in
-                    at @ 1 + pos swap !
-                    at @ 0 == if 1 else t @ at @ + 1 - c@ word-char? not end if
-                        t @ tn @ "=" at @ patn @ + index_of_from
-                        dup 0 >= if
-                            1 +
-                            while dup tn @ < if t @ over + c@ is_space? else 0 end do 1 + end
-                            dup tn @ < if t @ over + c@ '{' == else 0 end if
-                                1 +
-                                t @ tn @ "\n};" 4 pick index_of_from
-                                dup 0 >= if over - swap t @ + swap ret end
-                                drop
-                            end
-                        end
-                        drop
-                    end
-                end
-            again
-        end
-    end
-end
 
 #group [*, re, text | g] -> [*, addr | len]
 # Group g of the regex's last match in the text (a part of the text).
@@ -96,38 +59,50 @@ word pairs
     end
 end
 
+#firsts [*, sl, text, text_len, pattern | pattern_len] -> [* | sl]
+# Adds to the list group 1 of each match of the pattern in the text, in
+# order.
+word firsts
+    with sl t tn p pn in
+        p @ pn @ 0 regex_compile 0
+        with re pos in
+            while re @ t @ tn @ pos @ regex_search_from do
+                re @ 0 regex_group nip pos swap !
+                re @ t @ 1 group str_copy sl @ -rot strlist_push sl swap !
+            end
+            re @ regex_free
+        end
+        sl @
+    end
+end
+
 #rule-names [*] -> [* | sl]
-# Every rule L2_OPT_DISABLE can turn off, as main.c names them: its
-# peephole_rules (a pattern's two words), its literal_rules (`K WORD`),
-# and the names its other rules ask opt_rule_off for.
+# Every rule L2_OPT_DISABLE can turn off, as selfhost/l2s.sl names them:
+# its word rules (`"W1" "W2" ... rc-wrule`: a pattern's two words), its
+# literal rules (`K "WORD" ... rc-lrule`: `K WORD`) and the names its
+# other rules ask rc-rule-off? for; the test fails when it has none of
+# one of the kinds.
 word rule-names
-    "main.c" root-path file_read not if "cannot read main.c" fail-test end
-    strlist_new
-    with t tn sl in
-        sl @ t @ tn @ "peephole_rules" table-body "\\{\"([^\"]+)\", \"([^\"]+)\"" 32 pairs
-        t @ tn @ "literal_rules" table-body "\\{(-?\\d+), \"([^\"]+)\"" 32 pairs
-        sl swap !
-        0
-        with pos in
-            begin
-                t @ tn @ "opt_rule_off(\"" pos @ index_of_from
-                dup 0 < if drop sl @ ret end
-                14 + dup pos swap !
-                t @ tn @ "\"" 4 pick index_of_from
-                with s e in
-                    e @ s @ > e @ 1 + tn @ < and if t @ e @ + 1 + c@ ')' == else 0 end if
-                        sl @ t @ s @ + e @ s @ - strlist_push sl swap !
-                        e @ 2 + pos swap !
-                    end
-                end
-            again
+    "selfhost/l2s.sl" root-path file_read not if "cannot read selfhost/l2s.sl" fail-test end
+    with t tn in
+        strlist_new t @ tn @ "\"([^\"]+)\" \"([^\"]+)\" (?:\"[^\"]+\" rw|0) -?\\d+ [01] rc-wrule" 32 pairs
+        dup strlist_len 0 == if "selfhost/l2s.sl: no word rules (rc-wrule)" fail-test end
+        dup strlist_len
+        with sl nw in
+            sl @ t @ tn @ "(-?\\d+) \"([^\"]+)\" (?:\"[^\"]+\" rw|0) -?\\d+ rc-lrule" 32 pairs
+            dup strlist_len nw @ == if "selfhost/l2s.sl: no literal rules (rc-lrule)" fail-test end
+            dup strlist_len
+            with sl2 nl in
+                sl2 @ t @ tn @ "\"([^\"]+)\" rc-rule-off\\?" firsts
+                dup strlist_len nl @ == if "selfhost/l2s.sl: no rules asked for by rc-rule-off?" fail-test end
+            end
         end
     end
 end
 
 #chosen-rules [*] -> [* | sl]
 # The rules to try: those L2_MUTATION_RULES names (between commas), else
-# every rule; the test fails naming the ones main.c does not have.
+# every rule; the test fails naming the ones l2s does not have.
 word chosen-rules
     rule-names
     "L2_MUTATION_RULES" getenv not over 0 == or if 2drop ret end
@@ -193,7 +168,7 @@ word compile-flags
 end
 
 #word-label [*, name | namen] -> [*, addr | len]
-# A word's assembly label (the compilers' sanitize_label).
+# A word's assembly label (as l2s's tb-rp-label writes it).
 word word-label
     with a n in
         n @ 8 + strbuf_new "w_" strbuf_append

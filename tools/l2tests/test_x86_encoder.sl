@@ -1,17 +1,18 @@
 # The own assembler's encoder against NASM, instruction by instruction, in
 # the compiler under test (support.sl's l2c-path).
 #
-# Every template of the x86-64 instruction table (main.c's x86_table_text)
-# is written out as instructions (its operands as registers, memory and
-# immediates of the kinds it takes, with the EVEX decorators it allows);
-# NASM assembles the ones it accepts, and the compiler (L2_ASM_PROBE, its
-# own assembler at address 0) must give NASM's bytes for each; so must it
-# for random instructions of the kinds the compilers write (asm_support.sl's
-# generator, as test_own_asm.sl's).  The bytes are compared only with NASM
-# 2.x (nasm-reference?: the own assembler's encodings are NASM 2.16's),
-# else the test is skipped.
+# Every template of the x86-64 instruction table (selfhost/l2s_ssa_c.sl's
+# x86_table_text: the table tools/gen_x86_table.sl makes from NASM's
+# insns.dat) is written out as instructions (its operands as registers,
+# memory and immediates of the kinds it takes, with the EVEX decorators it
+# allows); NASM assembles the ones it accepts, and the compiler
+# (L2_ASM_PROBE, its own assembler at address 0) must give NASM's bytes
+# for each; so must it for random instructions of the kinds the compiler
+# writes (asm_support.sl's generator, as test_own_asm.sl's).  The bytes are
+# compared only with NASM 2.x (nasm-reference?: the own assembler's
+# encodings are NASM 2.16's), else the test is skipped.
 #
-#   build/l2c tools/l2tests/test_x86_encoder.sl -o build/l2tests/test_x86_encoder
+#   selfhost/l2s tools/l2tests/test_x86_encoder.sl -o build/l2tests/test_x86_encoder
 #   build/l2tests/test_x86_encoder
 #   L2_X86_SEED=7 L2_X86_SHOW=100000 build/l2tests/test_x86_encoder    # every difference
 #
@@ -23,55 +24,56 @@ import ./asm_support.sl
 import smap.sl
 import encoding.sl
 
-global __x86_k
-
 # ---------------------------------------------------------------------------
 #  The instruction table
 # ---------------------------------------------------------------------------
 
-#table-block [*] -> [*, addr | len]
-# main.c's instruction table: the text from its first marker comment to
-# its last (the test fails when main.c has none).
-word table-block
-    "main.c" root-path file_read not if "cannot read main.c" fail-test end
+# The operand and decorator flags the table's numbers are made of (NASM
+# 2.16.03's, as tools/gen_x86_table.sl derives them from include/opflags.h
+# and include/nasm.h): the ones the forms below are chosen by.
+const X86_REGISTER 0x1
+const X86_IMMEDIATE 0x2
+const X86_REGMEM 0x4
+const X86_MEMORY 0xc
+const X86_MEM_OFFS 0x8000c
+const X86_FAR 0x20000000000
+const X86_NEAR 0x40000000000
+const X86_SHORT 0x80000000000
+const X86_TO 0x10
+const X86_COLON 0x20
+const X86_REG_HIGH 0x200c00105
+const X86_UNITY 0x40002
+const X86_SBYTEWORD 0x80002
+const X86_SBYTEDWORD 0x100002
+const X86_OPMASK_MASK 0xf
+const X86_Z_MASK 0x10
+const X86_BRDCAST_MASK 0x20
+const X86_STATICRND_MASK 0x40
+const X86_SAE_MASK 0x80
+const X86_BRSIZE_MASK 0xf00
+const X86_BR_BITS16 0x200
+const X86_BR_BITS32 0x400
+const X86_BR_BITS64 0x800
+
+#table-rows [*] -> [* | sl]
+# The instruction table's templates, a line each: the text of
+# selfhost/l2s_ssa_c.sl's x86_table_text literal (it has no quote or
+# backslash but its \n escapes), cut at those (the test fails when the
+# file has no such literal).
+word table-rows
+    "selfhost/l2s_ssa_c.sl" root-path file_read not if "cannot read selfhost/l2s_ssa_c.sl" fail-test end
     with a n in
-        a @ n @ "/* ---- x86-64 instruction table (" index_of
-        a @ n @ "/* ---- end of the x86-64 instruction table ---- */" index_of
-        with b e in
-            b @ 0 < e @ b @ < or if "main.c has no x86-64 instruction table" fail-test end
-            a @ b @ + e @ b @ -
+        a @ n @ "x86_table_text \"" index_of
+        with b in
+            b @ 0 < if "selfhost/l2s_ssa_c.sl has no x86-64 instruction table" fail-test end
+            a @ n @ "\"" b @ 16 + index_of_from
+            with e in
+                e @ 0 < if "selfhost/l2s_ssa_c.sl's x86_table_text is not closed" fail-test end
+                a @ b @ + 16 + e @ b @ - 16 -
+            end
         end
     end
-end
-
-#read-constants [*, addr | len] -> [*]
-# Keeps the table's constants, `#define X86_NAME UINT64_C(0xHEX)`, by name
-# (for k).
-word read-constants
-    lines 64 smap_new
-    with sl m in
-        sl @ strlist_len upto
-            sl @ swap strlist_get
-            "#define X86_" strip_prefix if
-                2dup " UINT64_C(0x" index_of
-                dup 0 > if
-                    with a n i in
-                        a @ i @ + 12 + n @ i @ - 12 -
-                        2dup ")" index_of dup 0 > if nip parse_hex else drop 2drop 0 0 end
-                        if with v in m @ a @ i @ v @ smap_set m swap ! end else drop end
-                    end
-                else drop 2drop end
-            else 2drop end
-        end
-        m @ __x86_k swap !
-    end
-end
-
-#k [*, name | name_len] -> [* | value]
-# The table's constant X86_NAME (the test fails when it has none).
-word k
-    __x86_k @ -rot smap_get if nip ret end
-    2drop "main.c's table has no X86_ constant the test needs" fail-test 0
+    "\\n" split
 end
 
 #cls-bit [* | n] -> [* | bit]
@@ -117,7 +119,7 @@ word registers
         f @ size-of
         with size in
             f @ 1 cls-bit has? if                              # general registers
-                f @ "REG_HIGH" k all? if "ah|bh" ret end
+                f @ X86_REG_HIGH all? if "ah|bh" ret end
                 f @ 1 sub-bit has? if
                     size @ match [8] => "al" [16] => "ax" [32] => "eax" [_] => "rax" end ret
                 end
@@ -217,7 +219,7 @@ word memories
                 end
                 ret
             end
-            f @ "MEM_OFFS" k all? if
+            f @ X86_MEM_OFFS all? if
                 strlist_new pre @ pren @ "[qword 0x123456789]" str_cat strlist_push ret
             end
             "[rax]|[r13+0x10]|[rsp+rcx*4-0x80]|[rbx+0x12345]|[r9+r15*2+0x40]|[rbp]|[rdx+0x200]" items
@@ -231,8 +233,8 @@ end
 # The immediates an operand is tried with, "|" between them.
 word immediates
     with f in
-        f @ "UNITY" k all? if "1" ret end
-        f @ "SBYTEDWORD" k all? f @ "SBYTEWORD" k all? or if "-3|0x7f" ret end
+        f @ X86_UNITY all? if "1" ret end
+        f @ X86_SBYTEDWORD all? f @ X86_SBYTEWORD all? or if "-3|0x7f" ret end
         f @ size-of match
             [8] => "0x12|-2|byte 0x7f"
             [16] => "0x1234|word 3"
@@ -257,39 +259,39 @@ end
 # also with the opmask, zeroing and broadcast decorators it allows.
 word operand-forms
     with f dc ev vs in
-        f @ "COLON" k "FAR" k bor has? if strlist_new ret end
+        f @ X86_COLON X86_FAR bor has? if strlist_new ret end
         f @ size-of
         with size in
-            f @ "REGISTER" k has? if
+            f @ X86_REGISTER has? if
                 f @ ev @ registers items
-            else f @ "REGMEM" k has? f @ 8 band 0 == and if        # r/m: a register or memory
-                f @ "REGISTER" k bor ev @ registers items 2 take
+            else f @ X86_REGMEM has? f @ 8 band 0 == and if        # r/m: a register or memory
+                f @ X86_REGISTER bor ev @ registers items 2 take
                 f @ size @ vs @ memories 3 take strlist_extend
-            else f @ "MEMORY" k all? if
+            else f @ X86_MEMORY all? if
                 f @ size @ vs @ memories
-            else f @ "IMMEDIATE" k has? if
+            else f @ X86_IMMEDIATE has? if
                 f @ immediates items
-                f @ "NEAR" k has? if "near " prefixed end
-                f @ "SHORT" k has? if "short " prefixed end
+                f @ X86_NEAR has? if "near " prefixed end
+                f @ X86_SHORT has? if "short " prefixed end
             else strlist_new end end end end
-            f @ "TO" k has? if "to " prefixed end
+            f @ X86_TO has? if "to " prefixed end
             strlist_new
             with out dec in
                 out @ strlist_len upto
                     out @ swap strlist_get
                     with v vn in
                         dec @ v @ vn @ strlist_push dec swap !
-                        dc @ "OPMASK_MASK" k has? if
+                        dc @ X86_OPMASK_MASK has? if
                             dec @ v @ vn @ "{k2}" str_cat strlist_push dec swap !
-                            dc @ "Z_MASK" k has? if
+                            dc @ X86_Z_MASK has? if
                                 dec @ v @ vn @ "{k5}{z}" str_cat strlist_push dec swap !
                             end
                         end
-                        dc @ "BRDCAST_MASK" k has? v @ vn @ last-field "[" starts_with? and if
-                            dc @ "BRSIZE_MASK" k band
-                            dup "BR_BITS16" k == if drop 16
-                            else dup "BR_BITS32" k == if drop 32
-                            else "BR_BITS64" k == if 64
+                        dc @ X86_BRDCAST_MASK has? v @ vn @ last-field "[" starts_with? and if
+                            dc @ X86_BRSIZE_MASK band
+                            dup X86_BR_BITS16 == if drop 16
+                            else dup X86_BR_BITS32 == if drop 32
+                            else X86_BR_BITS64 == if 64
                             else 0
                             end
                             with br in
@@ -346,17 +348,10 @@ end
 # each rounding or suppress-all-exceptions operand it allows; a template
 # with an operand of no form is left out; no line comes twice.
 word corpus
-    table-block 2dup read-constants
-    2dup "x86_table_text =" index_of
-    with a n i in a @ i @ + n @ i @ - end
-    lines strlist_new strlist_new 4096 smap_new
+    table-rows strlist_new strlist_new 4096 smap_new
     with tl plain rel seen in
         tl @ strlist_len upto
-            tl @ swap strlist_get
-            2dup "    \"" starts_with? 2 pick 2 pick "\\n\"" ends_with? and if
-                5 - swap 5 + swap 3 -
-                2dup 34 count_byte 0 == if split_ws else 2drop strlist_new end
-            else 2drop strlist_new end
+            tl @ swap strlist_get split_ws
             with f in
                 f @ strlist_len 3 >= if
                     f @ 1 strlist_get parse_int drop
@@ -401,10 +396,10 @@ word corpus
                                     nops @ upto
                                         f @ swap 2 nops @ + + strlist_get parse_hex drop
                                         with d in
-                                            d @ "STATICRND_MASK" k has? if
+                                            d @ X86_STATICRND_MASK has? if
                                                 ls @ ls @ 0 strlist_get ", {rz-sae}" str_cat strlist_push ls swap !
                                                 ls @ ls @ 0 strlist_get ", {rn-sae}" str_cat strlist_push ls swap !
-                                            else d @ "SAE_MASK" k has? if
+                                            else d @ X86_SAE_MASK has? if
                                                 ls @ ls @ 0 strlist_get ", {sae}" str_cat strlist_push ls swap !
                                             end end
                                         end

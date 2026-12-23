@@ -5,7 +5,7 @@
 # call is a jump, --strip and --small make smaller executables, and the
 # program's output stays the same.
 #
-#   build/l2c tools/l2tests/test_codegen.sl -o build/l2tests/test_codegen
+#   selfhost/l2s tools/l2tests/test_codegen.sl -o build/l2tests/test_codegen
 #   build/l2tests/test_codegen
 
 import ./support.sl
@@ -222,9 +222,9 @@ test-each "a global's address is a value of the stack cache's" ( "" ) ( "-O2" ) 
         with src srcn in
             src @ srcn @ "gl" scratch-path f @ fn @ compile
             "gl" scratch-path stdout-of "5\n13\n13\n65\n66\n1\n0\n1\n5\n8\n" assert-str=
-            # (l2s's: its reads and writes [rel g1_global], its accessor's
-            # body not copied; l2c copies it)
-            l2s? f @ fn @ "" streq f @ fn @ "-O2" streq or and if
+            # (at -O1 and -O2: its reads and writes [rel g1_global], its
+            # accessor's body not copied)
+            f @ fn @ "" streq f @ fn @ "-O2" streq or if
                 src @ srcn @ "gl.asm" scratch-path f @ fn @ " --emit-asm" str_cat compile
                 "gl.asm" read-scratch main-body
                 2dup "mov [rel g1_global], " assert-contains

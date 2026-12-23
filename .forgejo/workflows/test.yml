@@ -73,11 +73,13 @@ jobs:
         timeout-minutes: 90
 
   perf-gate:
-    # l2s's compile time against the pull request's base commit
-    # (interleaved A/B runs, so machine noise affects both sides alike),
-    # each checkout's l2s at its fixed point (tools/build_l2_lib.sh
-    # --rebuild: from the seed, or from l2c in a base older than it).
-    if: github.event_name == 'pull_request'
+    # l2s's compile time against the base commit (a pull request's base, or
+    # the parent of a push: interleaved A/B runs, so machine noise affects
+    # both sides alike), each checkout's l2s at its fixed point
+    # (tools/build_l2_lib.sh --rebuild: from the seed, or from l2c in a base
+    # older than it).  Also the instructions:u of l2s compiling the files
+    # (tools/perf_gate.sh): always printed, a failure only above +5%, and
+    # only reported when the runner has no perf counters.
     runs-on: docker
     container:
       image: buildpack-deps:trixie
@@ -87,6 +89,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends nodejs git ca-certificates curl build-essential nasm binutils unzip
+          apt-get install -y --no-install-recommends linux-perf || echo 'no perf package: the gate only reports'
 
       - uses: https://code.forgejo.org/actions/checkout@v4
         with:
@@ -99,7 +102,15 @@ jobs:
         run: bash tools/fetch_keystone.sh
 
       - name: Check out the base commit
-        run: git worktree add ../l2-base ${{ github.event.pull_request.base.sha }}
+        # a pull request's base; for a push the commit before it (the
+        # parent, HEAD^, for a new branch, whose "before" is all zeros)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = 0000000000000000000000000000000000000000 ]; then
+            BASE_SHA=$(git rev-parse HEAD^)
+          fi
+          git worktree add ../l2-base "$BASE_SHA"
 
       - name: Build l2s in both checkouts
         run: |
@@ -111,11 +122,17 @@ jobs:
         run: build/bench_compile --ab ../l2-base --runs 9 --max-file-regression 5 --max-geomean 0
         timeout-minutes: 30
 
+      - name: Compare instructions with the base
+        run: bash tools/perf_gate.sh compile ../l2-base 5
+        timeout-minutes: 15
+
   runtime-bench:
     # Speed of the compiled programs (tools/bench/runtime), built by each
-    # checkout's l2s, against the pull request's base commit, runs
-    # interleaved; a program more than 15% slower fails the job.
-    if: github.event_name == 'pull_request'
+    # checkout's l2s, against the base commit (a pull request's base, or the
+    # parent of a push), runs interleaved; a program more than 15% slower
+    # fails the job.  Also the instructions:u of the programs
+    # (tools/perf_gate.sh): always printed, a failure only above +5%, and
+    # only reported when the runner has no perf counters.
     runs-on: docker
     container:
       image: buildpack-deps:trixie
@@ -125,6 +142,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends nodejs git ca-certificates build-essential nasm binutils unzip
+          apt-get install -y --no-install-recommends linux-perf || echo 'no perf package: the gate only reports'
 
       - uses: https://code.forgejo.org/actions/checkout@v4
         with:
@@ -134,7 +152,15 @@ jobs:
         run: git config --global --add safe.directory '*'
 
       - name: Check out the base commit
-        run: git worktree add ../l2-base ${{ github.event.pull_request.base.sha }}
+        # a pull request's base; for a push the commit before it (the
+        # parent, HEAD^, for a new branch, whose "before" is all zeros)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = 0000000000000000000000000000000000000000 ]; then
+            BASE_SHA=$(git rev-parse HEAD^)
+          fi
+          git worktree add ../l2-base "$BASE_SHA"
 
       - name: Build l2s in both checkouts
         run: |
@@ -145,6 +171,10 @@ jobs:
       - name: Compare runtime speed with the base
         run: build/bench_runtime --ab ../l2-base -n 5 --max-regression 15
         timeout-minutes: 20
+
+      - name: Compare instructions with the base
+        run: bash tools/perf_gate.sh runtime ../l2-base 5
+        timeout-minutes: 15
 
   o3-bench:
     # The programs of tools/bench/runtime built by l2s with -O3 (the SSA

@@ -1960,6 +1960,17 @@ test "grapheme clusters: drawn whole in their cells, the cursor, x and Backspace
     "g.txt" "éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" "$h" "4x40" lev out "1:12 " assert-contains
 end
 
+test "an L2 file: the stack after each line as virtual text (:set stackhints, stackline)"
+    "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints\r" "10x40" lev
+    out " 4     3 dup [x x]\n 5     + puti []\n 6     0 [0]\n" assert-contains
+    "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints stackline\r5G" "10x40" lev
+    out " 4     3 dup\n 5     + puti []\n 6     0\n" assert-contains
+    "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" "" "10x40" lev out " 4     3 dup\n" assert-contains
+    # (as the text changes; dim and italic)
+    "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints\r4GA 1\e" "10x40" lev out " 4     3 dup 1 [x x 1]\n 5     + puti [x]\n" assert-contains
+    "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints\r" 3 14 cell-attr-keys "10x40" lev last-row "2308" assert-str=
+end
+
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

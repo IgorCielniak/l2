@@ -201,7 +201,7 @@ const KM_VISUAL 2
 const KM_COUNT 3
 
 # How many options :set has.
-const OPT_COUNT 18
+const OPT_COUNT 20
 
 # The highlighting's classes (L2's lexical ones, a language server's tokens).
 const HL_TEXT 0
@@ -6513,6 +6513,8 @@ word opt-id
         a @ n @ "l2lsp" streq if 16 ret end
         a @ n @ "hints" streq if 17 ret end
         a @ n @ "semantic" streq if 18 ret end
+        a @ n @ "stackhints" streq if 19 ret end
+        a @ n @ "stackline" streq if 20 ret end
         0
     end
 end
@@ -6537,6 +6539,8 @@ word opt-name
     dup 16 == if drop "l2lsp" ret end
     dup 17 == if drop "hints" ret end
     dup 18 == if drop "semantic" ret end
+    dup 19 == if drop "stackhints" ret end
+    dup 20 == if drop "stackline" ret end
     drop ""
 end
 
@@ -6561,6 +6565,8 @@ word opt-var
     dup 16 == if drop g_lsp_l2 ret end
     dup 17 == if drop g_lsp_hints ret end
     dup 18 == if drop g_lsp_sem ret end
+    dup 19 == if drop g_stackhints ret end
+    dup 20 == if drop g_stackline ret end
     drop 0
 end
 
@@ -9545,6 +9551,75 @@ word stack-line
     stack-at-cursor g_stk_n swap ! g_stk_text swap !
     g_stk_buf cbuf ! g_stk_chg g_changes @ ! g_stk_pos cpos !
     g_stk_text @ g_stk_n @
+end
+
+global g_shints                 # the stack hints of the current L2 buffer: line, byte column,
+global g_shints_buf             # ... text (4 cells each, as a server's inlay hints), for that
+global g_shints_chg             # ... buffer at that change
+global g_stackhints             # :set stackhints: the stack after each line of a word, shown
+global g_stackline              # :set stackline: only on the cursor's line
+
+#shints-clear [*] -> [*]
+word shints-clear
+    g_shints @ 0 == if 8 da_new g_shints! ret end
+    g_shints @ da_len 4 / upto 4 * 2 + g_shints @ over da_get g_shints @ rot 1 + da_get str_free end
+    g_shints @ da_clear g_shints!
+end
+
+#stack-hints [*] -> [* | hints]
+# The current L2 buffer's stack hints (the stack after the last token of
+# each line of a word's body that changes it, as `l2 stack` follows it):
+# lines, columns and texts as draw-hints takes them.
+word stack-hints
+    g_shints_buf @ cbuf == g_shints_chg @ g_changes @ == and g_shints @ 0 != and if g_shints @ ret end
+    shints-clear
+    cbuf g_shints_buf! g_changes @ g_shints_chg!
+    analyse not if g_shints @ ret end
+    0 _ll_ftoks
+    with toks in
+        ll_ndefs upto
+            with d in
+                d @ 3 ll_def 0 == d @ 2 ll_def LD_WORD == and if
+                    d @ ll_stack_rows
+                    with rows in
+                        rows @ da_len 2 / upto
+                            2 *
+                            with r in
+                                toks @ rows @ r @ da_get 2 ll_tok
+                                with line in
+                                    # (a line's last row)
+                                    r @ 2 + rows @ da_len < if toks @ rows @ r @ 2 + da_get 2 ll_tok line @ == else 0 end
+                                    not if
+                                        g_shints @ line @ da_push toks @ rows @ r @ da_get 1 ll_tok da_push
+                                        rows @ r @ 1 + da_get ll_stack_text
+                                        with ha hn in ha @ da_push hn @ da_push end
+                                        g_shints!
+                                    end
+                                end
+                            end
+                        end
+                        rows @ ll_rows_free
+                    end
+                end
+            end
+        end
+    end
+    g_shints @
+end
+
+#buf-vhints [*, buf | line] -> [* | hints]
+# The hints drawn after the buffer's line (a server's inlay hints, or the
+# stack hints of an L2 file), 0 for none.
+word buf-vhints
+    with b l in
+        b @ lsp-doc
+        with d in
+            d @ if g_lsp_hints @ if d @ Ldoc.hints@ else 0 end ret end
+        end
+        g_stackhints @ b @ cbuf == and b @ l2-file? and not if 0 ret end
+        g_stackline @ l @ cline != and if 0 ret end
+        stack-hints
+    end
 end
 
 #name-at-cursor [*] -> [*, addr | len]
@@ -13233,12 +13308,11 @@ word lsp-on-hints
 end
 
 #draw-hints [*, buf, line, row, x | xe] -> [*]
-# The line's inlay hints after its end (dim), as far as the window goes.
+# The line's hints after its end (dim, italic), as far as the window
+# goes: a language server's inlay hints, or the stack hints.
 word draw-hints
     with b l r x xe in
-        g_lsp_hints @ not if ret end
-        b @ lsp-doc dup 0 == if drop ret end
-        Ldoc.hints@
+        b @ l @ buf-vhints dup 0 == if drop ret end
         with hs in
             hs @ da_len 4 / upto
                 4 *
@@ -19551,6 +19625,8 @@ word opt-doc
     dup 16 == if drop "L2 files through the L2 language server (l2 lsp) too, not lev's own analysis" ret end
     dup 17 == if drop "the servers' inlay hints shown after their lines" ret end
     dup 18 == if drop "the servers' semantic tokens colour the text" ret end
+    dup 19 == if drop "in an L2 file, the stack after each line of a word shown after the line" ret end
+    dup 20 == if drop "stackhints only on the cursor's line" ret end
     drop ""
 end
 
@@ -19584,6 +19660,8 @@ numbers, the keywords, the names being defined, effect comments) and knows
 it as `l2 lsp` does (libs/l2lsp.sl's analysis of the file and its
 imports).  Under the windows, in normal mode, is the stack after the
 token at the cursor, as `l2 stack` follows it (:set nostack hides it).
+:set stackhints shows the stack after each line of a word after the
+line, dim (:set stackline: on the cursor's line only).
 
 The compiler checks the file (--check, on a copy of the text) after each
 :w (:set check, on at start on a terminal; a file is not checked, its

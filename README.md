@@ -1575,7 +1575,8 @@ defined, effect comments), and lev knows them as `l2 lsp` does (`libs/l2lsp.sl`'
 analysis of the file and its imports):
 
 - under the windows, the stack after the token at the cursor, as `l2 stack`
-  follows it (`:set nostack` hides it);
+  follows it (`:set nostack` hides it); `:set stackhints` shows the stack after
+  each line of a word after the line (`:set stackline`: the cursor's line only);
 - the compiler's diagnostics (`--check`, run in the background on a copy of the
   text after each `:w`, and by `:check`; opening a file runs none of its code): the place underlined, the line
   number in red or yellow, the message under the windows when the cursor is on

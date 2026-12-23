@@ -1444,7 +1444,8 @@ end
 
 #block-delta [*, addr | len] -> [* | delta]
 # The blocks a line of code opens less those it closes (its comment and
-# strings left out; an if after an else on the line continues a chain).
+# strings left out; an if after an else on the line continues a chain, and
+# an elif closes the block its if opens again).
 word block-delta
     0 0 0
     with s n at d els in
@@ -1456,6 +1457,7 @@ word block-delta
                 s @ at @ + e @ at @ -
                 with ta tn in
                     ta @ tn @ "else" streq if els 1 ! end
+                    ta @ tn @ "elif" streq if d d @ 1 - ! end
                     ta @ tn @ "if" streq if els @ not if d d @ 1 + ! end end
                     ta @ tn @ "word" streq ta @ tn @ "while" streq or ta @ tn @ "for" streq or
                     ta @ tn @ "with" streq or ta @ tn @ "match" streq or ta @ tn @ "upto" streq or

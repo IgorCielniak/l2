@@ -1,6 +1,7 @@
 # elif, l2s's: `c1 if A elif c2 if B else C end`, one end closing the
 # chain (docs/reference.md, "if, elif and else"): chains, blocks in a
-# condition, nested chains, compile-time code and macros, the code made
+# condition, nested chains, compile-time code and macros, a chain in a
+# block stdlib/arr.sl reads (upto) to its end, the code made
 # (an else-chain's on one line, while that rule is there), and the errors
 # of an elif before no if or outside an if's block.  Each test works in
 # its scratch directory; without l2s each is skipped.
@@ -136,6 +137,26 @@ test "elif chains nest in branches and in conditions"
     need-elif
     nested run-p "00\n01\n0?\n10\n11\n1?\n2x\n??\n" assert-str=
     nested script-p "00\n01\n0?\n10\n11\n1?\n2x\n??\n" assert-str=
+end
+
+test "an elif chain in the body of a block arr.sl reads (upto, foreach): one end"
+    need-elif
+"import stdlib.sl
+import arr.sl
+word main
+    4 upto
+        dup 0 == if drop \"zero\" puts
+        elif dup 1 == if drop \"one\" puts
+        elif 0 1 for
+            drop dup 2 ==
+        end if drop \"two\" puts
+        else puti cr
+        end
+    end
+    \"done\" puts
+    0
+end
+" run-p "zero\none\ntwo\n3\ndone\n" assert-str=
 end
 
 test "elif in a compile-time word and in a macro's compile-time body"

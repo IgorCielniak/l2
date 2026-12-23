@@ -350,13 +350,23 @@ compile-only
 # Follows the blocks open in a body as the compiler reads them: `if`,
 # `for`, `while`, `with`, `match`, `try`, the foreach words, `upto` and
 # `range` end at `end`,
-# `begin` at `again`, and an `if` on the line of an `else` goes on with
-# that else's chain (it has no `end` of its own).  blocks holds -1 for a
-# block that `end` closes, -3 for a `begin`, -2 for an `if`, or the line of
-# the `else` an `if` reached.  closes is 1 for the `end` of the body itself.
+# `begin` at `again`, and the `if` after an `elif` (blocks in its
+# condition passed over), or on the line of an `else`, goes on with that
+# chain (it has no `end` of its own).  blocks holds -1 for a block that
+# `end` closes, -3 for a `begin`, -2 for an `if`, -4 for an `elif` before
+# its `if`, or the line of the `else` an `if` reached.  closes is 1 for the
+# `end` of the body itself.
 word __fw-block-token
     dup token-line swap token-lexeme
     with blocks line lx in
+        lx @ "elif" string-equal? if
+            blocks @ list-length if
+                blocks @ list-last -2 >= if
+                    blocks @ list-pop 2drop drop blocks @ -4 list-append drop
+                end
+            end
+            0 exit
+        end
         0
         lx @ "end" string-equal? if
             blocks @ list-length 0 == if
@@ -375,7 +385,7 @@ word __fw-block-token
                 end
             end
         else lx @ "if" string-equal? if
-            blocks @ list-length if blocks @ list-last line @ == else 0 end if
+            blocks @ list-length if blocks @ list-last dup line @ == swap -4 == or else 0 end if
                 blocks @ list-pop 2drop drop
             end
             blocks @ -2 list-append drop

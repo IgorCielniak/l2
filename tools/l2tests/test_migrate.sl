@@ -5,7 +5,7 @@
 # lines, with blocks in their conditions, nested, in a macro's quotation;
 # an if on the line after an else, and a chain on one line followed by an
 # end for each block (nested blocks, unchanged); too few ends (ends
-# written out); comments and strings untouched (an else-if in a string
+# written out, listed in a file that fails to compile); comments and strings untouched (an else-if in a string
 # listed); --check's listing and exit status, --diff, a file with nothing
 # to change, pre-collected reports (--report, --report-cwd), what the
 # tool cannot decide (an else no report covers, reports that disagree or
@@ -277,6 +277,24 @@ word main 0 first3 puti cr 0x900 utf8-len puti cr twice-if puti cr 0 end
 "
 end
 
+#broken [*] -> [*, addr | len]
+# A with in a with, an if with no end in the inner one: the inner with's
+# scan closes the if at the end the outer one gave it, so each with takes
+# one of the ends and the definition is left without one.
+word broken
+    "import stdlib.sl
+word main
+    1 with l in
+        2 with d in
+            d @ drop
+        if
+        l @ drop
+    end
+    0
+end
+"
+end
+
 #quoted [*] -> [*, addr | len]
 # A chain in the quotation a macro emits.
 word quoted
@@ -451,6 +469,14 @@ test "too few ends: the ends written out"
     "few.sl" few migrated few-ends assert-str=
     code 0 assert=
     out "elif: end -> end end: 3" assert-contains
+end
+
+test "an end closing blocks besides its own in a file that fails to compile: listed"
+    "broken.sl" broken write-scratch 2drop
+    "--write broken.sl" migrate
+    "broken.sl" read-scratch broken assert-str=
+    code 2 assert=
+    out "broken.sl:8:5: elif: undecided: an end that closed blocks besides its own, in a file whose compile fails: not rewritten" assert-contains
 end
 
 test "a chain in a macro's quotation"

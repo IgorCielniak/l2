@@ -1496,9 +1496,22 @@ word elif-else
     end
 end
 
+#cur-broken? [*] -> [* | flag]
+# Whether compiling the file being migrated alone failed with an error a
+# file of words without main has not: the blocks its parser closed there
+# may be its recovery's.
+word cur-broken?
+    in_status @ cur_i @ strlist_get
+    with s sn in
+        sn @ 0 == if 0 ret end
+        s @ sn @ "emission-main-missing" contains? not
+    end
+end
+
 #elif-end [* | i] -> [*]
 # An end (token i): when it closed blocks besides its own, an end for
-# each after it.
+# each after it (in a file whose compile fails, listed: the program may
+# be one that is to fail).
 word elif-end
     with i in
         i @ tok-off
@@ -1512,6 +1525,9 @@ word elif-end
                 end
                 v @ 4 shr
                 with n in
+                    n @ 0 > cur-broken? and if
+                        o @ "an end that closed blocks besides its own, in a file whose compile fails: not rewritten" undecided ret
+                    end
                     n @ 0 > if
                         64 strbuf_new 64 strbuf_new
                         with t d in

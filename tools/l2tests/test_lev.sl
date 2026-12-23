@@ -1989,6 +1989,35 @@ test "an L2 file: words coloured by kind (macros, :asm words, compile-time words
     "k.sl" kinds-prog ":set nowordkinds\r" 6 25 cell-attr-keys "14x40" lev last-row "0" assert-str=
 end
 
+#asm-prog [*] -> [*, addr | len]
+word asm-prog "import stdlib.sl\n\nword twice\n    2 *\n    dup drop\nend\n\nword main\n    3 twice\n    puti cr 0\nend\n" end
+
+test "an L2 file: :asm, the word's machine code in a pane, its cursor and the source's together"
+    # (the word whose body the cursor is in; its size and -O level at the top)
+    "a.sl" asm-prog "4G:asm\r" "16x100" lev
+    out "│ 1 ; twice  " assert-contains out " bytes  -O2\n" assert-contains
+    out "│ 2     ; a.sl:4  2 *\n" assert-contains out "│ [asm]" assert-contains
+    out "imul qword [r12]" assert-contains
+    # (the source's line moved to: the pane's cursor on its code; and back)
+    "a.sl" asm-prog "4G:asm\r" "16x100" lev out "[asm]                                   2:5" assert-contains
+    "a.sl" asm-prog "4G:asm\rj" "16x100" lev out "│10     ; a.sl:5  dup drop" assert-contains
+    "a.sl" asm-prog "4G:asm\rj" "16x100" lev out "[asm]                                  10:5" assert-contains
+    "a.sl" asm-prog "4G:asm\r^Wl8j" "16x100" lev out " a.sl                                   5:5" assert-contains
+    # (the word a token names; -O0 to -O3; built again at :w; another window's size)
+    "a.sl" asm-prog "9Gw:asm -O0\r" "16x100" lev out "│ 1 ; twice  " assert-contains out " bytes  -O0\n" assert-contains
+    "a.sl" asm-prog "4G:asm\r^Wl:asm -O3\r" "16x100" lev out " bytes  -O3\n" assert-contains
+    "a.sl" asm-prog "4G:asm\r5Go    7 drop\e:w\r" "20x100" lev out "; a.sl:6  7 drop" assert-contains
+    "a.sl" asm-prog "4G:asm\r^W>" "16x100" lev out "│ 1 ; twice  " assert-contains
+    # (a build error in the pane; outside a word, or not L2)
+    "a.sl" "import stdlib.sl\nword main bad 0 end\n" "2G:asm main\r" "12x100" lev
+    out "│ 1 ; main  -O2: the build failed\n" assert-contains out "unknown word 'bad" assert-contains
+    "a.sl" asm-prog ":asm\r" "12x100" lev last-row "asm: no word here" assert-str=
+    "t.txt" "x\n" ":asm\r" "12x100" lev last-row "asm: not an L2 file" assert-str=
+    # (its copy and the files it built removed)
+    "." scratch-path listdir
+    with dl in 0 dl @ dl_len upto dl @ swap dl_name ".lev-" starts_with? or end assert-false dl @ dl_free end
+end
+
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

@@ -1592,7 +1592,12 @@ analysis of the file and its imports):
 - `:rename NEW` renames the word at the cursor in every L2 buffer open (its uses,
   `&NAME`, its definition and its effect comment; one change in each), when the
   file that defines it is one of them;
-- `:fmt` formats the buffer as `l2 fmt` does (one change, for `u`).
+- `:fmt` formats the buffer as `l2 fmt` does (one change, for `u`);
+- `:asm [-ON] [WORD]` shows the word's machine code in a pane at the right (the
+  compiler's `--emit-asm --annotate-asm` of the buffer's text, the word's size in
+  bytes and the `-O` level at the top); the pane's cursor and the source's follow
+  each other by the annotations' lines, `:w` builds it again, and a build's
+  errors show in the pane.
 
 The checks run the tree's l2s (`--compiler PATH` for another).
 

@@ -6021,6 +6021,7 @@ end
 word buf-delete
     with b in
         b @ lsp-detach
+        b @ g_asm_src @ == if 0 g_asm_src! end
         b @ buf-other
         with o in
             # (o is in the list before b leaves it)
@@ -8162,7 +8163,7 @@ end
 # Whether the buffer may be a file's: not a terminal's, the help, the
 # quickfix list or a directory's listing.
 word file-buf?
-    with b in b @ term? b @ help? or b @ qf? or b @ dir? or not end
+    with b in b @ term? b @ help? or b @ qf? or b @ dir? or b @ asm? or not end
 end
 
 #ex-file [*] -> [*]
@@ -8568,6 +8569,7 @@ word define-commands
     "fmt" &c-format quot cmd-define
     "lsp" &ex-lsp quot cmd-define
     "action" &ex-action quot cmd-define
+    "asm" &ex-asm quot cmd-define
     "symbols" &ex-symbols quot cmd-define
     "wsymbols" &ex-wsymbols quot cmd-define
     "check" q( cbuf l2-file? if check-start g_headless @ if diags-say end else "check: not an L2 file" say-err end ) cmd-define
@@ -8841,6 +8843,7 @@ word define-command-docs
     "expand" ":expand" "what the macros on the cursor's line expand to (the compiler's --macro-preview)" doc-cmd
     "fix" ":fix" "the compiler's fix for the diagnostic on the cursor's line (the name it suggests) applied" doc-cmd
     "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect comment), when the file defining it is one of them" doc-cmd
+    "asm" ":asm [-ON] [WORD]" "the machine code of the word at the cursor (or WORD) in a pane at the right, built with -ON (-O2 at first): its size, each line's source line; the cursors there and in the source kept together, built again at :w" doc-cmd
     "fmt" ":fmt" "format the buffer: by its language server (:'<,'>fmt the lines, when it can), else as l2 fmt does (one change, for u)" doc-cmd
     "action" ":action" "the language server's code actions at the cursor (or for the lines) in a menu; the one chosen made" doc-cmd
     "symbols" ":symbols" "the buffer's symbols (its language server's) in a picker; to the one chosen" doc-cmd
@@ -9359,7 +9362,7 @@ end
 #read-only? [* | buf] -> [* | flag]
 # Whether the buffer is the quickfix list's or a directory's listing (the
 # help keeps itself as it is).
-word read-only? dup qf? swap dir? or end
+word read-only? dup qf? over dir? or swap asm? or end
 
 #ro-keep [*] -> [*]
 # A read-only buffer's changes undone, insert mode left.
@@ -10008,6 +10011,421 @@ word c-declaration
     c-definition
 end
 
+# ---------------------------------------------------------------------------
+#  L2: the asm pane (:asm), a word's machine code beside its source
+
+global g_asm_buf                # the pane's buffer (0 until :asm)
+global g_asm_src                # the buffer whose word it shows (0: none)
+global g_asm_word               # the word (a strbuf)
+global g_asm_o                  # the -O level
+global g_asm_map                # per line of the pane: the source line its code is from (-1: none)
+global g_asm_sl                 # the lines the cursors were on when last kept together
+global g_asm_al
+global g_asm_pid                # the build running (0: none), its child watcher
+global g_asm_cw
+global g_asm_base               # its files' paths without their extensions (a strbuf), the
+global g_asm_copy               # ... copy of the source it built (a strbuf)
+
+#asm? [* | buf] -> [* | flag]
+word asm? dup 0 != swap g_asm_buf @ == and end
+
+#asm-mangle [*, addr | len] -> [*, addr | len]
+# The word's label, as the compiler writes it (w_ and the name: letters,
+# digits and _ as they are, another byte as _ and two hex digits; a new
+# string).
+word asm-mangle
+    with a n in
+        64 strbuf_new "w_" strbuf_append
+        n @ if a @ c@ is_digit? if "_" strbuf_append end end
+        n @ upto
+            a @ + c@
+            with c in
+                c @ is_alnum? c @ 95 == or if c @ strbuf_append_char else
+                    95 strbuf_append_char "0123456789abcdef" drop c @ 4 shr + c@ strbuf_append_char
+                    "0123456789abcdef" drop c @ 15 band + c@ strbuf_append_char
+                end
+            end
+        end
+        strbuf_detach
+    end
+end
+
+#asm-word-here [*] -> [*, addr | len]
+# The word :asm shows: the one the token at the cursor names (a word or an
+# :asm word), else the one whose body the cursor is in ("" for none; a
+# new string).
+word asm-word-here
+    analyse not if "" str_copy ret end
+    name-at-cursor
+    with na nn in
+        nn @ if
+            na @ nn @ ll_find
+            with d in
+                d @ 0 >= if d @ 2 ll_def dup LD_WORD == swap LD_ASM == or if na @ nn @ ret end end
+            end
+        end
+        na @ nn @ str_free
+    end
+    0 _ll_ftoks
+    with toks in
+        ll_ndefs upto
+            with d in
+                d @ 3 ll_def 0 == d @ 2 ll_def LD_WORD == and if
+                    d @ ll_body
+                    with f t in
+                        f @ 0 > t @ toks @ ll_ntoks < and if
+                            toks @ f @ 1 - 0 ll_tok cpos <= toks @ t @ 1 ll_tok cpos >= and if
+                                d @ ll_def_name str_copy ret
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    "" str_copy
+end
+
+#asm-annot [*, addr | len] -> [*, file, file_len | line]
+# An annotation's file and line (`; FILE:LINE  TEXT`, the line from 1),
+# or 0 0 0 for a line that is none.
+word asm-annot
+    trim
+    with a n in
+        n @ 3 < if 0 0 0 ret end
+        a @ c@ 59 != a @ 1 + c@ 32 != or if 0 0 0 ret end
+        a @ 2 + n @ 2 - 58 index_of_byte
+        with c in
+            c @ 1 < if 0 0 0 ret end
+            a @ 2 + c @ + 1 + n @ 3 - c @ - 32 index_of_byte
+            with e in
+                e @ 1 < if 0 0 0 ret end
+                a @ 3 + c @ + e @ parse_int not if drop 0 0 0 ret end
+                a @ 2 + c @ rot
+            end
+        end
+    end
+end
+
+#asm-size [*, nm, nm_len, label | label_len] -> [* | size]
+# The bytes of the label's code: from its address in nm -n's listing to
+# the next global symbol's (-1 when not known).
+word asm-size
+    with ma mn la ln in
+        ma @ mn @ lines -1 -1
+        with sl at sz in
+            sl @ strlist_len upto
+                sl @ swap strlist_get
+                with xa xn in
+                    xn @ 19 > if
+                        xa @ 17 + c@
+                        with ty in
+                            at @ 0 >= sz @ 0 < and ty @ 84 == and if
+                                xa @ 16 parse_hex if at @ - sz swap ! else drop end
+                            end
+                            at @ 0 < xa @ 19 + xn @ 19 - la @ ln @ streq and if
+                                xa @ 16 parse_hex if at swap ! else drop end
+                            end
+                        end
+                    end
+                end
+            end
+            sl @ strlist_free
+            sz @
+        end
+    end
+end
+
+#asm-text [*, asm, asm_len, nm, nm_len, out, out_len | code] -> [*, addr | len]
+# The pane's text for the build's results (its header, then the word's
+# code, or the build's errors), g_asm_map made for it (a new string).
+word asm-text
+    with aa an ma mn oa on code in
+        g_asm_map @ if g_asm_map @ da_free end 64 da_new g_asm_map!
+        g_asm_word @ strbuf_str asm-mangle
+        with la ln in
+            1024 strbuf_new "; " strbuf_append g_asm_word @ strbuf_str strbuf_append
+            code @ if
+                "  -O" strbuf_append g_asm_o @ strbuf_append_int ": the build failed\n" strbuf_append
+                g_asm_map @ -1 da_push g_asm_map!
+                # (the copy's name in the messages: the file's)
+                oa @ on @ g_asm_copy @ strbuf_str path_base_of g_asm_src @ buf-abs
+                with pa pn in pa @ pn @ path_base_of replace pa @ pn @ str_free end
+                with ra rn in ra @ rn @ strbuf_append ra @ rn @ str_free end
+                oa @ on @ lines
+                with el in
+                    el @ strlist_len upto drop g_asm_map @ -1 da_push g_asm_map! end
+                    el @ strlist_free
+                end
+                la @ ln @ str_free
+                strbuf_detach ret
+            end
+            aa @ an @ lines -1 0 -1 la @ ln @ ":" str_cat
+            with sb sl from size cur lca lcn in
+                # (the label's line, then its code to the next symbol's)
+                sl @ strlist_len upto
+                    with i in
+                        from @ 0 < if sl @ i @ strlist_get lca @ lcn @ streq if from i @ ! end end
+                    end
+                end
+                lca @ lcn @ str_free
+                ma @ mn @ la @ ln @ asm-size size swap !
+                sb @ "  " strbuf_append size @ 0 < if "?" strbuf_append else size @ strbuf_append_int end
+                " bytes  -O" strbuf_append g_asm_o @ strbuf_append_int 10 strbuf_append_char drop
+                g_asm_map @ -1 da_push g_asm_map!
+                from @ 0 < if
+                    sb @ "; no code: not compiled (not reached, or inlined)\n" strbuf_append drop
+                    g_asm_map @ -1 da_push g_asm_map!
+                else
+                    from @ 1 +
+                    with i in
+                        while i @ sl @ strlist_len < if
+                            sl @ i @ strlist_get
+                            with xa xn in
+                                xn @ 0 == if 1 else
+                                    xa @ c@ dup 32 == over 9 == or swap 46 == or xa @ xn @ "L_" starts_with? or
+                                end
+                            end
+                        else 0 end do
+                            sl @ i @ strlist_get
+                            with xa xn in
+                                xa @ xn @ asm-annot
+                                with fa fn l in
+                                    fn @ if fa @ fn @ g_asm_copy @ strbuf_str path_base_of streq else 0 end
+                                    if
+                                        # (the copy's name: the file's)
+                                        sb @ xa @ fa @ xa @ - strbuf_append g_asm_src @ buf-abs
+                                        with pa pn in pa @ pn @ path_base_of strbuf_append pa @ pn @ str_free end
+                                        fa @ fn @ + xa @ xn @ + fa @ fn @ + - strbuf_append drop
+                                        l @ 1 - cur swap !
+                                    else
+                                        fn @ if cur -1 ! end
+                                        sb @ xa @ xn @ strbuf_append drop
+                                    end
+                                end
+                                sb @ 10 strbuf_append_char drop
+                                g_asm_map @ cur @ da_push g_asm_map!
+                            end
+                            i i @ 1 + !
+                        end
+                    end
+                end
+                sl @ strlist_free
+                la @ ln @ str_free
+                sb @ strbuf_detach
+            end
+        end
+    end
+end
+
+#asm-path [*, ext | ext_len] -> [*, addr | len]
+# One of the build's files (a new string).
+word asm-path with ea en in g_asm_base @ strbuf_str ea @ en @ str_cat end end
+
+#asm-read [*, ext | ext_len] -> [*, addr | len]
+# One of the build's files' text, the file removed ("" when it is not
+# there; a new string).
+word asm-read
+    asm-path
+    with pa pn in
+        pa @ pn @ file_read not if 2drop "" str_copy end
+        pa @ pn @ unlink drop pa @ pn @ str_free
+    end
+end
+
+#asm-done [* | code] -> [*]
+# The build ended: the pane's text made from what it wrote.
+word asm-done
+    with code in
+        0 g_asm_pid! 0 g_asm_cw!
+        g_asm_copy @ strbuf_str unlink drop
+        ".asm" asm-read ".nm" asm-read ".err" asm-read ".o" asm-path 2dup unlink drop str_free
+        with aa an ma mn oa on in
+            aa @ an @ ma @ mn @ oa @ on @ code @ 1 == an @ 0 == or asm-text
+            with ta tn in
+                ta @ tn @ tb_from dup tb_mark_saved
+                g_asm_buf @ swap buf-retext
+                ta @ tn @ str_free
+            end
+            aa @ an @ str_free ma @ mn @ str_free oa @ on @ str_free
+        end
+        -1 g_asm_sl! -1 g_asm_al!
+        asm-sync
+        g_headless @ not if draw g_scr @ tui_render end
+    end
+end
+
+#asm-build [*] -> [*]
+# The source buffer's text built (a copy beside its file) as an object
+# with the -O level, its assembly annotated with the source lines, the
+# assembly put through nasm and nm for the word's size; in the
+# background on a terminal.
+word asm-build
+    g_asm_pid @ if ret end
+    g_asm_src @ 0 == if ret end
+    find-compiler
+    g_asm_src @ buf-abs
+    with pa pn in
+        pa @ pn @ path_dir
+        with da dn in
+            64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int "-asm-" strbuf_append
+            pa @ pn @ path_base_of strbuf_append strbuf_detach
+            with xa xn in
+                da @ dn @ xa @ xn @ path_join
+                with ca cn in
+                    g_asm_copy @ strbuf_reset ca @ cn @ strbuf_append drop
+                    g_asm_base @ strbuf_reset ca @ cn @ 3 - 0 max strbuf_append drop
+                    ca @ cn @ str_free
+                end
+                xa @ xn @ str_free
+            end
+            g_asm_src @ Buf.tb@ tb_text
+            with ta tn in g_asm_copy @ strbuf_str ta @ tn @ file_write drop ta @ tn @ str_free end
+            "sh" cmd_new "-c" cmd_arg
+            "exec >\"$7\" 2>&1\n\"$1\" \"$2\" --artifact obj -O\"$3\" --emit-asm --annotate-asm -o \"$4\" || exit 1\nnasm -f elf64 -o \"$5\" \"$4\" >/dev/null 2>&1 && nm -n \"$5\" >\"$6\" 2>/dev/null\nexit 0\n" cmd_arg
+            "sh" cmd_arg g_compiler @ g_compiler_n @ cmd_arg g_asm_copy @ strbuf_str cmd_arg
+            g_asm_o @ int>str cmd_arg
+            ".asm" asm-path 2dup >r >r cmd_arg r> r> str_free
+            ".o" asm-path 2dup >r >r cmd_arg r> r> str_free
+            ".nm" asm-path 2dup >r >r cmd_arg r> r> str_free
+            ".err" asm-path 2dup >r >r cmd_arg r> r> str_free
+            da @ dn @ cmd_cwd
+            with cmd in
+                cmd @ -1 -1 -1 cmd_spawn_fds
+                cmd @ cmd_free
+                with pid in
+                    pid @ 0 < if "asm: cannot run sh" say-err g_asm_copy @ strbuf_str unlink drop
+                    elif g_headless @ if
+                        pid @ wait_code asm-done
+                    else
+                        pid @ g_asm_pid!
+                        g_loop @ pid @ &asm-done quot ev_child g_asm_cw!
+                        "asm: building " g_asm_word @ strbuf_str str_cat say-str
+                    end
+                end
+            end
+        end
+        pa @ pn @ str_free
+    end
+end
+
+#asm-buf [*] -> [* | buf]
+# The pane's buffer, made the first time.
+word asm-buf
+    g_asm_buf @ if g_asm_buf @ ret end
+    "" tb_from dup tb_mark_saved buf-new
+    with b in
+        "[asm]" str_copy
+        with xa xn in b @ xa @ Buf.name! b @ xn @ Buf.namen! end
+        b @ g_asm_buf!
+        64 strbuf_new g_asm_word! 256 strbuf_new g_asm_base! 256 strbuf_new g_asm_copy!
+        g_asm_o @ 0 == if 2 g_asm_o! end
+        b @
+    end
+end
+
+#asm-window [*] -> [* | win]
+# The window that shows the pane, 0 for none.
+word asm-window
+    g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ asm? if ret end drop end
+    0
+end
+
+#src-window [*] -> [* | win]
+# A window that shows the pane's source, 0 for none.
+word src-window
+    g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ g_asm_src @ == if ret end drop end
+    0
+end
+
+#ex-asm [*] -> [*]
+# :asm [-ON] [WORD]: the machine code of the word at the cursor (or WORD),
+# built with -ON (as the last :asm, -O2 the first time), in a pane at the
+# right; in the pane, the same word again.
+word ex-asm
+    asm-buf drop
+    ex-arg split_ws
+    with args in
+        "" str_copy
+        with wa wn in
+            args @ strlist_len upto
+                args @ swap strlist_get
+                with xa xn in
+                    xn @ 3 == xa @ xn @ "-O" starts_with? and if
+                        xa @ 2 + c@ 48 - dup 0 >= over 3 <= and if g_asm_o! else drop end
+                    else
+                        wa @ wn @ str_free xa @ xn @ str_copy wn swap ! wa swap !
+                    end
+                end
+            end
+            args @ strlist_free
+            cbuf asm? if
+                g_asm_src @ 0 == if wa @ wn @ str_free "asm: its file's buffer is gone" say-err ret end
+                wn @ if g_asm_word @ strbuf_reset wa @ wn @ strbuf_append drop end
+            else
+                cbuf l2-file? not if wa @ wn @ str_free "asm: not an L2 file" say-err ret end
+                wn @ 0 == if wa @ wn @ str_free asm-word-here wn swap ! wa swap ! end
+                wn @ 0 == if wa @ wn @ str_free "asm: no word here" say-err ret end
+                cbuf g_asm_src!
+                g_asm_word @ strbuf_reset wa @ wn @ strbuf_append drop
+                cline g_asm_sl!
+            end
+            wa @ wn @ str_free
+        end
+    end
+    # (the pane: at the right of the file's window, which stays the current one)
+    asm-window 0 == if
+        NK_COLS win-room? if
+            g_win @
+            with prev in
+                NK_COLS g_asm_buf @ win-split
+                NK_COLS 0 win-to-edge
+                g_win prev @ !
+            end
+        end
+    end
+    asm-build
+end
+
+#asm-move [*, win | line] -> [*]
+# The window's cursor to the line (its first non-blank), the window
+# scrolled to show it.
+word asm-move
+    with w l in
+        g_win @
+        with saved in
+            w @ g_win!
+            l @ 0 max nlines 1 - min first-nonblank cpos!
+            scroll-to-cursor
+            saved @ g_win!
+        end
+    end
+end
+
+#asm-sync [*] -> [*]
+# After a key: the pane's cursor and its source's kept together: the
+# source's line moved to, the first code from it; the code's line moved
+# to, the line it is from.
+word asm-sync
+    g_asm_buf @ 0 == g_asm_src @ 0 == or g_asm_map @ 0 == or if ret end
+    asm-window src-window
+    with aw sw in
+        aw @ 0 == sw @ 0 == or if ret end
+        cbuf asm? if
+            cline g_asm_al @ == if ret end
+            cline g_asm_al!
+            cline g_asm_map @ da_len < if g_asm_map @ cline da_get else -1 end
+            with l in l @ 0 >= if sw @ l @ asm-move l @ g_asm_sl! end end
+            ret
+        end
+        cbuf g_asm_src @ != if ret end
+        cline g_asm_sl @ == if ret end
+        cline g_asm_sl!
+        g_asm_map @ cline da_find
+        with i in i @ 0 >= if aw @ i @ asm-move i @ g_asm_al! end end
+    end
+end
+
 #ex-fix [*] -> [*]
 # :fix: the compiler's fix for the diagnostic on the cursor's line (the
 # name it suggests for an unknown one), while the text is as it checked
@@ -10366,6 +10784,7 @@ end
 # is not the one checked last.
 word check-written
     cbuf lsp-saved
+    g_asm_buf @ if cbuf g_asm_src @ == if asm-build end end
     # (a file with a server: its diagnostics the server's)
     cbuf lsp-of if ret end
     g_autocheck @ not if ret end
@@ -19887,6 +20306,14 @@ The words that name macros (magenta), compile-time words (immediate or
 compile-only; red), :asm words (green) and locals (with's names, a
 named loop's; cyan, italic) are coloured by kind (:set nowordkinds).
 
+:asm shows the machine code of the word at the cursor (the one its token
+names, else the one whose body it is in) in a pane at the right: the
+compiler's assembly of the buffer's text (--emit-asm --annotate-asm, at
+-O2 or the level :asm -ON sets), its size in bytes at the top (from nasm
+and nm, when they are there), each part under the source line it is
+from.  Moving in either window moves the other's cursor to the same
+line; :w builds it again, and a build's errors show in the pane.
+
 The compiler checks the file (--check, on a copy of the text) after each
 :w (:set check, on at start on a terminal; a file is not checked, its
 compile-time code not run, just because it was opened) and at :check: a
@@ -19903,7 +20330,7 @@ KEYS
     "
 COMMANDS
 " strbuf_append
-    "check stack doc expand fix rename fmt" help-cmds-of
+    "check stack doc expand fix rename fmt asm" help-cmds-of
 end
 
 #help-lsp [* | sb] -> [* | sb]
@@ -20615,7 +21042,7 @@ word run-headless
                 parts @ swap strlist_get tui_feed
                 begin
                     tui_next_key dup TUI_KEY_NONE == if drop break end
-                    handle help-guard
+                    handle help-guard asm-sync
                     lsp-pump
                     g_quit @ if break end
                 again
@@ -20636,7 +21063,7 @@ word on-key
     dup TUI_KEY_RESIZE == if drop g_scr @ tui_term_size tui_screen_resize draw g_scr @ tui_render ret end
     dup TUI_KEY_EOF == if drop g_loop @ ev_stop ret end
     dup 26 == g_mode @ M_NORMAL == and if drop tui_suspend g_scr @ tui_invalidate draw g_scr @ tui_render ret end
-    handle help-guard
+    handle help-guard asm-sync
     g_quit @ if g_loop @ ev_stop ret end
     arm-recover
     # (more keys waiting: drawn after them)

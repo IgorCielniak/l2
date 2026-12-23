@@ -62,8 +62,20 @@ word frdump
 	"]\n" write_buf
 end
 
+#exec_word_ptr [*, args ... | ptr] -> [*, results ...]
+# Runs the word ptr points to: its effect is the call's.
+:asm exec_word_ptr {
+	mov rax, [r12]
+	add r12, 8
+	lea rbx, [rel .ret]
+	push rbx
+	jmp rax
+.ret:
+}
+;
+
 #trace [*, args ... | ptr] -> [*, results ...]
-# Runs the word at ptr (as call) and prints, on stdout, the stack
+# Runs the word at ptr (as exec_word_ptr) and prints, on stdout, the stack
 # depth and every stack cell before and after it, then the change in depth.
 word trace
 	>r
@@ -79,7 +91,7 @@ word trace
 		"<empty>\n" write_buf
 	end
 
-	1 rpick call
+	1 rpick exec_word_ptr
 
 	depth dup >r
 	"trace after depth: " write_buf
@@ -173,7 +185,7 @@ word catch_runtime_error
 			# no core dump (and wakes no crash reporter).
 			drop
 			4 0 0 0 0 syscall.prctl drop     # PR_SET_DUMPABLE 0
-			call
+			exec_word_ptr
 			0 syscall.exit
 		else
 			# parent: wait for child and decode wait status

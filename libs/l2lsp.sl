@@ -2217,11 +2217,14 @@ const ST_STRING 5
 const ST_COMMENT 6
 const ST_TYPE 7
 const ST_PROPERTY 8
+const ST_COMPTIME 9     # a word marked immediate or compile-only
+const ST_ASM 10         # an :asm word
+const ST_LOCAL 11       # a with's name or a named loop's, in its block
 
 #__ls_legend [*] -> [* | legend]
 word __ls_legend
     json_new_object "tokenTypes"
-    "keyword function macro variable number string comment type property" split_ws
+    "keyword function macro variable number string comment type property compileTime asm local" split_ws
     json_new_array
     with sl arr in
         0
@@ -2236,10 +2239,188 @@ word __ls_legend
     json_set "tokenModifiers" json_new_array json_set
 end
 
+global __ls_sem_locals  # per token of the document: 1 for a local's name (ls_semantic_tokens's)
+global __ls_sem_ct      # per definition: 0 not known yet, 1 runtime, 2 compile-time
+
+#__ls_opener? [*, addr | len] -> [* | flag]
+# Whether the word opens a block that an end closes (if aside).
+word __ls_opener?
+    "word while for upto range with let match struct cstruct cunion begin private" 2swap __ls_word_in?
+end
+
+#__ls_word_in? [*, list, list_len, word | word_len] -> [* | flag]
+# Whether the word is one of the list's (split at whitespace).
+word __ls_word_in?
+    2swap split_ws
+    with a n sl in
+        sl @ a @ n @ strlist_index_of 0 >= sl @ strlist_free
+    end
+end
+
+#__ls_tok_is? [*, file, i, word | word_len] -> [* | flag]
+# Whether token i of the file is that word.
+word __ls_tok_is?
+    with f i a n in
+        i @ f @ _ll_ftoks ll_ntoks >= if 0 ret end
+        f @ i @ __ll_tok_kind LK_WORD != if 0 ret end
+        f @ i @ __ll_tok_text a @ n @ streq
+    end
+end
+
+#__ls_def_end [*, file | i] -> [* | e]
+# The end of the definition whose name is token i (-1 for none): the
+# blocks inside counted, elif taking back the if after it.
+word __ls_def_end
+    with f i in
+        0 i @ 1 +
+        with depth j in
+            while j @ f @ _ll_ftoks ll_ntoks < do
+                f @ j @ __ll_tok_kind LK_WORD == if
+                    f @ j @ __ll_tok_text
+                    with a n in
+                        a @ n @ "end" streq a @ n @ "again" streq or a @ n @ "elif" streq or if
+                            depth @ 0 == if j @ ret end
+                            depth depth @ 1 - !
+                        elif a @ n @ __ls_opener? a @ n @ "if" streq or if
+                            depth depth @ 1 + !
+                        end
+                    end
+                end
+                j j @ 1 + !
+            end
+            -1
+        end
+    end
+end
+
+#__ls_def_ct? [* | def] -> [* | flag]
+# Whether the definition is a word marked immediate or compile-only after
+# its end (found once a request).
+word __ls_def_ct?
+    with d in
+        while __ls_sem_ct @ da_len d @ <= do __ls_sem_ct @ 0 da_push __ls_sem_ct swap ! end
+        __ls_sem_ct @ d @ da_get
+        dup 0 == if
+            drop 1
+            d @ 2 ll_def LD_WORD == if
+                d @ 3 ll_def
+                with f in
+                    f @ f @ d @ 4 ll_def ll_tok_index __ls_def_end
+                    with e in
+                        e @ 0 >= if
+                            f @ e @ 1 + "immediate" __ls_tok_is? f @ e @ 1 + "compile-only" __ls_tok_is? or
+                            f @ e @ 2 + "immediate" __ls_tok_is? or f @ e @ 2 + "compile-only" __ls_tok_is? or
+                            if drop 2 end
+                        end
+                    end
+                end
+            end
+            dup __ls_sem_ct @ swap d @ da_set
+        end
+        2 ==
+    end
+end
+
+#__ls_word_at? [*, file | i] -> [* | flag]
+# Whether the file has a word token i.
+word __ls_word_at?
+    with f i in
+        i @ 0 < i @ f @ _ll_ftoks ll_ntoks >= or if 0 ret end
+        f @ i @ __ll_tok_kind LK_WORD ==
+    end
+end
+
+#__ls_cut [*, addr, len | ch] -> [*, addr | len]
+# The text up to its first ch (all of it without one).
+word __ls_cut
+    with a n ch in
+        0
+        with j in
+            while j @ n @ < if a @ j @ + c@ ch @ != else 0 end do j j @ 1 + ! end
+            a @ j @
+        end
+    end
+end
+
+#__ls_local? [*, locals, addr | len] -> [* | flag]
+# Whether the word names one of the locals: as it is, as NAME.part or as
+# NAME! .
+word __ls_local?
+    with sl a n in
+        sl @ a @ n @ strlist_index_of 0 >= if 1 ret end
+        sl @ a @ n @ 46 __ls_cut strlist_index_of 0 >= if 1 ret end
+        n @ 1 > if a @ n @ 1 - + c@ 33 == if sl @ a @ n @ 1 - strlist_index_of 0 >= ret end end
+        0
+    end
+end
+
+#__ls_mark_locals [*] -> [* | flags]
+# Per token of the document (8 bytes each), 1 where it names a local:
+# a with's or let's names (to its in), a named for, upto or range's (NAME
+# in), and their uses in the block. Macro bodies are skipped.
+word __ls_mark_locals
+    0 _ll_ftoks ll_ntoks dup 8 * 8 + halloc strlist_new 16 da_new 0 0
+    with nt flags locs blk i def in
+        nt @ upto flags @ swap 8 * + 0 ! end
+        while i @ nt @ < do
+            0 i @ __ls_word_at? if
+                0 i @ __ll_tok_text
+                with a n in
+                    a @ n @ "with" streq a @ n @ "let" streq or if
+                        blk @ locs @ strlist_len da_push blk swap !
+                        i i @ 1 + !
+                        while 0 i @ __ls_word_at? if 0 i @ "in" __ls_tok_is? not else 0 end do
+                            locs @ 0 i @ __ll_tok_text 58 __ls_cut strlist_push locs swap !
+                            flags @ i @ 8 * + 1 !
+                            i i @ 1 + !
+                        end
+                        i i @ 1 + !
+                    elif a @ n @ "for" streq a @ n @ "upto" streq or a @ n @ "range" streq or if
+                        blk @ locs @ strlist_len da_push blk swap !
+                        0 i @ 1 + __ls_word_at? 0 i @ 2 + "in" __ls_tok_is? and if
+                            locs @ 0 i @ 1 + __ll_tok_text strlist_push locs swap !
+                            flags @ i @ 1 + 8 * + 1 !
+                            i i @ 3 + !
+                        else
+                            i i @ 1 + !
+                        end
+                    elif a @ n @ "macro" streq if
+                        while i @ nt @ < if 0 i @ __ll_tok_kind LK_PUNCT == if 0 i @ __ll_tok_text ";" streq not else 1 end else 0 end do
+                            i i @ 1 + !
+                        end
+                        i i @ 1 + !
+                    elif a @ n @ "end" streq a @ n @ "again" streq or a @ n @ "elif" streq or if
+                        blk @ da_len if blk @ da_pop with b2 v in locs @ v @ 2 * da_truncate locs swap ! blk b2 @ ! end end
+                        i i @ 1 + !
+                    elif a @ n @ __ls_opener? a @ n @ "if" streq or if
+                        blk @ locs @ strlist_len da_push blk swap !
+                        a @ n @ "word" streq a @ n @ "struct" streq or a @ n @ "cstruct" streq or a @ n @ "cunion" streq or def swap !
+                        i i @ 1 + !
+                    elif "const global sized_global :asm field cfield extern callback import" a @ n @ __ls_word_in? if
+                        def 1 ! i i @ 1 + !
+                    else
+                        def @ if
+                            def 0 !
+                        elif locs @ a @ n @ __ls_local? if
+                            flags @ i @ 8 * + 1 !
+                        end
+                        i i @ 1 + !
+                    end
+                end
+            else
+                i i @ 1 + !
+            end
+        end
+        locs @ strlist_free blk @ da_free
+        flags @
+    end
+end
+
 #__ls_token_type [* | i] -> [* | type]
 # The semantic type of the document's token i, or -1.
 word __ls_token_type
     with i in
+        __ls_sem_locals @ if __ls_sem_locals @ i @ 8 * + @ if ST_LOCAL ret end end
         0 i @ __ll_tok_kind
         with kind in
             kind @ LK_COMMENT == if ST_COMMENT ret end
@@ -2255,6 +2436,8 @@ word __ls_token_type
                     d @ 2 ll_def
                     with k in
                         k @ LD_MACRO == if ST_MACRO ret end
+                        k @ LD_ASM == if ST_ASM ret end
+                        k @ LD_WORD == __ls_sem_ct @ 0 != and if d @ __ls_def_ct? if ST_COMPTIME ret end end
                         k @ LD_CONST == k @ LD_GLOBAL == or if ST_VARIABLE ret end
                         k @ LD_STRUCT == if ST_TYPE ret end
                         k @ LD_FIELD == if ST_PROPERTY ret end
@@ -2273,6 +2456,8 @@ word ls_semantic_tokens
     with p in
         json_new_array
         p @ lsp_param_uri __ls_analyse if
+            __ls_mark_locals __ls_sem_locals swap !
+            __ls_sem_ct @ if __ls_sem_ct @ da_clear __ls_sem_ct swap ! else 16 da_new __ls_sem_ct swap ! end
             0 _ll_ftoks 0 0 0
             with arr toks pl pc i in
                 while i @ toks @ ll_ntoks < do
@@ -2293,6 +2478,7 @@ word ls_semantic_tokens
                     end
                     i i @ 1 + !
                 end
+                __ls_sem_locals @ hfree 0 __ls_sem_locals swap !
                 arr @
             end
         end

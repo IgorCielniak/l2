@@ -14107,7 +14107,9 @@ word lsp-sem-class
             a @ n @ "number" streq if HL_NUMBER ret end
             a @ n @ "comment" streq if HL_COMMENT ret end
             a @ n @ "macro" streq if HL_MACRO ret end
-            a @ n @ "parameter" streq if HL_LOCAL ret end
+            a @ n @ "parameter" streq a @ n @ "local" streq or if HL_LOCAL ret end
+            a @ n @ "compileTime" streq if HL_CT ret end
+            a @ n @ "asm" streq if HL_ASM ret end
             a @ n @ "function" streq a @ n @ "method" streq or if HL_NAME ret end
             "type class struct enum interface typeParameter namespace" a @ n @ word-in? if HL_EFFECT ret end
             0

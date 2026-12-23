@@ -261,8 +261,18 @@ test "symbols, formatting, completion, signature help, folding, tokens and hints
     "\"label\":\"__" assert-not-contains
     7 result "{\"signatures\":[{\"label\":\"sq [* | n] -> [* | n2]\",\"parameters\":[{\"label\":\"n\"}]}],\"activeSignature\":0,\"activeParameter\":0}" assert-str=
     8 result "[{\"startLine\":3,\"endLine\":5},{\"startLine\":7,\"endLine\":10}]" assert-str=
-    # import (keyword), the comment, word twice, 2 *, end, ...
-    9 result "{\"data\":[0,0,6,0,0,2,0,26,6,0,1,0,4,0,0,0,5,5,1,0,1,4,1,4,0,0,2,1,1,0,1,0,3,0,0," assert-starts-with
+    # import (keyword), the comment, word twice, 2 * (an :asm word), end, ...
+    9 result "{\"data\":[0,0,6,0,0,2,0,26,6,0,1,0,4,0,0,0,5,5,1,0,1,4,1,4,0,0,2,1,10,0,1,0,3,0,0," assert-starts-with
+end
+
+test "semantic tokens: compile-time words, :asm words and locals"
+    begin-session
+    "ws/kinds.sl" "word ct 1 end immediate\nword f\n    with a in a @ end\n    3 for i in i drop end\n    ct\nend\n" write-scratch 2drop
+    "kinds.sl" open-doc
+    2 "textDocument/semanticTokens/full" "{\"textDocument\":" "kinds.sl" doc str_cat "}" str_cat request
+    end-session
+    # ct (9) at its definition and use; a and i (11) declared and read
+    2 result "{\"data\":[0,0,4,0,0,0,5,2,9,0,0,3,1,4,0,0,2,3,0,0,0,4,9,0,0,1,0,4,0,0,0,5,1,1,0,1,4,4,0,0,0,5,1,11,0,0,2,2,0,0,0,3,1,11,0,0,4,3,0,0,1,4,1,4,0,0,2,3,0,0,0,4,1,11,0,0,2,2,0,0,0,3,1,11,0,0,7,3,0,0,1,4,2,9,0,1,0,3,0,0]}" assert-str=
 end
 
 test "diagnostics and their quick fixes"

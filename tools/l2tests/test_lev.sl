@@ -1987,6 +1987,12 @@ test "an L2 file: words coloured by kind (macros, :asm words, compile-time words
     # (the definition's name keeps its colour)
     "k.sl" kinds-prog "" 4 8 cell-attr-keys "14x40" lev last-row "3329" assert-str=
     "k.sl" kinds-prog ":set nowordkinds\r" 6 25 cell-attr-keys "14x40" lev last-row "0" assert-str=
+    # (the same from l2lsp's semantic tokens, the definition's name too; ctw's
+    # use there is underlined as an error)
+    "k.sl" kinds-prog ":set l2lsp\r" 6 32 cell-attr-keys "14x40" lev last-row "2816" assert-str=
+    "k.sl" kinds-prog ":set l2lsp\r" 4 8 cell-attr-keys "14x40" lev last-row "2560" assert-str=
+    "k.sl" kinds-prog ":set l2lsp\r" 6 21 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    "k.sl" kinds-prog ":set l2lsp\r" 7 18 cell-attr-keys "14x40" lev last-row "3844" assert-str=
 end
 
 #asm-prog [*] -> [*, addr | len]

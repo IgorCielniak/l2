@@ -86,7 +86,10 @@ library's files and the examples.
     --tab NAME        start on a tab: library, lang, ct, faq, philosophy, license,
                       all (every tab's entries at once), files, examples
     --query TEXT      the search to start with (as the QUERY arguments)
-    --all             show private words (names starting with __) too
+    --effect EFFECT   only the words whose stack effect has the shape of EFFECT,
+                      as '[* | ptr, int] -> [* | int]': the same number of
+                      inputs and outputs (names are ignored, * is the rest,
+                      spaces do not matter); the f filter's in: and out:
     --mouse           take mouse clicks and the wheel
     --theme NAME      the colours: dark (the default), light, 16 (the
                       terminal's bright 16-colour palette), or none (the
@@ -4271,6 +4274,16 @@ word main
                         a @ n @ "--query" streq if
                             query @ strbuf_len 0 > if query @ 32 strbuf_append_char drop end
                             query @ va @ vn @ strbuf_append drop i i @ 2 + ! continue
+                        end
+                        a @ n @ "--effect" streq if
+                            va @ vn @ effect-counts
+                            with ni no in
+                                ni @ 0 < no @ 0 < and if
+                                    "l2docs: --effect takes a stack effect, as '[* | ptr, int] -> [* | int]'" die
+                                end
+                                g_fargs ni @ ! g_frets no @ !
+                            end
+                            i i @ 2 + ! continue
                         end
                         a @ n @ "--theme" streq if
                             va @ vn @ theme-named dup 0 < if "l2docs: --theme takes dark, light, 16 or none" die end

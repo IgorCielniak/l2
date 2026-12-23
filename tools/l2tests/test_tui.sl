@@ -717,6 +717,20 @@ test "l2docs: the split screen, the themes, the position"
     code 0 assert!= err "--theme takes dark, light, 16 or none" assert-contains
 end
 
+test "l2docs: --effect lists the words of an effect's shape"
+    # (names ignored, * the rest, spaces free: the same inputs and outputs)
+    __tui_l2docs "l2docs" _sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg
+    "--effect" cmd_arg "[*,   a | b] -> [* |   c]" cmd_arg "--list" cmd_arg root cmd_cwd run
+    code 0 assert=
+    out "\n+ " assert-contains
+    out "\nswap " assert-not-contains
+    out "\nstrlen " assert-not-contains
+    "--effect [*|a,b]->[*|c] --list" l2docs ok
+    out "\n+ " assert-contains
+    "--effect nonsense" l2docs
+    code 0 assert!= err "--effect takes a stack effect" assert-contains
+end
+
 test "l2docs: navigation (files, marks, go to, the references' links)"
     # ({ } the next and the previous file)
     "}" "8x100" screen

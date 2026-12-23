@@ -7,10 +7,10 @@
 #   same, and every fourth one prints what is recorded;
 # * random token soup inside definitions: the recorded errors (codes,
 #   messages, places), or a compile;
-# * random nests of blocks (else-chains on one line or several, closed by
-#   one `end` or one per block; `with` blocks, loops, `match`): the
-#   compiler takes the recorded ones, and those built at -O0 and -O2 run
-#   alike;
+# * random nests of blocks (else-chains on one line or several: elif
+#   chains closed by one `end`, else-ifs nested with one per block; `with`
+#   blocks, loops, `match`): the compiler takes the recorded ones, and
+#   those built at -O0 and -O2 run alike;
 # * random valid programs built at -O2 and at -O3 (its SSA form, checked
 #   after each pass by L2_IR_VERIFY) print the same and exit the same.
 #
@@ -97,26 +97,37 @@ word blocks-code
                         44 g-pick-by +s drop
                     else r @ 0.45 f< if
                         # an else-chain: on one line or several, one `end` or one per
-                        # block (an `else` block on a line of its own: an `if` after
-                        # the `else` on its line would continue the chain)
+                        # block (an `else` block on a line of its own: by the layout
+                        # rule an `if` after the `else` on its line would continue the
+                        # chain).  A link is written `else`, and made `elif` when the
+                        # ends drawn after it are one for the chain (an `if` after an
+                        # `else` is then a nested block, with its own `end`)
                         0 2 g-int 0.6 g-chance
                         with links one in
                             sb @ part
                             0 2 g-int +n " if " +s depth @ 1 + loop @ blocks-code +t
-                            links @ for
-                                one @ if 32 else 10 end strbuf_append_char
-                                "else " +s 0 2 g-int +n " if " +s depth @ 1 + loop @ blocks-code +t
-                            end
-                            0.6 g-chance if
-                                one @ if 32 else 10 end strbuf_append_char
-                                "else\n" +s depth @ 1 + loop @ blocks-code +t
-                            end
-                            " " +s
-                            one @ if 0.5 g-chance else 0 end
-                            if
-                                "end" +s
-                            else
-                                "end" +s links @ for " end" +s end
+                            2 da_new
+                            with at in
+                                links @ for
+                                    one @ if 32 else 10 end strbuf_append_char
+                                    at at @ 2 pick strbuf_len da_push !
+                                    "else " +s 0 2 g-int +n " if " +s depth @ 1 + loop @ blocks-code +t
+                                end
+                                0.6 g-chance if
+                                    one @ if 32 else 10 end strbuf_append_char
+                                    "else\n" +s depth @ 1 + loop @ blocks-code +t
+                                end
+                                " " +s
+                                one @ if 0.5 g-chance else 0 end
+                                if
+                                    at @ da_len for
+                                        dup strbuf_data at @ r@ 1 - da_get + "elif" memcpy 2drop
+                                    end
+                                    "end" +s
+                                else
+                                    "end" +s links @ for " end" +s end
+                                end
+                                at @ da_free
                             end
                             drop
                         end

@@ -4,23 +4,27 @@ import debug.sl
 
 # sma - small/slow/shit memory allocator
 
-sized_global blocks 16
+# [ blocks_count blocks_ptr blocks_cap ]
+# The table at blocks_ptr holds blocks_cap entries of [ ptr size ]; the first blocks_count are
+# live.  It doubles when full and halves when a quarter full, so a salloc or sfree reallocates
+# it only now and then.
+sized_global blocks 24
 # (its lock, once threads run: core.sl's _tls_lock)
 global __sma_lock
 
-# [ blocks_count blocks_ptr ]
-# [ ptr size ptr1 size1 ... ptrN sizeN  ]
+#__sma_entry [* | i] -> [* | addr]
+# The address of table entry i.
+word __sma_entry 16 * blocks 8 + @ + end
 
-# __sma_init [*] -> [*]
-word __sma_init
-    blocks 8 + dup @ 0 == if
-        16 alloc !
+#__sma_resize [* | cap] -> [*]
+# The table with cap entries (it holds the live ones, cap at least 1 and the count).
+word __sma_resize
+    blocks 16 + @ 0 == if
+        dup 16 * alloc blocks 8 + swap !
     else
-        blocks 8 + @
-        blocks @ 16 *
-        blocks @ 1 + 16 *
-        realloc !
+        blocks 8 + @ blocks 16 + @ 16 * 3 pick 16 * realloc blocks 8 + swap !
     end
+    blocks 16 + swap !
 end
 
 #__salloc_locked [* | size] -> [* | ptr]
@@ -36,14 +40,17 @@ end noinline
 #__salloc [* | size] -> [* | ptr]
 # salloc without the lock.
 word __salloc
-    __sma_init
-    blocks @ 1 + blocks swap !
-    blocks 8 + @
-    blocks @ 1 - 8 * 2 * +
-    over dup alloc dup
-    3 pick swap !
-    -rot swap 8 + swap !
-    nip
+    blocks @ blocks 16 + @ >= if
+        blocks 16 + @ 2 * 16 max __sma_resize
+    end
+    dup alloc
+    with size p in
+        blocks @ __sma_entry
+        dup p @ !
+        8 + size @ !
+        blocks @ 1 + blocks swap !
+        p @
+    end
 end
 
 #__sfree_locked [* | ptr] -> [*]
@@ -54,32 +61,35 @@ word sfree
     _threads_on? if __sfree_locked else __sfree end
 end noinline
 
+#__sma_find [* | ptr] -> [* | index]
+# The index of ptr's entry, or -1.
+word __sma_find
+    blocks @
+    while dup 0 > do
+        1 -
+        dup __sma_entry @ 2 pick == if nip ret end
+    end
+    2drop -1
+end
+
 #__sfree [* | ptr] -> [*]
 # sfree without the lock.
 word __sfree
-    blocks 8 + @
-    blocks @
-    while dup 0 > do
-        2dup 1 - 16 * + dup dup @
-        5 pick == if
-            dup @ swap 8 + @ free
-            nip dup 0 ! 8 + 0 !
-            blocks @ 1 - blocks swap !
-            2drop
-            blocks @ 0 == if
-                blocks 8 + @
-                blocks @ 1 + 16 *
-                free
-                blocks 8 + 0 !
-            else
-                __sma_defrag
-            end
-            ret
+    __sma_find
+    dup 0 < if drop ret end          # not a block of ours
+    with i in
+        i @ __sma_entry dup @ swap 8 + @ free
+        blocks @ 1 - blocks swap !
+        # the last entry takes its place
+        blocks @ __sma_entry i @ __sma_entry 16 memcpy 2drop
+        blocks @ 0 == if
+            blocks 8 + @ blocks 16 + @ 16 * free
+            blocks 8 + 0 !
+            blocks 16 + 0 !
+        elif blocks @ 4 * blocks 16 + @ <= blocks 16 + @ 32 > and if
+            blocks 16 + @ 2 / __sma_resize
         end
-        2drop
-        1 -
     end
-    2drop drop              # not a block of ours
 end
 
 # srealloc [*, ptr | new_size] -> [* | new_ptr]
@@ -94,46 +104,14 @@ word __srealloc_locked __sma_lock _tls_lock __srealloc __sma_lock _tls_unlock en
 #__srealloc [*, ptr | new_size] -> [* | new_ptr]
 # srealloc without the lock.
 word __srealloc
-    0 while dup blocks @ < do
-        blocks 8 + @ over 16 * + @ 3 pick == if
-            dup 16 * blocks 8 + @ +
-            dup 8 + @ swap dup @ 2
-            pick 5 pick realloc dup
-            -rot over swap ! 8 + 4
-            pick ! nip nip nip nip ret
-        end
-        1 +
+    swap __sma_find
+    dup 0 < if 2drop 0 ret end
+    __sma_entry
+    with new e in
+        e @ @ e @ 8 + @ new @ realloc
+        e @ over !
+        new @ e @ 8 + swap !
     end
-    drop 2drop 0
-end
-
-# __sma_copy_alive [*, old_count, old_addr | new_addr] -> [*]
-word __sma_copy_alive
-    2 pick for
-        2dup 4 pick 2 *
-        2 pick dup @ swap 8 + @
-        swap 3 pick dup rot dup 0 > if
-            ! 8 + swap !
-            2drop drop
-            16 + swap 16 + rot 1 - -rot swap
-        else
-            2drop 2drop 2drop drop
-            swap 16 + rot 1 - -rot swap
-        end
-    end
-
-    2drop drop
-end
-
-# __sma_defrag [*] -> [*]
-word __sma_defrag
-    blocks @ 16 * alloc
-    blocks @ 1 +
-    blocks 8 + @
-    2 pick
-    __sma_copy_alive
-    blocks 8 + @ blocks @ 1 + 16 * free
-    blocks 8 + swap !
 end
 
 # salloc_dump [*] -> [*]

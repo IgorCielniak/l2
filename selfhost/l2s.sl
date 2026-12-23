@@ -43627,7 +43627,7 @@ end
 word put-word-table
     coded-live
     with arr n in
-        "global l2_word_table" say
+        "global l2_word_table:data" say
         "align 8" say
         "l2_word_table:" say
         "    dq " type n @ put-dec nl
@@ -43687,8 +43687,8 @@ end
 # the definitions' sources (l2_source_catalog).
 word put-source-embed
     "section .data" say
-    "global l2_source_embed" say
-    "global l2_source_embed_len" say
+    "global l2_source_embed:data" say
+    "global l2_source_embed_len:data" say
     "align 8" say
     "l2_source_embed:" say
     0 files entry
@@ -43732,7 +43732,7 @@ word put-source-embed
                     drop drop
                 end
             end
-            "global l2_source_catalog" say
+            "global l2_source_catalog:data" say
             "align 8" say
             "l2_source_catalog:" say
             "    dq " type k @ put-dec nl
@@ -43989,7 +43989,7 @@ end
 # returned.
 word put-sysv-wrapper
     with e ca cn in
-        "global l2_" type ca @ cn @ type nl
+        "global l2_" type ca @ cn @ type ":function" say
         "l2_" type ca @ cn @ type ":" say
         "    push rbp" say
         "    mov rbp, rsp" say
@@ -57170,13 +57170,13 @@ word put-runtime-globals
         mod-on @ not if "l2s_lib_text_lo:" say end
         ret
     end
-    "global sys_argc" type rt-weak
-    "global sys_argv" type rt-weak
+    "global sys_argc" type rt-data
+    "global sys_argv" type rt-data
     # (libl2's eval reads the program's stack, as l2c's runtime has it)
-    "global dstack" type rt-weak
-    "global dstack_top" type rt-weak
-    "global rstack" type rt-weak
-    "global rstack_top" type rt-weak
+    "global dstack" type rt-data
+    "global dstack_top" type rt-data
+    "global rstack" type rt-data
+    "global rstack_top" type rt-data
     "section .data" say
     "sys_argc: dq 0" say
     "sys_argv: dq 0" say
@@ -57215,9 +57215,9 @@ word put-lib-globals
     end
 end
 
-#rt-weak [*] -> [*]
-# The end of a global line: ":weak" in a library.
-word rt-weak opt-lib @ if ":weak" type end nl end
+#rt-data [*] -> [*]
+# After "global NAME": a runtime buffer's type (:data), weak in a library.
+word rt-data opt-lib @ if ":data weak" else ":data" end type nl end
 
 # After the program's words: syscall, the start (unless the program has its
 # own), the strings, and the stacks and buffers l2c's runtime has.
@@ -57355,16 +57355,16 @@ word epilogue
     end
     "rstack: resb " type opt-rsz @ dup 0 == if drop 65536 end put-dec nl
     "rstack_top:" say
-    "global list_capture_sp" type rt-weak
-    "global list_capture_stack" type rt-weak
-    "global l2_tls_on" type rt-weak
+    "global list_capture_sp" type rt-data
+    "global list_capture_stack" type rt-data
+    "global l2_tls_on" type rt-data
     "alignb 16" say
     "list_capture_sp: resq 1" say
     "list_capture_stack: resq 1024" say
     # (set while threads run: the code finds its thread's state through GS)
     "l2_tls_on: resq 1" say
     # (the main thread's block of the stdlib's state: core.sl's tls)
-    "global __tls_main" type rt-weak
+    "global __tls_main" type rt-data
     "alignb 64" say
     "__tls_main: resb 65536" say
     "l2_c_stacks: resq 2" say
@@ -69304,9 +69304,7 @@ word oa-names-dir
                     with wa wn wc in
                         wa @ wc @ + 1 + wn @ wc @ - 1 - oa-trim
                         with ta tn in
-                            ta @ tn @ "weak" s= if drop 0x100 end
-                            ta @ tn @ "function" s= if drop 0x200 end
-                            ta @ tn @ "data" s= ta @ tn @ "object" s= or if drop 0x400 end
+                            drop ta @ tn @ oa-sym-flags
                         end
                     end
                 else
@@ -70855,6 +70853,27 @@ word oa-write-exe
                 end
             end
         end
+    end
+end
+
+#oa-sym-flags [*, addr | n] -> [* | flags]
+# The words after a global's colon ("data weak"): weak 0x100, function
+# 0x200, data or object 0x400.
+word oa-sym-flags
+    0
+    with a n f in
+        while n @ 0 > do
+            0
+            with k in
+                while k @ n @ < if a @ k @ + c@ dup ' ' != swap '\t' != and else 0 end do k k @ 1 + ! end
+                a @ k @ "weak" s= if f f @ 0x100 bor ! end
+                a @ k @ "function" s= if f f @ 0x200 bor ! end
+                a @ k @ "data" s= a @ k @ "object" s= or if f f @ 0x400 bor ! end
+                while k @ n @ < if a @ k @ + c@ dup ' ' == swap '\t' == or else 0 end do k k @ 1 + ! end
+                a a @ k @ + ! n n @ k @ - !
+            end
+        end
+        f @
     end
 end
 

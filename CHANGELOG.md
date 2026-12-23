@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: a library's `--c-abi` wrappers (`l2_NAME`) are FUNC symbols and the
+  runtime's buffers (`dstack`, `rstack`, `sys_argc`, `__tls_main`, ...) and
+  `l2_word_table`/`l2_source_embed` OBJECT ones (all were NOTYPE), with the
+  own assembler and nasm; the own assembler reads `global NAME:data weak`.
 - l2s, `--check-rstack`: compile-time code's `>r r> r@ rdrop rpick rswap`
   have their return stack effects (they had none, so an unbalanced
   compile-time word was not reported); a path ends at a word marked

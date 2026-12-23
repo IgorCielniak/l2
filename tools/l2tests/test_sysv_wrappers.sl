@@ -404,6 +404,44 @@ test "recursion, loops and composition"
     "complex_driver.c" "libcomplex.o" "-g" "sysv_complex_runner" "complex sysv wrappers ok" link-run
 end
 
+#sym-type [*, readelf-out, out_len, name | name_len] -> [*, addr | len]
+# The type and binding ("FUNC GLOBAL") readelf -sW gives the symbol in
+# its .dynsym or .symtab lines, "" when it is not there.
+word sym-type
+    with o on a an in
+        o @ on @ lines
+        with sl in
+            sl @ strlist_len upto
+                sl @ swap strlist_get split_ws
+                with w in
+                    w @ strlist_len 8 == if w @ 7 strlist_get a @ an @ streq else 0 end if
+                        w @ 3 strlist_get " " str_cat w @ 4 strlist_get str_cat ret
+                    end
+                end
+            end
+        end
+        ""
+    end
+end
+
+test-each "the symbols' types: wrappers FUNC, the runtime's buffers OBJECT" ( "shared" "libty.so" "native" ) ( "shared" "libty_nasm.so" "nasm" ) ( "obj" "libty.o" "native" )
+    "readelf" have? not if "readelf not available" skip-test end
+    with ka kn oa on ba bn in
+        "libty.sl" lib-source write-scratch 2drop
+        "libty.sl" oa @ on @ ka @ kn @ "--c-abi --force --backend " ba @ bn @ str_cat compiled
+        "readelf" cmd_new "-sW" cmd_arg oa @ on @ scratch-path cmd_arg run
+        code 0 assert=
+        out
+        with t tn in
+            t @ tn @ "l2_add2" sym-type "FUNC GLOBAL" assert-str=
+            t @ tn @ "w_add2" sym-type "FUNC GLOBAL" assert-str=
+            t @ tn @ "dstack" sym-type "OBJECT WEAK" assert-str=
+            t @ tn @ "rstack_top" sym-type "OBJECT WEAK" assert-str=
+            t @ tn @ "__tls_main" sym-type "OBJECT WEAK" assert-str=
+        end
+    end
+end
+
 test "no wrappers without the flag"
     "nm" have? not if "nm not available" skip-test end
     "libsysv.sl" lib-source write-scratch 2drop

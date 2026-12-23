@@ -2005,8 +2005,44 @@ word ir_body_label
             plain @ if
                 key @ hl @ + n @ ct_strndup ret
             end
+            key @ hl @ + n @ ir_offset_label? if
+                key @ hl @ + n @ ct_strndup ret
+            end
         end
         0 ret
+    end
+end
+
+#ir_offset_label? [*, s | n] -> [* | flag]
+# Whether the N bytes at S are a label and an offset, `name + 0x10` or
+# `name + 16` (a variable of a region, as l2s's are): an offset of hex
+# digits after 0x, or of decimal ones not starting with 0, below 2^31.
+word ir_offset_label?
+    0 0 0
+    with s n i p e in
+        while i @ n @ < if s @ i @ + c@ sx8 ao_label_char else 0 end do i i @ 1 + ! end
+        i @ 0 == if 0 ret end
+        i @ 4 + n @ > if 0 ret end
+        s @ i @ + c@ 32 != if 0 ret end
+        s @ i @ + 1 + c@ '+' != if 0 ret end
+        s @ i @ + 2 + c@ 32 != if 0 ret end
+        p s @ i @ + 3 + !
+        p @ c@ c-isdigit not if 0 ret end
+        p @ c@ '0' == if p @ 1 + c@ 32 bor 'x' != if 0 ret end end
+        p @ e 0 c-strtol
+        e @ s @ n @ + != if drop 0 ret end
+        2147483648 u< ret
+    end
+end
+
+#ir_label_offset [* | label] -> [* | offset]
+# A label's offset (`name + 0x10`: 16, the label cut to `name`), or 0.
+word ir_label_offset
+    with s in
+        s @
+        while dup c@ dup 0 != swap 32 != and do 1 + end
+        dup c@ 0 == if drop 0 ret end
+        dup 0 c! 3 + 0 0 c-strtol ret
     end
 end
 
@@ -2940,6 +2976,9 @@ word ir_word
         pushed @ if
             v_2 b @ 21 -1 -1 0 ir_insn !
             b @ 8 + @ v_2 @ 120 * + 24 + pushed @ !
+            pushed @ ir_label_offset dup if
+                b @ swap ir_const v_2 b @ 3 v_2 @ 4 pick ir_binary ! drop
+            else drop end
             b @ v_2 @ ir_push
             cstk fp__ @ ! ret
         end

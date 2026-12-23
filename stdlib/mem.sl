@@ -541,7 +541,8 @@ end
 ;
 
 #native_stack_soft_limit_bytes [*] -> [* | bytes] || [* | neg_errno]
-# The soft limit of the native stack's size (getrlimit RLIMIT_STACK), or a negative errno.
+# The soft limit of the native stack's size (getrlimit RLIMIT_STACK): -1 for no limit
+# (RLIM_INFINITY, not an error: getrlimit has no EPERM), or a negative errno below -1.
 :asm native_stack_soft_limit_bytes {
     sub rsp, 16
     mov rax, 97             ; getrlimit
@@ -679,45 +680,70 @@ end
 }
 ;
 
-#is_native_stack_addr? [* | addr] -> [* | flag]
-# Uses RLIMIT_STACK, so this is a best-effort native stack check.
-:asm is_native_stack_addr? {
-    mov rbx, [r12]          ; addr
-    add r12, 8
-
-    mov r15, rsp            ; high estimate
-    sub rsp, 16
-    mov rax, 97
-    mov rdi, 3
-    mov rsi, rsp
-    syscall
-    cmp rax, 0
-    jl .fail
-
-    mov rcx, [rsp]          ; soft stack limit
-    add rsp, 16
-    cmp rcx, -1
-    je .false
-
-    mov rdx, r15
-    sub rdx, rcx            ; low estimate
-
-    cmp rbx, rdx
-    jb .false
-    cmp rbx, r15
-    ja .false
-
+#_native_stack_top [*] -> [* | addr]
+# The end of the native stack's mapping: the page boundary after the last of the strings the
+# kernel put above the initial stack pointer (the arguments, the environment, the program's
+# path).
+:asm _native_stack_top {
+    extern sys_argv
+    mov rdi, [rel sys_argv]
+    xor r9, r9              ; 0: argv, 1: the environment, 2: auxv
+    xor r8, r8              ; the highest end of a string
+.next:
+    mov rdx, [rdi]
+    add rdi, 8
+    test rdx, rdx
+    jnz .scan
+    inc r9
+    cmp r9, 2
+    jb .next
+.aux:
+    mov rax, [rdi]
+    test rax, rax
+    jz .done
+    mov rdx, [rdi + 8]
+    add rdi, 16
+    cmp rax, 31             ; AT_EXECFN: the program's path
+    jne .aux
+.scan:
+    cmp byte [rdx], 0
+    je .end
+    inc rdx
+    jmp .scan
+.end:
+    inc rdx
+    cmp rdx, r8
+    jbe .more
+    mov r8, rdx
+.more:
+    cmp r9, 2
+    jae .aux
+    jmp .next
+.done:
+    lea rax, [r8 + 4095]
+    and rax, -4096
     sub r12, 8
-    mov qword [r12], 1
-    ret
-
-.fail:
-    add rsp, 16
-.false:
-    sub r12, 8
-    mov qword [r12], 0
+    mov [r12], rax
 }
 ;
+
+#is_native_stack_addr? [* | addr] -> [* | flag]
+# 1 if addr is on the native stack: from the stack pointer (no limit, RLIM_INFINITY) or
+# the top minus the RLIMIT_STACK soft limit, up to the end of the stack's mapping; so the
+# frames of the callers and the argument and environment strings count.  Best-effort: the
+# lower bound is an estimate.
+word is_native_stack_addr?
+    with addr in
+        _native_stack_top
+        native_stack_soft_limit_bytes
+        dup -1 == if drop native_stack_pointer
+        elif dup 0 < if 2drop 0 ret
+        else over swap - end
+        with top low in
+            addr @ low @ >= addr @ top @ < and
+        end
+    end
+end
 
 #is_brk_heap_addr? [* | addr] -> [* | flag]
 # 1 if addr is in the brk heap (from the program's end to the current break), else 0.

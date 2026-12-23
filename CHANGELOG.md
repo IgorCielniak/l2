@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib: `is_native_stack_addr?` counts the frames of the callers and the argument,
+  environment and program-path strings as on the stack, and with no stack limit
+  (`ulimit -s unlimited`) takes the range from the stack pointer up, not false.
 - stdlib: `getc` retries a read interrupted by a signal and returns -errno on an error (-1 is
   only the end of the input); `write_buf`, `ewrite_buf`, `putc` and `puti` write all they are
   given, retrying short writes and EINTR and waiting for the descriptor on EAGAIN.

@@ -42,8 +42,12 @@ word native_stack
         # from ours)
         high @ sp @ - abs 64 < puti 32 putc
         limit @ -1 == if low @ 0 == else high @ low @ - limit @ == end puti 32 putc
-        # an address on the stack counts only when there is a limit
-        native_stack_pointer is_native_stack_addr? limit @ -1 != == puti 32 putc
+        # the stack pointer, the frames of the callers and the argument and
+        # environment strings count, with a limit or without
+        native_stack_pointer is_native_stack_addr? puti 32 putc
+        sp @ 1024 + is_native_stack_addr? puti 32 putc
+        0 argv@ is_native_stack_addr? puti 32 putc
+        envp @ is_native_stack_addr? puti 32 putc
         # an address on the heap never does
         16 alloc dup is_native_stack_addr? puti 16 free
         cr

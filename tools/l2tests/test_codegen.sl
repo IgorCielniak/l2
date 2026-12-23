@@ -195,6 +195,45 @@ word main argc f puti cr argc neg f puti cr 0 end
     end
 end
 
+const GLOBALS "import stdlib.sl
+import gvars.sl
+global g1
+global g2
+sized_global gbuf 32
+word show @ puti cr end noinline
+word main
+    5 g1 swap !
+    g1 @ 2 * g2 swap !
+    g2 3 +!
+    g1 @ puti cr g2 @ puti cr g2 show
+    gbuf 65 c! gbuf 1 + 66 c!
+    gbuf c@ puti cr gbuf 1 + c@ puti cr
+    g1 if 1 else 0 end puti cr
+    g1 g2 == puti cr g1 g1 == puti cr
+    g1 with p in p @ @ puti cr end
+    3 for g1 dup @ 1 + ! end g1 @ puti cr
+    0
+end
+"
+
+test-each "a global's address is a value of the stack cache's" ( "" ) ( "-O2" ) ( "-O0" ) ( "-O3" )
+    with f fn in
+        "gl.sl" GLOBALS write-scratch
+        with src srcn in
+            src @ srcn @ "gl" scratch-path f @ fn @ compile
+            "gl" scratch-path stdout-of "5\n13\n13\n65\n66\n1\n0\n1\n5\n8\n" assert-str=
+            # (l2s's: its reads and writes [rel g1_global], its accessor's
+            # body not copied; l2c copies it)
+            l2s? f @ fn @ "" streq f @ fn @ "-O2" streq or and if
+                src @ srcn @ "gl.asm" scratch-path f @ fn @ " --emit-asm" str_cat compile
+                "gl.asm" read-scratch main-body
+                2dup "mov [rel g1_global], " assert-contains
+                "[rel g1_global]\nsub r12, 8" assert-not-contains
+            end
+        end
+    end
+end
+
 #exit-of [*, exe | exe_len] -> [* | status]
 # The program's exit status.
 word exit-of cmd_new run code end

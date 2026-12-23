@@ -57544,9 +57544,10 @@ end
 # A value is two cells, t x.  The low 3 bits of t are its kind: 0 the
 # constant x, 1 a register, 2 the stack cell x not read yet (counted from
 # the top where r12 points), 3 the frame cell [rbp - x], 4 a comparison's
-# flag.  Bits 3 to 6 are its register (a comparison's left operand), bit 7
-# set when a comparison's right operand is the register x (else the
-# constant x), bits 8 to 10 the comparison's condition (e ne l g le ge).
+# flag, 5 a label's address (x where an :asm body names it: [rel name]).
+# Bits 3 to 6 are its register (a comparison's left operand), bit 7 set
+# when a comparison's right operand is the register x (else the constant
+# x), bits 8 to 10 the comparison's condition (e ne l g le ge).
 # Registers are numbers: rax rbx rcx rdx rsi rdi r8 r9 r10 r11.  At a loop
 # head the top cell is in r10 (8) and a for loop's counter in r9 (7).
 
@@ -57668,6 +57669,18 @@ end
 #sc-ft [* | off] -> [*]
 # [rbp - off].
 word sc-ft "[rbp - " type put-dec "]" type end
+
+#sc-lt [* | addr] -> [*]
+# A label's memory, [rel name] as the :asm body at addr writes it.
+word sc-lt
+    dup
+    while dup c@ ']' != do 1 + end
+    over - 1 + type
+end
+
+#sc-mt [*, t | x] -> [*]
+# The memory at a frame address (kind 3) or a label's (kind 5).
+word sc-mt swap 5 == if sc-lt else sc-ft end end
 
 #sv-has? [*, t, x | reg] -> [* | flag]
 # The value is the register or reads it.
@@ -57844,6 +57857,7 @@ word sc-load
                     k @ 0 == if "mov" sc-i g @ sc-r sc-c x @ put-sdec nl end
                     k @ 3 == if "lea" sc-i g @ sc-r sc-c x @ sc-ft nl end
                     k @ 4 == if t @ x @ g @ sc-setcc end
+                    k @ 5 == if "lea" sc-i g @ sc-r sc-c x @ sc-lt nl end
                 end
                 g @ sc-hold
                 g @
@@ -57866,6 +57880,7 @@ word sc-load-into
             end
             k @ 3 == if "lea" sc-i g @ sc-r sc-c x @ sc-ft nl end
             k @ 4 == if t @ x @ g @ sc-setcc end
+            k @ 5 == if "lea" sc-i g @ sc-r sc-c x @ sc-lt nl end
         end
         g @ sc-claim
     end
@@ -57958,6 +57973,7 @@ word sc-writable
                 k @ 0 == if "mov" sc-i g @ sc-r sc-c x @ put-sdec nl end
                 k @ 2 == if "mov" sc-i g @ sc-r sc-c x @ 8 * sc-cellt nl end
                 k @ 3 == if "lea" sc-i g @ sc-r sc-c x @ sc-ft nl end
+                k @ 5 == if "lea" sc-i g @ sc-r sc-c x @ sc-lt nl end
                 g @ sc-hold g @
             end
         end
@@ -58376,7 +58392,7 @@ word sc-fetch
             end
             sc-alloc
         else
-            t @ x @ 7 0 sc-writable
+            t @ 5 == if sc-alloc else t @ x @ 7 0 sc-writable end
         end
         with g in
             op @ match
@@ -58388,7 +58404,7 @@ word sc-fetch
                 [47] => "movsx" sc-i g @ sc-r ", word " type
                 [_] => "movsx" sc-i g @ sc-r ", byte " type
             end
-            t @ 3 == if x @ sc-ft else "[" type g @ sc-r "]" type end nl
+            t @ 3 == t @ 5 == or if t @ x @ sc-mt else "[" type g @ sc-r "]" type end nl
             op @ 34 == t @ 3 == and if g @ sc-framep x @ ! end
             g @ sv-r sc-push
         end
@@ -58400,7 +58416,7 @@ end
 word sc-store
     sc-pop sc-pop
     with op vt vx at ax in
-        at @ 3 == if -1 else at @ ax @ sc-load end
+        at @ 3 == at @ 5 == or if -1 else at @ ax @ sc-load end
         with tg in
             # (the registers holding the slot no longer do; a store through
             # a pointer may reach any slot)
@@ -58414,7 +58430,7 @@ word sc-store
                     [49] => "    mov word "
                     [_] => "    mov dword "
                 end type
-                tg @ 0 < if ax @ sc-ft else "[" type tg @ sc-r "]" type end sc-c
+                tg @ 0 < if at @ ax @ sc-mt else "[" type tg @ sc-r "]" type end sc-c
                 op @ match
                     [35] => vx @ put-sdec
                     [37] => vx @ 255 band put-dec
@@ -58425,7 +58441,7 @@ word sc-store
             end
             vt @ vx @ sc-load
             with g in
-                "mov" sc-i tg @ 0 < if ax @ sc-ft else "[" type tg @ sc-r "]" type end sc-c
+                "mov" sc-i tg @ 0 < if at @ ax @ sc-mt else "[" type tg @ sc-r "]" type end sc-c
                 op @ match
                     [35] => g @ sc-r
                     [37] => g @ sc-b
@@ -58459,20 +58475,20 @@ end
 word sc-addstore
     sc-pop sc-pop
     with vt vx at ax in
-        at @ 3 == if -1 else at @ ax @ sc-load end
+        at @ 3 == at @ 5 == or if -1 else at @ ax @ sc-load end
         with tg in
             10 for
                 at @ 3 != r@ 1 - sc-framep @ ax @ == or if r@ 1 - sc-framep 0 ! end
             end
             vt @ 0 == if vx @ sc-imm32? else 0 end if
                 "    add qword " type
-                tg @ 0 < if ax @ sc-ft else "[" type tg @ sc-r "]" type end sc-c
+                tg @ 0 < if at @ ax @ sc-mt else "[" type tg @ sc-r "]" type end sc-c
                 vx @ put-sdec nl
                 ret
             end
             vt @ vx @ sc-load
             with g in
-                "add" sc-i tg @ 0 < if ax @ sc-ft else "[" type tg @ sc-r "]" type end sc-c
+                "add" sc-i tg @ 0 < if at @ ax @ sc-mt else "[" type tg @ sc-r "]" type end sc-c
                 g @ sc-r nl
             end
         end
@@ -58906,9 +58922,91 @@ word rc-sc-key
     end
 end
 
+#rc-label-key? [*, addr | n] -> [* | flag]
+# An :asm body's key pushing a label's address (lea rax, [rel name] and
+# the push; name a label, or a label + an offset: a variable of a
+# region, as l2s's are).
+word rc-label-key?
+    with a n in
+        n @ 41 <= if 0 ret end
+        a @ 14 "lea rax, [rel " s= not if 0 ret end
+        a @ n @ + 27 - 27 "]\nsub r12, 8\nmov [r12], rax" s= not if 0 ret end
+        a @ 14 + n @ 41 -
+        with p m in
+            0
+            with i in
+                while i @ m @ < if p @ i @ + c@ rc-label-char? else 0 end do i i @ 1 + ! end
+                i @ 0 == if 0 ret end
+                i @ m @ == if 1 ret end
+                i @ 4 + m @ > if 0 ret end
+                p @ i @ + 3 " + " s= not if 0 ret end
+                p @ i @ + 3 + m @ i @ - 3 - rc-offset-text?
+            end
+        end
+    end
+end
+
+#rc-label-char? [* | c] -> [* | flag]
+# A byte of a label's name.
+word rc-label-char?
+    with c in c @ is_alnum? c @ '_' == or c @ '.' == or c @ '$' == or c @ '@' == or end
+end
+
+#rc-offset-text? [*, addr | n] -> [* | flag]
+# An offset nasm reads as the number it is: 0x and hex digits, or
+# decimal digits not starting with 0.
+word rc-offset-text?
+    with a n in
+        n @ 0 == if 0 ret end
+        a @ c@ '0' == if
+            n @ 3 < if 0 ret end
+            a @ 1 + c@ 'x' != if 0 ret end
+            2 n @ 2 - for
+                a @ over + c@ hex-digit 0 < if drop 0 ret end
+                1 +
+            end
+            drop 1 ret
+        end
+        n @ for
+            a @ n @ r@ - + c@ dup '0' >= swap '9' <= and not if 0 ret end
+        end
+        1
+    end
+end
+
+#sc-label-at [* | entry] -> [* | addr]
+# Where its :asm body's first line (lea rax, [rel name]) names the label
+# (its [), or 0.
+word sc-label-at
+    120 + @ str-text over +
+    with p e in
+        while p @ e @ < do
+            p @ e @ line-end
+            with q in
+                p @ q @ trim-span
+                with s t in
+                    t @ s @ > if s @ c@ ';' != else 0 end if
+                        t @ s @ - 4 < if 0 ret end
+                        s @ 4 "lea " s= not if 0 ret end
+                        while s @ t @ < if s @ c@ '[' != else 0 end do s s @ 1 + ! end
+                        t @ s @ - 6 < if 0 ret end
+                        s @ 5 "[rel " s= if s @ else 0 end ret
+                    end
+                end
+                p q @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+#sc-label-push [* | entry] -> [*]
+# A label word's address cached (kind 5), its body not copied.
+word sc-label-push sc-label-at sc-room 5 swap sc-push end
+
 #rc-esc [* | entry] -> [* | op+1]
 # op+1, or 0: the stack cache's op of an :asm word (by its body),
-# found once.
+# found once (255: a label word's).
 word rc-esc
     dup rc-irec
     with e r in
@@ -58921,6 +59019,7 @@ word rc-esc
                     ct-tb ct-tb-n @ 4 - + 4 "\nret" s= if ct-tb-n ct-tb-n @ 4 - ! end
                 end
                 ct-tb s @ + ct-tb-n @ s @ - rc-sc-key
+                dup 0 == if ct-tb s @ + ct-tb-n @ s @ - rc-label-key? e @ sc-label-at 0 != and if drop 255 end end
                 ct-tb-n s @ !
             end
             40 shl r @ @ bor 0x100000000 bor r @ swap !
@@ -59068,7 +59167,8 @@ word rc-call
             end
             e @ 32 + @ 0 == if e @ rc-asm-inline? else 0 end if
                 sc-act @ if
-                    e @ rc-esc dup if 1 - sc-word if ret end else drop end
+                    e @ rc-esc dup 255 == if drop e @ sc-label-push ret end
+                    dup if 1 - sc-word if ret end else drop end
                     e @ sc-asm-pop? if ret end
                     sc-settle
                 end

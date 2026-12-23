@@ -88,5 +88,17 @@ word main
     dup SIGTERM kill puti cr
     0 waitpid nip dup wifsignaled puti dup wtermsig puti exit_code puti cr
     cmd_free
+    # a group: the time limit kills the whole tree (the grandchild's pid
+    # is written to a file; it must be gone afterwards)
+    "sh" cmd_new "-c" cmd_arg "sleep 30 & echo $! > /tmp/l2_pgrp_test_pid; wait" cmd_arg
+    300 cmd_timeout cmd_group dup cmd_run puti cr cmd_free
+    "sleep 0.1" run_shell drop
+    "kill -0 $(cat /tmp/l2_pgrp_test_pid) 2>/dev/null; echo $?; rm -f /tmp/l2_pgrp_test_pid" shell_output puti 32 putc 2dup show str_free
+    # kill_tree ends a group's members
+    "sh" cmd_new "-c" cmd_arg "sleep 30 & wait" cmd_arg cmd_group dup cmd_spawn
+    "sleep 0.1" run_shell drop
+    dup SIGKILL kill_tree puti 32 putc
+    0 waitpid nip dup wifsignaled puti dup wtermsig puti cr drop
+    cmd_free
     0
 end

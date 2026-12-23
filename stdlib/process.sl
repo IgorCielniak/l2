@@ -30,7 +30,7 @@
 #   "make" cmd_new "-j8" cmd_arg "CC" "clang" cmd_env "build" cmd_cwd
 #   60000 cmd_timeout dup cmd_run ...
 #
-# Command layout (56 bytes):
+# Command layout (64 bytes):
 #   [cmd + 0]  the program name and the arguments (a strbuf, each string
 #              NUL-terminated)
 #   [cmd + 8]  their count
@@ -40,6 +40,7 @@
 #   [cmd + 32] the working directory (a strbuf, NUL-terminated), or 0
 #   [cmd + 40] the text for stdin (a strbuf), or 0
 #   [cmd + 48] the time limit in milliseconds, 0 for none
+#   [cmd + 56] nonzero to run in a process group of its own (cmd_group)
 
 import stdlib.sl
 import strbuf.sl
@@ -232,8 +233,8 @@ end
 # A command running the program (looked up in PATH when it has no '/');
 # the name is also its argv[0].
 word cmd_new
-    56 halloc
-    dup 56 memzero
+    64 halloc
+    dup 64 memzero
     dup 64 strbuf_new !
     -rot cmd_arg
 end
@@ -306,6 +307,14 @@ word cmd_stdin 40 -rot __cmd_set_field end
 # (ETIMEDOUT).  0 means no limit.
 word cmd_timeout
     0 max over 48 + swap !
+end
+
+#cmd_group [* | cmd] -> [* | cmd]
+# Runs the command in a process group of its own (its pid is the group's
+# id), so that a time limit, or kill_tree, ends the command's whole tree
+# of processes and not only the command.
+word cmd_group
+    dup 56 + 1 !
 end
 
 #_cmd_argv [* | cmd] -> [* | argv]
@@ -484,6 +493,7 @@ word _cmd_fork3
         with own_in path argv env in
             fork
             dup 0 == if
+                cmd @ 56 + @ if 0 0 syscall.setpgid drop end
                 in_fd @ 0 >= if in_fd @ 0 syscall.dup2 drop end
                 out_fd @ 0 >= if out_fd @ 1 syscall.dup2 drop end
                 err_fd @ 0 >= if err_fd @ 2 syscall.dup2 drop end
@@ -493,6 +503,7 @@ word _cmd_fork3
                 path @ 0 != if path @ argv @ env @ execve drop end
                 127 exit
             end
+            cmd @ 56 + @ over 0 > and if dup dup syscall.setpgid drop end
             own_in @ 0 >= if own_in @ syscall.close drop end
             path @ hfree
             argv @ hfree
@@ -507,11 +518,20 @@ word _cmd_deadline
     48 + @ dup if 1000000 * monotonic_ns + end
 end
 
-#__cmd_wait [*, pid | deadline] -> [* | code]
+#__cmd_kill [*, cmd | pid] -> [*]
+# Kills the child with SIGKILL, and its whole process group when the
+# command has one.
+word __cmd_kill
+    swap 56 + @ if dup 0 swap - 9 syscall.kill drop end
+    9 syscall.kill drop
+end
+
+#__cmd_wait [*, cmd, pid | deadline] -> [* | code]
 # Waits for the child: its exit code; past the deadline (when not 0) it
-# is killed and the code is -110.
+# is killed (with its group, when the command has one) and the code is
+# -110.
 word __cmd_wait
-    with pid dl in
+    with cmd pid dl in
         dl @ 0 == if pid @ wait_code ret end
         100000
         begin
@@ -520,35 +540,58 @@ word __cmd_wait
             over 0 < if drop nip ret end
             2drop
             monotonic_ns dl @ >= if
-                drop pid @ 9 syscall.kill drop pid @ wait_code drop -110 ret
+                drop cmd @ pid @ __cmd_kill pid @ wait_code drop -110 ret
             end
             dup sleep_ns 2 * 20000000 min
         again
     end
 end
 
-#_cmd_read [*, fd | deadline] -> [*, addr | len]
+#__cmd_kill_wait [*, cmd | pid] -> [*]
+# Kills the child (and its group) and collects it.
+word __cmd_kill_wait
+    dup >r __cmd_kill r> wait_code drop
+end
+
+#__cmd_reap [*, cmd, pid, dl | res] -> [* | code]
+# Ends a command whose output was read with the result res (_cmd_read):
+# its exit code (as __cmd_wait gives it), or for a failed read (res
+# negative) the command is killed and res is the code.
+word __cmd_reap
+    dup 0 < if
+        >r drop __cmd_kill_wait r> ret
+    end
+    drop __cmd_wait
+end
+
+#_cmd_read [*, fd | deadline] -> [*, addr, len | res]
 # Reads the descriptor to its end, or until the deadline (when not 0), as
-# a new string.
+# a new string.  res is 0 when the input ended (or the deadline passed),
+# or the negative errno of a poll or a read that failed (what was read is
+# kept); an interrupted call is retried.
 word _cmd_read
-    dup 0 == if drop fd_read_all drop ret end
+    dup 0 == if drop fd_read_all ret end
     with fd dl in
         4096 strbuf_new
-        8 alloc
-        with sb pfd in
+        8 alloc 0
+        with sb pfd res in
             begin
                 dl @ monotonic_ns - 1000000 / 1 +
                 dup 1 < if drop break end
                 pfd @ fd @ 1 32 shl bor !
                 pfd @ 1 rot syscall.poll
-                0 <= if break end
+                dup -4 == if drop continue end
+                dup 0 < if res swap ! break end
+                0 == if break end
                 sb @ 4096 strbuf_reserve
                 dup strbuf_data over strbuf_len + fd @ swap 4096 syscall.read
-                dup 0 <= if 2drop break end
+                dup -4 == if 2drop continue end
+                dup 0 < if res swap ! drop break end
+                dup 0 == if 2drop break end
                 over 8 + swap over @ + ! drop
             again
             pfd @ 8 free
-            sb @ strbuf_detach
+            sb @ strbuf_detach res @
         end
     end
 end
@@ -573,8 +616,8 @@ word cmd_spawn_fds _cmd_fork3 end
 # Runs the command and waits for it: its exit code (-110 when its time
 # limit ran out).
 word cmd_run
-    dup _cmd_deadline swap
-    cmd_spawn dup 0 < if nip ret end
+    dup _cmd_deadline over
+    cmd_spawn dup 0 < if nip nip ret end
     swap __cmd_wait
 end
 
@@ -645,7 +688,7 @@ word cmd_output
             with dl pid in
                 out_r @ dl @ _cmd_read
                 out_r @ syscall.close drop
-                pid @ dl @ __cmd_wait
+                with a n res in a @ n @ cmd @ pid @ dl @ res @ __cmd_reap end
             end
         end
     end
@@ -677,8 +720,11 @@ word cmd_capture
             >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
         end
         swap
-        with pid dl in pid @ out_r @ dl @ _cmd_read pid @ dl @ __cmd_wait end
-        out_r @ syscall.close drop
+        with pid dl in
+            pid @ out_r @ dl @ _cmd_read
+            out_r @ syscall.close drop
+            with a n res in a @ n @ cmd @ pid @ dl @ res @ __cmd_reap end
+        end
         with pid a n code in
             err @ 0 0 syscall.lseek drop
             err @ fd_read_all drop
@@ -717,6 +763,12 @@ end
 #kill [*, pid | sig] -> [* | res]
 # Sends a signal to a process: 0 or a negative errno.
 word kill syscall.kill end
+
+#kill_tree [*, pid | sig] -> [* | res]
+# Sends a signal to the process group whose id is pid (the pid of a
+# command started with cmd_group): every process of its tree, unless some
+# left the group.  0 or a negative errno.
+word kill_tree swap 0 swap - swap kill end
 
 #raise [* | sig] -> [* | res]
 # Sends a signal to this process.

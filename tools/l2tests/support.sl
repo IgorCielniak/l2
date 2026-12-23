@@ -380,7 +380,7 @@ word __sup_capture
         out_w @ syscall.close drop
         dup 0 < if "cannot start a command" fail-test end
         swap
-        with pid dl in pid @ out_r @ dl @ _cmd_read pid @ dl @ _sup_wait end
+        with pid dl in pid @ out_r @ dl @ _cmd_read drop pid @ dl @ _sup_wait end
         out_r @ syscall.close drop
         with pid a n st in
             err @ 0 0 syscall.lseek drop

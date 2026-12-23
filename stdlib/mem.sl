@@ -127,7 +127,14 @@ end
 # can be had the out-of-memory handler is called, if one is set, and the mapping tried again;
 # then the program ends with a message on standard error (try_alloc returns -errno instead).
 word alloc
-    dup try_alloc
+    dup
+    0      # addr hint (NULL)
+    swap   # size
+    3      # prot (PROT_READ | PROT_WRITE)
+    34     # flags (MAP_PRIVATE | MAP_ANON)
+    -1     # fd
+    0      # offset
+    mmap
     dup 0 < if __alloc_failed else nip end
 end
 

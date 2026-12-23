@@ -921,7 +921,7 @@ event stream (`--events-stream PATH`, `--events-filter`, `--no-events`,
 ### Self-hosted compilers
 
 `selfhost/` (see [selfhost/README.md](selfhost/README.md)) has two compilers written
-in L2, each compiling itself. They write assembly with l2c's conventions (`r12` the
+in L2, each compiling itself. They write assembly with L2's conventions (`r12` the
 data stack, `r13` the return stack).
 
 - `selfhost/l2s_min.sl`, the smallest: `word NAME ... end`, `:asm NAME { ... } ;`,

@@ -1,7 +1,7 @@
-# Compile-time benchmark: times l2c's front end and code generation
-# (build/l2c --emit-asm --no-cache) over a fixed set of files, so
+# Compile-time benchmark: times l2s's front end and code generation
+# (selfhost/l2s --emit-asm --no-cache) over a fixed set of files, so
 # assembling, linking and cache hits do not affect the result; each tree is
-# timed with its own build/l2c.  Each file is compiled several times and
+# timed with its own selfhost/l2s (built to its fixed point).  Each file is compiled several times and
 # the median wall-clock time is reported.
 #
 #   build/bench_compile                      # run, print the table
@@ -129,11 +129,11 @@ end
 # ---------------------------------------------------------------------------
 
 #compile-once [*, tree, tree_len, path | path_len] -> [* | ns]
-# One compile of the file (from the tree, with its build/l2c): how long it
+# One compile of the file (from the tree, with its selfhost/l2s): how long it
 # took; a failure ends the run.
 word compile-once
     with ta tn pa pn in
-        ta @ tn @ "build/l2c" path_join cmd_new pa @ pn @ cmd_arg "--emit-asm" cmd_arg "--no-cache" cmd_arg
+        ta @ tn @ "selfhost/l2s" path_join cmd_new pa @ pn @ cmd_arg "--emit-asm" cmd_arg "--no-cache" cmd_arg
         "-o" cmd_arg bc_tmp @ bc_tmp_n @ pa @ pn @ path_stem ".asm" str_cat path_join cmd_arg
         ta @ tn @ cmd_cwd "" cmd_stdin
         monotonic_ns
@@ -429,7 +429,7 @@ end
 
 word main
     set-root files
-    "bench_compile" "Compile-time benchmark of l2c." ap_new
+    "bench_compile" "Compile-time benchmark of l2s." ap_new
     "runs" 0 "timed runs per file (default 5)" ap_option
     "json" 0 "write the results as JSON" ap_option
     "compare" 0 "baseline JSON to compare against" ap_option

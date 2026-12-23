@@ -1,21 +1,22 @@
-# Runtime benchmarks: builds each tools/bench/runtime/*.sl with l2c and
+# Runtime benchmarks: builds each tools/bench/runtime/*.sl with l2s and
 # times its run (best of N).
 #
-#   build/bench_runtime                     # build/l2c, best of 3
+#   build/bench_runtime                     # selfhost/l2s, best of 3
 #   build/bench_runtime -n 5                # best of 5
 #   build/bench_runtime --flags=-O2         # extra compiler flags
 #   build/bench_runtime --json out.json     # also write the results
 #   build/bench_runtime --ab ../l2-base --max-regression 10
 #       # this checkout against another one (the programs of this one,
-#       # built by each checkout's build/l2c, runs interleaved); exits 1
+#       # built by each checkout's selfhost/l2s, runs interleaved); exits 1
 #       # when a program is more than 10% slower here
 #   build/bench_runtime --flags=-O3 --vs-flags=-O2 --max-regression 10
 #       # the same compiler with other flags as the base: -O3 against -O2
-#   build/bench_runtime --compiler build/session/l2c ...
-#       # another l2c (with --ab, the other checkout's own is the base's)
+#   build/bench_runtime --compiler build/session/l2s ...
+#       # another compiler (with --ab, the other checkout's own is the base's)
 #
 # Each program prints one line; it must be the same with every compiler,
-# checkout and flag set.  (--l2c is taken for old command lines.)
+# checkout and flag set.  (--l2c is taken for old command lines, and
+# changes nothing.)
 
 import stdlib.sl
 import str.sl
@@ -50,11 +51,11 @@ end
 word fail-run eputs 1 exit end
 
 #build [*, root, root_len, compiler, compiler_len, source, source_len, out, out_len | flags] -> [*]
-# Builds the program in ROOT with the compiler (ROOT/build/l2c for "") and
+# Builds the program in ROOT with the compiler (ROOT/selfhost/l2s for "") and
 # the flags (a string of words); a failure ends the run.
 word build
     with ra rn ca cn sa sn oa on fl in
-        cn @ if ca @ cn @ else ra @ rn @ "build/l2c" path_join end
+        cn @ if ca @ cn @ else ra @ rn @ "selfhost/l2s" path_join end
         cmd_new sa @ sn @ cmd_arg "-o" cmd_arg oa @ on @ cmd_arg "--no-cache" cmd_arg
         fl @ strlist_len upto fl @ swap strlist_get cmd_arg end
         ra @ rn @ cmd_cwd
@@ -123,13 +124,13 @@ end
 word main
     set-root
     "bench_runtime" "Times the runtime benchmarks." ap_new
-    "l2c" 0 "accepted for old command lines: l2c is always used" ap_flag
+    "l2c" 0 "accepted for old command lines: changes nothing" ap_flag
     "n" 'n' "the runs of each program (best of them; default 3)" ap_option
     "flags" 0 "the compiler's flags" ap_option
     "json" 0 "write the results as JSON" ap_option
     "ab" 0 "compare with the compiler of another checkout" ap_option
     "vs-flags" 0 "compare with the same compiler given these flags instead of --flags" ap_option
-    "compiler" 0 "the l2c to build with" ap_option
+    "compiler" 0 "the compiler to build with (default: selfhost/l2s)" ap_option
     "max-regression" 0 "exit 1 when a program is more than PCT% slower than the base" ap_option
     dup ap_parse
     dup AP_HELP == if drop ap_free 0 ret end

@@ -1,6 +1,6 @@
-# Writes the man pages: l2c(1) from l2c's option table (build/l2c --help,
-# which l2s's options follow) and l2(1) from the l2 driver's usage text
-# (build/l2 --help, tools/l2.sl).
+# Writes the man pages: l2s(1) from l2s's option table (selfhost/l2s
+# --help) and l2(1) from the l2 driver's usage text (build/l2 --help,
+# tools/l2.sl).
 #
 #   build/gen_man [OUT_DIR]      # default build/man (make man)
 
@@ -98,10 +98,10 @@ word bold-line
 end
 
 #version [*] -> [*, addr | len]
-# The commit l2c prints with --version (its second word).
+# The commit l2s prints with --version (its second word).
 word version
-    "build/l2c" "--version" capture split_ws
-    dup strlist_len 2 < if "gen_man: build/l2c --version printed no version" fail-run end
+    "selfhost/l2s" "--version" capture split_ws
+    dup strlist_len 2 < if "gen_man: selfhost/l2s --version printed no version" fail-run end
     1 strlist_get str_copy
 end
 
@@ -142,19 +142,19 @@ word spec-end
     end
 end
 
-#l2c-page [*, version | version_len] -> [*, addr | len]
-# The l2c page (a new string).
-word l2c-page
+#l2s-page [*, version | version_len] -> [*, addr | len]
+# The l2s page (a new string).
+word l2s-page
     with va vn in
-        4096 strbuf_new "L2C" va @ vn @ header
-        ".SH NAME" line "l2c \\- the L2 compiler written in C" line
-        ".SH SYNOPSIS" line ".B l2c" line ".I SOURCE.sl" line
+        4096 strbuf_new "L2S" va @ vn @ header
+        ".SH NAME" line "l2s \\- the L2 compiler" line
+        ".SH SYNOPSIS" line ".B l2s" line ".I SOURCE.sl" line
         "[\\fIoptions\\fR] [\\fB\\-\\-\\fR \\fIprogram arguments\\fR]" line
         ".SH DESCRIPTION" line
-        "l2c compiles an L2 program (SOURCE.sl and what it imports) to an x86-64 Linux executable, a shared or static library, an object, or a module with its importable interface. l2s, the compiler written in L2, takes the same options and emits the same assembly."
+        "l2s compiles an L2 program (SOURCE.sl and what it imports) to an x86-64 Linux executable, a shared or static library, an object, or a module with its importable interface. It is written in L2 and compiles itself."
         roff-line
         ".SH OPTIONS" line
-        "build/l2c" "--help" capture lines
+        "selfhost/l2s" "--help" capture lines
         with sb ls in
             # (each option: its spec in bold, then its description, the
             # rest of its first line and its continuation lines joined)
@@ -304,7 +304,7 @@ word l2-page
             ls @ strlist_free
             sb @
         end
-        ".SH SEE ALSO" line "\\fBl2c\\fR(1)" line
+        ".SH SEE ALSO" line "\\fBl2s\\fR(1)" line
         strbuf_detach
     end
 end
@@ -343,10 +343,10 @@ word main
         da @ dn @ mkdir_p 0 < if "gen_man: cannot create " da @ dn @ str_cat fail-run end
         version
         with va vn in
-            da @ dn @ "l2c.1" va @ vn @ l2c-page write
+            da @ dn @ "l2s.1" va @ vn @ l2s-page write
             da @ dn @ "l2.1" va @ vn @ l2-page write
         end
-        "[info] wrote " da @ dn @ str_cat "/l2c.1 and l2.1" str_cat puts
+        "[info] wrote " da @ dn @ str_cat "/l2s.1 and l2.1" str_cat puts
     end
     0
 end

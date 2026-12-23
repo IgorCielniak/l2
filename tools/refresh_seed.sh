@@ -12,6 +12,16 @@
 # fixed point is the new seed, and its --emit-asm the new assembly.  The
 # new seed then builds l2s.sl once more, and must give itself.
 #
+# The assembly alone makes the seed again (to audit it, or where the
+# executable is not trusted): nasm and ld, as test_seed checks,
+#
+#   nasm -O1 -f elf64 --before '%use smartalign' --before 'alignmode p6' \
+#       -o l2s.o selfhost/seed/l2s.asm && ld -z noexecstack -o l2s l2s.o
+#
+# (-O1: conditional jumps in their long form; nasm's passes that shorten
+# them take some twenty minutes on the whole file).  The executable is
+# larger than the seed, and builds l2s.sl byte for byte as the seed does.
+#
 # When: before selfhost/l2s.sl (or the stdlib it imports) uses syntax or a
 # word the seed does not have.  Add the feature to l2s.sl first without
 # using it, build (./build.sh), run this, commit the seed, then use the

@@ -1,8 +1,8 @@
 # l2: one entry point for the L2 toolchain (`./l2`, and the installed
-# `l2`): it builds, runs, tests and formats L2 programs with l2c or l2s and
-# the tools written in L2.  The usage text below lists the commands.
+# `l2`): it builds, runs, tests and formats L2 programs with l2s and the
+# tools written in L2.  The usage text below lists the commands.
 #
-#   build/l2c tools/l2.sl -o build/l2     (make builds it; ./l2 runs it)
+#   selfhost/l2s tools/l2.sl -o build/l2     (make builds it; ./l2 runs it)
 #
 # The tree it belongs to (its stdlib, tools and compilers) is the
 # directory the executable is in when that has a stdlib (an install's
@@ -55,10 +55,10 @@ word usage
 The project is the nearest project.sl in the current directory or a parent:
 an L2 file whose `flags` pragmas hold the build settings (`flags \"-o
 build/app -O2\"`) and whose imports are the program.  l2s (selfhost/l2s,
-an installed one, or one on the PATH; l2c when there is none) builds;
-`--compiler l2c` (or l2s, or a path) before the command's other options
-chooses the compiler, as do L2_COMPILER and a `# compiler: l2c` line in
-project.sl.  `--release`
+an installed one, or one on the PATH) builds; `--compiler PATH` (or l2s,
+or l2c: main.c's compiler, retired, which make l2c builds) before the
+command's other options chooses the compiler, as do L2_COMPILER and a
+`# compiler: PATH` line in project.sl.  `--release`
 builds with -O3.  Dependencies are `# dep NAME URL [REF]` lines in
 project.sl (l2 add writes them, and `flags \"-I deps\"`); a build fetches
 what deps/ lacks.  A file starting with `#!/usr/bin/env -S l2 run` runs as
@@ -103,8 +103,8 @@ word installed
 end
 
 #l2c-path [*] -> [*, addr | len]
-# build/l2c of the tree, an installed l2c, or one in the PATH (build/l2c
-# when there is none).
+# build/l2c of the tree (main.c's compiler, retired: make l2c builds it),
+# an installed l2c, or one in the PATH (build/l2c when there is none).
 word l2c-path
     "build/l2c" root-path 2dup is_file? if ret end
     2drop "l2c" installed if ret end
@@ -205,8 +205,7 @@ end
 #compiler-cmd [* | args] -> [*]
 # The compiler's command line (g_compiler) from the driver's options,
 # which it takes from the arguments: --compiler NAME (or --l2c, --l2s),
-# else L2_COMPILER, else the project's, else l2s (l2c when there is no
-# l2s); --release adds -O3.
+# else L2_COMPILER, else the project's, else l2s; --release adds -O3.
 word compiler-cmd
     with args in
         args @ "--release" take-flag
@@ -224,13 +223,11 @@ word compiler-cmd
             nn @ 0 == if
                 find-project if project-compiler if nn swap ! na swap ! else 2drop end else 2drop end
             end
-            nn @ 0 == if
-                l2s-path 2dup is_file? if nn swap ! na swap ! else 2drop "l2c" nn swap ! na swap ! end
-            end
+            nn @ 0 == if "l2s" nn swap ! na swap ! end
             na @ nn @ named-compiler
             with pa pn in
                 pa @ pn @ is_file? not if
-                    "l2: " pa @ pn @ str_cat " does not exist (build it with make)" str_cat fail
+                    "l2: " pa @ pn @ str_cat " does not exist (build it with ./build.sh or make)" str_cat fail
                 end
                 strlist_new pa @ pn @ strlist_push
                 release @ if "-O3" strlist_push end
@@ -275,7 +272,7 @@ word append strlist_extend end
 
 #tool [*, name | name_len] -> [*, addr, len | ok]
 # A tool written in L2 (tools/NAME.sl): installed in the tree (tools/NAME),
-# else build/NAME, built by l2c when it is missing or older than its
+# else build/NAME, built by l2s when it is missing or older than its
 # sources (tools/NAME.sl, libs/*.sl, the stdlib).
 word tool
     with na nn in
@@ -291,10 +288,10 @@ word tool
             else
                 drop
             end
-            "build/l2c" root-path
+            l2s-path
             with ca cn in
                 ca @ cn @ is_file? not if
-                    "l2: " na @ nn @ str_cat " needs l2c to be built (make builds it)" str_cat eputs 0 0 0 ret
+                    "l2: " na @ nn @ str_cat " needs l2s to be built (./build.sh or make builds it)" str_cat eputs 0 0 0 ret
                 end
                 ca @ cn @ cmd_new sa @ sn @ cmd_arg "--no-cache" cmd_arg "-o" cmd_arg ba @ bn @ cmd_arg
                 root cmd_cwd dup cmd_capture
@@ -1226,7 +1223,7 @@ word dispatch
         ca @ cn @ "lsp" streq if
             "l2lsp" tool not if 2drop 1 ret end
             strlist_new -rot strlist_push "--root" strlist_push root strlist_push
-            l2c-path 2dup is_file? if
+            l2s-path 2dup is_file? if
                 with pa pn in "--compiler" strlist_push pa @ pn @ strlist_push end
             else
                 2drop

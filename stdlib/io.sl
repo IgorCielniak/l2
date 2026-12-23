@@ -15,7 +15,7 @@ word open_pipe
     0 with fds in
         fds 524288 syscall.pipe2
         dup 0 < if dup ret end
-        drop fds @ 4294967295 band fds @ 32 shr
+        drop fds u32@ fds 4 + u32@
     end
 end
 

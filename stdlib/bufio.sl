@@ -164,16 +164,7 @@ word __bw_digits
         1 n @ while dup base @ u>= do base @ u/ swap 1 + swap end drop
         with count in
             bw @ 24 + @ bw @ bw_buffered - count @ < if bw @ bw_flush drop end
-            # write them from the last one back
-            bw @ 8 + @ bw @ bw_buffered + count @ +
-            n @
-            count @ for
-                swap 1 - swap
-                dup base @ u% dup 10 < if 48 + else 87 + end
-                2 pick swap c!
-                base @ u/
-            end
-            2drop
+            bw @ 8 + @ bw @ bw_buffered + n @ base @ 0 uint>buf drop
             bw @ 16 + bw @ bw_buffered count @ + !
         end
         bw @

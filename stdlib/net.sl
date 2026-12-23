@@ -619,7 +619,7 @@ word socketpair
     0 with type fds in
         AF_UNIX type @ 0 fds syscall.socketpair
         dup 0 < if dup ret end
-        drop fds @ 4294967295 band fds @ 32 shr
+        drop fds u32@ fds 4 + u32@
     end
 end
 

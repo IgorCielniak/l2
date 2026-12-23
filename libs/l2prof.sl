@@ -354,7 +354,7 @@ word __lp_peek
         n @ 0 == if 0 ret end
         a @ @ __LP_MAGIC != if 1 ret end
         n @ 4 < if 0 ret end
-        a @ 24 + @ 4294967295 band
+        a @ 24 + u32@
         with m in
             m @ 0 != 4 m @ + n @ <= and
         end

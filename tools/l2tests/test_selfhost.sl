@@ -144,9 +144,9 @@ word shell
     end
 end
 
-#q [*, addr | len] -> [*, addr | len]
+#shq [*, addr | len] -> [*, addr | len]
 # The text quoted for sh.
-word q shell_quote end
+word shq shell_quote end
 
 #line-list [*, addr | len] -> [* | sl]
 # The text's lines (as Python's splitlines: no empty last line).
@@ -1771,7 +1771,7 @@ end
 # root's stdlib beside it: the stdlib l2s's --docs and the REPL's :doc
 # read.
 word beside-stdlib
-    scratch "cp " s1 q str_cat " l2s && ln -s " str_cat "stdlib" root-path q str_cat " stdlib" str_cat shell
+    scratch "cp " s1 shq str_cat " l2s && ln -s " str_cat "stdlib" root-path shq str_cat " stdlib" str_cat shell
 end
 
 # --docs (the whole stdlib's listing: its summary, brief), a query and a

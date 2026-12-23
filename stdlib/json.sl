@@ -491,23 +491,15 @@ end
 #   [ps + 0]   input start      [ps + 8]   input end
 #   [ps + 16]  position         [ps + 24]  error message address (0: none)
 #   [ps + 32]  message length   [ps + 40]  error position
-#   [ps + 48]  nesting depth    [ps + 56]  the arena (0: the heap)
+#   [ps + 48]  nesting depth    [ps + 56]  the arena
 #   [ps + 64]  item stack       [ps + 72]  its size in bytes
 #   [ps + 80]  its capacity
 # The items of the arrays and objects being parsed are kept on the item
 # stack, each one's moved to memory of the exact size when it closes.
 
 #__json_alloc [*, ps | size] -> [* | addr]
-# Memory from the parse's arena, or the heap.
-word __json_alloc
-    over 56 + @ dup 0 == if drop nip halloc else swap arena_alloc nip end
-end
-
-#__json_pfree [*, ps | addr] -> [*]
-# Gives back memory of __json_alloc (memory from an arena goes with it).
-word __json_pfree
-    swap 56 + @ 0 == if hfree else drop end
-end
+# Memory from the parse's arena (it goes with the arena).
+word __json_alloc swap 56 + @ swap arena_alloc end
 
 #__json_new [*, ps, extra, type | value] -> [* | node]
 # A node of the parse's (extra bytes more, after its 32), value in its
@@ -515,16 +507,16 @@ end
 # an arena keeps the arena.
 word __json_new
     with ps x t v in
-        ps @ 56 + @ if t @ 256 bor else t @ end
+        t @ 256 bor
         ps @ x @ 32 +
-        t @ JSON_ARRAY >= ps @ 56 + @ 0 != and if 8 + end
-        t @ JSON_OBJECT == if ps @ 56 + @ if 8 else 16 end + end
+        t @ JSON_ARRAY >= if 8 + end
+        t @ JSON_OBJECT == if 8 + end
         __json_alloc
         dup rot !
         dup 8 + v @ !
         dup 16 + 0 !
         dup 24 + 0 !
-        t @ JSON_ARRAY >= ps @ 56 + @ 0 != and if dup 32 + ps @ 56 + @ ! end
+        t @ JSON_ARRAY >= if dup 32 + ps @ 56 + @ ! end
         t @ JSON_OBJECT == if dup 40 + 0 ! end
     end
 end
@@ -568,21 +560,9 @@ word __json_close
     end
 end
 
-#__json_drop_items [*, ps, start | item_size] -> [*]
-# Frees the items on the item stack from start, which it then leaves.
-word __json_drop_items
-    with ps start isz in
-        ps @ 56 + @ 0 == if
-            ps @ 64 + @ start @ + ps @ 64 + @ ps @ 72 + @ + with it e in
-                while it @ e @ < do
-                    isz @ 24 == if it @ @ hfree it @ 16 + @ else it @ @ end json_free
-                    it it @ isz @ + !
-                end
-            end
-        end
-        ps @ 72 + start @ !
-    end
-end
+#__json_drop_items [*, ps | start] -> [*]
+# Leaves the items on the item stack from start (they are in the arena).
+word __json_drop_items swap 72 + swap ! end
 
 #__json_peek [* | ps] -> [* | byte]
 # The byte at the position, -1 at the end.
@@ -936,7 +916,7 @@ word __json_read_key
             with e buf in
                 ps @ e @ buf @ __json_decode
                 dup 0 < if
-                    drop ps @ buf @ __json_pfree 0 0
+                    drop 0 0
                 else
                     buf @ over + 0 c!
                     ps @ __json_advance
@@ -958,7 +938,7 @@ word __json_string_node
             with e n in
                 ps @ e @ n @ 32 + __json_decode
                 dup 0 < if
-                    drop ps @ n @ __json_pfree 0
+                    drop 0
                 else
                     n @ 8 + n @ 32 + !
                     n @ 16 + over !
@@ -1013,7 +993,7 @@ word __json_array
                 if
                     ps @ start @ JSON_ARRAY 8 __json_close
                 else
-                    ps @ start @ 8 __json_drop_items 0
+                    ps @ start @ __json_drop_items 0
                 end
             end
         else
@@ -1045,13 +1025,13 @@ word __json_object
                         over 0 == if 2drop 0 break end
                         ps @ __json_skip_ws
                         ps @ __json_peek 58 != if
-                            drop ps @ swap __json_pfree
+                            2drop
                             ps @ "expected ':'" __json_fail
                             0 break
                         end
                         ps @ __json_advance
                         ps @ __json_value
-                        dup 0 == if drop drop ps @ swap __json_pfree 0 break end
+                        dup 0 == if drop drop drop 0 break end
                         with ka kl v in
                             ps @ ka @ __json_spush
                             ps @ kl @ __json_spush
@@ -1068,7 +1048,7 @@ word __json_object
                 if
                     ps @ start @ JSON_OBJECT 24 __json_close
                 else
-                    ps @ start @ 24 __json_drop_items 0
+                    ps @ start @ __json_drop_items 0
                 end
             end
         else

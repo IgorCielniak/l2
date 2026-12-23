@@ -832,14 +832,37 @@ end
 
 #strlen [* | addr] -> [* | len]
 # The length of the NUL-terminated string at addr.
-word strlen
-    0 swap
-    while dup c@ 0 != do
-        1 +
-        swap 1 + swap
-    end
-    drop
-end
+:asm strlen {
+    mov rsi, [r12]
+    mov rdi, rsi
+.bytes:
+    test dil, 7
+    jz .words
+    cmp byte [rdi], 0
+    je .done
+    inc rdi
+    jmp .bytes
+.words:                         ; eight bytes at a time, aligned (no page is crossed)
+    mov rax, [rdi]
+    mov rdx, rax
+    mov rcx, 0x0101010101010101
+    sub rdx, rcx
+    not rax
+    and rdx, rax
+    mov rcx, 0x8080808080808080
+    and rdx, rcx
+    jnz .found
+    add rdi, 8
+    jmp .words
+.found:
+    bsf rdx, rdx
+    shr edx, 3
+    add rdi, rdx
+.done:
+    sub rdi, rsi
+    mov [r12], rdi
+}
+;
 
 #streq [*, addr, len, addr | len] -> [* | flag]
 # 1 when both strings have the same length and bytes.

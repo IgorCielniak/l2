@@ -160,8 +160,13 @@ end
 #__fmt_repeat [*, sb, byte | count] -> [* | sb]
 # Appends count copies of byte.
 word __fmt_repeat
-    with b count in
-        count @ for b @ strbuf_append_char end
+    with sb b count in
+        count @ 0 > if
+            sb @ count @ strbuf_reserve drop
+            sb @ strbuf_data sb @ strbuf_len + count @ b @ memset
+            sb @ 8 + sb @ strbuf_len count @ + !
+        end
+        sb @
     end
 end
 
@@ -203,15 +208,14 @@ word __fmt_put_digits
         n @ base @ __fmt_ndigits
         with count in
             sb @ count @ strbuf_reserve drop
-            sb @ strbuf_data sb @ strbuf_len + count @ +
-            n @
-            count @ for
-                swap 1 - swap
-                dup base @ u% dup 10 < if 48 + else letter @ + end
-                2 pick swap c!
-                base @ u/
+            sb @ strbuf_data sb @ strbuf_len + dup n @ base @ 0 uint>buf drop
+            # (uint>buf writes lowercase letters)
+            letter @ 55 == if
+                count @ for
+                    dup r@ 1 - + dup c@ dup 97 >= over 122 <= and if 32 - end c!
+                end
             end
-            2drop
+            drop
             sb @ 8 + sb @ strbuf_len count @ + !
         end
         sb @

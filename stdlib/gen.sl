@@ -224,70 +224,7 @@ end
 
 #gen_pull [* | gen] -> [*, value | 1] || [* | 0]
 # gen_next for loops: when the generator is done, only 0.
-:asm gen_pull {
-    mov rax, [r12]              ; gen
-    add r12, 8
-    cmp qword [rax], 3
-    je .finished
-    mov [rax + 56], r12         ; the caller's stacks
-    mov [rax + 88], r13
-    mov [rax + 64], rsp         ; [rsp] = the caller's return address
-    mov [rax + 96], rbp
-    lea rcx, [rel __tls_main]
-    cmp qword [rel l2_tls_on], 0
-    je .tls4
-    mov rcx, [gs:8]
-.tls4:
-    mov rdx, [rcx + 56]
-    mov [rax + 112], rdx        ; the generator running before
-    mov [rcx + 56], rax
-    mov rdx, [rcx + 49408]      ; the data stack's bounds: its in, the
-    mov rsi, [rax + 128]        ; caller's out (stack_bounds_set)
-    mov [rcx + 49408], rsi
-    mov [rax + 128], rdx
-    mov rdx, [rcx + 49416]
-    mov rsi, [rax + 136]
-    mov [rcx + 49416], rsi
-    mov [rax + 136], rdx
-    mov rsi, [rax + 16]
-    mov qword [rax], 1          ; running
-    test rsi, rsi
-    jz .first_run
-    mov r12, [rax + 8]          ; resume after its gen_yield
-    mov r13, [rax + 48]
-    mov rbp, [rax + 80]
-    mov rsp, rsi
-    ret
-.first_run:
-    mov r12, [rax + 8]
-    mov r13, [rax + 48]
-    xor ebp, ebp
-    mov rsp, [rax + 72]
-    mov rdi, [rax + 40]
-    call rdi
-    ; Its word returned: it is done.
-    lea rcx, [rel __tls_main]
-    cmp qword [rel l2_tls_on], 0
-    je .tls5
-    mov rcx, [gs:8]
-.tls5:
-    mov rax, [rcx + 56]
-    mov qword [rax], 3          ; done
-    mov rdx, [rax + 112]
-    mov [rcx + 56], rdx
-    mov rdx, [rax + 128]        ; the caller's data stack bounds back
-    mov [rcx + 49408], rdx
-    mov rdx, [rax + 136]
-    mov [rcx + 49416], rdx
-    mov r12, [rax + 56]
-    mov r13, [rax + 88]
-    mov rbp, [rax + 96]
-    mov rsp, [rax + 64]
-.finished:
-    sub r12, 8
-    mov qword [r12], 0
-    ret
-} ;
+word gen_pull gen_next dup 0 == if nip end end
 
 #gen_each [*, gen | fn_ptr] -> [*]
 # Calls the quotation fn_ptr with each value the generator yields, then frees

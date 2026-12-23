@@ -7,6 +7,16 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib: `strlen` reads eight bytes at a time (about 9 times faster on a long string); `isatty` needs no
+  allocation (one system call); `term_goto` writes its escape sequence at once, `fmt.sl`'s padding in
+  one fill; the digit loops of bufio, fmt and bigint use `uint>buf`; `gen_pull` is a word over
+  `gen_next` (no second copy of its code); json.sl has no heap-parse branches (a parse is always in
+  an arena); the hand-written 32-bit reads (`open_pipe`, `socketpair`, `pty_open`, test.sl, l2prof)
+  use `u32@`.
+- stdlib: sma.sl finds a block by a hash table (`sfree` of 20000 blocks took 2.3 s, now a few
+  milliseconds); fixed: a freed block's entry stayed in the table and the last live one was
+  forgotten (the entries were copied the wrong way), and a resize of the table read its new size
+  from under its own arguments.
 - stdlib: regex.sl: back-references `\1` to `\9` (what a group matched; the match fails when the group
   took no part in it; either case with REGEX_ICASE); one to a group not opened yet is an error.
 - stdlib: `da_foreach` and `strlist_foreach`, block words like `foreach` over a dynamic array and a

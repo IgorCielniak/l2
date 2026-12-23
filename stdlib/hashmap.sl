@@ -269,13 +269,13 @@ word hm_set
     # Return stack: [... | val | key] (key on top, 0 rpick=key, 1 rpick=val)
 
     # Check load: count * 10 >= capacity * 7 → rehash; with the
-    # tombstones → rebuild at the same size
+    # tombstones → rebuild at the same size when they are most of it
+    # (the live entries under half), else double (a rebuild at the same
+    # size of a map this full would come again within a few inserts)
     dup hm_len 10 * over hm_cap 7 * >= if
         __hm_rehash
-    else
-        dup hm_len over 40 + @ + 10 * over hm_cap 7 * >= if
-            dup hm_cap __hm_resize
-        end
+    elif dup hm_len over 40 + @ + 10 * over hm_cap 7 * >= if
+        dup hm_len 2 * over hm_cap >= if __hm_rehash else dup hm_cap __hm_resize end
     end
 
     # Probe for key (r@ = key, top of return stack)

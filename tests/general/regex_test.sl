@@ -96,6 +96,52 @@ end-suite
 
 suite "groups"
 
+test-each "back-references match what the group matched" ( "abab" "(ab)\\1" "abab" )
+        ( "say \"hi\" 'x'" "([\"'])\\w+\\1" "\"hi\"" ) ( "xaayaa" "(a+)y\\1" "aayaa" )
+        ( "abcabc" "(a)(b)(c)\\1\\2\\3" "abcabc" ) ( "aa" "(a)\\1" "aa" ) ( "abcbd" "(ab)(c)\\1" "" )
+        ( "ABab" "(?i)(ab)\\1" "ABab" ) ( "1212" "(\\d)(\\d)\\1\\2" "1212" ) ( "xyzzy" "(\\w)\\1" "zz" )
+        ( "aXaX" "(?P<p>a.)\\1" "aXaX" ) ( "abba" "(.)(.)\\2\\1" "abba" ) ( "" "()\\1" "" )
+    with t tn p pn want wn in
+        p @ pn @ t @ tn @ 0 group want @ wn @ assert-str=
+    end
+end
+
+test-each "back-references that do not match" ( "abAB" "(ab)\\1" ) ( "abac" "(ab)\\1" ) ( "ab" "(ab)\\1" )
+        ( "a" "(a)?\\1b" ) ( "aab" "(a)\\1\\1" ) ( "abcabd" "(ab)c\\1$" )
+    found assert-false
+end
+
+test "a back-reference follows the last pass of a group in a repetition"
+    "(?:(a)|b)*\\1" "aba" 0 group "aba" assert-str=
+    "(\\w)+\\1" "abcc" 0 group "abcc" assert-str=
+    "(a|b)\\1" "abba" 0 group "bb" assert-str=
+end
+
+test "a back-reference to a group not opened is an error"
+    "\\1(a)" 0 regex_compile 0 assert=
+    regex_error "invalid group reference" assert-str=
+    "(a)\\2" 0 regex_compile 0 assert=
+    # (a group not closed yet matches nothing)
+    "(a\\1)" 0 regex_compile dup 0 != assert-true
+    dup "aa" regex_search assert-false
+    regex_free
+    "(a)\\9" 0 regex_compile 0 assert=
+end
+
+test "a back-reference in a look-behind is refused"
+    "(a)(?<=\\1)b" 0 regex_compile 0 assert=
+    regex_error "look-behind requires fixed-width pattern" assert-str=
+    "(a)(?=\\1)a" 0 regex_compile dup 0 != assert-true
+    dup "aa" regex_search assert-true
+    regex_free
+end
+
+test "a back-reference and the search start"
+    "(\\w+) \\1" "this is is a test" 0 group "is is" assert-str=
+    "(\\w+) \\1" "no dup here" 0 group "" assert-str=
+    "(\\d+)-\\1" "9 12-12 8-9" 1 group "12" assert-str=
+end
+
 test "numbers groups by their parenthesis"
     "(\\w+)=(\\d+)" "limit=42;" 1 group "limit" assert-str=
     "(\\w+)=(\\d+)" "limit=42;" 2 group "42" assert-str=

@@ -14,6 +14,8 @@
 #   \d \w \s     a digit, a word byte (letter, digit, _), white space;
 #   \D \W \S     their complements
 #   \b \B        a word boundary, not one; \A \Z the start, the end
+#   \1 to \9    what group 1 to 9 matched (it fails when the group took no
+#                part in the match; with REGEX_ICASE either case)
 #   \n \t \r \f \v \0 \xHH   those bytes; \ before any other byte: the byte
 #   ^ $          the start and the end (before a final newline too), or of
 #                any line with REGEX_MULTILINE
@@ -66,6 +68,7 @@ const __RE_STREND 13
 const __RE_PROGRESS 14
 const __RE_LOOKI 15
 const __RE_LOOKEND 16
+const __RE_BREF 17
 const __RE_CAT 20
 const __RE_ALT 21
 const __RE_REP 22
@@ -329,6 +332,15 @@ word __re_class
     __RE_CLASS __re_set @ 0 __re_node
 end
 
+#__re_backref [* | n] -> [* | node]
+# \n, the text group n matched (a group opened before it).
+word __re_backref
+    dup __re_ng @ >= if
+        drop "invalid group reference" __re_fail __re_empty ret
+    end
+    __RE_BREF swap __re_flags @ REGEX_ICASE band 0 != __re_node
+end
+
 #__re_escape [*] -> [* | node]
 # What follows a backslash (taken).
 word __re_escape
@@ -338,6 +350,7 @@ word __re_escape
     dup 'B' == if drop __RE_NWORDB 0 0 __re_node ret end
     dup 'A' == if drop __RE_STRBEG 0 0 __re_node ret end
     dup 'Z' == over 'z' == or if drop __RE_STREND 0 0 __re_node ret end
+    dup '1' >= over '9' <= and if '0' - __re_backref ret end
     dup __re_class_escape? if
         __re_newset __re_set swap ! __re_add_escape
         __RE_CLASS __re_set @ 0 __re_node ret
@@ -366,6 +379,7 @@ word __re_width
     dup @
     with nd k in
         k @ __RE_CHAR == k @ __RE_ANY == or k @ __RE_ANYNL == or k @ __RE_CLASS == or if 1 ret end
+        k @ __RE_BREF == if -1 ret end
         k @ __RE_CAT == k @ __RE_ALT == or if
             nd @ 8 + @ __re_width nd @ 16 + @ __re_width
             with x y in
@@ -663,6 +677,7 @@ word __re_gen
         k @ __RE_CLASS == if
             __RE_CLASS 256 halloc dup nd @ 8 + @ 256 memcpy 2drop 0 __re_emit drop ret
         end
+        k @ __RE_BREF == if __RE_BREF nd @ 8 + @ nd @ 16 + @ __re_emit drop ret end
         k @ __RE_CAT < if k @ nd @ 8 + @ 0 __re_emit drop ret end
         k @ __RE_CAT == if nd @ 8 + @ __re_gen nd @ 16 + @ __re_gen ret end
         k @ __RE_ALT == if
@@ -906,6 +921,36 @@ word __rx_zw
     if __rx_pc dup @ 1 + ! 1 else 0 end
 end
 
+#__rx_fold [* | c] -> [* | c']
+# The byte with an ASCII capital made small.
+word __rx_fold dup 'A' >= over 'Z' <= and if 32 + end end
+
+#__rx_bref [*, g | icase] -> [* | r]
+# A back-reference: the text group g matched is here (1, on past it), or
+# the group took no part or the text differs (0).
+word __rx_bref
+    with g ic in
+        __rx_caps @ g @ 16 * + dup @ swap 8 + @
+        with s e in
+            s @ 0 < e @ s @ < or if 0 ret end
+            e @ s @ - with len in
+                __rx_sp @ len @ + __rx_n @ > if 0 ret end
+                0 with i in
+                    while i @ len @ < do
+                        __rx_t @ s @ i @ + + c@ __rx_t @ __rx_sp @ i @ + + c@
+                        ic @ if __rx_fold swap __rx_fold swap end
+                        != if 0 ret end
+                        i i @ 1 + !
+                    end
+                end
+                __rx_sp dup @ len @ + !
+                __rx_pc dup @ 1 + !
+                1
+            end
+        end
+    end
+end
+
 #__rx_step [*] -> [* | r]
 # Runs an instruction: 0 it failed, 1 go on, 2 the regex matched.
 word __rx_step
@@ -938,6 +983,7 @@ word __rx_step
             [__RE_STREND] => __rx_sp @ __rx_n @ == __rx_zw
             [__RE_LOOKI] => a @ b @ __rx_look
             [__RE_LOOKEND] => 3
+            [__RE_BREF] => a @ b @ __rx_bref
             [__RE_PROGRESS] =>
                 __rx_caps @ a @ 8 * + @ __rx_sp @ != if
                     __rx_pc dup @ 1 + !

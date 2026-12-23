@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib: regex.sl: back-references `\1` to `\9` (what a group matched; the match fails when the group
+  took no part in it; either case with REGEX_ICASE); one to a group not opened yet is an error.
 - stdlib: `da_foreach` and `strlist_foreach`, block words like `foreach` over a dynamic array and a
   string list (the element, or addr and len, on top); `da_foreach NAME in ... end` names the index.
 - stdlib: the words that take a callback (`map`, `sort_by`, `sort_records`, `da_each`, `da_map`,

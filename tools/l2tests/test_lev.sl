@@ -1909,6 +1909,35 @@ test "language servers: :rename (in the buffers and on the disk), :action (an ed
     __lev_init 0 !
 end
 
+test "language servers: inlay hints, semantic tokens, :symbols, :wsymbols"
+    "" fake-lsp
+    # (hints after the line's end, dim and italic: tui.sl's 2308; :set nohints)
+    "a.fk" "let x = 1\nfn 23\n" "" "8x40" lev out " 1 let x = 1 : int\n" assert-contains
+    "a.fk" "let x = 1\nfn 23\n" "" 0 14 cell-attr-keys "8x40" lev last-row "2308" assert-str=
+    "a.fk" "let x = 1\nfn 23\n" ":set nohints\r" "8x40" lev out " 1 let x = 1\n" assert-contains
+    "a.fk" "let x = 1\nfn 23\n" ":set nohints\r:set hints\r" "8x40" lev out " 1 let x = 1 : int\n" assert-contains
+    # (asked for again as the text changes)
+    "a.fk" "let x = 1\n" "Olet yy\e" "8x40" lev out " 1 let yy : int\n 2 let x = 1 : int\n" assert-contains
+    lsp-log "inlayHint\n" assert-contains
+    # (tokens: the legend's keyword yellow, number magenta; :set nosemantic)
+    "a.fk" "😀 fn 23\n" "" 0 6 cell-attr-keys "8x40" lev last-row "1024" assert-str=
+    "a.fk" "😀 fn 23\n" "" 0 9 cell-attr-keys "8x40" lev last-row "1536" assert-str=
+    "a.fk" "😀 fn 23\n" "" 0 8 cell-attr-keys "8x40" lev last-row "0" assert-str=
+    "a.fk" "😀 fn 23\n" ":set nosemantic\r" 0 6 cell-attr-keys "8x40" lev last-row "0" assert-str=
+    "a.fk" "x\n" "O😀 fn\e" 0 6 cell-attr-keys "8x40" lev last-row "1024" assert-str=
+    lsp-log "semanticTokens\n" assert-contains
+    # (:symbols, :wsymbols: pickers; to the one chosen)
+    "a.fk" "x\ndef foo\ndef bar\n" ":symbols\r" "10x40" lev
+    out "│  bar (function) 3" assert-contains out "│  foo (function) 2" assert-contains
+    "a.fk" "x\ndef foo\ndef bar\n" ":symbols\rbar\r" "10x40" lev out "3:5  All" assert-contains
+    "a.fk" "x\ndef foo\ndef bar\n" ":wsymbols ba\r" "10x40" lev
+    out "│  bar (function) a.fk:3" assert-contains out "foo (function)" assert-not-contains
+    "a.fk" "x\ndef foo\ndef bar\n" ":wsymbols\rfoo\r" "10x40" lev out "2:5  All" assert-contains
+    lsp-log "documentSymbol\n" assert-contains lsp-log "workspaceSymbol\n" assert-contains
+    "t.txt" "x\n" ":symbols\r" "10x40" lev last-row "symbols: no language server with symbols" assert-str=
+    __lev_init 0 !
+end
+
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end

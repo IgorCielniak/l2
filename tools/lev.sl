@@ -203,6 +203,15 @@ const KM_COUNT 3
 # How many options :set has.
 const OPT_COUNT 18
 
+# The highlighting's classes (L2's lexical ones, a language server's tokens).
+const HL_TEXT 0
+const HL_COMMENT 1
+const HL_STRING 2
+const HL_NUMBER 3
+const HL_KEYWORD 4
+const HL_NAME 5
+const HL_EFFECT 6
+
 # A language server's state.
 const LS_OFF 0                  # not running (not started yet, or stopped)
 const LS_INIT 1                 # started: initialize sent, not answered yet
@@ -6602,6 +6611,7 @@ word opt-changed
         i @ 10 == if git-forget-all end
         i @ 11 == if g_mouse @ tui_mouse end
         i @ 15 == i @ 16 == or if lsp-reconsider end
+        i @ 17 == i @ 18 == or if g_lsp_servers @ da_len upto g_lsp_servers @ swap da_get lsp-docs-dirty end lsp-arm end
     end
 end
 
@@ -8533,6 +8543,8 @@ word define-commands
     "fmt" &c-format quot cmd-define
     "lsp" &ex-lsp quot cmd-define
     "action" &ex-action quot cmd-define
+    "symbols" &ex-symbols quot cmd-define
+    "wsymbols" &ex-wsymbols quot cmd-define
     "check" q( cbuf l2-file? if check-start g_headless @ if diags-say end else "check: not an L2 file" say-err end ) cmd-define
     "stack" q( stack-line dup if say else 2drop "no stack here" say end ) cmd-define
     "source" q( ex-arg dup 0 == if 2drop "source: a file" say-err else str_copy 2dup source drop str_free end ) cmd-define
@@ -8806,6 +8818,9 @@ word define-command-docs
     "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect comment), when the file defining it is one of them" doc-cmd
     "fmt" ":fmt" "format the buffer: by its language server (:'<,'>fmt the lines, when it can), else as l2 fmt does (one change, for u)" doc-cmd
     "action" ":action" "the language server's code actions at the cursor (or for the lines) in a menu; the one chosen made" doc-cmd
+    "symbols" ":symbols" "the buffer's symbols (its language server's) in a picker; to the one chosen" doc-cmd
+    "wsymbols" ":wsymbols [QUERY]" "the project's symbols with QUERY in their names (the language server's) in a picker" doc-cmd
+    "lsp" ":lsp [restart|stop|log]" "the language servers (those running, those configured); restart or stop the buffer's, its stderr; :lsp server NAME EXTS CMD..., :lsp root NAME MARKERS configure one" doc-cmd
     "PROGRAMS IN WINDOWS" doc-cmd-head
     "term" ":term [CMD]" "a shell, or sh -c CMD, in a window" doc-cmd
     "sh shell" ":sh" "a shell in a window (as :term)" doc-cmd
@@ -11796,6 +11811,7 @@ word lsp-doc-open
             end
             d @ Ldoc.pend@ if d @ Ldoc.pend@ json_free end
             d @ 1 Ldoc.open! d @ 0 Ldoc.full! d @ 0 Ldoc.pend! d @ 0 Ldoc.npend! d @ 1 Ldoc.dirty!
+            lsp-arm
         end
     end
 end
@@ -11971,9 +11987,6 @@ word lsp-on-diags
         end
     end
 end
-
-#lsp-refresh-all [*] -> [*]
-word lsp-refresh-all end
 
 # ---------------------------------------------------------------------------
 #  Language servers: K, gd, gD, gr
@@ -13103,6 +13116,381 @@ word lsp-act-run
     end
 end
 
+# ---------------------------------------------------------------------------
+#  Language servers: inlay hints, semantic tokens, symbols
+
+global g_semb                   # a line's semantic classes, a byte each (a strbuf)
+global g_lsp_syms               # the symbols in the picker: their text (a strlist),
+global g_lsp_syms_uri           # ... URIs (a strlist), places (line, character; a dyn_arr)
+global g_lsp_syms_pos
+global g_lsp_syms_ls            # ... their server
+
+#lsp-whole-range [* | buf] -> [* | node]
+# The Range of the buffer's whole text.
+word lsp-whole-range Buf.tb@ tb_line_count 0 0 rot 0 lsp_range end
+
+#lsp-refresh-doc [* | buf] -> [*]
+# The buffer's hints and tokens asked for (their earlier requests let go).
+word lsp-refresh-doc
+    with b in
+        b @ lsp-doc
+        with d in
+            d @ 0 Ldoc.dirty!
+            d @ Ldoc.ls@
+            with s in
+                g_lsp_hints @ s @ Ls.caps@ "inlayHintProvider" json_get lsp-cap-on? and if
+                    s @ LQ_HINTS b @ lsp-cancel
+                    json_new_object "textDocument" d @ lsp-td json_set "range" b @ lsp-whole-range json_set
+                    with p in s @ LQ_HINTS "textDocument/inlayHint" p @ b @ lsp-ask drop end
+                end
+                g_lsp_sem @ s @ Ls.caps@ "semanticTokensProvider" json_get "full" json_get lsp-cap-on? and if
+                    s @ LQ_SEM b @ lsp-cancel
+                    json_new_object "textDocument" d @ lsp-td json_set
+                    with p in s @ LQ_SEM "textDocument/semanticTokens/full" p @ b @ lsp-ask drop end
+                end
+            end
+        end
+    end
+end
+
+#lsp-refresh-all [*] -> [*]
+# The hints and tokens of the documents changed since asked for again.
+word lsp-refresh-all
+    g_lsp_hints @ g_lsp_sem @ or not if ret end
+    g_bufs @ da_len upto
+        g_bufs @ swap da_get
+        with b in
+            b @ lsp-doc
+            with d in
+                d @ if d @ Ldoc.open@ d @ Ldoc.dirty@ and d @ Ldoc.ls@ Ls.state@ LS_READY == and if
+                    b @ lsp-refresh-doc
+                end end
+            end
+        end
+    end
+end
+
+#lsp-label [* | hint] -> [*, addr | len]
+# An inlay hint's text, its parts joined (a new string).
+word lsp-label
+    "label" json_get
+    with l in
+        l @ json_type JSON_STRING == if l @ json_str str_copy ret end
+        64 strbuf_new
+        l @ json_len upto l @ swap json_at "value" json_get json_str strbuf_append end
+        strbuf_detach
+    end
+end
+
+#lsp-on-hints [*, ls, req | result] -> [*]
+# The hints kept (line, byte column, text; by line), shown at their
+# lines' ends.
+word lsp-on-hints
+    with s r res in
+        r @ Lreq.chg@ g_changes @ != if ret end
+        r @ Lreq.buf@ lsp-doc
+        with d in
+            d @ 0 == if ret end
+            d @ lsp-hints-clear
+            16 da_new
+            with keys in
+                res @ json_len upto
+                    with i in
+                        res @ i @ json_at "position" json_get "line" json_get json_int 20 shl i @ bor
+                        keys @ swap da_push keys swap !
+                    end
+                end
+                keys @ da_sort keys swap !
+                d @ Ldoc.hints@
+                keys @ da_len upto
+                    keys @ swap da_get 1048575 band res @ swap json_at
+                    with h in
+                        s @ r @ Lreq.buf@ h @ "position" json_get lsp-jbyte
+                        with p in
+                            r @ Lreq.buf@ Buf.tb@ p @ tb_line_of da_push
+                            p @ da_push
+                            h @ lsp-label with ha hn in ha @ da_push hn @ da_push end
+                        end
+                    end
+                end
+                d @ swap Ldoc.hints!
+                keys @ da_free
+            end
+        end
+    end
+end
+
+#draw-hints [*, buf, line, row, x | xe] -> [*]
+# The line's inlay hints after its end (dim), as far as the window goes.
+word draw-hints
+    with b l r x xe in
+        g_lsp_hints @ not if ret end
+        b @ lsp-doc dup 0 == if drop ret end
+        Ldoc.hints@
+        with hs in
+            hs @ da_len 4 / upto
+                4 *
+                with j in
+                    hs @ j @ da_get l @ == x @ 1 + xe @ < and if
+                        hs @ j @ 2 + da_get hs @ j @ 3 + da_get
+                        with ha hn in
+                            g_scr @ r @ x @ 1 + ha @ hn @ TUI_BRIGHT TUI_BLACK + tui_color TUI_ITALIC bor xe @ x @ - 1 - tui_put_pad
+                            x x @ 1 + ha @ hn @ tui_width + !
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#lsp-sem-class [*, ls | type] -> [* | class]
+# The highlighting class of a token type of the server's legend.
+word lsp-sem-class
+    with s t in
+        s @ Ls.caps@ "semanticTokensProvider" json_get "legend" json_get "tokenTypes" json_get t @ json_at json_str
+        with a n in
+            a @ n @ "keyword" streq a @ n @ "modifier" streq or if HL_KEYWORD ret end
+            a @ n @ "string" streq a @ n @ "regexp" streq or if HL_STRING ret end
+            a @ n @ "number" streq if HL_NUMBER ret end
+            a @ n @ "comment" streq if HL_COMMENT ret end
+            a @ n @ "function" streq a @ n @ "method" streq or a @ n @ "macro" streq or if HL_NAME ret end
+            "type class struct enum interface typeParameter namespace" a @ n @ word-in? if HL_EFFECT ret end
+            0
+        end
+    end
+end
+
+#lsp-on-sem [*, ls, req | result] -> [*]
+# The tokens kept (line, byte column, bytes, class), with the index of
+# each line's first, for draw-line.
+word lsp-on-sem
+    with s r res in
+        r @ Lreq.chg@ g_changes @ != if ret end
+        r @ Lreq.buf@ dup lsp-doc swap Buf.tb@
+        with d tb in
+            d @ 0 == if ret end
+            d @ Ldoc.sem@ da_clear d @ Ldoc.semx@ da_clear
+            res @ "data" json_get 0 0 0 0
+            with ts ix data line ch la ln in
+                data @ json_len 5 / upto
+                    5 *
+                    with j in
+                        data @ j @ json_at json_int
+                        with dl in
+                            dl @ if line line @ dl @ + ! ch 0 ! end
+                            line @ 0 < if line 0 ! end
+                            ch ch @ data @ j @ 1 + json_at json_int + !
+                            # (the line's text, once a line)
+                            dl @ j @ 0 == or if
+                                la @ if la @ ln @ str_free end
+                                line @ tb @ tb_line_count < if tb @ line @ tb_line else "" str_copy end ln swap ! la swap !
+                                # (the lines up to it start at the tokens so far)
+                                while ix @ da_len line @ <= do ix @ ts @ da_len 4 / da_push ix swap ! end
+                            end
+                            s @ Ls.enc@ 8 == if ch @ else la @ ln @ ch @ lsp-u16-off end
+                            s @ Ls.enc@ 8 == if ch @ data @ j @ 2 + json_at json_int + else la @ ln @ ch @ data @ j @ 2 + json_at json_int + lsp-u16-off end
+                            with b0 b1 in
+                                s @ data @ j @ 3 + json_at json_int lsp-sem-class
+                                with c in
+                                    c @ if ts @ line @ da_push b0 @ da_push b1 @ b0 @ - da_push c @ da_push ts swap ! end
+                                end
+                            end
+                        end
+                    end
+                end
+                ix @ ts @ da_len 4 / da_push ix swap !
+                la @ if la @ ln @ str_free end
+                d @ ts @ Ldoc.sem! d @ ix @ Ldoc.semx!
+            end
+        end
+    end
+end
+
+#lsp-sem-line [*, buf, line | len] -> [* | flag]
+# g_semb set to the line's semantic classes (len bytes): 1 when it has
+# tokens.
+word lsp-sem-line
+    with b l n in
+        g_lsp_sem @ not if 0 ret end
+        b @ lsp-doc dup 0 == if drop 0 ret end
+        with d in
+            d @ Ldoc.semx@
+            with ix in
+                l @ 1 + ix @ da_len >= if 0 ret end
+                ix @ l @ da_get ix @ l @ 1 + da_get
+                with t0 t1 in
+                    t0 @ t1 @ >= if 0 ret end
+                    g_semb @ 0 == if 256 strbuf_new g_semb! end
+                    g_semb @ strbuf_reset drop
+                    n @ upto drop g_semb @ 0 strbuf_append_char drop end
+                    t1 @ t0 @ - upto
+                        t0 @ + 4 *
+                        with j in
+                            d @ Ldoc.sem@ j @ 1 + da_get d @ Ldoc.sem@ j @ 2 + da_get d @ Ldoc.sem@ j @ 3 + da_get
+                            with c0 k c in
+                                k @ upto
+                                    c0 @ + dup n @ < if g_semb @ strbuf_data swap + c @ c! else drop end
+                                end
+                            end
+                        end
+                    end
+                    1
+                end
+            end
+        end
+    end
+end
+
+#lsp-sym-kind [* | kind] -> [*, addr | len]
+# A SymbolKind's name.
+word lsp-sym-kind
+    1 - "file module namespace package class method property field constructor enum interface function variable constant string number boolean array object key null enumMember struct event operator typeParameter"
+    32 split_char
+    with k sl in
+        k @ 0 >= k @ sl @ strlist_len < and if sl @ k @ strlist_get else "symbol" end
+        str_copy sl @ strlist_free
+    end
+end
+
+#lsp-syms-free [*] -> [*]
+word lsp-syms-free
+    g_lsp_syms @ if g_lsp_syms @ lsp-sl-free g_lsp_syms_uri @ lsp-sl-free g_lsp_syms_pos @ da_free end
+    0 g_lsp_syms! 0 g_lsp_syms_uri! 0 g_lsp_syms_pos!
+end
+
+#lsp-sym-add [*, name, name_len, kind, uri, uri_len, container, container_len, show_path | pos] -> [*]
+# A symbol for the picker: "NAME (KIND) [PATH:]LINE", its place a Position.
+word lsp-sym-add
+    with na nn k ua un ca cn sp p in
+        64 strbuf_new
+        cn @ if ca @ cn @ strbuf_append "." strbuf_append end
+        na @ nn @ strbuf_append " (" strbuf_append k @ lsp-sym-kind with ka kn in ka @ kn @ strbuf_append ka @ kn @ str_free end ") " strbuf_append
+        sp @ if
+            ua @ un @ lsp_uri_to_path
+            with pa pn in
+                pa @ pn @ rel-path strbuf_append 58 strbuf_append_char
+                pa @ pn @ str_free
+            end
+        end
+        p @ "line" json_get json_int 1 + strbuf_append_int
+        strbuf_detach
+        with sa sn in g_lsp_syms @ sa @ sn @ strlist_push g_lsp_syms! end
+        g_lsp_syms_uri @ ua @ un @ str_copy strlist_push g_lsp_syms_uri!
+        g_lsp_syms_pos @ p @ "line" json_get json_int da_push p @ "character" json_get json_int da_push g_lsp_syms_pos!
+    end
+end
+
+global g_lsp_pos0
+
+#lsp-pos0 [*] -> [* | node]
+# The Position 0:0 (kept).
+word lsp-pos0 g_lsp_pos0 @ 0 == if 0 0 lsp_pos g_lsp_pos0! end g_lsp_pos0 @ end
+
+#lsp-doc-syms [*, uri, uri_len, container, container_len | arr] -> [*]
+# DocumentSymbols (their children with the parent's name before) or
+# SymbolInformations added.
+word lsp-doc-syms
+    with ua un ca cn arr in
+        arr @ json_len upto
+            arr @ swap json_at
+            with y in
+                y @ "location" json_get if
+                    y @ "name" json_get json_str y @ "kind" json_get json_int
+                    y @ "location" json_get "uri" json_get json_str
+                    y @ "containerName" json_get json_str 1
+                    y @ "location" json_get "range" json_get dup if "start" json_get else drop lsp-pos0 end
+                    lsp-sym-add
+                else
+                    y @ "name" json_get json_str y @ "kind" json_get json_int ua @ un @ ca @ cn @ 0
+                    y @ "selectionRange" json_get "start" json_get lsp-sym-add
+                    y @ "children" json_get
+                    with ch in
+                        ch @ json_len if
+                            64 strbuf_new cn @ if ca @ cn @ strbuf_append "." strbuf_append end
+                            y @ "name" json_get json_str strbuf_append strbuf_detach
+                            with pa pn in ua @ un @ pa @ pn @ ch @ lsp-doc-syms pa @ pn @ str_free end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#lsp-symbols [*, ls, kind, query | query_len] -> [*]
+# :symbols (LQ_DSYM) and :wsymbols [QUERY] (LQ_WSYM).
+word lsp-symbols
+    with s k qa qn in
+        k @ LQ_DSYM == if
+            json_new_object "textDocument" cbuf lsp-doc lsp-td json_set
+            with p in s @ k @ "textDocument/documentSymbol" p @ cbuf lsp-ask drop end
+        else
+            json_new_object "query" qa @ qn @ json_new_str json_set
+            with p in s @ k @ "workspace/symbol" p @ cbuf lsp-ask drop end
+        end
+    end
+end
+
+#lsp-on-syms [*, ls, req | result] -> [*]
+# The symbols in a picker; the one chosen jumped to.
+word lsp-on-syms
+    with s r res in
+        lsp-syms-free
+        strlist_new g_lsp_syms! strlist_new g_lsp_syms_uri! 16 da_new g_lsp_syms_pos!
+        s @ g_lsp_syms_ls!
+        r @ Lreq.buf@ lsp-doc
+        with d in d @ Ldoc.uri@ d @ Ldoc.urin@ 0 0 res @ lsp-doc-syms end
+        g_lsp_syms @ strlist_len 0 == if lsp-syms-free "no symbols" say ret end
+        strlist_new
+        with sl in
+            g_lsp_syms @ strlist_len upto
+                g_lsp_syms @ swap strlist_get str_copy
+                with xa xn in sl @ xa @ xn @ strlist_push sl swap ! end
+            end
+            sl @ r @ Lreq.kind@ LQ_DSYM == if "symbols" else "workspace symbols" end &lsp-sym-chosen quot pick-from
+        end
+    end
+end
+
+#lsp-sym-chosen [*, text | text_len] -> [*]
+word lsp-sym-chosen
+    with ta tn in
+        g_lsp_syms @ 0 == if ret end
+        g_lsp_syms @ ta @ tn @ strlist_index_of
+        with i in
+            i @ 0 >= if
+                g_lsp_syms_uri @ i @ strlist_get lsp_uri_to_path
+                with pa pn in
+                    jump-push
+                    pa @ pn @ buf-open
+                    dup cbuf != if g_win @ swap win-show else drop end
+                    g_lsp_syms_ls @ Ls.enc@ ctb g_lsp_syms_pos @ i @ 2 * da_get g_lsp_syms_pos @ i @ 2 * 1 + da_get lsp-byte
+                    cpos! clamp-normal set-want
+                    pa @ pn @ str_free
+                end
+            end
+        end
+        lsp-syms-free
+    end
+end
+
+#ex-symbols [*] -> [*]
+# :symbols: the buffer's symbols (its language server's) in a picker.
+word ex-symbols
+    cbuf "documentSymbolProvider" lsp-cap
+    dup 0 == if drop "symbols: no language server with symbols" say-err ret end
+    LQ_DSYM 0 0 lsp-symbols
+end
+
+#ex-wsymbols [*] -> [*]
+# :wsymbols [QUERY]: the project's symbols with QUERY in their names.
+word ex-wsymbols
+    cbuf "workspaceSymbolProvider" lsp-cap
+    dup 0 == if drop "wsymbols: no language server with symbols" say-err ret end
+    LQ_WSYM ex-arg lsp-symbols
+end
+
 #lsp-answered-more [*, ls, req | result] -> [*]
 # lsp-answered's kinds after initialize's.
 word lsp-answered-more
@@ -13116,6 +13504,9 @@ word lsp-answered-more
         elif dup LQ_FORMAT == if drop s @ r @ res @ lsp-on-format
         elif dup LQ_ACTION == if drop s @ r @ res @ lsp-on-actions
         elif dup LQ_RESOLVE == if drop s @ res @ 0 lsp-act-run
+        elif dup LQ_HINTS == if drop s @ r @ res @ lsp-on-hints
+        elif dup LQ_SEM == if drop s @ r @ res @ lsp-on-sem
+        elif dup LQ_DSYM == over LQ_WSYM == or if drop s @ r @ res @ lsp-on-syms
         else drop
         end
     end
@@ -15887,14 +16278,6 @@ end
 #  Highlighting L2
 # ---------------------------------------------------------------------------
 
-const HL_TEXT 0
-const HL_COMMENT 1
-const HL_STRING 2
-const HL_NUMBER 3
-const HL_KEYWORD 4
-const HL_NAME 5
-const HL_EFFECT 6
-
 #keyword? [*, addr | len] -> [* | flag]
 # One of the language's words that shape code.
 word keyword?
@@ -16290,7 +16673,8 @@ word draw-line
             dup if l @ hl-state-at a @ n @ rot hl-line drop end
             w @ Win.buf@ help? if drop a @ n @ help-hl 1 end
             w @ Win.buf@ l @ term-row
-            with hl tr in
+            w @ Win.buf@ l @ n @ lsp-sem-line
+            with hl tr sm in
                 0 0
                 with p col in
                     while p @ n @ < do
@@ -16298,8 +16682,11 @@ word draw-line
                         a @ n @ p @ g-next
                         with cw np in
                             col @ left @ >= col @ cw @ + left @ - x0 @ + xe @ <= and if
-                                hl @ if g_hl @ strbuf_data p @ + c@ hl-attr else
-                                    tr @ 0 >= if w @ Win.buf@ Buf.term@ Term.vt@ tr @ col @ vt_cell vt_cell_attr vt-attr else 0 end
+                                sm @ if g_semb @ strbuf_data p @ + c@ else 0 end
+                                dup if hl-attr else drop
+                                    hl @ if g_hl @ strbuf_data p @ + c@ hl-attr else
+                                        tr @ 0 >= if w @ Win.buf@ Buf.term@ Term.vt@ tr @ col @ vt_cell vt_cell_attr vt-attr else 0 end
+                                    end
                                 end
                                 ls @ p @ + ss @ >= ls @ p @ + se @ < and if TUI_REVERSE bor end
                                 p @ in-match? if TUI_BLACK tui_fg TUI_YELLOW tui_bg end
@@ -16337,6 +16724,8 @@ word draw-line
                     g_mc_draw @ if g_mc_dpos @ ls @ n @ + sorted-has? col @ left @ >= and else 0 end if
                         col @ left @ - x0 @ + dup xe @ < if g_scr @ r @ rot 32 0 TUI_BLACK tui_fg TUI_CYAN tui_bg tui_set else drop end
                     end
+                    # (a language server's inlay hints after the end)
+                    w @ Win.buf@ l @ r @ col @ left @ - x0 @ + x0 @ max xe @ draw-hints
                 end
             end
             a @ n @ str_free

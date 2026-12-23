@@ -711,8 +711,10 @@ test "l2docs: the split screen, the themes, the position"
     "--theme none" l2docs ok
     "--theme light --screen 10x100 --keys j" l2docs ok
     out "L2 docs" assert-contains
+    "--theme 16 --screen 10x100 --keys j" l2docs ok
+    out "L2 docs" assert-contains
     "--theme purple" l2docs
-    code 0 assert!= err "--theme takes dark, light or none" assert-contains
+    code 0 assert!= err "--theme takes dark, light, 16 or none" assert-contains
 end
 
 test "l2docs: navigation (files, marks, go to, the references' links)"

@@ -1,1 +1,4 @@
 *.sl linguist-language=l2
+# (l2s's seed, committed: tools/refresh_seed.sh writes both; no text diffs)
+selfhost/seed/l2s binary
+selfhost/seed/l2s.asm binary linguist-generated

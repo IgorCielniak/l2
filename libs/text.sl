@@ -185,6 +185,49 @@ word __tb_piece_at
     end
 end
 
+#__tb_shift [*, arr, from | dx] -> [*]
+# Adds dx to the elements of the dyn_arr from index `from` on.
+:asm __tb_shift {
+    mov rdx, [r12]
+    mov rcx, [r12 + 8]
+    mov rsi, [r12 + 16]
+    add r12, 24
+    mov rdi, [rsi + 16]
+    mov rax, [rsi]
+    sub rax, rcx
+    jbe .done
+    lea rdi, [rdi + rcx * 8]
+.loop:
+    add [rdi], rdx
+    add rdi, 8
+    dec rax
+    jnz .loop
+.done:
+}
+;
+
+#__tb_ix_add [*, tb, i, at | nl] -> [*]
+# A piece entering the index at i (the index kept current): starts at `at`,
+# with nl newlines before it.
+word __tb_ix_add
+    with tb i at nl in
+        tb @ 152 + @ 0 == if ret end
+        tb @ 160 + @ i @ at @ da_insert tb @ 160 + swap !
+        tb @ 168 + @ i @ nl @ da_insert tb @ 168 + swap !
+    end
+end
+
+#__tb_ix_shift [*, tb, from, dn | dl] -> [*]
+# The pieces from index `from` on moved dn bytes and dl newlines (the index
+# kept current).
+word __tb_ix_shift
+    with tb from dn dl in
+        tb @ 152 + @ 0 == if ret end
+        tb @ 160 + @ from @ dn @ __tb_shift
+        tb @ 168 + @ from @ dl @ __tb_shift
+    end
+end
+
 #__tb_split [*, tb | pos] -> [* | i]
 # The index of the piece starting at pos, splitting the piece pos is in
 # (the number of pieces for the end of the text).
@@ -205,10 +248,10 @@ word __tb_split
                         p @ 16 + k @ !
                         p @ 24 + lnl @ !
                         tb @ 24 + @ i @ 1 + rot da_insert tb @ 24 + swap !
+                        tb @ i @ 1 + pos @ tb @ 168 + @ i @ da_get lnl @ + __tb_ix_add
                     end
                 end
             end
-            tb @ 152 + 0 !
             i @ 1 +
         end
     end
@@ -667,16 +710,19 @@ end
 word __tb_delete
     with tb pos n in
         n @ 0 <= if ret end
-        tb @ 152 + 0 !
         tb @ pos @ __tb_cut_lines
         tb @ pos @ __tb_split
         tb @ pos @ n @ + __tb_split
         with i j in
             j @ i @ - for
-                tb @ 152 + 0 !
                 tb @ 24 + @ i @ da_remove
                 with arr p in
                     tb @ 40 + dup @ p @ 24 + @ - !
+                    tb @ 152 + @ if
+                        tb @ 160 + @ i @ da_remove 2drop
+                        tb @ 168 + @ i @ da_remove 2drop
+                        tb @ i @ 0 p @ 16 + @ - 0 p @ 24 + @ - __tb_ix_shift
+                    end
                     p @ hfree
                 end
             end
@@ -690,7 +736,6 @@ end
 word __tb_insert
     with tb pos a n in
         n @ 0 <= if ret end
-        tb @ 152 + 0 !
         tb @ pos @ __tb_cut_lines
         tb @ 16 + @ strbuf_len
         a @ n @ __tb_nl
@@ -703,7 +748,7 @@ word __tb_insert
                     tb @ i @ 1 - __tb_pget
                     with p in
                         p @ @ 1 == p @ 8 + @ p @ 16 + @ + start @ == and if
-                            tb @ 152 + 0 !
+                            tb @ i @ n @ nl @ __tb_ix_shift
                             p @ 16 + dup @ n @ + !
                             p @ 24 + dup @ nl @ + !
                             tb @ 32 + dup @ n @ + !
@@ -712,7 +757,10 @@ word __tb_insert
                         end
                     end
                 end
-                tb @ 152 + 0 !
+                tb @ 152 + @ if
+                    tb @ i @ pos @ i @ tb @ 168 + @ da_len < if tb @ 168 + @ i @ da_get else tb @ 40 + @ end __tb_ix_add
+                    tb @ i @ 1 + n @ nl @ __tb_ix_shift
+                end
                 tb @ 24 + @ i @ 1 start @ n @ nl @ __tb_piece da_insert tb @ 24 + swap !
             end
             tb @ 32 + dup @ n @ + !

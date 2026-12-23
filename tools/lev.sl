@@ -8570,6 +8570,7 @@ word define-commands
     "lsp" &ex-lsp quot cmd-define
     "action" &ex-action quot cmd-define
     "asm" &ex-asm quot cmd-define
+    "effect" &ex-effect quot cmd-define
     "symbols" &ex-symbols quot cmd-define
     "wsymbols" &ex-wsymbols quot cmd-define
     "check" q( cbuf l2-file? if check-start g_headless @ if diags-say end else "check: not an L2 file" say-err end ) cmd-define
@@ -8844,6 +8845,7 @@ word define-command-docs
     "fix" ":fix" "the compiler's fix for the diagnostic on the cursor's line (the name it suggests) applied" doc-cmd
     "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect comment), when the file defining it is one of them" doc-cmd
     "asm" ":asm [-ON] [WORD]" "the machine code of the word at the cursor (or WORD) in a pane at the right, built with -ON (-O2 at first): its size, each line's source line; the cursors there and in the source kept together, built again at :w" doc-cmd
+    "effect" ":effect EFFECT" "the words whose stack effect has EFFECT's shape ([* | ptr, int] -> [* | int]: as many inputs and outputs, names ignored) in a picker: those the analysis read, or the L2 server's" doc-cmd
     "fmt" ":fmt" "format the buffer: by its language server (:'<,'>fmt the lines, when it can), else as l2 fmt does (one change, for u)" doc-cmd
     "action" ":action" "the language server's code actions at the cursor (or for the lines) in a menu; the one chosen made" doc-cmd
     "symbols" ":symbols" "the buffer's symbols (its language server's) in a picker; to the one chosen" doc-cmd
@@ -10423,6 +10425,136 @@ word asm-sync
         cline g_asm_sl!
         g_asm_map @ cline da_find
         with i in i @ 0 >= if aw @ i @ asm-move i @ g_asm_al! end end
+    end
+end
+
+#effect-items [*, addr | len] -> [* | n]
+# The items of one side of an effect (between its brackets): those
+# between commas, | and spaces, * aside; -1 when one is ... (not known).
+word effect-items
+    with a n in
+        a @ n @ str_copy
+        with ca cn in
+            cn @ upto ca @ + dup c@ dup 44 == swap 124 == or if 32 c! else drop end end
+            ca @ cn @ split_ws
+            with sl in
+                0
+                sl @ strlist_len upto
+                    sl @ swap strlist_get
+                    with xa xn in
+                        xa @ xn @ "..." streq if drop -1000000 end
+                        xa @ xn @ "*" streq not if 1 + end
+                    end
+                end
+                dup 0 < if drop -1 end
+                sl @ strlist_free
+            end
+            ca @ cn @ str_free
+        end
+    end
+end
+
+#effect-shape [*, addr | len] -> [*, nin, nout | ok]
+# The numbers of inputs and outputs of the first `[...] -> [...]` in the
+# text (names ignored, * the rest; ok 0 for none, or a side not known).
+word effect-shape
+    with a n in
+        a @ n @ 91 index_of_byte
+        dup 0 < if drop 0 0 0 ret end
+        with i1 in
+            a @ i1 @ + n @ i1 @ - 93 index_of_byte dup 0 < if drop 0 0 0 ret end i1 @ +
+            with j1 in
+                a @ j1 @ + n @ j1 @ - "->" index_of dup 0 < if drop 0 0 0 ret end j1 @ +
+                with ar in
+                    a @ ar @ + n @ ar @ - 91 index_of_byte dup 0 < if drop 0 0 0 ret end ar @ +
+                    with i2 in
+                        a @ i2 @ + n @ i2 @ - 93 index_of_byte dup 0 < if drop 0 0 0 ret end i2 @ +
+                        with j2 in
+                            a @ i1 @ + 1 + j1 @ i1 @ - 1 - effect-items
+                            a @ i2 @ + 1 + j2 @ i2 @ - 1 - effect-items
+                            2dup 0 >= swap 0 >= and
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+global g_eff_defs               # the :effect picker's definitions (a dyn_arr), in its order
+
+#ex-effect [*] -> [*]
+# :effect EFFECT: the words whose stack effect has EFFECT's shape (as many
+# inputs and outputs; names ignored, * the rest), in a picker: the L2
+# server's (workspace/symbol, effect:EFFECT) with :set l2lsp, else those
+# the analysis of the buffer read.
+word ex-effect
+    ex-arg
+    with ea en in
+        ea @ en @ effect-shape
+        with qi qo ok in
+            ok @ not if "effect: a stack effect, as [* | ptr, int] -> [* | int]" say-err ret end
+            cbuf "workspaceSymbolProvider" lsp-cap
+            dup if
+                "effect:" ea @ en @ str_cat
+                with qa qn in LQ_WSYM qa @ qn @ lsp-symbols qa @ qn @ str_free end
+                ret
+            end
+            drop
+            analyse not if "effect: not an L2 file" say-err ret end
+            g_eff_defs @ if g_eff_defs @ da_free end 16 da_new g_eff_defs!
+            strlist_new
+            with sl in
+                ll_ndefs upto
+                    with d in
+                        d @ ll_effect
+                        with fa fn in
+                            fn @ if
+                                fa @ fn @ effect-shape
+                                with ni no fok in
+                                    fok @ ni @ qi @ == and no @ qo @ == and d @ ll_def_name ll_find d @ == and if
+                                        64 strbuf_new d @ ll_def_name strbuf_append "  " strbuf_append fa @ fn @ strbuf_append
+                                        "  " strbuf_append ll_paths @ d @ 3 ll_def strlist_get path_base_of strbuf_append
+                                        strbuf_detach
+                                        with xa xn in sl @ xa @ xn @ strlist_push sl swap ! end
+                                        g_eff_defs @ d @ da_push g_eff_defs!
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                sl @ strlist_len 0 == if sl @ lsp-sl-free "effect: no word has that shape" say-err ret end
+                # (the picker's strings copied: it takes its list)
+                strlist_new
+                with pl in
+                    sl @ strlist_len upto sl @ swap strlist_get str_copy with xa xn in pl @ xa @ xn @ strlist_push pl swap ! end end
+                    g_eff_list @ if g_eff_list @ lsp-sl-free end sl @ g_eff_list!
+                    pl @ "words with that effect" &effect-chosen quot pick-from
+                end
+            end
+        end
+    end
+end
+
+global g_eff_list               # the picker's strings, in g_eff_defs's order
+
+#effect-chosen [*, text | text_len] -> [*]
+# To the chosen word's definition.
+word effect-chosen
+    with ta tn in
+        g_eff_list @ 0 == if ret end
+        g_eff_list @ ta @ tn @ strlist_index_of
+        with i in
+            i @ 0 < if ret end
+            g_eff_defs @ i @ da_get
+            with d in
+                jump-push
+                ll_paths @ d @ 3 ll_def strlist_get buf-open
+                dup cbuf != if g_win @ swap win-show else drop end
+                d @ 4 ll_def tlen min cpos! clamp-normal set-want
+            end
+        end
     end
 end
 
@@ -20330,7 +20462,7 @@ KEYS
     "
 COMMANDS
 " strbuf_append
-    "check stack doc expand fix rename fmt asm" help-cmds-of
+    "check stack doc expand fix rename fmt asm effect" help-cmds-of
 end
 
 #help-lsp [* | sb] -> [* | sb]

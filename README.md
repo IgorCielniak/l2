@@ -1525,8 +1525,8 @@ and `stdlib/evloop.sl`. `:help [TOPIC]` (or F1, in normal, visual and insert mod
 its help in the window: the modes, each mode's keys and the `:` commands (listed from
 the editor's keymaps and command table, so a script's maps and commands are there
 too, with what `key-doc` and `command-doc` say of them), files and recovery,
-registers and the clipboard, L2 files, programs in windows, scripting and the
-words a script calls. Enter follows a `|link|`, Tab goes
+registers and the clipboard, L2 files, language servers, programs in windows,
+scripting and the words a script calls. Enter follows a `|link|`, Tab goes
 to the next one, Ctrl-O back, `/` searches, and q or Esc puts back what the window
 showed. `:help KEYS` goes to a key's line (`:help gU`, `:help <C-w>`), `:help :NAME`
 to a command's. Its keys are vi's:
@@ -1575,7 +1575,10 @@ defined, effect comments), and lev knows them as `l2 lsp` does (`libs/l2lsp.sl`'
 analysis of the file and its imports):
 
 - under the windows, the stack after the token at the cursor, as `l2 stack`
-  follows it (`:set nostack` hides it);
+  follows it (`:set nostack` hides it); `:set stackhints` shows the stack after
+  each line of a word after the line (`:set stackline`: the cursor's line only);
+- the words that name macros, compile-time words, `:asm` words and locals (`with`'s
+  names, a named loop's) coloured by kind (`:set nowordkinds`);
 - the compiler's diagnostics (`--check`, run in the background on a copy of the
   text after each `:w`, and by `:check`; opening a file runs none of its code): the place underlined, the line
   number in red or yellow, the message under the windows when the cursor is on
@@ -1589,9 +1592,49 @@ analysis of the file and its imports):
 - `:rename NEW` renames the word at the cursor in every L2 buffer open (its uses,
   `&NAME`, its definition and its effect comment; one change in each), when the
   file that defines it is one of them;
-- `:fmt` formats the buffer as `l2 fmt` does (one change, for `u`).
+- `:fmt` formats the buffer as `l2 fmt` does (one change, for `u`);
+- `:asm [-ON] [WORD]` shows the word's machine code in a pane at the right (the
+  compiler's `--emit-asm --annotate-asm` of the buffer's text, the word's size in
+  bytes and the `-O` level at the top); the pane's cursor and the source's follow
+  each other by the annotations' lines, `:w` builds it again, and a build's
+  errors show in the pane;
+- `:effect EFFECT` lists the words whose stack effect has EFFECT's shape
+  (`:effect [* | ptr, int] -> [* | int]`: as many inputs and outputs, names
+  ignored) in a picker, from the files the analysis read, or from `l2 lsp`'s
+  `effect:` workspace symbols with `:set l2lsp`.
 
 The checks run the tree's l2s (`--compiler PATH` for another).
+
+Other languages' files get their language server (the Language Server Protocol,
+JSON-RPC over the server's stdin and stdout; `:help lsp`): `clangd` for C and
+C++, `rust-analyzer`, `pyright-langserver --stdio`, `gopls`,
+`typescript-language-server --stdio`, and `l2 lsp` (the tree's `build/l2lsp`)
+for L2 files with `:set l2lsp` (without it they keep lev's own analysis above).
+One server runs per language and project root (the nearest directory with one of
+the language's marker files or `.git`), started for the first file and ended
+(`shutdown`, `exit`) at quit; one that ends is started again after a pause, and a
+command that is not there is said once. In `init.sl`, `"zig" ".zig" "zls"
+lsp-server` adds one and `NAME MARKERS lsp-root` sets its project's markers;
+`:lsp` lists the servers, `:lsp restart`, `:lsp stop` and `:lsp log` act on the
+buffer's. The file's changes go to it as ranges (or whole, for a server that
+wants that), with `:w` and `:bd`; where the server can:
+
+- its diagnostics show as the compiler's, with `]d` and `[d`;
+- `K` its hover; `gd` and `gD` go to the definition and the declaration (several:
+  the quickfix list), `gr` puts the references on the quickfix list;
+- Ctrl-N and Ctrl-P in insert mode (and its trigger characters) list its
+  completion; Ctrl-Y keeps a snippet, Tab then goes through its places, what is
+  typed taking each one's text; Ctrl-K (and `(` `,`) shows its signature help
+  under the windows, the parameter in bold;
+- `:rename NEW` renames through it, in the buffers and in the files on the disk
+  (a workspace edit, file creations, renames and deletions too); `:action` shows
+  its code actions in a menu (for the cursor's place or a range's lines; the one
+  chosen is resolved, applied, its command run); `:fmt` formats through it
+  (`:'<,'>fmt` the lines, when it can);
+- its inlay hints are shown after their lines' ends (`:set nohints`), its
+  semantic tokens colour the text over lev's own (`:set nosemantic`), and
+  `:symbols` and `:wsymbols [QUERY]` list the file's and the project's symbols in
+  a picker.
 
 Programs run in windows, on pseudo-terminals. A terminal emulator
 (`libs/vt.sl`) draws their output, so full-screen programs (vim, less, top)

@@ -2051,6 +2051,77 @@ word gv-file
 end
 
 # ---------------------------------------------------------------------------
+#  The rule qret: `dup 0 < if ret end` as `?ret`
+# ---------------------------------------------------------------------------
+#
+# `?ret` returns the value on top when it is negative, as `dup 0 < if ret
+# end` does, its with frames dropped alike; it also drops the counters of
+# the for loops it is in, which `ret` leaves.  The rule rewrites the six
+# tokens (white space between them, no comment) in a word's body where
+# nothing before them in it is a `for` (or an `elif`, whose if this could
+# be, or a quotation or macro), in a file that defines none of the words
+# and uses no control-override.
+
+#qr-def-ok? [* | i] -> [* | flag]
+# Whether token i is in a word's body, with no for, elif, quotation or
+# macro between the word's start and it.
+word qr-def-ok?
+    with i in
+        i @ 1 -
+        with k in
+            while k @ 0 >= do
+                k @ tok-code? if
+                    k @ "word" tok= if 1 ret end
+                    k @ "for" tok= k @ "elif" tok= or k @ "[:" tok= or k @ ";" tok= or
+                    k @ "macro" tok= or k @ ":asm" tok= or k @ "q(" tok= or k @ "fn" tok= or
+                    if 0 ret end
+                end
+                k k @ 1 - !
+            end
+        end
+        0
+    end
+end
+
+#qr-at [* | i] -> [* | next]
+# The pattern tried at token i: rewritten, the token after it; else i + 1.
+word qr-at
+    with i in
+        i @ 5 + ntoks < not if i @ 1 + ret end
+        i @ "dup" gv= i @ 1 + "0" gv= and i @ 2 + "<" gv= and
+        i @ 3 + "if" gv= and i @ 4 + "ret" gv= and i @ 5 + "end" gv= and
+        not if i @ 1 + ret end
+        i @ i @ 5 + gv-run-tight? not if i @ 1 + ret end
+        i @ qr-def-ok? not if i @ 1 + ret end
+        i @ tok-off i @ 5 + tok-off 3 + i @ tok-off - "?ret" "dup 0 < if ret end -> ?ret" edit
+        i @ 6 +
+    end
+end
+
+#qr-prepare [*] -> [*]
+word qr-prepare end
+
+#qr-file [*] -> [*]
+# The rule qret on the file being migrated.
+word qr-file
+    gv-scan
+    0
+    with skip in
+        g_bad @ "dup" smap_has? nip g_bad @ "<" smap_has? nip or g_bad @ "if" smap_has? nip or
+        g_bad @ "ret" smap_has? nip or g_bad @ "end" smap_has? nip or g_bad @ "?ret" smap_has? nip or
+        skip swap !
+        ntoks upto dup "control-override" gv= if skip 1 ! end drop end
+        skip @ not if
+            0
+            with i in
+                while i @ ntoks < do i i @ qr-at ! end
+            end
+        end
+    end
+    g_ok @ smap_free g_bad @ smap_free g_mac @ da_free
+end
+
+# ---------------------------------------------------------------------------
 #  The rules
 # ---------------------------------------------------------------------------
 
@@ -2073,6 +2144,8 @@ word rules
     &elif-prepare &elif-file add-rule
     "gvars" "a global's stores (NAME swap !, NAME CODE !) and increments (NAME NAME @ N + !) written with its NAME! and NAME+! words"
     &gv-prepare &gv-file add-rule
+    "qret" "`dup 0 < if ret end` written ?ret, outside for loops"
+    &qr-prepare &qr-file add-rule
 end
 
 # ---------------------------------------------------------------------------

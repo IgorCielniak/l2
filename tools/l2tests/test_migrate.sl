@@ -12,6 +12,7 @@
 # no token) listed; a relative --l2s, and one that writes no reports.
 # The rule gvars: a global's stores and increments as NAME! and NAME+!
 # (the program printing the same), and what it leaves.
+# The rule qret: `dup 0 < if ret end` as `?ret` where it is the same.
 # The reports of the parsers' decisions come from L2MIGRATE_L2S (an l2s in
 # its tree, from before the layout rule for else-if chains was removed),
 # else selfhost/l2s, else the seed (selfhost/seed/l2s) when only it writes
@@ -781,5 +782,52 @@ word d! drop end
     "import stdlib.sl\nimport gvars.sl\nglobal a\nword swap 1 end\nword f a swap ! end\n"
     with t tn in
         "swap.sl" t @ tn @ gv-migrated t @ tn @ assert-str=
+    end
+end
+
+suite "qret"
+
+test "dup 0 < if ret end becomes ?ret outside for loops, elif chains and macros, the program the same"
+    "import stdlib.sl
+
+word chk dup 3 == if drop -22 end end
+word f1 for i in i chk dup 0 < if ret end drop end 0 end
+word g1 with a in a @ chk dup 0 < if ret end drop 7 end end
+word g2
+    chk
+    dup 0 <
+    if ret end
+    drop 8
+end
+word g3 dup 1 == if drop 0 elif chk dup 0 < if ret end end
+word g4 chk dup 0 < # why
+    if ret end drop 9
+end
+word main 6 f1 puti cr 3 g1 puti cr 2 g1 puti cr 3 g2 puti cr 2 g2 puti cr 3 g3 puti cr 3 g4 puti cr 0 end
+"
+    with t tn in
+        "qr0.sl" t @ tn @ write-scratch 2drop
+        "qr.sl" t @ tn @ write-scratch 2drop
+        scratch "--rule qret --write qr.sl" gv-tool-in
+        code 0 assert=
+        out "qret: dup 0 < if ret end -> ?ret: 2" assert-contains
+        "qr.sl" read-scratch
+        with na nn in
+            na @ nn @ "word g1 with a in a @ chk ?ret drop 7 end end" assert-contains
+            na @ nn @ "    chk\n    ?ret\n    drop 8" assert-contains
+            na @ nn @ "word f1 for i in i chk dup 0 < if ret end" assert-contains
+            na @ nn @ "elif chk dup 0 < if ret end" assert-contains
+            na @ nn @ "dup 0 < # why" assert-contains
+        end
+        "qr0.sl" gv-output "qr.sl" gv-output assert-str=
+    end
+end
+
+test "a file defining one of the words is left as it is"
+    "import stdlib.sl\nword ret drop end\nword f dup 0 < if ret end end\n"
+    with t tn in
+        "qrdef.sl" t @ tn @ write-scratch 2drop
+        scratch "--rule qret --write qrdef.sl" gv-tool-in
+        "qrdef.sl" read-scratch t @ tn @ assert-str=
     end
 end

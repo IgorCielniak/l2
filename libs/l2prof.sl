@@ -111,7 +111,7 @@ word __lp_put __lp_append __lp_out @ 10 strbuf_append_char drop end
 #__lp_flush [*] -> [*]
 # The report so far, on stdout.
 word __lp_flush
-    1 __lp_out @ strbuf_data __lp_out @ strbuf_len write_all drop
+    1 __lp_out @ strbuf_data __lp_out @ strbuf_len write_all ignore
     __lp_out @ 0 strbuf_truncate drop
 end
 
@@ -858,7 +858,7 @@ word __lp_collapsed
                 1 +
             end
             drop
-            pa pn sb @ strbuf_data sb @ strbuf_len file_write drop
+            pa pn sb @ strbuf_data sb @ strbuf_len file_write ignore
             "wrote " __lp_append ids @ da_len int>str __lp_append " call chain" __lp_append
             ids @ da_len 1 != if "s" __lp_append end
             " to " __lp_append pa pn __lp_put
@@ -892,7 +892,7 @@ word __lp_lines
                     let ha hn in ha hn cmd_arg ha hn str_free end
                     i i @ 1 + !
                 end
-                cmd_output drop lines
+                cmd_output ignore lines
                 let where in
                     __lp_counter
                     i 0 !
@@ -949,7 +949,7 @@ word __lp_hot
                 end
                 i i @ 1 + !
             end
-            pa pn sb @ strbuf_data sb @ strbuf_len file_write drop
+            pa pn sb @ strbuf_data sb @ strbuf_len file_write ignore
             "wrote " __lp_append n @ int>str __lp_append " hot word" __lp_append
             n @ 1 != if "s" __lp_append end
             " to " __lp_append pa pn __lp_put
@@ -1058,7 +1058,7 @@ word l2prof_run
             strlist_new __lp_names! 256 smap_new_borrowed __lp_ids!
             4096 da_new __lp_flat! 256 da_new __lp_off! 256 da_new __lp_len!
             256 da_new __lp_end! 256 da_new __lp_first!
-            sa sn file_read drop
+            sa sn file_read ignore
             let da dn in
                 # (the symbols are read once the profile has samples: a
                 # chain's addresses are kept until then)

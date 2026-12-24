@@ -79,9 +79,9 @@ word main
     open_pipe let r w in
         r 0 >= p w 0 >= p
         w "through a pipe\nand back\n" write_all p
-        w close drop
+        w close ignore
         r fd_read_all p 2dup show_lines str_free
-        r close drop
+        r close ignore
     end
     -1 fd_read_all p dup p str_free cr
 
@@ -103,7 +103,7 @@ word main
             b buf @ 4 1000 sock_recv_exact p buf @ 4 show
             b buf @ 6 -1 sock_recv_exact p buf @ 6 show
             b buf @ 4 50 sock_recv_exact p
-            a "xy" sock_send_all p a close drop
+            a "xy" sock_send_all p a close ignore
             b buf @ 4 1000 sock_recv_exact p buf @ 2 show
             b close p
             buf @ 16 free

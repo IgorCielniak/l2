@@ -310,7 +310,7 @@ word bootstrap
             code if compiler-path " " str_cat s @ sn @ str_cat " failed:\n" str_cat err str_cat ret end
             d @ dn @ "stage0" path_join src @ srcn @ bp @ compile-file
             code if "stage 0 failed on " s @ sn @ str_cat ":\n" str_cat err str_cat ret end
-            d @ dn @ "stage1.asm" path_join out file_write drop
+            d @ dn @ "stage1.asm" path_join out file_write ignore
             bp @ if
                 src @ srcn @ path_dir d @ dn @ "stage0" path_join cmd-in
                 src @ srcn @ path_base cmd_arg "-o" cmd_arg d @ dn @ "stage1" path_join cmd_arg
@@ -759,7 +759,7 @@ word files-under
     with d dn x xn in
         strlist_new g_walk_sl!
         g_walk_sfx x @ ! g_walk_sfxn xn @ !
-        d @ dn @ root-path q( __collect ) walk drop
+        d @ dn @ root-path q( __collect ) walk ignore
         g_walk_sl @ strlist_sort
     end
 end
@@ -2504,7 +2504,7 @@ word watch-log
                 d @ dn @ "a.sl" path_join "# more\n" file_append drop
                 r @ "changed" watch-until
                 r @ "watching" watch-until
-                pid @ 9 kill drop pid @ 0 waitpid 2drop
+                pid @ 9 kill ignore pid @ 0 waitpid ignore drop
                 r @ syscall.close drop
                 g_wlog @ joined
             end
@@ -3572,7 +3572,7 @@ word fake-nasm
             "#!/bin/sh\necho \"$*\" >> " l @ ln @ str_cat "\nexec " str_cat nz @ nzn @ str_cat " \"$@\"\n" str_cat
             write-at
         end
-        d @ dn @ "nasm" path_join 493 chmod drop
+        d @ dn @ "nasm" path_join 493 chmod ignore
     end
 end
 

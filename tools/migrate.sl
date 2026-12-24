@@ -1218,7 +1218,7 @@ word job-start
                 let cmd fd in
                     cmd j_null @ j_null @ fd cmd_spawn_fds
                     cmd cmd_free
-                    fd 0 >= if fd close drop end
+                    fd 0 >= if fd close ignore end
                     dup 0 < if
                         strerror
                         let ma mn in
@@ -1339,7 +1339,7 @@ word job-check-time
                 j_pid @ k da_get 0 > j_late @ k da_get not and if
                     now j_start @ k da_get - o_timeout @ 1000000000 * > if
                         j_late @ 1 k da_set
-                        j_pid @ k da_get SIGKILL kill drop
+                        j_pid @ k da_get SIGKILL kill ignore
                     end
                 end
             end
@@ -1362,7 +1362,7 @@ end
 word reports?
     -1 ".sl" job-file -1 ".rep" job-file
     let sa sn ra rn in
-        sa sn "word main 1 if 0 else 0 end end\n" file_write drop
+        sa sn "word main 1 if 0 else 0 end end\n" file_write ignore
         o_l2s @ o_l2s_n @ cmd_new sa sn cmd_arg "--check" cmd_arg "--no-cache" cmd_arg
         "--chain-report=" ra rn str_cat
         let oa on in oa on cmd_arg oa on str_free end
@@ -1408,7 +1408,7 @@ word compile-all
             res 0 != if d dn str_free "cannot make a temporary directory" error ret end
             j_dir d ! j_dir_n dn !
         end
-        reporter? not if j_dir @ j_dir_n @ rm_tree drop ret end
+        reporter? not if j_dir @ j_dir_n @ rm_tree ignore ret end
         n zeros j_pid! n zeros j_start! n zeros j_late!
         n 2 * zeros j_cwd!
         "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file j_null!
@@ -1427,8 +1427,8 @@ word compile-all
                 end
             end
         end
-        j_null @ close drop
-        j_dir @ j_dir_n @ rm_tree drop
+        j_null @ close ignore
+        j_dir @ j_dir_n @ rm_tree ignore
     end
 end
 

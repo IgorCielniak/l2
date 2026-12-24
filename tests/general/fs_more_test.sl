@@ -29,7 +29,7 @@ word main
       aa an "hello" file_write_atomic puti aa an file_size puti
       aa an 384 chmod puti aa an file_mode 511 band puti
       aa an file_mtime_ns 0 > puti
-      aa an ba bn copy_file puti ba bn file_read drop qf
+      aa an ba bn copy_file puti ba bn file_read ignore qf
       ba bn file_mode 511 band puti
       ba bn is_symlink? puti
       # a symbolic link to b.txt, beside it
@@ -54,7 +54,7 @@ word main
         ra rn str_free sa sn str_free
     end
     cr
-    "pre" temp_file dup 0 >= puti close drop 2dup exists? puti 2dup unlink puti str_free cr
+    "pre" temp_file dup 0 >= puti close ignore 2dup exists? puti 2dup unlink puti str_free cr
     d dn rm_tree puti d dn exists? puti cr
     d dn str_free
   end

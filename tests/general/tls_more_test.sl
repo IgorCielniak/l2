@@ -100,8 +100,8 @@ end
 word main
     "cert.pem" tmp-path "key.pem" tmp-path "none.pem" tmp-path
     let c cn k kn x xn in
-        c cn cert-pem file_write drop
-        k kn key-pem file_write drop
+        c cn cert-pem file_write ignore
+        k kn key-pem file_write ignore
         tls_server_ctx
         let sctx in
             sctx c cn k kn tls_ctx_cert_files puti cr

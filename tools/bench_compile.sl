@@ -423,7 +423,7 @@ end
 word write-json
     let node pa pn in
         256 strbuf_new node 2 json_emit_pretty 10 strbuf_append_char strbuf_str
-        pa pn 2swap file_write drop
+        pa pn 2swap file_write ignore
     end
 end
 
@@ -442,21 +442,21 @@ word main
     AP_OK != if ap_free 2 ret end
     let ap in
         ap "generate" ap_flag? if
-            bc_root @ bc_root_n @ LARGE path_join 1500 generate-large file_write drop
+            bc_root @ bc_root_n @ LARGE path_join 1500 generate-large file_write ignore
             "wrote " LARGE str_cat puts 0 ret
         end
         ap "runs" "5" ap_get_or parse_int not if "bench_compile: --runs takes a number" fail-run end
         ap "max-file-regression" limit ap "max-geomean" limit
         let runs mf mg in
-            "l2-bench-" mkdtemp drop bc_tmp_n! bc_tmp!
+            "l2-bench-" mkdtemp ignore bc_tmp_n! bc_tmp!
             ap "ab" ap_get if
                 let aa an in
                     "Interleaved A/B, base " aa an str_cat " vs this tree, " str_cat
                     bc_files @ strlist_len int>str str_cat " files, " str_cat runs int>str str_cat
                     " rounds:" str_cat puts
-                    aa an realpath drop runs run-ab
+                    aa an realpath ignore runs run-ab
                     let base data in
-                        bc_tmp @ bc_tmp_n @ rm_tree drop
+                        bc_tmp @ bc_tmp_n @ rm_tree ignore
                         ap "json" ap_get if data -rot write-json else 2drop end
                         data base mf mg compare not
                     end
@@ -467,7 +467,7 @@ word main
             "Benchmarking " bc_files @ strlist_len int>str str_cat " files, " str_cat runs int>str str_cat
             " runs each (median):" str_cat puts
             runs run
-            bc_tmp @ bc_tmp_n @ rm_tree drop
+            bc_tmp @ bc_tmp_n @ rm_tree ignore
             let data in
                 256 strbuf_new "Total of medians: " strbuf_append
                 data "total_median" json_get json>ns secs "s (commit " strbuf_append

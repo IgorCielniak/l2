@@ -312,7 +312,7 @@ word compare-object
         code 0 != t tn "nasm.o" path_join exists? not or if
             "builds with native, not nasm: " out+err tail-300 str_cat CMP_BAD ret
         end
-        t tn "nasm.o" path_join file_read drop t tn "own.o" path_join file_read drop
+        t tn "nasm.o" path_join file_read ignore t tn "own.o" path_join file_read ignore
         let a an b bn in
             a ".text" elf-body b ".text" elf-body
             let x xn y yn in
@@ -411,16 +411,16 @@ word compare-exe
             s sn "" t tn "p" path_join t tn own-build
             dup CMP_OK != if ret end
             drop 2drop
-            t tn "p" path_join file_read drop
+            t tn "p" path_join file_read ignore
             let d dn in
                 d ".text" elf-section
                 let h in
                     d h 24 + @ + h 32 + @
-                    a an d dn nasm-asm t tn "x.asm" path_join 2swap file_write drop
+                    a an d dn nasm-asm t tn "x.asm" path_join 2swap file_write ignore
                     "nasm" cmd_new "-f" cmd_arg "bin" cmd_arg t tn "x.asm" path_join cmd_arg
                     "-o" cmd_arg t tn "x.bin" path_join cmd_arg run
                     code 0 != if 2drop "nasm: " err dup 2000 min nip str_cat CMP_BAD ret end
-                    t tn "x.bin" path_join file_read drop h 32 + @ min
+                    t tn "x.bin" path_join file_read ignore h 32 + @ min
                     let x xn y yn in
                         y yn x xn streq if "" CMP_OK ret end
                         y yn x xn first-diff
@@ -471,7 +471,7 @@ word check-programs
                             [CMP_BAD] => 2swap rel sb @ -rot strbuf_append ": " strbuf_append -rot strbuf_append 10 strbuf_append_char drop
                             [_] => 2drop 2drop
                         end
-                        t @ tn @ rm_tree drop
+                        t @ tn @ rm_tree ignore
                     end
                 else drop end
             end
@@ -492,13 +492,13 @@ end
 # assemble the lines).
 word listing-bytes
     let sl t tn in
-        t tn "x.asm" path_join "bits 64\n" sl "\n" join str_cat "\n" str_cat file_write drop
+        t tn "x.asm" path_join "bits 64\n" sl "\n" join str_cat "\n" str_cat file_write ignore
         "nasm" cmd_new "-f" cmd_arg "bin" cmd_arg t tn "x.asm" path_join cmd_arg
         "-o" cmd_arg t tn "x.bin" path_join cmd_arg "-l" cmd_arg t tn "x.lst" path_join cmd_arg run
         code 0 != if err dup 3000 min nip fail-test end
         sl strlist_len da_new
         sl strlist_len for 16 strbuf_new da_push end
-        t tn "x.lst" path_join file_read drop lines
+        t tn "x.lst" path_join file_read ignore lines
         let out ls in
             ls strlist_len upto
                 ls swap strlist_get split_ws
@@ -585,7 +585,7 @@ word compare-instructions
         with ref alt bad in
             t tn "probe.sl" path_join
             ":asm __own_asm_probe {\n" sl "\n    " join "    " 2swap str_cat str_cat "\n}\n;\nword main 0 end\n" str_cat
-            file_write drop
+            file_write ignore
             2 upto
                 match [0] => "native" [_] => "nasm" end
                 let b bn in
@@ -595,8 +595,8 @@ word compare-instructions
                     fell-back dup if "(own assembler) " 2swap str_cat bad @ -rot strlist_push ret end 2drop
                 end
             end
-            t tn "nasm.o" path_join file_read drop drop ".text" elf-body
-            t tn "native.o" path_join file_read drop drop ".text" elf-body
+            t tn "nasm.o" path_join file_read ignore drop ".text" elf-body
+            t tn "native.o" path_join file_read ignore drop ".text" elf-body
             64 strbuf_new
             ref @ da_len upto ref @ swap da_get strbuf_str strbuf_append end
             strbuf_str

@@ -151,10 +151,10 @@ end
 word answer
     DNS_MSG_SIZE 2 + alloc
     let sfd rcode buf in
-        sfd buf 2 -1 sock_recv_exact drop
+        sfd buf 2 -1 sock_recv_exact ignore
         buf be16@
         with qlen in
-            sfd buf 2 + qlen @ -1 sock_recv_exact drop
+            sfd buf 2 + qlen @ -1 sock_recv_exact ignore
             buf 2 +
             let m in
                 m 2 + 129 c! m 3 + 128 rcode bor c!
@@ -164,7 +164,7 @@ word answer
                     qlen qlen @ 16 + !
                 end
                 buf qlen @ be16!
-                sfd buf qlen @ 2 + sock_send drop
+                sfd buf qlen @ 2 + sock_send ignore
             end
         end
         buf DNS_MSG_SIZE 2 + free
@@ -181,7 +181,7 @@ word serve
         lfd tcp_accept dup 3 answer sock_close
         lfd tcp_accept
         let sfd in
-            sfd buf 2 -1 sock_recv_exact drop
+            sfd buf 2 -1 sock_recv_exact ignore
             # until the client closes
             while sfd buf 1 sock_recv 0 > do end
             sfd sock_close

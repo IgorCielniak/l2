@@ -6,7 +6,7 @@ import ../stdlib/fmt.sl
 # The file name includes the process id, so concurrent runs do not collide.
 word main
     syscall.getpid "/tmp/l2_read_file_test_%d.txt" sprintf let path path_len in
-        path path_len "file_read_into works\n" file_write drop
+        path path_len "file_read_into works\n" file_write ignore
 
         path path_len file_size
         dup 0 < if

@@ -1262,7 +1262,7 @@ global ls_seq           # the temporary copies' count
 #__ls_keywords [*] -> [* | sl]
 # The keywords (a new string list).
 word __ls_keywords
-    "word end inline :asm macro const extern callback import cimport priority compile-time immediate compile-only noinline noreturn preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with in ret exit global sized_global"
+    "word end inline :asm macro const extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope in ret exit global sized_global"
     split_ws
 end
 
@@ -3111,7 +3111,7 @@ end
 # The definitions the analysis of the file finds, a line each: the name,
 # its kind, file and line, and its effect.
 word ll_print_defs
-    realpath drop 2dup file_read drop ll_analyse
+    realpath ignore 2dup file_read ignore ll_analyse
     0
     while dup ll_ndefs < do
         let d in
@@ -3137,7 +3137,7 @@ word __ll_tree? "stdlib/core.sl" path_join 2dup is_file? -rot str_free end
 word _ll_set_root
     "L2_ROOT" getenv if str_copy ll_root_n! ll_root! ret end
     2drop
-    "/proc/self/exe" realpath drop path_dir path_dir
+    "/proc/self/exe" realpath ignore path_dir path_dir
     2dup __ll_tree? if ll_root_n! ll_root! ret end
     strlist_new
     "XDG_DATA_HOME" getenv if "l2" path_join else

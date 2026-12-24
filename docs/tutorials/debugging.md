@@ -112,6 +112,32 @@ merges or removes any (`0 +` with nothing below it is still reported). Under
 code (`warning-stack-effect`, `warning-stack-check`, `warning-extern-type-check`,
 `warning-return-stack`) and the line of the word, or of the call.
 
+### Results that must be used
+
+The stdlib's I/O, file, network and process words that return a negative errno on
+failure (`close`, `open_file`, `sock_send`, `kill`, ...) are marked `must-use`.
+`-W must-use` (and `-W all`) warns where such a result is dropped right after the
+call, and `--check` (what lev and the language server run) makes that an error.
+Handle the result, or drop it with `ignore`, which is `drop` saying so:
+
+```l2
+import stdlib.sl
+
+word main
+    open_pipe                          # read_fd write_fd, or negative errnos
+    over 0 < if "no pipe" puts 2drop 1 ret end
+    close ignore close ignore          # closed or not, go on
+    "closed" puts
+    0
+end
+```
+
+```output
+closed
+```
+
+Your own words take it too: `word fetch ... end must-use`.
+
 ### Watching the stack word by word
 
 `l2 stack FILE WORD` prints the stack after each token of a word, with the names
@@ -848,6 +874,47 @@ programs with many small calls. `-O3` keeps values in registers across the whole
 word, loops included, and passes arguments in registers between words whose effect
 it knows. Under `--coverage`, `--check-dstack` and `--check-rstack`, `-O3` compiles
 every word as `-O2` does; under `--debug`, every level compiles as `-O0`.
+
+### Pure words
+
+A word marked `pure` reads and writes only its own locals, makes no list and calls
+only pure words (the stdlib's integer, comparison and stack words are). The compiler
+checks that, and from `-O1` on it runs a call whose arguments are integer literals
+while it compiles: the call and its arguments become the results.
+
+```l2
+import stdlib.sl
+
+#fib [* | n] -> [* | f]
+word fib dup 2 < if ret end dup 1 - fib swap 2 - fib + end
+pure
+
+#hyp2 [*, a | b] -> [* | c]
+word hyp2 let a b in a a * b b * + end end
+pure
+
+word main
+    20 fib puti cr      # 6765, computed by the compiler
+    3 4 hyp2 puti cr    # 25
+    0
+end
+```
+
+```output
+6765
+25
+```
+
+`--emit-asm` shows `main` pushing `6765` and `25`. The word needs an effect comment
+(how many literals it takes), and the run must end within a million ops; a call
+past that, or one that divides by zero, is left to the program. A word that is not
+pure is an error at the op that is not, naming it:
+
+```text
+error[definition-pure-error]: 'shout' is pure, but it calls 'puts', which is not pure
+```
+
+An `:asm` word's `pure` is not checked: it is taken as written.
 
 ### What -O3 did with each word
 

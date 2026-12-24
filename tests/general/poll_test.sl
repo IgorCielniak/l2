@@ -24,9 +24,9 @@ word main
             e @ 1 eventfd_signal drop
             e @ POLLIN 0 wait_fd puti t @ POLLIN 0 wait_fd puti 99 POLLIN 0 wait_fd puti cr
             buf @ POLL_EVENT_SIZE 8 * free
-            t @ close drop e @ close drop
+            t @ close ignore e @ close ignore
         end
-        ep close drop
+        ep close ignore
     end
     0
 end

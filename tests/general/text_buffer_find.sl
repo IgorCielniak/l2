@@ -124,7 +124,7 @@ word main
         end
     end
     # a large file is mapped: no copy, edits and save as for a read one
-    "tbfind" mkdtemp drop
+    "tbfind" mkdtemp ignore
     let d dn in
         d dn "big.txt" path_join
         let p pn in
@@ -136,7 +136,7 @@ word main
                     sb sb strbuf_str strbuf_append drop
                 end
                 drop
-                p pn sb strbuf_str file_write drop
+                p pn sb strbuf_str file_write ignore
                 sb strbuf_len puti cr
                 sb strbuf_free
             end

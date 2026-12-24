@@ -25,7 +25,7 @@ word files
     "/tmp/l2_eval_more_" getpid int>str str_cat ".sl" str_cat
     let p n in
         p n
-        "word tripled 3 * end\n5 tripled\n" file_write drop
+        "word tripled 3 * end\n5 tripled\n" file_write ignore
         p n eval-file puti 32 putc puti 32 putc eval-ok? puti cr
         "4 tripled" eval drop puti cr
         p n unlink drop

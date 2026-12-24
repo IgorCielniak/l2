@@ -1,0 +1,7 @@
+warning[ct-warning-raised]: twice used here
+  --> register_source_immediate.sl:14:14
+     |
+  14 | word main 21 twice puti cr 0 end
+     |              ^^^^^
+
+1 warning(s) emitted

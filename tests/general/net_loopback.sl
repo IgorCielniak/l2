@@ -37,14 +37,14 @@ word main
             let buf in
                 conn buf 16 syscall.read
                 buf swap puts
-                conn "pong" write_all drop
+                conn "pong" write_all ignore
                 client buf 16 syscall.read
                 buf swap puts
                 buf 16 free
             end
             # writing to a peer that closed: -EPIPE, not SIGPIPE
             conn sock_close
-            client "x" sock_send drop
+            client "x" sock_send ignore
             client "x" sock_send puti cr
             client sock_close
         end

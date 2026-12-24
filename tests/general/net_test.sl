@@ -111,7 +111,7 @@ word tcp6_round_trip
                 drop 6 puts
                 client "over six" write_all puti cr
                 conn buf 64 syscall.read buf swap puts
-                conn "and back" write_all drop
+                conn "and back" write_all ignore
                 client buf 64 syscall.read buf swap puts
                 client sock_close conn sock_close
             end

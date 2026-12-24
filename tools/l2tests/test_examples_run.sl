@@ -59,7 +59,7 @@ end
 
 #stop [* | pid] -> [*]
 # Kills the child (SIGKILL) and waits for it.
-word stop dup 9 kill drop 0 waitpid 2drop end
+word stop dup 9 kill ignore 0 waitpid ignore drop end
 
 #read-until [*, fd, sb, needle, needle_len | ms] -> [* | found]
 # Reads from fd into the string buffer until it holds the needle, the
@@ -211,12 +211,12 @@ end
 # at most (a negative errno when it fails).
 word connect-to
     INADDR_LOOPBACK swap tcp_connect
-    dup 0 >= if dup 10000 sock_set_timeout drop end
+    dup 0 >= if dup 10000 sock_set_timeout ignore end
 end
 
 #send-text [*, fd, addr | len] -> [*]
 # Sends the bytes.
-word send-text sock_send_all drop end
+word send-text sock_send_all ignore end
 
 #request-text [*, method, method_len, path, path_len | port] -> [*, addr | len]
 # The request http.client sends for METHOD PATH to 127.0.0.1:port.
@@ -230,7 +230,7 @@ end
 #reply-of [* | fd] -> [*, addr | len]
 # Everything the server sends on the connection, until it closes it (the
 # connection is closed then).
-word reply-of dup fd_read_all drop rot sock_close end
+word reply-of dup fd_read_all ignore rot sock_close end
 
 #header [*, name | name_len] -> [*, addr | len]
 # The value of the header NAME of the last reply ("" when it has none).
@@ -348,7 +348,7 @@ word finish-server
         end
     end
     __srv_out @ syscall.close drop
-    __srv_err @ 0 0 syscall.lseek drop __srv_err @ fd_read_all drop __srv_err @ syscall.close drop
+    __srv_err @ 0 0 syscall.lseek drop __srv_err @ fd_read_all ignore __srv_err @ syscall.close drop
     __srv_pid @ 10000 wait-exit
     dup 0 < if __srv_pid @ stop end
 end
@@ -356,7 +356,7 @@ end
 #cpu-ticks [* | pid] -> [* | ticks]
 # The process's user and system time in clock ticks (/proc/PID/stat).
 word cpu-ticks
-    int>s "/proc/" 2swap str_cat "/stat" str_cat file_read drop
+    int>s "/proc/" 2swap str_cat "/stat" str_cat file_read ignore
     2dup ")" last_index_of 1 + tuck - -rot + swap split_ws
     dup 11 strlist_get parse_int drop swap 12 strlist_get parse_int drop +
 end

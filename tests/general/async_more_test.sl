@@ -125,7 +125,7 @@ word waiting
         dup &reader sched_spawn drop
         dup &writer sched_spawn drop
         sched_run sched_free
-        pipe_r @ close drop pipe_w @ close drop
+        pipe_r @ close ignore pipe_w @ close ignore
         fds 16 free
     end
 end
@@ -154,7 +154,7 @@ word client
     "client connects" puts
     INADDR_LOOPBACK listener @ sock_local_port tcp_connect
     let c in
-        c "hello" sock_send drop
+        c "hello" sock_send ignore
         c sock_close
     end
 end

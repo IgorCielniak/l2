@@ -24,7 +24,7 @@ end
 word files
     2dup "a" path_join 2swap "b" path_join
     let a an b bn in
-        a an "x" file_write drop
+        a an "x" file_write ignore
         a an b bn rename drop
         b bn unlink drop
         a an str_free b bn str_free
@@ -33,7 +33,7 @@ end
 
 word main
     ev_new
-    "evtest" mkdtemp drop
+    "evtest" mkdtemp ignore
     open_pipe
     0 box_new
     with loop d dn r w ww in
@@ -57,7 +57,7 @@ word main
                 show
                 del if
                     ww @ box@ ev_cancel
-                    w @ "hello" write_all drop
+                    w @ "hello" write_all ignore
                 end
             end ) ev_watch
         ww @ swap box!
@@ -65,7 +65,7 @@ word main
         fork dup 0 == if drop 7 exit end
         loop @ swap q( d dn | "child exited " write_buf puti cr d @ dn @ files ) ev_child drop
         loop @ ev_run
-        r @ close drop w @ close drop ww @ box_free
+        r @ close ignore w @ close ignore ww @ box_free
         d @ dn @ rmdir puti cr
         d @ dn @ str_free
         loop @ ev_count puti cr

@@ -1027,6 +1027,10 @@
     Like ct-parser-error, at a 1-based line and column of the file
     the parser is currently reading.
 
+  ct-parser-warning       [* | message] -> [*]
+    A warning (ct-warning-raised) at the parser's current input, as
+    ct-parser-error's place: an immediate word's use, for one.
+
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   § 11A  DIAGNOSTICS
@@ -1167,6 +1171,9 @@
     Parse a fragment of word and :asm definitions and register
     them in order, returning their handles. Nothing is registered
     when the fragment fails to parse. Needs an active compilation.
+    A word followed by immediate or compile-only is so at once: the
+    input after the call can use it (its code is compiled after the
+    input).
 
   ct-definition-predeclare-all  [*] -> [*]            [immediate]
     Register every later top-level `word` in the parse stream now,
@@ -1180,6 +1187,83 @@
   definition.selection.changed (name, previous-handle,
   selected-handle, cause) for each name whose selection changed.
   A source definition publishes them after word.compile.end.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  § 11C  USER-DEFINED MODIFIERS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  l2s only. A modifier is a name written next to a top-level word or
+  :asm definition whose handler, a compile-only word [* | handle] ->
+  [*], runs with the definition's DefinitionHandle. A modifier name at
+  the top level is the modifier; elsewhere it is an ordinary call.
+  Its arguments follow it; the handler reads them with the parser
+  words (§ 7). See the reference's "User-defined modifiers".
+
+  ct-modifier-define  [*, name, handler, place | kinds] -> [*]
+    place: "prefix" (before word or :asm), "suffix" (after the
+    definition's end or ;) or "both" (a suffix on the line of the
+    previous definition's end, a prefix elsewhere). kinds: a list of
+    "word" and ":asm", or nil for both. Defining a name again
+    replaces its modifier; keywords are refused.
+
+  A suffix handler runs on the definition just read. A prefix handler
+  runs at its token: writes to the handle are applied when the
+  definition is complete, in the order written (inline, preserve and
+  priority as the native modifiers are); reading it is
+  definition-modifier-invalid until then.
+
+  ct-modifier-later    [*, handle | word] -> [*]
+    Run WORD [* | handle] -> [*] with the handle once the definition
+    is read: at once when it is.
+  ct-modifier-name     [*] -> [* | name]      the running modifier's
+  ct-modifier-place    [*] -> [* | place]     "prefix" or "suffix"
+    Nil outside a handler.
+  ct-modifier-error    [* | message] -> [*]
+    An error at the modifier (definition-modifier-error, or the code
+    of a "[code] " prefix).
+  ct-modifier-warning  [* | message] -> [*]
+    A warning at the modifier (warning-modifier).
+
+  ct-def-name      [* | handle] -> [* | name]
+  ct-def-kind      [* | handle] -> [* | kind]       "word" or ":asm"
+  ct-def-place     [* | handle] -> [* | origin]     a source origin
+  ct-def-tokens    [* | handle] -> [* | syntax]
+    A word's body without word NAME and end (the one set last, if
+    any); nil for :asm.
+  ct-def-effect    [* | handle] -> [*, in | out]
+    The counts set by ct-def-set-effect, else its effect comment's;
+    nil nil when neither is known.
+  ct-def-priority  [* | handle] -> [* | priority]
+  ct-def-flag?     [*, handle | flag] -> [* | on]
+    flag: inline, preserve, noinline, noreturn, returns-twice,
+    must-use, pure, immediate, compile-only, runtime-only.
+  ct-tags-of       [* | handle] -> [* | map]       tag -> value
+
+  ct-def-set-flag      [*, handle, flag | on] -> [*]
+    immediate and compile-only only on the definition just read.
+  ct-def-set-priority  [*, handle | priority] -> [*]
+  ct-def-rename        [*, handle | name] -> [*]
+  ct-def-set-effect    [*, handle, in | out] -> [*]
+  ct-def-set-body      [*, handle | body] -> [*]
+    body: a string or Syntax; the word is compiled again from it,
+    keeping its flags, priority and effect comment.
+  ct-def-wrap          [*, handle, before | after] -> [*]
+    The body becomes BEFORE defer AFTER end BODY: AFTER runs wherever
+    it is left (end, ret, ?ret, break, continue, a throw). A string,
+    Syntax or nil each.
+  ct-def-tag           [*, handle, tag | value] -> [*]
+  ct-defs-tagged       [* | tag] -> [* | handles]
+    The definitions tagged so, in the order tagged.
+
+  stdlib/modifiers.sl has modifiers made so (tag, hot, traced, timed,
+  leaf, nosys) and flags-modifier, wrap-modifier and check-modifier;
+  stdlib/modifiers_builtin.sl (opt-in) the built-in ones, written so. A
+  modifier named as a built-in one replaces it, with its messages.
+
+  Errors: definition-modifier-invalid (a modifier with no definition,
+  a kind it does not take, a handler that is not defined or leaves the
+  stack changed, a pending handle read), definition-argument-type.
 
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

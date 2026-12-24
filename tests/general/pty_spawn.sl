@@ -14,7 +14,7 @@ word main
         let pid m in
             m pty_size swap puti " " write_buf puti cr
             # (sh reads first: the echo of the line comes before its output)
-            m "hello\n" write_all drop
+            m "hello\n" write_all ignore
             # (the terminal's \r\n read as \n)
             m 10000 pty_read_all
             2dup "\r" "" replace 2dup write_buf str_free
@@ -22,7 +22,7 @@ word main
             pid wait_code puti cr
             m 40 120 pty_resize puti " " write_buf
             m pty_size swap puti " " write_buf puti cr
-            m close drop
+            m close ignore
         end
         cmd cmd_free
     end

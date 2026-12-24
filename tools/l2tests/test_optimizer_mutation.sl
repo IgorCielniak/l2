@@ -145,7 +145,7 @@ end
 # absolute paths.
 word golden-programs
     strlist_new __mut_found!
-    "tests" root-path q( __mut_visit ) walk drop
+    "tests" root-path q( __mut_visit ) walk ignore
     __mut_found @ strlist_sort
 end
 
@@ -315,7 +315,7 @@ word word-asm
             run
             code 0 != if "" 0 ret end
             dir dirn ".asm" str_cat file_read not if 2drop "" 0 ret end
-            s sn file_read drop golden-asm 1
+            s sn file_read ignore golden-asm 1
         end
     end
 end
@@ -444,7 +444,7 @@ end
 # The programs of tests/optimizer with an .expected file, sorted.
 word ir-programs
     strlist_new __mut_ir_found!
-    "tests/optimizer" root-path q( __mut_ir_visit ) walk drop
+    "tests/optimizer" root-path q( __mut_ir_visit ) walk ignore
     __mut_ir_found @ strlist_sort
 end
 

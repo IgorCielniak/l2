@@ -264,12 +264,12 @@ end
 
 #send-text [*, fd, addr | len] -> [*]
 # Writes the text to the socket.
-word send-text write_all drop end
+word send-text write_all ignore end
 
 #recv-all [* | fd] -> [*, addr | len]
 # Reads the socket to its end (the server closes each connection), then
 # closes it.
-word recv-all dup fd_read_all drop rot sock_close end
+word recv-all dup fd_read_all ignore rot sock_close end
 
 #connect [* | port] -> [* | fd]
 # A connection to 127.0.0.1:PORT (the test fails without one).

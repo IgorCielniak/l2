@@ -1,0 +1,158 @@
+# User-defined modifiers (ct-modifier-define) in l2s: their errors, at the
+# modifier, and modifiers.sl's checks failing.  What the handle does is
+# tests/general/modifier_api.sl's, modifiers.sl's helpers
+# tests/general/modifiers_lib.sl's.
+#
+#   selfhost/l2s tools/l2tests/test_modifiers.sl -o build/l2tests/test_modifiers
+#   build/l2tests/test_modifiers
+
+import ./support.sl
+
+#build [*, name, name_len, src, src_len, args | args_len] -> [*]
+# Writes the source to NAME.sl in the scratch directory and compiles it
+# there with the arguments (split at spaces) and --no-cache: code, out
+# and err are the compiler's.
+word build
+    let n nn s sn a an in
+        n nn ".sl" str_cat s sn write-scratch
+        let p pn in
+            scratch l2s-in p pn cmd_arg a an args "--no-cache" cmd_arg run
+        end
+    end
+end
+
+#exe [*, name | name_len] -> [*]
+# Runs the program NAME of the scratch directory: code, out and err are
+# its.
+word exe
+    scratch-path scratch 2swap _sup_command run
+end
+
+#mod-prelude [*] -> [*, addr | len]
+# Handlers and modifiers the cases use.
+word mod-prelude
+    "import stdlib.sl
+word nop-h drop end
+compile-only
+word reads-h ct-def-name drop end
+compile-only
+word later-h \"no-such-word\" ct-modifier-later end
+compile-only
+word defs
+    \"reads\" \"reads-h\" \"prefix\" nil ct-modifier-define
+    \"later\" \"later-h\" \"suffix\" nil ct-modifier-define
+    \"before\" \"nop-h\" \"prefix\" nil ct-modifier-define
+    \"after\" \"nop-h\" \"suffix\" nil ct-modifier-define
+end
+compile-only
+compile-time defs
+"
+end
+
+#mod-error [*, src, src_len, message | message_len] -> [*]
+# The source, after the prelude, fails to compile with the message.
+word mod-error
+    let s sn m mn in
+        "bad" mod-prelude s sn str_cat "\nword main 0 end\n" str_cat "-o bad" build
+        code 1 assert=
+        err m mn assert-contains
+    end
+end
+
+test "ct-modifier-define's arguments"
+    "word w \"word\" \"nop-h\" \"suffix\" nil ct-modifier-define end compile-only compile-time w"
+    "error[definition-modifier-invalid]: ct-modifier-define: 'word' is a keyword" mod-error
+    "word w \"x\" \"nop-h\" \"middle\" nil ct-modifier-define end compile-only compile-time w"
+    "ct-modifier-define: the place must be \"prefix\", \"suffix\" or \"both\", got \"middle\"" mod-error
+    "word w \"y\" \"nop-h\" \"suffix\" list-new \"struct\" list-append ct-modifier-define end compile-only compile-time w"
+    "ct-modifier-define: a kind must be \"word\" or \":asm\"" mod-error
+    "word w \"\" \"nop-h\" \"suffix\" nil ct-modifier-define end compile-only compile-time w"
+    "ct-modifier-define: the name must not be empty" mod-error
+    "word w \"z\" \"nop-h\" \"suffix\" 5 ct-modifier-define end compile-only compile-time w"
+    "error[definition-argument-type]: ct-modifier-define: the kinds must be a list of strings or nil" mod-error
+end
+
+test "a modifier before a definition"
+    "reads word e 1 end"
+    "error[definition-modifier-invalid]: ct-def-name: the definition after the modifier is not read yet" mod-error
+    "bad" mod-prelude "word main 0 end\nbefore\n" str_cat "-o bad" build
+    code 1 assert=
+    err "error[definition-modifier-invalid]: 'before' must be followed by a definition" assert-contains
+    "before const X 1"
+    "error[definition-modifier-invalid]: 'before' must be followed by a definition" mod-error
+    "word e 1 end later"
+    "error[definition-argument-invalid]: ct-modifier-later: 'no-such-word' is not defined" mod-error
+end
+
+test "a modifier is one only at the top level"
+    "bad" mod-prelude "word after 5 end\nword main after puti cr 0 end\n" str_cat "-o bad" build
+    code 0 assert=
+    "bad" exe
+    out "5\n" assert-str=
+end
+
+#lib-error [*, src, src_len, message | message_len] -> [*]
+# The source, after an import of modifiers.sl, fails to compile with the
+# message.
+word lib-error
+    let s sn m mn in
+        "bad" "import stdlib.sl\nimport modifiers.sl\n" s sn str_cat "\nword main 0 end\n" str_cat "-o bad" build
+        code 1 assert=
+        err m mn assert-contains
+    end
+end
+
+test "modifiers.sl's checks"
+    "word helper 1 + end\nword w helper end leaf"
+    "error[definition-modifier-error]: a leaf word calls no other word; this one calls 'helper'" lib-error
+    "word helper 1 + end\nleaf\nword w helper end"
+    "a leaf word calls no other word; this one calls 'helper'" lib-error
+    "word talks \"hi\" puts end nosys"
+    "error[definition-modifier-error]: a nosys word reaches no syscall; this one does: puts -> write_buf" lib-error
+    "word c drop \"too big\" ct-modifier-error end compile-only\nword d \"big\" \"c\" check-modifier end compile-only compile-time d\nword w 1 end big"
+    "error[definition-modifier-error]: too big" lib-error
+    "word c drop \"[my-code] mine\" ct-modifier-error end compile-only\nword d \"big\" \"c\" check-modifier end compile-only compile-time d\nword w 1 end big"
+    "error[my-code]: mine" lib-error
+    ":asm a { } ; traced"
+    "modifier 'traced' takes words, not the :asm word 'a'" lib-error
+end
+
+#pure-src [*] -> [*, addr | len]
+# A pure fib and a main that calls it with a literal.
+word pure-src
+    "import stdlib.sl
+#fib [* | n] -> [* | f]
+word fib dup 2 < if ret end dup 1 - fib swap 2 - fib + end
+pure
+word main 10 fib puti cr 0 end
+"
+end
+
+test "pure: a call with literal arguments runs at compile time"
+    "fold" pure-src "--emit-asm -o -" build
+    code 0 assert=
+    out "mov qword [r12 - 8], 55\n" assert-contains
+    "fold" pure-src "-O3 --emit-asm -o -" build
+    code 0 assert=
+    out "mov qword [r12 + -8], 55\n" assert-contains
+    "fold" pure-src "-O0 --emit-asm -o -" build
+    code 0 assert=
+    out ", 55\n" assert-not-contains
+    "fold" pure-src "-o fold" build
+    code 0 assert=
+    "fold" exe
+    out "55\n" assert-str=
+end
+
+test "pure: what is not pure"
+    "bad" "import stdlib.sl\nword main 0 end\npure\nword w 1 end\n" "-o bad" build
+    code 0 assert=
+    "bad" "pure\nword main 0 end\n" "-o bad" build
+    code 1 assert=
+    err "error[definition-modifier-invalid]: 'pure' must follow a definition" assert-contains
+    "bad" "import stdlib.sl\n#w [* | a] -> [* | b]\nword w \"x\" puts end\npure\nword main 0 end\n" "-o bad" build
+    code 1 assert=
+    err "error[definition-pure-error]: 'w' is pure, but it calls 'puts', which is not pure" assert-contains
+    "bad" "import stdlib.sl\n:asm a { } ;\npure\n#w [*] -> [*]\nword w a end\npure\nword main w 0 end\n" "-o bad" build
+    code 0 assert=
+end

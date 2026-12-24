@@ -1,0 +1,23 @@
+error[definition-modifier-invalid]: modifier 'words-only' takes words, not the :asm word 'b'
+  --> modifier_errors.sl:29:14
+     |
+  29 | :asm b { } ; words-only
+     |              ^^^^^^^^^^
+error[definition-modifier-invalid]: modifier 'leaves': its handler 'leaves-h' must take the handle and leave nothing
+  --> modifier_errors.sl:30:14
+     |
+  30 | word c 1 end leaves
+     |              ^^^^^^
+error[definition-modifier-invalid]: modifier 'missing': its handler 'no-handler' is not defined
+  --> modifier_errors.sl:31:14
+     |
+  31 | word d 1 end missing
+     |              ^^^^^^^
+error[definition-modifier-error]: not for this word
+  --> modifier_errors.sl:32:14
+     |
+  32 | word f 1 end refuses
+     |              ^^^^^^^
+     | = note: compile-time stack: refuses-h -> ct-modifier-error
+
+4 error(s) emitted

@@ -778,14 +778,25 @@ word kf-extern
             g 0 == if 1 ret end
             g.bare@ if 1 ret end
             e extern-c? not if 1 ret end
-            g.count@ g.result@ 0 !=
-            let nin nout in
+            g.count@ g.result@ 0 != g fnptr-extern?
+            let nin nout fnptr in
+                # (a variadic function pointer: its address is after the
+                # extra arguments, not checked either)
+                fnptr g.variadic@ 0 != and if nin 1 - nin! end
                 nin nout + sig-size halloc
                 let s:Sig in
                     nin g.variadic@ if 0x100000000 bor end s.ins! nout s.outs!
                     while p c@ '(' != do p 1 + p! end
-                    nout if s nin kf-cell p kc-result 0 kf-ctype end
-                    nin for i in
+                    fnptr if
+                        # (RET (*NAME)(...): the first `(` ends the result)
+                        nout if s nin kf-cell p kc-type 0 kf-ctype end
+                        g.variadic@ not if s nin 1 - kf-cell "ptr" 0 kf-ctype end
+                        p 1 + p!
+                        while p c@ '(' != do p 1 + p! end
+                    else
+                        nout if s nin kf-cell p kc-result 0 kf-ctype end
+                    end
+                    nin fnptr g.variadic@ 0 == and if 1 - end for i in
                         p 1 + p!
                         p kc-param-end
                         let q in
@@ -805,6 +816,12 @@ end
 word kc-result
     while dup 1 - c@ c-space? do 1 - end
     while dup 1 - c@ c-word? over 1 - c@ dup '.' == swap ':' == or or do 1 - end
+    kc-type
+end
+
+#kc-type [* | end] -> [*, addr | n]
+# The type before end, up to the extern.
+word kc-type
     dup dup
     let e p q in
         begin

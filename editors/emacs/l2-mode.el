@@ -248,7 +248,11 @@
     (,(concat "\\_<\\(extern\\)\\_>[ \t]+\\(" l2--name-re "\\)\\(?:[ \t]+[0-9]+\\)\\{0,2\\}[ \t]*$")
      (1 font-lock-keyword-face)
      (2 font-lock-function-name-face))
-    (,(concat "\\_<\\(extern\\|callback\\)\\_>[^(\n#]*?\\([^ \t(*\n]+\\)[ \t]*(")
+    ;; (extern TYPE (*NAME)(PARAMS) first)
+    (,(concat "\\_<\\(extern\\)\\_>[^(\n#]*([ \t]*\\*[ \t]*\\([^ \t()*\n]+\\)[ \t]*)[ \t]*(")
+     (1 font-lock-keyword-face)
+     (2 font-lock-function-name-face))
+    (,(concat "\\_<\\(extern\\|callback\\)\\_>[^(\n#]*?\\([^ \t(*\n]+\\)[ \t]*(\\(?:[^*\n]\\|$\\)")
      (1 font-lock-keyword-face)
      (2 font-lock-function-name-face))
     ;; with a b c in, let a n:int in

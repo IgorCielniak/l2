@@ -1,0 +1,6 @@
+{
+  "description": "C function pointers called with each kind of argument and result",
+  "libs": [
+    "libc.so.6"
+  ]
+}

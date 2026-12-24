@@ -227,6 +227,42 @@ test "hover, definition, references and rename"
     7 result "stack after `2`: `[n 2]`" assert-contains
 end
 
+test "externs: a function's, a function pointer's word, their stack"
+    begin-session
+    "ws/ext.sl" "import stdlib.sl
+
+# Calls the visitor.
+extern int (*visit)(const char *name, void *user)
+extern long labs(long x)
+extern void (*bare)(void)
+#go [*, user | p] -> [*, r | n]
+word go let user p in \"ab\" drop user p visit 1 labs p bare end end
+word main 0 end
+" write-scratch 2drop
+    "ext.sl" open-doc
+    2 "textDocument/hover" "ext.sl" 7 41 at request
+    3 "textDocument/hover" "ext.sl" 7 49 at request
+    4 "textDocument/hover" "ext.sl" 7 56 at request
+    5 "textDocument/definition" "ext.sl" 7 41 at request
+    6 "textDocument/rename" "ext.sl" 7 41 at 1 - ",\"newName\":\"seen\"}" str_cat request
+    end-session
+    2 result
+    2dup "visit [const char *name, void *user, ptr visit] -> [int]  (C function pointer)" assert-contains
+    2dup "Calls the visitor." assert-contains
+    "stack after `visit`: `[int]`" assert-contains
+    3 result
+    2dup "labs [long x] -> [long]  (C function)" assert-contains
+    "stack after `labs`: `[int long]`" assert-contains
+    4 result
+    2dup "bare [ptr bare] -> []  (C function pointer)" assert-contains
+    "stack after `bare`: `[int long]`" assert-contains
+    5 result "{\"start\":{\"line\":3,\"character\":13}" assert-contains
+    # (the * stays)
+    6 result
+    2dup "{\"start\":{\"line\":3,\"character\":13},\"end\":{\"line\":3,\"character\":18}}" assert-contains
+    "{\"start\":{\"line\":7,\"character\":39},\"end\":{\"line\":7,\"character\":44}}" assert-contains
+end
+
 test "an :asm word's declared operands: their registers in hover, tokens and the stack"
     begin-session
     "ws/ops.sl" "import stdlib.sl\n\n#wsub [*, x | y] -> [* | z]\n# x less y.\n:asm wsub [*, a:rax |\n  b:rbx] -> [* | dif:rax] {\n    sub rax, rbx\n} ;\nword main\n    5 3 wsub puti 0\nend\n" write-scratch 2drop

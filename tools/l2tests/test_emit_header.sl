@@ -481,6 +481,79 @@ test "C++ includes the header"
     "driver" "" "typed functions ok\n" says
 end
 
+const CALLS "import stdlib.sl
+extern int (*visit)(const char *name, size_t len, void *user)
+extern double (*mix)(double a, int b, float c)
+extern long (*sum8)(long a, long b, long c, long d, long e, long f, long g, long h)
+
+#each-word [*, text:str, visit:ptr | user:ptr] -> [* | sum:int]
+word each-word
+    0 0 let text:str v user from sum in
+        text.len 1 + for i in
+            i text.len == if 1 else text.ptr i + c@ 32 == end if
+                text.ptr from + i from - user v visit sum + sum!
+                i 1 + from!
+            end
+        end
+        sum
+    end
+end
+
+#blend [*, x:float, n:int | f:ptr] -> [* | y:float]
+word blend let x:float n f in x n 0.5 f mix end end
+
+#eight [* | f:ptr] -> [* | n:int]
+word eight let f in 1 2 3 4 5 6 7 8 f sum8 end end
+
+"
+
+const CALLER "#include <stdio.h>
+#include \"libcalls.h\"
+static int seen(const char *name, size_t len, void *user)
+{
+    long *n = user;
+    printf(\"%ld:%.*s \", ++*n, (int)len, name);
+    /* the library again, from inside its call */
+    return (int)len + (*n == 1 ? (int)each_word(\"x yz\", 4, (void *)seen, user) : 0);
+}
+static double mixed(double a, int b, float c) { return a * b + c; }
+static long eights(long a, long b, long c, long d, long e, long f, long g, long h)
+{
+    return a + 2*b + 3*c + 4*d + 5*e + 6*f + 7*g + 8*h;
+}
+int main(void)
+{
+    long n = 0;
+    int sum = (int)each_word(\"one three\", 9, (void *)seen, &n);
+    printf(\"%d %g %d\\n\", sum, blend(1.5, -3, (void *)mixed), (int)eight((void *)eights));
+    return 0;
+}
+"
+
+test-each "a C program's functions, called by their addresses"
+    ( "--artifact shared" "so" )
+    ( "--artifact static" "a" )
+    ( "--artifact shared -O3" "so" )
+    ( "--artifact static -O0" "a" )
+    ( "--artifact static --backend nasm" "a" )
+    let f fn x xn in
+        "calls.sl" CALLS write-scratch 2drop
+        "caller.c" CALLER write-scratch 2drop
+        "libcalls." x xn str_cat
+        let o on in
+            "calls" o on f fn " --emit-header" str_cat built
+            "-Wall -Wextra caller.c " o on str_cat " -lpthread -o caller" str_cat cc-ok
+        end
+        "caller" "" "1:one 2:x 3:yz 4:three 11 -4 204\n" says
+        # (the words' names are no symbols)
+        "nm" have? if
+            "nm" cmd_new "libcalls." x xn str_cat args scratch cmd_cwd run
+            out " U visit" assert-not-contains
+            out " U mix" assert-not-contains
+        end
+    end
+end
+
 test "threads older than the library; without rdgsbase"
     "geo.sl" GEO write-scratch 2drop
     "late.c" LATE write-scratch 2drop

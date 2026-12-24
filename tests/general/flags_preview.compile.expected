@@ -4,6 +4,7 @@
    stack-after:  (empty)
 [preview] transformed source (post-macro + post-compile-time):
 # data fragments
+#   align 8
 #   oom_handler_global: dq 0
 
 word main

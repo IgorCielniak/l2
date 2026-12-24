@@ -226,16 +226,24 @@ end
 #opt-prog [*] -> [*, addr | len]
 # A program for every optimization: arithmetic of constants, a loop, small
 # words to inline, foldable stdlib words, a shuffle the peephole pass
-# removes.
+# removes, an :asm word that loads what it has just stored.
 word opt-prog
     "import stdlib.sl
 #add3 [*, a, b | c] -> [* | d]
 word add3 + + end
 #twice [* | x] -> [* | y]
 word twice 2 * end
+#next [* | x] -> [* | y]
+:asm next {
+    mov rax, [r12]
+    add rax, 1
+    mov [r12], rax
+    mov rax, [r12]
+}
+;
 word main
     2 3 + puti cr
-    0 4 for 1 + end puti cr
+    0 3 for 1 + end next puti cr
     1 2 3 add3 twice puti cr
     5 dup drop 0 + puti cr
     3 7 max puti cr -5 abs puti cr 100 7 / puti cr

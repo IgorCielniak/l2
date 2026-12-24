@@ -37,6 +37,7 @@
 # record.  Of test_own_asm it leaves out only the largest objects (on which
 # nasm spends most of the suite's time), when neither the own assembler (its
 # part of selfhost/l2s.sl) nor the encoder's tables changed.
+# test_modifiers_builtin compares fewer programs under it (L2_CHANGED).
 
 import stdlib.sl
 import str.sl
@@ -80,6 +81,11 @@ global m_nasm      # the PATH with the nasm cache first (a string), or 0
 global m_nasm_n
 global m_store     # where the nasm cache keeps its objects (a string)
 global m_store_n
+global m_corpus    # 1 when the run has the corpus's jobs (--changed leaves one out
+                   # only when it passed): L2_CORPUS_JOBS tells test_selfhost,
+                   # which runs the corpus with its stage 1, that it need not
+                   # when that is selfhost/l2s byte for byte
+global m_changed   # --changed
 global m_skipped   # how many suites --changed left out
 
 # ---------------------------------------------------------------------------
@@ -673,6 +679,17 @@ word finished
     end
 end
 
+#corpus-jobs? [*] -> [* | flag]
+# The run has the default corpus and the nasm backend's.
+word corpus-jobs?
+    0
+    m_names @ strlist_len upto
+        m_names @ swap strlist_get
+        2dup "l2s runtime suite" streq -rot "l2s nasm backend" streq or +
+    end
+    2 ==
+end
+
 #start [* | i] -> [*]
 # Starts suite i, its output going to its log.
 word start
@@ -698,6 +715,8 @@ word start
                 end
             end
             m_root @ m_root_n @ cmd_cwd "L2_REQUIRE_TARGET" "1" cmd_env
+            m_corpus @ if "L2_CORPUS_JOBS" "1" cmd_env else "L2_CORPUS_JOBS" cmd_unset_env end
+            m_changed @ if "L2_CHANGED" "1" cmd_env else "L2_CHANGED" cmd_unset_env end
             m_nasm @ m_pre @ i da_get not and if
                 "PATH" m_nasm @ m_nasm_n @ cmd_env
                 "L2_NASM_CACHE_DIR" m_store @ m_store_n @ cmd_env
@@ -1154,8 +1173,10 @@ word main
                 ap "no-cache" ap_flag? not if use-nasm-cache end
                 l2s-suites
                 ap "only" ap_get_all only
+                corpus-jobs? m_corpus!
                 find-env
-                ap "changed" ap_flag? if only-changed end
+                ap "changed" ap_flag? m_changed!
+                m_changed @ if only-changed end
                 add-build-dirs
                 ap "list" ap_flag? if list-all 0 ret end
                 new-results

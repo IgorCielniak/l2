@@ -611,6 +611,93 @@ test "--linker own refuses what only ld links"
     "p" exe-out "3\n" assert-str=
 end
 
+# (an IFUNC's callers need the address its resolver returns: ld's, the
+# own linker called the resolver itself)
+test "--linker own refuses an IFUNC"
+    need-tools
+    "fi.c" "static long impl(void) { return 11; }\nstatic long (*pick(void))(void) { return impl; }\nlong fi_get(void) __attribute__((ifunc(\"pick\")));\n" write-scratch 2drop
+    "cc -O2 -c fi.c -o fi.o && rm -f libfi.a && ar rcs libfi.a fi.o" sh-ok
+    "p.sl" "import stdlib.sl\nextern long fi_get()\nword main fi_get puti cr 0 end\n" write-scratch 2drop
+    "p.sl --no-cache libfi.a -o p --linker own" comp-cmd no-env run
+    rc 1 assert=
+    err "[error] linker own: an IFUNC symbol (STT_GNU_IFUNC), fi_get" assert-contains
+    "p.sl --no-cache libfi.a -o p -v" build
+    err "; using ld" assert-contains
+    "p" exe-out "11\n" assert-str=
+end
+
+# The C++ of the unwinding tests: an exception thrown through frames of
+# other functions (inline ones of both objects: one of each is left out),
+# caught here.
+word cxx-source
+    "#include <stdexcept>
+#include <cstdio>
+template <class T> __attribute__((noinline)) long cx_twice(T x) { if (x > 90) throw std::runtime_error(\"big\"); return x * 2; }
+long cx_deep(long x);
+extern \"C\" long CXNAME(long x) {
+    try { std::string s(\"a string that is on the heap, freed on the way\"); return cx_twice(cx_deep(x)) + s.size(); }
+    catch (const std::runtime_error &e) { printf(\"caught %s\\n\", e.what()); fflush(stdout); return -1; }
+}
+#ifdef CXDEEP
+long cx_deep(long x) { std::string s(\"another string that is on the heap, freed\"); if (x < 0) throw std::runtime_error(\"negative\"); return cx_twice(x) - x + (s.size() == 0); }
+#endif
+"
+end
+
+#cxx-exe [*, flags | len] -> [*]
+# The program of the C++ code linked by the own linker with the flags.
+word cxx-exe
+    with f fn in
+        "p.sl --no-cache --force libcx.a -L . -l stdc++ -l libgcc_s.so.1 -o p --linker own" f @ fn @ str_cat build
+    end
+    "p" exe-out "48\ncaught negative\n-1\ncaught big\n-1\n" assert-str=
+    "readelf -lW p | grep -q GNU_EH_FRAME" sh-ok
+end
+
+#cxx-shared [*, linker | len] -> [*]
+# The library of the C++ code linked by the linker, called from C.
+word cxx-shared
+    with l ln in
+        "lib.sl --no-cache --force --artifact shared --c-abi libcx.a -L . -l stdc++ -l libgcc_s.so.1 -o lib.so --linker " l @ ln @ str_cat build
+    end
+    "cc m.c -o m ./lib.so" sh-ok
+    "m" exe-out "caught negative\n" assert-str=
+end
+
+# (.eh_frame_hdr, its sorted table and PT_GNU_EH_FRAME: without them an
+# exception ended the program; ld wrote none in a shared library)
+test "C++ exceptions caught in linked code"
+    need-tools
+    "g++" have? not if "g++ is needed" skip-test end
+    "cx.cc" cxx-source write-scratch 2drop
+    "g++ -O2 -fPIC -DCXNAME=cx_one -c cx.cc -o cx1.o && g++ -O2 -fPIC -DCXNAME=cx_two -DCXDEEP -c cx.cc -o cx2.o && rm -f libcx.a && ar rcs libcx.a cx1.o cx2.o && ln -sf \"$(g++ -print-file-name=libstdc++.so)\" libstdc++.so" sh-ok
+    "p.sl" "import stdlib.sl\nextern long cx_one(long x)\nextern long cx_two(long x)\nword main 1 cx_one puti cr -5 cx_one puti cr 99 cx_two puti cr 0 end\n" write-scratch 2drop
+    "" cxx-exe " --pie" cxx-exe " --libc" cxx-exe " --libc --pie" cxx-exe
+    " --libc --strip" cxx-exe " --libc --small" cxx-exe
+    "lib.sl" "import stdlib.sl\nextern long cx_one(long x)\nword one  # (x -- r)\n    cx_one\nend\n" write-scratch 2drop
+    "m.c" "#include \"lib.h\"\nint main(void) { return l2_one(1, -7L) == -1 ? 0 : 1; }\n" write-scratch 2drop
+    "own" cxx-shared "ld" cxx-shared
+    # (an object without unwinding information: no table)
+    "p.sl" "import stdlib.sl\nword main 0 end\n" write-scratch 2drop
+    "p.sl --no-cache --force -o p --linker own" build
+    "! readelf -lW p | grep -q GNU_EH_FRAME" sh-ok
+end
+
+# (cc has directories and libraries of its own: gcc's, with libstdc++.so
+# and libgcc)
+test "--libc: what only cc finds is left to it"
+    need-tools
+    "g++" have? not if "g++ is needed" skip-test end
+    "cx.cc" cxx-source write-scratch 2drop
+    "g++ -O2 -DCXNAME=cx_one -DCXDEEP -c cx.cc -o cx.o" sh-ok
+    "p.sl" "import stdlib.sl\nextern long cx_one(long x)\nword main -5 cx_one puti cr 0 end\n" write-scratch 2drop
+    "p.sl --no-cache --libc cx.o -l stdc++ -o p" build
+    "p" exe-out "caught negative\n-1\n" assert-str=
+    "p.sl --no-cache --force --libc cx.o -l nosuchlib -o p --linker own" comp-cmd no-env run
+    rc 1 assert=
+    err "[error] linker own: cannot find -lnosuchlib" assert-contains
+end
+
 test "--linker and L2_LINKER's values"
     "p.sl" "import stdlib.sl\nextern long labs(long x)\nword main -3 labs drop 0 end\n" write-scratch 2drop
     "p.sl --no-cache -o p --linker gold" comp-cmd no-env run

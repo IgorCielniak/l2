@@ -358,9 +358,9 @@ functions go through a lazy PLT, whose references to C data (`stdout`,
 `environ`) are copy relocations, and which needs the shared libraries it was
 given (`DT_NEEDED`; an archive's members are linked in, a linker script such as
 `libc.so`'s is read; C's thread-local data is linked as ld links it). What it
-cannot link (an `-Wl` option it does not know, a thin archive, a linker script
-command beyond `libc.so`'s) goes to `ld`
-(`cc` with `--libc`), or is an error with `--linker own`. `--linker ld` links
+cannot link (an `-Wl` option it does not know, a thin archive, an IFUNC symbol, a
+linker script command beyond `libc.so`'s; with `--libc`, a library or symbol only
+`cc` finds, such as `-l stdc++`) goes to `ld` (`cc` with `--libc`), or is an error with `--linker own`. `--linker ld` links
 with ld (cc with `--libc`, ar for `--artifact static`), `--linker cc` with cc;
 `L2_LINKER` gives the default (`own`, `ld` or `cc`).
 

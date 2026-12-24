@@ -149,12 +149,15 @@ matrix:
 	$(MAKE) all $(BUILD)/l2matrix
 	$(BUILD)/l2matrix $(MATRIX_ARGS)
 
-# (the compile-time and runtime benchmarks)
+# (the compile-time and runtime benchmarks, and their history)
 $(BUILD)/bench_compile: tools/bench_compile.sl $(wildcard stdlib/*.sl) $(L2S)
 	$(L2S) tools/bench_compile.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 $(BUILD)/bench_runtime: tools/bench_runtime.sl $(wildcard stdlib/*.sl) $(L2S)
 	$(L2S) tools/bench_runtime.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
+
+$(BUILD)/bench_history: tools/bench_history.sl $(wildcard stdlib/*.sl) $(L2S)
+	$(L2S) tools/bench_history.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 $(BUILD)/l2matrix: tools/matrix.sl $(wildcard stdlib/*.sl) $(L2S)
 	$(L2S) tools/matrix.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null

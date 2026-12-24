@@ -468,7 +468,9 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
   below 0 has no kind there: `open_file dup 0 < if ret end` may return the errno as an `int`.
 - A C function's integer parameter (`int`, `long`, `size_t`, ...) takes a kind over `int` too,
   as C has no such kinds: an `Fd` goes to `extern int isatty(int fd)`. An L2 word's `n:int`
-  does not take it.
+  does not take it.  Its integer result goes to an L2 word's `fd:Fd` without `as`, also
+  through a local without a kind; elsewhere it is an `int` (what is computed from it too).
+  A C enum's result, or one of a type that names a kind, has that kind.
 - `linux.sl` (so `stdlib.sl`) has `kind Fd int`, a file descriptor, which the words of
   `io.sl`, `fs.sl`, `net.sl` and the others take and leave. A program's own descriptors are
   made over it: `kind Socket Fd`.

@@ -71,8 +71,8 @@ L2 programs, and the compiler is built from a seed kept in the repository (see
   linker's fallback for what it cannot link (an `-Wl` option it does not know, a thin
   archive)
 - A C compiler (`cc`): `--linker cc` links with it, `cimport` reads a header through
-  `cc -E`, the corpus's cases with a C file (`NAME.c`) and C hosts of `libl2` are built with
-  it, and so is the retired `l2c` (`make l2c`).
+  `cc -E`, and the corpus's cases with a C file (`NAME.c`) and C hosts of `libl2` are built with
+  it.
 - NASM, for `--backend nasm` and the tests that compare the own assembler with nasm
   (`tools/l2tests/test_x86_encoder.sl`) or build the seed from its assembly
   (`tools/l2tests/test_seed.sl`).
@@ -112,10 +112,8 @@ written in L2, it compiles itself, the `l2` command runs it, the tools are built
 with it, and libl2 is its library (see [Self-hosted compilers](#self-hosted-compilers)).
 New language features go into it.
 
-Two compilers came before it. The first, in Python, was frozen on 2026-12-06 and
-removed on 2026-12-20. `l2c`, the compiler in C ([main.c](main.c)), was frozen on
-2026-12-20 and is retired: the build, the tests and CI no longer use it (see
-[l2c, retired](#l2c-retired)).
+Two compilers came before it, one in Python and one in C. Both are gone; the git
+history has them.
 
 `./build.sh install [PREFIX=/usr/local]` installs `l2s` and `l2` in `PREFIX/bin`, the
 libraries, `l2.h`, the man pages `l2s(1)` and `l2(1)`, and the stdlib and the tools
@@ -942,11 +940,11 @@ data stack, `r13` the return stack).
   `if ... else ... end`, `while ... do ... end`, decimal integers, strings without
   escapes and `#` comments; it defines its primitives as `:asm` words and reads the
   source on stdin.
-- `selfhost/l2s.sl`, `l2s`, takes the language as l2c does: the runtime language,
-  every compile-time built-in of l2c (its own compile-time VM, macros, `match`,
+- `selfhost/l2s.sl`, `l2s`, takes the whole language: the runtime language,
+  every compile-time built-in (its own compile-time VM, macros, `match`,
   rewrites, language packs, events, error recovery, C calls at compile time) and
-  l2c's options: its optimizer at every level (`-O3`'s SSA form through a translation
-  of l2c's C code, `selfhost/l2s_ssa_c.sl`; doubles in xmm registers,
+  every option: the optimizer at each level (`-O3`'s SSA form,
+  `selfhost/l2s_ssa_c.sl`; doubles in xmm registers,
   `selfhost/l2s_ssa_fp.sl`), its checks (stack effects,
   `--check-rstack`, `--check-dstack`, `--check-overflow`, `--stack-guard`, `--leak-check`), the
   debugging builds (`--debug`, `--crash-handler`, `--profile`, `--coverage`), the
@@ -993,16 +991,6 @@ for auditing it without running the committed executable. See
 stage 0 built by `selfhost/l2s` at each level, and that the programs stage 1 builds
 (`selfhost/tests/features.sl`, `selfhost/hello.sl` and the test programs) behave as
 their tests expect, and the error messages.
-
-### l2c, retired
-
-`l2c`, the compiler in C, and main.c's runtime library (`libl2c`) are built from
-[main.c](main.c), which stays in the repository for now. Both are retired: nothing
-in the build, the tests or CI builds or needs them, and new features go into l2s
-only. `make l2c` builds them by hand (`build/l2c`, `build/libl2c.a`,
-`build/libl2c.so`, with a C compiler; `make asan` and `make warnings` as before).
-The tools no longer take it: `l2 --compiler` names l2s or a path, and the
-test suites and `l2test` test l2s and `libl2s` only.
 
 ### Optimization levels
 
@@ -1604,8 +1592,7 @@ until it is closed (or end a line with `\`). The commands:
 | `:attach PID`, `:detach` | definitions go to the running program of that id, built with `--live` (see below); they are the session's again |
 | `:help`, `:quit` (`:q`) | the commands; leave |
 
-On a terminal the line is edited in place (`stdlib/linedit.sl`, the same keys in
-l2c): the arrows, Home and End, Ctrl-A/E, Ctrl-B/F, Alt-B/F, Ctrl-K/U/W, Ctrl-L,
+On a terminal the line is edited in place (`stdlib/linedit.sl`): the arrows, Home and End, Ctrl-A/E, Ctrl-B/F, Alt-B/F, Ctrl-K/U/W, Ctrl-L,
 Ctrl-C (drop the line) and Ctrl-D (at an empty line, leave). Up and Down go through
 the history, kept in `TEMP_DIR/repl_history` (`build/` by default, its last 1000
 lines), and Tab completes a word's name.
@@ -1906,9 +1893,7 @@ into `build/libl2s.a` and `build/libl2s.so` (`./build.sh libl2s`). `./build.sh`
 and `tools/build_l2_lib.sh` copy it to `build/libl2.a` and `build/libl2.so` (and
 `./build.sh install` installs it). `build/l2tests/l2test` links the tests that use eval
 with it, and the tools' tests check it (see
-[tools/l2tests/support.sl](tools/l2tests/support.sl)). main.c's library, with a
-compiler of its own in C (`build/libl2c.a`, `build/libl2c.so`), is retired with l2c
-and built only by `make l2c`.
+[tools/l2tests/support.sl](tools/l2tests/support.sl)).
 
 For scalar evaluation, prefer `l2_eval_ex()` from [libs/l2.h](libs/l2.h): it returns an explicit status and writes the full `int64_t` result through an output pointer. The legacy `l2_eval()` API returns `int` and can truncate results or make a valid `-1` indistinguishable from failure.
 
@@ -1938,9 +1923,8 @@ compile-time code left it. Eval'd code may itself call `eval`, `eval_env` or
 The self-hosted compiler's library, `libl2s` (`libl2`), compiles eval'd
 code with l2s and its optimizer into memory and runs it natively, and an L2 program
 built by l2s uses it through [stdlib/eval.sl](stdlib/eval.sl) (`eval`, `eval-file`,
-`eval-ok?`, `compile-word`, `jit-asm`), l2s linking it in. Its first eval costs more
-than main.c's (the session it makes compiles the stdlib), and the code it compiles
-runs much faster; see [selfhost/README.md](selfhost/README.md).
+`eval-ok?`, `compile-word`, `jit-asm`), l2s linking it in. Its first eval
+takes some milliseconds (the session it makes compiles the stdlib); see [selfhost/README.md](selfhost/README.md).
 
 Those words call the library's L2 entry points directly, with the L2 calling
 convention; the C API's SysV entry points are only for C and Python hosts. The
@@ -2126,10 +2110,8 @@ selfhost/l2s program.sl -o program -lbuild/libl2.a -lc
 ./program        # prints: 7
 ```
 
-With l2s's library, the snippet is compiled by l2s and its own
-assembler into memory and runs as native code. main.c's retired library tries a native
-JIT for JIT-safe snippets and falls back to a trampoline path for
-more complex cases.
+The snippet is compiled by l2s and its own assembler into memory and runs as
+native code.
 
 ### Example: calling the program's own words from eval
 
@@ -2177,8 +2159,7 @@ extern l2_eval_last_failed 0 1
 A throw the eval'd code does not catch (except.sl's, the program's) ends that eval
 too ("uncaught error: MSG" on stderr), not the program. `l2_words_mark` and
 `l2_words_forget` take definitions away again: the ones made between two marks are not
-seen by later evals, which see the ones they hid (lev's `:unload` does this; libl2c's
-eval keeps every definition):
+seen by later evals, which see the ones they hid (lev's `:unload` does this):
 
 ```
 extern l2_words_mark 0 1
@@ -2238,7 +2219,7 @@ To contribute:
 
 1. Fork or branch
 2. Make changes in `l2s` (`selfhost/l2s.sl`; `./build.sh` builds it again), the
-   stdlib or the tools; `l2c` (`main.c`) is retired and takes none
+   stdlib or the tools
 3. Test: `build/l2tests/l2test --compiler selfhost/l2s` (and with `--flags=-O3`)
    while you work, and `./bin/test` (or `./build.sh matrix`) for everything
 4. Submit a PR with a clear description

@@ -1,10 +1,8 @@
 # Embedding L2: libl2 from C and Python
 
 `libl2` is an L2 compiler as a library: a program in C, Python or L2 itself can
-compile and run L2 source while it runs. It is l2s's library
-(`selfhost/libl2s.sl`, l2s as a library, [below](#l2ss-library-libl2s)). `main.c`,
-the retired compiler in C, has a library with the same C API, which only `make l2c`
-builds now (`build/libl2c.*`); notes below say where it differs. This
+compile and run L2 source while it runs. It is the compiler
+`l2s` itself, as a library (`selfhost/libl2s.sl`, [below](#l2ss-library-libl2s)). This
 tutorial shows the C API of
 [libs/l2.h](../../libs/l2.h), a small host built on it, the Python bindings in
 [libs/l2.py](../../libs/l2.py), and eval from an L2 program.
@@ -38,7 +36,7 @@ cc -O2 host.c $(pkg-config --cflags --libs libl2) -o host
 brings, so a C program links the shared library. It has all of `l2.h` but `l2_cli`.
 
 The library compiles eval'd code to native code in memory and runs it on the
-caller's stacks; main.c's retired library runs it in its compile-time VM.
+caller's stacks.
 
 ## Evaluating source from C
 
@@ -60,21 +58,17 @@ int main(void) {
 - The source is run as it is, like the body of a word: `"5 2 *"` computes 10.
   Definitions are compiled and kept, but not called: `word main 5 2 * end` defines
   `main` and the result is 0.
-- Write `import stdlib.sl` in source that uses `puts`, `min`, `alloc` and the rest
-  of the stdlib. l2s's library has the stdlib from its first eval on, so there it
-  changes nothing; main.c's knows only the built-in stack and arithmetic words
-  without it. Output goes to the process's stdout.
+- The source has the stdlib (`puts`, `min`, `alloc`, ...) without an import. Output goes to the process's stdout.
 - A failing eval (an unknown word, a compile error) prints its diagnostic on
   stderr, in the compilers' format, and returns `L2_EVAL_STATUS_ERROR`. It does not
   end the process.
-- In l2s's library eval'd code is native code, as in a compiled program, but a
+- Eval'd code is native code, as in a compiled program, but a
   fault in it (a division by zero, reading address 0, calls too deep, taking a
   value from the empty stack) ends the eval, not the host: it is reported on
   stderr and the eval fails. The library sets its own handlers for SIGSEGV,
   SIGBUS, SIGFPE and SIGILL (and an alternate signal stack) while eval'd code
   runs, and puts the host's back after; a fault of another thread at that time
-  goes to the host's handler. main.c's library runs eval'd code in its VM and
-  reports these as failed evals too.
+  goes to the host's handler.
 - `exit` in eval'd code ends the eval, not the host.
 - `l2_eval(src, len)` and `l2_eval_cstr(src)` are the older API: they return an
   `int` (so large results are cut) and -1 on failure, which `l2_eval_last_failed()`
@@ -327,19 +321,11 @@ limit(-3, 0, 10) = 0
 limit(42, 0, 10) = 10
 ```
 
-The libraries differ here:
-
-- l2s's compiles any snippet with l2s and its own assembler, string literals and
-  calls of earlier evals' words included. Its code is never freed (a definition
-  may still point at it), so `l2_release` does nothing. `l2_jit_from_asm(src,
-  len)` assembles x86-64 text (NASM syntax) with the same assembler, and so does
-  `l2_ks_assemble(src, &buf, &len)`, its bytes in a `malloc` buffer the caller
-  frees (the text's alone, at address 0). `l2_ks_available()` is 1.
-- main.c's assembles the snippet with an assembler it loads when it can, so a snippet should be
-  self-contained. One it cannot assemble (one with a string literal, or one calling
-  a word an eval defined, as `limit` above) runs through eval when it is called,
-  and then it takes the caller's cells only from an L2 program's own data stack,
-  not from a stack a C host made for `l2_invoke_trampoline`.
+The snippet may use string literals and call the words earlier evals defined. Its code
+is never freed (a definition may still point at it), so `l2_release` does nothing.
+`l2_jit_from_asm(src, len)` assembles x86-64 text (NASM syntax), and so does
+`l2_ks_assemble(src, &buf, &len)`, its bytes in a `malloc` buffer the caller frees (the
+text's alone, at address 0). `l2_ks_available()` is 1.
 
 ## The compiler's command line
 
@@ -447,8 +433,7 @@ The self-hosted compiler's library, `selfhost/libl2s.sl`, is `libl2`
 ```
 
 It compiles eval'd text with l2s itself into memory and runs it as native code, so
-a loop in eval'd code runs as fast as a compiled program's (main.c's library runs
-it in its compile-time VM). The first eval starts the session, which compiles the
+a loop in eval'd code runs as fast as a compiled program's. The first eval starts the session, which compiles the
 stdlib (about 15 ms); each eval after it costs some microseconds. Eval'd code goes
 through l2s's optimizer (folding, inlining small words, an earlier eval's too, tail
 jumps, the asm pass), and the library has only the words its entry points reach
@@ -564,14 +549,10 @@ the l2s program instead, several compiles at a time and with a cache, use
 
 - Expecting a definition in one context to be seen in another: each `l2_ctx` has
   its own; the default context (`l2_eval_ex`, `l2_compile`) is one more.
-- Leaving out `import stdlib.sl` in text for main.c's retired library: `puts` and
-  `min` are unknown there without it.
 - Mixing C's buffered output with L2's unbuffered output without flushing: the
   lines come out of order.
 - Trusting the sandbox with hostile code: it refuses the ways out to the system,
   but eval'd code still runs in the host's memory.
-- Calling `l2_compile`d code that uses a word an eval defined, with main.c's
-  retired library, from a C stack: build that call as source text instead.
 
 ## Next steps
 

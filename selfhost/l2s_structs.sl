@@ -505,7 +505,7 @@ word sw-tb-times dup 1 == if drop else tb-dec " * " tb-append end end
 
 global sw-from          # the references looked through (refs), and how many structs there
 global sw-seen          # were then
-global sw-asked         # the words compile-time code names, 16 bytes each (address, length),
+global sw-asked         # the words compile-time code names (Text),
 global sw-askn          # defined too, for the checks: how many, the room for them, and
 global sw-askc          # how many are done
 global sw-askd

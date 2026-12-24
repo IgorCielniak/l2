@@ -1,0 +1,4 @@
+{
+  "description": "A failing event handler resumed many times leaves the compile-time call depth as it was (no ct-recursion-limit).",
+  "compile_args": ["--no-cache"]
+}

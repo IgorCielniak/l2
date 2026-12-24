@@ -119,6 +119,8 @@ of the matrix records one when a suite of the four passes with the files it depe
 committed. CI, and the last check before a push, run everything: `./bin/test`.
 Of `test_own_asm`, `--changed` leaves out the largest objects while the own assembler
 and the encoder's tables are the same.
+`test_modifiers_builtin` leaves the test suites and most tools out of its comparison
+under `--changed`.
 
 The suites' `nasm` is `tools/l2tests/nasm_cache.sl`: it runs the real one, or gives the
 object that one made of the same input before (found by a hash of nasm's file, its

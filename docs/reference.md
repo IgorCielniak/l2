@@ -337,9 +337,10 @@ data stack traffic. A small body (as for inlining: no label, jump, `ret`, `call`
 or `loop`, nothing of `rsp`, `rbp`, `r12` or `r13`, up to 8 lines) is copied in
 place; a larger one is called at a second entry `wr_NAME`, which `-O3` writes
 after `w_NAME`: the body without the loads and the stores. The registers the
-body changes are read from its code. An xmm operand travels in a general
-register the compiler picks (one the body does not name) and is moved to and
-from its xmm register around the body. A call is made this way when the word
+body changes are read from its code. An xmm operand
+stays in an xmm register when it is a double the compiler keeps in one (below);
+else it travels in a general register the compiler picks (one the body does not
+name) and is moved to and from its xmm register around the body. A call is made this way when the word
 loads at most 6 inputs, leaves at most one new value, and its body leaves `rbx`
 and `r14` alone; otherwise it is called as any `:asm` word. The body may use the
 native stack for room of its own (`sub rsp, 32`, `[rsp + 8]` in it, `lea` or `mov`
@@ -2690,6 +2691,16 @@ code calls it with the arguments in `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` and t
 results in `rax`, `rdx`, `rcx`, `rsi`, and it keeps `rbx` and `r14`. Its usual
 entry, which everything else calls, follows the rules above and moves the cells in
 and out. `--ir-report` says which words have one.
+
+At `-O3` doubles stay in xmm registers from one operation to the next: the results of
+float.sl's `f+ f- f* f/ fsqrt fneg fabs`, `int>float`, comparisons and the like, and of
+other `:asm` words with declared xmm operands, in locals, across loops and joins. A call
+takes every xmm register, so a double that is needed after one is kept in the word's
+frame meanwhile. The results are bit for bit those of `-O0`: nothing is reordered or
+fused, and a NaN keeps its bits. A program that may change how doubles are rounded (an
+`:asm` body with `ldmxcsr`, or an extern `fesetround`, `fesetenv`, `feupdateenv` or
+`feholdexcept`) gets none of this, and with `--debug` every local stays in memory at
+`-O3` too, where `l2 db`'s `rstack` shows it.
 
 ### What an `:asm` body may use
 

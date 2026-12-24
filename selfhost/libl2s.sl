@@ -2151,16 +2151,40 @@ end
 # A new context (made when it is first used).
 word ctxnew ctx-block-new end
 
+#ctx-cell [*, ctx | var] -> [* | value]
+# The cell of l2s's variable (its address) in a context's block.
+word ctx-cell l2s-vars - + 16 + @ end
+
+#ctx-unmap [* | ctx] -> [*]
+# The context's mappings let go of: its region, the log of ops with the
+# texts beside it (lg-map-try's) and its tables (zero-pages').
+word ctx-unmap
+    let c in
+        c l2s-base ctx-cell 0 == if ret end
+        c zp-last ctx-cell
+        while dup 0 != do dup 8 + @ swap dup @ syscall.munmap drop end
+        drop
+        c lg-guard-page ctx-cell dup if
+            4096 + c lg-buf-cell ctx-cell -
+            let n in
+                c lg-buf-cell ctx-cell n syscall.munmap drop
+                # (its own heap's cells when they were not mapped with it)
+                c pv-sidec ctx-cell n 48 / == if c pv-side ctx-cell n 6 / syscall.munmap drop end
+            end
+        else
+            drop
+        end
+        c l2s-base ctx-cell 0x39f800000 syscall.munmap drop
+    end
+end
+
 #ctxfree [* | ctx] -> [*]
-# The context gone (its region unmapped).
+# The context gone (its mappings too).
 word ctxfree
     with c in
         c @ 0 == if ret end
         cur-ctx @ c @ == if 0 ctx-switch end
-        c @ @ if
-            # (its l2s-base: the region's address)
-            c @ 16 + l2s-base l2s-vars - + @ dup if 0x39f800000 syscall.munmap drop else drop end
-        end
+        c @ @ if c @ ctx-unmap end
         c @ hfree
     end
 end

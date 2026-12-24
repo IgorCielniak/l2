@@ -166,7 +166,7 @@ import smap.sl
 
 # l2s's variables: a cell each, in its bss
 # (l2s_vars_end: libl2s keeps all of them for each of its contexts)
-word l2s-vars-decl "l2s_vars: resb 0x4ad0\nl2s_vars_end:" ct-output-append-bss end
+word l2s-vars-decl "l2s_vars: resb 0x4ae0\nl2s_vars_end:" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 
@@ -4167,7 +4167,7 @@ word lg-map-try
             # (left out of a core dump: a crash's dump walks none of it)
             a @ n @ 16 3 28 syscall drop
             lg-buf-cell a @ !
-            a @ n @ + 4096 - lg-guard-page !
+            lg-guard-page a @ n @ + 4096 - !
             lg-guard-page @ 4096 0 syscall.mprotect drop
             lg-lim n @ 0x10000 - !
             # (and the texts beside the ops, a cell each: pv-ensure's else)
@@ -10221,12 +10221,23 @@ inline :asm ptop-n { lea rax, [rel l2s_vars + 0x1e98]
     mov [r12], rax
 } ;    # how many (numbered from 1)
 
+inline :asm zp-last { lea rax, [rel l2s_vars + 0x4ad0]
+    sub r12, 8
+    mov [r12], rax
+} ;   # zero-pages' last mapping (0: none)
+
 #zero-pages [* | n] -> [* | addr]
 # n bytes of zeros in a mapping of their own (kept): a table's, whose pages
-# cost nothing until they are used.
+# cost nothing until they are used.  Before them the mapping's size and
+# the one made before it, for libl2's contexts (ctxfree).
 word zero-pages
-    0 swap 3 0x4022 -1 0 syscall.mmap
-    dup 0 < if "out of memory" l2s-die end
+    16 +
+    let n in
+        0 n 3 0x4022 -1 0 syscall.mmap
+        dup 0 < if "out of memory" l2s-die end
+        dup n ! dup 8 + zp-last @ ! dup zp-last swap !
+        16 +
+    end
 end
 
 #log-at [* | pos] -> [* | addr]
@@ -16038,7 +16049,8 @@ end
 
 #lang-block? [*] -> [* | flag]
 # The token opens one of the blocks an end closes that the scans ahead
-# for an end must count beside if, with, for, ...: let, defer.
+# for an end must count beside if, with, for, ...: let, defer (each is in
+# scan-word? too).
 word lang-block? "let" tok= "defer" tok= or "arena-scope" tok= or end
 
 #with-reserved? [*] -> [* | flag]
@@ -22067,7 +22079,7 @@ word alias-next
 end
 
 #alias-definer? [*, addr | n] -> [* | flag]
-# A word that defines the name after it.
+# A word that defines the name after it (each is in ns-keyword? too).
 word alias-definer?
     with a n in
         a @ n @ "word" s= a @ n @ ":asm" s= or a @ n @ ":py" s= or a @ n @ "macro" s= or
@@ -22413,7 +22425,7 @@ word ns-first-col
 end
 
 #ns-keyword? [*, addr | n] -> [* | flag]
-# A word ns-names looks at.
+# A word ns-names looks at (alias-definer?'s and ns-enum?'s among them).
 word ns-keyword?
     let a n in
         n 3 < n 12 > or if 0 ret end
@@ -22422,7 +22434,7 @@ word ns-keyword?
             ['w'] => a n "word" s=
             [':'] => a n ":asm" s= a n ":py" s= or
             ['c'] => a n "const" s= a n "cstruct" s= or a n "cunion" s= or a n "callback" s= or
-            ['e'] => a n "end" s= a n "enum" s= or a n "extern" s= or
+            ['e'] => a n "end" s= a n "enum" s= or a n "extern" s= or a n "embed" s= or
             ['g'] => a n "global" s=
             ['s'] => a n "struct" s= a n "sized_global" s= or
             ['m'] => a n "macro" s=

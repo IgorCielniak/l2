@@ -180,7 +180,8 @@ test "the suites' nasm is the cache, with one store for the worktrees, unless --
     "store=" "r/.git/l2-nasm-cache nasm=" scratch-path str_cat "r/build/l2tests/nasm-cache/nasm" scratch-path str_cat
     ran? assert-true
     "--no-cache --only test_other" matrix ok
-    "store= nasm=" ran? assert-true "nasm-cache" ran? assert-false
+    # (nor the PATH's: this suite's own may have the cache first)
+    "store= nasm=" ran? assert-true "nasm=" "r/build/l2tests/nasm-cache" scratch-path str_cat ran? assert-false
 end
 
 test "l2test: a failing program, the CPU time of building and running"

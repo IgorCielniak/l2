@@ -165,7 +165,8 @@ clamp-to-byte [* | x] -> [* | y]
 ```
 
 The last line: inside the second `if` the word leaves two cells. Where a word needs
-more than is there, the stack shows `?`.
+more than is there, the stack shows `?`. An `else` starts from the stack its `if` had, and
+where two paths meet a cell that differs is written `a|b`.
 
 ## The run-time checks
 

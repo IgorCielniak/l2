@@ -284,6 +284,7 @@ global ll_toks          # their token lists
 global ll_seen          # path -> file index (with "PREFIX\n" before it for a prefixed import)
 global ll_defs          # the definitions
 global ll_names         # name -> the newest definition's index
+global ll_made          # the names the stacks made (a|b, name.ptr)
 global ll_root          # the L2 tree (its stdlib is ROOT/stdlib)
 global ll_root_n
 global ll_doc_text      # the document's own text (its file is file 0)
@@ -1011,6 +1012,8 @@ word __ll_free
     drop
     ll_paths @ strlist_free ll_texts @ strlist_free ll_toks @ da_free ll_defs @ da_free
     ll_names @ smap_free ll_seen @ smap_free
+    ll_made @ strlist_len upto ll_made @ swap strlist_get str_free end
+    ll_made @ strlist_free
     0 ll_paths!
 end
 
@@ -1020,7 +1023,7 @@ end
 word ll_analyse
     let pa pn ta tn in
         __ll_free
-        strlist_new ll_paths! strlist_new ll_texts! 16 da_new ll_toks!
+        strlist_new ll_paths! strlist_new ll_texts! 16 da_new ll_toks! strlist_new ll_made!
         64 smap_new ll_seen! 1024 da_new ll_defs! 1024 smap_new ll_names!
         ta tn ll_doc_n! ll_doc_text!
         "\n" pa pn str_cat 2dup ll_seen @ -rot 1 smap_set ll_seen! str_free
@@ -1460,69 +1463,486 @@ word __ll_pop
     end
 end
 
+# The stack followed through a body: a string list of its items, bottom
+# first; 0 when it is not known, -1 where the code is not reached (after a
+# ret or a break, and before a match's first clause).
+struct StackWalk
+    field file int          # the token list the body is in
+    field st 8              # the stack now
+    field locals ptr        # the names in scope (a string list)
+    field block StackBlock* # the innermost open block
+    field even int          # each end closes a block known here
+    field lost int          # nothing is known from here on
+end
+
+# An open block of a body.
+struct StackBlock
+    field up StackBlock*
+    field kind int          # BK_IF ...
+    field saved 8           # the stack where the code goes on when the block's
+                            # is not run: a false if's, a loop's end's
+    field result 8          # the stack of the ways that ended (branches, breaks)
+    field before 8          # a match's stack with its value
+    field nlocals int       # the cells of the names before it
+    field mark int          # an elif waits for its if; a match has a default
+end
+
+const BK_IF 1
+const BK_WHILE 2
+const BK_BEGIN 3
+const BK_FOR 4          # upto and range too
+const BK_LET 5          # with too, and arena-scope: its end changes nothing
+const BK_MATCH 6
+const BK_DEFER 7
+const BK_TRY 8
+
+#__ll_loop? [*, addr | len] -> [* | flag]
+# Whether the word is a loop that runs its body once for each number or
+# element.
+word __ll_loop?
+    "for upto range foreach foreachwith da_foreach strlist_foreach foreach_gen" 2swap __ls_word_in?
+end
+
+#__ll_st_copy [* | st] -> [* | st]
+word __ll_st_copy dup 0 > if da_clone end end
+
+#__ll_st_free [* | st] -> [*]
+word __ll_st_free dup 0 > if strlist_free else drop end end
+
+#__ll_name2 [*, a, an, b | bn] -> [*, addr | len]
+# The two texts joined, a string of the analysis's.
+word __ll_name2 str_cat 2dup ll_made @ -rot strlist_push ll_made! end
+
+#__ll_either [*, a, an, b | bn] -> [*, addr | len]
+# A cell's name after two ways meet: a name both have, else a|b (any when
+# that gets long).
+word __ll_either
+    let a an b bn in
+        a an b bn streq if a an ret end
+        "|" a an str_cat "|" str_cat
+        "|" b bn str_cat "|" str_cat
+        let wa wn va vn in
+            wa wn va vn index_of 0 >= wa wn str_free va vn str_free if a an ret end
+        end
+        an bn + 24 > if "any" ret end
+        a an "|" __ll_name2 b bn __ll_name2
+    end
+end
+
+#__ll_same_depth? [*, a | b] -> [* | flag]
+# Whether both stacks are known and as deep.
+word __ll_same_depth?
+    let a b in a 0 > b 0 > and if a strlist_len b strlist_len == else 0 end end
+end
+
+#__ll_st_join [*, a | b] -> [* | st]
+# The stack where two ways meet, theirs taken: the one's when the other is
+# not reached, 0 when their depths differ.
+word __ll_st_join
+    let a b in
+        a -1 == if b ret end
+        b -1 == if a ret end
+        a b __ll_same_depth? not if
+            a __ll_st_free b __ll_st_free 0 ret
+        end
+        a strlist_len for i in
+            a i strlist_get b i strlist_get __ll_either
+            let ta tn in
+                a ta i 2 * da_set a tn i 2 * 1 + da_set
+            end
+        end
+        b strlist_free
+        a
+    end
+end
+
+#__ll_walk_st! [*, st | w:StackWalk] -> [*]
+# The stack is st now (what it was is taken or freed already).
+word __ll_walk_st!
+    let st w:StackWalk in
+        # (a block's end may be another's once a word not known may have
+        # opened one)
+        st 0 == w.even@ not and if 1 w.lost! end
+        w.lost@ if st __ll_st_free 0 w.st! ret end
+        st w.st!
+    end
+end
+
+#__ll_walk_leave [* | w:StackWalk] -> [* | st]
+# The stack now, taken: the code after is not reached.
+word __ll_walk_leave let w:StackWalk in w.st@ -1 w.st! end end
+
+#__ll_walk_pop [*, w:StackWalk | n] -> [*]
+# n items off the stack; not known when it has fewer.
+word __ll_walk_pop
+    let w:StackWalk n in
+        w.st@ 0 > if
+            w.st@ n __ll_pop not if w __ll_walk_leave __ll_st_free 0 w __ll_walk_st! end
+        end
+    end
+end
+
+#__ll_walk_push [*, w:StackWalk, item | item_len] -> [*]
+word __ll_walk_push
+    let w:StackWalk a n in
+        w.st@ 0 > if w.st@ a n strlist_push w.st! end
+    end
+end
+
+#__ll_walk_open [*, w:StackWalk, kind | saved] -> [* | b:StackBlock]
+word __ll_walk_open
+    let w:StackWalk kind saved in
+        StackBlock.size halloc
+        let b:StackBlock in
+            w.block@ b.up! kind b.kind! saved b.saved! -1 b.result! -1 b.before!
+            w.locals@ da_len b.nlocals! 0 b.mark!
+            b w.block!
+            b
+        end
+    end
+end
+
+#__ll_walk_kind? [*, w:StackWalk | kind] -> [* | flag]
+# Whether the innermost block is of that kind.
+word __ll_walk_kind?
+    let w:StackWalk kind in
+        w.block@ dup if StackBlock.kind@ kind == end
+    end
+end
+
+#__ll_walk_way [*, w:StackWalk | b:StackBlock] -> [*]
+# A way through the block ends here (a branch's end, a break).
+word __ll_walk_way
+    let w:StackWalk b:StackBlock in
+        b.result@ w __ll_walk_leave __ll_st_join b.result!
+    end
+end
+
+#__ll_walk_scope [*, w:StackWalk | b:StackBlock] -> [*]
+# The names opened in the block go.
+word __ll_walk_scope
+    let w:StackWalk b:StackBlock in w.locals@ b.nlocals@ da_truncate drop end
+end
+
+#__ll_walk_close [* | w:StackWalk] -> [*]
+# An end or an again.
+word __ll_walk_close
+    let w:StackWalk in
+        w.block@ 0 == if 1 w.lost! w __ll_walk_leave w __ll_walk_st! ret end
+        w w.block@ __ll_walk_scope
+        w __ll_walk_leave w.block@
+        let st b:StackBlock in
+            b.kind@
+            match
+                [BK_IF | BK_TRY] => b.result@ st __ll_st_join b.saved@ __ll_st_join
+                [BK_WHILE] => st __ll_st_free b.saved@ b.result@ __ll_st_join
+                [BK_BEGIN] => st __ll_st_free b.result@
+                [BK_FOR] => b.saved@ st __ll_st_join b.result@ __ll_st_join
+                [BK_MATCH] =>
+                    b.result@ st __ll_st_join
+                    # (no default: one of its clauses is taken when what they
+                    # leave says so, as a match over a variant's cases)
+                    b.saved@ let r none in
+                        r none __ll_same_depth? b.mark@ not and if r none __ll_st_join
+                        elif r -1 == b.mark@ not and if none
+                        else none __ll_st_free r end
+                    end
+                [BK_DEFER] => st __ll_st_free b.saved@
+                [_] => st
+            end
+            b.before@ __ll_st_free
+            b.up@ w.block! b hfree
+            w __ll_walk_st!
+        end
+    end
+end
+
+#__ll_walk_header [*, w:StackWalk, i | to] -> [* | next]
+# The names after the let or with at token i, up to its in: taken off the
+# stack, in scope.
+word __ll_walk_header
+    let w:StackWalk i to in
+        w BK_LET -1 __ll_walk_open drop
+        0 i 1 +
+        let cells k in
+            while k to < do
+                w.file@ k __ll_tok_kind LK_COMMENT != if
+                    w.file@ k __ll_tok_text
+                    let ta tn in
+                        ta tn "in" streq if break end
+                        ta tn 58 __ls_cut
+                        let na nn in
+                            w.locals@ na nn strlist_push cells 1 + cells!
+                            # (a str: two cells, its parts named too)
+                            nn tn < if ta nn + 1 + tn nn - 1 - "str" streq else 0 end if
+                                ta tn strlist_push na nn ".ptr" __ll_name2 strlist_push
+                                na nn ".len" __ll_name2 strlist_push
+                                cells 1 + cells!
+                            end
+                            w.locals!
+                        end
+                    end
+                end
+                k 1 + k!
+            end
+            w cells __ll_walk_pop
+            k 1 +
+        end
+    end
+end
+
+#__ll_walk_loop [*, w:StackWalk, i | to] -> [* | next]
+# The for, upto, range or foreach at token i: what it takes, the name it
+# gives its index (`for NAME in`), and what each turn finds on top.
+word __ll_walk_loop
+    let w:StackWalk i to in
+        w.file@ i __ll_tok_text
+        let a n in
+            # (foreach_gen's generator stays below the values)
+            w a n "range" streq if 2 else a n "foreach_gen" streq not end __ll_walk_pop
+            w BK_FOR w.st@ __ll_st_copy __ll_walk_open drop
+            i 2 + to < if w.file@ i 2 + "in" __ls_tok_is? else 0 end
+            a n "foreachwith" streq or i 1 + to < and
+            let named in
+                named if w.locals@ w.file@ i 1 + __ll_tok_text strlist_push w.locals! end
+                a n "upto" streq a n "range" streq or named not and if w "i" __ll_walk_push end
+                "foreach da_foreach foreach_gen" a n __ls_word_in? if w "x" __ll_walk_push end
+                a n "strlist_foreach" streq if w "addr" __ll_walk_push w "len" __ll_walk_push end
+                a n "foreachwith" streq if i 2 + ret end
+                named if i 3 + else i 1 + end
+            end
+        end
+    end
+end
+
+#__ll_clause_end [*, file, i | to] -> [* | j]
+# The ] of the match clause whose [ is token i (`[...] =>` or `[...]
+# when`), or -1: no clause.
+word __ll_clause_end
+    let f i to in
+        f i __ll_tok_text "[" streq not if -1 ret end
+        i 1 +
+        while dup to < if dup f swap __ll_tok_text "]" streq not else 0 end do 1 + end
+        dup 1 + to >= if drop -1 ret end
+        f over 1 + "=>" __ls_tok_is? f 2 pick 1 + "when" __ls_tok_is? or not if drop -1 end
+    end
+end
+
+#__ll_walk_match [*, w:StackWalk, i | to] -> [*]
+# The match at token i: its value (two cells when its patterns are
+# strings) taken by the first clause.
+word __ll_walk_match
+    let w:StackWalk i to in
+        w.st@ __ll_st_copy
+        i 2 + to < if w.file@ i 2 + __ll_tok_kind LK_STRING == else 0 end if 2 else 1 end
+        let before n in
+            w n __ll_walk_pop
+            w BK_MATCH w __ll_walk_leave __ll_walk_open before StackBlock.before!
+        end
+    end
+end
+
+#__ll_walk_clause [*, w:StackWalk, i | j] -> [* | next]
+# The match clause whose pattern is the tokens i to j: the clause before it
+# ends, a case's fields are named, and its guard or its body begins.
+word __ll_walk_clause
+    let w:StackWalk i j in
+        w.block@
+        let b:StackBlock in
+            w b __ll_walk_way w b __ll_walk_scope
+            w.file@ i 1 + __ll_tok_text "_" streq if 1 b.mark! end
+            # ([Shape.rect w h]: words alone, the first with a dot)
+            1 j i - 1 - for k in w.file@ i 1 + k + __ll_tok_text __ll_ident? if else k if drop 0 end end end
+            w.file@ i 1 + __ll_tok_text 46 index_of_byte 0 > and if
+                j i - 2 - 0 max for k in
+                    w.locals@ w.file@ i 2 + k + __ll_tok_text strlist_push w.locals!
+                end
+            end
+            w.file@ j 1 + "when" __ls_tok_is? if b.before@ else b.saved@ end __ll_st_copy w __ll_walk_st!
+        end
+        j 2 +
+    end
+end
+
+#__ll_walk_block [*, w:StackWalk, i | to] -> [* | next]
+# Token i when it opens, divides or ends a block, or leaves one: the token
+# to go on at, 0 when it is none of these.
+word __ll_walk_block
+    let w:StackWalk i to in
+        w.file@ i __ll_tok_text w.block@
+        let a n b:StackBlock in
+            a n "[" streq w BK_MATCH __ll_walk_kind? and if
+                w.file@ i to __ll_clause_end
+                dup 0 < if drop i 1 + else w i rot __ll_walk_clause end ret
+            end
+            w.file@ i __ll_tok_kind LK_WORD != if 0 ret end
+            a n "let" streq a n "with" streq or if w i to __ll_walk_header ret end
+            i 1 +
+            a n "if" streq if
+                w 1 __ll_walk_pop
+                # (an elif's: the chain goes on)
+                w BK_IF __ll_walk_kind? if b.mark@ else 0 end if
+                    0 b.mark! w.st@ __ll_st_copy b.saved!
+                else
+                    w BK_IF w.st@ __ll_st_copy __ll_walk_open drop
+                end
+                ret
+            end
+            a n "else" streq a n "elif" streq or if
+                w BK_IF __ll_walk_kind? if
+                    w b __ll_walk_way
+                    b.saved@ -1 b.saved! w __ll_walk_st!
+                    a n "elif" streq b.mark!
+                end
+                ret
+            end
+            a n "end" streq a n "again" streq or if w __ll_walk_close ret end
+            a n "while" streq if w BK_WHILE -1 __ll_walk_open drop ret end
+            a n "do" streq if
+                w 1 __ll_walk_pop
+                w BK_WHILE __ll_walk_kind? if b.saved@ __ll_st_free w.st@ __ll_st_copy b.saved! end
+                ret
+            end
+            a n "begin" streq if w BK_BEGIN -1 __ll_walk_open drop ret end
+            a n __ll_loop? if drop w i to __ll_walk_loop ret end
+            a n "match" streq if w i to __ll_walk_match ret end
+            a n "=>" streq w BK_MATCH __ll_walk_kind? and if
+                # (after a guard)
+                w __ll_walk_leave __ll_st_free b.saved@ __ll_st_copy w __ll_walk_st! ret
+            end
+            a n "defer" streq if
+                # (its body takes nothing and leaves nothing)
+                w BK_DEFER w __ll_walk_leave __ll_walk_open drop strlist_new w __ll_walk_st! ret
+            end
+            a n "arena-scope" streq if w BK_LET -1 __ll_walk_open drop ret end
+            a n "try" streq if w BK_TRY w.st@ __ll_st_copy __ll_walk_open drop ret end
+            a n "catch" streq w BK_TRY __ll_walk_kind? and if
+                w b __ll_walk_way
+                b.saved@ -1 b.saved! w __ll_walk_st! w "err" __ll_walk_push ret
+            end
+            a n "finally" streq w BK_TRY __ll_walk_kind? and if
+                b.saved@ __ll_st_free -1 b.saved! ret
+            end
+            a n "break" streq if
+                begin
+                    b 0 == if 1 w.lost! w __ll_walk_leave w __ll_walk_st! ret end
+                    b.kind@ dup BK_WHILE >= swap BK_FOR <= and if break end
+                    b.up@ b!
+                again
+                w b __ll_walk_way ret
+            end
+            a n "continue" streq a n "ret" streq or if w __ll_walk_leave __ll_st_free ret end
+            # (their value stays; the text after ?fail is the message)
+            a n "?ret" streq if ret end
+            a n "?fail" streq if 1 + ret end
+            a n "loop-index" streq if w 1 __ll_walk_pop w "index" __ll_walk_push ret end
+            drop 0
+        end
+    end
+end
+
+#__ll_walk_shown? [*, file | i] -> [* | flag]
+# Whether `l2 stack` has a line for the word of a block: one that changes
+# the stack where it stands.
+word __ll_walk_shown?
+    __ll_tok_text 2dup __ll_loop? -rot "if do loop-index" 2swap __ls_word_in? or
+end
+
+#__ll_leaves? [*, file | i] -> [* | flag]
+# Whether token i calls a word that does not come back: exit, or a word
+# marked noreturn.
+word __ll_leaves?
+    let f i in
+        f i __ll_tok_kind LK_WORD != if 0 ret end
+        f i __ll_tok_text 2dup "exit" streq if 2drop 1 ret end
+        ll_find
+        let d in
+            d 0 < if 0 ret end
+            d 2 ll_def LD_WORD != if 0 ret end
+            d 3 ll_def d ll_body nip 1 + "noreturn" __ls_tok_is?
+        end
+    end
+end
+
+#__ll_ends_even? [*, file, from | to] -> [* | flag]
+# Whether the blocks known here account for each end and again of the
+# body: a word of a module may open a block of its own.
+word __ll_ends_even?
+    let f from to in
+        # (per open block: whether an elif waits for its if)
+        16 da_new 0
+        let open even in
+            to from - 0 max for k in
+                f from k + __ll_tok_kind LK_WORD == if
+                    f from k + __ll_tok_text
+                    let a n in
+                        a n "if" streq if
+                            open da_len if open da_last else 0 end if open 0 open da_len 1 - da_set
+                            else open 0 da_push open! end
+                        elif a n "elif" streq if
+                            open da_len if open 1 open da_len 1 - da_set end
+                        elif "let with while begin match defer arena-scope try" a n __ls_word_in? a n __ll_loop? or if
+                            open 0 da_push open!
+                        elif a n "end" streq a n "again" streq or if
+                            open da_len 0 == if open da_free 0 ret end
+                            open da_pop drop open!
+                        end
+                    end
+                end
+            end
+            open da_len 0 == open da_free
+        end
+    end
+end
+
 #ll_stack_rows [* | def] -> [* | rows]
 # The rows of a word's body: each a token index and the stack after it (a
 # string list of its items, bottom first; 0 when a word of unknown effect
-# ran), 2 cells, for the tokens that change it.
+# ran), 2 cells, for the tokens that change it.  A branch starts from the
+# stack its if had, a loop leaves the one it was entered with, and code
+# after a ret or a break has no rows.
 word ll_stack_rows
     let d in
-        d ll_body
-        d 3 ll_def
-        d ll_effect d ll_def_name __ll_items
-        let from to f ins outs ok in
-            64 da_new ok if ins else strlist_new end strlist_new 0
-            with rows st locals inwith in
-                from
-                while dup to < do
-                    let k in
-                        f k __ll_tok_kind f k __ll_tok_text
-                        let kind ta tn in
-                            # (with NAMES in: the names taken off the stack, then locals)
-                            inwith @ if
-                                ta tn "in" streq if
-                                    st @ if st @ inwith @ 1 - __ll_pop not if st @ strlist_free st 0 ! end end
-                                    inwith 0 !
-                                else
-                                    ta tn 58 __ls_cut
-                                    let na nn in
-                                        locals @ na nn strlist_push locals swap ! inwith inwith @ 1 + !
-                                        # (a str: two cells, its parts named too)
-                                        nn tn < if ta nn + 1 + tn nn - 1 - "str" streq else 0 end if
-                                            locals @ ta tn strlist_push na nn ".ptr" str_cat strlist_push
-                                            na nn ".len" str_cat strlist_push locals swap !
-                                            inwith inwith @ 1 + !
-                                        end
-                                    end
-                                end
-                            else
-                                1
-                                kind LK_COMMENT == if drop 0 end
-                                kind LK_WORD == if
-                                    ta tn "else" streq ta tn "end" streq or ta tn "begin" streq or
-                                    ta tn "elif" streq or
-                                    ta tn "again" streq or ta tn "while" streq or ta tn "break" streq or
-                                    ta tn "continue" streq or ta tn "ret" streq or ta tn "match" streq or
-                                    ta tn "when" streq or
-                                    if drop 0 end
-                                    ta tn "with" streq ta tn "let" streq or if drop 0 inwith 1 ! end
-                                end
-                                kind LK_PUNCT == kind LK_ASM == or kind LK_QUOTE == or if drop 0 end
-                                if
-                                    st @ if
-                                        f k kind ta tn st @ locals @ __ll_step
-                                        dup 0 == if st @ strlist_free end st swap !
-                                    end
-                                    rows @ k da_push st @ dup if da_clone end da_push rows swap !
-                                end
+        64 da_new StackWalk.size halloc d ll_body
+        let rows w:StackWalk k to in
+            d 3 ll_def w.file! strlist_new w.locals! 0 w.block! 0 w.lost!
+            w.file@ k to __ll_ends_even? w.even!
+            d ll_effect d ll_def_name __ll_items
+            let ins outs ok in
+                ok if ins outs strlist_free else strlist_new end w.st!
+            end
+            while k to < do
+                w.file@ k __ll_tok_kind
+                let kind in
+                    w.st@ -1 != w.file@ k __ll_walk_shown? and
+                    w k to __ll_walk_block
+                    let show next in
+                        next 0 == if
+                            k 1 + next!
+                            kind LK_COMMENT == kind LK_PUNCT == or kind LK_ASM == or kind LK_QUOTE == or w.st@ -1 == or not show!
+                            show w.st@ 0 > and if
+                                w.file@ k kind w.file@ k __ll_tok_text w.st@ w.locals@ __ll_step
+                                dup 0 == if w __ll_walk_leave __ll_st_free end w __ll_walk_st!
                             end
                         end
-                        k 1 +
+                        show if rows k da_push w.st@ __ll_st_copy da_push rows! end
+                        next k 1 + == show and if
+                            w.file@ k __ll_leaves? if w __ll_walk_leave __ll_st_free end
+                        end
+                        next k!
                     end
                 end
-                drop
-                st @ if st @ strlist_free end locals @ strlist_free outs if outs strlist_free end
-                rows @
             end
+            # (blocks the body leaves open)
+            while w.block@ do
+                w.block@
+                let b:StackBlock in
+                    b.saved@ __ll_st_free b.result@ __ll_st_free b.before@ __ll_st_free
+                    b.up@ w.block! b hfree
+                end
+            end
+            w.st@ __ll_st_free w.locals@ strlist_free w hfree
+            rows
         end
     end
 end
@@ -1599,6 +2019,17 @@ word __ll_str_local?
     end
 end
 
+#__ll_global_set? [*, addr | len] -> [* | flag]
+# Whether the text is NAME! or NAME+! of a global.
+word __ll_global_set?
+    let a n in
+        n 2 < if 0 ret end
+        a n + 1 - c@ '!' != if 0 ret end
+        a n 1 - ll_find dup 0 < if drop a n 2 - ll_find end
+        dup 0 < if drop 0 else 2 ll_def LD_GLOBAL == end
+    end
+end
+
 #__ll_step [*, file, i, kind, text, text_len, stack | locals] -> [* | stack]
 # The stack after token i (0: not known from here on).
 word __ll_step
@@ -1606,15 +2037,10 @@ word __ll_step
         kind @ LK_STRING == if st @ "addr" strlist_push "len" strlist_push ret end
         kind @ LK_CHAR == if st @ ta @ tn @ strlist_push ret end
         ta @ tn @ __ll_number? if st @ ta @ tn @ strlist_push ret end
-        ta @ tn @ "if" streq ta @ tn @ "do" streq or ta @ tn @ "for" streq or if
-            st @ strlist_len if st @ 1 __ll_pop drop end st @ ret
-        end
-        ta @ tn @ "upto" streq if st @ 1 __ll_pop if st @ "i" strlist_push else 0 end ret end
-        ta @ tn @ "range" streq if st @ 2 __ll_pop if st @ "i" strlist_push else 0 end ret end
         locals @ ta @ tn @ strlist_has? if
             # (a str local: its two cells)
             locals @ ta @ tn @ __ll_str_local? if
-                st @ ta @ tn @ ".ptr" str_cat strlist_push ta @ tn @ ".len" str_cat strlist_push ret
+                st @ ta @ tn @ ".ptr" __ll_name2 strlist_push ta @ tn @ ".len" __ll_name2 strlist_push ret
             end
             st @ ta @ tn @ strlist_push ret
         end
@@ -1629,7 +2055,11 @@ word __ll_step
         ta @ tn @ ll_find
         dup 0 < if drop f @ i @ ll_field_def 1 else 0 end
         let d local in
-            d 0 < if 0 ret end
+            d 0 < if
+                # (a global's setters)
+                ta @ tn @ __ll_global_set? if st @ 1 __ll_pop if st @ else 0 end else 0 end ret
+            end
+            d 2 ll_def dup LD_CONST == swap LD_GLOBAL == or if st @ ta @ tn @ strlist_push ret end
             d ll_effect d ll_def_name __ll_items
             let ins outs ok in
                 ok not if 0 ret end

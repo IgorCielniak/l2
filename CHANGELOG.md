@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: `l2 stack` (and the editors' stack hints) showed `?` after a `for NAME in`, a `defer`, a `match`'s clause, a constant or a global. It follows named loops and the foreach words, defer bodies, clauses with their names and guards, `try`, and the ways of an `if`: a branch starts from the stack the `if` had, and code after a `ret` or `break` has no lines.
 - Fixed: `--preview`'s transformed source left out the definitions compile-time code made in the file (a top-level immediate word's, a macro's) and those with a dash or a dot in their name.
 - Fixed: `import build.sl` in a file next to or under a project's build script (or in the working directory's) took the script for the library ("redefining word main"): a file that defines `main` no longer hides a stdlib module of its name. `./build.sl` still names the script.
 - Fixed: a program built with `--source-embed` whose text, or a module it imports, reads a loop's index (`for NAME in`) had none of its words in eval.

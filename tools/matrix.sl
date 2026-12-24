@@ -18,7 +18,7 @@
 # tools/l2tests/run.sh, all against l2s (selfhost/l2s and its library;
 # the L2 suites).  A test whose build is missing fails
 # (L2_REQUIRE_TARGET=1) instead of passing by being skipped.  --target
-# takes l2s only (l2c, retired, has no matrix).  The exit status is 0 when
+# takes l2s only.  The exit status is 0 when
 # every suite passes, else 1.
 #
 # The suites' nasm is tools/l2tests/nasm_cache.sl (build/l2tests/nasm-cache,
@@ -1174,7 +1174,7 @@ word main
                 m_case_jobs cpus jobs / 1 max !
                 m_verbose ap "verbose" ap_flag? !
                 ap "target" "l2s" ap_get_or "l2s" streq not if
-                    "matrix: --target is l2s (l2c is retired: its matrix is gone)" eputs 2 ret
+                    "matrix: --target is l2s, the only one" eputs 2 ret
                 end
                 strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
                 ap "no-cache" ap_flag? not if use-nasm-cache end

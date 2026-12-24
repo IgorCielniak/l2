@@ -529,7 +529,7 @@ end
 
 # -v's state (vb).
 struct Verbose
-    field kinds int 11      # the asm post-opt's rewrites by kind, in l2c's order
+    field kinds int 11      # the asm post-opt's rewrites by kind (vb-ao+ numbers them)
     field pad int
     field was int 11        # their count before a pass
     field pad2 int

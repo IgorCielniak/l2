@@ -2,7 +2,7 @@ extern eval_program 2 1
 
 import stdlib.sl
 
-# Each eval_program body runs its `main` in main.c's compile-time VM.  The
+# Each eval_program body runs its `main`.  The
 # leading constants make every check depend on exact stack depth, so a word
 # that left an extra item behind would change the printed result.
 word main

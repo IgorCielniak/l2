@@ -1,7 +1,7 @@
 import stdlib.sl
 
 # Compile-time code keeps a value stored in a `with` local as it is: a
-# string, a list, nil (nil read back as 0 in l2c).
+# string, a list, nil (which is not 0).
 
 #keep-nil [*] -> [* | value]
 word keep-nil nil with s in s @ end end compile-only

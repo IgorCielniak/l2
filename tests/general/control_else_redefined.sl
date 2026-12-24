@@ -1,7 +1,7 @@
 # control.sl makes else a control word its definition handles: a later
 # definition of else is that word's handler too (the override is the
-# name's, as l2c's), not the compiler's own else (which l2s ran, and
-# which cannot close control.sl's if frame).
+# name's), not the compiler's own else (which
+# cannot close control.sl's if frame).
 import stdlib.sl
 import control.sl
 

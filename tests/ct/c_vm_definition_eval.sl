@@ -2,7 +2,7 @@ extern eval_program 2 1
 
 import stdlib.sl
 
-# Each eval_program body is parsed and run by main.c's compile-time VM.
+# Each eval_program body is parsed and run at compile time.
 word main
    # ct-definition-prefer-l2-by-name marks an existing definition and
    # pushes 1; the probe injects that flag, so this prints 1.

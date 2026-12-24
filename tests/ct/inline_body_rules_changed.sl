@@ -1,6 +1,6 @@
 # An inline word's body is read with the rewrite rules in force at its
-# definition, as l2c reads it once: its uses after the rules changed copy
-# what they made of it (l2s stopped: it could not read the body again).
+# definition, once: its uses after the rules changed copy
+# what they made of it (the body is not read again).
 import stdlib.sl
 
 #ADD-TW [*] -> [*]

@@ -500,7 +500,7 @@ end
 compile-only
 
 # test, test-each, property and the fixtures open blocks that `end` closes:
-# the compilers' scans ahead for an `end` (an else-if chain's closed by one
+# the compiler's scans ahead for an `end` (an else-if chain's closed by one
 # `end`, a with's) count them as such, so the ends of a test after a word
 # are not taken for the word's.
 #__l2t-register [*] -> [*]

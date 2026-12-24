@@ -15,8 +15,7 @@
 #       # another compiler (with --ab, the other checkout's own is the base's)
 #
 # Each program prints one line; it must be the same with every compiler,
-# checkout and flag set.  (--l2c is taken for old command lines, and
-# changes nothing.)
+# checkout and flag set.
 
 import stdlib.sl
 import str.sl
@@ -124,7 +123,6 @@ end
 word main
     set-root
     "bench_runtime" "Times the runtime benchmarks." ap_new
-    "l2c" 0 "accepted for old command lines: changes nothing" ap_flag
     "n" 'n' "the runs of each program (best of them; default 3)" ap_option
     "flags" 0 "the compiler's flags" ap_option
     "json" 0 "write the results as JSON" ap_option

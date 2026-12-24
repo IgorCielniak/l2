@@ -1,8 +1,7 @@
 # The compiler under test (support.sl's compiler-path) accepts and rejects the
 # L2 scenarios of the compile-time tests as recorded: each scenario of
 # tools/goldens/ct_scenarios.json (its files, and which of them is
-# compiled; taken from the runs of the Python compiler's compile-time
-# tests, tools/test_ct_*.py, gone with it) is built with --emit-asm (parse,
+# compiled) is built with --emit-asm (parse,
 # compile-time code, emission), and the verdict, "accepted" (exit status
 # 0) or "rejected", is the one recorded in
 # tools/goldens/test_c_ct_scenarios.json (l2s's).  A failure names the scenario and the compiler's

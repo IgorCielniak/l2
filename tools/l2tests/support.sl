@@ -1,5 +1,5 @@
-# support - what the suites in tools/l2tests share: the compilers as
-# commands, a run with its exit code, stdout and stderr kept, and a
+# support - what the suites in tools/l2tests share: the compiler as
+# a command, a run with its exit code, stdout and stderr kept, and a
 # scratch directory for each test
 #
 #   import ./support.sl

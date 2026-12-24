@@ -294,7 +294,7 @@ test "--error-limit"
 end
 
 test "columns and lengths count characters"
-    # (é and ñ: two bytes each; the places as the Python compiler gave them)
+    # (é and ñ: two bytes each)
     "chars.sl" "import stdlib.sl\nword main\n    \"é\" drop putti cr\n    0\nend\n" write-scratch
     let pa pn in
         scratch "--check --diagnostics-format json " pa pn str_cat lint-in

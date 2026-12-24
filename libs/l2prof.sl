@@ -83,7 +83,7 @@ word __lp_usage
 
 A program built with --profile writes, every millisecond of its CPU time, a
 sample to l2prof.out in its working directory: the address it runs at and
-the return addresses of the words it is in (l2c and l2s builds; the
+the return addresses of the words it is in (the
 compiler emits a table of how far rsp is from the return address at each
 point of the code, and the profiler walks the stack with it, up to 64
 words deep).  Each address is counted for the word whose code holds it
@@ -94,7 +94,7 @@ those taken in it or in a word it called (each sample once, recursion or
 not).  A chain the walk could not finish starts at \"[unknown]\" in --tree and
 --collapsed (code whose frame is not known: a C function's, a coroutine's
 switch), \"[deeper]\" (past the depth limit) or \"[other stack]\" (a thread's
-or coroutine's own stack).  Profiles of the Python compiler's builds hold the
+or coroutine's own stack).  A profile without a header holds the
 addresses alone (no callers).  `l2 prof FILE [ARGS]` builds, runs and
 reports in one go."
 end
@@ -381,7 +381,7 @@ end
 
 #__lp_load [*, addr | len] -> [*]
 # The samples in the profile (the bytes of l2prof.out): with call chains
-# after the header, else an address a sample (the Python compiler's).
+# after the header, else an address a sample.
 word __lp_load
     8 /
     let a n in

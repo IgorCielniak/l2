@@ -2,7 +2,7 @@ extern eval_program 2 1
 
 import stdlib.sl
 
-# libs/fn.sl through eval_program (main.c's compiler): functions with
+# libs/fn.sl through eval_program: functions with
 # `return`, `let`, assignment and no return, the call syntax `f(x)`, which a
 # language pack's token hook rewrites, and the DSL mode (use-fn-dsl: grammar
 # rewrites owned by its pack).  Each prints 1 for success.

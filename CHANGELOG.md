@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: a space (or another character of the shell's) in `-L DIR` and in `-l`'s name broke the link: `-L "my libs"` made `libs` a file to link.
+- Removed: main.c, the frozen compiler in C (`l2c`) and its library `libl2c`, with what only they used: tools/l2c_main.c, tools/sanitize_sweep.sl, `bench_runtime --l2c` and the Makefile, whose other targets were `./build.sh`'s (`make matrix MATRIX_ARGS="-j 8"` is `./build.sh matrix -- -j 8`). l2s, built from selfhost/seed/l2s, is the compiler.
 - `str>float` reads a number of up to 18 digits (below 2^53, with a power of ten up to 22) with one operation on doubles in place of big integers: `12.3` took 2.7 us, a program reading 2 million such lines 6.0 s and now 0.7 s. The results are the same bits.
 - A call of a `pure` word whose arguments are literals is made at compile time when the word has a `for` loop too (`36 6 power` is `2176782336`): such a word was always called.
 - Fixed: the lint `unused` read an `:asm` body as L2 text, so a quote in one of its comments hid the uses after it (and `ct-file-words` missed names); `unused-import` says nothing of the import of a file with a `preserve` word.

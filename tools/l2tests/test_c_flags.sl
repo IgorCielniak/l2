@@ -21,8 +21,8 @@
 #   --help OPTION text;
 # * --run runs the program and exits with its status, `--` passes it
 #   arguments (--script too); --dbg, --run with --no-artifact are refused;
-#   --check-integrity, --docs and --check work, and the Python compiler's
-#   options (--docs-serve, its daemon's) are unknown;
+#   --check-integrity, --docs and --check work; --docs-serve and the
+#   daemon's options are unknown;
 # * -v alone is level 1, -vv to -vvvv the levels 2 to 4, a level above 4
 #   is refused; --docs-query alone is --docs; --docs FILE lists the words
 #   of FILE and what it imports; the options that print something and
@@ -31,12 +31,12 @@
 #   --fast-build with an optimization level and --hot-words where nothing
 #   is inlined are refused; --check checks every definition's words and the
 #   return stack too, and refuses the options that build or run;
-# * --clean removes the compilers' files from the temp directory (a
+# * --clean removes the compiler's files from the temp directory (a
 #   source's only, when one is given), nothing else, and the directory
 #   when it ends up empty;
 # * options that contradict each other, or mean nothing with the artifact
-#   asked for, are refused (exit status 2, the message both compilers
-#   print), and the combinations that stay allowed build.
+#   asked for, are refused (exit status 2, with a message), and the
+#   combinations that stay allowed build.
 #
 # Each compile runs from the root with --temp-dir SCRATCH/build (before a
 # `--`), as the Python test (tools/test_c_flags.py) ran it.
@@ -523,10 +523,10 @@ test "--clean"
     # (a compile's files for the stems p and q, and others: an object no
     # assembly is beside, a binary, a text, a directory)
     "cl/sub" scratch-path mkdir_p drop
-    "cl/.l2cache/l2c" scratch-path mkdir_p drop
-    "cl/.l2cache/l2c/k.manifest" "" write-scratch 2drop
+    "cl/.l2cache/l2s" scratch-path mkdir_p drop
+    "cl/.l2cache/l2s/k.manifest" "" write-scratch 2drop
     "p.asm" "p.o" "p.lock" "p.ctrun" "p.ctrun.asm" "p.ctrun.o" "p.cfg.dot" "a.out.link_src" "p.part0.asm"
-    "p.part1.o" "p.part0.out" "other.o" "l2c" "notes.txt" "repl.sl" "q.asm" "q.o"
+    "p.part1.o" "p.part0.out" "other.o" "prog" "notes.txt" "repl.sl" "q.asm" "q.o"
     17 for "cl/" 2swap str_cat "" write-scratch 2drop end
     # (SOURCE: only its stem's)
     compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl" scratch-path cmd_arg "x/q.sl" cmd_arg run
@@ -537,7 +537,7 @@ test "--clean"
     compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl" scratch-path cmd_arg run
     assert-ok
     tout "[info] removed 12 files and the build cache from " assert-contains
-    "cl" scratch-path dir-text "l2c\nnotes.txt\nother.o\nsub" assert-str=
+    "cl" scratch-path dir-text "notes.txt\nother.o\nprog\nsub" assert-str=
     # (nothing else in it: the directory goes too)
     "cl2" scratch-path mkdir_p drop
     "cl2/r.asm" "" write-scratch 2drop

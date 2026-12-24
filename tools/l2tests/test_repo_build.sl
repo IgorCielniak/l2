@@ -42,7 +42,7 @@ chmod 755 \"$out\"
 echo \"[info] built $out\"
 " write-scratch 493 chmod ignore
     "mkdir -p t/selfhost/seed t/stdlib/meta t/libs t/tools && mv seed t/selfhost/seed/l2s && cd t && cp '" root str_cat
-    "'/build.sh '" str_cat root str_cat "'/Makefile . && cp '" str_cat root str_cat "'/tools/build_*.sh '" str_cat root str_cat
+    "'/build.sh . && cp '" str_cat root str_cat "'/tools/build_*.sh '" str_cat root str_cat
     "'/tools/bootstrap_l2s.sh tools/ && touch selfhost/l2s.sl selfhost/libl2s.sl selfhost/libl2s_live.sl stdlib/core.sl stdlib/meta/default.sl" str_cat
     " && for f in l2fmt l2cov l2prof l2lsp l2docs lev l2db l2 migrate asm_same matrix gen_man testsuite bench_compile bench_runtime bench_history; do touch tools/$f.sl; done" str_cat
     " && for f in l2fmt l2cov l2prof elf l2lsp lsp tui text tui_ev vt l2editor; do touch libs/$f.sl; done" str_cat
@@ -142,7 +142,7 @@ test "the options, and the arguments of the programs it runs"
     let l in l strlist_len for i in "\n" out str_cat "\n" l i strlist_get str_cat "\n" str_cat assert-contains end end
 end
 
-test "the scripts and make hand over to it"
+test "the scripts hand over to it"
     tree
     "bash tools/build_l2_lib.sh --update" in-tree
     ok out stages "[build] libl2s\n[build] libs\n" str_cat assert-str=
@@ -160,7 +160,4 @@ test "the scripts and make hand over to it"
     ok out "[build] libl2s-full\nbuild/libl2s-full.a\n" assert-str=
     "cp selfhost/seed/l2s s && bash tools/bootstrap_l2s.sh --seed s -o o/l2s --stages st && ls o st && cmp o/l2s selfhost/l2s" in-tree
     ok out stages assert-starts-with out "l2s1\nl2s2\n" assert-contains
-    "make" have? not if "no make" skip-test end
-    "make -s && make -s matrix MATRIX_ARGS='-j 2 --list'" in-tree
-    code 0 assert> out "[build] matrix\nmatrix -j 2 --list\n" assert-ends-with
 end

@@ -123,7 +123,7 @@
 # chooses a running program built with l2s --live, and :patch puts the
 # definition at the cursor into it while it runs.  In such a window i a I A o O type to the program (Esc
 # back to normal mode, Ctrl-\ sends an Esc) and Enter on a line naming a
-# place (FILE:LINE[:COL], as the compilers' errors do) goes there.  :doc
+# place (FILE:LINE[:COL], as the compiler's errors do) goes there.  :doc
 # [WORD] shows a word's effect, place, comment and source in a window.
 #
 # Scripting, in L2: lev is built with libl2s's eval and its word table, so
@@ -20930,7 +20930,7 @@ lines that went off the screen, then the screen.  When the program ends,
 
 In such a window, i a I A o O type to the program (<Esc> goes back to
 normal mode, <C-\\> sends the program an Esc), and <CR> on a line naming
-a place (FILE:LINE or FILE:LINE:COL, as the compilers' errors do) goes
+a place (FILE:LINE or FILE:LINE:COL, as the compiler's errors do) goes
 there, in a window showing a file.  A program's buffer is no file's: :w
 refuses it, and :q refuses its window while the program runs (:q! ends
 it).  :!CMD runs a command in such a window too; :{range}!CMD filters the

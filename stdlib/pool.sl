@@ -51,6 +51,7 @@ word pool_new
         16 +
     end
 end
+must-use
 
 #pool_len [* | pool] -> [* | n]
 # Objects handed out and not released.

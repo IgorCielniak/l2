@@ -48,6 +48,7 @@ const IN_CLOEXEC 524288
 # A new inotify descriptor (nonblocking, close-on-exec), or a negative
 # errno.
 word inotify_new IN_NONBLOCK IN_CLOEXEC bor syscall.inotify_init1 end
+must-use
 
 #inotify_add [*, fd, path_addr, path_len | mask] -> [* | wd]
 # Watches the file or directory for the events in mask: a watch
@@ -59,6 +60,7 @@ word inotify_add
         fd swap mask syscall.inotify_add_watch
     end
 end
+must-use
 
 #inotify_remove [*, fd | wd] -> [* | res]
 # Stops a watch (an IN_IGNORED event for it follows).

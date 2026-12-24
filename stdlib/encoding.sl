@@ -15,14 +15,9 @@ import strbuf.sl
 #hex_encode [*, src_addr, len | dst_addr] -> [*, dst_addr | hex_len]
 # Writes the len bytes at src as 2*len lowercase hexadecimal digits at dst
 # and leaves that string.
-:asm hex_encode {
-    mov rdi, [r12]         ; dst
-    mov rcx, [r12 + 8]     ; len
-    mov rsi, [r12 + 16]    ; src
-    mov [r12 + 16], rdi
-    lea rax, [rcx + rcx]
-    mov [r12 + 8], rax
-    add r12, 8
+:asm hex_encode [*, src:rsi, len:rcx | dst:rdi] -> [*, dst2:r9 | hex_len:r8] {
+    mov r9, rdi
+    lea r8, [rcx + rcx]
     test rcx, rcx
     jz .done
 .loop:

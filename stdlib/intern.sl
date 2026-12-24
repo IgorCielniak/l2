@@ -34,6 +34,7 @@ word intern_new
     dup 16 + 0 !
     dup 24 + 16 !
 end
+must-use
 
 #intern_free [* | tbl] -> [*]
 # Frees the table and its copies.

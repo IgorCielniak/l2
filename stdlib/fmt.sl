@@ -435,7 +435,7 @@ end
 word dprintf
     64 strbuf_new dup >r _fmt_into r>
     let fd sb in
-        fd sb strbuf_str write_all drop
+        fd sb strbuf_str write_all ignore
         sb strbuf_free
     end
 end
@@ -461,7 +461,7 @@ end
 # Writes the formatted text to stdout.
 word printf
     64 strbuf_new dup >r _fmt_into r>
-    dup strbuf_str 1 -rot write_all drop
+    dup strbuf_str 1 -rot write_all ignore
     strbuf_free
 end
 
@@ -469,7 +469,7 @@ end
 # Writes the formatted text to stderr.
 word eprintf
     64 strbuf_new dup >r _fmt_into r>
-    dup strbuf_str 2 -rot write_all drop
+    dup strbuf_str 2 -rot write_all ignore
     strbuf_free
 end
 

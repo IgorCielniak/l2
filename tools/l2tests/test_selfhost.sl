@@ -500,60 +500,113 @@ suite "min"
 before-all boot-min end
 
 @timeout 300000
-#vars-cells [*, seen, dups, addr | len] -> [*]
-# The l2s_vars cells the text's inline :asm words name (`inline :asm NAME
-# { lea rax, [rel l2s_vars + 0xN]`) added to seen; the line of one at the
-# place of another added to dups.
-word vars-cells
-    with seen dups a n in
-        0
-        with i in
-            begin
-                a @ i @ + n @ i @ - "\ninline :asm " index_of
-                dup 0 < if drop break end
-                i @ + 1 + i swap !
-                a @ i @ + n @ i @ - "\n" index_of dup 0 < if drop n @ i @ - end
-                with ll in
-                    a @ i @ + ll @ "{ lea rax, [rel l2s_vars + 0x" index_of
-                    dup 0 >= if
-                        i @ + 29 + 0
-                        with p v in
-                            while a @ p @ + c@ hex_digit_value dup 0 >= do v v @ 16 * rot + ! p p @ 1 + ! end drop
-                            # (text-floor is libl2s's m-nwords on purpose)
-                            seen @ v @ iset_add nip not
-                            a @ i @ + ll @ "inline :asm m-nwords " starts_with? not and if
-                                dups @ a @ i @ + ll @ strbuf_append "\n" strbuf_append drop
-                            end
-                        end
-                    else
-                        drop
-                    end
-                    i i @ ll @ + !
-                end
-            again
+# The cell words that share another's place on purpose, a space around each:
+#   m-nwords (libl2s.sl) is l2s.sl's text-floor: an eval's words start where
+#   the words before its text end.
+const VARS_ALIASES " m-nwords "
+
+#vars-line [*, a, n | i] -> [*, addr | len]
+# The line of the text that byte i is in.
+word vars-line
+    with a n i in
+        a @ i @ "\n" last_index_of 1 +
+        with b in
+            a @ b @ + n @ b @ -
+            2dup "\n" index_of dup 0 >= if nip else drop end
         end
     end
 end
 
-#vars-file [*, seen, dups, path | len] -> [*]
-# vars-cells of the file under the tree.
-word vars-file
-    root-path file_read not if 2drop "" "" str_cat end
-    with seen dups a n in
-        seen @ dups @ a @ n @ vars-cells
-        a @ n @ str_free
+#vars-uses [*, seen, bad, size, addr | len] -> [*]
+# The places of l2s_vars the text names (`l2s_vars + 0xN`): the line of one
+# whose cell ends past size bytes is added to bad, and that of a cell word
+# (`inline :asm NAME ... lea rax, [rel l2s_vars + 0xN]`) at the place of
+# another, which seen has; the others' places are added to seen.
+word vars-uses
+    with seen bad size a n in
+        0
+        with i in
+            while a @ i @ + n @ i @ - "l2s_vars + 0x" index_of dup 0 >= do
+                i @ + 13 + i swap !
+                0 i @
+                with v p in
+                    while a @ p @ + c@ hex_digit_value dup 0 >= do v v @ 16 * rot + ! p p @ 1 + ! end drop
+                    a @ n @ i @ vars-line
+                    with l ln in
+                        v @ 8 + size @ > if
+                            bad @ "past the end: " strbuf_append l @ ln @ strbuf_append "\n" strbuf_append drop
+                        end
+                        l @ ln @ "inline :asm " starts_with?
+                        l @ ln @ "{ lea rax, [rel l2s_vars + 0x" index_of 0 >= and if
+                            seen @ v @ iset_add nip not if
+                                l @ 12 + ln @ 12 - " " split 0 strlist_get
+                                VARS_ALIASES 2swap " " 2swap str_cat " " str_cat index_of 0 < if
+                                    bad @ "taken: " strbuf_append l @ ln @ strbuf_append "\n" strbuf_append drop
+                                end
+                            end
+                        end
+                    end
+                end
+            end drop
+        end
     end
 end
 
-test "l2s_vars: each cell of the compiler's sources at a place of its own"
-    4096 iset_new 256 strbuf_new
-    with seen dups in
-        seen @ dups @ "selfhost/l2s.sl" vars-file
-        seen @ dups @ "selfhost/l2s_ssa.sl" vars-file
-        seen @ dups @ "selfhost/libl2s.sl" vars-file
-        dups @ strbuf_str "" assert-str=
+#vars-size [*] -> [* | n]
+# The bytes l2s.sl reserves for l2s_vars.
+word vars-size
+    "selfhost/l2s.sl" root-path file_read assert-true
+    2dup "l2s_vars: resb 0x" index_of
+    with a n i in
+        i @ 0 >= assert-true
+        0 i @ 17 +
+        with v p in
+            while a @ p @ + c@ hex_digit_value dup 0 >= do v v @ 16 * rot + ! p p @ 1 + ! end drop
+            a @ n @ str_free
+            v @
+        end
+    end
+end
+
+test "l2s_vars: each cell of the compiler's sources at a place of its own, inside it"
+    4096 iset_new 256 strbuf_new vars-size
+    with seen bad size in
+        "selfhost" root-path listdir
+        with dl in
+            dl @ dl_len upto
+                dl @ swap dl_name
+                2dup ".sl" ends_with? if
+                    "selfhost/" 2swap str_cat root-path file_read assert-true
+                    with a n in
+                        seen @ bad @ size @ a @ n @ vars-uses
+                        a @ n @ str_free
+                    end
+                else 2drop end
+            end
+            dl @ dl_free
+        end
+        bad @ strbuf_str "" assert-str=
         # (and some there: the pattern still finds them)
-        seen @ iset_len 100 > assert-true
+        seen @ iset_len 1000 > assert-true
+    end
+end
+
+test "l2s_vars: what the check finds"
+    64 iset_new 64 strbuf_new
+    with seen bad in
+        seen @ bad @ 0x20
+        "x
+inline :asm a [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8] } ;
+inline :asm b { lea rax, [rel l2s_vars + 0x18]
+inline :asm m-nwords [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18] } ;
+    mov rax, [rel l2s_vars + 0x8]
+inline :asm c [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8] } ;
+    mov rax, [rel l2s_vars + 0x20]" vars-uses
+        bad @ strbuf_str
+        "taken: inline :asm c [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8] } ;
+past the end:     mov rax, [rel l2s_vars + 0x20]
+" assert-str=
+        seen @ iset_len 2 assert=
     end
 end
 
@@ -1118,7 +1171,7 @@ word md-outputs
         while re @ t @ tn @ pos @ regex_search_from do
             re @ 0 regex_group nip pos swap !
             re @ t @ 1 group trim to_lower
-            2dup "l2" streq 2swap "sl" streq or if
+            2dup "l2" streq -rot "sl" streq or if
                 re @ t @ 2 group strip-nl
                 2dup "^\\s*(?:#\\s*)?(?:docs:skip-check|l2-test:skip)\\b" REGEX_MULTILINE REGEX_ICASE bor
                 re-search? if 2drop else

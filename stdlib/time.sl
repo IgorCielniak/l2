@@ -6,10 +6,9 @@ import arr.sl
 #nanosleep [* | ts_ptr] -> [*]
 # Sleeps for the struct timespec (seconds, nanoseconds) at ts_ptr
 # (nanosleep); a signal can end the sleep early.
-:asm nanosleep [* | ts_ptr:r14] -> [*] {
+:asm nanosleep [* | ts_ptr:rdi] -> [*] {
     ; nanosleep(ts_ptr, NULL)
     mov rax, 35
-    mov rdi, r14
     xor rsi, rsi
     syscall
 }
@@ -59,29 +58,19 @@ import arr.sl
 
 #monotonic_ns [*] -> [* | nanoseconds]
 # The CLOCK_MONOTONIC time in nanoseconds, or a negative errno.
-:asm monotonic_ns {
+:asm monotonic_ns [*] -> [* | ns:rax] {
     sub rsp, 16
-
     mov rax, 228            ; clock_gettime
     mov rdi, 1              ; CLOCK_MONOTONIC
     mov rsi, rsp
     syscall
-
     cmp rax, 0
     jl .clock_fail
-
     mov rax, [rsp]
     imul rax, rax, 1000000000
     add rax, [rsp + 8]
-    add rsp, 16
-    sub r12, 8
-    mov [r12], rax
-    ret
-
 .clock_fail:
     add rsp, 16
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
@@ -99,7 +88,7 @@ import arr.sl
 
 #realtime [*] -> [*, seconds | nanoseconds]
 # The wall clock (CLOCK_REALTIME): seconds since 1970 and nanoseconds.
-:asm realtime {
+:asm realtime [*] -> [*, seconds:rax | ns:rcx] {
     sub rsp, 16
     mov rax, 228            ; clock_gettime
     xor edi, edi            ; CLOCK_REALTIME
@@ -108,9 +97,6 @@ import arr.sl
     mov rax, [rsp]
     mov rcx, [rsp + 8]
     add rsp, 16
-    sub r12, 16
-    mov [r12 + 8], rax
-    mov [r12], rcx
 }
 ;
 

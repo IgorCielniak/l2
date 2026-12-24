@@ -186,6 +186,22 @@
     program.parsed, program.checked, program.emitted and program.built
     are in reference.md, "Programs that watch their own compilation".
 
+  ct-program-defs    [*] -> [* | list]
+  ct-program-types   [*] -> [* | list]
+  ct-program-imports [*] -> [* | list]
+  ct-program-files   [*] -> [* | list]
+  ct-def-callees     [* | handle] -> [* | list]
+  ct-def-callers     [* | handle] -> [* | list]
+  ct-def-reached?    [* | handle] -> [* | flag]
+  ct-def-own?        [* | handle] -> [* | flag]
+    The program as a handler of a program.* event finds it: its
+    definitions (handles), types (maps {name form size align file line
+    fields}), imports ({path resolved file line own?}) and files (paths);
+    the definitions one calls and those that call it, whether the program
+    gets to it, and whether it is in one of the program's own files. An
+    error while the program is still being read. See reference.md, "The
+    program model"; --emit-model FILE writes it as JSON.
+
   Every compiler error is published twice with the same payload:
   first as compiler.error.<category> (for example
   compiler.error.parser_error), then as compiler.error. The payload

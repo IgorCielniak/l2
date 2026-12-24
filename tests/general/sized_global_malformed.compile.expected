@@ -4,6 +4,6 @@ error[ct-parser-error-raised]: sized_global needs a size, a number of bytes
   4 | sized_global buf 12x
     | ^^^^^^^^^^^^
     | = note: compile-time stack: sized_global -> ct-parser-error
-    | = note: raised by compile-time code at: stdlib/gvars.sl:121:83
+    | = note: raised by compile-time code at: stdlib/gvars.sl:123:83
 
 1 error(s) emitted

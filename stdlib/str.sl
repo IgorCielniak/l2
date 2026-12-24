@@ -190,6 +190,7 @@ end
 #strlist_new [*] -> [* | sl]
 # An empty string list.
 word strlist_new 16 da_new end
+must-use
 
 #strlist_push [*, sl, addr | len] -> [* | sl]
 # Adds a string at the end (the list may move: use the one returned).

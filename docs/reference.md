@@ -229,7 +229,7 @@ end
 | `inline word NAME ... end` | every call gets a copy of the body; the word itself is emitted only when its address is taken (`&NAME`) or it is `main` (a recursive inline word is an error). A `ret` or `?ret` in it leaves the inline word only, as when it is called: the frames and loops it opened are left, its defers run, and the caller goes on after the use |
 | `preserve word ...`, `inline preserve word ...`, `preserve :asm ...` | the word is emitted even when nothing calls it (for `&NAME`, `--word-table`, C callers) |
 | `word ... end noinline` | the word is never inlined automatically (see the README's optimization levels) |
-| `word ... end must-use`, `:asm ... ; must-use` | its result must be used: `-W must-use` warns where a drop (`drop`, `2drop`) right after a call throws it away, and `--check` makes that an error; `ignore` drops it on purpose (the stdlib's I/O, file, network and process words returning a negative errno are marked so) |
+| `word ... end must-use`, `:asm ... ; must-use` | its result must be used: a drop (`drop`, `2drop`) right after a call throws it away, which is a warning (`-W no-must-use` turns it off) and an error under `--check`; `ignore` drops it on purpose (marked so in the stdlib: the I/O, file, network, process, descriptor and thread words that return a negative errno, and those that allocate what they return: `alloc`, `halloc`, `strbuf_new`, `da_new`, `gen_new`, ...) |
 | `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect comment and the run ends in a million ops; at `-O3` its calls with the same arguments are made once, and out of a loop that is sure to make them |
 | `word ... end noreturn`, `:asm ... ; noreturn` | a call of the word ends its path: the stack effect check, `--check-rstack` and the `unreachable` lint go no further (the stdlib's `exit`, `die`, `abort` and `abort_msg` are marked so) |
 | `word ... end returns-twice`, `:asm ... ; returns-twice` | a call of the word may be gone on from again later, with the registers put back (as C's `setjmp`: core's `get_addr`, except.sl's `try`); `-O3` compiles a word calling it with its stacks in memory across the call, or as `-O2` does when the code after the call reads a value made before it or the call is inside a `with` block |
@@ -427,6 +427,34 @@ of its own over `int`.
 - A program that defines a word named `kind` or `as` keeps it: from there on the name is
   that word. A local named `as` or `kind` is the local inside its block.
 
+The stack check knows the kinds of the cells it follows, through locals, branches, loops
+and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
+
+| Asked for | What fits |
+|---|---|
+| no kind, `any` | everything (and a value whose kind is not known fits everywhere) |
+| `int`, `byte`, `flag` | each other, a number literal |
+| `ptr` | an address of any kind, the literal 0 |
+| a struct's or variant's name | that one, `ptr`, the literal 0; not another struct's |
+| `float` | `float`, the literal 0 |
+| `kind Fd int` | `Fd`, a number literal; not an `int` (`n as Fd` says it is one) |
+| an `enum`'s name | its own; a `bits` type's also the literal 0 |
+| a tuple | its own cells, or cells that fit its parts; not another tuple of a name |
+
+- An output with an input's name has that input's kind: `#pass [* | x] -> [* | x]` of a
+  `Point` leaves a `Point`. An input with a kind keeps it when the argument's is not known.
+- A field's words have its type's: `Point.x@` takes a `Point` and leaves an `int`, a `float`
+  (`f32`, `f64`), a `ptr` or a `byte` (`u8`); one given by a width (`field x 8`) has none.
+- A `let` or `with` name without a kind has that of what is stored in it.
+- `+ - *` and the other integer operators warn on a float, on two addresses (their
+  difference is an `int`) and on two different kinds; an address and an offset make a `ptr`.
+  Comparisons take two of a family, or a literal. `if`, `while` and `for` warn on a float.
+- Compile-time words, words whose effect varies (`...`) and those the stack check gives up
+  on are not checked.
+
+`-W no-kinds` turns the warnings off, `--check` makes them errors, and they go with the
+stack check (`--no-stack-check`).
+
 `l2s --emit-kinds FILE` lists a program's kinds, a line each: `NAME FORM BASE CELLS PARTS`
 (`Span tuple Span 2 ptr,int`). A wrong declaration or an unknown name in a `kind`, a `let`
 or after `as` is `error[parser-kind-invalid]`.
@@ -579,7 +607,8 @@ end
 ### Globals
 
 `stdlib/gvars.sl` (not imported by `stdlib.sl`) defines `global NAME`, an 8-byte
-variable, and `sized_global NAME BYTES`. Both start zeroed. They are top-level
+variable, and `sized_global NAME BYTES`. Both start zeroed, at an address that is
+a multiple of 8 (so either can hold a mutex of `threads.sl`). They are top-level
 forms, and each defines three words:
 
 | Word | Effect |
@@ -1315,6 +1344,8 @@ call), one instruction per defer and six at each way out; other scopes cost noth
 beyond their defers' code. `r@` in a loop body with such a
 frame reads the frame, not the counter: name the index (`for i in`). An -O3 build
 compiles a word with a linked scope as -O2 does. Compile-time code has no defer.
+`gen_free` of a generator suspended in a scope runs the scope's defers too, so a call of
+`gen_yield` counts as one that may throw.
 `l2 migrate --rule defer` writes the old defer.sl's `func NAME ... fend` and `&W defer`
 as words and defer blocks.
 
@@ -1898,9 +1929,12 @@ A compile publishes four events a program's own compile-time code can handle
 | Event | Published | Payload |
 |---|---|---|
 | `program.parsed` | the input is read; a handler may add source | `round` (1, 2, ...), `added`: the handles of the definitions the last round's source made (none in round 1) |
-| `program.checked` | the stack effects are checked, before the optimizer; a handler may warn or fail | `round`, `warnings`: how many there were |
-| `program.emitted` | the program's code is made and what nothing uses dropped (not with `--check`) | `words`: the definitions with code in it, `bytes`: the size of its assembly |
-| `program.built` | the artifact is written (not with `--check`, `--no-artifact` or an `--emit-` option) | `artifact`: its path, `kind`: `exe`, `shared`, `static`, `obj` or `module` |
+| `program.checked` | the stack effects are checked, before the optimizer; a handler may warn or fail | `round`, `warnings`: how many there were, `last` |
+| `program.emitted` | the program's code is made and what nothing uses dropped (not with `--check`) | `words`: the definitions with code in it, `bytes`: the size of its assembly, `last` |
+| `program.built` | the artifact is written (not with `--check`, `--no-artifact` or an `--emit-` option) | `artifact`: its path, `kind`: `exe`, `shared`, `static`, `obj` or `module`, `last` |
+
+`last` is 1 when no other phase of this compile follows (`program.checked` with
+`--check`, `program.emitted` when no artifact is built, `program.built`).
 
 `ct-program-add-source [* | text]` adds source to the program, in a
 `program.parsed` handler only. Once the handlers have run, what they added is read
@@ -1930,6 +1964,66 @@ word main answer puti cr 0 end
 ```output
 42
 ```
+
+### The program model
+
+In a handler of these events the program can be read. A definition is the handle
+`ct-definition-get` and the `ct-def-` words take (`ct-def-name`, `ct-def-effect`,
+`ct-def-tokens`, ...).
+
+| Word | Effect | Gives |
+|---|---|---|
+| `ct-program-defs` | `[*] -> [* \| list]` | the program's definitions, one for each name: by file, in the order the files were read, then by line |
+| `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type}`, an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
+| `ct-program-imports` | `[*] -> [* \| list]` | the imports: maps `{path resolved file line own?}` |
+| `ct-program-files` | `[*] -> [* \| list]` | the paths of the files read, the program's own first |
+| `ct-def-callees` | `[* \| h] -> [* \| list]` | the definitions it calls, each once, by their first call |
+| `ct-def-callers` | `[* \| h] -> [* \| list]` | the definitions that call it |
+| `ct-def-reached?` | `[* \| h] -> [* \| flag]` | whether the program gets to it from `main`: by the calls as they were read, from `program.emitted` on by those the optimizer left |
+| `ct-def-own?` | `[* \| h] -> [* \| flag]` | whether it is in one of the program's own files (not the stdlib's) |
+
+While the program is still being read they are errors (`ct-argument-invalid`).
+
+```l2
+import stdlib.sl
+
+#list-calls [* | event] -> [*]
+# Prints what each of the program's own words calls, before the program is
+# optimized.
+word list-calls
+  drop
+  ct-program-defs let defs in
+    defs list-length for i in
+      defs i list-get let d in
+        d ct-def-own? if d ct-def-reached? else 0 end if
+          d ct-def-name " calls" string-append
+          d ct-def-callees let cs in
+            cs list-length for k in " " string-append cs k list-get ct-def-name string-append end
+          end
+          puts
+        end
+      end
+    end
+  end
+end on-event "program.checked"
+
+word square dup * end
+word main 3 square drop 0 end
+```
+
+```sh
+$ l2s calls.sl --check
+square calls dup *
+main calls square drop
+```
+
+`--emit-model FILE` writes the same as one JSON object, `{"defs": [...], "types":
+[...], "imports": [...]}`, once the checks are done (`--check --emit-model FILE`
+writes nothing else). A definition there is `{name kind file line own? in out
+effect made_by}`: `in` and `out` the cells it takes and leaves (null when they are
+not known), `effect` its effect comment, and `made_by` `{name file line column}`,
+the word, macro or struct in the source that made it, for one that is not written
+in a file.
 
 Handlers run in the order they were subscribed. An error in one ends the compile
 with exit status 1 and names the handler and its event; nothing is built, except in
@@ -2425,7 +2519,7 @@ effect comment.
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
 | `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |
-| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
+| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |

@@ -215,7 +215,7 @@ word main 1 2 ways puti cr 20 0 ways puti cr 3 0 ways puti cr 0 end
                 src srcn nm nmn scratch-path "-O3" compile
                 nm nmn scratch-path stdout-of "3\n0\n3\n" assert-str=
                 src srcn nm nmn ".asm" str_cat scratch-path "-O3 --emit-asm" compile
-                nm nmn ".asm" str_cat read-scratch "w_ways" "w_main:" body
+                nm nmn ".asm" str_cat read-scratch "_ways:" "w_main:" body
             end
         end
     end
@@ -345,6 +345,39 @@ end
     end
 end
 
+test "-O3 --o3-fallbacks lists the words compiled as at -O2"
+    "fb.sl" "import stdlib.sl
+word sq dup * end
+#raw [*, fd, addr, len | nr] -> [* | result]
+word raw 3 swap syscall end
+word main 1 \"hi\\n\" 1 raw drop 3 sq puti cr 0 end
+" write-scratch
+    let src srcn in
+        l2s src srcn cmd_arg "-O3 --o3-fallbacks --no-cache -o" args "fb" scratch-path cmd_arg run
+        "compiling with -O3 --o3-fallbacks" ok
+        err "fb.sl:4: 'raw' is compiled as at -O2: a syscall whose number or count is not known\n" assert-contains
+        err "[info] -O3: 1 of 3 words compiled as at -O2\n" assert-contains
+        err "'sq'" assert-not-contains
+        "fb" scratch-path stdout-of "hi\n9\n" assert-str=
+        # (a plain build is quiet)
+        l2s src srcn cmd_arg "-O3 --no-cache -o" args "fb" scratch-path cmd_arg run
+        "compiling with -O3" ok
+        out+err "as at -O2" assert-not-contains
+        l2s src srcn cmd_arg "-O3 --o3-fallbacks --no-peephole --no-cache -o" args "fb" scratch-path cmd_arg run
+        "compiling with --no-peephole" ok
+        err "[info] -O3: this build's options compile every word as at -O2\n" assert-contains
+        l2s src srcn cmd_arg "-O2 --o3-fallbacks -o" args "fb" scratch-path cmd_arg run
+        code 2 assert=
+        err "[error] --o3-fallbacks needs -O3" assert-contains
+    end
+    "ok.sl" "import stdlib.sl\nword main 3 puti cr 0 end\n" write-scratch
+    let src srcn in
+        l2s src srcn cmd_arg "-O3 --o3-fallbacks --no-cache -o" args "fb" scratch-path cmd_arg run
+        "a program without any" ok
+        err "[info] -O3: none of 1 words is compiled as at -O2\n" assert-contains
+    end
+end
+
 # (gcd2 is small: put in place, but where its call merges with another;
 # dm divides: not moved out of a loop that may not make it (maybe: in some
 # rounds), or may do something else first (late))
@@ -414,6 +447,39 @@ word main 16 alloc dup 16 0 memset dup 10 f puti cr 16 free 0 end
         "am.asm" read-scratch "wr_f" "w_main:" body
         # (memmove declares its operands: called on registers)
         "call wr_memmove\n    movzx r10, byte [r10]" assert-contains
+    end
+end
+
+test "-O3: an :asm word's operand in rbx or r14 leaves the caller's value there alone"
+    # (declared, by its body's loads, and moved only: a caller called on
+    # registers keeps its sum in one of them)
+    "rb.sl" "import stdlib.sl
+:asm da [*, a:rbx | b:rax] -> [* | c:rax] { lea rax, [rax + rbx*2] } ;
+:asm db [*, a:r14 | b:rax] -> [* | c:rax] { lea rax, [rax + r14*2] } ;
+:asm three [*, a:rcx, b:rbx | c:rax] -> [*, a, b, c, a, b | c] { } ;
+inline :asm ua {
+    mov rax, [r12]
+    mov rbx, [r12 + 8]
+    add r12, 8
+    lea rax, [rax + rbx*2]
+    mov [r12], rax
+} ;
+word fa 0 swap for r@ da 1023 band end end noinline
+word fb 0 swap for r@ db 1023 band end end noinline
+word fc 0 swap for r@ ua 1023 band end end noinline
+word fd 0 swap for 1 2 r@ three + + 2swap drop drop nip + end end noinline
+word sums 0 with s in 4 for r@ fa r@ fb + r@ fc + r@ fd + s @ + s swap ! end s @ end end noinline
+word main sums puti cr 0 end
+" write-scratch
+    let src srcn in
+        src srcn "rb0" scratch-path "-O0" compile
+        "rb0" scratch-path cmd_new run
+        out str_copy
+        let want wantn in
+            src srcn "rb3" scratch-path "-O3" compile
+            "rb3" scratch-path cmd_new run
+            out want wantn assert-str=
+        end
     end
 end
 

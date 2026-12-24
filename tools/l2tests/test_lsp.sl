@@ -467,6 +467,54 @@ test "diagnostics and their quick fixes"
     "{\"range\":{\"start\":{\"line\":3,\"character\":13},\"end\":{\"line\":3,\"character\":18}},\"newText\":\"puti\"}" assert-contains
 end
 
+test "words compile-time code made: hover, definition and completion"
+    begin-session
+    "ws/made.sl" "import stdlib.sl
+word mk ct-parser-consume token-lexeme let n in
+    \"word \" n string-append \".show 1 + end const \" string-append n string-append \".max 9\" string-append \"<mk>\" ct-tokenizer-run list>syntax emit
+end end immediate compile-only
+# Of points.
+mk Point
+word main 1 Point.show Point.max + end
+" write-scratch 2drop
+    "made.sl" open-doc
+    # (asked before the compiler has run: not known yet)
+    2 "textDocument/hover" "made.sl" 6 14 at request
+    3 "textDocument/codeAction" "{\"textDocument\":" "made.sl" doc str_cat
+    ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}},\"context\":{\"diagnostics\":[]}}"
+    str_cat request
+    4 "textDocument/hover" "made.sl" 6 14 at request
+    5 "textDocument/hover" "made.sl" 6 25 at request
+    6 "textDocument/definition" "made.sl" 6 14 at request
+    7 "textDocument/completion" "made.sl" 6 14 at request
+    8 "textDocument/documentSymbol" "{\"textDocument\":" "made.sl" doc str_cat "}" str_cat request
+    end-session
+    2 result "made by" assert-not-contains
+    4 result "Point.show [* | a] -> [* | x]" assert-contains
+    4 result "made by `mk` at made.sl:6" assert-contains
+    5 result "Point.max [*] -> [* | x]" assert-contains
+    6 result "\"line\":5,\"character\":0" assert-contains
+    7 result "\"label\":\"Point.show\"" assert-contains
+    8 result "Point.show" assert-not-contains
+end
+
+test "a failed compile keeps the words the last good one made"
+    begin-session
+    "ws/keep.sl" "import stdlib.sl\nword mk \"word made 1 end\" \"<mk>\" ct-tokenizer-run list>syntax emit end immediate compile-only\nmk\nword main made end\n" write-scratch 2drop
+    "keep.sl" open-doc
+    2 "textDocument/codeAction" "{\"textDocument\":" "keep.sl" doc str_cat
+    ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}},\"context\":{\"diagnostics\":[]}}"
+    str_cat request
+    "textDocument/didChange" "{\"textDocument\":{\"uri\":" "keep.sl" uri-of quoted str_cat
+    ",\"version\":2},\"contentChanges\":[{\"range\":{\"start\":{\"line\":3,\"character\":14},\"end\":{\"line\":3,\"character\":14}},\"text\":\" if\"}]}" str_cat notify
+    3 "textDocument/codeAction" "{\"textDocument\":" "keep.sl" doc str_cat
+    ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}},\"context\":{\"diagnostics\":[]}}"
+    str_cat request
+    4 "textDocument/hover" "keep.sl" 3 12 at request
+    end-session
+    4 result "made by `mk` at keep.sl:3" assert-contains
+end
+
 test "ranged changes"
     begin-session
     "main.sl" open-doc

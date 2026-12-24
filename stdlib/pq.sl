@@ -36,6 +36,7 @@ word pq_new_in
         dup 32 + a !
     end
 end
+must-use
 
 #pq_new [*] -> [* | pq]
 # A new, empty queue with room for 8 entries (it grows as needed); free
@@ -48,6 +49,7 @@ word pq_new
     dup 24 + 0 !
     dup 32 + 0 !
 end
+must-use
 
 #pq_allocator [* | pq] -> [* | A]
 # The allocator the queue's memory comes from (0: blk.sl's).

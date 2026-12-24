@@ -749,6 +749,12 @@ test "expressions: precedence, %define from its line on, escapes in `...` consta
     "6447201\n43459\n1857\n1089\n10\n-6\n21\n26\n5\n32\n64\n8\n-6\n2\n1\n" assert-str=
 end
 
+test "a %define's value with equ in it makes its line an equ"
+    compiler-path "the compiler under test" require
+    "import stdlib.sl\n:asm zz {\n%define MKEQ EQU\nzk MKEQ 41\n    mov rax, zk + 1\n    sub r12, 8\n    mov [r12], rax\n}\n;\nword main zz puti cr 0 end\n"
+    native-run "42\n" assert-str=
+end
+
 #data-program [*] -> [*, addr | len]
 # Strings and alignments in .data (zq, 16-aligned), and a main printing
 # its first 57 bytes, one a line.

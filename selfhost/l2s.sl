@@ -61201,19 +61201,32 @@ word rc-pp-lits
 end
 
 #rc-refs [* | label] -> [* | count]
-# The jumps (and jumps when 0) to it.
-word rc-refs
-    0
-    with l c in
-        rc-wn @ for
-            rc-wn @ r@ - rc-op
-            with o in
-                o @ @ dup 8 == swap 9 == or if o @ 8 + @ l @ == if c c @ 1 + ! end end
-            end
-        end
-        c @
-    end
-end
+# The jumps (and jumps when 0) to it, in the ops a pass reads (rc-wp,
+# rc-wn).
+:asm rc-refs {
+    mov rdx, [r12]
+    mov rsi, [rel l2s_vars + 0x2140]
+    mov rcx, [rel l2s_vars + 0x2148]
+    xor eax, eax
+.next:
+    test rcx, rcx
+    jle .done
+    mov r8, [rsi]
+    cmp r8, 8
+    je .jump
+    cmp r8, 9
+    jne .skip
+.jump:
+    cmp [rsi + 8], rdx
+    jne .skip
+    inc rax
+.skip:
+    add rsi, 32
+    dec rcx
+    jmp .next
+.done:
+    mov [r12], rax
+} ;
 
 #rc-and-branch [*] -> [* | flag]
 # `branch_zero Lf, c2..., jump Le, Lf:, 0, Le:, branch_zero Lx`
@@ -63216,6 +63229,9 @@ end
 # rc-slot, its time the definition's emission, counted as the code from
 # its ops', the assembly pass's and (-O3) the SSA form's.
 word tr-slot
+    # (the SSA form's setup and its plan of register calls, made at its
+    # first definition: a phase of its own)
+    ssa-on? if ssa-ready @ not if "SSA setup and register plan" tr-in ssa-setup tr-out end end
     with e in
         tr @ 176 + @ tr @ 192 + @ tr-tsc
         with p0 a0 t0 in
@@ -63980,16 +63996,41 @@ word dce-name
     end
 end
 
+inline :asm dce-cls { lea rax, [rel l2s_vars + 0x4730]
+    sub r12, 8
+    mov [r12], rax
+} ;      # 256 bytes, 1 for a label's (dce-label-char?), made once
+
+#dce-cls-init [*] -> [*]
+# dce-cls made.
+word dce-cls-init
+    dce-cls @ if ret end
+    256 halloc dup 0 == if "out of memory" l2s-die end
+    with t in
+        0
+        with c in
+            while c @ 256 < do
+                c @ '0' >= c @ '9' <= and c @ 'a' >= c @ 'z' <= and or c @ 'A' >= c @ 'Z' <= and or
+                c @ '_' == or c @ '$' == or c @ '.' == or c @ '@' == or c @ '?' == or
+                t @ c @ + swap c!
+                c c @ 1 + !
+            end
+        end
+        dce-cls t @ !
+    end
+end
+
 #dce-next-name [*, addr, n, i | strip] -> [*, s | len]
-# The next run of label bytes (dce-label-char?) from i that dce-name may
-# take (3 bytes or more, from a w or an L), skipping from a ; to the end
-# of its line when strip; s = n at the end.
+# The next run of label bytes (dce-label-char?, dce-cls) from i that
+# dce-name may take (3 bytes or more, from a w or an L), skipping from a ;
+# to the end of its line when strip; s = n at the end.
 :asm dce-next-name {
     mov r10, [r12]
     mov rcx, [r12 + 8]
     mov rdx, [r12 + 16]
     mov rsi, [r12 + 24]
     add r12, 16
+    mov r11, [rel l2s_vars + 0x4730]
 .top:
     cmp rcx, rdx
     jae .none
@@ -64011,26 +64052,8 @@ end
     cmp rcx, rdx
     jae .end
     movzx eax, byte [rsi + rcx]
-    lea r9d, [rax - 48]
-    cmp r9d, 10
-    jb .more
-    mov r9d, eax
-    or r9d, 32
-    sub r9d, 97
-    cmp r9d, 26
-    jb .more
-    cmp al, 95
-    je .more
-    cmp al, 36
-    je .more
-    cmp al, 46
-    je .more
-    cmp al, 64
-    je .more
-    cmp al, 63
-    je .more
-    jmp .end
-.more:
+    cmp byte [r11 + rax], 0
+    je .end
     inc rcx
     jmp .run
 .end:
@@ -64064,6 +64087,7 @@ end
 # The names in the text read (after a ; on a line, not
 # when strip).
 word dce-scan
+    dce-cls-init
     with a n strip in
         0
         begin
@@ -66511,9 +66535,21 @@ end
     xor ecx, ecx
     mov r8, -1
 .scan:
+    test ecx, ecx
+    jnz .scanq
+.fast:
     cmp rdi, rdx
     jae .eol
     movzx eax, byte [rdi]
+    test byte [r9 + rax], 32
+    jnz .special
+    inc rdi
+    jmp .fast
+.scanq:
+    cmp rdi, rdx
+    jae .eol
+    movzx eax, byte [rdi]
+.special:
     cmp al, 10
     je .eol
     test ecx, ecx
@@ -66935,6 +66971,29 @@ end
     mov [r12], rax
 } ;
 
+#oa-anyin [*, a, n | table] -> [* | flag]
+# A byte of the text is marked (not 0) in the table of 256 bytes.
+:asm oa-anyin {
+    mov rdi, [r12]
+    mov rcx, [r12 + 8]
+    mov rsi, [r12 + 16]
+    add r12, 16
+    xor eax, eax
+.next:
+    test rcx, rcx
+    jz .done
+    movzx edx, byte [rsi]
+    cmp byte [rdi + rdx], 0
+    jne .yes
+    inc rsi
+    dec rcx
+    jmp .next
+.yes:
+    mov eax, 1
+.done:
+    mov [r12], rax
+} ;
+
 #oa-skipsp [*, a | e] -> [* | a']
 # Past the spaces and tabs at a.
 :asm oa-skipsp {
@@ -67304,7 +67363,8 @@ end
 # The tables made (once) and the classes of bytes: 1 a label's first
 # byte (a letter, _ . $ ? @), 2 a label's (and digits, # ~), 4 space (C's
 # isspace), 8 a %define's name (letters, digits, _), 16 the first of a
-# label in a difference (a letter, _ . $ ?).
+# label in a difference (a letter, _ . $ ?), 32 one a line's scan stops at
+# (a newline, ; and the quotes).
 word oa-init
     oa-mtab @ if ret end
     512 halloc dup 512 0 memset_bytes oa-cls swap !
@@ -67320,6 +67380,7 @@ word oa-init
                 c @ 32 == c @ 9 >= c @ 13 <= and or if 4 bor end
                 alpha @ c @ '0' >= c @ '9' <= and or c @ '_' == or if 8 bor end
                 alpha @ c @ '_' == or c @ '.' == or c @ '$' == or c @ '?' == or if 16 bor end
+                c @ 10 == c @ ';' == or c @ 39 == or c @ 34 == or c @ 96 == or if 32 bor end
             end
             oa-cls @ c @ + swap c!
         end
@@ -69530,6 +69591,7 @@ end
 word oa-scope! oa-scope swap ! end
 
 global oa-here-n     # the labels made for $ so far (the last one's number)
+global oa-dfirst     # 256 bytes: the first bytes of the %defines' names (1 each)
 global oa-hbuf       # a buffer (address, length, room): a line, its $ replaced
 
 #oa-dollar [*, a, n, na | nn] -> [* | kind]
@@ -69537,6 +69599,8 @@ global oa-hbuf       # a buffer (address, length, room): a line, its $ replaced
 # section's start), 0: neither ($NAME and $HEX are a name and a number).
 # With a name (nn > 0), the text is appended to oa-hbuf, each $ that name.
 word oa-dollar
+    # (no $ at all: the usual line, without the scan)
+    dup 0 == if 2over '$' oa-chr 0 < if 2drop 2drop 0 ret end end
     0 0 0
     with a n na nn i q found in
         while i @ n @ < do
@@ -69735,6 +69799,8 @@ end
 # (whole words; of two of a name, the last before the line).
 word oa-subst
     with a n in
+        # (no byte a %define's name starts with: no name in it)
+        a @ n @ oa-dfirst @ oa-anyin not if a @ n @ ret end
         0
         oa-defs @ oa-defs 8 + @ +
         oa-defs @
@@ -69780,6 +69846,21 @@ word oa-subst
     end
 end
 
+#oa-equ-in? [*, a | n] -> [* | flag]
+# The text has equ in it (in any case).
+word oa-equ-in?
+    with a n in
+        0
+        with i in
+            while i @ 3 + n @ <= do
+                a @ i @ + 3 oa-key "equ" oa-key == if 1 ret end
+                i i @ 1 + !
+            end
+        end
+        0
+    end
+end
+
 #oa-pre [*, a | n] -> [*]
 # A %define, %line or another preprocessor line (before the rest).
 word oa-pre
@@ -69796,6 +69877,11 @@ word oa-pre
                     dup na @ ! dup 8 + nb @ na @ - !
                     nb @ a @ n @ + nb @ - oa-trim rot dup 24 + rot ! 16 + swap !
                     oa-defs 8 + dup @ 32 + !
+                    oa-dfirst @ 0 == if 256 halloc dup 0 == if "out of memory" l2s-die end dup 256 0 memset_bytes oa-dfirst! end
+                    oa-dfirst @ na @ c@ + 1 c!
+                    # (a value with equ in it can make a line an equ: the
+                    # equs' pass reads the lines then)
+                    oa-defs @ oa-defs 8 + @ + 32 - dup 16 + @ swap 24 + @ oa-equ-in? if oa-hasequ 1 ! end
                 end
                 ret
             end
@@ -69837,7 +69923,7 @@ word oa-parse
                 end
             again
         end
-        oa-hasequ @ oa-defs 8 + @ or if
+        oa-hasequ @ if
             a @ a @ n @ +
             with p e in
                 begin
@@ -71219,6 +71305,7 @@ word oa-reset
     dup 32768 0 memset_bytes oa-hash swap !
     oa-hmask 4095 !
     oa-why 0 ! oa-sect 1 ! oa-scope -1 ! oa-seq 0 ! oa-defrel 0 ! oa-nequ 0 ! oa-hasequ 0 !
+    oa-dfirst @ if oa-dfirst @ 256 0 memset_bytes end
     oa-bssn 0 ! oa-bssal 16 ! oa-tal 16 ! oa-dal 16 ! oa-taddr 0 ! oa-tend 0 ! oa-daddr 0 ! oa-baddr 0 !
 end
 

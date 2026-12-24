@@ -1,7 +1,7 @@
 " Vim indent file for L2 (.sl)
 "
 " Indents as `l2 fmt` (libs/l2fmt.sl) does: one shiftwidth per line that
-" opened blocks still open (word/if/for/while/begin/with/match/struct ...
+" opened blocks still open (word/if/for/while/begin/with/let/match/struct ...
 " end or again, the test library's test/test-each/property and fixtures,
 " words the file makes block openers, macro ... ;, { ... }); end, again,
 " else, elif, ;, } and a do that starts a line sit at the level of their
@@ -34,7 +34,7 @@ set cpo&vim
 " The words opening blocks that `end` closes, besides the language's: the
 " test library's, and those the file registers (GetL2Indent sets s:extra).
 let s:openers = {}
-for s:w in ['word', 'if', 'for', 'while', 'begin', 'with', 'match', 'struct', 'cstruct', 'cunion',
+for s:w in ['word', 'if', 'for', 'while', 'begin', 'with', 'let', 'match', 'struct', 'cstruct', 'cunion',
       \ 'foreach', 'foreachwith', 'foreach_gen', 'da_foreach', 'strlist_foreach', 'upto', 'range', 'try']
   let s:openers[s:w] = 1
 endfor
@@ -51,7 +51,7 @@ let s:asm_label = '^\s*[A-Za-z_.$?@][A-Za-z0-9_.$?@#~]*:'
 " The line that ends an :asm body: a } before any ; comment.
 let s:asm_end = '^[^;]*}'
 " A line that may open or close a block (most lines do neither).
-let s:blocky_words = 'word\|if\|for\|while\|begin\|with\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|da_foreach\|strlist_foreach\|upto\|range\|try\|func\|fend\|macro\|end\|again\|else\|elif\|;\|:asm\|=>\|block-opener\|q(\|)'
+let s:blocky_words = 'word\|if\|for\|while\|begin\|with\|let\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|da_foreach\|strlist_foreach\|upto\|range\|try\|func\|fend\|macro\|end\|again\|else\|elif\|;\|:asm\|=>\|block-opener\|q(\|)'
 let s:blocky = '\%#=1\C\%(^\|[ \t]\)\%(' . s:blocky_words . '\)\%([ \t]\|$\)\|[{}]'
 
 " The index of the character closing a string (") or quotation (`) from i

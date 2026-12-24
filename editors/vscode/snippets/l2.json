@@ -85,6 +85,15 @@
     ],
     "description": "Pop the top values into named locals"
   },
+  "let": {
+    "prefix": "let",
+    "body": [
+      "let ${1:a b} in",
+      "    $0",
+      "end"
+    ],
+    "description": "Bind the top values to names that push them (NAME! sets one)"
+  },
   "match": {
     "prefix": "match",
     "body": [

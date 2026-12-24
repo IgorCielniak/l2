@@ -10,7 +10,7 @@
 ;; A major mode for L2 (.sl files): highlighting (definitions and their
 ;; names, macro parameters, quotations and splices, effect comments,
 ;; strings, characters, numbers, imports, externs, structs, directives,
-;; `with' locals, the `;' comments of :asm bodies), indentation as
+;; `with' and `let' locals, the `;' comments of :asm bodies), indentation as
 ;; `l2 fmt' writes it, imenu, formatting with `l2 fmt' and checking with
 ;; `l2 check'.
 ;;
@@ -150,7 +150,7 @@
 
 (defconst l2-keywords
   '("if" "else" "elif" "for" "while" "do" "begin" "again" "break" "continue" "end"
-    "with" "in" "match" "when" "=>" "ret" "exit" "foreach" "foreachwith" "foreach_gen" "da_foreach" "strlist_foreach"
+    "with" "let" "in" "match" "when" "=>" "ret" "exit" "foreach" "foreachwith" "foreach_gen" "da_foreach" "strlist_foreach"
     "upto" "range" "try" "catch" "finally" "throw" "rethrow")
   "Control words.")
 
@@ -214,8 +214,8 @@
     (,(concat "\\_<\\(extern\\|callback\\)\\_>[^(\n#]*?\\([^ \t(*\n]+\\)[ \t]*(")
      (1 font-lock-keyword-face)
      (2 font-lock-function-name-face))
-    ;; with a b c in
-    (,(concat "\\_<\\(with\\)\\_>\\(\\(?:[ \t]+" l2--name-re "\\)*?\\)[ \t]+\\(in\\)\\_>")
+    ;; with a b c in, let a n:int in
+    (,(concat "\\_<\\(with\\|let\\)\\_>\\(\\(?:[ \t]+" l2--name-re "\\)*?\\)[ \t]+\\(in\\)\\_>")
      (1 font-lock-keyword-face)
      (2 font-lock-variable-name-face)
      (3 font-lock-keyword-face))
@@ -261,7 +261,7 @@
 ;; token is a name.
 
 (defconst l2--block-openers
-  '("word" "if" "for" "while" "begin" "with" "match" "struct" "cstruct" "cunion"
+  '("word" "if" "for" "while" "begin" "with" "let" "match" "struct" "cstruct" "cunion"
     "foreach" "foreachwith" "foreach_gen" "da_foreach" "strlist_foreach" "upto" "range" "try")
   "Words that open a block closed by end (or again).")
 

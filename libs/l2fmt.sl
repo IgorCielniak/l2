@@ -94,10 +94,10 @@ end
 #__lf_rfind [*, hay, hay_len, needle | needle_len] -> [* | index]
 # The last index of needle in hay, or -1.
 word __lf_rfind
-    with h hn nd nn in
-        hn @ nn @ -
+    let h hn nd nn in
+        hn nn -
         while dup 0 >= do
-            dup h @ + nd @ nn @ memcmp 0 == if ret end
+            dup h + nd nn memcmp 0 == if ret end
             1 -
         end
         drop -1
@@ -107,8 +107,8 @@ end
 #__lf_at? [*, addr, len, i | byte] -> [* | flag]
 # Whether byte i of the text (if it has one) is that byte.
 word __lf_at?
-    with a n i b in
-        i @ n @ < i @ 0 >= and dup if drop a @ i @ + c@ b @ == end
+    let a n i b in
+        i n < i 0 >= and dup if drop a i + c@ b == end
     end
 end
 
@@ -136,8 +136,8 @@ end
 
 #__lf_piece [*, kind, offset | len] -> [*]
 word __lf_piece
-    with k o l in
-        __lf_pieces @ k @ da_push o @ da_push l @ da_push __lf_pieces!
+    let k o l in
+        __lf_pieces @ k da_push o da_push l da_push __lf_pieces!
     end
 end
 
@@ -150,17 +150,17 @@ word __lf_kind 3 * __lf_pieces @ swap da_get end
 #__lf_text [*, line | i] -> [*, addr | len]
 # Piece i of the line at addr.
 word __lf_text
-    3 * with a i in
-        a @ __lf_pieces @ i @ 1 + da_get + __lf_pieces @ i @ 2 + da_get
+    3 * let a i in
+        a __lf_pieces @ i 1 + da_get + __lf_pieces @ i 2 + da_get
     end
 end
 
 #__lf_char_len [*, addr, len | i] -> [* | n]
 # The length of the character literal at i ('x' 3, '\x' 4), or 0.
 word __lf_char_len
-    with a n i in
-        i @ 2 + n @ < if a @ i @ + 2 + c@ 39 == if 3 ret end end
-        i @ 3 + n @ < if a @ i @ + 1 + c@ 92 == a @ i @ + 3 + c@ 39 == and if 4 ret end end
+    let a n i in
+        i 2 + n < if a i + 2 + c@ 39 == if 3 ret end end
+        i 3 + n < if a i + 1 + c@ 92 == a i + 3 + c@ 39 == and if 4 ret end end
         0
     end
 end
@@ -180,10 +180,10 @@ word __lf_split
                 dup 0 < if
                     drop 1 i @ n @ i @ - __lf_piece -1 ret
                 end
-                with j in
-                    1 i @ j @ 1 + i @ - __lf_piece
+                let j in
+                    1 i @ j 1 + i @ - __lf_piece
                     0 __lf_quote!
-                    i j @ 1 + !
+                    i j 1 + !
                 end
                 continue
             end
@@ -194,7 +194,7 @@ word __lf_split
             # (a token runs to whitespace; a string or quotation starting
             # inside it is part of it)
             i @
-            with start in
+            let start in
                 # (a character literal: '"' and '`' start no string)
                 a @ i @ + c@ 39 == if a @ n @ i @ __lf_char_len i swap i @ + ! end
                 while i @ n @ < if a @ i @ + c@ __lf_blank? not else 0 end do
@@ -203,13 +203,13 @@ word __lf_split
                         a @ n @ i @ 1 + a @ i @ + c@ __lf_closing
                         dup 0 < if
                             drop a @ i @ + c@ __lf_quote!
-                            0 start @ n @ start @ - __lf_piece -1 ret
+                            0 start n @ start - __lf_piece -1 ret
                         end
                         i swap !
                     end
                     i i @ 1 + !
                 end
-                0 start @ i @ start @ - __lf_piece
+                0 start i @ start - __lf_piece
             end
         end
         -1
@@ -239,8 +239,8 @@ end
 word __lf_level
     0 with d n in
         d @ upto
-            with i in
-                i @ 0 == if 1 else __lf_from @ i @ da_get __lf_from @ i @ 1 - da_get != end
+            let i in
+                i 0 == if 1 else __lf_from @ i da_get __lf_from @ i 1 - da_get != end
                 if n n @ 1 + ! end
             end
         end
@@ -272,17 +272,17 @@ end
 #__lf_opener? [*, addr | len] -> [* | flag]
 # A token opening a block that `end` (or `again`) closes.
 word __lf_opener?
-    with a n in
-        a @ n @ "word" streq a @ n @ "if" streq or a @ n @ "for" streq or a @ n @ "while" streq or
-        a @ n @ "begin" streq or a @ n @ "with" streq or a @ n @ "match" streq or
-        a @ n @ "struct" streq or a @ n @ "cstruct" streq or a @ n @ "cunion" streq or
+    let a n in
+        a n "word" streq a n "if" streq or a n "for" streq or a n "while" streq or
+        a n "begin" streq or a n "with" streq or a n "let" streq or a n "match" streq or
+        a n "struct" streq or a n "cstruct" streq or a n "cunion" streq or
         # (the stdlib's loops: arr.sl, gen.sl)
-        a @ n @ "foreach" streq or a @ n @ "foreachwith" streq or a @ n @ "foreach_gen" streq or
-        __lf_loops @ if a @ n @ "upto" streq or a @ n @ "range" streq or a @ n @ "da_foreach" streq or a @ n @ "strlist_foreach" streq or end
-        __lf_try @ if a @ n @ "try" streq or end
-        __lf_func @ if a @ n @ "func" streq or end
+        a n "foreach" streq or a n "foreachwith" streq or a n "foreach_gen" streq or
+        __lf_loops @ if a n "upto" streq or a n "range" streq or a n "da_foreach" streq or a n "strlist_foreach" streq or end
+        __lf_try @ if a n "try" streq or end
+        __lf_func @ if a n "func" streq or end
         # (test.sl's blocks, a text's own block-opener words)
-        dup not if drop __lf_extra @ a @ n @ strlist_has? end
+        dup not if drop __lf_extra @ a n strlist_has? end
     end
 end
 
@@ -299,13 +299,13 @@ end
 word __lf_end
     __lf_depth 0 == if ret end
     __lf_stack @ __lf_depth 1 - da_get
-    with top in
-        top @ 'C' == if
+    let top in
+        top 'C' == if
             __lf_pop
             __lf_top 'M' == if __lf_pop end
             ret
         end
-        top @ 'M' == top @ 'b' == or top @ 'P' == or top @ 'e' == or if __lf_pop end
+        top 'M' == top 'b' == or top 'P' == or top 'e' == or if __lf_pop end
     end
 end
 
@@ -317,19 +317,19 @@ word __lf_top __lf_depth 0 == if 0 ret end __lf_stack @ __lf_depth 1 - da_get en
 # A line in a match's clause starting the next clause (`[PATTERN] ... =>`)
 # or with the match's `end`: the clause's body ends before it.
 word __lf_clause_start
-    with la in
+    let la in
         __lf_top 'C' != if ret end
         0
         while dup __lf_npieces < if dup __lf_kind 0 != else 0 end do 1 + end
         dup __lf_npieces >= if drop ret end
-        la @ over __lf_text
-        with f t tn in
-            t @ tn @ __lf_end? if __lf_pop ret end
-            t @ c@ '[' != if ret end
-            f @
+        la over __lf_text
+        let f t tn in
+            t tn __lf_end? if __lf_pop ret end
+            t c@ '[' != if ret end
+            f
             while dup __lf_npieces < do
                 dup __lf_kind 0 == if
-                    la @ over __lf_text 2dup "=>" streq -rot "when" streq or if drop __lf_pop ret end
+                    la over __lf_text 2dup "=>" streq -rot "when" streq or if drop __lf_pop ret end
                 end
                 1 +
             end
@@ -364,34 +364,34 @@ end
 # The blocks the token opens or closes (a definition's name, and the word
 # after block-opener, are names: they open nothing).
 word __lf_track
-    with a n in
+    let a n in
         __lf_named @ if 0 __lf_named! ret end
-        a @ n @ "word" streq a @ n @ "block-opener" streq or if 1 __lf_named! end
-        __lf_func @ if a @ n @ "func" streq if 1 __lf_named! end end
+        a n "word" streq a n "block-opener" streq or if 1 __lf_named! end
+        __lf_func @ if a n "func" streq if 1 __lf_named! end end
         # (an elif: the first if after it in its block, the blocks of the
         # condition between them closed, continues its chain, opening no
         # block: the chain's end closes the first if's)
-        a @ n @ "elif" streq if __lf_depth if __lf_elif __lf_elif @ __lf_depth da_push ! end ret end
-        a @ n @ "if" streq if __lf_elif_take if ret end end
-        a @ n @ "match" streq if 'M' __lf_push ret end
+        a n "elif" streq if __lf_depth if __lf_elif __lf_elif @ __lf_depth da_push ! end ret end
+        a n "if" streq if __lf_elif_take if ret end end
+        a n "match" streq if 'M' __lf_push ret end
         # (a private block, at the top level: its definitions one level in)
-        a @ n @ "private" streq __lf_depth 0 == and if 'P' __lf_push ret end
+        a n "private" streq __lf_depth 0 == and if 'P' __lf_push ret end
         # (a begin's block closes with again: the compilers count no `end` for it)
-        a @ n @ "begin" streq if 'b' __lf_push ret end
-        a @ n @ __lf_opener? if 'e' __lf_push ret end
-        a @ n @ "macro" streq if ';' __lf_push ret end
-        a @ n @ "{" streq
-        n @ 1 > if a @ n @ + 1 - c@ '{' == a @ n @ + 2 - c@ ')' == and or end
+        a n "begin" streq if 'b' __lf_push ret end
+        a n __lf_opener? if 'e' __lf_push ret end
+        a n "macro" streq if ';' __lf_push ret end
+        a n "{" streq
+        n 1 > if a n + 1 - c@ '{' == a n + 2 - c@ ')' == and or end
         if '}' __lf_push ret end
         __lf_quot @ if
-            a @ n @ "q(" streq if ')' __lf_push ret end
-            a @ n @ ")" streq if ')' __lf_pop_if ret end
+            a n "q(" streq if ')' __lf_push ret end
+            a n ")" streq if ')' __lf_pop_if ret end
         end
-        a @ n @ "=>" streq if __lf_top 'M' == if 'C' __lf_push end ret end
-        a @ n @ __lf_end? if __lf_elif_take drop __lf_end ret end
-        a @ n @ "again" streq if __lf_top dup 'b' == swap 'e' == or if __lf_pop end ret end
-        a @ n @ ";" streq if ';' __lf_pop_if ret end
-        a @ n @ "}" streq n @ 1 > a @ c@ '}' == and or if '}' __lf_pop_if end
+        a n "=>" streq if __lf_top 'M' == if 'C' __lf_push end ret end
+        a n __lf_end? if __lf_elif_take drop __lf_end ret end
+        a n "again" streq if __lf_top dup 'b' == swap 'e' == or if __lf_pop end ret end
+        a n ";" streq if ';' __lf_pop_if ret end
+        a n "}" streq n 1 > a c@ '}' == and or if '}' __lf_pop_if end
     end
 end
 
@@ -403,12 +403,12 @@ end
 # One side of an effect: one space after each comma and none before it,
 # single spaces elsewhere, none at the ends.
 word __lf_side
-    with sb a n in
+    let sb a n in
         # (each comma with the whitespace around it made ", ")
-        n @ 2 * 8 + strbuf_new 0 0
+        n 2 * 8 + strbuf_new 0 0
         with t i mark in
-            while i @ n @ < do
-                a @ i @ + c@ ',' == if
+            while i @ n < do
+                a i @ + c@ ',' == if
                     # (the whitespace before it, back to the last comma's)
                     while t @ strbuf_len mark @ > if t @ strbuf_data t @ strbuf_len + 1 - c@ __lf_ws? else 0 end do
                         t @ t @ strbuf_len 1 - strbuf_truncate drop
@@ -416,9 +416,9 @@ word __lf_side
                     t @ ", " strbuf_append drop
                     t @ strbuf_len mark swap !
                     i i @ 1 + !
-                    while i @ n @ < if a @ i @ + c@ __lf_ws? else 0 end do i i @ 1 + ! end
+                    while i @ n < if a i @ + c@ __lf_ws? else 0 end do i i @ 1 + ! end
                 else
-                    t @ a @ i @ + c@ strbuf_append_char drop
+                    t @ a i @ + c@ strbuf_append_char drop
                     i i @ 1 + !
                 end
             end
@@ -430,15 +430,15 @@ word __lf_side
                     s @ k @ + c@ __lf_ws? if
                         gap 1 !
                     else
-                        gap @ if sb @ 32 strbuf_append_char drop gap 0 ! end
-                        sb @ s @ k @ + c@ strbuf_append_char drop
+                        gap @ if sb 32 strbuf_append_char drop gap 0 ! end
+                        sb s @ k @ + c@ strbuf_append_char drop
                     end
                     k k @ 1 + !
                 end
             end
             t @ strbuf_free
         end
-        sb @
+        sb
     end
 end
 
@@ -453,19 +453,19 @@ word __lf_effects
                 a @ i @ + n @ i @ - "||" index_of
                 dup 0 < if drop n @ i @ - end
                 a @ i @ + swap
-                with p pn in
+                let p pn in
                     first @ not if sb @ " || " strbuf_append drop end
                     first 0 !
-                    p @ pn @ "->" index_of
+                    p pn "->" index_of
                     dup 0 >= if
-                        with k in
-                            sb @ p @ k @ __lf_side " -> " strbuf_append
-                            p @ k @ + 2 + pn @ k @ - 2 - __lf_side drop
+                        let k in
+                            sb @ p k __lf_side " -> " strbuf_append
+                            p k + 2 + pn k - 2 - __lf_side drop
                         end
                     else
-                        drop sb @ p @ pn @ __lf_side drop
+                        drop sb @ p pn __lf_side drop
                     end
-                    i i @ pn @ + 2 + !
+                    i i @ pn + 2 + !
                 end
                 i @ n @ > if break end
             again
@@ -520,14 +520,14 @@ word __lf_effect_comment
             while k @ rn @ < do
                 r @ k @ + c@ __lf_ws? if
                     k @
-                    with s in
+                    let s in
                         while k @ rn @ < if r @ k @ + c@ __lf_ws? else 0 end do k k @ 1 + ! end
                         r @ rn @ k @ 'R' __lf_at? r @ rn @ k @ 1 + ':' __lf_at? and if
                             k @ 2 +
                             with m in
                                 while m @ rn @ < if r @ m @ + c@ __lf_ws? else 0 end do m m @ 1 + ! end
                                 r @ rn @ m @ '[' __lf_at? if
-                                    rs s @ ! rb m @ !
+                                    rs s ! rb m @ !
                                 end
                             end
                         end
@@ -542,9 +542,9 @@ word __lf_effect_comment
             # (the data stack's effect: the in side, " -> ", the rest)
             c @ g2 @ + g2e @ g2 @ - " -> " str_cat
             2dup rs @ 0 >= if r @ rs @ else r @ rn @ end str_cat
-            with h hn e en in
-                e @ en @ __lf_effects
-                e @ en @ str_free h @ hn @ str_free
+            let h hn e en in
+                e en __lf_effects
+                e en str_free h hn str_free
             end
             rs @ 0 >= if
                 "  R: " strbuf_append r @ rb @ + rn @ rb @ - __lf_effects
@@ -569,28 +569,28 @@ end
 # it and does not close it (its tokens from there joined by spaces hold a
 # `{` with no `}` after it).
 word __lf_asm_start
-    with a i in
+    let a i in
         64 strbuf_new
-        with sb in
-            i @
+        let sb in
+            i
             while dup __lf_npieces < do
                 dup __lf_kind 0 == if
-                    sb @ strbuf_len 0 > if sb @ 32 strbuf_append_char drop end
-                    sb @ a @ 2 pick __lf_text strbuf_append drop
+                    sb strbuf_len 0 > if sb 32 strbuf_append_char drop end
+                    sb a 2 pick __lf_text strbuf_append drop
                 end
                 1 +
             end
             drop
-            sb @ strbuf_data sb @ strbuf_len
-            with s sn in
-                s @ sn @ '{' index_of_byte
+            sb strbuf_data sb strbuf_len
+            let s sn in
+                s sn '{' index_of_byte
                 dup 0 < if drop 0 __lf_asm! else
-                    with b in
-                        s @ b @ + 1 + sn @ b @ - 1 - '}' __lf_has_byte? not __lf_asm!
+                    let b in
+                        s b + 1 + sn b - 1 - '}' __lf_has_byte? not __lf_asm!
                     end
                 end
             end
-            sb @ strbuf_free
+            sb strbuf_free
         end
     end
 end
@@ -603,13 +603,13 @@ word __lf_asm_closes?
     with a n q i in
         while i @ n @ < do
             a @ i @ + c@
-            with c in
+            let c in
                 q @ if
-                    c @ q @ == if q 0 ! end
+                    c q @ == if q 0 ! end
                 else
-                    c @ '"' == c @ '\'' == or c @ '`' == or if q c @ ! end
-                    c @ ';' == if 0 ret end
-                    c @ '}' == if 1 ret end
+                    c '"' == c '\'' == or c '`' == or if q c ! end
+                    c ';' == if 0 ret end
+                    c '}' == if 1 ret end
                 end
             end
             i i @ 1 + !
@@ -622,30 +622,30 @@ end
 # One line of the input formatted (the blocks it opens and closes
 # tracked).
 word __lf_format_line
-    with ra rn in
+    let ra rn in
         # (inside an :asm body: as it is; a `}` before any `;`, or at the
         # line's start, ends it)
         __lf_asm @ if
-            ra @ rn @ __lf_rstrip __lf_line
-            ra @ rn @ __lf_asm_closes?
-            ra @ rn @ __lf_strip dup 0 > if drop c@ '}' == else 2drop 0 end
+            ra rn __lf_rstrip __lf_line
+            ra rn __lf_asm_closes?
+            ra rn __lf_strip dup 0 > if drop c@ '}' == else 2drop 0 end
             or if 0 __lf_asm! end
             ret
         end
         # (the rest of a quotation over several lines: as it is)
         __lf_quote @ if
-            ra @ rn @ __lf_split drop
+            ra rn __lf_split drop
             # (its spaces at the end are the quotation's while it goes on)
-            __lf_quote @ if ra @ rn @ else ra @ rn @ __lf_rstrip end __lf_line
+            __lf_quote @ if ra rn else ra rn __lf_rstrip end __lf_line
             0
             while dup __lf_npieces < do
-                dup __lf_kind 0 == if dup ra @ swap __lf_text __lf_track end
+                dup __lf_kind 0 == if dup ra swap __lf_text __lf_track end
                 1 +
             end
             drop ret
         end
-        ra @ rn @ __lf_strip nip 0 == if "" __lf_line ret end
-        ra @ rn @ __lf_lstrip_blank
+        ra rn __lf_strip nip 0 == if "" __lf_line ret end
+        ra rn __lf_lstrip_blank
         2dup __lf_split
         2 pick __lf_clause_start
         -1 __lf_depth __lf_level
@@ -658,53 +658,53 @@ word __lf_format_line
             dup __lf_npieces < if first swap ! else drop end
             first @ 0 >= if
                 la @ first @ __lf_text
-                with t tn in
-                    t @ tn @ __lf_closer? t @ tn @ "else" streq or t @ tn @ "elif" streq or
-                    __lf_try @ if t @ tn @ "catch" streq or t @ tn @ "finally" streq or end
-                    t @ tn @ "do" streq __lf_depth 0 > and or
-                    t @ tn @ ";" streq or t @ tn @ "}" streq or
-                    __lf_quot @ if t @ tn @ ")" streq __lf_top ')' == and or end
-                    t @ tn @ "=>" streq __lf_depth 0 > and __lf_top 'M' != and or
+                let t tn in
+                    t tn __lf_closer? t tn "else" streq or t tn "elif" streq or
+                    __lf_try @ if t tn "catch" streq or t tn "finally" streq or end
+                    t tn "do" streq __lf_depth 0 > and or
+                    t tn ";" streq or t tn "}" streq or
+                    __lf_quot @ if t tn ")" streq __lf_top ')' == and or end
+                    t tn "=>" streq __lf_depth 0 > and __lf_top 'M' != and or
                     if __lf_depth 0 > if level __lf_open_level ! end end
                 end
             end
             # (the pieces joined by one space, the comment after the spaces
             # it had: at least one)
             ln @ level @ 4 * + 16 + strbuf_new
-            with sb in
-                level @ 4 * for sb @ 32 strbuf_append_char drop end
+            let sb in
+                level @ 4 * for sb 32 strbuf_append_char drop end
                 0
                 while dup __lf_npieces < do
-                    dup 0 > if sb @ 32 strbuf_append_char drop end
-                    sb @ la @ 2 pick __lf_text strbuf_append drop
+                    dup 0 > if sb 32 strbuf_append_char drop end
+                    sb la @ 2 pick __lf_text strbuf_append drop
                     1 +
                 end
                 drop
                 cm @ 0 >= if
                     la @ cm @ + ln @ cm @ -
-                    with ca cn in
+                    let ca cn in
                         __lf_npieces 0 > if
-                            ra @ rn @ __lf_rstrip ca @ cn @ __lf_rfind
-                            dup 0 < if drop rn @ 1 - end
+                            ra rn __lf_rstrip ca cn __lf_rfind
+                            dup 0 < if drop rn 1 - end
                             dup 0 < if drop 0 end
-                            ra @ swap
-                            with ga gn in
-                                gn @ ga @ gn @ __lf_rstrip_blank nip -
+                            ra swap
+                            let ga gn in
+                                gn ga gn __lf_rstrip_blank nip -
                                 dup 1 < if drop 1 end
-                                for sb @ 32 strbuf_append_char drop end
+                                for sb 32 strbuf_append_char drop end
                             end
-                            sb @ ca @ cn @ __lf_rstrip strbuf_append drop
+                            sb ca cn __lf_rstrip strbuf_append drop
                         else
-                            ca @ cn @ __lf_rstrip __lf_effect_comment
-                            with ea en in
-                                sb @ ea @ en @ strbuf_append drop
-                                ea @ en @ str_free
+                            ca cn __lf_rstrip __lf_effect_comment
+                            let ea en in
+                                sb ea en strbuf_append drop
+                                ea en str_free
                             end
                         end
                     end
                 end
-                sb @ strbuf_data sb @ strbuf_len __lf_quote @ not if __lf_rstrip end __lf_line
-                sb @ strbuf_free
+                sb strbuf_data sb strbuf_len __lf_quote @ not if __lf_rstrip end __lf_line
+                sb strbuf_free
             end
             # (the blocks this line opens and closes)
             0
@@ -712,13 +712,13 @@ word __lf_format_line
                 while i @ __lf_npieces < do
                     i @ __lf_kind 0 == if
                         la @ i @ __lf_text
-                        with t tn in
-                            t @ tn @ ":asm" streq if
+                        let t tn in
+                            t tn ":asm" streq if
                                 # (`:asm NAME { ... } ;`: the body is not L2)
                                 la @ i @ __lf_asm_start
                                 i __lf_npieces !
                             else
-                                t @ tn @ __lf_track
+                                t tn __lf_track
                             end
                         end
                     end
@@ -733,15 +733,15 @@ end
 # The text with its line ends made newlines (\r\n and \r), as Python reads
 # a text file: a new string.
 word __lf_universal
-    with a n in
-        n @ 1 + strbuf_new 0
+    let a n in
+        n 1 + strbuf_new 0
         with sb i in
-            while i @ n @ < do
-                a @ i @ + c@ 13 == if
+            while i @ n < do
+                a i @ + c@ 13 == if
                     sb @ 10 strbuf_append_char drop
-                    i @ 1 + n @ < if a @ i @ + 1 + c@ 10 == if i i @ 1 + ! end end
+                    i @ 1 + n < if a i @ + 1 + c@ 10 == if i i @ 1 + ! end end
                 else
-                    sb @ a @ i @ + c@ strbuf_append_char drop
+                    sb @ a i @ + c@ strbuf_append_char drop
                 end
                 i i @ 1 + !
             end
@@ -753,42 +753,42 @@ end
 #l2fmt_format [*, addr | len] -> [*, addr | len]
 # The text formatted, as a new string (free it with str_free).
 word l2fmt_format
-    with a n in
+    let a n in
         0 __lf_quote! 0 __lf_asm!
-        __lf_loops a @ n @ "word upto" __lf_defines? a @ n @ "word range" __lf_defines? or not !
-        __lf_try a @ n @ "word try" __lf_defines? not a @ n @ "except.sl" contains? and !
-        __lf_func a @ n @ "macro func" __lf_defines? not a @ n @ "defer.sl" contains? and !
-        __lf_quot a @ n @ "word q" __lf_defines? not !
+        __lf_loops a n "word upto" __lf_defines? a n "word range" __lf_defines? or not !
+        __lf_try a n "word try" __lf_defines? not a n "except.sl" contains? and !
+        __lf_func a n "macro func" __lf_defines? not a n "defer.sl" contains? and !
+        __lf_quot a n "word q" __lf_defines? not !
         0 __lf_named!
-        a @ n @ __lf_extras
+        a n __lf_extras
         __lf_stack @ dup if da_free else drop end
         16 da_new __lf_stack!
         __lf_from @ dup if da_free else drop end
         16 da_new __lf_from!
         __lf_elif @ dup if da_free else drop end
         16 da_new __lf_elif!
-        n @ n @ 4 / + 64 + strbuf_new __lf_out!
-        a @ n @ lines
-        with sl in
+        n n 4 / + 64 + strbuf_new __lf_out!
+        a n lines
+        let sl in
             0
-            while dup sl @ strlist_len < do
+            while dup sl strlist_len < do
                 __lf_lineno over !
-                dup sl @ swap strlist_get __lf_format_line
+                dup sl swap strlist_get __lf_format_line
                 1 +
             end
             drop
-            sl @ strlist_free
+            sl strlist_free
         end
         # (the empty lines at its end taken out)
         __lf_out @
-        with sb in
-            while sb @ strbuf_len 0 > if
-                sb @ strbuf_data sb @ strbuf_len + 1 - c@ 10 ==
-                sb @ strbuf_len 1 == if 1 else sb @ strbuf_data sb @ strbuf_len + 2 - c@ 10 == end and
+        let sb in
+            while sb strbuf_len 0 > if
+                sb strbuf_data sb strbuf_len + 1 - c@ 10 ==
+                sb strbuf_len 1 == if 1 else sb strbuf_data sb strbuf_len + 2 - c@ 10 == end and
             else 0 end do
-                sb @ sb @ strbuf_len 1 - strbuf_truncate drop
+                sb sb strbuf_len 1 - strbuf_truncate drop
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
@@ -796,15 +796,15 @@ end
 #__lf_extra_add [*, text, text_len, name | name_len] -> [*]
 # The word opens blocks in this text, unless the text defines it.
 word __lf_extra_add
-    with a n na nn in
-        nn @ 0 == if ret end
-        __lf_extra @ na @ nn @ strlist_has? if ret end
-        "word " na @ nn @ str_cat
-        with da dn in
-            a @ n @ da @ dn @ __lf_defines? not if
-                __lf_extra __lf_extra @ na @ nn @ str_copy strlist_push !
+    let a n na nn in
+        nn 0 == if ret end
+        __lf_extra @ na nn strlist_has? if ret end
+        "word " na nn str_cat
+        let da dn in
+            a n da dn __lf_defines? not if
+                __lf_extra __lf_extra @ na nn str_copy strlist_push !
             end
-            da @ dn @ str_free
+            da dn str_free
         end
     end
 end
@@ -815,49 +815,49 @@ end
 # text registers itself (`"NAME" ct-parser-register-block-opener`,
 # `block-opener NAME`).
 word __lf_extras
-    with a n in
+    let a n in
         __lf_extra @ dup if
             dup strlist_len upto over swap strlist_get str_free end strlist_free
         else drop end
         strlist_new __lf_extra!
-        a @ n @ "test" __lf_extra_add a @ n @ "test-each" __lf_extra_add
-        a @ n @ "property" __lf_extra_add
-        a @ n @ "before-each" __lf_extra_add a @ n @ "after-each" __lf_extra_add
-        a @ n @ "before-all" __lf_extra_add a @ n @ "after-all" __lf_extra_add
+        a n "test" __lf_extra_add a n "test-each" __lf_extra_add
+        a n "property" __lf_extra_add
+        a n "before-each" __lf_extra_add a n "after-each" __lf_extra_add
+        a n "before-all" __lf_extra_add a n "after-all" __lf_extra_add
         0
         with at in
-            while at @ n @ < do
-                a @ at @ + n @ at @ - "ct-parser-register-block-opener" index_of
-                dup 0 < if drop n @ at swap ! continue end
+            while at @ n < do
+                a at @ + n at @ - "ct-parser-register-block-opener" index_of
+                dup 0 < if drop n at swap ! continue end
                 at @ +
-                with k in
+                let k in
                     # (the string just before it: `"NAME" ct-parser-...`)
-                    k @ 2 - dup 0 >= if
-                        a @ over + c@ 34 == if
-                            dup 1 - while dup 0 >= if a @ over + c@ 34 != else 0 end do 1 - end
-                            with q e in
-                                e @ 0 >= if a @ n @ a @ e @ + 1 + q @ e @ - 1 - __lf_extra_add end
+                    k 2 - dup 0 >= if
+                        a over + c@ 34 == if
+                            dup 1 - while dup 0 >= if a over + c@ 34 != else 0 end do 1 - end
+                            let q e in
+                                e 0 >= if a n a e + 1 + q e - 1 - __lf_extra_add end
                             end
                         else drop end
                     else drop end
-                    at k @ 1 + !
+                    at k 1 + !
                 end
             end
         end
         0
         with at in
-            while at @ n @ < do
-                a @ at @ + n @ at @ - "block-opener " index_of
-                dup 0 < if drop n @ at swap ! continue end
+            while at @ n < do
+                a at @ + n at @ - "block-opener " index_of
+                dup 0 < if drop n at swap ! continue end
                 at @ + 13 +
-                with k in
+                let k in
                     # (`block-opener NAME`, at a line's start or after a space)
-                    k @ 13 - dup 0 == if drop 1 else 1 - a @ swap + c@ __lf_ws? end if
-                        k @
-                        while dup n @ < if a @ over + c@ __lf_ws? not else 0 end do 1 + end
-                        with e in a @ n @ a @ k @ + e @ k @ - __lf_extra_add end
+                    k 13 - dup 0 == if drop 1 else 1 - a swap + c@ __lf_ws? end if
+                        k
+                        while dup n < if a over + c@ __lf_ws? not else 0 end do 1 + end
+                        let e in a n a k + e k - __lf_extra_add end
                     end
-                    at k @ !
+                    at k !
                 end
             end
         end
@@ -869,16 +869,16 @@ end
 # followed by a space or the line's end; spaces before it too): a
 # program's own word of the name, where the stdlib's block is not meant.
 word __lf_defines?
-    with a n da dn in
+    let a n da dn in
         0
-        while dup n @ < do
-            while dup n @ < if a @ over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
-            dup n @ >= if drop 0 ret end
-            a @ over + n @ 2 pick - da @ dn @ starts_with? if
-                dup dn @ + n @ >= if drop 1 ret end
-                a @ over + dn @ + c@ dup 32 == swap 10 == or if drop 1 ret end
+        while dup n < do
+            while dup n < if a over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+            dup n >= if drop 0 ret end
+            a over + n 2 pick - da dn starts_with? if
+                dup dn + n >= if drop 1 ret end
+                a over + dn + c@ dup 32 == swap 10 == or if drop 1 ret end
             end
-            a @ over + n @ 2 pick - 10 index_of_byte
+            a over + n 2 pick - 10 index_of_byte
             dup 0 < if 2drop 0 ret end
             + 1 +
         end
@@ -890,17 +890,17 @@ end
 # The text's lines, each with its newline (the last one without, when the
 # text does not end with one).
 word __lf_keepends
-    with a n in
+    let a n in
         strlist_new 0 0
         with sl i start in
-            while i @ n @ < do
-                a @ i @ + c@ 10 == if
-                    sl @ a @ start @ + i @ start @ - 1 + strlist_push sl swap !
+            while i @ n < do
+                a i @ + c@ 10 == if
+                    sl @ a start @ + i @ start @ - 1 + strlist_push sl swap !
                     start i @ 1 + !
                 end
                 i i @ 1 + !
             end
-            start @ n @ < if sl @ a @ start @ + n @ start @ - strlist_push sl swap ! end
+            start @ n < if sl @ a start @ + n start @ - strlist_push sl swap ! end
             sl @
         end
     end
@@ -910,10 +910,10 @@ end
 # A hunk's range as difflib writes it: START+1 for one line, START,0 for
 # none, else START+1,COUNT.
 word __lf_range
-    with sb st ct in
-        ct @ 1 == if sb @ st @ 1 + int>str strbuf_append ret end
-        ct @ 0 == if sb @ st @ int>str strbuf_append ",0" strbuf_append ret end
-        sb @ st @ 1 + int>str strbuf_append "," strbuf_append ct @ int>str strbuf_append
+    let sb st ct in
+        ct 1 == if sb st 1 + int>str strbuf_append ret end
+        ct 0 == if sb st int>str strbuf_append ",0" strbuf_append ret end
+        sb st 1 + int>str strbuf_append "," strbuf_append ct int>str strbuf_append
     end
 end
 
@@ -921,29 +921,29 @@ end
 # The edits from FROM to TO (excluded) as a unified diff's hunk (pos: the
 # lines of a and b before each edit, two cells each).
 word __lf_hunk
-    with sb a b ed pos fr to in
-        0 0 fr @
+    let sb a b ed pos fr to in
+        0 0 fr
         with na nb k in
-            while k @ to @ < do
-                ed @ k @ diff_kind
+            while k @ to < do
+                ed k @ diff_kind
                 dup DIFF_ADD != if na na @ 1 + ! end
                 DIFF_DEL != if nb nb @ 1 + ! end
                 k k @ 1 + !
             end
-            sb @ "@@ -" strbuf_append pos @ fr @ 2 * da_get na @ __lf_range
-            " +" strbuf_append pos @ fr @ 2 * 1 + da_get nb @ __lf_range " @@\n" strbuf_append drop
-            k fr @ !
-            while k @ to @ < do
-                ed @ k @ diff_kind ed @ k @ diff_index
-                with kd ix in
-                    kd @ DIFF_SAME == if sb @ 32 strbuf_append_char a @ ix @ strlist_get strbuf_append drop end
-                    kd @ DIFF_DEL == if sb @ '-' strbuf_append_char a @ ix @ strlist_get strbuf_append drop end
-                    kd @ DIFF_ADD == if sb @ '+' strbuf_append_char b @ ix @ strlist_get strbuf_append drop end
+            sb "@@ -" strbuf_append pos fr 2 * da_get na @ __lf_range
+            " +" strbuf_append pos fr 2 * 1 + da_get nb @ __lf_range " @@\n" strbuf_append drop
+            k fr !
+            while k @ to < do
+                ed k @ diff_kind ed k @ diff_index
+                let kd ix in
+                    kd DIFF_SAME == if sb 32 strbuf_append_char a ix strlist_get strbuf_append drop end
+                    kd DIFF_DEL == if sb '-' strbuf_append_char a ix strlist_get strbuf_append drop end
+                    kd DIFF_ADD == if sb '+' strbuf_append_char b ix strlist_get strbuf_append drop end
                 end
                 k k @ 1 + !
             end
         end
-        sb @
+        sb
     end
 end
 
@@ -953,8 +953,8 @@ end
 word __lf_udiff
     with nm nn oa on fa fn in
         oa @ on @ __lf_keepends fa @ fn @ __lf_keepends
-        with a b in
-            a @ b @ diff_lines 1024 strbuf_new 64 da_new 0 0 0
+        let a b in
+            a b diff_lines 1024 strbuf_new 64 da_new 0 0 0
             with ed sb pos ai bi k in
                 # (each edit's place in a and in b)
                 while k @ ed @ diff_len < do
@@ -976,7 +976,7 @@ word __lf_udiff
                                 i @ 3 - dup 0 < if drop 0 end hs swap !
                             else
                                 i @ he @ - 6 > if
-                                    sb @ a @ b @ ed @ pos @ hs @ he @ 3 + dup total @ > if drop total @ end __lf_hunk drop
+                                    sb @ a b ed @ pos @ hs @ he @ 3 + dup total @ > if drop total @ end __lf_hunk drop
                                     hs i @ 3 - !
                                 end
                             end
@@ -985,13 +985,13 @@ word __lf_udiff
                         i i @ 1 + !
                     end
                     hs @ 0 >= if
-                        sb @ a @ b @ ed @ pos @ hs @ he @ 3 + dup total @ > if drop total @ end __lf_hunk drop
+                        sb @ a b ed @ pos @ hs @ he @ 3 + dup total @ > if drop total @ end __lf_hunk drop
                     end
                 end
                 1 sb @ strbuf_data sb @ strbuf_len write_all drop
                 sb @ strbuf_free pos @ da_free ed @ diff_free
             end
-            a @ strlist_free b @ strlist_free
+            a strlist_free b strlist_free
         end
     end
 end
@@ -1033,11 +1033,11 @@ word l2fmt_run
     with args check diff files i changed in
         while i @ args @ strlist_len < do
             args @ i @ strlist_get
-            with t tn in
-                t @ tn @ "--check" streq if check 1 ! end
-                t @ tn @ "--diff" streq if diff 1 ! end
-                t @ tn @ "--check" streq t @ tn @ "--diff" streq or not if
-                    files @ t @ tn @ strlist_push files swap !
+            let t tn in
+                t tn "--check" streq if check 1 ! end
+                t tn "--diff" streq if diff 1 ! end
+                t tn "--check" streq t tn "--diff" streq or not if
+                    files @ t tn strlist_push files swap !
                 end
             end
             i i @ 1 + !

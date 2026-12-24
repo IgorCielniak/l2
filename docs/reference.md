@@ -880,8 +880,9 @@ names and async tasks each see their own locals; an inner block's name shadows a
 outer one. The frame is dropped at `end`, by `ret`, and by `break` and `continue`
 out of the block. The cells are valid only inside the block. A name is an
 identifier other than the words that open, close or leave blocks and forms (`end`,
-`if`, `elif`, `else`, `do`, `while`, `for`, `begin`, `again`, `with`, `match`,
-`word`, `struct`, `cstruct`, `cunion`, `ret`, `jmp`, `break`, `continue`).
+`if`, `elif`, `else`, `do`, `while`, `for`, `begin`, `again`, `with`, `let`,
+`defer`, `arena-scope`, `match`, `word`, `struct`, `cstruct`, `cunion`, `ret`,
+`jmp`, `break`, `continue`).
 
 ```l2
 import stdlib.sl
@@ -912,6 +913,62 @@ end
 ```output
 25
 3628800
+```
+
+### `let` locals
+
+```
+let NAME1 NAME2 ... in BODY end
+let NAME:KIND ... in BODY end
+```
+
+takes its values off the stack as `with` does (the last name gets the top), into
+the same kind of frame, but a name pushes its value: `x`, one load, where `with`
+needs `x @`. `NAME!` sets it (`x 1 + x!`); `NAME!` exists only inside its block.
+`let` and `with` blocks nest in each other, and `ret`, `break` and `continue`
+leave them as they leave `with` blocks.
+
+A name may carry a kind after a colon: `let p:Point n:int in`. The kind is
+recorded for tools and does not change the code, except `str`: `s:str` takes two
+cells (address and length), `s` pushes both, `s.ptr` and `s.len` push one each and
+`s!` sets both. A malformed block (no `in`, no names, a name twice, a `:` without a
+kind, a word that is not an identifier) stops the compile with
+`parser-let-invalid`. `l2 migrate --rule let` writes the `with` blocks whose names
+are only read (`x @`) as `let` blocks.
+
+```l2
+import stdlib.sl
+
+#hyp2 [*, a | b] -> [* | a*a+b*b]
+word hyp2
+  let a b in a a * b b * + end
+end
+
+#count_down [* | n] -> [* | sum]
+word count_down
+  0 swap
+  let acc n in
+    while n 0 > do
+      acc n + acc!
+      n 1 - n!
+    end
+    acc
+  end
+end
+
+word main
+  3 4 hyp2 puti cr               # 25
+  4 count_down puti cr           # 10
+  "hello" let s:str in s.len puti cr s puts end
+  0
+end
+```
+
+```output
+25
+10
+5
+hello
 ```
 
 ## Quotations and macros

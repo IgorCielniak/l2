@@ -16,10 +16,10 @@ import ./support.sl
 # there with the arguments (split at spaces) and --no-cache: code, out
 # and err are the compiler's.
 word build
-    with n nn s sn a an in
-        n @ nn @ ".sl" str_cat s @ sn @ write-scratch
-        with p pn in
-            scratch l2s-in p @ pn @ cmd_arg a @ an @ args "--no-cache" cmd_arg run
+    let n nn s sn a an in
+        n nn ".sl" str_cat s sn write-scratch
+        let p pn in
+            scratch l2s-in p pn cmd_arg a an args "--no-cache" cmd_arg run
         end
     end
 end
@@ -34,12 +34,12 @@ end
 #count-lines-with [*, text, text_len, part | part_len] -> [* | n]
 # How many lines of the text contain the part.
 word count-lines-with
-    with t tn p pn in
-        t @ tn @ lines
-        with sl in
+    let t tn p pn in
+        t tn lines
+        let sl in
             0
-            sl @ strlist_len for
-                sl @ sl @ strlist_len r@ - strlist_get p @ pn @ contains? if 1 + end
+            sl strlist_len for
+                sl sl strlist_len r@ - strlist_get p pn contains? if 1 + end
             end
         end
     end
@@ -131,12 +131,12 @@ end
 #run-at [*, name, name_len, src, src_len, expected, expected_len, level | level_len] -> [*]
 # The program built at the -O level and run: it prints what is expected.
 word run-at
-    with n nn s sn e en l ln in
-        n @ nn @ s @ sn @ "-o " n @ nn @ str_cat " " str_cat l @ ln @ str_cat build
+    let n nn s sn e en l ln in
+        n nn s sn "-o " n nn str_cat " " str_cat l ln str_cat build
         code 0 assert=
-        n @ nn @ exe
+        n nn exe
         code 0 assert=
-        out e @ en @ assert-str=
+        out e en assert-str=
     end
 end
 
@@ -317,11 +317,11 @@ end
 #eight-prog [*, field-type, field-type_len, field-type2 | field-type2_len] -> [*, addr | len]
 # A program using two fields of the types given.
 word eight-prog
-    with a an b bn in
+    let a an b bn in
         "import stdlib.sl
 struct P
-  field x " a @ an @ str_cat "
-  field y " str_cat b @ bn @ str_cat "
+  field x " a an str_cat "
+  field y " str_cat b bn str_cat "
 end
 word main 16 alloc dup 5 P.x! dup 6 P.y! dup P.x@ over P.y@ + puti cr 16 free 0 end
 " str_cat
@@ -428,7 +428,7 @@ end
 # and one using an immediate word whose text runs another that does; main
 # calls the first when main-calls is 1.
 word emit-prog
-    with m in
+    let m in
         "import stdlib.sl
 import meta.sl
 
@@ -441,7 +441,7 @@ immediate compile-only
 
 word b emits-ct drop end
 word d    outer drop end
-word main " m @ if "b " str_cat end "0 end
+word main " m if "b " str_cat end "0 end
 " str_cat
     end
 end
@@ -477,4 +477,146 @@ word main helper drop 0 end
     code 1 assert=
     warn-count 0 assert=
     err "error[emission-compile-only-word]: word 'ctw' is compile-time only" assert-contains
+end
+
+# ---------------------------------------------------------------------------
+#  let blocks
+# ---------------------------------------------------------------------------
+
+#let-prog [*] -> [*, addr | len]
+# let blocks: names pushing their values, NAME! setting them, kinds
+# recorded, a str's two cells, nesting with with blocks and loops (their
+# index and names seen inside), ret, break and ?ret out of them.
+word let-prog
+    "import stdlib.sl
+word show 32 putc puti end
+word arith let a b in a b + a * puti a b - show cr end end
+word store 5 let n in n 1 + n! n 10 * n! n puti cr end end
+word kinds 3 4 let p:Point n:int in p n * puti cr end end
+word strs
+    \"hello\" 42
+    let s:str n in
+        s puts s.len show n show cr
+        \"bye\" s! s.ptr s.len puts s.len show cr
+        s.len 1 - s.len! s puts
+    end
+end
+word nest
+    7 with a in
+        8 let b in
+            a @ b + puti
+            9 a swap ! a @ b * show
+            100 let a in a b + show end
+            a @ show cr
+        end
+    end
+end
+word loops
+    10 let base in
+        3 for row in
+            row let r in
+                2 for
+                    0 loop-index r * base + show
+                    base 1 + base!
+                end
+            end
+            row show
+        end
+    end
+    cr
+end
+word early let a in a 3 > if a 100 + ret end a end end
+word leave
+    0 let acc in
+        10 for i in
+            i let x in x 5 == if break end acc x + acc! end
+        end
+        acc puti cr
+    end
+end
+word qret let a in a ?ret drop a 1 + end end
+word main
+    3 4 arith store kinds strs nest loops
+    2 early puti 9 early show cr
+    leave
+    5 qret puti -5 qret show cr
+    1 2 3 let x y z in z y x end puti puti puti cr
+    0
+end
+"
+end
+
+#let-out [*] -> [*, addr | len]
+word let-out
+    "21 -1
+60
+12
+hello
+ 5 42
+bye
+ 3
+by
+15 72 108 9
+ 10 11 0 12 14 1 14 17 2
+2 109
+10
+6 -5
+123
+"
+end
+
+test "let: names push their values, NAME! sets them, a str is two cells"
+    "lets" let-prog let-out "-O0" run-at
+    "lets" let-prog let-out "-O1" run-at
+    "lets" let-prog let-out "-O2" run-at
+    "lets" let-prog let-out "-O3" run-at
+end
+
+test "let in compile-time code"
+    "ctlet" "import stdlib.sl
+word ctf let a b in a b + a * end end compile-only
+word ctg
+    100 200 5
+    let s:str n:int in
+        s.len n + n!
+        n
+        1 2 s! s.len + s + +
+        7 with w in w @ let v in v w @ * + end end
+    end
+end compile-only
+word ctl 0 let acc in 4 for i in i acc + acc! end acc end end compile-only
+word cv1 \"literal\" 3 4 ctf ct-op-emit end immediate compile-only
+word cv2 \"literal\" ctg ct-op-emit end immediate compile-only
+word cv3 \"literal\" ctl ct-op-emit end immediate compile-only
+word main cv1 puti cr cv2 puti cr cv3 puti cr 0 end
+" "-o ctlet" build
+    code 0 assert=
+    "ctlet" exe
+    out "21\n259\n6\n" assert-str=
+end
+
+#let-error [*, src, src_len, message | message_len] -> [*]
+# The program does not compile: its error is the message.
+word let-error
+    let s sn m mn in
+        "bad" "import stdlib.sl\n" s sn str_cat "\nword main w 0 end\n" str_cat "-o bad" build
+        code 1 assert=
+        err m mn assert-contains
+    end
+end
+
+test "let's errors"
+    "bad" "import stdlib.sl\nword w 1 let a" "-o bad" build
+    code 1 assert=
+    err "error[parser-let-invalid]: 'let' without 'in'" assert-contains
+    "word w let in end" "error[parser-let-invalid]: 'let' without names" let-error
+    "word w 1 let 9x in end end" "error[parser-let-invalid]: invalid variable name in 'let'" let-error
+    "word w 1 2 let a a in end end" "error[parser-let-invalid]: duplicate variable name in 'let'" let-error
+    "word w 1 2 let a b: in end end" "error[parser-let-invalid]: a 'let' name's kind is missing" let-error
+    "word w 1 let a: in end end" "error[parser-let-invalid]: a 'let' name's kind is missing" let-error
+    "word w 1 let end in end end" "error[parser-let-invalid]: invalid variable name in 'let'" let-error
+    # (NAME! only inside the block)
+    "word w 1 let a in end 2 a! end" "unknown word 'a!'" let-error
+    # (at the name)
+    "word w 1 2 let a a in end end" "bad.sl:2:18" let-error
 end

@@ -20,26 +20,26 @@ import time.sl
 # The REPL's output read until none comes for quiet_ms (20 s at most).
 word pty-wait-quiet
     8 alloc
-    with p q pfd in
+    let p q pfd in
         monotonic_ns 20000000000 +
-        with deadline in
+        let deadline in
             begin
-                monotonic_ns deadline @ > if break end
-                pfd @ p @ @ u32!
-                pfd @ 4 + 1 u16!
-                pfd @ 1 q @ 3 7 syscall
+                monotonic_ns deadline > if break end
+                pfd p @ u32!
+                pfd 4 + 1 u16!
+                pfd 1 q 3 7 syscall
                 dup 0 <= if drop break end
                 drop
                 4096 alloc
-                with buf in
-                    p @ @ buf @ 4096 3 0 syscall
-                    dup 0 <= if drop buf @ 4096 free break end
-                    with n in p @ 16 + @ buf @ n @ strbuf_append p @ 16 + swap ! end
-                    buf @ 4096 free
+                let buf in
+                    p @ buf 4096 3 0 syscall
+                    dup 0 <= if drop buf 4096 free break end
+                    let n in p 16 + @ buf n strbuf_append p 16 + swap ! end
+                    buf 4096 free
                 end
             again
         end
-        pfd @ 8 free
+        pfd 8 free
     end
 end
 
@@ -48,73 +48,73 @@ end
 # new terminal, in the scratch directory, with NO_COLOR=1; its first
 # prompt waited for.
 word pty-start
-    with a an in
+    let a an in
         24 alloc
-        with p in
-            p @ 16 + 4096 strbuf_new !
+        let p in
+            p 16 + 4096 strbuf_new !
             "/dev/ptmx" drop 0x102 0 3 2 syscall
             dup 0 < if "cannot open /dev/ptmx" fail-test end
-            p @ swap !
+            p swap !
             8 alloc
-            with v in
-                v @ 0 !
-                p @ @ 0x40045431 v @ 3 16 syscall drop
-                p @ @ 0x80045430 v @ 3 16 syscall drop
-                "/dev/pts/" v @ u32@ int>s str_cat
-                with sa sn in
+            let v in
+                v 0 !
+                p @ 0x40045431 v 3 16 syscall drop
+                p @ 0x80045430 v 3 16 syscall drop
+                "/dev/pts/" v u32@ int>s str_cat
+                let sa sn in
                     # (the argument vector: the compiler, then the arguments)
-                    a @ an @ ' ' split_char
-                    with parts in
-                        parts @ strlist_len 2 + 8 * alloc
-                        with av in
-                            av @ compiler-path drop !
+                    a an ' ' split_char
+                    let parts in
+                        parts strlist_len 2 + 8 * alloc
+                        let av in
+                            av compiler-path drop !
                             0
                             with k in
-                                parts @ strlist_len for
-                                    parts @ parts @ strlist_len r@ - strlist_get
-                                    with xa xn in
-                                        xn @ if av @ k @ 1 + 8 * + xa @ xn @ str_copy drop ! k k @ 1 + ! end
+                                parts strlist_len for
+                                    parts parts strlist_len r@ - strlist_get
+                                    let xa xn in
+                                        xn if av k @ 1 + 8 * + xa xn str_copy drop ! k k @ 1 + ! end
                                     end
                                 end
-                                av @ k @ 1 + 8 * + 0 !
+                                av k @ 1 + 8 * + 0 !
                             end
                             # (the environment: this one's, NO_COLOR=1 added)
                             0 envp
                             with n e in
                                 while e @ n @ 8 * + @ do n n @ 1 + ! end
                                 n @ 2 + 8 * alloc
-                                with env in
-                                    env @ e @ n @ 8 * memmove
-                                    env @ n @ 8 * + "NO_COLOR=1" drop !
-                                    env @ n @ 1 + 8 * + 0 !
+                                let env in
+                                    env e @ n @ 8 * memmove
+                                    env n @ 8 * + "NO_COLOR=1" drop !
+                                    env n @ 1 + 8 * + 0 !
                                     scratch str_copy drop
-                                    with dir in
+                                    let dir in
                                         0 57 syscall
                                         dup 0 == if
                                             drop
                                             0 112 syscall drop
-                                            sa @ sn @ str_copy drop 2 0 3 2 syscall
-                                            with s in
-                                                s @ 0x540e 0 3 16 syscall drop
-                                                s @ 0 2 33 syscall drop
-                                                s @ 1 2 33 syscall drop
-                                                s @ 2 2 33 syscall drop
+                                            sa sn str_copy drop 2 0 3 2 syscall
+                                            let s in
+                                                s 0x540e 0 3 16 syscall drop
+                                                s 0 2 33 syscall drop
+                                                s 1 2 33 syscall drop
+                                                s 2 2 33 syscall drop
                                             end
-                                            dir @ 1 80 syscall drop
-                                            av @ @ av @ env @ 3 59 syscall drop
+                                            dir 1 80 syscall drop
+                                            av @ av env 3 59 syscall drop
                                             127 exit
                                         end
-                                        p @ 8 + swap !
+                                        p 8 + swap !
                                     end
                                 end
                             end
                         end
                     end
                 end
-                v @ 8 free
+                v 8 free
             end
-            p @ 1000 pty-wait-quiet
-            p @
+            p 1000 pty-wait-quiet
+            p
         end
     end
 end
@@ -122,9 +122,9 @@ end
 #pty-send [*, pty, keys | keys_len] -> [*]
 # The keys typed, then the output read until it has been quiet 400 ms.
 word pty-send
-    with p a n in
-        p @ @ a @ n @ 3 1 syscall drop
-        p @ 400 pty-wait-quiet
+    let p a n in
+        p @ a n 3 1 syscall drop
+        p 400 pty-wait-quiet
     end
 end
 
@@ -141,21 +141,21 @@ end
 # carriage returns.
 word pty-text
     16 + @ dup strbuf_data swap strbuf_len
-    with a n in
-        n @ 1 + strbuf_new
+    let a n in
+        n 1 + strbuf_new
         with sb in
             0
             with i in
-                while i @ n @ < do
-                    a @ i @ + c@
-                    with c in
-                        c @ 27 == if
+                while i @ n < do
+                    a i @ + c@
+                    let c in
+                        c 27 == if
                             i i @ 2 + !
-                            while i @ n @ < if a @ i @ + c@ dup 'A' >= over 'Z' <= and swap dup 'a' >= swap 'z' <= and or not else 0 end do
+                            while i @ n < if a i @ + c@ dup 'A' >= over 'Z' <= and swap dup 'a' >= swap 'z' <= and or not else 0 end do
                                 i i @ 1 + !
                             end
                         else
-                            c @ 13 != c @ 7 != and if sb @ c @ strbuf_append_char sb swap ! end
+                            c 13 != c 7 != and if sb @ c strbuf_append_char sb swap ! end
                         end
                     end
                     i i @ 1 + !
@@ -169,33 +169,33 @@ end
 #pty-end [* | pty] -> [* | code]
 # Ctrl-D typed, the REPL's end waited for: its exit code (-1: killed).
 word pty-end
-    with p in
-        p @ 4 pty-key
-        p @ 8 + @ monotonic_ns 20000000000 + _sup_wait
+    let p in
+        p 4 pty-key
+        p 8 + @ monotonic_ns 20000000000 + _sup_wait
         dup 0x7f band 0 == if 8 shr 255 band else drop -1 end
-        p @ @ 1 3 syscall drop
+        p @ 1 3 syscall drop
     end
 end
 
 test "editing a line and the history"
     "--repl" pty-start
-    with p in
-        p @ "2 3 +\r" pty-send
+    let p in
+        p "2 3 +\r" pty-send
         # (Up twice brings back "2 3 +"; the 3 replaced by a 4)
-        p @ "\e[A\e[D\e[D" pty-send
-        p @ 127 pty-key
-        p @ "4\r" pty-send
-        p @ ":stack\r" pty-send
-        p @ pty-text "<2> 5 6\n" assert-contains
+        p "\e[A\e[D\e[D" pty-send
+        p 127 pty-key
+        p "4\r" pty-send
+        p ":stack\r" pty-send
+        p pty-text "<2> 5 6\n" assert-contains
         # (Ctrl-A goes to the start, Ctrl-E to the end, Ctrl-U deletes to
         # the start, Ctrl-W the word before the cursor)
-        p @ "10 20" pty-send p @ 1 pty-key p @ "7 " pty-send p @ 5 pty-key p @ " +\r" pty-send
-        p @ ":stack\r" pty-send
-        p @ pty-text "<4> 5 6 7 30\n" assert-contains
-        p @ "junk" pty-send p @ 21 pty-key p @ "1 2 junk" pty-send p @ 23 pty-key p @ "+\r" pty-send
-        p @ ":stack\r" pty-send
-        p @ pty-text "<5> 5 6 7 30 3\n" assert-contains
-        p @ pty-end 0 assert=
+        p "10 20" pty-send p 1 pty-key p "7 " pty-send p 5 pty-key p " +\r" pty-send
+        p ":stack\r" pty-send
+        p pty-text "<4> 5 6 7 30\n" assert-contains
+        p "junk" pty-send p 21 pty-key p "1 2 junk" pty-send p 23 pty-key p "+\r" pty-send
+        p ":stack\r" pty-send
+        p pty-text "<5> 5 6 7 30 3\n" assert-contains
+        p pty-end 0 assert=
     end
     "build/repl_history" scratch-path exists? assert-true
     "build/repl_history" read-scratch "2 3 +\n2 4 +\n:stack\n" assert-contains
@@ -207,140 +207,153 @@ test "output without a newline stays before the next prompt"
     # (the terminal's width, 80 when it gives none) and a carriage return,
     # which wrap past the 2 to a line of their own)
     "--repl" pty-start
-    with p in
-        p @ "1 1 + puti\r" pty-send
-        p @ 16 + @ dup strbuf_data swap strbuf_len
+    let p in
+        p "1 1 + puti\r" pty-send
+        p 16 + @ dup strbuf_data swap strbuf_len
         "2" "                                                                                \r" str_cat
         assert-contains
-        p @ "\"hi\" puts\r" pty-send
-        p @ pty-text "hi\n" assert-contains
-        p @ pty-end 0 assert=
+        p "\"hi\" puts\r" pty-send
+        p pty-text "hi\n" assert-contains
+        p pty-end 0 assert=
     end
 end
 
 test "the stack after each line (:autostack)"
     "--repl" pty-start
-    with p in
-        p @ ":autostack\r" pty-send
-        p @ pty-text "the stack after each line: on" assert-contains
-        p @ "2 3\r" pty-send
-        p @ pty-text "<2> 2 3\n" assert-contains
-        p @ "word sq dup * end\r" pty-send
-        p @ "+ sq\r" pty-send
-        p @ pty-text "<1> 25\n" assert-contains
-        p @ ":autostack off\r" pty-send
-        p @ pty-text "the stack after each line: off" assert-contains
-        p @ pty-end 0 assert=
+    let p in
+        p ":autostack\r" pty-send
+        p pty-text "the stack after each line: on" assert-contains
+        p "2 3\r" pty-send
+        p pty-text "<2> 2 3\n" assert-contains
+        p "word sq dup * end\r" pty-send
+        p "+ sq\r" pty-send
+        p pty-text "<1> 25\n" assert-contains
+        p ":autostack off\r" pty-send
+        p pty-text "the stack after each line: off" assert-contains
+        p pty-end 0 assert=
+    end
+end
+
+test "a let block over lines"
+    "--repl" pty-start
+    let p in
+        p "3 4 let a b in\r" pty-send
+        p "a b * puti\r" pty-send
+        p "end\r" pty-send
+        p pty-text "12" assert-contains
+        p "word lsq let n in n n * end end 6 lsq puti\r" pty-send
+        p pty-text "36" assert-contains
+        p pty-end 0 assert=
     end
 end
 
 test "the history kept between sessions"
     "--repl" pty-start
-    with p in
-        p @ "40 2 +\r" pty-send
-        p @ pty-end 0 assert=
+    let p in
+        p "40 2 +\r" pty-send
+        p pty-end 0 assert=
     end
     "--repl" pty-start
-    with p in
-        p @ "\e[A\r" pty-send
-        p @ ":stack\r" pty-send
-        p @ pty-text "<1> 42\n" assert-contains
-        p @ pty-end 0 assert=
+    let p in
+        p "\e[A\r" pty-send
+        p ":stack\r" pty-send
+        p pty-text "<1> 42\n" assert-contains
+        p pty-end 0 assert=
     end
 end
 
 test "Tab completion"
     "--repl" pty-start
-    with p in
-        p @ "word zzalpha 1 end\r" pty-send
-        p @ "word zzbeta 2 end\r" pty-send
+    let p in
+        p "word zzalpha 1 end\r" pty-send
+        p "word zzbeta 2 end\r" pty-send
         # (two candidates: listed; then one: put in, a space after it)
-        p @ "zz\t" pty-send
-        p @ pty-text "zzalpha  zzbeta" assert-contains
-        p @ "b\t\r" pty-send
-        p @ ":sta\t\r" pty-send
-        p @ pty-text "<1> 2\n" assert-contains
-        p @ pty-end 0 assert=
+        p "zz\t" pty-send
+        p pty-text "zzalpha  zzbeta" assert-contains
+        p "b\t\r" pty-send
+        p ":sta\t\r" pty-send
+        p pty-text "<1> 2\n" assert-contains
+        p pty-end 0 assert=
     end
 end
 
 test "Ctrl-C drops what is being typed"
     "--repl" pty-start
-    with p in
-        p @ "word half\r" pty-send
-        p @ "  2 /\r" pty-send
-        p @ 3 pty-key
-        p @ "7\r" pty-send
-        p @ ":stack\r" pty-send
-        p @ pty-text "^C\n" assert-contains
-        p @ pty-text "<1> 7\n" assert-contains
-        p @ ":words half\r" pty-send
-        p @ pty-text "no matching words" assert-contains
-        p @ pty-end 0 assert=
+    let p in
+        p "word half\r" pty-send
+        p "  2 /\r" pty-send
+        p 3 pty-key
+        p "7\r" pty-send
+        p ":stack\r" pty-send
+        p pty-text "^C\n" assert-contains
+        p pty-text "<1> 7\n" assert-contains
+        p ":words half\r" pty-send
+        p pty-text "no matching words" assert-contains
+        p pty-end 0 assert=
     end
 end
 
 test "a line's code after its definitions, compile-time lines, '#' and :type and :effect"
     "--repl" pty-start
-    with p in
+    let p in
         # (the code after a definition on its line runs, as a line of code)
-        p @ "word sq dup * end 3 sq\r" pty-send
-        p @ "word five 5 end five five +\r" pty-send
-        p @ ":stack\r" pty-send
-        p @ pty-text "<2> 9 10\n" assert-contains
+        p "word sq dup * end 3 sq\r" pty-send
+        p "word five 5 end five five +\r" pty-send
+        p ":stack\r" pty-send
+        p pty-text "<2> 9 10\n" assert-contains
         # (a compile-time line; :effect then shows the effect it declared)
-        p @ "word decl \"sq\" 1 1 ct-definition-set-effect drop end\r" pty-send
-        p @ "compile-time decl\r" pty-send
-        p @ ":effect sq\r" pty-send
-        p @ pty-text "1 in -> 1 out\n" assert-contains
+        p "word decl \"sq\" 1 1 ct-definition-set-effect drop end\r" pty-send
+        p "compile-time decl\r" pty-send
+        p ":effect sq\r" pty-send
+        p pty-text "1 in -> 1 out\n" assert-contains
         # ('#' and '"' are characters, not a comment or a string: the
         # definition ends on its line)
-        p @ "word hash '#' '\"' + end\r" pty-send
-        p @ "hash\r" pty-send
-        p @ ":stack\r" pty-send
-        p @ pty-text "<3> 9 10 69\n" assert-contains
+        p "word hash '#' '\"' + end\r" pty-send
+        p "hash\r" pty-send
+        p ":stack\r" pty-send
+        p pty-text "<3> 9 10 69\n" assert-contains
         # (nor a # after an escaped quote in a string)
-        p @ "word qq \"a\\\"#\" 2drop 1 end qq\r" pty-send
-        p @ ":stack\r" pty-send
-        p @ pty-text "<4> 9 10 69 1\n" assert-contains
-        p @ ":type ct-definition-set-effect\r" pty-send
-        p @ pty-text "ct-definition-set-effect  builtin\n" assert-contains
-        p @ ":type syscall\r" pty-send
-        p @ pty-text "syscall  asm\n" assert-contains
-        p @ pty-end 0 assert=
+        p "word qq \"a\\\"#\" 2drop 1 end qq\r" pty-send
+        p ":stack\r" pty-send
+        p pty-text "<4> 9 10 69 1\n" assert-contains
+        p ":type ct-definition-set-effect\r" pty-send
+        p pty-text "ct-definition-set-effect  builtin\n" assert-contains
+        p ":type syscall\r" pty-send
+        p pty-text "syscall  asm\n" assert-contains
+        p pty-end 0 assert=
     end
 end
 
 test "an error at the input's own line; :doc and :effect of a built-in"
     "--repl" pty-start
-    with p in
+    let p in
         # (a location, where the compiler gives one, is the input's line 1,
         # nothing put before it)
-        p @ "7 drop\r" pty-send
-        p @ "0 0 /\r" pty-send
-        p @ pty-text "division by zero" assert-contains
-        p @ pty-text "<repl>:2:" assert-not-contains
-        p @ pty-text "<repl>:" contains? if p @ pty-text "<repl>:1:5" assert-contains end
-        p @ ":doc ct-definition-set-effect\r" pty-send
-        p @ pty-text "no documentation comment for 'ct-definition-set-effect'" assert-contains
-        p @ ":effect ct-definition-set-effect\r" pty-send
-        p @ pty-text "no effect comment for 'ct-definition-set-effect'" assert-contains
-        p @ pty-end 0 assert=
+        p "7 drop\r" pty-send
+        p "0 0 /\r" pty-send
+        p pty-text "division by zero" assert-contains
+        p pty-text "<repl>:2:" assert-not-contains
+        p pty-text "<repl>:" contains? if p pty-text "<repl>:1:5" assert-contains end
+        p ":doc ct-definition-set-effect\r" pty-send
+        p pty-text "no documentation comment for 'ct-definition-set-effect'" assert-contains
+        p ":effect ct-definition-set-effect\r" pty-send
+        p pty-text "no effect comment for 'ct-definition-set-effect'" assert-contains
+        p pty-end 0 assert=
     end
 end
 
 test "an error names no word the compiler made for the input's code"
     "--repl" pty-start
-    with p in
+    let p in
         # (l2s runs a line's code as a word of its own, __l2s_top_N: not a
         # definition of the user's, nor a word of the compile-time stack)
-        p @ "nosuchword 1 +\r" pty-send
-        p @ "word hh nosuchword end immediate\r" pty-send
-        p @ "hh\r" pty-send
-        p @ "1 drop\r" pty-send
-        p @ pty-text "unknown word 'nosuchword'" assert-contains
-        p @ pty-text "__l2s_top_" assert-not-contains
-        p @ pty-text "_repl_" assert-not-contains
-        p @ pty-end 0 assert=
+        p "nosuchword 1 +\r" pty-send
+        p "word hh nosuchword end immediate\r" pty-send
+        p "hh\r" pty-send
+        p "1 drop\r" pty-send
+        p pty-text "unknown word 'nosuchword'" assert-contains
+        p pty-text "__l2s_top_" assert-not-contains
+        p pty-text "_repl_" assert-not-contains
+        p pty-end 0 assert=
     end
 end

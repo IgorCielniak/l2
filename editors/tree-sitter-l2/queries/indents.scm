@@ -11,6 +11,7 @@
   (while_block)
   (begin_block)
   (with_block)
+  (let_block)
   (match_block)
   (loop_block)
   (try_block)

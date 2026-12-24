@@ -201,6 +201,7 @@ module.exports = grammar({
       $.while_block,
       $.begin_block,
       $.with_block,
+      $.let_block,
       $.match_block,
       $.loop_block,
       $.try_block,
@@ -269,6 +270,15 @@ module.exports = grammar({
     // with a b c in ... end: locals
     with_block: $ => seq(
       'with',
+      repeat(field('local', $.word)),
+      'in',
+      repeat($._item),
+      $._end,
+    ),
+
+    // let a n:int in ... end: names that push their values
+    let_block: $ => seq(
+      'let',
       repeat(field('local', $.word)),
       'in',
       repeat($._item),

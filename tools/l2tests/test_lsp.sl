@@ -66,37 +66,37 @@ end
 #__lt_frame [*, addr | len] -> [*]
 # A message, framed.
 word __lt_frame
-    with a n in
-        __lt_in @ "Content-Length: " strbuf_append n @ strbuf_append_int "\r\n\r\n" strbuf_append
-        a @ n @ strbuf_append drop
+    let a n in
+        __lt_in @ "Content-Length: " strbuf_append n strbuf_append_int "\r\n\r\n" strbuf_append
+        a n strbuf_append drop
     end
 end
 
 #request [*, id, method, method_len, params | params_len] -> [*]
 word request
-    with id ma mn pa pn in
-        "{\"jsonrpc\":\"2.0\",\"id\":" id @ int>s str_cat ",\"method\":" str_cat ma @ mn @ quoted str_cat
-        ",\"params\":" str_cat pa @ pn @ str_cat "}" str_cat __lt_frame
+    let id ma mn pa pn in
+        "{\"jsonrpc\":\"2.0\",\"id\":" id int>s str_cat ",\"method\":" str_cat ma mn quoted str_cat
+        ",\"params\":" str_cat pa pn str_cat "}" str_cat __lt_frame
     end
 end
 
 #notify [*, method, method_len, params | params_len] -> [*]
 word notify
-    with ma mn pa pn in
-        "{\"jsonrpc\":\"2.0\",\"method\":" ma @ mn @ quoted str_cat
-        ",\"params\":" str_cat pa @ pn @ str_cat "}" str_cat __lt_frame
+    let ma mn pa pn in
+        "{\"jsonrpc\":\"2.0\",\"method\":" ma mn quoted str_cat
+        ",\"params\":" str_cat pa pn str_cat "}" str_cat __lt_frame
     end
 end
 
 #open-doc [*, name | name_len] -> [*]
 # didOpen of the workspace's file (its text as on disk).
 word open-doc
-    with na nn in
-        "ws/" na @ nn @ str_cat read-scratch
-        with ta tn in
+    let na nn in
+        "ws/" na nn str_cat read-scratch
+        let ta tn in
             "textDocument/didOpen"
-            "{\"textDocument\":{\"uri\":" na @ nn @ uri-of quoted str_cat
-            ",\"languageId\":\"l2\",\"version\":1,\"text\":" str_cat ta @ tn @ quoted str_cat "}}" str_cat
+            "{\"textDocument\":{\"uri\":" na nn uri-of quoted str_cat
+            ",\"languageId\":\"l2\",\"version\":1,\"text\":" str_cat ta tn quoted str_cat "}}" str_cat
             notify
         end
     end
@@ -109,9 +109,9 @@ word doc "{\"uri\":" 2swap uri-of quoted str_cat "}" str_cat end
 #at [*, name, name_len, line | character] -> [*, addr | len]
 # Text-document-position params.
 word at
-    with na nn l c in
-        "{\"textDocument\":" na @ nn @ doc str_cat ",\"position\":{\"line\":" str_cat l @ int>s str_cat
-        ",\"character\":" str_cat c @ int>s str_cat "}}" str_cat
+    let na nn l c in
+        "{\"textDocument\":" na nn doc str_cat ",\"position\":{\"line\":" str_cat l int>s str_cat
+        ",\"character\":" str_cat c int>s str_cat "}}" str_cat
     end
 end
 
@@ -133,14 +133,14 @@ word messages
     with a n arr at in
         while at @ n @ < do
             a @ at @ + n @ at @ - "\r\n\r\n" index_of
-            with h in
-                h @ 0 < if "a message without its header" fail-test end
-                a @ at @ + 16 + h @ 16 - parse_int drop
-                with len in
-                    at @ h @ + 4 +
-                    with body in
-                        arr @ a @ body @ + len @ json_parse json_push arr swap !
-                        at body @ len @ + !
+            let h in
+                h 0 < if "a message without its header" fail-test end
+                a @ at @ + 16 + h 16 - parse_int drop
+                let len in
+                    at @ h + 4 +
+                    let body in
+                        arr @ a @ body + len json_parse json_push arr swap !
+                        at body len + !
                     end
                 end
             end
@@ -152,17 +152,17 @@ end
 #reply [* | id] -> [* | message]
 # The server's answer to the request.
 word reply
-    with id in
+    let id in
         0
         while dup __lt_msgs @ json_len < do
             __lt_msgs @ over json_at
-            with m in
-                m @ "id" json_get json_int id @ == m @ "id" json_get 0 != and if drop m @ ret end
+            let m in
+                m "id" json_get json_int id == m "id" json_get 0 != and if drop m ret end
             end
             1 +
         end
         drop
-        "no answer to request " id @ int>s str_cat fail-test 0
+        "no answer to request " id int>s str_cat fail-test 0
     end
 end
 
@@ -178,9 +178,9 @@ word published
         0
         while dup __lt_msgs @ json_len < do
             __lt_msgs @ over json_at
-            with m in
-                m @ "method" json_get json_str "textDocument/publishDiagnostics" streq if
-                    m @ "params" json_get "uri" json_get json_str ua @ un @ streq if last m @ ! end
+            let m in
+                m "method" json_get json_str "textDocument/publishDiagnostics" streq if
+                    m "params" json_get "uri" json_get json_str ua @ un @ streq if last m ! end
                 end
             end
             1 +
@@ -210,13 +210,13 @@ test "hover, definition, references and rename"
     3 result "{\"uri\":" "lib.sl" uri-of quoted str_cat
     ",\"range\":{\"start\":{\"line\":4,\"character\":5},\"end\":{\"line\":4,\"character\":7}}}" str_cat assert-str=
     "main.sl" uri-of quoted
-    with u un in
+    let u un in
         4 result
-        "[{\"uri\":" u @ un @ str_cat ",\"range\":{\"start\":{\"line\":3,\"character\":5},\"end\":{\"line\":3,\"character\":10}}},"
-        str_cat "{\"uri\":" str_cat u @ un @ str_cat
+        "[{\"uri\":" u un str_cat ",\"range\":{\"start\":{\"line\":3,\"character\":5},\"end\":{\"line\":3,\"character\":10}}},"
+        str_cat "{\"uri\":" str_cat u un str_cat
         ",\"range\":{\"start\":{\"line\":8,\"character\":9},\"end\":{\"line\":8,\"character\":14}}}]" str_cat assert-str=
         5 result
-        2dup "{\"changes\":{" u @ un @ str_cat ":[" str_cat assert-starts-with
+        2dup "{\"changes\":{" u un str_cat ":[" str_cat assert-starts-with
         "\"newText\":\"double\"" assert-contains
     end
     # puti is the stdlib's: not renamed
@@ -253,6 +253,32 @@ test "loop names in hover and completion"
     2dup "{\"label\":\"idx\",\"kind\":6," assert-not-contains
     2dup "{\"label\":\"jj\",\"kind\":6," assert-not-contains
     "{\"label\":\"kk\",\"kind\":6," assert-not-contains
+end
+
+test "with and let names in hover and completion"
+    begin-session
+    "ws/lets.sl" "import stdlib.sl\nword lets\n    1 2 let a n:int in\n        a n +\n        \"x\" let s:str in s.len n! end\n        7 with w in w @ drop end\n    end\nend\n" write-scratch 2drop
+    "lets.sl" open-doc
+    2 "textDocument/hover" "lets.sl" 3 8 at request
+    3 "textDocument/hover" "lets.sl" 3 10 at request
+    4 "textDocument/hover" "lets.sl" 4 25 at request
+    5 "textDocument/hover" "lets.sl" 4 31 at request
+    6 "textDocument/hover" "lets.sl" 5 21 at request
+    7 "textDocument/completion" "lets.sl" 4 23 at request
+    8 "textDocument/completion" "lets.sl" 7 4 at request
+    end-session
+    2 result "`a`: let local (its value)" assert-contains
+    3 result "`n`: let local (its value), kind int" assert-contains
+    4 result "`s.len`: the length of the str local" assert-contains
+    5 result "`n!`: sets let local (its value), kind int" assert-contains
+    6 result "`w`: with local" assert-contains
+    7 result
+    2dup "{\"label\":\"a\",\"kind\":6,\"detail\":\"let local (its value)\"}" assert-contains
+    2dup "{\"label\":\"s\",\"kind\":6,\"detail\":\"let local (its value), kind str\"}" assert-contains
+    2dup "{\"label\":\"s.ptr\",\"kind\":6," assert-contains
+    "{\"label\":\"w\",\"kind\":6," assert-not-contains
+    8 result
+    "{\"label\":\"a\",\"kind\":6," assert-not-contains
 end
 
 test "workspace symbols by stack effect (effect:)"
@@ -388,8 +414,8 @@ word area
     drop dup if 5 elif 1 if 6 end
 end
 " write-scratch
-    with pa pn in
-        l2lsp-cmd "--stack" cmd_arg pa @ pn @ cmd_arg "area" cmd_arg run
+    let pa pn in
+        l2lsp-cmd "--stack" cmd_arg pa pn cmd_arg "area" cmd_arg run
         code 0 assert=
         out "area [*, w | h] -> [* | a]
       8:5  *      [x3]
@@ -412,7 +438,7 @@ end
     12:26  if     [x3 x 5]
     12:29  6      [x3 x 5 6]
 " assert-str=
-        l2lsp-cmd "--stack" cmd_arg pa @ pn @ cmd_arg "nope" cmd_arg run
+        l2lsp-cmd "--stack" cmd_arg pa pn cmd_arg "nope" cmd_arg run
         code 1 assert=
         out "l2 stack: no word 'nope' in " assert-starts-with
     end

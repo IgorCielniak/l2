@@ -17,19 +17,19 @@ global __lev_args           # more arguments before the file (a strlist), or 0
 # The keys with ^X written for Ctrl-X (^? for Backspace, ^^ for ^), a new
 # string.
 word ctl-keys
-    with a n in
-        n @ strbuf_new
+    let a n in
+        n strbuf_new
         0
         with i in
-            while i @ n @ < do
-                a @ i @ + c@ 94 == i @ 1 + n @ < and if
-                    a @ i @ + 1 + c@
+            while i @ n < do
+                a i @ + c@ 94 == i @ 1 + n < and if
+                    a i @ + 1 + c@
                     dup 94 == if drop 94 else dup 63 == if drop 127 else 64 - end end
                     strbuf_append_char
                     i i @ 2 + !
                     continue
                 end
-                a @ i @ + c@ strbuf_append_char
+                a i @ + c@ strbuf_append_char
                 i i @ 1 + !
             end
         end
@@ -73,9 +73,9 @@ end
 #edits [*, text, text_len, keys, keys_len, expected | expected_len] -> [*]
 # The file the keys (then :w) leave of the text.
 word edits
-    with ta tn ka kn ea en in
-        "e.txt" ta @ tn @ ka @ kn @ "\n:w\r" str_cat "6x40" lev
-        "e.txt" read-scratch ea @ en @ assert-str=
+    let ta tn ka kn ea en in
+        "e.txt" ta tn ka kn "\n:w\r" str_cat "6x40" lev
+        "e.txt" read-scratch ea en assert-str=
     end
 end
 
@@ -633,9 +633,9 @@ test "arguments: -o -O -p, +N, +, +/PAT, -c, +CMD, -R, --, a bad option; narrow 
     "e.txt" "1\n" "x:w!\r" "6x40" "-R" lev-args "e.txt" read-scratch "\n" assert-str=
     "e.txt" "1\n" "" "6x40" "-- -o" lev-args out " -o " assert-contains
     __lev_tool "lev" _sup_tool dup strlen cmd_new "-x" cmd_arg "e.txt" cmd_arg dup cmd_capture
-    with cmd oa on ea en code in
-        code @ 2 assert= ea @ en @ "lev: unknown option -x (lev --help)" assert-contains
-        cmd @ cmd_free oa @ on @ str_free ea @ en @ str_free
+    let cmd oa on ea en code in
+        code 2 assert= ea en "lev: unknown option -x (lev --help)" assert-contains
+        cmd cmd_free oa on str_free ea en str_free
     end
     # (a window too narrow for all: its marks, the end of the name)
     "a-long-file-name.txt" "1\n" "x^Wv^Wv" "6x30" lev out " [+]  │ [+]   │ …name.txt [+]" assert-contains
@@ -690,9 +690,9 @@ end
 # The keys, then :l2 code that shows the attribute of the screen's cell
 # at row, col as the message (a new string).
 word cell-attr-keys
-    with ka kn r c in
-        64 strbuf_new ka @ kn @ strbuf_append ":l2 draw g_scr @ " strbuf_append r @ strbuf_append_int
-        32 strbuf_append_char c @ strbuf_append_int " tui_cell nip puti\r" strbuf_append strbuf_detach
+    let ka kn r c in
+        64 strbuf_new ka kn strbuf_append ":l2 draw g_scr @ " strbuf_append r strbuf_append_int
+        32 strbuf_append_char c strbuf_append_int " tui_cell nip puti\r" strbuf_append strbuf_detach
     end
 end
 
@@ -864,12 +864,12 @@ end
 # git with the words of args, in the scratch directory's gr/.
 word git-in
     32 split_char
-    with sl in
+    let sl in
         "git" cmd_new "-c" cmd_arg "user.name=T" cmd_arg "-c" cmd_arg "user.email=t@t" cmd_arg
         "-c" cmd_arg "commit.gpgsign=false" cmd_arg
-        sl @ strlist_len upto sl @ swap strlist_get cmd_arg end
+        sl strlist_len upto sl swap strlist_get cmd_arg end
         "gr" scratch-path cmd_cwd run
-        sl @ strlist_free
+        sl strlist_free
     end
 end
 
@@ -912,21 +912,21 @@ test "sessions: :mksession, :source"
     "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n9G\n:vs b.txt\r\n7G\n:sp c.txt\r\n5G\n:set sw=7\r\n:mksession!\r" "20x60" lev
     last-row "session written to Session.sl" assert-str=
     "ses/Session.sl" read-scratch
-    with ta tn in
-        ta @ tn @ "\"c.txt\" 4 0 " assert-contains
-        ta @ tn @ " ses-cols\n" assert-contains
-        ta @ tn @ " ses-rows\n" assert-contains
-        ta @ tn @ " sw=7 " assert-contains
+    let ta tn in
+        ta tn "\"c.txt\" 4 0 " assert-contains
+        ta tn " ses-cols\n" assert-contains
+        ta tn " ses-rows\n" assert-contains
+        ta tn " sw=7 " assert-contains
     end
     "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n9G\n:vs b.txt\r\n7G\n:sp c.txt\r\n5G\n:mks\r" "20x60" lev
     last-row "mksession: Session.sl is there (add ! to write over it)" assert-str=
     "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n9G\n:vs b.txt\r\n7G\n:sp c.txt\r\n5G" "20x60" lev
     out str_copy
-    with oa on in
+    let oa on in
         # (the windows, files, cursors and sizes again: the same screen)
         "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n:source Session.sl\r\n:l2 \"\" str_copy say-str\r" "20x60" lev
-        out oa @ on @ assert-str=
-        oa @ on @ str_free
+        out oa on assert-str=
+        oa on str_free
     end
     "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n:source Session.sl\r\n:l2 g_sw @ int>str str_copy say-str\r" "20x60" lev
     last-row "7" assert-str=
@@ -937,24 +937,24 @@ word lines50 64 strbuf_new 50 upto 1 + swap "line " strbuf_append swap strbuf_ap
 
 test "the mouse: clicks, the wheel, drags (selections, status lines, separators)"
     lines50
-    with ta tn in
+    let ta tn in
         # (SGR reports: ESC [ < button ; column ; row M, m when let go; from 1)
-        "m.txt" ta @ tn @ "\e[<0;8;5M\e[<0;8;5m" "12x40" lev out "5:5" assert-contains
-        "m.txt" ta @ tn @ "\e[<65;8;5M" "12x40" lev out " 4 line 4" assert-contains out " 3 line 3" assert-not-contains
-        "m.txt" ta @ tn @ "\e[<65;8;5M\e[<65;8;5M\e[<64;8;5M" "12x40" lev out " 4 line 4\n" assert-contains
-        "m.txt" ta @ tn @ "\e[<65;8;5M" "12x40" lev out "4:1" assert-contains
-        "m.txt" ta @ tn @ "\e[<0;6;2M\e[<32;8;4M\e[<0;8;4m" "12x40" lev last-row "-- VISUAL --" assert-str=
+        "m.txt" ta tn "\e[<0;8;5M\e[<0;8;5m" "12x40" lev out "5:5" assert-contains
+        "m.txt" ta tn "\e[<65;8;5M" "12x40" lev out " 4 line 4" assert-contains out " 3 line 3" assert-not-contains
+        "m.txt" ta tn "\e[<65;8;5M\e[<65;8;5M\e[<64;8;5M" "12x40" lev out " 4 line 4\n" assert-contains
+        "m.txt" ta tn "\e[<65;8;5M" "12x40" lev out "4:1" assert-contains
+        "m.txt" ta tn "\e[<0;6;2M\e[<32;8;4M\e[<0;8;4m" "12x40" lev last-row "-- VISUAL --" assert-str=
         # (a click in another window makes it the current one; a status
         # line and a separator move with a drag)
-        "m.txt" ta @ tn @ ":sp\r\n\e[<0;5;10M" "14x40" lev out "4:2" assert-contains
-        "m.txt" ta @ tn @ ":sp\r\n\e[<0;5;6M\e[<32;5;9M\e[<0;5;9m" "14x40" lev
+        "m.txt" ta tn ":sp\r\n\e[<0;5;10M" "14x40" lev out "4:2" assert-contains
+        "m.txt" ta tn ":sp\r\n\e[<0;5;6M\e[<32;5;9M\e[<0;5;9m" "14x40" lev
         out 10 split_char
-        with rows in rows @ 8 strlist_get " m.txt" starts_with? assert-true rows @ strlist_free end
-        "m.txt" ta @ tn @ ":vs\r\n\e[<0;40;3M\e[<32;30;3M\e[<0;30;3m" "14x80" lev
+        let rows in rows 8 strlist_get " m.txt" starts_with? assert-true rows strlist_free end
+        "m.txt" ta tn ":vs\r\n\e[<0;40;3M\e[<32;30;3M\e[<0;30;3m" "14x80" lev
         out " m.txt              1:1  Top │" assert-contains
         # (:set nomouse: the clicks do nothing)
-        "m.txt" ta @ tn @ ":set nomouse\r\n\e[<0;8;5M" "12x40" lev out "1:1" assert-contains
-        ta @ tn @ str_free
+        "m.txt" ta tn ":set nomouse\r\n\e[<0;8;5M" "12x40" lev out "1:1" assert-contains
+        ta tn str_free
     end
     "abcdef\nghijkl\n" "\e[<0;6;2M\e[<32;7;1M\e[<0;7;1m\nd" "abcjkl\n" edits
 end
@@ -1712,7 +1712,7 @@ global __lev_fake           # the fake language server this test built (a path),
 # options, its log lsp.log; the scratch directory their root, marked by
 # fake.root): lev's init script from now on.
 word fake-lsp
-    with oa on in
+    let oa on in
         __lev_fake @ 0 == if
             "fake_lsp" scratch-path str_copy drop __lev_fake!
             l2s "tools/l2tests/lev_fake_lsp.sl" root-path cmd_arg "--no-cache" cmd_arg
@@ -1723,7 +1723,7 @@ word fake-lsp
         "fake.root" "" write-scratch 2drop
         "lsp.log" scratch-path unlink drop
         256 strbuf_new "\"fake\" \".fk\" \"" strbuf_append __lev_fake @ dup strlen strbuf_append
-        " --log " strbuf_append "lsp.log" scratch-path strbuf_append 32 strbuf_append_char oa @ on @ strbuf_append
+        " --log " strbuf_append "lsp.log" scratch-path strbuf_append 32 strbuf_append_char oa on strbuf_append
         "\" lsp-server\n\"fake\" \"fake.root\" lsp-root\n" strbuf_append
         strbuf_detach init
     end
@@ -1769,8 +1769,8 @@ end
 #sync-same [*, keys | keys_len] -> [*]
 # The keys (then :w) on a.fk: the text the fake server has is the file's.
 word sync-same
-    with ka kn in
-        "a.fk" "é one bad\ntwo 😀 x\nthree meh\n" ka @ kn @ "\n:w\r" str_cat "6x40" lev
+    let ka kn in
+        "a.fk" "é one bad\ntwo 😀 x\nthree meh\n" ka kn "\n:w\r" str_cat "6x40" lev
         "a.fk.srv" read-scratch "a.fk" read-scratch assert-str=
     end
 end
@@ -1842,7 +1842,7 @@ end
 # The screen's first row without its line number (" 1 ").
 word line1
     out
-    with a n in a @ 3 + a @ 3 + n @ 3 - 10 index_of_byte dup 0 < if drop n @ 3 - end rtrim end
+    let a n in a 3 + a 3 + n 3 - 10 index_of_byte dup 0 < if drop n 3 - end rtrim end
 end
 
 test "language servers: completion (Ctrl-N, a trigger character, snippets, Tab), signature help"
@@ -1974,6 +1974,9 @@ end
 #kinds-prog [*] -> [*, addr | len]
 word kinds-prog "import stdlib.sl\nmacro twice2 `2 *` emit ;\n:asm nop2 {\n} ;\nword ctw 1 end compile-only\nword main\n    3 with a b in a @ twice2 nop2 end\n    3 for k in k drop end\n    ctw 0\nend\n" end
 
+#lets-prog [*] -> [*, addr | len]
+word lets-prog "import stdlib.sl\nword main\n    1 \"x\" let n s:str in s.len n + n! end 0\nend\n" end
+
 test "an L2 file: words coloured by kind (macros, :asm words, compile-time words, locals), :set nowordkinds"
     # (tui.sl's attributes: bright magenta 3584, bright green 2816, bright red 2560,
     # bright cyan italic 3844)
@@ -1993,6 +1996,11 @@ test "an L2 file: words coloured by kind (macros, :asm words, compile-time words
     "k.sl" kinds-prog ":set l2lsp\r" 4 8 cell-attr-keys "14x40" lev last-row "2560" assert-str=
     "k.sl" kinds-prog ":set l2lsp\r" 6 21 cell-attr-keys "14x40" lev last-row "3844" assert-str=
     "k.sl" kinds-prog ":set l2lsp\r" 7 18 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    # (a let's names, NAME:KIND, NAME.len and NAME!)
+    "l.sl" lets-prog "" 2 17 cell-attr-keys "14x50" lev last-row "3844" assert-str=
+    "l.sl" lets-prog "" 2 19 cell-attr-keys "14x50" lev last-row "3844" assert-str=
+    "l.sl" lets-prog "" 2 28 cell-attr-keys "14x50" lev last-row "3844" assert-str=
+    "l.sl" lets-prog "" 2 38 cell-attr-keys "14x50" lev last-row "3844" assert-str=
 end
 
 #asm-prog [*] -> [*, addr | len]
@@ -2021,7 +2029,7 @@ test "an L2 file: :asm, the word's machine code in a pane, its cursor and the so
     "t.txt" "x\n" ":asm\r" "12x100" lev last-row "asm: not an L2 file" assert-str=
     # (its copy and the files it built removed)
     "." scratch-path listdir
-    with dl in 0 dl @ dl_len upto dl @ swap dl_name ".lev-" starts_with? or end assert-false dl @ dl_free end
+    let dl in 0 dl dl_len upto dl swap dl_name ".lev-" starts_with? or end assert-false dl dl_free end
 end
 
 test "an L2 file: :effect, the words with a stack effect's shape in a picker"
@@ -2043,9 +2051,9 @@ test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end
     __lev_tool "lev" _sup_tool dup strlen
-    with p pn in
+    let p pn in
         "(sleep 0.5; printf 'ihello from a terminal'; sleep 0.3; printf '\\033'; sleep 0.3; printf ':wq\\r'; sleep 0.3) | "
-        "timeout 20 script -qfec \"stty rows 20 cols 60; " str_cat p @ pn @ str_cat " t.txt\" /dev/null" str_cat
+        "timeout 20 script -qfec \"stty rows 20 cols 60; " str_cat p pn str_cat " t.txt\" /dev/null" str_cat
         sh
     end
     code 0 assert=
@@ -2058,18 +2066,18 @@ test "on a pseudo-terminal: a script's exit, a fault and Ctrl-C give the termina
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end
     __lev_tool "lev" _sup_tool dup strlen
-    with p pn in
+    let p pn in
         # (lev killed: tui_guard's process gives the terminal back)
         # (the shell waits a little after lev: the guard writes once lev is gone)
         "(sleep 0.5; printf ':l2 getpid 9 kill drop\\r'; sleep 1.5) | "
-        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p @ pn @ str_cat " -u NONE t.txt; echo rc=\\$?; sleep 1\" /dev/null" str_cat
+        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p pn str_cat " -u NONE t.txt; echo rc=\\$?; sleep 1\" /dev/null" str_cat
         sh
         out "rc=137" assert-contains out "\e[?1049l" assert-contains
         # (a fault and a runaway script stopped, lev goes on: l2s's eval
         # library, where a script's code is the editor's)
         # (Ctrl-C a key until the script runs: sent well after it starts)
         "(sleep 0.5; printf ':l2 0 @\\r'; sleep 2; printf ':l2 begin again\\r'; sleep 2; printf '\\003'; sleep 0.5; printf 'ihi\\033:wq\\r'; sleep 0.5) | "
-        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p @ pn @ str_cat " -u NONE t.txt\" /dev/null" str_cat
+        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p pn str_cat " -u NONE t.txt\" /dev/null" str_cat
         sh
         code 0 assert= out "script: it faulted: SIGSEGV" assert-contains out "stopped (Ctrl-C)" assert-contains
         "t.txt" read-scratch "hi\n" assert-str=
@@ -2086,7 +2094,7 @@ word fuzz-pieces
     # (_ a space inside a piece)
     dup strlist_len upto
         over swap strlist_get
-        with a n in n @ upto a @ swap + dup c@ 95 == if 32 c! else drop end end end
+        let a n in n upto a swap + dup c@ 95 == if 32 c! else drop end end end
     end
 end
 
@@ -2109,25 +2117,25 @@ test "the keys fuzzed: no crash, no hang (a fixed seed; LEV_FUZZ_RUNS and LEV_FU
             upto drop seed @ fuzz-next ps @ strlist_len % swap seed swap ! ps @ swap strlist_get strbuf_append end
             strbuf_detach ctl-keys
             seed @ fuzz-next 30 % 3 + swap fuzz-next 100 % 10 + swap seed swap !
-            with ka kn rows cols in
+            let ka kn rows cols in
                 __lev_tool "lev" _sup_tool dup strlen cmd_new
-                "--screen" cmd_arg rows @ int>str str_copy 2dup >r >r "x" str_cat cols @ int>str str_cat r> r> str_free
-                with sa sn in sa @ sn @ cmd_arg sa @ sn @ str_free end
-                "--keys" cmd_arg ka @ kn @ cmd_arg "-u" cmd_arg "NONE" cmd_arg "e.txt" cmd_arg
+                "--screen" cmd_arg rows int>str str_copy 2dup >r >r "x" str_cat cols int>str str_cat r> r> str_free
+                let sa sn in sa sn cmd_arg sa sn str_free end
+                "--keys" cmd_arg ka kn cmd_arg "-u" cmd_arg "NONE" cmd_arg "e.txt" cmd_arg
                 "--compiler" cmd_arg compiler-path cmd_arg "L2_ROOT" root cmd_env
                 "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env
                 scratch cmd_cwd
                 dup cmd_capture
-                with cmd oa on ea en code in
-                    code @ 0 != if
-                        "lev failed (" ewrite_buf code @ int>str ewrite_buf ") on the keys " ewrite_buf ka @ kn @ ewrite_buf
-                        " at " ewrite_buf rows @ int>str ewrite_buf "x" ewrite_buf cols @ int>str eputs
-                        ea @ en @ eputs
+                let cmd oa on ea en code in
+                    code 0 != if
+                        "lev failed (" ewrite_buf code int>str ewrite_buf ") on the keys " ewrite_buf ka kn ewrite_buf
+                        " at " ewrite_buf rows int>str ewrite_buf "x" ewrite_buf cols int>str eputs
+                        ea en eputs
                         bad bad @ 1 + !
                     end
-                    cmd @ cmd_free oa @ on @ str_free ea @ en @ str_free
+                    cmd cmd_free oa on str_free ea en str_free
                 end
-                ka @ kn @ str_free
+                ka kn str_free
                 # (the file as it was: a :w of a fuzzed run kept out of the next)
                 "e.txt" "abc\nbab\n\tcab ab\nlast line a\n\nb b b\n" write-scratch 2drop
             end

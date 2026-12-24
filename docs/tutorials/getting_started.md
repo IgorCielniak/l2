@@ -593,6 +593,49 @@ Each call of a word gets its own locals, so recursion works.
 Locals are valid only inside their block, and the names must be plain identifiers
 (letters, digits and `_`): `in-word` is not a valid local name, `in_word` is.
 
+### `let`: locals that push their values
+
+Most locals are only read. `let NAMES in ... end` takes its values the same way,
+but a name pushes the *value*, and `NAME!` sets it:
+
+```l2
+import stdlib.sl
+
+#clamp-add [*, x, y, lo | hi] -> [* | z]
+word clamp-add
+  let x y lo hi in
+    x y +
+    dup lo < if drop lo end
+    dup hi > if drop hi end
+  end
+end
+
+#sum-to [* | n] -> [* | sum]
+word sum-to
+  0 let n total in
+    while n 0 > do
+      total n + total!
+      n 1 - n!
+    end
+    total
+  end
+end
+
+word main
+  3 4 0 10 clamp-add puti cr      # 7
+  100 sum-to puti cr
+  0
+end
+```
+
+```output
+7
+5050
+```
+
+`let` and `with` blocks mix and nest. A name may note its kind, `n:int`; `s:str`
+holds a string (two cells): `s` pushes both, `s.ptr` and `s.len` one each.
+
 ### Locals and the `for` counter
 
 The locals live on the return stack, on top of a `for` loop's counter. Inside a

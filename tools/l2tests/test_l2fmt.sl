@@ -117,6 +117,11 @@ test "upto and range blocks"
     "word upto 0 end\nword main\n    3 upto\n    drop 0\nend\n" assert-str=
 end
 
+test "let blocks"
+    "word main\n1 2 let a n:int in\na n +\nn!\nend\n0\nend\n" format
+    "word main\n    1 2 let a n:int in\n        a n +\n        n!\n    end\n    0\nend\n" assert-str=
+end
+
 # An `if` after an `else`, on its line too, is a block of its own, which
 # its own `end` closes.
 test "an if after an else on its line"
@@ -220,14 +225,14 @@ end
 # Adds the .sl files directly in DIR (from the root) to the list.
 word sl-files
     root-path
-    with d dn in
-        d @ dn @ listdir
+    let d dn in
+        d dn listdir
         dup 0 < if drop ret end
-        with dl in
-            dl @ dl_len upto
-                dl @ swap dl_name
+        let dl in
+            dl dl_len upto
+                dl swap dl_name
                 2dup ".sl" ends_with? if
-                    d @ dn @ 2swap path_join DT_REG __fmt_visit
+                    d dn 2swap path_join DT_REG __fmt_visit
                 else 2drop end
             end
         end
@@ -251,17 +256,17 @@ end
 # text after the first tab); ok is 0 when it does not tokenize (a test of
 # a lexer error).
 word tokens
-    with p pn in
-        l2s p @ pn @ cmd_arg "--emit-tokens" cmd_arg target-env 60000 cmd_timeout run
+    let p pn in
+        l2s p pn cmd_arg "--emit-tokens" cmd_arg target-env 60000 cmd_timeout run
         code 0 != if "" 0 ret end
         256 strbuf_new
         out lines
-        with sb sl in
-            sl @ strlist_len upto
-                sl @ swap strlist_get 9 str_cut drop 2swap 2drop
-                sb @ -rot strbuf_append 10 strbuf_append_char drop
+        let sb sl in
+            sl strlist_len upto
+                sl swap strlist_get 9 str_cut drop 2swap 2drop
+                sb -rot strbuf_append 10 strbuf_append_char drop
             end
-            sb @ strbuf_detach 1
+            sb strbuf_detach 1
         end
     end
 end
@@ -270,21 +275,21 @@ end
 test "the repository's tokens are kept"
     compiler-path "the compiler under test (L2C, or tools/build_l2_lib.sh)" require
     repository-files
-    with files in
-        files @ strlist_len 100 assert>
+    let files in
+        files strlist_len 100 assert>
         "before" scratch-path mkdir_p drop
         "after" scratch-path mkdir_p drop
         # Copies of each file, a/N.sl as it is and b/N.sl to format: the
         # formatter formats every b/N.sl in place, at once.
         l2fmt
-        files @ strlist_len upto
-            with cmd i in
-                files @ i @ strlist_get file_read drop
-                with t tn in
-                    "before/" i @ int>s str_cat ".sl" str_cat scratch-path t @ tn @ file_write drop
-                    "after/" i @ int>s str_cat ".sl" str_cat scratch-path
-                    2dup t @ tn @ file_write drop
-                    cmd @ -rot cmd_arg
+        files strlist_len upto
+            let cmd i in
+                files i strlist_get file_read drop
+                let t tn in
+                    "before/" i int>s str_cat ".sl" str_cat scratch-path t tn file_write drop
+                    "after/" i int>s str_cat ".sl" str_cat scratch-path
+                    2dup t tn file_write drop
+                    cmd -rot cmd_arg
                 end
             end
         end
@@ -293,20 +298,20 @@ test "the repository's tokens are kept"
         code 0 != if err fail-test end
         # formatting the formatted files changes nothing
         l2fmt "--check" cmd_arg
-        files @ strlist_len upto
+        files strlist_len upto
             int>s "after/" 2swap str_cat ".sl" str_cat scratch-path cmd_arg
         end
         600000 cmd_timeout run
         code 0 assert=
         out "" assert-str=
-        files @ strlist_len upto
-            with i in
-                "before/" i @ int>s str_cat ".sl" str_cat scratch-path tokens
-                with b bn ok in
-                    ok @ if
-                        "after/" i @ int>s str_cat ".sl" str_cat scratch-path tokens drop
-                        b @ bn @ streq not if
-                            "the tokens of " files @ i @ strlist_get str_cat
+        files strlist_len upto
+            let i in
+                "before/" i int>s str_cat ".sl" str_cat scratch-path tokens
+                let b bn ok in
+                    ok if
+                        "after/" i int>s str_cat ".sl" str_cat scratch-path tokens drop
+                        b bn streq not if
+                            "the tokens of " files i strlist_get str_cat
                             " changed when formatted" str_cat fail-test
                         end
                     end
@@ -318,18 +323,18 @@ end
 
 test "--check, --diff and l2 fmt"
     "m.sl" messy write-scratch
-    with m mn in
-        l2fmt "--check" cmd_arg m @ mn @ cmd_arg run
+    let m mn in
+        l2fmt "--check" cmd_arg m mn cmd_arg run
         code 1 assert=
-        out trim "would reformat " m @ mn @ str_cat assert-str=
-        l2fmt "--diff" cmd_arg m @ mn @ cmd_arg run
+        out trim "would reformat " m mn str_cat assert-str=
+        l2fmt "--diff" cmd_arg m mn cmd_arg run
         code 1 assert=
         out "+    dup *     # squared" assert-contains
-        "l2" root-path cmd_new "fmt" cmd_arg m @ mn @ cmd_arg 120000 cmd_timeout run
+        "l2" root-path cmd_new "fmt" cmd_arg m mn cmd_arg 120000 cmd_timeout run
         code 0 assert=
         code 0 != if err fail-test end
-        m @ mn @ file_read drop tidy assert-str=
-        l2fmt "--check" cmd_arg m @ mn @ cmd_arg run
+        m mn file_read drop tidy assert-str=
+        l2fmt "--check" cmd_arg m mn cmd_arg run
         code 0 assert=
         out "" assert-str=
     end

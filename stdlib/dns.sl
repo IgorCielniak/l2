@@ -66,7 +66,7 @@ const DNS_E_NAME -1007
 #  Messages
 # ---------------------------------------------------------------------------
 
-#__dns_encode_name [*, p, addr | len] -> [* | next]
+#__dns_encode_name [*, p:ptr, addr:ptr | len:int] -> [* | next:ptr]
 # Writes the dotted name as DNS labels at p: the address after it, or 0
 # when the name is not valid.  A trailing dot is allowed; "" and "." are
 # the root.
@@ -102,7 +102,7 @@ word __dns_encode_name
     end
 end
 
-#dns_query_build [*, buf, id, name_addr, name_len | qtype] -> [* | len]
+#dns_query_build [*, buf:ptr, id:int, name_addr:ptr, name_len:int | qtype:int] -> [* | len:int]
 # Writes a query for the name's records of qtype (DNS_A, DNS_AAAA, ...),
 # class IN, recursion desired, with the 16-bit id, to buf (DNS_MSG_SIZE
 # bytes): its length, or DNS_E_NAME.
@@ -123,7 +123,7 @@ word dns_query_build
     end
 end
 
-#dns_name_skip [*, msg, len | off] -> [* | next]
+#dns_name_skip [*, msg:ptr, len:int | off:int] -> [* | next:int]
 # The offset after the name at off (labels, ending with a 0 byte or a
 # pointer), or DNS_E_FORMAT.
 word dns_name_skip
@@ -146,7 +146,7 @@ word dns_name_skip
     end
 end
 
-#dns_name_read [*, msg, len, off | out] -> [*, next | name_len]
+#dns_name_read [*, msg:ptr, len:int, off:int | out:ptr] -> [*, next:int | name_len:int]
 # Reads the name at off, following compression pointers, as dotted text
 # into out (DNS_NAME_SIZE bytes; the root is ""): the offset after the
 # name where it started, and the text's length; 0 and DNS_E_FORMAT when it
@@ -187,17 +187,17 @@ word dns_name_read
     end
 end
 
-#__dns_rdsize [* | qtype] -> [* | size]
+#__dns_rdsize [* | qtype:int] -> [* | size:int]
 # The size of an A (4) or AAAA (16) record's data; 0 for other types.
 word __dns_rdsize
     dup DNS_A == if drop 4 else DNS_AAAA == if 16 else 0 end end
 end
 
-#__dns_lower [* | byte] -> [* | byte]
+#__dns_lower [* | byte:byte] -> [* | byte:byte]
 # An ASCII capital as its small letter.
 word __dns_lower dup 65 >= over 90 <= and if 32 + end end
 
-#__dns_name_eq [*, a, alen, b | blen] -> [* | flag]
+#__dns_name_eq [*, a:ptr, alen:int, b:ptr | blen:int] -> [* | flag:flag]
 # Whether the names at a and b are the same, without regard to case.
 word __dns_name_eq
     let a an b bn in
@@ -214,7 +214,7 @@ word __dns_name_eq
     end
 end
 
-#__dns_scan [*, msg, len, qtype, out | max] -> [* | n]
+#__dns_scan [*, msg:ptr, len:int, qtype:int, out:ptr | max:int] -> [* | n:int]
 # Copies the data of the answers of qtype (class IN) to out, up to max of
 # them: how many, or DNS_E_FORMAT.  Only answers for the question's name
 # count, or for the name a CNAME answer for it gives (followed in order):
@@ -288,7 +288,7 @@ word __dns_scan
     end
 end
 
-#dns_answers [*, msg, len, id, qtype, out | max] -> [* | n]
+#dns_answers [*, msg:ptr, len:int, id:int, qtype:int, out:ptr | max:int] -> [* | n:int]
 # Checks that the message is a response to the query with this id and
 # copies the data of up to max answers of qtype to out (4 bytes each for
 # DNS_A, 16 for DNS_AAAA; other types are only counted): how many (0 when
@@ -313,11 +313,11 @@ end
 #  The nameserver
 # ---------------------------------------------------------------------------
 
-#__dns_blank? [* | byte] -> [* | flag]
+#__dns_blank? [* | byte:byte] -> [* | flag:flag]
 # Space, tab or carriage return.
 word __dns_blank? dup 32 == over 9 == or swap 13 == or end
 
-#dns_server_parse [*, text_addr, text_len | sa] -> [* | found]
+#dns_server_parse [*, text_addr:ptr, text_len:int | sa:ptr] -> [* | found:flag]
 # Reads the first usable "nameserver ADDRESS" line of resolv.conf text
 # into sa (port 53; an IPv6 zone such as %eth0 is left out): 1, or 0 when
 # there is none.
@@ -352,7 +352,7 @@ word dns_server_parse
     end
 end
 
-#dns_default_server [* | sa] -> [* | found]
+#dns_default_server [* | sa:ptr] -> [* | found:flag]
 # The nameserver of /etc/resolv.conf in sa (1), or 127.0.0.1:53 when the
 # file has none or cannot be read (0).
 word dns_default_server
@@ -369,9 +369,9 @@ end
 #  Queries over UDP
 # ---------------------------------------------------------------------------
 
-#__dns_random16 [*] -> [* | n]
+#__dns_random16 [*] -> [* | n:int]
 # 16 random bits (getrandom), for query ids.
-:asm __dns_random16 [*] -> [* | n:rax] {
+:asm __dns_random16 [*] -> [* | n:int:rax] {
     sub rsp, 16
     mov qword [rsp], 0
     mov rdi, rsp
@@ -384,7 +384,7 @@ end
 }
 ;
 
-#dns_query_send [*, fd, sa, id, name_addr, name_len | qtype] -> [* | res]
+#dns_query_send [*, fd:int, sa:ptr, id:int, name_addr:ptr, name_len:int | qtype:int] -> [* | res:int]
 # Sends a query (dns_query_build) from the UDP socket fd to the server at
 # sa: the bytes sent, DNS_E_NAME, or a negative errno.
 word dns_query_send
@@ -397,7 +397,7 @@ word dns_query_send
 end
 must-use
 
-#dns_response_recv [*, fd, sa, id, qtype, out, max | timeout_ms] -> [* | n]
+#dns_response_recv [*, fd:int, sa:ptr, id:int, qtype:int, out:ptr, max:int | timeout_ms:int] -> [* | n:int]
 # Waits up to timeout_ms on the UDP socket fd for the server at sa to
 # answer the query with this id, and takes its answers as dns_answers
 # does.  Datagrams from elsewhere, or with another id, are ignored.
@@ -434,7 +434,7 @@ end
 #  Queries over TCP (for an answer too large for a datagram)
 # ---------------------------------------------------------------------------
 
-#__dns_recv_exact [*, fd, buf, len | timeout_ms] -> [* | res]
+#__dns_recv_exact [*, fd:int, buf:ptr, len:int | timeout_ms:int] -> [* | res:int]
 # sock_recv_exact with DNS's errors: len, DNS_E_TIMEOUT, DNS_E_FORMAT (the
 # connection closed first) or a negative errno.
 word __dns_recv_exact
@@ -444,7 +444,7 @@ word __dns_recv_exact
     rdrop
 end
 
-#dns_tcp_query_send [*, fd, id, name_addr, name_len | qtype] -> [* | res]
+#dns_tcp_query_send [*, fd:int, id:int, name_addr:ptr, name_len:int | qtype:int] -> [* | res:int]
 # Sends a query (dns_query_build) on the connected TCP socket fd, after
 # its length in two bytes as DNS over TCP has it: the bytes sent,
 # DNS_E_NAME, or a negative errno.
@@ -461,7 +461,7 @@ word dns_tcp_query_send
 end
 must-use
 
-#dns_tcp_response_recv [*, fd, id, qtype, out, max | timeout_ms] -> [* | n]
+#dns_tcp_response_recv [*, fd:int, id:int, qtype:int, out:ptr, max:int | timeout_ms:int] -> [* | n:int]
 # Reads the length-prefixed answer to the query with this id from the TCP
 # socket fd, waiting up to timeout_ms, and takes its answers as
 # dns_answers does; DNS_E_TIMEOUT when it did not come.
@@ -484,7 +484,7 @@ word dns_tcp_response_recv
     end
 end
 
-#dns_resolve_tcp [*, name_addr, name_len, qtype, sa, out, max | timeout_ms] -> [* | n]
+#dns_resolve_tcp [*, name_addr:ptr, name_len:int, qtype:int, sa:ptr, out:ptr, max:int | timeout_ms:int] -> [* | n:int]
 # Asks the server at sa over TCP, as dns_resolve_with does over UDP (the
 # connection is made as the system makes it; the answer is waited for up
 # to timeout_ms).
@@ -505,7 +505,7 @@ word dns_resolve_tcp
     end
 end
 
-#dns_resolve_with [*, name_addr, name_len, qtype, sa, out, max | timeout_ms] -> [* | n]
+#dns_resolve_with [*, name_addr:ptr, name_len:int, qtype:int, sa:ptr, out:ptr, max:int | timeout_ms:int] -> [* | n:int]
 # Asks the server at sa for the name's records of qtype, waiting up to
 # timeout_ms (again over TCP when the answer came truncated): as
 # dns_answers, or DNS_E_TIMEOUT, DNS_E_NAME or a negative errno.
@@ -533,7 +533,7 @@ must-use
 #  /etc/hosts
 # ---------------------------------------------------------------------------
 
-#__dns_skip [*, s, i, e | blank] -> [* | j]
+#__dns_skip [*, s:ptr, i:int, e:int | blank:int] -> [* | j:int]
 # The first index from i (below e) whose byte is not blank (blank 1), or
 # is blank (blank 0); e when there is none.
 word __dns_skip
@@ -545,7 +545,7 @@ word __dns_skip
     end
 end
 
-#__dns_find_byte [*, s, i, e | byte] -> [* | j]
+#__dns_find_byte [*, s:ptr, i:int, e:int | byte:byte] -> [* | j:int]
 # The first index from i (below e) holding byte, or e.
 word __dns_find_byte
     let s i e byte in
@@ -554,7 +554,7 @@ word __dns_find_byte
     end
 end
 
-#__dns_put_ip4 [*, addr | ip] -> [*]
+#__dns_put_ip4 [*, addr:ptr | ip:int] -> [*]
 # The IPv4 address ip (host order) as its 4 bytes in network order at addr.
 word __dns_put_ip4
     let addr ip in
@@ -565,7 +565,7 @@ word __dns_put_ip4
     end
 end
 
-#__dns_hosts_line [*, s, a, le, na, nl, qtype | dest] -> [* | added]
+#__dns_hosts_line [*, s:ptr, a:int, le:int, na:ptr, nl:int, qtype:int | dest:ptr] -> [* | added:int]
 # One line of hosts text, from a to le (its comment cut): when one of its
 # names is the name, its address (of qtype's family) copied to dest; 1, or 0.
 word __dns_hosts_line
@@ -596,7 +596,7 @@ word __dns_hosts_line
     end
 end
 
-#dns_hosts_find [*, text_addr, text_len, name_addr, name_len, qtype, out | max] -> [* | n]
+#dns_hosts_find [*, text_addr:ptr, text_len:int, name_addr:ptr, name_len:int, qtype:int, out:ptr | max:int] -> [* | n:int]
 # The addresses that hosts-file text (an address, then its names, on each
 # line; # starts a comment) gives the name for qtype: the IPv4 ones for
 # DNS_A, the IPv6 ones for DNS_AAAA, up to max, copied to out as
@@ -622,7 +622,7 @@ word dns_hosts_find
     end
 end
 
-#dns_hosts_lookup [*, name_addr, name_len, qtype, out | max] -> [* | n]
+#dns_hosts_lookup [*, name_addr:ptr, name_len:int, qtype:int, out:ptr | max:int] -> [* | n:int]
 # dns_hosts_find over /etc/hosts, all of it (none when it cannot be read).
 word dns_hosts_lookup
     "/etc/hosts" file_size
@@ -637,7 +637,7 @@ word dns_hosts_lookup
     end
 end
 
-#dns_resolve [*, name_addr, name_len, qtype, out | max] -> [* | n]
+#dns_resolve [*, name_addr:ptr, name_len:int, qtype:int, out:ptr | max:int] -> [* | n:int]
 # The name's addresses in /etc/hosts (dns_hosts_lookup), or else
 # dns_resolve_with the nameserver of /etc/resolv.conf and DNS_TIMEOUT_MS.
 word dns_resolve
@@ -652,7 +652,7 @@ word dns_resolve
     end
 end
 
-#dns_resolve_sa [*, name_addr, name_len, port | sa] -> [* | res]
+#dns_resolve_sa [*, name_addr:ptr, name_len:int, port:int | sa:ptr] -> [* | res:int]
 # A socket address for name:port in sa: an IP literal or "localhost"
 # (127.0.0.1) as it is, else the name's first IPv4 address, or its first
 # IPv6 address when it has no IPv4 one.  1, 0 when the name has no

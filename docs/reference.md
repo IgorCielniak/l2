@@ -2152,7 +2152,7 @@ A compile publishes four events a program's own compile-time code can handle
 |---|---|---|
 | `program.parsed` | the input is read; a handler may add source | `round` (1, 2, ...), `added`: the handles of the definitions the last round's source made (none in round 1) |
 | `program.checked` | the stack effects are checked, before the optimizer; a handler may warn or fail | `round`, `warnings`: how many there were, `last` |
-| `program.emitted` | the program's code is made and what nothing uses dropped (not with `--check`) | `words`: the definitions with code in it, `bytes`: the size of its assembly, `last` |
+| `program.emitted` | the program's code is made and what nothing uses dropped (not with `--check`) | `words`: the definitions with code in it, `bytes`: the size of its assembly, `artifact`: the path of what is written next (none with `--no-artifact`), `last` |
 | `program.built` | the artifact is written (not with `--check`, `--no-artifact` or an `--emit-` option) | `artifact`: its path, `kind`: `exe`, `shared`, `static`, `obj` or `module`, `last` |
 
 `last` is 1 when no other phase of this compile follows (`program.checked` with
@@ -2481,8 +2481,10 @@ it, so a file works the same as a plugin, imported, or imported `as` a name. A p
 that is not found is `plugin-not-found`; `-p` in a `flags` line is `plugin-invalid`
 (plugins are loaded before the files are read). `--repl` loads plugins too.
 
-Two come with the stdlib:
+These come with the stdlib:
 
+- `profile` and `coverage` are what `--profile` and `--coverage` load (see "What a
+  plugin adds to the program's code").
 - `test` runs the program's tests, whatever its `main`: those of `test.sl`'s forms, and
   every word with `test` after its end (on that line), which another build leaves a
   word nothing calls. `l2s -p test app.sl --run -- --format tap` (or `json`, `junit`).
@@ -2519,6 +2521,85 @@ bye
 greet: say hello
 leave: say goodbye
 quit: the same
+```
+
+### What a plugin adds to the program's code
+
+`ct-program-at-start [* | name]` names a word (`[*] -> [*]`, with code of its own) the
+program calls at its start, before `main`, with the stacks set and the checks installed;
+several are called in the order given. A program with a `_start` of its own calls none.
+`ct-program-frame-table [*]` gives the program the tables a stack walk needs, for `:asm`
+code to read:
+
+- `__l2_frames`: a count, then for each place of the code where the frame changes its
+  address and how many bytes the return address is above `rsp` from there on (-1: not
+  known; -2: the program's start, which nothing called);
+- `__l2_text_end`: the end of the program's code;
+- `__l2_prof_lines`: a count, then for each line's code its address and the line's key
+  (see `--profile-use`); the count is 0 but at `-O3`, when a plugin's `plugin-init` asks.
+
+Both can be called up to `program.checked`, for a program only (`--artifact exe`).
+`--profile` is `stdlib/plugins/profile.sl`, which has these two calls and an `:asm` word
+that starts a timer whose signal handler walks the frames; a profiler of another event
+is written the same way.
+
+`ct-program-point-code [*, code | size]` writes assembly at each source line of the
+program's words. The compiler places these points as it writes the optimized code, so
+the program is optimized as without them. In CODE, one instruction a line, `%` is the
+point's number, from 0. SIZE is the bytes of room each point has at the label
+`__l2_points` (page-aligned, `__l2_points_size` bytes in all, zero at the start). The
+code must leave every register, the flags and the stacks as they were, and define no
+label. It is called in a plugin's `plugin-init`, by one plugin of a build. In a
+`program.emitted` or `program.built` handler `ct-program-points [*] -> [* | text]`
+gives the points of the words the program reaches, by number: a line
+`PATH<tab>LINE<tab>WORD` each. `--coverage` is `stdlib/plugins/coverage.sl`: its point
+sets a byte, its start maps `l2cov.out` over the room, and a handler writes the
+`.covmap`. This one counts how often each line runs:
+
+```sl
+# lines.sl: l2s -p ./lines.sl program.sl -o program; the counts are in lines.out,
+# 8 bytes each, in the order of program.lines
+#start [*] -> [*]
+:asm start [*] -> [*] {
+  lea rdi, [rel .path]
+  mov esi, 578                      ; O_RDWR | O_CREAT | O_TRUNC
+  mov edx, 420
+  mov eax, 2
+  syscall
+  mov r8, rax
+  mov rdi, rax
+  mov esi, __l2_points_size
+  mov eax, 77                       ; ftruncate
+  syscall
+  lea rdi, [rel __l2_points]
+  mov esi, __l2_points_size
+  mov edx, 3
+  mov r10d, 17                      ; MAP_SHARED | MAP_FIXED
+  xor r9d, r9d
+  mov eax, 9
+  syscall
+  ret
+.path: db "lines.out", 0
+}
+;
+word names
+  event-payload "artifact" map-get if
+    ".lines" string-append ct-program-points ct-file-write drop
+  else drop end
+end compile-only
+word plugin-init
+  "pushfq\ninc qword [rel __l2_points + % * 8]\npopfq" 8 ct-program-point-code
+  "start" ct-program-at-start
+  "program.emitted" "names" nil ct-event-subscribe drop
+end compile-only
+```
+
+```sl
+# clock.sl: l2s -p ./clock.sl program.sl
+import stdlib.sl
+import time.sl
+word started "the program starts" eputs end
+word plugin-init "started" ct-program-at-start end compile-only
 ```
 
 ### A metaprogram: the command line itself

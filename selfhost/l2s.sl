@@ -9009,8 +9009,8 @@ inline :asm tok-pc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1cf8] } ;
 # backticks and the tokens between them, read as any) logged, each at its
 # position.
 word quote-log
-    tok @ tok-len @ tok-line @ cur @ src-end @ lineno @ mdepth @ mfloor @
-    with t n l oc oe ol od omf in
+    tok @ tok-len @ tok-line @ lex-keep
+    with t n l st in
         # (no position in it is one the reader can be put at)
         pl-off @ pl-off 1 !
         tok-len 1 ! tok-log-put tok-count tok-count @ 1 + ! pl-invalid
@@ -9019,8 +9019,8 @@ word quote-log
         tok t @ n @ + 1 - ! tok-len 1 ! tok-line lineno @ !
         tok-log-put tok-count tok-count @ 1 + !
         pl-off swap !
-        cur oc @ ! src-end oe @ ! lineno ol @ ! mdepth od @ ! mfloor omf @ !
-        tok t @ ! tok-len n @ ! tok-line l @ !
+        # (its tokens stay counted)
+        st @ lex-back-counted
     end
 end
 
@@ -9464,12 +9464,11 @@ end
 #peek-token [*] -> [*, addr | n]
 # The token after this one (read again by the next token).
 word peek-token
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with c e l d t n tl otc in
+    lex-keep
+    with st in
         token
         tok @ tok-len @
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+        st @ lex-back
     end
 end
 
@@ -12558,8 +12557,8 @@ end
 # A for loop's name (`for NAME in`), its two tokens read; 0 0 when the
 # loop has none (nothing read).
 word for-name
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with c e l d t n tl otc in
+    lex-keep
+    with st in
         token
         tok-len @ 0 > if '_' name? with-reserved? not and else 0 end tok @ tok-len @
         with ok na nn in
@@ -12574,12 +12573,12 @@ word for-name
                             s @ tb-take str-text fail-here
                         end
                     end
+                    st @ lex-drop
                     na @ nn @ ret
                 end
             end
         end
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+        st @ lex-back
         0 0
     end
 end
@@ -12853,9 +12852,9 @@ end
 word dfr-scan
     dfr-sstk @ 0 == if 4096 halloc dfr-sstk swap ! end
     dfr-nn 0 !
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
+    lex-keep
     0 0 0 0 0 -1
-    with c e l d t n tl otc depth sd has cond thr elm in
+    with st depth sd has cond thr elm in
         begin
             token
             tok-len @ 0 == if break end
@@ -12893,8 +12892,7 @@ word dfr-scan
             end
             thr @ 0 == if dfr-throws? if thr 1 ! end end
         again
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+        st @ lex-back
         has @ cond @ thr @
     end
 end
@@ -15147,14 +15145,14 @@ word ws-pop
     end
 end
 
-#with-end-check-scan [*, line | column] -> [*]
+#with-end-check [*, line | column] -> [*]
 # The `with` there (its names read) has its `end` ahead,
 # as l2c looks for it before reading its block (else its error, at the
 # `with`): blocks opened after it are closed by theirs (the `if` an `elif`
 # waits for goes on its block), a struct's `end` its own.
-word with-end-check-scan
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0 0 0
-    with wl wc c e l d t n tl depth begins lists found in
+word with-end-check
+    lex-keep 0 0 0 0
+    with wl wc st depth begins lists found in
         ws-else -1 !
         begin
             token
@@ -15215,8 +15213,7 @@ word with-end-check-scan
                 end
             end
         again
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ !
+        st @ lex-back
         found @ not if
             dg-col wc @ ! dg-len 4 ! dg-line wl @ !
             # (dispatched to compiler.error's handlers, at the `with`, as
@@ -15230,9 +15227,6 @@ word with-end-check-scan
         end
     end
 end
-
-# (a look ahead: the tokens it reads are not the input's)
-word with-end-check tok-count @ >r with-end-check-scan r> tok-count swap ! end
 
 # (the outermost with's token: l2c's scan for its end finds an `end`
 # in a list, so the error's restore point is there)
@@ -16277,12 +16271,12 @@ end
 # run on a copy of the value, leaves a nonzero cell.  A string match takes
 # two cells.
 
-#header-ahead?-scan [*] -> [* | flag]
+#header-ahead? [*] -> [* | flag]
 # The [ read is a clause's header: [ ... ] followed by => or when
 # (the input as it was).
-word header-ahead?-scan
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @
-    with c e l d t n tl in
+word header-ahead?
+    lex-keep
+    with st in
         0
         begin
             token
@@ -16299,13 +16293,9 @@ word header-ahead?-scan
                 break
             end
         again
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ !
+        st @ lex-back
     end
 end
-
-# (a look ahead: the tokens it reads are not the input's)
-word header-ahead? tok-count @ >r header-ahead?-scan r> tok-count swap ! end
 
 # ---- A match told to -O3's SSA form ---------------------------------------
 #
@@ -16718,8 +16708,8 @@ end
 # ahead (l2c reads the whole match before it emits it): a '[' at the
 # match's depth, its first value before a ']' followed by => or when.
 word match-cells-ahead
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with c e l d t n tl otc in
+    lex-keep mdepth @
+    with st d in
         0 0 0 0 1 0
         with depth hdr hk cand cells elm in
             begin
@@ -16756,8 +16746,7 @@ word match-cells-ahead
             again
             cells @
         end
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+        st @ lex-back
     end
 end
 
@@ -17807,12 +17796,11 @@ end
 # A match in a macro's body followed by a clause, as l2c's parser reads
 # it: a [ whose pattern ends in ] and => or when.
 word mb-match-check
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with d c e l md t n tl tc in
+    lex-keep
+    with d st in
         token
         "[" tok= if match-header? else 0 end
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth md @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count tc @ !
+        st @ lex-back
         not if
             d @ mb-note
             ct-tb-n @
@@ -18702,15 +18690,14 @@ word macro-event-read
             fr @ "definition-origin" e @ def-origin map-sput
             # (its tokens, read as the parser reads them)
             list-make
-            cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ tok-count @
+            lex-keep
             ltok @ ltok-len @ ltok-line @ ltok-file @
-            with l oc oe ol omf ot otl otline otc lt ltl ltln ltf in
+            with l st lt ltl ltln ltf in
                 cur s @ ! src-end en @ ! mfloor mdepth @ !
                 l @ fr @ xm-tokens
                 mprof-to @ if e @ l @ @ tr-macro-tokens end
                 opt-mprev @ if l @ ta @ tn @ e @ macro-preview end
-                cur oc @ ! src-end oe @ ! lineno ol @ ! mfloor omf @ !
-                tok ot @ ! tok-len otl @ ! tok-line otline @ ! tok-count otc @ !
+                st @ lex-back
                 ltok lt @ ! ltok-len ltl @ ! ltok-line ltln @ ! ltok-file ltf @ !
                 map-make
                 with pl in
@@ -19100,9 +19087,10 @@ end
 # The tokens up to a (, and whether there is one (else the
 # input is as it was after the first).
 word read-prefix
-    pool-free @ 0 cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @
-    with pre np c e l d t n tl in
+    pool-free @ 0 lex-keep
+    with pre np st in
         tok @ tok-len @ prefix-token? not if
+            st @ lex-drop
             pre @ 0 0 ret
         end
         tok @ pool-cell tok-len @ pool-cell
@@ -19112,11 +19100,11 @@ word read-prefix
             with pa pn in
                 pa @ pn @ "(" s= if
                     token
+                    st @ lex-drop
                     pre @ np @ 1 ret
                 end
                 pa @ pn @ prefix-token? not if
-                    cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-                    tok t @ ! tok-len n @ ! tok-line tl @ !
+                    st @ lex-back-counted
                     pre @ 0 0 ret
                 end
                 token
@@ -25164,8 +25152,8 @@ end
 #syntax-tokens [* | rec] -> [* | list]
 # Syntax's tokens (its text read as the source is).
 word syntax-tokens-read
-    cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ list-make tok-count @
-    with r oc oe ol omf ot otl otline l otc in
+    lex-keep list-make
+    with r st l in
         cur r @ 8 + ! src-end r @ 8 + r @ @ + ! mfloor mdepth @ !
         begin
             token
@@ -25191,10 +25179,8 @@ word syntax-tokens-read
             end
             l @ 3 tok-value dup r @ syn-place list-push
         again
-        cur oc @ ! src-end oe @ ! lineno ol @ ! mfloor omf @ !
-        tok ot @ ! tok-len otl @ ! tok-line otline @ !
         # (a Syntax's text read: not the parser's tokens)
-        tok-count otc @ !
+        st @ lex-back
         l @
     end
 end
@@ -27716,12 +27702,11 @@ end
 #ct-compile-text [*, addr | n] -> [*]
 # Compiled as code (of a quotation's $( )).
 word ct-compile-text-read
-    cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @
-    with a n oc oe ol omf ot otl otline in
+    lex-keep
+    with a n st in
         cur a @ ! src-end a @ n @ + ! mfloor mdepth @ !
         ct-seq 4 ct-expect
-        cur oc @ ! src-end oe @ ! lineno ol @ ! mfloor omf @ !
-        tok ot @ ! tok-len otl @ ! tok-line otline @ !
+        st @ lex-back-counted
     end
 end
 
@@ -28381,11 +28366,11 @@ word ct-compile
 end
 
 word ct-compile-body-read
-    cur @ src-end @ lineno @ file @ mfloor @ tok @ tok-len @ tok-line @
+    lex-keep
     cg-base @ cg-n @ cg-locfloor @ cg-slots @ cg-slot @ cg-params @ cg-else @
-    cg-loop @ cg-cont @ cg-fixfloor @ cg-mdepth @ cg-loopm @ cg-mtop @ tok-count @ ctb-floor @
+    cg-loop @ cg-cont @ cg-fixfloor @ cg-mdepth @ cg-loopm @ cg-mtop @ ctb-floor @
     cli-floor @
-    with r oc oe ol of omf ot otl otline ob ocn olf osl osn opa oel olp oct off omd olm omt otc ocf
+    with r st ob ocn olf osl osn opa oel olp oct off omd olm omt ocf
             ocl in
         # (the loops of the body around it hidden from it)
         cli-floor cli-n @ !
@@ -28409,15 +28394,13 @@ word ct-compile-body-read
         dup cg-slots @ !
         dup 8 + cg-n @ !
         cg-base @ over 16 + cg-n @ 16 * copy-bytes
-        cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mfloor omf @ !
-        tok ot @ ! tok-len otl @ ! tok-line otline @ !
         cg-base ob @ ! cg-n ocn @ ! cg-locfloor olf @ ! cg-slots osl @ ! cg-slot osn @ !
         cg-params opa @ ! cg-else oel @ ! cg-loop olp @ ! cg-cont oct @ ! cg-fixfloor off @ !
         cg-mdepth omd @ ! cg-loopm olm @ ! cg-mtop omt @ !
         ctb-n ctb-floor @ ! ctb-floor ocf @ !
         cli-n cli-floor @ ! cli-floor ocl @ !
         # (the body's text read: not the parser's tokens)
-        tok-count otc @ !
+        st @ lex-back
     end
 end
 
@@ -28548,6 +28531,46 @@ word lex-load
         cur m @ @ ! src-end m @ 8 + @ ! lineno m @ 16 + @ ! mdepth m @ 24 + @ !
         tok m @ 32 + @ ! tok-len m @ 40 + @ ! tok-line m @ 48 + @ !
     end
+end
+
+global lx-free      # the records lex-back gave back, the first 8 bytes of each the next
+
+#lex-keep [*] -> [* | st]
+# The input's state in a record of its own, for one lex-back or lex-drop:
+# all a look ahead, or a text read on its own, changes of it.
+word lex-keep
+    lx-free @ dup if lx-free over @ ! else drop 80 halloc end
+    let m in
+        m lex-save
+        m 56 + tok-count @ ! m 64 + mfloor @ ! m 72 + file @ !
+        m
+    end
+end
+
+#lex-back [* | st] -> [*]
+# The state put back (the tokens read since then are read again), the
+# record given back.
+word lex-back
+    let m in
+        tok-count m 56 + @ !
+        m lex-back-counted
+    end
+end
+
+#lex-back-counted [* | st] -> [*]
+# The same, the tokens read since then counted as read.
+word lex-back-counted
+    let m in
+        m lex-load
+        mfloor m 64 + @ ! file m 72 + @ !
+        m lex-drop
+    end
+end
+
+#lex-drop [* | st] -> [*]
+# The record given back, the input as it is.
+word lex-drop
+    let m in m lx-free @ ! lx-free m ! end
 end
 
 #save-push [*] -> [* | addr]
@@ -29780,12 +29803,12 @@ word match-header
     end
 end
 
-#match-header?-scan [*] -> [* | flag]
+#match-header? [*] -> [* | flag]
 # The tokens after a [ are a clause's pattern (a ] that => or
 # when follows).
-word match-header?-scan
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0
-    with c e l d t n tl r in
+word match-header?
+    lex-keep 0
+    with st r in
         begin
             token
             tok-len @ 0 == if
@@ -29801,14 +29824,10 @@ word match-header?-scan
                 break
             end
         again
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ !
+        st @ lex-back
         r @
     end
 end
-
-# (a look ahead: the tokens it reads are not the input's)
-word match-header? tok-count @ >r match-header?-scan r> tok-count swap ! end
 
 # A match: per clause, its pattern tried (18, to the next clause when it
 # does not fit), its guard (19), the input taken (20), its body, the
@@ -29872,8 +29891,8 @@ word ct-match
                     end
                     dflt 1 !
                     # (a body of _ alone: what it was once, an error)
-                    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-                    with c e l d t n tl otc in
+                    lex-keep
+                    with st in
                         token
                         "_" tok= if
                             tok @ tok-len @ tok-line @
@@ -29890,8 +29909,7 @@ word ct-match
                                 end
                             end
                         end
-                        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-                        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+                        st @ lex-back
                     end
                     23 0 cg-op
                 else
@@ -33321,13 +33339,12 @@ word rw-freeze
     # (read again: its events and previews were given when it was read, as
     # l2c's)
     events-off @ ct-reread @ opt-mprev @
-    cur @ src-end @ lineno @ file @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with e evo rr mp oc oe ol of od ot otl otline otc in
+    lex-keep
+    with e evo rr mp st in
         events-off 1 ! ct-reread 1 ! opt-mprev 0 !
         e @ ct-code-of drop
         events-off evo @ ! ct-reread rr @ ! opt-mprev mp @ !
-        cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mdepth od @ !
-        tok ot @ ! tok-len otl @ ! tok-line otline @ ! tok-count otc @ !
+        st @ lex-back
     end
     rw-freezing 0 !
 end
@@ -33451,11 +33468,10 @@ end
 # as in l2c: its errors are reported then, and the rewrites and token hooks
 # of then apply to it (a word not defined yet is found when it runs).
 word ct-eager
-    cur @ src-end @ lineno @ file @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with r oc oe ol of od ot otl otline otc in
+    lex-keep
+    with r st in
         r @ ct-code drop
-        cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mdepth od @ !
-        tok ot @ ! tok-len otl @ ! tok-line otline @ ! tok-count otc @ !
+        st @ lex-back
     end
 end
 
@@ -43374,12 +43390,11 @@ word checks-enter
         # (--debug: the checks belong to the body's first line, as l2c's: a
         # debugger's breakpoint on the word stops in its source)
         opt-debug @ opt-rs @ opt-ds @ or and obuf @ code == and file @ 0 != and if
-            tok @ tok-len @ tok-line @ cur @ src-end @ lineno @ mdepth @ tok-count @
-            with ot otn ol oc oe oln od otc in
+            lex-keep
+            with st in
                 token
                 dw-start
-                cur oc @ ! src-end oe @ ! lineno oln @ ! mdepth od @ !
-                tok ot @ ! tok-len otn @ ! tok-line ol @ ! tok-count otc @ !
+                st @ lex-back
             end
         end
         opt-rs @ if
@@ -47715,8 +47730,8 @@ end
 word wa-open wa-block -1 ! end
 
 word ct-word-ahead-scan
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0 0 0 0 0 tok-count @ 0
-    with c e l d t n tl seen ac ae al ad inq otc depth in
+    lex-keep 0 0 0 0 0 0 0
+    with st seen ac ae al ad inq depth in
         0 wa-open
         begin
             token
@@ -47742,6 +47757,7 @@ word ct-word-ahead-scan
                     rd-tok et-a @ ! rd-len et-n @ ! rd-line et-l @ !
                     # (the body read, to its end: the modifier is read again)
                     tok-count tok-pc @ !
+                    st @ lex-drop
                     1 ret
                 end
             end
@@ -47771,10 +47787,8 @@ word ct-word-ahead-scan
                 et-a tok @ ! et-n tok-len @ ! et-l tok-line @ !
             end
         again
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ !
         # (the tokens read ahead are read again)
-        tok-count otc @ !
+        st @ lex-back
         0
     end
 end
@@ -53471,13 +53485,12 @@ end
 # the error reads on), then the error of the definitions it makes there,
 # at its name.
 word cstruct-in-def
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with u c e l d t n tl otc in
+    lex-keep
+    with u st in
         # (the name's place: the token after the keyword)
         token
         tok @ tok-len @ tok-line @ tok-column
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+        st @ lex-back
         with na nn nl nc in
             u @ 2 bor compile-cstruct
             tok na @ ! tok-len nn @ ! tok-line nl @ !

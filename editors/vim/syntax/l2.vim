@@ -47,7 +47,7 @@ syn keyword l2Keyword end in match when => defer arena-scope
 syn keyword l2Keyword with let nextgroup=l2Locals skipwhite
 syn keyword l2Return ret exit
 syn keyword l2Modifier immediate compile-only runtime runtime-only inline preserve noinline noreturn must-use pure priority
-syn keyword l2Directive label goto stack-effect frontend block-opener on-event emit-event
+syn keyword l2Directive label goto stack-effect frontend block-opener on-event emit-event static-assert
 syn keyword l2Directive compile-time nextgroup=l2DefName skipwhite
 
 " with a b c in, let a n:int in
@@ -80,6 +80,11 @@ syn match l2ConstName /[^ \t()\[\]{};,#"'`]\+/ contained
 
 syn keyword l2Structure struct cstruct cunion nextgroup=l2TypeName skipwhite
 syn match l2TypeName /[^ \t()\[\]{};,#"'`]\+/ contained
+" enum.sl's enum, bits and variant start their line (bits in the first
+" column: a program's own word may have the name)
+syn match l2Structure /^\s*\zs\%(enum\|variant\)\ze\s/ nextgroup=l2TypeName skipwhite
+syn match l2Structure /^bits\ze\s/ nextgroup=l2TypeName skipwhite
+syn match l2Field /\%(^\s*\%(variant\s.*\s\)\=\)\@<=case\ze\s/ nextgroup=l2ConstName skipwhite
 syn keyword l2Field field cfield nextgroup=l2FieldName skipwhite
 syn match l2FieldName /[^ \t()\[\]{};,#"'`]\+/ contained nextgroup=l2FieldType skipwhite
 syn match l2FieldType /\<\%(\d\+\>\)\@![^ \t#]\+/ contained

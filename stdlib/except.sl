@@ -40,8 +40,10 @@
 # in a try ... finally.
 #
 # Leave a try only by its end (or a throw): a `ret`, `exit` or `break`
-# out of a try's body leaves its handler in place.  At most 256 tries run at once.  async.sl
-# tasks each have their own innermost try, and so does each OS thread.
+# out of a try's body leaves its handler in place.  At most 256 tries and
+# finally parts run at once.  async.sl's tasks each have their own innermost
+# try, and so does each OS thread; a throw that leaves a generator (gen.sl)
+# goes on from the gen_next that ran it.
 #
 # l2s's eval (eval.sl, l2 repl) runs tries as a program does.
 #
@@ -65,17 +67,20 @@ import hma.sl
 #   +0   the free records' list
 #   +8   the error being caught
 #   +16  how many records were ever taken
-#   +24  the finally parts' pending errors: how many
-#   +32  ... 256 of them (a cell each; 1 is none: 1 is never an address)
-#   +2080 the records, 112 bytes each:
+#   +24  the innermost finally part running (0: none; async.sl and gen.sl
+#        keep it per task and generator): a record, its first cell the
+#        pending error (1 is none: 1 is never an address), at +64 the
+#        finally part around it
+#   +32  the records, 120 bytes each:
 #         rbx, rbp, r12, r13, r14, r15, rsp, the address to go on at,
-#         the record around it, the chain of defers' scopes, the pending depth, and
-#         at +96 the data stack's bounds (core.sl's TLS_DSTACK: a throw
-#         from a generator's or a task's code to a try outside it is
-#         caught on the try's stack)
-const __EXC_RECORDS 2080
+#         the record around it, the chain of defers' scopes, the finally
+#         part running, throw's address (for gen.sl: set by the throw to
+#         it), at +96 the data stack's bounds (core.sl's TLS_DSTACK) and at
+#         +112 the error thrown to it (a defer run on the way may catch
+#         errors of its own, or let other code run and throw)
+const __EXC_RECORDS 32
 const __EXC_MAX 256
-const __EXC_REC_SIZE 112
+const __EXC_REC_SIZE 120
 
 
 #__exc_mem [*] -> [* | addr]
@@ -100,19 +105,25 @@ word exc_depth
     drop
 end
 
-#_try_push [*] -> [* | rec]
-# A record for a try being entered, made the innermost.
-word _try_push
+#__rec_new [*] -> [* | rec]
+# A record, off the free list or a new one.
+word __rec_new
     __exc_mem @ dup 0 != if
         dup 64 + @ __exc_mem swap !
     else
         drop
         __exc_mem 16 + @ dup __EXC_MAX >= if
-            drop "try: more than 256 tries run at once" die
+            drop "try: more than 256 tries and finally parts run at once" die
         end
         dup 1 + __exc_mem 16 + swap !
         __EXC_REC_SIZE * __exc_mem __EXC_RECORDS + +
     end
+end
+
+#_try_push [*] -> [* | rec]
+# A record for a try being entered, made the innermost.
+word _try_push
+    __rec_new
     dup 64 + tls 16 + @ !
     dup 72 + tls 24 + @ !
     dup 80 + __exc_mem 24 + @ !
@@ -250,17 +261,24 @@ noreturn
 
 #throw [* | err] -> [*]
 # Ends the innermost try's body with the error (see the top of the file).
+# The try stays the innermost while the defers run: one that throws goes on
+# to its catch part with the new error, past the defers that ran.
 word throw
     tls 16 + @ dup 0 == if drop __uncaught end
-    swap __exc_mem 8 + swap !
-    dup 64 + @ tls 16 + swap !
+    dup 112 + rot !
+    dup 88 + &throw !
     # (the defers of the scopes left, the innermost first)
     while tls 24 + @ over 72 + @ != do
         tls 24 + @ dup 8 - @ tls 24 + swap ! dup 16 - @ call
     end
-    dup 80 + @ __exc_mem 24 + swap !
+    # (and the finally parts left)
+    while __exc_mem 24 + @ over 80 + @ != do
+        __exc_mem 24 + @ dup 64 + @ __exc_mem 24 + swap ! __rec_free
+    end
     dup 96 + @ tls TLS_DSTACK + swap !
     dup 104 + @ tls TLS_DSTACK + 8 + swap !
+    dup 112 + @ __exc_mem 8 + swap !
+    dup 64 + @ tls 16 + swap !
     dup __rec_free
     __try_resume
 end
@@ -279,11 +297,10 @@ noreturn
 #__fin_push [* | err] -> [*]
 # A finally part's pending error (1: none) is kept.
 word __fin_push
-    __exc_mem 24 + @ dup __EXC_MAX >= if
-        drop "try: more than 256 finally parts run at once" die
-    end
-    dup 1 + __exc_mem 24 + swap !
-    8 * __exc_mem 32 + + swap !
+    __rec_new
+    tuck swap !
+    dup 64 + __exc_mem 24 + @ !
+    __exc_mem 24 + swap !
 end
 
 #_fin_none [*] -> [*]
@@ -297,8 +314,9 @@ word _fin_caught _caught __fin_push end
 #_fin_end [*] -> [*]
 # The end of a finally part: a pending error is thrown again.
 word _fin_end
-    __exc_mem 24 + dup @ 1 - dup rot swap !
-    8 * __exc_mem 32 + + @
+    __exc_mem 24 + @
+    dup 64 + @ __exc_mem 24 + swap !
+    dup @ swap __rec_free
     dup 1 == if drop else throw end
 end
 

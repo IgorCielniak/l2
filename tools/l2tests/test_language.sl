@@ -1066,3 +1066,90 @@ test "arena-scope's errors"
     code 1 assert=
     err "unknown word 'arena-scope' outside a definition" assert-contains
 end
+
+# ---------------------------------------------------------------------------
+#  static-assert CODE "message" end
+# ---------------------------------------------------------------------------
+
+#assert-prog [* | full] -> [*, addr | len]
+# A program, with its top-level static-asserts or without them.
+word assert-prog
+    let full in
+        "import stdlib.sl
+struct Pair
+    field a 8
+    field b 8
+end
+const N 5
+word sq dup * end
+" full if
+            "static-assert Pair.size 16 == \"two fields\" end
+static-assert
+    N sq 25 == if 1 else 0 end    # a block in it
+    0 3 for 1 + end 3 == and
+    \"sq works\"
+end
+static-assert N let a in a 5 == end \"let\" end
+" str_cat end
+        "word checks
+    1 static-assert
+    2 3 < static-assert
+end compile-only
+compile-time checks
+word main N sq puti cr 0 end
+" str_cat
+        full if "static-assert 1 \"the last line\" end" str_cat end
+    end
+end
+
+#asm-of [*, name | name_len] -> [*, addr | len]
+# The assembly NAME.asm of the scratch directory (a new string).
+word asm-of
+    ".asm" str_cat scratch-path file_read not if "no assembly" fail-test end
+end
+
+test "static-assert at the top level checks and adds nothing"
+    "sa" 1 assert-prog "25\n" "-O0" run-at
+    "sa" 1 assert-prog "25\n" "-O3" run-at
+    "sa1" 1 assert-prog "--emit-asm -o sa1.asm" build code 0 assert=
+    "sa0" 0 assert-prog "--emit-asm -o sa0.asm" build code 0 assert=
+    "sa1" asm-of "sa0" asm-of assert-str=
+end
+
+#assert-error [*, src, src_len, message | message_len] -> [*]
+# The program (the source before main) does not compile: the message.
+word assert-error
+    let s sn m mn in
+        "bad" "import stdlib.sl\n" s sn str_cat "\nword main 0 end\n" str_cat "-o bad" build
+        code 1 assert=
+        err m mn assert-contains
+    end
+end
+
+test "static-assert's errors"
+    "word f 3 end\n  static-assert f 4 == \"f is four\" end"
+    "error[static-assertion-failed]: static assertion failed: f is four" assert-error
+    err "bad.sl:3:3" assert-contains
+    # (the compilation goes on after one: each is told)
+    "static-assert 0 \"first\" end\nstatic-assert 0 \"second\" end" "assertion failed: first" assert-error
+    err "assertion failed: second" assert-contains
+    "static-assert 1 end" "error[parser-directive-invalid]: static-assert needs a message before its 'end'" assert-error
+    "static-assert end" "error[parser-directive-invalid]: static-assert needs a message before its 'end'" assert-error
+    "static-assert \"m\" end" "the condition, before the message; it left 0" assert-error
+    "static-assert 1 2 \"m\" end" "the condition, before the message; it left 2" assert-error
+    "static-assert \"a\" \"m\" end" "error[ct-argument-type]: static-assert expects a boolean or integer condition, got string" assert-error
+    "static-assert 1 \"m\"" "error[parser-directive-invalid]: static-assert has no 'end'" assert-error
+    "static-assert nope \"m\" end" "error[ct-word-unavailable]: unknown word 'nope'" assert-error
+    "static-assert drop \"m\" end" "error[ct-stack-underflow]" assert-error
+    "static-assert 1 \"m\" end end" "error[parser-unexpected-end]" assert-error
+    "bad" "word main 0 end\nstatic-assert 1 \"m\"" "-o bad" build
+    code 1 assert=
+    err "error[parser-directive-invalid]: static-assert has no 'end'" assert-contains
+end
+
+test "static-assert in the REPL"
+    scratch l2s-in "--repl" cmd_arg "static-assert\n1 2 ==\n\"nope\"\nend\n5 6 == static-assert\nstatic-assert 1 \"q\" end 7 puti cr\n:quit\n" cmd_stdin run
+    err "static assertion failed: nope" assert-contains
+    err "static assertion failed at " assert-contains
+    out "7\n" assert-contains
+end

@@ -1,0 +1,9 @@
+error[ct-parser-error-raised]: variant Shape has no cases
+  --> variant_no_cases.sl:4:9
+    |
+  4 | variant Shape end
+    |         ^^^^^
+    | = note: compile-time stack: variant -> enum.sl:__en-cases -> enum.sl:__en-err -> ct-parser-error-at
+    | = note: raised by compile-time code at: stdlib/enum.sl:56:38
+
+1 error(s) emitted

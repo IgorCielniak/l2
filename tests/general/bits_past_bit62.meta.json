@@ -1,0 +1,4 @@
+{
+  "description": "a bits name past bit 62 is an error",
+  "expect_compile_error": true
+}

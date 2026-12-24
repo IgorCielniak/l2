@@ -1,0 +1,6 @@
+{
+  "description": "enums and match on them at -O0",
+  "compile_args": [
+    "-O0"
+  ]
+}

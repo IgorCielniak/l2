@@ -1,0 +1,4 @@
+{
+  "description": "a second enum of a name already taken is an error",
+  "expect_compile_error": true
+}

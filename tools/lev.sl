@@ -10977,6 +10977,15 @@ word check-start cbuf check-buf end
 # background with --check, its JSON diagnostics read as it writes them.
 # One runs at a time: that of an older text of the buffer is ended,
 # another buffer's is waited for.
+#
+# The compiler is a program of its own, not l2build.sl's builds from the
+# library in this process.  Compile-time code may crash or never end, so a
+# build runs in a child either way, and measured (CPU time, a small file) a
+# child made by exec costs 33.6 ms at any size of the editor, a forked one
+# 33.9 ms in a host of 5 MB, 35.4 in one of 60 and 42.5 in one of 300: the
+# exec saved is less than the pages shared and copied.  lev would also hold
+# the command line's code (1 MB more), and check with the compiler it was
+# built with, not the one of the project (find-compiler).
 word check-buf
     let b:Buf in
         g_chk_pid @ if

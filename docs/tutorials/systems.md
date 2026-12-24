@@ -1128,8 +1128,8 @@ word main
     ev_new
     0 box_new
     with loop n in
-        # every 10 ms; the third run stops the loop
-        loop @ 10 10 q( loop n |
+        # every 100 ms; the third run stops the loop
+        loop @ 100 100 q( loop n |
             drop n @ dup box@ 1 + box!
             "tick " write_buf n @ box@ puti cr
             n @ box@ 3 == if loop @ ev_stop end ) ev_timer drop

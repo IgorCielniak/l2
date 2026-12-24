@@ -25,6 +25,11 @@ word helper 1 + end
 word uses helper end
 pure
 
+#str-at [* | x] -> [* | y]
+# The string's address, not the local's.
+word str-at with x in x "abc" drop @ nip end end
+pure
+
 #local-ok [* | x] -> [* | y]
 word local-ok let x in x 1 + x! x end end
 pure

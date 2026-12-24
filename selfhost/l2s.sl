@@ -7789,7 +7789,7 @@ end
 # A pure definition's ops: an error at each one that reads or writes
 # memory other than its locals', makes a list or calls a word that is
 # not pure.  The cells that hold a local's address are followed through
-# the stack words (bits of m), up to a branch or a label.
+# literals and the stack words (bits of m), up to a branch or a label.
 word pure-check-word
     dup lw-rec
     with e r in
@@ -7800,6 +7800,9 @@ word pure-check-word
                 with k in
                     k @ 1 == k @ 16 == or if
                         m m @ 1 shl !
+                    elif k @ 2 == if
+                        # (a string, or here: two cells)
+                        m m @ 2 shl !
                     elif k @ 13 == if
                         e @ pure-head "makes a list (a `[ ... ]` allocates)" tb-append
                         p @ 1 pure-report

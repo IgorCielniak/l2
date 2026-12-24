@@ -23,18 +23,20 @@
 # What is made: let and with (nested, shadowing, NAME!), if/elif/else, for
 # (named and unnamed, read by loop-index), while, begin, break, continue,
 # ret, ?ret, ?fail, defer in every kind of scope (one that throws too),
-# throw, try/catch/finally across words, arena-scope, match on numbers (constants, ranges, alternatives,
-# guards, `_`), strings and an enum's names, enums, bits and variants,
+# throw, try/catch/finally across words, arena-scope, match on numbers
+# (constants, ranges, alternatives, guards, `_`), strings and an enum's names, enums, bits and variants,
 # quotations with captures, generators, calls through pointers, words
 # before and after their callers, recursion, and inline, noinline, pure and
-# must-use words, foreach (also over a dyn_arr), macros whose expansion
+# must-use words, generators given up while they wait, foreach (also over a
+# dyn_arr), macros whose expansion
 # opens a scope with a defer and goes on with a body given to them, :asm
 # words that declare their operands (in general and xmm registers, or left
 # in their cell; small ones and ones too large to copy, that change other
 # registers, have operands in rbx, r14 or r15, or use rbp), kinds on a
 # let's names and after `as`, embedded files.
 #
-# Not made, as the language does not have them: a ret, break or continue
+# Not made, as the language does not have them: an inline :asm word with a
+# local label (a word can use it once only); a ret, break or continue
 # out of a try's body, a finally part or a defer (nor a break in a defer's
 # own loop), a ?fail in a defer; a defer, a name of an enum, an unnamed
 # upto or a store to a with cell in a pure word; a macro whose expansion is
@@ -850,6 +852,8 @@ word m-asm-word
                     end
                 end
             end
+            # (a local label can be copied into a word once only)
+            w A_JUNK a@ 8 == if 0 w A_INLINE a! end
             0.2 g-chance w A_NOPS a!
             0.4 g-chance w A_NAMED a!
         end
@@ -1589,8 +1593,8 @@ word run-gen
         r-use @ r-use-fb @ r-use-up @ r-arena @ r-top @ r-nd @
         let arg use ufb up ar top nd0 in
             r-closing @ 0 r-closing!
-            32 halloc let closing rec in
-                rec use ! rec 8 + ufb ! rec 16 + up ! rec 24 + ar !
+            40 halloc let closing rec in
+                rec use ! rec 8 + ufb ! rec 16 + up ! rec 24 + ar ! rec 32 + closing !
                 n r-use! r-fb @ r-use-fb! rec r-use-up!
                 arg top ff-env t!
                 n ny top run-word drop
@@ -1616,7 +1620,7 @@ word run-yield
     r-closing @ if drop R_LIMIT r-st! ret end
     r-use @ r-use-fb @ r-use-up @ r-fb @ r-arena @
     let v n ufb up fb ar in
-        up @ r-use! up 8 + @ r-use-fb! up 16 + @ r-use-up! up 24 + @ r-arena!
+        up @ r-use! up 8 + @ r-use-fb! up 16 + @ r-use-up! up 24 + @ r-arena! up 32 + @ r-closing!
         ufb r-fb!
         n nx r-var v !
         n 1 kid run-scope
@@ -2124,6 +2128,26 @@ word m-lets
     end
 end
 
+#m-gen-body [*] -> [* | n]
+# A generator's: a yield, often with a defer or a finally part open, for a
+# loop that gives it up there.
+word m-gen-body
+    0.3 g-chance if 3 m-block ret end
+    S_BLOCK 0 0 nd
+    0.6 g-chance if
+        S_DEFER 0 0 nd ctx-save swap ctx-shut c-d 0 ! c-def 1 ! 1 m-in n+
+    end
+    0.4 g-chance let fin in
+        fin if
+            S_TRY 2 0 nd ctx-save swap ctx-shut
+            S_BLOCK 0 0 nd S_YIELD 0 0 nd 1 m-expr n+ n+ 2 m-stmt n+
+            rot ctx-back n+
+            ctx-save swap ctx-shut 1 m-in n+
+        else S_YIELD 0 0 nd 2 m-expr n+ n+ end
+    end
+    2 m-block n+
+end
+
 #m-in [*, saved, n | fuel] -> [* | n]
 # A block made in the state set since ctx-save, added to the node; the
 # state goes back.
@@ -2184,6 +2208,25 @@ word m-each
     end
 end
 
+#m-gen-loop [*, fuel | w] -> [* | n]
+# A loop over the generator w.
+word m-gen-loop
+    let f w in
+        V_LET m-name new-var let v in
+            S_GEN v w nd
+            w W_FUEL w-flag? if 0 3 g-int num else 1 c-d+ f 1 - m-expr -1 c-d+ end n+
+            ctx-save swap 1 c-d+ ctx-loop v see f 1 - m-in
+            # (given up at its first or a later value)
+            0.4 g-chance c-def @ not and if
+                dup dup nlen 1 - kid
+                0.5 g-chance if S_BREAK 0 0 nd
+                else S_IF 0 0 nd E_VAR 0 0 nd 0 num ">" bin n+ S_BLOCK 0 0 nd S_BREAK 0 0 nd n+ n+ end
+                n+ drop
+            end
+        end
+    end
+end
+
 #m-stmt [* | fuel] -> [* | n]
 word m-stmt
     let f in
@@ -2191,6 +2234,7 @@ word m-stmt
         f 0 <= m-nodes @ 0 < or if
             c-pure @ 0.4 g-chance or if 0 m-set else S_PRINT 0 0 nd m-leaf n+ end ret
         end
+        c-pure @ not 0.12 g-chance and if 1 m-callee let w in w 0 >= if f w m-gen-loop ret end end end
         c-gen @ 0.25 g-chance and if S_YIELD 0 0 nd f 1 - m-expr n+ ret end
         0 99 g-int let r in
             m-reg @ if
@@ -2278,12 +2322,7 @@ word m-stmt
                 end
             else
                 1 m-callee let w in
-                    w 0 < c-pure @ or if S_DROP 0 0 nd f m-call n+ ret end
-                    V_LET m-name new-var let v in
-                        S_GEN v w nd
-                        w W_FUEL w-flag? if 0 3 g-int num else 1 c-d+ f 1 - m-expr -1 c-d+ end n+
-                        ctx-save swap 1 c-d+ ctx-loop v see f 1 - m-in
-                    end
+                    w 0 < c-pure @ or if S_DROP 0 0 nd f m-call n+ else f w m-gen-loop end
                 end
             end
         end
@@ -2310,7 +2349,7 @@ word m-def
                 else V_LET end
                 "abc" drop i + c@ new-var see
             end
-            fl W_GEN band if 3 m-block
+            fl W_GEN band if m-gen-body
             elif fl W_REG band if 0.35 g-chance if 1 m-asm else 1 2 4 g-int m-lets end
             else 3 m-body end w ff-wbody t!
             ff-nv @ w ff-wv0 t@ - w ff-wnv t!
@@ -2366,17 +2405,19 @@ word m-case
     end
 end
 
+sized_global m-g 24                     # the globals as the cases made so far leave them
+
 #ff-case-ok? [* | i] -> [* | flag]
 # Whether the case is valid and ends (its words' text is thrown away).
 word ff-case-ok?
     let i in
-        3 for k in r-g k 8 * + 0 ! end
+        r-g m-g 24 memcpy 2drop
         ff-text str_free
         ff-bad @ if 0 ret end
         256 strbuf_new ff-out!
         i run-case
         ff-out @ strbuf_free
-        r-st @ 0 ==
+        r-st @ 0 == dup if m-g r-g 24 memcpy 2drop end
     end
 end
 
@@ -2388,6 +2429,7 @@ word ff-program
         0 ff-nw! 0 ff-nv! 8 da_new ff-cases!
         FF_GLOBALS for V_GLOBAL 0 new-var drop end
         FF_ASMS for w in w m-asm-word end
+        3 for i in m-g i 8 * + 0 ! end
         cases for m-case end
         mt_free
     end

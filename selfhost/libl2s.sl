@@ -1134,6 +1134,17 @@ end
 # A copy of the rules (rw-keep's; 0 and 1: none) let go of.
 word ev-rules-free dup 1 > if hfree else drop end end
 
+#ev-cells-back [* | cells:List] -> [*]
+# The cells of the list as they were (the latest change first).
+word ev-cells-back
+    let l:List in
+        l 0 == if ret end
+        l.count@ 2 / for
+            l r@ 1 - 2 * 1 + list-at Value.payload@ l r@ 1 - 2 * list-at Value.payload@ swap !
+        end
+    end
+end
+
 #ev-tables-rollback [*] -> [*]
 # The files the failed eval imported (a later import reads them again), its
 # structs, token hooks, rewrite rules, language packs and the macros' metadata

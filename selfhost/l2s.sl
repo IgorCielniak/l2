@@ -34034,17 +34034,6 @@ word ev-keep-cell
     end
 end
 
-#ev-cells-back [* | cells:List] -> [*]
-# The cells of the list as they were (the latest change first).
-word ev-cells-back
-    let l:List in
-        l 0 == if ret end
-        l.count@ 2 / for
-            l r@ 1 - 2 * 1 + list-at Value.payload@ l r@ 1 - 2 * list-at Value.payload@ swap !
-        end
-    end
-end
-
 #rw-keep [*] -> [* | copy]
 # A copy of the rules, hooks and packs, its lists of pipelines its own (a
 # text may change those in place).

@@ -226,27 +226,20 @@ end
 #opt-prog [*] -> [*, addr | len]
 # A program for every optimization: arithmetic of constants, a loop, small
 # words to inline, foldable stdlib words, a shuffle the peephole pass
-# removes, an :asm word that loads what it has just stored.
+# removes, a list whose address the pass over the assembly keeps in a register.
 word opt-prog
     "import stdlib.sl
 #add3 [*, a, b | c] -> [* | d]
 word add3 + + end
 #twice [* | x] -> [* | y]
 word twice 2 * end
-#next [* | x] -> [* | y]
-:asm next {
-    mov rax, [r12]
-    add rax, 1
-    mov [r12], rax
-    mov rax, [r12]
-}
-;
 word main
     2 3 + puti cr
-    0 3 for 1 + end next puti cr
+    0 4 for 1 + end puti cr
     1 2 3 add3 twice puti cr
     5 dup drop 0 + puti cr
     3 7 max puti cr -5 abs puti cr 100 7 / puti cr
+    [ 1 2 3 ] 8 + @ puti cr
     0
 end
 "
@@ -259,7 +252,7 @@ test-each "an optimizer switch" ( "--no-folding" ) ( "--no-peephole" ) ( "--no-l
         "opt" opt-prog "-o opt " a an str_cat build
         code 0 assert=
         "opt" exe code 0 assert=
-        out "5\n4\n12\n5\n7\n5\n14\n" assert-str=
+        out "5\n4\n12\n5\n7\n5\n14\n1\n" assert-str=
     end
 end
 

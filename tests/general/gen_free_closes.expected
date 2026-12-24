@@ -1,0 +1,71 @@
+defers
+loop 0
+7
+inner's defer 7
+loop 1
+  second
+  first
+mixed
+1
+  inner finally
+in the arena-scope 1
+  outer finally
+caught in finally 3
+  in the try
+  outermost
+dropping
+1
+  dropping's
+in a catch part
+5
+  finally
+  catch part's
+  in-finally's
+in a finally part
+6
+  finally's
+  pending's
+a defer throws
+1
+  two's last
+  two's first
+caught 21
+1
+  two's last
+  two's first
+caught 21
+  around gen_free
+another throws
+1
+  replaced's
+caught 32
+handled
+1
+handled 41
+  to its end
+  handles'
+nothing to run
+1
+1
+nested
+loop 0
+17
+  outer frees
+inner's defer 7
+loop 1
+  second
+  first
+left early
+  inner finally
+in the arena-scope 1
+  outer finally
+caught in finally 3
+  in the try
+  outermost
+1
+arenas
+1
+1
+0
+300
+0

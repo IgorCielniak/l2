@@ -947,7 +947,7 @@ word lib-init
     lib-dirs
     ev-asm-out "L2S_EVAL_ASM" lib-getenv 0 != !
     file 0 !
-    0 0x80000 3 0x22 -1 0 syscall.mmap top-list swap !
+    top-list 0x80000 zero-pages !
     st-grow
     asm-init
     ndefs @ base-ndefs swap !
@@ -1507,18 +1507,20 @@ end
 # level's, which only its own run called, and its words have no names a
 # text can use.
 
-inline word ev-snap-n 23 end
+inline word ev-snap-n 25 end
 
 #ev-snap [*] -> [* | snap]
 # The tables' sizes (halloc'd, ev-snap-n cells): the ones ev-reclaim
 # gives back first (8), then the ones that tell whether it can (the
-# last, top-n, the top-level words read).
+# last, top-n, the top-level words read), then the tokens' positions and
+# the texts injected at them (given back too).
 word ev-snap
     ev-snap-n 8 * halloc
     with b in
         nwords @ lg-n @ ncalls @ nrefs @ code-next @ nfiles @ src-free @ ct-free @
         kept-n @ nstrings @ nbss @ nalias @ flt-n @ ct-data-n @ ct-bss-n @ ct-pre-n @
         st-n @ syscall-put @ mt-n @ ds-n @ ndefs @ data-next @ top-n @
+        tok-count @ ptop-n @
         ev-snap-n for b @ r@ 1 - 8 * + swap ! end
         b @
     end
@@ -1545,12 +1547,12 @@ word ev-reclaim
         # (not in compile-time code: the compile of another text is going on)
         ct-calls @ 0 != if ret end
         # (top-n, the last, counts its top-level words)
-        a @ b @ 8 ev-snap-n 1 - ev-snap-same? not if ret end
+        a @ b @ 8 22 ev-snap-same? not if ret end
         # (its words are its top-level code's)
         b @ @ a @ @ - b @ 176 + @ a @ 176 + @ - != if ret end
         ev-snap
         with c in
-            b @ c @ 0 ev-snap-n ev-snap-same? c @ hfree not if ret end
+            b @ c @ 0 23 ev-snap-same? c @ hfree not if ret end
         end
         a @ @ b @ @
         with lo hi in
@@ -1583,6 +1585,9 @@ word ev-reclaim
         end
         nwords a @ @ ! lg-n a @ 8 + @ ! kd-notes-cut ncalls a @ 16 + @ ! nrefs a @ 24 + @ !
         code-next a @ 32 + @ ! nfiles a @ 40 + @ ! src-free a @ 48 + @ ! ct-free a @ 56 + @ !
+        # (the literal read last and the reader's record were the eval's)
+        a @ 192 + @ ptop-drop
+        tok-count a @ 184 + @ ! li-lit-tc -2 ! cli-lit-tc -2 ! pl-fr 0 !
     end
 end
 
@@ -1945,10 +1950,12 @@ end
 # ---- Contexts --------------------------------------------------------------
 #
 # A context is a session of its own: l2s's variables (its dictionary, its
-# tables' places, ...: all of l2s_vars) kept in a block of its own while
-# another is in force, its region its own.  The default context (eval,
-# eval_env, l2_compile, ...) is 0.  A block: 0 whether it holds the
-# variables, 8 sandboxed (l2_ctx_set_sandbox), 16 the variables.
+# tables' places, ...: all of l2s_vars, and the globals of its files) and
+# hma.sl's heap kept in a block of its own while another is in force, its
+# region its own.  The default context (eval, eval_env, l2_compile, ...) is
+# 0.  A block (a mapping, as no context's heap may hold it): 0 whether it
+# holds the variables, 8 sandboxed (l2_ctx_set_sandbox), 16 the variables,
+# then the globals, then the heap's state.
 
 #l2s-vars-size [*] -> [* | n]
 # The bytes of l2s's variables (l2s_vars, as l2s.sl declares them).
@@ -1959,12 +1966,54 @@ end
 }
 ;
 
+const HEAP_STATE 56         # h_state's bytes
+const HEAP_STATIC 40        # its flag that the static region is taken
+
+#l2s-globals-size [*] -> [* | n]
+word l2s-globals-size l2s-globals-end l2s-globals - end
+
+#lib-ctx-size [*] -> [* | n]
+# A block's bytes.
+word lib-ctx-size 16 l2s-vars-size + l2s-globals-size + HEAP_STATE + end
+
+#ctx-heap [* | block] -> [* | addr]
+# Where the block keeps the heap's state.
+word ctx-heap lib-ctx-size + HEAP_STATE - end
+
 #ctx-block-new [*] -> [* | block]
 # A context's block, holding no variables yet.
 word ctx-block-new
-    l2s-vars-size 16 + halloc
-    dup 0 !
-    dup 8 + 0 !
+    0 lib-ctx-size 3 0x22 -1 0 syscall.mmap
+    dup 0 < if "[error] eval: cannot map memory" l2s-die end
+end
+
+#ctx-keep [* | block] -> [*]
+# The variables, the globals and the heap in force into the block.
+word ctx-keep
+    let b in
+        l2s-vars b 16 + l2s-vars-size copy-bytes
+        l2s-globals b 16 + l2s-vars-size + l2s-globals-size copy-bytes
+        h_state b ctx-heap HEAP_STATE copy-bytes
+        b 1 !
+    end
+end
+
+#ctx-restore [* | block] -> [*]
+# The block's in force; one that holds none yet: all zeros, and a heap with
+# nothing in it (the static region is the default context's).
+word ctx-restore
+    let b in
+        b @ if
+            b 16 + l2s-vars l2s-vars-size copy-bytes
+            b 16 + l2s-vars-size + l2s-globals l2s-globals-size copy-bytes
+            b ctx-heap h_state HEAP_STATE copy-bytes
+        else
+            l2s-vars l2s-vars-size 0 memset_bytes
+            l2s-globals l2s-globals-size 0 memset_bytes
+            h_state HEAP_STATE 0 memset_bytes
+            h_state HEAP_STATIC + 1 !
+        end
+    end
 end
 
 #ctx-block [* | ctx] -> [* | block]
@@ -1984,15 +2033,8 @@ end
 word ctx-switch
     with c in
         cur-ctx @ c @ == if ret end
-        cur-ctx @ ctx-block
-        dup l2s-vars swap 16 + l2s-vars-size copy-bytes
-        1 !
-        c @ ctx-block
-        dup @ if
-            16 + l2s-vars l2s-vars-size copy-bytes
-        else
-            drop l2s-vars l2s-vars-size 0 memset_bytes
-        end
+        cur-ctx @ ctx-block ctx-keep
+        c @ ctx-block ctx-restore
         asm-need-clear
         cur-ctx c @ !
     end
@@ -2010,10 +2052,17 @@ word ctxnew ctx-block-new end
 word ctx-cell l2s-vars - + 16 + @ end
 
 #ctx-unmap [* | ctx] -> [*]
-# The context's mappings let go of: its region, the log of ops with the
-# texts beside it (lg-map-try's) and its tables (zero-pages').
+# The context's mappings let go of: its heap's, its region, the log of ops
+# with the texts beside it (lg-map-try's), its labels and its tables
+# (zero-pages').
 word ctx-unmap
-    let c in
+    HEAP_STATE alloc
+    let c own in
+        h_state own HEAP_STATE copy-bytes
+        c ctx-heap h_state HEAP_STATE copy-bytes
+        hshutdown
+        own h_state HEAP_STATE copy-bytes
+        own HEAP_STATE free
         c l2s-base ctx-cell 0 == if ret end
         c zp-last ctx-cell
         while dup 0 != do dup 8 + @ swap dup @ syscall.munmap drop end
@@ -2022,12 +2071,13 @@ word ctx-unmap
             4096 + c lg-buf-cell ctx-cell -
             let n in
                 c lg-buf-cell ctx-cell n syscall.munmap drop
-                # (its own heap's cells when they were not mapped with it)
+                # (the heap's cells when they were not mapped with it)
                 c pv-sidec ctx-cell n 48 / == if c pv-side ctx-cell n 6 / syscall.munmap drop end
             end
         else
             drop
         end
+        c st-tab ctx-cell dup if c st-cap ctx-cell 24 * syscall.munmap end drop
         c l2s-base ctx-cell 0x39f800000 syscall.munmap drop
     end
 end
@@ -2039,7 +2089,7 @@ word ctxfree
         c @ 0 == if ret end
         cur-ctx @ c @ == if 0 ctx-switch end
         c @ @ if c @ ctx-unmap end
-        c @ hfree
+        c @ lib-ctx-size syscall.munmap drop
     end
 end
 

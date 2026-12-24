@@ -1316,6 +1316,8 @@ call), one instruction per defer and six at each way out; other scopes cost noth
 beyond their defers' code. `r@` in a loop body with such a
 frame reads the frame, not the counter: name the index (`for i in`). An -O3 build
 compiles a word with a linked scope as -O2 does. Compile-time code has no defer.
+`gen_free` of a generator suspended in a scope runs the scope's defers too, so a call of
+`gen_yield` counts as one that may throw.
 `l2 migrate --rule defer` writes the old defer.sl's `func NAME ... fend` and `&W defer`
 as words and defer blocks.
 
@@ -1899,9 +1901,12 @@ A compile publishes four events a program's own compile-time code can handle
 | Event | Published | Payload |
 |---|---|---|
 | `program.parsed` | the input is read; a handler may add source | `round` (1, 2, ...), `added`: the handles of the definitions the last round's source made (none in round 1) |
-| `program.checked` | the stack effects are checked, before the optimizer; a handler may warn or fail | `round`, `warnings`: how many there were |
-| `program.emitted` | the program's code is made and what nothing uses dropped (not with `--check`) | `words`: the definitions with code in it, `bytes`: the size of its assembly |
-| `program.built` | the artifact is written (not with `--check`, `--no-artifact` or an `--emit-` option) | `artifact`: its path, `kind`: `exe`, `shared`, `static`, `obj` or `module` |
+| `program.checked` | the stack effects are checked, before the optimizer; a handler may warn or fail | `round`, `warnings`: how many there were, `last` |
+| `program.emitted` | the program's code is made and what nothing uses dropped (not with `--check`) | `words`: the definitions with code in it, `bytes`: the size of its assembly, `last` |
+| `program.built` | the artifact is written (not with `--check`, `--no-artifact` or an `--emit-` option) | `artifact`: its path, `kind`: `exe`, `shared`, `static`, `obj` or `module`, `last` |
+
+`last` is 1 when no other phase of this compile follows (`program.checked` with
+`--check`, `program.emitted` when no artifact is built, `program.built`).
 
 `ct-program-add-source [* | text]` adds source to the program, in a
 `program.parsed` handler only. Once the handlers have run, what they added is read
@@ -1931,6 +1936,66 @@ word main answer puti cr 0 end
 ```output
 42
 ```
+
+### The program model
+
+In a handler of these events the program can be read. A definition is the handle
+`ct-definition-get` and the `ct-def-` words take (`ct-def-name`, `ct-def-effect`,
+`ct-def-tokens`, ...).
+
+| Word | Effect | Gives |
+|---|---|---|
+| `ct-program-defs` | `[*] -> [* \| list]` | the program's definitions, one for each name: by file, in the order the files were read, then by line |
+| `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type}`, an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
+| `ct-program-imports` | `[*] -> [* \| list]` | the imports: maps `{path resolved file line own?}` |
+| `ct-program-files` | `[*] -> [* \| list]` | the paths of the files read, the program's own first |
+| `ct-def-callees` | `[* \| h] -> [* \| list]` | the definitions it calls, each once, by their first call |
+| `ct-def-callers` | `[* \| h] -> [* \| list]` | the definitions that call it |
+| `ct-def-reached?` | `[* \| h] -> [* \| flag]` | whether the program gets to it from `main`: by the calls as they were read, from `program.emitted` on by those the optimizer left |
+| `ct-def-own?` | `[* \| h] -> [* \| flag]` | whether it is in one of the program's own files (not the stdlib's) |
+
+While the program is still being read they are errors (`ct-argument-invalid`).
+
+```l2
+import stdlib.sl
+
+#list-calls [* | event] -> [*]
+# Prints what each of the program's own words calls, before the program is
+# optimized.
+word list-calls
+  drop
+  ct-program-defs let defs in
+    defs list-length for i in
+      defs i list-get let d in
+        d ct-def-own? if d ct-def-reached? else 0 end if
+          d ct-def-name " calls" string-append
+          d ct-def-callees let cs in
+            cs list-length for k in " " string-append cs k list-get ct-def-name string-append end
+          end
+          puts
+        end
+      end
+    end
+  end
+end on-event "program.checked"
+
+word square dup * end
+word main 3 square drop 0 end
+```
+
+```sh
+$ l2s calls.sl --check
+square calls dup *
+main calls square drop
+```
+
+`--emit-model FILE` writes the same as one JSON object, `{"defs": [...], "types":
+[...], "imports": [...]}`, once the checks are done (`--check --emit-model FILE`
+writes nothing else). A definition there is `{name kind file line own? in out
+effect made_by}`: `in` and `out` the cells it takes and leaves (null when they are
+not known), `effect` its effect comment, and `made_by` `{name file line column}`,
+the word, macro or struct in the source that made it, for one that is not written
+in a file.
 
 Handlers run in the order they were subscribed. An error in one ends the compile
 with exit status 1 and names the handler and its event; nothing is built, except in
@@ -2426,7 +2491,7 @@ effect comment.
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
 | `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |
-| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
+| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |

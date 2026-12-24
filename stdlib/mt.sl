@@ -76,6 +76,7 @@ end
 #mt_new [* | seed] -> [* | mt]
 # A new generator seeded with seed (free it with mt_free).
 word mt_new MT_SIZE halloc dup rot mt_seed end
+must-use
 
 #mt_free [* | mt] -> [*]
 word mt_free hfree end

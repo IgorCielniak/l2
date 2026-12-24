@@ -668,7 +668,8 @@ word __sock_bound
         dup 0 >= if
             let fd in
                 type SOCK_STREAM == if
-                    fd SOL_SOCKET SO_REUSEADDR 1 sock_setopt drop
+                    # (refused, the bind says whether the address is free)
+                    fd SOL_SOCKET SO_REUSEADDR 1 sock_setopt ignore
                 end
                 fd sa sock_bind
                 dup 0 >= backlog 0 >= and if

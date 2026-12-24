@@ -402,6 +402,7 @@ word thread_spawn_sized
         end
     end
 end
+must-use
 
 #thread_spawn [*, fn | arg] -> [* | handle] || [* | neg_errno]
 # Runs the word at fn (a word pointer, &name) in a new thread, with arg on
@@ -410,6 +411,7 @@ end
 word thread_spawn
     THREAD_DATA_STACK THREAD_RETURN_STACK THREAD_NATIVE_STACK thread_spawn_sized
 end
+must-use
 
 #thread_join [* | handle] -> [* | value]
 # Waits for the thread to end: the cell its word left on top of its stack
@@ -489,6 +491,7 @@ word mutex_init __sync_at 0 ! end
 #mutex_new [*] -> [* | mutex]
 # An unlocked mutex.
 word mutex_new 8 map_alloc end
+must-use
 
 #mutex_free [* | mutex] -> [*]
 # Frees a mutex from mutex_new.
@@ -564,6 +567,7 @@ word cond_init __sync_at 0 ! end
 #cond_new [*] -> [* | cond]
 # A new condition variable; free it with cond_free.
 word cond_new 8 map_alloc end
+must-use
 
 #cond_free [* | cond] -> [*]
 # Frees a condition variable from cond_new.
@@ -666,6 +670,7 @@ word sem_init 4294967295 band swap __sync_at swap ! end
 #sem_new [* | count] -> [* | sem]
 # A semaphore holding count.
 word sem_new 8 map_alloc dup rot sem_init end
+must-use
 
 #sem_free [* | sem] -> [*]
 # Frees a semaphore from sem_new.
@@ -777,6 +782,7 @@ word heap_unlock __heap_mutex mutex_unlock end
 #thread_halloc [* | size] -> [* | ptr]
 # halloc (safe in threads itself).
 word thread_halloc halloc end
+must-use
 
 #thread_hfree [* | ptr] -> [*]
 # hfree (safe in threads itself).
@@ -785,6 +791,7 @@ word thread_hfree hfree end
 #thread_hrealloc [*, ptr | new_size] -> [* | new_ptr]
 # hrealloc (safe in threads itself).
 word thread_hrealloc hrealloc end
+must-use
 
 # ---------------------------------------------------------------------------
 #  Printing from threads: each line in one write
@@ -895,6 +902,7 @@ word chan_new
         ch
     end
 end
+must-use
 
 #chan_put [*, ch | x] -> [* | ok]
 # Adds x at the end of the queue, waiting while it is full: 1, or 0 when
@@ -983,6 +991,7 @@ end
 #wg_new [*] -> [* | wg]
 # A wait group: a count that wg_wait waits to see at 0.
 word wg_new 32 map_alloc dup 8 + mutex_init dup 16 + cond_init end
+must-use
 
 #wg_add [*, wg | n] -> [*]
 # Adds n to the count (one per task to wait for).
@@ -1033,6 +1042,7 @@ end
 #rw_new [*] -> [* | rw]
 # A read-write lock: many readers, or one writer.
 word rw_new 32 map_alloc dup 16 + mutex_init dup 24 + cond_init end
+must-use
 
 #rw_read_lock [* | rw] -> [*]
 # Waits while a writer holds the lock, then holds it for reading.

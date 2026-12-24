@@ -94,6 +94,7 @@ word try_alloc
     0      # offset
     mmap
 end
+must-use
 
 #_oom_call [*] -> [*]
 # Calls the out-of-memory handler, when one is set.
@@ -126,6 +127,7 @@ word map_alloc
     mmap
     dup 0 < if __alloc_failed else nip end
 end
+must-use
 
 #map_free [*, addr | size] -> [*]
 # Releases memory map_alloc gave (the same size).
@@ -153,6 +155,7 @@ word alloc
     mmap
     dup 0 < if __alloc_failed else nip end
 end
+must-use
 
 #free [*, addr | size] -> [*]
 # Releases memory alloc gave (the same size): nothing for memory of an arena-scope's arena.
@@ -516,6 +519,7 @@ word map_realloc
         end
     end
 end
+must-use
 
 #realloc [*, addr, old_len | new_len] -> [* | new_addr]
 # map_realloc for alloc's memory; in an arena-scope that takes alloc, a block of the arena
@@ -535,6 +539,7 @@ word realloc
         end
     end
 end
+must-use
 
 #get_stack_top [*] -> [* | r12]
 # The data stack pointer (r12) as it was before this push (eval_env's argument).

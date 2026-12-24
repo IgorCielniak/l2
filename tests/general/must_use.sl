@@ -1,7 +1,7 @@
 import stdlib.sl
 
-# must-use: a drop or 2drop right after the call warns (-W must-use, the
-# .meta.json's), ignore does not; a word of your own, an :asm word and one
+# must-use: a drop or 2drop right after the call warns (by default),
+# ignore does not; a word of your own, an :asm word and one
 # marked through the modifier API.
 
 #status [*] -> [* | code]

@@ -94,7 +94,7 @@ word main
     let pid in
       pid 0 == if server sock_local_port client 0 exit end
       server serve-one
-      pid wait_code drop
+      pid wait_code ignore
     end
     server sock_close
   end
@@ -376,7 +376,7 @@ word main
         buf n "server got: %s\n" printf
         n "%d" sprintf let text:str in fd text sa sock_sendto ignore text str_free end
       end
-      pid wait_code drop
+      pid wait_code ignore
     end
   end
   0

@@ -30,6 +30,7 @@ end
 # Blocks the signal (it waits instead of being delivered): 0 or a negative
 # errno.
 word sig_block SIG_BLOCK swap __sig_mask end
+must-use
 
 #sig_unblock [* | sig] -> [* | res]
 # Unblocks the signal: one that waits is delivered now.
@@ -52,6 +53,7 @@ word signalfd_new
     1 swap 1 - shl
     with m in -1 m 8 SFD_NONBLOCK SFD_CLOEXEC bor syscall.signalfd4 end
 end
+must-use
 
 #signalfd_read [* | fd] -> [* | sig]
 # The next waiting signal, read (and so no longer waiting): its number, 0

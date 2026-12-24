@@ -11,7 +11,7 @@ import threads.sl
 word takes2 + end noinline
 
 word main
-    &sem_wait 0 sem_new thread_spawn drop
+    &sem_wait 0 sem_new thread_spawn ignore
     1 &takes2 call
     "not reached" puts
     0

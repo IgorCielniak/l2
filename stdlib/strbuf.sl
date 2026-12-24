@@ -54,6 +54,7 @@ word strbuf_new_in
         dup 24 + a @ !
     end
 end
+must-use
 
 #strbuf_new [* | capacity] -> [* | sb]
 # A new, empty buffer with room for `capacity` bytes (at least 16).
@@ -70,6 +71,7 @@ word strbuf_new
         dup 24 + 0 !
     end
 end
+must-use
 
 #strbuf_allocator [* | sb] -> [* | A]
 # The allocator the buffer's memory comes from (0: blk.sl's).

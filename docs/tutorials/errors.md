@@ -49,8 +49,9 @@ negative errno. The comment above a word says what it does on failure:
 ## Results you must not forget
 
 It is easy to write to a file and never look at the result. The stdlib marks its
-file, network and process words `must-use`. With `-W must-use` the compiler warns
-where such a result is dropped right after the call. With `--check` it is an error:
+file, network and process words `must-use`. The compiler warns where such a result is
+dropped right after the call (`-W no-must-use` turns that off). With `--check` it is
+an error:
 
 <!-- file: save.sl -->
 

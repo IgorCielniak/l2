@@ -255,6 +255,7 @@ end
 # An error record with the code and the message (the text is kept, not
 # copied: a literal, or memory that outlives the error).
 word err_new 32 halloc __err_fill end
+must-use
 
 #err_free [* | err] -> [*]
 # Frees an error record (a code: nothing).

@@ -125,6 +125,7 @@ ifndef __L2_CHECK_MEMORY
 word salloc
     _threads_on? if __salloc_locked else __salloc end
 end noinline
+must-use
 endif
 
 #__salloc [* | size] -> [* | ptr]
@@ -185,6 +186,7 @@ ifndef __L2_CHECK_MEMORY
 word srealloc
     _threads_on? if __srealloc_locked else __srealloc end
 end noinline
+must-use
 endif
 
 #__srealloc_locked [*, ptr | new_size] -> [* | new_ptr]
@@ -225,6 +227,7 @@ word salloc
     dup 0 == if drop "salloc" _oom_die 0 ret end
     nip
 end noinline
+must-use
 
 #sfree [* | ptr] -> [*]
 word sfree _mc_on? not if 0 _mc_sma_put ret end 2 "sfree" _mc_free drop end noinline
@@ -236,6 +239,7 @@ word srealloc
     over 0 == if 2drop 0 ret end
     2 &_mc_sma_get &_mc_sma_put "srealloc" _mc_realloc drop
 end noinline
+must-use
 endif
 
 #salloc_dump [*] -> [*]

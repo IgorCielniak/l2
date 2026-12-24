@@ -116,9 +116,10 @@ code (`warning-stack-effect`, `warning-stack-check`, `warning-extern-type-check`
 ### Results that must be used
 
 The stdlib's I/O, file, network and process words that return a negative errno on
-failure (`close`, `open_file`, `sock_send`, `kill`, ...) are marked `must-use`.
-`-W must-use` (and `-W all`) warns where such a result is dropped right after the
-call, and `--check` (what lev and the language server run) makes that an error.
+failure (`close`, `open_file`, `sock_send`, `kill`, ...) are marked `must-use`, and so
+are those that allocate what they return (`alloc`, `halloc`, `strbuf_new`, ...). The
+compiler warns where such a result is dropped right after the call (`-W no-must-use`
+turns that off), and `--check` (what lev and the language server run) makes it an error.
 Handle the result, or drop it with `ignore`, which is `drop` saying so:
 
 ```l2

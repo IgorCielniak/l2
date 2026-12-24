@@ -23,6 +23,7 @@ word bitset_new
     dup 2 pick 63 + 64 / 1 + cells memzero
     dup rot !
 end
+must-use
 
 #bitset_free [* | bs] -> [*]
 word bitset_free hfree end

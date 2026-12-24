@@ -42,6 +42,7 @@ word da_new_in
         dup 24 + a @ !
     end
 end
+must-use
 
 #da_new [* | cap] -> [* | arr]
 # Create a new array with given initial capacity (minimum 1)
@@ -54,6 +55,7 @@ word da_new
     dup 24 + 0 !
     nip
 end
+must-use
 
 #da_len [* | arr] -> [* | len]
 # The number of elements in the array.
@@ -167,6 +169,7 @@ word da_clone
     drop
     r>
 end
+must-use
 
 #da_sort [* | dyn_arr] -> [* | dyn_arr]
 # Sorts the elements in place, ascending (signed), and returns the array.

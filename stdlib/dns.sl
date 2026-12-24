@@ -395,6 +395,7 @@ word dns_query_send
         buf DNS_MSG_SIZE free
     end
 end
+must-use
 
 #dns_response_recv [*, fd, sa, id, qtype, out, max | timeout_ms] -> [* | n]
 # Waits up to timeout_ms on the UDP socket fd for the server at sa to
@@ -458,6 +459,7 @@ word dns_tcp_query_send
         buf DNS_MSG_SIZE 2 + free
     end
 end
+must-use
 
 #dns_tcp_response_recv [*, fd, id, qtype, out, max | timeout_ms] -> [* | n]
 # Reads the length-prefixed answer to the query with this id from the TCP
@@ -525,6 +527,7 @@ word dns_resolve_with
         end
     end
 end
+must-use
 
 # ---------------------------------------------------------------------------
 #  /etc/hosts
@@ -676,3 +679,4 @@ word dns_resolve_sa
         end end
     end
 end
+must-use

@@ -10,10 +10,10 @@ word count_down
 end noinline
 
 #wraps [* | x] -> [* | v]
-word wraps 1 + 0 < if 1 else 0 end end noinline
+word wraps 1 + 0 < if 1 else 0 end end noinline wrapping
 
 #below [*, x | y] -> [* | v]
-word below - 0 < end noinline
+word below - 0 < end noinline wrapping
 
 #pick_sign [*, x | y] -> [* | v]
 word pick_sign over over - 0 >= if drop else nip end end noinline
@@ -22,7 +22,7 @@ word pick_sign over over - 0 >= if drop else nip end end noinline
 word masked band 0 < if 7 else 8 end end noinline
 
 #flipped [* | x] -> [* | v]
-word flipped neg 0 >= end noinline
+word flipped neg 0 >= end noinline wrapping
 
 #mixed [*, x | y] -> [* | v]
 word mixed bxor 0 < if 1 else 2 end end noinline

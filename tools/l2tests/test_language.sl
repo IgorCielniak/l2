@@ -1350,6 +1350,7 @@ test-each "async.sl: what ends the program when a task is freed"
         out "d\n" assert-str=
         err msg mn assert-contains
     end
+end
 
 # ---------------------------------------------------------------------------
 #  --emit-structs

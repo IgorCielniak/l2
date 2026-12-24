@@ -231,6 +231,7 @@ end
 | `word ... end noinline` | the word is never inlined automatically (see the README's optimization levels) |
 | `word ... end must-use`, `:asm ... ; must-use` | its result must be used: a drop (`drop`, `2drop`) right after a call throws it away, which is a warning (`-W no-must-use` turns it off) and an error under `--check`; `ignore` drops it on purpose (marked so in the stdlib: the I/O, file, network, process, descriptor and thread words that return a negative errno, and those that allocate what they return: `alloc`, `halloc`, `strbuf_new`, `da_new`, `gen_new`, ...) |
 | `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect comment and the run ends in a million ops; at `-O3` its calls with the same arguments are made once, and out of a loop that is sure to make them |
+| `word ... end wrapping` | its arithmetic may wrap around on purpose (a hash, a random number, unsigned values): `--check-overflow` does not check the `+`, `-`, `*`, ... written in it and in its `q( ... )` quotations (the words it calls are checked unless marked too); without that option it says nothing |
 | `word ... end noreturn`, `:asm ... ; noreturn` | a call of the word ends its path: the stack effect check, `--check-rstack` and the `unreachable` lint go no further (the stdlib's `exit`, `die`, `abort` and `abort_msg` are marked so) |
 | `word ... end returns-twice`, `:asm ... ; returns-twice` | a call of the word may be gone on from again later, with the registers put back (as C's `setjmp`: core's `get_addr`, except.sl's `try`); `-O3` compiles a word calling it with its stacks in memory across the call, or as `-O2` does when the code after the call reads a value made before it or the call is inside a `with` block |
 | `word ... end immediate` | the word runs when the parser meets it, inside a definition or at the top level, instead of being compiled into the caller |
@@ -1620,7 +1621,7 @@ What the handler can do with the handle:
 | `ct-def-place` | where it is: a source origin (`source-origin-start-line`, ...) |
 | `ct-def-tokens` | a word's body (a Syntax value without `word NAME` and `end`); nil for `:asm` |
 | `ct-def-effect` | `[* \| h] -> [*, in \| out]`: its stack effect's counts, nil nil when it has none |
-| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `immediate`, `compile-only`, `runtime-only`) is set |
+| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`, `immediate`, `compile-only`, `runtime-only`) is set |
 | `ct-def-set-flag` | `[*, h, flag \| on] -> [*]`: sets or clears a flag |
 | `ct-def-set-priority`, `ct-def-rename` | `[*, h \| n]`, `[*, h \| name]` |
 | `ct-def-set-effect` | `[*, h, in \| out] -> [*]`: the effect the stack check takes for it |
@@ -1709,7 +1710,7 @@ read before one.
 
 `import modifiers_builtin.sl` (imported by nothing else) makes the built-in
 modifiers (`inline`, `preserve`, `priority`, `noinline`, `noreturn`,
-`returns-twice`, `must-use`, `pure`, `immediate`, `compile-only`, `runtime-only`, `runtime`) ones
+`returns-twice`, `must-use`, `pure`, `wrapping`, `immediate`, `compile-only`, `runtime-only`, `runtime`) ones
 written with the API, as `control.sl` writes `if` and the loops: a program builds
 to the same code with the same messages either way
 (`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so).
@@ -2298,6 +2299,22 @@ Both L2 stacks grow downward and `r12`/`r13` point at their top cell. Nothing
 checks for overflow or underflow at run time unless `--stack-guard` (an
 inaccessible page below each stack, which `--crash-handler` also puts there),
 `--check-dstack` or `--debug` asks for it.
+
+Integer arithmetic wraps around at 64 bits, unchecked. Under `--check-overflow` the
+stdlib's `+`, `-`, `*`, `neg`, `abs`, `inc`, `dec`, `shl`, `sal` and `+!` stop the
+program when the signed result does not fit, with exit status 134:
+
+    error: integer overflow in word: f (area.sl:12): 9223372036854775807 + 1
+
+A `shl` stops when its count is not 0 to 63 or when neither `shr` nor `sar` by the
+count gives the value back: a shift into the sign bit is allowed (`1 63 shl`,
+`0xff 56 shl`), one that loses bits is not (`3 63 shl`). Code that wraps on purpose
+is in words marked `wrapping`. The line is that of the source: a macro's call, an
+inline word's own body. Not checked: compile-time code, `:asm` words, the unsigned and
+floating-point words, `for`'s counter. The option goes with every `-O` level,
+`--debug`, `--ct-run-main` and `--leak-check`; sums of constants are then done at run
+time, and each operation takes a few instructions more. Without it the code is the
+same as ever.
 
 A program that wants to handle an overflow calls `stack_guard` of `fault.sl` at its
 start (the lowest page of each stack becomes inaccessible, at no cost while it runs)

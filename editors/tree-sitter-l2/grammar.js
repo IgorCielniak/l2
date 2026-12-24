@@ -249,6 +249,7 @@ module.exports = grammar({
       'noreturn',
       'must-use',
       'pure',
+      'wrapping',
     ),
 
     // ----------------------------------------------------------------

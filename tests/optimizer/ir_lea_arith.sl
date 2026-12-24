@@ -9,6 +9,7 @@ word mul_add
     dup 3 * 7 + over 5 * -2 + + over 9 * 1000 + + over 2 * 1 + + over 7 * 3 + +
     over 4 * 11 + + swap 8 * -9 + +
 end noinline
+wrapping
 
 # a shift into another register
 #shifts [* | x] -> [*, y | z]

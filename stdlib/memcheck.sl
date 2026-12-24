@@ -533,7 +533,7 @@ end
 
 #_mc_home [* | user] -> [* | slot]
 # Where a block's probe starts.
-word _mc_home 4 shr 0x9E3779B97F4A7C15 * 32 shr _mc_st 8 + @ 1 - band end
+word _mc_home 4 shr 0x9E3779B97F4A7C15 * 32 shr _mc_st 8 + @ 1 - band end wrapping
 
 #_mc_find [* | user] -> [* | rec]
 # The record of the block at user (live or freed), or 0.
@@ -650,7 +650,7 @@ word _mc_busy _mc_c? if drop ret end tls 49424 + swap ! end
 
 #_mc_bucket [* | page] -> [* | cell]
 # The cell of the page's chain of nodes (page, record, next).
-word _mc_bucket 0x9E3779B97F4A7C15 * 48 shr 8 * _mc_st 104 + @ + end
+word _mc_bucket 0x9E3779B97F4A7C15 * 48 shr 8 * _mc_st 104 + @ + end wrapping
 
 #_mc_pg_add [*, page | rec] -> [*]
 # A node of the page and the record.

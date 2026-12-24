@@ -2048,6 +2048,7 @@ word __l2t_property
         0 > if __l2t_pass end
     end
 end
+wrapping
 
 # ---------------------------------------------------------------------------
 #  Running a test (in its own process)

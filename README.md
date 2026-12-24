@@ -938,7 +938,7 @@ data stack, `r13` the return stack).
   rewrites, language packs, events, error recovery, C calls at compile time) and
   l2c's options: its optimizer at every level (`-O3`'s SSA form through a translation
   of l2c's C code, `selfhost/l2s_ssa_c.sl`), its checks (stack effects,
-  `--check-rstack`, `--check-dstack`, `--stack-guard`, `--leak-check`), the
+  `--check-rstack`, `--check-dstack`, `--check-overflow`, `--stack-guard`, `--leak-check`), the
   debugging builds (`--debug`, `--crash-handler`, `--profile`, `--coverage`), the
   diagnostics and lints, libraries with C wrappers (`--artifact`, `--c-abi`),
   `--ct-run-main` and `--script`. Every test program compiles with it and behaves as
@@ -1103,6 +1103,10 @@ calls the check needs, so a program doing heavy I/O runs almost at full speed, a
 sites are only worked out for what the report shows. The system calls of l2s's library
 (libl2, linked into a program that evals) are left out too: its memory is kept for the
 process's life.
+
+`--check-overflow` stops the program where signed arithmetic does not fit in 64 bits,
+with the word, the line and the values (exit status 134); words marked `wrapping`,
+which wrap on purpose, are left alone (see "Cells and stacks" in docs/reference.md).
 
 `--leak-check` implies `--ct-run-main` and writes no executable. The compile exits
 with status 1 when the check fails and with the program's own status when it passes;

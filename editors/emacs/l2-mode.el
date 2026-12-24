@@ -160,7 +160,7 @@
   "Control words.")
 
 (defconst l2-modifiers
-  '("immediate" "compile-only" "runtime" "runtime-only" "inline" "preserve" "noinline" "noreturn" "must-use" "pure")
+  '("immediate" "compile-only" "runtime" "runtime-only" "inline" "preserve" "noinline" "noreturn" "must-use" "pure" "wrapping")
   "Words that change the definition before or after them.")
 
 (defconst l2-directives

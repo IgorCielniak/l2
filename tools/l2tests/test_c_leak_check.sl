@@ -27,22 +27,22 @@ word programs
     with sl tests in
         tests @ strlist_len upto
             tests @ swap strlist_get
-            with t tn in
-                t @ tn @ meta-of
-                with m in
-                    t @ tn @ in-build? not
-                    t @ tn @ ".expected" with-suffix exists? and
-                    m @ "compile_only" meta? not and
-                    m @ "expect_compile_error" meta? not and
-                    m @ "expected_exit" meta? not and
-                    m @ "args" meta? not and
-                    m @ "compile_args" meta? not and
-                    m @ "libs" meta? not and
-                    m @ "native_only" meta? not and
-                    m @ "use_l2" meta? not and
-                    t @ tn @ ".c" with-suffix exists? not and
-                    t @ tn @ ".stdin" with-suffix exists? not and
-                    if sl @ t @ tn @ strlist_push sl swap ! end
+            let t tn in
+                t tn meta-of
+                let m in
+                    t tn in-build? not
+                    t tn ".expected" with-suffix exists? and
+                    m "compile_only" meta? not and
+                    m "expect_compile_error" meta? not and
+                    m "expected_exit" meta? not and
+                    m "args" meta? not and
+                    m "compile_args" meta? not and
+                    m "libs" meta? not and
+                    m "native_only" meta? not and
+                    m "use_l2" meta? not and
+                    t tn ".c" with-suffix exists? not and
+                    t tn ".stdin" with-suffix exists? not and
+                    if sl @ t tn strlist_push sl swap ! end
                 end
             end
         end
@@ -68,12 +68,12 @@ end
 # warning or note ("warning: ", "[warn]", "[note]", "[info] built") nor an
 # assembler's.
 word kept?
-    with a n in
-        a @ n @ "warning: " starts_with?
-        a @ n @ "[warn]" starts_with? or
-        a @ n @ "[note]" starts_with? or
-        a @ n @ "[info] built" starts_with? or
-        a @ n @ assembler-note? or not
+    let a n in
+        a n "warning: " starts_with?
+        a n "[warn]" starts_with? or
+        a n "[note]" starts_with? or
+        a n "[info] built" starts_with? or
+        a n assembler-note? or not
     end
 end
 
@@ -81,20 +81,20 @@ end
 # The report of running the program (its path from the root) with
 # --leak-check, its build in the scratch directory's tI.
 word leak-report
-    with p pn i in
-        "t" i @ int>s str_cat scratch-path
-        with tmp tmpn in
-            tmp @ tmpn @ mkdir_p drop
-            l2s p @ pn @ cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp @ tmpn @ cmd_arg
+    let p pn i in
+        "t" i int>s str_cat scratch-path
+        let tmp tmpn in
+            tmp tmpn mkdir_p drop
+            l2s p pn cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp tmpn cmd_arg
             300000 cmd_timeout run
             code -110 == if "timed out\n" ret end
             out py-text err py-text str_cat py-splitlines
-            with sl in
+            let sl in
                 64 strbuf_new
-                sl @ strlist_len upto
-                    sl @ swap strlist_get
+                sl strlist_len upto
+                    sl swap strlist_get
                     2dup kept? if
-                        "0x[0-9a-f]+" "0x?" re-sub tmp @ tmpn @ "<tmp>" replace rel-root
+                        "0x[0-9a-f]+" "0x?" re-sub tmp tmpn "<tmp>" replace rel-root
                         strbuf_append 10 strbuf_append_char
                     else 2drop end
                 end
@@ -110,8 +110,8 @@ end
 # tests/fib.sl says it cannot trace).
 word traceable
     "trace" scratch-path
-    with tmp tmpn in
-        l2s "tests/fib.sl" cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp @ tmpn @ cmd_arg run
+    let tmp tmpn in
+        l2s "tests/fib.sl" cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp tmpn cmd_arg run
         err "cannot trace" contains? if
             "l2s" " is not built, or programs cannot be traced here" str_cat skip-test
         end
@@ -123,20 +123,20 @@ end
 test-each "reports as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
     traceable
     programs
-    with shard sl in
-        sl @ strlist_len 0 assert>
-        sl @ strlist_len upto
-            with i in
-                i @ shard @ 8 shard? if
-                    sl @ i @ strlist_get
-                    with p pn in
-                        p @ pn @ i @ leak-report
-                        with t tn in
-                            "test_c_leak_check" p @ pn @ t @ tn @ golden-each
+    let shard sl in
+        sl strlist_len 0 assert>
+        sl strlist_len upto
+            let i in
+                i shard 8 shard? if
+                    sl i strlist_get
+                    let p pn in
+                        p pn i leak-report
+                        let t tn in
+                            "test_c_leak_check" p pn t tn golden-each
                             # every case is reported as a leak
-                            p @ pn @ "tools/leak_check_cases/" starts_with? if
-                                t @ tn @ "exit 1\n" ends_with? not if
-                                    p @ pn @ ": not reported as a leak" str_cat "" assert-str=
+                            p pn "tools/leak_check_cases/" starts_with? if
+                                t tn "exit 1\n" ends_with? not if
+                                    p pn ": not reported as a leak" str_cat "" assert-str=
                                 end
                             end
                         end
@@ -157,17 +157,17 @@ end
 test "an int3 ends the traced program"
     traceable
     "trace-int3" scratch-path
-    with tmp tmpn in
+    let tmp tmpn in
         l2s "tests/general/debug_int3_test.sl" cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg
-        tmp @ tmpn @ cmd_arg run
+        tmp tmpn cmd_arg run
         rc 133 assert=
         out "before" contains? assert-true
         out "not reached" contains? assert-false
         "int3_fork.sl"
         "import stdlib.sl\nimport debug.sl\nword main\n    0 57 syscall\n    dup 0 == if drop \"child\" puts int3 \"child not reached\" puts 0 1 60 syscall end\n    0 0 0 4 61 syscall drop \"parent\" puts 0\nend\n"
         write-scratch
-        with p pn in
-            l2s p @ pn @ cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp @ tmpn @ cmd_arg run
+        let p pn in
+            l2s p pn cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp tmpn cmd_arg run
             out "child\n" contains? assert-true
             out "child not reached" contains? assert-false
             out "parent" contains? assert-true

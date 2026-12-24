@@ -30,13 +30,13 @@ import ./parity_support.sl
 word count-items
     2dup "..." contains? if 2drop -1 ret end
     44 split_char
-    with parts in
+    let parts in
         0
-        parts @ strlist_len upto
-            parts @ swap strlist_get 124 split_char
-            with sl in
-                sl @ strlist_len upto
-                    sl @ swap strlist_get trim
+        parts strlist_len upto
+            parts swap strlist_get 124 split_char
+            let sl in
+                sl strlist_len upto
+                    sl swap strlist_get trim
                     2dup "*" streq not -rot nip 0 != and if 1 + end
                 end
             end
@@ -47,9 +47,9 @@ end
 #row [*, name, name_len, in | out] -> [*, addr | len]
 # The table's row for the effect: `    {"NAME", IN, OUT},` (a new string).
 word row
-    with a n i o in
-        "    {" a @ n @ json_new_str py-json str_cat ", " str_cat
-        i @ int>s str_cat ", " str_cat o @ int>s str_cat "}," str_cat
+    let a n i o in
+        "    {" a n json_new_str py-json str_cat ", " str_cat
+        i int>s str_cat ", " str_cat o int>s str_cat "}," str_cat
     end
 end
 
@@ -68,14 +68,14 @@ word documented-rows
             re @ t @ tn @ at @ regex_search_from not if break end
             re @ 0 regex_group nip at swap !
             re @ 1 regex_group over - swap t @ + swap
-            with na nn in
-                seen @ na @ nn @ strlist_has? not if
-                    seen @ na @ nn @ strlist_push seen swap !
+            let na nn in
+                seen @ na nn strlist_has? not if
+                    seen @ na nn strlist_push seen swap !
                     re @ 2 regex_group over - swap t @ + swap count-items
                     re @ 3 regex_group over - swap t @ + swap count-items
-                    with i o in
-                        i @ 0 >= o @ 0 >= and if
-                            rows @ na @ nn @ i @ o @ row strlist_push rows swap !
+                    let i o in
+                        i 0 >= o 0 >= and if
+                            rows @ na nn i o row strlist_push rows swap !
                         end
                     end
                 end
@@ -92,32 +92,32 @@ end
 # the first for a name, as ct-effect finds it.
 word table-rows
     "selfhost/l2s.sl" root-path file_read not if 2drop "cannot read selfhost/l2s.sl" fail-test strlist_new ret end
-    with src srcn in
-        src @ srcn @ "# BEGIN CT EFFECTS" index_of
-        src @ srcn @ "# END CT EFFECTS" index_of
-        with from to in
-            from @ 0 < to @ from @ < or if "selfhost/l2s.sl has no CT EFFECTS table" fail-test strlist_new ret end
-            src @ from @ + to @ from @ -
+    let src srcn in
+        src srcn "# BEGIN CT EFFECTS" index_of
+        src srcn "# END CT EFFECTS" index_of
+        let from to in
+            from 0 < to from < or if "selfhost/l2s.sl has no CT EFFECTS table" fail-test strlist_new ret end
+            src from + to from -
         end
     end
-    with t tn in
-        t @ tn @ "word ct-effects\n    \"" index_of
+    let t tn in
+        t tn "word ct-effects\n    \"" index_of
         dup 0 < if drop "selfhost/l2s.sl has no ct-effects literal" fail-test strlist_new ret end
         21 +
-        t @ tn @ "\"" 4 pick index_of_from
+        t tn "\"" 4 pick index_of_from
         dup 0 < if 2drop "selfhost/l2s.sl's ct-effects literal is not closed" fail-test strlist_new ret end
-        over - swap t @ + swap
+        over - swap t + swap
     end
     "\\n" split strlist_new strlist_new
     with items names rows in
         items @ strlist_len upto
             items @ swap strlist_get split_ws
-            with f in
-                f @ strlist_len 3 == if
-                    names @ f @ 0 strlist_get strlist_has? not if
-                        names @ f @ 0 strlist_get strlist_push names swap !
-                        rows @ f @ 0 strlist_get
-                        f @ 1 strlist_get parse_int drop f @ 2 strlist_get parse_int drop
+            let f in
+                f strlist_len 3 == if
+                    names @ f 0 strlist_get strlist_has? not if
+                        names @ f 0 strlist_get strlist_push names swap !
+                        rows @ f 0 strlist_get
+                        f 1 strlist_get parse_int drop f 2 strlist_get parse_int drop
                         row strlist_push rows swap !
                     end
                 end
@@ -151,9 +151,9 @@ word sources
         "tests" "examples" "extra_tests" "tools/stack_check_cases"
         4 for
             ".sl" files-under
-            with found in
-                found @ strlist_len upto
-                    found @ swap strlist_get
+            let found in
+                found strlist_len upto
+                    found swap strlist_get
                     2dup in-build? if 2drop else sl @ -rot strlist_push sl swap ! end
                 end
             end
@@ -165,11 +165,11 @@ end
 #warning? [*, addr | len] -> [* | flag]
 # Whether the line is one of the stack check's warnings.
 word warning?
-    with a n in
-        a @ n @ "warning: stack effect:" starts_with?
-        a @ n @ "[stack-check]" starts_with? or
-        a @ n @ "[extern-type-check]" starts_with? or
-        a @ n @ "warning: return stack:" starts_with? or
+    let a n in
+        a n "warning: stack effect:" starts_with?
+        a n "[stack-check]" starts_with? or
+        a n "[extern-type-check]" starts_with? or
+        a n "warning: return stack:" starts_with? or
     end
 end
 
@@ -178,14 +178,14 @@ end
 # --check-rstack: its warnings, sorted, a line each, and whether it
 # compiled (exit status 0, within 300 seconds).
 word warnings
-    with p pn in
-        l2s p @ pn @ cmd_arg "--no-artifact" cmd_arg "--check-rstack" cmd_arg
+    let p pn in
+        l2s p pn cmd_arg "--no-artifact" cmd_arg "--check-rstack" cmd_arg
         300000 cmd_timeout run
         out py-text "\n" str_cat err py-text str_cat py-splitlines
-        with sl in
+        let sl in
             strlist_new
-            sl @ strlist_len upto
-                sl @ swap strlist_get
+            sl strlist_len upto
+                sl swap strlist_get
                 2dup warning? if rel-root strlist_push else 2drop end
             end
             strlist_sort join-lines
@@ -199,15 +199,15 @@ end
 # is recorded.  Under L2_UPDATE_GOLDENS=1 the warnings of a file that has
 # some are recorded instead.
 word as-recorded
-    with k kn t tn in
+    let k kn t tn in
         "L2_UPDATE_GOLDENS" env-set? if
-            tn @ if "test_c_stack_check" k @ kn @ t @ tn @ golden end
+            tn if "test_c_stack_check" k kn t tn golden end
             ret
         end
-        t @ tn @
-        "test_c_stack_check" golden-doc k @ kn @ json_get json_str
+        t tn
+        "test_c_stack_check" golden-doc k kn json_get json_str
         dup 0 == if 2drop "" end
-        "tools/goldens/test_c_stack_check.json" k @ kn @ _l2t_streq
+        "tools/goldens/test_c_stack_check.json" k kn _l2t_streq
     end
 end
 
@@ -215,20 +215,20 @@ end
 @timeout 600000
 test-each "warnings as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
     sources
-    with shard sl in
-        sl @ strlist_len 0 assert>
-        sl @ strlist_len upto
-            with i in
-                i @ shard @ 8 shard? if
-                    sl @ i @ strlist_get
-                    with p pn in
-                        p @ pn @ warnings
-                        with t tn ok in
-                            ok @ if p @ pn @ t @ tn @ as-recorded end
+    let shard sl in
+        sl strlist_len 0 assert>
+        sl strlist_len upto
+            let i in
+                i shard 8 shard? if
+                    sl i strlist_get
+                    let p pn in
+                        p pn warnings
+                        let t tn ok in
+                            ok if p pn t tn as-recorded end
                             # every case compiles and is warned about
-                            p @ pn @ "tools/stack_check_cases/" starts_with? if
-                                ok @ not tn @ 0 == or if
-                                    p @ pn @ ": a case not compiled, or not warned about" str_cat "" assert-str=
+                            p pn "tools/stack_check_cases/" starts_with? if
+                                ok not tn 0 == or if
+                                    p pn ": a case not compiled, or not warned about" str_cat "" assert-str=
                                 end
                             end
                         end
@@ -260,8 +260,8 @@ end
 
 test "a word after many ops is checked as the others"
     "big.sl" big-source write-scratch
-    with p pn in
-        l2s p @ pn @ cmd_arg "--no-artifact --no-cache" args run
+    let p pn in
+        l2s p pn cmd_arg "--no-artifact --no-cache" args run
         out+err "warning: stack effect: word 'late' has the comment [2 in] -> [1 out] (net -1) but its net effect is -2" assert-contains
     end
 end

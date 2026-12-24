@@ -36,12 +36,12 @@ word ct-run ct-cmd run end
 # the program's own output.
 word program-output
     out lines
-    with sl in
-        "" sl @ strlist_len upto
-            sl @ swap strlist_get
-            with l ln in
-                l @ ln @ "[info]" starts_with? l @ ln @ "[ctvm]" starts_with? or not if
-                    l @ ln @ str_cat "\n" str_cat
+    let sl in
+        "" sl strlist_len upto
+            sl swap strlist_get
+            let l ln in
+                l ln "[info]" starts_with? l ln "[ctvm]" starts_with? or not if
+                    l ln str_cat "\n" str_cat
                 end
             end
         end
@@ -139,12 +139,12 @@ end
 # LEAKS: 1 when the check must fail, 0 when it must pass, -1 not checked.
 # Its report (stdout and stderr) is left, to be checked for a fragment.
 word leak-case
-    with pa pn n nn b bn leaks in
-        n @ nn @ ".sl" str_cat pa @ pn @ "word main " str_cat b @ bn @ str_cat " 0 end\n" str_cat write-scratch
+    let pa pn n nn b bn leaks in
+        n nn ".sl" str_cat pa pn "word main " str_cat b bn str_cat " 0 end\n" str_cat write-scratch
         "--leak-check" ct-run
-        leaks @ 0 >= if
-            out+err "mmap leak check " leaks @ if "failed" else "passed" end str_cat assert-contains
-            rc leaks @ assert=
+        leaks 0 >= if
+            out+err "mmap leak check " leaks if "failed" else "passed" end str_cat assert-contains
+            rc leaks assert=
         end
         out+err
     end
@@ -245,11 +245,11 @@ word free-port
     INADDR_LOOPBACK 0 1 tcp_listen
     dup 0 < if drop "cannot bind a socket" fail-test -1 end
     32 alloc 16 alloc
-    with fd sa len in
-        len @ 16 !
-        fd @ sa @ len @ syscall.getsockname drop
-        fd @ sock_close
-        sa @ 2 + c@ 8 shl sa @ 3 + c@ bor
+    let fd sa len in
+        len 16 !
+        fd sa len syscall.getsockname drop
+        fd sock_close
+        sa 2 + c@ 8 shl sa 3 + c@ bor
     end
 end
 
@@ -272,8 +272,8 @@ end
 #request-text [*, port, path | path_len] -> [*, addr | len]
 # A GET request for PATH as Python's http.client writes it.
 word request-text
-    with port p pn in
-        "GET " p @ pn @ str_cat " HTTP/1.1\r\nHost: 127.0.0.1:" str_cat port @ int>s str_cat
+    let port p pn in
+        "GET " p pn str_cat " HTTP/1.1\r\nHost: 127.0.0.1:" str_cat port int>s str_cat
         "\r\nAccept-Encoding: identity\r\n\r\n" str_cat
     end
 end
@@ -282,14 +282,14 @@ end
 # A response as "STATUS BODY": the status code of its first line and the
 # body after its headers ("" when it has no headers' end).
 word response
-    with a n in
-        a @ n @ "\r\n\r\n" index_of
+    let a n in
+        a n "\r\n\r\n" index_of
         dup 0 < if drop "" ret end
-        with he in
-            a @ n @ 32 index_of_byte
+        let he in
+            a n 32 index_of_byte
             dup 0 < if drop "" ret end
-            1 + a @ + 3 " " str_cat
-            a @ he @ + 4 + n @ he @ - 4 - str_cat
+            1 + a + 3 " " str_cat
+            a he + 4 + n he - 4 - str_cat
         end
     end
 end
@@ -297,9 +297,9 @@ end
 #request [*, port, path | path_len] -> [*, addr | len]
 # GET PATH from 127.0.0.1:PORT: the response (response's form).
 word request
-    with port p pn in
-        port @ connect
-        dup port @ p @ pn @ request-text send-text
+    let port p pn in
+        port connect
+        dup port p pn request-text send-text
         recv-all response
     end
 end
@@ -331,38 +331,38 @@ test "an async HTTP server runs under --script"
     over int>s cmd_arg "--temp-dir" cmd_arg "t" scratch-path cmd_arg
     root cmd_cwd target-env "NO_COLOR" "1" cmd_env
     dup >r cmd_spawn_pipes r> cmd_free
-    with port pid in_fd out_fd in
-        in_fd @ syscall.close drop
-        pid @ 0 < if "cannot start the server" fail-test end
-        out_fd @ read-line
-        while 2dup "[info]" starts_with? do 2drop out_fd @ read-line end
-        trim "listening on http://127.0.0.1:" port @ int>s str_cat assert-str=
+    let port pid in_fd out_fd in
+        in_fd syscall.close drop
+        pid 0 < if "cannot start the server" fail-test end
+        out_fd read-line
+        while 2dup "[info]" starts_with? do 2drop out_fd read-line end
+        trim "listening on http://127.0.0.1:" port int>s str_cat assert-str=
         # an idle connection, its request unfinished
-        port @ connect
-        with idle in
-            idle @ "GET /echo HT" send-text
-            port @ "/hello" request "200 Hello from L2!\n" assert-str=
+        port connect
+        let idle in
+            idle "GET /echo HT" send-text
+            port "/hello" request "200 Hello from L2!\n" assert-str=
             # twenty at once: all connected and asked, then read
             20 da_new
             with conns in
                 20 for
-                    port @ connect dup port @ "/hello" request-text send-text
+                    port connect dup port "/hello" request-text send-text
                     conns @ swap da_push conns swap !
                 end
                 conns @ da_len upto
                     conns @ swap da_get recv-all response "200 Hello from L2!\n" assert-str=
                 end
             end
-            idle @ "TP/1.1\r\n\r\n" send-text
-            idle @ recv-all "HTTP/1.1 200 OK" assert-starts-with
+            idle "TP/1.1\r\n\r\n" send-text
+            idle recv-all "HTTP/1.1 200 OK" assert-starts-with
         end
-        port @ "/shutdown" request "200 bye\n" assert-str=
-        out_fd @ fd_read_all drop
-        out_fd @ syscall.close drop
-        pid @ wait_code
-        with o on status in
-            status @ 0 == not if "the server failed:\n" "server.err" read-scratch str_cat fail-test end
-            o @ on @ "served 23 requests, shutting down" assert-contains
+        port "/shutdown" request "200 bye\n" assert-str=
+        out_fd fd_read_all drop
+        out_fd syscall.close drop
+        pid wait_code
+        let o on status in
+            status 0 == not if "the server failed:\n" "server.err" read-scratch str_cat fail-test end
+            o on "served 23 requests, shutting down" assert-contains
         end
     end
 end

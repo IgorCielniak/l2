@@ -81,15 +81,15 @@ import stdlib/fs.sl
 ;
 
 word read_file_new
-	with path path_len buffer buf_len in
-		path @ O_RDONLY 0 syscall.open
+	let path path_len buffer buf_len in
+		path O_RDONLY 0 syscall.open
 		dup 0 < if
 		else
-			with fd in
-				fd @ buffer @ buf_len @ syscall.read
-				with count in
-					fd @ syscall.close drop
-					count @
+			let fd in
+				fd buffer buf_len syscall.read
+				let count in
+					fd syscall.close drop
+					count
 				end
 			end
 		end
@@ -97,15 +97,15 @@ word read_file_new
 end
 
 word write_file_new
-	with path path_len buf buf_len in
-		path @ 577 438 syscall.open
+	let path path_len buf buf_len in
+		path 577 438 syscall.open
 		dup 0 < if
 		else
-			with fd in
-				fd @ buf @ buf_len @ syscall.write
-				with count in
-					fd @ syscall.close drop
-					count @
+			let fd in
+				fd buf buf_len syscall.write
+				let count in
+					fd syscall.close drop
+					count
 				end
 			end
 		end
@@ -113,63 +113,63 @@ word write_file_new
 end
 
 word bench_write_old
-	with path path_len data data_len iterations in
+	let path path_len data data_len iterations in
 		monotonic_ns >r
-		iterations @ for
-			path @ path_len @ data @ data_len @ write_file_old drop
+		iterations for
+			path path_len data data_len write_file_old drop
 		end
 		monotonic_ns r> -
 	end
 end
 
 word bench_write_new
-	with path path_len data data_len iterations in
+	let path path_len data data_len iterations in
 		monotonic_ns >r
-		iterations @ for
-			path @ path_len @ data @ data_len @ write_file_new drop
+		iterations for
+			path path_len data data_len write_file_new drop
 		end
 		monotonic_ns r> -
 	end
 end
 
 word bench_read_old
-	with path path_len buffer buf_len iterations in
+	let path path_len buffer buf_len iterations in
 		monotonic_ns >r
-		iterations @ for
-			path @ path_len @ buffer @ buf_len @ read_file_old drop
+		iterations for
+			path path_len buffer buf_len read_file_old drop
 		end
 		monotonic_ns r> -
 	end
 end
 
 word bench_read_new
-	with path path_len buffer buf_len iterations in
+	let path path_len buffer buf_len iterations in
 		monotonic_ns >r
-		iterations @ for
-			path @ path_len @ buffer @ buf_len @ read_file_new drop
+		iterations for
+			path path_len buffer buf_len read_file_new drop
 		end
 		monotonic_ns r> -
 	end
 end
 
 word main
-	5000 with iterations in
-		"/tmp/l2_io_file_benchmark.dat" with path path_len in
-			"benchmark payload for file IO\n" with data data_len in
-				path @ path_len @ data @ data_len @ write_file_new drop
+	5000 let iterations in
+		"/tmp/l2_io_file_benchmark.dat" let path path_len in
+			"benchmark payload for file IO\n" let data data_len in
+				path path_len data data_len write_file_new drop
 
 				"write old ns: " puts
-				path @ path_len @ data @ data_len @ iterations @ bench_write_old dup puti cr
+				path path_len data data_len iterations bench_write_old dup puti cr
 				"write new ns: " puts
-				path @ path_len @ data @ data_len @ iterations @ bench_write_new dup puti cr
+				path path_len data data_len iterations bench_write_new dup puti cr
 
-				path @ path_len @ file_size with buf_len in
-					buf_len @ alloc with buffer in
+				path path_len file_size let buf_len in
+					buf_len alloc let buffer in
 						"read old ns: " puts
-						path @ path_len @ buffer @ buf_len @ iterations @ bench_read_old dup puti cr
+						path path_len buffer buf_len iterations bench_read_old dup puti cr
 						"read new ns: " puts
-						path @ path_len @ buffer @ buf_len @ iterations @ bench_read_new dup puti cr
-						buffer @ buf_len @ free
+						path path_len buffer buf_len iterations bench_read_new dup puti cr
+						buffer buf_len free
 					end
 				end
 			end

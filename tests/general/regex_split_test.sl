@@ -5,7 +5,7 @@ import str.sl
 import arr.sl
 import regex.sl
 word showl dup strlist_len puti 58 putc dup strlist_len upto over swap strlist_get 91 putc write_buf 93 putc end strlist_free cr end
-word sp2 with p pn t tn in p @ pn @ 0 regex_compile dup t @ tn @ regex_split showl dup t @ tn @ regex_find_all showl regex_free end end
+word sp2 let p pn t tn in p pn 0 regex_compile dup t tn regex_split showl dup t tn regex_find_all showl regex_free end end
 word main
   "a.b*c(d)[e]^$ _9-z/" regex_escape 2dup puts str_free
   "x*" "axbc" sp2

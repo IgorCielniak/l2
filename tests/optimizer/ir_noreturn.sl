@@ -15,7 +15,7 @@ word pick3 dup 0 == if drop 10 elif dup 1 == if drop "one" die else 3 * end end 
 word always "always" die end noinline
 
 #withx [*, a | b] -> [* | v]
-word withx with a b in a @ b @ + 100 > if "big" die end a @ b @ * end end noinline
+word withx let a b in a b + 100 > if "big" die end a b * end end noinline
 
 #loopx [* | n] -> [* | s]
 word loopx 0 swap for r@ 5 == if "five" die end r@ + end end noinline

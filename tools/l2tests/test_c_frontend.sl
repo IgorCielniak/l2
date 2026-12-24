@@ -168,10 +168,10 @@ test-each "a bad header is an error"
     ( "frontend \"calc.sl\" bad-runtime" "frontend-entry-unavailable" )
     ( "frontend \"calc.sl\" bad-two" "frontend-invalid-result" )
     ( "frontend \"calc.sl\" bad-item" "frontend-invalid-result" )
-    with h hn c cn in
+    let h hn c cn in
         with-calc
-        "prog.sl" h @ hn @ "\nword main 0 end\n" str_cat put
-        "prog.sl" c @ cn @ assert-error
+        "prog.sl" h hn "\nword main 0 end\n" str_cat put
+        "prog.sl" c cn assert-error
     end
 end
 
@@ -194,8 +194,8 @@ end
 # compiler under test, then runs prog: out gives what it printed; the
 # build's stdout and stderr are left.
 word build-run
-    with n nn in
-        scratch l2s-in n @ nn @ cmd_arg "-o" cmd_arg "prog" cmd_arg "--no-cache" cmd_arg
+    let n nn in
+        scratch l2s-in n nn cmd_arg "-o" cmd_arg "prog" cmd_arg "--no-cache" cmd_arg
         300000 cmd_timeout run
         code 0 assert=
         code 0 != if out+err fail-test end

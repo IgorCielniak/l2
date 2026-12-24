@@ -927,13 +927,13 @@ word thread_puti >r "" r> thread_putsi end
 word chan_new
     1 max
     dup 8 * 64 + alloc
-    with cap ch in
-        ch @ mutex_new !
-        ch @ 8 + cond_new !
-        ch @ 16 + cond_new !
-        ch @ 24 + ch @ 64 + !
-        ch @ 32 + cap @ !
-        ch @
+    let cap ch in
+        ch mutex_new !
+        ch 8 + cond_new !
+        ch 16 + cond_new !
+        ch 24 + ch 64 + !
+        ch 32 + cap !
+        ch
     end
 end
 
@@ -941,16 +941,16 @@ end
 # Adds x at the end of the queue, waiting while it is full: 1, or 0 when
 # the channel is closed.
 word chan_put
-    with ch x in
-        ch @ @ mutex_lock
-        while ch @ 48 + @ ch @ 32 + @ >= ch @ 56 + @ 0 == and do
-            ch @ 16 + @ ch @ @ cond_wait
+    let ch x in
+        ch @ mutex_lock
+        while ch 48 + @ ch 32 + @ >= ch 56 + @ 0 == and do
+            ch 16 + @ ch @ cond_wait
         end
-        ch @ 56 + @ if ch @ @ mutex_unlock 0 ret end
-        ch @ 24 + @ ch @ 40 + @ ch @ 48 + @ + ch @ 32 + @ % x @ cell!
-        ch @ 48 + 1 +!
-        ch @ 8 + @ cond_signal
-        ch @ @ mutex_unlock
+        ch 56 + @ if ch @ mutex_unlock 0 ret end
+        ch 24 + @ ch 40 + @ ch 48 + @ + ch 32 + @ % x cell!
+        ch 48 + 1 +!
+        ch 8 + @ cond_signal
+        ch @ mutex_unlock
         1
     end
 end
@@ -959,17 +959,17 @@ end
 # Takes the cell at the front of the queue, waiting while it is empty: x
 # and 1, or 0 0 once the channel is closed and empty.
 word chan_get
-    with ch in
-        ch @ @ mutex_lock
-        while ch @ 48 + @ 0 == ch @ 56 + @ 0 == and do
-            ch @ 8 + @ ch @ @ cond_wait
+    let ch in
+        ch @ mutex_lock
+        while ch 48 + @ 0 == ch 56 + @ 0 == and do
+            ch 8 + @ ch @ cond_wait
         end
-        ch @ 48 + @ 0 == if ch @ @ mutex_unlock 0 0 ret end
-        ch @ 24 + @ ch @ 40 + @ cell@
-        ch @ 40 + dup @ 1 + ch @ 32 + @ % !
-        ch @ 48 + -1 +!
-        ch @ 16 + @ cond_signal
-        ch @ @ mutex_unlock
+        ch 48 + @ 0 == if ch @ mutex_unlock 0 0 ret end
+        ch 24 + @ ch 40 + @ cell@
+        ch 40 + dup @ 1 + ch 32 + @ % !
+        ch 48 + -1 +!
+        ch 16 + @ cond_signal
+        ch @ mutex_unlock
         1
     end
 end
@@ -977,14 +977,14 @@ end
 #chan_try_get [* | ch] -> [*, x | ok]
 # chan_get without waiting: 0 0 when the queue is empty.
 word chan_try_get
-    with ch in
-        ch @ @ mutex_lock
-        ch @ 48 + @ 0 == if ch @ @ mutex_unlock 0 0 ret end
-        ch @ 24 + @ ch @ 40 + @ cell@
-        ch @ 40 + dup @ 1 + ch @ 32 + @ % !
-        ch @ 48 + -1 +!
-        ch @ 16 + @ cond_signal
-        ch @ @ mutex_unlock
+    let ch in
+        ch @ mutex_lock
+        ch 48 + @ 0 == if ch @ mutex_unlock 0 0 ret end
+        ch 24 + @ ch 40 + @ cell@
+        ch 40 + dup @ 1 + ch 32 + @ % !
+        ch 48 + -1 +!
+        ch 16 + @ cond_signal
+        ch @ mutex_unlock
         1
     end
 end
@@ -997,23 +997,23 @@ word chan_len 48 + atomic_load end
 # Closes the channel: waiting puts fail, gets drain the queue and then
 # fail.
 word chan_close
-    with ch in
-        ch @ @ mutex_lock
-        ch @ 56 + 1 !
-        ch @ 8 + @ cond_broadcast
-        ch @ 16 + @ cond_broadcast
-        ch @ @ mutex_unlock
+    let ch in
+        ch @ mutex_lock
+        ch 56 + 1 !
+        ch 8 + @ cond_broadcast
+        ch 16 + @ cond_broadcast
+        ch @ mutex_unlock
     end
 end
 
 #chan_free [* | ch] -> [*]
 # Frees the channel (no thread may still use it).
 word chan_free
-    with ch in
-        ch @ @ mutex_free
-        ch @ 8 + @ cond_free
-        ch @ 16 + @ cond_free
-        ch @ ch @ 32 + @ 8 * 64 + free
+    let ch in
+        ch @ mutex_free
+        ch 8 + @ cond_free
+        ch 16 + @ cond_free
+        ch ch 32 + @ 8 * 64 + free
     end
 end
 
@@ -1028,11 +1028,11 @@ word wg_new 32 alloc dup 8 + mutex_init dup 16 + cond_init end
 #wg_add [*, wg | n] -> [*]
 # Adds n to the count (one per task to wait for).
 word wg_add
-    with wg n in
-        wg @ 8 + mutex_lock
-        wg @ n @ +!
-        wg @ @ 0 <= if wg @ 16 + cond_broadcast end
-        wg @ 8 + mutex_unlock
+    let wg n in
+        wg 8 + mutex_lock
+        wg n +!
+        wg @ 0 <= if wg 16 + cond_broadcast end
+        wg 8 + mutex_unlock
     end
 end
 
@@ -1043,10 +1043,10 @@ word wg_done -1 wg_add end
 #wg_wait [* | wg] -> [*]
 # Waits until the count is 0.
 word wg_wait
-    with wg in
-        wg @ 8 + mutex_lock
-        while wg @ @ 0 > do wg @ 16 + wg @ 8 + cond_wait end
-        wg @ 8 + mutex_unlock
+    let wg in
+        wg 8 + mutex_lock
+        while wg @ 0 > do wg 16 + wg 8 + cond_wait end
+        wg 8 + mutex_unlock
     end
 end
 
@@ -1078,44 +1078,44 @@ word rw_new 32 alloc dup 16 + mutex_init dup 24 + cond_init end
 #rw_read_lock [* | rw] -> [*]
 # Waits while a writer holds the lock, then holds it for reading.
 word rw_read_lock
-    with rw in
-        rw @ 16 + mutex_lock
-        while rw @ 8 + @ do rw @ 24 + rw @ 16 + cond_wait end
-        rw @ 1 +!
-        rw @ 16 + mutex_unlock
+    let rw in
+        rw 16 + mutex_lock
+        while rw 8 + @ do rw 24 + rw 16 + cond_wait end
+        rw 1 +!
+        rw 16 + mutex_unlock
     end
 end
 
 #rw_read_unlock [* | rw] -> [*]
 # Gives back a read hold.
 word rw_read_unlock
-    with rw in
-        rw @ 16 + mutex_lock
-        rw @ -1 +!
-        rw @ @ 0 == if rw @ 24 + cond_broadcast end
-        rw @ 16 + mutex_unlock
+    let rw in
+        rw 16 + mutex_lock
+        rw -1 +!
+        rw @ 0 == if rw 24 + cond_broadcast end
+        rw 16 + mutex_unlock
     end
 end
 
 #rw_write_lock [* | rw] -> [*]
 # Waits until no one holds the lock, then holds it for writing.
 word rw_write_lock
-    with rw in
-        rw @ 16 + mutex_lock
-        while rw @ @ rw @ 8 + @ or do rw @ 24 + rw @ 16 + cond_wait end
-        rw @ 8 + 1 !
-        rw @ 16 + mutex_unlock
+    let rw in
+        rw 16 + mutex_lock
+        while rw @ rw 8 + @ or do rw 24 + rw 16 + cond_wait end
+        rw 8 + 1 !
+        rw 16 + mutex_unlock
     end
 end
 
 #rw_write_unlock [* | rw] -> [*]
 # Gives back the write hold.
 word rw_write_unlock
-    with rw in
-        rw @ 16 + mutex_lock
-        rw @ 8 + 0 !
-        rw @ 24 + cond_broadcast
-        rw @ 16 + mutex_unlock
+    let rw in
+        rw 16 + mutex_lock
+        rw 8 + 0 !
+        rw 24 + cond_broadcast
+        rw 16 + mutex_unlock
     end
 end
 

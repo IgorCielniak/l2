@@ -17,9 +17,9 @@ global __tui_l2docs         # the explorer this test built (a path), or 0
 # Builds the program (libs/tui.sl imported, then BODY) with the compiler
 # under test and runs it: code, out and err give what it did.
 word tui-prog
-    with b bn in
-        "import " "libs/tui.sl" root-path str_cat "\n" str_cat b @ bn @ str_cat
-        with s sn in "p.sl" s @ sn @ write-scratch 2drop s @ sn @ str_free end
+    let b bn in
+        "import " "libs/tui.sl" root-path str_cat "\n" str_cat b bn str_cat
+        let s sn in "p.sl" s sn write-scratch 2drop s sn str_free end
         "p.sl --no-cache -o p" comp ok
         "p" exe-out 2drop
     end
@@ -29,8 +29,8 @@ end
 # Runs the explorer (built the first time) with the arguments (split at
 # spaces) and the root's texts.
 word l2docs
-    with a an in
-        __tui_l2docs "l2docs" _sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg a @ an @ args
+    let a an in
+        __tui_l2docs "l2docs" _sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg a an args
         root cmd_cwd run
     end
 end
@@ -38,15 +38,15 @@ end
 #+backspace [*, addr | len] -> [*, addr | len]
 # The keys and Backspace (DEL) after them (a new string).
 word +backspace
-    with a n in n @ 2 + strbuf_new a @ n @ strbuf_append 127 strbuf_append_char strbuf_detach end
+    let a n in n 2 + strbuf_new a n strbuf_append 127 strbuf_append_char strbuf_detach end
 end
 
 #screen [*, keys, keys_len, size | size_len] -> [*]
 # The explorer's screen of that size (ROWSxCOLS) after the keys.
 word screen
-    with ka kn sa sn in
+    let ka kn sa sn in
         __tui_l2docs "l2docs" _sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg
-        "--screen" cmd_arg sa @ sn @ cmd_arg "--keys" cmd_arg ka @ kn @ cmd_arg root cmd_cwd run
+        "--screen" cmd_arg sa sn cmd_arg "--keys" cmd_arg ka kn cmd_arg root cmd_cwd run
         ok
     end
 end
@@ -160,16 +160,16 @@ test "rendering draws what changed"
 end
 " tui-prog
     out 124 split_char
-    with parts in
-        parts @ strlist_len 4 assert=
-        parts @ 0 strlist_get "abc" assert-contains
-        parts @ 1 strlist_get "" assert-str=
-        parts @ 2 strlist_get "\e[2;5H" assert-contains
-        parts @ 2 strlist_get "Z" assert-contains
-        parts @ 2 strlist_get "abc" assert-not-contains
-        parts @ 2 strlist_get "1;31" assert-contains
-        parts @ 3 strlist_get "abc" assert-contains
-        parts @ 3 strlist_get "Z" assert-contains
+    let parts in
+        parts strlist_len 4 assert=
+        parts 0 strlist_get "abc" assert-contains
+        parts 1 strlist_get "" assert-str=
+        parts 2 strlist_get "\e[2;5H" assert-contains
+        parts 2 strlist_get "Z" assert-contains
+        parts 2 strlist_get "abc" assert-not-contains
+        parts 2 strlist_get "1;31" assert-contains
+        parts 3 strlist_get "abc" assert-contains
+        parts 3 strlist_get "Z" assert-contains
     end
 end
 
@@ -419,23 +419,23 @@ test "24-bit colours, underline styles, the cursor's shape, the title"
 end
 " tui-prog
     out 124 split_char
-    with parts in
-        parts @ 0 strlist_get "38;5;214ma" assert-contains
-        parts @ 0 strlist_get "4:3" assert-contains
-        parts @ 0 strlist_get "9;48;5;214mb" assert-contains
-        parts @ 0 strlist_get "\e[6 q" assert-contains
-        parts @ 1 strlist_get "38;2;255;128;0ma" assert-contains
-        parts @ 1 strlist_get "48;2;255;128;0mb" assert-contains
-        parts @ 1 strlist_get " q" assert-not-contains
-        parts @ 2 strlist_get "" assert-str=
-        parts @ 3 strlist_get "256 257 256" assert-str=
-        parts @ 4 strlist_get "38;5;251mc" assert-contains
+    let parts in
+        parts 0 strlist_get "38;5;214ma" assert-contains
+        parts 0 strlist_get "4:3" assert-contains
+        parts 0 strlist_get "9;48;5;214mb" assert-contains
+        parts 0 strlist_get "\e[6 q" assert-contains
+        parts 1 strlist_get "38;2;255;128;0ma" assert-contains
+        parts 1 strlist_get "48;2;255;128;0mb" assert-contains
+        parts 1 strlist_get " q" assert-not-contains
+        parts 2 strlist_get "" assert-str=
+        parts 3 strlist_get "256 257 256" assert-str=
+        parts 4 strlist_get "38;5;251mc" assert-contains
         # (each ended by BEL)
-        parts @ 5 strlist_get "\e]2;ab" assert-contains
-        parts @ 5 strlist_get + 1 - c@ 7 assert=
-        parts @ 5 strlist_get nip 7 assert=
-        parts @ 6 strlist_get "\e]52;c;aGk=" assert-contains
-        parts @ 6 strlist_get nip 12 assert=
+        parts 5 strlist_get "\e]2;ab" assert-contains
+        parts 5 strlist_get + 1 - c@ 7 assert=
+        parts 5 strlist_get nip 7 assert=
+        parts 6 strlist_get "\e]52;c;aGk=" assert-contains
+        parts 6 strlist_get nip 12 assert=
     end
 end
 
@@ -848,9 +848,9 @@ test "l2docs on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end
     __tui_l2docs "l2docs" _sup_tool dup strlen
-    with p pn in
+    let p pn in
         "(sleep 1; printf /str_cat; sleep 0.5; printf '\\r'; sleep 0.3; printf '\\r'; sleep 0.5; printf q; sleep 0.3; printf q) | "
-        "timeout 20 script -qfec \"stty rows 30 cols 100; " str_cat p @ pn @ str_cat " --root " str_cat root str_cat
+        "timeout 20 script -qfec \"stty rows 30 cols 100; " str_cat p pn str_cat " --root " str_cat root str_cat
         "\" /dev/null" str_cat sh
     end
     code 0 assert=

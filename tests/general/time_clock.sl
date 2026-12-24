@@ -13,9 +13,9 @@ word show_time dup puti 32 putc utc_string puts end
 # Prints the date and weekday of a day count.
 word show_date
     dup civil_from_days
-    with days y m d in
-        y @ puti 45 putc m @ puti 45 putc d @ puti
-        "  weekday " write_buf days @ weekday puti cr
+    let days y m d in
+        y puti 45 putc m puti 45 putc d puti
+        "  weekday " write_buf days weekday puti cr
     end
 end
 

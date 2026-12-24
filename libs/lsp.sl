@@ -104,8 +104,8 @@ end
 # HANDLER [* | params] -> [* | result] answers requests of the method.
 word lsp_on_request
     __lsp_init
-    with a n f in
-        __lsp_requests @ a @ n @ f @ smap_set __lsp_requests!
+    let a n f in
+        __lsp_requests @ a n f smap_set __lsp_requests!
     end
 end
 
@@ -113,8 +113,8 @@ end
 # HANDLER [* | params] -> [*] takes notifications of the method.
 word lsp_on_notify
     __lsp_init
-    with a n f in
-        __lsp_notes @ a @ n @ f @ smap_set __lsp_notes!
+    let a n f in
+        __lsp_notes @ a n f smap_set __lsp_notes!
     end
 end
 
@@ -189,14 +189,14 @@ word __lsp_length
                     a @ l @ + 1 - c@ 13 == if l l @ 1 - ! end
                 end
                 a @ l @ 58 index_of_byte
-                with c in
-                    c @ 0 > if
-                        a @ c @ to_lower
+                let c in
+                    c 0 > if
+                        a @ c to_lower
                         2dup "content-length" streq
-                        with ka kn yes in
-                            ka @ kn @ str_free
-                            yes @ if
-                                a @ c @ + 1 + l @ c @ - 1 - trim parse_int if n swap ! else drop end
+                        let ka kn yes in
+                            ka kn str_free
+                            yes if
+                                a @ c + 1 + l @ c - 1 - trim parse_int if n swap ! else drop end
                             end
                         end
                     end
@@ -218,20 +218,20 @@ word __lsp_read
     end
     with hend in
         __lsp_in @ strbuf_data __lsp_in_at @ + hend @ __lsp_in_at @ - __lsp_length
-        with n in
-            n @ 0 < if
+        let n in
+            n 0 < if
                 # (no length: the headers are dropped, the next message read)
                 __lsp_in_at hend @ !
                 __lsp_read ret
             end
-            while __lsp_in @ strbuf_len hend @ - n @ < do
+            while __lsp_in @ strbuf_len hend @ - n < do
                 # (the content after its headers, which move with the fill)
                 hend hend @ __lsp_in_at @ - !
                 __lsp_fill 0 == if 0 0 0 ret end
                 hend hend @ __lsp_in_at @ + !
             end
-            __lsp_in @ strbuf_data hend @ + n @ str_copy
-            __lsp_in_at hend @ n @ + !
+            __lsp_in @ strbuf_data hend @ + n str_copy
+            __lsp_in_at hend @ n + !
             1
         end
     end
@@ -241,15 +241,15 @@ end
 # Writes the message (and frees it).
 word __lsp_send
     1024 strbuf_new over json_emit
-    with m sb in
-        m @ json_free
-        "Content-Length: " sb @ strbuf_len int>str str_cat "\r\n\r\n" str_cat
-        with ha hn in
-            1 ha @ hn @ write_all drop
-            ha @ hn @ str_free
+    let m sb in
+        m json_free
+        "Content-Length: " sb strbuf_len int>str str_cat "\r\n\r\n" str_cat
+        let ha hn in
+            1 ha hn write_all drop
+            ha hn str_free
         end
-        1 sb @ strbuf_data sb @ strbuf_len write_all drop
-        sb @ strbuf_free
+        1 sb strbuf_data sb strbuf_len write_all drop
+        sb strbuf_free
     end
 end
 
@@ -263,12 +263,12 @@ end
 # The answer to request ID (a JSON node, taken): with the result, or the
 # error (a JSON object) when it is not 0.
 word __lsp_respond
-    with id r e in
-        __lsp_message "id" id @ json_set
-        e @ if
-            r @ json_free "error" e @ json_set
+    let id r e in
+        __lsp_message "id" id json_set
+        e if
+            r json_free "error" e json_set
         else
-            "result" r @ dup 0 == if drop json_new_null end json_set
+            "result" r dup 0 == if drop json_new_null end json_set
         end
         __lsp_send
     end
@@ -277,17 +277,17 @@ end
 #__lsp_error_node [*, code, message | message_len] -> [* | node]
 # {"code": CODE, "message": MESSAGE}.
 word __lsp_error_node
-    with c a n in
-        json_new_object "code" c @ json_new_int json_set "message" a @ n @ json_new_str json_set
+    let c a n in
+        json_new_object "code" c json_new_int json_set "message" a n json_new_str json_set
     end
 end
 
 #lsp_notify [*, method, method_len | params] -> [*]
 # Sends a notification (PARAMS: a JSON node, taken; 0 for none).
 word lsp_notify
-    with a n p in
-        __lsp_message "method" a @ n @ json_new_str json_set
-        p @ if "params" p @ json_set end
+    let a n p in
+        __lsp_message "method" a n json_new_str json_set
+        p if "params" p json_set end
         __lsp_send
     end
 end
@@ -296,10 +296,10 @@ end
 # Sends a request to the client (PARAMS taken); its answer, when it
 # comes, is read and dropped.
 word lsp_request
-    with a n p in
+    let a n p in
         __lsp_next_id @
-        __lsp_message "id" 3 pick json_new_int json_set "method" a @ n @ json_new_str json_set
-        p @ if "params" p @ json_set end
+        __lsp_message "id" 3 pick json_new_int json_set "method" a n json_new_str json_set
+        p if "params" p json_set end
         __lsp_send
         1 __lsp_next_id+!
     end
@@ -308,9 +308,9 @@ end
 #lsp_log [*, type, message | message_len] -> [*]
 # A window/logMessage (TYPE: LSP_LOG_ERROR ... LSP_LOG_LOG).
 word lsp_log
-    with t a n in
+    let t a n in
         "window/logMessage"
-        json_new_object "type" t @ json_new_int json_set "message" a @ n @ json_new_str json_set
+        json_new_object "type" t json_new_int json_set "message" a n json_new_str json_set
         lsp_notify
     end
 end
@@ -334,9 +334,9 @@ word lsp_offset
         while dup ch @ < at @ n @ < and do
             a @ at @ + c@ 10 == if drop at @ ret end
             a @ at @ + n @ at @ - utf8_decode
-            with cp size in
-                cp @ 65535 > if 2 else 1 end +
-                at at @ size @ + !
+            let cp size in
+                cp 65535 > if 2 else 1 end +
+                at at @ size + !
             end
         end
         drop at @
@@ -354,9 +354,9 @@ word lsp_position
                 line line @ 1 + ! ch 0 ! at at @ 1 + !
             else
                 a @ at @ + n @ at @ - utf8_decode
-                with cp size in
-                    ch ch @ cp @ 65535 > if 2 else 1 end + !
-                    at at @ size @ + !
+                let cp size in
+                    ch ch @ cp 65535 > if 2 else 1 end + !
+                    at at @ size + !
                 end
             end
         end
@@ -371,9 +371,9 @@ word lsp_utf16_len
     with a n c in
         while n @ 0 > do
             a @ n @ utf8_decode
-            with cp size in
-                c c @ cp @ 65535 > if 2 else 1 end + !
-                a a @ size @ + ! n n @ size @ - !
+            let cp size in
+                c c @ cp 65535 > if 2 else 1 end + !
+                a a @ size + ! n n @ size - !
             end
         end
         c @
@@ -383,33 +383,33 @@ end
 #lsp_pos [*, line | character] -> [* | node]
 # {"line": LINE, "character": CHARACTER}.
 word lsp_pos
-    with l c in
-        json_new_object "line" l @ json_new_int json_set "character" c @ json_new_int json_set
+    let l c in
+        json_new_object "line" l json_new_int json_set "character" c json_new_int json_set
     end
 end
 
 #lsp_range [*, line, character, end_line | end_character] -> [* | node]
 # {"start": ..., "end": ...}.
 word lsp_range
-    with l c el ec in
-        json_new_object "start" l @ c @ lsp_pos json_set "end" el @ ec @ lsp_pos json_set
+    let l c el ec in
+        json_new_object "start" l c lsp_pos json_set "end" el ec lsp_pos json_set
     end
 end
 
 #lsp_location [*, uri, uri_len | range] -> [* | node]
 # {"uri": URI, "range": RANGE}.
 word lsp_location
-    with a n r in
-        json_new_object "uri" a @ n @ json_new_str json_set "range" r @ json_set
+    let a n r in
+        json_new_object "uri" a n json_new_str json_set "range" r json_set
     end
 end
 
 #__lsp_unreserved? [* | byte] -> [* | flag]
 # A byte a URI's path writes as it is.
 word __lsp_unreserved?
-    with b in
-        b @ is_alnum? if 1 ret end
-        b @ 45 == b @ 46 == or b @ 95 == or b @ 126 == or b @ 47 == or
+    let b in
+        b is_alnum? if 1 ret end
+        b 45 == b 46 == or b 95 == or b 126 == or b 47 == or
     end
 end
 
@@ -420,17 +420,17 @@ word __lsp_hex_upper hex_char dup 96 > if 32 - end end
 #lsp_path_to_uri [*, path | path_len] -> [*, addr | len]
 # The file: URI of an absolute path (a new string).
 word lsp_path_to_uri
-    with a n in
-        n @ 8 + strbuf_new "file://" strbuf_append 0
+    let a n in
+        n 8 + strbuf_new "file://" strbuf_append 0
         with sb i in
-            while i @ n @ < do
-                a @ i @ + c@
-                with b in
-                    b @ __lsp_unreserved? if
-                        sb @ b @ strbuf_append_char sb swap !
+            while i @ n < do
+                a i @ + c@
+                let b in
+                    b __lsp_unreserved? if
+                        sb @ b strbuf_append_char sb swap !
                     else
-                        sb @ 37 strbuf_append_char b @ 4 shr __lsp_hex_upper strbuf_append_char
-                        b @ 15 band __lsp_hex_upper strbuf_append_char sb swap !
+                        sb @ 37 strbuf_append_char b 4 shr __lsp_hex_upper strbuf_append_char
+                        b 15 band __lsp_hex_upper strbuf_append_char sb swap !
                     end
                 end
                 i i @ 1 + !
@@ -449,29 +449,29 @@ word lsp_uri_to_path
     # (file://host/path: the path)
     2dup 47 index_of_byte
     dup 0 > if
-        with a n s in a @ s @ + n @ s @ - end
+        let a n s in a s + n s - end
     else
         drop
     end
-    with a n in
-        n @ 1 + strbuf_new 0
+    let a n in
+        n 1 + strbuf_new 0
         with sb i in
-            while i @ n @ < do
-                a @ i @ + c@
-                with b in
-                    b @ 37 == i @ 2 + n @ < and if
-                        a @ i @ + 1 + c@ hex_digit_value a @ i @ + 2 + c@ hex_digit_value
-                        with h l in
-                            h @ 0 >= l @ 0 >= and if
-                                sb @ h @ 16 * l @ + strbuf_append_char sb swap !
+            while i @ n < do
+                a i @ + c@
+                let b in
+                    b 37 == i @ 2 + n < and if
+                        a i @ + 1 + c@ hex_digit_value a i @ + 2 + c@ hex_digit_value
+                        let h l in
+                            h 0 >= l 0 >= and if
+                                sb @ h 16 * l + strbuf_append_char sb swap !
                                 i i @ 3 + !
                             else
-                                sb @ b @ strbuf_append_char sb swap !
+                                sb @ b strbuf_append_char sb swap !
                                 i i @ 1 + !
                             end
                         end
                     else
-                        sb @ b @ strbuf_append_char sb swap !
+                        sb @ b strbuf_append_char sb swap !
                         i i @ 1 + !
                     end
                 end
@@ -536,24 +536,24 @@ end
 #__lsp_open [*, uri, uri_len, text, text_len | version] -> [*]
 # The document's text (a new one, or the open one's replaced).
 word __lsp_open
-    with ua un ta tn v in
-        ua @ un @ __lsp_doc_index
+    let ua un ta tn v in
+        ua un __lsp_doc_index
         dup 0 < if
             drop
-            ua @ un @ str_copy
-            with ca cn in
+            ua un str_copy
+            let ca cn in
                 __lsp_doc_uris @ strlist_len
-                __lsp_doc_uris @ ca @ cn @ strlist_push __lsp_doc_uris!
-                __lsp_docs @ ca @ cn @ 3 pick smap_set __lsp_docs!
+                __lsp_doc_uris @ ca cn strlist_push __lsp_doc_uris!
+                __lsp_docs @ ca cn 3 pick smap_set __lsp_docs!
                 __lsp_doc_texts @ 0 da_push __lsp_doc_texts!
                 __lsp_doc_vers @ 0 da_push __lsp_doc_vers!
             end
         end
-        with i in
-            __lsp_doc_texts @ i @ da_get dup if strbuf_free else drop end
-            tn @ 1 + strbuf_new ta @ tn @ strbuf_append
-            __lsp_doc_texts @ swap i @ da_set
-            __lsp_doc_vers @ v @ i @ da_set
+        let i in
+            __lsp_doc_texts @ i da_get dup if strbuf_free else drop end
+            tn 1 + strbuf_new ta tn strbuf_append
+            __lsp_doc_texts @ swap i da_set
+            __lsp_doc_vers @ v i da_set
         end
     end
 end
@@ -562,10 +562,10 @@ end
 word __lsp_close
     __lsp_doc_index
     dup 0 < if drop ret end
-    with i in
-        __lsp_doc_texts @ i @ da_get strbuf_free
-        __lsp_doc_texts @ 0 i @ da_set
-        __lsp_docs @ __lsp_doc_uris @ i @ strlist_get smap_remove 2drop
+    let i in
+        __lsp_doc_texts @ i da_get strbuf_free
+        __lsp_doc_texts @ 0 i da_set
+        __lsp_docs @ __lsp_doc_uris @ i strlist_get smap_remove 2drop
     end
 end
 
@@ -573,25 +573,25 @@ end
 # A change of didChange applied to document INDEX: its text, in place of
 # its range's (or of the whole text, without a range).
 word __lsp_edit
-    with i c in
-        __lsp_doc_texts @ i @ da_get
-        c @ "text" json_get json_str
-        c @ "range" json_get
-        with sb ta tn r in
-            r @ 0 == if
-                sb @ 0 strbuf_truncate ta @ tn @ strbuf_append drop ret
+    let i c in
+        __lsp_doc_texts @ i da_get
+        c "text" json_get json_str
+        c "range" json_get
+        let sb ta tn r in
+            r 0 == if
+                sb 0 strbuf_truncate ta tn strbuf_append drop ret
             end
-            sb @ strbuf_data sb @ strbuf_len
-            r @ "start" json_get dup "line" json_get json_int swap "character" json_get json_int lsp_offset
-            sb @ strbuf_data sb @ strbuf_len
-            r @ "end" json_get dup "line" json_get json_int swap "character" json_get json_int lsp_offset
+            sb strbuf_data sb strbuf_len
+            r "start" json_get dup "line" json_get json_int swap "character" json_get json_int lsp_offset
+            sb strbuf_data sb strbuf_len
+            r "end" json_get dup "line" json_get json_int swap "character" json_get json_int lsp_offset
             with s e in
                 e @ s @ < if e s @ ! end
                 # (the text after the range, kept, then the new text and it)
-                sb @ strbuf_data e @ + sb @ strbuf_len e @ - str_copy
-                with ka kn in
-                    sb @ s @ strbuf_truncate ta @ tn @ strbuf_append ka @ kn @ strbuf_append drop
-                    ka @ kn @ str_free
+                sb strbuf_data e @ + sb strbuf_len e @ - str_copy
+                let ka kn in
+                    sb s @ strbuf_truncate ta tn strbuf_append ka kn strbuf_append drop
+                    ka kn str_free
                 end
             end
         end
@@ -601,33 +601,33 @@ end
 #__lsp_store [*, method, method_len | params] -> [*]
 # The store's part of a notification: didOpen, didChange and didClose.
 word __lsp_store
-    with a n p in
-        a @ n @ "textDocument/didOpen" streq if
-            p @ "textDocument" json_get
-            with d in
-                d @ "uri" json_get json_str d @ "text" json_get json_str d @ "version" json_get json_int __lsp_open
+    let a n p in
+        a n "textDocument/didOpen" streq if
+            p "textDocument" json_get
+            let d in
+                d "uri" json_get json_str d "text" json_get json_str d "version" json_get json_int __lsp_open
             end
             ret
         end
-        a @ n @ "textDocument/didChange" streq if
-            p @ lsp_param_uri __lsp_doc_index
-            with i in
-                i @ 0 < if ret end
-                p @ "contentChanges" json_get
-                with cs in
+        a n "textDocument/didChange" streq if
+            p lsp_param_uri __lsp_doc_index
+            let i in
+                i 0 < if ret end
+                p "contentChanges" json_get
+                let cs in
                     0
-                    while dup cs @ json_len < do
-                        i @ cs @ 2 pick json_at __lsp_edit
+                    while dup cs json_len < do
+                        i cs 2 pick json_at __lsp_edit
                         1 +
                     end
                     drop
                 end
-                __lsp_doc_vers @ p @ "textDocument" json_get "version" json_get json_int i @ da_set
+                __lsp_doc_vers @ p "textDocument" json_get "version" json_get json_int i da_set
             end
             ret
         end
-        a @ n @ "textDocument/didClose" streq if
-            p @ lsp_param_uri __lsp_close
+        a n "textDocument/didClose" streq if
+            p lsp_param_uri __lsp_close
         end
     end
 end
@@ -644,13 +644,13 @@ word __lsp_initialize
     __lsp_caps @ dup 0 == if drop json_new_object end
     dup "textDocumentSync" json_get 0 == if "textDocumentSync" 2 json_new_int json_set end
     0 __lsp_caps!
-    with caps in
-        json_new_object "capabilities" caps @ json_set
+    let caps in
+        json_new_object "capabilities" caps json_set
         __lsp_name @ if
             json_new_object "name" __lsp_name @ __lsp_name_n @ json_new_str json_set
             "version" __lsp_version @ __lsp_version_n @ json_new_str json_set
-            with info in
-                "serverInfo" info @ json_set
+            let info in
+                "serverInfo" info json_set
             end
         end
     end
@@ -659,34 +659,34 @@ end
 #__lsp_request [*, id, method, method_len | params] -> [*]
 # A request answered.
 word __lsp_request
-    with id a n p in
+    let id a n p in
         0 __lsp_err_code!
-        __lsp_state @ 0 == a @ n @ "initialize" streq not and if
-            id @ 0 LSP_SERVER_NOT_INITIALIZED "the server is not initialized" __lsp_error_node __lsp_respond ret
+        __lsp_state @ 0 == a n "initialize" streq not and if
+            id 0 LSP_SERVER_NOT_INITIALIZED "the server is not initialized" __lsp_error_node __lsp_respond ret
         end
         __lsp_state @ 2 == if
-            id @ 0 LSP_INVALID_REQUEST "the server is shut down" __lsp_error_node __lsp_respond ret
+            id 0 LSP_INVALID_REQUEST "the server is shut down" __lsp_error_node __lsp_respond ret
         end
-        a @ n @ "initialize" streq if
+        a n "initialize" streq if
             # (the server's own handler sees the params; the library answers)
-            __lsp_requests @ "initialize" smap_get if nip p @ swap call json_free else 2drop end
-            1 __lsp_state! id @ p @ __lsp_initialize 0 __lsp_respond ret
+            __lsp_requests @ "initialize" smap_get if nip p swap call json_free else 2drop end
+            1 __lsp_state! id p __lsp_initialize 0 __lsp_respond ret
         end
-        a @ n @ "shutdown" streq if
+        a n "shutdown" streq if
             # (the work put off, done before the server stops)
             __lsp_idle @ if __lsp_idle @ call end
-            2 __lsp_state! id @ 0 0 __lsp_respond ret
+            2 __lsp_state! id 0 0 __lsp_respond ret
         end
-        __lsp_requests @ a @ n @ smap_get rot drop not if
-            drop id @ 0 LSP_METHOD_NOT_FOUND "method not found: " a @ n @ str_cat __lsp_error_node __lsp_respond ret
+        __lsp_requests @ a n smap_get rot drop not if
+            drop id 0 LSP_METHOD_NOT_FOUND "method not found: " a n str_cat __lsp_error_node __lsp_respond ret
         end
-        p @ swap call
-        with r in
+        p swap call
+        let r in
             __lsp_err_code @ if
-                id @ r @ __lsp_err_code @ __lsp_err_msg @ __lsp_err_n @ __lsp_error_node __lsp_respond
+                id r __lsp_err_code @ __lsp_err_msg @ __lsp_err_n @ __lsp_error_node __lsp_respond
                 __lsp_err_msg @ __lsp_err_n @ str_free
             else
-                id @ r @ 0 __lsp_respond
+                id r 0 __lsp_respond
             end
         end
     end
@@ -695,20 +695,20 @@ end
 #__lsp_handle [* | message] -> [* | going]
 # A message handled: 0 after exit.
 word __lsp_handle
-    with m in
-        m @ "method" json_get json_str m @ "id" json_get m @ "params" json_get
-        with a n id p in
-            n @ 0 == if 1 ret end
-            id @ if
-                id @ json_type JSON_NULL != if
+    let m in
+        m "method" json_get json_str m "id" json_get m "params" json_get
+        let a n id p in
+            n 0 == if 1 ret end
+            id if
+                id json_type JSON_NULL != if
                     # (an id of its own: the message is freed after)
-                    id @ json_type JSON_INT == if id @ json_int json_new_int else id @ json_str json_new_str end
-                    a @ n @ p @ __lsp_request 1 ret
+                    id json_type JSON_INT == if id json_int json_new_int else id json_str json_new_str end
+                    a n p __lsp_request 1 ret
                 end
             end
-            a @ n @ "exit" streq if 0 ret end
-            a @ n @ p @ __lsp_store
-            __lsp_notes @ a @ n @ smap_get if nip p @ swap call else 2drop end
+            a n "exit" streq if 0 ret end
+            a n p __lsp_store
+            __lsp_notes @ a n smap_get if nip p swap call else 2drop end
             1
         end
     end
@@ -719,10 +719,10 @@ end
 word __lsp_waiting?
     __lsp_find_end 0 >= if 1 ret end
     8 alloc
-    with pfd in
-        pfd @ 0 u32! pfd @ 4 + 1 u16!
-        pfd @ 1 0 syscall.poll
-        pfd @ 8 free
+    let pfd in
+        pfd 0 u32! pfd 4 + 1 u16!
+        pfd 1 0 syscall.poll
+        pfd 8 free
         0 >
     end
 end
@@ -756,22 +756,22 @@ word lsp_run
         __lsp_idle @ if __lsp_waiting? not if __lsp_idle @ call end end
         __lsp_read
     do
-        with a n in
-            a @ n @ json_parse
-            with m in
-                m @ 0 == if
+        let a n in
+            a n json_parse
+            let m in
+                m 0 == if
                     json_new_null 0 LSP_PARSE_ERROR json_error __lsp_error_node __lsp_respond
                 else
-                    m @ __lsp_handle
-                    m @ json_free
+                    m __lsp_handle
+                    m json_free
                     not if
-                        a @ n @ str_free
+                        a n str_free
                         __lsp_free
                         __lsp_state @ 2 == if 0 else 1 end ret
                     end
                 end
             end
-            a @ n @ str_free
+            a n str_free
         end
     end
     2drop

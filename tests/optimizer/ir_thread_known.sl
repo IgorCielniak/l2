@@ -7,9 +7,9 @@ import stdlib.sl
 #twice_tested [*, a | b] -> [* | c]
 word twice_tested
     over 10 < if 1 else 0 end
-    with a b flag in
-        flag @ if a @ 2 * else b @ 3 * end
-        flag @ if 7 + else 9 - end
+    let a b flag in
+        flag if a 2 * else b 3 * end
+        flag if 7 + else 9 - end
     end
 end noinline
 
@@ -60,10 +60,10 @@ end
 
 #row_sum [*, g, x | y] -> [* | s]
 word row_sum
-    with g x y in
-        g @ x @ 1 - y @ grid_get
-        g @ x @ y @ grid_get +
-        g @ x @ 1 + y @ grid_get +
+    let g x y in
+        g x 1 - y grid_get
+        g x y grid_get +
+        g x 1 + y grid_get +
     end
 end noinline
 
@@ -71,15 +71,15 @@ end noinline
 # (made on them, where not 0) and tests the row again
 #around [*, g, x | y] -> [* | s]
 word around
-    with g x y in
-        g @ x @ 1 - y @ 1 - grid_get
-        g @ x @ y @ 1 - grid_get +
-        g @ x @ 1 + y @ 1 - grid_get +
-        g @ x @ 1 - y @ grid_get +
-        g @ x @ 1 + y @ grid_get +
-        g @ x @ 1 - y @ 1 + grid_get +
-        g @ x @ y @ 1 + grid_get +
-        g @ x @ 1 + y @ 1 + grid_get +
+    let g x y in
+        g x 1 - y 1 - grid_get
+        g x y 1 - grid_get +
+        g x 1 + y 1 - grid_get +
+        g x 1 - y grid_get +
+        g x 1 + y grid_get +
+        g x 1 - y 1 + grid_get +
+        g x y 1 + grid_get +
+        g x 1 + y 1 + grid_get +
     end
 end noinline
 

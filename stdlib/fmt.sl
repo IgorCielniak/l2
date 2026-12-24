@@ -139,11 +139,11 @@ word fmt_cells
         while i @ fl @ < do
             fa @ i @ + c@ 37 == if
                 fa @ fl @ i @ 1 + __fmt_parse
-                with next conv opts width prec in
-                    i next @ !
-                    width @ -2 == if n n @ 1 + ! end
-                    prec @ -2 == if n n @ 1 + ! end
-                    n n @ conv @ __fmt_conv_cells + !
+                let next conv opts width prec in
+                    i next !
+                    width -2 == if n n @ 1 + ! end
+                    prec -2 == if n n @ 1 + ! end
+                    n n @ conv __fmt_conv_cells + !
                 end
             else
                 i i @ 1 + !
@@ -160,13 +160,13 @@ end
 #__fmt_repeat [*, sb, byte | count] -> [* | sb]
 # Appends count copies of byte.
 word __fmt_repeat
-    with sb b count in
-        count @ 0 > if
-            sb @ count @ strbuf_reserve drop
-            sb @ strbuf_data sb @ strbuf_len + count @ b @ memset
-            sb @ 8 + sb @ strbuf_len count @ + !
+    let sb b count in
+        count 0 > if
+            sb count strbuf_reserve drop
+            sb strbuf_data sb strbuf_len + count b memset
+            sb 8 + sb strbuf_len count + !
         end
-        sb @
+        sb
     end
 end
 
@@ -174,13 +174,13 @@ end
 # Appends the string, padded with spaces to the width (on the right with
 # the '-' flag, else on the left).
 word __fmt_padded
-    with sb a len opts width in
-        width @ len @ - 0 max
-        with pad in
-            opts @ 1 band if
-                sb @ a @ len @ strbuf_append 32 pad @ __fmt_repeat
+    let sb a len opts width in
+        width len - 0 max
+        let pad in
+            opts 1 band if
+                sb a len strbuf_append 32 pad __fmt_repeat
             else
-                sb @ 32 pad @ __fmt_repeat a @ len @ strbuf_append
+                sb 32 pad __fmt_repeat a len strbuf_append
             end
         end
     end
@@ -190,8 +190,8 @@ end
 # The number of digits of the unsigned n in base.
 word __fmt_ndigits
     1 -rot
-    with base in
-        while dup base @ u>= do base @ u/ swap 1 + swap end
+    let base in
+        while dup base u>= do base u/ swap 1 + swap end
         drop
     end
 end
@@ -204,21 +204,21 @@ word __fmt_put_digits
     # not read from a string: at compile time a string literal is one
     # value, not an address)
     if 55 else 87 end
-    with sb n base letter in
-        n @ base @ __fmt_ndigits
-        with count in
-            sb @ count @ strbuf_reserve drop
-            sb @ strbuf_data sb @ strbuf_len + dup n @ base @ 0 uint>buf drop
+    let sb n base letter in
+        n base __fmt_ndigits
+        let count in
+            sb count strbuf_reserve drop
+            sb strbuf_data sb strbuf_len + dup n base 0 uint>buf drop
             # (uint>buf writes lowercase letters)
-            letter @ 55 == if
-                count @ for
+            letter 55 == if
+                count for
                     dup r@ 1 - + dup c@ dup 97 >= over 122 <= and if 32 - end c!
                 end
             end
             drop
-            sb @ 8 + sb @ strbuf_len count @ + !
+            sb 8 + sb strbuf_len count + !
         end
-        sb @
+        sb
     end
 end
 
@@ -238,11 +238,11 @@ end
 # The text before the digits: 0x for %p, and with the '#' flag 0x, 0X, 0b
 # or 0 before a nonzero %x, %X, %b or %o.
 word __fmt_prefix
-    with conv opts n in
-        conv @ 112 == if
+    let conv opts n in
+        conv 112 == if
             "0x"
-        elif opts @ 16 band n @ 0 != and if
-            conv @ match
+        elif opts 16 band n 0 != and if
+            conv match
                 ['x'] => "0x"
                 ['X'] => "0X"
                 ['b'] => "0b"
@@ -275,20 +275,20 @@ word __fmt_number
         end
         conv @ opts @ n @ __fmt_prefix
         conv @ __fmt_base
-        with sign pa pl base in
-            width @ n @ base @ __fmt_ndigits - pl @ - sign @ 0 != - 0 max
-            with pad in
+        let sign pa pl base in
+            width @ n @ base __fmt_ndigits - pl - sign 0 != - 0 max
+            let pad in
                 opts @ 1 band not opts @ 2 band not and if
-                    sb @ 32 pad @ __fmt_repeat drop
+                    sb @ 32 pad __fmt_repeat drop
                 end
-                sign @ if sb @ sign @ strbuf_append_char drop end
-                sb @ pa @ pl @ strbuf_append drop
+                sign if sb @ sign strbuf_append_char drop end
+                sb @ pa pl strbuf_append drop
                 opts @ 1 band not opts @ 2 band and if
-                    sb @ 48 pad @ __fmt_repeat drop
+                    sb @ 48 pad __fmt_repeat drop
                 end
-                sb @ n @ base @ conv @ 88 == __fmt_put_digits drop
+                sb @ n @ base conv @ 88 == __fmt_put_digits drop
                 opts @ 1 band if
-                    sb @ 32 pad @ __fmt_repeat drop
+                    sb @ 32 pad __fmt_repeat drop
                 end
             end
         end
@@ -308,26 +308,26 @@ word __fmt_float
             ['e'] => f>str_e
             [_] => f>str_g
         end
-        with a n in
+        let a n in
             conv @ 97 < if
-                n @ for
-                    a @ r@ 1 - + dup c@ dup 97 >= over 122 <= and if 32 - end c!
+                n for
+                    a r@ 1 - + dup c@ dup 97 >= over 122 <= and if 32 - end c!
                 end
             end
             x @ 0 < if 45 elif opts @ 4 band if 43 elif opts @ 8 band if 32 else 0 end
             x @ fnan? x @ finf? or
-            with sign special in
-                width @ n @ - sign @ 0 != - 0 max
-                with pad in
-                    opts @ 1 band not opts @ 2 band not special @ or and if
-                        sb @ 32 pad @ __fmt_repeat drop
+            let sign special in
+                width @ n - sign 0 != - 0 max
+                let pad in
+                    opts @ 1 band not opts @ 2 band not special or and if
+                        sb @ 32 pad __fmt_repeat drop
                     end
-                    sign @ if sb @ sign @ strbuf_append_char drop end
-                    opts @ 1 band not opts @ 2 band and special @ not and if
-                        sb @ 48 pad @ __fmt_repeat drop
+                    sign if sb @ sign strbuf_append_char drop end
+                    opts @ 1 band not opts @ 2 band and special not and if
+                        sb @ 48 pad __fmt_repeat drop
                     end
-                    sb @ a @ n @ strbuf_append drop
-                    opts @ 1 band if sb @ 32 pad @ __fmt_repeat drop end
+                    sb @ a n strbuf_append drop
+                    opts @ 1 band if sb @ 32 pad __fmt_repeat drop end
                 end
             end
         end
@@ -338,14 +338,14 @@ end
 #__fmt_char [*, sb, byte, opts | width] -> [* | sb]
 # Appends one byte, padded with spaces to the width.
 word __fmt_char
-    with sb b opts width in
-        width @ 1 - 0 max
-        with pad in
-            opts @ 1 band not if sb @ 32 pad @ __fmt_repeat drop end
-            sb @ b @ strbuf_append_char drop
-            opts @ 1 band if sb @ 32 pad @ __fmt_repeat drop end
+    let sb b opts width in
+        width 1 - 0 max
+        let pad in
+            opts 1 band not if sb 32 pad __fmt_repeat drop end
+            sb b strbuf_append_char drop
+            opts 1 band if sb 32 pad __fmt_repeat drop end
         end
-        sb @
+        sb
     end
 end
 
@@ -434,9 +434,9 @@ end
 # Writes the formatted text to the descriptor fd.
 word dprintf
     64 strbuf_new dup >r _fmt_into r>
-    with fd sb in
-        fd @ sb @ strbuf_str write_all drop
-        sb @ strbuf_free
+    let fd sb in
+        fd sb strbuf_str write_all drop
+        sb strbuf_free
     end
 end
 
@@ -446,14 +446,14 @@ end
 # text's length, so n >= cap means it was cut.
 word bprintf
     64 strbuf_new dup >r _fmt_into r>
-    with buf cap sb in
-        cap @ 0 > if
-            sb @ strbuf_len cap @ 1 - min
-            buf @ sb @ strbuf_data 2 pick memcpy 2drop
-            buf @ + 0 c!
+    let buf cap sb in
+        cap 0 > if
+            sb strbuf_len cap 1 - min
+            buf sb strbuf_data 2 pick memcpy 2drop
+            buf + 0 c!
         end
-        sb @ strbuf_len
-        sb @ strbuf_free
+        sb strbuf_len
+        sb strbuf_free
     end
 end
 

@@ -19,7 +19,7 @@ import stdlib.sl
 } ;
 
 #scaled_sum [*, a, b | k] -> [* | s]
-word scaled_sum with a b k in a @ k @ mul_on_stack b @ k @ mul_on_stack + end end noinline
+word scaled_sum let a b k in a k mul_on_stack b k mul_on_stack + end end noinline
 
 #pair [*, a | b] -> [*, x | y]
 word pair 2dup mul_on_stack -rot + end noinline
@@ -44,9 +44,9 @@ word overwritten dup 0 < if nip 5 swap mul_on_stack 1 + else + end end noinline
 # only, and between some of them
 #across_calls [*, a | b] -> [* | c]
 word across_calls
-    with a b in
+    let a b in
         1 2 mul_on_stack 3 mul_on_stack 4 mul_on_stack
-        a @ + 5 mul_on_stack 6 mul_on_stack b @ + a @ +
+        a + 5 mul_on_stack 6 mul_on_stack b + a +
     end
 end noinline
 

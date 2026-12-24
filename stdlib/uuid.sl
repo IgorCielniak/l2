@@ -46,20 +46,20 @@ end
 # 8th, 12th, 16th and 20th digits) into 16 bytes at buf: 1, or 0 for text
 # of another form (buf then holds what was read before).
 word uuid_parse
-    with a n buf in
-        n @ 36 != if 0 ret end
+    let a n buf in
+        n 36 != if 0 ret end
         0 0
         with i k in
             begin
                 i @ 36 >= if 1 ret end
                 i @ 8 == i @ 13 == or i @ 18 == or i @ 23 == or if
-                    a @ i @ + c@ 45 != if 0 ret end
+                    a i @ + c@ 45 != if 0 ret end
                     i 1 +!
                     continue
                 end
-                a @ i @ + c@ hex_digit_value a @ i @ + 1 + c@ hex_digit_value
+                a i @ + c@ hex_digit_value a i @ + 1 + c@ hex_digit_value
                 2dup bor 0 < if 2drop 0 ret end
-                swap 4 shl bor buf @ k @ + swap c!
+                swap 4 shl bor buf k @ + swap c!
                 i 2 +! k 1 +!
             again
         end

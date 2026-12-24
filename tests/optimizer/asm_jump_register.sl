@@ -25,11 +25,11 @@ import stdlib.sl
 
 #mix [*, a, b | c] -> [* | v]
 word mix
-    with a b c in
-        a @ 3 * b @ 5 * c @ 7 *
-        c @ far a @ far +
+    let a b c in
+        a 3 * b 5 * c 7 *
+        c far a far +
         + + +
-        a @ b @ c @ * * +
+        a b c * * +
     end
 end noinline
 

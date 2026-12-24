@@ -20,8 +20,8 @@ end
 #apply-n [*, x, q | n] -> [* | y]
 # Runs q on x n times.
 word apply-n
-    with q n in
-        n @ for q @ qcall end
+    let q n in
+        n for q qcall end
     end
 end
 
@@ -48,7 +48,7 @@ word main
     &puti quot 42 over qcall cr qfree
     # the copies taken when the quotation was made
     1 2 with a b in q( a b | a @ b @ - ) end
-    10 20 with a b in a @ b @ end 2drop qcall puti cr
+    10 20 let a b in a b end 2drop qcall puti cr
     0 1000 for q( 1 + ) qcall end puti cr
     q( 1 + ) q( 1 + ) == puti cr
     1 q( 2 * ) 10 apply-n puti cr

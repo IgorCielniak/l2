@@ -39,11 +39,11 @@ import stdlib.sl
 # values from before the calls read after them
 #mix [*, a, b | c] -> [* | v]
 word mix
-    with a b c in
-        a @ 3 * b @ 5 * c @ 7 *
-        a @ count_bits b @ clamp_pos + c @ count_bits +
+    let a b c in
+        a 3 * b 5 * c 7 *
+        a count_bits b clamp_pos + c count_bits +
         + + +
-        a @ b @ c @ * * +
+        a b c * * +
     end
 end noinline
 

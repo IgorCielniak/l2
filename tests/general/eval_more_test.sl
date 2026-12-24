@@ -23,22 +23,22 @@ end
 
 word files
     "/tmp/l2_eval_more_" getpid int>str str_cat ".sl" str_cat
-    with p n in
-        p @ n @
+    let p n in
+        p n
         "word tripled 3 * end\n5 tripled\n" file_write drop
-        p @ n @ eval-file puti 32 putc puti 32 putc eval-ok? puti cr
+        p n eval-file puti 32 putc puti 32 putc eval-ok? puti cr
         "4 tripled" eval drop puti cr
-        p @ n @ unlink drop
-        p @ n @ eval-file puti 32 putc eval-ok? puti cr
-        p @ n @ str_free
+        p n unlink drop
+        p n eval-file puti 32 putc eval-ok? puti cr
+        p n str_free
     end
 end
 
 word compiled
     "2 3 +" compile-word
-    with xt in
-        xt @ 0 != puti 32 putc
-        xt @ call puti 32 putc xt @ call puti cr
+    let xt in
+        xt 0 != puti 32 putc
+        xt call puti 32 putc xt call puti cr
     end
     "word sq dup * end" compile-word call
     "7 sq" eval drop puti cr
@@ -47,9 +47,9 @@ end
 
 word assembled
     "mov rax, [r12]\nadd rax, rax\nmov [r12], rax\nret\n" jit-asm
-    with code in
-        code @ 0 != puti 32 putc
-        21 code @ call puti 32 putc 100 code @ call puti cr
+    let code in
+        code 0 != puti 32 putc
+        21 code call puti 32 putc 100 code call puti cr
     end
     "this is not an instruction\n" jit-asm puti cr
 end

@@ -14,22 +14,22 @@ end
 
 word main
     16 alloc
-    with buf in
-        buf @ "abcdef" drop 3 memcpy puti cr buf @ == puti cr
-        buf @ show
-        buf @ 5 + "xyz" drop 0 memcpy 2drop
-        buf @ show
-        buf @ "0123456789" drop 10 memcpy 2drop
+    let buf in
+        buf "abcdef" drop 3 memcpy puti cr buf == puti cr
+        buf show
+        buf 5 + "xyz" drop 0 memcpy 2drop
+        buf show
+        buf "0123456789" drop 10 memcpy 2drop
         # dst above src, overlapping: copies downwards
-        buf @ 2 + buf @ 6 memmove
-        buf @ show
-        buf @ "0123456789" drop 10 memcpy 2drop
+        buf 2 + buf 6 memmove
+        buf show
+        buf "0123456789" drop 10 memcpy 2drop
         # dst below src, overlapping: copies upwards
-        buf @ buf @ 3 + 6 memmove
-        buf @ show
-        buf @ 4 + buf @ 0 memmove
-        buf @ show
-        buf @ 16 free
+        buf buf 3 + 6 memmove
+        buf show
+        buf 4 + buf 0 memmove
+        buf show
+        buf 16 free
     end
     "hello" 108 index_of_byte puti cr
     "hello" 104 index_of_byte puti cr

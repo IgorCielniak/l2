@@ -52,7 +52,7 @@ word check-reporter
     "--chain-report=probe.rep" cmd_arg run
     code 0 != if 1 g_norep! ret end
     "probe.rep" read-scratch
-    with a n in a @ n @ "else\t" starts_with? not if 1 g_norep! end a @ n @ str_free end
+    let a n in a n "else\t" starts_with? not if 1 g_norep! end a n str_free end
 end
 
 #build-tool [*] -> [*]
@@ -92,10 +92,10 @@ end
 # The tool run in DIR with --l2s the reporter and the arguments (split at
 # spaces): code, out and err give what it did.
 word migrate-in
-    with d dn a an in
+    let d dn a an in
         need-tool
-        d @ dn @ g_tool @ g_tool_n @ _sup_command "--l2s" cmd_arg reporter cmd_arg
-        a @ an @ args 300000 cmd_timeout run
+        d dn g_tool @ g_tool_n @ _sup_command "--l2s" cmd_arg reporter cmd_arg
+        a an args 300000 cmd_timeout run
     end
 end
 
@@ -107,10 +107,10 @@ word migrate scratch 2swap migrate-in end
 # The fixture written to the scratch directory as NAME and migrated once
 # (--write): its text then.
 word migrated
-    with na nn t tn in
-        na @ nn @ t @ tn @ write-scratch 2drop
-        "--write " na @ nn @ str_cat migrate
-        na @ nn @ read-scratch
+    let na nn t tn in
+        na nn t tn write-scratch 2drop
+        "--rule elif --write " na nn str_cat migrate
+        na nn read-scratch
     end
 end
 
@@ -473,9 +473,9 @@ end
 #offset-of [*, text, text_len, needle, needle_len | nth] -> [* | offset]
 # Where the nth (from 0) needle starts in the text.
 word offset-of
-    with t tn nd nn k in
+    let t tn nd nn k in
         -1
-        k @ 1 + for t @ tn @ nd @ nn @ 4 pick 1 + index_of_from nip end
+        k 1 + for t tn nd nn 4 pick 1 + index_of_from nip end
     end
 end
 
@@ -517,7 +517,7 @@ end
 
 test "an end closing blocks besides its own in a file that fails to compile: listed"
     "broken.sl" broken write-scratch 2drop
-    "--write broken.sl" migrate
+    "--rule elif --write broken.sl" migrate
     "broken.sl" read-scratch broken assert-str=
     code 2 assert=
     out "broken.sl:8:5: elif: undecided: an end that closed blocks besides its own, in a file whose compile fails: not rewritten" assert-contains
@@ -581,7 +581,7 @@ test "a directory: its .sl files"
     "dir" scratch-path mkdir_p drop
     "dir/a.sl" chain write-scratch 2drop
     "dir/b.txt" chain write-scratch 2drop
-    "--write dir" migrate
+    "--rule elif --write dir" migrate
     code 0 assert=
     "dir/a.sl" read-scratch chain-elif assert-str=
     "dir/b.txt" read-scratch chain assert-str=
@@ -603,7 +603,7 @@ end
 test "a relative --l2s is taken from the working directory (each file is compiled in its root)"
     need-tool
     64 strbuf_new "#!/bin/sh\nexec " strbuf_append reporter strbuf_append " \"$@\"\n" strbuf_append strbuf_detach
-    with a n in "rl2s" a @ n @ write-scratch 493 chmod drop a @ n @ str_free end
+    let a n in "rl2s" a n write-scratch 493 chmod drop a n str_free end
     "rel.sl" chain write-scratch 2drop
     scratch g_tool @ g_tool_n @ _sup_command "--l2s" cmd_arg "./rl2s" cmd_arg "--write" cmd_arg
     "rel.sl" cmd_arg 300000 cmd_timeout run
@@ -632,13 +632,13 @@ end
 test "reports that disagree, or name no token, are listed"
     "conf.sl" chain write-scratch 2drop
     chain "else" 0 offset-of chain "else" 1 offset-of
-    with e1 e2 in
-        64 strbuf_new "else\tconf.sl\t" strbuf_append e1 @ strbuf_append_int "\t1\n" strbuf_append strbuf_detach
-        with ra rn in "r1.txt" ra @ rn @ write-scratch 2drop ra @ rn @ str_free end
-        64 strbuf_new "else\tconf.sl\t" strbuf_append e1 @ strbuf_append_int "\t0\n" strbuf_append
-        "else\tconf.sl\t" strbuf_append e2 @ strbuf_append_int "\t0\n" strbuf_append
+    let e1 e2 in
+        64 strbuf_new "else\tconf.sl\t" strbuf_append e1 strbuf_append_int "\t1\n" strbuf_append strbuf_detach
+        let ra rn in "r1.txt" ra rn write-scratch 2drop ra rn str_free end
+        64 strbuf_new "else\tconf.sl\t" strbuf_append e1 strbuf_append_int "\t0\n" strbuf_append
+        "else\tconf.sl\t" strbuf_append e2 strbuf_append_int "\t0\n" strbuf_append
         "ends\tconf.sl\t3\t1\nelse\t?\t-1\t1\n" strbuf_append strbuf_detach
-        with ra rn in "r2.txt" ra @ rn @ write-scratch 2drop ra @ rn @ str_free end
+        let ra rn in "r2.txt" ra rn write-scratch 2drop ra rn str_free end
     end
     "--report r1.txt --report r2.txt --write conf.sl" migrate
     code 2 assert=
@@ -663,11 +663,11 @@ suite "gvars"
 # The tool run in DIR with the arguments (split at spaces), the rule gvars
 # needing no reports.
 word gv-tool-in
-    with d dn a an in
+    let d dn a an in
         l2s-path "the compiler the tool is built by" require
         g_tool @ 0 == if "the tool was not built (its before-all did not run)" fail-test end
         g_fail @ if "building tools/migrate.sl failed:\n" g_fail @ g_fail_n @ str_cat fail-test end
-        d @ dn @ g_tool @ g_tool_n @ _sup_command a @ an @ args 300000 cmd_timeout run
+        d dn g_tool @ g_tool_n @ _sup_command a an args 300000 cmd_timeout run
     end
 end
 
@@ -675,10 +675,10 @@ end
 # The fixture written as NAME and migrated by the rule gvars (--write):
 # its text then.
 word gv-migrated
-    with na nn t tn in
-        na @ nn @ t @ tn @ write-scratch 2drop
-        scratch "--rule gvars --write " na @ nn @ str_cat gv-tool-in
-        na @ nn @ read-scratch
+    let na nn t tn in
+        na nn t tn write-scratch 2drop
+        scratch "--rule gvars --write " na nn str_cat gv-tool-in
+        na nn read-scratch
     end
 end
 
@@ -686,12 +686,12 @@ end
 # The program NAME of the scratch directory built by selfhost/l2s and run:
 # what it printed (a new string).
 word gv-output
-    with na nn in
-        scratch l2s-path _sup_command na @ nn @ cmd_arg "--no-cache" cmd_arg
-        "--temp-dir" cmd_arg na @ nn @ ".t" str_cat cmd_arg "-o" cmd_arg na @ nn @ ".bin" str_cat cmd_arg
+    let na nn in
+        scratch l2s-path _sup_command na nn cmd_arg "--no-cache" cmd_arg
+        "--temp-dir" cmd_arg na nn ".t" str_cat cmd_arg "-o" cmd_arg na nn ".bin" str_cat cmd_arg
         300000 cmd_timeout run
-        code 0 != if "building " na @ nn @ str_cat " failed:\n" str_cat err str_cat fail-test end
-        scratch na @ nn @ ".bin" str_cat scratch-path _sup_command 60000 cmd_timeout run
+        code 0 != if "building " na nn str_cat " failed:\n" str_cat err str_cat fail-test end
+        scratch na nn ".bin" str_cat scratch-path _sup_command 60000 cmd_timeout run
         out str_copy
     end
 end
@@ -775,13 +775,13 @@ macro m (x) b 9 ! ;
 
 word d! drop end
 "
-    with t tn in
-        "keep.sl" t @ tn @ gv-migrated t @ tn @ assert-str=
+    let t tn in
+        "keep.sl" t tn gv-migrated t tn assert-str=
         code 0 assert=
     end
     "import stdlib.sl\nimport gvars.sl\nglobal a\nword swap 1 end\nword f a swap ! end\n"
-    with t tn in
-        "swap.sl" t @ tn @ gv-migrated t @ tn @ assert-str=
+    let t tn in
+        "swap.sl" t tn gv-migrated t tn assert-str=
     end
 end
 
@@ -805,19 +805,19 @@ word g4 chk dup 0 < # why
 end
 word main 6 f1 puti cr 3 g1 puti cr 2 g1 puti cr 3 g2 puti cr 2 g2 puti cr 3 g3 puti cr 3 g4 puti cr 0 end
 "
-    with t tn in
-        "qr0.sl" t @ tn @ write-scratch 2drop
-        "qr.sl" t @ tn @ write-scratch 2drop
+    let t tn in
+        "qr0.sl" t tn write-scratch 2drop
+        "qr.sl" t tn write-scratch 2drop
         scratch "--rule qret --write qr.sl" gv-tool-in
         code 0 assert=
         out "qret: dup 0 < if ret end -> ?ret: 2" assert-contains
         "qr.sl" read-scratch
-        with na nn in
-            na @ nn @ "word g1 with a in a @ chk ?ret drop 7 end end" assert-contains
-            na @ nn @ "    chk\n    ?ret\n    drop 8" assert-contains
-            na @ nn @ "word f1 for i in i chk dup 0 < if ret end" assert-contains
-            na @ nn @ "elif chk dup 0 < if ret end" assert-contains
-            na @ nn @ "dup 0 < # why" assert-contains
+        let na nn in
+            na nn "word g1 with a in a @ chk ?ret drop 7 end end" assert-contains
+            na nn "    chk\n    ?ret\n    drop 8" assert-contains
+            na nn "word f1 for i in i chk dup 0 < if ret end" assert-contains
+            na nn "elif chk dup 0 < if ret end" assert-contains
+            na nn "dup 0 < # why" assert-contains
         end
         "qr0.sl" gv-output "qr.sl" gv-output assert-str=
     end
@@ -825,9 +825,66 @@ end
 
 test "a file defining one of the words is left as it is"
     "import stdlib.sl\nword ret drop end\nword f dup 0 < if ret end end\n"
-    with t tn in
-        "qrdef.sl" t @ tn @ write-scratch 2drop
+    let t tn in
+        "qrdef.sl" t tn write-scratch 2drop
         scratch "--rule qret --write qrdef.sl" gv-tool-in
-        "qrdef.sl" read-scratch t @ tn @ assert-str=
+        "qrdef.sl" read-scratch t tn assert-str=
+    end
+end
+
+test "with blocks whose names are only read become let blocks, the program the same"
+    "import stdlib.sl
+import arr.sl
+import quot.sl
+
+word lt1 1 2 with x y in x @ y @ + x @ * end end
+word lt2 5 with n in n @ 1 + n swap ! n @ end end
+word lt3 3 with a in a @ upto with b in b @ a @ + drop end end a @ end end
+word lt4 4 with k in k @ dup if with j in j @ k @ * end else drop 0 end end end
+word lt5 2 with v in v @ with v in v @ 10 * end end end
+word lt6 6 with w in w @ q( 1 + ) qcall end end
+word lt7 7 with m in m @ 1 - with n in n @ m @ + end end end
+word main lt1 puti cr lt2 puti cr lt3 puti cr lt4 puti cr lt5 puti cr lt6 puti cr lt7 puti cr 0 end
+"
+    let t tn in
+        "lt0.sl" t tn write-scratch 2drop
+        "lt.sl" t tn write-scratch 2drop
+        scratch "--rule let --write lt.sl" gv-tool-in
+        code 0 assert=
+        "lt.sl" read-scratch
+        let na nn in
+            na nn "word lt1 1 2 let x y in x y + x * end end" assert-contains
+            # (a name stored to, a name bound again inside, a quotation: left)
+            na nn "word lt2 5 with n in n @ 1 + n swap ! n @ end end" assert-contains
+            na nn "word lt5 2 with v in v @ let v in v 10 * end end end" assert-contains
+            na nn "word lt6 6 with w in w @ q( 1 + ) qcall end end" assert-contains
+            # (a block an end closes inside: upto, an if with its else)
+            na nn "word lt3 3 let a in a upto let b in b a + drop end end a end end" assert-contains
+            na nn "word lt4 4 let k in k dup if let j in j k * end else drop 0 end end end" assert-contains
+            na nn "word lt7 7 let m in m 1 - let n in n m + end end end" assert-contains
+        end
+        "lt0.sl" gv-output "lt.sl" gv-output assert-str=
+    end
+end
+
+test "a with whose block names NAME! of its names, or in a macro, is left"
+    "import stdlib.sl
+global c
+word lt8 3 with c in c @ c! end c @ end
+macro m2 `with z in z @ end` emit ;
+word lt9 4 m2 end
+word main lt8 puti cr lt9 puti cr 0 end
+"
+    let t tn in
+        "lt8.sl" t tn write-scratch 2drop
+        scratch "--rule let --write lt8.sl" gv-tool-in
+        "lt8.sl" read-scratch t tn assert-str=
+    end
+    # (a file defining @, with or let: left)
+    "import stdlib.sl\nword @ drop 0 end\nword f with a in a @ end end\n"
+    let t tn in
+        "ltdef.sl" t tn write-scratch 2drop
+        scratch "--rule let --write ltdef.sl" gv-tool-in
+        "ltdef.sl" read-scratch t tn assert-str=
     end
 end

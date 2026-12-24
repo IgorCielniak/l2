@@ -19,30 +19,30 @@ word square dup * end
 
 word main
     5 da_new 10 da_push 20 da_push 30 da_push 40 da_push 50 da_push
-    with a in
-        a @ 1 3 da_slice show            # 2: 20 30
-        a @ 0 5 da_slice show            # all
-        a @ -4 2 da_slice show           # from clamped to 0
-        a @ 3 99 da_slice show           # to clamped to the length
-        a @ 4 2 da_slice show            # to before from: empty
-        a @ 5 5 da_slice show            # empty at the end
-        a @ da_len puti cr               # a is unchanged: 5
+    let a in
+        a 1 3 da_slice show            # 2: 20 30
+        a 0 5 da_slice show            # all
+        a -4 2 da_slice show           # from clamped to 0
+        a 3 99 da_slice show           # to clamped to the length
+        a 4 2 da_slice show            # to before from: empty
+        a 5 5 da_slice show            # empty at the end
+        a da_len puti cr               # a is unchanged: 5
 
-        a @ q( square ) da_map show
-        a @ 3 0 da_set                   # 3 20 30 40 50
-        a @ q( odd? ) da_filter show         # 3
-        a @ q( 25 > ) da_filter show
-        a @ q( drop 0 ) da_filter show
+        a q( square ) da_map show
+        a 3 0 da_set                   # 3 20 30 40 50
+        a q( odd? ) da_filter show         # 3
+        a q( 25 > ) da_filter show
+        a q( drop 0 ) da_filter show
         0 da_new dup q( square ) da_map show da_free
 
         # da_map keeps the caller's stack below the element
-        7 a @ q( over + ) da_map show puti cr
+        7 a q( over + ) da_map show puti cr
 
-        a @ 0 -1 da_get_or puti cr       # 3
-        a @ 4 -1 da_get_or puti cr       # 50
-        a @ 5 -1 da_get_or puti cr       # -1
-        a @ -1 -1 da_get_or puti cr      # -1
-        a @ da_free
+        a 0 -1 da_get_or puti cr       # 3
+        a 4 -1 da_get_or puti cr       # 50
+        a 5 -1 da_get_or puti cr       # -1
+        a -1 -1 da_get_or puti cr      # -1
+        a da_free
     end
     0
 end

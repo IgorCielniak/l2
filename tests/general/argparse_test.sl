@@ -10,11 +10,11 @@ import argparse.sl
 # An argv array of the n strings on the stack (the first one deepest).
 word mkargv
     dup 8 * alloc swap
-    with argv n in
-        n @ for
-            drop argv @ r@ 1 - 8 * + swap !
+    let argv n in
+        n for
+            drop argv r@ 1 - 8 * + swap !
         end
-        argv @ n @
+        argv n
     end
 end
 
@@ -22,22 +22,22 @@ end
 # Parses the n strings and prints the status (and the error, if any).
 word parse
     mkargv
-    with argv n in
-        dup argv @ n @ ap_parse_args
+    let argv n in
+        dup argv n ap_parse_args
         dup "status " write_buf puti
         AP_ERROR == if ": " write_buf dup ap_error write_buf end
         cr
-        argv @ n @ 8 * free
+        argv n 8 * free
     end
 end
 
 #show [*, ap, name_addr | name_len] -> [* | ap]
 # Prints the count and value of an option.
 word show
-    with na nl in
-        na @ nl @ write_buf
-        " count=" write_buf dup na @ nl @ ap_count puti
-        " value=" write_buf dup na @ nl @ ap_get
+    let na nl in
+        na nl write_buf
+        " count=" write_buf dup na nl ap_count puti
+        " value=" write_buf dup na nl ap_get
         puti 91 putc write_buf 93 putc cr
     end
 end

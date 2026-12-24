@@ -7,10 +7,10 @@ import ../../stdlib/regex.sl
 
 #t [*, pattern, pattern_len, text, text_len | flags] -> [*]
 word t
-    with p pn tx tn fl in
-        p @ pn @ fl @ regex_compile
+    let p pn tx tn fl in
+        p pn fl regex_compile
         dup 56 + @ puti 32 putc
-        dup tx @ tn @ regex_search if
+        dup tx tn regex_search if
             dup 0 regex_group puti 32 putc puti
         else
             "-1" write_buf

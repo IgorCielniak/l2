@@ -80,15 +80,15 @@ word __dns_encode_name
             while ok @ i @ n @ < and do
                 i @
                 while dup n @ < if dup s @ + c@ 46 != else 0 end do 1 + end
-                with j in
+                let j in
                     # (a label of 1 to 63 bytes, the name 255 bytes at most
                     # with it and the root's: checked before writing)
-                    j @ i @ - dup 0 == swap 63 >
-                    or q @ j @ i @ - + 2 + p @ - 255 > or if ok 0 ! else
-                        q @ j @ i @ - c!
-                        q @ 1 + s @ i @ + j @ i @ - memcpy 2drop
-                        q q @ j @ i @ - 1 + + !
-                        i j @ 1 + !
+                    j i @ - dup 0 == swap 63 >
+                    or q @ j i @ - + 2 + p @ - 255 > or if ok 0 ! else
+                        q @ j i @ - c!
+                        q @ 1 + s @ i @ + j i @ - memcpy 2drop
+                        q q @ j i @ - 1 + + !
+                        i j 1 + !
                     end
                 end
             end
@@ -107,18 +107,18 @@ end
 # class IN, recursion desired, with the 16-bit id, to buf (DNS_MSG_SIZE
 # bytes): its length, or DNS_E_NAME.
 word dns_query_build
-    with buf id na nl qtype in
-        buf @ 12 memzero
-        buf @ id @ be16!
-        buf @ 2 + 256 be16!
-        buf @ 4 + 1 be16!
-        buf @ 12 + na @ nl @ __dns_encode_name
+    let buf id na nl qtype in
+        buf 12 memzero
+        buf id be16!
+        buf 2 + 256 be16!
+        buf 4 + 1 be16!
+        buf 12 + na nl __dns_encode_name
         dup 0 == if
             drop DNS_E_NAME
         else
-            dup qtype @ be16! 2 +
+            dup qtype be16! 2 +
             dup 1 be16! 2 +
-            buf @ -
+            buf -
         end
     end
 end
@@ -172,12 +172,12 @@ word dns_name_read
                     end
                 else
                 dup 192 band 0 != if drop err 1 ! else
-                    with l in
-                        pos @ 1 + l @ + n @ > olen @ l @ + 254 > or if err 1 ! else
+                    let l in
+                        pos @ 1 + l + n @ > olen @ l + 254 > or if err 1 ! else
                             olen @ 0 > if out @ olen @ + 46 c! olen olen @ 1 + ! end
-                            out @ olen @ + m @ pos @ + 1 + l @ memcpy 2drop
-                            olen olen @ l @ + !
-                            pos pos @ l @ + 1 + !
+                            out @ olen @ + m @ pos @ + 1 + l memcpy 2drop
+                            olen olen @ l + !
+                            pos pos @ l + 1 + !
                         end
                     end
                 end end end
@@ -200,12 +200,12 @@ word __dns_lower dup 65 >= over 90 <= and if 32 + end end
 #__dns_name_eq [*, a, alen, b | blen] -> [* | flag]
 # Whether the names at a and b are the same, without regard to case.
 word __dns_name_eq
-    with a an b bn in
-        an @ bn @ != if 0 else
+    let a an b bn in
+        an bn != if 0 else
             1 0
             with ok i in
-                while ok @ i @ an @ < and do
-                    a @ i @ + c@ __dns_lower b @ i @ + c@ __dns_lower != if ok 0 ! end
+                while ok @ i @ an < and do
+                    a i @ + c@ __dns_lower b i @ + c@ __dns_lower != if ok 0 ! end
                     i i @ 1 + !
                 end
                 ok @
@@ -222,17 +222,17 @@ end
 # for another type (or class) is DNS_E_ID: not the answer to this query.
 word __dns_scan
     DNS_NAME_SIZE 2 * alloc
-    with m n qtype out max names in
-        m @ 4 + be16@ m @ 6 + be16@ 12 0 0 qtype @ __dns_rdsize 0
+    let m n qtype out max names in
+        m 4 + be16@ m 6 + be16@ 12 0 0 qtype __dns_rdsize 0
         with qd an off cnt err size curlen in
             qd @ 0 == if err DNS_E_FORMAT ! end
             err @ 0 == if
-                m @ n @ off @ names @ dns_name_read
+                m n off @ names dns_name_read
                 dup 0 < if err swap ! drop else
                     curlen swap !
-                    dup 4 + n @ > if drop err DNS_E_FORMAT ! else
+                    dup 4 + n > if drop err DNS_E_FORMAT ! else
                         # (a question for another type: not this query's answer)
-                        dup m @ + be16@ qtype @ != over m @ + 2 + be16@ 1 != or if
+                        dup m + be16@ qtype != over m + 2 + be16@ 1 != or if
                             err DNS_E_ID !
                         end
                         4 + off swap !
@@ -242,39 +242,39 @@ word __dns_scan
             # (the questions after the first; `max` is a local here)
             qd @ dup 0 > if 1 - end for
                 err @ 0 == if
-                    m @ n @ off @ dns_name_skip
+                    m n off @ dns_name_skip
                     dup 0 < if err swap ! else
-                        4 + dup n @ > if drop err DNS_E_FORMAT ! else off swap ! end
+                        4 + dup n > if drop err DNS_E_FORMAT ! else off swap ! end
                     end
                 end
             end
             an @ for
                 err @ 0 == if
-                    m @ n @ off @ names @ DNS_NAME_SIZE + dns_name_read
+                    m n off @ names DNS_NAME_SIZE + dns_name_read
                     dup 0 < if err swap ! drop else
-                        with p ol in
-                            p @ 10 + n @ > if err DNS_E_FORMAT ! else
-                                p @ m @ + be16@
-                                p @ m @ + 2 + be16@
-                                p @ m @ + 8 + be16@
-                                names @ DNS_NAME_SIZE + ol @ names @ curlen @ __dns_name_eq
-                                with t c rl mine in
-                                    p @ 10 + rl @ + n @ > if err DNS_E_FORMAT ! else
-                                        t @ qtype @ == c @ 1 == and mine @ and
-                                        size @ 0 == rl @ size @ == or and
-                                        cnt @ max @ < and if
+                        let p ol in
+                            p 10 + n > if err DNS_E_FORMAT ! else
+                                p m + be16@
+                                p m + 2 + be16@
+                                p m + 8 + be16@
+                                names DNS_NAME_SIZE + ol names curlen @ __dns_name_eq
+                                let t c rl mine in
+                                    p 10 + rl + n > if err DNS_E_FORMAT ! else
+                                        t qtype == c 1 == and mine and
+                                        size @ 0 == rl size @ == or and
+                                        cnt @ max < and if
                                             size @ 0 > if
-                                                out @ cnt @ size @ * + m @ p @ + 10 + size @ memcpy 2drop
+                                                out cnt @ size @ * + m p + 10 + size @ memcpy 2drop
                                             end
                                             cnt cnt @ 1 + !
                                         else
                                             # (a CNAME for the name: its target is the name now)
-                                            t @ DNS_CNAME == c @ 1 == and mine @ and qtype @ DNS_CNAME != and if
-                                                m @ n @ p @ 10 + names @ dns_name_read
+                                            t DNS_CNAME == c 1 == and mine and qtype DNS_CNAME != and if
+                                                m n p 10 + names dns_name_read
                                                 dup 0 < if err swap ! drop else curlen swap ! drop end
                                             end
                                         end
-                                        off p @ 10 + rl @ + !
+                                        off p 10 + rl + !
                                     end
                                 end
                             end
@@ -284,7 +284,7 @@ word __dns_scan
             end
             err @ if err @ else cnt @ end
         end
-        names @ DNS_NAME_SIZE 2 * free
+        names DNS_NAME_SIZE 2 * free
     end
 end
 
@@ -297,14 +297,14 @@ end
 # (or the names its CNAMEs give) are taken, and the question must be for
 # qtype (else DNS_E_ID).
 word dns_answers
-    with m n id qtype out max in
-        n @ 12 < if DNS_E_FORMAT else
-        m @ be16@ id @ != m @ 2 + c@ 128 band 0 == or if DNS_E_ID else
-        m @ 2 + c@ 2 band if DNS_E_TRUNCATED else
-        m @ 3 + c@ 15 band
+    let m n id qtype out max in
+        n 12 < if DNS_E_FORMAT else
+        m be16@ id != m 2 + c@ 128 band 0 == or if DNS_E_ID else
+        m 2 + c@ 2 band if DNS_E_TRUNCATED else
+        m 3 + c@ 15 band
         dup 3 == if drop DNS_E_NXDOMAIN else
         0 != if DNS_E_SERVFAIL else
-            m @ n @ qtype @ out @ max @ __dns_scan
+            m n qtype out max __dns_scan
         end end end end end
     end
 end
@@ -328,24 +328,24 @@ word dns_server_parse
             while i @ n @ < if s @ i @ + c@ __dns_blank? else 0 end do i i @ 1 + ! end
             i @
             while dup n @ < if dup s @ + c@ 10 != else 0 end do 1 + end
-            with e in
-                e @ i @ - 10 > if
+            let e in
+                e i @ - 10 > if
                     s @ i @ + "nameserver" memeq
                     s @ i @ + 10 + c@ __dns_blank? and if
                         i @ 10 +
-                        while dup e @ < if dup s @ + c@ __dns_blank? else 0 end do 1 + end
+                        while dup e < if dup s @ + c@ __dns_blank? else 0 end do 1 + end
                         dup
                         while
-                            dup e @ < if
+                            dup e < if
                                 dup s @ + c@ dup __dns_blank? swap 37 == or 0 ==
                             else 0 end
                         do 1 + end
-                        with ts te in
-                            sa @ s @ ts @ + te @ ts @ - DNS_PORT sockaddr_ip! if found 1 ! end
+                        let ts te in
+                            sa @ s @ ts + te ts - DNS_PORT sockaddr_ip! if found 1 ! end
                         end
                     end
                 end
-                i e @ 1 + !
+                i e 1 + !
             end
         end
         found @
@@ -357,11 +357,11 @@ end
 # file has none or cannot be read (0).
 word dns_default_server
     8192 alloc
-    with sa buf in
-        "/etc/resolv.conf" buf @ 8192 file_read_into
-        dup 0 > if buf @ swap sa @ dns_server_parse else drop 0 end
-        dup 0 == if sa @ "127.0.0.1" DNS_PORT sockaddr_ip! drop end
-        buf @ 8192 free
+    let sa buf in
+        "/etc/resolv.conf" buf 8192 file_read_into
+        dup 0 > if buf swap sa dns_server_parse else drop 0 end
+        dup 0 == if sa "127.0.0.1" DNS_PORT sockaddr_ip! drop end
+        buf 8192 free
     end
 end
 
@@ -391,10 +391,10 @@ end
 # sa: the bytes sent, DNS_E_NAME, or a negative errno.
 word dns_query_send
     DNS_MSG_SIZE alloc
-    with fd sa id na nl qtype buf in
-        buf @ id @ na @ nl @ qtype @ dns_query_build
-        dup 0 >= if fd @ buf @ rot sa @ sock_sendto end
-        buf @ DNS_MSG_SIZE free
+    let fd sa id na nl qtype buf in
+        buf id na nl qtype dns_query_build
+        dup 0 >= if fd buf rot sa sock_sendto end
+        buf DNS_MSG_SIZE free
     end
 end
 
@@ -405,17 +405,17 @@ end
 # DNS_E_TIMEOUT when no answer came.
 word dns_response_recv
     DNS_MSG_SIZE alloc SOCKADDR_SIZE alloc monotonic_ns
-    with fd sa id qtype out max ms buf from t0 in
+    let fd sa id qtype out max ms buf from t0 in
         DNS_E_TIMEOUT 1
         with res go in
             while go @ do
-                ms @ t0 @ elapsed_ms -
+                ms t0 elapsed_ms -
                 dup 0 <= if drop go 0 ! else
-                    fd @ swap sock_readable? 0 == if go 0 ! else
-                        fd @ buf @ DNS_MSG_SIZE from @ sock_recvfrom
+                    fd swap sock_readable? 0 == if go 0 ! else
+                        fd buf DNS_MSG_SIZE from sock_recvfrom
                         dup 0 < if res swap ! go 0 ! else
-                            from @ sa @ sockaddr_equal? if
-                                buf @ swap id @ qtype @ out @ max @ dns_answers
+                            from sa sockaddr_equal? if
+                                buf swap id qtype out max dns_answers
                                 dup DNS_E_ID == if drop else res swap ! go 0 ! end
                             else
                                 drop
@@ -426,8 +426,8 @@ word dns_response_recv
             end
             res @
         end
-        buf @ DNS_MSG_SIZE free
-        from @ SOCKADDR_SIZE free
+        buf DNS_MSG_SIZE free
+        from SOCKADDR_SIZE free
     end
 end
 
@@ -451,13 +451,13 @@ end
 # DNS_E_NAME, or a negative errno.
 word dns_tcp_query_send
     DNS_MSG_SIZE 2 + alloc
-    with fd id na nl qtype buf in
-        buf @ 2 + id @ na @ nl @ qtype @ dns_query_build
+    let fd id na nl qtype buf in
+        buf 2 + id na nl qtype dns_query_build
         dup 0 >= if
-            dup buf @ swap be16!
-            2 + fd @ buf @ rot sock_send_all
+            dup buf swap be16!
+            2 + fd buf rot sock_send_all
         end
-        buf @ DNS_MSG_SIZE 2 + free
+        buf DNS_MSG_SIZE 2 + free
     end
 end
 
@@ -467,20 +467,20 @@ end
 # dns_answers does; DNS_E_TIMEOUT when it did not come.
 word dns_tcp_response_recv
     monotonic_ns 2 alloc
-    with fd id qtype out max ms t0 lenbuf in
-        fd @ lenbuf @ 2 ms @ __dns_recv_exact
+    let fd id qtype out max ms t0 lenbuf in
+        fd lenbuf 2 ms __dns_recv_exact
         dup 0 >= if
-            drop lenbuf @ be16@
+            drop lenbuf be16@
             dup 12 < if drop DNS_E_FORMAT else
                 dup alloc
-                with len msg in
-                    fd @ msg @ len @ ms @ t0 @ elapsed_ms - __dns_recv_exact
-                    dup 0 >= if drop msg @ len @ id @ qtype @ out @ max @ dns_answers end
-                    msg @ len @ free
+                let len msg in
+                    fd msg len ms t0 elapsed_ms - __dns_recv_exact
+                    dup 0 >= if drop msg len id qtype out max dns_answers end
+                    msg len free
                 end
             end
         end
-        lenbuf @ 2 free
+        lenbuf 2 free
     end
 end
 
@@ -489,17 +489,17 @@ end
 # connection is made as the system makes it; the answer is waited for up
 # to timeout_ms).
 word dns_resolve_tcp
-    with na nl qtype sa out max ms in
-        sa @ sockaddr_family SOCK_STREAM sock_open
+    let na nl qtype sa out max ms in
+        sa sockaddr_family SOCK_STREAM sock_open
         dup 0 >= if
             __dns_random16
-            with fd id in
-                fd @ sa @ sock_connect
+            let fd id in
+                fd sa sock_connect
                 dup 0 >= if
-                    drop fd @ id @ na @ nl @ qtype @ dns_tcp_query_send
-                    dup 0 >= if drop fd @ id @ qtype @ out @ max @ ms @ dns_tcp_response_recv end
+                    drop fd id na nl qtype dns_tcp_query_send
+                    dup 0 >= if drop fd id qtype out max ms dns_tcp_response_recv end
                 end
-                fd @ sock_close
+                fd sock_close
             end
         end
     end
@@ -510,20 +510,20 @@ end
 # timeout_ms (again over TCP when the answer came truncated): as
 # dns_answers, or DNS_E_TIMEOUT, DNS_E_NAME or a negative errno.
 word dns_resolve_with
-    with na nl qtype sa out max ms in
-        sa @ sockaddr_family SOCK_DGRAM sock_open
+    let na nl qtype sa out max ms in
+        sa sockaddr_family SOCK_DGRAM sock_open
         dup 0 >= if
             __dns_random16
-            with fd id in
-                fd @ sa @ id @ na @ nl @ qtype @ dns_query_send
+            let fd id in
+                fd sa id na nl qtype dns_query_send
                 dup 0 >= if
-                    drop fd @ sa @ id @ qtype @ out @ max @ ms @ dns_response_recv
+                    drop fd sa id qtype out max ms dns_response_recv
                 end
-                fd @ sock_close
+                fd sock_close
             end
         end
         dup DNS_E_TRUNCATED == if
-            drop na @ nl @ qtype @ sa @ out @ max @ ms @ dns_resolve_tcp
+            drop na nl qtype sa out max ms dns_resolve_tcp
         end
     end
 end
@@ -547,20 +547,20 @@ end
 #__dns_find_byte [*, s, i, e | byte] -> [* | j]
 # The first index from i (below e) holding byte, or e.
 word __dns_find_byte
-    with s i e byte in
-        s @ i @ + e @ i @ - byte @ index_of_byte
-        dup 0 < if drop e @ else i @ + end
+    let s i e byte in
+        s i + e i - byte index_of_byte
+        dup 0 < if drop e else i + end
     end
 end
 
 #__dns_put_ip4 [*, addr | ip] -> [*]
 # The IPv4 address ip (host order) as its 4 bytes in network order at addr.
 word __dns_put_ip4
-    with addr ip in
-        addr @ ip @ 24 shr 255 band c!
-        addr @ 1 + ip @ 16 shr 255 band c!
-        addr @ 2 + ip @ 8 shr 255 band c!
-        addr @ 3 + ip @ 255 band c!
+    let addr ip in
+        addr ip 24 shr 255 band c!
+        addr 1 + ip 16 shr 255 band c!
+        addr 2 + ip 8 shr 255 band c!
+        addr 3 + ip 255 band c!
     end
 end
 
@@ -568,25 +568,25 @@ end
 # One line of hosts text, from a to le (its comment cut): when one of its
 # names is the name, its address (of qtype's family) copied to dest; 1, or 0.
 word __dns_hosts_line
-    with s a le na nl qtype dest in
-        s @ a @ le @ 1 __dns_skip
-        dup s @ swap le @ 0 __dns_skip
+    let s a le na nl qtype dest in
+        s a le 1 __dns_skip
+        dup s swap le 0 __dns_skip
         0 over
         with ip0 ip1 found j in
-            while j @ le @ < found @ 0 == and do
-                s @ j @ le @ 1 __dns_skip
-                dup s @ swap le @ 0 __dns_skip
-                with k1 k2 in
-                    k2 @ k1 @ > if s @ k1 @ + k2 @ k1 @ - na @ nl @ __dns_name_eq found swap ! end
-                    j k2 @ !
+            while j @ le < found @ 0 == and do
+                s j @ le 1 __dns_skip
+                dup s swap le 0 __dns_skip
+                let k1 k2 in
+                    k2 k1 > if s k1 + k2 k1 - na nl __dns_name_eq found swap ! end
+                    j k2 !
                 end
             end
             found @ ip1 @ ip0 @ > and if
-                qtype @ DNS_A == if
-                    s @ ip0 @ + ip1 @ ip0 @ - ipv4_parse
-                    if dest @ swap __dns_put_ip4 1 else drop 0 end
+                qtype DNS_A == if
+                    s ip0 @ + ip1 @ ip0 @ - ipv4_parse
+                    if dest swap __dns_put_ip4 1 else drop 0 end
                 else
-                    qtype @ DNS_AAAA == if s @ ip0 @ + ip1 @ ip0 @ - dest @ ipv6_parse else 0 end
+                    qtype DNS_AAAA == if s ip0 @ + ip1 @ ip0 @ - dest ipv6_parse else 0 end
                 end
             else
                 0
@@ -606,15 +606,15 @@ word dns_hosts_find
     with s n na nl qtype out max i cnt in
         while i @ n @ < cnt @ max @ < and do
             s @ i @ n @ 10 __dns_find_byte
-            with e in
-                s @ i @ e @ 35 __dns_find_byte
-                with le in
-                    s @ i @ le @ na @ nl @ qtype @
+            let e in
+                s @ i @ e 35 __dns_find_byte
+                let le in
+                    s @ i @ le na @ nl @ qtype @
                     out @ cnt @ qtype @ DNS_AAAA == if 16 else 4 end * +
                     __dns_hosts_line
                     cnt swap cnt @ + !
                 end
-                i e @ 1 + !
+                i e 1 + !
             end
         end
         cnt @
@@ -629,10 +629,10 @@ word dns_hosts_lookup
     # (a few bytes more: a file that grew meanwhile is read up to them)
     4096 + dup alloc
     dup 0 < if drop drop 2drop 2drop drop 0 ret end
-    with na nl qtype out max size buf in
-        "/etc/hosts" buf @ size @ file_read_into
-        dup 0 > if buf @ swap na @ nl @ qtype @ out @ max @ dns_hosts_find else drop 0 end
-        buf @ size @ free
+    let na nl qtype out max size buf in
+        "/etc/hosts" buf size file_read_into
+        dup 0 > if buf swap na nl qtype out max dns_hosts_find else drop 0 end
+        buf size free
     end
 end
 
@@ -641,13 +641,13 @@ end
 # dns_resolve_with the nameserver of /etc/resolv.conf and DNS_TIMEOUT_MS.
 word dns_resolve
     SOCKADDR_SIZE alloc
-    with na nl qtype out max sa in
-        na @ nl @ qtype @ out @ max @ dns_hosts_lookup
+    let na nl qtype out max sa in
+        na nl qtype out max dns_hosts_lookup
         dup 0 == if
-            drop sa @ dns_default_server drop
-            na @ nl @ qtype @ sa @ out @ max @ DNS_TIMEOUT_MS dns_resolve_with
+            drop sa dns_default_server drop
+            na nl qtype sa out max DNS_TIMEOUT_MS dns_resolve_with
         end
-        sa @ SOCKADDR_SIZE free
+        sa SOCKADDR_SIZE free
     end
 end
 
@@ -657,23 +657,23 @@ end
 # IPv6 address when it has no IPv4 one.  1, 0 when the name has no
 # address, or a negative error as dns_resolve's.
 word dns_resolve_sa
-    with na nl port sa in
-        sa @ na @ nl @ port @ sockaddr_ip! if 1 else
-        nl @ 9 == if na @ "localhost" memeq else 0 end if
-            sa @ "127.0.0.1" port @ sockaddr_ip! drop 1
+    let na nl port sa in
+        sa na nl port sockaddr_ip! if 1 else
+        nl 9 == if na "localhost" memeq else 0 end if
+            sa "127.0.0.1" port sockaddr_ip! drop 1
         else
             16 alloc
-            with buf in
-                na @ nl @ DNS_A buf @ 1 dns_resolve
+            let buf in
+                na nl DNS_A buf 1 dns_resolve
                 dup 1 == if
-                    drop sa @ buf @ u32@ ntohl port @ sockaddr_in! 1
+                    drop sa buf u32@ ntohl port sockaddr_in! 1
                 else
                     dup 0 == if
-                        drop na @ nl @ DNS_AAAA buf @ 1 dns_resolve
-                        dup 1 == if drop sa @ buf @ port @ sockaddr_in6! 1 end
+                        drop na nl DNS_AAAA buf 1 dns_resolve
+                        dup 1 == if drop sa buf port sockaddr_in6! 1 end
                     end
                 end
-                buf @ 16 free
+                buf 16 free
             end
         end end
     end

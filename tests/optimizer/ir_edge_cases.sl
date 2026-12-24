@@ -12,7 +12,7 @@ import gvars.sl
 global zero
 
 #shifts [*, x | n] -> [* | r]
-word shifts with x n in x @ n @ shl x @ n @ sar + x @ n @ shr bxor end end
+word shifts let x n in x n shl x n sar + x n shr bxor end end
 
 #leaves [* | n] -> [* | sum]
 word leaves dup >r 0 swap for r@ 3 * end r> for + end end

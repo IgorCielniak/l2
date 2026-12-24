@@ -16,7 +16,7 @@ import ./support.sl
 # it did).
 word api-run
     lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
-    with b bn lib libn in
+    let b bn lib libn in
         "import stdlib.sl
 import gvars.sl
 extern int l2_eval_ex(const char* src, long n, long* out)
@@ -27,11 +27,11 @@ word ev
     res l2_eval_ex puti cr res @ puti cr
 end
 word main
-" b @ bn @ str_cat "\n    0\nend\n" str_cat
+" b bn str_cat "\n    0\nend\n" str_cat
         "api.sl" 2swap write-scratch
-        with p pn in
-            l2s p @ pn @ cmd_arg "-o" cmd_arg "api" scratch-path cmd_arg
-            "-l" cmd_arg lib @ libn @ cmd_arg "--no-cache" cmd_arg run
+        let p pn in
+            l2s p pn cmd_arg "-o" cmd_arg "api" scratch-path cmd_arg
+            "-l" cmd_arg lib libn cmd_arg "--no-cache" cmd_arg run
             code 0 assert=
             code 0 != if err fail-test end
             "api" scratch-path cmd_new 300000 cmd_timeout run
@@ -56,9 +56,9 @@ test "no source and a result that is not an integer are errors"
     "0 0 res l2_eval_ex puti cr \"list-new\" ev" api-run
     code 0 assert=
     out lines
-    with sl in
-        sl @ 0 strlist_get "1" assert-str=
-        sl @ 1 strlist_get "1" assert-str=
+    let sl in
+        sl 0 strlist_get "1" assert-str=
+        sl 1 strlist_get "1" assert-str=
     end
 end
 
@@ -76,14 +76,14 @@ test "faults and underflow are errors"
     "\"1 0 /\" ev \"0 @\" ev \"drop\" ev \"word deep 1 + deep 1 + end 0 deep\" ev \"2 3 +\" ev" api-run
     code 0 assert=
     out lines
-    with sl in
-        sl @ strlist_len 10 assert=
-        sl @ 0 strlist_get "1" assert-str=
-        sl @ 2 strlist_get "1" assert-str=
-        sl @ 4 strlist_get "1" assert-str=
-        sl @ 6 strlist_get "1" assert-str=
-        sl @ 8 strlist_get "0" assert-str=
-        sl @ 9 strlist_get "5" assert-str=
+    let sl in
+        sl strlist_len 10 assert=
+        sl 0 strlist_get "1" assert-str=
+        sl 2 strlist_get "1" assert-str=
+        sl 4 strlist_get "1" assert-str=
+        sl 6 strlist_get "1" assert-str=
+        sl 8 strlist_get "0" assert-str=
+        sl 9 strlist_get "5" assert-str=
     end
 end
 

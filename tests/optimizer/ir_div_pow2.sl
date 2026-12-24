@@ -30,14 +30,14 @@ word mpos dup 0 < if drop 0 else -16 % end end noinline
 #both [* | x] -> [* | v]
 word both dup 8 % swap 8 / + end noinline
 #many [*, a, b, c, d, e | f] -> [* | v]
-word many with a b c d e f in a @ 8 % b @ 4 % + c @ -2 % + d @ 16 / + e @ -4 / + f @ 32 % + a @ * b @ + c @ + d @ + e @ + f @ + end end noinline
+word many let a b c d e f in a 8 % b 4 % + c -2 % + d 16 / + e -4 / + f 32 % + a * b + c + d + e + f + end end noinline
 #t [* | x] -> [*]
 word t
-    with x in
-        x @ m8 puti 32 putc x @ m2 puti 32 putc x @ mn8 puti 32 putc x @ dn8 puti 32 putc
-        x @ dn2 puti 32 putc x @ mn2 puti 32 putc x @ dbig puti 32 putc x @ mbig puti 32 putc
-        x @ mhuge puti 32 putc x @ dpos puti 32 putc x @ mpos puti 32 putc x @ both puti 32 putc
-        x @ x @ 3 + x @ 5 - x @ 7 * x @ neg x @ 11 + many puti cr
+    let x in
+        x m8 puti 32 putc x m2 puti 32 putc x mn8 puti 32 putc x dn8 puti 32 putc
+        x dn2 puti 32 putc x mn2 puti 32 putc x dbig puti 32 putc x mbig puti 32 putc
+        x mhuge puti 32 putc x dpos puti 32 putc x mpos puti 32 putc x both puti 32 putc
+        x x 3 + x 5 - x 7 * x neg x 11 + many puti cr
     end
 end
 #main [*] -> [* | code]

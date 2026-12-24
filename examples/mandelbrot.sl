@@ -65,8 +65,8 @@ end
 #lerp [*, lo, hi, i | n] -> [* | x]
 # The i-th of n evenly spaced doubles from lo to hi (both included).
 word lerp
-    with lo hi i n in
-        hi @ lo @ f- i @ int>float f* n @ 1 - int>float f/ lo @ f+
+    let lo hi i n in
+        hi lo f- i int>float f* n 1 - int>float f/ lo f+
     end
 end
 

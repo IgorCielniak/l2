@@ -65,20 +65,20 @@ end
 test-each "the checks" ( "nasm" "--debug" ) ( "native" "--stack-guard" )
     with b bn f fn in
         "checked" f @ fn @ " --crash-handler --check-dstack --backend " str_cat b @ bn @ str_cat build
-        with e en in
-            e @ en @ "" run-with
+        let e en in
+            e en "" run-with
             rc 0 assert= out "5\n" assert-str= err "" assert-str=
-            e @ en @ "a" run-with
+            e en "a" run-with
             rc 136 assert=
             err "error: arithmetic error in word boom" assert-contains
             err "called from main" assert-contains
-            e @ en @ "a b" run-with
+            e en "a b" run-with
             rc 139 assert=
             err "segmentation fault (data stack overflow) in word grow" assert-contains
-            e @ en @ "a b c" run-with
+            e en "a b c" run-with
             rc 139 assert=
             err "(return stack overflow or data stack underflow) in word rgrow" assert-contains
-            e @ en @ "a b c d" run-with
+            e en "a b c d" run-with
             rc 134 assert= err "error: data stack underflow in word: takes3\n" assert-str=
         end
     end
@@ -88,11 +88,11 @@ test "--crash-handler alone guards the stacks"
     # (its tables sat below the data stack, which an unguarded overflow
     # wrote over: the report was garbage)
     "plain" "--crash-handler" build
-    with e en in
-        e @ en @ "a b" run-with
+    let e en in
+        e en "a b" run-with
         rc 139 assert=
         err "error: segmentation fault (data stack overflow) in word grow\n  called from grow\n" assert-contains
-        e @ en @ "a b c" run-with
+        e en "a b c" run-with
         rc 139 assert=
         err "(return stack overflow or data stack underflow) in word rgrow" assert-contains
     end
@@ -123,26 +123,26 @@ word worker
 end
 word main argc 1 - &worker swap thread_spawn thread_join drop 0 end
 " write-scratch
-    with s sn in
+    let s sn in
         "t" scratch-path
-        with e en in
-            l2s s @ sn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache --crash-handler --stack-guard" args run
+        let e en in
+            l2s s sn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache --crash-handler --stack-guard" args run
             "compiling t.sl" ok
-            e @ en @ "a" run-with
+            e en "a" run-with
             rc 136 assert=
             err "error: arithmetic error in word boom\n  called from worker\n" assert-contains
             err "error:" count_of 1 assert=
-            e @ en @ "a b" run-with
+            e en "a b" run-with
             rc 139 assert=
             err "(data stack overflow) in word grow" assert-contains
             # (the thread's 64 KiB, less the 64 bytes threads.sl keeps free
             # above its top: optimized code may read a cell or two above an
             # empty stack)
             err "data stack: 8184 cells" assert-contains
-            e @ en @ "a b c" run-with
+            e en "a b c" run-with
             rc 139 assert=
             err "(return stack overflow or data stack underflow) in word rgrow" assert-contains
-            e @ en @ "a b c d" run-with
+            e en "a b c d" run-with
             rc 139 assert=
             err "error: segmentation fault in word ngrow" assert-contains
         end

@@ -52,14 +52,14 @@ end
 #__sma_hput [*, ptr | index] -> [*]
 # Records ptr's entry in the first slot of its probe that is not taken.
 word __sma_hput
-    with p idx in
-        p @ __sma_hhome
+    let p idx in
+        p __sma_hhome
         with s in
             while __sma_hash @ s @ 8 * + @ 0 > do
                 s s @ 1 + __sma_hash 8 + @ 1 - band !
             end
             __sma_hash @ s @ 8 * + dup @ 0 == if __sma_hash 16 + dup @ 1 + ! end
-            idx @ 1 + !
+            idx 1 + !
         end
     end
 end
@@ -130,13 +130,13 @@ word __salloc
     end
     __sma_hcheck
     dup alloc
-    with size p in
+    let size p in
         __sma_blocks @ __sma_entry
-        dup p @ !
-        8 + size @ !
-        p @ __sma_blocks @ __sma_hput
+        dup p !
+        8 + size !
+        p __sma_blocks @ __sma_hput
         1 __sma_blocks+!
-        p @
+        p
     end
 end
 
@@ -153,13 +153,13 @@ end noinline
 word __sfree
     __sma_hfind
     dup 0 < if drop ret end          # not a block of ours
-    with i in
-        i @ __sma_entry dup @ __sma_hdel dup @ swap 8 + @ free
+    let i in
+        i __sma_entry dup @ __sma_hdel dup @ swap 8 + @ free
         -1 __sma_blocks+!
         # the last entry takes its place
-        i @ __sma_blocks @ != if
-            __sma_blocks @ __sma_entry @ __sma_hprobe 8 * __sma_hash @ + i @ 1 + !
-            i @ __sma_entry __sma_blocks @ __sma_entry 16 memcpy 2drop
+        i __sma_blocks @ != if
+            __sma_blocks @ __sma_entry @ __sma_hprobe 8 * __sma_hash @ + i 1 + !
+            i __sma_entry __sma_blocks @ __sma_entry 16 memcpy 2drop
         end
         __sma_blocks @ 0 == if
             __sma_hfree
@@ -187,14 +187,14 @@ word __srealloc
     swap __sma_hfind
     dup 0 < if 2drop 0 ret end
     __sma_hcheck
-    with new idx in
-        idx @ __sma_entry
-        with e in
-            e @ @ __sma_hdel
-            e @ @ e @ 8 + @ new @ realloc
-            e @ over !
-            new @ e @ 8 + swap !
-            dup idx @ __sma_hput
+    let new idx in
+        idx __sma_entry
+        let e in
+            e @ __sma_hdel
+            e @ e 8 + @ new realloc
+            e over !
+            new e 8 + swap !
+            dup idx __sma_hput
         end
     end
 end

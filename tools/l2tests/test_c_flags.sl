@@ -71,21 +71,21 @@ word tfile file_read not if 2drop "" ret end py-text end
 # The text, with the scratch directory and the root written as <dir> and
 # <root>, is the one recorded under KEY.
 word recorded
-    with k kn t tn in
-        "test_c_flags" k @ kn @ t @ tn @ scratch "<dir>" replace rel-root golden
+    let k kn t tn in
+        "test_c_flags" k kn t tn scratch "<dir>" replace rel-root golden
     end
 end
 
 #last-lines [*, addr, len | n] -> [* | sl]
 # The last n lines of the text (fewer when it has fewer).
 word last-lines
-    with a an n in
-        a @ an @ py-splitlines
-        with sl in
+    let a an n in
+        a an py-splitlines
+        let sl in
             strlist_new
-            sl @ strlist_len n @ - 0 max sl @ strlist_len
-            with from to in
-                to @ from @ - upto from @ + sl @ swap strlist_get strlist_push end
+            sl strlist_len n - 0 max sl strlist_len
+            let from to in
+                to from - upto from + sl swap strlist_get strlist_push end
             end
         end
     end
@@ -94,11 +94,11 @@ end
 #line-count [*, addr, len, line | line_len] -> [* | n]
 # How many lines of the text are the line.
 word line-count
-    with a an l ln in
+    let a an l ln in
         0
-        a @ an @ py-splitlines
-        with sl in
-            sl @ strlist_len upto sl @ swap strlist_get l @ ln @ streq if 1 + end end
+        a an py-splitlines
+        let sl in
+            sl strlist_len upto sl swap strlist_get l ln streq if 1 + end end
         end
     end
 end
@@ -121,9 +121,9 @@ end
 # Whether the file starts as an ELF file does (\x7fELF).
 word elf?
     file_read not if 2drop 0 ret end
-    with a n in
-        n @ 4 >=
-        a @ c@ 127 == and a @ 1 + c@ 69 == and a @ 2 + c@ 76 == and a @ 3 + c@ 70 == and
+    let a n in
+        n 4 >=
+        a c@ 127 == and a 1 + c@ 69 == and a 2 + c@ 76 == and a 3 + c@ 70 == and
     end
 end
 
@@ -138,29 +138,29 @@ test "commented-out options"
     # takes; after `--` the program gets the argument as it is.
     "args.sl" args-program write-scratch
     "prog" scratch-path "other" scratch-path
-    with src srcn prog progn other othern in
-        compile src @ srcn @ cmd_arg "--/help" cmd_arg "-/o" cmd_arg other @ othern @ cmd_arg
+    let src srcn prog progn other othern in
+        compile src srcn cmd_arg "--/help" cmd_arg "-/o" cmd_arg other othern cmd_arg
         "--/emit-asm" cmd_arg "--/temp-dir" cmd_arg "zz" scratch-path cmd_arg "--/bogus" cmd_arg
-        "--/dump-cfg" cmd_arg "c.dot" scratch-path cmd_arg "-o" cmd_arg prog @ progn @ cmd_arg
+        "--/dump-cfg" cmd_arg "c.dot" scratch-path cmd_arg "-o" cmd_arg prog progn cmd_arg
         "--run" cmd_arg temp-dir "--" cmd_arg "--/x" cmd_arg "y" cmd_arg run
         assert-ok
         tout 2 last-lines "\n" join "--/x\ny" assert-str=
-        prog @ progn @ exists? assert-true
-        other @ othern @ exists? assert-false
+        prog progn exists? assert-true
+        other othern exists? assert-false
         "zz" scratch-path exists? assert-false
         "c.dot" scratch-path exists? assert-false
         tout "usage:" assert-not-contains
         # (an option's value is never a comment: --ct-argv --/x gives "--/x")
-        compile src @ srcn @ cmd_arg "--ct-run-main" cmd_arg "--no-artifact" cmd_arg
+        compile src srcn cmd_arg "--ct-run-main" cmd_arg "--no-artifact" cmd_arg
         "--ct-argv" cmd_arg "--/x" cmd_arg "--/ct-argv" cmd_arg "z" cmd_arg temp-dir run
         assert-ok
         tout first-line "--/x" assert-str=
         tout "z" line-count 0 assert=
         # (a value given with = goes with its option; an attached one too)
-        compile src @ srcn @ cmd_arg "--/temp-dir=x" cmd_arg "-/o" other @ othern @ str_cat cmd_arg
-        "-o" cmd_arg prog @ progn @ cmd_arg temp-dir run
+        compile src srcn cmd_arg "--/temp-dir=x" cmd_arg "-/o" other othern str_cat cmd_arg
+        "-o" cmd_arg prog progn cmd_arg temp-dir run
         assert-ok
-        other @ othern @ exists? assert-false
+        other othern exists? assert-false
     end
 end
 
@@ -182,22 +182,22 @@ word loopy begin dup 0 == if drop break end 1 - again end
 word main 5 helper puti cr 0 if \"yes\" puts else \"no\" puts end 3 loopy 0 end
 " write-scratch
     "c.dot" scratch-path
-    with src srcn dot dotn in
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--dump-cfg" cmd_arg dot @ dotn @ cmd_arg
+    let src srcn dot dotn in
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "--dump-cfg" cmd_arg dot dotn cmd_arg
         temp-dir run
-        tout "[info] wrote " dot @ dotn @ str_cat assert-contains
-        "dump_cfg" dot @ dotn @ tfile labels recorded
+        tout "[info] wrote " dot dotn str_cat assert-contains
+        "dump_cfg" dot dotn tfile labels recorded
     end
 end
 
 test "--dump-cfg=FILE"
     "cfg.sl" "import stdlib.sl\nword main 0 if 1 else 2 end drop 0 end\n" write-scratch
     "c.dot" scratch-path
-    with src srcn dot dotn in
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--dump-cfg=" dot @ dotn @ str_cat cmd_arg
+    let src srcn dot dotn in
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "--dump-cfg=" dot dotn str_cat cmd_arg
         temp-dir run
         assert-ok
-        dot @ dotn @ file_read assert-true "digraph" assert-contains
+        dot dotn file_read assert-true "digraph" assert-contains
     end
 end
 
@@ -208,15 +208,15 @@ macro b () `c` emit ;
 macro c () `1` emit ;
 word main a puti cr 0 end
 " write-scratch
-    with src srcn in
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--macro-expansion-limit" cmd_arg "2" cmd_arg
+    let src srcn in
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "--macro-expansion-limit" cmd_arg "2" cmd_arg
         temp-dir run
         rc 0 assert!=
         "macro_expansion_limit" terr recorded
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--macro-expansion-limit" cmd_arg "3" cmd_arg
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "--macro-expansion-limit" cmd_arg "3" cmd_arg
         temp-dir run
         rc 0 assert=
-        compile src @ srcn @ cmd_arg "--macro-expansion-limit" cmd_arg "0" cmd_arg temp-dir run
+        compile src srcn cmd_arg "--macro-expansion-limit" cmd_arg "0" cmd_arg temp-dir run
         terr ">= 1" assert-contains
     end
 end
@@ -237,20 +237,20 @@ end
 
 # L2_CHECK_RSTACK's value is trimmed; 0, no and empty mean off.
 test-each "L2_CHECK_RSTACK" ( " 0" 0 ) ( "no " 0 ) ( "" 0 ) ( "   " 0 ) ( "1" 1 ) ( " yes " 1 )
-    with v vn on in
-        l2s 300000 cmd_timeout "L2_CHECK_RSTACK" v @ vn @ cmd_env
+    let v vn on in
+        l2s 300000 cmd_timeout "L2_CHECK_RSTACK" v vn cmd_env
         "tests/general/hello.sl" root-path cmd_arg "--no-cache --emit-asm -o -" args run
-        tout "__rstack_fail" contains? on @ assert=
+        tout "__rstack_fail" contains? on assert=
     end
 end
 
 test "a program without main"
     "nomain.sl" "import stdlib.sl\nword helper 1 end\n" write-scratch
-    with src srcn in
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg temp-dir run
+    let src srcn in
+        compile src srcn cmd_arg "--no-artifact" cmd_arg temp-dir run
         rc 0 assert!=
         "missing_main" terr recorded
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--artifact" cmd_arg "shared" cmd_arg
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "--artifact" cmd_arg "shared" cmd_arg
         temp-dir run
         rc 0 assert=
     end
@@ -261,14 +261,14 @@ end
 # to it); an :asm word's label is checked too.
 test "two words of one label"
     "clash.sl" "import stdlib.sl\nword a- 1 end noinline\nword a_2d 2 end noinline\nword main a- puti a_2d puti cr 0 end\n" write-scratch
-    with src srcn in
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--no-cache" cmd_arg temp-dir run
+    let src srcn in
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "--no-cache" cmd_arg temp-dir run
         rc 0 assert!=
         terr "error[emission-symbol-collision]: words 'a-' and 'a_2d' have the same label w_a_2d; rename one" assert-contains
     end
     "clash2.sl" "import stdlib.sl\n:asm b? { sub r12, 8\n mov qword [r12], 3 } ;\nword b_3f 4 end noinline\nword main b? puti b_3f puti cr 0 end\n" write-scratch
-    with src srcn in
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--no-cache" cmd_arg temp-dir run
+    let src srcn in
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "--no-cache" cmd_arg temp-dir run
         rc 0 assert!=
         terr "words 'b?' and 'b_3f' have the same label w_b_3f" assert-contains
     end
@@ -279,11 +279,11 @@ end
 test-each "an object into its temp dir" ( "build/obj.o" ) ( "other.o" )
     scratch-path
     "obj.sl" "import stdlib.sl\nword f 1 end\n" write-scratch
-    with o on src srcn in
-        compile src @ srcn @ cmd_arg "--artifact" cmd_arg "obj" cmd_arg "-o" cmd_arg o @ on @ cmd_arg
+    let o on src srcn in
+        compile src srcn cmd_arg "--artifact" cmd_arg "obj" cmd_arg "-o" cmd_arg o on cmd_arg
         temp-dir run
         assert-ok
-        o @ on @ elf? assert-true
+        o on elf? assert-true
     end
 end
 
@@ -324,10 +324,10 @@ word main \"hi\" puts \"hi\" puts 0 end
         end
     end
     "ext.sl" "import stdlib.sl\nextern long labs(long x)\nword main labs drop 0 end\n" write-scratch
-    with bad badn in
-        compile bad @ badn @ cmd_arg "--no-artifact" cmd_arg temp-dir run
+    let bad badn in
+        compile bad badn cmd_arg "--no-artifact" cmd_arg temp-dir run
         terr "[extern-type-check]" assert-contains
-        compile bad @ badn @ cmd_arg "--no-artifact" cmd_arg "--no-extern-type-check" cmd_arg temp-dir run
+        compile bad badn cmd_arg "--no-artifact" cmd_arg "--no-extern-type-check" cmd_arg temp-dir run
         terr "[extern-type-check]" assert-not-contains
     end
 end
@@ -359,20 +359,20 @@ test "--help"
     # Every option it lists is one the compiler takes.
     "help.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
     tout help-options
-    with src srcn sl in
-        sl @ strlist_len 0 assert>
-        sl @ strlist_len upto
-            sl @ swap strlist_get
-            with o on in
+    let src srcn sl in
+        sl strlist_len 0 assert>
+        sl strlist_len upto
+            sl swap strlist_get
+            let o on in
                 # (--repl and --watch run until stopped)
-                o @ on @ "-h" streq o @ on @ "--help" streq or
-                o @ on @ "--repl" streq or o @ on @ "--watch" streq or not if
+                o on "-h" streq o on "--help" streq or
+                o on "--repl" streq or o on "--watch" streq or not if
                     # In the scratch directory: an option taking a path
                     # writes "1" there.
-                    scratch l2s-in 120000 cmd_timeout src @ srcn @ cmd_arg o @ on @ cmd_arg
+                    scratch l2s-in 120000 cmd_timeout src srcn cmd_arg o on cmd_arg
                     "1" cmd_arg "--no-artifact" cmd_arg temp-dir run
                     terr "unknown option" contains? if
-                        o @ on @ ": " str_cat terr str_cat "" assert-str=
+                        o on ": " str_cat terr str_cat "" assert-str=
                     end
                 end
             end
@@ -384,12 +384,12 @@ end
 # Adds the parts of the text between semicolons as arguments.
 word semi-args
     59 split_char
-    with cmd sl in
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get
-            dup if cmd @ -rot cmd_arg drop else 2drop end
+    let cmd sl in
+        sl strlist_len for
+            sl sl strlist_len r@ - strlist_get
+            dup if cmd -rot cmd_arg drop else 2drop end
         end
-        cmd @
+        cmd
     end
 end
 
@@ -427,12 +427,12 @@ test-each "options that cannot be used together"
     ( "--fast-build;-O2" "[error] --fast-build cannot be used with -O2: --fast-build compiles without optimizations" )
     ( "-O3;--fast-build" "[error] --fast-build cannot be used with -O3: --fast-build compiles without optimizations" )
     ( "--fast-build;-O0;-O1" "[error] --fast-build cannot be used with -O1: --fast-build compiles without optimizations" )
-    with aa an ma mn in
+    let aa an ma mn in
         "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
-        with src srcn in
-            compile src @ srcn @ cmd_arg aa @ an @ semi-args temp-dir run
+        let src srcn in
+            compile src srcn cmd_arg aa an semi-args temp-dir run
             rc 2 assert=
-            terr ma @ mn @ assert-contains
+            terr ma mn assert-contains
         end
     end
 end
@@ -447,21 +447,21 @@ test-each "values an option refuses"
     ( "--bogus" 2 "[error] unknown option: --bogus (l2s --help lists them)" )
     ( "-Q" 2 "[error] unknown option: -Q (l2s --help lists them)" )
     ( "more.sl" 2 "[error] more than one input file" )
-    with aa an st ma mn in
+    let aa an st ma mn in
         "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
-        with src srcn in
-            compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg aa @ an @ semi-args temp-dir run
-            rc st @ assert=
-            terr ma @ mn @ assert-contains
+        let src srcn in
+            compile src srcn cmd_arg "--no-artifact" cmd_arg aa an semi-args temp-dir run
+            rc st assert=
+            terr ma mn assert-contains
         end
     end
 end
 
 test-each "options that can be used together" ( "--script;--no-artifact" ) ( "--strip;--artifact;shared;--no-artifact" ) ( "-lm;--artifact;shared;--no-artifact" ) ( "--debug;--artifact;obj;--no-artifact" ) ( "--force;--no-cache;--no-artifact" ) ( "--c-abi;--artifact;module;--no-artifact" )
-    with aa an in
+    let aa an in
         "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
-        with src srcn in
-            compile src @ srcn @ cmd_arg aa @ an @ semi-args temp-dir run
+        let src srcn in
+            compile src srcn cmd_arg aa an semi-args temp-dir run
             assert-ok
         end
     end
@@ -476,18 +476,18 @@ test-each "-v levels"
     ( "-vvvvv" 2 "[error] -v takes a level from 0 to 4 (got 5)" )
     ( "-vx" 2 "[error] argument -v/--verbose: invalid int value: 'x'" )
     ( "-/v;2" 0 "" )
-    with aa an st ma mn in
+    let aa an st ma mn in
         "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
-        with src srcn in
-            compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg aa @ an @ semi-args temp-dir run
-            rc st @ assert=
-            mn @ if terr ma @ mn @ assert-contains else terr "[v1]" assert-not-contains end
+        let src srcn in
+            compile src srcn cmd_arg "--no-artifact" cmd_arg aa an semi-args temp-dir run
+            rc st assert=
+            mn if terr ma mn assert-contains else terr "[v1]" assert-not-contains end
             # (--no-cache's run: the levels' lines; -vN's level only, not one above it)
-            st @ 0 == mn @ 0 > and if
-                ma @ 2 + c@ '0' -
-                with lv in
-                    "[v" lv @ 1 + int>s str_cat "]" str_cat
-                    with xa xn in terr xa @ xn @ assert-not-contains end
+            st 0 == mn 0 > and if
+                ma 2 + c@ '0' -
+                let lv in
+                    "[v" lv 1 + int>s str_cat "]" str_cat
+                    let xa xn in terr xa xn assert-not-contains end
                 end
             end
         end
@@ -511,11 +511,11 @@ end
 word dir-text
     2dup exists? not if 2drop "" ret end
     listdir
-    with dl in
+    let dl in
         strlist_new
-        dl @ dl_len upto dl @ swap dl_name strlist_push end
+        dl dl_len upto dl swap dl_name strlist_push end
         strlist_sort "\n" join
-        dl @ dl_free
+        dl dl_free
     end
 end
 
@@ -560,8 +560,8 @@ test "--docs FILE"
     "d/lib.sl" "#bye [*] -> [*]\n# Says goodbye.\nword bye end\n" write-scratch 2drop
     "d/main.sl" "import ./lib.sl\nimport str.sl\n#hello [* | x] -> [* | y]\n# Says hello.\nword hello 1 + end\n#__inner [*] -> [*]\n# Its own.\nword __inner end\n"
     write-scratch
-    with src srcn in
-        compile src @ srcn @ cmd_arg "--docs" cmd_arg temp-dir run
+    let src srcn in
+        compile src srcn cmd_arg "--docs" cmd_arg temp-dir run
         assert-ok
         tout "hello                    [* | x] -> [* | y]  [" assert-contains
         tout "bye " assert-contains
@@ -571,11 +571,11 @@ test "--docs FILE"
         tout "json_parse" assert-not-contains
         tout "__inner" assert-not-contains
         tout "__" assert-not-contains
-        compile src @ srcn @ cmd_arg "--docs-query" cmd_arg "goodbye" cmd_arg temp-dir run
+        compile src srcn cmd_arg "--docs-query" cmd_arg "goodbye" cmd_arg temp-dir run
         tout "bye " assert-contains
         tout "hello " assert-not-contains
         # (but for a query of them)
-        compile src @ srcn @ cmd_arg "--docs-query" cmd_arg "__in" cmd_arg temp-dir run
+        compile src srcn cmd_arg "--docs-query" cmd_arg "__in" cmd_arg temp-dir run
         tout "__inner " assert-contains
     end
     compile "nosuch.sl" cmd_arg "--docs" cmd_arg temp-dir run
@@ -593,28 +593,28 @@ test-each "print-and-exit options win"
     ( "--check-integrity;--explain;lexer-invalid-escape" "lexer-invalid-escape\n" )
     ( "--docs-query;str_cat;--check-integrity" "ok\n" )
     ( "--clean;--docs-query;str_cat;-o;x" "str_cat " )
-    with aa an ea en in
-        compile aa @ an @ semi-args temp-dir run
+    let aa an ea en in
+        compile aa an semi-args temp-dir run
         assert-ok
-        tout ea @ en @ assert-starts-with
+        tout ea en assert-starts-with
     end
 end
 
 test "-O: the last one counts"
     "ol.sl" "import stdlib.sl\nword sq dup * end\nword main 3 sq puti cr 0 end\n" write-scratch
-    with src srcn in
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--no-cache" cmd_arg "-O0" cmd_arg "-O3" cmd_arg
+    let src srcn in
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "--no-cache" cmd_arg "-O0" cmd_arg "-O3" cmd_arg
         "--ir-report" cmd_arg temp-dir run
         assert-ok
         terr "[ir] sq: compiled" assert-contains
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--no-cache" cmd_arg "-O3" cmd_arg "-O0" cmd_arg
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "--no-cache" cmd_arg "-O3" cmd_arg "-O0" cmd_arg
         "--ir-report" cmd_arg temp-dir run
         assert-ok
         terr "[ir]" assert-not-contains
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "-O4" cmd_arg temp-dir run
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "-O4" cmd_arg temp-dir run
         terr "unknown option: -O4" assert-contains
         # (--fast-build with -O0 after a level: no optimizations either way)
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "-O2" cmd_arg "-O0" cmd_arg "--fast-build" cmd_arg
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "-O2" cmd_arg "-O0" cmd_arg "--fast-build" cmd_arg
         temp-dir run
         assert-ok
     end
@@ -624,14 +624,14 @@ end
 # as at -O2 (the SSA form does not take the caller: it would end the copy
 # alone).
 test-each "an inline word's ret returns from its caller" ( "-O2" ) ( "-O3" )
-    with oa on in
+    let oa on in
         "iret.sl" "import stdlib.sl\ninline word w0 dup 1 == if drop 5 ret end drop 7 end\nword main 1 w0 puti cr 2 w0 puti cr 0 end\n" write-scratch
-        with src srcn in
-            compile src @ srcn @ cmd_arg oa @ on @ cmd_arg "--no-cache" cmd_arg "--ir-report" cmd_arg
-            "-o" cmd_arg "iret" on @ 1 - oa @ 1 + swap str_cat scratch-path cmd_arg temp-dir run
+        let src srcn in
+            compile src srcn cmd_arg oa on cmd_arg "--no-cache" cmd_arg "--ir-report" cmd_arg
+            "-o" cmd_arg "iret" on 1 - oa 1 + swap str_cat scratch-path cmd_arg temp-dir run
             assert-ok
-            oa @ on @ "-O3" streq if terr "main: not compiled: calls the inline word w0, whose ret returns from its caller" assert-contains end
-            "iret" on @ 1 - oa @ 1 + swap str_cat scratch-path cmd_new 60000 cmd_timeout run
+            oa on "-O3" streq if terr "main: not compiled: calls the inline word w0, whose ret returns from its caller" assert-contains end
+            "iret" on 1 - oa 1 + swap str_cat scratch-path cmd_new 60000 cmd_timeout run
             rc 5 assert=
             tout "" assert-str=
         end
@@ -644,13 +644,13 @@ test-each "--hot-words without inlining"
     ( "-O0" "[error] --hot-words cannot be used with -O0: -O0 does no inlining" )
     ( "--no-auto-inline" "[error] --hot-words cannot be used with --no-auto-inline: --no-auto-inline turns inlining off" )
     ( "-O0;-O2" "" )
-    with aa an ma mn in
+    let aa an ma mn in
         "ol.sl" "import stdlib.sl\nword sq dup * end\nword main 3 sq puti cr 0 end\n" write-scratch
         "hot.txt" "sq\n" write-scratch
-        with src srcn hot hotn in
-            compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--hot-words" cmd_arg hot @ hotn @ cmd_arg
-            aa @ an @ semi-args temp-dir run
-            mn @ if rc 2 assert= terr ma @ mn @ assert-contains else assert-ok end
+        let src srcn hot hotn in
+            compile src srcn cmd_arg "--no-artifact" cmd_arg "--hot-words" cmd_arg hot hotn cmd_arg
+            aa an semi-args temp-dir run
+            mn if rc 2 assert= terr ma mn assert-contains else assert-ok end
         end
     end
 end
@@ -661,14 +661,14 @@ end
 test "--help OPTION"
     compile "--help" cmd_arg run
     tout help-options
-    with sl in
-        sl @ strlist_len upto
-            sl @ swap strlist_get
-            with o on in
-                compile "--help" cmd_arg o @ on @ cmd_arg run
-                o @ on @ ": " str_cat rc int>str str_cat o @ on @ ": 0" str_cat assert-str=
+    let sl in
+        sl strlist_len upto
+            sl swap strlist_get
+            let o on in
+                compile "--help" cmd_arg o on cmd_arg run
+                o on ": " str_cat rc int>str str_cat o on ": 0" str_cat assert-str=
                 tout "examples:\n" assert-contains
-                tout 2dup "\n" index_of 0 max nip o @ on @ index_of 0 >= assert-true
+                tout 2dup "\n" index_of 0 max nip o on index_of 0 >= assert-true
             end
         end
     end
@@ -688,22 +688,22 @@ end
 # fail it only with --Werror.
 test "--check is strict"
     "cu.sl" "import stdlib.sl\nword g nosuch end\nword main 0 end\n" write-scratch
-    with src srcn in
-        compile src @ srcn @ cmd_arg "--check" cmd_arg temp-dir run
+    let src srcn in
+        compile src srcn cmd_arg "--check" cmd_arg temp-dir run
         rc 1 assert=
         terr "'g' refers to unknown word 'nosuch'" assert-contains
     end
     "cr.sl" "import stdlib.sl\nword g 1 >r end\nword main 0 end\n" write-scratch
-    with src srcn in
-        compile src @ srcn @ cmd_arg "--check" cmd_arg temp-dir run
+    let src srcn in
+        compile src srcn cmd_arg "--check" cmd_arg temp-dir run
         assert-ok
         terr "word 'g' leaves 1 extra cells on the return stack" assert-contains
-        compile src @ srcn @ cmd_arg "--check" cmd_arg "--Werror" cmd_arg temp-dir run
+        compile src srcn cmd_arg "--check" cmd_arg "--Werror" cmd_arg temp-dir run
         rc 1 assert=
     end
     "cs.sl" "import stdlib.sl\n#g [*, x | y] -> [*]\nword g drop end\nword main 0 end\n" write-scratch
-    with src srcn in
-        compile src @ srcn @ cmd_arg "--check" cmd_arg temp-dir run
+    let src srcn in
+        compile src srcn cmd_arg "--check" cmd_arg temp-dir run
         assert-ok
         terr "word 'g' has the comment [2 in] -> [0 out] (net -2) but its net effect is -1" assert-contains
     end
@@ -711,23 +711,23 @@ end
 
 test "--run and refusals"
     "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
-    with src srcn in
-        compile src @ srcn @ cmd_arg "-o" cmd_arg "prog" scratch-path cmd_arg "--run" cmd_arg temp-dir run
+    let src srcn in
+        compile src srcn cmd_arg "-o" cmd_arg "prog" scratch-path cmd_arg "--run" cmd_arg temp-dir run
         assert-ok
         tout "42" assert-contains
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--run" cmd_arg temp-dir run
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "--run" cmd_arg temp-dir run
         terr "--no-artifact" assert-contains
-        compile src @ srcn @ cmd_arg "--artifact" cmd_arg "shared" cmd_arg "--dbg" cmd_arg temp-dir run
+        compile src srcn cmd_arg "--artifact" cmd_arg "shared" cmd_arg "--dbg" cmd_arg temp-dir run
         terr "--artifact exe" assert-contains
         # The program's exit status is the build's, and `--` passes it
         # arguments.
         "status.sl" "import stdlib.sl\nword main argc puti cr 7 end\n" write-scratch
-        with st stn in
-            compile st @ stn @ cmd_arg "-o" cmd_arg "status" scratch-path cmd_arg "--run" cmd_arg
+        let st stn in
+            compile st stn cmd_arg "-o" cmd_arg "status" scratch-path cmd_arg "--run" cmd_arg
             temp-dir "--" cmd_arg "a" cmd_arg "b" cmd_arg run
             rc 7 assert=
             tout trim 1 last-lines "" join "3" assert-str=
-            compile st @ stn @ cmd_arg "--script" cmd_arg temp-dir "--" cmd_arg "x" cmd_arg run
+            compile st stn cmd_arg "--script" cmd_arg temp-dir "--" cmd_arg "x" cmd_arg run
             rc 7 assert=
             tout trim "2" assert-str=
         end
@@ -735,12 +735,12 @@ test "--run and refusals"
         # --ct-run-main names it under --leak-check, never the build's
         # temporary file)
         "argv0.sl" "import stdlib.sl\nword main 0 arg puts 0 end\n" write-scratch
-        with av avn in
+        let av avn in
             "sub" scratch-path mkdir_p drop
-            compile av @ avn @ cmd_arg "-o" cmd_arg "sub/../a0" scratch-path cmd_arg "--run" cmd_arg temp-dir run
+            compile av avn cmd_arg "-o" cmd_arg "sub/../a0" scratch-path cmd_arg "--run" cmd_arg temp-dir run
             assert-ok
             tout trim 1 last-lines "" join "a0" scratch-path assert-str=
-            compile av @ avn @ cmd_arg "-o" cmd_arg "a0" scratch-path cmd_arg "--leak-check" cmd_arg temp-dir run
+            compile av avn cmd_arg "-o" cmd_arg "a0" scratch-path cmd_arg "--leak-check" cmd_arg temp-dir run
             tout first-line "/a0" ends_with? assert-true
         end
         # --check-integrity, --docs, --check; --docs-serve (the Python
@@ -749,15 +749,15 @@ test "--run and refusals"
         tout "ok\n" assert-str=
         compile "--docs" cmd_arg "--docs-query" cmd_arg "puts" cmd_arg temp-dir run
         tout "puts" assert-contains
-        compile src @ srcn @ cmd_arg "--docs-serve" cmd_arg temp-dir run
+        compile src srcn cmd_arg "--docs-serve" cmd_arg temp-dir run
         rc 0 assert!=
         terr "unknown option: --docs-serve" assert-contains
-        compile src @ srcn @ cmd_arg "--check" cmd_arg temp-dir run
+        compile src srcn cmd_arg "--check" cmd_arg temp-dir run
         rc 0 assert=
         "a.out" scratch-path exists? assert-false
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--force-stdlib" cmd_arg temp-dir run
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "--force-stdlib" cmd_arg temp-dir run
         rc 0 assert!=
-        compile src @ srcn @ cmd_arg "--no-artifact" cmd_arg "--no-daemon" cmd_arg temp-dir run
+        compile src srcn cmd_arg "--no-artifact" cmd_arg "--no-daemon" cmd_arg temp-dir run
         rc 0 assert!=
     end
 end
@@ -778,11 +778,11 @@ test "an output in a directory that is not there"
     # The output's directory is made for every artifact and backend: ld,
     # ar and cp do not make it.
     "od.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
-    with s sn in
-        s @ sn @ "od1/a/x" "--artifact" "exe" build-into
-        s @ sn @ "od2/a/x.so" "--artifact" "shared" build-into
-        s @ sn @ "od3/a/x.a" "--artifact" "static" build-into
-        s @ sn @ "od4/a/x.o" "--artifact" "obj" build-into
-        "nasm" have? if s @ sn @ "od6/a/x" "--backend" "nasm" build-into end
+    let s sn in
+        s sn "od1/a/x" "--artifact" "exe" build-into
+        s sn "od2/a/x.so" "--artifact" "shared" build-into
+        s sn "od3/a/x.a" "--artifact" "static" build-into
+        s sn "od4/a/x.o" "--artifact" "obj" build-into
+        "nasm" have? if s sn "od6/a/x" "--backend" "nasm" build-into end
     end
 end

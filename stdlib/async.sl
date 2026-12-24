@@ -220,12 +220,12 @@ end
 word sched_new
     1 max
     80 alloc
-    with cap sched in
-        sched @ 40 + cap @ !
-        sched @ 16 + cap @ 8 * alloc !
-        sched @ 56 + cap @ 8 * alloc !
-        sched @ 64 + cap @ 8 * alloc !
-        sched @
+    let cap sched in
+        sched 40 + cap !
+        sched 16 + cap 8 * alloc !
+        sched 56 + cap 8 * alloc !
+        sched 64 + cap 8 * alloc !
+        sched
     end
 end
 
@@ -248,48 +248,48 @@ end
 #__sched_grow [* | sched] -> [* | sched]
 # Doubles the room for tasks.
 word __sched_grow
-    with sched in
-        sched @ sched_max_tasks
+    let sched in
+        sched sched_max_tasks
         dup 2 * 8 * alloc
-        with old_cap tasks in
-            tasks @ sched @ sched_tasks_ptr old_cap @ 8 * memcpy 2drop
-            sched @ sched_tasks_ptr old_cap @ 8 * free
-            sched @ 16 + tasks @ !
-            sched @ 56 + @ old_cap @ 8 * free
-            sched @ 64 + @ old_cap @ 8 * free
-            sched @ 56 + old_cap @ 16 * alloc !
-            sched @ 64 + old_cap @ 16 * alloc !
-            sched @ 40 + old_cap @ 2 * !
+        let old_cap tasks in
+            tasks sched sched_tasks_ptr old_cap 8 * memcpy 2drop
+            sched sched_tasks_ptr old_cap 8 * free
+            sched 16 + tasks !
+            sched 56 + @ old_cap 8 * free
+            sched 64 + @ old_cap 8 * free
+            sched 56 + old_cap 16 * alloc !
+            sched 64 + old_cap 16 * alloc !
+            sched 40 + old_cap 2 * !
         end
-        sched @
+        sched
     end
 end
 
 #sched_add [*, sched | task] -> [* | sched]
 # Adds a task, in the slot of a finished one when there is one.
 word sched_add
-    with sched task in
+    let sched task in
         -1
-        0 while dup sched @ sched_task_count < do
-            sched @ over sched_task task_status TASK_DONE == if
-                nip sched @ sched_task_count        # found = i; ends the loop
+        0 while dup sched sched_task_count < do
+            sched over sched_task task_status TASK_DONE == if
+                nip sched sched_task_count        # found = i; ends the loop
             else
                 1 +
             end
         end
         drop
         dup 0 >= if
-            sched @ over sched_task task_free
-            8 * sched @ sched_tasks_ptr + task @ !
+            sched over sched_task task_free
+            8 * sched sched_tasks_ptr + task !
         else
             drop
-            sched @ dup sched_task_count swap sched_max_tasks >= if
-                sched @ __sched_grow drop
+            sched dup sched_task_count swap sched_max_tasks >= if
+                sched __sched_grow drop
             end
-            sched @ sched_tasks_ptr sched @ sched_task_count 8 * + task @ !
-            sched @ dup @ 1 + !
+            sched sched_tasks_ptr sched sched_task_count 8 * + task !
+            sched dup @ 1 + !
         end
-        sched @
+        sched
     end
 end
 
@@ -437,10 +437,10 @@ end
 #_sched_any [*, sched | status] -> [* | bool]
 # 1 when some task has the given status.
 word _sched_any
-    with sched status in
+    let sched status in
         0
-        0 while dup sched @ sched_task_count < do
-            sched @ over sched_task task_status status @ == if
+        0 while dup sched sched_task_count < do
+            sched over sched_task task_status status == if
                 nip 1 swap
             end
             1 +
@@ -461,15 +461,15 @@ end
 # Polls the fds of the waiting tasks and makes the ready ones runnable.
 # Blocks when no task is ready to run.
 word __sched_poll
-    with sched in
+    let sched in
         # Gather a pollfd (fd, events) for each waiting task.
         0
-        0 while dup sched @ sched_task_count < do
-            sched @ over sched_task
+        0 while dup sched sched_task_count < do
+            sched over sched_task
             dup task_status TASK_WAITING == if
                 dup 56 + @ swap 64 + @ 32 shl bor
-                2 pick 8 * sched @ 56 + @ + swap !
-                over 8 * sched @ 64 + @ + over !
+                2 pick 8 * sched 56 + @ + swap !
+                over 8 * sched 64 + @ + over !
                 swap 1 + swap
             else
                 drop
@@ -478,13 +478,13 @@ word __sched_poll
         end
         drop
         dup 0 > if
-            with n in
-                sched @ TASK_READY _sched_any if 0 else -1 end
-                sched @ 56 + @ n @ rot syscall.poll drop
-                0 while dup n @ < do
-                    dup 8 * sched @ 56 + @ + @ 48 shr 65535 band
+            let n in
+                sched TASK_READY _sched_any if 0 else -1 end
+                sched 56 + @ n rot syscall.poll drop
+                0 while dup n < do
+                    dup 8 * sched 56 + @ + @ 48 shr 65535 band
                     0 != if
-                        sched @ over 8 * sched @ 64 + @ + @ sched_task
+                        sched over 8 * sched 64 + @ + @ sched_task
                         TASK_READY !
                     end
                     1 +
@@ -551,14 +551,14 @@ word async_sleep_ms
     dup 0 <= if drop yield ret end
     CLOCK_MONOTONIC 526336 syscall.timerfd_create
     dup 0 < if drop drop yield ret end
-    with ms fd in
+    let ms fd in
         # an itimerspec: no interval, then the first expiry
         tls TLS_SLEEP +
         dup 0 ! dup 8 + 0 !
-        dup 16 + ms @ 1000 / ! dup 24 + ms @ 1000 % 1000000 * !
-        fd @ 0 rot 0 syscall.timerfd_settime drop
-        fd @ await_readable
-        fd @ syscall.close drop
+        dup 16 + ms 1000 / ! dup 24 + ms 1000 % 1000000 * !
+        fd 0 rot 0 syscall.timerfd_settime drop
+        fd await_readable
+        fd syscall.close drop
     end
 end
 

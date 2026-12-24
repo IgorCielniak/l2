@@ -37,17 +37,17 @@ import blk.sl
 word pool_new
     8 max 7 + -8 band
     dup 32 * 72 + 4096 max 4095 + -4096 band
-    with osz cs in
-        cs @ alloc
+    let osz cs in
+        cs alloc
         dup 0 !
-        dup 8 + cs @ !
+        dup 8 + cs !
         dup 16 + 0 !
-        dup 24 + osz @ !
+        dup 24 + osz !
         dup 32 + over !
         dup 40 + over 72 + !
-        dup 48 + over cs @ + !
+        dup 48 + over cs + !
         dup 56 + 0 !
-        dup 64 + cs @ !
+        dup 64 + cs !
         16 +
     end
 end
@@ -64,40 +64,40 @@ word pool_object_size 8 + @ end
 # Starts a new chunk to carve objects from; the one after it is twice as
 # large (up to 1 MiB, or this one's size when that is larger).
 word __pool_grow
-    with p in
-        p @ 48 + @ alloc
-        dup p @ 16 + @ !
-        dup 8 + p @ 48 + @ !
-        p @ 16 + over !
-        p @ 24 + over 16 + !
-        p @ 32 + swap p @ 48 + @ + !
-        p @ 48 + @ dup 1048576 < if 2 * 1048576 min p @ 48 + swap ! else drop end
+    let p in
+        p 48 + @ alloc
+        dup p 16 + @ !
+        dup 8 + p 48 + @ !
+        p 16 + over !
+        p 24 + over 16 + !
+        p 32 + swap p 48 + @ + !
+        p 48 + @ dup 1048576 < if 2 * 1048576 min p 48 + swap ! else drop end
     end
 end
 
 #pool_alloc [* | pool] -> [* | addr]
 # An object: a released one when there is one, else a new one.
 word pool_alloc
-    with p in
-        p @ @ dup 0 != if
-            p @ over @ !
+    let p in
+        p @ dup 0 != if
+            p over @ !
         else
             drop
-            p @ 24 + @ p @ 8 + @ + p @ 32 + @ u> if p @ __pool_grow end
-            p @ 24 + @
-            p @ 24 + over p @ 8 + @ + !
+            p 24 + @ p 8 + @ + p 32 + @ u> if p __pool_grow end
+            p 24 + @
+            p 24 + over p 8 + @ + !
         end
-        p @ 40 + dup @ 1 + !
+        p 40 + dup @ 1 + !
     end
 end
 
 #pool_release [*, pool | addr] -> [*]
 # Gives an object from pool_alloc back to the pool.
 word pool_release
-    with p a in
-        a @ p @ @ !
-        p @ a @ !
-        p @ 40 + dup @ 1 - !
+    let p a in
+        a p @ !
+        p a !
+        p 40 + dup @ 1 - !
     end
 end
 
@@ -125,9 +125,9 @@ word __pool_free swap drop swap pool_release end
 
 #__pool_realloc [*, ptr, old, new | pool] -> [* | ptr']
 word __pool_realloc
-    with p o n a in
-        n @ a @ __pool_fit drop
-        p @
+    let p o n a in
+        n a __pool_fit drop
+        p
     end
 end
 

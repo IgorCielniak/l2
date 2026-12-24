@@ -11,14 +11,14 @@ import str.sl
 import fmt.sl
 word sh dup strbuf_str 34 putc write_buf 34 putc cr strbuf_free end
 word main
-  64 alloc with b in
-    b @ 255 16 4 uint>buf b @ - b @ swap write_buf 32 putc
-    b @ 0 10 0 uint>buf b @ - b @ swap write_buf 32 putc
-    b @ -1 10 0 uint>buf b @ - b @ swap write_buf 32 putc
-    b @ 5 2 8 uint>buf b @ - b @ swap write_buf 32 putc
-    b @ 35 36 0 uint>buf b @ - b @ swap write_buf 32 putc
-    b @ 7 10 99 uint>buf b @ - puti cr
-    b @ 64 free
+  64 alloc let b in
+    b 255 16 4 uint>buf b - b swap write_buf 32 putc
+    b 0 10 0 uint>buf b - b swap write_buf 32 putc
+    b -1 10 0 uint>buf b - b swap write_buf 32 putc
+    b 5 2 8 uint>buf b - b swap write_buf 32 putc
+    b 35 36 0 uint>buf b - b swap write_buf 32 putc
+    b 7 10 99 uint>buf b - puti cr
+    b 64 free
   end
   8 strbuf_new -1 strbuf_append_uint 32 strbuf_append_char 0 strbuf_append_uint 32 strbuf_append_char 48879 strbuf_append_hex sh
   8 strbuf_new 12345 2 strbuf_append_fixed 32 strbuf_append_char -5 3 strbuf_append_fixed 32 strbuf_append_char 7 0 strbuf_append_fixed 32 strbuf_append_char -120 1 strbuf_append_fixed sh
@@ -31,11 +31,11 @@ word main
   dup "d" json_get json_float 3 f>str_f puts dup "a" json_get json_float 1 f>str_f puts dup "f" json_get json_float 17 f>str_g puts
   json_free
   0.1 f>str_short puts 100.0 f>str_short puts 1e16 f>str_short puts -0.0 f>str_short puts 1e-5 f>str_short puts 123.456 f>str_short puts
-  16 alloc with b in
-    b @ 16 42 "abc" "[%d|%s]" bprintf puti 32 putc b @ dup strlen puts
-    b @ 6 42 "abc" "[%d|%s]" bprintf puti 32 putc b @ dup strlen puts
-    b @ 0 "xyz" bprintf puti cr
-    b @ 16 free
+  16 alloc let b in
+    b 16 42 "abc" "[%d|%s]" bprintf puti 32 putc b dup strlen puts
+    b 6 42 "abc" "[%d|%s]" bprintf puti 32 putc b dup strlen puts
+    b 0 "xyz" bprintf puti cr
+    b 16 free
   end
   0
 end

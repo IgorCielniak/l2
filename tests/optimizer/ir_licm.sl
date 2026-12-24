@@ -8,16 +8,16 @@ import stdlib.sl
 
 #sum3 [*, a, k | n] -> [* | s]
 word sum3
-    with a k n in
-        0 n @ for a @ k @ 3 * + r@ + + end
+    let a k n in
+        0 n for a k 3 * + r@ + + end
     end
 end noinline
 
 #upto [*, base, step | n] -> [* | s]
 word upto
-    with base step n in
-        0 0 while dup n @ < do
-            dup step @ 5 * base @ - band rot + swap
+    let base step n in
+        0 0 while dup n < do
+            dup step 5 * base - band rot + swap
             1 +
         end drop
     end
@@ -25,26 +25,26 @@ end noinline
 
 #grid [*, w | h] -> [* | s]
 word grid
-    with w h in
-        0 h @ for
-            r@ 7 * w @ + 0 w @ for over r@ + + end nip +
+    let w h in
+        0 h for
+            r@ 7 * w + 0 w for over r@ + + end nip +
         end
     end
 end noinline
 
 #chosen [*, a, b | n] -> [* | s]
 word chosen
-    with a b n in
-        0 n @ for
-            a @ b @ < if r@ else a @ b @ - end +
+    let a b n in
+        0 n for
+            a b < if r@ else a b - end +
         end
     end
 end noinline
 
 #called [*, a | n] -> [* | s]
 word called
-    with a n in
-        0 n @ for a @ 2 * r@ + abs + end
+    let a n in
+        0 n for a 2 * r@ + abs + end
     end
 end noinline
 

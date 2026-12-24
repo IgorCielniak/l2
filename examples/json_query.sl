@@ -27,10 +27,10 @@ const INDENT 2
 # Writes the bytes as a JSON string: quoted, with '"', '\' and control
 # bytes escaped.
 word bw_json_string
-    with s n in
+    let s n in
         '"' bw_char
-        0 while dup n @ < do
-            s @ over + c@                        # bw i byte
+        0 while dup n < do
+            s over + c@                        # bw i byte
             rot swap                             # i bw byte
             dup '"' == over '\\' == or if
                 swap '\\' bw_char swap bw_char
@@ -57,35 +57,35 @@ word bw_spaces for 32 bw_char end end
 #pp [*, bw, node | indent] -> [* | bw]
 # Writes the node, its nested lines indented by `indent` spaces more.
 word pp
-    with node indent in
-        node @ json_type
+    let node indent in
+        node json_type
         match
             [JSON_NULL] => "null" bw_write
-            [JSON_BOOL] => node @ json_bool if "true" else "false" end bw_write
-            [JSON_INT] => node @ json_int bw_int
-            [JSON_NUMBER] => node @ json_str bw_write      # kept as written
-            [JSON_STRING] => node @ json_str bw_json_string
+            [JSON_BOOL] => node json_bool if "true" else "false" end bw_write
+            [JSON_INT] => node json_int bw_int
+            [JSON_NUMBER] => node json_str bw_write      # kept as written
+            [JSON_STRING] => node json_str bw_json_string
             [JSON_ARRAY] =>
-                node @ json_len 0 == if "[]" bw_write ret end
+                node json_len 0 == if "[]" bw_write ret end
                 '[' bw_char
-                0 while dup node @ json_len < do
+                0 while dup node json_len < do
                     swap over 0 > if ',' bw_char end bw_cr
-                    indent @ INDENT + bw_spaces
-                    node @ 2 pick json_at indent @ INDENT + pp
+                    indent INDENT + bw_spaces
+                    node 2 pick json_at indent INDENT + pp
                     swap 1 +
                 end drop
-                bw_cr indent @ bw_spaces ']' bw_char
+                bw_cr indent bw_spaces ']' bw_char
             [JSON_OBJECT] =>
-                node @ json_len 0 == if "{}" bw_write ret end
+                node json_len 0 == if "{}" bw_write ret end
                 '{' bw_char
-                0 while dup node @ json_len < do
+                0 while dup node json_len < do
                     swap over 0 > if ',' bw_char end bw_cr
-                    indent @ INDENT + bw_spaces
-                    node @ 2 pick json_key_at bw_json_string ": " bw_write
-                    node @ 2 pick json_at indent @ INDENT + pp
+                    indent INDENT + bw_spaces
+                    node 2 pick json_key_at bw_json_string ": " bw_write
+                    node 2 pick json_at indent INDENT + pp
                     swap 1 +
                 end drop
-                bw_cr indent @ bw_spaces '}' bw_char
+                bw_cr indent bw_spaces '}' bw_char
         end
     end
 end
@@ -140,13 +140,13 @@ word main
         json_error eputs
         1 exit
     end
-    with doc in
-        bw_stdout doc @ 0 pp bw_cr bw_flush drop
+    let doc in
+        bw_stdout doc 0 pp bw_cr bw_flush drop
         1 while dup active_argc < do
-            doc @ over active_arg query
+            doc over active_arg query
             1 +
         end drop
-        doc @ json_free
+        doc json_free
     end
     0
 end

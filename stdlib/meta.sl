@@ -51,12 +51,12 @@ compile-time __meta-catalog-decl
 # missing.  The text is part of the program: do not free it.
 word meta-runtime-get-source-embedded
 	__meta-source-catalog
-	with name len cat in
-		cat @ 0 == if 0 0 ret end
-		cat @ 8 + cat @ @
+	let name len cat in
+		cat 0 == if 0 0 ret end
+		cat 8 + cat @
 		for
-			dup 8 + @ len @ == if
-				dup @ len @ name @ len @ streq if
+			dup 8 + @ len == if
+				dup @ len name len streq if
 					dup 16 + @ swap 24 + @ ret
 				end
 			end

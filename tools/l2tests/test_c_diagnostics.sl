@@ -26,10 +26,10 @@ word cases
     with sl metas in
         metas @ strlist_len upto
             metas @ swap strlist_get
-            with m mn in
-                m @ mn @ file_read if json_parse else 2drop 0 end
+            let m mn in
+                m mn file_read if json_parse else 2drop 0 end
                 dup "expect_compile_error" meta? swap "compile_args" meta? not and if
-                    sl @ m @ mn @ 10 - ".sl" str_cat strlist_push sl swap !
+                    sl @ m mn 10 - ".sl" str_cat strlist_push sl swap !
                 end
             end
         end
@@ -86,8 +86,8 @@ word gutter?
         k @ n @ < if s @ k @ + c@ 124 == else 0 end not if 0 ret end
         # what follows the | is not only spaces
         s @ k @ 1 + + n @ k @ 1 + -
-        with r rn in
-            0 rn @ upto r @ swap + c@ 32 != or end
+        let r rn in
+            0 rn upto r swap + c@ 32 != or end
         end
     end
 end
@@ -110,17 +110,17 @@ end
 # The report of compiling the case (its path from the root) with
 # --no-artifact and its flags.
 word diagnostics
-    with p pn in
+    let p pn in
         l2s "L2_ROOT" root cmd_env
-        p @ pn @ cmd_arg "--no-artifact" cmd_arg
-        p @ pn @ flags-of
-        with fl in fl @ strlist_len upto fl @ swap strlist_get cmd_arg end end
+        p pn cmd_arg "--no-artifact" cmd_arg
+        p pn flags-of
+        let fl in fl strlist_len upto fl swap strlist_get cmd_arg end end
         300000 cmd_timeout run
         err py-lines
-        with sl in
+        let sl in
             strlist_new
-            sl @ strlist_len upto
-                sl @ swap strlist_get
+            sl strlist_len upto
+                sl swap strlist_get
                 2dup report-line? if
                     2dup "error[ct-asm-failed]:" starts_with? if
                         2drop "error[ct-asm-failed]:"
@@ -137,17 +137,17 @@ end
 @timeout 600000
 test-each "reports as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     cases
-    with shard sl in
-        sl @ strlist_len 0 assert>
-        sl @ strlist_len upto
-            with i in
-                i @ shard @ 4 shard? if
-                    sl @ i @ strlist_get
-                    with c cn in
-                        c @ cn @ diagnostics
+    let shard sl in
+        sl strlist_len 0 assert>
+        sl strlist_len upto
+            let i in
+                i shard 4 shard? if
+                    sl i strlist_get
+                    let c cn in
+                        c cn diagnostics
                         # (the case reports something)
-                        dup 0 == if c @ cn @ ": no report" str_cat "" assert-str= end
-                        with t tn in "test_c_diagnostics" c @ cn @ t @ tn @ golden-each end
+                        dup 0 == if c cn ": no report" str_cat "" assert-str= end
+                        let t tn in "test_c_diagnostics" c cn t tn golden-each end
                     end
                 end
             end

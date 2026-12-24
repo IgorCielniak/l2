@@ -36,17 +36,17 @@ word +n strbuf_append_int end
 #+t [*, sb, addr | len] -> [* | sb]
 # Appends the text and frees it (a string a generator made).
 word +t
-    with a n in a @ n @ strbuf_append a @ n @ str_free end
+    let a n in a n strbuf_append a n str_free end
 end
 
 #env-int [*, name, name_len | default] -> [* | n]
 # The environment variable as a number, or the default when it is not set
 # or not a number.
 word env-int
-    with n nn dflt in
-        n @ nn @ getenv if
-            parse_int not if drop dflt @ end
-        else 2drop dflt @ end
+    let n nn dflt in
+        n nn getenv if
+            parse_int not if drop dflt end
+        else 2drop dflt end
     end
 end
 
@@ -75,9 +75,9 @@ end
 #__hex2 [*, sb | byte] -> [* | sb]
 # Appends the byte as two lowercase hex digits.
 word __hex2
-    with sb b in
-        sb @ b @ 4 shr 15 band hex_char strbuf_append_char
-        b @ 15 band hex_char strbuf_append_char
+    let sb b in
+        sb b 4 shr 15 band hex_char strbuf_append_char
+        b 15 band hex_char strbuf_append_char
     end
 end
 
@@ -90,28 +90,28 @@ word repr-str
     with sb a n in
         39
         a @ n @ "'" contains? a @ n @ "\"" contains? not and if drop 34 end
-        with q in
-            sb @ q @ strbuf_append_char drop
+        let q in
+            sb @ q strbuf_append_char drop
             while n @ 0 > do
                 a @ n @ utf8_decode
-                with cp size in
-                    cp @ q @ == cp @ 92 == or if
-                        sb @ 92 strbuf_append_char cp @ strbuf_append_char drop
-                    elif cp @ 9 == if
+                let cp size in
+                    cp q == cp 92 == or if
+                        sb @ 92 strbuf_append_char cp strbuf_append_char drop
+                    elif cp 9 == if
                         sb @ "\\t" strbuf_append drop
-                    elif cp @ 10 == if
+                    elif cp 10 == if
                         sb @ "\\n" strbuf_append drop
-                    elif cp @ 13 == if
+                    elif cp 13 == if
                         sb @ "\\r" strbuf_append drop
-                    elif cp @ 32 < cp @ 127 >= cp @ 161 < and or cp @ 173 == or if
-                        sb @ "\\x" strbuf_append cp @ __hex2 drop
+                    elif cp 32 < cp 127 >= cp 161 < and or cp 173 == or if
+                        sb @ "\\x" strbuf_append cp __hex2 drop
                     else
-                        sb @ cp @ strbuf_append_utf8 drop
+                        sb @ cp strbuf_append_utf8 drop
                     end
-                    a a @ size @ + ! n n @ size @ - !
+                    a a @ size + ! n n @ size - !
                 end
             end
-            sb @ q @ strbuf_append_char
+            sb @ q strbuf_append_char
         end
     end
 end
@@ -148,13 +148,13 @@ end
 word +shuffle
     with sb d in
         12 g-below
-        with k in
-            { 1 1 2 2 3 3 2 2 2 2 4 4 } k @ 1 + 8 * + @
-            { 1 -1 0 1 0 0 -1 1 2 -2 0 2 } k @ 1 + 8 * + @
-            with need delta in
-                d @ need @ >= d @ delta @ + 1 >= and if
-                    sb @ part "dup drop swap over rot -rot nip tuck 2dup 2drop 2swap 2over" 32 k @ item-at +s drop
-                    d @ delta @ + d swap !
+        let k in
+            { 1 1 2 2 3 3 2 2 2 2 4 4 } k 1 + 8 * + @
+            { 1 -1 0 1 0 0 -1 1 2 -2 0 2 } k 1 + 8 * + @
+            let need delta in
+                d @ need >= d @ delta + 1 >= and if
+                    sb @ part "dup drop swap over rot -rot nip tuck 2dup 2drop 2swap 2over" 32 k item-at +s drop
+                    d @ delta + d swap !
                 end
             end
         end
@@ -168,10 +168,10 @@ end
 # the return stack, if/else, for, while and begin loops, an :asm word that
 # pops into a register); a new string.
 word sc-block
-    with depth size nest cells in
-        64 strbuf_new depth @ 0
+    let depth size nest cells in
+        64 strbuf_new depth 0
         with sb d c in
-            size @ for
+            size for
                 g-rnd c swap !
                 c @ 0.18 f< d @ 1 < or if
                     sb @ part "0 1 2 3 7 -1 -5 13 100 2147483648 -8589934592 255" g-pick +s drop
@@ -188,43 +188,43 @@ word sc-block
                     sb @ part "3 -7 1 10 8 -16 1000000007 -1" g-pick +s " " +s "/ %" g-pick +s drop
                 elif c @ 0.70 f< if
                     sb @ d @ +shuffle d swap ! drop
-                elif c @ 0.76 f< cells @ 0 != and if
-                    cells @ g-below
-                    with cell in
+                elif c @ 0.76 f< cells 0 != and if
+                    cells g-below
+                    let cell in
                         0.5 g-chance if
-                            sb @ part "v" +s cell @ +n " @" +s drop
+                            sb @ part "v" +s cell +n " @" +s drop
                             d @ 1 + d swap !
                         else
                             d @ 1 >= if
-                                sb @ part "v" +s cell @ +n " swap !" +s drop
+                                sb @ part "v" +s cell +n " swap !" +s drop
                                 d @ 1 - d swap !
                             end
                         end
                     end
                 elif c @ 0.80 f< if
                     sb @ part ">r r@ r> +" +s drop
-                elif c @ 0.86 f< nest @ 2 < and d @ 1 >= and if
-                    d @ 1 - 1 6 g-int nest @ 1 + cells @ sc-block
-                    d @ 1 - 1 6 g-int nest @ 1 + cells @ sc-block
-                    with ia ian ob obn in
-                        sb @ part "if " +s ia @ ian @ +t " else " +s ob @ obn @ +t " end" +s drop
+                elif c @ 0.86 f< nest 2 < and d @ 1 >= and if
+                    d @ 1 - 1 6 g-int nest 1 + cells sc-block
+                    d @ 1 - 1 6 g-int nest 1 + cells sc-block
+                    let ia ian ob obn in
+                        sb @ part "if " +s ia ian +t " else " +s ob obn +t " end" +s drop
                     end
                     d @ 1 - d swap !
-                elif c @ 0.90 f< nest @ 2 < and if
-                    d @ 1 6 g-int nest @ 1 + cells @ sc-block
-                    with b bn in
-                        sb @ part 0 4 g-int +n " for " +s b @ bn @ +t " r@ drop end" +s drop
+                elif c @ 0.90 f< nest 2 < and if
+                    d @ 1 6 g-int nest 1 + cells sc-block
+                    let b bn in
+                        sb @ part 0 4 g-int +n " for " +s b bn +t " r@ drop end" +s drop
                     end
-                elif c @ 0.92 f< nest @ 2 < and if
+                elif c @ 0.92 f< nest 2 < and if
                     # loops that jump back: while ... do ... end and begin ... again
                     # (the counter waits on the return stack while the body runs)
-                    d @ 1 5 g-int nest @ 1 + cells @ sc-block
-                    with b bn in
+                    d @ 1 5 g-int nest 1 + cells sc-block
+                    let b bn in
                         0.5 g-chance if
-                            sb @ part "0 while dup " +s 0 3 g-int +n " < do >r " +s b @ bn @ +t " r> 1 + end drop" +s drop
+                            sb @ part "0 while dup " +s 0 3 g-int +n " < do >r " +s b bn +t " r> 1 + end drop" +s drop
                         else
                             sb @ part "0 begin 1 + dup " +s 1 3 g-int +n " > if break end >r " +s
-                            b @ bn @ +t " r> again drop" +s drop
+                            b bn +t " r> again drop" +s drop
                         end
                     end
                 else
@@ -243,11 +243,11 @@ word sc-block
                 end
             end
             # back to the starting depth
-            while d @ depth @ > do
+            while d @ depth > do
                 sb @ part "+ bxor drop nip -" g-pick +s drop
                 d @ 1 - d swap !
             end
-            while d @ depth @ < do
+            while d @ depth < do
                 sb @ part "42" +s drop
                 d @ 1 + d swap !
             end
@@ -262,22 +262,22 @@ end
 # from 3 cells deep, printing them after (a new string).
 word sc-program
     0 3 g-int
-    with cells in
-        3 10 40 g-int 0 cells @ sc-block
+    let cells in
+        3 10 40 g-int 0 cells sc-block
         # the cells' first values (drawn after the body), and their names
-        64 strbuf_new cells @ for part -9 9 g-int +n end strbuf_detach
-        64 strbuf_new cells @ for part "v" +s cells @ r@ - +n end strbuf_detach
-        with b bn is isn nm nmn in
+        64 strbuf_new cells for part -9 9 g-int +n end strbuf_detach
+        64 strbuf_new cells for part "v" +s cells r@ - +n end strbuf_detach
+        let b bn is isn nm nmn in
             256 strbuf_new
-            cells @ if
-                "import stdlib.sl\n\nword main\n    11 22 33\n    " +s is @ isn @ +s
-                "\n    with " +s nm @ nmn @ +s " in\n        " +s b @ bn @ +s
+            cells if
+                "import stdlib.sl\n\nword main\n    11 22 33\n    " +s is isn +s
+                "\n    with " +s nm nmn +s " in\n        " +s b bn +s
                 "\n    end\n    puti cr puti cr puti cr\n    0\nend\n" +s
             else
-                "import stdlib.sl\n\nword body\n    " +s b @ bn @ +s
+                "import stdlib.sl\n\nword body\n    " +s b bn +s
                 "\nend\n\nword main\n    11 22 33\n    body\n    puti cr puti cr puti cr\n    0\nend\n" +s
             end
-            b @ bn @ str_free is @ isn @ str_free nm @ nmn @ str_free
+            b bn str_free is isn str_free nm nmn str_free
             strbuf_detach
         end
     end

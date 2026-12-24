@@ -374,11 +374,11 @@ word sha256_update
                 p p @ 64 + !
                 n n @ 64 - !
             else
-                64 ctx @ 40 + @ - n @ min with take in
-                    ctx @ 48 + ctx @ 40 + @ + p @ take @ memcpy 2drop
-                    ctx @ 40 + dup @ take @ + !
-                    p p @ take @ + !
-                    n n @ take @ - !
+                64 ctx @ 40 + @ - n @ min let take in
+                    ctx @ 48 + ctx @ 40 + @ + p @ take memcpy 2drop
+                    ctx @ 40 + dup @ take + !
+                    p p @ take + !
+                    n n @ take - !
                 end
                 ctx @ 40 + @ 64 == if
                     ctx @ dup 48 + sha256_compress
@@ -411,21 +411,21 @@ end
 # Finishes the hash and writes the 32-byte digest at out.  The context can
 # be started again with sha256_init.
 word sha256_final
-    with ctx out in
-        ctx @ 40 + @ with used in
+    let ctx out in
+        ctx 40 + @ with used in
             # the 1 bit after the message, then zeros up to the length field
-            ctx @ 48 + used @ + 0x80 c!
+            ctx 48 + used @ + 0x80 c!
             used used @ 1 + !
             used @ 56 > if
-                ctx @ 48 + used @ + 64 used @ - memzero
-                ctx @ dup 48 + sha256_compress
+                ctx 48 + used @ + 64 used @ - memzero
+                ctx dup 48 + sha256_compress
                 used 0 !
             end
-            ctx @ 48 + used @ + 56 used @ - memzero
-            ctx @ 104 + ctx @ 32 + @ 8 * be64!
-            ctx @ dup 48 + sha256_compress
+            ctx 48 + used @ + 56 used @ - memzero
+            ctx 104 + ctx 32 + @ 8 * be64!
+            ctx dup 48 + sha256_compress
         end
-        ctx @ out @ __sha256_digest
+        ctx out __sha256_digest
     end
 end
 
@@ -587,11 +587,11 @@ word sha1_update
                 p p @ 64 + !
                 n n @ 64 - !
             else
-                64 ctx @ 40 + @ - n @ min with take in
-                    ctx @ 48 + ctx @ 40 + @ + p @ take @ memcpy 2drop
-                    ctx @ 40 + dup @ take @ + !
-                    p p @ take @ + !
-                    n n @ take @ - !
+                64 ctx @ 40 + @ - n @ min let take in
+                    ctx @ 48 + ctx @ 40 + @ + p @ take memcpy 2drop
+                    ctx @ 40 + dup @ take + !
+                    p p @ take + !
+                    n n @ take - !
                 end
                 ctx @ 40 + @ 64 == if
                     ctx @ dup 48 + sha1_compress
@@ -623,20 +623,20 @@ end
 #sha1_final [*, ctx | out] -> [*]
 # Finishes the SHA-1 hash and writes the 20-byte digest at out.
 word sha1_final
-    with ctx out in
-        ctx @ 40 + @ with used in
-            ctx @ 48 + used @ + 0x80 c!
+    let ctx out in
+        ctx 40 + @ with used in
+            ctx 48 + used @ + 0x80 c!
             used used @ 1 + !
             used @ 56 > if
-                ctx @ 48 + used @ + 64 used @ - memzero
-                ctx @ dup 48 + sha1_compress
+                ctx 48 + used @ + 64 used @ - memzero
+                ctx dup 48 + sha1_compress
                 used 0 !
             end
-            ctx @ 48 + used @ + 56 used @ - memzero
-            ctx @ 104 + ctx @ 32 + @ 8 * be64!
-            ctx @ dup 48 + sha1_compress
+            ctx 48 + used @ + 56 used @ - memzero
+            ctx 104 + ctx 32 + @ 8 * be64!
+            ctx dup 48 + sha1_compress
         end
-        ctx @ out @ __sha1_digest
+        ctx out __sha1_digest
     end
 end
 
@@ -658,24 +658,24 @@ end
 # Writes the 32-byte HMAC-SHA-256 of the message under the key at out
 # (RFC 2104; a key longer than 64 bytes is hashed first).
 word hmac_sha256
-    with ka kn ma mn out in
+    let ka kn ma mn out in
         256 alloc
-        with buf in
+        let buf in
             # buf: the context (112 bytes), the padded key (64), the inner
             # digest (32)
-            buf @ 112 + 64 memzero
-            kn @ 64 > if
-                ka @ kn @ buf @ 112 + sha256
+            buf 112 + 64 memzero
+            kn 64 > if
+                ka kn buf 112 + sha256
             else
-                buf @ 112 + ka @ kn @ memcpy 2drop
+                buf 112 + ka kn memcpy 2drop
             end
-            64 upto buf @ 112 + + dup c@ 0x36 bxor c! end
-            buf @ sha256_init buf @ 112 + 64 sha256_update ma @ mn @ sha256_update
-            buf @ 176 + sha256_final
-            64 upto buf @ 112 + + dup c@ 0x6a bxor c! end
-            buf @ sha256_init buf @ 112 + 64 sha256_update buf @ 176 + 32 sha256_update
-            out @ sha256_final
-            buf @ 256 free
+            64 upto buf 112 + + dup c@ 0x36 bxor c! end
+            buf sha256_init buf 112 + 64 sha256_update ma mn sha256_update
+            buf 176 + sha256_final
+            64 upto buf 112 + + dup c@ 0x6a bxor c! end
+            buf sha256_init buf 112 + 64 sha256_update buf 176 + 32 sha256_update
+            out sha256_final
+            buf 256 free
         end
     end
 end
@@ -683,16 +683,16 @@ end
 #adler32_update [*, adler, addr | len] -> [* | adler]
 # Adds the bytes to an Adler-32 checksum (start from 1).
 word adler32_update
-    with adler a n in
-        adler @ 65535 band adler @ 16 shr 65535 band
+    let adler a n in
+        adler 65535 band adler 16 shr 65535 band
         with s1 s2 in
             0
-            while dup n @ < do
+            while dup n < do
                 # 5552 bytes at most between two reductions keep s2 in 64 bits
-                dup 5552 + n @ min
-                with e in
-                    while dup e @ < do
-                        a @ over + c@ s1 swap +!
+                dup 5552 + n min
+                let e in
+                    while dup e < do
+                        a over + c@ s1 swap +!
                         s2 s1 @ +!
                         1 +
                     end
@@ -918,18 +918,18 @@ const SHA512_DIGEST_SIZE 64
 #sha512_init [* | ctx] -> [* | ctx]
 # Starts a new hash in the context.
 word sha512_init
-    with ctx in
-        ctx @ 0 + 0x6a09e667f3bcc908 !
-        ctx @ 8 + 0xbb67ae8584caa73b !
-        ctx @ 16 + 0x3c6ef372fe94f82b !
-        ctx @ 24 + 0xa54ff53a5f1d36f1 !
-        ctx @ 32 + 0x510e527fade682d1 !
-        ctx @ 40 + 0x9b05688c2b3e6c1f !
-        ctx @ 48 + 0x1f83d9abfb41bd6b !
-        ctx @ 56 + 0x5be0cd19137e2179 !
-        ctx @ 64 + 0 !
-        ctx @ 72 + 0 !
-        ctx @
+    let ctx in
+        ctx 0 + 0x6a09e667f3bcc908 !
+        ctx 8 + 0xbb67ae8584caa73b !
+        ctx 16 + 0x3c6ef372fe94f82b !
+        ctx 24 + 0xa54ff53a5f1d36f1 !
+        ctx 32 + 0x510e527fade682d1 !
+        ctx 40 + 0x9b05688c2b3e6c1f !
+        ctx 48 + 0x1f83d9abfb41bd6b !
+        ctx 56 + 0x5be0cd19137e2179 !
+        ctx 64 + 0 !
+        ctx 72 + 0 !
+        ctx
     end
 end
 
@@ -1082,11 +1082,11 @@ word sha512_update
                 p p @ 128 + !
                 n n @ 128 - !
             else
-                128 ctx @ 72 + @ - n @ min with take in
-                    ctx @ 80 + ctx @ 72 + @ + p @ take @ memcpy 2drop
-                    ctx @ 72 + dup @ take @ + !
-                    p p @ take @ + !
-                    n n @ take @ - !
+                128 ctx @ 72 + @ - n @ min let take in
+                    ctx @ 80 + ctx @ 72 + @ + p @ take memcpy 2drop
+                    ctx @ 72 + dup @ take + !
+                    p p @ take + !
+                    n n @ take - !
                 end
                 ctx @ 72 + @ 128 == if
                     ctx @ dup 80 + sha512_compress
@@ -1102,21 +1102,21 @@ end
 # Finishes the hash and writes the 64-byte digest at out.  The context can
 # be started again with sha512_init.
 word sha512_final
-    with ctx out in
-        ctx @ 72 + @ with used in
-            ctx @ 80 + used @ + 0x80 c!
+    let ctx out in
+        ctx 72 + @ with used in
+            ctx 80 + used @ + 0x80 c!
             used used @ 1 + !
             used @ 112 > if
-                ctx @ 80 + used @ + 128 used @ - memzero
-                ctx @ dup 80 + sha512_compress
+                ctx 80 + used @ + 128 used @ - memzero
+                ctx dup 80 + sha512_compress
                 used 0 !
             end
-            ctx @ 80 + used @ + 120 used @ - memzero
-            ctx @ 200 + ctx @ 64 + @ 8 * be64!
-            ctx @ dup 80 + sha512_compress
+            ctx 80 + used @ + 120 used @ - memzero
+            ctx 200 + ctx 64 + @ 8 * be64!
+            ctx dup 80 + sha512_compress
         end
         8 for
-            out @ 8 r@ - 8 * + ctx @ 8 r@ - 8 * + @ be64!
+            out 8 r@ - 8 * + ctx 8 r@ - 8 * + @ be64!
         end
     end
 end
@@ -1124,13 +1124,13 @@ end
 #sha512 [*, addr, len | out] -> [*]
 # Writes the 64-byte SHA-512 digest of len bytes at out.
 word sha512
-    with p n out in
+    let p n out in
         SHA512_CTX_SIZE alloc
-        with ctx in
-            ctx @ sha512_init drop
-            ctx @ p @ n @ sha512_update drop
-            ctx @ out @ sha512_final
-            ctx @ SHA512_CTX_SIZE free
+        let ctx in
+            ctx sha512_init drop
+            ctx p n sha512_update drop
+            ctx out sha512_final
+            ctx SHA512_CTX_SIZE free
         end
     end
 end
@@ -1139,12 +1139,12 @@ end
 # Writes the SHA-512 digest of len bytes at out as 128 lowercase hex
 # digits, and leaves that string.
 word sha512_hex
-    with p n out in
+    let p n out in
         64 alloc
-        with dg in
-            p @ n @ dg @ sha512
-            dg @ SHA512_DIGEST_SIZE out @ hex_encode
-            dg @ 64 free
+        let dg in
+            p n dg sha512
+            dg SHA512_DIGEST_SIZE out hex_encode
+            dg 64 free
         end
     end
 end

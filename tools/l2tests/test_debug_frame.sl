@@ -46,20 +46,20 @@ end
 
 test-each "the CFI as recorded" ( "deep" "-O0" ) ( "deep" "-O3" ) ( "regs" "-O0" ) ( "regs" "-O3" ) ( "ccall" "-O0" ) ( "ccall" "-O3" )
     require-binutils
-    with nm nmn lv lvn in
+    let nm nmn lv lvn in
         compiler-path 2dup "the compiler under test" require
-        with c cn in
-            nm @ nmn @ source
-            with src srcn in
-                c @ cn @ src @ srcn @ nm @ nmn @ ".asm" str_cat scratch-path
-                "--crash-handler " lv @ lvn @ str_cat " --emit-asm" str_cat build-in
-                nm @ nmn @ ".asm" str_cat read-scratch
-                with a an in
-                    a @ an @ debug-frame nip 0 assert>
-                    nm @ nmn @ " " str_cat lv @ lvn @ str_cat
-                    with ka kn in
-                        "test_debug_frame" ka @ kn @ " .debug_frame" str_cat a @ an @ debug-frame golden
-                        "test_debug_frame" ka @ kn @ " frame table" str_cat a @ an @ frame-rows golden
+        let c cn in
+            nm nmn source
+            let src srcn in
+                c cn src srcn nm nmn ".asm" str_cat scratch-path
+                "--crash-handler " lv lvn str_cat " --emit-asm" str_cat build-in
+                nm nmn ".asm" str_cat read-scratch
+                let a an in
+                    a an debug-frame nip 0 assert>
+                    nm nmn " " str_cat lv lvn str_cat
+                    let ka kn in
+                        "test_debug_frame" ka kn " .debug_frame" str_cat a an debug-frame golden
+                        "test_debug_frame" ka kn " frame table" str_cat a an frame-rows golden
                     end
                 end
             end
@@ -119,10 +119,10 @@ test-each "gdb's backtrace" ( "--crash-handler -O0" ) ( "--crash-handler -O3" ) 
                         with exe exen in
                             c @ cn @ src @ srcn @ exe @ exen @ f @ fn @ build-in
                             exe @ exen @ "run\nbt" gdb-out
-                            with o on in
-                                o @ on @ "SIGFPE" assert-contains
-                                o @ on @ exe @ exen @ words-of backtrace show DEEP_WORDS assert-str=
-                                o @ on @ "Backtrace stopped" assert-not-contains
+                            let o on in
+                                o on "SIGFPE" assert-contains
+                                o on exe @ exen @ words-of backtrace show DEEP_WORDS assert-str=
+                                o on "Backtrace stopped" assert-not-contains
                             end
                         end
                     end
@@ -144,35 +144,35 @@ test "gdb's registers in callers' frames"
     # -O3's registers in a caller's frame: the values it pushed.
     require-binutils require-gdb
     debug-compilers "regs" source
-    with cs src srcn in
-        cs @ strlist_len upto
-            cs @ swap strlist_get
-            with c cn in
-                "regs_" c @ cn @ path_base str_cat scratch-path
-                with exe exen in
-                    c @ cn @ src @ srcn @ exe @ exen @ "--crash-handler -O3" build-in
-                    exe @ exen @
+    let cs src srcn in
+        cs strlist_len upto
+            cs swap strlist_get
+            let c cn in
+                "regs_" c cn path_base str_cat scratch-path
+                let exe exen in
+                    c cn src srcn exe exen "--crash-handler -O3" build-in
+                    exe exen
                     "run\nbt\nframe 0\ninfo registers rbx r14\nframe 1\ninfo registers rbx r14\nframe 2\ninfo registers rbx r14\nframe 3\ninfo registers rbx r14"
                     gdb-out
-                    with o on in
-                        o @ on @ exe @ exen @ words-of backtrace show "leaf d3 d2 d1 main _start" assert-str=
+                    let o on in
+                        o on exe exen words-of backtrace show "leaf d3 d2 d1 main _start" assert-str=
                         # (rbx and r14 in leaf's and d3's frames are d3's; in
                         # d2's and d1's those d2 pushed, d1's own: without the
                         # CFI's DW_CFA_offset gdb would give d3's values in
                         # every frame)
-                        o @ on @ register-values
-                        with v in
-                            v @ strlist_len 8 assert=
-                            v @ strlist_len 8 == if
+                        o on register-values
+                        let v in
+                            v strlist_len 8 assert=
+                            v strlist_len 8 == if
                                 # frame i's pair: values 2i and 2i+1
-                                v @ 0 strlist_get " " str_cat v @ 1 strlist_get str_cat
-                                v @ 2 strlist_get " " str_cat v @ 3 strlist_get str_cat
-                                v @ 4 strlist_get " " str_cat v @ 5 strlist_get str_cat
-                                v @ 6 strlist_get " " str_cat v @ 7 strlist_get str_cat
-                                with p0 p0n p1 p1n p2 p2n p3 p3n in
-                                    p0 @ p0n @ p1 @ p1n @ assert-str=
-                                    p2 @ p2n @ p3 @ p3n @ assert-str=
-                                    p1 @ p1n @ p2 @ p2n @ assert-str!=
+                                v 0 strlist_get " " str_cat v 1 strlist_get str_cat
+                                v 2 strlist_get " " str_cat v 3 strlist_get str_cat
+                                v 4 strlist_get " " str_cat v 5 strlist_get str_cat
+                                v 6 strlist_get " " str_cat v 7 strlist_get str_cat
+                                let p0 p0n p1 p1n p2 p2n p3 p3n in
+                                    p0 p0n p1 p1n assert-str=
+                                    p2 p2n p3 p3n assert-str=
+                                    p1 p1n p2 p2n assert-str!=
                                 end
                             end
                         end
@@ -188,21 +188,21 @@ test-each "gdb's backtrace from a C function" ( "-O0" ) ( "-O3" )
     # From a fault in libc through the words that called it (the CFA in
     # the register that kept rsp).
     require-binutils require-gdb
-    with lv lvn in
+    let lv lvn in
         debug-compilers "ccall" source
-        with cs src srcn in
-            cs @ strlist_len upto
-                cs @ swap strlist_get
-                with c cn in
-                    "ccall_" c @ cn @ path_base str_cat scratch-path
-                    with exe exen in
-                        c @ cn @ src @ srcn @ exe @ exen @ "--crash-handler " lv @ lvn @ str_cat build-in
-                        exe @ exen @ "run\nbt" gdb-out exe @ exen @ words-of backtrace
-                        with ws in
-                            ws @ strlist_len 4 assert>=
+        let cs src srcn in
+            cs strlist_len upto
+                cs swap strlist_get
+                let c cn in
+                    "ccall_" c cn path_base str_cat scratch-path
+                    let exe exen in
+                        c cn src srcn exe exen "--crash-handler " lv lvn str_cat build-in
+                        exe exen "run\nbt" gdb-out exe exen words-of backtrace
+                        let ws in
+                            ws strlist_len 4 assert>=
                             ""
-                            ws @ strlist_len 4 >= if
-                                4 for ws @ ws @ strlist_len r@ - strlist_get str_cat " " str_cat end
+                            ws strlist_len 4 >= if
+                                4 for ws ws strlist_len r@ - strlist_get str_cat " " str_cat end
                             end
                             "measure outer main _start " assert-str=
                         end
@@ -314,13 +314,13 @@ end
 word libdw-path
     "ldconfig" have? if
         "ldconfig" "-p" "" tool lines
-        with sl in
-            sl @ strlist_len upto
-                sl @ swap strlist_get
-                with a n in
-                    a @ n @ trim "libdw.so.1 (" starts_with? a @ n @ "x86-64" contains? and if
-                        a @ n @ "=> " index_of dup 0 >= if
-                            3 + a @ over + n @ rot - trim ret
+        let sl in
+            sl strlist_len upto
+                sl swap strlist_get
+                let a n in
+                    a n trim "libdw.so.1 (" starts_with? a n "x86-64" contains? and if
+                        a n "=> " index_of dup 0 >= if
+                            3 + a over + n rot - trim ret
                         else drop end
                     end
                 end
@@ -340,47 +340,47 @@ test-each "libdw walks a running program" ( "-O0" ) ( "-O3" )
     # libdw (perf's unwinder: perf record --call-graph dwarf) walks a
     # running program from the wait in libc's read to _start.
     require-binutils
-    with lv lvn in
+    let lv lvn in
         libdw-path
-        with dw dwn in
-            dwn @ 0 == if "libdw is not installed" skip-test end
+        let dw dwn in
+            dwn 0 == if "libdw is not installed" skip-test end
             "walker.sl" WALKER write-scratch
-            with w wn in
-                l2s w @ wn @ cmd_arg "-o" cmd_arg "walker" scratch-path cmd_arg "--no-cache -l" args
-                dw @ dwn @ cmd_arg 300000 cmd_timeout run
+            let w wn in
+                l2s w wn cmd_arg "-o" cmd_arg "walker" scratch-path cmd_arg "--no-cache -l" args
+                dw dwn cmd_arg 300000 cmd_timeout run
                 code 0 != if "building the libdw walker: " err str_cat fail-test end
             end
             debug-compilers "calls" source
-            with cs src srcn in
-                cs @ strlist_len upto
-                    cs @ swap strlist_get
-                    with c cn in
-                        "calls_" c @ cn @ path_base str_cat scratch-path
-                        with exe exen in
-                            c @ cn @ src @ srcn @ exe @ exen @ "--crash-handler " lv @ lvn @ str_cat build-in
-                            "walker" scratch-path cmd_new exe @ exen @ cmd_arg 60000 cmd_timeout run
+            let cs src srcn in
+                cs strlist_len upto
+                    cs swap strlist_get
+                    let c cn in
+                        "calls_" c cn path_base str_cat scratch-path
+                        let exe exen in
+                            c cn src srcn exe exen "--crash-handler " lv lvn str_cat build-in
+                            "walker" scratch-path cmd_new exe exen cmd_arg 60000 cmd_timeout run
                             code 3 == if "cannot attach to a process (ptrace)" skip-test end
                             code 0 assert=
-                            out lines exe @ exen @ words-of
-                            with sl words in
+                            out lines exe exen words-of
+                            let sl words in
                                 # (the frames in the program; a caller's by its
                                 # return address less 1)
                                 strlist_new
                                 0
-                                sl @ strlist_len upto
-                                    sl @ swap strlist_get parse_int drop
+                                sl strlist_len upto
+                                    sl swap strlist_get parse_int drop
                                     dup 0x7f0000000000 u< if
                                         over if 1 - end
-                                        words @ swap word-at
+                                        words swap word-at
                                         2swap >r -rot strlist_push r> 1 +
                                     else drop end
                                 end
                                 drop
-                                with names in
-                                    names @ strlist_len 4 assert>=
+                                let names in
+                                    names strlist_len 4 assert>=
                                     ""
-                                    names @ strlist_len 4 >= if
-                                        4 for names @ names @ strlist_len r@ - strlist_get str_cat " " str_cat end
+                                    names strlist_len 4 >= if
+                                        4 for names names strlist_len r@ - strlist_get str_cat " " str_cat end
                                     end
                                     "block mid main _start " assert-str=
                                 end

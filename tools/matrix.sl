@@ -75,10 +75,10 @@ end
 #add-suite [*, name, name_len, cmd | pre] -> [*]
 # A suite: its name, its command, and whether it is a build run first.
 word add-suite
-    with na nn cmd pre in
-        m_names @ na @ nn @ strlist_push m_names!
-        m_cmds @ cmd @ da_push m_cmds!
-        m_pre @ pre @ da_push m_pre!
+    let na nn cmd pre in
+        m_names @ na nn strlist_push m_names!
+        m_cmds @ cmd da_push m_cmds!
+        m_pre @ pre da_push m_pre!
     end
 end
 
@@ -87,11 +87,11 @@ end
 # settings, or ""), l2test with its jobs and compiler options, then POST's
 # (the build directory is added when it is run).
 word corpus
-    with pa pn qa qn in
-        strlist_new pa @ pn @ push-words
+    let pa pn qa qn in
+        strlist_new pa pn push-words
         L2TEST strlist_push "-j" strlist_push m_case_jobs @ int>str str_copy strlist_push
         m_copts @ m_copts_n @ push-words
-        qa @ qn @ push-words
+        qa qn push-words
     end
 end
 
@@ -108,23 +108,23 @@ word l2-tests
     "git" cmd_new "ls-files" cmd_arg "--cached" cmd_arg "--" cmd_arg "tools/l2tests/test_*.sl" cmd_arg
     m_root @ m_root_n @ cmd_cwd
     dup cmd_capture
-    with cmd oa on ea en code in
-        ea @ en @ str_free cmd @ cmd_free
-        code @ 0 == if
-            oa @ on @ lines
+    let cmd oa on ea en code in
+        ea en str_free cmd cmd_free
+        code 0 == if
+            oa on lines
             dup strlist_len 0 > if ret end
             strlist_free
         end
-        oa @ on @ str_free
+        oa on str_free
         strlist_new
         m_root @ m_root_n @ "tools/l2tests" path_join listdir
         dup 0 < if drop ret end
         with sl dl in
             dl @ dl_len upto
                 dl @ swap dl_name
-                with na nn in
-                    na @ nn @ "test_" starts_with? na @ nn @ ".sl" ends_with? and if
-                        "tools/l2tests" na @ nn @ path_join sl @ -rot strlist_push sl swap !
+                let na nn in
+                    na nn "test_" starts_with? na nn ".sl" ends_with? and if
+                        "tools/l2tests" na nn path_join sl @ -rot strlist_push sl swap !
                     end
                 end
             end
@@ -137,13 +137,13 @@ end
 # Each L2 suite, run by tools/l2tests/run.sh after PRE's words.
 word l2-suites
     l2-tests
-    with pa pn tests in
-        tests @ strlist_len upto
-            tests @ swap strlist_get
-            with ta tn in
-                "L2: " ta @ tn @ str_cat
-                strlist_new pa @ pn @ push-words "bash" strlist_push "tools/l2tests/run.sh" strlist_push
-                ta @ tn @ strlist_push
+    let pa pn tests in
+        tests strlist_len upto
+            tests swap strlist_get
+            let ta tn in
+                "L2: " ta tn str_cat
+                strlist_new pa pn push-words "bash" strlist_push "tools/l2tests/run.sh" strlist_push
+                ta tn strlist_push
                 0 add-suite
             end
         end
@@ -156,10 +156,10 @@ end
 word l2s-suites
     "--compiler selfhost/l2s --libl2 l2s" m_copts_n! m_copts!
     "env L2_REQUIRE_TARGET=1 L2C=" m_root @ m_root_n @ "selfhost/l2s" path_join str_cat
-    with ea en in
+    let ea en in
         # (l2s from the seed when there is none, and its library)
         "Build runtime library" "bash tools/build_l2_lib.sh" strlist_new -rot push-words 1 add-suite
-        "Build l2test" strlist_new ea @ en @ push-words
+        "Build l2test" strlist_new ea en push-words
         "bash tools/l2tests/run.sh --build-only tools/l2test.sl" push-words 1 add-suite
         "l2s runtime suite" "" "" suite-of
         "l2s -O0 runtime suite" "" "--flags=-O0" suite-of
@@ -173,7 +173,7 @@ word l2s-suites
         # (the own assembler is l2s's default too: nasm and ld when asked for)
         "l2s nasm backend" "env L2_BACKEND=nasm" "" suite-of
         "l2s -O3 nasm backend" "env L2_BACKEND=nasm" "--flags=-O3" suite-of
-        ea @ en @ l2-suites
+        ea en l2-suites
     end
 end
 
@@ -181,11 +181,11 @@ end
 # The name as a directory name: lower case, each run of other bytes than
 # letters and digits one _, none at the ends (a new string).
 word slug
-    with na nn in
-        nn @ strbuf_new 1
+    let na nn in
+        nn strbuf_new 1
         with sb gap in
-            nn @ upto
-                na @ + c@
+            nn upto
+                na + c@
                 dup is_alnum? if
                     gap @ sb @ strbuf_len 0 > and if sb @ 95 strbuf_append_char drop end
                     gap 0 !
@@ -204,17 +204,17 @@ end
 # Suite i's build directory, build/matrix/SLUG (a new string).
 word build-dir
     m_names @ swap strlist_get slug
-    with sa sn in "build/matrix/" sa @ sn @ str_cat sa @ sn @ str_free end
+    let sa sn in "build/matrix/" sa sn str_cat sa sn str_free end
 end
 
 #log-path [* | i] -> [*, addr | len]
 # Where suite i's output goes, build/matrix/logs/SLUG.log (a new string).
 word log-path
     m_names @ swap strlist_get slug
-    with sa sn in
-        "build/matrix/logs/" sa @ sn @ str_cat
+    let sa sn in
+        "build/matrix/logs/" sa sn str_cat
         2dup ".log" str_cat 2swap str_free
-        sa @ sn @ str_free
+        sa sn str_free
     end
 end
 
@@ -226,11 +226,11 @@ word corpus? L2TEST strlist_has? end
 # Each corpus suite's command with --build-dir and its directory.
 word add-build-dirs
     m_cmds @ da_len upto
-        with i in
-            m_cmds @ i @ da_get
+        let i in
+            m_cmds @ i da_get
             dup corpus? if
-                "--build-dir" strlist_push i @ build-dir strlist_push
-                m_cmds @ swap i @ da_set
+                "--build-dir" strlist_push i build-dir strlist_push
+                m_cmds @ swap i da_set
             else
                 drop
             end
@@ -241,20 +241,20 @@ end
 #only [* | texts] -> [*]
 # Leaves the builds and the suites whose name has one of the texts.
 word only
-    with texts in
-        texts @ strlist_len 0 == if ret end
+    let texts in
+        texts strlist_len 0 == if ret end
         m_names @ m_cmds @ m_pre @
         strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
-        with names cmds pres in
-            names @ strlist_len upto
-                with i in
-                    names @ i @ strlist_get
-                    with na nn in
-                        pres @ i @ da_get 0
-                        texts @ strlist_len upto
-                            texts @ swap strlist_get na @ nn @ 2swap contains? or
+        let names cmds pres in
+            names strlist_len upto
+                let i in
+                    names i strlist_get
+                    let na nn in
+                        pres i da_get 0
+                        texts strlist_len upto
+                            texts swap strlist_get na nn 2swap contains? or
                         end
-                        or if na @ nn @ cmds @ i @ da_get pres @ i @ da_get add-suite end
+                        or if na nn cmds i da_get pres i da_get add-suite end
                     end
                 end
             end
@@ -270,10 +270,10 @@ end
 # PASS, FAIL, TIMEOUT (it ran past the time limit) or ERROR (it could not
 # start).
 word status
-    with i in
-        m_late @ i @ da_get if "TIMEOUT" ret end
-        m_err @ i @ da_get if "ERROR" ret end
-        m_code @ i @ da_get 0 == if "PASS" else "FAIL" end
+    let i in
+        m_late @ i da_get if "TIMEOUT" ret end
+        m_err @ i da_get if "ERROR" ret end
+        m_code @ i da_get 0 == if "PASS" else "FAIL" end
     end
 end
 
@@ -287,12 +287,12 @@ word secs 5000000 + 10000000 / 2 strbuf_append_fixed end
 #error-text [* | i] -> [*, addr | len]
 # Why suite i did not run to its end ("" when it did), a new string.
 word error-text
-    with i in
+    let i in
         64 strbuf_new
-        m_late @ i @ da_get if
+        m_late @ i da_get if
             "timed out after " strbuf_append m_timeout @ strbuf_append_int "s" strbuf_append
         else
-            m_err @ i @ da_get if m_err @ i @ da_get strerror strbuf_append end
+            m_err @ i da_get if m_err @ i da_get strerror strbuf_append end
         end
         strbuf_detach
     end
@@ -309,26 +309,26 @@ end
 #finished [* | i] -> [*]
 # Suite i has ended: its time, its output, and the report of it.
 word finished
-    with i in
-        m_state @ 2 i @ da_set
-        m_ns @ monotonic_ns m_start @ i @ da_get - i @ da_set
-        i @ log-path
-        with la ln in
-            la @ ln @ file_read
+    let i in
+        m_state @ 2 i da_set
+        m_ns @ monotonic_ns m_start @ i da_get - i da_set
+        i log-path
+        let la ln in
+            la ln file_read
             if
-                m_out @ rot i @ da_set m_out_n @ swap i @ da_set
+                m_out @ rot i da_set m_out_n @ swap i da_set
             else
-                2drop m_out @ "" str_copy drop i @ da_set m_out_n @ 0 i @ da_set
+                2drop m_out @ "" str_copy drop i da_set m_out_n @ 0 i da_set
             end
-            128 strbuf_new "[" strbuf_append i @ status strbuf_append 6 32 strbuf_pad_to
-            "] " strbuf_append m_names @ i @ strlist_get strbuf_append " (" strbuf_append
-            m_ns @ i @ da_get secs "s)\n" strbuf_append
+            128 strbuf_new "[" strbuf_append i status strbuf_append 6 32 strbuf_pad_to
+            "] " strbuf_append m_names @ i strlist_get strbuf_append " (" strbuf_append
+            m_ns @ i da_get secs "s)\n" strbuf_append
             dup strbuf_str write_buf strbuf_free
-            m_out @ i @ da_get m_out_n @ i @ da_get
-            with oa on in
-                m_verbose @ if oa @ on @ print-output end
-                i @ pass? not on @ 0 > and if
-                    oa @ on @ rtrim
+            m_out @ i da_get m_out_n @ i da_get
+            let oa on in
+                m_verbose @ if oa on print-output end
+                i pass? not on 0 > and if
+                    oa on rtrim
                     dup 6000 > if
                         "[earlier output truncated]\n" write_buf
                         dup 6000 - rot + swap drop 6000
@@ -336,12 +336,12 @@ word finished
                     print-output
                 end
             end
-            i @ error-text dup if 2dup puts end str_free
-            i @ pass? if
-                i @ build-dir 2dup rm_tree drop str_free
-                la @ ln @ unlink drop
+            i error-text dup if 2dup puts end str_free
+            i pass? if
+                i build-dir 2dup rm_tree drop str_free
+                la ln unlink drop
             end
-            la @ ln @ str_free
+            la ln str_free
         end
     end
 end
@@ -349,34 +349,34 @@ end
 #start [* | i] -> [*]
 # Starts suite i, its output going to its log.
 word start
-    with i in
-        "[RUN ] " m_names @ i @ strlist_get str_cat 2dup puts str_free
-        m_state @ 1 i @ da_set
-        m_start @ monotonic_ns i @ da_set
+    let i in
+        "[RUN ] " m_names @ i strlist_get str_cat 2dup puts str_free
+        m_state @ 1 i da_set
+        m_start @ monotonic_ns i da_set
         "build/matrix/logs" mkdir_p drop
-        i @ log-path
-        with la ln in
-            la @ ln @ O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file
-            la @ ln @ str_free
+        i log-path
+        let la ln in
+            la ln O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file
+            la ln str_free
         end
-        m_cmds @ i @ da_get
-        with fd sl in
-            sl @ 0 strlist_get cmd_new
-            sl @ strlist_len upto
+        m_cmds @ i da_get
+        let fd sl in
+            sl 0 strlist_get cmd_new
+            sl strlist_len upto
                 dup 0 == if
                     drop
                 else
-                    sl @ swap strlist_get cmd_arg
+                    sl swap strlist_get cmd_arg
                 end
             end
             m_root @ m_root_n @ cmd_cwd "L2_REQUIRE_TARGET" "1" cmd_env
-            dup -1 fd @ fd @ cmd_spawn_fds
+            dup -1 fd fd cmd_spawn_fds
             swap cmd_free
-            fd @ 0 >= if fd @ close drop end
+            fd 0 >= if fd close drop end
             dup 0 < if
-                m_err @ swap i @ da_set i @ finished
+                m_err @ swap i da_set i finished
             else
-                m_pid @ swap i @ da_set
+                m_pid @ swap i da_set
             end
         end
     end
@@ -392,13 +392,13 @@ end
 # A suite that ended finished (1), or 0 when none had.
 word reap
     -1 WNOHANG waitpid
-    with pid st in
-        pid @ 0 <= if 0 ret end
+    let pid st in
+        pid 0 <= if 0 ret end
         m_pid @ da_len upto
-            with i in
-                m_pid @ i @ da_get pid @ == m_state @ i @ da_get 1 == and if
-                    m_code @ st @ exit_code i @ da_set
-                    i @ finished
+            let i in
+                m_pid @ i da_get pid == m_state @ i da_get 1 == and if
+                    m_code @ st exit_code i da_set
+                    i finished
                 end
             end
         end
@@ -410,13 +410,13 @@ end
 # Kills the suites that ran past the time limit.
 word check-time
     monotonic_ns
-    with now in
+    let now in
         m_state @ da_len upto
-            with i in
-                m_state @ i @ da_get 1 == m_late @ i @ da_get not and if
-                    now @ m_start @ i @ da_get - m_timeout @ 1000000000 * > if
-                        m_late @ 1 i @ da_set
-                        m_pid @ i @ da_get SIGKILL kill drop
+            let i in
+                m_state @ i da_get 1 == m_late @ i da_get not and if
+                    now m_start @ i da_get - m_timeout @ 1000000000 * > if
+                        m_late @ 1 i da_set
+                        m_pid @ i da_get SIGKILL kill drop
                     end
                 end
             end
@@ -435,12 +435,12 @@ end
 #run-all [* | jobs] -> [*]
 # The builds one after the other, then the others JOBS at a time.
 word run-all
-    with jobs in
+    let jobs in
         m_names @ strlist_len upto
-            with i in
-                m_pre @ i @ da_get if
-                    i @ start
-                    while m_state @ i @ da_get 2 != do wait-some end
+            let i in
+                m_pre @ i da_get if
+                    i start
+                    while m_state @ i da_get 2 != do wait-some end
                 end
             end
         end
@@ -450,7 +450,7 @@ word run-all
                 while next @ m_names @ strlist_len < if m_pre @ next @ da_get else 0 end do next next @ 1 + ! end
                 next @ m_names @ strlist_len < running 0 > or
             do
-                next @ m_names @ strlist_len < running jobs @ < and if
+                next @ m_names @ strlist_len < running jobs < and if
                     next @ start next next @ 1 + !
                 else
                     wait-some
@@ -471,38 +471,38 @@ end
 # output, a new string).
 word detail-of
     lines
-    with ls in
-        ls @ strlist_len
+    let ls in
+        ls strlist_len
         while dup 0 > do
-            1 - ls @ over strlist_get trim count-line
-            if rot drop ls @ strlist_free ret end
+            1 - ls over strlist_get trim count-line
+            if rot drop ls strlist_free ret end
             2drop
         end
         drop
-        ls @ strlist_len
+        ls strlist_len
         while dup 0 > do
-            1 - ls @ over strlist_get trim
-            2dup "[info]" starts_with? if rot drop 72 min str_copy ls @ strlist_free ret end
+            1 - ls over strlist_get trim
+            2dup "[info]" starts_with? if rot drop 72 min str_copy ls strlist_free ret end
             2drop
         end
         drop
-        ls @ strlist_len
+        ls strlist_len
         while dup 0 > do
-            1 - ls @ over strlist_get trim
-            dup 0 > if rot drop 72 min str_copy ls @ strlist_free ret end
+            1 - ls over strlist_get trim
+            dup 0 > if rot drop 72 min str_copy ls strlist_free ret end
             2drop
         end
         drop
-        ls @ strlist_free "" str_copy
+        ls strlist_free "" str_copy
     end
 end
 
 #digits [*, addr | len] -> [* | n]
 # How many decimal digits the text starts with.
 word digits
-    with a n in
+    let a n in
         0
-        while dup n @ < if a @ over + c@ is_digit? else 0 end do 1 + end
+        while dup n < if a over + c@ is_digit? else 0 end do 1 + end
     end
 end
 
@@ -510,18 +510,18 @@ end
 # The numbers in the text, in order.
 word numbers
     16 da_new
-    with a n nums in
+    let a n nums in
         0
-        while dup n @ < do
-            a @ over + n @ 2 pick - digits
+        while dup n < do
+            a over + n 2 pick - digits
             dup 0 > if
-                over a @ + over parse_int drop
-                nums @ swap da_push drop +
+                over a + over parse_int drop
+                nums swap da_push drop +
             else
                 drop 1 +
             end
         end
-        drop nums @
+        drop nums
     end
 end
 
@@ -538,28 +538,28 @@ end
 # without the updated and skipped) as "B/A passed, C failed".
 word total-line
     2dup numbers
-    with a n nums in
+    let a n nums in
         64 strbuf_new "Total: " strbuf_append
-        nums @ da_len 5 == if
-            nums @ 0 da_get strbuf_append_int ", passed: " strbuf_append nums @ 1 da_get strbuf_append_int
-            ", updated: " strbuf_append nums @ 2 da_get strbuf_append_int
-            ", skipped: " strbuf_append nums @ 3 da_get strbuf_append_int
-            ", failed: " strbuf_append nums @ 4 da_get strbuf_append_int
+        nums da_len 5 == if
+            nums 0 da_get strbuf_append_int ", passed: " strbuf_append nums 1 da_get strbuf_append_int
+            ", updated: " strbuf_append nums 2 da_get strbuf_append_int
+            ", skipped: " strbuf_append nums 3 da_get strbuf_append_int
+            ", failed: " strbuf_append nums 4 da_get strbuf_append_int
         end
-        nums @ da_len 3 == if
-            nums @ 0 da_get strbuf_append_int ", passed: " strbuf_append nums @ 1 da_get strbuf_append_int
-            ", failed: " strbuf_append nums @ 2 da_get strbuf_append_int
+        nums da_len 3 == if
+            nums 0 da_get strbuf_append_int ", passed: " strbuf_append nums 1 da_get strbuf_append_int
+            ", failed: " strbuf_append nums 2 da_get strbuf_append_int
         end
-        dup strbuf_str a @ n @ streq nums @ da_len 3 >= and
+        dup strbuf_str a n streq nums da_len 3 >= and
         swap strbuf_free
         if
-            64 strbuf_new nums @ 1 da_get strbuf_append_int "/" strbuf_append nums @ 0 da_get strbuf_append_int
-            " passed, " strbuf_append nums @ nums @ da_len 1 - da_get strbuf_append_int " failed" strbuf_append
+            64 strbuf_new nums 1 da_get strbuf_append_int "/" strbuf_append nums 0 da_get strbuf_append_int
+            " passed, " strbuf_append nums nums da_len 1 - da_get strbuf_append_int " failed" strbuf_append
             strbuf_detach 1
         else
             0 0 0
         end
-        nums @ da_free
+        nums da_free
     end
 end
 
@@ -568,19 +568,19 @@ end
 # S)" after the time when shuffled) as what comes before " in ".
 word passed-line
     2dup " in " index_of
-    with a n at in
-        at @ 0 < if 0 0 0 ret end
-        a @ at @ ", " split
-        with parts in
+    let a n at in
+        at 0 < if 0 0 0 ret end
+        a at ", " split
+        let parts in
             1
-            parts @ strlist_len upto
-                parts @ over strlist_get rot part-ok? and
+            parts strlist_len upto
+                parts over strlist_get rot part-ok? and
             end
-            parts @ strlist_free
+            parts strlist_free
         end
-        a @ at @ + 4 + n @ at @ - 4 - time-tail? and
+        a at + 4 + n at - 4 - time-tail? and
         if
-            a @ at @ str_copy 1
+            a at str_copy 1
         else
             0 0 0
         end
@@ -600,11 +600,11 @@ end
 #word-count? [*, addr, len, word | word_len] -> [* | flag]
 # 1 for "N WORD".
 word word-count?
-    with a n wa wn in
-        a @ n @ digits
-        with d in
-            d @ 0 > d @ n @ < and if
-                a @ d @ + c@ 32 == a @ d @ + 1 + n @ d @ - 1 - wa @ wn @ streq and
+    let a n wa wn in
+        a n digits
+        let d in
+            d 0 > d n < and if
+                a d + c@ 32 == a d + 1 + n d - 1 - wa wn streq and
             else
                 0
             end
@@ -615,14 +615,14 @@ end
 #lower-word-count? [*, addr | len] -> [* | flag]
 # 1 for "N word", the word of lower case letters.
 word lower-word-count?
-    with a n in
-        a @ n @ digits
-        with d in
-            d @ 0 > d @ 1 + n @ < and not if 0 ret end
-            a @ d @ + c@ 32 != if 0 ret end
+    let a n in
+        a n digits
+        let d in
+            d 0 > d 1 + n < and not if 0 ret end
+            a d + c@ 32 != if 0 ret end
             1
-            n @ d @ - 1 - upto
-                a @ d @ + 1 + + c@ dup 97 >= swap 122 <= and and
+            n d - 1 - upto
+                a d + 1 + + c@ dup 97 >= swap 122 <= and and
             end
         end
     end
@@ -632,17 +632,17 @@ end
 # 1 for what may follow " in ": a word without spaces, and " (seed N)"
 # after it or nothing.
 word time-tail?
-    with a n in
-        a @ n @ " " index_of
-        with sp in
-            sp @ 0 < if n @ 0 > ret end
-            sp @ 0 == if 0 ret end
-            a @ sp @ + n @ sp @ - " (seed " starts_with? not if 0 ret end
-            a @ sp @ + 7 + n @ sp @ - 7 -
-            with ra rn in
-                ra @ rn @ digits
-                with d in
-                    d @ 0 > d @ 1 + rn @ == and ra @ d @ + c@ 41 == and
+    let a n in
+        a n " " index_of
+        let sp in
+            sp 0 < if n 0 > ret end
+            sp 0 == if 0 ret end
+            a sp + n sp - " (seed " starts_with? not if 0 ret end
+            a sp + 7 + n sp - 7 -
+            let ra rn in
+                ra rn digits
+                let d in
+                    d 0 > d 1 + rn == and ra d + c@ 41 == and
                 end
             end
         end
@@ -664,11 +664,11 @@ end
 # At most WIDTH bytes of the text, its end ... when it is longer (a new
 # string).
 word cut
-    with a n w in
-        n @ w @ > if
-            a @ w @ 3 - str_copy 2dup "..." str_cat 2swap str_free
+    let a n w in
+        n w > if
+            a w 3 - str_copy 2dup "..." str_cat 2swap str_free
         else
-            a @ n @ str_copy
+            a n str_copy
         end
     end
 end
@@ -681,43 +681,43 @@ word flatten "\n" " " replace end
 # The line built, at most WIDTH bytes of it, and the buffer freed.
 word print-line
     over strbuf_len min
-    with sb w in sb @ strbuf_data w @ write_buf cr sb @ strbuf_free end
+    let sb w in sb strbuf_data w write_buf cr sb strbuf_free end
 end
 
 #print-table [*] -> [*]
 # Each suite's status, time and detail, and how many passed.
 word print-table
     term-width
-    with tw in
-        tw @ 48 - 24 max 40 min
-        with nw in
-            tw @ nw @ - 22 - 16 max
-            with dw in
+    let tw in
+        tw 48 - 24 max 40 min
+        let nw in
+            tw nw - 22 - 16 max
+            let dw in
                 cr
-                256 strbuf_new "SUITE" strbuf_append nw @ 32 strbuf_pad_to "  STATUS   " strbuf_append
-                " SECONDS  DETAIL" strbuf_append tw @ print-line
-                tw @ strbuf_new tw @ 45 strbuf_pad_to tw @ print-line
+                256 strbuf_new "SUITE" strbuf_append nw 32 strbuf_pad_to "  STATUS   " strbuf_append
+                " SECONDS  DETAIL" strbuf_append tw print-line
+                tw strbuf_new tw 45 strbuf_pad_to tw print-line
                 0
                 m_names @ strlist_len upto
-                    with i in
-                        i @ pass? if 1 + end
-                        i @ error-text
+                    let i in
+                        i pass? if 1 + end
+                        i error-text
                         dup 0 == if
-                            str_free m_out @ i @ da_get m_out_n @ i @ da_get detail-of
+                            str_free m_out @ i da_get m_out_n @ i da_get detail-of
                             2dup flatten 2swap str_free
                         end
-                        2dup dw @ cut 2swap str_free
-                        m_names @ i @ strlist_get nw @ cut
-                        with da dn na nn in
-                            256 strbuf_new na @ nn @ strbuf_append nw @ 32 strbuf_pad_to "  " strbuf_append
-                            i @ status strbuf_append nw @ 9 + 32 strbuf_pad_to "  " strbuf_append
-                            64 strbuf_new m_ns @ i @ da_get secs
-                            with ts in
-                                dup strbuf_len 8 + ts @ strbuf_len - 32 strbuf_pad_to ts @ strbuf_str strbuf_append
-                                ts @ strbuf_free
+                        2dup dw cut 2swap str_free
+                        m_names @ i strlist_get nw cut
+                        let da dn na nn in
+                            256 strbuf_new na nn strbuf_append nw 32 strbuf_pad_to "  " strbuf_append
+                            i status strbuf_append nw 9 + 32 strbuf_pad_to "  " strbuf_append
+                            64 strbuf_new m_ns @ i da_get secs
+                            let ts in
+                                dup strbuf_len 8 + ts strbuf_len - 32 strbuf_pad_to ts strbuf_str strbuf_append
+                                ts strbuf_free
                             end
-                            "  " strbuf_append da @ dn @ strbuf_append tw @ print-line
-                            da @ dn @ str_free na @ nn @ str_free
+                            "  " strbuf_append da dn strbuf_append tw print-line
+                            da dn str_free na nn str_free
                         end
                     end
                 end
@@ -731,12 +731,12 @@ end
 # --list: each suite and its command, quoted for the shell.
 word list-all
     m_names @ strlist_len upto
-        with i in
-            256 strbuf_new m_names @ i @ strlist_get strbuf_append ":" strbuf_append
-            m_cmds @ i @ da_get
-            with sl in
-                sl @ strlist_len upto
-                    swap 32 strbuf_append_char swap sl @ swap strlist_get strbuf_append_shell_quoted
+        let i in
+            256 strbuf_new m_names @ i strlist_get strbuf_append ":" strbuf_append
+            m_cmds @ i da_get
+            let sl in
+                sl strlist_len upto
+                    swap 32 strbuf_append_char swap sl swap strlist_get strbuf_append_shell_quoted
                 end
             end
             dup strbuf_str puts strbuf_free
@@ -765,11 +765,11 @@ end
 # Each suite's state and results, empty.
 word new-results
     m_names @ strlist_len
-    with n in
-        n @ da_new m_state! n @ da_new m_pid! n @ da_new m_start!
-        n @ da_new m_ns! n @ da_new m_code! n @ da_new m_err!
-        n @ da_new m_late! n @ da_new m_out! n @ da_new m_out_n!
-        n @ upto
+    let n in
+        n da_new m_state! n da_new m_pid! n da_new m_start!
+        n da_new m_ns! n da_new m_code! n da_new m_err!
+        n da_new m_late! n da_new m_out! n da_new m_out_n!
+        n upto
             drop
             m_state @ 0 da_push drop m_pid @ 0 da_push drop m_start @ 0 da_push drop
             m_ns @ 0 da_push drop m_code @ 0 da_push drop m_err @ 0 da_push drop
@@ -782,12 +782,12 @@ end
 # An option's whole number (its part before a point), or the default; 2
 # exit for one that is none.
 word int-option
-    with ap na nn d in
-        ap @ na @ nn @ ap_get not if 2drop d @ ret end
+    let ap na nn d in
+        ap na nn ap_get not if 2drop d ret end
         2dup "." index_of
         dup 0 >= if nip else drop end
         parse_int not if
-            drop "matrix: --" na @ nn @ str_cat " takes a number" str_cat eputs 2 exit
+            drop "matrix: --" na nn str_cat " takes a number" str_cat eputs 2 exit
         end
     end
 end
@@ -795,7 +795,7 @@ end
 word main
     set-root
     cpu_count
-    with cpus in
+    let cpus in
         "matrix" "Runs all L2 test modes and the L2 test suites." ap_new
         "timeout" 0 "maximum seconds allowed for each suite (default: 1800)" ap_option
         "list" 0 "list planned commands without running them" ap_flag
@@ -806,22 +806,22 @@ word main
         dup ap_parse
         dup AP_HELP == if drop ap_free 0 ret end
         AP_OK != if ap_free 2 ret end
-        with ap in
-            m_timeout ap @ "timeout" 1800 int-option !
-            ap @ "jobs" cpus @ 2 / 1 max int-option 1 max
-            with jobs in
-                m_case_jobs cpus @ jobs @ / 1 max !
-                m_verbose ap @ "verbose" ap_flag? !
-                ap @ "target" "l2s" ap_get_or "l2s" streq not if
+        let ap in
+            m_timeout ap "timeout" 1800 int-option !
+            ap "jobs" cpus 2 / 1 max int-option 1 max
+            let jobs in
+                m_case_jobs cpus jobs / 1 max !
+                m_verbose ap "verbose" ap_flag? !
+                ap "target" "l2s" ap_get_or "l2s" streq not if
                     "matrix: --target is l2s (l2c is retired: its matrix is gone)" eputs 2 ret
                 end
                 strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
                 l2s-suites
-                ap @ "only" ap_get_all only
+                ap "only" ap_get_all only
                 add-build-dirs
-                ap @ "list" ap_flag? if list-all 0 ret end
+                ap "list" ap_flag? if list-all 0 ret end
                 new-results
-                jobs @ run-all
+                jobs run-all
                 print-table
                 0 m_names @ strlist_len upto pass? not or end
             end

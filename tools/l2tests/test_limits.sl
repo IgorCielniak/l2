@@ -12,46 +12,46 @@ import ./tools_support.sl
 #repeat [*, sb, addr, len | n] -> [* | sb]
 # Appends the string n times to the buffer.
 word repeat
-    with sb a an n in
-        n @ for sb @ a @ an @ strbuf_append drop end
-        sb @
+    let sb a an n in
+        n for sb a an strbuf_append drop end
+        sb
     end
 end
 
 #limit-source [*, name | name_len] -> [*, addr | len]
 # The program of a case (a new string).
 word limit-source
-    with n nn in
-        n @ nn @ "ctrec" streq if
+    let n nn in
+        n nn "ctrec" streq if
             "import stdlib.sl\nword f f end immediate compile-only\nword main f 0 end\n" "" str_cat ret
         end
-        n @ nn @ "selfmacro" streq if
+        n nn "selfmacro" streq if
             "import stdlib.sl\nmacro loop () loop ;\nword main loop 0 end\n" "" str_cat ret
         end
         4096 strbuf_new "import stdlib.sl\n" strbuf_append
-        n @ nn @ "bomb" streq if
+        n nn "bomb" streq if
             # m0 expands to m1 m1, ..., m39 to m40 m40, and m40 to 1
             40 upto
-                with i in
-                    "macro m" strbuf_append i @ strbuf_append_int " () m" strbuf_append
-                    i @ 1 + strbuf_append_int " m" strbuf_append i @ 1 + strbuf_append_int " ;\n" strbuf_append
+                let i in
+                    "macro m" strbuf_append i strbuf_append_int " () m" strbuf_append
+                    i 1 + strbuf_append_int " m" strbuf_append i 1 + strbuf_append_int " ;\n" strbuf_append
                 end
             end
             "macro m40 () 1 ;\nword main m0 0 end\n" strbuf_append strbuf_detach ret
         end
-        n @ nn @ "bigstring" streq if
+        n nn "bigstring" streq if
             "word main \"" strbuf_append "x" 5000000 repeat "\" drop drop 0 end\n" strbuf_append strbuf_detach ret
         end
-        n @ nn @ "longline" streq if
+        n nn "longline" streq if
             "word main" strbuf_append " 1 drop" 300000 repeat " 0 end\n" strbuf_append strbuf_detach ret
         end
-        n @ nn @ "inlinechain" streq if
+        n nn "inlinechain" streq if
             # i0 to i1999, each inline word copying the one before it
             "inline word i0 1 + end\n" strbuf_append
             1999 upto
-                with i in
-                    "inline word i" strbuf_append i @ 1 + strbuf_append_int " i" strbuf_append
-                    i @ strbuf_append_int " 1 + end\n" strbuf_append
+                let i in
+                    "inline word i" strbuf_append i 1 + strbuf_append_int " i" strbuf_append
+                    i strbuf_append_int " 1 + end\n" strbuf_append
                 end
             end
             "word main 0 i1999 drop 0 end\n" strbuf_append strbuf_detach ret
@@ -71,20 +71,20 @@ test-each "a runaway or big compile"
     ( "longline" "" )
     ( "nested" "" )
     ( "inlinechain" "" )
-    with n nn c cn in
-        n @ nn @ ".sl" str_cat n @ nn @ limit-source write-scratch
-        with p pn in
-            l2s p @ pn @ cmd_arg "--no-cache --no-artifact" args
-            n @ nn @ "bomb" streq if "--max-expansions 20000" args end
+    let n nn c cn in
+        n nn ".sl" str_cat n nn limit-source write-scratch
+        let p pn in
+            l2s p pn cmd_arg "--no-cache --no-artifact" args
+            n nn "bomb" streq if "--max-expansions 20000" args end
             run
         end
-        cn @ if
+        cn if
             rc 1 assert=
-            err "error[" c @ cn @ str_cat "]" str_cat assert-contains
+            err "error[" c cn str_cat "]" str_cat assert-contains
         else
             # (the end of its stderr)
             code 0 == not if
-                "the compile failed:\n" err with e en in e @ en @ 500 - 0 max + en @ 500 min end str_cat fail-test
+                "the compile failed:\n" err let e en in e en 500 - 0 max + en 500 min end str_cat fail-test
             end
         end
     end

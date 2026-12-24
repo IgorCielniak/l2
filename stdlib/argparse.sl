@@ -73,25 +73,25 @@ word __ap_decl __AP_DECL * swap 32 + @ + end
 #__ap_add [*, ap, name_addr, name_len, short, kind, help_addr | help_len] -> [* | ap]
 # Adds a declaration, growing the table when it is full.
 word __ap_add
-    with ap na nl short kind ha hl in
-        ap @ 40 + @ ap @ 48 + @ == if
-            ap @ 48 + @ 2 *
-            ap @ 32 + @ over __AP_DECL * hrealloc ap @ 32 + swap !
-            ap @ 48 + swap !
+    let ap na nl short kind ha hl in
+        ap 40 + @ ap 48 + @ == if
+            ap 48 + @ 2 *
+            ap 32 + @ over __AP_DECL * hrealloc ap 32 + swap !
+            ap 48 + swap !
         end
-        ap @ dup 40 + @ __ap_decl
-        dup na @ !
-        dup 8 + nl @ !
-        dup 16 + short @ !
-        dup 24 + kind @ !
-        dup 32 + ha @ !
-        dup 40 + hl @ !
+        ap dup 40 + @ __ap_decl
+        dup na !
+        dup 8 + nl !
+        dup 16 + short !
+        dup 24 + kind !
+        dup 32 + ha !
+        dup 40 + hl !
         dup 48 + 0 !
         dup 56 + 0 !
         dup 64 + 0 !
         72 + 0 !
-        ap @ 40 + dup @ 1 + !
-        ap @
+        ap 40 + dup @ 1 + !
+        ap
     end
 end
 
@@ -99,12 +99,12 @@ end
 # A parser for the program named prog (for the usage line), with a
 # description for the help ("" for none).  -h / --help are declared.
 word ap_new
-    with pa pl da dl in
+    let pa pl da dl in
         80 halloc
-        dup pa @ !
-        dup 8 + pl @ !
-        dup 16 + da @ !
-        dup 24 + dl @ !
+        dup pa !
+        dup 8 + pl !
+        dup 16 + da !
+        dup 24 + dl !
         dup 32 + 8 __AP_DECL * halloc !
         dup 40 + 0 !
         dup 48 + 8 !
@@ -181,9 +181,9 @@ end
 #__ap_upper [*, sb, addr | len] -> [* | sb]
 # Appends the name in upper case, '-' as '_'.
 word __ap_upper
-    with a n in
-        n @ for
-            a @ n @ r@ - + c@
+    let a n in
+        n for
+            a n r@ - + c@
             dup 97 >= over 122 <= and if 32 - end
             dup 45 == if drop 95 end
             strbuf_append_char
@@ -195,18 +195,18 @@ end
 # Appends the left column of a declaration's help line:
 # "-s, --name VALUE", "    --name" or "name".
 word __ap_left
-    with d in
-        d @ 24 + @ 2 == if
-            d @ @ d @ 8 + @ strbuf_append
+    let d in
+        d 24 + @ 2 == if
+            d @ d 8 + @ strbuf_append
         else
-            d @ 16 + @ if
-                45 strbuf_append_char d @ 16 + @ strbuf_append_char ", " strbuf_append
+            d 16 + @ if
+                45 strbuf_append_char d 16 + @ strbuf_append_char ", " strbuf_append
             else
                 "    " strbuf_append
             end
-            "--" strbuf_append d @ @ d @ 8 + @ strbuf_append
-            d @ 24 + @ 1 == if
-                32 strbuf_append_char d @ @ d @ 8 + @ __ap_upper
+            "--" strbuf_append d @ d 8 + @ strbuf_append
+            d 24 + @ 1 == if
+                32 strbuf_append_char d @ d 8 + @ __ap_upper
             end
         end
     end
@@ -215,11 +215,11 @@ end
 #__ap_usage [*, sb | ap] -> [* | sb]
 # Appends "usage: prog [options] pos1 pos2\n".
 word __ap_usage
-    with ap in
-        "usage: " strbuf_append ap @ @ ap @ 8 + @ strbuf_append
+    let ap in
+        "usage: " strbuf_append ap @ ap 8 + @ strbuf_append
         " [options]" strbuf_append
-        ap @ 40 + @ for
-            ap @ ap @ 40 + @ r@ - __ap_decl
+        ap 40 + @ for
+            ap ap 40 + @ r@ - __ap_decl
             dup 24 + @ 2 == if
                 swap 32 strbuf_append_char swap
                 dup @ swap 8 + @ strbuf_append
@@ -238,18 +238,18 @@ word __ap_section
     0 with sb ap kind width ta tl any in
         ap @ 40 + @ for
             ap @ ap @ 40 + @ r@ - __ap_decl
-            with d in
-                d @ 24 + @ 2 == kind @ 2 == == if
+            let d in
+                d 24 + @ 2 == kind @ 2 == == if
                     any @ not if
                         sb @ 10 strbuf_append_char ta @ tl @ strbuf_append drop
                         any 1 !
                     end
                     sb @ "  " strbuf_append
-                    dup strbuf_len swap d @ __ap_left
+                    dup strbuf_len swap d __ap_left
                     dup strbuf_len rot -
                     width @ swap - 2 + 32 swap
-                    with b count in count @ for b @ strbuf_append_char end end
-                    d @ 32 + @ d @ 40 + @ strbuf_append
+                    let b count in count for b strbuf_append_char end end
+                    d 32 + @ d 40 + @ strbuf_append
                     10 strbuf_append_char drop
                 end
             end
@@ -281,9 +281,9 @@ end
 # Writes the help text to fd.
 word ap_print_help
     swap 256 strbuf_new swap __ap_help_text
-    with fd sb in
-        fd @ sb @ strbuf_str write_all drop
-        sb @ strbuf_free
+    let fd sb in
+        fd sb strbuf_str write_all drop
+        sb strbuf_free
     end
 end
 
@@ -299,11 +299,11 @@ word ap_error 72 + @ strbuf_str end
 # Records the error "msg arg", prints the usage line and the error to
 # stderr, and gives AP_ERROR.
 word __ap_fail
-    with ap ma ml aa al in
-        ap @ 72 + @ strbuf_reset ma @ ml @ strbuf_append aa @ al @ strbuf_append drop
-        256 strbuf_new ap @ __ap_usage
-        ap @ @ ap @ 8 + @ strbuf_append ": error: " strbuf_append
-        ap @ ap_error strbuf_append 10 strbuf_append_char
+    let ap ma ml aa al in
+        ap 72 + @ strbuf_reset ma ml strbuf_append aa al strbuf_append drop
+        256 strbuf_new ap __ap_usage
+        ap @ ap 8 + @ strbuf_append ": error: " strbuf_append
+        ap ap_error strbuf_append 10 strbuf_append_char
         dup strbuf_str 2 -rot write_all drop
         strbuf_free
         AP_ERROR
@@ -313,12 +313,12 @@ end
 #__ap_set [*, d, addr | len] -> [*]
 # Gives the declaration a value (and counts it).
 word __ap_set
-    with d a n in
-        d @ 48 + a @ !
-        d @ 56 + n @ !
-        d @ 64 + dup @ 1 + !
-        d @ 72 + @ 0 == if d @ 72 + strlist_new ! end
-        d @ 72 + dup @ a @ n @ strlist_push !
+    let d a n in
+        d 48 + a !
+        d 56 + n !
+        d 64 + dup @ 1 + !
+        d 72 + @ 0 == if d 72 + strlist_new ! end
+        d 72 + dup @ a n strlist_push !
     end
 end
 
@@ -333,21 +333,21 @@ end
 # there is a next one): "--/name" of an option without "=VALUE", or
 # "-/abc" ending in an option's letter.
 word __ap_commented_value?
-    with ap a n more in
-        more @ not if 0 ret end
-        a @ 1 + c@ '/' == if
+    let ap a n more in
+        more not if 0 ret end
+        a 1 + c@ '/' == if
             2 with j in
-                while j @ n @ < do
-                    ap @ a @ j @ + c@ __ap_find_short
+                while j @ n < do
+                    ap a j @ + c@ __ap_find_short
                     dup 0 == if drop 0 ret end
-                    24 + @ 1 == if j @ 1 + n @ == ret end
+                    24 + @ 1 == if j @ 1 + n == ret end
                     j j @ 1 + !
                 end
             end
             0 ret
         end
-        a @ 3 + n @ 3 - '=' index_of_byte 0 >= if 0 ret end
-        ap @ a @ 3 + n @ 3 - __ap_find
+        a 3 + n 3 - '=' index_of_byte 0 >= if 0 ret end
+        ap a 3 + n 3 - __ap_find
         dup if 24 + @ 1 == else drop 0 end
     end
 end
@@ -370,77 +370,77 @@ word ap_parse_args
 
         while i @ argc @ < do
             argv @ i @ __ap_cstr
-            with a n in
-                only_pos @ not if a @ n @ arg_commented? else 0 end if
+            let a n in
+                only_pos @ not if a n arg_commented? else 0 end if
                     # commented out, and the value it would take
-                    ap @ a @ n @ i @ 1 + argc @ < __ap_commented_value? if i i @ 1 + ! end
+                    ap @ a n i @ 1 + argc @ < __ap_commented_value? if i i @ 1 + ! end
                     i i @ 1 + !
                     continue
                 end
-                only_pos @ n @ 2 < or a @ c@ 45 != or if
+                only_pos @ n 2 < or a c@ 45 != or if
                     # a positional argument
                     ap @ 56 + @ ap @ 64 + @ 16 * +
-                    dup a @ ! 8 + n @ !
+                    dup a ! 8 + n !
                     ap @ 64 + dup @ 1 + !
-                elif a @ n @ "--" streq if
+                elif a n "--" streq if
                     only_pos 1 !
-                elif a @ 1 + c@ 45 == if
+                elif a 1 + c@ 45 == if
                     # --name or --name=value
-                    a @ 2 + n @ 2 - 61 index_of_byte
-                    dup 0 < if drop n @ 2 - end
-                    with nl in
-                        ap @ a @ 2 + nl @ __ap_find
+                    a 2 + n 2 - 61 index_of_byte
+                    dup 0 < if drop n 2 - end
+                    let nl in
+                        ap @ a 2 + nl __ap_find
                         dup if dup 24 + @ 2 == if drop 0 end end
                         dup 0 == if
-                            drop ap @ "unknown option " a @ nl @ 2 + __ap_fail ret
+                            drop ap @ "unknown option " a nl 2 + __ap_fail ret
                         end
-                        with d in
-                            d @ 24 + @ 0 == if
-                                nl @ 2 + n @ < if
-                                    ap @ "option takes no value: " a @ nl @ 2 + __ap_fail ret
+                        let d in
+                            d 24 + @ 0 == if
+                                nl 2 + n < if
+                                    ap @ "option takes no value: " a nl 2 + __ap_fail ret
                                 end
-                                d @ 0 0 __ap_set
-                            elif nl @ 2 + n @ < if
-                                d @ a @ nl @ + 3 + n @ nl @ - 3 - __ap_set
+                                d 0 0 __ap_set
+                            elif nl 2 + n < if
+                                d a nl + 3 + n nl - 3 - __ap_set
                             else
                                 i @ 1 + argc @ >= if
-                                    ap @ "option needs a value: " a @ n @ __ap_fail ret
+                                    ap @ "option needs a value: " a n __ap_fail ret
                                 end
                                 i i @ 1 + !
-                                d @ argv @ i @ __ap_cstr __ap_set
+                                d argv @ i @ __ap_cstr __ap_set
                             end
                         end
                     end
                 else
                     # -abc: short flags, the last one maybe an option
-                    ap @ a @ 1 + c@ __ap_find_short 0 ==
-                    a @ 1 + c@ 48 >= and a @ 1 + c@ 57 <= and if
+                    ap @ a 1 + c@ __ap_find_short 0 ==
+                    a 1 + c@ 48 >= and a 1 + c@ 57 <= and if
                         # -5 and the like, when no such option exists
                         ap @ 56 + @ ap @ 64 + @ 16 * +
-                        dup a @ ! 8 + n @ !
+                        dup a ! 8 + n !
                         ap @ 64 + dup @ 1 + !
                     else
                         1 with j in
-                            while j @ n @ < do
-                                ap @ a @ j @ + c@ __ap_find_short
+                            while j @ n < do
+                                ap @ a j @ + c@ __ap_find_short
                                 dup 0 == if
-                                    drop ap @ "unknown option -" a @ j @ + 1 __ap_fail ret
+                                    drop ap @ "unknown option -" a j @ + 1 __ap_fail ret
                                 end
-                                with d in
-                                    d @ 24 + @ 0 == if
-                                        d @ 0 0 __ap_set
+                                let d in
+                                    d 24 + @ 0 == if
+                                        d 0 0 __ap_set
                                         j j @ 1 + !
                                     else
-                                        j @ 1 + n @ < if
-                                            d @ a @ j @ + 1 + n @ j @ - 1 - __ap_set
+                                        j @ 1 + n < if
+                                            d a j @ + 1 + n j @ - 1 - __ap_set
                                         else
                                             i @ 1 + argc @ >= if
-                                                ap @ "option needs a value: -" a @ j @ + 1 __ap_fail ret
+                                                ap @ "option needs a value: -" a j @ + 1 __ap_fail ret
                                             end
                                             i i @ 1 + !
-                                            d @ argv @ i @ __ap_cstr __ap_set
+                                            d argv @ i @ __ap_cstr __ap_set
                                         end
-                                        j n @ !
+                                        j n !
                                     end
                                 end
                             end
@@ -515,14 +515,14 @@ word ap_get_all
     strlist_new swap
     dup 0 == if drop ret end
     72 + @ dup 0 == if drop ret end
-    with sl in sl @ strlist_len upto sl @ swap strlist_get strlist_push end end
+    let sl in sl strlist_len upto sl swap strlist_get strlist_push end end
 end
 
 #ap_get_or [*, ap, name_addr, name_len, default_addr | default_len] -> [*, addr | len]
 # The value of an option or positional, or the default when not given.
 word ap_get_or
-    with da dl in
-        ap_get if else 2drop da @ dl @ end
+    let da dl in
+        ap_get if else 2drop da dl end
     end
 end
 
@@ -530,8 +530,8 @@ end
 # The value of an option as a decimal integer, or the default (ok 1) when
 # not given; ok is 0 (and value 0) when the value is not a number.
 word ap_get_int
-    with fallback in
-        ap_get if parse_int else 2drop fallback @ 1 end
+    let fallback in
+        ap_get if parse_int else 2drop fallback 1 end
     end
 end
 

@@ -88,11 +88,11 @@ end
 # Frees the watchers ended since the last round.
 word __ev_free_dead
     24 + @
-    with dead in
-        dead @ da_len upto
-            dead @ swap da_get hfree
+    let dead in
+        dead da_len upto
+            dead swap da_get hfree
         end
-        dead @ da_clear drop
+        dead da_clear drop
     end
 end
 
@@ -101,19 +101,19 @@ end
 # made) is closed and its quotation freed.  Again on one that has ended
 # does nothing.
 word ev_cancel
-    with w in
-        w @ 32 + @ if ret end
-        w @ 32 + 1 !
-        w @ 24 + @
-        with loop in
-            loop @ @ w @ 8 + @ poller_remove drop
-            w @ @ EV_FD != if w @ 8 + @ close drop end
-            w @ @ EV_SIGNAL == if w @ 40 + @ sig_unblock drop end
-            w @ 16 + @ qfree
+    let w in
+        w 32 + @ if ret end
+        w 32 + 1 !
+        w 24 + @
+        let loop in
+            loop @ w 8 + @ poller_remove drop
+            w @ EV_FD != if w 8 + @ close drop end
+            w @ EV_SIGNAL == if w 40 + @ sig_unblock drop end
+            w 16 + @ qfree
             # off the live list, onto the ended one
-            loop @ 16 + @ dup w @ da_find
+            loop 16 + @ dup w da_find
             dup 0 >= if da_swap_remove 2drop else 2drop end
-            loop @ 24 + dup @ w @ da_push !
+            loop 24 + dup @ w da_push !
         end
     end
 end
@@ -121,40 +121,40 @@ end
 #ev_free [* | loop] -> [*]
 # Ends every watcher and frees the loop.
 word ev_free
-    with loop in
-        while loop @ 16 + @ da_len 0 > do
-            loop @ 16 + @ dup da_len 1 - da_get ev_cancel
+    let loop in
+        while loop 16 + @ da_len 0 > do
+            loop 16 + @ dup da_len 1 - da_get ev_cancel
         end
-        loop @ __ev_free_dead
-        loop @ 24 + @ da_free
-        loop @ 16 + @ da_free
-        loop @ 32 + @ EV_BATCH POLL_EVENT_SIZE * free
-        loop @ 40 + @ 4096 free
-        loop @ @ close drop
-        loop @ hfree
+        loop __ev_free_dead
+        loop 24 + @ da_free
+        loop 16 + @ da_free
+        loop 32 + @ EV_BATCH POLL_EVENT_SIZE * free
+        loop 40 + @ 4096 free
+        loop @ close drop
+        loop hfree
     end
 end
 
 #__ev_add [*, loop, kind, fd, events, q | extra] -> [* | w]
 # A watcher of the descriptor, added to the loop.
 word __ev_add
-    with loop kind fd ev q extra in
+    let loop kind fd ev q extra in
         48 halloc
-        with w in
-            w @ kind @ !
-            w @ 8 + fd @ !
-            w @ 16 + q @ !
-            w @ 24 + loop @ !
-            w @ 32 + 0 !
-            w @ 40 + extra @ !
-            loop @ @ fd @ ev @ w @ poller_add
+        let w in
+            w kind !
+            w 8 + fd !
+            w 16 + q !
+            w 24 + loop !
+            w 32 + 0 !
+            w 40 + extra !
+            loop @ fd ev w poller_add
             dup 0 < if
-                kind @ EV_FD != if fd @ close drop end
-                w @ hfree q @ qfree ret
+                kind EV_FD != if fd close drop end
+                w hfree q qfree ret
             end
             drop
-            loop @ 16 + dup @ w @ da_push !
-            w @
+            loop 16 + dup @ w da_push !
+            w
         end
     end
 end
@@ -164,20 +164,20 @@ end
 # EPOLLOUT, ... or'd; EPOLLERR and EPOLLHUP always count).  The loop does
 # not close fd.
 word ev_on_fd
-    with loop fd ev q in loop @ EV_FD fd @ ev @ q @ 0 __ev_add end
+    let loop fd ev q in loop EV_FD fd ev q 0 __ev_add end
 end
 
 #ev_timer [*, loop, ms, every_ms | q] -> [* | w]
 # Calls q ms milliseconds from now, then every every_ms (0: once, and the
 # watcher ends).
 word ev_timer
-    with loop ms every q in
-        timerfd_new dup 0 < if q @ qfree ret end
-        with fd in
-            fd @ ms @ 1000000 * 1 max every @ 1000000 * timerfd_set
-            dup 0 < if fd @ close drop q @ qfree ret end
+    let loop ms every q in
+        timerfd_new dup 0 < if q qfree ret end
+        let fd in
+            fd ms 1000000 * 1 max every 1000000 * timerfd_set
+            dup 0 < if fd close drop q qfree ret end
             drop
-            loop @ EV_TIMER fd @ EPOLLIN q @ every @ __ev_add
+            loop EV_TIMER fd EPOLLIN q every __ev_add
         end
     end
 end
@@ -185,9 +185,9 @@ end
 #ev_signal [*, loop, sig | q] -> [* | w]
 # Blocks the signal and calls q with it each time it comes.
 word ev_signal
-    with loop sig q in
-        sig @ signalfd_new dup 0 < if q @ qfree ret end
-        loop @ EV_SIGNAL rot EPOLLIN q @ sig @ __ev_add
+    let loop sig q in
+        sig signalfd_new dup 0 < if q qfree ret end
+        loop EV_SIGNAL rot EPOLLIN q sig __ev_add
     end
 end
 
@@ -195,13 +195,13 @@ end
 # Calls q for each inotify event on the file or directory: its mask and
 # the name of the file in the directory ("" for the watched one).
 word ev_watch
-    with loop a n mask q in
-        inotify_new dup 0 < if q @ qfree ret end
-        with fd in
-            fd @ a @ n @ mask @ inotify_add
-            dup 0 < if fd @ close drop q @ qfree ret end
+    let loop a n mask q in
+        inotify_new dup 0 < if q qfree ret end
+        let fd in
+            fd a n mask inotify_add
+            dup 0 < if fd close drop q qfree ret end
             drop
-            loop @ EV_WATCH fd @ EPOLLIN q @ 0 __ev_add
+            loop EV_WATCH fd EPOLLIN q 0 __ev_add
         end
     end
 end
@@ -210,9 +210,9 @@ end
 # Calls q with the child's exit code when it ends (the child is reaped);
 # then the watcher ends.
 word ev_child
-    with loop pid q in
-        pid @ pidfd_open dup 0 < if q @ qfree ret end
-        loop @ EV_CHILD rot EPOLLIN q @ pid @ __ev_add
+    let loop pid q in
+        pid pidfd_open dup 0 < if q qfree ret end
+        loop EV_CHILD rot EPOLLIN q pid __ev_add
     end
 end
 
@@ -223,16 +223,16 @@ word __ev_call 16 + @ qcall end
 #__ev_inotify [* | w] -> [*]
 # Reads the waiting inotify events and calls q for each.
 word __ev_inotify
-    with w in
+    let w in
         begin
-            w @ 32 + @ if ret end
-            w @ 8 + @ w @ 24 + @ 40 + @ 4096 inotify_read
+            w 32 + @ if ret end
+            w 8 + @ w 24 + @ 40 + @ 4096 inotify_read
             dup 0 <= if drop ret end
-            w @ 24 + @ 40 + @ swap
+            w 24 + @ 40 + @ swap
             while dup 0 > do
                 inotify_next
-                w @ 32 + @ if drop 2drop ret end
-                dup inev_mask swap inev_name w @ __ev_call
+                w 32 + @ if drop 2drop ret end
+                dup inev_mask swap inev_name w __ev_call
             end
             2drop
         again
@@ -242,29 +242,29 @@ end
 #__ev_dispatch [*, w | events] -> [*]
 # Runs a watcher for the events epoll reported.
 word __ev_dispatch
-    with w ev in
-        w @ 32 + @ if ret end
-        w @ @
-        dup EV_FD == if drop ev @ w @ __ev_call ret end
+    let w ev in
+        w 32 + @ if ret end
+        w @
+        dup EV_FD == if drop ev w __ev_call ret end
         dup EV_TIMER == if
             drop
-            w @ 8 + @ timerfd_read dup 0 <= if drop ret end
-            w @ __ev_call
-            w @ 40 + @ 0 == if w @ ev_cancel end
+            w 8 + @ timerfd_read dup 0 <= if drop ret end
+            w __ev_call
+            w 40 + @ 0 == if w ev_cancel end
             ret
         end
         dup EV_SIGNAL == if
             drop
             begin
-                w @ 32 + @ if ret end
-                w @ 8 + @ signalfd_read dup 0 <= if drop ret end
-                w @ __ev_call
+                w 32 + @ if ret end
+                w 8 + @ signalfd_read dup 0 <= if drop ret end
+                w __ev_call
             again
         end
-        dup EV_WATCH == if drop w @ __ev_inotify ret end
+        dup EV_WATCH == if drop w __ev_inotify ret end
         EV_CHILD == if
-            w @ 8 + @ pidfd_reap w @ __ev_call
-            w @ ev_cancel
+            w 8 + @ pidfd_reap w __ev_call
+            w ev_cancel
         end
     end
 end
@@ -273,26 +273,26 @@ end
 # Waits for events (timeout_ms at most, -1: no limit) and runs the
 # watchers they are for: how many events, or a negative errno.
 word ev_run_once
-    with loop ms in
-        loop @ @ loop @ 32 + @ EV_BATCH ms @ poller_wait
+    let loop ms in
+        loop @ loop 32 + @ EV_BATCH ms poller_wait
         dup 0 > if
             dup upto
-                loop @ 32 + @ swap poll_event swap __ev_dispatch
+                loop 32 + @ swap poll_event swap __ev_dispatch
             end
         end
-        loop @ __ev_free_dead
+        loop __ev_free_dead
     end
 end
 
 #ev_run [* | loop] -> [*]
 # Runs the loop until ev_stop or until no watcher is left.
 word ev_run
-    with loop in
-        loop @ 8 + 1 !
+    let loop in
+        loop 8 + 1 !
         begin
-            loop @ 8 + @ 0 == if ret end
-            loop @ 16 + @ da_len 0 == if loop @ 8 + 0 ! ret end
-            loop @ -1 ev_run_once drop
+            loop 8 + @ 0 == if ret end
+            loop 16 + @ da_len 0 == if loop 8 + 0 ! ret end
+            loop -1 ev_run_once drop
         again
     end
 end

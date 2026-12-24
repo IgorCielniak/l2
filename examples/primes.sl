@@ -40,10 +40,10 @@ end
 #sieve_filter [*, src | p] -> [*]
 # Yields the numbers from the generator src that p does not divide.
 word sieve_filter
-    with src p in
+    let src p in
         begin
-            src @ gen_next drop                  # the source never ends
-            dup p @ % 0 != if gen_yield else drop end
+            src gen_next drop                  # the source never ends
+            dup p % 0 != if gen_yield else drop end
         again
     end
 end
@@ -112,19 +112,19 @@ end
 # number, 1 once it is known to be composite).
 word sieve_count
     dup alloc
-    with n flags in
+    let n flags in
         0
-        2 while dup n @ < do                     # count i
-            flags @ over + c@ 0 == if
+        2 while dup n < do                     # count i
+            flags over + c@ 0 == if
                 swap 1 + swap
-                dup dup * while dup n @ < do     # count i j
-                    flags @ over + 1 c!
+                dup dup * while dup n < do     # count i j
+                    flags over + 1 c!
                     over +
                 end drop
             end
             1 +
         end drop
-        flags @ n @ free
+        flags n free
     end
 end
 
@@ -132,9 +132,9 @@ end
 word threads
     LIMIT WORKERS "primes below %d, counted by %d threads:\n" printf
     WORKERS JOB_SIZE * alloc
-    with jobs in
+    let jobs in
         0 while dup WORKERS < do                 # start each worker
-            jobs @ over JOB_SIZE * +             # i job
+            jobs over JOB_SIZE * +             # i job
             over LIMIT * WORKERS / over swap !          # lo
             over 1 + LIMIT * WORKERS / over 8 + swap !  # hi
             &count_slice over thread_spawn
@@ -143,16 +143,16 @@ word threads
             1 +
         end drop
         0 while dup WORKERS < do                 # and wait for each
-            jobs @ over JOB_SIZE * +             # i job
+            jobs over JOB_SIZE * +             # i job
             dup @ over 8 + @                     # i job lo hi
             2 pick 16 + @ thread_join            # i job lo hi count
             "  %7d .. %7d: %5d\n" printf
             drop 1 +
         end drop
         WORKERS for                              # all have ended: free them
-            jobs @ r@ 1 - JOB_SIZE * + 16 + @ thread_free
+            jobs r@ 1 - JOB_SIZE * + 16 + @ thread_free
         end
-        jobs @ WORKERS JOB_SIZE * free
+        jobs WORKERS JOB_SIZE * free
     end
     total @ "total: %d\n" printf
     LIMIT sieve_count "the sieve of Eratosthenes: %d\n" printf

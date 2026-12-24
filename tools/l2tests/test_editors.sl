@@ -262,7 +262,7 @@ end
 #add [*, list, addr | len] -> [*]
 # Adds the string to the string list kept in the global LIST.
 word add
-    with g a n in g @ @ a @ n @ strlist_push g @ swap ! end
+    let g a n in g @ a n strlist_push g swap ! end
 end
 
 #uniq [* | sl] -> [* | sl]
@@ -271,10 +271,10 @@ word uniq
     strlist_sort strlist_new
     with sl out in
         sl @ strlist_len upto
-            with i in
-                sl @ i @ strlist_get
-                i @ 0 > if
-                    2dup sl @ i @ 1 - strlist_get streq if 2drop else out @ -rot strlist_push out swap ! end
+            let i in
+                sl @ i strlist_get
+                i 0 > if
+                    2dup sl @ i 1 - strlist_get streq if 2drop else out @ -rot strlist_push out swap ! end
                 else out @ -rot strlist_push out swap ! end
             end
         end
@@ -286,11 +286,11 @@ end
 # The strings of list A that list B does not hold, sorted, each once,
 # separated by spaces ("" when there are none).
 word minus
-    with a b in
+    let a b in
         strlist_new
-        a @ strlist_len upto
-            a @ swap strlist_get
-            2dup b @ -rot strlist_has? if 2drop else strlist_push end
+        a strlist_len upto
+            a swap strlist_get
+            2dup b -rot strlist_has? if 2drop else strlist_push end
         end
         uniq " " join
     end
@@ -300,19 +300,19 @@ end
 # Adds "WHAT: ITEMS" to the string list kept in the global LIST when
 # ITEMS is not empty.
 word problem
-    with g w wn s sn in
-        sn @ if g @ w @ wn @ ": " str_cat s @ sn @ str_cat add end
+    let g w wn s sn in
+        sn if g w wn ": " str_cat s sn str_cat add end
     end
 end
 
 #jget [*, node, key | key_len] -> [* | node]
 # The member KEY of the JSON object (the test fails when there is none).
 word jget
-    with o k kn in
-        o @ 0 == if "no object for " k @ kn @ str_cat fail-test 0 ret end
-        o @ json_type JSON_OBJECT != if "not an object: no " k @ kn @ str_cat fail-test 0 ret end
-        o @ k @ kn @ json_get
-        dup 0 == if drop "no member " k @ kn @ str_cat fail-test 0 end
+    let o k kn in
+        o 0 == if "no object for " k kn str_cat fail-test 0 ret end
+        o json_type JSON_OBJECT != if "not an object: no " k kn str_cat fail-test 0 ret end
+        o k kn json_get
+        dup 0 == if drop "no member " k kn str_cat fail-test 0 end
     end
 end
 
@@ -338,11 +338,11 @@ word key-of? json_get 0 != end
 #array-has? [*, array, addr | len] -> [* | flag]
 # Whether the JSON array holds the string.
 word array-has?
-    with a s n in
+    let a s n in
         0
-        a @ json_len upto
-            a @ swap json_at
-            dup json_type JSON_STRING == if json_str s @ n @ streq or else drop end
+        a json_len upto
+            a swap json_at
+            dup json_type JSON_STRING == if json_str s n streq or else drop end
         end
     end
 end
@@ -375,9 +375,9 @@ end
 # The sample with the indentation of every line stripped.
 word dedented-sample
     sample-lines
-    with sl in
-        "" sl @ strlist_len upto
-            sl @ swap strlist_get
+    let sl in
+        "" sl strlist_len upto
+            sl swap strlist_get
             while dup 0 > if over c@ dup 32 == swap 9 == or else 0 end do 1 - swap 1 + swap end
             str_cat "\n" str_cat
         end
@@ -396,8 +396,8 @@ end
 # grammar.js evaluated with dsl-stub: the grammar as grammar.json.
 word grammar
     "dsl.js" dsl-stub write-scratch
-    with s sn in
-        "node" cmd_new s @ sn @ cmd_arg "tree-sitter-l2/grammar.js" ed-path cmd_arg run
+    let s sn in
+        "node" cmd_new s sn cmd_arg "tree-sitter-l2/grammar.js" ed-path cmd_arg run
         code 0 != if "grammar.js did not load:\n" err str_cat fail-test end
         out json_parse
         dup 0 == if "grammar.js printed no JSON" fail-test end
@@ -413,25 +413,25 @@ global __fields
 # nodes, aliases named or anonymous ones, fields' names fields; tokens
 # are not looked into.
 word walk-rule
-    with r in
-        r @ "type" jstr
-        with k kn in
-            k @ kn @ "STRING" streq if __anon r @ "value" jstr add ret end
-            k @ kn @ "TOKEN" streq k @ kn @ "IMMEDIATE_TOKEN" streq or if ret end
-            k @ kn @ "ALIAS" streq if
-                r @ "named" jget json_bool if __named else __anon end r @ "value" jstr add
-                r @ "content" jget walk-rule ret
+    let r in
+        r "type" jstr
+        let k kn in
+            k kn "STRING" streq if __anon r "value" jstr add ret end
+            k kn "TOKEN" streq k kn "IMMEDIATE_TOKEN" streq or if ret end
+            k kn "ALIAS" streq if
+                r "named" jget json_bool if __named else __anon end r "value" jstr add
+                r "content" jget walk-rule ret
             end
-            k @ kn @ "FIELD" streq if
-                __fields r @ "name" jstr add
-                r @ "content" jget walk-rule ret
+            k kn "FIELD" streq if
+                __fields r "name" jstr add
+                r "content" jget walk-rule ret
             end
-            k @ kn @ "SEQ" streq k @ kn @ "CHOICE" streq or if
-                r @ "members" jget
-                with m in m @ json_len upto m @ swap json_at walk-rule end end
+            k kn "SEQ" streq k kn "CHOICE" streq or if
+                r "members" jget
+                let m in m json_len upto m swap json_at walk-rule end end
                 ret
             end
-            r @ "content" json_get dup if walk-rule else drop end
+            r "content" json_get dup if walk-rule else drop end
         end
     end
 end
@@ -442,20 +442,20 @@ end
 # __fields.
 word grammar-nodes
     strlist_new __named! strlist_new __anon! strlist_new __fields!
-    with g in
-        g @ "rules" jget
-        with rules in
-            rules @ json_len upto
-                with i in
-                    rules @ i @ json_key_at 2dup "_" starts_with? if 2drop else __named -rot add end
-                    rules @ i @ json_at walk-rule
+    let g in
+        g "rules" jget
+        let rules in
+            rules json_len upto
+                let i in
+                    rules i json_key_at 2dup "_" starts_with? if 2drop else __named -rot add end
+                    rules i json_at walk-rule
                 end
             end
         end
-        g @ "externals" jget
-        with ext in
-            ext @ json_len upto
-                ext @ swap json_at "name" json_get
+        g "externals" jget
+        let ext in
+            ext json_len upto
+                ext swap json_at "name" json_get
                 dup if
                     dup json_type JSON_STRING == if
                         json_str 2dup "_" starts_with? if 2drop else __named -rot add end
@@ -469,8 +469,8 @@ end
 #item [*, kind, kind_len, text | text_len] -> [* | node]
 # A query token: {"k": KIND ("str" or "sym"), "v": TEXT}.
 word item
-    with k kn t tn in
-        json_new_object "k" k @ kn @ json_new_str json_set "v" t @ tn @ json_new_str json_set
+    let k kn t tn in
+        json_new_object "k" k kn json_new_str json_set "v" t tn json_new_str json_set
     end
 end
 
@@ -487,55 +487,55 @@ end
 # test fails when they are unbalanced).  Comments (; to the end of the
 # line) are left out; a string's text is its JSON value.
 word parse-query
-    with t n in
+    let t n in
         16 da_new json_new_array da_push 0
         with st i in
-            while i @ n @ < do
-                t @ i @ + c@
-                with c in
-                    c @ 34 == if
+            while i @ n < do
+                t i @ + c@
+                let c in
+                    c 34 == if
                         # a string, up to its closing quote (with backslash
                         # escapes); an unclosed one is skipped
                         i @ 1 +
-                        while dup n @ < if t @ over + c@ 34 != else 0 end do
-                            t @ over + c@ 92 == if 2 + else 1 + end
+                        while dup n < if t over + c@ 34 != else 0 end do
+                            t over + c@ 92 == if 2 + else 1 + end
                         end
-                        dup n @ < if
-                            t @ i @ + over i @ - 1 + json_parse
+                        dup n < if
+                            t i @ + over i @ - 1 + json_parse
                             dup 0 == if "a query string is not JSON" fail-test end
                             json_str "str" 2swap item
                             st @ da_last swap json_push drop
                             1 + i swap !
                         else drop i @ 1 + i swap ! end
                     else
-                        c @ 59 == if
-                            while i @ n @ < if t @ i @ + c@ 10 != else 0 end do i @ 1 + i swap ! end
+                        c 59 == if
+                            while i @ n < if t i @ + c@ 10 != else 0 end do i @ 1 + i swap ! end
                         else
-                            c @ 40 == c @ 91 == or if
-                                st @ json_new_array t @ i @ + 1 json_new_str json_push da_push drop
+                            c 40 == c 91 == or if
+                                st @ json_new_array t i @ + 1 json_new_str json_push da_push drop
                                 i @ 1 + i swap !
                             else
-                                c @ 41 == c @ 93 == or if
+                                c 41 == c 93 == or if
                                     st @ da_len 2 < if "unbalanced query" fail-test end
                                     st @ da_pop
-                                    with done in
-                                        done @ json_len 0 == if "unbalanced query" fail-test end
-                                        done @ 0 json_at
+                                    let done in
+                                        done json_len 0 == if "unbalanced query" fail-test end
+                                        done 0 json_at
                                         dup json_type JSON_STRING != if "unbalanced query" fail-test end
-                                        json_str c @ 41 == if "(" else "[" end streq not if
+                                        json_str c 41 == if "(" else "[" end streq not if
                                             "unbalanced query" fail-test
                                         end
-                                        st @ da_last done @ json_push drop
+                                        st @ da_last done json_push drop
                                     end
                                     drop
                                     i @ 1 + i swap !
                                 else
-                                    c @ is_space? if
+                                    c is_space? if
                                         i @ 1 + i swap !
                                     else
                                         i @
-                                        while dup n @ < if t @ over + c@ query-sym-end? not else 0 end do 1 + end
-                                        "sym" t @ i @ + 3 pick i @ - item
+                                        while dup n < if t over + c@ query-sym-end? not else 0 end do 1 + end
+                                        "sym" t i @ + 3 pick i @ - item
                                         st @ da_last swap json_push drop
                                         i swap !
                                     end
@@ -570,26 +570,26 @@ word query-walk
     with items i in
         while i @ items @ json_len < do
             items @ i @ json_at
-            with it in
-                it @ json_type JSON_ARRAY == if
-                    it @ 0 json_at json_str "(" streq
-                    it @ json_len 1 > if it @ 1 json_at sym? else 0 end
+            let it in
+                it json_type JSON_ARRAY == if
+                    it 0 json_at json_str "(" streq
+                    it json_len 1 > if it 1 json_at sym? else 0 end
                     and if
-                        it @ 1 json_at "v" json_get json_str
-                        with h hn in
-                            h @ hn @ "#" starts_with? not if
-                                h @ hn @ "_" streq if
-                                    it @ 1 query-walk
+                        it 1 json_at "v" json_get json_str
+                        let h hn in
+                            h hn "#" starts_with? not if
+                                h hn "_" streq if
+                                    it 1 query-walk
                                 else
-                                    __qnodes h @ hn @ add
-                                    it @ 2 query-walk
+                                    __qnodes h hn add
+                                    it 2 query-walk
                                 end
                             end
                         end
-                    else it @ 1 query-walk end
+                    else it 1 query-walk end
                 else
-                    it @ "v" json_get json_str
-                    it @ "k" json_get json_str "str" streq if
+                    it "v" json_get json_str
+                    it "k" json_get json_str "str" streq if
                         __qstrings -rot add
                     else
                         2dup ":" ends_with? if
@@ -613,15 +613,15 @@ end
 # The files of DIR (absolute) whose name ends with EXT, as absolute paths,
 # in order.
 word sorted-files
-    with d dn e en in
+    let d dn e en in
         strlist_new
-        d @ dn @ listdir
+        d dn listdir
         dup 0 < if drop ret end
-        with dl in
-            dl @ dl_len upto
-                dl @ swap dl_name
-                2dup e @ en @ ends_with? if
-                    d @ dn @ 2swap path_join strlist_push
+        let dl in
+            dl dl_len upto
+                dl swap dl_name
+                2dup e en ends_with? if
+                    d dn 2swap path_join strlist_push
                 else 2drop end
             end
         end
@@ -632,17 +632,17 @@ end
 test "grammar.js loads and has the rules"
     "node" need
     grammar
-    with g in
-        g @ "name" jstr "l2" assert-str=
-        g @ "word" jstr "word" assert-str=
-        g @ "rules" jget
-        with rules in
+    let g in
+        g "name" jstr "l2" assert-str=
+        g "word" jstr "word" assert-str=
+        g "rules" jget
+        let rules in
             "source_file word_definition asm_definition macro_definition quotation match_block match_arm import_statement extern_declaration callback_declaration struct_definition string char number comment"
             32 split_char
-            with names in
+            let names in
                 strlist_new
-                names @ strlist_len upto
-                    names @ swap strlist_get 2dup rules @ -rot key-of? if 2drop else strlist_push end
+                names strlist_len upto
+                    names swap strlist_get 2dup rules -rot key-of? if 2drop else strlist_push end
                 end
                 # (the rules grammar.js does not define)
                 " " join "" assert-str=
@@ -660,14 +660,14 @@ test "the queries use the grammar's nodes"
         queries @ strlist_len 0 assert>
         queries @ strlist_len upto
             queries @ swap strlist_get
-            with q qn in
+            let q qn in
                 strlist_new __qnodes! strlist_new __qstrings! strlist_new __qfields!
-                q @ qn @ read-file parse-query 0 query-walk
-                q @ qn @ path_base
-                with b bn in
-                    probs b @ bn @ " unknown node types" str_cat __qnodes @ __named @ minus problem
-                    probs b @ bn @ " unknown anonymous nodes" str_cat __qstrings @ __anon @ minus problem
-                    probs b @ bn @ " unknown fields" str_cat __qfields @ __fields @ minus problem
+                q qn read-file parse-query 0 query-walk
+                q qn path_base
+                let b bn in
+                    probs b bn " unknown node types" str_cat __qnodes @ __named @ minus problem
+                    probs b bn " unknown anonymous nodes" str_cat __qstrings @ __anon @ minus problem
+                    probs b bn " unknown fields" str_cat __qfields @ __fields @ minus problem
                 end
             end
         end
@@ -682,8 +682,8 @@ word word-byte? dup is_alnum? swap 95 == or end
 #word-end [*, text, text_len | i] -> [* | j]
 # Where the run of word bytes from i ends.
 word word-end
-    with t n i in
-        i @ while dup n @ < if t @ over + c@ word-byte? else 0 end do 1 + end
+    let t n i in
+        i while dup n < if t over + c@ word-byte? else 0 end do 1 + end
     end
 end
 
@@ -691,28 +691,28 @@ end
 # Adds to __qnodes the words right after a "(" in the text (\((\w+)),
 # and to __qfields those right before a ":" ((\w+):).
 word tree-names
-    with t n in
+    let t n in
         0
-        while dup n @ < do
-            dup t @ + c@ 40 == if
-                1 + t @ n @ 2 pick word-end
-                with s j in
-                    j @ s @ > if __qnodes t @ s @ + j @ s @ - add end
-                    j @
+        while dup n < do
+            dup t + c@ 40 == if
+                1 + t n 2 pick word-end
+                let s j in
+                    j s > if __qnodes t s + j s - add end
+                    j
                 end
             else 1 + end
         end
         drop
         0
-        while dup n @ < do
-            dup t @ + c@ word-byte? if
-                t @ n @ 2 pick word-end
-                with s j in
-                    j @ n @ < if t @ j @ + c@ 58 == else 0 end
+        while dup n < do
+            dup t + c@ word-byte? if
+                t n 2 pick word-end
+                let s j in
+                    j n < if t j + c@ 58 == else 0 end
                     if
-                        __qfields t @ s @ + j @ s @ - add
+                        __qfields t s + j s - add
                     end
-                    j @
+                    j
                 end
             else 1 + end
         end
@@ -723,9 +723,9 @@ end
 #rule-line? [*, line, line_len | byte] -> [* | flag]
 # Whether the line is three or more of the byte and nothing else.
 word rule-line?
-    with a n b in
-        n @ 3 < if 0 ret end
-        1 n @ upto a @ + c@ b @ == and end
+    let a n b in
+        n 3 < if 0 ret end
+        1 n upto a + c@ b == and end
     end
 end
 
@@ -739,10 +739,10 @@ test "the corpus names the grammar's nodes"
         corpus @ strlist_len 0 assert>
         corpus @ strlist_len upto
             corpus @ swap strlist_get
-            with c cn in
+            let c cn in
                 strlist_new __qnodes! strlist_new __qfields!
                 # (each tree: after a line of ---, up to a line of ===)
-                c @ cn @ read-file lines 0
+                c cn read-file lines 0
                 with sl inside in
                     sl @ strlist_len upto
                         sl @ swap strlist_get
@@ -761,10 +761,10 @@ test "the corpus names the grammar's nodes"
                         end
                     end
                 end
-                c @ cn @ path_base
-                with b bn in
-                    probs b @ bn @ " unknown node types" str_cat __qnodes @ __named @ minus problem
-                    probs b @ bn @ " unknown fields" str_cat __qfields @ __fields @ minus problem
+                c cn path_base
+                let b bn in
+                    probs b bn " unknown node types" str_cat __qnodes @ __named @ minus problem
+                    probs b bn " unknown fields" str_cat __qfields @ __fields @ minus problem
                 end
             end
         end
@@ -778,10 +778,10 @@ end
 
 test "the scanner compiles cleanly"
     c-compiler not if "no C compiler" skip-test end
-    with cc ccn in
+    let cc ccn in
         "tree_sitter" scratch-path mkdir_p drop
         "tree_sitter/parser.h" tslexer-stub write-scratch 2drop
-        cc @ ccn @ cmd_new "-std=c11" cmd_arg "-Wall" cmd_arg "-Wextra" cmd_arg "-Werror" cmd_arg
+        cc ccn cmd_new "-std=c11" cmd_arg "-Wall" cmd_arg "-Wextra" cmd_arg "-Werror" cmd_arg
         "-c" cmd_arg "-I" cmd_arg scratch cmd_arg "tree-sitter-l2/src/scanner.c" ed-path cmd_arg
         "-o" cmd_arg "scanner.o" scratch-path cmd_arg run
         code 0 assert=
@@ -797,10 +797,10 @@ end
 # Whether the file (a path from the root) is written to fail: it parses
 # with errors on purpose.
 word broken-on-purpose?
-    with r rn in
-        r @ rn @ "tools/diagnostic_cases/" starts_with?
-        r @ rn @ "tests/general/if_missing_definition_end.sl" starts_with? or
-        r @ rn @ "tests/general/py_definition_rejected.sl" starts_with? or
+    let r rn in
+        r rn "tools/diagnostic_cases/" starts_with?
+        r rn "tests/general/if_missing_definition_end.sl" starts_with? or
+        r rn "tests/general/py_definition_rejected.sl" starts_with? or
     end
 end
 
@@ -813,13 +813,13 @@ global __copy_ton
 # walk's callback for copy-tree: makes the directory or copies the file,
 # leaving out node_modules and build (and what is in them).
 word __copy_visit
-    with p pn type in
-        p @ pn @ __copy_fromn @ /rest
-        with r rn in
-            "/" r @ rn @ str_cat "/" str_cat
+    let p pn type in
+        p pn __copy_fromn @ /rest
+        let r rn in
+            "/" r rn str_cat "/" str_cat
             2dup "/node_modules/" contains? -rot "/build/" contains? or if ret end
-            __copy_to @ __copy_ton @ r @ rn @ str_cat
-            type @ DT_DIR == if mkdir_p drop else p @ pn @ 2swap copy_file drop end
+            __copy_to @ __copy_ton @ r rn str_cat
+            type DT_DIR == if mkdir_p drop else p pn 2swap copy_file drop end
         end
     end
 end
@@ -840,12 +840,12 @@ end
 # conflict.
 word ts-dir
     "tree-sitter-l2" scratch-path
-    with d dn in
-        "tree-sitter-l2" ed-path d @ dn @ copy-tree
-        "tree-sitter" cmd_new "generate" cmd_arg d @ dn @ cmd_cwd 600000 cmd_timeout run
+    let d dn in
+        "tree-sitter-l2" ed-path d dn copy-tree
+        "tree-sitter" cmd_new "generate" cmd_arg d dn cmd_cwd 600000 cmd_timeout run
         code 0 assert=
         code 0 != if err fail-test end
-        d @ dn @
+        d dn
     end
 end
 
@@ -860,8 +860,8 @@ end
 test "tree-sitter test: the corpus"
     "tree-sitter" need
     ts-dir
-    with d dn in
-        "tree-sitter" cmd_new "test" cmd_arg d @ dn @ cmd_cwd 600000 cmd_timeout run
+    let d dn in
+        "tree-sitter" cmd_new "test" cmd_arg d dn cmd_cwd 600000 cmd_timeout run
         code 0 assert=
         code 0 != if out+err fail-test end
     end
@@ -878,10 +878,10 @@ end
 test "tree-sitter parse: the sample's elif chains are one if block"
     "tree-sitter" need
     ts-dir
-    with d dn in
+    let d dn in
         "sample.sl" sample write-scratch
-        with sp spn in
-            "tree-sitter" cmd_new "parse" cmd_arg sp @ spn @ cmd_arg d @ dn @ cmd_cwd 120000 cmd_timeout run
+        let sp spn in
+            "tree-sitter" cmd_new "parse" cmd_arg sp spn cmd_arg d dn cmd_cwd 120000 cmd_timeout run
             code 0 assert=
             code 0 != if err fail-test end
             out "ERROR" assert-not-contains
@@ -910,12 +910,12 @@ end
 word repository-sl-files
     strlist_new __sl_files!
     root listdir
-    with dl in
-        dl @ dl_len upto
-            dl @ swap dl_name
-            with nm nmn in
-                nm @ nmn @ "build" streq nm @ nmn @ ".claude" streq or nm @ nmn @ ".git" streq or not if
-                    nm @ nmn @ root-path
+    let dl in
+        dl dl_len upto
+            dl swap dl_name
+            let nm nmn in
+                nm nmn "build" streq nm nmn ".claude" streq or nm nmn ".git" streq or not if
+                    nm nmn root-path
                     2dup is_dir? if q( __sl_visit ) walk drop else DT_REG __sl_visit end
                 end
             end
@@ -932,14 +932,14 @@ test "tree-sitter parse: the repository's sources"
     with d dn failures files in
         files @ strlist_len upto
             files @ swap strlist_get
-            with p pn in
-                p @ pn @ root nip 1 + /rest
-                with r rn in
-                    r @ rn @ broken-on-purpose? not if
-                        "tree-sitter" cmd_new "parse" cmd_arg "--quiet" cmd_arg p @ pn @ cmd_arg
+            let p pn in
+                p pn root nip 1 + /rest
+                let r rn in
+                    r rn broken-on-purpose? not if
+                        "tree-sitter" cmd_new "parse" cmd_arg "--quiet" cmd_arg p pn cmd_arg
                         d @ dn @ cmd_cwd 120000 cmd_timeout run
                         code 0 != out "ERROR" contains? or out "MISSING" contains? or if
-                            failures r @ rn @ add
+                            failures r rn add
                         end
                     end
                 end
@@ -962,49 +962,49 @@ word vscode-path "vscode" ed-path 2swap path_join end
 # The first object of the array whose member KEY is the string VALUE (the
 # test fails when there is none).
 word find-by
-    with a k kn v vn in
-        a @ json_len upto
-            a @ swap json_at
-            dup k @ kn @ json_get
-            dup if dup json_type JSON_STRING == if json_str v @ vn @ streq else drop 0 end else drop 0 end
+    let a k kn v vn in
+        a json_len upto
+            a swap json_at
+            dup k kn json_get
+            dup if dup json_type JSON_STRING == if json_str v vn streq else drop 0 end else drop 0 end
             if ret end drop
         end
-        "no entry with " k @ kn @ str_cat " " str_cat v @ vn @ str_cat fail-test 0
+        "no entry with " k kn str_cat " " str_cat v vn str_cat fail-test 0
     end
 end
 
 test "VS Code: the manifest"
     "package.json" vscode-path json-file
-    with manifest in
-        manifest @ "contributes" jget
-        with contributes in
-            contributes @ "languages" jget "id" "l2" find-by
-            with lang in
-                lang @ "extensions" jget ".sl" array-has? assert-true
-                lang @ "configuration" jstr vscode-path is_file? assert-true
+    let manifest in
+        manifest "contributes" jget
+        let contributes in
+            contributes "languages" jget "id" "l2" find-by
+            let lang in
+                lang "extensions" jget ".sl" array-has? assert-true
+                lang "configuration" jstr vscode-path is_file? assert-true
             end
-            contributes @ "grammars" jget "language" "l2" find-by
-            with g in
-                g @ "scopeName" jstr "source.l2" assert-str=
-                g @ "path" jstr vscode-path is_file? assert-true
+            contributes "grammars" jget "language" "l2" find-by
+            let g in
+                g "scopeName" jstr "source.l2" assert-str=
+                g "path" jstr vscode-path is_file? assert-true
             end
-            contributes @ "snippets" json_get
+            contributes "snippets" json_get
             dup 0 == if drop json_new_array end
-            with snippets in
-                snippets @ json_len upto
-                    snippets @ swap json_at "path" jstr
-                    with s sn in
-                        s @ sn @ vscode-path is_file? assert-true
-                        s @ sn @ vscode-path json-file drop
+            let snippets in
+                snippets json_len upto
+                    snippets swap json_at "path" jstr
+                    let s sn in
+                        s sn vscode-path is_file? assert-true
+                        s sn vscode-path json-file drop
                     end
                 end
             end
-            manifest @ "main" jstr vscode-path is_file? assert-true
-            manifest @ "activationEvents" jget "onLanguage:l2" array-has? assert-true
-            contributes @ "configuration" jget "properties" jget "l2.serverCommand" jget
+            manifest "main" jstr vscode-path is_file? assert-true
+            manifest "activationEvents" jget "onLanguage:l2" array-has? assert-true
+            contributes "configuration" jget "properties" jget "l2.serverCommand" jget
             "default" jstr "l2" assert-str=
-            manifest @ "dependencies" jget "vscode-languageclient" key-of? assert-true
-            contributes @ "commands" json_get
+            manifest "dependencies" jget "vscode-languageclient" key-of? assert-true
+            contributes "commands" json_get
             dup 0 == if drop 0 else "command" "l2.restartServer" find-by end
             0 assert!=
         end
@@ -1022,29 +1022,29 @@ end
 # (?P<name>, \h and \H as hexadecimal digits and their complement, \z as
 # \Z.
 word onig>re
-    with p pn in
-        p @ pn @ "\\G" contains? p @ pn @ "\\K" contains? or p @ pn @ "\\g" contains? or
-        p @ pn @ "\\k" contains? or p @ pn @ "\\p{" contains? or p @ pn @ "(?~" contains? or
+    let p pn in
+        p pn "\\G" contains? p pn "\\K" contains? or p pn "\\g" contains? or
+        p pn "\\k" contains? or p pn "\\p{" contains? or p pn "(?~" contains? or
         if "" 0 ret end
-        pn @ 8 + strbuf_new 0
+        pn 8 + strbuf_new 0
         with sb i in
-            while i @ pn @ < do
-                p @ i @ + pn @ i @ - "(?<" starts_with?
-                i @ 3 + pn @ < and if p @ i @ + 3 + c@ dup is_alpha? swap 95 == or else 0 end
+            while i @ pn < do
+                p i @ + pn i @ - "(?<" starts_with?
+                i @ 3 + pn < and if p i @ + 3 + c@ dup is_alpha? swap 95 == or else 0 end
                 if
-                    p @ pn @ i @ 4 + word-end
-                    with j in
-                        j @ pn @ < if p @ j @ + c@ 62 == else 0 end
+                    p pn i @ 4 + word-end
+                    let j in
+                        j pn < if p j + c@ 62 == else 0 end
                         if
-                            sb @ "(?P<" strbuf_append p @ i @ + 3 + j @ i @ - 3 - strbuf_append
+                            sb @ "(?P<" strbuf_append p i @ + 3 + j i @ - 3 - strbuf_append
                             ">" strbuf_append drop
-                            j @ 1 + i swap !
+                            j 1 + i swap !
                         else
-                            sb @ p @ i @ + c@ strbuf_append_char drop i @ 1 + i swap !
+                            sb @ p i @ + c@ strbuf_append_char drop i @ 1 + i swap !
                         end
                     end
                 else
-                    sb @ p @ i @ + c@ strbuf_append_char drop i @ 1 + i swap !
+                    sb @ p i @ + c@ strbuf_append_char drop i @ 1 + i swap !
                 end
             end
             sb @ strbuf_detach
@@ -1059,36 +1059,36 @@ end
 # [true or false...]} (regex_compile, regex_search).
 word re-run
     json_new_object "compile" json_new_array json_set "search" json_new_array json_set
-    with req out in
-        req @ "compile" json_get
-        with cs in
-            cs @ json_len upto
-                cs @ swap json_at json_str 0 regex_compile
+    let req out in
+        req "compile" json_get
+        let cs in
+            cs json_len upto
+                cs swap json_at json_str 0 regex_compile
                 dup 0 == if
                     drop regex_error json_new_str
                 else
                     regex_free json_new_null
                 end
-                out @ "compile" json_get swap json_push drop
+                out "compile" json_get swap json_push drop
             end
         end
-        req @ "search" json_get
-        with ss in
-            ss @ json_len upto
-                ss @ swap json_at
-                with pair in
-                    pair @ 0 json_at json_str 0 regex_compile
+        req "search" json_get
+        let ss in
+            ss json_len upto
+                ss swap json_at
+                let pair in
+                    pair 0 json_at json_str 0 regex_compile
                     dup 0 == if
                         drop 0
                     else
-                        dup pair @ 1 json_at json_str regex_search swap regex_free
+                        dup pair 1 json_at json_str regex_search swap regex_free
                     end
                     json_new_bool
-                    out @ "search" json_get swap json_push drop
+                    out "search" json_get swap json_push drop
                 end
             end
         end
-        out @
+        out
     end
 end
 
@@ -1107,9 +1107,9 @@ end
 #re-search [*, request, pattern, pattern_len, text | text_len] -> [*]
 # Adds a search of the pattern in the text to the request.
 word re-search
-    with r p pn t tn in
-        r @ "search" json_get json_new_array p @ pn @ json_new_str json_push
-        t @ tn @ json_new_str json_push json_push drop
+    let r p pn t tn in
+        r "search" json_get json_new_array p pn json_new_str json_push
+        t tn json_new_str json_push json_push drop
     end
 end
 
@@ -1117,11 +1117,11 @@ end
 # The lines whose search result (the JSON booleans of FOUND from index
 # FROM on, one a line) is not WANT, separated by " | ".
 word mismatches
-    with f from sl want in
+    let f from sl want in
         strlist_new
-        sl @ strlist_len upto
-            with i in
-                f @ from @ i @ + json_at json_bool 0 != want @ != if sl @ i @ strlist_get strlist_push end
+        sl strlist_len upto
+            let i in
+                f from i + json_at json_bool 0 != want != if sl i strlist_get strlist_push end
             end
         end
         " | " join
@@ -1130,17 +1130,17 @@ end
 
 test "VS Code: the language configuration"
     "language-configuration.json" vscode-path json-file
-    with config in
-        config @ "comments" jget "lineComment" jstr "#" assert-str=
-        config @ "indentationRules" jget
-        with rules in
-            rules @ "increaseIndentPattern" jstr rules @ "decreaseIndentPattern" jstr
-            with inc incn dec decn in
+    let config in
+        config "comments" jget "lineComment" jstr "#" assert-str=
+        config "indentationRules" jget
+        let rules in
+            rules "increaseIndentPattern" jstr rules "decreaseIndentPattern" jstr
+            let inc incn dec decn in
                 re-request
-                with req in
+                let req in
                     # both convert and compile
-                    inc @ incn @ onig>re assert-true req @ -rot re-compile
-                    dec @ decn @ onig>re assert-true req @ -rot re-compile
+                    inc incn onig>re assert-true req -rot re-compile
+                    dec decn onig>re assert-true req -rot re-compile
                     # lines that open a block, lines that do not; lines that
                     # close one, lines that do not
                     "word main\n    dup 0 < if\n    else dup 0 == if\n    elif dup 0 == if\nmacro twice (x)\n    10 for\n    with a b in\n    match\nstruct Point\n:asm raw {\n    begin"
@@ -1151,24 +1151,24 @@ test "VS Code: the language configuration"
                     10 split_char
                     "    endian\n    1 if 2 end\nword end-of"
                     10 split_char
-                    with opens others closes rest in
-                        opens @ strlist_len upto req @ inc @ incn @ opens @ 4 pick strlist_get re-search drop end
-                        others @ strlist_len upto req @ inc @ incn @ others @ 4 pick strlist_get re-search drop end
-                        closes @ strlist_len upto req @ dec @ decn @ closes @ 4 pick strlist_get re-search drop end
-                        rest @ strlist_len upto req @ dec @ decn @ rest @ 4 pick strlist_get re-search drop end
-                        req @ re-run
-                        with res in
-                            res @ "compile" jget 0 json_at json_type JSON_NULL assert=
-                            res @ "compile" jget 1 json_at json_type JSON_NULL assert=
-                            res @ "search" jget
-                            with found in
+                    let opens others closes rest in
+                        opens strlist_len upto req inc incn opens 4 pick strlist_get re-search drop end
+                        others strlist_len upto req inc incn others 4 pick strlist_get re-search drop end
+                        closes strlist_len upto req dec decn closes 4 pick strlist_get re-search drop end
+                        rest strlist_len upto req dec decn rest 4 pick strlist_get re-search drop end
+                        req re-run
+                        let res in
+                            res "compile" jget 0 json_at json_type JSON_NULL assert=
+                            res "compile" jget 1 json_at json_type JSON_NULL assert=
+                            res "search" jget
+                            let found in
                                 # (the lines whose result is not the expected one)
-                                found @ 0 opens @ 1 mismatches "" assert-str=
-                                found @ opens @ strlist_len others @ 0 mismatches "" assert-str=
-                                found @ opens @ strlist_len others @ strlist_len + closes @ 1 mismatches
+                                found 0 opens 1 mismatches "" assert-str=
+                                found opens strlist_len others 0 mismatches "" assert-str=
+                                found opens strlist_len others strlist_len + closes 1 mismatches
                                 "" assert-str=
-                                found @ opens @ strlist_len others @ strlist_len + closes @ strlist_len +
-                                rest @ 0 mismatches "" assert-str=
+                                found opens strlist_len others strlist_len + closes strlist_len +
+                                rest 0 mismatches "" assert-str=
                             end
                         end
                     end
@@ -1188,33 +1188,33 @@ global __tm_includes
 # __tm_patterns and __tm_wheres, and the include members' strings to
 # __tm_includes.
 word textmate-regexes
-    with n w wn in
-        n @ json_type JSON_OBJECT == if
-            n @ json_len upto
-                with i in
-                    n @ i @ json_key_at n @ i @ json_at
-                    with k kn v in
-                        w @ wn @ "." str_cat k @ kn @ str_cat
-                        with at atn in
-                            k @ kn @ "match" streq k @ kn @ "begin" streq or k @ kn @ "end" streq or
-                            k @ kn @ "while" streq or v @ json_type JSON_STRING == and if
-                                __tm_wheres at @ atn @ add
-                                __tm_patterns v @ json_str add
+    let n w wn in
+        n json_type JSON_OBJECT == if
+            n json_len upto
+                let i in
+                    n i json_key_at n i json_at
+                    let k kn v in
+                        w wn "." str_cat k kn str_cat
+                        let at atn in
+                            k kn "match" streq k kn "begin" streq or k kn "end" streq or
+                            k kn "while" streq or v json_type JSON_STRING == and if
+                                __tm_wheres at atn add
+                                __tm_patterns v json_str add
                             else
-                                k @ kn @ "include" streq v @ json_type JSON_STRING == and if
-                                    __tm_includes v @ json_str add
+                                k kn "include" streq v json_type JSON_STRING == and if
+                                    __tm_includes v json_str add
                                 end
-                                v @ at @ atn @ textmate-regexes
+                                v at atn textmate-regexes
                             end
                         end
                     end
                 end
             end
         else
-            n @ json_type JSON_ARRAY == if
-                n @ json_len upto
-                    with i in
-                        n @ i @ json_at w @ wn @ "[" str_cat i @ int>s str_cat "]" str_cat textmate-regexes
+            n json_type JSON_ARRAY == if
+                n json_len upto
+                    let i in
+                        n i json_at w wn "[" str_cat i int>s str_cat "]" str_cat textmate-regexes
                     end
                 end
             end
@@ -1224,18 +1224,18 @@ end
 
 test "VS Code: the TextMate grammar"
     "syntaxes/l2.tmLanguage.json" vscode-path json-file
-    with g in
-        g @ "scopeName" jstr "source.l2" assert-str=
-        g @ "repository" json_get dup 0 == if drop json_new_object end
+    let g in
+        g "scopeName" jstr "source.l2" assert-str=
+        g "repository" json_get dup 0 == if drop json_new_object end
         strlist_new __tm_wheres! strlist_new __tm_patterns! strlist_new __tm_includes!
-        g @ "$" textmate-regexes
-        with repo in
+        g "$" textmate-regexes
+        let repo in
             # (includes of repository entries it does not have)
             strlist_new
             __tm_includes @ strlist_len upto
                 __tm_includes @ swap strlist_get
                 2dup "#" starts_with? if
-                    2dup 1 /rest repo @ -rot key-of? if 2drop else strlist_push end
+                    2dup 1 /rest repo -rot key-of? if 2drop else strlist_push end
                 else 2drop end
             end
             " " join "" assert-str=
@@ -1244,34 +1244,34 @@ test "VS Code: the TextMate grammar"
         re-request strlist_new strlist_new
         with req wheres pats in
             __tm_patterns @ strlist_len upto
-                with i in
-                    __tm_patterns @ i @ strlist_get onig>re if
+                let i in
+                    __tm_patterns @ i strlist_get onig>re if
                         2dup req @ -rot re-compile
                         pats -rot add
-                        wheres __tm_wheres @ i @ strlist_get add
+                        wheres __tm_wheres @ i strlist_get add
                     else 2drop end
                 end
             end
             req @ re-run "compile" jget
-            with res in
+            let res in
                 strlist_new 0
                 pats @ strlist_len upto
-                    with i in
-                        res @ i @ json_at dup json_type JSON_NULL == if
+                    let i in
+                        res i json_at dup json_type JSON_NULL == if
                             drop 1 +
                         else
                             json_str
-                            with e en in
-                                swap wheres @ i @ strlist_get ": " str_cat pats @ i @ strlist_get str_cat
-                                ": " str_cat e @ en @ str_cat strlist_push swap
+                            let e en in
+                                swap wheres @ i strlist_get ": " str_cat pats @ i strlist_get str_cat
+                                ": " str_cat e en str_cat strlist_push swap
                             end
                         end
                     end
                 end
-                with failures compiled in
+                let failures compiled in
                     # (the patterns regex.sl refuses)
-                    failures @ "\n" join "" assert-str=
-                    compiled @ 20 assert>
+                    failures "\n" join "" assert-str=
+                    compiled 20 assert>
                 end
             end
         end
@@ -1333,23 +1333,23 @@ end
 # the group expected.
 word probe
     strlist_get 9 split_char
-    with parts in
-        parts @ 0 strlist_get parts @ 1 strlist_get parse_int drop
-        with nd ndn off in
+    let parts in
+        parts 0 strlist_get parts 1 strlist_get parse_int drop
+        let nd ndn off in
             sample-lines
-            with sl in
+            let sl in
                 0 0
-                sl @ strlist_len upto
-                    with i in
+                sl strlist_len upto
+                    let i in
                         dup 0 == if
-                            sl @ i @ strlist_get nd @ ndn @ index_of
-                            dup 0 >= if nip nip i @ 1 + swap 1 + else drop end
+                            sl i strlist_get nd ndn index_of
+                            dup 0 >= if nip nip i 1 + swap 1 + else drop end
                         end
                     end
                 end
-                over 0 == if "the sample has no " nd @ ndn @ str_cat fail-test end
-                with line col in
-                    nd @ ndn @ line @ col @ off @ + parts @ 2 strlist_get
+                over 0 == if "the sample has no " nd ndn str_cat fail-test end
+                let line col in
+                    nd ndn line col off + parts 2 strlist_get
                 end
             end
         end
@@ -1364,11 +1364,11 @@ global __nvim_dirn
 #editor-dir! [*, editor, editor_len, dir | dir_len] -> [*]
 # Keeps the directory vim-run left for the editor.
 word editor-dir!
-    with e en d dn in
-        e @ en @ "vim" streq if
-            d @ __vim_dir! dn @ __vim_dirn!
+    let e en d dn in
+        e en "vim" streq if
+            d __vim_dir! dn __vim_dirn!
         else
-            d @ __nvim_dir! dn @ __nvim_dirn!
+            d __nvim_dir! dn __nvim_dirn!
         end
     end
 end
@@ -1387,22 +1387,22 @@ end
 # typed.sl and outN.sl; its stderr is kept in stderr.txt.  Nothing when
 # the editor is not installed or has run in this process.
 word vim-run
-    with e en in
-        e @ en @ have? not if ret end
-        e @ en @ editor-dir@ nip if ret end
-        e @ en @ scratch-path
-        with d dn in
-            d @ dn @ mkdir_p drop
-            d @ dn @ "sample.sl" path_join sample file_write drop
-            d @ dn @ "dedented.sl" path_join dedented-sample file_write drop
-            d @ dn @ "check.vim" path_join vim-checks file_write drop
+    let e en in
+        e en have? not if ret end
+        e en editor-dir@ nip if ret end
+        e en scratch-path
+        let d dn in
+            d dn mkdir_p drop
+            d dn "sample.sl" path_join sample file_write drop
+            d dn "dedented.sl" path_join dedented-sample file_write drop
+            d dn "check.vim" path_join vim-checks file_write drop
             # the probes' places, as [[LINE, COL], ...]
             probes strlist_new
             with ps places in
                 ps @ strlist_len upto
                     ps @ swap probe
-                    with nd ndn line col g gn in
-                        places "[" line @ int>s str_cat ", " str_cat col @ int>s str_cat "]" str_cat add
+                    let nd ndn line col g gn in
+                        places "[" line int>s str_cat ", " str_cat col int>s str_cat "]" str_cat add
                     end
                 end
                 "[" places @ ", " join str_cat "]" str_cat
@@ -1411,40 +1411,40 @@ word vim-run
             indent-files strlist_new
             with fs pairs in
                 fs @ strlist_len upto
-                    with i in
-                        d @ dn @ "in" i @ int>s str_cat ".sl" str_cat path_join
-                        2dup fs @ i @ strlist_get root-path read-file format-text file_write drop
-                        d @ dn @ "out" i @ int>s str_cat ".sl" str_cat path_join
-                        with src srcn dst dstn in
-                            pairs "['" src @ srcn @ str_cat "', '" str_cat dst @ dstn @ str_cat "']" str_cat add
+                    let i in
+                        d dn "in" i int>s str_cat ".sl" str_cat path_join
+                        2dup fs @ i strlist_get root-path read-file format-text file_write drop
+                        d dn "out" i int>s str_cat ".sl" str_cat path_join
+                        let src srcn dst dstn in
+                            pairs "['" src srcn str_cat "', '" str_cat dst dstn str_cat "']" str_cat add
                         end
                     end
                 end
                 "[" pairs @ ", " join str_cat "]" str_cat
             end
-            with pl pln fl fln in
-                e @ en @ cmd_new "-Nu" cmd_arg "NONE" cmd_arg "-i" cmd_arg "NONE" cmd_arg "-n" cmd_arg "-es" cmd_arg
+            let pl pln fl fln in
+                e en cmd_new "-Nu" cmd_arg "NONE" cmd_arg "-i" cmd_arg "NONE" cmd_arg "-n" cmd_arg "-es" cmd_arg
                 "--cmd" cmd_arg "set rtp^=" "vim" ed-path str_cat cmd_arg
                 "--cmd" cmd_arg "filetype plugin indent on" cmd_arg
                 "--cmd" cmd_arg "syntax on" cmd_arg
                 "l2_sample sample.sl l2_dedented dedented.sl l2_reindented reindented.sl l2_typed typed.sl l2_result result.txt"
                 32 split_char
-                with settings in
-                    settings @ strlist_len 2 / upto
-                        with cmd i in
-                            cmd @ "--cmd" cmd_arg
-                            "let g:" settings @ i @ 2 * strlist_get str_cat " = '" str_cat
-                            d @ dn @ settings @ i @ 2 * 1 + strlist_get path_join str_cat "'" str_cat cmd_arg
+                let settings in
+                    settings strlist_len 2 / upto
+                        let cmd i in
+                            cmd "--cmd" cmd_arg
+                            "let g:" settings i 2 * strlist_get str_cat " = '" str_cat
+                            d dn settings i 2 * 1 + strlist_get path_join str_cat "'" str_cat cmd_arg
                         end
                     end
                 end
-                "--cmd" cmd_arg "let g:l2_probes = " pl @ pln @ str_cat cmd_arg
-                "--cmd" cmd_arg "let g:l2_files = " fl @ fln @ str_cat cmd_arg
-                "-S" cmd_arg d @ dn @ "check.vim" path_join cmd_arg
+                "--cmd" cmd_arg "let g:l2_probes = " pl pln str_cat cmd_arg
+                "--cmd" cmd_arg "let g:l2_files = " fl fln str_cat cmd_arg
+                "-S" cmd_arg d dn "check.vim" path_join cmd_arg
                 "" cmd_stdin 300000 cmd_timeout run
             end
-            d @ dn @ "stderr.txt" path_join err file_write drop
-            e @ en @ d @ dn @ "" str_cat editor-dir!
+            d dn "stderr.txt" path_join err file_write drop
+            e en d dn "" str_cat editor-dir!
         end
     end
 end
@@ -1453,10 +1453,10 @@ end
 # The directory vim-run left for the editor (it runs now when the runner
 # did not run it); the test is skipped when the editor is not installed.
 word vim-dir
-    with e en in
-        e @ en @ have? not if e @ en @ " is not installed" str_cat skip-test end
-        e @ en @ vim-run
-        e @ en @ editor-dir@
+    let e en in
+        e en have? not if e en " is not installed" str_cat skip-test end
+        e en vim-run
+        e en editor-dir@
     end
 end
 
@@ -1480,16 +1480,16 @@ end
 # The value of the result's first KEY=VALUE line (the test fails when it
 # has none).
 word vim-value
-    with e en k kn in
-        k @ kn @ "=" str_cat
-        with p pn in
-            e @ en @ vim-result
-            with sl in
-                sl @ strlist_len upto
-                    sl @ swap strlist_get
-                    2dup p @ pn @ starts_with? if pn @ /rest ret end 2drop
+    let e en k kn in
+        k kn "=" str_cat
+        let p pn in
+            e en vim-result
+            let sl in
+                sl strlist_len upto
+                    sl swap strlist_get
+                    2dup p pn starts_with? if pn /rest ret end 2drop
                 end
-                "no " k @ kn @ str_cat " in the result (" str_cat e @ en @ vim-stderr str_cat ")" str_cat
+                "no " k kn str_cat " in the result (" str_cat e en vim-stderr str_cat ")" str_cat
                 fail-test ""
             end
         end
@@ -1501,52 +1501,52 @@ suite "vim"
 before-all "vim" vim-run "nvim" vim-run end
 
 test-each "loads without errors" ( "vim" ) ( "nvim" )
-    with e en in
-        e @ en @ vim-dir 2drop
-        e @ en @ vim-result
-        with sl in
-            0 sl @ strlist_len upto sl @ swap strlist_get "exception=" starts_with? or end
+    let e en in
+        e en vim-dir 2drop
+        e en vim-result
+        let sl in
+            0 sl strlist_len upto sl swap strlist_get "exception=" starts_with? or end
             assert-false
         end
-        e @ en @ "errmsg" vim-value "" assert-str=
-        e @ en @ "filetype" vim-value "l2" assert-str=
-        e @ en @ "syntax" vim-value "l2" assert-str=
+        e en "errmsg" vim-value "" assert-str=
+        e en "filetype" vim-value "l2" assert-str=
+        e en "syntax" vim-value "l2" assert-str=
     end
 end
 
 test-each "the ftplugin's settings" ( "vim" ) ( "nvim" )
-    with e en in
-        e @ en @ vim-dir 2drop
-        e @ en @ "commentstring" vim-value "# %s" assert-str=
-        e @ en @ "shiftwidth" vim-value "4" assert-str=
-        e @ en @ "expandtab" vim-value "1" assert-str=
+    let e en in
+        e en vim-dir 2drop
+        e en "commentstring" vim-value "# %s" assert-str=
+        e en "shiftwidth" vim-value "4" assert-str=
+        e en "expandtab" vim-value "1" assert-str=
     end
 end
 
 test-each "highlighting" ( "vim" ) ( "nvim" )
-    with e en in
-        e @ en @ vim-dir 2drop
-        e @ en @ vim-result probes strlist_new
+    let e en in
+        e en vim-dir 2drop
+        e en vim-result probes strlist_new
         with sl ps wrong in
             ps @ strlist_len upto
                 ps @ swap probe
-                with nd ndn line col g gn in
-                    "syn " line @ int>s str_cat ":" str_cat col @ int>s str_cat " " str_cat
-                    with p pn in
+                let nd ndn line col g gn in
+                    "syn " line int>s str_cat ":" str_cat col int>s str_cat " " str_cat
+                    let p pn in
                         # the groups at the probe's place (the first such line)
                         0 0 0
                         with stack stackn found in
                             sl @ strlist_len upto
                                 sl @ swap strlist_get
-                                2dup p @ pn @ starts_with? found @ not and if
-                                    pn @ /rest stackn swap ! stack swap ! 1 found swap !
+                                2dup p pn starts_with? found @ not and if
+                                    pn /rest stackn swap ! stack swap ! 1 found swap !
                                 else 2drop end
                             end
                             found @ not if
-                                wrong nd @ ndn @ ": no syntax stack" str_cat add
+                                wrong nd ndn ": no syntax stack" str_cat add
                             else
-                                stack @ stackn @ 44 split_char g @ gn @ strlist_has? not if
-                                    wrong nd @ ndn @ ": " str_cat g @ gn @ str_cat " not in " str_cat
+                                stack @ stackn @ 44 split_char g gn strlist_has? not if
+                                    wrong nd ndn ": " str_cat g gn str_cat " not in " str_cat
                                     stack @ stackn @ str_cat add
                                 end
                             end
@@ -1561,17 +1561,17 @@ test-each "highlighting" ( "vim" ) ( "nvim" )
 end
 
 test-each "indenting the sample as the formatter does" ( "vim" ) ( "nvim" )
-    with e en in
-        e @ en @ "reindented.sl" vim-file
-        not if 2drop "the editor wrote no reindented.sl: " e @ en @ vim-stderr str_cat fail-test "" end
+    let e en in
+        e en "reindented.sl" vim-file
+        not if 2drop "the editor wrote no reindented.sl: " e en vim-stderr str_cat fail-test "" end
         sample assert-str=
     end
 end
 
 test-each "indenting while typing" ( "vim" ) ( "nvim" )
-    with e en in
-        e @ en @ "typed.sl" vim-file
-        not if 2drop "the editor wrote no typed.sl: " e @ en @ vim-stderr str_cat fail-test "" end
+    let e en in
+        e en "typed.sl" vim-file
+        not if 2drop "the editor wrote no typed.sl: " e en vim-stderr str_cat fail-test "" end
         "word f\n    dup if\n        drop\n    elif dup if\n        2\n    else\n        1\n    end\nend\n" assert-str=
     end
 end
@@ -1582,13 +1582,13 @@ global __scan_quote
 # The index of the byte closing a string ('"', with backslash escapes) or
 # quotation ('`') from i on, or -1 (libs/l2fmt.sl's __lf_closing).
 word closing
-    with a n i q in
-        i @
-        while dup n @ < if a @ over + c@ q @ != else 0 end do
-            q @ 34 == if a @ over + c@ 92 == else 0 end
+    let a n i q in
+        i
+        while dup n < if a over + c@ q != else 0 end do
+            q 34 == if a over + c@ 92 == else 0 end
             if 2 + else 1 + end
         end
-        dup n @ < not if drop -1 end
+        dup n < not if drop -1 end
     end
 end
 
@@ -1606,27 +1606,27 @@ word split-tokens
                 1 + i swap ! 0 __scan_quote!
             else
                 a @ i @ + c@
-                with c in
-                    c @ 32 == c @ 9 == or if
+                let c in
+                    c 32 == c 9 == or if
                         i @ 1 + i swap !
                     else
-                        c @ 35 == if
+                        c 35 == if
                             sl @ ret
                         else
                             i @
-                            with start in
+                            let start in
                                 while i @ n @ < if a @ i @ + c@ dup 32 != swap 9 != and else 0 end do
                                     a @ i @ + c@ dup 34 == swap 96 == or if
                                         a @ n @ i @ 1 + a @ i @ + c@ closing
                                         dup 0 < if
                                             drop a @ i @ + c@ __scan_quote!
-                                            sl @ a @ start @ + n @ start @ - strlist_push ret
+                                            sl @ a @ start + n @ start - strlist_push ret
                                         end
                                         i swap !
                                     end
                                     i @ 1 + i swap !
                                 end
-                                sl @ a @ start @ + i @ start @ - strlist_push sl swap !
+                                sl @ a @ start + i @ start - strlist_push sl swap !
                             end
                         end
                     end
@@ -1646,33 +1646,33 @@ word kept-lines
     0 __scan_quote!
     with ls kept inasm in
         ls @ strlist_len upto
-            with i in
-                ls @ i @ strlist_get
-                with r rn in
+            let i in
+                ls @ i strlist_get
+                let r rn in
                     inasm @ if
-                        kept i @ 1 + int>s add
-                        r @ rn @ 59 str_cut drop 2drop 125 count_byte 0 >
-                        r @ rn @ trim "}" starts_with? or if 0 inasm swap ! end
+                        kept i 1 + int>s add
+                        r rn 59 str_cut drop 2drop 125 count_byte 0 >
+                        r rn trim "}" starts_with? or if 0 inasm swap ! end
                     else
                         __scan_quote @ if
-                            kept i @ 1 + int>s add
-                            r @ rn @ split-tokens drop
+                            kept i 1 + int>s add
+                            r rn split-tokens drop
                         else
-                            r @ rn @
+                            r rn
                             while dup 0 > if over c@ dup 32 == swap 9 == or else 0 end do 1 - swap 1 + swap end
                             split-tokens
-                            with toks in
-                                toks @ ":asm" strlist_index_of
+                            let toks in
+                                toks ":asm" strlist_index_of
                                 dup 0 >= if
                                     # the tokens from :asm on, joined by spaces
-                                    strlist_new swap toks @ strlist_len range
-                                        toks @ swap strlist_get strlist_push
+                                    strlist_new swap toks strlist_len range
+                                        toks swap strlist_get strlist_push
                                     end
                                     " " join
-                                    with s sn in
-                                        s @ sn @ 123 str_cut
+                                    let s sn in
+                                        s sn 123 str_cut
                                         if
-                                            with h hn t tn in t @ tn @ 125 count_byte 0 == end
+                                            let h hn t tn in t tn 125 count_byte 0 == end
                                         else 2drop 2drop 0 end
                                         inasm swap !
                                     end
@@ -1702,19 +1702,19 @@ test-each "indenting the repository's files" ( "vim" ) ( "nvim" )
                     else
                         with f fn o on in
                             f @ fn @ kept-lines f @ fn @ 10 split_char o @ on @ 10 split_char
-                            with kept want got in
-                                got @ strlist_len want @ strlist_len != if
-                                    wrong fs @ i @ strlist_get ": " str_cat got @ strlist_len int>s str_cat
-                                    " lines, not " str_cat want @ strlist_len int>s str_cat add
+                            let kept want got in
+                                got strlist_len want strlist_len != if
+                                    wrong fs @ i @ strlist_get ": " str_cat got strlist_len int>s str_cat
+                                    " lines, not " str_cat want strlist_len int>s str_cat add
                                 else
                                     # (the first five lines not as formatted, but the kept ones)
                                     0
-                                    want @ strlist_len upto
-                                        with k in
-                                            dup 5 < kept @ k @ 1 + int>s strlist_has? not and if
-                                                got @ k @ strlist_get want @ k @ strlist_get streq not if
-                                                    wrong fs @ i @ strlist_get ":" str_cat k @ 1 + int>s str_cat
-                                                    ": " str_cat got @ k @ strlist_get str_cat add
+                                    want strlist_len upto
+                                        let k in
+                                            dup 5 < kept k 1 + int>s strlist_has? not and if
+                                                got k strlist_get want k strlist_get streq not if
+                                                    wrong fs @ i @ strlist_get ":" str_cat k 1 + int>s str_cat
+                                                    ": " str_cat got k strlist_get str_cat add
                                                     1 +
                                                 end
                                             end
@@ -1750,27 +1750,27 @@ word elisp-balanced?
     with t n level i in
         while i @ n @ < do
             t @ i @ + c@
-            with c in
-                c @ 59 == if
+            let c in
+                c 59 == if
                     t @ i @ + n @ i @ - 10 index_of_byte
                     dup 0 < if drop n @ else i @ + end i swap !
                 else
-                    c @ 34 == if
+                    c 34 == if
                         i @ 1 +
                         while dup n @ < if t @ over + c@ 34 != else 0 end do
                             t @ over + c@ 92 == if 2 + else 1 + end
                         end
                         1 + i swap !
                     else
-                        c @ 63 == if
+                        c 63 == if
                             i @ 1 + n @ < if t @ i @ + 1 + c@ 92 == else 0 end
                             if 3 else 2 end i @ + i swap !
                         else
-                            c @ 92 == if
+                            c 92 == if
                                 i @ 2 + i swap !
                             else
-                                c @ 40 == if level @ 1 + level swap ! end
-                                c @ 41 == if
+                                c 40 == if level @ 1 + level swap ! end
+                                c 41 == if
                                     level @ 1 - level swap !
                                     level @ 0 < if 0 ret end
                                 end
@@ -1792,9 +1792,9 @@ end
 test "Emacs: byte-compiles cleanly"
     "emacs" need
     "l2-mode.el" emacs-file read-file write-scratch
-    with c cn in
+    let c cn in
         "emacs" cmd_new "--batch" cmd_arg "-Q" cmd_arg "--eval" cmd_arg "(setq byte-compile-error-on-warn t)" cmd_arg
-        "-f" cmd_arg "batch-byte-compile" cmd_arg c @ cn @ cmd_arg 300000 cmd_timeout run
+        "-f" cmd_arg "batch-byte-compile" cmd_arg c cn cmd_arg 300000 cmd_timeout run
         code 0 assert=
         code 0 != if err fail-test end
         err "Warning" assert-not-contains
@@ -1805,13 +1805,13 @@ test "Emacs: indents as the formatter does"
     "emacs" need
     "dedented.sl" dedented-sample write-scratch
     "out.sl" scratch-path
-    with s sn o on in
+    let s sn o on in
         "emacs" cmd_new "--batch" cmd_arg "-Q" cmd_arg "--eval" cmd_arg
-        "(progn (load \"" emacs-file str_cat "\") (find-file \"" str_cat s @ sn @ str_cat
+        "(progn (load \"" emacs-file str_cat "\") (find-file \"" str_cat s sn str_cat
         "\") (l2-mode) (indent-region (point-min) (point-max)) (write-region (point-min) (point-max) \"" str_cat
-        o @ on @ str_cat "\"))" str_cat cmd_arg 300000 cmd_timeout run
+        o on str_cat "\"))" str_cat cmd_arg 300000 cmd_timeout run
         code 0 assert=
         code 0 != if err fail-test end
-        o @ on @ read-file sample assert-str=
+        o on read-file sample assert-str=
     end
 end

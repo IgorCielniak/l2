@@ -17,11 +17,11 @@ import ./support.sl
 # there to NAME with the arguments (split at spaces) and --no-cache: code,
 # out and err are the compiler's.
 word build
-    with n nn s sn a an in
-        n @ nn @ ".sl" str_cat s @ sn @ write-scratch
-        with p pn in
-            scratch l2s-in p @ pn @ cmd_arg "-o" cmd_arg n @ nn @ cmd_arg
-            a @ an @ args "--no-cache" cmd_arg run
+    let n nn s sn a an in
+        n nn ".sl" str_cat s sn write-scratch
+        let p pn in
+            scratch l2s-in p pn cmd_arg "-o" cmd_arg n nn cmd_arg
+            a an args "--no-cache" cmd_arg run
         end
     end
 end
@@ -38,9 +38,9 @@ end
 # argument runs it in the compiler: no program): code, out and err are the
 # program's.
 word runs
-    with s sn a an in
-        "prog" s @ sn @ a @ an @ build
-        a @ an @ "--script" contains? not if
+    let s sn a an in
+        "prog" s sn a an build
+        a an "--script" contains? not if
             code 0 == if "prog" exe end
         end
     end
@@ -58,16 +58,16 @@ end
 #same-in-modes [*, src, src_len, want | want_len] -> [*]
 # The source prints the text, and exits with 0, in every build of modes.
 word same-in-modes
-    with s sn w wn in
+    let s sn w wn in
         modes
-        with ml in
-            ml @ strlist_len for
-                ml @ ml @ strlist_len r@ - strlist_get
-                with m mn in
-                    s @ sn @ m @ mn @ runs
-                    code 0 == not if "the build '" m @ mn @ str_cat "' failed:\n" str_cat err str_cat fail-test end
-                    out w @ wn @ streq not if
-                        "the build '" m @ mn @ str_cat "' printed:\n" str_cat out str_cat fail-test
+        let ml in
+            ml strlist_len for
+                ml ml strlist_len r@ - strlist_get
+                let m mn in
+                    s sn m mn runs
+                    code 0 == not if "the build '" m mn str_cat "' failed:\n" str_cat err str_cat fail-test end
+                    out w wn streq not if
+                        "the build '" m mn str_cat "' printed:\n" str_cat out str_cat fail-test
                     end
                 end
             end
@@ -78,10 +78,10 @@ end
 #fails-with [*, src, src_len, text | text_len] -> [*]
 # Compiling the source fails with the text in its messages.
 word fails-with
-    with s sn t tn in
-        "bad" s @ sn @ "" build
+    let s sn t tn in
+        "bad" s sn "" build
         code 1 assert=
-        err t @ tn @ assert-contains
+        err t tn assert-contains
     end
 end
 
@@ -123,7 +123,7 @@ word app strbuf_append " " strbuf_append end
 #app-name [*, sb, prefix, prefix_len | n] -> [* | sb]
 # Appends PREFIX followed by n (i3, w0) and a space.
 word app-name
-    with sb p pn n in sb @ p @ pn @ strbuf_append n @ strbuf_append_int " " strbuf_append end
+    let sb p pn n in sb p pn strbuf_append n strbuf_append_int " " strbuf_append end
 end
 
 #app-num [*, sb | n] -> [* | sb]
@@ -137,98 +137,98 @@ word kind-at + c@ end
 #app-reads [*, sb, ks, level | oracle] -> [* | sb]
 # The prints of the reads at the level.
 word app-reads
-    with sb ks lv o in
-        lv @ 1 + for
-            lv @ 1 + r@ -
-            with j in
-                ks @ j @ kind-at
-                with k in
-                    k @ loop-kind? if
+    let sb ks lv o in
+        lv 1 + for
+            lv 1 + r@ -
+            let j in
+                ks j kind-at
+                let k in
+                    k loop-kind? if
                         # its position: the loops inside it, to the level
-                        0 lv @ j @ - for
-                            ks @ lv @ r@ - 1 + kind-at loop-kind? if 1 + end
+                        0 lv j - for
+                            ks lv r@ - 1 + kind-at loop-kind? if 1 + end
                         end
-                        with pos in
-                            o @ if
-                                k @ named-kind? if sb @ "i" j @ app-name "@ puti" app drop end
-                                sb @ "i" j @ app-name "@ puti" app drop
+                        let pos in
+                            o if
+                                k named-kind? if sb "i" j app-name "@ puti" app drop end
+                                sb "i" j app-name "@ puti" app drop
                             else
-                                k @ named-kind? if sb @ "i" j @ app-name "puti" app drop end
-                                sb @ pos @ app-num "loop-index puti" app drop
+                                k named-kind? if sb "i" j app-name "puti" app drop end
+                                sb pos app-num "loop-index puti" app drop
                             end
                         end
                     end
-                    k @ 2 == if sb @ "w" j @ app-name "@ puti" app drop end
+                    k 2 == if sb "w" j app-name "@ puti" app drop end
                 end
             end
         end
-        sb @ "32 putc" app
+        sb "32 putc" app
     end
 end
 
 #app-open [*, sb, k, level | oracle] -> [* | sb]
 # Opens the block.
 word app-open
-    with sb k lv o in
-        k @ loop-kind? if
-            o @ if
-                sb @ k @ 9 == if "1" else "0" end app "with" app "i" lv @ app-name "in 2 for" app drop
+    let sb k lv o in
+        k loop-kind? if
+            o if
+                sb k 9 == if "1" else "0" end app "with" app "i" lv app-name "in 2 for" app drop
             else
-                k @ 0 == if sb @ "2 for" app "i" lv @ app-name "in" app drop end
-                k @ 1 == if sb @ "2 for" app drop end
-                k @ 8 == if sb @ "2 upto" app "i" lv @ app-name "in" app drop end
-                k @ 9 == if sb @ "1 3 range" app "i" lv @ app-name "in" app drop end
+                k 0 == if sb "2 for" app "i" lv app-name "in" app drop end
+                k 1 == if sb "2 for" app drop end
+                k 8 == if sb "2 upto" app "i" lv app-name "in" app drop end
+                k 9 == if sb "1 3 range" app "i" lv app-name "in" app drop end
             end
-            sb @ "r@ puti" app drop
+            sb "r@ puti" app drop
         end
-        k @ 2 == if sb @ lv @ 10 + app-num "with" app "w" lv @ app-name "in" app drop end
-        k @ 3 == if sb @ lv @ 20 + app-num ">r" app drop end
-        k @ 4 == if sb @ lv @ app-num "match [" strbuf_append lv @ strbuf_append_int "] =>" app drop end
-        k @ 5 == if sb @ "try" app drop end
-        k @ 6 == if sb @ "1 if" app drop end
-        k @ 7 == if sb @ "0 if 98 puti else" app drop end
-        sb @
+        k 2 == if sb lv 10 + app-num "with" app "w" lv app-name "in" app drop end
+        k 3 == if sb lv 20 + app-num ">r" app drop end
+        k 4 == if sb lv app-num "match [" strbuf_append lv strbuf_append_int "] =>" app drop end
+        k 5 == if sb "try" app drop end
+        k 6 == if sb "1 if" app drop end
+        k 7 == if sb "0 if 98 puti else" app drop end
+        sb
     end
 end
 
 #app-close [*, sb, k, level | oracle] -> [* | sb]
 # Closes the block.
 word app-close
-    with sb k lv o in
-        k @ loop-kind? if
-            o @ if sb @ "i" lv @ app-name "i" lv @ app-name "@ 1 + ! end" app drop end
-            sb @ "end" app drop
+    let sb k lv o in
+        k loop-kind? if
+            o if sb "i" lv app-name "i" lv app-name "@ 1 + ! end" app drop end
+            sb "end" app drop
         end
-        k @ 2 == if sb @ "end" app drop end
-        k @ 3 == if sb @ "r> puti" app drop end
-        k @ 4 == if sb @ "[_] => 99 puti end" app drop end
-        k @ 5 == if sb @ "catch drop end" app drop end
-        k @ 6 == k @ 7 == or if sb @ "end" app drop end
-        sb @
+        k 2 == if sb "end" app drop end
+        k 3 == if sb "r> puti" app drop end
+        k 4 == if sb "[_] => 99 puti end" app drop end
+        k 5 == if sb "catch drop end" app drop end
+        k 6 == k 7 == or if sb "end" app drop end
+        sb
     end
 end
 
 #app-case [*, sb, ks, depth, n | oracle] -> [* | sb]
 # The case's word, tN.
 word app-case
-    with sb ks d n o in
-        sb @ "#t" strbuf_append n @ strbuf_append_int " [*] -> [*]\nword t" strbuf_append
-        n @ strbuf_append_int "\n" strbuf_append drop
+    let sb ks d n o in
+        sb "#t" strbuf_append n strbuf_append_int " [*] -> [*]\nword t" strbuf_append
+        n strbuf_append_int "\n" strbuf_append drop
         0
         with lv in
-            while lv @ d @ < do
-                sb @ ks @ lv @ kind-at lv @ o @ app-open
-                ks @ lv @ o @ app-reads "\n" strbuf_append drop
+            while lv @ d < do
+                sb ks lv @ kind-at lv @ o app-open
+                ks lv @ o app-reads "\n" strbuf_append drop
                 lv @ 1 + lv swap !
             end
             while lv @ 0 > do
                 lv @ 1 - lv swap !
-                sb @ ks @ lv @ kind-at lv @ o @ app-close drop
-                lv @ 0 > if sb @ ks @ lv @ 1 - o @ app-reads drop end
-                sb @ "\n" strbuf_append drop
+                sb ks lv @ kind-at lv @ o app-close drop
+                lv @ 0 > if sb ks lv @ 1 - o app-reads drop end
+                sb "\n" strbuf_append drop
             end
         end
-        sb @ "cr\nend\n" strbuf_append
+        sb "cr\nend\n" strbuf_append
     end
 end
 
@@ -236,32 +236,32 @@ end
 # A program of count cases (the same ones for both forms): the one reading
 # indexes, or (oracle) the one counting them in with locals.
 word cases-source
-    with cnt o in
+    let cnt o in
         12345 g_seed!
         4096 strbuf_new
         "import stdlib.sl\nimport except.sl\nimport arr.sl\n\n" strbuf_append
         8 alloc
-        with sb ks in
+        let sb ks in
             0
             with n in
-                while n @ cnt @ < do
+                while n @ cnt < do
                     n @ 5 % 1 +
-                    with d in
+                    let d in
                         0
-                        d @ for
-                            10 rnd dup ks @ d @ r@ - + swap c!
+                        d for
+                            10 rnd dup ks d r@ - + swap c!
                             loop-kind? or
                         end
                         # a case has a loop
-                        not if ks @ 0 c! end
-                        sb @ ks @ d @ n @ o @ app-case drop
+                        not if ks 0 c! end
+                        sb ks d n @ o app-case drop
                     end
                     n @ 1 + n swap !
                 end
-                sb @ "word main\n" strbuf_append drop
-                cnt @ for sb @ "t" cnt @ r@ - app-name drop end
-                sb @ "0\nend\n" strbuf_append strbuf_detach
-                ks @ 8 free
+                sb "word main\n" strbuf_append drop
+                cnt for sb "t" cnt r@ - app-name drop end
+                sb "0\nend\n" strbuf_append strbuf_detach
+                ks 8 free
             end
         end
     end
@@ -272,16 +272,16 @@ test "indexes read across every kind of block, by name and by position"
     200 1 cases-source "" runs
     code 0 assert=
     out str_copy
-    with want wantn in
-        wantn @ 1000 assert>
-        200 0 cases-source want @ wantn @ same-in-modes
+    let want wantn in
+        wantn 1000 assert>
+        200 0 cases-source want wantn same-in-modes
     end
 end
 
 @timeout 300000
 test "no return stack warnings in the cases"
     200 0 cases-source
-    with src srcn in "prog" src @ srcn @ "--check-rstack --no-artifact" build end
+    let src srcn in "prog" src srcn "--check-rstack --no-artifact" build end
     code 0 assert=
     out+err "warning" assert-not-contains
 end
@@ -399,13 +399,13 @@ word main 5 for 2 for r@ puti end end 0 end
 " "--emit-asm" build
     code 0 assert=
     "a" read-scratch str_copy
-    with plain plainn in
+    let plain plainn in
         "b" "import stdlib.sl
 #main [*] -> [* | code]
 word main 5 for i in 2 for j in r@ puti end end 0 end
 " "--emit-asm" build
         code 0 assert=
-        "b" read-scratch plain @ plainn @ assert-str=
+        "b" read-scratch plain plainn assert-str=
         # a read keeps the count beside the counter
         "c" "import stdlib.sl
 #main [*] -> [* | code]

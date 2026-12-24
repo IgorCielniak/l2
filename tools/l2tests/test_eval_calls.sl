@@ -35,16 +35,16 @@ end
 @timeout 300000
 test "a quotation eval made, called by the program between evals"
     lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
-    with la ln in
+    let la ln in
         "host.sl" host-source write-scratch
-        with p pn in
+        let p pn in
             "host" scratch-path
-            with e en in
-                l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+            let e en in
+                l2s p pn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache" cmd_arg
                 "--no-dce" cmd_arg "--word-table" cmd_arg
-                "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
+                "-l" cmd_arg la ln cmd_arg "-l" cmd_arg "c" cmd_arg run
                 code 0 assert=
-                e @ en @ cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
+                e en cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
                 code 0 assert=
                 out "0\n42\n84\n30\n" assert-str=
             end
@@ -78,16 +78,16 @@ end
 @timeout 300000
 test "a throw eval'd code does not catch ends the eval, not the program"
     lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
-    with la ln in
+    let la ln in
         "throw.sl" throw-source write-scratch
-        with p pn in
+        let p pn in
             "throw" scratch-path
-            with e en in
-                l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+            let e en in
+                l2s p pn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache" cmd_arg
                 "--no-dce" cmd_arg "--word-table" cmd_arg
-                "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
+                "-l" cmd_arg la ln cmd_arg "-l" cmd_arg "c" cmd_arg run
                 code 0 assert=
-                e @ en @ cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
+                e en cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
                 code 0 assert=
                 out "3\n0\n1\n1\n0\n42\n0\nin try 1\n0\n" assert-str=
                 err "[error] eval: uncaught error: boom\n[error] eval: uncaught error: No such file or directory\n[error] eval: uncaught error: boom\n" assert-str=
@@ -121,16 +121,16 @@ end
 @timeout 300000
 test "l2_words_forget: the definitions between two marks taken away"
     lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
-    with la ln in
+    let la ln in
         "forget.sl" forget-source write-scratch
-        with p pn in
+        let p pn in
             "forget" scratch-path
-            with e en in
-                l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+            let e en in
+                l2s p pn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache" cmd_arg
                 "--no-dce" cmd_arg "--word-table" cmd_arg
-                "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
+                "-l" cmd_arg la ln cmd_arg "-l" cmd_arg "c" cmd_arg run
                 code 0 assert=
-                e @ en @ cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
+                e en cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
                 code 0 assert=
                 out "2\n22\n2\n1\n1\n" assert-str=
                 err "unknown word 'two'" assert-contains
@@ -161,16 +161,16 @@ end
 @timeout 300000
 test "a fault in eval'd code undoes its definitions"
     lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
-    with la ln in
+    let la ln in
         "fault.sl" fault-source write-scratch
-        with p pn in
+        let p pn in
             "fault" scratch-path
-            with e en in
-                l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+            let e en in
+                l2s p pn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache" cmd_arg
                 "--no-dce" cmd_arg "--word-table" cmd_arg
-                "-l" cmd_arg la @ ln @ cmd_arg "-l" cmd_arg "c" cmd_arg run
+                "-l" cmd_arg la ln cmd_arg "-l" cmd_arg "c" cmd_arg run
                 code 0 assert=
-                e @ en @ cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
+                e en cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
                 code 0 assert=
                 out "1\n7\n1\n" assert-str=
                 err "[error] eval: division by zero or overflow (SIGFPE)" assert-contains

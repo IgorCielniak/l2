@@ -27,13 +27,13 @@ import quot.sl
 # As pq_new, its memory from the allocator A (blk.sl; 0 is pq_new's own): the
 # queue keeps it for its growth and pq_free.
 word pq_new_in
-    with a in
-        a @ 40 a_alloc
-        dup a @ 8 24 * a_alloc !
+    let a in
+        a 40 a_alloc
+        dup a 8 24 * a_alloc !
         dup 8 + 0 !
         dup 16 + 8 !
         dup 24 + 0 !
-        dup 32 + a @ !
+        dup 32 + a !
     end
 end
 
@@ -103,11 +103,11 @@ word __pq_value! swap 16 + swap ! end
 #__pq_before [*, a | b] -> [* | bool]
 # 1 when entry a comes out before entry b.
 word __pq_before
-    with a b in
-        a @ __pq_prio@ b @ __pq_prio@ < if
+    let a b in
+        a __pq_prio@ b __pq_prio@ < if
             1
         else
-            a @ __pq_prio@ b @ __pq_prio@ == if a @ __pq_seq@ b @ __pq_seq@ < else 0 end
+            a __pq_prio@ b __pq_prio@ == if a __pq_seq@ b __pq_seq@ < else 0 end
         end
     end
 end
@@ -115,12 +115,12 @@ end
 #__pq_swap_entries [*, a | b] -> [*]
 # Exchanges the contents of entries a and b.
 word __pq_swap_entries
-    with a b in
+    let a b in
         0
         while dup 24 < do
-            dup a @ + @ over b @ + @
-            2 pick a @ + swap !
-            over b @ + swap !
+            dup a + @ over b + @
+            2 pick a + swap !
+            over b + swap !
             8 +
         end
         drop
@@ -165,19 +165,19 @@ end
 # Adds value with the given priority, doubling the entry array when it
 # is full; returns pq (the same address).
 word pq_push
-    with q p v in
-        q @ pq_len q @ 16 + @ >= if
-            q @ q @ pq_allocator q @ @ q @ 16 + @ 24 * q @ 16 + @ 2 * 24 * a_realloc !
-            q @ 16 + dup @ 2 * !
+    let q p v in
+        q pq_len q 16 + @ >= if
+            q q pq_allocator q @ q 16 + @ 24 * q 16 + @ 2 * 24 * a_realloc !
+            q 16 + dup @ 2 * !
         end
-        q @ q @ pq_len __pq_entry
-        dup p @ __pq_prio!
-        dup q @ 24 + @ __pq_seq!
-        v @ __pq_value!
-        q @ 24 + dup @ 1 + !
-        q @ 8 + dup @ 1 + !
-        q @ q @ pq_len 1 - __pq_sift_up
-        q @
+        q q pq_len __pq_entry
+        dup p __pq_prio!
+        dup q 24 + @ __pq_seq!
+        v __pq_value!
+        q 24 + dup @ 1 + !
+        q 8 + dup @ 1 + !
+        q q pq_len 1 - __pq_sift_up
+        q
     end
 end
 
@@ -193,12 +193,12 @@ end
 # stack under it, as da_pop leaves its array.  The queue must not be empty
 # (check pq_empty?).
 word pq_pop
-    with q in
-        q @ q @ pq_peek
-        q @ 8 + dup @ 1 - !
-        q @ pq_len 0 > if
-            q @ 0 __pq_entry q @ q @ pq_len __pq_entry __pq_swap_entries
-            q @ 0 __pq_sift_down
+    let q in
+        q q pq_peek
+        q 8 + dup @ 1 - !
+        q pq_len 0 > if
+            q 0 __pq_entry q q pq_len __pq_entry __pq_swap_entries
+            q 0 __pq_sift_down
         end
     end
 end

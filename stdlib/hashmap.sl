@@ -59,12 +59,12 @@ word __hm_arrays swap 17 * a_alloc0 end
 #__hm_set_arrays [*, hm, keys | cap] -> [* | hm]
 # Puts the capacity and the arrays at keys (from __hm_arrays) in hm.
 word __hm_set_arrays
-    with hm a cap in
-        hm @ 8 + cap @ !
-        hm @ 16 + a @ !
-        hm @ 24 + a @ cap @ 8 * + !
-        hm @ 32 + a @ cap @ 16 * + !
-        hm @
+    let hm a cap in
+        hm 8 + cap !
+        hm 16 + a !
+        hm 24 + a cap 8 * + !
+        hm 32 + a cap 16 * + !
+        hm
     end
 end
 
@@ -76,11 +76,11 @@ word hm_new_in
     # Round up to power of 2
     1 while 2dup swap < do 2 * end nip
     # the header (zeroed: no entries, no tombstones), then the arrays
-    swap with cap a in
-        a @ 56 a_alloc0
-        dup 48 + a @ !
-        cap @ a @ __hm_arrays
-        cap @ __hm_set_arrays
+    swap let cap a in
+        a 56 a_alloc0
+        dup 48 + a !
+        cap a __hm_arrays
+        cap __hm_set_arrays
     end
 end
 
@@ -266,12 +266,12 @@ end
 # (tombstones go) and the old ones are freed.
 word __hm_resize
     over hm_keys 2 pick hm_cap
-    with hm cap old ocap in
-        hm @ cap @ hm @ hm_allocator __hm_arrays cap @ __hm_set_arrays
+    let hm cap old ocap in
+        hm cap hm hm_allocator __hm_arrays cap __hm_set_arrays
         dup 0 !  40 + 0 !
-        hm @ old @ ocap @ __hm_move
-        hm @ hm_allocator old @ ocap @ 17 * a_free
-        hm @
+        hm old ocap __hm_move
+        hm hm_allocator old ocap 17 * a_free
+        hm
     end
 end
 

@@ -43,16 +43,16 @@ word term_clear_home "\e[2J\e[H" write_buf end
 #term_goto [*, row | col] -> [*]
 # Moves the cursor to row, col (both counted from 1).
 word term_goto
-    with row col in
+    let row col in
         48 alloc
-        with b in
-            b @ 27 c! b @ 1 + 91 c!
-            b @ 2 + row @ 10 0 uint>buf
+        let b in
+            b 27 c! b 1 + 91 c!
+            b 2 + row 10 0 uint>buf
             dup 59 c! 1 +
-            col @ 10 0 uint>buf
+            col 10 0 uint>buf
             dup 72 c! 1 +
-            b @ - b @ swap write_buf
-            b @ 48 free
+            b - b swap write_buf
+            b 48 free
         end
     end
 end
@@ -74,13 +74,13 @@ word term_leave term_cursor_show term_alt_screen_off end
 # terminal.
 word term_size
     8 alloc
-    with fd ws in
-        fd @ 21523 ws @ syscall.ioctl 0 == if
-            ws @ u16@ ws @ 2 + u16@
+    let fd ws in
+        fd 21523 ws syscall.ioctl 0 == if
+            ws u16@ ws 2 + u16@
         else
             0 0
         end
-        ws @ 8 free
+        ws 8 free
     end
 end
 

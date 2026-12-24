@@ -13,9 +13,9 @@ word show 91 putc write_buf 93 putc cr end
 #parts [*, addr | len] -> [*]
 # Prints the path and its parts.
 word parts
-    with a n in
-        a @ n @ "%-20s" printf
-        a @ n @ path_base a @ n @ path_dir a @ n @ path_ext a @ n @ path_stem
+    let a n in
+        a n "%-20s" printf
+        a n path_base a n path_dir a n path_ext a n path_stem
         "base=%-9s dir=%-6s ext=%-4s stem=%s\n" printf
     end
 end
@@ -31,9 +31,9 @@ word listing
     dup dl_len "%d entries:" printf
     dup dl_len for
         dup dup dl_len r@ -
-        with dl i in
-            dl @ i @ dl_name
-            dl @ i @ dl_type DT_DIR == if "/" else "" end
+        let dl i in
+            dl i dl_name
+            dl i dl_type DT_DIR == if "/" else "" end
             " %s%s" printf
         end
     end
@@ -91,39 +91,39 @@ word main
     "/" "etc/passwd" joined
 
     syscall.getpid "/tmp/l2-fs-test-%d" sprintf
-    with d dn in
-        d @ dn @ "x/y/z" path_join
-        d @ dn @ "a.txt" path_join
-        d @ dn @ "b.txt" path_join
-        with deep deepn a an b bn in
-            d @ dn @ exists? puti cr
-            d @ dn @ mkdir puti cr
-            d @ dn @ mkdir puti cr
-            d @ dn @ exists? d @ dn @ is_dir? d @ dn @ is_file? "exists=%d dir=%d file=%d\n" printf
+    let d dn in
+        d dn "x/y/z" path_join
+        d dn "a.txt" path_join
+        d dn "b.txt" path_join
+        let deep deepn a an b bn in
+            d dn exists? puti cr
+            d dn mkdir puti cr
+            d dn mkdir puti cr
+            d dn exists? d dn is_dir? d dn is_file? "exists=%d dir=%d file=%d\n" printf
 
-            a @ an @ "hello\n" file_write puti cr
-            a @ an @ " world\n" file_append puti cr
-            a @ an @ file_size puti cr
-            a @ an @ file_mtime 1600000000 > puti cr
-            a @ an @ file_mode S_IFMT band S_IFREG == puti cr
-            a @ an @ exists? a @ an @ is_dir? a @ an @ is_file? "exists=%d dir=%d file=%d\n" printf
-            a @ an @ file_read "ok=%d " printf dup "len=%d " printf 2dup write_buf str_free
+            a an "hello\n" file_write puti cr
+            a an " world\n" file_append puti cr
+            a an file_size puti cr
+            a an file_mtime 1600000000 > puti cr
+            a an file_mode S_IFMT band S_IFREG == puti cr
+            a an exists? a an is_dir? a an is_file? "exists=%d dir=%d file=%d\n" printf
+            a an file_read "ok=%d " printf dup "len=%d " printf 2dup write_buf str_free
 
-            deep @ deepn @ mkdir puti cr
-            deep @ deepn @ mkdir_p puti cr
-            deep @ deepn @ mkdir_p puti cr
-            deep @ deepn @ is_dir? puti cr
-            a @ an @ mkdir_p puti cr
+            deep deepn mkdir puti cr
+            deep deepn mkdir_p puti cr
+            deep deepn mkdir_p puti cr
+            deep deepn is_dir? puti cr
+            a an mkdir_p puti cr
 
-            a @ an @ b @ bn @ rename puti cr
-            a @ an @ b @ bn @ rename puti cr
-            a @ an @ exists? b @ bn @ exists? "a=%d b=%d\n" printf
-            d @ dn @ listing
+            a an b bn rename puti cr
+            a an b bn rename puti cr
+            a an exists? b bn exists? "a=%d b=%d\n" printf
+            d dn listing
             # more entries, created out of order
-            d @ dn @ "zeta;Beta;alpha;b10;b2;_x;alpha2" makefiles
-            d @ dn @ listing
-            d @ dn @ "zeta;Beta;alpha;b10;b2;_x;alpha2" removefiles
-            b @ bn @ listing
+            d dn "zeta;Beta;alpha;b10;b2;_x;alpha2" makefiles
+            d dn listing
+            d dn "zeta;Beta;alpha;b10;b2;_x;alpha2" removefiles
+            b bn listing
             "/nonexistent-dir-l2" listing
 
             "/nonexistent-dir-l2/f" file_read "ok=%d len=%d addr=%d\n" printf
@@ -132,26 +132,26 @@ word main
 
             # a path holding a NUL byte is refused (not cut there, which
             # would remove b)
-            bn @ 2 + alloc with z in
-                z @ b @ bn @ memcpy 2drop
-                z @ bn @ + 0 c! z @ bn @ + 1 + 'x' c!
-                z @ bn @ 2 + unlink puti cr
-                z @ bn @ 2 + free
+            bn 2 + alloc let z in
+                z b bn memcpy 2drop
+                z bn + 0 c! z bn + 1 + 'x' c!
+                z bn 2 + unlink puti cr
+                z bn 2 + free
             end
-            b @ bn @ unlink puti cr
-            b @ bn @ unlink puti cr
-            deep @ deepn @ rmdir puti cr
-            deep @ deepn @ path_dir rmdir puti cr
-            deep @ deepn @ path_dir path_dir rmdir puti cr
-            d @ dn @ rmdir puti cr
-            d @ dn @ rmdir puti cr
-            d @ dn @ exists? puti cr
+            b bn unlink puti cr
+            b bn unlink puti cr
+            deep deepn rmdir puti cr
+            deep deepn path_dir rmdir puti cr
+            deep deepn path_dir path_dir rmdir puti cr
+            d dn rmdir puti cr
+            d dn rmdir puti cr
+            d dn exists? puti cr
 
-            deep @ deepn @ str_free
-            a @ an @ str_free
-            b @ bn @ str_free
+            deep deepn str_free
+            a an str_free
+            b bn str_free
         end
-        d @ dn @ str_free
+        d dn str_free
     end
 
     # a path too long for the static buffer

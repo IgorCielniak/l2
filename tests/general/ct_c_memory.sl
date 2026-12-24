@@ -29,11 +29,11 @@ end compile-only
 # 3 1 4 2 sorted by qsort: 1234.
 word SORTED
     32 alloc
-    with p in
-        p @ 3 ! p @ 8 + 1 ! p @ 16 + 4 ! p @ 24 + 2 !
-        p @ 4 8 by-cell.cb qsort
-        p @ @ 1000 * p @ 8 + @ 100 * + p @ 16 + @ 10 * + p @ 24 + @ +
-        p @ 32 free
+    let p in
+        p 3 ! p 8 + 1 ! p 16 + 4 ! p 24 + 2 !
+        p 4 8 by-cell.cb qsort
+        p @ 1000 * p 8 + @ 100 * + p 16 + @ 10 * + p 24 + @ +
+        p 32 free
     end
     literal
 end
@@ -43,10 +43,10 @@ immediate compile-only
 # The fifth byte strcpy wrote in a buffer: 'n' (110).
 word FILLED
     64 alloc
-    with p in
-        p @ "seven" strcpy drop
-        p @ 4 + c@
-        p @ 64 free
+    let p in
+        p "seven" strcpy drop
+        p 4 + c@
+        p 64 free
     end
     literal
 end
@@ -56,10 +56,10 @@ immediate compile-only
 # A page grown to a MiB by mremap (moved: another mapping follows it).
 word MOVED
     4096 alloc dup 42 ! 4096 alloc
-    with p q in
-        p @ 4096 1048576 1 0 5 25 syscall
+    let p q in
+        p 4096 1048576 1 0 5 25 syscall
         dup @ swap 1048576 free
-        q @ 4096 free
+        q 4096 free
     end
     literal
 end
@@ -71,16 +71,16 @@ immediate compile-only
 # next is zeros: 11 * 100 + 0.
 word FORKED
     4096 alloc dup 11 !
-    with p in
+    let p in
         0 57 syscall
         dup 0 == if
             drop
-            p @ 99 ! 4096 alloc dup 5 ! 4096 free p @ 4096 free
+            p 99 ! 4096 alloc dup 5 ! 4096 free p 4096 free
             0 1 60 syscall
         end
         0 0 0 4 61 syscall drop
-        p @ @ 100 * 4096 alloc dup @ swap 4096 free +
-        p @ 4096 free
+        p @ 100 * 4096 alloc dup @ swap 4096 free +
+        p 4096 free
     end
     literal
 end

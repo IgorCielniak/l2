@@ -78,18 +78,18 @@ word reader_tests
     dup br_line show_line
     # raw reads
     8 alloc
-    with r buf in
-        r @ buf @ 8 read_exact
+    let r buf in
+        r buf 8 read_exact
         dup puti cr
-        buf @ swap puts
-        buf @ 8 free
-        r @
+        buf swap puts
+        buf 8 free
+        r
     end
     dup br_line show_line
     dup br_line show_line
     dup br_line show_line
     dup br_getc puti cr
-    8 alloc with r buf in r @ buf @ 8 br_read puti cr buf @ 8 free r @ end
+    8 alloc let r buf in r buf 8 br_read puti cr buf 8 free r end
     dup br_err puti cr
     br_free
 end

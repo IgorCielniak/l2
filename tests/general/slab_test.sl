@@ -6,11 +6,11 @@ import slab.sl
 word main
     0 2000 upto
         dup 7 * 1 +
-        with i n in
-            n @ slab_alloc
-            dup n @ 65 memset_bytes
+        let i n in
+            n slab_alloc
+            dup n 65 memset_bytes
             dup 15 band rot bor swap
-            i @ 3 % 0 == if slab_free else drop end
+            i 3 % 0 == if slab_free else drop end
         end
     end
     puti cr

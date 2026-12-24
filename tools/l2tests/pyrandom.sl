@@ -22,29 +22,29 @@ import mt.sl
 #items-count [*, addr, len | sep] -> [* | n]
 # The number of items of the text separated by the byte SEP.
 word items-count
-    with a n s in
+    let a n s in
         1
-        n @ for a @ n @ r@ - + c@ s @ == if 1 + end end
+        n for a n r@ - + c@ s == if 1 + end end
     end
 end
 
 #item-at [*, addr, len, sep | i] -> [*, addr | len]
 # Item i (from 0) of the text separated by the byte SEP: a part of it.
 word item-at
-    with a n s i in
+    let a n s i in
         0 0
         with start k in
             0
-            while dup n @ < do
-                a @ over + c@ s @ == if
-                    k @ i @ == if a @ start @ + swap start @ - ret end
+            while dup n < do
+                a over + c@ s == if
+                    k @ i == if a start @ + swap start @ - ret end
                     k @ 1 + k swap !
                     dup 1 + start swap !
                 end
                 1 +
             end
             drop
-            a @ start @ + n @ start @ -
+            a start @ + n start @ -
         end
     end
 end
@@ -52,9 +52,9 @@ end
 #py-choice-by [*, rng, addr, len | sep] -> [*, addr | len]
 # rng.choice of the items of the text separated by the byte SEP.
 word py-choice-by
-    with r a n s in
-        a @ n @ s @
-        r @ a @ n @ s @ items-count mt_randbelow
+    let r a n s in
+        a n s
+        r a n s items-count mt_randbelow
         item-at
     end
 end
@@ -74,25 +74,25 @@ end
 # when k <= 5): the indexes chosen, in order, as k cells of a new block
 # (free it with k 8 * free).
 word py-sample
-    with r n k in
-        n @ 8 * alloc
-        k @ 8 * alloc
-        with pool res in
-            n @ for n @ r@ - pool @ over 8 * + swap ! end
+    let r n k in
+        n 8 * alloc
+        k 8 * alloc
+        let pool res in
+            n for n r@ - pool over 8 * + swap ! end
             0
-            while dup k @ < do
-                with i in
-                    r @ n @ i @ - mt_randbelow
-                    with j in
-                        res @ i @ 8 * + pool @ j @ 8 * + @ !
-                        pool @ j @ 8 * + pool @ n @ i @ - 1 - 8 * + @ !
+            while dup k < do
+                let i in
+                    r n i - mt_randbelow
+                    let j in
+                        res i 8 * + pool j 8 * + @ !
+                        pool j 8 * + pool n i - 1 - 8 * + @ !
                     end
-                    i @ 1 +
+                    i 1 +
                 end
             end
             drop
-            pool @ n @ 8 * free
-            res @
+            pool n 8 * free
+            res
         end
     end
 end

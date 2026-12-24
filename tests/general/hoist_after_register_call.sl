@@ -6,9 +6,9 @@ import stdlib.sl
 
 # 1 when the line (a, n) starts with "x" (n >= 1).
 word starts-x?
-    with a n in
-        n @ 1 < if 0 ret end
-        a @ c@ 'x' ==
+    let a n in
+        n 1 < if 0 ret end
+        a c@ 'x' ==
     end
 end noinline
 
@@ -21,10 +21,10 @@ word find-x
             while i @ tn @ < found @ 0 == and do
                 i @
                 while dup tn @ < if ta @ over + c@ '\n' != else 0 end do 1 + end
-                with e in
+                let e in
                     ln ln @ 1 + !
-                    ta @ i @ + e @ i @ - starts-x? if found ln @ ! end
-                    i e @ 1 + !
+                    ta @ i @ + e i @ - starts-x? if found ln @ ! end
+                    i e 1 + !
                 end
             end
         end

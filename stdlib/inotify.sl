@@ -54,9 +54,9 @@ word inotify_new IN_NONBLOCK IN_CLOEXEC bor syscall.inotify_init1 end
 # descriptor (the same one again for a path already watched), or a
 # negative errno.
 word inotify_add
-    with fd a n mask in
-        a @ n @ 0 _fs_cpath ?ret
-        fd @ swap mask @ syscall.inotify_add_watch
+    let fd a n mask in
+        a n 0 _fs_cpath ?ret
+        fd swap mask syscall.inotify_add_watch
     end
 end
 
@@ -76,8 +76,8 @@ end
 # the event.
 word inotify_next
     over dup 12 + u32@ 16 +
-    with a n ev size in
-        a @ size @ + n @ size @ - ev @
+    let a n ev size in
+        a size + n size - ev
     end
 end
 
@@ -98,8 +98,8 @@ word inev_cookie 8 + u32@ end
 # itself).
 word inev_name
     dup 12 + u32@ swap 16 + swap
-    with a n in
-        a @ n @ 0 index_of_byte dup 0 < if drop n @ end
-        a @ swap
+    let a n in
+        a n 0 index_of_byte dup 0 < if drop n end
+        a swap
     end
 end

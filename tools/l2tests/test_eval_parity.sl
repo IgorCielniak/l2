@@ -73,14 +73,14 @@ end
 # (separated by spaces); 0 for a missing one.
 word other-than?
     32 split_char
-    with a ok in
+    let a ok in
         0
-        a @ 0 != if
-            a @ json_type JSON_ARRAY == if
-                a @ json_len upto
-                    a @ swap json_at
+        a 0 != if
+            a json_type JSON_ARRAY == if
+                a json_len upto
+                    a swap json_at
                     dup json_type JSON_STRING == if
-                        json_str ok @ -rot strlist_has? not if drop 1 end
+                        json_str ok -rot strlist_has? not if drop 1 end
                     else drop drop 1 end
                 end
             end
@@ -107,17 +107,17 @@ end
 #skip-reason [*, path, path_len | meta] -> [*, addr | len]
 # Why the eval host cannot run the program as test.py runs it, or "".
 word skip-reason
-    with p pn m in
-        m @ "compile_only" json_get truthy? if "compile-only" ret end
-        m @ "native_only" json_get truthy? if "native only" ret end
-        m @ "external_caller" json_get truthy? if "built for a C caller" ret end
+    let p pn m in
+        m "compile_only" json_get truthy? if "compile-only" ret end
+        m "native_only" json_get truthy? if "native only" ret end
+        m "external_caller" json_get truthy? if "built for a C caller" ret end
         # (the host links libl2 and libc: a program that calls eval itself,
         # use_l2, or needs only libc runs as it is)
-        m @ "libs" json_get "libc.so.6 c" other-than? if "links a library" ret end
-        m @ "args" json_get truthy? if "takes arguments" ret end
-        m @ "compile_args" json_get "--no-cache" other-than? if "compile flags" ret end
-        m @ "expect_compile_error" json_get truthy? not
-        p @ pn @ ".expected" companion exists? not and if "no .expected" ret end
+        m "libs" json_get "libc.so.6 c" other-than? if "links a library" ret end
+        m "args" json_get truthy? if "takes arguments" ret end
+        m "compile_args" json_get "--no-cache" other-than? if "compile flags" ret end
+        m "expect_compile_error" json_get truthy? not
+        p pn ".expected" companion exists? not and if "no .expected" ret end
         ""
     end
 end
@@ -127,7 +127,7 @@ global __ep_found
 #/string-rest [*, addr, len | n] -> [*, addr | len]
 # The string without its first n bytes (a new string).
 word /string-rest
-    with a n k in a @ k @ + n @ k @ - str_copy end
+    let a n k in a k + n k - str_copy end
 end
 
 #__ep_visit [*, path, path_len | type] -> [*]
@@ -137,11 +137,11 @@ word __ep_visit
     DT_REG != if 2drop ret end
     2dup ".sl" ends_with? not if 2drop ret end
     root nip 1 + /string-rest
-    with r rn in
-        "/" r @ rn @ str_cat "/build/" contains? if ret end
-        r @ rn @ ".expected" companion root-path exists?
-        r @ rn @ root-path meta-of "expect_compile_error" json_get truthy? or
-        if __ep_found @ r @ rn @ strlist_push __ep_found! end
+    let r rn in
+        "/" r rn str_cat "/build/" contains? if ret end
+        r rn ".expected" companion root-path exists?
+        r rn root-path meta-of "expect_compile_error" json_get truthy? or
+        if __ep_found @ r rn strlist_push __ep_found! end
     end
 end
 
@@ -156,9 +156,9 @@ end
 #stdin-of [*, path, path_len | meta] -> [*, addr | len]
 # The program's stdin: its NAME.stdin, else its meta's "stdin", else "".
 word stdin-of
-    with p pn m in
-        p @ pn @ ".stdin" companion file_read if ret end 2drop
-        m @ "stdin" json_get dup truthy? if json_str else drop "" end
+    let p pn m in
+        p pn ".stdin" companion file_read if ret end 2drop
+        m "stdin" json_get dup truthy? if json_str else drop "" end
     end
 end
 
@@ -167,15 +167,15 @@ end
 # the scratch directory (test.py links it into the program), or "" when
 # it has none.
 word preload
-    with p pn in
-        p @ pn @ ".c" companion
+    let p pn in
+        p pn ".c" companion
         2dup exists? not if 2drop "" ret end
-        "lib" p @ pn @ stem path_base str_cat ".so" str_cat scratch-path
-        with c cn lib libn in
-            "cc" cmd_new "-shared" cmd_arg "-fPIC" cmd_arg "-O2" cmd_arg c @ cn @ cmd_arg
-            "-o" cmd_arg lib @ libn @ cmd_arg run
-            code 0 != if "cannot build " c @ cn @ str_cat ":\n" str_cat err str_cat fail-test end
-            lib @ libn @
+        "lib" p pn stem path_base str_cat ".so" str_cat scratch-path
+        let c cn lib libn in
+            "cc" cmd_new "-shared" cmd_arg "-fPIC" cmd_arg "-O2" cmd_arg c cn cmd_arg
+            "-o" cmd_arg lib libn cmd_arg run
+            code 0 != if "cannot build " c cn str_cat ":\n" str_cat err str_cat fail-test end
+            lib libn
         end
     end
 end
@@ -192,10 +192,10 @@ end
 # The last run's first stderr line with "[error]", or "".
 word first-error
     err lines
-    with sl in
+    let sl in
         ""
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get
+        sl strlist_len for
+            sl sl strlist_len r@ - strlist_get
             2dup "[error]" contains? 3 pick 0 == and if 2swap 2drop else 2drop end
         end
     end
@@ -206,19 +206,19 @@ end
 # verdict 0 when it is skipped (the note says why), 1 when it gives what
 # the compiled program does, 2 when it differs (the note says how).
 word parity
-    with r rn in
-        r @ rn @ root-path
-        with p pn in
-            p @ pn @ meta-of
-            with m in
-                p @ pn @ m @ skip-reason dup if 0 -rot ret end 2drop
+    let r rn in
+        r rn root-path
+        let p pn in
+            p pn meta-of
+            let m in
+                p pn m skip-reason dup if 0 -rot ret end 2drop
                 # (from the root, as test.py runs the compiled program: the
                 # host's eval_file finds its imports next to it; under
                 # timeout(1), which kills its process group past 60 s)
                 "timeout" cmd_new "-k" cmd_arg "5" cmd_arg "60" cmd_arg
-                eval-host cmd_arg r @ rn @ cmd_arg root cmd_cwd
-                p @ pn @ m @ stdin-of cmd_stdin
-                m @ "env" json_get
+                eval-host cmd_arg r rn cmd_arg root cmd_cwd
+                p pn m stdin-of cmd_stdin
+                m "env" json_get
                 dup 0 != if
                     dup json_type JSON_OBJECT == if
                         with cmd env in
@@ -231,15 +231,15 @@ word parity
                     else drop end
                 else drop end
                 eval-env
-                p @ pn @ preload dup if "LD_PRELOAD" 2swap cmd_env else 2drop end
+                p pn preload dup if "LD_PRELOAD" 2swap cmd_env else 2drop end
                 90000 cmd_timeout run
                 code 124 == code -110 == or if 2 "timed out" ret end
-                m @ "expect_compile_error" json_get truthy? if
+                m "expect_compile_error" json_get truthy? if
                     # its compile error must stop eval too
                     rc 0 != if 1 "" else 2 "eval did not fail" end ret
                 end
-                m @ "expected_exit" json_get dup if json_int else drop 0 end rc ==
-                out normalize p @ pn @ ".expected" companion file_read drop normalize streq and
+                m "expected_exit" json_get dup if json_int else drop 0 end rc ==
+                out normalize p pn ".expected" companion file_read drop normalize streq and
                 if 1 "" ret end
                 2 first-error dup 0 == if
                     2drop rc 0 == if "output differs" else "eval failed" end
@@ -261,17 +261,17 @@ word parity-shard
         progs @ strlist_len upto
             dup SHARDS % shard @ == if
                 progs @ swap strlist_get
-                with r rn in
-                    r @ rn @ parity
-                    with verdict note notelen in
-                        r @ rn @ stem
-                        with name namen in
-                            verdict @ 2 == known @ name @ namen @ strlist_has? not and if
-                                unexpected @ name @ namen @ ": " str_cat note @ notelen @ str_cat
+                let r rn in
+                    r rn parity
+                    let verdict note notelen in
+                        r rn stem
+                        let name namen in
+                            verdict 2 == known @ name namen strlist_has? not and if
+                                unexpected @ name namen ": " str_cat note notelen str_cat
                                 strlist_push unexpected swap !
                             end
-                            verdict @ 1 == known @ name @ namen @ strlist_has? and if
-                                stale @ name @ namen @ strlist_push stale swap !
+                            verdict 1 == known @ name namen strlist_has? and if
+                                stale @ name namen strlist_push stale swap !
                             end
                         end
                     end

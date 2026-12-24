@@ -23,7 +23,7 @@ word __url_part + dup @ swap 8 + @ end
 
 #__url_set [*, url, offset, addr | len] -> [*]
 word __url_set
-    with url off a n in url @ off @ + a @ ! url @ off @ + 8 + n @ ! end
+    let url off a n in url off + a ! url off + 8 + n ! end
 end
 
 #url_scheme [* | url] -> [*, addr | len]
@@ -56,10 +56,10 @@ word url_fragment 80 __url_part end
 word url_port
     dup 96 + @ dup 0 >= if nip ret end drop
     url_scheme
-    with s n in
-        s @ n @ "http" streq_ci s @ n @ "ws" streq_ci or if 80 ret end
-        s @ n @ "https" streq_ci s @ n @ "wss" streq_ci or if 443 ret end
-        s @ n @ "ftp" streq_ci if 21 else -1 end
+    let s n in
+        s n "http" streq_ci s n "ws" streq_ci or if 80 ret end
+        s n "https" streq_ci s n "wss" streq_ci or if 443 ret end
+        s n "ftp" streq_ci if 21 else -1 end
     end
 end
 
@@ -70,12 +70,12 @@ word url_free hfree end
 # The length of the scheme the text starts with (a letter, then letters,
 # digits, + - and ., then ':'), or 0.
 word __url_scheme_len
-    with a n in
-        n @ 0 == if 0 ret end
-        a @ c@ 32 bor dup 97 >= swap 122 <= and not if 0 ret end
+    let a n in
+        n 0 == if 0 ret end
+        a c@ 32 bor dup 97 >= swap 122 <= and not if 0 ret end
         1
-        while dup n @ < do
-            a @ over + c@
+        while dup n < do
+            a over + c@
             dup 58 == if drop ret end
             dup 32 bor dup 97 >= swap 122 <= and
             over 48 - 10 u< or
@@ -92,43 +92,43 @@ end
 # url_free), or 0 when its port is not a number from 0 to 65535 or an
 # IPv6 host lacks its ']'.
 word url_parse
-    with a n in
+    let a n in
         104 halloc dup 104 memzero dup 96 + -1 !
         0
         with url i in
-            a @ n @ __url_scheme_len
-            dup if url @ 0 a @ 3 pick __url_set 1 + i swap ! else drop end
+            a n __url_scheme_len
+            dup if url @ 0 a 3 pick __url_set 1 + i swap ! else drop end
             # the authority: after //, up to / ? or #
-            i @ 2 + n @ <= if a @ i @ + c@ 47 == a @ i @ + 1 + c@ 47 == and else 0 end if
+            i @ 2 + n <= if a i @ + c@ 47 == a i @ + 1 + c@ 47 == and else 0 end if
                 i 2 +!
                 i @
-                while dup n @ < if a @ over + c@ dup 47 != over 63 != and swap 35 != and else 0 end do 1 + end
-                with e in
+                while dup n < if a over + c@ dup 47 != over 63 != and swap 35 != and else 0 end do 1 + end
+                let e in
                     # user info: up to the last '@'
-                    a @ i @ + e @ i @ - 64 last_index_of_byte
+                    a i @ + e i @ - 64 last_index_of_byte
                     dup 0 >= if
-                        url @ 16 a @ i @ + 3 pick __url_set
+                        url @ 16 a i @ + 3 pick __url_set
                         i swap 1 + +!
                     else drop end
-                    i @ e @ < if a @ i @ + c@ 91 == else 0 end if
-                        a @ i @ + e @ i @ - 93 index_of_byte
+                    i @ e < if a i @ + c@ 91 == else 0 end if
+                        a i @ + e i @ - 93 index_of_byte
                         dup 0 < if drop url @ hfree 0 ret end
-                        url @ 32 a @ i @ + 1 + 3 pick 1 - __url_set
+                        url @ 32 a i @ + 1 + 3 pick 1 - __url_set
                         1 + i swap +!
-                        i @ e @ < if a @ i @ + c@ 58 != if url @ hfree 0 ret end end
+                        i @ e < if a i @ + c@ 58 != if url @ hfree 0 ret end end
                     else
-                        a @ i @ + e @ i @ - 58 index_of_byte
-                        dup 0 < if drop e @ i @ - end
-                        url @ 32 a @ i @ + 3 pick __url_set
+                        a i @ + e i @ - 58 index_of_byte
+                        dup 0 < if drop e i @ - end
+                        url @ 32 a i @ + 3 pick __url_set
                         i swap +!
                     end
                     # :port
-                    i @ e @ < if
+                    i @ e < if
                         i 1 +!
-                        i @ e @ < if
+                        i @ e < if
                             0
-                            while i @ e @ < do
-                                a @ i @ + c@ 48 - dup 10 u< not if 2drop url @ hfree 0 ret end
+                            while i @ e < do
+                                a i @ + c@ 48 - dup 10 u< not if 2drop url @ hfree 0 ret end
                                 swap 10 * +
                                 dup 65535 > if drop url @ hfree 0 ret end
                                 i 1 +!
@@ -136,23 +136,23 @@ word url_parse
                             url @ 96 + swap !
                         end
                     end
-                    i e @ !
+                    i e !
                 end
             end
             # the path, up to ? or #
             i @
-            while dup n @ < if a @ over + c@ dup 63 != swap 35 != and else 0 end do 1 + end
-            url @ 48 a @ i @ + 3 pick i @ - __url_set
+            while dup n < if a over + c@ dup 63 != swap 35 != and else 0 end do 1 + end
+            url @ 48 a i @ + 3 pick i @ - __url_set
             i swap !
-            i @ n @ < if a @ i @ + c@ 63 == else 0 end if
+            i @ n < if a i @ + c@ 63 == else 0 end if
                 i 1 +!
                 i @
-                while dup n @ < if a @ over + c@ 35 != else 0 end do 1 + end
-                url @ 64 a @ i @ + 3 pick i @ - __url_set
+                while dup n < if a over + c@ 35 != else 0 end do 1 + end
+                url @ 64 a i @ + 3 pick i @ - __url_set
                 i swap !
             end
-            i @ n @ < if
-                url @ 80 a @ i @ + 1 + n @ i @ - 1 - __url_set
+            i @ n < if
+                url @ 80 a i @ + 1 + n i @ - 1 - __url_set
             end
             url @
         end
@@ -164,27 +164,27 @@ end
 # ("a=1&b=2"; ; separates pairs too), not percent-decoded: "" for a key
 # with no '='; 0 0 0 when the key is not there.
 word query_get
-    with q qn k kn in
+    let q qn k kn in
         0
         with i in
-            while i @ qn @ <= do
+            while i @ qn <= do
                 # the pair runs to the next & or ;
                 i @
-                while dup qn @ < if q @ over + c@ dup 38 != swap 59 != and else 0 end do 1 + end
-                with e in
-                    q @ i @ + e @ i @ -
-                    with pa pn in
-                        pn @ if
-                            pa @ pn @ 61 index_of_byte dup 0 < if drop pn @ end
-                            with eq in
-                                pa @ eq @ k @ kn @ streq if
-                                    eq @ pn @ < if pa @ eq @ + 1 + pn @ eq @ - 1 - else pa @ pn @ + 0 end
+                while dup qn < if q over + c@ dup 38 != swap 59 != and else 0 end do 1 + end
+                let e in
+                    q i @ + e i @ -
+                    let pa pn in
+                        pn if
+                            pa pn 61 index_of_byte dup 0 < if drop pn end
+                            let eq in
+                                pa eq k kn streq if
+                                    eq pn < if pa eq + 1 + pn eq - 1 - else pa pn + 0 end
                                     1 ret
                                 end
                             end
                         end
                     end
-                    i e @ 1 + !
+                    i e 1 + !
                 end
             end
             0 0 0

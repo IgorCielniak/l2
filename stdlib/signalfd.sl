@@ -58,10 +58,10 @@ end
 # when none waits, or a negative errno.
 word signalfd_read
     tls TLS_SIGINFO2 +
-    with fd buf in
-        fd @ buf @ 128 syscall.read
+    let fd buf in
+        fd buf 128 syscall.read
         dup -11 == if drop 0 ret end
         ?ret
-        drop buf @ u32@
+        drop buf u32@
     end
 end

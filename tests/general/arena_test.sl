@@ -8,8 +8,8 @@ import arena.sl
 word main
     100 arena_new                               # rounded up to one page
     dup arena_chunks puti cr                    # 1
-    dup 1 arena_alloc with a in
-        dup 3 arena_alloc a @ - puti space      # 8: rounded up to 8 bytes
+    dup 1 arena_alloc let a in
+        dup 3 arena_alloc a - puti space      # 8: rounded up to 8 bytes
         dup 8 arena_alloc 7 band puti cr        # 0
     end
     # fill the first chunk: a second one starts
@@ -24,12 +24,12 @@ word main
     dup 24 64 arena_alloc_aligned 63 band puti space
     dup 8 4096 arena_alloc_aligned 4095 band puti cr     # 0 0 (the second needs a new chunk)
     # mark, allocate a lot, release
-    dup arena_mark with m in
+    dup arena_mark let m in
         0 while dup 300 < do swap dup 100 arena_alloc drop swap 1 + end drop
         dup arena_chunks puti space             # 11
-        dup m @ arena_release
+        dup m arena_release
         dup arena_chunks puti space             # 4: as at the mark
-        dup arena_mark m @ == puti cr           # 1
+        dup arena_mark m == puti cr           # 1
     end
     dup 8 arena_alloc 42 !
     arena_reset
@@ -48,11 +48,11 @@ word main
     100 arena_new_heap
     dup arena_chunks puti space                 # 1
     dup 64 arena_alloc 7 band puti space        # 0
-    dup arena_mark with m in
+    dup arena_mark let m in
         0 while dup 20 < do swap dup 24 arena_alloc 24 'z' memset_bytes swap 1 + end drop
         dup 5000 arena_alloc dup 5000 'w' memset_bytes 4999 + c@ puti space    # 119
         dup arena_chunks puti space             # 7
-        dup m @ arena_release
+        dup m arena_release
         dup arena_chunks puti space             # 1
     end
     dup 16 arena_alloc drop

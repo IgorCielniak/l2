@@ -21,10 +21,10 @@ end
 test "C contexts and threads"
     "cc" have? not if "needs cc" skip-test end
     need-lib
-    with lib libn in
+    let lib libn in
         "cc" cmd_new "-o" cmd_arg "ctx_threads" scratch-path cmd_arg
         "tools/c_api/ctx_threads.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
-        lib @ libn @ cmd_arg "-Wl,-rpath," lib @ libn @ path_dir str_cat cmd_arg
+        lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg
         "-ldl" cmd_arg "-lpthread" cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
@@ -49,10 +49,10 @@ end
 test "l2_cli and l2_ks_assemble from C"
     "cc" have? not if "needs cc" skip-test end
     need-lib
-    with lib libn in
+    let lib libn in
         "cc" cmd_new "-o" cmd_arg "cli_asm" scratch-path cmd_arg
         "tools/c_api/cli_asm.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
-        lib @ libn @ cmd_arg "-Wl,-rpath," lib @ libn @ path_dir str_cat cmd_arg run
+        lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
     end
@@ -68,13 +68,13 @@ test "l2_cli and l2_ks_assemble from C"
     "selfhost/l2s" root-path cmd_new "--version" cmd_arg run
     out str_copy
     "l2cli" mkdtemp
-    with va vn da dn res in
-        res @ 0 assert=
-        "cp" cmd_new "cli_asm" scratch-path cmd_arg da @ dn @ cmd_arg run
-        da @ dn @ "cli_asm" path_join cmd_new "prog.sl" scratch-path cmd_arg "prog" scratch-path cmd_arg
+    let va vn da dn res in
+        res 0 assert=
+        "cp" cmd_new "cli_asm" scratch-path cmd_arg da dn cmd_arg run
+        da dn "cli_asm" path_join cmd_new "prog.sl" scratch-path cmd_arg "prog" scratch-path cmd_arg
         300000 cmd_timeout run
-        da @ dn @ "cli_asm" path_join unlink drop da @ dn @ rmdir drop
-        out va @ vn @ "cli version: 0\n" str_cat assert-contains
+        da dn "cli_asm" path_join unlink drop da dn rmdir drop
+        out va vn "cli version: 0\n" str_cat assert-contains
     end
     out "asm: unavailable" contains? not if
         out "asm: 0 b8 2a 00 00 00 48 01 d8 c3\nasm bad: -1 0\n" assert-contains
@@ -94,10 +94,10 @@ end
 test "the C API's refusals and contexts kept apart"
     "cc" have? not if "needs cc" skip-test end
     need-lib
-    with lib libn in
+    let lib libn in
         "cc" cmd_new "-o" cmd_arg "api_edges" scratch-path cmd_arg
         "tools/c_api/api_edges.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
-        lib @ libn @ cmd_arg "-Wl,-rpath," lib @ libn @ path_dir str_cat cmd_arg
+        lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg
         "-ldl" cmd_arg "-lpthread" cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
@@ -133,7 +133,7 @@ test "the Python bindings"
     ".venv/bin/python" root-path is_file? not if
         "python3" have? not if "Python is not installed" skip-test end
     end
-    with lib libn in
+    let lib libn in
         root python-in "-c" cmd_arg
         "import sys
 sys.path.insert(0, \"" "libs" root-path str_cat "\")
@@ -152,7 +152,7 @@ except l2.L2Error:
     print(\"refused\")
 print(l2.eval(\"import stdlib.sl\\n3 4 +\"))
 " str_cat cmd_arg
-        "L2_LIB" lib @ libn @ cmd_env 300000 cmd_timeout run
+        "L2_LIB" lib libn cmd_env 300000 cmd_timeout run
     end
     out "49\nerror\nrefused\n7\n" assert-str=
 end

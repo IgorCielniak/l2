@@ -30,9 +30,9 @@ import ./tui.sl
 #__tui_ev_keys [* | te] -> [*]
 # Calls the quotation with each whole key queued.
 word __tui_ev_keys
-    with te in
+    let te in
         while _tui_incomplete? not tui_pending 0 > and do
-            tui_next_key dup TUI_KEY_NONE == if drop else te @ 8 + @ qcall end
+            tui_next_key dup TUI_KEY_NONE == if drop else te 8 + @ qcall end
         end
     end
 end
@@ -41,10 +41,10 @@ end
 # The ESC timer: what is queued is keys, whole or not.
 word __tui_ev_flush
     nip
-    with te in
-        te @ 32 + 0 !
+    let te in
+        te 32 + 0 !
         while tui_pending 0 > do
-            tui_next_key dup TUI_KEY_NONE == if drop else te @ 8 + @ qcall end
+            tui_next_key dup TUI_KEY_NONE == if drop else te 8 + @ qcall end
         end
     end
 end
@@ -53,17 +53,17 @@ end
 # stdin can be read: its bytes queued, the keys given.
 word __tui_ev_input
     nip
-    with te in
+    let te in
         _tui_read_more
         dup -11 == over -4 == or if drop ret end
         0 <= if
-            te @ 16 + @ ev_cancel te @ 16 + 0 !
-            TUI_KEY_EOF te @ 8 + @ qcall
+            te 16 + @ ev_cancel te 16 + 0 !
+            TUI_KEY_EOF te 8 + @ qcall
             ret
         end
-        te @ __tui_ev_keys
-        _tui_incomplete? te @ 32 + @ 0 == and if
-            te @ 32 + te @ @ 30 0 te @ &__tui_ev_flush quot curry ev_timer !
+        te __tui_ev_keys
+        _tui_incomplete? te 32 + @ 0 == and if
+            te 32 + te @ 30 0 te &__tui_ev_flush quot curry ev_timer !
         end
     end
 end
@@ -76,24 +76,24 @@ word __tui_ev_winch nip TUI_KEY_RESIZE swap 8 + @ qcall end
 # the loop runs (the attachment owns q).
 word tui_ev_attach
     40 halloc
-    with loop q te in
-        te @ loop @ !
-        te @ 8 + q @ !
-        te @ 32 + 0 !
-        te @ 16 + loop @ 0 EPOLLIN te @ &__tui_ev_input quot curry ev_on_fd !
-        te @ 24 + loop @ 28 te @ &__tui_ev_winch quot curry ev_signal !
-        te @
+    let loop q te in
+        te loop !
+        te 8 + q !
+        te 32 + 0 !
+        te 16 + loop 0 EPOLLIN te &__tui_ev_input quot curry ev_on_fd !
+        te 24 + loop 28 te &__tui_ev_winch quot curry ev_signal !
+        te
     end
 end
 
 #tui_ev_detach [* | te] -> [*]
 # Ends the watchers and frees the quotation and the attachment.
 word tui_ev_detach
-    with te in
-        te @ 16 + @ if te @ 16 + @ ev_cancel end
-        te @ 24 + @ ev_cancel
-        te @ 32 + @ if te @ 32 + @ ev_cancel end
-        te @ 8 + @ qfree
-        te @ hfree
+    let te in
+        te 16 + @ if te 16 + @ ev_cancel end
+        te 24 + @ ev_cancel
+        te 32 + @ if te 32 + @ ev_cancel end
+        te 8 + @ qfree
+        te hfree
     end
 end

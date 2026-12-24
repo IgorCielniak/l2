@@ -163,19 +163,19 @@ end
 #__tui_tilde_key [* | param] -> [* | key]
 # The key of ESC [ param ~ (TUI_KEY_NONE for one this does not know).
 word __tui_tilde_key
-    with p in
-        p @ 1 == p @ 7 == or if TUI_KEY_HOME ret end
-        p @ 4 == p @ 8 == or if TUI_KEY_END ret end
-        p @ 2 == if TUI_KEY_INSERT ret end
-        p @ 3 == if TUI_KEY_DELETE ret end
-        p @ 5 == if TUI_KEY_PGUP ret end
-        p @ 6 == if TUI_KEY_PGDN ret end
-        p @ 11 >= p @ 15 <= and if p @ 11 - TUI_KEY_F1 + ret end
-        p @ 17 >= p @ 21 <= and if p @ 17 - TUI_KEY_F1 + 5 + ret end
-        p @ 23 == if TUI_KEY_F1 10 + ret end
-        p @ 24 == if TUI_KEY_F12 ret end
-        p @ 200 == if TUI_KEY_PASTE_START ret end
-        p @ 201 == if TUI_KEY_PASTE_END ret end
+    let p in
+        p 1 == p 7 == or if TUI_KEY_HOME ret end
+        p 4 == p 8 == or if TUI_KEY_END ret end
+        p 2 == if TUI_KEY_INSERT ret end
+        p 3 == if TUI_KEY_DELETE ret end
+        p 5 == if TUI_KEY_PGUP ret end
+        p 6 == if TUI_KEY_PGDN ret end
+        p 11 >= p 15 <= and if p 11 - TUI_KEY_F1 + ret end
+        p 17 >= p 21 <= and if p 17 - TUI_KEY_F1 + 5 + ret end
+        p 23 == if TUI_KEY_F1 10 + ret end
+        p 24 == if TUI_KEY_F12 ret end
+        p 200 == if TUI_KEY_PASTE_START ret end
+        p 201 == if TUI_KEY_PASTE_END ret end
         TUI_KEY_NONE
     end
 end
@@ -184,17 +184,17 @@ end
 # The key of a CSI or SS3 sequence ending in the letter (A up, B down, C
 # right, D left, H home, F end, P-S F1-F4, Z Shift-Tab), or TUI_KEY_NONE.
 word __tui_letter_key
-    with b in
-        b @ 65 == if TUI_KEY_UP ret end
-        b @ 66 == if TUI_KEY_DOWN ret end
-        b @ 67 == if TUI_KEY_RIGHT ret end
-        b @ 68 == if TUI_KEY_LEFT ret end
-        b @ 72 == if TUI_KEY_HOME ret end
-        b @ 70 == if TUI_KEY_END ret end
-        b @ 80 >= b @ 83 <= and if b @ 80 - TUI_KEY_F1 + ret end
-        b @ 90 == if TUI_KEY_BACKTAB ret end
-        b @ 73 == if TUI_KEY_FOCUS_IN ret end
-        b @ 79 == if TUI_KEY_FOCUS_OUT ret end
+    let b in
+        b 65 == if TUI_KEY_UP ret end
+        b 66 == if TUI_KEY_DOWN ret end
+        b 67 == if TUI_KEY_RIGHT ret end
+        b 68 == if TUI_KEY_LEFT ret end
+        b 72 == if TUI_KEY_HOME ret end
+        b 70 == if TUI_KEY_END ret end
+        b 80 >= b 83 <= and if b 80 - TUI_KEY_F1 + ret end
+        b 90 == if TUI_KEY_BACKTAB ret end
+        b 73 == if TUI_KEY_FOCUS_IN ret end
+        b 79 == if TUI_KEY_FOCUS_OUT ret end
         TUI_KEY_NONE
     end
 end
@@ -215,17 +215,17 @@ end
 # place and button kept for tui_mouse_row, tui_mouse_col and
 # tui_mouse_button.  A move with no button down is TUI_KEY_NONE.
 word __tui_mouse_key
-    with b x y f in
-        b @ 64 band if
-            b @ 1 band if TUI_KEY_WHEEL_DOWN else TUI_KEY_WHEEL_UP end
-            b @ __tui_mouse_mods bor ret
+    let b x y f in
+        b 64 band if
+            b 1 band if TUI_KEY_WHEEL_DOWN else TUI_KEY_WHEEL_UP end
+            b __tui_mouse_mods bor ret
         end
-        b @ 32 band b @ 3 band 3 == and if TUI_KEY_NONE ret end
-        __tui_mrow y @ 1 - ! __tui_mcol x @ 1 - !
-        b @ 3 band 3 != if __tui_mbutton b @ 3 band ! end
-        b @ __tui_mouse_mods
-        b @ 32 band if TUI_KEY_DRAG bor ret end
-        f @ 109 == if TUI_KEY_RELEASE bor ret end
+        b 32 band b 3 band 3 == and if TUI_KEY_NONE ret end
+        __tui_mrow y 1 - ! __tui_mcol x 1 - !
+        b 3 band 3 != if __tui_mbutton b 3 band ! end
+        b __tui_mouse_mods
+        b 32 band if TUI_KEY_DRAG bor ret end
+        f 109 == if TUI_KEY_RELEASE bor ret end
         __tui_mbutton @
         dup 0 == if drop TUI_KEY_CLICK bor ret end
         1 == if TUI_KEY_MCLICK else TUI_KEY_RCLICK end
@@ -240,21 +240,21 @@ end
 # Ctrl-I, Ctrl-J and Ctrl-M (the letter with TUI_MOD_CTRL).
 word __tui_kitty_key
     __tui_mods
-    with c m in
-        c @ 13 == if TUI_KEY_ENTER m @ bor ret end
-        c @ 9 == if TUI_KEY_TAB m @ bor ret end
-        c @ 27 == if TUI_KEY_ESC m @ bor ret end
-        c @ 127 == if TUI_KEY_BACKSPACE m @ bor ret end
+    let c m in
+        c 13 == if TUI_KEY_ENTER m bor ret end
+        c 9 == if TUI_KEY_TAB m bor ret end
+        c 27 == if TUI_KEY_ESC m bor ret end
+        c 127 == if TUI_KEY_BACKSPACE m bor ret end
         # (but h, i, j and m: Ctrl and those stay apart from Backspace,
         # Tab and Enter, as the protocol is for)
-        m @ TUI_MOD_CTRL band c @ 32 bor 97 - 26 u< and if
-            c @ 32 bor
+        m TUI_MOD_CTRL band c 32 bor 97 - 26 u< and if
+            c 32 bor
             dup 104 == over 105 == or over 106 == or swap 109 == or not if
-                c @ 31 band m @ TUI_MOD_CTRL bnot band bor ret
+                c 31 band m TUI_MOD_CTRL bnot band bor ret
             end
         end
-        c @ 57344 >= c @ 63743 <= and if TUI_KEY_NONE ret end
-        c @ m @ bor
+        c 57344 >= c 63743 <= and if TUI_KEY_NONE ret end
+        c m bor
     end
 end
 
@@ -272,18 +272,18 @@ word __tui_csi
         end
         while i @ n @ < do
             s @ i @ + c@
-            with b in
-                b @ 48 >= b @ 57 <= and if
-                    np @ 0 == if p1 p1 @ 10 * b @ 48 - + ! end
-                    np @ 1 == if p2 p2 @ 10 * b @ 48 - + ! end
-                    np @ 2 == if p3 p3 @ 10 * b @ 48 - + ! end
-                elif b @ 59 == if
+            let b in
+                b 48 >= b 57 <= and if
+                    np @ 0 == if p1 p1 @ 10 * b 48 - + ! end
+                    np @ 1 == if p2 p2 @ 10 * b 48 - + ! end
+                    np @ 2 == if p3 p3 @ 10 * b 48 - + ! end
+                elif b 59 == if
                     np np @ 1 + !
-                elif b @ 64 >= b @ 126 <= and if
-                    mouse @ if p1 @ p2 @ p3 @ b @ __tui_mouse_key i @ 1 + ret end
+                elif b 64 >= b 126 <= and if
+                    mouse @ if p1 @ p2 @ p3 @ b __tui_mouse_key i @ 1 + ret end
                     private @ if TUI_KEY_NONE i @ 1 + ret end
-                    b @ 117 == if p1 @ p2 @ __tui_kitty_key i @ 1 + ret end
-                    b @ 126 == if p1 @ __tui_tilde_key else b @ __tui_letter_key end
+                    b 117 == if p1 @ p2 @ __tui_kitty_key i @ 1 + ret end
+                    b 126 == if p1 @ __tui_tilde_key else b __tui_letter_key end
                     dup TUI_KEY_NONE != if p2 @ __tui_mods bor end
                     i @ 1 + ret
                 end
@@ -301,29 +301,29 @@ end
 # bracketed paste's marks, a mouse release) is TUI_KEY_NONE.  No bytes give
 # TUI_KEY_NONE and 0.
 word tui_key_decode
-    with s n in
-        n @ 0 <= if TUI_KEY_NONE 0 ret end
-        s @ c@
-        with b in
-            b @ 27 == if
-                n @ 1 == if TUI_KEY_ESC 1 ret end
-                s @ 1 + c@
-                with b1 in
-                    b1 @ 91 == if s @ n @ __tui_csi ret end
-                    b1 @ 79 == n @ 2 > and if
-                        s @ 2 + c@ __tui_letter_key 3 ret
+    let s n in
+        n 0 <= if TUI_KEY_NONE 0 ret end
+        s c@
+        let b in
+            b 27 == if
+                n 1 == if TUI_KEY_ESC 1 ret end
+                s 1 + c@
+                let b1 in
+                    b1 91 == if s n __tui_csi ret end
+                    b1 79 == n 2 > and if
+                        s 2 + c@ __tui_letter_key 3 ret
                     end
-                    b1 @ 27 == if TUI_KEY_ESC 1 ret end
-                    s @ 1 + n @ 1 - tui_key_decode
+                    b1 27 == if TUI_KEY_ESC 1 ret end
+                    s 1 + n 1 - tui_key_decode
                     swap dup TUI_KEY_NONE == if swap 1 + ret end
                     TUI_MOD_ALT bor swap 1 +
                 end
                 ret
             end
-            b @ 127 == b @ 8 == or if TUI_KEY_BACKSPACE 1 ret end
-            b @ 10 == b @ 13 == or if TUI_KEY_ENTER 1 ret end
-            b @ 128 < if b @ 1 ret end
-            s @ n @ utf8_decode
+            b 127 == b 8 == or if TUI_KEY_BACKSPACE 1 ret end
+            b 10 == b 13 == or if TUI_KEY_ENTER 1 ret end
+            b 128 < if b 1 ret end
+            s n utf8_decode
         end
     end
 end
@@ -332,48 +332,48 @@ end
 # A name for the key, as help text writes it: "Up", "PgDn", "F5", "Enter",
 # "Ctrl-A", "Alt-x", "a" (a new string; free it with str_free).
 word tui_key_name
-    with k in
-        k @ TUI_KEY_EOF == if "EOF" str_copy ret end
+    let k in
+        k TUI_KEY_EOF == if "EOF" str_copy ret end
         64 strbuf_new
-        k @ TUI_MOD_CTRL band if "Ctrl-" strbuf_append end
-        k @ TUI_MOD_ALT band if "Alt-" strbuf_append end
-        k @ TUI_MOD_SHIFT band if "Shift-" strbuf_append end
-        k @ tui_key_base
-        with b in
-            b @ TUI_KEY_UP == if "Up" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_DOWN == if "Down" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_LEFT == if "Left" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_RIGHT == if "Right" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_HOME == if "Home" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_END == if "End" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_PGUP == if "PgUp" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_PGDN == if "PgDn" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_INSERT == if "Insert" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_DELETE == if "Delete" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_BACKTAB == if "Shift-Tab" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_RESIZE == if "Resize" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_CLICK == if "Click" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_WHEEL_UP == if "WheelUp" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_WHEEL_DOWN == if "WheelDown" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_RCLICK == if "RightClick" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_MCLICK == if "MiddleClick" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_RELEASE == if "Release" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_DRAG == if "Drag" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_PASTE_START == if "PasteStart" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_PASTE_END == if "PasteEnd" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_FOCUS_IN == if "FocusIn" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_FOCUS_OUT == if "FocusOut" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_F1 >= b @ TUI_KEY_F12 <= and if
-                70 strbuf_append_char b @ TUI_KEY_F1 - 1 + strbuf_append_int strbuf_detach ret
+        k TUI_MOD_CTRL band if "Ctrl-" strbuf_append end
+        k TUI_MOD_ALT band if "Alt-" strbuf_append end
+        k TUI_MOD_SHIFT band if "Shift-" strbuf_append end
+        k tui_key_base
+        let b in
+            b TUI_KEY_UP == if "Up" strbuf_append strbuf_detach ret end
+            b TUI_KEY_DOWN == if "Down" strbuf_append strbuf_detach ret end
+            b TUI_KEY_LEFT == if "Left" strbuf_append strbuf_detach ret end
+            b TUI_KEY_RIGHT == if "Right" strbuf_append strbuf_detach ret end
+            b TUI_KEY_HOME == if "Home" strbuf_append strbuf_detach ret end
+            b TUI_KEY_END == if "End" strbuf_append strbuf_detach ret end
+            b TUI_KEY_PGUP == if "PgUp" strbuf_append strbuf_detach ret end
+            b TUI_KEY_PGDN == if "PgDn" strbuf_append strbuf_detach ret end
+            b TUI_KEY_INSERT == if "Insert" strbuf_append strbuf_detach ret end
+            b TUI_KEY_DELETE == if "Delete" strbuf_append strbuf_detach ret end
+            b TUI_KEY_BACKTAB == if "Shift-Tab" strbuf_append strbuf_detach ret end
+            b TUI_KEY_RESIZE == if "Resize" strbuf_append strbuf_detach ret end
+            b TUI_KEY_CLICK == if "Click" strbuf_append strbuf_detach ret end
+            b TUI_KEY_WHEEL_UP == if "WheelUp" strbuf_append strbuf_detach ret end
+            b TUI_KEY_WHEEL_DOWN == if "WheelDown" strbuf_append strbuf_detach ret end
+            b TUI_KEY_RCLICK == if "RightClick" strbuf_append strbuf_detach ret end
+            b TUI_KEY_MCLICK == if "MiddleClick" strbuf_append strbuf_detach ret end
+            b TUI_KEY_RELEASE == if "Release" strbuf_append strbuf_detach ret end
+            b TUI_KEY_DRAG == if "Drag" strbuf_append strbuf_detach ret end
+            b TUI_KEY_PASTE_START == if "PasteStart" strbuf_append strbuf_detach ret end
+            b TUI_KEY_PASTE_END == if "PasteEnd" strbuf_append strbuf_detach ret end
+            b TUI_KEY_FOCUS_IN == if "FocusIn" strbuf_append strbuf_detach ret end
+            b TUI_KEY_FOCUS_OUT == if "FocusOut" strbuf_append strbuf_detach ret end
+            b TUI_KEY_F1 >= b TUI_KEY_F12 <= and if
+                70 strbuf_append_char b TUI_KEY_F1 - 1 + strbuf_append_int strbuf_detach ret
             end
-            b @ TUI_KEY_NONE == if "None" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_TAB == if "Tab" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_ENTER == if "Enter" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_ESC == if "Esc" strbuf_append strbuf_detach ret end
-            b @ TUI_KEY_BACKSPACE == if "Backspace" strbuf_append strbuf_detach ret end
-            b @ 32 == if "Space" strbuf_append strbuf_detach ret end
-            b @ 32 < if "Ctrl-" strbuf_append b @ 64 + strbuf_append_char strbuf_detach ret end
-            b @ strbuf_append_utf8 strbuf_detach
+            b TUI_KEY_NONE == if "None" strbuf_append strbuf_detach ret end
+            b TUI_KEY_TAB == if "Tab" strbuf_append strbuf_detach ret end
+            b TUI_KEY_ENTER == if "Enter" strbuf_append strbuf_detach ret end
+            b TUI_KEY_ESC == if "Esc" strbuf_append strbuf_detach ret end
+            b TUI_KEY_BACKSPACE == if "Backspace" strbuf_append strbuf_detach ret end
+            b 32 == if "Space" strbuf_append strbuf_detach ret end
+            b 32 < if "Ctrl-" strbuf_append b 64 + strbuf_append_char strbuf_detach ret end
+            b strbuf_append_utf8 strbuf_detach
         end
     end
 end
@@ -599,20 +599,20 @@ end
 word tui_guard
     __tui_raw @ not __tui_guard_fd @ 0 != or if ret end
     open_pipe
-    with r w in
-        r @ 0 < if ret end
+    let r w in
+        r 0 < if ret end
         fork
         dup 0 == if
             drop
             # (only the terminal and the pipe kept)
             1024 upto
-                with fd in fd @ 3 >= fd @ r @ != and fd @ __tui_fd @ != and if fd @ close drop end end
+                let fd in fd 3 >= fd r != and fd __tui_fd @ != and if fd close drop end end
             end
-            r @ __tui_guard_wait
+            r __tui_guard_wait
         end
-        r @ close drop
-        0 < if w @ close drop ret end
-        __tui_guard_fd w @ !
+        r close drop
+        0 < if w close drop ret end
+        __tui_guard_fd w !
     end
 end
 
@@ -650,9 +650,9 @@ end
 #__tui_mode [*, on, var, on_addr, on_len, off_addr | off_len] -> [*]
 # Sets the flag and, with the terminal taken, writes what turns it on or off.
 word __tui_mode
-    with on var a an b bn in
-        var @ on @ 0 != !
-        __tui_raw @ if on @ if a @ an @ else b @ bn @ end __tui_write end
+    let on var a an b bn in
+        var on 0 != !
+        __tui_raw @ if on if a an else b bn end __tui_write end
     end
 end
 
@@ -676,9 +676,9 @@ word tui_kitty_keys __tui_kitty "\e[>1u" "\e[<u" __tui_mode end
 #tui_title [*, addr | len] -> [*]
 # Sets the terminal window's title (control bytes left out).
 word tui_title
-    with a n in
-        n @ 16 + strbuf_new "\e]2;" strbuf_append
-        n @ upto a @ swap + c@ dup 32 < over 127 == or if drop else strbuf_append_char end end
+    let a n in
+        n 16 + strbuf_new "\e]2;" strbuf_append
+        n upto a swap + c@ dup 32 < over 127 == or if drop else strbuf_append_char end end
         7 strbuf_append_char
         dup strbuf_str __tui_write strbuf_free
     end
@@ -689,10 +689,10 @@ end
 # terminals may refuse it, or ask the user first).
 word tui_clipboard
     base64_encode
-    with a n in
-        n @ 16 + strbuf_new "\e]52;c;" strbuf_append a @ n @ strbuf_append 7 strbuf_append_char
+    let a n in
+        n 16 + strbuf_new "\e]52;c;" strbuf_append a n strbuf_append 7 strbuf_append_char
         dup strbuf_str __tui_write strbuf_free
-        a @ n @ str_free
+        a n str_free
     end
 end
 
@@ -711,9 +711,9 @@ end
 # dropped.
 word tui_feed
     1024 __tui_qn @ - min 0 max
-    with s n in
-        __tui_q __tui_qn @ + s @ n @ memcpy 2drop
-        __tui_qn __tui_qn @ n @ + !
+    let s n in
+        __tui_q __tui_qn @ + s n memcpy 2drop
+        __tui_qn __tui_qn @ n + !
     end
 end
 
@@ -800,7 +800,7 @@ end
 # the terminal changed size, TUI_KEY_EOF when stdin ended.  An ESC is a key
 # of its own when nothing follows it within 30 ms.
 word tui_read_key
-    with t in
+    let t in
         begin
             _tui_incomplete? if
                 30 __tui_poll 0 > if _tui_read_more 0 > if continue end end
@@ -810,16 +810,16 @@ word tui_read_key
                 continue
             end
             __tui_winch @ if 0 __tui_winch! TUI_KEY_RESIZE ret end
-            t @ __tui_poll
-            with r in
-                r @ -4 == if continue end
-                r @ 0 == if TUI_KEY_NONE ret end
-                r @ 0 < if TUI_KEY_EOF ret end
+            t __tui_poll
+            let r in
+                r -4 == if continue end
+                r 0 == if TUI_KEY_NONE ret end
+                r 0 < if TUI_KEY_EOF ret end
             end
             _tui_read_more
-            with r in
-                r @ -4 == if continue end
-                r @ 0 <= if TUI_KEY_EOF ret end
+            let r in
+                r -4 == if continue end
+                r 0 <= if TUI_KEY_EOF ret end
             end
         again
     end
@@ -877,15 +877,15 @@ global __tui_nrgb
 # cube, or its grey ramp for a grey.
 word __tui_rgb_256
     dup 16 shr 255 band over 8 shr 255 band rot 255 band
-    with r g b in
-        r @ g @ - abs 10 < g @ b @ - abs 10 < and if
-            r @ g @ + b @ + 3 /
+    let r g b in
+        r g - abs 10 < g b - abs 10 < and if
+            r g + b + 3 /
             dup 8 < if drop 16 ret end
             dup 238 > if drop 231 ret end
             8 - 10 / 232 +
             ret
         end
-        r @ 5 * 127 + 255 / 36 * g @ 5 * 127 + 255 / 6 * + b @ 5 * 127 + 255 / + 16 +
+        r 5 * 127 + 255 / 36 * g 5 * 127 + 255 / 6 * + b 5 * 127 + 255 / + 16 +
     end
 end
 
@@ -894,15 +894,15 @@ end
 # number for the same colour.  There are 255 of them at most: one past
 # those is the palette's nearest.
 word tui_rgb
-    with r g b in
-        r @ 255 band 16 shl g @ 255 band 8 shl bor b @ 255 band bor
-        with rgb in
+    let r g b in
+        r 255 band 16 shl g 255 band 8 shl bor b 255 band bor
+        let rgb in
             __tui_nrgb @ upto
-                dup 8 * __tui_rgbs + @ rgb @ == if 256 + ret end
+                dup 8 * __tui_rgbs + @ rgb == if 256 + ret end
                 drop
             end
-            __tui_nrgb @ 255 >= if rgb @ __tui_rgb_256 ret end
-            __tui_nrgb @ 8 * __tui_rgbs + rgb @ !
+            __tui_nrgb @ 255 >= if rgb __tui_rgb_256 ret end
+            __tui_nrgb @ 8 * __tui_rgbs + rgb !
             __tui_nrgb @ 256 +
             1 __tui_nrgb+!
         end
@@ -922,11 +922,11 @@ word __tui_sgr_color
         c @ 256 >= if
             c @ 256 - 8 * __tui_rgbs + @
             __tui_truecolor @ not if __tui_rgb_256 c swap ! else
-                with rgb in
+                let rgb in
                     base @ 8 + strbuf_append_int ";2;" strbuf_append
-                    rgb @ 16 shr 255 band strbuf_append_int 59 strbuf_append_char
-                    rgb @ 8 shr 255 band strbuf_append_int 59 strbuf_append_char
-                    rgb @ 255 band strbuf_append_int
+                    rgb 16 shr 255 band strbuf_append_int 59 strbuf_append_char
+                    rgb 8 shr 255 band strbuf_append_int 59 strbuf_append_char
+                    rgb 255 band strbuf_append_int
                 end
                 ret
             end
@@ -940,19 +940,19 @@ end
 #__tui_sgr [*, sb | attr] -> [* | sb]
 # Appends the SGR sequence that sets the attribute (from no style).
 word __tui_sgr
-    with sb a in
-        sb @ "\e[0" strbuf_append
-        a @ TUI_BOLD band if ";1" strbuf_append end
-        a @ TUI_DIM band if ";2" strbuf_append end
-        a @ TUI_ITALIC band if ";3" strbuf_append end
-        a @ TUI_UNDERLINE band if ";4" strbuf_append end
-        a @ TUI_UNDERCURL band if ";4:3" strbuf_append end
-        a @ TUI_UNDERLINE2 band if ";4:2" strbuf_append end
-        a @ TUI_REVERSE band if ";7" strbuf_append end
-        a @ TUI_STRIKE band if ";9" strbuf_append end
+    let sb a in
+        sb "\e[0" strbuf_append
+        a TUI_BOLD band if ";1" strbuf_append end
+        a TUI_DIM band if ";2" strbuf_append end
+        a TUI_ITALIC band if ";3" strbuf_append end
+        a TUI_UNDERLINE band if ";4" strbuf_append end
+        a TUI_UNDERCURL band if ";4:3" strbuf_append end
+        a TUI_UNDERLINE2 band if ";4:2" strbuf_append end
+        a TUI_REVERSE band if ";7" strbuf_append end
+        a TUI_STRIKE band if ";9" strbuf_append end
         __tui_nocolor @ not if
-            a @ 8 sar 511 band dup if 1 - 30 __tui_sgr_color else drop end
-            a @ 17 sar 511 band dup if 1 - 40 __tui_sgr_color else drop end
+            a 8 sar 511 band dup if 1 - 30 __tui_sgr_color else drop end
+            a 17 sar 511 band dup if 1 - 40 __tui_sgr_color else drop end
         end
         109 strbuf_append_char
     end
@@ -977,9 +977,9 @@ word tui_width
     0 with s n w in
         while n @ 0 > do
             s @ n @ grapheme_len
-            with g in
-                w w @ s @ g @ grapheme_width + !
-                s s @ g @ + ! n n @ g @ - !
+            let g in
+                w w @ s @ g grapheme_width + !
+                s s @ g + ! n n @ g - !
             end
         end
         w @
@@ -993,10 +993,10 @@ word tui_fit
     0 0 with s n max w at in
         while at @ n @ < do
             s @ at @ + n @ at @ - grapheme_len
-            with g in
-                w @ s @ at @ + g @ grapheme_width + max @ > if s @ at @ ret end
-                w w @ s @ at @ + g @ grapheme_width + !
-                at at @ g @ + !
+            let g in
+                w @ s @ at @ + g grapheme_width + max @ > if s @ at @ ret end
+                w w @ s @ at @ + g grapheme_width + !
+                at at @ g + !
             end
         end
         s @ n @
@@ -1012,14 +1012,14 @@ word tui_expand_tabs
         n @ 16 + strbuf_new
         while i @ n @ < do
             s @ i @ + c@
-            with b in
-                b @ 9 == if
+            let b in
+                b 9 == if
                     8 col @ 8 % - for 32 strbuf_append_char end
                     col col @ 8 / 1 + 8 * !
                 else
-                    b @ strbuf_append_char
-                    b @ 10 == if col 0 ! end
-                    b @ 192 band 128 != b @ 10 != and if col col @ 1 + ! end
+                    b strbuf_append_char
+                    b 10 == if col 0 ! end
+                    b 192 band 128 != b 10 != and if col col @ 1 + ! end
                 end
             end
             i i @ 1 + !
@@ -1050,17 +1050,17 @@ global __tui_cl_n           # and their lengths
 # the table); 1 and up.
 word __tui_cluster_id
     __tui_cl_s @ 0 == if 64 da_new __tui_cl_s! 64 da_new __tui_cl_n! end
-    with s n in
+    let s n in
         0
         while dup __tui_cl_s @ da_len < do
-            __tui_cl_n @ over da_get n @ == if
-                __tui_cl_s @ over da_get s @ n @ memeq if 1 + ret end
+            __tui_cl_n @ over da_get n == if
+                __tui_cl_s @ over da_get s n memeq if 1 + ret end
             end
             1 +
         end
         drop
-        __tui_cl_s @ s @ n @ str_copy drop da_push drop
-        __tui_cl_n @ n @ da_push drop
+        __tui_cl_s @ s n str_copy drop da_push drop
+        __tui_cl_n @ n da_push drop
         __tui_cl_s @ da_len
     end
 end
@@ -1106,23 +1106,23 @@ word __tui_cells dup TuiScreen.rows@ swap TuiScreen.cols@ * 8 * 8 max end
 #__tui_alloc_cells [* | scr] -> [*]
 # Gives the screen new grids of its size: back blank, front unknown.
 word __tui_alloc_cells
-    with scr in
-        scr @ dup __tui_cells alloc TuiScreen.back!
-        scr @ dup __tui_cells alloc TuiScreen.front!
-        scr @ TuiScreen.front@ scr @ __tui_cells -1 memset_bytes
-        scr @ tui_clear
-        scr @ 1 TuiScreen.full!
-        scr @ -1 TuiScreen.shown!
+    let scr in
+        scr dup __tui_cells alloc TuiScreen.back!
+        scr dup __tui_cells alloc TuiScreen.front!
+        scr TuiScreen.front@ scr __tui_cells -1 memset_bytes
+        scr tui_clear
+        scr 1 TuiScreen.full!
+        scr -1 TuiScreen.shown!
     end
 end
 
 #tui_screen_new [*, rows | cols] -> [* | scr]
 # A blank screen of that size (free it with tui_screen_free).
 word tui_screen_new
-    with r c in
+    let r c in
         TuiScreen.size alloc
-        dup r @ 1 max TuiScreen.rows!
-        dup c @ 1 max TuiScreen.cols!
+        dup r 1 max TuiScreen.rows!
+        dup c 1 max TuiScreen.cols!
         dup 4096 strbuf_new TuiScreen.out!
         dup __tui_alloc_cells
     end
@@ -1131,23 +1131,23 @@ end
 #tui_screen_free [* | scr] -> [*]
 # Frees the screen.
 word tui_screen_free
-    with scr in
-        scr @ TuiScreen.back@ scr @ __tui_cells free
-        scr @ TuiScreen.front@ scr @ __tui_cells free
-        scr @ TuiScreen.out@ strbuf_free
-        scr @ TuiScreen.size free
+    let scr in
+        scr TuiScreen.back@ scr __tui_cells free
+        scr TuiScreen.front@ scr __tui_cells free
+        scr TuiScreen.out@ strbuf_free
+        scr TuiScreen.size free
     end
 end
 
 #tui_screen_resize [*, scr, rows | cols] -> [*]
 # Makes the screen that size, blank; the next render draws it all.
 word tui_screen_resize
-    with scr r c in
-        scr @ TuiScreen.back@ scr @ __tui_cells free
-        scr @ TuiScreen.front@ scr @ __tui_cells free
-        scr @ r @ 1 max TuiScreen.rows!
-        scr @ c @ 1 max TuiScreen.cols!
-        scr @ __tui_alloc_cells
+    let scr r c in
+        scr TuiScreen.back@ scr __tui_cells free
+        scr TuiScreen.front@ scr __tui_cells free
+        scr r 1 max TuiScreen.rows!
+        scr c 1 max TuiScreen.cols!
+        scr __tui_alloc_cells
     end
 end
 
@@ -1163,28 +1163,28 @@ word tui_cols TuiScreen.cols@ end
 # The next render clears the terminal and draws every cell (after
 # something else wrote to the terminal).
 word tui_invalidate
-    with scr in
-        scr @ TuiScreen.front@ scr @ __tui_cells -1 memset_bytes
-        scr @ 1 TuiScreen.full!
-        scr @ -1 TuiScreen.shown!
+    let scr in
+        scr TuiScreen.front@ scr __tui_cells -1 memset_bytes
+        scr 1 TuiScreen.full!
+        scr -1 TuiScreen.shown!
     end
 end
 
 #__tui_cell_addr [*, scr, row | col] -> [* | addr]
 # The address of the cell (the caller checks the bounds).
 word __tui_cell_addr
-    with scr r c in
-        scr @ TuiScreen.back@ r @ scr @ TuiScreen.cols@ * c @ + 8 * +
+    let scr r c in
+        scr TuiScreen.back@ r scr TuiScreen.cols@ * c + 8 * +
     end
 end
 
 #tui_set [*, scr, row, col, cp | attr] -> [*]
 # Sets one cell (nothing outside the screen); it should take one column.
 word tui_set
-    with scr r c cp a in
-        r @ 0 < c @ 0 < or if ret end
-        r @ scr @ TuiScreen.rows@ >= c @ scr @ TuiScreen.cols@ >= or if ret end
-        scr @ r @ c @ __tui_cell_addr a @ 32 shl cp @ 4294967295 band bor !
+    let scr r c cp a in
+        r 0 < c 0 < or if ret end
+        r scr TuiScreen.rows@ >= c scr TuiScreen.cols@ >= or if ret end
+        scr r c __tui_cell_addr a 32 shl cp 4294967295 band bor !
     end
 end
 
@@ -1193,15 +1193,15 @@ end
 # code points (nothing outside the screen); it should take one column, or
 # two with the cell after it set to 0.
 word tui_set_text
-    with scr r c s n a in
-        r @ 0 < c @ 0 < or if ret end
-        r @ scr @ TuiScreen.rows@ >= c @ scr @ TuiScreen.cols@ >= or if ret end
-        s @ n @ utf8_decode
-        with first size in
-            size @ n @ == if
-                scr @ r @ c @ first @ a @ tui_set
+    let scr r c s n a in
+        r 0 < c 0 < or if ret end
+        r scr TuiScreen.rows@ >= c scr TuiScreen.cols@ >= or if ret end
+        s n utf8_decode
+        let first size in
+            size n == if
+                scr r c first a tui_set
             else
-                scr @ r @ c @ __tui_cell_addr a @ 32 shl s @ n @ __tui_cluster_id TUI_CLUSTER bor bor !
+                scr r c __tui_cell_addr a 32 shl s n __tui_cluster_id TUI_CLUSTER bor bor !
             end
         end
     end
@@ -1215,10 +1215,10 @@ word __tui_cell_raw __tui_cell_addr @ end
 # A cell's code point (0 for the second half of a wide character; the
 # first code point of a cluster) and attribute; -1 0 outside the screen.
 word tui_cell
-    with scr r c in
-        r @ 0 < c @ 0 < or if -1 0 ret end
-        r @ scr @ TuiScreen.rows@ >= c @ scr @ TuiScreen.cols@ >= or if -1 0 ret end
-        scr @ r @ c @ __tui_cell_addr @
+    let scr r c in
+        r 0 < c 0 < or if -1 0 ret end
+        r scr TuiScreen.rows@ >= c scr TuiScreen.cols@ >= or if -1 0 ret end
+        scr r c __tui_cell_addr @
         dup 4294967295 band
         dup TUI_CLUSTER band if __tui_cluster_text utf8_decode drop end
         swap 32 shr
@@ -1229,14 +1229,14 @@ end
 # The text of a cell's grapheme cluster (UTF-8; "" for a blank cell, the
 # second half of a wide one, or outside the screen), a new string.
 word tui_cell_text
-    with scr r c in
-        r @ 0 < c @ 0 < or if "" str_copy ret end
-        r @ scr @ TuiScreen.rows@ >= c @ scr @ TuiScreen.cols@ >= or if "" str_copy ret end
+    let scr r c in
+        r 0 < c 0 < or if "" str_copy ret end
+        r scr TuiScreen.rows@ >= c scr TuiScreen.cols@ >= or if "" str_copy ret end
         32 strbuf_new
-        with sb in
-            scr @ r @ c @ __tui_cell_addr @ 4294967295 band
-            dup 0 != if sb @ swap __tui_append_low drop else drop end
-            sb @
+        let sb in
+            scr r c __tui_cell_addr @ 4294967295 band
+            dup 0 != if sb swap __tui_append_low drop else drop end
+            sb
         end
         strbuf_detach
     end
@@ -1246,10 +1246,10 @@ end
 # Fills the rectangle with the code point (a one-column one) in the
 # attribute; what is outside the screen is left out.
 word tui_fill
-    with scr r c h w cp a in
-        h @ upto
-            r @ + w @ upto
-                over swap c @ + scr @ -rot cp @ a @ tui_set
+    let scr r c h w cp a in
+        h upto
+            r + w upto
+                over swap c + scr -rot cp a tui_set
             end
             drop
         end
@@ -1259,11 +1259,11 @@ end
 #tui_clear [* | scr] -> [*]
 # Makes every cell a space in no style, and hides the cursor.
 word tui_clear
-    with scr in
-        scr @ TuiScreen.rows@ scr @ TuiScreen.cols@ *
-        scr @ TuiScreen.back@
+    let scr in
+        scr TuiScreen.rows@ scr TuiScreen.cols@ *
+        scr TuiScreen.back@
         swap for dup 32 ! 8 + end drop
-        scr @ 0 TuiScreen.cshow!
+        scr 0 TuiScreen.cshow!
     end
 end
 
@@ -1271,10 +1271,10 @@ end
 # Shows the terminal's cursor at the cell after the next render (an input
 # widget places it so).
 word tui_cursor
-    with scr r c in
-        scr @ r @ TuiScreen.crow!
-        scr @ c @ TuiScreen.ccol!
-        scr @ 1 TuiScreen.cshow!
+    let scr r c in
+        scr r TuiScreen.crow!
+        scr c TuiScreen.ccol!
+        scr 1 TuiScreen.cshow!
     end
 end
 
@@ -1303,29 +1303,29 @@ word tui_put_clip
         r @ 0 < r @ scr @ TuiScreen.rows@ >= or if c @ ret end
         while n @ 0 > do
             s @ n @ grapheme_len
-            with g in
+            let g in
                 s @ n @ utf8_decode drop
                 with cp in
-                    s @ g @ grapheme_width s @
+                    s @ g grapheme_width s @
                     with w gs in
-                        s s @ g @ + ! n n @ g @ - !
-                        cp @ 9 == g @ 1 == and if
+                        s s @ g + ! n n @ g - !
+                        cp @ 9 == g 1 == and if
                             c @ 8 / 1 + 8 * mx @ min
                             while dup c @ > do scr @ r @ c @ 32 a @ tui_set c c @ 1 + ! end
                             drop
                             continue
                         end
-                        g @ 1 == if
+                        g 1 == if
                             cp @ 32 < cp @ 127 == or if cp 63 ! end
                             w cp @ tui_cp_width !
                         end
                         w @ 0 > if
                             c @ w @ + mx @ > if c @ ret end
                             c @ 0 >= if
-                                g @ 1 == if
+                                g 1 == if
                                     scr @ r @ c @ cp @ a @ tui_set
                                 else
-                                    scr @ r @ c @ gs @ g @ a @ tui_set_text
+                                    scr @ r @ c @ gs @ g a @ tui_set_text
                                 end
                                 w @ 2 == if scr @ r @ c @ 1 + 0 a @ tui_set end
                             end
@@ -1348,16 +1348,16 @@ word tui_put 1000000000 tui_put_clip end
 # Draws the text in width cells: cut to fit (its last cell a …), or
 # followed by spaces in the attribute.
 word tui_put_pad
-    with scr r c s n a w in
-        w @ 0 <= if ret end
-        s @ n @ tui_width w @ > if
-            scr @ r @ c @ s @ n @ w @ 1 - tui_fit a @ c @ w @ + 1 - tui_put_clip
-            with e in scr @ r @ e @ "…" a @ c @ w @ + tui_put_clip end
+    let scr r c s n a w in
+        w 0 <= if ret end
+        s n tui_width w > if
+            scr r c s n w 1 - tui_fit a c w + 1 - tui_put_clip
+            let e in scr r e "…" a c w + tui_put_clip end
         else
-            scr @ r @ c @ s @ n @ a @ c @ w @ + tui_put_clip
+            scr r c s n a c w + tui_put_clip
         end
-        with e in
-            scr @ r @ e @ 1 c @ w @ + e @ - 32 a @ tui_fill
+        let e in
+            scr r e 1 c w + e - 32 a tui_fill
         end
     end
 end
@@ -1366,16 +1366,16 @@ end
 # Gives the cells of the row from col on (width of them) the attribute,
 # keeping their characters: for highlighting.
 word tui_attr_range
-    with scr r c w a in
-        w @ upto
-            c @ +
-            with x in
-                scr @ r @ x @ tui_cell
-                with cp old in
-                    cp @ 0 >= if
-                        scr @ r @ x @ __tui_cell_raw 4294967295 band
-                        with low in
-                            scr @ r @ x @ __tui_cell_addr a @ 32 shl low @ bor !
+    let scr r c w a in
+        w upto
+            c +
+            let x in
+                scr r x tui_cell
+                let cp old in
+                    cp 0 >= if
+                        scr r x __tui_cell_raw 4294967295 band
+                        let low in
+                            scr r x __tui_cell_addr a 32 shl low bor !
                         end
                     end
                 end
@@ -1388,19 +1388,19 @@ end
 # The screen as text, a line for each row with its spaces at the end left
 # out (a new string; the cursor and the attributes are not in it).
 word tui_text
-    with scr in
-        scr @ TuiScreen.rows@ scr @ TuiScreen.cols@ * 2 * 16 + strbuf_new
+    let scr in
+        scr TuiScreen.rows@ scr TuiScreen.cols@ * 2 * 16 + strbuf_new
         with sb in
-            scr @ TuiScreen.rows@ upto
-                with r in
+            scr TuiScreen.rows@ upto
+                let r in
                     sb @ strbuf_len
-                    with start in
-                        scr @ TuiScreen.cols@ upto
-                            scr @ r @ rot __tui_cell_raw 4294967295 band
+                    let start in
+                        scr TuiScreen.cols@ upto
+                            scr r rot __tui_cell_raw 4294967295 band
                             dup 0 > if sb @ swap __tui_append_low sb swap ! else drop end
                         end
                         # (the spaces at the end of the row)
-                        while sb @ strbuf_len start @ > sb @ strbuf_data sb @ strbuf_len + 1 - c@ 32 == and do
+                        while sb @ strbuf_len start > sb @ strbuf_data sb @ strbuf_len + 1 - c@ 32 == and do
                             sb @ sb @ strbuf_len 1 - strbuf_truncate drop
                         end
                     end
@@ -1415,9 +1415,9 @@ end
 #__tui_goto [*, sb, row | col] -> [* | sb]
 # Appends the sequence that moves the cursor to the cell.
 word __tui_goto
-    with sb r c in
-        sb @ "\e[" strbuf_append r @ 1 + strbuf_append_int 59 strbuf_append_char
-        c @ 1 + strbuf_append_int 72 strbuf_append_char
+    let sb r c in
+        sb "\e[" strbuf_append r 1 + strbuf_append_int 59 strbuf_append_char
+        c 1 + strbuf_append_int 72 strbuf_append_char
     end
 end
 
@@ -1428,37 +1428,37 @@ word __tui_render_row
     -1 -1 -1
     with scr sb r first last cur in
         scr @ TuiScreen.cols@
-        with cols in
-            scr @ TuiScreen.back@ r @ cols @ * 8 * +
-            scr @ TuiScreen.front@ r @ cols @ * 8 * +
-            with bk fr in
-                cols @ upto
-                    with i in
-                        bk @ i @ cells + @ fr @ i @ cells + @ != if
-                            first @ 0 < if first i @ ! end
-                            last i @ !
+        let cols in
+            scr @ TuiScreen.back@ r @ cols * 8 * +
+            scr @ TuiScreen.front@ r @ cols * 8 * +
+            let bk fr in
+                cols upto
+                    let i in
+                        bk i cells + @ fr i cells + @ != if
+                            first @ 0 < if first i ! end
+                            last i !
                         end
                     end
                 end
                 first @ 0 < if sb @ ret end
                 # (from the start of a wide character; to the end of one)
-                while first @ 0 > bk @ first @ cells + @ 4294967295 band 0 == and do first first @ 1 - ! end
-                last @ 1 + cols @ < if
-                    bk @ last @ 1 + cells + @ 4294967295 band 0 == if last last @ 1 + ! end
+                while first @ 0 > bk first @ cells + @ 4294967295 band 0 == and do first first @ 1 - ! end
+                last @ 1 + cols < if
+                    bk last @ 1 + cells + @ 4294967295 band 0 == if last last @ 1 + ! end
                 end
                 sb @ r @ first @ __tui_goto sb swap !
                 first @ last @ 1 + range
-                    with i in
-                        bk @ i @ cells + @
-                        with cell in
-                            cell @ 4294967295 band 0 != if
-                                cell @ 32 shr cur @ != if
-                                    sb @ cell @ 32 shr __tui_sgr sb swap !
-                                    cur cell @ 32 shr !
+                    let i in
+                        bk i cells + @
+                        let cell in
+                            cell 4294967295 band 0 != if
+                                cell 32 shr cur @ != if
+                                    sb @ cell 32 shr __tui_sgr sb swap !
+                                    cur cell 32 shr !
                                 end
-                                sb @ cell @ 4294967295 band __tui_append_low sb swap !
+                                sb @ cell 4294967295 band __tui_append_low sb swap !
                             end
-                            fr @ i @ cells + cell @ !
+                            fr i cells + cell !
                         end
                     end
                 end
@@ -1479,21 +1479,21 @@ end
 # (everything after tui_screen_new, tui_screen_resize and tui_invalidate),
 # then places the cursor.
 word tui_render
-    with scr in
-        scr @ TuiScreen.out@ strbuf_reset
+    let scr in
+        scr TuiScreen.out@ strbuf_reset
         "\e[?25l" strbuf_append
-        scr @ TuiScreen.full@ if "\e[0m\e[2J" strbuf_append scr @ 0 TuiScreen.full! end
-        scr @ TuiScreen.rows@ upto scr @ -rot __tui_render_row end
-        scr @ TuiScreen.cshape@ scr @ TuiScreen.shape_shown@ != if
-            "\e[" strbuf_append scr @ TuiScreen.cshape@ strbuf_append_int " q" strbuf_append
-            scr @ dup TuiScreen.cshape@ TuiScreen.shape_shown!
+        scr TuiScreen.full@ if "\e[0m\e[2J" strbuf_append scr 0 TuiScreen.full! end
+        scr TuiScreen.rows@ upto scr -rot __tui_render_row end
+        scr TuiScreen.cshape@ scr TuiScreen.shape_shown@ != if
+            "\e[" strbuf_append scr TuiScreen.cshape@ strbuf_append_int " q" strbuf_append
+            scr dup TuiScreen.cshape@ TuiScreen.shape_shown!
         end
         # (nothing changed and the cursor where it was: nothing to write)
-        dup strbuf_len 6 == scr @ __tui_cursor_key scr @ TuiScreen.shown@ == and if drop ret end
-        scr @ dup __tui_cursor_key TuiScreen.shown!
+        dup strbuf_len 6 == scr __tui_cursor_key scr TuiScreen.shown@ == and if drop ret end
+        scr dup __tui_cursor_key TuiScreen.shown!
         "\e[0m" strbuf_append
-        scr @ TuiScreen.cshow@ if
-            scr @ TuiScreen.crow@ scr @ TuiScreen.ccol@ __tui_goto "\e[?25h" strbuf_append
+        scr TuiScreen.cshow@ if
+            scr TuiScreen.crow@ scr TuiScreen.ccol@ __tui_goto "\e[?25h" strbuf_append
         end
         strbuf_str __tui_write
     end
@@ -1508,10 +1508,10 @@ end
 # case of ASCII letters: its byte index, or -1.  An empty sub is found at
 # from.
 word tui_find_ci
-    with s n t tn from in
-        from @ 0 max
-        while dup tn @ + n @ <= do
-            dup s @ + tn @ t @ tn @ strcasecmp 0 == if ret end
+    let s n t tn from in
+        from 0 max
+        while dup tn + n <= do
+            dup s + tn t tn strcasecmp 0 == if ret end
             1 +
         end
         drop -1
@@ -1526,12 +1526,12 @@ word tui_has_ci? 0 tui_find_ci 0 >= end
 # The spaces a line starts with, and the indentation its wrapped rows
 # get: those spaces, and two more after a "- " or "* " list mark.
 word __tui_indent
-    with s ls le in
-        0 while ls @ over + le @ < s @ ls @ + 2 pick + c@ 32 == and do 1 + end
+    let s ls le in
+        0 while ls over + le < s ls + 2 pick + c@ 32 == and do 1 + end
         dup
-        ls @ over + 1 + le @ < if
-            s @ ls @ + over + c@ dup 45 == swap 42 == or
-            s @ ls @ + 2 pick + 1 + c@ 32 == and if 2 + end
+        ls over + 1 + le < if
+            s ls + over + c@ dup 45 == swap 42 == or
+            s ls + 2 pick + 1 + c@ 32 == and if 2 + end
         end
     end
 end
@@ -1539,8 +1539,8 @@ end
 #__tui_row_end [*, addr, start | end] -> [* | end]
 # The end of a row with the spaces at its end left out.
 word __tui_row_end
-    with s at e in
-        e @ while dup at @ > s @ 2 pick + 1 - c@ 32 == and do 1 - end
+    let s at e in
+        e while dup at > s 2 pick + 1 - c@ 32 == and do 1 - end
     end
 end
 
@@ -1568,13 +1568,13 @@ word __tui_wrap_line
                     while p @ le @ < do
                         s @ p @ + le @ p @ - utf8_decode drop
                         s @ p @ + le @ p @ - grapheme_len
-                        with c size in
-                            s @ p @ + size @ grapheme_width
-                            with cw in
-                                c @ 32 == p @ at @ > and p @ ls @ lead @ + > and if sp p @ ! end
-                                col @ cw @ + avail @ > if break end
-                                col col @ cw @ + !
-                                p p @ size @ + !
+                        let c size in
+                            s @ p @ + size grapheme_width
+                            let cw in
+                                c 32 == p @ at @ > and p @ ls @ lead @ + > and if sp p @ ! end
+                                col @ cw + avail @ > if break end
+                                col col @ cw + !
+                                p p @ size + !
                             end
                         end
                     end
@@ -1616,9 +1616,9 @@ word tui_wrap
         begin
             s @ at @ + n @ at @ - 10 index_of_byte
             dup 0 < if drop n @ else at @ + end
-            with e in
-                s @ at @ e @ w @ 1 max __tui_wrap_line
-                at e @ 1 + !
+            let e in
+                s @ at @ e w @ 1 max __tui_wrap_line
+                at e 1 + !
             end
             at @ n @ > if break end
         again
@@ -1629,19 +1629,19 @@ end
 # The text wrapped to width columns (see tui_wrap), its rows joined by
 # newlines, as a new string.
 word tui_wrap_text
-    with s n w in
-        s @ n @ w @ tui_wrap
-        with rows in
-            n @ 64 + strbuf_new
-            rows @ da_len 3 / upto
+    let s n w in
+        s n w tui_wrap
+        let rows in
+            n 64 + strbuf_new
+            rows da_len 3 / upto
                 3 *
-                with i in
-                    i @ 0 > if 10 strbuf_append_char end
-                    rows @ i @ 2 + da_get _tui_spaces
-                    s @ rows @ i @ da_get + rows @ i @ 1 + da_get strbuf_append
+                let i in
+                    i 0 > if 10 strbuf_append_char end
+                    rows i 2 + da_get _tui_spaces
+                    s rows i da_get + rows i 1 + da_get strbuf_append
                 end
             end
-            rows @ da_free
+            rows da_free
             strbuf_detach
         end
     end
@@ -1655,9 +1655,9 @@ end
 # Fills the row with the attribute and draws the text at its start (a
 # title bar, a status line).
 word tui_bar
-    with scr r s n a in
-        scr @ r @ 0 1 scr @ tui_cols 32 a @ tui_fill
-        scr @ r @ 0 s @ n @ a @ tui_put drop
+    let scr r s n a in
+        scr r 0 1 scr tui_cols 32 a tui_fill
+        scr r 0 s n a tui_put drop
     end
 end
 
@@ -1670,17 +1670,17 @@ word tui_hints
         while at @ n @ < do
             s @ n @ "  " at @ index_of_from
             dup 0 < if drop n @ end
-            with e in
+            let e in
                 at @ 0 > if scr @ r @ c @ "  " a @ mx @ tui_put_clip c swap ! end
-                s @ at @ + e @ at @ - 32 str_cut
-                with ha hn ta tn found in
-                    scr @ r @ c @ ha @ hn @ ka @ mx @ tui_put_clip c swap !
-                    found @ if
+                s @ at @ + e at @ - 32 str_cut
+                let ha hn ta tn found in
+                    scr @ r @ c @ ha hn ka @ mx @ tui_put_clip c swap !
+                    found if
                         scr @ r @ c @ " " a @ mx @ tui_put_clip
-                        scr @ r @ rot ta @ tn @ a @ mx @ tui_put_clip c swap !
+                        scr @ r @ rot ta tn a @ mx @ tui_put_clip c swap !
                     end
                 end
-                at e @ 2 + !
+                at e 2 + !
             end
         end
         c @
@@ -1694,13 +1694,13 @@ end
 word tui_tabs
     with scr r c names act a aa in
         names @ strlist_len upto
-            with i in
-                i @ 0 > if c c @ 1 + ! end
-                i @ act @ == if aa @ else a @ end
-                with ta in
-                    scr @ r @ c @ " " ta @ tui_put
-                    scr @ r @ rot names @ i @ strlist_get ta @ tui_put
-                    scr @ r @ rot " " ta @ tui_put c swap !
+            let i in
+                i 0 > if c c @ 1 + ! end
+                i act @ == if aa @ else a @ end
+                let ta in
+                    scr @ r @ c @ " " ta tui_put
+                    scr @ r @ rot names @ i strlist_get ta tui_put
+                    scr @ r @ rot " " ta tui_put c swap !
                 end
             end
         end
@@ -1714,11 +1714,11 @@ end
 word tui_tab_at
     with names c x in
         names @ strlist_len upto
-            with i in
-                names @ i @ strlist_get tui_width 2 +
-                with w in
-                    x @ c @ >= x @ c @ w @ + < and if i @ ret end
-                    c c @ w @ + 1 + !
+            let i in
+                names @ i strlist_get tui_width 2 +
+                let w in
+                    x @ c @ >= x @ c @ w + < and if i ret end
+                    c c @ w + 1 + !
                 end
             end
         end
@@ -1730,21 +1730,21 @@ end
 # Draws a frame in the attribute with the title in its top edge (none for
 # an empty one), and clears what is inside it.
 word tui_box
-    with scr r c h w s n a in
-        h @ 2 < w @ 2 < or if ret end
-        scr @ r @ c @ h @ w @ 32 a @ tui_fill
-        scr @ r @ c @ 9484 a @ tui_set
-        scr @ r @ c @ w @ + 1 - 9488 a @ tui_set
-        scr @ r @ h @ + 1 - c @ 9492 a @ tui_set
-        scr @ r @ h @ + 1 - c @ w @ + 1 - 9496 a @ tui_set
-        scr @ r @ c @ 1 + 1 w @ 2 - 9472 a @ tui_fill
-        scr @ r @ h @ + 1 - c @ 1 + 1 w @ 2 - 9472 a @ tui_fill
-        scr @ r @ 1 + c @ h @ 2 - 1 9474 a @ tui_fill
-        scr @ r @ 1 + c @ w @ + 1 - h @ 2 - 1 9474 a @ tui_fill
-        n @ 0 > if
-            scr @ r @ c @ 2 + " " a @ c @ w @ + 2 - tui_put_clip
-            scr @ r @ rot s @ n @ a @ TUI_BOLD bor c @ w @ + 3 - tui_put_clip
-            scr @ r @ rot " " a @ c @ w @ + 2 - tui_put_clip drop
+    let scr r c h w s n a in
+        h 2 < w 2 < or if ret end
+        scr r c h w 32 a tui_fill
+        scr r c 9484 a tui_set
+        scr r c w + 1 - 9488 a tui_set
+        scr r h + 1 - c 9492 a tui_set
+        scr r h + 1 - c w + 1 - 9496 a tui_set
+        scr r c 1 + 1 w 2 - 9472 a tui_fill
+        scr r h + 1 - c 1 + 1 w 2 - 9472 a tui_fill
+        scr r 1 + c h 2 - 1 9474 a tui_fill
+        scr r 1 + c w + 1 - h 2 - 1 9474 a tui_fill
+        n 0 > if
+            scr r c 2 + " " a c w + 2 - tui_put_clip
+            scr r rot s n a TUI_BOLD bor c w + 3 - tui_put_clip
+            scr r rot " " a c w + 2 - tui_put_clip drop
         end
     end
 end
@@ -1753,11 +1753,11 @@ end
 # A box over what is drawn there (tui_box: the frame, the title, the
 # inside cleared), with a shadow of dimmed cells below and to its right.
 word tui_popup
-    with scr r c h w ta tn a in
-        scr @ r @ c @ h @ w @ ta @ tn @ a @ tui_box
-        scr @ r @ h @ + c @ 1 + w @ TUI_DIM tui_attr_range
-        h @ 1 - upto
-            scr @ swap r @ + 1 + c @ w @ + 1 TUI_DIM tui_attr_range
+    let scr r c h w ta tn a in
+        scr r c h w ta tn a tui_box
+        scr r h + c 1 + w TUI_DIM tui_attr_range
+        h 1 - upto
+            scr swap r + 1 + c w + 1 TUI_DIM tui_attr_range
         end
     end
 end
@@ -1766,13 +1766,13 @@ end
 # Splits a span of rows or columns in two, gap between them: the first
 # at long (a negative at: the second -at long), each part at least 0.
 word tui_split
-    with st n at gap in
-        at @ 0 < if n @ at @ + gap @ - else at @ end
-        0 max n @ min
-        with a in
-            st @ a @
-            st @ a @ + gap @ + n @ st @ + min
-            n @ a @ - gap @ - 0 max
+    let st n at gap in
+        at 0 < if n at + gap - else at end
+        0 max n min
+        let a in
+            st a
+            st a + gap + n st + min
+            n a - gap - 0 max
         end
     end
 end
@@ -1783,20 +1783,20 @@ word tui_percent * 100 / end
 
 #tui_hline [*, scr, row, col, width | attr] -> [*]
 # A horizontal line (─) of the width.
-word tui_hline with scr r c w a in scr @ r @ c @ 1 w @ 9472 a @ tui_fill end end
+word tui_hline let scr r c w a in scr r c 1 w 9472 a tui_fill end end
 
 #tui_vline [*, scr, row, col, height | attr] -> [*]
 # A vertical line (│) of the height.
-word tui_vline with scr r c h a in scr @ r @ c @ h @ 1 9474 a @ tui_fill end end
+word tui_vline let scr r c h a in scr r c h 1 9474 a tui_fill end end
 
 #tui_menu_place [*, scr, row, col, height | width] -> [*, row | col]
 # Where a popup of that size goes for the cell (row, col), as completion
 # menus go: on the row below it, or above it when it does not fit there,
 # moved left to fit the screen.
 word tui_menu_place
-    with scr r c h w in
-        r @ 1 + h @ + scr @ tui_rows <= if r @ 1 + else r @ h @ - 0 max end
-        c @ scr @ tui_cols w @ - min 0 max
+    let scr r c h w in
+        r 1 + h + scr tui_rows <= if r 1 + else r h - 0 max end
+        c scr tui_cols w - min 0 max
     end
 end
 
@@ -1804,18 +1804,18 @@ end
 # Draws a scroll bar down the column: the track, and the thumb where the
 # rows shown (from row top of total) are.
 word __tui_scrollbar
-    with scr r c h top total shown in
-        total @ shown @ <= h @ 1 < or if ret end
-        h @ shown @ * total @ / 1 max h @ min
-        with size in
-            h @ size @ - top @ * total @ shown @ - 1 max / 0 max h @ size @ - min
-            with pos in
-                h @ upto
-                    with i in
-                        i @ pos @ >= i @ pos @ size @ + < and if
-                            scr @ r @ i @ + c @ 9475 0 tui_set
+    let scr r c h top total shown in
+        total shown <= h 1 < or if ret end
+        h shown * total / 1 max h min
+        let size in
+            h size - top * total shown - 1 max / 0 max h size - min
+            let pos in
+                h upto
+                    let i in
+                        i pos >= i pos size + < and if
+                            scr r i + c 9475 0 tui_set
                         else
-                            scr @ r @ i @ + c @ 9474 TUI_DIM tui_set
+                            scr r i + c 9474 TUI_DIM tui_set
                         end
                     end
                 end
@@ -1902,26 +1902,26 @@ word tui_list_set_top 0 max TuiList.top! end
 # and selects the item clicked: 1 then, 2 for a click on the item already
 # selected (open it), 0 for another key.
 word tui_list_key
-    with l k in
-        l @ TuiList.sel@ l @ TuiList.height@ 1 max
-        with s h in
-            k @ TUI_KEY_UP == if l @ s @ 1 - tui_list_select 1 ret end
-            k @ TUI_KEY_DOWN == if l @ s @ 1 + tui_list_select 1 ret end
-            k @ TUI_KEY_PGUP == if l @ s @ h @ - tui_list_select 1 ret end
-            k @ TUI_KEY_PGDN == if l @ s @ h @ + tui_list_select 1 ret end
-            k @ TUI_KEY_HOME == if l @ 0 tui_list_select 1 ret end
-            k @ TUI_KEY_END == if l @ l @ TuiList.count@ tui_list_select 1 ret end
-            k @ TUI_KEY_WHEEL_UP == if l @ s @ 3 - tui_list_select 1 ret end
-            k @ TUI_KEY_WHEEL_DOWN == if l @ s @ 3 + tui_list_select 1 ret end
-            k @ TUI_KEY_CLICK == if
-                tui_mouse_row l @ TuiList.row@ - tui_mouse_col l @ TuiList.col@ -
-                with y x in
-                    y @ 0 < y @ h @ >= or x @ 0 < or x @ l @ TuiList.width@ >= or if 0 ret end
-                    l @ TuiList.top@ y @ +
-                    with i in
-                        i @ l @ TuiList.count@ >= if 0 ret end
-                        i @ s @ == if 2 ret end
-                        l @ i @ tui_list_select 1
+    let l k in
+        l TuiList.sel@ l TuiList.height@ 1 max
+        let s h in
+            k TUI_KEY_UP == if l s 1 - tui_list_select 1 ret end
+            k TUI_KEY_DOWN == if l s 1 + tui_list_select 1 ret end
+            k TUI_KEY_PGUP == if l s h - tui_list_select 1 ret end
+            k TUI_KEY_PGDN == if l s h + tui_list_select 1 ret end
+            k TUI_KEY_HOME == if l 0 tui_list_select 1 ret end
+            k TUI_KEY_END == if l l TuiList.count@ tui_list_select 1 ret end
+            k TUI_KEY_WHEEL_UP == if l s 3 - tui_list_select 1 ret end
+            k TUI_KEY_WHEEL_DOWN == if l s 3 + tui_list_select 1 ret end
+            k TUI_KEY_CLICK == if
+                tui_mouse_row l TuiList.row@ - tui_mouse_col l TuiList.col@ -
+                let y x in
+                    y 0 < y h >= or x 0 < or x l TuiList.width@ >= or if 0 ret end
+                    l TuiList.top@ y +
+                    let i in
+                        i l TuiList.count@ >= if 0 ret end
+                        i s == if 2 ret end
+                        l i tui_list_select 1
                     end
                 end
                 ret
@@ -1938,30 +1938,30 @@ end
 # bar in the last column when not every item fits (the items get one
 # column less then).
 word tui_list_draw
-    with l scr r c h w f in
-        l @ r @ TuiList.row! l @ c @ TuiList.col! l @ h @ 1 max TuiList.height! l @ w @ TuiList.width!
-        l @ __tui_list_clamp
-        l @ TuiList.sel@ l @ TuiList.top@ l @ TuiList.count@ h @ 1 max
+    let l scr r c h w f in
+        l r TuiList.row! l c TuiList.col! l h 1 max TuiList.height! l w TuiList.width!
+        l __tui_list_clamp
+        l TuiList.sel@ l TuiList.top@ l TuiList.count@ h 1 max
         with s top n hh in
             s @ top @ < if top s @ ! end
             s @ top @ hh @ + >= if top s @ hh @ - 1 + ! end
             top top @ n @ hh @ - min 0 max !
-            l @ top @ TuiList.top!
-            n @ hh @ > if w @ 1 - else w @ end
-            with iw in
-                h @ upto
-                    with i in
-                        top @ i @ +
-                        with idx in
-                            idx @ n @ < if
-                                scr @ r @ i @ + c @ iw @ idx @ idx @ s @ == f @ call
+            l top @ TuiList.top!
+            n @ hh @ > if w 1 - else w end
+            let iw in
+                h upto
+                    let i in
+                        top @ i +
+                        let idx in
+                            idx n @ < if
+                                scr r i + c iw idx idx s @ == f call
                             else
-                                scr @ r @ i @ + c @ 1 iw @ 32 0 tui_fill
+                                scr r i + c 1 iw 32 0 tui_fill
                             end
                         end
                     end
                 end
-                n @ hh @ > if scr @ r @ c @ w @ + 1 - h @ top @ n @ hh @ __tui_scrollbar end
+                n @ hh @ > if scr r c w + 1 - h top @ n @ hh @ __tui_scrollbar end
             end
         end
     end
@@ -1977,30 +1977,30 @@ global __tui_menu_sel_attr
 
 #__tui_menu_item [*, scr, row, col, width, index | selected] -> [*]
 word __tui_menu_item
-    with scr r c w i sel in
-        sel @ if __tui_menu_sel_attr @ else __tui_menu_attr @ end
-        with a in
-            scr @ r @ c @ " " a @ 1 tui_put_pad
-            scr @ r @ c @ 1 + __tui_menu_items @ i @ strlist_get a @ w @ 1 - tui_put_pad
+    let scr r c w i sel in
+        sel if __tui_menu_sel_attr @ else __tui_menu_attr @ end
+        let a in
+            scr r c " " a 1 tui_put_pad
+            scr r c 1 + __tui_menu_items @ i strlist_get a w 1 - tui_put_pad
         end
     end
 end
 
 word tui_menu_draw
-    with l scr r c items a sa in
-        items @ strlist_len
-        with n in
-            n @ 0 == if ret end
-            l @ n @ tui_list_set_count
-            0 n @ upto items @ swap strlist_get tui_width max end 2 +
-            with iw in
-                n @ 10 min 2 + iw @ 2 + scr @ tui_cols min
-                with h w in
-                    scr @ r @ c @ h @ w @ tui_menu_place
-                    with mr mc in
-                        scr @ mr @ mc @ h @ w @ "" a @ tui_box
-                        __tui_menu_items items @ ! __tui_menu_attr a @ ! __tui_menu_sel_attr sa @ !
-                        l @ scr @ mr @ 1 + mc @ 1 + h @ 2 - w @ 2 - &__tui_menu_item tui_list_draw
+    let l scr r c items a sa in
+        items strlist_len
+        let n in
+            n 0 == if ret end
+            l n tui_list_set_count
+            0 n upto items swap strlist_get tui_width max end 2 +
+            let iw in
+                n 10 min 2 + iw 2 + scr tui_cols min
+                let h w in
+                    scr r c h w tui_menu_place
+                    let mr mc in
+                        scr mr mc h w "" a tui_box
+                        __tui_menu_items items ! __tui_menu_attr a ! __tui_menu_sel_attr sa !
+                        l scr mr 1 + mc 1 + h 2 - w 2 - &__tui_menu_item tui_list_draw
                     end
                 end
             end
@@ -2080,25 +2080,25 @@ end
 # Adds the text in the attribute: a line, or one for each part of it
 # between newlines (tabs become spaces, tui_expand_tabs).
 word tui_view_add
-    with v s n a in
-        s @ n @ tui_expand_tabs
-        with ea en in
-            ea @ en @ lines
+    let v s n a in
+        s n tui_expand_tabs
+        let ea en in
+            ea en lines
             with parts in
-                parts @ strlist_len 0 == if parts @ ea @ 0 strlist_push parts swap ! end
+                parts @ strlist_len 0 == if parts @ ea 0 strlist_push parts swap ! end
                 parts @ strlist_len upto
                     parts @ swap strlist_get
-                    with pa pn in
-                        v @ TuiView.lines@ v @ TuiView.text@ strbuf_len da_push pn @ da_push a @ da_push
-                        v @ swap TuiView.lines!
-                        v @ TuiView.text@ pa @ pn @ strbuf_append v @ swap TuiView.text!
+                    let pa pn in
+                        v TuiView.lines@ v TuiView.text@ strbuf_len da_push pn da_push a da_push
+                        v swap TuiView.lines!
+                        v TuiView.text@ pa pn strbuf_append v swap TuiView.text!
                     end
                 end
                 parts @ strlist_free
             end
-            ea @ en @ str_free
+            ea en str_free
         end
-        v @ -1 TuiView.wrapw!
+        v -1 TuiView.wrapw!
     end
 end
 
@@ -2107,8 +2107,8 @@ end
 # spaces) in the attribute: a span of syntax colour, a link (the highlight
 # goes over it).
 word tui_view_span
-    with v l o n a in
-        v @ TuiView.spans@ l @ da_push o @ da_push n @ da_push a @ da_push v @ swap TuiView.spans!
+    let v l o n a in
+        v TuiView.spans@ l da_push o da_push n da_push a da_push v swap TuiView.spans!
     end
 end
 
@@ -2122,19 +2122,19 @@ end
 # The spans of the line over a row drawn from col: the row's bytes, from
 # byte from of the line.
 word __tui_view_spans_row
-    with v scr r c l f s n in
-        v @ TuiView.spans@
-        with sp in
-            sp @ da_len 4 / upto
+    let v scr r c l f s n in
+        v TuiView.spans@
+        let sp in
+            sp da_len 4 / upto
                 4 *
-                with j in
-                    sp @ j @ da_get l @ == if
-                        sp @ j @ 1 + da_get f @ - 0 max
-                        sp @ j @ 1 + da_get sp @ j @ 2 + da_get + f @ - n @ min
-                        with a b in
-                            a @ b @ < if
-                                scr @ r @ c @ s @ a @ tui_width + s @ a @ + b @ a @ - tui_width
-                                sp @ j @ 3 + da_get tui_attr_range
+                let j in
+                    sp j da_get l == if
+                        sp j 1 + da_get f - 0 max
+                        sp j 1 + da_get sp j 2 + da_get + f - n min
+                        let a b in
+                            a b < if
+                                scr r c s a tui_width + s a + b a - tui_width
+                                sp j 3 + da_get tui_attr_range
                             end
                         end
                     end
@@ -2164,8 +2164,8 @@ word tui_view_height TuiView.height@ end
 # Scrolls so that the row is the first one shown, kept in the rows of the
 # last draw (and in range again at the next draw).
 word tui_view_set_top
-    with v t in
-        v @ t @ v @ tui_view_rows v @ TuiView.height@ - min 0 max TuiView.top!
+    let v t in
+        v t v tui_view_rows v TuiView.height@ - min 0 max TuiView.top!
     end
 end
 
@@ -2178,34 +2178,34 @@ word tui_view_goto TuiView.goto! end
 # Highlights each place the text occurs (ignoring the case of ASCII
 # letters) in the attribute; an empty text, none.
 word tui_view_highlight
-    with v s n a in
-        v @ TuiView.needle@ strbuf_reset s @ n @ strbuf_append drop
-        v @ a @ TuiView.hlattr!
-        v @ -1 TuiView.found!
+    let v s n a in
+        v TuiView.needle@ strbuf_reset s n strbuf_append drop
+        v a TuiView.hlattr!
+        v -1 TuiView.found!
     end
 end
 
 #__tui_view_wrap [*, view | width] -> [*]
 # Wraps the lines to the width (the rows), unless they are already.
 word __tui_view_wrap
-    with v w in
-        v @ TuiView.wrapw@ w @ == if ret end
-        v @ w @ TuiView.wrapw!
-        v @ TuiView.rows@ da_clear
-        v @ TuiView.text@ strbuf_data
+    let v w in
+        v TuiView.wrapw@ w == if ret end
+        v w TuiView.wrapw!
+        v TuiView.rows@ da_clear
+        v TuiView.text@ strbuf_data
         with rows base in
             64 da_new
             with wr in
-                v @ tui_view_line_count upto
-                    with i in
-                        v @ TuiView.lines@ i @ 3 * da_get v @ TuiView.lines@ i @ 3 * 1 + da_get
-                        with off len in
-                            wr @ da_clear base @ off @ + 0 len @ w @ __tui_wrap_line wr swap !
+                v tui_view_line_count upto
+                    let i in
+                        v TuiView.lines@ i 3 * da_get v TuiView.lines@ i 3 * 1 + da_get
+                        let off len in
+                            wr @ da_clear base @ off + 0 len w __tui_wrap_line wr swap !
                             wr @ da_len 3 / upto
                                 3 *
-                                with j in
-                                    rows @ i @ da_push wr @ j @ da_get off @ + da_push
-                                    wr @ j @ 1 + da_get da_push wr @ j @ 2 + da_get da_push rows swap !
+                                let j in
+                                    rows @ i da_push wr @ j da_get off + da_push
+                                    wr @ j 1 + da_get da_push wr @ j 2 + da_get da_push rows swap !
                                 end
                             end
                         end
@@ -2213,7 +2213,7 @@ word __tui_view_wrap
                 end
                 wr @ da_free
             end
-            v @ rows @ TuiView.rows!
+            v rows @ TuiView.rows!
         end
     end
 end
@@ -2224,23 +2224,23 @@ end
 # the other end: 1 when there is one (it is shown third from the top).
 # The rows are those of the last draw.
 word tui_view_find
-    with v d in
-        v @ TuiView.needle@ strbuf_str
-        v @ tui_view_rows
-        with na nn n in
-            nn @ 0 == n @ 0 == or if 0 ret end
-            v @ TuiView.found@ dup 0 < if
-                drop v @ TuiView.top@ d @ 0 > if 1 - else v @ TuiView.height@ + end
+    let v d in
+        v TuiView.needle@ strbuf_str
+        v tui_view_rows
+        let na nn n in
+            nn 0 == n 0 == or if 0 ret end
+            v TuiView.found@ dup 0 < if
+                drop v TuiView.top@ d 0 > if 1 - else v TuiView.height@ + end
             end
             with at in
-                n @ upto
+                n upto
                     drop
-                    at at @ d @ + n @ + n @ % !
-                    v @ TuiView.rows@ at @ 4 * 1 + da_get v @ TuiView.text@ strbuf_data +
-                    v @ TuiView.rows@ at @ 4 * 2 + da_get
-                    na @ nn @ tui_has_ci? if
-                        v @ at @ TuiView.found!
-                        v @ at @ 2 - tui_view_set_top
+                    at at @ d + n + n % !
+                    v TuiView.rows@ at @ 4 * 1 + da_get v TuiView.text@ strbuf_data +
+                    v TuiView.rows@ at @ 4 * 2 + da_get
+                    na nn tui_has_ci? if
+                        v at @ TuiView.found!
+                        v at @ 2 - tui_view_set_top
                         1 ret
                     end
                 end
@@ -2254,17 +2254,17 @@ end
 # Scrolls for Up, Down, PgUp, PgDn, Home, End and the wheel: 1 then, else
 # 0.
 word tui_view_key
-    with v k in
-        v @ TuiView.top@ v @ TuiView.height@ 1 max
-        with t h in
-            k @ TUI_KEY_UP == if v @ t @ 1 - tui_view_set_top 1 ret end
-            k @ TUI_KEY_DOWN == if v @ t @ 1 + tui_view_set_top 1 ret end
-            k @ TUI_KEY_PGUP == if v @ t @ h @ 1 - 1 max - tui_view_set_top 1 ret end
-            k @ TUI_KEY_PGDN == if v @ t @ h @ 1 - 1 max + tui_view_set_top 1 ret end
-            k @ TUI_KEY_HOME == if v @ 0 tui_view_set_top 1 ret end
-            k @ TUI_KEY_END == if v @ 1000000000 tui_view_set_top 1 ret end
-            k @ TUI_KEY_WHEEL_UP == if v @ t @ 3 - tui_view_set_top 1 ret end
-            k @ TUI_KEY_WHEEL_DOWN == if v @ t @ 3 + tui_view_set_top 1 ret end
+    let v k in
+        v TuiView.top@ v TuiView.height@ 1 max
+        let t h in
+            k TUI_KEY_UP == if v t 1 - tui_view_set_top 1 ret end
+            k TUI_KEY_DOWN == if v t 1 + tui_view_set_top 1 ret end
+            k TUI_KEY_PGUP == if v t h 1 - 1 max - tui_view_set_top 1 ret end
+            k TUI_KEY_PGDN == if v t h 1 - 1 max + tui_view_set_top 1 ret end
+            k TUI_KEY_HOME == if v 0 tui_view_set_top 1 ret end
+            k TUI_KEY_END == if v 1000000000 tui_view_set_top 1 ret end
+            k TUI_KEY_WHEEL_UP == if v t 3 - tui_view_set_top 1 ret end
+            k TUI_KEY_WHEEL_DOWN == if v t 3 + tui_view_set_top 1 ret end
             0
         end
     end
@@ -2275,14 +2275,14 @@ end
 word __tui_view_hl_row
     0 with v scr r c s n at in
         v @ TuiView.needle@ strbuf_str
-        with na nn in
-            nn @ 0 == if ret end
+        let na nn in
+            nn 0 == if ret end
             begin
-                s @ n @ na @ nn @ at @ tui_find_ci
+                s @ n @ na nn at @ tui_find_ci
                 dup 0 < if drop ret end
-                with m in
-                    scr @ r @ c @ s @ m @ tui_width + s @ m @ + nn @ tui_width v @ TuiView.hlattr@ tui_attr_range
-                    at m @ nn @ + !
+                let m in
+                    scr @ r @ c @ s @ m tui_width + s @ m + nn tui_width v @ TuiView.hlattr@ tui_attr_range
+                    at m nn + !
                 end
             again
         end
@@ -2294,44 +2294,44 @@ end
 # range), wrapped to width - 1, the last column a scroll bar when not every
 # row fits.
 word tui_view_draw
-    with v scr r c h w in
-        v @ w @ 1 - 1 max __tui_view_wrap
-        v @ h @ 1 max TuiView.height!
-        v @ tui_view_rows
-        with n in
-            v @ TuiView.goto@ dup 0 >= if
-                0 n @ upto
-                    4 * v @ TuiView.rows@ swap da_get 2 pick < if 1 + end
+    let v scr r c h w in
+        v w 1 - 1 max __tui_view_wrap
+        v h 1 max TuiView.height!
+        v tui_view_rows
+        let n in
+            v TuiView.goto@ dup 0 >= if
+                0 n upto
+                    4 * v TuiView.rows@ swap da_get 2 pick < if 1 + end
                 end
-                nip v @ swap TuiView.top!
-                v @ -1 TuiView.goto!
+                nip v swap TuiView.top!
+                v -1 TuiView.goto!
             else
                 drop
             end
-            v @ v @ TuiView.top@ n @ h @ 1 max - min 0 max TuiView.top!
-            v @ TuiView.top@
-            with top in
-                scr @ r @ c @ h @ w @ 32 0 tui_fill
-                h @ upto
-                    with i in
-                        top @ i @ + dup n @ < if
-                            4 * v @ TuiView.rows@ swap
-                            with rows at in
-                                rows @ at @ 1 + da_get v @ TuiView.text@ strbuf_data +
-                                rows @ at @ 2 + da_get
-                                rows @ at @ 3 + da_get c @ +
-                                v @ TuiView.lines@ rows @ at @ da_get 3 * 2 + da_get
-                                with s len x a in
-                                    scr @ r @ i @ + x @ s @ len @ a @ c @ w @ + 1 - tui_put_clip drop
-                                    v @ TuiView.spans@ da_len if
-                                        rows @ at @ da_get
-                                        with l in
-                                            v @ scr @ r @ i @ + x @ l @
-                                            rows @ at @ 1 + da_get v @ TuiView.lines@ l @ 3 * da_get -
-                                            s @ len @ __tui_view_spans_row
+            v v TuiView.top@ n h 1 max - min 0 max TuiView.top!
+            v TuiView.top@
+            let top in
+                scr r c h w 32 0 tui_fill
+                h upto
+                    let i in
+                        top i + dup n < if
+                            4 * v TuiView.rows@ swap
+                            let rows at in
+                                rows at 1 + da_get v TuiView.text@ strbuf_data +
+                                rows at 2 + da_get
+                                rows at 3 + da_get c +
+                                v TuiView.lines@ rows at da_get 3 * 2 + da_get
+                                let s len x a in
+                                    scr r i + x s len a c w + 1 - tui_put_clip drop
+                                    v TuiView.spans@ da_len if
+                                        rows at da_get
+                                        let l in
+                                            v scr r i + x l
+                                            rows at 1 + da_get v TuiView.lines@ l 3 * da_get -
+                                            s len __tui_view_spans_row
                                         end
                                     end
-                                    v @ scr @ r @ i @ + x @ s @ len @ __tui_view_hl_row
+                                    v scr r i + x s len __tui_view_hl_row
                                 end
                             end
                         else
@@ -2339,7 +2339,7 @@ word tui_view_draw
                         end
                     end
                 end
-                scr @ r @ c @ w @ + 1 - h @ top @ n @ h @ __tui_scrollbar
+                scr r c w + 1 - h top n h __tui_scrollbar
             end
         end
     end
@@ -2388,32 +2388,32 @@ word tui_input_cursor TuiInput.cur@ end
 #tui_input_set [*, inp, addr | len] -> [*]
 # Sets the text (a copy), the cursor at its end.
 word tui_input_set
-    with inp s n in
-        inp @ TuiInput.sb@ strbuf_reset s @ n @ strbuf_append drop
-        inp @ n @ TuiInput.cur!
-        inp @ 0 TuiInput.scroll!
+    let inp s n in
+        inp TuiInput.sb@ strbuf_reset s n strbuf_append drop
+        inp n TuiInput.cur!
+        inp 0 TuiInput.scroll!
     end
 end
 
 #__tui_sb_delete [*, sb, at | n] -> [*]
 # Removes n bytes from the buffer at at.
 word __tui_sb_delete
-    with sb at n in
-        n @ 0 <= if ret end
-        sb @ strbuf_data at @ + dup n @ + sb @ strbuf_len at @ - n @ - memmove
-        sb @ sb @ strbuf_len n @ - strbuf_truncate drop
+    let sb at n in
+        n 0 <= if ret end
+        sb strbuf_data at + dup n + sb strbuf_len at - n - memmove
+        sb sb strbuf_len n - strbuf_truncate drop
     end
 end
 
 #__tui_prev_cp [*, addr | at] -> [* | at]
 # The start of the grapheme cluster before byte at (0 at the start).
 word __tui_prev_cp
-    with s at in
-        at @ 0 <= if 0 ret end
+    let s at in
+        at 0 <= if 0 ret end
         0
         with p in
-            while p @ s @ + at @ p @ - grapheme_len p @ + at @ < do
-                p p @ s @ p @ + at @ p @ - grapheme_len + !
+            while p @ s + at p @ - grapheme_len p @ + at < do
+                p p @ s p @ + at p @ - grapheme_len + !
             end
             p @
         end
@@ -2424,9 +2424,9 @@ end
 # The start of the grapheme cluster after the one at byte at (len at the
 # end).
 word __tui_next_cp
-    with s n at in
-        at @ n @ >= if n @ ret end
-        s @ at @ + n @ at @ - grapheme_len at @ +
+    let s n at in
+        at n >= if n ret end
+        s at + n at - grapheme_len at +
     end
 end
 
@@ -2435,67 +2435,67 @@ end
 # TUI_INPUT_SUBMIT (Enter), TUI_INPUT_CANCEL (Esc) or TUI_INPUT_IGNORED.
 # A printable character (without Ctrl or Alt) is inserted at the cursor.
 word tui_input_key
-    with inp k in
-        inp @ TuiInput.sb@ inp @ TuiInput.cur@
-        with sb cur in
-            sb @ strbuf_str
-            with s n in
-                k @ TUI_KEY_ENTER == if TUI_INPUT_SUBMIT ret end
-                k @ TUI_KEY_ESC == if TUI_INPUT_CANCEL ret end
-                k @ TUI_KEY_LEFT == k @ 2 == or if inp @ s @ cur @ __tui_prev_cp TuiInput.cur! TUI_INPUT_MOVED ret end
-                k @ TUI_KEY_RIGHT == k @ 6 == or if inp @ s @ n @ cur @ __tui_next_cp TuiInput.cur! TUI_INPUT_MOVED ret end
-                k @ TUI_KEY_HOME == k @ 1 == or if inp @ 0 TuiInput.cur! TUI_INPUT_MOVED ret end
-                k @ TUI_KEY_END == k @ 5 == or if inp @ n @ TuiInput.cur! TUI_INPUT_MOVED ret end
+    let inp k in
+        inp TuiInput.sb@ inp TuiInput.cur@
+        let sb cur in
+            sb strbuf_str
+            let s n in
+                k TUI_KEY_ENTER == if TUI_INPUT_SUBMIT ret end
+                k TUI_KEY_ESC == if TUI_INPUT_CANCEL ret end
+                k TUI_KEY_LEFT == k 2 == or if inp s cur __tui_prev_cp TuiInput.cur! TUI_INPUT_MOVED ret end
+                k TUI_KEY_RIGHT == k 6 == or if inp s n cur __tui_next_cp TuiInput.cur! TUI_INPUT_MOVED ret end
+                k TUI_KEY_HOME == k 1 == or if inp 0 TuiInput.cur! TUI_INPUT_MOVED ret end
+                k TUI_KEY_END == k 5 == or if inp n TuiInput.cur! TUI_INPUT_MOVED ret end
                 # (Shift or Ctrl with Left, Right: a word back, forward)
-                k @ TUI_KEY_LEFT TUI_MOD_SHIFT bor == k @ TUI_KEY_LEFT TUI_MOD_CTRL bor == or if
-                    cur @
-                    while dup 0 > s @ 2 pick + 1 - c@ 32 == and do 1 - end
-                    while dup 0 > s @ 2 pick + 1 - c@ 32 != and do 1 - end
-                    inp @ swap TuiInput.cur! TUI_INPUT_MOVED ret
+                k TUI_KEY_LEFT TUI_MOD_SHIFT bor == k TUI_KEY_LEFT TUI_MOD_CTRL bor == or if
+                    cur
+                    while dup 0 > s 2 pick + 1 - c@ 32 == and do 1 - end
+                    while dup 0 > s 2 pick + 1 - c@ 32 != and do 1 - end
+                    inp swap TuiInput.cur! TUI_INPUT_MOVED ret
                 end
-                k @ TUI_KEY_RIGHT TUI_MOD_SHIFT bor == k @ TUI_KEY_RIGHT TUI_MOD_CTRL bor == or if
-                    cur @
-                    while dup n @ < s @ 2 pick + c@ 32 != and do 1 + end
-                    while dup n @ < s @ 2 pick + c@ 32 == and do 1 + end
-                    inp @ swap TuiInput.cur! TUI_INPUT_MOVED ret
+                k TUI_KEY_RIGHT TUI_MOD_SHIFT bor == k TUI_KEY_RIGHT TUI_MOD_CTRL bor == or if
+                    cur
+                    while dup n < s 2 pick + c@ 32 != and do 1 + end
+                    while dup n < s 2 pick + c@ 32 == and do 1 + end
+                    inp swap TuiInput.cur! TUI_INPUT_MOVED ret
                 end
-                k @ TUI_KEY_BACKSPACE == if
-                    cur @ 0 == if TUI_INPUT_IGNORED ret end
-                    s @ cur @ __tui_prev_cp
-                    with p in
-                        sb @ p @ cur @ p @ - __tui_sb_delete inp @ p @ TuiInput.cur!
+                k TUI_KEY_BACKSPACE == if
+                    cur 0 == if TUI_INPUT_IGNORED ret end
+                    s cur __tui_prev_cp
+                    let p in
+                        sb p cur p - __tui_sb_delete inp p TuiInput.cur!
                     end
                     TUI_INPUT_CHANGED ret
                 end
-                k @ TUI_KEY_DELETE == k @ 4 == or if
-                    cur @ n @ >= if TUI_INPUT_IGNORED ret end
-                    sb @ cur @ s @ n @ cur @ __tui_next_cp cur @ - __tui_sb_delete
+                k TUI_KEY_DELETE == k 4 == or if
+                    cur n >= if TUI_INPUT_IGNORED ret end
+                    sb cur s n cur __tui_next_cp cur - __tui_sb_delete
                     TUI_INPUT_CHANGED ret
                 end
-                k @ 21 == if
-                    sb @ 0 cur @ __tui_sb_delete inp @ 0 TuiInput.cur! TUI_INPUT_CHANGED ret
+                k 21 == if
+                    sb 0 cur __tui_sb_delete inp 0 TuiInput.cur! TUI_INPUT_CHANGED ret
                 end
-                k @ 11 == if
-                    sb @ cur @ n @ cur @ - __tui_sb_delete TUI_INPUT_CHANGED ret
+                k 11 == if
+                    sb cur n cur - __tui_sb_delete TUI_INPUT_CHANGED ret
                 end
-                k @ 23 == if
-                    cur @
-                    while dup 0 > s @ 2 pick + 1 - c@ 32 == and do 1 - end
-                    while dup 0 > s @ 2 pick + 1 - c@ 32 != and do 1 - end
-                    with p in
-                        sb @ p @ cur @ p @ - __tui_sb_delete inp @ p @ TuiInput.cur!
+                k 23 == if
+                    cur
+                    while dup 0 > s 2 pick + 1 - c@ 32 == and do 1 - end
+                    while dup 0 > s 2 pick + 1 - c@ 32 != and do 1 - end
+                    let p in
+                        sb p cur p - __tui_sb_delete inp p TuiInput.cur!
                     end
                     TUI_INPUT_CHANGED ret
                 end
-                k @ 32 >= k @ 1114111 <= and k @ 127 != and if
+                k 32 >= k 1114111 <= and k 127 != and if
                     8 alloc
-                    with buf in
-                        buf @ k @ utf8_encode
-                        with bn in
-                            sb @ cur @ buf @ bn @ strbuf_insert drop
-                            inp @ cur @ bn @ + TuiInput.cur!
+                    let buf in
+                        buf k utf8_encode
+                        let bn in
+                            sb cur buf bn strbuf_insert drop
+                            inp cur bn + TuiInput.cur!
                         end
-                        buf @ 8 free
+                        buf 8 free
                     end
                     TUI_INPUT_CHANGED ret
                 end
@@ -2509,26 +2509,26 @@ end
 # Draws the input in width cells of the row (the text scrolled so that the
 # cursor is in view) and places the screen's cursor on it.
 word tui_input_draw
-    with inp scr r c w a in
-        inp @ tui_input_text
-        with s n in
-            s @ inp @ TuiInput.cur@ tui_width
-            with cw in
-                cw @ inp @ TuiInput.scroll@ - w @ 1 - > if inp @ cw @ w @ 1 - - TuiInput.scroll! end
-                cw @ inp @ TuiInput.scroll@ < if inp @ cw @ TuiInput.scroll! end
-                scr @ r @ c @ 1 w @ 32 a @ tui_fill
+    let inp scr r c w a in
+        inp tui_input_text
+        let s n in
+            s inp TuiInput.cur@ tui_width
+            let cw in
+                cw inp TuiInput.scroll@ - w 1 - > if inp cw w 1 - - TuiInput.scroll! end
+                cw inp TuiInput.scroll@ < if inp cw TuiInput.scroll! end
+                scr r c 1 w 32 a tui_fill
                 # (the text from the first column shown: what is before it skipped)
                 0 0
                 with at x in
-                    while at @ n @ < x @ inp @ TuiInput.scroll@ < and do
-                        s @ at @ + n @ at @ - grapheme_len
-                        with size in
-                            x x @ s @ at @ + size @ grapheme_width + ! at at @ size @ + !
+                    while at @ n < x @ inp TuiInput.scroll@ < and do
+                        s at @ + n at @ - grapheme_len
+                        let size in
+                            x x @ s at @ + size grapheme_width + ! at at @ size + !
                         end
                     end
-                    scr @ r @ c @ x @ inp @ TuiInput.scroll@ - + s @ at @ + n @ at @ - a @ c @ w @ + tui_put_clip drop
+                    scr r c x @ inp TuiInput.scroll@ - + s at @ + n at @ - a c w + tui_put_clip drop
                 end
-                scr @ r @ c @ cw @ + inp @ TuiInput.scroll@ - tui_cursor
+                scr r c cw + inp TuiInput.scroll@ - tui_cursor
             end
         end
     end

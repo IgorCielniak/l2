@@ -58,9 +58,9 @@ end
 # Runs the debugger in the scratch directory with the arguments (split at
 # spaces) and the commands as its input.
 word l2db
-    with a an c cn in
-        __db_tool "l2db" _sup_tool dup strlen cmd_new a @ an @ args
-        scratch cmd_cwd c @ cn @ cmd_stdin 120000 cmd_timeout run
+    let a an c cn in
+        __db_tool "l2db" _sup_tool dup strlen cmd_new a an args
+        scratch cmd_cwd c cn cmd_stdin 120000 cmd_timeout run
     end
 end
 

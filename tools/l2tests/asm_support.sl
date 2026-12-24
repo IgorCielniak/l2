@@ -28,10 +28,10 @@ global __ra_index
 # The environment variable as a decimal integer, or the default when it is
 # not set (a test fails when it is not a number).
 word env-int
-    with nm nmn d in
-        nm @ nmn @ getenv not over 0 == or if 2drop d @ ret end
+    let nm nmn d in
+        nm nmn getenv not over 0 == or if 2drop d ret end
         2dup parse_int if nip nip ret end
-        drop nm @ nmn @ " is not a number: " str_cat 2swap str_cat fail-test d @
+        drop nm nmn " is not a number: " str_cat 2swap str_cat fail-test d
     end
 end
 
@@ -94,7 +94,7 @@ word op1 2swap " " s+ 2swap s+ end
 
 #op2 [*, op, op_len, a, a_len, b | b_len] -> [*, addr | len]
 # "OP A, B".
-word op2 with b bn in op1 ", " s+ b @ bn @ s+ end end
+word op2 let b bn in op1 ", " s+ b bn s+ end end
 
 #size-word [* | size] -> [*, addr | len]
 # The size's NASM word (qword, dword, word, byte), "" for 0.
@@ -107,7 +107,7 @@ end
 # index or none (twice as likely), a displacement; with the size's word
 # unless size is 0.
 word ra-mem
-    with size in
+    let size in
         strlist_new
         17 ra-below dup 16 < if _ra_r64 @ swap strlist_get strlist_push else drop end
         17 ra-below dup 2 >= if
@@ -117,7 +117,7 @@ word ra-mem
         with parts disp in
             disp @ 0 != parts @ strlist_len 0 == or if parts @ disp @ int>s strlist_push parts swap ! end
             parts @ " + " join "+ -" "- " replace "[" 2swap s+ "]" s+
-            size @ if size @ size-word " " s+ 2swap s+ end
+            size if size size-word " " s+ 2swap s+ end
         end
     end
 end
@@ -279,10 +279,10 @@ end
 # instructions, bit operations, indirect jumps and calls, cmpxchg, xadd and
 # lock), tried again when it does not fit the size.
 word random-instructions
-    with seed count in
-        seed @ ra-seed
+    let seed count in
+        seed ra-seed
         strlist_new
-        while dup strlist_len count @ < do
+        while dup strlist_len count < do
             "8 8 8 4 2 1" ra-pick-int __ra_size!
             16 ra-below ra-imms
             __ra_size @ 8 < if

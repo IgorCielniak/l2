@@ -41,21 +41,21 @@ end
 # when the handshake failed.
 word serve
     16 alloc
-    with ctx fd buf in
-        ctx @ fd @ tls_accept
+    let ctx fd buf in
+        ctx fd tls_accept
         1 == if
-            with ssl in
-                ssl @ buf @ 4 tls_read drop
-                ssl @ "pong" tls_write drop
-                ssl @ tls_close
+            let ssl in
+                ssl buf 4 tls_read drop
+                ssl "pong" tls_write drop
+                ssl tls_close
             end
             0
         else
             dup if tls_free else drop end
             1
         end
-        while fd @ buf @ 16 syscall.read 0 > do end
-        buf @ 16 free
+        while fd buf 16 syscall.read 0 > do end
+        buf 16 free
     end
 end
 
@@ -66,63 +66,63 @@ end
 # the server closed; then the child's exit code.
 word session
     SOCK_STREAM socketpair 16 alloc
-    with sctx cctx ha hl cfd sfd buf in
+    let sctx cctx ha hl cfd sfd buf in
         fork
         dup 0 == if
-            drop cfd @ sock_close
-            sctx @ sfd @ serve
-            sfd @ sock_close buf @ 16 free
+            drop cfd sock_close
+            sctx sfd serve
+            sfd sock_close buf 16 free
             exit
         end
-        with pid in
-            sfd @ sock_close
-            cctx @ cfd @ ha @ hl @ tls_connect
-            with ssl res in
-                res @ puti 32 putc ssl @ tls_verify_result puti
-                res @ 1 == if
+        let pid in
+            sfd sock_close
+            cctx cfd ha hl tls_connect
+            let ssl res in
+                res puti 32 putc ssl tls_verify_result puti
+                res 1 == if
                     32 putc
-                    ssl @ "ping" tls_write puti 32 putc
-                    ssl @ buf @ 16 tls_read buf @ swap write_buf 32 putc
-                    ssl @ buf @ 16 tls_read puti
-                    ssl @ tls_close
+                    ssl "ping" tls_write puti 32 putc
+                    ssl buf 16 tls_read buf swap write_buf 32 putc
+                    ssl buf 16 tls_read puti
+                    ssl tls_close
                 else
-                    ssl @ if ssl @ tls_free end
+                    ssl if ssl tls_free end
                 end
                 cr
             end
-            cfd @ sock_close
-            pid @ 0 waitpid nip exit_code puti cr
+            cfd sock_close
+            pid 0 waitpid nip exit_code puti cr
         end
-        buf @ 16 free
+        buf 16 free
     end
 end
 
 word main
     "cert.pem" tmp-path "key.pem" tmp-path "none.pem" tmp-path
-    with c cn k kn x xn in
-        c @ cn @ cert-pem file_write drop
-        k @ kn @ key-pem file_write drop
+    let c cn k kn x xn in
+        c cn cert-pem file_write drop
+        k kn key-pem file_write drop
         tls_server_ctx
-        with sctx in
-            sctx @ c @ cn @ k @ kn @ tls_ctx_cert_files puti cr
+        let sctx in
+            sctx c cn k kn tls_ctx_cert_files puti cr
             # trusting the file: verified
             tls_client_ctx
-            dup c @ cn @ tls_ctx_trust_file puti cr
-            dup sctx @ swap "localhost" session
+            dup c cn tls_ctx_trust_file puti cr
+            dup sctx swap "localhost" session
             # the certificate is not for this name
-            dup sctx @ swap "example.com" session
+            dup sctx swap "example.com" session
             tls_ctx_free
             # trusting nothing of it
             tls_client_ctx
-            dup sctx @ swap "localhost" session
+            dup sctx swap "localhost" session
             # files with no certificate: refused
-            dup x @ xn @ tls_ctx_trust_file puti 32 putc
-            dup k @ kn @ tls_ctx_trust_file puti cr
+            dup x xn tls_ctx_trust_file puti 32 putc
+            dup k kn tls_ctx_trust_file puti cr
             tls_ctx_free
-            sctx @ tls_ctx_free
+            sctx tls_ctx_free
         end
-        c @ cn @ unlink drop k @ kn @ unlink drop
-        c @ cn @ str_free k @ kn @ str_free x @ xn @ str_free
+        c cn unlink drop k kn unlink drop
+        c cn str_free k kn str_free x xn str_free
     end
     0
 end

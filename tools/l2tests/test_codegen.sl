@@ -36,16 +36,16 @@ word stdout-of cmd_new run out end
 # The assembly from after "\nLABEL:" up to the next "\nEND" (to its end
 # when there is none).
 word body
-    with a an l ln e en in
-        "\n" l @ ln @ str_cat ":" str_cat
-        with p pn in
-            a @ an @ p @ pn @ index_of
-            dup 0 < if drop "no " p @ pn @ str_cat " in the assembly" str_cat fail-test 0 end
-            pn @ +
+    let a an l ln e en in
+        "\n" l ln str_cat ":" str_cat
+        let p pn in
+            a an p pn index_of
+            dup 0 < if drop "no " p pn str_cat " in the assembly" str_cat fail-test 0 end
+            pn +
         end
-        with from in
-            a @ from @ + an @ from @ -
-            2dup "\n" e @ en @ str_cat index_of
+        let from in
+            a from + an from -
+            2dup "\n" e en str_cat index_of
             dup 0 < if drop else nip end
         end
     end
@@ -185,10 +185,10 @@ word f dup 0 < if neg ret end g end
 word g 100 + end noinline
 word main argc f puti cr argc neg f puti cr 0 end
 " write-scratch
-    with src srcn in
-        src @ srcn @ "j" scratch-path "" compile
+    let src srcn in
+        src srcn "j" scratch-path "" compile
         "j" scratch-path stdout-of "101\n1\n" assert-str=
-        src @ srcn @ "j.asm" scratch-path "--emit-asm" compile
+        src srcn "j.asm" scratch-path "--emit-asm" compile
         "j.asm" read-scratch "w_f" "w_g:" body
         2dup "jmp w_g" assert-not-contains
         "L_if_false" assert-not-contains
@@ -200,22 +200,22 @@ end
 # or an elif) in the scratch file NAME, and that the program prints
 # what it should.
 word nest-body
-    with nm nmn c cn in
+    let nm nmn c cn in
         "import stdlib.sl
 word dyn pick nip nip end noinline
 word sq dup * end noinline
 word ways
-    dup 0 > if 2dup + 0 dyn nip " c @ cn @ str_cat "
+    dup 0 > if 2dup + 0 dyn nip " c cn str_cat "
 end noinline
 word main 1 2 ways puti cr 20 0 ways puti cr 3 0 ways puti cr 0 end
 " str_cat
-        with t tn in
-            nm @ nmn @ ".sl" str_cat t @ tn @ write-scratch
-            with src srcn in
-                src @ srcn @ nm @ nmn @ scratch-path "-O3" compile
-                nm @ nmn @ scratch-path stdout-of "3\n0\n3\n" assert-str=
-                src @ srcn @ nm @ nmn @ ".asm" str_cat scratch-path "-O3 --emit-asm" compile
-                nm @ nmn @ ".asm" str_cat read-scratch "w_ways" "w_main:" body
+        let t tn in
+            nm nmn ".sl" str_cat t tn write-scratch
+            let src srcn in
+                src srcn nm nmn scratch-path "-O3" compile
+                nm nmn scratch-path stdout-of "3\n0\n3\n" assert-str=
+                src srcn nm nmn ".asm" str_cat scratch-path "-O3 --emit-asm" compile
+                nm nmn ".asm" str_cat read-scratch "w_ways" "w_main:" body
             end
         end
     end
@@ -237,10 +237,10 @@ word mn -8 % end noinline
 word dn -8 / end noinline
 word main -13 m puti cr -13 mn puti cr -13 dn puti cr 13 dn puti cr 0 end
 " write-scratch
-    with src srcn in
-        src @ srcn @ "p2" scratch-path "-O3" compile
+    let src srcn in
+        src srcn "p2" scratch-path "-O3" compile
         "p2" scratch-path stdout-of "-5\n-5\n1\n-1\n" assert-str=
-        src @ srcn @ "p2.asm" scratch-path "-O3 --emit-asm" compile
+        src srcn "p2.asm" scratch-path "-O3 --emit-asm" compile
         "p2.asm" read-scratch "wr_m" "wr_main:" body
         2dup "idiv" assert-not-contains
         2dup "and rax, 7" assert-contains
@@ -255,11 +255,11 @@ test "-O3: nothing after a call that does not return"
 word check dup 0 < if drop 3 exit end 2 * end noinline
 word main 5 check puti cr -1 check puti cr 0 end
 " write-scratch
-    with src srcn in
-        src @ srcn @ "nr" scratch-path "-O3" compile
+    let src srcn in
+        src srcn "nr" scratch-path "-O3" compile
         "nr" scratch-path cmd_new run
         out "10\n" assert-str= code 3 assert=
-        src @ srcn @ "nr.asm" scratch-path "-O3 --emit-asm" compile
+        src srcn "nr.asm" scratch-path "-O3 --emit-asm" compile
         "nr.asm" read-scratch "wr_check" "wr_main:" body
         "syscall\nL_ir" assert-contains
     end
@@ -274,11 +274,11 @@ word f
 end noinline
 word main 16 alloc dup 16 0 memset dup 10 f puti cr 16 free 0 end
 " write-scratch
-    with src srcn in
-        src @ srcn @ "am" scratch-path "-O3" compile
+    let src srcn in
+        src srcn "am" scratch-path "-O3" compile
         "am" scratch-path cmd_new run
         out "0\n" assert-str=
-        src @ srcn @ "am.asm" scratch-path "-O3 --emit-asm" compile
+        src srcn "am.asm" scratch-path "-O3 --emit-asm" compile
         "am.asm" read-scratch "wr_f" "w_main:" body
         "call w_memmove\n    mov rcx, [r13 + 0]\n    add r13, 8\n    mov rax, [r12 + 0]\n    movzx rsi, byte [r10" assert-contains
     end
@@ -292,11 +292,11 @@ word now 5 q( inc ) qcall end noinline
 word run qcall 1 + end noinline
 word main now puti cr 5 q( inc ) run puti cr 5 10 q( + ) curry run puti cr 0 end
 " write-scratch
-    with src srcn in
-        src @ srcn @ "qc" scratch-path "-O3" compile
+    let src srcn in
+        src srcn "qc" scratch-path "-O3" compile
         "qc" scratch-path cmd_new run
         out "6\n7\n16\n" assert-str=
-        src @ srcn @ "qc.asm" scratch-path "-O3 --emit-asm" compile
+        src srcn "qc.asm" scratch-path "-O3 --emit-asm" compile
         "qc.asm" read-scratch 2dup "wr_now" "w_run" body
         2dup "qcall" assert-not-contains "jmp wr_inc" assert-contains
         "w_run" "w_main" body "cmp qword [rax + 8], 0" assert-contains
@@ -363,8 +363,8 @@ end
 
 test "an operator without the stdlib is an unknown word at -O0"
     "b.sl" BARE write-scratch
-    with src srcn in
-        l2s src @ srcn @ cmd_arg "-o" cmd_arg "b0" scratch-path cmd_arg "--no-cache" cmd_arg "-O0" cmd_arg run
+    let src srcn in
+        l2s src srcn cmd_arg "-o" cmd_arg "b0" scratch-path cmd_arg "--no-cache" cmd_arg "-O0" cmd_arg run
         code 0 assert!=
         out+err "[emission-unknown-word]" assert-contains
         out+err "unknown word '+'" assert-contains
@@ -389,8 +389,8 @@ end
 
 test "a stack word without the stdlib is a compile-only word at -O0"
     "s.sl" BARE_STACK write-scratch
-    with src srcn in
-        l2s src @ srcn @ cmd_arg "-o" cmd_arg "s0" scratch-path cmd_arg "--no-cache" cmd_arg "-O0" cmd_arg run
+    let src srcn in
+        l2s src srcn cmd_arg "-o" cmd_arg "s0" scratch-path cmd_arg "--no-cache" cmd_arg "-O0" cmd_arg run
         code 0 assert!=
         out+err "[emission-compile-only-word]" assert-contains
         out+err "word 'swap' is compile-time only" assert-contains
@@ -401,15 +401,15 @@ test "the strings of the words left out are left out"
     # (a word nothing calls is dropped, and the strings only it names with
     # it: not in the executable)
     "ds.sl" "import stdlib.sl\nword unused \"zq-dead-text-qz\" puts end\nword main \"zq-live-text-qz\" puts 0 end\n" write-scratch
-    with src srcn in
+    let src srcn in
         "ds" scratch-path
-        with exe exen in
-            src @ srcn @ exe @ exen @ "" compile
-            exe @ exen @ stdout-of "zq-live-text-qz\n" assert-str=
-            exe @ exen @ file_read drop
-            with a n in
-                a @ n @ "zq-live-text-qz" contains? assert-true
-                a @ n @ "zq-dead-text-qz" contains? assert-false
+        let exe exen in
+            src srcn exe exen "" compile
+            exe exen stdout-of "zq-live-text-qz\n" assert-str=
+            exe exen file_read drop
+            let a n in
+                a n "zq-live-text-qz" contains? assert-true
+                a n "zq-dead-text-qz" contains? assert-false
             end
         end
     end

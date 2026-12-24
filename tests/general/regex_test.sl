@@ -12,10 +12,10 @@ word found regex_matches? 0 != end
 # Group g of the first match of the pattern in the text (a part of the
 # text), or "" when it did not match.
 word group
-    with p pn t tn g in
-        p @ pn @ 0 regex_compile
-        dup t @ tn @ regex_search if
-            dup g @ regex_group over - swap t @ + swap
+    let p pn t tn g in
+        p pn 0 regex_compile
+        dup t tn regex_search if
+            dup g regex_group over - swap t + swap
         else
             ""
         end
@@ -26,10 +26,10 @@ end
 #special? [* | byte] -> [* | flag]
 # Whether the byte is neither a letter nor a digit.
 word special?
-    with b in
-        b @ 48 >= b @ 57 <= and
-        b @ 65 >= b @ 90 <= and or
-        b @ 97 >= b @ 122 <= and or not
+    let b in
+        b 48 >= b 57 <= and
+        b 65 >= b 90 <= and or
+        b 97 >= b 122 <= and or not
     end
 end
 
@@ -37,10 +37,10 @@ end
 # A pattern matching exactly the string: a backslash before each byte that
 # is not a letter or a digit (free it with str_free).
 word escape
-    with a n in
-        n @ 2 * strbuf_new
-        n @ for
-            a @ n @ + r@ - c@
+    let a n in
+        n 2 * strbuf_new
+        n for
+            a n + r@ - c@
             dup special? if swap 92 strbuf_append_char swap end
             strbuf_append_char
         end
@@ -68,8 +68,8 @@ test-each "looks ahead and behind" ( "foobar" "foo(?=bar)" "foo" ) ( "foobaz" "f
         ( "xbar" "(?<=x)bar" "bar" ) ( "ybar" "(?<!x)bar" "bar" ) ( "say end." "(?<![\\w-])end(?![\\w-])" "end" )
         ( "ab12" "(?<=[a-z]{2})\\d+" "12" ) ( "q: abc" "(?<=(?:q|r): )a(?=bc)" "a" )
         ( "word main" "(?P<kw>word)\\s+(?P<name>\\w+)" "word main" )
-    with t tn p pn want wn in
-        p @ pn @ t @ tn @ 0 group want @ wn @ assert-str=
+    let t tn p pn want wn in
+        p pn t tn 0 group want wn assert-str=
     end
 end
 
@@ -101,8 +101,8 @@ test-each "back-references match what the group matched" ( "abab" "(ab)\\1" "aba
         ( "abcabc" "(a)(b)(c)\\1\\2\\3" "abcabc" ) ( "aa" "(a)\\1" "aa" ) ( "abcbd" "(ab)(c)\\1" "" )
         ( "ABab" "(?i)(ab)\\1" "ABab" ) ( "1212" "(\\d)(\\d)\\1\\2" "1212" ) ( "xyzzy" "(\\w)\\1" "zz" )
         ( "aXaX" "(?P<p>a.)\\1" "aXaX" ) ( "abba" "(.)(.)\\2\\1" "abba" ) ( "" "()\\1" "" )
-    with t tn p pn want wn in
-        p @ pn @ t @ tn @ 0 group want @ wn @ assert-str=
+    let t tn p pn want wn in
+        p pn t tn 0 group want wn assert-str=
     end
 end
 

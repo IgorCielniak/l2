@@ -70,10 +70,10 @@ end
 # The bytes as lowercase hexadecimal digits, a new string.
 word to_hex
     dup 2 * 1 + strbuf_new
-    with a n sb in
-        a @ n @ sb @ strbuf_data hex_encode nip
-        sb @ 8 + swap !
-        sb @ strbuf_detach
+    let a n sb in
+        a n sb strbuf_data hex_encode nip
+        sb 8 + swap !
+        sb strbuf_detach
     end
 end
 
@@ -81,11 +81,11 @@ end
 # The bytes the hexadecimal digits stand for, a new string.
 word from_hex
     dup 2 / 1 + strbuf_new
-    with a n sb in
-        a @ n @ sb @ strbuf_data hex_decode
-        with k ok in
-            drop sb @ 8 + k @ !
-            sb @ strbuf_detach ok @
+    let a n sb in
+        a n sb strbuf_data hex_decode
+        let k ok in
+            drop sb 8 + k !
+            sb strbuf_detach ok
         end
     end
 end
@@ -114,27 +114,27 @@ end
 #__b64_encode [*, addr, len | url] -> [*, addr | len]
 # The bytes in base64, with = padding unless url (no padding then).
 word __b64_encode
-    with a n url in
-        n @ 4 * 3 / 4 + strbuf_new 0
+    let a n url in
+        n 4 * 3 / 4 + strbuf_new 0
         with sb i in
-            while i @ 3 + n @ <= do
-                a @ i @ + dup c@ 16 shl over 1 + c@ 8 shl bor swap 2 + c@ bor
-                with v in
+            while i @ 3 + n <= do
+                a i @ + dup c@ 16 shl over 1 + c@ 8 shl bor swap 2 + c@ bor
+                let v in
                     4 for
-                        sb @ v @ r@ 1 - 6 * shr 63 band url @ __b64_char strbuf_append_char drop
+                        sb @ v r@ 1 - 6 * shr 63 band url __b64_char strbuf_append_char drop
                     end
                 end
                 i 3 +!
             end
-            n @ i @ - dup 0 > if
-                a @ i @ + c@ 16 shl
-                over 2 == if a @ i @ + 1 + c@ 8 shl bor end
-                with rest v in
-                    rest @ 1 + for
-                        sb @ v @ 18 rest @ 1 + r@ - 6 * - shr 63 band url @ __b64_char strbuf_append_char drop
+            n i @ - dup 0 > if
+                a i @ + c@ 16 shl
+                over 2 == if a i @ + 1 + c@ 8 shl bor end
+                let rest v in
+                    rest 1 + for
+                        sb @ v 18 rest 1 + r@ - 6 * - shr 63 band url __b64_char strbuf_append_char drop
                     end
-                    url @ not if
-                        3 rest @ - for sb @ 61 strbuf_append_char drop end
+                    url not if
+                        3 rest - for sb @ 61 strbuf_append_char drop end
                     end
                 end
             else
@@ -160,16 +160,16 @@ word base64url_encode 1 __b64_encode end
 # = padding), a new string.  ok is 0 for a byte outside the alphabet, a
 # padding in the middle or a lone digit at the end.
 word base64_decode
-    with a n in
-        n @ 3 * 4 / 3 + strbuf_new 0 0 0 1
+    let a n in
+        n 3 * 4 / 3 + strbuf_new 0 0 0 1
         with sb acc bits i ok in
-            while i @ n @ < do
-                a @ i @ + c@
+            while i @ n < do
+                a i @ + c@
                 dup 61 == if
                     # padding: only at the end
                     drop
-                    while i @ n @ < if a @ i @ + c@ 61 == else 0 end do i 1 +! end
-                    i @ n @ < if ok 0 ! end
+                    while i @ n < if a i @ + c@ 61 == else 0 end do i 1 +! end
+                    i @ n < if ok 0 ! end
                     break
                 end
                 __b64_val dup 0 < if drop ok 0 ! break end
@@ -191,10 +191,10 @@ end
 # The bytes percent-encoded (RFC 3986): letters, digits and - . _ ~ as
 # they are, every other byte as %XX (upper case), a new string.
 word url_encode
-    with a n in
-        n @ 3 * 1 + strbuf_new
-        n @ for
-            a @ n @ r@ - + c@
+    let a n in
+        n 3 * 1 + strbuf_new
+        n for
+            a n r@ - + c@
             dup 48 >= over 57 <= and
             over 32 bor dup 97 >= swap 122 <= and or
             over 45 == or over 46 == or over 95 == or over 126 == or if
@@ -213,15 +213,15 @@ end
 # The text with each %XX read as the byte it stands for, a new string (a
 # + stays a +); ok is 0 for a % without two hex digits after it.
 word url_decode
-    with a n in
-        n @ 1 + strbuf_new 0 1
+    let a n in
+        n 1 + strbuf_new 0 1
         with sb i ok in
-            while i @ n @ < do
-                a @ i @ + c@
+            while i @ n < do
+                a i @ + c@
                 dup 37 == if
                     drop
-                    i @ 2 + n @ < if
-                        a @ i @ + 1 + c@ hex_digit_value a @ i @ + 2 + c@ hex_digit_value
+                    i @ 2 + n < if
+                        a i @ + 1 + c@ hex_digit_value a i @ + 2 + c@ hex_digit_value
                         2dup bor 0 < if 2drop ok 0 ! break end
                         swap 4 shl bor sb @ swap strbuf_append_char drop
                         i 3 +!
@@ -255,12 +255,12 @@ end
 word strbuf_append_sleb
     begin
         dup 127 band over 7 sar
-        with v byte rest in
-            rest @ 0 == byte @ 64 band 0 == and
-            rest @ -1 == byte @ 64 band 0 != and or if
-                byte @ strbuf_append_char ret
+        let v byte rest in
+            rest 0 == byte 64 band 0 == and
+            rest -1 == byte 64 band 0 != and or if
+                byte strbuf_append_char ret
             end
-            byte @ 128 bor strbuf_append_char rest @
+            byte 128 bor strbuf_append_char rest
         end
     again
 end

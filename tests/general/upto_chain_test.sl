@@ -5,7 +5,7 @@ import arr.sl
 # and in an upto's body: the chain's end is the chain's, the block's end
 # the block's (arr.sl reads the body to its end).
 word chain_then_upto
-    5 with s in
+    5 let s in
         4 upto
             dup 1 < if 8
             elif dup 3 < if 9
@@ -31,7 +31,7 @@ end
 
 # A chain whose inner if spans lines, in a with in an upto.
 word nested_chain
-    1 with all in
+    1 let all in
         3 upto
             dup 0 == if
                 drop "a" puts

@@ -12,8 +12,8 @@ global rw
 word bump oncecount 1 atomic_add drop end
 #producer [* | arg] -> [* | value]
 word producer
-    with base in
-        100 for ch @ base @ 100 + r@ - chan_put drop end
+    let base in
+        100 for ch @ base 100 + r@ - chan_put drop end
         onceflag q( bump ) once
         wg @ wg_done
         0
@@ -32,12 +32,12 @@ word main
     wg @ 6 wg_add
     &producer 0 thread_spawn &producer 1000 thread_spawn &producer 2000 thread_spawn
     &consumer 0 thread_spawn &consumer 0 thread_spawn &consumer 0 thread_spawn
-    with p1 p2 p3 c1 c2 c3 in
-        p1 @ thread_join drop p2 @ thread_join drop p3 @ thread_join drop
+    let p1 p2 p3 c1 c2 c3 in
+        p1 thread_join drop p2 thread_join drop p3 thread_join drop
         ch @ chan_close
         wg @ wg_wait
-        c1 @ thread_join drop c2 @ thread_join drop c3 @ thread_join drop
-        p1 @ thread_free p2 @ thread_free p3 @ thread_free c1 @ thread_free c2 @ thread_free c3 @ thread_free
+        c1 thread_join drop c2 thread_join drop c3 thread_join drop
+        p1 thread_free p2 thread_free p3 thread_free c1 thread_free c2 thread_free c3 thread_free
     end
     total @ puti 32 putc oncecount @ puti 32 putc
     ch @ 5 chan_put puti 32 putc ch @ chan_try_get puti puti 32 putc ch @ chan_len puti cr

@@ -8,9 +8,9 @@ word show f>str_short write_buf space end
 
 #case [*, x | y] -> [*]
 word case
-  with x y in
-    x @ show y @ show x @ y @ ffloordivmod swap show show
-    x @ y @ ffloordiv show x @ y @ ffloormod f>str_short puts
+  let x y in
+    x show y show x y ffloordivmod swap show show
+    x y ffloordiv show x y ffloormod f>str_short puts
   end
 end
 

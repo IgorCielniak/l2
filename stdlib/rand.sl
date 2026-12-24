@@ -92,14 +92,14 @@ end
 # A PCG32 generator on stream seq (as pcg32_srandom_r(seed, seq)): the
 # same seed on different streams gives unrelated sequences.
 word pcg32_init
-    with rng seed seq in
-        rng @ RNG_PCG32 !
-        rng @ 8 + 0 !
-        rng @ 16 + seq @ 1 shl 1 bor !
-        rng @ pcg32_next drop
-        rng @ 8 + dup @ seed @ + !
-        rng @ pcg32_next drop
-        rng @
+    let rng seed seq in
+        rng RNG_PCG32 !
+        rng 8 + 0 !
+        rng 16 + seq 1 shl 1 bor !
+        rng pcg32_next drop
+        rng 8 + dup @ seed + !
+        rng pcg32_next drop
+        rng
     end
 end
 
@@ -117,17 +117,17 @@ end
 # A random x with 0 <= x < n, n taken as unsigned, without modulo bias.
 # n = 0 stands for 2^64: x is then any cell.
 word rng_below
-    with rng n in
-        n @ 0 == if
-            rng @ rng_next
+    let rng n in
+        n 0 == if
+            rng rng_next
         else
-            rng @ rng_next n @ um*
+            rng rng_next n um*
             # The high cell of x * n is uniform once the low cells below
             # 2^64 mod n are rejected.
-            over n @ u< if
-                n @ neg n @ u% with t in
-                    while over t @ u< do
-                        2drop rng @ rng_next n @ um*
+            over n u< if
+                n neg n u% let t in
+                    while over t u< do
+                        2drop rng rng_next n um*
                     end
                 end
             end
@@ -141,8 +141,8 @@ end
 # bounds given the other way round are swapped).
 word rng_range
     2dup > if swap end
-    with rng lo hi in
-        rng @ hi @ lo @ - 1 + rng_below lo @ +
+    let rng lo hi in
+        rng hi lo - 1 + rng_below lo +
     end
 end
 
@@ -150,11 +150,11 @@ end
 # Shuffles the n cells at addr in place (Fisher-Yates): every order is
 # equally likely.
 word rng_shuffle
-    with rng a n in
-        n @ 1 -
+    let rng a n in
+        n 1 -
         while dup 0 > do
-            a @ over 8 * +
-            a @ rng @ 3 pick 1 + rng_below 8 * +
+            a over 8 * +
+            a rng 3 pick 1 + rng_below 8 * +
             cells_swap
             1 -
         end

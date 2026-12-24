@@ -11,29 +11,29 @@ import process.sl
 
 word main
     ev_new
-    with loop in
-        loop @ 10 0 q( drop "t10" puts ) ev_timer drop
-        loop @ 20 0 q( drop "t20" puts ) ev_timer drop
-        loop @ 30 0 q( drop "t30" puts ) ev_timer drop
+    let loop in
+        loop 10 0 q( drop "t10" puts ) ev_timer drop
+        loop 20 0 q( drop "t20" puts ) ev_timer drop
+        loop 30 0 q( drop "t30" puts ) ev_timer drop
         0 box_new 0 box_new
         with ticks sbox in
             # (every 5 ms, cancelled at 40 ms: 7 expirations at least)
-            loop @ 5 5 q( ticks | ticks @ dup box@ rot + box! ) ev_timer
+            loop 5 5 q( ticks | ticks @ dup box@ rot + box! ) ev_timer
             with tw in
-                loop @ 40 0 q( tw | drop tw @ ev_cancel "cancelled" puts ) ev_timer drop
+                loop 40 0 q( tw | drop tw @ ev_cancel "cancelled" puts ) ev_timer drop
                 # a signal sent to ourselves, delivered once (its watcher
                 # ended by a timer could unblock it before it is read)
-                loop @ SIGUSR1 q( sbox | "signal " write_buf puti cr sbox @ box@ ev_cancel ) ev_signal
+                loop SIGUSR1 q( sbox | "signal " write_buf puti cr sbox @ box@ ev_cancel ) ev_signal
                 sbox @ swap box!
-                loop @ 50 0 q( drop getpid SIGUSR1 syscall.kill drop ) ev_timer drop
+                loop 50 0 q( drop getpid SIGUSR1 syscall.kill drop ) ev_timer drop
             end
-            loop @ ev_run
+            loop ev_run
             "ticks " write_buf ticks @ box@ 3 >= puti cr
             ticks @ box_free
             sbox @ box_free
         end
-        loop @ ev_count puti cr
-        loop @ ev_free
+        loop ev_count puti cr
+        loop ev_free
     end
     0
 end

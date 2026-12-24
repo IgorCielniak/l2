@@ -45,13 +45,13 @@ word dq_cap 8 + @ end
 word dq_new_in
     swap 8 max
     1 while 2dup swap < do 2 * end nip
-    swap with cap a in
-        a @ 40 a_alloc
-        dup a @ cap @ 8 * a_alloc !
-        dup 8 + cap @ !
+    swap let cap a in
+        a 40 a_alloc
+        dup a cap 8 * a_alloc !
+        dup 8 + cap !
         dup 16 + 0 !
         dup 24 + 0 !
-        dup 32 + a @ !
+        dup 32 + a !
     end
 end
 
@@ -61,10 +61,10 @@ end
 word dq_new
     8 max
     1 while 2dup swap < do 2 * end nip
-    with cap in
+    let cap in
         40 halloc
-        dup cap @ 8 * blk_alloc !
-        dup 8 + cap @ !
+        dup cap 8 * blk_alloc !
+        dup 8 + cap !
         dup 16 + 0 !
         dup 24 + 0 !
         dup 32 + 0 !
@@ -98,15 +98,15 @@ word __dq_grow
     dup 24 + @ over 8 + @ == if
         dup 8 + @ over 16 + @
         2 pick dq_allocator 2 pick 2 * 8 * a_alloc
-        with q cap h nd in
+        let q cap h nd in
             # the front part runs to the end of the old buffer, the rest wrapped to its start
-            nd @ q @ @ h @ 8 * + cap @ h @ - 8 * memcpy 2drop
-            nd @ cap @ h @ - 8 * + q @ @ h @ 8 * memcpy 2drop
-            q @ dq_allocator q @ @ cap @ 8 * a_free
-            q @ nd @ !
-            q @ 8 + cap @ 2 * !
-            q @ 16 + 0 !
-            q @
+            nd q @ h 8 * + cap h - 8 * memcpy 2drop
+            nd cap h - 8 * + q @ h 8 * memcpy 2drop
+            q dq_allocator q @ cap 8 * a_free
+            q nd !
+            q 8 + cap 2 * !
+            q 16 + 0 !
+            q
         end
     end
 end

@@ -13,38 +13,38 @@ word bump 16 + dup @ 1 + ! end noinline
 
 #field_ops [*, p | x] -> [*]
 word field_ops
-    with p x in
-        p @ 8 + dup @ x @ - !
-        p @ 16 + dup @ x @ bxor !
-        p @ 24 + dup @ 255 band !
-        p @ 32 + dup @ x @ bor !
-        p @ dup @ x @ 3 * + !
+    let p x in
+        p 8 + dup @ x - !
+        p 16 + dup @ x bxor !
+        p 24 + dup @ 255 band !
+        p 32 + dup @ x bor !
+        p dup @ x 3 * + !
     end
 end noinline
 
 #byte_ops [*, p | x] -> [*]
 word byte_ops
-    with p x in
-        p @ 3 + dup c@ 5 + c!
-        p @ 4 + dup c@ x @ - c!
-        p @ 5 + dup c@ 15 band c!
+    let p x in
+        p 3 + dup c@ 5 + c!
+        p 4 + dup c@ x - c!
+        p 5 + dup c@ 15 band c!
     end
 end noinline
 
 #indexed [*, p, i | k] -> [*]
 word indexed
-    with p i k in
-        p @ i @ 8 * + dup @ k @ + !
+    let p i k in
+        p i 8 * + dup @ k + !
     end
 end noinline
 
 # a loop counting into a global, the sum of its steps into a field
 #count [*, p | n] -> [*]
 word count
-    with p n in
-        0 while dup n @ < do
+    let p n in
+        0 while dup n < do
             counter @ 1 + counter swap !
-            p @ 40 + dup @ 2 pick + !
+            p 40 + dup @ 2 pick + !
             1 +
         end drop
     end
@@ -55,9 +55,9 @@ end noinline
 word twice dup @ dup 1 + rot swap ! end noinline
 
 word show
-    with p in
+    let p in
         0 while dup 6 < do
-            p @ over 8 * + @ puti cr
+            p over 8 * + @ puti cr
             1 +
         end drop
     end

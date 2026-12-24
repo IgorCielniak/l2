@@ -21,10 +21,10 @@ end
 
 word main
     sorted-five
-    with buf in
-        0 while dup 5 < do buf @ over 8 * + @ puti cr 1 + end drop
+    let buf in
+        0 while dup 5 < do buf over 8 * + @ puti cr 1 + end drop
         8 alloc dup 40 !
-        buf @ 5 8 cmp_longs.cb bsearch buf @ - puti cr
+        buf 5 8 cmp_longs.cb bsearch buf - puti cr
     end
     0
 end

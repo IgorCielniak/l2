@@ -96,10 +96,10 @@ end
 # An installed program beside the tree (PREFIX/bin/NAME for the tree
 # PREFIX/share/l2), else one in the PATH.
 word installed
-    with na nn in
-        root path_dir path_dir "bin" path_join na @ nn @ path_join
+    let na nn in
+        root path_dir path_dir "bin" path_join na nn path_join
         2dup is_file? if 1 ret end
-        2drop na @ nn @ which
+        2drop na nn which
     end
 end
 
@@ -114,12 +114,12 @@ end
 #named-compiler [*, name | name_len] -> [*, addr | len]
 # l2s, or a path, as its program.
 word named-compiler
-    with na nn in
-        na @ nn @ "l2s" streq if l2s-path ret end
-        na @ nn @ "python" streq na @ nn @ "py" streq or na @ nn @ "main.py" streq or if
+    let na nn in
+        na nn "l2s" streq if l2s-path ret end
+        na nn "python" streq na nn "py" streq or na nn "main.py" streq or if
             "l2: the Python compiler is gone (use l2s)" fail
         end
-        na @ nn @
+        na nn
     end
 end
 
@@ -128,10 +128,10 @@ end
 word project-compiler
     file_read not if 2drop 0 0 0 ret end
     lines
-    with sl in
+    let sl in
         0
-        while dup sl @ strlist_len < do
-            sl @ over strlist_get trim 2dup "# compiler:" starts_with? if
+        while dup sl strlist_len < do
+            sl over strlist_get trim 2dup "# compiler:" starts_with? if
                 11 - swap 11 + swap trim rot drop 1 ret
             end
             2drop 1 +
@@ -156,18 +156,18 @@ end
 # The list without its string i.
 word sl-remove
     2 *
-    with sl j in
-        sl @ j @ da_remove drop j @ da_remove drop
+    let sl j in
+        sl j da_remove drop j da_remove drop
     end
 end
 
 #take-flag [*, args, name | name_len] -> [* | found]
 # Takes the argument from the list.
 word take-flag
-    with sl na nn in
+    let sl na nn in
         0
-        while dup sl @ strlist_len < do
-            sl @ over strlist_get na @ nn @ streq if sl @ swap sl-remove drop 1 ret end
+        while dup sl strlist_len < do
+            sl over strlist_get na nn streq if sl swap sl-remove drop 1 ret end
             1 +
         end
         drop 0
@@ -177,13 +177,13 @@ end
 #take-option [*, args, name | name_len] -> [*, addr, len | found]
 # Takes the option and its value from the list.
 word take-option
-    with sl na nn in
+    let sl na nn in
         0
-        while dup 1 + sl @ strlist_len < do
-            sl @ over strlist_get na @ nn @ streq if
-                sl @ over 1 + strlist_get rot
-                with i in
-                    sl @ i @ sl-remove i @ sl-remove drop
+        while dup 1 + sl strlist_len < do
+            sl over strlist_get na nn streq if
+                sl over 1 + strlist_get rot
+                let i in
+                    sl i sl-remove i sl-remove drop
                 end
                 1 ret
             end
@@ -198,12 +198,12 @@ end
 # which it takes from the arguments: --compiler NAME (or --l2s),
 # else L2_COMPILER, else the project's, else l2s; --release adds -O3.
 word compiler-cmd
-    with args in
-        args @ "--release" take-flag
-        args @ "--python" take-flag if "python" named-compiler 2drop end
-        args @ "--l2s" take-flag if "l2s" str_copy else 0 0 end
+    let args in
+        args "--release" take-flag
+        args "--python" take-flag if "python" named-compiler 2drop end
+        args "--l2s" take-flag if "l2s" str_copy else 0 0 end
         with release na nn in
-            args @ "--compiler" take-option if nn swap ! na swap ! else 2drop end
+            args "--compiler" take-option if nn swap ! na swap ! else 2drop end
             nn @ 0 == if
                 "L2_COMPILER" getenv over 0 > and if nn swap ! na swap ! else 2drop end
             end
@@ -212,11 +212,11 @@ word compiler-cmd
             end
             nn @ 0 == if "l2s" nn swap ! na swap ! end
             na @ nn @ named-compiler
-            with pa pn in
-                pa @ pn @ is_file? not if
-                    "l2: " pa @ pn @ str_cat " does not exist (build it with ./build.sh or make)" str_cat fail
+            let pa pn in
+                pa pn is_file? not if
+                    "l2: " pa pn str_cat " does not exist (build it with ./build.sh or make)" str_cat fail
                 end
-                strlist_new pa @ pn @ strlist_push
+                strlist_new pa pn strlist_push
                 release @ if "-O3" strlist_push end
                 g_compiler!
             end
@@ -231,11 +231,11 @@ end
 #command [* | sl] -> [* | cmd]
 # A command of the list's strings (the program first).
 word command
-    with sl in
-        sl @ 0 strlist_get cmd_new
+    let sl in
+        sl 0 strlist_get cmd_new
         1
-        while dup sl @ strlist_len < do
-            swap sl @ 2 pick strlist_get cmd_arg swap
+        while dup sl strlist_len < do
+            swap sl 2 pick strlist_get cmd_arg swap
             1 +
         end
         drop
@@ -262,31 +262,31 @@ word append strlist_extend end
 # else build/NAME, built by l2s when it is missing or older than its
 # sources (tools/NAME.sl, libs/*.sl, the stdlib).
 word tool
-    with na nn in
-        "tools/" na @ nn @ str_cat root-path
+    let na nn in
+        "tools/" na nn str_cat root-path
         2dup is_file? if 1 ret end
         ".sl" str_cat
-        "build/" na @ nn @ str_cat root-path
-        with sa sn ba bn in
-            sa @ sn @ file_mtime
+        "build/" na nn str_cat root-path
+        let sa sn ba bn in
+            sa sn file_mtime
             "libs" root-path newest max "stdlib" root-path newest max
-            ba @ bn @ is_file? if
-                ba @ bn @ file_mtime <= if ba @ bn @ 1 ret end
+            ba bn is_file? if
+                ba bn file_mtime <= if ba bn 1 ret end
             else
                 drop
             end
             l2s-path
-            with ca cn in
-                ca @ cn @ is_file? not if
-                    "l2: " na @ nn @ str_cat " needs l2s to be built (./build.sh or make builds it)" str_cat eputs 0 0 0 ret
+            let ca cn in
+                ca cn is_file? not if
+                    "l2: " na nn str_cat " needs l2s to be built (./build.sh or make builds it)" str_cat eputs 0 0 0 ret
                 end
-                ca @ cn @ cmd_new sa @ sn @ cmd_arg "--no-cache" cmd_arg "-o" cmd_arg ba @ bn @ cmd_arg
+                ca cn cmd_new sa sn cmd_arg "--no-cache" cmd_arg "-o" cmd_arg ba bn cmd_arg
                 root cmd_cwd dup cmd_capture
-                with cmd oa on ea en code in
-                    cmd @ cmd_free
-                    code @ 0 != if oa @ on @ ewrite_buf ea @ en @ ewrite_buf 0 0 0 ret end
+                let cmd oa on ea en code in
+                    cmd cmd_free
+                    code 0 != if oa on ewrite_buf ea en ewrite_buf 0 0 0 ret end
                 end
-                ba @ bn @ 1
+                ba bn 1
             end
         end
     end
@@ -295,15 +295,15 @@ end
 #newest [*, dir | dir_len] -> [* | seconds]
 # The newest modification time of the .sl files in the directory.
 word newest
-    with da dn in
-        da @ dn @ listdir
+    let da dn in
+        da dn listdir
         dup 0 < if drop 0 ret end
         0
         with dl t in
             0
             while dup dl @ dl_len < do
                 dl @ over dl_name 2dup ".sl" ends_with? if
-                    da @ dn @ 2swap path_join file_mtime t @ max t swap !
+                    da dn 2swap path_join file_mtime t @ max t swap !
                 else
                     2drop
                 end
@@ -326,10 +326,10 @@ end
 # The index of the file (the first argument ending in .sl, not an
 # option), or -1.
 word split-file
-    with sl in
+    let sl in
         0
-        while dup sl @ strlist_len < do
-            sl @ over strlist_get
+        while dup sl strlist_len < do
+            sl over strlist_get
             2dup ".sl" ends_with? -rot "-" starts_with? not and if ret end
             1 +
         end
@@ -348,29 +348,29 @@ global g_cwdn
 # The file to compile (the project file when the arguments name none),
 # the options, what follows the file, and the directory to compile in.
 word source-or-project
-    with sl in
-        sl @ split-file
+    let sl in
+        sl split-file
         strlist_new g_opts! strlist_new g_rest! 0 g_cwd!
-        with at in
-            at @ 0 < if
+        let at in
+            at 0 < if
                 find-project not if
                     2drop "l2: no FILE given and no project.sl in this directory or a parent (l2 new NAME makes one)" fail
                 end
-                with pa pn in
-                    pa @ pn @ g_filen! g_file!
-                    pa @ pn @ path_dir str_copy g_cwdn! g_cwd!
-                    pa @ pn @ auto-deps
+                let pa pn in
+                    pa pn g_filen! g_file!
+                    pa pn path_dir str_copy g_cwdn! g_cwd!
+                    pa pn auto-deps
                 end
-                g_opts @ sl @ append g_opts!
+                g_opts @ sl append g_opts!
                 ret
             end
-            sl @ at @ strlist_get str_copy g_filen! g_file!
+            sl at strlist_get str_copy g_filen! g_file!
             0
-            while dup sl @ strlist_len < do
-                dup at @ < if
-                    g_opts @ sl @ 2 pick strlist_get strlist_push g_opts!
+            while dup sl strlist_len < do
+                dup at < if
+                    g_opts @ sl 2 pick strlist_get strlist_push g_opts!
                 else
-                    dup at @ > if g_rest @ sl @ 2 pick strlist_get strlist_push g_rest! end
+                    dup at > if g_rest @ sl 2 pick strlist_get strlist_push g_rest! end
                 end
                 1 +
             end
@@ -391,9 +391,9 @@ end
 # The first 16 hex digits of the text's SHA-256 (a new string).
 word hex16
     65 alloc
-    with out in
-        out @ sha256_hex drop 16 str_copy
-        out @ 65 free
+    let out in
+        out sha256_hex drop 16 str_copy
+        out 65 free
     end
 end
 
@@ -402,40 +402,40 @@ end
 # where its flags say, a single file into the user's cache, not next to
 # it.  The executable's path.
 word build-for-run
-    with extra in
-        g_compiler @ da_clone g_file @ g_filen @ strlist_push extra @ append g_opts @ append
+    let extra in
+        g_compiler @ da_clone g_file @ g_filen @ strlist_push extra append g_opts @ append
         with sl in
             g_cwd @ 0 == g_opts @ "-o" strlist_has? not and if
                 g_file @ g_filen @ path_abs
-                with ra rn in
-                    cache-dir ra @ rn @ hex16 path_join
-                    with da dn in
-                        da @ dn @ mkdir_p drop
-                        sl @ "-o" strlist_push da @ dn @ ra @ rn @ path_base path_stem path_join strlist_push
-                        "--temp-dir" strlist_push da @ dn @ "build" path_join strlist_push sl swap !
+                let ra rn in
+                    cache-dir ra rn hex16 path_join
+                    let da dn in
+                        da dn mkdir_p drop
+                        sl @ "-o" strlist_push da dn ra rn path_base path_stem path_join strlist_push
+                        "--temp-dir" strlist_push da dn "build" path_join strlist_push sl swap !
                     end
                 end
             end
             sl @ command g_cwd @ if g_cwd @ g_cwdn @ cmd_cwd end
             dup cmd_capture
-            with cmd oa on ea en code in
-                cmd @ cmd_free
-                ea @ en @ ewrite_buf
+            let cmd oa on ea en code in
+                cmd cmd_free
+                ea en ewrite_buf
                 0 0
                 with ba bn in
-                    oa @ on @ lines
-                    with ls in
+                    oa on lines
+                    let ls in
                         0
-                        while dup ls @ strlist_len < do
-                            ls @ over strlist_get
-                            with la ln in
-                                la @ ln @ "[info] built " starts_with? if
-                                    la @ 13 + ln @ 13 - trim bn swap ! ba swap !
+                        while dup ls strlist_len < do
+                            ls over strlist_get
+                            let la ln in
+                                la ln "[info] built " starts_with? if
+                                    la 13 + ln 13 - trim bn swap ! ba swap !
                                 else
-                                    la @ ln @ "[info] " starts_with? la @ ln @ " is up to date" ends_with? and if
-                                        la @ 7 + ln @ 7 - 14 - trim bn swap ! ba swap !
+                                    la ln "[info] " starts_with? la ln " is up to date" ends_with? and if
+                                        la 7 + ln 7 - 14 - trim bn swap ! ba swap !
                                     else
-                                        la @ ln @ "[info] " starts_with? not if la @ ln @ puts end
+                                        la ln "[info] " starts_with? not if la ln puts end
                                     end
                                 end
                             end
@@ -443,8 +443,8 @@ word build-for-run
                         end
                         drop
                     end
-                    code @ 0 != bn @ 0 == or if
-                        code @ 0 == if oa @ on @ write_buf end
+                    code 0 != bn @ 0 == or if
+                        code 0 == if oa on write_buf end
                         0 0 0 ret
                     end
                     ba @ c@ 47 == if ba @ bn @ 1 ret end
@@ -475,30 +475,30 @@ word dep-lines
     strlist_new
     with pa pn deps in
         pa @ pn @ file_read not if 2drop deps @ ret end
-        with ta tn in
-            ta @ tn @ lines
-            with ls in
-                ls @ strlist_len upto
-                    ls @ swap strlist_get trim
+        let ta tn in
+            ta tn lines
+            let ls in
+                ls strlist_len upto
+                    ls swap strlist_get trim
                     2dup "# dep " starts_with? if
                         6 - swap 6 + swap split_ws
-                        with f in
-                            f @ strlist_len 2 < f @ strlist_len 3 > or if
+                        let f in
+                            f strlist_len 2 < f strlist_len 3 > or if
                                 "l2: " pa @ pn @ str_cat ": a dependency's line is `# dep NAME URL [REF]`" str_cat fail
                             end
-                            deps @ f @ 0 strlist_get str_copy strlist_push
-                            f @ 1 strlist_get str_copy strlist_push
-                            f @ strlist_len 3 == if f @ 2 strlist_get str_copy else "" str_copy end strlist_push
+                            deps @ f 0 strlist_get str_copy strlist_push
+                            f 1 strlist_get str_copy strlist_push
+                            f strlist_len 3 == if f 2 strlist_get str_copy else "" str_copy end strlist_push
                             deps swap !
-                            f @ strlist_free
+                            f strlist_free
                         end
                     else
                         2drop
                     end
                 end
-                ls @ strlist_free
+                ls strlist_free
             end
-            ta @ tn @ str_free
+            ta tn str_free
         end
         deps @
     end
@@ -511,28 +511,28 @@ word lock-lines
     strlist_new
     with pa pn locks in
         pa @ pn @ file_read not if 2drop locks @ ret end
-        with ta tn in
-            ta @ tn @ lines
-            with ls in
-                ls @ strlist_len upto
-                    ls @ swap strlist_get trim
+        let ta tn in
+            ta tn lines
+            let ls in
+                ls strlist_len upto
+                    ls swap strlist_get trim
                     2dup "#" starts_with? over 0 == or if
                         2drop
                     else
                         split_ws
-                        with f in
-                            f @ strlist_len 3 == if
-                                locks @ f @ 0 strlist_get str_copy strlist_push
-                                f @ 1 strlist_get str_copy strlist_push f @ 2 strlist_get str_copy strlist_push
+                        let f in
+                            f strlist_len 3 == if
+                                locks @ f 0 strlist_get str_copy strlist_push
+                                f 1 strlist_get str_copy strlist_push f 2 strlist_get str_copy strlist_push
                                 locks swap !
                             end
-                            f @ strlist_free
+                            f strlist_free
                         end
                     end
                 end
-                ls @ strlist_free
+                ls strlist_free
             end
-            ta @ tn @ str_free
+            ta tn str_free
         end
         locks @
     end
@@ -542,11 +542,11 @@ end
 # The entry (of three strings) whose first is the name: its first
 # string's index, or -1.
 word triple-find
-    with sl na nn in
-        sl @ strlist_len 3 / upto
+    let sl na nn in
+        sl strlist_len 3 / upto
             3 *
-            with i in
-                sl @ i @ strlist_get na @ nn @ streq if i @ ret end
+            let i in
+                sl i strlist_get na nn streq if i ret end
             end
         end
         -1
@@ -557,29 +557,29 @@ end
 # git with the arguments (the list, freed): its stdout trimmed (a new
 # string) and its exit code; its stderr shown when it fails.
 word git
-    with sl in
+    let sl in
         "git" cmd_new
-        sl @ strlist_len upto sl @ swap strlist_get cmd_arg end
+        sl strlist_len upto sl swap strlist_get cmd_arg end
         dup cmd_capture
-        with cmd oa on ea en code in
-            cmd @ cmd_free
-            code @ 0 != if ea @ en @ ewrite_buf end
-            ea @ en @ str_free sl @ strlist_free
-            oa @ on @ trim str_copy oa @ on @ str_free code @
+        let cmd oa on ea en code in
+            cmd cmd_free
+            code 0 != if ea en ewrite_buf end
+            ea en str_free sl strlist_free
+            oa on trim str_copy oa on str_free code
         end
     end
 end
 
 #git-in [*, dir | dir_len] -> [* | sl]
 # git's arguments for a command in DIR (-C DIR), to add to.
-word git-in with da dn in strlist_new "-C" strlist_push da @ dn @ strlist_push end end
+word git-in let da dn in strlist_new "-C" strlist_push da dn strlist_push end end
 
 #rev-commit [*, dir, dir_len, rev | rev_len] -> [*, addr, len | ok]
 # The commit REV names in the clone DIR (a new string).
 word rev-commit
-    with da dn ra rn in
-        da @ dn @ git-in "rev-parse" strlist_push "--verify" strlist_push "--quiet" strlist_push
-        ra @ rn @ "^{commit}" str_cat strlist_push
+    let da dn ra rn in
+        da dn git-in "rev-parse" strlist_push "--verify" strlist_push "--quiet" strlist_push
+        ra rn "^{commit}" str_cat strlist_push
         # (rev-parse says nothing on stderr with --quiet)
         git
         0 == over 0 > and
@@ -590,11 +590,11 @@ end
 # The commit a dependency's REF names: origin's branch of that name, else
 # the tag or commit; the default branch (origin/HEAD) for "".
 word ref-commit
-    with da dn ra rn in
-        rn @ 0 == if da @ dn @ "origin/HEAD" rev-commit ret end
-        da @ dn @ "origin/" ra @ rn @ str_cat rev-commit if 1 ret end
+    let da dn ra rn in
+        rn 0 == if da dn "origin/HEAD" rev-commit ret end
+        da dn "origin/" ra rn str_cat rev-commit if 1 ret end
         2drop
-        da @ dn @ ra @ rn @ rev-commit
+        da dn ra rn rev-commit
     end
 end
 
@@ -607,47 +607,47 @@ word short 12 min end
 # the locked one (when its URL is the lock's), or REF's newest (update
 # fetches first).  The commit (a new string).
 word sync-dep
-    with da dn na nn ua un ra rn la ln upd in
-        da @ dn @ "deps" path_join na @ nn @ path_join 0
+    let da dn na nn ua un ra rn la ln upd in
+        da dn "deps" path_join na nn path_join 0
         with pa pn fresh in
             pa @ pn @ exists? not if
                 fresh 1 !
-                da @ dn @ "deps" path_join mkdir_p drop
-                "l2: fetching " na @ nn @ str_cat " from " str_cat ua @ un @ str_cat eputs
-                strlist_new "clone" strlist_push "--quiet" strlist_push ua @ un @ strlist_push pa @ pn @ strlist_push
-                git nip nip 0 != if "l2: cannot clone " ua @ un @ str_cat fail end
+                da dn "deps" path_join mkdir_p drop
+                "l2: fetching " na nn str_cat " from " str_cat ua un str_cat eputs
+                strlist_new "clone" strlist_push "--quiet" strlist_push ua un strlist_push pa @ pn @ strlist_push
+                git nip nip 0 != if "l2: cannot clone " ua un str_cat fail end
             end
-            upd @ if
+            upd if
                 pa @ pn @ git-in "fetch" strlist_push "--quiet" strlist_push "--tags" strlist_push "origin" strlist_push
-                git nip nip 0 != if "l2: cannot fetch " na @ nn @ str_cat fail end
+                git nip nip 0 != if "l2: cannot fetch " na nn str_cat fail end
             end
-            ln @ upd @ not and if la @ ln @ str_copy 1 else pa @ pn @ ra @ rn @ ref-commit end
+            ln upd not and if la ln str_copy 1 else pa @ pn @ ra rn ref-commit end
             not if
                 # (a clone made for a REF it lacks goes again)
                 2drop fresh @ if pa @ pn @ rm_tree drop end
-                "l2: " na @ nn @ str_cat ": no " str_cat
-                rn @ if "'" ra @ rn @ str_cat "'" str_cat else "default branch" str_copy end str_cat
-                " in " str_cat ua @ un @ str_cat fail
+                "l2: " na nn str_cat ": no " str_cat
+                rn if "'" ra rn str_cat "'" str_cat else "default branch" str_copy end str_cat
+                " in " str_cat ua un str_cat fail
             end
-            with ca cn in
+            let ca cn in
                 pa @ pn @ "HEAD" rev-commit drop
-                with ha hn in
-                    ha @ hn @ ca @ cn @ streq not if
+                let ha hn in
+                    ha hn ca cn streq not if
                         pa @ pn @ git-in "checkout" strlist_push "--quiet" strlist_push "--detach" strlist_push
-                        ca @ cn @ strlist_push git nip nip
+                        ca cn strlist_push git nip nip
                         dup 0 != if
                             # (a commit the clone does not have yet)
                             drop
                             pa @ pn @ git-in "fetch" strlist_push "--quiet" strlist_push "--tags" strlist_push "origin" strlist_push git 2drop drop
                             pa @ pn @ git-in "checkout" strlist_push "--quiet" strlist_push "--detach" strlist_push
-                            ca @ cn @ strlist_push git nip nip
+                            ca cn strlist_push git nip nip
                         end
-                        0 != if "l2: " na @ nn @ str_cat ": cannot check out " str_cat ca @ cn @ str_cat fail end
-                        "l2: " na @ nn @ str_cat " at " str_cat ca @ cn @ short str_cat eputs
+                        0 != if "l2: " na nn str_cat ": cannot check out " str_cat ca cn str_cat fail end
+                        "l2: " na nn str_cat " at " str_cat ca cn short str_cat eputs
                     end
-                    ha @ hn @ str_free
+                    ha hn str_free
                 end
-                ca @ cn @
+                ca cn
             end
         end
     end
@@ -656,19 +656,19 @@ end
 #write-lock [*, dir, dir_len | entries] -> [*]
 # l2.lock written: the entries (three strings each).
 word write-lock
-    with da dn sl in
+    let da dn sl in
         256 strbuf_new "# l2.lock: the commit of each dependency (l2 deps checks them out, l2 update moves them)\n" strbuf_append
-        sl @ strlist_len 3 / upto
+        sl strlist_len 3 / upto
             3 *
-            with i in
-                sl @ i @ strlist_get strbuf_append 32 strbuf_append_char
-                sl @ i @ 1 + strlist_get strbuf_append 32 strbuf_append_char
-                sl @ i @ 2 + strlist_get strbuf_append 10 strbuf_append_char
+            let i in
+                sl i strlist_get strbuf_append 32 strbuf_append_char
+                sl i 1 + strlist_get strbuf_append 32 strbuf_append_char
+                sl i 2 + strlist_get strbuf_append 10 strbuf_append_char
             end
         end
-        with sb in
-            da @ dn @ "l2.lock" path_join sb @ strbuf_str file_write 0 < if "l2: cannot write l2.lock" fail end
-            sb @ strbuf_free
+        let sb in
+            da dn "l2.lock" path_join sb strbuf_str file_write 0 < if "l2: cannot write l2.lock" fail end
+            sb strbuf_free
         end
     end
 end
@@ -678,24 +678,24 @@ end
 # l2.lock written: how many there are.  update moves the ones NAMES has
 # (all of them when it is empty) to their REF's newest commit.
 word sync-deps
-    with pa pn upd names in
-        pa @ pn @ path_dir
-        with da dn in
-            pa @ pn @ dep-lines da @ dn @ "l2.lock" path_join lock-lines strlist_new 0
+    let pa pn upd names in
+        pa pn path_dir
+        let da dn in
+            pa pn dep-lines da dn "l2.lock" path_join lock-lines strlist_new 0
             with deps locks out i in
                 while i @ deps @ strlist_len < do
                     deps @ i @ strlist_get deps @ i @ 1 + strlist_get deps @ i @ 2 + strlist_get
-                    with na nn ua un ra rn in
-                        out @ na @ nn @ triple-find
+                    let na nn ua un ra rn in
+                        out @ na nn triple-find
                         dup 0 >= if
-                            out @ swap 1 + strlist_get ua @ un @ streq not if
-                                "l2: two URLs for the dependency " na @ nn @ str_cat fail
+                            out @ swap 1 + strlist_get ua un streq not if
+                                "l2: two URLs for the dependency " na nn str_cat fail
                             end
                         else
                             drop
-                            locks @ na @ nn @ triple-find
+                            locks @ na nn triple-find
                             dup 0 >= if
-                                dup locks @ swap 1 + strlist_get ua @ un @ streq if
+                                dup locks @ swap 1 + strlist_get ua un streq if
                                     locks @ swap 2 + strlist_get
                                 else
                                     drop 0 0
@@ -703,21 +703,21 @@ word sync-deps
                             else
                                 drop 0 0
                             end
-                            upd @ names @ strlist_len 0 == names @ na @ nn @ strlist_has? or and
-                            with la ln u in
-                                da @ dn @ na @ nn @ ua @ un @ ra @ rn @ la @ ln @ u @ sync-dep
-                                with ca cn in
-                                    out @ na @ nn @ strlist_push ua @ un @ strlist_push ca @ cn @ strlist_push out swap !
+                            upd names strlist_len 0 == names na nn strlist_has? or and
+                            let la ln u in
+                                da dn na nn ua un ra rn la ln u sync-dep
+                                let ca cn in
+                                    out @ na nn strlist_push ua un strlist_push ca cn strlist_push out swap !
                                 end
                             end
                             # (its own dependencies, after the project's)
-                            da @ dn @ "deps" path_join na @ nn @ path_join "project.sl" path_join dep-lines
-                            with sub in deps @ sub @ strlist_extend deps swap ! sub @ strlist_free end
+                            da dn "deps" path_join na nn path_join "project.sl" path_join dep-lines
+                            let sub in deps @ sub strlist_extend deps swap ! sub strlist_free end
                         end
                     end
                     i i @ 3 + !
                 end
-                out @ strlist_len 0 > locks @ strlist_len 0 > or if da @ dn @ out @ write-lock end
+                out @ strlist_len 0 > locks @ strlist_len 0 > or if da dn out @ write-lock end
                 out @ strlist_len 3 /
             end
         end
@@ -733,16 +733,16 @@ end
 #auto-deps [*, project | project_len] -> [*]
 # The project's dependencies fetched when deps/ lacks one.
 word auto-deps
-    with pa pn in
-        pa @ pn @ dep-lines
-        with deps in
+    let pa pn in
+        pa pn dep-lines
+        let deps in
             0
-            deps @ strlist_len 3 / upto
-                3 * deps @ swap strlist_get
-                pa @ pn @ path_dir "deps" path_join 2swap path_join exists? not if drop 1 end
+            deps strlist_len 3 / upto
+                3 * deps swap strlist_get
+                pa pn path_dir "deps" path_join 2swap path_join exists? not if drop 1 end
             end
-            if pa @ pn @ 0 strlist_new sync-deps drop end
-            deps @ strlist_free
+            if pa pn 0 strlist_new sync-deps drop end
+            deps strlist_free
         end
     end
 end
@@ -753,13 +753,13 @@ word cmd-deps
     strlist_len if "usage: l2 deps" fail end
     project-or-fail 2dup 0 strlist_new sync-deps drop
     path_dir "l2.lock" path_join lock-lines
-    with locks in
-        locks @ strlist_len 3 / upto
+    let locks in
+        locks strlist_len 3 / upto
             3 *
-            with i in
-                locks @ i @ strlist_get write_buf "  " write_buf
-                locks @ i @ 2 + strlist_get short write_buf "  " write_buf
-                locks @ i @ 1 + strlist_get puts
+            let i in
+                locks i strlist_get write_buf "  " write_buf
+                locks i 2 + strlist_get short write_buf "  " write_buf
+                locks i 1 + strlist_get puts
             end
         end
     end
@@ -771,17 +771,17 @@ end
 # commit.
 word cmd-update
     project-or-fail rot
-    with pa pn names in
-        pa @ pn @ dep-lines
-        with deps in
-            names @ strlist_len upto
-                names @ swap strlist_get
-                with na nn in
-                    deps @ na @ nn @ triple-find 0 < if "l2: no dependency named " na @ nn @ str_cat fail end
+    let pa pn names in
+        pa pn dep-lines
+        let deps in
+            names strlist_len upto
+                names swap strlist_get
+                let na nn in
+                    deps na nn triple-find 0 < if "l2: no dependency named " na nn str_cat fail end
                 end
             end
         end
-        pa @ pn @ 1 names @ sync-deps drop
+        pa pn 1 names sync-deps drop
     end
     0
 end
@@ -798,25 +798,25 @@ end
 # `flags "-I deps"`, and deps/ to .gitignore), then fetched.
 word cmd-add
     dup "--ref" take-option not if 2drop "" end
-    with args ra rn in
-        args @ strlist_len 1 < args @ strlist_len 2 > or if "usage: l2 add URL [NAME] [--ref REF]" fail end
-        args @ 0 strlist_get
-        args @ strlist_len 2 == if args @ 1 strlist_get else 2dup url-name end
-        with ua un na nn in
-            nn @ 0 == na @ nn @ "/" index_of 0 >= or if "l2 add: no name for the dependency (l2 add URL NAME)" fail end
+    let args ra rn in
+        args strlist_len 1 < args strlist_len 2 > or if "usage: l2 add URL [NAME] [--ref REF]" fail end
+        args 0 strlist_get
+        args strlist_len 2 == if args 1 strlist_get else 2dup url-name end
+        let ua un na nn in
+            nn 0 == na nn "/" index_of 0 >= or if "l2 add: no name for the dependency (l2 add URL NAME)" fail end
             project-or-fail
-            with pa pn in
-                pa @ pn @ dep-lines na @ nn @ triple-find 0 >= if
-                    "l2 add: " na @ nn @ str_cat " is a dependency already" str_cat fail
+            let pa pn in
+                pa pn dep-lines na nn triple-find 0 >= if
+                    "l2 add: " na nn str_cat " is a dependency already" str_cat fail
                 end
                 # (cloned first: a URL or REF that does not work changes nothing)
-                pa @ pn @ path_dir na @ nn @ ua @ un @ ra @ rn @ 0 0 0 sync-dep str_free
-                pa @ pn @ file_read drop
-                with ta tn in
+                pa pn path_dir na nn ua un ra rn 0 0 0 sync-dep str_free
+                pa pn file_read drop
+                let ta tn in
                     # (the include path set before the first import: a flags
                     # pragma counts from where it is)
-                    ta @ tn @ "-I deps" contains? not
-                    ta @ tn @ lines tn @ 64 + strbuf_new
+                    ta tn "-I deps" contains? not
+                    ta tn lines tn 64 + strbuf_new
                     with need ls sb in
                         ls @ strlist_len upto
                             ls @ swap strlist_get
@@ -826,29 +826,29 @@ word cmd-add
                             sb @ -rot strbuf_append 10 strbuf_append_char drop
                         end
                         need @ if sb @ "flags \"-I deps\"\n" strbuf_append drop end
-                        sb @ "# dep " strbuf_append na @ nn @ strbuf_append 32 strbuf_append_char ua @ un @ strbuf_append
-                        rn @ if 32 strbuf_append_char ra @ rn @ strbuf_append end
+                        sb @ "# dep " strbuf_append na nn strbuf_append 32 strbuf_append_char ua un strbuf_append
+                        rn if 32 strbuf_append_char ra rn strbuf_append end
                         10 strbuf_append_char
-                        pa @ pn @ rot strbuf_str file_write 0 < if "l2 add: cannot write " pa @ pn @ str_cat fail end
+                        pa pn rot strbuf_str file_write 0 < if "l2 add: cannot write " pa pn str_cat fail end
                         sb @ strbuf_free ls @ strlist_free
                     end
-                    ta @ tn @ str_free
+                    ta tn str_free
                 end
                 # (deps/ not in the repository: l2.lock names what to fetch)
-                pa @ pn @ path_dir ".gitignore" path_join
-                with ga gn in
-                    ga @ gn @ file_read if
+                pa pn path_dir ".gitignore" path_join
+                let ga gn in
+                    ga gn file_read if
                         2dup "deps/" contains? not if
-                            dup if 2dup + 1 - c@ 10 != if ga @ gn @ "\n" file_append drop end end
-                            ga @ gn @ "deps/\n" file_append drop
+                            dup if 2dup + 1 - c@ 10 != if ga gn "\n" file_append drop end end
+                            ga gn "deps/\n" file_append drop
                         end
                         str_free
                     else
-                        2drop ga @ gn @ "deps/\n" file_write drop
+                        2drop ga gn "deps/\n" file_write drop
                     end
                 end
-                pa @ pn @ 0 strlist_new sync-deps drop
-                "added " na @ nn @ str_cat ": import " str_cat na @ nn @ str_cat "/FILE.sl" str_cat puts
+                pa pn 0 strlist_new sync-deps drop
+                "added " na nn str_cat ": import " str_cat na nn str_cat "/FILE.sl" str_cat puts
             end
         end
     end
@@ -862,46 +862,46 @@ word cmd-remove
     dup strlist_len 1 != if "usage: l2 remove NAME" fail end
     0 strlist_get
     project-or-fail
-    with na nn pa pn in
-        pa @ pn @ dep-lines na @ nn @ triple-find 0 < if "l2 remove: no dependency named " na @ nn @ str_cat fail end
-        pa @ pn @ file_read drop
-        with ta tn in
-            ta @ tn @ lines tn @ strbuf_new
-            with ls sb in
-                ls @ strlist_len upto
-                    ls @ swap strlist_get
+    let na nn pa pn in
+        pa pn dep-lines na nn triple-find 0 < if "l2 remove: no dependency named " na nn str_cat fail end
+        pa pn file_read drop
+        let ta tn in
+            ta tn lines tn strbuf_new
+            let ls sb in
+                ls strlist_len upto
+                    ls swap strlist_get
                     2dup trim 2dup "# dep " starts_with? if
                         6 - swap 6 + swap split_ws
-                        dup 0 strlist_get na @ nn @ streq swap strlist_free
+                        dup 0 strlist_get na nn streq swap strlist_free
                     else
                         2drop 0
                     end
-                    if 2drop else sb @ -rot strbuf_append 10 strbuf_append_char drop end
+                    if 2drop else sb -rot strbuf_append 10 strbuf_append_char drop end
                 end
-                pa @ pn @ sb @ strbuf_str file_write 0 < if "l2 remove: cannot write " pa @ pn @ str_cat fail end
-                sb @ strbuf_free ls @ strlist_free
+                pa pn sb strbuf_str file_write 0 < if "l2 remove: cannot write " pa pn str_cat fail end
+                sb strbuf_free ls strlist_free
             end
-            ta @ tn @ str_free
+            ta tn str_free
         end
         # (the lock written again with what is still needed: NAME stays when
         # another dependency needs it; deps/ keeps only what the lock names)
-        pa @ pn @ 0 strlist_new sync-deps drop
-        pa @ pn @ path_dir
-        with da dn in
-            da @ dn @ "l2.lock" path_join lock-lines da @ dn @ "deps" path_join
-            with locks ea en in
-                ea @ en @ listdir
+        pa pn 0 strlist_new sync-deps drop
+        pa pn path_dir
+        let da dn in
+            da dn "l2.lock" path_join lock-lines da dn "deps" path_join
+            let locks ea en in
+                ea en listdir
                 with dl in
                     dl @ 0 < if dl 0 ! end
                     dl @ if dl @ dl_len else 0 end upto
                         dl @ swap dl_name
-                        2dup locks @ -rot triple-find 0 < if ea @ en @ 2swap path_join rm_tree drop else 2drop end
+                        2dup locks -rot triple-find 0 < if ea en 2swap path_join rm_tree drop else 2drop end
                     end
                     dl @ if dl @ dl_free end
                 end
             end
         end
-        "removed " na @ nn @ str_cat puts
+        "removed " na nn str_cat puts
     end
     0
 end
@@ -929,10 +929,10 @@ word cmd-debug
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--debug" strlist_push "-O0" strlist_push build-for-run not if 2drop 1 ret end
     "gdb" which not if 2drop 2drop "l2 debug: gdb is not installed" fail end
-    with ea en ga gn in
-        strlist_new ga @ gn @ strlist_push "-q" strlist_push "-ex" strlist_push "set debuginfod enabled off" strlist_push
+    let ea en ga gn in
+        strlist_new ga gn strlist_push "-q" strlist_push "-ex" strlist_push "set debuginfod enabled off" strlist_push
         "--args" strlist_push
-        ea @ en @ strlist_push g_rest @ append exec-list 1
+        ea en strlist_push g_rest @ append exec-list 1
     end
 end
 
@@ -942,8 +942,8 @@ word cmd-db
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--debug" strlist_push "-O0" strlist_push build-for-run not if 2drop 1 ret end
     "l2db" tool not if 2drop 2drop 1 ret end
-    with ea en da dn in
-        strlist_new da @ dn @ strlist_push ea @ en @ strlist_push g_rest @ append exec-list 1
+    let ea en da dn in
+        strlist_new da dn strlist_push ea en strlist_push g_rest @ append exec-list 1
     end
 end
 
@@ -953,12 +953,12 @@ end
 word cmd-cov
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--coverage" strlist_push build-for-run not if 2drop 1 ret end
-    with ea en in
-        ea @ en @ program run-list
+    let ea en in
+        ea en program run-list
         dup 0 != if int>str "l2 cov: the program exited with " 2swap str_cat puts else drop end
         "l2cov" tool not if 2drop 1 ret end
         # (L2_ROOT: the stdlib the report leaves out is this tree's)
-        cmd_new ea @ en @ cmd_arg "l2cov.out" cmd_arg "L2_ROOT" root cmd_env dup cmd_run swap cmd_free
+        cmd_new ea en cmd_arg "l2cov.out" cmd_arg "L2_ROOT" root cmd_env dup cmd_run swap cmd_free
     end
 end
 
@@ -968,20 +968,20 @@ end
 word cmd-prof
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--profile" strlist_push build-for-run not if 2drop 1 ret end
-    with ea en in
-        ea @ en @ program run-list
+    let ea en in
+        ea en program run-list
         dup 0 != if int>str "l2 prof: the program exited with " 2swap str_cat puts else drop end
         "l2prof" tool not if 2drop 1 ret end
-        strlist_new -rot strlist_push ea @ en @ strlist_push "l2prof.out" strlist_push run-list
+        strlist_new -rot strlist_push ea en strlist_push "l2prof.out" strlist_push run-list
     end
 end
 
 #cmd-compile [*, args | extra] -> [* | code]
 # The compiler on the file (or the project), the extra options first.
 word cmd-compile
-    with args extra in
-        args @ compiler-cmd args @ source-or-project
-        g_compiler @ da_clone g_file @ g_filen @ strlist_push extra @ append g_opts @ append g_rest @ append
+    let args extra in
+        args compiler-cmd args source-or-project
+        g_compiler @ da_clone g_file @ g_filen @ strlist_push extra append g_opts @ append g_rest @ append
         command g_cwd @ if g_cwd @ g_cwdn @ cmd_cwd end
         dup cmd_run swap cmd_free
     end
@@ -1041,15 +1041,15 @@ end
 #test-files [*, list, dir | dir_len] -> [* | list]
 # The .sl files in the directory, in name order.
 word test-files
-    with sl da dn in
-        da @ dn @ listdir
-        dup 0 < if drop sl @ ret end
+    let sl da dn in
+        da dn listdir
+        dup 0 < if drop sl ret end
         strlist_new swap
         with names dl in
             0
             while dup dl @ dl_len < do
                 dl @ over dl_name 2dup ".sl" ends_with? if
-                    da @ dn @ 2swap path_join names @ -rot strlist_push names swap !
+                    da dn 2swap path_join names @ -rot strlist_push names swap !
                 else
                     2drop
                 end
@@ -1057,7 +1057,7 @@ word test-files
             end
             drop
             names @ strlist_sort names swap !
-            sl @ names @ append
+            sl names @ append
         end
     end
 end
@@ -1065,38 +1065,38 @@ end
 #run-test [*, path | path_len] -> [* | failed]
 # Builds and runs one test: PASS or FAIL and why.
 word run-test
-    with pa pn in
-        pa @ pn @ str_copy g_filen! g_file! strlist_new g_opts! strlist_new g_rest! 0 g_cwd!
+    let pa pn in
+        pa pn str_copy g_filen! g_file! strlist_new g_opts! strlist_new g_rest! 0 g_cwd!
         strlist_new build-for-run not if
-            2drop "FAIL " pa @ pn @ str_cat " (does not compile)" str_cat puts 1 ret
+            2drop "FAIL " pa pn str_cat " (does not compile)" str_cat puts 1 ret
         end
         2dup cmd_new dup cmd_output
-        with ea en cmd oa on code in
-            cmd @ cmd_free
-            pa @ pn @ 3 - ".expected" str_cat
-            with xa xn in
-                xa @ xn @ is_file? if
-                    xa @ xn @ file_read drop oa @ on @ streq not if
-                        "FAIL " pa @ pn @ str_cat " (output differs from " str_cat xa @ xn @ path_base str_cat ")" str_cat
+        let ea en cmd oa on code in
+            cmd cmd_free
+            pa pn 3 - ".expected" str_cat
+            let xa xn in
+                xa xn is_file? if
+                    xa xn file_read drop oa on streq not if
+                        "FAIL " pa pn str_cat " (output differs from " str_cat xa xn path_base str_cat ")" str_cat
                         puts 1 ret
                     end
                 else
-                    code @ 0 != if
-                        "FAIL " pa @ pn @ str_cat " (exit code " str_cat code @ int>str str_cat ")" str_cat puts 1 ret
+                    code 0 != if
+                        "FAIL " pa pn str_cat " (exit code " str_cat code int>str str_cat ")" str_cat puts 1 ret
                     end
                 end
             end
-            "PASS " pa @ pn @ str_cat puts 0
+            "PASS " pa pn str_cat puts 0
         end
     end
 end
 
 #project-sl [*, name | name_len] -> [*, addr | len]
 word project-sl
-    with na nn in
-        "# " na @ nn @ str_cat ": the build settings (flags pragmas) and the program's root.
+    let na nn in
+        "# " na nn str_cat ": the build settings (flags pragmas) and the program's root.
 # `l2 build` compiles this file, `l2 run` builds and runs it.
-flags \"-o build/" str_cat na @ nn @ str_cat "\"
+flags \"-o build/" str_cat na nn str_cat "\"
 import src/main.sl
 " str_cat
     end
@@ -1104,12 +1104,12 @@ end
 
 #main-sl [*, name | name_len] -> [*, addr | len]
 word main-sl
-    with na nn in
+    let na nn in
         "import stdlib.sl
 
 #main [*] -> [* | code]
 word main
-    \"Hello from " na @ nn @ str_cat "!\" puts
+    \"Hello from " na nn str_cat "!\" puts
     0
 end
 " str_cat
@@ -1132,31 +1132,31 @@ end
 #write [*, dir, dir_len, name, name_len, text | text_len] -> [*]
 # Writes the file DIR/NAME.
 word write
-    with da dn na nn ta tn in
-        da @ dn @ na @ nn @ path_join ta @ tn @ file_write 0 < if
-            "l2 new: cannot write " da @ dn @ na @ nn @ path_join str_cat fail
+    let da dn na nn ta tn in
+        da dn na nn path_join ta tn file_write 0 < if
+            "l2 new: cannot write " da dn na nn path_join str_cat fail
         end
     end
 end
 
 #cmd-new [* | args] -> [* | code]
 word cmd-new
-    with args in
-        args @ strlist_len 1 != if "usage: l2 new NAME" fail end
-        args @ 0 strlist_get
-        with ta tn in
-            ta @ tn @ exists? if "l2 new: " ta @ tn @ str_cat " already exists" str_cat fail end
-            ta @ tn @ path_base
-            with na nn in
-                ta @ tn @ "src" path_join mkdir_p 0 < if "l2 new: cannot make " ta @ tn @ str_cat fail end
-                ta @ tn @ "tests" path_join mkdir_p drop
-                ta @ tn @ "project.sl" na @ nn @ project-sl write
-                ta @ tn @ "src/main.sl" na @ nn @ main-sl write
-                ta @ tn @ "tests/hello.sl" test-sl write
-                ta @ tn @ "tests/hello.expected" "5\n" write
-                ta @ tn @ ".gitignore" "build/\n" write
-                "created " ta @ tn @ str_cat ": project.sl, src/main.sl, tests/hello.sl" str_cat puts
-                "next: cd " ta @ tn @ str_cat " && l2 run" str_cat puts
+    let args in
+        args strlist_len 1 != if "usage: l2 new NAME" fail end
+        args 0 strlist_get
+        let ta tn in
+            ta tn exists? if "l2 new: " ta tn str_cat " already exists" str_cat fail end
+            ta tn path_base
+            let na nn in
+                ta tn "src" path_join mkdir_p 0 < if "l2 new: cannot make " ta tn str_cat fail end
+                ta tn "tests" path_join mkdir_p drop
+                ta tn "project.sl" na nn project-sl write
+                ta tn "src/main.sl" na nn main-sl write
+                ta tn "tests/hello.sl" test-sl write
+                ta tn "tests/hello.expected" "5\n" write
+                ta tn ".gitignore" "build/\n" write
+                "created " ta tn str_cat ": project.sl, src/main.sl, tests/hello.sl" str_cat puts
+                "next: cd " ta tn str_cat " && l2 run" str_cat puts
             end
         end
         0
@@ -1188,9 +1188,9 @@ end
 # A cell's name when the source gives none: a b c ... for inputs, x y z
 # ... for outputs (then v7, v8, ...), k counting from 0.
 word generic-name
-    with k out in
-        k @ 6 >= if "v" k @ 1 + int>str str_cat ret end
-        out @ if "xyzuvw" else "abcdef" end drop k @ + 1
+    let k out in
+        k 6 >= if "v" k 1 + int>str str_cat ret end
+        out if "xyzuvw" else "abcdef" end drop k + 1
     end
 end
 
@@ -1198,14 +1198,14 @@ end
 # An effect's side of n cells, the names of the list (bottom first):
 # [*], [* | a], [*, a, b | c].
 word side-text
-    with sb sl n in
-        n @ 0 == if sb @ "[*]" strbuf_append ret end
-        sb @ "[*" strbuf_append
-        n @ 1 - upto
-            sl @ swap strlist_get
-            with a an in ", " strbuf_append a @ an @ strbuf_append end
+    let sb sl n in
+        n 0 == if sb "[*]" strbuf_append ret end
+        sb "[*" strbuf_append
+        n 1 - upto
+            sl swap strlist_get
+            let a an in ", " strbuf_append a an strbuf_append end
         end
-        " | " strbuf_append sl @ n @ 1 - strlist_get strbuf_append "]" strbuf_append
+        " | " strbuf_append sl n 1 - strlist_get strbuf_append "]" strbuf_append
     end
 end
 
@@ -1214,14 +1214,14 @@ end
 # NAME`, after `inline` or not): the index after its name, -1 when they
 # do not.
 word def-start
-    with t na nn in
-        t @ strlist_len 2 < if -1 ret end
-        t @ 0 strlist_get "inline" streq if 1 else 0 end
-        with i in
-            i @ 1 + t @ strlist_len >= if -1 ret end
-            t @ i @ strlist_get 2dup "word" streq -rot ":asm" streq or not if -1 ret end
-            t @ i @ 1 + strlist_get na @ nn @ streq not if -1 ret end
-            i @ 2 +
+    let t na nn in
+        t strlist_len 2 < if -1 ret end
+        t 0 strlist_get "inline" streq if 1 else 0 end
+        let i in
+            i 1 + t strlist_len >= if -1 ret end
+            t i strlist_get 2dup "word" streq -rot ":asm" streq or not if -1 ret end
+            t i 1 + strlist_get na nn streq not if -1 ret end
+            i 2 +
         end
     end
 end
@@ -1231,29 +1231,29 @@ end
 # rest of its line, else its next line that is not blank or a comment
 # (empty when the line does not define NAME).
 word def-tokens
-    with ls at na nn in
-        ls @ at @ 1 - strlist_get split_ws strlist_new
+    let ls at na nn in
+        ls at 1 - strlist_get split_ws strlist_new
         with t out in
-            t @ na @ nn @ def-start
-            with from in
-                from @ 0 < if t @ strlist_free out @ ret end
-                from @ t @ strlist_len < if
-                    t @ strlist_len from @ - upto t @ swap from @ + strlist_get out @ -rot strlist_push out swap ! end
+            t @ na nn def-start
+            let from in
+                from 0 < if t @ strlist_free out @ ret end
+                from t @ strlist_len < if
+                    t @ strlist_len from - upto t @ swap from + strlist_get out @ -rot strlist_push out swap ! end
                     t @ strlist_free out @ ret
                 end
             end
             t @ strlist_free
-            at @
+            at
             with k in
                 begin
-                    k @ ls @ strlist_len >= if break end
-                    ls @ k @ strlist_get trim
-                    with a an in
-                        an @ 0 > if a @ c@ '#' != else 0 end if
-                            a @ an @ split_ws
-                            with u in
-                                u @ strlist_len upto u @ swap strlist_get out @ -rot strlist_push out swap ! end
-                                u @ strlist_free
+                    k @ ls strlist_len >= if break end
+                    ls k @ strlist_get trim
+                    let a an in
+                        an 0 > if a c@ '#' != else 0 end if
+                            a an split_ws
+                            let u in
+                                u strlist_len upto u swap strlist_get out @ -rot strlist_push out swap ! end
+                                u strlist_free
                             end
                             break
                         end
@@ -1290,8 +1290,8 @@ end
 #name-taken? [*, sl, addr | len] -> [* | flag]
 # The list holds the string.
 word name-taken?
-    with sl a n in
-        sl @ strlist_len upto sl @ swap strlist_get a @ n @ streq if 1 ret end end
+    let sl a n in
+        sl strlist_len upto sl swap strlist_get a n streq if 1 ret end end
         0
     end
 end
@@ -1301,26 +1301,26 @@ end
 # its body starts with (the top ones, when it binds fewer), others a b c
 # ..., its outputs x y z ... (out -1: it does not return, `[*]`).
 word effect-comment
-    with ls at na nn ni no in
-        ls @ at @ na @ nn @ def-tokens
-        with t in
-            t @ with-names strlist_new strlist_new
+    let ls at na nn ni no in
+        ls at na nn def-tokens
+        let t in
+            t with-names strlist_new strlist_new
             with wn ins outs in
-                wn @ strlist_len ni @ > if wn @ strlist_free strlist_new wn swap ! end
-                ni @ wn @ strlist_len - upto 0 generic-name ins @ -rot strlist_push ins swap ! end
+                wn @ strlist_len ni > if wn @ strlist_free strlist_new wn swap ! end
+                ni wn @ strlist_len - upto 0 generic-name ins @ -rot strlist_push ins swap ! end
                 wn @ strlist_len upto wn @ swap strlist_get ins @ -rot strlist_push ins swap ! end
                 # (the outputs' names not the inputs')
                 0
-                no @ 0 max upto
+                no 0 max upto
                     drop
                     while dup 1 generic-name ins @ -rot name-taken? do 1 + end
                     dup 1 generic-name outs @ -rot strlist_push outs swap ! 1 +
                 end
                 drop
-                64 strbuf_new "#" strbuf_append na @ nn @ strbuf_append " " strbuf_append
-                ins @ ni @ side-text " -> " strbuf_append outs @ no @ 0 max side-text
+                64 strbuf_new "#" strbuf_append na nn strbuf_append " " strbuf_append
+                ins @ ni side-text " -> " strbuf_append outs @ no 0 max side-text
                 strbuf_detach
-                t @ strlist_free wn @ strlist_free ins @ strlist_free outs @ strlist_free
+                t strlist_free wn @ strlist_free ins @ strlist_free outs @ strlist_free
             end
         end
     end
@@ -1330,17 +1330,17 @@ end
 # The comment block above the definition at line AT has a line starting
 # `#NAME ` (or `# NAME `).
 word commented-above?
-    with ls at na nn in
-        at @ 1 -
+    let ls at na nn in
+        at 1 -
         with k in
             begin
                 k @ 1 < if 0 ret end
-                ls @ k @ 1 - strlist_get trim
-                with a an in
-                    an @ 0 == if 0 ret end
-                    a @ c@ '#' != if 0 ret end
-                    a @ an @ "#" na @ nn @ str_cat " " str_cat starts_with? if 1 ret end
-                    a @ an @ "# " na @ nn @ str_cat " " str_cat starts_with? if 1 ret end
+                ls k @ 1 - strlist_get trim
+                let a an in
+                    an 0 == if 0 ret end
+                    a c@ '#' != if 0 ret end
+                    a an "#" na nn str_cat " " str_cat starts_with? if 1 ret end
+                    a an "# " na nn str_cat " " str_cat starts_with? if 1 ret end
                 end
                 k k @ 1 - !
             again
@@ -1364,20 +1364,20 @@ word effect-line
             f @ 1 strlist_get parse_int
             f @ 2 strlist_get 2dup "noreturn" streq if 2drop -1 1 else parse_int end
             f @ 0 strlist_get
-            with line lok ni iok no ook na nn in
-                lok @ iok @ and ook @ and not if f @ strlist_free cs @ ret end
-                line @ 1 < line @ ls @ strlist_len > or if f @ strlist_free cs @ ret end
-                at @ ls @ line @ block-top 8 * + @ if f @ strlist_free cs @ ret end
-                ls @ line @ 1 - strlist_get split_ws
-                with hd in
-                    hd @ na @ nn @ def-start 0 <
-                    hd @ strlist_free
+            let line lok ni iok no ook na nn in
+                lok iok and ook and not if f @ strlist_free cs @ ret end
+                line 1 < line ls @ strlist_len > or if f @ strlist_free cs @ ret end
+                at @ ls @ line block-top 8 * + @ if f @ strlist_free cs @ ret end
+                ls @ line 1 - strlist_get split_ws
+                let hd in
+                    hd na nn def-start 0 <
+                    hd strlist_free
                 end
                 if f @ strlist_free cs @ ret end
-                ls @ line @ na @ nn @ commented-above? if f @ strlist_free cs @ ret end
-                cs @ ls @ line @ na @ nn @ ni @ no @ effect-comment strlist_push
+                ls @ line na nn commented-above? if f @ strlist_free cs @ ret end
+                cs @ ls @ line na nn ni no effect-comment strlist_push
                 # (above the comment block the definition has, as the stdlib's are)
-                dup strlist_len at @ ls @ line @ block-top 8 * + swap !
+                dup strlist_len at @ ls @ line block-top 8 * + swap !
                 f @ strlist_free
             end
         end
@@ -1388,12 +1388,12 @@ end
 # The first line of the comment block just above line AT (AT when there
 # is none).
 word block-top
-    with ls at in
-        at @
+    let ls at in
+        at
         begin
             dup 1 <= if ret end
-            ls @ over 2 - strlist_get trim
-            with a an in an @ 0 > if a @ c@ '#' == else 0 end end
+            ls over 2 - strlist_get trim
+            let a an in an 0 > if a c@ '#' == else 0 end end
             not if ret end
             1 -
         again
@@ -1404,24 +1404,24 @@ end
 # The file's text with each comment of the list above its definition,
 # indented as the definition is.
 word effects-text
-    with ls at cs size in
-        size @ 1024 + strbuf_new
-        ls @ strlist_len upto
-            with i in
-                ls @ i @ strlist_get
-                with la ln in
-                    at @ i @ 1 + 8 * + @
-                    with ci in
-                        ci @ if
+    let ls at cs size in
+        size 1024 + strbuf_new
+        ls strlist_len upto
+            let i in
+                ls i strlist_get
+                let la ln in
+                    at i 1 + 8 * + @
+                    let ci in
+                        ci if
                             0
                             with k in
-                                while k @ ln @ < if la @ k @ + c@ dup 32 == swap 9 == or else 0 end do k k @ 1 + ! end
-                                la @ k @ strbuf_append
+                                while k @ ln < if la k @ + c@ dup 32 == swap 9 == or else 0 end do k k @ 1 + ! end
+                                la k @ strbuf_append
                             end
-                            cs @ ci @ 1 - strlist_get strbuf_append 10 strbuf_append_char
+                            cs ci 1 - strlist_get strbuf_append 10 strbuf_append_char
                         end
                     end
-                    la @ ln @ strbuf_append 10 strbuf_append_char
+                    la ln strbuf_append 10 strbuf_append_char
                 end
             end
         end
@@ -1449,11 +1449,11 @@ word effects-file
                     with at cs in
                         at @ ls @ strlist_len 1 + 8 * 0 memset_bytes
                         oa @ on @ lines
-                        with ol in
-                            ol @ strlist_len upto
-                                with i in ls @ at @ cs @ pa @ pn @ ol @ i @ strlist_get effect-line cs swap ! end
+                        let ol in
+                            ol strlist_len upto
+                                let i in ls @ at @ cs @ pa @ pn @ ol i strlist_get effect-line cs swap ! end
                             end
-                            ol @ strlist_free
+                            ol strlist_free
                         end
                         wr @ if
                             cs @ strlist_len if
@@ -1492,14 +1492,14 @@ end
 # l2 effects [--write] FILE...: the effect comments the definitions of
 # each file lack, from their inferred effects.
 word cmd-effects
-    with args in
-        args @ compiler-cmd
-        args @ "--write" take-flag
-        with wr in
-            args @ strlist_len 0 == if "usage: l2 effects [--write] FILE..." fail end
+    let args in
+        args compiler-cmd
+        args "--write" take-flag
+        let wr in
+            args strlist_len 0 == if "usage: l2 effects [--write] FILE..." fail end
             0
-            args @ strlist_len upto
-                args @ swap strlist_get wr @ -rot effects-file bor
+            args strlist_len upto
+                args swap strlist_get wr -rot effects-file bor
             end
         end
     end
@@ -1507,48 +1507,48 @@ end
 
 #dispatch [*, args, cmd | cmd_len] -> [* | code]
 word dispatch
-    with args ca cn in
-        ca @ cn @ "build" streq if args @ strlist_new cmd-compile ret end
-        ca @ cn @ "run" streq if args @ cmd-run ret end
-        ca @ cn @ "debug" streq if args @ cmd-debug ret end
-        ca @ cn @ "db" streq if args @ cmd-db ret end
-        ca @ cn @ "prof" streq if args @ cmd-prof ret end
-        ca @ cn @ "cov" streq if args @ cmd-cov ret end
-        ca @ cn @ "check" streq if args @ "--check" words cmd-compile ret end
-        ca @ cn @ "lint" streq if args @ "--lint --no-artifact" words cmd-compile ret end
-        ca @ cn @ "asm" streq if args @ "--emit-asm --annotate-asm -o -" words cmd-compile ret end
-        ca @ cn @ "ir" streq if args @ "--emit-ir" words cmd-compile ret end
-        ca @ cn @ "tokens" streq if args @ "--emit-tokens" words cmd-compile ret end
-        ca @ cn @ "test" streq if args @ cmd-test ret end
-        ca @ cn @ "new" streq if args @ cmd-new ret end
-        ca @ cn @ "add" streq if args @ cmd-add ret end
-        ca @ cn @ "deps" streq if args @ cmd-deps ret end
-        ca @ cn @ "update" streq if args @ cmd-update ret end
-        ca @ cn @ "remove" streq if args @ cmd-remove ret end
-        ca @ cn @ "fmt" streq if args @ "l2fmt" cmd-tool ret end
-        ca @ cn @ "effects" streq if args @ cmd-effects ret end
-        ca @ cn @ "stack" streq if
-            args @ strlist_len 2 != if "usage: l2 stack FILE WORD" fail end
-            strlist_new "--root" strlist_push root strlist_push "--stack" strlist_push args @ append
+    let args ca cn in
+        ca cn "build" streq if args strlist_new cmd-compile ret end
+        ca cn "run" streq if args cmd-run ret end
+        ca cn "debug" streq if args cmd-debug ret end
+        ca cn "db" streq if args cmd-db ret end
+        ca cn "prof" streq if args cmd-prof ret end
+        ca cn "cov" streq if args cmd-cov ret end
+        ca cn "check" streq if args "--check" words cmd-compile ret end
+        ca cn "lint" streq if args "--lint --no-artifact" words cmd-compile ret end
+        ca cn "asm" streq if args "--emit-asm --annotate-asm -o -" words cmd-compile ret end
+        ca cn "ir" streq if args "--emit-ir" words cmd-compile ret end
+        ca cn "tokens" streq if args "--emit-tokens" words cmd-compile ret end
+        ca cn "test" streq if args cmd-test ret end
+        ca cn "new" streq if args cmd-new ret end
+        ca cn "add" streq if args cmd-add ret end
+        ca cn "deps" streq if args cmd-deps ret end
+        ca cn "update" streq if args cmd-update ret end
+        ca cn "remove" streq if args cmd-remove ret end
+        ca cn "fmt" streq if args "l2fmt" cmd-tool ret end
+        ca cn "effects" streq if args cmd-effects ret end
+        ca cn "stack" streq if
+            args strlist_len 2 != if "usage: l2 stack FILE WORD" fail end
+            strlist_new "--root" strlist_push root strlist_push "--stack" strlist_push args append
             "l2lsp" cmd-tool ret
         end
-        ca @ cn @ "lsp" streq if
+        ca cn "lsp" streq if
             "l2lsp" tool not if 2drop 1 ret end
             strlist_new -rot strlist_push "--root" strlist_push root strlist_push
             l2s-path 2dup is_file? if
-                with pa pn in "--compiler" strlist_push pa @ pn @ strlist_push end
+                let pa pn in "--compiler" strlist_push pa pn strlist_push end
             else
                 2drop
             end
-            args @ append exec-list 1 ret
+            args append exec-list 1 ret
         end
-        ca @ cn @ "docs" streq if args @ "l2docs" cmd-tool ret end
-        ca @ cn @ "lev" streq if args @ "lev" cmd-tool ret end
-        ca @ cn @ "repl" streq if args @ "--repl" cmd-flag ret end
-        ca @ cn @ "explain" streq if args @ "--explain" cmd-flag ret end
-        ca @ cn @ "clean" streq if args @ "--clean" cmd-flag ret end
-        ca @ cn @ "version" streq if args @ "--version" cmd-flag ret end
-        "l2: unknown command '" ca @ cn @ str_cat "' (l2 help lists them)" str_cat eputs 2
+        ca cn "docs" streq if args "l2docs" cmd-tool ret end
+        ca cn "lev" streq if args "lev" cmd-tool ret end
+        ca cn "repl" streq if args "--repl" cmd-flag ret end
+        ca cn "explain" streq if args "--explain" cmd-flag ret end
+        ca cn "clean" streq if args "--clean" cmd-flag ret end
+        ca cn "version" streq if args "--version" cmd-flag ret end
+        "l2: unknown command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2
     end
 end
 
@@ -1556,15 +1556,15 @@ word main
     set-root
     argc 2 < if usage puts 0 ret end
     1 arg
-    with ca cn in
-        ca @ cn @ "-h" streq ca @ cn @ "--help" streq or ca @ cn @ "help" streq or if usage puts 0 ret end
+    let ca cn in
+        ca cn "-h" streq ca cn "--help" streq or ca cn "help" streq or if usage puts 0 ret end
         strlist_new 2
         with args i in
             while i @ argc < do
                 args @ i @ arg strlist_push args swap !
                 i i @ 1 + !
             end
-            args @ ca @ cn @ dispatch
+            args @ ca cn dispatch
         end
     end
 end

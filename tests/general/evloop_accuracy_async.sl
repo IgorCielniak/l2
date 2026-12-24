@@ -12,12 +12,12 @@ global t0
 word ms-since monotonic_ns t0 @ - 1000000 / end
 
 #within [*, ms, lo | hi] -> [* | flag]
-word within with x lo hi in x @ lo @ >= x @ hi @ < and end end
+word within let x lo hi in x lo >= x hi < and end end
 
 word sleeper
-    with ms in
-        ms @ async_sleep_ms
-        "task slept " write_buf ms @ puti cr
+    let ms in
+        ms async_sleep_ms
+        "task slept " write_buf ms puti cr
     end
 end
 

@@ -13,8 +13,8 @@ word pair  swap 1000 * + end      # a * 1000 + b
 callback long pair(int a, unsigned char b)
 
 word eight
-    with a b c d e f g h in
-        a @ b @ + c @ + d @ + e @ + f @ + g @ + h @ +
+    let a b c d e f g h in
+        a b + c + d + e + f + g + h +
     end
 end
 callback long eight(short a, bool b, int c, int d, int e, int f, int g, unsigned short h)

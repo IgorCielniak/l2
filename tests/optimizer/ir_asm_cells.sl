@@ -91,10 +91,10 @@ word rotated 7 >r rot_cells r> * - * end noinline
 
 #pressure [*, a, b | c] -> [* | v]
 word pressure
-    with a b c in
-        a @ 1 + b @ 2 * c @ 3 - a @ b @ * b @ c @ + a @ c @ bxor
-        a @ b @ + clobber_most
-        + + + + + + c @ *
+    let a b c in
+        a 1 + b 2 * c 3 - a b * b c + a c bxor
+        a b + clobber_most
+        + + + + + + c *
     end
 end noinline
 

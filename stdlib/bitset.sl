@@ -104,12 +104,12 @@ end
 # Combines b into a cell by cell with the quotation op [*, x | y] -> [* | z]
 # (over the cells both have).
 word __bitset_op
-    with a b op in
-        a @ __bitset_cells b @ __bitset_cells min upto
-            1 + dup a @ swap cell@ over b @ swap cell@ op @ qcall
-            a @ -rot cell!
+    let a b op in
+        a __bitset_cells b __bitset_cells min upto
+            1 + dup a swap cell@ over b swap cell@ op qcall
+            a -rot cell!
         end
-        a @
+        a
     end
 end
 

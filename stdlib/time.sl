@@ -165,13 +165,13 @@ word days_from_civil
     with y m d in
         m @ 2 <= if y y @ 1 - ! end
         y @ 400 floordiv
-        with era in
-            y @ era @ 400 * -
-            with yoe in
+        let era in
+            y @ era 400 * -
+            let yoe in
                 m @ 2 > if m @ 3 - else m @ 9 + end 153 * 2 + 5 / d @ + 1 -
-                with doy in
-                    yoe @ 365 * yoe @ 4 / + yoe @ 100 / - doy @ +
-                    era @ 146097 * + 719468 -
+                let doy in
+                    yoe 365 * yoe 4 / + yoe 100 / - doy +
+                    era 146097 * + 719468 -
                 end
             end
         end
@@ -183,20 +183,20 @@ end
 word civil_from_days
     719468 +
     dup 146097 floordiv
-    with z era in
-        z @ era @ 146097 * -
-        with doe in
-            doe @ doe @ 1460 / - doe @ 36524 / + doe @ 146096 / - 365 /
-            with yoe in
-                doe @ yoe @ 365 * yoe @ 4 / + yoe @ 100 / - -
-                with doy in
-                    doy @ 5 * 2 + 153 /
-                    with mp in
-                        mp @ 10 < if mp @ 3 + else mp @ 9 - end
-                        with m in
-                            yoe @ era @ 400 * + m @ 2 <= +
-                            m @
-                            doy @ mp @ 153 * 2 + 5 / - 1 +
+    let z era in
+        z era 146097 * -
+        let doe in
+            doe doe 1460 / - doe 36524 / + doe 146096 / - 365 /
+            let yoe in
+                doe yoe 365 * yoe 4 / + yoe 100 / - -
+                let doy in
+                    doy 5 * 2 + 153 /
+                    let mp in
+                        mp 10 < if mp 3 + else mp 9 - end
+                        let m in
+                            yoe era 400 * + m 2 <= +
+                            m
+                            doy mp 153 * 2 + 5 / - 1 +
                         end
                     end
                 end
@@ -216,9 +216,9 @@ end
 # The UTC date and time of a Unix time.
 word unix>utc
     dup 86400 floordiv
-    with t days in
-        days @ civil_from_days
-        t @ days @ 86400 * -
+    let t days in
+        days civil_from_days
+        t days 86400 * -
         dup 3600 / swap 3600 %
         dup 60 / swap 60 %
     end
@@ -227,9 +227,9 @@ end
 #utc>unix [*, year, month, day, hour, minute | second] -> [* | seconds]
 # The Unix time of a UTC date and time.
 word utc>unix
-    with h mi s in
+    let h mi s in
         days_from_civil 86400 *
-        h @ 3600 * + mi @ 60 * + s @ +
+        h 3600 * + mi 60 * + s +
     end
 end
 
@@ -239,15 +239,15 @@ end
 # always enough) and gives that text.
 word utc_format
     unix>utc
-    with buf y mo d h mi s in
-        buf @
-        y @ 0 < if dup 45 c! 1 + y @ neg else y @ end 4 10 swap uint>buf
-        dup 45 c! 1 + mo @ 2 10 swap uint>buf
-        dup 45 c! 1 + d @ 2 10 swap uint>buf
-        dup 32 c! 1 + h @ 2 10 swap uint>buf
-        dup 58 c! 1 + mi @ 2 10 swap uint>buf
-        dup 58 c! 1 + s @ 2 10 swap uint>buf
-        buf @ tuck -
+    let buf y mo d h mi s in
+        buf
+        y 0 < if dup 45 c! 1 + y neg else y end 4 10 swap uint>buf
+        dup 45 c! 1 + mo 2 10 swap uint>buf
+        dup 45 c! 1 + d 2 10 swap uint>buf
+        dup 32 c! 1 + h 2 10 swap uint>buf
+        dup 58 c! 1 + mi 2 10 swap uint>buf
+        dup 58 c! 1 + s 2 10 swap uint>buf
+        buf tuck -
     end
 end
 
@@ -299,12 +299,12 @@ end
 # Appends name i of a table of names 9 bytes each (spaces after a shorter
 # one dropped), at most max bytes of it.
 word __tm_name
-    with sb i names max in
-        names @ i @ 9 * +
+    let sb i names max in
+        names i 9 * +
         9
         while dup 0 > if 2dup + 1 - c@ 32 == else 0 end do 1 - end
-        max @ min
-        sb @ -rot strbuf_append
+        max min
+        sb -rot strbuf_append
     end
 end
 
@@ -317,13 +317,13 @@ word __tm_months "January  February March    April    May      June     July    
 #__tm_offset [*, sb, offset | colon] -> [* | sb]
 # Appends a UTC offset in seconds as +HHMM (+HH:MM when colon is nonzero).
 word __tm_offset
-    with sb off colon in
-        sb @ off @ 0 < if 45 else 43 end strbuf_append_char
-        off @ abs 60 /
-        with m in
-            m @ 60 / 2 __tm_num
-            colon @ if 58 strbuf_append_char end
-            m @ 60 % 2 __tm_num
+    let sb off colon in
+        sb off 0 < if 45 else 43 end strbuf_append_char
+        off abs 60 /
+        let m in
+            m 60 / 2 __tm_num
+            colon if 58 strbuf_append_char end
+            m 60 % 2 __tm_num
         end
     end
 end
@@ -414,10 +414,10 @@ end
 # The n decimal digits at addr + i, or -1 when the text is shorter or one
 # of them is not a digit.
 word __tm_digits
-    with a len i n in
-        i @ n @ + len @ > if -1 ret end
-        0 n @ upto
-            a @ i @ + + c@ 48 - dup 10 u< not if 2drop -1 ret end
+    let a len i n in
+        i n + len > if -1 ret end
+        0 n upto
+            a i + + c@ 48 - dup 10 u< not if 2drop -1 ret end
             swap 10 * +
         end
     end
@@ -429,55 +429,55 @@ end
 # offset +HH:MM (+HHMM, +HH); a time without one is UTC.  ok is 0 (and
 # seconds 0) for text of another form or fields out of range.
 word iso8601>unix
-    with a n in
-        a @ n @ 0 4 __tm_digits a @ n @ 5 2 __tm_digits a @ n @ 8 2 __tm_digits
+    let a n in
+        a n 0 4 __tm_digits a n 5 2 __tm_digits a n 8 2 __tm_digits
         0 0 0 0 10
         with y mo d h mi s off i in
-            n @ 10 < y @ 0 < or mo @ 1 < or mo @ 12 > or d @ 1 < or d @ 31 > or
-            a @ 4 + c@ 45 != or a @ 7 + c@ 45 != or if 0 0 ret end
+            n 10 < y @ 0 < or mo @ 1 < or mo @ 12 > or d @ 1 < or d @ 31 > or
+            a 4 + c@ 45 != or a 7 + c@ 45 != or if 0 0 ret end
             # the day must exist in its month
             y @ mo @ d @ days_from_civil civil_from_days d @ != nip nip if 0 0 ret end
-            i @ n @ < if
-                a @ i @ + c@ dup 84 == over 116 == or swap 32 == or not if 0 0 ret end
-                a @ n @ 11 2 __tm_digits h swap !
-                a @ n @ 14 2 __tm_digits mi swap !
-                n @ 16 < h @ 0 < or h @ 23 > or mi @ 0 < or mi @ 59 > or
-                a @ 13 + c@ 58 != or if 0 0 ret end
+            i @ n < if
+                a i @ + c@ dup 84 == over 116 == or swap 32 == or not if 0 0 ret end
+                a n 11 2 __tm_digits h swap !
+                a n 14 2 __tm_digits mi swap !
+                n 16 < h @ 0 < or h @ 23 > or mi @ 0 < or mi @ 59 > or
+                a 13 + c@ 58 != or if 0 0 ret end
                 i 16 !
-                i @ n @ < if a @ i @ + c@ 58 == else 0 end if
-                    a @ n @ 17 2 __tm_digits s swap !
+                i @ n < if a i @ + c@ 58 == else 0 end if
+                    a n 17 2 __tm_digits s swap !
                     s @ 0 < s @ 60 > or if 0 0 ret end
                     i 19 !
-                    i @ n @ < if a @ i @ + c@ dup 46 == swap 44 == or else 0 end if
+                    i @ n < if a i @ + c@ dup 46 == swap 44 == or else 0 end if
                         i 1 +!
-                        i @ n @ < if a @ i @ + c@ 48 - 10 u< else 0 end not if 0 0 ret end
-                        while i @ n @ < if a @ i @ + c@ 48 - 10 u< else 0 end do i 1 +! end
+                        i @ n < if a i @ + c@ 48 - 10 u< else 0 end not if 0 0 ret end
+                        while i @ n < if a i @ + c@ 48 - 10 u< else 0 end do i 1 +! end
                     end
                 end
-                i @ n @ < if
-                    a @ i @ + c@
+                i @ n < if
+                    a i @ + c@
                     dup 90 == over 122 == or if
                         drop i 1 +!
                     elif dup 43 == over 45 == or if
                         45 == if -1 else 1 end
-                        with sign in
-                            a @ n @ i @ 1 + 2 __tm_digits
+                        let sign in
+                            a n i @ 1 + 2 __tm_digits
                             dup 0 < over 23 > or if drop 0 0 ret end
                             3600 * off swap !
                             i 3 +!
-                            i @ n @ < if a @ i @ + c@ 58 == if i 1 +! end end
-                            i @ n @ < if
-                                a @ n @ i @ 2 __tm_digits
+                            i @ n < if a i @ + c@ 58 == if i 1 +! end end
+                            i @ n < if
+                                a n i @ 2 __tm_digits
                                 dup 0 < over 59 > or if drop 0 0 ret end
                                 60 * off swap +! i 2 +!
                             end
-                            off @ sign @ * off swap !
+                            off @ sign * off swap !
                         end
                     else
                         drop 0 0 ret
                     end
                 end
-                i @ n @ != if 0 0 ret end
+                i @ n != if 0 0 ret end
             end
             y @ mo @ d @ h @ mi @ s @ utc>unix off @ - 1
         end

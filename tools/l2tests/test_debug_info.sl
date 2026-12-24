@@ -59,7 +59,7 @@ end
 #subprograms [*, exe | exe_len] -> [* | sl]
 # The names of .debug_info's subprograms (readelf --debug-dump=info).
 word subprograms
-    with e en in "readelf" "--debug-dump=info" e @ en @ tool end
+    let e en in "readelf" "--debug-dump=info" e en tool end
     "DW_AT_name\\s*:\\s*(?:\\(indirect string, offset: 0x[0-9a-f]+\\): )?(\\S+)" 0 1 find-groups
 end
 
@@ -72,28 +72,28 @@ end
 #first [*, sl | n] -> [*, addr | len]
 # The list's first n strings joined by spaces (all when it has fewer).
 word first
-    with sl n in
+    let sl n in
         ""
-        sl @ strlist_len n @ min upto
+        sl strlist_len n min upto
             dup if >r " " str_cat r> end
-            sl @ swap strlist_get str_cat
+            sl swap strlist_get str_cat
         end
     end
 end
 
 test-each "the text as recorded" ( "deep" "-O0" ) ( "deep" "-O3" ) ( "regs" "-O0" ) ( "regs" "-O3" ) ( "ccall" "-O0" ) ( "ccall" "-O3" ) ( "lines" "-O0" ) ( "lines" "-O3" )
     require-binutils
-    with nm nmn lv lvn in
+    let nm nmn lv lvn in
         compiler-path 2dup "the compiler under test" require
-        with c cn in
-            nm @ nmn @ source
-            with src srcn in
-                c @ cn @ src @ srcn @ nm @ nmn @ ".asm" str_cat scratch-path
-                "--crash-handler " lv @ lvn @ str_cat " --emit-asm" str_cat build-in
-                nm @ nmn @ ".asm" str_cat read-scratch dwarf-text
-                with a an in
-                    an @ 0 assert>
-                    "test_debug_info" nm @ nmn @ " " str_cat lv @ lvn @ str_cat a @ an @ golden
+        let c cn in
+            nm nmn source
+            let src srcn in
+                c cn src srcn nm nmn ".asm" str_cat scratch-path
+                "--crash-handler " lv lvn str_cat " --emit-asm" str_cat build-in
+                nm nmn ".asm" str_cat read-scratch dwarf-text
+                let a an in
+                    an 0 assert>
+                    "test_debug_info" nm nmn " " str_cat lv lvn str_cat a an golden
                 end
             end
         end
@@ -104,8 +104,8 @@ end
 # readelf's hex dump of the section, or "" when the file has none (no
 # "Hex dump" in what readelf prints).
 word hex-dump
-    with e en s sn in
-        "readelf" "-x " s @ sn @ str_cat e @ en @ tool
+    let e en s sn in
+        "readelf" "-x " s sn str_cat e en tool
         2dup "Hex dump" contains? not if 2drop "" end
     end
 end
@@ -114,12 +114,12 @@ end
 # Appends "SECTION=LENGTH" (the length of its hex dump) to the text, after
 # a space when it is not empty, when the file has the section.
 word __sec
-    with e en s sn in
-        e @ en @ s @ sn @ hex-dump nip
+    let e en s sn in
+        e en s sn hex-dump nip
         dup if
-            with l in
+            let l in
                 dup if " " str_cat end
-                s @ sn @ str_cat "=" str_cat l @ int>s str_cat
+                s sn str_cat "=" str_cat l int>s str_cat
             end
         else drop end
     end
@@ -130,8 +130,8 @@ end
 # .debug_line, joined by spaces (in that order), each with the length of
 # its dump: ".debug_info=1234 ...".
 word dwarf-sections
-    with e en in
-        "" e @ en @ ".debug_info" __sec e @ en @ ".debug_abbrev" __sec e @ en @ ".debug_line" __sec
+    let e en in
+        "" e en ".debug_info" __sec e en ".debug_abbrev" __sec e en ".debug_line" __sec
     end
 end
 
@@ -139,10 +139,10 @@ end
 # A dwarf-sections text without the lengths.
 word names-of
     32 split_char
-    with sl in
+    let sl in
         ""
-        sl @ strlist_len upto
-            sl @ swap strlist_get 61 str_cut drop 2drop
+        sl strlist_len upto
+            sl swap strlist_get 61 str_cut drop 2drop
             2swap dup if " " str_cat end 2swap str_cat
         end
     end
@@ -152,10 +152,10 @@ end
 # Whether the list holds each word of NAMES (a string, split at spaces).
 word has-all?
     32 split_char
-    with sl want in
+    let sl want in
         1
-        want @ strlist_len upto
-            want @ swap strlist_get sl @ -rot strlist_has? and
+        want strlist_len upto
+            want swap strlist_get sl -rot strlist_has? and
         end
     end
 end
@@ -221,11 +221,11 @@ end
 # names of its DWARF sections and their relocation sections (readelf -S),
 # sorted, joined by spaces.
 word obj-sections
-    with c cn s sn b bn in
-        "lines_" c @ cn @ path_base str_cat "_" str_cat b @ bn @ str_cat ".o" str_cat scratch-path
-        with obj objn in
-            c @ cn @ s @ sn @ obj @ objn @ "--crash-handler --artifact obj --backend " b @ bn @ str_cat build-in
-            "readelf" "-S -W" obj @ objn @ tool
+    let c cn s sn b bn in
+        "lines_" c cn path_base str_cat "_" str_cat b bn str_cat ".o" str_cat scratch-path
+        let obj objn in
+            c cn s sn obj objn "--crash-handler --artifact obj --backend " b bn str_cat build-in
+            "readelf" "-S -W" obj objn tool
             "\\] (\\.(?:rela\\.)?debug_\\w+)" 0 1 find-groups strlist_sort show
         end
     end
@@ -236,12 +236,12 @@ test "the object's sections"
     # their relocations ld applies (--artifact obj).
     require-binutils
     debug-compilers "lines" source
-    with cs src srcn in
-        cs @ strlist_len upto
-            cs @ swap strlist_get
-            with c cn in
-                c @ cn @ src @ srcn @ "native" obj-sections
-                c @ cn @ src @ srcn @ "nasm" obj-sections
+    let cs src srcn in
+        cs strlist_len upto
+            cs swap strlist_get
+            let c cn in
+                c cn src srcn "native" obj-sections
+                c cn src srcn "nasm" obj-sections
                 assert-str=
             end
         end
@@ -252,30 +252,30 @@ test-each "a subprogram for every word" ( "-O0" ) ( "-O3" )
     # A subprogram for each word's code: its w_ body and, at -O3, its
     # register body (wr_), both named as the word.
     require-binutils
-    with lv lvn in
+    let lv lvn in
         debug-compilers "regs" source
-        with cs src srcn in
-            cs @ strlist_len upto
-                cs @ swap strlist_get
-                with c cn in
-                    "regs_" c @ cn @ path_base str_cat scratch-path
-                    with exe exen in
-                        c @ cn @ src @ srcn @ exe @ exen @ "--crash-handler " lv @ lvn @ str_cat build-in
-                        exe @ exen @ subprograms
-                        "nm" "" exe @ exen @ tool " [tT] wr?_(\\w+)$" REGEX_MULTILINE 1 find-groups
-                        with names words in
-                            words @ strlist_len 0 assert>
-                            words @ strlist_len upto
-                                words @ swap strlist_get
-                                2dup names @ -rot strlist_has? if 2drop else
-                                    "no subprogram " 2swap str_cat " in: " str_cat names @ show str_cat fail-test
+        let cs src srcn in
+            cs strlist_len upto
+                cs swap strlist_get
+                let c cn in
+                    "regs_" c cn path_base str_cat scratch-path
+                    let exe exen in
+                        c cn src srcn exe exen "--crash-handler " lv lvn str_cat build-in
+                        exe exen subprograms
+                        "nm" "" exe exen tool " [tT] wr?_(\\w+)$" REGEX_MULTILINE 1 find-groups
+                        let names words in
+                            words strlist_len 0 assert>
+                            words strlist_len upto
+                                words swap strlist_get
+                                2dup names -rot strlist_has? if 2drop else
+                                    "no subprogram " 2swap str_cat " in: " str_cat names show str_cat fail-test
                                 end
                             end
-                            names @ strlist_len upto
-                                names @ swap strlist_get
-                                with a n in
-                                    a @ n @ "w_" starts_with? a @ n @ "wr_" starts_with? or a @ n @ "L_" starts_with? or
-                                    if "an internal label named: " a @ n @ str_cat fail-test end
+                            names strlist_len upto
+                                names swap strlist_get
+                                let a n in
+                                    a n "w_" starts_with? a n "wr_" starts_with? or a n "L_" starts_with? or
+                                    if "an internal label named: " a n str_cat fail-test end
                                 end
                             end
                         end
@@ -326,20 +326,20 @@ test-each "gdb's break WORD" ( "--debug -O0" ) ( "--crash-handler -O3" )
                     with exe exen in
                         c @ cn @ src @ srcn @ exe @ exen @ f @ fn @ build-in
                         exe @ exen @ "break d2\nrun\np/x $pc\nbt" gdb-out
-                        with o on in
-                            o @ on @ pcs
+                        let o on in
+                            o on pcs
                             dup strlist_len 0 == if "gdb printed no $pc" fail-test end
                             dup strlist_len 1 - strlist_get parse_int drop
                             # (the entries of w_d2 and wr_d2)
                             "nm" "" exe @ exen @ tool "^([0-9a-f]+) [tT] wr?_d2$" REGEX_MULTILINE 1 find-groups
-                            with pc entries in
+                            let pc entries in
                                 0
-                                entries @ strlist_len upto
-                                    entries @ swap strlist_get parse_hex drop pc @ == or
+                                entries strlist_len upto
+                                    entries swap strlist_get parse_hex drop pc == or
                                 end
                                 assert-true
                             end
-                            o @ on @ frame-names 3 first "d2 d1 main" assert-str=
+                            o on frame-names 3 first "d2 d1 main" assert-str=
                         end
                     end
                 end
@@ -365,22 +365,22 @@ test-each "gdb's source lines" ( "-O0" ) ( "-O3" ) ( "-O0 --backend nasm" )
                         exe @ exen @
                         "break lines.sl:12\nrun\ninfo line *$pc\nstep\ninfo line *$pc\nstep\ninfo line *$pc\nfinish\ninfo line *$pc\nnext\ninfo line *$pc\nbt\nlist 2,4"
                         gdb-out
-                        with o on in
+                        let o on in
                             # (12 in main; step into sumsq at 6, into sq at 3;
                             # finish back in sumsq at 7 (the call ended 6), next
                             # to 8)
-                            o @ on @ "^Line (\\d+) of \"\\S*lines\\.sl\"" REGEX_MULTILINE 1 find-groups show
+                            o on "^Line (\\d+) of \"\\S*lines\\.sl\"" REGEX_MULTILINE 1 find-groups show
                             "12 6 3 7 8" assert-str=
-                            o @ on @ frame-names 3 first "sumsq main _start" assert-str=
-                            o @ on @ "dup *" assert-contains
+                            o on frame-names 3 first "sumsq main _start" assert-str=
+                            o on "dup *" assert-contains
                         end
                         # (break at a word's name and its file's line agree)
                         exe @ exen @ "break sq\nbreak lines.sl:3\ninfo breakpoints" gdb-out
                         "^\\d+\\s+breakpoint\\s+keep\\s+y\\s+(0x[0-9a-f]+)" REGEX_MULTILINE 1 find-groups
-                        with bp in
-                            bp @ strlist_len 2 assert=
-                            bp @ strlist_len 2 == if
-                                bp @ 0 strlist_get bp @ 1 strlist_get assert-str=
+                        let bp in
+                            bp strlist_len 2 assert=
+                            bp strlist_len 2 == if
+                                bp 0 strlist_get bp 1 strlist_get assert-str=
                             end
                         end
                     end

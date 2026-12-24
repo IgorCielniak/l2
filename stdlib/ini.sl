@@ -23,11 +23,11 @@ import arr.sl
 #__ini_find [*, ini, sa, sn, ka | kn] -> [* | entry]
 # The entry of the section's key, or 0.
 word __ini_find
-    with ini sa sn ka kn in
-        0 ini @ da_len upto
-            ini @ swap da_get
-            dup @ over 8 + @ sa @ sn @ streq
-            over 16 + @ 2 pick 24 + @ ka @ kn @ streq and
+    let ini sa sn ka kn in
+        0 ini da_len upto
+            ini swap da_get
+            dup @ over 8 + @ sa sn streq
+            over 16 + @ 2 pick 24 + @ ka kn streq and
             if nip break end
             drop
         end
@@ -48,8 +48,8 @@ word ini_len da_len end
 #ini_entry [*, ini | i] -> [*, sa, sn, ka, kn, va | vn]
 # Entry i: its section, key and value.
 word ini_entry
-    da_get with e in
-        e @ @ e @ 8 + @ e @ 16 + @ e @ 24 + @ e @ 32 + @ e @ 40 + @
+    da_get let e in
+        e @ e 8 + @ e 16 + @ e 24 + @ e 32 + @ e 40 + @
     end
 end
 
@@ -69,28 +69,28 @@ end
 #__ini_put [*, entry, offset, addr | len] -> [*]
 # Stores a copy of the string in the entry's cells at offset.
 word __ini_put
-    str_copy with e off a n in
-        e @ off @ + a @ !
-        e @ off @ + 8 + n @ !
+    str_copy let e off a n in
+        e off + a !
+        e off + 8 + n !
     end
 end
 
 #__ini_set [*, ini, sa, sn, ka, kn, va | vn] -> [*, ini | entry]
 # Sets the key (copies of the strings) and gives its entry.
 word __ini_set
-    with ini sa sn ka kn va vn in
-        ini @ sa @ sn @ ka @ kn @ __ini_find
+    let ini sa sn ka kn va vn in
+        ini sa sn ka kn __ini_find
         dup if
             dup 32 + @ over 40 + @ str_free
-            dup 32 va @ vn @ __ini_put
-            ini @ swap ret
+            dup 32 va vn __ini_put
+            ini swap ret
         end
         drop
         48 halloc
-        dup 0 sa @ sn @ __ini_put
-        dup 16 ka @ kn @ __ini_put
-        dup 32 va @ vn @ __ini_put
-        ini @ over da_push swap
+        dup 0 sa sn __ini_put
+        dup 16 ka kn __ini_put
+        dup 32 va vn __ini_put
+        ini over da_push swap
     end
 end
 
@@ -106,41 +106,41 @@ end
 # and 0, or the number of the first line that is none of the forms (from
 # 1; the lines before it are read).
 word ini_parse
-    with a n in
+    let a n in
         16 da_new "" str_copy 0 0 1 0
         with ini sa sn last pos line res in
             begin
-                pos @ n @ >= if break end
-                a @ pos @ + n @ pos @ - 10 index_of_byte dup 0 < if drop n @ pos @ - end
-                a @ pos @ + swap
+                pos @ n >= if break end
+                a pos @ + n pos @ - 10 index_of_byte dup 0 < if drop n pos @ - end
+                a pos @ + swap
                 pos over pos @ + 1 + !
                 2dup trim
-                with ra rn ta tn in
-                    ta @ tn @ __ini_skip? not if
-                        ta @ ra @ > last @ 0 != and if
+                let ra rn ta tn in
+                    ta tn __ini_skip? not if
+                        ta ra > last @ 0 != and if
                             # an indented line: the last value goes on
                             last @ 32 + @ last @ 40 + @
-                            with va vn in
-                                vn @ tn @ + 2 + strbuf_new
-                                va @ vn @ strbuf_append 10 strbuf_append_char
-                                ta @ tn @ strbuf_append strbuf_detach
-                                va @ vn @ str_free
+                            let va vn in
+                                vn tn + 2 + strbuf_new
+                                va vn strbuf_append 10 strbuf_append_char
+                                ta tn strbuf_append strbuf_detach
+                                va vn str_free
                                 last @ 40 + swap ! last @ 32 + swap !
                             end
-                        elif ta @ c@ 91 == if
-                            ta @ tn @ + 1 - c@ 93 != tn @ 2 < or if res line @ ! break end
+                        elif ta c@ 91 == if
+                            ta tn + 1 - c@ 93 != tn 2 < or if res line @ ! break end
                             sa @ sn @ str_free
-                            ta @ 1 + tn @ 2 - trim str_copy sn swap ! sa swap !
+                            ta 1 + tn 2 - trim str_copy sn swap ! sa swap !
                             last 0 !
                         else
-                            ta @ tn @ 61 index_of_byte ta @ tn @ 58 index_of_byte
+                            ta tn 61 index_of_byte ta tn 58 index_of_byte
                             2dup 0 < swap 0 < and if 2drop res line @ ! break end
                             # the first of = and :
                             over 0 < if nip else dup 0 >= if min else drop end end
-                            with eq in
+                            let eq in
                                 ini @ sa @ sn @
-                                ta @ eq @ trim
-                                ta @ eq @ + 1 + tn @ eq @ - 1 - trim
+                                ta eq trim
+                                ta eq + 1 + tn eq - 1 - trim
                                 __ini_set last swap ! ini swap !
                             end
                         end

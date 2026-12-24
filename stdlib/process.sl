@@ -156,11 +156,11 @@ word execve syscall.execve end
 # Waits for a child (pid -1: any child; options WNOHANG or 0): its pid (or
 # 0 with WNOHANG when none ended, or a negative errno) and its wait status.
 word waitpid
-    with pid opts in
+    let pid opts in
         __proc_scratch 16 + 0 !
         -4
         while dup -4 == do
-            drop pid @ __proc_scratch 16 + opts @ 0 syscall.wait4
+            drop pid __proc_scratch 16 + opts 0 syscall.wait4
         end
         __proc_scratch 16 + @ 4294967295 band
     end
@@ -206,12 +206,12 @@ word pidfd_open 0 syscall.pidfd_open end
 # its exit code; a negative errno.
 word pidfd_reap
     tls TLS_SIGINFO +
-    with fd info in
-        3 fd @ info @ 4 0 syscall.waitid
+    let fd info in
+        3 fd info 4 0 syscall.waitid
         ?ret
         drop
         # si_code: 1 exited, else ended by the signal si_status
-        info @ 8 + i32@ 1 == if info @ 24 + i32@ else info @ 24 + i32@ 128 + end
+        info 8 + i32@ 1 == if info 24 + i32@ else info 24 + i32@ 128 + end
     end
 end
 
@@ -222,10 +222,10 @@ end
 #cmd_arg [*, cmd, addr | len] -> [* | cmd]
 # Adds an argument.
 word cmd_arg
-    with cmd a n in
-        cmd @ @ a @ n @ strbuf_append 0 strbuf_append_char drop
-        cmd @ 8 + dup @ 1 + !
-        cmd @
+    let cmd a n in
+        cmd @ a n strbuf_append 0 strbuf_append_char drop
+        cmd 8 + dup @ 1 + !
+        cmd
     end
 end
 
@@ -259,13 +259,13 @@ end
 #__cmd_env_add [*, cmd, name_addr, name_len, value_addr, value_len | set] -> [* | cmd]
 # Adds an environment change: NAME=value when set is nonzero, else NAME.
 word __cmd_env_add
-    with cmd na nn va vn set in
-        cmd @ 16 + @ 0 == if cmd @ 16 + 64 strbuf_new ! end
-        cmd @ 16 + @ na @ nn @ strbuf_append
-        set @ if 61 strbuf_append_char va @ vn @ strbuf_append end
-        0 strbuf_append_char cmd @ 16 + swap !
-        cmd @ 24 + 1 +!
-        cmd @
+    let cmd na nn va vn set in
+        cmd 16 + @ 0 == if cmd 16 + 64 strbuf_new ! end
+        cmd 16 + @ na nn strbuf_append
+        set if 61 strbuf_append_char va vn strbuf_append end
+        0 strbuf_append_char cmd 16 + swap !
+        cmd 24 + 1 +!
+        cmd
     end
 end
 
@@ -282,12 +282,12 @@ word cmd_unset_env 0 0 0 __cmd_env_add end
 # Replaces the strbuf at cmd + offset with a NUL-terminated copy of the
 # bytes.
 word __cmd_set_field
-    with cmd off a n in
-        cmd @ off @ + __cmd_free_field
-        n @ 1 + strbuf_new a @ n @ strbuf_append 0 strbuf_append_char
+    let cmd off a n in
+        cmd off + __cmd_free_field
+        n 1 + strbuf_new a n strbuf_append 0 strbuf_append_char
         dup 8 + dup @ 1 - !
-        cmd @ off @ + swap !
-        cmd @
+        cmd off + swap !
+        cmd
     end
 end
 
@@ -321,16 +321,16 @@ end
 # A NULL-terminated array pointing to the command's strings (free it with
 # hfree).
 word _cmd_argv
-    with cmd in
-        cmd @ 8 + @ 1 + 8 * halloc
-        cmd @ @ strbuf_data
-        cmd @ 8 + @ for
+    let cmd in
+        cmd 8 + @ 1 + 8 * halloc
+        cmd @ strbuf_data
+        cmd 8 + @ for
             # [argv s]: store s, skip past its NUL
-            2dup swap cmd @ 8 + @ r@ - 8 * + swap !
+            2dup swap cmd 8 + @ r@ - 8 * + swap !
             dup strlen + 1 +
         end
         drop
-        dup cmd @ 8 + @ 8 * + 0 !
+        dup cmd 8 + @ 8 * + 0 !
     end
 end
 
@@ -338,10 +338,10 @@ end
 # 1 when the C string names an executable regular file (not a directory).
 word __cmd_runnable?
     dup 1 syscall.access 0 == if
-        144 halloc with st in
-            st @ syscall.stat 0 ==
-            st @ 24 + @ 61440 band 32768 == and
-            st @ hfree
+        144 halloc let st in
+            st syscall.stat 0 ==
+            st 24 + @ 61440 band 32768 == and
+            st hfree
         end
     else
         drop 0
@@ -356,10 +356,10 @@ end
 # is 0 and addr and len are 0 (the current directory is searched only
 # when PATH names it).
 word which
-    with prog n in
-        n @ 0 == if 0 0 0 ret end
-        prog @ n @ 47 index_of_byte 0 >= if
-            n @ 1 + strbuf_new prog @ n @ strbuf_append 0 strbuf_append_char
+    let prog n in
+        n 0 == if 0 0 0 ret end
+        prog n 47 index_of_byte 0 >= if
+            n 1 + strbuf_new prog n strbuf_append 0 strbuf_append_char
             dup strbuf_data __cmd_runnable? if
                 strbuf_detach 1 - 1
             else
@@ -371,18 +371,18 @@ word which
         with dirs dn in
             begin
                 dirs @ dn @ 58 index_of_byte dup 0 < if drop dn @ end
-                with len in
+                let len in
                     64 strbuf_new
-                    len @ 0 == if "." else dirs @ len @ end strbuf_append
-                    47 strbuf_append_char prog @ n @ strbuf_append
+                    len 0 == if "." else dirs @ len end strbuf_append
+                    47 strbuf_append_char prog n strbuf_append
                     0 strbuf_append_char
                     dup strbuf_data __cmd_runnable? if
                         strbuf_detach 1 - 1 ret
                     end
                     strbuf_free
-                    len @ dn @ >= if 0 0 0 ret end
-                    dirs dirs @ len @ + 1 + !
-                    dn dn @ len @ - 1 - !
+                    len dn @ >= if 0 0 0 ret end
+                    dirs dirs @ len + 1 + !
+                    dn dn @ len - 1 - !
                 end
             again
         end
@@ -394,11 +394,11 @@ end
 # itself when it has a '/', else what which finds; 0 when it finds none.
 word _cmd_path
     @ strbuf_data dup strlen
-    with prog n in
-        prog @ n @ 47 index_of_byte 0 >= n @ 0 == or if
-            n @ 1 + strbuf_new prog @ n @ strbuf_append strbuf_detach drop ret
+    let prog n in
+        prog n 47 index_of_byte 0 >= n 0 == or if
+            n 1 + strbuf_new prog n strbuf_append strbuf_detach drop ret
         end
-        prog @ n @ which if drop else 2drop 0 end
+        prog n which if drop else 2drop 0 end
     end
 end
 
@@ -413,15 +413,15 @@ end
 # 1 when an environment change, from index `from` on, names the variable
 # of the C string cstr (NAME=value or NAME).
 word __cmd_changed?
-    with cmd e from in
-        e @ __cmd_name_len
-        cmd @ 16 + @ strbuf_data
+    let cmd e from in
+        e __cmd_name_len
+        cmd 16 + @ strbuf_data
         0
-        cmd @ 24 + @ upto
+        cmd 24 + @ upto
             with k p found i in
-                found @ 0 == i @ from @ >= and if
+                found @ 0 == i @ from >= and if
                     p @ __cmd_name_len k @ == if
-                        p @ e @ k @ memeq if 1 found swap ! end
+                        p @ e k @ memeq if 1 found swap ! end
                     end
                 end
                 k @ p @ dup strlen + 1 + found @
@@ -435,30 +435,30 @@ end
 # The environment for the command: the program's, or with the changes a
 # new NULL-terminated array (free it with hfree when it is not envp).
 word _cmd_envp
-    with cmd in
-        cmd @ 24 + @ 0 == if envp ret end
+    let cmd in
+        cmd 24 + @ 0 == if envp ret end
         0 envp while dup @ do 8 + swap 1 + swap end drop
-        cmd @ 24 + @ + 1 + cells halloc
+        cmd 24 + @ + 1 + cells halloc
         0
         with out n in
             # the program's variables no change names
             envp
             while dup @ do
-                cmd @ over @ 0 __cmd_changed? not if
+                cmd over @ 0 __cmd_changed? not if
                     dup @ out @ n @ cells + swap ! n 1 +!
                 end
                 8 +
             end
             drop
             # the variables set (each the last change of its name)
-            cmd @ 16 + @ strbuf_data
-            cmd @ 24 + @ upto
-                with p i in
-                    p @ dup strlen 61 index_of_byte 0 >=
-                    cmd @ p @ i @ 1 + __cmd_changed? not and if
-                        out @ n @ cells + p @ ! n 1 +!
+            cmd 16 + @ strbuf_data
+            cmd 24 + @ upto
+                let p i in
+                    p dup strlen 61 index_of_byte 0 >=
+                    cmd p i 1 + __cmd_changed? not and if
+                        out @ n @ cells + p ! n 1 +!
                     end
-                    p @ dup strlen + 1 +
+                    p dup strlen + 1 +
                 end
             end
             drop
@@ -475,10 +475,10 @@ word __cmd_stdin_fd
     40 + @ dup 0 == if drop -1 ret end
     "l2-stdin" drop 1 syscall.memfd_create
     dup 0 < if nip drop -1 ret end
-    with sb fd in
-        fd @ sb @ strbuf_str write_all drop
-        fd @ 0 0 syscall.lseek drop
-        fd @
+    let sb fd in
+        fd sb strbuf_str write_all drop
+        fd 0 0 syscall.lseek drop
+        fd
     end
 end
 
@@ -490,7 +490,7 @@ word _cmd_fork3
     with cmd in_fd out_fd err_fd in
         -1 in_fd @ 0 < if drop cmd @ __cmd_stdin_fd dup in_fd swap ! end
         cmd @ _cmd_path cmd @ _cmd_argv cmd @ _cmd_envp
-        with own_in path argv env in
+        let own_in path argv env in
             fork
             dup 0 == if
                 cmd @ 56 + @ if 0 0 syscall.setpgid drop end
@@ -500,14 +500,14 @@ word _cmd_fork3
                 cmd @ 32 + @ if
                     cmd @ 32 + @ strbuf_data syscall.chdir 0 < if 127 exit end
                 end
-                path @ 0 != if path @ argv @ env @ execve drop end
+                path 0 != if path argv env execve drop end
                 127 exit
             end
             cmd @ 56 + @ over 0 > and if dup dup syscall.setpgid drop end
-            own_in @ 0 >= if own_in @ syscall.close drop end
-            path @ hfree
-            argv @ hfree
-            env @ envp != if env @ hfree end
+            own_in 0 >= if own_in syscall.close drop end
+            path hfree
+            argv hfree
+            env envp != if env hfree end
         end
     end
 end
@@ -544,16 +544,16 @@ end
 # is killed (with its group, when the command has one) and the status is
 # -110; a negative errno when the wait fails.
 word __cmd_wait_status
-    with cmd pid dl in
-        dl @ 0 == if pid @ 0 waitpid swap dup 0 < if nip else drop end ret end
+    let cmd pid dl in
+        dl 0 == if pid 0 waitpid swap dup 0 < if nip else drop end ret end
         100000
         begin
-            pid @ WNOHANG waitpid
-            over pid @ == if nip nip ret end
+            pid WNOHANG waitpid
+            over pid == if nip nip ret end
             over 0 < if drop nip ret end
             2drop
-            monotonic_ns dl @ >= if
-                drop cmd @ pid @ __cmd_kill_wait -110 ret
+            monotonic_ns dl >= if
+                drop cmd pid __cmd_kill_wait -110 ret
             end
             dup sleep_ns 2 * 20000000 min
         again
@@ -582,20 +582,20 @@ end
 # kept); an interrupted call is retried.
 word _cmd_read
     dup 0 == if drop fd_read_all ret end
-    with fd dl in
+    let fd dl in
         4096 strbuf_new
         8 alloc 0
         with sb pfd res in
             begin
-                dl @ monotonic_ns - 1000000 / 1 +
+                dl monotonic_ns - 1000000 / 1 +
                 dup 1 < if drop break end
-                pfd @ fd @ 1 32 shl bor !
+                pfd @ fd 1 32 shl bor !
                 pfd @ 1 rot syscall.poll
                 dup -4 == if drop continue end
                 dup 0 < if res swap ! break end
                 0 == if break end
                 sb @ 4096 strbuf_reserve
-                dup strbuf_data over strbuf_len + fd @ swap 4096 syscall.read
+                dup strbuf_data over strbuf_len + fd swap 4096 syscall.read
                 dup -4 == if 2drop continue end
                 dup 0 < if res swap ! drop break end
                 dup 0 == if 2drop break end
@@ -648,18 +648,18 @@ end
 # when it cannot, with a negative errno (-2 when the program is not
 # found).
 word cmd_exec
-    with cmd in
-        cmd @ 32 + @ if
-            cmd @ 32 + @ strbuf_data syscall.chdir ?ret
+    let cmd in
+        cmd 32 + @ if
+            cmd 32 + @ strbuf_data syscall.chdir ?ret
             drop
         end
-        cmd @ _cmd_path
+        cmd _cmd_path
         dup 0 == if drop -2 ret end
-        cmd @ _cmd_argv cmd @ _cmd_envp
-        with path argv env in
-            path @ argv @ env @ execve
-            path @ hfree argv @ hfree
-            env @ envp != if env @ hfree end
+        cmd _cmd_argv cmd _cmd_envp
+        let path argv env in
+            path argv env execve
+            path hfree argv hfree
+            env envp != if env hfree end
         end
     end
 end
@@ -675,16 +675,16 @@ word cmd_spawn_pipes
         drop >r syscall.close drop syscall.close drop drop
         r> -1 -1 ret
     end
-    with cmd in_r in_w out_r out_w in
-        cmd @ in_r @ out_w @ __cmd_fork
-        in_r @ syscall.close drop
-        out_w @ syscall.close drop
+    let cmd in_r in_w out_r out_w in
+        cmd in_r out_w __cmd_fork
+        in_r syscall.close drop
+        out_w syscall.close drop
         dup 0 < if
-            in_w @ syscall.close drop
-            out_r @ syscall.close drop
+            in_w syscall.close drop
+            out_r syscall.close drop
             -1 -1
         else
-            in_w @ out_r @
+            in_w out_r
         end
     end
 end
@@ -697,19 +697,19 @@ word cmd_output
     open_pipe over 0 < if
         drop nip 0 strbuf_new strbuf_detach rot ret
     end
-    with cmd out_r out_w in
-        cmd @ _cmd_deadline
-        cmd @ -1 out_w @ __cmd_fork
-        out_w @ syscall.close drop
+    let cmd out_r out_w in
+        cmd _cmd_deadline
+        cmd -1 out_w __cmd_fork
+        out_w syscall.close drop
         dup 0 < if
             nip
-            out_r @ syscall.close drop
+            out_r syscall.close drop
             0 strbuf_new strbuf_detach rot
         else
-            with dl pid in
-                out_r @ dl @ _cmd_read
-                out_r @ syscall.close drop
-                with a n res in a @ n @ cmd @ pid @ dl @ res @ __cmd_reap __cmd_code end
+            let dl pid in
+                out_r dl _cmd_read
+                out_r syscall.close drop
+                let a n res in a n cmd pid dl res __cmd_reap __cmd_code end
             end
         end
     end
@@ -730,27 +730,27 @@ word cmd_capture
         drop swap syscall.close drop nip
         >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
     end
-    with cmd err out_r out_w in
-        cmd @ _cmd_deadline
-        cmd @ -1 out_w @ err @ _cmd_fork3
-        out_w @ syscall.close drop
+    let cmd err out_r out_w in
+        cmd _cmd_deadline
+        cmd -1 out_w err _cmd_fork3
+        out_w syscall.close drop
         dup 0 < if
             nip
-            out_r @ syscall.close drop
-            err @ syscall.close drop
+            out_r syscall.close drop
+            err syscall.close drop
             >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
         end
         swap
-        with pid dl in
-            pid @ out_r @ dl @ _cmd_read
-            out_r @ syscall.close drop
-            with a n res in a @ n @ cmd @ pid @ dl @ res @ __cmd_reap __cmd_code end
+        let pid dl in
+            pid out_r dl _cmd_read
+            out_r syscall.close drop
+            let a n res in a n cmd pid dl res __cmd_reap __cmd_code end
         end
-        with pid a n code in
-            err @ 0 0 syscall.lseek drop
-            err @ fd_read_all drop
-            err @ syscall.close drop
-            with b m in a @ n @ b @ m @ code @ end
+        let pid a n code in
+            err 0 0 syscall.lseek drop
+            err fd_read_all drop
+            err syscall.close drop
+            let b m in a n b m code end
         end
     end
 end
@@ -771,9 +771,9 @@ end
 # Runs a shell command line with its stdout captured, as cmd_output.
 word shell_output
     __shell_cmd dup cmd_output
-    with cmd a n code in
-        cmd @ cmd_free
-        a @ n @ code @
+    let cmd a n code in
+        cmd cmd_free
+        a n code
     end
 end
 
@@ -818,12 +818,12 @@ word __sig_action 0 __sig_action_flags end
 # __sig_action with more flags (SA_ONSTACK).
 word __sig_action_flags
     __proc_scratch 24 +
-    with sig handler more act in
-        act @ handler @ !
-        act @ 8 + 67108864 268435456 bor more @ bor !
-        act @ 16 + __sig_restorer !
-        act @ 24 + 0 !
-        sig @ act @ 0 8 syscall.rt_sigaction
+    let sig handler more act in
+        act handler !
+        act 8 + 67108864 268435456 bor more bor !
+        act 16 + __sig_restorer !
+        act 24 + 0 !
+        sig act 0 8 syscall.rt_sigaction
     end
 end
 
@@ -845,14 +845,14 @@ word signal_handle_onstack 134217728 __sig_action_flags end
 # signal_handle_onstack installs.  0 or a negative errno.
 word signal_stack
     __proc_scratch
-    with ss in
-        0 ss @ syscall.sigaltstack ?ret drop
+    let ss in
+        0 ss syscall.sigaltstack ?ret drop
         # (ss_flags: SS_DISABLE 2 when it has none)
-        ss @ 8 + @ 2 band 0 == if 0 ret end
+        ss 8 + @ 2 band 0 == if 0 ret end
         0 65536 3 34 -1 0 mmap
         ?ret
-        ss @ swap ! ss @ 8 + 0 ! ss @ 16 + 65536 !
-        ss @ 0 syscall.sigaltstack
+        ss swap ! ss 8 + 0 ! ss 16 + 65536 !
+        ss 0 syscall.sigaltstack
     end
 end
 
@@ -884,19 +884,19 @@ end
 # safe unquoted (and it is not empty), else in single quotes, each ' as
 # '\''.
 word strbuf_append_shell_quoted
-    with sb a n in
-        n @ 0 > 1
-        n @ upto a @ + c@ __shell_safe? and end
-        and if sb @ a @ n @ strbuf_append ret end
-        sb @ 39 strbuf_append_char drop
-        n @ upto
-            a @ + c@ dup 39 == if
-                drop sb @ "'\\''" strbuf_append drop
+    let sb a n in
+        n 0 > 1
+        n upto a + c@ __shell_safe? and end
+        and if sb a n strbuf_append ret end
+        sb 39 strbuf_append_char drop
+        n upto
+            a + c@ dup 39 == if
+                drop sb "'\\''" strbuf_append drop
             else
-                sb @ swap strbuf_append_char drop
+                sb swap strbuf_append_char drop
             end
         end
-        sb @ 39 strbuf_append_char
+        sb 39 strbuf_append_char
     end
 end
 

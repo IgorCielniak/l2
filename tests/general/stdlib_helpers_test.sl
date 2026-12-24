@@ -19,24 +19,24 @@ word show 34 putc write_buf 34 putc 32 putc end
 
 #show_lines [*, addr | len] -> [*]
 word show_lines
-    lines with sl in
-        sl @ strlist_len p
-        sl @ strlist_len for
-            sl @ dup strlist_len r@ - strlist_get show
+    lines let sl in
+        sl strlist_len p
+        sl strlist_len for
+            sl dup strlist_len r@ - strlist_get show
         end
-        sl @ strlist_free
+        sl strlist_free
         cr
     end
 end
 
 word main
     # byte order and cells
-    16 alloc with b in
-        b @ 0x1234 be16! b @ c@ p b @ 1 + c@ p b @ be16@ p
-        b @ 0x01020304 be32! b @ be32@ p b @ c@ p
-        b @ 0x0102030405060708 be64! b @ be64@ p b @ 7 + c@ p cr
-        b @ 11 ! b @ 8 + 22 ! b @ dup 8 + cells_swap b @ @ p b @ 8 + @ p cr
-        b @ 16 free
+    16 alloc let b in
+        b 0x1234 be16! b c@ p b 1 + c@ p b be16@ p
+        b 0x01020304 be32! b be32@ p b c@ p
+        b 0x0102030405060708 be64! b be64@ p b 7 + c@ p cr
+        b 11 ! b 8 + 22 ! b dup 8 + cells_swap b @ p b 8 + @ p cr
+        b 16 free
     end
 
     # byte searches
@@ -76,12 +76,12 @@ word main
     "" which p p p cr
 
     # pipes and reading to the end
-    open_pipe with r w in
-        r @ 0 >= p w @ 0 >= p
-        w @ "through a pipe\nand back\n" write_all p
-        w @ close drop
-        r @ fd_read_all p 2dup show_lines str_free
-        r @ close drop
+    open_pipe let r w in
+        r 0 >= p w 0 >= p
+        w "through a pipe\nand back\n" write_all p
+        w close drop
+        r fd_read_all p 2dup show_lines str_free
+        r close drop
     end
     -1 fd_read_all p dup p str_free cr
 
@@ -97,15 +97,15 @@ word main
     # whole socket reads and writes, over a socket pair
     0 with buf in
         SOCK_STREAM SOCK_CLOEXEC bor socketpair
-        with a b in
+        let a b in
             16 alloc buf swap !
-            a @ "0123456789" sock_send_all p
-            b @ buf @ 4 1000 sock_recv_exact p buf @ 4 show
-            b @ buf @ 6 -1 sock_recv_exact p buf @ 6 show
-            b @ buf @ 4 50 sock_recv_exact p
-            a @ "xy" sock_send_all p a @ close drop
-            b @ buf @ 4 1000 sock_recv_exact p buf @ 2 show
-            b @ close p
+            a "0123456789" sock_send_all p
+            b buf @ 4 1000 sock_recv_exact p buf @ 4 show
+            b buf @ 6 -1 sock_recv_exact p buf @ 6 show
+            b buf @ 4 50 sock_recv_exact p
+            a "xy" sock_send_all p a close drop
+            b buf @ 4 1000 sock_recv_exact p buf @ 2 show
+            b close p
             buf @ 16 free
         end
         cr
@@ -113,11 +113,11 @@ word main
 
     # open_file, seek and close on a file of the test's own
     "/proc/self/exe" O_RDONLY O_CLOEXEC bor 0 open_file
-    with fd in
-        fd @ 0 >= p
-        fd @ 1 SEEK_SET seek p
-        fd @ 0 SEEK_CUR seek p
-        fd @ close p
+    let fd in
+        fd 0 >= p
+        fd 1 SEEK_SET seek p
+        fd 0 SEEK_CUR seek p
+        fd close p
     end
     "/no/such/file" O_RDONLY 0 open_file p
     cr

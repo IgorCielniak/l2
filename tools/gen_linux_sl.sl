@@ -178,10 +178,10 @@ word alias-name
     2dup "__x64_sys_" starts_with? if 10 - swap 10 + swap else
         2dup "sys_" starts_with? if 4 - swap 4 + swap end
     end
-    with a n in
+    let a n in
         64 strbuf_new
-        n @ upto
-            a @ swap + c@
+        n upto
+            a swap + c@
             with c in
                 c @ is_alnum? c @ 95 == or not if 95 c ! end
                 c @ 95 == if
@@ -201,12 +201,12 @@ end
 
 #entry [*, sb, name, name_len, argc | num] -> [* | sb]
 word entry
-    with sb na nn argc num in
-        sb @ "macro syscall." strbuf_append na @ nn @ strbuf_append " `\n    " strbuf_append
-        num @ strbuf_append_int "\n    syscall" strbuf_append argc @ 0 max 6 min strbuf_append_int
-        "\n` emit ;\n\nconst syscall." strbuf_append na @ nn @ strbuf_append ".num " strbuf_append
-        num @ strbuf_append_int "\nconst syscall." strbuf_append na @ nn @ strbuf_append ".argc " strbuf_append
-        argc @ 0 max 6 min strbuf_append_int "\n\n" strbuf_append
+    let sb na nn argc num in
+        sb "macro syscall." strbuf_append na nn strbuf_append " `\n    " strbuf_append
+        num strbuf_append_int "\n    syscall" strbuf_append argc 0 max 6 min strbuf_append_int
+        "\n` emit ;\n\nconst syscall." strbuf_append na nn strbuf_append ".num " strbuf_append
+        num strbuf_append_int "\nconst syscall." strbuf_append na nn strbuf_append ".argc " strbuf_append
+        argc 0 max 6 min strbuf_append_int "\n\n" strbuf_append
     end
 end
 
@@ -222,22 +222,22 @@ word main
                 2drop
             else
                 split_ws
-                with f in
-                    f @ strlist_len 3 >= if
-                        f @ 0 strlist_get parse_int f @ 1 strlist_get parse_int
-                        with argc ok1 num ok2 in
+                let f in
+                    f strlist_len 3 >= if
+                        f 0 strlist_get parse_int f 1 strlist_get parse_int
+                        let argc ok1 num ok2 in
                             # (numbers from 512 are the x32 ABI's, which the 64-bit kernel table lists after the others)
-                            ok1 @ ok2 @ and num @ 512 < and if
-                                num @ last @ < if "gen_linux_sl: syscall_64.tbl is not in the order of the numbers" fail-run end
-                                last num @ !
-                                f @ 2 strlist_get 47 split_char
-                                with al in
-                                    al @ strlist_len upto
-                                        al @ swap strlist_get alias-name
-                                        with na nn in
-                                            nn @ 0 > if
-                                                seen @ na @ nn @ sset_add nip if
-                                                    sb @ na @ nn @ argc @ num @ entry drop
+                            ok1 ok2 and num 512 < and if
+                                num last @ < if "gen_linux_sl: syscall_64.tbl is not in the order of the numbers" fail-run end
+                                last num !
+                                f 2 strlist_get 47 split_char
+                                let al in
+                                    al strlist_len upto
+                                        al swap strlist_get alias-name
+                                        let na nn in
+                                            nn 0 > if
+                                                seen @ na nn sset_add nip if
+                                                    sb @ na nn argc num entry drop
                                                 end
                                             end
                                         end

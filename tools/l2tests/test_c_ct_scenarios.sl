@@ -28,9 +28,9 @@ end
 # does).
 word first-error
     py-lines
-    with sl in
-        sl @ strlist_len upto
-            sl @ swap strlist_get
+    let sl in
+        sl strlist_len upto
+            sl swap strlist_get
             2dup "error" starts_with? if ret end
             2drop
         end
@@ -57,26 +57,26 @@ end
 # runs past 120 seconds is "timed out"), with the first error line and the
 # standard output (recorded-text).
 word replay
-    with sc i in
-        "s" i @ int>s str_cat
-        with d dn in
-            d @ dn @ "/src" str_cat scratch-path
-            d @ dn @ "/build" str_cat scratch-path
-            with src srcn out outn in
-                src @ srcn @ mkdir_p drop out @ outn @ mkdir_p drop
-                sc @ "files" json_get
-                with fs in
-                    fs @ json_len upto
-                        with j in
-                            src @ srcn @ fs @ j @ json_key_at path_join
-                            fs @ j @ json_at json_str file_write 0 < if "cannot write a scenario's file" fail-test end
+    let sc i in
+        "s" i int>s str_cat
+        let d dn in
+            d dn "/src" str_cat scratch-path
+            d dn "/build" str_cat scratch-path
+            let src srcn out outn in
+                src srcn mkdir_p drop out outn mkdir_p drop
+                sc "files" json_get
+                let fs in
+                    fs json_len upto
+                        let j in
+                            src srcn fs j json_key_at path_join
+                            fs j json_at json_str file_write 0 < if "cannot write a scenario's file" fail-test end
                         end
                     end
                 end
-                src @ srcn @ l2s-in
-                src @ srcn @ sc @ "main" json_get json_str path_join cmd_arg
-                "-o" cmd_arg out @ outn @ "p.asm" path_join cmd_arg "--emit-asm" cmd_arg
-                "--temp-dir" cmd_arg out @ outn @ cmd_arg
+                src srcn l2s-in
+                src srcn sc "main" json_get json_str path_join cmd_arg
+                "-o" cmd_arg out outn "p.asm" path_join cmd_arg "--emit-asm" cmd_arg
+                "--temp-dir" cmd_arg out outn cmd_arg
                 "-I" cmd_arg root cmd_arg "-I" cmd_arg "stdlib" root-path cmd_arg
                 "-W no-implicit-compile-only" args
                 120000 cmd_timeout run
@@ -92,20 +92,20 @@ end
 # L2_UPDATE_GOLDENS=1); a failure shows the key and the error line, and
 # does not end the test.
 word verdict-is-recorded
-    with k kn v vn in
-        "L2_UPDATE_GOLDENS" env-set? if "test_c_ct_scenarios" k @ kn @ v @ vn @ golden ret end
-        "test_c_ct_scenarios" golden-doc k @ kn @ json_get
+    let k kn v vn in
+        "L2_UPDATE_GOLDENS" env-set? if "test_c_ct_scenarios" k kn v vn golden ret end
+        "test_c_ct_scenarios" golden-doc k kn json_get
         dup 0 == if
-            drop "no recorded verdict for '" k @ kn @ str_cat
+            drop "no recorded verdict for '" k kn str_cat
             "' in tools/goldens/test_c_ct_scenarios.json (record it: L2_UPDATE_GOLDENS=1)" str_cat
             "" assert-str=
             ret
         end
         json_str
-        with r rn in
-            v @ vn @ r @ rn @
+        let r rn in
+            v vn r rn
             "tools/goldens/test_c_ct_scenarios.json"
-            k @ kn @ _l2t_streq
+            k kn _l2t_streq
         end
     end
 end
@@ -115,13 +115,13 @@ end
 @timeout 600000
 test-each "scenarios as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     scenarios
-    with shard doc in
-        doc @ json_len 0 assert>
-        doc @ json_len upto
-            with i in
-                i @ shard @ 4 shard? if
-                    doc @ i @ json_key_at
-                    doc @ i @ json_at i @ replay
+    let shard doc in
+        doc json_len 0 assert>
+        doc json_len upto
+            let i in
+                i shard 4 shard? if
+                    doc i json_key_at
+                    doc i json_at i replay
                     verdict-is-recorded
                 end
             end

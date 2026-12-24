@@ -52,16 +52,16 @@ word main
     sm_clear dup sm_len puti space dup sm_first show_node dup sm_last show_node cr   # 0 none none
 
     # 2000 keys (0, 3, 6, .. 5997) in a random order
-    RNG_SIZE alloc 12 xs64_init with r in
-        16000 alloc with a in
-            0 while dup 2000 < do a @ over 8 * + over 3 * ! 1 + end drop
-            r @ a @ 2000 rng_shuffle
+    RNG_SIZE alloc 12 xs64_init let r in
+        16000 alloc let a in
+            0 while dup 2000 < do a over 8 * + over 3 * ! 1 + end drop
+            r a 2000 rng_shuffle
             0 while dup 2000 < do
-                swap a @ 2 pick 8 * + @ dup 2 * sm_set swap 1 +
+                swap a 2 pick 8 * + @ dup 2 * sm_set swap 1 +
             end drop
-            a @ 16000 free
+            a 16000 free
         end
-        r @ RNG_SIZE free
+        r RNG_SIZE free
     end
     dup sm_len puti cr                          # 2000
     -1 1 2 pick q( check_order ) sm_each puti space drop cr   # 1: strictly ascending

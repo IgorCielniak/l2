@@ -7,10 +7,10 @@ import stdlib.sl
 
 #products [* | x] -> [* | y]
 word products
-    with x in
-        x @ 6 * x @ 7 * bxor x @ 11 * bxor x @ 13 * bxor x @ 24 * bxor
-        x @ 25 * bxor x @ 45 * bxor x @ 72 * bxor x @ 73 * bxor x @ 81 * bxor
-        x @ 17 * bxor
+    let x in
+        x 6 * x 7 * bxor x 11 * bxor x 13 * bxor x 24 * bxor
+        x 25 * bxor x 45 * bxor x 72 * bxor x 73 * bxor x 81 * bxor
+        x 17 * bxor
     end
 end noinline
 
@@ -20,8 +20,8 @@ word in_place 13 * 1 + end noinline
 
 #remainders [* | x] -> [* | y]
 word remainders
-    with x in
-        x @ 13 % x @ 25 % 100 * + x @ 6 % 10000 * + x @ 7 % 1000000 * +
+    let x in
+        x 13 % x 25 % 100 * + x 6 % 10000 * + x 7 % 1000000 * +
     end
 end noinline
 

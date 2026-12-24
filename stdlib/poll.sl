@@ -29,10 +29,10 @@ word poller_new EPOLL_CLOEXEC syscall.epoll_create1 end
 
 #__poller_ctl [*, ep, op, fd, events | data] -> [* | res]
 word __poller_ctl
-    with ep op fd ev data in
+    let ep op fd ev data in
         16 alloc
-        dup ev @ u32! dup 4 + data @ !
-        ep @ op @ fd @ 3 pick syscall.epoll_ctl
+        dup ev u32! dup 4 + data !
+        ep op fd 3 pick syscall.epoll_ctl
         swap 16 free
     end
 end
@@ -42,19 +42,19 @@ end
 # EPOLLERR and EPOLLHUP always count), with a cell of data given back with
 # them: 0 or a negative errno.
 word poller_add
-    with ep fd ev data in ep @ EPOLL_CTL_ADD fd @ ev @ data @ __poller_ctl end
+    let ep fd ev data in ep EPOLL_CTL_ADD fd ev data __poller_ctl end
 end
 
 #poller_mod [*, ep, fd, events | data] -> [* | res]
 # Changes the events and data of a watched fd.
 word poller_mod
-    with ep fd ev data in ep @ EPOLL_CTL_MOD fd @ ev @ data @ __poller_ctl end
+    let ep fd ev data in ep EPOLL_CTL_MOD fd ev data __poller_ctl end
 end
 
 #poller_remove [*, ep | fd] -> [* | res]
 # Stops watching fd.
 word poller_remove
-    with ep fd in ep @ EPOLL_CTL_DEL fd @ 0 0 __poller_ctl end
+    let ep fd in ep EPOLL_CTL_DEL fd 0 0 __poller_ctl end
 end
 
 #poller_wait [*, ep, buf, max | timeout_ms] -> [* | n]
@@ -63,9 +63,9 @@ end
 # them at most; read them with poll_event), 0 when the time ran out, or a
 # negative errno.  A wait a signal breaks off is begun again.
 word poller_wait
-    with ep buf max ms in
+    let ep buf max ms in
         begin
-            ep @ buf @ max @ ms @ syscall.epoll_wait
+            ep buf max ms syscall.epoll_wait
             dup -4 != if ret end
             drop
         again
@@ -106,11 +106,11 @@ end
 # Starts the timer: it expires first_ns from now and then every
 # interval_ns (0: once); a first_ns of 0 stops it.
 word timerfd_set
-    with fd first every in
+    let fd first every in
         32 alloc
-        dup every @ 1000000000 / ! dup 8 + every @ 1000000000 % !
-        dup 16 + first @ 1000000000 / ! dup 24 + first @ 1000000000 % !
-        fd @ 0 2 pick 0 syscall.timerfd_settime
+        dup every 1000000000 / ! dup 8 + every 1000000000 % !
+        dup 16 + first 1000000000 / ! dup 24 + first 1000000000 % !
+        fd 0 2 pick 0 syscall.timerfd_settime
         swap 32 free
     end
 end

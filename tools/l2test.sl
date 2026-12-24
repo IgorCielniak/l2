@@ -50,9 +50,9 @@ import argparse.sl
 #s+3 [*, a, an, b, bn, c | cn] -> [*, addr | len]
 # A new string of three.
 word s+3
-    with a an b bn c cn in
-        an @ bn @ + cn @ + 16 + strbuf_new
-        a @ an @ strbuf_append b @ bn @ strbuf_append c @ cn @ strbuf_append strbuf_detach
+    let a an b bn c cn in
+        an bn + cn + 16 + strbuf_new
+        a an strbuf_append b bn strbuf_append c cn strbuf_append strbuf_detach
     end
 end
 
@@ -78,13 +78,13 @@ end
 #translate-newlines [*, addr | len] -> [*, addr | len]
 # A new string with "\r\n" and "\r" read as "\n" (Python's text mode).
 word translate-newlines
-    with a n in
-        n @ 16 + strbuf_new 0
+    let a n in
+        n 16 + strbuf_new 0
         with sb i in
-            while i @ n @ < do
-                a @ i @ + c@ dup 13 == if
+            while i @ n < do
+                a i @ + c@ dup 13 == if
                     drop sb @ 10 strbuf_append_char drop
-                    i @ 1 + n @ < if a @ i @ + 1 + c@ 10 == if i @ 1 + i swap ! end end
+                    i @ 1 + n < if a i @ + 1 + c@ 10 == if i @ 1 + i swap ! end end
                 else
                     sb @ swap strbuf_append_char drop
                 end
@@ -111,12 +111,12 @@ word sb-line strbuf_append 10 strbuf_append_char end
 # test.py's match_patterns: no patterns, or one that is a glob of the name
 # or a part of it.
 word matches-any?
-    with s sn pats in
-        pats @ strlist_len 0 == if 1 ret end
-        0 pats @ strlist_len for
-            pats @ pats @ strlist_len r@ - strlist_get
-            with p pn in
-                s @ sn @ p @ pn @ glob_match? s @ sn @ p @ pn @ contains? or if drop 1 end
+    let s sn pats in
+        pats strlist_len 0 == if 1 ret end
+        0 pats strlist_len for
+            pats pats strlist_len r@ - strlist_get
+            let p pn in
+                s sn p pn glob_match? s sn p pn contains? or if drop 1 end
             end
         end
     end
@@ -127,9 +127,9 @@ end
 # wrong pattern matches nothing.
 word re-search?
     regex_compile dup 0 == if nip nip ret end
-    with re in
-        re @ -rot regex_search
-        re @ regex_free
+    let re in
+        re -rot regex_search
+        re regex_free
     end
 end
 
@@ -138,17 +138,17 @@ end
 # nothing matched; free it with regex_free.
 word re-match
     regex_compile dup 0 == if nip nip ret end
-    with t tn re in
-        re @ t @ tn @ regex_search if re @ else re @ regex_free 0 end
+    let t tn re in
+        re t tn regex_search if re else re regex_free 0 end
     end
 end
 
 #group [*, re, text | g] -> [*, addr | len]
 # Group g of the regex's last match in the text (a part of the text).
 word group
-    with re t g in
-        re @ g @ regex_group over 0 < if 2drop "" ret end
-        over - swap t @ + swap
+    let re t g in
+        re g regex_group over 0 < if 2drop "" ret end
+        over - swap t + swap
     end
 end
 
@@ -165,9 +165,9 @@ end
 #spit [*, path, pathn, data | datan] -> [*]
 # Writes the file, making its directory first.
 word spit
-    with p pn d dn in
-        p @ pn @ path_dir mkdir_p drop
-        p @ pn @ d @ dn @ file_write drop
+    let p pn d dn in
+        p pn path_dir mkdir_p drop
+        p pn d dn file_write drop
     end
 end
 
@@ -178,8 +178,8 @@ word exists exists? end
 #with-ext [*, src, srcn, ext | extn] -> [*, addr | len]
 # The source's path with ".sl" replaced by ext (Path.with_suffix).
 word with-ext
-    with s sn e en in
-        s @ sn @ ".sl" ends_with? if s @ sn @ 3 - else s @ sn @ end e @ en @ str_cat
+    let s sn e en in
+        s sn ".sl" ends_with? if s sn 3 - else s sn end e en str_cat
     end
 end
 
@@ -198,22 +198,22 @@ word dir? is_dir? end
 word find-files
     with sl d dn sx sxn nested in
         d @ dn @ listdir dup 0 < if drop sl @ ret end
-        with dl in
-            dl @ dl_len for
-                dl @ dl_len r@ - dl @ over dl_name
-                with i en enn in
-                    d @ dn @ en @ enn @ path_join
-                    with p pn in
-                        dl @ i @ dl_type
-                        dup DT_DIR == swap DT_UNKNOWN == p @ pn @ dir? and or if
-                            nested @ if sl @ p @ pn @ sx @ sxn @ 1 find-files sl swap ! end
+        let dl in
+            dl dl_len for
+                dl dl_len r@ - dl over dl_name
+                let i en enn in
+                    d @ dn @ en enn path_join
+                    let p pn in
+                        dl i dl_type
+                        dup DT_DIR == swap DT_UNKNOWN == p pn dir? and or if
+                            nested @ if sl @ p pn sx @ sxn @ 1 find-files sl swap ! end
                         else
-                            en @ enn @ sx @ sxn @ ends_with? if sl @ p @ pn @ strlist_push sl swap ! end
+                            en enn sx @ sxn @ ends_with? if sl @ p pn strlist_push sl swap ! end
                         end
                     end
                 end
             end
-            dl @ dl_free
+            dl dl_free
             sl @
         end
     end
@@ -248,9 +248,9 @@ word sort-paths
                     else 0 end
                 do
                     sl @ da_data j @ 16 * +
-                    with p in
-                        p @ @ p @ 8 + @ p @ 16 - @ p @ 8 - @
-                        p @ 8 + swap ! p @ swap ! p @ 8 - swap ! p @ 16 - swap !
+                    let p in
+                        p @ p 8 + @ p 16 - @ p 8 - @
+                        p 8 + swap ! p swap ! p 8 - swap ! p 16 - swap !
                     end
                     j @ 1 - j swap !
                 end
@@ -392,11 +392,11 @@ end
 #c-result [*, c, status, stage, stagen, msg, msgn, det | detn] -> [*]
 # Records the case's result (detn -1: no details).
 word c-result
-    with c st sg sgn m mn d dn in
-        c @ st @ Case.status!
-        c @ sg @ Case.stage! c @ sgn @ Case.stage_len!
-        c @ m @ Case.msg! c @ mn @ Case.msg_len!
-        c @ d @ Case.det! c @ dn @ Case.det_len!
+    let c st sg sgn m mn d dn in
+        c st Case.status!
+        c sg Case.stage! c sgn Case.stage_len!
+        c m Case.msg! c mn Case.msg_len!
+        c d Case.det! c dn Case.det_len!
     end
 end
 
@@ -408,12 +408,12 @@ end
 # Python's bool() of a JSON value.
 word truthy
     dup json_type
-    with n t in
-        t @ JSON_BOOL == if n @ json_bool ret end
-        t @ JSON_INT == if n @ json_int 0 != ret end
-        t @ JSON_NUMBER == if n @ json_str "^[^eE]*[1-9]" 0 re-search? ret end
-        t @ JSON_STRING == if n @ json_str nip 0 != ret end
-        t @ JSON_ARRAY == t @ JSON_OBJECT == or if n @ json_len 0 != ret end
+    let n t in
+        t JSON_BOOL == if n json_bool ret end
+        t JSON_INT == if n json_int 0 != ret end
+        t JSON_NUMBER == if n json_str "^[^eE]*[1-9]" 0 re-search? ret end
+        t JSON_STRING == if n json_str nip 0 != ret end
+        t JSON_ARRAY == t JSON_OBJECT == or if n json_len 0 != ret end
         0
     end
 end
@@ -422,15 +422,15 @@ end
 # A JSON array of strings as a string list (each stripped, and empty ones
 # left out, when strip is set), or 0 when it is not one.
 word json-strings
-    with n strip in
-        n @ json_type JSON_ARRAY != if 0 ret end
+    let n strip in
+        n json_type JSON_ARRAY != if 0 ret end
         strlist_new 0
         with sl bad in
-            n @ json_len for
-                n @ n @ json_len r@ - json_at
+            n json_len for
+                n n json_len r@ - json_at
                 dup json_type JSON_STRING != if drop 1 bad swap ! else
-                    json_str strip @ if trim end
-                    dup 0 == strip @ and if 2drop else str_copy sl @ -rot strlist_push sl swap ! end
+                    json_str strip if trim end
+                    dup 0 == strip and if 2drop else str_copy sl @ -rot strlist_push sl swap ! end
                 end
             end
             bad @ if 0 else sl @ end
@@ -461,29 +461,29 @@ end
 #meta-fail [*, c, msg | msgn] -> [*]
 # Marks the metadata wrong.
 word meta-fail
-    with c m mn in c @ m @ Case.merr! c @ mn @ Case.merr_len! end
+    let c m mn in c m Case.merr! c mn Case.merr_len! end
 end
 
 #meta-str [*, c, node, key, keyn | strip] -> [*, addr, len | present]
 # A string member: its value (stripped when asked), 1; or 0 0 0 when the
 # key is not there; a value of another type marks the metadata wrong.
 word meta-str
-    with c n k kn strip in
-        n @ k @ kn @ json_get dup 0 == if drop 0 0 0 ret end
+    let c n k kn strip in
+        n k kn json_get dup 0 == if drop 0 0 0 ret end
         dup json_type JSON_STRING != if
-            drop c @ k @ kn @ " must be a string" str_cat meta-fail 0 0 0 ret
+            drop c k kn " must be a string" str_cat meta-fail 0 0 0 ret
         end
-        json_str strip @ if trim end str_copy 1
+        json_str strip if trim end str_copy 1
     end
 end
 
 #meta-list [*, c, node, key, keyn | strip] -> [* | sl]
 # A member that is a list of strings, or 0 when the key is not there.
 word meta-list
-    with c n k kn strip in
-        n @ k @ kn @ json_get dup 0 == if drop 0 ret end
-        strip @ json-strings dup 0 == if
-            c @ k @ kn @ " must be a list of strings" str_cat meta-fail
+    let c n k kn strip in
+        n k kn json_get dup 0 == if drop 0 ret end
+        strip json-strings dup 0 == if
+            c k kn " must be a list of strings" str_cat meta-fail
         end
     end
 end
@@ -491,10 +491,10 @@ end
 #meta-regex [*, c, node, key | keyn] -> [*, addr | len]
 # A regular expression member, or 0 -1 when the key is not there.
 word meta-regex
-    with c n k kn in
-        c @ n @ k @ kn @ 0 meta-str if
+    let c n k kn in
+        c n k kn 0 meta-str if
             2dup 0 regex_compile dup 0 == if
-                drop c @ k @ kn @ " is not a regular expression" str_cat meta-fail
+                drop c k kn " is not a regular expression" str_cat meta-fail
             else
                 regex_free
             end
@@ -507,23 +507,23 @@ end
 #meta-flag [*, c, node, key | keyn] -> [* | flag]
 # A member read as Python's bool(), 0 when it is not there.
 word meta-flag
-    with c n k kn in
-        n @ k @ kn @ json_get dup if truthy end
+    let c n k kn in
+        n k kn json_get dup if truthy end
     end
 end
 
 #read-meta-env [*, c | node] -> [*]
 # The "env" member: NAME value pairs in the case's env list.
 word read-meta-env
-    with c e in
-        e @ json_type JSON_OBJECT != if
-            c @ "env must be an object of key/value pairs" meta-fail ret
+    let c e in
+        e json_type JSON_OBJECT != if
+            c "env must be an object of key/value pairs" meta-fail ret
         end
-        e @ json_len for
-            e @ json_len r@ -
-            with i in
-                c @ Case.env@ e @ i @ json_key_at str_copy strlist_push
-                e @ i @ json_at dup json_type JSON_INT == if
+        e json_len for
+            e json_len r@ -
+            let i in
+                c Case.env@ e i json_key_at str_copy strlist_push
+                e i json_at dup json_type JSON_INT == if
                     json_int int>s
                 else
                     dup json_type JSON_BOOL == if
@@ -532,7 +532,7 @@ word read-meta-env
                         json_str str_copy
                     end
                 end
-                strlist_push c @ swap Case.env!
+                strlist_push c swap Case.env!
             end
         end
     end
@@ -541,65 +541,65 @@ end
 #read-meta [* | c] -> [*]
 # Sets the case's configuration from its .meta.json (TestCaseConfig).
 word read-meta
-    with c in
-        c @ -1 Case.stdin_len! c @ -1 Case.ctrm! c @ -1 Case.tmo!
-        c @ -1 Case.outre_len! c @ -1 Case.errre_len! c @ -1 Case.cre_len!
-        c @ strlist_new Case.env! c @ strlist_new Case.requires!
-        c @ strlist_new Case.libs! c @ strlist_new Case.cargs! c @ strlist_new Case.events!
-        c @ ".meta.json" c-file slurp not if 2drop ret end
+    let c in
+        c -1 Case.stdin_len! c -1 Case.ctrm! c -1 Case.tmo!
+        c -1 Case.outre_len! c -1 Case.errre_len! c -1 Case.cre_len!
+        c strlist_new Case.env! c strlist_new Case.requires!
+        c strlist_new Case.libs! c strlist_new Case.cargs! c strlist_new Case.events!
+        c ".meta.json" c-file slurp not if 2drop ret end
         2dup trim nip 0 == if 2drop ret end
         json_parse dup 0 == if
-            drop c @ "invalid JSON in " c @ ".meta.json" c-file str_cat meta-fail ret
+            drop c "invalid JSON in " c ".meta.json" c-file str_cat meta-fail ret
         end
-        with m in
-            m @ json_type JSON_OBJECT != if c @ "metadata must be an object" meta-fail ret end
-            c @ m @ "description" 1 meta-str if c @ swap Case.desc_len! c @ swap Case.desc! else 2drop end
-            c @ c @ m @ "compile_only" meta-flag Case.conly!
-            c @ c @ m @ "expect_compile_error" meta-flag Case.xcerr!
-            m @ "expected_exit" json_get dup if json_int c @ swap Case.xexit! else drop end
-            c @ c @ m @ "skip" meta-flag Case.skip!
-            c @ m @ "skip_reason" 1 meta-str if
-                c @ swap Case.skipwhy_len! c @ swap Case.skipwhy!
+        let m in
+            m json_type JSON_OBJECT != if c "metadata must be an object" meta-fail ret end
+            c m "description" 1 meta-str if c swap Case.desc_len! c swap Case.desc! else 2drop end
+            c c m "compile_only" meta-flag Case.conly!
+            c c m "expect_compile_error" meta-flag Case.xcerr!
+            m "expected_exit" json_get dup if json_int c swap Case.xexit! else drop end
+            c c m "skip" meta-flag Case.skip!
+            c m "skip_reason" 1 meta-str if
+                c swap Case.skipwhy_len! c swap Case.skipwhy!
             else 2drop end
-            m @ "env" json_get dup if c @ swap read-meta-env else drop end
-            c @ m @ "args" 0 meta-list dup if c @ swap Case.args! else drop end
-            c @ m @ "stdin" 0 meta-str if c @ swap Case.stdin_len! c @ swap Case.stdin! else 2drop end
-            c @ m @ "binary" 1 meta-str if
-                dup if c @ swap Case.binary_len! c @ swap Case.binary! else 2drop end
+            m "env" json_get dup if c swap read-meta-env else drop end
+            c m "args" 0 meta-list dup if c swap Case.args! else drop end
+            c m "stdin" 0 meta-str if c swap Case.stdin_len! c swap Case.stdin! else 2drop end
+            c m "binary" 1 meta-str if
+                dup if c swap Case.binary_len! c swap Case.binary! else 2drop end
             else 2drop end
-            c @ m @ "requires" 1 meta-list dup if c @ swap Case.requires! else drop end
-            c @ m @ "libs" 1 meta-list dup if c @ swap Case.libs! else drop end
-            c @ m @ "compile_args" 0 meta-list dup if c @ swap Case.cargs! else drop end
-            m @ "ct_run_main" json_get dup if
+            c m "requires" 1 meta-list dup if c swap Case.requires! else drop end
+            c m "libs" 1 meta-list dup if c swap Case.libs! else drop end
+            c m "compile_args" 0 meta-list dup if c swap Case.cargs! else drop end
+            m "ct_run_main" json_get dup if
                 dup json_type JSON_BOOL != if
-                    drop c @ "ct_run_main must be a boolean" meta-fail
+                    drop c "ct_run_main must be a boolean" meta-fail
                 else
-                    json_bool c @ swap Case.ctrm!
+                    json_bool c swap Case.ctrm!
                 end
             else drop end
-            c @ m @ "expected_events" 1 meta-list dup if c @ swap Case.events! else drop end
-            c @ c @ m @ "run_example" meta-flag Case.runex!
-            c @ c @ m @ "smoke_run" meta-flag Case.smoke!
-            c @ m @ "stdout_regex" meta-regex c @ swap Case.outre_len! c @ swap Case.outre!
-            c @ m @ "stderr_regex" meta-regex c @ swap Case.errre_len! c @ swap Case.errre!
-            c @ m @ "compile_output_regex" meta-regex c @ swap Case.cre_len! c @ swap Case.cre!
-            m @ "runtime_timeout" json_get dup if
+            c m "expected_events" 1 meta-list dup if c swap Case.events! else drop end
+            c c m "run_example" meta-flag Case.runex!
+            c c m "smoke_run" meta-flag Case.smoke!
+            c m "stdout_regex" meta-regex c swap Case.outre_len! c swap Case.outre!
+            c m "stderr_regex" meta-regex c swap Case.errre_len! c swap Case.errre!
+            c m "compile_output_regex" meta-regex c swap Case.cre_len! c swap Case.cre!
+            m "runtime_timeout" json_get dup if
                 json-secs>ms dup 0 <= if
-                    drop c @ "runtime_timeout must be > 0" meta-fail
+                    drop c "runtime_timeout must be > 0" meta-fail
                 else
-                    c @ swap Case.tmo!
+                    c swap Case.tmo!
                 end
             else drop end
-            c @ m @ "external_caller" 1 meta-str if
-                dup 0 == if 2drop c @ "external_caller must be a non-empty string" meta-fail
-                else c @ swap Case.ext_len! c @ swap Case.ext! end
+            c m "external_caller" 1 meta-str if
+                dup 0 == if 2drop c "external_caller must be a non-empty string" meta-fail
+                else c swap Case.ext_len! c swap Case.ext! end
             else 2drop end
-            m @ "use_l2" json_get if
-                c @ c @ m @ "use_l2" meta-flag Case.usel2!
+            m "use_l2" json_get if
+                c c m "use_l2" meta-flag Case.usel2!
             else
-                c @ c @ m @ "use_l2eval" meta-flag Case.usel2!
+                c c m "use_l2eval" meta-flag Case.usel2!
             end
-            m @ json_free
+            m json_free
         end
     end
 end
@@ -615,12 +615,12 @@ global g_doc_outputs        # string list: example source, its output, ...
 # command.
 word looks-like-l2?
     trim
-    with a n in
-        n @ 0 == if 0 ret end
-        a @ n @ "<[A-Za-z_][^>\\n]*>" 0 re-search? if 0 ret end
-        a @ n @ "$" starts_with? a @ n @ "python " starts_with? or a @ n @ "python3 " starts_with? or
-        a @ n @ "cc " starts_with? or a @ n @ "./" starts_with? or if 0 ret end
-        a @ n @ "\\b(word|macro|:asm|:py|compile-time|compile-only|runtime|runtime-only|extern|import|struct|cstruct)\\b" 0 re-search?
+    let a n in
+        n 0 == if 0 ret end
+        a n "<[A-Za-z_][^>\\n]*>" 0 re-search? if 0 ret end
+        a n "$" starts_with? a n "python " starts_with? or a n "python3 " starts_with? or
+        a n "cc " starts_with? or a n "./" starts_with? or if 0 ret end
+        a n "\\b(word|macro|:asm|:py|compile-time|compile-only|runtime|runtime-only|extern|import|struct|cstruct)\\b" 0 re-search?
     end
 end
 
@@ -631,16 +631,16 @@ word doc-source
     dedent trim
     2dup looks-like-l2? not if 2drop 0 0 0 ret end
     lines 256 strbuf_new
-    with sl sb in
-        sl @ strlist_len for
-            r@ sl @ sl @ strlist_len r@ - strlist_get
+    let sl sb in
+        sl strlist_len for
+            r@ sl sl strlist_len r@ - strlist_get
             with left a n in
                 while n @ 0 > if a @ n @ + 1 - c@ is_space? else 0 end do n @ 1 - n swap ! end
-                sb @ a @ n @ strbuf_append drop
-                left @ 1 > if sb @ 10 strbuf_append_char drop end
+                sb a @ n @ strbuf_append drop
+                left @ 1 > if sb 10 strbuf_append_char drop end
             end
         end
-        sb @ strbuf_str trim
+        sb strbuf_str trim
         dup 0 == if 2drop 0 0 0 ret end
         2dup "^\\s*import\\s+" REGEX_MULTILINE re-search? not if
             "import stdlib/stdlib.sl\n\n" 2swap str_cat
@@ -653,11 +653,11 @@ end
 # _doc_location_slug: lower case, runs of other bytes than letters and
 # digits as "_", at most 72 bytes.
 word doc-slug
-    with a n in
-        n @ 1 + strbuf_new 0 0
+    let a n in
+        n 1 + strbuf_new 0 0
         with sb i gap in
-            while i @ n @ < do
-                a @ i @ + c@
+            while i @ n < do
+                a i @ + c@
                 dup 'A' >= over 'Z' <= and if 32 + end
                 dup 'a' >= over 'z' <= and over '0' >= 2 pick '9' <= and or if
                     gap @ sb @ strbuf_len 0 > and if sb @ '_' strbuf_append_char drop end
@@ -685,24 +685,24 @@ word md-examples
         "```([^\\n`]*)\\n(.*?)```" REGEX_DOTALL regex_compile 0
         with t tn re pos in
             "\\A\\s*\\n```output\\n(.*?)```" REGEX_DOTALL regex_compile
-            with ore in
+            let ore in
                 while re @ t @ tn @ pos @ regex_search_from do
                     re @ 0 regex_group
-                    with ms me in
-                        me @ pos swap !
+                    let ms me in
+                        me pos swap !
                         re @ t @ 1 group trim to_lower
                         2dup "l2" streq 2swap "sl" streq or if
                             re @ t @ 2 group strip-nl
                             2dup "^\\s*(?:#\\s*)?(?:docs:skip-check|l2-test:skip)\\b"
                             REGEX_MULTILINE REGEX_ICASE bor re-search? if 2drop else
                                 doc-source if
-                                    with s sn in
-                                        ore @ t @ me @ + tn @ me @ - regex_search if
-                                            g_doc_outputs @ s @ sn @ strlist_push
-                                            ore @ t @ me @ + 1 group strlist_push g_doc_outputs!
+                                    let s sn in
+                                        ore t @ me + tn @ me - regex_search if
+                                            g_doc_outputs @ s sn strlist_push
+                                            ore t @ me + 1 group strlist_push g_doc_outputs!
                                         end
-                                        sl @ s @ sn @ strlist_push
-                                        l @ ln @ ":L" str_cat t @ ms @ 10 count_byte 1 + int>s str_cat strlist_push
+                                        sl @ s sn strlist_push
+                                        l @ ln @ ":L" str_cat t @ ms 10 count_byte 1 + int>s str_cat strlist_push
                                         sl swap !
                                     end
                                 else 2drop end
@@ -719,13 +719,13 @@ end
 #doc-output [*, src | srcn] -> [*, addr, len | found]
 # The output shown after the example (the last one, as test.py's dict).
 word doc-output
-    with s sn in
+    let s sn in
         0 0 0
         g_doc_outputs @ strlist_len 2 / for
             g_doc_outputs @ strlist_len 2 / r@ - 2 *
-            with i in
-                g_doc_outputs @ i @ strlist_get s @ sn @ streq if
-                    drop 2drop g_doc_outputs @ i @ 1 + strlist_get 1
+            let i in
+                g_doc_outputs @ i strlist_get s sn streq if
+                    drop 2drop g_doc_outputs @ i 1 + strlist_get 1
                 end
             end
         end
@@ -735,20 +735,20 @@ end
 #json-esc [*, sb, addr | len] -> [* | sb]
 # Appends the string as a JSON string literal.
 word json-esc
-    with sb a n in
-        sb @ '"' strbuf_append_char drop
-        n @ for
-            a @ n @ + r@ - c@
-            dup '"' == over '\\' == or if sb @ '\\' strbuf_append_char swap strbuf_append_char drop
-            elif dup 10 == if drop sb @ "\\n" strbuf_append drop
+    let sb a n in
+        sb '"' strbuf_append_char drop
+        n for
+            a n + r@ - c@
+            dup '"' == over '\\' == or if sb '\\' strbuf_append_char swap strbuf_append_char drop
+            elif dup 10 == if drop sb "\\n" strbuf_append drop
             elif dup 32 < if
-                sb @ "\\u00" strbuf_append over 16 / '0' + strbuf_append_char
+                sb "\\u00" strbuf_append over 16 / '0' + strbuf_append_char
                 swap 15 band dup 10 < if '0' else 87 end + strbuf_append_char drop
             else
-                sb @ swap strbuf_append_char drop
+                sb swap strbuf_append_char drop
             end
         end
-        sb @ '"' strbuf_append_char
+        sb '"' strbuf_append_char
     end
 end
 
@@ -765,8 +765,8 @@ word doc-cases
             mds @ sort-paths drop
             mds @ strlist_len for
                 mds @ mds @ strlist_len r@ - strlist_get
-                with p pn in
-                    ex @ p @ pn @ p @ g_rootn @ + 1 + pn @ g_rootn @ - 1 - md-examples ex swap !
+                let p pn in
+                    ex @ p pn p g_rootn @ + 1 + pn g_rootn @ - 1 - md-examples ex swap !
                 end
             end
             ex @ strlist_len 0 == if out @ ret end
@@ -778,32 +778,32 @@ word doc-cases
                 with k in
                     while k @ ex @ strlist_len < do
                         ex @ k @ strlist_get ex @ k @ 1 + strlist_get
-                        with s sn l ln in
-                            s @ sn @ digest @ sha1_hex drop 10
-                            with d dn in
+                        let s sn l ln in
+                            s sn digest @ sha1_hex drop 10
+                            let d dn in
                                 0 seen @ strlist_len for
-                                    seen @ seen @ strlist_len r@ - strlist_get d @ dn @ streq if drop 1 end
+                                    seen @ seen @ strlist_len r@ - strlist_get d dn streq if drop 1 end
                                 end
                                 not if
-                                    seen @ d @ dn @ str_copy strlist_push seen swap !
-                                    "readme_" l @ ln @ doc-slug str_cat "_" d @ dn @ s+3
+                                    seen @ d dn str_copy strlist_push seen swap !
+                                    "readme_" l ln doc-slug str_cat "_" d dn s+3
                                     g_docdir @ g_docdirn @ 2swap path_join
-                                    with base basen in
-                                        base @ basen @ ".sl" str_cat 2dup s @ sn @ spit
+                                    let base basen in
+                                        base basen ".sl" str_cat 2dup s sn spit
                                         out @ -rot strlist_push out swap !
                                         256 strbuf_new
-                                        s @ sn @ doc-output if
-                                            base @ basen @ ".expected" str_cat 2swap spit
+                                        s sn doc-output if
+                                            base basen ".expected" str_cat 2swap spit
                                             "{\n  \"description\": " strbuf_append
-                                            "documentation example (" l @ ln @ "), with its output" s+3 json-esc
+                                            "documentation example (" l ln "), with its output" s+3 json-esc
                                             ",\n  \"run_example\": true,\n  \"tags\": [\n    \"docs\",\n    \"generated\"\n  ]\n}\n" strbuf_append
                                         else
                                             2drop
                                             "{\n  \"compile_args\": [\n    \"--artifact\",\n    \"obj\",\n    \"--check\"\n  ],\n  \"compile_only\": true,\n  \"description\": " strbuf_append
-                                            "documentation example (" l @ ln @ ")" s+3 json-esc
+                                            "documentation example (" l ln ")" s+3 json-esc
                                             ",\n  \"tags\": [\n    \"docs\",\n    \"generated\"\n  ]\n}\n" strbuf_append
                                         end
-                                        base @ basen @ ".meta.json" str_cat rot strbuf_detach spit
+                                        base basen ".meta.json" str_cat rot strbuf_detach spit
                                     end
                                 end
                             end
@@ -835,8 +835,8 @@ end
 #under? [*, path, pathn, dir | dirn] -> [* | flag]
 # Whether the path is in the directory (at any depth).
 word under?
-    with p pn d dn in
-        p @ pn @ d @ dn @ starts_with? if pn @ dn @ > if p @ dn @ + c@ '/' == else 0 end else 0 end
+    let p pn d dn in
+        p pn d dn starts_with? if pn dn > if p dn + c@ '/' == else 0 end else 0 end
     end
 end
 
@@ -861,35 +861,35 @@ end
 #new-case [*, src | srcn] -> [* | c]
 # The case of a source file (_case_from_source).
 word new-case
-    with s sn in
+    let s sn in
         Case.size alloc dup Case.size memzero
-        with c in
-            c @ s @ Case.src! c @ sn @ Case.src_len!
-            c @ read-meta
-            s @ sn @ g_docdir @ g_docdirn @ under? c @ swap Case.doc!
-            c @ Case.doc@ if
-                "docs/" s @ sn @ stem str_cat
+        let c in
+            c s Case.src! c sn Case.src_len!
+            c read-meta
+            s sn g_docdir @ g_docdirn @ under? c swap Case.doc!
+            c Case.doc@ if
+                "docs/" s sn stem str_cat
             else
-                s @ sn @ g_root @ g_rootn @ under? if
-                    s @ g_rootn @ + 1 + sn @ g_rootn @ - 1 -
-                else s @ sn @ end
+                s sn g_root @ g_rootn @ under? if
+                    s g_rootn @ + 1 + sn g_rootn @ - 1 -
+                else s sn end
                 2dup ".sl" ends_with? if 3 - end str_copy
             end
-            c @ swap Case.name_len! c @ swap Case.name!
-            s @ sn @ g_examples @ g_examplesn @ under? c @ Case.doc@ or c @ swap Case.example!
-            c @ Case.example@ if
-                c @ run-example? not if
-                    c @ 1 Case.conly!
-                    0 c @ Case.cargs@ strlist_len for
-                        c @ Case.cargs@ c @ Case.cargs@ strlist_len r@ - strlist_get "--check" streq if drop 1 end
+            c swap Case.name_len! c swap Case.name!
+            s sn g_examples @ g_examplesn @ under? c Case.doc@ or c swap Case.example!
+            c Case.example@ if
+                c run-example? not if
+                    c 1 Case.conly!
+                    0 c Case.cargs@ strlist_len for
+                        c Case.cargs@ c Case.cargs@ strlist_len r@ - strlist_get "--check" streq if drop 1 end
                     end
-                    not if c @ Case.cargs@ "--check" strlist_push c @ swap Case.cargs! end
+                    not if c Case.cargs@ "--check" strlist_push c swap Case.cargs! end
                 else
-                    c @ ".expected" c-file exists not c @ ".stderr" c-file exists not and
-                    c @ Case.outre_len@ 0 < and c @ Case.errre_len@ 0 < and if c @ 1 Case.smoke! end
+                    c ".expected" c-file exists not c ".stderr" c-file exists not and
+                    c Case.outre_len@ 0 < and c Case.errre_len@ 0 < and if c 1 Case.smoke! end
                 end
             end
-            c @
+            c
         end
     end
 end
@@ -902,14 +902,14 @@ word discover
         g_tests @ g_testsn @ ".sl" 0 find-files
         with sl in
             strlist_new g_tests @ g_testsn @ ".sl" 1 find-files
-            with nested in
-                nested @ strlist_len for
-                    nested @ nested @ strlist_len r@ - strlist_get
-                    with p pn in
-                        p @ pn @ path_dir g_tests @ g_testsn @ streq not
-                        p @ pn @ "/import_helpers/" contains? not and
-                        p @ pn @ "/__pycache__/" contains? not and if
-                            sl @ p @ pn @ strlist_push sl swap !
+            let nested in
+                nested strlist_len for
+                    nested nested strlist_len r@ - strlist_get
+                    let p pn in
+                        p pn path_dir g_tests @ g_testsn @ streq not
+                        p pn "/import_helpers/" contains? not and
+                        p pn "/__pycache__/" contains? not and if
+                            sl @ p pn strlist_push sl swap !
                         end
                     end
                 end
@@ -925,11 +925,11 @@ word discover
         strlist_new extra-defaults g_extra @ strlist_len for
             g_extra @ g_extra @ strlist_len r@ - strlist_get strlist_push
         end
-        with extra in
-            extra @ strlist_len for
-                extra @ extra @ strlist_len r@ - strlist_get resolve
+        let extra in
+            extra strlist_len for
+                extra extra strlist_len r@ - strlist_get resolve
                 2dup dir? if
-                    with p pn in sl @ p @ pn @ ".sl" 1 find-files sl swap ! end
+                    let p pn in sl @ p pn ".sl" 1 find-files sl swap ! end
                 else
                     sl @ -rot strlist_push sl swap !
                 end
@@ -939,13 +939,13 @@ word discover
         with cases seen in
             sl @ strlist_len for
                 sl @ sl @ strlist_len r@ - strlist_get realpath 0 == if
-                    with p pn in
+                    let p pn in
                         0 seen @ strlist_len for
-                            seen @ seen @ strlist_len r@ - strlist_get p @ pn @ streq if drop 1 end
+                            seen @ seen @ strlist_len r@ - strlist_get p pn streq if drop 1 end
                         end
                         not if
-                            seen @ p @ pn @ strlist_push seen swap !
-                            cases @ p @ pn @ new-case da_push cases swap !
+                            seen @ p pn strlist_push seen swap !
+                            cases @ p pn new-case da_push cases swap !
                         end
                     end
                 else str_free end
@@ -965,7 +965,7 @@ word discover
                     else 0 end
                 do
                     g_cases @ da_data j @ 8 * +
-                    with q in q @ @ q @ 8 - @ q @ swap ! q @ 8 - swap ! end
+                    let q in q @ q 8 - @ q swap ! q 8 - swap ! end
                     j @ 1 - j swap !
                 end
             end
@@ -997,25 +997,25 @@ word p-err dup Proc.err@ swap Proc.err_len@ end
 # A result made up (of a step that did not run a program, or ran one whose
 # output was changed).
 word new-proc
-    with code o on e en in
+    let code o on e en in
         Proc.size alloc dup Proc.size memzero
-        dup code @ Proc.code!
-        dup o @ Proc.out! dup on @ Proc.out_len!
-        dup e @ Proc.err! dup en @ Proc.err_len!
+        dup code Proc.code!
+        dup o Proc.out! dup on Proc.out_len!
+        dup e Proc.err! dup en Proc.err_len!
     end
 end
 
 #env-get [*, env, name | namen] -> [*, addr, len | found]
 # A variable of an environment list ("NAME=value" strings).
 word env-get
-    with e k kn in
+    let e k kn in
         0 0 0
-        e @ strlist_len for
-            e @ e @ strlist_len r@ - strlist_get
-            with a n in
-                n @ kn @ > if
-                    a @ kn @ k @ kn @ streq a @ kn @ + c@ '=' == and if
-                        drop 2drop a @ kn @ + 1 + n @ kn @ - 1 - 1
+        e strlist_len for
+            e e strlist_len r@ - strlist_get
+            let a n in
+                n kn > if
+                    a kn k kn streq a kn + c@ '=' == and if
+                        drop 2drop a kn + 1 + n kn - 1 - 1
                     end
                 end
             end
@@ -1026,16 +1026,16 @@ end
 #env-set [*, env, name, namen, value | valuen] -> [* | env]
 # A copy of the environment list with the variable set.
 word env-set
-    with e k kn v vn in
+    let e k kn v vn in
         strlist_new
-        e @ strlist_len for
-            e @ e @ strlist_len r@ - strlist_get
-            with a n in
-                n @ kn @ > if a @ kn @ k @ kn @ streq a @ kn @ + c@ '=' == and else 0 end
-                not if a @ n @ strlist_push end
+        e strlist_len for
+            e e strlist_len r@ - strlist_get
+            let a n in
+                n kn > if a kn k kn streq a kn + c@ '=' == and else 0 end
+                not if a n strlist_push end
             end
         end
-        k @ kn @ "=" v @ vn @ s+3 strlist_push
+        k kn "=" v vn s+3 strlist_push
     end
 end
 
@@ -1043,14 +1043,14 @@ end
 # The program's path: the name itself when it has a "/", else the first
 # file of that name in the directories of the tests' PATH.
 word find-program
-    with p pn in
-        p @ pn @ "/" contains? if p @ pn @ 1 ret end
+    let p pn in
+        p pn "/" contains? if p pn 1 ret end
         g_base_env @ "PATH" env-get not if 2drop 0 0 0 ret end
         ':' split_char
-        with dirs in
+        let dirs in
             0 0 0
-            dirs @ strlist_len for
-                dirs @ dirs @ strlist_len r@ - strlist_get p @ pn @ path_join
+            dirs strlist_len for
+                dirs dirs strlist_len r@ - strlist_get p pn path_join
                 2dup is_file? 3 pick 0 == and if
                     2swap 2drop rot drop 1
                 else
@@ -1064,41 +1064,41 @@ end
 #c-array [* | sl] -> [* | addr]
 # The strings as a NULL-terminated array of C strings (copies).
 word c-array
-    with sl in
-        sl @ strlist_len 1 + 8 * alloc
-        sl @ strlist_len for
-            sl @ strlist_len r@ -
-            with i in
-                dup i @ 8 * + sl @ i @ strlist_get str_copy drop !
+    let sl in
+        sl strlist_len 1 + 8 * alloc
+        sl strlist_len for
+            sl strlist_len r@ -
+            let i in
+                dup i 8 * + sl i strlist_get str_copy drop !
             end
         end
-        dup sl @ strlist_len 8 * + 0 !
+        dup sl strlist_len 8 * + 0 !
     end
 end
 
 #quote-arg [*, sb, addr | len] -> [* | sb]
 # Appends the argument as a shell would read it (shlex.quote).
 word quote-arg
-    with sb a n in
-        n @ 0 == if sb @ "''" strbuf_append ret end
-        1 n @ for
-            a @ n @ + r@ - c@
+    let sb a n in
+        n 0 == if sb "''" strbuf_append ret end
+        1 n for
+            a n + r@ - c@
             dup is_alnum? over "@%+=:,./-_" rot index_of_byte 0 >= or nip
             not if drop 0 end
         end
-        if sb @ a @ n @ strbuf_append ret end
-        sb @ "'" strbuf_append a @ n @ "'" "'\"'\"'" replace strbuf_append "'" strbuf_append
+        if sb a n strbuf_append ret end
+        sb "'" strbuf_append a n "'" "'\"'\"'" replace strbuf_append "'" strbuf_append
     end
 end
 
 #show-cmd [* | argv] -> [*]
 # Prints the command (test.py's -v).
 word show-cmd
-    with argv in
+    let argv in
         256 strbuf_new
         g_color @ if "\e[94m[CMD]\e[0m" else "[CMD]" end strbuf_append
-        argv @ strlist_len for
-            32 strbuf_append_char argv @ argv @ strlist_len r@ - strlist_get quote-arg
+        argv strlist_len for
+            32 strbuf_append_char argv argv strlist_len r@ - strlist_get quote-arg
         end
         10 strbuf_append_char
         dup strbuf_str write_buf strbuf_free
@@ -1131,23 +1131,23 @@ callback void on-interrupt(int sig)
 # Gives the command exactly the environment list ("NAME=value" strings):
 # every variable of this program's environment is removed, then these set.
 word cmd-environment
-    with cmd env in
+    let cmd env in
         envp
         with e in
             while e @ @ do
                 e @ @ dup strlen 2dup '=' index_of_byte
-                dup 0 >= if nip cmd @ -rot cmd_unset_env drop else drop 2drop end
+                dup 0 >= if nip cmd -rot cmd_unset_env drop else drop 2drop end
                 e @ 8 + e swap !
             end
         end
-        env @ strlist_len for
-            env @ env @ strlist_len r@ - strlist_get
+        env strlist_len for
+            env env strlist_len r@ - strlist_get
             2dup '=' index_of_byte
-            with a n eq in
-                eq @ 0 >= if cmd @ a @ eq @ a @ eq @ + 1 + n @ eq @ - 1 - cmd_env drop end
+            let a n eq in
+                eq 0 >= if cmd a eq a eq + 1 + n eq - 1 - cmd_env drop end
             end
         end
-        cmd @
+        cmd
     end
 end
 
@@ -1171,26 +1171,26 @@ end
 # The stderr with the note "<timed out after S.SSs>" on a line of its own,
 # as a new string.
 word timeout-note
-    with a n tmo in
-        n @ 64 + strbuf_new
-        with sb in
-            sb @ a @ n @ strbuf_append drop
-            n @ 0 > if
-                sb @ strbuf_str + 1 - c@ 10 != if sb @ 10 strbuf_append_char drop end
+    let a n tmo in
+        n 64 + strbuf_new
+        let sb in
+            sb a n strbuf_append drop
+            n 0 > if
+                sb strbuf_str + 1 - c@ 10 != if sb 10 strbuf_append_char drop end
             end
-            sb @ "<timed out after " strbuf_append tmo @ 1000 / strbuf_append_int "." strbuf_append drop
-            tmo @ 1000 % dup 0 == if drop sb @ "0" strbuf_append drop else
-                dup 100 % 0 == if sb @ swap 100 / strbuf_append_int drop else
+            sb "<timed out after " strbuf_append tmo 1000 / strbuf_append_int "." strbuf_append drop
+            tmo 1000 % dup 0 == if drop sb "0" strbuf_append drop else
+                dup 100 % 0 == if sb swap 100 / strbuf_append_int drop else
                     dup 10 % 0 == if
-                        10 / dup 10 < if sb @ "0" strbuf_append drop end sb @ swap strbuf_append_int drop
+                        10 / dup 10 < if sb "0" strbuf_append drop end sb swap strbuf_append_int drop
                     else
-                        dup 100 < if sb @ "0" strbuf_append drop end
-                        dup 10 < if sb @ "0" strbuf_append drop end
-                        sb @ swap strbuf_append_int drop
+                        dup 100 < if sb "0" strbuf_append drop end
+                        dup 10 < if sb "0" strbuf_append drop end
+                        sb swap strbuf_append_int drop
                     end
                 end
             end
-            sb @ "s>" strbuf_append strbuf_detach
+            sb "s>" strbuf_append strbuf_detach
         end
     end
 end
@@ -1202,45 +1202,45 @@ end
 # exit status (-SIG for a signal, 124 when it was killed for time, 127 when
 # it could not start), stdout and stderr.
 word run
-    with argv env inp inn tmo in
-        g_verbose @ if argv @ show-cmd end
-        argv @ 0 strlist_get find-program not if
-            2drop 127 "" "<cannot run " argv @ 0 strlist_get ": No such file or directory>" s+3 new-proc ret
+    let argv env inp inn tmo in
+        g_verbose @ if argv show-cmd end
+        argv 0 strlist_get find-program not if
+            2drop 127 "" "<cannot run " argv 0 strlist_get ": No such file or directory>" s+3 new-proc ret
         end
         file_mode 73 band 0 == if
-            127 "" "<cannot run " argv @ 0 strlist_get ": Permission denied>" s+3 new-proc ret
+            127 "" "<cannot run " argv 0 strlist_get ": Permission denied>" s+3 new-proc ret
         end
-        argv @ 0 strlist_get cmd_new
-        argv @ strlist_len 1 - for
-            argv @ argv @ strlist_len r@ - strlist_get cmd_arg
+        argv 0 strlist_get cmd_new
+        argv strlist_len 1 - for
+            argv argv strlist_len r@ - strlist_get cmd_arg
         end
-        env @ cmd-environment
-        inn @ 0 < if "" else inp @ inn @ end cmd_stdin
-        tmo @ 0 < if 0 else tmo @ end cmd_timeout
+        env cmd-environment
+        inn 0 < if "" else inp inn end cmd_stdin
+        tmo 0 < if 0 else tmo end cmd_timeout
         cmd_group
         "l2test-out" drop 1 syscall.memfd_create
         "l2test-err" drop 1 syscall.memfd_create
-        with cmd outf errf in
-            cmd @ -1 outf @ errf @ cmd_spawn_fds
+        let cmd outf errf in
+            cmd -1 outf errf cmd_spawn_fds
             dup 0 < if
-                drop outf @ syscall.close drop errf @ syscall.close drop cmd @ cmd_free
-                127 "" "<cannot run " argv @ 0 strlist_get ": " s+3 ">" str_cat new-proc ret
+                drop outf syscall.close drop errf syscall.close drop cmd cmd_free
+                127 "" "<cannot run " argv 0 strlist_get ": " s+3 ">" str_cat new-proc ret
             end
             dup g_child!
-            cmd @ over cmd_wait_status
+            cmd over cmd_wait_status
             0 g_child!
             nip
-            with st in
-                outf @ capture-file
-                errf @ capture-file
-                cmd @ cmd_free
-                with ob obn eb ebn in
-                    st @ -110 == if
-                        124 ob @ obn @ eb @ ebn @ tmo @ timeout-note new-proc
-                        dup ebn @ 1 + Proc.timed_out!
+            let st in
+                outf capture-file
+                errf capture-file
+                cmd cmd_free
+                let ob obn eb ebn in
+                    st -110 == if
+                        124 ob obn eb ebn tmo timeout-note new-proc
+                        dup ebn 1 + Proc.timed_out!
                         ret
                     end
-                    st @ status-code ob @ obn @ eb @ ebn @ new-proc
+                    st status-code ob obn eb ebn new-proc
                 end
             end
         end
@@ -1251,12 +1251,12 @@ end
 # _format_process_output: the outputs, stripped, under "stdout:" and
 # "stderr:", or "(no output)".
 word format-proc
-    with p in
+    let p in
         256 strbuf_new
-        p @ Proc.out_len@ if "stdout:\n" strbuf_append p @ p-out trim strbuf_append end
-        p @ Proc.err_len@ if
+        p Proc.out_len@ if "stdout:\n" strbuf_append p p-out trim strbuf_append end
+        p Proc.err_len@ if
             dup strbuf_len if "\n\n" strbuf_append end
-            "stderr:\n" strbuf_append p @ p-err trim strbuf_append
+            "stderr:\n" strbuf_append p p-err trim strbuf_append
         end
         dup strbuf_len 0 == if "(no output)" strbuf_append end
         strbuf_detach
@@ -1286,14 +1286,14 @@ word passed "" 0 -1 check ST_PASSED end
 # Field 0 (the kind: 0 a line of both, 1 only of a, 2 only of b), 1 (the
 # line of a) or 2 (of b) of edit i.
 word op@
-    with o i f in o @ i @ 3 * f @ + da_get end
+    let o i f in o i 3 * f + da_get end
 end
 
 #lcs [*, a, b, i | j] -> [* | n]
 # Entry (i, j) of the table of longest common subsequences.
 word lcs
-    with t m i j in
-        t @ i @ m @ 1 + * j @ + 8 * + @
+    let t m i j in
+        t i m 1 + * j + 8 * + @
     end
 end
 
@@ -1302,12 +1302,12 @@ end
 # t: the table of longest common subsequences of their tails, or 0 to treat
 # every line as changed).
 word lcs-diff
-    with sb a b t in
-        a @ strlist_len b @ strlist_len 64 da_new 0 0
+    let sb a b t in
+        a strlist_len b strlist_len 64 da_new 0 0
         with n m ops i j in
             while i @ n @ < j @ m @ < or do
-                i @ n @ < j @ m @ < and t @ and if
-                    a @ i @ strlist_get b @ j @ strlist_get streq
+                i @ n @ < j @ m @ < and t and if
+                    a i @ strlist_get b j @ strlist_get streq
                 else 0 end
                 if
                     ops @ 0 da_push i @ da_push j @ da_push ops swap !
@@ -1315,8 +1315,8 @@ word lcs-diff
                 else
                     j @ m @ >= if 1 else
                         i @ n @ < if
-                            t @ 0 == if 1 else
-                                t @ m @ i @ 1 + j @ lcs t @ m @ i @ j @ 1 + lcs >=
+                            t 0 == if 1 else
+                                t m @ i @ 1 + j @ lcs t m @ i @ j @ 1 + lcs >=
                             end
                         else 0 end
                     end
@@ -1351,7 +1351,7 @@ word lcs-diff
                                 dup 2 != if la @ 1 + la swap ! end
                                 1 != if lb @ 1 + lb swap ! end
                             end
-                            sb @ "@@ -" strbuf_append
+                            sb "@@ -" strbuf_append
                             ops @ hs @ 1 op@ la @ unified-range
                             " +" strbuf_append
                             ops @ hs @ 2 op@ lb @ unified-range
@@ -1359,11 +1359,11 @@ word lcs-diff
                         end
                         he @ hs @ - for
                             he @ r@ -
-                            with q in
-                                ops @ q @ 0 op@
-                                dup 0 == if drop sb @ " " strbuf_append a @ ops @ q @ 1 op@ strlist_get sb-line drop
-                                elif 1 == if sb @ "-" strbuf_append a @ ops @ q @ 1 op@ strlist_get sb-line drop
-                                else sb @ "+" strbuf_append b @ ops @ q @ 2 op@ strlist_get sb-line drop
+                            let q in
+                                ops @ q 0 op@
+                                dup 0 == if drop sb " " strbuf_append a ops @ q 1 op@ strlist_get sb-line drop
+                                elif 1 == if sb "-" strbuf_append a ops @ q 1 op@ strlist_get sb-line drop
+                                else sb "+" strbuf_append b ops @ q 2 op@ strlist_get sb-line drop
                                 end
                             end
                         end
@@ -1372,17 +1372,17 @@ word lcs-diff
                 again
             end
         end
-        sb @
+        sb
     end
 end
 
 #unified-range [*, sb, start | len] -> [* | sb]
 # Appends a hunk's range as difflib writes it.
 word unified-range
-    with sb s l in
-        l @ 1 == if sb @ s @ 1 + strbuf_append_int ret end
-        sb @ l @ 0 == if s @ else s @ 1 + end strbuf_append_int
-        "," strbuf_append l @ strbuf_append_int
+    let sb s l in
+        l 1 == if sb s 1 + strbuf_append_int ret end
+        sb l 0 == if s else s 1 + end strbuf_append_int
+        "," strbuf_append l strbuf_append_int
     end
 end
 
@@ -1390,24 +1390,24 @@ end
 # The table of longest common subsequences of the tails of two lists of
 # lines, or 0 when it would be too large.
 word lcs-table
-    with a b in
-        a @ strlist_len b @ strlist_len
-        with n m in
-            n @ 1 + m @ 1 + * dup 4000000 > if drop 0 ret end
+    let a b in
+        a strlist_len b strlist_len
+        let n m in
+            n 1 + m 1 + * dup 4000000 > if drop 0 ret end
             8 * alloc
-            with t in
-                n @ 1 + for
+            let t in
+                n 1 + for
                     r@ 1 -
-                    with i in
-                        m @ 1 + for
+                    let i in
+                        m 1 + for
                             r@ 1 -
-                            with j in
-                                t @ i @ m @ 1 + * j @ + 8 * +
-                                i @ n @ == j @ m @ == or if 0 else
-                                    a @ i @ strlist_get b @ j @ strlist_get streq if
-                                        t @ m @ i @ 1 + j @ 1 + lcs 1 +
+                            let j in
+                                t i m 1 + * j + 8 * +
+                                i n == j m == or if 0 else
+                                    a i strlist_get b j strlist_get streq if
+                                        t m i 1 + j 1 + lcs 1 +
                                     else
-                                        t @ m @ i @ 1 + j @ lcs t @ m @ i @ j @ 1 + lcs max
+                                        t m i 1 + j lcs t m i j 1 + lcs max
                                     end
                                 end
                                 !
@@ -1415,7 +1415,7 @@ word lcs-table
                         end
                     end
                 end
-                t @
+                t
             end
         end
     end
@@ -1425,19 +1425,19 @@ end
 # A unified diff of the expected and the actual text, or "" when they have
 # the same lines.
 word diff-text
-    with e en x xn l ln in
-        e @ en @ lines x @ xn @ lines
-        with a b in
-            a @ strlist_len b @ strlist_len == if
-                1 a @ strlist_len for
-                    a @ a @ strlist_len r@ - strlist_get b @ b @ strlist_len r@ - strlist_get streq not if drop 0 end
+    let e en x xn l ln in
+        e en lines x xn lines
+        let a b in
+            a strlist_len b strlist_len == if
+                1 a strlist_len for
+                    a a strlist_len r@ - strlist_get b b strlist_len r@ - strlist_get streq not if drop 0 end
                 end
                 if "" ret end
             end
             512 strbuf_new
-            "--- " strbuf_append l @ ln @ strbuf_append " (expected)\n+++ " strbuf_append
-            l @ ln @ strbuf_append " (actual)\n" strbuf_append
-            a @ b @ a @ b @ lcs-table lcs-diff strbuf_detach
+            "--- " strbuf_append l ln strbuf_append " (expected)\n+++ " strbuf_append
+            l ln strbuf_append " (actual)\n" strbuf_append
+            a b a b lcs-table lcs-diff strbuf_detach
         end
     end
 end
@@ -1445,20 +1445,20 @@ end
 #sort-lines [*, addr | len] -> [*, addr | len]
 # A new string: the lines sorted (a final newline kept).
 word sort-lines
-    with t tn in
-        t @ tn @ lines
-        with sl in
-            sl @ strlist_len 0 == if t @ tn @ str_copy ret end
+    let t tn in
+        t tn lines
+        let sl in
+            sl strlist_len 0 == if t tn str_copy ret end
             1
             with i in
-                while i @ sl @ strlist_len < do
+                while i @ sl strlist_len < do
                     i @
                     with j in
-                        while j @ 0 > if sl @ j @ strlist_get sl @ j @ 1 - strlist_get strcmp 0 < else 0 end do
-                            sl @ da_data j @ 16 * +
-                            with p in
-                                p @ @ p @ 8 + @ p @ 16 - @ p @ 8 - @
-                                p @ 8 + swap ! p @ swap ! p @ 8 - swap ! p @ 16 - swap !
+                        while j @ 0 > if sl j @ strlist_get sl j @ 1 - strlist_get strcmp 0 < else 0 end do
+                            sl da_data j @ 16 * +
+                            let p in
+                                p @ p 8 + @ p 16 - @ p 8 - @
+                                p 8 + swap ! p swap ! p 8 - swap ! p 16 - swap !
                             end
                             j @ 1 - j swap !
                         end
@@ -1466,8 +1466,8 @@ word sort-lines
                     i @ 1 + i swap !
                 end
             end
-            sl @ "\n" join
-            t @ tn @ "\n" ends_with? if "\n" str_cat end
+            sl "\n" join
+            t tn "\n" ends_with? if "\n" str_cat end
         end
     end
 end
@@ -1476,12 +1476,12 @@ end
 # _mask_build_path: the build directory as <build>, other paths of the
 # program as <build>/NAME.
 word mask-build
-    with c t tn in
-        t @ tn @ g_build @ g_buildn @ "<build>" replace
-        "/\\S*/build/" c @ c-stub str_cat 0 regex_compile
-        with re in
-            re @ -rot "<build>/" c @ c-stub str_cat regex_replace
-            re @ regex_free
+    let c t tn in
+        t tn g_build @ g_buildn @ "<build>" replace
+        "/\\S*/build/" c c-stub str_cat 0 regex_compile
+        let re in
+            re -rot "<build>/" c c-stub str_cat regex_replace
+            re regex_free
         end
     end
 end
@@ -1489,31 +1489,31 @@ end
 #re-sub [*, text, textn, pat, patn, flags, repl | repln] -> [*, addr | len]
 # A new string: every match of the pattern replaced (regex_replace).
 word re-sub
-    with t tn p pn f r rn in
-        p @ pn @ f @ regex_compile
-        dup t @ tn @ r @ rn @ regex_replace rot regex_free
+    let t tn p pn f r rn in
+        p pn f regex_compile
+        dup t tn r rn regex_replace rot regex_free
     end
 end
 
 #normalize-output [*, c, label, labeln, text | textn] -> [*, addr | len]
 # _normalize_case_output.
 word normalize-output
-    with c l ln t tn in
-        t @ tn @
+    let c l ln t tn in
+        t tn
         g_build_default @ not g_build_reln @ 0 > and if
             "./" g_build_rel @ g_build_reln @ "/" s+3 "./build/" replace
         end
-        c @ c-stub "nob_test" streq l @ ln @ "stdout" streq and if sort-lines ret end
-        c @ c-stub "ct_test" streq l @ ln @ "compile" streq and if
-            c @ -rot mask-build
+        c c-stub "nob_test" streq l ln "stdout" streq and if sort-lines ret end
+        c c-stub "ct_test" streq l ln "compile" streq and if
+            c -rot mask-build
             "^\\[info\\] built <build>/ct_test\\n?" REGEX_MULTILINE "" re-sub
             "^\\[info\\] <build>/ct_test is up to date\\n?" REGEX_MULTILINE "" re-sub
             "^\\[info\\] skipped artifact generation \\(--no-artifact\\)\\n?" REGEX_MULTILINE "" re-sub
             ret
         end
-        l @ ln @ "compile" streq if
+        l ln "compile" streq if
             "^(\\[ctvm\\]   .*?)0x[0-9a-f]+" REGEX_MULTILINE "\\g<1>0x<addr>" re-sub
-            c @ c-src path_dir "/" str_cat "" replace
+            c c-src path_dir "/" str_cat "" replace
             g_root @ g_rootn @ "/" str_cat "" replace
         end
     end
@@ -1533,36 +1533,36 @@ end
 # _compare_stream: the actual text against the expectation file (created
 # or updated with --update).
 word compare
-    with c l ln p pn x xn create ignore in
-        x @ xn @ crlf>lf c @ -rot l @ ln @ 2swap normalize-output
-        with ax axn in
-            ax @ axn @ rstrip-nl
-            with ac acn in
-                p @ pn @ exists not if
-                    ignore @ if passed ret end
-                    g_update @ create @ and if
-                        p @ pn @ ax @ axn @ write-file
-                        "created " p @ pn @ path_base str_cat 0 -1 check ST_UPDATED ret
+    let c l ln p pn x xn create ignore in
+        x xn crlf>lf c -rot l ln 2swap normalize-output
+        let ax axn in
+            ax axn rstrip-nl
+            let ac acn in
+                p pn exists not if
+                    ignore if passed ret end
+                    g_update @ create and if
+                        p pn ax axn write-file
+                        "created " p pn path_base str_cat 0 -1 check ST_UPDATED ret
                     end
-                    "missing expectation " p @ pn @ path_base str_cat
-                    ax @ axn @ axn @ 0 == if drop -1 end check ST_FAILED ret
+                    "missing expectation " p pn path_base str_cat
+                    ax axn axn 0 == if drop -1 end check ST_FAILED ret
                 end
-                p @ pn @ slurp drop crlf>lf c @ -rot l @ ln @ 2swap normalize-output
-                with ex exn in
-                    ex @ exn @ rstrip-nl ac @ acn @ streq if passed ret end
-                    l @ ln @ "compile" streq c @ ct-mode? and if
-                        ex @ exn @ rstrip-nl dup 0 > if
-                            ac @ acn @ 2swap ends_with? if passed ret end
+                p pn slurp drop crlf>lf c -rot l ln 2swap normalize-output
+                let ex exn in
+                    ex exn rstrip-nl ac acn streq if passed ret end
+                    l ln "compile" streq c ct-mode? and if
+                        ex exn rstrip-nl dup 0 > if
+                            ac acn 2swap ends_with? if passed ret end
                         else 2drop end
                     end
-                    g_update @ create @ and if
-                        p @ pn @ ax @ axn @ write-file
-                        "updated " p @ pn @ path_base str_cat 0 -1 check ST_UPDATED ret
+                    g_update @ create and if
+                        p pn ax axn write-file
+                        "updated " p pn path_base str_cat 0 -1 check ST_UPDATED ret
                     end
-                    l @ ln @ " mismatch" str_cat
-                    ex @ exn @ ax @ axn @ l @ ln @ diff-text
+                    l ln " mismatch" str_cat
+                    ex exn ax axn l ln diff-text
                     dup 0 == if
-                        2drop "expected:\n" ex @ exn @ "\nactual:\n" s+3 ax @ axn @ str_cat
+                        2drop "expected:\n" ex exn "\nactual:\n" s+3 ax axn str_cat
                     end
                     check ST_FAILED
                 end
@@ -1574,14 +1574,14 @@ end
 #check-regex [*, label, labeln, pat, patn, text | textn] -> [* | status]
 # _check_regex_stream.
 word check-regex
-    with l ln p pn t tn in
-        t @ tn @ crlf>lf
-        with x xn in
-            x @ xn @ p @ pn @ REGEX_MULTILINE re-search? if passed ret end
-            l @ ln @ " regex mismatch" str_cat
-            256 strbuf_new "pattern: '" strbuf_append p @ pn @ strbuf_append "'\nactual " strbuf_append
-            l @ ln @ strbuf_append ":\n" strbuf_append
-            xn @ if x @ xn @ else "(empty)" end strbuf_append
+    let l ln p pn t tn in
+        t tn crlf>lf
+        let x xn in
+            x xn p pn REGEX_MULTILINE re-search? if passed ret end
+            l ln " regex mismatch" str_cat
+            256 strbuf_new "pattern: '" strbuf_append p pn strbuf_append "'\nactual " strbuf_append
+            l ln strbuf_append ":\n" strbuf_append
+            xn if x xn else "(empty)" end strbuf_append
             strbuf_detach rstrip-nl check ST_FAILED
         end
     end
@@ -1607,15 +1607,15 @@ word asm-hits
             with pats hit miss in
                 pats @ strlist_len for
                     pats @ pats @ strlist_len r@ - strlist_get trim
-                    with q qn in
-                        qn @ 0 > if q @ c@ '#' != else 0 end if
-                            q @ qn @ "re:" starts_with? if
-                                asm @ asmn @ q @ 3 + qn @ 3 - REGEX_MULTILINE re-search?
+                    let q qn in
+                        qn 0 > if q c@ '#' != else 0 end if
+                            q qn "re:" starts_with? if
+                                asm @ asmn @ q 3 + qn 3 - REGEX_MULTILINE re-search?
                             else
-                                asm @ asmn @ q @ qn @ contains?
+                                asm @ asmn @ q qn contains?
                             end
-                            if hit @ q @ qn @ strlist_push hit swap !
-                            else miss @ q @ qn @ strlist_push miss swap ! end
+                            if hit @ q qn strlist_push hit swap !
+                            else miss @ q qn strlist_push miss swap ! end
                         end
                     end
                 end
@@ -1628,25 +1628,25 @@ end
 #bullets [*, sb | sl] -> [* | sb]
 # Appends "- ITEM" lines.
 word bullets
-    with sb sl in
-        sl @ strlist_len for
-            sb @ "\n- " strbuf_append sl @ sl @ strlist_len r@ - strlist_get strbuf_append drop
+    let sb sl in
+        sl strlist_len for
+            sb "\n- " strbuf_append sl sl strlist_len r@ - strlist_get strbuf_append drop
         end
-        sb @
+        sb
     end
 end
 
 #check-asm-forbid [* | c] -> [* | status]
 word check-asm-forbid
-    with c in
-        c @ ".asm.forbid" c-file
+    let c in
+        c ".asm.forbid" c-file
         2dup exists not if 2drop passed ret end
-        c @ -rot asm-hits not if 2drop ST_FAILED ret end
+        c -rot asm-hits not if 2drop ST_FAILED ret end
         drop
         dup strlist_len 0 == if drop passed ret end
-        with hit in
+        let hit in
             "assembly contains forbidden patterns"
-            256 strbuf_new "forbidden asm pattern(s) matched:" strbuf_append hit @ bullets strbuf_detach
+            256 strbuf_new "forbidden asm pattern(s) matched:" strbuf_append hit bullets strbuf_detach
             check ST_FAILED
         end
     end
@@ -1654,15 +1654,15 @@ end
 
 #check-asm-require [* | c] -> [* | status]
 word check-asm-require
-    with c in
-        c @ ".asm.require" c-file
+    let c in
+        c ".asm.require" c-file
         2dup exists not if 2drop passed ret end
-        c @ -rot asm-hits not if 2drop ST_FAILED ret end
+        c -rot asm-hits not if 2drop ST_FAILED ret end
         nip
         dup strlist_len 0 == if drop passed ret end
-        with miss in
+        let miss in
             "assembly lacks required patterns"
-            256 strbuf_new "required asm pattern(s) not found:" strbuf_append miss @ bullets strbuf_detach
+            256 strbuf_new "required asm pattern(s) not found:" strbuf_append miss bullets strbuf_detach
             check ST_FAILED
         end
     end
@@ -1671,11 +1671,11 @@ end
 #word-label [*, name | namen] -> [*, addr | len]
 # A word's assembly label (the compilers' sanitize_label).
 word word-label
-    with a n in
-        n @ 8 + strbuf_new "w_" strbuf_append
-        n @ 0 > if a @ c@ '0' >= a @ c@ '9' <= and if '_' strbuf_append_char end end
-        n @ for
-            a @ n @ + r@ - c@
+    let a n in
+        n 8 + strbuf_new "w_" strbuf_append
+        n 0 > if a c@ '0' >= a c@ '9' <= and if '_' strbuf_append_char end end
+        n for
+            a n + r@ - c@
             dup is_alnum? over '_' == or over 128 < and if
                 strbuf_append_char
             else
@@ -1684,7 +1684,7 @@ word word-label
                 15 band dup 10 < if '0' else 87 end + strbuf_append_char
             end
         end
-        n @ 0 == if "anon" strbuf_append end
+        n 0 == if "anon" strbuf_append end
         strbuf_detach
     end
 end
@@ -1693,38 +1693,38 @@ end
 # golden_word_asm: the assembly of the words the source defines, branch and
 # data labels numbered in order of appearance.
 word golden-asm
-    with asm asmn s sn in
+    let asm asmn s sn in
         strlist_new
         "(?m)^\\s*(?:inline\\s+)?(?:word|:asm)\\s+(\\S+)" 0 regex_compile 0
         with wanted re pos in
-            while re @ s @ sn @ pos @ regex_search_from do
+            while re @ s sn pos @ regex_search_from do
                 re @ 0 regex_group nip pos swap !
-                wanted @ re @ s @ 1 group word-label strlist_push wanted swap !
+                wanted @ re @ s 1 group word-label strlist_push wanted swap !
             end
             re @ regex_free
-            asm @ asmn @ lines strlist_new 0
+            asm asmn lines strlist_new 0
             with ls out keep in
                 ls @ strlist_len for
                     ls @ ls @ strlist_len r@ - strlist_get
-                    with l ln in
-                        ln @ 0 > if l @ c@ is_space? not else 0 end if
-                            l @ ln @ trim nip 0 > l @ ln @ rtrim ":" ends_with? and if
-                                l @ ln @ ":" 0 index_of_from l @ swap
-                                with h hn in
-                                    h @ hn @ "w_" starts_with? if
+                    let l ln in
+                        ln 0 > if l c@ is_space? not else 0 end if
+                            l ln trim nip 0 > l ln rtrim ":" ends_with? and if
+                                l ln ":" 0 index_of_from l swap
+                                let h hn in
+                                    h hn "w_" starts_with? if
                                         0 wanted @ strlist_len for
-                                            wanted @ wanted @ strlist_len r@ - strlist_get h @ hn @ streq if drop 1 end
+                                            wanted @ wanted @ strlist_len r@ - strlist_get h hn streq if drop 1 end
                                         end
                                         keep swap !
                                     else
-                                        h @ hn @ "L_" starts_with? h @ hn @ "." starts_with? or not if 0 keep swap ! end
+                                        h hn "L_" starts_with? h hn "." starts_with? or not if 0 keep swap ! end
                                     end
                                 end
                             else
                                 0 keep swap !
                             end
                         end
-                        keep @ if out @ l @ ln @ rtrim strlist_push out swap ! end
+                        keep @ if out @ l ln rtrim strlist_push out swap ! end
                     end
                 end
                 # renumber
@@ -1736,14 +1736,14 @@ word golden-asm
                         with l ln at in
                             while rn @ l @ ln @ at @ regex_search_from do
                                 rn @ 0 regex_group
-                                with ms me in
-                                    sb @ l @ at @ + ms @ at @ - strbuf_append drop
+                                let ms me in
+                                    sb @ l @ at @ + ms at @ - strbuf_append drop
                                     rn @ l @ 1 group rn @ l @ 2 group
-                                    with g1 g1n g2 g2n in
-                                        g1 @ g1n @ " " g2 @ g2n @ s+3
-                                        with key keyn in
+                                    let g1 g1n g2 g2n in
+                                        g1 g1n " " g2 g2n s+3
+                                        let key keyn in
                                             -1 keys @ strlist_len for
-                                                keys @ keys @ strlist_len r@ - strlist_get key @ keyn @ streq if
+                                                keys @ keys @ strlist_len r@ - strlist_get key keyn streq if
                                                     drop keys @ strlist_len r@ -
                                                 end
                                             end
@@ -1751,19 +1751,19 @@ word golden-asm
                                                 drop
                                                 0 keys @ strlist_len for
                                                     keys @ keys @ strlist_len r@ - strlist_get
-                                                    g1 @ g1n @ starts_with? if
-                                                        keys @ keys @ strlist_len r@ - strlist_get drop g1n @ + c@ 32 == if 1 + end
+                                                    g1 g1n starts_with? if
+                                                        keys @ keys @ strlist_len r@ - strlist_get drop g1n + c@ 32 == if 1 + end
                                                     end
                                                 end
-                                                keys @ key @ keyn @ strlist_push keys swap !
+                                                keys @ key keyn strlist_push keys swap !
                                                 counts @ over da_push counts swap !
                                             else
                                                 counts @ swap da_get
                                             end
-                                            sb @ g1 @ g1n @ strbuf_append "_" strbuf_append swap strbuf_append_int drop
+                                            sb @ g1 g1n strbuf_append "_" strbuf_append swap strbuf_append_int drop
                                         end
                                     end
-                                    me @ at swap !
+                                    me at swap !
                                 end
                             end
                             sb @ l @ at @ + ln @ at @ - strbuf_append 10 strbuf_append_char drop
@@ -1783,20 +1783,20 @@ end
 
 #script-mode? [* | c] -> [* | flag]
 word script-mode?
-    with c in
+    let c in
         g_script @ not if 0 ret end
-        c @ Case.ext_len@ 0 != c @ Case.ctrm@ 0 == or if 0 ret end
-        c @ Case.xcerr@ c @ Case.conly@ or not
+        c Case.ext_len@ 0 != c Case.ctrm@ 0 == or if 0 ret end
+        c Case.xcerr@ c Case.conly@ or not
     end
 end
 
 #ctrm? [* | c] -> [* | flag]
 # Whether the case's main runs at compile time under --ct-run-main.
 word ctrm?
-    with c in
-        c @ Case.ctrm@ 0 >= if g_ctrm @ c @ Case.ctrm@ and ret end
+    let c in
+        c Case.ctrm@ 0 >= if g_ctrm @ c Case.ctrm@ and ret end
         g_ctrm @ not if 0 ret end
-        c @ Case.xcerr@ not
+        c Case.xcerr@ not
     end
 end
 
@@ -1810,22 +1810,22 @@ word runtime-args
     with a n sl sb i quote any in
         while i @ n @ < do
             a @ i @ + c@
-            with ch in
+            let ch in
                 quote @ if
-                    ch @ quote @ == if 0 quote swap ! else
-                        ch @ '\\' == quote @ '"' == and i @ 1 + n @ < and if
+                    ch quote @ == if 0 quote swap ! else
+                        ch '\\' == quote @ '"' == and i @ 1 + n @ < and if
                             i @ 1 + i swap ! sb @ a @ i @ + c@ strbuf_append_char drop
-                        else sb @ ch @ strbuf_append_char drop end
+                        else sb @ ch strbuf_append_char drop end
                     end
                 else
-                    ch @ is_space? if
+                    ch is_space? if
                         any @ if sl @ sb @ strbuf_str str_copy strlist_push sl swap ! sb @ strbuf_reset drop 0 any swap ! end
                     else
                         1 any swap !
-                        ch @ '\'' == ch @ '"' == or if ch @ quote swap ! else
-                            ch @ '\\' == i @ 1 + n @ < and if
+                        ch '\'' == ch '"' == or if ch quote swap ! else
+                            ch '\\' == i @ 1 + n @ < and if
                                 i @ 1 + i swap ! sb @ a @ i @ + c@ strbuf_append_char drop
-                            else sb @ ch @ strbuf_append_char drop end
+                            else sb @ ch strbuf_append_char drop end
                         end
                     end
                 end
@@ -1839,12 +1839,12 @@ end
 
 #leak-mode? [* | c] -> [* | flag]
 word leak-mode?
-    with c in
+    let c in
         g_leak @ not if 0 ret end
-        c @ Case.ext_len@ 0 != c @ Case.ctrm@ 0 == or if 0 ret end
-        c @ Case.conly@ c @ Case.xcerr@ or if 0 ret end
-        c @ Case.xexit@ 0 != if 0 ret end
-        c @ runtime-args strlist_len 0 ==
+        c Case.ext_len@ 0 != c Case.ctrm@ 0 == or if 0 ret end
+        c Case.conly@ c Case.xcerr@ or if 0 ret end
+        c Case.xexit@ 0 != if 0 ret end
+        c runtime-args strlist_len 0 ==
     end
 end
 
@@ -1859,12 +1859,12 @@ end
 # The environment of the case's commands: this program's, the case's
 # "env".
 word case-env
-    with c in
+    let c in
         g_base_env @
-        c @ Case.env@ strlist_len 2 / for
-            c @ Case.env@ strlist_len 2 / r@ - 2 *
-            with i in
-                c @ Case.env@ i @ strlist_get c @ Case.env@ i @ 1 + strlist_get env-set
+        c Case.env@ strlist_len 2 / for
+            c Case.env@ strlist_len 2 / r@ - 2 *
+            let i in
+                c Case.env@ i strlist_get c Case.env@ i 1 + strlist_get env-set
             end
         end
     end
@@ -1873,10 +1873,10 @@ end
 #collect-output [* | p] -> [*, addr | len]
 # _collect_compile_output: stdout, then stderr on a line of its own.
 word collect-output
-    with p in
-        p @ p-out p @ Proc.err_len@ if
+    let p in
+        p p-out p Proc.err_len@ if
             dup 0 > if 2dup + 1 - c@ 10 != if "\n" str_cat end end
-            p @ p-err str_cat
+            p p-err str_cat
         end
     end
 end
@@ -1899,12 +1899,12 @@ end
 word flags-push
     with sl c in
         c @ Case.cargs@ "--fast-build" strlist_index_of 0 >=
-        with fast in
+        let fast in
             g_flags @ strlist_len for
                 g_flags @ g_flags @ strlist_len r@ - strlist_get
-                with a n in
-                    fast @ a @ n @ "-O" starts_with? and a @ n @ "-O0" streq not and not if
-                        sl @ a @ n @ strlist_push sl swap !
+                let a n in
+                    fast a n "-O" starts_with? and a n "-O0" streq not and not if
+                        sl @ a n strlist_push sl swap !
                     end
                 end
             end
@@ -1920,54 +1920,54 @@ end
 #compile [*, c, libs, src | srcn] -> [* | proc]
 # Runs the compiler on the case (_compile).
 word compile
-    with c libs s sn in
+    let c libs s sn in
         strlist_new g_compiler @ g_compilern @ strlist_push
         # (a case compiled with --check builds nothing: no output path)
-        s @ sn @ strlist_push
-        c @ Case.cargs@ "--check" strlist_index_of 0 < if "-o" strlist_push c @ c-binary strlist_push end
+        s sn strlist_push
+        c Case.cargs@ "--check" strlist_index_of 0 < if "-o" strlist_push c c-binary strlist_push end
         "--no-cache" strlist_push
         g_build_default @ not if "--temp-dir" strlist_push g_build @ g_buildn @ strlist_push end
-        c @ Case.libs@ strlist_len for
-            c @ Case.libs@ c @ Case.libs@ strlist_len r@ - strlist_get
-            with l ln in
+        c Case.libs@ strlist_len for
+            c Case.libs@ c Case.libs@ strlist_len r@ - strlist_get
+            let l ln in
                 # (libl2 named by its path is the library the use_l2 cases link,
                 # which comes with the use_l2 ones)
-                l @ ln @ "build/libl2.a" streq l @ ln @ "build/libl2eval.a" streq or c @ Case.usel2@ and
-                not if "-l" strlist_push l @ ln @ strlist_push end
+                l ln "build/libl2.a" streq l ln "build/libl2eval.a" streq or c Case.usel2@ and
+                not if "-l" strlist_push l ln strlist_push end
             end
         end
-        libs @ strlist_len for
-            "-l" strlist_push libs @ libs @ strlist_len r@ - strlist_get strlist_push
+        libs strlist_len for
+            "-l" strlist_push libs libs strlist_len r@ - strlist_get strlist_push
         end
-        c @ Case.cargs@ strs-push
-        c @ flags-push
-        c @ Case.events@ strlist_len if
+        c Case.cargs@ strs-push
+        c flags-push
+        c Case.events@ strlist_len if
             "--events-stream" strlist_push
-            g_build @ g_buildn @ c @ c-stub ".events.jsonl" str_cat path_join strlist_push
+            g_build @ g_buildn @ c c-stub ".events.jsonl" str_cat path_join strlist_push
         end
-        c @ leak-mode? if "--leak-check" strlist_push else
-            c @ script-mode? if "--ct-run-main" strlist_push "--no-artifact" strlist_push else
-                c @ ctrm? c @ Case.conly@ not and if "--ct-run-main" strlist_push end
+        c leak-mode? if "--leak-check" strlist_push else
+            c script-mode? if "--ct-run-main" strlist_push "--no-artifact" strlist_push else
+                c ctrm? c Case.conly@ not and if "--ct-run-main" strlist_push end
             end
         end
-        c @ ct-mode?
+        c ct-mode?
         with cmd ct in
             ct @ if
-                c @ runtime-args
-                with ra in
-                    ra @ strlist_len for
+                c runtime-args
+                let ra in
+                    ra strlist_len for
                         cmd @ "--ct-argv" strlist_push
-                        ra @ ra @ strlist_len r@ - strlist_get strlist_push cmd swap !
+                        ra ra strlist_len r@ - strlist_get strlist_push cmd swap !
                     end
                 end
             end
-            cmd @ c @ case-env
-            ct @ if c @ stdin-data else 0 -1 end
+            cmd @ c case-env
+            ct @ if c stdin-data else 0 -1 end
             -1 run
-            with p in
-                p @ p-out translate-newlines p @ swap Proc.out_len! p @ swap Proc.out!
-                p @ p-err translate-newlines p @ swap Proc.err_len! p @ swap Proc.err!
-                p @
+            let p in
+                p p-out translate-newlines p swap Proc.out_len! p swap Proc.out!
+                p p-err translate-newlines p swap Proc.err_len! p swap Proc.err!
+                p
             end
         end
     end
@@ -1994,17 +1994,17 @@ end
 word emulated
     g_qemu @ not if ret end
     dup 0 strlist_get path_base g_qemu @ g_qemun @ path_base streq if ret end
-    with argv in
-        strlist_new g_qemu @ g_qemun @ strlist_push argv @ strs-push
+    let argv in
+        strlist_new g_qemu @ g_qemun @ strlist_push argv strs-push
     end
 end
 
 #run-binary [* | c] -> [* | proc]
 # Runs the case's program (_run_binary).
 word run-binary
-    with c in
-        strlist_new c @ runtime-entry strlist_push c @ runtime-args strs-push emulated
-        c @ case-env c @ stdin-data c @ c-timeout run
+    let c in
+        strlist_new c runtime-entry strlist_push c runtime-args strs-push emulated
+        c case-env c stdin-data c c-timeout run
     end
 end
 
@@ -2027,35 +2027,35 @@ end
 # library --libl2 chose): the libraries to link; ok 0 when that failed (the
 # note says why).
 word native-libs
-    with c in
-        c @ Case.usel2@ if
+    let c in
+        c Case.usel2@ if
             libl2-path
             2dup exists not if
                 "l2 library missing after build: " 2swap str_cat 0 -1 check 0 0 ret
             end
             strlist_new -rot strlist_push "c" strlist_push 1 ret
         end
-        c @ ".c" c-file 2dup exists not if 2drop strlist_new 1 ret end
+        c ".c" c-file 2dup exists not if 2drop strlist_new 1 ret end
         find-cc not if 2drop 2drop "no C compiler found (expected one of: cc, gcc, clang)" 0 -1 check 0 0 ret end
         "ar" find-program not if 2drop 2drop 2drop "'ar' is required to build static C fixtures" 0 -1 check 0 0 ret end
-        with src srcn cc ccn ar arn in
-            g_build @ g_buildn @ c @ c-stub "_fixture.o" str_cat path_join
-            g_build @ g_buildn @ "lib" c @ c-stub "_fixture.a" s+3 path_join
-            with o on lib libn in
-                strlist_new cc @ ccn @ strlist_push "-O2" strlist_push "-fno-stack-protector" strlist_push
-                "-c" strlist_push src @ srcn @ strlist_push "-o" strlist_push o @ on @ strlist_push
-                c @ case-env 0 -1 -1 run
+        let src srcn cc ccn ar arn in
+            g_build @ g_buildn @ c c-stub "_fixture.o" str_cat path_join
+            g_build @ g_buildn @ "lib" c c-stub "_fixture.a" s+3 path_join
+            let o on lib libn in
+                strlist_new cc ccn strlist_push "-O2" strlist_push "-fno-stack-protector" strlist_push
+                "-c" strlist_push src srcn strlist_push "-o" strlist_push o on strlist_push
+                c case-env 0 -1 -1 run
                 dup Proc.code@ if
                     format-proc "failed to compile C fixture:\n" 2swap str_cat 0 -1 check 0 0 ret
                 end
                 drop
-                strlist_new ar @ arn @ strlist_push "rcs" strlist_push lib @ libn @ strlist_push o @ on @ strlist_push
-                c @ case-env 0 -1 -1 run
+                strlist_new ar arn strlist_push "rcs" strlist_push lib libn strlist_push o on strlist_push
+                c case-env 0 -1 -1 run
                 dup Proc.code@ if
                     format-proc "failed to archive C fixture:\n" 2swap str_cat 0 -1 check 0 0 ret
                 end
                 drop
-                strlist_new lib @ libn @ realpath drop strlist_push 1
+                strlist_new lib libn realpath drop strlist_push 1
             end
         end
     end
@@ -2065,24 +2065,24 @@ end
 # _compile_doc_example_fallback: a documentation example of top-level code
 # compiled again as the body of a word, or 0.
 word doc-fallback
-    with c p libs in
-        c @ Case.doc@ not if 0 ret end
-        p @ p-err "\n" p @ p-out s+3 "top-level literals or word references are not supported yet" contains? not if 0 ret end
-        c @ c-src slurp drop lines strlist_new 256 strbuf_new
+    let c p libs in
+        c Case.doc@ not if 0 ret end
+        p p-err "\n" p p-out s+3 "top-level literals or word references are not supported yet" contains? not if 0 ret end
+        c c-src slurp drop lines strlist_new 256 strbuf_new
         with ls imps body in
             ls @ strlist_len for
                 ls @ ls @ strlist_len r@ - strlist_get
-                with l ln in
-                    l @ ln @ "^\\s*import\\s+" 0 re-search? if
-                        l @ ln @ trim
-                        with t tn in
+                let l ln in
+                    l ln "^\\s*import\\s+" 0 re-search? if
+                        l ln trim
+                        let t tn in
                             0 imps @ strlist_len for
-                                imps @ imps @ strlist_len r@ - strlist_get t @ tn @ streq if drop 1 end
+                                imps @ imps @ strlist_len r@ - strlist_get t tn streq if drop 1 end
                             end
-                            not if imps @ t @ tn @ strlist_push imps swap ! end
+                            not if imps @ t tn strlist_push imps swap ! end
                         end
                     else
-                        l @ ln @ trim nip if body @ "  " strbuf_append l @ ln @ rtrim sb-line drop end
+                        l ln trim nip if body @ "  " strbuf_append l ln rtrim sb-line drop end
                     end
                 end
             end
@@ -2090,10 +2090,10 @@ word doc-fallback
             256 strbuf_new
             imps @ strlist_len if imps @ "\n" join strbuf_append "\n\n" strbuf_append end
             "word __doc_example_main\n" strbuf_append body @ strbuf_str strbuf_append "end\n" strbuf_append
-            c @ ".wrapped.sl" c-file
-            with w wn in
-                w @ wn @ rot strbuf_detach spit
-                c @ libs @ w @ wn @ compile
+            c ".wrapped.sl" c-file
+            let w wn in
+                w wn rot strbuf_detach spit
+                c libs w wn compile
             end
         end
     end
@@ -2102,9 +2102,9 @@ end
 #events-error [* | c] -> [*, addr, len | failed]
 # _check_expected_events: which expected events the event stream lacks.
 word events-error
-    with c in
-        c @ Case.events@ strlist_len 0 == if 0 0 0 ret end
-        g_build @ g_buildn @ c @ c-stub ".events.jsonl" str_cat path_join
+    let c in
+        c Case.events@ strlist_len 0 == if 0 0 0 ret end
+        g_build @ g_buildn @ c c-stub ".events.jsonl" str_cat path_join
         2dup slurp not if
             2drop "event stream was not written: [Errno 2] No such file or directory: '" 2swap "'" s+3 1 ret
         end
@@ -2126,13 +2126,13 @@ word events-error
             bad @ if "event stream contains invalid JSON: " json_error str_cat 1 ret end
             strlist_new
             with missing in
-                c @ Case.events@ strlist_len for
-                    c @ Case.events@ c @ Case.events@ strlist_len r@ - strlist_get
-                    with e en in
+                c Case.events@ strlist_len for
+                    c Case.events@ c Case.events@ strlist_len r@ - strlist_get
+                    let e en in
                         0 types @ strlist_len for
-                            types @ types @ strlist_len r@ - strlist_get e @ en @ streq if drop 1 end
+                            types @ types @ strlist_len r@ - strlist_get e en streq if drop 1 end
                         end
-                        not if missing @ e @ en @ strlist_push missing swap ! end
+                        not if missing @ e en strlist_push missing swap ! end
                     end
                 end
                 missing @ strlist_len 0 == if 0 0 0 ret end
@@ -2145,31 +2145,31 @@ end
 #run-external [* | c] -> [*, proc | ok]
 # Builds the C caller of the case's library and runs it (_run_external_caller).
 word run-external
-    with c in
-        c @ Case.ext@ c @ Case.ext_len@
-        over c@ '/' != if c @ c-src path_dir 2swap path_join end
+    let c in
+        c Case.ext@ c Case.ext_len@
+        over c@ '/' != if c c-src path_dir 2swap path_join end
         2dup exists not if "external caller not found: " 2swap str_cat 0 -1 check 0 0 ret end
         find-cc not if 2drop 2drop "no C compiler found (expected one of: cc, gcc, clang)" 0 -1 check 0 0 ret end
-        c @ c-binary-name
+        c c-binary-name
         with caller callern cc ccn b bn in
             b @ bn @ ".so" ends_with? b @ bn @ ".a" ends_with? or not if
                 "external caller requires a library artifact, got " b @ bn @ str_cat 0 -1 check 0 0 ret
             end
             b @ bn @ "lib" starts_with? if b @ 3 + b swap ! bn @ 3 - bn swap ! end
             b @ bn @ path_stem
-            g_build @ g_buildn @ c @ c-stub "_caller" str_cat path_join
-            with ln lnn exe exen in
+            g_build @ g_buildn @ c c-stub "_caller" str_cat path_join
+            let ln lnn exe exen in
                 strlist_new cc @ ccn @ strlist_push "-O2" strlist_push "-I" strlist_push
                 g_build @ g_buildn @ strlist_push caller @ callern @ strlist_push
-                "-L" strlist_push g_build @ g_buildn @ strlist_push "-l" ln @ lnn @ str_cat strlist_push
-                "-Wl,-rpath," g_build @ g_buildn @ str_cat strlist_push "-o" strlist_push exe @ exen @ strlist_push
-                c @ case-env 0 -1 -1 run
+                "-L" strlist_push g_build @ g_buildn @ strlist_push "-l" ln lnn str_cat strlist_push
+                "-Wl,-rpath," g_build @ g_buildn @ str_cat strlist_push "-o" strlist_push exe exen strlist_push
+                c case-env 0 -1 -1 run
                 dup Proc.code@ if
                     format-proc "failed to compile external caller:\n" 2swap str_cat 0 -1 check 0 0 ret
                 end
                 drop
-                strlist_new exe @ exen @ strlist_push c @ runtime-args strs-push emulated
-                c @ case-env c @ stdin-data c @ c-timeout run
+                strlist_new exe exen strlist_push c runtime-args strs-push emulated
+                c case-env c stdin-data c c-timeout run
                 # (read as text: "\r\n" as "\n"; a timeout's note is test.py's
                 # for a caller)
                 dup Proc.timed_out@ if
@@ -2188,25 +2188,25 @@ end
 # _script_runtime_stdout: the program's output from the compiler's, without
 # the compiler's own notes.
 word script-stdout
-    with t tn in
+    let t tn in
         "[info] skipped artifact generation (--no-artifact)"
-        with mk mkn in
-            t @ tn @ mk @ mkn @ contains? not
-            t @ tn @ "\\[ctvm\\] (?:mmap|fd) leak check (?:passed|failed):[^\\n]*(?:\\n|$)" 0 re-search? not and if
-                t @ tn @ ret
+        let mk mkn in
+            t tn mk mkn contains? not
+            t tn "\\[ctvm\\] (?:mmap|fd) leak check (?:passed|failed):[^\\n]*(?:\\n|$)" 0 re-search? not and if
+                t tn ret
             end
-            t @ tn @ lines 256 strbuf_new
-            with ls sb in
-                ls @ strlist_len for
-                    ls @ strlist_len r@ -
-                    with i in
-                        ls @ i @ strlist_get 2dup trim mk @ mkn @ streq if 2drop else
-                            mk @ mkn @ "" replace sb @ -rot strbuf_append drop
-                            i @ 1 + ls @ strlist_len < t @ tn @ "\n" ends_with? or if sb @ 10 strbuf_append_char drop end
+            t tn lines 256 strbuf_new
+            let ls sb in
+                ls strlist_len for
+                    ls strlist_len r@ -
+                    let i in
+                        ls i strlist_get 2dup trim mk mkn streq if 2drop else
+                            mk mkn "" replace sb -rot strbuf_append drop
+                            i 1 + ls strlist_len < t tn "\n" ends_with? or if sb 10 strbuf_append_char drop end
                         end
                     end
                 end
-                sb @ strbuf_detach
+                sb strbuf_detach
                 "\\[ctvm\\] (?:mmap|fd) leak check (?:passed|failed):[^\\n]*(?:\\n|$)" 0 "" re-sub
             end
         end
@@ -2216,7 +2216,7 @@ end
 #fail [*, c, stage, stagen, msg, msgn, det | detn] -> [*]
 # Records a failure.
 word fail
-    with c sg sgn m mn d dn in c @ ST_FAILED sg @ sgn @ m @ mn @ d @ dn @ c-result end
+    let c sg sgn m mn d dn in c ST_FAILED sg sgn m mn d dn c-result end
 end
 
 #fail-check [*, c, stage | stagen] -> [*]
@@ -2228,27 +2228,27 @@ end
 #expected-compile-failure [*, c | proc] -> [*]
 # _handle_expected_compile_failure.
 word expected-compile-failure
-    with c p in
-        p @ Proc.code@ 0 == if
-            c @ "compile" "expected compilation to fail" p @ format-proc fail ret
+    let c p in
+        p Proc.code@ 0 == if
+            c "compile" "expected compilation to fail" p format-proc fail ret
         end
-        c @ "compile" c @ ".compile.expected" c-file
-        p @ Proc.err_len@ if p @ p-err else p @ p-out end 1 0 compare
-        dup ST_FAILED == if drop c @ "compile" fail-check ret end
-        ST_UPDATED == if c @ ST_UPDATED "compile" g_note @ g_noten @ 0 -1 c-result ret end
-        c @ ST_PASSED "compile" "expected failure observed" 0 -1 c-result
+        c "compile" c ".compile.expected" c-file
+        p Proc.err_len@ if p p-err else p p-out end 1 0 compare
+        dup ST_FAILED == if drop c "compile" fail-check ret end
+        ST_UPDATED == if c ST_UPDATED "compile" g_note @ g_noten @ 0 -1 c-result ret end
+        c ST_PASSED "compile" "expected failure observed" 0 -1 c-result
     end
 end
 
 #compile-output-check [*, c | proc] -> [* | status]
 # _check_compile_output: the compiler's output against .compile.expected.
 word compile-output-check
-    with c p in
-        c @ ".compile.expected" c-file exists
-        with have in
-            have @ not g_update @ not and if ST_SKIPPED ret end
-            p @ collect-output
-            have @ not if
+    let c p in
+        c ".compile.expected" c-file exists
+        let have in
+            have not g_update @ not and if ST_SKIPPED ret end
+            p collect-output
+            have not if
                 2dup lines 1
                 with ls ok in
                     ls @ strlist_len for
@@ -2258,7 +2258,7 @@ word compile-output-check
                     ok @ if 2drop ST_SKIPPED ret end
                 end
             end
-            with o on in c @ "compile" c @ ".compile.expected" c-file o @ on @ 1 0 compare end
+            let o on in c "compile" c ".compile.expected" c-file o on 1 0 compare end
         end
     end
 end
@@ -2266,119 +2266,119 @@ end
 #run-case [* | c] -> [*]
 # Runs the case and records its result (_run_case).
 word run-case
-    with c in
-        c @ Case.merr_len@ if c @ "meta" c @ Case.merr@ c @ Case.merr_len@ 0 -1 fail ret end
+    let c in
+        c Case.merr_len@ if c "meta" c Case.merr@ c Case.merr_len@ 0 -1 fail ret end
         strlist_new
-        c @ Case.requires@ strlist_len for
-            c @ Case.requires@ c @ Case.requires@ strlist_len r@ - strlist_get
+        c Case.requires@ strlist_len for
+            c Case.requires@ c Case.requires@ strlist_len r@ - strlist_get
             2dup requirement-met? if 2drop else strlist_push end
         end
         dup strlist_len if
             strlist_sort ", " join "missing dependency: " 2swap str_cat
-            with m mn in c @ ST_SKIPPED "deps" m @ mn @ 0 -1 c-result end ret
+            let m mn in c ST_SKIPPED "deps" m mn 0 -1 c-result end ret
         end
         drop
-        c @ Case.skip@ if
-            c @ ST_SKIPPED "skip"
-            c @ Case.skipwhy_len@ if c @ Case.skipwhy@ c @ Case.skipwhy_len@ else "skipped via metadata" end
+        c Case.skip@ if
+            c ST_SKIPPED "skip"
+            c Case.skipwhy_len@ if c Case.skipwhy@ c Case.skipwhy_len@ else "skipped via metadata" end
             0 -1 c-result ret
         end
-        c @ native-libs not if drop c @ "fixture" g_note @ g_noten @ 0 -1 fail ret end
-        c @ script-mode? c @ leak-mode? strlist_new
+        c native-libs not if drop c "fixture" g_note @ g_noten @ 0 -1 fail ret end
+        c script-mode? c leak-mode? strlist_new
         with libs script leak notes in
             script @ leak @ or
-            c @ libs @ c @ c-src compile
+            c libs @ c c-src compile
             with ctexec p in
-                c @ Case.xcerr@ not p @ Proc.code@ 0 != and ctexec @ not and if
-                    c @ p @ libs @ doc-fallback dup if
+                c Case.xcerr@ not p @ Proc.code@ 0 != and ctexec @ not and if
+                    c p @ libs @ doc-fallback dup if
                         dup Proc.code@ 0 == if p swap ! else drop end
                     else drop end
                 end
-                c @ Case.xcerr@ if c @ p @ expected-compile-failure ret end
-                c @ ctrm? p @ Proc.code@ c @ Case.xexit@ == and c @ c-binary exists and
-                with ctrun in
-                    p @ Proc.code@ 0 != ctexec @ not and ctrun @ not and if
-                        c @ "compile" "compiler exited " p @ Proc.code@ int>s str_cat p @ format-proc fail ret
+                c Case.xcerr@ if c p @ expected-compile-failure ret end
+                c ctrm? p @ Proc.code@ c Case.xexit@ == and c c-binary exists and
+                let ctrun in
+                    p @ Proc.code@ 0 != ctexec @ not and ctrun not and if
+                        c "compile" "compiler exited " p @ Proc.code@ int>s str_cat p @ format-proc fail ret
                     end
                 end
-                c @ events-error if with m mn in c @ "events" m @ mn @ 0 -1 fail end ret end 2drop
+                c events-error if let m mn in c "events" m mn 0 -1 fail end ret end 2drop
                 ctexec @ not if
-                    c @ p @ compile-output-check
-                    dup ST_FAILED == if drop c @ "compile" fail-check ret end
+                    c p @ compile-output-check
+                    dup ST_FAILED == if drop c "compile" fail-check ret end
                     ST_UPDATED == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
-                    c @ Case.cre_len@ 0 >= if
-                        "compile output" c @ Case.cre@ c @ Case.cre_len@ p @ collect-output check-regex
-                        ST_FAILED == if c @ "compile" fail-check ret end
+                    c Case.cre_len@ 0 >= if
+                        "compile output" c Case.cre@ c Case.cre_len@ p @ collect-output check-regex
+                        ST_FAILED == if c "compile" fail-check ret end
                     end
                 end
                 # (of a plain build: under L2_CHECK_RSTACK every word gets
                 # the check, and l2s writes each word's code as it is)
                 ctexec @ g_rstack_env @ or g_flags @ strlist_len or not if
-                    c @ check-asm-forbid ST_FAILED == if c @ "asm" fail-check ret end
-                    c @ check-asm-require ST_FAILED == if c @ "asm" fail-check ret end
+                    c check-asm-forbid ST_FAILED == if c "asm" fail-check ret end
+                    c check-asm-require ST_FAILED == if c "asm" fail-check ret end
                 end
-                c @ ".asm.golden" c-file exists
-                ctexec @ g_rstack_env @ or g_flags @ strlist_len or c @ ctrm? or not and if
-                    g_build @ g_buildn @ c @ c-stub ".asm" str_cat path_join slurp not if 2drop "" end
-                    c @ c-src slurp drop golden-asm
-                    with g gn in c @ "asm" c @ ".asm.golden" c-file g @ gn @ 1 0 compare end
-                    dup ST_FAILED == if drop c @ "asm" fail-check ret end
+                c ".asm.golden" c-file exists
+                ctexec @ g_rstack_env @ or g_flags @ strlist_len or c ctrm? or not and if
+                    g_build @ g_buildn @ c c-stub ".asm" str_cat path_join slurp not if 2drop "" end
+                    c c-src slurp drop golden-asm
+                    let g gn in c "asm" c ".asm.golden" c-file g gn 1 0 compare end
+                    dup ST_FAILED == if drop c "asm" fail-check ret end
                     ST_UPDATED == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
                 end
-                c @ Case.conly@ if
+                c Case.conly@ if
                     notes @ strlist_len if
-                        c @ ST_UPDATED "compile" notes @ "; " join 0 -1 c-result
+                        c ST_UPDATED "compile" notes @ "; " join 0 -1 c-result
                     else
-                        c @ ST_PASSED "compile" "compile-only" 0 -1 c-result
+                        c ST_PASSED "compile" "compile-only" 0 -1 c-result
                     end
                     ret
                 end
-                c @ Case.ext_len@ if
-                    c @ run-external not if drop c @ "external-run" g_note @ g_noten @ 0 -1 fail ret end
+                c Case.ext_len@ if
+                    c run-external not if drop c "external-run" g_note @ g_noten @ 0 -1 fail ret end
                 else
                     ctexec @ if
                         p @ Proc.code@ p @ p-out script-stdout p @ p-err new-proc
                     else
-                        c @ run-binary
+                        c run-binary
                     end
                 end
-                with r in
-                    r @ Proc.code@ c @ Case.xexit@ != if
-                        c @ "run" "expected exit " c @ Case.xexit@ int>s ", got " s+3 r @ Proc.code@ int>s str_cat
-                        r @ format-proc fail ret
+                let r in
+                    r Proc.code@ c Case.xexit@ != if
+                        c "run" "expected exit " c Case.xexit@ int>s ", got " s+3 r Proc.code@ int>s str_cat
+                        r format-proc fail ret
                     end
-                    c @ Case.outre_len@ 0 >= if
-                        "stdout" c @ Case.outre@ c @ Case.outre_len@ r @ p-out check-regex
+                    c Case.outre_len@ 0 >= if
+                        "stdout" c Case.outre@ c Case.outre_len@ r p-out check-regex
                     else
-                        c @ c-stub "nob_test" streq if
-                            c @ r @ p-out nob-check
+                        c c-stub "nob_test" streq if
+                            c r p-out nob-check
                         else
-                            c @ Case.smoke@ c @ ".expected" c-file exists not and if
+                            c Case.smoke@ c ".expected" c-file exists not and if
                                 passed
                             else
-                                c @ "stdout" c @ ".expected" c-file r @ p-out 1 0 compare
+                                c "stdout" c ".expected" c-file r p-out 1 0 compare
                             end
                         end
                     end
-                    dup ST_FAILED == if drop c @ "stdout" fail-check ret end
+                    dup ST_FAILED == if drop c "stdout" fail-check ret end
                     ST_UPDATED == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
-                    c @ Case.errre_len@ 0 >= if
-                        "stderr" c @ Case.errre@ c @ Case.errre_len@ r @ p-err check-regex
+                    c Case.errre_len@ 0 >= if
+                        "stderr" c Case.errre@ c Case.errre_len@ r p-err check-regex
                     else
-                        c @ Case.smoke@ c @ ".stderr" c-file exists not and if
-                            r @ p-err trim nip if
-                                "unexpected stderr output during smoke run" r @ p-err check ST_FAILED
+                        c Case.smoke@ c ".stderr" c-file exists not and if
+                            r p-err trim nip if
+                                "unexpected stderr output during smoke run" r p-err check ST_FAILED
                             else passed end
                         else
-                            c @ "stderr" c @ ".stderr" c-file r @ p-err 1 1 compare
+                            c "stderr" c ".stderr" c-file r p-err 1 1 compare
                         end
                     end
-                    dup ST_FAILED == if drop c @ "stderr" fail-check ret end
+                    dup ST_FAILED == if drop c "stderr" fail-check ret end
                     ST_UPDATED == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
                     notes @ strlist_len if
-                        c @ ST_UPDATED "compare" notes @ "; " join 0 -1 c-result ret
+                        c ST_UPDATED "compare" notes @ "; " join 0 -1 c-result ret
                     end
-                    c @ ST_PASSED "run" c @ Case.smoke@ if "smoke-run ok" else "ok" end 0 -1 c-result
+                    c ST_PASSED "run" c Case.smoke@ if "smoke-run ok" else "ok" end 0 -1 c-result
                 end
             end
         end
@@ -2388,15 +2388,15 @@ end
 #nob-check [*, c, out | outn] -> [* | status]
 # nob_test lists the root: its output against ls's, both sorted.
 word nob-check
-    with c o on in
-        strlist_new "ls" strlist_push c @ case-env 0 -1 -1 run
+    let c o on in
+        strlist_new "ls" strlist_push c case-env 0 -1 -1 run
         dup Proc.code@ if
-            with q in "ls exited " q @ Proc.code@ int>s str_cat q @ format-proc check end ST_FAILED ret
+            let q in "ls exited " q Proc.code@ int>s str_cat q format-proc check end ST_FAILED ret
         end
-        p-out crlf>lf sort-lines o @ on @ crlf>lf sort-lines
-        with e en a an in
-            e @ en @ rstrip-nl a @ an @ rstrip-nl streq if passed ret end
-            "stdout mismatch" e @ en @ a @ an @ "stdout" diff-text check ST_FAILED
+        p-out crlf>lf sort-lines o on crlf>lf sort-lines
+        let e en a an in
+            e en rstrip-nl a an rstrip-nl streq if passed ret end
+            "stdout mismatch" e en a an "stdout" diff-text check ST_FAILED
         end
     end
 end
@@ -2407,26 +2407,26 @@ global g_requirements       # string list: a requirement's name, "1" or "0" (whe
 # Whether the library a case requires is there: libNAME.a or libNAME.so in
 # the root's tools/vendor, or libNAME.so in the system's library directories.  The answer is kept.
 word requirement-met?
-    with m mn in
+    let m mn in
         g_requirements @ 0 == if strlist_new g_requirements! end
         -1 g_requirements @ strlist_len 2 / for
             g_requirements @ strlist_len 2 / r@ - 2 *
-            with i in
-                g_requirements @ i @ strlist_get m @ mn @ streq if drop i @ end
+            let i in
+                g_requirements @ i strlist_get m mn streq if drop i end
             end
         end
         dup 0 >= if g_requirements @ swap 1 + strlist_get "1" streq ret end drop
         0
-        "lib" m @ mn @ str_cat
-        with ln lnn in
-            g_root @ g_rootn @ "tools/vendor" path_join ln @ lnn @ ".a" str_cat path_join exists or
-            g_root @ g_rootn @ "tools/vendor" path_join ln @ lnn @ ".so" str_cat path_join exists or
-            "/usr/lib/x86_64-linux-gnu" ln @ lnn @ ".so" str_cat path_join exists or
-            "/usr/lib64" ln @ lnn @ ".so" str_cat path_join exists or
-            "/usr/lib" ln @ lnn @ ".so" str_cat path_join exists or
-            "/usr/local/lib" ln @ lnn @ ".so" str_cat path_join exists or
+        "lib" m mn str_cat
+        let ln lnn in
+            g_root @ g_rootn @ "tools/vendor" path_join ln lnn ".a" str_cat path_join exists or
+            g_root @ g_rootn @ "tools/vendor" path_join ln lnn ".so" str_cat path_join exists or
+            "/usr/lib/x86_64-linux-gnu" ln lnn ".so" str_cat path_join exists or
+            "/usr/lib64" ln lnn ".so" str_cat path_join exists or
+            "/usr/lib" ln lnn ".so" str_cat path_join exists or
+            "/usr/local/lib" ln lnn ".so" str_cat path_join exists or
         end
-        dup g_requirements @ m @ mn @ str_copy strlist_push rot if "1" else "0" end strlist_push g_requirements!
+        dup g_requirements @ m mn str_copy strlist_push rot if "1" else "0" end strlist_push g_requirements!
     end
 end
 
@@ -2434,8 +2434,8 @@ end
 # Whether a module the case requires is missing.
 word deps-missing?
     Case.requires@
-    with rq in
-        0 rq @ strlist_len for rq @ rq @ strlist_len r@ - strlist_get requirement-met? not or end
+    let rq in
+        0 rq strlist_len for rq rq strlist_len r@ - strlist_get requirement-met? not or end
     end
 end
 
@@ -2449,9 +2449,9 @@ word out write_buf end
 #tag [*, text, textn, color | colorn] -> [*]
 # Writes "[TEXT]" in the color (an ANSI code) on a terminal.
 word tag
-    with t tn k kn in
-        g_color @ if "\e[" out k @ kn @ out "m" out end
-        "[" out t @ tn @ out "]" out
+    let t tn k kn in
+        g_color @ if "\e[" out k kn out "m" out end
+        "[" out t tn out "]" out
         g_color @ if "\e[0m" out end
     end
 end
@@ -2459,21 +2459,21 @@ end
 #print-result [* | c] -> [*]
 # _print_result.
 word print-result
-    with c in
-        c @ Case.status@
+    let c in
+        c Case.status@
         dup ST_PASSED == if " OK " "92" tag end
         dup ST_UPDATED == if "UPD" "94" tag end
         dup ST_SKIPPED == if "SKIP" "93" tag end
         ST_FAILED == if "ERR" "91" tag end
-        " " out c @ c-name out
-        c @ Case.status@ ST_FAILED == c @ Case.det_len@ 0 > and if
-            " (" out c @ Case.stage@ c @ Case.stage_len@ out ") " out c @ Case.msg@ c @ Case.msg_len@ out
+        " " out c c-name out
+        c Case.status@ ST_FAILED == c Case.det_len@ 0 > and if
+            " (" out c Case.stage@ c Case.stage_len@ out ") " out c Case.msg@ c Case.msg_len@ out
         else
-            c @ Case.msg_len@ if " " out c @ Case.msg@ c @ Case.msg_len@ out end
+            c Case.msg_len@ if " " out c Case.msg@ c Case.msg_len@ out end
         end
         cr
-        c @ Case.status@ ST_FAILED == c @ Case.det_len@ 0 > and if
-            c @ Case.det@ c @ Case.det_len@ 4 indent out cr
+        c Case.status@ ST_FAILED == c Case.det_len@ 0 > and if
+            c Case.det@ c Case.det_len@ 4 indent out cr
         end
     end
 end
@@ -2481,31 +2481,31 @@ end
 #print-summary [*, cases, n | ns] -> [*]
 # _print_summary, and how long the run took.
 word print-summary
-    with cs n ns in
+    let cs n ns in
         0 0 0 0
         with np nu nsk nf in
-            n @ for
-                cs @ n @ r@ - da_get Case.status@
+            n for
+                cs n r@ - da_get Case.status@
                 dup ST_PASSED == if np @ 1 + np swap ! end
                 dup ST_UPDATED == if nu @ 1 + nu swap ! end
                 dup ST_SKIPPED == if nsk @ 1 + nsk swap ! end
                 ST_FAILED == if nf @ 1 + nf swap ! end
             end
             cr
-            "Total: " out n @ puti ", passed: " out np @ puti ", updated: " out nu @ puti
+            "Total: " out n puti ", passed: " out np @ puti ", updated: " out nu @ puti
             ", skipped: " out nsk @ puti ", failed: " out nf @ puti cr
-            "Time: " out ns @ 1000000000 / puti "." out
-            ns @ 1000000000 % 10000000 / dup 10 < if "0" out end puti
+            "Time: " out ns 1000000000 / puti "." out
+            ns 1000000000 % 10000000 / dup 10 < if "0" out end puti
             "s (-j " out g_jobs @ puti ")" out cr
             nf @ if
                 cr "Failures:" out cr
-                n @ for
-                    cs @ n @ r@ - da_get
-                    with c in
-                        c @ Case.status@ ST_FAILED == if
-                            "- " out c @ c-name out " (" out c @ Case.stage@ c @ Case.stage_len@ out ") " out
-                            c @ Case.msg@ c @ Case.msg_len@ out cr
-                            c @ Case.det_len@ 0 > if c @ Case.det@ c @ Case.det_len@ 4 indent out cr end
+                n for
+                    cs n r@ - da_get
+                    let c in
+                        c Case.status@ ST_FAILED == if
+                            "- " out c c-name out " (" out c Case.stage@ c Case.stage_len@ out ") " out
+                            c Case.msg@ c Case.msg_len@ out cr
+                            c Case.det_len@ 0 > if c Case.det@ c Case.det_len@ 4 indent out cr end
                         end
                     end
                 end
@@ -2517,34 +2517,34 @@ end
 #print-durations [*, cases | n] -> [*]
 # The g_durations slowest cases, slowest first.
 word print-durations
-    with cs n in
-        g_durations @ n @ min 8 * alloc g_durations @ n @ min
-        with top k in
-            k @ 0 == if ret end
-            k @ for top @ k @ r@ - 8 * + 0 ! end
-            n @ for
-                cs @ n @ r@ - da_get
-                with c in
+    let cs n in
+        g_durations @ n min 8 * alloc g_durations @ n min
+        let top k in
+            k 0 == if ret end
+            k for top k r@ - 8 * + 0 ! end
+            n for
+                cs n r@ - da_get
+                let c in
                     # insert c among the k slowest
-                    -1 k @ for
-                        top @ k @ r@ - 8 * + @
-                        dup 0 == if drop dup 0 < if drop k @ r@ - end else
-                            Case.ns@ c @ Case.ns@ < over 0 < and if drop k @ r@ - end
+                    -1 k for
+                        top k r@ - 8 * + @
+                        dup 0 == if drop dup 0 < if drop k r@ - end else
+                            Case.ns@ c Case.ns@ < over 0 < and if drop k r@ - end
                         end
                     end
-                    with at in
-                        at @ 0 >= if
-                            k @ 1 - at @ - 0 max for
-                                top @ at @ r@ + 8 * + dup 8 - @ !
+                    let at in
+                        at 0 >= if
+                            k 1 - at - 0 max for
+                                top at r@ + 8 * + dup 8 - @ !
                             end
-                            top @ at @ 8 * + c @ !
+                            top at 8 * + c !
                         end
                     end
                 end
             end
             cr "slowest:" out cr
-            k @ for
-                top @ k @ r@ - 8 * + @ dup if
+            k for
+                top k r@ - 8 * + @ dup if
                     "  " out dup Case.ns@ 1000000 / puti "ms  " out c-name out cr
                 else drop end
             end
@@ -2555,15 +2555,15 @@ end
 #print-listing [*, cases | n] -> [*]
 # _print_listing: the names, and their descriptions.
 word print-listing
-    with cs n in
-        0 n @ for cs @ n @ r@ - da_get Case.name_len@ max end
-        with w in
-            n @ for
-                cs @ n @ r@ - da_get
-                with c in
-                    c @ c-name out
-                    w @ c @ Case.name_len@ - for " " out end
-                    c @ Case.desc_len@ if " - " out c @ Case.desc@ c @ Case.desc_len@ out end
+    let cs n in
+        0 n for cs n r@ - da_get Case.name_len@ max end
+        let w in
+            n for
+                cs n r@ - da_get
+                let c in
+                    c c-name out
+                    w c Case.name_len@ - for " " out end
+                    c Case.desc_len@ if " - " out c Case.desc@ c Case.desc_len@ out end
                     cr
                 end
             end
@@ -2584,17 +2584,17 @@ end
 #send-result [*, c | fd] -> [*]
 # Writes the case's result to the descriptor (in the case's process).
 word send-result
-    with c fd in
+    let c fd in
         256 strbuf_new
-        c @ Case.status@ put-cell c @ Case.ns@ put-cell
-        c @ Case.stage_len@ put-cell c @ Case.msg_len@ put-cell c @ Case.det_len@ put-cell
-        c @ Case.stage@ c @ Case.stage_len@ strbuf_append
-        c @ Case.msg@ c @ Case.msg_len@ strbuf_append
-        c @ Case.det_len@ 0 > if c @ Case.det@ c @ Case.det_len@ strbuf_append end
+        c Case.status@ put-cell c Case.ns@ put-cell
+        c Case.stage_len@ put-cell c Case.msg_len@ put-cell c Case.det_len@ put-cell
+        c Case.stage@ c Case.stage_len@ strbuf_append
+        c Case.msg@ c Case.msg_len@ strbuf_append
+        c Case.det_len@ 0 > if c Case.det@ c Case.det_len@ strbuf_append end
         dup strbuf_str
-        with sb a n in
-            0 while dup n @ < do
-                fd @ a @ 2 pick + n @ 3 pick - syscall.write
+        let sb a n in
+            0 while dup n < do
+                fd a 2 pick + n 3 pick - syscall.write
                 dup 0 <= if drop break end +
             end drop
         end
@@ -2604,26 +2604,26 @@ end
 #receive-result [*, c | fd] -> [*]
 # Reads the case's result back (in the runner).
 word receive-result
-    with c fd in
-        fd @ 0 2 syscall.lseek 0 max
+    let c fd in
+        fd 0 2 syscall.lseek 0 max
         dup 1 + alloc
-        with size buf in
-            0 while dup size @ < do
-                fd @ buf @ 2 pick + size @ 3 pick - 3 pick syscall.pread64
+        let size buf in
+            0 while dup size < do
+                fd buf 2 pick + size 3 pick - 3 pick syscall.pread64
                 dup 0 <= if drop break end +
             end
             40 < if
-                c @ "run" "the case's process ended without a result" 0 -1 fail ret
+                c "run" "the case's process ended without a result" 0 -1 fail ret
             end
-            c @ buf @ @ Case.status! c @ buf @ 8 + @ Case.ns!
-            buf @ 16 + @ buf @ 24 + @ buf @ 32 + @
-            with sn mn dn in
-                buf @ 40 + sn @ str_copy c @ swap Case.stage_len! c @ swap Case.stage!
-                buf @ 40 + sn @ + mn @ str_copy c @ swap Case.msg_len! c @ swap Case.msg!
-                dn @ 0 > if
-                    buf @ 40 + sn @ + mn @ + dn @ str_copy c @ swap Case.det_len! c @ swap Case.det!
+            c buf @ Case.status! c buf 8 + @ Case.ns!
+            buf 16 + @ buf 24 + @ buf 32 + @
+            let sn mn dn in
+                buf 40 + sn str_copy c swap Case.stage_len! c swap Case.stage!
+                buf 40 + sn + mn str_copy c swap Case.msg_len! c swap Case.msg!
+                dn 0 > if
+                    buf 40 + sn + mn + dn str_copy c swap Case.det_len! c swap Case.det!
                 else
-                    c @ dn @ Case.det_len!
+                    c dn Case.det_len!
                 end
             end
         end
@@ -2633,10 +2633,10 @@ end
 #case-process [* | c] -> [*]
 # Runs the case in this (forked) process and ends it.
 word case-process
-    with c in
+    let c in
         monotonic_ns
-        c @ run-case
-        monotonic_ns swap - c @ swap Case.ns!
+        c run-case
+        monotonic_ns swap - c swap Case.ns!
     end
 end
 
@@ -2661,9 +2661,9 @@ end
 # of the build (0 when nothing needed one).
 word build-libl2
     g_root @ g_rootn @ "build/libl2s.a" path_join g_root @ g_rootn @ "build/libl2s.so" path_join
-    with a an so son in
-        a @ an @ exists so @ son @ exists and if
-            a @ an @ file_mtime_ns so @ son @ file_mtime_ns min l2s-newest >=
+    let a an so son in
+        a an exists so son exists and if
+            a an file_mtime_ns so son file_mtime_ns min l2s-newest >=
         else 0 end
         if 0 ret end
         strlist_new "bash" strlist_push g_root @ g_rootn @ "tools/build_libl2s.sh" path_join strlist_push
@@ -2678,9 +2678,9 @@ end
 # test.py takes them (runs side by side share build/); a failure is the
 # result of every case that links it.
 word ensure-libl2
-    with cs in
-        0 cs @ da_len for
-            cs @ cs @ da_len r@ - da_get
+    let cs in
+        0 cs da_len for
+            cs cs da_len r@ - da_get
             dup Case.usel2@ over Case.skip@ not and over Case.merr_len@ 0 == and swap deps-missing? not and or
         end
         not if ret end
@@ -2688,14 +2688,14 @@ word ensure-libl2
         g_root @ g_rootn @ "build/libl2s.build-lock" path_join
         0x80241 420 open_file
         dup 0 >= if dup 2 syscall.flock drop end
-        with lk in
+        let lk in
             build-libl2 dup if
                 dup Proc.code@ if
                     format-proc "failed to build libl2s:\n"
                     2swap str_cat g_l2_failuren! g_l2_failure!
                 else drop end
             else drop end
-            lk @ 0 >= if lk @ syscall.close drop end
+            lk 0 >= if lk syscall.close drop end
         end
     end
 end
@@ -2727,23 +2727,23 @@ end
 #launch [*, i, c, pids, idxs | fds] -> [*]
 # Starts case i (c) in a process of its own, in a free slot.
 word launch
-    with i c pids idxs fds in
+    let i c pids idxs fds in
         "l2test-result" drop 1 syscall.memfd_create
         syscall.fork
-        with fd pid in
-            pid @ 0 == if
-                c @ case-process
-                c @ fd @ send-result
+        let fd pid in
+            pid 0 == if
+                c case-process
+                c fd send-result
                 0 syscall.exit_group drop
             end
             0
             g_jobs @ for
-                pids @ g_jobs @ r@ - 8 * + @ 0 == if drop g_jobs @ r@ - end
+                pids g_jobs @ r@ - 8 * + @ 0 == if drop g_jobs @ r@ - end
             end
-            with slot in
-                pids @ slot @ 8 * + pid @ !
-                idxs @ slot @ 8 * + i @ !
-                fds @ slot @ 8 * + fd @ !
+            let slot in
+                pids slot 8 * + pid !
+                idxs slot 8 * + i !
+                fds slot 8 * + fd !
             end
         end
     end
@@ -2754,9 +2754,9 @@ end
 # as soon as it and those before it are in; the number of cases reported
 # (fewer than n after a failure with --stop-on-fail).
 word run-cases
-    with cs n in
+    let cs n in
         g_jobs @ 8 * alloc g_jobs @ 8 * alloc g_jobs @ 8 * alloc
-        n @ 8 * alloc dup n @ 8 * memzero
+        n 8 * alloc dup n 8 * memzero
         0 0 0 0
         with pids idxs fds launched running printed first stop in
             g_jobs @ for pids @ g_jobs @ r@ - 8 * + 0 ! end
@@ -2764,10 +2764,10 @@ word run-cases
                 # start cases while there is room
                 begin
                     running @ g_jobs @ < stop @ not and not if break end
-                    while first @ n @ < if launched @ first @ 8 * + @ else 0 end do first @ 1 + first swap ! end
-                    cs @ n @ launched @ pids @ idxs @ first @ next-case
+                    while first @ n < if launched @ first @ 8 * + @ else 0 end do first @ 1 + first swap ! end
+                    cs n launched @ pids @ idxs @ first @ next-case
                     dup 0 < if drop break end
-                    cs @ over da_get launched @ 2 pick 8 * + 1 !
+                    cs over da_get launched @ 2 pick 8 * + 1 !
                     dup Case.usel2@ g_l2_failure @ and if
                         dup "fixture" g_l2_failure @ g_l2_failuren @ 0 -1 fail
                         1 Case.done! drop
@@ -2782,31 +2782,31 @@ word run-cases
                     end
                 again
                 # report what is done, in order
-                while printed @ n @ < if cs @ printed @ da_get Case.done@ else 0 end stop @ not and do
-                    cs @ printed @ da_get
+                while printed @ n < if cs printed @ da_get Case.done@ else 0 end stop @ not and do
+                    cs printed @ da_get
                     dup print-result
                     Case.status@ ST_FAILED == g_stop @ and if 1 stop swap ! end
                     printed @ 1 + printed swap !
                 end
                 running @ 0 == if
-                    printed @ n @ >= stop @ or if break end
+                    printed @ n >= stop @ or if break end
                 end
                 running @ 0 > if
                     16 alloc
-                    with st in
-                        -1 st @ 0 0 syscall.wait4
-                        with pid in
-                            pid @ 0 > if
+                    let st in
+                        -1 st 0 0 syscall.wait4
+                        let pid in
+                            pid 0 > if
                                 g_jobs @ for
-                                    pids @ g_jobs @ r@ - 8 * + @ pid @ == if
-                                        g_jobs @ r@ - with slot in
-                                            cs @ idxs @ slot @ 8 * + @ da_get
-                                            with c in
-                                                c @ fds @ slot @ 8 * + @ receive-result
-                                                c @ 1 Case.done!
+                                    pids @ g_jobs @ r@ - 8 * + @ pid == if
+                                        g_jobs @ r@ - let slot in
+                                            cs idxs @ slot 8 * + @ da_get
+                                            let c in
+                                                c fds @ slot 8 * + @ receive-result
+                                                c 1 Case.done!
                                             end
-                                            fds @ slot @ 8 * + @ syscall.close drop
-                                            pids @ slot @ 8 * + 0 !
+                                            fds @ slot 8 * + @ syscall.close drop
+                                            pids @ slot 8 * + 0 !
                                         end
                                         running @ 1 - running swap !
                                     end
@@ -2842,8 +2842,8 @@ global g_rdn
 
 #parse-int-arg [*, addr | len] -> [* | n]
 word parse-int-arg
-    with a n in
-        a @ n @ parse_int not if drop a @ n @ " is not a number" str_cat arg-error 0 end
+    let a n in
+        a n parse_int not if drop a n " is not a number" str_cat arg-error 0 end
     end
 end
 
@@ -2872,9 +2872,9 @@ end
 # file holds (the assembly of the words the source defines, labels
 # renumbered), and exits.
 word print-golden-asm
-    with ap an sp sn in
-        ap @ an @ slurp not if "--golden-asm: cannot read the assembly" arg-error end
-        sp @ sn @ slurp not if "--golden-asm: cannot read the source" arg-error end
+    let ap an sp sn in
+        ap an slurp not if "--golden-asm: cannot read the assembly" arg-error end
+        sp sn slurp not if "--golden-asm: cannot read the source" arg-error end
         golden-asm out
         0 syscall.exit_group drop
     end
@@ -2919,40 +2919,40 @@ word parse-args
     "examples" g_edn! g_ed!
     "build" g_bdn! g_bd!
     declare-options
-    with ap in
-        ap @ ap_parse
+    let ap in
+        ap ap_parse
         dup AP_HELP == if 0 syscall.exit_group drop end
         AP_OK != if 2 syscall.exit_group drop end
-        ap @ "golden-asm" ap_get if
-            ap @ 0 ap_pos print-golden-asm
+        ap "golden-asm" ap_get if
+            ap 0 ap_pos print-golden-asm
         else 2drop end
-        ap @ "list" ap_flag? if 1 g_list! end
-        ap @ "update" ap_flag? if 1 g_update! end
-        ap @ "stop-on-fail" ap_flag? if 1 g_stop! end
-        ap @ "ct-run-main" ap_flag? if 1 g_ctrm! end
-        ap @ "leak-check" ap_flag? if 1 g_leak! end
-        ap @ "script" ap_flag? if 1 g_script! end
-        ap @ "no-compile-examples" ap_flag? if 1 g_no_examples! end
-        ap @ "verbose" ap_flag? if 1 g_verbose! end
-        ap @ "jobs" ap_get if parse-int-arg 1 max g_jobs! else 2drop end
-        ap @ "compiler" ap_get if str_copy g_compilern! g_compiler! else 2drop end
-        ap @ "flags" ap_get if set-flags else 2drop end
-        ap @ "libl2" ap_get if
+        ap "list" ap_flag? if 1 g_list! end
+        ap "update" ap_flag? if 1 g_update! end
+        ap "stop-on-fail" ap_flag? if 1 g_stop! end
+        ap "ct-run-main" ap_flag? if 1 g_ctrm! end
+        ap "leak-check" ap_flag? if 1 g_leak! end
+        ap "script" ap_flag? if 1 g_script! end
+        ap "no-compile-examples" ap_flag? if 1 g_no_examples! end
+        ap "verbose" ap_flag? if 1 g_verbose! end
+        ap "jobs" ap_get if parse-int-arg 1 max g_jobs! else 2drop end
+        ap "compiler" ap_get if str_copy g_compilern! g_compiler! else 2drop end
+        ap "flags" ap_get if set-flags else 2drop end
+        ap "libl2" ap_get if
             2dup "l2s" streq if 2drop
             else "argument --libl2: invalid choice: '" 2swap "' (choose from l2s)" s+3 arg-error end
         else 2drop end
-        ap @ "build-dir" ap_get if g_bdn! g_bd! else 2drop end
-        ap @ "tests-dir" ap_get if g_tdn! g_td! else 2drop end
-        ap @ "examples-dir" ap_get if g_edn! g_ed! else 2drop end
-        ap @ "root" ap_get if g_rdn! g_rd! else 2drop end
-        ap @ "runtime-timeout" ap_get if parse-secs g_timeout_ms! else 2drop end
-        ap @ "durations" ap_get if parse-int-arg g_durations! else 2drop end
-        ap @ "run-example" ap_get_all
-        with sl in sl @ strlist_len for g_run_example @ sl @ sl @ strlist_len r@ - strlist_get strlist_push g_run_example! end end
-        ap @ "extra" ap_get_all
-        with sl in sl @ strlist_len for g_extra @ sl @ sl @ strlist_len r@ - strlist_get strlist_push g_extra! end end
-        ap @ ap_pos_len for
-            g_patterns @ ap @ ap @ ap_pos_len r@ - ap_pos strlist_push g_patterns!
+        ap "build-dir" ap_get if g_bdn! g_bd! else 2drop end
+        ap "tests-dir" ap_get if g_tdn! g_td! else 2drop end
+        ap "examples-dir" ap_get if g_edn! g_ed! else 2drop end
+        ap "root" ap_get if g_rdn! g_rd! else 2drop end
+        ap "runtime-timeout" ap_get if parse-secs g_timeout_ms! else 2drop end
+        ap "durations" ap_get if parse-int-arg g_durations! else 2drop end
+        ap "run-example" ap_get_all
+        let sl in sl strlist_len for g_run_example @ sl sl strlist_len r@ - strlist_get strlist_push g_run_example! end end
+        ap "extra" ap_get_all
+        let sl in sl strlist_len for g_extra @ sl sl strlist_len r@ - strlist_get strlist_push g_extra! end end
+        ap ap_pos_len for
+            g_patterns @ ap ap ap_pos_len r@ - ap_pos strlist_push g_patterns!
         end
     end
     g_rdn @ if
@@ -2971,8 +2971,8 @@ end
 word env-flag
     g_base_env @ -rot env-get not if 2drop 0 ret end
     trim to_lower
-    with v vn in
-        v @ vn @ "" streq v @ vn @ "0" streq or v @ vn @ "false" streq or v @ vn @ "no" streq or not
+    let v vn in
+        v vn "" streq v vn "0" streq or v vn "false" streq or v vn "no" streq or not
     end
 end
 
@@ -3005,8 +3005,8 @@ word setup
     g_compiler @ g_compilern @ resolve g_compilern! g_compiler!
     # an ARM host runs the programs under qemu-x86_64 (or $L2_QEMU)
     65 6 * alloc dup syscall.uname drop 260 + dup strlen
-    with m mn in
-        m @ mn @ to_lower 2dup "arm" starts_with? -rot "aarch" starts_with? or if
+    let m mn in
+        m mn to_lower 2dup "arm" starts_with? -rot "aarch" starts_with? or if
             g_base_env @ "L2_QEMU" env-get not if 2drop "qemu-x86_64" end
             g_qemun! g_qemu!
         end
@@ -3035,16 +3035,16 @@ word main
         g_cases @ g_cases @ da_len r@ - da_get
         dup c-name g_patterns @ matches-any? if da_push else drop end
     end
-    with sel in
-        sel @ da_len 0 == if "no tests matched the provided filters" eputs 1 ret end
-        g_list @ if sel @ sel @ da_len print-listing 0 ret end
-        sel @ ensure-libl2
+    let sel in
+        sel da_len 0 == if "no tests matched the provided filters" eputs 1 ret end
+        g_list @ if sel sel da_len print-listing 0 ret end
+        sel ensure-libl2
         monotonic_ns
-        sel @ sel @ da_len run-cases
-        with t0 done in
-            sel @ done @ monotonic_ns t0 @ - print-summary
-            g_durations @ 0 > if sel @ done @ print-durations end
-            0 done @ for sel @ done @ r@ - da_get Case.status@ ST_FAILED == or end
+        sel sel da_len run-cases
+        let t0 done in
+            sel done monotonic_ns t0 - print-summary
+            g_durations @ 0 > if sel done print-durations end
+            0 done for sel done r@ - da_get Case.status@ ST_FAILED == or end
         end
     end
 end

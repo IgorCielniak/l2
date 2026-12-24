@@ -46,11 +46,11 @@ end
 
 word method_not_allowed
     "only GET and HEAD are supported\n"
-    with body body_len in
+    let body body_len in
         256 strbuf_new
-        "405 Method Not Allowed" "text/plain" body_len @ http_response_head
+        "405 Method Not Allowed" "text/plain" body_len http_response_head
         "Allow: GET, HEAD\r\n\r\n" strbuf_append
-        body @ body_len @ strbuf_append
+        body body_len strbuf_append
         client_fd @ swap http_send drop
     end
 end
@@ -152,19 +152,19 @@ word main
     parse_port
     dup INADDR_LOOPBACK swap BACKLOG tcp_listen
     dup 0 < if drop "could not listen (port already in use?)" die end
-    with port server_fd in
-        "listening on http://127.0.0.1:" write_buf port @ puti cr
+    let port server_fd in
+        "listening on http://127.0.0.1:" write_buf port puti cr
         REQ_CAP http_request_new request!
         1 running!
         while running @ do
-            server_fd @ tcp_accept
+            server_fd tcp_accept
             dup 0 < if drop else
                 client_fd!
                 handle_client
                 client_fd @ sock_close
             end
         end
-        server_fd @ sock_close
+        server_fd sock_close
         request @ http_request_free
         "served " write_buf served @ putu " requests, shutting down\n" write_buf
     end

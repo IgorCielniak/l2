@@ -32,9 +32,9 @@ end
 # tools/bootstrap_l2s.sh from the seed into OUT (its stages in the scratch
 # directory, kept): the test fails when it does.
 word bootstrap
-    with sa sn oa on in
-        "bash" cmd_new "tools/bootstrap_l2s.sh" root-path cmd_arg "--seed" cmd_arg sa @ sn @ cmd_arg
-        "-o" cmd_arg oa @ on @ cmd_arg "--stages" cmd_arg oa @ on @ ".stages" str_cat cmd_arg
+    let sa sn oa on in
+        "bash" cmd_new "tools/bootstrap_l2s.sh" root-path cmd_arg "--seed" cmd_arg sa sn cmd_arg
+        "-o" cmd_arg oa on cmd_arg "--stages" cmd_arg oa on ".stages" str_cat cmd_arg
         root cmd_cwd 900000 cmd_timeout run ok
     end
 end
@@ -43,9 +43,9 @@ end
 # The two files are byte for byte the same (cmp), else the test fails
 # saying what they are.
 word same-file
-    with aa an ba bn wa wn in
-        "cmp" cmd_new aa @ an @ cmd_arg ba @ bn @ cmd_arg run
-        code 0 != if wa @ wn @ ":\n" str_cat out str_cat err str_cat fail-test end
+    let aa an ba bn wa wn in
+        "cmp" cmd_new aa an cmd_arg ba bn cmd_arg run
+        code 0 != if wa wn ":\n" str_cat out str_cat err str_cat fail-test end
     end
 end
 

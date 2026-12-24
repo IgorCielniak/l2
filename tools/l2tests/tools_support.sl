@@ -18,7 +18,7 @@ import ./support.sl
 # The compiler under test run in the scratch directory with the arguments
 # (split at spaces), not yet run: give it more (cmd_arg, cmd_env) first.
 word comp-cmd
-    with a an in scratch l2s-in a @ an @ args end
+    let a an in scratch l2s-in a an args end
 end
 
 #comp [*, args | args_len] -> [*]
@@ -38,8 +38,8 @@ end
 # Runs the shell command (sh -c) in the scratch directory: code, out and
 # err give what it did.
 word sh
-    with s sn in
-        "sh" cmd_new "-c" cmd_arg s @ sn @ cmd_arg scratch cmd_cwd run
+    let s sn in
+        "sh" cmd_new "-c" cmd_arg s sn cmd_arg scratch cmd_cwd run
     end
 end
 
@@ -74,8 +74,8 @@ word v1-hit? out "[v1] cache hit" contains? end
 # Sets the file's access and modification times to SECONDS since 1970
 # (touch -d @SECONDS).
 word set-mtime
-    with p pn s in
-        "touch -d @" s @ int>s str_cat " '" str_cat p @ pn @ str_cat "'" str_cat sh-ok
+    let p pn s in
+        "touch -d @" s int>s str_cat " '" str_cat p pn str_cat "'" str_cat sh-ok
     end
 end
 
@@ -83,8 +83,8 @@ end
 # Makes LINK (in the scratch directory unless absolute) a symbolic link
 # to TARGET, replacing what LINK was (ln -sfn).
 word symlink
-    with t tn l ln in
-        "ln -sfn '" t @ tn @ str_cat "' '" str_cat l @ ln @ str_cat "'" str_cat sh-ok
+    let t tn l ln in
+        "ln -sfn '" t tn str_cat "' '" str_cat l ln str_cat "'" str_cat sh-ok
     end
 end
 
@@ -98,8 +98,8 @@ end
 #strlist-show [* | sl] -> [*, addr | len]
 # The list's strings, a line each (a new string).
 word strlist-show
-    with sl in
-        "" sl @ strlist_len upto sl @ swap strlist_get str_cat "\n" str_cat end
+    let sl in
+        "" sl strlist_len upto sl swap strlist_get str_cat "\n" str_cat end
     end
 end
 

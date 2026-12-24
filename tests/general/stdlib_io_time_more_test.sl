@@ -26,11 +26,11 @@ end
 
 word files
     "dir" tmp-path
-    with p pn in
-        p @ pn @ 448 mkdir_mode puti cr
-        p @ pn @ file_mode 511 band puti cr
-        p @ pn @ 448 mkdir_mode 0 < puti cr
-        p @ pn @ rmdir puti cr
+    let p pn in
+        p pn 448 mkdir_mode puti cr
+        p pn file_mode 511 band puti cr
+        p pn 448 mkdir_mode 0 < puti cr
+        p pn rmdir puti cr
     end
     # the first byte through getc, then the rest of standard input
     getc getc_buffer c@ swap puti 32 putc puti cr
@@ -45,10 +45,10 @@ end
 #log-time-ok? [*, addr | len] -> [* | flag]
 # Whether the text is "YYYY-MM-DDTHH:MM:SSZ INFO stamped\n".
 word log-time-ok?
-    with a n in
-        n @ 34 != if 0 ret end
-        a @ 4 + c@ 45 == a @ 10 + c@ 84 == and a @ 19 + c@ 90 == and
-        a @ 21 + n @ 21 - "INFO stamped\n" streq and
+    let a n in
+        n 34 != if 0 ret end
+        a 4 + c@ 45 == a 10 + c@ 84 == and a 19 + c@ 90 == and
+        a 21 + n 21 - "INFO stamped\n" streq and
     end
 end
 
@@ -64,22 +64,22 @@ word logging
     log_from_env log_level puti cr
     LOG_INFO log_set_level
     open_pipe
-    with r w in
-        w @ log_set_fd 1 log_set_time
+    let r w in
+        w log_set_fd 1 log_set_time
         "stamped" log_info
         0 log_set_time 1 log_set_fd
-        w @ close drop
-        r @ fd_read_all drop 2dup log-time-ok? puti cr str_free
-        r @ close drop
+        w close drop
+        r fd_read_all drop 2dup log-time-ok? puti cr str_free
+        r close drop
     end
 end
 
 word times
     monotonic_ns
-    16 alloc with ts in
-        ts @ 0 ! ts @ 8 + 2000000 !
-        ts @ nanosleep
-        ts @ 16 free
+    16 alloc let ts in
+        ts 0 ! ts 8 + 2000000 !
+        ts nanosleep
+        ts 16 free
     end
     0 sleep_seconds
     monotonic_ns swap - 2000000 >= puti cr
@@ -100,35 +100,35 @@ end
 # it.
 word offsets
     dup 0 == if puti cr ret end
-    with tz in
-        tz @ 0 tz_offset puti 32 putc tz @ 999 tz_offset puti 32 putc
-        tz @ 1000 tz_offset puti 32 putc tz @ 5000 tz_offset puti cr
-        tz @ tz_free
+    let tz in
+        tz 0 tz_offset puti 32 putc tz 999 tz_offset puti 32 putc
+        tz 1000 tz_offset puti 32 putc tz 5000 tz_offset puti cr
+        tz tz_free
     end
 end
 
 word zones
     tzif
-    with a n in
-        a @ n @ tz_from_tzif offsets
+    let a n in
+        a n tz_from_tzif offsets
         "zone.tzif" tmp-path
-        with p pn in
-            p @ pn @ a @ n @ file_write puti cr
-            p @ pn @ tz_load offsets
-            p @ pn @ unlink drop
-            p @ pn @ tz_load puti cr
+        let p pn in
+            p pn a n file_write puti cr
+            p pn tz_load offsets
+            p pn unlink drop
+            p pn tz_load puti cr
         end
-        a @ 4 tz_from_tzif puti cr
-        a @ n @ free
+        a 4 tz_from_tzif puti cr
+        a n free
     end
     tz_local dup 0 != puti cr tz_free
     1700000000
-    with t in
-        t @ unix>local
-        t @ dup local_offset + unix>utc
-        with y m d hh mm ss y2 m2 d2 hh2 mm2 ss2 in
-            y @ y2 @ == m @ m2 @ == and d @ d2 @ == and
-            hh @ hh2 @ == and mm @ mm2 @ == and ss @ ss2 @ == and puti cr
+    let t in
+        t unix>local
+        t dup local_offset + unix>utc
+        let y m d hh mm ss y2 m2 d2 hh2 mm2 ss2 in
+            y y2 == m m2 == and d d2 == and
+            hh hh2 == and mm mm2 == and ss ss2 == and puti cr
         end
     end
 end
@@ -137,9 +137,9 @@ end
 # A NULL-terminated array of the three C strings.
 word argv3
     32 alloc
-    with a b c v in
-        v @ a @ ! v @ 8 + b @ ! v @ 16 + c @ ! v @ 24 + 0 !
-        v @
+    let a b c v in
+        v a ! v 8 + b ! v 16 + c ! v 24 + 0 !
+        v
     end
 end
 
@@ -151,15 +151,15 @@ word processes
     "" strbuf_append_shell_quoted
     dup strbuf_str puts strbuf_free
     "/bin/sh" drop "-c" drop "exit 7" drop argv3
-    with argv in
+    let argv in
         fork dup 0 == if
-            drop "/bin/sh" drop argv @ envp execve
+            drop "/bin/sh" drop argv envp execve
             # (only when it failed)
             100 exit
         end
         wait_code puti cr
-        "/nonexistent/program" drop argv @ envp execve puti cr
-        argv @ 32 free
+        "/nonexistent/program" drop argv envp execve puti cr
+        argv 32 free
     end
 end
 

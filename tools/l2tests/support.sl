@@ -104,9 +104,9 @@ word scratch-path scratch 2swap path_join end
 # Writes the text to the file NAME in the scratch directory: its path.
 word write-scratch
     2swap scratch-path
-    with t tn p pn in
-        p @ pn @ t @ tn @ file_write 0 < if "cannot write a scratch file" fail-test end
-        p @ pn @
+    let t tn p pn in
+        p pn t tn file_write 0 < if "cannot write a scratch file" fail-test end
+        p pn
     end
 end
 
@@ -121,11 +121,11 @@ end
 # env(1) running PROG in DIR (when not empty), with NO_COLOR=1 and no
 # L2_FORCE_COLOR.
 word _sup_command
-    with d dn p pn in
+    let d dn p pn in
         "env" cmd_new "-u" cmd_arg "L2_FORCE_COLOR" cmd_arg
-        dn @ if "-C" cmd_arg d @ dn @ cmd_arg end
+        dn if "-C" cmd_arg d dn cmd_arg end
         "NO_COLOR=1" cmd_arg
-        p @ pn @ cmd_arg
+        p pn cmd_arg
     end
 end
 
@@ -152,9 +152,9 @@ end
 # The path the environment variable names (relative ones from the root),
 # else the default; absolute.
 word __sup_target_path
-    with e en d dn in
-        e @ en @ getenv over 0 != and if root-path ret end
-        2drop d @ dn @ root-path
+    let e en d dn in
+        e en getenv over 0 != and if root-path ret end
+        2drop d dn root-path
     end
 end
 
@@ -179,10 +179,10 @@ word required? "L2_REQUIRE_TARGET" env-set? end
 # Goes on when the file exists; else the test is skipped (or fails under
 # L2_REQUIRE_TARGET=1) with "PATH not built (WHY)".
 word require
-    with p pn w wn in
-        p @ pn @ exists? if ret end
-        p @ pn @ " not built" str_cat
-        wn @ if " (" str_cat w @ wn @ str_cat ")" str_cat end
+    let p pn w wn in
+        p pn exists? if ret end
+        p pn " not built" str_cat
+        wn if " (" str_cat w wn str_cat ")" str_cat end
         required? if "L2_REQUIRE_TARGET: " 2swap str_cat fail-test else skip-test end
     end
 end
@@ -206,9 +206,9 @@ word nasm-version
     "nasm" have? not if "" ret end
     "nasm" cmd_new "-v" cmd_arg dup cmd_output drop rot cmd_free
     split_ws
-    with sl in
-        sl @ strlist_len 2 > if sl @ 0 strlist_get "NASM" streq else 0 end
-        if sl @ 2 strlist_get else "" end
+    let sl in
+        sl strlist_len 2 > if sl 0 strlist_get "NASM" streq else 0 end
+        if sl 2 strlist_get else "" end
     end
 end
 
@@ -249,15 +249,15 @@ global __sup_l2lsp          # the language server this test built, or 0
 # into the test's scratch directory the first time the test asks for it
 # (the cell holds its path then; the test fails when that build does).
 word _sup_tool
-    with c na nn in
-        c @ @ 0 == if
-            c @ na @ nn @ scratch-path str_copy drop !
-            l2s "tools/" na @ nn @ str_cat ".sl" str_cat root-path cmd_arg "--no-cache" cmd_arg
-            "--temp-dir" cmd_arg na @ nn @ "-build" str_cat scratch-path cmd_arg
-            "-o" cmd_arg c @ @ dup strlen cmd_arg target-env 300000 cmd_timeout run
-            code 0 != if "building tools/" na @ nn @ str_cat ".sl failed:\n" str_cat err str_cat fail-test end
+    let c na nn in
+        c @ 0 == if
+            c na nn scratch-path str_copy drop !
+            l2s "tools/" na nn str_cat ".sl" str_cat root-path cmd_arg "--no-cache" cmd_arg
+            "--temp-dir" cmd_arg na nn "-build" str_cat scratch-path cmd_arg
+            "-o" cmd_arg c @ dup strlen cmd_arg target-env 300000 cmd_timeout run
+            code 0 != if "building tools/" na nn str_cat ".sl failed:\n" str_cat err str_cat fail-test end
         end
-        c @ @
+        c @
     end
 end
 
@@ -303,13 +303,13 @@ end
 # Adds the words of the text (split at spaces) as arguments.
 word args
     32 split_char
-    with cmd sl in
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get
-            dup if cmd @ -rot cmd_arg drop else 2drop end
+    let cmd sl in
+        sl strlist_len for
+            sl sl strlist_len r@ - strlist_get
+            dup if cmd -rot cmd_arg drop else 2drop end
         end
-        sl @ strlist_free
-        cmd @
+        sl strlist_free
+        cmd
     end
 end
 
@@ -317,16 +317,16 @@ end
 # Waits for the child: its wait status; past the deadline (when not 0) it
 # is killed, and the status is -1.
 word _sup_wait
-    with pid dl in
-        dl @ 0 == if pid @ 0 waitpid nip ret end
+    let pid dl in
+        dl 0 == if pid 0 waitpid nip ret end
         100000
         begin
-            pid @ WNOHANG waitpid
-            over pid @ == if nip nip ret end
+            pid WNOHANG waitpid
+            over pid == if nip nip ret end
             over 0 < if 2drop drop -1 ret end
             2drop
-            monotonic_ns dl @ >= if
-                drop pid @ 9 syscall.kill drop pid @ 0 waitpid 2drop -1 ret
+            monotonic_ns dl >= if
+                drop pid 9 syscall.kill drop pid 0 waitpid 2drop -1 ret
             end
             dup sleep_ns 2 * 20000000 min
         again
@@ -339,20 +339,20 @@ end
 word __sup_capture
     "l2-stderr" drop 1 syscall.memfd_create
     open_pipe
-    with cmd err out_r out_w in
-        err @ 0 < out_r @ 0 < or if "cannot capture a command's output" fail-test end
-        cmd @ _cmd_deadline
-        cmd @ -1 out_w @ err @ _cmd_fork3
-        out_w @ syscall.close drop
+    let cmd err out_r out_w in
+        err 0 < out_r 0 < or if "cannot capture a command's output" fail-test end
+        cmd _cmd_deadline
+        cmd -1 out_w err _cmd_fork3
+        out_w syscall.close drop
         dup 0 < if "cannot start a command" fail-test end
         swap
-        with pid dl in pid @ out_r @ dl @ _cmd_read drop pid @ dl @ _sup_wait end
-        out_r @ syscall.close drop
-        with pid a n st in
-            err @ 0 0 syscall.lseek drop
-            err @ fd_read_all drop
-            err @ syscall.close drop
-            with b m in a @ n @ b @ m @ st @ end
+        let pid dl in pid out_r dl _cmd_read drop pid dl _sup_wait end
+        out_r syscall.close drop
+        let pid a n st in
+            err 0 0 syscall.lseek drop
+            err fd_read_all drop
+            err syscall.close drop
+            let b m in a n b m st end
         end
     end
 end
@@ -434,10 +434,10 @@ end
 #__sup_u4 [*, sb | v] -> [* | sb]
 # Appends \uXXXX (lowercase hexadecimal) for the 16-bit value.
 word __sup_u4
-    with sb v in
-        sb @ "\\u" strbuf_append drop
-        4 for sb @ v @ r@ 1 - 4 * shr 15 band hex_char strbuf_append_char drop end
-        sb @
+    let sb v in
+        sb "\\u" strbuf_append drop
+        4 for sb v r@ 1 - 4 * shr 15 band hex_char strbuf_append_char drop end
+        sb
     end
 end
 
@@ -451,9 +451,9 @@ word __sup_py_str
         sb @ 34 strbuf_append_char drop
         while n @ 0 > do
             a @ n @ utf8_decode
-            with cp size in
-                a a @ size @ + ! n n @ size @ - !
-                cp @ match
+            let cp size in
+                a a @ size + ! n n @ size - !
+                cp match
                     [34] => sb @ "\\\"" strbuf_append
                     [92] => sb @ "\\\\" strbuf_append
                     [10] => sb @ "\\n" strbuf_append
@@ -462,13 +462,13 @@ word __sup_py_str
                     [8] => sb @ "\\b" strbuf_append
                     [12] => sb @ "\\f" strbuf_append
                     [_] =>
-                        cp @ 32 >= cp @ 127 < and if
-                            sb @ cp @ strbuf_append_char
-                        else cp @ 65536 >= if
-                            sb @ cp @ 65536 - 10 shr 55296 + __sup_u4
-                            cp @ 65536 - 1023 band 56320 + __sup_u4
+                        cp 32 >= cp 127 < and if
+                            sb @ cp strbuf_append_char
+                        else cp 65536 >= if
+                            sb @ cp 65536 - 10 shr 55296 + __sup_u4
+                            cp 65536 - 1023 band 56320 + __sup_u4
                         else
-                            sb @ cp @ __sup_u4
+                            sb @ cp __sup_u4
                         end end
                 end
                 drop
@@ -483,26 +483,26 @@ end
 # between items, ": " after keys, strings as __sup_py_str writes them
 # (members in their order: json-sort them first for sort_keys).
 word py-json-emit
-    with sb n in
-        n @ json_type match
-            [JSON_STRING] => sb @ n @ json_str __sup_py_str
+    let sb n in
+        n json_type match
+            [JSON_STRING] => sb n json_str __sup_py_str
             [JSON_ARRAY] =>
-                sb @ 91 strbuf_append_char drop
-                n @ json_len upto
-                    dup if sb @ ", " strbuf_append drop end
-                    n @ swap json_at sb @ swap py-json-emit drop
+                sb 91 strbuf_append_char drop
+                n json_len upto
+                    dup if sb ", " strbuf_append drop end
+                    n swap json_at sb swap py-json-emit drop
                 end
-                sb @ 93 strbuf_append_char
+                sb 93 strbuf_append_char
             [JSON_OBJECT] =>
-                sb @ 123 strbuf_append_char drop
-                n @ json_len upto
-                    dup if sb @ ", " strbuf_append drop end
-                    24 * n @ 8 + @ +
-                    sb @ over @ 2 pick 8 + @ __sup_py_str ": " strbuf_append drop
-                    16 + @ sb @ swap py-json-emit drop
+                sb 123 strbuf_append_char drop
+                n json_len upto
+                    dup if sb ", " strbuf_append drop end
+                    24 * n 8 + @ +
+                    sb over @ 2 pick 8 + @ __sup_py_str ": " strbuf_append drop
+                    16 + @ sb swap py-json-emit drop
                 end
-                sb @ 125 strbuf_append_char
-            [_] => sb @ n @ json_emit
+                sb 125 strbuf_append_char
+            [_] => sb n json_emit
         end
     end
 end
@@ -531,12 +531,12 @@ end
 # The recorded texts of tools/goldens/NAME.json, an object of strings by
 # key (read once in a process; an empty object when there is no file).
 word golden-doc
-    with a n in
+    let a n in
         __sup_gold @ if
-            __sup_gold_name @ __sup_gold_namen @ a @ n @ streq if __sup_gold @ ret end
+            __sup_gold_name @ __sup_gold_namen @ a n streq if __sup_gold @ ret end
         end
-        a @ n @ golden-path __sup_read_json __sup_gold!
-        a @ n @ "" str_cat __sup_gold_namen! __sup_gold_name!
+        a n golden-path __sup_read_json __sup_gold!
+        a n "" str_cat __sup_gold_namen! __sup_gold_name!
         __sup_gold @
     end
 end
@@ -547,23 +547,23 @@ end
 # newline), under a lock (build/l2tests/goldens-NAME.lock), as tests run at
 # once.
 word golden-record
-    with nm nmn k kn a an in
+    let nm nmn k kn a an in
         "build/l2tests" root-path mkdir_p drop
-        "build/l2tests/goldens-" nm @ nmn @ str_cat ".lock" str_cat root-path drop
+        "build/l2tests/goldens-" nm nmn str_cat ".lock" str_cat root-path drop
         0x80241 420 syscall.open
-        with fd in
-            fd @ 0 >= if fd @ 2 syscall.flock drop end
-            nm @ nmn @ golden-path __sup_read_json
-            with doc in
-                doc @ k @ kn @ json_get dup if json_str a @ an @ streq else drop 0 end
+        let fd in
+            fd 0 >= if fd 2 syscall.flock drop end
+            nm nmn golden-path __sup_read_json
+            let doc in
+                doc k kn json_get dup if json_str a an streq else drop 0 end
                 not if
-                    doc @ k @ kn @ a @ an @ json_new_str json_set drop
-                    doc @ json-sort drop
-                    4096 strbuf_new doc @ 1 json_emit_pretty 10 strbuf_append_char strbuf_str
-                    nm @ nmn @ golden-path 2swap file_write 0 < if "cannot write the goldens" fail-test end
+                    doc k kn a an json_new_str json_set drop
+                    doc json-sort drop
+                    4096 strbuf_new doc 1 json_emit_pretty 10 strbuf_append_char strbuf_str
+                    nm nmn golden-path 2swap file_write 0 < if "cannot write the goldens" fail-test end
                 end
             end
-            fd @ 0 >= if fd @ syscall.close drop end
+            fd 0 >= if fd syscall.close drop end
         end
     end
 end
@@ -574,18 +574,18 @@ end
 # they differ.  Under L2_UPDATE_GOLDENS=1 the text is recorded instead
 # (golden-record); review the change with git diff tools/goldens.
 word golden
-    with nm nmn k kn a an in
-        "L2_UPDATE_GOLDENS" env-set? if nm @ nmn @ k @ kn @ a @ an @ golden-record ret end
-        nm @ nmn @ golden-doc k @ kn @ json_get
+    let nm nmn k kn a an in
+        "L2_UPDATE_GOLDENS" env-set? if nm nmn k kn a an golden-record ret end
+        nm nmn golden-doc k kn json_get
         dup 0 == if
-            drop "no recorded output for '" k @ kn @ str_cat "' in tools/goldens/" str_cat
-            nm @ nmn @ str_cat ".json (record it: L2_UPDATE_GOLDENS=1)" str_cat fail-test 0
+            drop "no recorded output for '" k kn str_cat "' in tools/goldens/" str_cat
+            nm nmn str_cat ".json (record it: L2_UPDATE_GOLDENS=1)" str_cat fail-test 0
         end
         json_str
-        with e en in
-            a @ an @ e @ en @
-            "tools/goldens/" nm @ nmn @ str_cat ".json" str_cat
-            k @ kn @ " (record it again: L2_UPDATE_GOLDENS=1)" str_cat
+        let e en in
+            a an e en
+            "tools/goldens/" nm nmn str_cat ".json" str_cat
+            k kn " (record it again: L2_UPDATE_GOLDENS=1)" str_cat
             _l2t_streq
         end
     end

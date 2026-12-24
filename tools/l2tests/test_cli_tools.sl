@@ -47,15 +47,15 @@ word cli-out cli ok out end
 test "--version names the commit and the compiler"
     "git" cmd_new "-C" cmd_arg root cmd_arg "rev-parse --short=12 HEAD" args run
     out trim
-    with head hn in
+    let head hn in
         "--version" cli
         out trim "^l2 \\S+ \\((l2s)\\)$" assert-match
         out trim split_ws
-        with w in
-            w @ strlist_len 3 assert=
-            w @ strlist_len 3 == if
-                w @ 2 strlist_get "(" "l2s" str_cat ")" str_cat assert-str=
-                hn @ if w @ 1 strlist_get head @ hn @ assert-starts-with end
+        let w in
+            w strlist_len 3 assert=
+            w strlist_len 3 == if
+                w 2 strlist_get "(" "l2s" str_cat ")" str_cat assert-str=
+                hn if w 1 strlist_get head hn assert-starts-with end
             end
         end
     end
@@ -80,14 +80,14 @@ end
 # runtime-only word a directly, through a word, through an inline word's
 # body, or through a word compile-time code flags after the call.
 word rt-source
-    with n nn in
-        n @ nn @ "direct" streq if
+    let n nn in
+        n nn "direct" streq if
             "word a 1 end runtime-only\nword main \"ran\" puts a drop 0 end\n" ret
         end
-        n @ nn @ "through" streq if
+        n nn "through" streq if
             "word a 1 end runtime-only\nword b a 1 + end\nword main \"ran\" puts b drop 0 end\n" ret
         end
-        n @ nn @ "inline" streq if
+        n nn "inline" streq if
             "word a 1 end runtime-only\ninline word w a 2 + end\nword main \"ran\" puts w drop 0 end\n" ret
         end
         "word a 1 end\nword b a end
@@ -100,19 +100,19 @@ end
 # runtime-only word it calls is ct-runtime-only-target at the call, and
 # main does not run; a plain build runs it.
 test-each "--ct-run-main refuses a runtime-only word" ( "direct" ) ( "through" ) ( "inline" ) ( "late" )
-    with n nn in
-        n @ nn @ ".sl" str_cat "import stdlib.sl\n" n @ nn @ rt-source str_cat write-scratch 2drop
+    let n nn in
+        n nn ".sl" str_cat "import stdlib.sl\n" n nn rt-source str_cat write-scratch 2drop
         "--ct-run-main" "--script" "--leak-check"
         3 for
-            with m mn in
-                n @ nn @ ".sl --no-cache " str_cat m @ mn @ str_cat cli
+            let m mn in
+                n nn ".sl --no-cache " str_cat m mn str_cat cli
                 rc 1 assert=
                 out "ran" assert-not-contains
                 err "error[ct-runtime-only-target]: word 'a' is runtime-only and cannot be executed at compile time"
                 assert-contains
             end
         end
-        n @ nn @ ".sl --no-cache -o prog" str_cat cli ok
+        n nn ".sl --no-cache -o prog" str_cat cli ok
         "prog" exe-out "ran\n" assert-str=
     end
 end
@@ -136,21 +136,21 @@ word rebuild-report
     with sl plain prof in
         sl @ strlist_len upto
             sl @ swap strlist_get
-            with l ln in
-                l @ ln @ "[info]" starts_with? not if
-                    l @ ln @ "[macro-profile]" starts_with? if
-                        l @ ln @ split_ws
-                        with w in
-                            "" w @ strlist_len 4 min upto
-                                with i in
-                                    i @ if " " str_cat end
-                                    w @ i @ strlist_get str_cat
+            let l ln in
+                l ln "[info]" starts_with? not if
+                    l ln "[macro-profile]" starts_with? if
+                        l ln split_ws
+                        let w in
+                            "" w strlist_len 4 min upto
+                                let i in
+                                    i if " " str_cat end
+                                    w i strlist_get str_cat
                                 end
                             end
                         end
                         prof @ -rot strlist_push prof swap !
                     else
-                        plain @ l @ ln @ strlist_push plain swap !
+                        plain @ l ln strlist_push plain swap !
                     end
                 end
             end
@@ -167,9 +167,9 @@ macro twice (x) `$x $x` emit ;\nword main 3 twice + puti cr 0 end\n" write-scrat
     with f fn in
         f @ fn @ rebuild-report
         f @ fn @ rebuild-report
-        with a an b bn in
-            an @ 0 assert>
-            a @ an @ b @ bn @ assert-str=
+        let a an b bn in
+            an 0 assert>
+            a an b bn assert-str=
         end
     end
 end
@@ -178,9 +178,9 @@ end
 # The line before the first that is LABEL in the list ("" when it is not
 # there or is the first).
 word line-before
-    with sl a n in
-        sl @ a @ n @ strlist_index_of
-        dup 0 > if 1 - sl @ swap strlist_get else drop "" end
+    let sl a n in
+        sl a n strlist_index_of
+        dup 0 > if 1 - sl swap strlist_get else drop "" end
     end
 end
 
@@ -229,18 +229,18 @@ end
 test-each "a missing tool" ( "nasm" "ld" ) ( "ld" "nasm" )
     "nasm" have? "ld" have? and not if "nasm and ld are needed" skip-test end
     "ok.sl" "import stdlib.sl\nword main 1 puti cr 0 end\n" write-scratch 2drop
-    with m mn p pn in
+    let m mn p pn in
         # a directory with the present one alone, as PATH
-        "no-" m @ mn @ str_cat mkdir-scratch
-        with bin binn in
-            p @ pn @ which drop bin @ binn @ p @ pn @ path_join symlink
-            "ok.sl --no-cache -o ok --temp-dir t-" m @ mn @ str_cat comp-cmd cache-env
-            "PATH" bin @ binn @ cmd_env
+        "no-" m mn str_cat mkdir-scratch
+        let bin binn in
+            p pn which drop bin binn p pn path_join symlink
+            "ok.sl --no-cache -o ok --temp-dir t-" m mn str_cat comp-cmd cache-env
+            "PATH" bin binn cmd_env
             # (nasm's backend: l2s's default is its own assembler, no tool)
             "L2_BACKEND" "nasm" cmd_env run
         end
         rc 1 assert=
-        err "[error] failed to exec " m @ mn @ str_cat ": No such file or directory" str_cat assert-contains
+        err "[error] failed to exec " m mn str_cat ": No such file or directory" str_cat assert-contains
         err "[error] command failed" assert-contains
         out+err "Traceback" assert-not-contains
     end
@@ -286,8 +286,8 @@ test "--clean removes only the compilers' files"
     "--clean --temp-dir " "b" scratch-path str_cat cli
     code 0 assert=
     "b" scratch-path listdir
-    with dl in
-        dl @ dl_len 3 assert=
+    let dl in
+        dl dl_len 3 assert=
     end
     "b/y.o" scratch-path exists? assert-true
     "b/l2c" scratch-path exists? assert-true
@@ -330,9 +330,9 @@ test "--time-report: the phases, the slowest definitions, the compile-time words
     # (written: no artifact, the backend's phases with one)
     "c.sl --no-cache -o c --time-report r.txt" cli ok
     "r.txt" read-scratch
-    with a n in
-        a @ n @ "\n  backend " assert-contains
-        a @ n @ "\n    parse and encode " assert-contains
+    let a n in
+        a n "\n  backend " assert-contains
+        a n "\n    parse and encode " assert-contains
     end
 end
 
@@ -354,14 +354,14 @@ test "--time-report-format json and --time-report-stacks"
     ct-program
     "c.sl --no-cache --no-artifact --time-report r.json --time-report-format json --time-report-stacks s.txt" cli ok
     "r.json" read-scratch json_parse
-    with d in
-        d @ 0 assert!=
-        d @ if
-            d @ "phases" json_get "name" json_get json_str "compile" assert-str=
-            d @ "phases" json_get "children" json_get json_len 3 assert>=
-            d @ "definitions" json_get json_len 0 assert>
+    let d in
+        d 0 assert!=
+        d if
+            d "phases" json_get "name" json_get json_str "compile" assert-str=
+            d "phases" json_get "children" json_get json_len 3 assert>=
+            d "definitions" json_get json_len 0 assert>
             # (ct-sq's row: its calls and its caller)
-            d @ "compile_time" json_get 0 0
+            d "compile_time" json_get 0 0
             with ct row i in
                 while i @ ct @ json_len < do
                     ct @ i @ json_at dup "name" json_get json_str "ct-sq" streq if row swap ! else drop end
@@ -373,7 +373,7 @@ test "--time-report-format json and --time-report-stacks"
                     row @ "callers" json_get 0 json_at "name" json_get json_str "ct-four" assert-str=
                 end
             end
-            d @ json_free
+            d json_free
         end
     end
     "s.txt" read-scratch "\nc.sl:4;ct-four;ct-sq " assert-contains
@@ -391,12 +391,12 @@ end
 # once wait for each other.
 test "builds of one name at once"
     8 upto
-        with i in
-            "d" i @ int>s str_cat
-            with d dn in
-                d @ dn @ mkdir-scratch 2drop
-                d @ dn @ "/prog.sl" str_cat
-                "import stdlib.sl\nword main " i @ int>s str_cat " puti cr 0 end\n" str_cat write-scratch 2drop
+        let i in
+            "d" i int>s str_cat
+            let d dn in
+                d dn mkdir-scratch 2drop
+                d dn "/prog.sl" str_cat
+                "import stdlib.sl\nword main " i int>s str_cat " puti cr 0 end\n" str_cat write-scratch 2drop
             end
         end
     end
@@ -406,14 +406,14 @@ test "builds of one name at once"
     "for i in 0 1 2 3 4 5 6 7; do (\"$0\" d$i/prog.sl --no-cache -o d$i/prog > d$i/log 2>&1; echo $? > d$i/rc) & done; wait"
     cmd_arg compiler-path cmd_arg scratch cmd_cwd "NO_COLOR" "1" cmd_env cache-env run
     8 upto
-        with i in
-            "d" i @ int>s str_cat
-            with d dn in
-                d @ dn @ "/rc" str_cat read-scratch "0\n" streq not if
-                    "the build of " d @ dn @ str_cat "/prog.sl failed:\n" str_cat
-                    d @ dn @ "/log" str_cat read-scratch str_cat fail-test
+        let i in
+            "d" i int>s str_cat
+            let d dn in
+                d dn "/rc" str_cat read-scratch "0\n" streq not if
+                    "the build of " d dn str_cat "/prog.sl failed:\n" str_cat
+                    d dn "/log" str_cat read-scratch str_cat fail-test
                 end
-                d @ dn @ "/prog" str_cat exe-out i @ int>s "\n" str_cat assert-str=
+                d dn "/prog" str_cat exe-out i int>s "\n" str_cat assert-str=
             end
         end
     end
@@ -428,17 +428,17 @@ test "--watch builds again when the source changes"
     compiler-path cmd_arg scratch cmd_cwd "NO_COLOR" "1" cmd_env
     dup cmd_spawn swap cmd_free
     monotonic_ns 60000000000 +
-    with pid deadline in
-        while "w" scratch-path exists? not monotonic_ns deadline @ < and do 200 sleep_ms end
+    let pid deadline in
+        while "w" scratch-path exists? not monotonic_ns deadline < and do 200 sleep_ms end
         500 sleep_ms
         "w.sl" "import stdlib.sl\nword main 2 puti cr 0 end\n" write-scratch 2drop
         # (a run may find the program being written again)
-        while monotonic_ns deadline @ < do
+        while monotonic_ns deadline < do
             300 sleep_ms
             "w" exe-out "2\n" streq if break end
         end
         "w" exe-out
-        pid @ 15 kill drop pid @ 0 waitpid 2drop
+        pid 15 kill drop pid 0 waitpid 2drop
         "2\n" assert-str=
     end
     "watch.log" read-scratch "[watch] w.sl changed; building again" assert-contains
@@ -462,10 +462,10 @@ end
 # directory) with the arguments, NO_COLOR=1 and cache-env's settings for
 # DIR.
 word l2-in
-    with d dn a an in
-        "l2" root-path cmd_new a @ an @ args
-        d @ dn @ scratch-path cmd_cwd "NO_COLOR" "1" cmd_env
-        "XDG_CACHE_HOME" d @ dn @ "/.cache" str_cat scratch-path cmd_env "L2_COMPILER" "l2s" cmd_env
+    let d dn a an in
+        "l2" root-path cmd_new a an args
+        d dn scratch-path cmd_cwd "NO_COLOR" "1" cmd_env
+        "XDG_CACHE_HOME" d dn "/.cache" str_cat scratch-path cmd_env "L2_COMPILER" "l2s" cmd_env
         run
     end
 end
@@ -512,11 +512,11 @@ end
 #l2-env-in [*, dir, dir_len, compiler, compiler_len, args | args_len] -> [*]
 # l2-in with L2_COMPILER set to the compiler ("" for none).
 word l2-env-in
-    with d dn c cn a an in
-        "l2" root-path cmd_new a @ an @ args
-        d @ dn @ scratch-path cmd_cwd "NO_COLOR" "1" cmd_env
-        "XDG_CACHE_HOME" d @ dn @ "/.cache" str_cat scratch-path cmd_env
-        cn @ if "L2_COMPILER" c @ cn @ cmd_env else "L2_COMPILER" cmd_unset_env end
+    let d dn c cn a an in
+        "l2" root-path cmd_new a an args
+        d dn scratch-path cmd_cwd "NO_COLOR" "1" cmd_env
+        "XDG_CACHE_HOME" d dn "/.cache" str_cat scratch-path cmd_env
+        cn if "L2_COMPILER" c cn cmd_env else "L2_COMPILER" cmd_unset_env end
         run
     end
 end

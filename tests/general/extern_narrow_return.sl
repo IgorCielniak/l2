@@ -33,10 +33,10 @@ extern int snprintf(char* buf, long size, const char* fmt, ...)
 # snprintf of n and n + 1 (a variadic call taking two extra arguments).
 word formatted
     32 alloc
-    with n buf in
-        buf @ 32 "%ld,%ld" drop n @ n @ 1 + 2 snprintf
-        buf @ swap puts
-        buf @ 32 free
+    let n buf in
+        buf 32 "%ld,%ld" drop n n 1 + 2 snprintf
+        buf swap puts
+        buf 32 free
     end
 end
 

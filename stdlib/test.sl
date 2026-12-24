@@ -963,11 +963,11 @@ end
 word __l2t_out
     __l2t_quiet @ if 2drop ret end
     __l2t_slot @ 0 == if ewrite_buf ret end
-    with a n in
+    let a n in
         __l2t_slot @ 32 + @                          # used
-        L2T_SLOT_SIZE L2T_SLOT_HDR - over - n @ min  # used k
+        L2T_SLOT_SIZE L2T_SLOT_HDR - over - n min  # used k
         dup 0 > if
-            __l2t_slot @ L2T_SLOT_HDR + 2 pick + a @ 2 pick memcpy 2drop
+            __l2t_slot @ L2T_SLOT_HDR + 2 pick + a 2 pick memcpy 2drop
         end
         + __l2t_slot @ 32 + swap !
     end
@@ -1016,14 +1016,14 @@ const L2T_SHOW 400
 #__l2t_outq [*, addr | len] -> [*]
 # Adds a string in quotes, escaped, its first L2T_SHOW bytes.
 word __l2t_outq
-    with a n in
+    let a n in
         "\"" __l2t_out
-        0 while dup n @ L2T_SHOW min < do
-            a @ over + c@ __l2t_outesc 1 +
+        0 while dup n L2T_SHOW min < do
+            a over + c@ __l2t_outesc 1 +
         end drop
         "\"" __l2t_out
-        n @ L2T_SHOW > if
-            " ... (" __l2t_out n @ __l2t_outi " bytes)" __l2t_out
+        n L2T_SHOW > if
+            " ... (" __l2t_out n __l2t_outi " bytes)" __l2t_out
         end
     end
 end
@@ -1037,11 +1037,11 @@ end
 #__l2t_failhead [*, loc, loc_len, expr, expr_len, kind | kind_len] -> [*]
 # Counts a failed check and adds "LOC: KIND failed" and the check's source.
 word __l2t_failhead
-    with la ll ea el ka kl in
+    let la ll ea el ka kl in
         __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
-        la @ ll @ __l2t_rel __l2t_out ": " __l2t_out
-        ka @ kl @ __l2t_out " failed\n" __l2t_out
-        el @ 0 > if "    " __l2t_out ea @ el @ __l2t_out "\n" __l2t_out end
+        la ll __l2t_rel __l2t_out ": " __l2t_out
+        ka kl __l2t_out " failed\n" __l2t_out
+        el 0 > if "    " __l2t_out ea el __l2t_out "\n" __l2t_out end
     end
 end
 
@@ -1089,10 +1089,10 @@ end
 #_l2t_fail_test [*, msg, msg_len, loc, loc_len, expr | expr_len] -> [*]
 # fail-test: a failed check with the message, then the test ends.
 word _l2t_fail_test
-    with ma ml la ll ea el in
+    let ma ml la ll ea el in
         __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
         1 __l2t_childfail!
-        la @ ll @ __l2t_rel __l2t_out ": " __l2t_out ma @ ml @ __l2t_out "\n" __l2t_out
+        la ll __l2t_rel __l2t_out ": " __l2t_out ma ml __l2t_out "\n" __l2t_out
     end
     abort-test
 end
@@ -1104,40 +1104,40 @@ end
 #_l2t_eq [*, actual, expected, loc, loc_len, expr | expr_len] -> [*]
 # assert=.
 word _l2t_eq
-    with a e la ll ea el in
-        a @ e @ == if __l2t_pass ret end
-        la @ ll @ ea @ el @ "assert=" __l2t_failhead
-        "expected" e @ __l2t_vint
-        "actual" a @ __l2t_vint
+    let a e la ll ea el in
+        a e == if __l2t_pass ret end
+        la ll ea el "assert=" __l2t_failhead
+        "expected" e __l2t_vint
+        "actual" a __l2t_vint
     end
 end
 
 #_l2t_ne [*, a, b, loc, loc_len, expr | expr_len] -> [*]
 # assert!=.
 word _l2t_ne
-    with a b la ll ea el in
-        a @ b @ != if __l2t_pass ret end
-        la @ ll @ ea @ el @ "assert!=" __l2t_failhead
-        "    expected a value other than " __l2t_out b @ __l2t_outi "\n" __l2t_out
+    let a b la ll ea el in
+        a b != if __l2t_pass ret end
+        la ll ea el "assert!=" __l2t_failhead
+        "    expected a value other than " __l2t_out b __l2t_outi "\n" __l2t_out
     end
 end
 
 #__l2t_order [*, a, b, ok, loc, loc_len, expr, expr_len, kind | kind_len] -> [*]
 # A comparison: passes when ok, else shows both sides.
 word __l2t_order
-    with a b ok la ll ea el ka kl in
-        ok @ if __l2t_pass ret end
-        la @ ll @ ea @ el @ ka @ kl @ __l2t_failhead
-        "left" a @ __l2t_vint
-        "right" b @ __l2t_vint
+    let a b ok la ll ea el ka kl in
+        ok if __l2t_pass ret end
+        la ll ea el ka kl __l2t_failhead
+        "left" a __l2t_vint
+        "right" b __l2t_vint
     end
 end
 
 #_l2t_lt [*, a, b, loc, loc_len, expr | expr_len] -> [*]
 # assert<.
 word _l2t_lt
-    with a b la ll ea el in
-        a @ b @ a @ b @ < la @ ll @ ea @ el @
+    let a b la ll ea el in
+        a b a b < la ll ea el
     end
     "assert<" __l2t_order
 end
@@ -1145,8 +1145,8 @@ end
 #_l2t_le [*, a, b, loc, loc_len, expr | expr_len] -> [*]
 # assert<=.
 word _l2t_le
-    with a b la ll ea el in
-        a @ b @ a @ b @ <= la @ ll @ ea @ el @
+    let a b la ll ea el in
+        a b a b <= la ll ea el
     end
     "assert<=" __l2t_order
 end
@@ -1154,8 +1154,8 @@ end
 #_l2t_gt [*, a, b, loc, loc_len, expr | expr_len] -> [*]
 # assert>.
 word _l2t_gt
-    with a b la ll ea el in
-        a @ b @ a @ b @ > la @ ll @ ea @ el @
+    let a b la ll ea el in
+        a b a b > la ll ea el
     end
     "assert>" __l2t_order
 end
@@ -1163,8 +1163,8 @@ end
 #_l2t_ge [*, a, b, loc, loc_len, expr | expr_len] -> [*]
 # assert>=.
 word _l2t_ge
-    with a b la ll ea el in
-        a @ b @ a @ b @ >= la @ ll @ ea @ el @
+    let a b la ll ea el in
+        a b a b >= la ll ea el
     end
     "assert>=" __l2t_order
 end
@@ -1172,9 +1172,9 @@ end
 #_l2t_true [*, flag, loc, loc_len, expr | expr_len] -> [*]
 # assert-true.
 word _l2t_true
-    with f la ll ea el in
-        f @ if __l2t_pass ret end
-        la @ ll @ ea @ el @ "assert-true" __l2t_failhead
+    let f la ll ea el in
+        f if __l2t_pass ret end
+        la ll ea el "assert-true" __l2t_failhead
         "    expected a true (nonzero) value, got 0\n" __l2t_out
     end
 end
@@ -1182,36 +1182,36 @@ end
 #_l2t_false [*, flag, loc, loc_len, expr | expr_len] -> [*]
 # assert-false.
 word _l2t_false
-    with f la ll ea el in
-        f @ not if __l2t_pass ret end
-        la @ ll @ ea @ el @ "assert-false" __l2t_failhead
-        "    expected 0 (false), got " __l2t_out f @ __l2t_outi "\n" __l2t_out
+    let f la ll ea el in
+        f not if __l2t_pass ret end
+        la ll ea el "assert-false" __l2t_failhead
+        "    expected 0 (false), got " __l2t_out f __l2t_outi "\n" __l2t_out
     end
 end
 
 #_l2t_range [*, x, lo, hi, loc, loc_len, expr | expr_len] -> [*]
 # assert-in-range.
 word _l2t_range
-    with x lo hi la ll ea el in
-        x @ lo @ >= x @ hi @ <= and if __l2t_pass ret end
-        la @ ll @ ea @ el @ "assert-in-range" __l2t_failhead
-        "    expected " __l2t_out lo @ __l2t_outi " <= x <= " __l2t_out hi @ __l2t_outi
-        ", got " __l2t_out x @ __l2t_outi "\n" __l2t_out
+    let x lo hi la ll ea el in
+        x lo >= x hi <= and if __l2t_pass ret end
+        la ll ea el "assert-in-range" __l2t_failhead
+        "    expected " __l2t_out lo __l2t_outi " <= x <= " __l2t_out hi __l2t_outi
+        ", got " __l2t_out x __l2t_outi "\n" __l2t_out
     end
 end
 
 #_l2t_feq [*, actual, expected, eps, loc, loc_len, expr | expr_len] -> [*]
 # assert-float~.
 word _l2t_feq
-    with a e eps la ll ea el in
+    let a e eps la ll ea el in
         # (equal values pass: inf and inf too, whose difference is NaN)
-        a @ e @ f== if __l2t_pass ret end
-        a @ e @ f- dup 0.0 f< if fneg end
-        dup eps @ f< swap eps @ f== or if __l2t_pass ret end
-        la @ ll @ ea @ el @ "assert-float~" __l2t_failhead
-        "expected" __l2t_label e @ f>str __l2t_out
-        " (within " __l2t_out eps @ f>str __l2t_out ")\n" __l2t_out
-        "actual" __l2t_label a @ f>str __l2t_out "\n" __l2t_out
+        a e f== if __l2t_pass ret end
+        a e f- dup 0.0 f< if fneg end
+        dup eps f< swap eps f== or if __l2t_pass ret end
+        la ll ea el "assert-float~" __l2t_failhead
+        "expected" __l2t_label e f>str __l2t_out
+        " (within " __l2t_out eps f>str __l2t_out ")\n" __l2t_out
+        "actual" __l2t_label a f>str __l2t_out "\n" __l2t_out
     end
 end
 
@@ -1223,10 +1223,10 @@ end
 # The index of the first byte where the strings differ (the shorter
 # length when one is a prefix of the other).
 word __l2t_mismatch
-    with a an b bn in
+    let a an b bn in
         0
-        while dup an @ bn @ min < do
-            a @ over + c@ b @ 2 pick + c@ != if ret end
+        while dup an bn min < do
+            a over + c@ b 2 pick + c@ != if ret end
             1 +
         end
     end
@@ -1243,9 +1243,9 @@ end
 # Adds a line of text as it is, control characters escaped, its first 200
 # bytes.
 word __l2t_outline
-    with a n in
-        0 while dup n @ 200 min < do
-            a @ over + c@
+    let a n in
+        0 while dup n 200 min < do
+            a over + c@
             dup 32 < over 127 == or if
                 dup 9 == if drop "\\t" __l2t_out else "\\x" __l2t_out __l2t_outhex end
             else
@@ -1253,7 +1253,7 @@ word __l2t_outline
             end
             1 +
         end drop
-        n @ 200 > if " ..." __l2t_out end
+        n 200 > if " ..." __l2t_out end
     end
 end
 
@@ -1268,12 +1268,12 @@ const L2T_CTX 3
 #__l2t_show_at [*, edits, i, el | al] -> [*]
 # Adds the i-th edit's line.
 word __l2t_show_at
-    with ops i el al in
-        ops @ i @ diff_index ops @ i @ diff_kind
-        with l k in
-            k @ DIFF_SAME == if el @ l @ strlist_get "  " __l2t_diffline ret end
-            k @ DIFF_DEL == if el @ l @ strlist_get "- " __l2t_diffline ret end
-            al @ l @ strlist_get "+ " __l2t_diffline
+    let ops i el al in
+        ops i diff_index ops i diff_kind
+        let l k in
+            k DIFF_SAME == if el l strlist_get "  " __l2t_diffline ret end
+            k DIFF_DEL == if el l strlist_get "- " __l2t_diffline ret end
+            al l strlist_get "+ " __l2t_diffline
         end
     end
 end
@@ -1283,34 +1283,34 @@ end
 # shortened to its first and last L2T_CTX (none at the ends).
 word __l2t_show_edits
     2 pick diff_len -rot
-    with ops nops el al in
+    let ops nops el al in
         0
-        while dup nops @ < do
-            ops @ over diff_kind DIFF_SAME == if
+        while dup nops < do
+            ops over diff_kind DIFF_SAME == if
                 dup
-                while dup nops @ < if ops @ over diff_kind DIFF_SAME == else 0 end do 1 + end
-                with start stop in
-                    stop @ start @ - L2T_CTX 2 * > if
-                        start @ 0 != if
-                            start @ while dup start @ L2T_CTX + < do
-                                ops @ over el @ al @ __l2t_show_at 1 +
+                while dup nops < if ops over diff_kind DIFF_SAME == else 0 end do 1 + end
+                let start stop in
+                    stop start - L2T_CTX 2 * > if
+                        start 0 != if
+                            start while dup start L2T_CTX + < do
+                                ops over el al __l2t_show_at 1 +
                             end drop
                         end
                         "    ...\n" __l2t_out
-                        stop @ nops @ != if
-                            stop @ L2T_CTX - while dup stop @ < do
-                                ops @ over el @ al @ __l2t_show_at 1 +
+                        stop nops != if
+                            stop L2T_CTX - while dup stop < do
+                                ops over el al __l2t_show_at 1 +
                             end drop
                         end
                     else
-                        start @ while dup stop @ < do
-                            ops @ over el @ al @ __l2t_show_at 1 +
+                        start while dup stop < do
+                            ops over el al __l2t_show_at 1 +
                         end drop
                     end
-                    stop @
+                    stop
                 end
             else
-                ops @ over el @ al @ __l2t_show_at
+                ops over el al __l2t_show_at
                 1 +
             end
         end
@@ -1322,16 +1322,16 @@ end
 # Adds a line diff of two texts (- expected, + actual).
 word __l2t_linediff
     lines -rot lines                                # el al
-    with el al in
-        el @ strlist_len al @ strlist_len * 1000000 > if
+    let el al in
+        el strlist_len al strlist_len * 1000000 > if
             "    (the texts are too long for a line diff)\n" __l2t_out
         else
-            el @ al @ diff_lines
+            el al diff_lines
             "    diff (- expected, + actual):\n" __l2t_out
-            dup el @ al @ __l2t_show_edits
+            dup el al __l2t_show_edits
             diff_free
         end
-        el @ strlist_free al @ strlist_free
+        el strlist_free al strlist_free
     end
 end
 
@@ -1357,25 +1357,25 @@ end
 # Adds how two strings differ: both, with a caret at the first
 # difference, or a line diff when either has several lines.
 word __l2t_strdiff
-    with a an e en in
-        a @ an @ __l2t_has_nl e @ en @ __l2t_has_nl or if
-            a @ an @ e @ en @ __l2t_lines_equal if
+    let a an e en in
+        a an __l2t_has_nl e en __l2t_has_nl or if
+            a an e en __l2t_lines_equal if
                 "    the texts differ only in their final newline: expected " __l2t_out
-                e @ en @ __l2t_ends_nl 2drop
+                e en __l2t_ends_nl 2drop
                 ", actual " __l2t_out
-                a @ an @ __l2t_ends_nl 2drop
+                a an __l2t_ends_nl 2drop
                 "\n" __l2t_out
             else
-                a @ an @ e @ en @ __l2t_linediff
+                a an e en __l2t_linediff
             end
             ret
         end
-        "expected" e @ en @ __l2t_vstr
-        "actual" a @ an @ __l2t_vstr
-        a @ an @ e @ en @ __l2t_mismatch
+        "expected" e en __l2t_vstr
+        "actual" a an __l2t_vstr
+        a an e en __l2t_mismatch
         dup L2T_SHOW < if
             15 0 while dup 3 pick < do
-                en @ over > if e @ over + c@ __l2t_escw else 1 end
+                en over > if e over + c@ __l2t_escw else 1 end
                 rot + swap 1 +
             end drop
             for 32 __l2t_outc end
@@ -1389,39 +1389,39 @@ end
 #_l2t_streq [*, actual, actual_len, expected, expected_len, loc, loc_len, expr | expr_len] -> [*]
 # assert-str=.
 word _l2t_streq
-    with a an e en la ll ea el in
-        a @ an @ e @ en @ streq if __l2t_pass ret end
-        la @ ll @ ea @ el @ "assert-str=" __l2t_failhead
-        a @ an @ e @ en @ __l2t_strdiff
+    let a an e en la ll ea el in
+        a an e en streq if __l2t_pass ret end
+        la ll ea el "assert-str=" __l2t_failhead
+        a an e en __l2t_strdiff
     end
 end
 
 #_l2t_strne [*, a, an, b, bn, loc, loc_len, expr | expr_len] -> [*]
 # assert-str!=.
 word _l2t_strne
-    with a an b bn la ll ea el in
-        a @ an @ b @ bn @ streq not if __l2t_pass ret end
-        la @ ll @ ea @ el @ "assert-str!=" __l2t_failhead
-        "    expected a string other than " __l2t_out b @ bn @ __l2t_outq "\n" __l2t_out
+    let a an b bn la ll ea el in
+        a an b bn streq not if __l2t_pass ret end
+        la ll ea el "assert-str!=" __l2t_failhead
+        "    expected a string other than " __l2t_out b bn __l2t_outq "\n" __l2t_out
     end
 end
 
 #__l2t_str2 [*, ok, s, sn, p, pn, loc, loc_len, expr, expr_len, kind, kind_len, what | what_len] -> [*]
 # A check of a string against another: passes when ok, else shows both.
 word __l2t_str2
-    with ok s sn p pn la ll ea el ka kl wa wl in
-        ok @ if __l2t_pass ret end
-        la @ ll @ ea @ el @ ka @ kl @ __l2t_failhead
-        "text" s @ sn @ __l2t_vstr
-        wa @ wl @ p @ pn @ __l2t_vstr
+    let ok s sn p pn la ll ea el ka kl wa wl in
+        ok if __l2t_pass ret end
+        la ll ea el ka kl __l2t_failhead
+        "text" s sn __l2t_vstr
+        wa wl p pn __l2t_vstr
     end
 end
 
 #_l2t_contains [*, text, text_len, part, part_len, loc, loc_len, expr | expr_len] -> [*]
 # assert-contains.
 word _l2t_contains
-    with s sn p pn la ll ea el in
-        s @ sn @ p @ pn @ index_of 0 >= s @ sn @ p @ pn @ la @ ll @ ea @ el @
+    let s sn p pn la ll ea el in
+        s sn p pn index_of 0 >= s sn p pn la ll ea el
         "assert-contains" "part" __l2t_str2
     end
 end
@@ -1429,8 +1429,8 @@ end
 #_l2t_not_contains [*, text, text_len, part, part_len, loc, loc_len, expr | expr_len] -> [*]
 # assert-not-contains.
 word _l2t_not_contains
-    with s sn p pn la ll ea el in
-        s @ sn @ p @ pn @ index_of 0 < s @ sn @ p @ pn @ la @ ll @ ea @ el @
+    let s sn p pn la ll ea el in
+        s sn p pn index_of 0 < s sn p pn la ll ea el
         "assert-not-contains" "part" __l2t_str2
     end
 end
@@ -1438,8 +1438,8 @@ end
 #_l2t_starts [*, text, text_len, prefix, prefix_len, loc, loc_len, expr | expr_len] -> [*]
 # assert-starts-with.
 word _l2t_starts
-    with s sn p pn la ll ea el in
-        s @ sn @ p @ pn @ starts_with? s @ sn @ p @ pn @ la @ ll @ ea @ el @
+    let s sn p pn la ll ea el in
+        s sn p pn starts_with? s sn p pn la ll ea el
         "assert-starts-with" "prefix" __l2t_str2
     end
 end
@@ -1447,8 +1447,8 @@ end
 #_l2t_ends [*, text, text_len, suffix, suffix_len, loc, loc_len, expr | expr_len] -> [*]
 # assert-ends-with.
 word _l2t_ends
-    with s sn p pn la ll ea el in
-        s @ sn @ p @ pn @ ends_with? s @ sn @ p @ pn @ la @ ll @ ea @ el @
+    let s sn p pn la ll ea el in
+        s sn p pn ends_with? s sn p pn la ll ea el
         "assert-ends-with" "suffix" __l2t_str2
     end
 end
@@ -1456,8 +1456,8 @@ end
 #_l2t_match [*, text, text_len, pattern, pattern_len, loc, loc_len, expr | expr_len] -> [*]
 # assert-match.
 word _l2t_match
-    with s sn p pn la ll ea el in
-        s @ sn @ p @ pn @ regex_matches? s @ sn @ p @ pn @ la @ ll @ ea @ el @
+    let s sn p pn la ll ea el in
+        s sn p pn regex_matches? s sn p pn la ll ea el
         "assert-match" "pattern" __l2t_str2
     end
 end
@@ -1465,10 +1465,10 @@ end
 #__l2t_outbytes [*, addr, from | to] -> [*]
 # Adds the bytes [from, to) as hex, separated by spaces.
 word __l2t_outbytes
-    with a f t in
-        f @ while dup t @ < do
-            dup f @ != if 32 __l2t_outc end
-            a @ over + c@ __l2t_outhex 1 +
+    let a f t in
+        f while dup t < do
+            dup f != if 32 __l2t_outc end
+            a over + c@ __l2t_outhex 1 +
         end drop
     end
 end
@@ -1476,18 +1476,18 @@ end
 #_l2t_memeq [*, actual, expected, len, loc, loc_len, expr | expr_len] -> [*]
 # assert-mem=.
 word _l2t_memeq
-    with a e n la ll ea el in
-        a @ e @ n @ memeq if __l2t_pass ret end
-        la @ ll @ ea @ el @ "assert-mem=" __l2t_failhead
-        a @ n @ e @ n @ __l2t_mismatch
-        with k in
-            "    first difference at byte " __l2t_out k @ __l2t_outi
-            " of " __l2t_out n @ __l2t_outi "\n" __l2t_out
-            k @ 8 - 0 max dup 16 + n @ min
-            with f t in
-                "expected" __l2t_label e @ f @ t @ __l2t_outbytes "\n" __l2t_out
-                "actual" __l2t_label a @ f @ t @ __l2t_outbytes "\n" __l2t_out
-                "    (bytes " __l2t_out f @ __l2t_outi " to " __l2t_out t @ 1 - __l2t_outi ")\n" __l2t_out
+    let a e n la ll ea el in
+        a e n memeq if __l2t_pass ret end
+        la ll ea el "assert-mem=" __l2t_failhead
+        a n e n __l2t_mismatch
+        let k in
+            "    first difference at byte " __l2t_out k __l2t_outi
+            " of " __l2t_out n __l2t_outi "\n" __l2t_out
+            k 8 - 0 max dup 16 + n min
+            let f t in
+                "expected" __l2t_label e f t __l2t_outbytes "\n" __l2t_out
+                "actual" __l2t_label a f t __l2t_outbytes "\n" __l2t_out
+                "    (bytes " __l2t_out f __l2t_outi " to " __l2t_out t 1 - __l2t_outi ")\n" __l2t_out
             end
         end
     end
@@ -1557,10 +1557,10 @@ end
 #__l2t_wait [* | pid] -> [* | status]
 # Waits for the child: its wait status.
 word __l2t_wait
-    with pid in
+    let pid in
         0 __l2t_tmp!
         begin
-            pid @ __l2t_tmp 0 0 syscall.wait4
+            pid __l2t_tmp 0 0 syscall.wait4
             -4 != if break end
         again
         __l2t_tmp u32@
@@ -1624,14 +1624,14 @@ end
 word _l2t_raises
     with fn la ll ea el in
         fn @ __l2t_forked
-        with st rv oa on xa xn in
-            rv @ not st @ 0 != and if
-                oa @ on @ str_free xa @ xn @ str_free __l2t_pass
+        let st rv oa on xa xn in
+            rv not st 0 != and if
+                oa on str_free xa xn str_free __l2t_pass
             else
                 la @ ll @ ea @ el @ "assert-raises" __l2t_failhead
                 "    expected the code to fail (a signal or a nonzero exit status)\n" __l2t_out
-                st @ rv @ __l2t_how
-                oa @ on @ xa @ xn @ __l2t_child_out
+                st rv __l2t_how
+                oa on xa xn __l2t_child_out
             end
         end
     end
@@ -1642,14 +1642,14 @@ end
 word _l2t_exits
     with code fn la ll ea el in
         fn @ __l2t_forked
-        with st rv oa on xa xn in
-            rv @ not st @ 127 band 0 == and st @ 8 shr 255 band code @ 255 band == and if
-                oa @ on @ str_free xa @ xn @ str_free __l2t_pass
+        let st rv oa on xa xn in
+            rv not st 127 band 0 == and st 8 shr 255 band code @ 255 band == and if
+                oa on str_free xa xn str_free __l2t_pass
             else
                 la @ ll @ ea @ el @ "assert-exits" __l2t_failhead
                 "    expected the code to exit with status " __l2t_out code @ __l2t_outi "\n" __l2t_out
-                st @ rv @ __l2t_how
-                oa @ on @ xa @ xn @ __l2t_child_out
+                st rv __l2t_how
+                oa on xa xn __l2t_child_out
             end
         end
     end
@@ -1660,15 +1660,15 @@ end
 word _l2t_signal
     with sig fn la ll ea el in
         fn @ __l2t_forked
-        with st rv oa on xa xn in
-            rv @ not st @ 127 band sig @ == and st @ 127 band 0 != and if
-                oa @ on @ str_free xa @ xn @ str_free __l2t_pass
+        let st rv oa on xa xn in
+            rv not st 127 band sig @ == and st 127 band 0 != and if
+                oa on str_free xa xn str_free __l2t_pass
             else
                 la @ ll @ ea @ el @ "assert-signal" __l2t_failhead
                 "    expected the code to be ended by signal " __l2t_out sig @ __l2t_outi
                 " (" __l2t_out sig @ __l2t_signame __l2t_out ")\n" __l2t_out
-                st @ rv @ __l2t_how
-                oa @ on @ xa @ xn @ __l2t_child_out
+                st rv __l2t_how
+                oa on xa xn __l2t_child_out
             end
         end
     end
@@ -1735,9 +1735,9 @@ global __l2t_shrinks
 #__l2t_gen [*, kind, lo, hi | target] -> [* | gen]
 # A new generator.
 word __l2t_gen
-    with k lo hi t in
+    let k lo hi t in
         32 halloc
-        dup k @ ! dup 8 + lo @ ! dup 16 + hi @ ! dup 24 + t @ !
+        dup k ! dup 8 + lo ! dup 16 + hi ! dup 24 + t !
     end
 end
 
@@ -1746,7 +1746,7 @@ end
 # bound nearest to it).
 word gen-int
     2dup 0 -rot clamp
-    with lo hi t in L2T_GEN_INT lo @ hi @ t @ __l2t_gen end
+    let lo hi t in L2T_GEN_INT lo hi t __l2t_gen end
 end
 
 #gen-bool [*] -> [* | gen]
@@ -1761,7 +1761,7 @@ word gen-char L2T_GEN_INT 32 126 'a' __l2t_gen end
 # A string of printable ASCII characters (two cells), its length from
 # min_len to max_len, shrunk towards shorter strings of 'a's.
 word gen-string
-    with lo hi in L2T_GEN_STR lo @ hi @ 0 __l2t_gen end
+    let lo hi in L2T_GEN_STR lo hi 0 __l2t_gen end
 end
 
 #__l2t_gen@ [* | i] -> [* | gen]
@@ -1771,14 +1771,14 @@ word __l2t_gen@ 8 * 8 + __l2t_gens @ + @ end
 #__l2t_draw_int [*, lo | hi] -> [* | x]
 # A random integer, one time in eight a bound or a value near 0.
 word __l2t_draw_int
-    with lo hi in
+    let lo hi in
         __l2t_rng @ 8 rng_below 0 == if
             __l2t_rng @ 5 rng_below
-            dup 0 == if drop lo @ ret end
-            dup 1 == if drop hi @ ret end
-            2 - 1 - lo @ hi @ clamp ret
+            dup 0 == if drop lo ret end
+            dup 1 == if drop hi ret end
+            2 - 1 - lo hi clamp ret
         end
-        __l2t_rng @ lo @ hi @ rng_range
+        __l2t_rng @ lo hi rng_range
     end
 end
 
@@ -1786,17 +1786,17 @@ end
 # Draws the i-th value of a new case.
 word __l2t_draw
     dup __l2t_gen@ swap 16 * __l2t_vals @ +
-    with g s in
-        g @ @ L2T_GEN_STR == if
-            __l2t_rng @ g @ 8 + @ g @ 16 + @ rng_range
+    let g s in
+        g @ L2T_GEN_STR == if
+            __l2t_rng @ g 8 + @ g 16 + @ rng_range
             dup 1 + halloc
             0 while dup 3 pick < do
                 2dup + __l2t_rng @ 32 126 rng_range c!
                 1 +
             end drop
-            s @ swap ! s @ 8 + swap !
+            s swap ! s 8 + swap !
         else
-            g @ 8 + @ g @ 16 + @ __l2t_draw_int s @ swap !
+            g 8 + @ g 16 + @ __l2t_draw_int s swap !
         end
     end
 end
@@ -1835,17 +1835,17 @@ end
 word __l2t_case_fails
     __l2t_pv!
     depth __l2t_slot @ 8 + @ __l2t_slot @ 16 + @
-    with d0 p0 f0 in
+    let d0 p0 f0 in
         __l2t_push_vals
         __l2t_cur @ L2tCase.body@ __l2t_call if
             # (ended early: the case's values are still there)
-            depth d0 @ - for drop end
+            depth d0 - for drop end
             # abort-test or skip-test end the test; fail-test fails the case
-            __l2t_slot @ 16 + @ f0 @ > not if 0 __l2t_quiet! __l2t_leave end
+            __l2t_slot @ 16 + @ f0 > not if 0 __l2t_quiet! __l2t_leave end
             __l2t_slot @ 24 + 0 !
             0
         else
-            depth d0 @ -
+            depth d0 -
         end
         dup 0 < if
             0 __l2t_quiet!
@@ -1861,10 +1861,10 @@ word __l2t_case_fails
         else
             drop
         end
-        __l2t_slot @ 16 + @ f0 @ >
+        __l2t_slot @ 16 + @ f0 >
         __l2t_quiet @ if
-            __l2t_slot @ 8 + p0 @ !
-            __l2t_slot @ 16 + f0 @ !
+            __l2t_slot @ 8 + p0 !
+            __l2t_slot @ 16 + f0 !
         end
     end
 end
@@ -1873,11 +1873,11 @@ end
 # Tries the current case with value i replaced: when it fails too, it
 # becomes the current case.
 word __l2t_try
-    with i v0 v1 in
+    let i v0 v1 in
         __l2t_tries @ 2000 > if 0 ret end
         __l2t_tries dup @ 1 + !
         __l2t_cand @ __l2t_vals @ __l2t_ngens @ 16 * memcpy 2drop
-        __l2t_cand @ i @ 16 * + dup v0 @ ! 8 + v1 @ !
+        __l2t_cand @ i 16 * + dup v0 ! 8 + v1 !
         __l2t_cand @ __l2t_case_fails if
             __l2t_vals @ __l2t_cand @ __l2t_ngens @ 16 * memcpy 2drop
             __l2t_shrinks dup @ 1 + !
@@ -1893,11 +1893,11 @@ end
 # of the way, ... from the current value.
 word __l2t_shrink_int
     dup __l2t_gen@ 24 + @ over 16 * __l2t_vals @ + @
-    with i t v in
-        v @ t @ -
+    let i t v in
+        v t -
         begin
             dup 0 == if drop 0 ret end
-            i @ v @ 2 pick - 0 __l2t_try if drop 1 ret end
+            i v 2 pick - 0 __l2t_try if drop 1 ret end
             2 /
         again
     end
@@ -1908,18 +1908,18 @@ end
 # either end), then 'a' in place of each of the first 32 bytes.
 word __l2t_shrink_str
     dup __l2t_gen@ 8 + @ over 16 * __l2t_vals @ + dup @ swap 8 + @
-    with i lo s n in
-        n @ lo @ > if
-            i @ s @ lo @ __l2t_try if 1 ret end
-            n @ 2 / lo @ > if i @ s @ n @ 2 / __l2t_try if 1 ret end end
-            i @ s @ n @ 1 - __l2t_try if 1 ret end
-            i @ s @ 1 + n @ 1 - __l2t_try if 1 ret end
+    let i lo s n in
+        n lo > if
+            i s lo __l2t_try if 1 ret end
+            n 2 / lo > if i s n 2 / __l2t_try if 1 ret end end
+            i s n 1 - __l2t_try if 1 ret end
+            i s 1 + n 1 - __l2t_try if 1 ret end
         end
-        0 while dup n @ 32 min < do
-            s @ over + c@ 'a' != if
-                n @ 1 + halloc s @ n @ memcpy drop
+        0 while dup n 32 min < do
+            s over + c@ 'a' != if
+                n 1 + halloc s n memcpy drop
                 dup 2 pick + 'a' c!
-                i @ swap n @ __l2t_try if drop 1 ret end
+                i swap n __l2t_try if drop 1 ret end
             end
             1 +
         end drop
@@ -1955,9 +1955,9 @@ word __l2t_show_vals
     0 while dup __l2t_ngens @ < do
         dup 0 > if ", " __l2t_out end
         dup 16 * __l2t_vals @ + over __l2t_gen@
-        with s g in
-            g @ @ L2T_GEN_STR == if s @ @ s @ 8 + @ __l2t_outq
-            else s @ @ __l2t_outi end
+        let s g in
+            g @ L2T_GEN_STR == if s @ s 8 + @ __l2t_outq
+            else s @ __l2t_outi end
         end
         1 +
     end drop
@@ -1976,10 +1976,10 @@ word __l2t_property
     xs64_init __l2t_rng!
     0 __l2t_tries! 0 __l2t_shrinks!
     __l2t_cur @ L2tCase.runs@ dup 0 <= if drop 100 end
-    with runs in
+    let runs in
         1 __l2t_quiet!
         0
-        runs @ for
+        runs for
             1 +
             __l2t_ngens @ for __l2t_ngens @ r@ - __l2t_draw end
             __l2t_slot @ 40 + over !
@@ -1987,7 +1987,7 @@ word __l2t_property
                 __l2t_shrink
                 0 __l2t_quiet!
                 __l2t_casefail "property falsified after " __l2t_out dup __l2t_outi " of " __l2t_out
-                runs @ __l2t_outi " cases (seed " __l2t_out __l2t_seed @ __l2t_outi
+                runs __l2t_outi " cases (seed " __l2t_out __l2t_seed @ __l2t_outi
                 ", shrunk in " __l2t_out __l2t_shrinks @ __l2t_outi " steps)\n    input: " __l2t_out
                 __l2t_show_vals "\n" __l2t_out
                 __l2t_vals @ __l2t_case_fails drop
@@ -2017,7 +2017,7 @@ end
 word __l2t_exec
     __l2t_cur!
     depth __l2t_rtop
-    with d0 r0 in
+    let d0 r0 in
         __l2t_cur @ L2tCase.be@ dup if
             __l2t_call if __l2t_slot @ 1 ! ret end
         else drop end
@@ -2031,8 +2031,8 @@ word __l2t_exec
                 __l2t_slot @ 1 ! ret
             end
             drop
-            depth d0 @ < if
-                __l2t_casefail "the test took " __l2t_out depth neg d0 @ + __l2t_cells
+            depth d0 < if
+                __l2t_casefail "the test took " __l2t_out depth neg d0 + __l2t_cells
                 " from the data stack that it was not given\n" __l2t_out
                 __l2t_slot @ 1 ! ret
             end
@@ -2051,7 +2051,7 @@ word __l2t_exec
             end
         end
         __l2t_cur @ L2tCase.ae@ dup if __l2t_call drop else drop end
-        depth d0 @ - dup 0 != if
+        depth d0 - dup 0 != if
             __l2t_casefail "after-each changed the data stack by " __l2t_out __l2t_cells "\n" __l2t_out
         else
             drop
@@ -2210,19 +2210,19 @@ end
 #__l2t_store [*, prev, body, arg, kind, name, name_len, suite, suite_len, file, file_len, line, flags, reason, reason_len, timeout, runs, be, ae, ba, aa | index] -> [* | prev]
 # Copies what a test record pushed into the table of tests.
 word __l2t_store
-    with prev body arg kind na nl sa sl fa fl line flags ra rl tmo runs be ae ba aa idx in
-        __l2t_cases @ idx @ L2tCase.size * +
-        dup na @ L2tCase.name! dup nl @ L2tCase.name_len!
-        dup sa @ L2tCase.suite! dup sl @ L2tCase.suite_len!
-        dup fa @ L2tCase.file! dup fl @ L2tCase.file_len!
-        dup line @ L2tCase.line! dup flags @ L2tCase.flags!
-        dup ra @ L2tCase.reason! dup rl @ L2tCase.reason_len!
-        dup tmo @ L2tCase.timeout! dup runs @ L2tCase.runs!
-        dup body @ L2tCase.body! dup arg @ L2tCase.arg! dup kind @ L2tCase.kind!
-        dup be @ L2tCase.be! dup ae @ L2tCase.ae!
-        dup ba @ L2tCase.ba! dup aa @ L2tCase.aa!
-        idx @ L2tCase.index!
-        prev @
+    let prev body arg kind na nl sa sl fa fl line flags ra rl tmo runs be ae ba aa idx in
+        __l2t_cases @ idx L2tCase.size * +
+        dup na L2tCase.name! dup nl L2tCase.name_len!
+        dup sa L2tCase.suite! dup sl L2tCase.suite_len!
+        dup fa L2tCase.file! dup fl L2tCase.file_len!
+        dup line L2tCase.line! dup flags L2tCase.flags!
+        dup ra L2tCase.reason! dup rl L2tCase.reason_len!
+        dup tmo L2tCase.timeout! dup runs L2tCase.runs!
+        dup body L2tCase.body! dup arg L2tCase.arg! dup kind L2tCase.kind!
+        dup be L2tCase.be! dup ae L2tCase.ae!
+        dup ba L2tCase.ba! dup aa L2tCase.aa!
+        idx L2tCase.index!
+        prev
     end
 end
 
@@ -2246,13 +2246,13 @@ end
 # of its full name or of its name, or a part of its full name.
 word __l2t_matches
     __l2t_npats @ 0 == if drop 1 ret end
-    with c in
+    let c in
         0 while dup __l2t_npats @ < do
             dup 16 * __l2t_pats @ + dup @ swap 8 + @
-            with pa pn in
-                c @ __l2t_idstr pa @ pn @ glob_match?
-                c @ dup L2tCase.name@ swap L2tCase.name_len@ pa @ pn @ glob_match? or
-                c @ __l2t_idstr pa @ pn @ index_of 0 >= or
+            let pa pn in
+                c __l2t_idstr pa pn glob_match?
+                c dup L2tCase.name@ swap L2tCase.name_len@ pa pn glob_match? or
+                c __l2t_idstr pa pn index_of 0 >= or
                 if drop 1 ret end
             end
             1 +
@@ -2444,10 +2444,10 @@ end
 # The commented-out argument is an option that takes the next argument as
 # its value.
 word __l2t_valued?
-    with a n in
-        a @ n @ "--/format" streq a @ n @ "-/o" streq or a @ n @ "--/output" streq or
-        a @ n @ "-/j" streq or a @ n @ "--/jobs" streq or a @ n @ "--/timeout" streq or
-        a @ n @ "--/seed" streq or a @ n @ "--/slowest" streq or a @ n @ "--/color" streq or
+    let a n in
+        a n "--/format" streq a n "-/o" streq or a n "--/output" streq or
+        a n "-/j" streq or a n "--/jobs" streq or a n "--/timeout" streq or
+        a n "--/seed" streq or a n "--/slowest" streq or a n "--/color" streq or
     end
 end
 
@@ -2492,16 +2492,16 @@ word __l2t_av@ 16 * __l2t_av @ + dup @ swap 8 + @ end
 #__l2t_split_args [*, addr | len] -> [*]
 # Adds the words of a text (separated by spaces and tabs) as arguments.
 word __l2t_split_args
-    with a n in
+    let a n in
         0 0
-        while dup n @ < do
-            a @ over + c@ dup 32 == swap 9 == or if
-                2dup < if a @ 2 pick + over 3 pick - __l2t_av_add end
+        while dup n < do
+            a over + c@ dup 32 == swap 9 == or if
+                2dup < if a 2 pick + over 3 pick - __l2t_av_add end
                 nip dup 1 + swap
             end
             1 +
         end
-        2dup < if a @ 2 pick + over 3 pick - __l2t_av_add end
+        2dup < if a 2 pick + over 3 pick - __l2t_av_add end
         2drop
     end
 end
@@ -2585,12 +2585,12 @@ end
 #__l2t_pindent [*, addr, len, prefix | prefix_len] -> [*]
 # Adds a text with the prefix before each line, and a final newline.
 word __l2t_pindent
-    with a n pa pn in
-        n @ 0 == if ret end
+    let a n pa pn in
+        n 0 == if ret end
         1
-        0 while dup n @ < do
-            swap if pa @ pn @ __l2t_p end
-            a @ over + c@ dup __l2t_pc 10 == swap 1 +
+        0 while dup n < do
+            swap if pa pn __l2t_p end
+            a over + c@ dup __l2t_pc 10 == swap 1 +
         end
         drop
         not if "\n" __l2t_p end
@@ -2602,25 +2602,25 @@ end
 word __l2t_human_one
     __l2t_verbosity @ 0 == if drop ret end
     dup L2tCase.status@
-    with c s in
+    let c s in
         __l2t_verbosity @ 1 == if
-            s @ __l2t_tagcol __l2t_col
-            s @ match
+            s __l2t_tagcol __l2t_col
+            s match
                 [1] => '.' [2] => 'F' [3] => 's' [4] => 'x' [5] => 'X' [_] => 't'
             end
             __l2t_pc 0 __l2t_col
             __l2t_dots dup @ 1 + ! __l2t_dots @ 64 % 0 == if "\n" __l2t_p end
             ret
         end
-        s @ __l2t_tagcol __l2t_col s @ __l2t_tag __l2t_p 0 __l2t_col
-        s @ __l2t_tag nip 5 swap - 1 + for 32 __l2t_pc end
-        c @ __l2t_pid
+        s __l2t_tagcol __l2t_col s __l2t_tag __l2t_p 0 __l2t_col
+        s __l2t_tag nip 5 swap - 1 + for 32 __l2t_pc end
+        c __l2t_pid
         __l2t_timing @ if
-            "  " __l2t_p 2 __l2t_col "(" __l2t_p c @ L2tCase.ns@ __l2t_pdur ")" __l2t_p 0 __l2t_col
+            "  " __l2t_p 2 __l2t_col "(" __l2t_p c L2tCase.ns@ __l2t_pdur ")" __l2t_p 0 __l2t_col
         end
-        s @ L2T_SKIPPED == s @ L2T_XFAILED == or s @ L2T_TODOED == or if
-            c @ L2tCase.reason_len@ 0 > if
-                ": " __l2t_p c @ L2tCase.reason@ c @ L2tCase.reason_len@ __l2t_p
+        s L2T_SKIPPED == s L2T_XFAILED == or s L2T_TODOED == or if
+            c L2tCase.reason_len@ 0 > if
+                ": " __l2t_p c L2tCase.reason@ c L2tCase.reason_len@ __l2t_p
             end
         end
         "\n" __l2t_p
@@ -2630,31 +2630,31 @@ end
 #__l2t_tap_one [*, case | n] -> [*]
 # A test's TAP line (and its YAML block when it failed).
 word __l2t_tap_one
-    with c n in
-        c @ L2tCase.status@
-        with s in
-            s @ L2T_PASS == s @ L2T_SKIPPED == or if "ok " else "not ok " end __l2t_p
-            n @ __l2t_pi " - " __l2t_p c @ __l2t_pid
-            s @ L2T_SKIPPED == if
+    let c n in
+        c L2tCase.status@
+        let s in
+            s L2T_PASS == s L2T_SKIPPED == or if "ok " else "not ok " end __l2t_p
+            n __l2t_pi " - " __l2t_p c __l2t_pid
+            s L2T_SKIPPED == if
                 " # SKIP" __l2t_p
-                c @ L2tCase.reason_len@ 0 > if " " __l2t_p c @ L2tCase.reason@ c @ L2tCase.reason_len@ __l2t_p end
+                c L2tCase.reason_len@ 0 > if " " __l2t_p c L2tCase.reason@ c L2tCase.reason_len@ __l2t_p end
             end
-            s @ L2T_XFAILED == s @ L2T_TODOED == or c @ L2tCase.flags@ L2T_TODO band s @ L2T_PASS == and or if
+            s L2T_XFAILED == s L2T_TODOED == or c L2tCase.flags@ L2T_TODO band s L2T_PASS == and or if
                 " # TODO" __l2t_p
-                c @ L2tCase.reason_len@ 0 > if " " __l2t_p c @ L2tCase.reason@ c @ L2tCase.reason_len@ __l2t_p end
+                c L2tCase.reason_len@ 0 > if " " __l2t_p c L2tCase.reason@ c L2tCase.reason_len@ __l2t_p end
             end
             "\n" __l2t_p
-            s @ __l2t_bad? if
-                "  ---\n  at: " __l2t_p c @ __l2t_ploc "\n" __l2t_p
-                __l2t_timing @ if "  duration_ms: " __l2t_p c @ L2tCase.ns@ __l2t_pms "\n" __l2t_p end
-                c @ L2tCase.msg_len@ 0 > if
-                    "  message: |\n" __l2t_p c @ L2tCase.msg@ c @ L2tCase.msg_len@ "    " __l2t_pindent
+            s __l2t_bad? if
+                "  ---\n  at: " __l2t_p c __l2t_ploc "\n" __l2t_p
+                __l2t_timing @ if "  duration_ms: " __l2t_p c L2tCase.ns@ __l2t_pms "\n" __l2t_p end
+                c L2tCase.msg_len@ 0 > if
+                    "  message: |\n" __l2t_p c L2tCase.msg@ c L2tCase.msg_len@ "    " __l2t_pindent
                 end
-                c @ L2tCase.out_len@ 0 > if
-                    "  stdout: |\n" __l2t_p c @ L2tCase.out@ c @ L2tCase.out_len@ "    " __l2t_pindent
+                c L2tCase.out_len@ 0 > if
+                    "  stdout: |\n" __l2t_p c L2tCase.out@ c L2tCase.out_len@ "    " __l2t_pindent
                 end
-                c @ L2tCase.err_len@ 0 > if
-                    "  stderr: |\n" __l2t_p c @ L2tCase.err@ c @ L2tCase.err_len@ "    " __l2t_pindent
+                c L2tCase.err_len@ 0 > if
+                    "  stderr: |\n" __l2t_p c L2tCase.err@ c L2tCase.err_len@ "    " __l2t_pindent
                 end
                 "  ...\n" __l2t_p
             end
@@ -2712,16 +2712,16 @@ end
 #__l2t_details [* | case] -> [*]
 # A failed test's messages and output.
 word __l2t_details
-    with c in
+    let c in
         "\n" __l2t_p
-        c @ L2tCase.status@ dup __l2t_tagcol __l2t_col 1 __l2t_col __l2t_tag __l2t_p 0 __l2t_col
-        " " __l2t_p c @ __l2t_pid " (" __l2t_p c @ __l2t_ploc ")\n" __l2t_p
-        c @ L2tCase.msg@ c @ L2tCase.msg_len@ "  " __l2t_pindent
-        c @ L2tCase.out_len@ 0 > if
-            "  stdout:\n" __l2t_p c @ L2tCase.out@ c @ L2tCase.out_len@ "    " __l2t_pindent
+        c L2tCase.status@ dup __l2t_tagcol __l2t_col 1 __l2t_col __l2t_tag __l2t_p 0 __l2t_col
+        " " __l2t_p c __l2t_pid " (" __l2t_p c __l2t_ploc ")\n" __l2t_p
+        c L2tCase.msg@ c L2tCase.msg_len@ "  " __l2t_pindent
+        c L2tCase.out_len@ 0 > if
+            "  stdout:\n" __l2t_p c L2tCase.out@ c L2tCase.out_len@ "    " __l2t_pindent
         end
-        c @ L2tCase.err_len@ 0 > if
-            "  stderr:\n" __l2t_p c @ L2tCase.err@ c @ L2tCase.err_len@ "    " __l2t_pindent
+        c L2tCase.err_len@ 0 > if
+            "  stderr:\n" __l2t_p c L2tCase.err@ c L2tCase.err_len@ "    " __l2t_pindent
         end
     end
 end
@@ -2730,19 +2730,19 @@ end
 # The slowest tests, slowest first.
 word __l2t_slowest_list
     __l2t_nsel @ 8 * alloc
-    with order in
+    let order in
         0 while dup __l2t_nsel @ < do
-            dup __l2t_casesel order @ 2 pick 8 * + swap ! 1 +
+            dup __l2t_casesel order 2 pick 8 * + swap ! 1 +
         end
         drop
         # a selection sort of the first N by duration
         0 while dup __l2t_slowest @ < over __l2t_nsel @ < and do
             dup dup 1 + while dup __l2t_nsel @ < do
-                order @ over 8 * + @ L2tCase.ns@ order @ 3 pick 8 * + @ L2tCase.ns@ > if nip dup end
+                order over 8 * + @ L2tCase.ns@ order 3 pick 8 * + @ L2tCase.ns@ > if nip dup end
                 1 +
             end
             drop
-            order @ 2 pick 8 * + order @ 2 pick 8 * +
+            order 2 pick 8 * + order 2 pick 8 * +
             2dup @ swap @ rot swap ! !
             drop
             1 +
@@ -2750,7 +2750,7 @@ word __l2t_slowest_list
         drop
         "\nslowest:\n" __l2t_p
         0 while dup __l2t_slowest @ < over __l2t_nsel @ < and do
-            order @ over 8 * + @
+            order over 8 * + @
             dup L2tCase.started@ if
                 "  " __l2t_p dup L2tCase.ns@ __l2t_pdur "  " __l2t_p __l2t_pid "\n" __l2t_p
             else
@@ -2759,7 +2759,7 @@ word __l2t_slowest_list
             1 +
         end
         drop
-        order @ __l2t_nsel @ 8 * free
+        order __l2t_nsel @ 8 * free
     end
 end
 
@@ -2815,10 +2815,10 @@ end
 #__l2t_pj [*, addr | len] -> [*]
 # Adds a JSON string.
 word __l2t_pj
-    with a n in
+    let a n in
         '"' __l2t_pc
-        0 while dup n @ < do
-            a @ over + c@
+        0 while dup n < do
+            a over + c@
             dup '"' == if drop "\\\"" __l2t_p else
                 dup '\\' == if drop "\\\\" __l2t_p else
                     dup 10 == if drop "\\n" __l2t_p else
@@ -2848,19 +2848,19 @@ word __l2t_json_end
     0 0 while dup __l2t_nsel @ < do
         dup __l2t_casesel dup L2tCase.done@ if
             rot dup if "," __l2t_p end 1 + -rot
-            with c in
-                "\n  {\"id\": " __l2t_p c @ __l2t_idstr __l2t_pj
-                ", \"name\": " __l2t_p c @ L2tCase.name@ c @ L2tCase.name_len@ __l2t_pj
-                ", \"suite\": " __l2t_p c @ L2tCase.suite@ c @ L2tCase.suite_len@ __l2t_pj
-                ", \"file\": " __l2t_p c @ L2tCase.file@ c @ L2tCase.file_len@ __l2t_rel __l2t_pj
-                ", \"line\": " __l2t_p c @ L2tCase.line@ __l2t_pi
-                ", \"status\": " __l2t_p c @ L2tCase.status@ __l2t_word __l2t_pj
-                ", \"duration_ms\": " __l2t_p c @ L2tCase.ns@ __l2t_pms
-                ", \"checks\": " __l2t_p c @ L2tCase.checks@ __l2t_pi
-                c @ L2tCase.kind@ 1 == if ", \"cases\": " __l2t_p c @ L2tCase.cases@ __l2t_pi end
-                ", \"message\": " __l2t_p c @ L2tCase.msg@ c @ L2tCase.msg_len@ __l2t_pj
-                ", \"stdout\": " __l2t_p c @ L2tCase.out@ c @ L2tCase.out_len@ __l2t_pj
-                ", \"stderr\": " __l2t_p c @ L2tCase.err@ c @ L2tCase.err_len@ __l2t_pj
+            let c in
+                "\n  {\"id\": " __l2t_p c __l2t_idstr __l2t_pj
+                ", \"name\": " __l2t_p c L2tCase.name@ c L2tCase.name_len@ __l2t_pj
+                ", \"suite\": " __l2t_p c L2tCase.suite@ c L2tCase.suite_len@ __l2t_pj
+                ", \"file\": " __l2t_p c L2tCase.file@ c L2tCase.file_len@ __l2t_rel __l2t_pj
+                ", \"line\": " __l2t_p c L2tCase.line@ __l2t_pi
+                ", \"status\": " __l2t_p c L2tCase.status@ __l2t_word __l2t_pj
+                ", \"duration_ms\": " __l2t_p c L2tCase.ns@ __l2t_pms
+                ", \"checks\": " __l2t_p c L2tCase.checks@ __l2t_pi
+                c L2tCase.kind@ 1 == if ", \"cases\": " __l2t_p c L2tCase.cases@ __l2t_pi end
+                ", \"message\": " __l2t_p c L2tCase.msg@ c L2tCase.msg_len@ __l2t_pj
+                ", \"stdout\": " __l2t_p c L2tCase.out@ c L2tCase.out_len@ __l2t_pj
+                ", \"stderr\": " __l2t_p c L2tCase.err@ c L2tCase.err_len@ __l2t_pj
                 "}" __l2t_p
             end
         else
@@ -2885,9 +2885,9 @@ end
 # Adds text escaped for XML (control characters other than tab and
 # newline dropped).
 word __l2t_px
-    with a n in
-        0 while dup n @ < do
-            a @ over + c@
+    let a n in
+        0 while dup n < do
+            a over + c@
             dup '&' == if drop "&amp;" __l2t_p else
                 dup '<' == if drop "&lt;" __l2t_p else
                     dup '>' == if drop "&gt;" __l2t_p else
@@ -2919,35 +2919,35 @@ end
 #__l2t_junit_case [* | case] -> [*]
 # A <testcase> element.
 word __l2t_junit_case
-    with c in
+    let c in
         "    <testcase classname=\"" __l2t_p
-        c @ L2tCase.suite_len@ 0 > if c @ L2tCase.suite@ c @ L2tCase.suite_len@ else __l2t_progname @ __l2t_progname_len @ end __l2t_px
-        "\" name=\"" __l2t_p c @ L2tCase.name@ c @ L2tCase.name_len@ __l2t_px
-        "\" file=\"" __l2t_p c @ L2tCase.file@ c @ L2tCase.file_len@ __l2t_rel __l2t_px
-        "\" line=\"" __l2t_p c @ L2tCase.line@ __l2t_pi
-        "\" time=\"" __l2t_p c @ L2tCase.ns@ __l2t_psec "\">\n" __l2t_p
-        c @ L2tCase.status@
+        c L2tCase.suite_len@ 0 > if c L2tCase.suite@ c L2tCase.suite_len@ else __l2t_progname @ __l2t_progname_len @ end __l2t_px
+        "\" name=\"" __l2t_p c L2tCase.name@ c L2tCase.name_len@ __l2t_px
+        "\" file=\"" __l2t_p c L2tCase.file@ c L2tCase.file_len@ __l2t_rel __l2t_px
+        "\" line=\"" __l2t_p c L2tCase.line@ __l2t_pi
+        "\" time=\"" __l2t_p c L2tCase.ns@ __l2t_psec "\">\n" __l2t_p
+        c L2tCase.status@
         dup __l2t_bad? if
             "      <failure message=\"" __l2t_p
             dup L2T_XPASSED == if "the test passed, but it is marked @xfail" else
-                c @ L2tCase.msg@ c @ L2tCase.msg_len@ __l2t_firstline
+                c L2tCase.msg@ c L2tCase.msg_len@ __l2t_firstline
             end
             __l2t_px "\">" __l2t_p
-            c @ L2tCase.msg@ c @ L2tCase.msg_len@ __l2t_px "</failure>\n" __l2t_p
+            c L2tCase.msg@ c L2tCase.msg_len@ __l2t_px "</failure>\n" __l2t_p
         else
             dup L2T_PASS != if
                 "      <skipped message=\"" __l2t_p
                 dup __l2t_word __l2t_px
-                c @ L2tCase.reason_len@ 0 > if ": " __l2t_p c @ L2tCase.reason@ c @ L2tCase.reason_len@ __l2t_px end
+                c L2tCase.reason_len@ 0 > if ": " __l2t_p c L2tCase.reason@ c L2tCase.reason_len@ __l2t_px end
                 "\"/>\n" __l2t_p
             end
         end
         drop
-        c @ L2tCase.out_len@ 0 > if
-            "      <system-out>" __l2t_p c @ L2tCase.out@ c @ L2tCase.out_len@ __l2t_px "</system-out>\n" __l2t_p
+        c L2tCase.out_len@ 0 > if
+            "      <system-out>" __l2t_p c L2tCase.out@ c L2tCase.out_len@ __l2t_px "</system-out>\n" __l2t_p
         end
-        c @ L2tCase.err_len@ 0 > if
-            "      <system-err>" __l2t_p c @ L2tCase.err@ c @ L2tCase.err_len@ __l2t_px "</system-err>\n" __l2t_p
+        c L2tCase.err_len@ 0 > if
+            "      <system-err>" __l2t_p c L2tCase.err@ c L2tCase.err_len@ __l2t_px "</system-err>\n" __l2t_p
         end
         "    </testcase>\n" __l2t_p
     end
@@ -2957,9 +2957,9 @@ end
 # Whether the i-th selected test is the first ended one of its suite.
 word __l2t_suite_first?
     dup __l2t_casesel
-    with i c in
-        0 while dup i @ < do
-            dup __l2t_casesel dup L2tCase.done@ swap c @ __l2t_same_suite and if drop 0 ret end
+    let i c in
+        0 while dup i < do
+            dup __l2t_casesel dup L2tCase.done@ swap c __l2t_same_suite and if drop 0 ret end
             1 +
         end
         drop 1
@@ -2979,11 +2979,11 @@ word __l2t_junit_end
         dup __l2t_casesel L2tCase.done@ if
             dup __l2t_suite_first? if
                 dup __l2t_casesel
-                with first in
+                let first in
                     0 0 0 0
                     with nt nf ns t in
                         0 while dup __l2t_nsel @ < do
-                            dup __l2t_casesel dup L2tCase.done@ over first @ __l2t_same_suite and if
+                            dup __l2t_casesel dup L2tCase.done@ over first __l2t_same_suite and if
                                 nt @ 1 + nt swap !
                                 dup L2tCase.ns@ t @ + t swap !
                                 L2tCase.status@ dup __l2t_bad? if nf @ 1 + nf swap ! end
@@ -2995,13 +2995,13 @@ word __l2t_junit_end
                         end
                         drop
                         "  <testsuite name=\"" __l2t_p
-                        first @ L2tCase.suite_len@ 0 > if first @ L2tCase.suite@ first @ L2tCase.suite_len@ else __l2t_progname @ __l2t_progname_len @ end __l2t_px
+                        first L2tCase.suite_len@ 0 > if first L2tCase.suite@ first L2tCase.suite_len@ else __l2t_progname @ __l2t_progname_len @ end __l2t_px
                         "\" tests=\"" __l2t_p nt @ __l2t_pi
                         "\" failures=\"" __l2t_p nf @ __l2t_pi
                         "\" errors=\"0\" skipped=\"" __l2t_p ns @ __l2t_pi
                         "\" time=\"" __l2t_p t @ __l2t_psec "\">\n" __l2t_p
                         0 while dup __l2t_nsel @ < do
-                            dup __l2t_casesel dup L2tCase.done@ over first @ __l2t_same_suite and if
+                            dup __l2t_casesel dup L2tCase.done@ over first __l2t_same_suite and if
                                 __l2t_junit_case
                             else
                                 drop
@@ -3099,15 +3099,15 @@ end
 # In the test's new process: runs the test, its output in the job's files
 # and its result in the job's slot, then exits.
 word __l2t_child
-    with c j in
+    let c j in
         2 __l2t_noset 0 8 syscall.rt_sigprocmask drop
         0 0 syscall.setpgid drop
         "/dev/null" drop 0 0 syscall.open
         dup 0 >= if dup 0 syscall.dup2 drop syscall.close drop else drop end
-        j @ 32 + @ 1 syscall.dup2 drop
-        j @ 40 + @ 2 syscall.dup2 drop
-        j @ 48 + @ __l2t_slot!
-        c @ __l2t_exec
+        j 32 + @ 1 syscall.dup2 drop
+        j 40 + @ 2 syscall.dup2 drop
+        j 48 + @ __l2t_slot!
+        c __l2t_exec
         0 syscall.exit_group drop
     end
 end
@@ -3115,17 +3115,17 @@ end
 #__l2t_prepare [*, case | job] -> [*]
 # Gets a job ready for a test.
 word __l2t_prepare
-    with c j in
-        c @ 1 L2tCase.started!
-        j @ 48 + @ L2T_SLOT_HDR memzero
-        __l2t_memfd j @ 32 + swap !
-        __l2t_memfd j @ 40 + swap !
-        j @ 8 + c @ !
-        j @ 56 + 0 !
-        monotonic_ns j @ 16 + swap !
-        c @ L2tCase.timeout@ dup 0 == if drop __l2t_timeout @ end
-        dup 0 > if 1000000 * j @ 16 + @ + else drop 9223372036854775807 end
-        j @ 24 + swap !
+    let c j in
+        c 1 L2tCase.started!
+        j 48 + @ L2T_SLOT_HDR memzero
+        __l2t_memfd j 32 + swap !
+        __l2t_memfd j 40 + swap !
+        j 8 + c !
+        j 56 + 0 !
+        monotonic_ns j 16 + swap !
+        c L2tCase.timeout@ dup 0 == if drop __l2t_timeout @ end
+        dup 0 > if 1000000 * j 16 + @ + else drop 9223372036854775807 end
+        j 24 + swap !
     end
 end
 
@@ -3133,22 +3133,22 @@ end
 # Starts a test in a new process.
 word __l2t_start
     __l2t_free_job
-    with c j in
-        c @ j @ __l2t_prepare
+    let c j in
+        c j __l2t_prepare
         syscall.fork
-        dup 0 == if drop c @ j @ __l2t_child 0 end
+        dup 0 == if drop c j __l2t_child 0 end
         dup 0 < if
             drop
-            j @ 32 + @ syscall.close drop j @ 40 + @ syscall.close drop
-            c @ L2T_FAIL L2tCase.status!
+            j 32 + @ syscall.close drop j 40 + @ syscall.close drop
+            c L2T_FAIL L2tCase.status!
             "the runner could not start a process for the test"
-            c @ swap L2tCase.msg_len! c @ swap L2tCase.msg!
-            c @ 1 L2tCase.done!
+            c swap L2tCase.msg_len! c swap L2tCase.msg!
+            c 1 L2tCase.done!
             1 __l2t_failed_any!
             ret
         end
         dup dup syscall.setpgid drop
-        j @ swap !
+        j swap !
         __l2t_running dup @ 1 + !
     end
 end
@@ -3156,9 +3156,9 @@ end
 #__l2t_sbloc [*, sb | case] -> [* | sb]
 # Adds "FILE:LINE: " of a test to a string buffer.
 word __l2t_sbloc
-    with c in
-        c @ L2tCase.file@ c @ L2tCase.file_len@ __l2t_rel strbuf_append
-        ":" strbuf_append c @ L2tCase.line@ strbuf_append_int ": " strbuf_append
+    let c in
+        c L2tCase.file@ c L2tCase.file_len@ __l2t_rel strbuf_append
+        ":" strbuf_append c L2tCase.line@ strbuf_append_int ": " strbuf_append
     end
 end
 
@@ -3225,66 +3225,66 @@ end
 #__l2t_complete [*, job | status] -> [*]
 # A test's process ended with the wait status: its result.
 word __l2t_complete
-    with j st in
-        j @ 8 + @ j @ 48 + @
-        with c shm in
-            c @ monotonic_ns j @ 16 + @ - L2tCase.ns!
-            j @ 32 + @ __l2t_slurp c @ swap L2tCase.out_len! c @ swap L2tCase.out!
-            j @ 40 + @ __l2t_slurp c @ swap L2tCase.err_len! c @ swap L2tCase.err!
-            j @ 32 + @ syscall.close drop
-            j @ 40 + @ syscall.close drop
-            c @ shm @ 8 + @ shm @ 16 + @ + L2tCase.checks!
-            c @ shm @ 40 + @ L2tCase.cases!
-            256 strbuf_new shm @ L2T_SLOT_HDR + shm @ 32 + @ strbuf_append
+    let j st in
+        j 8 + @ j 48 + @
+        let c shm in
+            c monotonic_ns j 16 + @ - L2tCase.ns!
+            j 32 + @ __l2t_slurp c swap L2tCase.out_len! c swap L2tCase.out!
+            j 40 + @ __l2t_slurp c swap L2tCase.err_len! c swap L2tCase.err!
+            j 32 + @ syscall.close drop
+            j 40 + @ syscall.close drop
+            c shm 8 + @ shm 16 + @ + L2tCase.checks!
+            c shm 40 + @ L2tCase.cases!
+            256 strbuf_new shm L2T_SLOT_HDR + shm 32 + @ strbuf_append
             L2T_FAIL
             with sb s in
-                j @ 56 + @ if
-                    sb @ c @ __l2t_sbloc "the test ran past its time limit of " strbuf_append
-                    c @ L2tCase.timeout@ dup 0 == if drop __l2t_timeout @ end
+                j 56 + @ if
+                    sb @ c __l2t_sbloc "the test ran past its time limit of " strbuf_append
+                    c L2tCase.timeout@ dup 0 == if drop __l2t_timeout @ end
                     strbuf_append_int " ms\n" strbuf_append drop
                 else
-                    shm @ @ 1 == if
+                    shm @ 1 == if
                         # (skip-test after a failed check: a failure)
-                        shm @ 24 + @ 1 == shm @ 16 + @ 0 == and if
+                        shm 24 + @ 1 == shm 16 + @ 0 == and if
                             L2T_SKIPPED s swap !
                         else
-                            shm @ 16 + @ 0 == if L2T_PASS s swap ! end
+                            shm 16 + @ 0 == if L2T_PASS s swap ! end
                         end
                     else
-                        st @ 127 band 0 != if
-                            sb @ c @ __l2t_sbloc "the test crashed: signal " strbuf_append
-                            st @ 127 band strbuf_append_int " (" strbuf_append
-                            st @ 127 band __l2t_signame strbuf_append ")\n" strbuf_append drop
+                        st 127 band 0 != if
+                            sb @ c __l2t_sbloc "the test crashed: signal " strbuf_append
+                            st 127 band strbuf_append_int " (" strbuf_append
+                            st 127 band __l2t_signame strbuf_append ")\n" strbuf_append drop
                         else
-                            sb @ c @ __l2t_sbloc "the test exited with status " strbuf_append
-                            st @ 8 shr 255 band strbuf_append_int " before it ended\n" strbuf_append drop
+                            sb @ c __l2t_sbloc "the test exited with status " strbuf_append
+                            st 8 shr 255 band strbuf_append_int " before it ended\n" strbuf_append drop
                         end
                     end
                 end
-                c @ L2tCase.flags@ L2T_XFAIL band if
+                c L2tCase.flags@ L2T_XFAIL band if
                     s @ L2T_FAIL == if L2T_XFAILED s swap ! else
                         s @ L2T_PASS == if
                             L2T_XPASSED s swap !
-                            sb @ c @ __l2t_sbloc "the test passed, but it is marked @xfail\n" strbuf_append drop
+                            sb @ c __l2t_sbloc "the test passed, but it is marked @xfail\n" strbuf_append drop
                         end
                     end
                 end
-                c @ L2tCase.flags@ L2T_TODO band s @ L2T_FAIL == and if L2T_TODOED s swap ! end
-                c @ s @ L2tCase.status!
-                sb @ strbuf_detach c @ swap L2tCase.msg_len! c @ swap L2tCase.msg!
-                s @ L2T_SKIPPED == c @ L2tCase.reason_len@ 0 == and if
-                    c @ dup L2tCase.msg@ L2tCase.reason!
-                    c @ dup L2tCase.msg_len@ L2tCase.reason_len!
+                c L2tCase.flags@ L2T_TODO band s @ L2T_FAIL == and if L2T_TODOED s swap ! end
+                c s @ L2tCase.status!
+                sb @ strbuf_detach c swap L2tCase.msg_len! c swap L2tCase.msg!
+                s @ L2T_SKIPPED == c L2tCase.reason_len@ 0 == and if
+                    c dup L2tCase.msg@ L2tCase.reason!
+                    c dup L2tCase.msg_len@ L2tCase.reason_len!
                 end
                 s @ __l2t_bad? if
                     1 __l2t_failed_any!
                     __l2t_stop @ if 1 __l2t_stopping! end
                 end
             end
-            c @ 1 L2tCase.done!
-            j @ 0 !
+            c 1 L2tCase.done!
+            j 0 !
             __l2t_running dup @ 1 - !
-            c @ __l2t_after_all?
+            c __l2t_after_all?
         end
     end
 end
@@ -3307,13 +3307,13 @@ end
 # then killed (with the processes it started).
 word __l2t_wait_some
     monotonic_ns
-    with now in
+    let now in
         1000000000
         0 while dup __l2t_jobs @ < do
             dup __l2t_job
-            with jb in
-                jb @ @ 0 != jb @ 56 + @ 0 == and if
-                    jb @ 24 + @ now @ - rot min swap
+            let jb in
+                jb @ 0 != jb 56 + @ 0 == and if
+                    jb 24 + @ now - rot min swap
                 end
             end
             1 +
@@ -3322,13 +3322,13 @@ word __l2t_wait_some
         1000 max __l2t_sigwait
     end
     monotonic_ns
-    with now in
+    let now in
         0 while dup __l2t_jobs @ < do
             dup __l2t_job
-            with jb in
-                jb @ @ 0 != jb @ 56 + @ 0 == and jb @ 24 + @ now @ <= and if
-                    jb @ @ neg 9 syscall.kill drop
-                    jb @ 56 + 1 !
+            let jb in
+                jb @ 0 != jb 56 + @ 0 == and jb 24 + @ now <= and if
+                    jb @ neg 9 syscall.kill drop
+                    jb 56 + 1 !
                 end
             end
             1 +
@@ -3352,25 +3352,25 @@ end
 # (it fails) takes them and not the runner's.
 word __l2t_inproc
     0 __l2t_job
-    with c j in
-        c @ j @ __l2t_prepare
+    let c j in
+        c j __l2t_prepare
         1 syscall.dup 2 syscall.dup
-        with s1 s2 in
-            j @ 32 + @ 1 syscall.dup2 drop
-            j @ 40 + @ 2 syscall.dup2 drop
-            j @ 48 + @ __l2t_slot!
+        let s1 s2 in
+            j 32 + @ 1 syscall.dup2 drop
+            j 40 + @ 2 syscall.dup2 drop
+            j 48 + @ __l2t_slot!
             depth
-            with d in
+            let d in
                 64 for 0 end
-                c @ __l2t_exec
-                depth d @ - for drop end
+                c __l2t_exec
+                depth d - for drop end
             end
             0 __l2t_slot!
-            s1 @ 1 syscall.dup2 drop s2 @ 2 syscall.dup2 drop
-            s1 @ syscall.close drop s2 @ syscall.close drop
+            s1 1 syscall.dup2 drop s2 2 syscall.dup2 drop
+            s1 syscall.close drop s2 syscall.close drop
         end
         __l2t_running dup @ 1 + !
-        j @ 0 __l2t_complete
+        j 0 __l2t_complete
     end
 end
 

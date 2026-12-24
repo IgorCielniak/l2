@@ -93,38 +93,38 @@ end
 # fields; 0 when the request line (the bytes before the first CR or LF) is
 # malformed: no space after the method, or none after the target.
 word http_parse_request_line
-    with req in
+    let req in
         # (the request line: up to the first CR or LF)
-        req @ http_raw 10 index_of_byte dup 0 < if drop req @ 16 + @ end
-        req @ http_raw 13 index_of_byte dup 0 < if drop req @ 16 + @ end
+        req http_raw 10 index_of_byte dup 0 < if drop req 16 + @ end
+        req http_raw 13 index_of_byte dup 0 < if drop req 16 + @ end
         min
-        with line_len in
-            req @ http_buf line_len @ 32 index_of_byte
+        let line_len in
+            req http_buf line_len 32 index_of_byte
             dup 0 <= if
                 drop 0
             else
-                with method_len in
-                    req @ 24 req @ http_buf __http_field!
-                    req @ 32 method_len @ __http_field!
-                    req @ http_buf method_len @ + 1 +
-                    line_len @ method_len @ - 1 -
-                    with target target_len in
-                        target @ target_len @ 32 index_of_byte
+                let method_len in
+                    req 24 req http_buf __http_field!
+                    req 32 method_len __http_field!
+                    req http_buf method_len + 1 +
+                    line_len method_len - 1 -
+                    let target target_len in
+                        target target_len 32 index_of_byte
                         dup 0 <= if
                             drop 0
                         else
-                            with tlen in
-                                target @ tlen @ 63 index_of_byte
-                                dup 0 < if drop tlen @ end
-                                with plen in
-                                    req @ 40 target @ __http_field!
-                                    req @ 48 plen @ __http_field!
-                                    plen @ tlen @ < if
-                                        req @ 56 target @ plen @ + 1 + __http_field!
-                                        req @ 64 tlen @ plen @ - 1 - __http_field!
+                            let tlen in
+                                target tlen 63 index_of_byte
+                                dup 0 < if drop tlen end
+                                let plen in
+                                    req 40 target __http_field!
+                                    req 48 plen __http_field!
+                                    plen tlen < if
+                                        req 56 target plen + 1 + __http_field!
+                                        req 64 tlen plen - 1 - __http_field!
                                     else
-                                        req @ 56 target @ __http_field!
-                                        req @ 64 0 __http_field!
+                                        req 56 target __http_field!
+                                        req 64 0 __http_field!
                                     end
                                 end
                                 1
@@ -197,10 +197,10 @@ end
 # Content-Length, Server and Connection: close headers.  Append any other
 # headers, then "\r\n" to end the header block.
 word http_response_head
-    with sb st st_len ty ty_len n in
-        sb @ "HTTP/1.1 " strbuf_append st @ st_len @ strbuf_append
-        "\r\nContent-Type: " strbuf_append ty @ ty_len @ strbuf_append
-        "\r\nContent-Length: " strbuf_append n @ strbuf_append_int
+    let sb st st_len ty ty_len n in
+        sb "HTTP/1.1 " strbuf_append st st_len strbuf_append
+        "\r\nContent-Type: " strbuf_append ty ty_len strbuf_append
+        "\r\nContent-Length: " strbuf_append n strbuf_append_int
         "\r\nServer: l2\r\nConnection: close\r\n" strbuf_append
     end
 end
@@ -210,9 +210,9 @@ end
 # written, or a negative errno.
 word http_send
     dup strbuf_str
-    with fd sb addr len in
-        fd @ addr @ len @ write_all
-        sb @ strbuf_free
+    let fd sb addr len in
+        fd addr len write_all
+        sb strbuf_free
     end
 end
 
@@ -221,11 +221,11 @@ end
 # body's length; the body itself is left out when with_body is 0 (for a
 # HEAD request).
 word http_build_response
-    with st st_len ty ty_len body body_len with_body in
-        256 body_len @ + strbuf_new
-        st @ st_len @ ty @ ty_len @ body_len @ http_response_head
+    let st st_len ty ty_len body body_len with_body in
+        256 body_len + strbuf_new
+        st st_len ty ty_len body_len http_response_head
         "\r\n" strbuf_append
-        with_body @ if body @ body_len @ strbuf_append end
+        with_body if body body_len strbuf_append end
     end
 end
 
@@ -246,26 +246,26 @@ end
 # first one with the name, in any case, with the white space around it
 # dropped; 0 0 0 when there is none.
 word __http_find_header
-    with t n k kn in
-        t @ n @ 10 index_of_byte dup 0 < if drop 0 0 0 ret end 1 +
+    let t n k kn in
+        t n 10 index_of_byte dup 0 < if drop 0 0 0 ret end 1 +
         with i in
-            while i @ n @ < do
-                t @ i @ + n @ i @ - 10 index_of_byte dup 0 < if drop n @ i @ - end
-                with ln in
-                    t @ i @ + ln @
+            while i @ n < do
+                t i @ + n i @ - 10 index_of_byte dup 0 < if drop n i @ - end
+                let ln in
+                    t i @ + ln
                     dup 0 > if 2dup + 1 - c@ 13 == if 1 - end end
-                    with la lnn in
-                        lnn @ 0 == if 0 0 0 ret end
-                        la @ lnn @ 58 index_of_byte
-                        with c in
-                            c @ 0 > if
-                                la @ c @ k @ kn @ streq_ci if
-                                    la @ c @ + 1 + lnn @ c @ - 1 - trim 1 ret
+                    let la lnn in
+                        lnn 0 == if 0 0 0 ret end
+                        la lnn 58 index_of_byte
+                        let c in
+                            c 0 > if
+                                la c k kn streq_ci if
+                                    la c + 1 + lnn c - 1 - trim 1 ret
                                 end
                             end
                         end
                     end
-                    i ln @ 1 + +!
+                    i ln 1 + +!
                 end
             end
             0 0 0
@@ -308,23 +308,23 @@ end
 # string (free it with str_free).  On failure (a body longer than max, the
 # connection closed early, a read error) addr and len are 0 and ok 0.
 word http_read_body
-    with req fd max in
-        req @ http_raw __http_head_end
+    let req fd max in
+        req http_raw __http_head_end
         dup 0 < if drop 0 0 0 ret end
-        req @ http_content_length
+        req http_content_length
         with start cl in
             cl @ 0 < if cl 0 ! end
-            cl @ max @ > if 0 0 0 ret end
+            cl @ max > if 0 0 0 ret end
             cl @ 1 + strbuf_new
-            req @ http_raw start @ - swap start @ + swap cl @ min strbuf_append
-            with sb in
-                while sb @ strbuf_len cl @ < do
-                    fd @ sb @ strbuf_data sb @ strbuf_len + cl @ sb @ strbuf_len - syscall.read
+            req http_raw start @ - swap start @ + swap cl @ min strbuf_append
+            let sb in
+                while sb strbuf_len cl @ < do
+                    fd sb strbuf_data sb strbuf_len + cl @ sb strbuf_len - syscall.read
                     dup -4 == if drop continue end
-                    dup 0 <= if drop sb @ strbuf_free 0 0 0 ret end
-                    sb @ 8 + swap +!
+                    dup 0 <= if drop sb strbuf_free 0 0 0 ret end
+                    sb 8 + swap +!
                 end
-                sb @ strbuf_detach 1
+                sb strbuf_detach 1
             end
         end
     end
@@ -345,25 +345,25 @@ const HTTP_TIMEOUT_MS 30000
 # A chunked body decoded, as a new string (as much of it as there is when
 # it is cut short or malformed).
 word __http_dechunk
-    with a n in
-        n @ 1 + strbuf_new 0
+    let a n in
+        n 1 + strbuf_new 0
         with sb i in
             begin
                 0 0
                 with sz nd in
-                    while i @ n @ < nd @ 15 < and if a @ i @ + c@ hex_digit_value 0 >= else 0 end do
-                        sz @ 4 shl a @ i @ + c@ hex_digit_value + sz swap !
+                    while i @ n < nd @ 15 < and if a i @ + c@ hex_digit_value 0 >= else 0 end do
+                        sz @ 4 shl a i @ + c@ hex_digit_value + sz swap !
                         nd 1 +! i 1 +!
                     end
                     nd @ 0 == if break end
-                    a @ i @ + n @ i @ - 10 index_of_byte dup 0 < if drop break end
+                    a i @ + n i @ - 10 index_of_byte dup 0 < if drop break end
                     i swap 1 + +!
                     sz @ 0 == if break end
-                    sz @ n @ i @ - min
-                    sb @ a @ i @ + 2 pick strbuf_append drop
+                    sz @ n i @ - min
+                    sb @ a i @ + 2 pick strbuf_append drop
                     i swap +!
-                    i @ n @ < if a @ i @ + c@ 13 == if i 1 +! end end
-                    i @ n @ < if a @ i @ + c@ 10 == if i 1 +! end end
+                    i @ n < if a i @ + c@ 13 == if i 1 +! end end
+                    i @ n < if a i @ + c@ 10 == if i 1 +! end end
                 end
             again
             sb @ strbuf_detach
@@ -397,33 +397,33 @@ end
 # A response from the bytes read (which it takes over), or -71 (EPROTO,
 # the bytes freed) when they do not start with a status line.
 word __http_parse_resp
-    with a n in
-        n @ 12 < if a @ n @ str_free -71 ret end
-        a @ "HTTP/" drop 5 memeq not if a @ n @ str_free -71 ret end
-        a @ n @ 32 index_of_byte
-        dup 0 < over 4 + n @ > or if drop a @ n @ str_free -71 ret end
-        a @ + 1 + 3 parse_int not over 100 < or over 999 > or if drop a @ n @ str_free -71 ret end
+    let a n in
+        n 12 < if a n str_free -71 ret end
+        a "HTTP/" drop 5 memeq not if a n str_free -71 ret end
+        a n 32 index_of_byte
+        dup 0 < over 4 + n > or if drop a n str_free -71 ret end
+        a + 1 + 3 parse_int not over 100 < or over 999 > or if drop a n str_free -71 ret end
         64 halloc dup 64 memzero
-        with st resp in
-            resp @ a @ ! resp @ 8 + n @ ! resp @ 16 + st @ !
-            a @ n @ __http_head_end dup 0 < if drop n @ end
-            with he in
-                resp @ 24 + a @ ! resp @ 32 + he @ !
-                a @ he @ + n @ he @ -
-                with ba bn in
-                    resp @ "Transfer-Encoding" http_resp_header
+        let st resp in
+            resp a ! resp 8 + n ! resp 16 + st !
+            a n __http_head_end dup 0 < if drop n end
+            let he in
+                resp 24 + a ! resp 32 + he !
+                a he + n he -
+                let ba bn in
+                    resp "Transfer-Encoding" http_resp_header
                     if dup 7 >= if + 7 - 7 "chunked" streq_ci else 2drop 0 end else 2drop 0 end
                     if
-                        ba @ bn @ __http_dechunk
-                        resp @ 48 + swap ! resp @ 40 + swap ! resp @ 56 + 1 !
+                        ba bn __http_dechunk
+                        resp 48 + swap ! resp 40 + swap ! resp 56 + 1 !
                     else
-                        resp @ "Content-Length" http_resp_header __http_length
-                        dup 0 < if drop bn @ else bn @ min end
-                        resp @ 48 + swap ! resp @ 40 + ba @ !
+                        resp "Content-Length" http_resp_header __http_length
+                        dup 0 < if drop bn else bn min end
+                        resp 48 + swap ! resp 40 + ba !
                     end
                 end
             end
-            resp @
+            resp
         end
     end
 end
@@ -432,14 +432,14 @@ end
 # Appends the Host header's value: the host (an IPv6 one in brackets),
 # then :port when the URL gives one.
 word __http_host
-    with sb url in
-        url @ url_host 58 index_of_byte 0 >= if
-            sb @ 91 strbuf_append_char url @ url_host strbuf_append 93 strbuf_append_char drop
+    let sb url in
+        url url_host 58 index_of_byte 0 >= if
+            sb 91 strbuf_append_char url url_host strbuf_append 93 strbuf_append_char drop
         else
-            sb @ url @ url_host strbuf_append drop
+            sb url url_host strbuf_append drop
         end
-        url @ 96 + @ 0 >= if sb @ 58 strbuf_append_char url @ 96 + @ strbuf_append_uint drop end
-        sb @
+        url 96 + @ 0 >= if sb 58 strbuf_append_char url 96 + @ strbuf_append_uint drop end
+        sb
     end
 end
 
@@ -450,44 +450,44 @@ end
 # one, -93 for one that is not http://, -71 for a reply that is not
 # HTTP), or one of dns.sl's DNS_E_ errors.
 word http_fetch
-    with m mn u un b bn in
-        u @ un @ url_parse dup 0 == if drop -22 ret end
+    let m mn u un b bn in
+        u un url_parse dup 0 == if drop -22 ret end
         SOCKADDR_SIZE alloc
-        with url sa in
-            url @ url_scheme "http" streq_ci url @ url_host nip 0 > and not if
-                url @ url_free sa @ SOCKADDR_SIZE free -93 ret
+        let url sa in
+            url url_scheme "http" streq_ci url url_host nip 0 > and not if
+                url url_free sa SOCKADDR_SIZE free -93 ret
             end
-            url @ url_host url @ url_port sa @ dns_resolve_sa
+            url url_host url url_port sa dns_resolve_sa
             dup 1 != if
                 dup 0 == if drop DNS_E_NAME end
-                url @ url_free sa @ SOCKADDR_SIZE free ret
+                url url_free sa SOCKADDR_SIZE free ret
             end
             drop
-            sa @ tcp_connect_sa
-            sa @ SOCKADDR_SIZE free
-            dup 0 < if url @ url_free ret end
-            with fd in
-                fd @ HTTP_TIMEOUT_MS sock_set_timeout drop
-                256 bn @ + strbuf_new
-                m @ mn @ strbuf_append 32 strbuf_append_char
-                url @ url_path dup 0 == if 2drop "/" end strbuf_append
-                url @ url_query nip if 63 strbuf_append_char url @ url_query strbuf_append end
-                " HTTP/1.1\r\nHost: " strbuf_append url @ __http_host
+            sa tcp_connect_sa
+            sa SOCKADDR_SIZE free
+            dup 0 < if url url_free ret end
+            let fd in
+                fd HTTP_TIMEOUT_MS sock_set_timeout drop
+                256 bn + strbuf_new
+                m mn strbuf_append 32 strbuf_append_char
+                url url_path dup 0 == if 2drop "/" end strbuf_append
+                url url_query nip if 63 strbuf_append_char url url_query strbuf_append end
+                " HTTP/1.1\r\nHost: " strbuf_append url __http_host
                 "\r\nUser-Agent: l2\r\nAccept: */*\r\nConnection: close\r\n" strbuf_append
-                bn @ 0 > if "Content-Length: " strbuf_append bn @ strbuf_append_uint "\r\n" strbuf_append end
-                "\r\n" strbuf_append b @ bn @ strbuf_append
-                url @ url_free
-                with sb in
-                    fd @ sb @ strbuf_data sb @ strbuf_len sock_send_all
-                    sb @ strbuf_free
-                    dup 0 < if fd @ close drop ret end
+                bn 0 > if "Content-Length: " strbuf_append bn strbuf_append_uint "\r\n" strbuf_append end
+                "\r\n" strbuf_append b bn strbuf_append
+                url url_free
+                let sb in
+                    fd sb strbuf_data sb strbuf_len sock_send_all
+                    sb strbuf_free
+                    dup 0 < if fd close drop ret end
                     drop
                 end
-                fd @ fd_read_all
-                fd @ close drop
-                with ra rn res in
-                    res @ 0 < rn @ 0 == and if ra @ rn @ str_free res @ ret end
-                    ra @ rn @ __http_parse_resp
+                fd fd_read_all
+                fd close drop
+                let ra rn res in
+                    res 0 < rn 0 == and if ra rn str_free res ret end
+                    ra rn __http_parse_resp
                 end
             end
         end

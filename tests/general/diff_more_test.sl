@@ -13,17 +13,17 @@ import diff.sl
 # Prints the number of edits and each one as KIND:INDEX (= kept, - removed,
 # + added), then whether any line changed.
 word edits
-    with e in
-        e @ diff_len puti 58 putc
-        0 while dup e @ diff_len < do
+    let e in
+        e diff_len puti 58 putc
+        0 while dup e diff_len < do
             32 putc
-            e @ over diff_kind
+            e over diff_kind
             dup DIFF_SAME == if 61 else dup DIFF_DEL == if 45 else 43 end end putc drop
-            e @ over diff_index puti
+            e over diff_index puti
             1 +
         end
         drop
-        "  changed " write_buf e @ diff_changed? puti cr
+        "  changed " write_buf e diff_changed? puti cr
     end
 end
 
@@ -31,9 +31,9 @@ end
 # The edits between the lines of two texts.
 word case
     lines -rot lines swap
-    with a b in
-        a @ b @ diff_lines dup edits diff_free
-        a @ strlist_free b @ strlist_free
+    let a b in
+        a b diff_lines dup edits diff_free
+        a strlist_free b strlist_free
     end
 end
 
@@ -41,18 +41,18 @@ end
 # diff_write of two texts with the context, after a line already in the
 # buffer.
 word written
-    with aa an ba bn ctx in
-        aa @ an @ lines ba @ bn @ lines
-        with a b in
-            a @ b @ diff_lines
-            with e in
+    let aa an ba bn ctx in
+        aa an lines ba bn lines
+        let a b in
+            a b diff_lines
+            let e in
                 16 strbuf_new "(start)\n" strbuf_append
-                a @ b @ e @ ctx @ diff_write
+                a b e ctx diff_write
                 dup strbuf_str write_buf strbuf_free
                 "--" puts
-                e @ diff_free
+                e diff_free
             end
-            a @ strlist_free b @ strlist_free
+            a strlist_free b strlist_free
         end
     end
 end

@@ -6,7 +6,7 @@ import stdlib.sl
 # label.  Division and other code that takes registers drops the copy.
 
 # Read twice: the second read is the register.
-word twice with x in x @ x @ + end end noinline
+word twice let x in x x + end end noinline
 
 # Changed in between.
 word restored with x in x @ x 5 ! x @ + end end noinline
@@ -25,9 +25,9 @@ word through_pointer
 end noinline
 
 # Division takes rax and rdx; the local is read again.
-word divided with x in x @ 7 / x @ 7 % + x @ + end end noinline
+word divided let x in x 7 / x 7 % + x + end end noinline
 
-word bump with p in p @ @ 1 + p @ swap ! end end
+word bump let p in p @ 1 + p swap ! end end
 
 # A call in between may change it through the slot's address.
 word called with x in x @ x bump x @ + end end noinline
@@ -41,7 +41,7 @@ word loop_locals
 end noinline
 
 # Two locals, both read twice.
-word two with a b in a @ b @ - a @ b @ * + end end noinline
+word two let a b in a b - a b * + end end noinline
 
 word main
     21 twice puti cr

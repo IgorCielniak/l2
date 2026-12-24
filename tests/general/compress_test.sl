@@ -8,14 +8,14 @@ import compress.sl
 
 #t [*, name_addr, name_len, hex_addr, hex_len | xt] -> [*]
 word t
-    with xt in
+    let xt in
         from_hex drop
-        with ha hn in
+        let ha hn in
             write_buf 58 putc 32 putc
-            ha @ hn @ xt @ call
+            ha hn xt call
             dup puti 32 putc
             if 2dup crc32 putu 32 putc dup puti cr str_free else 2drop cr end
-            ha @ hn @ str_free
+            ha hn str_free
         end
     end
 end

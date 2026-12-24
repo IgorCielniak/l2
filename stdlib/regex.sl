@@ -159,9 +159,9 @@ word __re_isspace dup 32 == swap dup 9 >= swap 13 <= and or end
 #__re_node [*, kind, a | b] -> [* | node]
 # A node of the parsed pattern (5 cells: kind a b c d).
 word __re_node
-    with k a b in
+    let k a b in
         40 halloc
-        dup k @ ! dup 8 + a @ ! dup 16 + b @ ! dup 24 + 0 ! dup 32 + 0 !
+        dup k ! dup 8 + a ! dup 16 + b ! dup 24 + 0 ! dup 32 + 0 !
     end
 end
 
@@ -219,8 +219,8 @@ end
 #__re_set_range [*, lo | hi] -> [*]
 # Adds the bytes from lo to hi.
 word __re_set_range
-    with lo hi in
-        lo @ while dup hi @ <= do dup __re_set_add1 1 + end drop
+    let lo hi in
+        lo while dup hi <= do dup __re_set_add1 1 + end drop
     end
 end
 
@@ -233,21 +233,21 @@ end
 #__re_esc_has [*, e | b] -> [* | flag]
 # Whether the byte b is in the set of \e.
 word __re_esc_has
-    with e b in
-        e @ 32 bor
-        dup 'd' == if drop b @ __re_isdigit else
-            'w' == if b @ __re_isword else b @ __re_isspace end
+    let e b in
+        e 32 bor
+        dup 'd' == if drop b __re_isdigit else
+            'w' == if b __re_isword else b __re_isspace end
         end
-        e @ 'a' < if not end
+        e 'a' < if not end
     end
 end
 
 #__re_add_escape [* | e] -> [*]
 # Adds the bytes of \e to the set being built.
 word __re_add_escape
-    with e in
+    let e in
         0 while dup 256 < do
-            e @ over __re_esc_has if dup __re_set @ + 1 c! end
+            e over __re_esc_has if dup __re_set @ + 1 c! end
             1 +
         end drop
     end
@@ -379,23 +379,23 @@ end
 # How many bytes the node matches, -1 when that varies.
 word __re_width
     dup @
-    with nd k in
-        k @ __RE_CHAR == k @ __RE_ANY == or k @ __RE_ANYNL == or k @ __RE_CLASS == or if 1 ret end
-        k @ __RE_BREF == if -1 ret end
-        k @ __RE_CAT == k @ __RE_ALT == or if
-            nd @ 8 + @ __re_width nd @ 16 + @ __re_width
-            with x y in
-                x @ 0 < y @ 0 < or if -1 ret end
-                k @ __RE_CAT == if x @ y @ + ret end
-                x @ y @ == if x @ else -1 end
+    let nd k in
+        k __RE_CHAR == k __RE_ANY == or k __RE_ANYNL == or k __RE_CLASS == or if 1 ret end
+        k __RE_BREF == if -1 ret end
+        k __RE_CAT == k __RE_ALT == or if
+            nd 8 + @ __re_width nd 16 + @ __re_width
+            let x y in
+                x 0 < y 0 < or if -1 ret end
+                k __RE_CAT == if x y + ret end
+                x y == if x else -1 end
             end
             ret
         end
-        k @ __RE_GROUP == if nd @ 8 + @ __re_width ret end
-        k @ __RE_REP == if
-            nd @ 16 + @ nd @ 24 + @ != if -1 ret end
-            nd @ 8 + @ __re_width ?ret
-            nd @ 16 + @ *
+        k __RE_GROUP == if nd 8 + @ __re_width ret end
+        k __RE_REP == if
+            nd 16 + @ nd 24 + @ != if -1 ret end
+            nd 8 + @ __re_width ?ret
+            nd 16 + @ *
             ret
         end
         0
@@ -407,10 +407,10 @@ end
 # ahead, 1 not ahead, 2 behind, 3 not behind.
 word __re_look
     __re_alt __re_close
-    with kind child in
-        __RE_LOOK child @ kind @ __re_node
-        kind @ 2 >= if
-            child @ __re_width
+    let kind child in
+        __RE_LOOK child kind __re_node
+        kind 2 >= if
+            child __re_width
             dup 0 < if drop "look-behind requires fixed-width pattern" __re_fail 0 end
             over 24 + swap !
         end
@@ -421,9 +421,9 @@ end
 # A numbered group, its "(" taken.
 word __re_capture
     __re_ng @ __re_ng dup @ 1 + !
-    with idx in
+    let idx in
         __re_alt __re_close
-        __RE_GROUP swap idx @ __re_node
+        __RE_GROUP swap idx __re_node
     end
 end
 
@@ -490,22 +490,22 @@ end
 # a byte of its own.
 word __re_brace
     __re_i @
-    with save in
+    let save in
         __re_adv
         __re_digits
-        with lo nlo in
-            __re_peek '}' == nlo @ 0 > and if __re_adv lo @ lo @ 1 ret end
+        let lo nlo in
+            __re_peek '}' == nlo 0 > and if __re_adv lo lo 1 ret end
             __re_peek ',' == if
                 __re_adv __re_digits
-                with hi nhi in
+                let hi nhi in
                     __re_peek '}' == if
                         __re_adv
-                        lo @ nhi @ 0 > if hi @ else -1 end 1 ret
+                        lo nhi 0 > if hi else -1 end 1 ret
                     end
                 end
             end
         end
-        save @ __re_i!
+        save __re_i!
         0 0 0
     end
 end
@@ -524,11 +524,11 @@ end
 #__re_rep [*, node, min | max] -> [* | node]
 # The node repeated (lazily when a "?" follows).
 word __re_rep
-    with nd lo hi in
-        hi @ 0 >= hi @ lo @ < and if "min repeat greater than max repeat" __re_fail end
-        lo @ 1000 > hi @ 1000 > or if "repetition count too large (over 1000)" __re_fail end
-        __RE_REP nd @ lo @ __re_node
-        dup 24 + hi @ !
+    let nd lo hi in
+        hi 0 >= hi lo < and if "min repeat greater than max repeat" __re_fail end
+        lo 1000 > hi 1000 > or if "repetition count too large (over 1000)" __re_fail end
+        __RE_REP nd lo __re_node
+        dup 24 + hi !
         __re_peek '?' == if __re_adv dup 32 + 1 ! end
     end
 end
@@ -585,8 +585,8 @@ word __re_emit
         __re_cap dup @ 2 * !
     end
     __re_nprog @ 24 * __re_prog @ +
-    with op a b ins in
-        ins @ op @ ! ins @ 8 + a @ ! ins @ 16 + b @ !
+    let op a b ins in
+        ins op ! ins 8 + a ! ins 16 + b !
     end
     __re_nprog @ dup 1 + __re_nprog!
 end
@@ -598,12 +598,12 @@ word __re_ins 24 * __re_prog @ + end
 # Points a SPLIT at the instruction after it and at out (out first when
 # lazy).
 word __re_patch_split
-    with s out lazy in
-        s @ __re_ins
-        lazy @ if
-            dup 8 + out @ ! 16 + s @ 1 + !
+    let s out lazy in
+        s __re_ins
+        lazy if
+            dup 8 + out ! 16 + s 1 + !
         else
-            dup 8 + s @ 1 + ! 16 + out @ !
+            dup 8 + s 1 + ! 16 + out !
         end
     end
 end
@@ -612,15 +612,15 @@ end
 # Whether the node can match nothing.
 word __re_nullable
     dup @
-    with nd k in
-        k @ __RE_CHAR == k @ __RE_ANY == or k @ __RE_ANYNL == or k @ __RE_CLASS == or if 0 ret end
-        k @ __RE_CAT == if nd @ 8 + @ __re_nullable nd @ 16 + @ __re_nullable and ret end
-        k @ __RE_ALT == if nd @ 8 + @ __re_nullable nd @ 16 + @ __re_nullable or ret end
-        k @ __RE_REP == if
-            nd @ 16 + @ 0 == if 1 ret end
-            nd @ 8 + @ __re_nullable ret
+    let nd k in
+        k __RE_CHAR == k __RE_ANY == or k __RE_ANYNL == or k __RE_CLASS == or if 0 ret end
+        k __RE_CAT == if nd 8 + @ __re_nullable nd 16 + @ __re_nullable and ret end
+        k __RE_ALT == if nd 8 + @ __re_nullable nd 16 + @ __re_nullable or ret end
+        k __RE_REP == if
+            nd 16 + @ 0 == if 1 ret end
+            nd 8 + @ __re_nullable ret
         end
-        k @ __RE_GROUP == if nd @ 8 + @ __re_nullable ret end
+        k __RE_GROUP == if nd 8 + @ __re_nullable ret end
         1
     end
 end
@@ -629,40 +629,40 @@ end
 # A repetition's instructions.
 word __re_gen_rep
     dup 8 + @ over 16 + @ 2 pick 24 + @ 3 pick 32 + @
-    with nd child lo hi lazy in
-        lo @ for __re_errlen @ 0 == if child @ __re_gen end end
-        hi @ -1 == if
-            child @ __re_nullable if
+    let nd child lo hi lazy in
+        lo for __re_errlen @ 0 == if child __re_gen end end
+        hi -1 == if
+            child __re_nullable if
                 __re_ng @ 2 * __re_nreg @ + __re_nreg dup @ 1 + !
             else
                 -1
             end
             __RE_SPLIT 0 0 __re_emit
-            with reg s in
-                reg @ 0 >= if __RE_SAVE reg @ 0 __re_emit drop end
-                child @ __re_gen
+            let reg s in
+                reg 0 >= if __RE_SAVE reg 0 __re_emit drop end
+                child __re_gen
                 # (an iteration that matched nothing goes on after the loop)
-                reg @ 0 >= if __RE_PROGRESS reg @ 0 __re_emit else -1 end
-                __RE_JMP s @ 0 __re_emit drop
+                reg 0 >= if __RE_PROGRESS reg 0 __re_emit else -1 end
+                __RE_JMP s 0 __re_emit drop
                 dup 0 >= if __re_ins 16 + __re_nprog @ ! else drop end
-                s @ __re_nprog @ lazy @ __re_patch_split
+                s __re_nprog @ lazy __re_patch_split
             end
             ret
         end
-        hi @ lo @ - dup 0 > if
+        hi lo - dup 0 > if
             dup 8 * halloc
-            with cnt arr in
-                0 while dup cnt @ < do
+            let cnt arr in
+                0 while dup cnt < do
                     __RE_SPLIT 0 0 __re_emit
-                    arr @ 2 pick 8 * + swap !
-                    __re_errlen @ 0 == if child @ __re_gen end
+                    arr 2 pick 8 * + swap !
+                    __re_errlen @ 0 == if child __re_gen end
                     1 +
                 end drop
-                0 while dup cnt @ < do
-                    arr @ over 8 * + @ __re_nprog @ lazy @ __re_patch_split
+                0 while dup cnt < do
+                    arr over 8 * + @ __re_nprog @ lazy __re_patch_split
                     1 +
                 end drop
-                arr @ hfree
+                arr hfree
             end
         else
             drop
@@ -675,41 +675,41 @@ end
 word __re_gen
     __re_errlen @ if drop ret end
     dup @
-    with nd k in
-        k @ __RE_CLASS == if
-            __RE_CLASS 256 halloc dup nd @ 8 + @ 256 memcpy 2drop 0 __re_emit drop ret
+    let nd k in
+        k __RE_CLASS == if
+            __RE_CLASS 256 halloc dup nd 8 + @ 256 memcpy 2drop 0 __re_emit drop ret
         end
-        k @ __RE_BREF == if __RE_BREF nd @ 8 + @ nd @ 16 + @ __re_emit drop ret end
-        k @ __RE_CAT < if k @ nd @ 8 + @ 0 __re_emit drop ret end
-        k @ __RE_CAT == if nd @ 8 + @ __re_gen nd @ 16 + @ __re_gen ret end
-        k @ __RE_ALT == if
+        k __RE_BREF == if __RE_BREF nd 8 + @ nd 16 + @ __re_emit drop ret end
+        k __RE_CAT < if k nd 8 + @ 0 __re_emit drop ret end
+        k __RE_CAT == if nd 8 + @ __re_gen nd 16 + @ __re_gen ret end
+        k __RE_ALT == if
             __RE_SPLIT 0 0 __re_emit
-            with s in
-                s @ __re_ins 8 + __re_nprog @ !
-                nd @ 8 + @ __re_gen
+            let s in
+                s __re_ins 8 + __re_nprog @ !
+                nd 8 + @ __re_gen
                 __RE_JMP 0 0 __re_emit
-                with j in
-                    s @ __re_ins 16 + __re_nprog @ !
-                    nd @ 16 + @ __re_gen
-                    j @ __re_ins 8 + __re_nprog @ !
+                let j in
+                    s __re_ins 16 + __re_nprog @ !
+                    nd 16 + @ __re_gen
+                    j __re_ins 8 + __re_nprog @ !
                 end
             end
             ret
         end
-        k @ __RE_GROUP == if
-            __RE_SAVE nd @ 16 + @ 2 * 0 __re_emit drop
-            nd @ 8 + @ __re_gen
-            __RE_SAVE nd @ 16 + @ 2 * 1 + 0 __re_emit drop
+        k __RE_GROUP == if
+            __RE_SAVE nd 16 + @ 2 * 0 __re_emit drop
+            nd 8 + @ __re_gen
+            __RE_SAVE nd 16 + @ 2 * 1 + 0 __re_emit drop
             ret
         end
-        k @ __RE_REP == if nd @ __re_gen_rep end
-        k @ __RE_LOOK == if
+        k __RE_REP == if nd __re_gen_rep end
+        k __RE_LOOK == if
             # (the part after it: where to go on when it holds)
-            __RE_LOOKI 0 nd @ 16 + @ nd @ 24 + @ 4 * + __re_emit
-            with at in
-                nd @ 8 + @ __re_gen
+            __RE_LOOKI 0 nd 16 + @ nd 24 + @ 4 * + __re_emit
+            let at in
+                nd 8 + @ __re_gen
                 __RE_LOOKEND 0 0 __re_emit drop
-                at @ __re_ins 8 + __re_nprog @ !
+                at __re_ins 8 + __re_nprog @ !
             end
         end
     end
@@ -719,11 +719,11 @@ end
 # The first-byte set's walk (st: [0] visited bytes, [8] the stack of pcs, [16] its depth, [24] the
 # set): queues an instruction not yet seen.
 word __re_fs_visit
-    with st pc in
-        st @ @ pc @ + dup c@ 0 == if
+    let st pc in
+        st @ pc + dup c@ 0 == if
             1 c!
-            st @ 8 + @ st @ 16 + @ 8 * + pc @ !
-            st @ 16 + dup @ 1 + !
+            st 8 + @ st 16 + @ 8 * + pc !
+            st 16 + dup @ 1 + !
         else
             drop
         end
@@ -733,8 +733,8 @@ end
 #__re_fs_bit [*, st | byte] -> [*]
 # Puts a byte in the set.
 word __re_fs_bit
-    with st b in
-        st @ 24 + @ b @ 3 shr + dup c@ 1 b @ 7 band shl bor c!
+    let st b in
+        st 24 + @ b 3 shr + dup c@ 1 b 7 band shl bor c!
     end
 end
 
@@ -743,47 +743,47 @@ end
 # 72), when the pattern has no single first byte and no match starts at an assertion, empty, or
 # with a byte of any value.
 word __re_first_set
-    with re in
-        re @ 8 + @ with np in
+    let re in
+        re 8 + @ let np in
             32 halloc dup 32 memzero
-            np @ halloc dup np @ memzero
-            np @ 8 * halloc
+            np halloc dup np memzero
+            np 8 * halloc
             0                                # the failure flag
             with set vis stk bad in
                 32 halloc
-                with st in
-                    st @ vis @ !
-                    st @ 8 + stk @ !
-                    st @ 24 + set @ !
-                    st @ 16 + 0 !
-                    st @ 0 __re_fs_visit
-                    while st @ 16 + @ 0 > bad @ 0 == and do
-                        st @ 16 + @ 1 - dup st @ 16 + swap !
-                        st @ 8 + @ swap 8 * + @
-                        24 * re @ @ + with ins in
-                            ins @ @ match
-                                [__RE_SAVE] => st @ ins @ re @ @ - 24 / 1 + __re_fs_visit
-                                [__RE_JMP] => st @ ins @ 8 + @ __re_fs_visit
+                let st in
+                    st vis @ !
+                    st 8 + stk @ !
+                    st 24 + set @ !
+                    st 16 + 0 !
+                    st 0 __re_fs_visit
+                    while st 16 + @ 0 > bad @ 0 == and do
+                        st 16 + @ 1 - dup st 16 + swap !
+                        st 8 + @ swap 8 * + @
+                        24 * re @ + let ins in
+                            ins @ match
+                                [__RE_SAVE] => st ins re @ - 24 / 1 + __re_fs_visit
+                                [__RE_JMP] => st ins 8 + @ __re_fs_visit
                                 [__RE_SPLIT] =>
-                                    st @ ins @ 8 + @ __re_fs_visit
-                                    st @ ins @ 16 + @ __re_fs_visit
-                                [__RE_CHAR] => st @ ins @ 8 + @ __re_fs_bit
+                                    st ins 8 + @ __re_fs_visit
+                                    st ins 16 + @ __re_fs_visit
+                                [__RE_CHAR] => st ins 8 + @ __re_fs_bit
                                 [__RE_CLASS] =>
                                     256 for ch in
-                                        ins @ 8 + @ ch + c@ if st @ ch __re_fs_bit end
+                                        ins 8 + @ ch + c@ if st ch __re_fs_bit end
                                     end
                                 [_] => bad 1 !
                             end
                         end
                     end
-                    st @ hfree
+                    st hfree
                 end
                 vis @ hfree stk @ hfree
                 bad @ if
                     set @ hfree
                 else
-                    re @ 72 + set @ !
-                    re @ 56 + 4 !
+                    re 72 + set @ !
+                    re 56 + 4 !
                 end
             end
         end
@@ -793,17 +793,17 @@ end
 #__re_start_kind [* | re] -> [*]
 # How a match of the regex can start (for skipping positions in a search).
 word __re_start_kind
-    with re in
+    let re in
         1
         while dup __re_ins @ __RE_SAVE == do 1 + end
         __re_ins dup @
-        dup __RE_CHAR == if drop 8 + @ re @ 64 + swap ! re @ 56 + 1 ! ret end
+        dup __RE_CHAR == if drop 8 + @ re 64 + swap ! re 56 + 1 ! ret end
         __RE_BOL == if
-            8 + @ if 2 else 3 end re @ 56 + swap ! ret
+            8 + @ if 2 else 3 end re 56 + swap ! ret
         end
         drop
-        re @ 56 + 0 !
-        re @ __re_first_set
+        re 56 + 0 !
+        re __re_first_set
     end
 end
 
@@ -857,14 +857,14 @@ end
 # Frees a compiled regex (0 is ignored).
 word regex_free
     dup 0 == if drop ret end
-    with re in
-        0 while dup re @ 8 + @ < do
-            dup 24 * re @ @ +
+    let re in
+        0 while dup re 8 + @ < do
+            dup 24 * re @ +
             dup @ __RE_CLASS == if 8 + @ hfree else drop end
             1 +
         end drop
-        re @ 72 + @ dup 0 != if hfree else drop end
-        re @ @ hfree re @ 32 + @ hfree re @ 40 + @ hfree re @ hfree
+        re 72 + @ dup 0 != if hfree else drop end
+        re @ hfree re 32 + @ hfree re 40 + @ hfree re hfree
     end
 end
 
@@ -931,21 +931,21 @@ word __rx_fold dup 'A' >= over 'Z' <= and if 32 + end end
 # A back-reference: the text group g matched is here (1, on past it), or
 # the group took no part or the text differs (0).
 word __rx_bref
-    with g ic in
-        __rx_caps @ g @ 16 * + dup @ swap 8 + @
-        with s e in
-            s @ 0 < e @ s @ < or if 0 ret end
-            e @ s @ - with len in
-                __rx_sp @ len @ + __rx_n @ > if 0 ret end
+    let g ic in
+        __rx_caps @ g 16 * + dup @ swap 8 + @
+        let s e in
+            s 0 < e s < or if 0 ret end
+            e s - let len in
+                __rx_sp @ len + __rx_n @ > if 0 ret end
                 0 with i in
-                    while i @ len @ < do
-                        __rx_t @ s @ i @ + + c@ __rx_t @ __rx_sp @ i @ + + c@
-                        ic @ if __rx_fold swap __rx_fold swap end
+                    while i @ len < do
+                        __rx_t @ s i @ + + c@ __rx_t @ __rx_sp @ i @ + + c@
+                        ic if __rx_fold swap __rx_fold swap end
                         != if 0 ret end
                         i i @ 1 + !
                     end
                 end
-                __rx_sp dup @ len @ + !
+                __rx_sp dup @ len + !
                 __rx_pc dup @ 1 + !
                 1
             end
@@ -958,39 +958,39 @@ end
 word __rx_step
     __rx_prog @ __rx_pc @ 24 * +
     dup 8 + @ over 16 + @ rot @
-    with a b op in
-        op @ match
-            [__RE_CHAR] => __rx_cur a @ == __rx_adv
+    let a b op in
+        op match
+            [__RE_CHAR] => __rx_cur a == __rx_adv
             [__RE_ANY] => __rx_cur dup 0 >= swap 10 != and __rx_adv
             [__RE_ANYNL] => __rx_cur 0 >= __rx_adv
-            [__RE_CLASS] => __rx_cur dup 0 >= if a @ + c@ else drop 0 end __rx_adv
-            [__RE_SPLIT] => b @ __rx_sp @ __rx_push a @ __rx_pc! 1
-            [__RE_JMP] => a @ __rx_pc! 1
+            [__RE_CLASS] => __rx_cur dup 0 >= if a + c@ else drop 0 end __rx_adv
+            [__RE_SPLIT] => b __rx_sp @ __rx_push a __rx_pc! 1
+            [__RE_JMP] => a __rx_pc! 1
             [__RE_SAVE] =>
-                a @ 1 + neg __rx_caps @ a @ 8 * + @ __rx_push
-                __rx_caps @ a @ 8 * + __rx_sp @ !
+                a 1 + neg __rx_caps @ a 8 * + @ __rx_push
+                __rx_caps @ a 8 * + __rx_sp @ !
                 1 __rx_zw
             [__RE_MATCH] => 2
-            [__RE_BOL] => __rx_sp @ 0 == a @ if __rx_prev 10 == or end __rx_zw
+            [__RE_BOL] => __rx_sp @ 0 == a if __rx_prev 10 == or end __rx_zw
             [__RE_EOL] =>
                 __rx_sp @ __rx_n @ == if
                     1
                 else
-                    a @ if __rx_cur 10 == else __rx_sp @ 1 + __rx_n @ == __rx_cur 10 == and end
+                    a if __rx_cur 10 == else __rx_sp @ 1 + __rx_n @ == __rx_cur 10 == and end
                 end
                 __rx_zw
             [__RE_WORDB] => __rx_prev __re_isword __rx_cur __re_isword != __rx_zw
             [__RE_NWORDB] => __rx_prev __re_isword __rx_cur __re_isword == __rx_zw
             [__RE_STRBEG] => __rx_sp @ 0 == __rx_zw
             [__RE_STREND] => __rx_sp @ __rx_n @ == __rx_zw
-            [__RE_LOOKI] => a @ b @ __rx_look
+            [__RE_LOOKI] => a b __rx_look
             [__RE_LOOKEND] => 3
-            [__RE_BREF] => a @ b @ __rx_bref
+            [__RE_BREF] => a b __rx_bref
             [__RE_PROGRESS] =>
-                __rx_caps @ a @ 8 * + @ __rx_sp @ != if
+                __rx_caps @ a 8 * + @ __rx_sp @ != if
                     __rx_pc dup @ 1 + !
                 else
-                    b @ __rx_pc!
+                    b __rx_pc!
                 end
                 1
             [_] => 0
@@ -1002,8 +1002,8 @@ end
 # Takes the backtracking stack down to top, undoing the captures made
 # since (the choices left are dropped).
 word __rx_unwind
-    with t0 in
-        while __rx_top @ t0 @ > do
+    let t0 in
+        while __rx_top @ t0 > do
             __rx_top dup @ 1 - !
             __rx_top @ 16 * __rx_stk @ + dup @ swap 8 + @
             over 0 < if
@@ -1019,7 +1019,7 @@ end
 # Runs a look-around's instructions to its end (at the position target,
 # when that is not -1).
 word __rx_sub
-    with target in
+    let target in
         begin
             __rx_steps dup @ 1 + !
             __rx_steps @ __rx_limit @ > if 0 ret end
@@ -1028,7 +1028,7 @@ word __rx_sub
                 drop
             else
                 3 == if
-                    target @ 0 < __rx_sp @ target @ == or if 1 ret end
+                    target 0 < __rx_sp @ target == or if 1 ret end
                 end
                 __rx_backtrack not if 0 ret end
             end
@@ -1041,21 +1041,21 @@ end
 # holds (on at after, the position as it was), else 0.
 word __rx_look
     dup 3 band swap 4 /
-    with after kind w in
+    let after kind w in
         __rx_pc @ __rx_sp @ __rx_floor @ __rx_top @
-        with pc0 sp0 floor0 top0 in
-            sp0 @ kind @ 2 >= if w @ - end
+        let pc0 sp0 floor0 top0 in
+            sp0 kind 2 >= if w - end
             dup 0 < if
                 drop 0
             else
-                __rx_sp! pc0 @ 1 + __rx_pc! top0 @ __rx_floor!
-                kind @ 2 >= if sp0 @ else -1 end __rx_sub
+                __rx_sp! pc0 1 + __rx_pc! top0 __rx_floor!
+                kind 2 >= if sp0 else -1 end __rx_sub
             end
-            top0 @ __rx_unwind
-            floor0 @ __rx_floor! sp0 @ __rx_sp!
-            kind @ 1 band if not end
+            top0 __rx_unwind
+            floor0 __rx_floor! sp0 __rx_sp!
+            kind 1 band if not end
             if
-                after @ __rx_pc! 1
+                after __rx_pc! 1
             else
                 0
             end
@@ -1128,20 +1128,20 @@ end
 # The first position from pos where a match can start (past the end when
 # none can).
 word __rx_skip
-    with re p in
-        re @ 56 + @
-        dup 0 == if drop p @ ret end
-        dup 3 == if drop p @ 0 == if 0 else __rx_n @ 1 + end ret end
-        p @ __rx_n @ >= if drop p @ ret end
-        dup 4 == if drop __rx_t @ __rx_n @ re @ 72 + @ p @ __re_set_skip ret end
+    let re p in
+        re 56 + @
+        dup 0 == if drop p ret end
+        dup 3 == if drop p 0 == if 0 else __rx_n @ 1 + end ret end
+        p __rx_n @ >= if drop p ret end
+        dup 4 == if drop __rx_t @ __rx_n @ re 72 + @ p __re_set_skip ret end
         1 == if
-            __rx_t @ p @ + __rx_n @ p @ - re @ 64 + @ index_of_byte
-            dup 0 < if drop __rx_n @ 1 + else p @ + end
+            __rx_t @ p + __rx_n @ p - re 64 + @ index_of_byte
+            dup 0 < if drop __rx_n @ 1 + else p + end
         else
-            p @ 0 == if 0 ret end
-            __rx_t @ p @ + 1 - c@ 10 == if p @ ret end
-            __rx_t @ p @ + __rx_n @ p @ - 10 index_of_byte
-            dup 0 < if drop __rx_n @ 1 + else p @ + 1 + end
+            p 0 == if 0 ret end
+            __rx_t @ p + 1 - c@ 10 == if p ret end
+            __rx_t @ p + __rx_n @ p - 10 index_of_byte
+            dup 0 < if drop __rx_n @ 1 + else p + 1 + end
         end
     end
 end
@@ -1159,25 +1159,25 @@ word __regex_search_from_locked __re_lock _tls_lock __regex_search_from __re_loc
 #__regex_search_from [*, re, text, text_len | start] -> [* | found]
 # regex_search_from without the lock.
 word __regex_search_from
-    with re t n st in
-        re @ @ __rx_prog!
-        re @ 32 + @ __rx_caps!
-        re @ 24 + @ __rx_ncaps!
-        re @ 40 + @ __rx_stk!
-        re @ 48 + @ __rx_scap!
-        t @ __rx_t! n @ __rx_n!
+    let re t n st in
+        re @ __rx_prog!
+        re 32 + @ __rx_caps!
+        re 24 + @ __rx_ncaps!
+        re 40 + @ __rx_stk!
+        re 48 + @ __rx_scap!
+        t __rx_t! n __rx_n!
         0 __rx_steps!
-        n @ 64 * 50000000 + __rx_limit!
+        n 64 * 50000000 + __rx_limit!
         0
-        st @
+        st
         begin
-            re @ swap __rx_skip
-            dup n @ > if drop break end
+            re swap __rx_skip
+            dup n > if drop break end
             dup __rx_exec if drop drop 1 break end
             1 +
         again
-        re @ 40 + __rx_stk @ !
-        re @ 48 + __rx_scap @ !
+        re 40 + __rx_stk @ !
+        re 48 + __rx_scap @ !
     end
 end
 
@@ -1203,18 +1203,18 @@ end
 word regex_matches?
     0 regex_compile
     dup 0 == if nip nip ret end
-    with re in
-        re @ -rot regex_search
-        re @ regex_free
+    let re in
+        re -rot regex_search
+        re regex_free
     end
 end
 
 #__re_repl_group [*, sb, re, text | g] -> [* | sb]
 # Appends group g of the last match.
 word __re_repl_group
-    with sb re t g in
-        sb @
-        re @ g @ regex_group over 0 >= if over - t @ rot + swap strbuf_append else 2drop end
+    let sb re t g in
+        sb
+        re g regex_group over 0 >= if over - t rot + swap strbuf_append else 2drop end
     end
 end
 
@@ -1263,26 +1263,26 @@ end
 # newline and a tab, \\ for a backslash.  After a match of nothing the
 # next byte is kept and the search goes on after it.
 word regex_replace
-    with re t n r rn in
-        n @ 16 + strbuf_new
+    let re t n r rn in
+        n 16 + strbuf_new
         0
         with sb pos in
             begin
-                pos @ n @ > if break end
-                re @ t @ n @ pos @ regex_search_from not if break end
-                re @ 0 regex_group
-                with ms me in
-                    sb @ t @ pos @ + ms @ pos @ - strbuf_append drop
-                    sb @ re @ t @ r @ rn @ __re_expand drop
-                    me @ ms @ == if
-                        me @ n @ < if sb @ t @ me @ + c@ strbuf_append_char drop end
-                        me @ 1 + pos swap !
+                pos @ n > if break end
+                re t n pos @ regex_search_from not if break end
+                re 0 regex_group
+                let ms me in
+                    sb @ t pos @ + ms pos @ - strbuf_append drop
+                    sb @ re t r rn __re_expand drop
+                    me ms == if
+                        me n < if sb @ t me + c@ strbuf_append_char drop end
+                        me 1 + pos swap !
                     else
-                        me @ pos swap !
+                        me pos swap !
                     end
                 end
             again
-            pos @ n @ < if sb @ t @ pos @ + n @ pos @ - strbuf_append drop end
+            pos @ n < if sb @ t pos @ + n pos @ - strbuf_append drop end
             sb @ strbuf_detach
         end
     end
@@ -1305,10 +1305,10 @@ end
 # (as Python's re.escape), so that it matches only itself; a new string
 # (free it with str_free).
 word regex_escape
-    with a n in
-        n @ 2 * 1 + strbuf_new
-        n @ upto
-            a @ + c@
+    let a n in
+        n 2 * 1 + strbuf_new
+        n upto
+            a + c@
             dup __re_special? if swap 92 strbuf_append_char swap end
             strbuf_append_char
         end
@@ -1321,12 +1321,12 @@ end
 # nonzero (the last match was empty and ended at start) an empty match at
 # start does not count, and the search goes on from the next byte.
 word __re_next_match
-    with re t n st must in
-        st @ n @ > if 0 0 0 ret end
-        re @ t @ n @ st @ regex_search_from not if 0 0 0 ret end
-        re @ 0 regex_group
-        2dup == 2 pick st @ == and must @ and if
-            2drop re @ t @ n @ st @ 1 + 0 __re_next_match ret
+    let re t n st must in
+        st n > if 0 0 0 ret end
+        re t n st regex_search_from not if 0 0 0 ret end
+        re 0 regex_group
+        2dup == 2 pick st == and must and if
+            2drop re t n st 1 + 0 __re_next_match ret
         end
         1
     end
@@ -1338,18 +1338,18 @@ end
 # of pieces of the text.  An empty match splits too, but not twice at one
 # place.
 word regex_split
-    with re t n in
+    let re t n in
         strlist_new 0 0 0
         with sl last pos must in
             begin
-                re @ t @ n @ pos @ must @ __re_next_match not if 2drop break end
-                with ms me in
-                    sl @ t @ last @ + ms @ last @ - strlist_push sl swap !
-                    me @ ms @ == must swap !
-                    me @ last swap ! me @ pos swap !
+                re t n pos @ must @ __re_next_match not if 2drop break end
+                let ms me in
+                    sl @ t last @ + ms last @ - strlist_push sl swap !
+                    me ms == must swap !
+                    me last swap ! me pos swap !
                 end
             again
-            sl @ t @ last @ + n @ last @ - strlist_push
+            sl @ t last @ + n last @ - strlist_push
         end
     end
 end
@@ -1359,15 +1359,15 @@ end
 # Python's re.findall for a regex without groups: a string list of pieces
 # of the text (free it with strlist_free).
 word regex_find_all
-    with re t n in
+    let re t n in
         strlist_new 0 0
         with sl pos must in
             begin
-                re @ t @ n @ pos @ must @ __re_next_match not if 2drop break end
-                with ms me in
-                    sl @ t @ ms @ + me @ ms @ - strlist_push sl swap !
-                    me @ ms @ == must swap !
-                    me @ pos swap !
+                re t n pos @ must @ __re_next_match not if 2drop break end
+                let ms me in
+                    sl @ t ms + me ms - strlist_push sl swap !
+                    me ms == must swap !
+                    me pos swap !
                 end
             again
             sl @

@@ -21,8 +21,8 @@ callback double halve(double x)
 
 # eight arguments: two arrive on the C stack; the first is deepest
 word weigh
-    with a b c d e f g h in
-        a @ b @ 2 * + c @ 3 * + d @ 4 * + e @ 5 * + f @ 6 * + g @ 7 * + h @ 8 * +
+    let a b c d e f g h in
+        a b 2 * + c 3 * + d 4 * + e 5 * + f 6 * + g 7 * + h 8 * +
     end
 end
 callback long weigh(long a, long b, long c, long d, long e, long f, long g, long h)

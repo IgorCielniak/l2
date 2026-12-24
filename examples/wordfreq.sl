@@ -83,8 +83,8 @@ word by_rank
     counts @ 3 pick da_get -            # a b count_b-count_a
     dup 0 != if nip nip ret end
     drop
-    with a b in
-        words @ a @ intern_str words @ b @ intern_str strcmp
+    let a b in
+        words @ a intern_str words @ b intern_str strcmp
     end
 end
 

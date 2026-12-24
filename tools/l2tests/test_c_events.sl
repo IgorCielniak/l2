@@ -21,8 +21,8 @@ end
 # directory) with no artifact, run in the scratch directory.
 word prog
     "prog.sl" 2swap write-scratch
-    with p pn in
-        scratch l2s-in p @ pn @ cmd_arg "--no-artifact" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg
+    let p pn in
+        scratch l2s-in p pn cmd_arg "--no-artifact" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg
     end
 end
 
@@ -31,10 +31,10 @@ end
 # parsed (a dyn_arr of JSON nodes; a line that does not parse is a 0).
 word rows
     read-scratch lines
-    with sl in
+    let sl in
         16 da_new
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get json_parse da_push
+        sl strlist_len for
+            sl sl strlist_len r@ - strlist_get json_parse da_push
         end
     end
 end
@@ -42,10 +42,10 @@ end
 #names [* | rows] -> [* | sl]
 # The event names of the records.
 word names
-    with rs in
+    let rs in
         strlist_new
-        rs @ da_len for
-            rs @ rs @ da_len r@ - da_get "event" json_get json_str strlist_push
+        rs da_len for
+            rs rs da_len r@ - da_get "event" json_get json_str strlist_push
         end
     end
 end
@@ -53,10 +53,10 @@ end
 #has? [*, sl, addr | len] -> [* | flag]
 # Whether the list holds the string.
 word has?
-    with sl a n in
+    let sl a n in
         0
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get a @ n @ streq if drop 1 end
+        sl strlist_len for
+            sl sl strlist_len r@ - strlist_get a n streq if drop 1 end
         end
     end
 end
@@ -65,11 +65,11 @@ end
 # The last record of the event (0 when there is none), as a dictionary
 # keyed by event name keeps it.
 word row
-    with rs a n in
+    let rs a n in
         0
-        rs @ da_len for
-            rs @ rs @ da_len r@ - da_get
-            dup "event" json_get json_str a @ n @ streq if nip else drop end
+        rs da_len for
+            rs rs da_len r@ - da_get
+            dup "event" json_get json_str a n streq if nip else drop end
         end
     end
 end
@@ -81,16 +81,16 @@ word json>s 128 strbuf_new swap json_emit strbuf_detach end
 #sorted? [* | node] -> [* | flag]
 # Whether every object in the node has its keys in order, and no key twice.
 word sorted?
-    with node in
-        node @ json_type JSON_OBJECT == node @ json_type JSON_ARRAY == or not if 1 ret end
+    let node in
+        node json_type JSON_OBJECT == node json_type JSON_ARRAY == or not if 1 ret end
         1
-        node @ json_len for
-            node @ json_len r@ -
-            with i in
-                node @ json_type JSON_OBJECT == i @ 0 > and if
-                    node @ i @ 1 - json_key_at node @ i @ json_key_at strcmp 0 >= if drop 0 end
+        node json_len for
+            node json_len r@ -
+            let i in
+                node json_type JSON_OBJECT == i 0 > and if
+                    node i 1 - json_key_at node i json_key_at strcmp 0 >= if drop 0 end
                 end
-                node @ i @ json_at sorted? not if drop 0 end
+                node i json_at sorted? not if drop 0 end
             end
         end
     end
@@ -108,10 +108,10 @@ word main 0 end
 " prog "--events-stream" cmd_arg "events.jsonl" cmd_arg run
     code 0 assert=
     "events.jsonl" rows
-    with rs in
-        rs @ da_len 0 assert>
-        0 rs @ da_len for
-            rs @ over da_get
+    let rs in
+        rs da_len 0 assert>
+        0 rs da_len for
+            rs over da_get
             dup json_len 3 assert=
             dup "event" json_get json_type JSON_STRING assert=
             dup "timestamp_ns" json_get json_type JSON_INT assert=
@@ -119,19 +119,19 @@ word main 0 end
             1 +
         end
         drop
-        rs @ "intkeys" row "payload" json_get json>s
+        rs "intkeys" row "payload" json_get json>s
         "{\"entries\":[[7,\"seven\"]],\"kind\":\"Map\"}" assert-str=
-        rs @ "here" row "payload" json_get "source-origin" json_get
+        rs "here" row "payload" json_get "source-origin" json_get
         dup "kind" json_get json_str "SourceOrigin" assert-str=
         dup "start_line" json_get json_int 7 assert=
         "path" json_get json_str "prog.sl" scratch-path assert-str=
-        rs @ "compile.diagnostic" row "payload" json_get "diagnostic" json_get
+        rs "compile.diagnostic" row "payload" json_get "diagnostic" json_get
         dup "kind" json_get json_str "Diagnostic" assert-str=
         dup "code" json_get json_str "ct-warning-raised" assert-str=
         "severity" json_get json_str "warning" assert-str=
         # compact, with sorted keys: Python's json.dumps(sort_keys=True,
         # separators=(",", ":"))
-        rs @ 0 da_get dup sorted? assert-true
+        rs 0 da_get dup sorted? assert-true
         json>s "events.jsonl" read-scratch lines 0 strlist_get assert-str=
     end
 end
@@ -300,15 +300,15 @@ test "--events-filter"
     "--events-filter" cmd_arg "compile.*" cmd_arg run
     code 0 assert=
     "events.jsonl" rows names
-    with sl in
-        0 sl @ strlist_len for
-            sl @ over strlist_get
+    let sl in
+        0 sl strlist_len for
+            sl over strlist_get
             2dup "compile.begin" streq -rot "compile.end" streq or assert-true
             1 +
         end
         drop
-        sl @ "compile.begin" has? assert-true
-        sl @ "compile.end" has? assert-true
+        sl "compile.begin" has? assert-true
+        sl "compile.end" has? assert-true
     end
     "word main 0 end\n" prog "--events-filter" cmd_arg "compile.*" cmd_arg run
     code 0 assert!=
@@ -349,17 +349,17 @@ end
 # spaces).
 word keep-only
     32 split_char
-    with o keys in
+    let o keys in
         0
-        while dup o @ json_len < do
-            o @ over json_key_at keys @ -rot strlist_has? if
+        while dup o json_len < do
+            o over json_key_at keys -rot strlist_has? if
                 1 +
             else
-                o @ o @ 2 pick json_key_at json_remove 2drop
+                o o 2 pick json_key_at json_remove 2drop
             end
         end
         drop
-        keys @ strlist_free
+        keys strlist_free
     end
 end
 
@@ -367,33 +367,33 @@ end
 # Removes the object's members with any of KEYS (separated by spaces).
 word remove-keys
     32 split_char
-    with o keys in
-        keys @ strlist_len for
-            keys @ keys @ strlist_len r@ - strlist_get
-            with k kn in
-                begin o @ k @ kn @ json_remove nip not if break end again
+    let o keys in
+        keys strlist_len for
+            keys keys strlist_len r@ - strlist_get
+            let k kn in
+                begin o k kn json_remove nip not if break end again
             end
         end
-        keys @ strlist_free
+        keys strlist_free
     end
 end
 
 #kind? [*, node, kind | kind_len] -> [* | flag]
 # Whether the node is an object whose "kind" is the string.
 word kind?
-    with o k kn in
-        o @ json_type JSON_OBJECT != if 0 ret end
-        o @ "kind" json_get dup json_type JSON_STRING != if drop 0 ret end
-        json_str k @ kn @ streq
+    let o k kn in
+        o json_type JSON_OBJECT != if 0 ret end
+        o "kind" json_get dup json_type JSON_STRING != if drop 0 ret end
+        json_str k kn streq
     end
 end
 
 #handle? [* | node] -> [* | flag]
 # Whether the node stands for a handle (its id is left out).
 word handle?
-    with o in
-        o @ "DefinitionHandle" kind? o @ "RewriteHandle" kind? or
-        o @ "TokenHookHandle" kind? or o @ "EventSubscriptionHandle" kind? or
+    let o in
+        o "DefinitionHandle" kind? o "RewriteHandle" kind? or
+        o "TokenHookHandle" kind? or o "EventSubscriptionHandle" kind? or
     end
 end
 
@@ -401,19 +401,19 @@ end
 # Removes from the payload (in place) what changes from run to run or
 # with other files: see above.  OWN is the program's path.
 word clean
-    with n own ownn in
-        n @ json_type match
+    let n own ownn in
+        n json_type match
             [JSON_ARRAY] =>
-                n @ json_len upto n @ swap json_at own @ ownn @ clean end
+                n json_len upto n swap json_at own ownn clean end
             [JSON_OBJECT] =>
-                n @ handle? if n @ "kind" keep-only ret end
-                n @ "SourceOrigin" kind? if
-                    n @ "path" json_get dup if json_str own @ ownn @ streq else drop 0 end
-                    not if n @ "kind path" keep-only ret end
+                n handle? if n "kind" keep-only ret end
+                n "SourceOrigin" kind? if
+                    n "path" json_get dup if json_str own ownn streq else drop 0 end
+                    not if n "kind path" keep-only ret end
                 end
-                n @ "timestamp_ns duration_ns restore-point-id size_bytes compile-time-intrinsic? runtime-intrinsic? emission-intrinsic?" remove-keys
-                n @ json_len upto 24 * n @ 8 + @ + 16 + @ own @ ownn @ clean end
-                n @ "restore-point" json_get dup json_type JSON_OBJECT == if "id pos" remove-keys else drop end
+                n "timestamp_ns duration_ns restore-point-id size_bytes compile-time-intrinsic? runtime-intrinsic? emission-intrinsic?" remove-keys
+                n json_len upto 24 * n 8 + @ + 16 + @ own ownn clean end
+                n "restore-point" json_get dup json_type JSON_OBJECT == if "id pos" remove-keys else drop end
             [_] => 0 drop
         end
     end
@@ -424,32 +424,32 @@ end
 # "EVENT PAYLOAD" (the payload cleaned and written as Python's json.dumps
 # with sorted keys), with the root's path as <root>.
 word program-events
-    with p pn in
-        p @ pn @ root-path
-        with own ownn in
-            l2s p @ pn @ cmd_arg "--no-artifact" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg
+    let p pn in
+        p pn root-path
+        let own ownn in
+            l2s p pn cmd_arg "--no-artifact" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg
             "--events-stream" cmd_arg "events.jsonl" scratch-path cmd_arg run
             code 0 assert=
             256 strbuf_new
             "events.jsonl" read-scratch lines
-            with sb sl in
-                sl @ strlist_len for
-                    sl @ sl @ strlist_len r@ - strlist_get
-                    2dup own @ ownn @ contains? if
+            let sb sl in
+                sl strlist_len for
+                    sl sl strlist_len r@ - strlist_get
+                    2dup own ownn contains? if
                         json_parse
-                        with row in
-                            row @ "payload" json_get
-                            dup own @ ownn @ clean
-                            row @ "event" json_get json_str
-                            with pl ev evn in
-                                ev @ evn @ "rewrite.applied" streq if pl @ "start end" remove-keys end
-                                sb @ ev @ evn @ strbuf_append 32 strbuf_append_char
-                                pl @ py-json strbuf_append 10 strbuf_append_char drop
+                        let row in
+                            row "payload" json_get
+                            dup own ownn clean
+                            row "event" json_get json_str
+                            let pl ev evn in
+                                ev evn "rewrite.applied" streq if pl "start end" remove-keys end
+                                sb ev evn strbuf_append 32 strbuf_append_char
+                                pl py-json strbuf_append 10 strbuf_append_char drop
                             end
                         end
                     else 2drop end
                 end
-                sb @ strbuf_str rel-root
+                sb strbuf_str rel-root
             end
         end
     end
@@ -460,7 +460,7 @@ test-each "a program's own events are the recorded ones" ( "tests/fib.sl" ) ( "t
     ( "tests/general/const_decl.sl" ) ( "tests/macros/match_repetition.sl" )
     ( "tests/ct/meta_rewrite_superpowers.sl" ) ( "tests/general/http_lib.sl" )
     ( "extra_tests/fn_dsl_test.sl" )
-    with p pn in
-        "test_c_events" p @ pn @ p @ pn @ program-events golden
+    let p pn in
+        "test_c_events" p pn p pn program-events golden
     end
 end

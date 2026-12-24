@@ -65,14 +65,14 @@ word main
 
     # both pipes: the child upper-cases what it reads
     "tr" cmd_new "a-z" cmd_arg "A-Z" cmd_arg dup cmd_spawn_pipes
-    with pid in_fd out_fd in
-        in_fd @ "hello, pipes\n" write_all puti cr
-        in_fd @ close drop
-        out_fd @ 64 alloc 2dup 64 read_all
-        with buf n in buf @ n @ write_buf buf @ 64 free end
+    let pid in_fd out_fd in
+        in_fd "hello, pipes\n" write_all puti cr
+        in_fd close drop
+        out_fd 64 alloc 2dup 64 read_all
+        let buf n in buf n write_buf buf 64 free end
         drop
-        out_fd @ close drop
-        pid @ wait_code puti cr
+        out_fd close drop
+        pid wait_code puti cr
     end
     cmd_free
 

@@ -34,10 +34,10 @@ end
 # Where the marker is in the text (the test fails when it is not there:
 # the tutorial changed).
 word marker-at
-    with t tn m mn in
-        t @ tn @ m @ mn @ index_of
+    let t tn m mn in
+        t tn m mn index_of
         dup 0 < if
-            drop "the tutorial no longer has " m @ mn @ str_cat fail-test 0
+            drop "the tutorial no longer has " m mn str_cat fail-test 0
         end
     end
 end
@@ -45,15 +45,15 @@ end
 #example [*, doc, doc_len, marker | marker_len] -> [*, addr | len]
 # The source of the ```l2 block of the tutorial that holds the marker.
 word example
-    with d dn m mn in
-        d @ dn @ doc
-        with t tn in
-            t @ tn @ m @ mn @ marker-at
+    let d dn m mn in
+        d dn doc
+        let t tn in
+            t tn m mn marker-at
             # (the block starts after the last "```l2\n" before the marker)
-            t @ over "```l2\n" last-before 6 +
-            with at from in
-                t @ from @ + tn @ from @ - "```" index_of
-                t @ from @ + swap
+            t over "```l2\n" last-before 6 +
+            let at from in
+                t from + tn from - "```" index_of
+                t from + swap
             end
         end
     end
@@ -70,17 +70,17 @@ end
 # The k-th ```text block (from 1) after the one holding the marker: the
 # output the tutorial shows.
 word shown
-    with d dn m mn k in
-        d @ dn @ doc
-        with t tn in
-            t @ tn @ m @ mn @ marker-at
-            k @ for
-                t @ over + tn @ 2 pick - "```text\n" index_of
+    let d dn m mn k in
+        d dn doc
+        let t tn in
+            t tn m mn marker-at
+            k for
+                t over + tn 2 pick - "```text\n" index_of
                 dup 0 < if drop "no ```text block after the marker" fail-test end
                 + 8 +
             end
-            t @ over + tn @ 2 pick - "```" index_of
-            swap t @ + swap
+            t over + tn 2 pick - "```" index_of
+            swap t + swap
         end
     end
 end
@@ -89,15 +89,15 @@ end
 # Each line of the shown text, except empty ones and those containing SKIP
 # (when not empty), is a line of the actual text.
 word shows
-    with a an s sn k kn in
-        "\n" a @ an @ str_cat "\n" str_cat
-        s @ sn @ lines
-        with t tn sl in
-            sl @ strlist_len for
-                sl @ sl @ strlist_len r@ - strlist_get
-                with l ln in
-                    ln @ 0 == kn @ if l @ ln @ k @ kn @ contains? or end not if
-                        t @ tn @ "\n" l @ ln @ str_cat "\n" str_cat assert-contains
+    let a an s sn k kn in
+        "\n" a an str_cat "\n" str_cat
+        s sn lines
+        let t tn sl in
+            sl strlist_len for
+                sl sl strlist_len r@ - strlist_get
+                let l ln in
+                    ln 0 == kn if l ln k kn contains? or end not if
+                        t tn "\n" l ln str_cat "\n" str_cat assert-contains
                     end
                 end
             end
@@ -114,9 +114,9 @@ end
 # there with the arguments (split at spaces): code, out and err are the
 # compiler's.
 word build
-    with n nn s sn a an in
-        n @ nn @ ".sl" str_cat s @ sn @ write-scratch 2drop
-        scratch l2s-in n @ nn @ ".sl" str_cat cmd_arg a @ an @ args "--no-cache" cmd_arg run
+    let n nn s sn a an in
+        n nn ".sl" str_cat s sn write-scratch 2drop
+        scratch l2s-in n nn ".sl" str_cat cmd_arg a an args "--no-cache" cmd_arg run
     end
 end
 
@@ -124,8 +124,8 @@ end
 # Runs ./NAME in the scratch directory with the arguments: code, out and
 # err are the program's.
 word exe
-    with n nn a an in
-        scratch "./" n @ nn @ str_cat _sup_command a @ an @ args run
+    let n nn a an in
+        scratch "./" n nn str_cat _sup_command a an args run
     end
 end
 
@@ -267,10 +267,10 @@ end
 # Builds testing.md's example holding the marker as NAME.sl and runs it
 # with the arguments, in the scratch directory.
 word run-test-file
-    with n nn m mn a an in
-        n @ nn @ "testing.md" m @ mn @ example "-o " n @ nn @ str_cat build
+    let n nn m mn a an in
+        n nn "testing.md" m mn example "-o " n nn str_cat build
         code 0 assert=
-        n @ nn @ a @ an @ exe
+        n nn a an exe
     end
 end
 

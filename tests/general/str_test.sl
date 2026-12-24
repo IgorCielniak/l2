@@ -148,15 +148,15 @@ word main
     "aé" drop 2 utf8_valid? puti cr
     # overlong '/' (C0 AF), a surrogate (ED A0 80), past U+10FFFF (F4 90 80 80)
     16 alloc
-    with b in
-        b @ 192 c! b @ 1 + 175 c!
-        b @ 2 utf8_decode puti 32 putc puti cr
-        b @ 237 c! b @ 1 + 160 c! b @ 2 + 128 c!
-        b @ 3 utf8_decode puti 32 putc puti cr
-        b @ 244 c! b @ 1 + 144 c! b @ 2 + 128 c! b @ 3 + 128 c!
-        b @ 4 utf8_decode puti 32 putc puti cr
-        b @ 4 utf8_count puti cr
-        b @ 16 free
+    let b in
+        b 192 c! b 1 + 175 c!
+        b 2 utf8_decode puti 32 putc puti cr
+        b 237 c! b 1 + 160 c! b 2 + 128 c!
+        b 3 utf8_decode puti 32 putc puti cr
+        b 244 c! b 1 + 144 c! b 2 + 128 c! b 3 + 128 c!
+        b 4 utf8_decode puti 32 putc puti cr
+        b 4 utf8_count puti cr
+        b 16 free
     end
     "" utf8_decode puti 32 putc puti cr
     "é" utf8_decode puti 32 putc puti cr

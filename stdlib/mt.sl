@@ -27,16 +27,16 @@ word __mt_word 4 * + end
 #__mt_init [*, mt | s] -> [*]
 # init_genrand: the state from one 32-bit seed.
 word __mt_init
-    with mt s in
-        mt @ s @ 4294967295 band u32!
+    let mt s in
+        mt s 4294967295 band u32!
         623 for
             624 r@ -
-            with i in
-                mt @ i @ 1 - __mt_word u32@ dup 30 shr bxor 1812433253 * i @ + 4294967295 band
-                mt @ i @ __mt_word swap u32!
+            let i in
+                mt i 1 - __mt_word u32@ dup 30 shr bxor 1812433253 * i + 4294967295 band
+                mt i __mt_word swap u32!
             end
         end
-        mt @ 2496 + 624 !
+        mt 2496 + 624 !
     end
 end
 
@@ -44,30 +44,30 @@ end
 # Seeds the generator as Python's random.seed(seed) does for an integer
 # (init_by_array with the 32-bit words of |seed|, the lowest first).
 word mt_seed
-    with mt seed in
-        seed @ abs dup 32 shr if 2 else 1 end
-        with key keylen in
-            mt @ 19650218 __mt_init
-            1 0 624 keylen @ max
+    let mt seed in
+        seed abs dup 32 shr if 2 else 1 end
+        let key keylen in
+            mt 19650218 __mt_init
+            1 0 624 keylen max
             with i j k in
                 k @ for
-                    mt @ i @ __mt_word u32@
-                    mt @ i @ 1 - __mt_word u32@ dup 30 shr bxor 1664525 * bxor
-                    key @ j @ 32 * shr 4294967295 band + j @ + 4294967295 band
-                    mt @ i @ __mt_word swap u32!
+                    mt i @ __mt_word u32@
+                    mt i @ 1 - __mt_word u32@ dup 30 shr bxor 1664525 * bxor
+                    key j @ 32 * shr 4294967295 band + j @ + 4294967295 band
+                    mt i @ __mt_word swap u32!
                     i 1 +! j 1 +!
-                    i @ 624 >= if mt @ mt @ 623 __mt_word u32@ u32! i 1 ! end
-                    j @ keylen @ >= if j 0 ! end
+                    i @ 624 >= if mt mt 623 __mt_word u32@ u32! i 1 ! end
+                    j @ keylen >= if j 0 ! end
                 end
                 623 for
-                    mt @ i @ __mt_word u32@
-                    mt @ i @ 1 - __mt_word u32@ dup 30 shr bxor 1566083941 * bxor
+                    mt i @ __mt_word u32@
+                    mt i @ 1 - __mt_word u32@ dup 30 shr bxor 1566083941 * bxor
                     i @ - 4294967295 band
-                    mt @ i @ __mt_word swap u32!
+                    mt i @ __mt_word swap u32!
                     i 1 +!
-                    i @ 624 >= if mt @ mt @ 623 __mt_word u32@ u32! i 1 ! end
+                    i @ 624 >= if mt mt 623 __mt_word u32@ u32! i 1 ! end
                 end
-                mt @ 2147483648 u32!
+                mt 2147483648 u32!
             end
         end
     end
@@ -83,17 +83,17 @@ word mt_free hfree end
 #__mt_twist [* | mt] -> [*]
 # The next 624 words of state.
 word __mt_twist
-    with mt in
+    let mt in
         624 upto
-            with i in
-                mt @ i @ __mt_word u32@ 2147483648 band
-                mt @ i @ 1 + 624 % __mt_word u32@ 2147483647 band bor
+            let i in
+                mt i __mt_word u32@ 2147483648 band
+                mt i 1 + 624 % __mt_word u32@ 2147483647 band bor
                 dup 1 shr swap 1 band if 2567483615 bxor end
-                mt @ i @ 397 + 624 % __mt_word u32@ bxor
-                mt @ i @ __mt_word swap u32!
+                mt i 397 + 624 % __mt_word u32@ bxor
+                mt i __mt_word swap u32!
             end
         end
-        mt @ 2496 + 0 !
+        mt 2496 + 0 !
     end
 end
 
@@ -118,11 +118,11 @@ end
 #mt_getrandbits [*, mt | k] -> [* | n]
 # k random bits (0 to 64), as random.getrandbits(k).
 word mt_getrandbits
-    with mt k in
-        k @ 0 <= if 0 ret end
-        k @ 32 <= if mt @ mt_next32 32 k @ - shr ret end
-        mt @ mt_next32
-        mt @ mt_next32 64 k @ - shr 32 shl bor
+    let mt k in
+        k 0 <= if 0 ret end
+        k 32 <= if mt mt_next32 32 k - shr ret end
+        mt mt_next32
+        mt mt_next32 64 k - shr 32 shl bor
     end
 end
 
@@ -130,12 +130,12 @@ end
 # A number from 0 to n - 1 (n > 0), as random's _randbelow: k-bit numbers
 # drawn until one is below n.
 word mt_randbelow
-    with mt n in
-        n @ 1 < if 0 ret end
+    let mt n in
+        n 1 < if 0 ret end
         # k: the bits of n (n.bit_length())
-        0 n @ while dup do 1 shr swap 1 + swap end drop
-        with k in
-            begin mt @ k @ mt_getrandbits dup n @ u< if ret end drop again
+        0 n while dup do 1 shr swap 1 + swap end drop
+        let k in
+            begin mt k mt_getrandbits dup n u< if ret end drop again
         end
     end
 end
@@ -153,13 +153,13 @@ word mt_randint 1 + mt_randrange end
 #mt_shuffle [*, mt, addr | n] -> [*]
 # Shuffles the n cells at addr as random.shuffle does a list.
 word mt_shuffle
-    with mt a n in
-        n @ 1 > if
-            n @ 1 - for
+    let mt a n in
+        n 1 > if
+            n 1 - for
                 r@
-                with i in
-                    mt @ i @ 1 + mt_randbelow
-                    a @ i @ cells + swap cells a @ + cells_swap
+                let i in
+                    mt i 1 + mt_randbelow
+                    a i cells + swap cells a + cells_swap
                 end
             end
         end

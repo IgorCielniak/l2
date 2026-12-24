@@ -45,7 +45,7 @@ word __tz_hms
         1 i @ n @ < if
             a @ i @ + c@ dup 45 == if 2drop -1 i 1 +! else 43 == if i 1 +! end end
         end
-        with sign in
+        let sign in
             a @ n @ i @ __tz_num not if 2drop 0 i @ 0 ret end
             i swap ! 3600 *
             i @ 1 + n @ < if a @ i @ + c@ 58 == else 0 end if
@@ -56,7 +56,7 @@ word __tz_hms
                     i swap ! +
                 end
             end
-            sign @ * i @ 1
+            sign * i @ 1
         end
     end
 end
@@ -77,9 +77,9 @@ end
 #__tz_dotnum [*, addr, len | i] -> [*, value, i' | ok]
 # A '.' at i, then a number.
 word __tz_dotnum
-    with a n i in
-        i @ n @ < if a @ i @ + c@ 46 == else 0 end not if 0 i @ 0 ret end
-        a @ n @ i @ 1 + __tz_num
+    let a n i in
+        i n < if a i + c@ 46 == else 0 end not if 0 i 0 ret end
+        a n i 1 + __tz_num
     end
 end
 
@@ -116,32 +116,32 @@ end
 # [,start[/time],end[/time]]].  An offset there is west of UTC (CET-1 is an
 # hour east).
 word __tz_rule
-    with tz a n in
-        a @ n @ 0 __tz_name
+    let tz a n in
+        a n 0 __tz_name
         dup 0 == if drop 0 ret end
-        a @ n @ rot __tz_hms not if 2drop 0 ret end
+        a n rot __tz_hms not if 2drop 0 ret end
         with i in
-            neg dup tz @ 48 + swap ! tz @ 56 + swap 3600 + !
-            tz @ 64 + 0 !
-            tz @ 40 + 1 !
-            i @ n @ >= if 1 ret end
-            a @ n @ i @ __tz_name
+            neg dup tz 48 + swap ! tz 56 + swap 3600 + !
+            tz 64 + 0 !
+            tz 40 + 1 !
+            i @ n >= if 1 ret end
+            a n i @ __tz_name
             dup i @ == if drop 0 ret end
             i swap !
-            tz @ 64 + 1 !
+            tz 64 + 1 !
             # M3.2.0,M11.1.0 (the US rule) when none is given
-            tz @ 72 + 0 ! tz @ 80 + 3 ! tz @ 88 + 2 ! tz @ 96 + 0 ! tz @ 104 + 7200 !
-            tz @ 112 + 0 ! tz @ 120 + 11 ! tz @ 128 + 1 ! tz @ 136 + 0 ! tz @ 144 + 7200 !
-            i @ n @ < if a @ i @ + c@ 44 != else 0 end if
-                a @ n @ i @ __tz_hms not if 2drop 0 ret end
-                i swap ! neg tz @ 56 + swap !
+            tz 72 + 0 ! tz 80 + 3 ! tz 88 + 2 ! tz 96 + 0 ! tz 104 + 7200 !
+            tz 112 + 0 ! tz 120 + 11 ! tz 128 + 1 ! tz 136 + 0 ! tz 144 + 7200 !
+            i @ n < if a i @ + c@ 44 != else 0 end if
+                a n i @ __tz_hms not if 2drop 0 ret end
+                i swap ! neg tz 56 + swap !
             end
-            i @ n @ >= if 1 ret end
-            a @ i @ + c@ 44 != if 0 ret end
-            tz @ 72 a @ n @ i @ 1 + __tz_date dup 0 < if drop 0 ret end i swap !
-            i @ n @ < if a @ i @ + c@ 44 == else 0 end not if 0 ret end
-            tz @ 112 a @ n @ i @ 1 + __tz_date dup 0 < if drop 0 ret end
-            n @ ==
+            i @ n >= if 1 ret end
+            a i @ + c@ 44 != if 0 ret end
+            tz 72 a n i @ 1 + __tz_date dup 0 < if drop 0 ret end i swap !
+            i @ n < if a i @ + c@ 44 == else 0 end not if 0 ret end
+            tz 112 a n i @ 1 + __tz_date dup 0 < if drop 0 ret end
+            n ==
         end
     end
 end
@@ -149,24 +149,24 @@ end
 #__tz_day [*, tz, field | year] -> [* | days]
 # The day (days_from_civil's count) a transition rule falls on in a year.
 word __tz_day
-    with tz fld y in
-        tz @ fld @ + dup @ swap 8 + @
-        with form v in
-            form @ 0 == if
-                tz @ fld @ + 16 + @ tz @ fld @ + 24 + @
-                with w wd in
-                    y @ v @ 1 days_from_civil
-                    dup weekday wd @ swap - 7 floormod +
-                    w @ 1 - 7 * +
+    let tz fld y in
+        tz fld + dup @ swap 8 + @
+        let form v in
+            form 0 == if
+                tz fld + 16 + @ tz fld + 24 + @
+                let w wd in
+                    y v 1 days_from_civil
+                    dup weekday wd swap - 7 floormod +
+                    w 1 - 7 * +
                     # week 5: the last such weekday of the month
-                    v @ 12 == if y @ 1 + 1 else y @ v @ 1 + end 1 days_from_civil
+                    v 12 == if y 1 + 1 else y v 1 + end 1 days_from_civil
                     while 2dup >= do swap 7 - swap end drop
                 end
-            elif form @ 1 == if
-                y @ 1 1 days_from_civil v @ + 1 -
-                v @ 60 >= y @ 3 1 days_from_civil y @ 2 28 days_from_civil - 2 == and if 1 + end
+            elif form 1 == if
+                y 1 1 days_from_civil v + 1 -
+                v 60 >= y 3 1 days_from_civil y 2 28 days_from_civil - 2 == and if 1 + end
             else
-                y @ 1 1 days_from_civil v @ +
+                y 1 1 days_from_civil v +
             end
         end
     end
@@ -175,21 +175,21 @@ end
 #__tz_rule_offset [*, tz | seconds] -> [* | offset]
 # The offset tz's rule gives a Unix time.
 word __tz_rule_offset
-    with tz t in
-        tz @ 64 + @ not if tz @ 48 + @ ret end
-        tz @ 48 + @ tz @ 56 + @
-        with std dst in
-            t @ std @ + 86400 floordiv civil_from_days 2drop
-            with y in
-                tz @ 72 y @ __tz_day 86400 * tz @ 104 + @ + std @ -
-                tz @ 112 y @ __tz_day 86400 * tz @ 144 + @ + dst @ -
-                with start stop in
-                    start @ stop @ < if
-                        t @ start @ >= t @ stop @ < and
+    let tz t in
+        tz 64 + @ not if tz 48 + @ ret end
+        tz 48 + @ tz 56 + @
+        let std dst in
+            t std + 86400 floordiv civil_from_days 2drop
+            let y in
+                tz 72 y __tz_day 86400 * tz 104 + @ + std -
+                tz 112 y __tz_day 86400 * tz 144 + @ + dst -
+                let start stop in
+                    start stop < if
+                        t start >= t stop < and
                     else
-                        t @ stop @ >= t @ start @ < and not
+                        t stop >= t start < and not
                     end
-                    if dst @ else std @ end
+                    if dst else std end
                 end
             end
         end
@@ -199,24 +199,24 @@ end
 #tz_offset [*, tz | seconds] -> [* | offset]
 # The UTC offset (seconds east) the zone has at a Unix time.
 word tz_offset
-    with tz t in
-        tz @ @ dup 0 == if drop
-            tz @ 40 + @ if tz @ t @ __tz_rule_offset ret end
-            tz @ 32 + @ if tz @ 24 + @ @ else 0 end ret
+    let tz t in
+        tz @ dup 0 == if drop
+            tz 40 + @ if tz t __tz_rule_offset ret end
+            tz 32 + @ if tz 24 + @ @ else 0 end ret
         end
-        with n in
-            tz @ 8 + @
-            with times in
-                t @ times @ @ < if tz @ 24 + @ @ ret end
-                t @ times @ n @ 1 - cells + @ >= tz @ 40 + @ and if tz @ t @ __tz_rule_offset ret end
+        let n in
+            tz 8 + @
+            let times in
+                t times @ < if tz 24 + @ @ ret end
+                t times n 1 - cells + @ >= tz 40 + @ and if tz t __tz_rule_offset ret end
                 # the last transition at or before t
-                0 n @
+                0 n
                 while 2dup swap - 1 > do
                     2dup + 2 /
-                    dup cells times @ + @ t @ <= if rot drop swap else nip end
+                    dup cells times + @ t <= if rot drop swap else nip end
                 end
                 drop
-                tz @ 16 + @ + c@ cells tz @ 24 + @ + @
+                tz 16 + @ + c@ cells tz 24 + @ + @
             end
         end
     end
@@ -242,63 +242,63 @@ word __tz_be32 be32@ dup 2147483648 band if 4294967296 - end end
 # when there is one, and its footer's rule for later times), or 0 when
 # they are not one.
 word tz_from_tzif
-    with a n in
-        n @ 44 < if 0 ret end
-        a @ "TZif" drop 4 memeq not if 0 ret end
-        a @ 4 + c@ 
+    let a n in
+        n 44 < if 0 ret end
+        a "TZif" drop 4 memeq not if 0 ret end
+        a 4 + c@ 
         0 4 0
         with ver p tsize footer in
             ver @ 50 >= if
                 # skip the 32-bit part
-                a @ 32 + __tz_be32 5 * a @ 36 + __tz_be32 6 * + a @ 40 + __tz_be32 +
-                a @ 28 + __tz_be32 8 * + a @ 24 + __tz_be32 + a @ 20 + __tz_be32 + 44 +
+                a 32 + __tz_be32 5 * a 36 + __tz_be32 6 * + a 40 + __tz_be32 +
+                a 28 + __tz_be32 8 * + a 24 + __tz_be32 + a 20 + __tz_be32 + 44 +
                 p swap ! 8 tsize swap !
-                p @ 44 + n @ > if 0 ret end
-                a @ p @ + "TZif" drop 4 memeq not if 0 ret end
+                p @ 44 + n > if 0 ret end
+                a p @ + "TZif" drop 4 memeq not if 0 ret end
             end
-            a @ p @ + 
+            a p @ + 
             dup 20 + __tz_be32 over 24 + __tz_be32 2 pick 28 + __tz_be32
             3 pick 32 + __tz_be32 4 pick 36 + __tz_be32 5 pick 40 + __tz_be32
-            with h isut isstd leap tcnt tycnt ccnt in
-                tcnt @ 0 < tycnt @ 1 < or if 0 ret end
-                h @ 44 +
-                with q in
-                    q @ tcnt @ tsize @ 1 + * + tycnt @ 6 * + ccnt @ +
-                    leap @ tsize @ 4 + * + isstd @ + isut @ +
-                    dup a @ n @ + > if drop 0 ret end
+            let h isut isstd leap tcnt tycnt ccnt in
+                tcnt 0 < tycnt 1 < or if 0 ret end
+                h 44 +
+                let q in
+                    q tcnt tsize @ 1 + * + tycnt 6 * + ccnt +
+                    leap tsize @ 4 + * + isstd + isut +
+                    dup a n + > if drop 0 ret end
                     footer swap !
-                    __TZ_HEAD tcnt @ 9 * + tycnt @ 8 * + halloc
+                    __TZ_HEAD tcnt 9 * + tycnt 8 * + halloc
                     dup __TZ_HEAD memzero
-                    with tz in
-                        tz @ tcnt @ !
-                        tz @ __TZ_HEAD + tz @ 8 + swap !
-                        tz @ __TZ_HEAD + tcnt @ cells + tz @ 16 + swap !
-                        tz @ 16 + @ tcnt @ + tz @ 24 + swap !
-                        tz @ 32 + tycnt @ !
-                        tcnt @ upto
-                            dup tsize @ * q @ +
+                    let tz in
+                        tz tcnt !
+                        tz __TZ_HEAD + tz 8 + swap !
+                        tz __TZ_HEAD + tcnt cells + tz 16 + swap !
+                        tz 16 + @ tcnt + tz 24 + swap !
+                        tz 32 + tycnt !
+                        tcnt upto
+                            dup tsize @ * q +
                             tsize @ 8 == if be64@ else __tz_be32 end
-                            swap cells tz @ 8 + @ + swap !
+                            swap cells tz 8 + @ + swap !
                         end
-                        tcnt @ upto
-                            dup q @ tcnt @ tsize @ * + + c@
-                            dup tycnt @ >= if 2drop tz @ hfree 0 ret end
-                            swap tz @ 16 + @ + swap c!
+                        tcnt upto
+                            dup q tcnt tsize @ * + + c@
+                            dup tycnt >= if 2drop tz hfree 0 ret end
+                            swap tz 16 + @ + swap c!
                         end
-                        tycnt @ upto
-                            dup 6 * q @ + tcnt @ tsize @ 1 + * + __tz_be32
-                            swap cells tz @ 24 + @ + swap !
+                        tycnt upto
+                            dup 6 * q + tcnt tsize @ 1 + * + __tz_be32
+                            swap cells tz 24 + @ + swap !
                         end
                         # the footer: \n rule \n
-                        ver @ 50 >= footer @ a @ n @ + < and if
+                        ver @ 50 >= footer @ a n + < and if
                             footer @ c@ 10 == if
-                                footer @ 1 + a @ n @ + over - 10 index_of_byte
+                                footer @ 1 + a n + over - 10 index_of_byte
                                 dup 0 > if
-                                    tz @ footer @ 1 + rot __tz_rule not if tz @ 40 + 0 ! end
+                                    tz footer @ 1 + rot __tz_rule not if tz 40 + 0 ! end
                                 else drop end
                             end
                         end
-                        tz @
+                        tz
                     end
                 end
             end

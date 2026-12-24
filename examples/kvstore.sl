@@ -44,10 +44,10 @@ word rec_str dup @ swap 8 + @ end
 # A record holding a copy of the string.
 word rec_new
     str_copy 16 halloc
-    with a n r in
-        r @ a @ !
-        r @ 8 + n @ !
-        r @
+    let a n r in
+        r a !
+        r 8 + n !
+        r
     end
 end
 
@@ -123,8 +123,8 @@ end
 #set_line [*, addr, len | k] -> [*]
 # A KEY=VALUE line, with its '=' at k: sets the entry.
 word set_line
-    with a n k in
-        a @ k @ a @ k @ + 1 + n @ k @ - 1 - kv_set
+    let a n k in
+        a k a k + 1 + n k - 1 - kv_set
     end
 end
 
@@ -151,9 +151,9 @@ word word_at
     ltrim 2dup 32 index_of_byte dup 0 < if
         drop 2dup + 0 2swap                      # rest is empty
     else
-        with a n k in
-            a @ k @ + 1 + n @ k @ - 1 - ltrim    # rest
-            a @ k @                              # word
+        let a n k in
+            a k + 1 + n k - 1 - ltrim    # rest
+            a k                              # word
         end
     end
 end

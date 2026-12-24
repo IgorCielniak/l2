@@ -70,13 +70,13 @@ word eval-host-prebuild
     __eh_exe @ if ret end
     compiler-path exists? not lib-so exists? not or if ret end
     "eval_host.sl" eval-host-source write-scratch
-    with p pn in
+    let p pn in
         "eval_host" scratch-path
-        with e en in
-            l2s p @ pn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg
+        let e en in
+            l2s p pn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache" cmd_arg
             "-l" cmd_arg lib-so cmd_arg "-l" cmd_arg "c" cmd_arg run
             code 0 == if
-                e @ en @ __eh_exen! __eh_exe!
+                e en __eh_exen! __eh_exe!
             else
                 out+err __eh_logn! __eh_log!
             end

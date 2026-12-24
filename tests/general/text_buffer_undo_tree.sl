@@ -15,37 +15,37 @@ global base
 
 word main
     "" tb_from
-    with tb in
-        tb @ tb_undo_seq base!
-        tb @ 0 "a" tb_insert         # 1: a
-        tb @ 1 "b" tb_insert         # 2: ab
-        tb @ tb_undo drop            # back to a
-        tb @ 1 "c" tb_insert         # 3: ac (another branch)
-        tb @ show
+    let tb in
+        tb tb_undo_seq base!
+        tb 0 "a" tb_insert         # 1: a
+        tb 1 "b" tb_insert         # 2: ab
+        tb tb_undo drop            # back to a
+        tb 1 "c" tb_insert         # 3: ac (another branch)
+        tb show
         # (g-: the change before, on the other branch)
-        tb @ -1 tb_undo_step puti cr tb @ show
-        tb @ -1 tb_undo_step drop tb @ show
-        tb @ -1 tb_undo_step drop tb @ show
-        tb @ -1 tb_undo_step puti cr
+        tb -1 tb_undo_step puti cr tb show
+        tb -1 tb_undo_step drop tb show
+        tb -1 tb_undo_step drop tb show
+        tb -1 tb_undo_step puti cr
         # (g+ back up through both branches)
-        tb @ 1 tb_undo_step drop tb @ show
-        tb @ 1 tb_undo_step drop tb @ show
-        tb @ 1 tb_undo_step drop tb @ show
-        tb @ 1 tb_undo_step puti cr
+        tb 1 tb_undo_step drop tb show
+        tb 1 tb_undo_step drop tb show
+        tb 1 tb_undo_step drop tb show
+        tb 1 tb_undo_step puti cr
         # (straight to a change by its number, and to the start)
-        tb @ base @ 2 + tb_undo_goto drop tb @ show
-        tb @ base @ tb_undo_goto drop tb @ show
-        tb @ base @ 99 + tb_undo_goto puti cr
+        tb base @ 2 + tb_undo_goto drop tb show
+        tb base @ tb_undo_goto drop tb show
+        tb base @ 99 + tb_undo_goto puti cr
         # (the leaves: the last change of each branch, oldest first)
-        tb @ tb_undo_leaves
-        with ls in
-            ls @ da_len 3 / upto
-                3 * dup ls @ swap da_get base @ - puti 32 putc ls @ swap 1 + da_get puti cr
+        tb tb_undo_leaves
+        let ls in
+            ls da_len 3 / upto
+                3 * dup ls swap da_get base @ - puti 32 putc ls swap 1 + da_get puti cr
             end
-            ls @ da_free
+            ls da_free
         end
-        tb @ base @ 3 + tb_undo_time 0 > puti cr
-        tb @ tb_free
+        tb base @ 3 + tb_undo_time 0 > puti cr
+        tb tb_free
     end
     0
 end

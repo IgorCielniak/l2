@@ -5,9 +5,9 @@ import hash.sl
 
 #show_sha512 [*, addr | len] -> [*]
 word show_sha512
-    128 alloc with out in
-        out @ sha512_hex puts
-        out @ 128 free
+    128 alloc let out in
+        out sha512_hex puts
+        out 128 free
     end
 end
 
@@ -24,14 +24,14 @@ word main
     "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu" show_sha512
     # one million 'a's in 1000-byte pieces
     SHA512_CTX_SIZE alloc 1000 alloc 64 alloc
-    with ctx buf dg in
-        buf @ 1000 97 memset drop
-        ctx @ sha512_init drop
-        1000 for ctx @ buf @ 1000 sha512_update drop end
-        ctx @ dg @ sha512_final
-        dg @ 64 128 alloc dup >r hex_encode puts
+    let ctx buf dg in
+        buf 1000 97 memset drop
+        ctx sha512_init drop
+        1000 for ctx buf 1000 sha512_update drop end
+        ctx dg sha512_final
+        dg 64 128 alloc dup >r hex_encode puts
         r> 128 free
-        dg @ 64 free buf @ 1000 free ctx @ SHA512_CTX_SIZE free
+        dg 64 free buf 1000 free ctx SHA512_CTX_SIZE free
     end
     # every length 0..129 (the length as the seed), xored; and a seed
     256 alloc 0 0

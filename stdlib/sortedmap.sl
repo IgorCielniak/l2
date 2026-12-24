@@ -60,10 +60,10 @@ word sm_node_next 24 + @ end
 #sm_new_cmp [* | cmp] -> [* | sm]
 # An empty map ordered by the comparison quotation cmp (0: signed integers).
 word sm_new_cmp
-    with cmp in
+    let cmp in
         SM_SIZE halloc
         dup SM_SIZE memzero
-        dup 8 + cmp @ !
+        dup 8 + cmp !
         dup 16 + 0x2545f4914f6cdd1d !
         dup 24 + 1 !
         SM_MAX_LEVEL 3 + 8 * halloc
@@ -104,16 +104,16 @@ end
 # Records the last node before key on each level in the map's scratch
 # cells, and leaves the first node whose key is >= key (or 0).
 word __sm_search
-    with s k in
-        s @ 32 + @ s @ 24 + @ 1 - with x lvl in
+    let s k in
+        s 32 + @ s 24 + @ 1 - with x lvl in
             while lvl @ 0 >= do
                 begin
                     x @ 24 + lvl @ 8 * + @
                     dup 0 == if drop break end
-                    dup @ k @ s @ __sm_cmp 0 < not if drop break end
+                    dup @ k s __sm_cmp 0 < not if drop break end
                     x swap !
                 again
-                s @ 40 + lvl @ 8 * + x @ !
+                s 40 + lvl @ 8 * + x @ !
                 lvl lvl @ 1 - !
             end
             x @ 24 + @
@@ -134,49 +134,49 @@ end
 #sm_set [*, sm, key | value] -> [* | sm]
 # Sets the value of key, adding the entry when the key is new.
 word sm_set
-    with s k v in
-        s @ k @ __sm_search
-        s @ over k @ __sm_is_key if
-            8 + v @ !
+    let s k v in
+        s k __sm_search
+        s over k __sm_is_key if
+            8 + v !
         else
             drop
-            s @ __sm_height with h in
+            s __sm_height let h in
                 # levels above the ones in use start at the head
-                h @ s @ 24 + @ > if
-                    s @ 24 + @ while dup h @ < do
-                        s @ 40 + over 8 * + s @ 32 + @ !
+                h s 24 + @ > if
+                    s 24 + @ while dup h < do
+                        s 40 + over 8 * + s 32 + @ !
                         1 +
                     end drop
-                    s @ 24 + h @ !
+                    s 24 + h !
                 end
-                h @ 3 + 8 * halloc with node in
-                    node @ k @ !
-                    node @ 8 + v @ !
-                    node @ 16 + h @ !
-                    0 while dup h @ < do
+                h 3 + 8 * halloc let node in
+                    node k !
+                    node 8 + v !
+                    node 16 + h !
+                    0 while dup h < do
                         # link the node after the recorded node on level i
-                        s @ 40 + over 8 * + @ 24 + over 8 * +
-                        node @ 24 + 2 pick 8 * + over @ !
-                        node @ !
+                        s 40 + over 8 * + @ 24 + over 8 * +
+                        node 24 + 2 pick 8 * + over @ !
+                        node !
                         1 +
                     end drop
                 end
-                s @ dup @ 1 + !
+                s dup @ 1 + !
             end
         end
-        s @
+        s
     end
 end
 
 #sm_get [*, sm | key] -> [*, sm, value | found]
 # The value of key and 1, or 0 0 when the key is absent.
 word sm_get
-    with s k in
-        s @ k @ __sm_search
-        s @ over k @ __sm_is_key if
-            s @ swap 8 + @ 1
+    let s k in
+        s k __sm_search
+        s over k __sm_is_key if
+            s swap 8 + @ 1
         else
-            drop s @ 0 0
+            drop s 0 0
         end
     end
 end
@@ -190,25 +190,25 @@ end
 #sm_remove [*, sm | key] -> [*, sm | deleted]
 # Removes key's entry; deleted is 1 when there was one.
 word sm_remove
-    with s k in
-        s @ k @ __sm_search
-        s @ over k @ __sm_is_key if
-            with node in
-                0 while dup node @ 16 + @ < do
-                    s @ 40 + over 8 * + @ 24 + over 8 * +
-                    node @ 24 + 2 pick 8 * + @ !
+    let s k in
+        s k __sm_search
+        s over k __sm_is_key if
+            let node in
+                0 while dup node 16 + @ < do
+                    s 40 + over 8 * + @ 24 + over 8 * +
+                    node 24 + 2 pick 8 * + @ !
                     1 +
                 end drop
-                node @ hfree
+                node hfree
             end
             # drop the top levels that became empty
-            while s @ 24 + @ 1 > s @ 32 + @ 24 + s @ 24 + @ 1 - 8 * + @ 0 == and do
-                s @ 24 + dup @ 1 - !
+            while s 24 + @ 1 > s 32 + @ 24 + s 24 + @ 1 - 8 * + @ 0 == and do
+                s 24 + dup @ 1 - !
             end
-            s @ dup @ 1 - !
-            s @ 1
+            s dup @ 1 - !
+            s 1
         else
-            drop s @ 0
+            drop s 0
         end
     end
 end
@@ -220,8 +220,8 @@ word sm_first 32 + @ 24 + @ end
 #sm_last [* | sm] -> [* | node]
 # The entry with the largest key, or 0 when the map is empty.
 word sm_last
-    with s in
-        s @ 32 + @ s @ 24 + @ 1 -
+    let s in
+        s 32 + @ s 24 + @ 1 -
         while dup 0 >= do
             while over 24 + over 8 * + @ 0 != do
                 swap 24 + over 8 * + @ swap
@@ -229,7 +229,7 @@ word sm_last
             1 -
         end
         drop
-        dup s @ 32 + @ == if drop 0 end
+        dup s 32 + @ == if drop 0 end
     end
 end
 
@@ -240,20 +240,20 @@ word sm_lower __sm_search end
 #sm_upper [*, sm | key] -> [* | node]
 # The first entry whose key is > key, or 0.
 word sm_upper
-    with s k in
-        s @ k @ __sm_search
-        s @ over k @ __sm_is_key if sm_node_next end
+    let s k in
+        s k __sm_search
+        s over k __sm_is_key if sm_node_next end
     end
 end
 
 #sm_floor [*, sm | key] -> [* | node]
 # The last entry whose key is <= key, or 0.
 word sm_floor
-    with s k in
-        s @ k @ __sm_search
-        s @ over k @ __sm_is_key not if
-            drop s @ 40 + @
-            dup s @ 32 + @ == if drop 0 end
+    let s k in
+        s k __sm_search
+        s over k __sm_is_key not if
+            drop s 40 + @
+            dup s 32 + @ == if drop 0 end
         end
     end
 end

@@ -63,40 +63,40 @@ end
 #round [* | i] -> [*]
 # One round of checks with the thread's number i.
 word round
-    with i in
+    let i in
         # numbers to text
-        i @ 1000 * 7 + int>str
-        2dup parse_int swap i @ 1000 * 7 + == and check 2drop
-        i @ 12345 + uint>str parse_int swap i @ 12345 + == and check
+        i 1000 * 7 + int>str
+        2dup parse_int swap i 1000 * 7 + == and check 2drop
+        i 12345 + uint>str parse_int swap i 12345 + == and check
         # list literals, nested
-        [ i @ [ 1 2 i @ ] 3 ] dup arr_len 3 == check
-        dup 1 arr_get 2 arr_get i @ == check
+        [ i [ 1 2 i ] 3 ] dup arr_len 3 == check
+        dup 1 arr_get 2 arr_get i == check
         dup 1 arr_get arr_free
-        dup 0 arr_get i @ == check arr_free
+        dup 0 arr_get i == check arr_free
         # try and throw
-        try i @ throw catch i @ == check end
+        try i throw catch i == check end
         # defer
-        8 halloc dup 0 ! with c in c @ deferred c @ @ 10 == check c @ hfree end
+        8 halloc dup 0 ! let c in c deferred c @ 10 == check c hfree end
         # generators
         10 gen_sum 45 == check
         # an async scheduler
-        4 sched_new 8 halloc dup 0 ! with s c in
-            s @ &task_add c @ sched_spawn_arg drop
-            s @ &task_add c @ sched_spawn_arg drop
-            s @ sched_run drop
-            c @ @ 6 == check
-            s @ sched_free c @ hfree
+        4 sched_new 8 halloc dup 0 ! let s c in
+            s &task_add c sched_spawn_arg drop
+            s &task_add c sched_spawn_arg drop
+            s sched_run drop
+            c @ 6 == check
+            s sched_free c hfree
         end
         # regex
-        i @ int>str "^[0-9]+$" regex_matches? check
+        i int>str "^[0-9]+$" regex_matches? check
         # floats
-        i @ int>float 0.5 f+ f>str
+        i int>float 0.5 f+ f>str
         drop c@ '0' >= check
         # the heaps
-        64 halloc dup i @ ! dup @ i @ == check hfree
-        40 slab_alloc dup i @ ! dup @ i @ == check slab_free
+        64 halloc dup i ! dup @ i == check hfree
+        40 slab_alloc dup i ! dup @ i == check slab_free
         # sha256 of the number's text
-        i @ int>str 64 halloc dup >r sha256_hex nip 64 == check r> hfree
+        i int>str 64 halloc dup >r sha256_hex nip 64 == check r> hfree
     end
 end
 

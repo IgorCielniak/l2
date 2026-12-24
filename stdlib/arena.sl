@@ -88,17 +88,17 @@ word arena_new_heap 1 swap __arena_new end
 # Starts a new chunk with room for size bytes (from where the arena's
 # chunks come): 1, or 0 when there is no memory for it.
 word __arena_grow
-    with a n in
-        a @ @ 8 + @ 1 band
+    let a n in
+        a @ 8 + @ 1 band
         dup if 15 else 4095 end
-        n @ 16 + a @ 24 + @ max + over if -16 else -4096 end band
-        with h cs in
-            h @ cs @ __arena_chunk
+        n 16 + a 24 + @ max + over if -16 else -4096 end band
+        let h cs in
+            h cs __arena_chunk
             dup 0 != if
-                dup a @ @ !
-                a @ over !
-                a @ 8 + over 16 + !
-                a @ 16 + swap cs @ + !
+                dup a @ !
+                a over !
+                a 8 + over 16 + !
+                a 16 + swap cs + !
                 1
             end
         end
@@ -124,15 +124,15 @@ end
 # size bytes at an address that is a multiple of align (a power of two);
 # 0 as for arena_alloc.
 word arena_alloc_aligned
-    with a n al in
-        n @ 0 < n @ 4611686018427387904 > or if 0 ret end
-        a @ 8 + @ al @ 1 - + al @ neg band
-        dup n @ + a @ 16 + @ u> if
+    let a n al in
+        n 0 < n 4611686018427387904 > or if 0 ret end
+        a 8 + @ al 1 - + al neg band
+        dup n + a 16 + @ u> if
             drop
-            a @ n @ al @ + __arena_grow not if 0 ret end
-            a @ 8 + @ al @ 1 - + al @ neg band
+            a n al + __arena_grow not if 0 ret end
+            a 8 + @ al 1 - + al neg band
         end
-        a @ 8 + over n @ + 7 + -8 band !
+        a 8 + over n + 7 + -8 band !
     end
 end
 
@@ -146,11 +146,11 @@ end
 # A NUL-terminated copy of the string in the arena (0 0 when there is no
 # memory for it).
 word arena_strdup
-    with a p n in
-        a @ n @ 1 + arena_alloc
+    let a p n in
+        a n 1 + arena_alloc
         dup 0 == if 0 else
-            dup p @ n @ memcpy + 0 c!
-            n @
+            dup p n memcpy + 0 c!
+            n
         end
     end
 end
@@ -163,31 +163,31 @@ word arena_mark 8 + @ end
 # Frees everything allocated since arena_mark gave mark (on this arena,
 # after the last reset), unmapping the chunks started since.
 word arena_release
-    with a m in
+    let a m in
         begin
             # (a chunk's allocations start 16 bytes in: a mark at its very
             # start is the end of another)
-            a @ @ 16 + m @ u<= m @ a @ 16 + @ u<= and if break end
-            a @ @ dup @ swap __arena_chunk_free
-            dup a @ swap !
-            dup __arena_chunk_size + a @ 16 + swap !
+            a @ 16 + m u<= m a 16 + @ u<= and if break end
+            a @ dup @ swap __arena_chunk_free
+            dup a swap !
+            dup __arena_chunk_size + a 16 + swap !
         again
-        a @ 8 + m @ !
+        a 8 + m !
     end
 end
 
 #arena_reset [* | arena] -> [* | arena]
 # Frees every allocation, unmapping all chunks but the first.
 word arena_reset
-    with a in
-        a @ @
-        while dup a @ 16 - != do
+    let a in
+        a @
+        while dup a 16 - != do
             dup @ swap __arena_chunk_free
         end
-        a @ swap !
-        a @ 8 + a @ 32 + !
-        a @ 16 + a @ 16 - dup __arena_chunk_size + !
-        a @
+        a swap !
+        a 8 + a 32 + !
+        a 16 + a 16 - dup __arena_chunk_size + !
+        a
     end
 end
 
@@ -210,11 +210,11 @@ end
 # The block made new bytes: itself when it is big enough, else a new one with
 # the old bytes (0 when there is no memory); the old one stays in the arena.
 word __arena_realloc
-    with p o n a in
-        n @ o @ <= if p @ ret end
-        a @ n @ arena_alloc
+    let p o n a in
+        n o <= if p ret end
+        a n arena_alloc
         dup 0 == if ret end
-        dup p @ o @ memcpy 2drop
+        dup p o memcpy 2drop
     end
 end
 

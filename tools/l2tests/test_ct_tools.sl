@@ -45,10 +45,10 @@ end
 # Whether the string is not empty and each byte is a digit or the byte
 # EXTRA (0 for none).
 word digits?
-    with a n x in
-        n @ 0 == if 0 ret end
-        1 n @ upto
-            a @ + c@ dup is_digit? swap x @ == or and
+    let a n x in
+        n 0 == if 0 ret end
+        1 n upto
+            a + c@ dup is_digit? swap x == or and
         end
     end
 end
@@ -61,13 +61,13 @@ word profile-calls
     with sl found in
         sl @ strlist_len upto
             sl @ swap strlist_get
-            with l ln in
-                ln @ 0 > if l @ c@ is_space? else 0 end if
-                    l @ ln @ split_ws
-                    with w in
-                        w @ strlist_len 3 == if
-                            w @ 0 strlist_get 0 digits? w @ 1 strlist_get '.' digits? and if
-                                w @ 2 strlist_get "=" str_cat w @ 0 strlist_get str_cat
+            let l ln in
+                ln 0 > if l c@ is_space? else 0 end if
+                    l ln split_ws
+                    let w in
+                        w strlist_len 3 == if
+                            w 0 strlist_get 0 digits? w 1 strlist_get '.' digits? and if
+                                w 2 strlist_get "=" str_cat w 0 strlist_get str_cat
                                 found @ -rot strlist_push found swap !
                             end
                         end

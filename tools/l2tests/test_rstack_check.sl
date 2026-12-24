@@ -11,14 +11,14 @@ import ./support.sl
 # Compiles the source with --check-rstack: the return stack warnings, in
 # order.
 word rstack-warnings
-    with s sn in
-        l2s s @ sn @ cmd_arg "-o" cmd_arg s @ sn @ ".out" str_cat cmd_arg
+    let s sn in
+        l2s s sn cmd_arg "-o" cmd_arg s sn ".out" str_cat cmd_arg
         "--check-rstack --no-cache" args run
         out+err lines
-        with sl in
+        let sl in
             strlist_new
-            sl @ strlist_len for
-                sl @ sl @ strlist_len r@ - strlist_get
+            sl strlist_len for
+                sl sl strlist_len r@ - strlist_get
                 2dup "warning: return stack" starts_with? if strlist_push else 2drop end
             end
         end
@@ -32,13 +32,13 @@ word modules
     with sl in
         "libs" "stdlib"
         2 for
-            with dir dirn in
-                dir @ dirn @ root-path listdir
-                with dl in
-                    dl @ dl_len for
-                        dl @ dl @ dl_len r@ - dl_name
+            let dir dirn in
+                dir dirn root-path listdir
+                let dl in
+                    dl dl_len for
+                        dl dl dl_len r@ - dl_name
                         2dup ".sl" ends_with? if
-                            dir @ dirn @ "/" str_cat 2swap str_cat sl @ -rot strlist_push sl swap !
+                            dir dirn "/" str_cat 2swap str_cat sl @ -rot strlist_push sl swap !
                         else 2drop end
                     end
                 end
@@ -51,9 +51,9 @@ end
 #show [* | sl] -> [*, addr | len]
 # The list's strings, a line each (a new string).
 word show
-    with sl in
-        "" sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get str_cat "\n" str_cat
+    let sl in
+        "" sl strlist_len for
+            sl sl strlist_len r@ - strlist_get str_cat "\n" str_cat
         end
     end
 end
@@ -62,18 +62,18 @@ end
 @timeout 600000
 test-each "stdlib and libs are clean" ( 0 ) ( 1 )
     modules
-    with shard sl in
-        sl @ strlist_len 40 assert>
-        sl @ strlist_len for
-            sl @ strlist_len r@ -
-            dup 2 % shard @ == if
-                sl @ swap strlist_get
-                with m mn in
-                    m @ mn @ path_dir path_base "_" str_cat m @ mn @ path_stem str_cat ".sl" str_cat
-                    "import stdlib.sl\nimport " m @ mn @ str_cat "\nword main 0 end\n" str_cat write-scratch
+    let shard sl in
+        sl strlist_len 40 assert>
+        sl strlist_len for
+            sl strlist_len r@ -
+            dup 2 % shard == if
+                sl swap strlist_get
+                let m mn in
+                    m mn path_dir path_base "_" str_cat m mn path_stem str_cat ".sl" str_cat
+                    "import stdlib.sl\nimport " m mn str_cat "\nword main 0 end\n" str_cat write-scratch
                     rstack-warnings show
                     # a module with warnings is named before them
-                    dup if m @ mn @ ":\n" str_cat 2swap str_cat end
+                    dup if m mn ":\n" str_cat 2swap str_cat end
                     "" assert-str=
                 end
             else drop end

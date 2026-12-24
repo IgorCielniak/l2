@@ -200,34 +200,34 @@ end
 # A side's tree and compiler from its options (--old and --old-cc, or
 # --new and --new-cc).
 word side-of
-    with ap sa sn ca cn in
-        ap @ sa @ sn @ ap_get
-        with va vn have in
-            ap @ ca @ cn @ ap_get
-            with xa xn xcc in
-                have @ not if
-                    xcc @ not if "--" sa @ sn @ str_cat " is required (a tree or a compiler)" str_cat usage-error end
-                    ap @ tree-option xa @ xn @ abs-exe ret
+    let ap sa sn ca cn in
+        ap sa sn ap_get
+        let va vn have in
+            ap ca cn ap_get
+            let xa xn xcc in
+                have not if
+                    xcc not if "--" sa sn str_cat " is required (a tree or a compiler)" str_cat usage-error end
+                    ap tree-option xa xn abs-exe ret
                 end
-                va @ vn @ is_dir? if
-                    va @ vn @ abs-dir
-                    xcc @ if
-                        xa @ xn @ abs-exe
+                va vn is_dir? if
+                    va vn abs-dir
+                    xcc if
+                        xa xn abs-exe
                     else
                         2dup "selfhost/l2s" path_join
                         2dup is_file? not if
                             "no compiler at " 2swap str_cat " (build it, or name one with --" str_cat
-                            ca @ cn @ str_cat ")" str_cat usage-error
+                            ca cn str_cat ")" str_cat usage-error
                         end
                         abs-exe
                     end
                     ret
                 end
-                xcc @ if
-                    "--" sa @ sn @ str_cat " names a compiler: --" str_cat ca @ cn @ str_cat
+                xcc if
+                    "--" sa sn str_cat " names a compiler: --" str_cat ca cn str_cat
                     " pairs one with a tree" str_cat usage-error
                 end
-                ap @ tree-option va @ vn @ abs-exe
+                ap tree-option va vn abs-exe
             end
         end
     end
@@ -235,9 +235,9 @@ end
 
 #set-sides [* | ap] -> [*]
 word set-sides
-    with ap in
-        ap @ "old" "old-cc" side-of g_cc0n! g_cc0! g_root0n! g_root0!
-        ap @ "new" "new-cc" side-of g_cc1n! g_cc1! g_root1n! g_root1!
+    let ap in
+        ap "old" "old-cc" side-of g_cc0n! g_cc0! g_root0n! g_root0!
+        ap "new" "new-cc" side-of g_cc1n! g_cc1! g_root1n! g_root1!
     end
 end
 
@@ -263,8 +263,8 @@ word k-build Build.size * g_builds @ + end
 # A directory that holds no programs: the corpus's import helpers,
 # Python's caches, hidden ones.
 word skip-dir?
-    with a n in
-        a @ n @ "import_helpers" streq a @ n @ "__pycache__" streq or a @ n @ "." starts_with? or
+    let a n in
+        a n "import_helpers" streq a n "__pycache__" streq or a n "." starts_with? or
     end
 end
 
@@ -282,28 +282,28 @@ word find-sl
         r @ rn @ d @ dn @ path_join
         with fa fn in fa @ fn @ listdir fa @ fn @ str_free end
         dup 0 < if drop sl @ ret end
-        with dl in
-            dl @ dl_len upto
-                dl @ swap dl_name
-                with na nn in
-                    d @ dn @ na @ nn @ path_join
-                    with p pn in
-                        r @ rn @ p @ pn @ dir-entry? if
-                            nested @ na @ nn @ skip-dir? not and if
-                                sl @ r @ rn @ p @ pn @ 1 find-sl sl swap !
+        let dl in
+            dl dl_len upto
+                dl swap dl_name
+                let na nn in
+                    d @ dn @ na nn path_join
+                    let p pn in
+                        r @ rn @ p pn dir-entry? if
+                            nested @ na nn skip-dir? not and if
+                                sl @ r @ rn @ p pn 1 find-sl sl swap !
                             end
-                            p @ pn @ str_free
+                            p pn str_free
                         else
-                            na @ nn @ ".sl" ends_with? if
-                                sl @ p @ pn @ strlist_push sl swap !
+                            na nn ".sl" ends_with? if
+                                sl @ p pn strlist_push sl swap !
                             else
-                                p @ pn @ str_free
+                                p pn str_free
                             end
                         end
                     end
                 end
             end
-            dl @ dl_free
+            dl dl_free
             sl @
         end
     end
@@ -331,11 +331,11 @@ end
 #strip-root [*, path, path_len, root | root_len] -> [*, addr, len | flag]
 # PATH relative to ROOT when it is in it (1), else PATH (0).
 word strip-root
-    with p pn r rn in
-        p @ pn @ r @ rn @ starts_with? pn @ rn @ > and if
-            p @ rn @ + c@ '/' == if p @ rn @ + 1 + pn @ rn @ - 1 - 1 ret end
+    let p pn r rn in
+        p pn r rn starts_with? pn rn > and if
+            p rn + c@ '/' == if p rn + 1 + pn rn - 1 - 1 ret end
         end
-        p @ pn @ 0
+        p pn 0
     end
 end
 
@@ -385,11 +385,11 @@ word uniq
     strlist_sort strlist_new
     with sl out in
         sl @ strlist_len upto
-            with i in
-                sl @ i @ strlist_get
-                with a n in
-                    i @ 0 == if 1 else sl @ i @ 1 - strlist_get a @ n @ streq not end
-                    if out @ a @ n @ strlist_push out swap ! end
+            let i in
+                sl @ i strlist_get
+                let a n in
+                    i 0 == if 1 else sl @ i 1 - strlist_get a n streq not end
+                    if out @ a n strlist_push out swap ! end
                 end
             end
         end
@@ -401,10 +401,10 @@ end
 # The programs the command line names, else the default set of each
 # tree; sorted.
 word program-set
-    with ap in
+    let ap in
         strlist_new
-        ap @ ap_pos_len 0 > if
-            ap @ ap_pos_len upto ap @ swap ap_pos add-named end
+        ap ap_pos_len 0 > if
+            ap ap_pos_len upto ap swap ap_pos add-named end
         else
             g_root0 @ g_root0n @ default-set
             g_root0 @ g_root0n @ g_root1 @ g_root1n @ streq not if g_root1 @ g_root1n @ default-set end
@@ -422,13 +422,13 @@ end
 # the program, stops before the assembly, or is given already), 2 for one
 # left out with the value after it.
 word dropped-arg
-    with a n in
-        a @ n @ "-o" streq a @ n @ "--temp-dir" streq or a @ n @ "--events-stream" streq or
-        a @ n @ "--ct-argv" streq or if 2 ret end
-        a @ n @ "--check" streq a @ n @ "--no-artifact" streq or a @ n @ "--script" streq or
-        a @ n @ "--ct-run-main" streq or a @ n @ "--run" streq or a @ n @ "--leak-check" streq or
-        a @ n @ "--emit-asm" streq or a @ n @ "--no-cache" streq or a @ n @ "--dbg" streq or
-        a @ n @ "--watch" streq or a @ n @ "--repl" streq or
+    let a n in
+        a n "-o" streq a n "--temp-dir" streq or a n "--events-stream" streq or
+        a n "--ct-argv" streq or if 2 ret end
+        a n "--check" streq a n "--no-artifact" streq or a n "--script" streq or
+        a n "--ct-run-main" streq or a n "--run" streq or a n "--leak-check" streq or
+        a n "--emit-asm" streq or a n "--no-cache" streq or a n "--dbg" streq or
+        a n "--watch" streq or a n "--repl" streq or
     end
 end
 
@@ -444,13 +444,13 @@ word meta-args
             n @ swap json_at
             dup json_type JSON_STRING == if
                 json_str
-                with a an in
+                let a an in
                     skip @ if
                         skip 0 !
                     else
-                        a @ an @ dropped-arg
+                        a an dropped-arg
                         dup 2 == if skip 1 ! end
-                        0 == if sl @ a @ an @ str_copy strlist_push sl swap ! end
+                        0 == if sl @ a an str_copy strlist_push sl swap ! end
                     end
                 end
             else
@@ -479,9 +479,9 @@ word meta-env
         e @ 0 == if sl @ ret end
         e @ json_type JSON_OBJECT != if sl @ ret end
         e @ json_len upto
-            with k in
-                sl @ e @ k @ json_key_at str_copy strlist_push
-                e @ k @ json_at env-value strlist_push sl swap !
+            let k in
+                sl @ e @ k json_key_at str_copy strlist_push
+                e @ k json_at env-value strlist_push sl swap !
             end
         end
         sl @
@@ -511,23 +511,23 @@ word read-meta
             b @ Build.found@ not if ret end
             i @ prog-path ".sl" ends_with? not if ret end
             s @ side-root i @ prog-path meta-path
-            with ma mn in ma @ mn @ file_read ma @ mn @ str_free end
+            let ma mn in ma mn file_read ma mn str_free end
             not if 2drop ret end
-            with ta tn in
-                ta @ tn @ json_parse
-                with m in
-                    m @ if
-                        m @ json_type JSON_OBJECT == if
-                            b @ m @ "compile_args" json_get meta-args Build.cargs!
-                            b @ m @ "env" json_get meta-env Build.env!
-                            m @ "skip" json_get
+            let ta tn in
+                ta tn json_parse
+                let m in
+                    m if
+                        m json_type JSON_OBJECT == if
+                            b @ m "compile_args" json_get meta-args Build.cargs!
+                            b @ m "env" json_get meta-env Build.env!
+                            m "skip" json_get
                             dup if dup json_type JSON_BOOL == if json_bool else drop 0 end end
                             b @ swap Build.skip!
                         end
-                        m @ json_free
+                        m json_free
                     end
                 end
-                ta @ tn @ str_free
+                ta tn str_free
             end
         end
     end
@@ -540,8 +540,8 @@ end
 #build-dir [*, i | s] -> [*, addr | len]
 # Where side s builds program i: TMP/SIDE/PATH (a new string).
 word build-dir
-    with i s in
-        s @ side-dir 2dup i @ prog-path path_join 2swap str_free
+    let i s in
+        s side-dir 2dup i prog-path path_join 2swap str_free
     end
 end
 
@@ -549,7 +549,7 @@ end
 # A file in the build's directory (a new string).
 word in-build-dir
     2swap build-dir
-    with na nn da dn in da @ dn @ na @ nn @ path_join da @ dn @ str_free end
+    let na nn da dn in da dn na nn path_join da dn str_free end
 end
 
 #mode-log [* | mode] -> [*, addr | len]
@@ -565,21 +565,21 @@ word log-path mode-log in-build-dir end
 #arg-free [*, cmd, addr | len] -> [* | cmd]
 # Adds the argument and frees the string.
 word arg-free
-    with a n in a @ n @ cmd_arg a @ n @ str_free end
+    let a n in a n cmd_arg a n str_free end
 end
 
 #args-push [*, cmd | sl] -> [* | cmd]
 # Adds the list's strings as arguments.
 word args-push
-    with sl in
-        sl @ strlist_len upto sl @ swap strlist_get cmd_arg end
+    let sl in
+        sl strlist_len upto sl swap strlist_get cmd_arg end
     end
 end
 
 #opt-level? [*, addr | len] -> [* | flag]
 # -O1, -O2, -O3 (not -O0).
 word opt-level?
-    with a n in a @ n @ "-O" starts_with? a @ n @ "-O0" streq not and end
+    let a n in a n "-O" starts_with? a n "-O0" streq not and end
 end
 
 #flags-push [*, cmd | cargs] -> [* | cmd]
@@ -587,11 +587,11 @@ end
 # program (the compiler refuses both; l2test leaves them out too).
 word flags-push
     "--fast-build" strlist_has?
-    with fast in
+    let fast in
         g_flags @ strlist_len upto
             g_flags @ swap strlist_get
-            with a n in
-                fast @ a @ n @ opt-level? and not if a @ n @ cmd_arg end
+            let a n in
+                fast a n opt-level? and not if a n cmd_arg end
             end
         end
     end
@@ -600,10 +600,10 @@ end
 #env-push [*, cmd | sl] -> [* | cmd]
 # Sets the environment variables of the list (NAME, value, ...).
 word env-push
-    with sl in
-        sl @ strlist_len 2 / upto
+    let sl in
+        sl strlist_len 2 / upto
             2 *
-            with k in sl @ k @ strlist_get sl @ k @ 1 + strlist_get cmd_env end
+            let k in sl k strlist_get sl k 1 + strlist_get cmd_env end
         end
     end
 end
@@ -617,19 +617,19 @@ end
 #build-cmd [*, i | s] -> [* | cmd]
 # Side s's compiler on program i, in its mode (see the top of the file).
 word build-cmd
-    with i s in
-        i @ s @ build
-        with b in
-            s @ side-cc cmd_new
-            i @ prog-path cmd_arg
-            "--emit-asm" cmd_arg "-o" cmd_arg i @ s @ "out.asm" in-build-dir arg-free
-            "--no-cache" cmd_arg "--temp-dir" cmd_arg i @ s @ "tmp" in-build-dir arg-free
-            b @ Build.mode@ mode-args
-            b @ Build.cargs@ args-push
-            b @ Build.cargs@ flags-push
-            s @ side-build cmd_cwd
-            "L2_ROOT" s @ side-build cmd_env
-            b @ Build.env@ env-push
+    let i s in
+        i s build
+        let b in
+            s side-cc cmd_new
+            i prog-path cmd_arg
+            "--emit-asm" cmd_arg "-o" cmd_arg i s "out.asm" in-build-dir arg-free
+            "--no-cache" cmd_arg "--temp-dir" cmd_arg i s "tmp" in-build-dir arg-free
+            b Build.mode@ mode-args
+            b Build.cargs@ args-push
+            b Build.cargs@ flags-push
+            s side-build cmd_cwd
+            "L2_ROOT" s side-build cmd_env
+            b Build.env@ env-push
         end
     end
 end
@@ -638,9 +638,9 @@ end
 # Starts the build, its stdout and stderr the descriptor: its pid, or a
 # negative errno.
 word spawn
-    with i s fd in
-        i @ s @ build-cmd
-        dup g_null @ fd @ fd @ cmd_spawn_fds
+    let i s fd in
+        i s build-cmd
+        dup g_null @ fd fd cmd_spawn_fds
         swap cmd_free
     end
 end
@@ -649,22 +649,22 @@ end
 # Starts side s's build of program i in its mode, its output (stdout and
 # stderr) going to the mode's log.
 word start
-    with i s in
-        i @ s @ build
-        with b in
-            b @ 1 Build.state!
-            b @ monotonic_ns Build.start!
-            i @ s @ build-dir 2dup mkdir_p drop str_free
-            i @ s @ b @ Build.mode@ log-path
-            with la ln in
-                la @ ln @ O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file
-                la @ ln @ str_free
+    let i s in
+        i s build
+        let b in
+            b 1 Build.state!
+            b monotonic_ns Build.start!
+            i s build-dir 2dup mkdir_p drop str_free
+            i s b Build.mode@ log-path
+            let la ln in
+                la ln O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file
+                la ln str_free
             end
-            with fd in
-                fd @ 0 < if fd @ else i @ s @ fd @ spawn fd @ close drop end
-                dup 0 < if b @ swap Build.code! i @ s @ ended ret end
-                b @ swap Build.pid!
-                g_live @ i @ 2 * s @ + da_push g_live!
+            let fd in
+                fd 0 < if fd else i s fd spawn fd close drop end
+                dup 0 < if b swap Build.code! i s ended ret end
+                b swap Build.pid!
+                g_live @ i 2 * s + da_push g_live!
                 1 g_running+!
             end
         end
@@ -675,9 +675,9 @@ end
 # The file's contents (a new string; empty when it cannot be read), the
 # path given (a string) freed.
 word slurp
-    with p pn in
-        p @ pn @ file_read not if 2drop 0 strbuf_new strbuf_detach end
-        p @ pn @ str_free
+    let p pn in
+        p pn file_read not if 2drop 0 strbuf_new strbuf_detach end
+        p pn str_free
     end
 end
 
@@ -685,9 +685,9 @@ end
 # Whether the build failed for want of main (emission-main-missing).
 word main-missing?
     2dup build Build.mode@ log-path slurp
-    with a n in
-        a @ n @ "emission-main-missing" contains?
-        a @ n @ str_free
+    let a n in
+        a n "emission-main-missing" contains?
+        a n str_free
     end
 end
 
@@ -697,9 +697,9 @@ end
 # default build after --no-dce.
 word next-mode
     2dup build Build.mode@
-    with i s m in
-        m @ MODE_LIB != if i @ s @ main-missing? if MODE_LIB ret end end
-        m @ MODE_NODCE == if MODE_DCE ret end
+    let i s m in
+        m MODE_LIB != if i s main-missing? if MODE_LIB ret end end
+        m MODE_NODCE == if MODE_DCE ret end
         -1
     end
 end
@@ -709,16 +709,16 @@ end
 # another mode when this one failed and another may not (next-mode); else
 # it is done, and the program compared once both sides are.
 word ended
-    with i s in
-        i @ s @ build
-        with b in
-            b @ Build.code@ 0 != b @ Build.late@ not and if
-                i @ s @ next-mode
-                dup 0 >= if b @ swap Build.mode! i @ s @ start ret end
+    let i s in
+        i s build
+        let b in
+            b Build.code@ 0 != b Build.late@ not and if
+                i s next-mode
+                dup 0 >= if b swap Build.mode! i s start ret end
                 drop
             end
-            b @ 2 Build.state!
-            i @ 0 build Build.state@ 2 == i @ 1 build Build.state@ 2 == and if i @ compare end
+            b 2 Build.state!
+            i 0 build Build.state@ 2 == i 1 build Build.state@ 2 == and if i compare end
         end
     end
 end
@@ -727,10 +727,10 @@ end
 # Where the build of that pid is in g_live, or -1.
 word live-index
     -1 swap
-    with pid in
+    let pid in
         g_live @ da_len upto
-            with j in
-                g_live @ j @ da_get k-build Build.pid@ pid @ == if drop j @ end
+            let j in
+                g_live @ j da_get k-build Build.pid@ pid == if drop j end
             end
         end
     end
@@ -740,17 +740,17 @@ end
 # Handles a build that ended (1), or 0 when none had.
 word reap
     -1 WNOHANG waitpid
-    with pid st in
-        pid @ 0 <= if 0 ret end
-        pid @ live-index
-        with j in
-            j @ 0 < if 1 ret end
-            g_live @ j @ da_get
-            g_live @ j @ da_swap_remove drop g_live!
+    let pid st in
+        pid 0 <= if 0 ret end
+        pid live-index
+        let j in
+            j 0 < if 1 ret end
+            g_live @ j da_get
+            g_live @ j da_swap_remove drop g_live!
             -1 g_running+!
-            with k in
-                k @ k-build st @ exit_code Build.code!
-                k @ 2 / k @ 2 % ended
+            let k in
+                k k-build st exit_code Build.code!
+                k 2 / k 2 % ended
             end
         end
         1
@@ -761,13 +761,13 @@ end
 # Kills the builds that ran past the time limit (they end as others do).
 word check-time
     monotonic_ns
-    with now in
+    let now in
         g_live @ da_len upto
             g_live @ swap da_get k-build
-            with b in
-                b @ Build.late@ not now @ b @ Build.start@ - g_timeout @ 1000000000 * > and if
-                    b @ 1 Build.late!
-                    b @ Build.pid@ SIGKILL kill drop
+            let b in
+                b Build.late@ not now b Build.start@ - g_timeout @ 1000000000 * > and if
+                    b 1 Build.late!
+                    b Build.pid@ SIGKILL kill drop
                 end
             end
         end
@@ -808,17 +808,17 @@ end
 #set-result [*, i, result, addr | len] -> [*]
 # Program i's result and the text the report prints for it.
 word set-result
-    with i r a n in
-        i @ prog
-        with p in p @ r @ Prog.result! p @ a @ Prog.text! p @ n @ Prog.text_len! end
+    let i r a n in
+        i prog
+        let p in p r Prog.result! p a Prog.text! p n Prog.text_len! end
     end
 end
 
 #status-line [*, i, what | what_len] -> [* | sb]
 # A new buffer holding "WHAT PATH".
 word status-line
-    with i a n in
-        256 strbuf_new a @ n @ strbuf_append " " strbuf_append i @ prog-path strbuf_append
+    let i a n in
+        256 strbuf_new a n strbuf_append " " strbuf_append i prog-path strbuf_append
     end
 end
 
@@ -839,15 +839,15 @@ end
 # Appends how the build ended: "exit N", the signal's name after a
 # code past 128, why it could not start, or the time limit it ran past.
 word code-text
-    with sb b in
-        b @ Build.late@ if
-            sb @ "timed out after " strbuf_append g_timeout @ strbuf_append_int "s" strbuf_append ret
+    let sb b in
+        b Build.late@ if
+            sb "timed out after " strbuf_append g_timeout @ strbuf_append_int "s" strbuf_append ret
         end
-        b @ Build.code@
-        with c in
-            c @ 0 < if sb @ "could not start: " strbuf_append c @ strerror strbuf_append ret end
-            sb @ "exit " strbuf_append c @ strbuf_append_int
-            c @ 128 > c @ 160 < and if ", " strbuf_append c @ 128 - signal_name strbuf_append end
+        b Build.code@
+        let c in
+            c 0 < if sb "could not start: " strbuf_append c strerror strbuf_append ret end
+            sb "exit " strbuf_append c strbuf_append_int
+            c 128 > c 160 < and if ", " strbuf_append c 128 - signal_name strbuf_append end
         end
     end
 end
@@ -862,16 +862,16 @@ end
 # Appends the text's first MAX lines, each on a line of its own after four
 # spaces and the prefix, and "..." when there are more.
 word indent-lines
-    with sb a n pa pn mx in
-        a @ n @ rtrim lines
-        with ls in
-            ls @ strlist_len mx @ min upto
-                sb @ "\n    " strbuf_append pa @ pn @ strbuf_append ls @ rot strlist_get cut-line drop
+    let sb a n pa pn mx in
+        a n rtrim lines
+        let ls in
+            ls strlist_len mx min upto
+                sb "\n    " strbuf_append pa pn strbuf_append ls rot strlist_get cut-line drop
             end
-            ls @ strlist_len mx @ > if sb @ "\n    " strbuf_append pa @ pn @ strbuf_append "..." strbuf_append drop end
-            ls @ strlist_free
+            ls strlist_len mx > if sb "\n    " strbuf_append pa pn strbuf_append "..." strbuf_append drop end
+            ls strlist_free
         end
-        sb @
+        sb
     end
 end
 
@@ -879,12 +879,12 @@ end
 # The offset of the first byte where the texts differ (the shorter one's
 # length when it starts the other).
 word first-diff
-    with a an b bn in
-        an @ bn @ min
-        with n in
+    let a an b bn in
+        an bn min
+        let n in
             0
-            while dup 4096 + n @ <= if a @ over + b @ 2 pick + 4096 memeq else 0 end do 4096 + end
-            while dup n @ < if a @ over + c@ b @ 2 pick + c@ == else 0 end do 1 + end
+            while dup 4096 + n <= if a over + b 2 pick + 4096 memeq else 0 end do 4096 + end
+            while dup n < if a over + c@ b 2 pick + c@ == else 0 end do 1 + end
         end
     end
 end
@@ -892,9 +892,9 @@ end
 #line-start [*, a | k] -> [* | k]
 # The offset of the start of the line offset k is in.
 word line-start
-    with a k in
-        k @
-        while dup 0 > if a @ over + 1 - c@ 10 != else 0 end do 1 - end
+    let a k in
+        k
+        while dup 0 > if a over + 1 - c@ 10 != else 0 end do 1 - end
     end
 end
 
@@ -902,20 +902,20 @@ end
 # The start of the line N lines before the one starting at k (or of the
 # text).
 word back-lines
-    with a k n in
-        k @
-        n @ upto drop dup 0 > if 1 - a @ swap line-start end end
+    let a k n in
+        k
+        n upto drop dup 0 > if 1 - a swap line-start end end
     end
 end
 
 #lines-end [*, a, a_len, k | count] -> [* | e]
 # The offset after COUNT lines from offset k (or the text's end).
 word lines-end
-    with a an k c in
-        k @ c @
-        while dup 0 > 2 pick an @ < and do
-            swap a @ over + an @ 2 pick - 10 index_of_byte
-            dup 0 < if 2drop drop an @ 0 else + 1 + swap 1 - end
+    let a an k c in
+        k c
+        while dup 0 > 2 pick an < and do
+            swap a over + an 2 pick - 10 index_of_byte
+            dup 0 < if 2drop drop an 0 else + 1 + swap 1 - end
         end
         drop
     end
@@ -925,23 +925,23 @@ end
 # Appends where the texts first differ: "@@ line N @@" and a line diff of
 # the 40 lines from 3 before that (at most DIFF_LINES of it).
 word diff-lines
-    with sb a an b bn in
-        a @ a @ an @ b @ bn @ first-diff line-start
-        with k in
-            a @ k @ 3 back-lines
-            with st in
-                sb @ "\n    @@ line " strbuf_append a @ st @ 10 count_byte 1 + strbuf_append_int " @@" strbuf_append
-                a @ st @ + a @ an @ st @ 40 lines-end st @ -
-                b @ st @ + b @ bn @ st @ 40 lines-end st @ -
+    let sb a an b bn in
+        a a an b bn first-diff line-start
+        let k in
+            a k 3 back-lines
+            let st in
+                sb "\n    @@ line " strbuf_append a st 10 count_byte 1 + strbuf_append_int " @@" strbuf_append
+                a st + a an st 40 lines-end st -
+                b st + b bn st 40 lines-end st -
                 3 diff_text
-                with da dn in
-                    dn @ 0 == if
-                        " (the texts differ at byte " strbuf_append k @ strbuf_append_int
+                let da dn in
+                    dn 0 == if
+                        " (the texts differ at byte " strbuf_append k strbuf_append_int
                         ", in white space at the end of a line or of the text)" strbuf_append
                     else
-                        da @ dn @ "" DIFF_LINES indent-lines
+                        da dn "" DIFF_LINES indent-lines
                     end
-                    da @ dn @ str_free
+                    da dn str_free
                 end
             end
         end
@@ -953,10 +953,10 @@ end
 # colon and spaces after it).
 word db-label?
     trim
-    with a n in
-        n @ 0 == if 1 ret end
-        a @ n @ + 1 - c@ ':' != if 0 ret end
-        a @ n @ 32 index_of_byte 0 <
+    let a n in
+        n 0 == if 1 ret end
+        a n + 1 - c@ ':' != if 0 ret end
+        a n 32 index_of_byte 0 <
     end
 end
 
@@ -964,15 +964,15 @@ end
 # A line of decimal bytes: "db N, N, ..." after its indentation or a
 # label ("S12: db ...", a string's).
 word db-line?
-    with a n in
-        a @ n @ "db " index_of
-        with k in
-            k @ 0 < if 0 ret end
-            a @ k @ db-label? not if 0 ret end
-            n @ k @ - 3 > not if 0 ret end
+    let a n in
+        a n "db " index_of
+        let k in
+            k 0 < if 0 ret end
+            a k db-label? not if 0 ret end
+            n k - 3 > not if 0 ret end
             1
-            n @ k @ - 3 - upto
-                a @ k @ + 3 + + c@
+            n k - 3 - upto
+                a k + 3 + + c@
                 dup is_digit? over 44 == or swap 32 == or and
             end
         end
@@ -983,13 +983,13 @@ end
 # Appends the byte as db-decode writes it: itself, or \NNN (three decimal
 # digits) for one that is not printable, ` and \.
 word db-char
-    with sb c in
-        c @ 32 < c @ 126 > or c @ '`' == or c @ '\\' == or if
-            sb @ "\\" strbuf_append
-            c @ 100 < if "0" strbuf_append end c @ 10 < if "0" strbuf_append end
-            c @ strbuf_append_int
+    let sb c in
+        c 32 < c 126 > or c '`' == or c '\\' == or if
+            sb "\\" strbuf_append
+            c 100 < if "0" strbuf_append end c 10 < if "0" strbuf_append end
+            c strbuf_append_int
         else
-            sb @ c @ strbuf_append_char
+            sb c strbuf_append_char
         end
     end
 end
@@ -997,20 +997,20 @@ end
 #db-decode [*, sb, addr | len] -> [* | sb]
 # Appends a db-line? as the text its bytes are: "    db `TEXT`".
 word db-decode
-    with sb a n in
-        a @ n @ "db " index_of 3 + 0 0
+    let sb a n in
+        a n "db " index_of 3 + 0 0
         with k v any in
-            sb @ a @ k @ strbuf_append "`" strbuf_append drop
-            n @ k @ - upto
-                a @ k @ + + c@
+            sb a k @ strbuf_append "`" strbuf_append drop
+            n k @ - upto
+                a k @ + + c@
                 dup is_digit? if
                     '0' - v @ 10 * + v swap ! any 1 !
                 else
-                    44 == if sb @ v @ db-char drop v 0 ! any 0 ! end
+                    44 == if sb v @ db-char drop v 0 ! any 0 ! end
                 end
             end
-            any @ if sb @ v @ db-char drop end
-            sb @ "`" strbuf_append
+            any @ if sb v @ db-char drop end
+            sb "`" strbuf_append
         end
     end
 end
@@ -1020,16 +1020,16 @@ end
 # that --debug's file names, which .debug_line's db bytes hold, are
 # normalized as the rest of the text is.
 word db-text
-    with a n in
-        n @ 16 + strbuf_new 0
+    let a n in
+        n 16 + strbuf_new 0
         with sb pos in
-            while pos @ n @ < do
-                a @ pos @ + n @ pos @ - 10 index_of_byte
-                dup 0 < if drop n @ pos @ - end
-                with len in
-                    a @ pos @ + len @ 2dup db-line? if sb @ -rot db-decode drop else sb @ -rot strbuf_append drop end
-                    pos @ len @ + n @ < if sb @ 10 strbuf_append_char drop end
-                    pos pos @ len @ + 1 + !
+            while pos @ n < do
+                a pos @ + n pos @ - 10 index_of_byte
+                dup 0 < if drop n pos @ - end
+                let len in
+                    a pos @ + len 2dup db-line? if sb @ -rot db-decode drop else sb @ -rot strbuf_append drop end
+                    pos @ len + n < if sb @ 10 strbuf_append_char drop end
+                    pos pos @ len + 1 + !
                 end
             end
             sb @ strbuf_detach
@@ -1043,27 +1043,27 @@ end
 # its db lines as text first (db-text): a new string, the text given
 # freed.
 word normalize
-    with s in
+    let s in
         2dup db-text 2swap str_free
-        s @ side-cc "<cc>" subst
-        s @ side-build "<root>" subst
-        s @ side-root dup 1 > if "<root>" subst else 2drop end
-        s @ side-dir
-        with d dn in d @ dn @ "<tmp>" subst d @ dn @ str_free end
+        s side-cc "<cc>" subst
+        s side-build "<root>" subst
+        s side-root dup 1 > if "<root>" subst else 2drop end
+        s side-dir
+        let d dn in d dn "<tmp>" subst d dn str_free end
     end
 end
 
 #subst [*, addr, len, old, old_len, new | new_len] -> [*, addr | len]
 # replace, the text given freed.
 word subst
-    with a n o on w wn in
-        a @ n @ o @ on @ w @ wn @ replace a @ n @ str_free
+    let a n o on w wn in
+        a n o on w wn replace a n str_free
     end
 end
 
 #texts-same? [*, a, a_len, b | b_len] -> [* | flag]
 word texts-same?
-    with a an b bn in an @ bn @ == if a @ b @ an @ memeq else 0 end end
+    let a an b bn in an bn == if a b an memeq else 0 end end
 end
 
 #log-head [*, sb, i | s] -> [* | sb]
@@ -1074,47 +1074,47 @@ word log-head 2dup build Build.mode@ log-head-mode end
 #log-head-mode [*, sb, i, s | mode] -> [* | sb]
 # log-head, of the build in that mode.
 word log-head-mode
-    with sb i s m in
-        i @ s @ m @ log-path slurp s @ normalize
-        with a n in
-            s @ side-name ": " str_cat
-            with pa pn in
-                n @ 0 == if
-                    sb @ "\n    " strbuf_append pa @ pn @ strbuf_append "(no output)" strbuf_append drop
+    let sb i s m in
+        i s m log-path slurp s normalize
+        let a n in
+            s side-name ": " str_cat
+            let pa pn in
+                n 0 == if
+                    sb "\n    " strbuf_append pa pn strbuf_append "(no output)" strbuf_append drop
                 else
-                    sb @ a @ n @ pa @ pn @ LOG_LINES indent-lines drop
+                    sb a n pa pn LOG_LINES indent-lines drop
                 end
-                pa @ pn @ str_free
+                pa pn str_free
             end
-            a @ n @ str_free
+            a n str_free
         end
-        sb @
+        sb
     end
 end
 
 #same-text [*, i, what | what_len] -> [*, addr | len]
 # "same PATH (WHAT)", a new string.
 word same-text
-    with i a n in
-        i @ "same" status-line " (" strbuf_append a @ n @ strbuf_append ")" strbuf_append strbuf_detach
+    let i a n in
+        i "same" status-line " (" strbuf_append a n strbuf_append ")" strbuf_append strbuf_detach
     end
 end
 
 #same-text-free [*, i, what | what_len] -> [*, addr | len]
 # same-text, WHAT (a string) freed.
 word same-text-free
-    with i a n in i @ a @ n @ same-text a @ n @ str_free end
+    let i a n in i a n same-text a n str_free end
 end
 
 #timed-out [* | i] -> [*]
 word timed-out
-    with i in
-        i @ RES_DIFF i @ "DIFF" status-line ": timed out (after " strbuf_append g_timeout @ strbuf_append_int
+    let i in
+        i RES_DIFF i "DIFF" status-line ": timed out (after " strbuf_append g_timeout @ strbuf_append_int
         "s) on " strbuf_append
-        i @ 0 build Build.late@ i @ 1 build Build.late@ and if
+        i 0 build Build.late@ i 1 build Build.late@ and if
             "both sides" strbuf_append
         else
-            "the " strbuf_append i @ 0 build Build.late@ not side-name strbuf_append " side" strbuf_append
+            "the " strbuf_append i 0 build Build.late@ not side-name strbuf_append " side" strbuf_append
         end
         strbuf_detach set-result
     end
@@ -1124,13 +1124,13 @@ end
 # Both built, but not in the same way: the output of each first build
 # that failed.
 word modes-differ
-    with i in
-        i @ RES_DIFF i @ "DIFF" status-line
-        ": the old side built it " strbuf_append i @ 0 build mode-text strbuf_append
-        ", the new side " strbuf_append i @ 1 build mode-text strbuf_append
+    let i in
+        i RES_DIFF i "DIFF" status-line
+        ": the old side built it " strbuf_append i 0 build mode-text strbuf_append
+        ", the new side " strbuf_append i 1 build mode-text strbuf_append
         2 upto
-            with s in
-                i @ s @ build Build.mode@ first-mode != if i @ s @ first-mode log-head-mode end
+            let s in
+                i s build Build.mode@ first-mode != if i s first-mode log-head-mode end
             end
         end
         strbuf_detach set-result
@@ -1139,12 +1139,12 @@ end
 
 #one-fails [* | i] -> [*]
 word one-fails
-    with i in
-        i @ 0 build Build.code@ 0 == if 1 else 0 end
-        with s in
-            i @ RES_DIFF i @ "DIFF" status-line ": fails only on the " strbuf_append s @ side-name strbuf_append
-            " side (" strbuf_append i @ s @ build code-text ")" strbuf_append
-            i @ s @ log-head
+    let i in
+        i 0 build Build.code@ 0 == if 1 else 0 end
+        let s in
+            i RES_DIFF i "DIFF" status-line ": fails only on the " strbuf_append s side-name strbuf_append
+            " side (" strbuf_append i s build code-text ")" strbuf_append
+            i s log-head
             strbuf_detach set-result
         end
     end
@@ -1154,29 +1154,29 @@ end
 # Both failed: the same when in the same mode, with the same exit code and
 # the same output.
 word both-fail
-    with i in
-        i @ 0 build i @ 1 build
-        with bo bw in
-            bo @ Build.mode@ bw @ Build.mode@ == bo @ Build.code@ bw @ Build.code@ == and not if
-                i @ RES_DIFF i @ "DIFF" status-line ": fails on both sides, differently (old: " strbuf_append
-                bo @ code-text ", " strbuf_append bo @ mode-text strbuf_append "; new: " strbuf_append
-                bw @ code-text ", " strbuf_append bw @ mode-text strbuf_append ")" strbuf_append
-                i @ 0 log-head i @ 1 log-head
+    let i in
+        i 0 build i 1 build
+        let bo bw in
+            bo Build.mode@ bw Build.mode@ == bo Build.code@ bw Build.code@ == and not if
+                i RES_DIFF i "DIFF" status-line ": fails on both sides, differently (old: " strbuf_append
+                bo code-text ", " strbuf_append bo mode-text strbuf_append "; new: " strbuf_append
+                bw code-text ", " strbuf_append bw mode-text strbuf_append ")" strbuf_append
+                i 0 log-head i 1 log-head
                 strbuf_detach set-result ret
             end
-            i @ 0 bo @ Build.mode@ log-path slurp 0 normalize
-            i @ 1 bw @ Build.mode@ log-path slurp 1 normalize
-            with a an b bn in
-                a @ an @ b @ bn @ texts-same? if
-                    i @ RES_SAME
-                    i @ 64 strbuf_new "fails on both sides alike: " strbuf_append bo @ code-text strbuf_detach
+            i 0 bo Build.mode@ log-path slurp 0 normalize
+            i 1 bw Build.mode@ log-path slurp 1 normalize
+            let a an b bn in
+                a an b bn texts-same? if
+                    i RES_SAME
+                    i 64 strbuf_new "fails on both sides alike: " strbuf_append bo code-text strbuf_detach
                     same-text-free set-result
                 else
-                    i @ RES_DIFF i @ "DIFF" status-line ": fails on both sides (" strbuf_append bo @ code-text
+                    i RES_DIFF i "DIFF" status-line ": fails on both sides (" strbuf_append bo code-text
                     "), with different output" strbuf_append
-                    a @ an @ b @ bn @ diff-lines strbuf_detach set-result
+                    a an b bn diff-lines strbuf_detach set-result
                 end
-                a @ an @ str_free b @ bn @ str_free
+                a an str_free b bn str_free
             end
         end
     end
@@ -1185,17 +1185,17 @@ end
 #compare-asm [* | i] -> [*]
 # Both built: the same when in the same mode and their assembly is.
 word compare-asm
-    with i in
-        i @ 0 build Build.mode@ i @ 1 build Build.mode@ != if i @ modes-differ ret end
-        i @ 0 "out.asm" in-build-dir slurp i @ 1 "out.asm" in-build-dir slurp
+    let i in
+        i 0 build Build.mode@ i 1 build Build.mode@ != if i modes-differ ret end
+        i 0 "out.asm" in-build-dir slurp i 1 "out.asm" in-build-dir slurp
         2over 2over texts-same? not if 2swap 0 normalize 2swap 1 normalize end
-        with a an b bn in
-            a @ an @ b @ bn @ texts-same? if
-                i @ RES_SAME i @ i @ 0 build mode-text same-text set-result
+        let a an b bn in
+            a an b bn texts-same? if
+                i RES_SAME i i 0 build mode-text same-text set-result
             else
-                i @ RES_DIFF i @ "DIFF" status-line a @ an @ b @ bn @ diff-lines strbuf_detach set-result
+                i RES_DIFF i "DIFF" status-line a an b bn diff-lines strbuf_detach set-result
             end
-            a @ an @ str_free b @ bn @ str_free
+            a an str_free b bn str_free
         end
     end
 end
@@ -1203,20 +1203,20 @@ end
 #verdict [* | i] -> [*]
 # Program i's result, once both sides are built.
 word verdict
-    with i in
-        i @ 0 build Build.late@ i @ 1 build Build.late@ or if i @ timed-out ret end
-        i @ 0 build Build.code@ 0 == i @ 1 build Build.code@ 0 == and if i @ compare-asm ret end
-        i @ 0 build Build.code@ 0 == i @ 1 build Build.code@ 0 == or if i @ one-fails ret end
-        i @ both-fail
+    let i in
+        i 0 build Build.late@ i 1 build Build.late@ or if i timed-out ret end
+        i 0 build Build.code@ 0 == i 1 build Build.code@ 0 == and if i compare-asm ret end
+        i 0 build Build.code@ 0 == i 1 build Build.code@ 0 == or if i one-fails ret end
+        i both-fail
     end
 end
 
 #tidy [* | i] -> [*]
 # Removes the program's builds unless it differs.
 word tidy
-    with i in
-        i @ prog Prog.result@ RES_DIFF == if ret end
-        2 upto i @ swap build-dir 2dup rm_tree drop str_free end
+    let i in
+        i prog Prog.result@ RES_DIFF == if ret end
+        2 upto i swap build-dir 2dup rm_tree drop str_free end
     end
 end
 
@@ -1226,8 +1226,8 @@ end
 word flush
     while g_next @ g_n @ < if g_next @ prog Prog.result@ 0 != else 0 end do
         g_next @ prog
-        with p in
-            p @ Prog.result@ RES_DIFF == g_verbose @ or if p @ Prog.text@ p @ Prog.text_len@ puts end
+        let p in
+            p Prog.result@ RES_DIFF == g_verbose @ or if p Prog.text@ p Prog.text_len@ puts end
         end
         1 g_next+!
     end
@@ -1251,7 +1251,7 @@ word compare dup verdict tidy flush end
 #skip-top? [*, name | name_len] -> [* | flag]
 # An entry of a tree's top that its copy leaves out.
 word skip-top?
-    with a n in a @ n @ "." starts_with? a @ n @ "build" streq or a @ n @ "bin" streq or end
+    let a n in a n "." starts_with? a n "build" streq or a n "bin" streq or end
 end
 
 #copy-link [*, from, from_len, to | to_len] -> [*]
@@ -1298,9 +1298,9 @@ word copy-tree
                     with na nn in
                         top @ na @ nn @ skip-top? and not if
                             f @ fn @ na @ nn @ path_join t @ tn @ na @ nn @ path_join
-                            with sa sn da dn in
-                                sa @ sn @ da @ dn @ dl @ i @ dl_type copy-entry
-                                sa @ sn @ str_free da @ dn @ str_free
+                            let sa sn da dn in
+                                sa sn da dn dl @ i @ dl_type copy-entry
+                                sa sn str_free da dn str_free
                             end
                         end
                     end
@@ -1314,9 +1314,9 @@ end
 #stage [* | s] -> [*, addr | len]
 # Copies side s's tree to TMP/SIDE-tree: its path (a new string).
 word stage
-    with s in
-        g_tmp @ g_tmpn @ s @ side-name "-tree" str_cat path_join
-        2dup s @ side-root 2swap 1 copy-tree
+    let s in
+        g_tmp @ g_tmpn @ s side-name "-tree" str_cat path_join
+        2dup s side-root 2swap 1 copy-tree
     end
 end
 
@@ -1343,9 +1343,9 @@ callback void on-stop(int sig)
 # An option's number, or the default; a usage error for one that is no
 # number.
 word int-option
-    with ap na nn d in
-        ap @ na @ nn @ ap_get not if 2drop d @ ret end
-        parse_int not if drop "--" na @ nn @ str_cat " takes a number" str_cat usage-error end
+    let ap na nn d in
+        ap na nn ap_get not if 2drop d ret end
+        parse_int not if drop "--" na nn str_cat " takes a number" str_cat usage-error end
     end
 end
 
@@ -1354,30 +1354,30 @@ end
 # program in one tree only differs, one whose .meta.json skips it is
 # skipped.
 word new-programs
-    with sl in
-        sl @ strlist_len g_n!
+    let sl in
+        sl strlist_len g_n!
         g_n @ Prog.size * 1 max alloc g_progs!
         g_n @ 2 * Build.size * 1 max alloc g_builds!
         g_n @ upto
-            with i in
-                i @ prog sl @ i @ strlist_get
-                with p a n in p @ a @ Prog.path! p @ n @ Prog.path_len! end
+            let i in
+                i prog sl i strlist_get
+                let p a n in p a Prog.path! p n Prog.path_len! end
                 2 upto
-                    with s in
-                        i @ s @ read-meta
-                        i @ s @ build first-mode Build.mode!
+                    let s in
+                        i s read-meta
+                        i s build first-mode Build.mode!
                     end
                 end
                 2 upto
-                    with s in
-                        i @ s @ build Build.found@ not i @ prog Prog.result@ 0 == and if
-                            i @ RES_DIFF i @ "DIFF" status-line ": not in the " strbuf_append
-                            s @ side-name strbuf_append " tree" strbuf_append strbuf_detach set-result
+                    let s in
+                        i s build Build.found@ not i prog Prog.result@ 0 == and if
+                            i RES_DIFF i "DIFF" status-line ": not in the " strbuf_append
+                            s side-name strbuf_append " tree" strbuf_append strbuf_detach set-result
                         end
                     end
                 end
-                i @ 0 build Build.skip@ i @ 1 build Build.skip@ or i @ prog Prog.result@ 0 == and if
-                    i @ RES_SKIP i @ "skip" status-line " (its .meta.json skips it)" strbuf_append
+                i 0 build Build.skip@ i 1 build Build.skip@ or i prog Prog.result@ 0 == and if
+                    i RES_SKIP i "skip" status-line " (its .meta.json skips it)" strbuf_append
                     strbuf_detach set-result
                 end
             end
@@ -1392,13 +1392,13 @@ end
 word build-order
     g_n @ 2 * 1 max da_new g_order!
     2 upto
-        with pass in
+        let pass in
             g_n @ upto
-                with i in
-                    i @ prog Prog.result@ 0 == if
-                        g_root0 @ g_root0n @ i @ prog-path path_join 2dup file_size -rot str_free
-                        100000 >= pass @ 0 == == if
-                            g_order @ i @ 2 * da_push i @ 2 * 1 + da_push g_order!
+                let i in
+                    i prog Prog.result@ 0 == if
+                        g_root0 @ g_root0n @ i prog-path path_join 2dup file_size -rot str_free
+                        100000 >= pass 0 == == if
+                            g_order @ i 2 * da_push i 2 * 1 + da_push g_order!
                         end
                     end
                 end
@@ -1411,13 +1411,13 @@ end
 # --list: each program and its options (the old side's).
 word list-programs
     g_n @ upto
-        with i in
-            256 strbuf_new i @ prog-path strbuf_append
-            i @ 0 build Build.cargs@
-            with sl in
-                sl @ strlist_len upto swap 32 strbuf_append_char swap sl @ swap strlist_get strbuf_append_shell_quoted end
+        let i in
+            256 strbuf_new i prog-path strbuf_append
+            i 0 build Build.cargs@
+            let sl in
+                sl strlist_len upto swap 32 strbuf_append_char swap sl swap strlist_get strbuf_append_shell_quoted end
             end
-            i @ prog Prog.result@ RES_DIFF == if "  (in one tree only)" strbuf_append end
+            i prog Prog.result@ RES_DIFF == if "  (in one tree only)" strbuf_append end
             dup strbuf_str puts strbuf_free
         end
     end
@@ -1427,23 +1427,23 @@ end
 # The programs of that result.
 word count
     0 swap
-    with r in g_n @ upto prog Prog.result@ r @ == if 1 + end end end
+    let r in g_n @ upto prog Prog.result@ r == if 1 + end end end
 end
 
 #built? [* | i] -> [* | flag]
 # Whether both sides built program i (each in its last mode).
 word built?
-    with i in
-        i @ 0 build Build.state@ 2 == i @ 1 build Build.state@ 2 == and
-        i @ 0 build Build.code@ 0 == and i @ 1 build Build.code@ 0 == and
+    let i in
+        i 0 build Build.state@ 2 == i 1 build Build.state@ 2 == and
+        i 0 build Build.code@ 0 == and i 1 build Build.code@ 0 == and
     end
 end
 
 #both-in? [*, i | mode] -> [* | flag]
 # Whether both sides built program i in that mode.
 word both-in?
-    with i m in
-        i @ built? i @ 0 build Build.mode@ m @ == and i @ 1 build Build.mode@ m @ == and
+    let i m in
+        i built? i 0 build Build.mode@ m == and i 1 build Build.mode@ m == and
     end
 end
 
@@ -1470,20 +1470,20 @@ end
 #summary [* | start] -> [*]
 # The counts, and how long the run took.
 word summary
-    with t0 in
+    let t0 in
         256 strbuf_new RES_SAME count strbuf_append_int " same, " strbuf_append
         RES_DIFF count strbuf_append_int " differ, " strbuf_append
         RES_SKIP count strbuf_append_int " skipped in " strbuf_append
-        monotonic_ns t0 @ - 50000000 + 100000000 / 1 strbuf_append_fixed "s" strbuf_append
+        monotonic_ns t0 - 50000000 + 100000000 / 1 strbuf_append_fixed "s" strbuf_append
         &library? tally &fell-back? tally &failed-alike? tally
-        with nlib nfb nfail in
-            nlib @ nfb @ or nfail @ or if
+        let nlib nfb nfail in
+            nlib nfb or nfail or if
                 "\n(" strbuf_append
-                nlib @ if nlib @ strbuf_append_int " built as libraries, having no main" strbuf_append end
-                nlib @ nfb @ nfail @ or and if "; " strbuf_append end
-                nfb @ if nfb @ strbuf_append_int " without --no-dce, which fails for them" strbuf_append end
-                nfb @ nfail @ and if "; " strbuf_append end
-                nfail @ if nfail @ strbuf_append_int " failing on both sides alike" strbuf_append end
+                nlib if nlib strbuf_append_int " built as libraries, having no main" strbuf_append end
+                nlib nfb nfail or and if "; " strbuf_append end
+                nfb if nfb strbuf_append_int " without --no-dce, which fails for them" strbuf_append end
+                nfb nfail and if "; " strbuf_append end
+                nfail if nfail strbuf_append_int " failing on both sides alike" strbuf_append end
                 ")" strbuf_append
             end
         end
@@ -1493,7 +1493,7 @@ end
 
 word main
     monotonic_ns
-    with t0 in
+    let t0 in
         "asm_same" "Builds programs with --emit-asm on two sides (trees, compilers) and checks that the assembly is the same.\nPROGRAM...: files or directories relative to the trees (default: the corpus, the tools, libs/, stdlib/, selfhost/l2s.sl)." ap_new
         "old" 0 "the side compared with: a tree (built by DIR/selfhost/l2s) or a compiler (on --tree's sources)" ap_option
         "new" 0 "the side checked, as --old" ap_option
@@ -1510,16 +1510,16 @@ word main
         dup ap_parse
         dup AP_HELP == if drop ap_free 0 ret end
         AP_OK != if ap_free 2 ret end
-        with ap in
-            ap @ set-sides
-            ap @ "jobs" cpu_count int-option 1 max g_jobs!
-            ap @ "timeout" 120 int-option 1 max g_timeout!
-            ap @ "verbose" ap_flag? g_verbose!
-            ap @ "dce" ap_flag? g_dce!
-            ap @ "in-place" ap_flag? g_in_place!
-            ap @ "flags" "" ap_get_or split_ws g_flags!
-            ap @ program-set new-programs
-            ap @ "list" ap_flag? if list-programs 0 ret end
+        let ap in
+            ap set-sides
+            ap "jobs" cpu_count int-option 1 max g_jobs!
+            ap "timeout" 120 int-option 1 max g_timeout!
+            ap "verbose" ap_flag? g_verbose!
+            ap "dce" ap_flag? g_dce!
+            ap "in-place" ap_flag? g_in_place!
+            ap "flags" "" ap_get_or split_ws g_flags!
+            ap program-set new-programs
+            ap "list" ap_flag? if list-programs 0 ret end
             "asm_same." mkdtemp if "cannot make a temporary directory" usage-error end
             2dup realpath if 2drop else 2swap str_free end
             g_tmpn! g_tmp!
@@ -1531,11 +1531,11 @@ word main
             flush
             run-all
             flush
-            t0 @ summary
+            t0 summary
             RES_DIFF count
             2 upto
-                with s in
-                    s @ side-build s @ side-root streq not if s @ side-build rm_tree drop end
+                let s in
+                    s side-build s side-root streq not if s side-build rm_tree drop end
                 end
             end
             dup if

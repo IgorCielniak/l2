@@ -39,13 +39,13 @@ word udivmod
     with n d q r in
         64 for
             r@ 1 -
-            with i in
+            let i in
                 # (a remainder of 2^63 or more doubled is past d)
                 r @ 63 shr
-                r @ 1 shl n @ i @ shr 1 band bor r swap !
+                r @ 1 shl n @ i shr 1 band bor r swap !
                 r @ d @ ult not or if
                     r @ d @ - r swap !
-                    q @ 1 i @ shl bor q swap !
+                    q @ 1 i shl bor q swap !
                 end
             end
         end
@@ -76,25 +76,25 @@ end
 #model-unary [*, a | k] -> [* | b]
 # The k-th of the unary words (sorted: abs bitnot bnot dec inc neg not).
 word model-unary
-    with a k in
-        k @ 0 == if a @ mabs
-        elif k @ 1 == if a @ 1 bxor
-        elif k @ 2 == if a @ -1 bxor
-        elif k @ 3 == if a @ 1 -
-        elif k @ 4 == if a @ 1 +
-        elif k @ 5 == if 0 a @ -
-        else a @ 0 == end
+    let a k in
+        k 0 == if a mabs
+        elif k 1 == if a 1 bxor
+        elif k 2 == if a -1 bxor
+        elif k 3 == if a 1 -
+        elif k 4 == if a 1 +
+        elif k 5 == if 0 a -
+        else a 0 == end
     end
 end
 
 #model-division [*, a, b | k] -> [* | c]
 # The k-th of the divisions (sorted: % / u% u/).
 word model-division
-    with a b k in
-        k @ 0 == if a @ a @ b @ tdiv b @ * -
-        elif k @ 1 == if a @ b @ tdiv
-        elif k @ 2 == if a @ b @ udivmod nip
-        else a @ b @ udivmod drop end
+    let a b k in
+        k 0 == if a a b tdiv b * -
+        elif k 1 == if a b tdiv
+        elif k 2 == if a b udivmod nip
+        else a b udivmod drop end
     end
 end
 
@@ -102,36 +102,36 @@ end
 # The k-th of the binary words, sorted: != * + - < <= == > >= and band bor
 # bxor max min or rol ror sal sar shl shr u< u<= u> u>= umax umin.
 word model-binary
-    with a b k in
-        k @ match
-            [0] => a @ b @ == not
-            [1] => a @ b @ *
-            [2] => a @ b @ +
-            [3] => a @ b @ -
-            [4] => a @ b @ <
-            [5] => a @ b @ > not
-            [6] => a @ b @ ==
-            [7] => a @ b @ >
-            [8] => a @ b @ < not
-            [9] => a @ 0 != b @ 0 != band
-            [10] => a @ b @ band
-            [11] => a @ b @ bor
-            [12] => a @ b @ bxor
-            [13] => a @ b @ < if b @ else a @ end
-            [14] => a @ b @ < if a @ else b @ end
-            [15] => a @ 0 != b @ 0 != bor
-            [16] => a @ b @ rotl
-            [17] => a @ 64 b @ 63 band - rotl
-            [18] => a @ b @ 63 band shl
-            [19] => a @ b @ 63 band sar
-            [20] => a @ b @ 63 band shl
-            [21] => a @ b @ 63 band shr
-            [22] => a @ b @ ult
-            [23] => b @ a @ ult not
-            [24] => b @ a @ ult
-            [25] => a @ b @ ult not
-            [26] => a @ b @ ult if b @ else a @ end
-            [_] => a @ b @ ult if a @ else b @ end
+    let a b k in
+        k match
+            [0] => a b == not
+            [1] => a b *
+            [2] => a b +
+            [3] => a b -
+            [4] => a b <
+            [5] => a b > not
+            [6] => a b ==
+            [7] => a b >
+            [8] => a b < not
+            [9] => a 0 != b 0 != band
+            [10] => a b band
+            [11] => a b bor
+            [12] => a b bxor
+            [13] => a b < if b else a end
+            [14] => a b < if a else b end
+            [15] => a 0 != b 0 != bor
+            [16] => a b rotl
+            [17] => a 64 b 63 band - rotl
+            [18] => a b 63 band shl
+            [19] => a b 63 band sar
+            [20] => a b 63 band shl
+            [21] => a b 63 band shr
+            [22] => a b ult
+            [23] => b a ult not
+            [24] => b a ult
+            [25] => a b ult not
+            [26] => a b ult if b else a end
+            [_] => a b ult if a else b end
         end
     end
 end
@@ -154,12 +154,12 @@ word binary-names "!= * + - < <= == > >= and band bor bxor max min or rol ror sa
 # literal(): one of the special values, -1000..1000, or 64 random bits.
 word fold-literal
     g-rnd
-    with r in
-        r @ 0.5 f< if
+    let r in
+        r 0.5 f< if
             { 0 1 -1 2 3 7 -2 31 32 33 63 64 65 127 255 -64 4294967296 -4294967296
                 9223372036854775807 -9223372036854775808 9223372036854775806 -9223372036854775807 }
             g-pick-cell
-        elif r @ 0.8 f< if
+        elif r 0.8 f< if
             -1000 1000 g-int
         else
             _py_rng @ 64 mt_getrandbits
@@ -172,20 +172,20 @@ end
 # divisor(): never 0 (nor -1, signed): a literal, or an expression folded
 # into 1..16 (2..17 signed).
 word fold-divisor
-    with depth uns in
+    let depth uns in
         0.5 g-chance if
-            uns @ if
+            uns if
                 { 2 3 5 7 10 16 1000 -2 -3 -7 -1000 9223372036854775807 -9223372036854775808 1 -1 }
             else
                 { 2 3 5 7 10 16 1000 -2 -3 -7 -1000 9223372036854775807 -9223372036854775808 }
             end
             g-pick-cell dup int>s rot
         else
-            depth @ 1 - fold-expr
-            uns @ if 1 else 2 end
-            with t tn v low in
-                64 strbuf_new t @ tn @ +t " 15 band " +s low @ +n " +" +s strbuf_detach
-                v @ 15 band low @ +
+            depth 1 - fold-expr
+            uns if 1 else 2 end
+            let t tn v low in
+                64 strbuf_new t tn +t " 15 band " +s low +n " +" +s strbuf_detach
+                v 15 band low +
             end
         end
     end
@@ -195,43 +195,43 @@ end
 # expr(): a random expression of the foldable words, DEPTH deep at most:
 # its text (a new string) and its value as x86-64 computes it.
 word fold-expr
-    with depth in
-        depth @ 0 <= if 1 else 0.2 g-chance end
+    let depth in
+        depth 0 <= if 1 else 0.2 g-chance end
         if fold-literal ret end
         g-rnd
-        with kind in
-            kind @ 0.2 f< if
-                7 g-below depth @ 1 - fold-expr
-                with k t tn v in
-                    64 strbuf_new t @ tn @ +t " " +s unary-names 32 k @ item-at +s strbuf_detach
-                    v @ k @ model-unary
+        let kind in
+            kind 0.2 f< if
+                7 g-below depth 1 - fold-expr
+                let k t tn v in
+                    64 strbuf_new t tn +t " " +s unary-names 32 k item-at +s strbuf_detach
+                    v k model-unary
                 end
-            elif kind @ 0.3 f< if
+            elif kind 0.3 f< if
                 4 g-below
-                with k in
-                    depth @ 1 - fold-expr
-                    depth @ k @ 2 >= fold-divisor
-                    with at atn a bt btn b in
-                        64 strbuf_new at @ atn @ +t " " +s bt @ btn @ +t " " +s division-names 32 k @ item-at +s
+                let k in
+                    depth 1 - fold-expr
+                    depth k 2 >= fold-divisor
+                    let at atn a bt btn b in
+                        64 strbuf_new at atn +t " " +s bt btn +t " " +s division-names 32 k item-at +s
                         strbuf_detach
-                        a @ b @ k @ model-division
+                        a b k model-division
                     end
                 end
-            elif kind @ 0.35 f< if
-                depth @ 1 - fold-expr depth @ 1 - fold-expr depth @ 1 - fold-expr
-                with xt xtn x lt ltn lo ht htn hi in
-                    64 strbuf_new xt @ xtn @ +t " " +s lt @ ltn @ +t " " +s ht @ htn @ +t " clamp" +s strbuf_detach
-                    x @ lo @ < if lo @ else x @ end
-                    dup hi @ > if drop hi @ end
+            elif kind 0.35 f< if
+                depth 1 - fold-expr depth 1 - fold-expr depth 1 - fold-expr
+                let xt xtn x lt ltn lo ht htn hi in
+                    64 strbuf_new xt xtn +t " " +s lt ltn +t " " +s ht htn +t " clamp" +s strbuf_detach
+                    x lo < if lo else x end
+                    dup hi > if drop hi end
                 end
             else
                 28 g-below
-                with k in
-                    depth @ 1 - fold-expr depth @ 1 - fold-expr
-                    with at atn a bt btn b in
-                        64 strbuf_new at @ atn @ +t " " +s bt @ btn @ +t " " +s binary-names 32 k @ item-at +s
+                let k in
+                    depth 1 - fold-expr depth 1 - fold-expr
+                    let at atn a bt btn b in
+                        64 strbuf_new at atn +t " " +s bt btn +t " " +s binary-names 32 k item-at +s
                         strbuf_detach
-                        a @ b @ k @ model-binary
+                        a b k model-binary
                     end
                 end
             end
@@ -250,13 +250,13 @@ end
 word fold-cases
     "L2_FOLD_SEED" 20261201 env-int mt_new dup py-use
     "L2_FOLD_COUNT" 300 env-int "L2_FOLD_DEPTH" 4 env-int
-    with count depth in
-        count @ da_new
-        count @ for
-            24 alloc depth @ fold-expr
-            with c t tn v in
-                c @ t @ ! c @ 8 + tn @ ! c @ 16 + v @ !
-                c @ da_push
+    let count depth in
+        count da_new
+        count for
+            24 alloc depth fold-expr
+            let c t tn v in
+                c t ! c 8 + tn ! c 16 + v !
+                c da_push
             end
         end
     end
@@ -267,16 +267,16 @@ end
 # program(): a word e{i} per expression and a main printing each (a new
 # string).
 word fold-source
-    with cs in
+    let cs in
         4096 strbuf_new "import stdlib.sl\n\n" +s
-        cs @ da_len upto
-            with i in
-                "word e" +s i @ +n " " +s cs @ i @ da_get dup @ swap 8 + @ +s " end\n" +s
+        cs da_len upto
+            let i in
+                "word e" +s i +n " " +s cs i da_get dup @ swap 8 + @ +s " end\n" +s
             end
         end
         "\nword main\n" +s
-        cs @ da_len upto
-            with i in "    e" +s i @ +n " puti cr\n" +s end
+        cs da_len upto
+            let i in "    e" +s i +n " puti cr\n" +s end
         end
         "    0\nend\n" +s
         strbuf_detach
@@ -288,22 +288,22 @@ end
 # property.py's _ARITHMETIC: indented, imul idiv div cmovCC setCC rol ror
 # sar shr shl neg not, as a whole word).
 word arith?
-    with a n in
-        n @ 0 == if 0 ret end
-        a @ c@ is_space? not if 0 ret end
-        a @ n @ ltrim
+    let a n in
+        n 0 == if 0 ret end
+        a c@ is_space? not if 0 ret end
+        a n ltrim
         # the mnemonic: letters, digits and _
-        with b bn in
+        let b bn in
             0
-            while dup bn @ < if b @ over + c@ dup is_alnum? swap 95 == or else 0 end do 1 + end
-            b @ swap
-            with m mn in
-                m @ mn @ "imul idiv div rol ror sar shr shl neg not" 32 split_char
-                with a2 n2 sl in
-                    a2 @ n2 @ sl @ -rot strlist_has? sl @ strlist_free
+            while dup bn < if b over + c@ dup is_alnum? swap 95 == or else 0 end do 1 + end
+            b swap
+            let m mn in
+                m mn "imul idiv div rol ror sar shr shl neg not" 32 split_char
+                let a2 n2 sl in
+                    a2 n2 sl -rot strlist_has? sl strlist_free
                 end
-                m @ mn @ "cmov" starts_with? mn @ 4 > and or
-                m @ mn @ "set" starts_with? mn @ 3 > and or
+                m mn "cmov" starts_with? mn 4 > and or
+                m mn "set" starts_with? mn 3 > and or
             end
         end
     end
@@ -314,28 +314,28 @@ end
 # source defines (l2test's golden-asm view: the blocks of their
 # w_NAME labels, with the L_ and . labels inside them): their mnemonics.
 word folded-left
-    with a an s sn in
+    let a an s sn in
         # the words' labels: w_NAME of each `word NAME` (the names are e0.. and main)
         strlist_new
-        s @ sn @ lines
-        with sl in
-            sl @ strlist_len upto
-                sl @ swap strlist_get ltrim
+        s sn lines
+        let sl in
+            sl strlist_len upto
+                sl swap strlist_get ltrim
                 2dup "word " starts_with? if
                     5 - swap 5 + swap ltrim split_ws 0 strlist_get "w_" 2swap str_cat strlist_push
                 else 2drop end
             end
         end
         strlist_new 0
-        a @ an @ lines
+        a an lines
         with wanted found keep al in
             al @ strlist_len upto
                 al @ swap strlist_get
-                with l ln in
-                    ln @ 0 > if l @ c@ is_space? not else 0 end
+                let l ln in
+                    ln 0 > if l c@ is_space? not else 0 end
                     if
-                        l @ ln @ rtrim ":" ends_with? if
-                            l @ ln @ 58 str_cut drop 2drop
+                        l ln rtrim ":" ends_with? if
+                            l ln 58 str_cut drop 2drop
                             2dup "w_" starts_with? if
                                 wanted @ -rot strlist_has? keep swap !
                             else
@@ -346,8 +346,8 @@ word folded-left
                         end
                     end
                     keep @ if
-                        l @ ln @ rtrim arith? if
-                            found @ l @ ln @ ltrim split_ws 0 strlist_get strlist_push found swap !
+                        l ln rtrim arith? if
+                            found @ l ln ltrim split_ws 0 strlist_get strlist_push found swap !
                         end
                     end
                 end
@@ -361,12 +361,12 @@ end
 # The list's strings sorted, each once (a new list).
 word uniq
     strlist_sort
-    with sl in
+    let sl in
         strlist_new
-        sl @ strlist_len upto
-            with i in
-                i @ 0 == if 1 else sl @ i @ strlist_get sl @ i @ 1 - strlist_get streq not end
-                if sl @ i @ strlist_get strlist_push end
+        sl strlist_len upto
+            let i in
+                i 0 == if 1 else sl i strlist_get sl i 1 - strlist_get streq not end
+                if sl i strlist_get strlist_push end
             end
         end
     end
@@ -382,8 +382,8 @@ word fold-build
         "b" f @ fn @ "-" "_" replace 32 split_char "" join str_cat
         with tag tagn in
             f @ fn @ "--no-artifact" contains?
-            with ct in
-                "fold_property.sl" s @ sn @ ct @ if "compile-time main\n" str_cat end write-scratch
+            let ct in
+                "fold_property.sl" s @ sn @ ct if "compile-time main\n" str_cat end write-scratch
             end
             with p pn in
                 f @ fn @ "--no-artifact" contains? if

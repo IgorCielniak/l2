@@ -37,9 +37,9 @@ end
 
 #in-with [* | x] -> [* | n]
 word in-with
-    with x in
+    let x in
         5 for
-            r@ 3 == if x @ r@ + ret end
+            r@ 3 == if x r@ + ret end
         end
         0
     end

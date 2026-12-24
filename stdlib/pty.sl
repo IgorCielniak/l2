@@ -79,15 +79,15 @@ end
 # and a negative errno.  The command's environment, working directory
 # and time limit count; its stdin text does not (write to the master).
 word pty_spawn
-    with cmd rows cols in
+    let cmd rows cols in
         pty_open ?ret
-        with m s in
-            m @ rows @ cols @ pty_resize drop
-            cmd @ _cmd_path cmd @ _cmd_argv cmd @ _cmd_envp
-            with path argv env in
-                path @ 0 == if
-                    argv @ hfree env @ envp != if env @ hfree end
-                    m @ close drop s @ close drop
+        let m s in
+            m rows cols pty_resize drop
+            cmd _cmd_path cmd _cmd_argv cmd _cmd_envp
+            let path argv env in
+                path 0 == if
+                    argv hfree env envp != if env hfree end
+                    m close drop s close drop
                     0 -2 ret
                 end
                 fork
@@ -95,19 +95,19 @@ word pty_spawn
                     drop
                     # a session of its own, the slave its terminal
                     syscall.setsid drop
-                    s @ TIOCSCTTY 0 syscall.ioctl drop
-                    s @ 0 syscall.dup2 drop s @ 1 syscall.dup2 drop s @ 2 syscall.dup2 drop
-                    cmd @ 32 + @ if
-                        cmd @ 32 + @ strbuf_data syscall.chdir 0 < if 127 exit end
+                    s TIOCSCTTY 0 syscall.ioctl drop
+                    s 0 syscall.dup2 drop s 1 syscall.dup2 drop s 2 syscall.dup2 drop
+                    cmd 32 + @ if
+                        cmd 32 + @ strbuf_data syscall.chdir 0 < if 127 exit end
                     end
-                    path @ argv @ env @ execve drop
+                    path argv env execve drop
                     127 exit
                 end
-                path @ hfree argv @ hfree
-                env @ envp != if env @ hfree end
-                s @ close drop
-                dup 0 < if m @ close drop 0 swap ret end
-                m @
+                path hfree argv hfree
+                env envp != if env hfree end
+                s close drop
+                dup 0 < if m close drop 0 swap ret end
+                m
             end
         end
     end
@@ -118,13 +118,13 @@ end
 # milliseconds pass with nothing to read (-1: no limit), as a new string
 # (free it with str_free).
 word pty_read_all
-    with fd ms in
+    let fd ms in
         256 strbuf_new
         tls TLS_PTY_BUF +
         with sb buf in
             begin
-                fd @ POLLIN ms @ wait_fd 0 <= if sb @ strbuf_detach ret end
-                fd @ buf @ 4096 syscall.read
+                fd POLLIN ms wait_fd 0 <= if sb @ strbuf_detach ret end
+                fd buf @ 4096 syscall.read
                 dup 0 <= if drop sb @ strbuf_detach ret end
                 sb @ buf @ rot strbuf_append sb swap !
             again

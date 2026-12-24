@@ -63,14 +63,14 @@ word bw_err 32 + @ end
 # A writer on fd with a buffer of `capacity` bytes (at least 64).
 word bw_new
     64 max
-    with fd cap in
-        cap @ 48 + alloc
-        dup fd @ !
+    let fd cap in
+        cap 48 + alloc
+        dup fd !
         dup 8 + over 48 + !
         dup 16 + 0 !
-        dup 24 + cap @ !
+        dup 24 + cap !
         dup 32 + 0 !
-        dup 40 + cap @ 48 + !
+        dup 40 + cap 48 + !
     end
 end
 
@@ -96,10 +96,10 @@ end
 # Writes len bytes straight to the writer's descriptor (all of them,
 # retrying partial writes) and records a failure.
 word __bw_put
-    with bw addr len in
-        bw @ 32 + @ 0 == if
-            bw @ @ addr @ len @ write_all
-            dup 0 < if bw @ 32 + swap ! else drop end
+    let bw addr len in
+        bw 32 + @ 0 == if
+            bw @ addr len write_all
+            dup 0 < if bw 32 + swap ! else drop end
         end
     end
 end
@@ -126,17 +126,17 @@ end
 # the buffer first; one at least as large as the whole buffer is written
 # directly.
 word bw_write
-    with bw addr len in
-        bw @ 24 + @ bw @ bw_buffered - len @ < if
-            bw @ bw_flush drop
+    let bw addr len in
+        bw 24 + @ bw bw_buffered - len < if
+            bw bw_flush drop
         end
-        len @ bw @ 24 + @ >= if
-            bw @ addr @ len @ __bw_put
+        len bw 24 + @ >= if
+            bw addr len __bw_put
         else
-            bw @ 8 + @ bw @ bw_buffered + addr @ len @ memcpy 2drop
-            bw @ 16 + bw @ bw_buffered len @ + !
+            bw 8 + @ bw bw_buffered + addr len memcpy 2drop
+            bw 16 + bw bw_buffered len + !
         end
-        bw @
+        bw
     end
 end
 
@@ -159,15 +159,15 @@ word bw_line bw_write bw_cr end
 #__bw_digits [*, bw, n | base] -> [* | bw]
 # Appends the unsigned number n in base (2 to 16), lowercase digits.
 word __bw_digits
-    with bw n base in
+    let bw n base in
         # count the digits
-        1 n @ while dup base @ u>= do base @ u/ swap 1 + swap end drop
-        with count in
-            bw @ 24 + @ bw @ bw_buffered - count @ < if bw @ bw_flush drop end
-            bw @ 8 + @ bw @ bw_buffered + n @ base @ 0 uint>buf drop
-            bw @ 16 + bw @ bw_buffered count @ + !
+        1 n while dup base u>= do base u/ swap 1 + swap end drop
+        let count in
+            bw 24 + @ bw bw_buffered - count < if bw bw_flush drop end
+            bw 8 + @ bw bw_buffered + n base 0 uint>buf drop
+            bw 16 + bw bw_buffered count + !
         end
-        bw @
+        bw
     end
 end
 
@@ -208,13 +208,13 @@ word br_err 40 + @ dup 0 > if drop 0 end end
 # A reader on fd with a buffer of `capacity` bytes (at least 16).
 word br_new
     16 max
-    with fd cap in
+    let fd cap in
         48 alloc
-        dup fd @ !
-        dup 8 + cap @ alloc !
+        dup fd !
+        dup 8 + cap alloc !
         dup 16 + 0 !
         dup 24 + 0 !
-        dup 32 + cap @ !
+        dup 32 + cap !
         dup 40 + 0 !
     end
 end
@@ -232,33 +232,33 @@ end
 # the number of bytes read, 0 at the end of input, or a negative errno; the
 # end and errors are remembered and later fills return 0 at once.
 word __br_fill
-    with br in
-        br @ 40 + @ 0 != if
+    let br in
+        br 40 + @ 0 != if
             0
         else
             # move the unread bytes to the front
-            br @ 16 + @ 0 > if
-                br @ 8 + @ dup br @ 16 + @ + br @ br_buffered memmove
-                br @ 24 + br @ br_buffered !
-                br @ 16 + 0 !
+            br 16 + @ 0 > if
+                br 8 + @ dup br 16 + @ + br br_buffered memmove
+                br 24 + br br_buffered !
+                br 16 + 0 !
             end
             # a full buffer grows
-            br @ 24 + @ br @ 32 + @ == if
-                br @ 32 + @ 2 * alloc
-                dup br @ 8 + @ br @ 24 + @ memcpy 2drop
-                br @ 8 + @ br @ 32 + @ free
-                br @ 8 + swap !
-                br @ 32 + dup @ 2 * !
+            br 24 + @ br 32 + @ == if
+                br 32 + @ 2 * alloc
+                dup br 8 + @ br 24 + @ memcpy 2drop
+                br 8 + @ br 32 + @ free
+                br 8 + swap !
+                br 32 + dup @ 2 * !
             end
             -4
             while dup -4 == do
                 drop
-                br @ @ br @ 8 + @ br @ 24 + @ + br @ 32 + @ br @ 24 + @ - read
+                br @ br 8 + @ br 24 + @ + br 32 + @ br 24 + @ - read
             end
             dup 0 > if
-                br @ 24 + over br @ 24 + @ + !
+                br 24 + over br 24 + @ + !
             else
-                dup 0 == if br @ 40 + 1 ! else br @ 40 + over ! end
+                dup 0 == if br 40 + 1 ! else br 40 + over ! end
             end
         end
     end
@@ -287,29 +287,29 @@ end
 # Reads up to len bytes into buf: what is buffered, else one read.  The
 # result is the number of bytes, 0 at the end of input, or a negative errno.
 word br_read
-    with br buf len in
-        br @ br_buffered 0 == if
-            len @ br @ 32 + @ >= br @ 40 + @ 0 == and if
+    let br buf len in
+        br br_buffered 0 == if
+            len br 32 + @ >= br 40 + @ 0 == and if
                 # a large read bypasses the buffer
                 -4
                 while dup -4 == do
-                    drop br @ @ buf @ len @ read
+                    drop br @ buf len read
                 end
-                dup 0 == if br @ 40 + 1 ! end
-                dup 0 < if br @ 40 + over ! end     # kept: br_err, and the next reads
+                dup 0 == if br 40 + 1 ! end
+                dup 0 < if br 40 + over ! end     # kept: br_err, and the next reads
                 ret
             end
-            br @ __br_fill dup 0 <= if
-                drop br @ 40 + @ dup 0 > if drop 0 end
+            br __br_fill dup 0 <= if
+                drop br 40 + @ dup 0 > if drop 0 end
                 ret
             end
             drop
         end
-        br @ br_buffered len @ min
-        with n in
-            buf @ br @ 8 + @ br @ 16 + @ + n @ memcpy 2drop
-            br @ 16 + dup @ n @ + !
-            n @
+        br br_buffered len min
+        let n in
+            buf br 8 + @ br 16 + @ + n memcpy 2drop
+            br 16 + dup @ n + !
+            n
         end
     end
 end

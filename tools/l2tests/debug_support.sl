@@ -63,9 +63,9 @@ word require-gdb "gdb" have? not if "gdb is not installed" skip-test end end
 # Adds the path to the list when the file exists and the list does not
 # hold it yet.
 word __dbg_add
-    with sl p pn in
-        sl @
-        p @ pn @ exists? sl @ p @ pn @ strlist_has? not and if p @ pn @ strlist_push end
+    let sl p pn in
+        sl
+        p pn exists? sl p pn strlist_has? not and if p pn strlist_push end
     end
 end
 
@@ -107,16 +107,16 @@ end
 # program, in its directory (a --profile build writes l2prof.out there),
 # without debuginfod, paging, and with backtraces past main.
 word gdb-out
-    with e en c cn in
+    let e en c cn in
         "gdb" cmd_new "-batch -nx" args
-        "set debuginfod enabled off\nset pagination off\nset backtrace past-main on\n" c @ cn @ str_cat lines
-        with sl in
-            sl @ strlist_len upto
-                sl @ swap strlist_get
+        "set debuginfod enabled off\nset pagination off\nset backtrace past-main on\n" c cn str_cat lines
+        let sl in
+            sl strlist_len upto
+                sl swap strlist_get
                 dup if rot "-ex" cmd_arg -rot cmd_arg else 2drop end
             end
         end
-        e @ en @ cmd_arg e @ en @ path_dir cmd_cwd 300000 cmd_timeout run out
+        e en cmd_arg e en path_dir cmd_cwd 300000 cmd_timeout run out
     end
 end
 
@@ -125,20 +125,20 @@ end
 # Python's re.findall gives a pattern's one group (group 0: the whole
 # match).
 word find-groups
-    with t tn p pn fl g in
-        p @ pn @ fl @ regex_compile
-        dup 0 == if drop "bad pattern: " p @ pn @ str_cat fail-test 0 end
+    let t tn p pn fl g in
+        p pn fl regex_compile
+        dup 0 == if drop "bad pattern: " p pn str_cat fail-test 0 end
         strlist_new 0
         with re sl at in
-            while at @ tn @ <= re @ t @ tn @ at @ regex_search_from and do
-                re @ g @ regex_group
-                with s e in
-                    s @ 0 < if sl @ "" strlist_push else sl @ t @ s @ + e @ s @ - strlist_push end
+            while at @ tn <= re @ t tn at @ regex_search_from and do
+                re @ g regex_group
+                let s e in
+                    s 0 < if sl @ "" strlist_push else sl @ t s + e s - strlist_push end
                     sl swap !
                 end
                 re @ 0 regex_group
-                with s e in
-                    e @ s @ == if e @ 1 + else e @ end at swap !
+                let s e in
+                    e s == if e 1 + else e end at swap !
                 end
             end
             re @ regex_free
@@ -155,11 +155,11 @@ word show " " join end
 # The byte _XX (two lowercase hexadecimal digits) at index at writes, or
 # -1 when there is none there.
 word __dbg_esc
-    with a n at in
-        at @ 3 + n @ > if -1 ret end
-        a @ at @ + c@ 95 != if -1 ret end
-        a @ at @ + 1 + 2 parse_hex not if drop -1 ret end
-        a @ at @ + 1 + c@ is_upper? a @ at @ + 2 + c@ is_upper? or if drop -1 end
+    let a n at in
+        at 3 + n > if -1 ret end
+        a at + c@ 95 != if -1 ret end
+        a at + 1 + 2 parse_hex not if drop -1 ret end
+        a at + 1 + c@ is_upper? a at + 2 + c@ is_upper? or if drop -1 end
     end
 end
 
@@ -175,12 +175,12 @@ word word-name
     with a n at sb in
         while at @ n @ < do
             a @ n @ at @ __dbg_esc
-            with b in
-                b @ 0 >= b @ 128 < and b @ is_alnum? not and b @ 95 != and if
-                    sb @ b @ strbuf_append_char drop at at @ 3 + !
-                else b @ 194 >= if
-                    b @ 224 < if 2 else b @ 240 < if 3 else 4 end end
-                    8 alloc dup b @ c! 1 at @ 3 +
+            let b in
+                b 0 >= b 128 < and b is_alnum? not and b 95 != and if
+                    sb @ b strbuf_append_char drop at at @ 3 + !
+                else b 194 >= if
+                    b 224 < if 2 else b 240 < if 3 else 4 end end
+                    8 alloc dup b c! 1 at @ 3 +
                     with need seq got follow in
                         while got @ need @ < do
                             a @ n @ follow @ __dbg_esc
@@ -208,29 +208,29 @@ end
 # symbols (nm -n), a pair of cells: a dyn_arr of the addresses, in order,
 # and a string list of the words' names.
 word words-of
-    with e en in "nm" "-n" e @ en @ tool end lines
+    let e en in "nm" "-n" e en tool end lines
     16 alloc dup 64 da_new ! dup 8 + strlist_new !
-    with sl w in
-        sl @ strlist_len upto
-            sl @ swap strlist_get split_ws
-            with parts in
-                parts @ strlist_len 3 == if
-                    parts @ 1 strlist_get
-                    with k kn in
-                        kn @ 1 == k @ c@ 116 == k @ c@ 84 == or and
+    let sl w in
+        sl strlist_len upto
+            sl swap strlist_get split_ws
+            let parts in
+                parts strlist_len 3 == if
+                    parts 1 strlist_get
+                    let k kn in
+                        kn 1 == k c@ 116 == k c@ 84 == or and
                     end
-                    parts @ 2 strlist_get
-                    with s sn in
-                        s @ sn @ "w_" starts_with? s @ sn @ "wr_" starts_with? or s @ sn @ "_start" streq or
+                    parts 2 strlist_get
+                    let s sn in
+                        s sn "w_" starts_with? s sn "wr_" starts_with? or s sn "_start" streq or
                     end
                     and if
-                        w @ dup @ parts @ 0 strlist_get parse_hex drop da_push !
-                        w @ 8 + dup @ parts @ 2 strlist_get word-name strlist_push !
+                        w dup @ parts 0 strlist_get parse_hex drop da_push !
+                        w 8 + dup @ parts 2 strlist_get word-name strlist_push !
                     end
                 end
             end
         end
-        w @
+        w
     end
 end
 
@@ -238,12 +238,12 @@ end
 # The word whose code holds the address: the last one starting at or
 # below it ("?" below the first).
 word word-at
-    with w x in
+    let w x in
         -1
-        w @ @ da_len upto
-            w @ @ over da_get x @ u<= if nip else drop end
+        w @ da_len upto
+            w @ over da_get x u<= if nip else drop end
         end
-        dup 0 < if drop "?" else w @ 8 + @ swap strlist_get end
+        dup 0 < if drop "?" else w 8 + @ swap strlist_get end
     end
 end
 
@@ -265,8 +265,8 @@ word backtrace
                         with fa fn in
                             fa @ fn @ "0" streq res @ strlist_len 0 > and if break end
                             re @ 2 regex_group
-                            with s e in
-                                s @ 0 < if -1 else a @ s @ + e @ s @ - parse_int drop end
+                            let s e in
+                                s 0 < if -1 else a @ s + e s - parse_int drop end
                             end
                             with x in
                                 x @ 0 < x @ 0x7f0000000000 u>= or if

@@ -129,11 +129,11 @@ end
 word sset_new
     8 max
     1 while 2dup swap < do 2 * end nip
-    with cap in
+    let cap in
         32 halloc
         dup 0 !
-        dup 8 + cap @ !
-        dup 16 + cap @ __sset_alloc_slots !
+        dup 8 + cap !
+        dup 16 + cap __sset_alloc_slots !
         dup 24 + 0 !
     end
 end
@@ -170,26 +170,26 @@ end
 #__sset_resize [*, set | cap] -> [*]
 # Moves the members to cap new slots, dropping the deleted ones.
 word __sset_resize
-    with s cap in
-        s @ __sset_slots s @ 8 + @ with old oldcap in
-            s @ 16 + cap @ __sset_alloc_slots !
-            s @ 8 + cap @ !
-            s @ 24 + s @ @ !
-            0 while dup oldcap @ < do
-                old @ over 32 * +
+    let s cap in
+        s __sset_slots s 8 + @ let old oldcap in
+            s 16 + cap __sset_alloc_slots !
+            s 8 + cap !
+            s 24 + s @ !
+            0 while dup oldcap < do
+                old over 32 * +
                 dup 8 + @ 1 u> if
-                    dup @ cap @ 1 - band
-                    while dup 32 * s @ __sset_slots + 8 + @ 0 != do
-                        1 + cap @ 1 - band
+                    dup @ cap 1 - band
+                    while dup 32 * s __sset_slots + 8 + @ 0 != do
+                        1 + cap 1 - band
                     end
-                    32 * s @ __sset_slots + swap 32 memcpy 2drop
+                    32 * s __sset_slots + swap 32 memcpy 2drop
                 else
                     drop
                 end
                 1 +
             end
             drop
-            old @ hfree
+            old hfree
         end
     end
 end
@@ -199,12 +199,12 @@ end
 # taken: grows when the members fill half the slots, else drops the
 # deleted slots.
 word __sset_make_room
-    with s in
-        s @ 24 + @ 1 + 10 * s @ 8 + @ 7 * > if
-            s @ @ 1 + 2 * s @ 8 + @ > if
-                s @ s @ 8 + @ 2 * __sset_resize
+    let s in
+        s 24 + @ 1 + 10 * s 8 + @ 7 * > if
+            s @ 1 + 2 * s 8 + @ > if
+                s s 8 + @ 2 * __sset_resize
             else
-                s @ s @ 8 + @ __sset_resize
+                s s 8 + @ __sset_resize
             end
         end
     end
@@ -214,21 +214,21 @@ end
 # Finds the string's slot, adding the string (with value 0) when it is not
 # a member; added is 1 then.
 word sset_insert
-    with s p n in
-        s @ __sset_make_room
-        s @ p @ n @ p @ n @ fnv1a64 dup >r __sset_find
+    let s p n in
+        s __sset_make_room
+        s p n p n fnv1a64 dup >r __sset_find
         if
-            rdrop s @ swap 0
+            rdrop s swap 0
         else
-            dup 8 + @ 0 == if s @ 24 + dup @ 1 + ! end
+            dup 8 + @ 0 == if s 24 + dup @ 1 + ! end
             dup r> !
-            dup 8 + n @ 1 + halloc
-            dup p @ n @ memcpy + 0 c!
+            dup 8 + n 1 + halloc
+            dup p n memcpy + 0 c!
             !
-            dup 16 + n @ !
+            dup 16 + n !
             dup 24 + 0 !
-            s @ dup @ 1 + !
-            s @ swap 1
+            s dup @ 1 + !
+            s swap 1
         end
     end
 end
@@ -242,10 +242,10 @@ end
 #sset_find [*, set, addr | len] -> [*, set | slot]
 # The slot holding the string, or 0 when it is not a member.
 word sset_find
-    with s p n in
-        s @ p @ n @ p @ n @ fnv1a64 __sset_find
+    let s p n in
+        s p n p n fnv1a64 __sset_find
         not if drop 0 end
-        s @ swap
+        s swap
     end
 end
 
@@ -273,9 +273,9 @@ end
 #__sset_free_copies [* | set] -> [*]
 # Frees the set's copies of its members; the slots still point to them.
 word __sset_free_copies
-    with s in
-        0 while dup s @ 8 + @ < do
-            s @ __sset_slots over 32 * + 8 + @
+    let s in
+        0 while dup s 8 + @ < do
+            s __sset_slots over 32 * + 8 + @
             dup 1 u> if hfree else drop end
             1 +
         end

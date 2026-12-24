@@ -81,23 +81,23 @@ word __slab_alloc
     end
     dup 1008 > over 1073741824 <= and if
         __slab_log2up 100 +
-        with c in
-            c @ __slab_pop dup if ret end
+        let c in
+            c __slab_pop dup if ret end
             drop
-            1 c @ 100 - shl 16 + halloc
+            1 c 100 - shl 16 + halloc
             dup 0 == if ret end
             __slab_track
-            dup 8 + c @ !
+            dup 8 + c !
             16 +
         end
         ret
     end
     dup 1008 <= if
         15 + 4 shr 1 +
-        with c in
-            c @ __slab_pop dup if ret end
+        let c in
+            c __slab_pop dup if ret end
             drop
-            __slab_state 8 + @ c @ 16 * + __slab_state 16 + @ > if
+            __slab_state 8 + @ c 16 * + __slab_state 16 + @ > if
                 1048608 halloc
                 dup 0 == if ret end
                 __slab_track
@@ -105,8 +105,8 @@ word __slab_alloc
                 23 + -16 band __slab_state 8 + swap !
             end
             __slab_state 8 + @
-            dup 8 + c @ !
-            dup c @ 16 * + __slab_state 8 + swap !
+            dup 8 + c !
+            dup c 16 * + __slab_state 8 + swap !
             16 +
         end
         ret
@@ -142,9 +142,9 @@ word __slab_free
     dup 8 - @
     dup 0 == if drop 16 - hfree ret end
     cells __slab_state @ +
-    with p list in
-        p @ list @ @ !
-        list @ p @ !
+    let p list in
+        p list @ !
+        list p !
     end
 end
 
@@ -179,12 +179,12 @@ end
 word slab_realloc
     over 0 == if nip slab_alloc ret end
     over slab_size
-    with p n cap in
-        n @ cap @ <= if p @ ret end
-        n @ slab_alloc
+    let p n cap in
+        n cap <= if p ret end
+        n slab_alloc
         dup 0 == if ret end
-        dup p @ cap @ memmove
-        p @ slab_free
+        dup p cap memmove
+        p slab_free
     end
 end
 

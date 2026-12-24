@@ -10,7 +10,7 @@ word main
     SGR_RED term_sgr "red" write_buf term_reset cr
     16 strbuf_new SGR_BOLD strbuf_append_sgr SGR_GREEN 10 + strbuf_append_sgr
     dup strbuf_str
-    with a n in n @ upto a @ swap + c@ dup 27 == if drop "ESC" write_buf else putc end end end cr
+    let a n in n upto a swap + c@ dup 27 == if drop "ESC" write_buf else putc end end end cr
     strbuf_free
     0
 end

@@ -10,23 +10,23 @@ import term.sl
 # copies, dynamic array clones, byte order, float printing, string buffer
 # capacity and digits, terminal control sequences.
 word main
-    [ 5 3 9 1 ] with l in
-        l @ arr_clone with c in
-            c @ arr_len puti cr
-            c @ 2 arr_get puti cr
-            2 c @ arr_item_ptr @ puti cr
-            c @ 9 arr_contains? puti cr
-            c @ 7 arr_contains? puti cr
-            c @ 9 arr_find puti cr
-            c @ 7 arr_find puti cr
-            c @ arr_free
+    [ 5 3 9 1 ] let l in
+        l arr_clone let c in
+            c arr_len puti cr
+            c 2 arr_get puti cr
+            2 c arr_item_ptr @ puti cr
+            c 9 arr_contains? puti cr
+            c 7 arr_contains? puti cr
+            c 9 arr_find puti cr
+            c 7 arr_find puti cr
+            c arr_free
         end
-        3 8 * alloc with dst in
-            dst @ l @ arr_data 3 arr_copy_elements
-            dst @ @ puti " " write_buf dst @ 16 + @ puti cr
-            dst @ 3 8 * free
+        3 8 * alloc let dst in
+            dst l arr_data 3 arr_copy_elements
+            dst @ puti " " write_buf dst 16 + @ puti cr
+            dst 3 8 * free
         end
-        l @ arr_free
+        l arr_free
     end
     "dcab" sorted8 dup 4 puts 4 free
     [ 4 2 3 1 ] dup arr_data 4 sorted dup @ puti " " write_buf dup 24 + @ puti cr 32 free arr_free

@@ -9,12 +9,12 @@ word main
     5 6
     with a b in
         q( a b | 2 pick puti " " write_buf 0 pick puti " " write_buf a @ b @ + puti cr 2drop drop )
-        with qq in
-            512 "x" qq @ qcall
-            qq @ qfree
+        let qq in
+            512 "x" qq qcall
+            qq qfree
         end
     end
     q( 3 pick puti cr 2drop 2drop )
-    with qs in 7 8 "yz" qs @ qcall end
+    let qs in 7 8 "yz" qs qcall end
     0
 end

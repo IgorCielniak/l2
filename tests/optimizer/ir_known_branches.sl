@@ -83,13 +83,13 @@ word main
     0 settled_choice puti 32 putc 5 settled_choice puti 32 putc -1 settled_choice puti cr
     5 settled_join puti 32 putc 1 settled_join puti 32 putc -3 settled_join puti cr
     # nodes (size, next): 3 -> 9 -> 5
-    48 alloc with nodes in
-        nodes @ 3 !  nodes @ 8 + nodes @ 16 + !
-        nodes @ 16 + 9 !  nodes @ 24 + nodes @ 32 + !
-        nodes @ 32 + 5 !  nodes @ 40 + 0 !
-        nodes @ 4 fit_or puti 32 putc nodes @ 10 fit_or puti 32 putc
-        nodes @ 1 fit_or puti 32 putc 0 1 fit_or puti cr
-        nodes @ 48 free
+    48 alloc let nodes in
+        nodes 3 !  nodes 8 + nodes 16 + !
+        nodes 16 + 9 !  nodes 24 + nodes 32 + !
+        nodes 32 + 5 !  nodes 40 + 0 !
+        nodes 4 fit_or puti 32 putc nodes 10 fit_or puti 32 putc
+        nodes 1 fit_or puti 32 putc 0 1 fit_or puti cr
+        nodes 48 free
     end
     0
 end

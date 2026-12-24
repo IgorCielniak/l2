@@ -47,10 +47,10 @@ word main
     9223372036854775809 next_pow2 puti cr
 
     # values loaded from memory at run time
-    8 alloc with m in
-        m @ 10 !
-        m @ @ 2 ipow puti space m @ @ 90 + isqrt puti space m @ @ 2 + 22 gcd puti cr
-        m @ 8 free
+    8 alloc let m in
+        m 10 !
+        m @ 2 ipow puti space m @ 90 + isqrt puti space m @ 2 + 22 gcd puti cr
+        m 8 free
     end
     0
 end

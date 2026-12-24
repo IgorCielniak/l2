@@ -8,10 +8,10 @@ import intern.sl
 #num_str [*, buf | i] -> [*, addr | len]
 # "s<i>", written at buf.
 word num_str
-    uint>str with b a n in
-        b @ 's' c!
-        b @ 1 + a @ n @ memcpy 2drop
-        b @ n @ 1 +
+    uint>str let b a n in
+        b 's' c!
+        b 1 + a n memcpy 2drop
+        b n 1 +
     end
 end
 
@@ -26,37 +26,37 @@ word main
     dup intern_len puti cr                    # 3: find adds nothing
 
     # equal strings from different places share one copy
-    16 alloc with buf in
-        buf @ "foo" memcpy 2drop
-        buf @ 3 intern_canon with a1 n1 in
-            "foo" intern_canon with a2 n2 in
-                a1 @ a2 @ == n1 @ n2 @ == and puti space   # 1
-                a1 @ buf @ != puti cr                      # 1: not the caller's buffer
+    16 alloc let buf in
+        buf "foo" memcpy 2drop
+        buf 3 intern_canon let a1 n1 in
+            "foo" intern_canon let a2 n2 in
+                a1 a2 == n1 n2 == and puti space   # 1
+                a1 buf != puti cr                      # 1: not the caller's buffer
             end
         end
-        buf @ 'g' c!
-        buf @ 3 intern puti space               # 3: "goo" is new
+        buf 'g' c!
+        buf 3 intern puti space               # 3: "goo" is new
         "foo" intern puti cr                    # 0
-        buf @ 16 free
+        buf 16 free
     end
     dup 0 intern_str drop c@ puti space dup 0 intern_str + c@ puti cr   # 102 0: NUL-terminated
 
     # 3000 strings, each interned twice
-    32 alloc with buf in
+    32 alloc let buf in
         0 while dup 3000 < do
-            swap buf @ 2 pick num_str intern drop swap 1 +
+            swap buf 2 pick num_str intern drop swap 1 +
         end drop
         dup intern_len puti cr                # 3004
         0 0 with total i in
             while i @ 3000 < do
-                buf @ i @ num_str intern total @ + total swap !
+                buf i @ num_str intern total @ + total swap !
                 i i @ 1 + !
             end
             total @ puti cr                     # 4 + 5 + .. + 3003 = 4504500 + 3000*4
         end
-        dup buf @ 2999 num_str intern_find puti space drop
+        dup buf 2999 num_str intern_find puti space drop
         dup 3003 intern_str puts                # 3003 s2999
-        buf @ 32 free
+        buf 32 free
     end
     intern_free
     0

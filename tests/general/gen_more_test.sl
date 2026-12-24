@@ -8,8 +8,8 @@ import gen.sl
 #range [*, from, to | step] -> [*]
 # Yields from, from + step, ... while below to.
 word range
-    with from to step in
-        from @ while dup to @ < do dup gen_yield step @ + end drop
+    let from to step in
+        from while dup to < do dup gen_yield step + end drop
     end
 end
 

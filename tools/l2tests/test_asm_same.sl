@@ -20,14 +20,14 @@ import ./tools_support.sl
 word tool
     "selfhost/l2s" root-path "the trees' compiler (tools/build_l2_lib.sh)" require
     "asm_same" scratch-path
-    with p pn in
-        p @ pn @ exists? not if
+    let p pn in
+        p pn exists? not if
             l2s "tools/asm_same.sl" root-path cmd_arg "--no-cache" cmd_arg
-            "--temp-dir" cmd_arg "tool-build" scratch-path cmd_arg "-o" cmd_arg p @ pn @ cmd_arg
+            "--temp-dir" cmd_arg "tool-build" scratch-path cmd_arg "-o" cmd_arg p pn cmd_arg
             300000 cmd_timeout run
             code 0 != if "building tools/asm_same.sl failed:\n" report str_cat fail-test end
         end
-        p @ pn @
+        p pn
     end
 end
 
@@ -35,10 +35,10 @@ end
 # Makes the tree NAME in the scratch directory: selfhost/l2s and stdlib/
 # links to the root's.
 word tree
-    with na nn in
-        na @ nn @ "/selfhost" str_cat mkdir-scratch 2drop
-        "selfhost/l2s" root-path na @ nn @ "/selfhost/l2s" str_cat symlink
-        "stdlib" root-path na @ nn @ "/stdlib" str_cat symlink
+    let na nn in
+        na nn "/selfhost" str_cat mkdir-scratch 2drop
+        "selfhost/l2s" root-path na nn "/selfhost/l2s" str_cat symlink
+        "stdlib" root-path na nn "/stdlib" str_cat symlink
     end
 end
 
@@ -47,9 +47,9 @@ end
 word put
     with ta tn fa fn xa xn in
         ta @ tn @ "/" str_cat fa @ fn @ str_cat
-        with pa pn in
-            pa @ pn @ scratch-path path_dir mkdir_p drop
-            pa @ pn @ xa @ xn @ write-scratch 2drop
+        let pa pn in
+            pa pn scratch-path path_dir mkdir_p drop
+            pa pn xa @ xn @ write-scratch 2drop
         end
     end
 end
@@ -59,8 +59,8 @@ end
 # spaces), its temporary directories there too (TMPDIR: the ones it keeps
 # go with it): code, out and err give what it did.
 word asm-same
-    with a an in
-        tool cmd_new scratch cmd_cwd "TMPDIR" scratch cmd_env a @ an @ args 600000 cmd_timeout run
+    let a an in
+        tool cmd_new scratch cmd_cwd "TMPDIR" scratch cmd_env a an args 600000 cmd_timeout run
     end
 end
 
@@ -134,7 +134,7 @@ end
 test "the options of a program's .meta.json"
     trees
     "import stdlib.sl\nifdef FLAG\nword v 1 end\nelsedef\nword v 2 end\nendif\nword main v puti cr 0 end\n"
-    with sa sn in "a" "tests/m.sl" sa @ sn @ put "b" "tests/m.sl" sa @ sn @ put end
+    let sa sn in "a" "tests/m.sl" sa sn put "b" "tests/m.sl" sa sn put end
     "a" "tests/m.meta.json" "{\"compile_args\": [\"-D\", \"FLAG\", \"--check\"]}\n" put
     "--old a --new b tests/m.sl" asm-same
     code 1 assert=
@@ -148,7 +148,7 @@ end
 test "a program holding its source's path, in trees at paths of other lengths"
     "a" tree "tree-b" tree
     "import stdlib.sl\nimport test.sl\n\ntest \"one\"\n    1 1 assert=\nend\n"
-    with sa sn in "a" "t.sl" sa @ sn @ put "tree-b" "t.sl" sa @ sn @ put end
+    let sa sn in "a" "t.sl" sa sn put "tree-b" "t.sl" sa sn put end
     "--old a --new tree-b t.sl" asm-same
     code 0 assert=
     out "1 same, 0 differ" assert-contains
@@ -191,12 +191,12 @@ test "--list: the default set"
     "--old a --new a --list" asm-same
     code 0 assert=
     "\n" out str_cat
-    with la ln in
-        la @ ln @ "\ntests/t.sl -D FLAG\n" assert-contains
-        la @ ln @ "\nexamples/deep/e.sl\n" assert-contains
-        la @ ln @ "\ntools/x.sl\n" assert-contains
-        la @ ln @ "\nstdlib/stdlib.sl\n" assert-contains
-        la @ ln @ "import_helpers" assert-not-contains
-        la @ ln @ "notes/" assert-not-contains
+    let la ln in
+        la ln "\ntests/t.sl -D FLAG\n" assert-contains
+        la ln "\nexamples/deep/e.sl\n" assert-contains
+        la ln "\ntools/x.sl\n" assert-contains
+        la ln "\nstdlib/stdlib.sl\n" assert-contains
+        la ln "import_helpers" assert-not-contains
+        la ln "notes/" assert-not-contains
     end
 end

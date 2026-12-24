@@ -50,41 +50,41 @@ word intern_len 16 + @ end
 #__intern_add [*, addr, len | tbl] -> [*]
 # Gives the copy at addr the next id.
 word __intern_add
-    with a n t in
-        t @ 16 + @ t @ 24 + @ == if
-            t @ 24 + @ 2 * dup t @ 24 + swap !
-            t @ 8 + dup @ rot 16 * hrealloc !
+    let a n t in
+        t 16 + @ t 24 + @ == if
+            t 24 + @ 2 * dup t 24 + swap !
+            t 8 + dup @ rot 16 * hrealloc !
         end
-        t @ 8 + @ t @ 16 + @ 16 * +
-        dup a @ !
-        8 + n @ !
-        t @ 16 + dup @ 1 + !
+        t 8 + @ t 16 + @ 16 * +
+        dup a !
+        8 + n !
+        t 16 + dup @ 1 + !
     end
 end
 
 #intern [*, tbl, addr | len] -> [*, tbl | id]
 # The id of the string, adding it when it is new.
 word intern
-    with t p n in
-        t @ @ p @ n @ sset_insert
+    let t p n in
+        t @ p n sset_insert
         if
-            dup t @ 16 + @ sset_value!
-            sset_slot_str t @ __intern_add
-            drop t @ 16 + @ 1 -
+            dup t 16 + @ sset_value!
+            sset_slot_str t __intern_add
+            drop t 16 + @ 1 -
         else
             sset_value nip
         end
-        t @ swap
+        t swap
     end
 end
 
 #intern_find [*, tbl, addr | len] -> [*, tbl | id]
 # The id of the string, or -1 when it was never interned.
 word intern_find
-    with t p n in
-        t @ @ p @ n @ sset_find nip
+    let t p n in
+        t @ p n sset_find nip
         dup 0 == if drop -1 else sset_value end
-        t @ swap
+        t swap
     end
 end
 

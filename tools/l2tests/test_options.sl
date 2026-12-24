@@ -32,10 +32,10 @@ end
 # there with the arguments (split at spaces) and --no-cache: code, out
 # and err are the compiler's.
 word build
-    with n nn s sn a an in
-        n @ nn @ ".sl" str_cat s @ sn @ write-scratch
-        with p pn in
-            scratch l2s-in p @ pn @ cmd_arg a @ an @ args "--no-cache" cmd_arg run
+    let n nn s sn a an in
+        n nn ".sl" str_cat s sn write-scratch
+        let p pn in
+            scratch l2s-in p pn cmd_arg a an args "--no-cache" cmd_arg run
         end
     end
 end
@@ -44,8 +44,8 @@ end
 # The assembly the compiler writes for the source with the arguments
 # (--emit-asm), as a new string.
 word asm-of
-    with s sn a an in
-        "asmprog" s @ sn @ "--emit-asm -o asmprog.asm " a @ an @ str_cat build
+    let s sn a an in
+        "asmprog" s sn "--emit-asm -o asmprog.asm " a an str_cat build
         code 0 assert=
         "asmprog.asm" read-scratch
     end
@@ -61,12 +61,12 @@ end
 #count-lines-with [*, text, text_len, part | part_len] -> [* | n]
 # How many lines of the text contain the part.
 word count-lines-with
-    with t tn p pn in
-        t @ tn @ lines
-        with sl in
+    let t tn p pn in
+        t tn lines
+        let sl in
             0
-            sl @ strlist_len for
-                sl @ sl @ strlist_len r@ - strlist_get p @ pn @ contains? if 1 + end
+            sl strlist_len for
+                sl sl strlist_len r@ - strlist_get p pn contains? if 1 + end
             end
         end
     end
@@ -141,20 +141,20 @@ word main 20000 for r@ end 0 20000 for + end puti cr 0 end
 end
 
 test-each "--rstack-size" ( "--rstack-size 8192" 139 ) ( "--rstack-size 1048576" 0 ) ( "" 0 )
-    with a an want in
-        "rs" deep-rstack "-o rs --stack-guard " a @ an @ str_cat build
+    let a an want in
+        "rs" deep-rstack "-o rs --stack-guard " a an str_cat build
         code 0 assert=
-        "rs" exe code want @ assert=
-        want @ 0 == if out "4501500\n" assert-str= end
+        "rs" exe code want assert=
+        want 0 == if out "4501500\n" assert-str= end
     end
 end
 
 test-each "--stack-size" ( "--stack-size 65536" 139 ) ( "--stack-size 1048576" 0 )
-    with a an want in
-        "ds" deep-dstack "-o ds --stack-guard " a @ an @ str_cat build
+    let a an want in
+        "ds" deep-dstack "-o ds --stack-guard " a an str_cat build
         code 0 assert=
-        "ds" exe code want @ assert=
-        want @ 0 == if out "200010000\n" assert-str= end
+        "ds" exe code want assert=
+        want 0 == if out "200010000\n" assert-str= end
     end
 end
 
@@ -205,18 +205,18 @@ test "--dump-ir prints the SSA form of -O3"
 end
 
 test-each "-O3 with an option its SSA form does not write: a note" ( "--coverage" ) ( "--check-rstack" ) ( "--check-dstack" ) ( "--annotate-asm" )
-    with a an in
-        "o3n" prog "-O3 --no-artifact " a @ an @ str_cat build
+    let a an in
+        "o3n" prog "-O3 --no-artifact " a an str_cat build
         code 0 assert=
-        err "[note] -O3 has no effect with " a @ an @ str_cat ": the program is compiled as with -O2\n" str_cat assert-contains
-        "o3n" prog "-O2 --no-artifact " a @ an @ str_cat build
+        err "[note] -O3 has no effect with " a an str_cat ": the program is compiled as with -O2\n" str_cat assert-contains
+        "o3n" prog "-O2 --no-artifact " a an str_cat build
         err "[note]" assert-not-contains
     end
 end
 
 test-each "-O3 with an option it works with: no note, the SSA form" ( "--profile" ) ( "--crash-handler" ) ( "--leak-check" )
-    with a an in
-        "o3w" prog "-O3 --ir-report --no-artifact " a @ an @ str_cat build
+    let a an in
+        "o3w" prog "-O3 --ir-report --no-artifact " a an str_cat build
         code 0 assert=
         err "[note]" assert-not-contains
         err "[ir] sq: compiled" assert-contains
@@ -256,9 +256,9 @@ end
 
 test-each "an optimizer switch" ( "--no-folding" ) ( "--no-peephole" ) ( "--no-loop-unroll" )
     ( "--no-auto-inline" ) ( "--no-asm-opt" ) ( "-O0" ) ( "-O3" ) ( "--fast-build" )
-    with a an in
-        opt-prog "" asm-of opt-prog a @ an @ asm-of assert-str!=
-        "opt" opt-prog "-o opt " a @ an @ str_cat build
+    let a an in
+        opt-prog "" asm-of opt-prog a an asm-of assert-str!=
+        "opt" opt-prog "-o opt " a an str_cat build
         code 0 assert=
         "opt" exe code 0 assert=
         out "5\n4\n12\n5\n7\n5\n14\n" assert-str=
@@ -266,8 +266,8 @@ test-each "an optimizer switch" ( "--no-folding" ) ( "--no-peephole" ) ( "--no-l
 end
 
 test-each "an optimization level the same as the default" ( "-O1" ) ( "-O2" )
-    with a an in
-        opt-prog "" asm-of opt-prog a @ an @ asm-of assert-str=
+    let a an in
+        opt-prog "" asm-of opt-prog a an asm-of assert-str=
     end
 end
 
@@ -282,15 +282,15 @@ word main 1234 5678 + sq puti cr 0 end
 end
 
 test-each "--debug: the program unoptimized, whatever -O is given" ( "--debug" ) ( "--debug -O2" ) ( "-O3 --debug" )
-    with a an in
+    let a an in
         dbg-prog "" asm-of "47775744" assert-contains
-        dbg-prog a @ an @ asm-of
-        with t tn in
-            t @ tn @ "47775744" assert-not-contains
-            t @ tn @ "call w_sq" assert-contains
-            t @ tn @ dbg-prog "--debug -O0" asm-of assert-str=
+        dbg-prog a an asm-of
+        let t tn in
+            t tn "47775744" assert-not-contains
+            t tn "call w_sq" assert-contains
+            t tn dbg-prog "--debug -O0" asm-of assert-str=
         end
-        "dbg" dbg-prog "-o dbg " a @ an @ str_cat build
+        "dbg" dbg-prog "-o dbg " a an str_cat build
         code 0 assert=
         "dbg" exe code 0 assert=
         out "47775744\n" assert-str=
@@ -457,10 +457,10 @@ end
 
 test "--force builds again what is up to date"
     "f" prog "-o f" build code 0 assert=
-    "f.sl" scratch-path with p pn in
-        scratch l2s-in p @ pn @ cmd_arg "-o f" args run
+    "f.sl" scratch-path let p pn in
+        scratch l2s-in p pn cmd_arg "-o f" args run
         out+err "f is up to date" assert-contains
-        scratch l2s-in p @ pn @ cmd_arg "-o f --force" args run
+        scratch l2s-in p pn cmd_arg "-o f --force" args run
         out+err "[info] built" assert-contains
     end
 end
@@ -503,19 +503,19 @@ end
 # Reads the descriptor into the strbuf until the text occurs n times in
 # what was read, or the deadline (monotonic_ns) passes: whether it did.
 word read-until
-    with fd t tn n dl sb in
+    let fd t tn n dl sb in
         begin
-            sb @ strbuf_str t @ tn @ count_of n @ >= if 1 ret end
-            monotonic_ns dl @ >= if 0 ret end
+            sb strbuf_str t tn count_of n >= if 1 ret end
+            monotonic_ns dl >= if 0 ret end
             8 alloc
-            with pfd in
-                pfd @ fd @ 1 32 shl bor !
-                pfd @ 1 100 syscall.poll
-                pfd @ 8 free
+            let pfd in
+                pfd fd 1 32 shl bor !
+                pfd 1 100 syscall.poll
+                pfd 8 free
             end
             0 > if
-                sb @ 4096 strbuf_reserve
-                dup strbuf_data over strbuf_len + fd @ swap 4096 syscall.read
+                sb 4096 strbuf_reserve
+                dup strbuf_data over strbuf_len + fd swap 4096 syscall.read
                 dup 0 <= if 2drop 0 ret end
                 over 8 + swap over @ + ! drop
             end
@@ -527,20 +527,20 @@ end
 test "--watch builds again when the source changes"
     "w" prog "--check" build
     "w.sl" scratch-path
-    with p pn in
-        scratch l2s-in p @ pn @ cmd_arg "-o w --watch --no-cache" args cmd_spawn_pipes
-        with pid in_fd out_fd in
-            in_fd @ syscall.close drop
+    let p pn in
+        scratch l2s-in p pn cmd_arg "-o w --watch --no-cache" args cmd_spawn_pipes
+        let pid in_fd out_fd in
+            in_fd syscall.close drop
             4096 strbuf_new
-            with sb in
-                out_fd @ "[watch] built" 1 monotonic_ns 60000000000 + sb @ read-until assert-true
-                p @ pn @ prog "# changed\n" str_cat file_write drop
-                out_fd @ "[watch] built" 2 monotonic_ns 60000000000 + sb @ read-until assert-true
-                sb @ strbuf_str "[watch] w.sl changed; building again" assert-contains
+            let sb in
+                out_fd "[watch] built" 1 monotonic_ns 60000000000 + sb read-until assert-true
+                p pn prog "# changed\n" str_cat file_write drop
+                out_fd "[watch] built" 2 monotonic_ns 60000000000 + sb read-until assert-true
+                sb strbuf_str "[watch] w.sl changed; building again" assert-contains
             end
-            pid @ 15 kill drop
-            pid @ wait_code drop
-            out_fd @ syscall.close drop
+            pid 15 kill drop
+            pid wait_code drop
+            out_fd syscall.close drop
         end
     end
 end
@@ -550,18 +550,18 @@ end
 @timeout 120000
 test "--watch tells a failed build"
     "wbad.sl" "import stdlib.sl\nword main nosuchword 0 end\n" write-scratch
-    with p pn in
-        scratch l2s-in p @ pn @ cmd_arg "-o wbad --watch --no-cache" args cmd_spawn_pipes
-        with pid in_fd out_fd in
-            in_fd @ syscall.close drop
+    let p pn in
+        scratch l2s-in p pn cmd_arg "-o wbad --watch --no-cache" args cmd_spawn_pipes
+        let pid in_fd out_fd in
+            in_fd syscall.close drop
             4096 strbuf_new
-            with sb in
-                out_fd @ "[watch] failed (1)" 1 monotonic_ns 60000000000 + sb @ read-until assert-true
-                sb @ strbuf_str "[watch] built" assert-not-contains
+            let sb in
+                out_fd "[watch] failed (1)" 1 monotonic_ns 60000000000 + sb read-until assert-true
+                sb strbuf_str "[watch] built" assert-not-contains
             end
-            pid @ 15 kill drop
-            pid @ wait_code drop
-            out_fd @ syscall.close drop
+            pid 15 kill drop
+            pid wait_code drop
+            out_fd syscall.close drop
         end
     end
 end
@@ -592,24 +592,24 @@ end
 
 test "--library-dce emits only what the preserved words reach"
     lib-src "--artifact obj" asm-of
-    with a an in
-        a @ an @ "w_dropped:" count-lines-with 0 assert>
-        a @ an @ "w_kept:" count-lines-with 0 assert>
+    let a an in
+        a an "w_dropped:" count-lines-with 0 assert>
+        a an "w_kept:" count-lines-with 0 assert>
     end
     lib-src "--artifact obj --library-dce" asm-of
-    with a an in
-        a @ an @ "w_dropped:" count-lines-with 0 assert=
-        a @ an @ "w_kept:" count-lines-with 0 assert>
-        a @ an @ "w_kept2:" count-lines-with 0 assert>
+    let a an in
+        a an "w_dropped:" count-lines-with 0 assert=
+        a an "w_kept:" count-lines-with 0 assert>
+        a an "w_kept2:" count-lines-with 0 assert>
     end
 end
 
 test "--extern-runtime takes the runtime's labels from the program"
     "lib" lib-src "--artifact obj -o lib.o" build code 0 assert=
     "lib.o" symbols
-    with a an in
-        a @ an @ " dstack\n" contains? assert-true
-        a @ an @ "U dstack" contains? assert-false
+    let a an in
+        a an " dstack\n" contains? assert-true
+        a an "U dstack" contains? assert-false
     end
     "lib" lib-src "--artifact obj --extern-runtime -o lib.o" build code 0 assert=
     "lib.o" symbols "U dstack" assert-contains
@@ -619,8 +619,8 @@ test "-L and a C library"
     "cc" have? not if "cc is not installed" skip-test end
     "clib" scratch-path mkdir_p drop
     "clib/triple.c" "long triple(long x) { return 3 * x; }\n" write-scratch
-    with c cn in
-        "cc" cmd_new "-c" cmd_arg c @ cn @ cmd_arg "-o" cmd_arg "clib/triple.o" scratch-path cmd_arg run
+    let c cn in
+        "cc" cmd_new "-c" cmd_arg c cn cmd_arg "-o" cmd_arg "clib/triple.o" scratch-path cmd_arg run
         code 0 assert=
         "ar" cmd_new "rcs" cmd_arg "clib/libtriple.a" scratch-path cmd_arg "clib/triple.o" scratch-path cmd_arg run
         code 0 assert=
@@ -647,7 +647,7 @@ immediate
 compile-only
 control-override else
 word main 0 end
-" with s sn in "redef" s @ sn @ "--emit-ir" build end
+" let s sn in "redef" s sn "--emit-ir" build end
     code 0 assert=
     out "word else\n  literal \"word\"\n  literal \"else-taken\"\n  word ct-op-emit\nend\n" assert-contains
     out "ct-control-pop" assert-not-contains
@@ -658,11 +658,11 @@ test "--emit-ir and --preview write a float literal as the double it reads as"
     # literal's own digits rounded, which may read back as it too)
     "import stdlib.sl
 word main 9007199254740993.0 drop 12345678901234567.0 drop 0.30000000000000001 drop 0 end
-" with s sn in
-        "flt" s @ sn @ "--emit-ir" build
+" let s sn in
+        "flt" s sn "--emit-ir" build
         code 0 assert=
         out "  literal 9007199254740992.0\n  word drop\n  literal 1.2345678901234568e+16\n  word drop\n  literal 0.3\n" assert-contains
-        "flt" s @ sn @ "--preview --no-artifact" build
+        "flt" s sn "--preview --no-artifact" build
         code 0 assert=
         out "    9007199254740992.0\n    drop\n    12345678901234568.0\n    drop\n    0.3\n" assert-contains
     end

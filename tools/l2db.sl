@@ -124,7 +124,7 @@ word peek
 end
 
 #poke [*, addr | cell] -> [*]
-word poke with a v in PT_POKEDATA g_pid @ a @ v @ pt drop end end
+word poke let a v in PT_POKEDATA g_pid @ a v pt drop end end
 
 #reg [* | offset] -> [* | value]
 word reg g_regs @ + @ end
@@ -132,8 +132,8 @@ word reg g_regs @ + @ end
 #reg! [*, offset | value] -> [*]
 # Sets the register in the program.
 word reg!
-    with o v in
-        g_regs @ o @ + v @ !
+    let o v in
+        g_regs @ o + v !
         PT_SETREGS g_pid @ 0 g_regs @ pt drop
     end
 end
@@ -152,17 +152,17 @@ word rsp R_RSP reg end
 # said.
 word wait-stop
     g_pid @ 0 waitpid nip
-    with s in
-        s @ wifexited if
-            "[exited with code " write_buf s @ wexitstatus say-int "]" say
+    let s in
+        s wifexited if
+            "[exited with code " write_buf s wexitstatus say-int "]" say
             0 g_pid! ST_ENDED ret
         end
-        s @ wifsignaled if
-            "[ended by " write_buf s @ 127 band signal_name write_buf "]" say
+        s wifsignaled if
+            "[ended by " write_buf s 127 band signal_name write_buf "]" say
             0 g_pid! ST_ENDED ret
         end
         get-regs
-        s @ 8 shr 255 band
+        s 8 shr 255 band
         dup 5 == if drop ST_TRAP ret end
         g_sig over !
         "Program received " write_buf signal_name say
@@ -220,13 +220,13 @@ word bp-num g_bps @ swap 3 * 1 + da_get end
 #bp-at [* | address] -> [* | i]
 # The breakpoint at the address (a numbered one before a temporary one), or -1.
 word bp-at
-    with a in
+    let a in
         -1
         bp-count upto
-            with i in
-                i @ bp-addr a @ == if
-                    i @ bp-num if drop i @ ret end
-                    dup 0 < if drop i @ end
+            let i in
+                i bp-addr a == if
+                    i bp-num if drop i ret end
+                    dup 0 < if drop i end
                 end
             end
         end
@@ -234,30 +234,30 @@ word bp-at
 end
 
 #bp-add [*, address | number] -> [*]
-word bp-add with a n in g_bps @ a @ da_push n @ da_push -1 da_push g_bps! end end
+word bp-add let a n in g_bps @ a da_push n da_push -1 da_push g_bps! end end
 
 #bp-remove [* | i] -> [*]
 word bp-remove
-    3 * with k in g_bps @ k @ da_remove drop k @ da_remove drop k @ da_remove 2drop end
+    3 * let k in g_bps @ k da_remove drop k da_remove drop k da_remove 2drop end
 end
 
 #bps-insert [*] -> [*]
 # The int3s in, at each breakpoint (one per address).
 word bps-insert
     bp-count upto
-        with i in
-            g_bps @ i @ 3 * 2 + da_get 0 < if
-                i @ bp-addr
-                with a in
-                    a @ peek
-                    with v in
+        let i in
+            g_bps @ i 3 * 2 + da_get 0 < if
+                i bp-addr
+                let a in
+                    a peek
+                    let v in
                         # (another breakpoint at the address is in already)
-                        -1 i @ upto with j in j @ bp-addr a @ == g_bps @ j @ 3 * 2 + da_get 0 >= and if drop j @ end end end
+                        -1 i upto let j in j bp-addr a == g_bps @ j 3 * 2 + da_get 0 >= and if drop j end end end
                         0 < if
-                            g_bps @ v @ 255 band i @ 3 * 2 + da_set
-                            a @ v @ -256 band 204 bor poke
+                            g_bps @ v 255 band i 3 * 2 + da_set
+                            a v -256 band 204 bor poke
                         else
-                            g_bps @ -2 i @ 3 * 2 + da_set
+                            g_bps @ -2 i 3 * 2 + da_set
                         end
                     end
                 end
@@ -272,13 +272,13 @@ word bps-remove
     bp-count
     while dup 0 > do
         1 -
-        with i in
-            g_bps @ i @ 3 * 2 + da_get
-            with b in
-                b @ 0 >= if i @ bp-addr dup peek -256 band b @ bor poke end
+        let i in
+            g_bps @ i 3 * 2 + da_get
+            let b in
+                b 0 >= if i bp-addr dup peek -256 band b bor poke end
             end
-            g_bps @ -1 i @ 3 * 2 + da_set
-            i @
+            g_bps @ -1 i 3 * 2 + da_set
+            i
         end
     end
     drop
@@ -292,26 +292,26 @@ end
 # A code symbol that names a word or a routine: not a local label, a
 # branch's or a string's.
 word keep-symbol?
-    with a n in
-        n @ 0 == if 0 ret end
-        a @ n @ 46 index_of_byte 0 >= if 0 ret end
-        a @ n @ "L_" starts_with? if 0 ret end
-        a @ n @ "L2DS" starts_with? if 0 ret end
-        a @ n @ "l2cb_" starts_with? not
+    let a n in
+        n 0 == if 0 ret end
+        a n 46 index_of_byte 0 >= if 0 ret end
+        a n "L_" starts_with? if 0 ret end
+        a n "L2DS" starts_with? if 0 ret end
+        a n "l2cb_" starts_with? not
     end
 end
 
 #sym-before? [*, i | j] -> [* | order]
 # sort_by's order of two symbols (by address).
-word sym-before? with i j in g_elf @ i @ elf_sym_value g_elf @ j @ elf_sym_value - end end
+word sym-before? let i j in g_elf @ i elf_sym_value g_elf @ j elf_sym_value - end end
 
 #load-symbols [*] -> [*]
 word load-symbols
     256 da_new g_syms!
     g_elf @ elf_sym_count upto
-        with i in
-            g_elf @ i @ elf_sym_code? if
-                g_elf @ i @ elf_sym_name keep-symbol? if g_syms @ i @ da_push g_syms! end
+        let i in
+            g_elf @ i elf_sym_code? if
+                g_elf @ i elf_sym_name keep-symbol? if g_syms @ i da_push g_syms! end
             end
         end
     end
@@ -326,13 +326,13 @@ end
 #sym-find [* | address] -> [* | k]
 # The last symbol (in g_syms) at or before the address, or -1.
 word sym-find
-    with a in
+    let a in
         0 g_syms @ da_len
         with lo hi in
             while lo @ hi @ < do
                 lo @ hi @ + 2 /
-                with m in
-                    g_elf @ g_syms @ m @ da_get elf_sym_value a @ <= if lo m @ 1 + ! else hi m @ ! end
+                let m in
+                    g_elf @ g_syms @ m da_get elf_sym_value a <= if lo m 1 + ! else hi m ! end
                 end
             end
             lo @ 1 -
@@ -355,12 +355,12 @@ word line-of g_lines @ not if drop 0 0 ret end g_lines @ swap elf_line_of end
 # A line's code starts at the address.
 word row-start?
     g_lines @ not if drop 0 ret end
-    with a in
-        g_lines @ a @ elf_line_find
-        with i in
-            i @ 0 < if 0 ret end
-            g_lines @ i @ elf_line_end? if 0 ret end
-            g_lines @ i @ elf_line_row 2drop a @ ==
+    let a in
+        g_lines @ a elf_line_find
+        let i in
+            i 0 < if 0 ret end
+            g_lines @ i elf_line_end? if 0 ret end
+            g_lines @ i elf_line_row 2drop a ==
         end
     end
 end
@@ -372,29 +372,29 @@ word file-name g_lines @ swap elf_line_file end
 # The file's name as said: from the working directory when it is in it.
 word file-shown
     file-name
-    with a n in
-        n @ g_cwdn @ > if
-            a @ n @ g_cwd @ g_cwdn @ starts_with? a @ g_cwdn @ + c@ 47 == and if
-                a @ g_cwdn @ + 1 + n @ g_cwdn @ - 1 - ret
+    let a n in
+        n g_cwdn @ > if
+            a n g_cwd @ g_cwdn @ starts_with? a g_cwdn @ + c@ 47 == and if
+                a g_cwdn @ + 1 + n g_cwdn @ - 1 - ret
             end
         end
-        a @ n @
+        a n
     end
 end
 
 #source-line [*, file | line] -> [*, addr, len | ok]
 # The text of a line of a source file (read once).
 word source-line
-    with f l in
-        f @ 1 < f @ g_files @ da_len > or if 0 0 0 ret end
-        g_files @ f @ 1 - da_get not if
-            f @ file-name file_read not if 2drop 0 0 0 ret end
-            lines g_files @ swap f @ 1 - da_set
+    let f l in
+        f 1 < f g_files @ da_len > or if 0 0 0 ret end
+        g_files @ f 1 - da_get not if
+            f file-name file_read not if 2drop 0 0 0 ret end
+            lines g_files @ swap f 1 - da_set
         end
-        g_files @ f @ 1 - da_get
-        with sl in
-            l @ 1 < l @ sl @ strlist_len > or if 0 0 0 ret end
-            sl @ l @ 1 - strlist_get 1
+        g_files @ f 1 - da_get
+        let sl in
+            l 1 < l sl strlist_len > or if 0 0 0 ret end
+            sl l 1 - strlist_get 1
         end
     end
 end
@@ -402,9 +402,9 @@ end
 #show-line [*, file | line] -> [*]
 # "LINE<tab>text".
 word show-line
-    with f l in
-        l @ say-int "\t" write_buf
-        f @ l @ source-line if say else 2drop "" say end
+    let f l in
+        l say-int "\t" write_buf
+        f l source-line if say else 2drop "" say end
     end
 end
 
@@ -412,9 +412,9 @@ end
 # Asks the lev this runs in to show the place (an OSC 51 request), in its
 # file window.
 word lev-show
-    with f l in
-        256 strbuf_new "\e]51;show " strbuf_append f @ file-name strbuf_append 58 strbuf_append_char
-        l @ strbuf_append_int 7 strbuf_append_char
+    let f l in
+        256 strbuf_new "\e]51;show " strbuf_append f file-name strbuf_append 58 strbuf_append_char
+        l strbuf_append_int 7 strbuf_append_char
         dup strbuf_str write_buf strbuf_free
     end
 end
@@ -424,12 +424,12 @@ end
 word show-place
     dup word-at write_buf
     line-of
-    with f l in
-        l @ 0 == if "" say ret end
-        " at " write_buf f @ file-shown write_buf ":" write_buf l @ say-int "" say
-        f @ l @ show-line
-        g_cur_file f @ ! g_cur_line l @ !
-        g_lev @ if f @ l @ lev-show end
+    let f l in
+        l 0 == if "" say ret end
+        " at " write_buf f file-shown write_buf ":" write_buf l say-int "" say
+        f l show-line
+        g_cur_file f ! g_cur_line l !
+        g_lev @ if f l lev-show end
     end
 end
 
@@ -473,19 +473,19 @@ end
 # returning there); 0 when something else stopped it first (a breakpoint,
 # a signal, the end: said).
 word run-until
-    with a s in
-        a @ 0 bp-add
+    let a s in
+        a 0 bp-add
         0
         with done in
             begin
                 go ST_TRAP != if break end
-                rip a @ == rsp s @ >= and if done 1 ! break end
+                rip a == rsp s >= and if done 1 ! break end
                 # (a numbered breakpoint stops it; the temporary one deeper down does not)
                 rip bp-at dup 0 >= if bp-num 0 != else drop 0 end
                 if break end
             again
             bp-count upto
-                with i in i @ bp-addr a @ == i @ bp-num 0 == and if i @ bp-remove break end end
+                let i in i bp-addr a == i bp-num 0 == and if i bp-remove break end end
             end
             done @ not g_pid @ and if report-bp rip show-place end
             done @
@@ -497,11 +497,11 @@ end
 # The instruction just run (at rip, the native stack at rsp before it)
 # was a call.
 word call-taken?
-    with r0 s0 in
-        rsp s0 @ 8 - != if 0 ret end
+    let r0 s0 in
+        rsp s0 8 - != if 0 ret end
         rsp peek
-        with ra in
-            ra @ r0 @ > ra @ r0 @ 16 + <= and rip ra @ != and
+        let ra in
+            ra r0 > ra r0 16 + <= and rip ra != and
         end
     end
 end
@@ -513,35 +513,35 @@ const MODE_FINISH 2
 #stepper [* | mode] -> [*]
 # step, next or finish.
 word stepper
-    with mode in
-        g_lines @ not mode @ MODE_FINISH != and if
+    let mode in
+        g_lines @ not mode MODE_FINISH != and if
             "no line table (built without --debug): stepi goes an instruction" say ret
         end
         rip line-of
         g_lines @ if g_lines @ rip elf_line_find else -1 end
         dup 0 >= if g_lines @ swap elf_line_row 2drop else drop -1 end
         rsp
-        with f0 l0 a0 s0 in
+        let f0 l0 a0 s0 in
             begin
                 rip rsp
-                with r1 s1 in
+                let r1 s1 in
                     step-insn ST_TRAP != if g_pid @ if rip show-place end ret end
-                    r1 @ s1 @ call-taken? if
-                        mode @ MODE_STEP != rip line-of nip 0 == or if
-                            rsp peek s1 @ run-until not if ret end
+                    r1 s1 call-taken? if
+                        mode MODE_STEP != rip line-of nip 0 == or if
+                            rsp peek s1 run-until not if ret end
                         end
                     end
                 end
-                mode @ MODE_FINISH == if
-                    rsp s0 @ > if "Run till exit" say rip show-place ret end
+                mode MODE_FINISH == if
+                    rsp s0 > if "Run till exit" say rip show-place ret end
                 else
                     rip row-start? if
                         rip line-of
-                        with f l in
+                        let f l in
                             # (next keeps to the word's own file: the lines of words
                             # inlined from others are stepped through)
-                            mode @ MODE_NEXT == f @ f0 @ != and rsp s0 @ <= and not if
-                                f @ f0 @ != l @ l0 @ != or rip a0 @ == or if rip show-place ret end
+                            mode MODE_NEXT == f f0 != and rsp s0 <= and not if
+                                f f0 != l l0 != or rip a0 == or if rip show-place ret end
                             end
                         end
                     end
@@ -596,12 +596,12 @@ end
 #find-word [*, addr | len] -> [* | address]
 # A word's code (its w_ label's, else a symbol of that name), or -1.
 word find-word
-    with a n in
+    let a n in
         g_syms @ da_len upto
-            with k in
-                g_names @ k @ strlist_get a @ n @ streq if
-                    g_elf @ g_syms @ k @ da_get elf_sym_name "wr_" starts_with? not if
-                        g_elf @ g_syms @ k @ da_get elf_sym_value ret
+            let k in
+                g_names @ k strlist_get a n streq if
+                    g_elf @ g_syms @ k da_get elf_sym_name "wr_" starts_with? not if
+                        g_elf @ g_syms @ k da_get elf_sym_value ret
                     end
                 end
             end
@@ -613,24 +613,24 @@ end
 #spec-address [*, addr | len] -> [* | address]
 # A breakpoint's place: WORD, FILE:LINE or LINE; -1 when there is none.
 word spec-address
-    with a n in
-        a @ n @ parse_int if
+    let a n in
+        a n parse_int if
             g_cur_file @ dup 0 == if drop main-file end
             dup 0 == if 2drop -1 ret end
             file-name rot find-line ret
         end
         drop
-        a @ n @ ":" last_index_of
-        with c in
-            c @ 0 > if
-                a @ c @ + 1 + n @ c @ - 1 - parse_int if
+        a n ":" last_index_of
+        let c in
+            c 0 > if
+                a c + 1 + n c - 1 - parse_int if
                     g_lines @ not if drop -1 ret end
-                    a @ c @ rot find-line ret
+                    a c rot find-line ret
                 end
                 drop
             end
         end
-        a @ n @ find-word
+        a n find-word
     end
 end
 
@@ -638,15 +638,15 @@ end
 word cmd-break
     2dup trim nip 0 == if 2drop "break WORD, break FILE:LINE or break LINE" say ret end
     trim 2dup spec-address
-    with a n addr in
-        addr @ 0 < if "no code for " write_buf a @ n @ say ret end
+    let a n addr in
+        addr 0 < if "no code for " write_buf a n say ret end
         1 g_bpn+!
-        addr @ g_bpn @ bp-add
-        "Breakpoint " write_buf g_bpn @ say-int " at " write_buf addr @ say-hex ": " write_buf
-        addr @ word-at write_buf
-        addr @ line-of
-        with f l in
-            l @ if ", " write_buf f @ file-shown write_buf ":" write_buf l @ say-int end
+        addr g_bpn @ bp-add
+        "Breakpoint " write_buf g_bpn @ say-int " at " write_buf addr say-hex ": " write_buf
+        addr word-at write_buf
+        addr line-of
+        let f l in
+            l if ", " write_buf f file-shown write_buf ":" write_buf l say-int end
         end
         "" say
     end
@@ -657,13 +657,13 @@ word cmd-delete
     trim
     dup 0 == if 2drop g_bps @ da_clear g_bps! "all breakpoints deleted" say ret end
     parse_int not if drop "delete N (info lists them)" say ret end
-    with n in
+    let n in
         bp-count upto
-            with i in
-                i @ bp-num n @ == if i @ bp-remove ret end
+            let i in
+                i bp-num n == if i bp-remove ret end
             end
         end
-        "no breakpoint " write_buf n @ say-int "" say
+        "no breakpoint " write_buf n say-int "" say
     end
 end
 
@@ -671,14 +671,14 @@ end
 word cmd-info
     0
     bp-count upto
-        with i in
-            i @ bp-num if
+        let i in
+            i bp-num if
                 1 +
-                i @ bp-num say-int "  " write_buf i @ bp-addr say-hex "  " write_buf
-                i @ bp-addr word-at write_buf
-                i @ bp-addr line-of
-                with f l in
-                    l @ if " at " write_buf f @ file-shown write_buf ":" write_buf l @ say-int end
+                i bp-num say-int "  " write_buf i bp-addr say-hex "  " write_buf
+                i bp-addr word-at write_buf
+                i bp-addr line-of
+                let f l in
+                    l if " at " write_buf f file-shown write_buf ":" write_buf l say-int end
                 end
                 "" say
             end
@@ -690,17 +690,17 @@ end
 #show-cells [*, top | base] -> [*]
 # A stack's cells from base (exclusive) down to top: "<n> deepest ... top".
 word show-cells
-    with t b in
-        b @ t @ - 8 /
-        with n in
-            n @ 0 < if "<underflow: " write_buf n @ say-int " cells>" say ret end
-            "<" write_buf n @ say-int ">" write_buf
-            n @ 64 > if " ..." write_buf end
-            n @ 64 min
+    let t b in
+        b t - 8 /
+        let n in
+            n 0 < if "<underflow: " write_buf n say-int " cells>" say ret end
+            "<" write_buf n say-int ">" write_buf
+            n 64 > if " ..." write_buf end
+            n 64 min
             while dup 0 > do
                 1 -
                 " " write_buf
-                dup 8 * t @ + peek say-int
+                dup 8 * t + peek say-int
             end
             drop
             "" say
@@ -712,8 +712,8 @@ end
 word show-frame
     dup word-at write_buf
     line-of
-    with f l in
-        l @ if " at " write_buf f @ file-shown write_buf ":" write_buf l @ say-int end
+    let f l in
+        l if " at " write_buf f file-shown write_buf ":" write_buf l say-int end
     end
     "" say
 end
@@ -727,9 +727,9 @@ word cmd-where
     with k p in
         while p @ g_base_rsp @ < k @ 64 < and do
             p @ peek
-            with v in
-                v @ g_text_lo @ >= v @ g_text_hi @ < and if
-                    "#" write_buf k @ say-int "  " write_buf v @ 1 - show-frame
+            let v in
+                v g_text_lo @ >= v g_text_hi @ < and if
+                    "#" write_buf k @ say-int "  " write_buf v 1 - show-frame
                     k k @ 1 + !
                 end
             end
@@ -740,8 +740,8 @@ end
 
 #reg-line [*, name, name_len | offset] -> [*]
 word reg-line
-    with na nn o in
-        na @ nn @ write_buf "  " write_buf o @ reg dup say-hex "  " write_buf say-int "" say
+    let na nn o in
+        na nn write_buf "  " write_buf o reg dup say-hex "  " write_buf say-int "" say
     end
 end
 
@@ -755,16 +755,16 @@ end
 #cmd-x [*, addr | len] -> [*]
 word cmd-x
     split_ws
-    with f in
-        f @ strlist_len 1 < if f @ strlist_free "x ADDR [N]" say ret end
-        f @ 0 strlist_get parse_int not if drop f @ strlist_free "x ADDR [N]: ADDR a number (0x... too)" say ret end
+    let f in
+        f strlist_len 1 < if f strlist_free "x ADDR [N]" say ret end
+        f 0 strlist_get parse_int not if drop f strlist_free "x ADDR [N]: ADDR a number (0x... too)" say ret end
         4
-        f @ strlist_len 1 > if drop f @ 1 strlist_get parse_int not if drop 4 end end
-        f @ strlist_free
-        with a n in
-            n @ upto
-                with i in
-                    a @ i @ 8 * + dup say-hex ": " write_buf peek dup say-hex "  " write_buf say-int "" say
+        f strlist_len 1 > if drop f 1 strlist_get parse_int not if drop 4 end end
+        f strlist_free
+        let a n in
+            n upto
+                let i in
+                    a i 8 * + dup say-hex ": " write_buf peek dup say-hex "  " write_buf say-int "" say
                 end
             end
         end
@@ -778,15 +778,15 @@ word cmd-list
     g_cur_file @ 0 == if 2drop "no source (built without --debug)" say ret end
     dup if parse_int if g_cur_line! else drop end else 2drop end
     g_cur_line @ 5 - 1 max
-    with from in
+    let from in
         11 upto
-            with i in
-                from @ i @ +
-                with l in
-                    g_cur_file @ l @ source-line not if 2drop ret end
+            let i in
+                from i +
+                let l in
+                    g_cur_file @ l source-line not if 2drop ret end
                     2drop
-                    l @ g_cur_line @ == g_pid @ and if "=> " else "   " end write_buf
-                    g_cur_file @ l @ show-line
+                    l g_cur_line @ == g_pid @ and if "=> " else "   " end write_buf
+                    g_cur_file @ l show-line
                 end
             end
         end
@@ -817,8 +817,8 @@ end
 
 #is? [*, addr, len, long | long_len, short, short_len] -> [* | flag]
 word is?
-    with a n la ln sa sn in
-        a @ n @ la @ ln @ streq a @ n @ sa @ sn @ streq or
+    let a n la ln sa sn in
+        a n la ln streq a n sa sn streq or
     end
 end
 
@@ -850,31 +850,31 @@ end
 word command
     trim
     dup 0 == if 2drop 0 ret end
-    with a n in
-        a @ n @ " " index_of
-        with sp in
-            sp @ 0 < if a @ n @ a @ n @ + 0 else a @ sp @ a @ sp @ + 1 + n @ sp @ - 1 - end
+    let a n in
+        a n " " index_of
+        let sp in
+            sp 0 < if a n a n + 0 else a sp a sp + 1 + n sp - 1 - end
         end
-        with ca cn aa an in
-            ca @ cn @ "break" "b" is? if aa @ an @ cmd-break 0 ret end
-            ca @ cn @ "delete" "d" is? if aa @ an @ cmd-delete 0 ret end
-            ca @ cn @ "info" "i" is? if cmd-info 0 ret end
-            ca @ cn @ "run" "r" is? if cmd-run 0 ret end
-            ca @ cn @ "continue" "c" is? if cmd-go 0 ret end
-            ca @ cn @ "step" "s" is? if running? if MODE_STEP stepper end 0 ret end
-            ca @ cn @ "next" "n" is? if running? if MODE_NEXT stepper end 0 ret end
-            ca @ cn @ "finish" "f" is? if running? if MODE_FINISH stepper end 0 ret end
-            ca @ cn @ "stepi" "si" is? if cmd-stepi 0 ret end
-            ca @ cn @ "where" "bt" is? if running? if cmd-where end 0 ret end
-            ca @ cn @ "stack" ".s" is? if running? if R_R12 reg g_dtop @ show-cells end 0 ret end
-            ca @ cn @ "rstack" ".r" is? if running? if R_R13 reg g_rtop @ show-cells end 0 ret end
-            ca @ cn @ "regs" "regs" is? if running? if cmd-regs end 0 ret end
-            ca @ cn @ "x" "x" is? if running? if aa @ an @ cmd-x end 0 ret end
-            ca @ cn @ "list" "l" is? if aa @ an @ cmd-list 0 ret end
-            ca @ cn @ "kill" "k" is? if kill-it 0 ret end
-            ca @ cn @ "quit" "q" is? if 1 ret end
-            ca @ cn @ "help" "h" is? if help-text say 0 ret end
-            "unknown command '" write_buf ca @ cn @ write_buf "' (help lists them)" say
+        let ca cn aa an in
+            ca cn "break" "b" is? if aa an cmd-break 0 ret end
+            ca cn "delete" "d" is? if aa an cmd-delete 0 ret end
+            ca cn "info" "i" is? if cmd-info 0 ret end
+            ca cn "run" "r" is? if cmd-run 0 ret end
+            ca cn "continue" "c" is? if cmd-go 0 ret end
+            ca cn "step" "s" is? if running? if MODE_STEP stepper end 0 ret end
+            ca cn "next" "n" is? if running? if MODE_NEXT stepper end 0 ret end
+            ca cn "finish" "f" is? if running? if MODE_FINISH stepper end 0 ret end
+            ca cn "stepi" "si" is? if cmd-stepi 0 ret end
+            ca cn "where" "bt" is? if running? if cmd-where end 0 ret end
+            ca cn "stack" ".s" is? if running? if R_R12 reg g_dtop @ show-cells end 0 ret end
+            ca cn "rstack" ".r" is? if running? if R_R13 reg g_rtop @ show-cells end 0 ret end
+            ca cn "regs" "regs" is? if running? if cmd-regs end 0 ret end
+            ca cn "x" "x" is? if running? if aa an cmd-x end 0 ret end
+            ca cn "list" "l" is? if aa an cmd-list 0 ret end
+            ca cn "kill" "k" is? if kill-it 0 ret end
+            ca cn "quit" "q" is? if 1 ret end
+            ca cn "help" "h" is? if help-text say 0 ret end
+            "unknown command '" write_buf ca cn write_buf "' (help lists them)" say
             0
         end
     end
@@ -884,14 +884,14 @@ end
 # The command is one an empty line repeats.
 word repeats?
     split_ws
-    with f in
-        f @ strlist_len 0 == if f @ strlist_free 0 ret end
-        f @ 0 strlist_get
-        with a n in
-            a @ n @ "step" "s" is? a @ n @ "next" "n" is? or a @ n @ "stepi" "si" is? or
-            a @ n @ "finish" "f" is? or a @ n @ "continue" "c" is? or
+    let f in
+        f strlist_len 0 == if f strlist_free 0 ret end
+        f 0 strlist_get
+        let a n in
+            a n "step" "s" is? a n "next" "n" is? or a n "stepi" "si" is? or
+            a n "finish" "f" is? or a n "continue" "c" is? or
         end
-        f @ strlist_free
+        f strlist_free
     end
 end
 
@@ -910,8 +910,8 @@ word load
     g_elf!
     2drop
     g_elf @ ".text" elf_section drop
-    with off size addr in
-        g_text_lo addr @ ! g_text_hi addr @ size @ + !
+    let off size addr in
+        g_text_lo addr ! g_text_hi addr size + !
     end
     g_elf @ "dstack_top" elf_sym_find drop g_dtop!
     g_elf @ "rstack_top" elf_sym_find drop g_rtop!
@@ -927,11 +927,11 @@ end
 word main
     argc 2 < if usage eputs 2 ret end
     1 arg
-    with a n in
-        a @ n @ "--help" streq a @ n @ "-h" streq or if usage say 0 ret end
-        a @ n @ load not if 1 ret end
+    let a n in
+        a n "--help" streq a n "-h" streq or if usage say 0 ret end
+        a n load not if 1 ret end
         # (a program in this directory named without a /: not one of PATH's)
-        a @ n @ "/" index_of 0 < if "./" a @ n @ str_cat else a @ n @ str_copy end
+        a n "/" index_of 0 < if "./" a n str_cat else a n str_copy end
         2dup cmd_new -rot str_free
     end
     argc 2 - upto 2 + arg cmd_arg end

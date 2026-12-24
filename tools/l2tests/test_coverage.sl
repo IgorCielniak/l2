@@ -21,8 +21,8 @@ end
 #cov-build [*, src, src_len, exe | exe_len] -> [*]
 # Builds SRC with --coverage into EXE, in the scratch directory.
 word cov-build
-    with s sn e en in
-        scratch l2s-in s @ sn @ cmd_arg "--no-cache --coverage -o" args e @ en @ cmd_arg
+    let s sn e en in
+        scratch l2s-in s sn cmd_arg "--no-cache --coverage -o" args e en cmd_arg
         300000 cmd_timeout run
         "the --coverage build" ok
     end
@@ -36,8 +36,8 @@ word in-scratch cmd_new scratch cmd_cwd 60000 cmd_timeout run end
 # Runs the coverage tool (tools/l2cov.sl) on the program, in the scratch
 # directory.
 word l2cov
-    with e en in
-        l2cov-cmd e @ en @ cmd_arg 60000 cmd_timeout run
+    let e en in
+        l2cov-cmd e en cmd_arg 60000 cmd_timeout run
     end
 end
 
@@ -46,23 +46,23 @@ end
 # whether one of its points ran (a nonzero byte at its index in
 # l2cov.out): "4:1 5:1 7:0 ..." (a new string).
 word point-lines
-    with e en s sn in
+    let e en s sn in
         64 cells alloc dup 64 cells 255 memset
-        e @ en @ ".covmap" str_cat file_read not if "no .covmap" fail-test end lines
+        e en ".covmap" str_cat file_read not if "no .covmap" fail-test end lines
         "l2cov.out" scratch-path file_read not if "no l2cov.out" fail-test end
-        with seen sl c cn in
-            sl @ strlist_len upto
-                with i in
-                    sl @ i @ strlist_get 9 split_char
-                    with f in
-                        f @ strlist_len 3 assert=
-                        f @ 0 strlist_get s @ sn @ streq if
-                            f @ 1 strlist_get parse_int drop
-                            with line in
-                                line @ 0 >= line @ 64 < and if
-                                    i @ cn @ < if c @ i @ + c@ 0 != else 0 end
-                                    seen @ line @ cells + @ 1 == or
-                                    seen @ line @ cells + swap !
+        let seen sl c cn in
+            sl strlist_len upto
+                let i in
+                    sl i strlist_get 9 split_char
+                    let f in
+                        f strlist_len 3 assert=
+                        f 0 strlist_get s sn streq if
+                            f 1 strlist_get parse_int drop
+                            let line in
+                                line 0 >= line 64 < and if
+                                    i cn < if c i + c@ 0 != else 0 end
+                                    seen line cells + @ 1 == or
+                                    seen line cells + swap !
                                 end
                             end
                         end
@@ -71,10 +71,10 @@ word point-lines
             end
             ""
             64 upto
-                seen @ over cells + @ dup 0 < if 2drop else
-                    with line ran in
+                seen over cells + @ dup 0 < if 2drop else
+                    let line ran in
                         dup if " " str_cat end
-                        line @ int>s str_cat ":" str_cat ran @ int>s str_cat
+                        line int>s str_cat ":" str_cat ran int>s str_cat
                     end
                 end
             end
@@ -97,14 +97,14 @@ word main
     0
 end
 " write-scratch
-    with src srcn in
+    let src srcn in
         "c_" "l2s" str_cat scratch-path
-        with exe exen in
-            src @ srcn @ exe @ exen @ cov-build
-            exe @ exen @ in-scratch
+        let exe exen in
+            src srcn exe exen cov-build
+            exe exen in-scratch
             code 0 assert= out "positive\n" assert-str=
-            exe @ exen @ src @ srcn @ point-lines "4:1 5:1 6:1 7:0 8:1 11:1 12:1" assert-str=
-            exe @ exen @ l2cov
+            exe exen src srcn point-lines "4:1 5:1 6:1 7:0 8:1 11:1 12:1" assert-str=
+            exe exen l2cov
             out "6/7 lines (85.7%)" assert-contains
             out "not run 7: \"not\" puts" assert-contains
             out "words that never ran: unused (2)" assert-contains
@@ -119,19 +119,19 @@ test "inlined words ran"
 inline word twice 2 * end\nword unused 1 drop end
 word main\n    5 sq puti cr\n    3 twice puti cr\n    0\nend\n" write-scratch
     "i_" "l2s" str_cat scratch-path
-    with exe exen in
-        exe @ exen @ cov-build
-        exe @ exen @ in-scratch
+    let exe exen in
+        exe exen cov-build
+        exe exen in-scratch
         out "25\n6\n" assert-str=
-        exe @ exen @ l2cov
+        exe exen l2cov
         out "words that never ran: unused (5)\n" assert-contains
     end
 end
 
 test "an exit by syscall, and l2 cov"
     "e.sl" "import stdlib.sl\nword main\n    \"before\" puts\n    3 exit\n    \"after\" puts\nend\n" write-scratch
-    with src srcn in
-        "l2" root-path cmd_new "cov" cmd_arg src @ srcn @ cmd_arg scratch cmd_cwd
+    let src srcn in
+        "l2" root-path cmd_new "cov" cmd_arg src srcn cmd_arg scratch cmd_cwd
         "XDG_CACHE_HOME" ".c" scratch-path cmd_env 300000 cmd_timeout run
         out "before" assert-contains
         out "the program exited with 3" assert-contains

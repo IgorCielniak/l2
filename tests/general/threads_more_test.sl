@@ -33,11 +33,11 @@ word futexes
     futex-cell @ 5 futex_wait puti 32 putc
     futex-cell @ 1 futex_wake puti cr
     &sleeper 0 thread_spawn
-    with t in
+    let t in
         # wake it (again and again, until it was sleeping when woken)
-        begin futex-cell @ 1 futex_wake 0 > t @ thread_done? or if break end thread_yield again
-        t @ thread_join puti cr
-        t @ thread_free
+        begin futex-cell @ 1 futex_wake 0 > t thread_done? or if break end thread_yield again
+        t thread_join puti cr
+        t thread_free
     end
     futex-cell @ 8 free
 end
@@ -52,11 +52,11 @@ word yielding
     8 alloc flag!
     flag @ 0 atomic_store
     &spinner 41 thread_spawn
-    with t in
+    let t in
         thread_yield
         flag @ 1 atomic_store
-        t @ thread_join puti cr
-        t @ thread_free
+        t thread_join puti cr
+        t thread_free
     end
     flag @ 8 free
 end
@@ -82,15 +82,15 @@ word conditions
     flag @ 0 !
     0 waiting!
     &waiter 0 thread_spawn &waiter 0 thread_spawn &waiter 0 thread_spawn
-    with a b c in
+    let a b c in
         # all three waiting (each counted itself, under the lock)
         begin waiting atomic_load 3 == if break end thread_yield again
         lock @ mutex_lock
         flag @ 1 !
         cond @ cond_broadcast
         lock @ mutex_unlock
-        a @ thread_join b @ thread_join + c @ thread_join + puti cr
-        a @ thread_free b @ thread_free c @ thread_free
+        a thread_join b thread_join + c thread_join + puti cr
+        a thread_free b thread_free c thread_free
     end
     flag @ 8 free
     cond @ cond_free lock @ mutex_free
@@ -124,21 +124,21 @@ word readwrite
     rw @ rw_read_lock
     # a second reader gets in while main reads
     &reader 0 thread_spawn
-    with t in
-        t @ thread_join puti 32 putc
+    let t in
+        t thread_join puti 32 putc
         flag @ atomic_load puti cr
-        t @ thread_free
+        t thread_free
     end
     # a writer waits while main reads
     flag @ 0 atomic_store
     &writer 0 thread_spawn
-    with t in
+    let t in
         10 for thread_yield end
         flag @ atomic_load puti 32 putc
         rw @ rw_read_unlock
-        t @ thread_join puti 32 putc
+        t thread_join puti 32 putc
         flag @ atomic_load puti cr
-        t @ thread_free
+        t thread_free
     end
     flag @ 8 free
     rw @ rw_free
@@ -162,9 +162,9 @@ end
 
 word printing
     &printer 0 thread_spawn
-    with t in
-        t @ thread_join puti cr
-        t @ thread_free
+    let t in
+        t thread_join puti cr
+        t thread_free
     end
 end
 

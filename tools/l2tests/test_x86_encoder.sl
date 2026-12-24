@@ -62,14 +62,14 @@ const X86_BR_BITS64 0x800
 # file has no such literal).
 word table-rows
     "selfhost/l2s_ssa_c.sl" root-path file_read not if "cannot read selfhost/l2s_ssa_c.sl" fail-test end
-    with a n in
-        a @ n @ "x86_table_text \"" index_of
-        with b in
-            b @ 0 < if "selfhost/l2s_ssa_c.sl has no x86-64 instruction table" fail-test end
-            a @ n @ "\"" b @ 16 + index_of_from
-            with e in
-                e @ 0 < if "selfhost/l2s_ssa_c.sl's x86_table_text is not closed" fail-test end
-                a @ b @ + 16 + e @ b @ - 16 -
+    let a n in
+        a n "x86_table_text \"" index_of
+        let b in
+            b 0 < if "selfhost/l2s_ssa_c.sl has no x86-64 instruction table" fail-test end
+            a n "\"" b 16 + index_of_from
+            let e in
+                e 0 < if "selfhost/l2s_ssa_c.sl's x86_table_text is not closed" fail-test end
+                a b + 16 + e b - 16 -
             end
         end
     end
@@ -95,9 +95,9 @@ word all? tuck band == end
 #size-of [* | flags] -> [* | size]
 # The operand's size in bits (its first size bit, 33 to 40), 0 for none.
 word size-of
-    with f in
+    let f in
         8 upto
-            f @ over 33 + 1 swap shl band if
+            f over 33 + 1 swap shl band if
                 match [0] => 8 [1] => 16 [2] => 32 [3] => 64 [4] => 80 [5] => 128 [6] => 256 [_] => 512 end
                 ret
             end
@@ -115,60 +115,60 @@ word items dup 0 == if 2drop strlist_new else "|" split end end
 # The registers an operand of the flags is tried with, "|" between them
 # ("" when it takes none the test writes).
 word registers
-    with f ev in
-        f @ size-of
-        with size in
-            f @ 1 cls-bit has? if                              # general registers
-                f @ X86_REG_HIGH all? if "ah|bh" ret end
-                f @ 1 sub-bit has? if
-                    size @ match [8] => "al" [16] => "ax" [32] => "eax" [_] => "rax" end ret
+    let f ev in
+        f size-of
+        let size in
+            f 1 cls-bit has? if                              # general registers
+                f X86_REG_HIGH all? if "ah|bh" ret end
+                f 1 sub-bit has? if
+                    size match [8] => "al" [16] => "ax" [32] => "eax" [_] => "rax" end ret
                 end
-                f @ 5 sub-bit has? f @ 2 sub-bit has? and if
-                    size @ match [8] => "cl" [16] => "cx" [32] => "ecx" [_] => "rcx" end ret
+                f 5 sub-bit has? f 2 sub-bit has? and if
+                    size match [8] => "cl" [16] => "cx" [32] => "ecx" [_] => "rcx" end ret
                 end
-                f @ 5 sub-bit has? f @ 3 sub-bit has? and if
-                    size @ match [8] => "dl" [16] => "dx" [32] => "edx" [_] => "rdx" end ret
+                f 5 sub-bit has? f 3 sub-bit has? and if
+                    size match [8] => "dl" [16] => "dx" [32] => "edx" [_] => "rdx" end ret
                 end
-                f @ 5 sub-bit has? if
-                    size @ match [8] => "bl|r11b|dil" [16] => "bx|r14w" [32] => "ebx|r8d" [64] => "rbx|r13" [_] => "rbx" end
+                f 5 sub-bit has? if
+                    size match [8] => "bl|r11b|dil" [16] => "bx|r14w" [32] => "ebx|r8d" [64] => "rbx|r13" [_] => "rbx" end
                     ret
                 end
-                size @ match [8] => "cl|r10b|sil" [16] => "cx|r11w" [32] => "ecx|r9d" [64] => "rcx|r12" [_] => "rcx" end
+                size match [8] => "cl|r10b|sil" [16] => "cx|r11w" [32] => "ecx|r9d" [64] => "rcx|r12" [_] => "rcx" end
                 ret
             end
-            f @ 2 cls-bit has? if                              # segment registers
-                f @ 63 18 shl band
+            f 2 cls-bit has? if                              # segment registers
+                f 63 18 shl band
                 match
                     # (subclasses 0 or 1, and 2, 3 or 4)
                     [1310720] => "es" [1572864] => "cs" [2359296] => "ss" [2621440] => "ds"
                     [4456448] => "fs" [4718592] => "gs"
-                    [_] => f @ 4 sub-bit has? if "fs|gs" else "ds|fs|es" end
+                    [_] => f 4 sub-bit has? if "fs|gs" else "ds|fs|es" end
                 end
                 ret
             end
-            f @ 0 cls-bit has? if                              # control, debug, test
-                f @ 1 sub-bit has? f @ 2 sub-bit has? not and if "cr0|cr8" ret end
-                f @ 2 sub-bit has? f @ 1 sub-bit has? not and if "dr1|dr7" ret end
+            f 0 cls-bit has? if                              # control, debug, test
+                f 1 sub-bit has? f 2 sub-bit has? not and if "cr0|cr8" ret end
+                f 2 sub-bit has? f 1 sub-bit has? not and if "dr1|dr7" ret end
                 "" ret
             end
-            f @ 3 cls-bit has? if f @ 1 sub-bit has? if "st0" else "st3|st0" end ret end
-            f @ 4 cls-bit has? if "mm3" ret end
+            f 3 cls-bit has? if f 1 sub-bit has? if "st0" else "st3|st0" end ret end
+            f 4 cls-bit has? if "mm3" ret end
             3 upto
-                dup 5 + cls-bit f @ swap has? if
+                dup 5 + cls-bit f swap has? if
                     match [0] => "xmm" [1] => "ymm" [_] => "zmm" end
-                    with p pn in
-                        f @ 1 sub-bit has? if p @ pn @ "0" str_cat ret end
-                        f @ 6 sub-bit has? ev @ not or if
-                            p @ pn @ "9|" str_cat p @ pn @ str_cat "2" str_cat ret
+                    let p pn in
+                        f 1 sub-bit has? if p pn "0" str_cat ret end
+                        f 6 sub-bit has? ev not or if
+                            p pn "9|" str_cat p pn str_cat "2" str_cat ret
                         end
-                        p @ pn @ "20|" str_cat p @ pn @ str_cat "9|" str_cat p @ pn @ str_cat "2" str_cat ret
+                        p pn "20|" str_cat p pn str_cat "9|" str_cat p pn str_cat "2" str_cat ret
                     end
                 end
                 drop
             end
-            f @ 8 cls-bit has? if f @ 1 sub-bit has? if "k0" else "k3|k6" end ret end
-            f @ 9 cls-bit has? if "bnd1" ret end
-            f @ 10 cls-bit has? if "tmm2" ret end
+            f 8 cls-bit has? if f 1 sub-bit has? if "k0" else "k3|k6" end ret end
+            f 9 cls-bit has? if "bnd1" ret end
+            f 10 cls-bit has? if "tmm2" ret end
             ""
         end
     end
@@ -186,18 +186,18 @@ end
 #prefixed [*, sl, prefix | prefix_len] -> [* | sl]
 # The strings with the prefix in front of each (a new list).
 word prefixed
-    with sl p pn in
+    let sl p pn in
         strlist_new
-        sl @ strlist_len upto sl @ swap strlist_get p @ pn @ 2swap str_cat strlist_push end
+        sl strlist_len upto sl swap strlist_get p pn 2swap str_cat strlist_push end
     end
 end
 
 #take [*, sl | n] -> [* | sl]
 # The first n strings of the list (a new list).
 word take
-    with sl n in
+    let sl n in
         strlist_new
-        sl @ strlist_len n @ min upto sl @ swap strlist_get strlist_push end
+        sl strlist_len n min upto sl swap strlist_get strlist_push end
     end
 end
 
@@ -206,25 +206,25 @@ end
 # once without it; with a VSIB index of the kind 'x', 'y' or 'z' when vsib
 # is one).
 word memories
-    with f size vs in
-        size @ size-name dup if " " str_cat end
-        with pre pren in
-            vs @ if
-                vs @ match ['x'] => "xmm5" ['y'] => "ymm5" [_] => "zmm21" end
-                with r rn in
+    let f size vs in
+        size size-name dup if " " str_cat end
+        let pre pren in
+            vs if
+                vs match ['x'] => "xmm5" ['y'] => "ymm5" [_] => "zmm21" end
+                let r rn in
                     strlist_new
-                    "[rax+" r @ rn @ str_cat "*4+0x8]" str_cat pre @ pren @ 2swap str_cat strlist_push
-                    "[r12+" r @ rn @ str_cat "*8]" str_cat pre @ pren @ 2swap str_cat strlist_push
-                    vs @ 'x' == if pre @ pren @ "[rdx+xmm11*2-0x100]" str_cat strlist_push end
+                    "[rax+" r rn str_cat "*4+0x8]" str_cat pre pren 2swap str_cat strlist_push
+                    "[r12+" r rn str_cat "*8]" str_cat pre pren 2swap str_cat strlist_push
+                    vs 'x' == if pre pren "[rdx+xmm11*2-0x100]" str_cat strlist_push end
                 end
                 ret
             end
-            f @ X86_MEM_OFFS all? if
-                strlist_new pre @ pren @ "[qword 0x123456789]" str_cat strlist_push ret
+            f X86_MEM_OFFS all? if
+                strlist_new pre pren "[qword 0x123456789]" str_cat strlist_push ret
             end
             "[rax]|[r13+0x10]|[rsp+rcx*4-0x80]|[rbx+0x12345]|[r9+r15*2+0x40]|[rbp]|[rdx+0x200]" items
-            pre @ pren @ prefixed
-            pren @ if "[rax]" strlist_push end                # (the size left to the instruction)
+            pre pren prefixed
+            pren if "[rax]" strlist_push end                # (the size left to the instruction)
         end
     end
 end
@@ -232,10 +232,10 @@ end
 #immediates [* | flags] -> [*, addr | len]
 # The immediates an operand is tried with, "|" between them.
 word immediates
-    with f in
-        f @ X86_UNITY all? if "1" ret end
-        f @ X86_SBYTEDWORD all? f @ X86_SBYTEWORD all? or if "-3|0x7f" ret end
-        f @ size-of match
+    let f in
+        f X86_UNITY all? if "1" ret end
+        f X86_SBYTEDWORD all? f X86_SBYTEWORD all? or if "-3|0x7f" ret end
+        f size-of match
             [8] => "0x12|-2|byte 0x7f"
             [16] => "0x1234|word 3"
             [32] => "0x12345678|-0x1000|dword 5"
@@ -250,7 +250,7 @@ end
 word last-field
     2dup " " last_index_of
     dup 0 < if drop ret end
-    1 + with a n i in a @ i @ + n @ i @ - end
+    1 + let a n i in a i + n i - end
 end
 
 #operand-forms [*, flags, deco, evex | vsib] -> [* | sl]
@@ -258,45 +258,45 @@ end
 # registers, memory or immediates (none for a far or colon operand), each
 # also with the opmask, zeroing and broadcast decorators it allows.
 word operand-forms
-    with f dc ev vs in
-        f @ X86_COLON X86_FAR bor has? if strlist_new ret end
-        f @ size-of
-        with size in
-            f @ X86_REGISTER has? if
-                f @ ev @ registers items
-            else f @ X86_REGMEM has? f @ 8 band 0 == and if        # r/m: a register or memory
-                f @ X86_REGISTER bor ev @ registers items 2 take
-                f @ size @ vs @ memories 3 take strlist_extend
-            else f @ X86_MEMORY all? if
-                f @ size @ vs @ memories
-            else f @ X86_IMMEDIATE has? if
-                f @ immediates items
-                f @ X86_NEAR has? if "near " prefixed end
-                f @ X86_SHORT has? if "short " prefixed end
+    let f dc ev vs in
+        f X86_COLON X86_FAR bor has? if strlist_new ret end
+        f size-of
+        let size in
+            f X86_REGISTER has? if
+                f ev registers items
+            else f X86_REGMEM has? f 8 band 0 == and if        # r/m: a register or memory
+                f X86_REGISTER bor ev registers items 2 take
+                f size vs memories 3 take strlist_extend
+            else f X86_MEMORY all? if
+                f size vs memories
+            else f X86_IMMEDIATE has? if
+                f immediates items
+                f X86_NEAR has? if "near " prefixed end
+                f X86_SHORT has? if "short " prefixed end
             else strlist_new end end end end
-            f @ X86_TO has? if "to " prefixed end
+            f X86_TO has? if "to " prefixed end
             strlist_new
             with out dec in
                 out @ strlist_len upto
                     out @ swap strlist_get
-                    with v vn in
-                        dec @ v @ vn @ strlist_push dec swap !
-                        dc @ X86_OPMASK_MASK has? if
-                            dec @ v @ vn @ "{k2}" str_cat strlist_push dec swap !
-                            dc @ X86_Z_MASK has? if
-                                dec @ v @ vn @ "{k5}{z}" str_cat strlist_push dec swap !
+                    let v vn in
+                        dec @ v vn strlist_push dec swap !
+                        dc X86_OPMASK_MASK has? if
+                            dec @ v vn "{k2}" str_cat strlist_push dec swap !
+                            dc X86_Z_MASK has? if
+                                dec @ v vn "{k5}{z}" str_cat strlist_push dec swap !
                             end
                         end
-                        dc @ X86_BRDCAST_MASK has? v @ vn @ last-field "[" starts_with? and if
-                            dc @ X86_BRSIZE_MASK band
+                        dc X86_BRDCAST_MASK has? v vn last-field "[" starts_with? and if
+                            dc X86_BRSIZE_MASK band
                             dup X86_BR_BITS16 == if drop 16
                             elif dup X86_BR_BITS32 == if drop 32
                             elif X86_BR_BITS64 == if 64
                             else 0
                             end
-                            with br in
-                                br @ size @ 0 != and if
-                                    v @ vn @ last-field "{1to" str_cat size @ br @ / int>s str_cat "}" str_cat
+                            let br in
+                                br size 0 != and if
+                                    v vn last-field "{1to" str_cat size br / int>s str_cat "}" str_cat
                                     dec @ -rot strlist_push dec swap !
                                 end
                             end
@@ -317,13 +317,13 @@ word code-kinds
     with b bn i rel vs in
         while i @ bn @ < do
             b @ i @ + c@ i i @ 1 + !
-            with c in
-                c @ 1 >= c @ 4 <= and if i i @ c @ + !
-                elif c @ 8 >= c @ 11 <= and c @ 121 >= c @ 123 <= and or if i i @ 1 + !
-                elif c @ 160 >= c @ 163 <= and c @ 168 == or if i i @ 3 + !
-                elif c @ 176 >= c @ 179 <= and c @ 184 == or if i i @ 2 + !
-                elif c @ 40 >= c @ 43 <= and c @ 52 >= c @ 59 <= and or c @ 248 == or c @ 249 == or if 1 rel swap !
-                elif c @ 252 >= c @ 254 <= and if 'x' c @ 252 - + vs swap !
+            let c in
+                c 1 >= c 4 <= and if i i @ c + !
+                elif c 8 >= c 11 <= and c 121 >= c 123 <= and or if i i @ 1 + !
+                elif c 160 >= c 163 <= and c 168 == or if i i @ 3 + !
+                elif c 176 >= c 179 <= and c 184 == or if i i @ 2 + !
+                elif c 40 >= c 43 <= and c 52 >= c 59 <= and or c 248 == or c 249 == or if 1 rel swap !
+                elif c 252 >= c 254 <= and if 'x' c 252 - + vs swap !
                 end
             end
         end
@@ -334,9 +334,9 @@ end
 #__x86_join [*, name, name_len | ops] -> [*, addr | len]
 # "NAME OP, OP, ..." (just the name for no operands).
 word __x86_join
-    with nm nmn ops in
-        ops @ strlist_len 0 == if nm @ nmn @ ret end
-        nm @ nmn @ " " str_cat ops @ ", " join str_cat
+    let nm nmn ops in
+        ops strlist_len 0 == if nm nmn ret end
+        nm nmn " " str_cat ops ", " join str_cat
     end
 end
 
@@ -352,18 +352,18 @@ word corpus
     with tl plain rel seen in
         tl @ strlist_len upto
             tl @ swap strlist_get split_ws
-            with f in
-                f @ strlist_len 3 >= if
-                    f @ 1 strlist_get parse_int drop
-                    with nops in
-                        f @ 2 nops @ 2 * + strlist_get parse_hex drop
-                        f @ strlist_len 3 nops @ 2 * + > if f @ 3 nops @ 2 * + strlist_get else "" end code-kinds
+            let f in
+                f strlist_len 3 >= if
+                    f 1 strlist_get parse_int drop
+                    let nops in
+                        f 2 nops 2 * + strlist_get parse_hex drop
+                        f strlist_len 3 nops 2 * + > if f 3 nops 2 * + strlist_get else "" end code-kinds
                         16 da_new 1
                         with iflags relative vsib forms ok in
-                            nops @ upto
-                                with j in
-                                    f @ 2 j @ + strlist_get parse_hex drop
-                                    f @ 2 nops @ + j @ + strlist_get parse_hex drop
+                            nops upto
+                                let j in
+                                    f 2 j + strlist_get parse_hex drop
+                                    f 2 nops + j + strlist_get parse_hex drop
                                     iflags @ 22 shr 1 band vsib @ operand-forms
                                     dup strlist_len 0 == if 0 ok swap ! end
                                     forms @ swap da_push forms swap !
@@ -372,20 +372,20 @@ word corpus
                             ok @ if
                                 strlist_new
                                 with ls in
-                                    nops @ 0 == if ls @ f @ 0 strlist_get strlist_push ls swap ! end
-                                    nops @ upto
-                                        with j in
-                                            forms @ j @ da_get
-                                            with fj in
-                                                fj @ strlist_len upto
-                                                    fj @ swap strlist_get
-                                                    with v vn in
+                                    nops 0 == if ls @ f 0 strlist_get strlist_push ls swap ! end
+                                    nops upto
+                                        let j in
+                                            forms @ j da_get
+                                            let fj in
+                                                fj strlist_len upto
+                                                    fj swap strlist_get
+                                                    let v vn in
                                                         strlist_new
-                                                        nops @ upto
-                                                            dup j @ == if drop v @ vn @ else forms @ swap da_get 0 strlist_get end
+                                                        nops upto
+                                                            dup j == if drop v vn else forms @ swap da_get 0 strlist_get end
                                                             strlist_push
                                                         end
-                                                        f @ 0 strlist_get rot __x86_join
+                                                        f 0 strlist_get rot __x86_join
                                                         ls @ -rot strlist_push ls swap !
                                                     end
                                                 end
@@ -393,13 +393,13 @@ word corpus
                                         end
                                     end
                                     # rounding / suppress-all-exceptions operands
-                                    nops @ upto
-                                        f @ swap 2 nops @ + + strlist_get parse_hex drop
-                                        with d in
-                                            d @ X86_STATICRND_MASK has? if
+                                    nops upto
+                                        f swap 2 nops + + strlist_get parse_hex drop
+                                        let d in
+                                            d X86_STATICRND_MASK has? if
                                                 ls @ ls @ 0 strlist_get ", {rz-sae}" str_cat strlist_push ls swap !
                                                 ls @ ls @ 0 strlist_get ", {rn-sae}" str_cat strlist_push ls swap !
-                                            else d @ X86_SAE_MASK has? if
+                                            else d X86_SAE_MASK has? if
                                                 ls @ ls @ 0 strlist_get ", {sae}" str_cat strlist_push ls swap !
                                             end end
                                         end
@@ -471,11 +471,11 @@ word listing-row
         while i @ n @ < if a @ i @ + c@ is_space? else 0 end do i i @ 1 + ! end
         i @
         while i @ n @ < if a @ i @ + c@ is_digit? else 0 end do i i @ 1 + ! end
-        with s in
-            i @ s @ == if 0 0 0 0 ret end
-            a @ s @ + i @ s @ - parse_int drop
+        let s in
+            i @ s == if 0 0 0 0 ret end
+            a @ s + i @ s - parse_int drop
         end
-        with no in
+        let no in
             i @ n @ >= if 0 0 0 0 ret end
             a @ i @ + c@ 32 != if 0 0 0 0 ret end
             a @ n @ i @ 1 + hex-run i @ 9 + != if 0 0 0 0 ret end
@@ -483,11 +483,11 @@ word listing-row
             a @ i @ 9 + + c@ 32 != if 0 0 0 0 ret end
             a @ n @ i @ 10 + hex-run
             dup i @ 10 + == if drop 0 0 0 0 ret end
-            with e in
-                e @
+            let e in
+                e
                 dup n @ < if a @ over + c@ '-' == if 1 + end end
                 dup n @ >= if drop 0 else a @ swap + c@ is_space? end
-                if no @ a @ i @ 10 + + e @ i @ 10 + - 1 else 0 0 0 0 end
+                if no a @ i @ 10 + + e i @ 10 + - 1 else 0 0 0 0 end
             end
         end
     end
@@ -499,31 +499,31 @@ end
 # (or gives no bytes).  The lines are assembled as one file, the lines
 # NASM rejects dropped until it assembles (20 tries at most).
 word nasm-bytes
-    with sl t tn in
-        sl @ strlist_len da_new
-        sl @ strlist_len upto da_push end
-        t @ tn @ "n.asm" path_join t @ tn @ "n.lst" path_join t @ tn @ "n.err" path_join
+    let sl t tn in
+        sl strlist_len da_new
+        sl strlist_len upto da_push end
+        t tn "n.asm" path_join t tn "n.lst" path_join t tn "n.err" path_join
         with keep src srcn lst lstn er ern in
             0 0
             with tries done in
                 while tries @ 20 < done @ not and do
-                    sl @ strlist_len 32 * strbuf_new "bits 64\n" strbuf_append
+                    sl strlist_len 32 * strbuf_new "bits 64\n" strbuf_append
                     keep @ da_len upto
-                        keep @ swap da_get sl @ swap strlist_get strbuf_append 10 strbuf_append_char
+                        keep @ swap da_get sl swap strlist_get strbuf_append 10 strbuf_append_char
                     end
                     strbuf_detach src @ srcn @ 2swap file_write drop
                     er @ ern @ unlink drop
                     "nasm" cmd_new "-f" cmd_arg "bin" cmd_arg "-w-all" cmd_arg "-l" cmd_arg lst @ lstn @ cmd_arg
-                    "-Z" cmd_arg er @ ern @ cmd_arg src @ srcn @ cmd_arg "-o" cmd_arg t @ tn @ "n.bin" path_join cmd_arg run
+                    "-Z" cmd_arg er @ ern @ cmd_arg src @ srcn @ cmd_arg "-o" cmd_arg t tn "n.bin" path_join cmd_arg run
                     keep @ da_len da_new
                     keep @ da_len upto drop 0 da_push end
-                    with fl in
+                    let fl in
                         er @ ern @ file_read not if 2drop "" end
-                        fl @ -rot error-lines
+                        fl -rot error-lines
                         if
                             keep @ da_len da_new
                             keep @ da_len upto
-                                dup fl @ swap da_get if drop else keep @ swap da_get da_push end
+                                dup fl swap da_get if drop else keep @ swap da_get da_push end
                             end
                             keep swap !
                         else 1 done swap ! end
@@ -531,25 +531,25 @@ word nasm-bytes
                     tries tries @ 1 + !
                 end
             end
-            sl @ strlist_len da_new
-            sl @ strlist_len upto drop 0 da_push end
+            sl strlist_len da_new
+            sl strlist_len upto drop 0 da_push end
             lst @ lstn @ file_read not if 2drop "" end lines
-            with out ls in
-                ls @ strlist_len upto
-                    ls @ swap strlist_get " " str_cat listing-row if
-                        with no h hn in
-                            no @ 2 - dup 0 >= over keep @ da_len < and if
+            let out ls in
+                ls strlist_len upto
+                    ls swap strlist_get " " str_cat listing-row if
+                        let no h hn in
+                            no 2 - dup 0 >= over keep @ da_len < and if
                                 keep @ swap da_get
-                                with orig in
-                                    out @ orig @ da_get dup 0 == if drop 16 strbuf_new end
-                                    h @ hn @ to_lower strbuf_append
-                                    out @ swap orig @ da_set
+                                let orig in
+                                    out orig da_get dup 0 == if drop 16 strbuf_new end
+                                    h hn to_lower strbuf_append
+                                    out swap orig da_set
                                 end
                             else drop end
                         end
                     else 2drop drop end
                 end
-                out @
+                out
             end
         end
     end
@@ -559,12 +559,12 @@ end
 # NASM's bytes of the one line (bits 64), in lowercase hexadecimal, or ""
 # when NASM rejects it.
 word nasm-one
-    with l ln t tn in
-        t @ tn @ "one.asm" path_join "bits 64\n" l @ ln @ str_cat "\n" str_cat file_write drop
-        "nasm" cmd_new "-f" cmd_arg "bin" cmd_arg "-w-all" cmd_arg t @ tn @ "one.asm" path_join cmd_arg
-        "-o" cmd_arg t @ tn @ "one.bin" path_join cmd_arg run
+    let l ln t tn in
+        t tn "one.asm" path_join "bits 64\n" l ln str_cat "\n" str_cat file_write drop
+        "nasm" cmd_new "-f" cmd_arg "bin" cmd_arg "-w-all" cmd_arg t tn "one.asm" path_join cmd_arg
+        "-o" cmd_arg t tn "one.bin" path_join cmd_arg run
         code 0 != if "" ret end
-        t @ tn @ "one.bin" path_join file_read not if 2drop "" ret end
+        t tn "one.bin" path_join file_read not if 2drop "" ret end
         to_hex
     end
 end
@@ -573,9 +573,9 @@ end
 # The own assembler's bytes of each line (the compiler under test with
 # L2_ASM_PROBE), a line each: hexadecimal, or "error: WHY".
 word own-bytes
-    with sl t tn in
-        t @ tn @ "probe.txt" path_join sl @ "\n" join "\n" str_cat file_write drop
-        l2s "L2_ASM_PROBE" t @ tn @ "probe.txt" path_join cmd_env run
+    let sl t tn in
+        t tn "probe.txt" path_join sl "\n" join "\n" str_cat file_write drop
+        l2s "L2_ASM_PROBE" t tn "probe.txt" path_join cmd_env run
         out lines
     end
 end
@@ -586,16 +586,16 @@ end
 # how many NASM assembles, and how many differ, with the report of the
 # first L2_X86_SHOW of them.
 word compare
-    with seed fuzz in
+    let seed fuzz in
         corpus
         with plain rel in
             plain @ strlist_len 2 * smap_new
             plain @ strlist_len upto plain @ swap strlist_get 1 smap_set end
-            seed @ fuzz @ random-instructions
-            with seen fz in
-                fz @ strlist_len upto
-                    fz @ swap strlist_get seen @ 2 pick 2 pick smap_has? nip if 2drop else
-                        seen @ 2 pick 2 pick 1 smap_set drop plain @ -rot strlist_push plain swap !
+            seed fuzz random-instructions
+            let seen fz in
+                fz strlist_len upto
+                    fz swap strlist_get seen 2 pick 2 pick smap_has? nip if 2drop else
+                        seen 2 pick 2 pick 1 smap_set drop plain @ -rot strlist_push plain swap !
                     end
                 end
             end
@@ -622,12 +622,12 @@ word compare
                         " lines for " strbuf_append ins @ strlist_len strbuf_append_int " instructions\n" strbuf_append drop
                     end
                     own @ strlist_len ins @ strlist_len min upto
-                        with i in
-                            own @ i @ strlist_get want @ i @ strlist_get streq not if
+                        let i in
+                            own @ i strlist_get want @ i strlist_get streq not if
                                 bad @ show @ < if
-                                    sb @ ins @ i @ strlist_get strbuf_append "\n    nasm " strbuf_append
-                                    want @ i @ strlist_get strbuf_append "\n    own  " strbuf_append
-                                    own @ i @ strlist_get strbuf_append 10 strbuf_append_char drop
+                                    sb @ ins @ i strlist_get strbuf_append "\n    nasm " strbuf_append
+                                    want @ i strlist_get strbuf_append "\n    own  " strbuf_append
+                                    own @ i strlist_get strbuf_append 10 strbuf_append_char drop
                                 end
                                 bad bad @ 1 + !
                             end
@@ -648,10 +648,10 @@ test "nasm's bytes"
     "nasm" have? not if "needs nasm" skip-test end
     require-nasm-reference
     "L2_X86_SEED" 1 env-int "L2_X86_FUZZ" 20000 env-int compare
-    with count bad r rn in
-        count @ 10000 assert>
-        bad @ if
-            r @ rn @ bad @ int>s str_cat " of " str_cat count @ int>s str_cat " instructions differ" str_cat fail-test
+    let count bad r rn in
+        count 10000 assert>
+        bad if
+            r rn bad int>s str_cat " of " str_cat count int>s str_cat " instructions differ" str_cat fail-test
         end
     end
 end

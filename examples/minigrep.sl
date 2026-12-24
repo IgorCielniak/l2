@@ -115,9 +115,9 @@ word grep_file
     2dup file_read not if
         2drop "minigrep: %s: cannot read the file\n" eprintf 0 ret
     end
-    with name nlen text tlen in
-        name @ nlen @ text @ tlen @ grep_text
-        text @ tlen @ str_free
+    let name nlen text tlen in
+        name nlen text tlen grep_text
+        text tlen str_free
     end
     1
 end
@@ -142,33 +142,33 @@ word minigrep
     declare dup 2swap ap_parse_args              # ap status
     dup AP_HELP == if drop ap_free 0 ret end
     AP_OK != if ap_free 2 ret end
-    with ap in
-        ap @ "count" ap_flag? opt_count!
-        ap @ "line-number" ap_flag? opt_number!
-        ap @ "invert-match" ap_flag? opt_invert!
-        ap @ "only-matching" ap_flag? opt_only!
+    let ap in
+        ap "count" ap_flag? opt_count!
+        ap "line-number" ap_flag? opt_number!
+        ap "invert-match" ap_flag? opt_invert!
+        ap "only-matching" ap_flag? opt_only!
         0 selected!
 
-        ap @ "pattern" ap_get drop
-        ap @ "ignore-case" ap_flag? if REGEX_ICASE else 0 end
+        ap "pattern" ap_get drop
+        ap "ignore-case" ap_flag? if REGEX_ICASE else 0 end
         regex_compile dup re!
         0 == if
             regex_error "minigrep: bad pattern: %s\n" eprintf
-            ap @ ap_free 2 ret
+            ap ap_free 2 ret
         end
 
-        ap @ ap_pos_len 1 -                    # the files
+        ap ap_pos_len 1 -                    # the files
         dup 1 > show_name!
         dup 0 == if
             drop "(standard input)" stdin_text grep_text 1
         else
             1                                    # files ok
             swap for
-                ap @ dup ap_pos_len r@ - ap_pos grep_file and
+                ap dup ap_pos_len r@ - ap_pos grep_file and
             end
         end
         re @ regex_free
-        ap @ ap_free
+        ap ap_free
         not if 2 ret end
         selected @ 0 > if 0 else 1 end
     end

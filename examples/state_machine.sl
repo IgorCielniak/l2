@@ -108,14 +108,14 @@ compile-only
 # only while reading.
 word fsm-read
     map-new list-new
-    with classes states in
+    let classes states in
         begin
             ct-parser-eof? if "machine: missing `end`" ct-parser-error end
             ct-parser-consume
             dup token-lexeme "end" string-equal? if drop break end
             dup token-lexeme "class" string-equal? if      # class NAME "BYTES"
                 drop
-                classes @ fsm-next fsm-next fsm-class map-set drop
+                classes fsm-next fsm-next fsm-class map-set drop
                 continue
             end
             dup token-lexeme "state" string-equal? if      # state NAME
@@ -125,25 +125,25 @@ word fsm-read
                 "token" rot map-set
                 "accept" nil map-set
                 "transitions" list-new map-set
-                states @ swap list-append drop
+                states swap list-append drop
                 continue
             end
             dup token-lexeme "accept" string-equal? if     # accept "LABEL"
                 drop
-                states @ fsm-state "accept" ct-parser-consume map-set drop
+                states fsm-state "accept" ct-parser-consume map-set drop
                 continue
             end
             # CLASS -> TARGET
-            classes @ over token-lexeme map-get
+            classes over token-lexeme map-get
             not if drop "machine: unknown class" swap fsm-error-at end
             fsm-next "->" string-equal? not if
                 "machine: expected `->` after the class" ct-parser-error
             end
             list-new swap list-append ct-parser-consume list-append
-            states @ fsm-state "transitions" map-get drop swap list-append drop
+            states fsm-state "transitions" map-get drop swap list-append drop
             drop
         again
-        "fsm.states" states @ ct-store-set
+        "fsm.states" states ct-store-set
     end
 end
 compile-only
@@ -151,13 +151,13 @@ compile-only
 #fsm-index [*, states | name_token] -> [* | index]
 # The number of the state the token names: its place in the list.
 word fsm-index
-    with states tok in
+    let states tok in
         -1
-        states @ list-length for
-            states @ i list-get "name" map-get drop
-            tok @ token-lexeme string-equal? if drop i break end
+        states list-length for
+            states i list-get "name" map-get drop
+            tok token-lexeme string-equal? if drop i break end
         end
-        dup 0 < if "machine: unknown state" tok @ fsm-error-at end
+        dup 0 < if "machine: unknown state" tok fsm-error-at end
     end
 end
 compile-only
@@ -167,18 +167,18 @@ compile-only
 # byte, the first transition whose class holds it, else 255.
 word fsm-row
     "transitions" map-get drop
-    with states trans in
+    let states trans in
         list-new                                 # the targets' numbers
-        trans @ list-length for
-            states @ trans @ i list-get 1 list-get fsm-index list-append
+        trans list-length for
+            states trans i list-get 1 list-get fsm-index list-append
         end
-        with targets in
+        let targets in
             list-new
             256 for
                 i 255                            # text byte target
-                trans @ list-length for
-                    trans @ i list-get 0 list-get 2 pick map-has? if
-                        drop targets @ i list-get break
+                trans list-length for
+                    trans i list-get 0 list-get 2 pick map-has? if
+                        drop targets i list-get break
                     end
                 end
                 nip int>string list-append
@@ -199,15 +199,15 @@ compile-only
 word fsm-emit-table
     "fsm_" fsm-name string-append "_table" string-append
     "fsm.states" ct-store-get drop
-    with lbl states in
+    let lbl states in
         list-new
-        states @ list-length for
-            states @ dup i list-get fsm-row list-append
+        states list-length for
+            states dup i list-get fsm-row list-append
         end
         "," string-join
-        lbl @ ": db " string-append swap string-append ct-output-append-data
+        lbl ": db " string-append swap string-append ct-output-append-data
         ":asm " fsm-name string-append ".table {\n" string-append
-        "    lea rax, [rel " string-append lbl @ string-append "]\n" string-append
+        "    lea rax, [rel " string-append lbl string-append "]\n" string-append
         "    sub r12, 8\n    mov [r12], rax\n} ;\n" string-append
         ct-definition-register-source drop
         fsm-name ".table" string-append 0 1 ct-definition-set-effect drop

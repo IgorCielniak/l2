@@ -77,12 +77,12 @@ end
 #sockaddr_in! [*, addr, ip | port] -> [*]
 # Writes a 16-byte struct sockaddr_in for ip:port at addr.
 word sockaddr_in!
-    with sa ip port in
+    let sa ip port in
         AF_INET
-        port @ htons 16 shl bor
-        ip @ htonl 32 shl bor
-        sa @ swap !
-        sa @ 8 + 0 !
+        port htons 16 shl bor
+        ip htonl 32 shl bor
+        sa swap !
+        sa 8 + 0 !
     end
 end
 
@@ -90,28 +90,28 @@ end
 # A TCP socket listening on ip:port, with SO_REUSEADDR set so a restarted
 # server can bind the port again at once.
 word tcp_listen
-    with ip port backlog in
+    let ip port backlog in
         AF_INET SOCK_STREAM SOCK_CLOEXEC bor 0 syscall.socket
         dup 0 >= if
             24 halloc
-            with fd mem in
-                mem @ 1 !
-                fd @ SOL_SOCKET SO_REUSEADDR mem @ 4 syscall.setsockopt
+            let fd mem in
+                mem 1 !
+                fd SOL_SOCKET SO_REUSEADDR mem 4 syscall.setsockopt
                 dup 0 >= if
                     drop
-                    mem @ 8 + ip @ port @ sockaddr_in!
-                    fd @ mem @ 8 + 16 syscall.bind
+                    mem 8 + ip port sockaddr_in!
+                    fd mem 8 + 16 syscall.bind
                 end
                 dup 0 >= if
                     drop
-                    fd @ backlog @ syscall.listen
+                    fd backlog syscall.listen
                 end
                 dup 0 >= if
-                    drop fd @
+                    drop fd
                 else
-                    fd @ syscall.close drop
+                    fd syscall.close drop
                 end
-                mem @ hfree
+                mem hfree
             end
         end
     end
@@ -120,19 +120,19 @@ end
 #tcp_connect [*, ip | port] -> [* | fd] || [* | neg_errno]
 # A TCP socket connected to ip:port.
 word tcp_connect
-    with ip port in
+    let ip port in
         AF_INET SOCK_STREAM SOCK_CLOEXEC bor 0 syscall.socket
         dup 0 >= if
             16 halloc
-            with fd mem in
-                mem @ ip @ port @ sockaddr_in!
-                fd @ mem @ 16 syscall.connect
+            let fd mem in
+                mem ip port sockaddr_in!
+                fd mem 16 syscall.connect
                 dup 0 >= if
-                    drop fd @
+                    drop fd
                 else
-                    fd @ syscall.close drop
+                    fd syscall.close drop
                 end
-                mem @ hfree
+                mem hfree
             end
         end
     end
@@ -165,14 +165,14 @@ end
 # Up to max digits of base (10 or 16) from index i: their value and the
 # index after them (i itself when there is no digit).
 word __num_at
-    with s n i base max in
-        0 i @
+    let s n i base max in
+        0 i
         while
-            dup i @ max @ + < if
-                s @ n @ 2 pick _hex_at dup 0 >= swap base @ < and
+            dup i max + < if
+                s n 2 pick _hex_at dup 0 >= swap base < and
             else 0 end
         do
-            swap base @ * s @ n @ 3 pick _hex_at + swap 1 +
+            swap base * s n 3 pick _hex_at + swap 1 +
         end
     end
 end
@@ -185,12 +185,12 @@ word ipv4_parse
     with s n ip i part ok in
         while ok @ part @ 4 < and do
             s @ n @ i @ 10 3 __num_at
-            with v j in
-                j @ i @ == v @ 255 > or
-                j @ i @ - 1 > if s @ i @ + c@ 48 == or end
+            let v j in
+                j i @ == v 255 > or
+                j i @ - 1 > if s @ i @ + c@ 48 == or end
                 if ok 0 ! end
-                ip ip @ 8 shl v @ bor !
-                i j @ !
+                ip ip @ 8 shl v bor !
+                i j !
             end
             part part @ 1 + !
             ok @ part @ 4 < and if
@@ -222,44 +222,44 @@ end
 # ::ffff:192.0.2.1).  1, or 0 when the text is not an address (out is
 # then undefined).
 word ipv6_parse
-    with s n out in
-        out @ 16 memzero
+    let s n out in
+        out 16 memzero
         0 0 -1 1
         with i cnt gap ok in
-            n @ 2 >= if
-                s @ c@ 58 == s @ 1 + c@ 58 == and if gap 0 ! i 2 ! end
+            n 2 >= if
+                s c@ 58 == s 1 + c@ 58 == and if gap 0 ! i 2 ! end
             end
-            n @ 0 > if
-                s @ c@ 58 == i @ 0 == and if ok 0 ! end
+            n 0 > if
+                s c@ 58 == i @ 0 == and if ok 0 ! end
             else
                 ok 0 !
             end
-            while ok @ i @ n @ < and do
+            while ok @ i @ n < and do
                 cnt @ 8 >= if ok 0 ! else
-                s @ n @ i @ __v6_dotted? if
-                    s @ i @ + n @ i @ - ipv4_parse
+                s n i @ __v6_dotted? if
+                    s i @ + n i @ - ipv4_parse
                     cnt @ 6 <= and 0 == if drop ok 0 ! else
-                        out @ cnt @ 2 * + over 16 shr be16!
-                        out @ cnt @ 2 * + 2 + swap be16!
+                        out cnt @ 2 * + over 16 shr be16!
+                        out cnt @ 2 * + 2 + swap be16!
                         cnt cnt @ 2 + !
-                        i n @ !
+                        i n !
                     end
                 else
-                    s @ n @ i @ 16 4 __num_at
-                    with v j in
-                        j @ i @ == if ok 0 ! else
-                            out @ cnt @ 2 * + v @ be16!
+                    s n i @ 16 4 __num_at
+                    let v j in
+                        j i @ == if ok 0 ! else
+                            out cnt @ 2 * + v be16!
                             cnt cnt @ 1 + !
-                            i j @ !
-                            i @ n @ < if
-                                s @ i @ + c@ 58 != if ok 0 ! else
+                            i j !
+                            i @ n < if
+                                s i @ + c@ 58 != if ok 0 ! else
                                     i i @ 1 + !
-                                    i @ n @ < if s @ i @ + c@ 58 == else 0 end if
+                                    i @ n < if s i @ + c@ 58 == else 0 end if
                                         gap @ 0 >= if ok 0 ! end
                                         gap cnt @ !
                                         i i @ 1 + !
                                     else
-                                        i @ n @ == if ok 0 ! end
+                                        i @ n == if ok 0 ! end
                                     end
                                 end
                             end
@@ -274,9 +274,9 @@ word ipv6_parse
                 ok @ cnt @ 7 <= and dup if
                     # move the groups after the gap to the end
                     cnt @ gap @ - 2 *
-                    with tail in
-                        out @ 16 + tail @ - out @ gap @ 2 * + tail @ memmove
-                        out @ gap @ 2 * + 16 gap @ 2 * - tail @ - memzero
+                    let tail in
+                        out 16 + tail - out gap @ 2 * + tail memmove
+                        out gap @ 2 * + 16 gap @ 2 * - tail - memzero
                     end
                 end
             end
@@ -287,11 +287,11 @@ end
 #__put_ipv4 [*, p | ip] -> [* | next]
 # Writes ip (host byte order) as a dotted quad at p.
 word __put_ipv4
-    with ip in
-        ip @ 24 shr 255 band 10 0 uint>buf dup 46 c! 1 +
-        ip @ 16 shr 255 band 10 0 uint>buf dup 46 c! 1 +
-        ip @ 8 shr 255 band 10 0 uint>buf dup 46 c! 1 +
-        ip @ 255 band 10 0 uint>buf
+    let ip in
+        ip 24 shr 255 band 10 0 uint>buf dup 46 c! 1 +
+        ip 16 shr 255 band 10 0 uint>buf dup 46 c! 1 +
+        ip 8 shr 255 band 10 0 uint>buf dup 46 c! 1 +
+        ip 255 band 10 0 uint>buf
     end
 end
 
@@ -334,30 +334,30 @@ end
 # groups written "::", and an IPv4-mapped address as ::ffff:a.b.c.d.
 # Written to buf (IPV6_TEXT_SIZE bytes).
 word ipv6_format
-    with a buf in
-        a @ __v6_mapped? if
-            buf @ "::ffff:" memcpy +
-            a @ 12 + u32@ ntohl __put_ipv4
+    let a buf in
+        a __v6_mapped? if
+            buf "::ffff:" memcpy +
+            a 12 + u32@ ntohl __put_ipv4
         else
-            a @ __v6_zero_run
-            with bs bl in
-                buf @ 0
+            a __v6_zero_run
+            let bs bl in
+                buf 0
                 while dup 8 < do
-                    dup bs @ == if
+                    dup bs == if
                         swap dup 58 c! 1 + dup 58 c! 1 + swap
-                        bl @ +
+                        bl +
                     else
-                        dup 0 > over bs @ bl @ + != and if
+                        dup 0 > over bs bl + != and if
                             swap dup 58 c! 1 + swap
                         end
-                        swap over a @ swap 2 * + be16@ 16 0 uint>buf swap
+                        swap over a swap 2 * + be16@ 16 0 uint>buf swap
                         1 +
                     end
                 end
                 drop
             end
         end
-        buf @ swap over -
+        buf swap over -
     end
 end
 
@@ -369,10 +369,10 @@ end
 # Writes a 28-byte struct sockaddr_in6 for [ip6]:port at sa (ip6: the
 # address of 16 bytes).
 word sockaddr_in6!
-    with sa ip6 port in
-        sa @ SOCKADDR_SIZE memzero
-        sa @ AF_INET6 port @ htons 16 shl bor !
-        sa @ 8 + ip6 @ 16 memcpy 2drop
+    let sa ip6 port in
+        sa SOCKADDR_SIZE memzero
+        sa AF_INET6 port htons 16 shl bor !
+        sa 8 + ip6 16 memcpy 2drop
     end
 end
 
@@ -404,17 +404,17 @@ word sockaddr_ip6 8 + end
 # A socket address from an IPv4 or IPv6 address in text form and a port:
 # 1, or 0 when the text is neither.
 word sockaddr_ip!
-    with sa ta tl port in
-        ta @ tl @ ipv4_parse if
-            sa @ swap port @ sockaddr_in!
-            sa @ 16 + 0 !
-            sa @ 20 + 0 !
+    let sa ta tl port in
+        ta tl ipv4_parse if
+            sa swap port sockaddr_in!
+            sa 16 + 0 !
+            sa 20 + 0 !
             1
         else
             drop
-            ta @ tl @ sa @ 8 + ipv6_parse if
-                sa @ AF_INET6 port @ htons 16 shl bor !
-                sa @ 24 + 4 memzero
+            ta tl sa 8 + ipv6_parse if
+                sa AF_INET6 port htons 16 shl bor !
+                sa 24 + 4 memzero
                 1
             else
                 0
@@ -426,12 +426,12 @@ end
 #sockaddr_equal? [*, sa | sb] -> [* | flag]
 # 1 when two socket addresses have the same family, address and port.
 word sockaddr_equal?
-    with a b in
-        a @ sockaddr_family b @ sockaddr_family == if
-            a @ sockaddr_family AF_INET6 == if
-                a @ 2 + b @ 2 + 2 memeq a @ 8 + b @ 8 + 16 memeq and
+    let a b in
+        a sockaddr_family b sockaddr_family == if
+            a sockaddr_family AF_INET6 == if
+                a 2 + b 2 + 2 memeq a 8 + b 8 + 16 memeq and
             else
-                a @ 2 + b @ 2 + 6 memeq
+                a 2 + b 2 + 6 memeq
             end
         else
             0
@@ -443,16 +443,16 @@ end
 # "a.b.c.d:port" or "[ipv6]:port", written to buf (SOCKADDR_TEXT_SIZE
 # bytes).
 word sockaddr_format
-    with sa buf in
-        sa @ sockaddr_family AF_INET6 == if
-            buf @ 91 c!
-            sa @ 8 + buf @ 1 + ipv6_format + dup 93 c! 1 +
+    let sa buf in
+        sa sockaddr_family AF_INET6 == if
+            buf 91 c!
+            sa 8 + buf 1 + ipv6_format + dup 93 c! 1 +
         else
-            sa @ sockaddr_ip4 buf @ ipv4_format +
+            sa sockaddr_ip4 buf ipv4_format +
         end
         dup 58 c! 1 +
-        sa @ sockaddr_port 10 0 uint>buf
-        buf @ swap over -
+        sa sockaddr_port 10 0 uint>buf
+        buf swap over -
     end
 end
 
@@ -505,9 +505,9 @@ word sock_listen syscall.listen end
 # that closed its end gives -EPIPE (-32), not the SIGPIPE that would end
 # the program (MSG_NOSIGNAL).
 word sock_sendto
-    with fd buf len sa in
-        fd @ buf @ len @ 16384 sa @
-        sa @ if sa @ sockaddr_len else 0 end
+    let fd buf len sa in
+        fd buf len 16384 sa
+        sa if sa sockaddr_len else 0 end
         syscall.sendto
     end
 end
@@ -573,10 +573,10 @@ word sock_peer 52 __sock_name end
 # The port the socket is bound to (the one the kernel picked for port 0).
 word sock_local_port
     SOCKADDR_SIZE alloc
-    with fd sa in
-        fd @ sa @ sock_name
-        dup 0 >= if drop sa @ sockaddr_port end
-        sa @ SOCKADDR_SIZE free
+    let fd sa in
+        fd sa sock_name
+        dup 0 >= if drop sa sockaddr_port end
+        sa SOCKADDR_SIZE free
     end
 end
 
@@ -667,21 +667,21 @@ end
 # A socket of sa's family bound to sa (with SO_REUSEADDR for SOCK_STREAM),
 # listening with backlog when that is not negative.
 word __sock_bound
-    with sa type backlog in
-        sa @ sockaddr_family type @ sock_open
+    let sa type backlog in
+        sa sockaddr_family type sock_open
         dup 0 >= if
-            with fd in
-                type @ SOCK_STREAM == if
-                    fd @ SOL_SOCKET SO_REUSEADDR 1 sock_setopt drop
+            let fd in
+                type SOCK_STREAM == if
+                    fd SOL_SOCKET SO_REUSEADDR 1 sock_setopt drop
                 end
-                fd @ sa @ sock_bind
-                dup 0 >= backlog @ 0 >= and if
-                    drop fd @ backlog @ sock_listen
+                fd sa sock_bind
+                dup 0 >= backlog 0 >= and if
+                    drop fd backlog sock_listen
                 end
                 dup 0 >= if
-                    drop fd @
+                    drop fd
                 else
-                    fd @ syscall.close drop
+                    fd syscall.close drop
                 end
             end
         end
@@ -699,12 +699,12 @@ word tcp_listen_sa SOCK_STREAM swap __sock_bound end
 #tcp_connect_sa [* | sa] -> [* | fd] || [* | neg_errno]
 # tcp_connect for a socket address of either family.
 word tcp_connect_sa
-    with sa in
-        sa @ sockaddr_family SOCK_STREAM sock_open
+    let sa in
+        sa sockaddr_family SOCK_STREAM sock_open
         dup 0 >= if
-            with fd in
-                fd @ sa @ sock_connect
-                dup 0 >= if drop fd @ else fd @ syscall.close drop end
+            let fd in
+                fd sa sock_connect
+                dup 0 >= if drop fd else fd syscall.close drop end
             end
         end
     end
@@ -714,10 +714,10 @@ end
 # A UDP socket bound to ip:port (IPv4, host byte order; port 0: any).
 word udp_bind
     SOCKADDR_SIZE alloc
-    with ip port sa in
-        sa @ ip @ port @ sockaddr_in!
-        sa @ udp_bind_sa
-        sa @ SOCKADDR_SIZE free
+    let ip port sa in
+        sa ip port sockaddr_in!
+        sa udp_bind_sa
+        sa SOCKADDR_SIZE free
     end
 end
 
@@ -725,10 +725,10 @@ end
 # A UDP socket bound to [ip6]:port (ip6: the address of 16 bytes).
 word udp6_bind
     SOCKADDR_SIZE alloc
-    with ip6 port sa in
-        sa @ ip6 @ port @ sockaddr_in6!
-        sa @ udp_bind_sa
-        sa @ SOCKADDR_SIZE free
+    let ip6 port sa in
+        sa ip6 port sockaddr_in6!
+        sa udp_bind_sa
+        sa SOCKADDR_SIZE free
     end
 end
 
@@ -736,10 +736,10 @@ end
 # A TCP socket listening on [ip6]:port.
 word tcp6_listen
     SOCKADDR_SIZE alloc
-    with ip6 port backlog sa in
-        sa @ ip6 @ port @ sockaddr_in6!
-        sa @ backlog @ tcp_listen_sa
-        sa @ SOCKADDR_SIZE free
+    let ip6 port backlog sa in
+        sa ip6 port sockaddr_in6!
+        sa backlog tcp_listen_sa
+        sa SOCKADDR_SIZE free
     end
 end
 
@@ -747,10 +747,10 @@ end
 # A TCP socket connected to [ip6]:port.
 word tcp6_connect
     SOCKADDR_SIZE alloc
-    with ip6 port sa in
-        sa @ ip6 @ port @ sockaddr_in6!
-        sa @ tcp_connect_sa
-        sa @ SOCKADDR_SIZE free
+    let ip6 port sa in
+        sa ip6 port sockaddr_in6!
+        sa tcp_connect_sa
+        sa SOCKADDR_SIZE free
     end
 end
 
@@ -769,9 +769,9 @@ word __unix_sa
     dup 108 >= if 2drop 0 ret end
     112 halloc dup 112 memzero
     dup AF_UNIX u16!
-    with a n sa in
-        sa @ 2 + a @ n @ memcpy 2drop
-        sa @
+    let a n sa in
+        sa 2 + a n memcpy 2drop
+        sa
     end
 end
 
@@ -780,18 +780,18 @@ end
 # listening with backlog: its descriptor, or a negative errno (-36 for a
 # path of 108 bytes or more).
 word unix_listen
-    with a n backlog in
-        a @ n @ __unix_sa dup 0 == if drop -36 ret end
-        with sa in
+    let a n backlog in
+        a n __unix_sa dup 0 == if drop -36 ret end
+        let sa in
             AF_UNIX SOCK_STREAM SOCK_CLOEXEC bor 0 syscall.socket
             dup 0 >= if
-                with fd in
-                    fd @ sa @ n @ 3 + syscall.bind
-                    dup 0 >= if drop fd @ backlog @ sock_listen end
-                    dup 0 >= if drop fd @ else fd @ syscall.close drop end
+                let fd in
+                    fd sa n 3 + syscall.bind
+                    dup 0 >= if drop fd backlog sock_listen end
+                    dup 0 >= if drop fd else fd syscall.close drop end
                 end
             end
-            sa @ hfree
+            sa hfree
         end
     end
 end
@@ -800,17 +800,17 @@ end
 # A Unix stream socket connected to the path: its descriptor, or a
 # negative errno.
 word unix_connect
-    with a n in
-        a @ n @ __unix_sa dup 0 == if drop -36 ret end
-        with sa in
+    let a n in
+        a n __unix_sa dup 0 == if drop -36 ret end
+        let sa in
             AF_UNIX SOCK_STREAM SOCK_CLOEXEC bor 0 syscall.socket
             dup 0 >= if
-                with fd in
-                    fd @ sa @ n @ 3 + syscall.connect
-                    dup 0 >= if drop fd @ else fd @ syscall.close drop end
+                let fd in
+                    fd sa n 3 + syscall.connect
+                    dup 0 >= if drop fd else fd syscall.close drop end
                 end
             end
-            sa @ hfree
+            sa hfree
         end
     end
 end
@@ -820,14 +820,14 @@ end
 # that waits longer fails with -11 (EAGAIN).  0 or a negative errno.
 word sock_set_timeout
     16 alloc
-    with fd ms tv in
-        tv @ ms @ 1000 / !
-        tv @ 8 + ms @ 1000 % 1000 * !
-        fd @ SOL_SOCKET SO_RCVTIMEO tv @ 16 syscall.setsockopt
+    let fd ms tv in
+        tv ms 1000 / !
+        tv 8 + ms 1000 % 1000 * !
+        fd SOL_SOCKET SO_RCVTIMEO tv 16 syscall.setsockopt
         dup 0 >= if
-            drop fd @ SOL_SOCKET SO_SNDTIMEO tv @ 16 syscall.setsockopt
+            drop fd SOL_SOCKET SO_SNDTIMEO tv 16 syscall.setsockopt
         end
-        tv @ 16 free
+        tv 16 free
     end
 end
 

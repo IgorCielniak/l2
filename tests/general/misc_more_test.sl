@@ -35,7 +35,7 @@ word main
     1 da_remove puti space 99 da_remove puti space -1 da_remove puti space show
     0 da_swap_remove puti space show
     dup da_last puti space dup 7 da_find puti space dup 42 da_find puti cr
-    [ 10 20 30 ] with xs in xs @ arr_data 3 da_extend xs @ arr_free end show
+    [ 10 20 30 ] let xs in xs arr_data 3 da_extend xs arr_free end show
     da_reverse show
     0 over q( add_to ) da_each puti cr
     q( by_desc ) da_sort_by show
@@ -52,58 +52,58 @@ word main
 
     # Unix sockets: listen, connect, accept, a timeout, shutdown
     "l2-unix-" mkdtemp drop
-    with d dn in
-        d @ dn @ "sock" path_join
-        with pa pn in
-            pa @ pn @ 4 unix_listen
+    let d dn in
+        d dn "sock" path_join
+        let pa pn in
+            pa pn 4 unix_listen
             dup 0 >= puti space
-            pa @ pn @ unix_connect dup 0 >= puti space
-            with srv cl in
-                srv @ tcp_accept dup 0 >= puti space
-                with conn in
-                    cl @ "ping" sock_send_all puti space
-                    8 alloc with buf in
-                        conn @ buf @ 4 1000 sock_recv_exact puti space buf @ 4 write_buf space
-                        conn @ 100 sock_set_timeout puti space
-                        conn @ buf @ 1 sock_recv puti space
-                        cl @ SHUT_WR sock_shutdown puti space
-                        conn @ buf @ 1 sock_recv puti space
-                        buf @ 8 free
+            pa pn unix_connect dup 0 >= puti space
+            let srv cl in
+                srv tcp_accept dup 0 >= puti space
+                let conn in
+                    cl "ping" sock_send_all puti space
+                    8 alloc let buf in
+                        conn buf 4 1000 sock_recv_exact puti space buf 4 write_buf space
+                        conn 100 sock_set_timeout puti space
+                        conn buf 1 sock_recv puti space
+                        cl SHUT_WR sock_shutdown puti space
+                        conn buf 1 sock_recv puti space
+                        buf 8 free
                     end
-                    conn @ close drop
+                    conn close drop
                 end
-                cl @ close drop srv @ close drop
+                cl close drop srv close drop
             end
             "x" 200 str_repeat 2dup 4 unix_listen puti cr str_free
-            pa @ pn @ unlink drop
-            pa @ pn @ str_free
+            pa pn unlink drop
+            pa pn str_free
         end
-        d @ dn @ rmdir drop d @ dn @ str_free
+        d dn rmdir drop d dn str_free
     end
 
     # RFC 4231 test cases 1 and 2, and a key longer than a block
-    64 alloc with out in
+    64 alloc let out in
         20 alloc dup 20 11 memset_bytes
-        dup 20 "Hi There" out @ hmac_sha256 20 free
-        out @ 32 to_hex 2dup puts str_free
-        "Jefe" "what do ya want for nothing?" out @ hmac_sha256
-        out @ 32 to_hex 2dup puts str_free
-        "k" 100 str_repeat 2dup "msg" out @ hmac_sha256 str_free
-        out @ 32 to_hex 2dup puts str_free
-        out @ 64 free
+        dup 20 "Hi There" out hmac_sha256 20 free
+        out 32 to_hex 2dup puts str_free
+        "Jefe" "what do ya want for nothing?" out hmac_sha256
+        out 32 to_hex 2dup puts str_free
+        "k" 100 str_repeat 2dup "msg" out hmac_sha256 str_free
+        out 32 to_hex 2dup puts str_free
+        out 64 free
     end
 
     "t" "" ap_new "inc" 73 "include dir" ap_option "file" "input" ap_positional
-    4 cells alloc with av in
-        av @ 0 "-Ia" drop cell! av @ 1 "--inc=b" drop cell!
-        av @ 2 "f.sl" drop cell! av @ 3 "-Ic" drop cell!
-        dup av @ 4 ap_parse_args puti cr
+    4 cells alloc let av in
+        av 0 "-Ia" drop cell! av 1 "--inc=b" drop cell!
+        av 2 "f.sl" drop cell! av 3 "-Ic" drop cell!
+        dup av 4 ap_parse_args puti cr
         dup "inc" ap_get_all showall
         dup "file" ap_get_all showall
         dup "nope" ap_get_all showall
-        dup av @ 1 ap_parse_args drop
+        dup av 1 ap_parse_args drop
         dup "inc" ap_get_all showall
-        av @ 4 cells free
+        av 4 cells free
     end
     ap_free
     0

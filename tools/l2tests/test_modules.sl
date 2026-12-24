@@ -47,11 +47,11 @@ end
 # assembly, geom.asm.  The test fails when a compile does.
 word build-module
     "geom.sl" module-source write-scratch
-    with src srcn in
-        l2s src @ srcn @ cmd_arg "--artifact" cmd_arg "module" cmd_arg
+    let src srcn in
+        l2s src srcn cmd_arg "--artifact" cmd_arg "module" cmd_arg
         "-o" cmd_arg "geom.o" scratch-path cmd_arg "--no-cache" cmd_arg run
         code 0 != if "the module does not compile:\n" err str_cat fail-test end
-        l2s src @ srcn @ cmd_arg "--artifact" cmd_arg "module" cmd_arg "--emit-asm" cmd_arg
+        l2s src srcn cmd_arg "--artifact" cmd_arg "module" cmd_arg "--emit-asm" cmd_arg
         "-o" cmd_arg "geom.asm" scratch-path cmd_arg "--no-cache" cmd_arg run
         code 0 != if "the module's assembly is not written:\n" err str_cat fail-test end
     end
@@ -60,12 +60,12 @@ end
 test "the interface"
     build-module
     "geom.l2i" read-scratch
-    with t tn in
-        t @ tn @ "flags \"" assert-contains
-        t @ tn @ ":asm hyp2 {" assert-contains
+    let t tn in
+        t tn "flags \"" assert-contains
+        t tn ":asm hyp2 {" assert-contains
         # (compile-only: not in the object)
-        t @ tn @ "helper" assert-not-contains
-        "test_modules" "geom.l2i" t @ tn @ scratch "<dir>" replace golden
+        t tn "helper" assert-not-contains
+        "test_modules" "geom.l2i" t tn scratch "<dir>" replace golden
     end
     "geom.asm" read-scratch
     2dup "extern list_capture_sp" assert-contains
@@ -74,15 +74,15 @@ end
 
 test-each "a program linking the module" ( "nasm" ) ( "native" )
     build-module
-    with b bn in
-        b @ bn @ "app.sl" program-source write-scratch "app_" b @ bn @ str_cat scratch-path
+    let b bn in
+        b bn "app.sl" program-source write-scratch "app_" b bn str_cat scratch-path
     end
-    with b bn src srcn exe exen in
-        l2s src @ srcn @ cmd_arg "-o" cmd_arg exe @ exen @ cmd_arg "--no-cache" cmd_arg
-        "--backend" cmd_arg b @ bn @ cmd_arg run
+    let b bn src srcn exe exen in
+        l2s src srcn cmd_arg "-o" cmd_arg exe exen cmd_arg "--no-cache" cmd_arg
+        "--backend" cmd_arg b bn cmd_arg run
         code 0 != if "exit " code int>s str_cat ":\n" str_cat out+err str_cat "" assert-str= end
         err "warning" assert-not-contains
-        exe @ exen @ cmd_new run
+        exe exen cmd_new run
         out "25\n49\nhello from geom\n" assert-str=
     end
 end
@@ -95,26 +95,26 @@ end
 test-each "a --debug module: its source lines in the program" ( "nasm" ) ( "native" )
     "gdb" have? not if "gdb is not installed" skip-test end
     "dbg_" 2swap str_cat
-    with d dn in
-        d @ dn @ scratch-path mkdir_p drop
-        d @ dn @ "geom.sl" path_join module-source write-scratch
-        d @ dn @ "app.sl" path_join program-source write-scratch
-        d @ dn @ "app" path_join scratch-path
-        d @ dn @ "t" path_join scratch-path
-        d @ 4 + dn @ 4 -
-        with ms msn as asn exe exen t tn b bn in
-            l2s ms @ msn @ cmd_arg "--artifact" cmd_arg "module" cmd_arg "--debug" cmd_arg
-            "-o" cmd_arg d @ dn @ "geom.o" path_join scratch-path cmd_arg "--no-cache" cmd_arg
-            "--backend" cmd_arg b @ bn @ cmd_arg "--temp-dir" cmd_arg t @ tn @ cmd_arg run
+    let d dn in
+        d dn scratch-path mkdir_p drop
+        d dn "geom.sl" path_join module-source write-scratch
+        d dn "app.sl" path_join program-source write-scratch
+        d dn "app" path_join scratch-path
+        d dn "t" path_join scratch-path
+        d 4 + dn 4 -
+        let ms msn as asn exe exen t tn b bn in
+            l2s ms msn cmd_arg "--artifact" cmd_arg "module" cmd_arg "--debug" cmd_arg
+            "-o" cmd_arg d dn "geom.o" path_join scratch-path cmd_arg "--no-cache" cmd_arg
+            "--backend" cmd_arg b bn cmd_arg "--temp-dir" cmd_arg t tn cmd_arg run
             code 0 != if "the module does not compile:\n" err str_cat fail-test end
             out "using nasm" assert-not-contains
-            l2s as @ asn @ cmd_arg "--debug" cmd_arg "-o" cmd_arg exe @ exen @ cmd_arg "--no-cache" cmd_arg
-            "--backend" cmd_arg b @ bn @ cmd_arg "--temp-dir" cmd_arg t @ tn @ cmd_arg run
+            l2s as asn cmd_arg "--debug" cmd_arg "-o" cmd_arg exe exen cmd_arg "--no-cache" cmd_arg
+            "--backend" cmd_arg b bn cmd_arg "--temp-dir" cmd_arg t tn cmd_arg run
             code 0 != if "exit " code int>s str_cat ":\n" str_cat out+err str_cat "" assert-str= end
-            exe @ exen @ cmd_new run
+            exe exen cmd_new run
             out "25\n49\nhello from geom\n" assert-str=
             "gdb" cmd_new "-batch" cmd_arg "-ex" cmd_arg "info line l2m_geom_w_square" cmd_arg
-            exe @ exen @ cmd_arg run
+            exe exen cmd_arg run
             out "Line 6 of \"" assert-contains
             out "geom.sl\"" assert-contains
         end
@@ -129,10 +129,10 @@ end
 word long-source
     "import stdlib.sl\ninline word bump 1 + end\nword user 41 bump end\n"
     "x-" 100 str_repeat
-    with pre pren in
+    let pre pren in
         60 upto
-            with i in
-                "word " pre @ pren @ str_cat i @ int>s str_cat " " str_cat i @ int>s str_cat " end\n" str_cat
+            let i in
+                "word " pre pren str_cat i int>s str_cat " " str_cat i int>s str_cat " end\n" str_cat
                 str_cat
             end
         end
@@ -141,8 +141,8 @@ end
 
 test "a module of long names, with an inline word"
     "long.sl" long-source write-scratch
-    with src srcn in
-        l2s src @ srcn @ cmd_arg "--artifact module -o" args "long.o" scratch-path cmd_arg "--no-cache" cmd_arg run
+    let src srcn in
+        l2s src srcn cmd_arg "--artifact module -o" args "long.o" scratch-path cmd_arg "--no-cache" cmd_arg run
         code 0 != if "the module does not compile:\n" err str_cat fail-test end
     end
     "long.l2i" read-scratch
@@ -150,8 +150,8 @@ test "a module of long names, with an inline word"
     "bump" assert-not-contains
     "app.sl" "import stdlib.sl\nimport long.l2i\nword main user puti cr " "x-" 100 str_repeat str_cat
     "59 puti cr 0 end\n" str_cat write-scratch
-    with src srcn in
-        l2s src @ srcn @ cmd_arg "-o" cmd_arg "app" scratch-path cmd_arg "--no-cache" cmd_arg run
+    let src srcn in
+        l2s src srcn cmd_arg "-o" cmd_arg "app" scratch-path cmd_arg "--no-cache" cmd_arg run
         code 0 != if "exit " code int>s str_cat ":\n" str_cat out+err str_cat "" assert-str= end
         "app" scratch-path cmd_new run
         out "42\n59\n" assert-str=

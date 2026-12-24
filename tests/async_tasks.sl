@@ -47,10 +47,10 @@ end
 # `with` locals across yields: both tasks run this word at once, and each
 # keeps its own values.
 word keeper
-    with id in
-        id @ 10 * with base in
+    let id in
+        id 10 * let base in
             yield
-            base @ id @ + show
+            base id + show
         end
     end
 end

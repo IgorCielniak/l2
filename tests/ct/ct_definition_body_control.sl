@@ -10,7 +10,7 @@ word f
     begin 1 again
 end
 word g
-    1 2 with a b in a @ b @ + end
+    1 2 let a b in a b + end
     [ 1 [ 2 ] ] drop "x\ty" drop
 end
 compile-only

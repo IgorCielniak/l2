@@ -76,10 +76,10 @@ end
 # this program.
 word stale?
     t_exe @ t_exe_n @ file_mtime_ns
-    with built in
-        "tools/testsuite.sl" root-path file_mtime_ns built @ >
-        newest-stdlib built @ > or
-        "selfhost/l2s" root-path file_mtime_ns built @ > or
+    let built in
+        "tools/testsuite.sl" root-path file_mtime_ns built >
+        newest-stdlib built > or
+        "selfhost/l2s" root-path file_mtime_ns built > or
     end
 end
 
@@ -94,12 +94,12 @@ end
 # Runs this program again (its new build), with the same arguments and
 # L2_TEST_REBUILT set to N; returns only when it cannot, exiting 1.
 word rerun
-    with n in
+    let n in
         t_exe @ t_exe_n @ cmd_new
         argc 1 > if
             argc 1 - upto 1 + arg cmd_arg end
         end
-        "L2_TEST_REBUILT" n @ int>str cmd_env
+        "L2_TEST_REBUILT" n int>str cmd_env
         cmd_exec
         "test: cannot run the new build of bin/test (" swap int>str str_cat ")" str_cat eputs
         1 exit
@@ -114,23 +114,23 @@ word rebuild-self
     "selfhost/l2s" root-path is_file? not if ret end
     stale? not if ret end
     generation
-    with gen in
-        gen @ 2 >= if
+    let gen in
+        gen 2 >= if
             "test: tools/testsuite.sl is still newer than bin/test after two builds; going on" eputs
             ret
         end
         "[test] tools/testsuite.sl or what it is built with changed: building bin/test again" puts
         t_exe @ t_exe_n @ ".new" str_cat
-        with na nn in
+        let na nn in
             "selfhost/l2s" root-path cmd_new "tools/testsuite.sl" cmd_arg "--no-cache" cmd_arg
-            "--temp-dir" cmd_arg "build/tools" cmd_arg "-o" cmd_arg na @ nn @ cmd_arg
+            "--temp-dir" cmd_arg "build/tools" cmd_arg "-o" cmd_arg na nn cmd_arg
             t_root @ t_root_n @ cmd_cwd
             cmd_run 0 != if "test: building bin/test failed" eputs 1 exit end
-            na @ nn @ t_exe @ t_exe_n @ rename 0 < if
+            na nn t_exe @ t_exe_n @ rename 0 < if
                 "test: cannot replace " t_exe @ t_exe_n @ str_cat eputs 1 exit
             end
         end
-        gen @ 1 + rerun
+        gen 1 + rerun
     end
 end
 
@@ -146,11 +146,11 @@ end
 # --target's value: l2s.  Exits 2 for another (l2c, retired, has no
 # matrix).
 word set-target
-    with ta tn in
-        ta @ tn @ "l2s" streq not if
+    let ta tn in
+        ta tn "l2s" streq not if
             "test: --target is l2s (l2c is retired: its matrix is gone)" eputs 2 exit
         end
-        strlist_new ta @ tn @ str_copy strlist_push t_targets!
+        strlist_new ta tn str_copy strlist_push t_targets!
     end
 end
 
@@ -164,17 +164,17 @@ word parse-args
     with i in
         while i @ argc < do
             i @ arg
-            with aa an in
-                aa @ an @ "-h" streq aa @ an @ "--help" streq or if usage 0 exit end
-                aa @ an @ "--no-build" streq if
+            let aa an in
+                aa an "-h" streq aa an "--help" streq or if usage 0 exit end
+                aa an "--no-build" streq if
                     0 t_build!
-                elif aa @ an @ "--target" streq if
+                elif aa an "--target" streq if
                     i @ 1 + argc >= if "test: --target takes a value" eputs 2 exit end
                     i i @ 1 + ! i @ arg set-target
-                elif aa @ an @ "--target=" starts_with? if
-                    aa @ 9 + an @ 9 - set-target
+                elif aa an "--target=" starts_with? if
+                    aa 9 + an 9 - set-target
                 else
-                    t_pass @ aa @ an @ strlist_push t_pass!
+                    t_pass @ aa an strlist_push t_pass!
                 end
             end
             i i @ 1 + !
@@ -192,9 +192,9 @@ end
 #run-matrix [*, target | target_len] -> [* | code]
 # The matrix for the compiler, with the passed options: its exit status.
 word run-matrix
-    with ta tn in
+    let ta tn in
         cr
-        "[test] the matrix with " write_buf ta @ tn @ puts
+        "[test] the matrix with " write_buf ta tn puts
         "build/l2matrix" root-path cmd_new
         t_pass @ strlist_len upto t_pass @ swap strlist_get cmd_arg end
         t_root @ t_root_n @ cmd_cwd
@@ -217,9 +217,9 @@ word main
         t_targets @ strlist_len upto
             t_targets @ swap strlist_get
             2dup run-matrix
-            with ta tn code in
-                results @ ta @ tn @
-                code @ 0 == if " passed" else " FAILED (exit " code @ int>str str_cat ")" str_cat end
+            let ta tn code in
+                results @ ta tn
+                code 0 == if " passed" else " FAILED (exit " code int>str str_cat ")" str_cat end
                 str_cat strlist_push results swap !
             end
         end

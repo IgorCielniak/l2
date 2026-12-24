@@ -23,11 +23,11 @@ end
 # Writes p.sl to the scratch directory: WORDS words that are not inlined,
 # a loop each, and a main that calls them all and prints the sum.
 word program
-    with n in
+    let n in
         "import stdlib.sl\n"
         0
         with i in
-            while i @ n @ < do
+            while i @ n < do
                 "word f" str_cat i @ int>s str_cat " dup " str_cat i @ 1 + int>s str_cat
                 " * swap " str_cat i @ 3 + int>s str_cat " + bxor 0 while dup 5 < do 1 + end drop end noinline\n" str_cat
                 i i @ 1 + !
@@ -36,7 +36,7 @@ word program
         "word main 0" str_cat
         0
         with i in
-            while i @ n @ < do " " str_cat i @ int>s str_cat " f" str_cat i @ int>s str_cat " +" str_cat i i @ 1 + ! end
+            while i @ n < do " " str_cat i @ int>s str_cat " f" str_cat i @ int>s str_cat " +" str_cat i i @ 1 + ! end
         end
         " puti cr 0 end\n" str_cat
         "p.sl" 2swap write-scratch 2drop
@@ -47,9 +47,9 @@ end
 # Builds p.sl into x with nasm and the arguments, L2_NASM_PARALLEL set to
 # MODE (unset when empty); it must succeed.
 word build
-    with a an m mn in
-        "p.sl --backend nasm --no-cache --temp-dir t -o x " a @ an @ str_cat comp-cmd
-        mn @ if "L2_NASM_PARALLEL" m @ mn @ cmd_env else "L2_NASM_PARALLEL" cmd_unset_env end
+    let a an m mn in
+        "p.sl --backend nasm --no-cache --temp-dir t -o x " a an str_cat comp-cmd
+        mn if "L2_NASM_PARALLEL" m mn cmd_env else "L2_NASM_PARALLEL" cmd_unset_env end
         run ok
     end
 end

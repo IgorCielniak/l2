@@ -148,12 +148,12 @@ end
 #bf [*, addr | len] -> [*]
 # Compiles and runs a program, then reports its size and the steps it took.
 word bf
-    with src len in
-        src @ len @ compile                      # ops n
+    let src len in
+        src len compile                      # ops n
         2dup run                                 # ops n steps
-        src @ len @ count_commands -rot          # ops commands n steps
+        src len count_commands -rot          # ops commands n steps
         "-- %d commands, %d operations, %d steps\n" printf
-        len @ 16 * 16 + free
+        len 16 * 16 + free
     end
 end
 

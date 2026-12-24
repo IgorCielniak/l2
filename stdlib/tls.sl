@@ -165,9 +165,9 @@ word tls_ctx_verify 0 != if 3 else 0 end 0 SSL_CTX_set_verify end
 # Trusts the CA certificates of a PEM file.
 word tls_ctx_trust_file
     __tls_cstr
-    with ctx p in
-        ctx @ p @ 0 SSL_CTX_load_verify_locations 1 ==
-        p @ __tls_cstr_free
+    let ctx p in
+        ctx p 0 SSL_CTX_load_verify_locations 1 ==
+        p __tls_cstr_free
     end
 end
 
@@ -176,11 +176,11 @@ end
 # files; 1 when both load and match.
 word tls_ctx_cert_files
     __tls_cstr -rot __tls_cstr swap
-    with ctx cert key in
-        ctx @ cert @ SSL_CTX_use_certificate_chain_file 1 ==
-        ctx @ key @ 1 SSL_CTX_use_PrivateKey_file 1 == and
-        dup if drop ctx @ SSL_CTX_check_private_key 1 == end
-        cert @ __tls_cstr_free key @ __tls_cstr_free
+    let ctx cert key in
+        ctx cert SSL_CTX_use_certificate_chain_file 1 ==
+        ctx key 1 SSL_CTX_use_PrivateKey_file 1 == and
+        dup if drop ctx SSL_CTX_check_private_key 1 == end
+        cert __tls_cstr_free key __tls_cstr_free
     end
 end
 
@@ -189,29 +189,29 @@ end
 # common name cn (a host name), valid from an hour ago for a day.
 word tls_ctx_self_signed
     __tls_cstr
-    with ctx cn in
+    let ctx cn in
         0 0 "EC" drop "P-256" drop 1 EVP_PKEY_Q_keygen
         X509_new
-        with key x in
-            key @ 0 != x @ 0 != and
+        let key x in
+            key 0 != x 0 != and
             dup if
                 drop
-                x @ 2 X509_set_version drop
-                x @ X509_get_serialNumber 1 ASN1_INTEGER_set drop
-                x @ X509_getm_notBefore -3600 X509_gmtime_adj drop
-                x @ X509_getm_notAfter 86400 X509_gmtime_adj drop
-                x @ key @ X509_set_pubkey drop
-                x @ X509_get_subject_name
-                dup "CN" drop 4097 cn @ -1 -1 0 X509_NAME_add_entry_by_txt drop
-                x @ swap X509_set_issuer_name drop
-                x @ key @ EVP_sha256 X509_sign 0 >
-                ctx @ x @ SSL_CTX_use_certificate 1 == and
-                ctx @ key @ SSL_CTX_use_PrivateKey 1 == and
+                x 2 X509_set_version drop
+                x X509_get_serialNumber 1 ASN1_INTEGER_set drop
+                x X509_getm_notBefore -3600 X509_gmtime_adj drop
+                x X509_getm_notAfter 86400 X509_gmtime_adj drop
+                x key X509_set_pubkey drop
+                x X509_get_subject_name
+                dup "CN" drop 4097 cn -1 -1 0 X509_NAME_add_entry_by_txt drop
+                x swap X509_set_issuer_name drop
+                x key EVP_sha256 X509_sign 0 >
+                ctx x SSL_CTX_use_certificate 1 == and
+                ctx key SSL_CTX_use_PrivateKey 1 == and
             end
-            key @ if key @ EVP_PKEY_free end
-            x @ if x @ X509_free end
+            key if key EVP_PKEY_free end
+            x if x X509_free end
         end
-        cn @ __tls_cstr_free
+        cn __tls_cstr_free
     end
 end
 
@@ -231,27 +231,27 @@ end
 # an empty name skips both): the handshake is still to be done
 # (tls_handshake).  0 on failure.
 word tls_new_client
-    with ctx fd ha hl in
-        ctx @ SSL_new
+    let ctx fd ha hl in
+        ctx SSL_new
         dup 0 != if
-            with ssl in
-                ssl @ fd @ SSL_set_fd drop
-                hl @ 0 > if
-                    ha @ hl @ __tls_cstr
-                    with host in
-                        ssl @ 55 0 host @ SSL_ctrl 0 !=
-                        ssl @ host @ SSL_set1_host 0 != and
-                        host @ __tls_cstr_free
+            let ssl in
+                ssl fd SSL_set_fd drop
+                hl 0 > if
+                    ha hl __tls_cstr
+                    let host in
+                        ssl 55 0 host SSL_ctrl 0 !=
+                        ssl host SSL_set1_host 0 != and
+                        host __tls_cstr_free
                     end
                 else
                     1
                 end
                 # (no connection that would not check the name it was given)
                 if
-                    ssl @ SSL_set_connect_state
-                    ssl @
+                    ssl SSL_set_connect_state
+                    ssl
                 else
-                    ssl @ SSL_free 0
+                    ssl SSL_free 0
                 end
             end
         end
@@ -387,10 +387,10 @@ end
 word tls_peer_subject
     swap SSL_get1_peer_certificate
     dup 0 == if drop 0 else
-        with buf cert in
-            cert @ X509_get_subject_name buf @ TLS_TEXT_SIZE X509_NAME_oneline drop
-            cert @ X509_free
-            buf @ dup strlen
+        let buf cert in
+            cert X509_get_subject_name buf TLS_TEXT_SIZE X509_NAME_oneline drop
+            cert X509_free
+            buf dup strlen
         end
     end
 end

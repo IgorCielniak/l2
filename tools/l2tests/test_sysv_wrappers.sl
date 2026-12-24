@@ -279,19 +279,19 @@ end
 # the compiler copies its NAME.o there to -o, and fails when -o is that file),
 # from the root, with the target's settings.
 word compile
-    with s sn o on a an e en in
-        l2s s @ sn @ scratch-path cmd_arg "-o" cmd_arg o @ on @ scratch-path cmd_arg
-        "--artifact" cmd_arg a @ an @ cmd_arg "--temp-dir" cmd_arg "tmp" scratch-path cmd_arg
-        e @ en @ args target-env run
+    let s sn o on a an e en in
+        l2s s sn scratch-path cmd_arg "-o" cmd_arg o on scratch-path cmd_arg
+        "--artifact" cmd_arg a an cmd_arg "--temp-dir" cmd_arg "tmp" scratch-path cmd_arg
+        e en args target-env run
     end
 end
 
 #compiled [*, source, source_len, out, out_len, artifact, artifact_len, extra | extra_len] -> [*]
 # compile, which must succeed and make OUT.
 word compiled
-    with s sn o on a an e en in
-        s @ sn @ o @ on @ a @ an @ e @ en @ compile ok
-        o @ on @ scratch-path exists? not if "the compiler made no output" fail-test end
+    let s sn o on a an e en in
+        s sn o on a an e en compile ok
+        o on scratch-path exists? not if "the compiler made no output" fail-test end
     end
 end
 
@@ -306,10 +306,10 @@ word text-symbols
     with sl syms in
         sl @ strlist_len upto
             sl @ swap strlist_get split_ws
-            with w in
-                w @ strlist_len 3 == if
-                    w @ 1 strlist_get "T" streq if
-                        syms @ w @ 2 strlist_get strlist_push syms swap !
+            let w in
+                w strlist_len 3 == if
+                    w 1 strlist_get "T" streq if
+                        syms @ w 2 strlist_get strlist_push syms swap !
                     end
                 end
             end
@@ -321,11 +321,11 @@ end
 #missing [*, syms | wanted] -> [*, addr | len]
 # The wanted symbols that are not in syms, joined by ", ".
 word missing
-    with syms want in
+    let syms want in
         ""
-        want @ strlist_len upto
-            want @ swap strlist_get
-            2dup syms @ -rot strlist_has? if 2drop else
+        want strlist_len upto
+            want swap strlist_get
+            2dup syms -rot strlist_has? if 2drop else
                 2swap dup if ", " str_cat end 2swap str_cat
             end
         end
@@ -335,11 +335,11 @@ end
 #present [*, syms | wanted] -> [*, addr | len]
 # The wanted symbols that are in syms, joined by ", ".
 word present
-    with syms want in
+    let syms want in
         ""
-        want @ strlist_len upto
-            want @ swap strlist_get
-            2dup syms @ -rot strlist_has? not if 2drop else
+        want strlist_len upto
+            want swap strlist_get
+            2dup syms -rot strlist_has? not if 2drop else
                 2swap dup if ", " str_cat end 2swap str_cat
             end
         end
@@ -357,13 +357,13 @@ end
 # Links the C driver (in the scratch directory) with the artifact and the
 # extra cc arguments into EXE, runs it: it must exit 0 and print EXPECTED.
 word link-run
-    with d dn a an x xn e en w wn in
-        cc cmd_new d @ dn @ scratch-path cmd_arg a @ an @ scratch-path cmd_arg
-        x @ xn @ args "-o" cmd_arg e @ en @ scratch-path cmd_arg scratch cmd_cwd run
+    let d dn a an x xn e en w wn in
+        cc cmd_new d dn scratch-path cmd_arg a an scratch-path cmd_arg
+        x xn args "-o" cmd_arg e en scratch-path cmd_arg scratch cmd_cwd run
         code 0 != if "the C link failed:\n" report str_cat fail-test end
-        e @ en @ prog run
+        e en prog run
         code 0 assert=
-        out w @ wn @ assert-contains
+        out w wn assert-contains
     end
 end
 
@@ -408,14 +408,14 @@ end
 # The type and binding ("FUNC GLOBAL") readelf -sW gives the symbol in
 # its .dynsym or .symtab lines, "" when it is not there.
 word sym-type
-    with o on a an in
-        o @ on @ lines
-        with sl in
-            sl @ strlist_len upto
-                sl @ swap strlist_get split_ws
-                with w in
-                    w @ strlist_len 8 == if w @ 7 strlist_get a @ an @ streq else 0 end if
-                        w @ 3 strlist_get " " str_cat w @ 4 strlist_get str_cat ret
+    let o on a an in
+        o on lines
+        let sl in
+            sl strlist_len upto
+                sl swap strlist_get split_ws
+                let w in
+                    w strlist_len 8 == if w 7 strlist_get a an streq else 0 end if
+                        w 3 strlist_get " " str_cat w 4 strlist_get str_cat ret
                     end
                 end
             end
@@ -426,18 +426,18 @@ end
 
 test-each "the symbols' types: wrappers FUNC, the runtime's buffers OBJECT" ( "shared" "libty.so" "native" ) ( "shared" "libty_nasm.so" "nasm" ) ( "obj" "libty.o" "native" )
     "readelf" have? not if "readelf not available" skip-test end
-    with ka kn oa on ba bn in
+    let ka kn oa on ba bn in
         "libty.sl" lib-source write-scratch 2drop
-        "libty.sl" oa @ on @ ka @ kn @ "--c-abi --force --backend " ba @ bn @ str_cat compiled
-        "readelf" cmd_new "-sW" cmd_arg oa @ on @ scratch-path cmd_arg run
+        "libty.sl" oa on ka kn "--c-abi --force --backend " ba bn str_cat compiled
+        "readelf" cmd_new "-sW" cmd_arg oa on scratch-path cmd_arg run
         code 0 assert=
         out
-        with t tn in
-            t @ tn @ "l2_add2" sym-type "FUNC GLOBAL" assert-str=
-            t @ tn @ "w_add2" sym-type "FUNC GLOBAL" assert-str=
-            t @ tn @ "dstack" sym-type "OBJECT WEAK" assert-str=
-            t @ tn @ "rstack_top" sym-type "OBJECT WEAK" assert-str=
-            t @ tn @ "__tls_main" sym-type "OBJECT WEAK" assert-str=
+        let t tn in
+            t tn "l2_add2" sym-type "FUNC GLOBAL" assert-str=
+            t tn "w_add2" sym-type "FUNC GLOBAL" assert-str=
+            t tn "dstack" sym-type "OBJECT WEAK" assert-str=
+            t tn "rstack_top" sym-type "OBJECT WEAK" assert-str=
+            t tn "__tls_main" sym-type "OBJECT WEAK" assert-str=
         end
     end
 end

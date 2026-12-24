@@ -59,12 +59,12 @@ word log_set_time __log_state 16 + swap ! end
 # else leaves it).
 word log_from_env
     "L2_LOG" getenv not if 2drop ret end
-    with a n in
-        a @ n @ "debug" streq if LOG_DEBUG log_set_level ret end
-        a @ n @ "info" streq if LOG_INFO log_set_level ret end
-        a @ n @ "warn" streq if LOG_WARN log_set_level ret end
-        a @ n @ "error" streq if LOG_ERROR log_set_level ret end
-        a @ n @ "off" streq if LOG_OFF log_set_level ret end
+    let a n in
+        a n "debug" streq if LOG_DEBUG log_set_level ret end
+        a n "info" streq if LOG_INFO log_set_level ret end
+        a n "warn" streq if LOG_WARN log_set_level ret end
+        a n "error" streq if LOG_ERROR log_set_level ret end
+        a n "off" streq if LOG_OFF log_set_level ret end
     end
 end
 
@@ -85,26 +85,26 @@ end
 #__log_write [*, level | sb] -> [*]
 # Writes the level's line with the message in sb (and frees sb).
 word __log_write
-    with level msg in
+    let level msg in
         64 strbuf_new
         __log_state 16 + @ if
             realtime drop 32 alloc
-            with secs buf in
-                buf @ secs @ utc_format
+            let secs buf in
+                buf secs utc_format
                 # 2026-12-17 08:30:00 as 2026-12-17T08:30:00Z
-                with ta tn in
-                    ta @ 10 + 84 c!
-                    ta @ tn @ strbuf_append 90 strbuf_append_char 32 strbuf_append_char
+                let ta tn in
+                    ta 10 + 84 c!
+                    ta tn strbuf_append 90 strbuf_append_char 32 strbuf_append_char
                 end
-                buf @ 32 free
+                buf 32 free
             end
         end
-        level @ __log_name strbuf_append 32 strbuf_append_char
-        msg @ strbuf_str strbuf_append 10 strbuf_append_char
+        level __log_name strbuf_append 32 strbuf_append_char
+        msg strbuf_str strbuf_append 10 strbuf_append_char
         __log_state 8 + @ dup 0 == if drop 2 else 1 - end
         over strbuf_str write_all drop
         strbuf_free
-        msg @ strbuf_free
+        msg strbuf_free
     end
 end
 
@@ -112,8 +112,8 @@ end
 # Writes the message at the level (when the level is enabled).
 word log_msg
     2 pick log_enabled? not if 2drop drop ret end
-    with level a n in
-        level @ n @ 1 + strbuf_new a @ n @ strbuf_append __log_write
+    let level a n in
+        level n 1 + strbuf_new a n strbuf_append __log_write
     end
 end
 

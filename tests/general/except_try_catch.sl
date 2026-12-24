@@ -19,9 +19,9 @@ end
 # Recurses n times, then throws, a with frame and a for counter on each
 # level.
 word deep
-    with n in
-        n @ 0 == if "bottom" throw_msg end
-        2 for n @ 1 - deep end
+    let n in
+        n 0 == if "bottom" throw_msg end
+        2 for n 1 - deep end
     end
 end
 

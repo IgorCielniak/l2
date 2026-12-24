@@ -29,13 +29,13 @@ end noinline
 # The pairs (i, j), both below n, that add up to 7: loops in a loop with
 # early exits.
 word pairs-to-7
-    with n in
+    let n in
         0 0                                 # count i
         begin
-            dup n @ >= if drop break end
+            dup n >= if drop break end
             0                               # count i j
             begin
-                dup n @ >= if drop break end
+                dup n >= if drop break end
                 2dup + 7 == if drop swap 1 + swap break end
                 1 +
             again

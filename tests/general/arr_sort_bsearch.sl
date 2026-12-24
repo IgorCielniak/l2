@@ -17,10 +17,10 @@ end
 
 #check_sorted [*, addr | len] -> [* | ok]
 word check_sorted
-    with a n in
+    let a n in
         1
-        1 while dup n @ < do
-            dup 8 * a @ + @ over 1 - 8 * a @ + @ < if swap drop 0 swap end
+        1 while dup n < do
+            dup 8 * a + @ over 1 - 8 * a + @ < if swap drop 0 swap end
             1 +
         end drop
     end
@@ -28,10 +28,10 @@ end
 
 #check_sorted8 [*, addr | len] -> [* | ok]
 word check_sorted8
-    with a n in
+    let a n in
         1
-        1 while dup n @ < do
-            dup a @ + c@ over 1 - a @ + c@ < if swap drop 0 swap end
+        1 while dup n < do
+            dup a + c@ over 1 - a + c@ < if swap drop 0 swap end
             1 +
         end drop
     end
@@ -39,9 +39,9 @@ end
 
 #sum [*, addr | len] -> [* | sum]
 word sum
-    with a n in
-        0 0 while dup n @ < do
-            dup 8 * a @ + @ rot + swap 1 +
+    let a n in
+        0 0 while dup n < do
+            dup 8 * a + @ rot + swap 1 +
         end drop
     end
 end
@@ -50,24 +50,24 @@ end
 # Sorts len random qwords (with many repeats, some negative) and len random
 # bytes; 1 when both come out sorted with the same sum.
 word trial
-    with n in
-        n @ 8 * 8 + alloc n @ 8 + alloc
-        with q b in
-            0 while dup n @ < do
-                dup 8 * q @ + 200 rnd 100 - !
-                dup b @ + 256 rnd c!
+    let n in
+        n 8 * 8 + alloc n 8 + alloc
+        let q b in
+            0 while dup n < do
+                dup 8 * q + 200 rnd 100 - !
+                dup b + 256 rnd c!
                 1 +
             end drop
-            q @ n @ sum
-            b @ 0 n @ for over c@ + swap 1 + swap end nip
-            with qsum bsum in
-                q @ n @ sort b @ n @ sort8
-                q @ n @ check_sorted
-                b @ n @ check_sorted8 band
-                q @ n @ sum qsum @ == band
-                b @ 0 n @ for over c@ + swap 1 + swap end nip bsum @ == band
+            q n sum
+            b 0 n for over c@ + swap 1 + swap end nip
+            let qsum bsum in
+                q n sort b n sort8
+                q n check_sorted
+                b n check_sorted8 band
+                q n sum qsum == band
+                b 0 n for over c@ + swap 1 + swap end nip bsum == band
             end
-            q @ n @ 8 * 8 + free b @ n @ 8 + free
+            q n 8 * 8 + free b n 8 + free
         end
     end
 end

@@ -28,10 +28,10 @@ global __vm_bodies
 #snip [*, name, name_len, prelude, prelude_len, body | body_len] -> [*]
 # Adds a snippet to the table.
 word snip
-    with n nn p pn b bn in
-        __vm_names @ n @ nn @ strlist_push __vm_names!
-        __vm_pres @ p @ pn @ strlist_push __vm_pres!
-        __vm_bodies @ b @ bn @ strlist_push __vm_bodies!
+    let n nn p pn b bn in
+        __vm_names @ n nn strlist_push __vm_names!
+        __vm_pres @ p pn strlist_push __vm_pres!
+        __vm_bodies @ b bn strlist_push __vm_bodies!
     end
 end
 
@@ -1069,11 +1069,11 @@ end
 # (compiling `word f NAME end` called by main, with the stdlib, it reports
 # "word 'NAME' is compile-time only and cannot be used at runtime").
 word refused?
-    with n nn in
-        "refused.sl" "import stdlib.sl\nword f " n @ nn @ str_cat " end\nword main f 0 end\n" str_cat write-scratch
-        with p pn in
-            l2s p @ pn @ cmd_arg "--no-artifact --no-cache" args 300000 cmd_timeout run
-            out+err "word '" n @ nn @ str_cat "' is compile-time only and cannot be used at runtime" str_cat contains?
+    let n nn in
+        "refused.sl" "import stdlib.sl\nword f " n nn str_cat " end\nword main f 0 end\n" str_cat write-scratch
+        let p pn in
+            l2s p pn cmd_arg "--no-artifact --no-cache" args 300000 cmd_timeout run
+            out+err "word '" n nn str_cat "' is compile-time only and cannot be used at runtime" str_cat contains?
         end
     end
 end
@@ -1084,10 +1084,10 @@ word uniq
     strlist_sort strlist_new
     with sl out in
         sl @ strlist_len upto
-            with i in
-                sl @ i @ strlist_get
-                i @ 0 > if
-                    2dup sl @ i @ 1 - strlist_get streq if 2drop else out @ -rot strlist_push out swap ! end
+            let i in
+                sl @ i strlist_get
+                i 0 > if
+                    2dup sl @ i 1 - strlist_get streq if 2drop else out @ -rot strlist_push out swap ! end
                 else out @ -rot strlist_push out swap ! end
             end
         end
@@ -1098,11 +1098,11 @@ end
 #minus [*, a | b] -> [* | sl]
 # The strings of list A that list B does not hold, sorted, each once.
 word minus
-    with a b in
+    let a b in
         strlist_new
-        a @ strlist_len upto
-            a @ swap strlist_get
-            2dup b @ -rot strlist_has? if 2drop else strlist_push end
+        a strlist_len upto
+            a swap strlist_get
+            2dup b -rot strlist_has? if 2drop else strlist_push end
         end
         uniq
     end
@@ -1111,8 +1111,8 @@ end
 #show [* | sl] -> [*, addr | len]
 # The list's strings, a line each (a new string).
 word show
-    with sl in
-        "" sl @ strlist_len upto sl @ swap strlist_get str_cat "\n" str_cat end
+    let sl in
+        "" sl strlist_len upto sl swap strlist_get str_cat "\n" str_cat end
     end
 end
 
@@ -1121,9 +1121,9 @@ test "the built-ins a runtime word cannot call"
     strlist_new
     with sl in
         builtins
-        with all in
-            all @ strlist_len upto
-                all @ swap strlist_get
+        let all in
+            all strlist_len upto
+                all swap strlist_get
                 2dup refused? if sl @ -rot strlist_push sl swap ! else 2drop end
             end
         end
@@ -1144,12 +1144,12 @@ end
 # directory) with the compiler under test, linked with LIB (and libc when
 # it is static).
 word host-program
-    with s sn e en lib libn in
-        "host.sl" s @ sn @ write-scratch
-        with h hn in
-            l2s h @ hn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg
-            "--temp-dir" cmd_arg scratch cmd_arg "-l" cmd_arg lib @ libn @ cmd_arg
-            lib @ libn @ ".a" ends_with? if "-l" cmd_arg "c" cmd_arg end
+    let s sn e en lib libn in
+        "host.sl" s sn write-scratch
+        let h hn in
+            l2s h hn cmd_arg "-o" cmd_arg e en cmd_arg
+            "--temp-dir" cmd_arg scratch cmd_arg "-l" cmd_arg lib libn cmd_arg
+            lib libn ".a" ends_with? if "-l" cmd_arg "c" cmd_arg end
             run
             code 0 != if "the host program did not build:\n" out+err str_cat fail-test end
         end
@@ -1178,24 +1178,24 @@ end
 # printed is kept for output-of ("@@NAME" lines separate them; "<error>"
 # when eval_program failed).
 word c-outputs
-    with names pres bodies in
+    let names pres bodies in
         lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
-        with lib libn in
+        let lib libn in
             1024 strbuf_new "extern eval_program 2 1\nimport stdlib.sl\nword main\n" strbuf_append
-            names @ strlist_len upto
-                with sb i in
-                    "import stdlib.sl\n" pres @ i @ strlist_get str_cat "\nword main " str_cat
-                    bodies @ i @ strlist_get str_cat " end\n" str_cat
-                    with src srcn in
-                        sb @ "  \"@@" strbuf_append names @ i @ strlist_get strbuf_append
-                        "\" puts\n  " strbuf_append src @ srcn @ l2-string strbuf_append
+            names strlist_len upto
+                let sb i in
+                    "import stdlib.sl\n" pres i strlist_get str_cat "\nword main " str_cat
+                    bodies i strlist_get str_cat " end\n" str_cat
+                    let src srcn in
+                        sb "  \"@@" strbuf_append names i strlist_get strbuf_append
+                        "\" puts\n  " strbuf_append src srcn l2-string strbuf_append
                         " eval_program 0 != if \"<error>\" puts end\n" strbuf_append
                     end
                 end
             end
             "  \"@@end\" puts\n  0\nend\n" strbuf_append strbuf_str
-            "host" scratch-path lib @ libn @ host-program
-            "host" scratch-path cmd_new root cmd_cwd "LD_LIBRARY_PATH" lib @ libn @ path_dir cmd_env
+            "host" scratch-path lib libn host-program
+            "host" scratch-path cmd_new root cmd_cwd "LD_LIBRARY_PATH" lib libn path_dir cmd_env
             600000 cmd_timeout run
         end
     end
@@ -1222,11 +1222,11 @@ end
 #output-of [*, name | name_len] -> [*, addr, len | found]
 # What the snippet printed (the last part under its name).
 word output-of
-    with n nn in
+    let n nn in
         __vm_keys @ strlist_len
         while dup 0 > do
             1 -
-            __vm_keys @ over strlist_get n @ nn @ streq if
+            __vm_keys @ over strlist_get n nn streq if
                 __vm_texts @ swap strlist_get 1 ret
             end
         end
@@ -1241,16 +1241,16 @@ end
 word prune-goldens
     "L2_UPDATE_GOLDENS" env-set? not if ret end
     strlist_new "compile-only built-ins" strlist_push table 2drop strlist_extend
-    with keep in
+    let keep in
         "build/l2tests/goldens-test_c_vm_parity.lock" root-path drop 0x80241 420 syscall.open
-        with fd in
-            fd @ 0 >= if fd @ 2 syscall.flock drop end
+        let fd in
+            fd 0 >= if fd 2 syscall.flock drop end
             "test_c_vm_parity" golden-path file_read if json_parse else 2drop 0 end
             dup 0 != if
                 0 0
                 with doc i gone in
                     while i @ doc @ json_len < do
-                        doc @ i @ json_key_at keep @ -rot strlist_has? if
+                        doc @ i @ json_key_at keep -rot strlist_has? if
                             i @ 1 + i swap !
                         else
                             doc @ doc @ i @ json_key_at json_remove 2drop 1 gone swap !
@@ -1263,7 +1263,7 @@ word prune-goldens
                     end
                 end
             else drop end
-            fd @ 0 >= if fd @ syscall.close drop end
+            fd 0 >= if fd syscall.close drop end
         end
     end
 end
@@ -1273,14 +1273,14 @@ test "every snippet prints what is recorded"
     table c-outputs
     "end" output-of nip nip assert-true
     table drop drop
-    with names in
+    let names in
         strlist_new
-        names @ strlist_len upto
-            names @ swap strlist_get
-            with n nn in
-                n @ nn @ output-of if
-                    "test_c_vm_parity" 2swap n @ nn @ 2swap golden
-                else 2drop n @ nn @ strlist_push end
+        names strlist_len upto
+            names swap strlist_get
+            let n nn in
+                n nn output-of if
+                    "test_c_vm_parity" 2swap n nn 2swap golden
+                else 2drop n nn strlist_push end
             end
         end
         # (the snippets that printed nothing)
@@ -1310,7 +1310,7 @@ end
 @timeout 300000
 test "a running program cannot call compile-time words"
     lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
-    with lib libn in
+    let lib libn in
         "extern eval 2 0
 extern l2_eval_last_failed 0 1
 import stdlib.sl
@@ -1320,7 +1320,7 @@ word main
   \"1 2 + drop\" eval l2_eval_last_failed puti cr
   0
 end
-" "host" scratch-path lib @ libn @ host-program
+" "host" scratch-path lib libn host-program
     end
     "host" scratch-path cmd_new root cmd_cwd 300000 cmd_timeout run
     out "1\n1\n0\n" assert-str=
@@ -1333,15 +1333,15 @@ test "cimport reads the system's headers"
     # (they vary between machines: each one there is read, its program
     # compiled, without failing)
     "math.h string.h stdio.h stdlib.h pthread.h" 32 split_char
-    with headers in
-        headers @ strlist_len upto
-            headers @ swap strlist_get "/usr/include/" 2swap str_cat
+    let headers in
+        headers strlist_len upto
+            headers swap strlist_get "/usr/include/" 2swap str_cat
             2dup exists? if
-                with h hn in
-                    "header.sl" "cimport \"" h @ hn @ str_cat "\"\nword main 0 end\n" str_cat write-scratch
-                    with p pn in
-                        l2s p @ pn @ cmd_arg "--no-artifact --no-cache" args 300000 cmd_timeout run
-                        code 0 != if "cimport of " h @ hn @ str_cat " failed:\n" str_cat out+err str_cat fail-test end
+                let h hn in
+                    "header.sl" "cimport \"" h hn str_cat "\"\nword main 0 end\n" str_cat write-scratch
+                    let p pn in
+                        l2s p pn cmd_arg "--no-artifact --no-cache" args 300000 cmd_timeout run
+                        code 0 != if "cimport of " h hn str_cat " failed:\n" str_cat out+err str_cat fail-test end
                     end
                 end
             else 2drop end

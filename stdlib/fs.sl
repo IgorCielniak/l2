@@ -83,14 +83,14 @@ __fs_reserve
 # byte (the system would read a shorter path than the one given).
 word _fs_cpath
     4096 * __fs_path_buf +
-    with a n buf in
-        n @ 4096 >= if
+    let a n buf in
+        n 4096 >= if
             -36
-        else a @ n @ 0 index_of_byte 0 >= if
+        else a n 0 index_of_byte 0 >= if
             -22
         else
-            buf @ a @ n @ memcpy + 0 c!
-            buf @
+            buf a n memcpy + 0 c!
+            buf
         end end
     end
 end
@@ -110,12 +110,12 @@ end
 # "" -> "".
 word path_base
     __fs_strip_slashes
-    with a n in
-        n @ 1 == a @ c@ 47 == and if
-            a @ 1
+    let a n in
+        n 1 == a c@ 47 == and if
+            a 1
         else
-            a @ n @ 47 last_index_of_byte 1 +
-            a @ over + swap n @ swap -
+            a n 47 last_index_of_byte 1 +
+            a over + swap n swap -
         end
     end
 end
@@ -125,13 +125,13 @@ end
 # "/usr" -> "/", "/" -> "/", "a//b" -> "a", "" -> ".".
 word path_dir
     __fs_strip_slashes
-    with a n in
-        a @ n @ 47 last_index_of_byte
+    let a n in
+        a n 47 last_index_of_byte
         dup 0 < if
             drop "."
         else
-            while dup 0 > a @ 2 pick + 1 - c@ 47 == and do 1 - end
-            dup 0 == if drop a @ 1 else a @ swap end
+            while dup 0 > a 2 pick + 1 - c@ 47 == and do 1 - end
+            dup 0 == if drop a 1 else a swap end
         end
     end
 end
@@ -141,12 +141,12 @@ end
 # "" for "a/b", ".bashrc" and "..".
 word path_ext
     path_base
-    with a n in
-        a @ n @ 46 last_index_of_byte
-        dup 0 > a @ n @ ".." streq not and if
-            a @ over + n @ rot -
+    let a n in
+        a n 46 last_index_of_byte
+        dup 0 > a n ".." streq not and if
+            a over + n rot -
         else
-            drop a @ n @ + 0
+            drop a n + 0
         end
     end
 end
@@ -161,13 +161,13 @@ end
 # The path b relative to a, as a new string (free it with str_free): a and
 # b with one '/' between them; b alone when it is absolute or a is empty.
 word path_join
-    with a an b bn in
-        an @ bn @ + 2 + strbuf_new
-        bn @ 0 > if b @ c@ 47 == else 0 end an @ 0 == or not if
-            a @ an @ strbuf_append
-            a @ an @ + 1 - c@ 47 != if 47 strbuf_append_char end
+    let a an b bn in
+        an bn + 2 + strbuf_new
+        bn 0 > if b c@ 47 == else 0 end an 0 == or not if
+            a an strbuf_append
+            a an + 1 - c@ 47 != if 47 strbuf_append_char end
         end
-        b @ bn @ strbuf_append
+        b bn strbuf_append
         strbuf_detach
     end
 end
@@ -301,22 +301,22 @@ word file_read
     # the size is only a hint: files in /proc report 0
     dup _fs_stat_buf syscall.fstat drop
     _fs_stat_buf 48 + @ 0 max 1 + strbuf_new
-    with fd sb in
+    let fd sb in
         begin
-            sb @ strbuf_cap sb @ strbuf_len == if sb @ 4096 strbuf_reserve drop end
-            fd @ sb @ strbuf_data sb @ strbuf_len +
-            sb @ strbuf_cap sb @ strbuf_len - read
+            sb strbuf_cap sb strbuf_len == if sb 4096 strbuf_reserve drop end
+            fd sb strbuf_data sb strbuf_len +
+            sb strbuf_cap sb strbuf_len - read
             dup -4 == if drop continue end
             dup 0 < if
-                fd @ syscall.close drop
-                sb @ strbuf_free
+                fd syscall.close drop
+                sb strbuf_free
                 0 swap 0 ret
             end
             dup 0 == if drop break end
-            sb @ 8 + sb @ strbuf_len rot + !
+            sb 8 + sb strbuf_len rot + !
         again
-        fd @ syscall.close drop
-        sb @ strbuf_detach 1
+        fd syscall.close drop
+        sb strbuf_detach 1
     end
 end
 
@@ -328,16 +328,16 @@ word file_read_into
     0 with pa pl buf cap got in
         pa @ pl @ O_RDONLY O_CLOEXEC bor 0 open_file
         ?ret
-        with fd in
+        let fd in
             begin
                 got @ cap @ >= if break end
-                fd @ buf @ got @ + cap @ got @ - read
+                fd buf @ got @ + cap @ got @ - read
                 dup -4 == if drop continue end
-                dup 0 < if got @ 0 > if drop else fd @ syscall.close drop ret end break end
+                dup 0 < if got @ 0 > if drop else fd syscall.close drop ret end break end
                 dup 0 == if drop break end
                 got @ + got swap !
             again
-            fd @ syscall.close drop
+            fd syscall.close drop
             got @
         end
     end
@@ -350,16 +350,16 @@ end
 # before it either way.
 word fd_read_all
     256 strbuf_new
-    with fd sb in
+    let fd sb in
         begin
-            sb @ strbuf_cap sb @ strbuf_len - 0 == if sb @ 4096 strbuf_reserve drop end
-            fd @ sb @ strbuf_data sb @ strbuf_len +
-            sb @ strbuf_cap sb @ strbuf_len - read
+            sb strbuf_cap sb strbuf_len - 0 == if sb 4096 strbuf_reserve drop end
+            fd sb strbuf_data sb strbuf_len +
+            sb strbuf_cap sb strbuf_len - read
             dup -4 == if drop continue end
             dup 0 <= if break end
-            sb @ 8 + sb @ strbuf_len rot + !
+            sb 8 + sb strbuf_len rot + !
         again
-        sb @ strbuf_detach rot
+        sb strbuf_detach rot
     end
 end
 
@@ -371,12 +371,12 @@ word read_stdin 0 fd_read_all end
 # Opens the path with oflags (permissions 0666 less the umask), writes all
 # the data and closes it: the number of bytes written, or a negative errno.
 word __fs_write
-    with pa pl da dl oflags in
-        pa @ pl @ oflags @ O_CLOEXEC bor 438 open_file
+    let pa pl da dl oflags in
+        pa pl oflags O_CLOEXEC bor 438 open_file
         ?ret
-        with fd in
-            fd @ da @ dl @ write_all
-            fd @ syscall.close drop
+        let fd in
+            fd da dl write_all
+            fd syscall.close drop
         end
     end
 end
@@ -430,12 +430,12 @@ end
 #__dl_swap [*, a | b] -> [*]
 # Exchanges two 24-byte entries.
 word __dl_swap
-    with a b in
+    let a b in
         3 for
-            a @ r@ 1 - 8 * + @
-            b @ r@ 1 - 8 * + @
-            a @ r@ 1 - 8 * + swap !
-            b @ r@ 1 - 8 * + swap !
+            a r@ 1 - 8 * + @
+            b r@ 1 - 8 * + @
+            a r@ 1 - 8 * + swap !
+            b r@ 1 - 8 * + swap !
         end
     end
 end
@@ -443,8 +443,8 @@ end
 #__dl_less? [*, dl, i | j] -> [* | flag]
 # 1 when entry i's name sorts before entry j's.
 word __dl_less?
-    with dl i j in
-        dl @ i @ dl_name dl @ j @ dl_name strcmp 0 <
+    let dl i j in
+        dl i dl_name dl j dl_name strcmp 0 <
     end
 end
 
@@ -471,9 +471,9 @@ end
 #__dl_put [*, sb | x] -> [* | sb]
 # Appends a cell to a strbuf.
 word __dl_put
-    with sb x in
-        sb @ 8 strbuf_reserve
-        dup strbuf_data over strbuf_len + x @ !
+    let sb x in
+        sb 8 strbuf_reserve
+        dup strbuf_data over strbuf_len + x !
         dup 8 + over strbuf_len 8 + !
     end
 end
@@ -486,44 +486,44 @@ word listdir
     ?ret
     32768 alloc
     24 halloc
-    with fd buf dl in
-        dl @ 0 !
-        dl @ 8 + 256 strbuf_new !
-        dl @ 16 + 256 strbuf_new !
+    let fd buf dl in
+        dl 0 !
+        dl 8 + 256 strbuf_new !
+        dl 16 + 256 strbuf_new !
         begin
-            fd @ buf @ 32768 syscall.getdents64
+            fd buf 32768 syscall.getdents64
             dup -4 == if drop continue end
             dup 0 < if
-                fd @ syscall.close drop
-                buf @ 32768 free
-                dl @ dl_free
+                fd syscall.close drop
+                buf 32768 free
+                dl dl_free
                 ret
             end
             dup 0 == if drop break end
             # walk the records: length at +16, type at +18, name at +19
             0
             while 2dup > do
-                buf @ over +
-                with rec in
-                    rec @ 19 + dup strlen
-                    with na nl in
-                        na @ nl @ "." streq na @ nl @ ".." streq or not if
-                            dl @ 16 + @
-                            dl @ 8 + @ strbuf_len __dl_put
-                            nl @ __dl_put
-                            rec @ 18 + c@ __dl_put drop
-                            dl @ 8 + @ na @ nl @ strbuf_append 0 strbuf_append_char drop
-                            dl @ dup @ 1 + !
+                buf over +
+                let rec in
+                    rec 19 + dup strlen
+                    let na nl in
+                        na nl "." streq na nl ".." streq or not if
+                            dl 16 + @
+                            dl 8 + @ strbuf_len __dl_put
+                            nl __dl_put
+                            rec 18 + c@ __dl_put drop
+                            dl 8 + @ na nl strbuf_append 0 strbuf_append_char drop
+                            dl dup @ 1 + !
                         end
                     end
-                    rec @ 16 + @ 65535 band +
+                    rec 16 + @ 65535 band +
                 end
             end
             2drop
         again
-        fd @ syscall.close drop
-        buf @ 32768 free
-        dl @ dup __dl_sort
+        fd syscall.close drop
+        buf 32768 free
+        dl dup __dl_sort
     end
 end
 
@@ -558,14 +558,14 @@ word is_absolute? 0 > if c@ 47 == else drop 0 end end
 # "a//b/./c/../d/" is "a/b/d"; a relative path keeps the ".." parts it
 # starts with; "" and "." are ".".
 word path_normalize
-    with a n in
-        n @ 1 + strbuf_new strlist_new
-        a @ n @ is_absolute?
+    let a n in
+        n 1 + strbuf_new strlist_new
+        a n is_absolute?
         with sb parts abs in
-            a @ n @ 47 split_char
-            with all in
-                all @ strlist_len upto
-                    all @ swap strlist_get
+            a n 47 split_char
+            let all in
+                all strlist_len upto
+                    all swap strlist_get
                     2dup "" streq >r 2dup "." streq r> or if
                         2drop
                     elif 2dup ".." streq if
@@ -581,11 +581,11 @@ word path_normalize
                         parts @ -rot strlist_push parts swap !
                     end
                 end
-                all @ strlist_free
+                all strlist_free
             end
             abs @ if sb @ 47 strbuf_append_char drop end
             parts @ "/" join
-            with ja jn in sb @ ja @ jn @ strbuf_append drop ja @ jn @ str_free end
+            let ja jn in sb @ ja jn strbuf_append drop ja jn str_free end
             sb @ strbuf_len 0 == if sb @ 46 strbuf_append_char drop end
             parts @ strlist_free
             sb @ strbuf_detach
@@ -599,9 +599,9 @@ end
 word path_abs
     2dup is_absolute? if path_normalize ret end
     getcwd 2swap
-    with c cn p pn in
-        c @ cn @ p @ pn @ path_join
-        c @ cn @ str_free
+    let c cn p pn in
+        c cn p pn path_join
+        c cn str_free
         2dup path_normalize 2swap str_free
     end
 end
@@ -613,16 +613,16 @@ end
 word realpath
     2097152 0 open_file
     dup 0 < if 0 strbuf_new strbuf_detach rot ret end
-    with fd in
-        64 strbuf_new "/proc/self/fd/" strbuf_append fd @ strbuf_append_int
+    let fd in
+        64 strbuf_new "/proc/self/fd/" strbuf_append fd strbuf_append_int
         0 strbuf_append_char
         4096 strbuf_new
-        with link sb in
-            link @ strbuf_data sb @ strbuf_data 4096 syscall.readlink
-            dup 0 >= if sb @ 8 + swap ! 0 end
-            link @ strbuf_free
-            fd @ syscall.close drop
-            sb @ strbuf_detach rot
+        let link sb in
+            link strbuf_data sb strbuf_data 4096 syscall.readlink
+            dup 0 >= if sb 8 + swap ! 0 end
+            link strbuf_free
+            fd syscall.close drop
+            sb strbuf_detach rot
         end
     end
 end
@@ -647,29 +647,29 @@ end
 # the base itself.  A new string.
 word path_relative
     path_abs 2swap path_abs
-    with b bn p pn in
-        b @ bn @ __fs_parts p @ pn @ __fs_parts
-        with bs ps in
+    let b bn p pn in
+        b bn __fs_parts p pn __fs_parts
+        let bs ps in
             # the parts both start with
             0
-            while dup bs @ strlist_len < over ps @ strlist_len < and if
-                bs @ over strlist_get ps @ 3 pick strlist_get streq
+            while dup bs strlist_len < over ps strlist_len < and if
+                bs over strlist_get ps 3 pick strlist_get streq
             else 0 end do 1 + end
-            with common in
+            let common in
                 64 strbuf_new
-                bs @ strlist_len common @ - upto
+                bs strlist_len common - upto
                     drop dup strbuf_len if 47 strbuf_append_char end ".." strbuf_append
                 end
-                common @ ps @ strlist_len range
+                common ps strlist_len range
                     >r dup strbuf_len if 47 strbuf_append_char end
-                    ps @ r> strlist_get strbuf_append
+                    ps r> strlist_get strbuf_append
                 end
                 dup strbuf_len 0 == if 46 strbuf_append_char end
                 strbuf_detach
             end
-            bs @ strlist_free ps @ strlist_free
+            bs strlist_free ps strlist_free
         end
-        b @ bn @ str_free p @ pn @ str_free
+        b bn str_free p pn str_free
     end
 end
 
@@ -718,21 +718,21 @@ word copy_file
         dup 0 < if ret end
         dup _fs_stat_buf syscall.fstat drop
         _fs_stat_buf 24 + @ 4095 band
-        with src mode in
-            t @ tn @ O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor mode @ open_file
-            dup 0 < if src @ syscall.close drop ret end
-            with out in
+        let src mode in
+            t @ tn @ O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor mode open_file
+            dup 0 < if src syscall.close drop ret end
+            let out in
                 0
                 begin
                     drop
-                    out @ src @ 0 1073741824 syscall.sendfile
+                    out src 0 1073741824 syscall.sendfile
                     dup -4 == if continue end
                     dup 0 <= if break end
                 again
                 0 min
-                out @ mode @ syscall.fchmod drop
-                out @ syscall.close drop
-                src @ syscall.close drop
+                out mode syscall.fchmod drop
+                out syscall.close drop
+                src syscall.close drop
             end
         end
     end
@@ -743,21 +743,21 @@ end
 # themselves, not what they point to): 0, or the first negative errno
 # met (after removing what it could).  0 also when nothing is there.
 word rm_tree
-    with a n in
-        a @ n @ is_symlink? a @ n @ is_dir? not or if
-            a @ n @ unlink dup -2 == if drop 0 end ret
+    let a n in
+        a n is_symlink? a n is_dir? not or if
+            a n unlink dup -2 == if drop 0 end ret
         end
-        a @ n @ listdir
+        a n listdir
         ?ret
         0
         with dl res in
             dl @ dl_len upto
-                dl @ swap dl_name a @ n @ 2swap path_join
+                dl @ swap dl_name a n 2swap path_join
                 2dup rm_tree res @ 0 == if res swap ! else drop end
                 str_free
             end
             dl @ dl_free
-            a @ n @ rmdir res @ 0 == if res swap ! else drop end
+            a n rmdir res @ 0 == if res swap ! else drop end
             res @
         end
     end
@@ -807,21 +807,21 @@ end
 # The prefix and 12 random letters and digits, as a new string; a prefix
 # without a '/' is put in $TMPDIR (or /tmp).
 word __fs_tmp_name
-    with p pn in
+    let p pn in
         64 strbuf_new
-        p @ pn @ 47 index_of_byte 0 < if
+        p pn 47 index_of_byte 0 < if
             "TMPDIR" getenv not if 2drop "/tmp" end strbuf_append 47 strbuf_append_char
         end
-        p @ pn @ strbuf_append
+        p pn strbuf_append
         16 alloc
-        with sb buf in
-            buf @ 12 0 syscall.getrandom drop
+        let sb buf in
+            buf 12 0 syscall.getrandom drop
             12 upto
-                buf @ swap + c@ 36 % hex_char
-                sb @ swap strbuf_append_char drop
+                buf swap + c@ 36 % hex_char
+                sb swap strbuf_append_char drop
             end
-            buf @ 16 free
-            sb @ strbuf_detach
+            buf 16 free
+            sb strbuf_detach
         end
     end
 end
@@ -832,14 +832,14 @@ end
 # new string (free it with str_free, also on failure), and 0 or a negative
 # errno.
 word mkdtemp
-    with p pn in
+    let p pn in
         8 for
-            p @ pn @ __fs_tmp_name
+            p pn __fs_tmp_name
             2dup 448 mkdir_mode
             dup -17 != if ret end
             drop str_free
         end
-        p @ pn @ __fs_tmp_name -17
+        p pn __fs_tmp_name -17
     end
 end
 
@@ -849,14 +849,14 @@ end
 # as a new string (free it with str_free, also on failure) and the
 # descriptor, or a negative errno.
 word temp_file
-    with p pn in
+    let p pn in
         8 for
-            p @ pn @ __fs_tmp_name
+            p pn __fs_tmp_name
             2dup O_RDWR O_CREAT bor O_EXCL bor O_CLOEXEC bor 384 open_file
             dup -17 != if ret end
             drop str_free
         end
-        p @ pn @ __fs_tmp_name -17
+        p pn __fs_tmp_name -17
     end
 end
 
@@ -865,22 +865,22 @@ end
 # part: the data goes to a new file beside it, which is synced and renamed
 # over the path.  0, or a negative errno (the path unchanged).
 word file_write_atomic
-    with p pn d dn in
-        p @ pn @ 47 index_of_byte 0 < if "./" p @ pn @ str_cat else p @ pn @ str_copy end
+    let p pn d dn in
+        p pn 47 index_of_byte 0 < if "./" p pn str_cat else p pn str_copy end
         2dup ".tmp-" str_cat 2swap str_free
-        with t tn in
-            t @ tn @ temp_file
-            with fd in
-                fd @ 0 < if fd @ else
-                    fd @ d @ dn @ write_all
-                    dup dn @ == if drop fd @ syscall.fsync else dup 0 >= if drop -5 end end
-                    fd @ syscall.close drop
-                    dup 0 == if drop 2dup p @ pn @ rename end
+        let t tn in
+            t tn temp_file
+            let fd in
+                fd 0 < if fd else
+                    fd d dn write_all
+                    dup dn == if drop fd syscall.fsync else dup 0 >= if drop -5 end end
+                    fd syscall.close drop
+                    dup 0 == if drop 2dup p pn rename end
                     dup 0 < if >r 2dup unlink drop r> end
                 end
                 >r str_free r>
             end
-            t @ tn @ str_free
+            t tn str_free
         end
     end
 end

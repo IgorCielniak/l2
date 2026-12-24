@@ -8,38 +8,38 @@ import stdlib.sl
 
 #levels [*, x, s | lvl] -> [* | v]
 word levels
-    with x s lvl in
-        x @ 24 + lvl @ 8 * + @
-        s @ 40 + lvl @ 8 * + over !
-        s @ 40 + lvl @ 8 * + @ +
+    let x s lvl in
+        x 24 + lvl 8 * + @
+        s 40 + lvl 8 * + over !
+        s 40 + lvl 8 * + @ +
     end
 end noinline
 
 #seen [*, p | i] -> [* | v]
 word seen
-    with p i in
-        p @ i @ 8 * + @ i @ 8 * +
+    let p i in
+        p i 8 * + @ i 8 * +
     end
 end noinline
 
 #shifted [*, p | i] -> [* | v]
 word shifted
-    with p i in
-        p @ 16 + i @ 3 shl + @
+    let p i in
+        p 16 + i 3 shl + @
     end
 end noinline
 
 #halves [*, p | i] -> [* | v]
 word halves
-    with p i in
-        p @ i @ 2 * + c@ p @ i @ 4 * + 1 + c@ 100 * +
+    let p i in
+        p i 2 * + c@ p i 4 * + 1 + c@ 100 * +
     end
 end noinline
 
 #next_cell [*, p | i] -> [* | v]
 word next_cell
-    with p i in
-        p @ i @ 1 + 8 * + @ p @ i @ 2 + 8 * + 7 !
+    let p i in
+        p i 1 + 8 * + @ p i 2 + 8 * + 7 !
     end
 end noinline
 

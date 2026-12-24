@@ -23,11 +23,11 @@ end
 # Writes a, renames it to b and deletes b.
 word files
     2dup "a" path_join 2swap "b" path_join
-    with a an b bn in
-        a @ an @ "x" file_write drop
-        a @ an @ b @ bn @ rename drop
-        b @ bn @ unlink drop
-        a @ an @ str_free b @ bn @ str_free
+    let a an b bn in
+        a an "x" file_write drop
+        a an b bn rename drop
+        b bn unlink drop
+        a an str_free b bn str_free
     end
 end
 
@@ -43,8 +43,8 @@ word main
             q( r rw |
                 drop
                 {}:8 8 +
-                with buf in
-                    r @ buf @ 64 syscall.read buf @ swap "read " write_buf puts
+                let buf in
+                    r @ buf 64 syscall.read buf swap "read " write_buf puts
                 end
                 rw @ box@ ev_cancel rw @ box_free ) ev_on_fd
             rw @ swap box!
@@ -53,9 +53,9 @@ word main
         loop @ d @ dn @ IN_CREATE IN_MODIFY bor IN_MOVE bor IN_DELETE bor
         q( ww w |
             2 pick IN_DELETE band
-            with del in
+            let del in
                 show
-                del @ if
+                del if
                     ww @ box@ ev_cancel
                     w @ "hello" write_all drop
                 end

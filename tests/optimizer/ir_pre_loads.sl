@@ -26,35 +26,35 @@ end noinline
 
 #both [*, p | f] -> [* | v]
 word both
-    with p f in
-        f @ if p @ 8 + @ 1 + else p @ 8 + @ 2 * end
-        p @ 8 + @ +
+    let p f in
+        f if p 8 + @ 1 + else p 8 + @ 2 * end
+        p 8 + @ +
     end
 end noinline
 
 #stored [*, p | f] -> [* | v]
 word stored
-    with p f in
-        f @ if p @ 8 + 7 ! else p @ 8 + @ drop end
-        p @ 8 + @
+    let p f in
+        f if p 8 + 7 ! else p 8 + @ drop end
+        p 8 + @
     end
 end noinline
 
 #other [*, p, q | f] -> [* | v]
 word other
-    with p q f in
-        p @ 8 + @ drop
-        f @ if q @ 5 ! end
-        p @ 8 + @
+    let p q f in
+        p 8 + @ drop
+        f if q 5 ! end
+        p 8 + @
     end
 end noinline
 
 #bytes [*, p | f] -> [* | v]
 word bytes
-    with p f in
-        p @ 2 + c@ drop
-        f @ if p @ 3 + 9 c! else p @ 2 + 4 c! end
-        p @ 2 + c@ 10 * p @ 3 + c@ +
+    let p f in
+        p 2 + c@ drop
+        f if p 3 + 9 c! else p 2 + 4 c! end
+        p 2 + c@ 10 * p 3 + c@ +
     end
 end noinline
 

@@ -108,10 +108,10 @@ word uc_emoji? uc_props 4 shr 1 band end
 #__uc_map [*, cp, table | n] -> [* | cp]
 # The mapping of the code point in a case table, or itself.
 word __uc_map
-    with cp t n in
-        cp @ 0 < cp @ 1114111 > or if cp @ ret end
-        t @ n @ cp @ 21 shl 0x1FFFFF bor __uc_find
-        dup 21 shr cp @ == if 0x1FFFFF band else drop cp @ end
+    let cp t n in
+        cp 0 < cp 1114111 > or if cp ret end
+        t n cp 21 shl 0x1FFFFF bor __uc_find
+        dup 21 shr cp == if 0x1FFFFF band else drop cp end
     end
 end
 
@@ -147,25 +147,25 @@ end
 # Indic consonant and a linker (with extends and linkers between), pict:
 # 2 after a pictographic code point, extends and a ZWJ.
 word __gb_join?
-    with prev cur props conj pict in
-        prev @ GCB_CR == cur @ GCB_LF == and if 1 ret end
+    let prev cur props conj pict in
+        prev GCB_CR == cur GCB_LF == and if 1 ret end
         # breaks around controls
-        prev @ 1 - 3 u< if 0 ret end
-        cur @ 1 - 3 u< if 0 ret end
+        prev 1 - 3 u< if 0 ret end
+        cur 1 - 3 u< if 0 ret end
         # Hangul syllables
-        prev @ GCB_L == if
-            1 cur @ shl 1 GCB_L shl 1 GCB_V shl bor 1 GCB_LV shl bor 1 GCB_LVT shl bor band if 1 ret end
+        prev GCB_L == if
+            1 cur shl 1 GCB_L shl 1 GCB_V shl bor 1 GCB_LV shl bor 1 GCB_LVT shl bor band if 1 ret end
         end
-        prev @ GCB_LV == prev @ GCB_V == or if
-            cur @ GCB_V == cur @ GCB_T == or if 1 ret end
+        prev GCB_LV == prev GCB_V == or if
+            cur GCB_V == cur GCB_T == or if 1 ret end
         end
-        prev @ GCB_LVT == prev @ GCB_T == or cur @ GCB_T == and if 1 ret end
+        prev GCB_LVT == prev GCB_T == or cur GCB_T == and if 1 ret end
         # marks and joiners
-        cur @ GCB_EXTEND == cur @ GCB_ZWJ == or cur @ GCB_SPACING_MARK == or if 1 ret end
-        prev @ GCB_PREPEND == if 1 ret end
+        cur GCB_EXTEND == cur GCB_ZWJ == or cur GCB_SPACING_MARK == or if 1 ret end
+        prev GCB_PREPEND == if 1 ret end
         # an Indic conjunct, an emoji ZWJ sequence
-        conj @ 2 == props @ 5 shr 3 band 1 == and if 1 ret end
-        pict @ 2 == props @ 4 shr 1 band and if 1 ret end
+        conj 2 == props 5 shr 3 band 1 == and if 1 ret end
+        pict 2 == props 4 shr 1 band and if 1 ret end
         0
     end
 end
@@ -206,20 +206,20 @@ word grapheme_len
         4 shr 1 band if pict 1 ! end
         while pos @ n @ < do
             s @ pos @ + n @ pos @ - utf8_decode
-            with cp size in
-                cp @ uc_props
-                with props in
-                    props @ 15 band
-                    with cur in
-                        prev @ cur @ props @ conj @ pict @ __gb_join?
-                        prev @ GCB_RI == cur @ GCB_RI == and if drop ri @ 1 band end
+            let cp size in
+                cp uc_props
+                let props in
+                    props 15 band
+                    let cur in
+                        prev @ cur props conj @ pict @ __gb_join?
+                        prev @ GCB_RI == cur GCB_RI == and if drop ri @ 1 band end
                         not if pos @ ret end
                         # the states after this code point
-                        cur @ GCB_RI == if ri ri @ 1 + ! else ri 0 ! end
-                        conj conj @ props @ __gb_conj !
-                        pict pict @ props @ __gb_pict !
-                        prev cur @ !
-                        pos pos @ size @ + !
+                        cur GCB_RI == if ri ri @ 1 + ! else ri 0 ! end
+                        conj conj @ props __gb_conj !
+                        pict pict @ props __gb_pict !
+                        prev cur !
+                        pos pos @ size + !
                     end
                 end
             end
@@ -233,8 +233,8 @@ end
 # cluster.
 word grapheme_next
     2dup grapheme_len
-    with s n g in
-        s @ g @ + n @ g @ - s @ g @
+    let s n g in
+        s g + n g - s g
     end
 end
 
@@ -283,11 +283,11 @@ end
 #__utf8_map [*, addr, len | fn] -> [*, addr | len]
 # A new string of each code point mapped by the quotation ([* | cp] -> [* | cp]).
 word __utf8_map
-    with s n f in
-        n @ 8 + strbuf_new
-        s @ n @
+    let s n f in
+        n 8 + strbuf_new
+        s n
         while dup 0 > do
-            utf8_next f @ qcall
+            utf8_next f qcall
             >r rot r> strbuf_append_utf8 -rot
         end
         2drop strbuf_detach

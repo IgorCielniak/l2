@@ -11,11 +11,11 @@ import stdlib.sl
 # three cells of a row, each read when its column is in the grid
 #row3 [*, g, x | y] -> [* | s]
 word row3
-    with g x y in
+    let g x y in
         0
-        x @ 1 - 0 >= x @ 1 - 5 < and if g @ y @ 5 * x @ 1 - + 8 * + @ + end
-        x @ 0 >= x @ 5 < and if g @ y @ 5 * x @ + 8 * + @ + end
-        x @ 1 + 0 >= x @ 1 + 5 < and if g @ y @ 5 * x @ 1 + + 8 * + @ + end
+        x 1 - 0 >= x 1 - 5 < and if g y 5 * x 1 - + 8 * + @ + end
+        x 0 >= x 5 < and if g y 5 * x + 8 * + @ + end
+        x 1 + 0 >= x 1 + 5 < and if g y 5 * x 1 + + 8 * + @ + end
     end
 end noinline
 

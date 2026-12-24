@@ -14,8 +14,8 @@ import json.sl
 # Runs the compiler under test in DIR with the arguments (split at
 # spaces): code, out and err are its results.
 word lint-in
-    with d dn a an in
-        d @ dn @ l2s-in a @ an @ args run
+    let d dn a an in
+        d dn l2s-in a an args run
     end
 end
 
@@ -36,10 +36,10 @@ word case "tools/diagnostic_cases/" 2swap str_cat root-path end
 # a brace), in order.
 word codes
     lines
-    with sl in
+    let sl in
         strlist_new
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get
+        sl strlist_len for
+            sl sl strlist_len r@ - strlist_get
             over c@ 123 == if
                 json_parse "code" json_get json_str strlist_push
             else 2drop end
@@ -50,10 +50,10 @@ end
 #count-of [*, sl, addr | len] -> [* | n]
 # How many times the string is in the list.
 word count-of
-    with sl a n in
+    let sl a n in
         0
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get a @ n @ streq if 1 + end
+        sl strlist_len for
+            sl sl strlist_len r@ - strlist_get a n streq if 1 + end
         end
     end
 end
@@ -62,10 +62,10 @@ end
 # The JSON diagnostics in the text, parsed (a dyn_arr of nodes).
 word records
     lines
-    with sl in
+    let sl in
         16 da_new
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get
+        sl strlist_len for
+            sl sl strlist_len r@ - strlist_get
             over c@ 123 == if json_parse da_push else 2drop end
         end
     end
@@ -74,10 +74,10 @@ end
 #messages [* | rows] -> [* | sl]
 # The records' messages.
 word messages
-    with rs in
+    let rs in
         strlist_new
-        rs @ da_len for
-            rs @ rs @ da_len r@ - da_get "message" json_get json_str strlist_push
+        rs da_len for
+            rs rs da_len r@ - da_get "message" json_get json_str strlist_push
         end
     end
 end
@@ -92,14 +92,14 @@ test "each lint reports"
     "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format json" str_cat lint
     "--lint json" recorded
     err codes
-    with sl in
-        sl @ "warning-self-recursion" count-of 1 assert=
-        sl @ "warning-unreachable" count-of 3 assert=
-        sl @ "warning-idiom" count-of 5 assert=
-        sl @ "warning-typed-effects" count-of 1 assert=
-        sl @ "warning-exit-code" count-of 2 assert=
-        sl @ "warning-main-effect" count-of 1 assert=
-        sl @ "warning-unused" count-of 1 assert=
+    let sl in
+        sl "warning-self-recursion" count-of 1 assert=
+        sl "warning-unreachable" count-of 3 assert=
+        sl "warning-idiom" count-of 5 assert=
+        sl "warning-typed-effects" count-of 1 assert=
+        sl "warning-exit-code" count-of 2 assert=
+        sl "warning-main-effect" count-of 1 assert=
+        sl "warning-unused" count-of 1 assert=
     end
 end
 
@@ -142,10 +142,10 @@ test "one lint"
     "lints.sl" case " --no-artifact --no-cache -W idiom --diagnostics-format json" str_cat lint
     "-W idiom" recorded
     err codes
-    with sl in
-        sl @ "warning-idiom" count-of 0 assert>
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get
+    let sl in
+        sl "warning-idiom" count-of 0 assert>
+        sl strlist_len for
+            sl sl strlist_len r@ - strlist_get
             dup if "warning-idiom" assert-str= else 2drop end
         end
     end
@@ -162,15 +162,15 @@ test "lints across files"
     "tools/lint_cases" root-path "main.sl --no-artifact --no-cache --lint --diagnostics-format json" lint-in
     "multi-file" recorded
     err records messages
-    with sl in
-        sl @ "'helper_unused' is never used" count-of 0 assert>
-        sl @ "'other_word' is never used" count-of 0 assert>
-        sl @ "'helper_used' is never used" count-of 0 assert=
-        sl @ "nothing that the import of 'other.sl' defines is used in this file" count-of 0 assert>
-        sl @ "'puts' takes cstr on top, but a string literal leaves str" count-of 0 assert>
+    let sl in
+        sl "'helper_unused' is never used" count-of 0 assert>
+        sl "'other_word' is never used" count-of 0 assert>
+        sl "'helper_used' is never used" count-of 0 assert=
+        sl "nothing that the import of 'other.sl' defines is used in this file" count-of 0 assert>
+        sl "'puts' takes cstr on top, but a string literal leaves str" count-of 0 assert>
         0
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get "import of" contains? if 1 + end
+        sl strlist_len for
+            sl sl strlist_len r@ - strlist_get "import of" contains? if 1 + end
         end
         1 assert=
     end
@@ -185,13 +185,13 @@ test "a SARIF log"
     "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format sarif" str_cat lint
     "--lint sarif" recorded
     err lines dup strlist_len 1 - strlist_get json_parse
-    with log in
-        log @ "version" json_get json_str "2.1.0" assert-str=
-        log @ "runs" json_get 0 json_at "results" json_get
-        with rs in
+    let log in
+        log "version" json_get json_str "2.1.0" assert-str=
+        log "runs" json_get 0 json_at "results" json_get
+        let rs in
             0 0
-            rs @ json_len for
-                rs @ rs @ json_len r@ - json_at
+            rs json_len for
+                rs rs json_len r@ - json_at
                 dup "ruleId" json_get json_str "warning-idiom" streq if rot 1 + -rot end
                 "fixes" json_get if 1 + end
             end
@@ -216,27 +216,27 @@ end
 # or a \n escape, the code up to the next \n).
 word explain-codes
     "selfhost/l2s.sl" root-path file_read not if 2drop strlist_new ret end
-    with src srcn in
-        src @ srcn @ "BEGIN DIAGNOSTIC EXPLAIN" index_of
-        src @ srcn @ "END DIAGNOSTIC EXPLAIN" index_of
-        with from to in
-            from @ 0 < to @ from @ < or if strlist_new ret end
-            src @ from @ + to @ from @ -
-            with t tn in
-                t @ tn @ "word dg-explain" index_of
+    let src srcn in
+        src srcn "BEGIN DIAGNOSTIC EXPLAIN" index_of
+        src srcn "END DIAGNOSTIC EXPLAIN" index_of
+        let from to in
+            from 0 < to from < or if strlist_new ret end
+            src from + to from -
+            let t tn in
+                t tn "word dg-explain" index_of
                 strlist_new
                 with at sl in
                     at @ 0 < if sl @ ret end
                     begin
-                        t @ tn @ "~~~ " at @ index_of_from
+                        t tn "~~~ " at @ index_of_from
                         dup 0 < if drop sl @ ret end
-                        with i in
-                            i @ 4 + at swap !
-                            i @ 1 >= if t @ i @ + 1 - c@ '"' == else 0 end
-                            i @ 2 >= if t @ i @ + 2 - 2 "\\n" streq else 0 end or if
-                                t @ tn @ "\\n" i @ index_of_from
-                                dup i @ 4 + > if
-                                    sl @ t @ i @ + 4 + 2 pick i @ - 4 - strlist_push sl swap !
+                        let i in
+                            i 4 + at swap !
+                            i 1 >= if t i + 1 - c@ '"' == else 0 end
+                            i 2 >= if t i + 2 - 2 "\\n" streq else 0 end or if
+                                t tn "\\n" i index_of_from
+                                dup i 4 + > if
+                                    sl @ t i + 4 + 2 pick i - 4 - strlist_push sl swap !
                                     at swap !
                                 else drop end
                             end
@@ -251,16 +251,16 @@ end
 # The codes are split among four tests, which run at once.
 test-each "--explain" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     explain-codes
-    with shard sl in
-        sl @ strlist_len 100 assert>
-        sl @ strlist_len for
-            sl @ strlist_len r@ -
-            dup 4 % shard @ == if
-                sl @ swap strlist_get
-                with c cn in
-                    "--explain " c @ cn @ str_cat lint
+    let shard sl in
+        sl strlist_len 100 assert>
+        sl strlist_len for
+            sl strlist_len r@ -
+            dup 4 % shard == if
+                sl swap strlist_get
+                let c cn in
+                    "--explain " c cn str_cat lint
                     code 0 assert=
-                    out c @ cn @ "\n" str_cat starts_with? assert-true
+                    out c cn "\n" str_cat starts_with? assert-true
                 end
             else drop end
         end
@@ -279,17 +279,17 @@ end
 test "--error-limit"
     "tools/lint_cases/errors.sl" root-path
     2dup "word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n" file_write drop
-    with p pn in
-        p @ pn @ " --no-artifact --no-cache --error-limit 1" str_cat lint
-        p @ pn @ unlink drop
+    let p pn in
+        p pn " --no-artifact --no-cache --error-limit 1" str_cat lint
+        p pn unlink drop
         "--error-limit 1" recorded
         err "error[parser-nested-definition]" count_of 1 assert=
     end
     "tools/lint_cases/errors.sl" root-path
     2dup "word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n" file_write drop
-    with p pn in
-        p @ pn @ " --no-artifact --no-cache --error-limit 2" str_cat lint
-        p @ pn @ unlink drop
+    let p pn in
+        p pn " --no-artifact --no-cache --error-limit 2" str_cat lint
+        p pn unlink drop
         "--error-limit 2" recorded
         err "error[parser-nested-definition]" count_of 2 assert=
     end
@@ -298,17 +298,17 @@ end
 test "columns and lengths count characters"
     # (é and ñ: two bytes each; the places as the Python compiler gave them)
     "chars.sl" "import stdlib.sl\nword main\n    \"é\" drop putti cr\n    0\nend\n" write-scratch
-    with pa pn in
-        scratch "--check --diagnostics-format json " pa @ pn @ str_cat lint-in
+    let pa pn in
+        scratch "--check --diagnostics-format json " pa pn str_cat lint-in
         err
         2dup "\"line\":3,\"column\":14,\"length\":1," assert-contains
         "\"fixes\":[{\"line\":3,\"column\":14,\"length\":5,\"replacement\":\"puti\"}]" assert-contains
-        scratch "--check " pa @ pn @ str_cat lint-in
+        scratch "--check " pa pn str_cat lint-in
         err "chars.sl:3:14\n" assert-contains
     end
     "idiom.sl" "import stdlib.sl\nword main\n    \"ñ\" drop 1 2 swap swap drop drop 0\nend\n" write-scratch
-    with pa pn in
-        scratch "--check --lint --diagnostics-format json " pa @ pn @ str_cat lint-in
+    let pa pn in
+        scratch "--check --lint --diagnostics-format json " pa pn str_cat lint-in
         out err str_cat "\"line\":3,\"column\":18,\"length\":4,\"notes\":[],\"helps\":[],\"fixes\":[{\"line\":3,\"column\":18,\"length\":9,\"replacement\":\"\"}]" assert-contains
     end
 end
@@ -317,10 +317,10 @@ end
 # Writes the text to NAME in the scratch directory and runs the compiler
 # there on it with the arguments (then --no-artifact --no-cache).
 word check-scratch
-    with a an in
+    let a an in
         write-scratch
-        with p pn in
-            scratch a @ an @ " --no-artifact --no-cache " str_cat p @ pn @ str_cat lint-in
+        let p pn in
+            scratch a an " --no-artifact --no-cache " str_cat p pn str_cat lint-in
         end
     end
 end
@@ -394,23 +394,23 @@ end
 test "-W redefine after the parser moved into an import"
     "tests/general" root-path "parser_set_pos_into_import.sl --check --no-cache -W redefine --diagnostics-format json" lint-in
     err records
-    with rs in
-        rs @ da_len 2 assert>=
+    let rs in
+        rs da_len 2 assert>=
         0
-        rs @ da_len for
-            rs @ rs @ da_len r@ - da_get
-            with d in
-                d @ "code" json_get json_str "warning-redefine" streq if
-                    d @ "message" json_get json_str
-                    with m mn in
-                        m @ mn @ "inner-word" contains? if
-                            d @ "path" json_get json_str "import_helpers/rewind_inner.sl" ends_with? assert-true
-                            d @ "line" json_get json_int 4 assert=
+        rs da_len for
+            rs rs da_len r@ - da_get
+            let d in
+                d "code" json_get json_str "warning-redefine" streq if
+                    d "message" json_get json_str
+                    let m mn in
+                        m mn "inner-word" contains? if
+                            d "path" json_get json_str "import_helpers/rewind_inner.sl" ends_with? assert-true
+                            d "line" json_get json_int 4 assert=
                             1 +
                         end
-                        m @ mn @ "middle-word" contains? if
-                            d @ "path" json_get json_str "import_helpers/rewind_middle.sl" ends_with? assert-true
-                            d @ "line" json_get json_int 3 assert=
+                        m mn "middle-word" contains? if
+                            d "path" json_get json_str "import_helpers/rewind_middle.sl" ends_with? assert-true
+                            d "line" json_get json_int 3 assert=
                             1 +
                         end
                     end
@@ -431,8 +431,8 @@ end
 # A SARIF log after a build: the program's assembly is not lost.
 test "a build with --diagnostics-format sarif"
     "cr.sl" "import stdlib.sl\nword main \"hi\" puts 0 end\n" write-scratch
-    with p pn in
-        scratch "--no-cache --diagnostics-format sarif -o cr " p @ pn @ str_cat lint-in
+    let p pn in
+        scratch "--no-cache --diagnostics-format sarif -o cr " p pn str_cat lint-in
         code 0 assert=
         err "\"version\":\"2.1.0\"" assert-contains
         "cr" scratch-path cmd_new run

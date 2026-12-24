@@ -62,14 +62,14 @@ end
 #join_all [*, handles | n] -> [* | sum]
 # Joins and frees the n threads: the sum of their results.
 word join_all
-    with hs n in
+    let hs n in
         0
-        0 while dup n @ < do
-            dup 8 * hs @ + @ dup thread_join swap thread_free
+        0 while dup n < do
+            dup 8 * hs + @ dup thread_join swap thread_free
             rot + swap 1 +
         end
         drop
-        hs @ n @ 8 * free
+        hs n 8 * free
     end
 end
 
@@ -110,36 +110,36 @@ end
 
 #q_put [*, q | x] -> [*]
 word q_put
-    with q x in
-        q @ mutex_lock
-        while q @ 24 + @ QCAP == do q @ 16 + q @ cond_wait end
-        q @ 48 + q @ 40 + @ 8 * + x @ !
-        q @ 40 + dup @ 1 + QCAP % !
-        q @ 24 + dup @ 1 + !
-        q @ 8 + cond_signal
-        q @ mutex_unlock
+    let q x in
+        q mutex_lock
+        while q 24 + @ QCAP == do q 16 + q cond_wait end
+        q 48 + q 40 + @ 8 * + x !
+        q 40 + dup @ 1 + QCAP % !
+        q 24 + dup @ 1 + !
+        q 8 + cond_signal
+        q mutex_unlock
     end
 end
 
 #q_get [* | q] -> [* | x]
 word q_get
-    with q in
-        q @ mutex_lock
-        while q @ 24 + @ 0 == do q @ 8 + q @ cond_wait end
-        q @ 48 + q @ 32 + @ 8 * + @
-        q @ 32 + dup @ 1 + QCAP % !
-        q @ 24 + dup @ 1 - !
-        q @ 16 + cond_signal
-        q @ mutex_unlock
+    let q in
+        q mutex_lock
+        while q 24 + @ 0 == do q 8 + q cond_wait end
+        q 48 + q 32 + @ 8 * + @
+        q 32 + dup @ 1 + QCAP % !
+        q 24 + dup @ 1 - !
+        q 16 + cond_signal
+        q mutex_unlock
     end
 end
 
 #producer [* | q] -> [* | zero]
 # Puts 1 .. ITEMS.
 word producer
-    with q in
+    let q in
         1 while dup ITEMS <= do
-            q @ over q_put
+            q over q_put
             1 +
         end
         drop
@@ -150,10 +150,10 @@ end
 #consumer [* | q] -> [* | sum]
 # Takes items until a 0: their sum.
 word consumer
-    with q in
+    let q in
         0
         begin
-            q @ q_get
+            q q_get
             dup 0 == if drop break end
             +
         again
@@ -165,11 +165,11 @@ end
 
 #pinger [* | p] -> [* | zero]
 word pinger
-    with p in
+    let p in
         1 while dup 3 <= do
-            p @ sem_wait
+            p sem_wait
             "ping " 2 pick thread_putsi
-            p @ 8 + sem_post
+            p 8 + sem_post
             1 +
         end
         drop
@@ -179,11 +179,11 @@ end
 
 #ponger [* | p] -> [* | zero]
 word ponger
-    with p in
+    let p in
         1 while dup 3 <= do
-            p @ 8 + sem_wait
+            p 8 + sem_wait
             "pong " 2 pick thread_putsi
-            p @ sem_post
+            p sem_post
             1 +
         end
         drop
@@ -195,11 +195,11 @@ end
 
 #set_flag [* | w] -> [* | zero]
 word set_flag
-    with w in
-        w @ mutex_lock
-        w @ 16 + 1 !
-        w @ 8 + cond_signal
-        w @ mutex_unlock
+    let w in
+        w mutex_lock
+        w 16 + 1 !
+        w 8 + cond_signal
+        w mutex_unlock
     end
     0
 end
@@ -212,11 +212,11 @@ word arena_work
     with n ar chain in
         0 while dup n @ < do
             ar @ 64 arena_alloc
-            with i blk in
-                blk @ i @ !
-                blk @ 8 + chain @ !
-                chain blk @ !
-                i @ 1 +
+            let i blk in
+                blk i !
+                blk 8 + chain @ !
+                chain blk !
+                i 1 +
             end
         end
         drop
@@ -233,16 +233,16 @@ end
 # The shared heap from a thread: blocks from thread_halloc, and a strbuf
 # built under heap_lock; the total of the lengths.
 word heap_work
-    with n in
+    let n in
         0
-        n @ for
+        n for
             24 thread_halloc
             dup 7 !
             dup @ rot + swap
             thread_hfree
         end
         heap_lock
-        16 strbuf_new "value " strbuf_append n @ strbuf_append_int
+        16 strbuf_new "value " strbuf_append n strbuf_append_int
         dup strbuf_len swap strbuf_free
         heap_unlock
         +
@@ -254,9 +254,9 @@ end
 word spawn_pair
     dup &square swap thread_spawn
     swap 1 + &square swap thread_spawn
-    with h1 h2 in
-        h1 @ thread_join h2 @ thread_join +
-        h1 @ thread_free h2 @ thread_free
+    let h1 h2 in
+        h1 thread_join h2 thread_join +
+        h1 thread_free h2 thread_free
     end
 end
 
@@ -269,14 +269,14 @@ word main
     &sum_to 100 thread_spawn
     &sum_to 100000 thread_spawn
     &fib 20 thread_spawn
-    with a b c d in
-        a @ thread_join puti cr
-        b @ thread_join puti cr
-        c @ thread_join puti cr
-        d @ thread_join puti cr
-        a @ thread_join puti cr
-        a @ thread_done? puti cr
-        a @ thread_free b @ thread_free c @ thread_free d @ thread_free
+    let a b c d in
+        a thread_join puti cr
+        b thread_join puti cr
+        c thread_join puti cr
+        d thread_join puti cr
+        a thread_join puti cr
+        a thread_done? puti cr
+        a thread_free b thread_free c thread_free d thread_free
     end
     &leave_nothing 5 thread_spawn dup thread_join puti cr thread_free
     &leave_two 5 thread_spawn dup thread_join puti cr thread_free
@@ -301,14 +301,14 @@ word main
 
     # producers and consumers on a bounded buffer
     4096 alloc
-    with q in
-        &consumer q @ CONSUMERS spawn_n
-        &producer q @ 2 spawn_n
+    let q in
+        &consumer q CONSUMERS spawn_n
+        &producer q 2 spawn_n
         2 join_all puti cr
-        CONSUMERS for q @ 0 q_put end
+        CONSUMERS for q 0 q_put end
         CONSUMERS join_all puti cr
-        q @ 24 + @ puti cr
-        q @ 4096 free
+        q 24 + @ puti cr
+        q 4096 free
     end
 
     # semaphores taking turns, printing from the threads
@@ -337,16 +337,16 @@ word main
 
     # timed waits: one that runs out, one that is signalled
     24 alloc
-    with w in
-        w @ mutex_lock
-        w @ 8 + w @ 20 cond_wait_ms puti cr
-        &set_flag w @ thread_spawn
-        0 while w @ 16 + @ 0 == do drop w @ 8 + w @ 10000 cond_wait_ms end
+    let w in
+        w mutex_lock
+        w 8 + w 20 cond_wait_ms puti cr
+        &set_flag w thread_spawn
+        0 while w 16 + @ 0 == do drop w 8 + w 10000 cond_wait_ms end
         puti cr
-        w @ mutex_unlock
+        w mutex_unlock
         thread_free
-        w @ 16 + @ puti cr
-        w @ 24 free
+        w 16 + @ puti cr
+        w 24 free
     end
 
     # an arena per thread

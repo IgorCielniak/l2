@@ -42,10 +42,10 @@ end
 # The warning for bare.sl, its paths as the compiler shows them from DIR
 # (the working directory).
 word warning
-    with d dn in
-        "`import strbuf.sl` finds " "strbuf.sl" scratch-path d @ dn @ shown str_cat
+    let d dn in
+        "`import strbuf.sl` finds " "strbuf.sl" scratch-path d dn shown str_cat
         ", next to it, which hides " str_cat
-        "stdlib/strbuf.sl" root-path d @ dn @ shown str_cat
+        "stdlib/strbuf.sl" root-path d dn shown str_cat
         "; rename the local file, or write `import ./strbuf.sl`" str_cat
     end
 end

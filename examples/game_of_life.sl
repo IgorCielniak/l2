@@ -60,16 +60,16 @@ end
 
 #count_neighbors [*, grid, x | y] -> [* | n]
 word count_neighbors
-    with g x y in
+    let g x y in
         0
-        g @ x @ 1 - y @ 1 - get_cell +
-        g @ x @     y @ 1 - get_cell +
-        g @ x @ 1 + y @ 1 - get_cell +
-        g @ x @ 1 - y @     get_cell +
-        g @ x @ 1 + y @     get_cell +
-        g @ x @ 1 - y @ 1 + get_cell +
-        g @ x @     y @ 1 + get_cell +
-        g @ x @ 1 + y @ 1 + get_cell +
+        g x 1 - y 1 - get_cell +
+        g x     y 1 - get_cell +
+        g x 1 + y 1 - get_cell +
+        g x 1 - y     get_cell +
+        g x 1 + y     get_cell +
+        g x 1 - y 1 + get_cell +
+        g x     y 1 + get_cell +
+        g x 1 + y 1 + get_cell +
     end
 end
 

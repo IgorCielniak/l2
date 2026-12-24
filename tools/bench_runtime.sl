@@ -54,18 +54,18 @@ word fail-run eputs 1 exit end
 # Builds the program in ROOT with the compiler (ROOT/selfhost/l2s for "") and
 # the flags (a string of words); a failure ends the run.
 word build
-    with ra rn ca cn sa sn oa on fl in
-        cn @ if ca @ cn @ else ra @ rn @ "selfhost/l2s" path_join end
-        cmd_new sa @ sn @ cmd_arg "-o" cmd_arg oa @ on @ cmd_arg "--no-cache" cmd_arg
-        fl @ strlist_len upto fl @ swap strlist_get cmd_arg end
-        ra @ rn @ cmd_cwd
+    let ra rn ca cn sa sn oa on fl in
+        cn if ca cn else ra rn "selfhost/l2s" path_join end
+        cmd_new sa sn cmd_arg "-o" cmd_arg oa on cmd_arg "--no-cache" cmd_arg
+        fl strlist_len upto fl swap strlist_get cmd_arg end
+        ra rn cmd_cwd
         dup cmd_capture
-        with cmd xa xn ea en code in
-            code @ 0 != if
-                "bench_runtime: building " sa @ sn @ str_cat " failed:\n" str_cat xa @ xn @ str_cat
-                ea @ en @ str_cat fail-run
+        let cmd xa xn ea en code in
+            code 0 != if
+                "bench_runtime: building " sa sn str_cat " failed:\n" str_cat xa xn str_cat
+                ea en str_cat fail-run
             end
-            xa @ xn @ str_free ea @ en @ str_free cmd @ cmd_free
+            xa xn str_free ea en str_free cmd cmd_free
         end
     end
 end
@@ -74,16 +74,16 @@ end
 # One run of the program: how long it took, and its output stripped (a
 # new string); a failure ends the run.
 word run-once
-    with ea en in
-        ea @ en @ cmd_new
+    let ea en in
+        ea en cmd_new
         monotonic_ns
-        with cmd t0 in
-            cmd @ cmd_output
-            monotonic_ns t0 @ -
-            with oa on code ns in
-                code @ 0 != if "bench_runtime: " ea @ en @ str_cat " failed" str_cat fail-run end
-                cmd @ cmd_free
-                ns @ oa @ on @ trim str_copy oa @ on @ str_free
+        let cmd t0 in
+            cmd cmd_output
+            monotonic_ns t0 -
+            let oa on code ns in
+                code 0 != if "bench_runtime: " ea en str_cat " failed" str_cat fail-run end
+                cmd cmd_free
+                ns oa on trim str_copy oa on str_free
             end
         end
     end
@@ -92,11 +92,11 @@ end
 #tenths [*, sb, n | width] -> [* | sb]
 # n tenths as a number with one decimal, right-aligned in WIDTH.
 word tenths
-    with sb n w in
-        16 strbuf_new n @ 1 strbuf_append_fixed
-        with t in
-            sb @ dup strbuf_len w @ + t @ strbuf_len - 32 strbuf_pad_to t @ strbuf_str strbuf_append
-            t @ strbuf_free
+    let sb n w in
+        16 strbuf_new n 1 strbuf_append_fixed
+        let t in
+            sb dup strbuf_len w + t strbuf_len - 32 strbuf_pad_to t strbuf_str strbuf_append
+            t strbuf_free
         end
     end
 end
@@ -108,10 +108,10 @@ word ms-tenths 50000 + 100000 / end
 #change-tenths [*, ns | base_ns] -> [* | tenths]
 # (ns / base_ns - 1) * 100 in tenths of a percent, rounded.
 word change-tenths
-    with a b in
-        a @ b @ - 2000 *
-        dup 0 < if b @ - else b @ + end
-        b @ 2 * /
+    let a b in
+        a b - 2000 *
+        dup 0 < if b - else b + end
+        b 2 * /
     end
 end
 
@@ -135,22 +135,22 @@ word main
     dup ap_parse
     dup AP_HELP == if drop ap_free 0 ret end
     AP_OK != if ap_free 2 ret end
-    with ap in
-        ap @ "n" "3" ap_get_or parse_int not if "bench_runtime: -n takes a number" fail-run end
-        ap @ "flags" "" ap_get_or split_ws
-        ap @ "ab" ap_get not if 2drop 0 0 end
-        ap @ "vs-flags" ap_get
-        ap @ "compiler" ap_get if realpath drop else 2drop 0 0 end
-        ap @ "max-regression" ap_get if parse_int drop else 2drop -1 end
-        with runs flags aba abn va vn vs ca cn maxr in
-            abn @ vs @ and if "bench_runtime: --ab and --vs-flags both name the base" fail-run end
-            vs @ if va @ vn @ split_ws else 0 end
-            json_new_object 0 abn @ if aba @ abn @ realpath drop else 0 0 end
+    let ap in
+        ap "n" "3" ap_get_or parse_int not if "bench_runtime: -n takes a number" fail-run end
+        ap "flags" "" ap_get_or split_ws
+        ap "ab" ap_get not if 2drop 0 0 end
+        ap "vs-flags" ap_get
+        ap "compiler" ap_get if realpath drop else 2drop 0 0 end
+        ap "max-regression" ap_get if parse_int drop else 2drop -1 end
+        let runs flags aba abn va vn vs ca cn maxr in
+            abn vs and if "bench_runtime: --ab and --vs-flags both name the base" fail-run end
+            vs if va vn split_ws else 0 end
+            json_new_object 0 abn if aba abn realpath drop else 0 0 end
             with vflags results failed bra brn in
                 "l2-bench-run-" mkdtemp drop br_tmp_n! br_tmp!
                 "tools/bench/runtime" br_root @ br_root_n @ 2swap path_join
-                with da dn in
-                    da @ dn @ listdir
+                let da dn in
+                    da dn listdir
                     dup 0 < if "bench_runtime: no tools/bench/runtime" fail-run end
                     strlist_new
                     with dl names in
@@ -166,66 +166,66 @@ word main
                         dup strlist_len upto
                             over swap strlist_get
                             2dup path_stem str_copy
-                            3 pick 3 pick da @ dn @ 2swap path_join
-                            with na nn stem stn src srcn in
-                                br_tmp @ br_tmp_n @ stem @ stn @ path_join
+                            3 pick 3 pick da dn 2swap path_join
+                            let na nn stem stn src srcn in
+                                br_tmp @ br_tmp_n @ stem stn path_join
                                 2dup ".base" str_cat
-                                with exe exen base basen in
-                                    br_root @ br_root_n @ ca @ cn @ src @ srcn @ exe @ exen @ flags @ build
-                                    abn @ if
-                                        bra @ brn @ "" src @ srcn @ base @ basen @ flags @ build
+                                let exe exen base basen in
+                                    br_root @ br_root_n @ ca cn src srcn exe exen flags build
+                                    abn if
+                                        bra @ brn @ "" src srcn base basen flags build
                                     end
-                                    vs @ if
-                                        br_root @ br_root_n @ ca @ cn @ src @ srcn @ base @ basen @ vflags @ build
+                                    vs if
+                                        br_root @ br_root_n @ ca cn src srcn base basen vflags @ build
                                     end
-                                    abn @ vs @ or
+                                    abn vs or
                                     -1 -1 0 0
                                     with two best bbest oa on in
-                                        runs @ for
+                                        runs for
                                             oa @ if oa @ on @ str_free end
-                                            exe @ exen @ run-once on swap ! oa swap !
+                                            exe exen run-once on swap ! oa swap !
                                             best @ 0 < over best @ < or if best swap ! else drop end
                                             two @ if
-                                                base @ basen @ run-once
-                                                with ns2 ba bn in
-                                                    ba @ bn @ oa @ on @ streq not if
-                                                        stem @ stn @ ": output differs from the base: " str_cat
-                                                        oa @ on @ str_cat " vs " str_cat ba @ bn @ str_cat puts
+                                                base basen run-once
+                                                let ns2 ba bn in
+                                                    ba bn oa @ on @ streq not if
+                                                        stem stn ": output differs from the base: " str_cat
+                                                        oa @ on @ str_cat " vs " str_cat ba bn str_cat puts
                                                         failed 1 !
                                                     end
-                                                    ba @ bn @ str_free
-                                                    bbest @ 0 < ns2 @ bbest @ < or if bbest ns2 @ ! end
+                                                    ba bn str_free
+                                                    bbest @ 0 < ns2 bbest @ < or if bbest ns2 ! end
                                                 end
                                             end
                                         end
                                         json_new_object "seconds" best @ seconds json_set
                                         "output" oa @ on @ json_new_str json_set
-                                        256 strbuf_new stem @ stn @ strbuf_append 12 32 strbuf_pad_to
+                                        256 strbuf_new stem stn strbuf_append 12 32 strbuf_pad_to
                                         " " strbuf_append best @ ms-tenths 9 tenths " ms" strbuf_append
-                                        with entry sb in
+                                        let entry sb in
                                             two @ if
-                                                entry @ "base_seconds" bbest @ seconds json_set drop
+                                                entry "base_seconds" bbest @ seconds json_set drop
                                                 best @ bbest @ change-tenths
-                                                with ch in
-                                                    sb @ "   base " strbuf_append bbest @ ms-tenths 9 tenths
+                                                let ch in
+                                                    sb "   base " strbuf_append bbest @ ms-tenths 9 tenths
                                                     " ms   " strbuf_append
-                                                    ch @ 0 >= if "+" else "" end
-                                                    16 strbuf_new -rot strbuf_append ch @ 1 strbuf_append_fixed
-                                                    with cs in
-                                                        dup strbuf_len 6 + cs @ strbuf_len - 32 strbuf_pad_to
-                                                        cs @ strbuf_str strbuf_append "%" strbuf_append
-                                                        cs @ strbuf_free
+                                                    ch 0 >= if "+" else "" end
+                                                    16 strbuf_new -rot strbuf_append ch 1 strbuf_append_fixed
+                                                    let cs in
+                                                        dup strbuf_len 6 + cs strbuf_len - 32 strbuf_pad_to
+                                                        cs strbuf_str strbuf_append "%" strbuf_append
+                                                        cs strbuf_free
                                                     end
                                                     drop
-                                                    maxr @ 0 >= ch @ maxr @ 10 * > and if
-                                                        sb @ "   REGRESSION" strbuf_append drop
+                                                    maxr 0 >= ch maxr 10 * > and if
+                                                        sb "   REGRESSION" strbuf_append drop
                                                         failed 1 !
                                                     end
                                                 end
                                             end
-                                            sb @ "   " strbuf_append oa @ on @ strbuf_append strbuf_str puts
-                                            sb @ strbuf_free
-                                            results @ stem @ stn @ entry @ json_set drop
+                                            sb "   " strbuf_append oa @ on @ strbuf_append strbuf_str puts
+                                            sb strbuf_free
+                                            results @ stem stn entry json_set drop
                                         end
                                     end
                                 end
@@ -235,10 +235,10 @@ word main
                     end
                 end
                 br_tmp @ br_tmp_n @ rm_tree drop
-                ap @ "json" ap_get if
-                    with ja jn in
+                ap "json" ap_get if
+                    let ja jn in
                         256 strbuf_new results @ 2 json_emit_pretty 10 strbuf_append_char strbuf_str
-                        ja @ jn @ 2swap file_write drop
+                        ja jn 2swap file_write drop
                     end
                 else
                     2drop

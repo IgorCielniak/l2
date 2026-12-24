@@ -29,9 +29,9 @@ end
 #show_hex [*, addr | len] -> [*]
 # The bytes in hex.
 word show_hex
-    with p k in
-        0 while dup k @ < do
-            p @ over + c@ dup 4 shr "0123456789abcdef" drop + c@ putc
+    let p k in
+        0 while dup k < do
+            p over + c@ dup 4 shr "0123456789abcdef" drop + c@ putc
             15 band "0123456789abcdef" drop + c@ putc
             1 +
         end drop cr
@@ -164,12 +164,12 @@ word main
     json_error nip puti space json_error_pos puti space json_error_line swap puti space puti cr   # 0 -1 0 0
 
     # ── nesting: 512 levels parse, 513 do not ──
-    2048 alloc with buf in
-        buf @ 512 91 memset_bytes buf @ 512 + 512 93 memset_bytes
-        buf @ 1024 json_parse dup 0 != puti space json_free
-        buf @ 513 91 memset_bytes buf @ 513 + 513 93 memset_bytes
-        buf @ 1026 json_parse puti space json_error write_buf space json_error_pos puti cr
-        buf @ 2048 free
+    2048 alloc let buf in
+        buf 512 91 memset_bytes buf 512 + 512 93 memset_bytes
+        buf 1024 json_parse dup 0 != puti space json_free
+        buf 513 91 memset_bytes buf 513 + 513 93 memset_bytes
+        buf 1026 json_parse puti space json_error write_buf space json_error_pos puti cr
+        buf 2048 free
     end
 
     # ── a larger document: [{"i": 0, "s": "item"}, ...] ──

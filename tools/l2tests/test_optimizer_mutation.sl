@@ -43,9 +43,9 @@ global __mut_found
 #group [*, re, text | g] -> [*, addr | len]
 # Group g of the regex's last match in the text (a part of the text).
 word group
-    with re t g in
-        re @ g @ regex_group over 0 < if 2drop "" ret end
-        over - swap t @ + swap
+    let re t g in
+        re g regex_group over 0 < if 2drop "" ret end
+        over - swap t + swap
     end
 end
 
@@ -93,17 +93,17 @@ end
 # one of the kinds.
 word rule-names
     "selfhost/l2s.sl" root-path file_read not if "cannot read selfhost/l2s.sl" fail-test end
-    with t tn in
-        strlist_new t @ tn @ "\"([^\"]+)\" \"([^\"]+)\" (?:\"[^\"]+\" rw|0) -?\\d+ [01] rc-wrule" 32 pairs
+    let t tn in
+        strlist_new t tn "\"([^\"]+)\" \"([^\"]+)\" (?:\"[^\"]+\" rw|0) -?\\d+ [01] rc-wrule" 32 pairs
         dup strlist_len 0 == if "selfhost/l2s.sl: no word rules (rc-wrule)" fail-test end
         dup strlist_len
-        with sl nw in
-            sl @ t @ tn @ "(-?\\d+) \"([^\"]+)\" (?:\"[^\"]+\" rw|0) -?\\d+ rc-lrule" 32 pairs
-            dup strlist_len nw @ == if "selfhost/l2s.sl: no literal rules (rc-lrule)" fail-test end
+        let sl nw in
+            sl t tn "(-?\\d+) \"([^\"]+)\" (?:\"[^\"]+\" rw|0) -?\\d+ rc-lrule" 32 pairs
+            dup strlist_len nw == if "selfhost/l2s.sl: no literal rules (rc-lrule)" fail-test end
             dup strlist_len
-            with sl2 nl in
-                sl2 @ t @ tn @ "\"([^\"]+)\" rc-rule-off\\?" firsts
-                dup strlist_len nl @ == if "selfhost/l2s.sl: no rules asked for by rc-rule-off?" fail-test end
+            let sl2 nl in
+                sl2 t tn "\"([^\"]+)\" rc-rule-off\\?" firsts
+                dup strlist_len nl == if "selfhost/l2s.sl: no rules asked for by rc-rule-off?" fail-test end
             end
         end
     end
@@ -116,14 +116,14 @@ word chosen-rules
     rule-names
     "L2_MUTATION_RULES" getenv not over 0 == or if 2drop ret end
     "," split
-    with all want in
+    let all want in
         strlist_new
-        want @ strlist_len upto
-            want @ swap strlist_get
-            all @ 2 pick 2 pick strlist_has? if 2drop else strlist_push end
+        want strlist_len upto
+            want swap strlist_get
+            all 2 pick 2 pick strlist_has? if 2drop else strlist_push end
         end
         dup strlist_len if ", " join "unknown rules: " 2swap str_cat fail-test strlist_new end
-        drop want @
+        drop want
     end
 end
 
@@ -152,8 +152,8 @@ end
 #with-ext [*, source, source_len, ext | ext_len] -> [*, addr | len]
 # The path with its last extension (.sl) replaced by ext (a new string).
 word with-ext
-    with s sn e en in
-        s @ sn @ path_ext nip sn @ swap - s @ swap e @ en @ str_cat
+    let s sn e en in
+        s sn path_ext nip sn swap - s swap e en str_cat
     end
 end
 
@@ -165,9 +165,9 @@ word compile-flags
     with meta sl in
         meta @ if meta @ "compile_args" json_get else 0 end
         dup if
-            with a in
-                a @ json_len upto
-                    a @ swap json_at json_str
+            let a in
+                a json_len upto
+                    a swap json_at json_str
                     2dup "--no-cache" streq if 2drop else sl @ -rot strlist_push sl swap ! end
                 end
             end
@@ -179,11 +179,11 @@ end
 #word-label [*, name | namen] -> [*, addr | len]
 # A word's assembly label (as l2s's tb-rp-label writes it).
 word word-label
-    with a n in
-        n @ 8 + strbuf_new "w_" strbuf_append
-        n @ 0 > if a @ c@ '0' >= a @ c@ '9' <= and if '_' strbuf_append_char end end
-        n @ for
-            a @ n @ + r@ - c@
+    let a n in
+        n 8 + strbuf_new "w_" strbuf_append
+        n 0 > if a c@ '0' >= a c@ '9' <= and if '_' strbuf_append_char end end
+        n for
+            a n + r@ - c@
             dup is_alnum? over '_' == or over 128 < and if
                 strbuf_append_char
             else
@@ -192,7 +192,7 @@ word word-label
                 15 band dup 10 < if '0' else 87 end + strbuf_append_char
             end
         end
-        n @ 0 == if "anon" strbuf_append end
+        n 0 == if "anon" strbuf_append end
         strbuf_detach
     end
 end
@@ -200,9 +200,9 @@ end
 #s+3 [*, a, an, b, bn, c | cn] -> [*, addr | len]
 # A new string of three.
 word s+3
-    with a an b bn c cn in
-        an @ bn @ + cn @ + 16 + strbuf_new
-        a @ an @ strbuf_append b @ bn @ strbuf_append c @ cn @ strbuf_append strbuf_detach
+    let a an b bn c cn in
+        an bn + cn + 16 + strbuf_new
+        a an strbuf_append b bn strbuf_append c cn strbuf_append strbuf_detach
     end
 end
 
@@ -213,38 +213,38 @@ end
 # line without trailing white space, and the branch and data labels
 # (L_..._N, str_N, flt_N) numbered in order of appearance.
 word golden-asm
-    with asm asmn s sn in
+    let asm asmn s sn in
         strlist_new
         "(?m)^\\s*(?:inline\\s+)?(?:word|:asm)\\s+(\\S+)" 0 regex_compile 0
         with wanted re pos in
-            while re @ s @ sn @ pos @ regex_search_from do
+            while re @ s sn pos @ regex_search_from do
                 re @ 0 regex_group nip pos swap !
-                wanted @ re @ s @ 1 group word-label strlist_push wanted swap !
+                wanted @ re @ s 1 group word-label strlist_push wanted swap !
             end
             re @ regex_free
-            asm @ asmn @ lines strlist_new 0
+            asm asmn lines strlist_new 0
             with ls out keep in
                 ls @ strlist_len for
                     ls @ ls @ strlist_len r@ - strlist_get
-                    with l ln in
-                        ln @ 0 > if l @ c@ is_space? not else 0 end if
-                            l @ ln @ trim nip 0 > l @ ln @ rtrim ":" ends_with? and if
-                                l @ ln @ ":" 0 index_of_from l @ swap
-                                with h hn in
-                                    h @ hn @ "w_" starts_with? if
+                    let l ln in
+                        ln 0 > if l c@ is_space? not else 0 end if
+                            l ln trim nip 0 > l ln rtrim ":" ends_with? and if
+                                l ln ":" 0 index_of_from l swap
+                                let h hn in
+                                    h hn "w_" starts_with? if
                                         0 wanted @ strlist_len for
-                                            wanted @ wanted @ strlist_len r@ - strlist_get h @ hn @ streq if drop 1 end
+                                            wanted @ wanted @ strlist_len r@ - strlist_get h hn streq if drop 1 end
                                         end
                                         keep swap !
                                     else
-                                        h @ hn @ "L_" starts_with? h @ hn @ "." starts_with? or not if 0 keep swap ! end
+                                        h hn "L_" starts_with? h hn "." starts_with? or not if 0 keep swap ! end
                                     end
                                 end
                             else
                                 0 keep swap !
                             end
                         end
-                        keep @ if out @ l @ ln @ rtrim strlist_push out swap ! end
+                        keep @ if out @ l ln rtrim strlist_push out swap ! end
                     end
                 end
                 # renumber
@@ -256,14 +256,14 @@ word golden-asm
                         with l ln at in
                             while rn @ l @ ln @ at @ regex_search_from do
                                 rn @ 0 regex_group
-                                with ms me in
-                                    sb @ l @ at @ + ms @ at @ - strbuf_append drop
+                                let ms me in
+                                    sb @ l @ at @ + ms at @ - strbuf_append drop
                                     rn @ l @ 1 group rn @ l @ 2 group
-                                    with g1 g1n g2 g2n in
-                                        g1 @ g1n @ " " g2 @ g2n @ s+3
-                                        with key keyn in
+                                    let g1 g1n g2 g2n in
+                                        g1 g1n " " g2 g2n s+3
+                                        let key keyn in
                                             -1 keys @ strlist_len for
-                                                keys @ keys @ strlist_len r@ - strlist_get key @ keyn @ streq if
+                                                keys @ keys @ strlist_len r@ - strlist_get key keyn streq if
                                                     drop keys @ strlist_len r@ -
                                                 end
                                             end
@@ -271,19 +271,19 @@ word golden-asm
                                                 drop
                                                 0 keys @ strlist_len for
                                                     keys @ keys @ strlist_len r@ - strlist_get
-                                                    g1 @ g1n @ starts_with? if
-                                                        keys @ keys @ strlist_len r@ - strlist_get drop g1n @ + c@ 32 == if 1 + end
+                                                    g1 g1n starts_with? if
+                                                        keys @ keys @ strlist_len r@ - strlist_get drop g1n + c@ 32 == if 1 + end
                                                     end
                                                 end
-                                                keys @ key @ keyn @ strlist_push keys swap !
+                                                keys @ key keyn strlist_push keys swap !
                                                 counts @ over da_push counts swap !
                                             else
                                                 counts @ swap da_get
                                             end
-                                            sb @ g1 @ g1n @ strbuf_append "_" strbuf_append swap strbuf_append_int drop
+                                            sb @ g1 g1n strbuf_append "_" strbuf_append swap strbuf_append_int drop
                                         end
                                     end
-                                    me @ at swap !
+                                    me at swap !
                                 end
                             end
                             sb @ l @ at @ + ln @ at @ - strbuf_append 10 strbuf_append_char drop
@@ -303,19 +303,19 @@ end
 # (L2_OPT_DISABLE=RULE; no rule turned off for ""), in a directory of the
 # scratch directory named by the key; ok 0 when it does not compile.
 word word-asm
-    with s sn r rn key in
-        s @ sn @ path_stem "." str_cat key @ int>s str_cat scratch-path
-        with dir dirn in
-            l2s s @ sn @ cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg
-            dir @ dirn @ ".asm" str_cat cmd_arg "--temp-dir" cmd_arg dir @ dirn @ cmd_arg
-            s @ sn @ compile-flags
-            with sl in sl @ strlist_len upto sl @ swap strlist_get cmd_arg end end
+    let s sn r rn key in
+        s sn path_stem "." str_cat key int>s str_cat scratch-path
+        let dir dirn in
+            l2s s sn cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg
+            dir dirn ".asm" str_cat cmd_arg "--temp-dir" cmd_arg dir dirn cmd_arg
+            s sn compile-flags
+            let sl in sl strlist_len upto sl swap strlist_get cmd_arg end end
             "L2_OPT_DISABLE" cmd_unset_env
-            rn @ if "L2_OPT_DISABLE" r @ rn @ cmd_env end
+            rn if "L2_OPT_DISABLE" r rn cmd_env end
             run
             code 0 != if "" 0 ret end
-            dir @ dirn @ ".asm" str_cat file_read not if 2drop "" 0 ret end
-            s @ sn @ file_read drop golden-asm 1
+            dir dirn ".asm" str_cat file_read not if 2drop "" 0 ret end
+            s sn file_read drop golden-asm 1
         end
     end
 end
@@ -332,12 +332,12 @@ word matching
     with sl ok sb in
         sl @ strlist_len upto
             sl @ swap strlist_get
-            with s sn in
-                s @ sn @ "" 0 word-asm
-                if s @ sn @ golden-text streq else 2drop 0 end
-                if ok @ s @ sn @ strlist_push ok swap !
+            let s sn in
+                s sn "" 0 word-asm
+                if s sn golden-text streq else 2drop 0 end
+                if ok @ s sn strlist_push ok swap !
                 else
-                    sb @ s @ sn @ root "/" str_cat strip_prefix drop strbuf_append
+                    sb @ s sn root "/" str_cat strip_prefix drop strbuf_append
                     ": does not match its .asm.golden (update it with l2test --update)\n" strbuf_append drop
                 end
             end
@@ -365,21 +365,21 @@ test-each "every rule is covered" ( 0 ) ( 1 )
         rules @ strlist_len upto
             dup 2 % shard @ == if
                 tried tried @ 1 + !
-                with i in
-                    rules @ i @ strlist_get
-                    with r rn in
+                let i in
+                    rules @ i strlist_get
+                    let r rn in
                         0
                         progs @ strlist_len upto
                             progs @ swap strlist_get
                             2 pick if 2drop else
-                                with s sn in
+                                let s sn in
                                     drop
-                                    s @ sn @ r @ rn @ i @ 1 + word-asm
-                                    if s @ sn @ golden-text streq not else 2drop 1 end
+                                    s sn r rn i 1 + word-asm
+                                    if s sn golden-text streq not else 2drop 1 end
                                 end
                             end
                         end
-                        not if miss @ "not covered: " r @ rn @ str_cat strlist_push miss swap ! end
+                        not if miss @ "not covered: " r rn str_cat strlist_push miss swap ! end
                     end
                 end
             else drop end
@@ -406,8 +406,8 @@ global __mut_ir_found
 # names; the test fails naming the ones it does not have.
 word ir-pass-names
     "selfhost/l2s_ssa_c.sl" root-path file_read not if "cannot read selfhost/l2s_ssa_c.sl" fail-test end
-    with t tn in
-        strlist_new t @ tn @ "\"(ir_[a-z_0-9]+)\" drop ir_pass_off" firsts
+    let t tn in
+        strlist_new t tn "\"(ir_[a-z_0-9]+)\" drop ir_pass_off" firsts
         strlist_new
         with all uniq in
             all @ strlist_len upto
@@ -418,14 +418,14 @@ word ir-pass-names
             dup strlist_len 0 == if "selfhost/l2s_ssa_c.sl: no passes (ir_pass_off)" fail-test end
             "L2_MUTATION_IR_PASSES" getenv not over 0 == or if 2drop ret end
             "," split
-            with have want in
+            let have want in
                 strlist_new
-                want @ strlist_len upto
-                    want @ swap strlist_get
-                    have @ 2 pick 2 pick strlist_has? if 2drop else strlist_push end
+                want strlist_len upto
+                    want swap strlist_get
+                    have 2 pick 2 pick strlist_has? if 2drop else strlist_push end
                 end
                 dup strlist_len if ", " join "unknown passes: " 2swap str_cat fail-test strlist_new end
-                drop want @
+                drop want
             end
         end
     end
@@ -454,17 +454,17 @@ end
 # scratch directory named by the key, and run: its assembly and what it
 # printed; ok 0 when it does not build.
 word ir-build
-    with s sn p pn key in
-        s @ sn @ path_stem "." str_cat key @ int>s str_cat scratch-path
-        with dir dirn in
-            l2s s @ sn @ cmd_arg "-O3" cmd_arg "--no-cache" cmd_arg "-o" cmd_arg dir @ dirn @ "/exe" str_cat cmd_arg
-            "--temp-dir" cmd_arg dir @ dirn @ cmd_arg
+    let s sn p pn key in
+        s sn path_stem "." str_cat key int>s str_cat scratch-path
+        let dir dirn in
+            l2s s sn cmd_arg "-O3" cmd_arg "--no-cache" cmd_arg "-o" cmd_arg dir dirn "/exe" str_cat cmd_arg
+            "--temp-dir" cmd_arg dir dirn cmd_arg
             "L2_IR_OFF" cmd_unset_env "L2_IR_VERIFY" "1" cmd_env
-            pn @ if "L2_IR_OFF" p @ pn @ cmd_env end
+            pn if "L2_IR_OFF" p pn cmd_env end
             run
             code 0 != if "" "build failed:\n" out+err str_cat 0 ret end
-            dir @ dirn @ "/" str_cat s @ sn @ path_stem str_cat ".asm" str_cat file_read not if 2drop "" end
-            dir @ dirn @ "/exe" str_cat cmd_new 30000 cmd_timeout run out str_copy 1
+            dir dirn "/" str_cat s sn path_stem str_cat ".asm" str_cat file_read not if 2drop "" end
+            dir dirn "/exe" str_cat cmd_new 30000 cmd_timeout run out str_copy 1
         end
     end
 end
@@ -481,29 +481,29 @@ test-each "every SSA pass is covered and keeps the programs' output" ( 0 ) ( 1 )
         end
         passes @ strlist_len upto
             dup 4 % shard @ == if
-                with i in
-                    passes @ i @ strlist_get
-                    with p pn in
+                let i in
+                    passes @ i strlist_get
+                    let p pn in
                         0
                         progs @ strlist_len upto
-                            with k in
-                                progs @ k @ strlist_get
-                                with s sn in
-                                    s @ sn @ p @ pn @ shard @ 200 + ir-build
-                                    with a an o on ok in
-                                        ok @ not if
-                                            bad @ p @ pn @ " off: " str_cat s @ sn @ path_stem str_cat ": " str_cat o @ on @ 300 min str_cat strlist_push bad swap !
+                            let k in
+                                progs @ k strlist_get
+                                let s sn in
+                                    s sn p pn shard @ 200 + ir-build
+                                    let a an o on ok in
+                                        ok not if
+                                            bad @ p pn " off: " str_cat s sn path_stem str_cat ": " str_cat o on 300 min str_cat strlist_push bad swap !
                                         else
-                                            o @ on @ s @ sn @ ".expected" with-ext file_read not if 2drop "" end streq not if
-                                                bad @ p @ pn @ " off: " str_cat s @ sn @ path_stem str_cat " does not print what it expects" str_cat strlist_push bad swap !
+                                            o on s sn ".expected" with-ext file_read not if 2drop "" end streq not if
+                                                bad @ p pn " off: " str_cat s sn path_stem str_cat " does not print what it expects" str_cat strlist_push bad swap !
                                             end
-                                            a @ an @ base @ k @ strlist_get streq not or
+                                            a an base @ k strlist_get streq not or
                                         end
                                     end
                                 end
                             end
                         end
-                        not if bad @ "not covered: " p @ pn @ str_cat strlist_push bad swap ! end
+                        not if bad @ "not covered: " p pn str_cat strlist_push bad swap ! end
                     end
                 end
             else drop end

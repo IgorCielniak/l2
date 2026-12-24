@@ -19,9 +19,9 @@ word twice dup >r call r> call end
 
 #each [*, n | xt] -> [*]
 word each
-    with n xt in
-        0 while dup n @ < do
-            dup xt @ call puti cr
+    let n xt in
+        0 while dup n < do
+            dup xt call puti cr
             1 +
         end drop
     end
@@ -54,11 +54,11 @@ extern int snprintf(char* buf, long size, const char* fmt, ...)
 #formatted [*, a | b] -> [*]
 word formatted
     64 alloc
-    with a b buf in
-        buf @ 64 "%ld-%ld" drop a @ b @ 2 snprintf puti cr
-        buf @ 64 "%s!" drop "abc" drop 1 snprintf puti cr
-        buf @ dup strlen puts
-        buf @ 64 free
+    let a b buf in
+        buf 64 "%ld-%ld" drop a b 2 snprintf puti cr
+        buf 64 "%s!" drop "abc" drop 1 snprintf puti cr
+        buf dup strlen puts
+        buf 64 free
     end
 end
 

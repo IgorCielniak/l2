@@ -37,9 +37,9 @@ end
 word pair
     &tri over thread_spawn
     &tri rot 1 + thread_spawn
-    with a b in
-        a @ thread_join b @ thread_join +
-        a @ thread_free b @ thread_free
+    let a b in
+        a thread_join b thread_join +
+        a thread_free b thread_free
     end
 end
 
@@ -54,14 +54,14 @@ word main
 
     # main waits on a condition variable for a flag the thread sets
     24 alloc
-    with w in
-        w @ mutex_lock
-        &set_flag w @ thread_spawn
-        while w @ 16 + @ 0 == do w @ 8 + w @ cond_wait end
-        w @ mutex_unlock
+    let w in
+        w mutex_lock
+        &set_flag w thread_spawn
+        while w 16 + @ 0 == do w 8 + w cond_wait end
+        w mutex_unlock
         thread_free
-        w @ 16 + @ puti cr
-        w @ 24 free
+        w 16 + @ puti cr
+        w 24 free
     end
 
     # joins, and a thread that spawns threads

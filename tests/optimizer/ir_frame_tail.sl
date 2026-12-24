@@ -6,8 +6,8 @@ import stdlib.sl
 
 #show [*, a | n] -> [*]
 word show
-    with a n in
-        n @ puti 32 putc a @ @ puti cr
+    let a n in
+        n puti 32 putc a @ puti cr
     end
 end noinline
 

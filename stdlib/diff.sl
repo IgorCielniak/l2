@@ -60,31 +60,31 @@ word __diff_eq? >r >r strlist_get r> r> strlist_get streq end
 # The edits turning the string list a into the string list b (free them
 # with diff_free).
 word diff_lines
-    with a b in
-        a @ strlist_len b @ strlist_len 0
+    let a b in
+        a strlist_len b strlist_len 0
         # the common start
         while dup 3 pick < over 3 pick < and if
-            a @ over b @ 3 pick __diff_eq?
+            a over b 3 pick __diff_eq?
         else 0 end do 1 + end
-        with n m lo in
+        let n m lo in
             # the common end
-            n @ m @ 0
-            while dup lo @ + 3 pick < over lo @ + 3 pick < and if
-                a @ 3 pick 2 pick - 1 - b @ 4 pick 4 pick - 1 - __diff_eq?
+            n m 0
+            while dup lo + 3 pick < over lo + 3 pick < and if
+                a 3 pick 2 pick - 1 - b 4 pick 4 pick - 1 - __diff_eq?
             else 0 end do 1 + end
             nip nip
-            with hi in
-                n @ hi @ - lo @ - m @ hi @ - lo @ -
-                with rn rm in
+            let hi in
+                n hi - lo - m hi - lo -
+                let rn rm in
                     16 da_new
-                    lo @ upto DIFF_SAME swap __diff_push end
-                    rn @ 4096 > rm @ 4096 > or if
-                        rn @ upto lo @ + DIFF_DEL swap __diff_push end
-                        rm @ upto lo @ + DIFF_ADD swap __diff_push end
+                    lo upto DIFF_SAME swap __diff_push end
+                    rn 4096 > rm 4096 > or if
+                        rn upto lo + DIFF_DEL swap __diff_push end
+                        rm upto lo + DIFF_ADD swap __diff_push end
                     else
-                        a @ b @ lo @ rn @ rm @ __diff_lcs
+                        a b lo rn rm __diff_lcs
                     end
-                    hi @ upto n @ hi @ - + DIFF_SAME swap __diff_push end
+                    hi upto n hi - + DIFF_SAME swap __diff_push end
                 end
             end
         end
@@ -97,7 +97,7 @@ end
 word __diff_lcs
     with edits a b lo rn rm in
         rn @ 1 + rm @ 1 + * cells alloc
-        with t in
+        let t in
             # t[i][j]: the longest common subsequence of a[i..] and b[j..]
             rn @ 1 + for
                 r@ 1 -
@@ -107,13 +107,13 @@ word __diff_lcs
                         0
                     else
                         a @ 2 pick lo @ + b @ 3 pick lo @ + __diff_eq? if
-                            t @ 2 pick 1 + rm @ 1 + * 2 pick 1 + + cell@ 1 +
+                            t 2 pick 1 + rm @ 1 + * 2 pick 1 + + cell@ 1 +
                         else
-                            t @ 2 pick 1 + rm @ 1 + * 2 pick + cell@
-                            t @ 3 pick rm @ 1 + * 3 pick 1 + + cell@ max
+                            t 2 pick 1 + rm @ 1 + * 2 pick + cell@
+                            t 3 pick rm @ 1 + * 3 pick 1 + + cell@ max
                         end
                     end
-                    t @ 3 pick rm @ 1 + * 3 pick + rot cell!
+                    t 3 pick rm @ 1 + * 3 pick + rot cell!
                     drop
                 end
                 drop
@@ -130,8 +130,8 @@ word __diff_lcs
                 else
                     over rn @ < if
                         dup rm @ == if 1 else
-                            t @ 2 pick 1 + rm @ 1 + * 2 pick + cell@
-                            t @ 3 pick rm @ 1 + * 3 pick 1 + + cell@ >=
+                            t 2 pick 1 + rm @ 1 + * 2 pick + cell@
+                            t 3 pick rm @ 1 + * 3 pick 1 + + cell@ >=
                         end
                     else 0 end
                     if
@@ -144,7 +144,7 @@ word __diff_lcs
                 end
             end
             2drop
-            t @ rn @ 1 + rm @ 1 + * cells free
+            t rn @ 1 + rm @ 1 + * cells free
             edits @
         end
     end
@@ -153,21 +153,21 @@ end
 #__diff_line [*, sb, mark, sl | i] -> [* | sb]
 # Appends "MARK line\n" (the mark one byte: space, - or +, then a space).
 word __diff_line
-    with sb mark sl i in
-        sb @ mark @ strbuf_append_char 32 strbuf_append_char
-        sl @ i @ strlist_get strbuf_append 10 strbuf_append_char
+    let sb mark sl i in
+        sb mark strbuf_append_char 32 strbuf_append_char
+        sl i strlist_get strbuf_append 10 strbuf_append_char
     end
 end
 
 #__diff_edit [*, sb, a, b, edits | i] -> [* | sb]
 # Appends edit i's line.
 word __diff_edit
-    with sb a b edits i in
-        edits @ i @ diff_kind edits @ i @ diff_index
-        with k l in
-            k @ DIFF_SAME == if sb @ 32 a @ l @ __diff_line ret end
-            k @ DIFF_DEL == if sb @ 45 a @ l @ __diff_line ret end
-            sb @ 43 b @ l @ __diff_line
+    let sb a b edits i in
+        edits i diff_kind edits i diff_index
+        let k l in
+            k DIFF_SAME == if sb 32 a l __diff_line ret end
+            k DIFF_DEL == if sb 45 a l __diff_line ret end
+            sb 43 b l __diff_line
         end
     end
 end
@@ -178,34 +178,34 @@ end
 # twice context keeps only context lines next to the changes, "...\n" in
 # place of the rest (a negative context keeps them all).
 word diff_write
-    with sb a b edits ctx in
-        edits @ diff_len 0
+    let sb a b edits ctx in
+        edits diff_len 0
         with total i in
             while i @ total @ < do
-                edits @ i @ diff_kind DIFF_SAME == ctx @ 0 >= and if
+                edits i @ diff_kind DIFF_SAME == ctx 0 >= and if
                     i @ dup
-                    while dup total @ < if edits @ over diff_kind DIFF_SAME == else 0 end do 1 + end
-                    with start stop in
-                        stop @ start @ - ctx @ 2 * > if
-                            start @ 0 != if
-                                ctx @ upto start @ + sb @ a @ b @ edits @ 4 pick __diff_edit drop drop end
+                    while dup total @ < if edits over diff_kind DIFF_SAME == else 0 end do 1 + end
+                    let start stop in
+                        stop start - ctx 2 * > if
+                            start 0 != if
+                                ctx upto start + sb a b edits 4 pick __diff_edit drop drop end
                             end
-                            sb @ "...\n" strbuf_append drop
-                            stop @ total @ != if
-                                ctx @ upto stop @ ctx @ - + sb @ a @ b @ edits @ 4 pick __diff_edit drop drop end
+                            sb "...\n" strbuf_append drop
+                            stop total @ != if
+                                ctx upto stop ctx - + sb a b edits 4 pick __diff_edit drop drop end
                             end
                         else
-                            stop @ start @ - upto start @ + sb @ a @ b @ edits @ 4 pick __diff_edit drop drop end
+                            stop start - upto start + sb a b edits 4 pick __diff_edit drop drop end
                         end
-                        i stop @ !
+                        i stop !
                     end
                 else
-                    sb @ a @ b @ edits @ i @ __diff_edit drop
+                    sb a b edits i @ __diff_edit drop
                     i 1 +!
                 end
             end
         end
-        sb @
+        sb
     end
 end
 
@@ -213,17 +213,17 @@ end
 # The line diff of two texts (diff_write with that context), as a new
 # string (free it with str_free); "" when their lines are the same.
 word diff_text
-    with aa an ba bn ctx in
-        aa @ an @ lines ba @ bn @ lines
-        with a b in
-            a @ b @ diff_lines
+    let aa an ba bn ctx in
+        aa an lines ba bn lines
+        let a b in
+            a b diff_lines
             dup diff_changed? if
-                64 strbuf_new a @ b @ 3 pick ctx @ diff_write strbuf_detach
+                64 strbuf_new a b 3 pick ctx diff_write strbuf_detach
             else
                 0 strbuf_new strbuf_detach
             end
             rot diff_free
-            a @ strlist_free b @ strlist_free
+            a strlist_free b strlist_free
         end
     end
 end

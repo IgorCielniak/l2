@@ -18,8 +18,8 @@ import regex.sl
 #__pt_in? [*, addr, len, i, lo | hi] -> [* | flag]
 # Whether the string has a byte i, and it is in lo..hi.
 word __pt_in?
-    with s n i lo hi in
-        i @ n @ < if s @ i @ + c@ dup lo @ >= swap hi @ <= and else 0 end
+    let s n i lo hi in
+        i n < if s i + c@ dup lo >= swap hi <= and else 0 end
     end
 end
 
@@ -29,25 +29,25 @@ end
 # turns into one U+FFFD (the longest start of a well-formed sequence, at
 # least one byte: -1 to -3).
 word __pt_seq
-    with s n i in
-        s @ i @ + c@
-        with c in
-            c @ 128 < if 1 ret end
-            c @ 194 < c @ 244 > or if -1 ret end
+    let s n i in
+        s i + c@
+        let c in
+            c 128 < if 1 ret end
+            c 194 < c 244 > or if -1 ret end
             # the second byte's range, and the sequence's length
-            c @ 224 < if 128 191 2
-            else c @ 224 == if 160 191 3
-            else c @ 237 == if 128 159 3
-            else c @ 240 < if 128 191 3
-            else c @ 240 == if 144 191 4
-            else c @ 244 == if 128 143 4
+            c 224 < if 128 191 2
+            else c 224 == if 160 191 3
+            else c 237 == if 128 159 3
+            else c 240 < if 128 191 3
+            else c 240 == if 144 191 4
+            else c 244 == if 128 143 4
             else 128 191 4 end end end end end end
-            with lo hi size in
-                s @ n @ i @ 1 + lo @ hi @ __pt_in? not if -1 ret end
+            let lo hi size in
+                s n i 1 + lo hi __pt_in? not if -1 ret end
                 2
                 begin
-                    dup size @ >= if break end
-                    s @ n @ i @ 3 pick + 128 191 __pt_in? not if neg ret end
+                    dup size >= if break end
+                    s n i 3 pick + 128 191 __pt_in? not if neg ret end
                     1 +
                 again
             end
@@ -90,14 +90,14 @@ end
 # text (\n, \r, \r\n, \v, \f, \x1c, \x1d, \x1e, U+0085, U+2028, U+2029), or
 # 0.
 word __pt_eol
-    with s n i in
-        s @ i @ + c@
-        with c in
-            c @ 13 == if s @ n @ i @ 1 + 10 10 __pt_in? if 2 else 1 end ret end
-            c @ 10 == c @ 11 == or c @ 12 == or c @ 28 >= c @ 30 <= and or if 1 ret end
-            c @ 194 == if s @ n @ i @ 1 + 133 133 __pt_in? if 2 else 0 end ret end
-            c @ 226 == if
-                s @ n @ i @ 1 + 128 128 __pt_in? s @ n @ i @ 2 + 168 169 __pt_in? and
+    let s n i in
+        s i + c@
+        let c in
+            c 13 == if s n i 1 + 10 10 __pt_in? if 2 else 1 end ret end
+            c 10 == c 11 == or c 12 == or c 28 >= c 30 <= and or if 1 ret end
+            c 194 == if s n i 1 + 133 133 __pt_in? if 2 else 0 end ret end
+            c 226 == if
+                s n i 1 + 128 128 __pt_in? s n i 2 + 168 169 __pt_in? and
                 if 3 else 0 end ret
             end
             0
@@ -131,12 +131,12 @@ end
 # Whether the code point is white space to Python's str.isspace (and so
 # its rstrip and its regular expressions' \s).
 word py-space?
-    with c in
-        c @ 9 >= c @ 13 <= and
-        c @ 28 >= c @ 32 <= and or
-        c @ 133 == or c @ 160 == or c @ 5760 == or
-        c @ 8192 >= c @ 8202 <= and or
-        c @ 8232 == or c @ 8233 == or c @ 8239 == or c @ 8287 == or c @ 12288 == or
+    let c in
+        c 9 >= c 13 <= and
+        c 28 >= c 32 <= and or
+        c 133 == or c 160 == or c 5760 == or
+        c 8192 >= c 8202 <= and or
+        c 8232 == or c 8233 == or c 8239 == or c 8287 == or c 12288 == or
     end
 end
 
@@ -154,9 +154,9 @@ word py-rstrip
                 dup s @ + c@ 192 band 128 != if break end
                 1 -
             again
-            with j in
-                s @ j @ + n @ j @ - utf8_decode drop py-space? not if break end
-                n j @ !
+            let j in
+                s @ j + n @ j - utf8_decode drop py-space? not if break end
+                n j !
             end
         again
         s @ n @
@@ -171,9 +171,9 @@ word py-lines py-text py-splitlines end
 # The strings of the list, each followed by a newline ("".join(line + "\n"
 # for line in ...); a new string).
 word join-lines
-    with sl in
+    let sl in
         64 strbuf_new
-        sl @ strlist_len upto sl @ swap strlist_get strbuf_append 10 strbuf_append_char end
+        sl strlist_len upto sl swap strlist_get strbuf_append 10 strbuf_append_char end
         strbuf_detach
     end
 end
@@ -182,10 +182,10 @@ end
 # Python's re.sub(pattern, repl, text): every match of the pattern replaced
 # by repl (\1 for a group; a new string).
 word re-sub
-    with s n p pn r rn in
-        p @ pn @ 0 regex_compile
-        dup 0 == if drop "a bad pattern: " p @ pn @ str_cat fail-test s @ n @ ret end
-        dup s @ n @ r @ rn @ regex_replace rot regex_free
+    let s n p pn r rn in
+        p pn 0 regex_compile
+        dup 0 == if drop "a bad pattern: " p pn str_cat fail-test s n ret end
+        dup s n r rn regex_replace rot regex_free
     end
 end
 
@@ -206,10 +206,10 @@ global __pt_suffixn
 # walk's callback: keeps (a copy of) the path of a file whose name ends
 # with the suffix.
 word __pt_collect
-    with p pn type in
-        type @ DT_DIR == if ret end
-        p @ pn @ __pt_suffix @ __pt_suffixn @ ends_with? not if ret end
-        __pt_found @ p @ pn @ "" str_cat strlist_push __pt_found!
+    let p pn type in
+        type DT_DIR == if ret end
+        p pn __pt_suffix @ __pt_suffixn @ ends_with? not if ret end
+        __pt_found @ p pn "" str_cat strlist_push __pt_found!
     end
 end
 
@@ -235,18 +235,18 @@ end
 # The files directly in the directory whose names end with the suffix, as
 # paths from the root, sorted (Python's glob("*SUFFIX")).
 word files-in
-    with d dn x xn in
+    let d dn x xn in
         strlist_new
-        d @ dn @ listdir
+        d dn listdir
         dup 0 < if drop ret end
-        with dl in
-            dl @ dl_len upto
-                dl @ swap dl_name
-                2dup x @ xn @ ends_with? if
-                    d @ dn @ 2swap path_join strlist_push
+        let dl in
+            dl dl_len upto
+                dl swap dl_name
+                2dup x xn ends_with? if
+                    d dn 2swap path_join strlist_push
                 else 2drop end
             end
-            dl @ dl_free
+            dl dl_free
         end
     end
 end
@@ -262,14 +262,14 @@ end
 # Whether the JSON value is true to Python (not missing, null, false, 0,
 # "", [] or {}).
 word truthy?
-    with j in
-        j @ json_type match
-            [JSON_BOOL] => j @ json_bool
-            [JSON_INT] => j @ json_int 0 !=
-            [JSON_NUMBER] => j @ json_str "0" streq not
-            [JSON_STRING] => j @ json_str nip 0 !=
-            [JSON_ARRAY] => j @ json_len 0 !=
-            [JSON_OBJECT] => j @ json_len 0 !=
+    let j in
+        j json_type match
+            [JSON_BOOL] => j json_bool
+            [JSON_INT] => j json_int 0 !=
+            [JSON_NUMBER] => j json_str "0" streq not
+            [JSON_STRING] => j json_str nip 0 !=
+            [JSON_ARRAY] => j json_len 0 !=
+            [JSON_OBJECT] => j json_len 0 !=
             [_] => 0
         end
     end
@@ -290,7 +290,7 @@ word meta? json_get truthy? end
 
 #shard? [*, i, shard | shards] -> [* | flag]
 # Whether item i is the shard's (of SHARDS that split a list among them).
-word shard? with i sh n in i @ n @ % sh @ == end end
+word shard? let i sh n in i n % sh == end end
 
 # ---------------------------------------------------------------------------
 #  Recorded output
@@ -301,15 +301,15 @@ word shard? with i sh n in i @ n @ % sh @ == end end
 # is a failed check that does not end the test, so the loop's other items
 # are still checked.
 word golden-each
-    with nm nmn k kn t tn in
+    let nm nmn k kn t tn in
         "L2_UPDATE_GOLDENS" env-set? not if
-            nm @ nmn @ golden-doc k @ kn @ json_get 0 == if
-                "no recorded output for '" k @ kn @ str_cat "' in tools/goldens/" str_cat
-                nm @ nmn @ str_cat ".json (record it: L2_UPDATE_GOLDENS=1)" str_cat
+            nm nmn golden-doc k kn json_get 0 == if
+                "no recorded output for '" k kn str_cat "' in tools/goldens/" str_cat
+                nm nmn str_cat ".json (record it: L2_UPDATE_GOLDENS=1)" str_cat
                 "" assert-str=
                 ret
             end
         end
-        nm @ nmn @ k @ kn @ t @ tn @ golden
+        nm nmn k kn t tn golden
     end
 end

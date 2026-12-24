@@ -45,12 +45,12 @@ end
 # scratch directory) on the include path, -v 1 and the EXTRA arguments
 # (split at spaces).
 word build-cmd
-    with s sn d dn e en in
-        l2s s @ sn @ scratch-path cmd_arg
+    let s sn d dn e en in
+        l2s s sn scratch-path cmd_arg
         "-o" cmd_arg "prog" scratch-path cmd_arg
         "--temp-dir" cmd_arg "build" scratch-path cmd_arg
-        "-I" cmd_arg d @ dn @ scratch-path cmd_arg
-        "-v 1" args e @ en @ args
+        "-I" cmd_arg d dn scratch-path cmd_arg
+        "-v 1" args e en args
     end
 end
 
@@ -58,7 +58,7 @@ end
 # Builds SOURCE with inc/ on the include path and the EXTRA arguments; it
 # must succeed.
 word build-of
-    with s sn e en in s @ sn @ "inc" e @ en @ build-cmd run ok end
+    let s sn e en in s sn "inc" e en build-cmd run ok end
 end
 
 #build [*, extra | extra_len] -> [*]
@@ -80,10 +80,10 @@ test "an identical compile hits and matches a forced one"
     out "is up to date" assert-contains
     prog-out "inc helper\n" assert-str=
     build-asm
-    with cached cn in
+    let cached cn in
         "--force" build v1-hit? assert-false
         out "[info] built" assert-contains
-        build-asm cached @ cn @ assert-str=
+        build-asm cached cn assert-str=
     end
 end
 
@@ -211,11 +211,11 @@ test "an unchanged build skips nasm and the linker"
     setup
     "" build
     mtimes
-    with before bn in
+    let before bn in
         # compiles again: the same assembly
         "--no-cache" build
         out "is up to date" assert-contains
-        mtimes before @ bn @ assert-str=
+        mtimes before bn assert-str=
     end
     "prog" scratch-path unlink drop
     "" build
@@ -232,10 +232,10 @@ test "the flags line applies on a hit"
     "import stdlib.sl\nflags \"-L " scratch str_cat " -l twice -o " str_cat "flagged" scratch-path str_cat
     "\"\nextern long twice(long x)\nword main 21 twice puti cr 0 end\n" str_cat
     write-scratch
-    with src sn in
+    let src sn in
         ""
         2 for
-            l2s src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "-v 1" args run ok
+            l2s src sn cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "-v 1" args run ok
             v1-hit? +flag
             "flagged" prog "LD_LIBRARY_PATH" scratch cmd_env run
             out "42\n" assert-str=
@@ -254,16 +254,16 @@ test "a library the flags line links changed: linked again"
     "import stdlib.sl\nflags \"-l ./libk.a -o " "lprog" scratch-path str_cat
     "\"\nextern long k(long x)\nword main 21 k puti cr 0 end\n" str_cat
     write-scratch
-    with src sn in
+    let src sn in
         "k.c" "long k(long x) { return 2 * x; }\n" write-scratch 2drop
         "cc -c -o k.o k.c && ar rcs libk.a k.o" sh-ok
-        l2s src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg run ok
+        l2s src sn cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg run ok
         "lprog" prog run out "42\n" assert-str=
-        l2s src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--no-cache" cmd_arg run ok
+        l2s src sn cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--no-cache" cmd_arg run ok
         out "is up to date" assert-contains
         "k.c" "long k(long x) { return 3 * x; }\n" write-scratch 2drop
         "sleep 0.01; cc -c -o k.o k.c && rm -f libk.a && ar rcs libk.a k.o" sh-ok
-        l2s src @ sn @ cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--no-cache" cmd_arg run ok
+        l2s src sn cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--no-cache" cmd_arg run ok
         out "is up to date" assert-not-contains
         "lprog" prog run out "63\n" assert-str=
     end

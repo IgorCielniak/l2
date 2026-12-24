@@ -22,9 +22,9 @@ import uuid.sl
 #hex [*, addr | len] -> [*]
 # Prints the bytes in lowercase hexadecimal and a newline.
 word hex
-    dup 2 * alloc with a n out in
-        a @ n @ out @ hex_encode puts
-        out @ n @ 2 * free
+    dup 2 * alloc let a n out in
+        a n out hex_encode puts
+        out n 2 * free
     end
 end
 
@@ -44,13 +44,13 @@ word strings
     "banana" 97 count_byte puti cr
     "" 97 count_byte puti cr
     "Hello, world" str_copy 2dup to_upper! 2dup puts str_free
-    8 alloc with buf in
-        buf @ 65 utf8_encode puti 32 putc
-        buf @ 233 utf8_encode puti 32 putc buf @ 2 write_buf 32 putc
-        buf @ 8364 utf8_encode puti 32 putc buf @ 3 write_buf 32 putc
-        buf @ 128512 utf8_encode puti 32 putc buf @ 4 write_buf 32 putc
-        buf @ 55296 utf8_encode puti 32 putc buf @ 3 hex
-        buf @ 8 free
+    8 alloc let buf in
+        buf 65 utf8_encode puti 32 putc
+        buf 233 utf8_encode puti 32 putc buf 2 write_buf 32 putc
+        buf 8364 utf8_encode puti 32 putc buf 3 write_buf 32 putc
+        buf 128512 utf8_encode puti 32 putc buf 4 write_buf 32 putc
+        buf 55296 utf8_encode puti 32 putc buf 3 hex
+        buf 8 free
     end
     "a,b,,c" 44 split_char
     dup q( print_item ) strlist_each cr
@@ -58,10 +58,10 @@ word strings
 end
 
 word hashes
-    32 alloc with out in
-        "abc" out @ sha256 out @ 32 hex
-        "abc" out @ sha1 out @ 20 hex
-        out @ 32 free
+    32 alloc let out in
+        "abc" out sha256 out 32 hex
+        "abc" out sha1 out 20 hex
+        out 32 free
     end
     "Wikipedia" adler32 puti cr
     "Wiki" adler32 "pedia" adler32_update puti cr
@@ -69,39 +69,39 @@ word hashes
 end
 
 word decoding
-    16 alloc with out in
-        "48656C6c6f" out @ hex_decode puti 32 putc puti 32 putc out @ 5 puts
-        "abc" out @ hex_decode puti 32 putc puti 32 putc drop cr
-        "41zz" out @ hex_decode puti 32 putc puti 32 putc drop cr
-        out @ 16 free
+    16 alloc let out in
+        "48656C6c6f" out hex_decode puti 32 putc puti 32 putc out 5 puts
+        "abc" out hex_decode puti 32 putc puti 32 putc drop cr
+        "41zz" out hex_decode puti 32 putc puti 32 putc drop cr
+        out 16 free
     end
 end
 
 word bigints
     "100000000000000000000" big_of
-    with a in
-        a @ big_copy with c in
-            c @ a @ big_cmp puti cr
-            c @ big_neg dup big_abs swap big_show big_show
-            c @ big_free
+    let a in
+        a big_copy let c in
+            c a big_cmp puti cr
+            c big_neg dup big_abs swap big_show big_show
+            c big_free
         end
         "7" big_of "-7" big_of
-        with p m in
-            a @ p @ big_div big_show
-            a @ p @ big_mod big_show
-            a @ big_neg dup p @ big_div big_show
-            dup p @ big_mod big_show
-            dup m @ big_div big_show
-            dup m @ big_mod big_show
+        let p m in
+            a p big_div big_show
+            a p big_mod big_show
+            a big_neg dup p big_div big_show
+            dup p big_mod big_show
+            dup m big_div big_show
+            dup m big_mod big_show
             big_free
             "-7" big_of "2" big_of 2dup big_div big_show 2dup big_mod big_show big_free big_free
             "7" big_of "-2" big_of 2dup big_div big_show 2dup big_mod big_show big_free big_free
             # (no number for a division by zero: 0)
-            a @ "0" big_of 2dup big_div puti cr 2dup big_mod puti cr nip big_free
+            a "0" big_of 2dup big_div puti cr 2dup big_mod puti cr nip big_free
             "0" big_of dup big_neg big_show big_free
-            p @ big_free m @ big_free
+            p big_free m big_free
         end
-        a @ big_free
+        a big_free
     end
 end
 
@@ -124,11 +124,11 @@ word misc
     42 mt_new
     5 for dup 10 20 mt_randrange puti 32 putc end cr
     mt_free
-    16 alloc with u in
-        u @ uuid4_bytes
-        u @ 6 + c@ 4 shr puti 32 putc
-        u @ 8 + c@ 6 shr puti cr
-        u @ 16 free
+    16 alloc let u in
+        u uuid4_bytes
+        u 6 + c@ 4 shr puti 32 putc
+        u 8 + c@ 6 shr puti cr
+        u 16 free
     end
 end
 

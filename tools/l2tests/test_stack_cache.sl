@@ -76,13 +76,13 @@ end
 
 @timeout 300000
 test-each "random programs print the same with the cache and without" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 )
-    with shard in
+    let shard in
         "L2_STACK_CACHE_N" 60 env-int "L2_STACK_CACHE_SEED" 2 env-int "L2_STACK_CACHE_FLAGS" "" env-str
-        shard @ 6 sc-check
+        shard 6 sc-check
     end
 end
 
 @timeout 300000
 test-each "random programs at -O2" ( 0 ) ( 1 ) ( 2 )
-    with shard in 30 3 "-O2" shard @ 3 sc-check end
+    let shard in 30 3 "-O2" shard 3 sc-check end
 end

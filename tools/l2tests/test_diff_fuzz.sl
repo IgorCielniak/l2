@@ -53,7 +53,7 @@ word named int>s str_cat end
 #fuzz-golden [*, key, key_len, text | text_len] -> [*]
 # The text is the one recorded under KEY in tools/goldens/test_diff_fuzz.json.
 word fuzz-golden
-    with k kn t tn in "test_diff_fuzz" k @ kn @ t @ tn @ golden end
+    let k kn t tn in "test_diff_fuzz" k kn t tn golden end
 end
 
 # ---------------------------------------------------------------------------
@@ -71,8 +71,8 @@ word soup-program
         g-pick +s
     end
     strbuf_detach
-    with w wn in
-        256 strbuf_new "import stdlib.sl\nword f " +s w @ wn @ +t " end\nword main f 0 end\n" +s strbuf_detach
+    let w wn in
+        256 strbuf_new "import stdlib.sl\nword f " +s w wn +t " end\nword main f 0 end\n" +s strbuf_detach
     end
 end
 
@@ -81,21 +81,21 @@ end
 # (`v` a local of the word's, when it has one); in a loop, a `break` or
 # `continue` may leave it from any depth (a new string).
 word blocks-code
-    with depth loop in
+    let depth loop in
         64 strbuf_new
-        with sb in
+        let sb in
             1 3 g-int for
                 g-rnd
-                with r in
-                    depth @ 2 > r @ 0.25 f< or if
-                        sb @ part
-                        loop @ if
+                let r in
+                    depth 2 > r 0.25 f< or if
+                        sb part
+                        loop if
                             "1 drop,v @ drop,2 3 + drop,dup drop,dup 2 == if continue end,dup 3 > if break end"
                         else
                             "1 drop,v @ drop,2 3 + drop,dup drop"
                         end
                         44 g-pick-by +s drop
-                    elif r @ 0.45 f< if
+                    elif r 0.45 f< if
                         # an else-chain: on one line or several, one `end` or one per
                         # block (an `else` block on a line of its own: by the layout
                         # rule an `if` after the `else` on its line would continue the
@@ -103,52 +103,52 @@ word blocks-code
                         # ends drawn after it are one for the chain (an `if` after an
                         # `else` is then a nested block, with its own `end`)
                         0 2 g-int 0.6 g-chance
-                        with links one in
-                            sb @ part
-                            0 2 g-int +n " if " +s depth @ 1 + loop @ blocks-code +t
+                        let links one in
+                            sb part
+                            0 2 g-int +n " if " +s depth 1 + loop blocks-code +t
                             2 da_new
                             with at in
-                                links @ for
-                                    one @ if 32 else 10 end strbuf_append_char
+                                links for
+                                    one if 32 else 10 end strbuf_append_char
                                     at at @ 2 pick strbuf_len da_push !
-                                    "else " +s 0 2 g-int +n " if " +s depth @ 1 + loop @ blocks-code +t
+                                    "else " +s 0 2 g-int +n " if " +s depth 1 + loop blocks-code +t
                                 end
                                 0.6 g-chance if
-                                    one @ if 32 else 10 end strbuf_append_char
-                                    "else\n" +s depth @ 1 + loop @ blocks-code +t
+                                    one if 32 else 10 end strbuf_append_char
+                                    "else\n" +s depth 1 + loop blocks-code +t
                                 end
                                 " " +s
-                                one @ if 0.5 g-chance else 0 end
+                                one if 0.5 g-chance else 0 end
                                 if
                                     at @ da_len for
                                         dup strbuf_data at @ r@ 1 - da_get + "elif" memcpy 2drop
                                     end
                                     "end" +s
                                 else
-                                    "end" +s links @ for " end" +s end
+                                    "end" +s links for " end" +s end
                                 end
                                 at @ da_free
                             end
                             drop
                         end
-                    elif r @ 0.6 f< if
-                        sb @ part "0 begin 1 + dup " +s 1 3 g-int +n " > if break end " +s
-                        depth @ 1 + 1 blocks-code +t " again drop" +s drop
-                    elif r @ 0.72 f< if
-                        sb @ part 0 3 g-int +n " for " +s depth @ 1 + 1 blocks-code +t " end" +s drop
-                    elif r @ 0.82 f< if
-                        sb @ part "0 while dup " +s 1 3 g-int +n " < do 1 + " +s
-                        depth @ 1 + 1 blocks-code +t " end drop" +s drop
-                    elif r @ 0.92 f< if
-                        sb @ part "5 with w in " +s depth @ 1 + loop @ blocks-code +t " w @ drop end" +s drop
+                    elif r 0.6 f< if
+                        sb part "0 begin 1 + dup " +s 1 3 g-int +n " > if break end " +s
+                        depth 1 + 1 blocks-code +t " again drop" +s drop
+                    elif r 0.72 f< if
+                        sb part 0 3 g-int +n " for " +s depth 1 + 1 blocks-code +t " end" +s drop
+                    elif r 0.82 f< if
+                        sb part "0 while dup " +s 1 3 g-int +n " < do 1 + " +s
+                        depth 1 + 1 blocks-code +t " end drop" +s drop
+                    elif r 0.92 f< if
+                        sb part "5 with w in " +s depth 1 + loop blocks-code +t " w @ drop end" +s drop
                     else
-                        sb @ part 0 3 g-int +n " match [0] => " +s depth @ 1 + loop @ blocks-code +t
-                        " [1 | 2] => " +s depth @ 1 + loop @ blocks-code +t
-                        " [_] => " +s depth @ 1 + loop @ blocks-code +t " end" +s drop
+                        sb part 0 3 g-int +n " match [0] => " +s depth 1 + loop blocks-code +t
+                        " [1 | 2] => " +s depth 1 + loop blocks-code +t
+                        " [_] => " +s depth 1 + loop blocks-code +t " end" +s drop
                     end
                 end
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
@@ -158,15 +158,15 @@ end
 # else with `v @` written 7, and a main calling it (a new string).
 word blocks-program
     0 0 blocks-code
-    with b bn in
+    let b bn in
         256 strbuf_new "import stdlib.sl\nword f\n    " +s
         0.7 g-chance if
-            "with v in " +s b @ bn @ +s " end" +s
+            "with v in " +s b bn +s " end" +s
         else
-            b @ bn @ "v @" "7" replace +t
+            b bn "v @" "7" replace +t
         end
         "\nend\nword main 3 f 0 end\n" +s
-        b @ bn @ str_free
+        b bn str_free
         strbuf_detach
     end
 end
@@ -178,9 +178,9 @@ end
 #write-program [*, name, name_len, text | text_len] -> [*]
 # Writes the text to NAME.sl in the scratch directory, and frees it.
 word write-program
-    with nm nmn t tn in
-        nm @ nmn @ ".sl" str_cat t @ tn @ write-scratch 2drop
-        t @ tn @ str_free
+    let nm nmn t tn in
+        nm nmn ".sl" str_cat t tn write-scratch 2drop
+        t tn str_free
     end
 end
 
@@ -189,17 +189,17 @@ end
 # into NAME.O0 (...) and run: Python's repr of ('no build', returncode,
 # the last 300 characters of stderr), or of what it did (repr-run).
 word level-run
-    with nm nmn l ln in
-        nm @ nmn @ ".sl" str_cat scratch-path
-        nm @ nmn @ "." str_cat l @ 1 + ln @ 1 - str_cat scratch-path
-        with p pn e en in
-            scratch l2s-in l @ ln @ cmd_arg p @ pn @ cmd_arg "--no-cache" cmd_arg "-o" cmd_arg e @ en @ cmd_arg
-            "--temp-dir" cmd_arg p @ pn @ l @ ln @ str_cat ".t" str_cat cmd_arg
+    let nm nmn l ln in
+        nm nmn ".sl" str_cat scratch-path
+        nm nmn "." str_cat l 1 + ln 1 - str_cat scratch-path
+        let p pn e en in
+            scratch l2s-in l ln cmd_arg p pn cmd_arg "--no-cache" cmd_arg "-o" cmd_arg e en cmd_arg
+            "--temp-dir" cmd_arg p pn l ln str_cat ".t" str_cat cmd_arg
             120000 cmd_timeout run
             code if
                 64 strbuf_new "('no build', " +s rc +n ", " +s err 300 char-tail repr-str ")" +s strbuf_detach
             else
-                e @ en @ run-exe
+                e en run-exe
             end
         end
     end
@@ -210,23 +210,23 @@ end
 # spaces), as level-run gives them; a check fails for each other level
 # where they differ.
 word behaviour
-    with nm nmn lv lvn in
-        lv @ lvn @ 32 split_char
-        with sl in
-            nm @ nmn @ sl @ 0 strlist_get level-run
-            with ra ran in
-                sl @ strlist_len 1 - for
-                    sl @ sl @ strlist_len r@ - strlist_get
-                    with l ln in
-                        nm @ nmn @ l @ ln @ level-run
-                        ra @ ran @
-                        nm @ nmn @ ".sl: " str_cat sl @ 0 strlist_get str_cat " vs " str_cat l @ ln @ str_cat
+    let nm nmn lv lvn in
+        lv lvn 32 split_char
+        let sl in
+            nm nmn sl 0 strlist_get level-run
+            let ra ran in
+                sl strlist_len 1 - for
+                    sl sl strlist_len r@ - strlist_get
+                    let l ln in
+                        nm nmn l ln level-run
+                        ra ran
+                        nm nmn ".sl: " str_cat sl 0 strlist_get str_cat " vs " str_cat l ln str_cat
                         "the same status and output at each level"
                         _l2t_streq
                     end
                 end
-                sl @ strlist_free
-                ra @ ran @
+                sl strlist_free
+                ra ran
             end
         end
     end
@@ -244,33 +244,33 @@ test "the draws are Python's (random.Random(20261201))"
     # random(), choice, sample twice, choice of cells, randint,
     # getrandbits(64): the values python3 gives
     20261201 mt_new
-    with g in
-        g @ mt_random 4594277895059388760 assert=
-        g @ "a b c d e" py-choice "b" assert-str=
-        g @ 6 2 py-sample
+    let g in
+        g mt_random 4594277895059388760 assert=
+        g "a b c d e" py-choice "b" assert-str=
+        g 6 2 py-sample
         dup @ 1 assert= dup 8 + @ 5 assert= 16 free
-        g @ 8 3 py-sample
+        g 8 3 py-sample
         dup @ 3 assert= dup 8 + @ 1 assert= dup 16 + @ 0 assert= 24 free
-        g @ { 1 2 5 1000 100003 } py-choice-cell 1 assert=
-        g @ -9 9 mt_randint -2 assert=
-        g @ 64 mt_getrandbits 5944766919074345316 assert=
-        g @ mt_free
+        g { 1 2 5 1000 100003 } py-choice-cell 1 assert=
+        g -9 9 mt_randint -2 assert=
+        g 64 mt_getrandbits 5944766919074345316 assert=
+        g mt_free
     end
 end
 
 @timeout 600000
 test-each "random programs behave alike at -O0, -O1 and -O2" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 )
-    with shard in
+    let shard in
         seed mt_new dup py-use
         iterations for
             iterations r@ -
-            with i in
-                "g" i @ named sc-program
-                i @ shard @ 5 take-shard? if
+            let i in
+                "g" i named sc-program
+                i shard 5 take-shard? if
                     write-program
-                    "g" i @ named "-O0 -O1 -O2" behaviour
-                    i @ 4 % 0 == i @ 1 recorded? and if
-                        "run g" i @ named 2swap fuzz-golden
+                    "g" i named "-O0 -O1 -O2" behaviour
+                    i 4 % 0 == i 1 recorded? and if
+                        "run g" i named 2swap fuzz-golden
                     else 2drop end
                 else str_free 2drop end
             end
@@ -283,39 +283,39 @@ end
 # NAME.sl built at LEVEL with L2_IR_VERIFY=1 and run: repr-run, or "" after
 # a failed check that it did not build.
 word o3-run
-    with nm nmn l ln in
-        nm @ nmn @ ".sl" str_cat scratch-path
-        nm @ nmn @ "." str_cat l @ 1 + ln @ 1 - str_cat scratch-path
-        with p pn e en in
-            scratch l2s-in p @ pn @ cmd_arg "--no-cache" cmd_arg l @ ln @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg
-            "--temp-dir" cmd_arg p @ pn @ l @ ln @ str_cat ".t" str_cat cmd_arg
+    let nm nmn l ln in
+        nm nmn ".sl" str_cat scratch-path
+        nm nmn "." str_cat l 1 + ln 1 - str_cat scratch-path
+        let p pn e en in
+            scratch l2s-in p pn cmd_arg "--no-cache" cmd_arg l ln cmd_arg "-o" cmd_arg e en cmd_arg
+            "--temp-dir" cmd_arg p pn l ln str_cat ".t" str_cat cmd_arg
             "L2_IR_VERIFY" "1" cmd_env
             120000 cmd_timeout run
             code if
-                err 300 char-tail "" nm @ nmn @ " " str_cat l @ ln @ str_cat ": did not build" str_cat
+                err 300 char-tail "" nm nmn " " str_cat l ln str_cat ": did not build" str_cat
                 "the program builds" _l2t_streq
                 "" ret
             end
-            e @ en @ run-exe
+            e en run-exe
         end
     end
 end
 
 @timeout 600000
 test-each "random programs behave alike at -O2 and -O3 (its SSA form verified)" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
-    with shard in
+    let shard in
         seed 2 + mt_new dup py-use
         iterations 2 * for
             iterations 2 * r@ -
-            with i in
-                "o" i @ named sc-program
-                i @ shard @ 8 take-shard? if
+            let i in
+                "o" i named sc-program
+                i shard 8 take-shard? if
                     write-program
-                    "o" i @ named "-O2" o3-run
-                    dup if "o" i @ named "-O3" o3-run else "" end
-                    with a an b bn in
-                        a @ an @ b @ bn @ streq not an @ bn @ and and if
-                            b @ bn @ a @ an @ "o" i @ named ".sl: -O3 vs -O2" str_cat
+                    "o" i named "-O2" o3-run
+                    dup if "o" i named "-O3" o3-run else "" end
+                    let a an b bn in
+                        a an b bn streq not an bn and and if
+                            b bn a an "o" i named ".sl: -O3 vs -O2" str_cat
                             "the same status and output at -O2 and -O3" _l2t_streq
                         end
                     end
@@ -353,11 +353,11 @@ end
 # stderr when the status is not 0 or 1, or is 1 with no error (a new
 # string).
 word soup-report
-    with nm nmn in
-        nm @ nmn @ ".sl" str_cat scratch-path
-        with p pn in
-            scratch l2s-in p @ pn @ cmd_arg "--no-cache" cmd_arg "--no-artifact" cmd_arg
-            "--temp-dir" cmd_arg p @ pn @ ".t" str_cat cmd_arg 120000 cmd_timeout run
+    let nm nmn in
+        nm nmn ".sl" str_cat scratch-path
+        let p pn in
+            scratch l2s-in p pn cmd_arg "--no-cache" cmd_arg "--no-artifact" cmd_arg
+            "--temp-dir" cmd_arg p pn ".t" str_cat cmd_arg 120000 cmd_timeout run
         end
         256 strbuf_new "exit " +s rc +n
         0 err lines
@@ -381,17 +381,17 @@ end
 
 @timeout 600000
 test-each "random token soup gets the recorded diagnostics" ( 0 ) ( 1 ) ( 2 ) ( 3 )
-    with shard in
+    let shard in
         seed 1 + mt_new dup py-use
         iterations 3 * for
             iterations 3 * r@ -
-            with i in
-                "s" i @ named soup-program
-                i @ shard @ 4 take-shard? if
+            let i in
+                "s" i named soup-program
+                i shard 4 take-shard? if
                     write-program
-                    "s" i @ named soup-report
+                    "s" i named soup-report
                     2dup "(unexpected:" assert-not-contains
-                    i @ 3 recorded? if "soup s" i @ named 2swap fuzz-golden else str_free end
+                    i 3 recorded? if "soup s" i named 2swap fuzz-golden else str_free end
                 else str_free 2drop end
             end
         end
@@ -401,28 +401,28 @@ end
 
 @timeout 600000
 test-each "random nests of blocks: the recorded ones taken, and alike at -O0 and -O2" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 )
-    with shard in
+    let shard in
         seed 3 + mt_new dup py-use
         iterations 3 * for
             iterations 3 * r@ -
-            with i in
-                "b" i @ named blocks-program
-                i @ shard @ 6 take-shard? if
+            let i in
+                "b" i named blocks-program
+                i shard 6 take-shard? if
                     write-program
-                    "b" i @ named ".sl" str_cat scratch-path
-                    with p pn in
-                        scratch l2s-in p @ pn @ cmd_arg "--no-cache" cmd_arg "--no-artifact" cmd_arg
-                        "--temp-dir" cmd_arg p @ pn @ ".t" str_cat cmd_arg 120000 cmd_timeout run
+                    "b" i named ".sl" str_cat scratch-path
+                    let p pn in
+                        scratch l2s-in p pn cmd_arg "--no-cache" cmd_arg "--no-artifact" cmd_arg
+                        "--temp-dir" cmd_arg p pn ".t" str_cat cmd_arg 120000 cmd_timeout run
                     end
                     # (a program the generator's nest makes no valid one is
                     # refused, as recorded)
                     rc if
                         "exit " rc int>s str_cat
                     else
-                        "b" i @ named "-O0 -O2" behaviour str_free
+                        "b" i named "-O0 -O2" behaviour str_free
                         "takes"
                     end
-                    i @ 3 recorded? if "blocks b" i @ named 2swap fuzz-golden else 2drop end
+                    i 3 recorded? if "blocks b" i named 2swap fuzz-golden else 2drop end
                 else str_free 2drop end
             end
         end

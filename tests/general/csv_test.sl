@@ -12,6 +12,6 @@ word main
   "" csv_parse dup da_len puti cr csv_free
   "a;b;c\n" 59 csv_parse_sep show csv_free
   64 strbuf_new strlist_new "x" strlist_push "say \"hi\"" strlist_push "a,b" strlist_push "" strlist_push
-  with sb l in sb @ l @ csv_append_row l @ csv_append_row strbuf_str write_buf l @ strlist_free sb @ strbuf_free end
+  let sb l in sb l csv_append_row l csv_append_row strbuf_str write_buf l strlist_free sb strbuf_free end
   0
 end

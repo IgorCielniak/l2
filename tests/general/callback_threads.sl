@@ -42,12 +42,12 @@ callback void* started(void* arg)
 # A C thread starting another and joining it: its result plus the other's.
 word started_twice
     2 cells alloc
-    with n tid in
-        tid @ 0 started.cb n @ pthread_create drop
-        n @ sorted_spread
-        tid @ @ tid @ 8 + pthread_join drop
-        tid @ 8 + @ +
-        tid @ 2 cells free
+    let n tid in
+        tid 0 started.cb n pthread_create drop
+        n sorted_spread
+        tid @ tid 8 + pthread_join drop
+        tid 8 + @ +
+        tid 2 cells free
     end
 end
 callback void* started_twice(void* arg)
@@ -58,14 +58,14 @@ word main
     3 for dup thread_join puti cr thread_free end
     # C's threads: four at once, then one that starts another
     8 cells alloc
-    with ts in
-        4 for ts @ r@ 1 - 8 * + 0 started.cb r@ pthread_create drop end
-        4 for ts @ r@ 1 - 8 * + @ ts @ 32 + r@ 1 - 8 * + pthread_join drop end
-        4 for ts @ 32 + 4 r@ - 8 * + @ puti 32 putc end cr
-        ts @ 0 started_twice.cb 5 pthread_create drop
-        ts @ @ ts @ 8 + pthread_join drop
-        ts @ 8 + @ puti cr
-        ts @ 8 cells free
+    let ts in
+        4 for ts r@ 1 - 8 * + 0 started.cb r@ pthread_create drop end
+        4 for ts r@ 1 - 8 * + @ ts 32 + r@ 1 - 8 * + pthread_join drop end
+        4 for ts 32 + 4 r@ - 8 * + @ puti 32 putc end cr
+        ts 0 started_twice.cb 5 pthread_create drop
+        ts @ ts 8 + pthread_join drop
+        ts 8 + @ puti cr
+        ts 8 cells free
     end
     # and the main thread's own
     6 sorted_spread puti cr

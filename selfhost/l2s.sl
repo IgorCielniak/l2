@@ -74795,17 +74795,24 @@ end
 
 #oa-block-label? [*, addr:ptr | n:int] -> [* | flag:flag]
 # The name of a code block's label inside a word (L_ and a number in it:
-# L_ir3_7, L_if_end_4) or of a check's (L2DK, L2RC or L2RS and a number).
+# L_ir3_7, L_if_end_4; syscall_ or qcall_ and a number: qcall_5_done) or of
+# a check's (L2DK, L2DS, L2RC or L2RS and a number).
 word oa-block-label?
     with a n in
         n @ 3 < if 0 ret end
-        a @ c@ 'L' != if 0 ret end
-        a @ 1 + c@ '_' == if
-            n @ 2 - for a @ n @ + r@ - c@ is_digit? if 1 ret end end
-            0 ret
+        a @ c@ 'L' == if
+            a @ 1 + c@ '_' == if
+                n @ 2 - for a @ n @ + r@ - c@ is_digit? if 1 ret end end
+                0 ret
+            end
+            n @ 5 < if 0 ret end
+            a @ 4 "L2DK" s= a @ 4 "L2DS" s= or a @ 4 "L2RC" s= or a @ 4 "L2RS" s= or a @ 4 + c@ is_digit? and
+            ret
         end
-        n @ 5 < if 0 ret end
-        a @ 4 "L2DK" s= a @ 4 "L2RC" s= or a @ 4 "L2RS" s= or a @ 4 + c@ is_digit? and
+        n @ 7 < if 0 ret end
+        a @ 6 "qcall_" s= if a @ 6 + c@ is_digit? ret end
+        n @ 9 < if 0 ret end
+        a @ 8 "syscall_" s= if a @ 8 + c@ is_digit? else 0 end
     end
 end
 
@@ -81015,7 +81022,7 @@ word nm-drop
         "test ! -x /usr/bin/objcopy || /usr/bin/objcopy --wildcard '--strip-symbol=..@*' '--strip-symbol=[!_.]*.*'" tb-append
         " '--strip-symbol=_[!_]*.*' '--strip-symbol=__l2_[!p]*.*'" tb-append
         opt-debug @ not code on @ "global L" has-text? not and if
-            " '--strip-symbol=L_*[0-9]*' '--strip-symbol=L2DK[0-9]*' '--strip-symbol=L2R[CS][0-9]*'" tb-append
+            " '--strip-symbol=L_*[0-9]*' '--strip-symbol=L2D[KS][0-9]*' '--strip-symbol=L2R[CS][0-9]*' '--strip-symbol=qcall_[0-9]*' '--strip-symbol=syscall_[0-9]*'" tb-append
         end
         o @ on2 @ tb-quoted " >&2" tb-append
         ct-tb s @ + ct-tb-n @ s @ - sh-run drop

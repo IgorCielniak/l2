@@ -27441,7 +27441,8 @@ end
 #   - its native stack, l2s's data and return stacks (where the VM's calls
 #     nest: the native stack a coroutine library makes is small);
 #   - the VM's state (the compile-time data, return and loop stacks, the
-#     call stack, the places of calls: ctx-save's cells), its arrays in
+#     call stack: ctx-save's cells; not ct-locs, the places compiled
+#     code names, one table for them all), its arrays in
 #     the order of the VM's own (so their checks hold);
 #   - the native stacks it was called with: its data stack goes on from
 #     the native one (a value below its own is taken from there, its
@@ -27495,8 +27496,6 @@ inline word ctx-rec-at 0x2C01000 end
     mov [rdi + 40], rax
     mov rax, [rel l2s_vars + 0x968]
     mov [rdi + 48], rax
-    mov rax, [rel l2s_vars + 0x928]
-    mov [rdi + 56], rax
     mov rax, [rel l2s_vars + 0x930]
     mov [rdi + 64], rax
     mov rax, [rel l2s_vars + 0x938]
@@ -27515,8 +27514,6 @@ inline word ctx-rec-at 0x2C01000 end
     mov [rdi + 120], rax
     mov rax, [rel l2s_vars + 0x3370]
     mov [rdi + 128], rax
-    mov rax, [rel l2s_vars + 0x3378]
-    mov [rdi + 136], rax
 } ;
 
 #ctx-load [* | rec] -> [*]
@@ -27534,8 +27531,6 @@ inline word ctx-rec-at 0x2C01000 end
     mov [rel l2s_vars + 0x258], rax
     mov rax, [rdi + 48]
     mov [rel l2s_vars + 0x968], rax
-    mov rax, [rdi + 56]
-    mov [rel l2s_vars + 0x928], rax
     mov rax, [rdi + 64]
     mov [rel l2s_vars + 0x930], rax
     mov rax, [rdi + 72]
@@ -27554,8 +27549,6 @@ inline word ctx-rec-at 0x2C01000 end
     mov [rel l2s_vars + 0x3130], rax
     mov rax, [rdi + 128]
     mov [rel l2s_vars + 0x3370], rax
-    mov rax, [rdi + 136]
-    mov [rel l2s_vars + 0x3378], rax
 } ;
 
 #ctx-outer-rec [*] -> [* | rec]
@@ -27798,10 +27791,10 @@ word ctx-enter
                 with a in
                     c @ 16 + a @ ! c @ 24 + a @ !
                     c @ 32 + a @ 0x200000 + ! c @ 40 + a @ 0x400000 + !
-                    c @ 48 + 0 ! c @ 56 + 0 ! c @ 64 + loc @ ! c @ 72 + 0 !
+                    c @ 48 + 0 ! c @ 64 + loc @ ! c @ 72 + 0 !
                     c @ 80 + 0 ! c @ 88 + 0 ! c @ 96 + calls @ !
                     c @ 104 + a @ ! c @ 112 + a @ 0x200000 + ! c @ 120 + a @ 0x400000 + !
-                    c @ 128 + a @ 0x600000 + ! c @ 136 + a @ 0x800000 + !
+                    c @ 128 + a @ 0x600000 + !
                 end
             end
             c @ ctx-load ctx-cur c @ ! ctx-vacant 0 !

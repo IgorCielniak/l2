@@ -42,7 +42,7 @@ import ./request.sl
 import ./files.sl
 import ./pages.sl
 
-kind Socket int
+kind Socket Fd
 
 # ---------------------------------------------------------------------------
 #  The server and its connections

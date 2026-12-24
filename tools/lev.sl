@@ -18389,7 +18389,7 @@ word term-start
             cmd rows cols pty_spawn
             let pid fd in
                 cmd cmd_free
-                pid 0 == if "cannot start the program: " fd strerror str_cat say-err-str ret end
+                pid 0 == if "cannot start the program: " fd as int strerror str_cat say-err-str ret end
                 tb_new buf-new
                 Term.size halloc dup Term.size 0 memset
                 with b t in
@@ -19592,7 +19592,7 @@ end
 word mode-km
     let a n in
         g_umodes @ a n smap_get rot drop if ret end
-        drop "no mode " a n str_cat throw_msg 0
+        drop "no mode " a n str_cat throw_msg
     end
 end
 

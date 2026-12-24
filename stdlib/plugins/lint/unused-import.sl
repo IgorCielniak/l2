@@ -3,7 +3,8 @@
 #   l2s -W unused-import app.sl
 #
 # Of the files the import reads (it and what it imports) the file names no
-# word, struct or enum.
+# word, struct or enum.  A file that defines none itself is there for its
+# imports: nothing is said of it.
 
 import ../../core.sl
 
@@ -18,6 +19,7 @@ word run
                     g "own?" map-get drop g "resolved" map-get drop nil? not and if
                         g "file" map-get drop
                         let f in
+                            names f map-has? not if continue end
                             words f map-has? not if words f f ct-file-words map-set drop end
                             edges g "resolved" map-get drop reached words f map-get drop names import-used? not if
                                 "unused-import"

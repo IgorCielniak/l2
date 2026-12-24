@@ -173,7 +173,7 @@ word pg-emitted
     end
 end
 
-#pg-limit [*, name-addr, name-n | rounds] -> (does not return)
+#pg-limit [*, name-addr, name-n | rounds] -> [*]
 # A phase's handlers go on changing the program.
 word pg-limit
     ct-tb-n @
@@ -188,7 +188,7 @@ word pg-limit
         end
         fail
     end
-end
+end noreturn
 
 #pg-publish [*, phase | payload] -> [*]
 # The phase's event.
@@ -411,7 +411,7 @@ word pg-rep-names
     end
 end
 
-#pg-body-limit [*] -> (does not return)
+#pg-body-limit [*] -> [*]
 # program.checked's handlers go on replacing bodies.
 word pg-body-limit
     ct-tb-n @
@@ -420,7 +420,7 @@ word pg-body-limit
         pg-rep-names
         s tb-take str-text 0 0 0 0 fail-at
     end
-end
+end noreturn
 
 #program-emitted [*] -> [*]
 # program.emitted {words, bytes, last}, once the code nothing reaches is
@@ -546,16 +546,16 @@ word pm-note-made
         let w in
             w if e w pm-note-word ret end
         end
-        gen-at @ if tok @ gen-at 24 + @ >= tok @ gen-at 32 + @ < and else 0 end if
-            gen-at @ in-cimp? if ret end
+        gen-at GenAt.at@ if tok @ gen-at GenAt.start@ >= tok @ gen-at GenAt.end@ < and else 0 end if
+            gen-at GenAt.at@ in-cimp? if ret end
             # (struct, cstruct or cunion: the word before the name)
-            gen-at @ 1 -
+            gen-at GenAt.at@ 1 -
             with q in
                 while q @ c@ c-space? do q q @ 1 - ! end
                 q @ 1 +
                 let qe in
                     while q @ 1 - c@ dup 0 != swap c-space? not and do q q @ 1 - ! end
-                    e q @ qe q @ - gen-at 8 + @ gen-at 16 + @ q @ col-of pm-note-add
+                    e q @ qe q @ - gen-at GenAt.file@ gen-at GenAt.line@ q @ col-of pm-note-add
                 end
             end
             ret
@@ -914,17 +914,17 @@ word pm-put-const
     let m k kn v ok in m k kn ok if 0 v else 7 0 end map-sput end
 end
 
-#pm-field [* | field] -> [* | map]
+#pm-field [* | field:FieldRec] -> [* | map]
 # A struct's field {name offset size count type}, count 1 when it is no
 # array.
 word pm-field
     map-make
-    let f m in
-        m "name" 1 f @ f 8 + @ ct-str map-sput
-        m "offset" 0 f 16 + @ map-sput
+    let f:FieldRec m in
+        m "name" 1 f.name@ f.name_len@ ct-str map-sput
+        m "offset" 0 f.off@ map-sput
         m "size" 0 f sf-size map-sput
-        m "count" 0 f 40 + @ dup 0 < if drop 1 end map-sput
-        m "type" 1 f 56 + @ f 64 + @ ct-str map-sput
+        m "count" 0 f.count@ dup 0 < if drop 1 end map-sput
+        m "type" 1 f.type@ f.type_len@ ct-str map-sput
         m
     end
 end
@@ -933,14 +933,14 @@ end
 # A struct's map.
 word pm-struct-map
     sr-ent map-make list-make
-    let s m l in
-        m "name" 1 s @ s 8 + @ ct-str map-sput
-        s 32 + @ sr-form-name let fa fn in m "form" 1 fa fn ct-str map-sput end
-        m "size" 0 s 16 + @ map-sput
-        m "align" 0 s 24 + @ map-sput
-        m "file" s 64 + @ if 1 s 64 + @ file-abs-path else 7 0 end map-sput
-        m "line" 0 s 72 + @ map-sput
-        s 48 + @ for i in l 8 s 40 + @ i + sf-ent pm-field list-push end
+    let s:StructRec m l in
+        m "name" 1 s.name@ s.name_len@ ct-str map-sput
+        s.form@ sr-form-name let fa fn in m "form" 1 fa fn ct-str map-sput end
+        m "size" 0 s.bytes@ map-sput
+        m "align" 0 s.align@ map-sput
+        m "file" s.file@ if 1 s.file@ file-abs-path else 7 0 end map-sput
+        m "line" 0 s.line@ map-sput
+        s.count@ for i in l 8 s.first@ i + sf-ent pm-field list-push end
         m "fields" 2 l map-sput
         m
     end
@@ -1013,11 +1013,11 @@ end
 # The record is of one of enum.sl's variants.
 word pm-variant?
     sr-ent
-    let s in
-        s 32 + @ 3 != if 0 ret end
+    let s:StructRec in
+        s.form@ 3 != if 0 ret end
         ct-tb-n @
         let b in
-            "enum.type:" tb-append s @ s 8 + @ tb-append
+            "enum.type:" tb-append s.name@ s.name_len@ tb-append
             b tb-take str-text
         end
         let ka kn in pm-store ka kn pm-get 0 != end
@@ -1333,7 +1333,7 @@ word plg-see
     end
 end
 
-#plg-unfound [* | name] -> (does not return)
+#plg-unfound [* | name] -> [*]
 word plg-unfound
     ct-tb-n @
     let nm s in
@@ -1349,7 +1349,7 @@ word plg-unfound
         plg-meta @ if '\n' tb-byte 2 ct-tb s + ct-tb-n @ s - write-all 1 exit end
         s tb-take str-text fail
     end
-end
+end noreturn
 
 #plg-find [* | name] -> [* | path]
 # The plugin's file (plg-meta: the metaprogram's), an error when there is
@@ -2253,9 +2253,9 @@ word cpop-place
         elif k 11 == if
             v lw-rec let r in r 8 + @ r 32 + @ r lw-col 4 ret end
         elif k 8 == if
-            v "file" map-lookup drop
-            # (or an origin, as ct-def-place gives)
+            # (an origin, as ct-def-place gives)
             v "start_line" map-lookup nip nip if v v "path" map-lookup drop origin-place ret end
+            v "file" map-lookup drop
             let fk fp in
                 # (a node's: its token's)
                 fk 1 != if
@@ -2497,7 +2497,7 @@ end
 word b-made-by
     "ct-def-made-by" md-reader pm-makers
     let e in
-        e lw-rec dup @ swap 56 + @ == if 7 0 cpush ret end
+        e def-made? not if 7 0 cpush ret end
         e pm-made dup if pm-made-by else drop map-make end
         let m in
             m "named?" 0 e lint-named-by-hand? map-sput

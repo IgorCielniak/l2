@@ -3007,7 +3007,7 @@ word header-text
         g_tab @ tab-total strbuf_append_int
         " entries" strbuf_append
         g_tab @ tab-input tui_input_text dup 0 > if
-            2swap "  /" strbuf_append 2swap strbuf_append
+            rot "  /" strbuf_append -rot strbuf_append
         else
             2drop
         end
@@ -3061,7 +3061,7 @@ word status-text
         t @ T_LIB == if
             i @ E_FILE ent file-rel strbuf_append 58 strbuf_append_char i @ E_LINE ent strbuf_append_int
             i @ E_DESC ent-str 2dup 10 index_of_byte dup 0 >= if nip else drop end
-            dup 0 > if 2swap "  " strbuf_append 2swap strbuf_append else 2drop end
+            dup 0 > if rot "  " strbuf_append -rot strbuf_append else 2drop end
         end
         t @ T_LANG == if i @ LE_SUM lang-str strbuf_append end
         t @ T_CT == if

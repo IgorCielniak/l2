@@ -200,16 +200,16 @@ word ov-define
         ct-tb-n @
         let s in "__l2_ov_" tb-append k tb-dec "_" tb-append n tb-dec s tb-take str-text rc-name end
         tok @ tok-len @
-        let p a len ot otn in
+        let p:Entry a len ot otn in
             tok a ! tok-len len !
             add-word
             tok ot ! tok-len otn !
-            let e in
+            let e:Entry in
                 # (its body to copy, kind, seen, flags, :asm text)
-                p 16 + @ if e 16 + p 16 + @ p 24 + @ n ov-text 8 + ! e 24 + p 24 + @ ! end
-                e 32 + p 32 + @ ! e 40 + p 40 + @ ! e 48 + p 48 + @ ! e 56 + p 56 + @ !
-                e 80 + 1 ! e 104 + p 104 + @ ! e 112 + p 112 + @ !
-                e 120 + p 120 + @ str-text n ov-text !
+                p.asm@ if p.asm@ p.asm_len@ n ov-text 8 + e.asm! p.asm_len@ e.asm_len! end
+                p.kind@ e.kind! p.body@ e.body! p.body_n@ e.body_n! p.body_x@ e.body_x!
+                1 e.seen! p.ct@ e.ct! p.flags@ e.flags!
+                p.asmtext@ str-text n ov-text e.asmtext!
                 p ad-rec
                 let r in
                     ad-size halloc
@@ -226,7 +226,7 @@ word ov-define
     end
 end
 
-#ov-op [*, entry, i:int | op] -> [*]
+#ov-op [*, entry:Entry, i:int | op] -> [*]
 # Op i of the definition: a call of a word checked made one of its site's.
 word ov-op
     dup rc-callee ov-word
@@ -251,11 +251,11 @@ word ov-apply
     let top i in
         while i top < do
             i 128 * dict +
-            let e in
-                e rc-rec dup @ swap 8 + @
+            let e:Entry in
+                e rc-rec dup CodeOps.at@ swap CodeOps.count@
                 let p n in
                     n 0 != if opt-lib @ if 1 else reached i + c@ end else 0 end
-                    e 112 + @ 16 band 0 == and
+                    e.flags@ 16 band 0 == and
                     if e ov-wraps? not else 0 end if
                         0
                         let j in

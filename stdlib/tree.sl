@@ -14,7 +14,7 @@
 #
 # ct-def-tree gives a word's body as a list of nodes, maps with op, token,
 # line, column and, by what they are, name, def, value, names, children,
-# parts and end (docs/reference.md, "Bodies as trees, and
+# parts and end (docs/reference/compilation.md, "Bodies as trees, and
 # new bodies").  The lists are the
 # tree's own: a node replaced in one (list-set) is replaced in the tree,
 # which ct-def-replace then writes as the word's new body.

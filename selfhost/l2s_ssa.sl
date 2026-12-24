@@ -7,14 +7,13 @@
 # calls, and the structures it reads (Word, Definition, Op, EmitContext
 # ...) made from l2s's dictionary and ops.
 #
-# The memory model of the translated code: every scalar is a cell (8
-# bytes, a char 1), a struct a field per cell; scalar locals are a with
-# frame's cells, struct and array locals are on a stack of their own
-# (cstk), globals in a block of memory (cglob).  A 32-bit int is kept
-# sign-extended in its cell (sx32 where C narrows).  The structs the
-# translation laid out as C does (PACKED_STRUCTS: the form's values, made
-# by the million) hold their ints in 4 bytes and their bools in 1, read
-# and written by ci32@, cu32@ and ci32!.
+# The memory model of l2s_ssa_c.sl, as it was translated: scalar locals are
+# let names, a cell each; a word's struct and array locals are its frame
+# (struct NAMEFrame, fr in the word) on a stack of their own (cstk), which
+# each way out of the word gives back; globals are in a block of memory
+# (cglob).  A 32-bit int is kept sign-extended in its cell (sx32 where C
+# narrows).  The structs made by the million (IrValue, IrBlock, IrEdge ...)
+# hold their ints in 4 bytes and their flags in 1.
 
 inline :asm cstk [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3400] } ;       # the struct and array locals' stack (its top)
 inline :asm cglob [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3408] } ;      # the translated code's globals
@@ -103,6 +102,11 @@ end
 struct CovText              # the points of an op (--coverage)
     field text ptr          # 0: none
     field after flag        # it goes after the op
+end
+
+struct KeySlot              # a line's text, hashed, and how often it was met
+    field hash int
+    field seen int
 end
 
 struct FileKeys             # the keys of a file's lines (g_ir_pk)
@@ -2089,7 +2093,7 @@ word line-keys-make
         let h0 p e n in
             p while dup e < do dup c@ '\n' == if n 1 + n! end 1 + end drop
             16 while dup n 2 * < do 2 * end
-            n 1 + 8 * c-zalloc over 16 * c-zalloc 1
+            n 1 + 8 * c-zalloc over KeySlot.size * c-zalloc 1
             let cap keys tab ln in
                 keys n !
                 while ln n <= do
@@ -2098,9 +2102,9 @@ word line-keys-make
                         h0 p q trim-span over - fnv-bytes
                         let h in
                             h dup 29 shr bxor cap 1 - band
-                            while dup 16 * tab + dup 8 + @ 0 != swap @ h != and do 1 + cap 1 - band end
-                            16 * tab + dup h !
-                            8 + dup @ 1 + tuck !
+                            while dup tab swap KeySlot.[] dup KeySlot.seen@ 0 != swap KeySlot.hash@ h != and do 1 + cap 1 - band end
+                            tab swap KeySlot.[] dup h KeySlot.hash!
+                            dup KeySlot.seen@ 1 + tuck KeySlot.seen!
                             h swap 0x9e3779b97f4a7c15 * bxor
                             dup 32 shr bxor 0xd6e8feb86659fd93 * dup 32 shr bxor
                             0x3fffffffffffffff band 1 bor
@@ -2628,7 +2632,7 @@ end
 
 #ssa-decl-ra [* | rec:AsmDecl] -> [* | ra:IrAsmRegs]
 # A call of an :asm word that declares its operands, as the form's copies of
-# :asm bodies are (ir_asm_regs_read's record): its body copied in (ad-mid)
+# :asm bodies are (ir_asm_regs_read's record): its body copied in (mid)
 # when it may be, else wr_NAME called; the inputs in their registers, at most
 # 6, one new value left (0: not so; kept in the record).
 word ssa-decl-ra
@@ -2647,7 +2651,7 @@ word ssa-decl-ra
             0 0
             let k c in
                 while k r.nins@ < do
-                    r k ad-in
+                    k r.ins[]
                     let it:OperandIn in
                         it.reg@ 0 >= if
                             c 6 >= if ra c-free 0 ret end
@@ -2663,7 +2667,7 @@ word ssa-decl-ra
                 c ra.nargs!
                 0 k! 0 c!
                 while k r.nouts@ < do
-                    r k ad-out
+                    k r.outs[]
                     let it:OperandOut in
                         it.input@ 0 >= if
                             k it.input@ ra.out_from![]
@@ -2714,8 +2718,8 @@ word ssa-decl-call
         AsmDefinition.l2s_entry@ dup 0 == if drop 0 ret end
         ad-rec dup 0 == if drop 0 ret end
         dup ssa-decl-ra dup 0 == if 2drop 0 ret end
-        let r ra in
-            b ra r ad-nin @ r ad-nout @ ir_rasm
+        let r:AsmDecl ra in
+            b ra r.nins@ r.nouts@ ir_rasm
             1
         end
     end
@@ -3068,7 +3072,7 @@ word c-emit_extern 2drop end
 word c-emit_extern_call
     let ctx:EmitContext bld w:Word in
         w.l2s_entry@
-        dup Entry.body@ 16 + @ if
+        dup Entry.body@ ExternSig.variadic@ if
             lit-end on @ ! lit-at on @ ! lit-val ctx.pending_va@ !
         end
         on @ swap put-extern-call

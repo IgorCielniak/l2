@@ -1,6 +1,6 @@
 # state_machine - a compile-time DSL: state machines compiled to tables
 #
-#   ./build/l2c examples/state_machine.sl -o state_machine
+#   l2s examples/state_machine.sl -o state_machine
 #   ./state_machine
 #
 # `machine NAME ... end` describes a finite state machine over bytes:

@@ -1,0 +1,378 @@
+# User-defined modifiers
+
+Modifiers of your own, such as `inline` and `must-use` are. (Part of the [language
+reference](README.md).)
+
+- [`modifiers.sl`](#modifierssl)
+- [Worked examples](#worked-examples)
+
+A modifier of your own is a name written next to a definition, as `inline` or
+`noinline` are, whose handler runs at compile time with the definition's handle.
+`ct-modifier-define [*, name, handler, place | kinds]` makes one: `handler` names
+a compile-only word `[* | handle] -> [*]`; `place` is `"prefix"` (written before
+`word` or `:asm`, as `inline` is), `"suffix"` (after the definition's `end` or
+`;`, as `noinline` is) or `"both"`; `kinds` is a list of `"word"` and `":asm"`,
+or nil for both. A modifier name at the top level is the modifier; anywhere else
+it is an ordinary call of whatever has that name (and so is one that is only a
+suffix, not on the line of a definition's end, when a word has its name). Its arguments, if any, follow
+it, and its handler reads them with the parser words (`next-token`, ...).
+
+A suffix handler runs when it is read, the definition just before it complete. A
+prefix handler runs before its definition is read: what it changes is applied
+when the definition is complete, and the handle cannot be read before then; a
+word it names with `ct-modifier-later` runs with the handle once it is. Modifiers
+run in the order they are written. A modifier that is not followed by (prefix) or
+does not follow (suffix) a definition is `definition-modifier-invalid`, as is one
+used on a kind it does not take.
+
+What the handler can do with the handle:
+
+| Word | Effect |
+|---|---|
+| `ct-def-name`, `ct-def-kind` | its name; `"word"` or `":asm"` |
+| `ct-def-place` | where it is: a source origin (`source-origin-start-line`, ...) |
+| `ct-def-tokens` | a word's body (a Syntax value without `word NAME` and `end`); nil for `:asm`. In a file imported `as` a name, its names with that name before them |
+| `ct-def-effect` | `[* \| h] -> [*, in \| out]`: its stack effect's counts, nil nil when it has none |
+| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`, `takes-format`, `immediate`, `compile-only`, `runtime-only`) is set |
+| `ct-def-set-flag` | `[*, h, flag \| on] -> [*]`: sets or clears a flag |
+| `ct-def-set-priority`, `ct-def-rename` | `[*, h \| n]`, `[*, h \| name]` |
+| `ct-def-set-effect` | `[*, h, in \| out] -> [*]`: the effect the stack check takes for it |
+| `ct-def-set-body` | `[*, h \| body] -> [*]`: a new body (a string or Syntax) |
+| `ct-def-wrap` | `[*, h, before \| after] -> [*]`: `before` runs first, `after` wherever the body is left (its end, `ret`, `?ret`, `break`, a throw), as a `defer` (so it leaves the stack as it found it) |
+| `ct-def-tag`, `ct-tags-of` | `[*, h, tag \| value] -> [*]` tags it; a map of its tags |
+| `ct-defs-tagged` | `[* \| tag] -> [* \| list]`: the handles of the definitions with the tag, in order |
+| `ct-modifier-error`, `ct-modifier-warning` | an error or a warning (`warning-modifier`) at the modifier |
+| `ct-modifier-name`, `ct-modifier-place` | the running modifier's name, and `"prefix"` or `"suffix"` |
+
+A handler can also define words (`ct-definition-register-source`, `emit`: read after
+the definition's last modifier) and subscribe to compiler events (`ct-event-subscribe`). A program with no modifier of its
+own pays nothing for them.
+
+```l2
+import stdlib.sl
+
+#traced-h [* | h] -> [*]
+# "> NAME" printed when the word starts, "< NAME" wherever it is left.
+word traced-h
+  dup ct-def-name
+  let h name in
+    h "\"> " name string-append "\" puts" string-append
+    "\"< " name string-append "\" puts" string-append ct-def-wrap
+  end
+end
+compile-only
+#leaf-do [* | h] -> [*]
+# A warning when the word's body has more than 3 tokens.
+word leaf-do
+  ct-def-tokens syntax-length 3 > if "not a leaf: too long" ct-modifier-warning end
+end
+compile-only
+#leaf-h [* | h] -> [*]
+# leaf-do run once the definition is read (at once after it, later before it).
+word leaf-h "leaf-do" ct-modifier-later end
+compile-only
+word defs
+  "traced" "traced-h" "suffix" nil ct-modifier-define
+  "leaf" "leaf-h" "both" list-new "word" list-append ct-modifier-define
+end
+compile-only
+compile-time defs
+
+word half 2 / end leaf traced
+leaf
+word first dup 0 < if drop 0 ret end 1 + end traced
+
+word main
+  10 half puti cr
+  -5 first puti cr
+  0
+end
+```
+
+```output
+> half
+< half
+5
+> first
+< first
+0
+```
+
+`first` is left at its `ret`, and the wrap's `after` runs there too. `leaf` is
+written as a suffix (on the line of `half`'s `end`) and as a prefix (on a line of
+its own before `first`); the second warns, `warning[warning-modifier]: not a leaf:
+too long`, at the modifier. Its handler reads the body in `leaf-do`, which
+`ct-modifier-later` runs at once after a definition and once the definition is
+read before one.
+
+## `modifiers.sl`
+
+`import modifiers.sl` gives modifiers made with the API, and words that make more
+(each written before a definition or after its end):
+
+| Modifier or word | Effect |
+|---|---|
+| `tag KEY VALUE` | tags the definition (`ct-tags-of`, `ct-defs-tagged`); VALUE is a string's text, an integer or a word |
+| `hot` | inline at every call (made by `flags-modifier`) |
+| `traced`, `timed` | `> NAME` and `< NAME` on stderr where the word starts and is left; `NAME: N ns` on stderr each time it is left |
+| `leaf`, `nosys` | an error (`definition-modifier-error`) when the word calls a word that is not inline or `:asm`; when a chain of its calls reaches a `syscall` |
+| `flags-modifier [*, name \| flags]` | a modifier setting the flags (space-separated) |
+| `wrap-modifier [*, name, before \| after]` | a modifier wrapping words in the two texts (strings or nil; `{name}` is the word's name) |
+| `check-modifier [*, name \| checker]` | a modifier running the word `checker [* \| handle] -> [*]` on the definition once it is read; it reports with `ct-modifier-error` or `ct-modifier-warning` |
+
+`import modifiers_builtin.sl` (imported by nothing else) makes the built-in
+modifiers (`inline`, `preserve`, `priority`, `noinline`, `noreturn`,
+`returns-twice`, `must-use`, `pure`, `wrapping`, `takes-format`, `immediate`, `compile-only`, `runtime-only`, `runtime`) ones
+written with the API, as `control.sl` writes `if` and the loops: a program builds
+to the same code with the same messages either way
+(`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so).
+
+## Worked examples
+
+Each is a whole program. `test` tags words, and compile-time code after them
+defines a word calling each:
+
+```l2
+import stdlib.sl
+
+#test-h [* | h] -> [*]
+# test: the word ([*] -> [* | flag]) is one of the tests run-tests runs.
+word test-h "test" 1 ct-def-tag end
+compile-only
+word defs "test" "test-h" "suffix" list-new "word" list-append ct-modifier-define end
+compile-only
+compile-time defs
+
+word adds 1 2 + 3 == end test
+word subtracts 5 3 - 3 == end test
+
+#gen-run-tests [*] -> [*]
+# Defines run-tests: each test's name with "ok" or "FAIL".
+word gen-run-tests
+  "test" ct-defs-tagged "word run-tests\n"
+  let tests src in
+    tests list-length for
+      tests tests list-length r@ - list-get ct-def-name
+      let n in
+        src n string-append " if \"" string-append n string-append " ok\" else \"" string-append
+        n string-append " FAIL\" end puts\n" string-append src!
+      end
+    end
+    src "end\n" string-append ct-definition-register-source drop
+  end
+end
+compile-only
+compile-time gen-run-tests
+
+word main run-tests 0 end
+```
+
+```output
+adds ok
+subtracts FAIL
+```
+
+`export "CNAME"` names the word CNAME too, kept even when nothing calls it; with
+`--artifact shared --c-abi`, the library's header has `l2_CNAME`:
+
+```l2
+import stdlib.sl
+
+#string-arg [*] -> [* | text]
+# The next token, a string literal: its text.
+word string-arg
+  ct-parser-consume dup token-lexeme string-length 1 - 1 swap token-slice token-lexeme
+end
+compile-only
+
+#export-h [* | h] -> [*]
+# export "CNAME": the word is also CNAME, kept in a program or library
+# even when nothing calls it (--c-abi gives it the C function l2_CNAME).
+word export-h
+  string-arg
+  let h c in
+    "preserve word " c string-append " " string-append h ct-def-name string-append " end\n" string-append
+    ct-definition-register-source drop
+  end
+end
+compile-only
+word defs "export" "export-h" "suffix" list-new "word" list-append ct-modifier-define end
+compile-only
+compile-time defs
+
+word add-two + end export "sum2"
+
+word main 2 3 sum2 puti cr 0 end
+```
+
+```output
+5
+```
+
+`command "NAME"` collects words under names, and `dispatch` runs one:
+
+```l2
+import stdlib.sl
+
+#command-h [* | h] -> [*]
+# command "NAME": the word runs when dispatch is given NAME.
+word command-h
+  ct-parser-consume token-lexeme "command" swap ct-def-tag
+end
+compile-only
+word defs "command" "command-h" "suffix" list-new "word" list-append ct-modifier-define end
+compile-only
+compile-time defs
+
+word greet "hello" puts end command "hi"
+word leave "bye" puts end command "bye"
+
+#gen-dispatch [*] -> [*]
+# Defines dispatch [*, addr | len] -> [*]: the command's word run, or
+# "unknown command" printed.
+word gen-dispatch
+  "command" ct-defs-tagged "word dispatch\n"
+  let cmds src in
+    cmds list-length for
+      cmds cmds list-length r@ - list-get
+      let h in
+        src "  2dup " string-append h ct-tags-of "command" map-get drop string-append
+        " streq if 2drop " string-append h ct-def-name string-append " ret end\n" string-append src!
+      end
+    end
+    src "  2drop \"unknown command\" puts\nend\n" string-append ct-definition-register-source drop
+  end
+end
+compile-only
+compile-time gen-dispatch
+
+word main
+  "hi" dispatch
+  "bye" dispatch
+  "help" dispatch
+  0
+end
+```
+
+```output
+hello
+bye
+unknown command
+```
+
+`memoize` renames the word and defines one of its name that looks a table up
+first. The raw word's own calls of `fib` are calls of the new one (a call is of
+the name's definition when the program is written out), so `fib` runs 41 times
+for `40 fib`:
+
+```l2
+import stdlib.sl
+import gvars.sl
+
+#memoize-h [* | h] -> [*]
+# memoize: a word [* | n] -> [* | r] keeps its results for n 0..1023 in a
+# table; the word is renamed NAME-raw, and NAME looks the table up first.
+word memoize-h
+  dup ct-def-name
+  let h n in
+    h n "-raw" string-append ct-def-rename
+    "sized_global " n string-append "-memo 8192\n" string-append
+    "word " string-append n string-append "\n" string-append
+    "  dup 0 >= over 1024 < and if\n" string-append
+    "    dup 8 * " string-append n string-append "-memo + @ dup if nip 1 - ret end drop\n" string-append
+    "    dup " string-append n string-append "-raw tuck 1 + swap 8 * " string-append n string-append "-memo + swap !\n" string-append
+    "    ret\n  end\n  " string-append n string-append "-raw\nend\n" string-append
+    "(memoize)" ct-tokenizer-run ct-parser-inject
+  end
+end
+compile-only
+word defs "memoize" "memoize-h" "suffix" list-new "word" list-append ct-modifier-define end
+compile-only
+compile-time defs
+
+global calls
+
+#fib [* | n] -> [* | fib(n)]
+word fib 1 calls+! dup 2 < if ret end dup 1 - fib swap 2 - fib + end memoize
+
+word main
+  40 fib puti cr
+  calls @ puti cr
+  0
+end
+```
+
+```output
+102334155
+41
+```
+
+`traced` here is made by `wrap-modifier`, printing on stdout (modifiers.sl's
+prints on stderr); defining a modifier's name again replaces it:
+
+```l2
+import stdlib.sl
+import modifiers.sl
+
+#defs [*] -> [*]
+word defs
+  "traced" "\"> {name}\" puts" "\"< {name}\" puts" wrap-modifier
+end
+compile-only
+compile-time defs
+
+#clamp [* | n] -> [* | m]
+word clamp dup 9 > if drop 9 ret end end traced
+
+word main
+  12 clamp puti cr
+  3 clamp puti cr
+  0
+end
+```
+
+```output
+> clamp
+< clamp
+9
+> clamp
+< clamp
+3
+```
+
+`deprecated "TEXT"` renames the word and defines an immediate word of its name
+that warns at each use (`ct-parser-warning`, at the parser's input) and compiles
+a call of the renamed one: here `warning[ct-warning-raised]: old-add is
+deprecated: use +` at `old-add` in `main`:
+
+```l2
+import stdlib.sl
+
+#deprecated-h [* | h] -> [*]
+# deprecated "TEXT": each use of the word warns "NAME is deprecated: TEXT".
+word deprecated-h
+  ct-parser-consume token-lexeme
+  let h text in
+    h ct-def-name
+    let n in
+      h n "-old" string-append ct-def-rename
+      "word " n string-append " \"" string-append n string-append " is deprecated: \" " string-append
+      text string-append " string-append ct-parser-warning `" string-append n string-append
+      "-old` emit end\nimmediate compile-only\n" string-append
+      ct-definition-register-source drop
+    end
+  end
+end
+compile-only
+word defs "deprecated" "deprecated-h" "suffix" list-new "word" list-append ct-modifier-define end
+compile-only
+compile-time defs
+
+word old-add + end deprecated "use +"
+
+word main 2 3 old-add puti cr 0 end
+```
+
+```output
+5
+```

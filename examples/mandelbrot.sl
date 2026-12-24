@@ -1,6 +1,6 @@
 # mandelbrot - the Mandelbrot set in ASCII, computed with doubles
 #
-#   ./build/l2c examples/mandelbrot.sl -o mandelbrot
+#   l2s examples/mandelbrot.sl -o mandelbrot
 #   ./mandelbrot
 #
 # For each character cell the point c = x + yi of the plane is iterated as

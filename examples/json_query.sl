@@ -1,6 +1,6 @@
 # json_query - pretty-print JSON from stdin, then look up paths in it
 #
-#   ./build/l2c examples/json_query.sl -o json_query
+#   l2s examples/json_query.sl -o json_query
 #   ./json_query < config.json                       # the document, indented
 #   ./json_query name servers.0.host servers.# < config.json
 #

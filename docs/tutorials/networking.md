@@ -315,7 +315,8 @@ When an answer takes long, other clients have to wait. L2 has three ways to do b
 
 - a thread for each client, or a few that share the work: [threads.md](threads.md);
 - `async.sl`, where each client is a cooperative task that waits without stopping the
-  others: `examples/http_server_async.sl`;
+  others: `examples/http_server_async.sl` shows only that, `examples/serve/` is a whole file
+  server;
 - `evloop.sl`, which calls you when a descriptor is ready: [systems.md](systems.md#an-event-loop).
 
 ## Exercises

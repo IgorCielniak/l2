@@ -4,7 +4,7 @@ A macro is a small L2 program that the compiler runs while it reads your source.
 It takes its arguments from the tokens after its name, builds code out of them,
 and `emit`s it; the emitted code takes the place of the macro call. This tutorial
 builds up from a one-line macro to macros that loop over their input and define
-words. The [language reference](../reference.md#quotations-and-macros) has the
+words. The [language reference](../reference/macros.md) has the
 rules in short; `selfhost/l2s --docs` lists every compile-time word used here.
 
 ## A first macro

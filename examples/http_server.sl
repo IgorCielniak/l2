@@ -1,6 +1,6 @@
 # A small HTTP/1.1 server written in plain L2 on raw Linux syscalls.
 #
-#   build/l2c examples/http_server.sl -o http_server
+#   l2s examples/http_server.sl -o http_server
 #   ./http_server            # listens on 127.0.0.1:8080
 #   ./http_server 9000       # or on another port
 #
@@ -15,7 +15,9 @@
 # HEAD gets the same headers as GET without the body; other methods get 405.
 #
 # One connection is handled at a time; every response closes the connection.
-# Sockets come from stdlib/net.sl, requests and responses from libs/http.sl.
+# This is the short version, to read first: http_server_async.sl answers many
+# clients at once, and serve/ is a server to use.
+# Sockets come from stdlib/net.sl, requests and responses from stdlib/http.sl.
 
 import stdlib.sl
 import gvars.sl

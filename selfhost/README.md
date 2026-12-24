@@ -8,7 +8,7 @@ no `nasm`, and `ld` only when a program calls C or is a library). The optimizer
 (`-O0` to `-O3`, the last with an SSA form), the compile-time machinery (macros,
 immediate words, rewrites, events), the checks and the diagnostics are all in it.
 `l2s --help` lists its options and `l2s --help OPTION` explains one; the language is
-in [docs/reference.md](../docs/reference.md).
+in [the language reference](../docs/reference/README.md).
 
 A checkout builds l2s from its seed (see [Building](#building)): no other compiler is
 needed. The test suite and the tools run through it ([Tests](#tests)), and its
@@ -209,7 +209,7 @@ of l2s's own; its values are integers, strings, lists, maps, tokens, Syntax and
 source cursors, and it has the compile-time built-ins of the language (strings,
 lists, maps, tokens, `emit`, the parser, the definitions and macros as values,
 control frames, rewrites, language packs, events; see
-[docs/compile_time_reference.txt](../docs/compile_time_reference.txt)). `:asm`
+[the compile-time API](../docs/reference/compile_time_api.md)). `:asm`
 words (and `syscall`) run natively: assembled the first time they run into memory
 of l2s's own, by the own assembler (an instruction it rejects is an error naming
 it).

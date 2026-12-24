@@ -493,9 +493,6 @@ It differed from `test.py` in these ways:
 - A program's output is read until the program ends, not until every process that
   inherited its output closes it.
 
-Over the corpus, it gave every case the same status and message as `test.py`, with
-l2s (and with the retired l2c in each mode, when it was run).
-
 ## Common mistakes
 
 - Writing the expected value first: `5 x assert=` reports `expected: x, actual:

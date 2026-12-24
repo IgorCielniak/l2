@@ -5,10 +5,10 @@
 # Nine tabs: the library (the documented definitions of stdlib/ and
 # libs/, and of the files --path names: a word's effect comment and the
 # comment block above it; a const's, a global's or an extern's comment at
-# the end of its line), the language reference (docs/reference.md, a
-# section each), the compile-time reference
-# (docs/compile_time_reference.txt, an entry for each word it describes,
-# and the whole text), the Q&A, philosophy and license texts, Everything
+# the end of its line), the language reference (the chapters
+# docs/reference/README.md links to, an entry a section), the compile-time
+# reference (docs/reference/compile_time_api.md, an entry for each word it
+# describes, and the whole text), the Q&A, philosophy and license texts, Everything
 # (the search over all of them), the library's files (their header
 # comments and entries) and the examples (examples/*.sl: the header, the
 # library words each uses, the source).  The lists are searched as you
@@ -1052,7 +1052,7 @@ end
 # ---------------------------------------------------------------------------
 
 #read-doc [*, name | name_len] -> [*, addr | len]
-# A file of the tree (docs/faq.txt, ...): its text, or a line saying it
+# A file of the tree (docs/faq.md, ...): its text, or a line saying it
 # is missing.
 word read-doc
     2dup root-path
@@ -1082,25 +1082,30 @@ word doc-lines
 end
 
 # ---------------------------------------------------------------------------
-#  The language reference (docs/reference.md)
+#  The language reference (docs/reference/)
 # ---------------------------------------------------------------------------
 #
-# A section of it is LE cells of g_lang: its name and its category (new
+# Its chapters are read one after the other into g_mdtext.  A section is
+# LE cells of g_lang: its name and its category (the chapter's title; new
 # strings, without the headings' backticks), the lines of its text (from,
-# to; indices in g_md), its heading's line, and the start of its text (a
-# new string: its first sentence).
+# to; indices in g_md), its heading's line in its file, the start of its
+# text (a new string: its first sentence), and its file (an index in
+# g_mdfiles).
 
-const LE 9
+const LE 10
 const LE_NAME 0
 const LE_CAT 2
 const LE_FROM 4
 const LE_TO 5
 const LE_LINE 6
 const LE_SUM 7
+const LE_FILE 9
 
-global g_mdtext                 # the file's text, and its lines
+global g_mdtext                 # the chapters' text, and its lines
 global g_mdtextn
 global g_md
+global g_mdfiles                # the chapters' files (a string list of new strings)
+global g_mdstarts               # the first line of each in g_md (a dyn_arr)
 global g_lang                   # a dyn_arr, LE cells an entry
 global g_cats                   # the categories (a string list of new strings)
 
@@ -1116,11 +1121,49 @@ word lang-str 2dup lang -rot 1 + lang end
 #md-line [* | i] -> [*, addr | len]
 word md-line g_md @ swap strlist_get end
 
+#byte-from [*, addr, len, byte | at] -> [* | index]
+# Where the byte is in the text from at on, or -1.
+word byte-from
+    let a n b at in
+        n at - 0 max a at + swap b index_of_byte
+        dup 0 >= if at + end
+    end
+end
+
 #unquote [*, addr | len] -> [*, addr | len]
-# The text without its backticks, and \| as | (a new string).
+# A Markdown text's plain text (a new string): no backticks, \| as |, and
+# a link's words without its target.
 word unquote
-    "`" "" replace
-    let a n in a n "\\|" "|" replace a n str_free end
+    let a n in
+        n 16 + strbuf_new
+        -1 0
+        with close i in
+            while i @ n < do
+                a i @ + c@
+                let b in
+                    b 96 == if i i @ 1 + ! continue end
+                    b 92 == if
+                        i @ 1 + n < if a i @ 1 + + c@ 124 == else 0 end if i i @ 1 + ! continue end
+                    end
+                    b 91 == if
+                        a n 93 i @ byte-from
+                        let e in
+                            e 0 >= e 1 + n < and if a e 1 + + c@ 40 == else 0 end if
+                                close e ! i i @ 1 + ! continue
+                            end
+                        end
+                    end
+                    i @ close @ == if
+                        a n 41 i @ byte-from
+                        let e in e 0 >= if i e 1 + ! continue end end
+                    end
+                    b strbuf_append_char
+                    i i @ 1 + !
+                end
+            end
+        end
+        strbuf_detach
+    end
 end
 
 #fence? [*, addr | len] -> [* | flag]
@@ -1161,29 +1204,93 @@ word md-summary
     end
 end
 
+#md-file [* | line] -> [* | k]
+# The chapter a line of g_md (1 the first) is in: an index in g_mdfiles.
+word md-file
+    let line in
+        g_mdstarts @ da_len 1 -
+        while dup 0 > if g_mdstarts @ over da_get line >= else 0 end do 1 - end
+    end
+end
+
 #add-lang [*, name, name_len, cat, cat_len, from, to | line] -> [*]
 # A section, when it has text.
 word add-lang
     let na nn ca cn from to line in
         0 from to range md-line trim nip 0 > or end
         not if ret end
-        g_lang @ na nn unquote strlist_push ca cn unquote strlist_push
-        from da_push to da_push line da_push
-        from to md-summary strlist_push
-        g_lang!
+        line md-file
+        let k in
+            g_lang @ na nn unquote strlist_push ca cn unquote strlist_push
+            from da_push to da_push line g_mdstarts @ k da_get - da_push
+            from to md-summary strlist_push k da_push
+            g_lang!
+        end
+    end
+end
+
+#lang-file [* | i] -> [*, addr | len]
+# The file a section is in (in the tree).
+word lang-file LE_FILE lang g_mdfiles @ swap strlist_get end
+
+const REFERENCE "docs/reference/"
+const CT_FILE "docs/reference/compile_time_api.md"
+
+#add-chapter [*, sb, name | name_len] -> [* | sb]
+# The chapter's text after the ones read before.
+word add-chapter
+    REFERENCE 2swap str_cat
+    let sb na nn in
+        g_mdfiles g_mdfiles @ na nn strlist_push !
+        g_mdstarts g_mdstarts @ sb strbuf_str 10 count_byte da_push !
+        na nn read-doc
+        let ta tn in
+            sb ta tn strbuf_append
+            tn 0 == if 1 else ta tn + 1 - c@ 10 != end if 10 strbuf_append_char end
+        end
+    end
+end
+
+#read-chapters [*] -> [*]
+# The chapters into g_mdtext: docs/reference/README.md, then the files its
+# links name, in their order (without the compile-time reference, a tab of
+# its own).
+word read-chapters
+    strlist_new g_mdfiles! 32 da_new g_mdstarts!
+    65536 strbuf_new "README.md" add-chapter
+    dup strbuf_str str_copy 0
+    with sb ta tn at in
+        begin
+            ta @ tn @ "](" at @ index_of_from
+            let from in
+                from 0 < if break end
+                at from 2 + !
+                ta @ at @ + tn @ at @ - 41 str_cut drop 2drop 35 str_cut drop 2drop
+                let na nn in
+                    na nn ".md" ends_with? na nn 47 index_of_byte 0 < and if
+                        REFERENCE na nn str_cat
+                        let pa pn in
+                            g_mdfiles @ pa pn strlist_has? pa pn CT_FILE streq or not if
+                                sb sb @ na nn add-chapter !
+                            end
+                        end
+                    end
+                end
+            end
+        again
+        sb @ strbuf_str g_mdtextn! g_mdtext!
     end
 end
 
 #load-lang [*] -> [*]
-# The sections of docs/reference.md: the text before the first ## heading
-# (named by the # heading), each ## heading's text before its first ###,
-# and each ### heading's.
+# The sections of the language reference's chapters: the text of each
+# heading (#, ## or ###) up to the next.
 word load-lang
-    "docs/reference.md" read-doc g_mdtextn! g_mdtext!
+    read-chapters
     g_mdtext @ g_mdtextn @ doc-lines g_md!
     64 LE * da_new g_lang!
     strlist_new g_cats!
-    0 0 "Introduction" "Overview" 0
+    0 0 "" "" 0
     with fence from ca cn na nn line in
         g_md @ strlist_len upto
             let i in
@@ -1196,8 +1303,8 @@ word load-lang
                         a n 32 str_cut drop
                         let ha hn ta tn in
                             ta tn trim nn swap ! na swap !
-                            hn 2 <= if
-                                hn 1 == if "Introduction" else na @ nn @ end cn swap ! ca swap !
+                            hn 1 == if
+                                ca na @ ! cn nn @ !
                                 g_cats @ ca @ cn @ unquote strlist_push g_cats!
                             end
                         end
@@ -1211,11 +1318,11 @@ word load-lang
 end
 
 # ---------------------------------------------------------------------------
-#  The compile-time reference (docs/compile_time_reference.txt)
+#  The compile-time reference (docs/reference/compile_time_api.md)
 # ---------------------------------------------------------------------------
 #
 # An entry is CE cells of g_ct: its name, its effect and its scope (the
-# bracketed tag: immediate, compile-only, ...; parts of the text), its
+# tag in parentheses: immediate, compile-only, ...; parts of the text), its
 # section (an index in g_secs), its line, the lines of its block (from,
 # to: the entries described together and their text), and its heading
 # line (trimmed).
@@ -1248,13 +1355,6 @@ word ct-str 2dup ct -rot 1 + ct end
 #ct-line [* | i] -> [*, addr | len]
 word ct-line g_ctl @ swap strlist_get end
 
-#name-byte? [* | byte] -> [* | flag]
-# A byte of a word's name in the reference's headings.
-word name-byte?
-    dup is_alnum? if drop 1 ret end
-    "_?.:+-*/<>=!&@'" rot index_of_byte 0 >=
-end
-
 #indent-of [*, addr | len] -> [* | n]
 # The spaces a line starts with (its length for a blank one).
 word indent-of
@@ -1264,50 +1364,42 @@ word indent-of
 end
 
 #ct-head? [*, addr | len] -> [*, name, name_len | flag]
-# Whether the line names an entry: indented by two spaces, a name, then
-# nothing, two spaces, " [" or " <".
+# Whether the line names an entry: "- " or two spaces (an entry described
+# with the one above), the name in backticks, then nothing, a backslash
+# (the line's end), an effect in backticks or a tag in parentheses.
 word ct-head?
     let a n in
-        a n indent-of 2 != if 0 0 0 ret end
-        2 while dup n < if a over + c@ name-byte? else 0 end do 1 + end
+        a n "- `" starts_with? a n "  `" starts_with? or not if 0 0 0 ret end
+        a n 96 3 byte-from
         let e in
-            e 2 == if 0 0 0 ret end
-            a e + 1 - c@
-            let last in
-                last 58 == last 46 == or last 44 == or if 0 0 0 ret end
-            end
-            a 2 + e 2 -
-            e n == if 1 ret end
-            a e + n e -
+            e 4 < if 0 0 0 ret end
+            a 3 + e 3 -
+            a e 1 + + n e 1 + -
             let ra rn in
-                ra rn "  " starts_with? ra rn " [" starts_with? or ra rn " <" starts_with? or
+                rn 0 == ra rn "\\" streq or ra rn " `[" starts_with? or ra rn " (" starts_with? or
             end
         end
     end
 end
 
 #split-tag [*, addr | len] -> [*, addr, len, eff, eff_len, tag | tag_len]
-# The rest of a heading line after the name: itself, its effect (a part
-# with ->) and its tag (the last [...] without ->: immediate,
-# compile-only, ...).
+# The rest of a heading line after the name: itself, its effect (in
+# backticks) and its tag (in parentheses: immediate, compile-only, ...).
 word split-tag
     2dup 0 0 0 0
     with ra rn ea en sa sn in
-        ra @ rn @ 91 last_index_of_byte
-        let lb in
-            lb 0 >= if
-                ra @ lb rtrim "->" ends_with? ra @ lb rtrim "||" ends_with? or
-                ra @ lb + rn @ lb - "->" contains? or not if
-                    ra @ lb + 1 + rn @ lb - 1 - 2dup 93 index_of_byte dup 0 >= if nip else drop end
-                    sn swap ! sa swap !
-                    rn lb !
+        ra @ rn @ "`" starts_with? if
+            ra @ rn @ 96 1 byte-from
+            let e in
+                e 0 > if
+                    ea ra @ 1 + ! en e 1 - !
+                    ra ra @ e 1 + + ! rn rn @ e 1 + - !
                 end
             end
         end
-        ra @ rn @ "->" contains? if
-            ra @ rn @ 91 index_of_byte 0 max
-            let j in ea ra @ j + ! en rn @ j - ! end
-            ea @ en @ trim en swap ! ea swap !
+        ra @ rn @ ltrim "(" starts_with? if
+            ra @ rn @ 40 index_of_byte ra @ rn @ 41 index_of_byte
+            let o c in c o > if sa ra @ o 1 + + ! sn c o - 1 - ! end end
         end
         ea @ en @ sa @ sn @
     end
@@ -1321,20 +1413,9 @@ word add-ct
         let ha hn in
             li ct-line ct-head? drop
             let na nn in
-                ha nn + hn nn - trim
+                na nn + 1 + ha hn + over - trim
                 split-tag
                 with ra rn ea en sa sn in
-                    # (an effect on the first line of the text)
-                    en @ 0 == to from > and if
-                        li 1 + to range
-                            ct-line trim
-                            let la ln in
-                                la ln ct-head? nip nip if continue end
-                                la ln "[" starts_with? la ln "->" contains? and if ea la ! en ln ! end
-                                break
-                            end
-                        end
-                    end
                     g_ct @ na da_push nn da_push ea @ da_push en @ da_push sa @ da_push sn @ da_push
                     sec da_push li 1 + da_push from da_push to da_push ha da_push hn da_push
                     g_ct!
@@ -1354,8 +1435,8 @@ end
 
 #ct-text-end [* | at] -> [* | end]
 # Where the text of an entry whose headings end at line at ends: after
-# its last line indented by more than two spaces before a line that is
-# not (blank lines in between belong to it).
+# its last indented line before a line that is not (blank lines in
+# between belong to it).
 word ct-text-end
     g_ctl @ strlist_len
     let at n in
@@ -1364,7 +1445,7 @@ word ct-text-end
             dup ct-line
             let la ln in
                 la ln trim nip 0 == if 1 + continue end
-                la ln indent-of 2 <= if break end
+                la c@ 32 != if break end
                 nip 1 + dup
             end
         end
@@ -1373,12 +1454,11 @@ word ct-text-end
 end
 
 #load-ct [*] -> [*]
-# The entries of docs/compile_time_reference.txt: each heading line
-# (two spaces, a name, its effect or scope), those one after the other
-# sharing the text below them; sorted by name, the one with the most text
-# kept of a name.
+# The entries of docs/reference/compile_time_api.md: each heading line (see
+# ct-head?), an item's sharing the text below them; sorted by name, the one
+# with the most text kept of a name.
 word load-ct
-    "docs/compile_time_reference.txt" read-doc g_cttextn! g_cttext!
+    CT_FILE read-doc g_cttextn! g_cttext!
     g_cttext @ g_cttextn @ doc-lines g_ctl!
     256 CE * da_new g_ct!
     strlist_new "intro" strlist_push g_secs!
@@ -1387,8 +1467,8 @@ word load-ct
         while i @ n @ < do
             i @ ct-line
             let a m in
-                a m trim "§" starts_with? if
-                    g_secs @ a m trim 2 - swap 2 + swap trim strlist_push g_secs!
+                a m "## " starts_with? if
+                    g_secs @ a m 32 str_cut drop 2nip trim strlist_push g_secs!
                     sec g_secs @ strlist_len 1 - !
                     i i @ 1 + !
                     continue
@@ -1396,8 +1476,9 @@ word load-ct
                 a m ct-head? nip nip not if i i @ 1 + ! continue end
             end
             i @
+            i i @ 1 + !
             let from in
-                while i @ n @ < if i @ ct-line ct-head? nip nip else 0 end do i i @ 1 + ! end
+                while i @ n @ < if i @ ct-line 2dup ct-head? nip nip -rot "- " starts_with? not and else 0 end do i i @ 1 + ! end
                 i @ ct-text-end
                 let to in
                     from i @ range sec @ from to add-ct end
@@ -2452,7 +2533,7 @@ word lang-detail
         i LE_NAME lang-str g_a_title @ vadd
         vblank
         "Category" i LE_CAT lang-str vadd2
-        64 strbuf_new "docs/reference.md:" strbuf_append i LE_LINE lang strbuf_append_int
+        64 strbuf_new i lang-file strbuf_append 58 strbuf_append_char i LE_LINE lang strbuf_append_int
         dup strbuf_str "File" 2swap vadd2 strbuf_free
         vblank
         0 256 strbuf_new
@@ -2503,6 +2584,18 @@ word lang-detail
     end
 end
 
+#md-plain [*, addr, len | fence] -> [*, addr | len]
+# A line of a Markdown text as it is shown (a new string): plain (see
+# unquote), but as it is in a code block; fence, a cell, is whether the
+# line is in one.
+word md-plain
+    let a n fence in
+        a n fence? if fence fence @ not ! "" str_copy ret end
+        fence @ if a n str_copy ret end
+        a n "\\" strip_suffix drop unquote
+    end
+end
+
 #ct-detail [* | i] -> [*]
 # The detail view of a compile-time entry: its effect, scope, section and
 # the text of its block.
@@ -2514,13 +2607,15 @@ word ct-detail
         "Stack effect" i CE_EFF ct-str dup 0 == if 2drop "(none)" end vadd2
         i CE_SCOPE ct-str nip 0 > if "Scope" i CE_SCOPE ct-str vadd2 end
         "Section" g_secs @ i CE_SEC ct strlist_get vadd2
-        64 strbuf_new "docs/compile_time_reference.txt:" strbuf_append i CE_LINE ct strbuf_append_int
+        64 strbuf_new CT_FILE strbuf_append 58 strbuf_append_char i CE_LINE ct strbuf_append_int
         dup strbuf_str "File" 2swap vadd2 strbuf_free
         vblank
-        i CE_FROM ct i CE_TO ct range
-            ct-line
-            let a n in
-                a n ct-head? nip nip if a n g_a_code @ TUI_BOLD bor vadd else a n 0 vadd end
+        0 with fence in
+            i CE_FROM ct i CE_TO ct range
+                ct-line
+                let a n in
+                    a n fence md-plain 2dup fence @ if g_a_code @ else a n text-attr end vadd str_free
+                end
             end
         end
         vblank
@@ -3398,8 +3493,8 @@ word copy-key
         k 'f' == if
             64 strbuf_new
             t T_LIB == if i E_FILE ent file-rel strbuf_append 58 strbuf_append_char i E_LINE ent strbuf_append_int end
-            t T_LANG == if "docs/reference.md:" strbuf_append i LE_LINE lang strbuf_append_int end
-            t T_CT == if "docs/compile_time_reference.txt:" strbuf_append i CE_LINE ct strbuf_append_int end
+            t T_LANG == if i lang-file strbuf_append 58 strbuf_append_char i LE_LINE lang strbuf_append_int end
+            t T_CT == if CT_FILE strbuf_append 58 strbuf_append_char i CE_LINE ct strbuf_append_int end
             t T_FILES == t T_EX == or if t i doc-name strbuf_append end
             dup strbuf_len if dup strbuf_str copy-text end
             strbuf_free
@@ -3973,14 +4068,13 @@ word caps-line?
 end
 
 #text-attr [*, addr | len] -> [* | attr]
-# The attribute of a line of the texts: rules dimmed, headings (§ and
-# capitals) in the heading's.
+# The attribute of a line of the texts: headings (# and capitals) in the
+# heading's, the compile-time entries' in the code's.
 word text-attr
     let s n in
         s n ltrim
         let ta tn in
-            ta tn "═" starts_with? ta tn "━" starts_with? or ta tn "─" starts_with? or if g_a_dim @ ret end
-            ta tn "§" starts_with? s n caps-line? or if g_a_head @ ret end
+            s n "#" starts_with? s n caps-line? or if g_a_head @ ret end
             s n ct-head? nip nip if g_a_code @ ret end
             0
         end
@@ -3988,18 +4082,28 @@ word text-attr
 end
 
 #text-view [*, tab, addr | len] -> [*]
-# The tab's view of a text, a line each, styled by text-attr (its lines
-# kept in g_tlines, for the search over every tab).
+# The tab's view of a text, a line each, styled by text-attr (its lines,
+# plain, kept in g_tlines, for the search over every tab).
 word text-view
     tui_view_new
     let t s n v in
         s n doc-lines
         let ls in
-            ls strlist_len upto
-                ls swap strlist_get
-                let a m in v a m a m text-attr tui_view_add end
+            strlist_new 0
+            with out fence in
+                ls strlist_len upto
+                    ls swap strlist_get
+                    let a m in
+                        t T_LIC == if a m str_copy else a m fence md-plain end
+                        let pa pn in
+                            v pa pn fence @ if g_a_code @ else a m text-attr end tui_view_add
+                            out out @ pa pn strlist_push !
+                        end
+                    end
+                end
+                g_tlines t cells + out @ !
             end
-            g_tlines t cells + ls !
+            ls strlist_free
         end
         g_views t cells + v !
     end
@@ -4047,9 +4151,9 @@ word setup
     load-examples
     NTABS upto g_inputs swap cells + tui_input_new ! end
     NTABS upto dup list-tab? over T_CT == or if g_lists swap cells + tui_list_new ! else drop end end
-    T_CT "docs/compile_time_reference.txt" read-doc text-view
-    T_FAQ "docs/faq.txt" read-doc text-view
-    T_PHIL "docs/philosophy.txt" read-doc text-view
+    T_CT CT_FILE read-doc text-view
+    T_FAQ "docs/faq.md" read-doc text-view
+    T_PHIL "docs/philosophy.md" read-doc text-view
     T_LIC "LICENSE" read-doc text-view
     tui_view_new g_detail!
     tui_input_new g_dfind!
@@ -4113,17 +4217,16 @@ end
 # The sections of the language reference the query finds, a line each.
 word print-lang
     T_LANG -rot tab-search
-    "docs/reference.md" root-path
-    let hits pa pn in
+    let hits in
         hits da_len upto
             hits swap da_get
             let i in
                 i LE_NAME lang-str 24 pad-to 32 putc i LE_CAT lang-str write_buf
-                "  [" write_buf pa pn write_buf 58 putc i LE_LINE lang puti "]" puts
+                "  [" write_buf i lang-file root-path 2dup write_buf str_free 58 putc i LE_LINE lang puti "]" puts
             end
         end
         hits nlang print-count
-        hits da_free pa pn str_free
+        hits da_free
     end
 end
 
@@ -4131,7 +4234,7 @@ end
 # The compile-time reference's entries the query finds, a line each.
 word print-ct
     T_CT -rot tab-search
-    "docs/compile_time_reference.txt" root-path
+    CT_FILE root-path
     let hits pa pn in
         hits da_len upto
             hits swap da_get
@@ -4152,13 +4255,15 @@ word print-ct
     end
 end
 
-#tab-file [* | tab] -> [*, addr | len]
-# The file a reference's or a text tab's entries are in (in the tree).
+#tab-file [*, tab | i] -> [*, addr | len]
+# The file of a reference's or a text tab's entry i (in the tree).
 word tab-file
-    dup T_LANG == if drop "docs/reference.md" ret end
-    dup T_CT == if drop "docs/compile_time_reference.txt" ret end
-    dup T_FAQ == if drop "docs/faq.txt" ret end
-    T_PHIL == if "docs/philosophy.txt" else "LICENSE" end
+    let t i in
+        t T_LANG == if i lang-file ret end
+        t T_CT == if CT_FILE ret end
+        t T_FAQ == if "docs/faq.md" ret end
+        t T_PHIL == if "docs/philosophy.md" else "LICENSE" end
+    end
 end
 
 #print-all [*, addr | len] -> [*]
@@ -4188,7 +4293,7 @@ word print-all
                 elif t T_EX == if
                     g_expaths @ i strlist_get write_buf
                 else
-                    t tab-file root-path 2dup write_buf str_free 58 putc
+                    t i tab-file root-path 2dup write_buf str_free 58 putc
                     t T_LANG == if i LE_LINE lang puti end
                     t T_CT == if i CE_LINE ct puti end
                     t list-tab? not if i 1 + puti end

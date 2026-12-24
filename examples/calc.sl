@@ -1,6 +1,6 @@
 # calc - an infix calculator with variables, reading one line at a time
 #
-#   ./build/l2c examples/calc.sl -o calc
+#   l2s examples/calc.sl -o calc
 #   ./calc                      # type expressions; Ctrl-D ends
 #   ./calc < examples/calc.stdin
 #

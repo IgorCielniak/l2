@@ -1,0 +1,4 @@
+path              hits  errors    bytes
+/docs                3       0    16000
+/login               2       1      128
+/                    1       0     5120

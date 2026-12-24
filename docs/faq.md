@@ -1,0 +1,185 @@
+# Questions and answers
+
+Short answers, with a link to the long one.
+
+- [How do I debug an L2 program?](#how-do-i-debug-an-l2-program)
+- [How do I see the generated assembly?](#how-do-i-see-the-generated-assembly)
+- [How do I call L2 words from C?](#how-do-i-call-l2-words-from-c)
+- [How do I call C functions?](#how-do-i-call-c-functions)
+- [How do macros work?](#how-do-macros-work)
+- [What do arrays and strings look like in memory?](#what-do-arrays-and-strings-look-like-in-memory)
+- [How do I run code at compile time?](#how-do-i-run-code-at-compile-time)
+- [How do I run a program without keeping a binary?](#how-do-i-run-a-program-without-keeping-a-binary)
+- [How do I use the build cache?](#how-do-i-use-the-build-cache)
+- [How do I only check a program?](#how-do-i-only-check-a-program)
+- [How do I leave code out of a build?](#how-do-i-leave-code-out-of-a-build)
+- [How do I control warnings?](#how-do-i-control-warnings)
+- [How do I draw a word's control flow?](#how-do-i-draw-a-words-control-flow)
+- [What does the optimizer do?](#what-does-the-optimizer-do)
+
+## How do I debug an L2 program?
+
+Build with `--debug`, and add `--dbg` to start gdb on the program:
+
+```bash
+l2s my_program.sl --debug --dbg
+```
+
+Each word is a function gdb knows by its name, so `break area` stops in the word
+`area` and `list` shows its source. The data stack is in `r12`: `x/4gx $r12` shows
+its four top cells, the top one first. [Finding bugs](tutorials/debugging.md) begins
+with what is quicker than a debugger: the compiler's checks and `--leak-check`.
+
+## How do I see the generated assembly?
+
+```bash
+l2s my_program.sl --emit-asm        # writes my_program.asm
+l2s my_program.sl --emit-asm -o -   # prints it
+```
+
+`--annotate-asm` puts each source line next to its code. `-v` prints the times of the
+compile's steps, `-v 2` to `-v 4` more and more about each word.
+
+## How do I call L2 words from C?
+
+Build a library with `--c-abi --emit-header`:
+
+```bash
+l2s geo.sl --artifact shared --c-abi --emit-header
+```
+
+Your words are then C functions under their own names, with the types their effect
+comments give: `#area [*, w:float | h:float] -> [* | a:float]` is
+`double area(double w, double h)` in `libgeo.h`. See [A library's C
+header](reference/c.md#a-librarys-c-header).
+
+## How do I call C functions?
+
+Declare them as C does, or take the declarations from the header:
+
+```
+extern int printf(const char* fmt, ...)
+extern void* malloc(size_t size)
+cimport "my_header.h"
+```
+
+and link the library with `-l`: `l2s my_program.sl -l c`. See
+[Calling C](tutorials/calling_c.md).
+
+## How do macros work?
+
+A macro is L2 code that runs while the program is compiled. It takes as many tokens as
+it has parameters and puts code in the call's place:
+
+```l2
+import stdlib.sl
+
+macro add (x y) `$x $y +` emit ;
+
+word main
+    add 20 22 puti cr       # becomes 20 22 +
+    0
+end
+```
+
+```output
+42
+```
+
+See [Macros](tutorials/macros.md).
+
+## What do arrays and strings look like in memory?
+
+- A string is two cells on the stack: its address and its length in bytes. A literal's
+  bytes are in the program's data; equal literals share them.
+- `[ 1 2 3 ]` makes a list on the heap: a cell with the length, then the elements. Free
+  it with `arr_free`.
+- `{ 1 2 3 }` is the same in memory that lasts as long as the program, and
+  `{ 1 2 3 }:10` has room for 10 elements, the rest 0. Don't free those.
+- `dyn_arr.sl` has arrays that grow.
+
+See [Memory](tutorials/memory.md) and [Containers](tutorials/containers.md).
+
+## How do I run code at compile time?
+
+Write `compile-time` and the name of a word that is defined already:
+
+```l2
+import stdlib.sl
+
+word hello "compiling" puts end
+compile-time hello
+
+word main 0 end
+```
+
+`hello` runs when the compiler reaches the line. A word marked `immediate` runs
+wherever its name is read. See [The compile-time
+API](reference/compile_time_api.md) for what such code can do.
+
+## How do I run a program without keeping a binary?
+
+`l2s prog.sl --script` builds and runs it and exits with its status. `l2 run prog.sl`
+does the same with `prog.sl`'s arguments after its name.
+
+## How do I use the build cache?
+
+It is always on: a program none of whose files changed is not compiled again.
+`--no-cache` builds without it, `--force` builds anyway.
+
+## How do I only check a program?
+
+`l2s prog.sl --check` parses and compiles it and writes nothing.
+
+## How do I leave code out of a build?
+
+```l2
+import stdlib.sl
+
+word main
+    ifdef DEBUG
+        "debug build" puts
+    elsedef
+        "release build" puts
+    endif
+    0
+end
+```
+
+```output
+release build
+```
+
+Give the name with `-D DEBUG`, or write `define DEBUG` in the source. See [the
+directives](reference/programs.md).
+
+## How do I control warnings?
+
+`-W NAME` turns one on, `-W all` every one, `-W no-NAME` one off, and `--Werror` makes
+warnings errors:
+
+```bash
+l2s prog.sl -W unused -W redefine
+l2s prog.sl -W all --Werror
+```
+
+`l2 lint prog.sl` runs them all without building. See
+[Lints](reference/compilation.md#lints), also for how to write one.
+
+## How do I draw a word's control flow?
+
+`--dump-cfg` writes a graph for Graphviz:
+
+```bash
+l2s prog.sl --dump-cfg              # writes build/prog.cfg.dot
+dot -Tpng build/prog.cfg.dot -o cfg.png
+```
+
+## What does the optimizer do?
+
+At the default level it folds constants, joins instructions, copies short words into
+their callers, unrolls short loops, and leaves out words nothing calls. `-O2` copies
+longer words too, and `-O3` keeps values in registers instead of on the stack. `-O0`
+turns it off, and `--no-folding`, `--no-peephole`, `--no-auto-inline`,
+`--no-loop-unroll`, `--no-string-dedup` and `--no-dce` turn off a part.
+`l2 --release` builds with `-O3`.

@@ -1092,6 +1092,16 @@ word program-sources
     "examples" ".sl" files-in strlist_extend
 end
 
+#corpus-tested? [*] -> [* | flag]
+# Stage 1 is the compiler under test, byte for byte, and the matrix that
+# runs this suite (L2_CORPUS_JOBS, tools/matrix.sl) has the corpus's jobs
+# for it, own assembler and nasm: they build and run the same programs and
+# the documentation's examples with the same compiler.
+word corpus-tested?
+    "L2_CORPUS_JOBS" getenv nip nip not if 0 ret end
+    s1 read-at compiler-path read-at streq
+end
+
 # How many of the programs the four shards together must pass.
 const PASSING 333
 const SHARDS 4
@@ -1363,10 +1373,12 @@ end
 # The programs of tests/, extra_tests/ and examples/ that have an expected
 # output print it built by l2s: in four shards that run at once (each
 # program goes to the shard of its index), at least PASSING of them in all
-# (programs-total, after the suite).
+# (programs-total, after the suite); not when the corpus's jobs are the
+# same check (corpus-tested?).
 @timeout 1800000
 test-each "suite programs" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     need-l2s
+    corpus-tested? if drop ret end
     with shard in
         program-sources 0 strlist_new
         with srcs passed wrong in
@@ -1389,6 +1401,7 @@ end
 @timeout 900000
 test "doc examples"
     need-l2s
+    corpus-tested? if ret end
     strlist_new g_doc_texts! strlist_new g_doc_outs!
     "README.md" root-path md-outputs
     "docs" ".md" files-under
@@ -1787,7 +1800,8 @@ word pie-case
             d @ dn @ s1-own-in
             nm @ nmn @ cmd_arg o @ on @ args "-o" cmd_arg p @ pn @ cmd_arg run ran-ok
             scratch "file" cmd-in "-b" cmd_arg p @ pn @ cmd_arg run out "pie executable" contains?
-            d @ dn @ p @ pn @ cmd-in 30000 cmd_timeout run
+            # (quick: game_of_life without its pauses, 4 generations)
+            d @ dn @ p @ pn @ cmd-in "quick" cmd_arg 30000 cmd_timeout run
             rep-out "pie: " str_cat rot int>s str_cat
         end
     end
@@ -2007,7 +2021,7 @@ test "native backend: l2s itself, a fixed point through its own assembler"
     need-l2s
     "selfhost/l2s.sl" root-path "native" scratch-path 2dup mkdir_p drop
     with s sn w wn in
-        s @ sn @ w @ wn @ "l2s_own" path_join "--backend native" "" native-build
+        s @ sn @ w @ wn @ "l2s_own" path_join "--backend native -O3" "" native-build
         "[info] built " w @ wn @ "l2s_own" path_join str_cat "\n" str_cat assert-str=
         # (stage 1, whose build this is, is stage 0's by the same assembler)
         w @ wn @ "l2s_own" path_join read-at s1 read-at streq assert-true
@@ -2027,11 +2041,12 @@ test "pie self"
         "L2_BACKEND" cmd_unset_env 180000 cmd_timeout run ran-ok
         scratch "readelf" cmd-in "-h" cmd_arg w @ wn @ "l2s_pie" path_join cmd_arg run
         out "DYN" assert-contains
-        # (stage 1 is what an executable l2s builds: the native backend's test)
+        # (what an executable l2s, stage 1, builds)
+        s @ sn @ w @ wn @ "by_s1" path_join "--backend native" "" native-build 2drop
         root w @ wn @ "l2s_pie" path_join cmd-in "-I" cmd_arg "selfhost" root-path cmd_arg "-I" cmd_arg "stdlib" root-path cmd_arg
         s @ sn @ cmd_arg "--backend native -o" args w @ wn @ "by_pie" path_join cmd_arg
         "L2_BACKEND" cmd_unset_env 180000 cmd_timeout run ran-ok
-        w @ wn @ "by_pie" path_join read-at s1 read-at streq assert-true
+        w @ wn @ "by_pie" path_join read-at w @ wn @ "by_s1" path_join read-at streq assert-true
         "ct/ct_extern_libm.sl" "ct/ct_halloc.sl" "ct/ct_globals.sl" 3 for
             "tests/" 2swap str_cat root-path
             with p pn in
@@ -3683,10 +3698,15 @@ test "eval library"
     need-l2s
     "libl2s" scratch-path
     with lib libn in
-        root "bash" cmd-in "tools/build_libl2s.sh" root-path cmd_arg "L2S" s1 cmd_env "L2S_OUT" lib @ libn @ cmd_env
-        1800000 cmd_timeout run ran-ok
-        # (the stdlib's exit under the library's own is no news)
-        err "[note]" assert-not-contains
+        # (the matrix's own, when stage 1 is the compiler that built them)
+        corpus-tested? if
+            lib @ libn @ mkdir_p ignore
+            root "cp" cmd-in "build/libl2s.a" cmd_arg "build/libl2s.so" cmd_arg lib @ libn @ cmd_arg run ran-ok
+        else
+            root "bash" cmd-in "tools/build_libl2s.sh" root-path cmd_arg "L2S" s1 cmd_env "L2S_OUT" lib @ libn @ cmd_env
+            1800000 cmd_timeout run ran-ok
+            err "[note]" assert-not-contains
+        end
         # (built with --library-dce: the words its entries reach; l2_cli's
         # are l2s's main and the driver)
         scratch "nm" cmd-in lib @ libn @ "libl2s.so" path_join cmd_arg run ran-ok out nm-words
@@ -3702,6 +3722,8 @@ test "eval library"
         # symbol table holding every word's name)
         root "bash" cmd-in "tools/build_libl2s.sh" root-path cmd_arg "--l2-only" cmd_arg "L2S" s1 cmd_env
         "L2S_OUT" lib @ libn @ cmd_env 1800000 cmd_timeout run ran-ok
+        # (the stdlib's exit under the library's own is no news)
+        err "[note]" assert-not-contains
         scratch "nm" cmd-in "--defined-only" cmd_arg lib @ libn @ "libl2s-l2.a" path_join cmd_arg run ran-ok
         out nm-words
         scratch "nm" cmd-in s1 cmd_arg run ran-ok out nm-words

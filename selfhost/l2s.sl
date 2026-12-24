@@ -5492,8 +5492,8 @@ word fx-follow-ops
                         i i @ 1 + !
                     end
                 end
-                0 0 1 0 0 0 0 0 0
-                with nw nex nk need note gave nn result nq in
+                0 0 1 0 0 0 0 0 0 0
+                with nw nex nk need note gave nn result nq mind in
                     work @ 0 ! work @ 8 + 0 ! work @ 16 + 0 ! nw 1 !
                     while nw @ 0 > gave @ not and do
                         nw nw @ 1 - !
@@ -5501,6 +5501,8 @@ word fx-follow-ops
                         with pc depth lists in
                             qs @ fxq-clear
                             begin
+                                # (the lowest depth a path reaches, for --emit-effects)
+                                depth @ mind @ < if mind depth @ ! end
                                 pc @ n @ >= if depth @ pc @ ex @ nex fx-exit break end
                                 seen @ pc @ + c@ if
                                     sdep @ pc @ 8 * + @ depth @ != if
@@ -5681,6 +5683,7 @@ word fx-follow-ops
                     end
                     nq @ gave @ not and if e @ ops @ n @ qx @ nq @ nex @ 1 == if ex @ @ 1 else 0 0 end fx-qrets end
                     fx-sp base @ !
+                    e @ if e @ fx-rec 56 + 0 mind @ - ! end
                     gave @ if 0 0 -1 ret end
                     note @ 0 == nex @ 1 > and vary @ not and if
                         # (sorted by depth)
@@ -5826,6 +5829,86 @@ word fx-analyse
         end
     end
     "warning: stack effect: word '" 48 "warning-stack-effect" fx-report
+end
+
+inline :asm opt-eff { lea rax, [rel l2s_vars + 0x17b0]
+    sub r12, 8
+    mov [r12], rax
+} ;      # --emit-effects
+
+#fx-source-name [*, addr | n] -> [*, addr' | n']
+# A definition's name as its source writes it: a private name without the
+# file's prefix (FILE.sl:).
+word fx-source-name
+    0
+    with a n i in
+        while i @ n @ < do
+            a @ i @ + c@ ':' == if
+                i @ 3 >= if a @ i @ + 3 - 3 ".sl" s= else 0 end if
+                    a @ i @ + 1 + n @ i @ - 1 - ret
+                end
+            end
+            i i @ 1 + !
+        end
+        a @ n @
+    end
+end
+
+#fx-emit-one [* | entry] -> [*]
+# Its line of --emit-effects: the name, the cells it takes and leaves (?
+# when the check did not find them; noreturn for leaves when it does not
+# return), its file and line, and `commented` when it has an effect
+# comment.
+word fx-emit-one
+    dup fx-rec ct-tb-n @
+    with e r s in
+        e @ @ e @ 8 + @ fx-source-name tb-append
+        r @ @ if r @ 8 + @ else 0 end
+        with k in
+            k @ 0 == if
+                " ? ?" tb-append
+            else
+                # (the cells it reads, or those it drops, or below the lowest
+                # depth it reaches)
+                r @ 24 + @ 0 max r @ 56 + @ max
+                k @ 2 != if 0 r @ 16 + @ - max end
+                with cells in
+                    ' ' tb-byte cells @ tb-dec
+                    k @ 2 == if " noreturn" else ' ' tb-byte cells @ r @ 16 + @ + tb-dec "" end tb-append
+                end
+            end
+        end
+        e @ lw-rec
+        with lr in
+            ' ' tb-byte
+            lr @ 8 + @ if lr @ 8 + @ file-abs-path str-text tb-append else '-' tb-byte end
+            ':' tb-byte lr @ 32 + @ tb-dec
+        end
+        e @ fx-read fx-ok @ if " commented" tb-append end
+        '\n' tb-byte
+        1 ct-tb s @ + ct-tb-n @ s @ - write-all
+        ct-tb-n s @ !
+    end
+end
+
+#fx-emit-effects [*] -> [*]
+# --emit-effects: the effect the stack check found for each definition
+# it followed (fx-analyse's), in the order they were made, on stdout.
+word fx-emit-effects
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 96 + @ 0 == if
+                    e @ @ e @ 8 + @ find-name e @ == if
+                        e @ lw-rec 40 + @ e @ 112 + @ 16 band or if e @ fx-emit-one end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
 end
 
 # ---- The return stack check (--check-rstack) -------------------------------
@@ -41964,6 +42047,7 @@ word long-option?
         a @ n @ "--no-folding" s= if opt-nopass dup @ 4 bor ! 1 ret end
         a @ n @ "--no-asm-opt" s= if opt-noasm 1 ! 1 ret end
         a @ n @ "--emit-ir" s= if opt-ir 1 ! opt-prev 1 ! 1 ret end
+        a @ n @ "--emit-effects" s= if opt-eff 1 ! 1 ret end
         a @ n @ "--ir-report" s= if opt-irrep 1 ! 1 ret end
         a @ n @ "--dump-ir" s= if opt-irdump 1 ! 1 ret end
         a @ n @ "--no-string-dedup" s= if opt-nodedup 1 ! 1 ret end
@@ -74415,7 +74499,7 @@ word bc-wanted?
     in-path @ 0 == if 0 ret end
     opt-leak @ opt-ctmain @ or opt-script @ or evs-pa @ 0 != or opt-mprev @ or opt-prev @ or opt-prev-asked @ or
     mprof-to @ 0 != or opt-se @ or opt-cfg @ 0 != or opt-chkref @ or ct-breaks @ 0 != or opt-cov @ or
-    opt-cabi @ or opt-ir @ or opt-irrep @ or opt-irdump @ or ctp-on @ or opt-dfmt @ 2 == or not
+    opt-cabi @ or opt-ir @ or opt-irrep @ or opt-irdump @ or ctp-on @ or opt-dfmt @ 2 == or opt-eff @ or not
 end
 
 #bc-begin [*] -> [*]
@@ -76851,7 +76935,7 @@ word main
     opt-ir @ if ir-print opt-noart 1 ! end
     # (as l2c: main looked for before the words are emitted)
     "main" tok-len swap ! tok swap !
-    find-word 0 == opt-lib @ not and if
+    find-word 0 == opt-lib @ not and opt-eff @ not and if
         # (after the emission's passes, as l2c's)
         ev-quiet? not if emission-opt-events end
         ltok-file @ 0 == if
@@ -76864,6 +76948,8 @@ word main
     rstack-check
     rc-st @ rc-off @ not and opt-nopass @ 1 band 0 == and if rc-rs-pre rc-rsd 1 ! end
     fx-analyse
+    # (--emit-effects: what the check found, nothing built)
+    opt-eff @ if ecap-end fx-emit-effects 0 exit end
     vb-start
     # (the optimizer runs where l2c's does, before the call-site checks)
     rc-off @ not if rc-optimize rc-optd 1 ! end

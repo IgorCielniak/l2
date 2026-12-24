@@ -443,6 +443,51 @@ word l2-env-in
     end
 end
 
+# l2 effects: the effect comments a file's definitions lack, made from what
+# l2s --emit-effects infers (a leading with's names, else a b ... and x y
+# ...); --write puts them above the definitions and their comment blocks,
+# after which none lack one.
+test "l2 effects"
+    require-l2s
+    "fx" mkdir-scratch 2drop
+    "fx/e.sl" "import stdlib.sl\n\n# Doubles.\nword twice with n in n @ 2 * end end\n#keep [*, a | b] -> [* | a]\nword keep drop end\nword gone drop drop end\n:asm put8 {\n    sub r12, 8\n    mov qword [r12], 8\n}\n;\nword main 0 end\n"
+    write-scratch 2drop
+    "fx" "effects e.sl" l2-in
+    code 0 assert=
+    out "e.sl:3: #twice [* | n] -> [* | x]\ne.sl:7: #gone [*, a | b] -> [*]\ne.sl:8: #put8 [*] -> [* | x]\ne.sl:13: #main [*] -> [* | x]\n" assert-str=
+    "fx" "effects --write e.sl" l2-in
+    code 0 assert=
+    "fx/e.sl" read-scratch
+    "import stdlib.sl\n\n#twice [* | n] -> [* | x]\n# Doubles.\nword twice with n in n @ 2 * end end\n#keep [*, a | b] -> [* | a]\nword keep drop end\n#gone [*, a | b] -> [*]\nword gone drop drop end\n#put8 [*] -> [* | x]\n:asm put8 {\n    sub r12, 8\n    mov qword [r12], 8\n}\n;\n#main [*] -> [* | x]\nword main 0 end\n"
+    assert-str=
+    "fx" "effects e.sl" l2-in
+    code 0 assert= out "" assert-str=
+end
+
+# l2s --emit-effects: a line for each definition the stack check follows,
+# NAME IN OUT FILE:LINE, with `commented` when it has an effect comment
+# (the cells inferred, not the comment's); nothing is built.
+test "l2s --emit-effects"
+    require-l2s
+    "fx2" mkdir-scratch 2drop
+    "fx2/f.sl" "import stdlib.sl\nword w1 dup + end\n#w2 [*, a | b] -> [* | c]\nword w2 swap drop end\nword w3 drop 5 end\nword w4 1 + dup 0 < if drop ret end drop end\nword w5 0 exit end\nword main 0 end\n"
+    write-scratch
+    with fa fn in
+        "selfhost/l2s" root-path cmd_new fa @ fn @ cmd_arg "--emit-effects" cmd_arg scratch cmd_cwd run
+        code 0 assert=
+        out lines
+        with sl in
+            "" sl @ strlist_len upto
+                sl @ swap strlist_get 2dup fa @ fn @ contains? if
+                    fa @ fn @ "" replace "\n" str_cat str_cat
+                else 2drop end
+            end
+            "w1 1 1 :2\nw2 2 1 :4 commented\nw3 1 1 :5\nw4 1 0 :6\nw5 0 noreturn :7\nmain 0 1 :8\n" assert-str=
+        end
+        "fx2/f" scratch-path exists? assert-false
+    end
+end
+
 # (another compiler: a script that prints a version of its own, and runs
 # l2s for anything else)
 #fake-compiler [*] -> [*, path | path_len]

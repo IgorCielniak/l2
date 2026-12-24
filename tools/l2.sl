@@ -41,6 +41,8 @@ word usage
     l2 update [NAME...]                dependencies moved to their REF's (or branch's) newest commit
     l2 remove NAME                     a dependency dropped
     l2 fmt [--check] FILE...           format source files (4-space indentation)
+    l2 effects [--write] FILE...       the effect comments FILE's definitions lack, from their
+                                       inferred effects (l2s --emit-effects); --write adds them
     l2 stack FILE WORD                 the stack after each token of WORD (names from effect comments)
     l2 lsp                             the language server (LSP on stdin/stdout) for editors
     l2 docs [OPTIONS] [QUERY]          the documentation explorer: the library's words, the
@@ -1178,6 +1180,331 @@ word cmd-flag
     end
 end
 
+# ---------------------------------------------------------------------------
+#  Effect comments
+# ---------------------------------------------------------------------------
+
+#generic-name [*, k | outputs] -> [*, addr | len]
+# A cell's name when the source gives none: a b c ... for inputs, x y z
+# ... for outputs (then v7, v8, ...), k counting from 0.
+word generic-name
+    with k out in
+        k @ 6 >= if "v" k @ 1 + int>str str_cat ret end
+        out @ if "xyzuvw" else "abcdef" end drop k @ + 1
+    end
+end
+
+#side-text [*, sb, sl | n] -> [* | sb]
+# An effect's side of n cells, the names of the list (bottom first):
+# [*], [* | a], [*, a, b | c].
+word side-text
+    with sb sl n in
+        n @ 0 == if sb @ "[*]" strbuf_append ret end
+        sb @ "[*" strbuf_append
+        n @ 1 - upto
+            sl @ swap strlist_get
+            with a an in ", " strbuf_append a @ an @ strbuf_append end
+        end
+        " | " strbuf_append sl @ n @ 1 - strlist_get strbuf_append "]" strbuf_append
+    end
+end
+
+#def-start [*, sl, name | name_len] -> [* | index]
+# Where the tokens of a definition's line name it (`word NAME`, `:asm
+# NAME`, after `inline` or not): the index after its name, -1 when they
+# do not.
+word def-start
+    with t na nn in
+        t @ strlist_len 2 < if -1 ret end
+        t @ 0 strlist_get "inline" streq if 1 else 0 end
+        with i in
+            i @ 1 + t @ strlist_len >= if -1 ret end
+            t @ i @ strlist_get 2dup "word" streq -rot ":asm" streq or not if -1 ret end
+            t @ i @ 1 + strlist_get na @ nn @ streq not if -1 ret end
+            i @ 2 +
+        end
+    end
+end
+
+#def-tokens [*, lines, at, name | name_len] -> [* | sl]
+# The tokens of the definition at line AT (from 1) after its name: the
+# rest of its line, else its next line that is not blank or a comment
+# (empty when the line does not define NAME).
+word def-tokens
+    with ls at na nn in
+        ls @ at @ 1 - strlist_get split_ws strlist_new
+        with t out in
+            t @ na @ nn @ def-start
+            with from in
+                from @ 0 < if t @ strlist_free out @ ret end
+                from @ t @ strlist_len < if
+                    t @ strlist_len from @ - upto t @ swap from @ + strlist_get out @ -rot strlist_push out swap ! end
+                    t @ strlist_free out @ ret
+                end
+            end
+            t @ strlist_free
+            at @
+            with k in
+                begin
+                    k @ ls @ strlist_len >= if break end
+                    ls @ k @ strlist_get trim
+                    with a an in
+                        an @ 0 > if a @ c@ '#' != else 0 end if
+                            a @ an @ split_ws
+                            with u in
+                                u @ strlist_len upto u @ swap strlist_get out @ -rot strlist_push out swap ! end
+                                u @ strlist_free
+                            end
+                            break
+                        end
+                    end
+                    k k @ 1 + !
+                again
+            end
+            out @
+        end
+    end
+end
+
+#with-names [* | tokens] -> [* | sl]
+# The names a `with ... in` the tokens start with binds (empty when they
+# do not start with one).
+word with-names
+    strlist_new
+    with t wn in
+        t @ strlist_len 0 > if t @ 0 strlist_get "with" streq else 0 end if
+            1
+            with i in
+                begin
+                    i @ t @ strlist_len >= if wn @ strlist_free strlist_new ret end
+                    t @ i @ strlist_get 2dup "in" streq if 2drop wn @ ret end
+                    wn @ -rot strlist_push wn swap !
+                    i i @ 1 + !
+                again
+            end
+        end
+        wn @
+    end
+end
+
+#name-taken? [*, sl, addr | len] -> [* | flag]
+# The list holds the string.
+word name-taken?
+    with sl a n in
+        sl @ strlist_len upto sl @ swap strlist_get a @ n @ streq if 1 ret end end
+        0
+    end
+end
+
+#effect-comment [*, lines, at, name, name_len, in | out] -> [*, addr | len]
+# The comment for the definition at line AT: its inputs named by a `with`
+# its body starts with (the top ones, when it binds fewer), others a b c
+# ..., its outputs x y z ... (out -1: it does not return, `[*]`).
+word effect-comment
+    with ls at na nn ni no in
+        ls @ at @ na @ nn @ def-tokens
+        with t in
+            t @ with-names strlist_new strlist_new
+            with wn ins outs in
+                wn @ strlist_len ni @ > if wn @ strlist_free strlist_new wn swap ! end
+                ni @ wn @ strlist_len - upto 0 generic-name ins @ -rot strlist_push ins swap ! end
+                wn @ strlist_len upto wn @ swap strlist_get ins @ -rot strlist_push ins swap ! end
+                # (the outputs' names not the inputs')
+                0
+                no @ 0 max upto
+                    drop
+                    while dup 1 generic-name ins @ -rot name-taken? do 1 + end
+                    dup 1 generic-name outs @ -rot strlist_push outs swap ! 1 +
+                end
+                drop
+                64 strbuf_new "#" strbuf_append na @ nn @ strbuf_append " " strbuf_append
+                ins @ ni @ side-text " -> " strbuf_append outs @ no @ 0 max side-text
+                strbuf_detach
+                t @ strlist_free wn @ strlist_free ins @ strlist_free outs @ strlist_free
+            end
+        end
+    end
+end
+
+#commented-above? [*, lines, at, name | name_len] -> [* | flag]
+# The comment block above the definition at line AT has a line starting
+# `#NAME ` (or `# NAME `).
+word commented-above?
+    with ls at na nn in
+        at @ 1 -
+        with k in
+            begin
+                k @ 1 < if 0 ret end
+                ls @ k @ 1 - strlist_get trim
+                with a an in
+                    an @ 0 == if 0 ret end
+                    a @ c@ '#' != if 0 ret end
+                    a @ an @ "#" na @ nn @ str_cat " " str_cat starts_with? if 1 ret end
+                    a @ an @ "# " na @ nn @ str_cat " " str_cat starts_with? if 1 ret end
+                end
+                k k @ 1 - !
+            again
+        end
+    end
+end
+
+#effect-line [*, lines, at, cs, abs, abs_len, line | line_len] -> [* | cs]
+# A line of l2s --emit-effects (NAME IN OUT FILE:LINE [commented]): for a
+# definition of the file's without an effect comment, its comment added
+# to the list, its number (from 1) at its line in AT.
+word effect-line
+    split_ws
+    with ls at cs pa pn f in
+        f @ strlist_len 4 != if f @ strlist_free cs @ ret end
+        f @ 3 strlist_get 2dup ":" last_index_of
+        with fa fn c in
+            c @ 0 < if f @ strlist_free cs @ ret end
+            fa @ c @ pa @ pn @ streq not if f @ strlist_free cs @ ret end
+            fa @ c @ + 1 + fn @ c @ - 1 - parse_int
+            f @ 1 strlist_get parse_int
+            f @ 2 strlist_get 2dup "noreturn" streq if 2drop -1 1 else parse_int end
+            f @ 0 strlist_get
+            with line lok ni iok no ook na nn in
+                lok @ iok @ and ook @ and not if f @ strlist_free cs @ ret end
+                line @ 1 < line @ ls @ strlist_len > or if f @ strlist_free cs @ ret end
+                at @ ls @ line @ block-top 8 * + @ if f @ strlist_free cs @ ret end
+                ls @ line @ 1 - strlist_get split_ws
+                with hd in
+                    hd @ na @ nn @ def-start 0 <
+                    hd @ strlist_free
+                end
+                if f @ strlist_free cs @ ret end
+                ls @ line @ na @ nn @ commented-above? if f @ strlist_free cs @ ret end
+                cs @ ls @ line @ na @ nn @ ni @ no @ effect-comment strlist_push
+                # (above the comment block the definition has, as the stdlib's are)
+                dup strlist_len at @ ls @ line @ block-top 8 * + swap !
+                f @ strlist_free
+            end
+        end
+    end
+end
+
+#block-top [*, lines | at] -> [* | line]
+# The first line of the comment block just above line AT (AT when there
+# is none).
+word block-top
+    with ls at in
+        at @
+        begin
+            dup 1 <= if ret end
+            ls @ over 2 - strlist_get trim
+            with a an in an @ 0 > if a @ c@ '#' == else 0 end end
+            not if ret end
+            1 -
+        again
+    end
+end
+
+#effects-text [*, lines, at, cs | size] -> [*, addr | len]
+# The file's text with each comment of the list above its definition,
+# indented as the definition is.
+word effects-text
+    with ls at cs size in
+        size @ 1024 + strbuf_new
+        ls @ strlist_len upto
+            with i in
+                ls @ i @ strlist_get
+                with la ln in
+                    at @ i @ 1 + 8 * + @
+                    with ci in
+                        ci @ if
+                            0
+                            with k in
+                                while k @ ln @ < if la @ k @ + c@ dup 32 == swap 9 == or else 0 end do k k @ 1 + ! end
+                                la @ k @ strbuf_append
+                            end
+                            cs @ ci @ 1 - strlist_get strbuf_append 10 strbuf_append_char
+                        end
+                    end
+                    la @ ln @ strbuf_append 10 strbuf_append_char
+                end
+            end
+        end
+        strbuf_detach
+    end
+end
+
+#effects-file [*, write, file | file_len] -> [* | code]
+# l2 effects for one file: its definitions without an effect comment
+# (l2s --emit-effects), each with the comment their inferred effect makes,
+# printed (FILE:LINE: COMMENT), or with --write put above them.
+word effects-file
+    with wr fa fn in
+        fa @ fn @ realpath 0 < if 2drop "l2: effects: cannot find " fa @ fn @ str_cat eputs 1 ret end
+        g_compiler @ da_clone fa @ fn @ strlist_push "--emit-effects" strlist_push command cmd_capture
+        with pa pn oa on ea en code in
+            code @ 0 != if
+                ea @ en @ ewrite_buf "l2: effects: " fa @ fn @ str_cat " does not compile" str_cat eputs 1 ret
+            end
+            fa @ fn @ file_read not if 2drop "l2: effects: cannot read " fa @ fn @ str_cat eputs 1 ret end
+            with ta tn in
+                ta @ tn @ lines
+                with ls in
+                    ls @ strlist_len 1 + 8 * alloc strlist_new
+                    with at cs in
+                        at @ ls @ strlist_len 1 + 8 * 0 memset_bytes
+                        oa @ on @ lines
+                        with ol in
+                            ol @ strlist_len upto
+                                with i in ls @ at @ cs @ pa @ pn @ ol @ i @ strlist_get effect-line cs swap ! end
+                            end
+                            ol @ strlist_free
+                        end
+                        wr @ if
+                            cs @ strlist_len if
+                                ls @ at @ cs @ tn @ effects-text
+                                with na nn in
+                                    fa @ fn @ na @ nn @ file_write_atomic 0 < if "l2: effects: cannot write " fa @ fn @ str_cat eputs end
+                                    na @ nn @ str_free
+                                end
+                            end
+                        else
+                            ls @ strlist_len upto
+                                with i in
+                                    at @ i @ 1 + 8 * + @
+                                    with ci in
+                                        ci @ if
+                                            fa @ fn @ ":" str_cat i @ 1 + int>str str_cat ": " str_cat
+                                            cs @ ci @ 1 - strlist_get str_cat puts
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        at @ ls @ strlist_len 1 + 8 * free cs @ strlist_free
+                    end
+                    ls @ strlist_free
+                end
+                ta @ tn @ str_free
+            end
+            pa @ pn @ str_free oa @ on @ str_free ea @ en @ str_free
+            0
+        end
+    end
+end
+
+#cmd-effects [* | args] -> [* | code]
+# l2 effects [--write] FILE...: the effect comments the definitions of
+# each file lack, from their inferred effects.
+word cmd-effects
+    with args in
+        args @ compiler-cmd
+        args @ "--write" take-flag
+        with wr in
+            args @ strlist_len 0 == if "usage: l2 effects [--write] FILE..." fail end
+            0
+            args @ strlist_len upto
+                args @ swap strlist_get wr @ -rot effects-file bor
+            end
+        end
+    end
+end
+
 #dispatch [*, args, cmd | cmd_len] -> [* | code]
 word dispatch
     with args ca cn in
@@ -1199,6 +1526,7 @@ word dispatch
         ca @ cn @ "update" streq if args @ cmd-update ret end
         ca @ cn @ "remove" streq if args @ cmd-remove ret end
         ca @ cn @ "fmt" streq if args @ "l2fmt" cmd-tool ret end
+        ca @ cn @ "effects" streq if args @ cmd-effects ret end
         ca @ cn @ "stack" streq if
             args @ strlist_len 2 != if "usage: l2 stack FILE WORD" fail end
             strlist_new "--root" strlist_push root strlist_push "--stack" strlist_push args @ append

@@ -102,7 +102,9 @@ global __re_i
 global __re_flags
 global __re_ng
 global __re_nreg
+#__re_err [*] -> [* | addr]
 inline word __re_err tls TLS_REGEX 48 + + end
+#__re_errlen [*] -> [* | addr]
 inline word __re_errlen tls TLS_REGEX 56 + + end
 global __re_prog
 global __re_nprog

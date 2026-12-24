@@ -180,6 +180,22 @@ test "--macro-profile into a file"
     end
 end
 
+# The words an immediate word at the top level makes, and one whose name
+# has a dash: definitions of the file like its others; the stdlib's are not.
+test "--preview shows the definitions compile-time code makes"
+    "makes.sl" "import stdlib.sl
+word pair ct-parser-consume let n in
+    `word $( n token-lexeme ).one 11 end word $( n token-lexeme ).two 22 end` emit
+end end immediate compile-only
+pair nums
+word do-it nums.one nums.two + end
+word main do-it puti cr 0 end
+" write-scratch "--preview" compile
+    out "word nums.one\n    11\nend\n\nword nums.two\n    22\nend\n" assert-contains
+    out "word do-it\n    nums.one\n    nums.two\n    +\nend\n" assert-contains
+    out "word cr\n" assert-not-contains
+end
+
 test "previews are not cached"
     "prog.sl" source
     let s sn in

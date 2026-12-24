@@ -60522,6 +60522,16 @@ word pv-shown?
     end
 end
 
+#pv-made? [* | entry:Entry] -> [* | flag:flag]
+# A definition read while the root file was: one its text does not name as
+# pv-focus reads names (do-it), or one compile-time code made there (an
+# immediate word's, a macro's).  Not a struct's own words.
+word pv-made?
+    let e:Entry in
+        e.flags@ 0x800000 band 0 == e lw-rec Def.file@ main-file @ == and
+    end
+end
+
 #tb-pv-lines [*, addr:ptr, n:int, title-addr:ptr, title-n:int | always:flag] -> [*]
 # A section of the output's lines
 # compile-time code made (# TITLE, then "#   LINE" each).
@@ -60672,7 +60682,7 @@ word tb-pv-source
             while i pv-fmn @ < do
                 pv-fm @ i ShownDef.[] dup ShownDef.entry@ swap ShownDef.kind@
                 let e:Entry k in
-                    e.name@ e.name_len@ pv-shown? if
+                    e.name@ e.name_len@ pv-shown? if 1 else e pv-made? end if
                         k 1 == if e tb-pv-asm else e k tb-pv-word end
                     end
                 end

@@ -44754,8 +44754,8 @@ word put-check-routines
     mc-on? if "__l2_checks_end:" say end
 end
 
-#put-start-call [* | entry] -> [*]
-word put-start-call "    call " type dup @ swap 8 + @ put-name nl end
+#put-start-call [* | entry:Entry] -> [*]
+word put-start-call "    call " type dup Entry.name@ swap Entry.name_len@ put-name nl end
 
 #put-start-checks [*] -> [*]
 # At the start: the guard pages and the crash handler installed.
@@ -44800,8 +44800,8 @@ word cov-number
             i
             let j in
                 while j 0 > if
-                    cv-tab @ cv-ord @ j 1 - 8 * + @ 32 * + 24 + @
-                    cv-tab @ i 32 * + 24 + @ >
+                    cv-tab @ cv-ord @ j 1 - 8 * + @ CoverPoint.[] CoverPoint.key@
+                    cv-tab @ i CoverPoint.[] CoverPoint.key@ >
                 else 0 end do
                     cv-ord @ j 8 * + cv-ord @ j 1 - 8 * + @ !
                     j 1 - j!
@@ -44814,12 +44814,12 @@ word cov-number
     0
     let k in
         cv-n @ for
-            cv-tab @ cv-ord @ cv-n @ r@ - 8 * + @ 32 * +
-            let t in
-                t 16 + @ dict - 128 / reached + c@ if
-                    t 24 + k ! k 1 + k!
+            cv-tab @ cv-ord @ cv-n @ r@ - 8 * + @ CoverPoint.[]
+            let t:CoverPoint in
+                t.entry@ dict - Entry.size / reached + c@ if
+                    k t.key! k 1 + k!
                 else
-                    t 24 + -1 !
+                    -1 t.key!
                 end
             end
         end
@@ -44835,7 +44835,7 @@ word cov-places
         cv-n @ r@ -
         let i in
             "__l2_cv" type i put-dec " equ " type
-            cv-tab @ i 32 * + 24 + @ dup 0 < if drop cv-kept @ end put-dec nl
+            cv-tab @ i CoverPoint.[] CoverPoint.key@ dup 0 < if drop cv-kept @ end put-dec nl
         end
     end
     "__l2_points_size equ " type cov-size put-dec nl
@@ -44875,7 +44875,7 @@ word coded-entries
             while i n < do
                 i
                 let j in
-                    while j 0 > if arr j 1 - 8 * + @ 88 + @ arr j 8 * + @ 88 + @ > else 0 end do
+                    while j 0 > if arr j 1 - 8 * + @ Entry.label@ arr j 8 * + @ Entry.label@ > else 0 end do
                         arr j 1 - 8 * + @ arr j 8 * + @
                         arr j 1 - 8 * + swap ! arr j 8 * + swap !
                         j 1 - j!
@@ -44901,7 +44901,7 @@ inline :asm lbl-ren-c [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x40f8] 
 # crash handler names the words it runs in by their labels, wr_ too).
 word crash-rpos!
     opt-ch @ not if 2drop ret end
-    swap dict - 128 /
+    swap dict - Entry.size /
     let pos i in
         i crash-rcap @ >= if
             i 1 + nwords @ 1 + max 2 *
@@ -47645,7 +47645,7 @@ word ev-publish
                                     let s in
                                         "[event-handler-failed] event handler '" tb-append sb.handler@ str-text tb-append
                                         "' failed: stack effect must be 'event --', left " tb-append
-                                        ct-sp @ depth - 16 / tb-dec " value(s)" tb-append
+                                        ct-sp @ depth - Value.size / tb-dec " value(s)" tb-append
                                         na nn sb di ev-fail-note
                                         s tb-take str-text ev-fail
                                     end
@@ -48090,7 +48090,7 @@ word tr-agg-node
         nd.entry@
         let e in
             e if
-                e dict - 128 /
+                e dict - Entry.size /
                 let i in
                     tab i WordTime.[]
                     let r:WordTime in
@@ -48108,7 +48108,7 @@ word tr-agg-node
                     c.next@ c!
                 end
             end
-            e if act e dict - 128 / 8 * + dup @ 1 - ! end
+            e if act e dict - Entry.size / 8 * + dup @ 1 - ! end
         end
     end
 end
@@ -48365,7 +48365,7 @@ word ct-break-check
         ct-tb-n @
         let s in
             "[ct-break] " tb-append ea en tb-append ": stack [" tb-append
-            ct-sp @ ct-stack - 16 /
+            ct-sp @ ct-stack - Value.size /
             let nv in
                 nv for
                     nv r@ -
@@ -51033,7 +51033,7 @@ word builtin-run
     ct-op-loc @
     let id loc ol in
         ct-op-loc loc !
-        bi-depth ct-sp @ ct-floor @ - 16 / !
+        bi-depth ct-sp @ ct-floor @ - Value.size / !
         # (emit runs with no frame of its own, as l2c's: its errors are
         # the word's running it)
         id 115 == if
@@ -51094,7 +51094,7 @@ word builtin-cand
         dup def-record over dup Entry.name@ swap Entry.name_len@ find-name
         let e:Entry before prev in
             id ct-builtin
-            ct-sp @ ct-floor @ - 16 / 0 > if ct-sp @ 16 - val@ else 7 0 end
+            ct-sp @ ct-floor @ - Value.size / 0 > if ct-sp @ Value.size - val@ else 7 0 end
             let okk okv in
                 okk 0 == okv 0 != and not if ret end
             end

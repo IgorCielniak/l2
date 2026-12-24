@@ -1,7 +1,6 @@
-# &name in compile-time code: call, jmp and exec_word_ptr run the word
-# (jmp's caller ends after it).
+# &name in compile-time code: call and jmp run the word (jmp's caller
+# ends after it).
 import stdlib.sl
-import debug.sl
 
 word seven 7 end
 :asm eight {
@@ -16,7 +15,7 @@ word ct-check
     &eight call 8 == static-assert
     &local-five call 5 == static-assert
     tail-jump 7 == static-assert
-    3 &seven exec_word_ptr 7 == static-assert 3 == static-assert
+    3 &seven call 7 == static-assert 3 == static-assert
 end compile-only
 compile-time ct-check
 

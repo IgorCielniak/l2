@@ -290,6 +290,7 @@ word da_foreach
 end
 immediate
 compile-only
+#_da-register [*] -> [*]
 word _da-register "da_foreach" ct-parser-register-block-opener end
 immediate
 compile-only

@@ -5,8 +5,7 @@ name: Tests
 # Actions come from code.forgejo.org (absolute URLs, whatever the instance's
 # DEFAULT_ACTIONS_URL); JavaScript actions need node in the container, so
 # each job installs nodejs first. No job needs Python: the tests and the
-# tools they run are L2 (keystone's
-# build runs python3 at its configure step). The images
+# tools they run are L2. The images
 # are buildpack-deps:trixie, the base of the python:*-trixie ones the jobs
 # used before (the same system libraries: libssl, libdw, ...).
 
@@ -31,7 +30,7 @@ jobs:
       - name: Install system dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends nodejs git ca-certificates curl build-essential nasm binutils unzip gdb cmake ninja-build python3
+          apt-get install -y --no-install-recommends nodejs git ca-certificates curl build-essential nasm binutils gdb
 
       - uses: https://code.forgejo.org/actions/checkout@v4
 
@@ -44,23 +43,6 @@ jobs:
           ld -v
           gcc --version | head -1
           gdb --version | head -1
-
-      - name: Cache the vendored libkeystone
-        uses: https://code.forgejo.org/actions/cache@v4
-        with:
-          path: tools/vendor
-          key: keystone-${{ runner.os }}-${{ hashFiles('tools/fetch_keystone.sh', 'tools/build_keystone_static.sh') }}
-
-      - name: Fetch vendored libkeystone
-        run: bash tools/fetch_keystone.sh
-
-      # As build.sh does: tools/vendor/libkeystone.a, built from keystone's
-      # source (cmake, ninja and python3, which keystone's configure step
-      # runs, from apt), linked into l2s's compile-time helper; the
-      # keystone backend's suites and the tests of the helper's assembly
-      # need it (without it l2s assembles with nasm).
-      - name: Build the static libkeystone
-        run: bash tools/build_keystone_static.sh
 
       - name: Run the full test matrix
         # All suites, through l2s (tools/matrix.sl), built from the seed
@@ -88,7 +70,7 @@ jobs:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends nodejs git ca-certificates curl build-essential nasm binutils unzip
+          apt-get install -y --no-install-recommends nodejs git ca-certificates curl build-essential nasm binutils
           apt-get install -y --no-install-recommends linux-perf || echo 'no perf package: the gate only reports'
 
       - uses: https://code.forgejo.org/actions/checkout@v4
@@ -97,9 +79,6 @@ jobs:
 
       - name: Let git read the checkout (another owner in the container)
         run: git config --global --add safe.directory '*'
-
-      - name: Fetch vendored libkeystone
-        run: bash tools/fetch_keystone.sh
 
       - name: Check out the base commit
         # a pull request's base; for a push the commit before it (the
@@ -141,7 +120,7 @@ jobs:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends nodejs git ca-certificates build-essential nasm binutils unzip
+          apt-get install -y --no-install-recommends nodejs git ca-certificates build-essential nasm binutils
           apt-get install -y --no-install-recommends linux-perf || echo 'no perf package: the gate only reports'
 
       - uses: https://code.forgejo.org/actions/checkout@v4

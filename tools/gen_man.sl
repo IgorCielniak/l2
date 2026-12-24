@@ -191,7 +191,7 @@ word l2s-page
             sb @
         end
         ".SH ENVIRONMENT" line
-        "L2_BACKEND" "native (the default), keystone or nasm: the assembler and ELF writer, as --backend." env-entry
+        "L2_BACKEND" "native (the default) or nasm: the assembler and ELF writer, as --backend." env-entry
         "L2_CACHE_DIR" "a build cache shared between build directories and checkouts." env-entry
         "L2_CACHE_MAX_MB"
         "the build cache's size limit in MB (default 512, 0: none); least recently used entries go first." env-entry

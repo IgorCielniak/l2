@@ -1,13 +1,12 @@
 /*
- * Smoke test for the runtime Keystone-backed JIT.
+ * Smoke test for the runtime JIT (libl2's own assembler).
  *
  * Compile:
  *   cc -O0 -g -I. tools/l2_jit_smoke.c -Lbuild -ll2 -Wl,-rpath,'$ORIGIN/../build' \
  *      -o build/l2_jit_smoke
  *
- * Run (uses the pip-bundled libkeystone.so if L2_KEYSTONE_PATH is set):
- *   L2_KEYSTONE_PATH=$(python3 -c "import keystone, os; print(os.path.join(os.path.dirname(keystone.__file__), 'libkeystone.so'))") \
- *     ./build/l2_jit_smoke
+ * Run:
+ *   ./build/l2_jit_smoke
  */
 #include <stdio.h>
 #include <stdint.h>
@@ -18,7 +17,7 @@ typedef long (*add_fn_t)(long, long);
 
 int main(void) {
     if (!l2_ks_available()) {
-        fprintf(stderr, "[skip] keystone not available (set L2_KEYSTONE_PATH)\n");
+        fprintf(stderr, "[skip] the JIT is not available\n");
         return 77;
     }
 

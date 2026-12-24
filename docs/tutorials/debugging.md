@@ -928,6 +928,34 @@ runs; `--flags=-O3 --vs-flags=-O2` compares
 two flag sets of the same compiler, and `--ab ../other-checkout` two checkouts'
 compilers.
 
+## Where the compile's time goes
+
+A slow build is profiled by the compiler itself: `--time-report` prints, after the
+compile, where its time went.
+
+```bash
+l2s app.sl --time-report --no-artifact
+```
+
+The first table is the phases as a tree. Each line has the phase's time, its share
+of the whole and its own time (the time not spent in the lines under it): the parse,
+with each file under the file that imports it (a file's own time, and what it pulled
+in under it), and in each file its lexing, its compile-time code and its macros; the
+checks; each optimizer pass; the emission (at `-O3`, the SSA form's share of it); the
+backend (the encoding, the layout and the writing of the file, or nasm and ld). Then
+come the 20 definitions that took the most time to parse and emit, and the
+compile-time words by the time spent in their own code, with their calls, their total
+time and the words that called them. A word the parser ran (an immediate word, a
+macro) is called from `(source)`: its time is that of the line that used it.
+
+`--time-report PATH` writes the report to a file, `--time-report-format json` as one
+JSON object (for a script that tracks the build's time), and
+`--time-report-stacks PATH` writes compile-time code's calls as collapsed stacks
+(`app.sl:12;my-macro;helper 340`, microseconds), the format `l2 prof --collapsed`
+writes, which flame graph tools (`flamegraph.pl`, speedscope) draw. `--ct-profile`
+is the short view of the same calls: the 50 words with the most time. `-v` keeps its
+short summary of the phases.
+
 ## Where to go next
 
 - [Systems programming](systems.md): files, processes, sockets and threads, where

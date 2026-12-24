@@ -1069,6 +1069,7 @@ word strlist_foreach
 end
 immediate
 compile-only
+#_sl-register [*] -> [*]
 word _sl-register "strlist_foreach" ct-parser-register-block-opener end
 immediate
 compile-only

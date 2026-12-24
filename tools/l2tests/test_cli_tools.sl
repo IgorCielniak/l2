@@ -303,10 +303,74 @@ test "options in a flags pragma"
     "out/app" exe-out "hi\n" assert-str=
 end
 
+#ct-program [*] -> [*]
+# Writes c.sl: program's p.sl with an immediate word that runs
+# compile-time code (a word it calls twice).
+word ct-program
+    program
+    "c.sl" "import p.sl
+word ct-sq dup * end compile-only
+word ct-four 2 ct-sq ct-sq drop end immediate compile-only
+word unused ct-four end
+" write-scratch 2drop
+end
+
+test "--time-report: the phases, the slowest definitions, the compile-time words"
+    ct-program
+    "c.sl --no-cache --no-artifact --time-report" cli ok
+    err "time report: " assert-contains
+    err "\n  parse " assert-contains
+    err "\n    c.sl " assert-contains
+    err "\n      p.sl " assert-contains
+    err "\n  checks " assert-contains
+    err "\n  optimize " assert-contains
+    err "\n  emission " assert-contains
+    err "definitions that took the most time" assert-contains
+    err "  ct-sq  <- ct-four x2" assert-contains
+    err "  ct-four  <- (source) x1" assert-contains
+    # (written: no artifact, the backend's phases with one)
+    "c.sl --no-cache -o c --time-report r.txt" cli ok
+    "r.txt" read-scratch
+    with a n in
+        a @ n @ "\n  backend " assert-contains
+        a @ n @ "\n    parse and encode " assert-contains
+    end
+end
+
+test "--time-report-format json and --time-report-stacks"
+    ct-program
+    "c.sl --no-cache --no-artifact --time-report r.json --time-report-format json --time-report-stacks s.txt" cli ok
+    "r.json" read-scratch json_parse
+    with d in
+        d @ 0 assert!=
+        d @ if
+            d @ "phases" json_get "name" json_get json_str "compile" assert-str=
+            d @ "phases" json_get "children" json_get json_len 3 assert>=
+            d @ "definitions" json_get json_len 0 assert>
+            # (ct-sq's row: its calls and its caller)
+            d @ "compile_time" json_get 0 0
+            with ct row i in
+                while i @ ct @ json_len < do
+                    ct @ i @ json_at dup "name" json_get json_str "ct-sq" streq if row swap ! else drop end
+                    i i @ 1 + !
+                end
+                row @ 0 assert!=
+                row @ if
+                    row @ "calls" json_get json_int 2 assert=
+                    row @ "callers" json_get 0 json_at "name" json_get json_str "ct-four" assert-str=
+                end
+            end
+            d @ json_free
+        end
+    end
+    "s.txt" read-scratch "\nc.sl:4;ct-four;ct-sq " assert-contains
+end
+
 test "-v 1 times the phases"
     program
     "p.sl --no-cache -v 1 -o p" cli
-    err "[v1] parse and code emission:" assert-contains
+    err "[v1] parse:" assert-contains
+    err "[v1] checks, optimization and code emission:" assert-contains
     err "[v1] total:" assert-contains
 end
 
@@ -441,6 +505,51 @@ word l2-env-in
         "XDG_CACHE_HOME" d @ dn @ "/.cache" str_cat scratch-path cmd_env
         cn @ if "L2_COMPILER" c @ cn @ cmd_env else "L2_COMPILER" cmd_unset_env end
         run
+    end
+end
+
+# l2 effects: the effect comments a file's definitions lack, made from what
+# l2s --emit-effects infers (a leading with's names, else a b ... and x y
+# ...); --write puts them above the definitions and their comment blocks,
+# after which none lack one.
+test "l2 effects"
+    require-l2s
+    "fx" mkdir-scratch 2drop
+    "fx/e.sl" "import stdlib.sl\n\n# Doubles.\nword twice with n in n @ 2 * end end\n#keep [*, a | b] -> [* | a]\nword keep drop end\nword gone drop drop end\n:asm put8 {\n    sub r12, 8\n    mov qword [r12], 8\n}\n;\nword main 0 end\n"
+    write-scratch 2drop
+    "fx" "effects e.sl" l2-in
+    code 0 assert=
+    out "e.sl:3: #twice [* | n] -> [* | x]\ne.sl:7: #gone [*, a | b] -> [*]\ne.sl:8: #put8 [*] -> [* | x]\ne.sl:13: #main [*] -> [* | x]\n" assert-str=
+    "fx" "effects --write e.sl" l2-in
+    code 0 assert=
+    "fx/e.sl" read-scratch
+    "import stdlib.sl\n\n#twice [* | n] -> [* | x]\n# Doubles.\nword twice with n in n @ 2 * end end\n#keep [*, a | b] -> [* | a]\nword keep drop end\n#gone [*, a | b] -> [*]\nword gone drop drop end\n#put8 [*] -> [* | x]\n:asm put8 {\n    sub r12, 8\n    mov qword [r12], 8\n}\n;\n#main [*] -> [* | x]\nword main 0 end\n"
+    assert-str=
+    "fx" "effects e.sl" l2-in
+    code 0 assert= out "" assert-str=
+end
+
+# l2s --emit-effects: a line for each definition the stack check follows,
+# NAME IN OUT FILE:LINE, with `commented` when it has an effect comment
+# (the cells inferred, not the comment's); nothing is built.
+test "l2s --emit-effects"
+    require-l2s
+    "fx2" mkdir-scratch 2drop
+    "fx2/f.sl" "import stdlib.sl\nword w1 dup + end\n#w2 [*, a | b] -> [* | c]\nword w2 swap drop end\nword w3 drop 5 end\nword w4 1 + dup 0 < if drop ret end drop end\nword w5 0 exit end\nword main 0 end\n"
+    write-scratch
+    with fa fn in
+        "selfhost/l2s" root-path cmd_new fa @ fn @ cmd_arg "--emit-effects" cmd_arg scratch cmd_cwd run
+        code 0 assert=
+        out lines
+        with sl in
+            "" sl @ strlist_len upto
+                sl @ swap strlist_get 2dup fa @ fn @ contains? if
+                    fa @ fn @ "" replace "\n" str_cat str_cat
+                else 2drop end
+            end
+            "w1 1 1 :2\nw2 2 1 :4 commented\nw3 1 1 :5\nw4 1 0 :6\nw5 0 noreturn :7\nmain 0 1 :8\n" assert-str=
+        end
+        "fx2/f" scratch-path exists? assert-false
     end
 end
 

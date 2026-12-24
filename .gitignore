@@ -1,9 +1,3 @@
-# Vendored third-party binaries fetched by tools/fetch_keystone.sh
-# (kept out of git — regenerable via `bash tools/fetch_keystone.sh`).
-tools/vendor/libkeystone.so
-# (and the static one tools/build_keystone_static.sh builds)
-tools/vendor/libkeystone.a
-
 # Build outputs (selfhost/l2s: built from selfhost/seed/l2s by ./build.sh)
 build/
 /selfhost/l2s

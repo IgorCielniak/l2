@@ -17,8 +17,7 @@ needs.
 
 To build you need GNU `ld` and Linux x86-64: the compiler, its library and the
 tools are L2 programs, built by `l2s`, and `l2s` is built from its seed (below), so
-`make` needs no C compiler (`./build.sh` and `make matrix` also build keystone
-once, below, which takes a C++ compiler). The tests also need NASM (2.16.03 for the byte-for-byte
+`make` needs no C compiler. The tests also need NASM (2.16.03 for the byte-for-byte
 comparisons with nasm's output, which the own assembler reproduces) and a C
 compiler (the corpus's cases with a C file, `--libc`, `cimport`); `gdb` is used by
 the debugger tests when installed. Python 3 is needed only for the Python
@@ -47,17 +46,7 @@ with), run `./build.sh`.
 `tools/build_libl2s.sh` as `build/libl2s.*` and copied to `build/libl2.*`).
 `tools/l2test.sl` links the tests that use eval with it.
 
-`tools/build_keystone_static.sh` builds keystone from its source as
-`tools/vendor/libkeystone.a` (git, network access, a C++ compiler and python3;
-cmake and ninja come from a temporary virtualenv when they are missing);
-`./build.sh` and `make matrix` build it when it is missing. `selfhost/l2s` links it
-into its compile-time helper (with `cc`), which then assembles the `:asm` words
-run at compile time that the own assembler does not take, and encodes for
-`--backend keystone`; the keystone backend's suites need it. `tools/build_l2_lib.sh`
-also fetches a prebuilt `libkeystone.so` into `tools/vendor/` (set
-`L2_SKIP_KEYSTONE_FETCH=1` to skip that) and copies it to `build/`; only main.c's
-retired library loads it (`L2_KEYSTONE_PATH`, when set, names the library file
-itself). Other Makefile targets:
+Other Makefile targets:
 
 | Target | Does |
 |---|---|
@@ -194,7 +183,6 @@ The same cases run in other modes:
 | `l2test --leak-check` | through `--leak-check`: every mapping and file descriptor must be released |
 | `L2_CHECK_RSTACK=1 l2test` | with every word checking its return stack |
 | `L2_BACKEND=nasm l2test` | built by nasm and ld instead of the own assembler |
-| `L2_BACKEND=keystone l2test` | encoded by keystone instead of the native encoder |
 
 Each mode also takes `--flags` (`--flags=-O3`). In `--ct-run-main` and `--script`
 the compiler builds the program and runs it (`main` runs as native code, its exit
@@ -281,7 +269,7 @@ It builds `selfhost/l2s` (from the seed when there is none) and `libl2`
 (`tools/build_l2_lib.sh`), and `tools/l2test.sl` (`build/l2tests/l2test`, by
 `l2s`) first, then runs in parallel: the corpus through `l2test` with
 `--compiler selfhost/l2s` in each mode above (also at `-O0`, `-O2` and `-O3`, with
-`-O3 --leak-check`, and with the nasm and keystone backends), each in a build
+`-O3 --leak-check`, and with the nasm backend), each in a build
 directory of its own (`build/matrix/NAME`, removed when it passes), and every
 tracked `tools/l2tests/test_*.sl` (built by `l2s`); each
 suite's output goes to `build/matrix/logs/NAME.log` while it runs, kept when it does

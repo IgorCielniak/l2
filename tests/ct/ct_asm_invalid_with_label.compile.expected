@@ -1,0 +1,31 @@
+error[ct-asm-failed]: the own assembler failed for word 'bad': the native encoder has no dup (dup r12, 8)
+--- asm ---
+_ct_entry:
+push rbx
+push r12
+push r13
+push r14
+push r15
+mov r12, rdi
+mov r13, rsi
+mov r14, rdx
+mov r15, rcx
+lea rax, [rel l2s_bad_label]
+dup r12, 8
+_ct_save:
+mov [r14], r12
+mov [r15], r13
+pop r15
+pop r14
+pop r13
+pop r12
+pop rbx
+ret
+--- end asm ---
+  --> ct_asm_invalid_with_label.sl:11:10
+     |
+  11 | word run bad end
+     |          ^
+     | = note: compile-time stack: run -> bad
+
+1 error(s) emitted

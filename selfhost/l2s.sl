@@ -859,7 +859,7 @@ word comment-takes-value?
         a @ n @ "-v" arg_comments_out? a @ n @ "--verbose" arg_comments_out? or if
             nx @ dup strlen num-text? ret
         end
-        a @ n @ "--ct-profile" arg_comments_out? if
+        a @ n @ "--ct-profile" arg_comments_out? a @ n @ "--time-report" arg_comments_out? or if
             nx @ c@ '-' != nx @ dup strlen ".sl" has-text? not and ret
         end
         0
@@ -5493,8 +5493,8 @@ word fx-follow-ops
                         i i @ 1 + !
                     end
                 end
-                0 0 1 0 0 0 0 0 0
-                with nw nex nk need note gave nn result nq in
+                0 0 1 0 0 0 0 0 0 0
+                with nw nex nk need note gave nn result nq mind in
                     work @ 0 ! work @ 8 + 0 ! work @ 16 + 0 ! nw 1 !
                     while nw @ 0 > gave @ not and do
                         nw nw @ 1 - !
@@ -5502,6 +5502,8 @@ word fx-follow-ops
                         with pc depth lists in
                             qs @ fxq-clear
                             begin
+                                # (the lowest depth a path reaches, for --emit-effects)
+                                depth @ mind @ < if mind depth @ ! end
                                 pc @ n @ >= if depth @ pc @ ex @ nex fx-exit break end
                                 seen @ pc @ + c@ if
                                     sdep @ pc @ 8 * + @ depth @ != if
@@ -5682,6 +5684,7 @@ word fx-follow-ops
                     end
                     nq @ gave @ not and if e @ ops @ n @ qx @ nq @ nex @ 1 == if ex @ @ 1 else 0 0 end fx-qrets end
                     fx-sp base @ !
+                    e @ if e @ fx-rec 56 + 0 mind @ - ! end
                     gave @ if 0 0 -1 ret end
                     note @ 0 == nex @ 1 > and vary @ not and if
                         # (sorted by depth)
@@ -5827,6 +5830,86 @@ word fx-analyse
         end
     end
     "warning: stack effect: word '" 48 "warning-stack-effect" fx-report
+end
+
+inline :asm opt-eff { lea rax, [rel l2s_vars + 0x17b0]
+    sub r12, 8
+    mov [r12], rax
+} ;      # --emit-effects
+
+#fx-source-name [*, addr | n] -> [*, addr' | n']
+# A definition's name as its source writes it: a private name without the
+# file's prefix (FILE.sl:).
+word fx-source-name
+    0
+    with a n i in
+        while i @ n @ < do
+            a @ i @ + c@ ':' == if
+                i @ 3 >= if a @ i @ + 3 - 3 ".sl" s= else 0 end if
+                    a @ i @ + 1 + n @ i @ - 1 - ret
+                end
+            end
+            i i @ 1 + !
+        end
+        a @ n @
+    end
+end
+
+#fx-emit-one [* | entry] -> [*]
+# Its line of --emit-effects: the name, the cells it takes and leaves (?
+# when the check did not find them; noreturn for leaves when it does not
+# return), its file and line, and `commented` when it has an effect
+# comment.
+word fx-emit-one
+    dup fx-rec ct-tb-n @
+    with e r s in
+        e @ @ e @ 8 + @ fx-source-name tb-append
+        r @ @ if r @ 8 + @ else 0 end
+        with k in
+            k @ 0 == if
+                " ? ?" tb-append
+            else
+                # (the cells it reads, or those it drops, or below the lowest
+                # depth it reaches)
+                r @ 24 + @ 0 max r @ 56 + @ max
+                k @ 2 != if 0 r @ 16 + @ - max end
+                with cells in
+                    ' ' tb-byte cells @ tb-dec
+                    k @ 2 == if " noreturn" else ' ' tb-byte cells @ r @ 16 + @ + tb-dec "" end tb-append
+                end
+            end
+        end
+        e @ lw-rec
+        with lr in
+            ' ' tb-byte
+            lr @ 8 + @ if lr @ 8 + @ file-abs-path str-text tb-append else '-' tb-byte end
+            ':' tb-byte lr @ 32 + @ tb-dec
+        end
+        e @ fx-read fx-ok @ if " commented" tb-append end
+        '\n' tb-byte
+        1 ct-tb s @ + ct-tb-n @ s @ - write-all
+        ct-tb-n s @ !
+    end
+end
+
+#fx-emit-effects [*] -> [*]
+# --emit-effects: the effect the stack check found for each definition
+# it followed (fx-analyse's), in the order they were made, on stdout.
+word fx-emit-effects
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 96 + @ 0 == if
+                    e @ @ e @ 8 + @ find-name e @ == if
+                        e @ lw-rec 40 + @ e @ 112 + @ 16 band or if e @ fx-emit-one end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
 end
 
 # ---- The return stack check (--check-rstack) -------------------------------
@@ -9468,7 +9551,45 @@ word in-frame
     end
 end
 
-word token
+# ---- --time-report: where the compile's time goes (the report: tr-report)
+#
+# The state (tr, 256 bytes): 0 the phase nodes, 8 how many, 16 the node
+# the compile is in, 24 the phase stack (node and start, 16 bytes each, 256
+# deep), 32 its depth, 40 compile-time code and macros running (no lexing
+# counted then), 48 the time stamp counter and 56 the clock (ns) at the
+# start, 64 what is on (1 the report, 2 --ct-profile, 4 --macro-profile),
+# 72 the call tree's block, 80 the nodes used in it, 88 its root, 96 the
+# compile-time call stack (node, start, the calls' time in it: 24 bytes
+# each, 4096 deep), 104 its depth, 112 the definitions' times (parse and
+# emission, 16 bytes each, by entry), 120 their room, 128 the last line's
+# node, 136 the definitions shown, 144 the format (0 text, 1 json), 152 the
+# report's path (0: stderr), 160 the collapsed stacks' path, 168 the time
+# before the report began (ns), 176 the code emission's time in a word's
+# emission and 184 its depth, 192 the assembly pass's time in it.
+#
+# A phase node (96 bytes): 0 its name's address and 8 length, 16 its
+# parent, 24 its time (ticks), 32 how often it ran, 40 its first child, 48
+# its next sibling, 56 the lexing, 64 the compile-time code's and 72 the
+# macros' time in its own, 80 its last child.  Ticks are the time stamp
+# counter's (rdtsc), milliseconds by the clock read at the start and at
+# the report.
+
+inline :asm tr { lea rax, [rel l2s_vars + 0x4720]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the time report's state (0: off)
+
+#tr-tsc [*] -> [* | ticks]
+# The time stamp counter.
+:asm tr-tsc {
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+word token-read
     tok-len @ 0 > if
         ltok tok @ ! ltok-len tok-len @ ! ltok-line tok-line @ ! ltok-file file @ !
         ltok-depth mdepth @ !
@@ -9527,6 +9648,17 @@ word token
         pl-off @ if pl-invalid else pl-base end
     end
 end
+
+# A token read (token-read), its time the lexing of the phase it is read in (not
+# while compile-time code or a macro runs: theirs).
+word tr-token
+    tr @ 40 + @ if token-read ret end
+    tr-tsc token-read tr-tsc swap -
+    tr @ 16 + @ 56 + dup @ rot + !
+end
+
+# The next token (see token-read).
+word token tr @ if tr-token ret end token-read end
 
 # (the position before the last token read: it read again, the same)
 inline :asm tok-pc { lea rax, [rel l2s_vars + 0x1cf8]
@@ -9775,6 +9907,214 @@ word s=
 end noinline
 
 word tok= tok @ tok-len @ s= end
+
+# ---- --time-report's phases (see tr)
+
+#tr-zalloc [* | n] -> [* | addr]
+# n bytes, zeros.
+word tr-zalloc dup halloc dup rot 0 memset_bytes end
+
+#tr-node [*, parent, addr | n] -> [* | node]
+# The parent's child of that name, made when it has none (the parent
+# itself once there are 4096 nodes).
+word tr-node
+    with p a n in
+        p @ 40 + @
+        with c in
+            while c @ do
+                c @ 8 + @ n @ == if
+                    c @ @ a @ == if c @ ret end
+                    c @ @ n @ a @ n @ s= if c @ ret end
+                end
+                c c @ 48 + @ !
+            end
+        end
+        tr @ 8 + @ 4096 >= if p @ ret end
+        tr @ @ tr @ 8 + @ 96 * +
+        with nd in
+            tr @ 8 + dup @ 1 + !
+            nd @ a @ ! nd @ 8 + n @ ! nd @ 16 + p @ !
+            p @ 80 + @ if p @ 80 + @ 48 + nd @ ! else p @ 40 + nd @ ! end
+            p @ 80 + nd @ !
+            nd @
+        end
+    end
+end
+
+#tr-in [*, addr | n] -> [*]
+# The phase of that name begun, in the one the compile is in.
+word tr-in
+    tr @ dup 0 == if drop 2drop ret end
+    with a n t in
+        t @ 32 + @ 256 < if
+            t @ 16 + @ a @ n @ tr-node
+            with nd in
+                t @ 24 + @ t @ 32 + @ 16 * +
+                dup nd @ ! 8 + tr-tsc !
+                t @ 16 + nd @ !
+            end
+        end
+        t @ 32 + dup @ 1 + !
+    end
+end
+
+#tr-out [*] -> [*]
+# The phase begun last ended: its time counted.
+word tr-out
+    tr @ dup 0 == if drop ret end
+    tr-tsc swap
+    with now t in
+        t @ 32 + @ 0 == if ret end
+        t @ 32 + dup @ 1 - !
+        t @ 32 + @ 256 < if
+            t @ 24 + @ t @ 32 + @ 16 * +
+            with f in
+                f @ @
+                with nd in
+                    nd @ 24 + dup @ now @ f @ 8 + @ - + !
+                    nd @ 32 + dup @ 1 + !
+                    t @ 16 + nd @ 16 + @ !
+                end
+            end
+        end
+    end
+end
+
+#tr-took [*, addr, n | ticks] -> [*]
+# A phase of that name that took ticks, in the one the compile is in.
+word tr-took
+    tr @ 0 == if drop 2drop ret end
+    with a n k in
+        tr @ 16 + @ a @ n @ tr-node
+        dup 24 + dup @ k @ + ! 32 + dup @ 1 + !
+    end
+end
+
+#tr-save [*] -> [*, node, depth, busy | calls]
+# Where the phases and the compile-time calls are (for tr-restore).
+word tr-save
+    tr @ dup 0 == if drop 0 0 0 0 ret end
+    with t in t @ 16 + @ t @ 32 + @ t @ 40 + @ t @ 104 + @ end
+end
+
+#tr-restore [*, node, depth, busy | calls] -> [*]
+# As tr-save found them (after an error the parser goes on from: the
+# phases and calls it left are not counted).
+word tr-restore
+    tr @ dup 0 == if drop 2drop 2drop ret end
+    with nd d b c t in
+        t @ 16 + nd @ ! t @ 32 + d @ ! t @ 40 + b @ ! t @ 104 + c @ !
+    end
+end
+
+# The compile-time calls are a tree (the call tree) of nodes of 96 bytes:
+# 0 the word's entry (0: a source line's node, a child of the root), 8 the
+# line's file and 16 its number, 24 the parent, 32 the first child, 40
+# the next sibling, 48 the time in the word's own code and 56 in all of
+# it, 64 its calls, 72 the last child.  The nodes are taken from blocks
+# of 4096.
+
+#tr-cct-new [*, parent, entry, file | line] -> [* | node]
+# A node of the call tree, the parent's last child (none for the root).
+word tr-cct-new
+    with p e f l in
+        tr @ 72 + @ 0 == tr @ 80 + @ 4096 >= or if
+            tr @ 72 + 4096 96 * tr-zalloc ! tr @ 80 + 0 !
+        end
+        tr @ 72 + @ tr @ 80 + @ 96 * +
+        with nd in
+            tr @ 80 + dup @ 1 + !
+            nd @ e @ ! nd @ 8 + f @ ! nd @ 16 + l @ ! nd @ 24 + p @ !
+            p @ if
+                p @ 72 + @ if p @ 72 + @ 40 + nd @ ! else p @ 32 + nd @ ! end
+                p @ 72 + nd @ !
+            end
+            nd @
+        end
+    end
+end
+
+#tr-cct-child [*, parent | entry] -> [* | node]
+# The parent's node of the word, made when it has none.
+word tr-cct-child
+    with p e in
+        p @ 32 + @
+        with c in
+            while c @ do
+                c @ @ e @ == if c @ ret end
+                c c @ 40 + @ !
+            end
+        end
+        p @ e @ 0 0 tr-cct-new
+    end
+end
+
+#tr-site [*] -> [* | node]
+# The call tree's node of the line the parser is at (the last one's when
+# it is that line again).
+word tr-site
+    tr @
+    with t in
+        t @ 128 + @
+        dup if dup 8 + @ file @ == over 16 + @ tok-line @ == and if ret end end
+        drop
+        t @ 88 + @ 0 file @ tok-line @ tr-cct-new
+        dup t @ 128 + swap !
+    end
+end
+
+#tr-init [* | what] -> [*]
+# The time report's state made (what: tr's 64), or what added to it.
+word tr-init
+    tr @ if tr @ 64 + dup @ rot bor ! ret end
+    256 tr-zalloc
+    with what t in
+        t @ 64 + what @ !
+        t @ 4096 96 * tr-zalloc !
+        t @ 8 + 1 !
+        t @ @ "compile" with nd na nn in nd @ na @ ! nd @ 8 + nn @ ! end
+        t @ 16 + t @ @ !
+        t @ 24 + 256 16 * halloc !
+        t @ 96 + 4096 24 * halloc !
+        t @ 136 + 20 !
+        tr t @ !
+        t @ @ "startup" tr-node drop
+        0 0 0 0 tr-cct-new t @ 88 + swap !
+        t @ 56 + now-ns !
+        t @ 48 + tr-tsc !
+    end
+end
+
+#tr-def-slot [* | entry] -> [* | addr]
+# The definition's times (parse and emission, ticks) in the report's table.
+word tr-def-slot
+    dict - 128 /
+    with i in
+        tr @ 120 + @ i @ <= if
+            i @ 2 * 4096 max
+            with c in
+                tr @ 112 + @ dup if c @ 16 * hrealloc else drop c @ 16 * halloc end
+                dup tr @ 120 + @ 16 * + c @ tr @ 120 + @ - 16 * 0 memset_bytes
+                tr @ 112 + swap ! tr @ 120 + c @ !
+            end
+        end
+        tr @ 112 + @ i @ 16 * +
+    end
+end
+
+#tr-def-parsed [* | start] -> [*]
+# The definition just read (last-entry's) took the time since start.
+word tr-def-parsed
+    tr-tsc swap - last-entry @ dup if tr-def-slot dup @ rot + ! else 2drop end
+end
+
+#q-open? [*] -> [* | flag]
+# The token is a q of the text right before its `(` (`q(`).
+word q-open?
+    "q" tok= not if 0 ret end
+    tok @ tok-len @ + cur @ != if 0 ret end
+    cur @ src-end @ < if cur @ c@ '(' == else 0 end
+end
 
 #peek-token [*] -> [*, addr | n]
 # The token after this one (read again by the next token).
@@ -13929,7 +14269,7 @@ word word-pointer
     end
     # (l2c's push of a label; in a plain build one op, of the ops between
     # 22 and 23, the 22 noting it for the call-site checks)
-    rc-st? if 22 1 opt-cfg @ opt-verbose @ 2 >= or if tok @ tok-len @ ct-str else 0 end rc-put end
+    rc-st? if 22 1 tok @ tok-len @ ct-str rc-put end
     "    ; push " type tok @ tok-len @ put-name nl
     "    sub r12, 8" say
     "    lea rax, [rel " type tok @ tok-len @ put-name "]" say
@@ -14557,6 +14897,8 @@ word compile-token
     li-n @ li-floor @ > if li-name-read if ret end end
     find-local dup -1 != if dup pv-local-text 3 "__wl_0_0" lg-op push-local ret end
     drop
+    # (`q(`: the quotation, whatever else q names)
+    q-open? if "_q-open" find-name dup if dup lg-call call-entry ret end drop end
     body-form? if ret end
     # (a control word is one whatever is defined of its name, as in l2c;
     # a literal too: l2c reads literals before it looks a name up)
@@ -23905,7 +24247,7 @@ inline :asm wp-tab { lea rax, [rel l2s_vars + 0x3968]
 inline :asm wp-n { lea rax, [rel l2s_vars + 0x3970]
     sub r12, 8
     mov [r12], rax
-} ;         # (call, jmp and exec_word_ptr run them), how
+} ;         # (call and jmp run them), how
 inline :asm wp-cap { lea rax, [rel l2s_vars + 0x3978]
     sub r12, 8
     mov [r12], rax
@@ -26609,8 +26951,8 @@ word ctx-stub
 end
 
 #ct-word-ptr [*, addr | n] -> [*]
-# &name in compile-time code: the word's entry, an integer that call,
-# jmp and exec_word_ptr run the word of (as l2c's VM).
+# &name in compile-time code: the word's entry, an integer that call and
+# jmp run the word of.
 word ct-word-ptr
     2dup find-name
     with a n e in
@@ -26678,14 +27020,14 @@ word wp-value
 end
 
 #ct-wp-call? [* | entry] -> [* | flag]
-# call, jmp or exec_word_ptr given an entry &name pushed: the word run
+# call or jmp given an entry &name pushed: the word run
 # (after jmp's, the word that jumped ends).
 word ct-wp-call?
     with e in
         wp-n @ 0 == if 0 ret end
         e @ @ e @ 8 + @
         with a n in
-            a @ n @ "call" s= a @ n @ "jmp" s= or a @ n @ "exec_word_ptr" s= or not if 0 ret end
+            a @ n @ "call" s= a @ n @ "jmp" s= or not if 0 ret end
         end
         ct-sp @ 16 - dup ct-floor @ < if drop 0 ret end
         dup @ 0 != if drop 0 ret end
@@ -35337,307 +35679,13 @@ word asm-init
     cth-init
 end
 
-inline :asm ks-lib { lea rax, [rel l2s_vars + 0x17b0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the static keystone (a string; 0: not
-                                        # looked for, -1: none)
-inline :asm ks-on { lea rax, [rel l2s_vars + 0x17b8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the helper assembles with keystone
-
-# ---- :asm words at compile time through keystone -----------------------------
-#
-# l2c assembles the :asm body compile-time code runs with keystone (linked
-# into it, or loaded); l2s does too when tools/vendor/libkeystone.a is found
-# (ks-find): its helper is linked with it and writes the bytes into l2s's
-# memory, where they run.  The text is l2c's: the extern lines left out,
-# each [rel X] replaced by X's address, `SIZE [` as `SIZE ptr [`, comments
-# left out, and a ret after it.  A body keystone does not take that way (a
-# symbol it does not know, a call) is assembled by nasm, as without
-# keystone; one with an instruction keystone rejects is l2c's error.
-
-#ks-size-name [* | k] -> [*, addr | n]
-# A size's name (5 qword, 4 dword, 3 word, 2 byte, 1 tword).
-word ks-size-name
-    match
-        [5] => "qword" [4] => "dword" [3] => "word" [2] => "byte" [_] => "tword"
-    end
-end
-
-#ks-reg [* | k] -> [*, addr | n]
-# A scratch register (9 r11 .. 1 rbx, l2c's order).
-word ks-reg
-    match
-        [9] => "r11" [8] => "r10" [7] => "r9" [6] => "r8" [5] => "rsi" [4] => "rdi"
-        [3] => "rdx" [2] => "rcx" [_] => "rbx"
-    end
-end
-
-#ks-int [*, addr | end] -> [* | n]
-# The number written there, as strtoll reads it (a sign,
-# 0x hexadecimal, a leading 0 octal).
-word ks-int
-    0 1 10
-    with p e v sg base in
-        while p @ e @ < if p @ c@ 32 == else 0 end do p p @ 1 + ! end
-        p @ e @ < if p @ c@ '-' == else 0 end if
-            sg -1 ! p p @ 1 + !
-        else
-            p @ e @ < if p @ c@ '+' == else 0 end if p p @ 1 + ! end
-        end
-        p @ 1 + e @ < if p @ c@ '0' == p @ 1 + c@ 32 bor 'x' == and else 0 end if
-            base 16 ! p p @ 2 + !
-        else
-            p @ e @ < if p @ c@ '0' == else 0 end if base 8 ! end
-        end
-        begin
-            p @ e @ >= if break end
-            p @ c@
-            with c in
-                c @ '0' >= c @ '9' <= and if
-                    c @ '0' -
-                else
-                    c @ 32 bor 'a' >= c @ 32 bor 'f' <= and if c @ 32 bor 'a' - 10 + else 99 end
-                end
-            end
-            dup base @ >= if drop break end
-            v @ base @ * + v swap !
-            p p @ 1 + !
-        again
-        v @ sg @ *
-    end
-end
-
-#ks-scratch [*, addr | n] -> [*, addr' | n']
-# The first of l2c's scratch registers the line does
-# not name (0 0: none).
-word ks-scratch
-    with a n in
-        0 0
-        9 for
-            dup 0 == if
-                a @ n @ r@ ks-reg has-text? not if drop drop r@ ks-reg end
-            end
-        end
-    end
-end
-
-#ks-rel-line [*, start | end] -> [* | flag]
-# The line put in the text being made, its [rel X] (if
-# it has one before its comment) as l2c resolves it: `lea R, [rel X]` as
-# `mov R, ADDRESS`, another instruction through a scratch register pushed
-# around it (0: X is not known, or no register is free).
-word ks-rel-line
-    0 0
-    with p q rel cm in
-        p @
-        with c in
-            while c @ q @ < do
-                cm @ 0 == if c @ c@ ';' == if cm c @ ! end end
-                rel @ 0 == if c @ 5 + q @ <= if c @ 5 "[rel " s= if rel c @ ! end end end
-                c c @ 1 + !
-            end
-        end
-        rel @ 0 == if 1 else cm @ if rel @ cm @ > else 0 end end if
-            p @ q @ p @ - tb-append "\n" tb-append 1 ret
-        end
-        rel @ 5 + rel @ 0 0 0
-        with x cl ss se off in
-            while cl @ q @ < if cl @ c@ ']' != else 0 end do cl cl @ 1 + ! end
-            cl @ q @ >= if 0 ret end
-            while x @ cl @ < if x @ c@ 32 == else 0 end do x x @ 1 + ! end
-            ss x @ !
-            while x @ cl @ < if x @ c@ 32 != x @ c@ '+' != and x @ c@ '-' != and else 0 end do x x @ 1 + ! end
-            se x @ !
-            while x @ cl @ < if x @ c@ 32 == else 0 end do x x @ 1 + ! end
-            x @ cl @ < if x @ c@ '+' == x @ c@ '-' == or else 0 end if
-                x @ c@ '-' ==
-                x @ 1 + cl @ ks-int
-                swap if 0 swap - end off swap !
-            end
-            ss @ se @ ss @ - sym-find
-            dup 0 == if drop 0 ret end
-            off @ +
-            with v in
-                p @
-                with t in
-                    while t @ q @ < if t @ c@ 32 == t @ c@ 9 == or else 0 end do t t @ 1 + ! end
-                    q @ t @ - 4 >= if t @ 3 "lea" s= t @ 3 + c@ dup 32 == swap 9 == or and else 0 end if
-                        t @ 3 +
-                        with r in
-                            while r @ q @ < if r @ c@ 32 == r @ c@ 9 == or else 0 end do r r @ 1 + ! end
-                            r @
-                            with cm2 in
-                                while cm2 @ q @ < if cm2 @ c@ ',' != else 0 end do cm2 cm2 @ 1 + ! end
-                                cm2 @ q @ >= if 0 ret end
-                                "    mov " tb-append r @ cm2 @ r @ - tb-append ", 0x" tb-append v @ tb-hex "\n" tb-append
-                            end
-                        end
-                    else
-                        p @ q @ p @ - ks-scratch
-                        dup 0 == if drop drop 0 ret end
-                        with sa sn in
-                            "    push " tb-append sa @ sn @ tb-append "\n    mov " tb-append sa @ sn @ tb-append
-                            ", 0x" tb-append v @ tb-hex "\n" tb-append
-                            p @ rel @ p @ - tb-append "[" tb-append sa @ sn @ tb-append "]" tb-append
-                            cl @ 1 + q @ cl @ 1 + - tb-append
-                            "\n    pop " tb-append sa @ sn @ tb-append "\n" tb-append
-                        end
-                    end
-                end
-            end
-            1
-        end
-    end
-end
-
-#ks-body [*, addr | n] -> [* | flag]
-# The body as l2c gives it to keystone, put in the text
-# being made: its extern lines left out, its [rel X] places resolved (0:
-# one cannot be).
-word ks-body
-    over + 1
-    with p e ok in
-        while p @ e @ < ok @ and do
-            p @ e @ line-end
-            with q in
-                p @
-                with t in
-                    while t @ q @ < if t @ c@ 32 == t @ c@ 9 == or else 0 end do t t @ 1 + ! end
-                    q @ t @ - 7 >= if t @ 7 "extern " s= else 0 end not if
-                        p @ q @ ks-rel-line ok swap !
-                    end
-                end
-                p q @ 1 + !
-            end
-        end
-        ok @
-    end
-end
-
-#ks-size-at [*, addr | m] -> [* | n]
-# The size name at addr that l2c writes `SIZE ptr [` for (one
-# a space, then blanks and a [, follow), its length (0: none).
-word ks-size-at
-    0
-    with p m res in
-        5 for
-            res @ 0 == if
-                r@ ks-size-name
-                with sa sl in
-                    m @ sl @ 1 + >= if p @ sl @ sa @ sl @ s= else 0 end if
-                        p @ sl @ + c@ 32 == if
-                            p @ sl @ + 1 +
-                            with k in
-                                while k @ p @ m @ + < if k @ c@ 32 == else 0 end do k k @ 1 + ! end
-                                k @ p @ m @ + < if k @ c@ '[' == else 0 end if res sl @ ! end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        res @
-    end
-end
-
-#ks-intel [*, addr | n] -> [*, addr' | n']
-# The text as l2c's intelize makes it, put in the text
-# being made: comments left out, `SIZE [` as `SIZE ptr [`.
-word ks-intel
-    ct-tb-n @ 0
-    with a n s i in
-        while i @ n @ < do
-            a @ i @ + c@
-            with c in
-                c @ ';' == if
-                    while i @ n @ < if a @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
-                else
-                    a @ i @ + n @ i @ - ks-size-at
-                    dup 0 > i @ 0 == if 1 else a @ i @ + 1 - c@ dup 32 == over 9 == or swap '\n' == or end and if
-                        with sl in
-                            a @ i @ + sl @ tb-append " ptr" tb-append
-                            i i @ sl @ + !
-                        end
-                    else
-                        drop c @ tb-byte i i @ 1 + !
-                    end
-                end
-            end
-        end
-        ct-tb s @ + ct-tb-n @ s @ -
-    end
-end
-
-#ks-asm [*, addr, n, base | dest] -> [* | n]
-# The text assembled by keystone at the address
-# base, its bytes written to dest (their count; 0: none; minus keystone's
-# error number, its message written to dest).
-word ks-asm
-    with a n b d in
-        ct-tb-n @
-        with s in
-            a @ n @ tb-append 0 tb-byte
-            3 ct-tb s @ + b @ d @ helper-ask
-            ct-tb-n s @ !
-        end
-    end
-end
-
-#ks-ready? [*] -> [* | flag]
-# Keystone there to assemble (the helper running, linked with it).
-word ks-ready?
-    ks-find not if 0 ret end
-    mem-fd @ 0 < if 0 ret end
-    helper-init
-    ks-on @
-end
-
-#ks-ptr-line [*, start | end] -> [*]
-# A line of l2c's listing of the body (`SIZE [` as `SIZE ptr
-# [`).
-word ks-ptr-line
-    with p e in
-        while p @ e @ < do
-            0
-            4 for
-                dup 0 == if
-                    r@ 1 + ks-size-name
-                    with sa sl in
-                        e @ p @ - sl @ 2 + >= if
-                            p @ sl @ sa @ sl @ s= p @ sl @ + c@ 32 == and p @ sl @ + 1 + c@ '[' == and
-                        else
-                            0
-                        end
-                        if drop sl @ end
-                    end
-                end
-            end
-            dup if
-                with sl in
-                    p @ sl @ tb-append " ptr [" tb-append p p @ sl @ 2 + + !
-                end
-            else
-                drop p @ c@ tb-byte p p @ 1 + !
-            end
-        end
-    end
-end
-
 #own-check [*, addr, n | entry] -> [*]
-# An :asm body neither the own assembler nor keystone
-# assembles, checked as l2c checks it (in its compile-time wrapper): an
-# instruction the own assembler (its native encoder) rejects is l2c's error,
-# with the text it assembled (a body naming symbols or calling words is left
-# to nasm).
+# An :asm body the own assembler does not assemble, checked in its
+# compile-time wrapper: an instruction its encoder rejects is an error
+# naming it, with the text it assembled (a label it does not know is not:
+# the word cannot run at compile time).
 word own-check
     with a n e in
-        a @ n @ "rel " has-text? a @ n @ "rel[" has-text? or
-        a @ n @ "extern " has-text? or a @ n @ "call " has-text? or if
-            ret
-        end
         ct-tb-n @
         with s in
             "_ct_entry:\npush rbx\npush r12\npush r13\npush r14\npush r15\nmov r12, rdi\nmov r13, rsi\nmov r14, rdx\nmov r15, rcx" tb-append
@@ -35694,44 +35742,6 @@ word own-check
                 end
             end
             ct-tb-n s @ !
-        end
-    end
-end
-
-#ks-code [* | entry] -> [* | code]
-# The :asm word's code assembled by keystone, as l2c's (0:
-# no keystone, or it does not assemble the body as l2c gives it).
-word ks-code
-    with e in
-        ks-ready? not if 0 ret end
-        code-next @ 0x10000 + code-limit > if 0 ret end
-        e @ 120 + @ str-text
-        ct-tb-n @ 0
-        with a n s code in
-            a @ n @ ks-body if
-                ct-tb s @ + ct-tb-n @ s @ -
-                with ra rn in
-                    ra @ rn @ "[rel " has-text? ra @ rn @ "extern " has-text? or
-                    ra @ rn @ "section " has-text? or ra @ rn @ "[abs " has-text? or not if
-                        "\nret\n" tb-append
-                        ra @ ct-tb-n @ s @ - ks-intel
-                        code-next @ code-next @ ks-asm
-                        dup 0 > if
-                            code-next @
-                            with len c in
-                                code-next c @ len @ + 15 + -16 band !
-                                asm-jit njit @ 16 * + dup e @ ! 8 + c @ !
-                                njit njit @ 1 + !
-                                code c @ !
-                            end
-                        else
-                            drop
-                        end
-                    end
-                end
-            end
-            ct-tb-n s @ !
-            code @
         end
     end
 end
@@ -35835,9 +35845,8 @@ word own-code
 end
 
 #asm-code [* | entry] -> [* | code]
-# The :asm word's code (made once; 0: it cannot run here):
-# assembled by the own assembler, else keystone, else nasm (an instruction
-# the first two reject being l2c's error).
+# The :asm word's code (made once; 0: it cannot run here), assembled by
+# the own assembler (an instruction it rejects is an error, own-check).
 word asm-code
     with e in
         njit @ for
@@ -35848,39 +35857,8 @@ word asm-code
             drop
         end
         e @ own-code dup if ret end drop
-        e @ ks-code dup if ret end drop
         e @ 120 + @ str-text e @ own-check
-        e @ 120 + @ str-text
-        with a n in
-            a @ n @ "section " has-text? a @ n @ "[abs " has-text? or if
-                0 ret
-            end
-            ct-tb-n @
-            with s in
-                "bits 64\ndefault rel\norg " tb-append code-next @ tb-dec '\n' tb-byte
-                0 code-next @ put-equs
-                "__l2s_word:\n" tb-append
-                # (its extern lines left out: the labels are placed)
-                a @ a @ n @ + batch-text-ct
-                "\n    ret\n" tb-append
-                ct-tb s @ + ct-tb-n @ s @ - asm-nasm
-                ct-tb-n s @ !
-                not if
-                    0 ret
-                end
-            end
-        end
-        code-next @ code-limit code-next @ - asm-read
-        dup 0 < if
-            drop 0 ret
-        end
-        code-next @
-        with len c in
-            code-next c @ len @ + 15 + -16 band !
-            asm-jit njit @ 16 * + dup e @ ! 8 + c @ !
-            njit njit @ 1 + !
-            c @
-        end
+        0
     end
 end
 
@@ -37311,76 +37289,19 @@ end
 # finds a function with dlsym and runs the code l2s makes to call it, as a
 # compiled program calls it.
 
-#ks-find [*] -> [* | flag]
-# tools/vendor/libkeystone.a (tools/build_keystone_static.sh
-# builds it) found in the directory of l2s or of an import (an -I one), or
-# the one above it: then l2s's helper is linked with it, and compile-time
-# :asm words are assembled by keystone, as l2c's are.
-word ks-find
-    ks-lib @ 0 != if
-        ks-lib @ -1 != ret
-    end
-    ks-lib -1 !
-    0
-    with i in
-        while i @ nincs @ < do
-            i @ incs entry
-            with d in
-                2 for
-                    # (the loop's count taken before with, whose frame
-                    # r@ would see)
-                    r@ ct-tb-n @
-                    with up s in
-                        d @ @ d @ 8 + @ tb-append
-                        up @ 1 == if "../" tb-append end
-                        "tools/vendor/libkeystone.a" tb-append
-                        0 tb-byte
-                        ks-lib @ -1 == if
-                            ct-tb s @ + 0 2 21 syscall 0 == if
-                                ks-lib ct-tb s @ + ct-tb-n @ s @ - 1 - ct-str !
-                            end
-                        end
-                        ct-tb-n s @ !
-                    end
-                end
-            end
-            i i @ 1 + !
-        end
-    end
-    ks-lib @ -1 !=
-end
-
-#helper-text [* | ks] -> [*, addr | n]
+#helper-text [*] -> [*, addr | n]
 # The helper, in assembly: memory mapped from fd 3, requests
 # read from fd 4 (op, then three numbers; op 1: dlsym of the name at the
-# first, op 2: the code at the first run with r12 and r13 the next two, op
-# 3: the NUL-terminated text at the first assembled by keystone at the
-# address the second, its bytes written to the third: their count, 0 when
-# there are none, or minus keystone's error number, its message written
-# there), replies (a number) written to fd 5.  With keystone (ks 1) it is
-# linked with libc's start, which runs keystone's constructors; without it
-# op 3 replies -1: linked by ld (ks 0), or (ks 2) written by l2s itself
-# (helper-elf), dlsym called through the slot at 0x400200.
+# first, op 2: the code at the first run with r12 and r13 the next two),
+# replies (a number) written to fd 5; written by l2s itself (helper-elf),
+# dlsym called through the slot at 0x400200.
 word helper-text
     ct-tb-n @
-    with ks s in
-        "bits 64\ndefault rel\n" tb-append
-        ks @ 2 != if "extern dlsym\n" tb-append end
-        ks @ 1 == if
-            "global main\nextern ks_open\nextern ks_asm\nextern ks_free\nextern ks_errno\nextern ks_strerror\n" tb-append
-        else
-            "global _start\n" tb-append
-        end
-        "section .bss\nbuf: resq 4\nksh: resq 1\nksenc: resq 1\nkssz: resq 1\nkscnt: resq 1\nsection .text\n" tb-append
-        ks @ 1 == if "main:\n" else "_start:\n" end tb-append
-        "    and rsp, -16\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 8\n    xor eax, eax\n    syscall\n    cmp rax, 8\n    jne .exit\n    mov rbx, [buf]\n    mov rdi, rbx\n    mov rsi, 0x34f800000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    xor r9, r9\n    mov eax, 9\n    syscall\n    cmp rax, rbx\n    jne .exit\n    mov rdi, 0x34f800000\n    add rdi, rbx\n    mov rsi, 0x10000000\n    mov rdx, 7\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x34f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x34f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x35f800000\n    add rdi, rbx\n    mov rsi, 0x40000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x35f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x35f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x39f800000\n    add rdi, rbx\n    mov rsi, 0x400000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x39f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x39f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov qword [buf], 1\n.reply:\n    mov rax, [buf]\n    mov [buf + 8], rax\n    mov qword [buf], 0\n    mov edi, 5\n    lea rsi, [buf]\n    mov edx, 16\n    mov eax, 1\n    syscall\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 32\n    xor eax, eax\n    syscall\n    cmp rax, 32\n    jne .exit\n    cmp qword [buf], 3\n    je .ks\n    cmp qword [buf], 1\n    je .sym\n    mov rcx, [buf + 8]\n    mov r12, [buf + 16]\n    mov r13, [buf + 24]\n    call rcx\n    mov [buf], r12\n    jmp .reply\n.sym:\n    xor edi, edi\n    mov rsi, [buf + 8]\n" tb-append
-        ks @ 2 == if "    mov rax, 0x400200\n    call [rax]\n" else "    call dlsym wrt ..plt\n" end tb-append
+    with s in
+        "bits 64\ndefault rel\nglobal _start\nsection .bss\nbuf: resq 4\nsection .text\n_start:\n" tb-append
+        "    and rsp, -16\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 8\n    xor eax, eax\n    syscall\n    cmp rax, 8\n    jne .exit\n    mov rbx, [buf]\n    mov rdi, rbx\n    mov rsi, 0x34f800000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    xor r9, r9\n    mov eax, 9\n    syscall\n    cmp rax, rbx\n    jne .exit\n    mov rdi, 0x34f800000\n    add rdi, rbx\n    mov rsi, 0x10000000\n    mov rdx, 7\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x34f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x34f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x35f800000\n    add rdi, rbx\n    mov rsi, 0x40000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x35f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x35f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x39f800000\n    add rdi, rbx\n    mov rsi, 0x400000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x39f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x39f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov qword [buf], 1\n.reply:\n    mov rax, [buf]\n    mov [buf + 8], rax\n    mov qword [buf], 0\n    mov edi, 5\n    lea rsi, [buf]\n    mov edx, 16\n    mov eax, 1\n    syscall\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 32\n    xor eax, eax\n    syscall\n    cmp rax, 32\n    jne .exit\n    cmp qword [buf], 1\n    je .sym\n    mov rcx, [buf + 8]\n    mov r12, [buf + 16]\n    mov r13, [buf + 24]\n    call rcx\n    mov [buf], r12\n    jmp .reply\n.sym:\n    xor edi, edi\n    mov rsi, [buf + 8]\n" tb-append
+        "    mov rax, 0x400200\n    call [rax]\n" tb-append
         "    mov [buf], rax\n    jmp .reply\n.exit:\n    mov eax, 60\n    xor edi, edi\n    syscall\n" tb-append
-        ks @ 1 == if
-            ".ks:\n    cmp qword [ksh], 0\n    jne .ksgo\n    mov edi, 4\n    mov esi, 8\n    lea rdx, [ksh]\n    call ks_open wrt ..plt\n    test eax, eax\n    jz .ksgo\n    mov qword [buf], -100000\n    jmp .reply\n.ksgo:\n    mov rdi, [ksh]\n    mov rsi, [buf + 8]\n    mov rdx, [buf + 16]\n    lea rcx, [ksenc]\n    lea r8, [kssz]\n    lea r9, [kscnt]\n    call ks_asm wrt ..plt\n    test eax, eax\n    jnz .kserr\n    mov rcx, [kssz]\n    mov rsi, [ksenc]\n    test rsi, rsi\n    jz .ksnone\n    cmp rcx, 0x10000\n    ja .ksbig\n    mov rdi, [buf + 24]\n    rep movsb\n    mov rdi, [ksenc]\n    call ks_free wrt ..plt\n    mov rax, [kssz]\n    mov [buf], rax\n    jmp .reply\n.ksbig:\n    mov rdi, [ksenc]\n    call ks_free wrt ..plt\n    mov qword [buf], -100001\n    jmp .reply\n.ksnone:\n    mov qword [buf], 0\n    jmp .reply\n.kserr:\n    mov rdi, [ksh]\n    call ks_errno wrt ..plt\n    movsxd rax, eax\n    mov [kscnt], rax\n    mov edi, eax\n    call ks_strerror wrt ..plt\n    mov rsi, rax\n    mov rdi, [buf + 24]\n.kscp:\n    mov al, [rsi]\n    mov [rdi], al\n    inc rsi\n    inc rdi\n    test al, al\n    jnz .kscp\n    mov rax, [kscnt]\n    neg rax\n    mov [buf], rax\n    jmp .reply\n" tb-append
-        else
-            ".ks:\n    mov qword [buf], -1\n    jmp .reply\n" tb-append
-        end
         s @ tb-take str-text
     end
 end
@@ -37446,28 +37367,11 @@ end
 #helper-cache-path [*, addr | n] -> [* | path]
 # path, or 0: where the helper whose source is addr n is kept between
 # runs (a C string): l2s's cache directory ($XDG_CACHE_HOME/l2s, else
-# $HOME/.cache/l2s), the file named by a hash of the source and of the
-# static keystone linked (its path, size and time); 0 when there is no
-# such directory (it is made as needed).
+# $HOME/.cache/l2s), the file named by a hash of the source; 0 when there
+# is no such directory (it is made as needed).
 word helper-cache-path
     with a n in
         0xcbf29ce484222325 a @ n @ fnv-bytes
-        ks-on @ if
-            ks-lib @ str-text
-            with ka kn in
-                ka @ kn @ fnv-bytes
-                pool-free @ ka @ kn @ pool-append 0 pool-byte
-                144 ct-alloc
-                with path st in
-                    path @ st @ 2 4 syscall 0 == if
-                        st @ 48 + @ bxor 0x100000001b3 *
-                        st @ 88 + @ bxor 0x100000001b3 *
-                        st @ 96 + @ bxor 0x100000001b3 *
-                    end
-                    pool-free path @ !
-                end
-            end
-        end
         pool-free @
         with h start in
             "XDG_CACHE_HOME" env-value dup if dup c@ 0 == if drop 0 end end
@@ -37551,42 +37455,14 @@ word helper-init
         "cannot call C functions at compile time: l2s's memory cannot be shared" fail-tok
     end
     asm-init
-    # (with keystone when it is found: linked by cc with it, and without it
-    # when that fails)
-    ks-find ks-on swap !
     begin
-        # (kept from an earlier run when its source and keystone are the
-        # same)
-        ks-on @ if 1 else 2 end helper-text 2dup helper-cache-path helper-bin swap !
+        # (kept from an earlier run when its source is the same)
+        helper-text 2dup helper-cache-path helper-bin swap !
         helper-bin @ dup if 1 2 21 syscall 0 == else drop 0 end if
             2drop break
         end
-        # (without keystone: written by l2s itself, with its own assembler;
-        # with it, its source as the .s file, built beside it by nasm and cc)
-        ks-on @ not if
-            1 asm-tmp drop helper-elf
-        else
-        asm-nasm-src not if
-            "cannot call C functions at compile time: cannot write the helper" fail-tok
-        end
-        ct-tb-n @
-        with s in
-            "nasm -f elf64 -o '" tb-append 1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'" tb-append
-            ks-on @ if
-                # (position-independent: its heap then is far above l2s's
-                # memory, which it maps at fixed addresses)
-                " && cc -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
-                ".o' '" tb-append ks-lib @ str-text tb-append "' -lstdc++ -lm" tb-append
-            else
-                " && ld -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
-                ".o' -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm" tb-append
-            end
-            " >/dev/null 2>&1; s=$?; rm -f '" tb-append
-            1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
-            ct-tb s @ + ct-tb-n @ s @ - sh-run
-            ct-tb-n s @ !
-        end
-        end
+        # (written by l2s itself, with its own assembler)
+        2drop 1 asm-tmp drop helper-elf
         dup 0 == if
             drop
             # (into the cache: copied beside its name, then renamed, so that
@@ -37619,10 +37495,7 @@ word helper-init
             break
         end
         drop
-        ks-on @ not if
-            "cannot call C functions at compile time: the helper cannot be built" fail-tok
-        end
-        ks-on 0 !
+        "cannot call C functions at compile time: the helper cannot be built" fail-tok
     again
     helper-bin @ 0 == if
         1 asm-tmp drop helper-bin swap ! helper-tmp 1 !
@@ -37676,7 +37549,7 @@ word helper-init
 end
 
 #helper-elf [* | path] -> [* | status]
-# The helper without keystone (helper-text 2), written to the path as a
+# The helper (helper-text), written to the path as a
 # dynamic executable by l2s itself, its code its own assembler's: one
 # segment at 0x400000 (headers, the loader's name, the dynamic symbols
 # and strings, a hash table, a relocation, the slot at 0x400200 dlsym's
@@ -37684,7 +37557,7 @@ end
 # and libm.so.6 needed (dlsym finds the functions in them), dlsym its one
 # import.  0, or 1 when it cannot be.
 word helper-elf
-    2 helper-text oa-resolver @ 0x400000 0x300
+    helper-text oa-resolver @ 0x400000 0x300
     with path ta tn ores base org in
         oa-resolver 0 !
         tn @ 64 * 65536 + dup halloc
@@ -37754,22 +37627,6 @@ end
 #helper-dyn [*, at, tag | value] -> [*]
 # A dynamic section entry.
 word helper-dyn with at tag v in at @ tag @ ! at @ 8 + v @ ! end end
-
-#asm-nasm-src [*, addr | n] -> [* | flag]
-# The text written to the .s file.
-word asm-nasm-src
-    with a n in
-        0 asm-tmp drop 0x241 0x180 syscall.open
-        dup 0 < if
-            drop 0 ret
-        end
-        with fd in
-            fd @ a @ n @ write-all
-            fd @ syscall.close drop
-        end
-        1
-    end
-end
 
 #extern-code [*, entry | extra] -> [* | code]
 # The code calling the extern (its arguments on the
@@ -41864,7 +41721,7 @@ end
 word optional-value?
     with a n nx in
         a @ n @ "--dump-cfg" s= a @ n @ "--macro-profile" s= or if nx @ c@ '-' != ret end
-        a @ n @ "--ct-profile" s= if nx @ c@ '-' != nx @ dup strlen ".sl" has-text? not and ret end
+        a @ n @ "--ct-profile" s= a @ n @ "--time-report" s= or if nx @ c@ '-' != nx @ dup strlen ".sl" has-text? not and ret end
         a @ n @ "-v" s= a @ n @ "--verbose" s= or if nx @ dup strlen num-text? ret end
         0
     end
@@ -42211,6 +42068,7 @@ word value-option?
         a @ n @ "--diagnostics-format" s= or
         a @ n @ "--events-stream" s= or a @ n @ "--events-filter" s= or
         a @ n @ "--macro-profile" s= or a @ n @ "--linker" s= or
+        a @ n @ "--time-report-format" s= or a @ n @ "--time-report-stacks" s= or
     end
 end
 
@@ -42269,10 +42127,9 @@ word long-value
         # (l2c's choice of its assembler: nasm, or the own one, oa-step)
         oa @ on @ "--backend" s= if
             va @ vn @ "nasm" s= if opt-backend 1 ! ret end
-            va @ vn @ "keystone" s= if opt-backend 2 ! ret end
             va @ vn @ "native" s= if opt-backend 3 ! ret end
             2 "[error] argument --backend: invalid choice: '" write-all 2 va @ vn @ write-all
-            2 "' (choose from 'nasm', 'keystone', 'native')\n" write-all
+            2 "' (choose from 'nasm', 'native')\n" write-all
             2 exit
         end
         # (-v N: the compile's report on stderr from 1 on (l2c's levels); an integer,
@@ -42320,6 +42177,14 @@ word long-value
             ct-breaks @ 1 va @ vn @ ct-str list-push ret
         end
         oa @ on @ "--macro-profile" s= if mprof-to va @ ! mprof-ton vn @ ! ret end
+        oa @ on @ "--time-report-format" s= if
+            va @ vn @ "text" s= if 1 tr-init tr @ 144 + 0 ! ret end
+            va @ vn @ "json" s= if 1 tr-init tr @ 144 + 1 ! ret end
+            2 "[error] argument --time-report-format: invalid choice: '" write-all 2 va @ vn @ write-all
+            2 "' (choose from 'text', 'json')\n" write-all
+            2 exit
+        end
+        oa @ on @ "--time-report-stacks" s= if 1 tr-init tr @ 160 + va @ ! ret end
         oa @ on @ "--events-filter" s= if evs-fa va @ ! evs-fn vn @ ! ret end
         oa @ on @ "--ct-max-depth" s= if oa @ on @ va @ vn @ 1 option-count-cli opt-ctdepth swap ! ret end
         oa @ on @ "--max-expansions" s= if oa @ on @ va @ vn @ 1 option-count-cli exp-budget swap ! ret end
@@ -42388,6 +42253,10 @@ word long-option?
             print-version 0 exit
         end
         a @ n @ "--check" s= if opt-noart 1 ! 1 ret end
+        # (--time-report=PATH)
+        a @ n @ "--time-report=" starts_with? if
+            1 tr-init a @ 14 + c@ if tr @ 152 + a @ 14 + ! end 1 ret
+        end
         # (--dump-cfg=FILE, as l2c takes it; empty: the default path)
         a @ n @ "--dump-cfg=" starts_with? if
             opt-cfg 1 ! a @ 11 + c@ if cfg-path a @ 11 + ! end 1 ret
@@ -42452,6 +42321,7 @@ word long-option?
         a @ n @ "--no-folding" s= if opt-nopass dup @ 4 bor ! 1 ret end
         a @ n @ "--no-asm-opt" s= if opt-noasm 1 ! 1 ret end
         a @ n @ "--emit-ir" s= if opt-ir 1 ! opt-prev 1 ! 1 ret end
+        a @ n @ "--emit-effects" s= if opt-eff 1 ! 1 ret end
         a @ n @ "--ir-report" s= if opt-irrep 1 ! 1 ret end
         a @ n @ "--dump-ir" s= if opt-irdump 1 ! 1 ret end
         a @ n @ "--no-string-dedup" s= if opt-nodedup 1 ! 1 ret end
@@ -46278,14 +46148,138 @@ word ct-call
 end
 
 #ct-call-timed [* | entry] -> [*]
-# The word run, its time counted for --ct-profile (not a macro's).
+# The word run, its time counted in the time report's call tree (with
+# --time-report, --ct-profile or --macro-profile).
 word ct-call-timed
-    with e in
-        ctp-on @ e @ 112 + @ 2 band 0 == and if
-            now-ns e @ ct-call-body now-ns swap - e @ ctp-add
-        else
-            e @ ct-call-body
+    tr @ if tr-ct-call ret end
+    ct-call-body
+end
+
+#tr-macro? [* | entry] -> [* | flag]
+# A macro's code (an expansion, not compile-time code of the program's).
+word tr-macro? dup 112 + @ 2 band 0 != swap 32 + @ 5 == or end
+
+#tr-ct-call [* | entry] -> [*]
+# The word run by compile-time code, its time counted: in the call tree
+# (under the source line's node when nothing runs, else under the word
+# that called it), and, run by the parser, as the compile-time code's
+# or a macro's time of the phase the compile is in.
+word tr-ct-call
+    tr @
+    with e t in
+        t @ 104 + @
+        with d in
+            d @ 4096 >= if
+                t @ 104 + d @ 1 + ! e @ ct-call-body t @ 104 + d @ ! ret
+            end
+            t @ 40 + dup @ 1 + !
+            d @ 0 == if tr-site else t @ 96 + @ d @ 1 - 24 * + @ end
+            e @ tr-cct-child
+            t @ 96 + @ d @ 24 * +
+            with nd f in
+                f @ nd @ ! f @ 16 + 0 ! f @ 8 + tr-tsc !
+                t @ 104 + d @ 1 + !
+                e @ ct-call-body
+                tr-tsc f @ 8 + @ -
+                with el in
+                    t @ 104 + d @ !
+                    nd @ 56 + dup @ el @ + !
+                    nd @ 48 + dup @ el @ f @ 16 + @ - + !
+                    nd @ 64 + dup @ 1 + !
+                    d @ 0 > if
+                        f @ 8 - dup @ el @ + !
+                    else
+                        t @ 16 + @ e @ tr-macro? if 72 else 64 end + dup @ el @ + !
+                    end
+                end
+            end
+            t @ 40 + dup @ 1 - !
         end
+    end
+end
+
+#tr-calibrate [*] -> [*]
+# The ticks a microsecond takes (tr's 200), from the start to now.
+word tr-calibrate
+    tr @
+    with t in
+        tr-tsc t @ 48 + @ - 1000 * now-ns t @ 56 + @ - 1 max /
+        1 max t @ 200 + swap !
+    end
+end
+
+#tr-ns [* | ticks] -> [* | ns]
+word tr-ns 1000 * tr @ 200 + @ 1 max / end
+
+#tr-agg [*] -> [* | table]
+# The call tree's time by word (24 bytes by entry: calls, the time in its
+# own code and in all of it, a recursive call's not counted again), a new
+# table.
+word tr-agg
+    nwords @ 1 + 24 * tr-zalloc
+    nwords @ 1 + 8 * tr-zalloc
+    with tab act in
+        tr @ 88 + @ tab @ act @ tr-agg-node
+        act @ hfree
+        tab @
+    end
+end
+
+#tr-agg-node [*, node, table | active] -> [*]
+# The node's and its children's times added (active: by entry, the
+# calls of it the walk is in).
+word tr-agg-node
+    with nd tab act in
+        nd @ @
+        with e in
+            e @ if
+                e @ dict - 128 /
+                with i in
+                    tab @ i @ 24 * +
+                    with r in
+                        r @ dup @ nd @ 64 + @ + !
+                        r @ 8 + dup @ nd @ 48 + @ + !
+                        act @ i @ 8 * + @ 0 == if r @ 16 + dup @ nd @ 56 + @ + ! end
+                    end
+                    act @ i @ 8 * + dup @ 1 + !
+                end
+            end
+            nd @ 32 + @
+            with c in
+                while c @ do
+                    c @ tab @ act @ tr-agg-node
+                    c c @ 40 + @ !
+                end
+            end
+            e @ if act @ e @ dict - 128 / 8 * + dup @ 1 - ! end
+        end
+    end
+end
+
+#tr-ct-rows [*] -> [*]
+# --ct-profile's rows (ctp-tab: name, calls, ns) of the call tree's words
+# (not the macros').
+word tr-ct-rows
+    tr-calibrate
+    tr-agg
+    with tab in
+        ctp-tab @ 0 == if 4096 32 * ct-alloc ctp-tab swap ! end
+        ctp-n 0 !
+        nwords @ for
+            nwords @ r@ -
+            with i in
+                tab @ i @ 24 * +
+                i @ 128 * dict +
+                with r e in
+                    r @ @ 0 > e @ tr-macro? not and ctp-n @ 4096 < and if
+                        ctp-tab @ ctp-n @ 32 * +
+                        dup e @ @ ! dup 8 + e @ 8 + @ ! dup 16 + r @ @ ! 24 + r @ 16 + @ tr-ns !
+                        ctp-n ctp-n @ 1 + !
+                    end
+                end
+            end
+        end
+        tab @ hfree
     end
 end
 
@@ -46581,32 +46575,6 @@ word ct-break-check
     end
 end
 
-#ctp-add [*, ns | entry] -> [*]
-# --ct-profile's row of the word.
-word ctp-add
-    with ns e in
-        ctp-tab @ 0 == if 4096 32 * ct-alloc ctp-tab swap ! end
-        0
-        ctp-n @ for
-            dup 0 == if
-                ctp-tab @ r@ 1 - 32 * +
-                dup @ over 8 + @ e @ @ e @ 8 + @ s= if nip else drop end
-            end
-        end
-        dup 0 == ctp-n @ 4096 < and if
-            drop ctp-tab @ ctp-n @ 32 * +
-            dup e @ @ ! dup 8 + e @ 8 + @ ! dup 16 + 0 ! dup 24 + 0 !
-            ctp-n ctp-n @ 1 + !
-        end
-        with r in
-            r @ if
-                r @ 16 + dup @ 1 + !
-                r @ 24 + dup @ ns @ + !
-            end
-        end
-    end
-end
-
 #tb-pad [*, k | w] -> [*]
 # Spaces to pad k characters to w columns.
 word tb-pad
@@ -46616,10 +46584,11 @@ word tb-pad
 end
 
 #ctp-report [*] -> [*]
-# --ct-profile's report: the 50 words with the most time (calls
-# included).
+# --ct-profile's report, a view of the time report's call tree: the 50
+# words with the most time (their calls included).
 word ctp-report
     ctp-on @ 0 == if ret end
+    tr-ct-rows
     # (sorted: time down, then the name)
     ctp-n @ for
         ctp-n @ r@ -
@@ -53365,9 +53334,11 @@ end
 # the next one
 word compile-top
     jb @ jb 8 + @ jb 16 + @ jb 24 + @ jb 32 + @ jb-on @ emit-src @
-    with j0 j1 j2 j3 j4 j5 es in
+    tr-save
+    with j0 j1 j2 j3 j4 j5 es t0 t1 t2 t3 in
         jb-on 1 !
         jb-set drop
+        t0 @ t1 @ t2 @ t3 @ tr-restore
         compile-forms
         jb j0 @ ! jb 8 + j1 @ ! jb 16 + j2 @ ! jb 24 + j3 @ ! jb 32 + j4 @ ! jb-on j5 @ !
         emit-src es @ !
@@ -53406,10 +53377,10 @@ word compile-forms
             end
         end
         "word" tok= if
-            compile-word continue
+            tr @ if tr-tsc compile-word tr-def-parsed else compile-word end continue
         end
         ":asm" tok= if
-            compile-asm continue
+            tr @ if tr-tsc compile-asm tr-def-parsed else compile-asm end continue
         end
         ":py" tok= if
             body-form? drop continue
@@ -57051,6 +57022,7 @@ end
 # The file's text read and compiled.
 word compile-file
     with a n fd in
+        a @ n @ tr-in
         fd @ statbuf syscall.fstat drop
         nfiles @ files entry
         dup a @ !
@@ -57115,6 +57087,7 @@ word compile-file
                 pl-base
             end
         end
+        tr-out
     end
 end
 
@@ -58159,6 +58132,15 @@ end
 #rc-emit [* | entry] -> [*]
 # Its code, from its ops.
 word rc-emit
+    tr @ 0 == if rc-emit-ops ret end
+    tr @ 184 + @ if tr @ 184 + dup @ 1 + ! rc-emit-ops tr @ 184 + dup @ 1 - ! ret end
+    tr @ 184 + 1 !
+    tr-tsc swap rc-emit-ops tr-tsc swap - tr @ 176 + dup @ rot + !
+    tr @ 184 + 0 !
+end
+
+#rc-emit-ops [* | entry] -> [*]
+word rc-emit-ops
     dup rc-rec dup @ swap 8 + @
     rc-ep @ rc-en @ rc-ei @ rc-dep @
     cv-emw @ cv-def @ cv-file @ cv-line @
@@ -60107,6 +60089,44 @@ word rc-flag-inline?
     dup 32 + @ 2 == swap 112 + @ 0x10000000000 band 0 == and
 end
 
+# ---- qcall written in place: a quotation of no cells (a q( ... )'s or a
+# word's quot) called through its code, one with cells by the stdlib's
+# qcall (as a call of a word's address is)
+
+inline :asm qc-labels { lea rax, [rel l2s_vars + 0x17b8]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the qcalls written in place, which number their labels
+
+#rc-qcall? [* | entry] -> [* | flag]
+# The stdlib's qcall, where calls are copied into their callers.
+word rc-qcall?
+    with e in
+        rc-inline-ops 0 == if 0 ret end
+        e @ @ e @ 8 + @ "qcall" s= not if 0 ret end
+        e @ 112 + @ 16 band 0 == if 0 ret end
+        e @ lw-rec 8 + @ file-stdlib?
+    end
+end
+
+#rc-qcall-emit [* | entry] -> [*]
+# A call of qcall (the entry) in place.
+word rc-qcall-emit
+    sc-act @ if 0 sc-flush sc-forget end
+    qc-labels @ qc-labels over 1 + !
+    with e id in
+        "    mov rax, [r12]" say
+        "    cmp qword [rax + 8], 0" say
+        "    jne qcall_" type id @ put-dec "_cells" say
+        "    add r12, 8" say
+        "    call [rax]" say
+        "    jmp qcall_" type id @ put-dec "_done" say
+        "qcall_" type id @ put-dec "_cells:" say
+        "    call " type e @ @ e @ 8 + @ put-name nl
+        "qcall_" type id @ put-dec "_done:" say
+    end
+end
+
 #rc-call [* | op] -> [*]
 # A word's call.
 word rc-call
@@ -60128,6 +60148,7 @@ word rc-call
                 end
                 e @ rc-asm-copy ret
             end
+            e @ rc-qcall? if e @ rc-qcall-emit ret end
             e @ rc-auto-inline? if e @ rc-expand ret end
             # (the builtin syscall takes the literals before it)
             sc-act @ if e @ dict == sc-flush sc-forget end
@@ -61190,19 +61211,32 @@ word rc-pp-lits
 end
 
 #rc-refs [* | label] -> [* | count]
-# The jumps (and jumps when 0) to it.
-word rc-refs
-    0
-    with l c in
-        rc-wn @ for
-            rc-wn @ r@ - rc-op
-            with o in
-                o @ @ dup 8 == swap 9 == or if o @ 8 + @ l @ == if c c @ 1 + ! end end
-            end
-        end
-        c @
-    end
-end
+# The jumps (and jumps when 0) to it, in the ops a pass reads (rc-wp,
+# rc-wn).
+:asm rc-refs {
+    mov rdx, [r12]
+    mov rsi, [rel l2s_vars + 0x2140]
+    mov rcx, [rel l2s_vars + 0x2148]
+    xor eax, eax
+.next:
+    test rcx, rcx
+    jle .done
+    mov r8, [rsi]
+    cmp r8, 8
+    je .jump
+    cmp r8, 9
+    jne .skip
+.jump:
+    cmp [rsi + 8], rdx
+    jne .skip
+    inc rax
+.skip:
+    add rsi, 32
+    dec rcx
+    jmp .next
+.done:
+    mov [r12], rax
+} ;
 
 #rc-and-branch [*] -> [* | flag]
 # `branch_zero Lf, c2..., jump Le, Lf:, 0, Le:, branch_zero Lx`
@@ -61281,6 +61315,105 @@ word rc-dead
     rc-turn
 end
 
+#rc-std-call? [*, i, addr | n] -> [* | flag]
+# Op i calls the stdlib's word of that name.
+word rc-std-call?
+    with i a n in
+        i @ rc-wn @ >= if 0 ret end
+        i @ rc-op
+        with o in
+            o @ @ 7 != if 0 ret end
+            o @ 8 + @ o @ 16 + @ a @ n @ s= not if 0 ret end
+            o @ rc-res dup 0 == if ret end
+            lw-rec 8 + @ file-stdlib?
+        end
+    end
+end
+
+#rc-qb-call? [*, i, addr | n] -> [* | flag]
+# Op i is the code `call w_NAME_qb` (the static block of the quotation of
+# word NAME, a name its label writes as it is).
+word rc-qb-call?
+    with i a n in
+        i @ rc-wn @ >= if 0 ret end
+        n @ 0 == if 0 ret end
+        a @ c@ dup '0' >= swap '9' <= and if 0 ret end
+        n @ for
+            a @ n @ + r@ - c@ dup is_alnum? swap '_' == or not if 0 ret end
+        end
+        i @ rc-op
+        with o in
+            o @ @ 0 != o @ 16 + @ n @ 15 + != or if 0 ret end
+            o @ 8 + @ code +
+            with t in
+                t @ 11 "    call w_" s= not if 0 ret end
+                t @ 11 + a @ n @ memeq not if 0 ret end
+                t @ 11 + n @ + 4 "_qb\n" s=
+            end
+        end
+    end
+end
+
+#rc-qfold-word? [*, addr | n] -> [* | flag]
+# The word of that name is a runtime word a call may name.
+word rc-qfold-word?
+    find-name
+    with e in
+        e @ 0 == if 0 ret end
+        e @ 112 + @ 5 band if 0 ret end
+        e @ rc-word-kind? e @ rc-flag-inline? or
+    end
+end
+
+#rc-qfold-at [* | i] -> [*, addr, n | count]
+# The call a quotation's call from op i on is (its word's name), and
+# the ops it takes (0: none): `&NAME quot qcall`, or a q( ... )'s
+# `&NAME NAME_qb _quot_static qcall`.
+word rc-qfold-at
+    dup rc-op
+    with i o in
+        o @ @ 22 != if 0 0 0 ret end
+        o @ 8 + @ 1 != o @ 16 + @ 0 == or if 0 0 0 ret end
+        o @ 16 + @ str-text i @ 1 +
+        with a n j in
+            while j @ rc-wn @ < if j @ rc-op @ 23 != else 0 end do j j @ 1 + ! end
+            j @ rc-wn @ >= if 0 0 0 ret end
+            a @ n @ rc-qfold-word? not if 0 0 0 ret end
+            j @ 1 + "quot" rc-std-call? if
+                j @ 2 + "qcall" rc-std-call? if a @ n @ j @ 3 + i @ - ret end
+            end
+            j @ 1 + a @ n @ rc-qb-call? if
+                j @ 2 + "_quot_static" rc-std-call? j @ 3 + "qcall" rc-std-call? and if
+                    a @ n @ j @ 4 + i @ - ret
+                end
+            end
+            0 0 0
+        end
+    end
+end
+
+#rc-qfold [*] -> [*]
+# A call of a quotation the code makes just before (`q( ... ) qcall`,
+# `&NAME quot qcall`): a call of its word.
+word rc-qfold
+    rc-out-reset
+    0
+    with i in
+        while i @ rc-wn @ < do
+            i @ rc-qfold-at
+            with a n c in
+                c @ if
+                    i @ rc-at 7 a @ n @ 0 rc-out4 rc-at-end
+                    i i @ c @ + ! rc-chg 1 !
+                else
+                    i @ rc-op rc-out i i @ 1 + !
+                end
+            end
+        end
+    end
+    rc-turn
+end
+
 #rc-peephole [*] -> [*]
 # The peephole (l2c's peephole_optimize).
 word rc-peephole
@@ -61290,6 +61423,7 @@ word rc-peephole
             any 0 !
             rc-chg @
             rc-chg 0 !
+            rc-inline-ops 0 > if rc-qfold end
             rc-pp-words
             rc-pp-lits
             128 rc-on3? if rc-and-branch if rc-chg 1 ! end end
@@ -62922,10 +63056,11 @@ word rc-optimize
     # (the library's eval: no fx-analyse after it)
     opt-nopass @ 1 band 0 == if rc-rsd @ if rc-rsd 0 ! else rc-rs-pre end end
     rc-opt-init
-    mark-reached
-    opt-nopass @ 1 band 0 == if 0 rc-pass-all end
-    opt-nopass @ 2 band 0 == if 1 rc-pass-all end
-    opt-nopass @ 4 band 0 == if 2 rc-pass-all end
+    "reached words" tr-in mark-reached tr-out
+    opt-nopass @ 1 band 0 == if "loop unrolling" tr-in 0 rc-pass-all tr-out end
+    opt-nopass @ 2 band 0 == if "peephole" tr-in 1 rc-pass-all tr-out end
+    opt-nopass @ 4 band 0 == if "constant folding" tr-in 2 rc-pass-all tr-out end
+    "peephole and folding rounds" tr-in
     opt-nopass @ 6 band 0 == if
         rc-from @
         with i in
@@ -62951,6 +63086,7 @@ word rc-optimize
             end
         end
     end
+    tr-out
 end
 
 #rc-inline-ops [*] -> [* | n]
@@ -63099,6 +63235,28 @@ word rc-next-label
     end
 end
 
+#tr-slot [* | entry] -> [*]
+# rc-slot, its time the definition's emission, counted as the code from
+# its ops', the assembly pass's and (-O3) the SSA form's.
+word tr-slot
+    # (the SSA form's setup and its plan of register calls, made at its
+    # first definition: a phase of its own)
+    ssa-on? if ssa-ready @ not if "SSA setup and register plan" tr-in ssa-setup tr-out end end
+    with e in
+        tr @ 176 + @ tr @ 192 + @ tr-tsc
+        with p0 a0 t0 in
+            e @ rc-slot
+            tr-tsc t0 @ - tr @ 176 + @ p0 @ - tr @ 192 + @ a0 @ -
+            with el pe ae in
+                e @ tr-def-slot 8 + dup @ el @ + !
+                "code from the ops" pe @ tr-took
+                "assembly pass" ae @ tr-took
+                opt-o3 @ if "SSA form" el @ pe @ - ae @ - 0 max tr-took end
+            end
+        end
+    end
+end
+
 #rc-assemble [*] -> [*]
 # The program's code: the parse's output, each slot's text replaced by
 # the code of the definition's ops (written after it, then moved to its
@@ -63136,7 +63294,7 @@ word rc-assemble-at
                         with e bk in
                             bk @ if e @ on @ dce-block-begin end
                             rc-plain? if ao-next i @ rc-next-label ! end
-                            on @ e @ rc-slot
+                            on @ e @ tr @ if tr-slot else rc-slot end
                             # (a plain build's tail calls are the optimizer's)
                             rc-plain? if drop else tail-jumps end
                             bk @ if dce-block-end end
@@ -63848,16 +64006,41 @@ word dce-name
     end
 end
 
+inline :asm dce-cls { lea rax, [rel l2s_vars + 0x4730]
+    sub r12, 8
+    mov [r12], rax
+} ;      # 256 bytes, 1 for a label's (dce-label-char?), made once
+
+#dce-cls-init [*] -> [*]
+# dce-cls made.
+word dce-cls-init
+    dce-cls @ if ret end
+    256 halloc dup 0 == if "out of memory" l2s-die end
+    with t in
+        0
+        with c in
+            while c @ 256 < do
+                c @ '0' >= c @ '9' <= and c @ 'a' >= c @ 'z' <= and or c @ 'A' >= c @ 'Z' <= and or
+                c @ '_' == or c @ '$' == or c @ '.' == or c @ '@' == or c @ '?' == or
+                t @ c @ + swap c!
+                c c @ 1 + !
+            end
+        end
+        dce-cls t @ !
+    end
+end
+
 #dce-next-name [*, addr, n, i | strip] -> [*, s | len]
-# The next run of label bytes (dce-label-char?) from i that dce-name may
-# take (3 bytes or more, from a w or an L), skipping from a ; to the end
-# of its line when strip; s = n at the end.
+# The next run of label bytes (dce-label-char?, dce-cls) from i that
+# dce-name may take (3 bytes or more, from a w or an L), skipping from a ;
+# to the end of its line when strip; s = n at the end.
 :asm dce-next-name {
     mov r10, [r12]
     mov rcx, [r12 + 8]
     mov rdx, [r12 + 16]
     mov rsi, [r12 + 24]
     add r12, 16
+    mov r11, [rel l2s_vars + 0x4730]
 .top:
     cmp rcx, rdx
     jae .none
@@ -63879,26 +64062,8 @@ end
     cmp rcx, rdx
     jae .end
     movzx eax, byte [rsi + rcx]
-    lea r9d, [rax - 48]
-    cmp r9d, 10
-    jb .more
-    mov r9d, eax
-    or r9d, 32
-    sub r9d, 97
-    cmp r9d, 26
-    jb .more
-    cmp al, 95
-    je .more
-    cmp al, 36
-    je .more
-    cmp al, 46
-    je .more
-    cmp al, 64
-    je .more
-    cmp al, 63
-    je .more
-    jmp .end
-.more:
+    cmp byte [r11 + rax], 0
+    je .end
     inc rcx
     jmp .run
 .end:
@@ -63932,6 +64097,7 @@ end
 # The names in the text read (after a ; on a line, not
 # when strip).
 word dce-scan
+    dce-cls-init
     with a n strip in
         0
         begin
@@ -65710,8 +65876,14 @@ end
 
 #ao-region [* | start] -> [*]
 # The pass over the output from start to its end (a definition's
-# code).
+# code), its time counted for the time report.
 word ao-region
+    tr @ 0 == if ao-region-run ret end
+    tr-tsc swap ao-region-run tr-tsc swap - tr @ 192 + dup @ rot + !
+end
+
+#ao-region-run [* | start] -> [*]
+word ao-region-run
     ao-next @ ao-next 0 !
     with nx in
         opt-o0 @ opt-noasm @ or if drop ret end
@@ -66144,45 +66316,11 @@ inline :asm oa-times { lea rax, [rel l2s_vars + 0x1c60]
     mov [r12], rax
 } ;     # the phases' times (ns): start, parse,
                                         # layout, encode, write (5 cells)
-inline :asm oa-ks { lea rax, [rel l2s_vars + 0x4418]
-    sub r12, 8
-    mov [r12], rax
-} ;  # --backend keystone: instructions keystone encodes
-inline :asm oa-ksbuf { lea rax, [rel l2s_vars + 0x4420]
-    sub r12, 8
-    mov [r12], rax
-} ;  # where keystone's bytes go (shared with the helper)
-
-#oa-ks-encode [*, a, n | s0] -> [*]
-# --backend keystone: the instruction (its text; its bytes .text's from s0
-# on, with no fixups) encoded by keystone in place of the native encoder's
-# bytes, as l2c's asm_encode_keystone gives keystone the instructions
-# without a symbol; one keystone does not take stops the build (nasm then).
-# An fs:/gs: operand keeps the native encoder's bytes (keystone makes its
-# absolute address rip-relative, as l2c's does).
-word oa-ks-encode
-    2 pick 2 pick "gs:" has-text? 3 pick 3 pick "fs:" has-text? or if drop 2drop ret end
-    oa-ksbuf @ 0 == if oa-ksbuf 256 ct-alloc ! end
-    ct-tb-n @
-    with a n s0 s in
-        a @ n @ ks-intel 0 oa-ksbuf @ ks-asm
-        ct-tb-n s @ !
-        with k in
-            k @ 0 > k @ 64 <= and if
-                oa-tb 8 + s0 @ !
-                oa-tb oa-ksbuf @ k @ oa-put
-            else
-                "keystone cannot assemble " a @ n @ oa-fail2
-            end
-        end
-    end
-end
-
 inline :asm opt-backend { lea rax, [rel l2s_vars + 0x1c88]
     sub r12, 8
     mov [r12], rax
 } ;  # --backend: 0 not given, 1 nasm,
-                                        # 2 keystone, 3 native
+                                        # 3 native
 inline :asm opt-verbose { lea rax, [rel l2s_vars + 0x1c90]
     sub r12, 8
     mov [r12], rax
@@ -66407,9 +66545,21 @@ end
     xor ecx, ecx
     mov r8, -1
 .scan:
+    test ecx, ecx
+    jnz .scanq
+.fast:
     cmp rdi, rdx
     jae .eol
     movzx eax, byte [rdi]
+    test byte [r9 + rax], 32
+    jnz .special
+    inc rdi
+    jmp .fast
+.scanq:
+    cmp rdi, rdx
+    jae .eol
+    movzx eax, byte [rdi]
+.special:
     cmp al, 10
     je .eol
     test ecx, ecx
@@ -66831,6 +66981,29 @@ end
     mov [r12], rax
 } ;
 
+#oa-anyin [*, a, n | table] -> [* | flag]
+# A byte of the text is marked (not 0) in the table of 256 bytes.
+:asm oa-anyin {
+    mov rdi, [r12]
+    mov rcx, [r12 + 8]
+    mov rsi, [r12 + 16]
+    add r12, 16
+    xor eax, eax
+.next:
+    test rcx, rcx
+    jz .done
+    movzx edx, byte [rsi]
+    cmp byte [rdi + rdx], 0
+    jne .yes
+    inc rsi
+    dec rcx
+    jmp .next
+.yes:
+    mov eax, 1
+.done:
+    mov [r12], rax
+} ;
+
 #oa-skipsp [*, a | e] -> [* | a']
 # Past the spaces and tabs at a.
 :asm oa-skipsp {
@@ -67200,7 +67373,8 @@ end
 # The tables made (once) and the classes of bytes: 1 a label's first
 # byte (a letter, _ . $ ? @), 2 a label's (and digits, # ~), 4 space (C's
 # isspace), 8 a %define's name (letters, digits, _), 16 the first of a
-# label in a difference (a letter, _ . $ ?).
+# label in a difference (a letter, _ . $ ?), 32 one a line's scan stops at
+# (a newline, ; and the quotes).
 word oa-init
     oa-mtab @ if ret end
     512 halloc dup 512 0 memset_bytes oa-cls swap !
@@ -67216,6 +67390,7 @@ word oa-init
                 c @ 32 == c @ 9 >= c @ 13 <= and or if 4 bor end
                 alpha @ c @ '0' >= c @ '9' <= and or c @ '_' == or if 8 bor end
                 alpha @ c @ '_' == or c @ '.' == or c @ '$' == or c @ '?' == or if 16 bor end
+                c @ 10 == c @ ';' == or c @ 39 == or c @ 34 == or c @ 96 == or if 32 bor end
             end
             oa-cls @ c @ + swap c!
         end
@@ -69054,10 +69229,6 @@ word oa-instr
                 oa-why 0 !
                 a0 @ n0 @ oa-table
             end
-            # (--backend keystone: an instruction without symbols keystone's)
-            oa-ks @ oa-isjump @ not and oa-why @ 0 == and if
-                oa-tfx 8 + @ f0 @ == oa-tb 8 + @ s0 @ > and if a0 @ n0 @ s0 @ oa-ks-encode end
-            end
             oa-isjump @ not if s0 @ f0 @ oa-blob end
         end
         oa-seq oa-seq @ 1 + !
@@ -69430,6 +69601,7 @@ end
 word oa-scope! oa-scope swap ! end
 
 global oa-here-n     # the labels made for $ so far (the last one's number)
+global oa-dfirst     # 256 bytes: the first bytes of the %defines' names (1 each)
 global oa-hbuf       # a buffer (address, length, room): a line, its $ replaced
 
 #oa-dollar [*, a, n, na | nn] -> [* | kind]
@@ -69437,6 +69609,8 @@ global oa-hbuf       # a buffer (address, length, room): a line, its $ replaced
 # section's start), 0: neither ($NAME and $HEX are a name and a number).
 # With a name (nn > 0), the text is appended to oa-hbuf, each $ that name.
 word oa-dollar
+    # (no $ at all: the usual line, without the scan)
+    dup 0 == if 2over '$' oa-chr 0 < if 2drop 2drop 0 ret end end
     0 0 0
     with a n na nn i q found in
         while i @ n @ < do
@@ -69635,6 +69809,8 @@ end
 # (whole words; of two of a name, the last before the line).
 word oa-subst
     with a n in
+        # (no byte a %define's name starts with: no name in it)
+        a @ n @ oa-dfirst @ oa-anyin not if a @ n @ ret end
         0
         oa-defs @ oa-defs 8 + @ +
         oa-defs @
@@ -69680,6 +69856,21 @@ word oa-subst
     end
 end
 
+#oa-equ-in? [*, a | n] -> [* | flag]
+# The text has equ in it (in any case).
+word oa-equ-in?
+    with a n in
+        0
+        with i in
+            while i @ 3 + n @ <= do
+                a @ i @ + 3 oa-key "equ" oa-key == if 1 ret end
+                i i @ 1 + !
+            end
+        end
+        0
+    end
+end
+
 #oa-pre [*, a | n] -> [*]
 # A %define, %line or another preprocessor line (before the rest).
 word oa-pre
@@ -69696,6 +69887,11 @@ word oa-pre
                     dup na @ ! dup 8 + nb @ na @ - !
                     nb @ a @ n @ + nb @ - oa-trim rot dup 24 + rot ! 16 + swap !
                     oa-defs 8 + dup @ 32 + !
+                    oa-dfirst @ 0 == if 256 halloc dup 0 == if "out of memory" l2s-die end dup 256 0 memset_bytes oa-dfirst! end
+                    oa-dfirst @ na @ c@ + 1 c!
+                    # (a value with equ in it can make a line an equ: the
+                    # equs' pass reads the lines then)
+                    oa-defs @ oa-defs 8 + @ + 32 - dup 16 + @ swap 24 + @ oa-equ-in? if oa-hasequ 1 ! end
                 end
                 ret
             end
@@ -69737,7 +69933,7 @@ word oa-parse
                 end
             again
         end
-        oa-hasequ @ oa-defs 8 + @ or if
+        oa-hasequ @ if
             a @ a @ n @ +
             with p e in
                 begin
@@ -71119,6 +71315,7 @@ word oa-reset
     dup 32768 0 memset_bytes oa-hash swap !
     oa-hmask 4095 !
     oa-why 0 ! oa-sect 1 ! oa-scope -1 ! oa-seq 0 ! oa-defrel 0 ! oa-nequ 0 ! oa-hasequ 0 !
+    oa-dfirst @ if oa-dfirst @ 256 0 memset_bytes end
     oa-bssn 0 ! oa-bssal 16 ! oa-tal 16 ! oa-dal 16 ! oa-taddr 0 ! oa-tend 0 ! oa-daddr 0 ! oa-baddr 0 !
 end
 
@@ -71184,8 +71381,8 @@ word oa-free
 end
 
 #oa-done [*] -> [*]
-# The own assembler's build over: its buffers freed, keystone off.
-word oa-done oa-free oa-ks 0 ! end
+# The own assembler's build over: its buffers freed.
+word oa-done oa-free end
 
 #oa-assemble [*, a, n | obj] -> [* | flag]
 # The assembly read and its .text laid out (at the address
@@ -71196,7 +71393,7 @@ word oa-assemble
         oa-reset
         oa-obj ob @ !
         oa-times oa-now !
-        a @ n @ oa-parse
+        "parse and encode" tr-in a @ n @ oa-parse tr-out
         oa-why @ if 0 ret end
         oa-times 8 + oa-now !
         # (.text after the headers, at a 64-byte boundary, as l2c's: the
@@ -71206,7 +71403,7 @@ word oa-assemble
         ob @ not opt-strip @ 2 == and if
             0x4000e8 oa-tal @ 16 max 1 - + oa-tal @ 16 max neg band oa-taddr swap !
         end
-        oa-layout
+        "layout" tr-in oa-layout tr-out
         oa-why @ if 0 ret end
         ob @ not if
             oa-tend @ 4095 + -4096 band 4096 + oa-daddr swap !
@@ -71284,11 +71481,13 @@ end
 word oa-build-exe
     with a n path strip in
         a @ n @ 0 oa-assemble not if 0 ret end
-        strip @ oa-write-exe
+        "fixups and ELF" tr-in strip @ oa-write-exe tr-out
         oa-why @ if 0 ret end
         oa-times 24 + oa-now !
+        "write" tr-in
         path @ oa-mkdirs
         oa-img @ oa-img 8 + @ path @ 493 oa-write-file
+        tr-out
         oa-times 32 + oa-now !
         oa-why @ not
     end
@@ -71414,7 +71613,7 @@ word oa-times-line
 end
 
 #oa-backend [*] -> [* | k]
-# The backend (1 nasm, 2 keystone, 3 native, 4 native as the
+# The backend (1 nasm, 3 native, 4 native as the
 # default): --backend's, else L2_BACKEND's, else native; another name in
 # L2_BACKEND is l2c's error.
 word oa-backend
@@ -71425,10 +71624,9 @@ word oa-backend
     dup dup strlen
     with v a n in
         a @ n @ "nasm" s= if 1 ret end
-        a @ n @ "keystone" s= if 2 ret end
         a @ n @ "native" s= if 3 ret end
         2 "[error] unknown backend '" write-all 2 a @ n @ write-all
-        2 "' (nasm, keystone or native)\n" write-all
+        2 "' (nasm or native)\n" write-all
         1 exit
     end
 end
@@ -71490,16 +71688,6 @@ word oa-step
         0 0 1
         with ra rn try in
             opt-debug @ asm-dwarf? not and if ra "--debug" rn swap ! ! try 0 ! end
-            bk @ 2 == if
-                rn @ 0 == if
-                    ks-ready? if
-                        oa-ks 1 !
-                    else
-                        ra "keystone is not found (tools/vendor/libkeystone.a, linked into the helper)" rn swap ! !
-                        try 0 !
-                    end
-                end
-            end
             try @ art-kind @ 0 == and oa-user-libs? not and opt-pie @ not and opt-libc @ not and if
                 code on @ out-path @ opt-strip @ oa-build-exe if oa-times-line oa-done 2 ret end
                 oa-why @ dup strlen "extern" oa-find not if
@@ -71517,9 +71705,7 @@ word oa-step
             "nasm" tool-on-path? not if
                 ct-tb-n @
                 with s in
-                    "[error] backend " tb-append
-                    bk @ 2 == if "keystone" else "native" end tb-append
-                    ": " tb-append ra @ rn @ tb-append
+                    "[error] backend native: " tb-append ra @ rn @ tb-append
                     "; nasm, which would build it instead, is not on PATH\n" tb-append
                     2 ct-tb s @ + ct-tb-n @ s @ - write-all
                     1 exit
@@ -71530,9 +71716,7 @@ word oa-step
             bk @ 4 == if 0 ret end
             ct-tb-n @
             with s in
-                "backend " tb-append
-                bk @ 2 == if "keystone" else "native" end tb-append
-                ": " tb-append ra @ rn @ tb-append "; using nasm" tb-append
+                "backend native: " tb-append ra @ rn @ tb-append "; using nasm" tb-append
                 ct-tb s @ + ct-tb-n @ s @ - 0 0 info-line
                 ct-tb-n s @ !
             end
@@ -71548,7 +71732,7 @@ end
 # it goes by, space-separated; %c in the text: the compiler's name), as
 # main.c's opt_help.
 word oh-texts
-    "~~~ -h --help\n-h, --help [OPTION]\nPrints the options and exits 0.  With another option on the command line\n(before or after it), prints that option's help instead: what it does,\nwhat it is used with, and examples.  --help wins over every other option;\nnothing is built.\nexamples:\n  %c --help\n  %c --help --check\n  %c -O3 --help\n~~~ -o\n-o OUTPUT\nThe path of what is built.  Without it: a.out for a program, libSTEM.so\nfor --artifact shared, libSTEM.a for static, STEM.o for obj and module,\nSTEM.asm with --emit-asm (STEM: the source's name without .sl).\nRefused with --check and --repl.\nexamples:\n  %c hello.sl -o hello\n  %c lib.sl --artifact shared -o build/libmine.so\n~~~ -I --include\n-I DIR, --include DIR\nAdds DIR to where imports are looked for (repeatable, in order).  An\n`import NAME` is looked for in the importing file's directory, ., ./stdlib,\nthe -I directories, then the compiler's own root and its stdlib.  --docs\nFILE looks there too.  Also -IDIR and --include=DIR.\nexamples:\n  %c app.sl -I libs -I vendor/l2\n  %c app.sl --include=../shared\n~~~ --artifact\n--artifact {exe,shared,static,obj,module}\nWhat is built: exe, a program (the default); shared, a shared library\n(libSTEM.so); static, a static library (libSTEM.a); obj, an object file\n(STEM.o); module, an object and a NAME.l2i interface that programs import.\n--run, --dbg, --ct-run-main, --script, --coverage, --profile and --pie need\nexe; --c-abi, --library-dce and --extern-runtime need a library.  An object\nor a static library is not linked: -l, -L, -Wl, --strip and link files are\nrefused with them.\nexamples:\n  %c lib.sl --artifact shared\n  %c util.sl --artifact module -o util.o\n  %c lib.sl --artifact static --c-abi\n~~~ --c-abi --sysv-wrappers\n--c-abi, --sysv-wrappers\nA library whose words C calls: a SysV C ABI wrapper for each word (named\nas the word, its effect comment giving the arguments and the result) and a\nC header beside the output.  Needs --artifact shared, static, obj or\nmodule.\nexamples:\n  %c mathlib.sl --artifact shared --c-abi\n  cc main.c -L. -lmathlib\n~~~ --emit-asm\n--emit-asm\nWrites the assembly (OUTPUT, or STEM.asm) instead of building: no\nassembler, no linker.  Refused with --run, --dbg and --repl.\nexamples:\n  %c hello.sl --emit-asm\n  %c hello.sl --emit-asm -O3 -o hello.asm\n~~~ --events-stream\n--events-stream PATH\nWrites the compiler's events (compile.begin, definition.*, compiler.error,\nthe ones compile-time code emits, ...) to PATH as JSON lines, one object\neach, as they happen.  --events-filter limits which.  Refused with\n--no-events and --no-events-json.\nexamples:\n  %c app.sl --events-stream events.jsonl\n  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*'\n~~~ --events-filter\n--events-filter PATTERNS\nComma-separated glob patterns (fnmatch) of the event names --events-stream\nwrites; the others are not written.  Needs --events-stream.\nexamples:\n  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*,definition.*'\n~~~ --no-events\n--no-events\nNo compiler events at all: no event file, no compile-time handlers, no\nerror recovery through them.  Refused with --events-stream.\nexamples:\n  %c app.sl --no-events\n~~~ --no-events-json\n--no-events-json\nNo event file (--events-stream is refused with it); compile-time handlers,\nsocket observers and error recovery stay on.\nexamples:\n  %c app.sl --no-events-json\n~~~ --temp-dir\n--temp-dir DIR\nWhere the compiler keeps its files: the build cache (.l2cache), a copy of\nthe assembly, the object files, --dump-cfg's graph, the REPL's session\n(default: build).  --clean removes the compiler's files from it.\nexamples:\n  %c app.sl --temp-dir /tmp/l2build\n  %c --clean --temp-dir /tmp/l2build\n~~~ --debug\n--debug\nDebug information: DWARF source lines for each word's code, a function per\nword named as the word, and the call frame information gdb and perf unwind\nwith.  No optimizations, as -O0, whatever -O is given.  --stack-guard,\n--crash-handler and --check-dstack act with it.  Refused with --strip and\n--small, which drop it.\nexamples:\n  %c app.sl --debug -o app && gdb ./app\n  %c app.sl --debug --dbg\n~~~ --run\n--run [-- ARGS]\nBuilds the program, then runs it with the arguments after --; the compiler\nexits with its status.  Needs --artifact exe; refused with --emit-asm,\n--emit-ir, --emit-tokens, --leak-check, --dbg, --check, --no-artifact and\n--script.\nexamples:\n  %c hello.sl --run\n  %c grep.sl --run -- pattern file.txt\n~~~ --dbg\n--dbg [-- ARGS]\nBuilds the program, then runs it under gdb (with the arguments after --).\nUse with --debug for source lines.  Needs --artifact exe; refused with\n--run and with the options --run is refused with.\nexamples:\n  %c app.sl --debug --dbg\n~~~ --clean\n--clean [SOURCE]\nRemoves the files the compilers write in the temp directory (--temp-dir,\ndefault build): the build cache, repl.sl, and per source the .asm, .lock,\n.ctrun*, .cfg.dot, .link_src, the parallel assembly's parts and the .o\nbeside its .asm; only SOURCE's when given.  The directory goes too when it\nends up empty.  Other files stay.  Prints what it did and exits; build\noptions given with it are ignored.\nexamples:\n  %c --clean\n  %c --clean app.sl --temp-dir out\n~~~ --repl\n--repl [SOURCE]\nAn interactive prompt: each line is compiled and run, definitions and the\nvalues left on the stack stay between lines (:help lists its commands).\nSOURCE, when given, is loaded first.  Refused with the options that build\nor run (-o, --emit-*, --run, --dbg, --artifact, --watch, --check,\n--no-artifact, --ct-run-main, --script, --leak-check).\nexamples:\n  %c --repl\n  %c --repl mylib.sl\n~~~ -l\n-l LIB\nLinks the library: -l m is libm, -l libc.so.6 is that file; a name with a\n/ or .so or .a in it is a path.  Repeatable; also -lLIB.  Refused with\n--artifact obj, static and module, which are not linked.\nexamples:\n  %c app.sl -l m\n  %c app.sl -l sqlite3 -l z\n~~~ -L\n-L DIR\nPassed to ld: DIR is searched for -l's libraries.  Repeatable; also -LDIR.\nRefused with --artifact obj, static and module.\nexamples:\n  %c app.sl -L /opt/lib -l mine\n~~~ -Wl\n-Wl,OPT[,OPT...]\nPasses the comma-separated options to ld.  Refused with --artifact obj,\nstatic and module.\nexamples:\n  %c app.sl -Wl,-rpath,/opt/lib\n~~~ --no-folding\n--no-folding\nNo constant folding: `2 3 +` stays two pushes and an add.\nexamples:\n  %c app.sl --no-folding --emit-asm\n~~~ --no-peephole\n--no-peephole\nNo peephole rewrites of the op lists (`swap drop` to `nip` and the like).\nexamples:\n  %c app.sl --no-peephole\n~~~ --no-loop-unroll\n--no-loop-unroll\nNo unrolling of counted loops with a small constant count.\nexamples:\n  %c app.sl --no-loop-unroll\n~~~ --no-auto-inline\n--no-auto-inline\nNo word is copied into its callers (small words are, by default; larger\nones at -O2).  Refused with --hot-words, whose words would be.\nexamples:\n  %c app.sl --no-auto-inline --emit-asm\n~~~ --no-dce\n--no-dce\nEvery word is emitted, even the ones main never reaches; eval needs them\nfor the words only named in eval'd source (with --word-table).\nexamples:\n  %c app.sl --no-dce --word-table\n~~~ --word-table\n--word-table\nEmits l2_word_table, each word's name and native address, so eval in\nlibl2 calls the program's own words natively.  Usually with --no-dce.\nexamples:\n  %c app.sl --word-table --no-dce\n~~~ --no-string-dedup\n--no-string-dedup\nEach string literal gets its own copy in the data section (equal ones share\none by default).\nexamples:\n  %c app.sl --no-string-dedup\n~~~ --no-asm-opt\n--no-asm-opt\nNo optimization of the emitted assembly (the pass after code generation).\nexamples:\n  %c app.sl --no-asm-opt --emit-asm\n~~~ -O0\n-O0\nNo optimizations: no folding, peephole, unrolling, inlining or assembly\npass, as with --debug.  The last -O given counts.  Refused with\n--hot-words.\nexamples:\n  %c app.sl -O0 --emit-asm\n~~~ -O1\n-O1\nThe default optimizations: folding, peephole, unrolling, small words\ninlined, the assembly pass.  The last -O given counts.  Refused with\n--fast-build.\nexamples:\n  %c app.sl -O3 -O1\n~~~ -O2\n-O2\n-O1, and larger words inlined, more so where a call has a constant on top\n(slower to compile, larger code).  The last -O given counts.  Refused with\n--fast-build.\nexamples:\n  %c app.sl -O2\n~~~ -O3\n-O3\n-O2, and words compiled through an SSA form: stack values and `with`\nlocals in registers, calls of words whose effect comment gives their cells\npassing them in registers.  --dump-ir and --ir-report show what it did.\nWith --coverage, --annotate-asm, --check-rstack or --check-dstack it is\n-O2, and a note says so.  The last -O given counts.  Refused with --fast-build.\nexamples:\n  %c app.sl -O3\n  %c app.sl -O3 --ir-report --no-artifact\n~~~ --dump-ir\n--dump-ir\nWith -O3: prints each word's SSA form, with the registers given to its\nvalues, to stderr.\nexamples:\n  %c app.sl -O3 --dump-ir --no-artifact\n~~~ --ir-report\n--ir-report\nWith -O3: says for each word whether it went through the SSA form, or why\nnot, on stderr.\nexamples:\n  %c app.sl -O3 --ir-report --no-artifact\n~~~ --backend\n--backend {native,nasm,keystone}\nHow the assembly becomes machine code: native, the compiler's own\nassembler with its own encoder (the default); keystone, the own assembler\nwith the keystone library encoding; nasm, nasm and ld.  The own assembler\nwrites the ELF file itself (ld links its object for programs with externs\nor libraries).  L2_BACKEND sets the default.\nexamples:\n  %c app.sl --backend nasm\n  L2_BACKEND=keystone %c app.sl\n~~~ --emit-ir\n--emit-ir\nPrints the op lists of the program's own definitions, as parsed, and exits\nwithout building.  Refused with --run, --dbg and --repl.\nexamples:\n  %c app.sl --emit-ir | less\n~~~ --emit-tokens\n--emit-tokens\nPrints the tokens of the source file, one a line (LINE:COLUMN TOKEN), and\nexits without building.  Refused with --run, --dbg and --repl.\nexamples:\n  %c app.sl --emit-tokens\n~~~ --annotate-asm\n--annotate-asm\nPuts the source line of the code that follows in the assembly, as a\ncomment (`; file.sl:12 dup *`).\nexamples:\n  %c app.sl --emit-asm --annotate-asm\n~~~ --pie\n--pie\nA position-independent executable: loaded at a random address, linked by\nld with the dynamic loader.  Needs --artifact exe.\nexamples:\n  %c app.sl --pie\n~~~ --libc\n--libc\nThe C library starts the program (its main calls the L2 main) and is\nlinked in: C functions, stdio buffers and atexit work as in a C program.\nRefused with --leak-check, --ct-run-main and --script.\nexamples:\n  %c app.sl --libc -l m\n~~~ --stack-size\n--stack-size BYTES\nThe data stack's size (default 65536).\nexamples:\n  %c deep.sl --stack-size 1048576\n~~~ --rstack-size\n--rstack-size BYTES\nThe return stack's size (default 65536).\nexamples:\n  %c recurse.sl --rstack-size 1048576\n~~~ --stack-guard\n--stack-guard\nAn inaccessible page below each stack: overflowing one stops the program\nwith a fault (named by --crash-handler).  With --debug.\nexamples:\n  %c app.sl --debug --stack-guard --crash-handler\n~~~ --crash-handler\n--crash-handler\nOn a crash, the program prints the signal, the word, the words that called\nit and the data stack's depth.  Each stack gets --stack-guard's page, so an\noverflow is caught where it starts.  The program has a frame table, DWARF call\nframe information (.debug_frame: gdb, perf, valgrind) and a function per\nword (.debug_info).  With --debug.\nexamples:\n  %c app.sl --debug --crash-handler\n~~~ --coverage\n--coverage\nThe program records the source lines it reaches in l2cov.out; OUTPUT.covmap\nlists the lines there are.  tools/l2cov.sl (l2 cov) reports them.  Needs\n--artifact exe.\nexamples:\n  %c app.sl --coverage -o app && ./app && build/l2cov app\n~~~ --profile\n--profile\nThe program samples where it runs every millisecond of CPU time into\nl2prof.out; tools/l2prof.sl (l2 prof) reports it, and its --hot writes a\n--hot-words file.  Needs --artifact exe.\nexamples:\n  %c app.sl --profile -o app && ./app && build/l2prof app\n~~~ --hot-words\n--hot-words FILE\nThe words FILE lists (one a line; # starts a comment; l2prof --hot writes\nit) are inlined at their calls when up to 32 ops, as words called with a\nconstant at -O2.  Refused with --fast-build, -O0 and --no-auto-inline,\nwhere nothing is inlined.\nexamples:\n  build/l2prof app --hot hot.txt\n  %c app.sl --hot-words hot.txt\n~~~ --check-dstack\n--check-dstack\nEach word whose effect comment takes cells checks, where it starts, that\nthe data stack holds them; such a word is not inlined.  With --debug.\nexamples:\n  %c app.sl --debug --check-dstack\n~~~ --align\n--align\nStarts words and loop heads at 16-byte boundaries (larger code, sometimes\nfaster).\nexamples:\n  %c app.sl -O2 --align\n~~~ --strip\n--strip\nDrops the symbol table from the executable (ld -s).  Refused with --debug,\nand with --artifact obj, static and module, which are not linked.\nexamples:\n  %c app.sl --strip\n~~~ --small\n--small\nThe smallest executable: --strip, and the ELF headers share the code's\nsegment.  Refused with --debug.\nexamples:\n  %c hello.sl --small -o hello\n~~~ --fast-build\n--fast-build\nCompiles as fast as possible: no optimizations and no checks.  Refused\nwith -O1, -O2 and -O3, --hot-words and --check.\nexamples:\n  %c app.sl --fast-build --run\n~~~ -v --verbose\n-v [LEVEL], --verbose LEVEL, -vv ... -vvvv\nHow much the compiler says on stderr: 1, a summary and the timings (-v\nalone); 2, per function and what dead-code elimination dropped; 3, full\ndebug; 4, the optimizations' detail.  -vv to -vvvv are 2 to 4; -v N takes\nN only when it is a number; a level outside 0 to 4 is refused.\nexamples:\n  %c app.sl -v\n  %c app.sl -v 3\n  %c app.sl -vvvv --no-artifact\n~~~ --no-extern-type-check\n--no-extern-type-check\nNo check of the arguments C functions are called with (a warning when the\nstack holds fewer values than an extern takes).  Refused with --check.\nexamples:\n  %c app.sl --no-extern-type-check\n~~~ --no-stack-check\n--no-stack-check\nNo stack-effect checker: no warnings of words' and call sites' stack\neffects against their effect comments.  Refused with --check.\nexamples:\n  %c app.sl --no-stack-check\n~~~ --check-rstack\n--check-rstack\nEvery word checks that it returns with the return stack as it found it;\nthe program exits 134 naming the word otherwise.  Words that change it say\nso with an R: effect comment.  Also L2_CHECK_RSTACK=1.  --check does the\ncompile-time half of it.\nexamples:\n  %c app.sl --check-rstack --run\n~~~ --no-cache\n--no-cache\nNo build cache (the source graph and assembly cache in the temp\ndirectory): everything is compiled again and nothing is stored.\nexamples:\n  %c app.sl --no-cache\n~~~ --force\n--force\nBuilds again even when the cache has the output: compile, assemble and\nlink; implies --no-cache.\nexamples:\n  %c app.sl --force\n~~~ --check-references\n--check-references\nReports every unknown word in all definitions and macro bodies, including\nthe ones main never reaches (by default only the reached ones are\ncompiled).  --check implies it.\nexamples:\n  %c lib.sl --check-references --no-artifact\n~~~ --ct-run-main\n--ct-run-main\nBuilds the program after parsing and runs it at compile time (CT is 1 in\nit); the compiler exits with its status.  The arguments come from\n--ct-argv.  Needs --artifact exe; refused with --libc.\nexamples:\n  %c tool.sl --ct-run-main --ct-argv input.txt\n~~~ --ct-argv\n--ct-argv ARG\nAn argument of the program --ct-run-main, --script or --leak-check runs\n(repeatable, in order).  The arguments of a program --run runs go after --\ninstead.\nexamples:\n  %c tool.sl --script --ct-argv a.txt --ct-argv b.txt\n~~~ --leak-check\n--leak-check\nRuns main as native code traced with ptrace and fails on the memory\nmappings and file descriptors it leaves open, or releases without owning\nthem (as --ct-run-main; no executable is written).  Refused with --run,\n--dbg, --libc and --repl.\nexamples:\n  %c app.sl --leak-check\n  %c app.sl --leak-check --ct-argv input.txt\n~~~ --source-embed\n--source-embed\nEmbeds the expanded source in the artifact, for eval in the program to\nread (l2_source_embed).\nexamples:\n  %c app.sl --source-embed --word-table\n~~~ --no-artifact\n--no-artifact\nCompiles the source and writes no artifact.  Refused with --run and --dbg.\nexamples:\n  %c app.sl --no-artifact -W all\n~~~ --docs\n--docs [FILE]\nLists the documented words (a `#name [...] -> [...]` comment above them)\nof the stdlib, or of FILE and the files it imports, with their effect and\nplace, then their count, and exits; a file's private words (__NAME) only\nfor a --docs-query starting with __.  --docs-query filters them.\nbuild/l2docs is the interactive browser.\nexamples:\n  %c --docs\n  %c app.sl --docs\n  %c --docs --docs-query split\n~~~ --docs-query\n--docs-query QUERY\nOnly the documented words whose name or comment holds QUERY; --docs-query\nalone is --docs (the last query given counts).\nexamples:\n  %c --docs-query str_\n  %c app.sl --docs-query parse\n~~~ --script\n--script\n--no-artifact --ct-run-main: the source runs as a script; the compiler\nexits with its status.  Its arguments come from --ct-argv.\nexamples:\n  %c tool.sl --script --ct-argv input.txt\n~~~ --dump-cfg\n--dump-cfg [PATH]\nWrites each word's control flow graph as Graphviz DOT (default:\nTEMP-DIR/STEM.cfg.dot).  The next argument is PATH only when it does not\nstart with -.\nexamples:\n  %c app.sl --dump-cfg cfg.dot --no-artifact && dot -Tsvg cfg.dot > cfg.svg\n~~~ --macro-expansion-limit\n--macro-expansion-limit N\nThe deepest macro expansions may nest (default 256).\nexamples:\n  %c app.sl --macro-expansion-limit 1024\n~~~ --macro-preview\n--macro-preview\nPrints each macro expansion and rewrite as it is applied, to stderr, during\nparsing.\nexamples:\n  %c app.sl --macro-preview --no-artifact\n~~~ --preview\n--preview\nPrints the source as it is after macro expansion and compile-time\nexecution, and the compile-time code that ran.\nexamples:\n  %c app.sl --preview --no-artifact\n~~~ --macro-profile\n--macro-profile [PATH]\nPrints how often each macro expanded and how long it took, to stderr, or\nto PATH (- or stdout: stdout).  The next argument is PATH only when it does not\nstart with -.\nexamples:\n  %c app.sl --macro-profile --no-artifact\n  %c app.sl --macro-profile macros.txt\n~~~ -D\n-D NAME\nDefines NAME for `ifdef NAME ... endif` and `ifndef` (repeatable; also\n-DNAME).\nexamples:\n  %c app.sl -D DEBUG\n  %c app.sl -DLINUX -DFAST\n~~~ --check\n--check\nChecks the source without running it and writes nothing: parsing, every\ndefinition's words (as --check-references), stack effects, the return\nstack (as --check-rstack's checks) and C functions' arguments.  Errors exit\n1; warnings exit 0 unless --Werror.  Refused with -o, --emit-*, --run,\n--dbg, --ct-run-main, --script, --leak-check, --watch, --repl,\n--no-stack-check, --no-extern-type-check and --fast-build.\nexamples:\n  %c app.sl --check\n  %c app.sl --check --Werror\n  %c lib.sl --check --artifact obj\n~~~ --check-integrity\n--check-integrity\nChecks the compiler's own tables (the compile-time effects, the diagnostic\ncodes, the lints), prints ok or what is wrong, and exits.\nexamples:\n  %c --check-integrity\n~~~ -W\n-W NAME\nTurns on a warning: redefine, or a lint: self-recursion, unreachable,\nidiom, typed-effects, exit-code, main-effect, unused, unused-import; all\nturns on every one (as --lint).  Repeatable; also -WNAME.\nexamples:\n  %c app.sl -W unused -W unreachable\n  %c app.sl -W all --Werror --no-artifact\n~~~ --Werror\n--Werror\nWarnings are errors: a compile with a warning fails (exit 1).\nexamples:\n  %c app.sl --check --Werror\n~~~ --version\n--version\nPrints the compiler's version and exits.  Wins over every option but\n--help.\nexamples:\n  %c --version\n~~~ --watch\n--watch\nBuilds, then builds again each time the source or an .sl file next to it\n(or under an -I directory) changes; Ctrl-C stops.  Refused with --check and\n--repl.\nexamples:\n  %c app.sl --watch --run\n~~~ --ct-profile\n--ct-profile [PATH]\nTimes each word compile-time code runs (calls included) and prints the 50\nslowest to stderr, or to PATH (stdout: stdout).  The next argument is PATH\nonly when it does not start with - and is no .sl file.\nexamples:\n  %c app.sl --ct-profile --no-artifact\n~~~ --ct-break\n--ct-break NAME\nEach time compile-time code runs NAME, prints the stack and the calls\n(repeatable).\nexamples:\n  %c app.sl --ct-break my-macro-helper --no-artifact\n~~~ --ct-time-limit\n--ct-time-limit SECONDS\nThe CPU time compile-time code may take (default 60; 0: no limit): the\nprograms it starts and the parse of text it compiles do not count.  At\nthe limit, the error names the word running and the words that called it.\nexamples:\n  %c gen.sl --ct-time-limit 0\n~~~ --ct-memory-limit\n--ct-memory-limit MB\nThe memory parsing and compile-time code may use (default 8192; 0: no\nlimit).\nexamples:\n  %c gen.sl --ct-memory-limit 16384\n~~~ --max-expansions\n--max-expansions N\nThe macro expansions a compile may do in all (default 1000000).\nexamples:\n  %c dsl.sl --max-expansions 5000000\n~~~ --ct-max-depth\n--ct-max-depth N\nHow deep compile-time calls may nest (default 1000).\nexamples:\n  %c ctheavy.sl --ct-max-depth 10000\n~~~ --explain\n--explain CODE\nPrints what a diagnostic code (as in error[CODE]) means and how to fix it,\nand exits; an unknown code names the closest one.\nexamples:\n  %c --explain reference-unknown\n~~~ --diagnostics-format\n--diagnostics-format {text,json,sarif}\nHow errors and warnings are reported on stderr: text (the default); json,\none object per line, with fix-its; sarif, one SARIF 2.1.0 log at exit.\nexamples:\n  %c app.sl --check --diagnostics-format json\n~~~ --error-limit\n--error-limit N\nStops after N errors (default 20).\nexamples:\n  %c app.sl --check --error-limit 100\n~~~ --lint\n--lint\nTurns on every warning and lint (as -W all): self-recursion, unreachable,\nidiom, typed-effects, exit-code, main-effect, unused, unused-import.\nexamples:\n  %c app.sl --lint --no-artifact\n~~~ --library-dce\n--library-dce\nA library holds only the words its preserve words reach (all its words by\ndefault).  Needs --artifact shared, static, obj or module.\nexamples:\n  %c lib.sl --artifact shared --library-dce\n~~~ --extern-runtime\n--extern-runtime\nA library's runtime labels (the stacks, print_buf, ...) are the program's\nthat links it (extern), not its own, so a program and its L2 libraries\nshare one runtime.  Needs --artifact shared, static, obj or module.\nexamples:\n  %c plugin.sl --artifact obj --extern-runtime\n"
+    "~~~ -h --help\n-h, --help [OPTION]\nPrints the options and exits 0.  With another option on the command line\n(before or after it), prints that option's help instead: what it does,\nwhat it is used with, and examples.  --help wins over every other option;\nnothing is built.\nexamples:\n  %c --help\n  %c --help --check\n  %c -O3 --help\n~~~ -o\n-o OUTPUT\nThe path of what is built.  Without it: a.out for a program, libSTEM.so\nfor --artifact shared, libSTEM.a for static, STEM.o for obj and module,\nSTEM.asm with --emit-asm (STEM: the source's name without .sl).\nRefused with --check and --repl.\nexamples:\n  %c hello.sl -o hello\n  %c lib.sl --artifact shared -o build/libmine.so\n~~~ -I --include\n-I DIR, --include DIR\nAdds DIR to where imports are looked for (repeatable, in order).  An\n`import NAME` is looked for in the importing file's directory, ., ./stdlib,\nthe -I directories, then the compiler's own root and its stdlib.  --docs\nFILE looks there too.  Also -IDIR and --include=DIR.\nexamples:\n  %c app.sl -I libs -I vendor/l2\n  %c app.sl --include=../shared\n~~~ --artifact\n--artifact {exe,shared,static,obj,module}\nWhat is built: exe, a program (the default); shared, a shared library\n(libSTEM.so); static, a static library (libSTEM.a); obj, an object file\n(STEM.o); module, an object and a NAME.l2i interface that programs import.\n--run, --dbg, --ct-run-main, --script, --coverage, --profile and --pie need\nexe; --c-abi, --library-dce and --extern-runtime need a library.  An object\nor a static library is not linked: -l, -L, -Wl, --strip and link files are\nrefused with them.\nexamples:\n  %c lib.sl --artifact shared\n  %c util.sl --artifact module -o util.o\n  %c lib.sl --artifact static --c-abi\n~~~ --c-abi --sysv-wrappers\n--c-abi, --sysv-wrappers\nA library whose words C calls: a SysV C ABI wrapper for each word (named\nas the word, its effect comment giving the arguments and the result) and a\nC header beside the output.  Needs --artifact shared, static, obj or\nmodule.\nexamples:\n  %c mathlib.sl --artifact shared --c-abi\n  cc main.c -L. -lmathlib\n~~~ --emit-asm\n--emit-asm\nWrites the assembly (OUTPUT, or STEM.asm) instead of building: no\nassembler, no linker.  Refused with --run, --dbg and --repl.\nexamples:\n  %c hello.sl --emit-asm\n  %c hello.sl --emit-asm -O3 -o hello.asm\n~~~ --events-stream\n--events-stream PATH\nWrites the compiler's events (compile.begin, definition.*, compiler.error,\nthe ones compile-time code emits, ...) to PATH as JSON lines, one object\neach, as they happen.  --events-filter limits which.  Refused with\n--no-events and --no-events-json.\nexamples:\n  %c app.sl --events-stream events.jsonl\n  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*'\n~~~ --events-filter\n--events-filter PATTERNS\nComma-separated glob patterns (fnmatch) of the event names --events-stream\nwrites; the others are not written.  Needs --events-stream.\nexamples:\n  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*,definition.*'\n~~~ --no-events\n--no-events\nNo compiler events at all: no event file, no compile-time handlers, no\nerror recovery through them.  Refused with --events-stream.\nexamples:\n  %c app.sl --no-events\n~~~ --no-events-json\n--no-events-json\nNo event file (--events-stream is refused with it); compile-time handlers,\nsocket observers and error recovery stay on.\nexamples:\n  %c app.sl --no-events-json\n~~~ --temp-dir\n--temp-dir DIR\nWhere the compiler keeps its files: the build cache (.l2cache), a copy of\nthe assembly, the object files, --dump-cfg's graph, the REPL's session\n(default: build).  --clean removes the compiler's files from it.\nexamples:\n  %c app.sl --temp-dir /tmp/l2build\n  %c --clean --temp-dir /tmp/l2build\n~~~ --debug\n--debug\nDebug information: DWARF source lines for each word's code, a function per\nword named as the word, and the call frame information gdb and perf unwind\nwith.  No optimizations, as -O0, whatever -O is given.  --stack-guard,\n--crash-handler and --check-dstack act with it.  Refused with --strip and\n--small, which drop it.\nexamples:\n  %c app.sl --debug -o app && gdb ./app\n  %c app.sl --debug --dbg\n~~~ --run\n--run [-- ARGS]\nBuilds the program, then runs it with the arguments after --; the compiler\nexits with its status.  Needs --artifact exe; refused with --emit-asm,\n--emit-ir, --emit-tokens, --leak-check, --dbg, --check, --no-artifact and\n--script.\nexamples:\n  %c hello.sl --run\n  %c grep.sl --run -- pattern file.txt\n~~~ --dbg\n--dbg [-- ARGS]\nBuilds the program, then runs it under gdb (with the arguments after --).\nUse with --debug for source lines.  Needs --artifact exe; refused with\n--run and with the options --run is refused with.\nexamples:\n  %c app.sl --debug --dbg\n~~~ --clean\n--clean [SOURCE]\nRemoves the files the compilers write in the temp directory (--temp-dir,\ndefault build): the build cache, repl.sl, and per source the .asm, .lock,\n.ctrun*, .cfg.dot, .link_src, the parallel assembly's parts and the .o\nbeside its .asm; only SOURCE's when given.  The directory goes too when it\nends up empty.  Other files stay.  Prints what it did and exits; build\noptions given with it are ignored.\nexamples:\n  %c --clean\n  %c --clean app.sl --temp-dir out\n~~~ --repl\n--repl [SOURCE]\nAn interactive prompt: each line is compiled and run, definitions and the\nvalues left on the stack stay between lines (:help lists its commands).\nSOURCE, when given, is loaded first.  Refused with the options that build\nor run (-o, --emit-*, --run, --dbg, --artifact, --watch, --check,\n--no-artifact, --ct-run-main, --script, --leak-check).\nexamples:\n  %c --repl\n  %c --repl mylib.sl\n~~~ -l\n-l LIB\nLinks the library: -l m is libm, -l libc.so.6 is that file; a name with a\n/ or .so or .a in it is a path.  Repeatable; also -lLIB.  Refused with\n--artifact obj, static and module, which are not linked.\nexamples:\n  %c app.sl -l m\n  %c app.sl -l sqlite3 -l z\n~~~ -L\n-L DIR\nPassed to ld: DIR is searched for -l's libraries.  Repeatable; also -LDIR.\nRefused with --artifact obj, static and module.\nexamples:\n  %c app.sl -L /opt/lib -l mine\n~~~ -Wl\n-Wl,OPT[,OPT...]\nPasses the comma-separated options to ld.  Refused with --artifact obj,\nstatic and module.\nexamples:\n  %c app.sl -Wl,-rpath,/opt/lib\n~~~ --no-folding\n--no-folding\nNo constant folding: `2 3 +` stays two pushes and an add.\nexamples:\n  %c app.sl --no-folding --emit-asm\n~~~ --no-peephole\n--no-peephole\nNo peephole rewrites of the op lists (`swap drop` to `nip` and the like).\nexamples:\n  %c app.sl --no-peephole\n~~~ --no-loop-unroll\n--no-loop-unroll\nNo unrolling of counted loops with a small constant count.\nexamples:\n  %c app.sl --no-loop-unroll\n~~~ --no-auto-inline\n--no-auto-inline\nNo word is copied into its callers (small words are, by default; larger\nones at -O2).  Refused with --hot-words, whose words would be.\nexamples:\n  %c app.sl --no-auto-inline --emit-asm\n~~~ --no-dce\n--no-dce\nEvery word is emitted, even the ones main never reaches; eval needs them\nfor the words only named in eval'd source (with --word-table).\nexamples:\n  %c app.sl --no-dce --word-table\n~~~ --word-table\n--word-table\nEmits l2_word_table, each word's name and native address, so eval in\nlibl2 calls the program's own words natively.  Usually with --no-dce.\nexamples:\n  %c app.sl --word-table --no-dce\n~~~ --no-string-dedup\n--no-string-dedup\nEach string literal gets its own copy in the data section (equal ones share\none by default).\nexamples:\n  %c app.sl --no-string-dedup\n~~~ --no-asm-opt\n--no-asm-opt\nNo optimization of the emitted assembly (the pass after code generation).\nexamples:\n  %c app.sl --no-asm-opt --emit-asm\n~~~ -O0\n-O0\nNo optimizations: no folding, peephole, unrolling, inlining or assembly\npass, as with --debug.  The last -O given counts.  Refused with\n--hot-words.\nexamples:\n  %c app.sl -O0 --emit-asm\n~~~ -O1\n-O1\nThe default optimizations: folding, peephole, unrolling, small words\ninlined, the assembly pass.  The last -O given counts.  Refused with\n--fast-build.\nexamples:\n  %c app.sl -O3 -O1\n~~~ -O2\n-O2\n-O1, and larger words inlined, more so where a call has a constant on top\n(slower to compile, larger code).  The last -O given counts.  Refused with\n--fast-build.\nexamples:\n  %c app.sl -O2\n~~~ -O3\n-O3\n-O2, and words compiled through an SSA form: stack values and `with`\nlocals in registers, calls of words whose effect comment gives their cells\npassing them in registers.  --dump-ir and --ir-report show what it did.\nWith --coverage, --annotate-asm, --check-rstack or --check-dstack it is\n-O2, and a note says so.  The last -O given counts.  Refused with --fast-build.\nexamples:\n  %c app.sl -O3\n  %c app.sl -O3 --ir-report --no-artifact\n~~~ --dump-ir\n--dump-ir\nWith -O3: prints each word's SSA form, with the registers given to its\nvalues, to stderr.\nexamples:\n  %c app.sl -O3 --dump-ir --no-artifact\n~~~ --ir-report\n--ir-report\nWith -O3: says for each word whether it went through the SSA form, or why\nnot, on stderr.\nexamples:\n  %c app.sl -O3 --ir-report --no-artifact\n~~~ --backend\n--backend {native,nasm}\nHow the assembly becomes machine code: native, the compiler's own\nassembler with its own encoder (the default); nasm, nasm and ld.  The own\nassembler writes the ELF file itself (ld links its object for programs with\nexterns or libraries).  L2_BACKEND sets the default.\nexamples:\n  %c app.sl --backend nasm\n  L2_BACKEND=nasm %c app.sl\n~~~ --emit-ir\n--emit-ir\nPrints the op lists of the program's own definitions, as parsed, and exits\nwithout building.  Refused with --run, --dbg and --repl.\nexamples:\n  %c app.sl --emit-ir | less\n~~~ --emit-tokens\n--emit-tokens\nPrints the tokens of the source file, one a line (LINE:COLUMN TOKEN), and\nexits without building.  Refused with --run, --dbg and --repl.\nexamples:\n  %c app.sl --emit-tokens\n~~~ --annotate-asm\n--annotate-asm\nPuts the source line of the code that follows in the assembly, as a\ncomment (`; file.sl:12 dup *`).\nexamples:\n  %c app.sl --emit-asm --annotate-asm\n~~~ --pie\n--pie\nA position-independent executable: loaded at a random address, linked by\nld with the dynamic loader.  Needs --artifact exe.\nexamples:\n  %c app.sl --pie\n~~~ --libc\n--libc\nThe C library starts the program (its main calls the L2 main) and is\nlinked in: C functions, stdio buffers and atexit work as in a C program.\nRefused with --leak-check, --ct-run-main and --script.\nexamples:\n  %c app.sl --libc -l m\n~~~ --stack-size\n--stack-size BYTES\nThe data stack's size (default 65536).\nexamples:\n  %c deep.sl --stack-size 1048576\n~~~ --rstack-size\n--rstack-size BYTES\nThe return stack's size (default 65536).\nexamples:\n  %c recurse.sl --rstack-size 1048576\n~~~ --stack-guard\n--stack-guard\nAn inaccessible page below each stack: overflowing one stops the program\nwith a fault (named by --crash-handler).  With --debug.\nexamples:\n  %c app.sl --debug --stack-guard --crash-handler\n~~~ --crash-handler\n--crash-handler\nOn a crash, the program prints the signal, the word, the words that called\nit and the data stack's depth.  Each stack gets --stack-guard's page, so an\noverflow is caught where it starts.  The program has a frame table, DWARF call\nframe information (.debug_frame: gdb, perf, valgrind) and a function per\nword (.debug_info).  With --debug.\nexamples:\n  %c app.sl --debug --crash-handler\n~~~ --coverage\n--coverage\nThe program records the source lines it reaches in l2cov.out; OUTPUT.covmap\nlists the lines there are.  tools/l2cov.sl (l2 cov) reports them.  Needs\n--artifact exe.\nexamples:\n  %c app.sl --coverage -o app && ./app && build/l2cov app\n~~~ --profile\n--profile\nThe program samples where it runs every millisecond of CPU time into\nl2prof.out; tools/l2prof.sl (l2 prof) reports it, and its --hot writes a\n--hot-words file.  Needs --artifact exe.\nexamples:\n  %c app.sl --profile -o app && ./app && build/l2prof app\n~~~ --hot-words\n--hot-words FILE\nThe words FILE lists (one a line; # starts a comment; l2prof --hot writes\nit) are inlined at their calls when up to 32 ops, as words called with a\nconstant at -O2.  Refused with --fast-build, -O0 and --no-auto-inline,\nwhere nothing is inlined.\nexamples:\n  build/l2prof app --hot hot.txt\n  %c app.sl --hot-words hot.txt\n~~~ --check-dstack\n--check-dstack\nEach word whose effect comment takes cells checks, where it starts, that\nthe data stack holds them; such a word is not inlined.  With --debug.\nexamples:\n  %c app.sl --debug --check-dstack\n~~~ --align\n--align\nStarts words and loop heads at 16-byte boundaries (larger code, sometimes\nfaster).\nexamples:\n  %c app.sl -O2 --align\n~~~ --strip\n--strip\nDrops the symbol table from the executable (ld -s).  Refused with --debug,\nand with --artifact obj, static and module, which are not linked.\nexamples:\n  %c app.sl --strip\n~~~ --small\n--small\nThe smallest executable: --strip, and the ELF headers share the code's\nsegment.  Refused with --debug.\nexamples:\n  %c hello.sl --small -o hello\n~~~ --fast-build\n--fast-build\nCompiles as fast as possible: no optimizations and no checks.  Refused\nwith -O1, -O2 and -O3, --hot-words and --check.\nexamples:\n  %c app.sl --fast-build --run\n~~~ -v --verbose\n-v [LEVEL], --verbose LEVEL, -vv ... -vvvv\nHow much the compiler says on stderr: 1, a summary and the timings (-v\nalone); 2, per function and what dead-code elimination dropped; 3, full\ndebug; 4, the optimizations' detail.  -vv to -vvvv are 2 to 4; -v N takes\nN only when it is a number; a level outside 0 to 4 is refused.\nexamples:\n  %c app.sl -v\n  %c app.sl -v 3\n  %c app.sl -vvvv --no-artifact\n~~~ --no-extern-type-check\n--no-extern-type-check\nNo check of the arguments C functions are called with (a warning when the\nstack holds fewer values than an extern takes).  Refused with --check.\nexamples:\n  %c app.sl --no-extern-type-check\n~~~ --no-stack-check\n--no-stack-check\nNo stack-effect checker: no warnings of words' and call sites' stack\neffects against their effect comments.  Refused with --check.\nexamples:\n  %c app.sl --no-stack-check\n~~~ --check-rstack\n--check-rstack\nEvery word checks that it returns with the return stack as it found it;\nthe program exits 134 naming the word otherwise.  Words that change it say\nso with an R: effect comment.  Also L2_CHECK_RSTACK=1.  --check does the\ncompile-time half of it.\nexamples:\n  %c app.sl --check-rstack --run\n~~~ --no-cache\n--no-cache\nNo build cache (the source graph and assembly cache in the temp\ndirectory): everything is compiled again and nothing is stored.\nexamples:\n  %c app.sl --no-cache\n~~~ --force\n--force\nBuilds again even when the cache has the output: compile, assemble and\nlink; implies --no-cache.\nexamples:\n  %c app.sl --force\n~~~ --check-references\n--check-references\nReports every unknown word in all definitions and macro bodies, including\nthe ones main never reaches (by default only the reached ones are\ncompiled).  --check implies it.\nexamples:\n  %c lib.sl --check-references --no-artifact\n~~~ --ct-run-main\n--ct-run-main\nBuilds the program after parsing and runs it at compile time (CT is 1 in\nit); the compiler exits with its status.  The arguments come from\n--ct-argv.  Needs --artifact exe; refused with --libc.\nexamples:\n  %c tool.sl --ct-run-main --ct-argv input.txt\n~~~ --ct-argv\n--ct-argv ARG\nAn argument of the program --ct-run-main, --script or --leak-check runs\n(repeatable, in order).  The arguments of a program --run runs go after --\ninstead.\nexamples:\n  %c tool.sl --script --ct-argv a.txt --ct-argv b.txt\n~~~ --leak-check\n--leak-check\nRuns main as native code traced with ptrace and fails on the memory\nmappings and file descriptors it leaves open, or releases without owning\nthem (as --ct-run-main; no executable is written).  Refused with --run,\n--dbg, --libc and --repl.\nexamples:\n  %c app.sl --leak-check\n  %c app.sl --leak-check --ct-argv input.txt\n~~~ --source-embed\n--source-embed\nEmbeds the expanded source in the artifact, for eval in the program to\nread (l2_source_embed).\nexamples:\n  %c app.sl --source-embed --word-table\n~~~ --no-artifact\n--no-artifact\nCompiles the source and writes no artifact.  Refused with --run and --dbg.\nexamples:\n  %c app.sl --no-artifact -W all\n~~~ --docs\n--docs [FILE]\nLists the documented words (a `#name [...] -> [...]` comment above them)\nof the stdlib, or of FILE and the files it imports, with their effect and\nplace, then their count, and exits; a file's private words (__NAME) only\nfor a --docs-query starting with __.  --docs-query filters them.\nbuild/l2docs is the interactive browser.\nexamples:\n  %c --docs\n  %c app.sl --docs\n  %c --docs --docs-query split\n~~~ --docs-query\n--docs-query QUERY\nOnly the documented words whose name or comment holds QUERY; --docs-query\nalone is --docs (the last query given counts).\nexamples:\n  %c --docs-query str_\n  %c app.sl --docs-query parse\n~~~ --script\n--script\n--no-artifact --ct-run-main: the source runs as a script; the compiler\nexits with its status.  Its arguments come from --ct-argv.\nexamples:\n  %c tool.sl --script --ct-argv input.txt\n~~~ --dump-cfg\n--dump-cfg [PATH]\nWrites each word's control flow graph as Graphviz DOT (default:\nTEMP-DIR/STEM.cfg.dot).  The next argument is PATH only when it does not\nstart with -.\nexamples:\n  %c app.sl --dump-cfg cfg.dot --no-artifact && dot -Tsvg cfg.dot > cfg.svg\n~~~ --macro-expansion-limit\n--macro-expansion-limit N\nThe deepest macro expansions may nest (default 256).\nexamples:\n  %c app.sl --macro-expansion-limit 1024\n~~~ --macro-preview\n--macro-preview\nPrints each macro expansion and rewrite as it is applied, to stderr, during\nparsing.\nexamples:\n  %c app.sl --macro-preview --no-artifact\n~~~ --preview\n--preview\nPrints the source as it is after macro expansion and compile-time\nexecution, and the compile-time code that ran.\nexamples:\n  %c app.sl --preview --no-artifact\n~~~ --macro-profile\n--macro-profile [PATH]\nPrints how often each macro expanded and how long it took, to stderr, or\nto PATH (- or stdout: stdout).  The next argument is PATH only when it does not\nstart with -.\nexamples:\n  %c app.sl --macro-profile --no-artifact\n  %c app.sl --macro-profile macros.txt\n~~~ -D\n-D NAME\nDefines NAME for `ifdef NAME ... endif` and `ifndef` (repeatable; also\n-DNAME).\nexamples:\n  %c app.sl -D DEBUG\n  %c app.sl -DLINUX -DFAST\n~~~ --check\n--check\nChecks the source without running it and writes nothing: parsing, every\ndefinition's words (as --check-references), stack effects, the return\nstack (as --check-rstack's checks) and C functions' arguments.  Errors exit\n1; warnings exit 0 unless --Werror.  Refused with -o, --emit-*, --run,\n--dbg, --ct-run-main, --script, --leak-check, --watch, --repl,\n--no-stack-check, --no-extern-type-check and --fast-build.\nexamples:\n  %c app.sl --check\n  %c app.sl --check --Werror\n  %c lib.sl --check --artifact obj\n~~~ --check-integrity\n--check-integrity\nChecks the compiler's own tables (the compile-time effects, the diagnostic\ncodes, the lints), prints ok or what is wrong, and exits.\nexamples:\n  %c --check-integrity\n~~~ -W\n-W NAME\nTurns on a warning: redefine, or a lint: self-recursion, unreachable,\nidiom, typed-effects, exit-code, main-effect, unused, unused-import; all\nturns on every one (as --lint).  Repeatable; also -WNAME.\nexamples:\n  %c app.sl -W unused -W unreachable\n  %c app.sl -W all --Werror --no-artifact\n~~~ --Werror\n--Werror\nWarnings are errors: a compile with a warning fails (exit 1).\nexamples:\n  %c app.sl --check --Werror\n~~~ --version\n--version\nPrints the compiler's version and exits.  Wins over every option but\n--help.\nexamples:\n  %c --version\n~~~ --watch\n--watch\nBuilds, then builds again each time the source or an .sl file next to it\n(or under an -I directory) changes; Ctrl-C stops.  Refused with --check and\n--repl.\nexamples:\n  %c app.sl --watch --run\n~~~ --ct-profile\n--ct-profile [PATH]\nTimes each word compile-time code runs (its calls included, a recursive\ncall's time once) and prints the 50 slowest to stderr, or to PATH (stdout:\nstdout): a view of --time-report's compile-time calls.  The next argument is PATH\nonly when it does not start with - and is no .sl file.\nexamples:\n  %c app.sl --ct-profile --no-artifact\n~~~ --time-report\n--time-report [PATH]\nWhere the compile's time went, written to stderr after it (or to PATH; -:\nstdout): the phases as a tree, each with its time, its share of the whole\nand its own time (startup; the parse, each file with the imports it\npulled in, and in each its lexing, compile-time code and macros; the\nchecks; each optimizer pass; the emission, the SSA form at -O3; the\nbackend's encoding, layout and writing, or nasm and ld); the 20\ndefinitions that took the most time to parse and emit; the compile-time\nwords by the time in their own code, with their calls, their total time\nand their callers (the source line for the ones the parser ran).\nMacros and immediate words are charged to the line that used them.  The\nnext argument is PATH only when it does not start with - and is no .sl\nfile; also --time-report=PATH.  Without it the compile reads no clock\nfor it.\nexamples:\n  %c app.sl --time-report --no-artifact\n  %c app.sl --time-report report.json --time-report-format json\n~~~ --time-report-format\n--time-report-format {text,json}\nThe time report as text (the default) or one JSON object: total_ms, phases\n(name, ms, self_ms, share, count, children), definitions (name, place,\nms, parse_ms, emit_ms), compile_time (name, macro, calls, self_ms,\ntotal_ms, callers) and stacks.  Turns the report on.\nexamples:\n  %c app.sl --time-report-format json --no-artifact\n~~~ --time-report-stacks\n--time-report-stacks PATH\nWrites compile-time code's calls as collapsed stacks to PATH, one line\neach: the source line, the words called from it, and the microseconds\nspent in the last word's own code (FILE:LINE;WORD;WORD 123), the format\nl2 prof --collapsed writes and flame graph tools (flamegraph.pl,\nspeedscope) read.  Turns the report on.\nexamples:\n  %c gen.sl --time-report-stacks ct.folded --no-artifact\n~~~ --ct-break\n--ct-break NAME\nEach time compile-time code runs NAME, prints the stack and the calls\n(repeatable).\nexamples:\n  %c app.sl --ct-break my-macro-helper --no-artifact\n~~~ --ct-time-limit\n--ct-time-limit SECONDS\nThe CPU time compile-time code may take (default 60; 0: no limit): the\nprograms it starts and the parse of text it compiles do not count.  At\nthe limit, the error names the word running and the words that called it.\nexamples:\n  %c gen.sl --ct-time-limit 0\n~~~ --ct-memory-limit\n--ct-memory-limit MB\nThe memory parsing and compile-time code may use (default 8192; 0: no\nlimit).\nexamples:\n  %c gen.sl --ct-memory-limit 16384\n~~~ --max-expansions\n--max-expansions N\nThe macro expansions a compile may do in all (default 1000000).\nexamples:\n  %c dsl.sl --max-expansions 5000000\n~~~ --ct-max-depth\n--ct-max-depth N\nHow deep compile-time calls may nest (default 1000).\nexamples:\n  %c ctheavy.sl --ct-max-depth 10000\n~~~ --explain\n--explain CODE\nPrints what a diagnostic code (as in error[CODE]) means and how to fix it,\nand exits; an unknown code names the closest one.\nexamples:\n  %c --explain reference-unknown\n~~~ --diagnostics-format\n--diagnostics-format {text,json,sarif}\nHow errors and warnings are reported on stderr: text (the default); json,\none object per line, with fix-its; sarif, one SARIF 2.1.0 log at exit.\nexamples:\n  %c app.sl --check --diagnostics-format json\n~~~ --error-limit\n--error-limit N\nStops after N errors (default 20).\nexamples:\n  %c app.sl --check --error-limit 100\n~~~ --lint\n--lint\nTurns on every warning and lint (as -W all): self-recursion, unreachable,\nidiom, typed-effects, exit-code, main-effect, unused, unused-import.\nexamples:\n  %c app.sl --lint --no-artifact\n~~~ --library-dce\n--library-dce\nA library holds only the words its preserve words reach (all its words by\ndefault).  Needs --artifact shared, static, obj or module.\nexamples:\n  %c lib.sl --artifact shared --library-dce\n~~~ --extern-runtime\n--extern-runtime\nA library's runtime labels (the stacks, print_buf, ...) are the program's\nthat links it (extern), not its own, so a program and its L2 libraries\nshare one runtime.  Needs --artifact shared, static, obj or module.\nexamples:\n  %c plugin.sl --artifact obj --extern-runtime\n"
 end
 # END OPTION HELP
 
@@ -71709,13 +71893,12 @@ endif
     "                      on the stack stay between inputs (:help in it)" say
     "  --watch             build, then build again each time a .sl file under the" say
     "                      source's directory or an -I directory changes" say
-    "  --backend NAME      native (the default), nasm or keystone; L2_BACKEND" say
+    "  --backend NAME      native (the default) or nasm; L2_BACKEND" say
     "                      when not given.  native: l2s's own assembler (l2c's" say
     "                      native encoder) writes a static executable itself, any" say
     "                      other build an object the linker takes; what it" say
     "                      cannot assemble goes to nasm (with a line saying why" say
     "                      when native was asked for)" say
-    "                      (keystone always does: l2s has no keystone encoder)" say
     "  --linker NAME       own (the default), ld or cc; L2_LINKER when not given." say
     "                      own: l2s's own linker writes executables, shared" say
     "                      libraries and archives; ld or cc link what it cannot" say
@@ -71754,6 +71937,16 @@ endif
     "                      ops, printed to stdout after the compile" say
     "  --ct-profile [PATH] time each word compile-time code runs (calls included)" say
     "                      and print the 50 slowest to stderr, stdout or a file" say
+    "  --time-report [PATH]" say
+    "                      where the compile's time went: the phases (each file" say
+    "                      and its imports, checks, passes, emission, backend)," say
+    "                      the slowest definitions and compile-time words, to" say
+    "                      stderr or PATH (- : stdout)" say
+    "  --time-report-format text|json" say
+    "                      the report as text (the default) or JSON" say
+    "  --time-report-stacks PATH" say
+    "                      compile-time code's collapsed stacks (LINE;WORD;..." say
+    "                      MICROSECONDS) to PATH, for flame graph tools" say
     "  --ct-break NAME     each time compile-time code runs NAME, print the stack" say
     "                      and the calls (repeatable)" say
     "  --macro-profile [PATH]" say
@@ -74240,6 +74433,10 @@ inline :asm t-start { lea rax, [rel l2s_vars + 0x3640]
     sub r12, 8
     mov [r12], rax
 } ;    # when l2s started (ns)
+inline :asm t-parsed { lea rax, [rel l2s_vars + 0x4728]
+    sub r12, 8
+    mov [r12], rax
+} ;    # and when its parse ended (with -v)
 
 # -v's lines of the compile's steps (see "-v: what the passes and the
 # emission did").
@@ -74444,15 +74641,16 @@ end
 
 #vb-emitted [*] -> [*]
 # -v's lines once the definitions' code is written: the emission's time,
-# the passes' and emission's together, the compile's to here (in ms with
-# one decimal, as l2c's).
+# the passes' and emission's together, the parse's and what came after it,
+# the compile's to here (in ms with one decimal, as l2c's).
 word vb-emitted
     opt-verbose @ 1 < if ret end
     # (a definition that cannot be emitted: l2c's emission stops there)
     vb @ 240 + @ if ret end
     "code emission" vb @ 200 + @ vb-time
     "total emit" vb @ 208 + @ vb-time
-    "parse and code emission" now-ns t-start @ - v1-line
+    "parse" t-parsed @ t-start @ - v1-line
+    "checks, optimization and code emission" now-ns t-parsed @ - v1-line
     ct-tb-n @
     with s in
         "[v1] compilation: " tb-append now-ns t-start @ - 100000 / dup 10 / tb-dec '.' tb-byte 10 % tb-dec "ms\n" tb-append
@@ -74968,7 +75166,7 @@ word bc-wanted?
     in-path @ 0 == if 0 ret end
     opt-leak @ opt-ctmain @ or opt-script @ or evs-pa @ 0 != or opt-mprev @ or opt-prev @ or opt-prev-asked @ or
     mprof-to @ 0 != or opt-se @ or opt-cfg @ 0 != or opt-chkref @ or ct-breaks @ 0 != or opt-cov @ or
-    opt-cabi @ or opt-ir @ or opt-irrep @ or opt-irdump @ or ctp-on @ or opt-dfmt @ 2 == or not
+    opt-cabi @ or opt-ir @ or opt-irrep @ or opt-irdump @ or ctp-on @ or opt-dfmt @ 2 == or opt-eff @ or not
 end
 
 #bc-begin [*] -> [*]
@@ -76984,7 +77182,7 @@ word write-output
                     opt-force @ changed @ or op @ file-there? not or op @ ap @ mtime-before? or
                 else 0 end
                 if
-                    vb-t0 now-ns !
+                    vb-t0 now-ns ! "assemble (nasm)" tr-in
                     # (an executable without --debug: in parallel parts when
                     # it is large, as l2c's)
                     opt-debug @ not art-kind @ 0 == and if op @ np-run else 0 end
@@ -77014,7 +77212,7 @@ word write-output
                             2 "[error] command failed\n" write-all 1 exit
                         end
                     end
-                    "assemble (nasm)" now-ns vb-t0 @ - v1-line
+                    tr-out "assemble (nasm)" now-ns vb-t0 @ - v1-line
                 end
                 # (the own linker, l2s_elf.sl's, unless ld, cc or ar link it)
                 op @ lk-link if
@@ -77069,7 +77267,7 @@ word write-output
                     end
                 end end
                 " >&2" tb-append
-                vb-t0 now-ns !
+                vb-t0 now-ns ! "link" tr-in
                 ct-tb s @ + ct-tb-n @ s @ - sh-run
                 ct-tb-n s @ !
                 0 != if
@@ -77077,7 +77275,7 @@ word write-output
                     2 "[error] command failed\n" write-all 1 exit
                 end
                 end
-                "link" now-ns vb-t0 @ - v1-line
+                tr-out "link" now-ns vb-t0 @ - v1-line
             end
             tp @ fa @ fn @ bc-write
         end
@@ -77162,7 +77360,456 @@ word run-built
     end
 end
 
-word main
+# ---- --time-report's report
+
+#tr-tb-ms [*, ticks | width] -> [*]
+# The ticks as milliseconds with two decimals, right-aligned in width.
+word tr-tb-ms
+    swap tr-ns 10000 /
+    with w c in
+        c @ 100 / dec-len 3 + w @ tb-pad
+        c @ 100 / tb-dec '.' tb-byte c @ 100 % dup 10 < if '0' tb-byte end tb-dec
+    end
+end
+
+#tr-tb-share [*, ticks | width] -> [*]
+# The ticks' share of the compile's (tr's 208), as a percentage with one
+# decimal, right-aligned in width.
+word tr-tb-share
+    with k w in
+        k @ 1000 * tr @ 208 + @ 1 max /
+        with p in
+            p @ 10 / dec-len 3 + w @ tb-pad
+            p @ 10 / tb-dec '.' tb-byte p @ 10 % tb-dec '%' tb-byte
+        end
+    end
+end
+
+#tr-js-ms [* | ticks] -> [*]
+# The ticks as milliseconds, a JSON number with three decimals.
+word tr-js-ms
+    tr-ns 1000 /
+    dup 1000 / tb-dec '.' tb-byte 1000 %
+    dup 100 < if '0' tb-byte end dup 10 < if '0' tb-byte end tb-dec
+end
+
+#tr-kids [* | node] -> [* | ticks]
+# The phase's children's time and its lexing's, compile-time code's and
+# macros'.
+word tr-kids
+    dup 56 + @ over 64 + @ + over 72 + @ +
+    swap 40 + @
+    with k c in
+        while c @ do k k @ c @ 24 + @ + ! c c @ 48 + @ ! end
+        k @
+    end
+end
+
+#tr-tb-line [*, addr, n, ticks, self, depth | count] -> [*]
+# A line of the phase tree: the name indented, the time, its share, the
+# phase's own time (self: -1 for none) and how often it ran.
+word tr-tb-line
+    with a n k sf d c in
+        ct-tb-n @
+        with s0 in
+            d @ 2 * for ' ' tb-byte end
+            a @ n @ tb-append
+            ct-tb-n @ s0 @ - 46 tb-pad
+            k @ 11 tr-tb-ms k @ 8 tr-tb-share
+            sf @ 0 >= if sf @ 11 tr-tb-ms else 11 for ' ' tb-byte end end
+            c @ 1 > if "  x" tb-append c @ tb-dec end
+            '\n' tb-byte
+        end
+    end
+end
+
+#tr-tb-node [*, node | depth] -> [*]
+# The phase's lines and its children's.
+word tr-tb-node
+    with nd d in
+        nd @ 40 + @ nd @ 56 + @ or nd @ 64 + @ or nd @ 72 + @ or if
+            nd @ 24 + @ nd @ tr-kids - 0 max
+        else -1 end
+        with sf in
+            nd @ @ nd @ 8 + @ nd @ 24 + @ sf @ d @ nd @ 32 + @ tr-tb-line
+            nd @ 56 + @ if "lexing" nd @ 56 + @ -1 d @ 1 + 0 tr-tb-line end
+            nd @ 64 + @ if "compile-time code" nd @ 64 + @ -1 d @ 1 + 0 tr-tb-line end
+            nd @ 72 + @ if "macros" nd @ 72 + @ -1 d @ 1 + 0 tr-tb-line end
+            nd @ 40 + @
+            with c in
+                while c @ do c @ d @ 1 + tr-tb-node c c @ 48 + @ ! end
+            end
+        end
+    end
+end
+
+#tr-js-share [* | ticks] -> [*]
+# The ticks' share of the compile's, a JSON number with four decimals.
+word tr-js-share
+    10000 * tr @ 208 + @ 1 max /
+    dup 10000 / tb-dec '.' tb-byte 10000 %
+    dup 1000 < if '0' tb-byte end dup 100 < if '0' tb-byte end dup 10 < if '0' tb-byte end tb-dec
+end
+
+#tr-js-node [* | node] -> [*]
+# The phase as JSON: its name, time, share, own time, runs and children.
+word tr-js-node
+    with nd in
+        "{\"name\": " tb-append nd @ @ nd @ 8 + @ tb-json
+        ", \"ms\": " tb-append nd @ 24 + @ tr-js-ms
+        ", \"self_ms\": " tb-append nd @ 24 + @ nd @ tr-kids - 0 max tr-js-ms
+        ", \"share\": " tb-append nd @ 24 + @ tr-js-share
+        ", \"count\": " tb-append nd @ 32 + @ tb-dec
+        ", \"children\": [" tb-append
+        0
+        with any in
+            nd @ 56 + @ if any @ if ", " tb-append end any 1 ! "{\"name\": \"lexing\", \"ms\": " tb-append nd @ 56 + @ tr-js-ms '}' tb-byte end
+            nd @ 64 + @ if any @ if ", " tb-append end any 1 ! "{\"name\": \"compile-time code\", \"ms\": " tb-append nd @ 64 + @ tr-js-ms '}' tb-byte end
+            nd @ 72 + @ if any @ if ", " tb-append end any 1 ! "{\"name\": \"macros\", \"ms\": " tb-append nd @ 72 + @ tr-js-ms '}' tb-byte end
+            nd @ 40 + @
+            with c in
+                while c @ do
+                    any @ if ", " tb-append end any 1 !
+                    c @ tr-js-node c c @ 48 + @ !
+                end
+            end
+        end
+        "]}" tb-append
+    end
+end
+
+#tr-def-top [* | taken] -> [* | i]
+# The definition with the most time (parse and emission) not taken yet
+# (taken: a byte by entry), -1 for none.
+word tr-def-top
+    -1 0
+    with tk best bt in
+        tr @ 120 + @ nwords @ min
+        with lim in
+            0
+            with i in
+                while i @ lim @ < do
+                    tk @ i @ + c@ 0 == if
+                        tr @ 112 + @ i @ 16 * + dup @ swap 8 + @ +
+                        dup bt @ > if bt swap ! best i @ ! else drop end
+                    end
+                    i i @ 1 + !
+                end
+            end
+        end
+        best @
+    end
+end
+
+#tr-tb-place [* | entry] -> [*]
+# The definition's file and line ("FILE:LINE").
+word tr-tb-place
+    lw-rec
+    with r in
+        r @ 8 + @
+        with f in
+            f @ if f @ @ f @ 8 + @ tb-append ':' tb-byte r @ 32 + @ tb-dec end
+        end
+    end
+end
+
+#tr-defs [* | json] -> [*]
+# The definitions that took the most time to compile (tr's 136 of them).
+word tr-defs
+    nwords @ 1 + tr-zalloc 0
+    with js tk k in
+        js @ if ", \"definitions\": [" tb-append else
+            "\ndefinitions that took the most time (parse and emission)\n" tb-append
+            "      total ms    parse ms     emit ms  definition\n" tb-append
+        end
+        tr @ 112 + @ if
+            while k @ tr @ 136 + @ < do
+                tk @ tr-def-top
+                dup 0 < if drop break end
+                dup tk @ + 1 c!
+                dup 128 * dict + swap 16 * tr @ 112 + @ +
+                with e r in
+                    js @ if
+                        k @ if ", " tb-append end
+                        "{\"name\": " tb-append e @ @ e @ 8 + @ tb-json
+                        ", \"place\": \"" tb-append e @ tr-tb-place
+                        "\", \"ms\": " tb-append r @ @ r @ 8 + @ + tr-js-ms
+                        ", \"parse_ms\": " tb-append r @ @ tr-js-ms
+                        ", \"emit_ms\": " tb-append r @ 8 + @ tr-js-ms '}' tb-byte
+                    else
+                        r @ @ r @ 8 + @ + 14 tr-tb-ms r @ @ 12 tr-tb-ms r @ 8 + @ 12 tr-tb-ms
+                        "  " tb-append e @ @ e @ 8 + @ tb-append "  " tb-append e @ tr-tb-place '\n' tb-byte
+                    end
+                end
+                k k @ 1 + !
+            end
+        end
+        js @ if ']' tb-byte end
+        tk @ hfree
+    end
+end
+
+#tr-callers [*, node, entry | list] -> [*]
+# The calls of the word from each caller in the call tree under the node
+# added to list (16 bytes each: the caller's entry, 0 for the source, and
+# calls; 64 at most, the count in its 1024th cell).
+word tr-callers
+    with nd e l in
+        nd @ @ e @ == if
+            nd @ 24 + @ @
+            with c in
+                l @ 8192 + @
+                0
+                with n j in
+                    while j @ n @ < if l @ j @ 16 * + @ c @ != else 0 end do j j @ 1 + ! end
+                    j @ n @ == n @ 64 < and if
+                        l @ j @ 16 * + c @ ! l @ j @ 16 * + 8 + 0 ! l @ 8192 + n @ 1 + !
+                    end
+                    j @ n @ < j @ n @ == n @ 64 < and or if
+                        l @ j @ 16 * + 8 + dup @ nd @ 64 + @ + !
+                    end
+                end
+            end
+        end
+        nd @ 32 + @
+        with c in
+            while c @ do c @ e @ l @ tr-callers c c @ 40 + @ ! end
+        end
+    end
+end
+
+#tr-best-caller [* | list] -> [* | caller]
+# The caller (see tr-callers) with the most calls left, 0 for none.
+word tr-best-caller
+    0 0 0
+    with l best bc j in
+        while j @ l @ 8192 + @ < do
+            l @ j @ 16 * + 8 + @ bc @ > if
+                l @ j @ 16 * + best swap ! l @ j @ 16 * + 8 + @ bc swap !
+            end
+            j j @ 1 + !
+        end
+        best @
+    end
+end
+
+#tr-ct-word [*, entry, row, json | first] -> [*]
+# A compile-time word's line (or JSON object): calls, own time, all of it,
+# and its callers (the 3 with the most calls).
+word tr-ct-word
+    8200 tr-zalloc
+    with e r js first l in
+        tr @ 88 + @ e @ l @ tr-callers
+        js @ if
+            first @ not if ", " tb-append end
+            "{\"name\": " tb-append e @ @ e @ 8 + @ tb-json
+            ", \"macro\": " tb-append e @ tr-macro? if "true" else "false" end tb-append
+            ", \"calls\": " tb-append r @ @ tb-dec
+            ", \"self_ms\": " tb-append r @ 8 + @ tr-js-ms
+            ", \"total_ms\": " tb-append r @ 16 + @ tr-js-ms
+            ", \"callers\": [" tb-append
+        else
+            r @ @ dup dec-len 10 tb-pad tb-dec r @ 8 + @ 12 tr-tb-ms r @ 16 + @ 12 tr-tb-ms
+            "  " tb-append e @ @ e @ 8 + @ tb-append e @ tr-macro? if " (macro)" tb-append end
+        end
+        js @ if 64 else 3 end 0
+        with lim k in
+            while k @ lim @ < do
+                l @ tr-best-caller
+                dup 0 == if drop break end
+                with c in
+                    js @ if
+                        k @ if ", " tb-append end
+                        "{\"name\": " tb-append
+                        c @ @ if c @ @ dup @ swap 8 + @ tb-json else "\"(source)\"" tb-append end
+                        ", \"calls\": " tb-append c @ 8 + @ tb-dec '}' tb-byte
+                    else
+                        k @ if ", " else "  <- " end tb-append
+                        c @ @ if c @ @ dup @ swap 8 + @ tb-append else "(source)" tb-append end
+                        " x" tb-append c @ 8 + @ tb-dec
+                    end
+                    c @ 8 + 0 !
+                end
+                k k @ 1 + !
+            end
+        end
+        js @ if "]}" tb-append else '\n' tb-byte end
+        l @ hfree
+    end
+end
+
+#tr-ct-section [* | json] -> [*]
+# The compile-time words that took the most time in their own code (20;
+# 50 in JSON), with their callers.
+word tr-ct-section
+    tr-agg 0 0
+    with js tab k any in
+        js @ if ", \"compile_time\": [" tb-append else
+            "\ncompile-time code by the time in its own code\n" tb-append
+            "     calls     self ms    total ms  word <- its callers\n" tb-append
+        end
+        nwords @ 1 + tr-zalloc
+        with tk in
+            while k @ js @ if 50 else 20 end < do
+                -1 0 0
+                with best bs i in
+                    while i @ nwords @ < do
+                        tk @ i @ + c@ 0 == tab @ i @ 24 * + @ 0 > and if
+                            tab @ i @ 24 * + 8 + @ bs @ > best @ 0 < or if
+                                i @ best swap ! tab @ i @ 24 * + 8 + @ bs swap !
+                            end
+                        end
+                        i i @ 1 + !
+                    end
+                    best @ 0 < if break end
+                    tk @ best @ + 1 c!
+                    best @ 128 * dict + tab @ best @ 24 * + js @ any @ not tr-ct-word
+                    any 1 !
+                end
+                k k @ 1 + !
+            end
+            tk @ hfree
+        end
+        js @ if ']' tb-byte else any @ not if "  (none)\n" tb-append end end
+        tab @ hfree
+    end
+end
+
+#tr-tb-text [*, addr, n | json] -> [*]
+# The text, as it is or (json) escaped for a JSON string.
+word tr-tb-text
+    with a n js in
+        js @ not if a @ n @ tb-append ret end
+        0
+        with i in
+            while i @ n @ < do a @ i @ + c@ tb-json-byte i i @ 1 + ! end
+        end
+    end
+end
+
+#tr-tb-frame [*, node | json] -> [*]
+# A call tree node's frame: its word's name, or its line (FILE:LINE).
+word tr-tb-frame
+    with nd js in
+        nd @ @ if nd @ @ dup @ swap 8 + @ js @ tr-tb-text ret end
+        nd @ 8 + @
+        with f in
+            f @ if f @ @ f @ 8 + @ js @ tr-tb-text else "?" tb-append end
+        end
+        ':' tb-byte nd @ 16 + @ tb-dec
+    end
+end
+
+#tr-stack-node [*, node, depth, json, path | n] -> [* | n]
+# The collapsed stacks (FRAME;...;FRAME MICROSECONDS, the time in the last
+# frame's own code) of the node and its children; n: the stacks written
+# before (the count after).
+word tr-stack-node
+    with nd d js p n in
+        d @ 4096 < if
+            p @ d @ 8 * + nd @ !
+            d @ 0 > nd @ 48 + @ 0 > and if
+                js @ if n @ if ", " tb-append end '"' tb-byte end
+                1
+                with i in
+                    while i @ d @ <= do
+                        i @ 1 > if ';' tb-byte end
+                        p @ i @ 8 * + @ js @ tr-tb-frame
+                        i i @ 1 + !
+                    end
+                end
+                ' ' tb-byte nd @ 48 + @ tr-ns 1000 / tb-dec
+                js @ if '"' tb-byte else '\n' tb-byte end
+                n n @ 1 + !
+            end
+            nd @ 32 + @
+            with c in
+                while c @ do
+                    c @ d @ 1 + js @ p @ n @ tr-stack-node n swap !
+                    c c @ 40 + @ !
+                end
+            end
+        end
+        n @
+    end
+end
+
+#tr-stacks [* | json] -> [*]
+# The call tree's collapsed stacks.
+word tr-stacks
+    4100 8 * halloc
+    with js p in
+        tr @ 88 + @ 0 js @ p @ 0 tr-stack-node drop
+        p @ hfree
+    end
+end
+
+#tr-write [*, addr, n | path] -> [*]
+# The text written to path (a C string; 0: stderr, -: stdout).
+word tr-write
+    with a n p in
+        p @ 0 == if 2 a @ n @ write-all ret end
+        p @ dup strlen "-" s= if 1 a @ n @ write-all ret end
+        p @ oa-mkdirs
+        p @ 0x241 420 syscall.open
+        dup 0 < if
+            drop 2 "[error] cannot write " write-all 2 p @ dup strlen write-all 2 "\n" write-all ret
+        end
+        dup a @ n @ write-all syscall.close drop
+    end
+end
+
+#tr-report [*] -> [*]
+# --time-report's report (once): the phase tree, the definitions that
+# took the most time and the compile-time code's, as text or JSON, to its
+# path or stderr; the collapsed stacks to --time-report-stacks' path.
+word tr-report
+    tr @ dup 0 == if drop ret end
+    64 + @ 1 band 0 == if ret end
+    tr @ 64 + dup @ -2 band !
+    tr-calibrate
+    tr @
+    with t in
+        t @ @ 24 + tr-tsc t @ 48 + @ - !
+        t @ @ 32 + 1 !
+        t @ 56 + @ t-start @ - 0 max t @ 200 + @ * 1000 /
+        t @ @ "startup" tr-node dup 32 + 1 ! 24 + over !
+        t @ @ 24 + dup @ rot + !
+        t @ 208 + t @ @ 24 + @ !
+        ct-tb-n @
+        with s in
+            t @ 144 + @ if
+                "{\"total_ms\": " tb-append t @ 208 + @ tr-js-ms
+                ", \"phases\": " tb-append t @ @ tr-js-node
+                1 tr-defs 1 tr-ct-section
+                ", \"stacks\": [" tb-append 1 tr-stacks "]}\n" tb-append
+            else
+                "time report: " tb-append t @ 208 + @ 0 tr-tb-ms " ms in all\n" tb-append
+                "phase" tb-append 41 for ' ' tb-byte end
+                "         ms   share     self ms\n" tb-append
+                t @ @ 0 tr-tb-node
+                0 tr-defs 0 tr-ct-section
+            end
+            ct-tb s @ + ct-tb-n @ s @ - t @ 152 + @ tr-write
+            ct-tb-n s @ !
+        end
+        t @ 160 + @ if
+            ct-tb-n @
+            with s in
+                0 tr-stacks
+                ct-tb s @ + ct-tb-n @ s @ - t @ 160 + @ tr-write
+                ct-tb-n s @ !
+            end
+        end
+    end
+end
+
+#main [*] -> [* | status]
+# l2s: the compile (l2s-main), then --time-report's report.
+word main l2s-main tr-report end noinline
+
+#l2s-main [*] -> [* | status]
+word l2s-main
     drop-commented-args
     heap-init
     t-start now-ns !
@@ -77199,6 +77846,8 @@ word main
                 take @ 8 == if a @ c@ '-' == a @ n @ ".sl" has-text? or if take 0 ! end end
                 # (--dump-cfg's: the next argument, unless an option)
                 take @ 9 == a @ c@ '-' == and if take 0 ! end
+                # (--time-report's: as --ct-profile's)
+                take @ 10 == if a @ c@ '-' == a @ n @ ".sl" has-text? or if take 0 ! end end
                 a @ n @ "--" s= take @ 0 == and if
                     run-from i @ 1 + !
                     i argc !
@@ -77215,6 +77864,9 @@ word main
                     take 0 !
                 elif take @ 9 == if
                     cfg-path a @ !
+                    take 0 !
+                elif take @ 10 == if
+                    tr @ 152 + a @ !
                     take 0 !
                 elif take @ 6 == if
                     take-a @ take-n @ a @ n @ long-value
@@ -77239,7 +77891,9 @@ word main
                     else a @ n @ "--macro-profile" s= if
                         mprof-to "stderr" mprof-ton swap ! ! take 7 !
                     else a @ n @ "--ct-profile" s= if
-                        ctp-on 1 ! take 8 !
+                        ctp-on 1 ! 2 tr-init take 8 !
+                    else a @ n @ "--time-report" s= if
+                        1 tr-init take 10 !
                     else a @ n @ "--dump-cfg" s= if
                         opt-cfg 1 ! take 9 !
                     else a @ n @ value-option? if
@@ -77250,7 +77904,7 @@ word main
                         end
                     else
                         a @ n @ long-option
-                    end end end end end
+                    end end end end end end
                 elif opt @ 'o' == if
                     n @ 2 == if take 4 ! else out-path a @ 2 + ! end
                 elif opt @ 'I' == if
@@ -77295,7 +77949,7 @@ word main
             end
             i i @ 1 + !
         end
-        take @ 0 != take @ 7 != and take @ 8 != and take @ 9 != and if
+        take @ 0 != take @ 7 != and take @ 8 != and take @ 9 != and take @ 10 != and if
             # (the option is the last argument: l2c's report, the Python
             # compiler's)
             argv argc 1 - 8 * + @ dup strlen ct-tb-n @
@@ -77341,6 +77995,7 @@ word main
         rstack-env
         ct-limits-begin
         bc-begin
+        "parse" tr-in
         input @ 0 != if
             input @ dup strlen
             with a n in
@@ -77365,6 +78020,8 @@ word main
     end
     compile-tail
     opt-lib @ ptr-reread @ or if nwords @ lib-reread if compile-tail lib-reread-done else drop end end
+    tr-out
+    opt-verbose @ if t-parsed now-ns ! end
     prio-set @ if
         ct-tb-n @
         with s in
@@ -77399,13 +78056,13 @@ word main
     # (l2c's parse ends with the macros never expanded unregistered; its
     # emission finds the forms at the top level)
     drop-unused-macros
-    top-form-check
+    "checks" tr-in "top-level forms" tr-in top-form-check tr-out tr-out
     # (--emit-ir: the ops taken as the program is read, printed when its
     # emission finds no errors, as l2c's; nothing built)
     opt-ir @ if ir-print opt-noart 1 ! end
     # (as l2c: main looked for before the words are emitted)
     "main" tok-len swap ! tok swap !
-    find-word 0 == opt-lib @ not and if
+    find-word 0 == opt-lib @ not and opt-eff @ not and if
         # (after the emission's passes, as l2c's)
         ev-quiet? not if emission-opt-events end
         ltok-file @ 0 == if
@@ -77413,29 +78070,39 @@ word main
         end
         "[emission-main-missing] missing 'main' definition" ltok-at fail-at
     end
-    label-clash-check
+    "checks" tr-in
+    "label clashes" tr-in label-clash-check tr-out
     # (the stack checks as l2c's emission begins: before its errors)
-    rstack-check
+    "return stack" tr-in rstack-check tr-out
+    "stack effects" tr-in
     rc-st @ rc-off @ not and opt-nopass @ 1 band 0 == and if rc-rs-pre rc-rsd 1 ! end
     fx-analyse
+    tr-out tr-out
+    # (--emit-effects: what the check found, nothing built)
+    opt-eff @ if ecap-end fx-emit-effects 0 exit end
     vb-start
     # (the optimizer runs where l2c's does, before the call-site checks)
+    "optimize" tr-in
     rc-off @ not if rc-optimize rc-optd 1 ! end
+    tr-out
     vb-dce
     now-ns
-    call-sites
+    "checks" tr-in "call sites" tr-in call-sites tr-out tr-out
     opt-nofx @ opt-noext @ and not vb-level 1 >= and if "type/stack checking" rot vb-time else drop end
     ecap-end
     vb-emitting
-    rc-assemble
+    "emission" tr-in rc-assemble tr-out
     vb-emitted
     emission-events
+    "checks" tr-in
+    "emission checks" tr-in
     ico-warnings
     check-refs
     check-taints
     check-irecs
     match-late-check
-    drop-unused
+    tr-out tr-out
+    "emission" tr-in "unused code dropped" tr-in drop-unused tr-out tr-out
     # (without dead code removal the labels after the words stay, named
     # or not)
     dce-on? not if dce-ran 0 ! end
@@ -77453,15 +78120,19 @@ word main
         1 ir-text @ ir-text 8 + @ write-all
         0 ret
     end
+    "emission" tr-in "runtime and tables" tr-in
     rename-labels
     epilogue
     opt-prof @ opt-ch @ or opt-lib @ not opt-debug @ or and if frame-table end
+    tr-out tr-out
     compile-end-event
     # (--preview's report, as l2c's: before the lints' and the
     # diagnostics', after the program --ct-run-main runs)
     opt-prev @ opt-ctmain @ not and opt-leak @ not and if pv-print end
+    "checks" tr-in "lints and references" tr-in
     run-lints
     check-references
+    tr-out tr-out
     # (the checkers' warnings --Werror made errors, counted with the lints')
     dg-errs dg-errs @ chk-errs @ + !
     dg-warns @ dg-errs @ or dg-n @ 0 > or if
@@ -77488,8 +78159,10 @@ word main
     # (--emit-asm writes the assembly with --no-artifact too, as l2c's)
     opt-asm @ if opt-noart 0 ! end
     opt-noart @ not if
+        "backend" tr-in
         write-output
         opt-cov @ if write-covmap end
+        tr-out
     end
     # (the program's output is l2s's, unless that is the assembly)
     opt-ctmain @ if
@@ -77505,6 +78178,7 @@ word main
     end
     opt-noart @ if info-skipped end
     opt-run @ opt-dbg @ or opt-noart @ not and art-kind @ 0 == and opt-asm @ not and if
+        tr-report
         run-built
         # (--dbg alone: the compile's status, as l2c's)
         opt-run @ not if drop 0 end

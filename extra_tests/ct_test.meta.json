@@ -1,4 +1,3 @@
 {
-  "description": "compile-time hello world demo",
-  "requires": ["keystone"]
+  "description": "compile-time hello world demo"
 }

@@ -1,4 +1,3 @@
 {
-  "description": "fn DSL lowering smoke test",
-  "requires": ["keystone"]
+  "description": "fn DSL lowering smoke test"
 }

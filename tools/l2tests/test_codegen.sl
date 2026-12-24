@@ -284,7 +284,7 @@ word main 16 alloc dup 16 0 memset dup 10 f puti cr 16 free 0 end
     end
 end
 
-test "-O3: a quotation made and run at once is a call; qcall in place"
+test "-O3: a quotation made and run at once is a call of its word; qcall in place"
     "qc.sl" "import stdlib.sl
 import quot.sl
 word inc 1 + end noinline
@@ -298,7 +298,7 @@ word main now puti cr 5 q( inc ) run puti cr 5 10 q( + ) curry run puti cr 0 end
         out "6\n7\n16\n" assert-str=
         src @ srcn @ "qc.asm" scratch-path "-O3 --emit-asm" compile
         "qc.asm" read-scratch 2dup "wr_now" "w_run" body
-        2dup "qcall" assert-not-contains "jmp wr_quot_" assert-contains
+        2dup "qcall" assert-not-contains "jmp wr_inc" assert-contains
         "w_run" "w_main" body "cmp qword [rax + 8], 0" assert-contains
     end
 end

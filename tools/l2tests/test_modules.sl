@@ -92,7 +92,7 @@ end
 # backend in a directory of its own, its temp directory there: the variants
 # run at once.)
 @timeout 300000
-test-each "a --debug module: its source lines in the program" ( "nasm" ) ( "native" ) ( "keystone" )
+test-each "a --debug module: its source lines in the program" ( "nasm" ) ( "native" )
     "gdb" have? not if "gdb is not installed" skip-test end
     "dbg_" 2swap str_cat
     with d dn in

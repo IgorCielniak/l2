@@ -71,19 +71,12 @@ L2 programs, and the compiler is built from a seed kept in the repository (see
   linker's fallback for what it cannot link (thread-local storage, an `-Wl` option
   it does not know)
 - A C compiler (`cc`): `--linker cc` links with it, `cimport` reads a header through
-  `cc -E`, l2s links its compile-time helper with it when keystone is there (below),
-  the corpus's cases with a C file (`NAME.c`) and C hosts of `libl2` are built with
+  `cc -E`, the corpus's cases with a C file (`NAME.c`) and C hosts of `libl2` are built with
   it, and so is the retired `l2c` (`make l2c`).
 - NASM, for `--backend nasm` and the tests that compare the own assembler with nasm
   (`tools/l2tests/test_x86_encoder.sl`) or build the seed from its assembly
   (`tools/l2tests/test_seed.sl`).
 - Python 3, only for the Python bindings of libl2 (`libs/l2.py`); nothing else needs it.
-- Keystone: `./build.sh` builds it once as a static library,
-  `tools/vendor/libkeystone.a` (`tools/build_keystone_static.sh`: git, network
-  access, a C++ compiler, and python3 or cmake and ninja), and stops when it cannot;
-  `make` alone does without it. With it, `l2s` assembles the `:asm` bodies
-  compile-time code runs with keystone when its own assembler does not take them,
-  and `--backend keystone` works.
 
 ### Your First L2 Program
 
@@ -137,8 +130,7 @@ Build everything and run the whole test suite:
 ./bin/test        # every suite of the matrix, with l2s
 ```
 
-`build.sh` does only what changed (`-f` all of it again): keystone's static library
-once, `selfhost/l2s` from the seed when its sources, the stdlib or the seed changed,
+`build.sh` does only what changed (`-f` all of it again): `selfhost/l2s` from the seed when its sources, the stdlib or the seed changed,
 then `make` (the libraries, the tools, `build/l2matrix`). `bin/test` builds itself
 again when its source, `tools/testsuite.sl`, the stdlib or `selfhost/l2s` changes,
 runs `build.sh` first (`--no-build` skips it), and takes the matrix's options
@@ -692,7 +684,7 @@ reported, with the callee's effect taken from its code, or else from its comment
 ```
 
 So a comment must count cells: `#show [*, msg_addr | msg_len] -> [*]`, not
-`[* | msg]`. A word that runs a word pointer (`call`, `exec_word_ptr`) has the
+`[* | msg]`. A word that runs a word pointer (`call`) has the
 effect of the word it runs, written `[*, args ... | ptr] -> [*, results ...]`.
 Compile-time words (compile-only or immediate) count values instead: there a string
 is one value, and their comments count it once. Their calls are checked the same way,
@@ -1272,9 +1264,7 @@ with `-v`, or is an error with `--linker own`. `--linker ld` links with ld (cc w
 compares them.
 
 l2s assembles the body of an `:asm` word compile-time code runs with its own assembler
-(the native encoder, the default backend's) first, then with keystone (when it finds
-`tools/vendor/libkeystone.a`), then with nasm; an instruction the own assembler
-rejects, in a body keystone does not take either, is the error
+(the native encoder, the default backend's); an instruction it rejects is the error
 `[ct-asm-failed] the own assembler failed for word 'NAME': ...` (the encoder's reason,
 then the body as the compile-time wrapper gives it).
 
@@ -1323,6 +1313,13 @@ selfhost/l2s source.sl --macro-profile build/profile.txt
 # Time the words compile-time code runs; print the stack each time it runs WORD
 selfhost/l2s source.sl --ct-profile
 selfhost/l2s source.sl --ct-break WORD
+
+# Where the compile's time went: phases (files and imports, checks, passes,
+# emission, backend), the slowest definitions and compile-time words
+selfhost/l2s source.sl --time-report --no-artifact
+selfhost/l2s source.sl --time-report report.json --time-report-format json
+# Compile-time code's collapsed stacks, for flame graph tools
+selfhost/l2s source.sl --time-report-stacks ct.folded --no-artifact
 ```
 
 Debug the built program with gdb or perf:
@@ -1486,6 +1483,7 @@ puts it in `PREFIX/bin`). It is an L2 program, `tools/l2.sl`: `make` builds it i
 | `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`); build with `--profile` or `--coverage`, run and report |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
+| `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
@@ -1846,22 +1844,6 @@ Produces `build/libl2.a` (static) and `build/libl2.so` (dynamic), copies of l2s'
 library (`build/libl2s.*`). Without `selfhost/l2s`, it builds that from the seed
 first (`--rebuild`: always).
 
-The build script also fetches a prebuilt `libkeystone.so` from PyPI's
-`keystone-engine` wheel into `tools/vendor/` (via
-[tools/fetch_keystone.sh](tools/fetch_keystone.sh)) and copies it to
-`build/libkeystone.so` (`L2_SKIP_KEYSTONE_FETCH=1` skips the download). l2s's
-library needs no keystone: it assembles with l2s's own assembler. main.c's retired
-library assembles with the shared one (its runtime JIT, `l2_jit_from_asm`, etc.):
-it `dlopen`s the vendored copy at first use, and `L2_KEYSTONE_PATH=/path/to/libkeystone.so`
-overrides it.
-
-`tools/build_keystone_static.sh` builds keystone as a static library,
-`tools/vendor/libkeystone.a` (from its source; keystone is GPLv2, so it is
-built locally, not kept in the repository); `./build.sh` and `make matrix` build it
-when it is missing. When it is there, `selfhost/l2s` links it into its compile-time
-helper process (with `cc`), which then assembles `:asm` bodies with it and encodes
-for `--backend keystone`; `make l2c` links it into `l2c`.
-
 A C or Python host links `libl2.so`. `libl2.a` is meant for L2 programs
 (`-lbuild/libl2.a`, as in the examples below): it expects the runtime an L2 program
 brings (its stacks), so a C program cannot link it alone.
@@ -2025,7 +2007,7 @@ selfhost/l2s program.sl -o program -lbuild/libl2.a -lc
 
 With l2s's library, the snippet is compiled by l2s and its own
 assembler into memory and runs as native code. main.c's retired library tries a native
-Keystone-backed JIT for JIT-safe snippets and falls back to a trampoline path for
+JIT for JIT-safe snippets and falls back to a trampoline path for
 more complex cases.
 
 ### Example: calling the program's own words from eval

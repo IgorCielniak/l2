@@ -856,17 +856,14 @@ end
 
 #lib-present? [*, name | name_len] -> [* | flag]
 # Whether the library a test requires is there, as tools/l2test.sl looks
-# for it: libNAME.a or .so in tools/vendor, $L2_KEYSTONE_PATH for
-# keystone, or libNAME.so in the system's library directories.
+# for it: libNAME.a or .so in tools/vendor, or libNAME.so in the system's
+# library directories.
 word lib-present?
     with a n in
         "lib" a @ n @ str_cat
         with la ln in
             la @ ln @ ".a" str_cat "tools/vendor" root-path 2swap path_join exists?
             la @ ln @ ".so" str_cat "tools/vendor" root-path 2swap path_join exists? or
-            a @ n @ "keystone" streq if
-                "L2_KEYSTONE_PATH" getenv if exists? else 2drop 0 end or
-            end
             "/usr/lib/x86_64-linux-gnu" la @ ln @ ".so" str_cat path_join exists? or
             "/usr/lib64" la @ ln @ ".so" str_cat path_join exists? or
             "/usr/lib" la @ ln @ ".so" str_cat path_join exists? or
@@ -1802,7 +1799,7 @@ test-each "docs: --docs-html and --docs-serve" ( "--docs-html" ) ( "--docs-serve
 end
 
 @timeout 300000
-test-each "--backend" ( "nasm" ) ( "keystone" ) ( "native" ) ( "bogus" )
+test-each "--backend" ( "nasm" ) ( "native" ) ( "bogus" )
     need-l2s
     with c cn in
         "tests" root-path s1-own-in "fib.sl --backend" args c @ cn @ cmd_arg "-o" cmd_arg
@@ -1934,19 +1931,6 @@ test "native backend: libraries, the default, what goes to nasm"
             "[info] built " w @ wn @ "dbg" path_join str_cat "\n" str_cat assert-str=
             h @ hn @ w @ wn @ "dbg.o" path_join "--backend native --debug --artifact obj" "" native-build
             line-list 0 strlist_get "[info] built " w @ wn @ "dbg.o" path_join str_cat assert-str=
-            # (keystone: the own assembler with keystone's encodings, no nasm;
-            # an instruction keystone encodes otherwise than the native
-            # encoder: its bytes)
-            h @ hn @ w @ wn @ "ks" path_join "--backend keystone" "" native-build
-            "[info] built " w @ wn @ "ks" path_join str_cat "\n" str_cat assert-str=
-            scratch w @ wn @ "ks" path_join cmd-in run
-            code 0 assert=
-            w @ wn @ "ks.sl" path_join ":asm z8 {\n    mov r8, 0\n} ;\nword main z8 0 end\n" write-at
-            w @ wn @ "ks.sl" path_join w @ wn @ "ks.o" path_join "--backend keystone --artifact obj" "" native-build 2drop
-            w @ wn @ "ks.sl" path_join w @ wn @ "kn.o" path_join "--backend native --artifact obj" "" native-build 2drop
-            w @ wn @ "ks.o" path_join ".text" section str_copy
-            w @ wn @ "kn.o" path_join ".text" section
-            streq assert-false
             # (an instruction outside the hand-written cases: nasm's table, no
             # nasm run)
             w @ wn @ "odd.sl" path_join ":asm odd {\n    fsqrt\n    vpaddq ymm0, ymm1, ymm2\n} ;\nword main odd 0 end\n"
@@ -1955,7 +1939,7 @@ test "native backend: libraries, the default, what goes to nasm"
             "[info] built " w @ wn @ "odd" path_join str_cat "\n" str_cat assert-str=
             root s1-own-in h @ hn @ cmd_arg "-o" cmd_arg w @ wn @ "bad" path_join cmd_arg
             "L2_BACKEND" "bogus" cmd_env run
-            rep-err "exit 1\n--- stderr\n[error] unknown backend 'bogus' (nasm, keystone or native)\n" assert-str=
+            rep-err "exit 1\n--- stderr\n[error] unknown backend 'bogus' (nasm or native)\n" assert-str=
         end
     end
 end
@@ -2121,7 +2105,7 @@ word vb-report
                 sl @ sl @ strlist_len r@ - strlist_get
                 with a n in
                     a @ n @ "^\\[v[1-4]\\] " 0 re-search?
-                    a @ n @ "^\\[v1\\] (load and preprocess|parse and code emission|compilation|assembly size|backend|assemble|link|total)|asm post-opt" 0 re-search? not and
+                    a @ n @ "^\\[v1\\] (load and preprocess|parse|checks, optimization and code emission|compilation|assembly size|backend|assemble|link|total)|asm post-opt" 0 re-search? not and
                     if a @ n @ "[0-9.]+ms$" 0 "Tms" re-replace strlist_push end
                 end
             end
@@ -3601,7 +3585,7 @@ word with-path
 end
 
 # l2s assembles the :asm words compile-time code runs with its own
-# assembler first (keystone and nasm after it): the values recorded, the
+# assembler: the values recorded, the
 # labels of the runtime at their places in compile-time memory, and no
 # nasm run (nor a helper built).
 @timeout 300000
@@ -3872,7 +3856,7 @@ end
 
 # The helper calling C functions at compile time is built once and kept
 # in l2s's cache directory ($XDG_CACHE_HOME/l2s): a second compile runs no
-# nasm (nor the first, without keystone: see the test after this).
+# nasm (nor the first: see the test after this).
 @timeout 300000
 test "the compile-time helper's cache"
     need-l2s
@@ -3899,12 +3883,11 @@ test "the compile-time helper's cache"
     end
 end
 
-# Without keystone the helper is written by l2s itself: an executable
-# needing libc.so.6 and libm.so.6, its code l2s's own assembler's; no
-# nasm, ld or cc on the PATH.  The tree (L2_ROOT) is a copy of the stdlib,
-# without tools/vendor's keystone.
+# The helper is written by l2s itself: an executable needing libc.so.6
+# and libm.so.6, its code l2s's own assembler's; no nasm, ld or cc on the
+# PATH.  The tree (L2_ROOT) is a copy of the stdlib.
 @timeout 300000
-test "the compile-time helper without nasm, ld or keystone"
+test "the compile-time helper without nasm, ld or cc"
     need-l2s
     scratch "mkdir -p tree bin && cp -r '" root "stdlib" path_join str_cat
     "' tree/ && for t in sh cp mv rm; do ln -s \"$(command -v $t)\" bin/$t; done" str_cat shell

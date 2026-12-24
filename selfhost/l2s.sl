@@ -45436,7 +45436,7 @@ word build-program
             lk-ct-link if ret end
             ct-tb-n @
             with s in
-                "ld -z noexecstack -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
+                "ld -z noexecstack --eh-frame-hdr -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
                 ".o'" tb-append tb-link-args
                 " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2; s=$?; rm -f '" tb-append
                 1 asm-tmp tb-append ".o'; exit $s" tb-append
@@ -45464,7 +45464,7 @@ word build-program
         else
             # (-z noexecstack: nasm's object has no .note.GNU-stack, and ld
             # warns of an executable stack when it links libraries with one)
-            "' && ld -z noexecstack -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
+            "' && ld -z noexecstack --eh-frame-hdr -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
             # (linked as the program is: its -l libraries, archives and objects)
             ".o'" tb-append tb-link-args
             " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2; s=$?; rm -f '" tb-append
@@ -80048,7 +80048,7 @@ word write-output
                 art-kind @ 1 == if
                     # (-z noexecstack: nasm's object has no .note.GNU-stack,
                     # and ld warns of an executable stack without it)
-                    "rm -f" tb-append oa @ on2 @ tb-quoted " && ld -z noexecstack -shared -o" tb-append oa @ on2 @ tb-quoted
+                    "rm -f" tb-append oa @ on2 @ tb-quoted " && ld -z noexecstack --eh-frame-hdr -shared -o" tb-append oa @ on2 @ tb-quoted
                     op @ dup strlen tb-quoted
                     uses-eval? if tb-eval-lib end
                     uses-c? if
@@ -80069,7 +80069,7 @@ word write-output
                     tb-link-args
                     " -lm" tb-append
                 else art-kind @ 0 == if
-                    "ld -z noexecstack -o" tb-append oa @ on2 @ tb-quoted op @ dup strlen tb-quoted
+                    "ld -z noexecstack --eh-frame-hdr -o" tb-append oa @ on2 @ tb-quoted op @ dup strlen tb-quoted
                     opt-strip @ if " -s" tb-append end
                     opt-strip @ 2 == if " -z noseparate-code" tb-append end
                     opt-pie @ if " -pie" tb-append end

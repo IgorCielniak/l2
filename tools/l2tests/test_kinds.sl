@@ -378,6 +378,7 @@ test-each "what does not fit"
     ( "mk other" "'other' takes o:Other, but gets a Point" )
     ( "mk num" "'num' takes n:int, but gets a Point" )
     ( "5 addr" "'addr' takes a:ptr, but gets an int" )
+    ( "5 as any addr 5 1 + as any let p:any in p addr 7 p! p addr end" "" )
     ( "mk 1 same num drop" "'num' takes n:int, but gets a Point" )
     ( "mk 0 pick 2drop mk dup point num" "'num' takes n:int, but gets a Point" )
     ( "\"ab\" as Seq let q:Seq in 1 q fd_w drop end" "'fd_w' takes s:str (ptr int), but gets a Seq" )

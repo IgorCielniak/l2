@@ -706,12 +706,6 @@ end
 
 # ---- l2s's own sources -------------------------------------------------------
 
-#left-out? [*, line | line_len] -> [* | flag]
-# A place in a file whose findings are still there.
-word left-out?
-    let a n in a n "/selfhost/l2s_ssa" contains? end
-end
-
 #clean [*, args | args_len] -> [*]
 # --lint has nothing to say of selfhost/'s files, read by the compiler under
 # test with the arguments; a failure shows each finding and its place.
@@ -726,7 +720,7 @@ word clean
                 a n "warning[" starts_with? if
                     a n fn! f!
                 elif a n "  --> " starts_with? fn 0 > and if
-                    a n left-out? not if out on f fn str_cat " " str_cat a n str_cat "\n" str_cat on! out! end
+                    out on f fn str_cat " " str_cat a n str_cat "\n" str_cat on! out!
                     0 fn!
                 end
             end

@@ -356,6 +356,25 @@ word main P.size alloc dup 5 P.x! P.x@ puti Q.b.offset puti &U.size drop 0 end
     err "1 warning(s) emitted" assert-contains
 end
 
+# Words nobody wrote are nobody's to delete: what an enum, a variant or a
+# macro makes and names is left out, and so are the tests of a build without -p test.
+test "-W unused, generated words and tests"
+    "gen.sl" "import stdlib.sl
+import enum.sl
+import test.sl
+enum Colour red green end
+variant Shape case dot case circle r:int end
+macro pair (a) `word one 1 $a end word two 2 end` emit ;
+pair 5
+word adds 2 2 + 4 assert= end test
+word idle 3 end
+word main Colour.red puti cr one 2drop 0 end
+" "-W unused" check-scratch
+    code 0 assert=
+    err "'idle' is never used" assert-contains
+    err "1 warning(s) emitted" assert-contains
+end
+
 # What a block's `end` compiles (a let's or with's locals, a defer's body, an
 # arena-scope's or a try's frame) is not code after the call that ends the
 # path; a word written after the block is.
@@ -506,4 +525,92 @@ test "must-use: on by default, an error under --check, -W no-must-use"
     err "error[warning-must-use]: the result of 'close' is dropped: handle it, or drop it with `ignore`" assert-contains
     scratch "mu.sl --check -W no-must-use" lint-in
     code 0 assert=
+end
+
+# ---- Lints as plugins ---------------------------------------------------------
+
+#own-lint [*] -> [*]
+# A lint of the program's directory: plugins/lint/lone-cr.sl.
+word own-lint
+    "plugins/lint" scratch-path mkdir_p drop
+    "plugins/lint/lone-cr.sl" "import core.sl
+word run let defs in
+    defs list-length for i in
+        defs i list-get let h in
+            h \"%int|puti cr\" ct-def-find-ops let ms in
+                ms list-length for k in
+                    \"lone-cr\" \"a cr\" ms k list-get 1 list-get ct-lint-warn
+                end
+            end
+        end
+    end
+end end compile-only
+word plugin-init \"lone-cr\" \"run\" ct-lint-define end compile-only
+" write-scratch 2drop
+end
+
+#cr-prog [*] -> [*, addr | len]
+word cr-prog "import stdlib.sl\nword unused_one 1 puti cr end\nword main\n    2 puti cr 3 cr drop 0\nend\n" end
+
+test "a lint of one's own"
+    own-lint
+    "p.sl" cr-prog "-W lone-cr" check-scratch
+    code 0 assert=
+    err "warning[warning-lone-cr]: a cr" count_of 3 assert=
+    err "p.sl:2:24" assert-contains
+    err "p.sl:4:12" assert-contains
+    err "p.sl:4:17" assert-contains
+    err "never used" assert-not-contains
+    "p.sl" cr-prog "-W lone-cr --Werror" check-scratch
+    code 1 assert=
+    err "error[warning-lone-cr]: a cr" assert-contains
+    "p.sl" cr-prog "-W lone-cr -W no-lone-cr" check-scratch
+    err "" assert-str=
+end
+
+test "the lints of -W all, and all but one"
+    own-lint
+    "p.sl" cr-prog "-W all" check-scratch
+    err "'unused_one' is never used" assert-contains
+    err "lone-cr" assert-not-contains
+    "p.sl" cr-prog "-W all -W no-unused" check-scratch
+    code 0 assert=
+    err "" assert-str=
+end
+
+test "a lint that is not there"
+    "p.sl" cr-prog "-W exitcode" check-scratch
+    code 1 assert=
+    err "lint 'exitcode' not found; did you mean 'exit-code'?" assert-contains
+end
+
+# The places ct-lint-warn takes, and what ct-source-token reads at them.
+test "the places of a lint's warnings"
+    "plugins/lint" scratch-path mkdir_p drop
+    "plugins/lint/places.sl" "import core.sl
+word tell let p in \"places\" \"at \" p ct-source-token string-append p ct-lint-warn end end compile-only
+word run
+    0 list-get let h in
+        h tell
+        h ct-def-place tell
+        h ct-def-ops 1 list-get tell
+        h ct-def-tree 2 list-get tell
+        h ct-def-ops 0 list-get map-clone \"column\" 8 map-set tell
+    end
+end compile-only
+word plugin-init \"places\" \"run\" ct-lint-define end compile-only
+" write-scratch 2drop
+    "p.sl" "import stdlib.sl\nword a 1 2 + end\nword main a drop 0 end\n" "-W places" check-scratch
+    code 0 assert=
+    err "at word" count_of 2 assert=
+    err "at 2" assert-contains
+    err "at +" assert-contains
+    err "at 1" assert-contains
+end
+
+# A word of the program with the name of a built-in the lint calls: the
+# lint's words are checked with the built-in's effect.
+test "a program's word named as a built-in"
+    "b.sl" "import stdlib.sl\nword map-get 2drop 2drop 5 end\nword main 1 2 3 4 map-get puti cr 0 end\n" "--lint" check-scratch
+    err "stack effect" assert-not-contains
 end

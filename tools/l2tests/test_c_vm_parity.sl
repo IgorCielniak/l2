@@ -1074,6 +1074,12 @@ word snippets-31
     "ct-def-ops" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-ops list-length 1 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "pu puti cr" snip
     "ct-def-tree" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-tree list-length 1 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "pu puti cr" snip
     "ct-def-replace" "word pur 1 end\nword pm \"round\" event-payload-get drop 1 == if \"pur\" ct-definition-get-by-name drop \"handle\" map-get drop \"2\" ct-def-replace end end on-event \"program.checked\"" "pur puti cr" snip
+    "ct-def-find-ops" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop \"%int\" ct-def-find-ops list-length 1 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-def-made-by" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-made-by nil? if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-file-words" "word pu 1 end\nword pm drop ct-program-files 0 list-get ct-file-words map-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-source-token" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-source-token \"word\" string-equal? if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-lint-define" "word plugin-init \"x\" \"run\" ct-lint-define end compile-only" "1 puti cr" snip
+    "ct-lint-warn" "word pl \"x\" \"heads up\" \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-lint-warn end compile-only\nword pu 1 end" "1 puti cr" snip
     "ct-parser-warning" "word pw \"heads up\" ct-parser-warning end\nimmediate compile-only" "pw 1 puti cr" snip
 end
 

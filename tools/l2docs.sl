@@ -172,6 +172,10 @@ word real-dir?
     is_dir?
 end
 
+#lint-dir? [*, addr | len] -> [* | flag]
+# The lints' directory: their words are their own.
+word lint-dir? "/plugins/lint" ends_with? end
+
 #add-dir [*, addr | len] -> [*]
 # Adds the .sl files of the directory, recursively, in the order of
 # their names (hidden directories, build/ and links to directories left
@@ -188,7 +192,7 @@ word add-dir
                         da @ dn @ na @ nn @ path_join
                         with fa fn in
                             fa @ fn @ real-dir? if
-                                fa @ fn @ add-dir
+                                fa @ fn @ lint-dir? not if fa @ fn @ add-dir end
                             elif fa @ fn @ ".sl" ends_with? if
                                 fa @ fn @ add-file
                             end

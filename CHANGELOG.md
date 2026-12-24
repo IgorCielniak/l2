@@ -7,6 +7,15 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: the lints are plugins, `stdlib/plugins/lint/NAME.sl`, loaded only when `-W NAME` (or `-W all`, `--lint`) asks for them; `plugins/lint/NAME.sl` in the program's directory is one of your own. New words for them: `ct-lint-define`, `ct-lint-warn`, `ct-def-find-ops` (operations that match a pattern, `"%int exit"`), `ct-file-words`, `ct-source-token` and `ct-def-made-by`. Their warnings are told together, sorted by place, `--lint` takes about half the time on tools/lev.sl, and a `-W` name that is no lint is an error (`plugin-not-found`).
+- New lints: `syscall-names` (a system call by number that linux.sl has a name for), `stack-juggling` (three or more of `rot -rot swap over pick` in a row) and `else-if` (`else COND if ... end end`, which `elif` writes with one `end`).
+- `-W unused` says nothing of words that a macro, an enum or a variant made and named, nor of tests, and reads `&f` as a use of `f`.
+- Compile-time maps with 16 keys or more are looked up through an index (a map of 6000 keys: 0.02 s in place of 0.11 s).
+- `ct-program-imports` gives an import's `column`, `ct-def-ops` of a `const` its literal, `ct-def-flag?` knows `implicit-compile-only`.
+- Fixed: `import core.sl as NAME` failed (the `*` of its effect comments was read as a word).
+- Fixed: the operations of a macro of another file (`ct-def-ops`, the lints) had lines counted on from the call; they are at the call.
+- Fixed: `ct-def-place` of a struct's word was nil once the struct was read, and `ct-def-reached?` was 1 for every word with `--no-dce`.
+- Fixed: a word of the program with the name of a compile-time built-in (`map-get`) gave compile-time code read before it wrong stack effect warnings.
 - l2s: handlers of `program.checked` (and `program.parsed`) can rewrite words: `ct-def-tree` gives a body as a tree of nodes, `ct-def-replace` a new body (a tree, a Syntax or text), and the checks run again on it; `ct-def-ops` gives a body's operations. stdlib/tree.sl walks trees.
 - Fixed: a body given in a `program.parsed` handler (`ct-definition-set-body`, `ct-def-wrap`, ...) was dropped without a word when no source was added in the same round; one given once the code is made is an error.
 - Fixed: `ct-def-wrap` and the modifiers built on it (`traced`, ...) failed on a word of a file imported `as` a name, or of a `private` block, that calls the file's other words ("unknown word"). Errors in a body given by compile-time code are at the token's own place, or at the word's name, not at an unrelated line.

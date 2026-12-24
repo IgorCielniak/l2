@@ -514,6 +514,11 @@ Type names: `char`, `short`, `int`, `long`, `long long`, their `unsigned` forms,
 pointer (`T*`), `struct NAME`, and the short names `i8` ... `u64`, `f32`, `f64`,
 `isize`, `usize`, `ptr`. An unknown name is taken as an 8-byte integer.
 
+The types are [kinds](#kinds-kind-and-as) for the stack check: `double` and `float` are `float`,
+`bool` a `flag`, `struct NAME`, `NAME *` of a struct and `enum NAME` that name's kind, another
+pointer a `ptr`, C's integer types and the names in `_t` an `int`; `uintptr_t`, `intptr_t` and
+unknown names have none. The extra arguments of a variadic function are not checked.
+
 A program that calls a function declared in C form is linked with libc (and libm
 when the function takes or returns a `float` or `double`); a program whose externs
 are all in the raw form needs `-lc`, and other libraries need `-l`. An extern has
@@ -2213,7 +2218,8 @@ preprocessor and declares what it finds: functions as C-form externs, structs as
 `cstruct`, unions as `cunion`, enum constants and the header's own integer
 `#define`s as constants. All of them have priority -1, so they never replace a
 word of the program or the stdlib. The header's typedefs stand for their types (a
-`typedef enum` for an int), and the structs are laid out as gcc lays them out: a run
+`typedef enum` for an int; its name and an enum's tag are kinds, which its constants have and
+an `int` fits both ways, as in C), and the structs are laid out as gcc lays them out: a run
 of bit-fields takes the bytes it covers, as `_bitsN` fields.
 
 ### `flags`

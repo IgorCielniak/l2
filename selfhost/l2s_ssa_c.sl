@@ -153,7 +153,7 @@ inline word Definition.fx 88 end
 inline word Definition.gotos 152 end
 inline word Definition.l2s_entry 176 end
 inline word Definition.l2s_refused 184 end
-inline word AsmDefinition.size 240 end
+inline word AsmDefinition.size 256 end
 inline word AsmDefinition.name 0 end
 inline word AsmDefinition.body 8 end
 inline word AsmDefinition.immediate 16 end
@@ -177,6 +177,8 @@ inline word AsmDefinition.rasm_in 208 end
 inline word AsmDefinition.rasm_out 216 end
 inline word AsmDefinition.rasm 224 end
 inline word AsmDefinition.l2s_entry 232 end
+inline word AsmDefinition.twice_body 240 end
+inline word AsmDefinition.twice 248 end
 inline word StackEffect.size 64 end
 inline word StackEffect.comment 0 end
 inline word StackEffect.exact 8 end
@@ -787,6 +789,29 @@ word asm_line_rsp
     end
 end
 
+#asm_has_rsp_operand [* | text] -> [* | flag]
+# Whether the text has a "[rsp" in it.
+:asm asm_has_rsp_operand {
+    mov rsi, [r12]
+    xor eax, eax
+.next:
+    movzx ecx, byte [rsi]
+    test ecx, ecx
+    jz .done
+    inc rsi
+    cmp ecx, 91
+    jne .next
+    cmp byte [rsi], 114
+    jne .next
+    cmp byte [rsi + 1], 115
+    jne .next
+    cmp byte [rsi + 2], 112
+    jne .next
+    mov eax, 1
+.done:
+    mov [r12], rax
+} ;
+
 #asm_saves_return [* | text] -> [* | r]
 # Whether :asm text reads its return address or the stack pointer it was
 # called with ([rsp ...] read before rsp moves), as a setjmp's (jb-set,
@@ -795,7 +820,7 @@ word asm_saves_return
     0 0 0 0 0
     with text p eol n line r in
         text @ not if 0 ret end
-        text @ "[rsp" drop c-strstr not if 0 ret end
+        text @ asm_has_rsp_operand not if 0 ret end
         p text @ !
         while p @ c@ sx8 do
             eol p @ 10 c-strchr !
@@ -811,14 +836,27 @@ word asm_saves_return
     end
 end
 
+#asm_saves_return_cached [* | def] -> [* | r]
+# asm_saves_return of an :asm definition's text, kept with the text it
+# was found for.
+word asm_saves_return_cached
+    with def in
+        def @ AsmDefinition.twice_body + @ def @ AsmDefinition.body + @ != if
+            def @ AsmDefinition.twice + def @ AsmDefinition.body + @ asm_saves_return !
+            def @ AsmDefinition.twice_body + def @ AsmDefinition.body + @ !
+        end
+        def @ AsmDefinition.twice + @
+    end
+end
+
 #ir_returns_twice [* | word_] -> [* | r]
 # Whether a call of the word can return twice: marked returns-twice, or
 # an :asm word called (not copied in) whose text saves its return address.
 word ir_returns_twice
     with word_ in
         word_ @ Word.returns_twice + @ if 1 ret end
-        word_ @ 120 + @ if word_ @ 112 + @ not else 0 end if word_ @ 96 + @ not else 0 end if
-            word_ @ 120 + @ 8 + @ asm_saves_return ret
+        word_ @ 120 + @ if word_ @ 112 + @ not else 0 end if word_ @ 96 + @ not else 0 end if word_ @ 120 + @ 8 + @ 0 != else 0 end if
+            word_ @ 120 + @ asm_saves_return_cached ret
         end
         0
     end

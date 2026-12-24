@@ -291,7 +291,7 @@ test-each "what fits" ( "1 \"hi\" fd_w drop" ) ( "3 let n in n \"hi\" fd_w drop 
     ( "1 if mk else 0 end point" ) ( "1 2 < if 1 else mk end drop" )
     ( "0 let i in while i 9 < do i num i 1 + i! end end" ) ( "mk 5 for dup point 8 + end addr" )
     ( "1.5 2.5 f+ 0.0 f< num" ) ( "mk Point.r@ let r in r r f* f>s 2drop end" ) ( "5 untold point" )
-    ( "&main addr 'a' num" ) ( "\"abc\" for dup c@ num 1 + end drop" )
+    ( "&main addr 'a' num" ) ( "1.5 2.5 * 0.5 < num" ) ( "\"abc\" for dup c@ num 1 + end drop" )
     ( "mk 4 shr 7 % num mk 16 % num mk 15 band addr" )
     ( "3 as Fd dup 3 == swap dup == 2drop" ) ( "mk as int num mk as Other other" )
     ( "0 let p in 8 for p if p 8 + @ p! else mk p! end end end" )
@@ -335,8 +335,6 @@ test-each "what does not fit"
     ( "mk mk +" "'+' has two addresses" ) ( "mk 2 *" "'*' has a Point and an int" )
     ( "1.5 2 +" "'+' has a float and an int: convert the int with int>float" )
     ( "1.5 5 untold +" "'+' works on integers, and one side is a float" )
-    ( "1.5 2.5 *" "'*' works on integers, and both sides are floats: use f*" )
-    ( "1.5 0.5 <" "'<' works on integers, and both sides are floats: use f<" )
     ( "1.5 if 1 drop end" "a float is tested" ) ( "1.5 for end" "a float is tested" )
     ( "1.5 1 and" "a float is tested" ) ( "mk 5 ==" "" ) ( "mk \"ab\" nip ==" "'==' has a Point and an int" )
     ( "3 as Fd \"ab\" nip +" "'+' has a Fd and an int" ) ( "\"ab\" nip @" "'@' takes an address, but gets an int" )
@@ -451,4 +449,96 @@ test-each "checkpoints that do not"
         b bn "-O0 --no-stack-check" stack-at
         err "" assert-str=
     end
+end
+
+# ---- Floats ------------------------------------------------------------------
+
+#floats [*] -> [*, addr | len]
+# Words with operators on floats; `+.` and the like are the float words
+# when written out.
+word floats
+    "import float.sl
+kind Meters float
+struct P field x 8 field r f64 end
+#norm [*, x:float | y:float] -> [* | r:float]
+word norm let x y in x x *. y y *. +. fsqrt end end
+#half [* | x:float] -> [* | r:float]
+inline word half 0.5 *. end
+macro sq (x) `$x $x *.` emit ;
+#far [*, a:Meters | b:Meters] -> [* | m:Meters]
+word far +. end
+#cmp [*, a:float | b:float] -> [* | n]
+word cmp let a b in a b <. a b ==. or a b !=. and a b >. a b <=. or and a b >=. or end end
+#acc [* | n] -> [* | r:float]
+word acc 0.0 with n s in n @ for s s @ 1.5 +. ! end s @ 2.0 /. end end
+word clause match [1] => 1.5 [2] => 2.5 [_] => 3.5 end 1.0 +. end
+word under 1.5 swap match [1] => 2.0 +. [2] => 3.0 *. end 1.0 +. end
+word either if 1.5 else 2.5 end 0.5 -. end
+word chain 1.5 over 1 == if 2.0 +. elif over 2 == if 3.0 *. end nip 1.0 -. end
+word turns 1.0 swap while dup 0 > do 1 - swap 2.0 *. swap end drop 1.0 +. end
+word items [ 1.5 2.5 +. 1 ] drop 1.5 2.0 +. end
+word late defer 1.0 2.0 +. fputln end 5.0 fputln end
+const PI 3.25
+word field 16 alloc as P let p in p 1.25 P.r! p P.r@ p P.r@ +. p 16 free end end
+word given 1 shl 1 shr as float 1.0 +. end
+word main
+    3.0 4.0 norm fputln 3.0 half fputln sq 1.5 fputln
+    1.5 as Meters 2.5 as Meters far fputln
+    1.0 2.0 cmp puti cr 4 acc fputln
+    1 clause fputln 3 clause fputln 2 under fputln 7 under fputln
+    1 either fputln 0 either fputln 1 chain fputln 2 chain fputln 5 turns fputln
+    items fputln late PI 2.0 *. fputln field fputln 1.5 given fputln
+    1 2 + 3 * puti cr
+    0
+end
+"
+end
+
+#spelled [*, addr, len | dotted] -> [*, addr' | len']
+# The program with `+` for `+.`, or with `f+`.
+word spelled
+    let s sn dotted in
+        s sn
+        "+-*/<>" let ops n in
+            n for i in
+                ops i + 1 let o on in
+                    o on "." str_cat dotted if "f" o on str_cat else o on end replace
+                end
+            end
+        end
+        "==." dotted if "f==" else "==" end replace
+        "!=." dotted if "f!=" else "!=" end replace
+        "<=." dotted if "f<=" else "<=" end replace
+        ">=." dotted if "f>=" else ">=" end replace
+    end
+end
+
+word floats-out
+    "5.000000\n1.500000\n2.250000\n4.000000\n1\n3.000000\n2.500000\n4.500000\n5.500000\n2.500000\n1.000000\n2.000000\n2.500000\n3.500000\n33.000000\n3.500000\n5.000000\n3.000000\n6.500000\n2.500000\n2.500000\n9\n"
+end
+
+test-each "operators on floats are the float words" ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--debug" ) ( "-O2 --no-stack-check" )
+    let a an in
+        "f" floats 0 spelled a an floats-out runs
+        scratch l2s-in "f.sl --emit-asm -o a.asm" args a an args run
+        "f" floats 1 spelled a an floats-out runs
+        scratch l2s-in "f.sl --emit-asm -o b.asm" args a an args run
+        "a.asm" scratch-path file_read drop "b.asm" scratch-path file_read drop assert-str=
+    end
+end
+
+test "operators on floats in compile-time code"
+    "f.sl" "import stdlib.sl\n" floats 0 spelled str_cat write-scratch 2drop
+    scratch l2s-in "f.sl --script" args run
+    out floats-out assert-contains
+    "ct" "import float.sl
+#hyp [*, x:float | y:float] -> [* | r:float]
+word hyp let x y in x x * y y * + end end
+word told 3.0 4.0 hyp f>str puts 1.5 2.0 * f>str puts
+    0x3ff8000000000000 0x4000000000000000 let a:float b:float in a b + f>str puts end
+    1.5 1 shl 1 shr as float 0.5 - f>str puts end immediate compile-only
+word main told 0 end
+" "-O0" build
+    err "" assert-str=
+    out "25.000000\n3.000000\n3.500000\n1.000000\n" assert-contains
 end

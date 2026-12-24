@@ -552,12 +552,14 @@ end
 # tuple in 16-23 (from 0; a tuple's cell only), bit 24 a literal's, bit 25
 # the literal 0's, bit 26 a word's address or quotation (the entry's number
 # from bit 32 on), bit 27 the address of a frame's cell (its frame's number
-# from bit 32 on, the cell from 48 on).
+# from bit 32 on, the cell from 48 on), bit 28 a literal's that is as large
+# as the bits of a float (0x3ff0000000000000 for 1.0).
 
 inline word KC-LIT 0x1000000 end
 inline word KC-ZERO 0x2000000 end
 inline word KC-WORD 0x4000000 end
 inline word KC-CELL 0x8000000 end
+inline word KC-BITS 0x10000000 end
 
 # A signature: the inputs' count, the outputs', then 32 bytes a cell (the
 # inputs', then the outputs'): its kind, the input whose kind an output
@@ -893,6 +895,14 @@ word kc-one
     end
 end
 
+#kc-literal [* | n] -> [* | c]
+# An integer literal's kind.
+word kc-literal
+    dup 0 == if drop K-INT KC-LIT bor KC-ZERO bor ret end
+    dup 0 < if neg 2 * end
+    dup 0 < swap 0x10000000000000 >= or if K-INT KC-LIT bor KC-BITS bor else K-INT KC-LIT bor end
+end
+
 #kc-root [* | id] -> [* | id']
 # What a kind of its own is made over in the end.
 word kc-root while dup kd-form 4 == do kd-base end end
@@ -909,7 +919,7 @@ word kc-fits?
             match
                 [1] => k kd-form 1 ==
                 [2] => k kd-form 5 == c KC-ZERO band 0 != or
-                [3] => c KC-ZERO band 0 !=
+                [3] => c KC-ZERO KC-BITS bor band 0 !=
                 [4] => c KC-LIT band 0 != p kc-root kd-form k kd-form == and
                 [5] => k K-PTR == c KC-ZERO band 0 != or
                 [8] => c KC-ZERO band 0 !=
@@ -929,7 +939,12 @@ word kc-join
             a b == if a ret end
         end
         # (the same kind: a literal when both are)
-        a 0xffffff band b 0xffffff band == if a b band 0x3ffffff band ret end
+        a 0xffffff band b 0xffffff band == if
+            a b band 0x13ffffff band
+            # (0 and a float's bits: both may be a float)
+            a KC-ZERO KC-BITS bor band 0 != b KC-ZERO KC-BITS bor band 0 != and if KC-BITS bor end
+            ret
+        end
         a kc-one b kc-one
         let x y in
             x kc-id 0 == y kc-id 0 == or if 0 ret end
@@ -1280,7 +1295,7 @@ word kw-compare
                 ret
             end
             i K-FLOAT == j K-FLOAT == or if
-                i j == if o 6 0 0 0 kw-warn elif a b bor KC-ZERO band not if o 4 a b 0 kw-warn end
+                i j == if o 6 0 0 0 kw-warn elif a b bor KC-ZERO KC-BITS bor band not if o 4 a b 0 kw-warn end
                 ret
             end
             a i j kw-alike? b j i kw-alike? or not if o 7 a b 0 kw-warn end
@@ -1674,7 +1689,7 @@ word kw-op
         o @
         match
             [3] => o pc d nd kw-named
-            [1] => d K-INT KC-LIT bor o 8 + @ 0 == if KC-ZERO bor end kw! 1
+            [1] => d o 8 + @ kc-literal kw! 1
             [16] => d o 8 + @ if K-FLOAT KC-LIT bor else K-PTR end kw! 1
             [2] => d K-STR KC-LIT bor kw! d 1 + K-STR KC-LIT bor 1 16 shl bor kw! 1
             [12] =>
@@ -2519,7 +2534,7 @@ word ft-meet
                 let r in
                     r @
                     let w in
-                        w 8 + @ o 8 + @ == w 16 + @ o 16 + @ == and
+                        w o ft-same-label?
                         kind if w @ kind == else w @ dup 4 == swap 5 == or end and
                     end
                     if
@@ -2532,6 +2547,16 @@ word ft-meet
                 end
             end
         end
+    end
+end
+
+#ft-same-label? [*, op | op] -> [* | flag]
+# Two ops of one label: its number, or its name.
+word ft-same-label?
+    let o w in
+        o 16 + @ w 16 + @ != if 0 ret end
+        o 8 + @ w 8 + @ == if 1 ret end
+        o 16 + @ if o 8 + @ w 8 + @ o 16 + @ memeq else 0 end
     end
 end
 
@@ -2682,7 +2707,7 @@ word ft-op
             o ft-clause if ret end
             o 0 ft-meet
             # (a label of the program's own: any way may come to it)
-            o 16 + @ if ft-forget ft-live 1 ! end
+            o 16 + @ if o 8 + @ 2 "L_" s= not if ft-forget ft-live 1 ! end end
             ret
         end
         o @ 8 == if o 7 ft-meet ret end
@@ -2862,18 +2887,18 @@ word ft-add
     end
 end
 
-#ft-pick [*] -> [* | entry]
+#ft-pick [* | logged] -> [* | entry]
 # The float word the operator read stands for (0: the operator itself is
-# meant, or another word was read).
+# meant, or another word was read), chosen from the ops logged, or as it was
+# the first time.
 word ft-pick
-    tok-len @ 2 > if 0 ret end
+    tok-len @ 2 > if drop 0 ret end
     tok @ c@
     let c in
         # (! * + - / < = >)
-        c 63 > if 0 ret end
-        0x7000ac0200000000 c shr 1 band 0 == if 0 ret end
+        c 63 > if drop 0 ret end
+        0x7000ac0200000000 c shr 1 band 0 == if drop 0 ret end
     end
-    lg-on @ lg-mute @ 0 == and
     let logged in
         ft-setn @ 0 == if logged if ft-ev @ 1 == else 1 end if 0 ret end end
         tok @ tok-len @ ft-name
@@ -2885,7 +2910,7 @@ word ft-pick
             let e in
                 e 0 == if 0 ret end
                 logged if
-                    ft-floats? tok @ ft-key ft-choose if 3 a n lg-op e else 0 end
+                    ft-floats? tok @ ft-key ft-choose if e else 0 end
                 else
                     tok @ ft-key dup if ft-find @ 0 != end if e else 0 end
                 end

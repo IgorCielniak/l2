@@ -73103,7 +73103,7 @@ word oa-pfx-out oa-ipfxn @ if oa-ipfx @ oa-ipfxn @ oa-imm end end
 
 #oa-g? [* | op:OaOpnd] -> [* | flag:flag]
 # A general register (ah to bh too).
-word oa-g? @ dup 'r' == swap 'h' == or end
+word oa-g? OaOpnd.kind@ dup 'r' == swap 'h' == or end
 
 #oa-rm? [* | op:OaOpnd] -> [* | flag:flag]
 # A general register or memory.
@@ -74363,7 +74363,7 @@ inline :asm ao-lht [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3908] } ;
 inline :asm ao-lhcap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3910] } ;     # its size (a power of two)
 
 #oa-lent [*, head | val] -> [*]
-# An entry of the layout's passes after the first, two cells: head's low
+# An entry of the layout's passes after the first (OaLent): head's low
 # byte its kind. The entries are in blocks of 128 (oa-lay-pass).
 word oa-lent
     let h v in
@@ -76671,7 +76671,7 @@ word tb-eval-lib
         dup strlen tb-quoted ret
     end
     drop
-    " '" tb-append 0 incs entry dup @ swap 8 + @ tb-append eval-lib-file tb-append "'" tb-append
+    " '" tb-append 0 incs entry as Text text-of tb-append eval-lib-file tb-append "'" tb-append
 end
 
 #write-temp-asm [*] -> [* | changed]
@@ -78916,7 +78916,7 @@ inline :asm t-parsed [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4728] }
 word vb-init
     opt-verbose @ 1 < if ret end
     vb @ if ret end
-    8192 halloc dup 8192 0 fill-bytes dup 224 + opt-verbose @ ! vb swap !
+    Verbose.size halloc dup Verbose.size 0 fill-bytes dup opt-verbose @ Verbose.level! vb swap !
 end
 
 #vb-def? [* | entry:Entry] -> [* | flag:flag]
@@ -78993,7 +78993,7 @@ end
 word vb-start
     opt-verbose @ 1 < if ret end
     vb-init
-    vb @ 208 + now-ns !
+    vb @ now-ns Verbose.start!
     0 0 1
     let nd na i in
         while i nwords @ < do
@@ -79045,7 +79045,7 @@ word vb-dce
                     let k in
                         k 1 != k 4 != and k 5 != and k 6 != and k 7 != and
                         e.flags@ 0x20004 band 0 == and
-                        i 56 * taints + 40 + @ 1 == k 6 == and or
+                        taints i Taint.[] Taint.has@ 1 == k 6 == and or
                         k 6 == e.flags@ 0x20005 band 1 == and or
                         e.flags@ 0x4000000 band 0 != or
                         e.seen@ 0 != and
@@ -79082,31 +79082,31 @@ end
 # word.compile.end the emission publishes), and with 3 their ops.
 word vb-emitting
     opt-verbose @ 1 < if ret end
-    vb @ 6592 + nwords @ 2 * 8 * 8 + halloc !
-    vb @ 6624 + 0 !
-    vb @ 216 + 1 !
-    vb @ 240 + 0 !
+    vb @ nwords @ 2 * 8 * 8 + halloc Verbose.defs!
+    vb @ 0 Verbose.ndefs!
+    vb @ 1 Verbose.emitting!
+    vb @ 0 Verbose.failed!
     emit-word-walk
-    vb @ 216 + 0 !
+    vb @ 0 Verbose.emitting!
     ct-tb-n @
     let s in
-        "[v1] emitting " tb-append vb @ 6624 + @ tb-dec " runtime definitions\n" tb-append
+        "[v1] emitting " tb-append vb @ Verbose.ndefs@ tb-dec " runtime definitions\n" tb-append
         s vb-say
     end
     opt-verbose @ 3 >= if
         0
         let x in
-            vb @ 240 + @ dup 0 == if drop vb @ 6624 + @ end
+            vb @ Verbose.failed@ dup 0 == if drop vb @ Verbose.ndefs@ end
             let lim in
             while x lim < do
-                vb @ 6592 + @ x 8 * + @ vb-emit-ops
+                vb @ Verbose.defs@ x 8 * + @ vb-emit-ops
                 x 1 + x!
             end
             end
         end
     end
-    vb @ 6592 + @ hfree
-    vb @ 200 + now-ns !
+    vb @ Verbose.defs@ hfree
+    vb @ now-ns Verbose.emit_start!
 end
 
 #vb-emitted [*] -> [*]
@@ -79116,9 +79116,9 @@ end
 word vb-emitted
     opt-verbose @ 1 < if ret end
     # (a definition that cannot be emitted: l2c's emission stops there)
-    vb @ 240 + @ if ret end
-    "code emission" vb @ 200 + @ vb-time
-    "total emit" vb @ 208 + @ vb-time
+    vb @ Verbose.failed@ if ret end
+    "code emission" vb @ Verbose.emit_start@ vb-time
+    "total emit" vb @ Verbose.start@ vb-time
     "parse" t-parsed @ t-start @ - v1-line
     "checks, optimization and code emission" now-ns t-parsed @ - v1-line
     ct-tb-n @
@@ -79153,20 +79153,20 @@ end
 word vb-ao-report
     opt-verbose @ 1 < vb @ 0 == or if ret end
     opt-o0 @ opt-noasm @ or if ret end
-    vb @ 240 + @ if ret end
+    vb @ Verbose.failed@ if ret end
     ct-tb-n @
     let s in
         0
-        11 for vb @ 11 r@ - 8 * + @ + end
+        11 for i in vb @ i Verbose.kinds@[] + end
         "[v1] asm post-opt: " tb-append tb-dec " rewrite(s)\n" tb-append
         s vb-say
         opt-verbose @ 2 >= if
             11 for
                 11 r@ -
                 let k in
-                    vb @ k 8 * + @ if
+                    vb @ k Verbose.kinds@[] if
                         "[v2] asm post-opt " tb-append k vb-ao-name tb-append ": " tb-append
-                        vb @ k 8 * + @ tb-dec '\n' tb-byte
+                        vb @ k Verbose.kinds@[] tb-dec '\n' tb-byte
                         s vb-say
                     end
                 end
@@ -79175,17 +79175,17 @@ word vb-ao-report
         opt-verbose @ 4 >= if
             0
             let r in
-                while r vb @ 192 + @ < do
+                while r vb @ Verbose.rounds@ < do
                     7 for
                         r 7 * 7 r@ - +
                         let rp in
-                            vb @ 6416 + rp + c@ if
+                            vb @ rp Verbose.ran@[] if
                                 "[v4] asm post-opt round " tb-append r 1 + tb-dec ' ' tb-byte
                                 rp 7 % vb-ao-pass-name tb-append ": " tb-append
                                 0
                                 let any in
                                     11 for
-                                        vb @ 256 + rp 88 * + 11 r@ - 8 * + @
+                                        vb @ rp 11 * 11 r@ - + Verbose.passkinds@[]
                                         dup if
                                             any if ", " tb-append end
                                             11 r@ - vb-ao-name tb-append "=+" tb-append tb-dec
@@ -79204,7 +79204,7 @@ word vb-ao-report
                     r 1 + r!
                 end
             end
-            "[v4] asm post-opt rounds_run=" tb-append vb @ 192 + @ tb-dec '\n' tb-byte
+            "[v4] asm post-opt rounds_run=" tb-append vb @ Verbose.rounds@ tb-dec '\n' tb-byte
             s vb-say
         end
     end
@@ -79278,10 +79278,10 @@ end
 # The file's identity (its times, size and inode; flag: it is there).
 word tb-identity
     statbuf syscall.newstat 0 < if 0 ret end
-    statbuf 88 + @ tb-dec '.' tb-byte statbuf 96 + @ tb-dec ':' tb-byte
-    statbuf 48 + @ tb-dec ':' tb-byte
-    statbuf 104 + @ tb-dec '.' tb-byte statbuf 112 + @ tb-dec ':' tb-byte
-    statbuf 8 + @ tb-dec
+    statbuf Stat.mtime@ tb-dec '.' tb-byte statbuf Stat.mtime_ns@ tb-dec ':' tb-byte
+    statbuf Stat.size@ tb-dec ':' tb-byte
+    statbuf Stat.ctime@ tb-dec '.' tb-byte statbuf Stat.ctime_ns@ tb-dec ':' tb-byte
+    statbuf Stat.ino@ tb-dec
     1
 end
 
@@ -79292,7 +79292,7 @@ word bc-read
     0 0 syscall.open
     dup 0 < if drop 0 0 ret end
     dup statbuf syscall.fstat drop
-    statbuf 48 + @ dup 1 + halloc 0
+    statbuf Stat.size@ dup 1 + halloc 0
     let fd size buf got in
         while got size < do
             fd buf got + size got - syscall.read
@@ -79331,7 +79331,7 @@ end
 word bc-same?
     let p a n in
         p statbuf syscall.newstat 0 < if 0 ret end
-        statbuf 48 + @ n != if 0 ret end
+        statbuf Stat.size@ n != if 0 ret end
         p bc-read
         let b bn in
             b 0 == if 0 ret end
@@ -79346,11 +79346,11 @@ end
 word mtime-before?
     let a b in
         a statbuf syscall.newstat 0 < if 1 ret end
-        statbuf 88 + @ statbuf 96 + @
+        statbuf Stat.mtime@ statbuf Stat.mtime_ns@
         b statbuf syscall.newstat 0 < if 2drop 1 ret end
         let as an in
-            as statbuf 88 + @ != if as statbuf 88 + @ < ret end
-            an statbuf 96 + @ <
+            as statbuf Stat.mtime@ != if as statbuf Stat.mtime@ < ret end
+            an statbuf Stat.mtime_ns@ <
         end
     end
 end
@@ -79377,7 +79377,7 @@ word bc-note
                 bc-deps @ 0 == if bc-deps list-make ! end
                 0
                 let i in
-                    while i bc-deps @ @ < do
+                    while i bc-deps @ List.count@ < do
                         bc-deps @ i list-text t tn s= if ct-tb-n s ! ret end
                         i 1 + i!
                     end
@@ -79594,7 +79594,7 @@ word tb-cache-key
     # or l2s's own: the files there are what another root would hide)
     "\nroot=" tb-append
     nincs @ 2 min for
-        nincs @ 2 min r@ - incs entry dup @ swap 8 + @ tb-append ':' tb-byte
+        nincs @ 2 min r@ - incs entry as Text text-of tb-append ':' tb-byte
     end
     # (--hot-words: the words its file lists, read before the compile)
     "\nhot=" tb-append
@@ -79722,7 +79722,7 @@ word bc-load
             b n bc-pragmas
             b hfree
             dup statbuf syscall.fstat drop
-            statbuf 48 + @ 0
+            statbuf Stat.size@ 0
             let fd size got in
                 while got size < do
                     fd code got + size got - syscall.read
@@ -79853,7 +79853,7 @@ word bc-save
         prag-list @ if
             0
             let i in
-                while i prag-list @ @ < do
+                while i prag-list @ List.count@ < do
                     "pragma " tb-append prag-list @ i list-text tb-append '\n' tb-byte
                     i 1 + i!
                 end
@@ -79862,7 +79862,7 @@ word bc-save
         bc-deps @ if
             0
             let i in
-                while i bc-deps @ @ < do
+                while i bc-deps @ List.count@ < do
                     bc-deps @ i list-text
                     let a n in
                         a c@ 'a' == if
@@ -79917,21 +79917,21 @@ word bc-prune
     1024 * 1024 *
     bc-dir @ dir-names 0 0
     let limit l total n in
-        l @ 1 max BcFile.size * halloc
+        l List.count@ 1 max BcFile.size * halloc
         let t:BcFile in
             0
             let i in
-                while i l @ < do
+                while i l List.count@ < do
                     l i list-text bc-dir @ rot rot path-in
                     let p in
                         p statbuf syscall.newlstat 0 == if
-                            statbuf 24 + @ 0xf000 band 0x8000 == if
+                            statbuf Stat.mode@ 0xf000 band 0x8000 == if
                                 t n BcFile.[]
                                 let f:BcFile in
                                     p f.path!
-                                    statbuf 88 + @ 1000000000 * statbuf 96 + @ + f.mtime!
+                                    statbuf Stat.mtime@ 1000000000 * statbuf Stat.mtime_ns@ + f.mtime!
                                 end
-                                total statbuf 48 + @ + total!
+                                total statbuf Stat.size@ + total!
                                 n 1 + n!
                             end
                         end
@@ -79964,7 +79964,7 @@ word bc-prune
                         t i BcFile.[] BcFile.path@
                         let p in
                             p statbuf syscall.newlstat 0 == if
-                                statbuf 48 + @
+                                statbuf Stat.size@
                                 p syscall.unlink 0 == if total swap - total! else drop end
                             end
                         end
@@ -80153,7 +80153,7 @@ word module-asm
     module-words
     let l in
         mod-list l !
-        mod-k l @ 2 / !
+        mod-k l List.count@ 2 / !
         mod-tab mod-k @ 1 max ModWord.size * halloc !
         0
         let i in
@@ -80362,7 +80362,7 @@ word eval-lib-path
     drop
     ct-tb-n @
     let s in
-        0 incs entry dup @ swap 8 + @ tb-append eval-lib-file tb-append
+        0 incs entry as Text text-of tb-append eval-lib-file tb-append
         s tb-cstr
     end
 end
@@ -80387,7 +80387,7 @@ word tb-fingerprint
     prag-list @ if
         0
         let i in
-            while i prag-list @ @ < do
+            while i prag-list @ List.count@ < do
                 prag-list @ i list-text
                 let a n in
                     # (and a library -l names by its path: build/libl2.a)
@@ -80702,7 +80702,12 @@ end
 # ret or jmp.
 word np-exit? 2dup "ret" np-ieq? -rot "jmp" np-ieq? or end
 
-# A slot of a map (smap).
+# A map (smap), and a slot of it.
+struct NpMap
+    field count int
+    field nslots int
+    field slots ptr
+end
 struct NpSlot
     field hash int      # 2 or more for an entry
     field a ptr         # the key
@@ -80710,9 +80715,9 @@ struct NpSlot
     field val 8
 end
 
-#np-slots [* | sm] -> [*, slots:NpSlot | n:int]
+#np-slots [* | sm:NpMap] -> [*, slots:NpSlot | n:int]
 # The map's slots.
-word np-slots dup 16 + @ swap 8 + @ end
+word np-slots dup NpMap.slots@ swap NpMap.nslots@ end
 
 #np-keys [* | sm] -> [*, recs | n:int]
 # The map's keys (Text), sorted (byte order).
@@ -82048,11 +82053,11 @@ word tr-tb-ms
 end
 
 #tr-tb-share [*, ticks:int | width] -> [*]
-# The ticks' share of the compile's (tr's 208), as a percentage with one
+# The ticks' share of the compile's (TimeState.total), as a percentage with one
 # decimal, right-aligned in width.
 word tr-tb-share
     let k w in
-        k 1000 * tr @ 208 + @ 1 max /
+        k 1000 * tr @ TimeState.total@ 1 max /
         let p in
             p 10 / dec-len 3 + w tb-pad
             p 10 / tb-dec '.' tb-byte p 10 % tb-dec '%' tb-byte
@@ -82068,14 +82073,14 @@ word tr-js-ms
     dup 100 < if '0' tb-byte end dup 10 < if '0' tb-byte end tb-dec
 end
 
-#tr-kids [* | node] -> [* | ticks:int]
+#tr-kids [* | node:TimeNode] -> [* | ticks:int]
 # The phase's children's time and its lexing's, compile-time code's and
 # macros'.
 word tr-kids
-    dup 56 + @ over 64 + @ + over 72 + @ +
-    swap 40 + @
-    let k c in
-        while c do k c 24 + @ + k! c 48 + @ c! end
+    dup TimeNode.lexing@ over TimeNode.ct@ + over TimeNode.macros@ +
+    swap TimeNode.child@
+    let k c:TimeNode in
+        while c do k c.ticks@ + k! c.next@ c! end
         k
     end
 end
@@ -82098,21 +82103,21 @@ word tr-tb-line
     end
 end
 
-#tr-tb-node [*, node | depth:int] -> [*]
+#tr-tb-node [*, node:TimeNode | depth:int] -> [*]
 # The phase's lines and its children's.
 word tr-tb-node
-    let nd d in
-        nd 40 + @ nd 56 + @ or nd 64 + @ or nd 72 + @ or if
-            nd 24 + @ nd tr-kids - 0 max
+    let nd:TimeNode d in
+        nd.child@ nd.lexing@ or nd.ct@ or nd.macros@ or if
+            nd.ticks@ nd tr-kids - 0 max
         else -1 end
         let sf in
-            nd @ nd 8 + @ nd 24 + @ sf d nd 32 + @ tr-tb-line
-            nd 56 + @ if "lexing" nd 56 + @ -1 d 1 + 0 tr-tb-line end
-            nd 64 + @ if "compile-time code" nd 64 + @ -1 d 1 + 0 tr-tb-line end
-            nd 72 + @ if "macros" nd 72 + @ -1 d 1 + 0 tr-tb-line end
-            nd 40 + @
-            let c in
-                while c do c d 1 + tr-tb-node c 48 + @ c! end
+            nd.name@ nd.name_len@ nd.ticks@ sf d nd.runs@ tr-tb-line
+            nd.lexing@ if "lexing" nd.lexing@ -1 d 1 + 0 tr-tb-line end
+            nd.ct@ if "compile-time code" nd.ct@ -1 d 1 + 0 tr-tb-line end
+            nd.macros@ if "macros" nd.macros@ -1 d 1 + 0 tr-tb-line end
+            nd.child@
+            let c:TimeNode in
+                while c do c d 1 + tr-tb-node c.next@ c! end
             end
         end
     end
@@ -82121,31 +82126,31 @@ end
 #tr-js-share [* | ticks:int] -> [*]
 # The ticks' share of the compile's, a JSON number with four decimals.
 word tr-js-share
-    10000 * tr @ 208 + @ 1 max /
+    10000 * tr @ TimeState.total@ 1 max /
     dup 10000 / tb-dec '.' tb-byte 10000 %
     dup 1000 < if '0' tb-byte end dup 100 < if '0' tb-byte end dup 10 < if '0' tb-byte end tb-dec
 end
 
-#tr-js-node [* | node] -> [*]
+#tr-js-node [* | node:TimeNode] -> [*]
 # The phase as JSON: its name, time, share, own time, runs and children.
 word tr-js-node
-    let nd in
-        "{\"name\": " tb-append nd @ nd 8 + @ tb-json
-        ", \"ms\": " tb-append nd 24 + @ tr-js-ms
-        ", \"self_ms\": " tb-append nd 24 + @ nd tr-kids - 0 max tr-js-ms
-        ", \"share\": " tb-append nd 24 + @ tr-js-share
-        ", \"count\": " tb-append nd 32 + @ tb-dec
+    let nd:TimeNode in
+        "{\"name\": " tb-append nd.name@ nd.name_len@ tb-json
+        ", \"ms\": " tb-append nd.ticks@ tr-js-ms
+        ", \"self_ms\": " tb-append nd.ticks@ nd tr-kids - 0 max tr-js-ms
+        ", \"share\": " tb-append nd.ticks@ tr-js-share
+        ", \"count\": " tb-append nd.runs@ tb-dec
         ", \"children\": [" tb-append
         0
         let any in
-            nd 56 + @ if any if ", " tb-append end 1 any! "{\"name\": \"lexing\", \"ms\": " tb-append nd 56 + @ tr-js-ms '}' tb-byte end
-            nd 64 + @ if any if ", " tb-append end 1 any! "{\"name\": \"compile-time code\", \"ms\": " tb-append nd 64 + @ tr-js-ms '}' tb-byte end
-            nd 72 + @ if any if ", " tb-append end 1 any! "{\"name\": \"macros\", \"ms\": " tb-append nd 72 + @ tr-js-ms '}' tb-byte end
-            nd 40 + @
-            let c in
+            nd.lexing@ if any if ", " tb-append end 1 any! "{\"name\": \"lexing\", \"ms\": " tb-append nd.lexing@ tr-js-ms '}' tb-byte end
+            nd.ct@ if any if ", " tb-append end 1 any! "{\"name\": \"compile-time code\", \"ms\": " tb-append nd.ct@ tr-js-ms '}' tb-byte end
+            nd.macros@ if any if ", " tb-append end 1 any! "{\"name\": \"macros\", \"ms\": " tb-append nd.macros@ tr-js-ms '}' tb-byte end
+            nd.child@
+            let c:TimeNode in
                 while c do
                     any if ", " tb-append end 1 any!
-                    c tr-js-node c 48 + @ c!
+                    c tr-js-node c.next@ c!
                 end
             end
         end
@@ -82159,13 +82164,13 @@ end
 word tr-def-top
     -1 0
     let tk best bt in
-        tr @ 120 + @ nwords @ min
+        tr @ TimeState.defs_room@ nwords @ min
         let lim in
             0
             let i in
                 while i lim < do
                     tk i + c@ 0 == if
-                        tr @ 112 + @ i 16 * + dup @ swap 8 + @ +
+                        tr @ TimeState.defs@ as DefTime i DefTime.[] dup DefTime.parse@ swap DefTime.emit@ +
                         dup bt > if bt! i best! else drop end
                     end
                     i 1 + i!
@@ -82180,16 +82185,16 @@ end
 # The definition's file and line ("FILE:LINE").
 word tr-tb-place
     lw-rec
-    let r in
-        r 8 + @
-        let f in
-            f if f @ f 8 + @ tb-append ':' tb-byte r 32 + @ tb-dec end
+    let r:Def in
+        r.file@
+        let f:File in
+            f if f.path@ f.path_len@ tb-append ':' tb-byte r.line@ tb-dec end
         end
     end
 end
 
 #tr-defs [* | json] -> [*]
-# The definitions that took the most time to compile (tr's 136 of them).
+# The definitions that took the most time to compile (TimeState.shown of them).
 word tr-defs
     nwords @ 1 + tr-zalloc 0
     let js tk k in
@@ -82197,22 +82202,22 @@ word tr-defs
             "\ndefinitions that took the most time (parse and emission)\n" tb-append
             "      total ms    parse ms     emit ms  definition\n" tb-append
         end
-        tr @ 112 + @ if
-            while k tr @ 136 + @ < do
+        tr @ TimeState.defs@ if
+            while k tr @ TimeState.shown@ < do
                 tk tr-def-top
                 dup 0 < if drop break end
                 dup tk + 1 c!
-                dup 128 * dict + swap 16 * tr @ 112 + @ +
-                let e r in
+                dup dict swap Entry.[] swap tr @ TimeState.defs@ as DefTime swap DefTime.[]
+                let e r:DefTime in
                     js if
                         k if ", " tb-append end
                         "{\"name\": " tb-append e Entry.name@ e Entry.name_len@ tb-json
                         ", \"place\": \"" tb-append e tr-tb-place
-                        "\", \"ms\": " tb-append r @ r 8 + @ + tr-js-ms
-                        ", \"parse_ms\": " tb-append r @ tr-js-ms
-                        ", \"emit_ms\": " tb-append r 8 + @ tr-js-ms '}' tb-byte
+                        "\", \"ms\": " tb-append r.parse@ r.emit@ + tr-js-ms
+                        ", \"parse_ms\": " tb-append r.parse@ tr-js-ms
+                        ", \"emit_ms\": " tb-append r.emit@ tr-js-ms '}' tb-byte
                     else
-                        r @ r 8 + @ + 14 tr-tb-ms r @ 12 tr-tb-ms r 8 + @ 12 tr-tb-ms
+                        r.parse@ r.emit@ + 14 tr-tb-ms r.parse@ 12 tr-tb-ms r.emit@ 12 tr-tb-ms
                         "  " tb-append e Entry.name@ e Entry.name_len@ tb-append "  " tb-append e tr-tb-place '\n' tb-byte
                     end
                 end
@@ -82224,43 +82229,59 @@ word tr-defs
     end
 end
 
-#tr-callers [*, node, entry | list] -> [*]
+# The callers of a word: how many calls each made (an entry, 0 for the
+# source), 64 at most.
+struct TrCaller
+    field by Entry*
+    field calls int
+end
+struct TrCallers
+    field n int
+    field list 8 128    # (TrCaller)
+end
+
+#tr-caller [*, list:TrCallers | i:int] -> [* | r:TrCaller]
+# The i-th caller.
+word tr-caller swap TrCallers.list.addr as TrCaller swap TrCaller.[] end
+
+#tr-callers [*, node:CallNode, entry:Entry | list:TrCallers] -> [*]
 # The calls of the word from each caller in the call tree under the node
-# added to list (16 bytes each: the caller's entry, 0 for the source, and
-# calls; 64 at most, the count in its 1024th cell).
+# added to list.
 word tr-callers
-    let nd e l in
-        nd @ e == if
-            nd 24 + @ @
+    let nd:CallNode e l:TrCallers in
+        nd.entry@ e == if
+            nd.parent@ CallNode.entry@
             let c in
-                l 8192 + @
+                l.n@
                 0
                 let n j in
-                    while j n < if l j 16 * + @ c != else 0 end do j 1 + j! end
+                    while j n < if l j tr-caller TrCaller.by@ c != else 0 end do j 1 + j! end
                     j n == n 64 < and if
-                        l j 16 * + c ! l j 16 * + 8 + 0 ! l 8192 + n 1 + !
+                        l j tr-caller
+                        let r:TrCaller in c r.by! 0 r.calls! end
+                        n 1 + l.n!
                     end
                     j n < j n == n 64 < and or if
-                        l j 16 * + 8 + dup @ nd 64 + @ + !
+                        l j tr-caller dup TrCaller.calls@ nd.calls@ + TrCaller.calls!
                     end
                 end
             end
         end
-        nd 32 + @
-        let c in
-            while c do c e l tr-callers c 40 + @ c! end
+        nd.child@
+        let c:CallNode in
+            while c do c e l tr-callers c.next@ c! end
         end
     end
 end
 
-#tr-best-caller [* | list] -> [* | caller]
+#tr-best-caller [* | list:TrCallers] -> [* | caller:TrCaller]
 # The caller (see tr-callers) with the most calls left, 0 for none.
 word tr-best-caller
     0 0 0
-    let l best bc j in
-        while j l 8192 + @ < do
-            l j 16 * + 8 + @ bc > if
-                l j 16 * + best! l j 16 * + 8 + @ bc!
+    let l:TrCallers best bc j in
+        while j l.n@ < do
+            l j tr-caller TrCaller.calls@ bc > if
+                l j tr-caller best! l j tr-caller TrCaller.calls@ bc!
             end
             j 1 + j!
         end
@@ -82268,42 +82289,42 @@ word tr-best-caller
     end
 end
 
-#tr-ct-word [*, entry:Entry, row, json | first] -> [*]
+#tr-ct-word [*, entry:Entry, row:WordTime, json | first] -> [*]
 # A compile-time word's line (or JSON object): calls, own time, all of it,
 # and its callers (the 3 with the most calls).
 word tr-ct-word
-    8200 tr-zalloc
-    let e r js first l in
-        tr @ 88 + @ e l tr-callers
+    TrCallers.size tr-zalloc
+    let e:Entry r:WordTime js first l:TrCallers in
+        tr @ TimeState.croot@ e l tr-callers
         js if
             first not if ", " tb-append end
-            "{\"name\": " tb-append e @ e 8 + @ tb-json
+            "{\"name\": " tb-append e.name@ e.name_len@ tb-json
             ", \"macro\": " tb-append e tr-macro? if "true" else "false" end tb-append
-            ", \"calls\": " tb-append r @ tb-dec
-            ", \"self_ms\": " tb-append r 8 + @ tr-js-ms
-            ", \"total_ms\": " tb-append r 16 + @ tr-js-ms
+            ", \"calls\": " tb-append r.calls@ tb-dec
+            ", \"self_ms\": " tb-append r.self@ tr-js-ms
+            ", \"total_ms\": " tb-append r.all@ tr-js-ms
             ", \"callers\": [" tb-append
         else
-            r @ dup dec-len 10 tb-pad tb-dec r 8 + @ 12 tr-tb-ms r 16 + @ 12 tr-tb-ms
-            "  " tb-append e @ e 8 + @ tb-append e tr-macro? if " (macro)" tb-append end
+            r.calls@ dup dec-len 10 tb-pad tb-dec r.self@ 12 tr-tb-ms r.all@ 12 tr-tb-ms
+            "  " tb-append e.name@ e.name_len@ tb-append e tr-macro? if " (macro)" tb-append end
         end
         js if 64 else 3 end 0
         let lim k in
             while k lim < do
                 l tr-best-caller
                 dup 0 == if drop break end
-                let c in
+                let c:TrCaller in
                     js if
                         k if ", " tb-append end
                         "{\"name\": " tb-append
-                        c @ if c @ dup @ swap 8 + @ tb-json else "\"(source)\"" tb-append end
-                        ", \"calls\": " tb-append c 8 + @ tb-dec '}' tb-byte
+                        c.by@ if c.by@ dup Entry.name@ swap Entry.name_len@ tb-json else "\"(source)\"" tb-append end
+                        ", \"calls\": " tb-append c.calls@ tb-dec '}' tb-byte
                     else
                         k if ", " else "  <- " end tb-append
-                        c @ if c @ dup @ swap 8 + @ tb-append else "(source)" tb-append end
-                        " x" tb-append c 8 + @ tb-dec
+                        c.by@ if c.by@ dup Entry.name@ swap Entry.name_len@ tb-append else "(source)" tb-append end
+                        " x" tb-append c.calls@ tb-dec
                     end
-                    c 8 + 0 !
+                    0 c.calls!
                 end
                 k 1 + k!
             end
@@ -82318,7 +82339,7 @@ end
 # 50 in JSON), with their callers.
 word tr-ct-section
     tr-agg 0 0
-    let js tab k any in
+    let js tab:WordTime k any in
         js if ", \"compile_time\": [" tb-append else
             "\ncompile-time code by the time in its own code\n" tb-append
             "     calls     self ms    total ms  word <- its callers\n" tb-append
@@ -82329,16 +82350,16 @@ word tr-ct-section
                 -1 0 0
                 let best bs i in
                     while i nwords @ < do
-                        tk i + c@ 0 == tab i 24 * + @ 0 > and if
-                            tab i 24 * + 8 + @ bs > best 0 < or if
-                                i best! tab i 24 * + 8 + @ bs!
+                        tk i + c@ 0 == tab i WordTime.[] WordTime.calls@ 0 > and if
+                            tab i WordTime.[] WordTime.self@ bs > best 0 < or if
+                                i best! tab i WordTime.[] WordTime.self@ bs!
                             end
                         end
                         i 1 + i!
                     end
                     best 0 < if break end
                     tk best + 1 c!
-                    best 128 * dict + tab best 24 * + js any not tr-ct-word
+                    dict best Entry.[] tab best WordTime.[] js any not tr-ct-word
                     1 any!
                 end
                 k 1 + k!
@@ -82362,28 +82383,28 @@ word tr-tb-text
     end
 end
 
-#tr-tb-frame [*, node | json] -> [*]
+#tr-tb-frame [*, node:CallNode | json] -> [*]
 # A call tree node's frame: its word's name, or its line (FILE:LINE).
 word tr-tb-frame
-    let nd js in
-        nd @ if nd @ dup @ swap 8 + @ js tr-tb-text ret end
-        nd 8 + @
-        let f in
-            f if f @ f 8 + @ js tr-tb-text else "?" tb-append end
+    let nd:CallNode js in
+        nd.entry@ if nd.entry@ dup Entry.name@ swap Entry.name_len@ js tr-tb-text ret end
+        nd.file@
+        let f:File in
+            f if f.path@ f.path_len@ js tr-tb-text else "?" tb-append end
         end
-        ':' tb-byte nd 16 + @ tb-dec
+        ':' tb-byte nd.line@ tb-dec
     end
 end
 
-#tr-stack-node [*, node, depth:int, json, path:ptr | n:int] -> [* | n:int]
+#tr-stack-node [*, node:CallNode, depth:int, json, path:ptr | n:int] -> [* | n:int]
 # The collapsed stacks (FRAME;...;FRAME MICROSECONDS, the time in the last
 # frame's own code) of the node and its children; n: the stacks written
 # before (the count after).
 word tr-stack-node
-    let nd d js p n in
+    let nd:CallNode d js p n in
         d 4096 < if
             p d 8 * + nd !
-            d 0 > nd 48 + @ 0 > and if
+            d 0 > nd.self@ 0 > and if
                 js if n if ", " tb-append end '"' tb-byte end
                 1
                 let i in
@@ -82393,15 +82414,15 @@ word tr-stack-node
                         i 1 + i!
                     end
                 end
-                ' ' tb-byte nd 48 + @ tr-ns 1000 / tb-dec
+                ' ' tb-byte nd.self@ tr-ns 1000 / tb-dec
                 js if '"' tb-byte else '\n' tb-byte end
                 n 1 + n!
             end
-            nd 32 + @
-            let c in
+            nd.child@
+            let c:CallNode in
                 while c do
                     c d 1 + js p n tr-stack-node n!
-                    c 40 + @ c!
+                    c.next@ c!
                 end
             end
         end
@@ -82414,7 +82435,7 @@ end
 word tr-stacks
     4100 8 * halloc
     let js p in
-        tr @ 88 + @ 0 js p 0 tr-stack-node drop
+        tr @ TimeState.croot@ 0 js p 0 tr-stack-node drop
         p hfree
     end
 end
@@ -82440,39 +82461,44 @@ end
 # path or stderr; the collapsed stacks to --time-report-stacks' path.
 word tr-report
     tr @ dup 0 == if drop ret end
-    64 + @ 1 band 0 == if ret end
-    tr @ 64 + dup @ -2 band !
+    TimeState.on@ 1 band 0 == if ret end
+    tr @ dup TimeState.on@ -2 band TimeState.on!
     tr-calibrate
     tr @
-    let t in
-        t @ 24 + tr-tsc t 48 + @ - !
-        t @ 32 + 1 !
-        t 56 + @ t-start @ - 0 max t 200 + @ * 1000 /
-        t @ "startup" tr-node dup 32 + 1 ! 24 + over !
-        t @ 24 + dup @ rot + !
-        t 208 + t @ 24 + @ !
+    dup TimeState.nodes@
+    let t:TimeState all:TimeNode in
+        tr-tsc t.tsc0@ - all.ticks!
+        1 all.runs!
+        t.clock0@ t-start @ - 0 max t.rate@ * 1000 /
+        all "startup" tr-node
+        let early:TimeNode in
+            1 early.runs!
+            dup early.ticks!
+        end
+        all.ticks@ + all.ticks!
+        all.ticks@ t.total!
         ct-tb-n @
         let s in
-            t 144 + @ if
-                "{\"total_ms\": " tb-append t 208 + @ tr-js-ms
-                ", \"phases\": " tb-append t @ tr-js-node
+            t.json@ if
+                "{\"total_ms\": " tb-append t.total@ tr-js-ms
+                ", \"phases\": " tb-append all tr-js-node
                 1 tr-defs 1 tr-ct-section
                 ", \"stacks\": [" tb-append 1 tr-stacks "]}\n" tb-append
             else
-                "time report: " tb-append t 208 + @ 0 tr-tb-ms " ms in all\n" tb-append
+                "time report: " tb-append t.total@ 0 tr-tb-ms " ms in all\n" tb-append
                 "phase" tb-append 41 for ' ' tb-byte end
                 "         ms   share     self ms\n" tb-append
-                t @ 0 tr-tb-node
+                all 0 tr-tb-node
                 0 tr-defs 0 tr-ct-section
             end
-            ct-tb s + ct-tb-n @ s - t 152 + @ tr-write
+            ct-tb s + ct-tb-n @ s - t.path@ tr-write
             ct-tb-n s !
         end
-        t 160 + @ if
+        t.stacks_path@ if
             ct-tb-n @
             let s in
                 0 tr-stacks
-                ct-tb s + ct-tb-n @ s - t 160 + @ tr-write
+                ct-tb s + ct-tb-n @ s - t.stacks_path@ tr-write
                 ct-tb-n s !
             end
         end

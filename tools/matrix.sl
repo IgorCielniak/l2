@@ -3,7 +3,8 @@
 #   build/l2matrix [--target l2s] [-j N] [--only TEXT]... [--timeout S]
 #                  [--changed] [--list] [-v]
 #
-# The build of l2s and libl2 (tools/build_l2_lib.sh: l2s's library) and
+# The build of l2s and libl2 (tools/build_l2_lib.sh --update: nothing when
+# they are newer than their sources, as after ./build.sh) and
 # the build of tools/l2test.sl (the corpus runner, into
 # build/l2tests/l2test, by l2s) run first, one after the other; then the
 # suites run --jobs at a time (each corpus suite in a build directory of
@@ -172,7 +173,7 @@ word l2s-suites
     "env L2_REQUIRE_TARGET=1 L2C=" m_root @ m_root_n @ "selfhost/l2s" path_join str_cat
     let ea en in
         # (l2s from the seed when there is none, and its library)
-        "Build runtime library" "bash tools/build_l2_lib.sh" strlist_new -rot push-words 1 add-suite
+        "Build runtime library" "bash tools/build_l2_lib.sh --update" strlist_new -rot push-words 1 add-suite
         "Build l2test" strlist_new ea en push-words
         "bash tools/l2tests/run.sh --build-only tools/l2test.sl" push-words 1 add-suite
         "l2s runtime suite" "" "" suite-of

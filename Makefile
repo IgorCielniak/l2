@@ -48,7 +48,7 @@ SHARE := $(PREFIX)/share/l2
 VERSION := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)$(shell git status --porcelain --untracked-files=no 2>/dev/null | grep -q . && echo -dirty)
 
 # (what l2s's library is built from)
-L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl selfhost/l2s_ssa_fp.sl selfhost/l2s_elf.sl selfhost/l2s_meta.sl selfhost/l2s_kinds.sl selfhost/l2s_structs.sl selfhost/l2s_dwarf.sl selfhost/l2s_overflow.sl selfhost/l2s_header.sl selfhost/l2s_live.sl selfhost/libl2s_live.sl
+L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl selfhost/l2s_ssa_fp.sl selfhost/l2s_elf.sl selfhost/l2s_meta.sl selfhost/l2s_kinds.sl selfhost/l2s_structs.sl selfhost/l2s_dwarf.sl selfhost/l2s_overflow.sl selfhost/l2s_header.sl selfhost/l2s_fmt.sl selfhost/l2s_live.sl selfhost/libl2s_live.sl
 
 all: $(BUILD)/libl2.a $(BUILD)/libl2.so \
      $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2docs $(BUILD)/lev $(BUILD)/l2db $(BUILD)/l2

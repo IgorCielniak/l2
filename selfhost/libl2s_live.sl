@@ -262,6 +262,7 @@ word live-first-body
         a n a n live-embedded compile-file
     end
     compile-tail
+    fv-nv @ if fv-define end
     dg-errs @ 0 > if dg-finish end
     match-late-check
     stack-checks
@@ -784,9 +785,11 @@ word live-body
     let structs in
         "default rel" say
         "section .text" say
+        fv-done fv-n @ !
         live-compile-text
         tail-quiet 1 !
         compile-tail
+        fv-nv @ if fv-define end
         dg-errs @ 0 > if dg-finish end
         top-form-check
         dg-errs @ 0 > if dg-finish end

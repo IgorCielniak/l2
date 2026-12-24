@@ -442,9 +442,9 @@ end
 struct KindNote
     field pos int           # the place in the log of ops it comes before (the
                             # offset, ascending)
-    field what int          # 1 a let name's kind, 2 `as`; the definition's entry
-                            # times 4 on top
-    field kind int
+    field what int          # 1 a let name's kind, 2 `as`, 3 a call with a literal
+                            # format; the definition's entry times 4 on top
+    field kind int          # (3: its number in fv-tab)
     field cell int          # the let name's cell in its frame
     field name ptr
     field name_len int
@@ -2029,6 +2029,7 @@ end
 #kw-note [*, note:KindNote, op:LogOp | d] -> [*]
 word kw-note
     let t:KindNote o d in
+        t.what@ 3 band 3 == if t.kind@ d fv-see ret end
         t.kind@
         let k in
             t.what@ 3 band 2 == if
@@ -2138,6 +2139,7 @@ word kw-named
                     kw-nin @ neg d nd kw-forget
                     a n fx-noret? not ret
                 end
+                fv-nv @ if o kw-e @ fv-op dup if a n d nd fv-called 1 ret end drop end
                 e kf-of
                 let sig in
                     sig 1 == if e d nd kw-unknown
@@ -3288,6 +3290,7 @@ word ft-forget ft-sp 0 ! end
 # A let name's kind or an `as`.
 word ft-note
     let t:KindNote in
+        t.what@ 3 band 3 == if ret end
         t.kind@
         let k in
             t.what@ 3 band 2 == if

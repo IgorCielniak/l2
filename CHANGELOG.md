@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- printf's `%v` prints a value by its kind, known to the compiler where the format is a literal: numbers, addresses and strings, a type with `derive show` as that writes it, an enum's or a bit set's value by its name. All of fmt.sl's words take it, in evals and the REPL too. The new modifier `takes-format` gives it to a word of one's own.
+- Fixed: in the REPL a `match` in a word of the program, or in the input's code, read the input's tokens and not the value on the stack, so `printf` and others failed there.
 - New stdlib/derive.sl: `derive show eq hash json` after a struct, enum, bits type, variant or kind makes `T.show`, `T.eq`, `T.hash`, `T.json` and `T.from-json` from its fields; `derive-register` adds names of one's own.
 - `ct-program-types` works while the program is read (the types so far), and a field's map tells its `kind`, `holds`, `array?` and `signed?`. New: `ct-type-last` and `ct-program-events?`.
 - `ct-diagnostic-raise` reports at the Diagnostic's own origin, and `ct-diagnostic-warning` and `ct-diagnostic-note` take a Diagnostic too.

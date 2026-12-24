@@ -256,6 +256,7 @@ module.exports = grammar({
       'must-use',
       'pure',
       'wrapping',
+      'takes-format',
     ),
 
     // ----------------------------------------------------------------

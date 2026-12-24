@@ -1699,7 +1699,7 @@ What the handler can do with the handle:
 |---|---|
 | `ct-def-name`, `ct-def-kind` | its name; `"word"` or `":asm"` |
 | `ct-def-place` | where it is: a source origin (`source-origin-start-line`, ...) |
-| `ct-def-tokens` | a word's body (a Syntax value without `word NAME` and `end`); nil for `:asm` |
+| `ct-def-tokens` | a word's body (a Syntax value without `word NAME` and `end`); nil for `:asm`. In a file imported `as` a name, its names with that name before them |
 | `ct-def-effect` | `[* \| h] -> [*, in \| out]`: its stack effect's counts, nil nil when it has none |
 | `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `immediate`, `compile-only`, `runtime-only`) is set |
 | `ct-def-set-flag` | `[*, h, flag \| on] -> [*]`: sets or clears a flag |
@@ -2142,7 +2142,93 @@ square calls dup *
 main calls square drop
 ```
 
-`--emit-model FILE` writes the same as one JSON object, `{"defs": [...], "types":
+### Bodies as trees, and new bodies
+
+`ct-def-tree [* | h] -> [* | tree]` gives a word's body as a list of nodes (nil for an
+`:asm` word, an extern or a macro). A node is a map with `op`, `token`, `line`,
+`column` and, where they apply:
+
+| Key | Holds |
+|---|---|
+| `name`, `def` | the word of a call, an address or a macro, and its handle (none for a built-in) |
+| `value` | an integer's value |
+| `names` | the tokens between a block's word and its body: `a b in`, a clause's `1 ] =>` |
+| `children` | the nodes in the block (a `while`'s: its condition) |
+| `parts` | its other bodies, nodes too: an `if`'s `elif`, `if` and `else`, a `while`'s `do`, a `match`'s `clause`s |
+| `end` | the token that closes it |
+
+The `op` is `int`, `float`, `str`, `char`, `call`, `const`, `addr` (`&f`), `local` (a
+name of a `with`, `let` or `for`; with `set` for `a!`), `ret`, `break`, `continue`,
+`if`, `while`, `for`, `begin`, `with`, `let`, `match`, `list` (`[ 1 2 ]`), `quote`
+(a backtick quotation, its `children` plain `token`s), `macro` (a macro or immediate
+word; the tokens it reads are the nodes after it), or `block` (a word that opens a
+block, as `upto`, `defer`, `try`). Every token of the body is in exactly one node.
+
+`ct-def-replace [*, h | body] -> [*]` gives the word a new body: a string, a Syntax, or
+a tree, its lists and nodes changed as you like. In a tree a string, an integer, a
+token or a Syntax may stand for a node, or be a node's `token`. The word keeps its
+name, effect comment, priority and modifiers, and every call (inlined ones too) gets
+the new body. It works in `program.parsed` and `program.checked` handlers: once they
+have all run, the new bodies are read, the stack checks run again (what they said of
+the old bodies is taken back) and the event is published again with the next `round`,
+until no body is replaced. After 20 rounds of `program.checked` that is an error
+(`program-rounds-exceeded`), so a handler replaces a body only when it changes it. An
+error in a new body is reported at the token it came from, or for text at the word's
+name. A handler that runs later in the same round sees the new body.
+
+[tree.sl](../stdlib/tree.sl) walks trees: `tree-lists` gives every list of nodes in
+one, `tree-nodes` every node, and `node-is?` tests a node.
+
+```l2
+import stdlib.sl
+import tree.sl
+
+#shift-it [* | h] -> [*]
+# `2 *` in the word written `1 shl`.
+word shift-it
+  let h in
+    h ct-def-tree dup nil? if drop ret end
+    dup tree-lists 0 let tree lists changed in
+      lists list-length for k in
+        lists k list-get let l in
+          l list-length 1 - 0 max for i in
+            l i list-get "value" map-get if 2 == else drop 0 end
+            if l i 1 + list-get "call" "*" node-is? else 0 end if
+              l i list-get "token" "1" map-set drop
+              l i 1 + list-get "token" "shl" map-set drop
+              1 changed!
+            end
+          end
+        end
+      end
+      changed if h tree ct-def-replace end
+    end
+  end
+end compile-only
+
+word on-checked
+  drop ct-program-defs let defs in
+    defs list-length for i in
+      defs i list-get dup ct-def-own? if shift-it else drop end
+    end
+  end
+end on-event "program.checked"
+
+word main 21 2 * puti cr 0 end
+```
+
+```output
+42
+```
+
+`ct-def-ops [* | h] -> [* | list]` gives the operations the compiler made of the body,
+macros expanded and blocks turned into branches and labels: maps `{op data line column
+file}` as `ct-definition-body` gives them, with the place each came from (nil for a word
+whose new body is not read yet).
+
+### The model as JSON
+
+`--emit-model FILE` writes the program model as one JSON object, `{"defs": [...], "types":
 [...], "imports": [...]}`, once the checks are done (`--check --emit-model FILE`
 writes nothing else). A definition there is `{name kind file line own? in out
 effect made_by}`: `in` and `out` the cells it takes and leaves (null when they are
@@ -2802,4 +2888,5 @@ effect comment.
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
+| `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](#bodies-as-trees-and-new-bodies)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](#plugins)) |

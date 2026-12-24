@@ -77476,8 +77476,8 @@ endif
     "  --watch             build, then build again each time a .sl file under the" say
     "                      source's directory or an -I directory changes" say
     "  --backend NAME      native (the default) or nasm; L2_BACKEND" say
-    "                      when not given.  native: l2s's own assembler (l2c's" say
-    "                      native encoder) writes a static executable itself, any" say
+    "                      when not given.  native: l2s's own assembler" say
+    "                      writes a static executable itself, any" say
     "                      other build an object the linker takes; what it" say
     "                      cannot assemble goes to nasm (with a line saying why" say
     "                      when native was asked for)" say
@@ -77564,7 +77564,7 @@ endif
     "  --emit-ir           print the ops of the program's definitions and exit" say
     "  -O0, -O1, -O2, -O3, --no-auto-inline, --no-peephole, --no-folding," say
     "  --no-loop-unroll, --no-string-dedup, --no-asm-opt, --no-gs" say
-    "                      l2c's optimizer's (its stack cache too; -O3 its SSA form;" say
+    "                      the optimizer's level and passes (-O3: its SSA form too;" say
     "                      the last -O given counts)" say
     "  --dump-ir           -O3: print each word's SSA form, with the registers given" say
     "                      to its values" say
@@ -77580,7 +77580,7 @@ endif
     "  --ct-time-limit SECONDS, --ct-memory-limit MB" say
     "                      CPU time and memory compile-time code may take" say
     "  --max-expansions N  macro expansions a compile may do (default: 1000000)" say
-    "  -v, --verbose [N]   on stderr, as l2c's: 1 the steps' times and counts (-v" say
+    "  -v, --verbose [N]   on stderr: 1 the steps' times and counts (-v" say
     "                      alone), 2 each definition and pass, 3 the ops emitted, 4" say
     "                      the passes' diffs; -vv to -vvvv are 2 to 4" say
     "  --no-cache          build without the build cache (L2_CACHE_DIR)" say

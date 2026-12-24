@@ -1,4 +1,4 @@
-# Each construct l2s takes, its output compared with the program l2c builds
+# Each construct l2s takes, its output compared with the one recorded
 # (tools/l2tests/test_selfhost.sl).
 import ../../stdlib/stdlib.sl
 import out.sl

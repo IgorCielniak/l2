@@ -804,7 +804,7 @@ end
 
 #lib-resolve [*, a | n] -> [*, address | flag]
 # A label eval'd code names and does not define: an
-# earlier eval's, compile-time memory's (l2c's runtime labels: print_buf,
+# earlier eval's, compile-time memory's (the runtime's: print_buf,
 # persistent, ...), or a C function's (through a thunk, kept).
 word lib-resolve
     let a n in
@@ -1021,11 +1021,10 @@ end
 
 #lib-prelude [*] -> [*]
 # What the session starts with: exit as an eval's (its code left on the
-# stack, the eval ended), the stdlib (l2c's eval has its primitives without
-# an import), the program's text read (its definitions, as
-# l2c's eval seeds them; stderr quiet, and dropped when it fails), and the
-# program's own words as native code (l2_word_table: a call of each the
-# session does not have).
+# stack, the eval ended), the stdlib (an eval has its words without an
+# import), the program's text read for its definitions (stderr quiet, and
+# dropped when it fails), and the program's own words as native code
+# (l2_word_table: a call of each the session does not have).
 word lib-prelude
     # (the session's own text is not a sandboxed eval's, and its code is
     # written as it is read, without the optimizer's passes: they would make
@@ -1346,8 +1345,7 @@ word ev-epilogue
     end
     mlate-from mlate-n @ !
     # (compile-time code's data and bss: those in compile-time memory, which
-    # the code shares, as l2c's eval shares its VM's; a program's own copy
-    # in program mode)
+    # the code shares; a program's own copy in program mode)
     prog-mode @ if ct-data m-ctdata @ + ct-data-n @ m-ctdata @ - type end
     "section .bss" say
     nbss @ m-nbss @ - for
@@ -1708,9 +1706,8 @@ word ceval
     "<eval>"
     let a n t m pa pn in
         lib-init
-        # (a modifier names a definition of this text, as l2c's eval reads
-        # each text with a parser of its own: not one an earlier eval or the
-        # prelude made)
+        # (a modifier names a definition of this text, not one an earlier
+        # eval or the prelude made)
         last-def 0 ! last-entry 0 !
         # (the tables as they were, and after the text was read: its
         # top-level code given back after it ran, see ev-reclaim)
@@ -1758,7 +1755,7 @@ end
 
 #lib-flush [*] -> [*]
 # The host's C streams flushed before eval'd code writes (its output
-# after what the host printed before the eval, as l2c's eval flushes).
+# comes after what the host printed before the eval).
 word lib-flush
     fflush-fn @ 0 == if
         "fflush" drop c-dlsym dup 0 == if drop -1 end fflush-fn swap !
@@ -1946,8 +1943,7 @@ word libprogram
         end
         if
             # (a page no code may touch above the stack's top: taking a
-            # value from it empty fails, as l2c's eval_program's does, not
-            # reading the memory above)
+            # value from it empty fails, and does not read the memory above)
             lib-stk-top -4096 band
             dup 4096 0 syscall.mprotect drop
             ev-args
@@ -1956,7 +1952,7 @@ word libprogram
         end
         drop
         # (a main that uses compile-time words has no native code: it runs
-        # at compile time, as l2c's eval_program runs every main)
+        # at compile time)
         "main" find-name
         dup 0 == if drop "[error] eval_program: missing 'main' definition\n" 2 -rot write-all 1 exit end
         &lib-ct-main lib-try not if 1 exit end
@@ -2560,7 +2556,7 @@ global l2_eval_inline:function
 eval_scalar:
 l2_eval:
 l2_eval_inline:
-    ; (no text, or a length below 0: -1, as libl2c's)
+    ; (no text, or a length below 0: -1)
     test rdi, rdi
     jz .bad
     test rsi, rsi
@@ -2617,7 +2613,7 @@ l2s_cstrlen:
 ; l2_eval_ex (source, len, int64_t *out): status 0, the top at *out
 global l2_eval_ex:function
 l2_eval_ex:
-    ; (no text, a length below 0 or no out: an error, as libl2c's)
+    ; (no text, a length below 0 or no out: an error)
     test rdi, rdi
     jz .bad
     test rsi, rsi
@@ -2786,8 +2782,8 @@ l2_ctx_set_sandbox:
 ; l2_ctx_eval (ctx, source, len, int64_t *out) -> status
 global l2_ctx_eval:function
 l2_ctx_eval:
-    ; (no context, no text, a length below 0 or no out: an error, as
-    ; libl2c's; *out written only by an eval that worked)
+    ; (no context, no text, a length below 0 or no out: an error; *out
+    ; is written only by an eval that worked)
     test rdi, rdi
     jz .bad
     test rsi, rsi

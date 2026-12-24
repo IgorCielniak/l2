@@ -13,7 +13,7 @@
 # calls the words defined before it, and itself.  `main` runs first; the
 # value it leaves on the stack, if any, is the exit code.
 #
-# The compiled code keeps the data stack in r12, as l2c's does; each word
+# The compiled code keeps the data stack in r12, as l2s's does; each word
 # is a label w<N> (N: its number in the order defined) that is called.
 
 # ---- Primitives ----------------------------------------------------------

@@ -349,8 +349,8 @@ word cut-bytes
 end
 
 #stack-checks [*] -> [*]
-# The checks of the definitions selected that need no code: as l2c's
-# emission begins, before its errors.
+# The checks of the definitions selected that need no code, made
+# before any is written: their errors come before the emission's.
 word stack-checks
     pg-marks @ if pg-marks @ check-mark end
     "checks" tr-in

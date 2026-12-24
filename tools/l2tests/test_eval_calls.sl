@@ -179,3 +179,60 @@ test "a fault in eval'd code undoes its definitions"
         end
     end
 end
+
+#embed-source [*] -> [*, addr | len]
+# A program whose text (--source-embed) the session reads again, with the
+# forms whose names are the compiler's: loops' indexes, let, defer, match,
+# enums, variants, bits and derived words.
+word embed-source
+    "import stdlib.sl
+import eval.sl
+import except.sl
+import enum.sl
+import json.sl
+import derive.sl
+enum Color red green end derive show
+variant Shape case circle r:int case square side:int end
+bits Perm read write end
+kind Fd int
+struct Pt field x int field y int end derive show eq
+word tax 3 * 100 / end
+word pairs 0 let s in 3 for i in 2 for j in i 10 * j + s + s! 1 loop-index drop end end s end end
+#px [* | p:Pt] -> [* | n:int]
+word px let p:Pt in p.x@ end end
+#fdn [* | fd:Fd] -> [* | n:Fd]
+word fdn let f:Fd in f end end
+word late defer \"late\" puts end 5 end
+word size match [0] => 0 [*] when 9 > => 2 [_] => 1 end end
+word tone match [Color.red] => 1 [Color.green] => 2 end end
+word area match [Shape.circle r] => r r * 3 * [Shape.square side] => side side * end end
+word nonneg ?fail \"negative\" end
+word main
+    \"700 tax\" eval drop puti cr
+    \"pairs puti cr\" eval drop
+    \"late puti cr\" eval drop
+    \"30 size puti Color.green tone puti 4 fdn puti 6 nonneg puti cr\" eval drop
+    0
+end
+"
+end
+
+@timeout 300000
+test "--source-embed: eval knows the program's words whatever forms its text uses"
+    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    let la ln in
+        "forms.sl" embed-source write-scratch
+        let p pn in
+            "forms" scratch-path
+            let e en in
+                l2s p pn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache" cmd_arg
+                "--source-embed" cmd_arg "-l" cmd_arg la ln cmd_arg "-l" cmd_arg "c" cmd_arg run
+                code 0 assert=
+                e en cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
+                code 0 assert=
+                out "21\n63\nlate\n5\n2246\n" assert-str=
+                err "error" assert-not-contains
+            end
+        end
+    end
+end

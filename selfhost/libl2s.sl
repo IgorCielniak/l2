@@ -1053,7 +1053,11 @@ word lib-prelude-text
         "/dev/null" drop 1 0 syscall.open
         let ea en saved null in
             null 0 >= if null 2 syscall.dup2 drop null syscall.close drop end
+            # (with the optimizer's passes, as an eval's text: a loop's index
+            # is read by an op, so its code is not written as it is read)
+            ev-plain 0 !
             ea en "<host>" lib-compile 2drop
+            ev-plain 1 !
             saved 0 >= if saved 2 syscall.dup2 drop saved syscall.close drop end
         end
     else

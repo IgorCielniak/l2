@@ -1294,13 +1294,13 @@ word kf-field-sig
         s 0 kf-cell sw-s @ sr-kind "p" kf-put
         sw-op @ SW-ELEM >= if s 1 kf-cell K-INT "i" kf-put end
         sw-f @
-        let f in
+        let f:FieldRec in
             s nin nout + 1 - kf-cell
             sw-op @ match
-                [3] => f 48 + @ if f sf-kind else K-PTR end "addr"
-                [7] => f 48 + @ if f sf-kind else K-PTR end "addr"
+                [3] => f.struct@ if f sf-kind else K-PTR end "addr"
+                [7] => f.struct@ if f sf-kind else K-PTR end "addr"
                 [10] => sw-s @ sr-kind "p"
-                [_] => f sf-kind f @ f 8 + @
+                [_] => f sf-kind f.name@ f.name_len@
             end
             kf-put
         end

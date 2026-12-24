@@ -680,6 +680,13 @@ end
 | `S.f.size`, `S.f.offset` | the size of the whole field, its offset |
 | `S.f.count` | an array's COUNT |
 | `S.pos.x@`, `S.pos.x!`, `S.pos.x.addr`, ... | every word of a field of an embedded struct, at the two offsets together, at any depth |
+| `S.tags@[]`, `S.tags![]` | `[*, s:S \| i] -> [* \| v]`, `[*, s:S, i \| v] -> [*]`: element i of an array |
+| `S.tags[]` | `[*, s:S \| i] -> [* \| addr]`: its address (an array of structs has this one only) |
+| `S.[]` | `[*, a:S \| i] -> [* \| b:S]`: struct i of an array of S that starts at a (S's `.size` apart) |
+
+`s 3 Shape.tags@[]` reads element 3, `s 3 9 Shape.tags![]` sets it to 9; no index is checked.
+A `[]` right after a word, with nothing in it, is a part of the word anywhere in a program
+(`foo[]` is one token; `foo [ ]` and `foo[1]` are not).
 
 These words are made when the program uses them: a word of your own with such a name,
 wherever it is defined, is the one called. They take and leave the kinds of the fields, so

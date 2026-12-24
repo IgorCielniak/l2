@@ -153,6 +153,8 @@ syn match l2EffectName /#\zs[^ \t\[]\+/ contained
 syn match l2EffectArrow /->\|[|*]\|\.\.\./ contained
 
 syn match l2Delimiter /[()\[\]{},]/
+" S.tags[], S.tags@[]: one word, its [] too
+syn match l2ArrayWord /[^ \t()\[\]{};,#"'`]\+\[\]/
 
 " Strings, quotations and :asm bodies span lines, and a definition's head
 " decides what follows it: parse from the start.

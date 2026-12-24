@@ -994,19 +994,21 @@ stdlib's loops built on them: `upto`, `range`, `foreach`, ...), whichever is
 innermost. It runs at the scope's `end` and at every other way out of it (`ret`,
 `?ret`, `break`, `continue`), the latest defer first, and when a throw (except.sl)
 leaves the scope. Its tokens are compiled again at each of those places, with the
-names of the place it is written at. The body takes nothing and leaves nothing, and
+names of the place it is written at. The body takes nothing and leaves nothing
+(`[*] -> [*]`; else `parser-defer-effect` at the defer, when its effect is known), and
 has no `ret`, `?ret`, `?fail`, `break`, `continue` or `defer`. A defer inside an
 `if` or a `match` of its scope runs only when that code ran it; one inside a `try`
 body belongs to the scope around the `try`.
 
 A scope whose defers may not all have run where it is left (one inside an `if`),
-or with a defer and a call that may throw (`throw`, a word calling one, a call
-through a pointer or quotation in a program that defines `throw`), keeps a frame of
-three cells on the return stack, as a `with` block does: the previous scope on the
-thread's chain, the code running its defers on a throw, and a mask of the defers
-that ran. Linking such a scope takes eight instructions and a call of ten at its
-start, one instruction per defer and four instructions and a call of seven at each way out;
-other scopes cost nothing beyond their defers' code. `r@` in a loop body with such a
+or with a defer and a call that may throw, keeps a frame of three cells on the return
+stack, as a `with` block does: the previous scope on the thread's chain, the code
+running its defers on a throw, and a mask of the defers that ran. A call may throw
+when it is `throw`'s, a call through a pointer or a quotation, a call of a word not
+yet defined, or of a word with such a call, whether except.sl is imported yet or not.
+Linking such a scope takes nine instructions after the frame's four at its start (no
+call), one instruction per defer and six at each way out; other scopes cost nothing
+beyond their defers' code. `r@` in a loop body with such a
 frame reads the frame, not the counter: name the index (`for i in`). An -O3 build
 compiles a word with a linked scope as -O2 does. Compile-time code has no defer.
 `l2 migrate --rule defer` writes the old defer.sl's `func NAME ... fend` and `&W defer`

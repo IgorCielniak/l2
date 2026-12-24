@@ -869,6 +869,10 @@ test "defer's errors"
     code 1 assert=
     err "error[parser-defer-invalid]: 'defer' without 'end'" assert-contains
     "word w 1 with defer in end end" "invalid variable name" let-error
+    "word w defer 1 end end" "error[parser-defer-effect]: a defer's body must leave the stack as it found it ([*] -> [*]): this one changes it by +1" let-error
+    "word w defer dup if 1 drop end drop end end" "this one takes 1 value from below it" let-error
+    "ok" "import stdlib.sl\nword w 5 let x in defer x drop end end end\nword main w 0 end\n" "-o ok" build
+    code 0 assert=
 end
 
 # ---- arena-scope blocks -----------------------------------------------------

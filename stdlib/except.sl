@@ -248,41 +248,6 @@ word __uncaught
 end
 noreturn
 
-#_dfr_link [* | code] -> [*]
-# A scope with defers (its frame rbp's, see above) put on the thread's
-# chain with the code that runs them on a throw ([* | frame] -> [*]).  (Returns twice for the
-# compilers' -O3: a word calling it keeps its frames in memory.)
-:asm _dfr_link {
-    mov rax, [r12]
-    add r12, 8
-    mov [rbp - 16], rax
-    lea rcx, [rel __tls_main]
-    cmp qword [rel l2_tls_on], 0
-    je .tls1
-    mov rcx, [gs:8]
-.tls1:
-    mov rax, [rcx + 24]
-    mov [rbp - 8], rax
-    mov [rcx + 24], rbp
-}
-;
-returns-twice
-
-#_dfr_head! [* | scope] -> [*]
-# The thread's chain of defers' scopes set (a scope left: the one before
-# it).
-:asm _dfr_head! {
-    mov rax, [r12]
-    add r12, 8
-    lea rcx, [rel __tls_main]
-    cmp qword [rel l2_tls_on], 0
-    je .tls1
-    mov rcx, [gs:8]
-.tls1:
-    mov [rcx + 24], rax
-}
-;
-
 #throw [* | err] -> [*]
 # Ends the innermost try's body with the error (see the top of the file).
 word throw

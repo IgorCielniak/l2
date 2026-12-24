@@ -1201,3 +1201,43 @@ word rstack-effect
 end
 immediate
 compile-only
+
+# The chain of scopes with defers (thread block cell 24; except.sl's throw
+# runs it): a linked scope's frame (rbp) has the scope before it at
+# rbp - 8, the code running its defers at rbp - 16.
+
+#_dfr_link [* | code] -> [*]
+# A scope with defers (its frame rbp's, see above) put on the thread's
+# chain with the code that runs them on a throw ([* | frame] -> [*]).  (Returns twice for the
+# compilers' -O3: a word calling it keeps its frames in memory.  l2s writes
+# both out in a definition, where they are the log's ops.)
+:asm _dfr_link {
+    mov rax, [r12]
+    add r12, 8
+    mov [rbp - 16], rax
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rcx, [gs:8]
+.tls1:
+    mov rax, [rcx + 24]
+    mov [rbp - 8], rax
+    mov [rcx + 24], rbp
+}
+;
+returns-twice
+
+#_dfr_head! [* | scope] -> [*]
+# The thread's chain of defers' scopes set (a scope left: the one before
+# it).
+:asm _dfr_head! {
+    mov rax, [r12]
+    add r12, 8
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rcx, [gs:8]
+.tls1:
+    mov [rcx + 24], rax
+}
+;

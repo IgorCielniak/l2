@@ -61,6 +61,7 @@
   "macro"
   "const"
   "embed"
+  "kind"
   "extern"
   "callback"
 ] @keyword.function
@@ -250,6 +251,9 @@
 
 (embed_declaration
   name: (word) @constant)
+
+(kind_declaration
+  name: (word) @type)
 
 (struct_definition
   name: (word) @type.definition)

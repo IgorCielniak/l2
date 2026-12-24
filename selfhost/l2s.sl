@@ -70200,6 +70200,28 @@ struct OaLay
     field room int 15   # (oa-lay-pass's own)
 end
 
+# A %define: its name and value in the text.
+struct OaDef
+    field a ptr
+    field n int
+    field va ptr
+    field vn int
+end
+
+# An operand read.
+struct OaOpnd
+    field kind int      # 'r', 'h' (ah to bh) or 'x' a register, 'm' memory, 'i' an immediate
+    field size int      # in bytes (0: none said)
+    field reg int
+    field base int      # an address's registers (-1: none)
+    field index int
+    field scale int
+    field disp int      # the displacement or the immediate
+    field sym int       # the label in it (-1: none)
+    field rip int       # it is rip-relative
+    field sized int     # a size was written
+end
+
 inline :asm oa-why [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1900] } ;       # why the own assembler cannot build
                                         # the program (a C string; 0: it can)
 inline :asm oa-obj [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1918] } ;       # 1: a relocatable object is made
@@ -70218,8 +70240,7 @@ inline :asm oa-bssn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x19d0] } ;   
 inline :asm oa-bssal [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x19d8] } ;
 inline :asm oa-tfx [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x19e0] } ;       # fixups in .text and in .data
 inline :asm oa-dfx [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x19f8] } ;       # (OaFix)
-inline :asm oa-defs [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a10] } ;      # %defines: name and value (address,
-                                        # length), 32 bytes each
+inline :asm oa-defs [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a10] } ;      # %defines (OaDef)
 inline :asm oa-lbuf [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a28] } ;      # a line with its %defines replaced
 inline :asm oa-img [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a40] } ;       # the file written
 inline :asm oa-obuf [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a58] } ;      # an object's .text
@@ -70246,10 +70267,7 @@ inline :asm oa-symtab [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1ad0
 inline :asm oa-strtab [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1ae8] } ;
 inline :asm oa-hash [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b00] } ;      # the symbols' hash table (ids + 1), its mask
 inline :asm oa-hmask [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b08] } ;
-inline :asm oa-ops [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b10] } ;       # the operands read (80 bytes each: kind,
-                                        # size, reg, base, index, scale,
-                                        # displacement, symbol (-1: none), rip,
-                                        # whether a size was written)
+inline :asm oa-ops [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b10] } ;       # the operands read (OaOpnd)
 inline :asm oa-mtab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b18] } ;      # mnemonics, directives and size words by
 inline :asm oa-rtab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b20] } ;      # name, registers by name (see oa-key)
 inline :asm oa-cls [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b28] } ;       # each byte's classes (see oa-init)
@@ -70304,9 +70322,13 @@ inline :asm oa-hasequ [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c98] } ; 
 # The symbol's entry.
 inline word oa-sym@ OaSym.size * oa-syms OaBuf.a@ + end
 
+#o0 [*] -> [* | o:OaOpnd]
+# The instruction's operands.
 inline word o0 oa-ops @ end
-inline word o1 oa-ops @ 80 + end
-inline word o2 oa-ops @ 160 + end
+#o1 [*] -> [* | o:OaOpnd]
+inline word o1 oa-ops @ 1 OaOpnd.[] end
+#o2 [*] -> [* | o:OaOpnd]
+inline word o2 oa-ops @ 2 OaOpnd.[] end
 
 # ---- Buffers and failure
 
@@ -71304,7 +71326,7 @@ word oa-init
     16384 halloc dup 16384 0 memset_bytes oa-mtab swap !
     16384 halloc dup 16384 0 memset_bytes oa-rtab swap !
     # (the operands: three of an instruction, one of a datum)
-    320 halloc dup 320 0 memset_bytes oa-ops swap !
+    OaOpnd.size 4 * dup halloc dup rot 0 memset_bytes oa-ops swap !
     "ret" 0xc3 1 oa-none! "syscall" 0x050f 2 oa-none! "cqo" 0x9948 2 oa-none!
     "cdq" 0x99 1 oa-none! "cdqe" 0x9848 2 oa-none! "nop" 0x90 1 oa-none!
     "int3" 0xcc 1 oa-none! "hlt" 0xf4 1 oa-none! "leave" 0xc9 1 oa-none!
@@ -71819,8 +71841,10 @@ end
 #oa-op-clear [* | op] -> [*]
 # An operand cleared.
 word oa-op-clear
-    dup 0 ! dup 8 + 0 ! dup 16 + 0 ! dup 24 + -1 ! dup 32 + -1 !
-    dup 40 + 1 ! dup 48 + 0 ! dup 56 + -1 ! dup 64 + 0 ! 72 + 0 !
+    let op:OaOpnd in
+        0 op.kind! 0 op.size! 0 op.reg! -1 op.base! -1 op.index!
+        1 op.scale! 0 op.disp! -1 op.sym! 0 op.rip! 0 op.sized!
+    end
 end
 
 #oa-sizekind [* | key] -> [* | v]
@@ -71833,10 +71857,10 @@ word oa-sizekind
     0xff band 121 == if 0 else -1 end
 end
 
-#oa-sizewords [*, a, n | op] -> [*, a' | n']
+#oa-sizewords [*, a, n | op:OaOpnd] -> [*, a' | n']
 # The operand after its size words (the size set).
 word oa-sizewords
-    let a n op in
+    let a n op:OaOpnd in
         begin
             a n oa-splen
             dup 16 >= over n >= or if drop a n ret end
@@ -71845,7 +71869,7 @@ word oa-sizewords
             swap a swap oa-key
             oa-sizekind
             dup 0 < if 2drop a n ret end
-            dup if op 8 + over ! op 72 + 1 ! end
+            dup if dup op.size! 1 op.sized! end
             drop
             a n + over - n!
             a!
@@ -71853,10 +71877,10 @@ word oa-sizewords
     end
 end
 
-#oa-mterm [*, a, n, sign | op] -> [*]
+#oa-mterm [*, a, n, sign | op:OaOpnd] -> [*]
 # An operand's term in brackets, with its sign.
 word oa-mterm
-    let a n s op in
+    let a n s op:OaOpnd in
         a n '*' oa-chr
         dup 0 >= if
             let st in
@@ -71873,11 +71897,11 @@ word oa-mterm
                             sa sn oa-value
                             let v ok in
                                 ok v 1 == v 2 == or v 3 == or v 4 == or v 5 == or
-                                v 8 == or v 9 == or and s 0 > and op 32 + @ 0 < and not if
+                                v 8 == or v 9 == or and s 0 > and op.index@ 0 < and not if
                                     "bad index in " oa-fail-raw ret
                                 end
-                                op 32 + rv 8 shr 0xff band !
-                                op 40 + v !
+                                rv 8 shr 0xff band op.index!
+                                v op.scale!
                                 ret
                             end
                         end
@@ -71892,33 +71916,33 @@ word oa-mterm
         dup 0xff band 'r' == over 16 shr 8 == and if
             nip 8 shr 0xff band
             s 0 < if drop "negative register in " oa-fail-raw ret end
-            op 24 + @ 0 < if op 24 + swap ! ret end
-            op 32 + @ 0 < if op 32 + swap ! ret end
+            op.base@ 0 < if op.base! ret end
+            op.index@ 0 < if op.index! ret end
             drop "three registers in " oa-fail-raw ret
         end
         drop
         # (rip is no term of an address: NASM reads it as a symbol)
         "rip" oa-key == if "rip in " oa-fail-raw ret end
-        a n oa-value if s * op 48 + dup @ rot + ! ret end
+        a n oa-value if s * op.disp@ + op.disp! ret end
         drop
-        a n oa-symbol? op 56 + @ 0 < and s 0 > and if
-            op 56 + a n oa-qsym ! ret
+        a n oa-symbol? op.sym@ 0 < and s 0 > and if
+            a n oa-qsym op.sym! ret
         end
         "cannot read the address " oa-fail-raw
     end
 end
 
-#oa-mem [*, a, n | op] -> [*]
+#oa-mem [*, a, n | op:OaOpnd] -> [*]
 # A memory operand (the text in its brackets).
 word oa-mem
-    let a n op in
-        op 'm' !
+    let a n op:OaOpnd in
+        'm' op.kind!
         a n oa-trim n! a!
         0
         n 4 >= if
             a 3 + c@ 32 == if
                 a 3 oa-key
-                dup "rel" oa-key == if op 64 + 1 ! a 4 + a! n 4 - n! end
+                dup "rel" oa-key == if 1 op.rip! a 4 + a! n 4 - n! end
                 "abs" oa-key == if drop 1 a 4 + a! n 4 - n! end
             end
         end
@@ -71935,18 +71959,18 @@ word oa-mem
                 again
             end
             # (default rel: a label's address rip-relative, but after abs)
-            op 56 + @ 0 >= op 24 + @ 0 < and op 32 + @ 0 < and oa-defrel @ and abs not and if op 64 + 1 ! end
+            op.sym@ 0 >= op.base@ 0 < and op.index@ 0 < and oa-defrel @ and abs not and if 1 op.rip! end
             # (rel and a number: NASM makes the address absolute)
-            op 56 + @ 0 < op 24 + @ 0 < and op 32 + @ 0 < and if op 64 + 0 ! end
-            op 64 + @ op 24 + @ 0 >= op 32 + @ 0 >= or and if "rip with registers in " oa-fail-raw end
+            op.sym@ 0 < op.base@ 0 < and op.index@ 0 < and if 0 op.rip! end
+            op.rip@ op.base@ 0 >= op.index@ 0 >= or and if "rip with registers in " oa-fail-raw end
         end
     end
 end
 
-#oa-iterms [*, a, n | op] -> [*]
+#oa-iterms [*, a, n | op:OaOpnd] -> [*]
 # An immediate operand's terms.
 word oa-iterms
-    let a n op in
+    let a n op:OaOpnd in
         a a n +
         let p e in
             begin
@@ -71955,11 +71979,11 @@ word oa-iterms
                 let s ta tn in
                     p!
                     ta tn oa-value if
-                        s * op 48 + dup @ rot + !
+                        s * op.disp@ + op.disp!
                     else
                         drop
-                        ta tn oa-symbol? op 56 + @ 0 < and s 0 > and if
-                            op 56 + ta tn oa-qsym !
+                        ta tn oa-symbol? op.sym@ 0 < and s 0 > and if
+                            ta tn oa-qsym op.sym!
                         else
                             "cannot read the operand " oa-fail-raw
                         end
@@ -71988,18 +72012,18 @@ word oa-xreg?
     end
 end
 
-#oa-operand [*, a, n | op] -> [*]
+#oa-operand [*, a, n | op:OaOpnd] -> [*]
 # An operand read (l2c's asm_parse_operand; the text is trimmed).
 word oa-operand
-    let a n op in
+    let a n op:OaOpnd in
         oa-rawa a ! oa-rawn n !
         op oa-op-clear
         a n op oa-sizewords n! a!
         a n oa-key oa-rtab @ oa-tab-get
         dup if
-            op over 0xff band !
-            op 16 + over 8 shr 0xff band !
-            op 8 + swap 16 shr !
+            op over 0xff band OaOpnd.kind!
+            dup 8 shr 0xff band op.reg!
+            16 shr op.size!
             ret
         end
         drop
@@ -72009,7 +72033,7 @@ word oa-operand
             end
         end
         a n oa-xreg? if oa-tabled 1 ! end
-        op 'i' !
+        'i' op.kind!
         a n op oa-iterms
     end
 end
@@ -72207,23 +72231,23 @@ word oa-e0
     e-pfx 0 ! e-mand 0 ! e-imms 0 ! e-immsym -1 ! e-b1 0 ! e-b2 0 ! e-w 0 !
 end
 
-#oa-setimm [*, op, value | size] -> [*]
+#oa-setimm [*, op:OaOpnd, value | size] -> [*]
 # The immediate oa-emit writes after the operands.
 word oa-setimm
     e-imms swap ! e-immv swap !
-    dup 56 + @ e-immsym swap ! 48 + @ e-immadd swap !
+    dup OaOpnd.sym@ e-immsym swap ! OaOpnd.disp@ e-immadd swap !
 end
 
 #oa-zext [*] -> [*]
 # The immediate written next is of a 32-bit operation (zero-extended).
 word oa-zext oa-iflags dup @ 8 bor ! end
 
-#oa-immfield [*, op, value | size] -> [*]
+#oa-immfield [*, op:OaOpnd, value | size] -> [*]
 # An immediate written now: its label's field a fixup.
 word oa-immfield
-    let op v z in
-        op 56 + @ 0 >= if
-            op 56 + @ op 48 + @ 1 z 0 0 oa-ifix 0 z oa-imm
+    let op:OaOpnd v z in
+        op.sym@ 0 >= if
+            op.sym@ op.disp@ 1 z 0 0 oa-ifix 0 z oa-imm
         else
             v z oa-imm
         end
@@ -72244,8 +72268,8 @@ end
 # A memory operand's ModRM, SIB and displacement (in
 # m-modrm, m-sib, m-dsz, m-dval, m-dsym).
 word oa-memform
-    let rex rm reg in
-        rm 24 + @ rm 32 + @ rm 40 + @ rm 56 + @ 0 >= rm 48 + @
+    let rex rm:OaOpnd reg in
+        rm.base@ rm.index@ rm.scale@ rm.sym@ 0 >= rm.disp@
         let base index scale hs disp in
             base 0 < index 0 >= and if
                 scale 3 == scale 5 == or scale 9 == or if
@@ -72314,15 +72338,15 @@ end
 # the opcode, ModRM (SIB, displacement) and the immediate.
 word oa-emit
     e-rm @ e-reg @
-    let rm reg in
+    let rm:OaOpnd reg in
         reg 8 >= if 4 else 0 end
         let rex in
-            rm @ dup 'r' == over 'h' == or swap 'x' == or if
-                rm 16 + @ 8 >= if rex 1 bor rex! end
+            rm.kind@ dup 'r' == over 'h' == or swap 'x' == or if
+                rm.reg@ 8 >= if rex 1 bor rex! end
                 m-mode 0 !
-                m-modrm 0xc0 reg 7 band 3 shl bor rm 16 + @ 7 band bor !
+                m-modrm 0xc0 reg 7 band 3 shl bor rm.reg@ 7 band bor !
             else
-                rm 64 + @ if
+                rm.rip@ if
                     m-mode 1 !
                 else
                     m-mode 2 !
@@ -72340,14 +72364,14 @@ word oa-emit
                 e-opc @ e-opn @ oa-imm
                 m-mode @ 1 == if
                     reg 7 band 3 shl 5 bor oa-b
-                    rm 56 + @ rm 48 + @ 2 4 4 e-imms @ + 1 oa-ifix
+                    rm.sym@ rm.disp@ 2 4 4 e-imms @ + 1 oa-ifix
                     0 4 oa-imm
                 else
                     m-modrm @ oa-b
                     m-mode @ 2 == if
                         m-sib @ 0 >= if m-sib @ oa-b end
                         m-dsym @ if
-                            rm 56 + @ rm 48 + @ 1 4 0 0 oa-ifix 0 4 oa-imm
+                            rm.sym@ rm.disp@ 1 4 0 0 oa-ifix 0 4 oa-imm
                         else
                             m-dsz @ if m-dval @ m-dsz @ oa-imm end
                         end
@@ -72366,7 +72390,7 @@ word oa-emit
     end
 end
 
-#oa-em [*, opcode, n, reg, rm | w] -> [*]
+#oa-em [*, opcode, n, reg, rm:OaOpnd | w] -> [*]
 # oa-emit with these (the opcode's first byte lowest).
 word oa-em
     e-w swap ! e-rm swap ! e-reg swap ! e-opn swap ! e-opc swap !
@@ -72397,25 +72421,25 @@ word oa-fail-text oa-ia @ oa-in @ oa-fail2 end
 # Add, or, adc, sbb, and, sub, xor, cmp.
 word oa-alu
     o0 o1 2dup oa-opsize
-    let digit dst src size in
+    let digit dst:OaOpnd src:OaOpnd size in
         size oa-szpfx
-        src @ 'i' == if
-            src 48 + @ size oa-sized
+        src.kind@ 'i' == if
+            src.disp@ size oa-sized
             let value in
                 size 1 == if
-                    dst @ 'r' == dst 16 + @ 0 == and if
+                    dst.kind@ 'r' == dst.reg@ 0 == and if
                         digit 8 * 4 + oa-b src value 1 oa-immfield ret
                     end
                     src value 1 oa-setimm e-b1 dst !
                     0x80 1 digit dst 0 oa-em ret
                 end
-                src 56 + @ 0 < value oa-fits8 and src 72 + @ src 8 + @ 1 > and not and if
+                src.sym@ 0 < value oa-fits8 and src.sized@ src.size@ 1 > and not and if
                     src value 1 oa-setimm
                     0x83 1 digit dst size 8 == oa-em ret
                 end
                 size 2 == if 2 else 4 end
                 let isize in
-                    dst @ 'r' == dst 16 + @ 0 == and if
+                    dst.kind@ 'r' == dst.reg@ 0 == and if
                         size 2 == if 0x66 oa-b end
                         size 8 == if 0x48 oa-b end
                         digit 8 * 5 + oa-b
@@ -72428,23 +72452,23 @@ word oa-alu
             end
             ret
         end
-        src @ dup 'r' == swap 'h' == or if
+        src.kind@ dup 'r' == swap 'h' == or if
             e-b1 dst ! e-b2 src !
-            digit 8 * size 1 == if 0 else 1 end + 1 src 16 + @ dst size 8 == oa-em ret
+            digit 8 * size 1 == if 0 else 1 end + 1 src.reg@ dst size 8 == oa-em ret
         end
         e-b1 dst !
-        digit 8 * size 1 == if 2 else 3 end + 1 dst 16 + @ src size 8 == oa-em
+        digit 8 * size 1 == if 2 else 3 end + 1 dst.reg@ src size 8 == oa-em
     end
 end
 
 word oa-mov
     o0 o1 2dup oa-opsize
-    let dst src size in
+    let dst:OaOpnd src:OaOpnd size in
         size oa-szpfx
-        src @ 'i' == if
-            src 48 + @ src 56 + @ dst 16 + @
+        src.kind@ 'i' == if
+            src.disp@ src.sym@ dst.reg@
             let value sym r in
-                dst @ dup 'r' == swap 'h' == or if
+                dst.kind@ dup 'r' == swap 'h' == or if
                     size 8 == if
                         sym 0 < value 0 >= and value 0xffffffff <= and if
                             r 8 >= if 0x41 oa-b end
@@ -72459,7 +72483,7 @@ word oa-mov
                         src value 8 oa-immfield ret
                     end
                     size 1 == if
-                        dst @ 'r' == r 4 >= and if
+                        dst.kind@ 'r' == r 4 >= and if
                             0x40 r 8 >= if 1 bor end oa-b
                         end
                         0xb0 r 7 band + oa-b src value 1 oa-immfield ret
@@ -72475,22 +72499,22 @@ word oa-mov
                 0xc7 1 0 dst size 8 == oa-em ret
             end
         end
-        src @ dup 'r' == swap 'h' == or
-        dst @ dup 'r' == over 'h' == or swap 'm' == or and if
+        src.kind@ dup 'r' == swap 'h' == or
+        dst.kind@ dup 'r' == over 'h' == or swap 'm' == or and if
             e-b1 dst ! e-b2 src !
             size 1 == if
-                0x88 1 src 16 + @ dst 0 oa-em
+                0x88 1 src.reg@ dst 0 oa-em
             else
-                0x89 1 src 16 + @ dst size 8 == oa-em
+                0x89 1 src.reg@ dst size 8 == oa-em
             end
             ret
         end
-        dst @ dup 'r' == swap 'h' == or src @ 'm' == and if
+        dst.kind@ dup 'r' == swap 'h' == or src.kind@ 'm' == and if
             e-b1 dst !
             size 1 == if
-                0x8a 1 dst 16 + @ src 0 oa-em
+                0x8a 1 dst.reg@ src 0 oa-em
             else
-                0x8b 1 dst 16 + @ src size 8 == oa-em
+                0x8b 1 dst.reg@ src size 8 == oa-em
             end
             ret
         end
@@ -72500,19 +72524,19 @@ end
 
 word oa-test
     o0 o1 2dup oa-opsize
-    let a b size in
+    let a:OaOpnd b:OaOpnd size in
         size oa-szpfx
-        b @ 'i' == if
-            b 48 + @
+        b.kind@ 'i' == if
+            b.disp@
             let value in
                 size 1 == if
-                    a @ 'r' == a 16 + @ 0 == and if 0xa8 oa-b b value 1 oa-immfield ret end
+                    a.kind@ 'r' == a.reg@ 0 == and if 0xa8 oa-b b value 1 oa-immfield ret end
                     b value 1 oa-setimm e-b1 a !
                     0xf6 1 0 a 0 oa-em ret
                 end
                 size 2 == if 2 else 4 end
                 let isize in
-                    a @ 'r' == a 16 + @ 0 == and if
+                    a.kind@ 'r' == a.reg@ 0 == and if
                         size 2 == if 0x66 oa-b end
                         size 8 == if 0x48 oa-b end
                         size 4 == if oa-zext end
@@ -72524,13 +72548,13 @@ word oa-test
             end
             ret
         end
-        b @ dup 'r' == swap 'h' == or if b a else a b end
-        let reg rm in
+        b.kind@ dup 'r' == swap 'h' == or if b a else a b end
+        let reg:OaOpnd rm in
             e-b1 a ! e-b2 b !
             size 1 == if
-                0x84 1 reg 16 + @ rm 0 oa-em
+                0x84 1 reg.reg@ rm 0 oa-em
             else
-                0x85 1 reg 16 + @ rm size 8 == oa-em
+                0x85 1 reg.reg@ rm size 8 == oa-em
             end
         end
     end
@@ -72554,24 +72578,24 @@ end
 
 word oa-imul
     oa-nops @ 1 == if 0xf6 5 oa-unary ret end
-    oa-nops @ 2 == o1 @ 'i' == and if
+    oa-nops @ 2 == o1 OaOpnd.kind@ 'i' == and if
         o2 o1 80 memcpy 2drop
         o1 o0 80 memcpy 2drop
         oa-nops 3 !
     end
-    o0 8 + @ oa-szpfx
+    o0 OaOpnd.size@ oa-szpfx
     oa-nops @ 2 == if
-        0xaf0f 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret
+        0xaf0f 2 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em ret
     end
     oa-nops @ 3 == if
-        o2 48 + @ o0 8 + @ oa-sized
+        o2 OaOpnd.disp@ o0 OaOpnd.size@ oa-sized
         let value in
-            o2 56 + @ 0 < value oa-fits8 and if
+            o2 OaOpnd.sym@ 0 < value oa-fits8 and if
                 o2 value 1 oa-setimm
-                0x6b 1 o0 16 + @ o1 o0 8 + @ 8 == oa-em
+                0x6b 1 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em
             else
-                o2 value o0 8 + @ 2 == if 2 else 4 end oa-setimm
-                0x69 1 o0 16 + @ o1 o0 8 + @ 8 == oa-em
+                o2 value o0 OaOpnd.size@ 2 == if 2 else 4 end oa-setimm
+                0x69 1 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em
             end
         end
         ret
@@ -72587,11 +72611,11 @@ word oa-shift
         size oa-szpfx
         e-b1 o0 !
         oa-nops @ 1 > if
-            o1 @ 'r' == o1 16 + @ 1 == and o1 8 + @ 1 == and if
+            o1 OaOpnd.kind@ 'r' == o1 OaOpnd.reg@ 1 == and o1 OaOpnd.size@ 1 == and if
                 size 1 == if 0xd2 else 0xd3 end 1 digit o0 size 8 == oa-em ret
             end
-            o1 48 + @ 1 == o1 56 + @ 0 < and not if
-                o1 o1 48 + @ 1 oa-setimm
+            o1 OaOpnd.disp@ 1 == o1 OaOpnd.sym@ 0 < and not if
+                o1 o1 OaOpnd.disp@ 1 oa-setimm
                 size 1 == if 0xc0 else 0xc1 end 1 digit o0 size 8 == oa-em ret
             end
         end
@@ -72602,12 +72626,12 @@ end
 #oa-movx [* | code] -> [*]
 # Movzx, movsx.
 word oa-movx
-    o1 8 + @ dup 0 == if drop o1 @ 'h' == if 1 else 0 end end
+    o1 OaOpnd.size@ dup 0 == if drop o1 OaOpnd.kind@ 'h' == if 1 else 0 end end
     let code ssz in
         ssz 1 != ssz 2 != and if "movzx/movsx source size" oa-fail ret end
         e-b1 o1 !
-        o0 8 + @ oa-szpfx
-        code ssz 2 == if 1 else 0 end + 8 shl 0x0f bor 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em
+        o0 OaOpnd.size@ oa-szpfx
+        code ssz 2 == if 1 else 0 end + 8 shl 0x0f bor 2 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em
     end
 end
 
@@ -72615,15 +72639,15 @@ end
 # push (1) or pop (0).
 word oa-pushpop
     let push in
-        o0 @ 'r' == if
-            o0 16 + @ 8 >= if 0x41 oa-b end
-            push if 0x50 else 0x58 end o0 16 + @ 7 band + oa-b ret
+        o0 OaOpnd.kind@ 'r' == if
+            o0 OaOpnd.reg@ 8 >= if 0x41 oa-b end
+            push if 0x50 else 0x58 end o0 OaOpnd.reg@ 7 band + oa-b ret
         end
-        push o0 @ 'i' == and if
-            o0 56 + @ 0 < o0 48 + @ oa-fits8 and if
-                0x6a oa-b o0 48 + @ 1 oa-imm
+        push o0 OaOpnd.kind@ 'i' == and if
+            o0 OaOpnd.sym@ 0 < o0 OaOpnd.disp@ oa-fits8 and if
+                0x6a oa-b o0 OaOpnd.disp@ 1 oa-imm
             else
-                0x68 oa-b o0 o0 48 + @ 4 oa-immfield
+                0x68 oa-b o0 o0 OaOpnd.disp@ 4 oa-immfield
             end
             ret
         end
@@ -72633,11 +72657,11 @@ end
 
 word oa-xchg
     o0 o1 2dup oa-opsize
-    let a b size in
+    let a:OaOpnd b:OaOpnd size in
         # (not eax with itself: 90 is a NOP, xchg eax, eax clears rax's top)
-        a @ 'r' == b @ 'r' == and size 1 != and a 16 + @ 0 == b 16 + @ 0 == or and
-        size 4 == a 16 + @ b 16 + @ or 0 == and not and if
-            a 16 + @ 0 == if b else a end 16 + @
+        a.kind@ 'r' == b.kind@ 'r' == and size 1 != and a.reg@ 0 == b.reg@ 0 == or and
+        size 4 == a.reg@ b.reg@ or 0 == and not and if
+            a.reg@ 0 == if b else a end OaOpnd.reg@
             let r in
                 size 2 == if 0x66 oa-b end
                 size 8 == if 8 else 0 end
@@ -72647,14 +72671,14 @@ word oa-xchg
             end
             ret
         end
-        a @ 'r' == b @ 'm' == and if a b else b a end
-        let reg rm in
+        a.kind@ 'r' == b.kind@ 'm' == and if a b else b a end
+        let reg:OaOpnd rm in
             e-b1 a ! e-b2 b !
             size oa-szpfx
             size 1 == if
-                0x86 1 reg 16 + @ rm 0 oa-em
+                0x86 1 reg.reg@ rm 0 oa-em
             else
-                0x87 1 reg 16 + @ rm size 8 == oa-em
+                0x87 1 reg.reg@ rm size 8 == oa-em
             end
         end
     end
@@ -72667,7 +72691,7 @@ word oa-xop
     let code size in
         e-b1 o0 ! e-b2 o1 !
         size oa-szpfx
-        code size 1 == if 0 else 1 end + 8 shl 0x0f bor 2 o1 16 + @ o0 size 8 == oa-em
+        code size 1 == if 0 else 1 end + 8 shl 0x0f bor 2 o1 OaOpnd.reg@ o0 size 8 == oa-em
     end
 end
 
@@ -72675,17 +72699,17 @@ end
 # Movq (1), movd (0).
 word oa-movqd
     let q in
-        o0 @ 'x' == o1 @ dup 'r' == swap 'm' == or and o1 @ 'm' == q and not and if
-            e-mand 0x66 ! 0x6e0f 2 o0 16 + @ o1 q oa-em ret
+        o0 OaOpnd.kind@ 'x' == o1 OaOpnd.kind@ dup 'r' == swap 'm' == or and o1 OaOpnd.kind@ 'm' == q and not and if
+            e-mand 0x66 ! 0x6e0f 2 o0 OaOpnd.reg@ o1 q oa-em ret
         end
-        o1 @ 'x' == o0 @ 'r' == and if
-            e-mand 0x66 ! 0x7e0f 2 o1 16 + @ o0 q oa-em ret
+        o1 OaOpnd.kind@ 'x' == o0 OaOpnd.kind@ 'r' == and if
+            e-mand 0x66 ! 0x7e0f 2 o1 OaOpnd.reg@ o0 q oa-em ret
         end
-        o0 @ 'x' == o1 @ dup 'x' == swap 'm' == or and if
-            e-mand 0xf3 ! 0x7e0f 2 o0 16 + @ o1 0 oa-em ret
+        o0 OaOpnd.kind@ 'x' == o1 OaOpnd.kind@ dup 'x' == swap 'm' == or and if
+            e-mand 0xf3 ! 0x7e0f 2 o0 OaOpnd.reg@ o1 0 oa-em ret
         end
-        o1 @ 'x' == o0 @ 'm' == and if
-            e-mand 0x66 ! q if 0xd60f else 0x7e0f end 2 o1 16 + @ o0 0 oa-em ret
+        o1 OaOpnd.kind@ 'x' == o0 OaOpnd.kind@ 'm' == and if
+            e-mand 0x66 ! q if 0xd60f else 0x7e0f end 2 o1 OaOpnd.reg@ o0 0 oa-em ret
         end
         "" oa-fail-text
     end
@@ -72696,8 +72720,8 @@ end
 word oa-jump
     let cc in
         oa-ipfxn @ if "a prefix on a jump: " oa-fail-text ret end
-        o0 56 + @ 0 < if "a jump to a number: " oa-fail-text ret end
-        2 o0 56 + @ o0 48 + @ cc 1 + 2 8 shl bor oa-item
+        o0 OaOpnd.sym@ 0 < if "a jump to a number: " oa-fail-text ret end
+        2 o0 OaOpnd.sym@ o0 OaOpnd.disp@ cc 1 + 2 8 shl bor oa-item
         oa-isjump 1 !
     end
 end
@@ -72707,12 +72731,12 @@ end
 word oa-branch
     let c p in
         oa-nops @ 0 == if oa-no ret end
-        o0 @ 'i' != if
+        o0 OaOpnd.kind@ 'i' != if
             c 2 == c 4 == or not if "" oa-fail-text ret end
             0xff 1 c 2 == if 4 else 2 end o0 0 oa-em ret
         end
-        c 4 == if 0xe8 oa-b o0 56 + @ o0 48 + @ 2 4 4 0 oa-ifix 0 4 oa-imm ret end
-        c 5 == if p oa-b o0 56 + @ o0 48 + @ 2 1 1 0 oa-ifix 0 1 oa-imm ret end
+        c 4 == if 0xe8 oa-b o0 OaOpnd.sym@ o0 OaOpnd.disp@ 2 4 4 0 oa-ifix 0 4 oa-imm ret end
+        c 5 == if p oa-b o0 OaOpnd.sym@ o0 OaOpnd.disp@ 2 1 1 0 oa-ifix 0 1 oa-imm ret end
         c 2 == if -1 else p end oa-jump
     end
 end
@@ -72773,31 +72797,31 @@ word oa-valid?
     let c p n in
         c 2 == c 4 == or if
             n 1 != if 0 ret end
-            o0 @ 'i' == if 1 ret end
+            o0 OaOpnd.kind@ 'i' == if 1 ret end
             o0 8 oa-reg? if 1 ret end
             o0 8 oa-msz? ret
         end
-        c 3 == c 5 == or if n 1 == o0 @ 'i' == and ret end
+        c 3 == c 5 == or if n 1 == o0 OaOpnd.kind@ 'i' == and ret end
         c 7 == c 8 == or c 9 == or c 20 == or if
             n 2 != if 0 ret end
             o0 oa-rm? not if 0 ret end
-            o0 @ 'm' == o1 @ 'm' == and if 0 ret end
-            o1 @ 'i' == if c 20 != o0 oa-sz 0 != and ret end
+            o0 OaOpnd.kind@ 'm' == o1 OaOpnd.kind@ 'm' == and if 0 ret end
+            o1 OaOpnd.kind@ 'i' == if c 20 != o0 oa-sz 0 != and ret end
             o1 oa-rm? o0 o1 oa-same? and ret
         end
-        c 10 == if n 2 == o0 2 oa-reg? and o1 @ 'm' == and ret end
+        c 10 == if n 2 == o0 2 oa-reg? and o1 OaOpnd.kind@ 'm' == and ret end
         c 11 == c 12 == or if n 1 == o0 oa-rm? and ret end
         c 13 == if
             n 1 == if o0 oa-rm? ret end
             o0 2 oa-reg? not if 0 ret end
-            n 2 == if o1 @ 'i' == if 1 ret end o1 oa-rm? o0 o1 oa-same? and ret end
-            n 3 == o1 oa-rm? and o2 @ 'i' == and o0 o1 oa-same? and ret
+            n 2 == if o1 OaOpnd.kind@ 'i' == if 1 ret end o1 oa-rm? o0 o1 oa-same? and ret end
+            n 3 == o1 oa-rm? and o2 OaOpnd.kind@ 'i' == and o0 o1 oa-same? and ret
         end
         c 14 == if
             n 1 < n 2 > or if 0 ret end
             o0 oa-rm? not if 0 ret end
-            n 1 == o1 @ 'i' == or if 1 ret end
-            o1 @ 'r' == o1 16 + @ 1 == and o1 oa-sz 1 == and ret
+            n 1 == o1 OaOpnd.kind@ 'i' == or if 1 ret end
+            o1 OaOpnd.kind@ 'r' == o1 OaOpnd.reg@ 1 == and o1 oa-sz 1 == and ret
         end
         c 15 == if
             n 2 == o0 2 oa-reg? and o1 oa-rm? and not if 0 ret end
@@ -72812,19 +72836,19 @@ word oa-valid?
         c 18 == c 30 == or if n 2 == o0 2 oa-reg? and o1 oa-rm? and o0 o1 oa-same? and ret end
         c 19 == if
             n 1 != if 0 ret end
-            o0 @ 'i' == if p ret end
-            o0 @ dup 'r' == swap 'm' == or o0 oa-sz 8 == and ret
+            o0 OaOpnd.kind@ 'i' == if p ret end
+            o0 OaOpnd.kind@ dup 'r' == swap 'm' == or o0 oa-sz 8 == and ret
         end
         c 21 == if n 2 == o0 oa-rm? and o1 oa-g? and o0 o1 oa-same? and ret end
         c 22 == if
             n 2 != if 0 ret end
-            o0 @ 'x' == if o1 o0 else o0 o1 end
+            o0 OaOpnd.kind@ 'x' == if o1 o0 else o0 o1 end
             p if 8 else 4 end
-            let other xr z in
-                xr @ 'x' != if 0 ret end
-                other @ 'x' == if p ret end
+            let other:OaOpnd xr:OaOpnd z in
+                xr.kind@ 'x' != if 0 ret end
+                other.kind@ 'x' == if p ret end
                 other z oa-msz? if 1 ret end
-                other @ 'r' == other oa-sz z == and
+                other.kind@ 'r' == other oa-sz z == and
             end
             ret
         end
@@ -72832,23 +72856,23 @@ word oa-valid?
             n 2 != if 0 ret end
             c p oa-sse-size
             let z in
-                o0 @ 'x' == if o1 @ 'x' == o1 z oa-msz? or ret end
-                c 25 != o0 z oa-msz? and o1 @ 'x' == and
+                o0 OaOpnd.kind@ 'x' == if o1 OaOpnd.kind@ 'x' == o1 z oa-msz? or ret end
+                c 25 != o0 z oa-msz? and o1 OaOpnd.kind@ 'x' == and
             end
             ret
         end
         c 26 == if
-            n 2 == o0 @ 'x' == and o1 @ dup 'r' == swap 'm' == or and
+            n 2 == o0 OaOpnd.kind@ 'x' == and o1 OaOpnd.kind@ dup 'r' == swap 'm' == or and
             o1 oa-sz dup 4 == swap 8 == or and ret
         end
         c 27 == if
-            n 2 == o0 @ 'r' == and o0 oa-sz dup 4 == swap 8 == or and not if 0 ret end
-            o1 @ 'x' == o1 p 8 shr 0xff band 0xf2 == if 8 else 4 end oa-msz? or ret
+            n 2 == o0 OaOpnd.kind@ 'r' == and o0 oa-sz dup 4 == swap 8 == or and not if 0 ret end
+            o1 OaOpnd.kind@ 'x' == o1 p 8 shr 0xff band 0xf2 == if 8 else 4 end oa-msz? or ret
         end
-        c 28 == if n 1 == o0 @ 'r' == and o0 oa-sz dup 4 == swap 8 == or and ret end
+        c 28 == if n 1 == o0 OaOpnd.kind@ 'r' == and o0 oa-sz dup 4 == swap 8 == or and ret end
         c 29 == if
             n 2 == o0 oa-rm? and not if 0 ret end
-            o1 @ 'i' == if o0 oa-sz 2 >= ret end
+            o1 OaOpnd.kind@ 'i' == if o0 oa-sz 2 >= ret end
             o1 2 oa-reg? o0 o1 oa-same? and ret
         end
         1
@@ -72865,8 +72889,8 @@ word oa-encode1
     let c p n in
         c 1 == if
             n 0 == if oa-pfx-out p 0xffffff band p 24 shr oa-imm ret end
-            oa-ikey @ "ret" oa-key == n 1 == and o0 @ 'i' == and if
-                0xc2 oa-b o0 48 + @ 2 oa-imm ret
+            oa-ikey @ "ret" oa-key == n 1 == and o0 OaOpnd.kind@ 'i' == and if
+                0xc2 oa-b o0 OaOpnd.disp@ 2 oa-imm ret
             end
             oa-no ret
         end
@@ -72874,7 +72898,7 @@ word oa-encode1
         c 8 == if n 2 == if oa-mov ret end oa-no ret end
         c 7 == if n 2 == if p oa-alu ret end oa-no ret end
         c 10 == if
-            n 2 == if o0 8 + @ oa-szpfx 0x8d 1 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret end
+            n 2 == if o0 OaOpnd.size@ oa-szpfx 0x8d 1 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em ret end
             oa-no ret
         end
         c 5 <= if c 2 >= if c p oa-branch ret end end
@@ -72890,22 +72914,22 @@ word oa-encode1
         c 14 == if n 1 >= if p oa-shift ret end oa-no ret end
         c 18 == if
             n 2 == if
-                o0 8 + @ oa-szpfx p 0x40 + 8 shl 0x0f bor 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret
+                o0 OaOpnd.size@ oa-szpfx p 0x40 + 8 shl 0x0f bor 2 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em ret
             end
             oa-no ret
         end
         c 19 == if n 1 == if p oa-pushpop ret end oa-no ret end
-        c 16 == if n 2 == if 0x63 1 o0 16 + @ o1 1 oa-em ret end oa-no ret end
+        c 16 == if n 2 == if 0x63 1 o0 OaOpnd.reg@ o1 1 oa-em ret end oa-no ret end
         c 20 == if n 2 == if oa-xchg ret end oa-no ret end
         c 21 == if n 2 == if p oa-xop ret end oa-no ret end
         c 22 == if n 2 == if p oa-movqd ret end oa-no ret end
         c 23 == if
             n 2 == if
                 e-mand p !
-                o0 @ 'x' == if
-                    0x100f 2 o0 16 + @ o1 0 oa-em
+                o0 OaOpnd.kind@ 'x' == if
+                    0x100f 2 o0 OaOpnd.reg@ o1 0 oa-em
                 else
-                    0x110f 2 o1 16 + @ o0 0 oa-em
+                    0x110f 2 o1 OaOpnd.reg@ o0 0 oa-em
                 end
                 ret
             end
@@ -72914,10 +72938,10 @@ word oa-encode1
         c 24 == if
             n 2 == if
                 p 8 shr if e-mand 0x66 ! end
-                o0 @ 'x' == if
-                    p 0xff band 8 shl 0x0f bor 2 o0 16 + @ o1 0 oa-em
+                o0 OaOpnd.kind@ 'x' == if
+                    p 0xff band 8 shl 0x0f bor 2 o0 OaOpnd.reg@ o1 0 oa-em
                 else
-                    p 0xff band 1 + 8 shl 0x0f bor 2 o1 16 + @ o0 0 oa-em
+                    p 0xff band 1 + 8 shl 0x0f bor 2 o1 OaOpnd.reg@ o0 0 oa-em
                 end
                 ret
             end
@@ -72926,30 +72950,30 @@ word oa-encode1
         c 25 == if
             n 2 == if
                 e-mand p 8 shr !
-                p 0xff band 8 shl 0x0f bor 2 o0 16 + @ o1 0 oa-em ret
+                p 0xff band 8 shl 0x0f bor 2 o0 OaOpnd.reg@ o1 0 oa-em ret
             end
             oa-no ret
         end
         c 26 == if
             n 2 == if
                 e-mand p !
-                0x2a0f 2 o0 16 + @ o1 o1 0 oa-opsize 8 == oa-em ret
+                0x2a0f 2 o0 OaOpnd.reg@ o1 o1 0 oa-opsize 8 == oa-em ret
             end
             oa-no ret
         end
         c 27 == if
             n 2 == if
                 e-mand p 8 shr !
-                p 0xff band 8 shl 0x0f bor 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret
+                p 0xff band 8 shl 0x0f bor 2 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em ret
             end
             oa-no ret
         end
         c 28 == if
             n 1 == if
-                o0 8 + @ 8 == if 8 else 0 end
-                o0 16 + @ 8 >= if 1 bor end
+                o0 OaOpnd.size@ 8 == if 8 else 0 end
+                o0 OaOpnd.reg@ 8 >= if 1 bor end
                 dup if 0x40 bor oa-b else drop end
-                0x0f oa-b 0xc8 o0 16 + @ 7 band + oa-b ret
+                0x0f oa-b 0xc8 o0 OaOpnd.reg@ 7 band + oa-b ret
             end
             oa-no ret
         end
@@ -72958,11 +72982,11 @@ word oa-encode1
                 o0 0 oa-opsize
                 let size in
                     size oa-szpfx
-                    o1 @ 'i' == if
-                        e-imms 1 ! e-immv o1 48 + @ !
+                    o1 OaOpnd.kind@ 'i' == if
+                        e-imms 1 ! e-immv o1 OaOpnd.disp@ !
                         0xba0f 2 p 0xff band o0 size 8 == oa-em
                     else
-                        p 8 shr 8 shl 0x0f bor 2 o1 16 + @ o0 size 8 == oa-em
+                        p 8 shr 8 shl 0x0f bor 2 o1 OaOpnd.reg@ o0 size 8 == oa-em
                     end
                 end
                 ret
@@ -72971,9 +72995,9 @@ word oa-encode1
         end
         c 30 == if
             n 2 == if
-                o0 8 + @ oa-szpfx
+                o0 OaOpnd.size@ oa-szpfx
                 p 8 shr if e-mand 0xf3 ! end
-                p 0xff band 8 shl 0x0f bor 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret
+                p 0xff band 8 shl 0x0f bor 2 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em ret
             end
             oa-no ret
         end
@@ -72992,19 +73016,19 @@ word oa-table?
     oa-nops @ 0
     let n i in
         while i n < do
-            i 80 * oa-ops @ +
-            let op in
+            oa-ops @ i OaOpnd.[]
+            let op:OaOpnd in
                 # (an immediate with a size word: NASM's strict size)
-                op @ 'i' == op 72 + @ 0 != and if 1 ret end
+                op.kind@ 'i' == op.sized@ 0 != and if 1 ret end
                 # (a 16-bit push or pop)
-                oa-ikey @ "push" oa-key == oa-ikey @ "pop" oa-key == or op 8 + @ 2 == and if 1 ret end
+                oa-ikey @ "push" oa-key == oa-ikey @ "pop" oa-key == or op.size@ 2 == and if 1 ret end
             end
             i 1 + i!
         end
     end
     # (a branch to a number, loop or jrcxz with a count register)
     oa-mn @ 0xff band dup 2 >= swap 5 <= and oa-nops @ 1 >= and if
-        o0 @ 'i' == o0 56 + @ 0 < and if 1 ret end
+        o0 OaOpnd.kind@ 'i' == o0 OaOpnd.sym@ 0 < and if 1 ret end
     end
     oa-ikey @ "loop" oa-key == oa-ikey @ "jrcxz" oa-key == or oa-nops @ 1 != and
 end
@@ -73114,7 +73138,7 @@ word oa-instr
                             let pa pn in
                                 p!
                                 dup 3 < if
-                                    dup 80 * oa-ops @ + pa pn rot oa-operand
+                                    oa-ops @ over OaOpnd.[] pa pn rot oa-operand
                                 end
                                 1 +
                             end
@@ -73277,15 +73301,15 @@ word oa-datum
         # (a decimal number, quickly)
         a n 10 oa-digits if size oa-dimm ret end
         drop
-        oa-ops @ 240 +
-        let op in
+        oa-ops @ 3 OaOpnd.[]
+        let op:OaOpnd in
             a n op oa-operand
-            op @ 'i' != if "data " a n oa-fail2 ret end
-            op 56 + @ 0 >= if
-                oa-dst @ OaBuf.n@ op 56 + @ op 48 + @ 3 size 8 shl bor oa-fxv @ oa-fix
+            op.kind@ 'i' != if "data " a n oa-fail2 ret end
+            op.sym@ 0 >= if
+                oa-dst @ OaBuf.n@ op.sym@ op.disp@ 3 size 8 shl bor oa-fxv @ oa-fix
                 0 size oa-dimm
             else
-                op 48 + @ size oa-dimm
+                op.disp@ size oa-dimm
             end
         end
     end
@@ -73786,14 +73810,14 @@ word oa-subst
         a n oa-dfirst @ oa-anyin not if a n ret end
         0
         oa-defs OaBuf.a@ oa-defs OaBuf.n@ +
-        oa-defs OaBuf.a@
+        oa-defs OaBuf.a@ as OaDef
         # (a %define counts from its line on, as NASM's preprocessor reads
         # it: its name, in the text, before the line)
         while dup 2 pick < do
-            dup @ a < if
-                dup @ over 8 + @ a n 2swap oa-find if rot drop 1 -rot end
+            dup OaDef.a@ a < if
+                dup OaDef.a@ over OaDef.n@ a n 2swap oa-find if rot drop 1 -rot end
             end
-            32 +
+            OaDef.size +
         end
         2drop
         not if a n ret end
@@ -73808,12 +73832,12 @@ word oa-subst
                         a i + j i - 0 0
                         oa-defs OaBuf.a@ oa-defs OaBuf.n@ +
                         oa-defs OaBuf.a@
-                        let wa wn ra rn de d in
+                        let wa wn ra rn de d:OaDef in
                             while d de < do
-                                d 8 + @ wn == d @ a < and if
-                                    d @ wa wn memeq if d 16 + @ ra! d 24 + @ rn! end
+                                d.n@ wn == d.a@ a < and if
+                                    d.a@ wa wn memeq if d.va@ ra! d.vn@ rn! end
                                 end
-                                d 32 + d!
+                                d OaDef.size + d!
                             end
                             ra if oa-lbuf ra rn oa-put else oa-lbuf wa wn oa-put end
                         end
@@ -73855,16 +73879,15 @@ word oa-pre
                 while dup a n + < if dup c@ oa-cls @ + c@ 4 band 0 == else 0 end do 1 + end
                 let na nb in
                     nb a n + >= if "bad %define: " a n oa-fail2 ret end
-                    oa-defs 32 oa-room
-                    oa-defs OaBuf.a@ oa-defs OaBuf.n@ +
-                    dup na ! dup 8 + nb na - !
-                    nb a n + nb - oa-trim rot dup 24 + rot ! 16 + swap !
-                    oa-defs dup OaBuf.n@ 32 + OaBuf.n!
+                    oa-defs OaDef.size oa-room
+                    nb a n + nb - oa-trim oa-defs OaBuf.a@ oa-defs OaBuf.n@ +
+                    let d:OaDef in d.vn! d.va! na d.a! nb na - d.n! end
+                    oa-defs dup OaBuf.n@ OaDef.size + OaBuf.n!
                     oa-dfirst @ 0 == if 256 halloc dup 0 == if "out of memory" l2s-die end dup 256 0 memset_bytes oa-dfirst! end
                     oa-dfirst @ na c@ + 1 c!
                     # (a value with equ in it can make a line an equ: the
                     # equs' pass reads the lines then)
-                    oa-defs OaBuf.a@ oa-defs OaBuf.n@ + 32 - dup 16 + @ swap 24 + @ oa-equ-in? if oa-hasequ 1 ! end
+                    oa-defs OaBuf.a@ oa-defs OaBuf.n@ + OaDef.size - as OaDef dup OaDef.va@ swap OaDef.vn@ oa-equ-in? if oa-hasequ 1 ! end
                 end
                 ret
             end

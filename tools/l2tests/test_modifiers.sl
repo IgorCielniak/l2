@@ -185,3 +185,9 @@ test "a suffix modifier needs a definition in its own file"
     code 1 assert=
     err "error[definition-modifier-invalid]: 'noreturn' must follow a definition in this file" assert-contains
 end
+
+test "the comment of a definition is not the next one's, on a modifier's line too"
+    "c" "import stdlib.sl\nimport modifiers_builtin.sl\ncompile-time _mbi-defs\n\n#aa [*, r:int | i:int] -> [* | p:int]\ninline word aa 8 * + end\ninline word bb 1808 + end\n\n# (the modifier on a line of its own)\n#cc [*, r:int | i:int] -> [* | p:int]\ninline\nword cc drop end\n\nword main 1 2 aa bb 1 cc drop 0 end\n" "-o c" build
+    code 0 assert=
+    err "stack effect" assert-not-contains
+end

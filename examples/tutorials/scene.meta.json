@@ -1,0 +1,5 @@
+{
+  "description": "the scene of docs/tutorials/structs.md: structs in structs, a variant with match, derive show, eq and json, %v",
+  "run_example": true,
+  "expected_exit": 1
+}

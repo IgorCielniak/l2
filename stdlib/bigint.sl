@@ -247,7 +247,7 @@ end
 #big_sign [* | big:ptr] -> [* | sign:int]
 # -1, 0 or 1.
 word big_sign
-    dup 8 + @ 0 == if drop 0 else @ if -1 else 1 end end
+    dup 8 + @ 0 == if drop 0 elif @ if -1 else 1 end
 end
 
 #big_zero? [* | big:ptr] -> [* | flag:flag]

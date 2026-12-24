@@ -295,7 +295,7 @@ word tls_handshake
     # (SSL_get_error reads the error queue: nothing old in it)
     ERR_clear_error
     dup SSL_do_handshake
-    dup 1 == if nip else __tls_result dup 0 == if drop TLS_ERROR end end
+    dup 1 == if nip elif __tls_result dup 0 == if drop TLS_ERROR end
 end
 
 #tls_connect [*, ctx:ptr, fd:Fd, host_addr:ptr | host_len:int] -> [*, ssl:ptr | res:int]

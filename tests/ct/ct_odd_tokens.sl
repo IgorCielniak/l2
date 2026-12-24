@@ -13,7 +13,10 @@ word peek-len 0 ct-parser-peek token-lexeme string-length ct-parser-consume drop
 word put-in ct-parser-current swap token-with-lexeme list-new ct-parser-current "next-len" token-with-lexeme list-append swap list-append ct-parser-inject end compile-only
 macro run (b) `$b` emit ;
 macro len-of (x) `next-len $x` emit ;
-macro with-brackets (x) `next-len $x[] ` emit ;
+word bracketed-ok
+    ct-parser-consume token-lexeme "a \"b[]" string-equal? not if "the [] is lost" ct-parser-error end
+end immediate compile-only
+macro with-brackets (x) `bracketed-ok $x[] next-len $x[] ` emit ;
 word setup
     list-new "bracketed" list-append list-new "with-brackets" list-append "a \"b" list-append ct-rewrite-add-grammar drop
     list-new "n0" list-append list-new "next-len" list-append "\"half a" list-append ct-rewrite-add-grammar drop

@@ -82,12 +82,12 @@ word _fs_cpath
     let a n buf in
         n 4096 >= if
             -36
-        else a n 0 index_of_byte 0 >= if
+        elif a n 0 index_of_byte 0 >= if
             -22
         else
             buf a n memcpy + 0 c!
             buf
-        end end
+        end
     end
 end
 
@@ -887,7 +887,7 @@ word file_write_atomic
             let fd in
                 fd 0 < if fd else
                     fd d dn write_all
-                    dup dn == if drop fd syscall.fsync else dup 0 >= if drop -5 end end
+                    dup dn == if drop fd syscall.fsync elif dup 0 >= if drop -5 end
                     fd syscall.close drop
                     dup 0 == if drop 2dup p pn rename end
                     dup 0 < if >r 2dup unlink drop r> end

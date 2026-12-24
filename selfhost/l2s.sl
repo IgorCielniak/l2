@@ -2903,7 +2903,6 @@ inline :asm lg-mtn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbf8] } ;     
 word lint-bit
     with a n in
         a @ n @ "unreachable" s= if 2 ret end
-        a @ n @ "idiom" s= if 4 ret end
         a @ n @ "unused" s= if 64 ret end
         a @ n @ "unused-import" s= if 128 ret end
         a @ n @ "must-use" s= if 256 ret end
@@ -6459,32 +6458,6 @@ word lint-word
                     else k @ 3 == if o @ 8 + @ o @ 16 + @ exit-word? else 0 end if
                         da o @ 8 + @ ! dn o @ 16 + @ ! rep 0 ! dop o @ !
                     end end
-                    4 lint? x @ 0 != and if
-                        k @ 1 == x @ @ 4 == and if
-                            ct-tb-n @ lint-s swap !
-                            o @ 8 + @ 0 == if
-                                "the condition is always false: what it guards never runs" tb-append
-                            else
-                                "the condition is always true (a loop that ends only by `break` is `begin ... again`)" tb-append
-                            end
-                            "idiom" o @ 1 lint-at-op
-                        else k @ 3 == x @ @ 3 == and if
-                            o @ 8 + @ o @ 16 + @ x @ 8 + @ x @ 16 + @
-                            with a1 n1 a2 n2 in
-                                a1 @ n1 @ "dup" s= a2 @ n2 @ "drop" s= and
-                                a1 @ n1 @ "swap" s= a2 @ n2 @ "swap" s= and or if
-                                    ct-tb-n @ lint-s swap !
-                                    "`" tb-append a1 @ n1 @ tb-append " " tb-append a2 @ n2 @ tb-append
-                                    "` does nothing" tb-append
-                                    "idiom" o @ n1 @ lint-at-op
-                                end
-                            end
-                        else k @ 7 == x @ @ 8 == and if
-                            ct-tb-n @ lint-s swap !
-                            "empty `for` body" tb-append
-                            "idiom" o @ 3 lint-at-op
-                        end end end
-                    end
                     256 lint? k @ 3 == and x @ 0 != and if o @ x @ lint-must-use end
                 end
                 p p @ 48 + !

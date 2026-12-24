@@ -313,7 +313,7 @@ end
 word large-left-out?
     "L2_OWN_ASM_LARGE" getenv not if 2drop 2drop 0 ret end
     "0" streq not if 2drop 0 ret end
-    file_read ignore ".text" elf-body LARGE > nip
+    file_read ignore drop ".text" elf-body LARGE > nip
 end
 
 #compare-object [*, source, source_len, tmp | tmp_len] -> [*, why, why_len | kind]

@@ -2039,6 +2039,40 @@ and `ct-diagnostic-note` report at the call. `--ct-time-limit` and
 not kept in the build cache, since a cached build would not run it. Code evaluated by
 libl2 or the REPL has no `program.*` events.
 
+### One loop instead of handlers
+
+`metaprogram.sl`'s `compiler-loop NAME` runs the compile-only word `NAME` beside the
+compile: `compiler-next-message [*] -> [*, map | 1] || [* | 0]` waits for the next
+`program.*` event and gives it, and 0 once no other follows. What the word does
+between two messages runs in the event's handler, so source is added after a
+`program.parsed`. Its locals and stack stay between the messages.
+
+```l2
+import stdlib.sl
+import metaprogram.sl
+
+word my-build
+  0 let own in
+    while compiler-next-message do
+      let e in
+        e event-name "program.parsed" string-equal? if
+          e "round" event-payload-get drop 1 == if "word answer 42 end" ct-program-add-source end
+        end
+        e event-name "program.checked" string-equal? if ct-program-defs list-length own! end
+      end
+    end
+    own 0 > if "the compile is over" puts end
+  end
+end compile-only
+
+compiler-loop my-build
+
+word main answer puti cr 0 end
+```
+
+Several loops run in the order they were started. A compile that fails does not go
+on in them.
+
 ## Modules and directives
 
 ### `import`
@@ -2535,4 +2569,4 @@ effect comment.
 | `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
-| `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
+| `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |

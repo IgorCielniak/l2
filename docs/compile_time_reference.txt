@@ -142,6 +142,10 @@
   ct-event-unsubscribe [* | handle] -> [* | removed]
     Remove a subscription; 0 if it was already removed.
 
+  ct-event-current    [*] -> [* | event]
+    The event the running handler was given (the innermost one's), nil
+    outside a handler.
+
   ct-event-emit       [*, name | payload] -> [* | 1]
     Publish an event; payload is a map or nil (an empty map).
 

@@ -378,3 +378,68 @@ test "the macros and the store of a program stay for its later handlers"
     code 0 assert=
     out "5\n" assert-contains
 end
+
+# ---------------------------------------------------------------------------
+#  metaprogram.sl
+# ---------------------------------------------------------------------------
+
+test "a generator of a compile-only word reports from inside"
+    "gen" "import gen.sl\nword l1 \"one\" ct-diagnostic-note 1 gen_yield \"two\" ct-diagnostic-note 2 gen_yield end compile-only
+word start &l1 gen_new dup gen_next drop puti dup gen_next drop puti gen_free cr end compile-only\ncompile-time start\nword main 0 end\n" "--check" build
+    code 0 assert=
+    out "12\n" assert-str=
+    err "note[ct-note-raised]: one" assert-contains
+    err "note[ct-note-raised]: two" assert-contains
+end
+
+#loop-src [*] -> [*, addr | len]
+# A program with three loops: one that adds source and counts, one that
+# only looks, one that stops at its first message.
+word loop-src
+    "import metaprogram.sl
+word my-build
+    \"started\" puts 0
+    let n in
+        while compiler-next-message do
+            n 1 + n!
+            let e in
+                e event-name \"program.parsed\" string-equal? if
+                    \"answer\" ct-definition-exists? not if \"word answer 42 end\" ct-program-add-source end
+                end
+                e event-name \"program.built\" string-equal? if e \"kind\" event-payload-get drop puts end
+            end
+        end
+        n puti \" messages\" puts
+    end
+end compile-only
+word look while compiler-next-message do event-name puts end end compile-only
+word once compiler-next-message drop drop \"once\" puts end compile-only
+compiler-loop my-build\ncompiler-loop look\ncompiler-loop once
+word main answer puti cr 0 end\n"
+end
+
+test "compiler-loop: the events in one loop"
+    "loop" loop-src "-o loop" build
+    code 0 assert=
+    out "started\nprogram.parsed\nonce\nprogram.parsed\nprogram.checked\nprogram.emitted\n[info] built loop\nexe\n5 messages\nprogram.built\n" assert-str=
+    "loop" exe
+    out "42\n" assert-str=
+end
+
+test "compiler-loop: the last message of a check and of an assembly"
+    "check" loop-src "--check" build
+    code 0 assert=
+    out "started\nprogram.parsed\nonce\nprogram.parsed\n3 messages\nprogram.checked\n" assert-str=
+    "asm" loop-src "--emit-asm -o asm.asm" build
+    code 0 assert=
+    out "program.checked\n4 messages\nprogram.emitted\n" assert-contains
+end
+
+test "compiler-loop: errors"
+    "lost" "import metaprogram.sl\ncompiler-loop nothing\nword main 0 end\n" "--check" build
+    code 1 assert=
+    err "nothing" assert-contains
+    "bad" "import metaprogram.sl\nword b compiler-next-message drop drop \"stop here\" ct-diagnostic-error end compile-only\ncompiler-loop b\nword main 0 end\n" "--check" build
+    code 1 assert=
+    err "stop here" assert-contains
+end

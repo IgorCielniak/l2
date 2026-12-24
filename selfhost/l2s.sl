@@ -35373,9 +35373,10 @@ word b-set-token-hook
             end
             # (the definition it names now: a later one of the name is
             # not it, as the Python compiler's and l2c's)
+            # (after the copy kept of the hooks as they were, which has it)
+            rw-hook-changed
             tg-bound e @ !
         end
-        rw-hook-changed
         tok-hook h @ !
         # (a registration of its own, after those before it)
         hk-next hk-next @ 1 + ! tg-id hk-next @ !

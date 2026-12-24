@@ -57,7 +57,19 @@ end
 
 #strbuf_new [* | capacity] -> [* | sb]
 # A new, empty buffer with room for `capacity` bytes (at least 16).
-word strbuf_new 0 strbuf_new_in end
+word strbuf_new
+    16 max
+    with cap in
+        32 halloc
+        dup 0 == if "strbuf: out of memory" die end
+        cap @ blk_alloc
+        dup 0 == if "strbuf: out of memory" die end
+        over swap !
+        dup 8 + 0 !
+        dup 16 + cap @ !
+        dup 24 + 0 !
+    end
+end
 
 #strbuf_allocator [* | sb] -> [* | A]
 # The allocator the buffer's memory comes from (0: blk.sl's).
@@ -66,6 +78,10 @@ word strbuf_allocator 24 + @ end
 #strbuf_free [* | sb] -> [*]
 # Frees the buffer and its contents.
 word strbuf_free
+    dup 24 + @ 0 == if
+        dup strbuf_data over strbuf_cap blk_free
+        hfree ret
+    end
     dup strbuf_allocator over dup strbuf_data swap strbuf_cap a_free
     dup strbuf_allocator swap 32 a_free
 end

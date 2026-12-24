@@ -40,7 +40,14 @@ end
 #pq_new [*] -> [* | pq]
 # A new, empty queue with room for 8 entries (it grows as needed); free
 # it with pq_free.
-word pq_new 0 pq_new_in end
+word pq_new
+    40 halloc
+    dup 8 24 * blk_alloc !
+    dup 8 + 0 !
+    dup 16 + 8 !
+    dup 24 + 0 !
+    dup 32 + 0 !
+end
 
 #pq_allocator [* | pq] -> [* | A]
 # The allocator the queue's memory comes from (0: blk.sl's).
@@ -49,6 +56,10 @@ word pq_allocator 32 + @ end
 #pq_free [* | pq] -> [*]
 # Frees the queue and its entries.
 word pq_free
+    dup 32 + @ 0 == if
+        dup @ over 16 + @ 24 * blk_free
+        hfree ret
+    end
     dup pq_allocator over dup @ swap 16 + @ 24 * a_free
     dup pq_allocator swap 40 a_free
 end

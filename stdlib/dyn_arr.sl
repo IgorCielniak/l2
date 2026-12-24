@@ -45,7 +45,15 @@ end
 
 #da_new [* | cap] -> [* | arr]
 # Create a new array with given initial capacity (minimum 1)
-word da_new 0 da_new_in end
+word da_new
+    dup 1 < if drop 1 end
+    dup 8 * 32 + blk_alloc
+    dup 0 !
+    over over 8 + swap !
+    dup 32 + over 16 + swap !
+    dup 24 + 0 !
+    nip
+end
 
 #da_len [* | arr] -> [* | len]
 # The number of elements in the array.
@@ -62,7 +70,10 @@ word da_data 16 + @ end
 #da_free [* | arr] -> [*]
 # Frees the array: its header and elements, sized by its capacity.
 word da_free
-    dup da_allocator swap dup da_cap 8 * 32 + a_free
+    dup 24 + @ if
+        dup da_allocator swap dup da_cap 8 * 32 + a_free ret
+    end
+    dup da_cap 8 * 32 + blk_free
 end
 
 #da_allocator [* | arr] -> [* | A]

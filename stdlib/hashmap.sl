@@ -86,7 +86,12 @@ end
 
 #hm_new [* | cap_hint] -> [* | hm]
 # Create a new hash map. Capacity is rounded up to next power of 2 (min 8).
-word hm_new 0 hm_new_in end
+word hm_new
+    dup 8 < if drop 8 end
+    1 while 2dup swap < do 2 * end nip
+    56 halloc dup 56 memzero
+    over 17 * blk_alloc0 rot __hm_set_arrays
+end
 
 #hm_allocator [* | hm] -> [* | A]
 # The allocator the map's memory comes from (0: blk.sl's).
@@ -95,6 +100,10 @@ word hm_allocator 48 + @ end
 #hm_free [* | hm] -> [*]
 # Free a hash map and all its internal buffers.
 word hm_free
+    dup 48 + @ 0 == if
+        dup hm_keys over hm_cap 17 * blk_free
+        hfree ret
+    end
     dup hm_allocator over dup hm_keys swap hm_cap 17 * a_free
     dup hm_allocator swap 56 a_free
 end

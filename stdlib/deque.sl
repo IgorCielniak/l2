@@ -58,7 +58,18 @@ end
 #dq_new [* | cap_hint] -> [* | dq]
 # An empty deque with room for cap_hint cells (rounded up to a power of
 # two, at least 8).
-word dq_new 0 dq_new_in end
+word dq_new
+    8 max
+    1 while 2dup swap < do 2 * end nip
+    with cap in
+        40 halloc
+        dup cap @ 8 * blk_alloc !
+        dup 8 + cap @ !
+        dup 16 + 0 !
+        dup 24 + 0 !
+        dup 32 + 0 !
+    end
+end
 
 #dq_allocator [* | dq] -> [* | A]
 # The allocator the deque's memory comes from (0: blk.sl's).
@@ -67,6 +78,10 @@ word dq_allocator 32 + @ end
 #dq_free [* | dq] -> [*]
 # Frees the deque and its buffer.
 word dq_free
+    dup 32 + @ 0 == if
+        dup @ over 8 + @ 8 * blk_free
+        hfree ret
+    end
     dup dq_allocator over dup @ swap 8 + @ 8 * a_free
     dup dq_allocator swap 40 a_free
 end

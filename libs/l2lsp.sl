@@ -595,6 +595,25 @@ word __ll_embed
     end
 end
 
+#__ll_kind? [*, file | i] -> [* | flag]
+# Whether token i is the `kind` of `kind NAME BASE` or `kind NAME (...)`,
+# at a line's start (a program's own word may have the name).
+word __ll_kind?
+    let f i in
+        f i __ll_tok_kind LK_WORD == if f i __ll_tok_text "kind" streq else 0 end not if 0 ret end
+        f _ll_ftoks i 2 ll_tok
+        let line in
+            i 0 > if f _ll_ftoks i 1 - 2 ll_tok line == if 0 ret end end
+            f i __ll_next
+            let j in
+                f j __ll_next f _ll_ftoks ll_ntoks >= if 0 ret end
+                f j __ll_tok_kind LK_WORD ==
+                f _ll_ftoks f j __ll_next 2 ll_tok line == and
+            end
+        end
+    end
+end
+
 #__ll_ident? [*, addr | len] -> [* | flag]
 # Whether the text is a name as enum.sl's forms take it (letters, digits
 # and _, not a digit first).
@@ -826,6 +845,7 @@ word __ll_scan
                         ta tn "macro" streq if pa pn f i LD_MACRO __ll_simple end
                         ta tn "const" streq if pa pn f i LD_CONST __ll_simple end
                         f i __ll_embed? if pa pn f i __ll_embed end
+                        f i __ll_kind? if pa pn f i LD_STRUCT __ll_simple end
                         ta tn "global" streq ta tn "sized_global" streq or if pa pn f i LD_GLOBAL __ll_simple end
                         ta tn "extern" streq if pa pn f i __ll_extern end
                         ta tn "callback" streq if pa pn f i __ll_callback end
@@ -1581,7 +1601,7 @@ global ls_seq           # the temporary copies' count
 #__ls_keywords [*] -> [* | sl]
 # The keywords (a new string list).
 word __ls_keywords
-    "word end inline :asm macro const embed extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope in ret exit static-assert global sized_global"
+    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope in ret exit static-assert global sized_global"
     split_ws
 end
 
@@ -2114,6 +2134,7 @@ word ls_completion
             "defer" "defer\n    $0\nend" __ls_snippet
             "arena-scope" "arena-scope\n    $0\nend" __ls_snippet
             "static-assert" "static-assert $1 \"${2:message}\" end$0" __ls_snippet
+            "kind" "kind ${1:Name} ${2:int}$0" __ls_snippet
             "embed" "embed ${1:NAME} \"${2:path}\"$0" __ls_snippet
             "match" "match\n    $0\nend" __ls_snippet
             "enum" "enum ${1:Name} $0 end" __ls_snippet

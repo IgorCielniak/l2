@@ -54,6 +54,7 @@ module.exports = grammar({
       $.variant_definition,
       $.const_declaration,
       $.embed_declaration,
+      $.kind_declaration,
       $.import_statement,
       $.cimport_statement,
       $.extern_declaration,
@@ -172,6 +173,13 @@ module.exports = grammar({
       'const',
       field('name', $.word),
       field('value', choice($.number, $.string, $.char, $.word, $.word_pointer)),
+    ),
+
+    // kind NAME BASE, kind NAME (K1 K2 ...)
+    kind_declaration: $ => seq(
+      'kind',
+      field('name', $.word),
+      field('base', choice($.word, seq('(', repeat1($.word), ')'))),
     ),
 
     // embed NAME "path"

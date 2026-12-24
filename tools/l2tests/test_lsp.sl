@@ -296,6 +296,20 @@ test "with and let names in hover and completion"
     "{\"label\":\"a\",\"kind\":6," assert-not-contains
 end
 
+test "kinds: hover, definition and the document's symbols"
+    begin-session
+    "ws/kinds.sl" "import stdlib.sl\nkind Fd int\nkind Span (ptr int)\n#w [*, fd:Fd | s:Span] -> [*]\nword w drop drop drop end\nword v let kind x in kind x + end 3 as Fd w end\n" write-scratch 2drop
+    "kinds.sl" open-doc
+    2 "textDocument/definition" "kinds.sl" 5 40 at request
+    3 "textDocument/documentSymbol" "{\"textDocument\":" "kinds.sl" doc str_cat "}" str_cat request
+    end-session
+    2 result "\"line\":1,\"character\":5" assert-contains
+    3 result
+    2dup "\"name\":\"Fd\"" assert-contains
+    2dup "\"name\":\"Span\"" assert-contains
+    "\"name\":\"x\"" assert-not-contains
+end
+
 # enum.sl's forms: their types and members, a word named as a form is none.
 test "enums, bit sets and variants"
     begin-session

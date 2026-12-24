@@ -184,6 +184,13 @@
     ],
     "description": "A type of several cases, each with its fields (enum.sl)"
   },
+  "kind": {
+    "prefix": "kind",
+    "body": [
+      "kind ${1:Name} ${2:int}"
+    ],
+    "description": "A kind of its own over another, or a tuple: kind NAME (K1 K2 ...)"
+  },
   "embed": {
     "prefix": "embed",
     "body": [

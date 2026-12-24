@@ -477,6 +477,18 @@
           }
         },
         {
+          "comment": "kind NAME BASE, kind NAME (K1 K2 ...)",
+          "match": "^\\s*(kind)\\s+([^\\s()\\[\\]{};,#\\\"'`]+)(?=\\s+[(A-Za-z_])",
+          "captures": {
+            "1": {
+              "name": "storage.type.kind.l2"
+            },
+            "2": {
+              "name": "entity.name.type.kind.l2"
+            }
+          }
+        },
+        {
           "comment": "embed NAME \"path\"",
           "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(embed)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)(?=\\s+\")",
           "captures": {

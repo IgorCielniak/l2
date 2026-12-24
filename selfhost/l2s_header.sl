@@ -292,7 +292,7 @@ end
 
 #hd-sr-kind [* | struct] -> [* | kind:int]
 # The kind of the struct's name (-1: none).
-word hd-sr-kind sr-ent dup @ swap 8 + @ kd-find end
+word hd-sr-kind sr-ent dup StructRec.name@ swap StructRec.name_len@ kd-find end
 
 #hd-struct [* | kind:int] -> [* | struct:StructRec]
 # The record of the struct the kind points to (0: it is a variant, whose

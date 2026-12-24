@@ -40519,14 +40519,9 @@ end
 # ---- Expansion frames
 #
 # The texts expansions gave (a macro's output, a rewrite's, the tokens a
-# token hook injected) are regions, each with its frame (96 bytes: start,
-# end, the kind's text, the name's, the token that called it, the macro's
-# entry (0: none), its tokens' template (-1 each token's own: the token
-# it was emitted as, or the text it was copied from; -2 the text at the
-# last cell, copied; else the address read for all), and the region it is
-# a part of (a macro's output a running macro's body added to its own;
-# 0: none).  A token's chain is its template's, then the frames of the
-# text it was read in (outermost first), as l2c's tokens keep theirs.
+# token hook injected) are regions (Region), each with its frame.  A
+# token's chain is its template's, then the frames of the text it was read
+# in (outermost first), as l2c's tokens keep theirs.
 
 inline :asm xr-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ea0] } ;    # the regions (by 4096)
 inline :asm xr-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ea8] } ;    # how many (numbered from 1)
@@ -40541,7 +40536,7 @@ inline :asm xp-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ee8] } ;
 inline :asm xp-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ef0] } ;    # places in the text emitted (64 bytes each: start, end, entry,
        # the token that called it, template, the text copied)
 
-#xr-at [* | n:int] -> [* | addr:ptr]
+#xr-at [* | n:int] -> [* | region:Region]
 # The n-th region.
 word xr-at
     with n in
@@ -40552,8 +40547,8 @@ word xr-at
             "l2s keeps at most 268435456 expansions" l2s-die
         end
         xr-tab @ n @ 12 shr 8 * +
-        dup @ 0 == if 4096 96 * zero-pages over swap ! end
-        @ n @ 4095 band 96 * +
+        dup @ 0 == if 4096 Region.size * zero-pages over swap ! end
+        @ n @ 4095 band Region.[]
     end
 end
 
@@ -40614,7 +40609,7 @@ word xr-macro
     end
 end
 
-#xr-find [* | addr:ptr] -> [* | region]
+#xr-find [* | addr:ptr] -> [* | region:Region]
 # The latest region with the address in it (0: none).
 word xr-find
     xr-n @
@@ -61892,7 +61887,7 @@ word rc-begin
     end
 end
 
-#rc-rec [* | entry] -> [* | rec]
+#rc-rec [* | entry:Entry] -> [* | rec:CodeOps]
 # Where the definition's ops are kept.
 word rc-rec
     dict - 128 /

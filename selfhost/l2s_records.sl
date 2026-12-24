@@ -230,6 +230,39 @@ struct Local
     field kind_id int       # and the kind (-1: none)
 end
 
+# A part of the text read that is an expansion's (xr-tab, numbered from 1).
+struct Region
+    field start ptr
+    field end ptr
+    field kind ptr          # "macro", "token-hook", a rule's stage
+    field kind_len int
+    field name ptr          # the macro's, the hook's, the rule's
+    field name_len int
+    field trig ptr          # the token that called it
+    field trig_len int
+    field entry Entry*      # the macro (0: a rule's or a hook's)
+    field template 8        # its tokens' template: -1 each token's own (the token it
+                            # was emitted as, or the text it was copied from), -2
+                            # the text at copied, else the address read for all
+    field parent Region*    # the region it is a part of (a macro's output a running
+                            # macro's body added to its own; 0: none)
+    field copied ptr
+end
+
+# An op of a definition's code (rc-ops, see Runtime bodies as ops).
+struct CodeOp
+    field kind int
+    field x 8               # by kind
+    field y 8
+    field z 8
+end
+
+# A definition's (rc-rec, by entry).
+struct CodeOps
+    field at CodeOp*
+    field count int
+end
+
 # ---- Compile-time values
 
 # A value: its kind (0 an integer, 1 a string, 2 a list, 3 a token, 4 Syntax,

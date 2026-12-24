@@ -2924,6 +2924,10 @@ word ir_call
                 cv @ 48 + word_ @ 120 + @ !
             else
                 cv @ 24 + b @ @ word_ @ @ c-emit_word_label !
+                # an :asm word called: the registers its text writes
+                word_ @ 120 + @ if word_ @ 112 + @ not else 0 end if
+                    cv @ 48 + word_ @ 120 + @ !
+                end
             end
         end
         i_4 0 !
@@ -11370,6 +11374,10 @@ word ir_asm_text_clobbers
             known @ not if fp__ @ "cmov" drop 4 c-strncmp 0 == if 1 else fp__ @ "set" drop 3 c-strncmp 0 == if mn @ 3 u> else 0 end end else 0 end if
                 known 1 !
             end
+            # the direction flag (for rep movsb copying down) is no register
+            known @ not if fp__ @ "cld" drop c-strcmp 0 == if 1 else fp__ @ "std" drop c-strcmp 0 == end else 0 end if
+                known 1 !
+            end
             known @ not if called @ 0 != else 0 end if rep @ not else 0 end if
                 fp__ @ "ret" drop c-strcmp 0 == if 1 else fp__ @ "push" drop c-strcmp 0 == end if 1 else fp__ @ "pop" drop c-strcmp 0 == end if
                     known 1 !
@@ -14832,7 +14840,7 @@ word ir_tail_call
         end
         c blk @ 32 + @ i @ 1 - 3 shl + @ !
         call_ b @ 8 + @ c @ 120 * + !
-        call_ @ ci32@ 30 == if call_ @ 48 + @ not else 0 end if call_ @ 88 + @ not else 0 end if call_ @ 40 + @ not else 0 end if L @ 128 + @ not else 0 end if nres @ not else 0 end if blk @ 144 + @ not else 0 end if blk @ 128 + ci32@ 0 == else 0 end if blk @ 160 + c@ 0 != else 0 end if
+        call_ @ ci32@ 30 == if call_ @ 48 + @ not call_ @ 24 + @ 0 != or else 0 end if call_ @ 88 + @ not else 0 end if call_ @ 40 + @ not else 0 end if L @ 128 + @ not else 0 end if nres @ not else 0 end if blk @ 144 + @ not else 0 end if blk @ 128 + ci32@ 0 == else 0 end if blk @ 160 + c@ 0 != else 0 end if
             c @ ret
         end
         call_ @ ci32@ 36 == if L @ 128 + @ 0 != else 0 end if blk @ 164 + ci32@ not else 0 end if nres @ call_ @ 16 + @ == else 0 end if blk @ 144 + @ sx32 call_ @ 16 + @ == else 0 end if

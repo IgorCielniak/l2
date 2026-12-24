@@ -265,6 +265,25 @@ word main 5 check puti cr -1 check puti cr 0 end
     end
 end
 
+test "-O3: a register an :asm word called does not write is kept across the call"
+    "am.sl" "import stdlib.sl
+word f
+    with a n in
+        0 n @ for a @ r@ + a @ 1 + 3 memmove a @ r@ + c@ + end
+    end
+end noinline
+word main 16 alloc dup 16 0 memset dup 10 f puti cr 16 free 0 end
+" write-scratch
+    with src srcn in
+        src @ srcn @ "am" scratch-path "-O3" compile
+        "am" scratch-path cmd_new run
+        out "0\n" assert-str=
+        src @ srcn @ "am.asm" scratch-path "-O3 --emit-asm" compile
+        "am.asm" read-scratch "wr_f" "w_main:" body
+        "call w_memmove\n    mov rcx, [r13 + 0]\n    add r13, 8\n    mov rax, [r12 + 0]\n    movzx rsi, byte [r10" assert-contains
+    end
+end
+
 const GLOBALS "import stdlib.sl
 import gvars.sl
 global g1

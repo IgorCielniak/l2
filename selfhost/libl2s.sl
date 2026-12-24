@@ -1826,58 +1826,6 @@ word libksasm
     end
 end
 
-#libcli [*, argc | argv] -> [* | status]
-# l2_cli's: l2s's command line run on the arguments (argv[0] the
-# program's name), in a child process, as the l2s program would; its exit
-# status (128 and the signal: killed by one).  The child's argv is a copy
-# with the environment after it, as a program's: l2s reads it there.
-word libcli
-    with n av in
-        n @ 1 < av @ 0 == or if 1 ret end
-        # (nothing of the library's set up: the child's l2s sets up its own)
-        "environ" drop c-dlsym dup if @ end
-        with env in
-            0 env @ if begin env @ over 8 * + @ 0 == if break end 1 + again end
-            with ec in
-                0 n @ ec @ + 3 + 8 * 3 0x22 -1 0 syscall.mmap
-                dup 0 < if drop 1 ret end
-                with arr in
-                    n @ for arr @ r@ 1 - 8 * + av @ r@ 1 - 8 * + @ ! end
-                    arr @ n @ 8 * + 0 !
-                    ec @ for arr @ n @ r@ + 8 * + env @ r@ 1 - 8 * + @ ! end
-                    arr @ n @ ec @ + 1 + 8 * + 0 !
-                    # (the host's buffered output written first)
-                    "fflush" drop c-dlsym dup if 0 swap c-call1 end drop
-                    syscall.fork
-                    dup 0 == if
-                        drop
-                        lib-unguard
-                        n @ set-argc arr @ set-argv
-                        main exit
-                    end
-                    dup 0 < if drop 1 ret end
-                    # (the status in the array's last cell)
-                    arr @ n @ ec @ + 2 + 8 * +
-                    with pid st in
-                        st @ 0 !
-                        begin
-                            pid @ st @ 0 0 syscall.wait4
-                            dup -4 != if
-                                0 < if 1 ret end
-                                break
-                            end
-                            drop
-                        again
-                        st @ @
-                        arr @ n @ ec @ + 3 + 8 * syscall.munmap drop
-                        dup 0x7f band 0 == if 8 shr 0xff band else 0x7f band 128 + end
-                    end
-                end
-            end
-        end
-    end
-end
-
 #set-argv [* | addr] -> [*]
 # The argument array argv gives.
 :asm set-argv {
@@ -2942,31 +2890,12 @@ section .text
 }
 ;
 
-# l2_cli, which runs l2s's whole command line: only in a library that is
+# l2_cli, which runs l2s's whole command line, and the builds that run it on
+# sources in memory (libl2s_build.sl): only in a library that is
 # asked for it (-D L2S_CLI: build/libl2s.so and libl2s-full.a), as
 # --library-dce keeps what the entries reach and this one reaches all of
 # l2s.  Without it (build/libl2s.a, linked into every program with an eval)
 # the library is the compiler alone.
 ifdef L2S_CLI
-preserve :asm lib-c-cli {
-    ret
-
-; l2_cli (argc, argv): l2s's command line, its exit status
-global l2_cli:function
-l2_cli:
-    mov rdx, rsi
-    movsxd rsi, edi
-    lea rdi, [rel w_libcli]
-    mov r8d, 2
-    call l2s_cword
-    ret
-
-section .data
-lib_own_cli:
-    dq lib_own_l2_cli, 6, l2_cli
-    dq 0
-lib_own_l2_cli: db "l2_cli"
-section .text
-}
-;
+import libl2s_build.sl
 endif

@@ -47,6 +47,76 @@ extern "C" {
  */
 int l2_cli(int argc, char **argv);
 
+/*
+ * Builds: the compiler run on sources in memory, its diagnostics handed
+ * over as structs.  Like l2_cli, in libl2.so and libl2s-full.a only.
+ *
+ *   l2_build *b = l2_build_new();
+ *   l2_build_source(b, "main.sl", text, -1);   the program
+ *   l2_build_source(b, "util.sl", util, -1);   what it imports by that name
+ *   l2_build_option(b, "-O2");
+ *   l2_build_option(b, "-o"); l2_build_option(b, "app");
+ *   if (l2_build_run(b) != 0) {
+ *       l2_diagnostic d;
+ *       for (int i = 0; l2_build_diag(b, i, &d); i++)
+ *           printf("%s:%ld: %s\n", d.path, d.line, d.message);
+ *   }
+ *   l2_build_free(b);
+ *
+ *   l2_build_new()          a build of nothing yet
+ *   l2_build_option(b, s)   one argument of l2s's command line ("-o" and its
+ *                           value are two)
+ *   l2_build_source(b, name, text, len)
+ *                           a source: the first is the program, the others
+ *                           are read in place of the files of their names
+ *                           (a relative name is one in the current
+ *                           directory).  The text is copied; len -1: up to
+ *                           its NUL.  text NULL: the file itself.
+ *   l2_build_set_timeout(b, ms)
+ *                           a run that takes longer is killed (0, the
+ *                           default: none is)
+ *   l2_build_run(b)         compiles: l2s's exit status (0: no error), 128
+ *                           and the signal's number when it crashed, -1 when
+ *                           it could not be started, -2 when its time was up
+ *   l2_build_diag_count(b)  how many diagnostics the last run gave
+ *   l2_build_diag(b, i, &d) the one of number i (from 0): 1, or 0 when there
+ *                           is none
+ *   l2_build_output(b, &len)
+ *                           what else the run wrote (with --emit-asm -o -
+ *                           the assembly, output of compile-time code), a C
+ *                           string; len may be NULL
+ *   l2_build_free(b)        the build goes (NULL is fine)
+ *
+ * The strings stay valid until the build's next run or its end.  A build can
+ * run again, with more options and sources.
+ *
+ * The compile runs in a child process: a crash, an exit or an endless loop
+ * in the program's compile-time code does not reach the host, nor do the
+ * host's evals reach the compile.  Compile-time code runs with the host's
+ * rights: this is no sandbox.  l2_build_run waits for the child, and evals
+ * and builds of other threads wait for it.
+ */
+typedef struct l2_build l2_build;
+typedef struct {
+	const char *severity;   /* "error", "warning", ... */
+	const char *code;       /* "emission-unknown-word"; "" when it has none */
+	const char *message;
+	const char *path;       /* NULL: of no place */
+	const char *json;       /* all of it, as --diagnostics-format json writes it */
+	int64_t line;           /* from 1 */
+	int64_t column;
+	int64_t length;
+} l2_diagnostic;
+l2_build *l2_build_new(void);
+int l2_build_option(l2_build *b, const char *option);
+int l2_build_source(l2_build *b, const char *name, const char *text, long len);
+void l2_build_set_timeout(l2_build *b, int ms);
+int l2_build_run(l2_build *b);
+int l2_build_diag_count(l2_build *b);
+int l2_build_diag(l2_build *b, int i, l2_diagnostic *out);
+const char *l2_build_output(l2_build *b, long *len);
+void l2_build_free(l2_build *b);
+
 typedef enum {
 	L2_EVAL_STATUS_OK = 0,
 	L2_EVAL_STATUS_ERROR = 1

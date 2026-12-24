@@ -2043,7 +2043,7 @@ word ir_inline_limit
     "ir_inline_hot" drop ir_pass_off if 2drop 64 ret end
     pgo-load
     pgo-def-share 100 * g_ir_pgo_n @ < if drop 64 ret end
-    16 pgo-count 200 * g_ir_pgo_n @ < if 64 else 256 end
+    16 pgo-count 200 * g_ir_pgo_n @ < if 64 else 160 end
 end
 
 #ir_flatten [*, b, body, out_, stack, depth | suffix] -> [* | r]
@@ -18112,7 +18112,7 @@ word ir_all_cold?
 end
 
 #ir_cold_last [* | b] -> [*]
-# --profile-use: in a word the program was found in, the blocks it was
+# --profile-layout: in a word the program was found in, the blocks it was
 # never found in (g_ir_cold) written after the others, so that those run on
 # into each other. A block is one when it was sure to have samples had it
 # run as often as the word's others: 8 of them, by its size and the samples a
@@ -18122,7 +18122,8 @@ end
 word ir_cold_last
     0 0 0 0 0 0 0 0
     with b i nb n sum bi keep heat round in
-        opt-pgo @ 0 == if ret end
+        opt-pgo @ dup 0 == if drop ret end
+        16 + @ 0 == if ret end
         nb b @ 64 + @ !
         nb @ 3 < if ret end
         while i @ nb @ < do

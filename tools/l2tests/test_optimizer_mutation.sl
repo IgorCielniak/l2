@@ -486,7 +486,7 @@ word ir-build
             "--temp-dir" cmd_arg dir dirn cmd_arg
             "L2_IR_OFF" cmd_unset_env "L2_IR_VERIFY" "1" cmd_env
             pn if "L2_IR_OFF" p pn cmd_env end
-            s sn path_stem PROFILED streq if "--profile-use" cmd_arg key 100 % profile-path cmd_arg end
+            s sn path_stem PROFILED streq if "--profile-layout" cmd_arg "--profile-use" cmd_arg key 100 % profile-path cmd_arg end
             run
             code 0 != if "" "build failed:\n" out+err str_cat 0 ret end
             dir dirn "/" str_cat s sn path_stem str_cat ".asm" str_cat file_read not if 2drop "" end

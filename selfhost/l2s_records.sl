@@ -665,7 +665,7 @@ end
 
 # Where a token compile-time code emitted is from (so-ob, eo-tab, ao-tab).
 struct Origin
-    field at ptr            # its address (ao), or its offset in the text (so, eo)
+    field at 8              # its address (ao), or its offset in the text (so, eo)
     field kind int          # 0 a token value, 1 text copied from a source
     field from ptr          # the TokenValue, or the text's address
     field len int

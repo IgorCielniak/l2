@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `str>float` reads a number of up to 18 digits (below 2^53, with a power of ten up to 22) with one operation on doubles in place of big integers: `12.3` took 2.7 us, a program reading 2 million such lines 6.0 s and now 0.7 s. The results are the same bits.
 - A call of a `pure` word whose arguments are literals is made at compile time when the word has a `for` loop too (`36 6 power` is `2176782336`): such a word was always called.
 - The documentation has a map, docs/README.md. The language reference is a folder of chapters, docs/reference/, each to be read alone; the compile-time reference is its chapter compile_time_api.md; the Q&A and the philosophy are docs/faq.md and docs/philosophy.md. `./build.sh install` installs all of docs/, `l2 docs` reads the chapters, and test_docs_links checks every link.
 - Fixed: an `as` right after a checkpoint (`#: [* | n:Cents]` and then `as int`) changed the kind the checkpoint saw: it warned where it held, and said nothing where it did not. The kind warnings write "a User", not "an User".

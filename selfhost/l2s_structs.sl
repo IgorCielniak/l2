@@ -232,7 +232,7 @@ word sf-type
         let k in
             k 0 >= if
                 # (a variant's record is not in the struct: its address is)
-                k kd-ent 48 + @ dup if 1 - dup pm-variant? not if dup sr-ent StructRec.bytes@ 0 rot 1 1 ret end end drop
+                k kd-ent Kind.struct@ dup if 1 - dup pm-variant? not if dup sr-ent StructRec.bytes@ 0 rot 1 1 ret end end drop
                 k kd-cells 1 == if 8 1 -1 1 1 ret end
             end
         end
@@ -631,7 +631,7 @@ global let-nst          # the let names of the open blocks that have a struct's 
 # A let name of that kind was made.
 word lf-kind
     dup 0 < if drop ret end
-    kd-ent 48 + @
+    kd-ent Kind.struct@
     let s in s if s 1 - sr-ent 1 StructRec.letname! let-nst let-nst @ 1 + ! end end
 end
 

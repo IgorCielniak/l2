@@ -8142,7 +8142,7 @@ word src-plain?
                         c ':' == p w - 3 <= and if
                             w p 1 + over - ":asm" s= if
                                 p 1 + e plain-asm-end
-                                dup 0 == if ret end
+                                dup 0 == if drop 0 ret end
                                 1 - p!
                             elif w p 1 + over - ":py" s= if
                                 0 ret

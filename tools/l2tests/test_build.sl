@@ -85,7 +85,7 @@ test "diagnostics as records, the artifact and the times"
         c compilation-warnings 2 assert=
         c compilation-errors 0 assert=
         c diag-lines
-        "warning warning-idiom w.sl:3:13 3 0 0 `dup drop` does nothing\nwarning warning-unused w.sl:3:1 4 0 0 'unused' is never used\n"
+        "warning warning-unused w.sl:3:1 4 0 0 'unused' is never used\nwarning warning-idiom w.sl:3:13 3 0 0 `dup drop` does nothing\n"
         assert-str=
         c 0 compilation-diagnostic diagnostic-path "w.sl" scratch-path assert-str=
         c compilation-log "" assert-str=

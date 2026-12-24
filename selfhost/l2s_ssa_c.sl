@@ -5,7 +5,7 @@
 # L2, kept in the C-like shape it was first translated in from the retired
 # l2c; selfhost/l2s_ssa.sl gives it its C world.
 
-# -- the globals (9232 bytes)
+# -- the globals (9304 bytes)
 inline word emit_inline_ops cglob @ 0 + end
 inline word emit_tail_calls cglob @ 8 + end
 inline word emit_no_string_dedup cglob @ 16 + end
@@ -87,7 +87,8 @@ inline word g_ir_off_read cglob @ 9024 + end
 inline word g_ir_off cglob @ 9032 + end
 # (--annotate-asm: the table of places (l2s's places of the ops values
 # are made for) and its room, the number of the one the values being made
-# get, the last one written, whether the notes are made; the working
+# get, the last one written, whether the values' places are kept (1: for
+# the notes, 2: for --profile-use); the working
 # directory read once; the place of the line text read last: its file,
 # line and address; the note to write before the next code; the places
 # in the table)
@@ -119,6 +120,19 @@ inline word g_ir_jt_min cglob @ 9168 + end
 inline word g_ir_pure_keep cglob @ 9176 + end
 inline word g_ir_pure_kept cglob @ 9184 + end
 inline word g_ir_pure_won cglob @ 9208 + end
+# (--profile-use: the files' lines' keys, the records of the lines with
+# samples (a hash table and its size), how many samples, the cold blocks of
+# the word being written (a flag each, 0: none))
+inline word g_ir_pk cglob @ 9240 + end
+inline word g_ir_pgo cglob @ 9248 + end
+inline word g_ir_pgo_cap cglob @ 9256 + end
+inline word g_ir_pgo_n cglob @ 9264 + end
+inline word g_ir_cold cglob @ 9272 + end
+# (--o3-fallbacks: why the form did not take the word written last (0: it
+# did), how many words were to go through it and how many did not)
+inline word g_ir_why cglob @ 9280 + end
+inline word g_ir_ntried cglob @ 9288 + end
+inline word g_ir_nleft cglob @ 9296 + end
 inline word ir_reg_name_bit__regs cglob @ 5928 + end
 inline word ir_asm_text_clobbers__plain cglob @ 6408 + end
 inline word ir_asm_text_clobbers__implicit cglob @ 6824 + end
@@ -173,7 +187,7 @@ inline word Word.l2s_entry 184 end
 inline word Word.l2s_refused 192 end
 inline word Word.returns_twice 200 end
 inline word Word.noreturn 208 end
-inline word Definition.size 192 end
+inline word Definition.size 200 end
 inline word Definition.name 0 end
 inline word Definition.body 8 end
 inline word Definition.immediate 32 end
@@ -187,6 +201,7 @@ inline word Definition.fx 88 end
 inline word Definition.gotos 152 end
 inline word Definition.l2s_entry 176 end
 inline word Definition.l2s_refused 184 end
+inline word Definition.l2s_share 192 end      # its samples plus 1 (see pgo-def-share)
 inline word AsmDefinition.size 256 end
 inline word AsmDefinition.name 0 end
 inline word AsmDefinition.body 8 end
@@ -266,7 +281,7 @@ inline word Fx.net 8 end
 inline word Fx.needs 16 end
 
 word cglob-init
-    cglob 9232 halloc dup 9232 0 fill-bytes !
+    cglob 9304 halloc dup 9304 0 fill-bytes !
     sc_bodies "mov rax, [r12]\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 16 + "add r12, 8" drop ! sc_bodies 24 + 1 ! sc_bodies 32 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov [r12], rbx\nmov [r12 + 8], rax" drop ! sc_bodies 40 + 2 ! sc_bodies 48 + "mov rax, [r12 + 8]\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 56 + 3 ! sc_bodies 64 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov [r12], rcx\nmov [r12 + 8], rax\nmov [r12 + 16], rbx" drop ! sc_bodies 72 + 4 ! sc_bodies 80 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov [r12], rbx\nmov [r12 + 8], rcx\nmov [r12 + 16], rax" drop ! sc_bodies 88 + 5 ! sc_bodies 96 + "mov rax, [r12]\nadd r12, 8\nmov [r12], rax" drop ! sc_bodies 104 + 6 ! sc_bodies 112 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nsub r12, 8\nmov [r12], rax\nmov [r12 + 8], rbx\nmov [r12 + 16], rax" drop ! sc_bodies 120 + 7 ! sc_bodies 128 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nsub r12, 8\nmov [r12], rbx\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 136 + 8 ! sc_bodies 144 + "add r12, 16" drop ! sc_bodies 152 + 9 ! sc_bodies 160 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov rdx, [r12 + 24]\nmov [r12], rcx\nmov [r12 + 8], rdx\nmov [r12 + 16], rax\nmov [r12 + 24], rbx" drop ! sc_bodies 168 + 10 ! sc_bodies 176 + "mov rax, [r12 + 16]\nmov rbx, [r12 + 24]\nsub r12, 8\nmov [r12], rbx\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 184 + 11 ! sc_bodies 192 + "mov rax, [r12]\nadd r12, 8\nadd qword [r12], rax" drop ! sc_bodies 200 + 12 ! sc_bodies 208 + "mov rax, [r12]\nadd r12, 8\nsub qword [r12], rax" drop ! sc_bodies 216 + 13 ! sc_bodies 224 + "mov rax, [r12]\nadd r12, 8\nimul qword [r12]\nmov [r12], rax" drop ! sc_bodies 232 + 14 ! sc_bodies 240 + "mov rax, [r12]\nadd r12, 8\nand qword [r12], rax" drop ! sc_bodies 248 + 15 ! sc_bodies 256 + "mov rax, [r12]\nadd r12, 8\nor qword [r12], rax" drop ! sc_bodies 264 + 16 ! sc_bodies 272 + "mov rax, [r12]\nadd r12, 8\nxor qword [r12], rax" drop ! sc_bodies 280 + 17 ! sc_bodies 288 + "mov rcx, [r12]\nadd r12, 8\nshl qword [r12], cl" drop ! sc_bodies 296 + 18 ! sc_bodies 304 + "mov rcx, [r12]\nadd r12, 8\nsal qword [r12], cl" drop ! sc_bodies 312 + 18 ! sc_bodies 320 + "mov rcx, [r12]\nadd r12, 8\nshr qword [r12], cl" drop ! sc_bodies 328 + 19 ! sc_bodies 336 + "mov rcx, [r12]\nadd r12, 8\nsar qword [r12], cl" drop ! sc_bodies 344 + 20 ! sc_bodies 352 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsete bl\nmov [r12], rbx" drop ! sc_bodies 360 + 21 ! sc_bodies 368 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetne bl\nmov [r12], rbx" drop ! sc_bodies 376 + 22 ! sc_bodies 384 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetl bl\nmov [r12], rbx" drop ! sc_bodies 392 + 23 ! sc_bodies 400 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetg bl\nmov [r12], rbx" drop ! sc_bodies 408 + 24 ! sc_bodies 416 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetle bl\nmov [r12], rbx" drop ! sc_bodies 424 + 25 ! sc_bodies 432 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetge bl\nmov [r12], rbx" drop ! sc_bodies 440 + 26 ! sc_bodies 448 + "mov rax, [r12]\ntest rax, rax\nsetz al\nmovzx rax, al\nmov [r12], rax" drop ! sc_bodies 456 + 27 ! sc_bodies 464 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], rax" drop ! sc_bodies 472 + 28 ! sc_bodies 480 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], rdx" drop ! sc_bodies 488 + 29 ! sc_bodies 496 + "mov rax, [r12]\nneg rax\nmov [r12], rax" drop ! sc_bodies 504 + 30 ! sc_bodies 512 + "not qword [r12]" drop ! sc_bodies 520 + 31 ! sc_bodies 528 + "inc qword [r12]" drop ! sc_bodies 536 + 32 ! sc_bodies 544 + "dec qword [r12]" drop ! sc_bodies 552 + 33 ! sc_bodies 560 + "mov rax, [r12]\nmov rax, [rax]\nmov [r12], rax" drop ! sc_bodies 568 + 34 ! sc_bodies 576 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\nadd r12, 8\nmov [rbx], rax" drop ! sc_bodies 584 + 35 ! sc_bodies 592 + "mov rax, [r12]\nmovzx rax, byte [rax]\nmov [r12], rax" drop ! sc_bodies 600 + 36 ! sc_bodies 608 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\nadd r12, 8\nmov [rbx], al" drop ! sc_bodies 616 + 37 ! sc_bodies 624 + "mov rax, [r13]\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 632 + 38 ! sc_bodies 640 + "mov rax, [r12]\nadd r12, 8\nsub r13, 8\nmov [r13], rax" drop ! sc_bodies 648 + 39 ! sc_bodies 656 + "mov rax, [r13]\nadd r13, 8\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 664 + 40 ! sc_bodies 672 + "add r13, 8" drop ! sc_bodies 680 + 41 ! sc_bodies 688 + "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12 + rcx * 8]\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 696 + 42 ! sc_bodies 704 + "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nadd [rdx], rax" drop ! sc_bodies 712 + 43 ! sc_bodies 720 + "mov rax, [r12]\nmovzx eax, word [rax]\nmov [r12], rax" drop ! sc_bodies 728 + 44 ! sc_bodies 736 + "mov rax, [r12]\nmov eax, dword [rax]\nmov [r12], rax" drop ! sc_bodies 744 + 45 ! sc_bodies 752 + "mov rax, [r12]\nmovsxd rax, dword [rax]\nmov [r12], rax" drop ! sc_bodies 760 + 46 ! sc_bodies 768 + "mov rax, [r12]\nmovsx rax, word [rax]\nmov [r12], rax" drop ! sc_bodies 776 + 47 ! sc_bodies 784 + "mov rax, [r12]\nmovsx rax, byte [rax]\nmov [r12], rax" drop ! sc_bodies 792 + 48 ! sc_bodies 800 + "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nmov [rdx], ax" drop ! sc_bodies 808 + 49 ! sc_bodies 816 + "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nmov [rdx], eax" drop ! sc_bodies 824 + 50 ! sc_bodies 832 + "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 8\nmov rax, [rdx + rax * 8]\nmov [r12], rax" drop ! sc_bodies 840 + 51 ! sc_bodies 848 + "mov rax, [r12]\nmov rcx, [r12 + 8]\nmov rdx, [r12 + 16]\nadd r12, 24\nmov [rdx + rcx * 8], rax" drop ! sc_bodies 856 + 52 !
     sc_shuffles 8 + 1 ! sc_shuffles 16 + 2 ! sc_shuffles 72 + 1 ! sc_shuffles 80 + 1 ! sc_shuffles 144 + 2 ! sc_shuffles 152 + 2 ! sc_shuffles 160 + 2 ! sc_shuffles 168 + 1 ! sc_shuffles 216 + 3 ! sc_shuffles 224 + 2 ! sc_shuffles 232 + 3 ! sc_shuffles 248 + 1 ! sc_shuffles 288 + 4 ! sc_shuffles 296 + 3 ! sc_shuffles 304 + 3 ! sc_shuffles 312 + 1 ! sc_shuffles 320 + 2 ! sc_shuffles 360 + 5 ! sc_shuffles 368 + 3 ! sc_shuffles 376 + 3 ! sc_shuffles 384 + 2 ! sc_shuffles 400 + 1 ! sc_shuffles 432 + 6 ! sc_shuffles 440 + 2 ! sc_shuffles 448 + 1 ! sc_shuffles 456 + 1 ! sc_shuffles 504 + 7 ! sc_shuffles 512 + 2 ! sc_shuffles 520 + 3 ! sc_shuffles 528 + 1 ! sc_shuffles 544 + 1 ! sc_shuffles 576 + 8 ! sc_shuffles 584 + 2 ! sc_shuffles 592 + 4 ! sc_shuffles 608 + 1 ! sc_shuffles 624 + 1 ! sc_shuffles 648 + 9 ! sc_shuffles 656 + 2 ! sc_shuffles 720 + 10 ! sc_shuffles 728 + 4 ! sc_shuffles 736 + 4 ! sc_shuffles 744 + 2 ! sc_shuffles 752 + 3 ! sc_shuffles 768 + 1 ! sc_shuffles 792 + 11 ! sc_shuffles 800 + 4 ! sc_shuffles 808 + 6 ! sc_shuffles 824 + 1 ! sc_shuffles 832 + 2 ! sc_shuffles 840 + 3 ! sc_shuffles 856 + 1 !
     fold_bodies "mov rax, [r12]\nadd r12, 8\nadd qword [r12], rax" drop ! fold_bodies 16 + 2 ! fold_bodies 24 + "mov rax, [r12]\nadd r12, 8\nsub qword [r12], rax" drop ! fold_bodies 32 + 1 ! fold_bodies 40 + 2 ! fold_bodies 48 + "mov rax, [r12]\nadd r12, 8\nimul qword [r12]\nmov [r12], rax" drop ! fold_bodies 56 + 2 ! fold_bodies 64 + 2 ! fold_bodies 72 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], rax" drop ! fold_bodies 80 + 3 ! fold_bodies 88 + 2 ! fold_bodies 96 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], rdx" drop ! fold_bodies 104 + 4 ! fold_bodies 112 + 2 ! fold_bodies 120 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsete bl\nmov [r12], rbx" drop ! fold_bodies 128 + 5 ! fold_bodies 136 + 2 ! fold_bodies 144 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetne bl\nmov [r12], rbx" drop ! fold_bodies 152 + 6 ! fold_bodies 160 + 2 ! fold_bodies 168 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetl bl\nmov [r12], rbx" drop ! fold_bodies 176 + 7 ! fold_bodies 184 + 2 ! fold_bodies 192 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetg bl\nmov [r12], rbx" drop ! fold_bodies 200 + 8 ! fold_bodies 208 + 2 ! fold_bodies 216 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetle bl\nmov [r12], rbx" drop ! fold_bodies 224 + 9 ! fold_bodies 232 + 2 ! fold_bodies 240 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetge bl\nmov [r12], rbx" drop ! fold_bodies 248 + 10 ! fold_bodies 256 + 2 ! fold_bodies 264 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ntest rax, rax\nsetnz cl\ntest rbx, rbx\nsetnz dl\nmovzx rcx, cl\nmovzx rdx, dl\nand rcx, rdx\nmov [r12], rcx" drop ! fold_bodies 272 + 11 ! fold_bodies 280 + 2 ! fold_bodies 288 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ntest rax, rax\nsetnz cl\ntest rbx, rbx\nsetnz dl\nmovzx rcx, cl\nmovzx rdx, dl\nor rcx, rdx\nmov [r12], rcx" drop ! fold_bodies 296 + 12 ! fold_bodies 304 + 2 ! fold_bodies 312 + "mov rax, [r12]\ntest rax, rax\nsetz al\nmovzx rax, al\nmov [r12], rax" drop ! fold_bodies 320 + 13 ! fold_bodies 328 + 1 ! fold_bodies 336 + "mov rax, [r12]\nneg rax\nmov [r12], rax" drop ! fold_bodies 344 + 14 ! fold_bodies 352 + 1 ! fold_bodies 360 + "mov rax, [r12]\ntest rax, rax\njge .done\nneg rax\n.done:\nmov [r12], rax" drop ! fold_bodies 368 + 15 ! fold_bodies 376 + 1 ! fold_bodies 384 + "mov rax, [r12]\nxor rax, 1\nmov [r12], rax" drop ! fold_bodies 392 + 16 ! fold_bodies 400 + 1 ! fold_bodies 408 + "mov rax, [r12]\nadd r12, 8\nand qword [r12], rax" drop ! fold_bodies 416 + 17 ! fold_bodies 424 + 2 ! fold_bodies 432 + "mov rax, [r12]\nadd r12, 8\nor qword [r12], rax" drop ! fold_bodies 440 + 18 ! fold_bodies 448 + 2 ! fold_bodies 456 + "mov rax, [r12]\nadd r12, 8\nxor qword [r12], rax" drop ! fold_bodies 464 + 19 ! fold_bodies 472 + 2 ! fold_bodies 480 + "not qword [r12]" drop ! fold_bodies 488 + 20 ! fold_bodies 496 + 1 ! fold_bodies 504 + "mov rcx, [r12]\nadd r12, 8\nshl qword [r12], cl" drop ! fold_bodies 512 + 21 ! fold_bodies 520 + 2 ! fold_bodies 528 + "mov rcx, [r12]\nadd r12, 8\nsal qword [r12], cl" drop ! fold_bodies 536 + 21 ! fold_bodies 544 + 2 ! fold_bodies 552 + "mov rcx, [r12]\nadd r12, 8\nshr qword [r12], cl" drop ! fold_bodies 560 + 22 ! fold_bodies 568 + 2 ! fold_bodies 576 + "mov rcx, [r12]\nadd r12, 8\nsar qword [r12], cl" drop ! fold_bodies 584 + 23 ! fold_bodies 592 + 2 ! fold_bodies 600 + "mov rcx, [r12]\nadd r12, 8\nrol qword [r12], cl" drop ! fold_bodies 608 + 24 ! fold_bodies 616 + 2 ! fold_bodies 624 + "mov rcx, [r12]\nadd r12, 8\nror qword [r12], cl" drop ! fold_bodies 632 + 25 ! fold_bodies 640 + 2 ! fold_bodies 648 + "inc qword [r12]" drop ! fold_bodies 656 + 26 ! fold_bodies 664 + 1 ! fold_bodies 672 + "dec qword [r12]" drop ! fold_bodies 680 + 27 ! fold_bodies 688 + 1 ! fold_bodies 696 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmovg rbx, rax\nmov [r12], rbx" drop ! fold_bodies 704 + 28 ! fold_bodies 712 + 2 ! fold_bodies 720 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmovl rbx, rax\nmov [r12], rbx" drop ! fold_bodies 728 + 29 ! fold_bodies 736 + 2 ! fold_bodies 744 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetb bl\nmov [r12], rbx" drop ! fold_bodies 752 + 31 ! fold_bodies 760 + 2 ! fold_bodies 768 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nseta bl\nmov [r12], rbx" drop ! fold_bodies 776 + 32 ! fold_bodies 784 + 2 ! fold_bodies 792 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetbe bl\nmov [r12], rbx" drop ! fold_bodies 800 + 33 ! fold_bodies 808 + 2 ! fold_bodies 816 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetae bl\nmov [r12], rbx" drop ! fold_bodies 824 + 34 ! fold_bodies 832 + 2 ! fold_bodies 840 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\nxor edx, edx\ndiv rbx\nmov [r12], rax" drop ! fold_bodies 848 + 35 ! fold_bodies 856 + 2 ! fold_bodies 864 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\nxor edx, edx\ndiv rbx\nmov [r12], rdx" drop ! fold_bodies 872 + 36 ! fold_bodies 880 + 2 ! fold_bodies 888 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmova rbx, rax\nmov [r12], rbx" drop ! fold_bodies 896 + 37 ! fold_bodies 904 + 2 ! fold_bodies 912 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmovb rbx, rax\nmov [r12], rbx" drop ! fold_bodies 920 + 38 ! fold_bodies 928 + 2 ! fold_bodies 936 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\ncmp rcx, rbx\ncmovl rcx, rbx\ncmp rcx, rax\ncmovg rcx, rax\nmov [r12 + 16], rcx\nadd r12, 16" drop ! fold_bodies 944 + 30 ! fold_bodies 952 + 3 !
@@ -2019,6 +2034,18 @@ word ir_pure_keep?
     end
 end
 
+#ir_inline_limit [*, place | def] -> [* | ops]
+# The most ops of a word copied into a caller at the place: more when
+# --profile-use's profile found the program both there and in the word.
+word ir_inline_limit
+    opt-pgo @ 0 == if 2drop 64 ret end
+    dup Definition.body + 8 + @ 64 <= if 2drop 64 ret end
+    "ir_inline_hot" drop ir_pass_off if 2drop 64 ret end
+    pgo-load
+    pgo-def-share 100 * g_ir_pgo_n @ < if drop 64 ret end
+    16 pgo-count 200 * g_ir_pgo_n @ < if 64 else 160 end
+end
+
 #ir_flatten [*, b, body, out_, stack, depth | suffix] -> [* | r]
 word ir_flatten
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -2200,7 +2227,7 @@ word ir_flatten
                     goto sw_end_ir_flatten_2
                 end
                 callee word_ @ 112 + @ !
-                small callee @ if word_ @ 96 + @ if 1 else emit_inline_ops @ if word_ @ 104 + @ not else 0 end if b @ 512 + word_ @ @ strmap_get not else 0 end if callee @ 16 + @ sx32 64 <= else 0 end if b @ 448 + @ callee @ 16 + @ sx32 + 2048 <= else 0 end end else 0 end !
+                small callee @ if word_ @ 96 + @ if 1 else emit_inline_ops @ if word_ @ 104 + @ not else 0 end if b @ 512 + word_ @ @ strmap_get not else 0 end if callee @ 16 + @ sx32 fp__ @ Op.loc + @ callee @ ir_inline_limit <= else 0 end if b @ 448 + @ callee @ 16 + @ sx32 + 2048 <= else 0 end end else 0 end !
                 copies 0 !
                 k_2 0 !
                 while k_2 @ stack @ 8 + @ u< do
@@ -14493,7 +14520,7 @@ word ir_emit_insn
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
     with L v fused val x result sw d reg k x_2 x_3 wrap i blk n i_2 r ri cc d_2 t f fx fs fs_2 tx ts ra i_3 q eol n_2 d_3 i_4 d_4 d_5 x_4 in_rcx c sh x_5 s count d_6 s_2 d_7 ka kb y s_3 d_8 x_6 d_9 d_10 cc_2 d_11 addr d_12 k_2 w other op byte addr_2 x_7 imm value_in_reg index_in_reg addr_3 full x_8 fp__ in
-        g_ir_annot @ if L @ v @ ir_emit_note end
+        g_ir_annot @ 1 == if L @ v @ ir_emit_note end
         cstk @ fp__ over ! 352 + cstk swap !
         val L @ @ 8 + @ v @ 120 * + !
         fused @ if
@@ -15602,7 +15629,7 @@ word ir_emit_term
             el_label @ c-free
             ret
         end
-        th @ ci32@ next @ == if 1 else el @ ci32@ next @ == if th_moves @ 0 != else 0 end if el_moves @ not else 0 end end if 1 else el_back @ if th @ ci32@ next @ != else 0 end end if
+        th @ ci32@ next @ == if 1 else el @ ci32@ next @ == if th_moves @ 0 != else 0 end if el_moves @ not else 0 end end if 1 else el_back @ if th @ ci32@ next @ != else 0 end end if 1 else el @ ci32@ next @ != if th @ ci32@ ir_cold? el @ ci32@ ir_cold? not and else 0 end end if
             to el_moves @ if L @ el @ bi @ 1 ir_edge_stub else el_label @ str_dup end !
             L @ 8 + @ tx-begin "    j" tx-append ir_cc ir_invert cc @ 3 shl + @ 3 shl + @ tx-cstr " " tx-append to @ tx-cstr tx-string c-emit_line
             to @ c-free
@@ -17324,6 +17351,17 @@ word ir_build_word_once
         "ir_close_loops" drop ir_pass_off not if
             b @ ir_close_loops
         end
+        "ir_unroll_hot" drop ir_pass_off not if
+            b @ ir_unroll_hot if
+                b @ ir_merge_blocks
+                b @ ir_simplify_params
+                b @ ir_fold_known
+                b @ ir_add_chains
+                b @ ir_gvn
+                b @ ir_drop_dead_params
+                b @ ir_drop_unused
+            end
+        end
         "ir_split_branches" drop ir_pass_off not if
             b @ ir_split_branches
         end
@@ -17583,6 +17621,611 @@ word ir_block_small_ret
         1 ret
     end
 end
+
+# -- --profile-use: the hot loops unrolled, the cold blocks last
+
+#ir_block_heat [*, b, bi | cell] -> [* | n]
+# The most samples a line of the block's code has (-1: none of its lines
+# was in the profile's program), as pgo-count counts them.
+word ir_block_heat
+    0 -1
+    with b bi cell i best in
+        b @ 32 + @ bi @ 352 * +
+        with t in
+            while i @ t @ 40 + @ u< do
+                b @ 8 + @ t @ 32 + @ i @ 3 shl + @ 120 * + 116 + ci32@
+                dup 0 > if
+                    1 - 3 shl g_ir_vloc @ + @ cell @ pgo-count best @ max best swap !
+                else drop end
+                i i @ 1 + !
+            end
+        end
+        best @
+    end
+end
+
+#ir_step_of [*, b, bi | x] -> [* | step]
+# When x is a parameter of the loop bi (one block) plus 1 or minus 1, and
+# the parameter's value in the next round: twice the parameter's number,
+# plus 2, plus 1 when it goes down. 0: it is not.
+word ir_step_of
+    0 0 0
+    with b bi x xv p k in
+        x @ 0 < if 0 ret end
+        xv b @ 8 + @ x @ 120 * + !
+        xv @ 4 + ci32@ bi @ != if 0 ret end
+        xv @ ci32@ 3 == if
+            p xv @ 8 + ci32@ !
+            b @ xv @ 12 + ci32@ k ir_is_const not if
+                p xv @ 12 + ci32@ !
+                b @ xv @ 8 + ci32@ k ir_is_const not if 0 ret end
+            end
+        elif xv @ ci32@ 4 == if
+            p xv @ 8 + ci32@ !
+            b @ xv @ 12 + ci32@ k ir_is_const not if 0 ret end
+            k k @ neg !
+        else 0 ret end
+        k @ 1 != k @ -1 != and p @ 0 < or if 0 ret end
+        p b @ 8 + @ p @ 120 * + !
+        p @ ci32@ 2 != p @ 4 + ci32@ bi @ != or if 0 ret end
+        b @ 32 + @ bi @ 352 * + 72 + dup @ swap 8 + @ p @ 16 + @ sx32 <= if drop 0 ret end
+        p @ 16 + @ sx32 3 shl + @ x @ != if 0 ret end
+        p @ 16 + @ sx32 2 * 2 + k @ -1 == if 1 + end
+    end
+end
+
+#ir_unroll_test [*, b, bi | t] -> [* | kind]
+# How the loop bi (one block) counts: 1 up while below a value made
+# outside it, 2 up while not it, 3 down while not 0, 4 down while above 0
+# (0: no such loop). t: the parameter's number, its next value, the limit.
+word ir_unroll_test
+    0 0 0 0 0
+    with b bi t c cc x n st in
+        c b @ 8 + @ b @ 32 + @ bi @ 352 * + 60 + ci32@ 120 * + !
+        c @ ci32@ 16 != if 0 ret end
+        cc c @ 16 + @ sx32 ! x c @ 8 + ci32@ ! n c @ 12 + ci32@ !
+        st b @ bi @ x @ ir_step_of !
+        st @ 0 == if
+            cc ir_mirror cc @ 3 shl + @ ! x n @ ! n c @ 8 + ci32@ !
+            st b @ bi @ x @ ir_step_of !
+            st @ 0 == if 0 ret end
+        end
+        t @ st @ 2 / 1 - ! t @ 8 + x @ ! t @ 16 + n @ !
+        n @ 0 < if 0 ret end
+        st @ 1 band if
+            b @ n @ st ir_is_const if st @ 0 != else 1 end if 0 ret end
+            cc @ 1 == if 3 ret end
+            cc @ 3 == if 4 ret end
+            0 ret
+        end
+        b @ 8 + @ n @ 120 * +
+        dup ci32@ 0 != swap 4 + ci32@ bi @ == and if 0 ret end
+        cc @ 2 == if 1 ret end
+        cc @ 1 == if 2 ret end
+        0
+    end
+end
+
+#ir_unroll_copies [*, b | bi] -> [* | n]
+# How many rounds of the loop bi (one block) go in one: 4 of a small one,
+# 2 of a larger one, 0 when it has what is not copied (calls) or is large,
+# or divides and is all in registers (the divisions take the time then, one
+# after the other; in memory the copies pass on what they store).
+word ir_unroll_copies
+    0 0 0 0
+    with b bi i n div mem in
+        b @ 32 + @ bi @ 352 * +
+        with t in
+            while i @ t @ 40 + @ u< do
+                b @ 8 + @ t @ 32 + @ i @ 3 shl + @ 120 * + ci32@
+                with k in
+                    k @ 30 == k @ 31 > or k @ 35 != and if 0 ret end
+                    k @ 14 == k @ 15 == or if div 1 ! end
+                    k @ 17 >= k @ 20 <= and if mem 1 ! end
+                end
+                i i @ 1 + !
+            end
+            t @ 40 + @
+        end
+        div @ mem @ not and if drop 0 ret end
+        dup 14 <= if drop 4 ret end
+        30 <= if 2 else 0 end
+    end
+end
+
+#ir_vec_new [*] -> [* | v]
+word ir_vec_new 24 c-zalloc dup vec-init end
+
+#ir_vec_drop [* | v] -> [*]
+word ir_vec_drop dup vec-free ca-free end
+
+#ir_vec_copy [* | v] -> [* | copy]
+word ir_vec_copy
+    ir_vec_new 0
+    with v to i in
+        while i @ v @ 8 + @ u< do
+            to @ v @ @ i @ 3 shl + @ vec-push
+            i i @ 1 + !
+        end
+        to @
+    end
+end
+
+#ir_vec_index [*, v | x] -> [* | i]
+# Where x is in the vector (-1: nowhere).
+word ir_vec_index
+    0
+    with v x i in
+        while i @ v @ 8 + @ u< do
+            v @ @ i @ 3 shl + @ x @ == if i @ ret end
+            i i @ 1 + !
+        end
+        -1
+    end
+end
+
+#ir_copy_of [*, b, src, nb | v] -> [* | v']
+# The value of block nb, a copy of src, that is v's copy (v itself when it
+# is not one of src's).
+word ir_copy_of
+    with b src nb v in
+        b @ 32 + @ src @ 352 * + b @ 32 + @ nb @ 352 * +
+        with s t in
+            s @ 8 + v @ ir_vec_index dup 0 >= if 3 shl t @ 8 + @ + @ ret end drop
+            s @ 32 + v @ ir_vec_index dup 0 >= if 3 shl t @ 32 + @ + @ ret end drop
+        end
+        v @
+    end
+end
+
+#ir_copies_of [*, b, src, nb | args] -> [* | args']
+# A vector of the copies in nb of the vector's values.
+word ir_copies_of
+    ir_vec_new 0
+    with b src nb args to i in
+        while i @ args @ 8 + @ u< do
+            to @ b @ src @ nb @ args @ @ i @ 3 shl + @ ir_copy_of vec-push
+            i i @ 1 + !
+        end
+        to @
+    end
+end
+
+#ir_edge_set [*, b, bi, off, to | args] -> [*]
+# The edge at off (64 or 96) of block bi: to the block, with the vector's
+# values (which is dropped).
+word ir_edge_set
+    0
+    with b bi off to args i in
+        b @ 32 + @ bi @ 352 * + off @ +
+        with e in
+            e @ to @ ci32!
+            e @ 8 + vec-free e @ 8 + vec-init
+            while i @ args @ 8 + @ u< do
+                e @ 8 + args @ @ i @ 3 shl + @ vec-push
+                i i @ 1 + !
+            end
+        end
+        args @ ir_vec_drop
+    end
+end
+
+#ir_order_after [*, b, bi | nb] -> [*]
+# Block nb put after bi in the order.
+word ir_order_after
+    0
+    with b bi nb i in
+        b @ 56 + 0 vec-push
+        while b @ 56 + @ i @ 3 shl + @ bi @ != do i i @ 1 + ! end
+        b @ 56 + @ i @ 2 + 3 shl + b @ 56 + @ i @ 1 + 3 shl + b @ 64 + @ i @ - 2 - 8 * c-memmove drop
+        b @ 56 + @ i @ 1 + 3 shl + nb @ !
+    end
+end
+
+#ir_test_block [*, b, bi, kind, x, y | k] -> [*]
+# The block's last value: the test, which its branch goes by.
+word ir_test_block
+    with b bi kind x y k in
+        b @ 240 + bi @ !
+        b @ kind @ x @ y @ k @ ir_insn
+        b @ 32 + @ bi @ 352 * + dup 56 + 2 ci32! 60 + swap ci32!
+    end
+end
+
+#ir_uses_each [*, b, bi, f | ctx] -> [*]
+# f [*, use | ctx] -> [*] called with the address of each value's number
+# used in block bi.
+word ir_uses_each
+    0 0
+    with b bi f ctx i k in
+        b @ 32 + @ bi @ 352 * +
+        with t in
+            while i @ t @ 40 + @ u< do
+                b @ 8 + @ t @ 32 + @ i @ 3 shl + @ 120 * +
+                with v in
+                    v @ 8 + ctx @ f @ call
+                    v @ 12 + ctx @ f @ call
+                    v @ 32 + ctx @ f @ call
+                    k 0 !
+                    while k @ v @ 80 + ci32@ < do
+                        v @ 56 + k @ 2 shl + ctx @ f @ call
+                        k k @ 1 + !
+                    end
+                end
+                i i @ 1 + !
+            end
+            t @ 60 + ctx @ f @ call
+            64
+            while dup 160 < do
+                i 0 !
+                while i @ over t @ + 16 + @ u< do
+                    dup t @ + 8 + @ i @ 3 shl + ctx @ f @ call
+                    i i @ 1 + !
+                end
+                32 +
+            end
+            drop
+        end
+    end
+end
+
+#ir_use_mark [*, use | marks] -> [*]
+word ir_use_mark
+    swap ci32@ dup 0 < if 2drop ret end
+    + 1 c!
+end
+
+#ir_use_swap [*, use | pair] -> [*]
+# A use of a value of the pair's first vector made one of the value in its
+# place in the second.
+word ir_use_swap
+    with u pr in
+        u @ ci32@ dup 0 < if drop ret end
+        pr @ @ swap ir_vec_index dup 0 < if drop ret end
+        u @ pr @ 8 + @ @ rot 3 shl + @ ci32!
+    end
+end
+
+#ir_uses_after [*, b, bi, f | ctx] -> [*]
+# ir_uses_each of the blocks but bi.
+word ir_uses_after
+    0
+    with b bi f ctx i in
+        while i @ b @ 64 + @ u< do
+            b @ 56 + @ i @ 3 shl + @
+            dup bi @ != if b @ swap f @ ctx @ ir_uses_each else drop end
+            i i @ 1 + !
+        end
+    end
+end
+
+#ir_unroll_exit [*, b | bi] -> [* | ex]
+# The loop bi's way out (its second edge) made to go through a block of
+# its own, ex, whose parameters are the loop's values used after it: those
+# uses are the parameters' now.
+word ir_unroll_exit
+    0 0 ir_vec_new 0 0 0
+    with b bi ex marks w pr i args in
+        marks b @ 16 + @ 8 + c-zalloc !
+        b @ bi @ &ir_use_mark marks @ ir_uses_after
+        args b @ 32 + @ bi @ 352 * + 104 + !
+        while i @ args @ 8 + @ u< do
+            args @ @ i @ 3 shl + @ dup 0 >= if marks @ + 1 c! else drop end
+            i i @ 1 + !
+        end
+        # (the loop's: its parameters, its values)
+        8
+        while dup 40 < do
+            i 0 !
+            while i @ over b @ 32 + @ bi @ 352 * + + 8 + @ u< do
+                dup b @ 32 + @ bi @ 352 * + + @ i @ 3 shl + @
+                dup marks @ + c@ if w @ swap vec-push else drop end
+                i i @ 1 + !
+            end
+            24 +
+        end
+        drop
+        marks @ ca-free
+        ex b @ 0 ir_new_block !
+        pr 16 c-zalloc ! pr @ w @ ! pr @ 8 + ir_vec_new !
+        b @ 240 + ex @ !
+        i 0 !
+        while i @ w @ 8 + @ u< do
+            b @ 2 -1 -1 i @ ir_value
+            dup pr @ 8 + @ swap vec-push
+            b @ 32 + @ ex @ 352 * + 8 + swap vec-push
+            i i @ 1 + !
+        end
+        b @ bi @ &ir_use_swap pr @ ir_uses_after
+        # (where it went, its values the parameters')
+        b @ 32 + @ bi @ 352 * + 96 +
+        with e in
+            b @ 32 + @ ex @ 352 * + 56 + 1 ci32!
+            b @ ex @ 64 e @ ci32@ e @ 8 + ir_vec_copy ir_edge_set
+        end
+        b @ ex @ &ir_use_swap pr @ ir_uses_each
+        pr @ 8 + @ ir_vec_drop pr @ ca-free
+        b @ bi @ 96 ex @ w @ ir_edge_set
+        b @ bi @ ex @ ir_order_after
+        ex @
+    end
+end
+
+#ir_unroll_entries [*, b, bi | to] -> [*]
+# The edges to the loop bi from the blocks before it made to go to a block.
+word ir_unroll_entries
+    0
+    with b bi to i in
+        while i @ b @ 64 + @ u< do
+            b @ 56 + @ i @ 3 shl + @
+            dup bi @ != if
+                352 * b @ 32 + @ +
+                with t in
+                    t @ 56 + ci32@ dup 1 == swap 2 == or t @ 64 + ci32@ bi @ == and if t @ 64 + to @ ci32! end
+                    t @ 56 + ci32@ 2 == t @ 96 + ci32@ bi @ == and if t @ 96 + to @ ci32! end
+                end
+            else drop end
+            i i @ 1 + !
+        end
+    end
+end
+
+#ir_unroll_more [*, b, bi, kind, x, n | k] -> [*]
+# The test that ends block bi: k more rounds are sure, x the value counted
+# and n (up) the one it goes to.
+word ir_unroll_more
+    with b bi kind x n k in
+        b @ 240 + bi @ !
+        kind @ 2 <= if x b @ 4 n @ x @ 0 ir_insn ! end
+        b @ bi @ 16 x @ b @ k @ ir_const kind @ 4 == if 5 else 9 end ir_test_block
+    end
+end
+
+#ir_unroll_again [*, b, bi, kind, x | n] -> [*]
+# The loop's own test ends block bi.
+word ir_unroll_again
+    with b bi kind x n in
+        b @ bi @ 16 x @ n @
+        kind @ 1 == if 2 else kind @ 4 == if 3 else 1 end end
+        ir_test_block
+    end
+end
+
+#ir_unroll_one [*, b, bi | k] -> [* | done]
+# The loop bi (one block) that counts by 1: K copies of it in a row,
+# without the tests between them, run while K more rounds are sure; the
+# loop itself runs the rounds left.
+#
+#     guard: K rounds or more?  u1 : loop
+#     u1 ... uK: K more?        u1 : rest
+#     rest: any left?           loop : after
+word ir_unroll_one
+    24 c-zalloc 0 0 0 0 0 0 0 0 0 0 0 0
+    with b bi k t kind p x n g u u1 r at i lim st in
+        kind b @ bi @ t @ ir_unroll_test !
+        kind @ 0 == if t @ ca-free 0 ret end
+        x t @ 8 + @ ! n t @ 16 + @ !
+        g_ir_cur_loc b @ 8 + @ b @ 32 + @ bi @ 352 * + 60 + ci32@ 120 * + 116 + ci32@ !
+        b @ bi @ ir_unroll_exit drop
+        # (the guard, its parameters the loop's)
+        g b @ 0 ir_new_block !
+        b @ bi @ g @ ir_unroll_entries
+        b @ 240 + g @ !
+        i 0 !
+        while i @ b @ 32 + @ bi @ 352 * + 16 + @ u< do
+            b @ 2 -1 -1 i @ ir_value
+            b @ 32 + @ g @ 352 * + 8 + swap vec-push
+            i i @ 1 + !
+        end
+        i 0 !
+        while b @ 56 + @ i @ 1 + 3 shl + @ bi @ != do i i @ 1 + ! end
+        b @ b @ 56 + @ i @ 3 shl + @ g @ ir_order_after
+        p b @ 32 + @ g @ 352 * + 8 + @ t @ @ 3 shl + @ !
+        t @ ca-free
+        at g @ !
+        kind @ 1 == if
+            r b @ 0 ir_new_block !
+            b @ g @ r @ ir_order_after
+            at r @ !
+            b @ g @ kind @ p @ n @ ir_unroll_again
+            b @ g @ 64 r @ ir_vec_new ir_edge_set
+            b @ g @ 96 bi @ b @ 32 + @ g @ 352 * + 8 + ir_vec_copy ir_edge_set
+        end
+        b @ at @ kind @ p @ n @ k @ ir_unroll_more
+        # (counting up: below n less K, which is there when K rounds are)
+        kind @ 1 == if
+            b @ n @ st ir_is_const if
+                lim b @ st @ k @ - ir_const !
+            else
+                lim b @ 4 n @ b @ k @ ir_const 0 ir_insn !
+                # (before the test, the block's last)
+                b @ 32 + @ at @ 352 * + 32 + dup @ swap 8 + @ 2 - 3 shl +
+                with l in l @ @ l @ l @ 8 + @ ! l @ 8 + swap ! end
+            end
+        end
+        # (the copies)
+        i 0 !
+        r at @ !
+        while i @ k @ < do
+            u b @ bi @ at @ ir_clone_block !
+            i @ 0 == if
+                u1 u @ !
+                b @ r @ 64 u @ b @ 32 + @ g @ 352 * + 8 + ir_vec_copy ir_edge_set
+                b @ r @ 96 bi @ b @ 32 + @ g @ 352 * + 8 + ir_vec_copy ir_edge_set
+            else
+                b @ 32 + @ at @ 352 * + 56 + 1 ci32!
+                b @ at @ 64 u @ b @ bi @ at @ b @ 32 + @ bi @ 352 * + 72 + ir_copies_of ir_edge_set
+            end
+            at u @ !
+            i i @ 1 + !
+        end
+        x b @ bi @ u @ x @ ir_copy_of !
+        kind @ 1 == if
+            b @ 240 + u @ !
+            b @ u @ 16 x @ lim @ 4 ir_test_block
+        else
+            b @ u @ kind @ x @ n @ k @ ir_unroll_more
+        end
+        b @ u @ 64 u1 @ b @ bi @ u @ b @ 32 + @ bi @ 352 * + 72 + ir_copies_of ir_edge_set
+        r b @ 0 ir_new_block !
+        b @ u @ 96 r @ ir_vec_new ir_edge_set
+        b @ u @ r @ ir_order_after
+        b @ r @ kind @ x @ n @ ir_unroll_again
+        b @ r @ 64 bi @ b @ bi @ u @ b @ 32 + @ bi @ 352 * + 72 + ir_copies_of ir_edge_set
+        b @ r @ 96 b @ 32 + @ bi @ 352 * + 96 + ci32@ b @ bi @ u @ b @ 32 + @ bi @ 352 * + 104 + ir_copies_of ir_edge_set
+        g_ir_cur_loc 0 !
+        1
+    end
+end
+
+#ir_add_chains [* | b] -> [*]
+# A number added to a value a number was added to in the same block: both
+# at once, to the first value (the copies of a loop's step).
+word ir_add_chains
+    0 0 0 0
+    with b oi i k1 k2 in
+        while oi @ b @ 64 + @ u< do
+            i 0 !
+            while i @ b @ 32 + @ b @ 56 + @ oi @ 3 shl + @ 352 * + 40 + @ u< do
+                b @ 8 + @ b @ 32 + @ b @ 56 + @ oi @ 3 shl + @ 352 * + 32 + @ i @ 3 shl + @ 120 * +
+                with v in
+                    v @ ci32@ 3 == if b @ v @ 12 + ci32@ k1 ir_is_const else 0 end if
+                        b @ 8 + @ v @ 8 + ci32@ 120 * +
+                        with w in
+                            w @ ci32@ 3 == w @ 4 + ci32@ v @ 4 + ci32@ == and
+                            if b @ w @ 12 + ci32@ k2 ir_is_const else 0 end if
+                                v @ 8 + w @ 8 + ci32@ ci32!
+                                v @ b @ 8 + @ - b @ k1 @ k2 @ + ir_const
+                                swap b @ 8 + @ + 12 + swap ci32!
+                            end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+            oi oi @ 1 + !
+        end
+    end
+end
+
+#ir_unroll_hot [* | b] -> [* | changed]
+# --profile-use: the loops of one block the profile found the program in
+# (1% of its samples) unrolled.
+word ir_unroll_hot
+    0 0 0
+    with b i done order in
+        opt-pgo @ 0 == b @ 40 + @ 400 u> or if 0 ret end
+        order b @ 56 + ir_vec_copy !
+        b @ 240 + @
+        # (not the first block: nothing goes before it)
+        i 1 !
+        while i @ order @ 8 + @ u< do
+            order @ @ i @ 3 shl + @
+            with bi in
+                b @ 32 + @ bi @ 352 * +
+                dup 56 + ci32@ 2 == over 64 + ci32@ bi @ == and swap 96 + ci32@ bi @ != and
+                if b @ bi @ 16 ir_block_heat 100 * g_ir_pgo_n @ >= else 0 end if
+                    b @ bi @ ir_unroll_copies
+                    dup if b @ bi @ rot ir_unroll_one if done 1 ! end else drop end
+                end
+            end
+            i i @ 1 + !
+        end
+        order @ ir_vec_drop
+        b @ 240 + swap !
+        done @
+    end
+end
+
+#ir_all_cold? [*, b | bi] -> [* | flag]
+# Every block that goes to block bi is cold, or every one it goes to.
+word ir_all_cold?
+    over 32 + @ swap 352 * +
+    with t in
+        drop
+        t @ 336 + @ 0 != 0
+        while dup t @ 336 + @ u< do
+            dup 3 shl t @ 328 + @ + @ 2 / 3 shl g_ir_cold @ + @ rot and swap 1 +
+        end
+        drop if 1 ret end
+        t @ 56 + ci32@ 1 < t @ 56 + ci32@ 2 > or if 0 ret end
+        t @ 64 + ci32@ 3 shl g_ir_cold @ + @
+        t @ 56 + ci32@ 2 == if t @ 96 + ci32@ 3 shl g_ir_cold @ + @ and end
+    end
+end
+
+#ir_cold_last [* | b] -> [*]
+# --profile-layout: in a word the program was found in, the blocks it was
+# never found in (g_ir_cold) written after the others, so that those run on
+# into each other. A block is one when it was sure to have samples had it
+# run as often as the word's others: 8 of them, by its size and the samples a
+# value has in those with samples (the harmonic mean, which a slow value in
+# one of them doesn't raise). So is one without samples that only such
+# blocks go to, or that goes to such blocks only.
+word ir_cold_last
+    0 0 0 0 0 0 0 0
+    with b i nb n sum bi keep heat round in
+        opt-pgo @ dup 0 == if drop ret end
+        16 + @ 0 == if ret end
+        nb b @ 64 + @ !
+        nb @ 3 < if ret end
+        while i @ nb @ < do
+            bi b @ 56 + @ i @ 3 shl + @ !
+            b @ bi @ 8 ir_block_heat
+            dup 0 > if
+                n n @ 1 + !
+                b @ 32 + @ bi @ 352 * + 40 + @ 1024 * over / sum @ + sum swap !
+            end
+            drop
+            i i @ 1 + !
+        end
+        sum @ 0 == if ret end
+        # (the first block never)
+        g_ir_cold b @ 40 + @ 8 * 8 + c-zalloc !
+        heat b @ 40 + @ 8 * 8 + c-zalloc !
+        heat @ b @ 56 + @ @ 3 shl + 1 !
+        i 1 !
+        while i @ nb @ < do
+            bi b @ 56 + @ i @ 3 shl + @ !
+            heat @ bi @ 3 shl + b @ bi @ 16 ir_block_heat !
+            heat @ bi @ 3 shl + @ 0 ==
+            b @ 32 + @ bi @ 352 * + 40 + @ n @ * 1024 * sum @ / 8 >= and
+            g_ir_cold @ bi @ 3 shl + swap !
+            i i @ 1 + !
+        end
+        while round @ 4 < do
+            i 1 !
+            while i @ nb @ < do
+                bi b @ 56 + @ i @ 3 shl + @ !
+                heat @ bi @ 3 shl + @ 0 <= if
+                    b @ bi @ ir_all_cold? if g_ir_cold @ bi @ 3 shl + 1 ! end
+                end
+                i i @ 1 + !
+            end
+            round round @ 1 + !
+        end
+        heat @ ca-free
+        # (the others in their order, then these)
+        keep ir_vec_new !
+        0
+        while dup 2 < do
+            i 0 !
+            while i @ nb @ < do
+                bi b @ 56 + @ i @ 3 shl + @ !
+                dup g_ir_cold @ bi @ 3 shl + @ == if keep @ bi @ vec-push end
+                i i @ 1 + !
+            end
+            1 +
+        end
+        drop
+        b @ 56 + @ keep @ @ nb @ 8 * memmove
+        keep @ ir_vec_drop
+    end
+end
+
+#ir_cold? [* | bi] -> [* | flag]
+# ir_cold_last's block (none in a word without the profile).
+word ir_cold? g_ir_cold @ if 3 shl g_ir_cold @ + @ else drop 0 end end
 
 #ir_clone_block [*, b, src | at] -> [* | r]
 word ir_clone_block
@@ -18543,7 +19186,11 @@ word ir_lower_word
             why regmode @ if 0 else g_ir_reg_why name @ strmap_get end !
             tx-begin "[ir] " tx-append name @ tx-cstr ": compiled" tx-append regmode @ if " with its arguments in registers" drop else "" drop end tx-cstr " (" tx-append b @ 64 + @ tx-uint " blocks, " tx-append b @ 16 + @ tx-uint " values, " tx-append fp__ @ 88 + @ b @ 592 + @ if b @ 648 + @ else 0 end - tx-int " spilled)" tx-append why @ if "; on the stack: " drop else "" drop end tx-cstr why @ if why @ else "" drop end tx-cstr "\n" tx-append 2 tx-write drop
         end
+        "ir_cold_last" drop ir_pass_off not if
+            b @ ir_cold_last
+        end
         fp__ @ ir_lower
+        g_ir_cold @ if g_ir_cold @ ca-free g_ir_cold 0 ! end
         fp__ @ 440 + @ c-free
         fp__ @ 432 + @ c-free
         fp__ @ 448 + @ c-free
@@ -18706,7 +19353,7 @@ word ir_emit_word
             g_ir_report @ if
                 tx-begin "[ir] " tx-append def @ @ tx-cstr ": not compiled: " tx-append fp__ @ 424 + @ tx-cstr "\n" tx-append 2 tx-write drop
             end
-            fp__ @ 424 + @ c-free
+            g_ir_why fp__ @ 424 + @ !
             0 cstk fp__ @ ! ret
         end
         fp__ @ def @ @ out_ @ 0 ir_lower_word

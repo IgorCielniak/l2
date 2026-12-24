@@ -977,7 +977,9 @@ word run-expr
                     n nx r-var r-v @ !
                     r-nd @ n 1 kid run-expr swap scope-out
                 end
-            [E_QUOT] => n run-quot
+            [E_QUOT] =>
+                # (called through a local: its let is the argument's scope)
+                r-nd @ n run-quot swap n nx 1 == if scope-out else drop end
             [E_QRET] =>
                 n 0 kid run-expr r-st @ if drop 0 ret end
                 dup 0 < if r-v! R_RET r-st! 0 end

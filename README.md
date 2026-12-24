@@ -1047,8 +1047,8 @@ and no such call is in a loop), and its call in tail position is a jump. A word 
 (one that takes the address of its own code with `get_addr`, ways into a join with
 return stacks or `with` blocks that differ, a guard that returns, a list literal of
 a number of values not known, a syscall whose number or count is not known) is
-compiled as at `-O2` (and under `--debug` every word is compiled as at `-O0`); `--ir-report` says which words went through the
-form and why the others did not, and `--dump-ir` prints the form with the registers
+compiled as at `-O2` (and under `--debug` every word is compiled as at `-O0`); `--o3-fallbacks` lists
+those words, with file, line and reason, `--ir-report` says what came of every word, and `--dump-ir` prints the form with the registers
 given out.
 
 The last `-O` given counts, and `--debug` builds as `-O0` whatever `-O` is given;
@@ -1448,7 +1448,11 @@ word's own time and its total (with its callees); `--callers WORD`, `--callees W
 `--collapsed FILE` (collapsed stacks for flame graph tools) and `--lines` (source lines,
 for a `--debug` build) look closer. `--hot FILE` writes the busiest words to a file
 that `--hot-words FILE` takes: those words are then inlined at their calls (up to 32
-operations). A `--coverage` build records the source lines it reaches in `l2cov.out`
+operations). An `-O3 --profile` build's `l2prof.out` has the program's source lines too:
+`-O3 --profile-use l2prof.out` inlines larger words where the program spent its time
+and unrolls the loops it was in (`--profile-layout` also writes the code it never ran
+after the rest). The profile goes by the lines' text, so it stays good for the lines not changed since.
+A `--coverage` build records the source lines it reaches in `l2cov.out`
 and lists them in `PROGRAM.covmap`; `l2 cov FILE` (or `build/l2cov PROGRAM`) reports the lines and the
 words that ran and those that did not.
 

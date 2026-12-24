@@ -214,7 +214,10 @@ word task_push_arg
 end
 
 #task_free [* | task] -> [*]
-# Frees a task and its stacks.
+# Frees a task and its stacks: one that has finished or has not run yet.
+# (sched_run returns only when each task has finished, so there is no other
+# after it.  One freed in between, when it waits or has yielded, does not
+# run its defers.)
 word task_free
     dup task_stack_base ASYNC_BLOCK_SIZE map_free
     TASK_SIZE map_free

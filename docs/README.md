@@ -58,9 +58,9 @@ The [examples](../examples/README.md) are larger programs to read and change.
 | which word does something | `l2 docs`, or `l2s --docs --docs-query TEXT` |
 | which module of the standard library to import | [Standard library modules](reference/stdlib.md) |
 | what a word of compile-time code does | [The compile-time API](reference/compile_time_api.md) |
-| what a compiler option does | `l2s --help OPTION` |
+| what a compiler option does | `l2s --help OPTION`, and [The compiler](compiler.md) for what is behind it |
 | what an error means | `l2 explain CODE`, with the code in the message's brackets |
-| what else the `l2` command can do | `l2 --help` |
+| what else the `l2` command can do, the REPL, the editor | [The tools](tools.md), and `l2 --help` |
 | a short answer | [Questions and answers](faq.md) |
 | why L2 is as it is | [The philosophy of L2](philosophy.md) |
 

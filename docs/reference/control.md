@@ -291,5 +291,5 @@ Alternatives (`[yes | on]`), integer ranges (`[0..9]`) and `when` guards work to
 here a guard runs with the clause's bindings and leaves a flag. A
 default `[_] =>` with an empty body consumes nothing and lets the input through;
 without a fitting clause and without a default the compile stops with
-`match-no-clause`. See the README's macro section and
+`match-no-clause`. See
 [tutorials/macros.md](../tutorials/macros.md).

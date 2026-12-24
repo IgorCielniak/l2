@@ -37,7 +37,7 @@ const LIMIT 10
 
 word main
   sq 7 puti cr                          # 7 7 *
-  0 unless `"zero" puts`                # 0 if else "zero" puts end
+  unless `0` `"zero" puts`              # 0 if else "zero" puts end
   LIMIT puti cr
   0
 end
@@ -48,6 +48,41 @@ end
 zero
 10
 ```
+
+## Native code at compile time
+
+Compile-time code runs `:asm` words as native code, and a word pointer it makes (`&name`)
+is a real address that native code can call. So generators (`gen.sl`), tasks (`async.sl`),
+threads, C functions that call `callback` words, and signal handlers work in the compiler as
+in a program. A word that native code calls has stacks of its own. Values below its own come
+from the native data stack, and its result is left there. The compiler runs the words of one
+thread at a time, while native code of other threads goes on. A string passes through native
+code as its address and length, and a list or map as a handle:
+
+```l2
+import stdlib.sl
+import gen.sl
+
+word count-to let n in n for i in i 1 + gen_yield end end end
+
+# SUM: 1 + 2 + ... + 10, added while compiling
+word SUM
+  ct-parser-current
+  0 &count-to 10 gen_new_arg
+  while dup gen_pull do rot + swap end
+  gen_free
+  int>string token-with-lexeme list-new swap list-append ct-parser-inject
+end
+immediate compile-only
+
+word main SUM puti cr 0 end
+```
+
+```output
+55
+```
+
+## The words compile-time code calls
 
 The words compile-time code can use (lists, maps, strings, tokens, the parser, the
 dictionary, rewrites, language packs, events, ...) are listed in

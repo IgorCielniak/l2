@@ -1,0 +1,433 @@
+# The compiler: `l2s`
+
+What the options of the compiler do, and what is behind them. For how to use them step by
+step see the tutorials: [Finding bugs](tutorials/debugging.md) for the checks, [Calling
+C](tutorials/calling_c.md) for libraries. `l2s --help` lists every option, and
+`l2s --help OPTION` says all about one.
+
+- [The command line](#the-command-line)
+- [From source to program](#from-source-to-program)
+- [Optimization levels](#optimization-levels)
+- [Running `main` in the compiler, and the leak check](#running-main-in-the-compiler-and-the-leak-check)
+- [Checks in the program](#checks-in-the-program)
+- [Looking into a compile](#looking-into-a-compile)
+- [Debug information](#debug-information)
+- [Profiles and coverage](#profiles-and-coverage)
+- [Libraries](#libraries)
+- [The cache](#the-cache)
+- [The assembler](#the-assembler)
+- [The linker](#the-linker)
+
+## The command line
+
+```bash
+l2s app.sl -o app                 # an executable (a.out without -o)
+l2s app.sl -O3 -o app             # optimized, for a release
+l2s app.sl --run -- one two       # built, and run with two arguments
+l2s app.sl --check                # only the errors and warnings
+l2s app.sl --emit-asm -o app.asm  # the assembly instead
+```
+
+| Option | What it does |
+|---|---|
+| `-o FILE` | the name of what is built |
+| `-O0` to `-O3`, `--fast-build` | how much to [optimize](#optimization-levels); the last one counts |
+| `--run` | runs the program when it is built; its arguments come after `--` |
+| `--script` | runs it without leaving an executable |
+| `--check` | reports all that can be found without running the program, and writes nothing: also words nobody calls, the stack effects, the return stack. Errors give the status 1, warnings only with `--Werror` |
+| `-W NAME`, `--lint` | more warnings: one lint, or all |
+| `-l LIB`, `-L DIR` | links a library. `-l "libssl.so.3\|libssl.so.4"` takes the first that is installed |
+| `-I DIR` | another directory for `import` |
+| `-D NAME` | a name for `ifdef` |
+| `--artifact KIND` | builds a `shared` or `static` library, an `obj` or a `module` ([below](#libraries)) |
+| `--debug`, `--crash-handler`, `--check-memory`, ... | [checks](#checks-in-the-program) and [debug information](#debug-information) |
+| `--profile`, `--coverage` | [where the time goes, and what runs](#profiles-and-coverage) |
+| `--live` | a program that [takes new words while it runs](tools.md#changing-a-program-while-it-runs) |
+| `--build`, `--metaprogram FILE` | runs a [build script](reference/build.md), or a [program that decides what is compiled](reference/compilation.md#a-metaprogram-the-command-line-itself) |
+| `--explain CODE` | explains a message |
+| `--diagnostics-format json` (or `sarif`) | the messages for a program to read |
+| `--error-limit N` | how many errors are reported before the compiler stops (20) |
+| `-v`, `-vv`, ... | tells what the compiler does |
+
+Options that contradict each other are refused. An option with a `/` after its dashes is
+switched off: `--/debug` does nothing, and `-/o FILE` drops the FILE too. So you can keep it
+in a long command. `argparse.sl` and the tools read their options in the same way.
+
+## From source to program
+
+1. The source is cut into tokens.
+2. Macros and rewrites change them, and compile-time code runs, while the parser reads.
+3. The stack effects and kinds are checked.
+4. The words are optimized, and assembly is made of them; at `-O3` each word goes through
+   an SSA form first.
+5. The compiler's own assembler makes machine code of it, and writes the executable.
+6. The compiler's own linker adds C libraries, or makes a library.
+
+`--emit-tokens`, `--emit-ir` and `--emit-asm` print what is there after 1, 2 and 4.
+`--annotate-asm` puts the source lines into the assembly.
+
+## Optimization levels
+
+| Level | What it does |
+|---|---|
+| `-O1` (the default) | constant folding, the peephole rules, unrolling of short constant loops, the stack cache (values kept in registers within a word), inlining of small `:asm` words and of words of up to 6 operations at their calls, and the pass over the assembly |
+| `-O2` | as `-O1`, but words of up to 16 operations are inlined, and a call with a constant on top inlines a word of up to 32 operations, where the constant folds into its code; a call with a known quotation on top (`&cmp quot sort_by`, `q( ... ) sort_by`) calls a copy of the word that calls the quotation's word directly |
+| `-O3` | as `-O2`, with each word compiled through an SSA form: values in registers across the whole word, register calls between such words (below) |
+| `-O0` | none of `-O1`'s optimizations, except that small `:asm` words are still inlined (`--no-auto-inline` stops that too); the stack-effect and extern checks stay on |
+| `--fast-build` | the quickest compile: no optimization at all, not even inlining of `:asm` words, and no stack-effect or extern argument checks |
+
+### What `-O3` does
+
+`-O3` is `-O2`, and then each word goes
+through an SSA form (static single assignment) instead of the stack cache. Its
+stack values, return-stack values (`for` counters) and `with` locals become values
+in registers, given out by linear scan over the whole word, across its branches
+and loops. Words of up to 64 operations are inlined into it (a word into itself
+once), at most 2048 operations of inlined code a word. On the form: value numbering, if-conversion to `cmov`, loop rotation,
+addressing modes (a global's cells read and written as `[rel label + offset]`, a
+cell loaded, changed and stored back changed in place: `add qword [mem], 1`),
+stores to data stack cells that nothing reads after them dropped,
+folding of constants, tests that the tests above them settle (dropped, and a way
+into a join whose test it settles goes straight past it), bounds checks of one
+value fused, a branch on `a and b` or `a or b` of tests made a compare and a
+jump per test, a `match` on integers or an if/elif chain of tests of one value
+against at least 5 constants close together (a span of at most 4 times as many) made
+a jump through a table, equal calls of a `pure` word made once and one that a loop
+repeats with the same arguments moved before it (when the loop's first round is sure
+to make it, before any other call: the word may divide by 0 or not return), loop-invariant code moved out of loops, counted loops of sums made
+into their closed forms and loops filling or copying memory into `rep stos` /
+`rep movs`, shrink-wrapping (a base case returns before the frame is made), and
+divisions by constants without the rounding fix-up where branches tell the
+dividend is 0 or more. A call writes the stacks back to memory for the
+word it calls (its effect comment, or what the stack-effect check found, says how
+many cells it takes and leaves), or for the C function it calls (an `extern`; a
+variadic one with its count of extra arguments a constant). A call of a word whose
+effect is not known (`call` of an address, a word whose code leaves a number of cells
+not known, `pick` or `rpick` at a depth not known) writes them back too, and the code
+after it works where the call left `r12`, as at `-O2`; so does the code after a join
+where the ways in leave the stack at different depths (a loop that leaves a cell each
+round). `jmp` writes the stacks back and jumps (a word ending in one is not inlined);
+`r>`, `r@` and `rpick` reach the caller's return stack cells where `r13` is, and a
+word may leave cells there. A shift by a count not known shifts by `cl`. A `match`
+on a string compares the length, then the bytes eight at a time (`repe cmpsb` for a
+pattern longer than 256 bytes); a guard may call words and hold any code but a return.
+A `with` local whose address is taken as a value (passed to a word, a byte of it
+stored) lives in the word's frame, read and written through its address. A word whose effect is known and whose code keeps within its own cells
+also gets a register body: `-O3` callers pass its arguments in
+`rdi rsi rdx rcx r8 r9` and take its results from `rax rdx rcx rsi` (it keeps `rbx`
+and `r14`), and its usual entry moves the cells in and out for every other caller.
+Such a body may itself call words on the stack (it moves `r12` below its arguments
+for them, and keeps `rbx` and `r14` around each such call when it does not use them
+and no such call is in a loop), and its call in tail position is a jump. A word the form does not take
+(one that takes the address of its own code with `get_addr`, ways into a join with
+return stacks or `with` blocks that differ, a guard that returns, a list literal of
+a number of values not known, a syscall whose number or count is not known) is
+compiled as at `-O2` (and under `--debug` every word is compiled as at `-O0`); `--o3-fallbacks` lists
+those words, with file, line and reason, `--ir-report` says what came of every word, and `--dump-ir` prints the form with the registers
+given out.
+
+### Single optimizations
+
+`--debug` builds as `-O0` whatever `-O` is given;
+`--fast-build` with `-O1`, `-O2` or `-O3` is refused, and
+so is `--hot-words` with `--fast-build`, `-O0` or `--no-auto-inline`. Words marked `inline` are
+inlined at every level, and a call right before a word returns becomes a jump at
+every level. A small `:asm` word is one of at most 8 instructions, without labels
+and without `rsp`. A `word` definition is not inlined automatically when `noinline`
+follows it, nor under `--check-rstack` (each word checks its own return) or
+`--leak-check` (the report names the words that mapped memory). The single passes
+can also be turned off: `--no-folding`, `--no-peephole` (also the stack cache),
+`--no-loop-unroll`, `--no-auto-inline` (all automatic inlining, and the stack
+cache), `--no-asm-opt`, `--no-gs` (see [`defer`](reference/locals.md#defer)). `--debug` turns them all off, as `-O0`.
+
+## Running `main` in the compiler, and the leak check
+
+`--ct-run-main` and `--script` run the program's `main` after parsing as native code.
+Compile-time code (macros, immediate and `compile-time` words, parser and output words)
+runs in the compile-time VM while parsing, as always; `main` is ordinary runtime code, so
+it is built into a separate executable (`<temp-dir>/<name>.ctrun`, in which `CT` is 1) and
+run as a child process with the compiler's stdin, stdout and stderr. Programs that switch
+native stacks (`stdlib/async.sl`) therefore work in these modes, `main` runs at full
+speed, and the run's exit status is the program's. A `main` already run by `compile-time
+main` is not run again. The compile exits with that status (128 + N when signal N ended
+`main`, as a shell reports it): `--script` builds nothing more, `--ct-run-main` goes on to build
+the executable, and a failed build exits 1.
+
+`--leak-check` runs it the same way, traced with `ptrace`: every `mmap`, `munmap` and
+`mremap` system call the program's own code makes (whichever word or inline `:asm` makes
+it) is recorded with the addresses and lengths passed and the result. Address ranges are
+tracked as the kernel does, so unmapping the start, the end or the middle of a region, or
+several regions at once, releases just that part. Mappings still alive at exit, and
+unmaps or remaps of memory the program never mapped, fail the check. File descriptors are checked
+the same way: those the program opens (`open`, `socket`, `accept`, `pipe`, `dup`, ...) and
+does not close, and closes of descriptors that are not open, fail it too. The descriptors
+it started with (stdin, stdout, stderr) are its own to close. Each problem is reported with
+its call site, the word that made the system call and that word's callers:
+
+```
+[ctvm] mmap leak check failed: leaked_regions=1 leaked_bytes=4096 mmap_calls=1 ...
+[ctvm]   4096 bytes at 0x7f3a5c2e1000 still mapped, mapped in mmap <- alloc <- main
+[ctvm] fd leak check failed: leaked_fds=1 opened=1 closed=0 anomalies=0
+[ctvm]   fd 3 (socket) still open, opened in sock_open <- main
+```
+
+A small `:asm` word is inlined into its caller, so the caller is named instead. Mappings
+and descriptors made by the dynamic loader or by C libraries the program links are not
+the program's and are not counted. A seccomp filter stops the program only at the system
+calls the check needs, so a program doing heavy I/O runs almost at full speed, and call
+sites are only worked out for what the report shows. The system calls of l2s's library
+(libl2, linked into a program that evals) are left out too: its memory is kept for the
+process's life.
+
+`--leak-check` implies `--ct-run-main` and writes no executable. The compile exits
+with status 1 when the check fails and with the program's own status when it passes;
+the summary lines go to stderr when the check fails and to stdout when it passes:
+
+```bash
+l2s leaky.sl --leak-check
+echo $?                              # 1 when something leaked
+```
+
+`--libc` cannot be combined with `--leak-check` or `--ct-run-main`.
+
+## Checks in the program
+
+| Option | The program stops, or reports, when |
+|---|---|
+| `--check-dstack` | a word is called with fewer cells than its comment names |
+| `--stack-guard` | a stack runs over its end |
+| `--check-rstack` | a word leaves the return stack otherwise than its comment says |
+| `--check-overflow` | `+ - * neg abs inc dec shl +!` give a number that does not fit into 64 bits, but not in a word marked `wrapping` |
+| `--check-memory` | a block is written past its end, or used after its `free` ([memory.md](tutorials/memory.md#overruns-and-use-after-free)) |
+| `--crash-handler` | it crashes: the word and its callers are printed |
+| `--debug` | the same as with `--check-dstack`, `--stack-guard` or `--crash-handler` |
+
+A program without these options has no such code in it.
+
+`--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
+as its comment says (as it found it, unless an `R:` effect says otherwise; see
+[Stack effects](reference/definitions.md#stack-effects-comments-and-stack-effect)), two ways. While compiling, each word's paths are
+followed with their return stack depth (`for` counters, `with` frames, and the effect
+of each word called, `>r` and `r>` among them), and a word that returns with another
+depth than its `R:` effect gives, reaches further into its caller's return stack than
+it declares (an `r@` of the caller's loop counter), or whose branches meet at
+different depths, is reported:
+
+```
+warning: return stack: word 'find' returns with different return stack depths on different paths: +0 cells (at a ret), +1 cells (at its end)
+```
+
+And in the program built, every word saves `r13` on entry and compares it at each return
+(with what its `R:` effect leaves, or takes, allowed; one that is not known is not
+compared);
+a mismatch prints `error: return stack changed by word: NAME` and exits with status 134.
+A loop that moves a varying number of cells to the return stack and back in another loop
+cannot be followed while compiling and is left to the run-time check. Words that use
+`jmp` are not checked.
+
+`L2_CHECK_RSTACK` set to anything but an empty string, `0`, `false` or `no` turns the
+check on as the flag does, so a whole run can be checked without
+changing its command lines (`L2_CHECK_RSTACK=1 build/l2tests/l2test`). While it is on, no
+`word` is inlined automatically, since each word checks its own returns. Without the
+check, a word that leaves cells on the return stack still returns to its caller (return
+addresses are on the native stack, `rsp`, not on the return stack); the stray cells
+stay behind and upset the caller's `r@`, `r>` or `for` counter instead.
+
+## Looking into a compile
+
+```bash
+# Print each macro expansion and rewrite, at its source location
+l2s source.sl --macro-preview
+
+# Show timing for each macro expansion
+l2s source.sl --macro-profile
+
+# Print expanded source after macros/CT execution
+l2s source.sl --no-artifact --preview
+
+# Write detailed profile to file
+l2s source.sl --macro-profile build/profile.txt
+
+# Time the words compile-time code runs; print the stack each time it runs WORD
+l2s source.sl --ct-profile
+l2s source.sl --ct-break WORD
+
+# Where the compile's time went: phases (files and imports, checks, passes,
+# emission, backend), the slowest definitions and compile-time words
+l2s source.sl --time-report --no-artifact
+l2s source.sl --time-report report.json --time-report-format json
+# Compile-time code's collapsed stacks, for flame graph tools
+l2s source.sl --time-report-stacks ct.folded --no-artifact
+```
+
+## Debug information
+
+Debug the built program with gdb or perf:
+
+```bash
+# Source lines for gdb; the crash handler, stack guards and checks too
+l2s source.sl --debug -o prog
+l2 debug source.sl                    # the same, under gdb
+l2 db source.sl                       # the same, under l2db (no gdb needed)
+
+# A crash reported with the word it happened in and the words that called it
+l2s source.sl --crash-handler -o prog
+
+# perf's call graphs follow the words
+perf record --call-graph dwarf ./prog
+```
+
+l2s's `--debug`, `--crash-handler` and `--profile` builds carry a frame table
+(`__l2_frames`: how far rsp is from the return address at each point of the code,
+read from the assembly it writes) and the same information as DWARF call frame
+information in `.debug_frame` (which valgrind reads too), so gdb's `bt`, `up` and
+`finish` and perf's `--call-graph dwarf` unwind through the program's words at every
+optimization level: through `with` locals, the registers -O3 pushes (their values in
+the callers' frames) and C calls. Where the frame is not known the return address is
+undefined and the unwinder stops rather than guessing. The crash handler walks the
+same table. A default build has neither.
+
+Its `--debug` and `--crash-handler` programs also carry `.debug_info`: each word is a
+function named as the word (-O3's register body and the plain one alike), so gdb's `bt`
+shows `sumsq () at prog.sl:6` and not an internal label, and `break sumsq` stops at the word.
+`--debug` adds `.debug_line`, the source line of each word's code: `break prog.sl:12`,
+`list`, `step` (into a word) and `next` (over one) work as in C, and code the compiler
+made (the runtime, `_start`) has no line, so `step` goes past it. A macro's code has
+the lines of the macro's body, in a function of the macro's name inlined where it is
+called: `bt` shows it as a frame, `step` goes into it, `next` and `finish` over it,
+and `break MACRO` or a line of its body stops in each of its expansions. An argument's
+code is the caller's, at the caller's line. The compiler writes
+all of it as data in the assembly, so the own assembler writes the program with it and
+nasm needs no `-g`; an object's or a library's `--debug` build has it too (its words
+named, its relocations in `.rela.debug_*`), for the program that links it. gdb stops `bt` at `main`; `set backtrace past-main on` shows `_start` too.
+
+```
+$ l2s prog.sl --debug -o prog && gdb -q prog
+(gdb) break sq
+Breakpoint 1 at 0x40018d: file prog.sl, line 3.
+(gdb) run
+Breakpoint 1, sq () at prog.sl:3
+3           dup *
+(gdb) bt
+#0  sq () at prog.sl:3
+#1  0x00000000004001e5 in sumsq () at prog.sl:6
+#2  0x0000000000400248 in main () at prog.sl:12
+(gdb) finish
+sumsq () at prog.sl:7
+7           swap sq
+(gdb) next
+8           +
+(gdb) step
+main () at prog.sl:13
+13          puti cr
+```
+
+[`l2db`](tools.md#the-debugger-l2db) is a debugger that reads the same data.
+
+## Profiles and coverage
+
+```bash
+l2 prof source.sl                     # build with --profile, run, report the busiest words
+l2s source.sl --profile -o prog && ./prog && build/l2prof prog --tree
+l2 cov source.sl                      # build with --coverage, run, report the lines run
+```
+
+A `--profile` build samples the program every millisecond of its CPU time into
+`l2prof.out`: the address it runs at and the return addresses of the words it is in,
+up to 64 deep, found with the frame table. `build/l2prof PROGRAM` (tools/l2prof.sl) reports each
+word's own time and its total (with its callees); `--callers WORD`, `--callees WORD`,
+`--chains` (the busiest words' commonest caller chains), `--tree` (the call tree),
+`--collapsed FILE` (collapsed stacks for flame graph tools) and `--lines` (source lines,
+for a `--debug` build) look closer. `--hot FILE` writes the busiest words to a file
+that `--hot-words FILE` takes: those words are then inlined at their calls (up to 32
+operations). An `-O3 --profile` build's `l2prof.out` has the program's source lines too:
+`-O3 --profile-use l2prof.out` inlines larger words where the program spent its time
+and unrolls the loops it was in (`--profile-layout` also writes the code it never ran
+after the rest). The profile goes by the lines' text, so it stays good for the lines not changed since.
+A `--coverage` build records the source lines it reaches in `l2cov.out`
+and lists them in `PROGRAM.covmap`; `l2 cov FILE` (or `build/l2cov PROGRAM`) reports the lines and the
+words that ran and those that did not.
+
+## Libraries
+
+```bash
+l2s geo.sl --artifact shared --c-abi --emit-header   # libgeo.so and libgeo.h
+l2s geo.sl --artifact static                         # libgeo.a, for L2 programs
+```
+
+`--c-abi` makes the words of the file C functions. With `--emit-header` they have their own
+names and C's types; the reference has [the rules](reference/c.md#a-librarys-c-header). Without
+it each has the name `l2_NAME` and takes the number of its arguments first:
+`l2_add2(2, a, b)`.
+
+A library has all words of the file. `--library-dce` leaves only what the words marked
+`preserve` need. `--extern-runtime` leaves out the stacks, which the program that links the
+library then brings.
+
+## The cache
+
+`l2s` does not compile an unchanged program again:
+
+- **Build cache**: the whole assembly of a compile is kept in `<temp>/.l2cache/l2s`
+  (`$L2_CACHE_DIR/l2s` when that is set), valid while the options, the compiler and
+  every file the compile read are the same (`-v 1` reports a hit)
+- **Incremental steps**: the `.asm` is rewritten only when its text changes, and the
+  assembler and the linker run only when their inputs changed
+
+Use `--no-cache` to skip the build cache (but keep the incremental steps). Use `--force`
+to rebuild from scratch.
+
+`--clean [SOURCE]` removes the compiler's files from its directory for temporary files. A
+compile that runs `compile-time` code or reports warnings is not kept.
+
+## The assembler
+
+l2s assembles the program with its own assembler and writes the executable
+itself (an object that the own linker links when the program has externs or libraries,
+or for `--artifact`, `--pie` and `--libc`). The encoder writes nasm's bytes for every
+instruction nasm takes in 64-bit mode: the common ones by hand-written cases, the rest
+from nasm's instruction table (`tools/gen_x86_table.sl` turns nasm's `insns.dat` into
+it), matched and encoded as nasm does (`tools/l2tests/test_x86_encoder.sl` checks it against
+nasm). `--backend nasm` (or `L2_BACKEND=nasm`) uses `nasm` instead, as does
+any program the own assembler cannot build.
+
+l2s assembles the body of an `:asm` word compile-time code runs with its own assembler
+(the native encoder, the default backend's); an instruction it rejects is the error
+`[ct-asm-failed] the own assembler failed for word 'NAME': ...` (the encoder's reason,
+then the body as the compile-time wrapper gives it).
+
+With nasm (`--backend nasm`), large executables are assembled
+by several nasm processes at once: whole word definitions that cannot fall through into
+each other are split into parts, labels used across parts get hidden aliases, and `ld -r`
+joins the parts into the usual object file. Anything unusual (nasm macros, alignment or
+data directives inside a word, exported labels, a part that fails or warns, a build with
+the frame table of `--profile` or `--crash-handler`) assembles the file in one piece
+instead, so errors and warnings are nasm's own. `L2_NASM_PARALLEL=0` turns it off.
+
+## The linker
+
+The own linker (`--linker own`, the default; `L2_LINKER` sets another) links the
+object with the libraries the command line gives (`-l`, `-L`, archives, objects and
+shared libraries, GNU linker scripts such as `libc.so`'s) into a dynamically linked
+executable or PIE (`PT_INTERP`, `PT_DYNAMIC`, a lazy PLT and a GOT, copy relocations
+for C data such as `stdout`, thread-local storage with `PT_TLS` and ld's relaxations
+of an executable's TLS code) or a shared library, and writes `--artifact static`'s
+archive with its symbol index itself. With `--libc` it adds the C library's start
+(`__libc_start_main`) itself. Its output has `DT_HASH` and `DT_GNU_HASH` tables,
+records the versions of the symbols it binds to versioned libraries such as libc
+(as ld's output does), and its GOT is read-only once it is relocated
+(`PT_GNU_RELRO`; `-Wl,-z,now` binds every function at start and makes `.got.plt`
+read-only too, `-Wl,-z,norelro` leaves it writable). It links REL objects too, and
+read-only data with addresses in a shared library or PIE (`DT_TEXTREL`, with ld's
+warning; an error with `-Wl,-z,text`). What it cannot link (an `-Wl` option it does
+not know, a thin archive, a linker script command other than `GROUP`, `INPUT`,
+`AS_NEEDED`, `SEARCH_DIR`, `OUTPUT_FORMAT` and `OUTPUT_ARCH`) goes to `ld` (`cc` with
+`--libc`), said with `-v`, or is an error with `--linker own`. The `-Wl` options it
+knows: `-rpath`, `-soname`, `-dynamic-linker`, `--no-undefined` (`-z defs`),
+`-z now`/`lazy`, `-z relro`/`norelro`, `-z text`/`notext`, `-z nodelete`, `-z origin`,
+`--as-needed`, `--export-dynamic` (`-E`), `--hash-style`, `--enable-new-dtags` and
+`--disable-new-dtags`, `-Bstatic`/`-Bdynamic`, `-L`, `-l`, and some that change nothing
+it writes (`--start-group`, `--end-group`, `--gc-sections`, `--build-id`, `-O1`). `--linker ld` links with ld (cc with
+`--libc`, ar for an archive) as before, `--linker cc` with cc.
+`tools/l2tests/test_own_linker.sl` builds programs and libraries with both and
+compares them.

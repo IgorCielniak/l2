@@ -1,0 +1,371 @@
+# The tools
+
+- [The `l2` command](#the-l2-command)
+- [Dependencies](#dependencies)
+- [The REPL](#the-repl)
+- [Changing a program while it runs](#changing-a-program-while-it-runs)
+- [The debugger, `l2db`](#the-debugger-l2db)
+- [The documentation explorer](#the-documentation-explorer)
+- [lev, the editor](#lev-the-editor)
+- [Other editors](#other-editors)
+
+## The `l2` command
+
+`l2` is one command for all the tools (`l2 --help`). In the repository it is `./l2`. It
+builds and runs with `l2s` (`--compiler PATH` names another compiler):
+
+| Command | Does |
+|---|---|
+| `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
+| `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
+| `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`); build with `--profile` or `--coverage`, run and report |
+| `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
+| `l2 stack FILE WORD` | the stack after each token of a word |
+| `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
+| `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
+| `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
+| `l2 live [PID FILE]` | the running programs built with `--live`; FILE's words into one ([below](#changing-a-program-while-it-runs)) |
+| `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
+| `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
+| `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
+| `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
+
+A file that begins with `#!/usr/bin/env -S l2 run` can be run like a shell script.
+
+## Dependencies
+
+A project's dependencies are git repositories. `l2 add URL` clones one into the
+project's `deps/NAME` (NAME: the URL's last part without `.git`) and writes a
+`# dep NAME URL [REF]` line to `project.sl`, with `flags "-I deps"` before its first
+import, so the program imports `NAME/FILE.sl`. `l2.lock`, beside `project.sl`, keeps
+each dependency's commit: commit it, and leave `deps/` out of the repository (`l2 add`
+adds it to `.gitignore`). A build fetches what `deps/` lacks at the locked commits, as
+`l2 deps` does. `l2 update [NAME...]` moves dependencies to the newest commit of their
+REF (a branch or a tag; the default branch without one). A dependency's own
+`project.sl` dependencies are fetched into the same `deps/`; `l2 remove NAME` drops
+one, and what only it needed.
+
+```
+$ l2 new app && cd app
+$ l2 add https://example.com/mathlib.git
+l2: fetching mathlib from https://example.com/mathlib.git
+added mathlib: import mathlib/FILE.sl
+$ l2 deps
+mathlib  76b9e051ec60  https://example.com/mathlib.git
+```
+
+## The REPL
+
+`l2 repl` (or `l2s --repl`) is an interactive prompt on the eval
+runtime: `--repl FILE` loads FILE first. Definitions (`word`, `:asm`, `extern`,
+`macro`, `struct`, ...) and imports extend the session; any other line runs at once,
+and its values stay on the stack. A definition or block goes on over several lines
+until it is closed (or end a line with `\`). The commands:
+
+| Command | Does |
+|---|---|
+| `:stack`, `:clear` | show the data stack (`<N> ...`); empty it, keeping the definitions |
+| `:autostack [on\|off]` | show the stack after each line run, when it is not empty (`L2_REPL_STACK=1` starts with it on) |
+| `:words [filter]` | the defined words, those containing the filter |
+| `:type`, `:doc`, `:effect`, `:asm WORD` | a word's definition, documentation comment, stack effect, assembly |
+| `:call WORD` | run a word |
+| `:show`, `:load FILE`, `:reset` | the session's source; a file added to it; a fresh session |
+| `:edit [FILE]`, `:seteditor [CMD]` | edit the session (or FILE) in `$EDITOR` and reload it; set the editor |
+| `:attach PID`, `:detach` | definitions go to the running program of that id, built with `--live` (see below); they are the session's again |
+| `:help`, `:quit` (`:q`) | the commands; leave |
+
+On a terminal the line is edited in place (`stdlib/linedit.sl`): the arrows, Home and End, Ctrl-A/E, Ctrl-B/F, Alt-B/F, Ctrl-K/U/W, Ctrl-L,
+Ctrl-C (drop the line) and Ctrl-D (at an empty line, leave). Up and Down go through
+the history, kept in `TEMP_DIR/repl_history` (`build/` by default, its last 1000
+lines), and Tab completes a word's name.
+
+## Changing a program while it runs
+
+A development build with `--live` takes new definitions of its words while it runs:
+
+```bash
+l2s --live app.sl -o app && ./app &
+l2 live                 # the programs that run: PID and command
+l2 live PID app.sl      # app.sl's words as they are now, into it
+```
+
+Three clients send definitions: `l2 live PID FILE` a file, the REPL's `:attach PID`
+what is typed, and lev's `:patch` the definition at the cursor (`:attach PID` first,
+when more than one runs). A text is taken whole or not at all, and the answer says
+what was replaced or, with its place, what is wrong.
+
+- A call of a replaced word runs the new code from then on; one that is running
+  ends in the old. `main`'s loop therefore stays as it is: change the words it calls.
+- Globals keep their values. New words, globals, constants and imports can be sent too;
+  a constant given another value counts only for the words sent with it or after it.
+- Refused: a word with another stack effect, a struct laid out otherwise, a word that
+  is not of the program's own files (the stdlib's). Those need a new build.
+- A word that was `inline` keeps its old code where it was copied (a warning says so).
+
+The program listens on the socket `$XDG_RUNTIME_DIR/l2-live-PID`. Only its own user
+can open it (mode 0600), and it asks the kernel who connected: any other user's
+process is refused, root's too. Whoever may send definitions runs code in the program,
+so `--live` is for development; a build without it has none of this. When
+`XDG_RUNTIME_DIR` is unset or others may write there, the program says so and runs
+without. A program ended by a signal or by `exit_process` leaves the socket's file,
+which `l2 live` removes.
+
+`--live` implies `--word-table --no-dce --no-auto-inline`, adds the compiler's library
+(4 MB) and a jump to each call. It does not go with `-O2`, `-O3`, `--strip`,
+`--coverage`, `--profile`, `--leak-check` or a library.
+
+## The debugger, `l2db`
+
+`l2db` (`tools/l2db.sl`, `l2 db`) is a debugger written in L2, on ptrace and
+`libs/elf.sl` (the program's symbols and DWARF line table): breakpoints on words, macros
+and lines, `run`, `continue`, `step` (into macros and words that have lines), `next` (over
+the macros and the words called, and through the lines of words inlined from other files),
+`finish`, `stepi`, `where` (the words on the native stack and the macros in them), `stack` and `rstack` as the REPL shows them,
+`regs`, `x ADDR [N]`, `list`. An empty line repeats a step or `continue`; `help` lists
+the commands. `l2 db` builds with `--debug -O0` (`--debug` alone is the same: it
+optimizes nothing).
+
+```
+$ l2 db prog.sl
+(l2db) break sq
+Breakpoint 1 at 0x40018d: sq, prog.sl:4
+(l2db) run
+Breakpoint 1, sq at prog.sl:4
+4           dup *
+(l2db) stack
+<1> 7
+(l2db) where
+#0  sq at prog.sl:4
+#1  main at prog.sl:15
+#2  _start
+(l2db) finish
+Run till exit
+main at prog.sl:15
+15          7 sq puti cr
+```
+
+## The documentation explorer
+
+`l2 docs [QUERY]` (`build/l2docs`, `tools/l2docs.sl` on `libs/tui.sl`) is a
+terminal interface to the documentation, in nine tabs: the library's entries
+(every documented word, macro, `:asm` word, inline word, compile-time word,
+const, global, struct and extern of `stdlib/` and `libs/`), the language
+reference ([the language reference](reference/README.md)) by section, the compile-time
+reference by entry, the Q&A, the philosophy, the license, Everything (the
+search over all of them at once, a text's lines among them), the library's
+files (each one's header comment and entries) and the examples (each one's
+header, the library words it uses and its source). A search filters a
+tab as you type (`/`; every term must match, `"a phrase"` is one term, `-TERM`
+leaves out, `name:` `effect:` `desc:` `path:` `kind:` look in one field of a
+word, `section:` and `scope:` in the compile-time reference; when nothing
+matches, names match loosely, so `strcat` finds `str_cat`; Up and Down in the
+search line go through the searches before), Enter opens an entry (the word's
+effect, also as columns of what it takes and leaves, file and line, comment
+and source in colour, and links to the words it calls, its callers and its
+file's other words: Tab selects one, Enter follows it, Backspace goes back;
+a section's text), `]` and `[` go to the next and the previous one, the kind bar over the library's list (`<`
+`>` or a click) and `f` filter the words by kind, `f` also by their cells in and
+out and by file, `e` opens the word's file in `$EDITOR`, `E` opens the entry's file at its
+line in lev, `R` runs the example selected or shown, and `?` lists the
+keys. `{` `}` go to the previous or next file,
+category, section or heading, `m` and a letter set a mark (`'` and the letter
+go back to it), `:` goes to an entry by its name, `y` and `n`, `e` or `f` copy
+its name, effect or file and line (OSC 52), and the library's names in the
+references and the descriptions are links too. A terminal 150 columns wide or
+more shows the list and the selected entry side by side; `--theme light`, `--theme 16` (the
+terminal's bright 16-colour palette) and `--theme none` (the default when
+`NO_COLOR` is set) change the colours. `--effect '[* | ptr, int] -> [* | int]'` lists the words whose declared
+effect has that shape (the same number of inputs and outputs; names are
+ignored, `*` is the rest, spaces do not matter). When stdout is not a terminal (or with `--list`) it prints the entries
+the query finds instead, a line each (`--tab lang`, `--tab ct` and `--tab all`
+for the others'); `--help` lists its options. `l2s --docs` lists the stdlib's words
+with their effect comments.
+
+## lev, the editor
+
+`l2 lev [FILE|DIR|-...]` (`build/lev`, `tools/lev.sl`) is a modal editor written in L2,
+on `libs/text.sl` (the text: a piece table, marks, an undo tree), `libs/tui.sl`
+and `stdlib/evloop.sl`. `:help [TOPIC]` (or F1, in normal, visual and insert mode) opens
+its help in the window: the modes, each mode's keys and the `:` commands (listed from
+the editor's keymaps and command table, so a script's maps and commands are there
+too, with what `key-doc` and `command-doc` say of them), files and recovery,
+registers and the clipboard, L2 files, language servers, programs in windows,
+scripting and the words a script calls. Enter follows a `|link|`, Tab goes
+to the next one, Ctrl-O back, `/` searches, and q or Esc puts back what the window
+showed. `:help KEYS` goes to a key's line (`:help gU`, `:help <C-w>`), `:help :NAME`
+to a command's. Its keys are vi's:
+
+- **Normal mode** moves and edits, a count before a command repeating it: the
+  motions (`h j k l`, `w b e`, `0 ^ $`, `gg G`, `f t F T` with `; ,`, `%`, `{ }`,
+  `H M L`, `/ ? n N * #`, marks), the operators `d c y > < g~ gu gU` on a motion,
+  a text object (`iw aw i( a( i" a" ip ap` ...) or twice for lines, `x X D C s S
+  Y p P J r ~`, `u` and Ctrl-R on an undo tree, `.` (the last change again),
+  registers (`"a`, `"A` appends, `"0` the last yank, `"_` none, `"+` the system's
+  clipboard through wl-copy, xclip or xsel, else OSC 52, shared between levs),
+  macros (`qa`, `@a`, `@@`, `@:`), the jump list (Ctrl-O back and Tab forward over
+  `G gg / n N % { }`, marks, `:N` and `gd`; its places follow the edits), folds
+  (`zf zo zc za zR zM`), several cursors (Ctrl-N, Ctrl-Down).
+- **Insert mode** (`i a I A o O`, a count repeating what is typed) types,
+  indenting new lines as the one before; Tab inserts spaces to the next stop,
+  Backspace takes them back, Ctrl-R types a register, Ctrl-N completes a word; Esc
+  leaves it.
+- **Visual mode** (`v` characters, `V` lines, Ctrl-V a block; `gv` the last one
+  again) selects with the motions; an operator acts on the selection, `p` replaces
+  it, `I` and `A` insert on each line.
+- **Windows**: `:sp` and `:vs` split, Ctrl-W with `h j k l w c o` moves between
+  them and closes them. Ctrl-W `+ - < > _ |` (a count for how much) and `=` size
+  them, `:res [N]` and `:vert res [N]` too; Ctrl-W `x` exchanges a window with the
+  next, `r` and `R` rotate a row or column of them, `K J H L` move one to the top,
+  the bottom, the far left or right. Each keeps its share of the screen when the
+  terminal changes size, and none gets less than a line of text and its status
+  line, or a column.
+- **Commands**: `:w [FILE]`, `:q`, `:wq`, `:x`, `:qa`, `:wa`, `:e [FILE|DIR]`, `:e!`,
+  `:e #` (Ctrl-^), `:open`, `:r FILE`, `:r !CMD`, `:!CMD`, `:bn`, `:bp`, `:b N|NAME`,
+  `:bd`, `:ls`, `:N`, `:[range]s/re/text/[flags] [count]` (vim's patterns, the flags g c n e i I &; `&`, `g&`, `:&&`, `:~` do it again), `:[range]d`, `:[range]>`,
+  `:[range]<`, `:g/re/CMD`, `:v`, `:sort`, `:normal`, `:{range}!CMD` (a filter),
+  tab pages (`:tabnew`, `gt`), the quickfix list (`:grep`, `:copen`, `:cn`),
+  sessions (`:mksession`, `lev -S`), `:set` (`:set ts=4 sw=2 noet ic scs`,
+  `:set nu?`, `:set` alone lists them). Ranges are vi's (`'<,'>`, `'a`, `.,+3`, `%`);
+  Tab completes the command line.
+- **Files**: `lev -o/-O/-p FILES` (windows or tab pages), `+N`, `+/PAT`, `-c CMD`,
+  `-R`, `-` (stdin), a directory's listing. A file something else wrote is read
+  again when the buffer has no changes, and `:w` refuses to write over it (`:w!`);
+  CRLF files stay CRLF. Changes not written are kept in recovery copies in
+  `~/.local/state/lev/recover` (written after a pause, on a hangup, SIGTERM or a
+  crash, which says where each buffer's went; `:recover` takes one), and the
+  terminal is given back however lev ends.
+
+L2 files are highlighted (comments, strings, numbers, keywords, the names being
+defined, effect comments), and lev knows them as `l2 lsp` does (`libs/l2lsp.sl`'s
+analysis of the file and its imports):
+
+- under the windows, the stack after the token at the cursor, as `l2 stack`
+  follows it (`:set nostack` hides it); `:set stackhints` shows the stack after
+  each line of a word after the line (`:set stackline`: the cursor's line only);
+- the words that name macros, compile-time words, `:asm` words and locals (`with`'s
+  names, a named loop's) coloured by kind (`:set nowordkinds`);
+- the compiler's diagnostics (`--check`, run in the background on a copy of the
+  text after each `:w`, and by `:check`; opening a file runs none of its code): the place underlined, the line
+  number in red or yellow, the message under the windows when the cursor is on
+  its line; `]d` and `[d` go to the next and the previous one;
+- `K` shows the word at the cursor's effect, file and line and comment; `gd` goes
+  to its definition (in its file), Ctrl-O back;
+- `:expand` shows what the macros on the cursor's line expand to (the
+  compiler's `--macro-preview`);
+- `:fix` applies the compiler's fix for the diagnostic on the cursor's line (the
+  name a did-you-mean suggests);
+- `:rename NEW` renames the word at the cursor in every L2 buffer open (its uses,
+  `&NAME`, its definition and its effect comment; one change in each), when the
+  file that defines it is one of them;
+- `:fmt` formats the buffer as `l2 fmt` does (one change, for `u`);
+- `:asm [-ON] [WORD]` shows the word's machine code in a pane at the right (the
+  compiler's `--emit-asm --annotate-asm` of the buffer's text, the word's size in
+  bytes and the `-O` level at the top); the pane's cursor and the source's follow
+  each other by the annotations' lines, `:w` builds it again, and a build's
+  errors show in the pane;
+- `:effect EFFECT` lists the words whose stack effect has EFFECT's shape
+  (`:effect [* | ptr, int] -> [* | int]`: as many inputs and outputs, names
+  ignored) in a picker, from the files the analysis read, or from `l2 lsp`'s
+  `effect:` workspace symbols with `:set l2lsp`.
+
+The checks run the tree's l2s (`--compiler PATH` for another).
+
+Other languages' files get their language server (the Language Server Protocol,
+JSON-RPC over the server's stdin and stdout; `:help lsp`): `clangd` for C and
+C++, `rust-analyzer`, `pyright-langserver --stdio`, `gopls`,
+`typescript-language-server --stdio`, and `l2 lsp` (the tree's `build/l2lsp`)
+for L2 files with `:set l2lsp` (without it they keep lev's own analysis above).
+One server runs per language and project root (the nearest directory with one of
+the language's marker files or `.git`), started for the first file and ended
+(`shutdown`, `exit`) at quit; one that ends is started again after a pause, and a
+command that is not there is said once. In `init.sl`, `"zig" ".zig" "zls"
+lsp-server` adds one and `NAME MARKERS lsp-root` sets its project's markers;
+`:lsp` lists the servers, `:lsp restart`, `:lsp stop` and `:lsp log` act on the
+buffer's. The file's changes go to it as ranges (or whole, for a server that
+wants that), with `:w` and `:bd`; where the server can:
+
+- its diagnostics show as the compiler's, with `]d` and `[d`;
+- `K` its hover; `gd` and `gD` go to the definition and the declaration (several:
+  the quickfix list), `gr` puts the references on the quickfix list;
+- Ctrl-N and Ctrl-P in insert mode (and its trigger characters) list its
+  completion; Ctrl-Y keeps a snippet, Tab then goes through its places, what is
+  typed taking each one's text; Ctrl-K (and `(` `,`) shows its signature help
+  under the windows, the parameter in bold;
+- `:rename NEW` renames through it, in the buffers and in the files on the disk
+  (a workspace edit, file creations, renames and deletions too); `:action` shows
+  its code actions in a menu (for the cursor's place or a range's lines; the one
+  chosen is resolved, applied, its command run); `:fmt` formats through it
+  (`:'<,'>fmt` the lines, when it can);
+- its inlay hints are shown after their lines' ends (`:set nohints`), its
+  semantic tokens colour the text over lev's own (`:set nosemantic`), and
+  `:symbols` and `:wsymbols [QUERY]` list the file's and the project's symbols in
+  a picker.
+
+Programs run in windows, on pseudo-terminals. A terminal emulator
+(`libs/vt.sl`) draws their output, so full-screen programs (vim, less, top)
+work. The buffer's text is the screen, in the program's colours, after the
+lines that scrolled off it:
+
+- `:term [CMD]` runs a shell, or `sh -c CMD`.
+- `:repl [FILE]` runs the compiler's REPL.
+- `:patch` puts the definition at the cursor (`:[range]patch` the lines) into a running
+  program built with `--live`, its errors shown in place; `:attach [PID]` chooses the
+  program, `:detach` none.
+- `:run` builds and runs the L2 file (`--run`).
+- `:test [ARGS]` runs `l2 test`.
+- `:[range]send` types lines to the REPL's window: the definition at the cursor
+  when no range is given. It starts the REPL when none is running.
+- `:docs [QUERY]` runs the documentation explorer; its `E` opens the entry's file in
+  lev (an OSC 51 request: lev's terminals set `LEV_TERM`).
+- `:db [ARGS]` builds the L2 file with `--debug` and runs it in `l2db` (`l2 db`). Each
+  stop is shown in the file's window, and the debugger keeps the keys. `:break` in the
+  file's window sets a breakpoint at the cursor's line.
+
+In such a window, `i` (or `a I A o O`) types to the program, and Esc goes back to
+normal mode (Ctrl-\ sends an Esc to the program). Enter on a line that names a place (`FILE:LINE[:COL]`, as the compilers'
+errors do) goes there, in the file's window. `:doc [WORD]` shows a word's effect,
+place, comment and source in a window.
+
+lev is scripted in L2. It is built with l2s's eval (`build/libl2.a`) and its word
+table, so eval'd code calls the editor's own words natively. On a terminal it
+evaluates `~/.config/lev/init.sl` (or `$LEV_INIT`, or under `$XDG_CONFIG_HOME`) at start,
+then `~/.config/lev/plugins/*.sl`; `-u FILE` evaluates FILE instead (`-u NONE`, nothing).
+`:source FILE` evaluates a file and `:l2 CODE` a line (showing what it leaves on the
+stack). The maps, commands, hooks, timers and words a script makes are its own: sourcing it
+again replaces them, `:unload FILE` takes them away (the maps, commands and words they
+replaced come back), and so does an error in the script, a throw at its top level included. A script maps keys and defines commands with quotations:
+
+```
+"<C-t>" q( "TODO: " insert ) nmap                 # nmap vmap omap (a motion: leaves a position)
+"wrap" q( 0 cursor! "(" insert buf-text nip 1 - cursor! ")" insert ) command
+"hello" q( cmd-arg message ) command              # :hello ARG
+500 q( "half a second later" message ) after
+"write" q( "saved " buf-path str_cat message ) on # hooks: "write", "open" (a file first shown)
+"notes" q( "[notes]" "a\nb\n" pane ) command      # a window of text
+"make" q( "make -j8" run ) command               # a program in a terminal window
+"win" mode-define                                 # a mode: its keys first, then normal mode's
+"win" "h" q( "<C-w>h" keys ) mode-map                 # (Esc or mode-leave leaves it; mode names it)
+"<C-w>m" q( "win" mode-enter ) nmap
+```
+
+The script API includes `cursor`, `cursor!`, `insert`, `delete`, `buf-text`,
+`line-text`, `line-count`, `cur-line`, `buf-path`, `message`, `error`, `popup`,
+`pane`, `run`, `keys` (typed as if by the user), `mode-define`, `mode-map`, `mode-enter`,
+`mode-leave`, `mode`, `key-doc` and `command-doc` (what `:help` says of a script's keys
+and commands), and every other word of the editor's is callable too. What a script prints shows as
+a message. An error thrown in a script (except.sl's `throw`) is reported, and so is
+one that doesn't compile, a fault in its code (a bad address, a division by 0, calls
+too deep), and Ctrl-C stops one that runs too long; the editor goes on. The session gets only the compile-time
+words of quot.sl, except.sl, arr.sl and gvars.sl (`q(`, `try`, `upto`/`range`,
+`global`). Their runtime words, and any other, are the editor's own, so a script
+shares the editor's heap and its `try`. A script's `import` would compile separate
+copies, with state of their own.
+`lev --screen ROWSxCOLS --keys KEYS FILE` runs without a terminal and prints the
+screen: tools/l2tests/test_lev.sl tests it so.
+
+## Other editors
+
+`l2 editor vim` (or `nvim`, `emacs`, `vscode`, `helix`) installs L2 support in that
+editor, with the language server; nothing is downloaded. The files are in
+[editors/](../editors/), and all of them indent as `l2 fmt`.

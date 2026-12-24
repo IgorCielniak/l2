@@ -691,7 +691,10 @@ word adler32 1 -rot adler32_update end
 # Feeds len more bytes into a CRC-32C (Castagnoli, the iSCSI and ext4
 # checksum; the SSE4.2 crc32 instruction): start from 0, and the result of
 # each call goes into the next.
-:asm crc32c_update [*, crc:int:rax, addr:ptr:rsi | len:int:rcx] -> [* | crc2:rax] {
+:asm crc32c_update {
+    mov rcx, [r12]         ; len
+    mov rsi, [r12 + 8]     ; addr
+    mov eax, [r12 + 16]    ; crc
     not eax
 .words:
     cmp rcx, 8
@@ -709,6 +712,8 @@ word adler32 1 -rot adler32_update end
     jmp .bytes
 .done:
     not eax
+    add r12, 16
+    mov [r12], rax
 }
 ;
 

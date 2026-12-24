@@ -1504,7 +1504,7 @@ word build-lock
         s tb-take str-text c-copy dup oa-mkdirs
         # (O_CREAT | O_RDWR | O_CLOEXEC; LOCK_EX)
         0x80042 420 syscall.open
-        dup 0 >= if 2 2 73 syscall drop else drop end
+        dup 0 >= if 2 syscall.flock drop else drop end
     end
 end
 

@@ -1337,6 +1337,35 @@ test "static-assert in the REPL"
     out "7\n" assert-contains
 end
 
+#lines-of [*, line, line_len | n] -> [*, addr | len]
+# The line n times over, each % in it the time's number (a new string).
+word lines-of
+    let a an n in
+        an n * strbuf_new
+        n upto
+            let i in a an "%" i int>s replace strbuf_append end
+        end
+        strbuf_detach
+    end
+end
+
+test "tables that grow: 300 names after an import's only, a REPL input of 1.2 MB"
+    "many.sl" "word n% % end\n" 300 lines-of write-scratch 2drop
+    "only" "import stdlib.sl\nimport many.sl only" " n%" 300 lines-of str_cat
+    let s sn in
+        s sn "\nword main n299 puti cr 0 end\n" str_cat "-o only" build
+        code 0 assert=
+        "only" exe out "299\n" assert-str=
+        "only" s sn " nope\nword main 0 end\n" str_cat "-o only" build
+        code 1 assert=
+        err "defines no public nope" assert-contains
+    end
+    scratch l2s-in "--repl" cmd_arg
+    "word big 0\n" "1 + # " "x" 5990 str_repeat str_cat "\n" str_cat 200 lines-of str_cat
+    "end\nbig puti cr\n:quit\n" str_cat cmd_stdin run
+    out "200\n" assert-contains
+end
+
 # ---------------------------------------------------------------------------
 #  --emit-structs
 # ---------------------------------------------------------------------------

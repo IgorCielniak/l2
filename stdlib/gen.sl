@@ -90,7 +90,7 @@ const GEN_BLOCK_SIZE 57344
 
 #__gen_guard [* | addr:ptr] -> [*]
 # Makes the page at addr inaccessible (mprotect PROT_NONE).
-word __gen_guard GEN_GUARD_SIZE 0 3 10 syscall drop end
+word __gen_guard GEN_GUARD_SIZE 0 syscall.mprotect drop end
 
 const GEN_NEW 0
 const GEN_RUNNING 1

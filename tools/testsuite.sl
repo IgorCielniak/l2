@@ -186,7 +186,7 @@ end
 #build [*] -> [*]
 # ./build.sh, with its output; exits 1 when it fails.
 word build
-    "bash" cmd_new "build.sh" root-path cmd_arg t_root @ t_root_n @ cmd_cwd
+    "build.sh" root-path cmd_new t_root @ t_root_n @ cmd_cwd
     cmd_run 0 != if "test: ./build.sh failed" eputs 1 exit end
 end
 

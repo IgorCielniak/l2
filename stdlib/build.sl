@@ -50,6 +50,8 @@
 #   compilation-compiler     the compiler to run
 #   compilation-cwd          the directory it runs in (the program's when
 #                            not given)
+#   compilation-expect       the message of a diagnostic to leave out of the
+#                            results
 # compilation-exec runs it on the program's terminal instead, reading
 # nothing of what it reports: what a metaprogram (`l2s --metaprogram FILE`,
 # stdlib/meta/default.sl) does with the arguments it was given.
@@ -123,6 +125,7 @@ struct Compilation
     field flags ptr
     field plugins ptr
     field temps ptr
+    field expected ptr
     field failure ptr
     field failure_len i64
     field pid i64
@@ -362,6 +365,7 @@ word compilation-new
     dup strlist_new Compilation.flags!
     dup strlist_new Compilation.plugins!
     dup strlist_new Compilation.temps!
+    dup strlist_new Compilation.expected!
     dup 16 da_new Compilation.diags!
 end
 
@@ -435,6 +439,11 @@ end
 # Adds one argument to the compiler's command line as it is, spaces and
 # all: an option, its value, a file, `--` and what is after it.
 word compilation-argument Compilation.flags.offset -rot __build_add end
+
+#compilation-expect [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
+# A message that is no news: a diagnostic with exactly this message, but
+# an error, is left out of the results (not counted, not printed).
+word compilation-expect Compilation.expected.offset -rot __build_add end
 
 #__build_fail [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # Records a failure found before a run (the first one is kept).
@@ -582,6 +591,7 @@ word compilation-free
         c Compilation.flags@ __build_sl_free
         c Compilation.plugins@ __build_sl_free
         c Compilation.temps@ __build_sl_free
+        c Compilation.expected@ __build_sl_free
         c Compilation.diags@ da_free
         c Compilation.compiler.offset + __build_drop_str
         c Compilation.output.offset + __build_drop_str
@@ -778,6 +788,20 @@ word __build_take_out
     end
 end
 
+#__build_keep_diag [*, c:ptr | d:ptr] -> [*]
+# Adds the diagnostic to the results, or frees it when it is an expected
+# one (compilation-expect).
+word __build_keep_diag
+    let c d in
+        d diagnostic-error? not if
+            c Compilation.expected@ d diagnostic-message strlist_has? if d diagnostic-free ret end
+        end
+        c Compilation.diags@ d da_push c swap Compilation.diags!
+        d diagnostic-error? if c dup Compilation.errors@ 1 + Compilation.errors! end
+        d diagnostic-severity "warning" streq if c dup Compilation.warnings@ 1 + Compilation.warnings! end
+    end
+end
+
 #__build_take_err [*, c:ptr, addr:ptr | len:int] -> [*]
 # The compiler's stderr: each JSON line is a diagnostic; the other lines go
 # to the log.
@@ -791,11 +815,7 @@ word __build_take_err
                 let j in
                     j if
                         j __build_diag
-                        let d in
-                            c Compilation.diags@ d da_push c swap Compilation.diags!
-                            d diagnostic-severity "error" streq if c dup Compilation.errors@ 1 + Compilation.errors! end
-                            d diagnostic-severity "warning" streq if c dup Compilation.warnings@ 1 + Compilation.warnings! end
-                        end
+                        c swap __build_keep_diag
                         j json_free
                     else
                         c la ln __build_log
@@ -991,6 +1011,52 @@ word build-cpus
     end
 end
 
+#__build_argc [*] -> [* | n:int]
+# How many of the program's arguments are the build's own: those before
+# a "--".
+word __build_argc
+    argc 1 - for i in i 1 + arg "--" streq if i 1 + ret end end
+    argc
+end
+
+#build-arguments [*] -> [* | sl:ptr]
+# The program's arguments after a "--" (a string list; free it with
+# strlist_free): what a target hands to a program it runs.
+word build-arguments
+    strlist_new
+    __build_argc
+    let sl n in
+        argc n - 1 - 0 max for i in sl n 1 + i + arg strlist_push sl! end
+        sl
+    end
+end
+
+global __build_options    # the names build-option was asked for (0: none)
+
+#build-option [*, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:flag]
+# The value of the argument NAME=VALUE (the last one of that name before a
+# "--"), or "" 0.  targets-main takes such an argument only when it was
+# asked for before it.
+word build-option
+    let na nn in
+        __build_options @ dup not if drop strlist_new end
+        dup na nn strlist_has? not if na nn str_copy strlist_push end
+        __build_options!
+        "" 0
+        let va vn found in
+            __build_argc 1 - for i in
+                i 1 + arg
+                let a an in
+                    an nn > a an na nn starts_with? and if
+                        a nn + c@ '=' == if a nn + 1 + va! an nn - 1 - vn! 1 found! end
+                    end
+                end
+            end
+            va vn found
+        end
+    end
+end
+
 #build-jobs [*] -> [* | n:int]
 # The number of compilations to run at once: the program's -j N (also
 # -jN, --jobs N, --jobs=N), else 0, compilation-run-all's own choice: the
@@ -998,7 +1064,7 @@ end
 word build-jobs
     0
     let n in
-        argc for i in
+        __build_argc for i in
             i arg
             let a an in
                 a an "-j" streq a an "--jobs" streq or if
@@ -1479,19 +1545,25 @@ must-use
 #
 # A target has a name, a quotation [*] -> [* | code] that makes it (0 for
 # one that only groups its dependencies), dependencies (other targets'
-# names), and files: inputs and outputs.  Running a target runs its
-# dependencies first, in the order given, each target once.  A target with
+# names), and files: inputs and outputs.  target-compile adds one made by a
+# compilation instead, whose source files are its inputs and whose output
+# is its output.  Running a target runs its dependencies first, in the
+# order given, each target once; compilations next to each other in that
+# order run at once (compilation-run-all with build-jobs).  A target with
 # outputs is up to date, and skipped, when none of its dependencies ran and
-# no output is missing or older than an input (build-stale?); one without
-# outputs always runs.  The first code that is not 0 stops the run.
-# target-dep, target-input, target-inputs and target-output add to the
-# target added last.  A run prints "[build] NAME" for each target it runs
-# and "[build] NAME is up to date" for each it skips.
+# no output is missing or older than an input (build-stale?) or than what a
+# dependency made; a group when none of its dependencies ran; any other
+# always runs.  The first code that is not 0 stops the run.  target-dep,
+# target-input, target-inputs, target-output and target-force add to the
+# target added last.  A run prints "[build] NAME" for each target it runs,
+# and "[build] NAME is up to date" for one it was asked for and skips.
 
 struct BuildTarget
     field name ptr
     field name_len i64
     field fn ptr
+    field compilation ptr
+    field force i64
     field deps ptr
     field inputs ptr
     field outputs ptr
@@ -1541,6 +1613,43 @@ word target-input BuildTarget.inputs.offset -rot __build_last end
 # A file the last target makes.
 word target-output BuildTarget.outputs.offset -rot __build_last end
 
+#target-force [* | t:ptr] -> [* | t:ptr]
+# The last target runs whatever its files' times say.
+word target-force
+    let t in
+        t da_len if t da_last 1 BuildTarget.force! end
+        t
+    end
+end
+
+#targets-force [* | t:ptr] -> [* | t:ptr]
+# target-force for every target added so far.
+word targets-force
+    let t in
+        t da_len for i in t i da_get 1 BuildTarget.force! end
+        t
+    end
+end
+
+#target-compile [*, t:ptr, name_addr:ptr, name_len:int | c:ptr] -> [* | t:ptr]
+# Adds a target named name made by the compilation: its source files are
+# inputs, its output is the output (its directory made when missing).  What
+# the files import, and the compiler, are inputs to add.  The table's
+# targets-free frees the compilation.
+word target-compile
+    let t na nn c in
+        t na nn 0 target-add t!
+        t da_last c BuildTarget.compilation!
+        c Compilation.files@
+        let files in
+            files strlist_len for i in t files i strlist_get target-input drop end
+        end
+        c Compilation.output.offset + __build_get
+        let oa on in on if t oa on target-output drop end end
+        t
+    end
+end
+
 #target-inputs [*, t:ptr | sl:ptr] -> [* | t:ptr]
 # Each string of the list an input of the last target; the list (a
 # build-glob's) is freed.
@@ -1577,52 +1686,156 @@ word __build_say
 end
 
 # A target's state: 0 not yet seen, 1 being made (its dependencies), 2 made
-# by this run, 3 up to date.
+# by this run, 3 up to date, 4 waiting: a compilation to run with those
+# next to it.
+global __build_waiting    # the targets of state 4, in order (0: none yet)
+
+#__build_name [* | target:ptr] -> [*, addr:ptr | len:int]
+# The target's name.
+word __build_name BuildTarget.name.offset + __build_get end
+
+#__build_touch [* | sl:ptr] -> [*]
+# The files' modification times are now: the compiler leaves an output that
+# would be the same as it was, its time too, and it would stay older than
+# what it is made from.
+word __build_touch
+    let sl in
+        sl strlist_len for i in
+            sl i strlist_get 0 _fs_cpath
+            let path in path 0 > if -100 path 0 0 syscall.utimensat drop end end
+        end
+    end
+end
+
+#__build_compile [*] -> [* | code:int]
+# Runs the compilations of the waiting targets, at once: 0, or the first
+# status that is not.
+word __build_compile
+    __build_waiting @
+    let all in
+        all dup if da_len end 0 == if 0 ret end
+        all da_len da_new
+        let list in
+            all da_len for i in
+                all i da_get
+                let g in
+                    g "" __build_say
+                    g BuildTarget.outputs@ strlist_len for k in
+                        g BuildTarget.outputs@ k strlist_get path_dir mkdir_p ignore
+                    end
+                    list g BuildTarget.compilation@ da_push list!
+                end
+            end
+            list build-jobs compilation-run-all ignore
+            list da_free
+        end
+        0
+        let code in
+            all da_len for i in
+                all i da_get
+                let g in
+                    g 2 BuildTarget.state!
+                    g BuildTarget.compilation@ compilation-ok? if g BuildTarget.outputs@ __build_touch end
+                    code 0 == if g BuildTarget.compilation@ compilation-status code! end
+                end
+            end
+            all da_clear drop
+            code
+        end
+    end
+end
+
+#__build_made_at [*, t:ptr | target:ptr] -> [* | ns:int]
+# The newest modification time of what the target made: its outputs, a
+# group's its dependencies' (-1: no file).
+word __build_made_at
+    let t g in
+        g BuildTarget.outputs@ strlist_len if g BuildTarget.outputs@ build-newest ret end
+        -1
+        g BuildTarget.deps@ strlist_len for i in
+            t t g BuildTarget.deps@ i strlist_get target-find __build_made_at max
+        end
+    end
+end
+
+#__build_group? [* | target:ptr] -> [* | flag:flag]
+# The target only groups its dependencies.
+word __build_group? dup BuildTarget.fn@ 0 == swap BuildTarget.compilation@ 0 == and end
+
+#__build_current? [*, t:ptr | target:ptr] -> [* | flag:flag]
+# The target, its dependencies made, need not run (see above).
+word __build_current?
+    let t g in
+        -1
+        let made in
+            g BuildTarget.deps@ strlist_len for i in
+                t g BuildTarget.deps@ i strlist_get target-find
+                let d in
+                    d BuildTarget.state@ 2 == if 0 ret end
+                    t d __build_made_at made max made!
+                end
+            end
+            g BuildTarget.outputs@ strlist_len 0 == if g __build_group? ret end
+            g BuildTarget.force@ if 0 ret end
+            g BuildTarget.outputs@ g BuildTarget.inputs@ build-stale? if 0 ret end
+            g BuildTarget.outputs@ strlist_len for i in
+                g BuildTarget.outputs@ i strlist_get build-mtime made < if 0 ret end
+            end
+            1
+        end
+    end
+end
 
 #__build_make [*, t:ptr | target:ptr] -> [* | code:int]
 # Makes the target after its dependencies (see above): 0, or the first
-# code that is not.
+# code that is not.  A compilation may be left waiting (__build_compile
+# runs it).
 word __build_make
     let t g in
         g BuildTarget.state@ 2 >= if 0 ret end
         g BuildTarget.state@ 1 == if
-            "build: target " g BuildTarget.name.offset + __build_get str_cat " depends on itself" str_cat eputs
+            "build: target " g __build_name str_cat " depends on itself" str_cat eputs
             2 ret
         end
         g 1 BuildTarget.state!
         0
-        let ran in
+        let waits in
             g BuildTarget.deps@ strlist_len for i in
                 g BuildTarget.deps@ i strlist_get
                 let da dn in
                     t da dn target-find
                     let d in
                         d 0 == if
-                            "build: target " g BuildTarget.name.offset + __build_get str_cat
+                            "build: target " g __build_name str_cat
                             " depends on '" str_cat da dn str_cat "', which is no target" str_cat eputs
                             2 ret
                         end
                         t d __build_make
                         dup if ret end
                         drop
-                        d BuildTarget.state@ 2 == if 1 ran! end
+                        d BuildTarget.state@ 4 == if 1 waits! end
                     end
                 end
             end
-            ran not g BuildTarget.outputs@ strlist_len and
-            g BuildTarget.outputs@ g BuildTarget.inputs@ build-stale? not and if
-                g 3 BuildTarget.state!
-                g " is up to date" __build_say
-                0 ret
-            end
+            waits if __build_compile dup if ret end drop end
         end
+        t g __build_current? if g 3 BuildTarget.state! 0 ret end
+        g BuildTarget.compilation@ if
+            __build_waiting @ dup not if drop 16 da_new end
+            g da_push __build_waiting!
+            g 4 BuildTarget.state!
+            0 ret
+        end
+        # (the compilations before it in the order first)
+        __build_compile dup if ret end drop
+        g 2 BuildTarget.state!
+        g __build_group? if 0 ret end
         g "" __build_say
-        g BuildTarget.fn@ dup if qcall else drop 0 end
+        g BuildTarget.fn@ qcall
         dup if
-            "build: target " g BuildTarget.name.offset + __build_get str_cat " failed (status " str_cat
+            "build: target " g __build_name str_cat " failed (status " str_cat
             2 pick int>str str_cat ")" str_cat eputs
         end
-        g 2 BuildTarget.state!
     end
 end
 
@@ -1635,6 +1848,13 @@ word targets-run
         let g in
             g 0 == if "build: no target '" na nn str_cat "'" str_cat eputs 2 ret end
             t g __build_make
+            dup if
+                # (what still waits is left)
+                __build_waiting @ dup if da_clear end drop
+                ret
+            end
+            drop __build_compile
+            g BuildTarget.state@ 3 == if g " is up to date" __build_say end
         end
     end
 end
@@ -1643,33 +1863,60 @@ end
 # Prints the targets' names, a line each, the first (the default) first.
 word targets-list
     let t in
-        t da_len for i in t i da_get BuildTarget.name.offset + __build_get puts end
+        t da_len for i in t i da_get __build_name puts end
+    end
+end
+
+#__build_option_known? [*, addr:ptr | len:int] -> [* | flag:flag]
+# The argument NAME=VALUE is one build-option was asked for.
+word __build_option_known?
+    let a an in
+        __build_options @ 0 == if 0 ret end
+        __build_options @ strlist_len for i in
+            __build_options @ i strlist_get
+            let na nn in
+                an nn > a an na nn starts_with? and if a nn + c@ '=' == if 1 ret end end
+            end
+        end
+        0
     end
 end
 
 #targets-main [* | t:ptr] -> [* | code:int]
-# Makes the targets the command line names (its arguments that are not
-# options, -j N's value neither), in order, else the first target added;
-# --list prints the names instead.  0, or the first code that was not.
-# The table is freed.
+# Makes the targets the command line names, in order, else the first
+# target added: its arguments before a "--" that are neither options (-j
+# N's value neither) nor NAME=VALUE.  -f (--force) runs them and their
+# dependencies whatever is up to date; --list prints the names instead.  A
+# NAME=VALUE that build-option was not asked for is an error (2).  0, or
+# the first code that was not.  The table is freed.
 word targets-main
-    0 0
-    let t named code in
-        argc 1 - for k in
+    0 0 __build_argc
+    let t named code n in
+        n 1 - for k in
+            k 1 + arg
+            let a an in
+                a an "-f" streq a an "--force" streq or if t targets-force drop end
+                a an "-" starts_with? not a an "=" index_of 0 > and if
+                    a an __build_option_known? not if
+                        "build: no option '" a an str_cat "'" str_cat eputs 2 code!
+                    end
+                end
+            end
+        end
+        n 1 - for k in
             k 1 + arg
             let a an in
                 code 0 != if
                 elif a an "--list" streq if t targets-list 1 named!
-                elif a an "-j" streq a an "--jobs" streq or if
-                elif a an "-" starts_with? if
+                elif a an "-" starts_with? a an "=" index_of 0 > or if
                 elif k 0 > k arg "-j" streq k arg "--jobs" streq or and if
                 else
                     t a an targets-run code! 1 named!
                 end
             end
         end
-        named not t da_len and if
-            t 0 da_get BuildTarget.name.offset + __build_get let na nn in t na nn targets-run code! end
+        code named or not t da_len and if
+            t 0 da_get __build_name let na nn in t na nn targets-run code! end
         end
         t targets-free
         code
@@ -1687,6 +1934,7 @@ word targets-free
                 g BuildTarget.deps@ __build_sl_free
                 g BuildTarget.inputs@ __build_sl_free
                 g BuildTarget.outputs@ __build_sl_free
+                g BuildTarget.compilation@ dup if compilation-free else drop end
                 g hfree
             end
         end

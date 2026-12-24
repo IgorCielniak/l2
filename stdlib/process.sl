@@ -115,15 +115,13 @@ __process_reserve
 #__proc_scratch [*] -> [* | addr]
 # The static 64-byte scratch memory (two pipes, a wait status, a struct
 # sigaction) the process words pass to system calls.
-:asm __proc_scratch {
+:asm __proc_scratch [*] -> [* | addr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
     mov rax, [gs:8]
 .tls1:
     add rax, 208
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 

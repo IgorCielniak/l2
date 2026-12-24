@@ -279,6 +279,67 @@ assembles with nasm instead. See
 body that takes a string (address and length) when it runs at compile time, where
 a string is otherwise one value.
 
+### `:asm` words that declare their operands
+
+```
+#f+ [*, x1 | x2] -> [* | x3]
+:asm f+ [*, a:xmm1 | b:xmm0] -> [* | c:xmm1] { addsd xmm1, xmm0 } ;
+:asm swap [*, a:rbx | b:rax] -> [*, b | a] { } ;
+:asm c! [*, v:rax | p:rbx] -> [*] { mov [rbx], al } ;
+```
+
+A declaration between the name and the body, written as an effect, names the
+register each cell is in: `name:REG` for an input loaded into REG before the
+body and an output stored from REG after it. The registers are `rax`, `rbx`,
+`rcx`, `rdx`, `rsi`, `rdi`, `r8`-`r11`, `r14`, `r15` and `xmm0`-`xmm15` (an xmm
+register is moved with `movq`); `rsp`, `rbp`, `r12` and `r13` are the compiler's.
+An operand may name its kind before the register, `a:float:xmm0`; either may be
+left out: `a:X` is a register when X names one and a kind otherwise (`x:ptr`: a
+cell not loaded, of kind ptr). A kind here is kept and not checked.
+The compiler writes the loads and the stores, and the declaration is the word's
+stack effect (an effect comment above it must agree with it, as `#f+` does; it
+may follow with an `R:` effect, but has no `...` and no `||` alternatives).
+
+An input without a register is not loaded (`[* | x] -> [*]` drops it). An output
+written by an input's name alone is that input's value unchanged: stored from
+its register (which the body must not change), and not stored at all when it
+stays in its own cell (`[*, a | b:rax] -> [*, a | c:rax]` leaves `a` where it is). Any
+other output, an input's name with a register too, is a new value: what its
+register holds after the body. The code is:
+
+- the inputs from their cells, top first (`mov rax, [r12]`, `mov rbx, [r12 + 8]`,
+  ...);
+- the pop of the inputs the word drops (it takes more than it leaves): `add r12,
+  8*N` after the loads, or for one, right after its own load (`mov rax, [r12]`,
+  `add r12, 8`, `mov rbx, [r12]`);
+- the body;
+- for a word that leaves more than it takes, `sub r12, 8*N`;
+- the outputs, top first, to `[r12]`, `[r12 + 8]`, ...; then the `ret`.
+
+So `f+` above is the code the stdlib's `f+` spelled out by hand, and the body is
+only the arithmetic. A `ret` in the body is an error when outputs are stored or
+r12 moves after it. Everything else is as for `:asm`: `inline`, effect clauses
+(`[...] -> [...] (effects string-io) { ... }`), the copy of a small body into its
+callers.
+
+At `-O3` the declaration is the word's register convention: a call puts the
+inputs straight into their registers and takes the outputs from theirs, with no
+data stack traffic. A small body (as for inlining: no label, jump, `ret`, `call`
+or `loop`, nothing of `rsp`, `rbp`, `r12` or `r13`, up to 8 lines) is copied in
+place; a larger one is called at a second entry `wr_NAME`, which `-O3` writes
+after `w_NAME`: the body without the loads and the stores. The registers the
+body changes are read from its code. An xmm operand travels in a general
+register the compiler picks (one the body does not name) and is moved to and
+from its xmm register around the body. A call is made this way when the word
+loads at most 6 inputs, leaves at most one new value, and its body leaves `rbx`
+and `r14` alone; otherwise it is called as any `:asm` word.
+
+The errors: `parser-asm-operand-register` (an unknown register, one of the
+compiler's, an output without one), `parser-asm-operand-count` (the effect
+comment disagrees, more than 16 operands on a side) and `parser-asm-operand-clash`
+(two operands in one register, two inputs of one name, an input's value given
+back by its name when the body changes its register).
+
 ### `macro NAME (PARAMS) ... ;` and `const`
 
 A macro runs at compile time where its name is used: it takes one token or one
@@ -351,18 +412,20 @@ let p:Point n:int in ... end
 ```
 
 The built-in kinds are `int`, `ptr`, `flag`, `float`, `byte`, `str` (the tuple `(ptr int)`:
-an address and a length) and `any`. The name of a `struct`, `cstruct` or `cunion` is the
-kind of a pointer to one.
+an address and a length) and `any`. The name of a `struct`, `cstruct`, `cunion` or
+`variant` is the kind of a pointer to one, and an `enum`'s or `bits` type's name is a kind
+of its own over `int`.
 
 - `kind NAME BASE` declares a kind over another one, `kind NAME (K1 K2 ...)` a tuple, at the
   top level, before the kind is used in a `kind`, a `let` or after `as` (an effect comment
   may name one declared later). Declaring a name again as the same kind is accepted.
 - `VALUE as KIND` in a word takes the top cell (the top N of a tuple of N) as of that kind.
-  In a program that has a word or a local named `as` it is that one.
 - In an effect comment an item is `NAME` or `NAME:KIND`; one of a tuple stands for its cells:
   `[* | s:str]` is two.
 - In a `let`, `NAME:KIND`; a kind of two cells is a local of two, as `str`
-  ([below](#let-locals)).
+  ([below](#let-locals)), and one of three or more cells is an error.
+- A program that defines a word named `kind` or `as` keeps it: from there on the name is
+  that word. A local named `as` or `kind` is the local inside its block.
 
 `l2s --emit-kinds FILE` lists a program's kinds, a line each: `NAME FORM BASE CELLS PARTS`
 (`Span tuple Span 2 ptr,int`). A wrong declaration or an unknown name in a `kind`, a `let`
@@ -1827,6 +1890,56 @@ word main 2 3 old-add puti cr 0 end
 ```output
 5
 ```
+
+## Programs that watch their own compilation
+
+A compile publishes four events a program's own compile-time code can handle
+(`on-event`, `ct-event-subscribe`; a handler gets the event, a map
+`{event, timestamp_ns, payload}`). Without a handler they cost nothing.
+
+| Event | Published | Payload |
+|---|---|---|
+| `program.parsed` | the input is read; a handler may add source | `round` (1, 2, ...), `added`: the handles of the definitions the last round's source made (none in round 1) |
+| `program.checked` | the stack effects are checked, before the optimizer; a handler may warn or fail | `round`, `warnings`: how many there were |
+| `program.emitted` | the program's code is made and what nothing uses dropped (not with `--check`) | `words`: the definitions with code in it, `bytes`: the size of its assembly |
+| `program.built` | the artifact is written (not with `--check`, `--no-artifact` or an `--emit-` option) | `artifact`: its path, `kind`: `exe`, `shared`, `static`, `obj` or `module` |
+
+`ct-program-add-source [* | text]` adds source to the program, in a
+`program.parsed` handler only. Once the handlers have run, what they added is read
+as if it stood at the input's end (its imports are looked for next to the input),
+and `program.parsed` is published again, until a round adds nothing. So a handler
+runs once a round and must add its source once: it tests `ct-definition-exists?`,
+or looks at `round` or `added`. After 100 rounds that still add source the compile
+stops with `program-rounds-exceeded`. Errors in added source are shown in the file
+`<added by HANDLER>`, with the call that added it; the tokens of a Syntax value
+(and what `emit` gives in the handler) keep the places they came from.
+
+```l2
+import stdlib.sl
+
+#add-answer [* | event] -> [*]
+# Defines answer when the program does not.
+word add-answer
+  drop
+  "answer" ct-definition-exists? not if
+    "word answer 42 end" ct-program-add-source
+  end
+end on-event "program.parsed"
+
+word main answer puti cr 0 end
+```
+
+```output
+42
+```
+
+Handlers run in the order they were subscribed. An error in one ends the compile
+with exit status 1 and names the handler and its event; nothing is built, except in
+`program.built`, whose artifact stays. `ct-diagnostic-error`, `ct-diagnostic-warning`
+and `ct-diagnostic-note` report at the call. `--ct-time-limit` and
+`--ct-memory-limit` hold in every phase. A build with a `program.built` handler is
+not kept in the build cache, since a cached build would not run it. Code evaluated by
+libl2 or the REPL has no `program.*` events.
 
 ## Modules and directives
 

@@ -231,6 +231,28 @@ word ll_text
     end
 end
 
+#ll_asm_decl_end [*, toks | i] -> [* | j]
+# After the name and the declaration of operands (`[*, a:rax | b:rbx] ->
+# [* | c:rax]`) of the :asm word at token i: its body, or the text's end.
+word ll_asm_decl_end
+    let t i in
+        i 1 +
+        while dup t ll_ntoks < if t over 4 ll_tok LK_ASM != else 0 end do 1 + end
+    end
+end
+
+#ll_asm_operand? [*, addr, len, toks | i] -> [* | flag]
+# Whether token i, in an :asm word's declaration, names an operand.
+word ll_asm_operand?
+    let a n t i in
+        t i 4 ll_tok LK_WORD != if 0 ret end
+        a n t i ll_text
+        let wa wn in
+            wa wn "*" streq wa wn "->" streq or wa wn "|" streq or wa wn "R:" streq or not
+        end
+    end
+end
+
 # ---------------------------------------------------------------------------
 #  Files and definitions
 # ---------------------------------------------------------------------------
@@ -1024,8 +1046,8 @@ end
 
 #ll_effect [* | def] -> [*, addr | len]
 # The definition's effect: "[ins] -> [outs]" as its comment writes it (the
-# header above it, or another comment of its block), an extern's
-# signature, or "" (the analysis's string, found once).
+# header above it, or another comment of its block), else the operands an
+# :asm word declares; an extern's signature, or "" (the analysis's string, found once).
 word ll_effect
     let d in
         d 7 ll_def
@@ -1042,8 +1064,42 @@ word ll_effect
     end
 end
 
+#__ll_asm_decl [* | def] -> [*, addr, len | found]
+# The operands an :asm word declares after its name (`:asm f [*, a:rax |
+# b:rbx] -> [* | c:rax] {`), on one line (a new string).
+word __ll_asm_decl
+    let d in
+        d 2 ll_def LD_ASM != if 0 0 0 ret end
+        d 3 ll_def
+        let f in
+            f f d 4 ll_def ll_tok_index __ll_next
+            let i in
+                i f _ll_ftoks ll_ntoks >= if 0 0 0 ret end
+                f i __ll_tok_text "[" streq not if 0 0 0 ret end
+                f __ll_ftext f _ll_ftoks i 0 ll_tok
+                let a n at in
+                    a at + n at - 2dup '{' index_of_byte dup 0 < if drop else nip end
+                    split_ws dup " " join rot strlist_free
+                    let sa sn in
+                        sa sn __ll_effect_in sa sn str_free
+                    end
+                end
+            end
+        end
+    end
+end
+
+#ll_hover_effect [* | def] -> [*, addr | len]
+# The definition's effect for its description: with the registers of the
+# operands an :asm word declares, else ll_effect's (a new string).
+word ll_hover_effect
+    dup __ll_asm_decl if rot drop ret end 2drop
+    ll_effect str_copy
+end
+
 #__ll_effect_find [* | def] -> [*, addr | len]
-# The effect of the definition's comments (a new string, "" for none).
+# The effect of the definition's comments, else of the operands an :asm
+# word declares (a new string, "" for none).
 word __ll_effect_find
     let d in
         d 3 ll_def __ll_ftext d 5 ll_def
@@ -1101,6 +1157,7 @@ word __ll_effect_find
                 end
             end
         end
+        d __ll_asm_decl if ret end 2drop
         "" str_copy
     end
 end
@@ -1255,15 +1312,29 @@ word __ll_sep?
     end
 end
 
+#__ll_no_register [*, addr | len] -> [*, addr | len]
+# An item without the register an :asm word declares for it (a:rax: a;
+# a:float:xmm0: a:float).
+word __ll_no_register
+    2dup
+    while dup 0 > if 2dup + 1 - c@ ':' != else 0 end do 1 - end
+    nip 1 -
+    let a n k in
+        k 1 < if a n ret end
+        "rax rbx rcx rdx rsi rdi r8 r9 r10 r11 r14 r15 xmm0 xmm1 xmm2 xmm3 xmm4 xmm5 xmm6 xmm7 xmm8 xmm9 xmm10 xmm11 xmm12 xmm13 xmm14 xmm15"
+        a k + 1 + n k - 1 - __ls_word_in? if a k else a n end
+    end
+end
+
 #__ll_side [*, addr | len] -> [* | sl]
 # An effect side's items: its parts between , and |, trimmed, without
-# the empty ones and `*`.
+# the empty ones and `*`, and without their registers.
 word __ll_side
     strlist_new 0 0
     with a n sl s i in
         while i @ n @ <= do
             i @ n @ == a @ i @ n @ __ll_sep? or if
-                a @ s @ + i @ s @ - trim
+                a @ s @ + i @ s @ - trim __ll_no_register
                 let ta tn in
                     tn 0 > ta tn "*" streq not and if sl @ ta tn strlist_push sl swap ! end
                 end
@@ -1949,7 +2020,8 @@ word ls_hover
                             sb "```l2\n" strbuf_append d __ll_form_text strbuf_append "\n```" strbuf_append drop
                         else
                             sb "```l2\n" strbuf_append d ll_def_name strbuf_append " " strbuf_append
-                            d ll_effect strbuf_append "\n```" strbuf_append drop
+                            d ll_hover_effect let ea en in ea en strbuf_append ea en str_free end
+                            "\n```" strbuf_append drop
                         end
                         d 2 ll_def LD_MEMBER == if
                             d __ll_member_value if sb "\n\n= " strbuf_append swap int>str strbuf_append drop else drop end
@@ -3143,7 +3215,8 @@ end
 # Per token of the document (8 bytes each), 1 where it names a local:
 # a with's or let's names (to its in), a named for, upto or range's (NAME
 # in), a variant's fields' a match clause names, and their uses in the
-# block. Macro bodies are skipped. The tokens of enum.sl's forms have
+# block, the operands an :asm word declares (-1: its declaration's * and
+# ->). Macro bodies are skipped. The tokens of enum.sl's forms have
 # their semantic type, 2 added.
 word __ls_mark_locals
     0 _ll_ftoks ll_ntoks dup 8 * 8 + halloc strlist_new 16 da_new 0 0
@@ -3192,7 +3265,19 @@ word __ls_mark_locals
                         blk @ locs @ strlist_len da_push blk swap !
                         a @ n @ "word" streq a @ n @ "struct" streq or a @ n @ "cstruct" streq or a @ n @ "cunion" streq or def swap !
                         i i @ 1 + !
-                    elif "const global sized_global :asm field cfield extern callback import embed" a @ n @ __ls_word_in? if
+                    elif a @ n @ ":asm" streq if
+                        # (the operands it declares)
+                        0 _ll_ftoks i @ ll_asm_decl_end
+                        let j in
+                            j i @ - 2 - 0 max upto k in
+                                i @ 2 + k +
+                                let o in
+                                    flags @ o 8 * + 0 __ll_ftext 0 _ll_ftoks o ll_asm_operand? if 1 else -1 end !
+                                end
+                            end
+                            i j !
+                        end
+                    elif "const global sized_global field cfield extern callback import embed" a @ n @ __ls_word_in? if
                         def 1 ! i i @ 1 + !
                     else
                         def @ if
@@ -3219,6 +3304,7 @@ word __ls_token_type
         __ls_sem_locals @ if
             __ls_sem_locals @ i 8 * + @
             dup 1 == if drop ST_LOCAL ret end
+            dup 0 < if ret end    # (-1: none)
             dup if 2 - ret end
             drop
         end

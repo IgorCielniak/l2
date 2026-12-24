@@ -188,20 +188,14 @@ compile-time l2s-vars-decl
 # own bss (l2s_vars).
 
 # the region's address (a cell of l2s's own, not in it)
-inline :asm l2s-base { lea rax, [rel l2s_vars + 0x3ff8]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm l2s-base [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3ff8] } ;
 
 # where the last fault was (fault-entry's)
-inline :asm fault-addr { lea rax, [rel l2s_vars + 0x37f0]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm fault-addr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x37f0] } ;
 
 #tables-place [*] -> [*]
 # Each table's word set to its slot in the region (l2s-base's).
-:asm tables-place {
+:asm tables-place [*] -> [*] {
     mov rax, [rel l2s_vars + 0x3ff8]
     mov rcx, 0x0
     add rcx, rax
@@ -945,1176 +939,315 @@ word heap-init
     end
 end
 
-inline :asm cur { lea rax, [rel l2s_vars + 0x0]
-    sub r12, 8
-    mov [r12], rax
-} ;          # the next byte of the source
-inline :asm src-end { lea rax, [rel l2s_vars + 0x8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the end of the current file's text
-inline :asm lineno { lea rax, [rel l2s_vars + 0x10]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the line cur is on
-inline :asm file { lea rax, [rel l2s_vars + 0x18]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the current file's entry
-inline :asm tok { lea rax, [rel l2s_vars + 0x20]
-    sub r12, 8
-    mov [r12], rax
-} ;          # the token: its address and length
-inline :asm tok-len { lea rax, [rel l2s_vars + 0x28]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm tok-line { lea rax, [rel l2s_vars + 0x30]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm labels { lea rax, [rel l2s_vars + 0x38]
-    sub r12, 8
-    mov [r12], rax
-} ;       # labels made so far
-inline :asm nwords { lea rax, [rel l2s_vars + 0x40]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the counts of the tables' entries
-inline :asm nrefs { lea rax, [rel l2s_vars + 0x48]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm nlocals { lea rax, [rel l2s_vars + 0x50]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm nstrings { lea rax, [rel l2s_vars + 0x58]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm nfiles { lea rax, [rel l2s_vars + 0x60]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm wdepth { lea rax, [rel l2s_vars + 0x68]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the with frames open in the word
-inline :asm brk { lea rax, [rel l2s_vars + 0x70]
-    sub r12, 8
-    mov [r12], rax
-} ;          # the innermost loop's labels (-1: none)
-inline :asm cont { lea rax, [rel l2s_vars + 0x78]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm loop-depth { lea rax, [rel l2s_vars + 0x80]
-    sub r12, 8
-    mov [r12], rax
-} ;   # wdepth at the innermost loop
-inline :asm src-free { lea rax, [rel l2s_vars + 0x88]
-    sub r12, 8
-    mov [r12], rax
-} ;     # where the next file's text goes
-inline :asm pool-free { lea rax, [rel l2s_vars + 0x90]
-    sub r12, 8
-    mov [r12], rax
-} ;    # where the next string's bytes go
-inline :asm obuf { lea rax, [rel l2s_vars + 0x98]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the output: its buffer and length
-inline :asm on { lea rax, [rel l2s_vars + 0xa0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm pushed { lea rax, [rel l2s_vars + 0xa8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the output's length after the last push
-inline :asm push-at { lea rax, [rel l2s_vars + 0xb0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # and before it
-inline :asm floor { lea rax, [rel l2s_vars + 0xb8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the first local the code sees
-inline :asm wordno { lea rax, [rel l2s_vars + 0xc0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the word being compiled
-inline :asm mdepth { lea rax, [rel l2s_vars + 0xc8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # macro expansions being read
-inline :asm mfloor { lea rax, [rel l2s_vars + 0xd0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the first of them the file reads
-inline :asm last-on { lea rax, [rel l2s_vars + 0xd8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the output's length before the last
+inline :asm cur [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x0] } ;          # the next byte of the source
+inline :asm src-end [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8] } ;      # the end of the current file's text
+inline :asm lineno [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x10] } ;       # the line cur is on
+inline :asm file [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18] } ;         # the current file's entry
+inline :asm tok [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x20] } ;          # the token: its address and length
+inline :asm tok-len [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28] } ;
+inline :asm tok-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x30] } ;
+inline :asm labels [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x38] } ;       # labels made so far
+inline :asm nwords [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x40] } ;       # the counts of the tables' entries
+inline :asm nrefs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x48] } ;
+inline :asm nlocals [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x50] } ;
+inline :asm nstrings [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x58] } ;
+inline :asm nfiles [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x60] } ;
+inline :asm wdepth [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x68] } ;       # the with frames open in the word
+inline :asm brk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x70] } ;          # the innermost loop's labels (-1: none)
+inline :asm cont [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x78] } ;
+inline :asm loop-depth [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x80] } ;   # wdepth at the innermost loop
+inline :asm src-free [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x88] } ;     # where the next file's text goes
+inline :asm pool-free [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x90] } ;    # where the next string's bytes go
+inline :asm obuf [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x98] } ;         # the output: its buffer and length
+inline :asm on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa0] } ;
+inline :asm pushed [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa8] } ;       # the output's length after the last push
+inline :asm push-at [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb0] } ;      # and before it
+inline :asm floor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb8] } ;        # the first local the code sees
+inline :asm wordno [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc0] } ;       # the word being compiled
+inline :asm mdepth [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc8] } ;       # macro expansions being read
+inline :asm mfloor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd0] } ;       # the first of them the file reads
+inline :asm last-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd8] } ;      # the output's length before the last
                                         # word, its refs and its entry (0: the
                                         # last definition was no word)
-inline :asm last-nrefs { lea rax, [rel l2s_vars + 0xe0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm last-entry { lea rax, [rel l2s_vars + 0xe8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm last-def { lea rax, [rel l2s_vars + 0x4428]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the entry of the last word or :asm definition (noreturn's)
-inline :asm force-inline { lea rax, [rel l2s_vars + 0xf0]
-    sub r12, 8
-    mov [r12], rax
-} ; # an inline :asm being read
-inline :asm chain-line { lea rax, [rel l2s_vars + 0xf8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the line of the else whose block is
+inline :asm last-nrefs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe0] } ;
+inline :asm last-entry [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe8] } ;
+inline :asm last-def [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4428] } ;      # the entry of the last word or :asm definition (noreturn's)
+inline :asm force-inline [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf0] } ; # an inline :asm being read
+inline :asm chain-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf8] } ;   # the line of the else whose block is
                                         # compiled (-1: in no else's block,
                                         # -2: an elif's, waiting for its if)
-inline :asm chain-close { lea rax, [rel l2s_vars + 0x100]
-    sub r12, 8
-    mov [r12], rax
-} ;  # an if of an elif chain just ended
-inline :asm own-start { lea rax, [rel l2s_vars + 0x108]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the program has its own :asm _start
-inline :asm prio { lea rax, [rel l2s_vars + 0x110]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the priority given to the next
-inline :asm prio-set { lea rax, [rel l2s_vars + 0x118]
-    sub r12, 8
-    mov [r12], rax
-} ;     # definition, and whether one was
-inline :asm lit-at { lea rax, [rel l2s_vars + 0x120]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the last integer pushed: the output's
-inline :asm lit-end { lea rax, [rel l2s_vars + 0x128]
-    sub r12, 8
-    mov [r12], rax
-} ;      # length before and after it, and its
-inline :asm lit-val { lea rax, [rel l2s_vars + 0x130]
-    sub r12, 8
-    mov [r12], rax
-} ;      # value
-inline :asm nincs { lea rax, [rel l2s_vars + 0x138]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the -I directories given by flags
-inline :asm nctypes { lea rax, [rel l2s_vars + 0x140]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the cstructs and cunions
-inline :asm struct-name { lea rax, [rel l2s_vars + 0x148]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the struct being read: its name
-inline :asm nbss { lea rax, [rel l2s_vars + 0x158]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the { } lists
-inline :asm ndefs { lea rax, [rel l2s_vars + 0x160]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the names define gave
-inline :asm defining { lea rax, [rel l2s_vars + 0x168]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the inline word being defined (0: none)
-inline :asm ctl-n { lea rax, [rel l2s_vars + 0x170]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the blocks open (see Blocks)
-inline :asm ctl-base { lea rax, [rel l2s_vars + 0x178]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the first of them the code sees
-inline :asm elif-hint { lea rax, [rel l2s_vars + 0x180]
-    sub r12, 8
-    mov [r12], rax
-} ;    # an if on the line of an else in the definition (its line; 0: none)
-inline :asm ct-target { lea rax, [rel l2s_vars + 0x380]
-    sub r12, 8
-    mov [r12], rax
-} ;    # where compile-time code's operations
+inline :asm chain-close [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x100] } ;  # an if of an elif chain just ended
+inline :asm own-start [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x108] } ;    # the program has its own :asm _start
+inline :asm prio [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x110] } ;         # the priority given to the next
+inline :asm prio-set [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x118] } ;     # definition, and whether one was
+inline :asm lit-at [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x120] } ;       # the last integer pushed: the output's
+inline :asm lit-end [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x128] } ;      # length before and after it, and its
+inline :asm lit-val [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x130] } ;      # value
+inline :asm nincs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x138] } ;        # the -I directories given by flags
+inline :asm nctypes [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x140] } ;      # the cstructs and cunions
+inline :asm struct-name [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x148] } ;  # the struct being read: its name
+inline :asm nbss [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x158] } ;         # the { } lists
+inline :asm ndefs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x160] } ;        # the names define gave
+inline :asm defining [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x168] } ;     # the inline word being defined (0: none)
+inline :asm ctl-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x170] } ;        # the blocks open (see Blocks)
+inline :asm ctl-base [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x178] } ;     # the first of them the code sees
+inline :asm elif-hint [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x180] } ;    # an if on the line of an else in the definition (its line; 0: none)
+inline :asm ct-target [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x380] } ;    # where compile-time code's operations
                                         # go (0 the program, 1 the code being
                                         # compiled; see Control frames)
-inline :asm cgf-n { lea rax, [rel l2s_vars + 0x388]
-    sub r12, 8
-    mov [r12], rax
-} ;        # its frames in the code being compiled,
-inline :asm cgf-floor { lea rax, [rel l2s_vars + 0x390]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the first of the body's,
-inline :asm cg-loopf { lea rax, [rel l2s_vars + 0x398]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the first inside its innermost loop
-inline :asm loop-ctl { lea rax, [rel l2s_vars + 0x3a0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the block of the innermost loop
-inline :asm blk-type { lea rax, [rel l2s_vars + 0x3a8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the next block's type (see ctl-type-name)
-inline :asm cg-nlab { lea rax, [rel l2s_vars + 0x3b0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # labels of compile-time code being
-inline :asm cg-labfloor { lea rax, [rel l2s_vars + 0x3b8]
-    sub r12, 8
-    mov [r12], rax
-} ;  # compiled, and the operations going
-inline :asm cg-nlfix { lea rax, [rel l2s_vars + 0x3c0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # to them
-inline :asm cg-lfixfloor { lea rax, [rel l2s_vars + 0x3c8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rw-epoch { lea rax, [rel l2s_vars + 0x3d0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # rewrites (see Rewrites): the rules'
-inline :asm rw-nrules { lea rax, [rel l2s_vars + 0x3d8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # changes, each stage's rules (2 cells),
-inline :asm rw-next { lea rax, [rel l2s_vars + 0x3e8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the last id, the names made,
-inline :asm rw-gen { lea rax, [rel l2s_vars + 0x3f0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rw-pipes { lea rax, [rel l2s_vars + 0x3f8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # each stage's active pipelines (2 cells),
-inline :asm rw-max { lea rax, [rel l2s_vars + 0x408]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the step budget,
-inline :asm rw-loopdet { lea rax, [rel l2s_vars + 0x410]
-    sub r12, 8
-    mov [r12], rax
-} ;   # loop detection on,
-inline :asm rw-ready { lea rax, [rel l2s_vars + 0x418]
-    sub r12, 8
-    mov [r12], rax
-} ;     # set up,
-inline :asm rw-count { lea rax, [rel l2s_vars + 0x420]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the steps taken,
-inline :asm rw-ncap { lea rax, [rel l2s_vars + 0x428]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the captures of a match,
-inline :asm tw-n { lea rax, [rel l2s_vars + 0x430]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the tokens read ahead, whether the
-inline :asm tw-eof { lea rax, [rel l2s_vars + 0x438]
-    sub r12, 8
-    mov [r12], rax
-} ;       # input ended,
-inline :asm rw-off { lea rax, [rel l2s_vars + 0x440]
-    sub r12, 8
-    mov [r12], rax
-} ;       # a body read without rewrites,
-inline :asm rw-scope { lea rax, [rel l2s_vars + 0x448]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the pipelines saved,
-inline :asm rw-total { lea rax, [rel l2s_vars + 0x450]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the rules,
-inline :asm rw-scanning { lea rax, [rel l2s_vars + 0x458]
-    sub r12, 8
-    mov [r12], rax
-} ;  # a body searched for a match,
-inline :asm cp-var { lea rax, [rel l2s_vars + 0x460]
-    sub r12, 8
-    mov [r12], rax
-} ;       # a capture's parts,
-inline :asm cp-name { lea rax, [rel l2s_vars + 0x468]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cp-cons { lea rax, [rel l2s_vars + 0x470]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rw-sim { lea rax, [rel l2s_vars + 0x478]
-    sub r12, 8
-    mov [r12], rax
-} ;       # rewrites run on a list: the list,
-inline :asm rw-slist { lea rax, [rel l2s_vars + 0x480]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the place, the steps, their budget,
-inline :asm rw-spos { lea rax, [rel l2s_vars + 0x488]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the patches
-inline :asm rw-scount { lea rax, [rel l2s_vars + 0x490]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rw-slimit { lea rax, [rel l2s_vars + 0x498]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rw-spatches { lea rax, [rel l2s_vars + 0x4a0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm emit-direct { lea rax, [rel l2s_vars + 0x4a8]
-    sub r12, 8
-    mov [r12], rax
-} ;  # compile-time code runs for compile-time
-inline :asm next-direct { lea rax, [rel l2s_vars + 0x4b0]
-    sub r12, 8
-    mov [r12], rax
-} ;  # (see flush-direct)
-inline :asm exp-limit { lea rax, [rel l2s_vars + 0x4b8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # ct-expansion-set-depth-limit's (0: 256)
-inline :asm lp-n { lea rax, [rel l2s_vars + 0x4c0]
-    sub r12, 8
-    mov [r12], rax
-} ;         # language packs (see Language packs),
-inline :asm hk-n { lea rax, [rel l2s_vars + 0x4c8]
-    sub r12, 8
-    mov [r12], rax
-} ;         # token hooks, the last hook's id,
-inline :asm hk-next { lea rax, [rel l2s_vars + 0x4d0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm hk-sp { lea rax, [rel l2s_vars + 0x4d8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the hooks being run,
-inline :asm tok-hook { lea rax, [rel l2s_vars + 0x4e0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # ct-parser-set-token-hook's word (0: none)
-inline :asm ct-calls { lea rax, [rel l2s_vars + 0x4e8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # compile-time words running, nested
-inline :asm lab-n { lea rax, [rel l2s_vars + 0x4f0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the definition's labels and gotos
-inline :asm lab-floor { lea rax, [rel l2s_vars + 0x4f8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # (from lab-floor on), and an inline
-inline :asm lab-x { lea rax, [rel l2s_vars + 0x500]
-    sub r12, 8
-    mov [r12], rax
-} ;        # word's expansion's number (0: none)
-inline :asm lst-n { lea rax, [rel l2s_vars + 0x508]
-    sub r12, 8
-    mov [r12], rax
-} ;        # list literals open: their blocks' depth
-inline :asm ct-pre-n { lea rax, [rel l2s_vars + 0x510]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the text preamble compile-time code made
-inline :asm bss-set { lea rax, [rel l2s_vars + 0x518]
-    sub r12, 8
-    mov [r12], rax
-} ;      # its bss replaces the runtime's
-inline :asm asm-ready { lea rax, [rel l2s_vars + 0x520]
-    sub r12, 8
-    mov [r12], rax
-} ;    # :asm words at compile time: the
-inline :asm code-next { lea rax, [rel l2s_vars + 0x528]
-    sub r12, 8
-    mov [r12], rax
-} ;    # memory mapped, the next byte of
-inline :asm data-next { lea rax, [rel l2s_vars + 0x530]
-    sub r12, 8
-    mov [r12], rax
-} ;    # their code and of their data, the
-inline :asm data-done { lea rax, [rel l2s_vars + 0x538]
-    sub r12, 8
-    mov [r12], rax
-} ;    # output's data and bss placed there,
-inline :asm bss-done { lea rax, [rel l2s_vars + 0x540]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the output's replacements made and
-inline :asm out-gen { lea rax, [rel l2s_vars + 0x548]
-    sub r12, 8
-    mov [r12], rax
-} ;      # their count when it was placed, the
-inline :asm placed-gen { lea rax, [rel l2s_vars + 0x550]
-    sub r12, 8
-    mov [r12], rax
-} ;   # labels placed (name, address) and
-inline :asm nsyms { lea rax, [rel l2s_vars + 0x558]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the code made (entry, address)
-inline :asm njit { lea rax, [rel l2s_vars + 0x560]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm fault-word { lea rax, [rel l2s_vars + 0x568]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the word a fault runs (fault-entry)
-inline :asm nsubs { lea rax, [rel l2s_vars + 0x570]
-    sub r12, 8
-    mov [r12], rax
-} ;        # events: the subscriptions, the last
-inline :asm sub-id { lea rax, [rel l2s_vars + 0x578]
-    sub r12, 8
-    mov [r12], rax
-} ;       # one's number, events turned off
-inline :asm events-off { lea rax, [rel l2s_vars + 0x580]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm out-fd { lea rax, [rel l2s_vars + 0x588]
-    sub r12, 8
-    mov [r12], rax
-} ;       # where the assembly is written
-inline :asm tok-count { lea rax, [rel l2s_vars + 0x590]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the tokens read (the parser's
-inline :asm at-end { lea rax, [rel l2s_vars + 0x598]
-    sub r12, 8
-    mov [r12], rax
-} ;       # position), injecting at the input's
-inline :asm tail-n { lea rax, [rel l2s_vars + 0x5a0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # end, and the text injected there
-inline :asm rng-index { lea rax, [rel l2s_vars + 0x5a8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # ct-rng-*: the state's next number,
-inline :asm rng-ready { lea rax, [rel l2s_vars + 0x5b0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # seeded
-inline :asm nalias { lea rax, [rel l2s_vars + 0x5b8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # names given to definitions' labels
-inline :asm mem-fd { lea rax, [rel l2s_vars + 0x5c0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the memfd of l2s's memory (-1:
-inline :asm helper-in { lea rax, [rel l2s_vars + 0x5c8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # private), the helper's replies and
-inline :asm helper-out { lea rax, [rel l2s_vars + 0x5d0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # requests (see extern-run)
-inline :asm rec-limit { lea rax, [rel l2s_vars + 0x5d8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the retry limit of error recovery
-inline :asm rec-chain { lea rax, [rel l2s_vars + 0x5e0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the stage of a chain of attempts
-inline :asm rec-attempt { lea rax, [rel l2s_vars + 0x5e8]
-    sub r12, 8
-    mov [r12], rax
-} ;  # (0: none), its attempt and limit
-inline :asm rec-chain-limit { lea rax, [rel l2s_vars + 0x5f0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rec-active { lea rax, [rel l2s_vars + 0x5f8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the stage of the error being
-inline :asm rec-resume { lea rax, [rel l2s_vars + 0x600]
-    sub r12, 8
-    mov [r12], rax
-} ;   # dispatched (0: none), whether a
-inline :asm rec-point { lea rax, [rel l2s_vars + 0x608]
-    sub r12, 8
-    mov [r12], rax
-} ;    # handler resumed, the point chosen
-inline :asm npoints { lea rax, [rel l2s_vars + 0x610]
-    sub r12, 8
-    mov [r12], rax
-} ;      # restore points made, the last id
-inline :asm rec-next { lea rax, [rel l2s_vars + 0x618]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm diag-list { lea rax, [rel l2s_vars + 0x620]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the warnings and notes raised
-inline :asm neffs { lea rax, [rel l2s_vars + 0x628]
-    sub r12, 8
-    mov [r12], rax
-} ;        # stack effects declared (see effs)
-inline :asm nctx { lea rax, [rel l2s_vars + 0x638]
-    sub r12, 8
-    mov [r12], rax
-} ;         # macros running (see macro-ctx)
-inline :asm nsess { lea rax, [rel l2s_vars + 0x640]
-    sub r12, 8
-    mov [r12], rax
-} ;        # parser sessions open, and the last
-inline :asm sess-counter { lea rax, [rel l2s_vars + 0x648]
-    sub r12, 8
-    mov [r12], rax
-} ; # id given
-inline :asm nseps { lea rax, [rel l2s_vars + 0x650]
-    sub r12, 8
-    mov [r12], rax
-} ;        # separators set (-1: the default)
-inline :asm opt-rs { lea rax, [rel l2s_vars + 0x658]
-    sub r12, 8
-    mov [r12], rax
-} ;       # --check-rstack, --check-dstack,
-inline :asm opt-ds { lea rax, [rel l2s_vars + 0x660]
-    sub r12, 8
-    mov [r12], rax
-} ;       # --stack-guard, --crash-handler,
-inline :asm opt-sg { lea rax, [rel l2s_vars + 0x668]
-    sub r12, 8
-    mov [r12], rax
-} ;       # --source-embed, --word-table
-inline :asm opt-ch { lea rax, [rel l2s_vars + 0x670]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm opt-se { lea rax, [rel l2s_vars + 0x678]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm opt-wt { lea rax, [rel l2s_vars + 0x680]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rs-on { lea rax, [rel l2s_vars + 0x688]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the word being compiled checks its
-inline :asm ds-on { lea rax, [rel l2s_vars + 0x690]
-    sub r12, 8
-    mov [r12], rax
-} ;        # return stack, its data stack (and
-inline :asm rs-lab { lea rax, [rel l2s_vars + 0x698]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the labels of the failures)
-inline :asm ds-lab { lea rax, [rel l2s_vars + 0x6a0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rs-used { lea rax, [rel l2s_vars + 0x6a8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a return stack check written
-inline :asm kw-addr { lea rax, [rel l2s_vars + 0x6b0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # where the word's name is
-inline :asm opt-lib { lea rax, [rel l2s_vars + 0x6b8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a library (--artifact), --c-abi,
-inline :asm opt-cabi { lea rax, [rel l2s_vars + 0x6c0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # -o's path
-inline :asm out-path { lea rax, [rel l2s_vars + 0x6c8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm hdr-names { lea rax, [rel l2s_vars + 0x6d0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the C wrappers' names (address,
-inline :asm hdr-n { lea rax, [rel l2s_vars + 0x6d8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # length), for the header
-inline :asm pres { lea rax, [rel l2s_vars + 0x6e0]
-    sub r12, 8
-    mov [r12], rax
-} ;         # inline preserve read
-inline :asm opt-noart { lea rax, [rel l2s_vars + 0x6e8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --no-artifact: no output
-inline :asm opt-script { lea rax, [rel l2s_vars + 0x17c0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # --script (no [info] line for it)
-inline :asm helper-bin { lea rax, [rel l2s_vars + 0x17e0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the helper's executable (a C string)
-inline :asm helper-tmp { lea rax, [rel l2s_vars + 0x17e8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # it is a temporary file (not cached)
-inline :asm ct-ran-entry { lea rax, [rel l2s_vars + 0x17d8]
-    sub r12, 8
-    mov [r12], rax
-} ; # the definition a compile-time
+inline :asm cgf-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x388] } ;        # its frames in the code being compiled,
+inline :asm cgf-floor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x390] } ;    # the first of the body's,
+inline :asm cg-loopf [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x398] } ;     # the first inside its innermost loop
+inline :asm loop-ctl [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3a0] } ;     # the block of the innermost loop
+inline :asm blk-type [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3a8] } ;     # the next block's type (see ctl-type-name)
+inline :asm cg-nlab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3b0] } ;      # labels of compile-time code being
+inline :asm cg-labfloor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3b8] } ;  # compiled, and the operations going
+inline :asm cg-nlfix [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3c0] } ;     # to them
+inline :asm cg-lfixfloor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3c8] } ;
+inline :asm rw-epoch [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3d0] } ;     # rewrites (see Rewrites): the rules'
+inline :asm rw-nrules [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3d8] } ;    # changes, each stage's rules (2 cells),
+inline :asm rw-next [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3e8] } ;      # the last id, the names made,
+inline :asm rw-gen [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3f0] } ;
+inline :asm rw-pipes [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3f8] } ;     # each stage's active pipelines (2 cells),
+inline :asm rw-max [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x408] } ;       # the step budget,
+inline :asm rw-loopdet [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x410] } ;   # loop detection on,
+inline :asm rw-ready [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x418] } ;     # set up,
+inline :asm rw-count [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x420] } ;     # the steps taken,
+inline :asm rw-ncap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x428] } ;      # the captures of a match,
+inline :asm tw-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x430] } ;         # the tokens read ahead, whether the
+inline :asm tw-eof [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x438] } ;       # input ended,
+inline :asm rw-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x440] } ;       # a body read without rewrites,
+inline :asm rw-scope [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x448] } ;     # the pipelines saved,
+inline :asm rw-total [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x450] } ;     # the rules,
+inline :asm rw-scanning [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x458] } ;  # a body searched for a match,
+inline :asm cp-var [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x460] } ;       # a capture's parts,
+inline :asm cp-name [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x468] } ;
+inline :asm cp-cons [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x470] } ;
+inline :asm rw-sim [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x478] } ;       # rewrites run on a list: the list,
+inline :asm rw-slist [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x480] } ;     # the place, the steps, their budget,
+inline :asm rw-spos [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x488] } ;      # the patches
+inline :asm rw-scount [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x490] } ;
+inline :asm rw-slimit [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x498] } ;
+inline :asm rw-spatches [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4a0] } ;
+inline :asm emit-direct [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4a8] } ;  # compile-time code runs for compile-time
+inline :asm next-direct [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4b0] } ;  # (see flush-direct)
+inline :asm exp-limit [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4b8] } ;    # ct-expansion-set-depth-limit's (0: 256)
+inline :asm lp-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4c0] } ;         # language packs (see Language packs),
+inline :asm hk-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4c8] } ;         # token hooks, the last hook's id,
+inline :asm hk-next [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4d0] } ;
+inline :asm hk-sp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4d8] } ;        # the hooks being run,
+inline :asm tok-hook [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4e0] } ;     # ct-parser-set-token-hook's word (0: none)
+inline :asm ct-calls [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4e8] } ;     # compile-time words running, nested
+inline :asm lab-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4f0] } ;        # the definition's labels and gotos
+inline :asm lab-floor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4f8] } ;    # (from lab-floor on), and an inline
+inline :asm lab-x [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x500] } ;        # word's expansion's number (0: none)
+inline :asm lst-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x508] } ;        # list literals open: their blocks' depth
+inline :asm ct-pre-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x510] } ;     # the text preamble compile-time code made
+inline :asm bss-set [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x518] } ;      # its bss replaces the runtime's
+inline :asm asm-ready [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x520] } ;    # :asm words at compile time: the
+inline :asm code-next [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x528] } ;    # memory mapped, the next byte of
+inline :asm data-next [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x530] } ;    # their code and of their data, the
+inline :asm data-done [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x538] } ;    # output's data and bss placed there,
+inline :asm bss-done [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x540] } ;     # the output's replacements made and
+inline :asm out-gen [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x548] } ;      # their count when it was placed, the
+inline :asm placed-gen [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x550] } ;   # labels placed (name, address) and
+inline :asm nsyms [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x558] } ;        # the code made (entry, address)
+inline :asm njit [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x560] } ;
+inline :asm fault-word [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x568] } ;   # the word a fault runs (fault-entry)
+inline :asm nsubs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x570] } ;        # events: the subscriptions, the last
+inline :asm sub-id [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x578] } ;       # one's number, events turned off
+inline :asm events-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x580] } ;
+inline :asm out-fd [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x588] } ;       # where the assembly is written
+inline :asm tok-count [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x590] } ;    # the tokens read (the parser's
+inline :asm at-end [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x598] } ;       # position), injecting at the input's
+inline :asm tail-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x5a0] } ;       # end, and the text injected there
+inline :asm rng-index [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x5a8] } ;    # ct-rng-*: the state's next number,
+inline :asm rng-ready [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x5b0] } ;    # seeded
+inline :asm nalias [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x5b8] } ;       # names given to definitions' labels
+inline :asm mem-fd [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x5c0] } ;       # the memfd of l2s's memory (-1:
+inline :asm helper-in [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x5c8] } ;    # private), the helper's replies and
+inline :asm helper-out [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x5d0] } ;   # requests (see extern-run)
+inline :asm rec-limit [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x5d8] } ;    # the retry limit of error recovery
+inline :asm rec-chain [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x5e0] } ;    # the stage of a chain of attempts
+inline :asm rec-attempt [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x5e8] } ;  # (0: none), its attempt and limit
+inline :asm rec-chain-limit [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x5f0] } ;
+inline :asm rec-active [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x5f8] } ;   # the stage of the error being
+inline :asm rec-resume [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x600] } ;   # dispatched (0: none), whether a
+inline :asm rec-point [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x608] } ;    # handler resumed, the point chosen
+inline :asm npoints [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x610] } ;      # restore points made, the last id
+inline :asm rec-next [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x618] } ;
+inline :asm diag-list [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x620] } ;    # the warnings and notes raised
+inline :asm neffs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x628] } ;        # stack effects declared (see effs)
+inline :asm nctx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x638] } ;         # macros running (see macro-ctx)
+inline :asm nsess [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x640] } ;        # parser sessions open, and the last
+inline :asm sess-counter [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x648] } ; # id given
+inline :asm nseps [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x650] } ;        # separators set (-1: the default)
+inline :asm opt-rs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x658] } ;       # --check-rstack, --check-dstack,
+inline :asm opt-ds [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x660] } ;       # --stack-guard, --crash-handler,
+inline :asm opt-sg [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x668] } ;       # --source-embed, --word-table
+inline :asm opt-ch [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x670] } ;
+inline :asm opt-se [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x678] } ;
+inline :asm opt-wt [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x680] } ;
+inline :asm rs-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x688] } ;        # the word being compiled checks its
+inline :asm ds-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x690] } ;        # return stack, its data stack (and
+inline :asm rs-lab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x698] } ;       # the labels of the failures)
+inline :asm ds-lab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x6a0] } ;
+inline :asm rs-used [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x6a8] } ;      # a return stack check written
+inline :asm kw-addr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x6b0] } ;      # where the word's name is
+inline :asm opt-lib [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x6b8] } ;      # a library (--artifact), --c-abi,
+inline :asm opt-cabi [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x6c0] } ;     # -o's path
+inline :asm out-path [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x6c8] } ;
+inline :asm hdr-names [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x6d0] } ;    # the C wrappers' names (address,
+inline :asm hdr-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x6d8] } ;        # length), for the header
+inline :asm pres [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x6e0] } ;         # inline preserve read
+inline :asm opt-noart [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x6e8] } ;    # --no-artifact: no output
+inline :asm opt-script [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x17c0] } ;   # --script (no [info] line for it)
+inline :asm helper-bin [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x17e0] } ;   # the helper's executable (a C string)
+inline :asm helper-tmp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x17e8] } ;   # it is a temporary file (not cached)
+inline :asm ct-ran-entry [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x17d8] } ; # the definition a compile-time
                                         # directive ran last
-inline :asm info-built { lea rax, [rel l2s_vars + 0x17c8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the [info] built line waits for
+inline :asm info-built [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x17c8] } ;   # the [info] built line waits for
                                         # the program --ct-run-main runs
-inline :asm opt-ctdepth { lea rax, [rel l2s_vars + 0xa00]
-    sub r12, 8
-    mov [r12], rax
-} ;  # --ct-max-depth (0: 1000)
-inline :asm opt-dsz { lea rax, [rel l2s_vars + 0xa08]
-    sub r12, 8
-    mov [r12], rax
-} ;      # --stack-size, --rstack-size (0: 64 KiB, as l2c's)
-inline :asm opt-rsz { lea rax, [rel l2s_vars + 0xa10]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm opt-strip { lea rax, [rel l2s_vars + 0xa18]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --strip, --small: ld -s
-inline :asm opt-tokens { lea rax, [rel l2s_vars + 0xa30]
-    sub r12, 8
-    mov [r12], rax
-} ;   # --emit-tokens
-inline :asm opt-dfmt { lea rax, [rel l2s_vars + 0xa48]
-    sub r12, 8
-    mov [r12], rax
-} ;     # --diagnostics-format: 0 text, 1 json, 2 sarif
-inline :asm take-a { lea rax, [rel l2s_vars + 0xa20]
-    sub r12, 8
-    mov [r12], rax
-} ;       # an option waiting for its value
-inline :asm take-n { lea rax, [rel l2s_vars + 0xa28]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm opt-ctmain { lea rax, [rel l2s_vars + 0x6f0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # --ct-run-main
-inline :asm opt-leak { lea rax, [rel l2s_vars + 0x6f8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # --leak-check, and its ledgers
-inline :asm lk-issues { lea rax, [rel l2s_vars + 0x17d0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the leak check found leaks
-inline :asm lk-mem { lea rax, [rel l2s_vars + 0x700]
-    sub r12, 8
-    mov [r12], rax
-} ;        # (see lk-run)
-inline :asm lk-regs { lea rax, [rel l2s_vars + 0x708]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-scan { lea rax, [rel l2s_vars + 0x710]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-rng { lea rax, [rel l2s_vars + 0x718]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nrng { lea rax, [rel l2s_vars + 0x720]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-file { lea rax, [rel l2s_vars + 0x728]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-mreg { lea rax, [rel l2s_vars + 0x730]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nmreg { lea rax, [rel l2s_vars + 0x738]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-fds { lea rax, [rel l2s_vars + 0x740]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nfds { lea rax, [rel l2s_vars + 0x748]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-inh { lea rax, [rel l2s_vars + 0x750]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-ninh { lea rax, [rel l2s_vars + 0x758]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-man { lea rax, [rel l2s_vars + 0x760]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nman { lea rax, [rel l2s_vars + 0x768]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-fan { lea rax, [rel l2s_vars + 0x770]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nfan { lea rax, [rel l2s_vars + 0x778]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-cnt { lea rax, [rel l2s_vars + 0x780]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-fn { lea rax, [rel l2s_vars + 0x788]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-fnn { lea rax, [rel l2s_vars + 0x790]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-grp { lea rax, [rel l2s_vars + 0x798]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-ngrp { lea rax, [rel l2s_vars + 0x7a0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-fdmode { lea rax, [rel l2s_vars + 0x7a8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm opt-asm { lea rax, [rel l2s_vars + 0x7b0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # --emit-asm: the assembly written
-inline :asm opt-run { lea rax, [rel l2s_vars + 0x7b8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # --run: the program run once built
-inline :asm opt-build { lea rax, [rel l2s_vars + 0x4a80]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --build: the source is a build script, run once built
-inline :asm art-kind { lea rax, [rel l2s_vars + 0x7c0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # 0 exe, 1 shared, 2 static, 3 obj
-inline :asm run-from { lea rax, [rel l2s_vars + 0x7c8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the argument after --, or 0
-inline :asm in-path { lea rax, [rel l2s_vars + 0x7d0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the input file's path, or 0
-inline :asm asm-out { lea rax, [rel l2s_vars + 0x7d8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the assembly goes to stdout
-inline :asm last-merged { lea rax, [rel l2s_vars + 0x188]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the last block closed was an if
+inline :asm opt-ctdepth [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa00] } ;  # --ct-max-depth (0: 1000)
+inline :asm opt-dsz [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa08] } ;      # --stack-size, --rstack-size (0: 64 KiB, as l2c's)
+inline :asm opt-rsz [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa10] } ;
+inline :asm opt-strip [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa18] } ;    # --strip, --small: ld -s
+inline :asm opt-tokens [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa30] } ;   # --emit-tokens
+inline :asm opt-dfmt [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa48] } ;     # --diagnostics-format: 0 text, 1 json, 2 sarif
+inline :asm take-a [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa20] } ;       # an option waiting for its value
+inline :asm take-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa28] } ;
+inline :asm opt-ctmain [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x6f0] } ;   # --ct-run-main
+inline :asm opt-leak [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x6f8] } ;      # --leak-check, and its ledgers
+inline :asm lk-issues [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x17d0] } ;    # the leak check found leaks
+inline :asm lk-mem [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x700] } ;        # (see lk-run)
+inline :asm lk-regs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x708] } ;
+inline :asm lk-scan [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x710] } ;
+inline :asm lk-rng [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x718] } ;
+inline :asm lk-nrng [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x720] } ;
+inline :asm lk-file [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x728] } ;
+inline :asm lk-mreg [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x730] } ;
+inline :asm lk-nmreg [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x738] } ;
+inline :asm lk-fds [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x740] } ;
+inline :asm lk-nfds [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x748] } ;
+inline :asm lk-inh [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x750] } ;
+inline :asm lk-ninh [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x758] } ;
+inline :asm lk-man [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x760] } ;
+inline :asm lk-nman [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x768] } ;
+inline :asm lk-fan [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x770] } ;
+inline :asm lk-nfan [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x778] } ;
+inline :asm lk-cnt [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x780] } ;
+inline :asm lk-fn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x788] } ;
+inline :asm lk-fnn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x790] } ;
+inline :asm lk-grp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x798] } ;
+inline :asm lk-ngrp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x7a0] } ;
+inline :asm lk-fdmode [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x7a8] } ;
+inline :asm opt-asm [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x7b0] } ;      # --emit-asm: the assembly written
+inline :asm opt-run [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x7b8] } ;      # --run: the program run once built
+inline :asm opt-build [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4a80] } ;    # --build: the source is a build script, run once built
+inline :asm art-kind [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x7c0] } ;     # 0 exe, 1 shared, 2 static, 3 obj
+inline :asm run-from [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x7c8] } ;     # the argument after --, or 0
+inline :asm in-path [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x7d0] } ;      # the input file's path, or 0
+inline :asm asm-out [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x7d8] } ;      # the assembly goes to stdout
+inline :asm last-merged [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x188] } ;  # the last block closed was an if
                                         # merged into an elif chain
-inline :asm elif-hint-col { lea rax, [rel l2s_vars + 0x190]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm def-cur { lea rax, [rel l2s_vars + 0x198]
-    sub r12, 8
-    mov [r12], rax
-} ;      # where the definition's body starts:
-inline :asm def-end { lea rax, [rel l2s_vars + 0x1a0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the input, its end, line and depth
-inline :asm def-line { lea rax, [rel l2s_vars + 0x1a8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm def-depth { lea rax, [rel l2s_vars + 0x1b0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm alias { lea rax, [rel l2s_vars + 0x1b8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the prefix of the import being read
-inline :asm alias-len { lea rax, [rel l2s_vars + 0x1c0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # (0: none)
-inline :asm nanames { lea rax, [rel l2s_vars + 0x1c8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the names an aliased file defines
-inline :asm cs-free { lea rax, [rel l2s_vars + 0x1d0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # cimport: the scratch's next byte,
-inline :asm co-free { lea rax, [rel l2s_vars + 0x1d8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the declarations' next byte,
-inline :asm ntdefs { lea rax, [rel l2s_vars + 0x1e0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the counts of its maps and tables
-inline :asm ncenv { lea rax, [rel l2s_vars + 0x1e8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ncknown { lea rax, [rel l2s_vars + 0x1f0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ncemitted { lea rax, [rel l2s_vars + 0x1f8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ndnames { lea rax, [rel l2s_vars + 0x200]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm nctoks { lea rax, [rel l2s_vars + 0x208]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cpos { lea rax, [rel l2s_vars + 0x210]
-    sub r12, 8
-    mov [r12], rax
-} ;         # a constant expression's next token
-inline :asm cfail { lea rax, [rel l2s_vars + 0x218]
-    sub r12, 8
-    mov [r12], rax
-} ;        # and whether it failed
-inline :asm cunit-size { lea rax, [rel l2s_vars + 0x220]
-    sub r12, 8
-    mov [r12], rax
-} ;   # a struct's run of bit-fields: the
-inline :asm cunit-bits { lea rax, [rel l2s_vars + 0x228]
-    sub r12, 8
-    mov [r12], rax
-} ;   # unit's size and bits taken, and
-inline :asm cbits-no { lea rax, [rel l2s_vars + 0x230]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the number of the next _bitsN
-inline :asm struct-name-len { lea rax, [rel l2s_vars + 0x150]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm elif-hint-col [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x190] } ;
+inline :asm def-cur [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x198] } ;      # where the definition's body starts:
+inline :asm def-end [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1a0] } ;      # the input, its end, line and depth
+inline :asm def-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1a8] } ;
+inline :asm def-depth [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b0] } ;
+inline :asm alias [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b8] } ;        # the prefix of the import being read
+inline :asm alias-len [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c0] } ;    # (0: none)
+inline :asm nanames [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c8] } ;      # the names an aliased file defines
+inline :asm cs-free [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1d0] } ;      # cimport: the scratch's next byte,
+inline :asm co-free [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1d8] } ;      # the declarations' next byte,
+inline :asm ntdefs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e0] } ;       # the counts of its maps and tables
+inline :asm ncenv [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e8] } ;
+inline :asm ncknown [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1f0] } ;
+inline :asm ncemitted [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1f8] } ;
+inline :asm ndnames [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x200] } ;
+inline :asm nctoks [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x208] } ;
+inline :asm cpos [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x210] } ;         # a constant expression's next token
+inline :asm cfail [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x218] } ;        # and whether it failed
+inline :asm cunit-size [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x220] } ;   # a struct's run of bit-fields: the
+inline :asm cunit-bits [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x228] } ;   # unit's size and bits taken, and
+inline :asm cbits-no [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x230] } ;     # the number of the next _bitsN
+inline :asm struct-name-len [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x150] } ;
 
 # The dictionary, of 128-byte entries (see Words), and tables of 64-byte
 # entries.
-inline :asm dict { mov rax, [rel l2s_vars + 0x3000]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm buckets { mov rax, [rel l2s_vars + 0x3058]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the dictionary's hash chains
-inline :asm refs { mov rax, [rel l2s_vars + 0x3008]
-    sub r12, 8
-    mov [r12], rax
-} ;         # name, length, file, line: a word used before
+inline :asm dict [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3000] } ;
+inline :asm buckets [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3058] } ;      # the dictionary's hash chains
+inline :asm refs [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3008] } ;         # name, length, file, line: a word used before
                                         # its definition
-inline :asm locals { mov rax, [rel l2s_vars + 0x3010]
-    sub r12, 8
-    mov [r12], rax
-} ;       # name, length, depth, slot
-inline :asm strings { mov rax, [rel l2s_vars + 0x3018]
-    sub r12, 8
-    mov [r12], rax
-} ;      # address, length
-inline :asm files { mov rax, [rel l2s_vars + 0x3020]
-    sub r12, 8
-    mov [r12], rax
-} ;        # path, length, device, inode, the text's
+inline :asm locals [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3010] } ;       # name, length, depth, slot
+inline :asm strings [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3018] } ;      # address, length
+inline :asm files [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3020] } ;        # path, length, device, inode, the text's
                                         # end and start, the alias (address,
                                         # length)
-inline :asm pool { mov rax, [rel l2s_vars + 0x3028]
-    sub r12, 8
-    mov [r12], rax
-} ;         # strings' bytes and paths
-inline :asm srcbuf { mov rax, [rel l2s_vars + 0x3030]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the files' text
-inline :asm code { mov rax, [rel l2s_vars + 0x3038]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the output
-inline :asm errbuf { mov rax, [rel l2s_vars + 0x3040]
-    sub r12, 8
-    mov [r12], rax
-} ;       # an error message
-inline :asm statbuf { mov rax, [rel l2s_vars + 0x3048]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a file's stat
-inline :asm ctypes { mov rax, [rel l2s_vars + 0x3070]
-    sub r12, 8
-    mov [r12], rax
-} ;       # cstructs: name, length, size, alignment,
+inline :asm pool [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3028] } ;         # strings' bytes and paths
+inline :asm srcbuf [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3030] } ;       # the files' text
+inline :asm code [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3038] } ;         # the output
+inline :asm errbuf [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3040] } ;       # an error message
+inline :asm statbuf [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3048] } ;      # a file's stat
+inline :asm ctypes [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3070] } ;       # cstructs: name, length, size, alignment,
                                         # their C classes (see eightbytes)
-inline :asm defs { mov rax, [rel l2s_vars + 0x3080]
-    sub r12, 8
-    mov [r12], rax
-} ;         # names given by define: name, length
-inline :asm conds { mov rax, [rel l2s_vars + 0x3088]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the open ifdefs: whether each is active
-inline :asm ctl { mov rax, [rel l2s_vars + 0x3090]
-    sub r12, 8
-    mov [r12], rax
-} ;          # the blocks open: kind, merged
-inline :asm ctl-fr { mov rax, [rel l2s_vars + 0x31a0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # and of each: compile-time code's frame
+inline :asm defs [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3080] } ;         # names given by define: name, length
+inline :asm conds [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3088] } ;        # the open ifdefs: whether each is active
+inline :asm ctl [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3090] } ;          # the blocks open: kind, merged
+inline :asm ctl-fr [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x31a0] } ;       # and of each: compile-time code's frame
                                         # (0: the compiler's block), type, line
                                         # given, line, with frames, column
-inline :asm cgf { mov rax, [rel l2s_vars + 0x31a8]
-    sub r12, 8
-    mov [r12], rax
-} ;          # frames in compile-time code: map, matches
-inline :asm cg-labs { mov rax, [rel l2s_vars + 0x31b0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # labels: name, operation (-1: not placed)
-inline :asm cg-lfix { mov rax, [rel l2s_vars + 0x31b8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # operations going to labels: index, label
-inline :asm rw-rules { mov rax, [rel l2s_vars + 0x31c0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # rewrite rules, each stage's
-inline :asm rw-caps { mov rax, [rel l2s_vars + 0x31c8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a match's captures: name, sequence?, start, count
-inline :asm tw { mov rax, [rel l2s_vars + 0x32a0]
-    sub r12, 8
-    mov [r12], rax
-} ;           # tokens read ahead for rewrites
-inline :asm lp-tab { mov rax, [rel l2s_vars + 0x31d0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # language packs (48 bytes each)
-inline :asm hk-tab { mov rax, [rel l2s_vars + 0x31d8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # token hooks (48 bytes each)
-inline :asm hk-run { mov rax, [rel l2s_vars + 0x31e0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the hooks being run, in order
-inline :asm own-tab { mov rax, [rel l2s_vars + 0x31e8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # each definition's pack, 0 or -1
-inline :asm labs { mov rax, [rel l2s_vars + 0x31f0]
-    sub r12, 8
-    mov [r12], rax
-} ;         # label or goto, name, length, line
-inline :asm lsts { mov rax, [rel l2s_vars + 0x31f8]
-    sub r12, 8
-    mov [r12], rax
-} ;         # (see lst-n)
-inline :asm ct-pre { mov rax, [rel l2s_vars + 0x3200]
-    sub r12, 8
-    mov [r12], rax
-} ;       # (see ct-pre-n)
-inline :asm asm-syms { mov rax, [rel l2s_vars + 0x3208]
-    sub r12, 8
-    mov [r12], rax
-} ;     # (see nsyms)
-inline :asm asm-jit { mov rax, [rel l2s_vars + 0x3210]
-    sub r12, 8
-    mov [r12], rax
-} ;      # (see njit)
-inline :asm asm-scr { mov rax, [rel l2s_vars + 0x3218]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a call's cells, a batch's labels
-inline :asm asm-cmd { mov rax, [rel l2s_vars + 0x3220]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a command and its arguments
-inline :asm fault-stack { mov rax, [rel l2s_vars + 0x3228]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the stack a fault is handled on
-inline :asm tail { mov rax, [rel l2s_vars + 0x3238]
-    sub r12, 8
-    mov [r12], rax
-} ;         # (see tail-n)
-inline :asm mt-state { mov rax, [rel l2s_vars + 0x3240]
-    sub r12, 8
-    mov [r12], rax
-} ;     # (see rng-index)
-inline :asm aliases { mov rax, [rel l2s_vars + 0x3248]
-    sub r12, 8
-    mov [r12], rax
-} ;      # (see nalias): name, entry
-inline :asm cap-buf { mov rax, [rel l2s_vars + 0x3250]
-    sub r12, 8
-    mov [r12], rax
-} ;      # an extern's call, as text
-inline :asm helper-io { mov rax, [rel l2s_vars + 0x3258]
-    sub r12, 8
-    mov [r12], rax
-} ;    # a request to the helper
-inline :asm rpoints { mov rax, [rel l2s_vars + 0x3260]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the last 64 restore points
-inline :asm effs { mov rax, [rel l2s_vars + 0x3268]
-    sub r12, 8
-    mov [r12], rax
-} ;         # stack effects declared
-inline :asm macro-ctx { mov rax, [rel l2s_vars + 0x3278]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the macros running (maps)
-inline :asm sessions { mov rax, [rel l2s_vars + 0x3280]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the parser sessions open
-inline :asm seps { mov rax, [rel l2s_vars + 0x3288]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the separators, as set, and
-inline :asm sep-order { mov rax, [rel l2s_vars + 0x3290]
-    sub r12, 8
-    mov [r12], rax
-} ;    # longest first
-inline :asm for-counts { mov rax, [rel l2s_vars + 0x3298]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the count a compile-time for began
+inline :asm cgf [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x31a8] } ;          # frames in compile-time code: map, matches
+inline :asm cg-labs [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x31b0] } ;      # labels: name, operation (-1: not placed)
+inline :asm cg-lfix [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x31b8] } ;      # operations going to labels: index, label
+inline :asm rw-rules [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x31c0] } ;     # rewrite rules, each stage's
+inline :asm rw-caps [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x31c8] } ;      # a match's captures: name, sequence?, start, count
+inline :asm tw [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32a0] } ;           # tokens read ahead for rewrites
+inline :asm lp-tab [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x31d0] } ;       # language packs (48 bytes each)
+inline :asm hk-tab [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x31d8] } ;       # token hooks (48 bytes each)
+inline :asm hk-run [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x31e0] } ;       # the hooks being run, in order
+inline :asm own-tab [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x31e8] } ;      # each definition's pack, 0 or -1
+inline :asm labs [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x31f0] } ;         # label or goto, name, length, line
+inline :asm lsts [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x31f8] } ;         # (see lst-n)
+inline :asm ct-pre [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3200] } ;       # (see ct-pre-n)
+inline :asm asm-syms [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3208] } ;     # (see nsyms)
+inline :asm asm-jit [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3210] } ;      # (see njit)
+inline :asm asm-scr [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3218] } ;      # a call's cells, a batch's labels
+inline :asm asm-cmd [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3220] } ;      # a command and its arguments
+inline :asm fault-stack [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3228] } ;  # the stack a fault is handled on
+inline :asm tail [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3238] } ;         # (see tail-n)
+inline :asm mt-state [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3240] } ;     # (see rng-index)
+inline :asm aliases [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3248] } ;      # (see nalias): name, entry
+inline :asm cap-buf [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3250] } ;      # an extern's call, as text
+inline :asm helper-io [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3258] } ;    # a request to the helper
+inline :asm rpoints [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3260] } ;      # the last 64 restore points
+inline :asm effs [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3268] } ;         # stack effects declared
+inline :asm macro-ctx [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3278] } ;    # the macros running (maps)
+inline :asm sessions [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3280] } ;     # the parser sessions open
+inline :asm seps [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3288] } ;         # the separators, as set, and
+inline :asm sep-order [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3290] } ;    # longest first
+inline :asm for-counts [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3298] } ;   # the count a compile-time for began
                                         # with (plus 1; 0: another cell), a
                                         # cell for each two of ct-rstack's
-inline :asm subs { mov rax, [rel l2s_vars + 0x3230]
-    sub r12, 8
-    mov [r12], rax
-} ;         # (see nsubs): number, pattern,
+inline :asm subs [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3230] } ;         # (see nsubs): number, pattern,
                                         # handler, removed (1) or its owner
                                         # (a definition; 0 none)
-inline :asm anames { mov rax, [rel l2s_vars + 0x30a0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # name, length, whether a struct's
-inline :asm cs-base { mov rax, [rel l2s_vars + 0x30b8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # cimport: the scratch,
-inline :asm co-base { mov rax, [rel l2s_vars + 0x30c0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the declarations,
-inline :asm tdefs { mov rax, [rel l2s_vars + 0x30c8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the typedefs (name, type),
-inline :asm cenv { mov rax, [rel l2s_vars + 0x30d0]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the constants' values,
-inline :asm cknown { mov rax, [rel l2s_vars + 0x30d8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the structs by tag and name,
-inline :asm cemitted { mov rax, [rel l2s_vars + 0x30e0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the consts written,
-inline :asm dnames { mov rax, [rel l2s_vars + 0x30e8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the #defines in order,
-inline :asm ctoks { mov rax, [rel l2s_vars + 0x30f0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # an expression's tokens,
-inline :asm cwords { mov rax, [rel l2s_vars + 0x30f8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # a string's words,
-inline :asm cparts { mov rax, [rel l2s_vars + 0x3100]
-    sub r12, 8
-    mov [r12], rax
-} ;       # a list's parts,
-inline :asm cdecls { mov rax, [rel l2s_vars + 0x3108]
-    sub r12, 8
-    mov [r12], rax
-} ;       # a declaration's declarators
-inline :asm cdecls2 { mov rax, [rel l2s_vars + 0x3110]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm bss { mov rax, [rel l2s_vars + 0x3078]
-    sub r12, 8
-    mov [r12], rax
-} ;          # { } lists: their number of cells
-inline :asm incs { mov rax, [rel l2s_vars + 0x3068]
-    sub r12, 8
-    mov [r12], rax
-} ;         # -I directories: path (a / after it), length
-inline :asm xargs { mov rax, [rel l2s_vars + 0x3060]
-    sub r12, 8
-    mov [r12], rax
-} ;        # an extern's parameters as they are read
+inline :asm anames [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x30a0] } ;       # name, length, whether a struct's
+inline :asm cs-base [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x30b8] } ;      # cimport: the scratch,
+inline :asm co-base [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x30c0] } ;      # the declarations,
+inline :asm tdefs [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x30c8] } ;        # the typedefs (name, type),
+inline :asm cenv [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x30d0] } ;         # the constants' values,
+inline :asm cknown [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x30d8] } ;       # the structs by tag and name,
+inline :asm cemitted [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x30e0] } ;     # the consts written,
+inline :asm dnames [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x30e8] } ;       # the #defines in order,
+inline :asm ctoks [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x30f0] } ;        # an expression's tokens,
+inline :asm cwords [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x30f8] } ;       # a string's words,
+inline :asm cparts [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3100] } ;       # a list's parts,
+inline :asm cdecls [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3108] } ;       # a declaration's declarators
+inline :asm cdecls2 [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3110] } ;
+inline :asm bss [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3078] } ;          # { } lists: their number of cells
+inline :asm incs [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3068] } ;         # -I directories: path (a / after it), length
+inline :asm xargs [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3060] } ;        # an extern's parameters as they are read
 
 #entry [*, i | table] -> [* | addr]
 # The address of entry i.
@@ -2159,22 +1292,10 @@ word put-hex
     end
 end
 
-inline :asm ecap-on { lea rax, [rel l2s_vars + 0x1f00]
-    sub r12, 8
-    mov [r12], rax
-} ;     # stderr held back (as l2c's from its parse's end
-inline :asm ecap-buf { lea rax, [rel l2s_vars + 0x1f08]
-    sub r12, 8
-    mov [r12], rax
-} ;    # to its emission's: its stdout first), what it holds,
-inline :asm ecap-n { lea rax, [rel l2s_vars + 0x1f10]
-    sub r12, 8
-    mov [r12], rax
-} ;      # its length
-inline :asm ecap-cap { lea rax, [rel l2s_vars + 0x1f18]
-    sub r12, 8
-    mov [r12], rax
-} ;    # and room
+inline :asm ecap-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1f00] } ;     # stderr held back (as l2c's from its parse's end
+inline :asm ecap-buf [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1f08] } ;    # to its emission's: its stdout first), what it holds,
+inline :asm ecap-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1f10] } ;      # its length
+inline :asm ecap-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1f18] } ;    # and room
 
 # (not inlined: a call on one way of its `if` makes the SSA form build
 # each word inlining it again for each copy, l2s 25% slower to compile)
@@ -2231,167 +1352,47 @@ end
 # not end the compile: the input is skipped to the next definition and
 # parsing goes on, up to 20 errors.
 
-inline :asm dg-buf { mov rax, [rel l2s_vars + 0x32b0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the diagnostics, as printed
-inline :asm nt-buf { mov rax, [rel l2s_vars + 0x32b8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the notes of the one being made,
-inline :asm hp-buf { mov rax, [rel l2s_vars + 0x32c0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # and its helps (lines)
-inline :asm src-scr { mov rax, [rel l2s_vars + 0x3348]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a file read for its source line
-inline :asm dg-n { lea rax, [rel l2s_vars + 0x7e0]
-    sub r12, 8
-    mov [r12], rax
-} ;         # bytes in dg-buf
-inline :asm dg-errs { lea rax, [rel l2s_vars + 0x7e8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the errors and warnings reported
-inline :asm dg-warns { lea rax, [rel l2s_vars + 0x7f0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm jb { lea rax, [rel l2s_vars + 0x800]
-    sub r12, 8
-    mov [r12], rax
-} ;           # the parser's place to go on from: its
+inline :asm dg-buf [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32b0] } ;       # the diagnostics, as printed
+inline :asm nt-buf [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32b8] } ;       # the notes of the one being made,
+inline :asm hp-buf [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32c0] } ;       # and its helps (lines)
+inline :asm src-scr [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3348] } ;      # a file read for its source line
+inline :asm dg-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x7e0] } ;         # bytes in dg-buf
+inline :asm dg-errs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x7e8] } ;      # the errors and warnings reported
+inline :asm dg-warns [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x7f0] } ;
+inline :asm jb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x800] } ;           # the parser's place to go on from: its
                                         # return address, rsp, r12, r13, rbp
-inline :asm jb-on { lea rax, [rel l2s_vars + 0x828]
-    sub r12, 8
-    mov [r12], rax
-} ;        # whether one is set
-inline :asm nt-n { lea rax, [rel l2s_vars + 0x830]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm hp-n { lea rax, [rel l2s_vars + 0x838]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cur-def { lea rax, [rel l2s_vars + 0x840]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the definition being parsed (entry)
-inline :asm cur-mac { lea rax, [rel l2s_vars + 0x848]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the macro being read: name, length
-inline :asm cur-mac-n { lea rax, [rel l2s_vars + 0x850]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm dg-emit { lea rax, [rel l2s_vars + 0x858]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the word being emitted (entry)
-inline :asm dg-col { lea rax, [rel l2s_vars + 0x860]
-    sub r12, 8
-    mov [r12], rax
-} ;       # a place given: column (0: none),
-inline :asm dg-len { lea rax, [rel l2s_vars + 0x868]
-    sub r12, 8
-    mov [r12], rax
-} ;       # caret length and line
-inline :asm dg-line { lea rax, [rel l2s_vars + 0x870]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm dg-noctx { lea rax, [rel l2s_vars + 0x878]
-    sub r12, 8
-    mov [r12], rax
-} ;     # no parser notes for the next error
-inline :asm dg-max { lea rax, [rel l2s_vars + 0x880]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the errors after which the compile stops
-inline :asm open-line { lea rax, [rel l2s_vars + 0x888]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the place of the next block's opener,
-inline :asm open-col { lea rax, [rel l2s_vars + 0x890]
-    sub r12, 8
-    mov [r12], rax
-} ;     # when not the token's (0: the token's)
-inline :asm ltok { lea rax, [rel l2s_vars + 0x898]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the token before the token: address,
-inline :asm ltok-len { lea rax, [rel l2s_vars + 0x8a0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # length, line, file
-inline :asm ltok-line { lea rax, [rel l2s_vars + 0x8a8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ltok-file { lea rax, [rel l2s_vars + 0x8b0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm tl-tok { lea rax, [rel l2s_vars + 0x8b8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the first token outside a definition
-inline :asm tl-len { lea rax, [rel l2s_vars + 0x8c0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # that is no form: address, length,
-inline :asm tl-line { lea rax, [rel l2s_vars + 0x8c8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # line, file and column
-inline :asm tl-file { lea rax, [rel l2s_vars + 0x8d0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm tl-col { lea rax, [rel l2s_vars + 0x8d8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ncalls { lea rax, [rel l2s_vars + 0x8e0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # calls (cl-tab): caller entry, name, length
-inline :asm cl-tab { mov rax, [rel l2s_vars + 0x3358]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cl-tab! { mov rax, [r12]
-    add r12, 8
-    mov [rel l2s_vars + 0x3358], rax
-} ;      # (the calls moved to a bigger table, see call-add)
-inline :asm no-dce { lea rax, [rel l2s_vars + 0x8e8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # --no-dce: every word emitted
-inline :asm dsp { lea rax, [rel l2s_vars + 0x8f0]
-    sub r12, 8
-    mov [r12], rax
-} ;          # the token the parser dispatched last
-inline :asm dsp-len { lea rax, [rel l2s_vars + 0x8f8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # (l2c's: where an error with no place
-inline :asm dsp-line { lea rax, [rel l2s_vars + 0x900]
-    sub r12, 8
-    mov [r12], rax
-} ;     # of its own is): address, length, line,
-inline :asm dsp-file { lea rax, [rel l2s_vars + 0x908]
-    sub r12, 8
-    mov [r12], rax
-} ;     # file
-inline :asm reached { mov rax, [rel l2s_vars + 0x3360]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the words main reaches (a byte each)
+inline :asm jb-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x828] } ;        # whether one is set
+inline :asm nt-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x830] } ;
+inline :asm hp-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x838] } ;
+inline :asm cur-def [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x840] } ;      # the definition being parsed (entry)
+inline :asm cur-mac [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x848] } ;      # the macro being read: name, length
+inline :asm cur-mac-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x850] } ;
+inline :asm dg-emit [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x858] } ;      # the word being emitted (entry)
+inline :asm dg-col [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x860] } ;       # a place given: column (0: none),
+inline :asm dg-len [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x868] } ;       # caret length and line
+inline :asm dg-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x870] } ;
+inline :asm dg-noctx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x878] } ;     # no parser notes for the next error
+inline :asm dg-max [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x880] } ;       # the errors after which the compile stops
+inline :asm open-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x888] } ;    # the place of the next block's opener,
+inline :asm open-col [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x890] } ;     # when not the token's (0: the token's)
+inline :asm ltok [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x898] } ;         # the token before the token: address,
+inline :asm ltok-len [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8a0] } ;     # length, line, file
+inline :asm ltok-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8a8] } ;
+inline :asm ltok-file [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8b0] } ;
+inline :asm tl-tok [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8b8] } ;       # the first token outside a definition
+inline :asm tl-len [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8c0] } ;       # that is no form: address, length,
+inline :asm tl-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8c8] } ;      # line, file and column
+inline :asm tl-file [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8d0] } ;
+inline :asm tl-col [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8d8] } ;
+inline :asm ncalls [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8e0] } ;       # calls (cl-tab): caller entry, name, length
+inline :asm cl-tab [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3358] } ;
+inline :asm cl-tab! [* | a:rax] -> [*] { mov [rel l2s_vars + 0x3358], rax } ;      # (the calls moved to a bigger table, see call-add)
+inline :asm no-dce [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8e8] } ;       # --no-dce: every word emitted
+inline :asm dsp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8f0] } ;          # the token the parser dispatched last
+inline :asm dsp-len [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8f8] } ;      # (l2c's: where an error with no place
+inline :asm dsp-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x900] } ;     # of its own is): address, length, line,
+inline :asm dsp-file [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x908] } ;     # file
+inline :asm reached [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3360] } ;      # the words main reaches (a byte each)
 
 #ev-jb-set [*] -> [* | flag]
 # As jb-set, for an event dispatch: 0, and 1 when ev-jb-throw comes back
@@ -2421,18 +1422,9 @@ returns-twice
     jmp [rcx]
 } ;
 
-inline :asm ev-jb { lea rax, [rel l2s_vars + 0x37a8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # an event dispatch's catch point (5 cells)
-inline :asm ev-jb-on { lea rax, [rel l2s_vars + 0x37d0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the catch point is set
-inline :asm ev-resumed { lea rax, [rel l2s_vars + 0x37d8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # a handler's error was resumed
+inline :asm ev-jb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x37a8] } ;        # an event dispatch's catch point (5 cells)
+inline :asm ev-jb-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x37d0] } ;     # the catch point is set
+inline :asm ev-resumed [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x37d8] } ;   # a handler's error was resumed
 
 #jb-set [*] -> [* | flag]
 # 0, and 1 when jb-throw comes back to it.
@@ -2465,7 +1457,7 @@ returns-twice
 #dg-explain [*] -> [*, addr | n]
 # --explain's text of each code, after a line "~~~ CODE".
 word dg-explain
-    "~~~ cimport-unreadable\ncimport-unreadable\ncategory: import_error, phase: import\n\nAn `import` or `cimport` could not be resolved or read. Imports are searched relative to the importing file, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ compilation-aborted\ncompilation-aborted\ncategory: compilation_error, phase: compile\n\nThe compilation stopped (too many errors, or a failure without a more precise code).\n~~~ compilation-failed\ncompilation-failed\ncategory: compilation_error, phase: compile\n\nThe compilation stopped (too many errors, or a failure without a more precise code).\n~~~ ct-argument-invalid\nct-argument-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-argument-type\nct-argument-type\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-asm-failed\nct-asm-failed\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-collection-empty\nct-collection-empty\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-control-flow-invalid\nct-control-flow-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-diagnostic-raised\nct-diagnostic-raised\ncategory: ct_diagnostic, phase: ct-diagnostic\n\nCompile-time code raised this error on purpose (ct-diagnostic-error and friends).\n~~~ ct-event-handler-invalid\nct-event-handler-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-extern-unavailable\nct-extern-unavailable\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-index-out-of-range\nct-index-out-of-range\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-jit-failed\nct-jit-failed\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-loop-index-unavailable\nct-loop-index-unavailable\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n\nnote: `i` is only valid while executing an active `for ... end` loop body\nhelp: move `i` into the body of a `for ... end` loop\nhelp: if you need a manual counter, track it in a variable\n~~~ ct-map-immutable\nct-map-immutable\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-map-key-invalid\nct-map-key-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-memory-fault\nct-memory-fault\ncategory: ct_execution_error, phase: ct-execution\n\nCompile-time code read or wrote memory it may not use: a bad address (a number used as a pointer, memory already freed) or a native stack overflow (deep recursion in :asm code). It is reported at the op of compile-time code that faulted, with the compile-time words running.\n~~~ ct-memory-limit\nct-memory-limit\ncategory: ct_execution_error, phase: ct-execution\n\nParsing and the compile-time code it runs needed more memory than --ct-memory-limit allows (8192 MB by default), or compile-time code could not map the memory it asked for.\n~~~ ct-note-raised\nct-note-raised\nkind: warning\n\n~~~ ct-parser-error-raised\nct-parser-error-raised\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ ct-recursion-limit\nct-recursion-limit\ncategory: ct_execution_error, phase: ct-execution\n\nCompile-time code called itself, directly or not, more deeply than --ct-max-depth allows (1000 nested calls by default): usually a recursive word or macro without a base case.\n~~~ ct-rstack-unbalanced\nct-rstack-unbalanced\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-runtime-call-invalid\nct-runtime-call-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-runtime-only-target\nct-runtime-only-target\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-stack-overflow\nct-stack-overflow\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-stack-underflow\nct-stack-underflow\ncategory: ct_execution_error, phase: ct-execution\n\nA word run at compile time took more values than the compile-time stack held.\n\nnote: a compile-time word popped more values than were available\nhelp: check the stack effect of preceding words\nhelp: add missing literals/values before this operation\n~~~ ct-time-limit\nct-time-limit\ncategory: ct_execution_error, phase: ct-execution\n\nCompile-time code took more CPU time than --ct-time-limit allows (60 s unless given): usually a compile-time loop that does not end.  It is reported at the op of compile-time code that ran at the limit, with the compile-time words running.\n~~~ ct-uncaught-throw\nct-uncaught-throw\ncategory: ct_execution_error, phase: ct-execution\n\nCompile-time code threw an error (except.sl's `throw`) that no `try` around it catches.  It is reported at the call that threw it, with the error's message and code.\n~~~ ct-warning-raised\nct-warning-raised\nkind: warning\n\n~~~ ct-word-failed\nct-word-failed\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-word-unavailable\nct-word-unavailable\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ definition-argument-invalid\ndefinition-argument-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-argument-type\ndefinition-argument-type\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-const-invalid\ndefinition-const-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-flags-conflict\ndefinition-flags-conflict\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-kind-invalid\ndefinition-kind-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-modifier-invalid\ndefinition-modifier-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-pure-error\ndefinition-pure-error\ncategory: definition_error, phase: definition\n\nA word marked pure does something a pure word may not: it reads or writes memory other than its own locals' cells (`@`, `!` on an address it was given), makes a list, or calls a word that is not marked pure (I/O, syscalls, allocation). The error is at that op and names it:\n\n    #peek [* | addr] -> [* | x]\n    word peek @ end\n    pure                 # 'peek' is pure, but it reads memory with '@'\n\nThe stdlib's integer and stack words are pure; an :asm word's pure is taken as written. Remove pure, or the op.\n~~~ definition-modifier-error\ndefinition-modifier-error\ncategory: definition_error, phase: definition\n\nA modifier defined with ct-modifier-define refused the definition it was written with: its handler called ct-modifier-error. The message is the handler's, and the error is at the modifier:\n\n    word leaf-h drop \"leaf words call no other word\" ct-modifier-error end\n    compile-only\n\nSee the reference's user-defined modifiers.\n~~~ definition-owned\ndefinition-owned\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-source-invalid\ndefinition-source-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ embed-unresolved\nembed-unresolved\ncategory: import_error, phase: import\n\nThe file of an `embed NAME \"path\"` was not found or cannot be read. Its path is searched as an import's: relative to the file with the `embed`, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ emission-bss-list-invalid\nemission-bss-list-invalid\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-compile-only-word\nemission-compile-only-word\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n\nnote: compile-time-only words cannot be emitted into runtime code\nhelp: replace with a runtime word, or run the caller at compile time\nhelp: remove `compile-only` if runtime use is intended\n~~~ emission-early-return-depth\nemission-early-return-depth\ncategory: emission_error, phase: emit\n\nA `?ret` returns with the stack at another depth than the word's returns: its declared `[...] -> [...]` effect (or, without one, its return at its end). `?ret` returns its value as `ret` would, so the stack must hold the word's outputs then, the value on top.\n~~~ emission-entry-mode-invalid\nemission-entry-mode-invalid\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-extern-signature\nemission-extern-signature\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n\nnote: extern signature metadata does not match declared stack arity\nhelp: align extern type list length with declared input count\n~~~ emission-extern-variadic-count\nemission-extern-variadic-count\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n\nnote: variadic extern lowering requires an explicit literal variadic arg count\nhelp: push a literal count before the variadic extern word\nhelp: example: `2 printf` means two extra variadic arguments\n~~~ emission-inline-invalid\nemission-inline-invalid\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-main-missing\nemission-main-missing\ncategory: emission_error, phase: emit\n\nA program (the default `--artifact exe`) needs a word named `main`.\n~~~ emission-op-unsupported\nemission-op-unsupported\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-symbol-collision\nemission-symbol-collision\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-top-level-form\nemission-top-level-form\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-unknown-word\nemission-unknown-word\ncategory: emission_error, phase: emit\n\nA definition that is compiled into the program uses a word that is not defined. A close name is suggested when there is one. Words are resolved when a definition is emitted, so a forward reference to a word defined later works.\n\nnote: runtime emission could not resolve the referenced word\nhelp: check spelling and ensure the word is defined/imported before use\nhelp: if this word is compile-time only, avoid calling it from runtime code\n~~~ emit-no-input\nemit-no-input\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ eval-sandboxed\neval-sandboxed\ncategory: ct_execution_error, phase: ct-execution\n\nA sandboxed eval (libl2's l2_ctx_set_sandbox) refused code outside the stdlib that would reach past L2: an :asm definition, extern or cimport, a call of a C function, or syscall, call or jmp.  The stdlib's own words still work.\n~~~ event-bus-disabled\nevent-bus-disabled\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ event-handler-failed\nevent-handler-failed\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ event-stream-output-failed\nevent-stream-output-failed\ncategory: event_stream_error, phase: event-stream\n\nThe --events-stream output could not be written.\n~~~ extern-type-invalid\nextern-type-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ frontend-entry-failed\nfrontend-entry-failed\ncategory: frontend_error, phase: frontend-entry\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ frontend-entry-unavailable\nfrontend-entry-unavailable\ncategory: frontend_error, phase: frontend-entry\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ frontend-header-invalid\nfrontend-header-invalid\ncategory: frontend_error, phase: frontend-header\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ frontend-implementation-unavailable\nfrontend-implementation-unavailable\ncategory: frontend_error, phase: frontend-load\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ frontend-invalid-result\nfrontend-invalid-result\ncategory: frontend_error, phase: frontend-entry\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ import-malformed\nimport-malformed\ncategory: import_error, phase: import\n\nAn `import` or `cimport` could not be resolved or read. Imports are searched relative to the importing file, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ import-unreadable\nimport-unreadable\ncategory: import_error, phase: import\n\nAn `import` or `cimport` could not be resolved or read. Imports are searched relative to the importing file, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ import-unresolved\nimport-unresolved\ncategory: import_error, phase: import\n\nAn `import` or `cimport` could not be resolved or read. Imports are searched relative to the importing file, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ integrity-check-failed\nintegrity-check-failed\ncategory: tooling_error, phase: tooling\n\nA tool the compiler needs (nasm, a linker, a C compiler) is missing, or --check-integrity found a problem.\n~~~ internal-ct-exception\ninternal-ct-exception\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n\nnote: unexpected exception while executing compile-time code\nhelp: re-run with a reduced repro and report this as a compiler bug\n~~~ internal-ct-vm\ninternal-ct-vm\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-emitter\ninternal-emitter\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n\nnote: the emitter encountered an IR node it cannot lower\nhelp: check preceding macro/rewrite output for malformed ops\n~~~ internal-frontend-marker\ninternal-frontend-marker\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-import-directive\ninternal-import-directive\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-no-preloaded-source\ninternal-no-preloaded-source\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-optimizer\ninternal-optimizer\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-parser\ninternal-parser\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n\nnote: the parser raised an unexpected internal exception\nhelp: re-run with a minimal reproduction and report this as a compiler bug\n~~~ language-pack-handle-invalid\nlanguage-pack-handle-invalid\ncategory: language_pack_error, phase: language-pack\n\nA language pack could not be registered, found or used.\n~~~ language-pack-invalid\nlanguage-pack-invalid\ncategory: language_pack_error, phase: language-pack\n\nA language pack could not be registered, found or used.\n~~~ language-pack-metadata-invalid\nlanguage-pack-metadata-invalid\ncategory: language_pack_error, phase: language-pack-metadata\n\nA language pack could not be registered, found or used.\n~~~ language-pack-unknown\nlanguage-pack-unknown\ncategory: language_pack_error, phase: language-pack\n\nA language pack could not be registered, found or used.\n~~~ lexer-integer-out-of-range\nlexer-integer-out-of-range\ncategory: lexer_error, phase: parse\n\nAn integer literal does not fit 64 bits. Literals from -2^63 to 2^64-1 are accepted; 2^63 and above wrap to negative values (0xffffffffffffffff is -1).\n~~~ lexer-invalid-char-literal\nlexer-invalid-char-literal\ncategory: lexer_error, phase: tokenize\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ lexer-invalid-escape\nlexer-invalid-escape\ncategory: lexer_error, phase: tokenize\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ lexer-unterminated-char\nlexer-unterminated-char\ncategory: lexer_error, phase: tokenize\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ lexer-unterminated-string\nlexer-unterminated-string\ncategory: lexer_error, phase: tokenize\n\nThe source could not be split into tokens: a string, character or number is malformed.\n\nnote: string literal started but was never closed\nhelp: add a closing double quote (\")\nhelp: escape embedded quotes inside strings\n~~~ macro-body-invalid\nmacro-body-invalid\ncategory: macro_error, phase: macro-definition\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ macro-context-unavailable\nmacro-context-unavailable\ncategory: macro_error, phase: macro-definition\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ macro-expansion-limit\nmacro-expansion-limit\ncategory: macro_error, phase: macro-expansion\n\nMacro expansion did not end: a macro expands, directly or not, into itself (the nesting limit, --macro-expansion-limit), or a compile did more expansions than its budget allows (--max-expansions, a million by default), as a macro that expands into two copies of another, and so on, does.\n~~~ macro-insufficient-arguments\nmacro-insufficient-arguments\ncategory: macro_error, phase: macro-arguments\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ macro-signature-invalid\nmacro-signature-invalid\ncategory: macro_error, phase: macro-expansion\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ match-duplicate-pattern\nmatch-duplicate-pattern\nkind: warning\n\n~~~ match-no-clause\nmatch-no-clause\ncategory: macro_error, phase: match\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ match-pattern-invalid\nmatch-pattern-invalid\ncategory: macro_error, phase: match\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ match-runtime\nmatch-runtime\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ parser-asm-invalid\nparser-asm-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-bss-list-invalid\nparser-bss-list-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-control-frame-invalid\nparser-control-frame-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-control-mismatch\nparser-control-mismatch\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: a control keyword tried to close a different control frame\nhelp: verify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`\nhelp: check source location notes for where the block was opened\n~~~ parser-control-unclosed\nparser-control-unclosed\ncategory: parser_error, phase: parse\n\nThe file ended with an `if`, `for`, `while`, `begin` or `with` block still open.\n\nnote: control-flow blocks must be explicitly closed\nhelp: add missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks\n~~~ parser-control-underflow\nparser-control-underflow\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: a control keyword appeared without a matching opener\nhelp: ensure `else` follows an `if`, and `do` follows `while`\nhelp: check that every control block starts before it is closed\n~~~ parser-definition-name-missing\nparser-definition-name-missing\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-definition-scan-failed\nparser-definition-scan-failed\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-definition-terminator\nparser-definition-terminator\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-definition-unclosed\nparser-definition-unclosed\ncategory: parser_error, phase: parse\n\nThe file ended inside a definition: an `end` (or `;` for `:asm`) is missing.\n\nnote: a definition was opened but not closed before end-of-file\nhelp: add a matching `end` for the current definition\n~~~ parser-directive-invalid\nparser-directive-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-early-return-invalid\nparser-early-return-invalid\ncategory: parser_error, phase: parse\n\n`?ret` or `?fail` cannot be compiled: `?fail` takes its message, a string literal after it, and throws with except.sl's `err_new` and `throw`; both test the value on top with the stdlib's `dup` and `<`.\n~~~ parser-effect-clause-invalid\nparser-effect-clause-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-extern-invalid\nparser-extern-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-label-invalid\nparser-label-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-defer-effect\nparser-defer-effect\ncategory: parser_error, phase: parse\n\nA `defer BODY end`'s body changes the data stack, or takes values from below it: it runs where its scope is left, with whatever is on the stack there, so it must be `[*] -> [*]` (leave the stack as it found it). Keep what it needs in a `let` or `with` local of the scope and drop what it makes.\n~~~ parser-defer-invalid\nparser-defer-invalid\ncategory: parser_error, phase: parse\n\nA `defer BODY end` is malformed or misplaced: its body has no `ret`, `?ret`, `?fail`, `break`, `continue` or `defer` (it runs where its scope is left) and closes with `end`; it is inside a definition (not in compile-time code, not in a macro's expansion); a scope has 64 defers at most. An `arena-scope BODY end` is too inside a definition and needs arena.sl imported.\n~~~ parser-kind-invalid\nparser-kind-invalid\ncategory: parser_error, phase: parse\n\nA `kind` is not one of its two forms, `kind NAME BASE` and `kind NAME (K1 K2 ...)`, names a kind already defined as another, or a kind's name after `as`, in `let NAME:KIND` or in a `kind` is not defined there. The kinds are int, ptr, flag, float, byte, str, any, the structs' names and those `kind` defines, each before its use.\n~~~ parser-let-invalid\nparser-let-invalid\ncategory: parser_error, phase: parse\n\nA `let a b in ... end` block is malformed: its names end at `in`, each an identifier, none twice, a name's kind after a `:` (`n:int`, `s:str`) not missing; the block closes with `end`.\n~~~ parser-literal-invalid\nparser-literal-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-loop-control-outside-loop\nparser-loop-control-outside-loop\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-loop-index-invalid\nparser-loop-index-invalid\ncategory: parser_error, phase: parse\n\nA for loop's index cannot be read: `K loop-index` takes K, a literal right before it, smaller than the number of the definition's for loops around it (0 the innermost); a loop's name (`N for NAME in`) is an identifier; and a read needs the return stack's depth from its loop known (no word between with an R: effect that varies, or :asm code that sets r13).\n~~~ parser-macro-unterminated\nparser-macro-unterminated\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: macro declarations must end with ';'\nhelp: add ';' at the end of the macro body\n~~~ parser-nested-definition\nparser-nested-definition\ncategory: parser_error, phase: parse\n\nA definition starts inside another one. Definitions cannot nest; usually the `end` of the previous definition is missing.\n~~~ parser-priority-invalid\nparser-priority-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: priority directives must be immediately followed by a definition\nhelp: place `word`, `:asm`, `:py`, or `extern` right after `priority`\n~~~ parser-py-invalid\nparser-py-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-struct-invalid\nparser-struct-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-unexpected-end\nparser-unexpected-end\ncategory: parser_error, phase: parse\n\nAn `end` closes nothing: there is no open definition or block.\n\nnote: `end` must close an active definition or control block\nhelp: remove this `end` or add its matching opener earlier\nhelp: check nesting around `if`/`else`/`for`/`while`/`begin`/`word`\n~~~ parser-unexpected-eof\nparser-unexpected-eof\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: the parser reached end-of-file before closing the current construct\nhelp: add the missing closing token such as `end`, `;`, `}`, `)`, or `]`\n~~~ parser-with-invalid\nparser-with-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-word-pointer-invalid\nparser-word-pointer-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ preprocessor-directive-invalid\npreprocessor-directive-invalid\ncategory: preprocessor_error, phase: preprocess\n\nA preprocessor directive (`#if`, `#ifdef`, `#else`, `#endif`, `flags`) is malformed or a conditional is not closed.\n~~~ preprocessor-flags-invalid\npreprocessor-flags-invalid\ncategory: preprocessor_error, phase: preprocess\n\nA preprocessor directive (`#if`, `#ifdef`, `#else`, `#endif`, `flags`) is malformed or a conditional is not closed.\n~~~ preprocessor-unterminated-conditional\npreprocessor-unterminated-conditional\ncategory: preprocessor_error, phase: preprocess\n\nA preprocessor directive (`#if`, `#ifdef`, `#else`, `#endif`, `flags`) is malformed or a conditional is not closed.\n~~~ py-definition-failed\npy-definition-failed\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ recovery-module-removed\nrecovery-module-removed\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ recovery-operation-unavailable\nrecovery-operation-unavailable\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ recovery-restore-point-invalid\nrecovery-restore-point-invalid\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ recovery-retry-limit-exceeded\nrecovery-retry-limit-exceeded\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ reference-unknown\nreference-unknown\ncategory: reference_error, phase: lint\n\n--check-references found a call or `&name` of a word that does not exist, in a definition or macro body. Without the flag this is reported only if the definition is emitted or run.\n~~~ rewrite-control-invalid\nrewrite-control-invalid\ncategory: rewrite_error, phase: rewrite-control\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-expansion-limit\nrewrite-expansion-limit\ncategory: rewrite_error, phase: rewrite-application\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-guard-failed\nrewrite-guard-failed\ncategory: rewrite_error, phase: rewrite-guard\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-handle-invalid\nrewrite-handle-invalid\ncategory: rewrite_error, phase: rewrite-mutation\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-input-invalid\nrewrite-input-invalid\ncategory: rewrite_error, phase: rewrite-input\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-loop-detected\nrewrite-loop-detected\ncategory: rewrite_error, phase: rewrite-loop\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-max-steps\nrewrite-max-steps\ncategory: rewrite_error, phase: rewrite-max-steps\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-mutation-invalid\nrewrite-mutation-invalid\ncategory: rewrite_error, phase: rewrite-mutation\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-name-invalid\nrewrite-name-invalid\ncategory: rewrite_error, phase: rewrite-registration\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-pattern-invalid\nrewrite-pattern-invalid\ncategory: rewrite_error, phase: rewrite-registration\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-query-ambiguous\nrewrite-query-ambiguous\ncategory: rewrite_error, phase: rewrite-query\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-query-invalid\nrewrite-query-invalid\ncategory: rewrite_error, phase: rewrite-query\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ source-cursor-eof\nsource-cursor-eof\ncategory: reader_error, phase: frontend-source\n\nA frontend read past the end of its source cursor.\n~~~ source-cursor-invalid-argument\nsource-cursor-invalid-argument\ncategory: frontend_error, phase: frontend-source\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ static-assertion-failed\nstatic-assertion-failed\ncategory: ct_execution_error, phase: ct-execution\n\nA compile-time check's condition is false: `static-assert CODE \"message\" end` at the top level (the message is the error's), or `condition static-assert` in compile-time code.\n~~~ syntax-binding-unbound\nsyntax-binding-unbound\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ syntax-escape-invalid\nsyntax-escape-invalid\ncategory: lexer_error, phase: quotation\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ syntax-quotation-runtime\nsyntax-quotation-runtime\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ syntax-splice-invalid\nsyntax-splice-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ syntax-unterminated-quotation\nsyntax-unterminated-quotation\ncategory: lexer_error, phase: quotation\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ token-hook-failed\ntoken-hook-failed\ncategory: lexer_error, phase: token-hook\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ token-hook-handler-invalid\ntoken-hook-handler-invalid\ncategory: lexer_error, phase: token-hook\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ tokenizer-config-invalid\ntokenizer-config-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ tool-unavailable\ntool-unavailable\ncategory: tooling_error, phase: tooling\n\nA tool the compiler needs (nasm, a linker, a C compiler) is missing, or --check-integrity found a problem.\n~~~ warning-exit-code\nwarning-exit-code\nkind: lint, off by default (-W exit-code, -W all or --lint)\n\nThe program exits with a constant outside 0..255 (-W exit-code). The kernel keeps only the low 8 bits of an exit status, so `300` exits with 44 and `256` with 0.\n~~~ warning-extern-type-check\nwarning-extern-type-check\nkind: warning\n\nA call of an extern C function has fewer values on the stack than the function's arguments. --no-extern-type-check turns it off.\n~~~ warning-implicit-compile-only\nwarning-implicit-compile-only\nkind: warning, on by default (-W no-implicit-compile-only turns it off)\n\nA word is compile-only only because it calls a compile-only word (a word marked `compile-only`, one made compile-only so, or a compile-time built-in such as `list-new`), and it is not marked `compile-only` or `immediate` itself. The program does not reach it (where it does, the call is the error emission-compile-only-word), so nothing else says the word cannot run in the program. The warning is at the call; mark the word `compile-only`, or remove the call:\n\n    word ctw 1 end\n    compile-only\n    word twice-ctw ctw 2 * end    # compile-only only because of ctw\n\nUsing an immediate word does not count: it runs while the word is read, and only the code it emits is the word's. A call of a compile-only word that an immediate word emits is reported at the immediate word, with a note naming it.\n~~~ warning-idiom\nwarning-idiom\nkind: lint, off by default (-W idiom, -W all or --lint)\n\nA sequence that does nothing or never changes (-W idiom): `0 if` (the body never runs), `1 if` or `while 1 do` (always true; an endless loop is `begin ... again`), `dup drop`, `swap swap`, and a `for` loop with an empty body.\n~~~ warning-main-effect\nwarning-main-effect\nkind: lint, off by default (-W main-effect, -W all or --lint)\n\n`main`'s effect comment says it leaves something other than one item (-W main-effect). The program's exit code is the top cell `main` leaves, and 0 when it leaves nothing.\n~~~ warning-must-use\nwarning-must-use\nkind: warning, off by default (-W must-use or -W all; an error under --check)\n\nThe result of a word marked must-use (the stdlib's I/O, file, network and process words that return a negative errno on failure) is dropped right after the call. Handle the result, or drop it on purpose with `ignore`, which is `drop` with no warning:\n\n    \"out.txt\" O_RDONLY 0 open_file      # fd, or a negative errno\n    dup 0 < if ... end\n    close ignore                         # the close's result not wanted\n\nThe warning is at the drop. --check makes it an error.\n~~~ warning-modifier\nwarning-modifier\nkind: warning\n\nA modifier defined with ct-modifier-define warned about the definition it was written with (its handler called ct-modifier-warning). The message is the handler's, and the warning is at the modifier. --Werror makes it an error.\n~~~ warning-redefine\nwarning-redefine\nkind: warning, off by default (-W redefine or -W all)\n\nA word is defined again (-W redefine). The later definition replaces the earlier one for code compiled after it, unless the earlier one has a higher `priority`.\n~~~ warning-return-stack\nwarning-return-stack\nkind: warning\n\n--check-rstack's static check: a word's paths leave the return stack unbalanced (a >r without its r>).\n~~~ warning-self-recursion\nwarning-self-recursion\nkind: lint, off by default (-W self-recursion, -W all or --lint)\n\nA word calls itself before any branch or `ret` (-W self-recursion). The call is compiled as a tail jump, so the word loops forever instead of overflowing the return stack:\n\n    word f f end\n\nGuard the recursive call with a condition.\n~~~ warning-stack-check\nwarning-stack-check\nkind: warning\n\nA call takes more values than the calling word has on its stack at that point (main starts empty, a word with an effect comment with its inputs), or a word with a declared effect leaves another number of values. --no-stack-check turns it off.\n~~~ warning-stack-effect\nwarning-stack-effect\nkind: warning\n\nThe stack-effect check: a word's paths leave different depths, its net effect is not what its `[...] -> [...]` comment (or declared effect) says, or it reaches deeper than the inputs it lists. --no-stack-check turns the check off.\n~~~ warning-typed-effects\nwarning-typed-effects\nkind: lint, off by default (-W typed-effects, -W all or --lint)\n\nTwo neighbouring words disagree about the type of the top cell (-W typed-effects). Effect comments may tag their items, `# [* | s:cstr] -> [* | n:int]`, and a C function's `char *` argument is a cstr; a string literal leaves a str (an address and a length). The lint compares the tags only where both sides have one:\n\n    \"x\" strlen    # strlen wants one C string address, the literal pushes two cells\n~~~ warning-unreachable\nwarning-unreachable\nkind: lint, off by default (-W unreachable, -W all or --lint)\n\nCode follows `ret`, or a call of `exit`, `die`, `abort` or `abort_msg`, in the same block (-W unreachable). It never runs:\n\n    word f 1 ret 2 end\n~~~ warning-unused\nwarning-unused\nkind: lint, off by default (-W unused, -W all or --lint)\n\nA word defined in the program's own files is never used (-W unused): no definition calls it and its name appears nowhere else in those files.\n~~~ warning-unused-import\nwarning-unused-import\nkind: lint, off by default (-W unused-import, -W all or --lint)\n\nNo word, macro or constant defined by an imported file (or the files it imports) is named in the file that imports it (-W unused-import).\n"
+    "~~~ cimport-unreadable\ncimport-unreadable\ncategory: import_error, phase: import\n\nAn `import` or `cimport` could not be resolved or read. Imports are searched relative to the importing file, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ compilation-aborted\ncompilation-aborted\ncategory: compilation_error, phase: compile\n\nThe compilation stopped (too many errors, or a failure without a more precise code).\n~~~ compilation-failed\ncompilation-failed\ncategory: compilation_error, phase: compile\n\nThe compilation stopped (too many errors, or a failure without a more precise code).\n~~~ ct-argument-invalid\nct-argument-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-argument-type\nct-argument-type\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-asm-failed\nct-asm-failed\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-collection-empty\nct-collection-empty\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-control-flow-invalid\nct-control-flow-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-diagnostic-raised\nct-diagnostic-raised\ncategory: ct_diagnostic, phase: ct-diagnostic\n\nCompile-time code raised this error on purpose (ct-diagnostic-error and friends).\n~~~ ct-event-handler-invalid\nct-event-handler-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-extern-unavailable\nct-extern-unavailable\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-index-out-of-range\nct-index-out-of-range\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-jit-failed\nct-jit-failed\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-loop-index-unavailable\nct-loop-index-unavailable\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n\nnote: `i` is only valid while executing an active `for ... end` loop body\nhelp: move `i` into the body of a `for ... end` loop\nhelp: if you need a manual counter, track it in a variable\n~~~ ct-map-immutable\nct-map-immutable\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-map-key-invalid\nct-map-key-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-memory-fault\nct-memory-fault\ncategory: ct_execution_error, phase: ct-execution\n\nCompile-time code read or wrote memory it may not use: a bad address (a number used as a pointer, memory already freed) or a native stack overflow (deep recursion in :asm code). It is reported at the op of compile-time code that faulted, with the compile-time words running.\n~~~ ct-memory-limit\nct-memory-limit\ncategory: ct_execution_error, phase: ct-execution\n\nParsing and the compile-time code it runs needed more memory than --ct-memory-limit allows (8192 MB by default), or compile-time code could not map the memory it asked for.\n~~~ ct-note-raised\nct-note-raised\nkind: warning\n\n~~~ ct-parser-error-raised\nct-parser-error-raised\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ ct-recursion-limit\nct-recursion-limit\ncategory: ct_execution_error, phase: ct-execution\n\nCompile-time code called itself, directly or not, more deeply than --ct-max-depth allows (1000 nested calls by default): usually a recursive word or macro without a base case.\n~~~ ct-rstack-unbalanced\nct-rstack-unbalanced\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-runtime-call-invalid\nct-runtime-call-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-runtime-only-target\nct-runtime-only-target\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-stack-overflow\nct-stack-overflow\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-stack-underflow\nct-stack-underflow\ncategory: ct_execution_error, phase: ct-execution\n\nA word run at compile time took more values than the compile-time stack held.\n\nnote: a compile-time word popped more values than were available\nhelp: check the stack effect of preceding words\nhelp: add missing literals/values before this operation\n~~~ ct-time-limit\nct-time-limit\ncategory: ct_execution_error, phase: ct-execution\n\nCompile-time code took more CPU time than --ct-time-limit allows (60 s unless given): usually a compile-time loop that does not end.  It is reported at the op of compile-time code that ran at the limit, with the compile-time words running.\n~~~ ct-uncaught-throw\nct-uncaught-throw\ncategory: ct_execution_error, phase: ct-execution\n\nCompile-time code threw an error (except.sl's `throw`) that no `try` around it catches.  It is reported at the call that threw it, with the error's message and code.\n~~~ ct-warning-raised\nct-warning-raised\nkind: warning\n\n~~~ ct-word-failed\nct-word-failed\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-word-unavailable\nct-word-unavailable\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ definition-argument-invalid\ndefinition-argument-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-argument-type\ndefinition-argument-type\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-const-invalid\ndefinition-const-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-flags-conflict\ndefinition-flags-conflict\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-kind-invalid\ndefinition-kind-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-modifier-invalid\ndefinition-modifier-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-pure-error\ndefinition-pure-error\ncategory: definition_error, phase: definition\n\nA word marked pure does something a pure word may not: it reads or writes memory other than its own locals' cells (`@`, `!` on an address it was given), makes a list, or calls a word that is not marked pure (I/O, syscalls, allocation). The error is at that op and names it:\n\n    #peek [* | addr] -> [* | x]\n    word peek @ end\n    pure                 # 'peek' is pure, but it reads memory with '@'\n\nThe stdlib's integer and stack words are pure; an :asm word's pure is taken as written. Remove pure, or the op.\n~~~ definition-modifier-error\ndefinition-modifier-error\ncategory: definition_error, phase: definition\n\nA modifier defined with ct-modifier-define refused the definition it was written with: its handler called ct-modifier-error. The message is the handler's, and the error is at the modifier:\n\n    word leaf-h drop \"leaf words call no other word\" ct-modifier-error end\n    compile-only\n\nSee the reference's user-defined modifiers.\n~~~ definition-owned\ndefinition-owned\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-source-invalid\ndefinition-source-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ embed-unresolved\nembed-unresolved\ncategory: import_error, phase: import\n\nThe file of an `embed NAME \"path\"` was not found or cannot be read. Its path is searched as an import's: relative to the file with the `embed`, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ emission-bss-list-invalid\nemission-bss-list-invalid\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-compile-only-word\nemission-compile-only-word\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n\nnote: compile-time-only words cannot be emitted into runtime code\nhelp: replace with a runtime word, or run the caller at compile time\nhelp: remove `compile-only` if runtime use is intended\n~~~ emission-early-return-depth\nemission-early-return-depth\ncategory: emission_error, phase: emit\n\nA `?ret` returns with the stack at another depth than the word's returns: its declared `[...] -> [...]` effect (or, without one, its return at its end). `?ret` returns its value as `ret` would, so the stack must hold the word's outputs then, the value on top.\n~~~ emission-entry-mode-invalid\nemission-entry-mode-invalid\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-extern-signature\nemission-extern-signature\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n\nnote: extern signature metadata does not match declared stack arity\nhelp: align extern type list length with declared input count\n~~~ emission-extern-variadic-count\nemission-extern-variadic-count\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n\nnote: variadic extern lowering requires an explicit literal variadic arg count\nhelp: push a literal count before the variadic extern word\nhelp: example: `2 printf` means two extra variadic arguments\n~~~ emission-inline-invalid\nemission-inline-invalid\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-main-missing\nemission-main-missing\ncategory: emission_error, phase: emit\n\nA program (the default `--artifact exe`) needs a word named `main`.\n~~~ emission-op-unsupported\nemission-op-unsupported\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-symbol-collision\nemission-symbol-collision\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-top-level-form\nemission-top-level-form\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-unknown-word\nemission-unknown-word\ncategory: emission_error, phase: emit\n\nA definition that is compiled into the program uses a word that is not defined. A close name is suggested when there is one. Words are resolved when a definition is emitted, so a forward reference to a word defined later works.\n\nnote: runtime emission could not resolve the referenced word\nhelp: check spelling and ensure the word is defined/imported before use\nhelp: if this word is compile-time only, avoid calling it from runtime code\n~~~ emit-no-input\nemit-no-input\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ eval-sandboxed\neval-sandboxed\ncategory: ct_execution_error, phase: ct-execution\n\nA sandboxed eval (libl2's l2_ctx_set_sandbox) refused code outside the stdlib that would reach past L2: an :asm definition, extern or cimport, a call of a C function, or syscall, call or jmp.  The stdlib's own words still work.\n~~~ event-bus-disabled\nevent-bus-disabled\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ event-handler-failed\nevent-handler-failed\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ event-stream-output-failed\nevent-stream-output-failed\ncategory: event_stream_error, phase: event-stream\n\nThe --events-stream output could not be written.\n~~~ extern-type-invalid\nextern-type-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ frontend-entry-failed\nfrontend-entry-failed\ncategory: frontend_error, phase: frontend-entry\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ frontend-entry-unavailable\nfrontend-entry-unavailable\ncategory: frontend_error, phase: frontend-entry\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ frontend-header-invalid\nfrontend-header-invalid\ncategory: frontend_error, phase: frontend-header\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ frontend-implementation-unavailable\nfrontend-implementation-unavailable\ncategory: frontend_error, phase: frontend-load\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ frontend-invalid-result\nfrontend-invalid-result\ncategory: frontend_error, phase: frontend-entry\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ import-malformed\nimport-malformed\ncategory: import_error, phase: import\n\nAn `import` or `cimport` could not be resolved or read. Imports are searched relative to the importing file, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ import-unreadable\nimport-unreadable\ncategory: import_error, phase: import\n\nAn `import` or `cimport` could not be resolved or read. Imports are searched relative to the importing file, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ import-unresolved\nimport-unresolved\ncategory: import_error, phase: import\n\nAn `import` or `cimport` could not be resolved or read. Imports are searched relative to the importing file, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ integrity-check-failed\nintegrity-check-failed\ncategory: tooling_error, phase: tooling\n\nA tool the compiler needs (nasm, a linker, a C compiler) is missing, or --check-integrity found a problem.\n~~~ internal-ct-exception\ninternal-ct-exception\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n\nnote: unexpected exception while executing compile-time code\nhelp: re-run with a reduced repro and report this as a compiler bug\n~~~ internal-ct-vm\ninternal-ct-vm\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-emitter\ninternal-emitter\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n\nnote: the emitter encountered an IR node it cannot lower\nhelp: check preceding macro/rewrite output for malformed ops\n~~~ internal-frontend-marker\ninternal-frontend-marker\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-import-directive\ninternal-import-directive\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-no-preloaded-source\ninternal-no-preloaded-source\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-optimizer\ninternal-optimizer\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-parser\ninternal-parser\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n\nnote: the parser raised an unexpected internal exception\nhelp: re-run with a minimal reproduction and report this as a compiler bug\n~~~ language-pack-handle-invalid\nlanguage-pack-handle-invalid\ncategory: language_pack_error, phase: language-pack\n\nA language pack could not be registered, found or used.\n~~~ language-pack-invalid\nlanguage-pack-invalid\ncategory: language_pack_error, phase: language-pack\n\nA language pack could not be registered, found or used.\n~~~ language-pack-metadata-invalid\nlanguage-pack-metadata-invalid\ncategory: language_pack_error, phase: language-pack-metadata\n\nA language pack could not be registered, found or used.\n~~~ language-pack-unknown\nlanguage-pack-unknown\ncategory: language_pack_error, phase: language-pack\n\nA language pack could not be registered, found or used.\n~~~ lexer-integer-out-of-range\nlexer-integer-out-of-range\ncategory: lexer_error, phase: parse\n\nAn integer literal does not fit 64 bits. Literals from -2^63 to 2^64-1 are accepted; 2^63 and above wrap to negative values (0xffffffffffffffff is -1).\n~~~ lexer-invalid-char-literal\nlexer-invalid-char-literal\ncategory: lexer_error, phase: tokenize\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ lexer-invalid-escape\nlexer-invalid-escape\ncategory: lexer_error, phase: tokenize\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ lexer-unterminated-char\nlexer-unterminated-char\ncategory: lexer_error, phase: tokenize\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ lexer-unterminated-string\nlexer-unterminated-string\ncategory: lexer_error, phase: tokenize\n\nThe source could not be split into tokens: a string, character or number is malformed.\n\nnote: string literal started but was never closed\nhelp: add a closing double quote (\")\nhelp: escape embedded quotes inside strings\n~~~ macro-body-invalid\nmacro-body-invalid\ncategory: macro_error, phase: macro-definition\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ macro-context-unavailable\nmacro-context-unavailable\ncategory: macro_error, phase: macro-definition\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ macro-expansion-limit\nmacro-expansion-limit\ncategory: macro_error, phase: macro-expansion\n\nMacro expansion did not end: a macro expands, directly or not, into itself (the nesting limit, --macro-expansion-limit), or a compile did more expansions than its budget allows (--max-expansions, a million by default), as a macro that expands into two copies of another, and so on, does.\n~~~ macro-insufficient-arguments\nmacro-insufficient-arguments\ncategory: macro_error, phase: macro-arguments\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ macro-signature-invalid\nmacro-signature-invalid\ncategory: macro_error, phase: macro-expansion\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ match-duplicate-pattern\nmatch-duplicate-pattern\nkind: warning\n\n~~~ match-no-clause\nmatch-no-clause\ncategory: macro_error, phase: match\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ match-pattern-invalid\nmatch-pattern-invalid\ncategory: macro_error, phase: match\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ match-runtime\nmatch-runtime\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ parser-asm-invalid\nparser-asm-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-asm-operand-clash\nparser-asm-operand-clash\ncategory: parser_error, phase: parse\n\nTwo operands of an `:asm` word that declares its operands are in one register: two inputs, or two outputs that the compiler stores (one value left twice, as `dup`'s, is not a clash), or two inputs of one name. Give each its own register; an output that is an input's value unchanged is written by the input's name alone, without a register (the body must then leave the input's register alone: `NAME:REG` is the register's value after the body):\n\n    :asm over2 [*, a:rax | b:rcx] -> [*, a, b | a] { } ;\n~~~ parser-asm-operand-count\nparser-asm-operand-count\ncategory: parser_error, phase: parse\n\nAn `:asm` word declares its operands, `:asm NAME [*, a:REG | b:REG] -> [* | c:REG] { ... } ;`, and the effect comment above it (`#NAME [...] -> [...]`) takes or leaves another number of cells, or the declaration has more than 16 inputs or outputs. The declaration is the word's stack effect: make the comment agree with it, or drop the comment's effect.\n~~~ parser-asm-operand-register\nparser-asm-operand-register\ncategory: parser_error, phase: parse\n\nAn operand of an `:asm` word that declares its operands names a register that is not one, or one the compiler keeps (rsp the native stack, rbp the frames of `with`, r12 the data stack, r13 the return stack), or an output has no register: one that is not an input's value left in its cell is written `name:REG`. The registers are rax rbx rcx rdx rsi rdi r8 r9 r10 r11 r14 r15 and xmm0-xmm15:\n\n    :asm f+ [*, a:xmm1 | b:xmm0] -> [* | c:xmm1] { addsd xmm1, xmm0 } ;\n~~~ parser-bss-list-invalid\nparser-bss-list-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-control-frame-invalid\nparser-control-frame-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-control-mismatch\nparser-control-mismatch\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: a control keyword tried to close a different control frame\nhelp: verify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`\nhelp: check source location notes for where the block was opened\n~~~ parser-control-unclosed\nparser-control-unclosed\ncategory: parser_error, phase: parse\n\nThe file ended with an `if`, `for`, `while`, `begin` or `with` block still open.\n\nnote: control-flow blocks must be explicitly closed\nhelp: add missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks\n~~~ parser-control-underflow\nparser-control-underflow\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: a control keyword appeared without a matching opener\nhelp: ensure `else` follows an `if`, and `do` follows `while`\nhelp: check that every control block starts before it is closed\n~~~ parser-definition-name-missing\nparser-definition-name-missing\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-definition-scan-failed\nparser-definition-scan-failed\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-definition-terminator\nparser-definition-terminator\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-definition-unclosed\nparser-definition-unclosed\ncategory: parser_error, phase: parse\n\nThe file ended inside a definition: an `end` (or `;` for `:asm`) is missing.\n\nnote: a definition was opened but not closed before end-of-file\nhelp: add a matching `end` for the current definition\n~~~ parser-directive-invalid\nparser-directive-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-early-return-invalid\nparser-early-return-invalid\ncategory: parser_error, phase: parse\n\n`?ret` or `?fail` cannot be compiled: `?fail` takes its message, a string literal after it, and throws with except.sl's `err_new` and `throw`; both test the value on top with the stdlib's `dup` and `<`.\n~~~ parser-effect-clause-invalid\nparser-effect-clause-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-extern-invalid\nparser-extern-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-label-invalid\nparser-label-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-defer-effect\nparser-defer-effect\ncategory: parser_error, phase: parse\n\nA `defer BODY end`'s body changes the data stack, or takes values from below it: it runs where its scope is left, with whatever is on the stack there, so it must be `[*] -> [*]` (leave the stack as it found it). Keep what it needs in a `let` or `with` local of the scope and drop what it makes.\n~~~ parser-defer-invalid\nparser-defer-invalid\ncategory: parser_error, phase: parse\n\nA `defer BODY end` is malformed or misplaced: its body has no `ret`, `?ret`, `?fail`, `break`, `continue` or `defer` (it runs where its scope is left) and closes with `end`; it is inside a definition (not in compile-time code, not in a macro's expansion); a scope has 64 defers at most. An `arena-scope BODY end` is too inside a definition and needs arena.sl imported.\n~~~ parser-kind-invalid\nparser-kind-invalid\ncategory: parser_error, phase: parse\n\nA `kind` is not one of its two forms, `kind NAME BASE` and `kind NAME (K1 K2 ...)`, names a kind already defined as another, or a kind's name after `as`, in `let NAME:KIND` or in a `kind` is not defined there. The kinds are int, ptr, flag, float, byte, str, any, the structs' names and those `kind` defines, each before its use.\n~~~ parser-let-invalid\nparser-let-invalid\ncategory: parser_error, phase: parse\n\nA `let a b in ... end` block is malformed: its names end at `in`, each an identifier, none twice, a name's kind after a `:` (`n:int`, `s:str`) not missing; the block closes with `end`.\n~~~ parser-literal-invalid\nparser-literal-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-loop-control-outside-loop\nparser-loop-control-outside-loop\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-loop-index-invalid\nparser-loop-index-invalid\ncategory: parser_error, phase: parse\n\nA for loop's index cannot be read: `K loop-index` takes K, a literal right before it, smaller than the number of the definition's for loops around it (0 the innermost); a loop's name (`N for NAME in`) is an identifier; and a read needs the return stack's depth from its loop known (no word between with an R: effect that varies, or :asm code that sets r13).\n~~~ parser-macro-unterminated\nparser-macro-unterminated\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: macro declarations must end with ';'\nhelp: add ';' at the end of the macro body\n~~~ parser-nested-definition\nparser-nested-definition\ncategory: parser_error, phase: parse\n\nA definition starts inside another one. Definitions cannot nest; usually the `end` of the previous definition is missing.\n~~~ parser-priority-invalid\nparser-priority-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: priority directives must be immediately followed by a definition\nhelp: place `word`, `:asm`, `:py`, or `extern` right after `priority`\n~~~ parser-py-invalid\nparser-py-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-struct-invalid\nparser-struct-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-unexpected-end\nparser-unexpected-end\ncategory: parser_error, phase: parse\n\nAn `end` closes nothing: there is no open definition or block.\n\nnote: `end` must close an active definition or control block\nhelp: remove this `end` or add its matching opener earlier\nhelp: check nesting around `if`/`else`/`for`/`while`/`begin`/`word`\n~~~ parser-unexpected-eof\nparser-unexpected-eof\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: the parser reached end-of-file before closing the current construct\nhelp: add the missing closing token such as `end`, `;`, `}`, `)`, or `]`\n~~~ parser-with-invalid\nparser-with-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-word-pointer-invalid\nparser-word-pointer-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ preprocessor-directive-invalid\npreprocessor-directive-invalid\ncategory: preprocessor_error, phase: preprocess\n\nA preprocessor directive (`#if`, `#ifdef`, `#else`, `#endif`, `flags`) is malformed or a conditional is not closed.\n~~~ preprocessor-flags-invalid\npreprocessor-flags-invalid\ncategory: preprocessor_error, phase: preprocess\n\nA preprocessor directive (`#if`, `#ifdef`, `#else`, `#endif`, `flags`) is malformed or a conditional is not closed.\n~~~ preprocessor-unterminated-conditional\npreprocessor-unterminated-conditional\ncategory: preprocessor_error, phase: preprocess\n\nA preprocessor directive (`#if`, `#ifdef`, `#else`, `#endif`, `flags`) is malformed or a conditional is not closed.\n~~~ program-rounds-exceeded\nprogram-rounds-exceeded\ncategory: compilation_error, phase: compile\n\nThe handlers of a program event still change the program after the most rounds it is published for (100 of program.parsed): a handler runs again after each round that added source, so it must add its source once (test `ct-definition-exists?`, or look at the event's `round` or `added`).\n~~~ py-definition-failed\npy-definition-failed\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ recovery-module-removed\nrecovery-module-removed\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ recovery-operation-unavailable\nrecovery-operation-unavailable\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ recovery-restore-point-invalid\nrecovery-restore-point-invalid\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ recovery-retry-limit-exceeded\nrecovery-retry-limit-exceeded\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ reference-unknown\nreference-unknown\ncategory: reference_error, phase: lint\n\n--check-references found a call or `&name` of a word that does not exist, in a definition or macro body. Without the flag this is reported only if the definition is emitted or run.\n~~~ rewrite-control-invalid\nrewrite-control-invalid\ncategory: rewrite_error, phase: rewrite-control\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-expansion-limit\nrewrite-expansion-limit\ncategory: rewrite_error, phase: rewrite-application\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-guard-failed\nrewrite-guard-failed\ncategory: rewrite_error, phase: rewrite-guard\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-handle-invalid\nrewrite-handle-invalid\ncategory: rewrite_error, phase: rewrite-mutation\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-input-invalid\nrewrite-input-invalid\ncategory: rewrite_error, phase: rewrite-input\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-loop-detected\nrewrite-loop-detected\ncategory: rewrite_error, phase: rewrite-loop\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-max-steps\nrewrite-max-steps\ncategory: rewrite_error, phase: rewrite-max-steps\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-mutation-invalid\nrewrite-mutation-invalid\ncategory: rewrite_error, phase: rewrite-mutation\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-name-invalid\nrewrite-name-invalid\ncategory: rewrite_error, phase: rewrite-registration\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-pattern-invalid\nrewrite-pattern-invalid\ncategory: rewrite_error, phase: rewrite-registration\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-query-ambiguous\nrewrite-query-ambiguous\ncategory: rewrite_error, phase: rewrite-query\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-query-invalid\nrewrite-query-invalid\ncategory: rewrite_error, phase: rewrite-query\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ source-cursor-eof\nsource-cursor-eof\ncategory: reader_error, phase: frontend-source\n\nA frontend read past the end of its source cursor.\n~~~ source-cursor-invalid-argument\nsource-cursor-invalid-argument\ncategory: frontend_error, phase: frontend-source\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ static-assertion-failed\nstatic-assertion-failed\ncategory: ct_execution_error, phase: ct-execution\n\nA compile-time check's condition is false: `static-assert CODE \"message\" end` at the top level (the message is the error's), or `condition static-assert` in compile-time code.\n~~~ syntax-binding-unbound\nsyntax-binding-unbound\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ syntax-escape-invalid\nsyntax-escape-invalid\ncategory: lexer_error, phase: quotation\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ syntax-quotation-runtime\nsyntax-quotation-runtime\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ syntax-splice-invalid\nsyntax-splice-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ syntax-unterminated-quotation\nsyntax-unterminated-quotation\ncategory: lexer_error, phase: quotation\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ token-hook-failed\ntoken-hook-failed\ncategory: lexer_error, phase: token-hook\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ token-hook-handler-invalid\ntoken-hook-handler-invalid\ncategory: lexer_error, phase: token-hook\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ tokenizer-config-invalid\ntokenizer-config-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ tool-unavailable\ntool-unavailable\ncategory: tooling_error, phase: tooling\n\nA tool the compiler needs (nasm, a linker, a C compiler) is missing, or --check-integrity found a problem.\n~~~ warning-exit-code\nwarning-exit-code\nkind: lint, off by default (-W exit-code, -W all or --lint)\n\nThe program exits with a constant outside 0..255 (-W exit-code). The kernel keeps only the low 8 bits of an exit status, so `300` exits with 44 and `256` with 0.\n~~~ warning-extern-type-check\nwarning-extern-type-check\nkind: warning\n\nA call of an extern C function has fewer values on the stack than the function's arguments. --no-extern-type-check turns it off.\n~~~ warning-implicit-compile-only\nwarning-implicit-compile-only\nkind: warning, on by default (-W no-implicit-compile-only turns it off)\n\nA word is compile-only only because it calls a compile-only word (a word marked `compile-only`, one made compile-only so, or a compile-time built-in such as `list-new`), and it is not marked `compile-only` or `immediate` itself. The program does not reach it (where it does, the call is the error emission-compile-only-word), so nothing else says the word cannot run in the program. The warning is at the call; mark the word `compile-only`, or remove the call:\n\n    word ctw 1 end\n    compile-only\n    word twice-ctw ctw 2 * end    # compile-only only because of ctw\n\nUsing an immediate word does not count: it runs while the word is read, and only the code it emits is the word's. A call of a compile-only word that an immediate word emits is reported at the immediate word, with a note naming it.\n~~~ warning-idiom\nwarning-idiom\nkind: lint, off by default (-W idiom, -W all or --lint)\n\nA sequence that does nothing or never changes (-W idiom): `0 if` (the body never runs), `1 if` or `while 1 do` (always true; an endless loop is `begin ... again`), `dup drop`, `swap swap`, and a `for` loop with an empty body.\n~~~ warning-main-effect\nwarning-main-effect\nkind: lint, off by default (-W main-effect, -W all or --lint)\n\n`main`'s effect comment says it leaves something other than one item (-W main-effect). The program's exit code is the top cell `main` leaves, and 0 when it leaves nothing.\n~~~ warning-must-use\nwarning-must-use\nkind: warning, off by default (-W must-use or -W all; an error under --check)\n\nThe result of a word marked must-use (the stdlib's I/O, file, network and process words that return a negative errno on failure) is dropped right after the call. Handle the result, or drop it on purpose with `ignore`, which is `drop` with no warning:\n\n    \"out.txt\" O_RDONLY 0 open_file      # fd, or a negative errno\n    dup 0 < if ... end\n    close ignore                         # the close's result not wanted\n\nThe warning is at the drop. --check makes it an error.\n~~~ warning-modifier\nwarning-modifier\nkind: warning\n\nA modifier defined with ct-modifier-define warned about the definition it was written with (its handler called ct-modifier-warning). The message is the handler's, and the warning is at the modifier. --Werror makes it an error.\n~~~ warning-redefine\nwarning-redefine\nkind: warning, off by default (-W redefine or -W all)\n\nA word is defined again (-W redefine). The later definition replaces the earlier one for code compiled after it, unless the earlier one has a higher `priority`.\n~~~ warning-return-stack\nwarning-return-stack\nkind: warning\n\n--check-rstack's static check: a word's paths leave the return stack unbalanced (a >r without its r>).\n~~~ warning-self-recursion\nwarning-self-recursion\nkind: lint, off by default (-W self-recursion, -W all or --lint)\n\nA word calls itself before any branch or `ret` (-W self-recursion). The call is compiled as a tail jump, so the word loops forever instead of overflowing the return stack:\n\n    word f f end\n\nGuard the recursive call with a condition.\n~~~ warning-stack-check\nwarning-stack-check\nkind: warning\n\nA call takes more values than the calling word has on its stack at that point (main starts empty, a word with an effect comment with its inputs), or a word with a declared effect leaves another number of values. --no-stack-check turns it off.\n~~~ warning-stack-effect\nwarning-stack-effect\nkind: warning\n\nThe stack-effect check: a word's paths leave different depths, its net effect is not what its `[...] -> [...]` comment (or declared effect) says, or it reaches deeper than the inputs it lists. --no-stack-check turns the check off.\n~~~ warning-typed-effects\nwarning-typed-effects\nkind: lint, off by default (-W typed-effects, -W all or --lint)\n\nTwo neighbouring words disagree about the type of the top cell (-W typed-effects). Effect comments may tag their items, `# [* | s:cstr] -> [* | n:int]`, and a C function's `char *` argument is a cstr; a string literal leaves a str (an address and a length). The lint compares the tags only where both sides have one:\n\n    \"x\" strlen    # strlen wants one C string address, the literal pushes two cells\n~~~ warning-unreachable\nwarning-unreachable\nkind: lint, off by default (-W unreachable, -W all or --lint)\n\nCode follows `ret`, or a call of `exit`, `die`, `abort` or `abort_msg`, in the same block (-W unreachable). It never runs:\n\n    word f 1 ret 2 end\n~~~ warning-unused\nwarning-unused\nkind: lint, off by default (-W unused, -W all or --lint)\n\nA word defined in the program's own files is never used (-W unused): no definition calls it and its name appears nowhere else in those files.\n~~~ warning-unused-import\nwarning-unused-import\nkind: lint, off by default (-W unused-import, -W all or --lint)\n\nNo word, macro or constant defined by an imported file (or the files it imports) is named in the file that imports it (-W unused-import).\n"
 end
 # END DIAGNOSTIC EXPLAIN
 
@@ -2525,11 +1517,11 @@ word dg-needles
 end
 
 word dg-cats
-    "cimport-unreadable\timport_error\timport\ncompilation-aborted\tcompilation_error\tcompile\ncompilation-failed\tcompilation_error\tcompile\nct-argument-invalid\tct_execution_error\tct-execution\nct-argument-type\tct_execution_error\tct-execution\nct-asm-failed\tct_execution_error\tct-execution\nct-collection-empty\tct_execution_error\tct-execution\nct-control-flow-invalid\tct_execution_error\tct-execution\nct-diagnostic-raised\tct_diagnostic\tct-diagnostic\nct-event-handler-invalid\tct_execution_error\tct-execution\nct-extern-unavailable\tct_execution_error\tct-execution\nct-index-out-of-range\tct_execution_error\tct-execution\nct-jit-failed\tct_execution_error\tct-execution\nct-loop-index-unavailable\tct_execution_error\tct-execution\nct-map-immutable\tct_execution_error\tct-execution\nct-map-key-invalid\tct_execution_error\tct-execution\nct-memory-fault\tct_execution_error\tct-execution\nct-memory-limit\tct_execution_error\tct-execution\nct-parser-error-raised\tparser_error\tparse\nct-recursion-limit\tct_execution_error\tct-execution\nct-rstack-unbalanced\tct_execution_error\tct-execution\nct-runtime-call-invalid\tct_execution_error\tct-execution\nct-runtime-only-target\tct_execution_error\tct-execution\nct-stack-overflow\tct_execution_error\tct-execution\nct-stack-underflow\tct_execution_error\tct-execution\nct-time-limit\tct_execution_error\tct-execution\nct-uncaught-throw\tct_execution_error\tct-execution\nct-word-failed\tct_execution_error\tct-execution\nct-word-unavailable\tct_execution_error\tct-execution\ndefinition-argument-invalid\tdefinition_error\tdefinition\ndefinition-argument-type\tdefinition_error\tdefinition\ndefinition-const-invalid\tdefinition_error\tdefinition\ndefinition-flags-conflict\tdefinition_error\tdefinition\ndefinition-kind-invalid\tdefinition_error\tdefinition\ndefinition-modifier-invalid\tdefinition_error\tdefinition\ndefinition-pure-error\tdefinition_error\tdefinition\ndefinition-modifier-error\tdefinition_error\tdefinition\ndefinition-owned\tdefinition_error\tdefinition\ndefinition-source-invalid\tdefinition_error\tdefinition\nembed-unresolved\timport_error\timport\nemission-bss-list-invalid\temission_error\temit\nemission-compile-only-word\temission_error\temit\nemission-early-return-depth\temission_error\temit\nemission-entry-mode-invalid\temission_error\temit\nemission-extern-signature\temission_error\temit\nemission-extern-variadic-count\temission_error\temit\nemission-inline-invalid\temission_error\temit\nemission-main-missing\temission_error\temit\nemission-op-unsupported\temission_error\temit\nemission-symbol-collision\temission_error\temit\nemission-top-level-form\temission_error\temit\nemission-unknown-word\temission_error\temit\nemit-no-input\tct_execution_error\tct-execution\neval-sandboxed\tct_execution_error\tct-execution\nevent-bus-disabled\tct_execution_error\tct-execution\nevent-handler-failed\trecovery_error\trecovery\nevent-stream-output-failed\tevent_stream_error\tevent-stream\nextern-type-invalid\tct_execution_error\tct-execution\nfrontend-entry-failed\tfrontend_error\tfrontend-entry\nfrontend-entry-unavailable\tfrontend_error\tfrontend-entry\nfrontend-header-invalid\tfrontend_error\tfrontend-header\nfrontend-implementation-unavailable\tfrontend_error\tfrontend-load\nfrontend-invalid-result\tfrontend_error\tfrontend-entry\nimport-malformed\timport_error\timport\nimport-unreadable\timport_error\timport\nimport-unresolved\timport_error\timport\nintegrity-check-failed\ttooling_error\ttooling\ninternal-ct-exception\tinternal_error\tinternal\ninternal-ct-vm\tinternal_error\tinternal\ninternal-emitter\tinternal_error\tinternal\ninternal-frontend-marker\tinternal_error\tinternal\ninternal-import-directive\tinternal_error\tinternal\ninternal-no-preloaded-source\tinternal_error\tinternal\ninternal-optimizer\tinternal_error\tinternal\ninternal-parser\tinternal_error\tinternal\nlanguage-pack-handle-invalid\tlanguage_pack_error\tlanguage-pack\nlanguage-pack-invalid\tlanguage_pack_error\tlanguage-pack\nlanguage-pack-metadata-invalid\tlanguage_pack_error\tlanguage-pack-metadata\nlanguage-pack-unknown\tlanguage_pack_error\tlanguage-pack\nlexer-integer-out-of-range\tlexer_error\tparse\nlexer-invalid-char-literal\tlexer_error\ttokenize\nlexer-invalid-escape\tlexer_error\ttokenize\nlexer-unterminated-char\tlexer_error\ttokenize\nlexer-unterminated-string\tlexer_error\ttokenize\nmacro-body-invalid\tmacro_error\tmacro-definition\nmacro-context-unavailable\tmacro_error\tmacro-definition\nmacro-expansion-limit\tmacro_error\tmacro-expansion\nmacro-insufficient-arguments\tmacro_error\tmacro-arguments\nmacro-signature-invalid\tmacro_error\tmacro-expansion\nmatch-no-clause\tmacro_error\tmatch\nmatch-pattern-invalid\tmacro_error\tmatch\nmatch-runtime\temission_error\temit\nparser-asm-invalid\tparser_error\tparse\nparser-bss-list-invalid\tparser_error\tparse\nparser-control-frame-invalid\tparser_error\tparse\nparser-control-mismatch\tparser_error\tparse\nparser-control-unclosed\tparser_error\tparse\nparser-control-underflow\tparser_error\tparse\nparser-definition-name-missing\tparser_error\tparse\nparser-definition-scan-failed\tparser_error\tparse\nparser-definition-terminator\tparser_error\tparse\nparser-definition-unclosed\tparser_error\tparse\nparser-directive-invalid\tparser_error\tparse\nparser-early-return-invalid\tparser_error\tparse\nparser-effect-clause-invalid\tparser_error\tparse\nparser-extern-invalid\tparser_error\tparse\nparser-label-invalid\tparser_error\tparse\nparser-defer-effect\tparser_error\tparse\nparser-defer-invalid\tparser_error\tparse\nparser-kind-invalid\tparser_error\tparse\nparser-let-invalid\tparser_error\tparse\nparser-literal-invalid\tparser_error\tparse\nparser-loop-control-outside-loop\tparser_error\tparse\nparser-loop-index-invalid\tparser_error\tparse\nparser-macro-unterminated\tparser_error\tparse\nparser-nested-definition\tparser_error\tparse\nparser-priority-invalid\tparser_error\tparse\nparser-py-invalid\tparser_error\tparse\nparser-struct-invalid\tparser_error\tparse\nparser-unexpected-end\tparser_error\tparse\nparser-unexpected-eof\tparser_error\tparse\nparser-with-invalid\tparser_error\tparse\nparser-word-pointer-invalid\tparser_error\tparse\npreprocessor-directive-invalid\tpreprocessor_error\tpreprocess\npreprocessor-flags-invalid\tpreprocessor_error\tpreprocess\npreprocessor-unterminated-conditional\tpreprocessor_error\tpreprocess\npy-definition-failed\tct_execution_error\tct-execution\nrecovery-module-removed\trecovery_error\trecovery\nrecovery-operation-unavailable\trecovery_error\trecovery\nrecovery-restore-point-invalid\trecovery_error\trecovery\nrecovery-retry-limit-exceeded\trecovery_error\trecovery\nreference-unknown\treference_error\tlint\nrewrite-control-invalid\trewrite_error\trewrite-control\nrewrite-expansion-limit\trewrite_error\trewrite-application\nrewrite-guard-failed\trewrite_error\trewrite-guard\nrewrite-handle-invalid\trewrite_error\trewrite-mutation\nrewrite-input-invalid\trewrite_error\trewrite-input\nrewrite-loop-detected\trewrite_error\trewrite-loop\nrewrite-max-steps\trewrite_error\trewrite-max-steps\nrewrite-mutation-invalid\trewrite_error\trewrite-mutation\nrewrite-name-invalid\trewrite_error\trewrite-registration\nrewrite-pattern-invalid\trewrite_error\trewrite-registration\nrewrite-query-ambiguous\trewrite_error\trewrite-query\nrewrite-query-invalid\trewrite_error\trewrite-query\nsource-cursor-eof\treader_error\tfrontend-source\nsource-cursor-invalid-argument\tfrontend_error\tfrontend-source\nstatic-assertion-failed\tct_execution_error\tct-execution\nsyntax-binding-unbound\tct_execution_error\tct-execution\nsyntax-escape-invalid\tlexer_error\tquotation\nsyntax-quotation-runtime\temission_error\temit\nsyntax-splice-invalid\tct_execution_error\tct-execution\nsyntax-unterminated-quotation\tlexer_error\tquotation\ntoken-hook-failed\tlexer_error\ttoken-hook\ntoken-hook-handler-invalid\tlexer_error\ttoken-hook\ntokenizer-config-invalid\tct_execution_error\tct-execution\ntool-unavailable\ttooling_error\ttooling\nwarning-exit-code\tpromoted_warning\twarning\nwarning-idiom\tpromoted_warning\twarning\nwarning-implicit-compile-only\tpromoted_warning\twarning\nwarning-main-effect\tpromoted_warning\twarning\nwarning-must-use\tpromoted_warning\twarning\nwarning-modifier\tpromoted_warning\twarning\nwarning-redefine\tpromoted_warning\twarning\nwarning-self-recursion\tpromoted_warning\twarning\nwarning-typed-effects\tpromoted_warning\twarning\nwarning-unreachable\tpromoted_warning\twarning\nwarning-unused\tpromoted_warning\twarning\nwarning-unused-import\tpromoted_warning\twarning\n"
+    "cimport-unreadable\timport_error\timport\ncompilation-aborted\tcompilation_error\tcompile\ncompilation-failed\tcompilation_error\tcompile\nct-argument-invalid\tct_execution_error\tct-execution\nct-argument-type\tct_execution_error\tct-execution\nct-asm-failed\tct_execution_error\tct-execution\nct-collection-empty\tct_execution_error\tct-execution\nct-control-flow-invalid\tct_execution_error\tct-execution\nct-diagnostic-raised\tct_diagnostic\tct-diagnostic\nct-event-handler-invalid\tct_execution_error\tct-execution\nct-extern-unavailable\tct_execution_error\tct-execution\nct-index-out-of-range\tct_execution_error\tct-execution\nct-jit-failed\tct_execution_error\tct-execution\nct-loop-index-unavailable\tct_execution_error\tct-execution\nct-map-immutable\tct_execution_error\tct-execution\nct-map-key-invalid\tct_execution_error\tct-execution\nct-memory-fault\tct_execution_error\tct-execution\nct-memory-limit\tct_execution_error\tct-execution\nct-parser-error-raised\tparser_error\tparse\nct-recursion-limit\tct_execution_error\tct-execution\nct-rstack-unbalanced\tct_execution_error\tct-execution\nct-runtime-call-invalid\tct_execution_error\tct-execution\nct-runtime-only-target\tct_execution_error\tct-execution\nct-stack-overflow\tct_execution_error\tct-execution\nct-stack-underflow\tct_execution_error\tct-execution\nct-time-limit\tct_execution_error\tct-execution\nct-uncaught-throw\tct_execution_error\tct-execution\nct-word-failed\tct_execution_error\tct-execution\nct-word-unavailable\tct_execution_error\tct-execution\ndefinition-argument-invalid\tdefinition_error\tdefinition\ndefinition-argument-type\tdefinition_error\tdefinition\ndefinition-const-invalid\tdefinition_error\tdefinition\ndefinition-flags-conflict\tdefinition_error\tdefinition\ndefinition-kind-invalid\tdefinition_error\tdefinition\ndefinition-modifier-invalid\tdefinition_error\tdefinition\ndefinition-pure-error\tdefinition_error\tdefinition\ndefinition-modifier-error\tdefinition_error\tdefinition\ndefinition-owned\tdefinition_error\tdefinition\ndefinition-source-invalid\tdefinition_error\tdefinition\nembed-unresolved\timport_error\timport\nemission-bss-list-invalid\temission_error\temit\nemission-compile-only-word\temission_error\temit\nemission-early-return-depth\temission_error\temit\nemission-entry-mode-invalid\temission_error\temit\nemission-extern-signature\temission_error\temit\nemission-extern-variadic-count\temission_error\temit\nemission-inline-invalid\temission_error\temit\nemission-main-missing\temission_error\temit\nemission-op-unsupported\temission_error\temit\nemission-symbol-collision\temission_error\temit\nemission-top-level-form\temission_error\temit\nemission-unknown-word\temission_error\temit\nemit-no-input\tct_execution_error\tct-execution\neval-sandboxed\tct_execution_error\tct-execution\nevent-bus-disabled\tct_execution_error\tct-execution\nevent-handler-failed\trecovery_error\trecovery\nevent-stream-output-failed\tevent_stream_error\tevent-stream\nextern-type-invalid\tct_execution_error\tct-execution\nfrontend-entry-failed\tfrontend_error\tfrontend-entry\nfrontend-entry-unavailable\tfrontend_error\tfrontend-entry\nfrontend-header-invalid\tfrontend_error\tfrontend-header\nfrontend-implementation-unavailable\tfrontend_error\tfrontend-load\nfrontend-invalid-result\tfrontend_error\tfrontend-entry\nimport-malformed\timport_error\timport\nimport-unreadable\timport_error\timport\nimport-unresolved\timport_error\timport\nintegrity-check-failed\ttooling_error\ttooling\ninternal-ct-exception\tinternal_error\tinternal\ninternal-ct-vm\tinternal_error\tinternal\ninternal-emitter\tinternal_error\tinternal\ninternal-frontend-marker\tinternal_error\tinternal\ninternal-import-directive\tinternal_error\tinternal\ninternal-no-preloaded-source\tinternal_error\tinternal\ninternal-optimizer\tinternal_error\tinternal\ninternal-parser\tinternal_error\tinternal\nlanguage-pack-handle-invalid\tlanguage_pack_error\tlanguage-pack\nlanguage-pack-invalid\tlanguage_pack_error\tlanguage-pack\nlanguage-pack-metadata-invalid\tlanguage_pack_error\tlanguage-pack-metadata\nlanguage-pack-unknown\tlanguage_pack_error\tlanguage-pack\nlexer-integer-out-of-range\tlexer_error\tparse\nlexer-invalid-char-literal\tlexer_error\ttokenize\nlexer-invalid-escape\tlexer_error\ttokenize\nlexer-unterminated-char\tlexer_error\ttokenize\nlexer-unterminated-string\tlexer_error\ttokenize\nmacro-body-invalid\tmacro_error\tmacro-definition\nmacro-context-unavailable\tmacro_error\tmacro-definition\nmacro-expansion-limit\tmacro_error\tmacro-expansion\nmacro-insufficient-arguments\tmacro_error\tmacro-arguments\nmacro-signature-invalid\tmacro_error\tmacro-expansion\nmatch-no-clause\tmacro_error\tmatch\nmatch-pattern-invalid\tmacro_error\tmatch\nmatch-runtime\temission_error\temit\nparser-asm-invalid\tparser_error\tparse\nparser-asm-operand-clash\tparser_error\tparse\nparser-asm-operand-count\tparser_error\tparse\nparser-asm-operand-register\tparser_error\tparse\nparser-bss-list-invalid\tparser_error\tparse\nparser-control-frame-invalid\tparser_error\tparse\nparser-control-mismatch\tparser_error\tparse\nparser-control-unclosed\tparser_error\tparse\nparser-control-underflow\tparser_error\tparse\nparser-definition-name-missing\tparser_error\tparse\nparser-definition-scan-failed\tparser_error\tparse\nparser-definition-terminator\tparser_error\tparse\nparser-definition-unclosed\tparser_error\tparse\nparser-directive-invalid\tparser_error\tparse\nparser-early-return-invalid\tparser_error\tparse\nparser-effect-clause-invalid\tparser_error\tparse\nparser-extern-invalid\tparser_error\tparse\nparser-label-invalid\tparser_error\tparse\nparser-defer-effect\tparser_error\tparse\nparser-defer-invalid\tparser_error\tparse\nparser-kind-invalid\tparser_error\tparse\nparser-let-invalid\tparser_error\tparse\nparser-literal-invalid\tparser_error\tparse\nparser-loop-control-outside-loop\tparser_error\tparse\nparser-loop-index-invalid\tparser_error\tparse\nparser-macro-unterminated\tparser_error\tparse\nparser-nested-definition\tparser_error\tparse\nparser-priority-invalid\tparser_error\tparse\nparser-py-invalid\tparser_error\tparse\nparser-struct-invalid\tparser_error\tparse\nparser-unexpected-end\tparser_error\tparse\nparser-unexpected-eof\tparser_error\tparse\nparser-with-invalid\tparser_error\tparse\nparser-word-pointer-invalid\tparser_error\tparse\npreprocessor-directive-invalid\tpreprocessor_error\tpreprocess\npreprocessor-flags-invalid\tpreprocessor_error\tpreprocess\npreprocessor-unterminated-conditional\tpreprocessor_error\tpreprocess\nprogram-rounds-exceeded\tcompilation_error\tcompile\npy-definition-failed\tct_execution_error\tct-execution\nrecovery-module-removed\trecovery_error\trecovery\nrecovery-operation-unavailable\trecovery_error\trecovery\nrecovery-restore-point-invalid\trecovery_error\trecovery\nrecovery-retry-limit-exceeded\trecovery_error\trecovery\nreference-unknown\treference_error\tlint\nrewrite-control-invalid\trewrite_error\trewrite-control\nrewrite-expansion-limit\trewrite_error\trewrite-application\nrewrite-guard-failed\trewrite_error\trewrite-guard\nrewrite-handle-invalid\trewrite_error\trewrite-mutation\nrewrite-input-invalid\trewrite_error\trewrite-input\nrewrite-loop-detected\trewrite_error\trewrite-loop\nrewrite-max-steps\trewrite_error\trewrite-max-steps\nrewrite-mutation-invalid\trewrite_error\trewrite-mutation\nrewrite-name-invalid\trewrite_error\trewrite-registration\nrewrite-pattern-invalid\trewrite_error\trewrite-registration\nrewrite-query-ambiguous\trewrite_error\trewrite-query\nrewrite-query-invalid\trewrite_error\trewrite-query\nsource-cursor-eof\treader_error\tfrontend-source\nsource-cursor-invalid-argument\tfrontend_error\tfrontend-source\nstatic-assertion-failed\tct_execution_error\tct-execution\nsyntax-binding-unbound\tct_execution_error\tct-execution\nsyntax-escape-invalid\tlexer_error\tquotation\nsyntax-quotation-runtime\temission_error\temit\nsyntax-splice-invalid\tct_execution_error\tct-execution\nsyntax-unterminated-quotation\tlexer_error\tquotation\ntoken-hook-failed\tlexer_error\ttoken-hook\ntoken-hook-handler-invalid\tlexer_error\ttoken-hook\ntokenizer-config-invalid\tct_execution_error\tct-execution\ntool-unavailable\ttooling_error\ttooling\nwarning-exit-code\tpromoted_warning\twarning\nwarning-idiom\tpromoted_warning\twarning\nwarning-implicit-compile-only\tpromoted_warning\twarning\nwarning-main-effect\tpromoted_warning\twarning\nwarning-must-use\tpromoted_warning\twarning\nwarning-modifier\tpromoted_warning\twarning\nwarning-redefine\tpromoted_warning\twarning\nwarning-self-recursion\tpromoted_warning\twarning\nwarning-typed-effects\tpromoted_warning\twarning\nwarning-unreachable\tpromoted_warning\twarning\nwarning-unused\tpromoted_warning\twarning\nwarning-unused-import\tpromoted_warning\twarning\n"
 end
 
 word dg-helps
-    "parser-unexpected-eof\tthe parser reached end-of-file before closing the current construct\tadd the missing closing token such as `end`, `;`, `}`, `)`, or `]`\t\nlexer-unterminated-string\tstring literal started but was never closed\tadd a closing double quote (\")\tescape embedded quotes inside strings\nparser-unexpected-end\t`end` must close an active definition or control block\tremove this `end` or add its matching opener earlier\tcheck nesting around `if`/`else`/`for`/`while`/`begin`/`word`\nparser-control-underflow\ta control keyword appeared without a matching opener\tensure `else` follows an `if`, and `do` follows `while`\tcheck that every control block starts before it is closed\nparser-control-mismatch\ta control keyword tried to close a different control frame\tverify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`\tcheck source location notes for where the block was opened\nparser-macro-unterminated\tmacro declarations must end with ';'\tadd ';' at the end of the macro body\t\nparser-definition-unclosed\ta definition was opened but not closed before end-of-file\tadd a matching `end` for the current definition\t\nparser-control-unclosed\tcontrol-flow blocks must be explicitly closed\tadd missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks\t\nparser-priority-invalid\tpriority directives must be immediately followed by a definition\tplace `word`, `:asm`, `:py`, or `extern` right after `priority`\t\nct-loop-index-unavailable\t`i` is only valid while executing an active `for ... end` loop body\tmove `i` into the body of a `for ... end` loop\tif you need a manual counter, track it in a variable\nct-stack-underflow\ta compile-time word popped more values than were available\tcheck the stack effect of preceding words\tadd missing literals/values before this operation\nemission-unknown-word\truntime emission could not resolve the referenced word\tcheck spelling and ensure the word is defined/imported before use\tif this word is compile-time only, avoid calling it from runtime code\nemission-compile-only-word\tcompile-time-only words cannot be emitted into runtime code\treplace with a runtime word, or run the caller at compile time\tremove `compile-only` if runtime use is intended\nemission-extern-variadic-count\tvariadic extern lowering requires an explicit literal variadic arg count\tpush a literal count before the variadic extern word\texample: `2 printf` means two extra variadic arguments\nemission-extern-signature\textern signature metadata does not match declared stack arity\talign extern type list length with declared input count\t\ninternal-emitter\tthe emitter encountered an IR node it cannot lower\tcheck preceding macro/rewrite output for malformed ops\t\ninternal-parser\tthe parser raised an unexpected internal exception\tre-run with a minimal reproduction and report this as a compiler bug\t\ninternal-ct-exception\tunexpected exception while executing compile-time code\tre-run with a reduced repro and report this as a compiler bug\t\n"
+    "parser-unexpected-eof\tthe parser reached end-of-file before closing the current construct\tadd the missing closing token such as `end`, `;`, `}`, `)`, or `]`\t\nlexer-unterminated-string\tstring literal started but was never closed\tadd a closing double quote (\")\tescape embedded quotes inside strings\nparser-unexpected-end\t`end` must close an active definition or control block\tremove this `end` or add its matching opener earlier\tcheck nesting around `if`/`else`/`for`/`while`/`begin`/`word`\nparser-control-underflow\ta control keyword appeared without a matching opener\tensure `else` follows an `if`, and `do` follows `while`\tcheck that every control block starts before it is closed\nparser-control-mismatch\ta control keyword tried to close a different control frame\tverify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`\tcheck source location notes for where the block was opened\nparser-macro-unterminated\tmacro declarations must end with ';'\tadd ';' at the end of the macro body\t\nparser-definition-unclosed\ta definition was opened but not closed before end-of-file\tadd a matching `end` for the current definition\t\nparser-control-unclosed\tcontrol-flow blocks must be explicitly closed\tadd missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks\t\nparser-priority-invalid\tpriority directives must be immediately followed by a definition\tplace `word`, `:asm`, `:py`, or `extern` right after `priority`\t\nct-loop-index-unavailable\t`i` is only valid while executing an active `for ... end` loop body\tmove `i` into the body of a `for ... end` loop\tif you need a manual counter, track it in a variable\nct-stack-underflow\ta compile-time word popped more values than were available\tcheck the stack effect of preceding words\tadd missing literals/values before this operation\nemission-unknown-word\truntime emission could not resolve the referenced word\tcheck spelling and ensure the word is defined/imported before use\tif this word is compile-time only, avoid calling it from runtime code\nemission-compile-only-word\tcompile-time-only words cannot be emitted into runtime code\treplace with a runtime word, or run the caller at compile time\tremove `compile-only` if runtime use is intended\nemission-extern-variadic-count\tvariadic extern lowering requires an explicit literal variadic arg count\tpush a literal count before the variadic extern word\texample: `2 printf` means two extra variadic arguments\nemission-extern-signature\textern signature metadata does not match declared stack arity\talign extern type list length with declared input count\t\ninternal-emitter\tthe emitter encountered an IR node it cannot lower\tcheck preceding macro/rewrite output for malformed ops\t\ninternal-parser\tthe parser raised an unexpected internal exception\tre-run with a minimal reproduction and report this as a compiler bug\t\ninternal-ct-exception\tunexpected exception while executing compile-time code\tre-run with a reduced repro and report this as a compiler bug\t\nprogram-rounds-exceeded\ta program.parsed handler runs again after each round that added source\tadd the source once: test `ct-definition-exists?`, or look at the event's `round` or `added`\t\n"
 end
 
 #tab-field [*, tab-a, tab-n | i] -> [*, addr | n]
@@ -3827,166 +2819,58 @@ end
 # its file's text, and where it is reported (the keyword, or for the words
 # of a struct, the struct's name).
 
-inline :asm lint-on { lea rax, [rel l2s_vars + 0xa60]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the lints on, a bit each (lint-bit)
-inline :asm opt-werror { lea rax, [rel l2s_vars + 0xa68]
-    sub r12, 8
-    mov [r12], rax
-} ;   # --Werror
-inline :asm lg-n { lea rax, [rel l2s_vars + 0xa70]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the log's bytes
-inline :asm lg-mute { lea rax, [rel l2s_vars + 0xa78]
-    sub r12, 8
-    mov [r12], rax
-} ;      # > 0: a body copied (a const's, an inline word's)
-inline :asm lg-on { lea rax, [rel l2s_vars + 0xa80]
-    sub r12, 8
-    mov [r12], rax
-} ;        # a definition of the program's is logged
-inline :asm fx-ok { lea rax, [rel l2s_vars + 0xa88]
-    sub r12, 8
-    mov [r12], rax
-} ;        # an effect comment was read (fx-read): the outputs'
-inline :asm fx-out { lea rax, [rel l2s_vars + 0xa90]
-    sub r12, 8
-    mov [r12], rax
-} ;       # count (-1: varying), the tags of the inputs' top
-inline :asm fx-in { lea rax, [rel l2s_vars + 0xbe0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # (the inputs' count)
-inline :asm fx-ina { lea rax, [rel l2s_vars + 0xa98]
-    sub r12, 8
-    mov [r12], rax
-} ;       # and of the outputs' (address, length; 0 0: none)
-inline :asm fx-inn { lea rax, [rel l2s_vars + 0xaa0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm fx-outa { lea rax, [rel l2s_vars + 0xaa8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm fx-outn { lea rax, [rel l2s_vars + 0xab0]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm lint-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa60] } ;      # the lints on, a bit each (lint-bit)
+inline :asm opt-werror [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa68] } ;   # --Werror
+inline :asm lg-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa70] } ;         # the log's bytes
+inline :asm lg-mute [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa78] } ;      # > 0: a body copied (a const's, an inline word's)
+inline :asm lg-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa80] } ;        # a definition of the program's is logged
+inline :asm fx-ok [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa88] } ;        # an effect comment was read (fx-read): the outputs'
+inline :asm fx-out [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa90] } ;       # count (-1: varying), the tags of the inputs' top
+inline :asm fx-in [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbe0] } ;        # (the inputs' count)
+inline :asm fx-ina [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa98] } ;       # and of the outputs' (address, length; 0 0: none)
+inline :asm fx-inn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xaa0] } ;
+inline :asm fx-outa [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xaa8] } ;
+inline :asm fx-outn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xab0] } ;
 # The built-in syscall's entry.
-inline :asm syscall-entry { lea rax, [rel l2s_vars + 0x4000]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm warn-redef { lea rax, [rel l2s_vars + 0xab8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # -W redefine (-W all, --lint)
-inline :asm nedges { lea rax, [rel l2s_vars + 0xac0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the imports (edges)
-inline :asm lw-tab { mov rax, [rel l2s_vars + 0x3330]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm own-c { mov rax, [rel l2s_vars + 0x32d0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # of each file: 0 not known, 1 the stdlib's, 2 the program's
-inline :asm edges { mov rax, [rel l2s_vars + 0x32d8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # importer, line, column, target (address, length),
+inline :asm syscall-entry [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4000] } ;
+inline :asm warn-redef [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xab8] } ;   # -W redefine (-W all, --lint)
+inline :asm nedges [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xac0] } ;       # the imports (edges)
+inline :asm lw-tab [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3330] } ;
+inline :asm own-c [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32d0] } ;        # of each file: 0 not known, 1 the stdlib's, 2 the program's
+inline :asm edges [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32d8] } ;        # importer, line, column, target (address, length),
                                         # file imported: 48 bytes each
-inline :asm lg-buf { mov rax, [rel l2s_vars + 0x32a8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # (a mapping of its own, lg-log-init: the match guards' ops in the
+inline :asm lg-buf [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32a8] } ;      # (a mapping of its own, lg-log-init: the match guards' ops in the
          # first 8 MiB, lg-guards, then the definitions'; its slot's 256 MiB
          # in the region when that cannot be mapped)
-inline :asm lg-buf-cell { lea rax, [rel l2s_vars + 0x32a8]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm lg-buf-cell [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x32a8] } ;
 # (the guard page at the end of the log's own mapping: 0 without one)
-inline :asm lg-guard-page { lea rax, [rel l2s_vars + 0x45b8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lg-pend { mov rax, [rel l2s_vars + 0x3310]
-    sub r12, 8
-    mov [r12], rax
-} ;      # labels not logged: the next one logged is theirs
-inline :asm lg-npend { lea rax, [rel l2s_vars + 0xb68]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lg-start { lea rax, [rel l2s_vars + 0xb70]
-    sub r12, 8
-    mov [r12], rax
-} ;     # where the definition's ops begin
-inline :asm lg-fo { lea rax, [rel l2s_vars + 0xb78]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the innermost loop's end when it is a for (else -1),
-inline :asm lg-fb { lea rax, [rel l2s_vars + 0xb80]
-    sub r12, 8
-    mov [r12], rax
-} ;        # and whether a break and a continue went to it
-inline :asm lg-fc { lea rax, [rel l2s_vars + 0xb88]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lg-gn { lea rax, [rel l2s_vars + 0xbe8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the guards' ops: from 24 MiB into the log
+inline :asm lg-guard-page [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x45b8] } ;
+inline :asm lg-pend [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3310] } ;      # labels not logged: the next one logged is theirs
+inline :asm lg-npend [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb68] } ;
+inline :asm lg-start [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb70] } ;     # where the definition's ops begin
+inline :asm lg-fo [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb78] } ;        # the innermost loop's end when it is a for (else -1),
+inline :asm lg-fb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb80] } ;        # and whether a break and a continue went to it
+inline :asm lg-fc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb88] } ;
+inline :asm lg-gn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbe8] } ;        # the guards' ops: from 24 MiB into the log
 # (set once an op did not fit in the log: a definition whose ops are
 # not all there is no logged one, and the stack effect check reads its
 # comment, as of one not logged)
-inline :asm lg-full { lea rax, [rel l2s_vars + 0x45a8]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm lg-full [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x45a8] } ;
 # (the refs a definition had when it first used a compile-only word: the
 # ones before it stay when the definition becomes compile-only, as l2c's
 # emission meets them first)
-inline :asm taint-nrefs { lea rax, [rel l2s_vars + 0x45b0]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm taint-nrefs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x45b0] } ;
 # (the record of the immediate word running (see emit-rec): the inputs
 # pushed while it runs, the text it emits, have it)
-inline :asm emit-src { lea rax, [rel l2s_vars + 0x46f8]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm emit-src [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x46f8] } ;
 # (the record of the immediate word that emitted the first compile-only
 # word a definition used, 0: none)
-inline :asm taint-via { lea rax, [rel l2s_vars + 0x46f0]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm taint-via [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x46f0] } ;
 # (-W no-implicit-compile-only given: the warning, on by default, off)
-inline :asm ico-off { lea rax, [rel l2s_vars + 0x46e8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lg-lim { lea rax, [rel l2s_vars + 0xbf0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # where the ops being logged must end
-inline :asm lg-mt { mov rax, [rel l2s_vars + 0x3308]
-    sub r12, 8
-    mov [r12], rax
-} ;        # matches: the cells tested, the first and last
-inline :asm lg-mtn { lea rax, [rel l2s_vars + 0xbf8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # guard (each: the next, its ops' start and end)
+inline :asm ico-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x46e8] } ;
+inline :asm lg-lim [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbf0] } ;       # where the ops being logged must end
+inline :asm lg-mt [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3308] } ;        # matches: the cells tested, the first and last
+inline :asm lg-mtn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbf8] } ;       # guard (each: the next, its ops' start and end)
 
 #lint-bit [*, addr | n] -> [* | bit]
 # A lint's (0: none of that name).
@@ -4168,9 +3052,15 @@ word lg-map-try
             # (left out of a core dump: a crash's dump walks none of it)
             a @ n @ 16 3 28 syscall drop
             lg-buf-cell a @ !
-            a @ n @ + 4096 - lg-guard-page !
+            lg-guard-page a @ n @ + 4096 - !
             lg-guard-page @ 4096 0 syscall.mprotect drop
             lg-lim n @ 0x10000 - !
+            # (and the texts beside the ops, a cell each: pv-ensure's else)
+            0 n @ 6 / 3 0x4022 -1 0 syscall.mmap
+            dup 0 < if drop else
+                dup n @ 6 / 16 3 28 syscall drop
+                pv-side swap ! pv-sidec n @ 48 / !
+            end
             1
         end
     end
@@ -4634,7 +3524,16 @@ word fx-line
         with i in
             while i @ n @ < if a @ i @ + c@ '#' != else 0 end do i i @ 1 + ! end
             i @ n @ == if 0 ret end
-            i i @ 1 + !
+            a @ n @ i @ 1 + fx-line-from
+        end
+    end
+end
+
+#fx-line-from [*, addr, n | i] -> [* | flag]
+# The effect in the text from i on (fx-line's, after the comment's #; an
+# :asm word's declaration of its operands).
+word fx-line-from
+    with a n i in
             while i @ n @ < do
                 a @ i @ + c@ '[' == if
                     i @ 1 +
@@ -4671,7 +3570,6 @@ word fx-line
                 i i @ 1 + !
             end
             0
-        end
     end
 end
 
@@ -4742,9 +3640,38 @@ end
 #fx-read [* | entry] -> [*]
 # The effect comment of the definition, on its keyword's
 # line or in the comment block just above it (fx-ok 0: none).
+# An :asm word that declares its operands has the declaration's (its
+# registers no :type), its return stack's effect the comment's unless the
+# declaration has one.
 word fx-read
+    dup fx-read-comment
+    ad-rec dup 0 == if drop ret end
+    ad-decl @ str-text
+    with a n in
+        a @ n @ "R:" has-text? if
+            fx-clear
+            a @ n @ 0 fx-line-from drop
+        else
+            fx-rok @ fx-rkn @ fx-rin @ fx-rout @ fx-rbt @ fx-rq @
+            fx-clear
+            a @ n @ 0 fx-line-from drop
+            fx-rq swap ! fx-rbt swap ! fx-rout swap ! fx-rin swap ! fx-rkn swap ! fx-rok swap !
+        end
+    end
+    fx-ina 0 ! fx-inn 0 ! fx-outa 0 ! fx-outn 0 !
+end
+
+#fx-clear [*] -> [*]
+# No effect read.
+word fx-clear
     fx-ok 0 ! fx-in 0 ! fx-out 0 ! fx-ina 0 ! fx-inn 0 ! fx-outa 0 ! fx-outn 0 !
     fx-rok 0 ! fx-rkn 0 ! fx-rin 0 ! fx-rout 0 ! fx-rbt 0 ! fx-rq 0 !
+end
+
+#fx-read-comment [* | entry] -> [*]
+# fx-read, of the comments alone.
+word fx-read-comment
+    fx-clear
     dup lw-rec
     with e r in
         r @ @ 0 == r @ 48 + @ 0 == or if ret end
@@ -4821,10 +3748,7 @@ word fx-read
     end
 end
 
-inline :asm fx-lines { mov rax, [rel l2s_vars + 0x32f8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # fx-read's lines (start, length)
+inline :asm fx-lines [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32f8] } ;     # fx-read's lines (start, length)
 
 #fx-header? [*, addr | n] -> [* | flag]
 # A #NAME [ header line.
@@ -4939,10 +3863,7 @@ word lint-at-op
     end
 end
 
-inline :asm lint-s { lea rax, [rel l2s_vars + 0xac8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # where the message being made starts in ct-tb
+inline :asm lint-s [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xac8] } ;       # where the message being made starts in ct-tb
 
 #word-noret? [*, addr | n] -> [* | flag]
 # A word marked noreturn (the stdlib's exit, die, abort, abort_msg).
@@ -4984,57 +3905,21 @@ end
 # a compile-time built-in's from the compile-time reference.  Problems are
 # warnings ("warning: stack effect: word 'NAME' ...").
 
-inline :asm fx-tab { mov rax, [rel l2s_vars + 0x3338]
-    sub r12, 8
-    mov [r12], rax
-} ;       # of each definition (64 bytes): computed, kind
+inline :asm fx-tab [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3338] } ;       # of each definition (64 bytes): computed, kind
                                         # (0 none, 1 an effect, 2 no return), net, needs
                                         # (-1 not known), busy, inexact, note (a string)
-inline :asm fx-taint { mov rax, [rel l2s_vars + 0x3318]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the definitions followed: one taken from a
+inline :asm fx-taint [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3318] } ;     # the definitions followed: one taken from a
                                         # comment or a busy one used (a cell each)
-inline :asm fx-scr { mov rax, [rel l2s_vars + 0x3340]
-    sub r12, 8
-    mov [r12], rax
-} ;       # each definition's work (to src-scr)
-inline :asm fx-sp { lea rax, [rel l2s_vars + 0xb98]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the work's free memory
-inline :asm fx-td { lea rax, [rel l2s_vars + 0xba0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the definitions followed (fx-taint)
-inline :asm opt-nofx { lea rax, [rel l2s_vars + 0xba8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # --no-stack-check, --fast-build
-inline :asm fd-c { lea rax, [rel l2s_vars + 0xbb0]
-    sub r12, 8
-    mov [r12], rax
-} ;         # a definition's effect: a comment, inputs and
-inline :asm fd-hi { lea rax, [rel l2s_vars + 0xbb8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # outputs given, their counts, declared
-inline :asm fd-ho { lea rax, [rel l2s_vars + 0xbc0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # (ct-definition-set-effect)
-inline :asm fd-in { lea rax, [rel l2s_vars + 0xbc8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm fd-out { lea rax, [rel l2s_vars + 0xbd0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm fd-x { lea rax, [rel l2s_vars + 0xbd8]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm fx-scr [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3340] } ;       # each definition's work (to src-scr)
+inline :asm fx-sp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb98] } ;        # the work's free memory
+inline :asm fx-td [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xba0] } ;        # the definitions followed (fx-taint)
+inline :asm opt-nofx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xba8] } ;     # --no-stack-check, --fast-build
+inline :asm fd-c [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbb0] } ;         # a definition's effect: a comment, inputs and
+inline :asm fd-hi [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbb8] } ;        # outputs given, their counts, declared
+inline :asm fd-ho [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbc0] } ;        # (ct-definition-set-effect)
+inline :asm fd-in [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbc8] } ;
+inline :asm fd-out [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbd0] } ;
+inline :asm fd-x [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbd8] } ;
 
 word fx-rec dict - 128 / 64 * fx-tab + end
 
@@ -5158,10 +4043,7 @@ word fx-num
     end
 end
 
-inline :asm fx-line-buf { mov rax, [rel l2s_vars + 0x3320]
-    sub r12, 8
-    mov [r12], rax
-} ;  # an :asm line, lowercase
+inline :asm fx-line-buf [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3320] } ;  # an :asm line, lowercase
 
 #fx-asm-effect [*, addr | n] -> [*, net, needs | ok]
 # The effect of an :asm body that only moves r12 by
@@ -5965,10 +4847,7 @@ word fx-analyse
     "warning: stack effect: word '" 48 "warning-stack-effect" fx-report
 end
 
-inline :asm opt-eff { lea rax, [rel l2s_vars + 0x17b0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # --emit-effects (1), --emit-kinds (2)
+inline :asm opt-eff [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x17b0] } ;      # --emit-effects (1), --emit-kinds (2)
 
 #fx-source-name [*, addr | n] -> [*, addr' | n']
 # A definition's name as its source writes it: a private name without the
@@ -6611,10 +5490,7 @@ end
 # declared effect's outputs are checked at the end.  Warnings on stderr
 # ("[stack-check] warning: ...", "[extern-type-check] warning: ...").
 
-inline :asm opt-noext { lea rax, [rel l2s_vars + 0xc00]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --no-extern-type-check, --fast-build
+inline :asm opt-noext [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc00] } ;    # --no-extern-type-check, --fast-build
 # ---- The event stream (--events-stream) -------------------------------------
 # As l2c's: each event published is a line of JSON, {"event", "payload",
 # "timestamp_ns"} with sorted keys, written before the handlers run;
@@ -6622,30 +5498,12 @@ inline :asm opt-noext { lea rax, [rel l2s_vars + 0xc00]
 # Compiler values are typed objects ({"kind": "Token", ...}); a map with keys
 # that are not all strings is {"kind": "Map", "entries": [[k, v]...]}.
 
-inline :asm evs-fd { lea rax, [rel l2s_vars + 0xc08]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the stream's descriptor (0: none)
-inline :asm evs-fa { lea rax, [rel l2s_vars + 0xc10]
-    sub r12, 8
-    mov [r12], rax
-} ;       # --events-filter's patterns (0: none)
-inline :asm evs-fn { lea rax, [rel l2s_vars + 0xc18]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm evs-off { lea rax, [rel l2s_vars + 0xc20]
-    sub r12, 8
-    mov [r12], rax
-} ;      # paused (ct-event-stream-set-enabled)
-inline :asm evs-pa { lea rax, [rel l2s_vars + 0xc28]
-    sub r12, 8
-    mov [r12], rax
-} ;       # --events-stream's path (0: none)
-inline :asm noev-json { lea rax, [rel l2s_vars + 0xc30]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --no-events-json
+inline :asm evs-fd [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc08] } ;       # the stream's descriptor (0: none)
+inline :asm evs-fa [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc10] } ;       # --events-filter's patterns (0: none)
+inline :asm evs-fn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc18] } ;
+inline :asm evs-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc20] } ;      # paused (ct-event-stream-set-enabled)
+inline :asm evs-pa [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc28] } ;       # --events-stream's path (0: none)
+inline :asm noev-json [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc30] } ;    # --no-events-json
 
 #ev-quiet? [*] -> [* | flag]
 # No one takes events (none on, or no subscription and no stream).
@@ -6654,59 +5512,20 @@ word ev-quiet?
     nsubs @ 0 == evs-fd @ 0 == evs-off @ or and
 end
 
-inline :asm ev-jn { lea rax, [rel l2s_vars + 0x34b0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the lists and maps ev-json is in,
-inline :asm ev-jcyc { lea rax, [rel l2s_vars + 0x34b8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # whether one held itself, and
-inline :asm ev-jstk { lea rax, [rel l2s_vars + 0x34c0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # their room (1024)
-inline :asm evs-bypass { lea rax, [rel l2s_vars + 0x34c8]
-    sub r12, 8
-    mov [r12], rax
-} ;  # a stream error dispatched: no events to the stream
+inline :asm ev-jn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x34b0] } ;       # the lists and maps ev-json is in,
+inline :asm ev-jcyc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x34b8] } ;     # whether one held itself, and
+inline :asm ev-jstk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x34c0] } ;     # their room (1024)
+inline :asm evs-bypass [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x34c8] } ;  # a stream error dispatched: no events to the stream
 
-inline :asm ct-tlim { lea rax, [rel l2s_vars + 0x34d0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # --ct-time-limit + 1 (0: the default),
-inline :asm ct-mlim { lea rax, [rel l2s_vars + 0x34d8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # --ct-memory-limit + 1 (0: the default),
-inline :asm ct-mend { lea rax, [rel l2s_vars + 0x34e0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the end of the memory it allows (0: none)
-inline :asm exp-budget { lea rax, [rel l2s_vars + 0x34e8]
-    sub r12, 8
-    mov [r12], rax
-} ;  # --max-expansions (0: a million), and the
-inline :asm exp-count { lea rax, [rel l2s_vars + 0x34f0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # macro expansions done
-inline :asm prof-word { lea rax, [rel l2s_vars + 0x3508]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the word prof-entry runs at the limit
-inline :asm ct-tticks { lea rax, [rel l2s_vars + 0x4708]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the ticks of compile-time code so far
-inline :asm ct-tbase { lea rax, [rel l2s_vars + 0x4710]
-    sub r12, 8
-    mov [r12], rax
-} ;  # ct-calls of the compile running (a nested one's above 0)
-inline :asm ct-tmax { lea rax, [rel l2s_vars + 0x4718]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the limit's ticks
+inline :asm ct-tlim [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x34d0] } ;     # --ct-time-limit + 1 (0: the default),
+inline :asm ct-mlim [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x34d8] } ;     # --ct-memory-limit + 1 (0: the default),
+inline :asm ct-mend [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x34e0] } ;     # the end of the memory it allows (0: none)
+inline :asm exp-budget [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x34e8] } ;  # --max-expansions (0: a million), and the
+inline :asm exp-count [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x34f0] } ;   # macro expansions done
+inline :asm prof-word [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3508] } ;  # the word prof-entry runs at the limit
+inline :asm ct-tticks [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4708] } ;  # the ticks of compile-time code so far
+inline :asm ct-tbase [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4710] } ;  # ct-calls of the compile running (a nested one's above 0)
+inline :asm ct-tmax [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4718] } ;  # the limit's ticks
 
 #evs-takes? [*, addr | n] -> [* | flag]
 # The event goes to the stream.
@@ -7088,20 +5907,11 @@ end
 # "s" unless n is 1.
 word plural-s 1 != if "s" else "" end end
 
-inline :asm vb { lea rax, [rel l2s_vars + 0x39e8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # -v's state (see "-v: what the passes and the emission did"; 0: none)
+inline :asm vb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x39e8] } ;        # -v's state (see "-v: what the passes and the emission did"; 0: none)
 
-inline :asm vb-t0 { lea rax, [rel l2s_vars + 0x39f0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # when a tool -v times began (ns)
+inline :asm vb-t0 [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x39f0] } ;        # when a tool -v times began (ns)
 
-inline :asm dg-hue { lea rax, [rel l2s_vars + 0x39f8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the diagnostic being rendered is in colour (color-on? of stderr)
+inline :asm dg-hue [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x39f8] } ;        # the diagnostic being rendered is in colour (color-on? of stderr)
 
 #vb-level [*] -> [* | level]
 # -v's level (0 without -v).
@@ -7256,34 +6066,13 @@ word ct-call-sites-of
     end
 end
 
-inline :asm rc-optd { lea rax, [rel l2s_vars + 0x1f20]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the optimizer run ahead of the call-site checks
-inline :asm rc-rsd { lea rax, [rel l2s_vars + 0x4470]
-    sub r12, 8
-    mov [r12], rax
-} ;     # rc-rs-pre run ahead of fx-analyse
-inline :asm rs-raw { lea rax, [rel l2s_vars + 0x4478]
-    sub r12, 8
-    mov [r12], rax
-} ;     # rs-effect-of's paths as they are (not as comments say): rc-rs-pre
-inline :asm ao-next { lea rax, [rel l2s_vars + 0x4480]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the definition written after the one ao-region takes, its label next
-inline :asm ao-vlog { lea rax, [rel l2s_vars + 0x4488]
-    sub r12, 8
-    mov [r12], rax
-} ;     # -v: what each region's passes rewrote (vb-ao-log: 32 bytes each)
-inline :asm ao-vn { lea rax, [rel l2s_vars + 0x4490]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ao-vcap { lea rax, [rel l2s_vars + 0x4498]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm rc-optd [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1f20] } ;     # the optimizer run ahead of the call-site checks
+inline :asm rc-rsd [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4470] } ;     # rc-rs-pre run ahead of fx-analyse
+inline :asm rs-raw [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4478] } ;     # rs-effect-of's paths as they are (not as comments say): rc-rs-pre
+inline :asm ao-next [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4480] } ;     # the definition written after the one ao-region takes, its label next
+inline :asm ao-vlog [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4488] } ;     # -v: what each region's passes rewrote (vb-ao-log: 32 bytes each)
+inline :asm ao-vn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4490] } ;
+inline :asm ao-vcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4498] } ;
 #cs-ops [* | entry] -> [*, start | end]
 # The ops of the definition the call-site checks read: as l2c's, those
 # logged as it was read (an optimization can take a call away, `0 +`
@@ -7435,7 +6224,7 @@ end
 #ct-effects [*] -> [*, addr | n]
 # The compile-time built-ins' effects, a line "NAME IN OUT" each.
 word ct-effects
-    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
+    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
 end
 # END CT EFFECTS
 
@@ -7847,10 +6636,7 @@ word refs-of
     end
 end
 
-inline :asm opt-chkref { lea rax, [rel l2s_vars + 0xb60]
-    sub r12, 8
-    mov [r12], rax
-} ;   # --check-references
+inline :asm opt-chkref [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb60] } ;   # --check-references
 
 #lexeme-counted? [*, name-addr | name-n] -> [* | flag]
 # The token is that name, or starts with it when it ends in a dot (its &
@@ -8139,10 +6925,7 @@ word run-lints
     128 lint? if lint-imports end
 end
 
-inline :asm closure { mov rax, [rel l2s_vars + 0x3300]
-    sub r12, 8
-    mov [r12], rax
-} ;      # lint-imports: the files an import reaches (a byte each)
+inline :asm closure [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3300] } ;      # lint-imports: the files an import reaches (a byte each)
 
 #lint-imports [*] -> [*]
 # unused-import: an import of the program's whose files (it and those
@@ -8326,22 +7109,10 @@ word dg-fixes
     end
 end
 
-inline :asm fx-ca { lea rax, [rel l2s_vars + 0xaf0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the diagnostic dg-fixes gives the fixes
-inline :asm fx-cn { lea rax, [rel l2s_vars + 0xaf8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # of: its code and message
-inline :asm fx-ma { lea rax, [rel l2s_vars + 0xb00]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm fx-mn { lea rax, [rel l2s_vars + 0xb08]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm fx-ca [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xaf0] } ;        # the diagnostic dg-fixes gives the fixes
+inline :asm fx-cn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xaf8] } ;        # of: its code and message
+inline :asm fx-ma [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb00] } ;
+inline :asm fx-mn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb08] } ;
 
 #idiom-fix [*, rest-addr, rest-n, line | column] -> [*]
 # The fix of an idiom lint's "`A B` does
@@ -8386,14 +7157,8 @@ word idiom-fix
     end
 end
 
-inline :asm fx-n { lea rax, [rel l2s_vars + 0xa58]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the fixes (40 bytes each: line, column,
-inline :asm fx-buf { mov rax, [rel l2s_vars + 0x3328]
-    sub r12, 8
-    mov [r12], rax
-} ;       # length, replacement, its length)
+inline :asm fx-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa58] } ;         # the fixes (40 bytes each: line, column,
+inline :asm fx-buf [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3328] } ;       # length, replacement, its length)
 
 #dg-record [*, label-a, label-n, code-a, code-n, msg-a, msg-n, path-a, path-n, line, col | len] -> [*]
 # dg-render's diagnostic
@@ -8556,10 +7321,7 @@ word notice-record-at
     end
 end
 
-inline :asm chk-errs { lea rax, [rel l2s_vars + 0x4238]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the checkers' warnings --Werror made errors (the compile fails)
+inline :asm chk-errs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4238] } ;      # the checkers' warnings --Werror made errors (the compile fails)
 
 #chk-notice [*, code-a, code-n, text-a, text-n, file, line | column] -> [*]
 # A checker's warning ("warning: ..." or "[stack-check] warning: ...", a
@@ -8616,6 +7378,7 @@ end
 # as l2c reads it).
 word source-line
     with pa pn ln in
+        pa @ pn @ pg-file-named dup if ln @ pg-source-line ret end drop
         src-scr 0x800000 + pa @ pn @ cmd-str drop
         src-scr 0x800000 + 0 0 syscall.open
         dup 0 < if
@@ -8677,7 +7440,7 @@ word dg-render
             "\e[2m" dg-esc "[" type ca @ cn @ type "]" type
         end
         "\e[0m" dg-esc "\e[1m" dg-esc ": " type ma @ mn @ type "\e[0m" dg-esc nl
-        pn @ 0 > if pa @ c@ '<' == else 0 end if
+        pn @ 0 > if pa @ c@ '<' == if pa @ pn @ pg-file-named not else 0 end else 0 end if
             # (a place in a text of compile-time code's: alone, as l2c's)
             "  " type "\e[1;34m" dg-esc "-->" type "\e[0m" dg-esc ' ' emit
             pa @ pn @ type ":" type line @ put-dec
@@ -8820,18 +7583,9 @@ word frame-name
     end
 end
 
-inline :asm ct-reading { lea rax, [rel l2s_vars + 0xe70]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the record of the definition read now
-inline :asm ct-cur-rec { lea rax, [rel l2s_vars + 0xe78]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the record compile-time code is compiled of
-inline :asm nt-pre { lea rax, [rel l2s_vars + 0xe68]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the notes kept before the code's and
+inline :asm ct-reading [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe70] } ;    # the record of the definition read now
+inline :asm ct-cur-rec [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe78] } ;    # the record compile-time code is compiled of
+inline :asm nt-pre [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe68] } ;        # the notes kept before the code's and
                                          # the compile-time stack's
 
 #notes-aside [*] -> [* | k]
@@ -8937,10 +7691,7 @@ word ct-code?
     end
 end
 
-inline :asm dg-pemit { lea rax, [rel l2s_vars + 0x3518]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the definition an error found while it is read is told of
+inline :asm dg-pemit [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3518] } ;    # the definition an error found while it is read is told of
 #        as l2c tells it, while emitting it (0: none; this error's only)
 
 # The parser's notes: the definition and the macro being read, the block
@@ -9163,40 +7914,16 @@ word dg-split
     end
 end
 
-inline :asm pend-on { lea rax, [rel l2s_vars + 0x44d8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # pend-make's report (1: being made)
+inline :asm pend-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x44d8] } ;     # pend-make's report (1: being made)
 # The place text-origin's walk of the parser's file reached (text, file,
 # prefixes put, offset, code points, line, column)
-inline :asm to-t { lea rax, [rel l2s_vars + 0x44a0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm to-f { lea rax, [rel l2s_vars + 0x44a8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm to-n { lea rax, [rel l2s_vars + 0x44b0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm to-i { lea rax, [rel l2s_vars + 0x44b8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm to-off { lea rax, [rel l2s_vars + 0x44c0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm to-ln { lea rax, [rel l2s_vars + 0x44c8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm to-col { lea rax, [rel l2s_vars + 0x44d0]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm to-t [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x44a0] } ;
+inline :asm to-f [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x44a8] } ;
+inline :asm to-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x44b0] } ;
+inline :asm to-i [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x44b8] } ;
+inline :asm to-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x44c0] } ;
+inline :asm to-ln [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x44c8] } ;
+inline :asm to-col [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x44d0] } ;
 
 #retry-note [*] -> [*]
 # The note of a chain of recovery attempts that reached its limit, once.
@@ -9259,6 +7986,7 @@ word dg-coded
             dg-xn @ if
                 dg-xa @ dg-xn @ note+
             end
+            f @ pg-notes
             0 0 0
             pl-op 0 !
             with col len line in
@@ -9390,6 +8118,7 @@ word skip-to-recovery
             hs @ 1 == if hs 2 ! drop drop drop continue end
             hs @ 2 == if
                 "(" tok= py @ not and if hs 3 ! drop drop drop continue end
+                "[" tok= py @ not and if asm-decl-skip drop drop drop continue end
                 hs 0 !
                 "{" tok= if py @ raw-skip drop drop drop continue end
             end
@@ -9468,6 +8197,31 @@ word skip
             adv
         end
     again
+end
+
+#char-classes [*] -> [* | addr]
+# What each byte is to the readers of tokens: '1' white space, '2' another
+# control character, '3' a token of its own, '4' a quote, '5' #, '6' a
+# backtick, '7' a backslash, '0' any other.
+inline word char-classes
+    "2222222221111122222222222222222210450004330030000000000000030000000000000000000000000000000373006000000000000000000000000003030000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" drop
+end
+
+#skip-word [*] -> [*]
+# Past the rest of a word: word-char?'s characters (with l2c's separators).
+word skip-word
+    char-classes cur @ src-end @
+    let cl p e in
+        while p e < do
+            cl p c@ + c@
+            dup '0' != if
+                dup '7' == p 1 + e < and if p 1 + c@ '`' == else dup '7' != end if drop break end
+            end
+            drop
+            p 1 + p!
+        end
+        cur p !
+    end
 end
 
 #word-char? [*] -> [* | flag]
@@ -9552,6 +8306,34 @@ word asm-quote-skip
     1
 end
 
+#asm-decl-skip [*] -> [*]
+# Past the rest of an :asm word's declaration of its operands, from after
+# its [ (to past the outputs' ], and a return stack's effect after them).
+word asm-decl-skip
+    2 for
+        while more if peek ']' != else 0 end do adv end
+        more if adv end
+    end
+    cur @ lineno @
+    with c l in
+        while more if peek 33 < else 0 end do adv end
+        src-end @ cur @ - 2 >= if cur @ 2 "R:" s= else 0 end if
+            adv adv
+            while more if peek 33 < else 0 end do adv end
+            more if peek '?' == else 0 end if
+                adv
+            else
+                2 for
+                    while more if peek ']' != else 0 end do adv end
+                    more if adv end
+                end
+            end
+        else
+            cur c @ ! lineno l @ !
+        end
+    end
+end
+
 #raw-skip [* | py?] -> [*]
 # Past an :asm (or :py) body's text, up to its `}` (`;` comments,
 # or `#` ones, run to the line's end; an :asm body's quotes to their
@@ -9568,6 +8350,109 @@ word raw-skip
                 py @ if 0 else asm-quote-skip end not if adv end
             end
         end
+    end
+end
+
+#plain-asm-end [*, p | e] -> [* | end]
+# After the :asm before p: past its name, its ( ... ) and its body's }, as
+# raw-skip skips the body; 0 when it is not as plain as that.
+word plain-asm-end
+    char-classes 0
+    let p e cl paren in
+        while p e < if cl p c@ + c@ '1' == else 0 end do p 1 + p! end
+        while p e < if cl p c@ + c@ '0' == else 0 end do p 1 + p! end
+        # (to the {)
+        while p e < if p c@ '{' != paren or else 0 end do
+            cl p c@ + c@
+            let k in
+                k '3' == if
+                    p c@ '(' == paren not and if 1 paren!
+                    elif p c@ ')' == paren and if 0 paren!
+                    elif paren not if 0 ret end
+                elif k '1' == k '0' == paren and or not if 0 ret end
+            end
+            p 1 + p!
+        end
+        while p e < if p c@ '}' != else 0 end do
+            p c@
+            let c in
+                c ';' == if
+                    while p e < if p c@ '\n' != else 0 end do p 1 + p! end
+                elif c '"' == c '\'' == or c '`' == or if
+                    p 1 + p!
+                    while p e < if p c@ c != p c@ '\n' != and else 0 end do p 1 + p! end
+                    p e < if p c@ c == if p 1 + p! end end
+                else
+                    p 1 + p!
+                end
+            end
+        end
+        p e < if p 1 + else 0 end
+    end
+end
+
+#src-plain? [*] -> [* | flag]
+# The text to be read surely has no unterminated literal, so lex-prescan
+# need not read its tokens (1); 0 when it has one, or has something this
+# does not follow: a character literal of more than a plain character or an
+# escape of one, a :py body, an escaped backtick, a quotation with a
+# string, a comment, an escape or a $( ) in it.
+word src-plain?
+    nseps @ 0 >= if 0 ret end
+    cur @ src-end @ char-classes
+    let p e cl in
+        while p e < do
+            p c@
+            let c in
+                cl c + c@ '0' == if
+                    # (a word)
+                    p
+                    let w in
+                        while p 1 + e < if cl p 1 + c@ + c@ '0' == else 0 end do p 1 + p! end
+                        c ':' == p w - 3 <= and if
+                            w p 1 + over - ":asm" s= if
+                                p 1 + e plain-asm-end
+                                dup 0 == if ret end
+                                1 - p!
+                            elif w p 1 + over - ":py" s= if
+                                0 ret
+                            end
+                        end
+                    end
+                elif c '"' == if
+                    p 1 + p!
+                    while p e < if p c@ '"' != else 0 end do
+                        p c@ '\\' == if 2 else 1 end p + p!
+                    end
+                    p e >= if 0 ret end
+                elif c '#' == if
+                    while p e < if p c@ '\n' != else 0 end do p 1 + p! end
+                elif c '\'' == if
+                    p 3 + e > if 0 ret end
+                    p 1 + c@ '\\' == if
+                        p 1 + p! p 2 + e >= if 0 ret end
+                    elif p 1 + c@ '\'' == if
+                        0 ret
+                    end
+                    p 1 + c@ dup 32 < swap 126 > or p 2 + c@ '\'' != or if 0 ret end
+                    p 2 + p!
+                elif c '`' == if
+                    p 1 + p!
+                    while p e < if p c@ '`' != else 0 end do
+                        p c@
+                        let q in
+                            q '"' == q '\'' == or q '\\' == or q '$' == or q '#' == or if 0 ret end
+                        end
+                        p 1 + p!
+                    end
+                    p e >= if 0 ret end
+                elif c '\\' == cl c + c@ '2' == or if
+                    0 ret
+                end
+            end
+            p 1 + p!
+        end
+        1
     end
 end
 
@@ -9599,6 +8484,10 @@ word lex-prescan
             st @ 2 == if
                 "(" tok= py @ not and if
                     st 3 !
+                    continue
+                end
+                "[" tok= py @ not and if
+                    asm-decl-skip
                     continue
                 end
                 st 0 !
@@ -9945,19 +8834,14 @@ end
 # counter's (rdtsc), milliseconds by the clock read at the start and at
 # the report.
 
-inline :asm tr { lea rax, [rel l2s_vars + 0x4720]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the time report's state (0: off)
+inline :asm tr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4720] } ;       # the time report's state (0: off)
 
 #tr-tsc [*] -> [* | ticks]
 # The time stamp counter.
-:asm tr-tsc {
+:asm tr-tsc [*] -> [* | ticks:rax] {
     rdtsc
     shl rdx, 32
     or rax, rdx
-    sub r12, 8
-    mov [r12], rax
 } ;
 
 word token-read
@@ -9998,8 +8882,12 @@ word token-read
                 end
             else
                 drop
-                while more if word-char? else 0 end do
-                    adv
+                nseps @ 0 < if
+                    skip-word
+                else
+                    while more if word-char? else 0 end do
+                        adv
+                    end
                 end
             end
         end
@@ -10032,10 +8920,7 @@ end
 word token tr @ if tr-token ret end token-read end
 
 # (the position before the last token read: it read again, the same)
-inline :asm tok-pc { lea rax, [rel l2s_vars + 0x1cf8]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm tok-pc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1cf8] } ;
 
 #quote-log [*] -> [*]
 # A quotation read as a token: l2c's reader's tokens of it (its
@@ -10070,27 +8955,26 @@ end
 # see pl-push) and the rest of it, a record shared by the positions with
 # the same (end, mdepth, mfloor and file: see pl-frame).  By 65536
 # entries, the table of them made as they are needed.
-inline :asm tok-log { lea rax, [rel l2s_vars + 0x1cf0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm pl-off { lea rax, [rel l2s_vars + 0x1e88]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the tokens read are no place the reader can be put at
-inline :asm ptop-tab { lea rax, [rel l2s_vars + 0x1e90]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the states with text injected (by 4096, 64 bytes each: the
+inline :asm tok-log [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1cf0] } ;
+inline :asm pl-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e88] } ;    # the tokens read are no place the reader can be put at
+inline :asm ptop-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e90] } ;    # the states with text injected (by 4096, 64 bytes each: the
        # position, the one before it there, the reader's state)
-inline :asm ptop-n { lea rax, [rel l2s_vars + 0x1e98]
-    sub r12, 8
-    mov [r12], rax
-} ;    # how many (numbered from 1)
+inline :asm ptop-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e98] } ;    # how many (numbered from 1)
 
-#zero-cells [*, addr | n] -> [*]
-word zero-cells
-    for dup r@ 1 - 8 * + 0 ! end drop
+inline :asm zp-last [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4ad0] } ;   # zero-pages' last mapping (0: none)
+
+#zero-pages [* | n] -> [* | addr]
+# n bytes of zeros in a mapping of their own (kept): a table's, whose pages
+# cost nothing until they are used.  Before them the mapping's size and
+# the one made before it, for libl2's contexts (ctxfree).
+word zero-pages
+    16 +
+    let n in
+        0 n 3 0x4022 -1 0 syscall.mmap
+        dup 0 < if "out of memory" l2s-die end
+        dup n ! dup 8 + zp-last @ ! dup zp-last swap !
+        16 +
+    end
 end
 
 #log-at [* | pos] -> [* | addr]
@@ -10098,7 +8982,7 @@ end
 word log-at
     with q in
         tok-log @ 0 == if
-            8192 8 * ct-alloc dup 8192 zero-cells tok-log swap !
+            tok-log 8192 8 * zero-pages !
         end
         q @ 16 shr 8192 >= if
             "l2s reads at most 536870912 tokens" l2s-die
@@ -10106,9 +8990,7 @@ word log-at
         tok-log @ q @ 16 shr 8 * +
         dup @ 0 == if
             # (no state in any yet)
-            65536 48 * ct-alloc
-            65536 for dup r@ 1 - 48 * + 24 + 0 ! end
-            over swap !
+            65536 48 * zero-pages over swap !
         end
         @ q @ 65535 band 48 * +
     end
@@ -10119,7 +9001,7 @@ end
 word ptop-at
     with n in
         ptop-tab @ 0 == if
-            65536 8 * ct-alloc dup 65536 zero-cells ptop-tab swap !
+            ptop-tab 65536 8 * zero-pages !
         end
         n @ 12 shr 65536 >= if
             "l2s keeps at most 268435456 injections" l2s-die
@@ -10137,10 +9019,7 @@ word tok-log-put
     dup tok @ ! dup 8 + tok-len @ tok-line @ 32 shl bor ! 16 + file @ !
 end
 
-inline :asm pl-fr { lea rax, [rel l2s_vars + 0x1f38]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the record of the reader's state made last (see pl-frame)
+inline :asm pl-fr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1f38] } ;       # the record of the reader's state made last (see pl-frame)
 
 #pl-frame? [* | rec] -> [* | flag]
 # The record is the reader's end, mdepth, mfloor and file.
@@ -11136,10 +10015,7 @@ word call-add
     ncalls ncalls @ 1 + !
 end
 
-inline :asm osa-rows { mov rax, [rel l2s_vars + 0x3350]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm osa-rows [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3350] } ;
 #osa [*, a, n, b, m | limit] -> [* | distance]
 # The optimal-string-alignment distance of the
 # two (a swap of neighbours counts 1), limit + 1 once it is known to be
@@ -11794,10 +10670,7 @@ word notice-out
     end
 end
 
-inline :asm rp { lea rax, [rel l2s_vars + 0x39e0]
-    sub r12, 8
-    mov [r12], rax
-} ;           # --repl's session (see repl-run; 0: none)
+inline :asm rp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x39e0] } ;           # --repl's session (see repl-run; 0: none)
 
 #same-signature? [*, entry | entry'] -> [* | flag]
 # The two externs' signatures are the same: their results, parameters,
@@ -11905,22 +10778,10 @@ word shadow-notice
     end
 end
 
-inline :asm wce-a { lea rax, [rel l2s_vars + 0xc38]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the kind of the definition ending
-inline :asm wce-n { lea rax, [rel l2s_vars + 0xc40]
-    sub r12, 8
-    mov [r12], rax
-} ;        # (word.compile.end; 0: none)
-inline :asm wce-k { lea rax, [rel l2s_vars + 0xc60]
-    sub r12, 8
-    mov [r12], rax
-} ;        # (a word's end being published)
-inline :asm pub-quiet { lea rax, [rel l2s_vars + 0xc48]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the next publish tells no one (a const)
+inline :asm wce-a [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc38] } ;        # the kind of the definition ending
+inline :asm wce-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc40] } ;        # (word.compile.end; 0: none)
+inline :asm wce-k [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc60] } ;        # (a word's end being published)
+inline :asm pub-quiet [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc48] } ;    # the next publish tells no one (a const)
 
 #publish [* | entry] -> [*]
 # The definition seen from now on, unless one of a higher
@@ -11937,14 +10798,8 @@ word publish
     end
 end
 
-inline :asm opt-nopass { lea rax, [rel l2s_vars + 0xc50]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the optimization passes turned off
-inline :asm ltok-depth { lea rax, [rel l2s_vars + 0xc58]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the expansions the last token read came from (mdepth's)
+inline :asm opt-nopass [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc50] } ;   # the optimization passes turned off
+inline :asm ltok-depth [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc58] } ;   # the expansions the last token read came from (mdepth's)
                                         # (1 loop-unroll, 2 peephole, 4 constant-fold)
 
 #abs-path-str [*, addr | n] -> [* | str]
@@ -12576,27 +11431,12 @@ end
 # path and its depth.  Only the event stream takes them (no handler is
 # subscribed yet).
 
-inline :asm isc-n { lea rax, [rel l2s_vars + 0xc98]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the files walked: count, and their
-inline :asm isc-tab { lea rax, [rel l2s_vars + 0xca0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # device and inode (16 bytes each)
-inline :asm isc-depth { lea rax, [rel l2s_vars + 0xca8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the depth of the file being walked
-inline :asm isc-stop { lea rax, [rel l2s_vars + 0xcb0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # an import line l2c's preprocessor rejects
+inline :asm isc-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc98] } ;        # the files walked: count, and their
+inline :asm isc-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xca0] } ;      # device and inode (16 bytes each)
+inline :asm isc-depth [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xca8] } ;    # the depth of the file being walked
+inline :asm isc-stop [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xcb0] } ;     # an import line l2c's preprocessor rejects
                                         # was met: the walk stops there
-inline :asm isc-flags { lea rax, [rel l2s_vars + 0xcb8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # a flags line was met
+inline :asm isc-flags [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xcb8] } ;    # a flags line was met
 
 #isc-sep? [* | c] -> [* | flag]
 # A character the preprocessor takes as a separator.
@@ -12953,7 +11793,10 @@ word drop-unused-macros
                             p p @ 64 + @ !
                         end
                         k @ 1 == if
-                            e @ def-record
+                            # (its file the parser's meanwhile: text-origin
+                            # goes on from the macro before it)
+                            file @ file e @ def-name-at addr-file !
+                            e @ def-record file rot !
                             with rec in
                                 e @ 80 + 0 !
                                 map-make
@@ -13130,6 +11973,12 @@ word rename-labels-from
                         k @ 'A' + 26 -
                     end
                     c!
+                    # (its register entry, wr_NAME: ?r and the letter)
+                    e @ ad-rec dup if ad-wrat @ else drop -1 end
+                    dup 0 >= if
+                        obuf @ + dup '?' c!
+                        2 + k @ 26 < if k @ 'a' + else k @ 'A' + 26 - end c!
+                    else drop end
                 end
             end
         end
@@ -13146,34 +11995,13 @@ word put-label
     rc-sfx @ 0 > if "__inl" type rc-sfx @ 1 - put-dec end
 end
 
-inline :asm if-pend { lea rax, [rel l2s_vars + 0x2350]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the elif chains' if ends not placed: (label, first op) pairs,
-inline :asm if-pendn { lea rax, [rel l2s_vars + 0x2358]
-    sub r12, 8
-    mov [r12], rax
-} ;   # how many, and the room
-inline :asm if-pendcap { lea rax, [rel l2s_vars + 0x2360]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm c-cbs { lea rax, [rel l2s_vars + 0x2368]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the program declares a callback
-inline :asm flt-tab { lea rax, [rel l2s_vars + 0x2370]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the float literals of a plain build's code (their bits, flt_N
-inline :asm flt-n { lea rax, [rel l2s_vars + 0x2378]
-    sub r12, 8
-    mov [r12], rax
-} ;    # in the data), how many, the room
-inline :asm flt-cap { lea rax, [rel l2s_vars + 0x2380]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm if-pend [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2350] } ;    # the elif chains' if ends not placed: (label, first op) pairs,
+inline :asm if-pendn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2358] } ;   # how many, and the room
+inline :asm if-pendcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2360] } ;
+inline :asm c-cbs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2368] } ;    # the program declares a callback
+inline :asm flt-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2370] } ;  # the float literals of a plain build's code (their bits, flt_N
+inline :asm flt-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2378] } ;    # in the data), how many, the room
+inline :asm flt-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2380] } ;
 
 # ---- Loop indexes -----------------------------------------------------------
 #
@@ -13202,142 +12030,40 @@ inline :asm flt-cap { lea rax, [rel l2s_vars + 0x2380]
 # at its start, 1 when the cell over its counter is the >r cell of a named
 # range, its line.
 
-inline :asm li-stk { lea rax, [rel l2s_vars + 0x45c0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the open for loops' records (li-rec), how many, the room
-inline :asm li-n { lea rax, [rel l2s_vars + 0x45c8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm li-cap { lea rax, [rel l2s_vars + 0x45d0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm li-floor { lea rax, [rel l2s_vars + 0x45d8]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the first record the body being read sees (a definition's, an inline word's copy's)
-inline :asm li-dflr { lea rax, [rel l2s_vars + 0x45e0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the definition's first record
-inline :asm li-rd { lea rax, [rel l2s_vars + 0x45e8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the return stack's depth in cells, as the parse follows it in a loop
-inline :asm li-unk { lea rax, [rel l2s_vars + 0x45f0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # how many times the depth was lost (see li-lost)
-inline :asm li-dead { lea rax, [rel l2s_vars + 0x45f8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # no way reaches the code being read (after a ret, a jump, ...)
-inline :asm li-used { lea rax, [rel l2s_vars + 0x4600]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the definition reads a loop's index
-inline :asm li-marks { lea rax, [rel l2s_vars + 0x4608]
-    sub r12, 8
-    mov [r12], rax
-} ;  # a byte for each label: its loop keeps N beside its counter; the room
-inline :asm li-mcap { lea rax, [rel l2s_vars + 0x4610]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm li-rfx { lea rax, [rel l2s_vars + 0x4618]
-    sub r12, 8
-    mov [r12], rax
-} ;    # each word's effect on the return stack once found (by entry: its name's address, cells + 2^32), the room
-inline :asm li-rcap { lea rax, [rel l2s_vars + 0x4620]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm li-uname { lea rax, [rel l2s_vars + 0x4628]
-    sub r12, 8
-    mov [r12], rax
-} ;  # where the depth was lost last: a word's name (address, length), the line, 1 a word or 2 ways that meet
-inline :asm li-ulen { lea rax, [rel l2s_vars + 0x4630]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm li-uline { lea rax, [rel l2s_vars + 0x4638]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm li-ukind { lea rax, [rel l2s_vars + 0x4640]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm li-labs { lea rax, [rel l2s_vars + 0x4648]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the labels ways go to (24 bytes: label, depth, 1 when it is known), how many, the room, the definition's first
-inline :asm li-nlab { lea rax, [rel l2s_vars + 0x4650]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm li-lcap { lea rax, [rel l2s_vars + 0x4658]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm li-lflr { lea rax, [rel l2s_vars + 0x4660]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm li-wst { lea rax, [rel l2s_vars + 0x4668]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the depth before each with frame open (by its depth), the room
-inline :asm li-wcap { lea rax, [rel l2s_vars + 0x4670]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm li-lit-tc { lea rax, [rel l2s_vars + 0x4678]
-    sub r12, 8
-    mov [r12], rax
-} ; # the token count at the last integer literal compiled (loop-index takes it back)
-inline :asm li-sv { lea rax, [rel l2s_vars + 0x4680]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the states of the definitions read inside others (li-enter), how many
-inline :asm li-svn { lea rax, [rel l2s_vars + 0x4688]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm li-kept { lea rax, [rel l2s_vars + 0x4690]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the next for loop's index is its counter's distance to the cell over it (__for_kept)
-inline :asm cli-stk { lea rax, [rel l2s_vars + 0x4698]
-    sub r12, 8
-    mov [r12], rax
-} ;   # compile-time code's for loops (32 bytes: name, its length, kept, the with depth), how many, the room, the first the body sees
-inline :asm cli-n { lea rax, [rel l2s_vars + 0x46a0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cli-cap { lea rax, [rel l2s_vars + 0x46a8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cli-floor { lea rax, [rel l2s_vars + 0x46b0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cli-lit-at { lea rax, [rel l2s_vars + 0x46b8]
-    sub r12, 8
-    mov [r12], rax
-} ; # cg-n after compile-time code's last integer literal, and the token count there
-inline :asm cli-lit-tc { lea rax, [rel l2s_vars + 0x46c0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cli-kept { lea rax, [rel l2s_vars + 0x46c8]
-    sub r12, 8
-    mov [r12], rax
-} ;  # compile-time code's next for loop is kept (__for_kept)
+inline :asm li-stk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x45c0] } ;    # the open for loops' records (li-rec), how many, the room
+inline :asm li-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x45c8] } ;
+inline :asm li-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x45d0] } ;
+inline :asm li-floor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x45d8] } ;  # the first record the body being read sees (a definition's, an inline word's copy's)
+inline :asm li-dflr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x45e0] } ;   # the definition's first record
+inline :asm li-rd [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x45e8] } ;     # the return stack's depth in cells, as the parse follows it in a loop
+inline :asm li-unk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x45f0] } ;    # how many times the depth was lost (see li-lost)
+inline :asm li-dead [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x45f8] } ;   # no way reaches the code being read (after a ret, a jump, ...)
+inline :asm li-used [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4600] } ;   # the definition reads a loop's index
+inline :asm li-marks [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4608] } ;  # a byte for each label: its loop keeps N beside its counter; the room
+inline :asm li-mcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4610] } ;
+inline :asm li-rfx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4618] } ;    # each word's effect on the return stack once found (by entry: its name's address, cells + 2^32), the room
+inline :asm li-rcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4620] } ;
+inline :asm li-uname [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4628] } ;  # where the depth was lost last: a word's name (address, length), the line, 1 a word or 2 ways that meet
+inline :asm li-ulen [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4630] } ;
+inline :asm li-uline [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4638] } ;
+inline :asm li-ukind [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4640] } ;
+inline :asm li-labs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4648] } ;   # the labels ways go to (24 bytes: label, depth, 1 when it is known), how many, the room, the definition's first
+inline :asm li-nlab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4650] } ;
+inline :asm li-lcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4658] } ;
+inline :asm li-lflr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4660] } ;
+inline :asm li-wst [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4668] } ;    # the depth before each with frame open (by its depth), the room
+inline :asm li-wcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4670] } ;
+inline :asm li-lit-tc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4678] } ; # the token count at the last integer literal compiled (loop-index takes it back)
+inline :asm li-sv [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4680] } ;     # the states of the definitions read inside others (li-enter), how many
+inline :asm li-svn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4688] } ;
+inline :asm li-kept [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4690] } ;   # the next for loop's index is its counter's distance to the cell over it (__for_kept)
+inline :asm cli-stk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4698] } ;   # compile-time code's for loops (32 bytes: name, its length, kept, the with depth), how many, the room, the first the body sees
+inline :asm cli-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x46a0] } ;
+inline :asm cli-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x46a8] } ;
+inline :asm cli-floor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x46b0] } ;
+inline :asm cli-lit-at [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x46b8] } ; # cg-n after compile-time code's last integer literal, and the token count there
+inline :asm cli-lit-tc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x46c0] } ;
+inline :asm cli-kept [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x46c8] } ;  # compile-time code's next for loop is kept (__for_kept)
 
 #li-rec [* | i] -> [* | rec]
 # Loop record i.
@@ -13693,7 +12419,7 @@ word li-read
         r @ 48 + @ not if r @ @ li-mark end
         li-used 1 !
         ct-tb-n @ "__loop_index_" tb-append li-n @ 1 - i @ - tb-dec tb-take pv-pend-set
-        3 "__wl_0_0" lg-op
+        3 "__wl_idx" lg-op
         28 li-rd @ r @ 24 + @ - r @ @ rc-put
     end
 end
@@ -13800,7 +12526,7 @@ word lg-untake-lit
     lg-buf lg-n @ + 48 -
     with r in
         r @ lg-start @ < if ret end
-        r @ @ 1 == if lg-n lg-n @ 48 - ! end
+        r @ @ 1 == if lg-n lg-n @ 48 - ! kd-notes-cut end
     end
 end
 
@@ -14108,7 +12834,7 @@ word dfr-cell
         wdepth @ s @ 16 + @ -
         with dd in
             ct-tb-n @ "__wl_" tb-append dd @ tb-dec '_' tb-byte k @ tb-dec tb-take pv-pend-set
-            3 "__wl_0_0" lg-op
+            3 dd @ k @ wl-name lg-op
             rc-st? if 17 dd @ k @ rc-put ret end
             dd @ 0 == if
                 "    lea rax, [rbp - " type
@@ -14169,7 +12895,7 @@ word dfr-frame-linked
         3 "__with_enter_3" lg-op
         3 for
             ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
-            3 "__wl_0_0" lg-op 3 "swap" lg-op 3 "!" lg-op
+            3 0 r@ 1 - wl-name lg-op 3 "swap" lg-op 3 "!" lg-op
         end
         3 li-with
         wdepth wdepth @ 1 + !
@@ -14206,7 +12932,7 @@ word dfr-frame
         3 "__with_enter_3" lg-op
         3 for
             ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
-            3 "__wl_0_0" lg-op 3 "swap" lg-op 3 "!" lg-op
+            3 0 r@ 1 - wl-name lg-op 3 "swap" lg-op 3 "!" lg-op
         end
         3 li-with
         rc-st? if
@@ -14384,7 +13110,7 @@ word dfr-add
                 rc-st? wdepth @ s @ 16 + @ == and r @ 72 + @ 31 < and if
                     # (one instruction; the log has the ops it is)
                     ct-tb-n @ "__wl_0_2" tb-append tb-take pv-pend-set
-                    3 "__wl_0_0" lg-op 3 "dup" lg-op 3 "@" lg-op 1 1 r @ 72 + @ shl 0 lg-op 3 "bor" lg-op 3 "!" lg-op
+                    3 0 2 wl-name lg-op 3 "dup" lg-op 3 "@" lg-op 1 1 r @ 72 + @ shl 0 lg-op 3 "bor" lg-op 3 "!" lg-op
                     rc-flush
                     "    or qword [rbp - 24], " type 1 r @ 72 + @ shl put-dec nl
                 else
@@ -14573,7 +13299,7 @@ word dfr-unlink
     wdepth @ over 16 + @ -
     with s dd in
         ct-tb-n @ "__wl_" tb-append dd @ tb-dec "_0" tb-append tb-take pv-pend-set
-        3 "__wl_0_0" lg-op 3 "@" lg-op 3 "_dfr_head!" lg-op
+        3 dd @ 0 wl-name lg-op 3 "@" lg-op 3 "_dfr_head!" lg-op
         rc-flush
         dd @ 0 == if
             "    mov rax, [rbp - 8]" say
@@ -15906,7 +14632,8 @@ end
 
 #lang-block? [*] -> [* | flag]
 # The token opens one of the blocks an end closes that the scans ahead
-# for an end must count beside if, with, for, ...: let, defer.
+# for an end must count beside if, with, for, ...: let, defer (each is in
+# scan-word? too).
 word lang-block? "let" tok= "defer" tok= or "arena-scope" tok= or end
 
 #with-reserved? [*] -> [* | flag]
@@ -15960,6 +14687,7 @@ word with-end-check-scan
             tok-len @ 0 == if
                 break
             end
+            scan-word? not if continue end
             "[" tok= if
                 lists lists @ 1 + !
             end
@@ -16034,14 +14762,8 @@ word with-end-check tok-count @ >r with-end-check-scan r> tok-count swap ! end
 
 # (the outermost with's token: l2c's scan for its end finds an `end`
 # in a list, so the error's restore point is there)
-inline :asm wtop { lea rax, [rel l2s_vars + 0xf60]
-    sub r12, 8
-    mov [r12], rax
-} ;         # addr, length, line, file
-inline :asm wtop-use { lea rax, [rel l2s_vars + 0xf80]
-    sub r12, 8
-    mov [r12], rax
-} ;     # 1: the restore point is there,
+inline :asm wtop [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf60] } ;         # addr, length, line, file
+inline :asm wtop-use [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf80] } ;     # 1: the restore point is there,
                                         # 2: a struct's `word` at its name
 
 #frame-enter [*, cells, line | col] -> [*]
@@ -16056,7 +14778,7 @@ word frame-enter
         n @ for
             # (l2c's cells, the last name's first: __wl_0_K)
             ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
-            3 "__wl_0_0" lg-op 3 "swap" lg-op 3 "!" lg-op
+            3 0 r@ 1 - wl-name lg-op 3 "swap" lg-op 3 "!" lg-op
         end
         n @ li-with
         rc-st? if
@@ -16167,6 +14889,33 @@ word push-cell
     end
 end
 
+global wl-tab           # the names __wl_D_K, 16 bytes each
+
+#wl-name [*, out | k] -> [*, addr | n]
+# The name an op of a frame's cell is logged by, __wl_D_K (D frames out,
+# cell K; __wl_far from 16 frames or 64 cells on).
+word wl-name
+    let d k in
+        d 15 > k 63 > or if "__wl_far" ret end
+        wl-tab @ not if
+            wl-tab 16 64 * 16 * halloc !
+            1024 for i in
+                i 16 * wl-tab @ +
+                let p in
+                    p "__wl_" memmove
+                    i 64 / dup 9 > if p 5 + '1' c! p 6 + swap 10 - '0' + c! p 7 + else p 5 + swap '0' + c! p 6 + end
+                    let q in
+                        q '_' c!
+                        i 64 %
+                        dup 9 > if q 1 + over 10 / '0' + c! q 2 + swap 10 % '0' + c! else q 1 + swap '0' + c! end
+                    end
+                end
+            end
+        end
+        d 64 * k + 16 * wl-tab @ + 8 d 9 > if 1 + end k 9 > if 1 + end
+    end
+end
+
 #pv-cell-text [*, out | k] -> [*]
 # The op of a frame's cell (__wl_D_K: D frames out, cell K), its text.
 word pv-cell-text
@@ -16193,7 +14942,7 @@ end
 # from the top of the stack.
 word let-cell
     with d k st in
-        d @ k @ pv-cell-text 3 "__wl_0_0" lg-op
+        d @ k @ pv-cell-text 3 d @ k @ wl-name lg-op
         d @ k @ push-cell
         st @ if "swap" let-call "!" let-call else "@" let-call end
     end
@@ -16249,7 +14998,7 @@ word let-local-add
         nlocals @ locals entry
         with e in
             e @ a @ ! e @ 8 + n @ ! e @ 16 + wdepth @ 1 + ! e @ 24 + k @ !
-            e @ 32 + f @ ! e @ 40 + ka @ ! e @ 48 + kn @ !
+            e @ 32 + f @ ! e @ 40 + ka @ ! e @ 48 + kn @ ! e @ 56 + ka @ if kd-last @ else -1 end !
         end
         nlocals nlocals @ 1 + !
     end
@@ -16309,6 +15058,20 @@ word let-name
     end
 end
 
+#let-kind-notes [* | first] -> [*]
+# The kinds of the let block's names (its locals from first on) noted for
+# the stack check.
+word let-kind-notes
+    let first in
+        nlocals @ first - for i in
+            first i + locals entry
+            let e in
+                e 56 + @ 0 >= if 1 e 56 + @ e 24 + @ e @ e 8 + @ kd-note end
+            end
+        end
+    end
+end
+
 #compile-let [*] -> [*]
 # `let a b in ... end`: a frame as a with block's (the last name taking
 # the top of the stack), each name pushing its cell's value and NAME!
@@ -16333,6 +15096,7 @@ word compile-let
             "[parser-let-invalid] 'let' without names: write 'let a b in ... end'" fail-tok
         end
         cells @ wl @ wc @ frame-enter
+        first @ let-kind-notes
         blk-type 7 !
         -1 2 0 block-body expect-end
         frame-leave
@@ -16381,7 +15145,7 @@ word compile-token
     li-n @ li-floor @ > if li-name-read if ret end end
     find-local dup -1 != if
         dup locals entry 32 + @ 3 band if 0 let-access ret end
-        dup pv-local-text 3 "__wl_0_0" lg-op push-local ret
+        dup pv-local-text dup local-wl 3 -rot lg-op push-local ret
     end
     drop
     let-store-find dup -1 != if 1 let-access ret end
@@ -16467,7 +15231,7 @@ word compile-token
         ret
     end
     "here" tok= if pool-free @ put-here pv-here-text 2 lg-op0 ret end
-    "as" tok= if kd-as drop ret end
+    "as" tok= if 2 kd-as 0 0 0 kd-note ret end
     "[" tok= if 13 pv-lab @ 0 lg-op -1 12 pv-name put-list-begin ret end
     "]" tok= if 14 lg-op0 put-list-end ret end
     "{" tok= if
@@ -16608,10 +15372,7 @@ end
 # the next form or the input's end; the run words of the text are kept in
 # order (top-list, top-cnt), for the eval to call once the text is read
 # (2: the REPL's, whose imported files are read as files)
-inline :asm top-eval { lea rax, [rel l2s_vars + 0x2810]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm top-eval [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2810] } ;
 
 #top-code? [*] -> [* | flag]
 # The top-level code read here is made run words (top-eval's text: the
@@ -16619,37 +15380,16 @@ inline :asm top-eval { lea rax, [rel l2s_vars + 0x2810]
 word top-code?
     top-eval @ dup 2 == if drop file @ @ c@ '<' == end
 end
-inline :asm top-ctl { lea rax, [rel l2s_vars + 0x2818]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the control depth a run word's body is read at (0: none)
-inline :asm top-n { lea rax, [rel l2s_vars + 0x2820]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the run words made so far
-inline :asm top-list { lea rax, [rel l2s_vars + 0x2828]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm top-cnt { lea rax, [rel l2s_vars + 0x2830]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm top-ctl [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2818] } ;       # the control depth a run word's body is read at (0: none)
+inline :asm top-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2820] } ;         # the run words made so far
+inline :asm top-list [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2828] } ;
+inline :asm top-cnt [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2830] } ;
 
-inline :asm opt-rtx { lea rax, [rel l2s_vars + 0x2900]
-    sub r12, 8
-    mov [r12], rax
-} ;       # --extern-runtime
+inline :asm opt-rtx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2900] } ;       # --extern-runtime
 
-inline :asm sandbox { lea rax, [rel l2s_vars + 0x2838]
-    sub r12, 8
-    mov [r12], rax
-} ;       # a sandboxed eval (l2_ctx_set_sandbox)
+inline :asm sandbox [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2838] } ;       # a sandboxed eval (l2_ctx_set_sandbox)
 
-inline :asm raw-bq { lea rax, [rel l2s_vars + 0x2908]
-    sub r12, 8
-    mov [r12], rax
-} ;       # a backtick read as a token of its own (ct-parser-consume)
+inline :asm raw-bq [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2908] } ;       # a backtick read as a token of its own (ct-parser-consume)
 
 #sandbox-check [*, what-a | what-n] -> [*]
 # In a sandboxed eval, what is refused (unless the
@@ -16924,14 +15664,8 @@ word put-list-end
     end
 end
 
-inline :asm bl-buf { lea rax, [rel l2s_vars + 0x2390]
-    sub r12, 8
-    mov [r12], rax
-} ;     # a { } list's values read, and the room
-inline :asm bl-cap { lea rax, [rel l2s_vars + 0x2398]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm bl-buf [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2390] } ;     # a { } list's values read, and the room
+inline :asm bl-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2398] } ;
 
 #bl-put [*, value | i] -> [*]
 # A { } list's value i kept.
@@ -17103,10 +15837,7 @@ word header-ahead? tok-count @ >r header-ahead?-scan r> tok-count swap ! end
 # 4 the default's _), a, b, the string's index and length; whether it has
 # a guard; and a cell the form keeps its MatchClause in)
 
-inline :asm mn-cur { lea rax, [rel l2s_vars + 0x1db0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the record of the match whose tests are read (0: none kept)
+inline :asm mn-cur [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1db0] } ;      # the record of the match whose tests are read (0: none kept)
 
 #mn-begin [* | done] -> [* | rec]
 # rec, or 0: a match's record begun, its op made (-O3's SSA form on);
@@ -18916,504 +17647,141 @@ end
 # bytes an expansion copies into the pool are mapped to where they came
 # from.
 
-inline :asm xm-pub { lea rax, [rel l2s_vars + 0xef8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # macro.expansion wanted of the expansion
-inline :asm xm-tab { lea rax, [rel l2s_vars + 0xcc0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the pool's copied runs: start,
-inline :asm xm-n { lea rax, [rel l2s_vars + 0xcc8]
-    sub r12, 8
-    mov [r12], rax
-} ;         # length, source (24 bytes each)
-inline :asm xm-on { lea rax, [rel l2s_vars + 0xcd0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # an expansion being mapped
-inline :asm xm-ch { lea rax, [rel l2s_vars + 0xcd8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # tokens' frames: token, frame (16
-inline :asm xm-chn { lea rax, [rel l2s_vars + 0xce0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # bytes each)
-inline :asm xm-ct { lea rax, [rel l2s_vars + 0xce8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # a macro of code about to run: its
-inline :asm xm-ta { lea rax, [rel l2s_vars + 0xcf0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # entry and the token that called it
-inline :asm xm-tn { lea rax, [rel l2s_vars + 0xcf8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm opt-mprev { lea rax, [rel l2s_vars + 0xd00]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --macro-preview
-inline :asm mprof-to { lea rax, [rel l2s_vars + 0xd08]
-    sub r12, 8
-    mov [r12], rax
-} ;     # --macro-profile's destination (addr,
-inline :asm mprof-ton { lea rax, [rel l2s_vars + 0xd10]
-    sub r12, 8
-    mov [r12], rax
-} ;    # length; 0: none)
-inline :asm mprof-n { lea rax, [rel l2s_vars + 0xd18]
-    sub r12, 8
-    mov [r12], rax
-} ;      # its rows: name (addr, length), calls,
-inline :asm mprof-tab { lea rax, [rel l2s_vars + 0xd20]
-    sub r12, 8
-    mov [r12], rax
-} ;    # tokens, total and longest time (48 bytes)
-inline :asm xm-t0 { lea rax, [rel l2s_vars + 0xd28]
-    sub r12, 8
-    mov [r12], rax
-} ;        # when the macro of code to run began
-inline :asm opt-clean { lea rax, [rel l2s_vars + 0xd30]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --clean
-inline :asm opt-tmp { lea rax, [rel l2s_vars + 0xd38]
-    sub r12, 8
-    mov [r12], rax
-} ;      # --temp-dir (a C string; 0: build)
+inline :asm xm-pub [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xef8] } ;       # macro.expansion wanted of the expansion
+inline :asm xm-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xcc0] } ;       # the pool's copied runs: start,
+inline :asm xm-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xcc8] } ;         # length, source (24 bytes each)
+inline :asm xm-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xcd0] } ;        # an expansion being mapped
+inline :asm xm-ch [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xcd8] } ;        # tokens' frames: token, frame (16
+inline :asm xm-chn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xce0] } ;       # bytes each)
+inline :asm xm-ct [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xce8] } ;        # a macro of code about to run: its
+inline :asm xm-ta [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xcf0] } ;        # entry and the token that called it
+inline :asm xm-tn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xcf8] } ;
+inline :asm opt-mprev [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd00] } ;    # --macro-preview
+inline :asm mprof-to [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd08] } ;     # --macro-profile's destination (addr,
+inline :asm mprof-ton [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd10] } ;    # length; 0: none)
+inline :asm mprof-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd18] } ;      # its rows: name (addr, length), calls,
+inline :asm mprof-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd20] } ;    # tokens, total and longest time (48 bytes)
+inline :asm xm-t0 [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd28] } ;        # when the macro of code to run began
+inline :asm opt-clean [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd30] } ;    # --clean
+inline :asm opt-tmp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd38] } ;      # --temp-dir (a C string; 0: build)
 
 # --dump-cfg: the control flow graph of each definition emitted, as l2c
 # writes it.  While it is asked for, each op's place (its line above bit
 # 47, its file record below) is kept beside it: rc-ln for the ops being
 # made, rc-wl and rc-ol for those a pass reads and makes, rc-dl for each
 # definition's (by its entry's number).
-inline :asm opt-cfg { lea rax, [rel l2s_vars + 0x3570]
-    sub r12, 8
-    mov [r12], rax
-} ;      # --dump-cfg
-inline :asm cfg-path { lea rax, [rel l2s_vars + 0x3578]
-    sub r12, 8
-    mov [r12], rax
-} ;     # its path (a C string; 0: TEMP/STEM.cfg.dot)
-inline :asm rc-ln { lea rax, [rel l2s_vars + 0x3580]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rc-wl { lea rax, [rel l2s_vars + 0x3588]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rc-ol { lea rax, [rel l2s_vars + 0x3590]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rc-lln { lea rax, [rel l2s_vars + 0x3598]
-    sub r12, 8
-    mov [r12], rax
-} ;       # past the op a pass copied last (its ops made: that op's place)
-inline :asm rc-dl { lea rax, [rel l2s_vars + 0x35a0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rc-dlcap { lea rax, [rel l2s_vars + 0x35a8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rc-cpl { lea rax, [rel l2s_vars + 0x35b0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the place of the op rc-out copies (-1: none)
-inline :asm cfg-at { lea rax, [rel l2s_vars + 0x35c0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the place the ops made now have (0: the token's)
-inline :asm cfg-mark { lea rax, [rel l2s_vars + 0x35c8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # what the ops made now are in l2c's graph (a place's low 3 bits):
+inline :asm opt-cfg [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3570] } ;      # --dump-cfg
+inline :asm cfg-path [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3578] } ;     # its path (a C string; 0: TEMP/STEM.cfg.dot)
+inline :asm rc-ln [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3580] } ;
+inline :asm rc-wl [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3588] } ;
+inline :asm rc-ol [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3590] } ;
+inline :asm rc-lln [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3598] } ;       # past the op a pass copied last (its ops made: that op's place)
+inline :asm rc-dl [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x35a0] } ;
+inline :asm rc-dlcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x35a8] } ;
+inline :asm rc-cpl [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x35b0] } ;       # the place of the op rc-out copies (-1: none)
+inline :asm cfg-at [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x35c0] } ;       # the place the ops made now have (0: the token's)
+inline :asm cfg-mark [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x35c8] } ;     # what the ops made now are in l2c's graph (a place's low 3 bits):
         # 0 themselves, 1 nothing (a match's tests and guards), 2 l2c's
         # match_select, 3 a match_leave, then the op
-inline :asm cel-tab { lea rax, [rel l2s_vars + 0x35d0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # ct-op-emit's labels in a plain build's ops: name (an address and
+inline :asm cel-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x35d0] } ;       # ct-op-emit's labels in a plain build's ops: name (an address and
           # length) and number, 24 bytes each
-inline :asm cel-n { lea rax, [rel l2s_vars + 0x35d8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm top-lgm { lea rax, [rel l2s_vars + 0x3608]
-    sub r12, 8
-    mov [r12], rax
-} ;    # lg-mute and on before top-level code (top-check)
-inline :asm top-on { lea rax, [rel l2s_vars + 0x3610]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm cel-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x35d8] } ;
+inline :asm top-lgm [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3608] } ;    # lg-mute and on before top-level code (top-check)
+inline :asm top-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3610] } ;
 # (0x3618: libl2s.sl's m-nflt)
-inline :asm oa-doff { lea rax, [rel l2s_vars + 0x3630]
-    sub r12, 8
-    mov [r12], rax
-} ;    # .data's offset in the executable's file
-inline :asm stem-lock { lea rax, [rel l2s_vars + 0x3638]
-    sub r12, 8
-    mov [r12], rax
-} ;    # <temp>/<stem>.lock held (see write-temp-asm)
-inline :asm inc-rel { lea rax, [rel l2s_vars + 0x3650]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the path -I directories are relative to (0: the file's)
-inline :asm inc-rel-n { lea rax, [rel l2s_vars + 0x3658]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rch-raw { lea rax, [rel l2s_vars + 0x3660]
-    sub r12, 8
-    mov [r12], rax
-} ;    # mark-reached follows a CT reader's calls as parsed too
-inline :asm rwp-tab { lea rax, [rel l2s_vars + 0x3668]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the rewrites applied, by 4096 (see rwp-add)
-inline :asm rwp-n { lea rax, [rel l2s_vars + 0x3670]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm bc-on { lea rax, [rel l2s_vars + 0x3698]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the build cache is used: what the compile reads recorded
-inline :asm bc-fx { lea rax, [rel l2s_vars + 0x36a0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # compile-time code with effects ran
-inline :asm bc-deps { lea rax, [rel l2s_vars + 0x36a8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the files read ('f' and the path) and the places not found ('a'), a list
-inline :asm bc-key { lea rax, [rel l2s_vars + 0x36b0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the options' text (a string record)
-inline :asm bc-dir { lea rax, [rel l2s_vars + 0x36b8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the cache's directory (a C string)
-inline :asm bc-man { lea rax, [rel l2s_vars + 0x36c0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the entry's manifest (a C string)
-inline :asm bc-cwd { lea rax, [rel l2s_vars + 0x36c8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the working directory (a C string)
-inline :asm bc-notes { lea rax, [rel l2s_vars + 0x36d0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # what the compile told on stderr
-inline :asm bc-off { lea rax, [rel l2s_vars + 0x36d8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --no-cache
-inline :asm opt-force { lea rax, [rel l2s_vars + 0x36e0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --force
-inline :asm mod-on { lea rax, [rel l2s_vars + 0x36e8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --artifact module
-inline :asm mod-list { lea rax, [rel l2s_vars + 0x36f0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the module's words and their comments (a list)
-inline :asm mod-k { lea rax, [rel l2s_vars + 0x36f8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # how many
-inline :asm mod-tab { lea rax, [rel l2s_vars + 0x3700]
-    sub r12, 8
-    mov [r12], rax
-} ;    # each one's label and whether it has code (32 bytes)
-inline :asm mb-buf { lea rax, [rel l2s_vars + 0x3708]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the module's assembly being made
-inline :asm mb-n { lea rax, [rel l2s_vars + 0x3710]
-    sub r12, 8
-    mov [r12], rax
-} ;    # its length
-inline :asm lk-lib-lo { lea rax, [rel l2s_vars + 0x3718]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the eval library's code in a traced program: its start
-inline :asm lk-lib-hi { lea rax, [rel l2s_vars + 0x3720]
-    sub r12, 8
-    mov [r12], rax
-} ;    # its end
-inline :asm opt-oset { lea rax, [rel l2s_vars + 0x3728]
-    sub r12, 8
-    mov [r12], rax
-} ;    # -O on the command line (a flags pragma's not taken)
-inline :asm opt-o0 { lea rax, [rel l2s_vars + 0x20c0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # -O0 (or --fast-build): no optimization
-inline :asm opt-o2 { lea rax, [rel l2s_vars + 0x20c8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # -O2: larger words inlined
-inline :asm cv-gmode { lea rax, [rel l2s_vars + 0x3730]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --coverage: in a match's guard
-inline :asm cv-gbase { lea rax, [rel l2s_vars + 0x3738]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the match's place in the points
-inline :asm cv-gk { lea rax, [rel l2s_vars + 0x3740]
-    sub r12, 8
-    mov [r12], rax
-} ;    # its guards' points so far
-inline :asm cv-ord { lea rax, [rel l2s_vars + 0x3748]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the points in order (indexes)
-inline :asm cv-mbody { lea rax, [rel l2s_vars + 0x3750]
-    sub r12, 8
-    mov [r12], rax
-} ;    # a clause's body made
-inline :asm cv-gkey { lea rax, [rel l2s_vars + 0x3758]
-    sub r12, 8
-    mov [r12], rax
-} ;    # a match's guards' points: after this key
-inline :asm cv-gk2 { lea rax, [rel l2s_vars + 0x3760]
-    sub r12, 8
-    mov [r12], rax
-} ;    # how many so far
-inline :asm cv-ddef { lea rax, [rel l2s_vars + 0x3768]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the match's tests' place: the word
-inline :asm cv-dfile { lea rax, [rel l2s_vars + 0x3770]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the file
-inline :asm cv-dline { lea rax, [rel l2s_vars + 0x3778]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the line
-inline :asm dce-xt { lea rax, [rel l2s_vars + 0x3780]
-    sub r12, 8
-    mov [r12], rax
-} ;    # each block's code before the asm pass (addr, n)
-inline :asm dce-xcap { lea rax, [rel l2s_vars + 0x3788]
-    sub r12, 8
-    mov [r12], rax
-} ;    # how many blocks it has room for
+inline :asm oa-doff [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3630] } ;    # .data's offset in the executable's file
+inline :asm stem-lock [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3638] } ;    # <temp>/<stem>.lock held (see write-temp-asm)
+inline :asm inc-rel [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3650] } ;    # the path -I directories are relative to (0: the file's)
+inline :asm inc-rel-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3658] } ;
+inline :asm rch-raw [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3660] } ;    # mark-reached follows a CT reader's calls as parsed too
+inline :asm rwp-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3668] } ;    # the rewrites applied, by 4096 (see rwp-add)
+inline :asm rwp-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3670] } ;
+inline :asm bc-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3698] } ;    # the build cache is used: what the compile reads recorded
+inline :asm bc-fx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36a0] } ;    # compile-time code with effects ran
+inline :asm bc-deps [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36a8] } ;    # the files read ('f' and the path) and the places not found ('a'), a list
+inline :asm bc-key [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36b0] } ;    # the options' text (a string record)
+inline :asm bc-dir [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36b8] } ;    # the cache's directory (a C string)
+inline :asm bc-man [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36c0] } ;    # the entry's manifest (a C string)
+inline :asm bc-cwd [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36c8] } ;    # the working directory (a C string)
+inline :asm bc-notes [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36d0] } ;    # what the compile told on stderr
+inline :asm bc-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36d8] } ;    # --no-cache
+inline :asm opt-force [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36e0] } ;    # --force
+inline :asm mod-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36e8] } ;    # --artifact module
+inline :asm mod-list [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36f0] } ;    # the module's words and their comments (a list)
+inline :asm mod-k [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36f8] } ;    # how many
+inline :asm mod-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3700] } ;    # each one's label and whether it has code (32 bytes)
+inline :asm mb-buf [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3708] } ;    # the module's assembly being made
+inline :asm mb-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3710] } ;    # its length
+inline :asm lk-lib-lo [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3718] } ;    # the eval library's code in a traced program: its start
+inline :asm lk-lib-hi [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3720] } ;    # its end
+inline :asm opt-oset [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3728] } ;    # -O on the command line (a flags pragma's not taken)
+inline :asm opt-o0 [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x20c0] } ;      # -O0 (or --fast-build): no optimization
+inline :asm opt-o2 [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x20c8] } ;      # -O2: larger words inlined
+inline :asm cv-gmode [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3730] } ;    # --coverage: in a match's guard
+inline :asm cv-gbase [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3738] } ;    # the match's place in the points
+inline :asm cv-gk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3740] } ;    # its guards' points so far
+inline :asm cv-ord [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3748] } ;    # the points in order (indexes)
+inline :asm cv-mbody [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3750] } ;    # a clause's body made
+inline :asm cv-gkey [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3758] } ;    # a match's guards' points: after this key
+inline :asm cv-gk2 [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3760] } ;    # how many so far
+inline :asm cv-ddef [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3768] } ;    # the match's tests' place: the word
+inline :asm cv-dfile [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3770] } ;    # the file
+inline :asm cv-dline [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3778] } ;    # the line
+inline :asm dce-xt [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3780] } ;    # each block's code before the asm pass (addr, n)
+inline :asm dce-xcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3788] } ;    # how many blocks it has room for
 # (0x3790, 0x3798: libl2s.sl's ev-base, ev-prog-stack)
-inline :asm helper-hook { lea rax, [rel l2s_vars + 0x37a0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # libl2s: the helper's requests answered in its own process
+inline :asm helper-hook [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x37a0] } ;    # libl2s: the helper's requests answered in its own process
 # (text-floor is libl2s.sl's m-nwords, the same cell on purpose: the words
 # below it are an earlier eval's; the compiler leaves it 0)
-inline :asm text-floor { lea rax, [rel l2s_vars + 0x2888]
-    sub r12, 8
-    mov [r12], rax
-} ;    # libl2s's eval: the words before its text's (their code another text's)
-inline :asm rs-at { lea rax, [rel l2s_vars + 0x3690]
-    sub r12, 8
-    mov [r12], rax
-} ;    # where the word's --check-rstack prologue is in the output
-inline :asm prag-list { lea rax, [rel l2s_vars + 0x3688]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the flags pragmas' words for the linker (a list)
-inline :asm dce-ebn { lea rax, [rel l2s_vars + 0x3680]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the entries dce-eb and dce-rb have a cell for
-inline :asm rwp-ns { lea rax, [rel l2s_vars + 0x3678]
-    sub r12, 8
-    mov [r12], rax
-} ;    # where rw-preview's row's tokens start in ct-tb
-inline :asm top-entry { lea rax, [rel l2s_vars + 0x3600]
-    sub r12, 8
-    mov [r12], rax
-} ;    # <top>: top-level code's definition, read and dropped
-inline :asm oa-tal { lea rax, [rel l2s_vars + 0x35f0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the own assembler's largest align in .text
-inline :asm oa-dal { lea rax, [rel l2s_vars + 0x35f8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # and in .data
-inline :asm cv-emw { lea rax, [rel l2s_vars + 0x35e8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --coverage: the definition whose code is being written
-inline :asm opt-align { lea rax, [rel l2s_vars + 0x35e0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --align: words and for loops' heads at 16-byte boundaries
-inline :asm rc-ohw { lea rax, [rel l2s_vars + 0x35b8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the most ops a pass has made (those taken back keep their places)
-inline :asm opt-annot { lea rax, [rel l2s_vars + 0xd40]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --annotate-asm
-inline :asm an-file { lea rax, [rel l2s_vars + 0xd48]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the place annotated last (file entry,
-inline :asm an-line { lea rax, [rel l2s_vars + 0xd50]
-    sub r12, 8
-    mov [r12], rax
-} ;      # line)
-inline :asm opt-pie { lea rax, [rel l2s_vars + 0xd58]
-    sub r12, 8
-    mov [r12], rax
-} ;      # --pie
-inline :asm opt-libc { lea rax, [rel l2s_vars + 0xd60]
-    sub r12, 8
-    mov [r12], rax
-} ;     # --libc
-inline :asm ct-breaks { lea rax, [rel l2s_vars + 0xd68]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --ct-break's names (a list; 0: none)
-inline :asm ctp-on { lea rax, [rel l2s_vars + 0xd70]
-    sub r12, 8
-    mov [r12], rax
-} ;       # --ct-profile, and its destination (a
-inline :asm ctp-to { lea rax, [rel l2s_vars + 0xd78]
-    sub r12, 8
-    mov [r12], rax
-} ;       # C string; 0: stderr)
-inline :asm ctp-n { lea rax, [rel l2s_vars + 0xd80]
-    sub r12, 8
-    mov [r12], rax
-} ;        # its rows: name (addr, length), calls,
-inline :asm ctp-tab { lea rax, [rel l2s_vars + 0xd88]
-    sub r12, 8
-    mov [r12], rax
-} ;      # time (32 bytes each)
-inline :asm opt-debug { lea rax, [rel l2s_vars + 0xd90]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --debug
-inline :asm opt-dbg { lea rax, [rel l2s_vars + 0xd98]
-    sub r12, 8
-    mov [r12], rax
-} ;      # --dbg
-inline :asm opt-cov { lea rax, [rel l2s_vars + 0xda0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # --coverage: the points recorded
-inline :asm cv-n { lea rax, [rel l2s_vars + 0xda8]
-    sub r12, 8
-    mov [r12], rax
-} ;         # (path, line, word: 24 bytes each),
-inline :asm cv-tab { lea rax, [rel l2s_vars + 0xdb0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # and the place recorded last (word,
-inline :asm cv-def { lea rax, [rel l2s_vars + 0xdb8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # file, line)
-inline :asm cv-file { lea rax, [rel l2s_vars + 0xdc0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cv-line { lea rax, [rel l2s_vars + 0xdc8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cv-kept { lea rax, [rel l2s_vars + 0xdd0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the points of words main reaches
-inline :asm opt-prof { lea rax, [rel l2s_vars + 0xdd8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # --profile
-inline :asm opt-watch { lea rax, [rel l2s_vars + 0xde0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --watch, and the snapshot being
-inline :asm ws-buf { lea rax, [rel l2s_vars + 0xde8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # taken of the files it follows
-inline :asm ws-n { lea rax, [rel l2s_vars + 0xdf0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm opt-repl { lea rax, [rel l2s_vars + 0xdf8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # --repl, and its inputs run so far
-inline :asm repl-n { lea rax, [rel l2s_vars + 0xe00]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cx-n { lea rax, [rel l2s_vars + 0xe08]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the words whose ct.execute.end is to
-inline :asm cx-tab { lea rax, [rel l2s_vars + 0xe10]
-    sub r12, 8
-    mov [r12], rax
-} ;       # come: name, length, start (24 bytes)
-inline :asm cx-sv-n { lea rax, [rel l2s_vars + 0xe18]
-    sub r12, 8
-    mov [r12], rax
-} ;      # those an error unwound last (to begin
-inline :asm cx-sv { lea rax, [rel l2s_vars + 0xe20]
-    sub r12, 8
-    mov [r12], rax
-} ;        # again when a handler resumes in place)
-inline :asm rec-started { lea rax, [rel l2s_vars + 0xe28]
-    sub r12, 8
-    mov [r12], rax
-} ;  # compile.recovery.start published for
-inline :asm rec-diag { lea rax, [rel l2s_vars + 0xe30]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the chain, its last diagnostic, the
-inline :asm rec-retrying { lea rax, [rel l2s_vars + 0xe38]
-    sub r12, 8
-    mov [r12], rax
-} ; # retried form read (as l2c's marks), an
-inline :asm rec-endp { lea rax, [rel l2s_vars + 0xe40]
-    sub r12, 8
-    mov [r12], rax
-} ;     # end due at the next form (its attempt
-inline :asm rec-end-att { lea rax, [rel l2s_vars + 0xe48]
-    sub r12, 8
-    mov [r12], rax
-} ;  # and limit)
-inline :asm rec-end-lim { lea rax, [rel l2s_vars + 0xe50]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cx-rt { lea rax, [rel l2s_vars + 0xe60]
-    sub r12, 8
-    mov [r12], rax
-} ;        # ct.execute's runtime_mode (main run by
+inline :asm text-floor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2888] } ;    # libl2s's eval: the words before its text's (their code another text's)
+inline :asm rs-at [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3690] } ;    # where the word's --check-rstack prologue is in the output
+inline :asm prag-list [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3688] } ;    # the flags pragmas' words for the linker (a list)
+inline :asm dce-ebn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3680] } ;    # the entries dce-eb and dce-rb have a cell for
+inline :asm rwp-ns [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3678] } ;    # where rw-preview's row's tokens start in ct-tb
+inline :asm top-entry [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3600] } ;    # <top>: top-level code's definition, read and dropped
+inline :asm oa-tal [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x35f0] } ;    # the own assembler's largest align in .text
+inline :asm oa-dal [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x35f8] } ;    # and in .data
+inline :asm cv-emw [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x35e8] } ;    # --coverage: the definition whose code is being written
+inline :asm opt-align [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x35e0] } ;    # --align: words and for loops' heads at 16-byte boundaries
+inline :asm rc-ohw [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x35b8] } ;       # the most ops a pass has made (those taken back keep their places)
+inline :asm opt-annot [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd40] } ;    # --annotate-asm
+inline :asm an-file [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd48] } ;      # the place annotated last (file entry,
+inline :asm an-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd50] } ;      # line)
+inline :asm opt-pie [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd58] } ;      # --pie
+inline :asm opt-libc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd60] } ;     # --libc
+inline :asm ct-breaks [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd68] } ;    # --ct-break's names (a list; 0: none)
+inline :asm ctp-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd70] } ;       # --ct-profile, and its destination (a
+inline :asm ctp-to [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd78] } ;       # C string; 0: stderr)
+inline :asm ctp-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd80] } ;        # its rows: name (addr, length), calls,
+inline :asm ctp-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd88] } ;      # time (32 bytes each)
+inline :asm opt-debug [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd90] } ;    # --debug
+inline :asm opt-dbg [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xd98] } ;      # --dbg
+inline :asm opt-cov [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xda0] } ;      # --coverage: the points recorded
+inline :asm cv-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xda8] } ;         # (path, line, word: 24 bytes each),
+inline :asm cv-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xdb0] } ;       # and the place recorded last (word,
+inline :asm cv-def [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xdb8] } ;       # file, line)
+inline :asm cv-file [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xdc0] } ;
+inline :asm cv-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xdc8] } ;
+inline :asm cv-kept [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xdd0] } ;      # the points of words main reaches
+inline :asm opt-prof [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xdd8] } ;     # --profile
+inline :asm opt-watch [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xde0] } ;    # --watch, and the snapshot being
+inline :asm ws-buf [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xde8] } ;       # taken of the files it follows
+inline :asm ws-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xdf0] } ;
+inline :asm opt-repl [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xdf8] } ;     # --repl, and its inputs run so far
+inline :asm repl-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe00] } ;
+inline :asm cx-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe08] } ;         # the words whose ct.execute.end is to
+inline :asm cx-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe10] } ;       # come: name, length, start (24 bytes)
+inline :asm cx-sv-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe18] } ;      # those an error unwound last (to begin
+inline :asm cx-sv [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe20] } ;        # again when a handler resumes in place)
+inline :asm rec-started [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe28] } ;  # compile.recovery.start published for
+inline :asm rec-diag [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe30] } ;     # the chain, its last diagnostic, the
+inline :asm rec-retrying [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe38] } ; # retried form read (as l2c's marks), an
+inline :asm rec-endp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe40] } ;     # end due at the next form (its attempt
+inline :asm rec-end-att [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe48] } ;  # and limit)
+inline :asm rec-end-lim [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe50] } ;
+inline :asm cx-rt [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe60] } ;        # ct.execute's runtime_mode (main run by
                                         # --ct-run-main)
-inline :asm cg-wdepth { lea rax, [rel l2s_vars + 0xe58]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the with blocks open in the code
+inline :asm cg-wdepth [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe58] } ;    # the with blocks open in the code
                                         # being compiled (l2c's frames)
 
 #xm-want? [*] -> [* | flag]
@@ -19618,6 +17986,8 @@ word xm-tokens
                 else hs @ 2 == if
                     "(" tok= py @ not and if
                         hs 3 !
+                    elif "[" tok= py @ not and if
+                        asm-decl-skip
                     else ":asm" tok= ":py" tok= or if
                         hs 1 ! py ":py" tok= !
                     else
@@ -19690,14 +18060,8 @@ word xm-chain
     end
 end
 
-inline :asm xm-tk { lea rax, [rel l2s_vars + 0xfd8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the tokens of the expansions told:
-inline :asm xm-tkn { lea rax, [rel l2s_vars + 0xfe0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # address, length, chain (24 bytes)
+inline :asm xm-tk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xfd8] } ;        # the tokens of the expansions told:
+inline :asm xm-tkn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xfe0] } ;       # address, length, chain (24 bytes)
 
 #xm-step [* | addr] -> [*, addr2 | flag]
 # The address the pool's byte there was copied from.
@@ -21271,42 +19635,15 @@ word gen-place
     end
 end
 
-inline :asm cimp-q { lea rax, [rel l2s_vars + 0xb28]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rd-tok { lea rax, [rel l2s_vars + 0xb30]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the end of a compile-time word read ahead
-inline :asm rd-len { lea rax, [rel l2s_vars + 0xb38]
-    sub r12, 8
-    mov [r12], rax
-} ;       # (its address, length and line), where its
-inline :asm rd-line { lea rax, [rel l2s_vars + 0xb40]
-    sub r12, 8
-    mov [r12], rax
-} ;      # definition again is told
-inline :asm et-a { lea rax, [rel l2s_vars + 0xb48]
-    sub r12, 8
-    mov [r12], rax
-} ;         # ct-word-ahead?: the last end
-inline :asm et-n { lea rax, [rel l2s_vars + 0xb50]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm et-l { lea rax, [rel l2s_vars + 0xb58]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the header's name of the last cimport
-inline :asm sfields { mov rax, [rel l2s_vars + 0x32e0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a struct's fields: name (address, length), size
-inline :asm gen-at { mov rax, [rel l2s_vars + 0x32e8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # where the words of text the compiler makes are
+inline :asm cimp-q [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb28] } ;
+inline :asm rd-tok [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb30] } ;       # the end of a compile-time word read ahead
+inline :asm rd-len [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb38] } ;       # (its address, length and line), where its
+inline :asm rd-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb40] } ;      # definition again is told
+inline :asm et-a [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb48] } ;         # ct-word-ahead?: the last end
+inline :asm et-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb50] } ;
+inline :asm et-l [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb58] } ;       # the header's name of the last cimport
+inline :asm sfields [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32e0] } ;      # a struct's fields: name (address, length), size
+inline :asm gen-at [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32e8] } ;       # where the words of text the compiler makes are
                                         # (a struct's name): address, file, line, and
                                         # the text (start, end)
 
@@ -21604,25 +19941,16 @@ word flags-arg
     drop drop drop 0 0 0
 end
 
-inline :asm kept-n { lea rax, [rel l2s_vars + 0x43c8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # what was read that may outlive the text it was in, counted: a
+inline :asm kept-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x43c8] } ;   # what was read that may outlive the text it was in, counted: a
       # form other than top-level code, a preprocessor directive, a
       # compile-time call (libl2s gives back an eval's top-level code, its
       # words and their records, when its text read none: see ev-reclaim)
 
-inline :asm std-cache { lea rax, [rel l2s_vars + 0x43d0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the stdlib's real path with a / after it (a ct-str; 0: not found
+inline :asm std-cache [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x43d0] } ;   # the stdlib's real path with a / after it (a ct-str; 0: not found
       # yet), the last file file-stdlib? was asked about and its answer
       # (cells 0x43d0 to 0x43e0)
 
-inline :asm imp-conts { lea rax, [rel l2s_vars + 0x43e8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # each import's importer's state after it (a halloc'd cell a file,
+inline :asm imp-conts [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x43e8] } ;   # each import's importer's state after it (a halloc'd cell a file,
       # by its index: 0 none) and the cells there is room for (0x43e8,
       # 0x43f0; see import-resume)
 
@@ -21883,6 +20211,17 @@ word alias-multi?
     end
 end
 
+#alias-word-end [*, p | e] -> [* | end]
+# The end of the name token at p: at white space, a control character, a
+# token of its own or a quote.
+word alias-word-end
+    char-classes
+    let p e cl in
+        while p e < if cl p c@ + c@ dup '0' == swap '5' >= or else 0 end do p 1 + p! end
+        p
+    end
+end
+
 #alias-next [*, p | e] -> [*, start, end | name?]
 # The next token from p (start = end = e when there
 # is none).
@@ -21920,22 +20259,14 @@ word alias-next
                     e @ min
                     p @ swap 0 ret
                 end
-                p @
-                while dup e @ < if
-                    dup c@ dup 32 > over alias-sep? not and over '"' != and swap '\'' != and
-                else
-                    0
-                end do
-                    1 +
-                end
-                p @ swap 1 ret
+                p @ dup e @ alias-word-end 1 ret
             end
         again
     end
 end
 
 #alias-definer? [*, addr | n] -> [* | flag]
-# A word that defines the name after it.
+# A word that defines the name after it (each is in ns-keyword? too).
 word alias-definer?
     with a n in
         a @ n @ "word" s= a @ n @ ":asm" s= or a @ n @ ":py" s= or a @ n @ "macro" s= or
@@ -21945,6 +20276,7 @@ word alias-definer?
     end
 end
 
+# (and each of these)
 word alias-struct?
     with a n in
         a @ n @ "struct" s= a @ n @ "cstruct" s= or a @ n @ "cunion" s= or
@@ -22059,61 +20391,22 @@ end
 # a dot before it.  Each is a prefix put in the text (anames' entries:
 # private? at 24, the prefix at 32 and 40).
 
-inline :asm ns-units { lea rax, [rel l2s_vars + 0x4430]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the units, 64 bytes each: device, inode, path (address, length),
+inline :asm ns-units [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4430] } ;     # the units, 64 bytes each: device, inode, path (address, length),
         # alias (address, length), its string (address, length)
-inline :asm ns-nunits { lea rax, [rel l2s_vars + 0x4438]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ns-popen { lea rax, [rel l2s_vars + 0x4440]
-    sub r12, 8
-    mov [r12], rax
-} ;     # an open private block: its private's address (0: none)
-inline :asm ns-pfile { lea rax, [rel l2s_vars + 0x4448]
-    sub r12, 8
-    mov [r12], rax
-} ;     # and its file
-inline :asm ns-onames { lea rax, [rel l2s_vars + 0x4450]
-    sub r12, 8
-    mov [r12], rax
-} ;     # an import's only names (address, length; 256 of them), their count
-inline :asm ns-on { lea rax, [rel l2s_vars + 0x4458]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ns-skips { lea rax, [rel l2s_vars + 0x4460]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the text's import ... only lines, not renamed (start, end; 64)
-inline :asm ns-nskip { lea rax, [rel l2s_vars + 0x4468]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm mlate { lea rax, [rel l2s_vars + 0x4538]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the names a match tests that are not defined where it is (64 bytes each, see match-late)
-inline :asm mlate-n { lea rax, [rel l2s_vars + 0x4548]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm ns-nunits [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4438] } ;
+inline :asm ns-popen [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4440] } ;     # an open private block: its private's address (0: none)
+inline :asm ns-pfile [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4448] } ;     # and its file
+inline :asm ns-onames [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4450] } ;     # an import's only names (address, length; 256 of them), their count
+inline :asm ns-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4458] } ;
+inline :asm ns-skips [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4460] } ;     # the text's import ... only lines, not renamed (start, end; 64)
+inline :asm ns-nskip [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4468] } ;
+inline :asm mlate [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4538] } ;     # the names a match tests that are not defined where it is (64 bytes each, see match-late)
+inline :asm mlate-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4548] } ;
 # (the first of them an eval's text has: libl2s checks and writes those
 # from it; the compiler leaves it 0)
-inline :asm mlate-from { lea rax, [rel l2s_vars + 0x45a0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm mlit { lea rax, [rel l2s_vars + 0x4558]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the words whose body is one literal (entry, value; see word-literal-note)
-inline :asm mlit-n { lea rax, [rel l2s_vars + 0x4568]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm mlate-from [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x45a0] } ;
+inline :asm mlit [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4558] } ;     # the words whose body is one literal (entry, value; see word-literal-note)
+inline :asm mlit-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4568] } ;
 
 #ns-skip? [* | addr] -> [* | flag]
 # The text there is an import ... only line's.
@@ -22256,6 +20549,12 @@ word ns-global-words
     end
 end
 
+#ns-enum-word? [*, addr | n] -> [* | flag]
+# The word of one of enum.sl's forms.
+word ns-enum-word?
+    let a n in a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or end
+end
+
 #ns-enum? [*, s, t, e, lo | col] -> [* | flag]
 # The token s..t (e the text's end, lo its start) is kind, or enum, bits or
 # variant (enum.sl's forms), declaring the name after it on its line: first on its
@@ -22264,7 +20563,7 @@ end
 word ns-enum?
     let s t e lo col in
         s t over -
-        let a n in a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or not if 0 ret end end
+        ns-enum-word? not if 0 ret end
         s lo ns-col not if drop 0 ret end
         col > if 0 ret end
         t e alias-next
@@ -22278,6 +20577,28 @@ end
 # The column of the first token after t.
 word ns-first-col
     let t e lo in t e alias-next 2drop lo ns-col drop end
+end
+
+#ns-keyword? [*, addr | n] -> [* | flag]
+# A word ns-names looks at (alias-definer?'s and alias-struct?'s
+# among them).
+word ns-keyword?
+    let a n in
+        n 3 < n 12 > or if 0 ret end
+        a c@
+        match
+            ['w'] => a n "word" s=
+            [':'] => a n ":asm" s= a n ":py" s= or
+            ['c'] => a n "const" s= a n "cstruct" s= or a n "cunion" s= or a n "callback" s= or
+            ['e'] => a n "end" s= a n "extern" s= or a n "embed" s= or
+            ['g'] => a n "global" s=
+            ['s'] => a n "struct" s= a n "sized_global" s= or
+            ['m'] => a n "macro" s=
+            ['p'] => a n "private" s=
+            [_] => 0
+        end
+        dup if ret end drop a n ns-enum-word?
+    end
 end
 
 #ns-names [*, start | end] -> [*]
@@ -22297,7 +20618,7 @@ word ns-names
                     break
                 end
                 p t @ !
-                nm @ if
+                nm @ if s @ t @ over - ns-keyword? else 0 end if
                     # (a column only for a private or a block's end: a long
                     # line's would cost its length each)
                     open @ 0 == s @ t @ over - "private" s= and open @ s @ t @ over - "end" s= and or if
@@ -22577,10 +20898,34 @@ word ns-only-scan
     end
 end
 
-#ns-hit [*, addr | n] -> [* | entry]
+#ns-firsts [*] -> [*, lo | hi]
+# The first bytes (128 to 255 as 0 to 127) of the names with a prefix, a
+# bit each.
+word ns-firsts
+    0 0
+    let lo hi in
+        nanames @ upto
+            anames entry
+            let e in
+                e 40 + @ if
+                    e @ c@
+                    let c in
+                        c 64 band if hi 1 c 63 band shl bor hi! else lo 1 c 63 band shl bor lo! end
+                    end
+                end
+            end
+        end
+        lo hi
+    end
+end
+
+#ns-hit [*, addr, n, lo | hi] -> [* | entry]
 # The name's entry with a prefix (or a struct's whose words NAME.FIELD...
-# it is): 0 for none.
+# it is): 0 for none (lo and hi ns-firsts').
 word ns-hit
+    3 pick c@
+    let c in c 64 band if nip else drop end c 63 band shr 1 band end
+    0 == if 2drop 0 ret end
     with a n in
         nanames @ for
             nanames @ r@ - anames entry
@@ -22604,12 +20949,36 @@ word ns-hit
     end
 end
 
+#ns-names-nothing? [*, start | end] -> [* | flag]
+# ns-rename-file leaves the text as it is: no alias, and none of __,
+# private and only in it.
+word ns-names-nothing?
+    alias-len @ if 2drop 0 ret end
+    let p e in
+        while p e < do
+            p c@
+            let c in
+                c '_' == if
+                    p 1 + e < if p 1 + c@ '_' == if 0 ret end end
+                elif c 'p' == if
+                    p 7 + e <= if p 7 "private" s= if 0 ret end end
+                elif c 'o' == if
+                    p 4 + e <= if p 4 "only" s= if 0 ret end end
+                end
+            end
+            p 1 + p!
+        end
+        1
+    end
+end
+
 #ns-rename-file [*, start | end] -> [*, start' | end']
 # The file's text (file, alias) with its names' prefixes put in, written
 # after it; as it is when it has none.
 word ns-rename-file
     with s e in
         ns-nskip 0 !
+        s @ e @ ns-names-nothing? if nanames 0 ! s @ e @ ret end
         s @ e @ ns-names
         file @ 16 + @ file @ 24 + @ file @ @ file @ 8 + @ ns-prefixes
         s @ e @ ns-only-scan or
@@ -22704,8 +21073,8 @@ end
 # (&NAME too, a struct's words NAME.FIELD...) after the prefix, written
 # after it.
 word ns-rename-text
-    src-free @
-    with p e out in
+    src-free @ ns-firsts
+    with p e out lo hi in
         p @
         with last in
             begin
@@ -22723,7 +21092,7 @@ word ns-rename-text
                             while n @ 0 > if a @ c@ '`' == else 0 end do a a @ 1 + ! n n @ 1 - ! end
                             while n @ 0 > if a @ n @ + 1 - c@ '`' == else 0 end do n n @ 1 - ! end
                             n @ 1 > if a @ c@ '&' == else 0 end if a a @ 1 + ! n n @ 1 - ! end
-                            n @ 0 > if a @ n @ ns-hit else 0 end dup if
+                            n @ 0 > if a @ n @ lo @ hi @ ns-hit else 0 end dup if
                                 with h in
                                     last @ a @ over - src-append
                                     # (not in the file: its origins skip it)
@@ -24359,36 +22728,15 @@ word c-join-words
     end
 end
 
-inline :asm csl-tab { lea rax, [rel l2s_vars + 0x4540]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the header's structs' sizes and alignments (map-set entries:
+inline :asm csl-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4540] } ;      # the header's structs' sizes and alignments (map-set entries:
          # the name, the size, the alignment; 4096 of them)
-inline :asm csl-n { lea rax, [rel l2s_vars + 0x4550]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm csl-off { lea rax, [rel l2s_vars + 0x4560]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the fields written so far, laid out as gcc does: the offset
+inline :asm csl-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4550] } ;
+inline :asm csl-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4560] } ;      # the fields written so far, laid out as gcc does: the offset
          # after them (a union's size),
-inline :asm csl-al { lea rax, [rel l2s_vars + 0x4570]
-    sub r12, 8
-    mov [r12], rax
-} ;      # their alignment, the one of the fields written,
-inline :asm csl-wal { lea rax, [rel l2s_vars + 0x4578]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm csl-bit { lea rax, [rel l2s_vars + 0x4580]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a run of bit-fields being placed (its bit position; -1: none)
-inline :asm csl-union { lea rax, [rel l2s_vars + 0x4588]
-    sub r12, 8
-    mov [r12], rax
-} ;      # and whether they are a union's
+inline :asm csl-al [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4570] } ;      # their alignment, the one of the fields written,
+inline :asm csl-wal [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4578] } ;
+inline :asm csl-bit [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4580] } ;      # a run of bit-fields being placed (its bit position; -1: none)
+inline :asm csl-union [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4588] } ;      # and whether they are a union's
 
 #csl-size-align [*, addr | n] -> [*, size | align]
 # Of a field type c-field-decl writes (a struct's: the name after
@@ -24938,7 +23286,9 @@ end
 # l2s and in its stdlib/; never the importing file itself (an import of
 # io.sl in a file io.sl means another, further along, as in l2c).
 word find-import
-    file @ @ file @ @ file @ 8 + @ dir-length open-at not-self
+    # (in source a program.parsed handler added: next to the input)
+    file @ dup pg-added if drop 0 files entry end
+    dup @ swap dup @ swap 8 + @ dir-length open-at not-self
     dup 0 >= if dup shadow-check end
     dup 0 < if
         drop drop drop "" open-at not-self
@@ -25035,22 +23385,10 @@ word shadow-dir
     end
 end
 
-inline :asm nshadows { lea rax, [rel l2s_vars + 0xb10]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the imports told hiding another file
-inline :asm shadows { mov rax, [rel l2s_vars + 0x32f0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # (file, name address, length)
-inline :asm input-dirless { lea rax, [rel l2s_vars + 0xb18]
-    sub r12, 8
-    mov [r12], rax
-} ; # the input file's path has no /
-inline :asm main-file { lea rax, [rel l2s_vars + 0xb20]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the input file's entry
+inline :asm nshadows [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb10] } ;     # the imports told hiding another file
+inline :asm shadows [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32f0] } ;      # (file, name address, length)
+inline :asm input-dirless [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb18] } ; # the input file's path has no /
+inline :asm main-file [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb20] } ;    # the input file's entry
 
 #tb-real-path [* | fd] -> [*]
 # The real path of the open file, shown as l2c shows it (relative
@@ -25208,157 +23546,46 @@ end
 # its entry; at 112 its flags: 1 immediate, 2 a macro of code, 4
 # compile-only.
 
-inline :asm ct-free { lea rax, [rel l2s_vars + 0x238]
-    sub r12, 8
-    mov [r12], rax
-} ;      # compile-time memory's next byte
-inline :asm ct-sp { lea rax, [rel l2s_vars + 0x240]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the data stack (its next value),
-inline :asm ct-floor { lea rax, [rel l2s_vars + 0x248]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the bottom the code running sees,
-inline :asm ct-rp { lea rax, [rel l2s_vars + 0x250]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the return stack and the locals'
-inline :asm ct-lp { lea rax, [rel l2s_vars + 0x258]
-    sub r12, 8
-    mov [r12], rax
-} ;        # frames
-inline :asm cg-base { lea rax, [rel l2s_vars + 0x260]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the body being compiled: its
-inline :asm cg-n { lea rax, [rel l2s_vars + 0x268]
-    sub r12, 8
-    mov [r12], rax
-} ;         # operations and their number,
-inline :asm cg-nloc { lea rax, [rel l2s_vars + 0x270]
-    sub r12, 8
-    mov [r12], rax
-} ;      # its locals' names and the first of
-inline :asm cg-locfloor { lea rax, [rel l2s_vars + 0x278]
-    sub r12, 8
-    mov [r12], rax
-} ;  # them it sees, the cells of its
-inline :asm cg-slots { lea rax, [rel l2s_vars + 0x280]
-    sub r12, 8
-    mov [r12], rax
-} ;     # frame and the ones taken, a
-inline :asm cg-slot { lea rax, [rel l2s_vars + 0x288]
-    sub r12, 8
-    mov [r12], rax
-} ;      # macro's parameters (0: none),
-inline :asm cg-params { lea rax, [rel l2s_vars + 0x290]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cg-else { lea rax, [rel l2s_vars + 0x298]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the line of the else whose block
+inline :asm ct-free [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x238] } ;      # compile-time memory's next byte
+inline :asm ct-sp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x240] } ;        # the data stack (its next value),
+inline :asm ct-floor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x248] } ;     # the bottom the code running sees,
+inline :asm ct-rp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x250] } ;        # the return stack and the locals'
+inline :asm ct-lp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x258] } ;        # frames
+inline :asm cg-base [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x260] } ;      # the body being compiled: its
+inline :asm cg-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x268] } ;         # operations and their number,
+inline :asm cg-nloc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x270] } ;      # its locals' names and the first of
+inline :asm cg-locfloor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x278] } ;  # them it sees, the cells of its
+inline :asm cg-slots [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x280] } ;     # frame and the ones taken, a
+inline :asm cg-slot [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x288] } ;      # macro's parameters (0: none),
+inline :asm cg-params [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x290] } ;
+inline :asm cg-else [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x298] } ;      # the line of the else whose block
                                         # is read (-1: none),
-inline :asm cg-loop { lea rax, [rel l2s_vars + 0x2a0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the innermost loop (0 none, 1
-inline :asm cg-cont { lea rax, [rel l2s_vars + 0x2a8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # while or begin, 2 for), where its
-inline :asm cg-nfix { lea rax, [rel l2s_vars + 0x2b0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # continue goes and its breaks
-inline :asm cg-fixfloor { lea rax, [rel l2s_vars + 0x2b8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cg-nsegs { lea rax, [rel l2s_vars + 0x2c0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # a quotation's parts
-inline :asm ct-args { lea rax, [rel l2s_vars + 0x2c8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the running macro's arguments
-inline :asm ct-eb-n { lea rax, [rel l2s_vars + 0x2d0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the text emitted, not read yet,
-inline :asm ct-tb-n { lea rax, [rel l2s_vars + 0x2d8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # text being made, and the lines
-inline :asm ct-data-n { lea rax, [rel l2s_vars + 0x2e0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # for the output's data and bss
-inline :asm ct-bss-n { lea rax, [rel l2s_vars + 0x2e8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ct-gensym { lea rax, [rel l2s_vars + 0x2f0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # gensym's count
-inline :asm ct-eb-base { lea rax, [rel l2s_vars + 0x2f8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # where the running word's emitted
+inline :asm cg-loop [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2a0] } ;      # the innermost loop (0 none, 1
+inline :asm cg-cont [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2a8] } ;      # while or begin, 2 for), where its
+inline :asm cg-nfix [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2b0] } ;      # continue goes and its breaks
+inline :asm cg-fixfloor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2b8] } ;
+inline :asm cg-nsegs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2c0] } ;     # a quotation's parts
+inline :asm ct-args [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2c8] } ;      # the running macro's arguments
+inline :asm ct-eb-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2d0] } ;      # the text emitted, not read yet,
+inline :asm ct-tb-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2d8] } ;      # text being made, and the lines
+inline :asm ct-data-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2e0] } ;    # for the output's data and bss
+inline :asm ct-bss-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2e8] } ;
+inline :asm ct-gensym [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2f0] } ;    # gensym's count
+inline :asm ct-eb-base [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2f8] } ;   # where the running word's emitted
                                         # text starts
 
-inline :asm ct-heap { mov rax, [rel l2s_vars + 0x3118]
-    sub r12, 8
-    mov [r12], rax
-} ;      # values (256 MiB)
-inline :asm ct-stack { mov rax, [rel l2s_vars + 0x3120]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ct-rstack { mov rax, [rel l2s_vars + 0x3128]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ct-lstack { mov rax, [rel l2s_vars + 0x3130]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cg-tmp { mov rax, [rel l2s_vars + 0x3138]
-    sub r12, 8
-    mov [r12], rax
-} ;       # bodies being compiled
-inline :asm cg-locs { mov rax, [rel l2s_vars + 0x3140]
-    sub r12, 8
-    mov [r12], rax
-} ;      # locals: name, length, cell
-inline :asm cg-fixes { mov rax, [rel l2s_vars + 0x3148]
-    sub r12, 8
-    mov [r12], rax
-} ;     # breaks to patch
-inline :asm cg-segs { mov rax, [rel l2s_vars + 0x3150]
-    sub r12, 8
-    mov [r12], rax
-} ;      # quotations' parts: kind, value
-inline :asm ct-eb { mov rax, [rel l2s_vars + 0x3178]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ct-tb { mov rax, [rel l2s_vars + 0x3180]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ct-data { mov rax, [rel l2s_vars + 0x3188]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ct-bss { mov rax, [rel l2s_vars + 0x3190]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm ct-heap [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3118] } ;      # values (256 MiB)
+inline :asm ct-stack [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3120] } ;
+inline :asm ct-rstack [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3128] } ;
+inline :asm ct-lstack [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3130] } ;
+inline :asm cg-tmp [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3138] } ;       # bodies being compiled
+inline :asm cg-locs [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3140] } ;      # locals: name, length, cell
+inline :asm cg-fixes [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3148] } ;     # breaks to patch
+inline :asm cg-segs [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3150] } ;      # quotations' parts: kind, value
+inline :asm ct-eb [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3178] } ;
+inline :asm ct-tb [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3180] } ;
+inline :asm ct-data [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3188] } ;
+inline :asm ct-bss [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3190] } ;
 
 word ct-init
     ct-free ct-heap !
@@ -25836,179 +24063,59 @@ end
 # (ao: addresses): the place of a definition read from it is its
 # keyword's origin, as l2c's.
 
-inline :asm so-tab { lea rax, [rel l2s_vars + 0xe88]
-    sub r12, 8
-    mov [r12], rax
-} ;        # Syntax -> its records (65536 slots of 16 bytes)
-inline :asm so-ob { lea rax, [rel l2s_vars + 0xe90]
-    sub r12, 8
-    mov [r12], rax
-} ;         # records being made (o-max of them)
-inline :asm so-obn { lea rax, [rel l2s_vars + 0xe98]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm eo-tab { lea rax, [rel l2s_vars + 0xea0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # records of the text emitted
-inline :asm eo-n { lea rax, [rel l2s_vars + 0xea8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ao-tab { lea rax, [rel l2s_vars + 0xeb0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # records of the text read (by address)
-inline :asm ao-n { lea rax, [rel l2s_vars + 0xeb8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ao-lo { lea rax, [rel l2s_vars + 0x3928]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the addresses the records of the text read
-inline :asm ao-hi { lea rax, [rel l2s_vars + 0x3930]
-    sub r12, 8
-    mov [r12], rax
-} ;        # cover, from the lowest to past the highest
-inline :asm lh-seen { lea rax, [rel l2s_vars + 0x3938]
-    sub r12, 8
-    mov [r12], rax
-} ;      # sc-heads-begin's labels seen: each label's
-inline :asm lh-cap { lea rax, [rel l2s_vars + 0x3940]
-    sub r12, 8
-    mov [r12], rax
-} ;       # number of the scan that saw it last (cells,
-inline :asm lh-gen { lea rax, [rel l2s_vars + 0x3948]
-    sub r12, 8
-    mov [r12], rax
-} ;       # how many), the scan's number
-inline :asm sl-tab { lea rax, [rel l2s_vars + 0x3950]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the string literals by their bytes' hash: each
-inline :asm sl-cap { lea rax, [rel l2s_vars + 0x3958]
-    sub r12, 8
-    mov [r12], rax
-} ;       # slot a literal's number plus 1 (0: empty); the
-inline :asm sl-used { lea rax, [rel l2s_vars + 0x3960]
-    sub r12, 8
-    mov [r12], rax
-} ;      # slots, how many are taken
-inline :asm wp-tab { lea rax, [rel l2s_vars + 0x3968]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the entries compile-time code's &name pushed
-inline :asm wp-n { lea rax, [rel l2s_vars + 0x3970]
-    sub r12, 8
-    mov [r12], rax
-} ;         # (call and jmp run them), how
-inline :asm wp-cap { lea rax, [rel l2s_vars + 0x3978]
-    sub r12, 8
-    mov [r12], rax
-} ;       # many, the room
-inline :asm opt-given { lea rax, [rel l2s_vars + 0x4400]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the options given, by name (a list; see note-option)
-inline :asm opt-linkf { lea rax, [rel l2s_vars + 0x4408]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the first link file given (FILE.o, .a, .so), 0 for none
-inline :asm opt-olev { lea rax, [rel l2s_vars + 0x4410]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the last -O given, plus 1 (0: none)
-inline :asm ct-rtstr { lea rax, [rel l2s_vars + 0x43f8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # a string literal pushes its address and length,
+inline :asm so-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe88] } ;        # Syntax -> its records (65536 slots of 16 bytes)
+inline :asm so-ob [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe90] } ;         # records being made (o-max of them)
+inline :asm so-obn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe98] } ;
+inline :asm eo-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xea0] } ;        # records of the text emitted
+inline :asm eo-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xea8] } ;
+inline :asm ao-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xeb0] } ;        # records of the text read (by address)
+inline :asm ao-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xeb8] } ;
+inline :asm ao-lo [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3928] } ;        # the addresses the records of the text read
+inline :asm ao-hi [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3930] } ;        # cover, from the lowest to past the highest
+inline :asm lh-seen [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3938] } ;      # sc-heads-begin's labels seen: each label's
+inline :asm lh-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3940] } ;       # number of the scan that saw it last (cells,
+inline :asm lh-gen [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3948] } ;       # how many), the scan's number
+inline :asm sl-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3950] } ;       # the string literals by their bytes' hash: each
+inline :asm sl-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3958] } ;       # slot a literal's number plus 1 (0: empty); the
+inline :asm sl-used [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3960] } ;      # slots, how many are taken
+inline :asm wp-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3968] } ;       # the entries compile-time code's &name pushed
+inline :asm wp-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3970] } ;         # (call and jmp run them), how
+inline :asm wp-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3978] } ;       # many, the room
+inline :asm opt-given [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4400] } ;  # the options given, by name (a list; see note-option)
+inline :asm opt-linkf [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4408] } ;  # the first link file given (FILE.o, .a, .so), 0 for none
+inline :asm opt-olev [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4410] } ;   # the last -O given, plus 1 (0: none)
+inline :asm ct-rtstr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x43f8] } ;    # a string literal pushes its address and length,
                                         # as a program's (the REPL's input)
-inline :asm ct-tail { lea rax, [rel l2s_vars + 0x3980]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a jmp ran its word: the word that jumped ends
-inline :asm fx-rok { lea rax, [rel l2s_vars + 0x3988]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the effect read has an R: effect (fx-read, fx-rdecl)
-inline :asm fx-rkn { lea rax, [rel l2s_vars + 0x3990]
-    sub r12, 8
-    mov [r12], rax
-} ;      # that R: effect is known (not written with ...)
-inline :asm fx-rin { lea rax, [rel l2s_vars + 0x3998]
-    sub r12, 8
-    mov [r12], rax
-} ;      # its inputs: the caller's return stack cells it reaches
-inline :asm fx-rout { lea rax, [rel l2s_vars + 0x39a0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # its outputs
-inline :asm rs-net { lea rax, [rel l2s_vars + 0x39a8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the word being emitted's R: effect's net, which its returns' check allows
-inline :asm rsw-tab { lea rax, [rel l2s_vars + 0x39b0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the words emitted with a return stack check: entry, buffer, start, end (32 bytes each)
-inline :asm rsw-n { lea rax, [rel l2s_vars + 0x39b8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # how many
-inline :asm rsw-cap { lea rax, [rel l2s_vars + 0x39c0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # and room for how many
-inline :asm fx-rbt { lea rax, [rel l2s_vars + 0x39c8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the R: effect counted by the top input (fx-rin, fx-rout the rest)
-inline :asm fx-rq { lea rax, [rel l2s_vars + 0x4700]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the R: effect is `R: ?`: its callers are not checked past it
-inline :asm fx-tna { lea rax, [rel l2s_vars + 0x39d0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the name of the data stack's top input
-inline :asm fx-tnn { lea rax, [rel l2s_vars + 0x39d8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # (its length)
-inline :asm ro-on { lea rax, [rel l2s_vars + 0xec0]
-    sub r12, 8
-    mov [r12], rax
-} ;         # ct-render records origins: where the text
-inline :asm ro-tb { lea rax, [rel l2s_vars + 0xec8]
-    sub r12, 8
-    mov [r12], rax
-} ;         # being made starts, and where it goes in ct-eb
-inline :asm ro-eb { lea rax, [rel l2s_vars + 0xed0]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm ct-tail [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3980] } ;      # a jmp ran its word: the word that jumped ends
+inline :asm fx-rok [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3988] } ;      # the effect read has an R: effect (fx-read, fx-rdecl)
+inline :asm fx-rkn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3990] } ;      # that R: effect is known (not written with ...)
+inline :asm fx-rin [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3998] } ;      # its inputs: the caller's return stack cells it reaches
+inline :asm fx-rout [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x39a0] } ;      # its outputs
+inline :asm rs-net [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x39a8] } ;      # the word being emitted's R: effect's net, which its returns' check allows
+inline :asm rsw-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x39b0] } ;      # the words emitted with a return stack check: entry, buffer, start, end (32 bytes each)
+inline :asm rsw-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x39b8] } ;      # how many
+inline :asm rsw-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x39c0] } ;      # and room for how many
+inline :asm fx-rbt [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x39c8] } ;       # the R: effect counted by the top input (fx-rin, fx-rout the rest)
+inline :asm fx-rq [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4700] } ;        # the R: effect is `R: ?`: its callers are not checked past it
+inline :asm fx-tna [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x39d0] } ;       # the name of the data stack's top input
+inline :asm fx-tnn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x39d8] } ;       # (its length)
+inline :asm ro-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xec0] } ;         # ct-render records origins: where the text
+inline :asm ro-tb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xec8] } ;         # being made starts, and where it goes in ct-eb
+inline :asm ro-eb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xed0] } ;
 inline word o-max 65536 end
 
 #o-init [*] -> [*]
 # The tables made.
 word o-init
     so-tab @ if ret end
-    65536 16 * ct-alloc dup 65536 16 * 0 fill-bytes so-tab swap !
+    so-tab 65536 16 * zero-pages !
     o-max 32 * ct-alloc so-ob swap !
     o-max 32 * ct-alloc eo-tab swap !
     o-max 32 * ct-alloc ao-tab swap !
 end
 
-inline :asm so-cap { lea rax, [rel l2s_vars + 0x44e0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the slots of so-tab (0: 65536)
-inline :asm so-used { lea rax, [rel l2s_vars + 0x44e8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # and how many are taken
+inline :asm so-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x44e0] } ;      # the slots of so-tab (0: 65536)
+inline :asm so-used [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x44e8] } ;     # and how many are taken
 
 #so-slot [* | rec] -> [* | slot]
 # The hash slot of a Syntax (the table grown when half of it is taken).
@@ -26398,8 +24505,7 @@ end
 # Of the byte at addr on its line (from 1, in code points; 4097 at
 # most): the bytes back to the line's start that do not continue a UTF-8
 # character, counted.
-:asm col-raw {
-    mov rsi, [r12]
+:asm col-raw [* | addr:rsi] -> [* | column:rcx] {
     xor ecx, ecx
 .back:
     cmp rcx, 4096
@@ -26417,7 +24523,6 @@ end
     jmp .back
 .done:
     inc rcx
-    mov [r12], rcx
 } ;
 
 #bt-value [*] -> [* | payload]
@@ -26807,18 +24912,9 @@ end
 # 6 for, 7 with, 8 match), line and column, and whether it is an if that
 # continues the else-chain of the block under it; those of the body
 # compiled are above the floor.
-inline :asm ctb-tab { lea rax, [rel l2s_vars + 0x1e70]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ctb-n { lea rax, [rel l2s_vars + 0x1e78]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ctb-floor { lea rax, [rel l2s_vars + 0x1e80]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm ctb-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e70] } ;
+inline :asm ctb-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e78] } ;
+inline :asm ctb-floor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e80] } ;
 
 #ctb-push [* | kind] -> [*]
 # A block opens at the token.
@@ -27786,11 +25882,7 @@ global fe-list
 
 #fe-table [*] -> [* | table]
 # l2s's l2_word_table: the count, then (name, its length, its code).
-:asm fe-table {
-    lea rax, [rel l2_word_table]
-    sub r12, 8
-    mov [r12], rax
-} ;
+:asm fe-table [*] -> [* | table:rax] { lea rax, [rel l2_word_table] } ;
 
 #fe-find [*, addr | n] -> [* | code]
 # The code of l2s's word of that name (0: none).
@@ -27938,22 +26030,10 @@ end
 # the VM.  Native code may start threads that call such words: the VM runs
 # one context at a time, under a lock every native call lets go of.
 
-inline :asm ctx-cur { lea rax, [rel l2s_vars + 0x4300]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the context whose state is the VM's (0: the outermost)
-inline :asm ctx-outer { lea rax, [rel l2s_vars + 0x4308]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the outermost's record (its state while another's is in)
-inline :asm ctx-vacant { lea rax, [rel l2s_vars + 0x4310]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the VM holds no context's state (one finished)
-inline :asm ctx-entry-fn { lea rax, [rel l2s_vars + 0x4320]
-    sub r12, 8
-    mov [r12], rax
-} ; # &ctx-enter, for ct-native-stub
+inline :asm ctx-cur [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4300] } ;      # the context whose state is the VM's (0: the outermost)
+inline :asm ctx-outer [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4308] } ;    # the outermost's record (its state while another's is in)
+inline :asm ctx-vacant [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4310] } ;   # the VM holds no context's state (one finished)
+inline :asm ctx-entry-fn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4320] } ; # &ctx-enter, for ct-native-stub
 
 # A context's mapping: a guard page, its native stack (32 MiB), l2s's data
 # and return stacks (1 MiB each), the compile-time data, return and loop
@@ -27969,9 +26049,7 @@ inline word ctx-rec-at 0x2C01000 end
 
 #ctx-save [* | rec] -> [*]
 # The VM's state into the record.
-:asm ctx-save {
-    mov rdi, [r12]
-    add r12, 8
+:asm ctx-save [* | rec:rdi] -> [*] {
     mov rax, [rel l2s_vars + 0x240]
     mov [rdi + 16], rax
     mov rax, [rel l2s_vars + 0x248]
@@ -28004,9 +26082,7 @@ inline word ctx-rec-at 0x2C01000 end
 
 #ctx-load [* | rec] -> [*]
 # The record's state into the VM.
-:asm ctx-load {
-    mov rdi, [r12]
-    add r12, 8
+:asm ctx-load [* | rec:rdi] -> [*] {
     mov rax, [rdi + 16]
     mov [rel l2s_vars + 0x240], rax
     mov rax, [rdi + 24]
@@ -28134,13 +26210,10 @@ word ctx-cells-out
 end
 
 # The VM's lock: 0 free, 1 held, 2 held with threads waiting (futex).
-inline :asm ctx-lock-cell { lea rax, [rel l2s_vars + 0x4318]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm ctx-lock-cell [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4318] } ;
 
 #ct-vm-lock [*] -> [*]
-:asm ct-vm-lock {
+:asm ct-vm-lock [*] -> [*] {
     xor eax, eax
     mov ecx, 1
     lock cmpxchg [rel l2s_vars + 0x4318], rcx
@@ -28161,7 +26234,7 @@ inline :asm ctx-lock-cell { lea rax, [rel l2s_vars + 0x4318]
 } ;
 
 #ct-vm-unlock [*] -> [*]
-:asm ct-vm-unlock {
+:asm ct-vm-unlock [*] -> [*] {
     xor eax, eax
     xchg rax, [rel l2s_vars + 0x4318]
     cmp rax, 2
@@ -28308,10 +26381,7 @@ word ctx-native-call
     end
 end
 
-inline :asm cb-body-at { lea rax, [rel l2s_vars + 0x4330]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the output's obuf, on and a buffer for a callback's entry text
+inline :asm cb-body-at [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4330] } ;   # the output's obuf, on and a buffer for a callback's entry text
       # (cells 0x4330, 0x4338, 0x4340)
 
 #cb-text-begin [*] -> [*]
@@ -28392,10 +26462,7 @@ end
 # written by batch-text-ct), which hands those three to cth-syscall on a
 # stack of its own, one at a time.
 
-inline :asm cth-vars { lea rax, [rel l2s_vars + 0x4348]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the trap's lock, its stacks' block, the heap's next address and
+inline :asm cth-vars [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4348] } ;   # the trap's lock, its stacks' block, the heap's next address and
       # end, the free ranges (address, length: by address) and their count
       # (cells 0x4348 to 0x4370; 0x43a8: the process the heap is served in)
 
@@ -29014,23 +27081,11 @@ word seg-text
     end
 end
 
-inline :asm qs-src { lea rax, [rel l2s_vars + 0xee8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # where the run of a quotation's literal
-inline :asm qs-off { lea rax, [rel l2s_vars + 0xef0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # text being read starts in the source
+inline :asm qs-src [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xee8] } ;       # where the run of a quotation's literal
+inline :asm qs-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xef0] } ;       # text being read starts in the source
                                         # (0: not known) and in the text
-inline :asm qs-rn { lea rax, [rel l2s_vars + 0xfb0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the runs read (offset, source, length)
-inline :asm qs-runs { lea rax, [rel l2s_vars + 0x1100]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm qs-rn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xfb0] } ;        # the runs read (offset, source, length)
+inline :asm qs-runs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1100] } ;
 
 #qs-run-flush [* | end] -> [*]
 # The run read, to the text's offset end.
@@ -29662,14 +27717,8 @@ word ct-code
     end
 end
 
-inline :asm ct-failed { lea rax, [rel l2s_vars + 0x4518]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the bodies being compiled, the innermost last (256 cells; an
-inline :asm ct-failed-n { lea rax, [rel l2s_vars + 0x4520]
-    sub r12, 8
-    mov [r12], rax
-} ;  # error that ended one leaves it there: a body that failed)
+inline :asm ct-failed [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4518] } ;    # the bodies being compiled, the innermost last (256 cells; an
+inline :asm ct-failed-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4520] } ;  # error that ended one leaves it there: a body that failed)
 
 #ct-failed-add [* | rec] -> [*]
 word ct-failed-add
@@ -29729,10 +27778,7 @@ word ct-code-of
     end
 end
 
-inline :asm mute-fd { lea rax, [rel l2s_vars + 0x3628]
-    sub r12, 8
-    mov [r12], rax
-} ;   # stdout's copy (+1) while what a word reread prints is dropped
+inline :asm mute-fd [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3628] } ;   # stdout's copy (+1) while what a word reread prints is dropped
 
 #unmute [*] -> [*]
 # stdout back (see ct-code-of).
@@ -29847,267 +27893,78 @@ end
 # clause is its alternatives' number, their (elements, number) pairs and
 # the operation its failure goes to.
 
-inline :asm ct-bind-n { lea rax, [rel l2s_vars + 0x300]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the bindings in force,
-inline :asm ct-save-n { lea rax, [rel l2s_vars + 0x308]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the clauses entered,
-inline :asm mi-n { lea rax, [rel l2s_vars + 0x310]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the values the match read and
-inline :asm mi-done { lea rax, [rel l2s_vars + 0x318]
-    sub r12, 8
-    mov [r12], rax
-} ;      # whether the input ended there,
-inline :asm mt-floor { lea rax, [rel l2s_vars + 0x320]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the first binding the pattern sees,
-inline :asm cg-mdepth { lea rax, [rel l2s_vars + 0x328]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the matches the body being
-inline :asm cg-loopm { lea rax, [rel l2s_vars + 0x330]
-    sub r12, 8
-    mov [r12], rax
-} ;     # compiled is in (at its innermost
-inline :asm cg-mtop { lea rax, [rel l2s_vars + 0x338]
-    sub r12, 8
-    mov [r12], rax
-} ;      # loop), whether a [ may start a
-inline :asm cg-npat { lea rax, [rel l2s_vars + 0x340]
-    sub r12, 8
-    mov [r12], rax
-} ;      # clause, a pattern's tokens
-inline :asm in-rword { lea rax, [rel l2s_vars + 0x348]
-    sub r12, 8
-    mov [r12], rax
-} ;     # a word's body is compiled into
-inline :asm ct-taint { lea rax, [rel l2s_vars + 0x350]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the program; it uses a
-inline :asm taint-name { lea rax, [rel l2s_vars + 0x358]
-    sub r12, 8
-    mov [r12], rax
-} ;   # compile-only word (the first:
-inline :asm taint-len { lea rax, [rel l2s_vars + 0x360]
-    sub r12, 8
-    mov [r12], rax
-} ;    # its name, file and line)
-inline :asm taint-file { lea rax, [rel l2s_vars + 0x368]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm taint-line { lea rax, [rel l2s_vars + 0x370]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm taint-col { lea rax, [rel l2s_vars + 0x910]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lexscan { lea rax, [rel l2s_vars + 0x918]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm qerr { lea rax, [rel l2s_vars + 0xf00]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm tl-op { lea rax, [rel l2s_vars + 0xf10]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cimp-a { lea rax, [rel l2s_vars + 0xf18]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the last cimport's declarations: their
-inline :asm cimp-e { lea rax, [rel l2s_vars + 0xf20]
-    sub r12, 8
-    mov [r12], rax
-} ;       # text (start, end), its line's start in
-inline :asm cimp-ls { lea rax, [rel l2s_vars + 0xf28]
-    sub r12, 8
-    mov [r12], rax
-} ;      # its file, and the file
-inline :asm cimp-f { lea rax, [rel l2s_vars + 0xf30]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cimp-tab { lea rax, [rel l2s_vars + 0xf38]
-    sub r12, 8
-    mov [r12], rax
-} ;     # each cimport's (those four, 32 bytes)
-inline :asm cimp-n { lea rax, [rel l2s_vars + 0xf40]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ains-tab { lea rax, [rel l2s_vars + 0xf48]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the prefixes an import's alias put in its
-inline :asm ains-n { lea rax, [rel l2s_vars + 0xf50]
-    sub r12, 8
-    mov [r12], rax
-} ;       # text: address, length (16 bytes)        # the top-level form is compile-time code's op
-inline :asm mb-live { lea rax, [rel l2s_vars + 0xf08]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a macro's body being read: its depth + 1         # the error is a quotation's (the parse goes on)      # the file read ahead for its strings
-inline :asm ct-cstack { mov rax, [rel l2s_vars + 0x3370]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the compile-time words running (entries)
-inline :asm rec-term { lea rax, [rel l2s_vars + 0x920]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the retry limit a recovery reached (0: none)
-inline :asm ct-locs { mov rax, [rel l2s_vars + 0x3378]
-    sub r12, 8
-    mov [r12], rax
-} ;      # places of built-ins' calls in compiled
+inline :asm ct-bind-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x300] } ;    # the bindings in force,
+inline :asm ct-save-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x308] } ;    # the clauses entered,
+inline :asm mi-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x310] } ;         # the values the match read and
+inline :asm mi-done [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x318] } ;      # whether the input ended there,
+inline :asm mt-floor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x320] } ;     # the first binding the pattern sees,
+inline :asm cg-mdepth [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x328] } ;    # the matches the body being
+inline :asm cg-loopm [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x330] } ;     # compiled is in (at its innermost
+inline :asm cg-mtop [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x338] } ;      # loop), whether a [ may start a
+inline :asm cg-npat [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x340] } ;      # clause, a pattern's tokens
+inline :asm in-rword [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x348] } ;     # a word's body is compiled into
+inline :asm ct-taint [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x350] } ;     # the program; it uses a
+inline :asm taint-name [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x358] } ;   # compile-only word (the first:
+inline :asm taint-len [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x360] } ;    # its name, file and line)
+inline :asm taint-file [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x368] } ;
+inline :asm taint-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x370] } ;
+inline :asm taint-col [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x910] } ;
+inline :asm lexscan [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x918] } ;
+inline :asm qerr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf00] } ;
+inline :asm tl-op [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf10] } ;
+inline :asm cimp-a [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf18] } ;       # the last cimport's declarations: their
+inline :asm cimp-e [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf20] } ;       # text (start, end), its line's start in
+inline :asm cimp-ls [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf28] } ;      # its file, and the file
+inline :asm cimp-f [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf30] } ;
+inline :asm cimp-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf38] } ;     # each cimport's (those four, 32 bytes)
+inline :asm cimp-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf40] } ;
+inline :asm ains-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf48] } ;     # the prefixes an import's alias put in its
+inline :asm ains-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf50] } ;       # text: address, length (16 bytes)        # the top-level form is compile-time code's op
+inline :asm mb-live [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf08] } ;      # a macro's body being read: its depth + 1         # the error is a quotation's (the parse goes on)      # the file read ahead for its strings
+inline :asm ct-cstack [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3370] } ;    # the compile-time words running (entries)
+inline :asm rec-term [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x920] } ;     # the retry limit a recovery reached (0: none)
+inline :asm ct-locs [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3378] } ;      # places of built-ins' calls in compiled
                                         # compile-time code: file, line,
                                         # column, name, length (40 bytes)
-inline :asm ct-nlocs { lea rax, [rel l2s_vars + 0x928]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ct-op-loc { lea rax, [rel l2s_vars + 0x930]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the built-in running: its place (0: none)
-inline :asm ct-cfloor { lea rax, [rel l2s_vars + 0x938]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the words of ct-cstack the stack note shows
+inline :asm ct-nlocs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x928] } ;
+inline :asm ct-op-loc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x930] } ;    # the built-in running: its place (0: none)
+inline :asm ct-cfloor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x938] } ;    # the words of ct-cstack the stack note shows
                                         # from (handlers run on their own)
-inline :asm pend-n { lea rax, [rel l2s_vars + 0x940]
-    sub r12, 8
-    mov [r12], rax
-} ;       # an error being dispatched to handlers,
-inline :asm pend-term { lea rax, [rel l2s_vars + 0x948]
-    sub r12, 8
-    mov [r12], rax
-} ;    # as printed (pend-buf), and whether
-inline :asm pend-buf { mov rax, [rel l2s_vars + 0x32c8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the dispatch is terminal
-inline :asm cs-n { lea rax, [rel l2s_vars + 0x968]
-    sub r12, 8
-    mov [r12], rax
-} ;         # frames in ct-cstack: a word's entry, or a
+inline :asm pend-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x940] } ;       # an error being dispatched to handlers,
+inline :asm pend-term [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x948] } ;    # as printed (pend-buf), and whether
+inline :asm pend-buf [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32c8] } ;     # the dispatch is terminal
+inline :asm cs-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x968] } ;         # frames in ct-cstack: a word's entry, or a
                                         # built-in's place (with bit 62)
-inline :asm rec-done { lea rax, [rel l2s_vars + 0x950]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the error was dispatched to handlers
-inline :asm bi-depth { lea rax, [rel l2s_vars + 0x970]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the stack's depth as the built-in running began
-inline :asm dg-nostack { lea rax, [rel l2s_vars + 0x978]
-    sub r12, 8
-    mov [r12], rax
-} ;     # no compile-time stack note for the next error
-inline :asm dg-xa { lea rax, [rel l2s_vars + 0x980]
-    sub r12, 8
-    mov [r12], rax
-} ;        # a note after the context's for the next error (text, length)
-inline :asm dg-xn { lea rax, [rel l2s_vars + 0x988]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm pr-tok { lea rax, [rel l2s_vars + 0x990]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the last priority directive (token, length, line, file)
-inline :asm pr-len { lea rax, [rel l2s_vars + 0x998]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm pr-line { lea rax, [rel l2s_vars + 0x9a0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm pr-file { lea rax, [rel l2s_vars + 0x9a8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm dg-fa { lea rax, [rel l2s_vars + 0x9b0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the block note for the next error, when no block
-inline :asm dg-fn { lea rax, [rel l2s_vars + 0x9b8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the parser has open is its (text, length)
-inline :asm dg-pa { lea rax, [rel l2s_vars + 0x9c0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the next error's place is in this text, not
-inline :asm dg-pn { lea rax, [rel l2s_vars + 0x9c8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # a file: its name (alone, without notes)
-inline :asm rec-f { lea rax, [rel l2s_vars + 0x958]
-    sub r12, 8
-    mov [r12], rax
-} ;        # and its place (file, line; 0: the
-inline :asm rec-ln { lea rax, [rel l2s_vars + 0x960]
-    sub r12, 8
-    mov [r12], rax
-} ;       # token's)
-inline :asm irecs { mov rax, [rel l2s_vars + 0x3380]
-    sub r12, 8
-    mov [r12], rax
-} ;        # each word's first recursive inline call (as a taint)
-inline :asm wpos { mov rax, [rel l2s_vars + 0x3388]
-    sub r12, 8
-    mov [r12], rax
-} ;         # each depth's `with`: its line and column
-inline :asm lstp { mov rax, [rel l2s_vars + 0x3390]
-    sub r12, 8
-    mov [r12], rax
-} ;         # each list literal open: its line and column
-inline :asm taints { mov rax, [rel l2s_vars + 0x3368]
-    sub r12, 8
-    mov [r12], rax
-} ;       # each word's first compile-only word
+inline :asm rec-done [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x950] } ;      # the error was dispatched to handlers
+inline :asm bi-depth [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x970] } ;      # the stack's depth as the built-in running began
+inline :asm dg-nostack [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x978] } ;     # no compile-time stack note for the next error
+inline :asm dg-xa [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x980] } ;        # a note after the context's for the next error (text, length)
+inline :asm dg-xn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x988] } ;
+inline :asm pr-tok [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x990] } ;       # the last priority directive (token, length, line, file)
+inline :asm pr-len [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x998] } ;
+inline :asm pr-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x9a0] } ;
+inline :asm pr-file [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x9a8] } ;
+inline :asm dg-fa [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x9b0] } ;        # the block note for the next error, when no block
+inline :asm dg-fn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x9b8] } ;        # the parser has open is its (text, length)
+inline :asm dg-pa [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x9c0] } ;        # the next error's place is in this text, not
+inline :asm dg-pn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x9c8] } ;        # a file: its name (alone, without notes)
+inline :asm rec-f [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x958] } ;        # and its place (file, line; 0: the
+inline :asm rec-ln [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x960] } ;       # token's)
+inline :asm irecs [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3380] } ;        # each word's first recursive inline call (as a taint)
+inline :asm wpos [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3388] } ;         # each depth's `with`: its line and column
+inline :asm lstp [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3390] } ;         # each list literal open: its line and column
+inline :asm taints [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3368] } ;       # each word's first compile-only word
                                         # (48 bytes): name, length, file,
                                         # line, column, whether it has one
-inline :asm ct-pend-n { lea rax, [rel l2s_vars + 0x378]
-    sub r12, 8
-    mov [r12], rax
-} ;    # definitions compile-time code made,
-inline :asm ct-pend { mov rax, [rel l2s_vars + 0x3198]
-    sub r12, 8
-    mov [r12], rax
-} ;      # read at the next top-level form
+inline :asm ct-pend-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x378] } ;    # definitions compile-time code made,
+inline :asm ct-pend [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3198] } ;      # read at the next top-level form
 
-inline :asm ct-binds { mov rax, [rel l2s_vars + 0x3158]
-    sub r12, 8
-    mov [r12], rax
-} ;     # name, kind, payload (32 bytes)
-inline :asm ct-saves { mov rax, [rel l2s_vars + 0x3160]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the bindings before, the input's
+inline :asm ct-binds [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3158] } ;     # name, kind, payload (32 bytes)
+inline :asm ct-saves [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3160] } ;     # the bindings before, the input's
                                         # state after (64 bytes)
-inline :asm ct-mi { mov rax, [rel l2s_vars + 0x3168]
-    sub r12, 8
-    mov [r12], rax
-} ;        # a value, the input's state after
+inline :asm ct-mi [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3168] } ;        # a value, the input's state after
                                         # it (80 bytes)
-inline :asm cg-pat { mov rax, [rel l2s_vars + 0x3170]
-    sub r12, 8
-    mov [r12], rax
-} ;       # address, length
+inline :asm cg-pat [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3170] } ;       # address, length
 
 #lex-save [* | addr] -> [*]
 # The input's state (7 cells).
@@ -31221,10 +29078,7 @@ word pattern-alts
     end
 end
 
-inline :asm mk-last { lea rax, [rel l2s_vars + 0x3510]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the key of the pattern match-header read last
+inline :asm mk-last [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3510] } ;     # the key of the pattern match-header read last
 
 #mk-pat-key [* | k] -> [* | key]
 # The key of the pattern's k tokens (mk-duplicate's): '|' between its
@@ -31567,17 +29421,11 @@ word override-index
     end
 end
 
-inline :asm ovr-pend { lea rax, [rel l2s_vars + 0x3620]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the control words overridden with no word of the name (bits),
+inline :asm ovr-pend [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3620] } ;     # the control words overridden with no word of the name (bits),
         # and (the bits 16 up) those overridden by name: a definition made
         # after it is the override too, as l2c's (by name)
 
-inline :asm ovr-told { lea rax, [rel l2s_vars + 0x9d8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the control words whose override was told (bits)
+inline :asm ovr-told [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x9d8] } ;     # the control words whose override was told (bits)
 
 #override-notice [* | i] -> [*]
 # The override of the token's control word (the i-th) told, the first
@@ -32839,10 +30687,7 @@ word b-scope-on-exit
     end
 end
 
-inline :asm bo-names { lea rax, [rel l2s_vars + 0x3918]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the words ct-parser-register-block-opener named: a block (0: none
+inline :asm bo-names [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3918] } ;      # the words ct-parser-register-block-opener named: a block (0: none
          # yet) of a count, then (addr, len) pairs, 64 at most
 
 #bo-find [*, addr | n] -> [* | index]
@@ -32859,6 +30704,37 @@ word bo-find
             -1
         end
     end
+end
+
+#scan-word? [*] -> [* | flag]
+# The token may be one the scans ahead for an end look at (with-end-check's
+# and ct-word-ahead?'s): it starts and is as long as one of their words (a
+# bit for each length), or there are words of ct-parser-register-block-opener's.
+word scan-word?
+    bo-names @ if 1 ret end
+    tok-len @ 12 > if 0 ret end
+    tok @ c@
+        match
+            ['e'] => 0x58
+            ['i'] => 0x244
+            ['w'] => 0x30
+            ['f'] => 0x8
+            ['c'] => 0x11e0
+            ['l'] => 0x8
+            ['d'] => 0x20
+            ['m'] => 0x20
+            ['a'] => 0x820
+            ['b'] => 0x20
+            ['s'] => 0x40
+            ['p'] => 0x100
+            ['o'] => 0x100
+            [':'] => 0x10
+            ['['] => 0x2
+            [']'] => 0x2
+            ['`'] => 0x2
+            [_] => 0
+        end
+    tok-len @ shr 1 band
 end
 
 #block-opener? [*] -> [* | flag]
@@ -33956,10 +31832,7 @@ word rw-deep
     end
 end
 
-inline :asm rw-lp { lea rax, [rel l2s_vars + 0x630]
-    sub r12, 8
-    mov [r12], rax
-} ;   # loop detection's state (rw-lp-block)
+inline :asm rw-lp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x630] } ;   # loop detection's state (rw-lp-block)
 
 #rw-lp-block [*] -> [* | addr]
 # Loop detection's state (made once): each stage's window (48 bytes each:
@@ -34891,10 +32764,7 @@ word rw-freeze
     rw-freezing 0 !
 end
 
-inline :asm rw-freezing { lea rax, [rel l2s_vars + 0x37e0]
-    sub r12, 8
-    mov [r12], rax
-} ;  # a body compiled by rw-freeze
+inline :asm rw-freezing [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x37e0] } ;  # a body compiled by rw-freeze
 
 #rw-freeze-text [*, entry | rec] -> [*]
 # An inline word's body made the text the rules and hooks in force make of
@@ -35568,15 +33438,87 @@ end
 # reads it).
 word b-remaining remaining-count cpush-int end
 
+inline :asm rem-rec [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4ac0] } ;   # what remaining-count counted last (see rem-key)
+
+inline word REM_STEP 256 end
+inline word REM_MAX 65536 end
+
+inline :asm line-rec [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4ac8] } ;   # file-line-of's last answer: file, its text, the place, the line
+
+#rem-key [* | rec] -> [* | rec]
+# The record is of the reader's text, read as it reads now: src-end, file,
+# nseps, raw-bq and whether hooks are live, at 8 to 40 (else it is made
+# so, with nothing counted).  At 0 whether the count is whole, at 48 the
+# tokens counted, at 56 how many of them have their place kept, from 64 on:
+# each REM_STEP-th one's address and the tokens before it.
+word rem-key
+    let r in
+        r @ r 8 + @ src-end @ == and r 16 + @ file @ == and r 24 + @ nseps @ == and
+        r 32 + @ raw-bq @ == and r 40 + @ hooks-live? == and not if
+            r 0 ! r 8 + src-end @ ! r 16 + file @ ! r 24 + nseps @ !
+            r 32 + raw-bq @ ! r 40 + hooks-live? ! r 48 + 0 ! r 56 + 0 !
+        end
+        r
+    end
+end
+
+#rem-forget [*] -> [*]
+# Nothing counted (the text or how it is read changes), nor a line.
+word rem-forget
+    rem-rec @ dup if 8 + 0 ! else drop end
+    line-rec @ dup if 0 ! else drop end
+end
+
+#rem-find [* | rec] -> [* | k]
+# The first token with its place kept that is not before the reader.
+word rem-find
+    0 over 56 + @
+    let r lo hi in
+        while lo hi < do
+            lo hi + 1 shr
+            let m in
+                r 64 + m 16 * + @ cur @ < if m 1 + lo! else m hi! end
+            end
+        end
+        lo
+    end
+end
+
 #remaining-count [*] -> [* | n]
-# The tokens left in the input (none of them read).
+# The tokens left in the input (none of them read).  The ones of the text
+# itself are read once: the next count reads up to the first with its place
+# kept (a q( ) asks four times, and a count of all the text each time
+# took most of a big program's build).
 word remaining-count
     flush-direct
-    tok-count @ lex-state 0
-    with tc c e l d mf t n tl cnt in
+    rem-rec @ 0 == if rem-rec 64 REM_MAX 16 * + zero-pages ! end
+    tok-count @ lex-state 0 -1
+    with tc c e l d mf t n tl cnt k in
         begin
+            # (in the file's own text, which stays as it is)
+            mdepth @ mfloor @ == file @ 0 != and if src-end @ file @ 32 + @ == else 0 end if
+                k @ 0 < if rem-rec @ rem-key rem-find k swap ! end
+                rem-rec @
+                let r in
+                    r @ if
+                        while k @ r 56 + @ < if r 64 + k @ 16 * + @ cur @ < else 0 end do k k @ 1 + ! end
+                        k @ r 56 + @ < if r 64 + k @ 16 * + @ cur @ == else 0 end if
+                            cnt cnt @ r 48 + @ + r 72 + k @ 16 * + @ - !
+                            break
+                        end
+                    else
+                        # (this one counts them)
+                        r 48 + @ REM_STEP % 0 == r 56 + @ REM_MAX < and if
+                            r 64 + r 56 + @ 16 * + dup cur @ ! 8 + cnt @ !
+                            r 56 + dup @ 1 + !
+                        end
+                        r 48 + dup @ 1 + !
+                    end
+                end
+            end
             token
             tok-len @ 0 == if
+                rem-rec @ @ 0 == k @ 0 >= and if rem-rec @ 48 + cnt @ ! rem-rec @ 1 ! end
                 break
             end
             tok @ c@ '`' == tok-len @ 1 > and if
@@ -35594,80 +33536,26 @@ end
 # ct-parser-set-pos [* | pos] -> [* | old-pos]: l2s moves to the input's
 # end (where ct-parser-inject puts text, compiled after the input) and back
 
-inline :asm tail-quiet { lea rax, [rel l2s_vars + 0x9d0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the definitions compile-time code registered
+inline :asm tail-quiet [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x9d0] } ;   # the definitions compile-time code registered
                                         # are being compiled
 
-inline :asm popped-n { lea rax, [rel l2s_vars + 0x37f8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the compiler's blocks ct-control-pop took off (above ctl-n)
-inline :asm ctl-pend { lea rax, [rel l2s_vars + 0x3800]
-    sub r12, 8
-    mov [r12], rax
-} ;   # 1 + the ending a block taken off met, for the block it is in (0: none)
-inline :asm tw-split { lea rax, [rel l2s_vars + 0x3818]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the rewrite window's first token is a quotation's backtick
-inline :asm tw-orig { lea rax, [rel l2s_vars + 0x3820]
-    sub r12, 8
-    mov [r12], rax
-} ;   # (7 cells) the lexer after that quotation
-inline :asm cl-map { lea rax, [rel l2s_vars + 0x3808]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the frame whose close ops end places (0: none)
-inline :asm cl-i { lea rax, [rel l2s_vars + 0x3810]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the close op of it being placed
-inline :asm fe-rg { lea rax, [rel l2s_vars + 0x3860]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the texts of frontends' tokens: start, end, unit (24 bytes each)
-inline :asm fe-rgn { lea rax, [rel l2s_vars + 0x3868]
-    sub r12, 8
-    mov [r12], rax
-} ;   # how many
-inline :asm hk-chg { lea rax, [rel l2s_vars + 0x3870]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the rules change because the token hooks do (rw-hook-changed)
-inline :asm bq-open { lea rax, [rel l2s_vars + 0x3878]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the token is an unclosed quotation's backtick, for the hooks
-inline :asm bq-noalt { lea rax, [rel l2s_vars + 0x3880]
-    sub r12, 8
-    mov [r12], rax
-} ;   # an unclosed quotation is the error (no hook took its backtick)
-inline :asm tg-ent { lea rax, [rel l2s_vars + 0x3888]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the ct-parser-set-token-hook hook's entry in the hook chain
-inline :asm tg-id { lea rax, [rel l2s_vars + 0x3890]
-    sub r12, 8
-    mov [r12], rax
-} ;   # its id (its place among the packs' hooks)
-inline :asm tg-at { lea rax, [rel l2s_vars + 0x3898]
-    sub r12, 8
-    mov [r12], rax
-} ;   # its index in the chain being run (-1: none)
-inline :asm tg-bound { lea rax, [rel l2s_vars + 0x38a0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the definition the ct-parser-set-token-hook hook runs
-inline :asm hc-ent { lea rax, [rel l2s_vars + 0x38a8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the definition hook-call runs next (0: the name's)
-inline :asm ptr-reread { lea rax, [rel l2s_vars + 0x37e8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # an immediate word's address taken: read again as a runtime word
+inline :asm popped-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x37f8] } ;   # the compiler's blocks ct-control-pop took off (above ctl-n)
+inline :asm ctl-pend [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3800] } ;   # 1 + the ending a block taken off met, for the block it is in (0: none)
+inline :asm tw-split [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3818] } ;   # the rewrite window's first token is a quotation's backtick
+inline :asm tw-orig [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3820] } ;   # (7 cells) the lexer after that quotation
+inline :asm cl-map [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3808] } ;   # the frame whose close ops end places (0: none)
+inline :asm cl-i [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3810] } ;   # the close op of it being placed
+inline :asm fe-rg [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3860] } ;   # the texts of frontends' tokens: start, end, unit (24 bytes each)
+inline :asm fe-rgn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3868] } ;   # how many
+inline :asm hk-chg [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3870] } ;   # the rules change because the token hooks do (rw-hook-changed)
+inline :asm bq-open [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3878] } ;   # the token is an unclosed quotation's backtick, for the hooks
+inline :asm bq-noalt [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3880] } ;   # an unclosed quotation is the error (no hook took its backtick)
+inline :asm tg-ent [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3888] } ;   # the ct-parser-set-token-hook hook's entry in the hook chain
+inline :asm tg-id [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3890] } ;   # its id (its place among the packs' hooks)
+inline :asm tg-at [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3898] } ;   # its index in the chain being run (-1: none)
+inline :asm tg-bound [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x38a0] } ;   # the definition the ct-parser-set-token-hook hook runs
+inline :asm hc-ent [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x38a8] } ;   # the definition hook-call runs next (0: the name's)
+inline :asm ptr-reread [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x37e8] } ;   # an immediate word's address taken: read again as a runtime word
 
 #tail-add [*, addr | n] -> [*]
 # Text compiled after the input (see compile-tail).
@@ -35773,6 +33661,18 @@ word lib-reread-done
     end
 end
 
+#compile-late [*, addr | n] -> [*]
+# Text of compile-time code's read after the input, as the input's file's.
+word compile-late
+    let t n in
+        at-end 0 !
+        cur t ! src-end t n + ! lineno 1 ! file 0 files entry ! mfloor mdepth @ !
+        pl-base
+        compile-top
+        file 0 !
+    end
+end
+
 #compile-tail [*] -> [*]
 # The text compile-time code injected at the input's end, compiled
 # after the input.
@@ -35786,11 +33686,8 @@ word compile-tail
             tail t @ n @ copy-bytes
             tail t @ n @ rs-moved
             tr-tab @ if t @ 0 tr-add tr-n 0 ! end
-            tail-n 0 ! at-end 0 !
-            cur t @ ! src-end t @ n @ + ! lineno 1 ! file 0 files entry ! mfloor mdepth @ !
-            pl-base
-            compile-top
-            file 0 !
+            tail-n 0 !
+            t @ n @ compile-late
         end
     end
     tail-quiet swap !
@@ -36799,10 +34696,7 @@ word cpush-rtstr
     with a n in a @ cpush-int n @ cpush-int end
 end
 
-inline :asm ct-lsts { lea rax, [rel l2s_vars + 0x4530]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the list literals compile-time code has open: a block (their
+inline :asm ct-lsts [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4530] } ;      # the list literals compile-time code has open: a block (their
          # count, its room, then where each began on the stack), 0 before one
 
 #ct-run [*, code, fp | ip] -> [*]
@@ -37433,27 +35327,16 @@ end
 # from asm-data-base, where they keep their values from one call to the
 # next.
 
-inline :asm asm-code-base { mov rax, [rel l2s_vars + 0x3398]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm asm-code-base [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3398] } ;
 inline word asm-code-size 0x10000000 end
-inline :asm asm-data-base { mov rax, [rel l2s_vars + 0x33a0]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm asm-data-base [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x33a0] } ;
 inline word asm-data-size 0x40000000 end
 
 #has-text? [*, addr, n, sa | sn] -> [* | flag]
 # The text has sa sn in it (a scan for its first byte, then the rest
 # compared: the assembly is searched so, and a compare at each place,
 # slow to start, made that a part of a large program's build).
-:asm has-text? {
-    mov r9, [r12]
-    mov r8, [r12 + 8]
-    mov rcx, [r12 + 16]
-    mov rsi, [r12 + 24]
-    add r12, 24
+:asm has-text? [*, addr:rsi, n:rcx, sa:r8 | sn:r9] -> [* | flag:rax] {
     xor eax, eax
     test r9, r9
     jle .yes
@@ -37480,7 +35363,6 @@ inline word asm-data-size 0x40000000 end
 .yes:
     mov eax, 1
 .done:
-    mov [r12], rax
 }
 ;
 
@@ -38326,10 +36208,7 @@ word asm-line
     end
 end
 
-inline :asm asm-need-tab { lea rax, [rel l2s_vars + 0x4378]
-    sub r12, 8
-    mov [r12], rax
-} ;   # asm-need's results by body (1024 of: the body's record, the
+inline :asm asm-need-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4378] } ;   # asm-need's results by body (1024 of: the body's record, the
       # result, asm-plain?'s)
 
 #asm-need [* | entry] -> [* | n]
@@ -38382,10 +36261,7 @@ word asm-plain-text
     end
 end
 
-inline :asm sym-gen { lea rax, [rel l2s_vars + 0x4380]
-    sub r12, 8
-    mov [r12], rax
-} ;   # bumped by each sym-add; then rt-syms's (0x4388: the count it was at,
+inline :asm sym-gen [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4380] } ;   # bumped by each sym-add; then rt-syms's (0x4388: the count it was at,
       # 0x4390 to 0x43a0 the places)
 
 #rt-syms [*] -> [*, dstack, dstack_top | rstack_top]
@@ -39169,14 +37045,8 @@ end
 
 # The places of the names of definitions cloned or renamed (their names
 # new text): entry, the name's address in the source (16 bytes each)
-inline :asm na-tab { lea rax, [rel l2s_vars + 0xfe8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm na-n { lea rax, [rel l2s_vars + 0xff0]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm na-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xfe8] } ;
+inline :asm na-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xff0] } ;
 
 #name-at-add [*, entry | addr] -> [*]
 # The definition's name is at addr in the source.
@@ -39436,10 +37306,7 @@ word predeclare-now
     ct-calls ct-calls @ 1 - !
 end
 
-inline :asm pd-names { lea rax, [rel l2s_vars + 0xa50]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the names ct-definition-predeclare-all registered (a map, 0: none)
+inline :asm pd-names [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa50] } ;     # the names ct-definition-predeclare-all registered (a map, 0: none)
 
 #b-predeclare [*] -> [*]
 # Each word the input defines from here on (the ones defined already
@@ -40219,34 +38086,13 @@ word rec-progress
     dup "limit" 0 rec-chain-limit @ map-sput
 end
 
-inline :asm pl-f { lea rax, [rel l2s_vars + 0xc68]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the place of the error reported last:
-inline :asm pl-pa { lea rax, [rel l2s_vars + 0xc70]
-    sub r12, 8
-    mov [r12], rax
-} ;        # its file, the path given instead
-inline :asm pl-pn { lea rax, [rel l2s_vars + 0xc78]
-    sub r12, 8
-    mov [r12], rax
-} ;        # (0: none), its line, column and
-inline :asm pl-line { lea rax, [rel l2s_vars + 0xc80]
-    sub r12, 8
-    mov [r12], rax
-} ;      # length
-inline :asm pl-col { lea rax, [rel l2s_vars + 0xc88]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm pl-len { lea rax, [rel l2s_vars + 0xc90]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm pl-at { lea rax, [rel l2s_vars + 0xf58]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the place given by compile-time code
+inline :asm pl-f [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc68] } ;         # the place of the error reported last:
+inline :asm pl-pa [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc70] } ;        # its file, the path given instead
+inline :asm pl-pn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc78] } ;        # (0: none), its line, column and
+inline :asm pl-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc80] } ;      # length
+inline :asm pl-col [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc88] } ;
+inline :asm pl-len [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xc90] } ;
+inline :asm pl-at [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf58] } ;        # the place given by compile-time code
 
 #dec-of [*, addr | n] -> [* | value]
 # The decimal digits' value.
@@ -40375,14 +38221,8 @@ word diag-make
     end
 end
 
-inline :asm pend-da { lea rax, [rel l2s_vars + 0x9f0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the name an unknown word's report suggests
-inline :asm pend-dn { lea rax, [rel l2s_vars + 0x9f8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # one for (text, length; 0: none)
+inline :asm pend-da [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x9f0] } ;      # the name an unknown word's report suggests
+inline :asm pend-dn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x9f8] } ;      # one for (text, length; 0: none)
 
 #pend-make [*, msg, ca | cn] -> [*]
 # The error being dispatched, as it is printed if a handler
@@ -41577,6 +39417,8 @@ end
 # The file's path, absolute.
 word file-abs-path
     with f in
+        # (source a program.parsed handler added: its name)
+        f @ pg-added if f @ @ f @ 8 + @ ct-str ret end
         ct-tb-n @
         with s in
             f @ @ c@ '/' != if
@@ -41927,50 +39769,17 @@ end
 # 0: none).  A token's chain is its template's, then the frames of the
 # text it was read in (outermost first), as l2c's tokens keep theirs.
 
-inline :asm xr-tab { lea rax, [rel l2s_vars + 0x1ea0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the regions (by 4096)
-inline :asm xr-n { lea rax, [rel l2s_vars + 0x1ea8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # how many (numbered from 1)
-inline :asm xr-ct { lea rax, [rel l2s_vars + 0x1eb0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # a macro about to run: its entry and the token that
-inline :asm xr-ta { lea rax, [rel l2s_vars + 0x1eb8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # called it
-inline :asm xr-tn { lea rax, [rel l2s_vars + 0x1ec0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm hk-name { lea rax, [rel l2s_vars + 0x1ec8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # a token hook running (its name; 0: none) and its token
-inline :asm hk-ta { lea rax, [rel l2s_vars + 0x1ed0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm hk-tn { lea rax, [rel l2s_vars + 0x1ed8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm xr-pend { lea rax, [rel l2s_vars + 0x1ee0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the macro whose output ct-flush reads next (0: none)
-inline :asm xp-tab { lea rax, [rel l2s_vars + 0x1ee8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the outputs of macros a running macro's body ran, by their
-inline :asm xp-n { lea rax, [rel l2s_vars + 0x1ef0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # places in the text emitted (64 bytes each: start, end, entry,
+inline :asm xr-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ea0] } ;    # the regions (by 4096)
+inline :asm xr-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ea8] } ;    # how many (numbered from 1)
+inline :asm xr-ct [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1eb0] } ;    # a macro about to run: its entry and the token that
+inline :asm xr-ta [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1eb8] } ;    # called it
+inline :asm xr-tn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ec0] } ;
+inline :asm hk-name [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ec8] } ;    # a token hook running (its name; 0: none) and its token
+inline :asm hk-ta [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ed0] } ;
+inline :asm hk-tn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ed8] } ;
+inline :asm xr-pend [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ee0] } ;    # the macro whose output ct-flush reads next (0: none)
+inline :asm xp-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ee8] } ;    # the outputs of macros a running macro's body ran, by their
+inline :asm xp-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ef0] } ;    # places in the text emitted (64 bytes each: start, end, entry,
        # the token that called it, template, the text copied)
 
 #xr-at [* | n] -> [* | addr]
@@ -41978,7 +39787,7 @@ inline :asm xp-n { lea rax, [rel l2s_vars + 0x1ef0]
 word xr-at
     with n in
         xr-tab @ 0 == if
-            65536 8 * ct-alloc dup 65536 zero-cells xr-tab swap !
+            xr-tab 65536 8 * zero-pages !
         end
         n @ 12 shr 65536 >= if
             "l2s keeps at most 268435456 expansions" l2s-die
@@ -42550,14 +40359,8 @@ word def-origin
     end
 end
 
-inline :asm rs-regs { lea rax, [rel l2s_vars + 0xed8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the texts ct-definition-register-source read
-inline :asm rs-nregs { lea rax, [rel l2s_vars + 0xee0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # (start, length: 16 bytes each, 4096)
+inline :asm rs-regs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xed8] } ;       # the texts ct-definition-register-source read
+inline :asm rs-nregs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xee0] } ;      # (start, length: 16 bytes each, 4096)
 
 #rs-region-add [*, addr | n] -> [*]
 # A text ct-definition-register-source reads.
@@ -42606,14 +40409,8 @@ end
 
 # The text a body set by compile-time code is read again from (its
 # definition's events published at the change, as l2c's)
-inline :asm sb-pa { lea rax, [rel l2s_vars + 0xfb8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm sb-pe { lea rax, [rel l2s_vars + 0xfc0]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm sb-pa [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xfb8] } ;
+inline :asm sb-pe [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xfc0] } ;
 
 #rs-region [* | addr] -> [* | start]
 # start, or 0: the start of the text ct-definition-register-source
@@ -42689,43 +40486,16 @@ word b-def-get
     def-record 8 swap cpush 1 cpush-int
 end
 
-inline :asm ds-tab { lea rax, [rel l2s_vars + 0x1e10]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the declarations' places: entry, start, end (halloc'd)
-inline :asm ds-n { lea rax, [rel l2s_vars + 0x1e18]
-    sub r12, 8
-    mov [r12], rax
-} ;        # how many
-inline :asm ds-cap { lea rax, [rel l2s_vars + 0x1e20]
-    sub r12, 8
-    mov [r12], rax
-} ;      # and room for how many
-inline :asm ds-kw { lea rax, [rel l2s_vars + 0x1e28]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the keyword of the declaration being read
-inline :asm ds-end { lea rax, [rel l2s_vars + 0x1e30]
-    sub r12, 8
-    mov [r12], rax
-} ;      # and its end, when read before its entry is made
+inline :asm ds-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e10] } ;      # the declarations' places: entry, start, end (halloc'd)
+inline :asm ds-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e18] } ;        # how many
+inline :asm ds-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e20] } ;      # and room for how many
+inline :asm ds-kw [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e28] } ;       # the keyword of the declaration being read
+inline :asm ds-end [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e30] } ;      # and its end, when read before its entry is made
 
-inline :asm mt-tab { lea rax, [rel l2s_vars + 0x1e40]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the texts macros' expansions gave: start, end (halloc'd)
-inline :asm mt-n { lea rax, [rel l2s_vars + 0x1e48]
-    sub r12, 8
-    mov [r12], rax
-} ;        # how many
-inline :asm mt-cap { lea rax, [rel l2s_vars + 0x1e50]
-    sub r12, 8
-    mov [r12], rax
-} ;      # and room for how many
-inline :asm mt-on { lea rax, [rel l2s_vars + 0x1e58]
-    sub r12, 8
-    mov [r12], rax
-} ;       # what is emitted now is a macro's expansion
+inline :asm mt-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e40] } ;      # the texts macros' expansions gave: start, end (halloc'd)
+inline :asm mt-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e48] } ;        # how many
+inline :asm mt-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e50] } ;      # and room for how many
+inline :asm mt-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e58] } ;       # what is emitted now is a macro's expansion
 
 #mt-note [*, start | end] -> [*]
 # Text a macro's expansion gave, read as input.
@@ -42911,14 +40681,8 @@ word def-places
     end
 end
 
-inline :asm sbo-tab { lea rax, [rel l2s_vars + 0x1e60]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the places of definitions whose bodies were set: name, length, start, end
-inline :asm sbo-n { lea rax, [rel l2s_vars + 0x1e68]
-    sub r12, 8
-    mov [r12], rax
-} ;       # how many (4096 at most)
+inline :asm sbo-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e60] } ;     # the places of definitions whose bodies were set: name, length, start, end
+inline :asm sbo-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e68] } ;       # how many (4096 at most)
 
 #ds-copy [*, to | from] -> [*]
 # The places of from's definition noted as to's.
@@ -43501,11 +41265,11 @@ word pos-move
             q @ old @ remaining-count + == if
                 at-end 1 ! ret
             end
-            # (read ahead: its state there kept)
-            q @ pos-state if
+            # (read ahead; then its state there, kept)
+            q @ pos-ahead if
                 ret
             end
-            q @ pos-ahead if
+            q @ pos-state if
                 ret
             end
         end
@@ -43954,7 +41718,7 @@ word b-tokenizer-set-config
                         end
                     end
                 end
-                nseps cnt @ !
+                nseps cnt @ ! rem-forget
                 # (tried longest first: a stable sort)
                 seps sep-order cnt @ 8 * copy-bytes
                 1
@@ -45253,6 +43017,8 @@ word put-check-routines
         "__l2_text_end:" say
     end
     ssa-chk-stubs
+    # (what --check-memory's walk goes past: stdlib/memcheck.sl's _mc_chain)
+    mc-on? if "__l2_checks_end:" say end
 end
 
 #put-start-checks [*] -> [*]
@@ -45584,28 +43350,13 @@ word coded-entries
     end
 end
 
-inline :asm crash-rpos { lea rax, [rel l2s_vars + 0x40d8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # where each definition's -O3 register body's
+inline :asm crash-rpos [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x40d8] } ;      # where each definition's -O3 register body's
                                         # label (wr_) is (-1: none; by
                                         # entry; 0: none recorded)
-inline :asm crash-rcap { lea rax, [rel l2s_vars + 0x40e0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # its cells
-inline :asm lbl-ren { lea rax, [rel l2s_vars + 0x40e8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # l2s's label ids written with a suffix
-inline :asm lbl-ren-n { lea rax, [rel l2s_vars + 0x40f0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # (label-renamed?): how many, the room
-inline :asm lbl-ren-c { lea rax, [rel l2s_vars + 0x40f8]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm crash-rcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x40e0] } ;      # its cells
+inline :asm lbl-ren [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x40e8] } ;        # l2s's label ids written with a suffix
+inline :asm lbl-ren-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x40f0] } ;      # (label-renamed?): how many, the room
+inline :asm lbl-ren-c [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x40f8] } ;
 
 #crash-rpos! [*, entry | pos] -> [*]
 # The definition's register body's label at pos (--crash-handler: the
@@ -45808,10 +43559,7 @@ word put-db-bytes
     nl
 end
 
-inline :asm le-start { lea rax, [rel l2s_vars + 0x1e38]
-    sub r12, 8
-    mov [r12], rax
-} ;    # live-entries takes _start too (--source-embed's catalog)
+inline :asm le-start [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e38] } ;    # live-entries takes _start too (--source-embed's catalog)
 
 #live-entries [*] -> [*, arr | n]
 # The definitions in force (one of each name, not _start unless
@@ -47993,40 +45741,16 @@ word b-event-emit-object
     end
 end
 
-inline :asm ev-sb { lea rax, [rel l2s_vars + 0xf88]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the handler running: its subscription
-inline :asm ev-di { lea rax, [rel l2s_vars + 0xf90]
-    sub r12, 8
-    mov [r12], rax
-} ;        # (0: none), dispatch index and event's
-inline :asm ev-cna { lea rax, [rel l2s_vars + 0xf98]
-    sub r12, 8
-    mov [r12], rax
-} ;       # name
-inline :asm ev-cnn { lea rax, [rel l2s_vars + 0xfa0]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm ev-sb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf88] } ;        # the handler running: its subscription
+inline :asm ev-di [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf90] } ;        # (0: none), dispatch index and event's
+inline :asm ev-cna [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xf98] } ;       # name
+inline :asm ev-cnn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xfa0] } ;
 
-inline :asm ev-excl-n { lea rax, [rel l2s_vars + 0xfa8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the subscriptions a dispatch leaves out
-inline :asm ev-excl { lea rax, [rel l2s_vars + 0x1000]
-    sub r12, 8
-    mov [r12], rax
-} ;      # (their ids)
+inline :asm ev-excl-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xfa8] } ;    # the subscriptions a dispatch leaves out
+inline :asm ev-excl [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1000] } ;      # (their ids)
 
-inline :asm ev-run-n { lea rax, [rel l2s_vars + 0x33a8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the subscriptions whose handlers are running
-inline :asm ev-run { lea rax, [rel l2s_vars + 0x33b0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # (their ids, 32 at most)
+inline :asm ev-run-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x33a8] } ;    # the subscriptions whose handlers are running
+inline :asm ev-run [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x33b0] } ;      # (their ids, 32 at most)
 
 #ev-running? [* | sub] -> [* | flag]
 # The subscription's handler is running (it gets no ct.execute events of
@@ -48103,14 +45827,8 @@ word ev-context
     end
 end
 
-inline :asm ev-na { lea rax, [rel l2s_vars + 0x9e0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the note of a handler's failure (text, length)
-inline :asm ev-nn { lea rax, [rel l2s_vars + 0x9e8]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm ev-na [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x9e0] } ;        # the note of a handler's failure (text, length)
+inline :asm ev-nn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x9e8] } ;
 
 #ev-fail-note [*, name-addr, name-n, sub | index] -> [*]
 # The note of the handler's failure, made.
@@ -48306,14 +46024,20 @@ end
 #file-line-of [*, file | addr] -> [* | line]
 # The line of the byte in the file's text (from 1).
 word file-line-of
-    with f a in
-        1 f @ 40 + @
-        with l p in
-            while p @ a @ < do
-                p @ c@ '\n' == if l l @ 1 + ! end
-                p p @ 1 + !
+    line-rec @ 0 == if line-rec 32 zero-pages ! end
+    line-rec @
+    let f a r in
+        # (counted on from the last place asked for, when it is before this
+        # one in the same text)
+        1 f 40 + @
+        r @ f == r 8 + @ f 40 + @ == and r 16 + @ a <= and if 2drop r 24 + @ r 16 + @ end
+        let l p in
+            while p a < do
+                p c@ '\n' == if l 1 + l! end
+                p 1 + p!
             end
-            l @
+            r f ! r 8 + f 40 + @ ! r 16 + p ! r 24 + l !
+            l
         end
     end
 end
@@ -48689,70 +46413,25 @@ word tr-ct-rows
     end
 end
 
-inline :asm ct-reread { lea rax, [rel l2s_vars + 0x1708]
-    sub r12, 8
-    mov [r12], rax
-} ;    # a word's body read again to run it
-inline :asm xa-tab { lea rax, [rel l2s_vars + 0x1718]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the macro expansions under way
-inline :asm xa-n { lea rax, [rel l2s_vars + 0x1720]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm pp-empty { lea rax, [rel l2s_vars + 0x17a0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the root file has an import with no
+inline :asm ct-reread [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1708] } ;    # a word's body read again to run it
+inline :asm xa-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1718] } ;       # the macro expansions under way
+inline :asm xa-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1720] } ;
+inline :asm pp-empty [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x17a0] } ;     # the root file has an import with no
                                         # target
-inline :asm rs-sb { lea rax, [rel l2s_vars + 0x17a8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the entry whose body rs-check reads
-inline :asm pe-a { lea rax, [rel l2s_vars + 0x1798]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the end of the error's place (0: its
+inline :asm rs-sb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x17a8] } ;        # the entry whose body rs-check reads
+inline :asm pe-a [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1798] } ;         # the end of the error's place (0: its
                                         # length's)
-inline :asm cb-only { lea rax, [rel l2s_vars + 0x1790]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a callback's signature only read
-inline :asm asm-nt { lea rax, [rel l2s_vars + 0x1778]
-    sub r12, 8
-    mov [r12], rax
-} ;       # an :asm definition's name token
-inline :asm parse-done { lea rax, [rel l2s_vars + 0x1748]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the input read (the program emitted)
-inline :asm pd-tok { lea rax, [rel l2s_vars + 0x1750]
-    sub r12, 8
-    mov [r12], rax
-} ;       # its last token: addr, length, line, file
-inline :asm rg-tab { lea rax, [rel l2s_vars + 0x1738]
-    sub r12, 8
-    mov [r12], rax
-} ;       # definitions registered while others
-inline :asm rg-n { lea rax, [rel l2s_vars + 0x1740]
-    sub r12, 8
-    mov [r12], rax
-} ;         # were read: (entry, the other)
-inline :asm ev-cx { lea rax, [rel l2s_vars + 0x1730]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the words compile-time code ran when
+inline :asm cb-only [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1790] } ;      # a callback's signature only read
+inline :asm asm-nt [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1778] } ;       # an :asm definition's name token
+inline :asm parse-done [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1748] } ;   # the input read (the program emitted)
+inline :asm pd-tok [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1750] } ;       # its last token: addr, length, line, file
+inline :asm rg-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1738] } ;       # definitions registered while others
+inline :asm rg-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1740] } ;         # were read: (entry, the other)
+inline :asm ev-cx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1730] } ;        # the words compile-time code ran when
                                         # the event handler running began
-inline :asm pl-op { lea rax, [rel l2s_vars + 0x1728]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the error reported is at an op of
+inline :asm pl-op [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1728] } ;        # the error reported is at an op of
                                         # compile-time code
-inline :asm hk-frame { lea rax, [rel l2s_vars + 0x1710]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the expansion frame of a token hook
+inline :asm hk-frame [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1710] } ;     # the expansion frame of a token hook
                                         # running (0: none)
 
 #ct-exec-wanted? [*] -> [* | flag]
@@ -49302,10 +46981,7 @@ word ct-word-ahead?
     raw-bq 0 !
 end
 
-inline :asm wa-blocks { lea rax, [rel l2s_vars + 0x4528]
-    sub r12, 8
-    mov [r12], rax
-} ;    # ct-word-ahead-scan's blocks by depth: -2 when an elif there
+inline :asm wa-blocks [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4528] } ;    # ct-word-ahead-scan's blocks by depth: -2 when an elif there
 #        waits for its if, else -1 (4096 of 16 bytes)
 
 #wa-block [* | depth] -> [* | addr]
@@ -49333,6 +47009,7 @@ word ct-word-ahead-scan
             inq @ if
                 continue
             end
+            scan-word? not if seen 0 ! continue end
             "word" tok= ":asm" tok= or "macro" tok= or "const" tok= or "extern" tok= or
             "import" tok= or "inline" tok= or "struct" tok= or "cstruct" tok= or "cunion" tok= or
             "callback" tok= or "cimport" tok= or "priority" tok= or if
@@ -49513,6 +47190,7 @@ word ct-builtin-id
         ["ct-def-set-effect"] => 367 ["ct-defs-tagged"] => 368
         ["ct-parser-warning"] => 369 ["ct-parser-local-kind"] => 370
         ["ct-parser-collect-block"] => 371 ["ct-scope-on-exit"] => 372
+        ["ct-program-add-source"] => 401
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
@@ -49955,10 +47633,7 @@ word list-delete
     end
 end
 
-inline :asm vq-strict { lea rax, [rel l2s_vars + 0xff8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # tokens equal only from the same place
+inline :asm vq-strict [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xff8] } ;    # tokens equal only from the same place
 
 #val-eq? [*, ak, ap, bk | bp] -> [* | flag]
 # The values are equal, as l2c compares them in
@@ -50430,14 +48105,8 @@ end
 
 # The places of the tokens compile-time code injected (offset, 0, token,
 # length: 32 bytes each), from the text's start, until the text is read
-inline :asm tr-tab { lea rax, [rel l2s_vars + 0xfc8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm tr-n { lea rax, [rel l2s_vars + 0xfd0]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm tr-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xfc8] } ;
+inline :asm tr-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xfd0] } ;
 
 #tr-add [*, text | from] -> [*]
 # The places noted from from on are the text's, by address.
@@ -50555,6 +48224,7 @@ word add-builtins
         "ct-parser-register-block-opener ct-parser-remaining ct-parser-restore " pa @ pn @ l @ add-builtin-names
         "ct-parser-session-begin ct-parser-session-commit " pa @ pn @ l @ add-builtin-names
         "ct-parser-session-rollback ct-parser-set-pos ct-parser-set-token-hook " pa @ pn @ l @ add-builtin-names
+        "ct-program-add-source " pa @ pn @ l @ add-builtin-names
         "ct-parser-slice ct-parser-tail ct-parser-unregister-block-opener " pa @ pn @ l @ add-builtin-names
         "ct-recovery-get-restore-point ct-recovery-get-retry-limit ct-recovery-jump " pa @ pn @ l @ add-builtin-names
         "ct-recovery-list-restore-points ct-recovery-resume " pa @ pn @ l @ add-builtin-names
@@ -51551,10 +49221,7 @@ word builtin-run
     end
 end
 
-inline :asm ct-ms { lea rax, [rel l2s_vars + 0xe80]
-    sub r12, 8
-    mov [r12], rax
-} ;         # a macro's state before a change to it
+inline :asm ct-ms [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe80] } ;         # a macro's state before a change to it
 
 #macro-state [* | entry] -> [* | map]
 # A macro's parameters, body text and metadata.
@@ -52581,6 +50248,8 @@ word ct-builtin
         [357] => 4 b-def-read [358] => 5 b-def-read [359] => 6 b-def-read [360] => 7 b-def-read
         [361] => 0 b-def-write [362] => 1 b-def-write [363] => 2 b-def-write [364] => 3 b-def-write
         [365] => 4 b-def-write [366] => 5 b-def-write [367] => 6 b-def-write [368] => b-defs-tagged [369] => b-parser-warning
+        [401] => b-program-add-source
+       
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit
         [373] => b-kind-define [374] => b-kind-info
         [_] => "compile-time code: an unknown built-in" fail-tok
@@ -52748,7 +50417,7 @@ end
 word compile-text
     with a n na nn in
         nfiles @ files entry
-        dup na @ ! dup 8 + nn @ ! dup 16 + 0 ! dup 24 + 0 ! dup 48 + 0 ! dup 56 + 0 !
+        dup na @ ! dup 8 + nn @ ! dup 16 + 0 ! dup 24 + pg-file-rec @ ! dup 48 + 0 ! dup 56 + 0 !
         nfiles nfiles @ 1 + !
         # (a 0 before it: a column is counted from its own line's start, not
         # from the text before it, as a file's)
@@ -54478,14 +52147,8 @@ word compile-word
     last-entry @ publish
 end
 
-inline :asm embeds { lea rax, [rel l2s_vars + 0x4980]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the embedded files, the last first (see embed-add)
-inline :asm embeds-n { lea rax, [rel l2s_vars + 0x4988]
-    sub r12, 8
-    mov [r12], rax
-} ;    # how many
+inline :asm embeds [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4980] } ;      # the embedded files, the last first (see embed-add)
+inline :asm embeds-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4988] } ;    # how many
 
 #embed-add [*, addr, n | path] -> [* | k]
 # An embedded file's record (56 bytes): its bytes, their count, its path (a
@@ -55181,6 +52844,1028 @@ word effect=
     end
 end
 
+# ---- :asm words that declare their operands --------------------------------
+#
+# `:asm NAME [*, a:REG | b:REG] -> [* | c:REG] { BODY } ;` names the register
+# each value is in: the compiler writes the loads from the data stack before
+# the body and the stores after it, and the declaration is the word's stack
+# effect.  The inputs are read top first from their cells, and those the word
+# drops popped: one as soon as it is read (`mov REG, [r12]`, `add r12, 8`),
+# more after all the loads (`add r12, 16`); then the body; a word that leaves
+# more than it takes moves r12 down after the body; then the outputs are
+# stored, top first, but for one that is an input left in its own cell (its
+# name alone).  A record per word (ad-tab): the inputs and the
+# outputs top first, each a name and a register (-1: none; 0-15 the general
+# ones as x86 numbers them, 16-31 xmm0-15), a general register for each xmm
+# one in the code -O3 reads (the SSA form keeps values in general registers),
+# and the texts -O3 needs.
+
+inline :asm ad-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4a90] } ;        # the records (by entry, 0: none)
+inline :asm ad-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4a98] } ;        # ad-tab's entries
+inline :asm ad-cur [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4aa0] } ;        # the record of the :asm word being read (0: none)
+
+# A record: its inputs' and outputs' counts, the items (an input: name,
+# length, register, the general one -O3's text uses, its kind's text and
+# length (0: none); an output: the same but the kind after the input it is
+# kept in the cell of (-1: stored) and the input whose value it is (-1: a new
+# one)), the text -O3's SSA form reads (0: the word's), flags (1:
+# an xmm register, 2: a register entry wr_NAME written), the declaration's
+# text, wr_NAME's place in the output (-1: none), the body between the loads
+# and the stores (-O3's, with the general registers), the call of wr_NAME,
+# and -O3's record of a call (ssa-decl-ra: 0 not made, -1 none).
+inline word ad-nin 0 + end
+inline word ad-nout 8 + end
+inline word ad-in swap 16 + swap 48 * + end
+inline word ad-out swap 784 + swap 64 * + end
+inline word ad-ssa 1808 + end
+inline word ad-flags 1816 + end
+inline word ad-decl 1824 + end
+inline word ad-wrat 1832 + end
+inline word ad-mid 1840 + end
+inline word ad-wrl 1848 + end
+inline word ad-ra 1856 + end
+inline word ad-size 1864 end
+inline word ad-max 16 end
+
+#ad-rec [* | entry] -> [* | rec]
+# The entry's record (0: it declares no operands).
+word ad-rec
+    dict - 128 /
+    dup 0 < over ad-cap @ >= or ad-tab @ 0 == or if drop 0 ret end
+    8 * ad-tab @ + @
+end
+
+#ad-set [*, entry | rec] -> [*]
+word ad-set
+    with e r in
+        e @ dict - 128 /
+        with i in
+            i @ ad-cap @ >= if
+                i @ 1024 + ad-cap @ 2 * max
+                with c in
+                    ad-tab @ if ad-tab @ c @ 8 * hrealloc else c @ 8 * halloc end ad-tab swap !
+                    ad-tab @ ad-cap @ 8 * + c @ ad-cap @ - 8 * 0 fill-bytes
+                    ad-cap c @ !
+                end
+            end
+            ad-tab @ i @ 8 * + r @ !
+        end
+    end
+end
+
+#ad-reg [*, addr | n] -> [* | reg]
+# A register's number (above): -1 none, -2 one the compiler keeps (rsp,
+# rbp, r12, r13).
+word ad-reg
+    with a n in
+        n @ 4 >= n @ 5 <= and if a @ 3 "xmm" s= else 0 end if
+            a @ 3 + n @ 3 - ad-num
+            with v ok in
+                ok @ v @ 16 < and if v @ 16 + ret end
+            end
+            -1 ret
+        end
+        a @ n @
+        match
+            ["rax"] => 0 ["rcx"] => 1 ["rdx"] => 2 ["rbx"] => 3 ["rsi"] => 6 ["rdi"] => 7
+            ["r8"] => 8 ["r9"] => 9 ["r10"] => 10 ["r11"] => 11 ["r14"] => 14 ["r15"] => 15
+            ["rsp"] => -2 ["rbp"] => -2 ["r12"] => -2 ["r13"] => -2
+            [_] => -1
+        end
+    end
+end
+
+#ad-num [*, addr | n] -> [*, value | ok]
+# A decimal number, all of the text.
+word ad-num
+    with a n in
+        0 0
+        with v i in
+            n @ 0 == n @ 2 > or if 0 0 ret end
+            while i @ n @ < do
+                a @ i @ + c@ dup '0' < swap '9' > or if 0 0 ret end
+                v v @ 10 * a @ i @ + c@ '0' - + !
+                i i @ 1 + !
+            end
+            n @ 2 == a @ c@ '0' == and if 0 0 ret end
+            v @ 1
+        end
+    end
+end
+
+#ad-name [* | reg] -> [*, addr | n]
+word ad-name
+    dup 16 >= if
+        16 - "xmm0xmm1xmm2xmm3xmm4xmm5xmm6xmm7xmm8xmm9" drop
+        over 10 < if swap 4 * + 4 ret end
+        drop 10 - "xmm10xmm11xmm12xmm13xmm14xmm15" drop swap 5 * + 5 ret
+    end
+    dup 8 >= if
+        8 - "r8 r9 r10r11r12r13r14r15" drop swap 3 * + dup 2 + c@ ' ' == if 2 else 3 end ret
+    end
+    "raxrcxrdxrbxrsprbprsirdi" drop swap 3 * + 3
+end
+
+#ad-blanks [*] -> [*]
+# Past white space (newlines too) in the text read.
+word ad-blanks
+    while more if peek 33 < else 0 end do adv end
+end
+
+#ad-fail [*, msg-rec, at, len | line] -> (does not return)
+# An error at a place in the declaration.
+word ad-fail
+    with m a l ln in
+        tok a @ ! tok-len l @ 1 max ! tok-line ln @ !
+        m @ str-text fail-here
+    end
+end
+
+#ad-what [*, rec | name-item] -> [*]
+# "operand 'x' of :asm NAME" (to ct-tb).
+word ad-what
+    with r it in
+        "operand '" tb-append it @ @ it @ 8 + @ tb-append "' of ':asm " tb-append
+        asm-nt @ asm-nt 8 + @ tb-append "'" tb-append
+    end
+end
+
+#ad-reg-like? [*, addr | n] -> [* | flag]
+# A name written as a register is (eax, r8d, xmm20, ymm1, ...): never a kind.
+word ad-reg-like?
+    with a n in
+        a @ n @ ad-reg -1 != if 1 ret end
+        0
+        with g in
+            while g @ 16 < do
+                a @ n @ g @ ad-is-reg? if 1 ret end
+                g g @ 1 + !
+            end
+        end
+        a @ n @ + 1 - c@ dup '0' >= swap '9' <= and
+        n @ 1 > n @ 3 <= and a @ c@ 'r' == and n @ 3 > n @ 5 <= and if a @ 1 + 2 "mm" s= else 0 end or and
+    end
+end
+
+#ad-kind [*, addr, n, item | out] -> [*, addr | n]
+# The kind of an operand (what follows its name) kept in the item: KIND:REG,
+# or KIND alone; the register's text ("" for none, ":" for nothing after a :).
+word ad-kind
+    with a n it o in
+        a @ n @ + 1 - c@ ':' == if a @ n @ + 1 - 1 ret end
+        n @
+        while dup 0 > if dup a @ + 1 - c@ ':' != else 0 end do 1 - end
+        with k in
+            k @ 0 == if
+                # (one part: a register, or a kind)
+                a @ n @ ad-reg-like? if a @ n @ ret end
+                n @ 1 + k swap !
+            end
+            it @ o @ if 48 else 32 end +
+            dup a @ ! 8 + k @ 1 - !
+            a @ k @ + n @ k @ - 0 max
+        end
+    end
+end
+
+#ad-side [*, rec | out] -> [*]
+# One side of the declaration, from after its [ to past its ]: the items
+# (name:KIND:REG, the kind or the register or both left out: name:X is a
+# register when X names one, else a kind), in the text's order.
+word ad-side
+    with r o in
+        0 1
+        with cnt first in
+            begin
+                ad-blanks
+                more not if
+                    ct-tb-n @
+                    with s in
+                        "[parser-asm-invalid] the declaration of ':asm " tb-append asm-nt @ asm-nt 8 + @ tb-append
+                        "' has no ']'" tb-append
+                        s @ tb-take cur @ 1 lineno @ ad-fail
+                    end
+                end
+                peek ']' == if adv break end
+                cur @ lineno @
+                with ia il in
+                    while more if peek 32 > peek ',' != and peek '|' != and peek ']' != and else 0 end do adv end
+                    cur @ ia @ -
+                    with ilen in
+                        ilen @ 0 == if
+                            ct-tb-n @
+                            with s in
+                                "[parser-asm-invalid] expected an operand in the declaration of ':asm " tb-append
+                                asm-nt @ asm-nt 8 + @ tb-append "', got '" tb-append peek tb-byte "'" tb-append
+                                s @ tb-take ia @ 1 il @ ad-fail
+                            end
+                        end
+                        ia @ ilen @ "*" s= if
+                            first @ not if
+                                "[parser-asm-invalid] '*' (the cells below the operands) comes first in a side of the declaration" ct-str
+                                ia @ ilen @ il @ ad-fail
+                            end
+                        else ia @ ilen @ "..." has-text? if
+                            "[parser-asm-invalid] a declaration of operands has no '...': each operand is a cell" ct-str
+                            ia @ ilen @ il @ ad-fail
+                        else
+                            cnt @ ad-max >= if
+                                ct-tb-n @
+                                with s in
+                                    "[parser-asm-operand-count] ':asm " tb-append asm-nt @ asm-nt 8 + @ tb-append
+                                    "' declares more than 16 " tb-append o @ if "outputs" else "inputs" end tb-append
+                                    s @ tb-take ia @ ilen @ il @ ad-fail
+                                end
+                            end
+                            o @ if r @ cnt @ ad-out else r @ cnt @ ad-in end
+                            with it in
+                                0
+                                with c in
+                                    while c @ ilen @ < if ia @ c @ + c@ ':' != else 0 end do c c @ 1 + ! end
+                                    it @ ia @ ! it @ 8 + c @ ! it @ 16 + -1 ! it @ 24 + -1 !
+                                    o @ if it @ 32 + -1 ! it @ 40 + -1 ! end
+                                    c @ 0 == if
+                                        ct-tb-n @
+                                        with s in
+                                            "[parser-asm-invalid] an operand of ':asm " tb-append asm-nt @ asm-nt 8 + @ tb-append
+                                            "' has no name: write NAME:REG" tb-append
+                                            s @ tb-take ia @ ilen @ il @ ad-fail
+                                        end
+                                    end
+                                    c @ ilen @ < if
+                                        ia @ c @ + 1 + ilen @ c @ - 1 -
+                                        it @ o @ ad-kind
+                                        2dup ad-reg
+                                        with ra rn g in
+                                            rn @ 0 != g @ 0 < and if
+                                                ct-tb-n @
+                                                with s in
+                                                    g @ -2 == if
+                                                        "[parser-asm-operand-register] register '" tb-append ra @ rn @ tb-append "' of " tb-append
+                                                        r @ it @ ad-what
+                                                        " is the compiler's (rsp the native stack, rbp the frames of with, r12 the data stack, r13 the return stack)" tb-append
+                                                    else
+                                                        "[parser-asm-operand-register] unknown register '" tb-append ra @ rn @ tb-append "' for " tb-append
+                                                        r @ it @ ad-what
+                                                        " (an operand is NAME:KIND:REG, the kind or the register left out)" tb-append
+                                                    end
+                                                    s @ tb-take
+                                                end
+                                                "an operand's register is one of rax rbx rcx rdx rsi rdi r8 r9 r10 r11 r14 r15 xmm0-xmm15" help+
+                                                ra @ rn @ il @ ad-fail
+                                            end
+                                            rn @ 0 == if g -1 ! end
+                                            it @ 16 + g @ ! it @ 24 + g @ !
+                                            g @ 16 >= if r @ ad-flags dup @ 1 bor ! end
+                                        end
+                                    end
+                                end
+                            end
+                            cnt cnt @ 1 + !
+                        end end
+                        first 0 !
+                    end
+                end
+                ad-blanks
+                more if peek ',' == peek '|' == or else 0 end if adv end
+            again
+            o @ if r @ ad-nout else r @ ad-nin end cnt @ !
+        end
+    end
+end
+
+#ad-reverse [*, rec | out] -> [*]
+# A side's items top first.
+word ad-reverse
+    with r o in
+        o @ if r @ ad-nout @ 64 else r @ ad-nin @ 48 end
+        with n sz in
+            0
+            with i in
+                while i @ n @ 2 / < do
+                    o @ if r @ i @ ad-out r @ n @ 1 - i @ - ad-out else r @ i @ ad-in r @ n @ 1 - i @ - ad-in end
+                    with x y in
+                        sz @ 8 / for
+                            x @ r@ 1 - 8 * + y @ r@ 1 - 8 * +
+                            with p q in p @ @ q @ @ p @ swap ! q @ swap ! end
+                        end
+                    end
+                    i i @ 1 + !
+                end
+            end
+        end
+    end
+end
+
+#ad-input [*, rec, addr | n] -> [* | k]
+# The input of that name (-1: none).
+word ad-input
+    with r a n in
+        0
+        with k in
+            while k @ r @ ad-nin @ < do
+                r @ k @ ad-in dup @ swap 8 + @ a @ n @ s= if k @ ret end
+                k k @ 1 + !
+            end
+        end
+        -1
+    end
+end
+
+#ad-clash [*, rec, a, b | what] -> [*]
+# Two operands (items) in one register: an error.
+word ad-clash
+    with r a b w in
+        ct-tb-n @
+        with s in
+            "[parser-asm-operand-clash] " tb-append w @ str-text tb-append " '" tb-append a @ @ a @ 8 + @ tb-append
+            "' and '" tb-append b @ @ b @ 8 + @ tb-append "' of ':asm " tb-append asm-nt @ asm-nt 8 + @ tb-append
+            "' are both in " tb-append b @ 16 + @ ad-name tb-append
+            s @ tb-take
+        end
+        "give each its own register (an output that is an input's value unchanged is written by its name alone)" help+
+        b @ @ b @ 8 + @ tok-line @ ad-fail
+    end
+end
+
+#ad-check [* | rec] -> [*]
+# The declaration made whole: each output's register and where its value
+# comes from; the clashes and the outputs without a register errors.
+word ad-check
+    with r in
+        r @ ad-nin @ r @ ad-nout @ -
+        with d in
+            r @ ad-nin @ for
+                r @ ad-nin @ r@ -
+                with k in
+                    k @ for
+                        r @ k @ r@ - ad-in r @ k @ ad-in
+                        with a b in
+                            a @ @ a @ 8 + @ b @ @ b @ 8 + @ s= if
+                                ct-tb-n @
+                                with s in
+                                    "[parser-asm-operand-clash] two inputs of ':asm " tb-append asm-nt @ asm-nt 8 + @ tb-append
+                                    "' are named '" tb-append b @ @ b @ 8 + @ tb-append "'" tb-append
+                                    s @ tb-take
+                                end
+                                b @ @ b @ 8 + @ tok-line @ ad-fail
+                            end
+                            a @ 16 + @ 0 >= a @ 16 + @ b @ 16 + @ == and if r @ a @ b @ "inputs" ct-str ad-clash end
+                        end
+                    end
+                end
+            end
+            r @ ad-nout @ for
+                r @ ad-nout @ r@ -
+                with j in
+                    r @ j @ ad-out
+                    with it in
+                        r @ it @ @ it @ 8 + @ ad-input
+                        with k in
+                            k @ 0 >= if
+                                r @ k @ ad-in
+                                with ik in
+                                    it @ 16 + @ 0 < if
+                                        it @ 40 + k @ !
+                                        it @ 16 + ik @ 16 + @ ! it @ 24 + ik @ 24 + @ !
+                                        k @ d @ - j @ == if it @ 32 + k @ ! end
+                                    end
+                                end
+                            end
+                            it @ 16 + @ 0 < it @ 32 + @ 0 < and if
+                                ct-tb-n @
+                                with s in
+                                    "[parser-asm-operand-register] output '" tb-append it @ @ it @ 8 + @ tb-append
+                                    "' of ':asm " tb-append asm-nt @ asm-nt 8 + @ tb-append "' has no register" tb-append
+                                    k @ 0 >= if ": its input has none, and it is not left in that input's cell" tb-append end
+                                    it @ 56 + @ if
+                                        " ('" tb-append it @ 48 + @ it @ 56 + @ tb-append "' is not a register: it is read as its kind)" tb-append
+                                    end
+                                    s @ tb-take
+                                end
+                                "write NAME:REG (an input's value left in its cell is written by the input's name alone)" help+
+                                it @ @ it @ 8 + @ tok-line @ ad-fail
+                            end
+                        end
+                    end
+                end
+            end
+            # (two values stored from one register)
+            r @ ad-nout @ for
+                r @ ad-nout @ r@ -
+                with j in
+                    j @ for
+                        r @ j @ r@ - ad-out r @ j @ ad-out
+                        with a b in
+                            a @ 32 + @ 0 < b @ 32 + @ 0 < and a @ 16 + @ b @ 16 + @ == and
+                            a @ @ a @ 8 + @ b @ @ b @ 8 + @ s= not and if r @ a @ b @ "outputs" ct-str ad-clash end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#asm-decl-read [*] -> [*]
+# The declaration of an :asm word, from after its [ (the reader past it):
+# its record, ad-cur.
+word asm-decl-read
+    ad-size ct-alloc dup ad-size 0 fill-bytes
+    cur @ 1 -
+    with r st in
+        r @ ad-wrat -1 !
+        r @ 0 ad-side
+        ad-blanks
+        more if src-end @ cur @ - 2 >= if cur @ 2 "->" s= else 0 end else 0 end not if
+            "[parser-asm-invalid] expected '->' and the outputs after the inputs of the declaration" ct-str cur @ 1 lineno @ ad-fail
+        end
+        adv adv ad-blanks
+        more if peek '[' == else 0 end not if
+            "[parser-asm-invalid] expected '[' after '->' in the declaration" ct-str cur @ 1 lineno @ ad-fail
+        end
+        adv
+        r @ 1 ad-side
+        # (a return stack's effect after it, R: [...] -> [...] or R: ?, is
+        # the effect's)
+        cur @ lineno @
+        with sc sl in
+            ad-blanks
+            src-end @ cur @ - 2 >= if cur @ 2 "R:" s= else 0 end if
+                adv adv ad-blanks
+                more if peek '?' == else 0 end if
+                    adv
+                else
+                    2 for
+                        while more if peek ']' != else 0 end do adv end
+                        more if adv end
+                    end
+                end
+            else
+                cur sc @ ! lineno sl @ !
+            end
+        end
+        cur @ lineno @
+        with sc sl in
+            ad-blanks
+            src-end @ cur @ - 2 >= if cur @ 2 "||" s= else 0 end if
+                "[parser-asm-invalid] a declaration of operands has one set of outputs (no '||')" ct-str cur @ 2 lineno @ ad-fail
+            end
+            cur sc @ ! lineno sl @ !
+        end
+        r @ ad-decl st @ cur @ st @ - ct-str !
+        r @ 0 ad-reverse r @ 1 ad-reverse
+        r @ ad-check
+        ad-cur r @ !
+    end
+end
+
+#ad-pdec [* | n] -> [*]
+# A number in decimal, to the pool (n >= 0).
+word ad-pdec
+    dup 9 > if dup 10 / ad-pdec end
+    10 % '0' + pool-byte
+end
+
+#ad-cell [* | off] -> [*]
+# [r12] or [r12 + off], to the pool.
+word ad-cell
+    "[r12" pool-append
+    dup 0 > if " + " pool-append dup ad-pdec end drop
+    "]" pool-append
+end
+
+#ad-move [*, reg, off | store] -> [*]
+# A line to the pool: reg loaded from the cell at r12 + off (store: stored
+# to it).
+word ad-move
+    with g off st in
+        "    " pool-append
+        g @ 16 >= if "movq " else "mov " end pool-append
+        st @ if
+            off @ ad-cell ", " pool-append g @ ad-name pool-append
+        else
+            g @ ad-name pool-append ", " pool-append off @ ad-cell
+        end
+        '\n' pool-byte
+    end
+end
+
+#ad-r12 [* | n] -> [*]
+# add r12, n (n > 0) or sub r12, -n (n < 0), a line to the pool.
+word ad-r12
+    dup 0 > if "    add r12, " else "    sub r12, " end pool-append
+    dup 0 < if neg end ad-pdec '\n' pool-byte
+end
+
+#ad-code-line [*, start | end] -> [*, start' | end']
+# A body's line without its comment and the space around it.
+word ad-code-line
+    with s e in
+        s @
+        while dup e @ < if dup c@ ';' != else 0 end do 1 + end
+        s @ swap trim-span
+    end
+end
+
+#ad-line-at [*, p | e] -> [*, next, start | end]
+# The line at p: where the next starts, and its code (ad-code-line).
+word ad-line-at
+    with p e in
+        p @ e @ line-end
+        with q in
+            q @ 1 + e @ min p @ q @ ad-code-line
+        end
+    end
+end
+
+#ad-has? [*, start, end, addr | n] -> [* | flag]
+# The text has that one in it.
+word ad-has?
+    with s e a n in
+        s @ e @ s @ - a @ n @ has-text?
+    end
+end
+
+#ad-body-ok? [*, addr | n] -> [* | flag]
+# The body may be copied where the word is called, its operands in their
+# registers (-O3): no label, jump, ret, call or loop, nothing of the stacks'
+# or the frames' registers (rsp, r12, r13, rbp), at most 8 lines.
+word ad-body-ok?
+    with a n in
+        a @ n @ + a @ 0
+        with e p count in
+            while p @ e @ < do
+                p @ e @ ad-line-at
+                with nx s t in
+                    t @ s @ > if
+                        t @ 1 - c@ ':' == if 0 ret end
+                        s @ c@ dup 'j' == swap 'J' == or if 0 ret end
+                        s @ t @ ret-line? if 0 ret end
+                        t @ s @ - 4 >= if s @ 4 "call" s= s @ 4 "loop" s= or else 0 end if 0 ret end
+                        s @ t @ "rsp" ad-has? s @ t @ "esp" ad-has? or s @ t @ "r12" ad-has? or
+                        s @ t @ "r13" ad-has? or s @ t @ "rbp" ad-has? or s @ t @ "ebp" ad-has? or if 0 ret end
+                        count count @ 1 + !
+                        count @ 8 > if 0 ret end
+                    end
+                    p nx @ !
+                end
+            end
+        end
+        1
+    end
+end
+
+#ad-in-list? [*, addr, n, list | list-n] -> [* | flag]
+# The text is one of the list's words (each between two spaces).
+word ad-in-list?
+    with a n la ln in
+        ct-tb-n @
+        with s in
+            " " tb-append a @ n @ tb-append " " tb-append
+            s @ tb-take str-text
+            with ta tn in la @ ln @ ta @ tn @ has-text? end
+        end
+    end
+end
+
+#ad-is-reg? [*, addr, n | reg] -> [* | flag]
+# The text names the register, or a part of it (rax: eax, ax, al, ah too).
+word ad-is-reg?
+    with a n g in
+        g @ ad-name
+        with ra rn in
+            a @ n @ ra @ rn @ s= if 1 ret end
+            g @ 16 >= n @ 0 == or if 0 ret end
+            n @ 1 -
+            with last in
+                g @ 8 >= if
+                    a @ last @ ra @ rn @ s= last @ a @ + c@ dup 'd' == over 'w' == or swap 'b' == or and ret
+                end
+                # (ex x: eax, ax; xl: sil)
+                n @ 3 == a @ c@ 'e' == and if a @ 1 + 2 ra @ 1 + 2 s= ret end
+                n @ 2 == if a @ 2 ra @ 1 + 2 s= if 1 ret end end
+                n @ 3 == a @ 2 + c@ 'l' == and if a @ 2 ra @ 1 + 2 s= ret end
+                g @ 4 < n @ 2 == and if
+                    a @ c@ ra @ 1 + c@ == a @ 1 + c@ dup 'l' == swap 'h' == or and ret
+                end
+            end
+        end
+        0
+    end
+end
+
+#ad-changes? [*, addr, n | reg] -> [* | flag]
+# An instruction of the body writes the register: as its first operand, or
+# one that writes it without naming it.
+word ad-changes?
+    with a n g in
+        a @ n @ + a @
+        with e p in
+            while p @ e @ < do
+                p @ e @ ad-line-at
+                with nx s t in
+                    p nx @ !
+                    s @
+                    while dup t @ < if dup c@ 32 > else 0 end do 1 + end
+                    with q in
+                        # (its mnemonic, s to q; its first operand)
+                        q @
+                        while dup t @ < if dup c@ 33 < else 0 end do 1 + end
+                        dup
+                        while dup t @ < if dup c@ ',' != else 0 end do 1 + end
+                        trim-span over -
+                        with oa on in
+                            s @ q @ s @ -
+                            with ma mn in
+                                oa @ on @ g @ ad-is-reg?
+                                ma @ mn @ " cmp test push bt jmp call ucomisd ucomiss comisd comiss " ad-in-list? not and if 1 ret end
+                                g @ 0 == g @ 2 == or if
+                                    ma @ mn @ " mul div idiv cqo cdq cwd rdtsc cpuid " ad-in-list? if 1 ret end
+                                    ma @ mn @ "imul" s= s @ t @ "," ad-has? not and if 1 ret end
+                                end
+                                g @ 0 == if
+                                    ma @ mn @ " cdqe cwde cbw syscall cmpxchg lodsb lodsw lodsd lodsq in " ad-in-list? if 1 ret end
+                                end
+                                g @ 1 == g @ 11 == or if ma @ mn @ "syscall" s= if 1 ret end end
+                                g @ 1 == if ma @ mn @ " rep repe repne repz repnz loop cpuid " ad-in-list? if 1 ret end end
+                                g @ 6 == g @ 7 == or if
+                                    s @ t @ "movsb" ad-has? s @ t @ "movsq" ad-has? or s @ t @ "stosb" ad-has? or
+                                    s @ t @ "stosq" ad-has? or s @ t @ "cmpsb" ad-has? or s @ t @ "scasb" ad-has? or
+                                    s @ t @ "lods" ad-has? or if 1 ret end
+                                end
+                                ma @ mn @ " xchg xadd " ad-in-list? if
+                                    oa @ on @ + 1 + t @ trim-span over - g @ ad-is-reg? if 1 ret end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+#ad-check-kept [*, rec, addr | n] -> [*]
+# An output written by an input's name alone, stored in another cell, whose
+# register the body changes: an error.
+word ad-check-kept
+    with r a n in
+        0
+        with j in
+            while j @ r @ ad-nout @ < do
+                r @ j @ ad-out
+                with it in
+                    it @ 40 + @ 0 >= it @ 32 + @ 0 < and if a @ n @ it @ 16 + @ ad-changes? else 0 end if
+                        ct-tb-n @
+                        with s in
+                            "[parser-asm-operand-clash] output '" tb-append it @ @ it @ 8 + @ tb-append "' of ':asm " tb-append
+                            asm-nt @ asm-nt 8 + @ tb-append "' is its input's value unchanged, but the body changes " tb-append
+                            it @ 16 + @ ad-name tb-append
+                            s @ tb-take
+                        end
+                        "write NAME:REG for the register's value after the body" help+
+                        asm-nt @ asm-nt 8 + @ asm-nt 16 + @ ad-fail
+                    end
+                end
+                j j @ 1 + !
+            end
+        end
+    end
+end
+
+#ad-ret? [*, addr | n] -> [* | flag]
+# The body has a line that is ret.
+word ad-ret?
+    with a n in
+        a @ n @ + a @
+        with e p in
+            while p @ e @ < do
+                p @ e @ ad-line-at
+                with nx s t in
+                    t @ s @ > if s @ t @ ret-line? if 1 ret end end
+                    p nx @ !
+                end
+            end
+        end
+        0
+    end
+end
+
+#ad-stores [* | rec] -> [* | n]
+# How many outputs are stored (not inputs left in their cells).
+word ad-stores
+    with r in
+        0 0
+        with c j in
+            while j @ r @ ad-nout @ < do
+                r @ j @ ad-out 32 + @ 0 < if c c @ 1 + ! end
+                j j @ 1 + !
+            end
+            c @
+        end
+    end
+end
+
+#ad-body-to-pool [*, addr | n] -> [*]
+# The body's lines to the pool, each but the blank ones without the space
+# around it and indented (a label not).
+word ad-body-to-pool
+    with a n in
+        a @ n @ + a @
+        with e p in
+            while p @ e @ < do
+                p @ e @ line-end
+                with q in
+                    p @ q @ trim-span
+                    with s t in
+                        t @ s @ > if
+                            s @ c@ '.' == s @ t @ ad-code-line nip 1 - c@ ':' == or not if "    " pool-append end
+                            s @ t @ s @ - pool-append '\n' pool-byte
+                        end
+                    end
+                    p q @ 1 + !
+                end
+            end
+        end
+    end
+end
+
+#ad-lower [*, rec, addr | n] -> [*, addr | n]
+# The word's code: the loads, the body, the stores, in the pool.
+word ad-lower
+    pool-free @
+    with r a n start in
+        r @ ad-nin @ r @ ad-nout @ -
+        0 0
+        with d base k in
+            # (one input dropped: popped once it is read; more: after all the
+            # loads, at once)
+            while k @ r @ ad-nin @ < do
+                r @ k @ ad-in 16 + @ dup 0 >= if k @ base @ - 8 * 0 ad-move else drop end
+                k k @ 1 + !
+                k @ 1 == d @ 1 == and if 8 ad-r12 base 1 ! end
+            end
+            d @ 1 > if d @ 8 * ad-r12 end
+            a @ n @ ad-body-to-pool
+            d @ 0 < if d @ 8 * ad-r12 end
+            k 0 !
+            while k @ r @ ad-nout @ < do
+                r @ k @ ad-out
+                with it in
+                    it @ 32 + @ 0 < if it @ 16 + @ k @ 8 * 1 ad-move end
+                end
+                k k @ 1 + !
+            end
+        end
+        start @ pool-free @ start @ -
+    end
+end
+
+#ad-mention [* | reg] -> [*, addr, n, addr2 | n2]
+# How a general register shows in a body (rax as eax, ax, al too).
+word ad-mention
+    dup 0 == if drop "ax" "al" ret end
+    dup 1 == if drop "cx" "cl" ret end
+    dup 2 == if drop "dx" "dl" ret end
+    dup 6 == if drop "si" "si" ret end
+    dup 7 == if drop "di" "di" ret end
+    ad-name 2dup
+end
+
+#ad-free? [*, rec, addr, n | reg] -> [* | flag]
+# A general register -O3's text may give an xmm operand: no operand's and
+# not in the body.
+word ad-free?
+    with r a n g in
+        0
+        with i in
+            while i @ r @ ad-nin @ < do
+                r @ i @ ad-in 24 + @ g @ == if 0 ret end
+                i i @ 1 + !
+            end
+            i 0 !
+            while i @ r @ ad-nout @ < do
+                r @ i @ ad-out 24 + @ g @ == if 0 ret end
+                i i @ 1 + !
+            end
+        end
+        g @ ad-mention
+        with xa xn ya yn in
+            a @ n @ xa @ xn @ has-text? a @ n @ ya @ yn @ has-text? or not
+        end
+    end
+end
+
+#ad-pick [*, rec, addr | n] -> [* | reg]
+# The first free general register for an xmm operand (-1: none).
+word ad-pick
+    with r a n in
+        # (rax rcx rdx rsi rdi r8 r9 r10: not rbx or r14, which -O3's
+        # copies of :asm bodies leave alone)
+        0
+        with i in
+            while i @ 8 < do
+                i @ dup 3 >= if 3 + end
+                with g in
+                    r @ a @ n @ g @ ad-free? if g @ ret end
+                end
+                i i @ 1 + !
+            end
+        end
+        -1
+    end
+end
+
+#ad-gp [*, rec, addr | n] -> [* | ok]
+# The general registers of -O3's text (ad-mid): an xmm operand's one that
+# is free (0: not enough of them).
+word ad-gp
+    with r a n in
+        0
+        with i in
+            while i @ r @ ad-nin @ < do
+                r @ i @ ad-in
+                with it in
+                    it @ 16 + @ 16 >= if
+                        r @ a @ n @ ad-pick dup 0 < if drop 0 ret end
+                        it @ 24 + swap !
+                    end
+                end
+                i i @ 1 + !
+            end
+            i 0 !
+            while i @ r @ ad-nout @ < do
+                r @ i @ ad-out
+                with it in
+                    it @ 40 + @ 0 >= if
+                        it @ 24 + r @ it @ 40 + @ ad-in 24 + @ !
+                    else it @ 16 + @ 16 >= if
+                        r @ a @ n @ ad-pick dup 0 < if drop 0 ret end
+                        it @ 24 + swap !
+                    end end
+                end
+                i i @ 1 + !
+            end
+        end
+        1
+    end
+end
+
+#ad-mid-make [*, rec, addr | n] -> [* | str]
+# -O3's text of the body (a line each, without comments): the xmm inputs
+# moved from their general registers first, the xmm outputs to theirs after.
+word ad-mid-make
+    pool-free @
+    with r a n start in
+        0
+        with i in
+            while i @ r @ ad-nin @ < do
+                r @ i @ ad-in
+                with it in
+                    it @ 16 + @ 16 >= if
+                        "movq " pool-append it @ 16 + @ ad-name pool-append ", " pool-append
+                        it @ 24 + @ ad-name pool-append '\n' pool-byte
+                    end
+                end
+                i i @ 1 + !
+            end
+            a @ n @ + a @
+            with e p in
+                while p @ e @ < do
+                    p @ e @ ad-line-at
+                    with nx s t in
+                        t @ s @ > if s @ t @ s @ - pool-append '\n' pool-byte end
+                        p nx @ !
+                    end
+                end
+            end
+            i 0 !
+            while i @ r @ ad-nout @ < do
+                r @ i @ ad-out
+                with it in
+                    it @ 40 + @ 0 < it @ 16 + @ 16 >= and if
+                        "movq " pool-append it @ 24 + @ ad-name pool-append ", " pool-append
+                        it @ 16 + @ ad-name pool-append '\n' pool-byte
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        start @ pool-free @ start @ - ct-str
+        pool-free start @ !
+    end
+end
+
+#ad-wr? [*, entry | rec] -> [* | flag]
+# -O3 writes a register entry wr_NAME beside it: the SSA form on, a body
+# not copied where it is called, at most 6 inputs in registers and one new
+# value stored, nothing of the stacks' registers in the body.
+word ad-wr?
+    with e r in
+        ssa-on? not opt-leak @ or if 0 ret end
+        r @ ad-flags @ 8 band not r @ ad-flags @ 4 band or if 0 ret end
+        e @ 112 + @ 128 band if 0 ret end
+        e @ rc-asm-small? if 0 ret end
+        0 0
+        with c v in
+            while v @ r @ ad-nin @ < do
+                r @ v @ ad-in 16 + @ 0 >= if c c @ 1 + ! end
+                v v @ 1 + !
+            end
+            c @ 6 > if 0 ret end
+            c 0 ! v 0 !
+            while v @ r @ ad-nout @ < do
+                r @ v @ ad-out 40 + @ 0 < if c c @ 1 + ! end
+                v v @ 1 + !
+            end
+            c @ 1 > if 0 ret end
+        end
+        r @ ad-mid @ str-text
+        with a n in
+            a @ n @ "r12" has-text? a @ n @ "r13" has-text? or a @ n @ "rsp" has-text? or
+            a @ n @ "rbp" has-text? or a @ n @ "ebp" has-text? or a @ n @ "esp" has-text? or not
+        end
+    end
+end
+
+#ad-apply [*, entry, addr | n] -> [*, entry, addr' | n']
+# An :asm word that declares its operands: its body with the loads and the
+# stores (in the pool), its record kept.
+word ad-apply
+    ad-cur @
+    with e a n r in
+        # (the effect comment above it, when there is one, agrees)
+        e @ fx-read-comment
+        fx-ok @ if fx-in @ 0 >= fx-out @ 0 >= and else 0 end if
+            fx-in @ r @ ad-nin @ != fx-out @ r @ ad-nout @ != or if
+                ct-tb-n @
+                with s in
+                    "[parser-asm-operand-count] the declaration of ':asm " tb-append asm-nt @ asm-nt 8 + @ tb-append "' takes " tb-append
+                    r @ ad-nin @ tb-dec " and leaves " tb-append r @ ad-nout @ tb-dec ", its effect comment takes " tb-append
+                    fx-in @ tb-dec " and leaves " tb-append fx-out @ tb-dec
+                    s @ tb-take
+                end
+                "make the comment's effect and the declaration's agree (or drop the comment's: the declaration is the effect)" help+
+                asm-nt @ asm-nt 8 + @ asm-nt 16 + @ ad-fail
+            end
+        end
+        a @ n @ ad-ret? r @ ad-stores 0 > r @ ad-nin @ r @ ad-nout @ < or and if
+            ct-tb-n @
+            with s in
+                "[parser-asm-invalid] the body of ':asm " tb-append asm-nt @ asm-nt 8 + @ tb-append
+                "' has a ret: it would return before the stores of its outputs" tb-append
+                s @ tb-take
+            end
+            asm-nt @ asm-nt 8 + @ asm-nt 16 + @ ad-fail
+        end
+        r @ a @ n @ ad-check-kept
+        e @ r @ ad-set
+        a @ n @ ad-body-ok? if r @ ad-flags dup @ 4 bor ! end
+        r @ a @ n @ ad-gp if
+            r @ ad-flags dup @ 8 bor !
+            r @ ad-mid r @ a @ n @ ad-mid-make !
+        end
+        e @ r @ a @ n @ ad-lower
+    end
+end
+
+#ad-wr-emit [* | entry] -> [*]
+# -O3's register entry, wr_NAME, after the word's code (ad-wr?): its body
+# (ad-mid) with the inputs in their registers, the outputs left in theirs.
+word ad-wr-emit
+    dup ad-rec
+    with e r in
+        r @ 0 == if ret end
+        e @ r @ ad-wr? not if ret end
+        r @ ad-wrat on @ !
+        "wr_" type e @ @ e @ 8 + @ put-mangled
+        ct-tb-n @
+        with s in
+            "call " tb-append obuf @ r @ ad-wrat @ + on @ r @ ad-wrat @ - tb-append
+            r @ ad-wrl s @ tb-take !
+        end
+        ":" say
+        r @ ad-mid @ str-text
+        with a n in
+            a @ n @ + a @
+            with en p in
+                while p @ en @ < do
+                    p @ en @ line-end
+                    with q in
+                        p @ c@ '.' == q @ 1 - c@ ':' == or not if "    " type end
+                        p @ q @ p @ - say
+                        p q @ 1 + !
+                    end
+                end
+            end
+        end
+        "    ret" say
+        r @ ad-flags dup @ 2 bor !
+    end
+end
+
 #asm-effects [*] -> [*]
 # An :asm word's effect clause, ( effects NAME ... ), read to its ),
 # as l2c: string-io (string, strings, strings-io) is the one effect.
@@ -55325,7 +54010,12 @@ word compile-asm
     else
         drop
     end
+    ad-cur 0 !
     token
+    "[" tok= if
+        asm-decl-read
+        token
+    end
     "(" tok= if
         asm-effects
         token
@@ -55369,6 +54059,7 @@ word compile-asm
         2dup asm-body-log
         adv
     end
+    ad-cur @ if ad-apply end
     over over say-asm-lines
     with e a n in
         e @ 120 + a @ n @ ct-str !
@@ -55403,6 +54094,7 @@ word compile-asm
     end
     dup ds-kw @ tok @ tok-len @ + ds-note
     "    ret" say
+    dup ad-wr-emit
     rc-end
     "asm" wce-n swap ! wce-a swap !
     dup 1 pv-form
@@ -55639,10 +54331,7 @@ word tried+
     end
 end
 
-inline :asm imp-pc { lea rax, [rel l2s_vars + 0x1d00]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the position before an import
+inline :asm imp-pc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1d00] } ;        # the position before an import
 
 # The file is looked for next to the importing file, then as the path
 # says, then in stdlib/ (as l2c looks, but for -I and its own directory).
@@ -55837,22 +54526,10 @@ word ns-only-check
     ns-on 0 !
 end
 
-inline :asm imp-line { lea rax, [rel l2s_vars + 0xad0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the import being read: its line and
-inline :asm imp-col { lea rax, [rel l2s_vars + 0xad8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # column (bytes from 1), its target
-inline :asm imp-ta { lea rax, [rel l2s_vars + 0xae0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm imp-tn { lea rax, [rel l2s_vars + 0xae8]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm imp-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xad0] } ;     # the import being read: its line and
+inline :asm imp-col [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xad8] } ;      # column (bytes from 1), its target
+inline :asm imp-ta [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xae0] } ;
+inline :asm imp-tn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xae8] } ;
 
 #imported-file [* | fd] -> [* | file]
 # The file read before that is the one open.
@@ -56170,110 +54847,32 @@ end
 # with the real handle then.  Nothing of this runs while no modifier is
 # defined.
 
-inline :asm md-tab { lea rax, [rel l2s_vars + 0x4738]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the modifiers: name, handler (strings), places, kinds (32 bytes each)
-inline :asm md-n { lea rax, [rel l2s_vars + 0x4740]
-    sub r12, 8
-    mov [r12], rax
-} ;        # how many (none: the parser never looks)
-inline :asm md-end-line { lea rax, [rel l2s_vars + 0x4748]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the line of the last definition's end (or of a modifier after it)
-inline :asm md-end-file { lea rax, [rel l2s_vars + 0x4750]
-    sub r12, 8
-    mov [r12], rax
-} ;  # and its file
-inline :asm md-pend-n { lea rax, [rel l2s_vars + 0x4758]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the modifiers before the next definition
-inline :asm md-pend { lea rax, [rel l2s_vars + 0x4760]
-    sub r12, 8
-    mov [r12], rax
-} ;      # each: modifier, token, length, line, file (40 bytes; 64)
-inline :asm md-q { lea rax, [rel l2s_vars + 0x4768]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the changes waiting for it: modifier slot, op, 2 values (48 bytes; 1024)
-inline :asm md-q-n { lea rax, [rel l2s_vars + 0x4770]
-    sub r12, 8
-    mov [r12], rax
-} ;       # how many
-inline :asm md-inl { lea rax, [rel l2s_vars + 0x4778]
-    sub r12, 8
-    mov [r12], rax
-} ;       # inline asked for it: compiled as `inline word`
-inline :asm md-ctx { lea rax, [rel l2s_vars + 0x4780]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the handler running: modifier, token, length, line, file, place (48 bytes)
-inline :asm md-tags { lea rax, [rel l2s_vars + 0x47b0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the tags: entry, tag (a string), value (32 bytes each)
-inline :asm md-tags-n { lea rax, [rel l2s_vars + 0x47b8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # how many
-inline :asm md-tags-cap { lea rax, [rel l2s_vars + 0x47c0]
-    sub r12, 8
-    mov [r12], rax
-} ;  # and room for how many
-inline :asm md-bodies { lea rax, [rel l2s_vars + 0x47c8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the bodies modifiers gave: entry, text (16 bytes; 1024)
-inline :asm md-bodies-n { lea rax, [rel l2s_vars + 0x47d0]
-    sub r12, 8
-    mov [r12], rax
-} ;  # how many
-inline :asm md-redef { lea rax, [rel l2s_vars + 0x47d8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the definitions whose new bodies are read next: entry, where in ct-pend (16 bytes; 64)
-inline :asm md-pend-h { lea rax, [rel l2s_vars + 0x47e0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # its address: the handle of the definition not read yet
-inline :asm mu-err { lea rax, [rel l2s_vars + 0x47f0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # 1 when a must-use result dropped is an error (--check)
-inline :asm pz-stk { lea rax, [rel l2s_vars + 0x47f8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the cells pure folding runs a call on (4096)
-inline :asm pz-sp { lea rax, [rel l2s_vars + 0x4800]
-    sub r12, 8
-    mov [r12], rax
-} ;       # how many of them are used
-inline :asm pz-steps { lea rax, [rel l2s_vars + 0x4808]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the ops pure folding may still run
-inline :asm pz-depth { lea rax, [rel l2s_vars + 0x4810]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the calls it has nested
-inline :asm pz-frm { lea rax, [rel l2s_vars + 0x4818]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the cells of the locals pure folding makes (8192)
-inline :asm pz-fp { lea rax, [rel l2s_vars + 0x4820]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the index of the frame of its innermost locals
-inline :asm pz-ftop { lea rax, [rel l2s_vars + 0x4828]
-    sub r12, 8
-    mov [r12], rax
-} ;       # how many of the cells its frames use
-inline :asm md-redef-n { lea rax, [rel l2s_vars + 0x47e8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # how many
+inline :asm md-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4738] } ;      # the modifiers: name, handler (strings), places, kinds (32 bytes each)
+inline :asm md-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4740] } ;        # how many (none: the parser never looks)
+inline :asm md-end-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4748] } ;  # the line of the last definition's end (or of a modifier after it)
+inline :asm md-end-file [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4750] } ;  # and its file
+inline :asm md-pend-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4758] } ;    # the modifiers before the next definition
+inline :asm md-pend [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4760] } ;      # each: modifier, token, length, line, file (40 bytes; 64)
+inline :asm md-q [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4768] } ;         # the changes waiting for it: modifier slot, op, 2 values (48 bytes; 1024)
+inline :asm md-q-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4770] } ;       # how many
+inline :asm md-inl [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4778] } ;       # inline asked for it: compiled as `inline word`
+inline :asm md-ctx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4780] } ;       # the handler running: modifier, token, length, line, file, place (48 bytes)
+inline :asm md-tags [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x47b0] } ;      # the tags: entry, tag (a string), value (32 bytes each)
+inline :asm md-tags-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x47b8] } ;    # how many
+inline :asm md-tags-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x47c0] } ;  # and room for how many
+inline :asm md-bodies [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x47c8] } ;    # the bodies modifiers gave: entry, text (16 bytes; 1024)
+inline :asm md-bodies-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x47d0] } ;  # how many
+inline :asm md-redef [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x47d8] } ;     # the definitions whose new bodies are read next: entry, where in ct-pend (16 bytes; 64)
+inline :asm md-pend-h [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x47e0] } ;    # its address: the handle of the definition not read yet
+inline :asm mu-err [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x47f0] } ;       # 1 when a must-use result dropped is an error (--check)
+inline :asm pz-stk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x47f8] } ;       # the cells pure folding runs a call on (4096)
+inline :asm pz-sp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4800] } ;       # how many of them are used
+inline :asm pz-steps [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4808] } ;       # the ops pure folding may still run
+inline :asm pz-depth [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4810] } ;       # the calls it has nested
+inline :asm pz-frm [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4818] } ;       # the cells of the locals pure folding makes (8192)
+inline :asm pz-fp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4820] } ;       # the index of the frame of its innermost locals
+inline :asm pz-ftop [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4828] } ;       # how many of the cells its frames use
+inline :asm md-redef-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x47e8] } ;   # how many
 
 #md-find [*, addr | n] -> [* | rec]
 # The modifier of that name (0: none).
@@ -57713,86 +56312,26 @@ end
 # parser names its own: L_PREFIX_N, N its count of labels, which pv-lab
 # keeps as l2c's parser takes them (ct-label-new's too).
 
-inline :asm opt-prev { lea rax, [rel l2s_vars + 0x1800]
-    sub r12, 8
-    mov [r12], rax
-} ;     # --preview
-inline :asm pv-tr { lea rax, [rel l2s_vars + 0x1808]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the trace: its text (halloc'd), length
-inline :asm pv-trn { lea rax, [rel l2s_vars + 0x1810]
-    sub r12, 8
-    mov [r12], rax
-} ;       # and capacity
-inline :asm pv-trc { lea rax, [rel l2s_vars + 0x1818]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm pv-ev { lea rax, [rel l2s_vars + 0x1820]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the trace's events
-inline :asm pv-lab { lea rax, [rel l2s_vars + 0x1828]
-    sub r12, 8
-    mov [r12], rax
-} ;       # l2c's count of labels
-inline :asm pv-lm { lea rax, [rel l2s_vars + 0x1830]
-    sub r12, 8
-    mov [r12], rax
-} ;        # l2c's name of each label of l2s's (prefix
-inline :asm pv-lmc { lea rax, [rel l2s_vars + 0x1838]
-    sub r12, 8
-    mov [r12], rax
-} ;       # << 32 | count; 0: none), its cells
-inline :asm pv-side { lea rax, [rel l2s_vars + 0x1840]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the text of each op logged (a string
-inline :asm pv-sidec { lea rax, [rel l2s_vars + 0x1848]
-    sub r12, 8
-    mov [r12], rax
-} ;     # record; 0: the op's own), its cells
-inline :asm pv-pend { lea rax, [rel l2s_vars + 0x1850]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the text of the next op logged (0: none)
-inline :asm pv-fm { lea rax, [rel l2s_vars + 0x1858]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the definitions in l2c's order of its
-inline :asm pv-fmc { lea rax, [rel l2s_vars + 0x1860]
-    sub r12, 8
-    mov [r12], rax
-} ;       # forms (entry, 1 for :asm: two cells
-inline :asm pv-fmn { lea rax, [rel l2s_vars + 0x1868]
-    sub r12, 8
-    mov [r12], rax
-} ;       # each), its cells and their number
-inline :asm pv-snap { lea rax, [rel l2s_vars + 0x1870]
-    sub r12, 8
-    mov [r12], rax
-} ;      # set: ct-invoke keeps the compile-time
-inline :asm pv-after { lea rax, [rel l2s_vars + 0x1878]
-    sub r12, 8
-    mov [r12], rax
-} ;     # stack its word leaves (its text)
-inline :asm pv-fo { lea rax, [rel l2s_vars + 0x1880]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the names the root file defines
-inline :asm pv-foc { lea rax, [rel l2s_vars + 0x1888]
-    sub r12, 8
-    mov [r12], rax
-} ;       # (address, length), its cells and
-inline :asm pv-fon { lea rax, [rel l2s_vars + 0x1890]
-    sub r12, 8
-    mov [r12], rax
-} ;       # their number (-1: none, all shown)
-inline :asm pv-indef { lea rax, [rel l2s_vars + 0x1898]
-    sub r12, 8
-    mov [r12], rax
-} ;     # compile-time WORD is in a definition
+inline :asm opt-prev [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1800] } ;     # --preview
+inline :asm pv-tr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1808] } ;        # the trace: its text (halloc'd), length
+inline :asm pv-trn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1810] } ;       # and capacity
+inline :asm pv-trc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1818] } ;
+inline :asm pv-ev [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1820] } ;        # the trace's events
+inline :asm pv-lab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1828] } ;       # l2c's count of labels
+inline :asm pv-lm [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1830] } ;        # l2c's name of each label of l2s's (prefix
+inline :asm pv-lmc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1838] } ;       # << 32 | count; 0: none), its cells
+inline :asm pv-side [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1840] } ;      # the text of each op logged (a string
+inline :asm pv-sidec [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1848] } ;     # record; 0: the op's own), its cells
+inline :asm pv-pend [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1850] } ;      # the text of the next op logged (0: none)
+inline :asm pv-fm [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1858] } ;        # the definitions in l2c's order of its
+inline :asm pv-fmc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1860] } ;       # forms (entry, 1 for :asm: two cells
+inline :asm pv-fmn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1868] } ;       # each), its cells and their number
+inline :asm pv-snap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1870] } ;      # set: ct-invoke keeps the compile-time
+inline :asm pv-after [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1878] } ;     # stack its word leaves (its text)
+inline :asm pv-fo [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1880] } ;        # the names the root file defines
+inline :asm pv-foc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1888] } ;       # (address, length), its cells and
+inline :asm pv-fon [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1890] } ;       # their number (-1: none, all shown)
+inline :asm pv-indef [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1898] } ;     # compile-time WORD is in a definition
 
 #pv-ensure [*, var, cap | i] -> [*]
 # The array of cells at var (halloc'd) holds cell i, its new
@@ -57989,6 +56528,12 @@ word pv-local-text
     end
 end
 
+#local-wl [* | i] -> [*, addr | n]
+# The name the op of a with block's cell a name pushes (local i) has.
+word local-wl
+    locals entry dup 16 + @ wdepth @ swap - swap 24 + @ wl-name
+end
+
 #pv-here-text [* | start] -> [*]
 # The op of `here` (its text at start, up to a NUL), its text.
 word pv-here-text
@@ -58025,57 +56570,21 @@ end
 # digits (1 to 17) that read back as the same double, and ".0" after it
 # when it has no point or exponent.  The digits are the token's, rounded.
 
-inline :asm pv-dgb { lea rax, [rel l2s_vars + 0x18a0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the digits (halloc'd, 128 bytes)
+inline :asm pv-dgb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18a0] } ;       # the digits (halloc'd, 128 bytes)
 
-inline :asm pv-ctx { lea rax, [rel l2s_vars + 0x18a8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the body read as l2c's parser reads it (a
+inline :asm pv-ctx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18a8] } ;       # the body read as l2c's parser reads it (a
                                         # compile-time word's or a macro's, at its
                                         # definition): its labels counted, its ops' text kept
-inline :asm pv-cop { lea rax, [rel l2s_vars + 0x18b0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # that text (halloc'd), its length and
-inline :asm pv-copn { lea rax, [rel l2s_vars + 0x18b8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # capacity
-inline :asm pv-copc { lea rax, [rel l2s_vars + 0x18c0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm pv-cchain { lea rax, [rel l2s_vars + 0x18c8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the else being read: its chain's end label (+1)
-inline :asm pv-cb { lea rax, [rel l2s_vars + 0x18d0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the innermost loop of the body: its first and
-inline :asm pv-ce { lea rax, [rel l2s_vars + 0x18d8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # end labels, its kind (1 while, 2 begin, 3 for,
-inline :asm pv-ck { lea rax, [rel l2s_vars + 0x18e0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # 0 none) and the with blocks open around it
-inline :asm pv-cfb { lea rax, [rel l2s_vars + 0x18e8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # (above 8 bits), a for's break and continue
-inline :asm pv-cfc { lea rax, [rel l2s_vars + 0x18f0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # labels (-1: none yet)
-inline :asm pv-res { lea rax, [rel l2s_vars + 0x18f8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the if_end labels l2c takes for an else-chain
+inline :asm pv-cop [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18b0] } ;       # that text (halloc'd), its length and
+inline :asm pv-copn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18b8] } ;      # capacity
+inline :asm pv-copc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18c0] } ;
+inline :asm pv-cchain [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18c8] } ;    # the else being read: its chain's end label (+1)
+inline :asm pv-cb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18d0] } ;        # the innermost loop of the body: its first and
+inline :asm pv-ce [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18d8] } ;        # end labels, its kind (1 while, 2 begin, 3 for,
+inline :asm pv-ck [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18e0] } ;        # 0 none) and the with blocks open around it
+inline :asm pv-cfb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18e8] } ;       # (above 8 bits), a for's break and continue
+inline :asm pv-cfc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18f0] } ;       # labels (-1: none yet)
+inline :asm pv-res [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18f8] } ;       # the if_end labels l2c takes for an else-chain
                                         # split into blocks (the first's number, above 16
                                         # bits, and how many are left)
 
@@ -58099,10 +56608,7 @@ word pv-eager
     end
 end
 
-inline :asm pv-lg { lea rax, [rel l2s_vars + 0x1ef8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the ops of a compile-time word's body logged as l2c's parse
+inline :asm pv-lg [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ef8] } ;    # the ops of a compile-time word's body logged as l2c's parse
        # gives them (its stack effects checked as a definition's)
 
 #ct-eager-logged [* | rec] -> [* | text]
@@ -59438,10 +57944,7 @@ end
 # passes and its emission, and builds nothing.  l2s prints the ops it logs
 # for --preview (they are l2c's: its labels' names, its with frames' words).
 
-inline :asm opt-ir { lea rax, [rel l2s_vars + 0x22e8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # --emit-ir
+inline :asm opt-ir [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x22e8] } ;       # --emit-ir
 
 #tb-ir-escaped [*, addr | n] -> [*]
 # A string literal's text as --preview has it (\\, \" and \n
@@ -59611,10 +58114,7 @@ word tb-ir-loop
     end
 end
 
-inline :asm ir-keys { lea rax, [rel l2s_vars + 0x1cd8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # each definition's place for --emit-ir's order (by its index)
+inline :asm ir-keys [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1cd8] } ;      # each definition's place for --emit-ir's order (by its index)
 
 #ir-key [* | rec] -> [* | key]
 # A definition's place as l2c's (its line, then its column):
@@ -59644,14 +58144,8 @@ word ir-key
     end
 end
 
-inline :asm ir-cts { lea rax, [rel l2s_vars + 0x1ce0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the text of the ops of each word run in the compiler (by index)
-inline :asm opt-prev-asked { lea rax, [rel l2s_vars + 0x1ce8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # --preview given (--emit-ir takes the preview's records too)
+inline :asm ir-cts [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ce0] } ;      # the text of the ops of each word run in the compiler (by index)
+inline :asm opt-prev-asked [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ce8] } ;      # --preview given (--emit-ir takes the preview's records too)
 
 #ir-starts? [*, addr, n, prefix-addr | prefix-n] -> [* | flag]
 # The text starts with the prefix.
@@ -59849,16 +58343,10 @@ word ir-before?
     end
 end
 
-inline :asm ir-text { lea rax, [rel l2s_vars + 0x1cc8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # --emit-ir's text (address, length), printed once the
+inline :asm ir-text [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1cc8] } ;      # --emit-ir's text (address, length), printed once the
          # program's emission checks pass
 
-inline :asm ir-alt { lea rax, [rel l2s_vars + 0x4250]
-    sub r12, 8
-    mov [r12], rax
-} ;       # each definition's entry its place is taken from (by its index)
+inline :asm ir-alt [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4250] } ;       # each definition's entry its place is taken from (by its index)
 
 #ir-pe-of [* | entry] -> [* | entry]
 # The entry whose place a definition is listed at: the C function that
@@ -59967,14 +58455,8 @@ end
 
 # ---- --emit-tokens: the source file's tokens, as l2c's tokenizer reads them
 
-inline :asm et-line { lea rax, [rel l2s_vars + 0xa38]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the line of the place being read
-inline :asm et-start { lea rax, [rel l2s_vars + 0xa40]
-    sub r12, 8
-    mov [r12], rax
-} ;     # and the text's start
+inline :asm et-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa38] } ;      # the line of the place being read
+inline :asm et-start [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xa40] } ;     # and the text's start
 
 #emit-tokens [*, start | end] -> [*]
 # Each token of the text printed (LINE:COLUMN, a tab, the
@@ -60046,6 +58528,8 @@ word emit-tokens
                         else st @ 2 == if
                             a @ n @ "(" s= py @ not and if
                                 st 3 !
+                            elif a @ n @ "[" s= py @ not and if
+                                st 6 !
                             else hd @ if
                                 st 1 ! py a @ 1 + c@ 'p' == !
                             else
@@ -60054,6 +58538,13 @@ word emit-tokens
                                     inq @ if py @ not if st 5 ! end else st 4 ! end
                                 end
                             end end
+                        elif st @ 6 == if
+                            # (an :asm word's declaration of its operands)
+                            a @ n @ "(" s= if st 3 ! end
+                            a @ n @ "{" s= if
+                                st 0 !
+                                inq @ if py @ not if st 5 ! end else st 4 ! end
+                            end
                         else
                             a @ n @ ")" s= if st 2 ! end
                         end end end
@@ -60320,46 +58811,16 @@ end
 # text (a string), 80 its import depth (an import in a frontend's tokens:
 # one past its unit's).
 
-inline :asm fe-unit { lea rax, [rel l2s_vars + 0x3520]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the unit whose tokens are read (0: none)
-inline :asm fe-force { lea rax, [rel l2s_vars + 0x3528]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the unit the next file read is, without a header of its own
-inline :asm fe-calling { lea rax, [rel l2s_vars + 0x3530]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the unit whose entry runs
-inline :asm fe-raw { lea rax, [rel l2s_vars + 0x3538]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the input is a frontend's tokens
-inline :asm fe-ia { lea rax, [rel l2s_vars + 0x3540]
-    sub r12, 8
-    mov [r12], rax
-} ;       # a header's implementation path,
-inline :asm fe-in { lea rax, [rel l2s_vars + 0x3548]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm fe-ea { lea rax, [rel l2s_vars + 0x3550]
-    sub r12, 8
-    mov [r12], rax
-} ;       # its entry,
-inline :asm fe-en { lea rax, [rel l2s_vars + 0x3558]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm fe-hl { lea rax, [rel l2s_vars + 0x3560]
-    sub r12, 8
-    mov [r12], rax
-} ;       # its line and its width
-inline :asm fe-hw { lea rax, [rel l2s_vars + 0x3568]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm fe-unit [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3520] } ;     # the unit whose tokens are read (0: none)
+inline :asm fe-force [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3528] } ;    # the unit the next file read is, without a header of its own
+inline :asm fe-calling [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3530] } ;  # the unit whose entry runs
+inline :asm fe-raw [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3538] } ;      # the input is a frontend's tokens
+inline :asm fe-ia [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3540] } ;       # a header's implementation path,
+inline :asm fe-in [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3548] } ;
+inline :asm fe-ea [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3550] } ;       # its entry,
+inline :asm fe-en [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3558] } ;
+inline :asm fe-hl [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3560] } ;       # its line and its width
+inline :asm fe-hw [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3568] } ;
 
 #fe-die [*, msg-a, msg-n, file, line, column | width] -> (does not return)
 # An error the compilation ends at, as l2c's frontend errors: at the place
@@ -60851,6 +59312,7 @@ end
 # The file's text (from start to the free source space, the reader there),
 # compiled: its frontend's tokens when it has one.
 word compile-source
+    rem-forget
     fe-unit @ fe-raw @ fe-force @
     with f start ou oraw forced in
         fe-force 0 !
@@ -60883,7 +59345,7 @@ word compile-source
             fe-unit 0 ! fe-raw 0 !
             start @ src-free @ preprocess
         end
-        lex-prescan
+        src-plain? not if lex-prescan end
         # (the position is the text's start, then the input's after it)
         pl-base
         compile-top
@@ -61445,123 +59907,36 @@ end
 # definition's ops are kept by its entry's number (address and count, 16
 # bytes each).
 
-inline :asm rc-ops { lea rax, [rel l2s_vars + 0x2000]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the ops being made: their address,
-inline :asm rc-n { lea rax, [rel l2s_vars + 0x2008]
-    sub r12, 8
-    mov [r12], rax
-} ;        # count and capacity
-inline :asm rc-cap { lea rax, [rel l2s_vars + 0x2010]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rc-mark { lea rax, [rel l2s_vars + 0x2018]
-    sub r12, 8
-    mov [r12], rax
-} ;     # where the text not in an op yet starts
-inline :asm rc-cur { lea rax, [rel l2s_vars + 0x2020]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the definition being read (0: none)
-inline :asm rc-defs { lea rax, [rel l2s_vars + 0x2028]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the definitions' ops, and the table's
-inline :asm rc-dcap { lea rax, [rel l2s_vars + 0x2030]
-    sub r12, 8
-    mov [r12], rax
-} ;     # capacity (entries)
-inline :asm rc-slots { lea rax, [rel l2s_vars + 0x2038]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the slots: their address, count and
-inline :asm rc-ns { lea rax, [rel l2s_vars + 0x2040]
-    sub r12, 8
-    mov [r12], rax
-} ;       # capacity
-inline :asm rc-scap { lea rax, [rel l2s_vars + 0x2048]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rc-stk { lea rax, [rel l2s_vars + 0x2050]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the definitions whose reading another
-inline :asm rc-sp { lea rax, [rel l2s_vars + 0x2058]
-    sub r12, 8
-    mov [r12], rax
-} ;       # interrupted (40 bytes each), how many
-inline :asm rc-start { lea rax, [rel l2s_vars + 0x2060]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the top-level definition's text's start
-inline :asm rc-off { lea rax, [rel l2s_vars + 0x2068]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the ops are not made (code written)
-inline :asm rc-st { lea rax, [rel l2s_vars + 0x2070]
-    sub r12, 8
-    mov [r12], rax
-} ;       # ops 7 to 15 made (a plain build)
-inline :asm rc-mute { lea rax, [rel l2s_vars + 0x2078]
-    sub r12, 8
-    mov [r12], rax
-} ;     # no ops made (an inline word's text read again)
-inline :asm rc-sfx { lea rax, [rel l2s_vars + 0x2080]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the inline copy being written, plus 1 (0: none)
-inline :asm rc-inl { lea rax, [rel l2s_vars + 0x2088]
-    sub r12, 8
-    mov [r12], rax
-} ;      # inline copies written so far
-inline :asm rc-istk { lea rax, [rel l2s_vars + 0x2090]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the inline words being copied (64 at most),
-inline :asm rc-isp { lea rax, [rel l2s_vars + 0x2098]
-    sub r12, 8
-    mov [r12], rax
-} ;      # how many
-inline :asm rc-ep { lea rax, [rel l2s_vars + 0x20a0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the body being written: its ops,
-inline :asm rc-en { lea rax, [rel l2s_vars + 0x20a8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # their count,
-inline :asm rc-ei { lea rax, [rel l2s_vars + 0x20b0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the op being written
-inline :asm rc-dep { lea rax, [rel l2s_vars + 0x20b8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # inline copies around it
+inline :asm rc-ops [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2000] } ;      # the ops being made: their address,
+inline :asm rc-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2008] } ;        # count and capacity
+inline :asm rc-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2010] } ;
+inline :asm rc-mark [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2018] } ;     # where the text not in an op yet starts
+inline :asm rc-cur [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2020] } ;      # the definition being read (0: none)
+inline :asm rc-defs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2028] } ;     # the definitions' ops, and the table's
+inline :asm rc-dcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2030] } ;     # capacity (entries)
+inline :asm rc-slots [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2038] } ;    # the slots: their address, count and
+inline :asm rc-ns [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2040] } ;       # capacity
+inline :asm rc-scap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2048] } ;
+inline :asm rc-stk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2050] } ;      # the definitions whose reading another
+inline :asm rc-sp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2058] } ;       # interrupted (40 bytes each), how many
+inline :asm rc-start [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2060] } ;    # the top-level definition's text's start
+inline :asm rc-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2068] } ;      # the ops are not made (code written)
+inline :asm rc-st [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2070] } ;       # ops 7 to 15 made (a plain build)
+inline :asm rc-mute [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2078] } ;     # no ops made (an inline word's text read again)
+inline :asm rc-sfx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2080] } ;      # the inline copy being written, plus 1 (0: none)
+inline :asm rc-inl [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2088] } ;      # inline copies written so far
+inline :asm rc-istk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2090] } ;     # the inline words being copied (64 at most),
+inline :asm rc-isp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2098] } ;      # how many
+inline :asm rc-ep [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x20a0] } ;       # the body being written: its ops,
+inline :asm rc-en [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x20a8] } ;       # their count,
+inline :asm rc-ei [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x20b0] } ;       # the op being written
+inline :asm rc-dep [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x20b8] } ;      # inline copies around it
 
-inline :asm opt-noai { lea rax, [rel l2s_vars + 0x20d0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # --no-auto-inline
-inline :asm opt-noasm { lea rax, [rel l2s_vars + 0x20d8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # --no-asm-opt
-inline :asm opt-nodedup { lea rax, [rel l2s_vars + 0x20e0]
-    sub r12, 8
-    mov [r12], rax
-} ; # --no-string-dedup
-inline :asm rc-info { lea rax, [rel l2s_vars + 0x20e8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # what each :asm word's body is (by entry
-inline :asm rc-icap { lea rax, [rel l2s_vars + 0x20f0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # number, 8 bytes each), and the table's capacity
+inline :asm opt-noai [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x20d0] } ;    # --no-auto-inline
+inline :asm opt-noasm [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x20d8] } ;   # --no-asm-opt
+inline :asm opt-nodedup [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x20e0] } ; # --no-string-dedup
+inline :asm rc-info [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x20e8] } ;     # what each :asm word's body is (by entry
+inline :asm rc-icap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x20f0] } ;     # number, 8 bytes each), and the table's capacity
 
 #rc? [*] -> [* | flag]
 # A definition's text is being made into ops.
@@ -61956,10 +60331,7 @@ word rc-put
     end
 end
 
-inline :asm rc-fence { lea rax, [rel l2s_vars + 0x3648]
-    sub r12, 8
-    mov [r12], rax
-} ;    # a match's guard being read (see rc-put)
+inline :asm rc-fence [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3648] } ;    # a match's guard being read (see rc-put)
 
 #rc-last [*] -> [* | op]
 # op, or 0: the last op, when no text follows it.
@@ -62403,47 +60775,17 @@ end
 # Registers are numbers: rax rbx rcx rdx rsi rdi r8 r9 r10 r11.  At a loop
 # head the top cell is in r10 (8) and a for loop's counter in r9 (7).
 
-inline :asm sc-m { lea rax, [rel l2s_vars + 0x2300]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the cache's tables (the values, the registers held, the
+inline :asm sc-m [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2300] } ;     # the cache's tables (the values, the registers held, the
 # stack cell and frame slot each register holds, ...)
-inline :asm sc-act { lea rax, [rel l2s_vars + 0x2308]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the code is written through the cache
-inline :asm sc-base { lea rax, [rel l2s_vars + 0x2310]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the cells of the stack in memory consumed (r12 not moved yet)
-inline :asm sc-n { lea rax, [rel l2s_vars + 0x2318]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the values cached
-inline :asm sc-nh { lea rax, [rel l2s_vars + 0x2320]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the registers held (the operands of the op being written)
-inline :asm sc-rtop { lea rax, [rel l2s_vars + 0x2328]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the register holding [r13], or -1
-inline :asm sc-hp { lea rax, [rel l2s_vars + 0x2330]
-    sub r12, 8
-    mov [r12], rax
-} ;    # loop heads, the labels a later jump goes back to: their
-inline :asm sc-hn { lea rax, [rel l2s_vars + 0x2338]
-    sub r12, 8
-    mov [r12], rax
-} ;    # numbers (8 bytes each), how many, the room, and the first of
-inline :asm sc-hcap { lea rax, [rel l2s_vars + 0x2340]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the body being written (a word's, or an inline word's copy)
-inline :asm sc-hb { lea rax, [rel l2s_vars + 0x2348]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm sc-act [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2308] } ;   # the code is written through the cache
+inline :asm sc-base [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2310] } ;  # the cells of the stack in memory consumed (r12 not moved yet)
+inline :asm sc-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2318] } ;     # the values cached
+inline :asm sc-nh [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2320] } ;    # the registers held (the operands of the op being written)
+inline :asm sc-rtop [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2328] } ;  # the register holding [r13], or -1
+inline :asm sc-hp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2330] } ;    # loop heads, the labels a later jump goes back to: their
+inline :asm sc-hn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2338] } ;    # numbers (8 bytes each), how many, the room, and the first of
+inline :asm sc-hcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2340] } ;  # the body being written (a word's, or an inline word's copy)
+inline :asm sc-hb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2348] } ;
 
 # (the tables: the values at 0, 16 bytes each, 64 at most; the registers
 # held at 1024; at 1536 the stack cell each register holds unchanged; at
@@ -64088,10 +62430,7 @@ end
 # word's quot) called through its code, one with cells by the stdlib's
 # qcall (as a call of a word's address is)
 
-inline :asm qc-labels { lea rax, [rel l2s_vars + 0x17b8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the qcalls written in place, which number their labels
+inline :asm qc-labels [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x17b8] } ;    # the qcalls written in place, which number their labels
 
 #rc-qcall? [* | entry] -> [* | flag]
 # The stdlib's qcall, where calls are copied into their callers.
@@ -64171,10 +62510,7 @@ end
 # loaded; else the count is read and clamped to [0, 6].  The literals are
 # read back from the code written.
 
-inline :asm sys-labels { lea rax, [rel l2s_vars + 0x2388]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the clamped syscalls written, which number their labels
+inline :asm sys-labels [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2388] } ;    # the clamped syscalls written, which number their labels
 
 #out-line-at [* | end] -> [* | start]
 # The start of the line of the output that ends at end
@@ -64613,76 +62949,25 @@ end
 # peephole and the folding again while they change the body (8 rounds at
 # most).  L2_OPT_DISABLE names rules to leave out, as l2c's.
 
-inline :asm rc-nm { lea rax, [rel l2s_vars + 0x20f8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the names the rules name (id -> addr, length)
-inline :asm rc-pp { lea rax, [rel l2s_vars + 0x2100]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the word rule of a pair of names' ids
-inline :asm rc-rules { lea rax, [rel l2s_vars + 0x2108]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the word rules (48 bytes each)
-inline :asm rc-lrules { lea rax, [rel l2s_vars + 0x2110]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the literal rules (48 bytes each), how many:
-inline :asm rc-nlr { lea rax, [rel l2s_vars + 0x2118]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rc-use { lea rax, [rel l2s_vars + 0x2120]
-    sub r12, 8
-    mov [r12], rax
-} ;      # each name's word, when a rewrite may put it in
-inline :asm rc-ob { lea rax, [rel l2s_vars + 0x2128]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the ops a pass makes: address,
-inline :asm rc-on { lea rax, [rel l2s_vars + 0x2130]
-    sub r12, 8
-    mov [r12], rax
-} ;       # count, capacity
-inline :asm rc-ocap { lea rax, [rel l2s_vars + 0x2138]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rc-wp { lea rax, [rel l2s_vars + 0x2140]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the ops a pass reads: address,
-inline :asm rc-wn { lea rax, [rel l2s_vars + 0x2148]
-    sub r12, 8
-    mov [r12], rax
-} ;       # count, capacity
-inline :asm rc-wcap { lea rax, [rel l2s_vars + 0x2150]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm rc-unr { lea rax, [rel l2s_vars + 0x2158]
-    sub r12, 8
-    mov [r12], rax
-} ;      # loops unrolled so far
-inline :asm rc-lsfx { lea rax, [rel l2s_vars + 0x2160]
-    sub r12, 8
-    mov [r12], rax
-} ;     # a label of an unrolled copy: the label it copies
-inline :asm rc-lcap { lea rax, [rel l2s_vars + 0x2168]
-    sub r12, 8
-    mov [r12], rax
-} ;     # and the copy (by label, 16 bytes each), capacity
-inline :asm rc-off3 { lea rax, [rel l2s_vars + 0x2170]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the other rules off (bits: 1 rot rot rot,
+inline :asm rc-nm [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x20f8] } ;       # the names the rules name (id -> addr, length)
+inline :asm rc-pp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2100] } ;       # the word rule of a pair of names' ids
+inline :asm rc-rules [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2108] } ;    # the word rules (48 bytes each)
+inline :asm rc-lrules [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2110] } ;   # the literal rules (48 bytes each), how many:
+inline :asm rc-nlr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2118] } ;
+inline :asm rc-use [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2120] } ;      # each name's word, when a rewrite may put it in
+inline :asm rc-ob [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2128] } ;       # the ops a pass makes: address,
+inline :asm rc-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2130] } ;       # count, capacity
+inline :asm rc-ocap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2138] } ;
+inline :asm rc-wp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2140] } ;       # the ops a pass reads: address,
+inline :asm rc-wn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2148] } ;       # count, capacity
+inline :asm rc-wcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2150] } ;
+inline :asm rc-unr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2158] } ;      # loops unrolled so far
+inline :asm rc-lsfx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2160] } ;     # a label of an unrolled copy: the label it copies
+inline :asm rc-lcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2168] } ;     # and the copy (by label, 16 bytes each), capacity
+inline :asm rc-off3 [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2170] } ;     # the other rules off (bits: 1 rot rot rot,
 # 2 lit dup, 4 lit drop, 8 lit lit 2drop, 16 lit lit swap, 32 2^n *, 64
 # dead ops after jump, 128 and-branch)
-inline :asm rc-chg { lea rax, [rel l2s_vars + 0x2178]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a pass changed the body
+inline :asm rc-chg [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2178] } ;      # a pass changed the body
 
 # The names: an id each, from 1.
 word rc-names
@@ -65210,8 +63495,7 @@ end
 #rc-refs [* | label] -> [* | count]
 # The jumps (and jumps when 0) to it, in the ops a pass reads (rc-wp,
 # rc-wn).
-:asm rc-refs {
-    mov rdx, [r12]
+:asm rc-refs [* | label:rdx] -> [* | count:rax] {
     mov rsi, [rel l2s_vars + 0x2140]
     mov rcx, [rel l2s_vars + 0x2148]
     xor eax, eax
@@ -65232,7 +63516,6 @@ end
     dec rcx
     jmp .next
 .done:
-    mov [r12], rax
 } ;
 
 #rc-and-branch [*] -> [* | flag]
@@ -67342,14 +65625,8 @@ end
 # (l2prof --hot writes the file), inlined at their calls when up
 # to 32 ops, as a word called with a constant at -O2 (l2c's)
 
-inline :asm hot-ws { lea rax, [rel l2s_vars + 0x1df0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the words (address and length each, 4096 at most)
-inline :asm hot-n { lea rax, [rel l2s_vars + 0x1df8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # how many
+inline :asm hot-ws [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1df0] } ;      # the words (address and length each, 4096 at most)
+inline :asm hot-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1df8] } ;       # how many
 
 #hot-read [*, a | n] -> [*]
 # The words of the file's text, one a line (# starts a comment).
@@ -67523,6 +65800,40 @@ word tr-slot
     end
 end
 
+#ad-wr-split [*, entry, start | block] -> [*]
+# An :asm word's register entry (wr_NAME, ad-wr-emit) in the word's code,
+# written from start on: a block of its own for drop-unused (block), its
+# place kept for the crash handler; taken out when no call is made to it
+# (ssa-decl-ra).
+word ad-wr-split
+    with e st bk in
+        e @ ad-rec dup 0 == if drop ret end
+        dup ad-flags @ 2 band 0 == if drop ret end
+        ad-wrl @ str-text 5 - swap 5 + swap
+        with a n in
+            obuf @ on @ + obuf @ st @ +
+            with en p in
+                while p @ n @ + en @ < do
+                    p @ n @ + c@ ':' == if p @ n @ a @ n @ s= else 0 end if
+                        p @ obuf @ -
+                        with at in
+                            e @ ad-rec ssa-decl-ra 0 == if on at @ ! ret end
+                            e @ at @ crash-rpos!
+                            bk @ dce-cur @ 0 != and if
+                                e @ at @ dce-rblock-begin
+                                # (the word's own block ends where it begins)
+                                dce-blk @ dce-nb @ 2 - 32 * + 16 + at @ !
+                            end
+                        end
+                        ret
+                    end
+                    p p @ en @ line-end 1 + !
+                end
+            end
+        end
+    end
+end
+
 #rc-assemble [*] -> [*]
 # The program's code: the parse's output, each slot's text replaced by
 # the code of the definition's ops (written after it, then moved to its
@@ -67564,7 +65875,8 @@ word rc-assemble-at
                             rc-plain? if ao-next i @ rc-next-label ! end
                             on @ e @ tr @ if tr-slot else rc-slot end
                             # (a plain build's tail calls are the optimizer's)
-                            rc-plain? if drop else tail-jumps end
+                            dup rc-plain? if drop else tail-jumps end
+                            e @ swap bk @ ad-wr-split
                             bk @ if dce-block-end end
                         end
                     else
@@ -67595,85 +65907,28 @@ end
 # code's text and data) or in a word's code kept.  Neither without main,
 # in a library, with --no-dce, nor (the second) with --word-table.
 
-inline :asm dce-blk { lea rax, [rel l2s_vars + 0x2910]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the blocks: entry, start, end, the bytes
-inline :asm dce-nb { lea rax, [rel l2s_vars + 0x2918]
-    sub r12, 8
-    mov [r12], rax
-} ;       # dropped before it (32 bytes each), how
-inline :asm dce-bcap { lea rax, [rel l2s_vars + 0x2920]
-    sub r12, 8
-    mov [r12], rax
-} ;     # many, the room
-inline :asm dce-eb { lea rax, [rel l2s_vars + 0x2928]
-    sub r12, 8
-    mov [r12], rax
-} ;       # each entry's block, plus 1 (0: none)
-inline :asm dce-cur { lea rax, [rel l2s_vars + 0x2930]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the block being written, plus 1
-inline :asm rch-stk { lea rax, [rel l2s_vars + 0x2938]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the words reached whose calls are not
-inline :asm rch-sp { lea rax, [rel l2s_vars + 0x2940]
-    sub r12, 8
-    mov [r12], rax
-} ;       # followed yet, how many
-inline :asm rch-idx { lea rax, [rel l2s_vars + 0x2948]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the calls (cl-tab) by caller: their
-inline :asm rch-off { lea rax, [rel l2s_vars + 0x2950]
-    sub r12, 8
-    mov [r12], rax
-} ;      # numbers, each caller's first
-inline :asm dce-ht { lea rax, [rel l2s_vars + 0x2958]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the labels: (text, length, entry) by
-inline :asm dce-hcap { lea rax, [rel l2s_vars + 0x2960]
-    sub r12, 8
-    mov [r12], rax
-} ;     # hash, 24 bytes each, and how many
-inline :asm dce-kept { lea rax, [rel l2s_vars + 0x2968]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the blocks kept (a byte each)
-inline :asm dce-work { lea rax, [rel l2s_vars + 0x2970]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the blocks kept whose code is not read
-inline :asm dce-wn { lea rax, [rel l2s_vars + 0x2978]
-    sub r12, 8
-    mov [r12], rax
-} ;       # yet, how many
-inline :asm rc-from { lea rax, [rel l2s_vars + 0x2990]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the first entry the optimizer's passes
+inline :asm dce-blk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2910] } ;      # the blocks: entry, start, end, the bytes
+inline :asm dce-nb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2918] } ;       # dropped before it (32 bytes each), how
+inline :asm dce-bcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2920] } ;     # many, the room
+inline :asm dce-eb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2928] } ;       # each entry's block, plus 1 (0: none)
+inline :asm dce-cur [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2930] } ;      # the block being written, plus 1
+inline :asm rch-stk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2938] } ;      # the words reached whose calls are not
+inline :asm rch-sp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2940] } ;       # followed yet, how many
+inline :asm rch-idx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2948] } ;      # the calls (cl-tab) by caller: their
+inline :asm rch-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2950] } ;      # numbers, each caller's first
+inline :asm dce-ht [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2958] } ;       # the labels: (text, length, entry) by
+inline :asm dce-hcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2960] } ;     # hash, 24 bytes each, and how many
+inline :asm dce-kept [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2968] } ;     # the blocks kept (a byte each)
+inline :asm dce-work [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2970] } ;     # the blocks kept whose code is not read
+inline :asm dce-wn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2978] } ;       # yet, how many
+inline :asm rc-from [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2990] } ;      # the first entry the optimizer's passes
                                         # read (the library's eval: the text's)
-inline :asm ct-keep-out { lea rax, [rel l2s_vars + 0x2998]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the next macro ct-invoke runs adds its
+inline :asm ct-keep-out [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2998] } ;  # the next macro ct-invoke runs adds its
                                         # output to the running macro's
-inline :asm opt-libdce { lea rax, [rel l2s_vars + 0x29a0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # --library-dce: a library's dead code left
+inline :asm opt-libdce [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x29a0] } ;   # --library-dce: a library's dead code left
                                         # out (its roots its preserve words)
-inline :asm dce-nmd { lea rax, [rel l2s_vars + 0x2980]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the labels written after the words (the
-inline :asm dce-ran { lea rax, [rel l2s_vars + 0x2988]
-    sub r12, 8
-    mov [r12], rax
-} ;      # syscall's, a C function's) named (a byte
+inline :asm dce-nmd [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2980] } ;      # the labels written after the words (the
+inline :asm dce-ran [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2988] } ;      # syscall's, a C function's) named (a byte
                                         # an entry), when drop-unused ran
 
 #dce-on? [*] -> [* | flag]
@@ -67959,10 +66214,7 @@ word dce-unreached
     end
 end
 
-inline :asm dce-rb { lea rax, [rel l2s_vars + 0x1e08]
-    sub r12, 8
-    mov [r12], rax
-} ;      # each definition's -O3 register body's block (its number + 1; 0: in the word's)
+inline :asm dce-rb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e08] } ;      # each definition's -O3 register body's block (its number + 1; 0: in the word's)
 
 #dce-reset [*] -> [*]
 # No blocks yet, no entry's block.
@@ -68274,10 +66526,7 @@ word dce-name
     end
 end
 
-inline :asm dce-cls { lea rax, [rel l2s_vars + 0x4730]
-    sub r12, 8
-    mov [r12], rax
-} ;      # 256 bytes, 1 for a label's (dce-label-char?), made once
+inline :asm dce-cls [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4730] } ;      # 256 bytes, 1 for a label's (dce-label-char?), made once
 
 #dce-cls-init [*] -> [*]
 # dce-cls made.
@@ -68676,95 +66925,40 @@ end
 # Only a definition's own labels (L_..., .name) may go: a word's label
 # stays.
 
-inline :asm ao-l { lea rax, [rel l2s_vars + 0x2180]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the lines (address, length: 16 bytes
-inline :asm ao-ln { lea rax, [rel l2s_vars + 0x2188]
-    sub r12, 8
-    mov [r12], rax
-} ;  # each), how many, the room
-inline :asm ao-lcap { lea rax, [rel l2s_vars + 0x2190]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ao-a { lea rax, [rel l2s_vars + 0x2198]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the lines rewritten: their text, its
-inline :asm ao-an { lea rax, [rel l2s_vars + 0x21a0]
-    sub r12, 8
-    mov [r12], rax
-} ;  # length and room
-inline :asm ao-acap { lea rax, [rel l2s_vars + 0x21a8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ao-cur { lea rax, [rel l2s_vars + 0x21b0]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the record of the line read (ao-rec)
-inline :asm ao-pc { lea rax, [rel l2s_vars + 0x21b8]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the lines' records (256 bytes each)
-inline :asm ao-cell-k { lea rax, [rel l2s_vars + 0x21c0]
-    sub r12, 8
-    mov [r12], rax
-} ;  # a data stack cell's offset read
-inline :asm ao-chg { lea rax, [rel l2s_vars + 0x2260]
-    sub r12, 8
-    mov [r12], rax
-} ;  # a rule changed the code
-inline :asm ao-labs { lea rax, [rel l2s_vars + 0x2268]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the labels (name, its length, its line:
-inline :asm ao-labn { lea rax, [rel l2s_vars + 0x2270]
-    sub r12, 8
-    mov [r12], rax
-} ;  # 24 bytes each), how many, the room
-inline :asm ao-labcap { lea rax, [rel l2s_vars + 0x2278]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ao-cells { lea rax, [rel l2s_vars + 0x2280]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the data stack cells registers hold (F:
-inline :asm ao-celln { lea rax, [rel l2s_vars + 0x2288]
-    sub r12, 8
-    mov [r12], rax
-} ;  # cell, how many, the registers; G: cell,
-inline :asm ao-offs { lea rax, [rel l2s_vars + 0x2290]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the rules off (bits; 1 << 62: read)
-inline :asm ao-off { lea rax, [rel l2s_vars + 0x2298]
-    sub r12, 8
-    mov [r12], rax
-} ;  # r12's offset from where the run began
+inline :asm ao-l [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2180] } ;  # the lines (address, length: 16 bytes
+inline :asm ao-ln [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2188] } ;  # each), how many, the room
+inline :asm ao-lcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2190] } ;
+inline :asm ao-a [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2198] } ;  # the lines rewritten: their text, its
+inline :asm ao-an [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x21a0] } ;  # length and room
+inline :asm ao-acap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x21a8] } ;
+inline :asm ao-cur [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x21b0] } ;  # the record of the line read (ao-rec)
+inline :asm ao-pc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x21b8] } ;  # the lines' records (256 bytes each)
+inline :asm ao-cell-k [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x21c0] } ;  # a data stack cell's offset read
+inline :asm ao-chg [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2260] } ;  # a rule changed the code
+inline :asm ao-labs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2268] } ;  # the labels (name, its length, its line:
+inline :asm ao-labn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2270] } ;  # 24 bytes each), how many, the room
+inline :asm ao-labcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2278] } ;
+inline :asm ao-cells [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2280] } ;  # the data stack cells registers hold (F:
+inline :asm ao-celln [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2288] } ;  # cell, how many, the registers; G: cell,
+inline :asm ao-offs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2290] } ;  # the rules off (bits; 1 << 62: read)
+inline :asm ao-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2298] } ;  # r12's offset from where the run began
 # (in the line's record: the mnemonic's length, the mnemonic in lower
 # case, the operands' count and each's address and length, 8 at most)
-inline :asm ao-mn { mov rax, [rel l2s_vars + 0x21b0]
+inline :asm ao-mn [*] -> [* | p:rax] {
+    mov rax, [rel l2s_vars + 0x21b0]
     add rax, 8
-    sub r12, 8
-    mov [r12], rax
 } ;
-inline :asm ao-mb { mov rax, [rel l2s_vars + 0x21b0]
+inline :asm ao-mb [*] -> [* | p:rax] {
+    mov rax, [rel l2s_vars + 0x21b0]
     add rax, 16
-    sub r12, 8
-    mov [r12], rax
 } ;
-inline :asm ao-nops { mov rax, [rel l2s_vars + 0x21b0]
+inline :asm ao-nops [*] -> [* | p:rax] {
+    mov rax, [rel l2s_vars + 0x21b0]
     add rax, 48
-    sub r12, 8
-    mov [r12], rax
 } ;
-inline :asm ao-ops { mov rax, [rel l2s_vars + 0x21b0]
+inline :asm ao-ops [*] -> [* | p:rax] {
+    mov rax, [rel l2s_vars + 0x21b0]
     add rax, 56
-    sub r12, 8
-    mov [r12], rax
 } ;
 
 
@@ -69324,10 +67518,7 @@ end
 
 #ao-lhash [*, addr | n] -> [* | h]
 # The text's FNV-1a hash.
-:asm ao-lhash {
-    mov rcx, [r12]
-    mov rsi, [r12 + 8]
-    add r12, 8
+:asm ao-lhash [*, addr:rsi | n:rcx] -> [* | h:rax] {
     mov rax, 1469598103934665603
     mov rdx, 1099511628211
     test rcx, rcx
@@ -69340,7 +67531,6 @@ end
     dec rcx
     jnz .loop
 .done:
-    mov [r12], rax
 }
 ;
 
@@ -70260,361 +68450,106 @@ end
 # alignments and space; .data's bytes and .bss's size are laid out as they
 # are read.  Its buffers are the heap's (halloc), freed when it is done.
 
-inline :asm oa-why { lea rax, [rel l2s_vars + 0x1900]
-    sub r12, 8
-    mov [r12], rax
-} ;       # why the own assembler cannot build
+inline :asm oa-why [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1900] } ;       # why the own assembler cannot build
                                         # the program (a C string; 0: it can)
-inline :asm oa-obj { lea rax, [rel l2s_vars + 0x1918]
-    sub r12, 8
-    mov [r12], rax
-} ;       # 1: a relocatable object is made
-inline :asm oa-sect { lea rax, [rel l2s_vars + 0x1920]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the section read: 1 .text, 2 .data, 3 .bss
-inline :asm oa-defrel { lea rax, [rel l2s_vars + 0x1928]
-    sub r12, 8
-    mov [r12], rax
-} ;    # `default rel`
-inline :asm oa-seq { lea rax, [rel l2s_vars + 0x1930]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the items read so far, in all
+inline :asm oa-obj [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1918] } ;       # 1: a relocatable object is made
+inline :asm oa-sect [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1920] } ;      # the section read: 1 .text, 2 .data, 3 .bss
+inline :asm oa-defrel [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1928] } ;    # `default rel`
+inline :asm oa-seq [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1930] } ;       # the items read so far, in all
                                         # sections (l2c's seq)
-inline :asm oa-scope { lea rax, [rel l2s_vars + 0x1938]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the last non-local label (-1: none)
-inline :asm oa-nequ { lea rax, [rel l2s_vars + 0x1940]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the equ constants
+inline :asm oa-scope [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1938] } ;     # the last non-local label (-1: none)
+inline :asm oa-nequ [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1940] } ;      # the equ constants
 # Buffers: three cells each, the address, the bytes used and the room.
-inline :asm oa-syms { lea rax, [rel l2s_vars + 0x1948]
-    sub r12, 8
-    mov [r12], rax
-} ;      # symbols, 64 bytes each (see oa-sym-look)
-inline :asm oa-names { lea rax, [rel l2s_vars + 0x1970]
-    sub r12, 8
-    mov [r12], rax
-} ;     # their names
-inline :asm oa-items { lea rax, [rel l2s_vars + 0x1988]
-    sub r12, 8
-    mov [r12], rax
-} ;     # .text's items, 32 bytes each (see oa-item)
-inline :asm oa-tb { lea rax, [rel l2s_vars + 0x19a0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # .text's bytes as read
-inline :asm oa-db { lea rax, [rel l2s_vars + 0x19b8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # .data's bytes
-inline :asm oa-bssn { lea rax, [rel l2s_vars + 0x19d0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # .bss's size and its largest alignment
-inline :asm oa-bssal { lea rax, [rel l2s_vars + 0x19d8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm oa-tfx { lea rax, [rel l2s_vars + 0x19e0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # fixups in .text and in .data, 32 bytes
-inline :asm oa-dfx { lea rax, [rel l2s_vars + 0x19f8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # each (see oa-fix)
-inline :asm oa-defs { lea rax, [rel l2s_vars + 0x1a10]
-    sub r12, 8
-    mov [r12], rax
-} ;      # %defines: name and value (address,
+inline :asm oa-syms [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1948] } ;      # symbols, 64 bytes each (see oa-sym-look)
+inline :asm oa-names [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1970] } ;     # their names
+inline :asm oa-items [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1988] } ;     # .text's items, 32 bytes each (see oa-item)
+inline :asm oa-tb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x19a0] } ;        # .text's bytes as read
+inline :asm oa-db [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x19b8] } ;        # .data's bytes
+inline :asm oa-bssn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x19d0] } ;      # .bss's size and its largest alignment
+inline :asm oa-bssal [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x19d8] } ;
+inline :asm oa-tfx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x19e0] } ;       # fixups in .text and in .data, 32 bytes
+inline :asm oa-dfx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x19f8] } ;       # each (see oa-fix)
+inline :asm oa-defs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1a10] } ;      # %defines: name and value (address,
                                         # length), 32 bytes each
-inline :asm oa-lbuf { lea rax, [rel l2s_vars + 0x1a28]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a line with its %defines replaced
-inline :asm oa-img { lea rax, [rel l2s_vars + 0x1a40]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the file written
-inline :asm oa-obuf { lea rax, [rel l2s_vars + 0x1a58]
-    sub r12, 8
-    mov [r12], rax
-} ;      # an object's .text
-inline :asm oa-rt { lea rax, [rel l2s_vars + 0x1a70]
-    sub r12, 8
-    mov [r12], rax
-} ;        # an object's relocations in .text and
-inline :asm oa-rd { lea rax, [rel l2s_vars + 0x1a88]
-    sub r12, 8
-    mov [r12], rax
-} ;        # .data: offset, type, symbol, addend
-inline :asm oa-gb { lea rax, [rel l2s_vars + 0x4078]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the DWARF sections' bytes, one after the other
+inline :asm oa-lbuf [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1a28] } ;      # a line with its %defines replaced
+inline :asm oa-img [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1a40] } ;       # the file written
+inline :asm oa-obuf [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1a58] } ;      # an object's .text
+inline :asm oa-rt [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1a70] } ;        # an object's relocations in .text and
+inline :asm oa-rd [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1a88] } ;        # .data: offset, type, symbol, addend
+inline :asm oa-gb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4078] } ;      # the DWARF sections' bytes, one after the other
                                         # (.debug_frame, .debug_info,
                                         # .debug_abbrev, .debug_line: section
                                         # 5 to 8, not loaded, their labels
                                         # offsets in them)
-inline :asm oa-gfx { lea rax, [rel l2s_vars + 0x4090]
-    sub r12, 8
-    mov [r12], rax
-} ;      # their fixups
-inline :asm oa-rg { lea rax, [rel l2s_vars + 0x40a8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # their relocations (at offsets in oa-gb)
-inline :asm oa-rga { lea rax, [rel l2s_vars + 0x40c0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # a section's as ELF's Rela entries
-inline :asm oa-raddr { lea rax, [rel l2s_vars + 0x4990]
-    sub r12, 8
-    mov [r12], rax
-} ;      # .rodata's address and end (section 9,
-inline :asm oa-rend { lea rax, [rel l2s_vars + 0x4998]
-    sub r12, 8
-    mov [r12], rax
-} ;       # kept as the DWARF ones are, loaded after the code)
-inline :asm oa-gsec { lea rax, [rel l2s_vars + 0x49c0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # 5 cells: where each DWARF section and .rodata start in oa-gb
+inline :asm oa-gfx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4090] } ;      # their fixups
+inline :asm oa-rg [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x40a8] } ;      # their relocations (at offsets in oa-gb)
+inline :asm oa-rga [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x40c0] } ;      # a section's as ELF's Rela entries
+inline :asm oa-raddr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4990] } ;      # .rodata's address and end (section 9,
+inline :asm oa-rend [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4998] } ;       # kept as the DWARF ones are, loaded after the code)
+inline :asm oa-gsec [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x49c0] } ;      # 5 cells: where each DWARF section and .rodata start in oa-gb
                                         # (-1: not given)
-inline :asm oa-goff { lea rax, [rel l2s_vars + 0x49f0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # 4 cells: each one's offset in the file written
-inline :asm oa-groff { lea rax, [rel l2s_vars + 0x4a20]
-    sub r12, 8
-    mov [r12], rax
-} ;      # 4 cells: those of its relocations (in an object)
-inline :asm oa-grlen { lea rax, [rel l2s_vars + 0x4a50]
-    sub r12, 8
-    mov [r12], rax
-} ;      # 4 cells: and their size
-inline :asm oa-ids { lea rax, [rel l2s_vars + 0x1aa0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # symbols to sort, and the sort's room
-inline :asm oa-tmp { lea rax, [rel l2s_vars + 0x1ab8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm oa-symtab { lea rax, [rel l2s_vars + 0x1ad0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the ELF symbol table and its strings
-inline :asm oa-strtab { lea rax, [rel l2s_vars + 0x1ae8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm oa-hash { lea rax, [rel l2s_vars + 0x1b00]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the symbols' hash table (ids + 1), its mask
-inline :asm oa-hmask { lea rax, [rel l2s_vars + 0x1b08]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm oa-ops { lea rax, [rel l2s_vars + 0x1b10]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the operands read (80 bytes each: kind,
+inline :asm oa-goff [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x49f0] } ;      # 4 cells: each one's offset in the file written
+inline :asm oa-groff [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4a20] } ;      # 4 cells: those of its relocations (in an object)
+inline :asm oa-grlen [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4a50] } ;      # 4 cells: and their size
+inline :asm oa-ids [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1aa0] } ;       # symbols to sort, and the sort's room
+inline :asm oa-tmp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ab8] } ;
+inline :asm oa-symtab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ad0] } ;    # the ELF symbol table and its strings
+inline :asm oa-strtab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ae8] } ;
+inline :asm oa-hash [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b00] } ;      # the symbols' hash table (ids + 1), its mask
+inline :asm oa-hmask [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b08] } ;
+inline :asm oa-ops [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b10] } ;       # the operands read (80 bytes each: kind,
                                         # size, reg, base, index, scale,
                                         # displacement, symbol (-1: none), rip,
                                         # whether a size was written)
-inline :asm oa-mtab { lea rax, [rel l2s_vars + 0x1b18]
-    sub r12, 8
-    mov [r12], rax
-} ;      # mnemonics, directives and size words by
-inline :asm oa-rtab { lea rax, [rel l2s_vars + 0x1b20]
-    sub r12, 8
-    mov [r12], rax
-} ;      # name, registers by name (see oa-key)
-inline :asm oa-cls { lea rax, [rel l2s_vars + 0x1b28]
-    sub r12, 8
-    mov [r12], rax
-} ;       # each byte's classes (see oa-init)
-inline :asm oa-dst { lea rax, [rel l2s_vars + 0x1b30]
-    sub r12, 8
-    mov [r12], rax
-} ;       # where data goes: its bytes' buffer and
-inline :asm oa-fxv { lea rax, [rel l2s_vars + 0x1b38]
-    sub r12, 8
-    mov [r12], rax
-} ;       # its fixups'
-inline :asm oa-eqa { lea rax, [rel l2s_vars + 0x1b40]
-    sub r12, 8
-    mov [r12], rax
-} ;       # an equ's value (address, length)
-inline :asm oa-eqn { lea rax, [rel l2s_vars + 0x1b48]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm oa-rawa { lea rax, [rel l2s_vars + 0x1b50]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the operand read (address, length)
-inline :asm oa-rawn { lea rax, [rel l2s_vars + 0x1b58]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm oa-ia { lea rax, [rel l2s_vars + 0x1b60]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the instruction read (address, length),
-inline :asm oa-in { lea rax, [rel l2s_vars + 0x1b68]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm oa-mn { lea rax, [rel l2s_vars + 0x1b70]
-    sub r12, 8
-    mov [r12], rax
-} ;        # its mnemonic's class and parameter,
-inline :asm oa-ikey { lea rax, [rel l2s_vars + 0x1b78]
-    sub r12, 8
-    mov [r12], rax
-} ;      # its mnemonic's key,
-inline :asm oa-nops { lea rax, [rel l2s_vars + 0x1b80]
-    sub r12, 8
-    mov [r12], rax
-} ;      # its operands,
-inline :asm oa-ipfx { lea rax, [rel l2s_vars + 0x1b88]
-    sub r12, 8
-    mov [r12], rax
-} ;      # its prefixes' bytes and their count,
-inline :asm oa-ipfxn { lea rax, [rel l2s_vars + 0x1b90]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm oa-iflags { lea rax, [rel l2s_vars + 0x1b98]
-    sub r12, 8
-    mov [r12], rax
-} ;    # its fixups' flags (2 call or jmp, 4 a branch, 8 an imm32 of a
+inline :asm oa-mtab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b18] } ;      # mnemonics, directives and size words by
+inline :asm oa-rtab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b20] } ;      # name, registers by name (see oa-key)
+inline :asm oa-cls [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b28] } ;       # each byte's classes (see oa-init)
+inline :asm oa-dst [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b30] } ;       # where data goes: its bytes' buffer and
+inline :asm oa-fxv [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b38] } ;       # its fixups'
+inline :asm oa-eqa [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b40] } ;       # an equ's value (address, length)
+inline :asm oa-eqn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b48] } ;
+inline :asm oa-rawa [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b50] } ;      # the operand read (address, length)
+inline :asm oa-rawn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b58] } ;
+inline :asm oa-ia [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b60] } ;        # the instruction read (address, length),
+inline :asm oa-in [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b68] } ;
+inline :asm oa-mn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b70] } ;        # its mnemonic's class and parameter,
+inline :asm oa-ikey [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b78] } ;      # its mnemonic's key,
+inline :asm oa-nops [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b80] } ;      # its operands,
+inline :asm oa-ipfx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b88] } ;      # its prefixes' bytes and their count,
+inline :asm oa-ipfxn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b90] } ;
+inline :asm oa-iflags [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1b98] } ;    # its fixups' flags (2 call or jmp, 4 a branch, 8 an imm32 of a
          # 32-bit operation: zero-extended, R_X86_64_32 as NASM's)
-inline :asm oa-isjump { lea rax, [rel l2s_vars + 0x1ba0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # it became a jump item
-inline :asm e-opc { lea rax, [rel l2s_vars + 0x1ba8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # oa-emit's opcode (bytes, the first
-inline :asm e-opn { lea rax, [rel l2s_vars + 0x1bb0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # lowest) and its length, ModRM's reg,
-inline :asm e-reg { lea rax, [rel l2s_vars + 0x1bb8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the r/m operand, REX.W, the operand
-inline :asm e-rm { lea rax, [rel l2s_vars + 0x1bc0]
-    sub r12, 8
-    mov [r12], rax
-} ;         # size prefix (0x66 or 0), a mandatory
-inline :asm e-w { lea rax, [rel l2s_vars + 0x1bc8]
-    sub r12, 8
-    mov [r12], rax
-} ;          # prefix (0: none), the immediate's
-inline :asm e-pfx { lea rax, [rel l2s_vars + 0x1bd0]
-    sub r12, 8
-    mov [r12], rax
-} ;        # size (0: none), value, label (-1:
-inline :asm e-mand { lea rax, [rel l2s_vars + 0x1bd8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # none) and its addend, and the byte
-inline :asm e-imms { lea rax, [rel l2s_vars + 0x1be0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # registers to check (0: none)
-inline :asm e-immv { lea rax, [rel l2s_vars + 0x1be8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm e-immsym { lea rax, [rel l2s_vars + 0x1bf0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm e-immadd { lea rax, [rel l2s_vars + 0x1bf8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm e-b1 { lea rax, [rel l2s_vars + 0x1c00]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm e-b2 { lea rax, [rel l2s_vars + 0x1c08]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm m-mode { lea rax, [rel l2s_vars + 0x1c10]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the r/m operand: 0 a register, 1
-inline :asm m-modrm { lea rax, [rel l2s_vars + 0x1c18]
-    sub r12, 8
-    mov [r12], rax
-} ;      # rip-relative, 2 memory; ModRM, SIB
-inline :asm m-sib { lea rax, [rel l2s_vars + 0x1c20]
-    sub r12, 8
-    mov [r12], rax
-} ;        # (-1: none), the displacement's size
-inline :asm m-dsz { lea rax, [rel l2s_vars + 0x1c28]
-    sub r12, 8
-    mov [r12], rax
-} ;        # and value, and whether a label
-inline :asm m-dval { lea rax, [rel l2s_vars + 0x1c30]
-    sub r12, 8
-    mov [r12], rax
-} ;       # fills it
-inline :asm m-dsym { lea rax, [rel l2s_vars + 0x1c38]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm oa-taddr { lea rax, [rel l2s_vars + 0x1c40]
-    sub r12, 8
-    mov [r12], rax
-} ;     # .text's address and end, .data's
-inline :asm oa-tend { lea rax, [rel l2s_vars + 0x1c48]
-    sub r12, 8
-    mov [r12], rax
-} ;      # address, .bss's
-inline :asm oa-daddr { lea rax, [rel l2s_vars + 0x1c50]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm oa-baddr { lea rax, [rel l2s_vars + 0x1c58]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm oa-times { lea rax, [rel l2s_vars + 0x1c60]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the phases' times (ns): start, parse,
+inline :asm oa-isjump [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ba0] } ;    # it became a jump item
+inline :asm e-opc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ba8] } ;        # oa-emit's opcode (bytes, the first
+inline :asm e-opn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1bb0] } ;        # lowest) and its length, ModRM's reg,
+inline :asm e-reg [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1bb8] } ;        # the r/m operand, REX.W, the operand
+inline :asm e-rm [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1bc0] } ;         # size prefix (0x66 or 0), a mandatory
+inline :asm e-w [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1bc8] } ;          # prefix (0: none), the immediate's
+inline :asm e-pfx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1bd0] } ;        # size (0: none), value, label (-1:
+inline :asm e-mand [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1bd8] } ;       # none) and its addend, and the byte
+inline :asm e-imms [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1be0] } ;       # registers to check (0: none)
+inline :asm e-immv [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1be8] } ;
+inline :asm e-immsym [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1bf0] } ;
+inline :asm e-immadd [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1bf8] } ;
+inline :asm e-b1 [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c00] } ;
+inline :asm e-b2 [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c08] } ;
+inline :asm m-mode [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c10] } ;       # the r/m operand: 0 a register, 1
+inline :asm m-modrm [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c18] } ;      # rip-relative, 2 memory; ModRM, SIB
+inline :asm m-sib [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c20] } ;        # (-1: none), the displacement's size
+inline :asm m-dsz [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c28] } ;        # and value, and whether a label
+inline :asm m-dval [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c30] } ;       # fills it
+inline :asm m-dsym [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c38] } ;
+inline :asm oa-taddr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c40] } ;     # .text's address and end, .data's
+inline :asm oa-tend [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c48] } ;      # address, .bss's
+inline :asm oa-daddr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c50] } ;
+inline :asm oa-baddr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c58] } ;
+inline :asm oa-times [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c60] } ;     # the phases' times (ns): start, parse,
                                         # layout, encode, write (5 cells)
-inline :asm opt-backend { lea rax, [rel l2s_vars + 0x1c88]
-    sub r12, 8
-    mov [r12], rax
-} ;  # --backend: 0 not given, 1 nasm,
+inline :asm opt-backend [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c88] } ;  # --backend: 0 not given, 1 nasm,
                                         # 3 native
-inline :asm opt-verbose { lea rax, [rel l2s_vars + 0x1c90]
-    sub r12, 8
-    mov [r12], rax
-} ;  # -v, --verbose
-inline :asm oa-alias { lea rax, [rel l2s_vars + 0x4830]
-    sub r12, 8
-    mov [r12], rax
-} ;       # NAME equ LABEL's: a block, its count then (label, name) symbol pairs
-inline :asm oa-hasequ { lea rax, [rel l2s_vars + 0x1c98]
-    sub r12, 8
-    mov [r12], rax
-} ;    # a line looks like an equ
+inline :asm opt-verbose [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c90] } ;  # -v, --verbose
+inline :asm oa-alias [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4830] } ;       # NAME equ LABEL's: a block, its count then (label, name) symbol pairs
+inline :asm oa-hasequ [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c98] } ;    # a line looks like an equ
 
 inline word o0 oa-ops @ end
 inline word o1 oa-ops @ 80 + end
@@ -70765,9 +68700,7 @@ end
 
 #oa-b [* | byte] -> [*]
 # A byte of .text's bytes.
-:asm oa-b {
-    mov rax, [r12]
-    add r12, 8
+:asm oa-b [* | byte:rax] -> [*] {
     mov rcx, [rel l2s_vars + 0x19a8]
     mov rdx, [rel l2s_vars + 0x19a0]
     mov [rdx + rcx], al
@@ -70778,10 +68711,7 @@ end
 #oa-imm [*, value | size] -> [*]
 # The value's low size bytes (1, 2, 4 or 8) in .text's bytes,
 # little-endian (8 are stored: oa-room leaves 8 to spare).
-:asm oa-imm {
-    mov rcx, [r12]
-    mov rax, [r12 + 8]
-    add r12, 16
+:asm oa-imm [*, value:rax | size:rcx] -> [*] {
     mov rdx, [rel l2s_vars + 0x19a0]
     add rdx, [rel l2s_vars + 0x19a8]
     mov [rdx], rax
@@ -70790,10 +68720,7 @@ end
 
 #oa-dimm [*, value | size] -> [*]
 # The same in the buffer at oa-dst.
-:asm oa-dimm {
-    mov rcx, [r12]
-    mov rax, [r12 + 8]
-    add r12, 16
+:asm oa-dimm [*, value:rax | size:rcx] -> [*] {
     mov rsi, [rel l2s_vars + 0x1b30]
     mov rdx, [rsi]
     add rdx, [rsi + 8]
@@ -70803,11 +68730,7 @@ end
 
 #oa-store [*, addr, value | size] -> [*]
 # The value's low size bytes at addr, little-endian.
-:asm oa-store {
-    mov rcx, [r12]
-    mov rax, [r12 + 8]
-    mov rdi, [r12 + 16]
-    add r12, 24
+:asm oa-store [*, addr:rdi, value:rax | size:rcx] -> [*] {
 .next:
     test rcx, rcx
     jz .done
@@ -71210,10 +69133,7 @@ end
 
 #oa-wordlen [*, a | n] -> [* | k]
 # The length of the text before its first space or tab.
-:asm oa-wordlen {
-    mov rcx, [r12]
-    mov rsi, [r12 + 8]
-    add r12, 8
+:asm oa-wordlen [*, a:rsi | n:rcx] -> [* | k:rax] {
     xor eax, eax
 .next:
     cmp rax, rcx
@@ -71226,15 +69146,11 @@ end
     inc rax
     jmp .next
 .done:
-    mov [r12], rax
 } ;
 
 #oa-splen [*, a | n] -> [* | k]
 # The length of the text before its first space.
-:asm oa-splen {
-    mov rcx, [r12]
-    mov rsi, [r12 + 8]
-    add r12, 8
+:asm oa-splen [*, a:rsi | n:rcx] -> [* | k:rax] {
     xor eax, eax
 .next:
     cmp rax, rcx
@@ -71244,16 +69160,11 @@ end
     inc rax
     jmp .next
 .done:
-    mov [r12], rax
 } ;
 
 #oa-chr [*, a, n | c] -> [* | i]
 # Where the byte c first is in the text (-1: nowhere).
-:asm oa-chr {
-    mov rdx, [r12]
-    mov rcx, [r12 + 8]
-    mov rsi, [r12 + 16]
-    add r12, 16
+:asm oa-chr [*, a:rsi, n:rcx | c:rdx] -> [* | i:rax] {
     xor eax, eax
 .next:
     cmp rax, rcx
@@ -71265,16 +69176,11 @@ end
 .none:
     mov rax, -1
 .done:
-    mov [r12], rax
 } ;
 
 #oa-anyin [*, a, n | table] -> [* | flag]
 # A byte of the text is marked (not 0) in the table of 256 bytes.
-:asm oa-anyin {
-    mov rdi, [r12]
-    mov rcx, [r12 + 8]
-    mov rsi, [r12 + 16]
-    add r12, 16
+:asm oa-anyin [*, a:rsi, n:rcx | table:rdi] -> [* | flag:rax] {
     xor eax, eax
 .next:
     test rcx, rcx
@@ -71288,15 +69194,11 @@ end
 .yes:
     mov eax, 1
 .done:
-    mov [r12], rax
 } ;
 
 #oa-skipsp [*, a | e] -> [* | a']
 # Past the spaces and tabs at a.
-:asm oa-skipsp {
-    mov rdx, [r12]
-    mov rsi, [r12 + 8]
-    add r12, 8
+:asm oa-skipsp [*, a:rsi | e:rdx] -> [* | a':rsi] {
 .next:
     cmp rsi, rdx
     jae .done
@@ -71309,15 +69211,11 @@ end
     inc rsi
     jmp .next
 .done:
-    mov [r12], rsi
 } ;
 
 #oa-skip1 [*, a | e] -> [* | a']
 # Past the spaces at a.
-:asm oa-skip1 {
-    mov rdx, [r12]
-    mov rsi, [r12 + 8]
-    add r12, 8
+:asm oa-skip1 [*, a:rsi | e:rdx] -> [* | a':rsi] {
 .next:
     cmp rsi, rdx
     jae .done
@@ -71326,16 +69224,12 @@ end
     inc rsi
     jmp .next
 .done:
-    mov [r12], rsi
 } ;
 
 #oa-identlen [*, a | n] -> [* | k]
 # The length of the label at the text's start (l2c's
 # asm_label_start; 0: none).
-:asm oa-identlen {
-    mov rcx, [r12]
-    mov rsi, [r12 + 8]
-    add r12, 8
+:asm oa-identlen [*, a:rsi | n:rcx] -> [* | k:rax] {
     mov rdi, [rel l2s_vars + 0x1b28]
     xor eax, eax
     test rcx, rcx
@@ -71353,7 +69247,6 @@ end
     inc rax
     jmp .next
 .done:
-    mov [r12], rax
 } ;
 
 #oa-symbol? [*, a | n] -> [* | flag]
@@ -71365,10 +69258,7 @@ end
 #oa-key [*, a | n] -> [* | key]
 # The text lowercased, 7 bits a byte, the first byte lowest (0:
 # more than 9 bytes, or one not ASCII): mnemonics, registers, directives.
-:asm oa-key {
-    mov rcx, [r12]
-    mov rsi, [r12 + 8]
-    add r12, 8
+:asm oa-key [*, a:rsi | n:rcx] -> [* | key:rax] {
     xor eax, eax
     cmp rcx, 9
     ja .none
@@ -71391,15 +69281,11 @@ end
 .none:
     xor eax, eax
 .done:
-    mov [r12], rax
 } ;
 
 #oa-keyns [*, a | n] -> [* | key]
 # The same, its spaces left out (l2c reads an address's terms so).
-:asm oa-keyns {
-    mov rcx, [r12]
-    mov rsi, [r12 + 8]
-    add r12, 8
+:asm oa-keyns [*, a:rsi | n:rcx] -> [* | key:rax] {
     xor eax, eax
     xor r8d, r8d
     test rcx, rcx
@@ -71427,16 +69313,12 @@ end
 .none:
     xor eax, eax
 .done:
-    mov [r12], rax
 } ;
 
 #oa-tab-get [*, key | table] -> [* | value]
 # The value of the key in a table of 1024 (key, value)
 # pairs (0: none).
-:asm oa-tab-get {
-    mov rdi, [r12]
-    mov rax, [r12 + 8]
-    add r12, 8
+:asm oa-tab-get [*, key:rax | table:rdi] -> [* | value:rax] {
     mov rcx, rax
     imul rcx, rcx, 0x5bd1e995
     shr rcx, 20
@@ -71458,7 +69340,6 @@ end
 .none:
     xor eax, eax
 .done:
-    mov [r12], rax
 } ;
 
 #oa-tab-put [*, key, value | table] -> [*]
@@ -71476,11 +69357,7 @@ end
 
 #oa-strhash [*, h, a | n] -> [* | h']
 # The hash continued over the bytes (h * 31 + byte).
-:asm oa-strhash {
-    mov rcx, [r12]
-    mov rsi, [r12 + 8]
-    mov rax, [r12 + 16]
-    add r12, 16
+:asm oa-strhash [*, h:rax, a:rsi | n:rcx] -> [* | h':rax] {
     test rcx, rcx
     jz .done
 .next:
@@ -71491,7 +69368,6 @@ end
     dec rcx
     jnz .next
 .done:
-    mov [r12], rax
 } ;
 
 #oa-digits [*, a, n | base] -> [*, value | ok]
@@ -71533,12 +69409,7 @@ end
 
 #oa-find [*, a, n, b | m] -> [* | flag]
 # The text b m is in the text a n.
-:asm oa-find {
-    mov r8, [r12]
-    mov rdi, [r12 + 8]
-    mov rcx, [r12 + 16]
-    mov rsi, [r12 + 24]
-    add r12, 24
+:asm oa-find [*, a:rsi, n:rcx, b:rdi | m:r8] -> [* | flag:rax] {
     xor eax, eax
     test r8, r8
     jz .yes
@@ -71561,16 +69432,11 @@ end
     dec rcx
     jge .outer
 .done:
-    mov [r12], rax
 } ;
 
 #oa-memcmp [*, a, b | n] -> [* | c]
 # The n bytes at a against those at b (-1, 0, 1, unsigned).
-:asm oa-memcmp {
-    mov rcx, [r12]
-    mov rdi, [r12 + 8]
-    mov rsi, [r12 + 16]
-    add r12, 16
+:asm oa-memcmp [*, a:rsi, b:rdi | n:rcx] -> [* | c:rax] {
     xor eax, eax
 .next:
     test rcx, rcx
@@ -71590,7 +69456,6 @@ end
 .more:
     mov eax, 1
 .done:
-    mov [r12], rax
 } ;
 
 #oa-now [*] -> [* | ns]
@@ -73381,15 +71246,9 @@ word oa-encode1
     end
 end
 
-inline :asm oa-xbuf { lea rax, [rel l2s_vars + 0x38b8]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the table encoder's results (oa-table)
+inline :asm oa-xbuf [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x38b8] } ;      # the table encoder's results (oa-table)
 
-inline :asm oa-tabled { lea rax, [rel l2s_vars + 0x38c0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the instruction read is the table's
+inline :asm oa-tabled [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x38c0] } ;   # the instruction read is the table's
 
 #oa-table? [*] -> [* | flag]
 # The instruction read is one the hand-written cases encode otherwise
@@ -74352,46 +72211,16 @@ end
 
 # ---- Layout (l2c's asm_nasm_jump_sizes)
 
-inline :asm oa-pbase { lea rax, [rel l2s_vars + 0x1ca0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the section written: in memory,
-inline :asm oa-paddr { lea rax, [rel l2s_vars + 0x1ca8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # its address, its relocations' buffer
-inline :asm oa-rvar { lea rax, [rel l2s_vars + 0x1cb0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm oa-sortm { lea rax, [rel l2s_vars + 0x1cb8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the order oa-sort sorts by
-inline :asm oa-npass { lea rax, [rel l2s_vars + 0x1cc0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the layout's passes
-inline :asm oa-lents { lea rax, [rel l2s_vars + 0x38c8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the entries of the passes after the first (oa-lent)
-inline :asm oa-llab { lea rax, [rel l2s_vars + 0x38e0]
-    sub r12, 8
-    mov [r12], rax
-} ;     # a label's entry's number by id (oa-lay-ents)
-inline :asm oa-lpar { lea rax, [rel l2s_vars + 0x3900]
-    sub r12, 8
-    mov [r12], rax
-} ;     # oa-lay-pass's tables (oa-lay-setup)
-inline :asm ao-lht { lea rax, [rel l2s_vars + 0x3908]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the labels' hash table: an entry's number + 1 (0: none)
-inline :asm ao-lhcap { lea rax, [rel l2s_vars + 0x3910]
-    sub r12, 8
-    mov [r12], rax
-} ;     # its size (a power of two)
+inline :asm oa-pbase [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ca0] } ;     # the section written: in memory,
+inline :asm oa-paddr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ca8] } ;     # its address, its relocations' buffer
+inline :asm oa-rvar [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1cb0] } ;
+inline :asm oa-sortm [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1cb8] } ;     # the order oa-sort sorts by
+inline :asm oa-npass [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1cc0] } ;     # the layout's passes
+inline :asm oa-lents [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x38c8] } ;     # the entries of the passes after the first (oa-lent)
+inline :asm oa-llab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x38e0] } ;     # a label's entry's number by id (oa-lay-ents)
+inline :asm oa-lpar [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3900] } ;     # oa-lay-pass's tables (oa-lay-setup)
+inline :asm ao-lht [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3908] } ;     # the labels' hash table: an entry's number + 1 (0: none)
+inline :asm ao-lhcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3910] } ;     # its size (a power of two)
 
 #oa-lent [*, head | val] -> [*]
 # An entry of the layout's passes after the first, two cells: head's low
@@ -75916,14 +73745,8 @@ word oa-build-obj
     end
 end
 
-inline :asm oa-inmem { lea rax, [rel l2s_vars + 0x2800]
-    sub r12, 8
-    mov [r12], rax
-} ;       # 1: the text is assembled into memory
-inline :asm oa-resolver { lea rax, [rel l2s_vars + 0x2808]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the word giving the address of a label
+inline :asm oa-inmem [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2800] } ;       # 1: the text is assembled into memory
+inline :asm oa-resolver [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2808] } ;  # the word giving the address of a label
                                         # the text does not define (a n --
                                         # address flag; 0: none)
 
@@ -76759,123 +74582,42 @@ end
 # The names, 32 bytes each: where the name is in pf-ntext, its length, its
 # hash, flags (1 global, 2 extern).
 
-inline :asm pf-items { lea rax, [rel l2s_vars + 0x1f40]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the items (a buffer: addr, length, capacity)
-inline :asm pf-names { lea rax, [rel l2s_vars + 0x1f58]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the names, by id (a buffer)
-inline :asm pf-ntext { lea rax, [rel l2s_vars + 0x1f70]
-    sub r12, 8
-    mov [r12], rax
-} ;       # their text (a buffer)
-inline :asm pf-dnames { lea rax, [rel l2s_vars + 0x1f88]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the names data lines give (a buffer of ids)
-inline :asm pf-hash { lea rax, [rel l2s_vars + 0x1fa0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the names' hash table (id + 1, 0: free)
-inline :asm pf-hmask { lea rax, [rel l2s_vars + 0x1fa8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm pf-scope-a { lea rax, [rel l2s_vars + 0x1fb0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the last non-local label
-inline :asm pf-scope-n { lea rax, [rel l2s_vars + 0x1fb8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm pf-intext { lea rax, [rel l2s_vars + 0x1fc0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the lines are in .text
-inline :asm pf-rax { lea rax, [rel l2s_vars + 0x1fc8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the constant in rax (-1: none known)
-inline :asm pf-line { lea rax, [rel l2s_vars + 0x1fd0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the line read
-inline :asm pf-tab { lea rax, [rel l2s_vars + 0x1fd8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the mnemonics and directives it tells apart (see pf-class)
-inline :asm pf-saved { lea rax, [rel l2s_vars + 0x1fe0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # 16 cells: the distance each register keeps (mov REG, rsp);
+inline :asm pf-items [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1f40] } ;       # the items (a buffer: addr, length, capacity)
+inline :asm pf-names [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1f58] } ;       # the names, by id (a buffer)
+inline :asm pf-ntext [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1f70] } ;       # their text (a buffer)
+inline :asm pf-dnames [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1f88] } ;       # the names data lines give (a buffer of ids)
+inline :asm pf-hash [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1fa0] } ;       # the names' hash table (id + 1, 0: free)
+inline :asm pf-hmask [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1fa8] } ;
+inline :asm pf-scope-a [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1fb0] } ;       # the last non-local label
+inline :asm pf-scope-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1fb8] } ;
+inline :asm pf-intext [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1fc0] } ;       # the lines are in .text
+inline :asm pf-rax [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1fc8] } ;       # the constant in rax (-1: none known)
+inline :asm pf-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1fd0] } ;       # the line read
+inline :asm pf-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1fd8] } ;       # the mnemonics and directives it tells apart (see pf-class)
+inline :asm pf-saved [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1fe0] } ;       # 16 cells: the distance each register keeps (mov REG, rsp);
                                         # then, while the lines are read, how
                                         # deep in macro bodies, the macro being
                                         # defined (its name's id), the macros
-inline :asm pf-cfi-out { lea rax, [rel l2s_vars + 0x4008]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the CFI's bytes are written (else only counted)
-inline :asm pf-cfi-size { lea rax, [rel l2s_vars + 0x4010]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the bytes of the FDE's instructions so far
-inline :asm pf-cfi-pend { lea rax, [rel l2s_vars + 0x4018]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the bytes on the db line being written
-inline :asm pf-rows { lea rax, [rel l2s_vars + 0x4020]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the rows: distance, alt, prologue, pushed (32 bytes each)
-inline :asm pf-cfa { lea rax, [rel l2s_vars + 0x4028]
-    sub r12, 8
-    mov [r12], rax
-} ;       # two frames (see pf-cfi-change), 40 bytes each
-inline :asm pf-dwn { lea rax, [rel l2s_vars + 0x4100]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the crash handler's names of the words (a buffer: each
+inline :asm pf-cfi-out [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4008] } ;       # the CFI's bytes are written (else only counted)
+inline :asm pf-cfi-size [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4010] } ;       # the bytes of the FDE's instructions so far
+inline :asm pf-cfi-pend [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4018] } ;       # the bytes on the db line being written
+inline :asm pf-rows [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4020] } ;       # the rows: distance, alt, prologue, pushed (32 bytes each)
+inline :asm pf-cfa [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4028] } ;       # two frames (see pf-cfi-change), 40 bytes each
+inline :asm pf-dwn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4100] } ;       # the crash handler's names of the words (a buffer: each
                                         # one's bytes as a db gives them,
                                         # address and length, by number)
-inline :asm pf-subs { lea rax, [rel l2s_vars + 0x4118]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the words' code: its label's id, its name's number,
+inline :asm pf-subs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4118] } ;       # the words' code: its label's id, its name's number,
                                         # the id of the label it ends at
                                         # (-1: none yet; -2 ..@l2pf_end),
                                         # 24 bytes each (a buffer)
-inline :asm pf-files { lea rax, [rel l2s_vars + 0x4130]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the source files of %line: their paths as written
+inline :asm pf-files [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4130] } ;       # the source files of %line: their paths as written
                                         # (address and length; a buffer)
-inline :asm pf-lrows { lea rax, [rel l2s_vars + 0x4148]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the rows of lines: file (-1: none), line (a buffer)
-inline :asm pf-dw { lea rax, [rel l2s_vars + 0x4160]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the DWARF information is made (the words are named)
-inline :asm pf-cfile { lea rax, [rel l2s_vars + 0x4168]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the file and line the code is at
-inline :asm pf-cline { lea rax, [rel l2s_vars + 0x4170]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm pf-lfile { lea rax, [rel l2s_vars + 0x4178]
-    sub r12, 8
-    mov [r12], rax
-} ;       # those of the last row
-inline :asm pf-lline { lea rax, [rel l2s_vars + 0x4180]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm pf-lrows [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4148] } ;       # the rows of lines: file (-1: none), line (a buffer)
+inline :asm pf-dw [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4160] } ;       # the DWARF information is made (the words are named)
+inline :asm pf-cfile [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4168] } ;       # the file and line the code is at
+inline :asm pf-cline [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4170] } ;
+inline :asm pf-lfile [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4178] } ;       # those of the last row
+inline :asm pf-lline [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4180] } ;
 
 #pf-init [*] -> [*]
 # The table of mnemonics (once) and the buffers empty.
@@ -76904,6 +74646,7 @@ word pf-init
         "%endmacro" 23 pf-class! "%rep" 24 pf-class! "%endrep" 25 pf-class!
     end
     pf-saved @ 128 + 0 ! pf-saved @ 136 + -1 ! pf-saved @ 144 + 0 !
+    pf-saved @ 152 + 0 !
     pf-items oa-unbuf pf-names oa-unbuf pf-ntext oa-unbuf pf-dnames oa-unbuf
     pf-hash @ dup if hfree else drop end
     8192 halloc dup 8192 0 memset_bytes pf-hash swap !
@@ -77168,6 +74911,9 @@ word pf-insn
                 else ma @ c@ 32 bor 'j' == mn @ 4 >= if ma @ 4 oa-key "loop" oa-key == else 0 end or if
                     k cl @ 21 == if 4 else 5 end !
                     a @ n @ pf-target drop nm swap !
+                    # (a tail call of a word that has -O3's return stack
+                    # check: the called word's return address is the check's)
+                    pf-saved @ 152 + @ a @ n @ "w" starts? and if d -16 ! end
                 else cl @ 9 == if
                     k 3 !
                     a @ n @ pf-target if f 2 ! end nm swap !
@@ -77208,6 +74954,7 @@ word pf-insn
                     end end end end
                 else
                     r1 @ 0 >= cl @ 16 != and if f 1 r1 @ shl 32 shl ! end
+                    cl @ 19 == if a @ n @ "r11, [rel L2RC" starts? if pf-saved @ 152 + 1 ! end end
                     cl @ 20 == r2 @ 4 == and r1 @ 0 >= and if a @ c@ 'r' == else 0 end if
                         f f @ r1 @ 1 + 8 shl bor !
                     end
@@ -77304,6 +75051,7 @@ word pf-parse
                     0 0 0 0 0 pf-push
                 end
                 a @ c@ '.' != if pf-scope-a a @ ! pf-scope-n k @ ! end
+                a @ c@ 'w' == if pf-saved @ 152 + 0 ! end
                 pf-rax -1 !
                 a a @ k @ + 1 + ! n n @ k @ - 1 - !
                 while n @ 0 > if a @ c@ pf-space? else 0 end do a a @ 1 + ! n n @ 1 - ! end
@@ -77328,6 +75076,9 @@ word pf-parse
                     else cl @ 3 == cl @ 4 == or if
                         pa @ pn @ cl @ 2 - pf-global
                     else pf-intext @ 0 == if
+                    # (a je over the next instruction, see put-list-begin and
+                    # rc-c-stacks: rsp the same both ways)
+                    else cl @ 5 == if a @ n @ "db 0x74, 0x09" s= else 0 end if
                     else cl @ 5 == cl @ 6 == or if
                         pf-dnames 8 + @ 8 /
                         with first in
@@ -77342,7 +75093,7 @@ word pf-parse
                         end
                     else
                         a @ m @ cl @ pa @ pn @ pf-insn
-                    end end end end end end
+                    end end end end end end end
                 end
             end
         end
@@ -77461,7 +75212,7 @@ word pf-pass
                         else k @ 4 == k @ 5 == or if
                             cur @ -3 != if
                                 e @ 24 + @ dup 0 >= if
-                                    at @ swap cur @ pf-reach if changed 1 ! end
+                                    at @ swap cur @ dup 0 >= if e @ 16 + @ + end pf-reach if changed 1 ! end
                                 else
                                     drop ind cur @ !
                                 end
@@ -78854,14 +76605,8 @@ word v1-emitted
     end
 end
 
-inline :asm t-start { lea rax, [rel l2s_vars + 0x3640]
-    sub r12, 8
-    mov [r12], rax
-} ;    # when l2s started (ns)
-inline :asm t-parsed { lea rax, [rel l2s_vars + 0x4728]
-    sub r12, 8
-    mov [r12], rax
-} ;    # and when its parse ended (with -v)
+inline :asm t-start [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3640] } ;    # when l2s started (ns)
+inline :asm t-parsed [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4728] } ;    # and when its parse ended (with -v)
 
 # -v's lines of the compile's steps (see "-v: what the passes and the
 # emission did").
@@ -79190,12 +76935,7 @@ end
 #bc-fnv2 [*, addr, n, h | h2] -> [*, h' | h2']
 # FNV-1a over the bytes from h and from h2 (63 bits each), in one loop:
 # the two chains of multiplies run side by side.
-:asm bc-fnv2 {
-    mov r9, [r12]
-    mov r8, [r12 + 8]
-    mov rcx, [r12 + 16]
-    mov rsi, [r12 + 24]
-    add r12, 16
+:asm bc-fnv2 [*, addr:rsi, n:rcx, h:r8 | h2:r9] -> [*, h':r8 | h2':r9] {
     mov rdx, 1099511628211
     test rcx, rcx
     jle .done
@@ -79212,8 +76952,6 @@ end
     mov rax, 0x7fffffffffffffff
     and r8, rax
     and r9, rax
-    mov [r12 + 8], r8
-    mov [r12], r9
 }
 ;
 
@@ -79787,6 +77525,8 @@ end
 # effects, it told nothing): its assembly and what it read kept.
 word bc-save
     bc-on @ 0 == if ret end
+    # (nor one whose program.built handlers a cached build would not run)
+    "program.built" ev-wanted? if ret end
     bc-fx @ bc-notes @ or dg-warns @ or dg-errs @ or dg-n @ 0 > or if ret end
     bc-dir @ bc-mkdirs
     ct-tb-n @
@@ -82579,6 +80319,7 @@ word l2s-main
         end
     end
     compile-tail
+    program-parsed
     opt-lib @ ptr-reread @ or if nwords @ lib-reread if compile-tail lib-reread-done else drop end end
     tr-out
     opt-verbose @ if t-parsed now-ns ! end
@@ -82638,6 +80379,7 @@ word l2s-main
     rc-st @ rc-off @ not and opt-nopass @ 1 band 0 == and if rc-rs-pre rc-rsd 1 ! end
     fx-analyse
     tr-out tr-out
+    program-checked
     # (--emit-effects: what the check found, nothing built)
     # (--emit-kinds: the kinds)
     opt-eff @ if ecap-end opt-eff @ 2 == if kd-emit else fx-emit-effects end 0 exit end
@@ -82681,6 +80423,7 @@ word l2s-main
         1 ir-text @ ir-text 8 + @ write-all
         0 ret
     end
+    program-emitted
     "emission" tr-in "runtime and tables" tr-in
     rename-labels
     epilogue
@@ -82723,6 +80466,7 @@ word l2s-main
         write-output
         opt-cov @ if write-covmap end
         tr-out
+        program-built
     end
     # (the program's output is l2s's, unless that is the assembly)
     opt-ctmain @ if
@@ -82755,3 +80499,6 @@ import l2s_kinds.sl
 
 # The own linker
 import l2s_elf.sl
+
+# The program's events, and the source their handlers add
+import l2s_meta.sl

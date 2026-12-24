@@ -9761,7 +9761,8 @@ end
 #kinds-of [*] -> [* | kinds]
 # The current L2 buffer's words coloured by kind (made once a change):
 # locals (with's names, a named for, upto or range's, where they are
-# seen), and the words naming macros, :asm words and compile-time words.
+# seen, the operands an :asm word declares), and the words naming macros,
+# :asm words and compile-time words.
 word kinds-of
     g_kinds_buf @ cbuf == g_kinds_chg @ g_changes @ == and g_kinds @ 0 != and if g_kinds @ ret end
     g_kinds @ 0 == if 64 da_new g_kinds! 64 da_new g_kinds_ct! end
@@ -9804,7 +9805,19 @@ word kinds-of
                         blk @ locs @ strlist_len da_push blk swap !
                         "word struct cstruct cunion" xa @ xn @ word-in? def swap !
                         i i @ 1 + !
-                    elif "const global sized_global :asm field cfield extern callback import embed" xa @ xn @ word-in? if
+                    elif xa @ xn @ ":asm" streq if
+                        # (the operands it declares)
+                        toks @ i @ ll_asm_decl_end
+                        let j in
+                            j i @ - 2 - 0 max upto k in
+                                i @ 2 + k +
+                                let o in
+                                    ta @ tn @ toks @ o ll_asm_operand? if toks @ o 0 ll_tok toks @ o 1 ll_tok HL_LOCAL kinds-add end
+                                end
+                            end
+                            i j !
+                        end
+                    elif "const global sized_global field cfield extern callback import embed" xa @ xn @ word-in? if
                         def 1 ! i i @ 1 + !
                     else
                         def @ if
@@ -9902,8 +9915,8 @@ word c-hover
         let d in
             d 0 < if "not defined in the analysis: " a n str_cat say-err-str a n str_free ret end
             g_popup @ strbuf_reset a n strbuf_append
-            d ll_effect
-            let ea en in en if "  " strbuf_append ea en strbuf_append end end
+            d ll_hover_effect
+            let ea en in en if "  " strbuf_append ea en strbuf_append end ea en str_free end
             10 strbuf_append_char
             ll_paths @ d 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
             d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int
@@ -18861,7 +18874,7 @@ word ex-doc
         let d in
             d 0 < if "not defined in the analysis: " a n str_cat say-err-str a n str_free ret end
             512 strbuf_new a n strbuf_append
-            d ll_effect let ea en in en if "  " strbuf_append ea en strbuf_append end end
+            d ll_hover_effect let ea en in en if "  " strbuf_append ea en strbuf_append end ea en str_free end
             10 strbuf_append_char
             ll_paths @ d 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
             d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int

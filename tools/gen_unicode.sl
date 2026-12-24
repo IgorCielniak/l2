@@ -240,8 +240,8 @@ end
 word accessor
     with na nn la ln in
         "\n#" strbuf_append na @ nn @ strbuf_append " [*] -> [* | addr]\n:asm " strbuf_append
-        na @ nn @ strbuf_append " {\n    lea rax, [rel " strbuf_append la @ ln @ strbuf_append
-        "]\n    sub r12, 8\n    mov [r12], rax\n}\n;\n" strbuf_append
+        na @ nn @ strbuf_append " [*] -> [* | addr:rax] { lea rax, [rel " strbuf_append la @ ln @ strbuf_append
+        "] }\n;\n" strbuf_append
     end
 end
 

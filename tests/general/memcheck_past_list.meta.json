@@ -1,0 +1,5 @@
+{
+  "description": "--check-memory: an overrun block's allocation reported with the callers of the word that wrote a list literal before it; exit 1",
+  "compile_args": ["--check-memory"],
+  "expected_exit": 1
+}

@@ -95,15 +95,13 @@ const __EXC_NONE -9223372036854775808
 
 #__exc_mem [*] -> [* | addr]
 # The state's block.
-:asm __exc_mem {
+:asm __exc_mem [*] -> [* | addr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
     mov rax, [gs:8]
 .tls1:
     add rax, 12288
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 

@@ -116,22 +116,13 @@ const FUTEX_WAKE_PRIVATE 129
 #atomic_load [* | addr] -> [* | x]
 # Reads the cell at addr (an aligned load: atomic, and not reordered with
 # later loads and stores).
-:asm atomic_load {
-    mov rax, [r12]
-    mov rax, [rax]
-    mov [r12], rax
-}
+:asm atomic_load [* | addr:rax] -> [* | x:rax] { mov rax, [rax] }
 ;
 
 #atomic_store [*, addr | x] -> [*]
 # Writes x to the cell at addr, ordered with every load and store around
 # it (xchg).
-:asm atomic_store {
-    mov rax, [r12]
-    mov rdi, [r12 + 8]
-    add r12, 16
-    xchg [rdi], rax
-}
+:asm atomic_store [*, addr:rdi | x:rax] -> [*] { xchg [rdi], rax }
 ;
 
 #atomic_add [*, addr | n] -> [* | old]
@@ -171,43 +162,29 @@ const FUTEX_WAKE_PRIVATE 129
 #atomic_cas [*, addr, expected | new] -> [* | flag]
 # When the cell at addr holds expected, stores new there and leaves 1;
 # else leaves 0 and the cell unchanged (lock cmpxchg).
-:asm atomic_cas {
-    mov rcx, [r12]
-    mov rax, [r12 + 8]
-    mov rdi, [r12 + 16]
-    add r12, 16
+:asm atomic_cas [*, addr:rdi, expected:rax | new:rcx] -> [* | flag:rax] {
     lock cmpxchg [rdi], rcx
     sete al
     movzx eax, al
-    mov [r12], rax
 }
 ;
 
 #atomic_cmpxchg [*, addr, expected | new] -> [* | old]
 # atomic_cas that leaves the value the cell held: expected when new was
 # stored.
-:asm atomic_cmpxchg {
-    mov rcx, [r12]
-    mov rax, [r12 + 8]
-    mov rdi, [r12 + 16]
-    add r12, 16
+:asm atomic_cmpxchg [*, addr:rdi, expected:rax | new:rcx] -> [* | expected] {
     lock cmpxchg [rdi], rcx
-    mov [r12], rax
 }
 ;
 
 #atomic_fence [*] -> [*]
 # A full memory barrier (mfence): no load or store moves across it.
-:asm atomic_fence {
-    mfence
-}
+:asm atomic_fence [*] -> [*] { mfence }
 ;
 
 #cpu_pause [*] -> [*]
 # A hint for spin-wait loops (pause).
-:asm cpu_pause {
-    pause
-}
+:asm cpu_pause [*] -> [*] { pause }
 ;
 
 # ---------------------------------------------------------------------------
@@ -323,7 +300,7 @@ __threads_reserve
 # Before the first thread starts: the main thread's header filled in and
 # made its GS base, then l2_tls_on set, after which the stdlib finds each
 # thread's state through GS (core.sl's tls).
-:asm __thread_tls_on {
+:asm __thread_tls_on [*] -> [*] {
     cmp qword [rel l2_tls_on], 0
     jne .done
     lea rsi, [rel __thread_main_hdr]
@@ -361,9 +338,7 @@ __threads_reserve
 # Waits until the thread of block t has ended (its thread id cell is 0).
 # The kernel's wake at thread exit is a shared futex, so this waits on
 # one (FUTEX_WAIT without the private flag).
-:asm __thread_wait {
-    mov rdi, [r12]
-    add r12, 8
+:asm __thread_wait [* | t:rdi] -> [*] {
 .check:
     mov edx, [rdi]
     test edx, edx
@@ -481,7 +456,7 @@ endif
 #cpu_count [*] -> [* | n]
 # The number of CPUs this process may run on (sched_getaffinity), at
 # least 1.
-:asm cpu_count {
+:asm cpu_count [*] -> [* | n:rcx] {
     sub rsp, 128
     xor edi, edi
     mov esi, 128
@@ -502,8 +477,6 @@ endif
     mov eax, 1
     test rcx, rcx
     cmovz rcx, rax
-    sub r12, 8
-    mov [r12], rcx
 }
 ;
 
@@ -526,9 +499,7 @@ word mutex_free 8 map_free end
 #mutex_lock [* | mutex] -> [*]
 # Takes the mutex, waiting while another thread holds it.  It does not
 # nest: the thread holding it must not lock it again.
-:asm mutex_lock {
-    mov rdi, [r12]
-    add r12, 8
+:asm mutex_lock [* | mutex:rdi] -> [*] {
     mov ecx, 1
     xor eax, eax
     lock cmpxchg [rdi], ecx     ; 0 -> 1: taken at once
@@ -550,22 +521,18 @@ word mutex_free 8 map_free end
 
 #mutex_trylock [* | mutex] -> [* | flag]
 # Takes the mutex when it is free (1), else leaves 0 at once.
-:asm mutex_trylock {
-    mov rdi, [r12]
+:asm mutex_trylock [* | mutex:rdi] -> [* | flag:rax] {
     mov ecx, 1
     xor eax, eax
     lock cmpxchg [rdi], ecx
     sete al
     movzx eax, al
-    mov [r12], rax
 }
 ;
 
 #mutex_unlock [* | mutex] -> [*]
 # Releases the mutex (held by this thread), waking a waiting thread.
-:asm mutex_unlock {
-    mov rdi, [r12]
-    add r12, 8
+:asm mutex_unlock [* | mutex:rdi] -> [*] {
     xor ecx, ecx
     xchg [rdi], ecx
     cmp ecx, 2
@@ -663,9 +630,7 @@ word cond_wait_ms 1000000 * __cond_wait -110 != end
 
 #cond_signal [* | cond] -> [*]
 # Wakes one thread waiting on the condition variable.
-:asm cond_signal {
-    mov rdi, [r12]
-    add r12, 8
+:asm cond_signal [* | cond:rdi] -> [*] {
     lock inc dword [rdi]
     mov esi, 129                ; FUTEX_WAKE_PRIVATE one
     mov edx, 1
@@ -676,9 +641,7 @@ word cond_wait_ms 1000000 * __cond_wait -110 != end
 
 #cond_broadcast [* | cond] -> [*]
 # Wakes every thread waiting on the condition variable.
-:asm cond_broadcast {
-    mov rdi, [r12]
-    add r12, 8
+:asm cond_broadcast [* | cond:rdi] -> [*] {
     lock inc dword [rdi]
     mov esi, 129                ; FUTEX_WAKE_PRIVATE all
     mov edx, 2147483647
@@ -710,9 +673,7 @@ word sem_value atomic_load 4294967295 band end
 
 #sem_post [* | sem] -> [*]
 # Adds one to the count, waking a thread waiting in sem_wait.
-:asm sem_post {
-    mov rdi, [r12]
-    add r12, 8
+:asm sem_post [* | sem:rdi] -> [*] {
     lock inc dword [rdi]
     mov eax, [rdi + 4]          ; anyone sleeping?
     test eax, eax
@@ -727,9 +688,7 @@ word sem_value atomic_load 4294967295 band end
 
 #sem_wait [* | sem] -> [*]
 # Takes one from the count, waiting while it is 0.
-:asm sem_wait {
-    mov rdi, [r12]
-    add r12, 8
+:asm sem_wait [* | sem:rdi] -> [*] {
     mov eax, [rdi]
 .fast:
     test eax, eax
@@ -797,11 +756,7 @@ __threads_emit_data
 
 #__heap_mutex [*] -> [* | mutex]
 # The static mutex heap_lock takes.
-:asm __heap_mutex {
-    lea rax, [rel l2_heap_mutex]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm __heap_mutex [*] -> [* | mutex:rax] { lea rax, [rel l2_heap_mutex] }
 ;
 
 #heap_lock [*] -> [*]
@@ -832,11 +787,7 @@ word thread_hrealloc hrealloc end
 
 #__thread_writeln [*, fd, addr | len] -> [*]
 # Writes the string and a newline to fd with one writev.
-:asm __thread_writeln {
-    mov rdx, [r12]              ; len
-    mov rsi, [r12 + 8]          ; addr
-    mov rdi, [r12 + 16]         ; fd
-    add r12, 24
+:asm __thread_writeln [*, fd:rdi, addr:rsi | len:rdx] -> [*] {
     sub rsp, 48
     mov [rsp], rsi
     mov [rsp + 8], rdx
@@ -864,11 +815,7 @@ word thread_eputs 2 -rot __thread_writeln end
 #thread_putsi [*, addr, len | n] -> [*]
 # The string, the number n in decimal and a newline on stdout, in one
 # write (the digits are made on the thread's own native stack).
-:asm thread_putsi {
-    mov rbx, [r12]              ; n
-    mov rdx, [r12 + 8]          ; len
-    mov rsi, [r12 + 16]         ; addr
-    add r12, 24
+:asm thread_putsi [*, addr:rsi, len:rdx | n:rbx] -> [*] {
     sub rsp, 64
     mov [rsp], rsi              ; the text
     mov [rsp + 8], rdx

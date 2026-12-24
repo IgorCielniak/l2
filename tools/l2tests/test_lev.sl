@@ -1141,7 +1141,7 @@ test "an L2 file: the stack at the cursor, K, gd, :check, ]d, :fmt"
     "p.sl" mistake-prog ":set nostack\r5Gw" "12x60" lev last-row "" assert-str=
     # K: the effect, the file and line, the comment
     "p.sl" mistake-prog "5GwwK" "16x60" lev
-    out "dup  [* | x] -> [*, x | x]" assert-contains
+    out "dup  [* | x:rax] -> [*, x | x]" assert-contains
     out "stdlib/core.sl:" assert-contains
     out "Copies the top value." assert-contains
     out "┌" assert-contains
@@ -1999,6 +1999,9 @@ test "an L2 file: words coloured by kind (macros, :asm words, compile-time words
     "k.sl" kinds-prog ":set l2lsp\r" 4 8 cell-attr-keys "14x40" lev last-row "2560" assert-str=
     "k.sl" kinds-prog ":set l2lsp\r" 6 21 cell-attr-keys "14x40" lev last-row "3844" assert-str=
     "k.sl" kinds-prog ":set l2lsp\r" 7 18 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    # (the operands an :asm word declares)
+    "o.sl" "import stdlib.sl\n:asm f [*, a:rax | b:rbx] -> [* | c:rax] { add rax, rbx } ;\nword main 0 end\n" "" 1 14 cell-attr-keys "14x70" lev last-row "3844" assert-str=
+    "o.sl" "import stdlib.sl\n:asm f [*, a:rax | b:rbx] -> [* | c:rax] { add rax, rbx } ;\nword main 0 end\n" "" 1 37 cell-attr-keys "14x70" lev last-row "3844" assert-str=
     # (a let's names, NAME:KIND, NAME.len and NAME!)
     "l.sl" lets-prog "" 2 17 cell-attr-keys "14x50" lev last-row "3844" assert-str=
     "l.sl" lets-prog "" 2 19 cell-attr-keys "14x50" lev last-row "3844" assert-str=

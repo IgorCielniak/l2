@@ -51976,17 +51976,6 @@ struct ExternLine
     field outs int
 end
 
-# An embedded file (embeds).
-struct Embed
-    field at ptr            # its bytes
-    field len int
-    field path StrRec*
-    field id int
-    field label int         # its label's number + 1 (0: none yet)
-    field used int
-    field prev Embed*
-end
-
 # A label or a goto of the definition being read (labs).
 struct GotoLabel
     field goto int
@@ -54088,12 +54077,12 @@ word embed-add
     Embed.size ct-alloc
     let a n p r:Embed in
         a r.at! n r.len! p r.path!
-        embeds-n @ r.id!
+        embeds-n @ r.number!
         0 r.label! 0 r.used!
         embeds @ r.prev!
         embeds r !
         embeds-n embeds-n @ 1 + !
-        r.id@
+        r.number@
     end
 end
 
@@ -54122,7 +54111,7 @@ word embed-lit
     embeds @
     let k r:Embed in
         while r do
-            r.id@ k == if r ret end
+            r.number@ k == if r ret end
             r.prev@ r!
         end
         0

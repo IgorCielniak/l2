@@ -4488,7 +4488,7 @@ word lk-choice
 end
 
 #lk-tools [*] -> [*]
-# The tools the link runs on PATH (l2c's report of the one missing): ld,
+# The tools the link runs are on PATH, or the one missing is reported: ld,
 # cc and ar for --linker ld, cc and ar for --linker cc, none for the own
 # linker.
 word lk-tools

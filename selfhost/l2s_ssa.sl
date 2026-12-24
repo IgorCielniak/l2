@@ -1,13 +1,13 @@
 # l2s's SSA form (-O3): the pass over each definition's ops into a graph
 # of values in SSA form, its passes over that graph, the allocation of
 # registers and the code written from it, with the words called with
-# their arguments in registers (wr_NAME), is l2s_ssa_c.sl (first
-# translated from the retired l2c's C, hand-written L2 since).  This file
-# is the C world that code sees: its memory model, the C library it
-# calls, and the structures it reads (Word, Definition, Op, EmitContext
-# ...) made from l2s's dictionary and ops.
+# their arguments in registers (wr_NAME), is l2s_ssa_c.sl, whose code has
+# the shape of C.  This file is the C world that code sees: its memory
+# model, the C library it calls, and the structures it reads (Word,
+# Definition, Op, EmitContext ...: "the form's" below) made from l2s's
+# dictionary and ops.
 #
-# The memory model of l2s_ssa_c.sl, as it was translated: scalar locals are
+# The memory model of l2s_ssa_c.sl: scalar locals are
 # let names, a cell each; a word's struct and array locals are its frame
 # (struct NAMEFrame, fr in the word) on a stack of their own (cstk), which
 # each way out of the word gives back; globals are in a block of memory
@@ -19,7 +19,7 @@ inline :asm cstk [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3400] } ;  
 inline :asm cglob [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3408] } ;      # the translated code's globals
 inline :asm tx-stk [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3410] } ;     # the texts being formatted (24 bytes each:
 inline :asm tx-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3418] } ;       # address, length, room), how many
-inline :asm ssa-ctx [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3420] } ;    # l2c's EmitContext, the Dictionary, the
+inline :asm ssa-ctx [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3420] } ;    # the form's EmitContext, the Dictionary, the
 inline :asm ssa-dict [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3428] } ;   # Parser (the definitions), the builder
 inline :asm ssa-parser [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3430] } ;
 inline :asm ssa-builder [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3438] } ;
@@ -723,7 +723,7 @@ word c-isxdigit
 end
 
 #c-asm_value [*, equs, term | out:ptr] -> [* | ok:flag]
-# A constant term (l2c's asm_value): l2s's oa-value (its equs l2s's).
+# A constant term: l2s's oa-value (its equs l2s's).
 word c-asm_value
     let e t out in
         t dup c-strlen oa-value
@@ -872,7 +872,7 @@ word c-qsort
     end
 end
 
-# ---- vectors (l2c's VEC_*: data, len, cap) ---------------------------------
+# ---- vectors (CBuf: data, len, cap) ----------------------------------------
 
 #vec-room [*, v:CBuf | size:int] -> [*]
 # Room for one more element of size bytes.
@@ -1007,7 +1007,7 @@ word tx-write
 end
 
 # ---- sscanf ----------------------------------------------------------------
-# Of the conversions l2c's code uses: %d, %li (with C's prefixes: 0x, 0),
+# The conversions the form's code uses: %d, %li (with C's prefixes: 0x, 0),
 # %c, %N[set] (ranges as a-z), %n, and the format's spaces (any white space,
 # none too) and other bytes (themselves).
 
@@ -1103,7 +1103,7 @@ word c-in-set
     end
 end
 
-# ---- l2c's structures, made from l2s's ------------------------------------
+# ---- the form's structures, made from l2s's --------------------------------
 
 #c-str-of [*, addr:ptr | n:int] -> [* | s:ptr]
 # A C string of the bytes (a copy).
@@ -1142,7 +1142,7 @@ word ssa-fx
 end
 
 #ssa-string [* | k:int] -> [* | s:ptr]
-# String literal k's bytes as the C string l2c's op holds (a NUL
+# String literal k's bytes as the C string the form's op holds (a NUL
 # as 0xff), after a header of a mark and k (so its label is found again).
 word ssa-string
     let k in
@@ -1185,13 +1185,13 @@ end
 
 #ssa-label [* | n:int] -> [* | s:ptr]
 # Label n's name ("L" and the number of the label it stands for;
-# not l2c's names, which two of l2s's labels can share).
+# not the names --emit-ir shows, which two of l2s's labels can share).
 word ssa-label ssa-unalias tx-begin "L" tx-append tx-int tx-string end
 
 #ssa-aliases [*, p:CodeOp | n:int] -> [*]
-# The labels of ops p (n of them) that l2c's parser does not have,
-# merged into the label that follows (an if's end label in an else-chain
-# that ends at the chain's own: l2s's label unnamed in l2c's names).
+# The labels of ops p (n of them) that name the place of the label right
+# after them (an if's end in an else-chain, at the chain's own end),
+# merged into that one.
 word ssa-aliases
     let p n in
         ssa-nalias 0 !
@@ -1221,8 +1221,8 @@ word ssa-aliases
 end
 
 #ssa-op [*, o:CodeOp | def:Definition] -> [* | flag]
-# Rc op o as an l2c op pushed on the definition's body (0:
-# one the form does not take).
+# Op o as the form's, pushed on the definition's body (0: one the form
+# does not take).
 word ssa-op
     let o:CodeOp def:Definition in
         o.kind@ Op.size c-zalloc
@@ -1290,10 +1290,10 @@ word ssa-op
     end
 end
 
-# ---- code l2s writes as text, as l2c's ops ---------------------------------
+# ---- code l2s writes as text, as the form's ops ----------------------------
 # A list literal's [ and ] and a word's address are text in l2s's ops (with
-# labels and the push of rax between): the text read back, as l2c's
-# OP_LIST_BEGIN, OP_LIST_END and OP_WORD_PTR.
+# labels and the push of rax between): the text read back, as the
+# form's OP_LIST_BEGIN, OP_LIST_END and OP_WORD_PTR.
 
 #ssa-list-begin? [*, a:ptr | n:int] -> [*, a':ptr, n':int | flag:flag]
 # The text starts with a list literal's [ (skipped).
@@ -1454,7 +1454,7 @@ end
 
 #ssa-text-ops [*, p:CodeOp, i:int, n:int | def:Definition] -> [* | i':int]
 # The text op p's i'th (and the ops after it it takes) as
-# l2c's ops, the index of the next; -1 for text the form does not take.
+# the form's ops, the index of the next; -1 for text it does not take.
 word ssa-text-ops
     let p i n def in
         p i CodeOp.[] ssa-text
@@ -1556,10 +1556,10 @@ word ssa-text-ops
     end
 end
 
-# ---- a match, a { } list, a label and a goto, as l2c's ops ---------------
+# ---- a match, a { } list, a label and a goto, as the form's ops ------------
 # A match's tests are text, between ops: l2s's record of the match (see
-# l2s.sl's mn-begin), named by an op of kind 24 before them, gives l2c's
-# MatchSpec, and its tests are skipped, up to each clause's label (its
+# l2s.sl's mn-begin), named by an op of kind 24 before them, gives the
+# form's MatchSpec, and its tests are skipped, up to each clause's label (its
 # body, the cell dropped first: the drop's text skipped too) and from the
 # label of the next clause's tests.
 
@@ -1592,7 +1592,7 @@ word ssa-mclause?
 end
 
 #ssa-match-spec [* | rec:MatchNote] -> [* | spec:MatchSpec]
-# spec, or 0: l2c's MatchSpec of a match's record (0: the form does not
+# spec, or 0: the MatchSpec of a match's record (0: the form does not
 # take it).
 word ssa-match-spec
     let r:MatchNote in
@@ -1728,7 +1728,7 @@ word ssa-match-op
             k 10 == ssa-mn @ 0 > and if
                 o.x@ 1 ssa-mclause? if ssa-mskip 1 ! 1 ret end
             end
-            # (a clause's jump to the match's end: l2c's leave before it)
+            # (a clause's jump to the match's end: the form's leave before it)
             k 9 == ssa-mn @ 0 > and if
                 o.x@ ssa-mtop MatchNote.done@ == if 16 def ssa-push-kind drop end
             end
@@ -1773,8 +1773,8 @@ word ssa-dec-at
 end
 
 #ssa-bss [*, pa:ptr | pm:ptr] -> [* | r]
-# A { } list's text (l2s.sl's compile-bss-list) read as l2c's
-# BssList (0: not one, -1: not as l2s writes it).
+# A { } list's text (l2s.sl's compile-bss-list) read as the
+# form's BssList (0: not one, -1: not as l2s writes it).
 word ssa-bss
     0 0 0 0
     let pa pm k size vals nv in
@@ -1823,7 +1823,7 @@ end
 
 #ssa-user-label [*, pa:ptr, pm:ptr | def:Definition] -> [* | r:int]
 # A label of the definition (label NAME) or a goto (goto
-# NAME) as l2s writes it, read as l2c's label or jump (1), else 0.
+# NAME) as l2s writes it, read as the form's label or jump (1), else 0.
 word ssa-user-label
     let pa pm def in
         pa @ pm @
@@ -2518,7 +2518,7 @@ word ssa-chk-enter
 end
 
 #ssa-def-make [* | entry:Entry] -> [* | Definition]
-# The definition of a word of code, its ops l2c's.
+# The form's definition of a word of code.
 word ssa-def-make
     Definition.size c-zalloc
     let e:Entry d:Definition in
@@ -2738,8 +2738,8 @@ word ssa-num
 end
 
 #ssa-with-word [*, name:ptr | word:Word] -> [* | flag:flag]
-# The word made for one of l2c's with words (their names
-# l2c's: __with_enter_N, __with_leave, __wl_LEVEL_CELL).
+# The word made for one of the form's with words (__with_enter_N,
+# __with_leave, __wl_LEVEL_CELL).
 word ssa-with-word
     0 0 0
     let s w:Word a n body in
@@ -2814,8 +2814,7 @@ word ssa-cb-asm
 end
 
 #c-dictionary_lookup [*, dict | name:ptr] -> [* | Word]
-# l2c's dictionary_lookup (a name not known: a word the
-# form refuses).
+# The word of that name (one not known: a word the form refuses).
 word c-dictionary_lookup
     nip
     ssa-dict @ over strmap_get dup if nip ret end drop
@@ -2877,11 +2876,10 @@ word c-dictionary_lookup
     end
 end
 
-inline :asm ssa-labmap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e00] } ;   # the words' labels made (by name), as l2c's label_cache
+inline :asm ssa-labmap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e00] } ;   # the words' labels made (by name)
 
 #c-emit_word_label [*, ctx:EmitContext | name:ptr] -> [* | label:ptr]
-# l2c's emit_word_label (w_ and the name mangled as
-# l2s's labels are), one string for each name (the form takes two
+# A word's label (w_ and the name mangled as l2s's labels are), one string for each name (the form takes two
 # addresses of one word, its labels the same pointer, for one value).
 word c-emit_word_label
     nip
@@ -2925,8 +2923,8 @@ word c-emit_string_literal
         end
         s 8 - @
         let k in
-            # (one label string for each literal, as l2c's: its form takes
-            # two addresses of one literal for one value)
+            # (one label string for each literal, so that the form takes two
+            # addresses of one literal for one value)
             k ssa-scap @ >= if
                 k 1 + 2 * 256 max
                 let c in
@@ -3100,7 +3098,7 @@ end
 word c-ct_word_bare_operator drop 0 end
 #c-rt_match_plan_of [*, dict | spec:MatchSpec] -> [* | plan:MatchPlan]
 # A match's RtMatchPlan, from the spec ssa-match-spec
-# made (its clauses' tests l2c's RtMatchTests, a string's or not in the
+# made (its clauses' tests RtMatchTests, a string's or not in the
 # spec's line).
 word c-rt_match_plan_of
     nip
@@ -3131,8 +3129,8 @@ end
 
 #ssa-on? [*] -> [* | flag:flag]
 # The SSA form writes the definitions' code: -O3 of an optimized
-# plain build, as l2c's (not -O0, --no-peephole, --no-auto-inline or the
-# debug build).
+# plain build (not -O0, --no-peephole, --no-auto-inline or the debug
+# build).
 word ssa-on?
     opt-o3 @ not if 0 ret end
     opt-o0 @ opt-noai @ or if 0 ret end
@@ -3158,8 +3156,8 @@ word c-world
 end
 
 #ssa-setup [*] -> [*]
-# The C world and l2c's structures made, the effects found by the stack
-# check given (l2c's g_fx_exact), the words called with their arguments in
+# The C world and the form's structures made, the effects found by the
+# stack check given (g_fx_exact), the words called with their arguments in
 # registers chosen.
 word ssa-setup
     ssa-ready @ if ret end
@@ -3187,7 +3185,7 @@ word ssa-setup
     g_ir_jt_min "L2_IR_JT_MIN" drop c-getenv dup if c-atoi else drop 5 end !
     g_ir_dump opt-irdump @ !
     stdout 1 !
-    # (l2c's built-in syscall: l2s's first word)
+    # (the built-in syscall: l2s's first word)
     AsmDefinition.size c-zalloc
     dup "syscall" drop AsmDefinition.name!
     dup dict Entry.asmtext@ 8 + AsmDefinition.body!
@@ -3213,7 +3211,7 @@ word ssa-setup
             end
             i 1 + i!
         end
-        # (the definitions written, in their order: l2c's forms)
+        # (the definitions written, in their order, as the form's)
         0 i!
         while i nwords @ < do
             i 128 * dict +
@@ -3247,7 +3245,7 @@ end
 
 #ssa-reg-stub [*, rw:IrRegWord | lab] -> [*]
 # A word with a register body: its cells moved into the
-# registers, its body called, its results put back (as l2c's).
+# registers, its body called, its results put back.
 word ssa-reg-stub
     let rw:IrRegWord lab in
         0
@@ -3337,7 +3335,7 @@ word ssa-form
         w.definition@ d!
         d 0 == if 0 ret end
         d.l2s_entry@ e != if 0 ret end
-        # (an inline word lives in its callers, as l2c's: not written by
+        # (an inline word lives in its callers: not written by
         # the form unless preserved, main or its address taken)
         e.kind@ 2 == if
             e.flags@ 0x1000200 band 0 == if e.name@ e.name_len@ "main" s= not if 0 ret end end

@@ -1,9 +1,9 @@
 # l2s's SSA form (-O3): each definition's ops made into a graph of values
 # in SSA form, the passes over it, the allocation of registers and the code
 # written from it; and the table-driven part of l2s's x86-64 encoder (its
-# tables from NASM's insns.dat, by tools/gen_x86_table.sl).  Hand-written
-# L2, kept in the C-like shape it was first translated in from the retired
-# l2c; selfhost/l2s_ssa.sl gives it its C world.
+# tables from NASM's insns.dat, by tools/gen_x86_table.sl).  It is
+# written in the shape of C (structures in C's memory model, C's library
+# calls); selfhost/l2s_ssa.sl gives it that world.
 
 # -- the globals (9600 bytes)
 inline word emit_inline_ops cglob @ 0 + end
@@ -1424,7 +1424,7 @@ end
 #ir_loc_index [* | place] -> [* | n:int]
 # --annotate-asm: the place's number in the table of places (from 1; the
 # last one's again when it is the same), kept in its values (in the 4
-# bytes past `jump`, which l2c's IrValue pads).
+# bytes of padding after `jump`).
 word ir_loc_index
     let pl in
         pl 0 == if 0 ret end

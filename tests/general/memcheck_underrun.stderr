@@ -1,0 +1,4 @@
+memcheck: underrun: a block of 24 bytes from salloc written before its start, at bytes -3 to -1
+  allocated by salloc in main
+  found when freed by sfree in main
+memcheck: 1 error

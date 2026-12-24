@@ -1,0 +1,4 @@
+{
+  "description": "the heap's first region is the static one",
+  "skip_flags": {"--check-memory": "its output is the heap's own layout (block sizes, regions, headers), which guard bytes and the quarantine change"}
+}

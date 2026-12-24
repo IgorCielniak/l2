@@ -394,6 +394,64 @@ word l2-in
     end
 end
 
+#build-in-dir [*, dir, dir_len, args | args_len] -> [*]
+# Runs l2s in DIR (in the scratch directory) with the arguments, its cache
+# in the scratch directory and an L2S of another compiler set.
+word build-in-dir
+    let d dn a an in
+        d dn scratch-path l2s-in a an args
+        "XDG_CACHE_HOME" ".cache" scratch-path cmd_env "L2S" "other" cmd_env
+        run
+    end
+end
+
+test "l2s --build runs a build script"
+    "proj/sub" mkdir-scratch 2drop
+    "empty" mkdir-scratch 2drop
+    "proj/build.sl" "import stdlib.sl\nimport build.sl\nimport ./steps.sl\nword main\n    argc 1 - for i in i 1 + arg puts end\n    getcwd path_base puts \"L2S\" getenv drop puts\n    step argc 1 - +\nend\n"
+    write-scratch 2drop
+    "proj/steps.sl" "word step 10 end\n" write-scratch 2drop
+    compiler-path path_abs "\n" str_cat
+    let c cn in
+        "." "--build proj -- one --two" build-in-dir
+        code 12 assert=
+        out "one\n--two\nproj\n" c cn str_cat assert-str= err "" assert-str=
+        # (again, from the cache; then a file it imports changed)
+        "." "--build proj/build.sl" build-in-dir
+        code 10 assert= out "proj\n" c cn str_cat assert-str=
+        "proj/steps.sl" "word step 20 end\n" write-scratch 2drop
+        "proj" "--build -- x" build-in-dir
+        code 21 assert= out "x\nproj\n" c cn str_cat assert-str=
+        "proj/sub" "--build .." build-in-dir
+        code 20 assert= out "proj\n" c cn str_cat assert-str=
+        # (options before --, and another place for the program)
+        "." "--build proj -O0 --temp-dir there -- y" build-in-dir
+        code 21 assert= out "y\nproj\n" c cn str_cat assert-str=
+        "there/build-script" scratch-path is_file? 1 assert=
+    end
+    # (nothing written next to the script, nor where it was run)
+    "proj/build" scratch-path exists? 0 assert=
+    "build" scratch-path exists? 0 assert=
+end
+
+test "l2s --build's errors"
+    "empty" mkdir-scratch 2drop
+    "." "--build empty" build-in-dir
+    code 1 assert= err "[error] --build: empty has no build.sl\n" assert-str=
+    "empty" "--build" build-in-dir
+    code 1 assert= err "[error] --build: no build.sl in this directory (l2s --build DIR or l2s --build FILE)\n" assert-str=
+    "." "--build nofile.sl" build-in-dir
+    code 1 assert= err "failed to read nofile.sl" assert-contains
+    "build.sl" "import stdlib.sl\nword main nosuchword 0 end\n" write-scratch 2drop
+    "." "--build" build-in-dir
+    code 1 assert= err "nosuchword" assert-contains
+    "." "--build -o x" build-in-dir
+    code 2 assert=
+    err "[error] --build cannot be used with -o: --build builds the script into the cache and runs it\n" assert-str=
+    "." "--build --script" build-in-dir
+    code 2 assert= err "--build cannot be used with --script" assert-contains
+end
+
 test "l2 build runs a build script"
     "selfhost/l2s" root-path "the l2 entry point's compiler" require
     "proj/sub" mkdir-scratch 2drop

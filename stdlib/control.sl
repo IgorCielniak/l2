@@ -106,6 +106,7 @@ word for
 	"loop" r> map-set
 	"end" r> map-set
 	"for_end" swap ct-control-add-close-op
+	"scope" 1 ct-control-set
 	ct-control-push
 end
 immediate
@@ -135,6 +136,7 @@ word do
 	r@ "end" ct-control-get? "end" swap ct-control-set
 	dup "begin" ct-control-get? "jump" swap ct-control-add-close-op
 	dup "end" ct-control-get? "label" swap ct-control-add-close-op
+	"scope" 1 ct-control-set
 	r> drop
 	ct-control-push
 end

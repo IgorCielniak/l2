@@ -1,0 +1,7 @@
+
+private
+    word hid 1 end
+    enum Side left end
+end
+word after_it hid
+51

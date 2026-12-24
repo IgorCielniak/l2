@@ -1,0 +1,4 @@
+{
+  "description": "hrealloc shrinking a block in place merges its rest with the free block after it",
+  "skip_flags": {"--check-memory": "its output is the heap's own layout (block sizes, regions, headers), which guard bytes and the quarantine change"}
+}

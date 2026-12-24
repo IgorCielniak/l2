@@ -1,0 +1,4 @@
+{
+  "description": "--check-memory: a freed block stays out of use in the quarantine until 32768 later frees push it out; nothing reported",
+  "compile_args": ["--check-memory"]
+}

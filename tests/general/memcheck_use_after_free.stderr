@@ -1,0 +1,5 @@
+memcheck: use after free: a block of 32 bytes from halloc written after its free, at bytes 8 to 15
+  allocated by halloc in stale <- main
+  freed by hfree in stale <- main
+  found at exit
+memcheck: 1 error

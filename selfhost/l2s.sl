@@ -33576,6 +33576,33 @@ word b-rw-max-steps
     rw-max swap !
 end
 
+global bq-close     # the backtick that closes the quotation ct-parser-consume took the first one of
+
+#bq-note [*] -> [*]
+# The token is a backtick ct-parser-consume took: the place of the one that
+# closes its quotation kept (when it is not that one, and there is one).
+word bq-note
+    tok @ bq-close @ == if ret end
+    lex-state tok-count @ lexscan @
+    with c e l d mf t n tl otc ls in
+        lexscan 1 !
+        cur t @ ! scan-quotation
+        cur @ 1 - dup t @ > if dup c@ '`' == else 0 end if bq-close swap ! else drop end
+        lexscan ls @ !
+        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave tok-count otc @ !
+    end
+end
+
+#ahead-token [*] -> [*]
+# A token read to look ahead of ct-parser-consume: a quotation whole, but
+# the backtick that closes the one it is in alone.
+word ahead-token
+    raw-bq 1 ! token raw-bq 0 !
+    tok-len @ 1 == if tok @ c@ '`' == tok @ bq-close @ != and else 0 end if
+        cur tok @ ! tok-count tok-count @ 1 - ! token
+    end
+end
+
 #b-peek [*] -> [*]
 # ct-parser-peek: the token offset places on (as l2c reads a
 # quotation: its backticks and its tokens), or nil.
@@ -33602,7 +33629,7 @@ word b-peek
     lex-state tok-count @
     with k c e l d mf t n tl otc in
         begin
-            token
+            ahead-token
             tok-len @ 0 == if
                 c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave tok-count otc @ !
                 7 0 cpush ret
@@ -48382,7 +48409,9 @@ word b-inject
                 # (one that would not read back as one token, spaces and
                 # all: read as it is, as rw-put's)
                 2drop
-                pl-off @ pl-off 1 ! >r v @ @ str-text tb-token r> pl-off swap !
+                # (a backtick opens or closes a quotation, whose tokens are
+                # in the list too)
+                v @ @ str-text 2dup "`" s= if tb-append else pl-off @ pl-off 1 ! >r tb-token r> pl-off swap ! end
                 tr-tab @ 0 == if o-max 32 * zero-pages tr-tab swap ! end
                 tr-n @ o-max < if
                     tr-tab @ tr-n @ 32 * +
@@ -49832,6 +49861,7 @@ word b-consume
     tok-len @ 0 == if
         "ct-parser-consume: unexpected end of input" fail
     end
+    "`" tok= if bq-note end
     3 tok-value cpush
 end
 
@@ -50361,7 +50391,7 @@ word ct-builtin
         [106] => b-cursor-set-pos
         [110] => b-consume
         [111] => b-peek
-        [112] => flush-direct peek-token nip 0 == cpush-int
+        [112] => flush-direct lex-state tok-count @ >r ahead-token tok-len @ 0 == >r lex-leave r> tok-count r> ! cpush-int
         [113] => ct-data ct-data-n ct-output-line
         [114] => ct-bss ct-bss-n ct-output-line
         [115] => b-emit
@@ -67500,7 +67530,8 @@ word dce-labels
 end
 
 #str-ref-next [*, addr, n | i] -> [*, j | k]
-# The next string the text names from i on, as the code does ([rel Sk]):
+# The next string the text names from i on, as the code does ([rel Sk], or
+# [rel Sk + N], an offset -O3 folded into it):
 # j past its number; j = n when there is none.
 :asm str-ref-next {
     mov rcx, [r12]
@@ -67535,7 +67566,10 @@ end
     cmp rcx, r8
     je .top
     cmp byte [rsi + rcx], 93
+    je .ref
+    cmp byte [rsi + rcx], 32
     jne .top
+.ref:
     mov [r12 + 8], rcx
     mov [r12], rax
     jmp .out

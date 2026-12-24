@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: a macro's backtick argument in the body of `foreach`, `foreachwith`, `da_foreach`, `upto` or `range` (an unterminated quotation error); `ct-parser-eof?` and `ct-parser-peek` read a quotation `ct-parser-consume` is in as it does.
+- Fixed: at `-O3` a program that read a string literal or an embedded file at a constant offset alone (`"abc" + c@`) did not build (its label was not defined).
 - `l2 editor NAME` installs L2 support in vim, nvim, emacs, vscode or helix, with the language server: one command, nothing downloaded. `make install` installs editors/ for it. The VS Code extension has its own LSP client (editors/vscode/client.js), so it needs no npm; Neovim, Emacs (eglot) and Vim's LSP plugins find the server by themselves.
 - editors/: `returns-twice`, `private` blocks, `VALUE as KIND`, `import ... only NAMES` and a local's `:KIND` are highlighted (and `private` indented) in every editor.
 - async.sl: `task_free` of a task that waits or has yielded, and `sched_free` with such tasks, run its open defers, finally parts and arena-scopes, as `gen_free` does; an error of theirs that nothing in the task catches is thrown once it is freed. A task freed in a scheduler leaves its record there, done (the scheduler read freed memory). Freeing the running task, and a yield with no scheduler running (in a defer of a task being freed, too), end the program with a message. `async_sleep_ms` closes its timer when its task is freed; `sched_run` in a task gives the task its scheduler back.

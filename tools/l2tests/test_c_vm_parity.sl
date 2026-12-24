@@ -1065,6 +1065,8 @@ word snippets-31
     "ct-event-current" "word he drop ct-event-current \"event\" map-get drop puts end\nword nc ct-event-current repr puts \"x.y\" \"he\" nil ct-event-subscribe drop \"x.y\" nil ct-event-emit drop end\nimmediate compile-only" "nc 1 puti cr" snip
     "ct-plugin-arg" "word pg ct-plugin-arg nil? puti cr end\nimmediate compile-only" "pg" snip
     "ct-program-add-source" "word pa drop \"pw\" ct-definition-exists? not if \"word pw 9 end\" ct-program-add-source end end on-event \"program.parsed\"" "1 puti cr" snip
+    "ct-program-at-start" "word pas \"started\" puts end\nword pat \"pas\" ct-program-at-start end\nimmediate compile-only" "pat 1 puti cr" snip
+    "ct-program-frame-table" "word pf ct-program-frame-table \"asked\" puts end\nimmediate compile-only" "pf" snip
     "ct-program-defs" "word pm drop ct-program-defs list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-files" "word pm drop ct-program-files list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-imports" "word pm drop ct-program-imports list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip

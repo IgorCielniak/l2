@@ -1217,13 +1217,15 @@ global plg-arg      # the argument of the plugin whose plugin-init runs (0: none
 global plg-tok      # NAME, looked for
 global plg-meta     # 1: a metaprogram is looked for, not a plugin
 global plg-lint     # 1: a lint is
+global plg-own      # 1: it is looked for in the compiler's own stdlib only
 
 #plg-dir [*] -> [*, addr | n]
 # The directory, in an import's, of what is looked for.
 word plg-dir plg-meta @ if "meta/" elif plg-lint @ if "plugins/lint/" else "plugins/" end end
 
 #plg-add [*, addr | n] -> [*]
-# An option -p's value.
+# An option -p's value; ":NAME" for a plugin of the compiler's own, which an
+# option stands for.
 word plg-add
     plg-list @ 0 == if plg-list list-make ! end
     let a n in plg-list @ 1 a n ct-str list-push end
@@ -1264,10 +1266,12 @@ end
 # [*, addr | n] -> [* | stop?] runs on, until one gives 1.
 word plg-dirs
     let w in
-        "" w call if ret end
-        "stdlib/" w call if ret end
-        nincs @ 2 - 0 max for
-            nincs @ r@ - incs entry dup @ swap 8 + @ w call if ret end
+        plg-own @ not if
+            "" w call if ret end
+            "stdlib/" w call if ret end
+            nincs @ 2 - 0 max for
+                nincs @ r@ - incs entry dup @ swap 8 + @ w call if ret end
+            end
         end
         nincs @ 2 min for
             nincs @ 2 min r@ - incs entry dup @ swap 8 + @ w call if ret end
@@ -1422,6 +1426,7 @@ end
 # The plugin NAME[=ARG] loaded.
 word plg-one
     let a n in
+        n 1 > if a c@ ':' == else 0 end if a 1 + a! n 1 - n! plg-own 1 ! end
         a n '=' index_of_byte
         let k in
             plg-arg k 0 < if 0 else a k + 1 + n k - 1 - ct-str end !
@@ -1429,11 +1434,71 @@ word plg-one
         end
         let m in
             m 0 == if "[plugin-invalid] -p: a plugin's name is expected (-p NAME[=ARG])" fail end
-            a m ct-str plg-find a m plg-stem plg-read
+            a m ct-str plg-find plg-own 0 ! a m plg-stem plg-read
         end
         plg-arg 0 !
     end
 end
+
+# ---- What a plugin puts in the program's code -------------------------------
+#
+# --profile is a plugin (stdlib/plugins/profile.sl) made of what is here, so
+# another can be written the same way: a word run at the program's start, and
+# the table of the code's frames.
+
+global start-list   # the words ct-program-at-start was given (names; 0: none)
+
+#each-start [* | fn] -> [*]
+# fn [* | entry] -> [*] run with each of them.
+word each-start
+    let fn in
+        start-list @ not if ret end
+        start-list @ @ for i in start-list @ i list-at 8 + @ str-text find-name fn call end
+    end
+end
+
+#code-hook-check [*, name-addr | name-n] -> [*]
+# An error unless a program is built whose code is not made yet.
+word code-hook-check
+    ct-tb-n @
+    let a n s in
+        opt-lib @ pg-phase @ 2 > or not if ret end
+        "[ct-argument-invalid] " tb-append a n tb-append
+        opt-lib @ if ": only a program (--artifact exe) has a start" else ": the program's code is made (it can be called up to program.checked)" end tb-append
+        s tb-take str-text fail-tok
+    end
+end
+
+#b-program-at-start [*] -> [*]
+# ct-program-at-start [* | name] -> [*]: the word is called at the program's
+# start, before main, in the order given.
+word b-program-at-start
+    "ct-program-at-start" code-hook-check
+    "ct-program-at-start" cpop-string-for own-ct-name
+    let w in
+        w str-text find-name ct-tb-n @
+        let e s in
+            "[ct-argument-invalid] ct-program-at-start: '" tb-append w str-text tb-append
+            e 0 == if "' is not defined" tb-append s tb-take str-text fail-tok end
+            # (a macro, an inline or a compile-only word has no code to call)
+            e rc-word-kind? not e 112 + @ 7 band or if
+                "' is not a word of the program with code of its own" tb-append s tb-take str-text fail-tok
+            end
+            e callee-effect if or else 2drop 0 end if
+                "' does not have the effect [*] -> [*]" tb-append s tb-take str-text fail-tok
+            end
+            ct-tb-n s !
+        end
+        start-list @ 0 == if start-list list-make ! end
+        start-list @ 1 w list-push
+    end
+end
+
+#b-program-frame-table [*] -> [*]
+# ct-program-frame-table [*] -> [*]: the program has the tables __l2_frames
+# (frame-table) and __l2_prof_lines (of no lines unless a plugin asked, at
+# -O3), and __l2_text_end after its code.
+word b-program-frame-table "ct-program-frame-table" code-hook-check opt-prof 1 ! end
 
 #plg-load [*] -> [*]
 # The plugins of the command line, in their order, then the lints asked for.

@@ -1018,3 +1018,56 @@ word main a q( 7 puti cr q( 8 puti cr ) qcall ) qcall 0 end\n" "--no-dce -o rq -
         a n "w_quot_7" contains? 1 assert= a n "w_quot_1" contains? 0 assert=
     end
 end
+
+# ---------------------------------------------------------------------------
+#  What a plugin adds to the program's code
+# ---------------------------------------------------------------------------
+
+test "ct-program-at-start: words called before main, in order"
+    "clock.sl" "import stdlib.sl\n#one [*] -> [*]\nword one \"one\" puts end\nword two \"two\" puts end\nword plugin-init \"two\" ct-program-at-start \"one\" ct-program-at-start end compile-only\n" write-scratch 2drop
+    "app" "import stdlib.sl\nword one 1 end\nword main \"main\" puts one 1 - end\n" "-p ./clock.sl -o app" build
+    code 0 assert=
+    "app" exe
+    code 0 assert=
+    out "two\none\nmain\n" assert-str=
+    "app" "import stdlib.sl\nword one 1 end\nword main \"main\" puts one 1 - end\n" "-p ./clock.sl -O3 --libc -o app" build
+    code 0 assert=
+    "app" exe
+    out "two\none\nmain\n" assert-str=
+end
+
+test "ct-program-at-start: what cannot be called is an error"
+    "bad" "import stdlib.sl\nword s \"nothing\" ct-program-at-start end compile-only\ncompile-time s\nword main 0 end\n" "-o bad" build
+    code 1 assert=
+    err "ct-program-at-start: 'nothing' is not defined" assert-contains
+    "bad" "import stdlib.sl\nword s \"s\" ct-program-at-start end compile-only\ncompile-time s\nword main 0 end\n" "-o bad" build
+    code 1 assert=
+    err "ct-program-at-start: 's' is not a word of the program with code of its own" assert-contains
+    "bad" "import stdlib.sl\n#v [*] -> [* | n]\nword v 1 end\nword s \"v\" ct-program-at-start end compile-only\ncompile-time s\nword main 0 end\n" "-o bad" build
+    code 1 assert=
+    err "ct-program-at-start: 'v' does not have the effect [*] -> [*]" assert-contains
+    "bad" "import stdlib.sl\nword v end\nword s \"v\" ct-program-at-start end compile-only\ncompile-time s\n" "--artifact shared -o bad.so" build
+    code 1 assert=
+    err "ct-program-at-start: only a program (--artifact exe) has a start" assert-contains
+    "bad" "import stdlib.sl\nword v end\nword h drop \"v\" ct-program-at-start end on-event \"program.emitted\"\nword main 0 end\n" "-o bad" build
+    code 1 assert=
+    err "ct-program-at-start: the program's code is made" assert-contains
+end
+
+test "ct-program-frame-table: the tables are there"
+    "walk.sl" "import stdlib.sl
+#frames [*] -> [*, frames, lines | end]
+:asm frames [*] -> [*, f:rax, l:rcx | e:rdx] {
+    lea rax, [rel __l2_frames]
+    lea rcx, [rel __l2_prof_lines]
+    lea rdx, [rel __l2_text_end]
+}
+;
+word show frames let f l e in f @ 0 > f 8 + @ e < and l @ 0 == and if \"tables\" puts end end end
+word plugin-init ct-program-frame-table \"show\" ct-program-at-start end compile-only
+" write-scratch 2drop
+    "walked" "import stdlib.sl\nword main 0 end\n" "-p ./walk.sl -o walked" build
+    code 0 assert=
+    "walked" exe
+    out "tables\n" assert-str=
+end

@@ -194,6 +194,16 @@
     program.parsed, program.checked, program.emitted and program.built
     are in reference.md, "Programs that watch their own compilation".
 
+  ct-program-at-start [* | name] -> [*]
+    The word NAME ([*] -> [*]) is called at the program's start, before
+    main, after those given before it. Up to program.checked, for a
+    program only (--artifact exe).
+
+  ct-program-frame-table [*] -> [*]
+    The program has the tables __l2_frames, __l2_prof_lines and the label
+    __l2_text_end, for code that walks the stack. See reference.md, "What
+    a plugin adds to the program's code".
+
   ct-program-defs    [*] -> [* | list]
   ct-program-types   [*] -> [* | list]
   ct-program-imports [*] -> [* | list]

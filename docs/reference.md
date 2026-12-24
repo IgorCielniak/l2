@@ -2405,8 +2405,9 @@ it, so a file works the same as a plugin, imported, or imported `as` a name. A p
 that is not found is `plugin-not-found`; `-p` in a `flags` line is `plugin-invalid`
 (plugins are loaded before the files are read). `--repl` loads plugins too.
 
-Two come with the stdlib:
+These come with the stdlib:
 
+- `profile` is what `--profile` loads (see "What a plugin adds to the program's code").
 - `test` runs the program's tests, whatever its `main`: those of `test.sl`'s forms, and
   every word with `test` after its end (on that line), which another build leaves a
   word nothing calls. `l2s -p test app.sl --run -- --format tap` (or `json`, `junit`).
@@ -2443,6 +2444,34 @@ bye
 greet: say hello
 leave: say goodbye
 quit: the same
+```
+
+### What a plugin adds to the program's code
+
+`ct-program-at-start [* | name]` names a word (`[*] -> [*]`, with code of its own) the
+program calls at its start, before `main`, with the stacks set and the checks installed;
+several are called in the order given. A program with a `_start` of its own calls none.
+`ct-program-frame-table [*]` gives the program the tables a stack walk needs, for `:asm`
+code to read:
+
+- `__l2_frames`: a count, then for each place of the code where the frame changes its
+  address and how many bytes the return address is above `rsp` from there on (-1: not
+  known; -2: the program's start, which nothing called);
+- `__l2_text_end`: the end of the program's code;
+- `__l2_prof_lines`: a count, then for each line's code its address and the line's key
+  (see `--profile-use`); the count is 0 but at `-O3`, when a plugin's `plugin-init` asks.
+
+Both can be called up to `program.checked`, for a program only (`--artifact exe`).
+`--profile` is `stdlib/plugins/profile.sl`, which has these two calls and an `:asm` word
+that starts a timer whose signal handler walks the frames; a profiler of another event
+is written the same way.
+
+```sl
+# clock.sl: l2s -p ./clock.sl program.sl
+import stdlib.sl
+import time.sl
+word started "the program starts" eputs end
+word plugin-init "started" ct-program-at-start end compile-only
 ```
 
 ### A metaprogram: the command line itself

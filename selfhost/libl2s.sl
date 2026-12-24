@@ -1028,6 +1028,24 @@ word lib-dirs
     end
 end
 
+#l2s-exe [*] -> [* | path]
+# l2s's executable in a host (l2_cli's child: /proc/self/exe is the
+# host's): the tree's selfhost/l2s (L2_ROOT's, else the library's), chosen
+# over l2s's by its priority.
+priority 1
+word l2s-exe
+    "L2_ROOT" lib-getenv dup if dup strlen else drop l2s-root-dir end
+    with a n in
+        ct-tb-n @
+        with s in
+            a @ n @ tb-append
+            n @ 0 > if a @ n @ + 1 - c@ '/' != if '/' tb-byte end end
+            "selfhost/l2s" tb-append 0 tb-byte
+            s @ tb-take str-text drop
+        end
+    end
+end
+
 #add-own-dirs [*] -> [*]
 # l2s's main's (l2_cli's child): the library's tree, as lib-dirs's, in
 # place of the one up from the executable (the C host's), chosen over

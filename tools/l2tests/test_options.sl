@@ -348,6 +348,8 @@ test "--check compiles without an artifact"
     "chk" prog "--check" build
     code 0 assert=
     "chk" scratch-path exists? assert-false
+    # (no --no-artifact line: --check makes none by what it is)
+    err "skipped artifact generation" assert-not-contains
     "chk" "import stdlib.sl\nword main nosuchword 0 end\n" "--check" build
     code 1 assert=
     err "unknown word 'nosuchword'" assert-contains

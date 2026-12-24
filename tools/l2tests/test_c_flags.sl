@@ -536,23 +536,29 @@ test "--clean"
     "cl/p.asm" scratch-path exists? assert-true
     compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl" scratch-path cmd_arg run
     assert-ok
-    tout "[info] removed 13 files from " assert-contains
+    tout "[info] removed 12 files and the build cache from " assert-contains
     "cl" scratch-path dir-text "l2c\nnotes.txt\nother.o\nsub" assert-str=
     # (nothing else in it: the directory goes too)
     "cl2" scratch-path mkdir_p drop
     "cl2/r.asm" "" write-scratch 2drop
     "cl2/r.o" "" write-scratch 2drop
     compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl2" scratch-path cmd_arg run
-    tout "[info] removed " "cl2" scratch-path str_cat "\n" str_cat assert-contains
+    "[info] removed 2 files from " "cl2" scratch-path str_cat ", and " str_cat "cl2" scratch-path str_cat
+    ", left empty\n" str_cat tout 2swap assert-contains
     "cl2" scratch-path exists? assert-false
     compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl2" scratch-path cmd_arg run
-    tout "does not exist" assert-contains
+    tout "does not exist: nothing to remove" assert-contains
+    # (nothing of a compile's)
+    "cl3" scratch-path mkdir_p drop
+    "cl3/keep.txt" "" write-scratch 2drop
+    compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl3" scratch-path cmd_arg run
+    tout "[info] nothing to remove in " assert-contains
 end
 
 test "--docs FILE"
     "d" scratch-path mkdir_p drop
     "d/lib.sl" "#bye [*] -> [*]\n# Says goodbye.\nword bye end\n" write-scratch 2drop
-    "d/main.sl" "import ./lib.sl\nimport str.sl\n#hello [* | x] -> [* | y]\n# Says hello.\nword hello 1 + end\n"
+    "d/main.sl" "import ./lib.sl\nimport str.sl\n#hello [* | x] -> [* | y]\n# Says hello.\nword hello 1 + end\n#__inner [*] -> [*]\n# Its own.\nword __inner end\n"
     write-scratch
     with src srcn in
         compile src @ srcn @ cmd_arg "--docs" cmd_arg temp-dir run
@@ -561,11 +567,16 @@ test "--docs FILE"
         tout "bye " assert-contains
         tout "str_cat " assert-contains
         tout "/stdlib/str.sl:" assert-contains
-        # (not imported: not listed)
+        # (not imported: not listed; a file's private __ words neither)
         tout "json_parse" assert-not-contains
+        tout "__inner" assert-not-contains
+        tout "__" assert-not-contains
         compile src @ srcn @ cmd_arg "--docs-query" cmd_arg "goodbye" cmd_arg temp-dir run
         tout "bye " assert-contains
         tout "hello " assert-not-contains
+        # (but for a query of them)
+        compile src @ srcn @ cmd_arg "--docs-query" cmd_arg "__in" cmd_arg temp-dir run
+        tout "__inner " assert-contains
     end
     compile "nosuch.sl" cmd_arg "--docs" cmd_arg temp-dir run
     rc 1 assert=

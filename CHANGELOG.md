@@ -7,6 +7,12 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s `--docs` leaves out a file's private `__NAME` words (shown for a
+  `--docs-query` starting with `__`); `--clean` says how many files it
+  removed, whether the build cache went and whether the directory went
+  (the cache counted as a file); `--check` prints no `--no-artifact` line;
+  in a host (libl2s's `l2_cli`), `--watch`, the REPL, `--version` and the
+  build cache use the tree's `selfhost/l2s`, not the host's executable.
 - l2s: an unknown option, a second input file, a bad `--artifact` kind or
   stack size are usage errors as the others: `[error] ...` and exit status
   2 (they were `l2s: ...` and 1); the `l2s: error:` prefix of a bad count

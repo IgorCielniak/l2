@@ -192,7 +192,7 @@ test "--no-cache and --clean"
     "build/.l2cache/" target-name str_cat scratch-path is_dir? assert-true
     l2c "--clean" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg run
     code 0 assert=
-    out "[info] removed " "build" scratch-path str_cat assert-contains
+    out "the build cache from " "build" scratch-path str_cat assert-contains
     "build" scratch-path exists? assert-false
     l2c "--clean" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg run
     out "does not exist" assert-contains

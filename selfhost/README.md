@@ -694,7 +694,8 @@ relocations its link resolves). `--dbg` runs the program under gdb.
 points, for `tools/l2cov.sl`; code l2c's inliner copies into another word is
 that word's lines there.
 `--docs` lists the documented words of the stdlib beside l2s (l2c's: of its
-source root), `--docs-query` those whose name or comment holds the query.
+source root), `--docs-query` those whose name or comment holds the query; a
+file's private words (`__NAME`) only for a query starting with `__`.
 `--ct-break NAME` reports the stack and the calls each time compile-time code
 runs the word NAME (not a built-in), and `--ct-profile [PATH]` the calls and
 time of each word it runs, as l2c does.

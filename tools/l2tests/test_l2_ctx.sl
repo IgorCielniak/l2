@@ -64,6 +64,19 @@ test "l2_cli and l2_ks_assemble from C"
     # libl2c without keystone has no l2_ks_assemble)
     out "before\n" assert-starts-with
     out "cli: 0\ncli missing: 1\n" assert-contains
+    # (--version: the tree's commit, as the tree's l2s prints it, with the
+    # host outside the tree)
+    "selfhost/l2s" root-path cmd_new "--version" cmd_arg run
+    out str_copy
+    "l2cli" mkdtemp
+    with va vn da dn res in
+        res @ 0 assert=
+        "cp" cmd_new "cli_asm" scratch-path cmd_arg da @ dn @ cmd_arg run
+        da @ dn @ "cli_asm" path_join cmd_new "prog.sl" scratch-path cmd_arg "prog" scratch-path cmd_arg
+        300000 cmd_timeout run
+        da @ dn @ "cli_asm" path_join unlink drop da @ dn @ rmdir drop
+        out va @ vn @ "cli version: 0\n" str_cat assert-contains
+    end
     out "asm: unavailable" contains? not if
         out "asm: 0 b8 2a 00 00 00 48 01 d8 c3\nasm bad: -1 0\n" assert-contains
     end

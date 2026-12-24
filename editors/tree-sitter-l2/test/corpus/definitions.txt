@@ -173,6 +173,19 @@ const GREETING "hi"
     value: (string)))
 
 ================================================================================
+Embedded file
+================================================================================
+
+embed LOGO "logo.txt"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (embed_declaration
+    name: (word)
+    path: (string)))
+
+================================================================================
 Struct
 ================================================================================
 
@@ -222,6 +235,38 @@ end
     (field_declaration
       name: (word)
       (word))))
+
+================================================================================
+Enum, bits and variant
+================================================================================
+
+enum Color red green 5 blue end
+bits Perm read write end
+variant Shape
+    case circle r:int
+    case dot
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (enum_definition
+    name: (word)
+    member: (word)
+    member: (word)
+    value: (number)
+    member: (word))
+  (enum_definition
+    name: (word)
+    member: (word)
+    member: (word))
+  (variant_definition
+    name: (word)
+    (variant_case
+      name: (word)
+      field: (word))
+    (variant_case
+      name: (word))))
 
 ================================================================================
 Compile-time call

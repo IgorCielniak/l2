@@ -21,6 +21,10 @@ holds the path of the compiler, which the script's compilations run. A file of a
 other name is compiled as before (`l2 build hello.sl -o hello`). A build script has
 the trust of any program you run: it can do anything you can.
 
+`l2s --build [DIR|FILE] [-- ARGS]` does the same without the `l2` tool: the compiler
+itself compiles the script into its cache (`~/.cache/l2s`, or `--temp-dir`) and
+becomes the script's program. There a FILE may have any name.
+
 [examples/build_demo/](../../examples/build_demo/) is a complete one: two programs and
 a library compiled at once, with targets to build, test and clean.
 

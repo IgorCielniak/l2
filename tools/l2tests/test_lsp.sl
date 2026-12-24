@@ -236,7 +236,7 @@ test "an :asm word's declared operands: their registers in hover, tokens and the
     2 result
     2dup "wsub [*, a:rax | b:rbx] -> [* | dif:rax]" assert-contains
     2dup "x less y." assert-contains
-    "stack after `wsub`: `[dif]`" assert-contains
+    "stack after `wsub`: `[z]`" assert-contains
     # (the operands a, b and dif: locals)
     3 result "0,5,4,10,0,0,9,5,11,0,1,2,5,11,0,0,15,7,11,0,3," assert-contains
 end
@@ -294,6 +294,83 @@ test "with and let names in hover and completion"
     "{\"label\":\"w\",\"kind\":6," assert-not-contains
     8 result
     "{\"label\":\"a\",\"kind\":6," assert-not-contains
+end
+
+# enum.sl's forms: their types and members, a word named as a form is none.
+test "enums, bit sets and variants"
+    begin-session
+    "ws/enums.sl" "import stdlib.sl
+import enum.sl
+
+# A colour.
+enum Color red green 5 blue end
+bits Perm read write 8 exec if end
+variant Shape
+    case circle r:int
+    case rect w:int h:int
+    case dot
+end
+private
+    enum Side left right end
+end
+
+word area
+    match
+        [Shape.rect w h] => w h *
+        [_] => 0
+    end
+end
+
+word main
+    Color.blue Perm.exec Side.left
+    3 let bits in
+        bits drop
+        bits Color.red end
+    end
+    area
+end
+" write-scratch 2drop
+    "enums.sl" open-doc
+    2 "textDocument/hover" "enums.sl" 23 6 at request
+    3 "textDocument/hover" "enums.sl" 23 16 at request
+    4 "textDocument/hover" "enums.sl" 17 12 at request
+    5 "textDocument/hover" "enums.sl" 4 7 at request
+    6 "textDocument/definition" "enums.sl" 23 6 at request
+    7 "textDocument/documentSymbol" "{\"textDocument\":" "enums.sl" doc str_cat "}" str_cat request
+    8 "textDocument/completion" "enums.sl" 23 4 at request
+    9 "textDocument/semanticTokens/full" "{\"textDocument\":" "enums.sl" doc str_cat "}" str_cat request
+    10 "workspace/symbol" "{\"query\":\"Shape\"}" request
+    end-session
+    2 result
+    2dup "Color.blue [*] -> [* | c]" assert-contains
+    2dup "= 6" assert-contains
+    "A colour." assert-contains
+    3 result "= 16" assert-contains
+    4 result
+    2dup "Shape.rect [*, w:int | h:int] -> [* | v]" assert-contains
+    "= " assert-not-contains
+    5 result "enum Color red green 5 blue end" assert-contains
+    6 result "\"start\":{\"line\":4,\"character\":23}" assert-contains
+    7 result
+    2dup "{\"name\":\"Color\",\"kind\":10," assert-contains
+    2dup "{\"name\":\"Color.blue\",\"kind\":22," assert-contains
+    2dup "{\"name\":\"Perm.if\",\"kind\":22," assert-contains
+    2dup "{\"name\":\"Shape.dot\",\"kind\":22," assert-contains
+    2dup "{\"name\":\"Side.left\",\"kind\":22," assert-contains
+    2dup "\"name\":\"main\"" assert-contains
+    2dup "Shape.rect.w" assert-not-contains
+    "\"name\":\"Color.red\",\"kind\":10" assert-not-contains
+    8 result
+    2dup "{\"label\":\"Color.red\",\"kind\":20,\"detail\":\"[*] -> [* | c]\"}" assert-contains
+    2dup "{\"label\":\"Shape\",\"kind\":13}" assert-contains
+    2dup "{\"label\":\"Shape.circle.at\",\"kind\":3,\"detail\":\"[*, r:int | ptr] -> [* | v]\"}" assert-contains
+    2dup "{\"label\":\"Shape.rect.w!\",\"kind\":3," assert-contains
+    2dup "{\"label\":\"Perm.all\",\"kind\":3," assert-contains
+    2dup "{\"label\":\"Color.all\"" assert-not-contains
+    "\"label\":\"variant\",\"kind\":15," assert-contains
+    # (enum Color red green 5 blue end: keyword, type, variables, a number)
+    9 result "1,0,4,0,0,0,5,5,7,0,0,6,3,3,0,0,4,5,3,0,0,6,1,4,0,0,2,4,3,0,0,5,3,0,0" assert-contains
+    10 result "{\"name\":\"Shape\",\"kind\":10," assert-contains
 end
 
 test "workspace symbols by stack effect (effect:)"

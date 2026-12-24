@@ -1,0 +1,5 @@
+{
+  "description": "--check-memory: a write before an salloc block's start, found at its free (bytes -3 to -1); exit 1",
+  "compile_args": ["--check-memory"],
+  "expected_exit": 1
+}

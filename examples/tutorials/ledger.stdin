@@ -1,0 +1,12 @@
+# a month of money
+deposit 100
+deposit 250
+withdraw 80
+
+balance
+withdraw 500
+deposit ten
+spend 5
+withdraw 70
+history
+balance

@@ -858,6 +858,9 @@ test "folds: zf zF :fold, zo zc za zR zM zd zE, j k dd over them, :folddefs"
     out " 7 word one 1 end" assert-contains
     out " 8 +-- 3 lines: :asm nop {" assert-contains
     last-row "folded 2 definitions" assert-str=
+    "f.sl" "import enum.sl\nenum C r g end\nvariant S\n    case a x:int\n    case b\nend\n" ":folddefs\r" "12x60" lev
+    out " 2 enum C r g end" assert-contains
+    out " 3 +-- 4 lines: variant S" assert-contains
 end
 
 #git-in [*, args | args_len] -> [*]
@@ -1138,7 +1141,7 @@ test "an L2 file: the stack at the cursor, K, gd, :check, ]d, :fmt"
     "p.sl" mistake-prog ":set nostack\r5Gw" "12x60" lev last-row "" assert-str=
     # K: the effect, the file and line, the comment
     "p.sl" mistake-prog "5GwwK" "16x60" lev
-    out "dup  [* | x] -> [*, x | x]" assert-contains
+    out "dup  [* | x:rax] -> [*, x | x]" assert-contains
     out "stdlib/core.sl:" assert-contains
     out "Copies the top value." assert-contains
     out "┌" assert-contains

@@ -1,0 +1,4 @@
+{
+  "description": "an emptied mapped region is kept as the spare for the heap's next growth",
+  "skip_flags": {"--check-memory": "its output is the heap's own layout (block sizes, regions, headers), which guard bytes and the quarantine change"}
+}

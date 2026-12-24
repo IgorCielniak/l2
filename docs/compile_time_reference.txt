@@ -687,6 +687,31 @@
     on the stack and emits nothing. Otherwise the frame is popped and
     each op is appended in order. `data` is kept by reference.
 
+  Fields ct-control-push reads, for a block in a definition of the
+  program (stdlib/scopes_builtin.sl uses them):
+
+    locals   A list of name tokens, NAME or NAME:KIND: their values are
+             taken from the stack, as `let` takes them, and the names
+             are let locals until the frame's `end`.
+    scope    A nonzero number: the block's body is a scope, whose
+             defers run at its end. Nothing in compile-time code.
+    exits    A nonzero number: a scope the word opening it gives code
+             run at its exits (ct-scope-on-exit), whatever its text.
+
+    The defers run before the close ops, and the locals go after them.
+    Such a frame is closed by its `end` only (ct-control-pop is an
+    error), and `locals` and `exits` are errors in compile-time code.
+
+  ct-scope-on-exit     [* | tokens] -> [*]
+    The tokens are compiled wherever the innermost scope is left (its
+    end, ret, ?ret, ?fail, break, continue) and run by a throw that
+    leaves it, the latest given first, as a `defer`'s body: they must
+    leave the stack as they found it and see the locals of this place.
+    The scope is one whose text has the word `defer` (the compiler
+    looks ahead for it), or a frame's with `exits`; elsewhere, and
+    outside a definition, in compile-time code and in a macro's
+    expansion, it is an error (parser-defer-invalid) at the word.
+
   ct-op-emit           [*, op | data] -> [*]
     Append an internal operation to the current body; `data` is kept
     by reference. Unsupported operations fail later, at emission.
@@ -698,6 +723,12 @@
   ct-parser-last-line  [*] -> [* | line]
     Line of the last parser token, or 0.
 
+  ct-parser-local-kind [* | name] -> [* | kind]
+    What the name is in the code being compiled: "with" (a with block's:
+    the name pushes its cell's address), "let" (a let block's: its
+    value), "let-str" (a let block's NAME:str: its two cells), "for" (a
+    loop's index), or nil when it is no local there. (l2s only.)
+
   ct-parser-register-block-opener   [* | name] -> [*]
   ct-parser-unregister-block-opener [* | name] -> [*]
     Edit the lexemes counted as block openers by `with` nesting and
@@ -706,8 +737,9 @@
 
   ct-control-register-override   [* | name] -> [*]
   ct-control-unregister-override [* | name] -> [*]
-    Route if, else, for, while, or do (only these) to the immediate
-    word of that name. While registered, a missing, runtime-only, or
+    Route if, else, elif, for, while, do, let, defer, or arena-scope
+    (only these) to the immediate word of that name; compile-time code
+    keeps the compiler's own let. While registered, a missing, runtime-only, or
     non-immediate handler is an error; it never falls back to the
     built-in.
 
@@ -765,6 +797,12 @@
     Call after consuming the outer opener. Returns the interior,
     nested pairs included, and consumes the matching close. When open
     and close are equal the first match closes (no nesting).
+
+  ct-parser-collect-block    [*] -> [*, tokens | found]
+    Call in the word that opens a block. Returns the tokens up to the
+    `end` that closes it, blocks inside it included (if, for, let, ...
+    and the registered block openers), and consumes that `end`. At end
+    of input pushes the tokens read and 0.
 
   ct-parser-expected    [* | expected] -> [*, token-or-nil | matched]
     Non-consuming check of the next token against a lexeme, a token,
@@ -1017,11 +1055,15 @@
     The condition must be a boolean or an integer (other types are a
     type error). False or zero raises static-assertion-failed
     (ct_execution_error) at the call site.
+    At the top level, `static-assert CODE "message" end` runs CODE and
+    checks the condition it leaves (see reference.md).
 
   ct-parser-error         [* | message] -> (aborts)
     Abort compilation with the given error message. The error is
     located at the parser's current input (the user code being
-    processed); the raising CT code is shown as a related note.
+    processed); the raising CT code is shown as a related note. A
+    message that starts with "[a-code] " has that code, others
+    ct-parser-error-raised (ct-parser-error-at too).
 
   ct-parser-error-at      [* | message line column] -> (aborts)
     Like ct-parser-error, at a 1-based line and column of the file

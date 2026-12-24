@@ -230,7 +230,7 @@ end
 | `preserve word ...`, `inline preserve word ...`, `preserve :asm ...` | the word is emitted even when nothing calls it (for `&NAME`, `--word-table`, C callers) |
 | `word ... end noinline` | the word is never inlined automatically (see the README's optimization levels) |
 | `word ... end must-use`, `:asm ... ; must-use` | its result must be used: `-W must-use` warns where a drop (`drop`, `2drop`) right after a call throws it away, and `--check` makes that an error; `ignore` drops it on purpose (the stdlib's I/O, file, network and process words returning a negative errno are marked so) |
-| `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect comment and the run ends in a million ops |
+| `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect comment and the run ends in a million ops; at `-O3` its calls with the same arguments are made once, and out of a loop that is sure to make them |
 | `word ... end noreturn`, `:asm ... ; noreturn` | a call of the word ends its path: the stack effect check, `--check-rstack` and the `unreachable` lint go no further (the stdlib's `exit`, `die`, `abort` and `abort_msg` are marked so) |
 | `word ... end returns-twice`, `:asm ... ; returns-twice` | a call of the word may be gone on from again later, with the registers put back (as C's `setjmp`: core's `get_addr`, except.sl's `try`); `-O3` compiles a word calling it with its stacks in memory across the call, or as `-O2` does when the code after the call reads a value made before it or the call is inside a `with` block |
 | `word ... end immediate` | the word runs when the parser meets it, inside a definition or at the top level, instead of being compiled into the caller |
@@ -347,6 +347,25 @@ backtick quotation per parameter from the input that follows, and the Syntax it
 `emit`s takes the macro's place. `const NAME VALUE` is a macro of one token. See
 [Quotations and macros](#quotations-and-macros) and [tutorials/macros.md](tutorials/macros.md).
 
+### `embed NAME "path"`
+
+A top-level form that puts a file's bytes in the program: `NAME [*] -> [*, addr | len]`
+is their address and their number. They are in the read-only data (`.rodata`), with a NUL
+after them that `len` does not count, so `NAME drop` is a C string for a text file. The
+path is searched as an import's (the importing file's directory first), and `NAME` is a
+definition like any other: private in a `private` block, `P.NAME` under `import ... as P`.
+
+```
+embed USAGE "usage.txt"
+word usage USAGE write_buf end
+```
+
+The file is one of the program's sources: the build cache and `--watch` see it change. It
+is in the program only when the code names `NAME`, and `--emit-asm` shows it as an
+`incbin` of its path. In compile-time code `NAME` is one string, as a string literal is
+there. A file that is not found or cannot be read is an error at the path
+(`embed-unresolved`). A program's own word named `embed` takes the name.
+
 ### Stack effects: comments and `stack-effect`
 
 The comment `#NAME [*, a | b] -> [* | c]` above a definition documents and
@@ -419,9 +438,9 @@ functions go through a lazy PLT, whose references to C data (`stdout`,
 `environ`) are copy relocations, and which needs the shared libraries it was
 given (`DT_NEEDED`; an archive's members are linked in, a linker script such as
 `libc.so`'s is read; C's thread-local data is linked as ld links it). What it
-cannot link (an `-Wl` option it does not know, a thin archive, a linker script
-command beyond `libc.so`'s) goes to `ld`
-(`cc` with `--libc`), or is an error with `--linker own`. `--linker ld` links
+cannot link (an `-Wl` option it does not know, a thin archive, an IFUNC symbol, a
+linker script command beyond `libc.so`'s; with `--libc`, a library or symbol only
+`cc` finds, such as `-l stdc++`) goes to `ld` (`cc` with `--libc`), or is an error with `--linker own`. `--linker ld` links
 with ld (cc with `--libc`, ar for `--artifact static`), `--linker cc` with cc;
 `L2_LINKER` gives the default (`own`, `ld` or `cc`).
 
@@ -564,6 +583,194 @@ end
 3
 10
 ```
+
+### Enums (`enum.sl`)
+
+`stdlib/enum.sl` (not imported by `stdlib.sl`) defines the top-level form
+
+```
+enum NAME MEMBER [VALUE] MEMBER [VALUE] ... end
+```
+
+Each member is a constant `NAME.MEMBER`; the first is 0 and each next one more than
+the one before, and an integer after a member sets its value, the members after it
+counting on from there: `enum Color red green 5 blue end` makes `Color.red` 0,
+`Color.green` 5 and `Color.blue` 6. It also defines:
+
+| Word | Effect |
+|---|---|
+| `NAME.count` | `[*] -> [* \| n]`: the number of members |
+| `NAME.name` | `[* \| c:NAME] -> [* \| s:str]`: the member's name, a static string; `""` for a value that is no member's |
+
+Members are identifiers (letters, digits and `_`, as `const` takes); a member twice,
+two members of one value, an integer with no member before it, any other token, a
+missing `end` (a word such as `word` before it) and a name already taken by an enum
+are errors at the token (`ct-parser-error-raised`).
+
+A `match` whose first clause names a member of an enum (`[Color.red]`) is checked:
+when it has no `[_]` clause, the members no unguarded clause names are a warning at
+its `end` ("match on Color (line 12) has no clause for blue and no [_] clause"). The
+match itself is the built-in one: the members are constants.
+
+```l2
+import stdlib.sl
+import enum.sl
+
+enum Color red green 5 blue end
+
+#warm? [* | c] -> [* | flag]
+word warm?
+  match
+    [Color.red] => 1
+    [Color.green | Color.blue] => 0
+  end
+end
+
+word main
+  Color.green puti cr
+  Color.blue Color.name puts
+  Color.count puti cr
+  Color.red warm? puti cr
+  0
+end
+```
+
+```output
+5
+blue
+3
+1
+```
+
+The form records each type in `ct_store.sl`'s store, for tools and the kinds:
+`"enum.types"` lists the names, `"enum.type:NAME"` is a map (`form`, `name`,
+`members`: maps of `name`, `full` and `value`), and `"enum.case:NAME.MEMBER"` names
+the member's type. An enum is meant to be a kind of its own, distinct from `int`.
+
+### Bit sets (`bits`, `enum.sl`)
+
+```
+bits NAME MEMBER [BIT] MEMBER [BIT] ... end
+```
+
+is an enum of bits: the members are 1, 2, 4 and on, and an integer after a member
+sets its bit (a power of two up to 2^62), the members after it taking the next ones.
+`bits Perm read write exec end` makes `Perm.read` 1, `Perm.write` 2 and `Perm.exec`
+4. It also defines:
+
+| Word | Effect |
+|---|---|
+| `NAME.all` | `[*] -> [* \| bits]`: every member's bit |
+| `NAME.count` | `[*] -> [* \| n]`: the number of members |
+| `NAME.bit` | `[* \| i] -> [*, bit, addr \| len]`: the i-th member's bit and name (0 and `""` past the last) |
+| `NAME.name` | `[* \| p:NAME] -> [* \| s:str]`: the names of p's bits joined with `\|` (`read\|exec`), then any bits no member has as one hexadecimal number (`write\|0x108`); `0` for 0 |
+
+`NAME.name` writes the text in a buffer of the type's (`NAME.name.buf`, a
+`sized_global`), which its next call overwrites; copy it to keep it. `bor`, `band`
+and `bxor` combine the bits; the record says they take two of the type and give one
+(`ops` in `"enum.type:NAME"`), for the kinds. A bit not a power of two or past bit
+62, a member past bit 62 and two members of one bit are errors, and the errors of
+an enum's members.
+
+```l2
+import stdlib.sl
+import enum.sl
+
+bits Perm read write exec end
+
+word main
+  Perm.read Perm.exec bor
+  dup puti cr
+  dup Perm.name puts
+  Perm.write band 0 != puti cr
+  Perm.all Perm.name puts
+  Perm.all 8 bor Perm.write bxor Perm.name puts
+  0
+end
+```
+
+```output
+5
+read|exec
+0
+read|write|exec
+read|exec|0x8
+```
+
+### Variants (`variant`, `enum.sl`)
+
+```
+variant NAME case CASE FIELD ... case CASE FIELD ... end
+```
+
+defines a type whose value is one of several cases, each with its own fields. A
+value is the address of a record: a cell with the case's tag (0 for the first case, 1
+for the next), then a cell for each field. A field is `name` or `name:kind`, of a
+kind that takes one cell (a `str` takes two: write a `ptr` and an `int`).
+`variant Shape case circle r:int case rect w:int h:int end` defines:
+
+| Word | Effect |
+|---|---|
+| `Shape.rect` | `[*, w \| h] -> [* \| s]`: a new record on the heap |
+| `Shape.rect.at` | `[*, w, h \| ptr] -> [* \| ptr]`: the record written at ptr |
+| `Shape.rect.w@`, `Shape.rect.w!` | `[* \| s] -> [* \| w]`, `[*, s \| w] -> [*]`: a field (the tag is not checked) |
+| `Shape.rect.tag`, `Shape.rect.size` | the case's tag, and its record's bytes |
+| `Shape.tag` | `[* \| s] -> [* \| tag]`: the tag of a value |
+| `Shape.size`, `Shape.count` | the bytes of the largest case's record, and the number of cases |
+| `Shape.free` | `[* \| s] -> [*]`: frees a record a constructor made (not the values its fields point to) |
+
+A constructor allocates its own case's size; to write another case over a record,
+give `.at` one of `Shape.size` bytes.
+
+A `match` whose first clause names a case of a variant takes the value and goes by
+its tag. `[Shape.rect w h] =>` binds all the case's fields, in their order, as `let`
+locals of the clause (`_` skips one); `[Shape.rect] =>` binds none; `[Shape.circle |
+Shape.dot] =>` takes several cases, without fields; `[_] =>` the rest, as the last
+clause. A `when` guard is an error. Cases with no clause and no `[_]` are a warning,
+as an enum's are, and a value of theirs does nothing.
+
+```l2
+import stdlib.sl
+import enum.sl
+
+variant Shape
+  case circle r:int
+  case rect w:int h:int
+  case dot
+end
+
+#area [* | s] -> [* | n]
+word area
+  match
+    [Shape.circle r] => r r * 3 *
+    [Shape.rect w h] => w h *
+    [Shape.dot] => 0
+  end
+end
+
+word main
+  3 4 Shape.rect
+  dup area puti cr
+  dup 10 Shape.rect.w!
+  dup area puti cr
+  Shape.free
+  0
+end
+```
+
+```output
+12
+40
+```
+
+The record in the store has `form` `"variant"` and, for each case in `members`, its
+`fields`: maps of `name` and `kind` (`""` when it has none).
+
+An enum, a bit set or a variant declared in a `private` block, or with a name that starts
+with `__`, is its file's own, so two files may each declare a type of one name, and
+`import shapes.sl as P` gives `P.Shape`, matched as `[P.Shape.circle r] =>`. For this, and
+for `import shapes.sl only Shape`, the declaration starts its line: at the line's first
+column, or in a `private` block no further in than the block's first definition.
 
 ### Labels, word pointers and returns
 
@@ -1068,8 +1275,8 @@ A scope whose defers may not all have run where it is left (one inside an `if`),
 or with a defer and a call that may throw, keeps a frame of three cells on the return
 stack, as a `with` block does: the previous scope on the thread's chain, the code
 running its defers on a throw, and a mask of the defers that ran. A call may throw
-when it is `throw`'s, a call through a pointer or a quotation, a call of a word not
-yet defined, or of a word with such a call, whether except.sl is imported yet or not.
+when it is `throw`'s, a call through a pointer or a quotation, gen.sl's `gen_next`, a
+call of a word not yet defined, or of a word with such a call, whether except.sl is imported yet or not.
 Linking such a scope takes nine instructions after the frame's four at its start (no
 call), one instruction per defer and six at each way out; other scopes cost nothing
 beyond their defers' code. `r@` in a loop body with such a
@@ -1158,6 +1365,70 @@ end
 5050
 0
 ```
+
+### `let`, `defer` and `arena-scope` written in L2
+
+`import scopes_builtin.sl` (imported by nothing else) makes the three forms words
+written with the compile-time API, as `control.sl` writes `if` and the loops. A
+program builds to the same code with the same messages either way
+(`tools/l2tests/test_scopes_builtin.sl` builds the corpus so). The compiler's own
+forms stay the default, and compile-time code always has the compiler's own `let`.
+
+A definition of one of the names after the import takes its place. It is an
+immediate word that opens a block with `ct-control-push` (its frame's `locals`,
+`scope` and `exits` fields, see `docs/compile_time_reference.txt`) or gives the
+scope tokens to run at its exits with `ct-scope-on-exit`; `scope-names` reads
+`let`'s names and `scope-body` a body to its `end`. This `defer` says when it runs:
+
+```l2
+import stdlib.sl
+import scopes_builtin.sl
+
+#defer [*] -> [*]
+# Compile time: scopes_builtin.sl's defer, saying on stdout that its body
+# runs, and the line it was written at.
+priority 1 word defer
+  ct-parser-current token-line int>string
+  "defer" scope-body
+  let line body in
+    "\"defer of line " line string-append " runs\" puts" string-append
+    "(defer)" ct-tokenizer-run body list-extend ct-scope-on-exit
+  end
+end
+immediate
+compile-only
+
+word half
+  let n in
+    defer "done with" puts n puti cr end
+    n 2 % if -1 ret end
+    n 2 /
+  end
+end
+
+word main
+  10 half puti cr
+  7 half puti cr
+  0
+end
+```
+
+```output
+defer of line 20 runs
+done with
+10
+5
+defer of line 20 runs
+done with
+7
+-1
+```
+
+(`priority 1` puts it before the module's `defer`; without it the compiler warns
+that the word is redefined.) A word of another name can call `ct-scope-on-exit`
+too, in a block opened with `exits` set or where the scope's text has a `defer`:
+the compiler looks ahead for that word to know whether a throw must run the scope's
+exits, and elsewhere the call is an error.
 
 ## Quotations and macros
 
@@ -1636,6 +1907,25 @@ module can take either version of a library whose file name changes with it (as
 `ifdef NAME ... elsedef ... endif` and `ifndef NAME ... endif` keep or drop the
 source between them before it is parsed. They nest.
 
+### `static-assert`
+
+`static-assert CODE "message" end` at the top level runs CODE at compile time, as a
+compile-only word's body, and stops the compilation with the message when the
+condition it leaves is false (0). It adds nothing to the program. CODE may use the
+words, constants and structs defined above it:
+
+```
+struct Header
+    field magic 4
+    field size 8
+end
+static-assert Header.size 12 == "Header is 12 bytes in the file" end
+```
+
+`error[static-assertion-failed]: static assertion failed: Header is 12 bytes in the
+file` names the line. In compile-time code, `condition static-assert` is a word that
+does the same without a message.
+
 ### l2s built with `L2S_FULL_EVAL`
 
 `selfhost/l2s selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full` (build.sh and
@@ -1690,6 +1980,17 @@ a new mapping and frees the old one. When no memory can be had `alloc`, `realloc
 if one is set, retry once, then print `out of memory: N bytes in WORD` to stderr and
 exit with status 1; `try_alloc`, `try_halloc` and `try_hrealloc` return the failure
 instead (-errno, -12, 0). `--leak-check` reports what was not freed.
+`--check-memory` builds a program whose `halloc`, `salloc`, `blk_alloc` and
+`arena_alloc` blocks have guard bytes on both sides and whose freed blocks are
+poisoned (`0xfd`) and kept from reuse a while: an overrun, an underrun, a write
+after a free, a double free or a free of what is no block is reported on stderr
+at the free or at exit, with the words that allocated and freed the block, and the
+program exits 1. In a program that calls C functions, C's `malloc`, `calloc`,
+`realloc` and `free` are checked the same way, the libraries' own calls too.
+`--check-memory=full` also checks each `@`, `!`, `c@`, `c!` and
+`+!` (the program is built as `-O0`). Both turn on `--crash-handler`; for a library
+they do nothing, and without them the code is unchanged. See
+[the debugging tutorial](tutorials/debugging.md#overruns-double-frees-and-use-after-free).
 
 `[ a b c ]` runs the code between the brackets and captures the cells it leaves
 into a new mapping laid out as the count followed by the cells; it pushes the
@@ -2026,6 +2327,7 @@ effect comment.
 | `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
 | `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once (and `arena-scope`'s: `arena_current`, `arena_redirect`, `arena_owns?`, `arena_quot`); pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`, `slab_reset` to give it all back) |
 | `gvars.sl` | `global` and `sized_global` (see [Globals](#globals)) |
+| `enum.sl` | `enum` (see [Enums](#enums-enumsl)), with a check of the matches on one, `bits` (see [Bit sets](#bit-sets-bits-enumsl)) and `variant` (see [Variants](#variants-variant-enumsl)) |
 | `modifiers.sl`, `modifiers_builtin.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `flags-modifier`, `wrap-modifier`, `check-modifier` (see [modifiers.sl](#modifierssl)); the built-in modifiers written with the API (opt-in) |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
@@ -2039,8 +2341,8 @@ effect comment.
 | `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
-| `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of with locals), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |
-| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
+| `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |
+| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
-| `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
+| `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |

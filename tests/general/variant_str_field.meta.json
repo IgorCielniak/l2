@@ -1,0 +1,4 @@
+{
+  "description": "a str field (two cells) in a variant is an error",
+  "expect_compile_error": true
+}

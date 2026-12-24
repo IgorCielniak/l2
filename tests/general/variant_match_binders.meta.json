@@ -1,0 +1,4 @@
+{
+  "description": "a match clause naming some of a case's fields is an error",
+  "expect_compile_error": true
+}

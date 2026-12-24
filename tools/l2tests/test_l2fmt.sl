@@ -117,6 +117,15 @@ test "upto and range blocks"
     "word upto 0 end\nword main\n    3 upto\n    drop 0\nend\n" assert-str=
 end
 
+# (enum.sl's forms at the top level: what they list opens nothing, a word
+# of their name neither)
+test "enum, bits and variant blocks"
+    "enum Kw\nword 3\n  if   for end\nbits P a b end\nvariant S\n  case c r:int\ncase d\nend\nword f\nbits x\n0\nend\n" format
+    "enum Kw\n    word 3\n    if for end\nbits P a b end\nvariant S\n    case c r:int\n    case d\nend\nword f\n    bits x\n    0\nend\n" assert-str=
+    "private\nenum C\nr g\nend\nend\nword g 0 end\n" format
+    "private\n    enum C\n        r g\n    end\nend\nword g 0 end\n" assert-str=
+end
+
 test "let blocks"
     "word main\n1 2 let a n:int in\na n +\nn!\nend\n0\nend\n" format
     "word main\n    1 2 let a n:int in\n        a n +\n        n!\n    end\n    0\nend\n" assert-str=
@@ -128,6 +137,11 @@ test "an :asm word's declaration of its operands over several lines, its body ke
     # (one line; the brace alone on its line)
     ":asm g  [* |  a:rax] ->  [*] { } ;\n:asm h\n{\n   ret\n}\n;\nword main\n1 g\nend\n" format
     ":asm g [* | a:rax] -> [*] { } ;\n:asm h\n{\n   ret\n}\n;\nword main\n    1 g\nend\n" assert-str=
+end
+
+test "static-assert at the top level is a block"
+    "static-assert\nN 1 ==\n\"one\"\nend\nword f\n1 static-assert\nend\ncompile-only\n" format
+    "static-assert\n    N 1 ==\n    \"one\"\nend\nword f\n    1 static-assert\nend\ncompile-only\n" assert-str=
 end
 
 # An `if` after an `else`, on its line too, is a block of its own, which

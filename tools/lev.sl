@@ -9817,7 +9817,7 @@ word kinds-of
                             end
                             i j !
                         end
-                    elif "const global sized_global field cfield extern callback import" xa @ xn @ word-in? if
+                    elif "const global sized_global field cfield extern callback import embed" xa @ xn @ word-in? if
                         def 1 ! i i @ 1 + !
                     else
                         def @ if
@@ -9915,8 +9915,8 @@ word c-hover
         let d in
             d 0 < if "not defined in the analysis: " a n str_cat say-err-str a n str_free ret end
             g_popup @ strbuf_reset a n strbuf_append
-            d ll_effect
-            let ea en in en if "  " strbuf_append ea en strbuf_append end end
+            d ll_hover_effect
+            let ea en in en if "  " strbuf_append ea en strbuf_append end ea en str_free end
             10 strbuf_append_char
             ll_paths @ d 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
             d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int
@@ -15424,13 +15424,15 @@ word ex-fold ex-range fold-create end
 
 #def-head? [*, addr | len] -> [* | flag]
 # Whether an L2 line starts a definition that goes on past it: word,
-# inline word, macro, :asm, struct (at its start, not ended on it).
+# inline word, macro, :asm, struct, enum, bits, variant (at its start, not
+# ended on it).
 word def-head?
     rtrim
     let a n in
         a n "word " starts_with? a n "inline word " starts_with? or
         a n "macro " starts_with? or a n "struct " starts_with? or
         a n ":asm " starts_with? or
+        a n "enum " starts_with? or a n "bits " starts_with? or a n "variant " starts_with? or
         not if 0 ret end
         a n " end" ends_with? if 0 ret end
         a n ":asm " starts_with? a n "}" ends_with? and if 0 ret end
@@ -17173,10 +17175,10 @@ end
 # One of the language's words that shape code.
 word keyword?
     let a n in
-        n 0 == n 11 > or if 0 ret end
+        n 0 == n 13 > or if 0 ret end
         g_keywords @ 0 == if
             64 smap_new
-            "word end if else elif while do for with let defer arena-scope in begin again ret break continue import const global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat"
+            "word end if else elif while do for with let defer arena-scope in begin again ret break continue import const embed global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat static-assert"
             split_ws
             let sl in
                 sl strlist_len upto sl swap strlist_get 1 smap_set end
@@ -17192,7 +17194,7 @@ end
 # A word followed by the name it defines.
 word definer?
     let a n in
-        a n "word" streq a n "macro" streq or a n "const" streq or
+        a n "word" streq a n "macro" streq or a n "const" streq or a n "embed" streq or
         a n "global" streq or a n "struct" streq or a n "field" streq or
         a n "inline" streq or a n "sized_global" streq or
     end
@@ -17206,6 +17208,20 @@ word number?
         a n parse_int nip if 1 ret end
         a c@ 45 == n 1 > and if a 1 + c@ else a c@ end
         dup 48 >= swap 57 <= and
+    end
+end
+
+#form-word? [*, line, line_len, at, addr | len] -> [* | flag]
+# Whether the word at byte at of the line is one of enum.sl's: enum, bits or
+# variant starting the line (bits in the first column only: a program's own
+# word may have the name), or a case starting it or on a variant's.
+word form-word?
+    let l ln at a n in
+        a n "enum" streq a n "variant" streq or a n "case" streq or if
+            l at trim nip 0 == if 1 ret end
+            a n "case" streq l ln ltrim "variant " starts_with? and ret
+        end
+        a n "bits" streq at 0 == and
     end
 end
 
@@ -17264,6 +17280,7 @@ word hl-line
                 let ta tn in
                     prev @ if t i @ HL_NAME hl-set prev 0 ! continue end
                     ta tn definer? if t i @ HL_KEYWORD hl-set prev 1 ! continue end
+                    a @ n @ t ta tn form-word? if t i @ HL_KEYWORD hl-set prev 1 ! continue end
                     ta tn keyword? if t i @ HL_KEYWORD hl-set continue end
                     ta tn number? if t i @ HL_NUMBER hl-set end
                 end
@@ -18857,7 +18874,7 @@ word ex-doc
         let d in
             d 0 < if "not defined in the analysis: " a n str_cat say-err-str a n str_free ret end
             512 strbuf_new a n strbuf_append
-            d ll_effect let ea en in en if "  " strbuf_append ea en strbuf_append end end
+            d ll_hover_effect let ea en in en if "  " strbuf_append ea en strbuf_append end ea en str_free end
             10 strbuf_append_char
             ll_paths @ d 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
             d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int

@@ -998,6 +998,15 @@ immediate compile-only
 word coll \"(\" \")\" ct-parser-collect-balanced puti cr list-length puti cr end
 immediate compile-only
 " "coll a ( b ) c )" snip
+    "ct-parser-collect-block" "
+word blk ct-parser-collect-block puti cr list-length puti cr end
+immediate compile-only
+" "blk 1 if drop end drop end" snip
+    "ct-scope-on-exit" "
+word shut \"shut\" ct-control-frame-new \"exits\" 1 ct-control-set ct-control-push
+  \"1 puti cr\" \"(shut)\" ct-tokenizer-run ct-scope-on-exit end
+immediate compile-only
+" "shut 2 puti cr end" snip
 end
 
 #mod-snip [*, name, name_len, handler, handler_len, body | body_len] -> [*]
@@ -1042,6 +1051,8 @@ word snippets-31
     "ct-modifier-later" "\"hl\" ct-modifier-later end\ncompile-only\nword hl ct-def-name puts cr" "0 puti cr" mod-snip
     "ct-modifier-name" "drop ct-modifier-name puts cr" "0 puti cr" mod-snip
     "ct-modifier-place" "drop ct-modifier-place puts cr" "0 puti cr" mod-snip
+    "ct-parser-local-kind" "word lk ct-parser-consume token-lexeme ct-parser-local-kind dup nil? if drop \"-\" end puts end\nimmediate compile-only"
+        "1 2 \"s\" let a s:str in 4 with b in 2 for i in lk a lk b lk s lk i lk s.len lk nope end end end" snip
     "ct-parser-warning" "word pw \"heads up\" ct-parser-warning end\nimmediate compile-only" "pw 1 puti cr" snip
 end
 

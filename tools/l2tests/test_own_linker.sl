@@ -611,6 +611,181 @@ test "--linker own refuses what only ld links"
     "p" exe-out "3\n" assert-str=
 end
 
+# (an IFUNC's callers need the address its resolver returns: ld's, the
+# own linker called the resolver itself)
+test "--linker own refuses an IFUNC"
+    need-tools
+    "fi.c" "static long impl(void) { return 11; }\nstatic long (*pick(void))(void) { return impl; }\nlong fi_get(void) __attribute__((ifunc(\"pick\")));\n" write-scratch 2drop
+    "cc -O2 -c fi.c -o fi.o && rm -f libfi.a && ar rcs libfi.a fi.o" sh-ok
+    "p.sl" "import stdlib.sl\nextern long fi_get()\nword main fi_get puti cr 0 end\n" write-scratch 2drop
+    "p.sl --no-cache libfi.a -o p --linker own" comp-cmd no-env run
+    rc 1 assert=
+    err "[error] linker own: an IFUNC symbol (STT_GNU_IFUNC), fi_get" assert-contains
+    "p.sl --no-cache libfi.a -o p -v" build
+    err "; using ld" assert-contains
+    "p" exe-out "11\n" assert-str=
+end
+
+# The C++ of the unwinding tests: an exception thrown through frames of
+# other functions (inline ones of both objects: one of each is left out),
+# caught here.
+word cxx-source
+    "#include <stdexcept>
+#include <cstdio>
+template <class T> __attribute__((noinline)) long cx_twice(T x) { if (x > 90) throw std::runtime_error(\"big\"); return x * 2; }
+long cx_deep(long x);
+extern \"C\" long CXNAME(long x) {
+    try { std::string s(\"a string that is on the heap, freed on the way\"); return cx_twice(cx_deep(x)) + s.size(); }
+    catch (const std::runtime_error &e) { printf(\"caught %s\\n\", e.what()); fflush(stdout); return -1; }
+}
+#ifdef CXDEEP
+long cx_deep(long x) { std::string s(\"another string that is on the heap, freed\"); if (x < 0) throw std::runtime_error(\"negative\"); return cx_twice(x) - x + (s.size() == 0); }
+#endif
+"
+end
+
+#cxx-exe [*, flags | len] -> [*]
+# The program of the C++ code linked by the own linker with the flags.
+word cxx-exe
+    with f fn in
+        "p.sl --no-cache --force libcx.a -L . -l stdc++ -l libgcc_s.so.1 -o p --linker own" f @ fn @ str_cat build
+    end
+    "p" exe-out "48\ncaught negative\n-1\ncaught big\n-1\n" assert-str=
+    "readelf -lW p | grep -q GNU_EH_FRAME" sh-ok
+end
+
+#cxx-shared [*, linker | len] -> [*]
+# The library of the C++ code linked by the linker, called from C.
+word cxx-shared
+    with l ln in
+        "lib.sl --no-cache --force --artifact shared --c-abi libcx.a -L . -l stdc++ -l libgcc_s.so.1 -o lib.so --linker " l @ ln @ str_cat build
+    end
+    "cc m.c -o m ./lib.so" sh-ok
+    "m" exe-out "caught negative\n" assert-str=
+end
+
+# (.eh_frame_hdr, its sorted table and PT_GNU_EH_FRAME: without them an
+# exception ended the program; ld wrote none in a shared library)
+test "C++ exceptions caught in linked code"
+    need-tools
+    "g++" have? not if "g++ is needed" skip-test end
+    "cx.cc" cxx-source write-scratch 2drop
+    "g++ -O2 -fPIC -DCXNAME=cx_one -c cx.cc -o cx1.o && g++ -O2 -fPIC -DCXNAME=cx_two -DCXDEEP -c cx.cc -o cx2.o && rm -f libcx.a && ar rcs libcx.a cx1.o cx2.o && ln -sf \"$(g++ -print-file-name=libstdc++.so)\" libstdc++.so" sh-ok
+    "p.sl" "import stdlib.sl\nextern long cx_one(long x)\nextern long cx_two(long x)\nword main 1 cx_one puti cr -5 cx_one puti cr 99 cx_two puti cr 0 end\n" write-scratch 2drop
+    "" cxx-exe " --pie" cxx-exe " --libc" cxx-exe " --libc --pie" cxx-exe
+    " --libc --strip" cxx-exe " --libc --small" cxx-exe
+    "lib.sl" "import stdlib.sl\nextern long cx_one(long x)\nword one  # (x -- r)\n    cx_one\nend\n" write-scratch 2drop
+    "m.c" "#include \"lib.h\"\nint main(void) { return l2_one(1, -7L) == -1 ? 0 : 1; }\n" write-scratch 2drop
+    "own" cxx-shared "ld" cxx-shared
+    # (an object without unwinding information: no table)
+    "p.sl" "import stdlib.sl\nword main 0 end\n" write-scratch 2drop
+    "p.sl --no-cache --force -o p --linker own" build
+    "! readelf -lW p | grep -q GNU_EH_FRAME" sh-ok
+end
+
+# (.init_array.N and .fini_array.N: they were in the inputs' order)
+test "constructors and destructors run by priority, by the own linker and by ld"
+    need-tools
+    "c1.c" "#include <stdio.h>
+#define C(p) __attribute__((constructor(p))) static void c##p(void) { puts(\"c\" #p); }
+#define D(p) __attribute__((destructor(p))) static void d##p(void) { puts(\"d\" #p); }
+__attribute__((constructor)) static void c(void) { puts(\"c\"); }
+__attribute__((destructor)) static void d(void) { puts(\"d\"); fflush(stdout); }
+C(300) C(101) D(101) D(300)
+long one(void) { return 1; }
+" write-scratch 2drop
+    "c2.c" "#include <stdio.h>
+__attribute__((constructor(200))) static void c(void) { puts(\"c200\"); }
+__attribute__((destructor(200))) static void d(void) { puts(\"d200\"); }
+__attribute__((constructor)) static void e(void) { puts(\"e\"); }
+long two(void) { return 2; }
+" write-scratch 2drop
+    "cc -O2 -fPIC -c c1.c && cc -O2 -fPIC -c c2.c" sh-ok
+    "p.sl" "import stdlib.sl\nextern long one()\nextern long two()\nextern int puts(const char *s)\nword main one two + 3 == if \"main\" drop puts drop end 0 end\n" write-scratch 2drop
+    "p.sl --no-cache --libc c1.o c2.o -o p --linker own" build
+    "p" exe-out "c101\nc200\nc300\nc\ne\nmain\nd\nd300\nd200\nd101\n" assert-str=
+    "p.sl --no-cache --force --libc c1.o c2.o -o p --linker ld" build
+    "p" exe-out "c101\nc200\nc300\nc\ne\nmain\nd\nd300\nd200\nd101\n" assert-str=
+end
+
+#start-stop [*, linker | len] -> [*]
+# The program, a PIE and a library of p.sl linked by the linker.
+word start-stop
+    with l ln in
+        "p.sl --no-cache --force s1.o s2.o -o p --linker " l @ ln @ str_cat build
+        "p" exe-out "963\n" assert-str=
+        "p.sl --no-cache --force s1.o s2.o --pie -o p --linker " l @ ln @ str_cat build
+        "p" exe-out "963\n" assert-str=
+        "p.sl --no-cache --force s1.o s2.o --artifact shared --c-abi -o p.so --linker " l @ ln @ str_cat build
+    end
+    "cc m.c -o m ./p.so" sh-ok
+    "m" exe-out "963\n" assert-str=
+end
+
+# (a section named as a C identifier: its start and end, all the objects'
+# parts of it together; the names were undefined, and 0 when weak)
+test "__start_NAME and __stop_NAME, by the own linker and by ld"
+    need-tools
+    "s.c" "#define REG(x) static const long __attribute__((section(\"regs\"), used)) v##x = x;
+#ifdef TWO
+REG(40) REG(50)
+long two(void) { return 2; }
+#else
+REG(1) REG(2) REG(3)
+static long w __attribute__((section(\"rwregs\"), used)) = 5;
+extern const long __start_regs[], __stop_regs[];
+extern long __start_rwregs[] __attribute__((weak)), __stop_rwregs[] __attribute__((weak)), __start_none[] __attribute__((weak));
+long sum(void) { long s = 0; for (const long *p = __start_regs; p < __stop_regs; p++) s += *p; return s * 10 + (__stop_rwregs - __start_rwregs) + (__start_none != 0) * 5; }
+#endif
+" write-scratch 2drop
+    "cc -O2 -fPIC -c s.c -o s1.o && cc -O2 -fPIC -DTWO -c s.c -o s2.o" sh-ok
+    "p.sl" "import stdlib.sl\nextern long sum()\nextern long two()\nword get  # ( -- r)\n    sum two +\nend\nword main get puti cr 0 end\n" write-scratch 2drop
+    "m.c" "#include <stdio.h>\n#include \"p.h\"\nint main(void) { printf(\"%ld\\n\", (long)l2_get(0)); return 0; }\n" write-scratch 2drop
+    "own" start-stop "ld" start-stop
+end
+
+#exact-lib [*, linker | len] -> [*]
+# libex.so.1 (which -lex does not find) named exactly, as :FILE and
+# FILE, linked by the linker.
+word exact-lib
+    with l ln in
+        "p.sl --no-cache --force -L . -l :libex.so.1 -Wl,-rpath,. -o p --linker " l @ ln @ str_cat build
+        "p" exe-out "7\n" assert-str=
+        "p.sl --no-cache --force -L. -l:libex.so.1 -Wl,-rpath,. -o p --linker " l @ ln @ str_cat build
+        "p" exe-out "7\n" assert-str=
+        "p.sl --no-cache --force -L . -l libex.so.1 -Wl,-rpath,. -o p --linker " l @ ln @ str_cat build
+        "p" exe-out "7\n" assert-str=
+        "p.sl --no-cache --force -L . -l :arch.o -o p --linker " l @ ln @ str_cat build
+        "p" exe-out "7\n" assert-str=
+        "p.sl --no-cache --force -L . -l :nosuch.so.1|:libex.so.1 -Wl,-rpath,. -o p --linker " l @ ln @ str_cat build
+        "p" exe-out "7\n" assert-str=
+    end
+end
+
+# (-l :FILE was passed on as -l::FILE)
+test "-l :FILE, the exact file name, by the own linker, ld and cc"
+    need-tools
+    "ex.c" "long ex_get(void) { return 7; }\n" write-scratch 2drop
+    "cc -O2 -shared -fPIC -Wl,-soname,libex.so.1 ex.c -o libex.so.1 && cc -O2 -c ex.c -o arch.o" sh-ok
+    "p.sl" "import stdlib.sl\nextern long ex_get()\nword main ex_get puti cr 0 end\n" write-scratch 2drop
+    "own" exact-lib "ld" exact-lib "cc" exact-lib
+end
+
+# (cc has directories and libraries of its own: gcc's, with libstdc++.so
+# and libgcc)
+test "--libc: what only cc finds is left to it"
+    need-tools
+    "g++" have? not if "g++ is needed" skip-test end
+    "cx.cc" cxx-source write-scratch 2drop
+    "g++ -O2 -DCXNAME=cx_one -DCXDEEP -c cx.cc -o cx.o" sh-ok
+    "p.sl" "import stdlib.sl\nextern long cx_one(long x)\nword main -5 cx_one puti cr 0 end\n" write-scratch 2drop
+    "p.sl --no-cache --libc cx.o -l stdc++ -o p" build
+    "p" exe-out "caught negative\n-1\n" assert-str=
+    "p.sl --no-cache --force --libc cx.o -l nosuchlib -o p --linker own" comp-cmd no-env run
+    rc 1 assert=
+    err "[error] linker own: cannot find -lnosuchlib" assert-contains
+end
+
 test "--linker and L2_LINKER's values"
     "p.sl" "import stdlib.sl\nextern long labs(long x)\nword main -3 labs drop 0 end\n" write-scratch 2drop
     "p.sl --no-cache -o p --linker gold" comp-cmd no-env run

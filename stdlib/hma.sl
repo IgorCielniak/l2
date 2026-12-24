@@ -1,5 +1,8 @@
 import stdlib.sl
 import gvars.sl
+ifdef __L2_CHECK_MEMORY
+import memcheck.sl
+endif
 
 # hma - heap memory allocator
 
@@ -113,7 +116,11 @@ end
 # The number of live halloc allocations; when hfree brings it to 0 the
 # heap is shut down.
 word halloc_count
+ifdef __L2_CHECK_MEMORY
+    _mc_on? if _mc_live else h_state 32 + @ end
+elsedef
     h_state 32 + @
+endif
 end
 
 #__h_alloc_count! [* | count] -> [*]
@@ -379,6 +386,9 @@ end
 # and the later ones map their regions).
 #hinit [* | heap_bytes] -> [*]
 word hinit
+ifdef __L2_CHECK_MEMORY
+    1 _mc_forget_kind
+endif
     0 __h_free_head!
     0 __h_regions!
     0 __h_grow_size!
@@ -392,9 +402,16 @@ word hinit
     1 __h_init_flag!
 end
 
+ifdef __L2_CHECK_MEMORY
+# (--check-memory: hshutdown drops the records of the blocks first; the
+# heap's own shutdown, when its last block is freed, is this)
+#__hshutdown_heap [*] -> [*]
+word __hshutdown_heap
+elsedef
 # Releases all allocator regions and resets allocator state.
 #hshutdown [*] -> [*]
 word hshutdown
+endif
     _h_regions@
     while dup 0 != do
         dup _h_region_next@ swap
@@ -409,6 +426,12 @@ word hshutdown
     0 __h_alloc_count!
     0 __h_init_flag!
 end
+ifdef __L2_CHECK_MEMORY
+
+#hshutdown [*] -> [*]
+# Releases all allocator regions and resets allocator state.
+word hshutdown 1 _mc_forget_kind __hshutdown_heap end
+endif
 
 # __h_ensure_init [*] -> [*]
 word __h_ensure_init
@@ -464,7 +487,11 @@ word __halloc
         1 __h_block_set
         drop
     end
+ifdef __L2_CHECK_MEMORY
+    h_state 32 + @ 1 + __h_alloc_count!
+elsedef
     halloc_count 1 + __h_alloc_count!
+endif
     rdrop
 end
 
@@ -507,11 +534,19 @@ word __hfree
         drop
     end
 
+ifdef __L2_CHECK_MEMORY
+    h_state 32 + @ dup 0 > if
+        1 - dup __h_alloc_count!
+        0 == if
+            __hshutdown_heap
+        end
+elsedef
     halloc_count dup 0 > if
         1 - dup __h_alloc_count!
         0 == if
             hshutdown
         end
+endif
     else
         drop
     end
@@ -624,6 +659,75 @@ word __hfree_locked __hma_lock _tls_lock __hfree __hma_lock _tls_unlock end noin
 #__hrealloc_locked [*, ptr | new_size] -> [* | new_ptr]
 word __hrealloc_locked __hma_lock _tls_lock __hrealloc __hma_lock _tls_unlock end noinline
 
+ifdef __L2_CHECK_MEMORY
+# (--check-memory: the blocks are memcheck.sl's, their raw blocks these;
+# at compile time, where memcheck.sl is off, they are the plain ones)
+
+#_mc_hma_get [* | rawsize] -> [* | raw]
+word _mc_hma_get _threads_on? if __halloc_locked else __halloc end end
+
+#_mc_hma_put [*, raw | rawsize] -> [*]
+word _mc_hma_put drop _threads_on? if __hfree_locked else __hfree end end
+
+#try_halloc [* | size] -> [* | ptr]
+word try_halloc
+    _mc_on? not if _mc_hma_get dup 0 == if drop -12 end ret end
+    1 &_mc_hma_get &_mc_hma_put "try_halloc" _mc_alloc
+    dup 0 == if drop -12 end
+end noinline
+
+#__halloc_failed [* | size] -> [* | ptr]
+word __halloc_failed
+    dup 0 <= if drop 0 ret end
+    _oom_call
+    dup try_halloc
+    dup 0 < if drop "halloc" _oom_die else nip end
+end
+
+#halloc [* | size] -> [* | ptr]
+word halloc
+    _mc_on? not if dup try_halloc dup 0 < if drop __halloc_failed else nip end ret end
+    dup 1 &_mc_hma_get &_mc_hma_put "halloc" _mc_alloc
+    dup 0 == if drop __halloc_failed else nip end
+end noinline
+
+#hfree [* | ptr] -> [*]
+word hfree _mc_on? not if 0 _mc_hma_put ret end 1 "hfree" _mc_free drop end noinline
+
+#__hrealloc_any [*, ptr | new_size] -> [* | new_ptr]
+word __hrealloc_any
+    _mc_on? not if _threads_on? if __hrealloc_locked else __hrealloc end ret end
+    dup 0 == if drop 1 "try_hrealloc" _mc_free drop 0 ret end
+    1 &_mc_hma_get &_mc_hma_put "try_hrealloc" _mc_realloc drop
+end noinline
+
+#try_hrealloc [*, ptr | new_size] -> [* | new_ptr]
+word try_hrealloc __hrealloc_any end
+
+#__hrealloc_failed [*, ptr | size] -> [* | new_ptr]
+word __hrealloc_failed
+    _oom_call
+    dup >r
+    __hrealloc_any
+    dup 0 == if drop r> "hrealloc" _oom_die end
+    rdrop
+end
+
+#hrealloc [*, ptr | new_size] -> [* | new_ptr]
+word hrealloc
+    _mc_on? not if
+        dup 0 == if __hrealloc_any ret end
+        2dup __hrealloc_any
+        dup 0 == if drop __hrealloc_failed else nip nip end
+        ret
+    end
+    dup 0 == if drop 1 "hrealloc" _mc_free drop 0 ret end
+    2dup 1 &_mc_hma_get &_mc_hma_put "hrealloc" _mc_realloc
+    not if nip nip ret end
+    dup 0 == if drop __hrealloc_failed else nip nip end
+end noinline
+
+elsedef
 #try_halloc [* | size] -> [* | ptr]
 # A block of at least size bytes, or -12 (-ENOMEM) when none can be had; never ends the program.
 # On success the allocation count goes up.  Safe from any number of threads.
@@ -685,6 +789,7 @@ word hrealloc
     2dup __hrealloc_any
     dup 0 == if drop __hrealloc_failed else nip nip end
 end noinline
+endif
 
 # Debug helper: print free list blocks and sizes.
 #halloc_dump [*] -> [*]

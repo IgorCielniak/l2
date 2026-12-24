@@ -372,8 +372,9 @@ word json_free
                     n __json_ifree
                 [_] =>
             end
-            own if n hfree end
-            n @ 512 band if n 32 + @ arena_free end
+            # (an arena's root is not the heap's: its flags read before a
+            # heap node is freed, never after)
+            own if n hfree elif n @ 512 band if n 32 + @ arena_free end
         end
     end
 end

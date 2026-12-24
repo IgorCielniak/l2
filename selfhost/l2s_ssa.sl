@@ -937,13 +937,24 @@ word ssa-op
                 op @ Op.kind + k @ 11 == if 5 else 6 end !
                 op @ Op.data + o @ 8 + @ ssa-label !
                 op @ Op.data + 8 + o @ 16 + @ ssa-label !
-            else k @ 13 == if
+                # (N kept with its counter, for its index: 1 more cell)
+                op @ Op.lit_kind + o @ 8 + @ li-marked? !
+            else k @ 13 == k @ 27 == or if
                 op @ Op.kind + 7 !
+                op @ Op.lit_kind + k @ 27 == if 1 else 0 end !
+            else k @ 28 == if
+                op @ Op.kind + 17 !
+                op @ Op.data + o @ 16 + @ ssa-label !
+            else k @ 29 == if
+                # (the cells of the for loops a ret leaves)
+                o @ 16 + @ 0 == if op @ ca-free 1 ret end
+                op @ Op.kind + 7 !
+                op @ Op.lit_kind + o @ 16 + @ 1 - !
             else k @ 14 == if
                 op @ Op.kind + 11 !
             else
                 op @ ca-free 0 ret
-            end end end end end end end end end end end end
+            end end end end end end end end end end end end end end
             def @ Definition.body + op @ Op.size vec-push-agg
             op @ ca-free
             1
@@ -2605,6 +2616,8 @@ word ssa-setup
     # (--check-dstack: a word's cells on the data stack when it is called,
     # for its check)
     g_ir_noreg opt-ds @ !
+    # (L2_IR_JT_MIN: the fewest values of a jump table, for measuring)
+    g_ir_jt_min "L2_IR_JT_MIN" drop c-getenv dup if c-atoi else drop 5 end !
     g_ir_dump opt-irdump @ !
     stdout 1 !
     # (l2c's built-in syscall: l2s's first word)

@@ -1,0 +1,12 @@
+warning[ct-warning-raised]: match on Color (line 16) has no clause for green, blue and no [_] clause
+  --> enum_match_missing.sl:19:5
+     |
+  19 |     end
+     |     ^^^
+warning[ct-warning-raised]: match on Color (line 39) has no clause for green and no [_] clause
+  --> enum_match_missing.sl:41:5
+     |
+  41 |     end
+     |     ^^^
+
+2 warning(s) emitted

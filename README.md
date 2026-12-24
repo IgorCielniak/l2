@@ -832,6 +832,9 @@ Common options:
   [Optimization levels](#optimization-levels)); `-O3` is the one for release builds
   (`l2 build --release`); the last `-O` given counts
 - `--run`: Run the program once built (the arguments after `--` are its own)
+- `--build [DIR|FILE] [-- ARGS]`: Compile a build script (`DIR/build.sl`, `FILE`, else
+  `./build.sl`) and run it in its directory, as `l2 build` does (see
+  [docs/tutorials/build.md](docs/tutorials/build.md))
 - `--debug`, `--crash-handler`, `--profile`, `--coverage`: builds for gdb, crash
   reports, profiles and coverage (see [Debugging & Profiling](#debugging--profiling))
 - `--backend nasm`: Assemble with nasm instead of the own assembler
@@ -1011,7 +1014,11 @@ stores to data stack cells that nothing reads after them dropped,
 folding of constants, tests that the tests above them settle (dropped, and a way
 into a join whose test it settles goes straight past it), bounds checks of one
 value fused, a branch on `a and b` or `a or b` of tests made a compare and a
-jump per test, loop-invariant code moved out of loops, counted loops of sums made
+jump per test, a `match` on integers or an if/elif chain of tests of one value
+against at least 5 constants close together (a span of at most 4 times as many) made
+a jump through a table, equal calls of a `pure` word made once and one that a loop
+repeats with the same arguments moved before it (when the loop's first round is sure
+to make it, before any other call: the word may divide by 0 or not return), loop-invariant code moved out of loops, counted loops of sums made
 into their closed forms and loops filling or copying memory into `rep stos` /
 `rep movs`, shrink-wrapping (a base case returns before the frame is made), and
 divisions by constants without the rounding fix-up where branches tell the
@@ -1039,8 +1046,7 @@ and no such call is in a loop), and its call in tail position is a jump. A word 
 (one that takes the address of its own code with `get_addr`, ways into a join with
 return stacks or `with` blocks that differ, a guard that returns, a list literal of
 a number of values not known, a syscall whose number or count is not known) is
-compiled as at `-O2`, and so is every word under
-`--coverage`, `--check-dstack` or `--check-rstack` (and under `--debug` every word is compiled as at `-O0`); `--ir-report` says which words went through the
+compiled as at `-O2` (and under `--debug` every word is compiled as at `-O0`); `--ir-report` says which words went through the
 form and why the others did not, and `--dump-ir` prints the form with the registers
 given out.
 
@@ -1107,6 +1113,13 @@ echo $?                              # 1 when something leaked
 A `word` definition is not inlined into its callers under `--leak-check`, so the
 report names it.
 `--libc` cannot be combined with `--leak-check` or `--ct-run-main`.
+
+`--check-memory` builds the program with checking allocators: `halloc`, `salloc`,
+`blk_alloc` and `arena_alloc` blocks (and C's `malloc`'s) get guard bytes, freed
+blocks are poisoned and quarantined, and overruns, double frees and writes after a free are reported (at the
+free and at exit) with the words that allocated and freed the block;
+`--check-memory=full` checks every `@` and `!` too. See
+[the debugging tutorial](docs/tutorials/debugging.md#overruns-double-frees-and-use-after-free).
 
 `--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
 as its comment says (as it found it, unless an `R:` effect says otherwise; see

@@ -1,0 +1,4 @@
+{
+  "description": "a variant field that is not a name or name:kind is an error",
+  "expect_compile_error": true
+}

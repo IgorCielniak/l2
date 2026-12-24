@@ -441,10 +441,17 @@ word thread_self_id syscall.gettid end
 # Lets other threads run (sched_yield).
 word thread_yield syscall.sched_yield drop end
 
+ifdef __L2_CHECK_MEMORY
+#exit_process [* | code] -> [*]
+# Ends the whole program, every thread, with the exit code (exit_group),
+# after memcheck.sl's last checks; `exit` ends only the calling thread.
+word exit_process _mc_at_exit syscall.exit_group drop end
+elsedef
 #exit_process [* | code] -> [*]
 # Ends the whole program, every thread, with the exit code (exit_group);
 # `exit` ends only the calling thread.
 word exit_process syscall.exit_group drop end
+endif
 
 #cpu_count [*] -> [* | n]
 # The number of CPUs this process may run on (sched_getaffinity), at

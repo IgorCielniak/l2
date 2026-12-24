@@ -30,7 +30,9 @@ What the tree looks like
   Definitions: word_definition (name, body, end), asm_definition (name,
   effects, body: asm_body), macro_definition (name, parameters, body ;),
   struct_definition (struct / cstruct / cunion with field_declaration),
-  const_declaration, import_statement, cimport_statement,
+  enum_definition (enum / bits: name, member, value), variant_definition
+  (variant_case with name and field),
+  const_declaration, embed_declaration, import_statement, cimport_statement,
   extern_declaration, callback_declaration (c_parameters),
   preprocessor_directive (ifdef ifndef elsedef endif define),
   flags_directive, priority_directive, compile_time, modifier (immediate,

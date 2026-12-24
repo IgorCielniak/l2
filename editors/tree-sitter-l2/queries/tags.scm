@@ -10,8 +10,17 @@
 (const_declaration
   name: (word) @name) @definition.constant
 
+(embed_declaration
+  name: (word) @name) @definition.constant
+
 (struct_definition
   name: (word) @name) @definition.class
+
+(enum_definition
+  name: (word) @name) @definition.enum
+
+(variant_definition
+  name: (word) @name) @definition.enum
 
 (compile_time
   name: (word) @name) @reference.call

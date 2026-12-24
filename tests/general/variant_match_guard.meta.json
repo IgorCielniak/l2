@@ -1,0 +1,4 @@
+{
+  "description": "a when guard on a match on a variant is an error",
+  "expect_compile_error": true
+}

@@ -48250,8 +48250,8 @@ end
 word tr-ns 1000 * tr @ TimeState.rate@ 1 max / end
 
 #tr-agg [*] -> [* | table:WordTime]
-# The call tree's time by word (24 bytes by entry: calls, the time in its
-# own code and in all of it, a recursive call's not counted again), a new
+# The call tree's time by word (a WordTime by entry: calls, the time in
+# its own code and in all of it, a recursive call's not counted again), a new
 # table.
 word tr-agg
     nwords @ 1 + WordTime.size * tr-zalloc
@@ -48681,7 +48681,7 @@ word ct-call-body
         e ct-code-of -rot ct-reread swap ! ct-rtstr swap !
         ct-lp @ ct-rp @ ct-bind-n @ ct-save-n @
         let cd fp rp bn sn in
-            ct-lp fp cd @ 16 * + !
+            ct-lp fp cd CgCode.cells@ Value.size * + !
             cd fp 0 ct-run
             # (--check-rstack: as l2c, a word run at compile time returns
             # with the return stack as it found it)
@@ -48690,12 +48690,12 @@ word ct-call-body
             opt-rs @ ct-rp @ rp != or
             # (a word of a struct's field made for it, no definition: none)
             if e dict >= e nwords @ Entry.size * dict + < and else 0 end if e fx-rdecl else fx-rok 0 ! end
-            fx-rok @ fx-rkn @ and if fx-rout @ fx-rin @ - 16 * else 0 end
+            fx-rok @ fx-rkn @ and if fx-rout @ fx-rin @ - Value.size * else 0 end
             let rk in
                 opt-rs @ if
                     fx-rok @ fx-rkn @ not and if 0 else ct-rp @ rp rk + != end
                 else 0 end if
-                    ct-rp @ rp rk + - 16 /
+                    ct-rp @ rp rk + - Value.size /
                     ct-tb-n @
                     let ch s in
                         "[ct-rstack-unbalanced] return stack changed by word '" tb-append e.name@ e.name_len@ tb-append "' (" tb-append
@@ -48877,7 +48877,7 @@ word macro-run
 end
 
 # The words of the compiler's dictionary: a definition of each at the
-# entry e (its body's record, at 104).
+# entry e (Entry.ct: its body's record).
 #ct-record [* | entry:Entry] -> [*]
 # The body's place, as the token after the name starts it.
 word ct-record cur @ lineno @ ct-record-at end
@@ -48909,12 +48909,12 @@ word ct-word-ahead?
 end
 
 inline :asm wa-blocks [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4528] } ;    # ct-word-ahead-scan's blocks by depth: -2 when an elif there
-#        waits for its if, else -1 (16 bytes each)
+#        waits for its if, else -1
 
 #wa-block [* | depth:int] -> [* | addr:ptr]
 word wa-block
     wa-blocks @ 0 == if "wa-blocks" grow-table wa-blocks swap ! end
-    16 * wa-blocks @ +
+    8 * wa-blocks @ +
 end
 
 #wa-open [* | depth:int] -> [*]

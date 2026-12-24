@@ -2023,6 +2023,16 @@ word lib-ctx-size LibCtx.size l2s-vars-size + l2s-globals-size + HEAP_STATE + en
 # Where the block keeps the heap's state.
 word ctx-heap lib-ctx-size + HEAP_STATE - end
 
+#asm-need-clear [*] -> [*]
+# asm-need's and rt-syms's results forgotten (libl2s: another context's,
+# whose records may be at the same places).
+word asm-need-clear
+    asm-need-tab @ dup if 1024 BodyFacts.size * 0 fill-bytes else drop end
+    imp-conts 0 ! imp-conts 8 + 0 !
+    std-cache 8 + 0 !
+    stack-syms -1 StackSyms.gen!
+end
+
 #ctx-block-new [*] -> [* | block]
 # A context's block, holding no variables yet.
 word ctx-block-new

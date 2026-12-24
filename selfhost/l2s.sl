@@ -27993,8 +27993,9 @@ word cth-init
 end
 
 #batch-text-ct [*, start:ptr | end:ptr] -> [*]
-# batch-text's lines with each syscall instruction a call of the trap
-# (cth-trap: compile-time code's mappings are the heap's).
+# The lines of text from start to end but extern lines, with each syscall
+# instruction a call of the trap (cth-trap: compile-time code's mappings
+# are the heap's).
 word batch-text-ct
     let p e in
         while p e < do
@@ -34586,7 +34587,6 @@ word cpop-stage
             tb-top-frame ": stage must be \"reader\" or \"grammar\", got " tb-append k v py-repr
             s tb-take str-text rw-error
         end
-        0
     end
 end
 
@@ -36877,7 +36877,7 @@ end
 # tokens is a token, an integer or a one-word string.
 word unquote-check
     let k v pa pn sa sn in
-        k 2 == if v @ else k 4 == if v syntax-tokens @ else 1 end end
+        k 2 == if v @ elif k 4 == if v syntax-tokens @ else 1 end
         let count in
             pn sn or count 1 != and if
                 ct-tb-n @
@@ -37323,25 +37323,6 @@ word batch-lines
     end
 end
 
-#batch-text [*, start:ptr | end:ptr] -> [*]
-# The lines of text from start to end but extern lines.
-word batch-text
-    let p e in
-        while p e < do
-            p
-            let q in
-                while q e < if q c@ '\n' != else 0 end do
-                    q 1 + q!
-                end
-                p q p - line-extern? not if
-                    p q p - tb-append '\n' tb-byte
-                end
-                q 1 + p!
-            end
-        end
-    end
-end
-
 #line-extern? [*, addr:ptr | n:int] -> [* | flag:flag]
 # An extern line.
 word line-extern?
@@ -37567,7 +37548,6 @@ word own-check
                             cs-n @ 8 * ct-cstack + e !
                             cs-n cs-n @ 1 + !
                             s2 tb-take str-text 0 0 file @ tok-line @ fail-at
-                            cs-n cs-n @ 1 - !
                         end
                     end
                 end
@@ -37757,7 +37737,7 @@ word asm-num
     over 1 0 0
     let p e p0 sign v some in
         p e < if
-            p c@ '-' == if -1 sign! p 1 + p! else p c@ '+' == if p 1 + p! end end
+            p c@ '-' == if -1 sign! p 1 + p! elif p c@ '+' == if p 1 + p! end
         end
         10
         let base in
@@ -37931,7 +37911,7 @@ end
 # The body's slot of asm-need-tab, its results read once.
 word asm-body-slot
     asm-need-tab @ 0 == if
-        asm-need-tab 32768 zero-pages !
+        asm-need-tab 1024 BodyFacts.size * zero-pages !
     end
     asm-need-tab @ over 4 shr 1023 band BodyFacts.[]
     let b slot:BodyFacts in
@@ -37972,16 +37952,6 @@ word rt-syms
         end
         c.dstack@ c.dstack_top@ c.rstack_top@
     end
-end
-
-#asm-need-clear [*] -> [*]
-# asm-need's and rt-syms's results forgotten (libl2s: another context's,
-# whose records may be at the same places).
-word asm-need-clear
-    asm-need-tab @ dup if 1024 BodyFacts.size * 0 fill-bytes else drop end
-    imp-conts 0 ! imp-conts 8 + 0 !
-    std-cache 8 + 0 !
-    stack-syms -1 StackSyms.gen!
 end
 
 #asm-need-text [* | body] -> [* | n:int]
@@ -38782,7 +38752,7 @@ word one-token?
         cur a ! src-end a n + !
         peek '\\' == n 2 == and if a 1 + c@ '`' == else 0 end if
             adv adv
-        else peek '`' == if
+        elif peek '`' == if
             adv
         else
             sep-len dup if
@@ -38792,7 +38762,6 @@ word one-token?
                 while more if word-char? else 0 end do adv end
                 skip-brackets
             end
-        end
         end
         cur @ src-end @ ==
         cur oc ! src-end oe ! lineno ol !
@@ -39697,20 +39666,20 @@ word point-add
         # marks it)
         wtop-use @ 1 == if
             wtop token-place
-        else wtop-use @ 2 == if
+        elif wtop-use @ 2 == if
             # (a struct's words in a definition: l2c's parse of them
             # dispatches their `word`, at the struct's name)
             "word" tok @ tok-line @ file @
-        else st 3 == parse-done @ and pd-tok TokenPlace.file@ 0 != and if
+        elif st 3 == parse-done @ and pd-tok TokenPlace.file@ 0 != and if
             # (an event handler's after the parse: at the input's last
             # token, as l2c's)
             pd-tok token-place
-        else dsp-len @ 0 == ltok-file @ 0 != and if
+        elif dsp-len @ 0 == ltok-file @ 0 != and if
             # (at the end of the input: its last token, as l2c's)
             ltok @ ltok-len @ over ltok-line @ ltok-file @
         else
             dsp-file @ if dsp @ dsp-len @ over dsp-line @ dsp-file @ else tok @ tok-len @ over tok-line @ file @ end
-        end end end end
+        end
         wtop-use 0 !
         let la ln da dl df:File in
             # (a token of an expansion: at the place its text came from, as
@@ -40985,7 +40954,7 @@ word b-diag-raise
                 # (at its origin, when that is in a file of the program)
                 f if
                     raised-note pl-at 1 ! dg-col c ! dg-len n ! dg-line l !
-                    0 0 f l fail-at ret
+                    0 0 f l fail-at
                 end
             end
             fail
@@ -41188,22 +41157,6 @@ word file-abs-path
             # (without its . and .. parts, as l2c's and Python's abspath)
             s tb-take norm-path
         end
-    end
-end
-
-#ains-len [* | addr:ptr] -> [* | n:int]
-# The length of a prefix put in the text there (an alias's, a private
-# name's unit: 0 for none).  The table is in the order the texts were
-# written, so by address: a binary search.
-word ains-len
-    let a in
-        a ains-index
-        let lo in
-            lo ains-n @ < if
-                ains-tab @ lo Text.[] dup Text.at@ a == if Text.len@ ret end drop
-            end
-        end
-        0
     end
 end
 

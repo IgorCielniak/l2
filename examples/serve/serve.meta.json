@@ -1,0 +1,5 @@
+{
+  "description": "an HTTP file server (tools/l2tests/test_serve.sl drives it over sockets); here only its --help",
+  "run_example": true,
+  "args": ["--help"]
+}

@@ -18,13 +18,15 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 
 | File | What it is |
 |---|---|
-| `l2s.sl` | The compiler (about 78,000 lines, its sections below). It imports `l2s_ssa.sl`, `l2s_ssa_c.sl`, `l2s_elf.sl`, `l2s_kinds.sl`, `l2s_structs.sl`, `l2s_meta.sl` and `l2s_dwarf.sl`. |
+| `l2s.sl` | The compiler (about 78,000 lines, its sections below). It imports `l2s_ssa.sl`, `l2s_ssa_c.sl`, `l2s_elf.sl`, `l2s_kinds.sl`, `l2s_structs.sl`, `l2s_overflow.sl`, `l2s_header.sl`, `l2s_meta.sl` and `l2s_dwarf.sl`. |
 | `l2s_ssa.sl` | The memory and the C library functions that `l2s_ssa_c.sl` calls, and the structures it works on (words, definitions, ops), made from l2s's dictionary and ops. |
 | `l2s_ssa_c.sl` | The `-O3` SSA form and the table-driven part of the x86-64 encoder (about 20,000 lines). The encoder's instruction tables, `x86_reg_text` and `x86_table_text`, are literals in it that `tools/gen_x86_table.sl` writes and checks from NASM's `insns.dat` and `regs.dat`. |
 | `l2s_elf.sl` | The own linker: executables, shared libraries and archives from ELF objects. |
 | `l2s_kinds.sl` | Kinds: the table of them, `kind`, `as` and the kinds of `let` names and effect comments. |
 | `l2s_dwarf.sl` | With `--debug`: a macro's expansion as a function inlined where it is called (DWARF). |
 | `l2s_structs.sl` | Structs: what each `struct`, `cstruct` and `cunion` read is made of, and `--emit-structs`. |
+| `l2s_overflow.sl` | `--check-overflow`: the arithmetic that stops the program when it overflows. |
+| `l2s_header.sl` | `--emit-header`: a library's C functions with C types, and their header. |
 | `l2s_meta.sl` | Programs that watch their own compilation: the `program.*` events and the source their handlers add. |
 | `libl2s.sl` | `l2s.sl` as a library, with the C API of libl2 (`libs/l2.h`) and the words of `stdlib/eval.sl` ([As a library](#as-a-library-eval)). |
 | `l2s_min.sl` | A compiler for a small subset (about 500 lines), written in that subset: `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin and writes assembly on stdout. |
@@ -241,9 +243,10 @@ handlers and to `--events-stream` (see `tests/` for each event's cases).
 `tools/build_libl2s.sh` builds `build/libl2s.a` (for L2 programs; built with
 `--extern-runtime`, so it uses the program's runtime) and `build/libl2s.so` (for C
 and Python hosts) with `selfhost/l2s` (`L2S` names another, `L2S_OUT` another output
-directory). `--l2-only` (or `make libl2s-l2`) builds `build/libl2s-l2.a`, the library
-without the C API, for programs that reach it only through `stdlib/eval.sl`
-(`L2S_LIB` names it for l2s to link). `make` and `tools/build_l2_lib.sh` copy the
+directory). The static library leaves out `l2_cli`, the entry that runs l2s's whole
+command line, so that a program with an eval does not carry it; the shared one has
+it (`-D L2S_CLI`). `--full` (or `make libl2s-full`) builds `build/libl2s-full.a`, the
+static library with it (`L2S_LIB` names it for l2s to link). `make` and `tools/build_l2_lib.sh` copy the
 library to `build/libl2.a` and `build/libl2.so`.
 
 An eval compiles its text with l2s, in a session kept for the process's life: the
@@ -259,7 +262,7 @@ An L2 program imports `stdlib/eval.sl` (`eval`, `eval-file`, `eval-ok?`,
 `compile-word`, `jit-asm`) and l2s links `build/libl2s.a` into it. Eval'd code goes
 through the optimizer as a program does, and the library is built at `-O3` with
 `--library-dce`: its roots are its C and L2 entry points (`preserve`), so it has the
-words they reach and not l2s's command line.
+words they reach and, without `l2_cli`, not l2s's command line.
 
 ## Tests
 

@@ -2,8 +2,8 @@
 #
 #   make                       selfhost/l2s (from the seed when there is none), build/libl2.a,
 #                              build/libl2.so and the tools (build/l2fmt, build/lev, build/l2, ...)
-#   make libl2s-l2             build/libl2s-l2.a: l2s's library for L2 programs only, without
-#                              the C API (L2S_LIB=build/libl2s-l2.a makes l2s link it for eval.sl)
+#   make libl2s-full           build/libl2s-full.a: l2s's static library with l2_cli, l2s's command
+#                              line (L2S_LIB=build/libl2s-full.a makes l2s link it for eval.sl)
 #   make test                  the corpus through tools/l2test.sl with l2s
 #   make matrix                every suite (build/l2matrix, tools/matrix.sl; MATRIX_ARGS="-j 8",
 #                              "--only TEXT", "--list")
@@ -48,7 +48,7 @@ SHARE := $(PREFIX)/share/l2
 VERSION := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)$(shell git status --porcelain --untracked-files=no 2>/dev/null | grep -q . && echo -dirty)
 
 # (what l2s's library is built from)
-L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl selfhost/l2s_elf.sl selfhost/l2s_meta.sl selfhost/l2s_kinds.sl selfhost/l2s_structs.sl selfhost/l2s_dwarf.sl
+L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl selfhost/l2s_elf.sl selfhost/l2s_meta.sl selfhost/l2s_kinds.sl selfhost/l2s_structs.sl selfhost/l2s_dwarf.sl selfhost/l2s_overflow.sl selfhost/l2s_header.sl
 
 all: $(BUILD)/libl2.a $(BUILD)/libl2.so \
      $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2docs $(BUILD)/lev $(BUILD)/l2db $(BUILD)/l2
@@ -64,11 +64,11 @@ $(L2S): | $(SEED)
 $(BUILD)/libl2s.a $(BUILD)/libl2s.so &: $(L2S_SOURCES) $(L2S) | $(BUILD)
 	L2S=$(abspath $(L2S)) bash tools/build_libl2s.sh
 
-# (optional: the library without its C API, for L2 programs)
-$(BUILD)/libl2s-l2.a: $(L2S_SOURCES) $(L2S) | $(BUILD)
-	L2S=$(abspath $(L2S)) bash tools/build_libl2s.sh --l2-only
+# (optional: the static library with l2_cli)
+$(BUILD)/libl2s-full.a: $(L2S_SOURCES) $(L2S) | $(BUILD)
+	L2S=$(abspath $(L2S)) bash tools/build_libl2s.sh --full
 
-libl2s-l2: $(BUILD)/libl2s-l2.a
+libl2s-full: $(BUILD)/libl2s-full.a
 
 $(BUILD)/libl2.so: $(BUILD)/libl2s.so
 	cp -f $< $@
@@ -248,4 +248,4 @@ $(BUILD)/sanitize_sweep: tools/sanitize_sweep.sl $(wildcard stdlib/*.sl stdlib/p
 
 FORCE:
 
-.PHONY: all libl2s-l2 l2c man asan warnings test matrix install uninstall clean FORCE
+.PHONY: all libl2s-full l2c man asan warnings test matrix install uninstall clean FORCE

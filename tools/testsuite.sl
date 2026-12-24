@@ -102,7 +102,7 @@ word rerun
         end
         "L2_TEST_REBUILT" n int>str cmd_env
         cmd_exec
-        "test: cannot run the new build of bin/test (" swap int>str str_cat ")" str_cat eputs
+        "test: cannot run the new build of bin/test (" rot int>str str_cat ")" str_cat eputs
         1 exit
     end
 end

@@ -150,7 +150,8 @@ test "pure: a call with literal arguments runs at compile time"
     out "mov qword [r12 - 8], 55\n" assert-contains
     "fold" pure-src "-O3 --emit-asm -o -" build
     code 0 assert=
-    out "mov qword [r12 + -8], 55\n" assert-contains
+    # (puti's argument, in its register)
+    out "mov rax, 55\n" assert-contains
     "fold" pure-src "-O0 --emit-asm -o -" build
     code 0 assert=
     out ", 55\n" assert-not-contains

@@ -73,9 +73,9 @@ const ASYNC_NATIVE_STACK_SIZE 32768
 const ASYNC_GUARD_SIZE 4096
 const ASYNC_BLOCK_SIZE 57344
 
-#__async_guard [* | addr] -> [*]
+#__async_guard [* | addr:ptr] -> [*]
 # Makes the page at addr inaccessible (mprotect PROT_NONE).
-word __async_guard ASYNC_GUARD_SIZE 0 3 10 syscall drop end
+word __async_guard ASYNC_GUARD_SIZE 0 syscall.mprotect drop end
 
 # Task status values
 const TASK_READY 0
@@ -90,78 +90,78 @@ const TASK_SIZE 152
 
 # ── Task accessors ────────────────────────────────────────────
 
-#task_status [* | task] -> [* | status]
+#task_status [* | task:ptr] -> [* | status:int]
 # The task's status: TASK_READY, TASK_RUNNING, TASK_DONE or TASK_WAITING.
 word task_status @ end
 
-#task_set_status [*, task | status] -> [*]
+#task_set_status [*, task:ptr | status:int] -> [*]
 # Sets the task's status (TASK_READY, TASK_RUNNING, TASK_DONE or
 # TASK_WAITING).
 word task_set_status ! end
 
-#task_data_sp [* | task] -> [* | sp]
+#task_data_sp [* | task:ptr] -> [* | sp:ptr]
 # The task's saved data stack pointer.
 word task_data_sp 8 + @ end
 
-#task_set_data_sp [*, task | sp] -> [*]
+#task_set_data_sp [*, task:ptr | sp:ptr] -> [*]
 # Sets the task's saved data stack pointer.
 word task_set_data_sp swap 8 + swap ! end
 
-#task_ret_sp [* | task] -> [* | ret]
+#task_ret_sp [* | task:ptr] -> [* | ret:ptr]
 # The saved native stack pointer; 0 until the task first runs.
 word task_ret_sp 16 + @ end
 
-#task_set_ret_sp [*, task | ret] -> [*]
+#task_set_ret_sp [*, task:ptr | ret] -> [*]
 # Sets the task's saved native stack pointer (see task_ret_sp).
 word task_set_ret_sp swap 16 + swap ! end
 
-#task_stack_base [* | task] -> [* | base]
+#task_stack_base [* | task:ptr] -> [* | base:ptr]
 # The base of the task's stack block, which holds its data, return and
 # native stacks (ASYNC_BLOCK_SIZE bytes).
 word task_stack_base 24 + @ end
 
-#task_stack_size [* | task] -> [* | size]
+#task_stack_size [* | task:ptr] -> [* | size:int]
 # The size of the task's data stack in bytes (ASYNC_STACK_SIZE).
 word task_stack_size 32 + @ end
 
-#task_entry_fn [* | task] -> [* | fn_ptr]
+#task_entry_fn [* | task:ptr] -> [* | fn_ptr:ptr]
 # The address of the word the task runs.
 word task_entry_fn 40 + @ end
 
 # ── Scheduler accessors ──────────────────────────────────────
 
-#sched_task_count [* | sched] -> [* | n]
+#sched_task_count [* | sched:ptr] -> [* | n:int]
 # The number of task slots in use, finished tasks included (sched_add
 # reuses their slots).
 word sched_task_count @ end
 
-#sched_current_idx [* | sched] -> [* | idx]
+#sched_current_idx [* | sched:ptr] -> [* | idx:int]
 # The index of the task the scheduler is running, or ran last.
 word sched_current_idx 8 + @ end
 
-#sched_set_current_idx [*, sched | idx] -> [*]
+#sched_set_current_idx [*, sched:ptr | idx:int] -> [*]
 # Sets the index of the task the scheduler is running.
 word sched_set_current_idx swap 8 + swap ! end
 
-#sched_tasks_ptr [* | sched] -> [* | ptr]
+#sched_tasks_ptr [* | sched:ptr] -> [* | ptr:ptr]
 # The address of the array of task pointers (sched_max_tasks cells).
 word sched_tasks_ptr 16 + @ end
 
-#sched_main_sp [* | sched] -> [* | sp]
+#sched_main_sp [* | sched:ptr] -> [* | sp:ptr]
 # The data stack pointer of the code that called sched_run, saved while a
 # task runs.
 word sched_main_sp 24 + @ end
 
-#sched_main_ret [* | sched] -> [* | ret]
+#sched_main_ret [* | sched:ptr] -> [* | ret:ptr]
 # The saved native stack pointer of the code that called sched_run.
 word sched_main_ret 32 + @ end
 
-#sched_max_tasks [* | sched] -> [* | max_tasks]
+#sched_max_tasks [* | sched:ptr] -> [* | max_tasks:int]
 # The number of tasks the task array has room for; sched_add doubles it
 # when it is full.
 word sched_max_tasks 40 + @ end
 
-#sched_task [*, sched | i] -> [* | task]
+#sched_task [*, sched:ptr | i:int] -> [* | task:ptr]
 # Task i; i is not checked against sched_task_count.
 word sched_task 8 * swap sched_tasks_ptr + @ end
 
@@ -171,19 +171,19 @@ word sched_task 8 * swap sched_tasks_ptr + @ end
 # thread's block (core.sl's tls), where the context switch code finds it:
 # a thread runs a scheduler of its own.
 
-#__async_sched_ptr [*] -> [* | ptr]
+#__async_sched_ptr [*] -> [* | ptr:ptr]
 # The scheduler sched_run is running (the first cell of `tls`).
 word __async_sched_ptr tls @ end
 
-#_async_set_sched_ptr [* | sched] -> [*]
+#_async_set_sched_ptr [* | sched:ptr] -> [*]
 # Makes sched the scheduler that yield and the task words use.
 word _async_set_sched_ptr tls swap ! end
 
-#sched_current [*] -> [* | sched]
+#sched_current [*] -> [* | sched:ptr]
 # The scheduler running the current task (to spawn more tasks from it).
 word sched_current __async_sched_ptr end
 
-#current_task [*] -> [* | task]
+#current_task [*] -> [* | task:ptr]
 # The task the running scheduler is running now (call it from a task).
 word current_task
     __async_sched_ptr
@@ -193,7 +193,7 @@ end
 
 # ── Task creation ─────────────────────────────────────────────
 
-#task_new [* | fn_ptr] -> [* | task]
+#task_new [* | fn_ptr:ptr] -> [* | task:ptr]
 # A ready task that will run the given word.
 word task_new
     TASK_SIZE map_alloc ASYNC_BLOCK_SIZE map_alloc
@@ -216,7 +216,7 @@ word task_new
 end
 must-use
 
-#task_push_arg [*, task | value] -> [*]
+#task_push_arg [*, task:ptr | value] -> [*]
 # Pushes a value onto a task's data stack before it starts.
 word task_push_arg
     over task_data_sp 8 -
@@ -227,7 +227,7 @@ end
 # What gen.sl throws in what it ends (its own number, as in except.sl).
 const __GEN_CLOSING -0x67656e636c6f7365
 
-#__task_close [* | task] -> [*, err | thrower]
+#__task_close [* | task:ptr] -> [*, err | thrower]
 # Ends what a suspended task has open: the error that left it (or
 # __GEN_CLOSING) and throw's address, when it was thrown.  The task ends as
 # a generator does: a record of one stands for it, its chains' ends linked
@@ -280,7 +280,7 @@ word __task_close
     end
 end
 
-#__task_end [* | task] -> [*, err | thrower]
+#__task_end [* | task:ptr] -> [*, err | thrower]
 # A task's stacks freed, after what it has open has ended (__task_close's
 # results; __GEN_CLOSING 0 when nothing was).
 word __task_end
@@ -302,7 +302,7 @@ word __task_rethrow
     over __GEN_CLOSING == if 2drop else call end
 end
 
-#task_free [* | task] -> [*]
+#task_free [* | task:ptr] -> [*]
 # Frees a task and its stacks.  One that has not finished ends first: its
 # open defers, finally parts and arena-scopes run (see the top of the
 # file); an error of theirs that nothing in it catches is thrown when it is
@@ -319,7 +319,7 @@ end
 
 # ── Scheduler creation ───────────────────────────────────────
 
-#sched_new [* | max_tasks] -> [* | sched]
+#sched_new [* | max_tasks:int] -> [* | sched:ptr]
 # A scheduler with room for max_tasks tasks to begin with.
 word sched_new
     1 max
@@ -334,7 +334,7 @@ word sched_new
 end
 must-use
 
-#__sched_unmap [* | sched] -> [*]
+#__sched_unmap [* | sched:ptr] -> [*]
 # The scheduler's own memory freed.
 word __sched_unmap
     dup sched_tasks_ptr over sched_max_tasks 8 * map_free
@@ -343,7 +343,7 @@ word __sched_unmap
     80 map_free
 end
 
-#sched_free [* | sched] -> [*]
+#sched_free [* | sched:ptr] -> [*]
 # Frees the scheduler and all its tasks, as task_free does (the last of
 # their errors is thrown once all is freed).
 word sched_free
@@ -364,7 +364,7 @@ word sched_free
     end
 end
 
-#__sched_grow [* | sched] -> [* | sched]
+#__sched_grow [* | sched:ptr] -> [* | sched:ptr]
 # Doubles the room for tasks.
 word __sched_grow
     let sched in
@@ -384,7 +384,7 @@ word __sched_grow
     end
 end
 
-#sched_add [*, sched | task] -> [* | sched]
+#sched_add [*, sched:ptr | task:ptr] -> [* | sched:ptr]
 # Adds a task, in the slot of a finished one when there is one.
 word sched_add
     let sched task in
@@ -413,13 +413,13 @@ word sched_add
     end
 end
 
-#sched_spawn [*, sched | fn_ptr] -> [* | sched]
+#sched_spawn [*, sched:ptr | fn_ptr:ptr] -> [* | sched:ptr]
 # Spawns a task running the given word.
 word sched_spawn
     task_new sched_add
 end
 
-#sched_spawn_arg [*, sched, fn_ptr | arg] -> [* | sched]
+#sched_spawn_arg [*, sched:ptr, fn_ptr:ptr | arg] -> [* | sched:ptr]
 # Spawns a task running the given word with `arg` on its data stack.
 word sched_spawn_arg
     swap task_new
@@ -429,7 +429,7 @@ end
 
 # ── Context switch ───────────────────────────────────────────
 
-#__async_resume [* | task] -> [*]
+#__async_resume [* | task:ptr] -> [*]
 # Scheduler side: saves the scheduler's stacks and runs the task until it
 # yields or finishes.
 :asm __async_resume {
@@ -607,7 +607,7 @@ end
 
 # ── Scheduler loop ───────────────────────────────────────────
 
-#_sched_any [*, sched | status] -> [* | bool]
+#_sched_any [*, sched:ptr | status:int] -> [* | bool:flag]
 # 1 when some task has the given status.
 word _sched_any
     let sched status in
@@ -622,7 +622,7 @@ word _sched_any
     end
 end
 
-#_sched_live [* | sched] -> [* | bool]
+#_sched_live [* | sched:ptr] -> [* | bool:flag]
 # 1 while some task has not finished.
 word _sched_live
     dup TASK_READY _sched_any
@@ -630,7 +630,7 @@ word _sched_live
     swap TASK_RUNNING _sched_any or
 end
 
-#__sched_poll [* | sched] -> [*]
+#__sched_poll [* | sched:ptr] -> [*]
 # Polls the fds of the waiting tasks and makes the ready ones runnable.
 # Blocks when no task is ready to run.
 word __sched_poll
@@ -670,7 +670,7 @@ word __sched_poll
     end
 end
 
-#_sched_round [* | sched] -> [*]
+#_sched_round [* | sched:ptr] -> [*]
 # Resumes each ready task once.
 word _sched_round
     0
@@ -685,7 +685,7 @@ word _sched_round
     2drop
 end
 
-#sched_run [* | sched] -> [* | sched]
+#sched_run [* | sched:ptr] -> [* | sched:ptr]
 # Runs the tasks until all of them have finished.  (Run by a task, its own
 # scheduler is the current one again after it.)
 word sched_run
@@ -703,7 +703,7 @@ end
 
 # ── Waiting for file descriptors ─────────────────────────────
 
-#await_fd [*, fd | events] -> [*]
+#await_fd [*, fd | events:int] -> [*]
 # Suspends the current task until poll() reports one of the events
 # (POLLIN, POLLOUT) on fd.
 word await_fd
@@ -722,7 +722,7 @@ word await_readable POLLIN await_fd end
 # Suspends the current task until fd is writable (POLLOUT).
 word await_writable POLLOUT await_fd end
 
-#async_sleep_ms [* | ms] -> [*]
+#async_sleep_ms [* | ms:int] -> [*]
 # Suspends the current task for ms milliseconds (it waits on a timer
 # descriptor, so the other tasks run meanwhile, and the scheduler sleeps
 # when none can); 0 or less only yields.
@@ -743,14 +743,14 @@ end
 
 # ── Non-blocking I/O for tasks ───────────────────────────────
 
-#set_nonblocking [* | fd] -> [* | result]
+#set_nonblocking [* | fd] -> [* | result:int]
 # Makes reads, writes and accepts on fd return -EAGAIN instead of blocking.
 word set_nonblocking
     dup F_GETFL 0 syscall.fcntl
     dup 0 < if nip else O_NONBLOCK bor F_SETFL swap syscall.fcntl end
 end
 
-#async_read [*, fd, buf | len] -> [* | n] || [* | neg_errno]
+#async_read [*, fd, buf:ptr | len:int] -> [* | n:int] || [* | neg_errno:int]
 # One read, waiting (and letting other tasks run) until data is there.
 # 0 at the end of the input.
 word async_read
@@ -766,7 +766,7 @@ word async_read
     end
 end
 
-#async_write_all [*, fd, buf | len] -> [* | written] || [* | neg_errno]
+#async_write_all [*, fd, buf:ptr | len:int] -> [* | written:int] || [* | neg_errno:int]
 # Writes all len bytes, waiting while fd cannot take more; an error is
 # returned only when nothing was written.
 word async_write_all
@@ -788,7 +788,7 @@ word async_write_all
 end
 must-use
 
-#async_accept [* | fd] -> [* | client_fd] || [* | neg_errno]
+#async_accept [* | fd] -> [* | client_fd:int] || [* | neg_errno:int]
 # Waits for a connection on a non-blocking listening socket; the new socket
 # is non-blocking too.
 word async_accept

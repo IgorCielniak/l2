@@ -1,0 +1,5 @@
+{
+  "description": "the part of examples/serve that reads requests (no main); its tests run with those of pages.sl",
+  "skip": true,
+  "skip_reason": "a file serve.sl and pages.sl import"
+}

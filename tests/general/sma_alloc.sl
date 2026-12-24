@@ -6,9 +6,9 @@ import sma.sl
 # two behind).
 word main
     111 222
-    1234 sfree                   # not ours: nothing happens
+    1234 as ptr sfree            # not ours: nothing happens
     "unknown: " write_buf depth puti cr
-    5678 8 srealloc puti cr      # not ours: 0
+    5678 as ptr 8 srealloc puti cr # not ours: 0
     32 salloc 64 salloc
     swap sfree                   # free the first
     "after sfree 1: " write_buf depth puti cr

@@ -34,13 +34,13 @@ __fault_reserve
 # stack and a return stack of 64 KiB each.
 const FAULT_AREA 135168
 
-#__fault_area [*] -> [* | addr]
-:asm __fault_area [*] -> [* | addr:rax] { mov rax, [rel l2_fault_area] } ;
+#__fault_area [*] -> [* | addr:ptr]
+:asm __fault_area [*] -> [* | addr:ptr:rax] { mov rax, [rel l2_fault_area] } ;
 
-#__fault_area! [* | addr] -> [*]
-:asm __fault_area! [* | addr:rax] -> [*] { mov [rel l2_fault_area], rax } ;
+#__fault_area! [* | addr:ptr] -> [*]
+:asm __fault_area! [* | addr:ptr:rax] -> [*] { mov [rel l2_fault_area], rax } ;
 
-#__fault_static [*] -> [*, data, data_top, return | return_top]
+#__fault_static [*] -> [*, data:ptr, data_top:ptr, return:ptr | return_top:ptr]
 # The main thread's stacks: their lowest addresses and their tops.
 :asm __fault_static [*] -> [*, d:rax, dt:rcx, r:rdx | rt:rbx] {
     lea rax, [rel dstack]
@@ -50,7 +50,7 @@ const FAULT_AREA 135168
 }
 ;
 
-#__fault_regs [*] -> [*, data | return]
+#__fault_regs [*] -> [*, data:ptr | return:ptr]
 # The stacks' pointers now.
 :asm __fault_regs [*] -> [*, d:rax | r:rcx] {
     mov rax, r12
@@ -111,7 +111,7 @@ preserve :asm __fault_entry {
 }
 ;
 
-#signal_handle_fault [*, sig | handler] -> [* | res]
+#signal_handle_fault [*, sig:int | handler:ptr] -> [* | res:int]
 # signal_handle for a fault (SIGSEGV, SIGBUS, SIGFPE, SIGILL): the handler
 # runs on an alternate signal stack (signal_stack, given to the calling
 # thread; threads.sl's threads have one) and, when the fault is the
@@ -121,7 +121,7 @@ preserve :asm __fault_entry {
 word signal_handle_fault
     let sig handler in
         __fault_area 0 == if
-            FAULT_AREA map_alloc dup 0 < if ret end
+            FAULT_AREA try_alloc dup 0 < if ret end
             __fault_area!
         end
         signal_stack ?ret drop
@@ -132,7 +132,7 @@ word signal_handle_fault
 end
 must-use
 
-#fault_stack [*] -> [*, addr | len]
+#fault_stack [*] -> [*, addr:ptr | len:int]
 # In a signal_handle_fault handler: the stack whose overflow the fault is
 # ("data stack", "return stack" or "native stack"), or "" for another
 # fault.
@@ -146,7 +146,7 @@ word fault_stack
     end
 end
 
-#__fault_page [*, low | top] -> [* | page]
+#__fault_page [*, low:ptr | top:ptr] -> [* | page:ptr]
 # The page of a stack to give up: its lowest whole one (the cell above the
 # next stack's top may be read ahead: not in it), 0 when that leaves less
 # than a page of the stack.
@@ -155,7 +155,7 @@ word __fault_page
     dup 8192 + rot > if drop 0 end
 end
 
-#stack_guard [*] -> [* | res]
+#stack_guard [*] -> [* | res:int]
 # Makes the lowest whole page of the main thread's data stack and of its
 # return stack inaccessible, so an overflow faults there and overwrites
 # nothing (threads.sl's threads have such a page below each stack, as has a

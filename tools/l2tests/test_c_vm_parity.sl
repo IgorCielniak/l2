@@ -1060,6 +1060,8 @@ word snippets-31
         "3 as Vm let v:Vm in v puti cr end" snip
     "ct-kind-info" "word ki \"str\" ct-kind-info \"parts\" map-get drop dup list-length puti 1 list-get puts \"nokind\" ct-kind-info nil? puti cr end\nimmediate compile-only"
         "ki" snip
+    "ct-struct-record" "word rc \"Rc\" 16 list-new map-new \"name\" \"b\" map-set \"offset\" 8 map-set \"type\" \"u16\" map-set list-append ct-struct-record end\ncompile-only\ncompile-time rc"
+        "16 alloc let r:Rc in 70001 r.b! r.b@ puti r Rc.b.addr r - puti cr r 16 free end" snip
     "ct-event-current" "word he drop ct-event-current \"event\" map-get drop puts end\nword nc ct-event-current repr puts \"x.y\" \"he\" nil ct-event-subscribe drop \"x.y\" nil ct-event-emit drop end\nimmediate compile-only" "nc 1 puti cr" snip
     "ct-plugin-arg" "word pg ct-plugin-arg nil? puti cr end\nimmediate compile-only" "pg" snip
     "ct-program-add-source" "word pa drop \"pw\" ct-definition-exists? not if \"word pw 9 end\" ct-program-add-source end end on-event \"program.parsed\"" "1 puti cr" snip

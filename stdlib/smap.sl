@@ -28,9 +28,9 @@ import stdlib.sl
 import hma.sl
 import quot.sl
 
-#__smap_hash [*, addr | len] -> [* | hash]
+#__smap_hash [*, addr:ptr | len:int] -> [* | hash:int]
 # The key's hash (FNV-1a, its bits mixed), 2 to 2^63 - 1.
-:asm __smap_hash [*, addr:rsi | len:rcx] -> [* | hash:rax] {
+:asm __smap_hash [*, addr:ptr:rsi | len:int:rcx] -> [* | hash:int:rax] {
     mov rax, 0xcbf29ce484222325
     mov rdx, 0x100000001b3
     test rcx, rcx
@@ -54,15 +54,15 @@ import quot.sl
 }
 ;
 
-#smap_len [* | sm] -> [* | n]
+#smap_len [* | sm:ptr] -> [* | n:int]
 # The number of entries.
 word smap_len @ end
 
-#smap_empty? [* | sm] -> [* | flag]
+#smap_empty? [* | sm:ptr] -> [* | flag:flag]
 # 1 when the map has no entries.
 word smap_empty? @ 0 == end
 
-#__smap_new [*, cap | owned] -> [* | sm]
+#__smap_new [*, cap:int | owned:flag] -> [* | sm:ptr]
 # A new map of at least cap slots.
 word __smap_new
     swap 8 max 1 while 2dup > do 2 * end nip
@@ -75,19 +75,19 @@ word __smap_new
     end
 end
 
-#smap_new [* | cap_hint] -> [* | sm]
+#smap_new [* | cap_hint:int] -> [* | sm:ptr]
 # A new empty map with room for about cap_hint entries, which keeps
 # copies of its keys.
 word smap_new 10 * 7 / 1 + 1 __smap_new end
 must-use
 
-#smap_new_borrowed [* | cap_hint] -> [* | sm]
+#smap_new_borrowed [* | cap_hint:int] -> [* | sm:ptr]
 # smap_new for keys that stay valid while the map uses them: it keeps the
 # keys' addresses, not copies.
 word smap_new_borrowed 10 * 7 / 1 + 0 __smap_new end
 must-use
 
-#__smap_find [*, sm, addr, len | hash] -> [*, slot | found]
+#__smap_find [*, sm:ptr, addr:ptr, len:int | hash:int] -> [*, slot:ptr | found:flag]
 # The slot holding the key, and 1; else the slot it would go in (the
 # first removed one on its way, or the empty one that ends it) and 0.
 word __smap_find
@@ -117,7 +117,7 @@ word __smap_find
     end
 end
 
-#__smap_resize [*, sm | cap] -> [*]
+#__smap_resize [*, sm:ptr | cap:int] -> [*]
 # Moves the entries to a new table of cap slots (removed slots dropped).
 word __smap_resize
     with sm cap in
@@ -145,7 +145,7 @@ word __smap_resize
     end
 end
 
-#smap_set [*, sm, key_addr, key_len | value] -> [* | sm]
+#smap_set [*, sm:ptr, key_addr:ptr, key_len:int | value] -> [* | sm:ptr]
 # Sets the key's value, adding the key when the map lacks it.
 word smap_set
     with sm a n v in
@@ -177,18 +177,18 @@ word smap_set
     end
 end
 
-#smap_get [*, sm, key_addr | key_len] -> [*, sm, value | found]
+#smap_get [*, sm:ptr, key_addr:ptr | key_len:int] -> [*, sm:ptr, value | found:flag]
 # The key's value and 1, or 0 0 when the map lacks the key.
 word smap_get
     2 pick -rot 2dup __smap_hash __smap_find
     if 24 + @ 1 else drop 0 0 end
 end
 
-#smap_has? [*, sm, key_addr | key_len] -> [*, sm | flag]
+#smap_has? [*, sm:ptr, key_addr:ptr | key_len:int] -> [*, sm:ptr | flag:flag]
 # 1 when the map has the key.
 word smap_has? smap_get nip end
 
-#smap_remove [*, sm, key_addr | key_len] -> [*, sm | flag]
+#smap_remove [*, sm:ptr, key_addr:ptr | key_len:int] -> [*, sm:ptr | flag:flag]
 # Removes the key: 1, or 0 when the map lacks it.
 word smap_remove
     2 pick -rot 2dup __smap_hash __smap_find
@@ -203,7 +203,7 @@ word smap_remove
     end
 end
 
-#smap_each [*, sm | fn] -> [*]
+#smap_each [*, sm:ptr | fn:ptr] -> [*]
 # Calls the quotation fn with each entry: the key (addr len) and the value
 # on top of the caller's stack, which fn takes (so it can accumulate below
 # them).  fn may remove entries but must not add any.
@@ -220,7 +220,7 @@ word smap_each
     end
 end
 
-#__smap_free_keys [* | sm] -> [*]
+#__smap_free_keys [* | sm:ptr] -> [*]
 # Frees the key copies of an owning map.
 word __smap_free_keys
     dup 32 + @ 0 == if drop ret end
@@ -232,7 +232,7 @@ word __smap_free_keys
     end
 end
 
-#smap_clear [* | sm] -> [* | sm]
+#smap_clear [* | sm:ptr] -> [* | sm:ptr]
 # Removes every entry, keeping the table.
 word smap_clear
     dup __smap_free_keys
@@ -240,7 +240,7 @@ word smap_clear
     dup 0 ! dup 24 + 0 !
 end
 
-#smap_free [* | sm] -> [*]
+#smap_free [* | sm:ptr] -> [*]
 # Frees the map (and its key copies).
 word smap_free
     dup __smap_free_keys

@@ -12,10 +12,10 @@
 import stdlib.sl
 import strbuf.sl
 
-#hex_encode [*, src_addr, len | dst_addr] -> [*, dst_addr | hex_len]
+#hex_encode [*, src_addr:ptr, len:int | dst_addr:ptr] -> [*, dst_addr:ptr | hex_len:int]
 # Writes the len bytes at src as 2*len lowercase hexadecimal digits at dst
 # and leaves that string.
-:asm hex_encode [*, src:rsi, len:rcx | dst:rdi] -> [*, dst2:r9 | hex_len:r8] {
+:asm hex_encode [*, src:ptr:rsi, len:int:rcx | dst:ptr:rdi] -> [*, dst2:r9 | hex_len:int:r8] {
     mov r9, rdi
     lea r8, [rcx + rcx]
     test rcx, rcx
@@ -45,7 +45,7 @@ import strbuf.sl
 }
 ;
 
-#hex_decode [*, src_addr, len | dst_addr] -> [*, dst_addr, n | ok]
+#hex_decode [*, src_addr:ptr, len:int | dst_addr:ptr] -> [*, dst_addr:ptr, n:int | ok:flag]
 # Writes the bytes the len hexadecimal digits at src stand for (either
 # case) at dst: n bytes, and ok 1; ok 0 for an odd len or a byte that is
 # not a digit (n then counts the bytes written before it).
@@ -61,7 +61,7 @@ word hex_decode
     end
 end
 
-#to_hex [*, addr | len] -> [*, addr | len]
+#to_hex [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The bytes as lowercase hexadecimal digits, a new string.
 word to_hex
     dup 2 * 1 + strbuf_new
@@ -72,7 +72,7 @@ word to_hex
     end
 end
 
-#from_hex [*, addr | len] -> [*, addr, len | ok]
+#from_hex [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
 # The bytes the hexadecimal digits stand for, a new string.
 word from_hex
     dup 2 / 1 + strbuf_new
@@ -85,7 +85,7 @@ word from_hex
     end
 end
 
-#__b64_char [*, v | url] -> [* | byte]
+#__b64_char [*, v:int | url:int] -> [* | byte:byte]
 # The base64 digit of 0 .. 63, of the URL alphabet when url is nonzero.
 word __b64_char
     swap
@@ -95,7 +95,7 @@ word __b64_char
     62 == if if 45 else 43 end else if 95 else 47 end end
 end
 
-#__b64_val [* | byte] -> [* | v]
+#__b64_val [* | byte:byte] -> [* | v:int]
 # The value of a base64 digit of either alphabet, or -1.
 word __b64_val
     dup 65 >= over 90 <= and if 65 - ret end
@@ -106,7 +106,7 @@ word __b64_val
     drop -1
 end
 
-#__b64_encode [*, addr, len | url] -> [*, addr | len]
+#__b64_encode [*, addr:ptr, len:int | url:int] -> [*, addr:ptr | len:int]
 # The bytes in base64, with = padding unless url (no padding then).
 word __b64_encode
     let a n url in
@@ -140,17 +140,17 @@ word __b64_encode
     end
 end
 
-#base64_encode [*, addr | len] -> [*, addr | len]
+#base64_encode [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The bytes in base64 (RFC 4648: A-Z a-z 0-9 + /, padded with =), a new
 # string.
 word base64_encode 0 __b64_encode end
 
-#base64url_encode [*, addr | len] -> [*, addr | len]
+#base64url_encode [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The bytes in base64 with the URL alphabet (- and _ for + and /) and no
 # padding, a new string.
 word base64url_encode 1 __b64_encode end
 
-#base64_decode [*, addr | len] -> [*, addr, len | ok]
+#base64_decode [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
 # The bytes the base64 text stands for (either alphabet, with or without
 # = padding), a new string.  ok is 0 for a byte outside the alphabet, a
 # padding in the middle or a lone digit at the end.
@@ -182,7 +182,7 @@ word base64_decode
     end
 end
 
-#url_encode [*, addr | len] -> [*, addr | len]
+#url_encode [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The bytes percent-encoded (RFC 3986): letters, digits and - . _ ~ as
 # they are, every other byte as %XX (upper case), a new string.
 word url_encode
@@ -204,7 +204,7 @@ word url_encode
     end
 end
 
-#url_decode [*, addr | len] -> [*, addr, len | ok]
+#url_decode [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
 # The text with each %XX read as the byte it stands for, a new string (a
 # + stays a +); ok is 0 for a % without two hex digits after it.
 word url_decode
@@ -233,7 +233,7 @@ word url_decode
     end
 end
 
-#strbuf_append_uleb [*, sb | n] -> [* | sb]
+#strbuf_append_uleb [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Appends n as unsigned LEB128 (7 bits a byte, the lowest first).
 word strbuf_append_uleb
     begin
@@ -245,7 +245,7 @@ word strbuf_append_uleb
     again
 end
 
-#strbuf_append_sleb [*, sb | n] -> [* | sb]
+#strbuf_append_sleb [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Appends n as signed LEB128.
 word strbuf_append_sleb
     begin
@@ -260,7 +260,7 @@ word strbuf_append_sleb
     again
 end
 
-#uleb_decode [*, addr | len] -> [*, value | size]
+#uleb_decode [*, addr:ptr | len:int] -> [*, value:int | size:int]
 # The unsigned LEB128 number at the start of the bytes and how many bytes
 # it takes; size 0 when the bytes end inside it or it needs more than 64
 # bits.
@@ -278,8 +278,9 @@ word uleb_decode
         0 0
     end
 end
+wrapping
 
-#sleb_decode [*, addr | len] -> [*, value | size]
+#sleb_decode [*, addr:ptr | len:int] -> [*, value:int | size:int]
 # The signed LEB128 number at the start of the bytes and how many bytes it
 # takes; size 0 when the bytes end inside it.
 word sleb_decode
@@ -300,3 +301,4 @@ word sleb_decode
         0 0
     end
 end
+wrapping

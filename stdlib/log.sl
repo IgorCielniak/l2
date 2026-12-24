@@ -28,17 +28,17 @@ end
 immediate compile-only
 __log_reserve
 
-#__log_state [*] -> [* | addr]
+#__log_state [*] -> [* | addr:ptr]
 # The level (+ 1, so that 0 is the default LOG_INFO), the descriptor (+ 1,
 # 0 for stderr) and whether to write the time.
-:asm __log_state [*] -> [* | addr:rax] { lea rax, [rel log_state] }
+:asm __log_state [*] -> [* | addr:ptr:rax] { lea rax, [rel log_state] }
 ;
 
-#log_level [*] -> [* | level]
+#log_level [*] -> [* | level:int]
 # The level messages are written from.
 word log_level __log_state @ dup 0 == if drop LOG_INFO else 1 - end end
 
-#log_set_level [* | level] -> [*]
+#log_set_level [* | level:int] -> [*]
 # Writes messages of this level and above (LOG_OFF: none).
 word log_set_level 1 + __log_state swap ! end
 
@@ -46,7 +46,7 @@ word log_set_level 1 + __log_state swap ! end
 # Writes the messages to fd (2, stderr, at the start).
 word log_set_fd 1 + __log_state 8 + swap ! end
 
-#log_set_time [* | flag] -> [*]
+#log_set_time [* | flag:flag] -> [*]
 # Puts the UTC time before each message when flag is nonzero.
 word log_set_time __log_state 16 + swap ! end
 
@@ -64,11 +64,11 @@ word log_from_env
     end
 end
 
-#log_enabled? [* | level] -> [* | flag]
+#log_enabled? [* | level:int] -> [* | flag:flag]
 # Whether a message of this level would be written.
 word log_enabled? log_level >= end
 
-#__log_name [* | level] -> [*, addr | len]
+#__log_name [* | level:int] -> [*, addr:ptr | len:int]
 word __log_name
     match
         [LOG_DEBUG] => "DEBUG"
@@ -78,7 +78,7 @@ word __log_name
     end
 end
 
-#__log_write [*, level | sb] -> [*]
+#__log_write [*, level:int | sb:ptr] -> [*]
 # Writes the level's line with the message in sb (and frees sb).
 word __log_write
     let level msg in
@@ -104,7 +104,7 @@ word __log_write
     end
 end
 
-#log_msg [*, level, addr | len] -> [*]
+#log_msg [*, level:int, addr:ptr | len:int] -> [*]
 # Writes the message at the level (when the level is enabled).
 word log_msg
     2 pick log_enabled? not if 2drop drop ret end
@@ -113,7 +113,7 @@ word log_msg
     end
 end
 
-#logf [*, args ..., fmt_addr, fmt_len | level] -> [*]
+#logf [*, args ..., fmt_addr:ptr, fmt_len:int | level:int] -> [*]
 # Writes a message formatted as fmt.sl's sprintf, at the level.
 word logf
     dup log_enabled? not if
@@ -125,14 +125,14 @@ word logf
     >r 64 strbuf_new dup >r _fmt_into r> r> swap __log_write
 end
 
-#log_debug [*, addr | len] -> [*]
+#log_debug [*, addr:ptr | len:int] -> [*]
 word log_debug LOG_DEBUG -rot log_msg end
 
-#log_info [*, addr | len] -> [*]
+#log_info [*, addr:ptr | len:int] -> [*]
 word log_info LOG_INFO -rot log_msg end
 
-#log_warn [*, addr | len] -> [*]
+#log_warn [*, addr:ptr | len:int] -> [*]
 word log_warn LOG_WARN -rot log_msg end
 
-#log_error [*, addr | len] -> [*]
+#log_error [*, addr:ptr | len:int] -> [*]
 word log_error LOG_ERROR -rot log_msg end

@@ -93,9 +93,9 @@ const __GEN_CLOSING -0x67656e636c6f7365
 const __EXC_NONE -9223372036854775808
 
 
-#__exc_mem [*] -> [* | addr]
+#__exc_mem [*] -> [* | addr:ptr]
 # The state's block.
-:asm __exc_mem [*] -> [* | addr:rax] {
+:asm __exc_mem [*] -> [* | addr:ptr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -105,7 +105,7 @@ const __EXC_NONE -9223372036854775808
 }
 ;
 
-#exc_depth [*] -> [* | n]
+#exc_depth [*] -> [* | n:int]
 # How many tries are running (their bodies, not their catch parts).
 word exc_depth
     0 tls 16 + @
@@ -113,7 +113,7 @@ word exc_depth
     drop
 end
 
-#__rec_fresh [*] -> [* | rec]
+#__rec_fresh [*] -> [* | rec:ptr]
 # A record never taken before (the free list has none).
 word __rec_fresh
     __exc_mem 16 + @ dup __EXC_MAX >= if
@@ -126,7 +126,7 @@ word __rec_fresh
 end
 noinline
 
-#_try_push [*] -> [* | rec]
+#_try_push [*] -> [* | rec:ptr]
 # A record for a try being entered, made the innermost.  (Not inlined, so
 # that a try's own code stays short.)
 word _try_push
@@ -140,7 +140,7 @@ word _try_push
 end
 noinline
 
-#_try_save [* | rec] -> [* | flag]
+#_try_save [* | rec:ptr] -> [* | flag:flag]
 # Saves the registers in rec and pushes 1; a throw to rec comes back
 # here, as from this call, with 0 pushed instead (and the stacks as they
 # were before rec was pushed).
@@ -163,7 +163,7 @@ noinline
 ;
 returns-twice
 
-#__try_resume [* | rec] -> [*]
+#__try_resume [* | rec:ptr] -> [*]
 # Puts back the registers saved in rec and goes on after its _try_save,
 # with 0 pushed.
 :asm __try_resume {
@@ -183,7 +183,7 @@ returns-twice
 ;
 noreturn
 
-#__rec_free [* | rec] -> [*]
+#__rec_free [* | rec:ptr] -> [*]
 # Puts the record on the free list.
 word __rec_free
     dup 64 + __exc_mem @ !
@@ -207,7 +207,7 @@ word _caught
 end
 noinline
 
-#err? [* | x] -> [* | flag]
+#err? [* | x] -> [* | flag:flag]
 # x is an error record (not a code).
 word err?
     dup 65535 > if
@@ -217,7 +217,7 @@ word err?
     end
 end
 
-#__err_fill [*, code, addr, len | err] -> [* | err]
+#__err_fill [*, code:int, addr:ptr, len:int | err:ptr] -> [* | err:ptr]
 # The record's cells.  (An :asm word: compile-time code's string is one
 # value there, which :asm code is given as its two cells.)
 :asm __err_fill {
@@ -235,7 +235,7 @@ end
 }
 ;
 
-#__err_msg_fill [*, addr, len | err] -> [* | err]
+#__err_msg_fill [*, addr:ptr, len:int | err:ptr] -> [* | err:ptr]
 # __err_fill with code 1.
 :asm __err_msg_fill {
     mov rax, [r12]
@@ -251,7 +251,7 @@ end
 }
 ;
 
-#err_new [*, code, addr | len] -> [* | err]
+#err_new [*, code:int, addr:ptr | len:int] -> [* | err:ptr]
 # An error record with the code and the message (the text is kept, not
 # copied: a literal, or memory that outlives the error).
 word err_new 32 halloc __err_fill end
@@ -263,13 +263,13 @@ word err_free
     dup err? if dup 0 ! hfree else drop end
 end
 
-#err_code [* | err] -> [* | code]
+#err_code [* | err] -> [* | code:int]
 # The code of an error: a record's, or the code itself.
 word err_code
     dup err? if 8 + @ end
 end
 
-#err_msg [* | err] -> [*, addr | len]
+#err_msg [* | err] -> [*, addr:ptr | len:int]
 # The message of an error: a record's, or the code's strerror.
 word err_msg
     dup err? if
@@ -284,7 +284,7 @@ end
 # does not catch ends that eval, not the program.
 word eval_guard &exc_depth &_try_push &_try_pop &_caught &err_msg &err_free end
 
-#err_is? [*, err | code] -> [*, err | flag]
+#err_is? [*, err | code:int] -> [*, err | flag:flag]
 # The error (kept) has that code.
 word err_is? over err_code == end
 
@@ -385,7 +385,7 @@ word __exc_again __exc_mem 30752 + 1 ! end
 }
 ;
 
-#__exc_thrower [*] -> [*, addr | len]
+#__exc_thrower [*] -> [*, addr:ptr | len:int]
 # The name of the word that threw the last error: the first on the way out
 # of throw that is not one of throw's own (len 0: not known).
 word __exc_thrower
@@ -464,7 +464,7 @@ endif
 end
 noreturn
 
-#throw_msg [*, addr | len] -> [*]
+#throw_msg [*, addr:ptr | len:int] -> [*]
 # Throws a new error record with the message (code 1).
 word throw_msg 32 halloc __err_msg_fill throw end
 noreturn
@@ -528,7 +528,7 @@ word try
 end
 immediate compile-only
 
-#__try-frame [*] -> [* | frame]
+#__try-frame [*] -> [* | frame:ptr]
 # Compile time: the try frame a catch or finally closes.
 word __try-frame
     ct-control-depth 0 == if "'catch' or 'finally' outside a try" ct-parser-error end

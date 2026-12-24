@@ -459,9 +459,8 @@ It differed from `test.py` in these ways:
 - A failure's diff is its own line diff, not difflib's.
 - Regular expressions go through `regex.sl`. The corpus's expressions are in the
   syntax both read.
-- A library named in `requires` (`keystone`) is looked for as a file:
-  `libNAME.a` or `.so` in `tools/vendor`, `$L2_KEYSTONE_PATH`, or the system's
-  library directories; a case whose library is missing is skipped.
+- A library named in `requires` is looked for as a file: `libNAME.a` or `.so`
+  in `tools/vendor`, or the system's library directories; a case whose library is missing is skipped.
 - The summary ends with the run's time.
 - A program's output is read until the program ends, not until every process that
   inherited its output closes it.

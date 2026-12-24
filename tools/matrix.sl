@@ -172,7 +172,6 @@ word l2s-suites
         "l2s return-stack check" "env L2_CHECK_RSTACK=1" "" suite-of
         # (the own assembler is l2s's default too: nasm and ld when asked for)
         "l2s nasm backend" "env L2_BACKEND=nasm" "" suite-of
-        "l2s keystone backend" "env L2_BACKEND=keystone" "" suite-of
         "l2s -O3 nasm backend" "env L2_BACKEND=nasm" "--flags=-O3" suite-of
         ea @ en @ l2-suites
     end

@@ -334,15 +334,12 @@ The libraries differ here:
   may still point at it), so `l2_release` does nothing. `l2_jit_from_asm(src,
   len)` assembles x86-64 text (NASM syntax) with the same assembler, and so does
   `l2_ks_assemble(src, &buf, &len)`, its bytes in a `malloc` buffer the caller
-  frees (the text's alone, at address 0, as keystone's). `l2_ks_available()` is
-  1: it needs no keystone.
-- main.c's assembles the snippet with keystone when it can, so a snippet should be
+  frees (the text's alone, at address 0). `l2_ks_available()` is 1.
+- main.c's assembles the snippet with an assembler it loads when it can, so a snippet should be
   self-contained. One it cannot assemble (one with a string literal, or one calling
   a word an eval defined, as `limit` above) runs through eval when it is called,
   and then it takes the caller's cells only from an L2 program's own data stack,
-  not from a stack a C host made for `l2_invoke_trampoline`. `l2_jit_from_asm`
-  assembles with keystone (`l2_jit_release` frees it), and `l2_ks_available()`
-  tells whether keystone could be loaded.
+  not from a stack a C host made for `l2_invoke_trampoline`.
 
 ## The compiler's command line
 

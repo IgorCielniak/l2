@@ -6,8 +6,7 @@
 #                              the C API (L2S_LIB=build/libl2s-l2.a makes l2s link it for eval.sl)
 #   make test                  the corpus through tools/l2test.sl with l2s
 #   make matrix                every suite (build/l2matrix, tools/matrix.sl; MATRIX_ARGS="-j 8",
-#                              "--only TEXT", "--list"; keystone built first when
-#                              tools/vendor/libkeystone.a is missing)
+#                              "--only TEXT", "--list")
 #   make man                   build/man/man1/l2s.1 and l2.1
 #   make install [PREFIX=/usr/local] [DESTDIR=]
 #   make uninstall [PREFIX=/usr/local]
@@ -19,9 +18,9 @@
 #
 # An install puts l2s and l2 in PREFIX/bin, the libraries in PREFIX/lib (with
 # pkgconfig/libl2.pc), l2.h in PREFIX/include, the man pages in
-# PREFIX/share/man/man1, and the stdlib, l2s, the tools, the texts the
-# documentation explorer shows (docs/, LICENSE) and the vendored keystone
-# in PREFIX/share/l2, where the installed l2s looks.
+# PREFIX/share/man/man1, and the stdlib, l2s, the tools and the texts the
+# documentation explorer shows (docs/, LICENSE) in PREFIX/share/l2, where
+# the installed l2s looks.
 #
 # libl2 is l2s's library (selfhost/libl2s.sl, built by selfhost/l2s with
 # tools/build_libl2s.sh: build/libl2s.a and .so); build/libl2.a and .so are
@@ -146,14 +145,7 @@ man: $(BUILD)/gen_man $(BUILD)/l2 $(L2S)
 test: all
 	bash tools/l2tests/run.sh tools/l2test.sl -- --compiler $(L2S)
 
-# (keystone first, as build.sh gets it, when tools/vendor/libkeystone.a is
-# missing: the keystone backend's suites and the tests of l2s's helper need
-# it)
 matrix:
-	@if [ ! -f tools/vendor/libkeystone.a ]; then \
-	    echo "[make] tools/vendor/libkeystone.a: fetching and building keystone (once)"; \
-	    bash tools/build_keystone_static.sh || { echo "make matrix: building keystone failed (tools/build_keystone_static.sh needs git, network access, a C++ compiler and python3 or cmake and ninja)" >&2; exit 1; }; \
-	fi
 	$(MAKE) all $(BUILD)/l2matrix
 	$(BUILD)/l2matrix $(MATRIX_ARGS)
 
@@ -199,10 +191,6 @@ install: $(L2S) $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/inst
 	install -m 644 LICENSE $(DESTDIR)$(SHARE)/LICENSE
 	ln -sf $(SHARE)/l2 $(DESTDIR)$(PREFIX)/bin/l2
 	ln -sf $(SHARE)/l2s $(DESTDIR)$(PREFIX)/bin/l2s
-	if [ -f tools/vendor/libkeystone.so ]; then \
-	    install -d $(DESTDIR)$(SHARE)/tools/vendor; \
-	    install -m 755 tools/vendor/libkeystone.so $(DESTDIR)$(SHARE)/tools/vendor/libkeystone.so; \
-	fi
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/l2c $(DESTDIR)$(PREFIX)/bin/l2 $(DESTDIR)$(PREFIX)/bin/l2s $(DESTDIR)$(PREFIX)/lib/libl2.a \
@@ -216,12 +204,7 @@ clean:
 
 # ---------------------------------------------------------------------------
 # main.c's compiler and library, retired: built only when asked for (make
-# l2c, make asan, make warnings, make build/sanitize_sweep), with keystone
-# linked into l2c when tools/build_keystone_static.sh has built it (the ks_*
-# functions pulled in by name: main.c refers to them weakly).
-KS_STATIC := $(wildcard tools/vendor/libkeystone.a)
-KS_UNDEF := -Wl,-u,ks_open,-u,ks_close,-u,ks_asm,-u,ks_free,-u,ks_errno,-u,ks_strerror,-u,ks_option
-KS_LINK := $(if $(KS_STATIC),$(KS_UNDEF) $(KS_STATIC) -lstdc++)
+# l2c, make asan, make warnings, make build/sanitize_sweep).
 
 l2c: $(BUILD)/l2c $(BUILD)/libl2c.a $(BUILD)/libl2c.so
 
@@ -238,15 +221,15 @@ $(BUILD)/libl2c.a: $(BUILD)/l2_static.o
 	rm -f $@
 	ar rcs $@ $<
 
-$(BUILD)/l2c: tools/l2c_main.c $(BUILD)/l2_shared.o $(KS_STATIC)
-	$(CC) $(CFLAGS) -rdynamic -o $@ tools/l2c_main.c $(BUILD)/l2_shared.o $(KS_LINK) -ldl -lm
+$(BUILD)/l2c: tools/l2c_main.c $(BUILD)/l2_shared.o
+	$(CC) $(CFLAGS) -rdynamic -o $@ tools/l2c_main.c $(BUILD)/l2_shared.o -ldl -lm
 
 asan: | $(BUILD)
 	mkdir -p $(BUILD)/asan
 	$(CC) -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fPIC -DL2_AS_LIBRARY \
 	    -DL2_SOURCE_ROOT=\"$(ROOT)\" -c main.c -o $(BUILD)/asan/l2_shared.o
 	$(CC) -O1 -g -fsanitize=address,undefined -rdynamic -o $(BUILD)/asan/l2c tools/l2c_main.c \
-	    $(BUILD)/asan/l2_shared.o $(KS_LINK) -ldl -lm
+	    $(BUILD)/asan/l2_shared.o -ldl -lm
 
 warnings:
 	$(CC) -O2 -Wall -Wextra -Werror -fsyntax-only main.c

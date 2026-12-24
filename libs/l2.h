@@ -174,14 +174,10 @@ void l2_release(void *fn_ptr);
 uint64_t l2_invoke_trampoline(void *fn, uint64_t r12_in);
 
 /*
- * Keystone-backed JIT (optional; loaded via dlopen at first use).  libl2s
- * has no use for keystone: its own assembler does all three, and
- * l2_ks_available() is 1.
+ * The JIT: l2s's own assembler does all three (the names keep their
+ * old ks_ prefix).
  *
- *   l2_ks_available()      returns 1 if libkeystone can be loaded and
- *                          the engine successfully opened; 0 otherwise.
- *                          Sets L2_KEYSTONE_PATH env to override the
- *                          loader search path.
+ *   l2_ks_available()      returns 1 (the assembler is always there).
  *
  *   l2_ks_assemble(src, out_buf, out_len)
  *                          Assembles the given x86-64 asm text into a

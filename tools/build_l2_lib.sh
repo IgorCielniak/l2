@@ -34,7 +34,6 @@ done
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${ROOT_DIR}/build"
-VENDOR_DIR="${ROOT_DIR}/tools/vendor"
 
 if [[ -n "${L2_LIB_FROM:-}" && "${L2_LIB_FROM}" != "l2s" ]]; then
     echo "[error] L2_LIB_FROM: libl2 is l2s's library (main.c's, retired, is make l2c's build/libl2c.*)" >&2
@@ -42,16 +41,6 @@ if [[ -n "${L2_LIB_FROM:-}" && "${L2_LIB_FROM}" != "l2s" ]]; then
 fi
 
 mkdir -p "${BUILD_DIR}"
-
-# Ensure the vendored libkeystone.so is available so the JIT loader
-# does not need a system-installed copy.  The fetch script is a no-op
-# when the vendored file is already present.
-if [[ ! -f "${VENDOR_DIR}/libkeystone.so" ]]; then
-    if [[ "${L2_SKIP_KEYSTONE_FETCH:-0}" != "1" ]]; then
-        bash "${ROOT_DIR}/tools/fetch_keystone.sh" \
-            || echo "[warn] fetch_keystone.sh failed; JIT will be disabled" >&2
-    fi
-fi
 
 # l2s itself: from the seed, to its fixed point (again with --rebuild, else
 # only when there is none).
@@ -71,15 +60,6 @@ done
 rm -f "${BUILD_DIR}/libl2eval.a" "${BUILD_DIR}/libl2eval.so"
 ln -s libl2.a  "${BUILD_DIR}/libl2eval.a"
 ln -s libl2.so "${BUILD_DIR}/libl2eval.so"
-
-# Copy the vendored libkeystone.so alongside the built libraries so
-# libl2's runtime loader can find it via a sibling-directory probe
-# (dladdr → same dir).  This lets binaries linked against libl2.so
-# JIT-assemble without any system libkeystone install.
-if [[ -f "${VENDOR_DIR}/libkeystone.so" ]]; then
-    cp -f "${VENDOR_DIR}/libkeystone.so" "${BUILD_DIR}/libkeystone.so"
-    echo "[info] vendored ${BUILD_DIR}/libkeystone.so"
-fi
 
 echo "[info] wrote ${BUILD_DIR}/libl2.a, ${BUILD_DIR}/libl2.so (l2s's)"
 echo "[info] compat symlinks: libl2eval.a, libl2eval.so"

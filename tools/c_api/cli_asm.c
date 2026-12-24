@@ -2,9 +2,8 @@
  * test_l2_ctx.sl builds and runs it): argv[1] a program to compile, argv[2]
  * where to write it.  The compile runs in a child of the host, so a failed
  * one returns its status and the host goes on (--version names the tree's
- * l2s, not the host); l2_ks_assemble's bytes are
- * the host's to free (keystone's in libl2c, when it has it; l2s's own
- * assembler in libl2s). */
+ * l2s, not the host); l2_ks_assemble's bytes (l2s's own assembler's)
+ * are the host's to free. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>

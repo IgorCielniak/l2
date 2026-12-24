@@ -35336,307 +35336,13 @@ word asm-init
     cth-init
 end
 
-inline :asm ks-lib { lea rax, [rel l2s_vars + 0x17b0]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the static keystone (a string; 0: not
-                                        # looked for, -1: none)
-inline :asm ks-on { lea rax, [rel l2s_vars + 0x17b8]
-    sub r12, 8
-    mov [r12], rax
-} ;        # the helper assembles with keystone
-
-# ---- :asm words at compile time through keystone -----------------------------
-#
-# l2c assembles the :asm body compile-time code runs with keystone (linked
-# into it, or loaded); l2s does too when tools/vendor/libkeystone.a is found
-# (ks-find): its helper is linked with it and writes the bytes into l2s's
-# memory, where they run.  The text is l2c's: the extern lines left out,
-# each [rel X] replaced by X's address, `SIZE [` as `SIZE ptr [`, comments
-# left out, and a ret after it.  A body keystone does not take that way (a
-# symbol it does not know, a call) is assembled by nasm, as without
-# keystone; one with an instruction keystone rejects is l2c's error.
-
-#ks-size-name [* | k] -> [*, addr | n]
-# A size's name (5 qword, 4 dword, 3 word, 2 byte, 1 tword).
-word ks-size-name
-    match
-        [5] => "qword" [4] => "dword" [3] => "word" [2] => "byte" [_] => "tword"
-    end
-end
-
-#ks-reg [* | k] -> [*, addr | n]
-# A scratch register (9 r11 .. 1 rbx, l2c's order).
-word ks-reg
-    match
-        [9] => "r11" [8] => "r10" [7] => "r9" [6] => "r8" [5] => "rsi" [4] => "rdi"
-        [3] => "rdx" [2] => "rcx" [_] => "rbx"
-    end
-end
-
-#ks-int [*, addr | end] -> [* | n]
-# The number written there, as strtoll reads it (a sign,
-# 0x hexadecimal, a leading 0 octal).
-word ks-int
-    0 1 10
-    with p e v sg base in
-        while p @ e @ < if p @ c@ 32 == else 0 end do p p @ 1 + ! end
-        p @ e @ < if p @ c@ '-' == else 0 end if
-            sg -1 ! p p @ 1 + !
-        else
-            p @ e @ < if p @ c@ '+' == else 0 end if p p @ 1 + ! end
-        end
-        p @ 1 + e @ < if p @ c@ '0' == p @ 1 + c@ 32 bor 'x' == and else 0 end if
-            base 16 ! p p @ 2 + !
-        else
-            p @ e @ < if p @ c@ '0' == else 0 end if base 8 ! end
-        end
-        begin
-            p @ e @ >= if break end
-            p @ c@
-            with c in
-                c @ '0' >= c @ '9' <= and if
-                    c @ '0' -
-                else
-                    c @ 32 bor 'a' >= c @ 32 bor 'f' <= and if c @ 32 bor 'a' - 10 + else 99 end
-                end
-            end
-            dup base @ >= if drop break end
-            v @ base @ * + v swap !
-            p p @ 1 + !
-        again
-        v @ sg @ *
-    end
-end
-
-#ks-scratch [*, addr | n] -> [*, addr' | n']
-# The first of l2c's scratch registers the line does
-# not name (0 0: none).
-word ks-scratch
-    with a n in
-        0 0
-        9 for
-            dup 0 == if
-                a @ n @ r@ ks-reg has-text? not if drop drop r@ ks-reg end
-            end
-        end
-    end
-end
-
-#ks-rel-line [*, start | end] -> [* | flag]
-# The line put in the text being made, its [rel X] (if
-# it has one before its comment) as l2c resolves it: `lea R, [rel X]` as
-# `mov R, ADDRESS`, another instruction through a scratch register pushed
-# around it (0: X is not known, or no register is free).
-word ks-rel-line
-    0 0
-    with p q rel cm in
-        p @
-        with c in
-            while c @ q @ < do
-                cm @ 0 == if c @ c@ ';' == if cm c @ ! end end
-                rel @ 0 == if c @ 5 + q @ <= if c @ 5 "[rel " s= if rel c @ ! end end end
-                c c @ 1 + !
-            end
-        end
-        rel @ 0 == if 1 else cm @ if rel @ cm @ > else 0 end end if
-            p @ q @ p @ - tb-append "\n" tb-append 1 ret
-        end
-        rel @ 5 + rel @ 0 0 0
-        with x cl ss se off in
-            while cl @ q @ < if cl @ c@ ']' != else 0 end do cl cl @ 1 + ! end
-            cl @ q @ >= if 0 ret end
-            while x @ cl @ < if x @ c@ 32 == else 0 end do x x @ 1 + ! end
-            ss x @ !
-            while x @ cl @ < if x @ c@ 32 != x @ c@ '+' != and x @ c@ '-' != and else 0 end do x x @ 1 + ! end
-            se x @ !
-            while x @ cl @ < if x @ c@ 32 == else 0 end do x x @ 1 + ! end
-            x @ cl @ < if x @ c@ '+' == x @ c@ '-' == or else 0 end if
-                x @ c@ '-' ==
-                x @ 1 + cl @ ks-int
-                swap if 0 swap - end off swap !
-            end
-            ss @ se @ ss @ - sym-find
-            dup 0 == if drop 0 ret end
-            off @ +
-            with v in
-                p @
-                with t in
-                    while t @ q @ < if t @ c@ 32 == t @ c@ 9 == or else 0 end do t t @ 1 + ! end
-                    q @ t @ - 4 >= if t @ 3 "lea" s= t @ 3 + c@ dup 32 == swap 9 == or and else 0 end if
-                        t @ 3 +
-                        with r in
-                            while r @ q @ < if r @ c@ 32 == r @ c@ 9 == or else 0 end do r r @ 1 + ! end
-                            r @
-                            with cm2 in
-                                while cm2 @ q @ < if cm2 @ c@ ',' != else 0 end do cm2 cm2 @ 1 + ! end
-                                cm2 @ q @ >= if 0 ret end
-                                "    mov " tb-append r @ cm2 @ r @ - tb-append ", 0x" tb-append v @ tb-hex "\n" tb-append
-                            end
-                        end
-                    else
-                        p @ q @ p @ - ks-scratch
-                        dup 0 == if drop drop 0 ret end
-                        with sa sn in
-                            "    push " tb-append sa @ sn @ tb-append "\n    mov " tb-append sa @ sn @ tb-append
-                            ", 0x" tb-append v @ tb-hex "\n" tb-append
-                            p @ rel @ p @ - tb-append "[" tb-append sa @ sn @ tb-append "]" tb-append
-                            cl @ 1 + q @ cl @ 1 + - tb-append
-                            "\n    pop " tb-append sa @ sn @ tb-append "\n" tb-append
-                        end
-                    end
-                end
-            end
-            1
-        end
-    end
-end
-
-#ks-body [*, addr | n] -> [* | flag]
-# The body as l2c gives it to keystone, put in the text
-# being made: its extern lines left out, its [rel X] places resolved (0:
-# one cannot be).
-word ks-body
-    over + 1
-    with p e ok in
-        while p @ e @ < ok @ and do
-            p @ e @ line-end
-            with q in
-                p @
-                with t in
-                    while t @ q @ < if t @ c@ 32 == t @ c@ 9 == or else 0 end do t t @ 1 + ! end
-                    q @ t @ - 7 >= if t @ 7 "extern " s= else 0 end not if
-                        p @ q @ ks-rel-line ok swap !
-                    end
-                end
-                p q @ 1 + !
-            end
-        end
-        ok @
-    end
-end
-
-#ks-size-at [*, addr | m] -> [* | n]
-# The size name at addr that l2c writes `SIZE ptr [` for (one
-# a space, then blanks and a [, follow), its length (0: none).
-word ks-size-at
-    0
-    with p m res in
-        5 for
-            res @ 0 == if
-                r@ ks-size-name
-                with sa sl in
-                    m @ sl @ 1 + >= if p @ sl @ sa @ sl @ s= else 0 end if
-                        p @ sl @ + c@ 32 == if
-                            p @ sl @ + 1 +
-                            with k in
-                                while k @ p @ m @ + < if k @ c@ 32 == else 0 end do k k @ 1 + ! end
-                                k @ p @ m @ + < if k @ c@ '[' == else 0 end if res sl @ ! end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        res @
-    end
-end
-
-#ks-intel [*, addr | n] -> [*, addr' | n']
-# The text as l2c's intelize makes it, put in the text
-# being made: comments left out, `SIZE [` as `SIZE ptr [`.
-word ks-intel
-    ct-tb-n @ 0
-    with a n s i in
-        while i @ n @ < do
-            a @ i @ + c@
-            with c in
-                c @ ';' == if
-                    while i @ n @ < if a @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
-                else
-                    a @ i @ + n @ i @ - ks-size-at
-                    dup 0 > i @ 0 == if 1 else a @ i @ + 1 - c@ dup 32 == over 9 == or swap '\n' == or end and if
-                        with sl in
-                            a @ i @ + sl @ tb-append " ptr" tb-append
-                            i i @ sl @ + !
-                        end
-                    else
-                        drop c @ tb-byte i i @ 1 + !
-                    end
-                end
-            end
-        end
-        ct-tb s @ + ct-tb-n @ s @ -
-    end
-end
-
-#ks-asm [*, addr, n, base | dest] -> [* | n]
-# The text assembled by keystone at the address
-# base, its bytes written to dest (their count; 0: none; minus keystone's
-# error number, its message written to dest).
-word ks-asm
-    with a n b d in
-        ct-tb-n @
-        with s in
-            a @ n @ tb-append 0 tb-byte
-            3 ct-tb s @ + b @ d @ helper-ask
-            ct-tb-n s @ !
-        end
-    end
-end
-
-#ks-ready? [*] -> [* | flag]
-# Keystone there to assemble (the helper running, linked with it).
-word ks-ready?
-    ks-find not if 0 ret end
-    mem-fd @ 0 < if 0 ret end
-    helper-init
-    ks-on @
-end
-
-#ks-ptr-line [*, start | end] -> [*]
-# A line of l2c's listing of the body (`SIZE [` as `SIZE ptr
-# [`).
-word ks-ptr-line
-    with p e in
-        while p @ e @ < do
-            0
-            4 for
-                dup 0 == if
-                    r@ 1 + ks-size-name
-                    with sa sl in
-                        e @ p @ - sl @ 2 + >= if
-                            p @ sl @ sa @ sl @ s= p @ sl @ + c@ 32 == and p @ sl @ + 1 + c@ '[' == and
-                        else
-                            0
-                        end
-                        if drop sl @ end
-                    end
-                end
-            end
-            dup if
-                with sl in
-                    p @ sl @ tb-append " ptr [" tb-append p p @ sl @ 2 + + !
-                end
-            else
-                drop p @ c@ tb-byte p p @ 1 + !
-            end
-        end
-    end
-end
-
 #own-check [*, addr, n | entry] -> [*]
-# An :asm body neither the own assembler nor keystone
-# assembles, checked as l2c checks it (in its compile-time wrapper): an
-# instruction the own assembler (its native encoder) rejects is l2c's error,
-# with the text it assembled (a body naming symbols or calling words is left
-# to nasm).
+# An :asm body the own assembler does not assemble, checked in its
+# compile-time wrapper: an instruction its encoder rejects is an error
+# naming it, with the text it assembled (a label it does not know is not:
+# the word cannot run at compile time).
 word own-check
     with a n e in
-        a @ n @ "rel " has-text? a @ n @ "rel[" has-text? or
-        a @ n @ "extern " has-text? or a @ n @ "call " has-text? or if
-            ret
-        end
         ct-tb-n @
         with s in
             "_ct_entry:\npush rbx\npush r12\npush r13\npush r14\npush r15\nmov r12, rdi\nmov r13, rsi\nmov r14, rdx\nmov r15, rcx" tb-append
@@ -35693,44 +35399,6 @@ word own-check
                 end
             end
             ct-tb-n s @ !
-        end
-    end
-end
-
-#ks-code [* | entry] -> [* | code]
-# The :asm word's code assembled by keystone, as l2c's (0:
-# no keystone, or it does not assemble the body as l2c gives it).
-word ks-code
-    with e in
-        ks-ready? not if 0 ret end
-        code-next @ 0x10000 + code-limit > if 0 ret end
-        e @ 120 + @ str-text
-        ct-tb-n @ 0
-        with a n s code in
-            a @ n @ ks-body if
-                ct-tb s @ + ct-tb-n @ s @ -
-                with ra rn in
-                    ra @ rn @ "[rel " has-text? ra @ rn @ "extern " has-text? or
-                    ra @ rn @ "section " has-text? or ra @ rn @ "[abs " has-text? or not if
-                        "\nret\n" tb-append
-                        ra @ ct-tb-n @ s @ - ks-intel
-                        code-next @ code-next @ ks-asm
-                        dup 0 > if
-                            code-next @
-                            with len c in
-                                code-next c @ len @ + 15 + -16 band !
-                                asm-jit njit @ 16 * + dup e @ ! 8 + c @ !
-                                njit njit @ 1 + !
-                                code c @ !
-                            end
-                        else
-                            drop
-                        end
-                    end
-                end
-            end
-            ct-tb-n s @ !
-            code @
         end
     end
 end
@@ -35834,9 +35502,8 @@ word own-code
 end
 
 #asm-code [* | entry] -> [* | code]
-# The :asm word's code (made once; 0: it cannot run here):
-# assembled by the own assembler, else keystone, else nasm (an instruction
-# the first two reject being l2c's error).
+# The :asm word's code (made once; 0: it cannot run here), assembled by
+# the own assembler (an instruction it rejects is an error, own-check).
 word asm-code
     with e in
         njit @ for
@@ -35847,39 +35514,8 @@ word asm-code
             drop
         end
         e @ own-code dup if ret end drop
-        e @ ks-code dup if ret end drop
         e @ 120 + @ str-text e @ own-check
-        e @ 120 + @ str-text
-        with a n in
-            a @ n @ "section " has-text? a @ n @ "[abs " has-text? or if
-                0 ret
-            end
-            ct-tb-n @
-            with s in
-                "bits 64\ndefault rel\norg " tb-append code-next @ tb-dec '\n' tb-byte
-                0 code-next @ put-equs
-                "__l2s_word:\n" tb-append
-                # (its extern lines left out: the labels are placed)
-                a @ a @ n @ + batch-text-ct
-                "\n    ret\n" tb-append
-                ct-tb s @ + ct-tb-n @ s @ - asm-nasm
-                ct-tb-n s @ !
-                not if
-                    0 ret
-                end
-            end
-        end
-        code-next @ code-limit code-next @ - asm-read
-        dup 0 < if
-            drop 0 ret
-        end
-        code-next @
-        with len c in
-            code-next c @ len @ + 15 + -16 band !
-            asm-jit njit @ 16 * + dup e @ ! 8 + c @ !
-            njit njit @ 1 + !
-            c @
-        end
+        0
     end
 end
 
@@ -37310,76 +36946,19 @@ end
 # finds a function with dlsym and runs the code l2s makes to call it, as a
 # compiled program calls it.
 
-#ks-find [*] -> [* | flag]
-# tools/vendor/libkeystone.a (tools/build_keystone_static.sh
-# builds it) found in the directory of l2s or of an import (an -I one), or
-# the one above it: then l2s's helper is linked with it, and compile-time
-# :asm words are assembled by keystone, as l2c's are.
-word ks-find
-    ks-lib @ 0 != if
-        ks-lib @ -1 != ret
-    end
-    ks-lib -1 !
-    0
-    with i in
-        while i @ nincs @ < do
-            i @ incs entry
-            with d in
-                2 for
-                    # (the loop's count taken before with, whose frame
-                    # r@ would see)
-                    r@ ct-tb-n @
-                    with up s in
-                        d @ @ d @ 8 + @ tb-append
-                        up @ 1 == if "../" tb-append end
-                        "tools/vendor/libkeystone.a" tb-append
-                        0 tb-byte
-                        ks-lib @ -1 == if
-                            ct-tb s @ + 0 2 21 syscall 0 == if
-                                ks-lib ct-tb s @ + ct-tb-n @ s @ - 1 - ct-str !
-                            end
-                        end
-                        ct-tb-n s @ !
-                    end
-                end
-            end
-            i i @ 1 + !
-        end
-    end
-    ks-lib @ -1 !=
-end
-
-#helper-text [* | ks] -> [*, addr | n]
+#helper-text [*] -> [*, addr | n]
 # The helper, in assembly: memory mapped from fd 3, requests
 # read from fd 4 (op, then three numbers; op 1: dlsym of the name at the
-# first, op 2: the code at the first run with r12 and r13 the next two, op
-# 3: the NUL-terminated text at the first assembled by keystone at the
-# address the second, its bytes written to the third: their count, 0 when
-# there are none, or minus keystone's error number, its message written
-# there), replies (a number) written to fd 5.  With keystone (ks 1) it is
-# linked with libc's start, which runs keystone's constructors; without it
-# op 3 replies -1: linked by ld (ks 0), or (ks 2) written by l2s itself
-# (helper-elf), dlsym called through the slot at 0x400200.
+# first, op 2: the code at the first run with r12 and r13 the next two),
+# replies (a number) written to fd 5; written by l2s itself (helper-elf),
+# dlsym called through the slot at 0x400200.
 word helper-text
     ct-tb-n @
-    with ks s in
-        "bits 64\ndefault rel\n" tb-append
-        ks @ 2 != if "extern dlsym\n" tb-append end
-        ks @ 1 == if
-            "global main\nextern ks_open\nextern ks_asm\nextern ks_free\nextern ks_errno\nextern ks_strerror\n" tb-append
-        else
-            "global _start\n" tb-append
-        end
-        "section .bss\nbuf: resq 4\nksh: resq 1\nksenc: resq 1\nkssz: resq 1\nkscnt: resq 1\nsection .text\n" tb-append
-        ks @ 1 == if "main:\n" else "_start:\n" end tb-append
-        "    and rsp, -16\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 8\n    xor eax, eax\n    syscall\n    cmp rax, 8\n    jne .exit\n    mov rbx, [buf]\n    mov rdi, rbx\n    mov rsi, 0x34f800000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    xor r9, r9\n    mov eax, 9\n    syscall\n    cmp rax, rbx\n    jne .exit\n    mov rdi, 0x34f800000\n    add rdi, rbx\n    mov rsi, 0x10000000\n    mov rdx, 7\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x34f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x34f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x35f800000\n    add rdi, rbx\n    mov rsi, 0x40000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x35f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x35f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x39f800000\n    add rdi, rbx\n    mov rsi, 0x400000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x39f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x39f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov qword [buf], 1\n.reply:\n    mov rax, [buf]\n    mov [buf + 8], rax\n    mov qword [buf], 0\n    mov edi, 5\n    lea rsi, [buf]\n    mov edx, 16\n    mov eax, 1\n    syscall\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 32\n    xor eax, eax\n    syscall\n    cmp rax, 32\n    jne .exit\n    cmp qword [buf], 3\n    je .ks\n    cmp qword [buf], 1\n    je .sym\n    mov rcx, [buf + 8]\n    mov r12, [buf + 16]\n    mov r13, [buf + 24]\n    call rcx\n    mov [buf], r12\n    jmp .reply\n.sym:\n    xor edi, edi\n    mov rsi, [buf + 8]\n" tb-append
-        ks @ 2 == if "    mov rax, 0x400200\n    call [rax]\n" else "    call dlsym wrt ..plt\n" end tb-append
+    with s in
+        "bits 64\ndefault rel\nglobal _start\nsection .bss\nbuf: resq 4\nsection .text\n_start:\n" tb-append
+        "    and rsp, -16\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 8\n    xor eax, eax\n    syscall\n    cmp rax, 8\n    jne .exit\n    mov rbx, [buf]\n    mov rdi, rbx\n    mov rsi, 0x34f800000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    xor r9, r9\n    mov eax, 9\n    syscall\n    cmp rax, rbx\n    jne .exit\n    mov rdi, 0x34f800000\n    add rdi, rbx\n    mov rsi, 0x10000000\n    mov rdx, 7\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x34f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x34f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x35f800000\n    add rdi, rbx\n    mov rsi, 0x40000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x35f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x35f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov rdi, 0x39f800000\n    add rdi, rbx\n    mov rsi, 0x400000000\n    mov rdx, 3\n    mov r10, 0x100001\n    mov r8, 3\n    mov r9, 0x39f800000\n    mov eax, 9\n    syscall\n    mov rcx, 0x39f800000\n    add rcx, rbx\n    cmp rax, rcx\n    jne .exit\n    mov qword [buf], 1\n.reply:\n    mov rax, [buf]\n    mov [buf + 8], rax\n    mov qword [buf], 0\n    mov edi, 5\n    lea rsi, [buf]\n    mov edx, 16\n    mov eax, 1\n    syscall\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 32\n    xor eax, eax\n    syscall\n    cmp rax, 32\n    jne .exit\n    cmp qword [buf], 1\n    je .sym\n    mov rcx, [buf + 8]\n    mov r12, [buf + 16]\n    mov r13, [buf + 24]\n    call rcx\n    mov [buf], r12\n    jmp .reply\n.sym:\n    xor edi, edi\n    mov rsi, [buf + 8]\n" tb-append
+        "    mov rax, 0x400200\n    call [rax]\n" tb-append
         "    mov [buf], rax\n    jmp .reply\n.exit:\n    mov eax, 60\n    xor edi, edi\n    syscall\n" tb-append
-        ks @ 1 == if
-            ".ks:\n    cmp qword [ksh], 0\n    jne .ksgo\n    mov edi, 4\n    mov esi, 8\n    lea rdx, [ksh]\n    call ks_open wrt ..plt\n    test eax, eax\n    jz .ksgo\n    mov qword [buf], -100000\n    jmp .reply\n.ksgo:\n    mov rdi, [ksh]\n    mov rsi, [buf + 8]\n    mov rdx, [buf + 16]\n    lea rcx, [ksenc]\n    lea r8, [kssz]\n    lea r9, [kscnt]\n    call ks_asm wrt ..plt\n    test eax, eax\n    jnz .kserr\n    mov rcx, [kssz]\n    mov rsi, [ksenc]\n    test rsi, rsi\n    jz .ksnone\n    cmp rcx, 0x10000\n    ja .ksbig\n    mov rdi, [buf + 24]\n    rep movsb\n    mov rdi, [ksenc]\n    call ks_free wrt ..plt\n    mov rax, [kssz]\n    mov [buf], rax\n    jmp .reply\n.ksbig:\n    mov rdi, [ksenc]\n    call ks_free wrt ..plt\n    mov qword [buf], -100001\n    jmp .reply\n.ksnone:\n    mov qword [buf], 0\n    jmp .reply\n.kserr:\n    mov rdi, [ksh]\n    call ks_errno wrt ..plt\n    movsxd rax, eax\n    mov [kscnt], rax\n    mov edi, eax\n    call ks_strerror wrt ..plt\n    mov rsi, rax\n    mov rdi, [buf + 24]\n.kscp:\n    mov al, [rsi]\n    mov [rdi], al\n    inc rsi\n    inc rdi\n    test al, al\n    jnz .kscp\n    mov rax, [kscnt]\n    neg rax\n    mov [buf], rax\n    jmp .reply\n" tb-append
-        else
-            ".ks:\n    mov qword [buf], -1\n    jmp .reply\n" tb-append
-        end
         s @ tb-take str-text
     end
 end
@@ -37445,28 +37024,11 @@ end
 #helper-cache-path [*, addr | n] -> [* | path]
 # path, or 0: where the helper whose source is addr n is kept between
 # runs (a C string): l2s's cache directory ($XDG_CACHE_HOME/l2s, else
-# $HOME/.cache/l2s), the file named by a hash of the source and of the
-# static keystone linked (its path, size and time); 0 when there is no
-# such directory (it is made as needed).
+# $HOME/.cache/l2s), the file named by a hash of the source; 0 when there
+# is no such directory (it is made as needed).
 word helper-cache-path
     with a n in
         0xcbf29ce484222325 a @ n @ fnv-bytes
-        ks-on @ if
-            ks-lib @ str-text
-            with ka kn in
-                ka @ kn @ fnv-bytes
-                pool-free @ ka @ kn @ pool-append 0 pool-byte
-                144 ct-alloc
-                with path st in
-                    path @ st @ 2 4 syscall 0 == if
-                        st @ 48 + @ bxor 0x100000001b3 *
-                        st @ 88 + @ bxor 0x100000001b3 *
-                        st @ 96 + @ bxor 0x100000001b3 *
-                    end
-                    pool-free path @ !
-                end
-            end
-        end
         pool-free @
         with h start in
             "XDG_CACHE_HOME" env-value dup if dup c@ 0 == if drop 0 end end
@@ -37550,42 +37112,14 @@ word helper-init
         "cannot call C functions at compile time: l2s's memory cannot be shared" fail-tok
     end
     asm-init
-    # (with keystone when it is found: linked by cc with it, and without it
-    # when that fails)
-    ks-find ks-on swap !
     begin
-        # (kept from an earlier run when its source and keystone are the
-        # same)
-        ks-on @ if 1 else 2 end helper-text 2dup helper-cache-path helper-bin swap !
+        # (kept from an earlier run when its source is the same)
+        helper-text 2dup helper-cache-path helper-bin swap !
         helper-bin @ dup if 1 2 21 syscall 0 == else drop 0 end if
             2drop break
         end
-        # (without keystone: written by l2s itself, with its own assembler;
-        # with it, its source as the .s file, built beside it by nasm and cc)
-        ks-on @ not if
-            1 asm-tmp drop helper-elf
-        else
-        asm-nasm-src not if
-            "cannot call C functions at compile time: cannot write the helper" fail-tok
-        end
-        ct-tb-n @
-        with s in
-            "nasm -f elf64 -o '" tb-append 1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'" tb-append
-            ks-on @ if
-                # (position-independent: its heap then is far above l2s's
-                # memory, which it maps at fixed addresses)
-                " && cc -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
-                ".o' '" tb-append ks-lib @ str-text tb-append "' -lstdc++ -lm" tb-append
-            else
-                " && ld -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
-                ".o' -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm" tb-append
-            end
-            " >/dev/null 2>&1; s=$?; rm -f '" tb-append
-            1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
-            ct-tb s @ + ct-tb-n @ s @ - sh-run
-            ct-tb-n s @ !
-        end
-        end
+        # (written by l2s itself, with its own assembler)
+        2drop 1 asm-tmp drop helper-elf
         dup 0 == if
             drop
             # (into the cache: copied beside its name, then renamed, so that
@@ -37618,10 +37152,7 @@ word helper-init
             break
         end
         drop
-        ks-on @ not if
-            "cannot call C functions at compile time: the helper cannot be built" fail-tok
-        end
-        ks-on 0 !
+        "cannot call C functions at compile time: the helper cannot be built" fail-tok
     again
     helper-bin @ 0 == if
         1 asm-tmp drop helper-bin swap ! helper-tmp 1 !
@@ -37675,7 +37206,7 @@ word helper-init
 end
 
 #helper-elf [* | path] -> [* | status]
-# The helper without keystone (helper-text 2), written to the path as a
+# The helper (helper-text), written to the path as a
 # dynamic executable by l2s itself, its code its own assembler's: one
 # segment at 0x400000 (headers, the loader's name, the dynamic symbols
 # and strings, a hash table, a relocation, the slot at 0x400200 dlsym's
@@ -37683,7 +37214,7 @@ end
 # and libm.so.6 needed (dlsym finds the functions in them), dlsym its one
 # import.  0, or 1 when it cannot be.
 word helper-elf
-    2 helper-text oa-resolver @ 0x400000 0x300
+    helper-text oa-resolver @ 0x400000 0x300
     with path ta tn ores base org in
         oa-resolver 0 !
         tn @ 64 * 65536 + dup halloc
@@ -37753,22 +37284,6 @@ end
 #helper-dyn [*, at, tag | value] -> [*]
 # A dynamic section entry.
 word helper-dyn with at tag v in at @ tag @ ! at @ 8 + v @ ! end end
-
-#asm-nasm-src [*, addr | n] -> [* | flag]
-# The text written to the .s file.
-word asm-nasm-src
-    with a n in
-        0 asm-tmp drop 0x241 0x180 syscall.open
-        dup 0 < if
-            drop 0 ret
-        end
-        with fd in
-            fd @ a @ n @ write-all
-            fd @ syscall.close drop
-        end
-        1
-    end
-end
 
 #extern-code [*, entry | extra] -> [* | code]
 # The code calling the extern (its arguments on the
@@ -42267,10 +41782,9 @@ word long-value
         # (l2c's choice of its assembler: nasm, or the own one, oa-step)
         oa @ on @ "--backend" s= if
             va @ vn @ "nasm" s= if opt-backend 1 ! ret end
-            va @ vn @ "keystone" s= if opt-backend 2 ! ret end
             va @ vn @ "native" s= if opt-backend 3 ! ret end
             2 "[error] argument --backend: invalid choice: '" write-all 2 va @ vn @ write-all
-            2 "' (choose from 'nasm', 'keystone', 'native')\n" write-all
+            2 "' (choose from 'nasm', 'native')\n" write-all
             2 exit
         end
         # (-v N: the compile's report on stderr from 1 on (l2c's levels); an integer,
@@ -57751,7 +57265,8 @@ end
 word rc-asm-inline?
     dup 112 + @ 16 band not if drop 0 ret end
     dup 112 + @ 128 band if drop 1 ret end
-    rc-auto? if rc-ainfo 2 band 0 != else drop 0 end
+    # (--leak-check names the words of call sites: a small body stays a call)
+    rc-auto? opt-leak @ not and if rc-ainfo 2 band 0 != else drop 0 end
 end
 
 #rc-asm-line [*, addr | n] -> [*]
@@ -66134,45 +65649,11 @@ inline :asm oa-times { lea rax, [rel l2s_vars + 0x1c60]
     mov [r12], rax
 } ;     # the phases' times (ns): start, parse,
                                         # layout, encode, write (5 cells)
-inline :asm oa-ks { lea rax, [rel l2s_vars + 0x4418]
-    sub r12, 8
-    mov [r12], rax
-} ;  # --backend keystone: instructions keystone encodes
-inline :asm oa-ksbuf { lea rax, [rel l2s_vars + 0x4420]
-    sub r12, 8
-    mov [r12], rax
-} ;  # where keystone's bytes go (shared with the helper)
-
-#oa-ks-encode [*, a, n | s0] -> [*]
-# --backend keystone: the instruction (its text; its bytes .text's from s0
-# on, with no fixups) encoded by keystone in place of the native encoder's
-# bytes, as l2c's asm_encode_keystone gives keystone the instructions
-# without a symbol; one keystone does not take stops the build (nasm then).
-# An fs:/gs: operand keeps the native encoder's bytes (keystone makes its
-# absolute address rip-relative, as l2c's does).
-word oa-ks-encode
-    2 pick 2 pick "gs:" has-text? 3 pick 3 pick "fs:" has-text? or if drop 2drop ret end
-    oa-ksbuf @ 0 == if oa-ksbuf 256 ct-alloc ! end
-    ct-tb-n @
-    with a n s0 s in
-        a @ n @ ks-intel 0 oa-ksbuf @ ks-asm
-        ct-tb-n s @ !
-        with k in
-            k @ 0 > k @ 64 <= and if
-                oa-tb 8 + s0 @ !
-                oa-tb oa-ksbuf @ k @ oa-put
-            else
-                "keystone cannot assemble " a @ n @ oa-fail2
-            end
-        end
-    end
-end
-
 inline :asm opt-backend { lea rax, [rel l2s_vars + 0x1c88]
     sub r12, 8
     mov [r12], rax
 } ;  # --backend: 0 not given, 1 nasm,
-                                        # 2 keystone, 3 native
+                                        # 3 native
 inline :asm opt-verbose { lea rax, [rel l2s_vars + 0x1c90]
     sub r12, 8
     mov [r12], rax
@@ -69044,10 +68525,6 @@ word oa-instr
                 oa-why 0 !
                 a0 @ n0 @ oa-table
             end
-            # (--backend keystone: an instruction without symbols keystone's)
-            oa-ks @ oa-isjump @ not and oa-why @ 0 == and if
-                oa-tfx 8 + @ f0 @ == oa-tb 8 + @ s0 @ > and if a0 @ n0 @ s0 @ oa-ks-encode end
-            end
             oa-isjump @ not if s0 @ f0 @ oa-blob end
         end
         oa-seq oa-seq @ 1 + !
@@ -71174,8 +70651,8 @@ word oa-free
 end
 
 #oa-done [*] -> [*]
-# The own assembler's build over: its buffers freed, keystone off.
-word oa-done oa-free oa-ks 0 ! end
+# The own assembler's build over: its buffers freed.
+word oa-done oa-free end
 
 #oa-assemble [*, a, n | obj] -> [* | flag]
 # The assembly read and its .text laid out (at the address
@@ -71404,7 +70881,7 @@ word oa-times-line
 end
 
 #oa-backend [*] -> [* | k]
-# The backend (1 nasm, 2 keystone, 3 native, 4 native as the
+# The backend (1 nasm, 3 native, 4 native as the
 # default): --backend's, else L2_BACKEND's, else native; another name in
 # L2_BACKEND is l2c's error.
 word oa-backend
@@ -71415,10 +70892,9 @@ word oa-backend
     dup dup strlen
     with v a n in
         a @ n @ "nasm" s= if 1 ret end
-        a @ n @ "keystone" s= if 2 ret end
         a @ n @ "native" s= if 3 ret end
         2 "[error] unknown backend '" write-all 2 a @ n @ write-all
-        2 "' (nasm, keystone or native)\n" write-all
+        2 "' (nasm or native)\n" write-all
         1 exit
     end
 end
@@ -71480,16 +70956,6 @@ word oa-step
         0 0 1
         with ra rn try in
             opt-debug @ asm-dwarf? not and if ra "--debug" rn swap ! ! try 0 ! end
-            bk @ 2 == if
-                rn @ 0 == if
-                    ks-ready? if
-                        oa-ks 1 !
-                    else
-                        ra "keystone is not found (tools/vendor/libkeystone.a, linked into the helper)" rn swap ! !
-                        try 0 !
-                    end
-                end
-            end
             try @ art-kind @ 0 == and oa-user-libs? not and opt-pie @ not and opt-libc @ not and if
                 code on @ out-path @ opt-strip @ oa-build-exe if oa-times-line oa-done 2 ret end
                 oa-why @ dup strlen "extern" oa-find not if
@@ -71507,9 +70973,7 @@ word oa-step
             "nasm" tool-on-path? not if
                 ct-tb-n @
                 with s in
-                    "[error] backend " tb-append
-                    bk @ 2 == if "keystone" else "native" end tb-append
-                    ": " tb-append ra @ rn @ tb-append
+                    "[error] backend native: " tb-append ra @ rn @ tb-append
                     "; nasm, which would build it instead, is not on PATH\n" tb-append
                     2 ct-tb s @ + ct-tb-n @ s @ - write-all
                     1 exit
@@ -71520,9 +70984,7 @@ word oa-step
             bk @ 4 == if 0 ret end
             ct-tb-n @
             with s in
-                "backend " tb-append
-                bk @ 2 == if "keystone" else "native" end tb-append
-                ": " tb-append ra @ rn @ tb-append "; using nasm" tb-append
+                "backend native: " tb-append ra @ rn @ tb-append "; using nasm" tb-append
                 ct-tb s @ + ct-tb-n @ s @ - 0 0 info-line
                 ct-tb-n s @ !
             end
@@ -71538,7 +71000,7 @@ end
 # it goes by, space-separated; %c in the text: the compiler's name), as
 # main.c's opt_help.
 word oh-texts
-    "~~~ -h --help\n-h, --help [OPTION]\nPrints the options and exits 0.  With another option on the command line\n(before or after it), prints that option's help instead: what it does,\nwhat it is used with, and examples.  --help wins over every other option;\nnothing is built.\nexamples:\n  %c --help\n  %c --help --check\n  %c -O3 --help\n~~~ -o\n-o OUTPUT\nThe path of what is built.  Without it: a.out for a program, libSTEM.so\nfor --artifact shared, libSTEM.a for static, STEM.o for obj and module,\nSTEM.asm with --emit-asm (STEM: the source's name without .sl).\nRefused with --check and --repl.\nexamples:\n  %c hello.sl -o hello\n  %c lib.sl --artifact shared -o build/libmine.so\n~~~ -I --include\n-I DIR, --include DIR\nAdds DIR to where imports are looked for (repeatable, in order).  An\n`import NAME` is looked for in the importing file's directory, ., ./stdlib,\nthe -I directories, then the compiler's own root and its stdlib.  --docs\nFILE looks there too.  Also -IDIR and --include=DIR.\nexamples:\n  %c app.sl -I libs -I vendor/l2\n  %c app.sl --include=../shared\n~~~ --artifact\n--artifact {exe,shared,static,obj,module}\nWhat is built: exe, a program (the default); shared, a shared library\n(libSTEM.so); static, a static library (libSTEM.a); obj, an object file\n(STEM.o); module, an object and a NAME.l2i interface that programs import.\n--run, --dbg, --ct-run-main, --script, --coverage, --profile and --pie need\nexe; --c-abi, --library-dce and --extern-runtime need a library.  An object\nor a static library is not linked: -l, -L, -Wl, --strip and link files are\nrefused with them.\nexamples:\n  %c lib.sl --artifact shared\n  %c util.sl --artifact module -o util.o\n  %c lib.sl --artifact static --c-abi\n~~~ --c-abi --sysv-wrappers\n--c-abi, --sysv-wrappers\nA library whose words C calls: a SysV C ABI wrapper for each word (named\nas the word, its effect comment giving the arguments and the result) and a\nC header beside the output.  Needs --artifact shared, static, obj or\nmodule.\nexamples:\n  %c mathlib.sl --artifact shared --c-abi\n  cc main.c -L. -lmathlib\n~~~ --emit-asm\n--emit-asm\nWrites the assembly (OUTPUT, or STEM.asm) instead of building: no\nassembler, no linker.  Refused with --run, --dbg and --repl.\nexamples:\n  %c hello.sl --emit-asm\n  %c hello.sl --emit-asm -O3 -o hello.asm\n~~~ --events-stream\n--events-stream PATH\nWrites the compiler's events (compile.begin, definition.*, compiler.error,\nthe ones compile-time code emits, ...) to PATH as JSON lines, one object\neach, as they happen.  --events-filter limits which.  Refused with\n--no-events and --no-events-json.\nexamples:\n  %c app.sl --events-stream events.jsonl\n  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*'\n~~~ --events-filter\n--events-filter PATTERNS\nComma-separated glob patterns (fnmatch) of the event names --events-stream\nwrites; the others are not written.  Needs --events-stream.\nexamples:\n  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*,definition.*'\n~~~ --no-events\n--no-events\nNo compiler events at all: no event file, no compile-time handlers, no\nerror recovery through them.  Refused with --events-stream.\nexamples:\n  %c app.sl --no-events\n~~~ --no-events-json\n--no-events-json\nNo event file (--events-stream is refused with it); compile-time handlers,\nsocket observers and error recovery stay on.\nexamples:\n  %c app.sl --no-events-json\n~~~ --temp-dir\n--temp-dir DIR\nWhere the compiler keeps its files: the build cache (.l2cache), a copy of\nthe assembly, the object files, --dump-cfg's graph, the REPL's session\n(default: build).  --clean removes the compiler's files from it.\nexamples:\n  %c app.sl --temp-dir /tmp/l2build\n  %c --clean --temp-dir /tmp/l2build\n~~~ --debug\n--debug\nDebug information: DWARF source lines for each word's code, a function per\nword named as the word, and the call frame information gdb and perf unwind\nwith.  No optimizations, as -O0, whatever -O is given.  --stack-guard,\n--crash-handler and --check-dstack act with it.  Refused with --strip and\n--small, which drop it.\nexamples:\n  %c app.sl --debug -o app && gdb ./app\n  %c app.sl --debug --dbg\n~~~ --run\n--run [-- ARGS]\nBuilds the program, then runs it with the arguments after --; the compiler\nexits with its status.  Needs --artifact exe; refused with --emit-asm,\n--emit-ir, --emit-tokens, --leak-check, --dbg, --check, --no-artifact and\n--script.\nexamples:\n  %c hello.sl --run\n  %c grep.sl --run -- pattern file.txt\n~~~ --dbg\n--dbg [-- ARGS]\nBuilds the program, then runs it under gdb (with the arguments after --).\nUse with --debug for source lines.  Needs --artifact exe; refused with\n--run and with the options --run is refused with.\nexamples:\n  %c app.sl --debug --dbg\n~~~ --clean\n--clean [SOURCE]\nRemoves the files the compilers write in the temp directory (--temp-dir,\ndefault build): the build cache, repl.sl, and per source the .asm, .lock,\n.ctrun*, .cfg.dot, .link_src, the parallel assembly's parts and the .o\nbeside its .asm; only SOURCE's when given.  The directory goes too when it\nends up empty.  Other files stay.  Prints what it did and exits; build\noptions given with it are ignored.\nexamples:\n  %c --clean\n  %c --clean app.sl --temp-dir out\n~~~ --repl\n--repl [SOURCE]\nAn interactive prompt: each line is compiled and run, definitions and the\nvalues left on the stack stay between lines (:help lists its commands).\nSOURCE, when given, is loaded first.  Refused with the options that build\nor run (-o, --emit-*, --run, --dbg, --artifact, --watch, --check,\n--no-artifact, --ct-run-main, --script, --leak-check).\nexamples:\n  %c --repl\n  %c --repl mylib.sl\n~~~ -l\n-l LIB\nLinks the library: -l m is libm, -l libc.so.6 is that file; a name with a\n/ or .so or .a in it is a path.  Repeatable; also -lLIB.  Refused with\n--artifact obj, static and module, which are not linked.\nexamples:\n  %c app.sl -l m\n  %c app.sl -l sqlite3 -l z\n~~~ -L\n-L DIR\nPassed to ld: DIR is searched for -l's libraries.  Repeatable; also -LDIR.\nRefused with --artifact obj, static and module.\nexamples:\n  %c app.sl -L /opt/lib -l mine\n~~~ -Wl\n-Wl,OPT[,OPT...]\nPasses the comma-separated options to ld.  Refused with --artifact obj,\nstatic and module.\nexamples:\n  %c app.sl -Wl,-rpath,/opt/lib\n~~~ --no-folding\n--no-folding\nNo constant folding: `2 3 +` stays two pushes and an add.\nexamples:\n  %c app.sl --no-folding --emit-asm\n~~~ --no-peephole\n--no-peephole\nNo peephole rewrites of the op lists (`swap drop` to `nip` and the like).\nexamples:\n  %c app.sl --no-peephole\n~~~ --no-loop-unroll\n--no-loop-unroll\nNo unrolling of counted loops with a small constant count.\nexamples:\n  %c app.sl --no-loop-unroll\n~~~ --no-auto-inline\n--no-auto-inline\nNo word is copied into its callers (small words are, by default; larger\nones at -O2).  Refused with --hot-words, whose words would be.\nexamples:\n  %c app.sl --no-auto-inline --emit-asm\n~~~ --no-dce\n--no-dce\nEvery word is emitted, even the ones main never reaches; eval needs them\nfor the words only named in eval'd source (with --word-table).\nexamples:\n  %c app.sl --no-dce --word-table\n~~~ --word-table\n--word-table\nEmits l2_word_table, each word's name and native address, so eval in\nlibl2 calls the program's own words natively.  Usually with --no-dce.\nexamples:\n  %c app.sl --word-table --no-dce\n~~~ --no-string-dedup\n--no-string-dedup\nEach string literal gets its own copy in the data section (equal ones share\none by default).\nexamples:\n  %c app.sl --no-string-dedup\n~~~ --no-asm-opt\n--no-asm-opt\nNo optimization of the emitted assembly (the pass after code generation).\nexamples:\n  %c app.sl --no-asm-opt --emit-asm\n~~~ -O0\n-O0\nNo optimizations: no folding, peephole, unrolling, inlining or assembly\npass, as with --debug.  The last -O given counts.  Refused with\n--hot-words.\nexamples:\n  %c app.sl -O0 --emit-asm\n~~~ -O1\n-O1\nThe default optimizations: folding, peephole, unrolling, small words\ninlined, the assembly pass.  The last -O given counts.  Refused with\n--fast-build.\nexamples:\n  %c app.sl -O3 -O1\n~~~ -O2\n-O2\n-O1, and larger words inlined, more so where a call has a constant on top\n(slower to compile, larger code).  The last -O given counts.  Refused with\n--fast-build.\nexamples:\n  %c app.sl -O2\n~~~ -O3\n-O3\n-O2, and words compiled through an SSA form: stack values and `with`\nlocals in registers, calls of words whose effect comment gives their cells\npassing them in registers.  --dump-ir and --ir-report show what it did.\nWith --coverage, --annotate-asm, --check-rstack or --check-dstack it is\n-O2, and a note says so.  The last -O given counts.  Refused with --fast-build.\nexamples:\n  %c app.sl -O3\n  %c app.sl -O3 --ir-report --no-artifact\n~~~ --dump-ir\n--dump-ir\nWith -O3: prints each word's SSA form, with the registers given to its\nvalues, to stderr.\nexamples:\n  %c app.sl -O3 --dump-ir --no-artifact\n~~~ --ir-report\n--ir-report\nWith -O3: says for each word whether it went through the SSA form, or why\nnot, on stderr.\nexamples:\n  %c app.sl -O3 --ir-report --no-artifact\n~~~ --backend\n--backend {native,nasm,keystone}\nHow the assembly becomes machine code: native, the compiler's own\nassembler with its own encoder (the default); keystone, the own assembler\nwith the keystone library encoding; nasm, nasm and ld.  The own assembler\nwrites the ELF file itself (ld links its object for programs with externs\nor libraries).  L2_BACKEND sets the default.\nexamples:\n  %c app.sl --backend nasm\n  L2_BACKEND=keystone %c app.sl\n~~~ --emit-ir\n--emit-ir\nPrints the op lists of the program's own definitions, as parsed, and exits\nwithout building.  Refused with --run, --dbg and --repl.\nexamples:\n  %c app.sl --emit-ir | less\n~~~ --emit-tokens\n--emit-tokens\nPrints the tokens of the source file, one a line (LINE:COLUMN TOKEN), and\nexits without building.  Refused with --run, --dbg and --repl.\nexamples:\n  %c app.sl --emit-tokens\n~~~ --annotate-asm\n--annotate-asm\nPuts the source line of the code that follows in the assembly, as a\ncomment (`; file.sl:12 dup *`).\nexamples:\n  %c app.sl --emit-asm --annotate-asm\n~~~ --pie\n--pie\nA position-independent executable: loaded at a random address, linked by\nld with the dynamic loader.  Needs --artifact exe.\nexamples:\n  %c app.sl --pie\n~~~ --libc\n--libc\nThe C library starts the program (its main calls the L2 main) and is\nlinked in: C functions, stdio buffers and atexit work as in a C program.\nRefused with --leak-check, --ct-run-main and --script.\nexamples:\n  %c app.sl --libc -l m\n~~~ --stack-size\n--stack-size BYTES\nThe data stack's size (default 65536).\nexamples:\n  %c deep.sl --stack-size 1048576\n~~~ --rstack-size\n--rstack-size BYTES\nThe return stack's size (default 65536).\nexamples:\n  %c recurse.sl --rstack-size 1048576\n~~~ --stack-guard\n--stack-guard\nAn inaccessible page below each stack: overflowing one stops the program\nwith a fault (named by --crash-handler).  With --debug.\nexamples:\n  %c app.sl --debug --stack-guard --crash-handler\n~~~ --crash-handler\n--crash-handler\nOn a crash, the program prints the signal, the word, the words that called\nit and the data stack's depth.  Each stack gets --stack-guard's page, so an\noverflow is caught where it starts.  The program has a frame table, DWARF call\nframe information (.debug_frame: gdb, perf, valgrind) and a function per\nword (.debug_info).  With --debug.\nexamples:\n  %c app.sl --debug --crash-handler\n~~~ --coverage\n--coverage\nThe program records the source lines it reaches in l2cov.out; OUTPUT.covmap\nlists the lines there are.  tools/l2cov.sl (l2 cov) reports them.  Needs\n--artifact exe.\nexamples:\n  %c app.sl --coverage -o app && ./app && build/l2cov app\n~~~ --profile\n--profile\nThe program samples where it runs every millisecond of CPU time into\nl2prof.out; tools/l2prof.sl (l2 prof) reports it, and its --hot writes a\n--hot-words file.  Needs --artifact exe.\nexamples:\n  %c app.sl --profile -o app && ./app && build/l2prof app\n~~~ --hot-words\n--hot-words FILE\nThe words FILE lists (one a line; # starts a comment; l2prof --hot writes\nit) are inlined at their calls when up to 32 ops, as words called with a\nconstant at -O2.  Refused with --fast-build, -O0 and --no-auto-inline,\nwhere nothing is inlined.\nexamples:\n  build/l2prof app --hot hot.txt\n  %c app.sl --hot-words hot.txt\n~~~ --check-dstack\n--check-dstack\nEach word whose effect comment takes cells checks, where it starts, that\nthe data stack holds them; such a word is not inlined.  With --debug.\nexamples:\n  %c app.sl --debug --check-dstack\n~~~ --align\n--align\nStarts words and loop heads at 16-byte boundaries (larger code, sometimes\nfaster).\nexamples:\n  %c app.sl -O2 --align\n~~~ --strip\n--strip\nDrops the symbol table from the executable (ld -s).  Refused with --debug,\nand with --artifact obj, static and module, which are not linked.\nexamples:\n  %c app.sl --strip\n~~~ --small\n--small\nThe smallest executable: --strip, and the ELF headers share the code's\nsegment.  Refused with --debug.\nexamples:\n  %c hello.sl --small -o hello\n~~~ --fast-build\n--fast-build\nCompiles as fast as possible: no optimizations and no checks.  Refused\nwith -O1, -O2 and -O3, --hot-words and --check.\nexamples:\n  %c app.sl --fast-build --run\n~~~ -v --verbose\n-v [LEVEL], --verbose LEVEL, -vv ... -vvvv\nHow much the compiler says on stderr: 1, a summary and the timings (-v\nalone); 2, per function and what dead-code elimination dropped; 3, full\ndebug; 4, the optimizations' detail.  -vv to -vvvv are 2 to 4; -v N takes\nN only when it is a number; a level outside 0 to 4 is refused.\nexamples:\n  %c app.sl -v\n  %c app.sl -v 3\n  %c app.sl -vvvv --no-artifact\n~~~ --no-extern-type-check\n--no-extern-type-check\nNo check of the arguments C functions are called with (a warning when the\nstack holds fewer values than an extern takes).  Refused with --check.\nexamples:\n  %c app.sl --no-extern-type-check\n~~~ --no-stack-check\n--no-stack-check\nNo stack-effect checker: no warnings of words' and call sites' stack\neffects against their effect comments.  Refused with --check.\nexamples:\n  %c app.sl --no-stack-check\n~~~ --check-rstack\n--check-rstack\nEvery word checks that it returns with the return stack as it found it;\nthe program exits 134 naming the word otherwise.  Words that change it say\nso with an R: effect comment.  Also L2_CHECK_RSTACK=1.  --check does the\ncompile-time half of it.\nexamples:\n  %c app.sl --check-rstack --run\n~~~ --no-cache\n--no-cache\nNo build cache (the source graph and assembly cache in the temp\ndirectory): everything is compiled again and nothing is stored.\nexamples:\n  %c app.sl --no-cache\n~~~ --force\n--force\nBuilds again even when the cache has the output: compile, assemble and\nlink; implies --no-cache.\nexamples:\n  %c app.sl --force\n~~~ --check-references\n--check-references\nReports every unknown word in all definitions and macro bodies, including\nthe ones main never reaches (by default only the reached ones are\ncompiled).  --check implies it.\nexamples:\n  %c lib.sl --check-references --no-artifact\n~~~ --ct-run-main\n--ct-run-main\nBuilds the program after parsing and runs it at compile time (CT is 1 in\nit); the compiler exits with its status.  The arguments come from\n--ct-argv.  Needs --artifact exe; refused with --libc.\nexamples:\n  %c tool.sl --ct-run-main --ct-argv input.txt\n~~~ --ct-argv\n--ct-argv ARG\nAn argument of the program --ct-run-main, --script or --leak-check runs\n(repeatable, in order).  The arguments of a program --run runs go after --\ninstead.\nexamples:\n  %c tool.sl --script --ct-argv a.txt --ct-argv b.txt\n~~~ --leak-check\n--leak-check\nRuns main as native code traced with ptrace and fails on the memory\nmappings and file descriptors it leaves open, or releases without owning\nthem (as --ct-run-main; no executable is written).  Refused with --run,\n--dbg, --libc and --repl.\nexamples:\n  %c app.sl --leak-check\n  %c app.sl --leak-check --ct-argv input.txt\n~~~ --source-embed\n--source-embed\nEmbeds the expanded source in the artifact, for eval in the program to\nread (l2_source_embed).\nexamples:\n  %c app.sl --source-embed --word-table\n~~~ --no-artifact\n--no-artifact\nCompiles the source and writes no artifact.  Refused with --run and --dbg.\nexamples:\n  %c app.sl --no-artifact -W all\n~~~ --docs\n--docs [FILE]\nLists the documented words (a `#name [...] -> [...]` comment above them)\nof the stdlib, or of FILE and the files it imports, with their effect and\nplace, then their count, and exits; a file's private words (__NAME) only\nfor a --docs-query starting with __.  --docs-query filters them.\nbuild/l2docs is the interactive browser.\nexamples:\n  %c --docs\n  %c app.sl --docs\n  %c --docs --docs-query split\n~~~ --docs-query\n--docs-query QUERY\nOnly the documented words whose name or comment holds QUERY; --docs-query\nalone is --docs (the last query given counts).\nexamples:\n  %c --docs-query str_\n  %c app.sl --docs-query parse\n~~~ --script\n--script\n--no-artifact --ct-run-main: the source runs as a script; the compiler\nexits with its status.  Its arguments come from --ct-argv.\nexamples:\n  %c tool.sl --script --ct-argv input.txt\n~~~ --dump-cfg\n--dump-cfg [PATH]\nWrites each word's control flow graph as Graphviz DOT (default:\nTEMP-DIR/STEM.cfg.dot).  The next argument is PATH only when it does not\nstart with -.\nexamples:\n  %c app.sl --dump-cfg cfg.dot --no-artifact && dot -Tsvg cfg.dot > cfg.svg\n~~~ --macro-expansion-limit\n--macro-expansion-limit N\nThe deepest macro expansions may nest (default 256).\nexamples:\n  %c app.sl --macro-expansion-limit 1024\n~~~ --macro-preview\n--macro-preview\nPrints each macro expansion and rewrite as it is applied, to stderr, during\nparsing.\nexamples:\n  %c app.sl --macro-preview --no-artifact\n~~~ --preview\n--preview\nPrints the source as it is after macro expansion and compile-time\nexecution, and the compile-time code that ran.\nexamples:\n  %c app.sl --preview --no-artifact\n~~~ --macro-profile\n--macro-profile [PATH]\nPrints how often each macro expanded and how long it took, to stderr, or\nto PATH (- or stdout: stdout).  The next argument is PATH only when it does not\nstart with -.\nexamples:\n  %c app.sl --macro-profile --no-artifact\n  %c app.sl --macro-profile macros.txt\n~~~ -D\n-D NAME\nDefines NAME for `ifdef NAME ... endif` and `ifndef` (repeatable; also\n-DNAME).\nexamples:\n  %c app.sl -D DEBUG\n  %c app.sl -DLINUX -DFAST\n~~~ --check\n--check\nChecks the source without running it and writes nothing: parsing, every\ndefinition's words (as --check-references), stack effects, the return\nstack (as --check-rstack's checks) and C functions' arguments.  Errors exit\n1; warnings exit 0 unless --Werror.  Refused with -o, --emit-*, --run,\n--dbg, --ct-run-main, --script, --leak-check, --watch, --repl,\n--no-stack-check, --no-extern-type-check and --fast-build.\nexamples:\n  %c app.sl --check\n  %c app.sl --check --Werror\n  %c lib.sl --check --artifact obj\n~~~ --check-integrity\n--check-integrity\nChecks the compiler's own tables (the compile-time effects, the diagnostic\ncodes, the lints), prints ok or what is wrong, and exits.\nexamples:\n  %c --check-integrity\n~~~ -W\n-W NAME\nTurns on a warning: redefine, or a lint: self-recursion, unreachable,\nidiom, typed-effects, exit-code, main-effect, unused, unused-import; all\nturns on every one (as --lint).  Repeatable; also -WNAME.\nexamples:\n  %c app.sl -W unused -W unreachable\n  %c app.sl -W all --Werror --no-artifact\n~~~ --Werror\n--Werror\nWarnings are errors: a compile with a warning fails (exit 1).\nexamples:\n  %c app.sl --check --Werror\n~~~ --version\n--version\nPrints the compiler's version and exits.  Wins over every option but\n--help.\nexamples:\n  %c --version\n~~~ --watch\n--watch\nBuilds, then builds again each time the source or an .sl file next to it\n(or under an -I directory) changes; Ctrl-C stops.  Refused with --check and\n--repl.\nexamples:\n  %c app.sl --watch --run\n~~~ --ct-profile\n--ct-profile [PATH]\nTimes each word compile-time code runs (calls included) and prints the 50\nslowest to stderr, or to PATH (stdout: stdout).  The next argument is PATH\nonly when it does not start with - and is no .sl file.\nexamples:\n  %c app.sl --ct-profile --no-artifact\n~~~ --ct-break\n--ct-break NAME\nEach time compile-time code runs NAME, prints the stack and the calls\n(repeatable).\nexamples:\n  %c app.sl --ct-break my-macro-helper --no-artifact\n~~~ --ct-time-limit\n--ct-time-limit SECONDS\nThe CPU time compile-time code may take (default 60; 0: no limit): the\nprograms it starts and the parse of text it compiles do not count.  At\nthe limit, the error names the word running and the words that called it.\nexamples:\n  %c gen.sl --ct-time-limit 0\n~~~ --ct-memory-limit\n--ct-memory-limit MB\nThe memory parsing and compile-time code may use (default 8192; 0: no\nlimit).\nexamples:\n  %c gen.sl --ct-memory-limit 16384\n~~~ --max-expansions\n--max-expansions N\nThe macro expansions a compile may do in all (default 1000000).\nexamples:\n  %c dsl.sl --max-expansions 5000000\n~~~ --ct-max-depth\n--ct-max-depth N\nHow deep compile-time calls may nest (default 1000).\nexamples:\n  %c ctheavy.sl --ct-max-depth 10000\n~~~ --explain\n--explain CODE\nPrints what a diagnostic code (as in error[CODE]) means and how to fix it,\nand exits; an unknown code names the closest one.\nexamples:\n  %c --explain reference-unknown\n~~~ --diagnostics-format\n--diagnostics-format {text,json,sarif}\nHow errors and warnings are reported on stderr: text (the default); json,\none object per line, with fix-its; sarif, one SARIF 2.1.0 log at exit.\nexamples:\n  %c app.sl --check --diagnostics-format json\n~~~ --error-limit\n--error-limit N\nStops after N errors (default 20).\nexamples:\n  %c app.sl --check --error-limit 100\n~~~ --lint\n--lint\nTurns on every warning and lint (as -W all): self-recursion, unreachable,\nidiom, typed-effects, exit-code, main-effect, unused, unused-import.\nexamples:\n  %c app.sl --lint --no-artifact\n~~~ --library-dce\n--library-dce\nA library holds only the words its preserve words reach (all its words by\ndefault).  Needs --artifact shared, static, obj or module.\nexamples:\n  %c lib.sl --artifact shared --library-dce\n~~~ --extern-runtime\n--extern-runtime\nA library's runtime labels (the stacks, print_buf, ...) are the program's\nthat links it (extern), not its own, so a program and its L2 libraries\nshare one runtime.  Needs --artifact shared, static, obj or module.\nexamples:\n  %c plugin.sl --artifact obj --extern-runtime\n"
+    "~~~ -h --help\n-h, --help [OPTION]\nPrints the options and exits 0.  With another option on the command line\n(before or after it), prints that option's help instead: what it does,\nwhat it is used with, and examples.  --help wins over every other option;\nnothing is built.\nexamples:\n  %c --help\n  %c --help --check\n  %c -O3 --help\n~~~ -o\n-o OUTPUT\nThe path of what is built.  Without it: a.out for a program, libSTEM.so\nfor --artifact shared, libSTEM.a for static, STEM.o for obj and module,\nSTEM.asm with --emit-asm (STEM: the source's name without .sl).\nRefused with --check and --repl.\nexamples:\n  %c hello.sl -o hello\n  %c lib.sl --artifact shared -o build/libmine.so\n~~~ -I --include\n-I DIR, --include DIR\nAdds DIR to where imports are looked for (repeatable, in order).  An\n`import NAME` is looked for in the importing file's directory, ., ./stdlib,\nthe -I directories, then the compiler's own root and its stdlib.  --docs\nFILE looks there too.  Also -IDIR and --include=DIR.\nexamples:\n  %c app.sl -I libs -I vendor/l2\n  %c app.sl --include=../shared\n~~~ --artifact\n--artifact {exe,shared,static,obj,module}\nWhat is built: exe, a program (the default); shared, a shared library\n(libSTEM.so); static, a static library (libSTEM.a); obj, an object file\n(STEM.o); module, an object and a NAME.l2i interface that programs import.\n--run, --dbg, --ct-run-main, --script, --coverage, --profile and --pie need\nexe; --c-abi, --library-dce and --extern-runtime need a library.  An object\nor a static library is not linked: -l, -L, -Wl, --strip and link files are\nrefused with them.\nexamples:\n  %c lib.sl --artifact shared\n  %c util.sl --artifact module -o util.o\n  %c lib.sl --artifact static --c-abi\n~~~ --c-abi --sysv-wrappers\n--c-abi, --sysv-wrappers\nA library whose words C calls: a SysV C ABI wrapper for each word (named\nas the word, its effect comment giving the arguments and the result) and a\nC header beside the output.  Needs --artifact shared, static, obj or\nmodule.\nexamples:\n  %c mathlib.sl --artifact shared --c-abi\n  cc main.c -L. -lmathlib\n~~~ --emit-asm\n--emit-asm\nWrites the assembly (OUTPUT, or STEM.asm) instead of building: no\nassembler, no linker.  Refused with --run, --dbg and --repl.\nexamples:\n  %c hello.sl --emit-asm\n  %c hello.sl --emit-asm -O3 -o hello.asm\n~~~ --events-stream\n--events-stream PATH\nWrites the compiler's events (compile.begin, definition.*, compiler.error,\nthe ones compile-time code emits, ...) to PATH as JSON lines, one object\neach, as they happen.  --events-filter limits which.  Refused with\n--no-events and --no-events-json.\nexamples:\n  %c app.sl --events-stream events.jsonl\n  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*'\n~~~ --events-filter\n--events-filter PATTERNS\nComma-separated glob patterns (fnmatch) of the event names --events-stream\nwrites; the others are not written.  Needs --events-stream.\nexamples:\n  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*,definition.*'\n~~~ --no-events\n--no-events\nNo compiler events at all: no event file, no compile-time handlers, no\nerror recovery through them.  Refused with --events-stream.\nexamples:\n  %c app.sl --no-events\n~~~ --no-events-json\n--no-events-json\nNo event file (--events-stream is refused with it); compile-time handlers,\nsocket observers and error recovery stay on.\nexamples:\n  %c app.sl --no-events-json\n~~~ --temp-dir\n--temp-dir DIR\nWhere the compiler keeps its files: the build cache (.l2cache), a copy of\nthe assembly, the object files, --dump-cfg's graph, the REPL's session\n(default: build).  --clean removes the compiler's files from it.\nexamples:\n  %c app.sl --temp-dir /tmp/l2build\n  %c --clean --temp-dir /tmp/l2build\n~~~ --debug\n--debug\nDebug information: DWARF source lines for each word's code, a function per\nword named as the word, and the call frame information gdb and perf unwind\nwith.  No optimizations, as -O0, whatever -O is given.  --stack-guard,\n--crash-handler and --check-dstack act with it.  Refused with --strip and\n--small, which drop it.\nexamples:\n  %c app.sl --debug -o app && gdb ./app\n  %c app.sl --debug --dbg\n~~~ --run\n--run [-- ARGS]\nBuilds the program, then runs it with the arguments after --; the compiler\nexits with its status.  Needs --artifact exe; refused with --emit-asm,\n--emit-ir, --emit-tokens, --leak-check, --dbg, --check, --no-artifact and\n--script.\nexamples:\n  %c hello.sl --run\n  %c grep.sl --run -- pattern file.txt\n~~~ --dbg\n--dbg [-- ARGS]\nBuilds the program, then runs it under gdb (with the arguments after --).\nUse with --debug for source lines.  Needs --artifact exe; refused with\n--run and with the options --run is refused with.\nexamples:\n  %c app.sl --debug --dbg\n~~~ --clean\n--clean [SOURCE]\nRemoves the files the compilers write in the temp directory (--temp-dir,\ndefault build): the build cache, repl.sl, and per source the .asm, .lock,\n.ctrun*, .cfg.dot, .link_src, the parallel assembly's parts and the .o\nbeside its .asm; only SOURCE's when given.  The directory goes too when it\nends up empty.  Other files stay.  Prints what it did and exits; build\noptions given with it are ignored.\nexamples:\n  %c --clean\n  %c --clean app.sl --temp-dir out\n~~~ --repl\n--repl [SOURCE]\nAn interactive prompt: each line is compiled and run, definitions and the\nvalues left on the stack stay between lines (:help lists its commands).\nSOURCE, when given, is loaded first.  Refused with the options that build\nor run (-o, --emit-*, --run, --dbg, --artifact, --watch, --check,\n--no-artifact, --ct-run-main, --script, --leak-check).\nexamples:\n  %c --repl\n  %c --repl mylib.sl\n~~~ -l\n-l LIB\nLinks the library: -l m is libm, -l libc.so.6 is that file; a name with a\n/ or .so or .a in it is a path.  Repeatable; also -lLIB.  Refused with\n--artifact obj, static and module, which are not linked.\nexamples:\n  %c app.sl -l m\n  %c app.sl -l sqlite3 -l z\n~~~ -L\n-L DIR\nPassed to ld: DIR is searched for -l's libraries.  Repeatable; also -LDIR.\nRefused with --artifact obj, static and module.\nexamples:\n  %c app.sl -L /opt/lib -l mine\n~~~ -Wl\n-Wl,OPT[,OPT...]\nPasses the comma-separated options to ld.  Refused with --artifact obj,\nstatic and module.\nexamples:\n  %c app.sl -Wl,-rpath,/opt/lib\n~~~ --no-folding\n--no-folding\nNo constant folding: `2 3 +` stays two pushes and an add.\nexamples:\n  %c app.sl --no-folding --emit-asm\n~~~ --no-peephole\n--no-peephole\nNo peephole rewrites of the op lists (`swap drop` to `nip` and the like).\nexamples:\n  %c app.sl --no-peephole\n~~~ --no-loop-unroll\n--no-loop-unroll\nNo unrolling of counted loops with a small constant count.\nexamples:\n  %c app.sl --no-loop-unroll\n~~~ --no-auto-inline\n--no-auto-inline\nNo word is copied into its callers (small words are, by default; larger\nones at -O2).  Refused with --hot-words, whose words would be.\nexamples:\n  %c app.sl --no-auto-inline --emit-asm\n~~~ --no-dce\n--no-dce\nEvery word is emitted, even the ones main never reaches; eval needs them\nfor the words only named in eval'd source (with --word-table).\nexamples:\n  %c app.sl --no-dce --word-table\n~~~ --word-table\n--word-table\nEmits l2_word_table, each word's name and native address, so eval in\nlibl2 calls the program's own words natively.  Usually with --no-dce.\nexamples:\n  %c app.sl --word-table --no-dce\n~~~ --no-string-dedup\n--no-string-dedup\nEach string literal gets its own copy in the data section (equal ones share\none by default).\nexamples:\n  %c app.sl --no-string-dedup\n~~~ --no-asm-opt\n--no-asm-opt\nNo optimization of the emitted assembly (the pass after code generation).\nexamples:\n  %c app.sl --no-asm-opt --emit-asm\n~~~ -O0\n-O0\nNo optimizations: no folding, peephole, unrolling, inlining or assembly\npass, as with --debug.  The last -O given counts.  Refused with\n--hot-words.\nexamples:\n  %c app.sl -O0 --emit-asm\n~~~ -O1\n-O1\nThe default optimizations: folding, peephole, unrolling, small words\ninlined, the assembly pass.  The last -O given counts.  Refused with\n--fast-build.\nexamples:\n  %c app.sl -O3 -O1\n~~~ -O2\n-O2\n-O1, and larger words inlined, more so where a call has a constant on top\n(slower to compile, larger code).  The last -O given counts.  Refused with\n--fast-build.\nexamples:\n  %c app.sl -O2\n~~~ -O3\n-O3\n-O2, and words compiled through an SSA form: stack values and `with`\nlocals in registers, calls of words whose effect comment gives their cells\npassing them in registers.  --dump-ir and --ir-report show what it did.\nWith --coverage, --annotate-asm, --check-rstack or --check-dstack it is\n-O2, and a note says so.  The last -O given counts.  Refused with --fast-build.\nexamples:\n  %c app.sl -O3\n  %c app.sl -O3 --ir-report --no-artifact\n~~~ --dump-ir\n--dump-ir\nWith -O3: prints each word's SSA form, with the registers given to its\nvalues, to stderr.\nexamples:\n  %c app.sl -O3 --dump-ir --no-artifact\n~~~ --ir-report\n--ir-report\nWith -O3: says for each word whether it went through the SSA form, or why\nnot, on stderr.\nexamples:\n  %c app.sl -O3 --ir-report --no-artifact\n~~~ --backend\n--backend {native,nasm}\nHow the assembly becomes machine code: native, the compiler's own\nassembler with its own encoder (the default); nasm, nasm and ld.  The own\nassembler writes the ELF file itself (ld links its object for programs with\nexterns or libraries).  L2_BACKEND sets the default.\nexamples:\n  %c app.sl --backend nasm\n  L2_BACKEND=nasm %c app.sl\n~~~ --emit-ir\n--emit-ir\nPrints the op lists of the program's own definitions, as parsed, and exits\nwithout building.  Refused with --run, --dbg and --repl.\nexamples:\n  %c app.sl --emit-ir | less\n~~~ --emit-tokens\n--emit-tokens\nPrints the tokens of the source file, one a line (LINE:COLUMN TOKEN), and\nexits without building.  Refused with --run, --dbg and --repl.\nexamples:\n  %c app.sl --emit-tokens\n~~~ --annotate-asm\n--annotate-asm\nPuts the source line of the code that follows in the assembly, as a\ncomment (`; file.sl:12 dup *`).\nexamples:\n  %c app.sl --emit-asm --annotate-asm\n~~~ --pie\n--pie\nA position-independent executable: loaded at a random address, linked by\nld with the dynamic loader.  Needs --artifact exe.\nexamples:\n  %c app.sl --pie\n~~~ --libc\n--libc\nThe C library starts the program (its main calls the L2 main) and is\nlinked in: C functions, stdio buffers and atexit work as in a C program.\nRefused with --leak-check, --ct-run-main and --script.\nexamples:\n  %c app.sl --libc -l m\n~~~ --stack-size\n--stack-size BYTES\nThe data stack's size (default 65536).\nexamples:\n  %c deep.sl --stack-size 1048576\n~~~ --rstack-size\n--rstack-size BYTES\nThe return stack's size (default 65536).\nexamples:\n  %c recurse.sl --rstack-size 1048576\n~~~ --stack-guard\n--stack-guard\nAn inaccessible page below each stack: overflowing one stops the program\nwith a fault (named by --crash-handler).  With --debug.\nexamples:\n  %c app.sl --debug --stack-guard --crash-handler\n~~~ --crash-handler\n--crash-handler\nOn a crash, the program prints the signal, the word, the words that called\nit and the data stack's depth.  Each stack gets --stack-guard's page, so an\noverflow is caught where it starts.  The program has a frame table, DWARF call\nframe information (.debug_frame: gdb, perf, valgrind) and a function per\nword (.debug_info).  With --debug.\nexamples:\n  %c app.sl --debug --crash-handler\n~~~ --coverage\n--coverage\nThe program records the source lines it reaches in l2cov.out; OUTPUT.covmap\nlists the lines there are.  tools/l2cov.sl (l2 cov) reports them.  Needs\n--artifact exe.\nexamples:\n  %c app.sl --coverage -o app && ./app && build/l2cov app\n~~~ --profile\n--profile\nThe program samples where it runs every millisecond of CPU time into\nl2prof.out; tools/l2prof.sl (l2 prof) reports it, and its --hot writes a\n--hot-words file.  Needs --artifact exe.\nexamples:\n  %c app.sl --profile -o app && ./app && build/l2prof app\n~~~ --hot-words\n--hot-words FILE\nThe words FILE lists (one a line; # starts a comment; l2prof --hot writes\nit) are inlined at their calls when up to 32 ops, as words called with a\nconstant at -O2.  Refused with --fast-build, -O0 and --no-auto-inline,\nwhere nothing is inlined.\nexamples:\n  build/l2prof app --hot hot.txt\n  %c app.sl --hot-words hot.txt\n~~~ --check-dstack\n--check-dstack\nEach word whose effect comment takes cells checks, where it starts, that\nthe data stack holds them; such a word is not inlined.  With --debug.\nexamples:\n  %c app.sl --debug --check-dstack\n~~~ --align\n--align\nStarts words and loop heads at 16-byte boundaries (larger code, sometimes\nfaster).\nexamples:\n  %c app.sl -O2 --align\n~~~ --strip\n--strip\nDrops the symbol table from the executable (ld -s).  Refused with --debug,\nand with --artifact obj, static and module, which are not linked.\nexamples:\n  %c app.sl --strip\n~~~ --small\n--small\nThe smallest executable: --strip, and the ELF headers share the code's\nsegment.  Refused with --debug.\nexamples:\n  %c hello.sl --small -o hello\n~~~ --fast-build\n--fast-build\nCompiles as fast as possible: no optimizations and no checks.  Refused\nwith -O1, -O2 and -O3, --hot-words and --check.\nexamples:\n  %c app.sl --fast-build --run\n~~~ -v --verbose\n-v [LEVEL], --verbose LEVEL, -vv ... -vvvv\nHow much the compiler says on stderr: 1, a summary and the timings (-v\nalone); 2, per function and what dead-code elimination dropped; 3, full\ndebug; 4, the optimizations' detail.  -vv to -vvvv are 2 to 4; -v N takes\nN only when it is a number; a level outside 0 to 4 is refused.\nexamples:\n  %c app.sl -v\n  %c app.sl -v 3\n  %c app.sl -vvvv --no-artifact\n~~~ --no-extern-type-check\n--no-extern-type-check\nNo check of the arguments C functions are called with (a warning when the\nstack holds fewer values than an extern takes).  Refused with --check.\nexamples:\n  %c app.sl --no-extern-type-check\n~~~ --no-stack-check\n--no-stack-check\nNo stack-effect checker: no warnings of words' and call sites' stack\neffects against their effect comments.  Refused with --check.\nexamples:\n  %c app.sl --no-stack-check\n~~~ --check-rstack\n--check-rstack\nEvery word checks that it returns with the return stack as it found it;\nthe program exits 134 naming the word otherwise.  Words that change it say\nso with an R: effect comment.  Also L2_CHECK_RSTACK=1.  --check does the\ncompile-time half of it.\nexamples:\n  %c app.sl --check-rstack --run\n~~~ --no-cache\n--no-cache\nNo build cache (the source graph and assembly cache in the temp\ndirectory): everything is compiled again and nothing is stored.\nexamples:\n  %c app.sl --no-cache\n~~~ --force\n--force\nBuilds again even when the cache has the output: compile, assemble and\nlink; implies --no-cache.\nexamples:\n  %c app.sl --force\n~~~ --check-references\n--check-references\nReports every unknown word in all definitions and macro bodies, including\nthe ones main never reaches (by default only the reached ones are\ncompiled).  --check implies it.\nexamples:\n  %c lib.sl --check-references --no-artifact\n~~~ --ct-run-main\n--ct-run-main\nBuilds the program after parsing and runs it at compile time (CT is 1 in\nit); the compiler exits with its status.  The arguments come from\n--ct-argv.  Needs --artifact exe; refused with --libc.\nexamples:\n  %c tool.sl --ct-run-main --ct-argv input.txt\n~~~ --ct-argv\n--ct-argv ARG\nAn argument of the program --ct-run-main, --script or --leak-check runs\n(repeatable, in order).  The arguments of a program --run runs go after --\ninstead.\nexamples:\n  %c tool.sl --script --ct-argv a.txt --ct-argv b.txt\n~~~ --leak-check\n--leak-check\nRuns main as native code traced with ptrace and fails on the memory\nmappings and file descriptors it leaves open, or releases without owning\nthem (as --ct-run-main; no executable is written).  Refused with --run,\n--dbg, --libc and --repl.\nexamples:\n  %c app.sl --leak-check\n  %c app.sl --leak-check --ct-argv input.txt\n~~~ --source-embed\n--source-embed\nEmbeds the expanded source in the artifact, for eval in the program to\nread (l2_source_embed).\nexamples:\n  %c app.sl --source-embed --word-table\n~~~ --no-artifact\n--no-artifact\nCompiles the source and writes no artifact.  Refused with --run and --dbg.\nexamples:\n  %c app.sl --no-artifact -W all\n~~~ --docs\n--docs [FILE]\nLists the documented words (a `#name [...] -> [...]` comment above them)\nof the stdlib, or of FILE and the files it imports, with their effect and\nplace, then their count, and exits; a file's private words (__NAME) only\nfor a --docs-query starting with __.  --docs-query filters them.\nbuild/l2docs is the interactive browser.\nexamples:\n  %c --docs\n  %c app.sl --docs\n  %c --docs --docs-query split\n~~~ --docs-query\n--docs-query QUERY\nOnly the documented words whose name or comment holds QUERY; --docs-query\nalone is --docs (the last query given counts).\nexamples:\n  %c --docs-query str_\n  %c app.sl --docs-query parse\n~~~ --script\n--script\n--no-artifact --ct-run-main: the source runs as a script; the compiler\nexits with its status.  Its arguments come from --ct-argv.\nexamples:\n  %c tool.sl --script --ct-argv input.txt\n~~~ --dump-cfg\n--dump-cfg [PATH]\nWrites each word's control flow graph as Graphviz DOT (default:\nTEMP-DIR/STEM.cfg.dot).  The next argument is PATH only when it does not\nstart with -.\nexamples:\n  %c app.sl --dump-cfg cfg.dot --no-artifact && dot -Tsvg cfg.dot > cfg.svg\n~~~ --macro-expansion-limit\n--macro-expansion-limit N\nThe deepest macro expansions may nest (default 256).\nexamples:\n  %c app.sl --macro-expansion-limit 1024\n~~~ --macro-preview\n--macro-preview\nPrints each macro expansion and rewrite as it is applied, to stderr, during\nparsing.\nexamples:\n  %c app.sl --macro-preview --no-artifact\n~~~ --preview\n--preview\nPrints the source as it is after macro expansion and compile-time\nexecution, and the compile-time code that ran.\nexamples:\n  %c app.sl --preview --no-artifact\n~~~ --macro-profile\n--macro-profile [PATH]\nPrints how often each macro expanded and how long it took, to stderr, or\nto PATH (- or stdout: stdout).  The next argument is PATH only when it does not\nstart with -.\nexamples:\n  %c app.sl --macro-profile --no-artifact\n  %c app.sl --macro-profile macros.txt\n~~~ -D\n-D NAME\nDefines NAME for `ifdef NAME ... endif` and `ifndef` (repeatable; also\n-DNAME).\nexamples:\n  %c app.sl -D DEBUG\n  %c app.sl -DLINUX -DFAST\n~~~ --check\n--check\nChecks the source without running it and writes nothing: parsing, every\ndefinition's words (as --check-references), stack effects, the return\nstack (as --check-rstack's checks) and C functions' arguments.  Errors exit\n1; warnings exit 0 unless --Werror.  Refused with -o, --emit-*, --run,\n--dbg, --ct-run-main, --script, --leak-check, --watch, --repl,\n--no-stack-check, --no-extern-type-check and --fast-build.\nexamples:\n  %c app.sl --check\n  %c app.sl --check --Werror\n  %c lib.sl --check --artifact obj\n~~~ --check-integrity\n--check-integrity\nChecks the compiler's own tables (the compile-time effects, the diagnostic\ncodes, the lints), prints ok or what is wrong, and exits.\nexamples:\n  %c --check-integrity\n~~~ -W\n-W NAME\nTurns on a warning: redefine, or a lint: self-recursion, unreachable,\nidiom, typed-effects, exit-code, main-effect, unused, unused-import; all\nturns on every one (as --lint).  Repeatable; also -WNAME.\nexamples:\n  %c app.sl -W unused -W unreachable\n  %c app.sl -W all --Werror --no-artifact\n~~~ --Werror\n--Werror\nWarnings are errors: a compile with a warning fails (exit 1).\nexamples:\n  %c app.sl --check --Werror\n~~~ --version\n--version\nPrints the compiler's version and exits.  Wins over every option but\n--help.\nexamples:\n  %c --version\n~~~ --watch\n--watch\nBuilds, then builds again each time the source or an .sl file next to it\n(or under an -I directory) changes; Ctrl-C stops.  Refused with --check and\n--repl.\nexamples:\n  %c app.sl --watch --run\n~~~ --ct-profile\n--ct-profile [PATH]\nTimes each word compile-time code runs (calls included) and prints the 50\nslowest to stderr, or to PATH (stdout: stdout).  The next argument is PATH\nonly when it does not start with - and is no .sl file.\nexamples:\n  %c app.sl --ct-profile --no-artifact\n~~~ --ct-break\n--ct-break NAME\nEach time compile-time code runs NAME, prints the stack and the calls\n(repeatable).\nexamples:\n  %c app.sl --ct-break my-macro-helper --no-artifact\n~~~ --ct-time-limit\n--ct-time-limit SECONDS\nThe CPU time compile-time code may take (default 60; 0: no limit): the\nprograms it starts and the parse of text it compiles do not count.  At\nthe limit, the error names the word running and the words that called it.\nexamples:\n  %c gen.sl --ct-time-limit 0\n~~~ --ct-memory-limit\n--ct-memory-limit MB\nThe memory parsing and compile-time code may use (default 8192; 0: no\nlimit).\nexamples:\n  %c gen.sl --ct-memory-limit 16384\n~~~ --max-expansions\n--max-expansions N\nThe macro expansions a compile may do in all (default 1000000).\nexamples:\n  %c dsl.sl --max-expansions 5000000\n~~~ --ct-max-depth\n--ct-max-depth N\nHow deep compile-time calls may nest (default 1000).\nexamples:\n  %c ctheavy.sl --ct-max-depth 10000\n~~~ --explain\n--explain CODE\nPrints what a diagnostic code (as in error[CODE]) means and how to fix it,\nand exits; an unknown code names the closest one.\nexamples:\n  %c --explain reference-unknown\n~~~ --diagnostics-format\n--diagnostics-format {text,json,sarif}\nHow errors and warnings are reported on stderr: text (the default); json,\none object per line, with fix-its; sarif, one SARIF 2.1.0 log at exit.\nexamples:\n  %c app.sl --check --diagnostics-format json\n~~~ --error-limit\n--error-limit N\nStops after N errors (default 20).\nexamples:\n  %c app.sl --check --error-limit 100\n~~~ --lint\n--lint\nTurns on every warning and lint (as -W all): self-recursion, unreachable,\nidiom, typed-effects, exit-code, main-effect, unused, unused-import.\nexamples:\n  %c app.sl --lint --no-artifact\n~~~ --library-dce\n--library-dce\nA library holds only the words its preserve words reach (all its words by\ndefault).  Needs --artifact shared, static, obj or module.\nexamples:\n  %c lib.sl --artifact shared --library-dce\n~~~ --extern-runtime\n--extern-runtime\nA library's runtime labels (the stacks, print_buf, ...) are the program's\nthat links it (extern), not its own, so a program and its L2 libraries\nshare one runtime.  Needs --artifact shared, static, obj or module.\nexamples:\n  %c plugin.sl --artifact obj --extern-runtime\n"
 end
 # END OPTION HELP
 
@@ -71699,13 +71161,12 @@ endif
     "                      on the stack stay between inputs (:help in it)" say
     "  --watch             build, then build again each time a .sl file under the" say
     "                      source's directory or an -I directory changes" say
-    "  --backend NAME      native (the default), nasm or keystone; L2_BACKEND" say
+    "  --backend NAME      native (the default) or nasm; L2_BACKEND" say
     "                      when not given.  native: l2s's own assembler (l2c's" say
     "                      native encoder) writes a static executable itself, any" say
     "                      other build an object that ld or ar takes; what it" say
     "                      cannot assemble goes to nasm (with a line saying why" say
     "                      when native was asked for)" say
-    "                      (keystone always does: l2s has no keystone encoder)" say
     "  --hot-words FILE    the words FILE lists (one per line; l2prof --hot" say
     "                      writes it) are inlined at their calls when up to 32" say
     "                      ops, as words called with a constant at -O2" say

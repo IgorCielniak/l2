@@ -26,9 +26,8 @@
 #
 # What differs from test.py: a failure's diff is a line diff of this
 # program's own (not difflib's), regular expressions are regex.sl's (the
-# corpus's are in the syntax both read), a library named in "requires"
-# (keystone) is looked for as a file (requirement-met?), not as a Python
-# module, and a program's output is read until it ends, not
+# corpus's are in the syntax both read), a library named in "requires" is
+# looked for as a file (requirement-met?), not as a Python module, and a program's output is read until it ends, not
 # until every process that inherited it closes it.
 
 import stdlib.sl
@@ -299,8 +298,6 @@ global g_verbose
 global g_jobs
 global g_color
 global g_durations          # --durations N: the N slowest cases are listed
-global g_ks                 # libkeystone.so, or 0
-global g_ksn
 global g_base_env           # the environment, a string list of "NAME=value"
 global g_rstack_env         # L2_CHECK_RSTACK is set
 
@@ -1860,7 +1857,7 @@ end
 
 #case-env [* | c] -> [* | env]
 # The environment of the case's commands: this program's, the case's
-# "env", and L2_KEYSTONE_PATH when it is not set and keystone was found.
+# "env".
 word case-env
     with c in
         g_base_env @
@@ -1869,9 +1866,6 @@ word case-env
             with i in
                 c @ Case.env@ i @ strlist_get c @ Case.env@ i @ 1 + strlist_get env-set
             end
-        end
-        dup "L2_KEYSTONE_PATH" env-get nip nip not g_ks @ and if
-            "L2_KEYSTONE_PATH" g_ks @ g_ksn @ env-set
         end
     end
 end
@@ -2411,8 +2405,7 @@ global g_requirements       # string list: a requirement's name, "1" or "0" (whe
 
 #requirement-met? [*, name | namen] -> [* | flag]
 # Whether the library a case requires is there: libNAME.a or libNAME.so in
-# the root's tools/vendor, the file $L2_KEYSTONE_PATH names (for keystone),
-# or libNAME.so in the system's library directories.  The answer is kept.
+# the root's tools/vendor, or libNAME.so in the system's library directories.  The answer is kept.
 word requirement-met?
     with m mn in
         g_requirements @ 0 == if strlist_new g_requirements! end
@@ -2428,9 +2421,6 @@ word requirement-met?
         with ln lnn in
             g_root @ g_rootn @ "tools/vendor" path_join ln @ lnn @ ".a" str_cat path_join exists or
             g_root @ g_rootn @ "tools/vendor" path_join ln @ lnn @ ".so" str_cat path_join exists or
-            m @ mn @ "keystone" streq if
-                g_base_env @ "L2_KEYSTONE_PATH" env-get if exists else 2drop 0 end or
-            end
             "/usr/lib/x86_64-linux-gnu" ln @ lnn @ ".so" str_cat path_join exists or
             "/usr/lib64" ln @ lnn @ ".so" str_cat path_join exists or
             "/usr/lib" ln @ lnn @ ".so" str_cat path_join exists or
@@ -2988,7 +2978,7 @@ end
 
 #setup [*] -> [*]
 # Everything the options imply: the build directory, the compiler, the
-# environment, keystone, the number of jobs and colors.
+# environment, the number of jobs and colors.
 word setup
     g_build @ g_buildn @ g_root @ g_rootn @ "build" path_join streq g_build_default!
     g_build @ g_buildn @ g_root @ g_rootn @ under? if
@@ -3022,9 +3012,6 @@ word setup
         end
     end
     "L2_CHECK_RSTACK" env-flag g_rstack_env!
-    g_root @ g_rootn @ "tools/vendor/libkeystone.so" path_join 2dup exists if
-        g_ksn! g_ks!
-    else 2drop end
     g_jobs @ 0 == if cpu_count g_jobs! end
     1 isatty g_base_env @ "NO_COLOR" env-get nip nip not and g_color!
 end

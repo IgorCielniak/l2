@@ -70,9 +70,7 @@ A compile goes through these steps (`-v 1` prints the steps' times and counts):
    table) and writes the ELF file itself; programs that call C functions, and
    libraries, are written as an object that `ld` or `ar` takes. What the own
    assembler cannot take goes to `nasm`, with a line saying why when native was
-   asked for. `--backend nasm` uses `nasm` and `ld`; `--backend keystone` encodes
-   with keystone (`tools/vendor/libkeystone.a`, built by `./build.sh`).
-   `L2_BACKEND` sets the default. The assembly is also written to
+   asked for. `--backend nasm` uses `nasm` and `ld`. `L2_BACKEND` sets the default. The assembly is also written to
    `<temp-dir>/STEM.asm` (`--emit-asm` stops there).
 7. **Output.** `-o`, `--artifact exe|shared|static|obj|module`, `--c-abi`,
    `--run`, `--ct-run-main`, `--script`, `--leak-check`, `--debug` (DWARF written as
@@ -204,15 +202,15 @@ lists, maps, tokens, `emit`, the parser, the definitions and macros as values,
 control frames, rewrites, language packs, events; see
 [docs/compile_time_reference.txt](../docs/compile_time_reference.txt)). `:asm`
 words (and `syscall`) run natively: assembled the first time they run into memory
-of l2s's own, by the own assembler (keystone, when `tools/vendor/libkeystone.a` is
-there, and `nasm` take what it rejects).
+of l2s's own, by the own assembler (an instruction it rejects is an error naming
+it).
 
 C functions (`extern`) run at compile time too. l2s has no C library: its memory is
 a memfd, and a helper process linked with libc and libm maps it at the same address,
 finds the function with `dlsym` and runs the call l2s assembles. The helper is built
 the first time it is needed and kept in l2s's cache directory
-(`$XDG_CACHE_HOME/l2s`, else `~/.cache/l2s`), named by a hash of its source and of
-the keystone linked. A callback given to a C function runs its word on the stacks C
+(`$XDG_CACHE_HOME/l2s`, else `~/.cache/l2s`), named by a hash of its source. A
+callback given to a C function runs its word on the stacks C
 called it with.
 
 A fault in compile-time code is an error, not a crash, at the op that faulted with
@@ -276,7 +274,7 @@ compiler under test (`L2C`, else `selfhost/l2s`) and its libraries.
 `build/l2matrix` (`make matrix`, `tools/matrix.sl`) is the gate: it builds l2s and
 its library, runs the corpus through `selfhost/l2s` in each of its modes (the
 default, `-O0`, `-O2`, `-O3`, `--ct-run-main`, `--script`, `--leak-check` and `-O3
---leak-check`, the return-stack check, and the nasm and keystone backends), and
+--leak-check`, the return-stack check, and the nasm backend), and
 every L2 suite. A build that is missing fails there instead of
 skipping.
 

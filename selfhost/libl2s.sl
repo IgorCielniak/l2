@@ -957,7 +957,7 @@ end
 # function's address (dlsym), 2 code calling one run on the stacks at y
 # and z (the data stack's top it leaves), the VM's lock let go while it
 # runs, as for a native call (a callback C calls runs the word: its stub
-# takes the lock); keystone (3) is not here.
+# takes the lock).
 word lib-helper
     with op x y z in
         op @ 1 == if x @ c-dlsym ret end
@@ -1873,7 +1873,7 @@ word libjit
 end
 
 #libksasm [*, src, out-buf | out-len] -> [* | status]
-# l2_ks_assemble's, with l2s's own assembler (no keystone): the text (a C
+# l2_ks_assemble's, with l2s's own assembler: the text (a C
 # string) assembled at address 0, its bytes in a buffer from the host's
 # malloc, which the caller frees with free() (status 0; -1: it cannot be
 # assembled, or there is no libc, the reason on stderr).
@@ -1897,7 +1897,7 @@ word libksasm
                 len @ if break end
                 dest @ hfree
                 # (no bytes and no reason: a text of no instructions, an
-                # error as libl2c's, whose keystone gives no bytes)
+                # error)
                 oa-why @ dup if dup strlen else drop "no instructions" end
                 2dup "out of room for the code" s= room @ 0x40000000 < and not if
                     ct-tb-n @
@@ -1912,8 +1912,8 @@ word libksasm
                 oa-free
                 room room @ 2 * !
             again
-            # (the text's bytes alone, as keystone's, when there is no data
-            # or bss; else the three, the padding between them zeros)
+            # (the text's bytes alone when there is no data or bss; else
+            # the three, the padding between them zeros)
             oa-db 8 + @ oa-bssn @ or 0 == if len oa-tend @ ! end
             len @ mal @ c-call1
             dup 0 == if drop dest @ hfree oa-free -1 ret end
@@ -2762,7 +2762,7 @@ l2_invoke_trampoline:
     pop rbx
     ret
 
-; (the own assembler's, always there: keystone is not needed)
+; (the own assembler's, always there)
 global l2_ks_available:function
 l2_ks_available:
     mov eax, 1

@@ -8,11 +8,6 @@
 #   ./bin/test        # then the whole test suite
 #
 # Each step runs only when its inputs changed (with -f, always):
-# - tools/vendor/libkeystone.a, when it is missing (not with -f: it takes
-#   minutes): tools/build_keystone_static.sh fetches keystone and builds
-#   it (git, a C++ compiler and python3 or cmake and ninja); l2s's
-#   compile-time helper links it, and the tests of the keystone backend
-#   need it;
 # - selfhost/l2s, when it is missing or older than its sources
 #   (selfhost/l2s.sl, l2s_ssa.sl, l2s_ssa_c.sl, libl2s.sl), the stdlib or the
 #   seed: tools/bootstrap_l2s.sh builds it to its fixed point (the seed,
@@ -54,16 +49,6 @@ newer() {
     done
     return 1
 }
-
-if [[ ! -f tools/vendor/libkeystone.a ]]; then
-    echo "[build] tools/vendor/libkeystone.a: fetching and building keystone (once)"
-    if ! bash tools/build_keystone_static.sh; then
-        echo "build.sh: building keystone failed (tools/build_keystone_static.sh needs git, network access, a C++ compiler and python3)" >&2
-        exit 1
-    fi
-    # (l2s's helper is linked with it: everything built again)
-    FORCE=1
-fi
 
 if newer selfhost/l2s selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl \
         selfhost/libl2s.sl stdlib/*.sl selfhost/seed/l2s; then

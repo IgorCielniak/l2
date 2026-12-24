@@ -930,7 +930,7 @@ unwinds with.
 | `--fast-build` | nothing: the fastest compile, no optimization, no stack-effect checks |
 | `-O0` | no optimization, but small `:asm` words are inlined and the checks run |
 | `-O1` (default) | constant folding, peephole rules, short constant loops unrolled, the stack cache, small words inlined |
-| `-O2` | as `-O1`, with larger words inlined |
+| `-O2` | as `-O1`, with larger words inlined, and copies of words for the quotations they are called with |
 | `-O3` | as `-O2`, with each word compiled through an SSA form: values in registers across the whole word, and words called with their arguments in registers |
 
 `l2 build --release` and `l2 run --release` build with `-O3`. A program that

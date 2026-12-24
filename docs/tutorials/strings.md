@@ -1,0 +1,505 @@
+# Strings and text
+
+This tutorial builds `invoice`, a program that reads lines such as
+`Coffee beans ; 3 ; 12.50` and prints an aligned table with sums. You will cut
+text into pieces, turn text into numbers and back, build new strings, and line
+up columns, also for names that are not ASCII.
+
+The whole program is
+[examples/tutorials/invoice.sl](../../examples/tutorials/invoice.sl). Read
+[control_flow.md](control_flow.md) first if `let` is new to you.
+
+## A string is two cells
+
+A string is an address and a length, with the length on top: `[*, addr | len]`.
+The bytes can be anywhere in memory. A `let` name with the kind `str` holds
+both cells. `s` pushes the two, `s.ptr` the address and `s.len` the length:
+
+```l2
+import stdlib.sl
+
+word main
+  "invoice" let s:str in
+    s puts
+    s.len puti cr
+    s.ptr 2 + 5 puts           # five bytes from index 2
+  end
+  0
+end
+```
+
+```output
+invoice
+7
+voice
+```
+
+The last line made a string without copying anything. A part of a string is
+just another address and length into the same bytes. Such a part is called a
+*view*. It is valid as long as the string it points into.
+
+## Who frees a string
+
+Some words give you a view and some give you a new string on the heap. You free
+the new ones, with `str_free` (`[*, addr | len] -> [*]`):
+
+| You got it from | Free it? |
+|---|---|
+| a literal, `"text"` | no: it is part of the program |
+| `trim`, `str_cut`, `split`, `strlist_get`, a slice | no: a view of another string |
+| `str_copy`, `str_cat`, `replace`, `to_upper`, `join`, `sprintf`, `strbuf_detach`, `file_read` | yes, `str_free` |
+| `int>str`, `int>hex`, `int>base` | no: a buffer the next of these calls overwrites |
+
+The last row is a trap. Print or copy the text before the next call:
+
+```l2
+import stdlib.sl
+import str.sl
+
+word main
+  12 int>str 345 int>str       # two views of one buffer
+  puts puts                    # 345, then 34
+  12 int>str str_copy          # a copy of your own
+  345 int>str puts
+  2dup puts str_free
+  0
+end
+```
+
+```output
+345
+34
+345
+12
+```
+
+## Cutting a line
+
+A line of the input has three fields with `;` between them. `str_cut`
+(`[*, addr, len | byte] -> [*, head, head_len, tail, tail_len | found]`) cuts a
+string at the first such byte. When the byte is not there, the head is the whole
+string, the tail is empty and `found` is 0. `trim` drops the white space at both
+ends. All of these are views:
+
+```l2
+import stdlib.sl
+import str.sl
+
+word main
+  "Coffee beans ; 3 ; 12.50"
+  ';' str_cut drop ';' str_cut drop
+  let name:str quantity:str price:str in
+    "[" write_buf name trim write_buf "]" puts
+    "[" write_buf quantity trim write_buf "]" puts
+    "[" write_buf price trim write_buf "]" puts
+  end
+  0
+end
+```
+
+```output
+[Coffee beans]
+[3]
+[12.50]
+```
+
+When the number of fields is not known, `split_char` (by a byte) and `split` (by
+a string) return a *string list*. `strlist_foreach BODY end` runs its body with each string on
+the stack. The list holds views, so `strlist_free` frees the list and not the text. `join` puts a list
+together again, as a new string:
+
+```l2
+import stdlib.sl
+import str.sl
+
+word main
+  "red,green,,blue" ',' split_char
+  let parts in
+    parts strlist_len puti " parts" puts
+    parts strlist_foreach "<" write_buf write_buf "> " write_buf end cr
+    parts "+" join 2dup puts str_free
+    parts strlist_free
+  end
+  0
+end
+```
+
+```output
+4 parts
+<red> <green> <> <blue> 
+red+green++blue
+```
+
+`split_ws` splits at runs of white space and gives no empty parts.
+
+## Searching
+
+| Word | Effect |
+|---|---|
+| `index_of`, `last_index_of` | `[*, addr, len, sub \| sub_len] -> [* \| index]`, -1 when absent |
+| `index_of_byte` | `[*, addr, len \| byte] -> [* \| index]` |
+| `contains?`, `starts_with?`, `ends_with?` | `[*, addr, len, sub \| sub_len] -> [* \| flag]` |
+| `strip_prefix`, `strip_suffix` | `[*, addr, len, part \| part_len] -> [*, addr, len \| found]` |
+| `streq`, `streq_ci` | `[*, a, alen, b \| blen] -> [* \| flag]`; `_ci` ignores ASCII case |
+
+```l2
+import stdlib.sl
+import str.sl
+
+word main
+  "key = value" "=" index_of puti cr
+  "banana" "an" last_index_of puti cr
+  "notes.txt" ".txt" strip_suffix puti " " write_buf puts
+  "Total" "TOTAL" streq_ci puti cr
+  0
+end
+```
+
+```output
+4
+3
+1 notes
+1
+```
+
+## From text to numbers
+
+`parse_int` is `[*, addr | len] -> [*, value | ok]`. The flag is on top, so test it
+first. It wants the number and nothing else: `trim` before it.
+
+Prices such as `12.50` are not whole numbers. Money should not be a floating
+point number either, because sums would be off. `invoice` counts in hundredths:
+
+```l2
+import stdlib.sl
+import str.sl
+
+#parse-cents [*, addr | len] -> [*, cents | ok]
+# "12.50", "12.5" or "12" in hundredths: 1250, 1250, 1200.
+word parse-cents
+  2dup '-' index_of_byte 0 >= if 2drop 0 0 ret end
+  '.' str_cut drop                # the text before and after the point
+  let units:str dec:str in
+    units parse_int not if 0 ret end
+    100 *
+    dec.len match
+      [0] => 0
+      [1] => dec parse_int not if 2drop 0 0 ret end 10 *
+      [2] => dec parse_int not if 2drop 0 0 ret end
+      [_] => drop 0 0 ret
+    end
+    + 1
+  end
+end
+
+#show [*, addr | len] -> [*]
+word show
+  parse-cents if puti cr else drop "no price" puts end
+end
+
+word main
+  "12.50" show
+  "12.5" show
+  "12" show
+  "0.999" show
+  "abc" show
+  0
+end
+```
+
+```output
+1250
+1250
+1200
+no price
+no price
+```
+
+`parse_base` reads digits in another base, and `parse_int` itself knows `0x`,
+`0b` and `0o`.
+
+## Building strings
+
+A `strbuf` is a buffer that grows. The append words take it and give it back, so
+the calls chain. `strbuf_detach` ends the building: it frees the buffer and
+leaves its text as a string of your own:
+
+```l2
+import stdlib.sl
+import strbuf.sl
+
+#cents>str [* | cents] -> [*, addr | len]
+# 1250 is "12.50" (a new string).
+word cents>str
+  let n in 16 strbuf_new n 2 strbuf_append_fixed strbuf_detach end
+end
+
+word main
+  1250 cents>str 2dup puts str_free
+  -5 cents>str 2dup puts str_free
+  32 strbuf_new
+  "total: " strbuf_append
+  42 strbuf_append_int
+  '!' strbuf_append_char
+  dup strbuf_str puts             # a view of what is there so far
+  dup strbuf_len puti cr
+  strbuf_free
+  0
+end
+```
+
+```output
+12.50
+-0.05
+total: 42!
+10
+```
+
+`strbuf_append_fixed` (`[*, sb, n | decimals] -> [* | sb]`) writes a whole number of
+hundredths, thousandths and so on with its point. Use a view from `strbuf_str`
+before the next append: the buffer may move when it grows.
+
+For one join of two strings, `str_cat` is enough. In a loop it copies the whole
+text each time. Use a `strbuf` there.
+
+## Formatting with `printf`
+
+`fmt.sl` has `printf`. The arguments come first, in order, and the format last.
+A `%s` takes the two cells of a string, every other placeholder one cell. A
+number after the `%` is the width, and `-` aligns left:
+
+```l2
+import stdlib.sl
+import fmt.sl
+
+word main
+  "item" "qty" "%-10s|%5s\n" printf
+  "Tea" 10 "%-10s|%5d\n" printf
+  255 255 "%x %08b\n" printf
+  "id" 7 "%s-%03d" sprintf 2dup puts str_free
+  0
+end
+```
+
+```output
+item      |  qty
+Tea       |   10
+ff 11111111
+id-007
+```
+
+`sprintf` makes a new string, `strbuf_printf` appends to a strbuf, and `eprintf`
+writes to stderr. Nothing counts the arguments for you: with too few, `printf`
+takes the cells below them. The header of `stdlib/fmt.sl` lists the placeholders.
+
+## Columns and UTF-8
+
+Text is UTF-8, so one character can be several bytes. The width in `printf`'s
+`%-16s` counts bytes, and the table would be crooked after `Crème brûlée`. `unicode.sl` has
+`str_width`: the number of columns a terminal gives the text. Japanese
+characters take two columns each:
+
+```l2
+import stdlib.sl
+import str.sl
+import unicode.sl
+
+#measure [*, addr | len] -> [*]
+word measure
+  let s:str in
+    s.len puti " bytes, " write_buf
+    s utf8_count puti " characters, " write_buf
+    s str_width puti " columns" puts
+  end
+end
+
+word main
+  "Tea" measure
+  "Crème" measure
+  "日本茶" measure
+  0
+end
+```
+
+```output
+3 bytes, 3 characters, 3 columns
+6 bytes, 5 characters, 5 columns
+9 bytes, 3 characters, 6 columns
+```
+
+`invoice` pads the names by itself. A name that is too long is cut with
+`utf8_truncate` (`[*, addr, len | max] -> [*, addr | len]`), which keeps at most
+`max` bytes and never cuts a character in half:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/invoice.sl)
+#put-name [*, addr | len] -> [*]
+# The name in NAME_WIDTH columns, cut with "..." when it is longer.
+word put-name
+  let name:str in
+    name str_width NAME_WIDTH <= if
+      name write_buf
+      NAME_WIDTH name str_width - spaces
+    else
+      name NAME_WIDTH 3 - utf8_truncate 2dup write_buf "..." write_buf
+      str_width NAME_WIDTH 3 - swap - spaces
+    end
+  end
+end
+```
+
+To walk over the characters, `utf8_next` (`[*, addr | len] -> [*, addr, len | cp]`)
+takes one code point off the front of the string:
+
+```l2
+import stdlib.sl
+import str.sl
+
+word main
+  "aé☺"
+  while dup 0 > do utf8_next puti 32 putc end
+  2drop cr
+  0
+end
+```
+
+```output
+97 233 9786 
+```
+
+What a reader calls one character can be several code points: a flag, or an
+emoji of a family. `grapheme_next` and `grapheme_count` of `unicode.sl` know
+these.
+
+## Changing text
+
+`replace`, `to_upper` and `to_lower` give a new string. `to_upper!` and
+`to_lower!` change the bytes in place. Never use them on a literal: equal
+literals share their bytes:
+
+```l2
+import stdlib.sl
+import str.sl
+
+word main
+  "a-b-c" "-" " + " replace 2dup puts str_free
+  "Total" str_copy to_upper! 2dup puts str_free
+  "ab" 3 str_repeat 2dup puts str_free
+  "7" 3 '0' pad_left 2dup puts str_free
+  0
+end
+```
+
+```output
+a + b + c
+TOTAL
+ababab
+007
+```
+
+## The whole program
+
+Each line becomes a row, or a message on stderr. `item` returns early at the
+first thing that is wrong:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/invoice.sl)
+#item [*, addr | len] -> [*]
+# One line of the input: its row, or why it is bad.
+word item
+  ';' str_cut drop ';' str_cut drop
+  let name:str quantity:str price:str in
+    quantity trim parse_int not if drop "bad quantity" bad-line ret end
+    price trim parse-cents not if 2drop "bad price" bad-line ret end
+    let n cents in
+      name trim n cents put-row
+      n cents * total+!
+    end
+  end
+end
+```
+
+```bash
+l2 run examples/tutorials/invoice.sl < examples/tutorials/invoice.stdin; echo "exit $?"
+```
+
+```text
+item              qty     price         sum
+-------------------------------------------
+Coffee beans        3     12.50       37.50
+Tea, green         10      4.20       42.00
+Crème brûlée        2      6.00       12.00
+日本茶              1     18.75       18.75
+Extra large m...    1     24.99       24.99
+line 8: bad quantity
+line 9: bad price
+-------------------------------------------
+total                                135.24
+exit 1
+```
+
+## Exercises
+
+1. Write `initials` (`[*, addr | len] -> [*, addr | len]`): the first letter of each
+   word in upper case, as a new string. `"ada king lovelace"` gives `AKL`.
+2. Write `palindrome?` (`[*, addr | len] -> [* | flag]`): whether the letters read
+   the same backwards, ignoring case and anything that is not a letter or digit.
+
+### Solutions
+
+```l2
+import stdlib.sl
+import str.sl
+import strbuf.sl
+
+#initials [*, addr | len] -> [*, addr | len]
+word initials
+  split_ws 8 strbuf_new
+  let words sb in
+    words strlist_foreach
+      drop c@ char_upper sb swap strbuf_append_char sb!
+    end
+    words strlist_free
+    sb strbuf_detach
+  end
+end
+
+#palindrome? [*, addr | len] -> [* | flag]
+word palindrome?
+  let s:str in
+    0 s.len 1 -
+    let i j in
+      while i j < do
+        s.ptr i + c@ s.ptr j + c@
+        let a b in
+          a is_alnum? not if i 1 + i! continue end
+          b is_alnum? not if j 1 - j! continue end
+          a char_lower b char_lower != if 0 ret end
+        end
+        i 1 + i!
+        j 1 - j!
+      end
+    end
+    1
+  end
+end
+
+word main
+  "ada king lovelace" initials 2dup puts str_free
+  "Never odd or even." palindrome? puti cr
+  "Not this one" palindrome? puti cr
+  0
+end
+```
+
+```output
+AKL
+1
+0
+```
+
+## Next steps
+
+- [containers.md](containers.md): keep what you read in arrays, maps and queues.
+- [data.md](data.md): structs, JSON and regular expressions.
+- [The reference](../reference.md#strings) lists the string words.

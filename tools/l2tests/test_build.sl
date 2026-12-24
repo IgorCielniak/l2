@@ -1,0 +1,441 @@
+# stdlib/build.sl, the build API: compilations run by the compiler under
+# test (or a stand-in script) in child processes, their results as records
+# (the status, the artifact, the diagnostics from --diagnostics-format
+# json, the times from --time-report-format json), compilation-run-all's
+# runs at once printed in the order the compilations were added, and
+# failures reported.  Each test works in its scratch directory; most call
+# the API in the test's own process.
+#
+#   tools/l2tests/run.sh tools/l2tests/test_build.sl
+
+import ./tools_support.sl
+import build.sl
+
+#comp-in [*, file | file_len] -> [* | c]
+# A compilation of the file, in the scratch directory, by the compiler
+# under test.
+word comp-in
+    let a n in
+        compilation-new compiler-path compilation-compiler scratch compilation-cwd
+        a n compilation-add-file
+    end
+end
+
+#fake-compiler [*] -> [*]
+# Writes fakec, a stand-in compiler that writes, for the output (-o) NAME,
+# a warning record "from NAME" and a plain line on stderr, the artifact
+# line on stdout, and a time report of 2.5 ms; slow waits until fast has
+# started (it fails after 5 s), bad exits with 1.
+word fake-compiler
+    "fakec" "#!/bin/sh
+out=; rep=
+while [ $# -gt 0 ]; do
+    case \"$1\" in -o) out=$2; shift;; --time-report) rep=$2; shift;; esac
+    shift
+done
+[ -n \"$rep\" ] && echo '{\"total_ms\": 2.5, \"phases\": {}}' > \"$rep\"
+case \"$out\" in
+slow) i=0
+    while [ ! -e fast.started ] && [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done
+    [ -e fast.started ] || { echo 'fast never started' >&2; exit 3; } ;;
+fast) touch fast.started ;;
+esac
+echo \"{\\\"severity\\\":\\\"warning\\\",\\\"code\\\":\\\"w-$out\\\",\\\"message\\\":\\\"from $out\\\",\\\"path\\\":\\\"$out.sl\\\",\\\"line\\\":2,\\\"column\\\":5,\\\"length\\\":3,\\\"notes\\\":[\\\"n1\\\"],\\\"helps\\\":[\\\"h1\\\",\\\"h2\\\"],\\\"fixes\\\":[]}\" >&2
+echo \"plain $out\" >&2
+echo \"[info] built $out\"
+[ \"$out\" = bad ] && exit 1
+exit 0
+" write-scratch 493 chmod ignore
+end
+
+#diag-line [* | d] -> [*, addr | len]
+# The record's fields, a line (a new string): SEVERITY CODE PATH:LINE:COL
+# LENGTH notes helps MESSAGE.
+word diag-line
+    let d in
+        128 strbuf_new
+        d diagnostic-severity strbuf_append " " strbuf_append
+        d diagnostic-code strbuf_append " " strbuf_append
+        d diagnostic-path path_base strbuf_append ":" strbuf_append
+        d diagnostic-line strbuf_append_int ":" strbuf_append
+        d diagnostic-column strbuf_append_int " " strbuf_append
+        d diagnostic-length strbuf_append_int " " strbuf_append
+        d diagnostic-notes strlist_len strbuf_append_int " " strbuf_append
+        d diagnostic-helps strlist_len strbuf_append_int " " strbuf_append
+        d diagnostic-message strbuf_append 10 strbuf_append_char
+        strbuf_detach
+    end
+end
+
+#diag-lines [* | c] -> [*, addr | len]
+# diag-line of each of the compilation's records (a new string).
+word diag-lines
+    let c in
+        "" c compilation-diagnostic-count for i in c i compilation-diagnostic diag-line str_cat end
+    end
+end
+
+test "diagnostics as records, the artifact and the times"
+    "w.sl" "import stdlib.sl\nword main 7 puti cr 0 end\nword unused dup drop end\n" write-scratch 2drop
+    "w.sl" comp-in "w" compilation-output "-W all --no-cache" compilation-flags
+    let c in
+        c compilation-run 0 assert=
+        c compilation-ok? assert-true
+        c compilation-artifact-path "w" scratch-path assert-str=
+        c compilation-warnings 2 assert=
+        c compilation-errors 0 assert=
+        c diag-lines
+        "warning warning-idiom w.sl:3:13 3 0 0 `dup drop` does nothing\nwarning warning-unused w.sl:3:1 4 0 0 'unused' is never used\n"
+        assert-str=
+        c 0 compilation-diagnostic diagnostic-path "w.sl" scratch-path assert-str=
+        c compilation-log "" assert-str=
+        c compilation-compile-us 0 assert>
+        c compilation-ms 0 assert>=
+        c compilation-time-report json_parse
+        let j in
+            j "total_ms" json_get json_type JSON_NUMBER assert=
+            j "phases" json_get json_type JSON_OBJECT assert=
+            j json_free
+        end
+        "w" exe-out "7\n" assert-str=
+        # (run again: the results are the new run's)
+        c compilation-run 0 assert=
+        c compilation-diagnostic-count 2 assert=
+        c compilation-free
+    end
+end
+
+test "a failed compilation and its records"
+    "bad.sl" "import stdlib.sl\nword main 1 puti\nword foo dup end\n" write-scratch 2drop
+    "bad.sl" comp-in "bad" compilation-output
+    let c in
+        c compilation-run 1 assert=
+        c compilation-ok? assert-false
+        c compilation-errors 1 assert=
+        c compilation-artifact-path "" assert-str=
+        c 0 compilation-diagnostic
+        let d in
+            d diagnostic-error? assert-true
+            d diagnostic-code "parser-nested-definition" assert-str=
+            d diagnostic-line 3 assert=
+            d diagnostic-column 1 assert=
+            d diagnostic-notes 0 strlist_get "while parsing definition 'main'" assert-str=
+            d diagnostic-text "error[parser-nested-definition]: " assert-starts-with
+            d diagnostic-text "\n  --> " "bad.sl" scratch-path str_cat ":3:1\n  = note: while parsing definition 'main'\n" str_cat assert-ends-with
+        end
+        c compilation-free
+    end
+    # (nothing to compile; a compiler that is not there)
+    compilation-new
+    let c in
+        c compilation-run 2 assert=
+        c compilation-log "no source file\n" assert-str=
+        c compilation-free
+    end
+    "bad.sl" comp-in "/nonexistent/l2s" compilation-compiler
+    let c in
+        c compilation-run 127 assert=
+        c compilation-free
+    end
+end
+
+test "files and source text compiled together"
+    "lib.sl" "word helper 42 end\n" write-scratch 2drop
+    "m.sl" "import stdlib.sl\nword main helper puti cr extra puti cr 0 end\n" write-scratch 2drop
+    "m.sl" comp-in "lib.sl" compilation-add-file
+    "word extra 5 end\n" compilation-add-source
+    "two" compilation-output 2 compilation-opt "-D X" compilation-flags
+    let c in
+        c Compilation.temps@ 0 strlist_get str_copy
+        let ta tn in
+            ta tn exists? assert-true
+            c compilation-run 0 assert=
+            "two" exe-out "42\n5\n" assert-str=
+            c compilation-free
+            ta tn exists? assert-false
+        end
+    end
+end
+
+#order-prog [*] -> [*]
+# Writes and builds ord, which runs fakec on slow, fast, bad and nothing
+# (no file) at once (-j 4 on its command line) and prints the number that
+# failed and each one's status, artifact and record.
+word order-prog
+    "ord.sl" "import stdlib.sl
+import build.sl
+#one [*, list, name | name_len] -> [* | list]
+word one
+    let list a n in
+        compilation-new \"./fakec\" compilation-compiler a n compilation-output
+        \"x.sl\" compilation-add-file list swap da_push
+    end
+end
+word main
+    8 da_new \"slow\" one \"fast\" one \"bad\" one compilation-new da_push
+    let list in
+        list build-jobs compilation-run-all \"failed \" write_buf puti cr
+        list da_len for i in
+            list i da_get
+            let c in
+                c compilation-status puti 32 putc c compilation-artifact-path path_base write_buf 32 putc
+                c compilation-compile-us puti 32 putc
+                c compilation-diagnostic-count if c 0 compilation-diagnostic diagnostic-message write_buf end cr
+                c compilation-free
+            end
+        end
+        list da_free
+    end
+    0
+end
+" write-scratch 2drop
+    "x.sl" "" write-scratch 2drop
+    "ord.sl --no-cache -o ord" comp ok
+end
+
+test "compilation-run-all: at once, printed in order"
+    fake-compiler
+    order-prog
+    "ord" prog "-j" cmd_arg "4" cmd_arg run
+    code 0 assert=
+    out "failed 2\n0 slow 2500 from slow\n0 fast 2500 from fast\n1 bad 2500 from bad\n2  0 \n" assert-str=
+    err
+    "warning[w-slow]: from slow\n  --> slow.sl:2:5\n  = note: n1\n  = help: h1\n  = help: h2\nplain slow\n"
+    "warning[w-fast]: from fast\n  --> fast.sl:2:5\n  = note: n1\n  = help: h1\n  = help: h2\nplain fast\n" str_cat
+    "warning[w-bad]: from bad\n  --> bad.sl:2:5\n  = note: n1\n  = help: h1\n  = help: h2\nplain bad\nbuild: bad failed (status 1)\n" str_cat
+    "no source file\nbuild: compilation failed (status 2)\n" str_cat
+    assert-str=
+end
+
+test "compilation-run-all: one at a time, the same output"
+    fake-compiler
+    order-prog
+    # (fast first, so slow finds it started)
+    "fast.started" "" write-scratch 2drop
+    "ord" prog "-j1" cmd_arg run
+    code 0 assert=
+    out "failed 2\n0 slow 2500 from slow\n0 fast 2500 from fast\n1 bad 2500 from bad\n2  0 \n" assert-str=
+    err "from slow" index_of err "from fast" index_of assert<
+end
+
+#sl-of [*, text | text_len] -> [* | sl]
+# The words of the text (split at spaces), a string list of copies.
+word sl-of
+    split_ws
+    let sl in
+        strlist_new
+        sl strlist_len for i in sl i strlist_get str_copy strlist_push end
+        sl strlist_free
+    end
+end
+
+#paths [*, names | names_len] -> [* | sl]
+# The scratch paths of the names (split at spaces), a string list.
+word paths
+    split_ws
+    let sl in
+        strlist_new
+        sl strlist_len for i in sl i strlist_get scratch-path strlist_push end
+        sl strlist_free
+    end
+end
+
+#rel-lines [* | sl] -> [*, addr | len]
+# The list's paths from the scratch directory, a line each (a new string);
+# the list is freed.
+word rel-lines
+    let sl in
+        "" sl strlist_len for i in
+            sl i strlist_get scratch path_relative str_cat "\n" str_cat
+        end
+        sl build-list-free
+    end
+end
+
+test "build-glob"
+    "g/src/sub/deep" mkdir-scratch 2drop
+    "g/src/.hid" mkdir-scratch 2drop
+    "g/src/a.sl" "" write-scratch 2drop
+    "g/src/b.sl" "" write-scratch 2drop
+    "g/src/c.txt" "" write-scratch 2drop
+    "g/src/.d.sl" "" write-scratch 2drop
+    "g/src/sub/e.sl" "" write-scratch 2drop
+    "g/src/sub/deep/f.sl" "" write-scratch 2drop
+    "g/src/.hid/h.sl" "" write-scratch 2drop
+    "g/src/*.sl" scratch-path build-glob rel-lines "g/src/a.sl\ng/src/b.sl\n" assert-str=
+    "g/src/[ab].sl" scratch-path build-glob rel-lines "g/src/a.sl\ng/src/b.sl\n" assert-str=
+    "g/src/.*.sl" scratch-path build-glob rel-lines "g/src/.d.sl\n" assert-str=
+    "g/**/*.sl" scratch-path build-glob rel-lines
+    "g/src/a.sl\ng/src/b.sl\ng/src/sub/deep/f.sl\ng/src/sub/e.sl\n" assert-str=
+    "g/*/sub/?.sl" scratch-path build-glob rel-lines "g/src/sub/e.sl\n" assert-str=
+    "g/src/c.txt" scratch-path build-glob rel-lines "g/src/c.txt\n" assert-str=
+    "g/src/none.txt" scratch-path build-glob rel-lines "" assert-str=
+    "g/nothere/*.sl" scratch-path build-glob rel-lines "" assert-str=
+end
+
+test "rebuild when older"
+    "in1" "a" write-scratch 2drop
+    "in2" "b" write-scratch 2drop
+    "out1" "x" write-scratch 2drop
+    "out2" "y" write-scratch 2drop
+    "in1" scratch-path 1000 set-mtime
+    "in2" scratch-path 2000 set-mtime
+    "out1" scratch-path 3000 set-mtime
+    "out2" scratch-path 3000 set-mtime
+    "out1 out2" paths "in1 in2" paths build-stale? assert-false
+    # (an output older than an input, then one missing, an input missing)
+    "out2" scratch-path 1500 set-mtime
+    "out1 out2" paths "in1 in2" paths build-stale? assert-true
+    "out1" scratch-path "in1 in2" paths build-older? assert-false
+    "out2" scratch-path "in1" paths build-older? assert-false
+    "out2" scratch-path "in1 in2" paths build-older? assert-true
+    "out1 out3" paths "in1" paths build-stale? assert-true
+    "out1" paths "in1 in3" paths build-stale? assert-true
+    "" paths "in1" paths build-stale? assert-true
+    "out1" paths "" paths build-stale? assert-false
+    "in1 in2" paths build-newest 2000 1000000000 * assert=
+    "in3" scratch-path build-mtime -1 assert=
+end
+
+test "build-copy, build-run and build-sh"
+    "c" mkdir-scratch 2drop
+    "c/f.txt" "data" write-scratch 2drop
+    "c/f.txt" scratch-path "c/new/deeper/g.txt" scratch-path build-copy 0 assert=
+    "c/new/deeper/g.txt" read-scratch "data" assert-str=
+    "c/f.txt" scratch-path "c/new" scratch-path build-copy 0 assert=
+    "c/new/f.txt" read-scratch "data" assert-str=
+    "c/none" scratch-path "c/x" scratch-path build-copy -2 assert=
+    "true" sl-of build-run 0 assert=
+    strlist_new "sh" strlist_push "-c" strlist_push "exit 3" strlist_push build-run 3 assert=
+    strlist_new "/nonexistent/prog" strlist_push build-run 127 assert=
+    "exit 5" build-sh 5 assert=
+end
+
+#targets-prog [*] -> [*]
+# Writes and builds tgt, a target table: all (no code of its own) on app
+# and check; app (app.out from gen.out) on gen (gen.out from in.txt);
+# check (no outputs); after on fail (status 4); loop1 and loop2 on each
+# other; missing on a target that is not there.
+word targets-prog
+    "tgt.sl" "import stdlib.sl
+import build.sl
+#gen [*] -> [* | code]
+word gen \"gen ran\" puts \"in.txt\" \"gen.out\" build-copy end
+#app [*] -> [* | code]
+word app \"app ran\" puts \"cat gen.out > app.out\" build-sh end
+word main
+    targets-new
+    \"all\" 0 target-add \"app\" target-dep \"check\" target-dep
+    \"app\" q( app ) target-add \"gen\" target-dep \"gen.out\" target-input \"app.out\" target-output
+    \"gen\" q( gen ) target-add \"in.txt\" target-input \"gen.out\" target-output
+    \"check\" q( \"check ran\" puts 0 ) target-add
+    \"fail\" q( 4 ) target-add
+    \"after\" q( \"after ran\" puts 0 ) target-add \"fail\" target-dep
+    \"loop1\" 0 target-add \"loop2\" target-dep
+    \"loop2\" 0 target-add \"loop1\" target-dep
+    \"missing\" 0 target-add \"nosuch\" target-dep
+    targets-main
+end
+" write-scratch 2drop
+    "tgt.sl --no-cache -o tgt" comp ok
+end
+
+#tgt [*, args | args_len] -> [*]
+# Runs tgt in the scratch directory with the arguments.
+word tgt let a n in "./tgt" prog a n args run end end
+
+test "a target table"
+    targets-prog
+    "in.txt" "one" write-scratch 2drop
+    "" tgt
+    code 0 assert=
+    out "[build] gen\ngen ran\n[build] app\napp ran\n[build] check\ncheck ran\n[build] all\n" assert-str=
+    "app.out" read-scratch "one" assert-str=
+    # (again: what has outputs is up to date)
+    "" tgt
+    out "[build] gen is up to date\n[build] app is up to date\n[build] check\ncheck ran\n[build] all\n" assert-str=
+    # (an input newer: it and what depends on it run)
+    "in.txt" "two" write-scratch 2drop
+    "in.txt" scratch-path 5000 set-mtime
+    "gen.out" scratch-path 4000 set-mtime
+    "app.out" scratch-path 6000 set-mtime
+    "app" tgt
+    out "[build] gen\ngen ran\n[build] app\napp ran\n" assert-str=
+    "app.out" read-scratch "two" assert-str=
+    # (only app's output older)
+    "app.out" scratch-path 1000 set-mtime
+    "app" tgt
+    out "[build] gen is up to date\n[build] app\napp ran\n" assert-str=
+    "check gen -j 3" tgt
+    out "[build] check\ncheck ran\n[build] gen is up to date\n" assert-str=
+    "--list" tgt
+    out "all\napp\ngen\ncheck\nfail\nafter\nloop1\nloop2\nmissing\n" assert-str=
+    "after check" tgt
+    code 4 assert=
+    out "[build] fail\n" assert-str=
+    err "build: target fail failed (status 4)\n" assert-str=
+    "loop1" tgt
+    code 2 assert= err "build: target loop1 depends on itself\n" assert-str=
+    "missing" tgt
+    code 2 assert= err "build: target missing depends on 'nosuch', which is no target\n" assert-str=
+    "nope" tgt
+    code 2 assert= err "build: no target 'nope'\n" assert-str=
+end
+
+#l2-in [*, dir, dir_len, args | args_len] -> [*]
+# Runs the l2 entry point in DIR (in the scratch directory) with the
+# arguments, its cache in the scratch directory and l2s its compiler.
+word l2-in
+    let d dn a an in
+        "l2" root-path cmd_new a an args
+        d dn scratch-path cmd_cwd
+        "XDG_CACHE_HOME" ".cache" scratch-path cmd_env "L2_COMPILER" "l2s" cmd_env
+        run
+    end
+end
+
+test "l2 build runs a build script"
+    "selfhost/l2s" root-path "the l2 entry point's compiler" require
+    "proj/sub" mkdir-scratch 2drop
+    "empty" mkdir-scratch 2drop
+    "proj/build.sl" "import stdlib.sl\nimport build.sl\nword main\n    argc 1 - for i in i 1 + arg puts end\n    getcwd path_base puts \"L2S\" getenv drop path_base puts\n    argc 1 - 10 +\nend\n"
+    write-scratch 2drop
+    "." "build proj -- one two" l2-in
+    code 12 assert=
+    out "one\ntwo\nproj\nl2s\n" assert-str=
+    "." "build proj/build.sl" l2-in
+    code 10 assert= out "proj\nl2s\n" assert-str=
+    "proj" "build -- x" l2-in
+    code 11 assert= out "x\nproj\nl2s\n" assert-str=
+    # (run from below: the script runs in its own directory)
+    "proj/sub" "build .. -- y" l2-in
+    code 11 assert= out "y\nproj\nl2s\n" assert-str=
+    "." "build empty" l2-in
+    code 1 assert= err "l2 build: empty has no build.sl" assert-contains
+    # (a file of another name is compiled as before)
+    "p.sl" "import stdlib.sl\nword main 3 puti cr 0 end\n" write-scratch 2drop
+    "." "build p.sl -o p" l2-in
+    code 0 assert= "p" exe-out "3\n" assert-str=
+    # (a script that does not compile)
+    "proj/build.sl" "import stdlib.sl\nword main nosuchword 0 end\n" write-scratch 2drop
+    "." "build proj" l2-in
+    code 1 assert= err "nosuchword" assert-contains
+end
+
+test "examples/build_demo"
+    "selfhost/l2s" root-path "the l2 entry point's compiler" require
+    "cp -r '" "examples/build_demo" root-path str_cat "' demo" str_cat sh-ok
+    "." "build demo -- test -j 2" l2-in
+    code 0 assert=
+    out "^\\[build\\] all\nbuilt hello in \\d+ ms\nbuilt count in \\d+ ms\nbuilt libshapes.a in \\d+ ms\n\\[build\\] test\ntests passed\n$" assert-match
+    "demo/build/libshapes.a" scratch-path is_file? assert-true
+    "." "build demo" l2-in
+    code 0 assert= out "[build] all is up to date\n" assert-str=
+    "demo/src/greet.sl" scratch-path realtime drop 10 + set-mtime
+    "." "build demo -- -j1" l2-in
+    code 0 assert= out "[build] all\n" assert-starts-with
+    "." "build demo -- --list" l2-in
+    out "all\ntest\nclean\n" assert-str=
+    "." "build demo -- clean" l2-in
+    code 0 assert= "demo/build" scratch-path exists? assert-false
+end

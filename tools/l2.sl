@@ -21,6 +21,8 @@ word usage
     "l2: one entry point for the L2 toolchain.
 
     l2 build [OPTIONS] [FILE]          compile FILE, or the project (project.sl)
+    l2 build [DIR|FILE] [-- ARGS]      compile and run a build script (DIR/build.sl, a FILE
+                                       named build.sl, else ./build.sl) with ARGS
     l2 run [OPTIONS] [FILE [ARGS]]     compile and run; what follows FILE goes to the program
     l2 debug [OPTIONS] [FILE [ARGS]]   build with --debug and run it in gdb
     l2 db [OPTIONS] [FILE [ARGS]]      build with --debug and run it in l2db, the L2 debugger
@@ -987,6 +989,104 @@ word cmd-compile
     end
 end
 
+#build-script-at [*, addr | len] -> [*, addr, len | found]
+# The build script a path names: DIR/build.sl for a directory that has
+# one, the path itself for a file named build.sl (a new string).
+word build-script-at
+    let a n in
+        a n is_dir? if
+            a n "build.sl" path_join 2dup is_file? if 1 ret end
+            str_free "l2 build: " a n str_cat " has no build.sl" str_cat fail
+        end
+        a n path_base "build.sl" streq a n is_file? and if a n str_copy 1 ret end
+        0 0 0
+    end
+end
+
+#build-script [* | args] -> [*, addr, len, index | found]
+# The build script `l2 build` runs: the one the first argument before --
+# that is not an option (nor an option's value) names, else ./build.sl
+# when there is no such argument; its index in the arguments (-1 for
+# ./build.sl).
+word build-script
+    let sl in
+        0
+        while dup sl strlist_len < do
+            sl over strlist_get
+            let a n in
+                a n "--" streq if break end
+                a n "--compiler" streq a n "-o" streq or if 1 + else
+                    a n "-" starts_with? not if
+                        a n build-script-at if rot 1 ret end
+                        2drop drop 0 0 0 0 ret
+                    end
+                end
+            end
+            1 +
+        end
+        drop
+        "build.sl" is_file? if "build.sl" path_abs -1 1 ret end
+        0 0 0 0
+    end
+end
+
+#cmd-build-script [*, args, script, script_len | index] -> [* | code]
+# Compiles the build script (into the user's cache, with the options
+# before --) and runs it in its directory with the arguments after --;
+# L2S is the compiler.
+word cmd-build-script
+    let args sa sn at in
+        at 0 >= if args at sl-remove drop end
+        args compiler-cmd
+        strlist_new strlist_new 0
+        let opts rest past in
+            args strlist_len for i in
+                args i strlist_get
+                past if rest -rot strlist_push rest!
+                elif 2dup "--" streq if 2drop 1 past!
+                else opts -rot strlist_push opts!
+                end
+            end
+            sa sn path_abs g_filen! g_file!
+            # (into the cache: the output's stem would be the temp dir's name)
+            cache-dir g_file @ g_filen @ hex16 path_join
+            let da dn in
+                da dn mkdir_p ignore
+                opts "-o" strlist_push da dn "build-script" path_join strlist_push
+                "--temp-dir" strlist_push da dn "tmp" path_join strlist_push opts!
+            end
+            opts g_opts! rest g_rest! 0 g_cwd!
+            strlist_new build-for-run not if 2drop 1 ret end
+            let ea en in
+                g_compiler @ 0 strlist_get path_abs
+                let ca cn in
+                    ea en cmd_new
+                    rest strlist_len for i in rest i strlist_get cmd_arg end
+                    g_file @ g_filen @ path_dir cmd_cwd
+                    "L2S" ca cn cmd_env
+                    dup cmd_exec
+                    swap cmd_free
+                    "l2: cannot run the build script " g_file @ g_filen @ str_cat ": " str_cat
+                    rot neg strerror str_cat fail
+                end
+            end
+            1
+        end
+    end
+end
+
+#cmd-build [* | args] -> [* | code]
+# l2 build: a build script when the arguments name one (or ./build.sl is
+# there and they name no file), else the compiler on the file or the
+# project.
+word cmd-build
+    let args in
+        args build-script if let sa sn at in args sa sn at cmd-build-script end ret end
+        2drop drop
+        args strlist_new cmd-compile
+    end
+end
+
 #words [*, addr | len] -> [* | sl]
 # The text's words (split at spaces), a new list.
 word words split_ws end
@@ -1508,7 +1608,7 @@ end
 #dispatch [*, args, cmd | cmd_len] -> [* | code]
 word dispatch
     let args ca cn in
-        ca cn "build" streq if args strlist_new cmd-compile ret end
+        ca cn "build" streq if args cmd-build ret end
         ca cn "run" streq if args cmd-run ret end
         ca cn "debug" streq if args cmd-debug ret end
         ca cn "db" streq if args cmd-db ret end

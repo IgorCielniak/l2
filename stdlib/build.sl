@@ -1,0 +1,1475 @@
+# build - compilations run by l2s, for build scripts (build.sl)
+#
+#   import build.sl
+#
+#   compilation-new
+#   "src/app.sl" compilation-add-file
+#   "build/app" compilation-output
+#   2 compilation-opt
+#   "-W all" compilation-flags
+#   dup compilation-run 0 != if dup compilation-print end
+#   dup compilation-artifact-path puts cr       # build/app
+#   compilation-free
+#
+#   dyn_arr of compilations  build-jobs compilation-run-all   # the number that failed
+#
+# A compilation holds what one run of the compiler builds: its source files
+# and options.  compilation-run runs the compiler (l2s: $L2S, else the one
+# in the PATH; compilation-compiler names another) in a child process and
+# keeps what it reported: the exit status, the artifact's path, the
+# diagnostics as records (Diagnostic, read from --diagnostics-format
+# json), the counts of errors and warnings, the other lines it wrote, and
+# the times (the run's wall time and the compile's own, from
+# --time-report-format json).  compilation-run-all runs a list of them,
+# up to N at once, each in its own process, and prints what each
+# reported in the order of the list, a compilation's once those before it
+# are done: the output is the same however the runs overlap.
+#
+# The options (each word takes the compilation and gives it back; strings
+# are copied):
+#   compilation-add-file     a source file
+#   compilation-add-source   source text (written to a temporary file,
+#                            removed by compilation-free)
+#   compilation-output       -o PATH
+#   compilation-artifact     --artifact KIND (exe, shared, static, obj,
+#                            module)
+#   compilation-opt          -O LEVEL (0 to 3; -1, the default, gives none)
+#   compilation-debug        --debug when the flag is set
+#   compilation-include      -I DIR          (each call adds one)
+#   compilation-define       -D NAME
+#   compilation-lib          -l LIB
+#   compilation-link-option  an argument for the linker as l2s takes it
+#                            ("-L/opt/lib", "-Wl,-rpath,/opt/lib")
+#   compilation-flags        any other options, as text split at spaces
+#   compilation-metaprogram  --metaprogram FILE
+#   compilation-plugin       -p NAME
+#   compilation-compiler     the compiler to run
+#   compilation-cwd          the directory it runs in (the program's when
+#                            not given)
+# A compilation of one file compiles that file; of more (or of source
+# text), a temporary file importing each one, by its absolute path.
+#
+# The results, valid until the next run or compilation-free:
+#   compilation-status         the exit status (-1 before a run)
+#   compilation-ok?            the status is 0
+#   compilation-artifact-path  what the compiler built ("" when nothing,
+#                              as for --check)
+#   compilation-diagnostic-count, compilation-diagnostic
+#   compilation-errors, compilation-warnings
+#   compilation-log            the compiler's other output
+#   compilation-ms             the run's wall time in milliseconds
+#   compilation-compile-us     the compile's own time (the report's total)
+#   compilation-time-report    the time report, JSON text (json_parse it
+#                              for the phases)
+# A Diagnostic has a severity ("error", "warning", ...), a code
+# ("parser-nested-definition"), a message, a path, a line, a column, a
+# length and lists of notes and helps (diagnostic-severity, ...).
+#
+# A build script is a program: `l2 build` compiles and runs the build.sl
+# of a directory, with the arguments after --.
+
+import stdlib.sl
+import str.sl
+import strbuf.sl
+import dyn_arr.sl
+import fs.sl
+import process.sl
+import time.sl
+import json.sl
+import errno.sl
+
+struct Diagnostic
+    field severity ptr
+    field severity_len i64
+    field code ptr
+    field code_len i64
+    field message ptr
+    field message_len i64
+    field path ptr
+    field path_len i64
+    field line i64
+    field column i64
+    field length i64
+    field notes ptr
+    field helps ptr
+end
+
+struct Compilation
+    field compiler ptr
+    field compiler_len i64
+    field output ptr
+    field output_len i64
+    field artifact ptr
+    field artifact_len i64
+    field metaprogram ptr
+    field metaprogram_len i64
+    field cwd ptr
+    field cwd_len i64
+    field opt i64
+    field debug i64
+    field files ptr
+    field includes ptr
+    field defines ptr
+    field libs ptr
+    field link ptr
+    field flags ptr
+    field plugins ptr
+    field temps ptr
+    field failure ptr
+    field failure_len i64
+    field pid i64
+    field started i64
+    field outfd i64
+    field errfd i64
+    field driver ptr
+    field driver_len i64
+    field report ptr
+    field report_len i64
+    field status i64
+    field ms i64
+    field compile_us i64
+    field result ptr
+    field result_len i64
+    field diags ptr
+    field errors i64
+    field warnings i64
+    field log ptr
+    field timing ptr
+    field timing_len i64
+end
+
+# ---------------------------------------------------------------------------
+#  Strings and string lists the records own
+# ---------------------------------------------------------------------------
+
+#__build_put [*, cell, addr | len] -> [*]
+# Stores a copy of the string at the two cells from cell (address, then
+# length).
+word __build_put
+    str_copy
+    let cell a n in
+        cell a !
+        cell 8 + n !
+    end
+end
+
+#__build_drop_str [* | cell] -> [*]
+# Frees the string held at the two cells from cell, and clears them.
+word __build_drop_str
+    let cell in
+        cell @ if cell @ cell 8 + @ str_free end
+        cell 0 !
+        cell 8 + 0 !
+    end
+end
+
+#__build_get [* | cell] -> [*, addr | len]
+# The string held at the two cells from cell ("" when none).
+word __build_get
+    dup @ if dup @ swap 8 + @ else drop "" end
+end
+
+#__build_set [*, c, offset, addr | len] -> [* | c]
+# Sets the string field at the offset to a copy of the string.
+word __build_set
+    let c off a n in
+        c off + __build_drop_str
+        c off + a n __build_put
+        c
+    end
+end
+
+#__build_add [*, c, offset, addr | len] -> [* | c]
+# Adds a copy of the string to the string list at the offset.
+word __build_add
+    let c off a n in
+        c off + @ a n str_copy strlist_push
+        c off + swap !
+        c
+    end
+end
+
+#__build_sl_free [* | sl] -> [*]
+# Frees a string list and its strings.
+word __build_sl_free
+    let sl in
+        sl strlist_len for i in sl i strlist_get str_free end
+        sl strlist_free
+    end
+end
+
+#__build_sl_copy [* | sl] -> [* | copy]
+# A string list of copies of the list's strings.
+word __build_sl_copy
+    let sl in
+        strlist_new
+        sl strlist_len for i in sl i strlist_get str_copy strlist_push end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Diagnostics
+# ---------------------------------------------------------------------------
+
+#__build_json_strs [* | node] -> [* | sl]
+# The strings of a JSON array, as a string list of copies.
+word __build_json_strs
+    let j in
+        strlist_new
+        j json_len for i in j i json_at json_str str_copy strlist_push end
+    end
+end
+
+#__build_diag [* | node] -> [* | d]
+# A diagnostic record from l2s's JSON object.
+word __build_diag
+    let j in
+        Diagnostic.size halloc
+        dup Diagnostic.size memzero
+        let d in
+            d Diagnostic.severity.offset + j "severity" json_get json_str __build_put
+            d Diagnostic.code.offset + j "code" json_get json_str __build_put
+            d Diagnostic.message.offset + j "message" json_get json_str __build_put
+            d Diagnostic.path.offset + j "path" json_get json_str __build_put
+            d j "line" json_get json_int Diagnostic.line!
+            d j "column" json_get json_int Diagnostic.column!
+            d j "length" json_get json_int Diagnostic.length!
+            d j "notes" json_get __build_json_strs Diagnostic.notes!
+            d j "helps" json_get __build_json_strs Diagnostic.helps!
+            d
+        end
+    end
+end
+
+#diagnostic-free [* | d] -> [*]
+# Frees a diagnostic record (compilation-free frees a compilation's).
+word diagnostic-free
+    let d in
+        d Diagnostic.severity.offset + __build_drop_str
+        d Diagnostic.code.offset + __build_drop_str
+        d Diagnostic.message.offset + __build_drop_str
+        d Diagnostic.path.offset + __build_drop_str
+        d Diagnostic.notes@ __build_sl_free
+        d Diagnostic.helps@ __build_sl_free
+        d hfree
+    end
+end
+
+#diagnostic-severity [* | d] -> [*, addr | len]
+# "error", "warning", "note", ...
+word diagnostic-severity Diagnostic.severity.offset + __build_get end
+
+#diagnostic-code [* | d] -> [*, addr | len]
+# The diagnostic's code ("parser-nested-definition"; l2s --explain CODE).
+word diagnostic-code Diagnostic.code.offset + __build_get end
+
+#diagnostic-message [* | d] -> [*, addr | len]
+word diagnostic-message Diagnostic.message.offset + __build_get end
+
+#diagnostic-path [* | d] -> [*, addr | len]
+# The file it is about ("" when none).
+word diagnostic-path Diagnostic.path.offset + __build_get end
+
+#diagnostic-line [* | d] -> [* | n]
+# Its line, from 1 (0 when it has no place).
+word diagnostic-line Diagnostic.line@ end
+
+#diagnostic-column [* | d] -> [* | n]
+# Its column, from 1.
+word diagnostic-column Diagnostic.column@ end
+
+#diagnostic-length [* | d] -> [* | n]
+# The length of the text it marks.
+word diagnostic-length Diagnostic.length@ end
+
+#diagnostic-notes [* | d] -> [* | sl]
+# Its notes, a string list (the record's own).
+word diagnostic-notes Diagnostic.notes@ end
+
+#diagnostic-helps [* | d] -> [* | sl]
+# Its helps, a string list (the record's own).
+word diagnostic-helps Diagnostic.helps@ end
+
+#diagnostic-error? [* | d] -> [* | flag]
+word diagnostic-error? diagnostic-severity "error" streq end
+
+#__build_lines_to [*, sb, sl, prefix_addr | prefix_len] -> [* | sb]
+# Each string of the list as a line of the buffer, after the prefix.
+word __build_lines_to
+    let sb sl p pn in
+        sl strlist_len for i in
+            sb p pn strbuf_append sl i strlist_get strbuf_append 10 strbuf_append_char sb!
+        end
+        sb
+    end
+end
+
+#diagnostic-text [* | d] -> [*, addr | len]
+# The diagnostic as text, as l2s writes it without the source lines (a
+# new string, ending in a newline):
+#   error[CODE]: MESSAGE
+#     --> PATH:LINE:COLUMN
+#     = note: NOTE
+#     = help: HELP
+word diagnostic-text
+    let d in
+        256 strbuf_new
+        d diagnostic-severity strbuf_append
+        d diagnostic-code nip if "[" strbuf_append d diagnostic-code strbuf_append "]" strbuf_append end
+        ": " strbuf_append d diagnostic-message strbuf_append 10 strbuf_append_char
+        d diagnostic-path nip if
+            "  --> " strbuf_append d diagnostic-path strbuf_append
+            d diagnostic-line if
+                ":" strbuf_append d diagnostic-line strbuf_append_int
+                ":" strbuf_append d diagnostic-column strbuf_append_int
+            end
+            10 strbuf_append_char
+        end
+        d diagnostic-notes "  = note: " __build_lines_to
+        d diagnostic-helps "  = help: " __build_lines_to
+        strbuf_detach
+    end
+end
+
+#diagnostic-print [* | d] -> [*]
+# Writes diagnostic-text to stderr.
+word diagnostic-print diagnostic-text 2dup ewrite_buf str_free end
+
+# ---------------------------------------------------------------------------
+#  Compilations and their options
+# ---------------------------------------------------------------------------
+
+#compilation-new [*] -> [* | c]
+# A compilation of nothing yet, with no options.
+word compilation-new
+    Compilation.size halloc
+    dup Compilation.size memzero
+    dup -1 Compilation.opt!
+    dup -1 Compilation.status!
+    dup strlist_new Compilation.files!
+    dup strlist_new Compilation.includes!
+    dup strlist_new Compilation.defines!
+    dup strlist_new Compilation.libs!
+    dup strlist_new Compilation.link!
+    dup strlist_new Compilation.flags!
+    dup strlist_new Compilation.plugins!
+    dup strlist_new Compilation.temps!
+    dup 16 da_new Compilation.diags!
+end
+
+#compilation-add-file [*, c, addr | len] -> [* | c]
+# Adds a source file.
+word compilation-add-file Compilation.files.offset -rot __build_add end
+
+#compilation-output [*, c, addr | len] -> [* | c]
+# The output path (-o).
+word compilation-output Compilation.output.offset -rot __build_set end
+
+#compilation-artifact [*, c, addr | len] -> [* | c]
+# The kind of artifact (--artifact): exe, shared, static, obj or module.
+word compilation-artifact Compilation.artifact.offset -rot __build_set end
+
+#compilation-metaprogram [*, c, addr | len] -> [* | c]
+# The metaprogram the compiler runs (--metaprogram FILE).
+word compilation-metaprogram Compilation.metaprogram.offset -rot __build_set end
+
+#compilation-compiler [*, c, addr | len] -> [* | c]
+# The compiler to run (a path, or a name looked up in the PATH).
+word compilation-compiler Compilation.compiler.offset -rot __build_set end
+
+#compilation-cwd [*, c, addr | len] -> [* | c]
+# The directory the compiler runs in (its relative paths are from there).
+word compilation-cwd Compilation.cwd.offset -rot __build_set end
+
+#compilation-opt [*, c | level] -> [* | c]
+# The optimization level, -O0 to -O3 (-1: the compiler's default).
+word compilation-opt over swap Compilation.opt! end
+
+#compilation-debug [*, c | flag] -> [* | c]
+# Compiles with --debug when the flag is set.
+word compilation-debug over swap Compilation.debug! end
+
+#compilation-include [*, c, addr | len] -> [* | c]
+# Adds an import directory (-I).
+word compilation-include Compilation.includes.offset -rot __build_add end
+
+#compilation-define [*, c, addr | len] -> [* | c]
+# Defines a name for ifdef (-D).
+word compilation-define Compilation.defines.offset -rot __build_add end
+
+#compilation-lib [*, c, addr | len] -> [* | c]
+# Links a library (-l LIB: "m", "libfoo.so" or a path).
+word compilation-lib Compilation.libs.offset -rot __build_add end
+
+#compilation-link-option [*, c, addr | len] -> [* | c]
+# Adds an argument for the linker, as l2s takes it ("-L/opt/lib",
+# "-Wl,-rpath,/opt/lib", a FILE.o).
+word compilation-link-option Compilation.link.offset -rot __build_add end
+
+#compilation-plugin [*, c, addr | len] -> [* | c]
+# Adds a plugin (-p NAME).
+word compilation-plugin Compilation.plugins.offset -rot __build_add end
+
+#compilation-flags [*, c, addr | len] -> [* | c]
+# Adds options given as text, split at spaces ("-W all --strip").
+word compilation-flags
+    split_ws
+    let c sl in
+        sl strlist_len for i in
+            c Compilation.flags.offset sl i strlist_get __build_add drop
+        end
+        sl strlist_free
+        c
+    end
+end
+
+#__build_fail [*, c, addr | len] -> [* | c]
+# Records a failure found before a run (the first one is kept).
+word __build_fail
+    let c a n in
+        c Compilation.failure@ 0 == if c Compilation.failure.offset a n __build_set drop end
+        c
+    end
+end
+
+#compilation-add-source [*, c, addr | len] -> [* | c]
+# Adds source text: it is written to a new temporary file, which
+# compilation-free removes.  A file that cannot be written makes the
+# compilation fail when it runs.
+word compilation-add-source
+    let c a n in
+        "l2build-" temp_file
+        let pa pn fd in
+            fd 0 < if
+                "cannot make a temporary file: " fd strerror str_cat
+                let ma mn in c ma mn __build_fail drop ma mn str_free end
+            else
+                fd a n write_all n != if
+                    "cannot write a temporary file: " pa pn str_cat
+                    let ma mn in c ma mn __build_fail drop ma mn str_free end
+                end
+                fd close ignore
+                c Compilation.temps.offset pa pn __build_add
+                Compilation.files.offset pa pn __build_add drop
+            end
+            pa pn str_free
+            c
+        end
+    end
+end
+
+#compilation-name [* | c] -> [*, addr | len]
+# What the compilation is called in messages: its output, else its first
+# file.
+word compilation-name
+    let c in
+        c Compilation.output@ if c Compilation.output.offset + __build_get ret end
+        c Compilation.files@ strlist_len if c Compilation.files@ 0 strlist_get ret end
+        "compilation"
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Results
+# ---------------------------------------------------------------------------
+
+#compilation-status [* | c] -> [* | code]
+# The compiler's exit status: 0 when it succeeded, -1 before a run.
+word compilation-status Compilation.status@ end
+
+#compilation-ok? [* | c] -> [* | flag]
+word compilation-ok? Compilation.status@ 0 == end
+
+#compilation-artifact-path [* | c] -> [*, addr | len]
+# The path of what the compiler built ("" when it built nothing).
+word compilation-artifact-path Compilation.result.offset + __build_get end
+
+#compilation-diagnostic-count [* | c] -> [* | n]
+word compilation-diagnostic-count Compilation.diags@ da_len end
+
+#compilation-diagnostic [*, c | i] -> [* | d]
+# Diagnostic i, from 0, in the order the compiler reported them.
+word compilation-diagnostic swap Compilation.diags@ swap da_get end
+
+#compilation-errors [* | c] -> [* | n]
+# The number of diagnostics that are errors.
+word compilation-errors Compilation.errors@ end
+
+#compilation-warnings [* | c] -> [* | n]
+# The number of diagnostics that are warnings.
+word compilation-warnings Compilation.warnings@ end
+
+#compilation-log [* | c] -> [*, addr | len]
+# What else the compiler wrote, stdout's lines then stderr's (a program
+# --run ran included), but the diagnostics and the line naming the
+# artifact.
+word compilation-log
+    Compilation.log@ dup if strbuf_str else drop "" end
+end
+
+#compilation-ms [* | c] -> [* | ms]
+# The run's wall time in milliseconds.
+word compilation-ms Compilation.ms@ end
+
+#compilation-compile-us [* | c] -> [* | us]
+# The compile's own time in microseconds, from its time report (0 when it
+# wrote none).
+word compilation-compile-us Compilation.compile_us@ end
+
+#compilation-time-report [* | c] -> [*, addr | len]
+# The compiler's time report, JSON text ("" when it wrote none).
+word compilation-time-report Compilation.timing.offset + __build_get end
+
+#compilation-print [* | c] -> [*]
+# Writes the compilation's diagnostics, its other output and, when it
+# failed, a line saying so, to stderr.
+word compilation-print
+    let c in
+        c compilation-diagnostic-count for i in c i compilation-diagnostic diagnostic-print end
+        c compilation-log ewrite_buf
+        c compilation-status 0 != if
+            64 strbuf_new "build: " strbuf_append c compilation-name strbuf_append
+            " failed (status " strbuf_append c compilation-status strbuf_append_int ")\n" strbuf_append
+            dup strbuf_str ewrite_buf strbuf_free
+        end
+    end
+end
+
+#__build_reset [* | c] -> [* | c]
+# Forgets the results of the last run.
+word __build_reset
+    let c in
+        c Compilation.diags@ da_len for i in c Compilation.diags@ i da_get diagnostic-free end
+        c Compilation.diags@ da_clear drop
+        c Compilation.result.offset + __build_drop_str
+        c Compilation.timing.offset + __build_drop_str
+        c Compilation.log@ dup if strbuf_free else drop end
+        c 0 Compilation.log!
+        c -1 Compilation.status!
+        c 0 Compilation.errors!
+        c 0 Compilation.warnings!
+        c 0 Compilation.ms!
+        c 0 Compilation.compile_us!
+        c
+    end
+end
+
+#compilation-free [* | c] -> [*]
+# Frees the compilation, its results and its strings, and removes the
+# temporary files of its source text.
+word compilation-free
+    __build_reset
+    let c in
+        c Compilation.temps@ strlist_len for i in c Compilation.temps@ i strlist_get unlink ignore end
+        c Compilation.files@ __build_sl_free
+        c Compilation.includes@ __build_sl_free
+        c Compilation.defines@ __build_sl_free
+        c Compilation.libs@ __build_sl_free
+        c Compilation.link@ __build_sl_free
+        c Compilation.flags@ __build_sl_free
+        c Compilation.plugins@ __build_sl_free
+        c Compilation.temps@ __build_sl_free
+        c Compilation.diags@ da_free
+        c Compilation.compiler.offset + __build_drop_str
+        c Compilation.output.offset + __build_drop_str
+        c Compilation.artifact.offset + __build_drop_str
+        c Compilation.metaprogram.offset + __build_drop_str
+        c Compilation.cwd.offset + __build_drop_str
+        c Compilation.failure.offset + __build_drop_str
+        c hfree
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Running the compiler
+# ---------------------------------------------------------------------------
+
+#__build_default_compiler [*] -> [*, addr | len]
+# $L2S when set, else the l2s the PATH has (a new string).
+word __build_default_compiler
+    "L2S" getenv over 0 > and if str_copy ret end
+    2drop "l2s" which if ret end
+    2drop "l2s" str_copy
+end
+
+#__build_opt_flag [* | level] -> [*, addr | len]
+# -O0 to -O3.
+word __build_opt_flag
+    dup 0 <= if drop "-O0" ret end
+    dup 1 == if drop "-O1" ret end
+    2 == if "-O2" else "-O3" end
+end
+
+#__build_opts [*, sl, list, opt_addr | opt_len] -> [* | sl]
+# Each string of the list added to the command line, after the option
+# when it is not "".
+word __build_opts
+    let sl list oa on in
+        list strlist_len for i in
+            on if sl oa on strlist_push sl! end
+            sl list i strlist_get strlist_push sl!
+        end
+        sl
+    end
+end
+
+#__build_str_opt [*, sl, c, offset, opt_addr | opt_len] -> [* | sl]
+# The option and the string field at the offset added to the command line,
+# when the field is set.
+word __build_str_opt
+    let sl c off oa on in
+        c off + @ if sl oa on strlist_push c off + __build_get strlist_push sl! end
+        sl
+    end
+end
+
+#__build_source [* | c] -> [*, addr | len]
+# The file to compile: the only one, else the driver importing each one.
+word __build_source
+    dup Compilation.driver@ if Compilation.driver.offset + __build_get ret end
+    Compilation.files@ 0 strlist_get
+end
+
+#__build_argv [* | c] -> [* | sl]
+# The compiler's command line (its strings the compilation's own).
+word __build_argv
+    let c in
+        strlist_new
+        c Compilation.compiler.offset + __build_get strlist_push
+        "--diagnostics-format" strlist_push "json" strlist_push
+        c Compilation.report@ if
+            "--time-report" strlist_push c Compilation.report.offset + __build_get strlist_push
+            "--time-report-format" strlist_push "json" strlist_push
+        end
+        c Compilation.output.offset "-o" __build_str_opt
+        c Compilation.artifact.offset "--artifact" __build_str_opt
+        c Compilation.opt@ 0 >= if c Compilation.opt@ __build_opt_flag strlist_push end
+        c Compilation.debug@ if "--debug" strlist_push end
+        c Compilation.includes@ "-I" __build_opts
+        c Compilation.defines@ "-D" __build_opts
+        c Compilation.libs@ "-l" __build_opts
+        c Compilation.link@ "" __build_opts
+        c Compilation.metaprogram.offset "--metaprogram" __build_str_opt
+        c Compilation.plugins@ "-p" __build_opts
+        c __build_source strlist_push
+        c Compilation.flags@ "" __build_opts
+    end
+end
+
+#__build_command [* | sl] -> [* | cmd]
+# A command of the list's strings (the program first).
+word __build_command
+    let sl in
+        sl 0 strlist_get cmd_new
+        sl strlist_len 1 - for i in sl i 1 + strlist_get cmd_arg end
+    end
+end
+
+#__build_abs [*, c, addr | len] -> [*, addr | len]
+# The path made absolute from the compilation's directory (a new string).
+word __build_abs
+    let c a n in
+        a n is_absolute? not c Compilation.cwd@ 0 != and if
+            c Compilation.cwd.offset + __build_get a n path_join
+            2dup path_abs 2swap str_free
+        else
+            a n path_abs
+        end
+    end
+end
+
+#__build_driver [* | c] -> [* | ok]
+# For more than one file, a temporary file importing each one (the
+# compilation's driver); 0 when it cannot be written (a failure recorded).
+word __build_driver
+    let c in
+        c Compilation.files@ strlist_len 2 < if 1 ret end
+        256 strbuf_new
+        c Compilation.files@ strlist_len for i in
+            "import " strbuf_append
+            c c Compilation.files@ i strlist_get __build_abs
+            let pa pn in pa pn strbuf_append pa pn str_free end
+            10 strbuf_append_char
+        end
+        let sb in
+            "l2build-main-" temp_file
+            let pa pn fd in
+                fd 0 >= if
+                    fd sb strbuf_str write_all sb strbuf_len ==
+                    fd close ignore
+                else
+                    0
+                end
+                sb strbuf_free
+                dup if
+                    c Compilation.driver.offset + pa pn __build_put
+                else
+                    fd 0 >= if pa pn unlink ignore end
+                    c "cannot write a temporary file" __build_fail drop
+                end
+                pa pn str_free
+            end
+        end
+    end
+end
+
+#__build_memfd [*] -> [* | fd]
+# An anonymous file for a child's output, or a negative errno.
+word __build_memfd "l2-build" drop 1 syscall.memfd_create end
+
+#__build_slurp [* | fd] -> [*, addr | len]
+# The contents of the descriptor's file from its start (a new string); the
+# descriptor is closed.
+word __build_slurp
+    let fd in
+        fd 0 0 syscall.lseek drop
+        fd fd_read_all ignore
+        fd close ignore
+    end
+end
+
+#__build_log [*, c, addr | len] -> [*]
+# Adds a line to the compilation's log.
+word __build_log
+    let c a n in
+        c Compilation.log@ 0 == if c 256 strbuf_new Compilation.log! end
+        c Compilation.log@ a n strbuf_append 10 strbuf_append_char
+        c swap Compilation.log!
+    end
+end
+
+#__build_take_out [*, c, addr | len] -> [*]
+# The compiler's stdout: "[info] built PATH" (or "[info] PATH is up to
+# date") names the artifact; the other lines go to the log.
+word __build_take_out
+    lines
+    let c sl in
+        sl strlist_len for i in
+            sl i strlist_get
+            let la ln in
+                la ln "[info] built " starts_with? if
+                    c la 13 + ln 13 - trim __build_abs
+                    let pa pn in c Compilation.result.offset + __build_drop_str
+                        c Compilation.result.offset + pa pn __build_put pa pn str_free end
+                elif la ln "[info] " starts_with? la ln " is up to date" ends_with? and if
+                    c la 7 + ln 21 - trim __build_abs
+                    let pa pn in c Compilation.result.offset + __build_drop_str
+                        c Compilation.result.offset + pa pn __build_put pa pn str_free end
+                else
+                    c la ln __build_log
+                end
+            end
+        end
+        sl strlist_free
+    end
+end
+
+#__build_take_err [*, c, addr | len] -> [*]
+# The compiler's stderr: each JSON line is a diagnostic; the other lines go
+# to the log.
+word __build_take_err
+    lines
+    let c sl in
+        sl strlist_len for i in
+            sl i strlist_get
+            let la ln in
+                la ln "{" starts_with? if la ln json_parse else 0 end
+                let j in
+                    j if
+                        j __build_diag
+                        let d in
+                            c Compilation.diags@ d da_push c swap Compilation.diags!
+                            d diagnostic-severity "error" streq if c dup Compilation.errors@ 1 + Compilation.errors! end
+                            d diagnostic-severity "warning" streq if c dup Compilation.warnings@ 1 + Compilation.warnings! end
+                        end
+                        j json_free
+                    else
+                        c la ln __build_log
+                    end
+                end
+            end
+        end
+        sl strlist_free
+    end
+end
+
+#__build_ms_us [*, addr | len] -> [* | us]
+# Milliseconds written in decimal ("49.777") as microseconds.
+word __build_ms_us
+    0 0 0
+    let a n v frac point in
+        n for i in
+            a i + c@
+            let ch in
+                ch '.' == if
+                    1 point!
+                elif ch '0' >= ch '9' <= and if
+                    point not frac 3 < or if v 10 * ch '0' - + v! end
+                    point if frac 1 + frac! end
+                end
+            end
+        end
+        while frac 3 < do v 10 * v! frac 1 + frac! end
+        v
+    end
+end
+
+#__build_take_report [* | c] -> [*]
+# Reads and removes the time report: its text and its total.
+word __build_take_report
+    let c in
+        c Compilation.report@ 0 == if ret end
+        c Compilation.report.offset + __build_get
+        let pa pn in
+            pa pn file_read if
+                let ta tn in
+                    c Compilation.timing.offset + ta tn __build_put
+                    ta tn json_parse
+                    let j in
+                        j if
+                            j "total_ms" json_get
+                            dup json_type JSON_INT == if json_int 1000 * else json_str __build_ms_us end
+                            c swap Compilation.compile_us!
+                            j json_free
+                        end
+                    end
+                    ta tn str_free
+                end
+            else
+                2drop
+            end
+            pa pn unlink ignore
+        end
+        c Compilation.report.offset + __build_drop_str
+    end
+end
+
+#__build_finish [*, c | code] -> [*]
+# Takes what the run left: the status, the output, the time report; the
+# temporary files of the run are removed.
+word __build_finish
+    let c code in
+        c code Compilation.status!
+        c 0 Compilation.pid!
+        c Compilation.started@ if c c Compilation.started@ elapsed_ms Compilation.ms! end
+        c Compilation.outfd@ 0 > if
+            c Compilation.outfd@ __build_slurp let oa on in c oa on __build_take_out oa on str_free end
+        end
+        c Compilation.errfd@ 0 > if
+            c Compilation.errfd@ __build_slurp let ea en in c ea en __build_take_err ea en str_free end
+        end
+        c 0 Compilation.outfd!
+        c 0 Compilation.errfd!
+        c __build_take_report
+        c Compilation.failure@ if c c Compilation.failure.offset + __build_get __build_log end
+        c Compilation.driver@ if
+            c Compilation.driver.offset + __build_get unlink ignore
+            c Compilation.driver.offset + __build_drop_str
+        end
+    end
+end
+
+#__build_start [* | c] -> [* | started]
+# Starts the compiler on the compilation: 1, its pid in the record; else
+# 0, the compilation finished with a status of 2 (nothing to compile, a
+# file that could not be written) or the negative errno of the start.
+word __build_start
+    __build_reset
+    let c in
+        c Compilation.files@ strlist_len 0 == if c "no source file" __build_fail drop end
+        c Compilation.failure@ if c 2 __build_finish 0 ret end
+        c Compilation.compiler@ 0 == if
+            __build_default_compiler
+            let a n in c Compilation.compiler.offset a n __build_set drop a n str_free end
+        end
+        c __build_driver not if c 2 __build_finish 0 ret end
+        "l2build-time-" temp_file
+        let pa pn fd in
+            fd 0 >= if fd close ignore c Compilation.report.offset + pa pn __build_put end
+            pa pn str_free
+        end
+        c __build_memfd Compilation.outfd!
+        c __build_memfd Compilation.errfd!
+        c monotonic_ns Compilation.started!
+        c __build_argv
+        let sl in
+            sl __build_command
+            c Compilation.cwd@ if c Compilation.cwd.offset + __build_get cmd_cwd end
+            let cmd in
+                cmd -1 c Compilation.outfd@ c Compilation.errfd@ cmd_spawn_fds
+                cmd cmd_free
+            end
+            sl strlist_free
+        end
+        let pid in
+            pid 0 < if c pid __build_finish 0 ret end
+            c pid Compilation.pid!
+            1
+        end
+    end
+end
+
+#compilation-run [* | c] -> [* | code]
+# Runs the compiler on the compilation and waits for it: its exit status
+# (also compilation-status), with the results kept in the compilation.
+# Nothing is printed (compilation-print does).
+word compilation-run
+    let c in
+        c __build_start if c c Compilation.pid@ wait_code __build_finish end
+        c compilation-status
+    end
+end
+
+#build-cpus [*] -> [* | n]
+# The number of CPUs the program may run on, at least 1.
+word build-cpus
+    128 halloc
+    let m in
+        0 128 m syscall.sched_getaffinity
+        0
+        let got count in
+            got 0 max for i in
+                m i + c@
+                let b in 8 for k in b k shr 1 band count + count! end end
+            end
+            m hfree
+            count 1 max
+        end
+    end
+end
+
+#build-jobs [*] -> [* | n]
+# The number of compilations to run at once: the program's -j N (also
+# -jN, --jobs N, --jobs=N), else the number of CPUs.
+word build-jobs
+    0
+    let n in
+        argc for i in
+            i arg
+            let a an in
+                a an "-j" streq a an "--jobs" streq or if
+                    i 1 + arg parse_int if n! else drop end
+                elif a an "--jobs=" starts_with? if
+                    a 7 + an 7 - parse_int if n! else drop end
+                elif a an "-j" starts_with? an 2 > and if
+                    a 2 + an 2 - parse_int if n! else drop end
+                end
+            end
+        end
+        n 0 > if n else build-cpus end
+    end
+end
+
+#__build_running [*, list, from, to | pid] -> [* | c]
+# The compilation of the list (from index from, before index to) running as
+# pid, or 0.
+word __build_running
+    let list from to pid in
+        to from - for i in
+            list from i + da_get
+            dup Compilation.pid@ pid == if ret end
+            drop
+        end
+        0
+    end
+end
+
+#__build_ended? [*, list, i | next] -> [* | flag]
+# Compilation i of the list was started (i is below next) and has ended.
+word __build_ended?
+    let list i next in
+        i next >= if 0 ret end
+        list i da_get Compilation.pid@ 0 ==
+    end
+end
+
+#compilation-run-all [*, list | jobs] -> [* | failed]
+# Runs the compilations of the list (a dyn_arr of them), up to jobs at once
+# (0 or less: the number of CPUs), each compiler in its own process.  As
+# they end, each one's diagnostics and other output are printed
+# (compilation-print) in the list's order, a compilation's once all before
+# it have ended: the output is the same however the runs overlap.  The
+# number that failed.
+word compilation-run-all
+    0 0 0
+    let list jobs next printed running in
+        jobs 1 < if build-cpus jobs! end
+        begin
+            while next list da_len < running jobs < and do
+                list next da_get __build_start if running 1 + running! end
+                next 1 + next!
+            end
+            while list printed next __build_ended? do
+                list printed da_get compilation-print
+                printed 1 + printed!
+            end
+            running 0 == if break end
+            -1 0 waitpid
+            let pid status in
+                pid 0 > if
+                    list printed next pid __build_running
+                    let c in
+                        c if c status exit_code __build_finish running 1 - running! end
+                    end
+                elif pid -4 != if
+                    # (no child to wait for: what is still running is lost)
+                    printed next < if
+                        next printed - for i in
+                            list printed i + da_get
+                            dup Compilation.pid@ if pid __build_finish else drop end
+                        end
+                    end
+                    0 running!
+                end
+            end
+        again
+        0
+        list da_len for i in list i da_get compilation-ok? not if 1 + end end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Helpers for build scripts: processes, file times, globs, copies
+# ---------------------------------------------------------------------------
+
+#build-run [* | sl] -> [* | code]
+# Runs the command of the string list (the program first, looked up in the
+# PATH; no shell) and waits for it: its exit code (127 when it cannot
+# start).
+word build-run
+    __build_command dup cmd_run swap cmd_free
+end
+
+#build-sh [*, addr | len] -> [* | code]
+# Runs a shell command line (/bin/sh -c) and waits for it: its exit code.
+word build-sh run_shell end
+
+#build-list-free [* | sl] -> [*]
+# Frees a string list and its strings (build-glob's, a target's).
+word build-list-free __build_sl_free end
+
+#build-mtime [*, addr | len] -> [* | ns]
+# The file's modification time in nanoseconds since 1970, or -1 when it
+# is missing.
+word build-mtime
+    file_mtime_ns dup 0 < if drop -1 end
+end
+
+#build-newest [* | sl] -> [* | ns]
+# The newest modification time of the files of the list (build-mtime's
+# for each; -1 for an empty list).
+word build-newest
+    -1
+    let sl t in
+        sl strlist_len for i in sl i strlist_get build-mtime t max t! end
+        t
+    end
+end
+
+#build-stale? [*, outputs | inputs] -> [* | flag]
+# The outputs must be made again: one is missing, or one is older than
+# one of the inputs (a missing input counts as new).  Both are string
+# lists; no outputs is always stale.
+word build-stale?
+    let outs ins in
+        outs strlist_len 0 == if 1 ret end
+        0
+        ins strlist_len for i in
+            ins i strlist_get build-mtime
+            dup 0 < if 2drop 1 ret end
+            max
+        end
+        let newest in
+            outs strlist_len for i in
+                outs i strlist_get build-mtime
+                dup 0 < if drop 1 ret end
+                newest < if 1 ret end
+            end
+            0
+        end
+    end
+end
+
+#build-older? [*, path_addr, path_len | inputs] -> [* | flag]
+# The file must be made again from the inputs (a string list): build-stale?
+# of it alone.
+word build-older?
+    let a n ins in
+        strlist_new a n strlist_push
+        let outs in outs ins build-stale? outs strlist_free end
+    end
+end
+
+#__build_wild? [*, addr | len] -> [* | flag]
+# The text has a glob character (* ? [).
+word __build_wild?
+    let a n in
+        n for i in
+            a i + c@
+            let ch in ch '*' == ch '?' == or ch '[' == or if 1 ret end end
+        end
+        0
+    end
+end
+
+#__build_join [*, dir, dir_len, name | name_len] -> [*, addr | len]
+# dir/name, or the name alone for a dir of "" (a new string).
+word __build_join
+    let d dn a an in
+        dn 0 == if a an str_copy else d dn a an path_join end
+    end
+end
+
+#__build_tree [*, sl, dir | dir_len] -> [* | sl]
+# Adds the directory (as given) and every directory under it, in name
+# order, to the list (new strings); names starting with '.' are skipped.
+word __build_tree
+    let sl d dn in
+        sl d dn str_copy strlist_push sl!
+        dn if d dn else "." end listdir
+        let dl in
+            dl 0 >= if
+                dl dl_len for i in
+                    dl i dl_name
+                    let na nn in
+                        na c@ '.' != dl i dl_type DT_DIR == and if
+                            d dn na nn __build_join
+                            let pa pn in
+                                sl pa pn __build_tree sl!
+                                pa pn str_free
+                            end
+                        end
+                    end
+                end
+                dl dl_free
+            end
+        end
+        sl
+    end
+end
+
+#__build_glob_step [*, paths, part_addr | part_len] -> [* | paths]
+# The paths one part of a pattern further: "**" each directory at any depth
+# under each path, a part with glob characters the names in each path
+# that match it (not names starting with '.', unless the part does), any
+# other part the path with the part added.  The list given is freed.
+word __build_glob_step
+    let paths p pn in
+        strlist_new
+        let out in
+            paths strlist_len for i in
+                paths i strlist_get
+                let d dn in
+                    p pn "**" streq if
+                        out d dn __build_tree out!
+                    elif p pn __build_wild? if
+                        dn if d dn else "." end listdir
+                        let dl in
+                            dl 0 >= if
+                                dl dl_len for k in
+                                    dl k dl_name
+                                    let na nn in
+                                        na c@ '.' != p c@ '.' == or
+                                        na nn p pn glob_match? and if
+                                            out d dn na nn __build_join strlist_push out!
+                                        end
+                                    end
+                                end
+                                dl dl_free
+                            end
+                        end
+                    else
+                        out d dn p pn __build_join strlist_push out!
+                    end
+                end
+            end
+            paths __build_sl_free
+            out
+        end
+    end
+end
+
+#build-glob [*, pattern_addr | pattern_len] -> [* | sl]
+# The paths that exist and match the pattern, as a string list of new
+# strings, sorted (free it with build-list-free): the pattern is a
+# path whose parts may have * ? and [...] (glob_match?'s, within one part)
+# or be "**" (any number of directories): "src/*.sl", "**/*.sl",
+# "/usr/include/sys/*.h".  A part with glob characters matches no name
+# starting with '.' unless it starts with '.' itself.
+word build-glob
+    let a n in
+        strlist_new
+        a n is_absolute? if "/" else "" end str_copy strlist_push
+        a n 47 split_char
+        let parts in
+            parts strlist_len for i in
+                parts i strlist_get
+                let p pn in
+                    pn if p pn __build_glob_step end
+                end
+            end
+            parts strlist_free
+        end
+        # (what is left: the paths that exist, each once)
+        strlist_new
+        let paths out in
+            paths strlist_len for i in
+                paths i strlist_get
+                let pa pn in
+                    pn 0 > pa pn exists? and out pa pn strlist_has? not and if
+                        out pa pn str_copy strlist_push out!
+                    end
+                end
+            end
+            paths __build_sl_free
+            out strlist_sort
+        end
+    end
+end
+
+#build-copy [*, from_addr, from_len, to_addr | to_len] -> [* | res]
+# Copies the file (copy_file: its contents and permission bits), making
+# the target's directory when it is missing; into a directory, under the
+# file's own name.  0, or a negative errno.
+word build-copy
+    let f fn t tn in
+        t tn is_dir? if t tn f fn path_base path_join else t tn str_copy end
+        let da dn in
+            da dn path_dir mkdir_p
+            dup 0 < if da dn str_free ret end
+            drop
+            f fn da dn copy_file
+            da dn str_free
+        end
+    end
+end
+must-use
+
+# ---------------------------------------------------------------------------
+#  Targets
+# ---------------------------------------------------------------------------
+#
+#   targets-new
+#   "lib" q( build-lib ) target-add
+#       "src/lib.sl" target-input "build/libx.a" target-output
+#   "app" q( build-app ) target-add "lib" target-dep
+#       "src/*.sl" build-glob target-inputs "build/app" target-output
+#   "clean" q( "build" rm_tree ) target-add
+#   dup targets-main exit                 # the targets the command line names
+#
+# A target has a name, a quotation [*] -> [* | code] that makes it (0 for
+# one that only groups its dependencies), dependencies (other targets'
+# names), and files: inputs and outputs.  Running a target runs its
+# dependencies first, in the order given, each target once.  A target with
+# outputs is up to date, and skipped, when none of its dependencies ran and
+# no output is missing or older than an input (build-stale?); one without
+# outputs always runs.  The first code that is not 0 stops the run.
+# target-dep, target-input, target-inputs and target-output add to the
+# target added last.  A run prints "[build] NAME" for each target it runs
+# and "[build] NAME is up to date" for each it skips.
+
+struct BuildTarget
+    field name ptr
+    field name_len i64
+    field fn ptr
+    field deps ptr
+    field inputs ptr
+    field outputs ptr
+    field state i64
+end
+
+#targets-new [*] -> [* | t]
+# An empty target table.
+word targets-new 16 da_new end
+
+#target-add [*, t, name_addr, name_len | fn] -> [* | t]
+# Adds a target named name, made by the quotation fn [*] -> [* | code]
+# (0: nothing to run but its dependencies).
+word target-add
+    let t na nn fn in
+        BuildTarget.size halloc
+        dup BuildTarget.size memzero
+        dup BuildTarget.name.offset + na nn __build_put
+        dup fn BuildTarget.fn!
+        dup strlist_new BuildTarget.deps!
+        dup strlist_new BuildTarget.inputs!
+        dup strlist_new BuildTarget.outputs!
+        t swap da_push
+    end
+end
+
+#__build_last [*, t, offset, addr | len] -> [* | t]
+# Adds a copy of the string to the list at the offset of the target added
+# last.
+word __build_last
+    let t off a n in
+        t da_len 0 == if "build: target-dep, target-input or target-output before target-add" die end
+        t da_last off a n __build_add drop
+        t
+    end
+end
+
+#target-dep [*, t, name_addr | name_len] -> [* | t]
+# The last target depends on the target named name.
+word target-dep BuildTarget.deps.offset -rot __build_last end
+
+#target-input [*, t, path_addr | path_len] -> [* | t]
+# A file the last target is made from.
+word target-input BuildTarget.inputs.offset -rot __build_last end
+
+#target-output [*, t, path_addr | path_len] -> [* | t]
+# A file the last target makes.
+word target-output BuildTarget.outputs.offset -rot __build_last end
+
+#target-inputs [*, t | sl] -> [* | t]
+# Each string of the list an input of the last target; the list (a
+# build-glob's) is freed.
+word target-inputs
+    let t sl in
+        sl strlist_len for i in t sl i strlist_get target-input drop end
+        sl build-list-free
+        t
+    end
+end
+
+#target-find [*, t, name_addr | name_len] -> [* | target]
+# The target named name, or 0.
+word target-find
+    let t na nn in
+        t da_len for i in
+            t i da_get
+            dup BuildTarget.name.offset + __build_get na nn streq if ret end
+            drop
+        end
+        0
+    end
+end
+
+#__build_say [*, target, addr | len] -> [*]
+# "[build] NAME" and the text, a line on stdout.
+word __build_say
+    let g a n in
+        64 strbuf_new "[build] " strbuf_append
+        g BuildTarget.name.offset + __build_get strbuf_append
+        a n strbuf_append 10 strbuf_append_char
+        dup strbuf_str write_buf strbuf_free
+    end
+end
+
+# A target's state: 0 not yet seen, 1 being made (its dependencies), 2 made
+# by this run, 3 up to date.
+
+#__build_make [*, t | target] -> [* | code]
+# Makes the target after its dependencies (see above): 0, or the first
+# code that is not.
+word __build_make
+    let t g in
+        g BuildTarget.state@ 2 >= if 0 ret end
+        g BuildTarget.state@ 1 == if
+            "build: target " g BuildTarget.name.offset + __build_get str_cat " depends on itself" str_cat eputs
+            2 ret
+        end
+        g 1 BuildTarget.state!
+        0
+        let ran in
+            g BuildTarget.deps@ strlist_len for i in
+                g BuildTarget.deps@ i strlist_get
+                let da dn in
+                    t da dn target-find
+                    let d in
+                        d 0 == if
+                            "build: target " g BuildTarget.name.offset + __build_get str_cat
+                            " depends on '" str_cat da dn str_cat "', which is no target" str_cat eputs
+                            2 ret
+                        end
+                        t d __build_make
+                        dup if ret end
+                        drop
+                        d BuildTarget.state@ 2 == if 1 ran! end
+                    end
+                end
+            end
+            ran not g BuildTarget.outputs@ strlist_len and
+            g BuildTarget.outputs@ g BuildTarget.inputs@ build-stale? not and if
+                g 3 BuildTarget.state!
+                g " is up to date" __build_say
+                0 ret
+            end
+        end
+        g "" __build_say
+        g BuildTarget.fn@ dup if qcall else drop 0 end
+        dup if
+            "build: target " g BuildTarget.name.offset + __build_get str_cat " failed (status " str_cat
+            2 pick int>str str_cat ")" str_cat eputs
+        end
+        g 2 BuildTarget.state!
+    end
+end
+
+#targets-run [*, t, name_addr | name_len] -> [* | code]
+# Makes the target named name and its dependencies: 0, the first code that
+# was not, or 2 when there is no such target.
+word targets-run
+    let t na nn in
+        t na nn target-find
+        let g in
+            g 0 == if "build: no target '" na nn str_cat "'" str_cat eputs 2 ret end
+            t g __build_make
+        end
+    end
+end
+
+#targets-list [* | t] -> [*]
+# Prints the targets' names, a line each, the first (the default) first.
+word targets-list
+    let t in
+        t da_len for i in t i da_get BuildTarget.name.offset + __build_get puts end
+    end
+end
+
+#targets-main [* | t] -> [* | code]
+# Makes the targets the command line names (its arguments that are not
+# options, -j N's value neither), in order, else the first target added;
+# --list prints the names instead.  0, or the first code that was not.
+# The table is freed.
+word targets-main
+    0 0
+    let t named code in
+        argc 1 - for k in
+            k 1 + arg
+            let a an in
+                code 0 != if
+                elif a an "--list" streq if t targets-list 1 named!
+                elif a an "-j" streq a an "--jobs" streq or if
+                elif a an "-" starts_with? if
+                elif k 0 > k arg "-j" streq k arg "--jobs" streq or and if
+                else
+                    t a an targets-run code! 1 named!
+                end
+            end
+        end
+        named not t da_len and if
+            t 0 da_get BuildTarget.name.offset + __build_get let na nn in t na nn targets-run code! end
+        end
+        t targets-free
+        code
+    end
+end
+
+#targets-free [* | t] -> [*]
+# Frees the target table (not the quotations).
+word targets-free
+    let t in
+        t da_len for i in
+            t i da_get
+            let g in
+                g BuildTarget.name.offset + __build_drop_str
+                g BuildTarget.deps@ __build_sl_free
+                g BuildTarget.inputs@ __build_sl_free
+                g BuildTarget.outputs@ __build_sl_free
+                g hfree
+            end
+        end
+        t da_free
+    end
+end

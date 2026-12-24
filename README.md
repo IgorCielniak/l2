@@ -1491,6 +1491,7 @@ puts it in `PREFIX/bin`). It is an L2 program, `tools/l2.sl`: `make` builds it i
 | Command | Does |
 |---|---|
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
+| `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](docs/tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
 | `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`); build with `--profile` or `--coverage`, run and report |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
@@ -1784,7 +1785,8 @@ with their effect comments.
 - **Tutorials**: [writing a macro](docs/tutorials/macros.md), [a compile-time DSL](docs/tutorials/ct_dsl.md)
   (how `libs/fn.sl` is built), [calling C](docs/tutorials/calling_c.md),
   [embedding L2](docs/tutorials/embedding.md) with libl2 from C and Python,
-  [testing](docs/tutorials/testing.md) with `stdlib/test.sl`
+  [testing](docs/tutorials/testing.md) with `stdlib/test.sl`, [build scripts](docs/tutorials/build.md)
+  with `stdlib/build.sl`
 - **Examples**: Start with [examples/](examples/) (Game of Life, Snake, HTTP servers, eval_runtime)
 - **Tests**: Run `./bin/test` (after `./build.sh`) or `make matrix` to see the test
   suite; `l2 test` runs a project's own tests

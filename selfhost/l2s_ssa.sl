@@ -2849,6 +2849,10 @@ word ssa-reg-stub
         0
         with k in
             while k @ rw @ IrRegWord.in + @ < do
+                rw @ IrRegWord.xmm + @ k @ shr 1 band if
+                    tx-begin "    movsd xmm" tx-append k @ tx-int ", [r12 + " tx-append k @ 8 * tx-int "]" tx-append tx-string ssa-say
+                    k k @ 1 + ! continue
+                end
                 tx-begin "    mov " tx-append
                 k @ 0 == if "rdi" else k @ 1 == if "rsi" else k @ 2 == if "rdx" else k @ 3 == if "rcx"
                 else k @ 4 == if "r8" else "r9" end end end end end tx-append
@@ -2866,7 +2870,9 @@ word ssa-reg-stub
             drop
             k 0 !
             while k @ rw @ IrRegWord.out + @ < do
-                tx-begin "    mov [r12 + " tx-append rw @ IrRegWord.out + @ 1 - k @ - 8 * tx-int "], " tx-append
+                rw @ IrRegWord.xmm + @ k @ 8 + shr 1 band
+                tx-begin dup if "    movsd [r12 + " else "    mov [r12 + " end tx-append rw @ IrRegWord.out + @ 1 - k @ - 8 * tx-int "], " tx-append
+                if "xmm" tx-append k @ tx-int tx-string ssa-say k k @ 1 + ! continue end
                 k @ 0 == if "rax" else k @ 1 == if "rdx" else k @ 2 == if "rcx" else "rsi" end end end tx-append
                 tx-string ssa-say
                 k k @ 1 + !

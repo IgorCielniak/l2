@@ -468,7 +468,9 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
   below 0 has no kind there: `open_file dup 0 < if ret end` may return the errno as an `int`.
 - A C function's integer parameter (`int`, `long`, `size_t`, ...) takes a kind over `int` too,
   as C has no such kinds: an `Fd` goes to `extern int isatty(int fd)`. An L2 word's `n:int`
-  does not take it.
+  does not take it.  Its integer result goes to an L2 word's `fd:Fd` without `as`, also
+  through a local without a kind; elsewhere it is an `int` (what is computed from it too).
+  A C enum's result, or one of a type that names a kind, has that kind.
 - `linux.sl` (so `stdlib.sl`) has `kind Fd int`, a file descriptor, which the words of
   `io.sl`, `fs.sl`, `net.sl` and the others take and leave. A program's own descriptors are
   made over it: `kind Socket Fd`.
@@ -2690,7 +2692,9 @@ its results there. Between words:
 At `-O3` a word whose effect is known (its effect comment, or the one shape its code
 bears out) and that keeps to its own cells also gets a register body: other `-O3`
 code calls it with the arguments in `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` and the
-results in `rax`, `rdx`, `rcx`, `rsi`, and it keeps `rbx` and `r14`. Its usual
+results in `rax`, `rdx`, `rcx`, `rsi`, and it keeps `rbx` and `r14`; an argument or a
+result the body works on as a double is in `xmm0` to `xmm5` instead (argument n in
+xmm n, result n in xmm n). Its usual
 entry, which everything else calls, follows the rules above and moves the cells in
 and out. `--ir-report` says which words have one.
 

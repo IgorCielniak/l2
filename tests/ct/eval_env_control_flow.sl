@@ -3,7 +3,7 @@ extern l2_eval_last_failed 0 1
 
 import stdlib.sl
 
-# Top-level code and loops in eval (the C compiler and VM): if, while, for,
+# Top-level code and loops in eval: if, while, for,
 # begin/again, break and continue (also out of with blocks), ret out of a
 # loop, and an empty for.
 word main

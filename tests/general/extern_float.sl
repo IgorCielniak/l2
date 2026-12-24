@@ -3,7 +3,7 @@ import float.sl
 
 # A C float argument is L2's double narrowed, and a float result is widened
 # to a double (in registers and on the C stack, natively and in the
-# compile-time VMs).
+# compile-time VM).
 
 extern float half_f(float x)
 extern float mix_f(int n, float a, double b, float c)

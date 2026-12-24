@@ -797,7 +797,7 @@ immediate
 compile-only
 
 # foreach, foreachwith, upto and range open blocks that `end` closes: the
-# compilers' scans ahead for an `end` (an else-if chain's, a with's) count
+# compiler's scans ahead for an `end` (an else-if chain's, a with's) count
 # them as such.
 #__fw-register [*] -> [*]
 word __fw-register

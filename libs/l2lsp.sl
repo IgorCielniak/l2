@@ -20,8 +20,8 @@
 # bodies.
 #
 # The analysis reads the source: the document's tokens, and the
-# definitions of it and of the files it imports (followed as the compilers
-# follow them, `import PATH as P` under its prefix): words, :asm words,
+# definitions of it and of the files it imports (followed as the compiler
+# follows them, `import PATH as P` under its prefix): words, :asm words,
 # macros, constants, globals, externs, callbacks and structs with the
 # words they make.  A definition's effect and documentation are its
 # comments (the `#name [..] -> [..]` header above it, and the comment

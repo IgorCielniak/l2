@@ -1,6 +1,6 @@
 # elf - an x86-64 ELF program read for a debugger or a profiler: its
 # sections, its symbols and its DWARF line table (.debug_line, versions 2
-# to 4, as l2c and l2s write it with --debug), and the macros' expansions l2s
+# to 4, as l2s writes it with --debug), and the macros' expansions it
 # describes in .debug_info as inlined functions
 #
 #   "a.out" elf_open                         # elf (0: not an ELF64 file)
@@ -664,7 +664,7 @@ end
 #elf_word_name [*, addr | len] -> [*, addr | len]
 # The source name of a word label (w_NAME, the bytes of NAME's UTF-8 other
 # than ASCII letters, digits and _ written _XX: one ASCII byte, or a whole
-# character's), or the symbol itself; a register body wr_NAME (l2c -O3) is
+# character's), or the symbol itself; a register body wr_NAME (-O3's) is
 # the word too.  A new string.
 word elf_word_name
     2dup "wr_" starts_with? if

@@ -1,6 +1,6 @@
 import stdlib.sl
 
-# Words that l2c -O3 calls with their arguments and results in registers
+# Words that -O3 calls with their arguments and results in registers
 # (and the same words in every other build): recursion, mutual recursion,
 # several results, an argument cell left alone, a word with no effect
 # comment, calls through a pointer (the stack-convention entry), tail

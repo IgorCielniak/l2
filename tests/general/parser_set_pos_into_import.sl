@@ -1,7 +1,7 @@
 # ct-parser-set-pos back into an import the parse has finished (one an
 # import imports): the import's text is read again from there, then each
-# importer's after its import, as l2c reads the imports' tokens among their
-# importer's (l2s ended the input at the import's end: no main).
+# importer's after its import: the input does not end at the import's
+# end, and main is found.
 import stdlib.sl
 import gvars.sl
 global saved

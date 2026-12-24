@@ -5,7 +5,7 @@
 # process forked at compile time has a copy of its own (what it writes and
 # frees is not the parent's), a thread spawned at compile time runs, and
 # `call w_NAME` in compile-time asm calls the word.  Each result is put in
-# the program as a literal (l2c runs C in its own process; l2s in a helper
+# the program as a literal (the compiler runs C in a helper process
 # that maps its memory, and the compile-time mappings are shared with it).
 import stdlib.sl
 import threads.sl

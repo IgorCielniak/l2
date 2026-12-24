@@ -84,7 +84,7 @@ end
 |---|---|
 | `inline word NAME ... end` | every call gets a copy of the body; the word itself is emitted only when its address is taken (`&NAME`) or it is `main` (a recursive inline word is an error). A `ret` or `?ret` in it leaves the inline word only, as when it is called: the frames and loops it opened are left, its defers run, and the caller goes on after the use |
 | `preserve word ...`, `inline preserve word ...`, `preserve :asm ...` | the word is emitted even when nothing calls it (for `&NAME`, `--word-table`, C callers) |
-| `word ... end noinline` | the word is never inlined automatically (see the README's optimization levels) |
+| `word ... end noinline` | the word is never inlined automatically (see [Optimization levels](../compiler.md#optimization-levels)) |
 | `word ... end must-use`, `:asm ... ; must-use` | its result must be used: a drop (`drop`, `2drop`) right after a call throws it away, which is a warning (`-W no-must-use` turns it off) and an error under `--check`; `ignore` drops it on purpose (marked so in the stdlib: the I/O, file, network, process, descriptor and thread words that return a negative errno, and those that allocate what they return: `alloc`, `halloc`, `strbuf_new`, `da_new`, `gen_new`, ...) |
 | `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect comment and the run ends in a million ops; at `-O3` its calls with the same arguments are made once, and out of a loop that is sure to make them |
 | `word ... end wrapping` | its arithmetic may wrap around on purpose (a hash, a random number, unsigned values): `--check-overflow` does not check the `+`, `-`, `*`, ... written in it and in its `q( ... )` quotations (the words it calls are checked unless marked too); without that option it says nothing |
@@ -244,6 +244,12 @@ the word is not checked, and neither is the rest of a path that calls it. A path
 ends at a call of a word marked `noreturn` and at the compile-time built-ins that
 abort or raise (`ct-parser-error`, `ct-diagnostic-error`, ...). In compile-time
 code, `>r`, `r>`, `r@`, `rdrop`, `rpick` and `rswap` have their usual effects.
+
+An `:asm` word's effect is read from its `add` and `sub` of `r12` and its `[r12 + N]`
+operands. A word the check cannot follow (it switches stacks, uses `jmp`, or has a loop that
+changes the depth) is taken at its comment's word. Compile-only and immediate words are
+checked too, but they count values and not cells: a string is one value there, in their
+comments too.
 
 ## Labels, word pointers and returns
 

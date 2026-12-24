@@ -36,8 +36,6 @@ test "build.sh install and uninstall"
         "work" mkdir-scratch
         let w wn in
             "work/p.sl" "import stdlib.sl\nword main \"installed\" puts 0 end\n" write-scratch 2drop
-            # (no l2c: l2c is retired, and not installed)
-            p pn "bin/l2c" path_join exists? assert-false
             # (L2_COMPILER=l2s: the installed l2 runs the installed l2s, or
             # fails, not falling back to another)
             p pn "bin/l2" path_join cmd_new "run" cmd_arg "p.sl" cmd_arg w wn cmd_cwd

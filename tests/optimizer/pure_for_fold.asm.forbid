@@ -1,0 +1,2 @@
+# A call main makes is folded.
+re:call w_(sum_2dto|pow|grid|count_2ddown|first_2dsquare|skip_2dodd|tree|calls)$

@@ -1859,7 +1859,7 @@ test-each "docs" ( "" ) ( "--docs-query;list" ) ( "--docs-query;nothing such" )
     end
 end
 
-# (the Python compiler's options, gone with it: unknown to l2s)
+# (options of an earlier compiler: unknown to l2s)
 @timeout 300000
 test-each "docs: --docs-html and --docs-serve" ( "--docs-html" ) ( "--docs-serve" )
     need-l2s
@@ -2722,7 +2722,7 @@ end
 # ---------------------------------------------------------------------------
 
 #safe-label [*, name | name_len] -> [*, addr | len]
-# The name as an asm label's part (the compilers' sanitize_label): a
+# The name as an asm label's part (the compiler's sanitize_label): a
 # letter, digit or _ as itself, another byte as _XX (hex), _ before a
 # leading digit.
 word safe-label

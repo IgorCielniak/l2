@@ -1,0 +1,5 @@
+{
+  "description": "the tests of docs/tutorials/terminal_app.md: the to-do list driven with keys, its screen as text (the run in a pseudo-terminal needs TODO, and is made by tools/l2tests/test_tutorials.sl)",
+  "run_example": true,
+  "args": ["--no-timing", "--slowest=0"]
+}

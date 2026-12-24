@@ -1,3 +1,3 @@
 {
-  "description": "pick inside a quotation reads the cells below the ones it was given (also in libl2c's eval, where qcall jumps into a context of its own)"
+  "description": "pick inside a quotation reads the cells below the ones it was given (also in eval)"
 }

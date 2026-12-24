@@ -1,6 +1,6 @@
 import stdlib.sl
 
-# A global's data label is made from its name the way the compilers make a
+# A global's data label is made from its name the way the compiler makes a
 # word's label: ASCII letters, digits and `_` stay, every other byte of the
 # name's UTF-8 becomes `_` and two hex digits, and a leading digit gets a `_`
 # in front; `_global` follows. So `counter` is `counter_global` and

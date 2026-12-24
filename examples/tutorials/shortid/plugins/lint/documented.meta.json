@@ -1,0 +1,5 @@
+{
+  "description": "the lint of examples/tutorials/shortid: every word has an effect comment",
+  "skip": true,
+  "skip_reason": "a lint build.sl turns on"
+}

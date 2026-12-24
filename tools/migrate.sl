@@ -158,7 +158,7 @@ end
 # ---------------------------------------------------------------------------
 
 #lx-space? [* | byte] -> [* | flag]
-# White space, as the compilers' reader skips it.
+# White space, as the compiler's reader skips it.
 word lx-space? dup 32 == swap 9 - 5 u< or end
 
 #lx-single? [* | byte] -> [* | flag]
@@ -222,7 +222,7 @@ end
 #lx-raw-end [*, addr, n, i | py] -> [* | end]
 # The index of the `}` closing an :asm body from i on (n when none): its
 # `;` comments (a :py body's `#` ones) run to the line's end, an :asm
-# body's quotes to their match on the line, as the compilers read it.
+# body's quotes to their match on the line, as the compiler reads it.
 word lx-raw-end
     with a n i py in
         while i @ n @ < do

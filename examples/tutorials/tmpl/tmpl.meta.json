@@ -1,0 +1,5 @@
+{
+  "description": "the library of docs/tutorials/c_library.md (test_tutorials.sl builds it with call.c and runs card.c)",
+  "skip": true,
+  "skip_reason": "a library, without a main"
+}

@@ -23,7 +23,7 @@
 # The clobber mask of code that may change every register.
 word ir_all_regs g_ir_fcls @ if 0x3ffffff else 1023 end end
 
-#ir_xmm_bit [*, name | n] -> [* | mask]
+#ir_xmm_bit [*, name | n:int] -> [* | mask]
 # The bit of the xmm register of that name (0: not one's name).
 word ir_xmm_bit
     let s n in
@@ -41,7 +41,7 @@ word ir_xmm_bit
     end
 end
 
-#ir_float? [* | v] -> [* | flag]
+#ir_float? [* | v:int] -> [* | flag]
 # The value is a double in an xmm register (or its cell of the frame).
 word ir_float?
     g_ir_fcls @ 0 == if drop 0 ret end
@@ -208,7 +208,7 @@ end
 
 # ---- The classes ----------------------------------------------------------
 
-#ir_fp_operand [*, val:IrValue | s] -> [* | addr]
+#ir_fp_operand [*, val:IrValue | s:int] -> [* | addr]
 # Where an instruction's operand s is: x, y, the index, then the arguments.
 word ir_fp_operand
     dup 0 == if drop IrValue.a.addr ret end
@@ -217,7 +217,7 @@ word ir_fp_operand
     3 - 4 * 56 + +
 end
 
-#ir_fp_use [*, val:IrValue | s] -> [* | use]
+#ir_fp_use [*, val:IrValue | s:int] -> [* | use]
 # How the instruction takes its operand s: 0 in a general register, 1 in an
 # xmm one, 2 in either, 3 in a general one that a move puts it in, 4 in an
 # xmm one, so too.
@@ -304,7 +304,7 @@ word ir_fp_weights
     end
 end
 
-#ir_fp_root [*, up | v] -> [* | root]
+#ir_fp_root [*, up | v:int] -> [* | root]
 word ir_fp_root
     let up v in
         while up v 8 * + @ v != do
@@ -355,7 +355,7 @@ word ir_fp_join
     end
 end
 
-#ir_fp_vote [*, b:IrBuilder, up, score, v | w] -> [*]
+#ir_fp_vote [*, b:IrBuilder, up, score, v:int | w:int] -> [*]
 # A use of the value of weight w: more for a double, less against one.
 word ir_fp_vote
     let b:IrBuilder up score v w in
@@ -436,7 +436,7 @@ word ir_fp_score
     end
 end
 
-#ir_fp_wrong? [*, val:IrValue, s | v] -> [* | flag]
+#ir_fp_wrong? [*, val:IrValue, s:int | v:int] -> [* | flag]
 # The instruction takes operand s, the value v, in the other class's
 # register.
 word ir_fp_wrong?
@@ -447,10 +447,10 @@ word ir_fp_wrong?
     end
 end
 
-#ir_fp_const? [*, b:IrBuilder | v] -> [* | flag]
+#ir_fp_const? [*, b:IrBuilder | v:int] -> [* | flag]
 word ir_fp_const? 120 * swap IrBuilder.values.data@ + ci32@ 0 == end
 
-#ir_fp_insert [*, b:IrBuilder, bi, at | v] -> [*]
+#ir_fp_insert [*, b:IrBuilder, bi:int, at:int | v:int] -> [*]
 # v into the block's instructions at that place.
 word ir_fp_insert
     let b:IrBuilder bi at v in
@@ -464,7 +464,7 @@ word ir_fp_insert
     end
 end
 
-#ir_fp_conv [*, b:IrBuilder | v] -> [* | c]
+#ir_fp_conv [*, b:IrBuilder | v:int] -> [* | c]
 # A new value: v's in the other class.
 word ir_fp_conv let b v in b 39 v -1 v ir_float? if 10 else 9 end ir_value end end
 
@@ -512,7 +512,7 @@ word ir_fp_need
     end
 end
 
-#ir_fp_at_def [*, b:IrBuilder, bi, at, v, w, need | conv] -> [* | put]
+#ir_fp_at_def [*, b:IrBuilder, bi:int, at:int, v:int, w:int, need | conv] -> [* | put]
 # The value's other form right after it, when the blocks that want it run
 # more often (1: put in there).
 word ir_fp_at_def
@@ -528,7 +528,7 @@ word ir_fp_at_def
     end
 end
 
-#ir_fp_after_defs [*, b:IrBuilder, n, ws, need | conv] -> [*]
+#ir_fp_after_defs [*, b:IrBuilder, n:int, ws, need | conv] -> [*]
 # The conversions that go where the values are made (n: the values there
 # were before).
 word ir_fp_after_defs
@@ -577,7 +577,7 @@ word ir_fp_after_defs
     end
 end
 
-#ir_fp_other [*, b:IrBuilder, bi, at, v, last | conv] -> [*, c | new]
+#ir_fp_other [*, b:IrBuilder, bi:int, at:int, v:int, last | conv] -> [*, c | new]
 # The value v in the other class, for a use in that block at that place;
 # new: put in there now.
 word ir_fp_other
@@ -817,7 +817,7 @@ end
 
 # ---- The registers --------------------------------------------------------
 
-#ir_fp_place [*, L:IrLower | v] -> [* | place]
+#ir_fp_place [*, L:IrLower | v:int] -> [* | place]
 # The value's xmm register (-1: none, or in the frame).
 word ir_fp_place
     let L:IrLower v in
@@ -826,7 +826,7 @@ word ir_fp_place
     end
 end
 
-#ir_fp_hint [*, L:IrLower, v, free | nth] -> [*, place | more]
+#ir_fp_hint [*, L:IrLower, v:int, free | nth:int] -> [*, place | more]
 # The nth register v would be best in (-1: not one that is free): those it
 # goes to or comes from; more: 0 past the last.
 word ir_fp_hint
@@ -873,7 +873,7 @@ word ir_fp_hint
     end
 end
 
-#ir_fp_choose [*, L:IrLower, v | free] -> [* | place]
+#ir_fp_choose [*, L:IrLower, v:int | free] -> [* | place]
 # One of the free registers for v (a mask of the places; -1: there is none).
 word ir_fp_choose
     0 
@@ -958,7 +958,7 @@ word ir_allocate_fp
     end end
 end
 
-#ir_fp_evict [*, L:IrLower, v, vs, n | may] -> [* | place]
+#ir_fp_evict [*, L:IrLower, v:int, vs, n:int | may] -> [* | place]
 # The register of the value of the first n that ends last, later than v,
 # and is alone in it while v lives: that one moves to the frame (-1: v).
 word ir_fp_evict
@@ -1008,7 +1008,7 @@ end
 word ir_emit_place_move
     let L to from in
         to ir_xmm? if
-            from ir_xmm? if "movapd" else from 100 >= if "movsd" else "movq" end end
+            from ir_xmm? if "movapd" elif from 100 >= if "movsd" else "movq" end
         elif from ir_xmm? if
             to 100 >= if "movsd" else "movq" end
         else "mov" end drop
@@ -1059,7 +1059,7 @@ word ir_fp_set
     end
 end
 
-#ir_fp_src [*, L:IrLower, v | scratch] -> [* | text]
+#ir_fp_src [*, L:IrLower, v:int | scratch] -> [* | text]
 # The double v as an instruction's second operand.
 word ir_fp_src
     let L:IrLower v scratch in
@@ -1074,7 +1074,7 @@ word ir_fp_src
     end
 end
 
-#ir_fp_get [*, L:IrLower, v | scratch] -> [* | reg]
+#ir_fp_get [*, L:IrLower, v:int | scratch] -> [* | reg]
 # The xmm register the double v is in, or is put in.
 word ir_fp_get
     let L v scratch in
@@ -1084,7 +1084,7 @@ word ir_fp_get
     end
 end
 
-#ir_fp_load [*, L:IrLower, v | reg] -> [*]
+#ir_fp_load [*, L:IrLower, v:int | reg] -> [*]
 # The double v into that register.
 word ir_fp_load
     let L:IrLower v reg in
@@ -1098,11 +1098,11 @@ word ir_fp_load
     end
 end
 
-#ir_fp_dest [*, L:IrLower | v] -> [* | reg]
+#ir_fp_dest [*, L:IrLower | v:int] -> [* | reg]
 # The register v is made in.
 word ir_fp_dest ir_fp_place dup 0 < if drop 24 end 8 * ir_regs + @ end
 
-#ir_fp_done [*, L:IrLower, v | reg] -> [*]
+#ir_fp_done [*, L:IrLower, v:int | reg] -> [*]
 # v, made in that register, to its place.
 word ir_fp_done
     let L:IrLower v reg in
@@ -1176,14 +1176,14 @@ word ir_fp_ldop_at
     end
 end
 
-#ir_gp_place [*, L:IrLower | v] -> [* | place]
+#ir_gp_place [*, L:IrLower | v:int] -> [* | place]
 # The general register v is in (-1: there is no v; -2: another place).
 word ir_gp_place
     dup 0 < if 2drop -1 ret end
     swap IrLower.loc@ swap 8 * + @ dup 0 < over 9 > or if drop -2 end
 end
 
-#ir_fp_y [*, L:IrLower, v | val:IrValue] -> [* | text]
+#ir_fp_y [*, L:IrLower, v:int | val:IrValue] -> [* | text]
 # The second operand of the operation v: its place, or the memory it is
 # loaded from here.
 word ir_fp_y
@@ -1195,7 +1195,7 @@ word ir_fp_y
     end
 end
 
-#ir_fp_cmp [*, L:IrLower, v | val:IrValue] -> [* | cc]
+#ir_fp_cmp [*, L:IrLower, v:int | val:IrValue] -> [* | cc]
 # A comparison's flags, and the condition that holds.
 word ir_fp_cmp
     let L v val:IrValue in
@@ -1215,7 +1215,7 @@ word ir_fp_cmp
     end
 end
 
-#ir_fp_binary [*, L:IrLower, v | val:IrValue] -> [*]
+#ir_fp_binary [*, L:IrLower, v:int | val:IrValue] -> [*]
 # x op y, in this order.
 word ir_fp_binary
     let L v val:IrValue in
@@ -1236,7 +1236,7 @@ word ir_fp_binary
     end
 end
 
-#ir_emit_fop [*, L:IrLower, v | val:IrValue] -> [*]
+#ir_emit_fop [*, L:IrLower, v:int | val:IrValue] -> [*]
 word ir_emit_fop
     let L:IrLower v val:IrValue in
         val.k@
@@ -1315,7 +1315,7 @@ word ir_emit_fop
     end
 end
 
-#ir_emit_fp [*, L:IrLower | v] -> [* | done]
+#ir_emit_fp [*, L:IrLower | v:int] -> [* | done]
 # The code of an instruction that makes or takes a double (0: not one that
 # is written here).
 word ir_emit_fp

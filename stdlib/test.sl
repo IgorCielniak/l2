@@ -500,7 +500,7 @@ end
 compile-only
 
 # test, test-each, property and the fixtures open blocks that `end` closes:
-# the compilers' scans ahead for an `end` (an else-if chain's closed by one
+# the compiler's scans ahead for an `end` (an else-if chain's closed by one
 # `end`, a with's) count them as such, so the ends of a test after a word
 # are not taken for the word's.
 #__l2t-register [*] -> [*]
@@ -1953,6 +1953,53 @@ word __l2t_shrink_int
     end
 end
 
+# How many values __l2t_shrink_near tries at either end.
+const __L2T_NEAR 64
+
+#__l2t_shrink_by [*, i:int, step:int | by:int] -> [*]
+# Value i failed again when it came BY nearer to its target (step: the
+# way there, 1 or -1, is down or up): tries BY times 2, 4, ... at once.
+word __l2t_shrink_by
+    let i step by in
+        i 16 * __l2t_vals @ + i __l2t_gen@ 24 + @
+        let v t in
+            by while dup v @ t - abs 2 / <= do 2 * end
+            while dup by >= do
+                dup v @ t - abs <= if
+                    i v @ 2 pick step * - 0 __l2t_try drop
+                end
+                2 /
+            end drop
+        end
+    end
+end
+wrapping
+
+#__l2t_shrink_near [* | i:int] -> [* | improved:flag]
+# Where halving finds no more: tries the values below the current one,
+# then those from the target on, one by one, so that a check that fails
+# for some values only (the odd ones) gets its smallest too.
+word __l2t_shrink_near
+    dup __l2t_gen@ 24 + @ over 16 * __l2t_vals @ + @
+    let i t v in
+        v t < if -1 else 1 end v t - abs
+        let step far in
+            1 while dup far __L2T_NEAR min < do
+                i v 2 pick step * - 0 __l2t_try if
+                    i step rot __l2t_shrink_by 1 ret
+                end
+                1 +
+            end drop
+            1 while dup far __L2T_NEAR - __L2T_NEAR min <= do
+                i over step * t + 0 __l2t_try if drop 1 ret end
+                1 +
+            end drop
+        end
+        0
+    end
+end
+wrapping
+
 #__l2t_shrink_str [* | i:int] -> [* | improved:flag]
 # Tries shorter strings (the shortest allowed, half, one byte less at
 # either end), then 'a' in place of each of the first 32 bytes.
@@ -1977,24 +2024,36 @@ word __l2t_shrink_str
     end
 end
 
+#__l2t_shrink_pass [* | near:flag] -> [* | improved:flag]
+# Makes one value of the failing case smaller; near: with
+# __l2t_shrink_near, for the integers alone.
+word __l2t_shrink_pass
+    let near in
+        0 while dup __l2t_ngens @ < do
+            dup dup __l2t_gen@ @
+            dup L2T_GEN_INT == if
+                drop near if __l2t_shrink_near else __l2t_shrink_int end
+            elif near if
+                2drop 0
+            elif L2T_GEN_STR == if
+                __l2t_shrink_str
+            else
+                dup 16 * __l2t_vals @ + @ 0 != if 0 0 __l2t_try else drop 0 end
+            end
+            if drop 1 ret end
+            1 +
+        end drop
+        0
+    end
+end
+
 #__l2t_shrink [*] -> [*]
 # Shrinks the failing case at __l2t_vals while some smaller one fails.
 word __l2t_shrink
     begin
-        0
-        __l2t_ngens @ for
-            __l2t_ngens @ r@ -
-            dup __l2t_gen@ @
-            dup L2T_GEN_STR == if drop __l2t_shrink_str else
-                L2T_GEN_BOOL == if
-                    dup 16 * __l2t_vals @ + @ 0 != if 0 0 __l2t_try else drop 0 end
-                else
-                    __l2t_shrink_int
-                end
-            end
-            if drop 1 break end
+        0 __l2t_shrink_pass not if
+            1 __l2t_shrink_pass not if break end
         end
-        not if break end
         __l2t_tries @ 2000 > if break end
     again
 end

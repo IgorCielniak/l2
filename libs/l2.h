@@ -20,7 +20,7 @@
  *   return, which stay valid until l2_release / l2_jit_release.
  *
  *   Errors.  A failing eval (a compile error, or a failure while it ran) is
- *   reported on stderr in the compilers' diagnostic format and returns
+ *   reported on stderr in the compiler's diagnostic format and returns
  *   L2_EVAL_STATUS_ERROR (l2_eval_ex, l2_ctx_eval) or -1 with
  *   l2_eval_last_failed() nonzero (l2_eval).  It does not end the process.
  *
@@ -38,8 +38,8 @@ extern "C" {
 #endif
 
 /*
- * Run the compiler's command line from C, as the l2c (libl2c) or l2s
- * (libl2s) program would: argv[0] is the program's name.  It runs in a
+ * Run the compiler's command line from C, as the l2s program
+ * would: argv[0] is the program's name.  It runs in a
  * child of the host, so a failed compile returns its status (non-zero)
  * and the host goes on.  Returns 0 on success.  libl2.so has it; the
  * static libl2.a, for L2 programs, does not (./build.sh libl2s-full builds
@@ -154,7 +154,7 @@ int l2_eval_last_failed(void);
 /* A mark of the session's definitions, and the definitions made between two
  * marks taken away: later evals do not see them, and see the ones they hid
  * again; compiled code calling them keeps calling them.  l2_words_forget
- * returns how many.  (libl2c keeps every definition: 0.) */
+ * returns how many. */
 long l2_words_mark(void);
 long l2_words_forget(long from, long to);
 

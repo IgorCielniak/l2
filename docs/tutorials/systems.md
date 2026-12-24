@@ -446,6 +446,7 @@ end
 
 ## Next steps
 
+- [A terminal program](terminal_app.md): keys, a screen, widgets.
 - [Threads](threads.md): work on several processors.
 - [Networking](networking.md): a web server.
 - [Calling C](calling_c.md): libraries the standard library does not cover.

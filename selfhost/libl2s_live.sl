@@ -168,7 +168,7 @@ word live-embedded
                     live-fds @ i 8 * +
                     let c in
                         c @ 0 == if
-                            "l2-live-source" drop 1 2 319 syscall
+                            "l2-live-source" drop 1 syscall.memfd_create
                             dup 0 < if "[error] live: cannot hold the program's text" l2s-die end
                             c over 1 + !
                             f.text@ f.text_len@ write-all
@@ -226,7 +226,7 @@ end
 word live-setup
     live-info 8 +
     # (relative paths are as they were; the thread's directory is its own)
-    dup 0 live-string drop 1 80 syscall drop
+    dup 0 live-string drop syscall.chdir drop
     live-after
     let input in
         input live-after
@@ -570,7 +570,7 @@ word live-check-effect
         q.entry@ fx-rdecl
         let ok ri ro in
             fx-rok @ if ok if fx-rin @ ri == fx-rout @ ro == and else fx-rin @ fx-rout @ == end
-            else ok if ri ro == else 1 end end
+            elif ok if ri ro == else 1 end
             not if
                 ct-tb-n @
                 "live: '" tb-append q.entry@ dup Entry.name@ swap Entry.name_len@ fx-source-name tb-append
@@ -865,7 +865,7 @@ word live-apply
                     ok ok2 and if
                         cell code !
                         1 +
-                        q.old@ 0 == if "live: new word '" 1 else q.entry@ q.old@ live-changed? if "live: replaced '" 1 else 0 0 0 end end
+                        q.old@ 0 == if "live: new word '" 1 elif q.entry@ q.old@ live-changed? if "live: replaced '" 1 else 0 0 0 end
                         if
                             ct-tb-n @ -rot tb-append
                             q.entry@ live-struct-made? if ct-tb-n swap ! else

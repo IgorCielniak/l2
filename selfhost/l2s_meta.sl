@@ -349,8 +349,8 @@ word cut-bytes
 end
 
 #stack-checks [*] -> [*]
-# The checks of the definitions selected that need no code: as l2c's
-# emission begins, before its errors.
+# The checks of the definitions selected that need no code, made
+# before any is written: their errors come before the emission's.
 word stack-checks
     pg-marks @ if pg-marks @ check-mark end
     "checks" tr-in
@@ -2506,7 +2506,7 @@ end
 #b-file-words [*] -> [*]
 # ct-file-words [* | path] -> [* | map]: how many times each name is a
 # token of the file: `&f` is f, `p:P` a P too, and a quotation's text is
-# read.
+# read; the names in an :asm body but in its comments and strings.
 word b-file-words
     "ct-file-words" cpop-string-for
     let p in
@@ -2533,25 +2533,74 @@ word file-words-read
     let f m c e l d mf t n tl otc in
         cur f File.start@ ! src-end f File.end@ ! lineno 1 ! mfloor mdepth @ !
         528 ct-alloc dup 0 !
-        let qs in
+        # (st: 1 after an :asm or :py, 2 from its name on, to its body)
+        0 0
+        let qs st py in
             begin
                 qs lint-token
                 tok-len @ 0 == if break end
-                tok @ tok-len @
-                let a k in
-                    a c@ dup '"' == over '\'' == or swap '`' == or not if
-                        a c@ '&' == k 1 > and if a 1 + a! k 1 - k! end
-                        m a k word-counted
-                        a 1 + k 1 - ':' index_of_byte
-                        let i in
-                            i 0 >= if i k 2 - < if m a i + 2 + k i - 2 - word-counted end end
-                        end
-                    end
+                ":asm" tok= ":py" tok= or if
+                    1 st! ":py" tok= py!
+                elif st 1 == if
+                    2 st!
+                elif st 2 == "{" tok= and if
+                    0 st!
+                    cur @ py raw-skip
+                    let from in py not if m from cur @ body-words-counted end end
+                    continue
                 end
+                m tok @ tok-len @ token-words-counted
             again
         end
         c e l d mf t n tl lex-leave tok-count otc !
     end
+end
+
+#token-words-counted [*, map:Map, addr | n:int] -> [*]
+# The names in a token's text.
+word token-words-counted
+    let m:Map a k in
+        a c@ dup '"' == over '\'' == or swap '`' == or if ret end
+        a c@ '&' == k 1 > and if a 1 + a! k 1 - k! end
+        m a k word-counted
+        a 1 + k 1 - ':' index_of_byte
+        let i in
+            i 0 >= if i k 2 - < if m a i + 2 + k i - 2 - word-counted end end
+        end
+    end
+end
+
+#body-words-counted [*, map:Map, start:ptr | end:ptr] -> [*]
+# The names in an :asm body, but in its comments and strings.
+word body-words-counted
+    let m:Map p e in
+        while p e < do
+            p c@
+            let c in
+                c ';' == if
+                    while p e < if p c@ '\n' != else 0 end do p 1 + p! end
+                elif c '\'' == c '"' == or c '`' == or if
+                    p 1 + p!
+                    while p e < if p c@ c != p c@ '\n' != and else 0 end do p 1 + p! end
+                    p 1 + p!
+                elif c asm-gap? if
+                    p 1 + p!
+                else
+                    p
+                    let from in
+                        while p e < if p c@ asm-gap? not else 0 end do p 1 + p! end
+                        m from p from - word-counted
+                    end
+                end
+            end
+        end
+    end
+end
+
+#asm-gap? [* | byte:int] -> [* | flag:flag]
+# Whether it is between two names of an :asm body.
+word asm-gap?
+    let c in c 33 < c ',' == or c '[' == or c ']' == or c ';' == or end
 end
 
 #word-counted [*, map:Map, addr | n] -> [*]

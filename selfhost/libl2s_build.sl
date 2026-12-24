@@ -102,7 +102,7 @@ end
 
 #cli-fork [*] -> [* | pid]
 # A child (0 in it) whose end sends the host no signal.
-word cli-fork 0 0 0 0 0 5 56 syscall end
+word cli-fork 0 0 0 0 0 syscall.clone end
 
 #cli-status [* | pid] -> [* | status]
 # The child waited for: its exit status, 128 and the signal that ended it,
@@ -149,7 +149,7 @@ word libcli
             cli-fork
             let pid in
                 pid 0 == if cli-fresh n arr cli-main end
-                pid 0 < if 1 else pid cli-status dup 0 < if drop 1 end end
+                pid 0 < if 1 elif pid cli-status dup 0 < if drop 1 end
             end
             arr n cli-argv-size free
         end
@@ -331,7 +331,7 @@ end
 word lb-wait
     let pid ms in
         ms 0 <= if 1 ret end
-        pid 0 2 434 syscall
+        pid 0 syscall.pidfd_open
         let fd in
             # (no pidfd: a kernel before 5.3, no limit)
             fd 0 < if 1 ret end

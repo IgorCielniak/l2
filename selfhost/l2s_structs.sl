@@ -140,18 +140,6 @@ word sr-end
     end
 end
 
-#sr-field [*, struct, addr:ptr | n:int] -> [* | field:FieldRec]
-# The struct's field of that name (its record's address; 0: none).
-word sr-field
-    let s a n in
-        s sr-ent StructRec.count@ for i in
-            s sr-ent StructRec.first@ i + sf-ent
-            let f:FieldRec in f.name@ f.name_len@ a n s= if f ret end end
-        end
-        0
-    end
-end
-
 #sr-kind [* | struct] -> [* | kind:int]
 # The kind of a struct's address.
 word sr-kind
@@ -573,22 +561,6 @@ word sw-own?
     dup Entry.name@ over Entry.name_len@ sw-read if lw-rec Def.shown@ sw-s @ sr-ent StructRec.at@ == else drop 0 end
 end
 
-#sr-used? [* | struct] -> [* | flag:flag]
-# Another struct has a field that is the struct or a pointer to it, or a
-# let name its kind.
-word sr-used?
-    dup sr-kind
-    let s k in
-        s sr-ent StructRec.letname@ if 1 ret end
-        sf-n @ for i in
-            i s sr-ent StructRec.first@ - dup 0 >= swap s sr-ent StructRec.count@ < and not if
-                i sf-ent sf-kind k == if 1 ret end
-            end
-        end
-        0
-    end
-end
-
 global sw-lates         # the words compile-time code has run: 256 cells, each a chain of
                         # entries (as the dictionary's, at 64 the next)
 
@@ -711,7 +683,6 @@ word lf-name
                     b tb-take str-text fail-tok
                 end
             end
-            a n 0
         end
     end
 end

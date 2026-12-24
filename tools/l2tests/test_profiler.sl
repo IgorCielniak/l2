@@ -461,8 +461,8 @@ test "l2prof's word names"
 end
 
 test "the two formats of l2prof.out"
-    # l2prof.out of the Python compiler's builds (an address a sample) and
-    # of l2s's (a header, then each sample's chain), read with
+    # l2prof.out without a header (an address a sample) and
+    # with one (then each sample's chain), read with
     # any program's symbols (the tool's own).
     l2prof-cmd drop
     tools-dir "l2prof" path_join

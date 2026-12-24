@@ -1,6 +1,6 @@
 import stdlib.sl
 
-# Register bodies (l2c -O3) that call words on the stack: while those calls
+# Register bodies (-O3) that call words on the stack: while those calls
 # run, the arguments' cells are below the caller's (which stay as they
 # were), and rbx and r14 are kept for the caller (the word called on the
 # stack changes them).  The :asm word returns in the middle, so it is a

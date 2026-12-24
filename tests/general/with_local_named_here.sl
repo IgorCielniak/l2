@@ -2,8 +2,8 @@ import stdlib.sl
 import str.sl
 
 # A `with` local may be named like a form that pushes a value: inside the
-# block `here` is the local (l2c took it for the source position, and the
-# program crashed reading through it); outside it is the position again.
+# block `here` is the local, not the source
+# position; outside it is the position again.
 
 #show-here [* | n] -> [*]
 # Prints n through a local named here, then the base name of here's

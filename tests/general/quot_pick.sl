@@ -1,6 +1,6 @@
 # A quotation's code reads the stack below the cells it was given with
-# pick (libl2c's eval runs such code in a context of its own, reached
-# through qcall's jump, and has to take those cells from the native stack).
+# pick, in a program and in an eval (where the code is
+# reached through qcall's jump).
 
 import stdlib.sl
 import quot.sl

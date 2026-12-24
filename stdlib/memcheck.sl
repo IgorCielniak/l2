@@ -378,7 +378,7 @@ word _mc_what
     "a block of " _mc_s dup 8 + @ _mc_bytes " from " _mc_s dup 240 + @ swap 248 + @ _mc_s
 end
 
-#_mc_at [*, lo:int | hi:int] -> [*]
+#_mc_at [*, lo | hi] -> [*]
 # Appends "at byte N" or "at bytes N to M" (from the block's start).
 word _mc_at
     over over == if drop "at byte " _mc_s _mc_n ret end
@@ -702,7 +702,7 @@ word _mc_pg_del
     end
 end
 
-#_mc_span [*, rec:ptr, lo:int, hi:int | xt:ptr] -> [*]
+#_mc_span [*, rec:ptr, lo, hi | xt:ptr] -> [*]
 # xt ([*, page | rec] -> [*]) for each page of the bytes [lo, hi).
 word _mc_span
     let r lo hi xt in
@@ -935,7 +935,7 @@ word _mc_access
     end
 end
 
-#_mc_look [*, lo:int | hi:int] -> [* | rec:ptr]
+#_mc_look [*, lo | hi] -> [* | rec:ptr]
 # The block whose guards an access of the bytes [lo, hi] reaches, or the
 # freed block it does (0: none), by the nodes of their pages.
 :asm _mc_look {
@@ -987,7 +987,7 @@ end
 }
 ;
 
-#_mc_hit [*, rec:ptr, lo:int, hi:int | info] -> [*]
+#_mc_hit [*, rec:ptr, lo, hi | info] -> [*]
 # That access reported, once a block.
 word _mc_hit
     let r lo hi info in

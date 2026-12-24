@@ -455,6 +455,23 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
 `-W no-kinds` turns the warnings off, `--check` makes them errors, and they go with the
 stack check (`--no-stack-check`).
 
+A checkpoint, a comment that starts with `#:`, says what a word's stack holds at that place:
+the word's own cells, its inputs included, the top one last. It makes no code; the compiler
+warns (`warning[warning-stack-checkpoint]`) when the depth or a kind is another:
+
+```
+#area [*, w:int | h:int] -> [* | a:int]
+word area
+    over over    #: [*, w, h, w | h]
+    * nip nip    #: [* | a:int]
+end
+```
+
+An item with a kind also gives it to a cell whose kind is not known from there on. After `...`
+only the cells on top are listed: `#: [*, ... | s:str]`. In a word that the stack check does not
+follow (a runtime `match`, a varying effect) a checkpoint is a warning of its own, as nothing can
+be said there. `#:` without a `[` after it is a plain comment.
+
 `l2s --emit-kinds FILE` lists a program's kinds, a line each: `NAME FORM BASE CELLS PARTS`
 (`Span tuple Span 2 ptr,int`). A wrong declaration or an unknown name in a `kind`, a `let`
 or after `as` is `error[parser-kind-invalid]`.

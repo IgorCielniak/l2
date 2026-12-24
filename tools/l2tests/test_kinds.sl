@@ -404,3 +404,51 @@ word main nul same drop pair drop 1 good drop 1 bad drop 1 early drop 1 run drop
     err "the effect of 'lost' names the kind 'Fdd', which is not defined; did you mean 'Fd'?" assert-contains
     kinds-told 3 assert=
 end
+
+# ---- Checkpoints -------------------------------------------------------------
+
+#stack-at [*, body, body_len, args | args_len] -> [*]
+# Compiles a word w [*, a | n:int] -> [* | r] of that body, its checkpoints
+# after `@:` for `#:`.
+word stack-at
+    let b bn a an in
+        "cp" "kind Fd int
+struct Point field x 8 end
+#w [*, a | n:int] -> [* | r]
+word w " b bn "@:" "#:" replace str_cat "\nend\nword main 1 2 w drop 0 end\n" str_cat a an build
+        code 0 assert=
+    end
+end
+
+test-each "checkpoints that hold"
+    ( "@: [*, a | n:int]\n over @: [*, ptr:ptr, n | a]\n 2drop" ) ( "\"abc\" @: [*, a, n | s:str]\n 2drop drop" )
+    ( "@: just words\n drop" ) ( "\"x\" @: [*, ... | l:int]\n 2drop nip" ) ( "nip @: [* | n]" )
+    ( "dup if 1 + @: [*, a | n:int]\n else 2 + end nip" ) ( "while dup 10 < do 1 + @: [*, a | n]\n end nip" )
+    ( "1 2 + @: [*, a, b | c:Fd]\n 2drop" ) ( "drop drop 1 ret @: [*, a, b, c | d]\n" )
+    ( "drop drop 0 as Point @: [* | p:Point]\n @: [* | p:ptr]\n" ) ( "2drop \"@: [* | n]\" nip" )
+    ( "let a b in @: [*]\n a b + @: [* | c]\n end" )
+    let b bn in b bn "-O0" stack-at err "" assert-str= end
+end
+
+test-each "checkpoints that do not"
+    ( "dup @: [*, a | n]\n 2drop" "the stack has 3 cells here, not 2: [*, ?, int | int]" "cp.sl:5:12" )
+    ( "nip @: [*, a | b]\n" "the stack has 1 cell here, not 2: [* | int]" "cp.sl:5:12" )
+    ( "nip @: [* | p:ptr]\n" "'p' is an int here, not a ptr" "cp.sl:5:20" )
+    ( "nip dup if 5 @: [* | n]\n drop end" "the stack has 2 cells here, not 1" "" )
+    ( "nip 3 for 1 @: [* | n]\n drop end" "the stack has 2 cells here, not 1" "" )
+    ( "@: [*, a:Fd | n]\n nip @: [* | n:float]\n" "'n' is an int here, not a float" "cp.sl:6" )
+    ( "nip 1 2 3 @: [*, ... | s:str]\n 2drop drop" "'s' is an int here, not a ptr" "" )
+    ( "nip @: [* | n\n" "the checkpoint has no closing ']' on its line" "" )
+    ( "nip match [1] => 2 @: [* | n]\n [_] => 4 end" "the checkpoint cannot be checked: the stack's depth is not known here" "" )
+    let b bn m mn p pn in
+        b bn "-O0" stack-at
+        err "warning[warning-stack-checkpoint]: " assert-contains
+        err m mn assert-contains
+        err p pn assert-contains
+        err lines strlist_len 7 <= assert-true
+        b bn "-O0 -W no-kinds" stack-at
+        err m mn assert-contains
+        b bn "-O0 --no-stack-check" stack-at
+        err "" assert-str=
+    end
+end

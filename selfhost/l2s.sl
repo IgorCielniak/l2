@@ -10005,6 +10005,18 @@ word pl-push
     end
 end
 
+#pl-forget [*, from | to] -> [*]
+# The text injected at the positions from..to forgotten: their tokens read
+# again are the source's.
+word pl-forget
+    let from to in
+        while from to <= do
+            from log-at 32 + dup @ 0xffffffff band !
+            from 1 + from!
+        end
+    end
+end
+
 #ptop-drop [* | n] -> [*]
 # The states with text injected after the n-th dropped (each position's
 # state before it its latest again).
@@ -14178,6 +14190,8 @@ word dfr-expand
             b @ if b @ 8 + lg-n @ ! end
         end
         r @ 80 + @ onl @ dfr-show
+        # (what its immediate words injected is not there the next time)
+        r @ 56 + @ tok-count @ pl-forget
         sv @ lex-load sv @ hfree
         tok-count otc @ ! blk-type obt @ !
     end

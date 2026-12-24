@@ -8630,6 +8630,27 @@ word paren-closes?
     end
 end
 
+#quote-unclosed [*] -> [*]
+# No backtick closes the quotation at tok: as l2c, the parse goes on after
+# its opening one.
+word quote-unclosed
+    ct-tb-n @
+    with s in
+        "[syntax-unterminated-quotation] unterminated quotation: no closing backtick before end of input (opened at " tb-append
+        tok-line @ tb-dec ":" tb-append tok @ col-of tb-dec ")" tb-append
+        # (at its backtick, l2c's token, which spans the input
+        # to its last token)
+        dsp tok @ ! dsp-len 1 ! dsp-line tok-line @ ! dsp-file file @ !
+        src-end @
+        with q in
+            while q @ tok @ > if q @ 1 - c@ 32 <= else 0 end do q q @ 1 - ! end
+            pe-a q @ !
+        end
+        quote-resume
+        s @ tb-take str-text fail
+    end
+end
+
 # A quotation, up to its closing backtick: one inside its $( ) (with its
 # strings and quotations) does not close it.  A $( no ) closes in the
 # input is text: the quotation is an error then, at its backtick.
@@ -8648,23 +8669,7 @@ word scan-quotation
                 bq-noalt @ bq-noalt 0 ! not hooks-live? and if
                     cur tok @ 1 + ! lineno tok-line @ ! bq-open 1 ! ret
                 end
-                # (no backtick closes it: as l2c, the parse goes on after its
-                # opening one)
-                ct-tb-n @
-                with s in
-                    "[syntax-unterminated-quotation] unterminated quotation: no closing backtick before end of input (opened at " tb-append
-                    tok-line @ tb-dec ":" tb-append tok @ col-of tb-dec ")" tb-append
-                    # (at its backtick, l2c's token, which spans the input
-                    # to its last token)
-                    dsp tok @ ! dsp-len 1 ! dsp-line tok-line @ ! dsp-file file @ !
-                    src-end @
-                    with q in
-                        while q @ tok @ > if q @ 1 - c@ 32 <= else 0 end do q q @ 1 - ! end
-                        pe-a q @ !
-                    end
-                    quote-resume
-                    s @ tb-take str-text fail
-                end
+                quote-unclosed
             end
             peek '\\' == if
                 # (a token \X: only \$name, \` and \\ are escapes, as l2c
@@ -9295,6 +9300,7 @@ word pl-frame
 end
 
 global pl-top       # the log is of the input up to this position too (compile-time code went back; 0: no further than the reader)
+global pl-floor     # the states with text injected (ptop-n) of a reading before this one of the text (see hook-call)
 global pl-in        # in a quotation read as a token: its positions' record (0: none)
 
 #pl-quote [* | close] -> [* | rec]
@@ -9358,7 +9364,7 @@ end
 word pl-base
     tok-count @ log-at 24 +
     with s in
-        s @ @ cur @ == if s @ 8 + @ 32 shr 0 != else 0 end if s @ 16 + @ pl-frame? else 0 end if
+        s @ @ cur @ == if s @ 8 + @ 32 shr pl-floor @ > else 0 end if s @ 16 + @ pl-frame? else 0 end if
             s @ 8 + @ 32 shr ptop-at
             with t in
                 cur t @ 16 + @ ! src-end t @ 24 + @ ! lineno t @ 32 + @ !
@@ -33497,9 +33503,10 @@ end
 # reads again).
 word rewrite?
     bq-open @ bq-open 0 !
-    rewrite-in? dup if nip ret end
+    rewrite-in? dup if nip bq-open 0 ! ret end
     drop
-    if
+    # (or one a hook left so, see quote-rest)
+    bq-open @ bq-open 0 ! dup 2 == if quote-unclosed end or if
         # (an unclosed quotation's backtick no hook took: its error)
         bq-noalt 1 ! cur tok @ ! lineno tok-line @ ! token
     end
@@ -35057,6 +35064,76 @@ word hook-target
     end
 end
 
+#hook-enter [*] -> [*, cur, lineno, tok-count | tok-pc]
+# A hook runs on the parser's token: of a quotation, its backtick, the
+# reader after it (as l2c's tokens are).  The reader's place is kept.
+word hook-enter
+    cur @ lineno @ tok-count @ tok-pc @
+    tok @ c@ '`' == tok-len @ 1 > and if bq-tok? if
+        bq-close tok @ tok-len @ + 1 - !
+        cur tok @ 1 + ! lineno tok-line @ ! tok-count tok-pc @ 1 + !
+        tok-len 1 !
+    end end
+end
+
+#hook-leave [*, cur, lineno, tok-count, tok-pc | took] -> [* | took]
+# The hook ran, the token the parser's again: a quotation it did not take is
+# past the reader once more, or what is left of it when the hook read on.
+word hook-leave
+    let c l tc pc took in
+        tok @ c@ '`' == tok-len @ 1 > and if bq-tok? else 0 end took not and if
+            cur @ tok @ 1 + == tok-count @ pc 1 + == and if
+                cur c ! lineno l ! tok-count tc ! tok-pc pc !
+            else
+                quote-rest
+            end
+        end
+        took
+    end
+end
+
+#quote-rest [*] -> [*]
+# A hook read on, or put text, after a quotation's backtick, the token, and
+# left it to the parser: the quotation is that and what the reader is at up
+# to its closing backtick.
+word quote-rest
+    tok @ tok-line @ lineno @ list-make ct-tb-n @
+    let ot ol l0 parts s in
+        '`' tb-byte
+        begin
+            cur @ lineno @ lexscan @
+            let a l ls in
+                # (scanned as from an opening backtick before it)
+                lexscan 1 ! cur a 1 - ! scan-quotation lexscan ls !
+                a 1 - c@ '\n' == if lineno lineno @ 1 - ! end
+                parts 0 ct-tb-n @ s - list-push parts 0 a list-push parts 0 cur @ a - list-push
+                a cur @ a - tb-append
+                cur @ a > if cur @ 1 - c@ '`' == else 0 end if break end
+            end
+            mdepth @ mfloor @ <= if
+                # (none closes it: the error, when no other hook takes it)
+                ct-tb-n s ! bq-open 2 ! tok-len 1 ! ret
+            end
+            pop-input ' ' tb-byte
+        again
+        s tb-take str-text
+        let m n in
+            m 1 ot ao-note
+            parts @ 3 / for i in
+                m parts i 3 * list-at val@ nip + parts i 3 * 2 + list-at val@ nip
+                parts i 3 * 1 + list-at val@ nip ao-note
+            end
+            # (its text the input, at the line of what was left)
+            lineno @ lineno l0 !
+            m m n + push-input
+            mdepth @ 0x7fffffffffff band 16 + swap !
+        end
+        tok-count tok-count @ 1 - !
+        token
+        tok-line ol !
+    end
+end
+
 #hook-call [* | name-rec] -> [* | flag]
 # The hook (a word's name) run on the parser's token
 # (a quotation's: its backtick, as l2c reads it); true: it took the token.
@@ -35080,9 +35157,12 @@ word hook-call
             ct-floor ct-sp @ !
             ct-args 0 !
             ct-eb-base ct-eb-n @ !
-            tok @ c@ '`' == if bq-tok? else 0 end if
-                tok-len 1 !
-            end
+            hook-enter
+            # (in a text read on its own the hook can go back to where it
+            # was too, to nothing of the text read before)
+            pl-off @ pl-floor @
+            pl-off @ if pl-off 0 ! pl-floor ptop-n @ ! pl-base end
+            >r >r
             3 tok-value cpush
             # (the expansion frame of the tokens it gives, as l2c's)
             hk-frame @
@@ -35104,6 +35184,7 @@ word hook-call
             hk-name @ hk-ta @ hk-tn @
             hk-name h @ ! hk-ta tok @ ! hk-tn otl @ !
             e @ ct-call
+            r> pl-off swap ! r> pl-floor swap !
             hk-tn swap ! hk-ta swap ! hk-name swap !
             hk-frame @ swap hk-frame swap !
             with hf in
@@ -35133,18 +35214,7 @@ word hook-call
             emit-direct odir @ !
             # (the token stays the parser's, when the hook read on)
             tok ot @ ! tok-len otl @ ! tok-line otline @ !
-            with took in
-                took @ tok @ c@ '`' == and tok-len @ 1 > and if
-                    # (its backtick a token of its own, as l2c's reader's: the
-                    # input goes on after it)
-                    cur @ tok @ tok-len @ + == if
-                        cur tok @ 1 + ! lineno tok-line @ !
-                    else
-                        "l2s does not take a token hook that takes a quotation's backtick and reads on" rw-error
-                    end
-                end
-                took @
-            end
+            hook-leave
         end
     end
 end
@@ -57191,7 +57261,7 @@ end
 word compile-forms
     # (the parser's input, after an error in a text read on its own too;
     # no expansion running, no immediate word)
-    pl-off 0 ! hk-name 0 ! xr-ct 0 ! xr-pend 0 ! xp-n 0 ! pv-lg 0 ! pl-fr 0 ! emit-src 0 ! md-eb 0 !
+    pl-off 0 ! pl-floor 0 ! hk-name 0 ! xr-ct 0 ! xr-pend 0 ! xp-n 0 ! pv-lg 0 ! pl-fr 0 ! emit-src 0 ! md-eb 0 !
     begin
         rec-mark
         md-eb @ if md-flush end

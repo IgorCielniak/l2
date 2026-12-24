@@ -92,8 +92,12 @@ word main
     # is written to a file, one per test process; it must be gone afterwards)
     "sh" cmd_new "-c" cmd_arg "sleep 30 & echo $! > /tmp/l2_pgrp_test_pid_$PPID; wait" cmd_arg
     300 cmd_timeout cmd_group dup cmd_run puti cr cmd_free
-    "sleep 0.1" run_shell drop
-    "kill -0 $(cat /tmp/l2_pgrp_test_pid_$PPID) 2>/dev/null; echo $?; rm -f /tmp/l2_pgrp_test_pid_$PPID" shell_output puti 32 putc 2dup show str_free
+    # (1: gone, or a zombie where process 1 collects no orphans, as in a
+    # container; 5 s at most)
+    "p=$(cat /tmp/l2_pgrp_test_pid_$PPID); rm -f /tmp/l2_pgrp_test_pid_$PPID; i=0; r=0
+while [ $r = 0 ] && [ $i -lt 100 ]; do
+  case \"$(cat /proc/$p/stat 2>/dev/null)\" in ''|*') Z '*) r=1;; *) sleep 0.05; i=$((i+1));; esac
+done; echo $r" shell_output puti 32 putc 2dup show str_free
     # kill_tree ends a group's members
     "sh" cmd_new "-c" cmd_arg "sleep 30 & wait" cmd_arg cmd_group dup cmd_spawn
     "sleep 0.1" run_shell drop

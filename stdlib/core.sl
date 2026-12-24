@@ -19,7 +19,7 @@ inline :asm jmp {
     add r12, 8
     call rax
 };
-word wrapping end immediate compile-only    # the modifier, for the seed, which lacks it: nothing
+
 # ---- Per-thread state -----------------------------------------------------
 #
 # What the stdlib keeps for the code running (the innermost try, the async

@@ -12,7 +12,9 @@
 #   blocks, loops, `match`): the compiler takes the recorded ones, and
 #   those built at -O0 and -O2 run alike;
 # * random valid programs built at -O2 and at -O3 (its SSA form, checked
-#   after each pass by L2_IR_VERIFY) print the same and exit the same.
+#   after each pass by L2_IR_VERIFY) print the same and exit the same;
+# * random programs on doubles (float_fuzz.sl) print the same bits at -O0,
+#   -O2 and -O3.
 #
 # The programs are tools/test_diff_fuzz.py's: made from Python's
 # random.Random(SEED) (+1, +2, +3 for the other kinds), drawn as Python
@@ -27,6 +29,7 @@
 #   L2_FUZZ_ITERATIONS=200 L2_FUZZ_SEED=7 tools/l2tests/run.sh tools/l2tests/test_diff_fuzz.sl
 
 import ./fuzz_support.sl
+import ./float_fuzz.sl
 
 const DEFAULT_ITERATIONS 40
 const DEFAULT_SEED 20261201
@@ -318,6 +321,29 @@ test-each "random programs behave alike at -O2 and -O3 (its SSA form verified)" 
                             b bn a an "o" i named ".sl: -O3 vs -O2" str_cat
                             "the same status and output at -O2 and -O3" _l2t_streq
                         end
+                    end
+                else str_free 2drop end
+            end
+        end
+        mt_free
+    end
+end
+
+@timeout 600000
+test-each "random programs on doubles print the same bits at -O0, -O2 and -O3" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 )
+    let shard in
+        seed 4 + mt_new dup py-use
+        iterations 3 * for
+            iterations 3 * r@ -
+            let i in
+                "f" i named float-program
+                i shard 6 take-shard? if
+                    write-program
+                    "f" i named "-O0" o3-run
+                    let a an in
+                        a an "(0, '" starts_with? "f" i named ".sl: runs" str_cat "true" _l2t_true
+                        "f" i named "-O2" o3-run a an "f" i named ".sl: -O2 vs -O0" str_cat "the same bits" _l2t_streq
+                        "f" i named "-O3" o3-run a an "f" i named ".sl: -O3 vs -O0" str_cat "the same bits" _l2t_streq
                     end
                 else str_free 2drop end
             end
